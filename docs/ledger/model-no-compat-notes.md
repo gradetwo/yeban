@@ -321,7 +321,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 
 顺带：`properties.tracks.additionalProperties.properties.solo_safe` 已存在（作为可选属性），**只需把它加进 required 即可**。
 
-### 5.4 ⚠ **绝不能**加进任何 `required` 的字段（D43 豁免集，18 项 ＋ 3）
+### 5.4 ⚠ **绝不能**加进任何 `required` 的字段（D43 豁免集，18 项 ＋ 3；T-FIX-374 fade 两字段另列，不计入现常量）
 
 这些字段**本写入器会在默认值上省略**（`Option::None` + `skip_serializing_if`，或空集）。一旦 schema 要求它们，**本写入器自己的输出就会被 schema 判为非法** —— 那比"漏检"更糟：它会制造一批"实现与契约互相指责"的假事故。
 
@@ -345,6 +345,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | `tracks[*]` | `preset`, `preset.preset_id`, `preset.bypassed`, `preset.auto_load`, `preset.previous`, `previous.strip`, `previous.effects`, `previous.sends`, `previous.macros` | `None` / 缺省值 / 空集 ⇒ **不落盘**（**夜半原生预制线新增的第 20–28 项**；`Option<Box<TrackPresetState>>` = "这条轨当前用的预制、旁通与默认加载开关"，子路径全是 `#[serde(default, skip_serializing_if = …)]`） |
 | `tracks[*]` | `delay_samples`, `invert_polarity` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "轨延时（采样，±4800）"，`Option<bool>` = "极性反转"，缺省即旧行为：0 延时、不反转） |
 | `tracks[*].clips[*]` | `offset_samples` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "摆放偏移（采样，±4800）"，缺省即旧行为：0 偏移） |
+| `tracks[*].clips[*]` | `fade_in_ticks`, `fade_out_ticks` | `None` ⇒ **不落盘**（**T-FIX-374 新增**；`Option<u64>` = "显式淡入/淡出 tick"，`Some(0)` 与"单边或两边之和 > `duration_ticks`"由 `ClipPlacement::validate` 拒绝） |
 | `sections[*]` | `color` | `None` ⇒ **不落盘** |
 | `scenes[*]` | `tempo`, `color` | `None` ⇒ **不落盘** |
 | `routing_graph.edges[*]` | `gain_db` | `None` ⇒ **不落盘**（对比 `clip_pool[*].content.Audio.gain_db`：那里是裸 `f32`，所以**是**必需） |
@@ -372,6 +373,11 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 `project.filled.json` 的冻结 sha256。⇒ 唯一正确的出路同样是**登记**
 （同一组已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
 常量现共 36 项）。
+
+⚠ **T-FIX-374 fade 两字段的边界**：`tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 同样是
+`Option` 省略字段，但当前 `schemas/project.schema.json` 与 `tests/schema_ratchet.rs` 的
+`D43_EXEMPT_REQUIRED_PATHS`（仍 36 项）都还没有它们；本行只登记模型写入侧的省略语义，
+**不声称** schema / 棘轮已声明。补齐 schema 与常量需另立 schema 票。
 
 一句话记忆法：**"写入器会省略的键，schema 一律不得 required"**；反过来，"schema required 的键，写入器必须总是写出、读取器必须要求存在"。判据 ④ 是这条原则的机械形式。
 
