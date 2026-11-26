@@ -193,7 +193,12 @@ def land_bytes(target: pathlib.Path, data: bytes, root: pathlib.Path) -> None:
     if not _within(resolved, root):
         raise ValueError(f"落点越界（拒绝写）: {resolved} 不在 {root} 之下")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
+    # ⭐ T-FIX-554：原子落盘 —— 同目录 `.yeban-part` 再 `os.replace`。
+    # 中途被取消/杀掉时最多留下 `.yeban-part`（宿主取消后按这个后缀清理），
+    # ⛔ 不会把半截字节写成"看起来已安装"的正式文件。
+    temporary = target.with_name(target.name + ".yeban-part")
+    temporary.write_bytes(data)
+    os.replace(temporary, target)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -346,7 +351,11 @@ def fetch_per_file(
 ) -> None:
     """逐文件模式：每个文件一次请求（20 594 次）。⛔ 默认不再用，只作 `--per-file` 回退。"""
     root = dest_root if dest_root is not None else REPO
-    for item in todo:
+    total = len(todo)
+    for index, item in enumerate(todo, start=1):
+        # ⭐ T-FIX-554：逐文件模式每 25 个文件打一行阶段进度（最后一项一定打）。
+        if index == 1 or index % 25 == 0 or index == total:
+            print(f"[fetch-samples] 逐文件: {index}/{total} {item.get('id')}")
         target = target_for(item, dest_root)
         state, digest, size = local_check(target, item)
         record_measured(tally, item, state, digest, size)

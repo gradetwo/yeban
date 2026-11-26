@@ -18,6 +18,10 @@ name = "yeban-app"
 path = "src/main.rs"
 
 [dependencies]
+# T-FIX-554 基线前提：`yeban-mcp` 的 `domain/lock.rs` 以 `#[path]` 共享给
+# `project_lock.rs`，它用 `same_file` 但 app 没有直接依赖 ⇒ `cargo check -p yeban-app`
+# 在 `same_file::` 处 E0433。补一条直接边（包已存在于 lock，不新增第三方包）。
+same-file = "1.0"
 yeban-midi = { workspace = true }
 # 鼓机生成（line/drum-machine-p1）：出厂风格预置 + 确定性生成与 MCP 工具同源。
 # 依赖方向: yeban-app -> yeban-theory（theory 只依赖 thiserror + libm，无 GUI）。

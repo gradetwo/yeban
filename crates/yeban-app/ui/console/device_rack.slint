@@ -231,6 +231,8 @@ export component DeviceRack inherits Rectangle {
     in property <string> sample-library-root: "";
     /// 运行期下载状态；非空时**优先于** `sample-library-notice` 显示。
     in property <string> sample-library-status: "";
+    /// `T-FIX-554`：采样库下载在飞；按钮此时变「取消下载」。
+    in property <bool> sample-library-downloading: false;
 
     // ---------------------------------------------------------------- 发送条（⭐ 任务单 `#159`）
     /// 展示轨的发送边身份（`RoutingEdge::id` 的 26 字符文本；与下面三个数组**同索引集**）。
@@ -308,6 +310,8 @@ export component DeviceRack inherits Rectangle {
     callback instrument-install(int);
     /// ⭐ 下载采样库到预设库根（任务单 `#196`；体积约 9.4 GiB，只在用户点击时发生）。
     callback sample-library-download();
+    /// `T-FIX-554`：取消在飞的采样库下载。
+    callback sample-library-cancel();
     /// 内部：工作线程完成 ⇒ 请求 UI 线程排空结果。
     callback sample-library-download-drain-requested();
     /// 发送增益按下（参数 = 路由边身份 + 滑块面内的归一化位置）。
@@ -1550,15 +1554,25 @@ export component DeviceRack inherits Rectangle {
         visible: root.sample-library-download-visible;
         accessible-role: button;
         accessible-id: "sample-library-download-button";
-        accessible-label: root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库");
-        accessible-action-default => { root.sample-library-download(); }
+        accessible-label: root.sample-library-downloading
+            ? @tr("取消下载")
+            : (root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库"));
+        accessible-action-default => {
+            if root.sample-library-downloading {
+                root.sample-library-cancel();
+            } else {
+                root.sample-library-download();
+            }
+        }
 
         UiText {
             x: 0;
             y: 0;
             width: parent.width;
             height: parent.height;
-            text: root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库");
+            text: root.sample-library-downloading
+                ? @tr("取消下载")
+                : (root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库"));
             color: Tokens.bg-void;
             font-size: Tokens.font-size-xs;
             horizontal-alignment: center;
@@ -1570,7 +1584,11 @@ export component DeviceRack inherits Rectangle {
             width: parent.width;
             height: parent.height;
             clicked => {
-                root.sample-library-download();
+                if root.sample-library-downloading {
+                    root.sample-library-cancel();
+                } else {
+                    root.sample-library-download();
+                }
             }
         }
     }

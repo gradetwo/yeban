@@ -4929,19 +4929,25 @@ struct SampleLibraryDownloadState {
 struct SampleLibraryDownloadSlot {
     in_flight: bool,
     outcome: Option<Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>>,
+    /// 最新一条阶段进度（`T-FIX-554`）；UI 线程排空后写进状态行。
+    progress: Option<String>,
+    /// 当前下载的取消把手。
+    cancel: Option<crate::demo_download::CancelFlag>,
 }
 
 impl SampleLibraryDownloadState {
-    fn begin(&self) -> bool {
+    fn begin(&self) -> Option<crate::demo_download::CancelFlag> {
         let mut slot = self
             .slot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if slot.in_flight {
-            return false;
+            return None;
         }
+        let cancel = crate::demo_download::CancelFlag::new();
         slot.in_flight = true;
-        true
+        slot.cancel = Some(cancel.clone());
+        Some(cancel)
     }
 
     fn is_in_flight(&self) -> bool {
@@ -4960,7 +4966,36 @@ impl SampleLibraryDownloadState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.in_flight = false;
+        slot.cancel = None;
         slot.outcome = Some(outcome);
+    }
+
+    /// 请求取消；`false` ⇒ 没有在飞下载（界面按钮已过期）。
+    fn cancel(&self) -> bool {
+        let slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(cancel) = slot.cancel.as_ref() else {
+            return false;
+        };
+        cancel.cancel();
+        true
+    }
+
+    fn set_progress(&self, line: String) {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .progress = Some(line);
+    }
+
+    fn take_progress(&self) -> Option<String> {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .progress
+            .take()
     }
 
     fn take(
@@ -4986,6 +5021,10 @@ fn apply_pending_sample_library_download(
     state: &SampleLibraryDownloadState,
     port: &UndoPort,
 ) -> bool {
+    // 先落**最新一条**阶段进度（工作线程可能在结果之后还留了一条，take 后丢弃）。
+    if let Some(line) = state.take_progress() {
+        ui.set_sample_library_status(line.into());
+    }
     let Some(outcome) = state.take() else {
         return false;
     };
@@ -4996,10 +5035,15 @@ fn apply_pending_sample_library_download(
                 refresh_undo_window(ui, port, true);
             }
         }
+        Err(crate::samples::DownloadError::Cancelled) => {
+            // `T-FIX-554`：取消 ≠ 失败；不写安装戳、不刷新安装视图。
+            ui.set_sample_library_status("采样库下载已取消（未留下半成品）".into());
+        }
         Err(error) => {
             ui.set_sample_library_status(format!("采样库下载失败：{error}").into());
         }
     }
+    ui.set_sample_library_downloading(false);
     true
 }
 
@@ -5699,7 +5743,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
     }
     ui.on_sample_library_download({
         let weak = weak.clone();
-        let state = sample_download;
+        let state = sample_download.clone();
         let port = Rc::clone(port);
         move || {
             let Some(ui) = weak.upgrade() else {
@@ -5715,15 +5759,25 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 return;
             }
             let options = crate::samples::DownloadOptions::for_app();
+            let Some(cancel) = state.begin() else {
+                return;
+            };
             // 中间态：在 spawn **之前**同步写 ⇒ 点击后立刻可观察。
             ui.set_sample_library_status(crate::samples::in_flight_status(&options.dest).into());
-            if !state.begin() {
-                return;
-            }
+            ui.set_sample_library_downloading(true);
             let worker_state = state.clone();
             let worker_weak = weak.clone();
             std::thread::spawn(move || {
-                let outcome = crate::samples::run_download(&options);
+                let ping_state = worker_state.clone();
+                let ping_weak = worker_weak.clone();
+                let mut progress = |line: String| {
+                    ping_state.set_progress(line);
+                    let _ = ping_weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_sample_library_download_drain_requested();
+                    });
+                };
+                let outcome =
+                    crate::samples::run_download_with_progress(&options, &cancel, &mut progress);
                 worker_state.finish(outcome);
                 // 唯一跨线程的一跳：`Weak` 是 `Send`，升级后的写入仍发生在 UI 线程。
                 // 没有事件循环的平台这里返回 `Err` —— 结果仍在槽里，下一次点击排空。
@@ -5733,6 +5787,26 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             });
         }
     });
+
+    // ---- 取消采样库下载（`T-FIX-554`）-------------------------------------
+    //
+    // 取消把手在 `state.begin()` 时建；置位后工作线程 100 ms 内杀掉脚本进程，
+    // 清掉 `*.yeban-part`，并在排空时把结局区分为"已取消"（⛔ 不是失败红字）。
+    {
+        let weak = ui.as_weak();
+        let state = sample_download.clone();
+        ui.on_sample_library_cancel(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if state.cancel() {
+                ui.set_sample_library_status("正在取消采样库下载…".into());
+            } else {
+                ui.set_sample_library_status("当前没有可取消的采样库下载".into());
+            }
+        });
+    }
 
     // ⭐ `#211`：把跨线程状态交出去 —— 判据用它做**确定性**排空（join + apply）。
     // 生产路径（`main.rs` / `live_surface.rs`）忽略返回值 —— 那一跳由工作线程里的
@@ -16428,6 +16502,12 @@ struct SoundLibraryAsyncState {
     slot: std::sync::Arc<std::sync::Mutex<SoundLibraryAsyncSlot>>,
 }
 
+/// 单包 / 一键下载的失败结局（`T-FIX-554`）：取消与真失败必须分开，界面文案与重试入口都不同。
+enum SoundDownloadFailure {
+    Cancelled(String),
+    Failed(String),
+}
+
 #[derive(Default)]
 struct SoundLibraryAsyncSlot {
     catalog_in_flight: bool,
@@ -16437,7 +16517,9 @@ struct SoundLibraryAsyncSlot {
     /// 最近一次进度读数（百分比 ＋ 一行人话读数）。
     progress: Option<DownloadTick>,
     /// 下载结局 `(包 id, 状态行文本)`；`Err` 的文本进红色状态行。
-    download_outcome: Option<(String, Result<String, String>)>,
+    download_outcome: Option<(String, Result<String, SoundDownloadFailure>)>,
+    /// 当前下载的取消把手（`T-FIX-554`）；`begin_download` 建、`finish_download` 清。
+    download_cancel: Option<crate::demo_download::CancelFlag>,
     doctor_in_flight: bool,
     /// SFZ Doctor 结局 `(库 id, 状态行文本)`；读数在工人线程里由
     /// `sfz_doctor::format_doctor_readout` 换算好（与下载读数同一条纪律）。
@@ -16510,12 +16592,24 @@ impl SoundLibraryAsyncState {
         slot.catalog_outcome = Some(outcome);
     }
 
-    fn begin_download(&self) -> bool {
+    fn begin_download(&self) -> Option<crate::demo_download::CancelFlag> {
         let mut slot = self.lock();
         if slot.download_in_flight {
-            return false;
+            return None;
         }
+        let cancel = crate::demo_download::CancelFlag::new();
         slot.download_in_flight = true;
+        slot.download_cancel = Some(cancel.clone());
+        Some(cancel)
+    }
+
+    /// 请求取消当前下载；返回是否确有在飞下载（`false` ⇒ 按钮已过期，调用方如实提示）。
+    fn cancel_download(&self) -> bool {
+        let slot = self.lock();
+        let Some(cancel) = slot.download_cancel.as_ref() else {
+            return false;
+        };
+        cancel.cancel();
         true
     }
 
@@ -16523,10 +16617,11 @@ impl SoundLibraryAsyncState {
         self.lock().progress = Some(tick);
     }
 
-    fn finish_download(&self, pack_id: &str, outcome: Result<String, String>) {
+    fn finish_download(&self, pack_id: &str, outcome: Result<String, SoundDownloadFailure>) {
         let mut slot = self.lock();
         slot.download_in_flight = false;
         slot.progress = None;
+        slot.download_cancel = None;
         slot.download_outcome = Some((pack_id.to_owned(), outcome));
     }
 
@@ -17333,6 +17428,8 @@ enum SoundLibraryDownloadStatus {
     AllInstalled,
     /// 开始一键下载全部：共约字节数大于 0 才带「共约」一节。
     Started { total: usize, total_bytes: u64 },
+    /// `T-FIX-554`：已受理取消请求，等工作线程在下一块前退出。
+    Cancelling,
 }
 
 impl SoundLibraryDownloadStatus {
@@ -17427,6 +17524,17 @@ impl SoundLibraryDownloadStatus {
                 KoKr => "카탈로그의 음원이 모두 설치되어 있습니다".to_string(),
                 RuRu => "Все звуки из каталога уже установлены".to_string(),
                 DeDe => "Alle Sounds aus dem Katalog sind bereits installiert".to_string(),
+            },
+            Self::Cancelling => match lang {
+                ZhCn => "正在取消下载…".to_string(),
+                EnUs => "Cancelling the download…".to_string(),
+                FrFr => "Annulation du téléchargement…".to_string(),
+                EsEs => "Cancelando la descarga…".to_string(),
+                PtBr => "Cancelando o download…".to_string(),
+                JaJp => "ダウンロードをキャンセルしています…".to_string(),
+                KoKr => "다운로드를 취소하는 중…".to_string(),
+                RuRu => "Отмена загрузки…".to_string(),
+                DeDe => "Download wird abgebrochen…".to_string(),
             },
             Self::Started { total, total_bytes } => {
                 let size = crate::sound_library::format_size(total_bytes);
@@ -17648,6 +17756,8 @@ enum SoundLibraryDownloadOutcome {
         total: usize,
         pack_name: String,
     },
+    /// `T-FIX-554`：用户取消；`done` 是取消前已装好的数量（单包腿恒 0）。
+    Cancelled { done: usize, total: usize },
 }
 
 impl SoundLibraryDownloadOutcome {
@@ -17710,6 +17820,31 @@ impl SoundLibraryDownloadOutcome {
                 ),
                 DeDe => format!(
                     "Fertig: {done} / {total}; Fehlgeschlagen: {failed} — Erster Fehler: {first_error}"
+                ),
+            },
+            Self::Cancelled { done, total } => match lang {
+                ZhCn => format!("已取消：本次未安装（完成 {done} / {total}）"),
+                EnUs => format!("Cancelled — nothing installed this run (Done: {done} / {total})"),
+                FrFr => format!(
+                    "Annulé — rien n'a été installé cette fois (Terminé : {done} / {total})"
+                ),
+                EsEs => format!(
+                    "Cancelado: no se instaló nada en esta ejecución (Completado: {done} / {total})"
+                ),
+                PtBr => format!(
+                    "Cancelado: nada foi instalado nesta execução (Concluído: {done} / {total})"
+                ),
+                JaJp => format!(
+                    "キャンセルしました：今回はインストールしていません（完了 {done} / {total}）"
+                ),
+                KoKr => {
+                    format!("취소했습니다: 이번에는 설치하지 않았습니다(완료 {done} / {total})")
+                }
+                RuRu => {
+                    format!("Отменено: в этот раз ничего не установлено (Готово: {done} / {total})")
+                }
+                DeDe => format!(
+                    "Abgebrochen: Diesmal wurde nichts installiert (Fertig: {done} / {total})"
                 ),
             },
             Self::Progress {
@@ -19937,7 +20072,7 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             };
-            if !state.begin_download() {
+            let Some(cancel) = state.begin_download() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::AlreadyDownloading
                         .text_in(current_language())
@@ -19945,7 +20080,7 @@ fn wire_sound_library_dialog_inner(
                 );
                 ui.set_sound_library_status_is_error(true);
                 return;
-            }
+            };
             // 中间态在 spawn 之前同步写 ⇒ 点击后立刻可观察。
             ui.set_sound_downloading_id(pack.id.clone().into());
             ui.set_sound_download_progress(0);
@@ -20019,10 +20154,18 @@ fn wire_sound_library_dialog_inner(
                         None
                     };
                     match builtin {
-                        Some(sound) => {
-                            crate::builtin_sounds::download_builtin(&sound, &roots, &mut progress)
-                        }
-                        None => crate::sound_library::download_pack(&pack, &roots, &mut progress),
+                        Some(sound) => crate::builtin_sounds::download_builtin_cancellable(
+                            &sound,
+                            &roots,
+                            &cancel,
+                            &mut progress,
+                        ),
+                        None => crate::sound_library::download_pack_cancellable(
+                            &pack,
+                            &roots,
+                            &cancel,
+                            &mut progress,
+                        ),
                     }
                     .map(|installed| {
                         SoundLibraryDownloadOutcome::Installed {
@@ -20030,7 +20173,13 @@ fn wire_sound_library_dialog_inner(
                         }
                         .text_in(current_language())
                     })
-                    .map_err(|err| err.message())
+                    .map_err(|err| {
+                        if matches!(err, crate::sound_library::SoundError::Cancelled) {
+                            SoundDownloadFailure::Cancelled(err.message())
+                        } else {
+                            SoundDownloadFailure::Failed(err.message())
+                        }
+                    })
                 };
                 worker_state.finish_download(&pack.id, outcome);
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
@@ -20086,7 +20235,7 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(false);
                 return;
             }
-            if !state.begin_download() {
+            let Some(cancel) = state.begin_download() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::AlreadyDownloading
                         .text_in(current_language())
@@ -20094,7 +20243,7 @@ fn wire_sound_library_dialog_inner(
                 );
                 ui.set_sound_library_status_is_error(true);
                 return;
-            }
+            };
             let total = pending.len();
             let total_bytes: u64 = pending
                 .iter()
@@ -20113,7 +20262,12 @@ fn wire_sound_library_dialog_inner(
                 let sounds = crate::builtin_sounds::load_builtin_sounds().unwrap_or_default();
                 let mut failed: Vec<String> = Vec::new();
                 let mut done: usize = 0;
+                let mut cancelled = false;
                 for (index, pack) in pending.iter().enumerate() {
+                    if cancel.is_cancelled() {
+                        cancelled = true;
+                        break;
+                    }
                     let pack_id = pack.id.clone();
                     // 换到下一条：把"正在下谁 / 第几个"先播出去（字节与速度等第一块回来再刷）。
                     worker_state.set_progress(DownloadTick {
@@ -20193,32 +20347,77 @@ fn wire_sound_library_dialog_inner(
                         None
                     };
                     let outcome = match builtin {
-                        Some(sound) => {
-                            crate::builtin_sounds::download_builtin(sound, &roots, &mut progress)
-                        }
-                        None => crate::sound_library::download_pack(pack, &roots, &mut progress),
+                        Some(sound) => crate::builtin_sounds::download_builtin_cancellable(
+                            sound,
+                            &roots,
+                            &cancel,
+                            &mut progress,
+                        ),
+                        None => crate::sound_library::download_pack_cancellable(
+                            pack,
+                            &roots,
+                            &cancel,
+                            &mut progress,
+                        ),
                     };
                     match outcome {
                         Ok(_) => done += 1,
+                        Err(crate::sound_library::SoundError::Cancelled) => {
+                            cancelled = true;
+                            break;
+                        }
                         Err(error) => failed.push(format!("{}：{}", pack.name, error.message())),
                     }
                 }
-                let summary = if failed.is_empty() {
+                let summary = if cancelled {
+                    Err(SoundDownloadFailure::Cancelled(
+                        SoundLibraryDownloadOutcome::Cancelled { done, total }
+                            .text_in(current_language()),
+                    ))
+                } else if failed.is_empty() {
                     Ok(SoundLibraryDownloadOutcome::AllDone { done }.text_in(current_language()))
                 } else {
-                    Err(SoundLibraryDownloadOutcome::Partial {
-                        done,
-                        total,
-                        failed: failed.len(),
-                        first_error: failed.first().cloned().unwrap_or_default(),
-                    }
-                    .text_in(current_language()))
+                    Err(SoundDownloadFailure::Failed(
+                        SoundLibraryDownloadOutcome::Partial {
+                            done,
+                            total,
+                            failed: failed.len(),
+                            first_error: failed.first().cloned().unwrap_or_default(),
+                        }
+                        .text_in(current_language()),
+                    ))
                 };
                 worker_state.finish_download("", summary);
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_sound_library_drain_requested();
                 });
             });
+        });
+    }
+
+    // ---- 取消当前下载（`T-FIX-554`）-----------------------------------------
+    //
+    // 单包与一键下载共用同一个 `download_cancel`：置位后传输腿在下一块前退出，
+    // `.part` / `.zip` 清掉；批量腿在当前包返回 `Cancelled` 后不再开始下一个。
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sound_library_cancel_download(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if state.cancel_download() {
+                ui.set_sound_library_status(
+                    SoundLibraryDownloadStatus::Cancelling
+                        .text_in(current_language())
+                        .into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+            } else {
+                ui.set_sound_library_status("当前没有可取消的下载".into());
+                ui.set_sound_library_status_is_error(false);
+            }
         });
     }
 
@@ -20568,19 +20767,27 @@ fn wire_sound_library_dialog_inner(
             if let Some((pack_id, outcome)) = download_outcome {
                 ui.set_sound_downloading_id("".into());
                 ui.set_sound_download_progress(-1);
-                // 失败的那一件留着"再试一次"；成功则撤掉入口（结局文字常驻，不被冲掉）。
-                ui.set_sound_library_retry_id(if outcome.is_err() {
-                    pack_id.clone().into()
-                } else {
-                    Default::default()
-                });
+                // 失败的那一件留着"再试一次"；成功 / 取消则撤掉入口
+                //（取消不是失败，⛔ 不给一个"再试"按钮暗示它有错）。
+                ui.set_sound_library_retry_id(
+                    if matches!(outcome.as_ref(), Err(SoundDownloadFailure::Failed(_))) {
+                        pack_id.clone().into()
+                    } else {
+                        Default::default()
+                    },
+                );
                 let installed_ok = outcome.is_ok();
                 match outcome {
                     Ok(text) => {
                         ui.set_sound_library_status(text.into());
                         ui.set_sound_library_status_is_error(false);
                     }
-                    Err(text) => {
+                    Err(SoundDownloadFailure::Cancelled(text)) => {
+                        ui.set_sound_library_status(text.into());
+                        // `T-FIX-554`：取消 ≠ 失败。红字只留给真的失败。
+                        ui.set_sound_library_status_is_error(false);
+                    }
+                    Err(SoundDownloadFailure::Failed(text)) => {
                         ui.set_sound_library_status(text.into());
                         ui.set_sound_library_status_is_error(true);
                     }

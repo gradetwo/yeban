@@ -412,6 +412,18 @@ pub fn download_builtin(
     roots: &SoundRoots,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
+    let cancel = crate::demo_download::CancelFlag::new();
+    download_builtin_cancellable(sound, roots, &cancel, progress)
+}
+
+/// 可取消的 [`download_builtin`]（`T-FIX-554`）：只在 `download_pack` 的传输腿检查取消，
+/// 抹平 / 对账腿要么完整跑完、要么由 `download_pack` 的临时区收尾清掉。
+pub fn download_builtin_cancellable(
+    sound: &BuiltinSound,
+    roots: &SoundRoots,
+    cancel: &crate::demo_download::CancelFlag,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<InstalledLibrary, SoundError> {
     let Some(url) = sound.archive_url() else {
         return Err(SoundError::BadArchive(format!(
             "{} 没有可用的下载地址（repo/pin 形态不对，或上游只提供非 zip 归档）",
@@ -422,7 +434,8 @@ pub fn download_builtin(
         return Err(SoundError::BadArchive(format!("{} 已经装过了", sound.name)));
     }
     let pack = catalog_pack_for(sound, url);
-    let installed = crate::sound_library::download_pack(&pack, roots, progress)?;
+    let installed =
+        crate::sound_library::download_pack_cancellable(&pack, roots, cancel, progress)?;
     // 只有 commit / 分支归档才多一层 `<repo>-<sha>/`，需要抹平，让 `<id>/` 下
     // 直接是 Programs/…；发布包顶层就是乐器本体，不抹（见 `needs_wrapper_flatten`）。
     if sound.needs_wrapper_flatten() {

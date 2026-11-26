@@ -233,6 +233,8 @@ pub enum SoundError {
     BuiltInNotDeletable,
     /// 删除目标不存在或 id 不认识。
     NotFound(String),
+    /// 用户请求取消（`T-FIX-554`）：传输在下一块读取前退出，临时区由 [`download_pack`] 清空。
+    Cancelled,
 }
 
 impl SoundError {
@@ -261,6 +263,7 @@ impl SoundError {
             }
             Self::BuiltInNotDeletable => "内置音色库不可删除".to_owned(),
             Self::NotFound(id) => format!("找不到要删除的音源库：{id}"),
+            Self::Cancelled => "已取消（未安装、未留下半成品）".to_owned(),
         }
     }
 }
@@ -787,17 +790,38 @@ pub fn download_pack(
     roots: &SoundRoots,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
+    // 兼容旧调用：没有取消把手 ⇒ 一个永远不置位的 `CancelFlag`（行为与旧版逐字相同）。
+    let cancel = crate::demo_download::CancelFlag::new();
+    download_pack_cancellable(pack, roots, &cancel, progress)
+}
+
+/// 可取消的 [`download_pack`]（`T-FIX-554`）：`cancel` 置位后传输在下一块前退出，
+/// `.part` / `.zip` 一律清掉，已安装区一位不动。
+pub fn download_pack_cancellable(
+    pack: &CatalogPack,
+    roots: &SoundRoots,
+    cancel: &crate::demo_download::CancelFlag,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<InstalledLibrary, SoundError> {
     fs::create_dir_all(roots.library_root.join(STAGING_DIR_NAME))
         .map_err(|err| SoundError::Io(format!("建临时区失败：{err}")))?;
     let staging_root = roots.library_root.join(STAGING_DIR_NAME);
     let part_path = staging_root.join(format!("{}.zip.part", pack.id));
     let zip_path = staging_root.join(format!("{}.zip", pack.id));
-    let outcome = download_to_file(pack, &part_path, progress)
-        .and_then(|()| {
-            fs::rename(&part_path, &zip_path)
-                .map_err(|err| SoundError::Io(format!("下载落盘改名失败：{err}")))
-        })
-        .and_then(|()| install_pack_archive(pack, &zip_path, roots));
+    let outcome = if cancel.is_cancelled() {
+        Err(SoundError::Cancelled)
+    } else {
+        download_to_file(pack, &part_path, cancel, progress)
+            .and_then(|()| {
+                // 字节已下完但用户恰在此刻取消 ⇒ 不进入安装（⛔ 不让"取消"装出一个包）。
+                if cancel.is_cancelled() {
+                    return Err(SoundError::Cancelled);
+                }
+                fs::rename(&part_path, &zip_path)
+                    .map_err(|err| SoundError::Io(format!("下载落盘改名失败：{err}")))
+            })
+            .and_then(|()| install_pack_archive(pack, &zip_path, roots))
+    };
     let _ = fs::remove_file(&part_path);
     let _ = fs::remove_file(&zip_path);
     outcome
@@ -822,8 +846,13 @@ fn classify_content_encoding(value: Option<&str>) -> Result<(), String> {
 fn download_to_file(
     pack: &CatalogPack,
     part_path: &Path,
+    cancel: &crate::demo_download::CancelFlag,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), SoundError> {
+    // 取消先于任何 I/O：预置的取消请求不得建临时文件 / 发网络请求。
+    if cancel.is_cancelled() {
+        return Err(SoundError::Cancelled);
+    }
     // P1-7：scheme 白名单只允 https（明文 / file:// 等一律拒），在发起任何请求前。
     if !is_https_url(&pack.url) {
         return Err(SoundError::InsecureUrl(pack.url.clone()));
@@ -860,6 +889,10 @@ fn download_to_file(
     let mut downloaded: u64 = 0;
     let mut buffer = [0u8; 64 * 1024];
     loop {
+        // `T-FIX-554`：每块读之前检查；取消 ⇒ 调用方清 `.part`、不落安装区。
+        if cancel.is_cancelled() {
+            return Err(SoundError::Cancelled);
+        }
         let read = reader
             .read(&mut buffer)
             .map_err(|err| SoundError::Download(format!("读下载流失败：{err}")))?;
@@ -1633,6 +1666,43 @@ mod tests {
         assert!(should_emit_progress(10, 10, 500));
     }
 
+    /// `T-FIX-554` 判据：预置取消 ⇒ `download_pack_cancellable` 直接返回 `Cancelled`，
+    /// 临时区一个 `.part` / `.zip` 都不留。
+    ///
+    /// 红对照：删掉 `download_pack_cancellable` 与 `download_to_file` 的 `is_cancelled()`
+    /// 早退 ⇒ 这条会落到 `InsecureUrl`（或真的发请求），断言 `Cancelled` 立刻红。
+    #[test]
+    fn a_pre_cancelled_pack_download_returns_cancelled_and_leaves_no_partial() {
+        let fixture = TestRoots::new("pre-cancelled");
+        let pack = CatalogPack {
+            id: "p".to_owned(),
+            name: "p".to_owned(),
+            description: String::new(),
+            version: "1".to_owned(),
+            size_bytes: 0,
+            sha256: String::new(),
+            url: "https://example.invalid/pack.zip".to_owned(),
+        };
+        let cancel = crate::demo_download::CancelFlag::new();
+        cancel.cancel();
+        let mut progress = |_done: u64, _total: Option<u64>| {};
+        let result = download_pack_cancellable(&pack, &fixture.roots, &cancel, &mut progress);
+        match result {
+            Err(SoundError::Cancelled) => {}
+            other => panic!("预置取消必须返回 Cancelled，实得：{other:?}"),
+        }
+        let staging = fixture.roots.library_root.join(STAGING_DIR_NAME);
+        let leftovers: Vec<_> = fs::read_dir(&staging)
+            .expect("临时区应存在")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "取消后临时区不得留下半成品：{leftovers:?}"
+        );
+    }
+
     /// 判据：非 https 的下载地址在**发起请求前**就被拒（不依赖外网）。
     /// 走 `download_to_file` 的私有入口；用不存在的本地路径作 part，确保一旦
     /// 真的去建文件或发请求就会与"URL 被拒"的断言矛盾。
@@ -1650,7 +1720,8 @@ mod tests {
             url: "http://example.invalid/pack.zip".to_owned(),
         };
         let mut progress = |_done: u64, _total: Option<u64>| {};
-        match download_to_file(&pack, &part, &mut progress) {
+        let cancel = crate::demo_download::CancelFlag::new();
+        match download_to_file(&pack, &part, &cancel, &mut progress) {
             Err(SoundError::InsecureUrl(url)) => assert_eq!(url, pack.url),
             other => panic!("必须因非 https 被拒，实得：{other:?}"),
         }

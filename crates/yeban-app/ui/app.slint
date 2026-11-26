@@ -867,6 +867,8 @@ export component MainWindow inherits Window {
     in-out property <string> sample-library-notice: "";
     in-out property <string> sample-library-root: "";
     in-out property <string> sample-library-status: "";
+    // `T-FIX-554`：采样库下载在飞（取消按钮据此切换，⛔ 不靠猜状态行文本）。
+    in-out property <bool> sample-library-downloading: false;
     in-out property <string> save-status: "";
     in-out property <bool> save-succeeded: false;
     // T-FIX-208：退出保护三选框（有未保存改动时拦「退出 / 关窗」）。
@@ -1260,6 +1262,8 @@ export component MainWindow inherits Window {
     // 音源管理：搜索原文变化（宿主按它重播过滤后的平行数组）与「一键全下」
     callback sound-library-filter-changed(string);
     callback sound-library-download-all();
+    // `T-FIX-554`：取消当前单包 / 一键下载（宿主置位取消把手）。
+    callback sound-library-cancel-download();
     // 装好的音源 ⇒ 一次点击用到混音台当前轨（见 `host::wire_sound_library_dialog_with`）
     callback sound-library-use-pack(string);
     // 缺音源救援面板的动作（接线见 `host::wire_missing_sounds_dialog`）：
@@ -1281,6 +1285,8 @@ export component MainWindow inherits Window {
     callback ruler-step(int);
     callback sample-library-download();
     callback sample-library-download-drain-requested();
+    // `T-FIX-554`：取消在飞的采样库下载（宿主置位取消把手）。
+    callback sample-library-cancel();
     callback save-as-template();
     callback save-project();
     callback save-project-as();
@@ -3503,6 +3509,7 @@ export component MainWindow inherits Window {
             doctor-cancel(id) => { root.sound-library-doctor-cancel(id); }
             filter-changed(text) => { root.sound-library-filter-changed(text); }
             download-all => { root.sound-library-download-all(); }
+            cancel-download => { root.sound-library-cancel-download(); }
             use-pack(id) => { root.sound-library-use-pack(id); }
         }
 
@@ -3773,6 +3780,19 @@ export component MainWindow inherits Window {
             open-project-loading: root.open-project-loading;
             open-project-status: root.open-project-status;
             cancel-open-project => { root.cancel-open-project(); }
+            // `T-FIX-554`：采样库下载的取消入口与「在飞」标记也沿兼容块透传
+            //（新壳目前不渲染 DeviceRack；判据仍可直接命中这些属性）。
+            sample-library-download-visible: root.sample-library-download-visible;
+            sample-library-installed: root.sample-library-installed;
+            sample-library-notice: root.sample-library-notice;
+            sample-library-root: root.sample-library-root;
+            sample-library-status: root.sample-library-status;
+            sample-library-downloading: root.sample-library-downloading;
+            sample-library-download => { root.sample-library-download(); }
+            sample-library-cancel => { root.sample-library-cancel(); }
+            sample-library-download-drain-requested => {
+                root.sample-library-download-drain-requested();
+            }
                     selected-track-id: root.selected-track-id;
             track-select(track_index) => {
                 root.track-select(track_index);

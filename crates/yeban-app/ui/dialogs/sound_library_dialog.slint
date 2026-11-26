@@ -79,6 +79,8 @@ export component SoundLibraryDialog inherits Rectangle {
     callback doctor-cancel(string);
     callback filter-changed(string);
     callback download-all();
+    /// `T-FIX-554`：取消当前单包 / 一键下载（由宿主置位取消把手）。
+    callback cancel-download();
     /// 把这一件**装好的**音源用到混音台当前那条轨上（一次点击）。
     callback use-pack(string);
 
@@ -1119,12 +1121,68 @@ export component SoundLibraryDialog inherits Rectangle {
                 UiText {
                     x: 0;
                     y: 0;
-                    width: parent.width - (root.retry-shown ? 100px : 0px);
+                    width: parent.width
+                        - ((root.retry-shown || root.downloading-id != "") ? 100px : 0px);
                     height: parent.height;
                     text: root.status;
                     color: root.status-is-error ? Tokens.record-red : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
+                }
+
+                // `T-FIX-554`：下载中同一行右侧给取消入口（单包与一键下载共用）。
+                // ⛔ 不在 92px 的进度条里塞按钮：进度条要显示百分比，取消要是可点目标。
+                if root.downloading-id != "" : Rectangle {
+                    x: parent.width - 96px;
+                    y: -4px;
+                    width: 96px;
+                    height: 28px;
+                    background: Tokens.bg-raised;
+                    border-radius: Tokens.radius-sm;
+                    border-width: cancel-focus.has-focus ? 2px : 1px;
+                    border-color: Tokens.gold;
+
+                    accessible-role: button;
+                    accessible-id: "sound-library-download-cancel-button";
+                    accessible-label: @tr("取消下载");
+                    accessible-action-default => { root.cancel-download(); }
+
+                    cancel-focus := FocusScope {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        focus-on-click: false;
+                        focus-gained(reason) => { root.focused-row-slot = 700; }
+                        focus-lost(reason) => { if (root.focused-row-slot == 700) { root.focused-row-slot = -1; } }
+                        key-pressed(event) => {
+                            if (event.text == Key.Return || event.text == Key.Space) {
+                                root.cancel-download();
+                                accept
+                            } else {
+                                reject
+                            }
+                        }
+                    }
+
+                    UiText {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("取消下载");
+                        color: Tokens.gold-bright;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.cancel-download(); }
+                    }
                 }
 
                 // 「再试一次」：失败时同一行右侧，点一下重走**同一条**下载路（不是新逻辑）。

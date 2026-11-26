@@ -43,11 +43,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use yeban_app::bridge::{BUILTIN_INSTRUMENTS, ViewState, instrument_names, sfz_samples_present};
+use yeban_app::demo_download::CancelFlag;
 use yeban_app::host;
 use yeban_app::samples::{
     DOWNLOAD_SCRIPT_RELATIVE, DownloadError, DownloadOptions, INTERPRETER_ENV, LibraryPlatform,
     SAMPLE_LIBRARY_ENV, SAMPLE_LIBRARY_NOT_INSTALLED_HINT, SAMPLE_LIBRARY_STAMP, library_root,
-    preset_library_root, run_download,
+    preset_library_root, run_download, run_download_with_progress,
 };
 use yeban_app::scene::DemoScene;
 use yeban_app::sfz_load::{SfzRoots, repo_root, resolve_sampler_path};
@@ -449,6 +450,73 @@ fn an_interpreter_that_dies_before_the_receipt_is_not_a_byte_mismatch() {
         aether_host.contains("apply_transport"),
         "宿主接线层必须注册 apply_transport"
     );
+}
+
+/// `T-FIX-554` 判据（unix）：采样库下载**可取消**，且取消后：
+/// 1. 返回 `Err(Cancelled)` —— ⛔ 不是 `NoReceipt` / 字节不符；
+/// 2. 不写安装戳；
+/// 3. 进度在取消前已经**变化过**（至少一条阶段读数，⛔ 不是一行固定文字）。
+///
+/// 红对照：把 `run_download_with_progress` 改回 `Command::output()` 一次性缓冲 ⇒
+/// `progress` 为空（断言 `seen` 非空立刻红），且脚本 `sleep 30` 期间取消无从下手。
+#[cfg(unix)]
+#[test]
+fn a_cancelled_sample_download_kills_the_script_and_leaves_no_stamp() {
+    let _guard = ENV_LOCK.lock().expect("ENV_LOCK");
+    let base = std::env::temp_dir().join(format!(
+        "yeban-sample-cancel-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("建临时目录");
+    let fake = write_fake_interpreter(
+        &base,
+        "fake-python",
+        "#!/bin/sh\n         echo '[fetch-samples] 归档模式: 2 个 instrument / 4 个文件 ⇒ 假源'\n         echo '[fetch-samples] 归档: alpha ← file:///fake（本次要 1/4 个文件）'\n         sleep 30\n         echo 'fetch-samples: 取回 0 | 校验通过 0 | 不符 0 | 清单共 4 项'\n         exit 0\n",
+    );
+    let _env = InterpreterEnv::set(&fake);
+    let dest = base.join("library");
+    let options = DownloadOptions {
+        manifest: base.join("manifest.json"),
+        dest: dest.clone(),
+        source_root: Some(base.join("fake-source")),
+    };
+    let cancel = CancelFlag::new();
+    let mut seen: Vec<String> = Vec::new();
+    let result = run_download_with_progress(&options, &cancel, &mut |line| {
+        seen.push(line);
+        // 第一条阶段读数到达就取消：模拟用户点「取消下载」。
+        cancel.cancel();
+    });
+    match result {
+        Err(DownloadError::Cancelled) => {}
+        other => panic!("取消必须返回 DownloadError::Cancelled，实得：{other:?}"),
+    }
+    assert!(
+        !seen.is_empty(),
+        "取消前必须已经有阶段进度；实得空列表（说明输出仍被一次性缓冲）"
+    );
+    assert!(
+        seen.iter().any(|line| line.contains("音色包 1/2")),
+        "阶段进度要点名第几个音色包：{seen:?}"
+    );
+    assert!(
+        !dest.join(SAMPLE_LIBRARY_STAMP).exists(),
+        "取消后不得留下安装戳"
+    );
+    let leftovers: Vec<_> = std::fs::read_dir(&dest)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(leftovers.is_empty(), "取消后不得留下半成品：{leftovers:?}");
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 写一个**假解释器**（`#!/bin/sh` 脚本，`755`）并返回它的路径。

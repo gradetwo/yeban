@@ -49,8 +49,11 @@
 //! - ⛔ 不在启动 / 导入 / 测试里自动下载；
 //! - ⛔ 不把采样字节写进仓库：下载落点永远是 [`library_root`]（仓库外的用户数据目录）。
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 /// 覆盖库根的环境变量：设置成**非空**路径即以它为准（判据用它指向临时目录）。
 pub const SAMPLE_LIBRARY_ENV: &str = "YEBAN_SAMPLE_LIBRARY";
@@ -561,6 +564,8 @@ pub enum DownloadError {
     Spawn(std::io::Error),
     /// 子进程被信号终止（没有退出码）。
     NoExitCode,
+    /// 用户请求取消（`T-FIX-554`）：子进程被杀掉，临时 `.yeban-part` 清掉，安装戳原样保留。
+    Cancelled,
 }
 
 impl core::fmt::Display for DownloadError {
@@ -594,6 +599,7 @@ impl core::fmt::Display for DownloadError {
             }
             Self::Spawn(error) => write!(formatter, "取回脚本启动失败：{error}"),
             Self::NoExitCode => write!(formatter, "取回脚本没有退出码（被信号终止？）"),
+            Self::Cancelled => write!(formatter, "已取消（未写安装戳、未留下半成品）"),
         }
     }
 }
@@ -622,14 +628,38 @@ impl std::error::Error for DownloadError {}
 /// [`DownloadError`]：脚本缺失 / **找不到能跑 Python 3 的解释器**（`#202`）/
 /// 子进程启动失败 / 没有退出码 / **stdout 里没有汇总行**（`#202`：崩溃不是"字节不符"）。
 pub fn run_download(options: &DownloadOptions) -> Result<DownloadOutcome, DownloadError> {
+    // 兼容旧调用：无取消把手、不要进度回调 ⇒ 行为与旧版逐字相同。
+    let cancel = crate::demo_download::CancelFlag::new();
+    run_download_with_progress(options, &cancel, &mut |_line: String| {})
+}
+
+/// 可取消、带**流式阶段进度**的 [`run_download`]（`T-FIX-554`）。
+///
+/// 与旧版的差别只在**读取方式**：`Command::output()` 会把 stdout 缓冲到子进程退出，
+/// 期间界面只能显示一行固定文字；这里改为 `Stdio::piped()` ＋ 逐行读取，每读到一条
+/// 脚本的阶段行就回调一次；`cancel` 置位后 100 ms 内杀掉子进程并清理它可能留下的
+/// `.yeban-part` 临时文件。
+///
+/// `progress` 收到的是**人话读数**（例如 `采样库取回中⏳：音色包 3/30 · …`），
+/// 由脚本输出换算；⛔ 不在这里猜字节数（脚本没有逐字节输出）。
+pub fn run_download_with_progress(
+    options: &DownloadOptions,
+    cancel: &crate::demo_download::CancelFlag,
+    progress: &mut dyn FnMut(String),
+) -> Result<DownloadOutcome, DownloadError> {
     let script = DownloadOptions::script_path();
     if !script.is_file() {
         return Err(DownloadError::ScriptMissing(script));
     }
     let interpreter = resolve_interpreter()?;
-    let output = options
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
+    let mut child = options
         .command(&interpreter)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| match error.kind() {
             // ⭐ `#202`：覆盖值（或探测之后仍失败的候选）找不到 ⇒ 仍是"没有解释器"，
             // ⛔ 不冒充"下载失败"。
@@ -638,9 +668,63 @@ pub fn run_download(options: &DownloadOptions) -> Result<DownloadOutcome, Downlo
             },
             _ => DownloadError::Spawn(error),
         })?;
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    let exit_code = output.status.code().ok_or(DownloadError::NoExitCode)?;
+    let stdout = child.stdout.take().ok_or(DownloadError::NoExitCode)?;
+    let stderr = child.stderr.take().ok_or(DownloadError::NoExitCode)?;
+    // stdout 用独立线程阻塞读、逐行送 channel；主线程用 `recv_timeout` 才能
+    // 在子进程**长时间不输出**时仍检查取消（单线程阻塞 `read_line` 会卡死取消）。
+    let (sender, receiver) = mpsc::channel::<Option<String>>();
+    let stdout_reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            match line {
+                Ok(line) => {
+                    if sender.send(Some(line)).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = sender.send(None);
+    });
+    let stderr_reader = std::thread::spawn(move || {
+        BufReader::new(stderr)
+            .lines()
+            .map_while(Result::ok)
+            .collect::<Vec<String>>()
+            .join("\n")
+    });
+
+    let mut lines = Vec::new();
+    let mut stages = StageProgress::default();
+    loop {
+        match receiver.recv_timeout(Duration::from_millis(100)) {
+            Ok(Some(line)) => {
+                stages.observe(&line, progress);
+                lines.push(line);
+            }
+            Ok(None) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if cancel.is_cancelled() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout_reader.join();
+                    let _ = stderr_reader.join();
+                    cleanup_partials(&options.dest);
+                    return Err(DownloadError::Cancelled);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let status = child.wait().map_err(DownloadError::Spawn)?;
+    let _ = stdout_reader.join();
+    let stderr = stderr_reader.join().unwrap_or_default();
+    if cancel.is_cancelled() {
+        cleanup_partials(&options.dest);
+        return Err(DownloadError::Cancelled);
+    }
+    let stdout = lines.join("\n");
+    let exit_code = status.code().ok_or(DownloadError::NoExitCode)?;
     // ⭐ `#202`：脚本口径的 `0/1/2` **一定**先打印汇总行（`main()` 里汇总行在退出码判定之前）。
     // 没有汇总行 ⇒ 它崩在判定之前（第一句中文 `print` / import / 参数）⇒ 这不是判定。
     let Some(summary) = stdout
@@ -665,6 +749,107 @@ pub fn run_download(options: &DownloadOptions) -> Result<DownloadOutcome, Downlo
     };
     write_or_clear_stamp(&options.dest, &outcome);
     Ok(outcome)
+}
+
+/// 脚本阶段行的**最小解析器**：只认取回脚本自己打印的两种行，⛔ 不猜别的数字。
+///
+/// - `[fetch-samples] 归档模式: N 个 instrument / M 个文件 ⇒ …` ⇒ 总数 N；
+/// - `[fetch-samples] 归档: <id> ← …` / `[fetch-samples] 跳过归档: <id>（…）` ⇒ 已处理 +1。
+///
+/// 逐文件模式由脚本每 25 个文件打印一行 `[fetch-samples] 逐文件: i/N …`（见
+/// `scripts/dev/fetch-samples.py` 的 `fetch_per_file`）—— 这条也在这里认。
+#[derive(Default)]
+struct StageProgress {
+    total_instruments: usize,
+    seen_instruments: usize,
+    total_files: usize,
+    seen_files: usize,
+}
+
+impl StageProgress {
+    fn observe(&mut self, line: &str, progress: &mut dyn FnMut(String)) {
+        if let Some(rest) = line.strip_prefix("[fetch-samples] 归档模式: ") {
+            self.total_instruments = parse_leading_count(rest);
+            if let Some(files) = rest.split(" / ").nth(1) {
+                self.total_files = parse_leading_count(files);
+            }
+            return;
+        }
+        if let Some(rest) = line.strip_prefix("[fetch-samples] 逐文件: ") {
+            let (seen, total) = parse_fraction(rest);
+            if total > 0 {
+                self.total_files = total;
+            }
+            self.seen_files = seen;
+            progress(format!(
+                "采样库取回中⏳：文件 {}/{}（完成后自动逐字节校验）",
+                self.seen_files, self.total_files
+            ));
+            return;
+        }
+        let id = line
+            .strip_prefix("[fetch-samples] 归档: ")
+            .or_else(|| line.strip_prefix("[fetch-samples] 跳过归档: "))
+            .and_then(|rest| rest.split(" ←").next())
+            .and_then(|rest| rest.split('（').next())
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        let Some(id) = id else {
+            return;
+        };
+        self.seen_instruments += 1;
+        if self.total_instruments > 0 {
+            progress(format!(
+                "采样库取回中⏳：音色包 {}/{} · {}（完成后自动逐字节校验）",
+                self.seen_instruments, self.total_instruments, id
+            ));
+        } else {
+            progress(format!(
+                "采样库取回中⏳：已处理 {} 个音色包 · {}（完成后自动逐字节校验）",
+                self.seen_instruments, id
+            ));
+        }
+    }
+}
+
+/// 取一行开头的十进制数（`"30 个 instrument…"` ⇒ 30）。
+fn parse_leading_count(text: &str) -> usize {
+    text.chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0)
+}
+
+/// `"25/100 …"` ⇒ `(25, 100)`。
+fn parse_fraction(text: &str) -> (usize, usize) {
+    let head = text.split_whitespace().next().unwrap_or("");
+    let mut parts = head.split('/');
+    let seen = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let total = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    (seen, total)
+}
+
+/// 取消后清理脚本可能留下的原子落盘临时文件（`*.yeban-part`）。
+///
+/// 脚本的 `land_bytes` 先写同名 `.yeban-part` 再 `os.replace`；被 SIGKILL 时临时文件
+/// 会留下。这里只删**这个后缀**，⛔ 不碰任何已校验通过的正式文件。
+fn cleanup_partials(dest: &Path) {
+    let Ok(entries) = std::fs::read_dir(dest) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            cleanup_partials(&path);
+        } else if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(".yeban-part"))
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// 从 `"…取回 12 | …"` 里取紧跟在 `label` 之后的那串十进制数字。
@@ -747,6 +932,38 @@ mod tests {
             ),
             PathBuf::from(r"C:\Users\crow\AppData\Roaming").join("yeban/samples")
         );
+    }
+
+    /// `T-FIX-554` 判据：脚本阶段行 ⇒ 连续的人话进度（⛔ 不是一行固定文字）。
+    ///
+    /// 红对照：删掉 [`StageProgress::observe`] 的 `归档:` / `逐文件:` 分支 ⇒ `seen` 为空。
+    #[test]
+    fn stage_lines_become_repeated_progress_readouts() {
+        let mut stages = StageProgress::default();
+        let mut seen: Vec<String> = Vec::new();
+        for line in [
+            "[fetch-samples] 归档模式: 3 个 instrument / 120 个文件 ⇒ 归档模式",
+            "[fetch-samples] 归档: alpha ← https://example.invalid/a.tar.gz（本次要 2/4 个文件）",
+            "[fetch-samples] 跳过归档: beta（4 个文件全部已校验通过，⛔ 不重下）",
+            "[fetch-samples] 归档: gamma ← https://example.invalid/c.tar.gz（本次要 1/2 个文件）",
+            "[fetch-samples] 逐文件: 25/120 fake/one",
+        ] {
+            stages.observe(line, &mut |text| seen.push(text));
+        }
+        assert_eq!(seen.len(), 4, "每个阶段行都要产生一条进度：{seen:?}");
+        assert!(
+            seen[0].contains("音色包 1/3") && seen[0].contains("alpha"),
+            "{seen:?}"
+        );
+        assert!(
+            seen[1].contains("音色包 2/3") && seen[1].contains("beta"),
+            "{seen:?}"
+        );
+        assert!(
+            seen[2].contains("音色包 3/3") && seen[2].contains("gamma"),
+            "{seen:?}"
+        );
+        assert!(seen[3].contains("文件 25/120"), "{seen:?}");
     }
 
     /// 判据 5 的汇总行解析：只吃 `fetch-samples:` 那一行，⛔ 不把别的数字认成读数。
