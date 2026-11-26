@@ -70,6 +70,7 @@ fn two_midi_track_project() -> (YebanProjectV1, EntityId, EntityId) {
                 source_start_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
+                source_start_samples: placement.source_start_samples,
             },
         );
     (project, first_id, second_id)
