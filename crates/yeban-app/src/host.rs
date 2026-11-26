@@ -37704,7 +37704,8 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     for item in items.iter() {
         track_names.push(SharedString::from(item.track_name.as_str()));
         // 只显示文件名主干：工程里那条路径是给开发看的，用户只认"哪一件"。
-        details.push(SharedString::from(missing_file_label(&item.path)));
+        // ⭐ 缺样本时把具体的 wav 文件名也带出来（前 N 个），与报告行同源。
+        details.push(SharedString::from(missing_detail(item)));
         let installed = item
             .suggestions
             .iter()
@@ -37810,6 +37811,40 @@ fn missing_file_label(path: &str) -> String {
     } else {
         stem.to_owned()
     }
+}
+
+/// 救援行第二列：SFZ 名主干 +（若有）前几个缺失 wav 的文件名。
+///
+/// 样本清单由 [`crate::missing_sounds::collect`] 按 `--sfz` 的同一条解析口径给出，
+/// 这里只做展示：⛔ 不拼路径、不二次判读文件在不在。
+const MISSING_SAMPLE_NAME_LIMIT: usize = 3;
+
+fn missing_detail(item: &crate::missing_sounds::MissingSound) -> String {
+    let mut text = missing_file_label(&item.path);
+    if item.missing_samples.is_empty() {
+        return text;
+    }
+    let names: Vec<String> = item
+        .missing_samples
+        .iter()
+        .take(MISSING_SAMPLE_NAME_LIMIT)
+        .map(|sample| {
+            let normalized = sample.replace('\\', "/");
+            std::path::Path::new(&normalized)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| sample.clone())
+        })
+        .collect();
+    text.push_str(&format!(
+        " · 缺 {} 件样本：{}",
+        item.missing_samples.len(),
+        names.join("、")
+    ));
+    if item.missing_samples.len() > MISSING_SAMPLE_NAME_LIMIT {
+        text.push_str(" …");
+    }
+    text
 }
 
 /// 一行下面那句提示：说清"这条轨是哪种乐器、有几种走法"。

@@ -26,6 +26,11 @@ pub struct MissingSound {
     pub track_name: String,
     /// 模型里写下的那条路径原文。
     pub path: String,
+    /// SFZ 解得开、但其中 `sample=` 指向的样本读不到的文件名（逐条原文）。
+    ///
+    /// ⚠ 空只表示"这一层没有缺口"：SFZ 解析失败时这里会放一条诊断，
+    /// ⛔ 不允许静默当成"已装"（那样用户按播放仍然没声，却什么都看不到）。
+    pub missing_samples: Vec<String>,
     /// 能对上内置清单时：包 id（= 安装后的目录名，也是搜索框直接能筛到的词）。
     pub pack_id: Option<String>,
     /// 能对上内置清单时：显示名。
@@ -308,11 +313,35 @@ pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
 /// 每条轨最多给几个"换成这件"候选（用户在救援面板里一眼扫完的上限）。
 pub const SUGGESTION_LIMIT: usize = 3;
 
+/// 一份**解得开的** SFZ 里读不到的样本文件名（逐条 `sample=` 原文）。
+///
+/// 与 `--sfz` / 报告行**同一条口径**：交给 [`crate::sfz_load::build_region_samples`]
+/// 的 `missing` —— `default_path` 前缀与"相对 SFZ 所在目录"的解析都在 `sfz_load`
+/// 里完成，本处⛔ 不另写一份。内建伪样本 `sample=*silence` 按既有裁决不算缺。
+///
+/// 解析失败**不**返回空：那是"文件在但读不懂"，静默当成"已装"正是本单要修的
+/// 体验缺口，响亮返回一条诊断给用户看。
+fn missing_samples_in(sfz_path: &Path) -> Vec<String> {
+    let Ok((_, instrument)) = crate::sfz_load::load_sfz_with_instrument(sfz_path, None, 48_000.0)
+    else {
+        return vec![format!("SFZ 解析失败: {}", sfz_path.display())];
+    };
+    crate::sfz_load::build_region_samples(&instrument, sfz_path)
+        .missing
+        .into_iter()
+        .map(|(sample, _reason)| sample)
+        .collect()
+}
+
 /// 收集"绑了 SFZ 但本地解析不到"的轨道。
 ///
 /// 判据与渲染**同一条**：都走 [`crate::sfz_load::resolve_sampler_path`]（工程目录 ⇒
 /// 库根 ⇒ 仓库根 ⇒ cwd）。⛔ 这里不另写一份"文件在不在"的判断 —— 否则会出现
 /// "界面说缺、引擎能读"这种自相矛盾。
+///
+/// ⭐ SFZ 解得开**不等于**样本齐全：`collect` 会继续用 [`missing_samples_in`] 查这份
+/// SFZ 内部引用的 wav，缺的逐条带出来（救援行与报告行同源）。SFZ 本身不在与样本
+/// 齐全这两类既有行为不变：前者照旧报一条、后者照旧不报。
 #[must_use]
 pub fn collect(
     project: &yeban_model::YebanProjectV1,
@@ -341,8 +370,18 @@ pub fn collect(
         if binding.path.trim().is_empty() {
             continue;
         }
-        if crate::sfz_load::resolve_sampler_path(&binding.path, roots).is_ok() {
-            continue;
+        // SFZ 这一层：解得开 ≠ 可用。先解析出真实路径，再看内部样本。
+        let resolved = crate::sfz_load::resolve_sampler_path(&binding.path, roots);
+        let missing_samples = match &resolved {
+            // ⚠ 绝对路径那条规则只做原样返回、不验存在 ⇒ 这里补一次 `is_file`。
+            Ok(sfz_path) if sfz_path.is_file() => missing_samples_in(sfz_path),
+            // SFZ 本身不在：样本层无从谈起，既有行为是照旧报一条（空样本清单）。
+            Ok(_) | Err(_) => Vec::new(),
+        };
+        match &resolved {
+            // SFZ 解得开且样本齐全 ⇒ 这条轨没缺口，既有行为是不报。
+            Ok(_) if missing_samples.is_empty() => continue,
+            _ => {}
         }
         let (pack_id, pack_name) = catalog
             .as_ref()
@@ -360,6 +399,7 @@ pub fn collect(
             track_index: i32::try_from(index).unwrap_or(0),
             track_name: track.name.clone(),
             path: binding.path.clone(),
+            missing_samples,
             pack_id,
             pack_name,
             kind,
