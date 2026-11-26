@@ -117,6 +117,10 @@ export component MixerConsole inherits Rectangle {
     // 缺口（要动焦点与滑轨的 set-value 语义，是另一票），也⛔ 改 `accessible-label`
     // （`live_ui_mcp.rs:689` 把 `轨道 鼓 推子` 这一句逐字钉着）。
     callback mixer-fader-reset(int);
+    // 无障碍步进 / 设值：`step` 的单位 = 0.1 dB（方向键 1 格、PageUp/PageDown 10 格）。
+    // 落点仍是宿主既有 mixer-fader 增益写入面，⛔ 不新增第二条改增益路径。
+    callback mixer-fader-a11y-step(int, int);
+    callback mixer-fader-a11y-set-value(int, float);
     callback mixer-pan-reset(int);
     callback mixer-mute-toggle(int);
     callback mixer-solo-toggle(int);
@@ -241,6 +245,8 @@ export component MixerConsole inherits Rectangle {
     // ⭐ 主控的双击复位（与上面轨道那两条同一条纪律：⛔ 下标，宿主从权威工程取
     // `master_bus_track_id`；⛔ 提交逻辑在 `.slint`，落在 `host::wire_mixer_edit`）。
     callback mixer-master-fader-reset();
+    callback mixer-master-fader-a11y-step(int);
+    callback mixer-master-fader-a11y-set-value(float);
     callback mixer-master-pan-reset();
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-drag(length);
@@ -1049,7 +1055,10 @@ export component MixerConsole inherits Rectangle {
                 a11y-min: -60;
                 a11y-max: 6;
                 a11y-step: 0.1;
-                a11y-value: root.track-volumes[track_index] + " dB";
+                // UIA RangeValue 要能 parse 成数字：裸 dB 值（-60.0 … +6.0），
+                // 量程/步长在上三行；⛔ 不再拼 " dB" 后缀（那会让 Windows
+                // UIA 只看到字符串、拿不到 numeric value）。
+                a11y-value: root.track-volumes[track_index];
                 grabbed(y) => {
                     root.track-select(track_index);
                     root.mixer-fader-grab(track_index, y);
@@ -1064,6 +1073,14 @@ export component MixerConsole inherits Rectangle {
                 reset-requested => {
                     root.track-select(track_index);
                     root.mixer-fader-reset(track_index);
+                }
+                a11y-step-requested(units) => {
+                    root.track-select(track_index);
+                    root.mixer-fader-a11y-step(track_index, units);
+                }
+                a11y-set-value-requested(value) => {
+                    root.track-select(track_index);
+                    root.mixer-fader-a11y-set-value(track_index, value);
                 }
             }
 
@@ -1248,7 +1265,7 @@ export component MixerConsole inherits Rectangle {
             a11y-min: -60;
             a11y-max: 6;
             a11y-step: 0.1;
-            a11y-value: root.master-volume-display + " dB";
+            a11y-value: root.master-volume-display;
             grabbed(y) => {
                 root.mixer-master-fader-grab(y);
             }
@@ -1261,6 +1278,12 @@ export component MixerConsole inherits Rectangle {
             // 双击 ⇒ 主控推子回 unity（`0 dB`）。
             reset-requested => {
                 root.mixer-master-fader-reset();
+            }
+            a11y-step-requested(units) => {
+                root.mixer-master-fader-a11y-step(units);
+            }
+            a11y-set-value-requested(value) => {
+                root.mixer-master-fader-a11y-set-value(value);
             }
         }
 

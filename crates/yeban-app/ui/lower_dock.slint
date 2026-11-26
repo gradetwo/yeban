@@ -87,6 +87,10 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
+    // 无障碍步进 / 设值：单位 = 0.1 dB（方向键 1 格、PageUp/PageDown 10 格）；
+    // 落点回到宿主既有 mixer-fader 增益写入面。
+    callback mixer-fader-a11y-step(int, int);
+    callback mixer-fader-a11y-set-value(int, float);
     callback mixer-pan-grab(int, length);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
@@ -95,6 +99,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-release();
     callback mixer-master-fader-reset();
+    callback mixer-master-fader-a11y-step(int);
+    callback mixer-master-fader-a11y-set-value(float);
     callback execute-action(string);
     callback set-wt-pos(int);
     callback set-wt-cutoff(int);
@@ -1521,6 +1527,28 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-radius: 2px;
                                     border-width: 1px;
                                     border-color: Tokens.skin-chip;
+                                    // UIA Slider: 整条推子导轨是稳定命中面（推子帽的 y 随值动，
+                                    // 不能把 automation bounds 绑在帽子上）。值 = 裸 dB 数字，
+                                    // 让 Windows UIA 的 RangeValue 能 parse；量程与步长同宿主
+                                    // `bridge::FADER_MIN_DB/MAX` / 0.1 dB。
+                                    accessible-role: slider;
+                                    accessible-id: "track-" + (trk.id - 1) + "-fader";
+                                    accessible-label: @tr("轨道 {} 推子 (dB)", trk.name);
+                                    accessible-orientation: vertical;
+                                    accessible-value-minimum: -60;
+                                    accessible-value-maximum: 6;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: root.track-volumes.length > tidx
+                                        ? root.track-volumes[tidx]
+                                        : ("" + (Math.round(trk.volume_db * 10.0) / 10.0));
+                                    accessible-action-increment => { root.mixer-fader-a11y-step(trk.id - 1, 1); }
+                                    accessible-action-decrement => { root.mixer-fader-a11y-step(trk.id - 1, -1); }
+                                    accessible-action-set-value(v) => {
+                                        if v.is-float() {
+                                            root.mixer-fader-a11y-set-value(trk.id - 1, v.to-float());
+                                        }
+                                    }
+                                    forward-focus: trk_fader_focus;
 
                                     // Center fader track groove
                                     Rectangle {
@@ -1597,10 +1625,33 @@ export component UnifiedLowerDock inherits Rectangle {
                                         }
                                     }
 
+                                    trk_fader_focus := FocusScope {
+                                        width: 0;
+                                        height: 0;
+                                        key-pressed(event) => {
+                                            if (event.text == Key.UpArrow) {
+                                                root.mixer-fader-a11y-step(trk.id - 1, 1);
+                                                accept
+                                            } else if (event.text == Key.DownArrow) {
+                                                root.mixer-fader-a11y-step(trk.id - 1, -1);
+                                                accept
+                                            } else if (event.text == Key.PageUp) {
+                                                root.mixer-fader-a11y-step(trk.id - 1, 10);
+                                                accept
+                                            } else if (event.text == Key.PageDown) {
+                                                root.mixer-fader-a11y-step(trk.id - 1, -10);
+                                                accept
+                                            } else {
+                                                reject
+                                            }
+                                        }
+                                    }
+
                                     trk_fader_touch := TouchArea {
                                         mouse-cursor: MouseCursor.ns-resize;
                                         pointer-event(event) => {
                                             if (event.kind == PointerEventKind.down) {
+                                                trk_fader_focus.focus();
                                                 root.mixer-fader-grab(trk.id - 1, self.mouse-y);
                                             } else if (event.kind == PointerEventKind.move) {
                                                 root.mixer-fader-drag(trk.id - 1, self.mouse-y);
@@ -1874,6 +1925,24 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-radius: 2px;
                                     border-width: 1px;
                                     border-color: Tokens.skin-chip;
+                                    accessible-role: slider;
+                                    accessible-id: "mixer-master-fader";
+                                    accessible-label: @tr("主控推子 (dB)");
+                                    accessible-orientation: vertical;
+                                    accessible-value-minimum: -60;
+                                    accessible-value-maximum: 6;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: root.master-volume-display != ""
+                                        ? root.master-volume-display
+                                        : ("" + (Math.round(root.master-volume-db * 10.0) / 10.0));
+                                    accessible-action-increment => { root.mixer-master-fader-a11y-step(1); }
+                                    accessible-action-decrement => { root.mixer-master-fader-a11y-step(-1); }
+                                    accessible-action-set-value(v) => {
+                                        if v.is-float() {
+                                            root.mixer-master-fader-a11y-set-value(v.to-float());
+                                        }
+                                    }
+                                    forward-focus: master_fader_focus;
 
                                     Rectangle {
                                         x: 10px;
@@ -2318,10 +2387,33 @@ export component UnifiedLowerDock inherits Rectangle {
                                         }
                                     }
 
+                                    master_fader_focus := FocusScope {
+                                        width: 0;
+                                        height: 0;
+                                        key-pressed(event) => {
+                                            if (event.text == Key.UpArrow) {
+                                                root.mixer-master-fader-a11y-step(1);
+                                                accept
+                                            } else if (event.text == Key.DownArrow) {
+                                                root.mixer-master-fader-a11y-step(-1);
+                                                accept
+                                            } else if (event.text == Key.PageUp) {
+                                                root.mixer-master-fader-a11y-step(10);
+                                                accept
+                                            } else if (event.text == Key.PageDown) {
+                                                root.mixer-master-fader-a11y-step(-10);
+                                                accept
+                                            } else {
+                                                reject
+                                            }
+                                        }
+                                    }
+
                                     master_fader_touch := TouchArea {
                                         mouse-cursor: MouseCursor.ns-resize;
                                         pointer-event(event) => {
                                             if (event.kind == PointerEventKind.down) {
+                                                master_fader_focus.focus();
                                                 root.mixer-master-fader-grab(self.mouse-y);
                                             } else if (event.kind == PointerEventKind.move) {
                                                 root.mixer-master-fader-drag(self.mouse-y);

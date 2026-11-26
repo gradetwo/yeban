@@ -1180,10 +1180,14 @@ export component MainWindow inherits Window {
     callback mixer-fader-grab(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
+    callback mixer-fader-a11y-step(int, int);
+    callback mixer-fader-a11y-set-value(int, float);
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-release();
     callback mixer-master-fader-reset();
+    callback mixer-master-fader-a11y-step(int);
+    callback mixer-master-fader-a11y-set-value(float);
     callback mixer-master-mute-toggle();
     callback mixer-master-pan-drag(length);
     callback mixer-master-pan-grab(length);
@@ -2514,6 +2518,8 @@ export component MainWindow inherits Window {
                 mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
                 mixer-fader-release(idx) => { root.mixer-fader-release(idx); }
                 mixer-fader-reset(idx) => { root.mixer-fader-reset(idx); }
+                mixer-fader-a11y-step(idx, units) => { root.mixer-fader-a11y-step(idx, units); }
+                mixer-fader-a11y-set-value(idx, value) => { root.mixer-fader-a11y-set-value(idx, value); }
                 mixer-pan-grab(idx, x) => { root.mixer-pan-grab(idx, x); }
                 mixer-pan-drag(idx, x) => { root.mixer-pan-drag(idx, x); }
                 mixer-pan-release(idx) => { root.mixer-pan-release(idx); }
@@ -2522,6 +2528,8 @@ export component MainWindow inherits Window {
                 mixer-master-fader-drag(y) => { root.mixer-master-fader-drag(y); }
                 mixer-master-fader-release() => { root.mixer-master-fader-release(); }
                 mixer-master-fader-reset() => { root.mixer-master-fader-reset(); }
+                mixer-master-fader-a11y-step(units) => { root.mixer-master-fader-a11y-step(units); }
+                mixer-master-fader-a11y-set-value(value) => { root.mixer-master-fader-a11y-set-value(value); }
                 execute-action(id) => { root.command-execute(id); }
                 set-wt-pos(pos) => { root.device-param-changed("wavetable", "wt_pos", pos); }
                 set-wt-cutoff(cut) => { root.device-param-changed("wavetable", "cutoff", cut); }

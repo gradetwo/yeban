@@ -3185,6 +3185,46 @@ enum MixerResetField {
 ///
 /// 落点仍是同一条 `Op` 对：`Op::SetParam { AutomationTarget::TrackVolume | TrackPan }`
 /// ⇒ 双击与拖动写进的是**同一格工程内容**、同一条撤销栈。
+/// UIA / 键盘步进的单位 = 0.1 dB（方向键 1 格，PageUp/PageDown 10 格）。
+/// 与鼠标拖拽共用 `[`FADER_MIN_DB`, `FADER_MAX_DB`]` 钳位；量化到 0.1 dB
+/// 是为了让 UIA 读回的数值与界面 `{:.1}` 文本同源（不是第二条值域）。
+pub const FADER_A11Y_STEP_DB: f32 = 0.1;
+
+/// 推子无障碍步进：方向键 / PageUp/PageDown 的纯函数（可单独判据）。
+///
+/// - `units > 0` = 增益增大，`units < 0` = 减小；
+/// - 当前值非有限 ⇒ 原样返回（不让 `NaN` 进工程）；
+/// - 结果先 clamp 到 `[`FADER_MIN_DB`, `FADER_MAX_DB`]`，再量化到 0.1 dB。
+#[must_use]
+pub fn stepped_fader_db(start_db: f32, units: i32) -> f32 {
+    if !start_db.is_finite() {
+        return start_db;
+    }
+    let delta = units as f32 * FADER_A11Y_STEP_DB;
+    quantize_fader_db(
+        (start_db + delta).clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB),
+    )
+}
+
+/// 推子 UIA `set-value` 的纯函数：非有限值 ⇒ `None`（调用方响亮拒绝）；
+/// 有限值按鼠标拖拽同一口径 clamp 到 `[`FADER_MIN_DB`, `FADER_MAX_DB`]`，
+/// 再量化到 0.1 dB。
+#[must_use]
+pub fn fader_db_from_set_value(value: f32) -> Option<f32> {
+    if !value.is_finite() {
+        return None;
+    }
+    Some(quantize_fader_db(value.clamp(
+        crate::bridge::FADER_MIN_DB,
+        crate::bridge::FADER_MAX_DB,
+    )))
+}
+
+/// 0.1 dB 量化（与界面 `{:.1}` 文本同一精度；避免 UIA 读回与工程值差最后一位）。
+fn quantize_fader_db(value: f32) -> f32 {
+    (value * 10.0).round() / 10.0
+}
+
 fn commit_mixer_reset(
     ui: &MainWindow,
     port: &UndoPort,
@@ -3233,6 +3273,68 @@ fn commit_mixer_reset(
         return;
     }
     refresh_undo_window(ui, port, true);
+}
+
+/// 双击复位与 UIA 步进 / set-value 共用的**单次音量提交**（唯一工程写入路径）。
+///
+/// - `old_db` 来自权威工程（手势起点或 [`mixer_track_state`]），`new_db` 已由
+///   调用方 clamp/量化；`old == new`（位相等）⇒ 不提交空编辑；
+/// - 落点 = `Op::SetParam { AutomationTarget::TrackVolume }`，与鼠标拖动收尾逐字同一条；
+/// - 播放中且目标是通道条时，按既有规则追加 automation touch 记录；主控不追加；
+/// - 返回 `false` = 控制面拒绝/工程关闭（已打 stderr，不静默）。
+fn commit_mixer_fader_volume(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: &MixerTarget,
+    old_db: f32,
+    new_db: f32,
+    commit_label: &str,
+    reject_label: &str,
+) -> bool {
+    if old_db.to_bits() == new_db.to_bits() {
+        return true;
+    }
+    let track_id = match target {
+        MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
+    };
+    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+        return false;
+    };
+    let automation_target = yeban_model::AutomationTarget::TrackVolume { track_id: id };
+    let mut ops = vec![yeban_model::Op::SetParam {
+        target: automation_target,
+        old_val: old_db,
+        new_val: new_db,
+    }];
+    let mut is_auto_record = false;
+    if matches!(target, MixerTarget::Track { .. })
+        && let Some(project) = port.try_project()
+        && ui.get_playing()
+    {
+        let tick = playhead_tick(ui);
+        let auto_ops =
+            crate::bridge::record_automation_touch_ops(&project, &automation_target, tick, new_db);
+        if !auto_ops.is_empty() {
+            ops.extend(auto_ops);
+            is_auto_record = true;
+        }
+    }
+    let res = if is_auto_record {
+        port.commit_ops_with_origin(
+            now_ms(),
+            yeban_model::OpOrigin::AutomationRecord,
+            "record automation: track volume",
+            ops,
+        )
+    } else {
+        port.commit_ops(now_ms(), commit_label, ops)
+    };
+    if res.is_err() {
+        report_rejected(ui, reject_label);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
 }
 
 /// **混音台写入面的接线**（唯一实现；`main.rs` 与 `live_surface` 调的是同一个函数）。
@@ -3385,43 +3487,19 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             if last_db.to_bits() == start_db.to_bits() {
                 return;
             }
-            let Ok(track_id) = track_id.parse::<yeban_model::EntityId>() else {
-                return;
+            let target = MixerTarget::Track {
+                index: gesture_index,
+                track_id,
             };
-            let target = yeban_model::AutomationTarget::TrackVolume { track_id };
-            let op = yeban_model::Op::SetParam {
-                target,
-                old_val: start_db,
-                new_val: last_db,
-            };
-            let mut ops = vec![op];
-            let mut is_auto_record = false;
-            if let Some(project) = port.try_project()
-                && ui.get_playing()
-            {
-                let tick = playhead_tick(&ui);
-                let auto_ops =
-                    crate::bridge::record_automation_touch_ops(&project, &target, tick, last_db);
-                if !auto_ops.is_empty() {
-                    ops.extend(auto_ops);
-                    is_auto_record = true;
-                }
-            }
-            let res = if is_auto_record {
-                port.commit_ops_with_origin(
-                    now_ms(),
-                    yeban_model::OpOrigin::AutomationRecord,
-                    "record automation: track volume",
-                    ops,
-                )
-            } else {
-                port.commit_ops(now_ms(), "mixer: set track volume", ops)
-            };
-            if res.is_err() {
-                report_rejected(&ui, "音量调整");
-                return;
-            }
-            refresh_undo_window(&ui, &port, true);
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                start_db,
+                last_db,
+                "mixer: set track volume",
+                "音量调整",
+            );
         }
     });
 
@@ -3687,22 +3765,136 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             if last_db.to_bits() == start_db.to_bits() {
                 return;
             }
-            let Ok(track_id) = track_id.parse::<yeban_model::EntityId>() else {
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                start_db,
+                last_db,
+                "mixer: set master volume",
+                "主控音量调整",
+            );
+        }
+    });
+
+    // ---------------------------------------------------------------- UIA / 键盘步进
+    //
+    // 落点 = 上面两个 release 回调用的同一个 [`commit_mixer_fader_volume`]：
+    // 一条 `Op::SetParam { AutomationTarget::TrackVolume }`，不另开改增益路径。
+    // `units` = 0.1 dB 的单位数（方向键 ±1、PageUp/PageDown ±10）。
+    ui.on_mixer_fader_a11y_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, units| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            let op = yeban_model::Op::SetParam {
-                target: yeban_model::AutomationTarget::TrackVolume { track_id },
-                old_val: start_db,
-                new_val: last_db,
-            };
-            if port
-                .commit_ops(now_ms(), "mixer: set master volume", vec![op])
-                .is_err()
-            {
-                report_rejected(&ui, "主控音量调整");
+            let Some(track_id) = track_id_at(&ui, index) else {
                 return;
-            }
-            refresh_undo_window(&ui, &port, true);
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let next_db = stepped_fader_db(state.volume_db, units);
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set track volume",
+                "音量调整",
+            );
+        }
+    });
+    ui.on_mixer_fader_a11y_set_value({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = track_id_at(&ui, index) else {
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let Some(next_db) = fader_db_from_set_value(value) else {
+                report_rejected(&ui, "音量设置");
+                return;
+            };
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set track volume",
+                "音量设置",
+            );
+        }
+    });
+    ui.on_mixer_master_fader_a11y_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |units| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = master_track_id(&port) else {
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let next_db = stepped_fader_db(state.volume_db, units);
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set master volume",
+                "主控音量调整",
+            );
+        }
+    });
+    ui.on_mixer_master_fader_a11y_set_value({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = master_track_id(&port) else {
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let Some(next_db) = fader_db_from_set_value(value) else {
+                report_rejected(&ui, "主控音量设置");
+                return;
+            };
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set master volume",
+                "主控音量设置",
+            );
         }
     });
 
@@ -31910,6 +32102,32 @@ mod tests {
         }
         // 还没读数时的占位不猜。
         assert_eq!(relabel_status_device("—", Language::EnUs), None);
+    }
+
+    /// 判据（T-FIX-733）：UIA / 键盘步进与 set-value 的纯算术。
+    ///
+    /// - 1 unit = 0.1 dB；PageUp/PageDown 由 `.slint` 映射为 ±10 units；
+    /// - 与鼠标拖拽共用 `[FADER_MIN_DB, FADER_MAX_DB]` 钳位；
+    /// - 结果量化到 0.1 dB，保证 UIA 读回与界面 `{:.1}` 同源；
+    /// - 非有限当前值 / 非有限 set-value ⇒ 不进工程（set-value 返回 `None`）。
+    #[test]
+    fn fader_a11y_step_and_set_value_share_the_drag_bounds() {
+        use super::{FADER_A11Y_STEP_DB, fader_db_from_set_value, stepped_fader_db};
+        use crate::bridge::{FADER_MAX_DB, FADER_MIN_DB};
+
+        assert!((FADER_A11Y_STEP_DB - 0.1).abs() < f32::EPSILON);
+        assert!((stepped_fader_db(0.0, 1) - 0.1).abs() < 1e-6);
+        assert!((stepped_fader_db(0.0, -1) + 0.1).abs() < 1e-6);
+        assert!((stepped_fader_db(0.0, 10) - 1.0).abs() < 1e-6);
+        assert!((stepped_fader_db(-12.34, 1) - (-12.2)).abs() < 1e-6);
+        assert_eq!(stepped_fader_db(-60.0, -1000), FADER_MIN_DB);
+        assert_eq!(stepped_fader_db(6.0, 1000), FADER_MAX_DB);
+        assert!(stepped_fader_db(f32::NAN, 1).is_nan());
+        assert_eq!(fader_db_from_set_value(-12.34), Some(-12.3));
+        assert_eq!(fader_db_from_set_value(100.0), Some(FADER_MAX_DB));
+        assert_eq!(fader_db_from_set_value(-100.0), Some(FADER_MIN_DB));
+        assert_eq!(fader_db_from_set_value(f32::NAN), None);
+        assert_eq!(fader_db_from_set_value(f32::INFINITY), None);
     }
 
     /// 判据（混音台的**纯算术**那一半）：推子位移 → 位置 / dB 的映射、夹紧与退化输入。

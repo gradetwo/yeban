@@ -5273,6 +5273,97 @@ mod tests {
         );
     }
 
+    /// 判据（T-FIX-733）：活跃下坞 / 混音台推子必须同时有 **Slider 语义 + set-value
+    /// + 键盘步进落点**；只登记 `elements.rs` 的 role 不算（那只是静态清单）。
+    ///
+    /// 红对照：删掉 `accessible-role: slider` 或 `accessible-action-set-value` 任一处，
+    /// 本判据立刻红；`app.slint` 的三级转发断开也会红（实际窗口就没有落点）。
+    #[test]
+    fn mixer_faders_expose_slider_semantics_actions_and_keyboard_step() {
+        let ui = ui_dir();
+        let lower = std::fs::read_to_string(ui.join("lower_dock.slint"))
+            .expect("读取 lower_dock.slint 失败");
+        let mixer = std::fs::read_to_string(ui.join("console/mixer_console.slint"))
+            .expect("读取 mixer_console.slint 失败");
+        let fader = std::fs::read_to_string(ui.join("controls/fader.slint"))
+            .expect("读取 controls/fader.slint 失败");
+        let app = std::fs::read_to_string(ui.join("app.slint")).expect("读取 app.slint 失败");
+        let host =
+            std::fs::read_to_string(ui_dir().join("../src/host.rs")).expect("读取 host.rs 失败");
+
+        // `Fader` 组件根承载完整语义；活跃下坞的内联推子也直接承载。
+        // `mixer_console` 的实例只负责把组件回调接到混音台，不重复声明语义。
+        for (name, source) in [
+            ("lower_dock.slint", decode_bom(&lower)),
+            ("controls/fader.slint", decode_bom(&fader)),
+        ] {
+            let code = code_only(&source);
+            for needle in [
+                "accessible-role: slider",
+                "accessible-id:",
+                "accessible-orientation:",
+                "accessible-value-minimum:",
+                "accessible-value-maximum:",
+                "accessible-value-step:",
+                "accessible-action-increment",
+                "accessible-action-decrement",
+                "accessible-action-set-value",
+            ] {
+                assert!(
+                    code.contains(needle),
+                    "{name} 缺少 `{needle}` ⇒ 推子没有完整的 Slider 语义 / UIA 写入口"
+                );
+            }
+        }
+        let mixer_code = code_only(&mixer);
+        for needle in ["a11y-step-requested", "a11y-set-value-requested"] {
+            assert!(
+                mixer_code.contains(needle),
+                "console/mixer_console.slint 缺少 `{needle}` ⇒ 实例没有接上 Fader 的 Slider 写入口"
+            );
+        }
+        // 活跃下坞的两只推子：通道 automation id 与主控 id 都必须在源码里出现，
+        // 且键盘步进必须落在同一个 mixer-fader a11y 回调（不是第二套增益路径）。
+        let lower_code = code_only(&lower);
+        for needle in [
+            "\"track-\" + (trk.id - 1) + \"-fader\"",
+            "\"mixer-master-fader\"",
+            "root.mixer-fader-a11y-step",
+            "root.mixer-master-fader-a11y-step",
+        ] {
+            assert!(
+                lower_code.contains(needle),
+                "lower_dock.slint 缺少 `{needle}`"
+            );
+        }
+        // 三级转发：UnifiedLowerDock -> MainWindow -> host 注册。
+        assert!(
+            app.contains(
+                "mixer-fader-a11y-step(idx, units) => { root.mixer-fader-a11y-step(idx, units); }"
+            ),
+            "app.slint 未把 UnifiedLowerDock 的通道步进转到 MainWindow"
+        );
+        assert!(
+            app.contains("mixer-master-fader-a11y-step(units) => { root.mixer-master-fader-a11y-step(units); }"),
+            "app.slint 未把 UnifiedLowerDock 的主控步进转到 MainWindow"
+        );
+        assert_eq!(
+            host.matches("on_mixer_fader_a11y_step").count(),
+            1,
+            "host.rs 必须恰好注册一次 on_mixer_fader_a11y_step"
+        );
+        assert_eq!(
+            host.matches("on_mixer_master_fader_a11y_step").count(),
+            1,
+            "host.rs 必须恰好注册一次 on_mixer_master_fader_a11y_step"
+        );
+    }
+
+    /// 去掉 UTF-8 BOM（本仓库部分 `.slint` 带 BOM；只影响首行文本匹配）。
+    fn decode_bom(source: &str) -> String {
+        source.trim_start_matches('\u{feff}').to_owned()
+    }
+
     // =====================================================================
     // app-mixer 工作线：混音台的**文本层**契约（本机不编译 Slint, 这几条是能真跑的那一半）
     // =====================================================================

@@ -48,7 +48,52 @@ export component Fader inherits Rectangle {
     /// 双击 (旧内联 = 回 unity / 回中央, 落点由调用方接)。
     callback reset-requested();
 
+    // 无障碍语义: 整个推子根 = Slider (⛔ 不再只让会动的推子帽承载语义 —
+    // 帽子的 `y` 随值动, UIA 读到的 bounds 会跟着漂; 根的 bounds 是稳定的命中面)。
+    callback a11y-step-requested(int);
+    callback a11y-set-value-requested(float);
+
     background: transparent;
+    forward-focus: fader_focus;
+    accessible-role: slider;
+    accessible-id: root.a11y-id;
+    accessible-label: root.a11y-label;
+    accessible-orientation: vertical;
+    accessible-value-minimum: root.a11y-min;
+    accessible-value-maximum: root.a11y-max;
+    accessible-value-step: root.a11y-step;
+    accessible-value: root.a11y-value;
+    accessible-action-increment => { root.a11y-step-requested(1); }
+    accessible-action-decrement => { root.a11y-step-requested(-1); }
+    accessible-action-set-value(v) => {
+        if v.is-float() {
+            root.a11y-set-value-requested(v.to-float());
+        }
+    }
+
+    // 键盘焦点: 方向键 = 1 格 (0.1 dB 由宿主落), PageUp/PageDown = 10 格。
+    // 零尺寸 (与 Slint 内置 SliderBase 同形): 只承载焦点与键事件, 不画像素。
+    fader_focus := FocusScope {
+        width: 0;
+        height: 0;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.a11y-step-requested(1);
+                accept
+            } else if (event.text == Key.DownArrow) {
+                root.a11y-step-requested(-1);
+                accept
+            } else if (event.text == Key.PageUp) {
+                root.a11y-step-requested(10);
+                accept
+            } else if (event.text == Key.PageDown) {
+                root.a11y-step-requested(-10);
+                accept
+            } else {
+                reject
+            }
+        }
+    }
 
     // 导轨: 旧几何 6×104 @ (rail-x, 6)。
     Rectangle {
@@ -93,14 +138,6 @@ export component Fader inherits Rectangle {
         drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
         drop-shadow-blur: Tokens.shadow-ctl-blur;
-        accessible-role: slider;
-        accessible-id: root.a11y-id;
-        accessible-label: root.a11y-label;
-        accessible-orientation: vertical;
-        accessible-value-minimum: root.a11y-min;
-        accessible-value-maximum: root.a11y-max;
-        accessible-value-step: root.a11y-step;
-        accessible-value: root.a11y-value;
 
         // physical: 上沿受光线 (斜面亮边)。
         Rectangle {
@@ -140,6 +177,7 @@ export component Fader inherits Rectangle {
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
+                fader_focus.focus();
                 root.grabbed(self.mouse-y);
             } else if (event.kind == PointerEventKind.move) {
                 root.dragged(self.mouse-y);
