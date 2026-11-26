@@ -23862,11 +23862,14 @@ fn apply_action(
                 // 身份已不在工程里 / 已在量程端点 ⇒ 没有可停靠的编辑，如实不消费。
                 return false;
             }
-            let label = match param {
-                crate::input::MixerParam::Volume => "mixer: nudge track volume",
-                crate::input::MixerParam::Pan => "mixer: nudge track pan",
+            let (label, action) = match param {
+                crate::input::MixerParam::Volume => ("mixer: nudge track volume", "音量调整"),
+                crate::input::MixerParam::Pan => ("mixer: nudge track pan", "声相调整"),
             };
             if port.commit_ops(now_ms(), label, ops).is_err() {
+                // 与同功能点击臂同一文案（host.rs:2720「音量调整」/ 2882「声相调整」）：
+                // 拒绝要被看见，不能和"已在端点不消费"混成同一种没反应。
+                report_rejected(ui, action);
                 return false;
             }
             refresh_undo_window(ui, port, true);
