@@ -33,6 +33,7 @@
 //! ## 建出来的规范形态（默认值，全部字段都是确定性的）
 //!
 //! ```text
+//! id                  = deterministic_id("project:id:{title}:{path}")  ← 非零、按标题+路径派生
 //! master_bus_track_id = deterministic_id("project:{title}:master")
 //! time_signature      = 实参 timeSignature (缺省 4/4)   ← 只在这里能设
 //! tracks[master]      = TrackV3 { kind: Master, name: "Master" }
@@ -386,7 +387,17 @@ pub fn build_with_clock(
         config.title.clone()
     };
     let master_id = deterministic_id(&format!("project:{label}:master"));
-    let mut project = YebanProjectV1::default();
+    // ⭐ T-FIX-710：工程身份必须是真实非零 EntityId。
+    //
+    // 派生输入同时含**标题**与**路径**：同一个标题在不同路径下建出的工程不得撞 id
+    // （路径是工程在磁盘上的身份，标题只是显示名）。同一请求（＋ 同一创建时刻）
+    // 两次调用仍得到同一身份 ⇒ 逐字节确定性判据不变。
+    // ⚠ 派生只落在模板文档这一层，⛔ 不走 `Op`（模型 Op 全集无写 project.id 的变体，
+    // 与 master_bus_track_id 同一口径）。
+    let mut project = YebanProjectV1 {
+        id: deterministic_id(&format!("project:id:{}:{}", config.title, path.display())),
+        ..YebanProjectV1::default()
+    };
     // ⭐ `#215`：创建时刻 —— 本次调用里**唯一**一次取时钟，之后它就在文档里。
     project.record_creation_time(clock());
     project.title = if config.title.is_empty() {
@@ -641,6 +652,46 @@ mod tests {
                 .any(|entry| { entry.content.notes().is_some_and(|notes| !notes.is_empty()) })
         );
         project.validate().expect("新建的工程必须自校验通过");
+    }
+
+    /// ⭐ T-FIX-710 判据：新建工程的 `project.id` 非零，且按**标题 + 路径**派生。
+    ///
+    /// 同标题不同路径不得撞 id（路径才是磁盘身份）；同路径不同标题也不得撞 id。
+    /// 同一请求两次仍由 [`building_twice_is_byte_for_byte_identical`] 钉住逐字节一致。
+    #[test]
+    fn created_project_id_is_nonzero_and_distinct_per_title_and_path() {
+        let first = build_with_clock(&CreateConfig::default(), &path(), || FIXED_CREATED_AT_MS)
+            .expect("第一次");
+        let other_path = std::path::PathBuf::from("/tmp/yeban-create-unit/other.yeban");
+        let other = build_with_clock(&CreateConfig::default(), &other_path, || {
+            FIXED_CREATED_AT_MS
+        })
+        .expect("不同路径");
+        let titled = CreateConfig {
+            title: "Different Title".to_owned(),
+            ..CreateConfig::default()
+        };
+        let different_title =
+            build_with_clock(&titled, &path(), || FIXED_CREATED_AT_MS).expect("不同标题");
+
+        assert!(!first.project.id.is_nil(), "project.id 必须是真实非零身份");
+        assert!(!other.project.id.is_nil());
+        assert_ne!(
+            first.project.id, other.project.id,
+            "同标题不同路径不得撞 id"
+        );
+        assert_ne!(
+            first.project.id, different_title.project.id,
+            "同路径不同标题不得撞 id"
+        );
+        assert_eq!(
+            first.project.id,
+            build_with_clock(&CreateConfig::default(), &path(), || FIXED_CREATED_AT_MS)
+                .expect("重建")
+                .project
+                .id,
+            "同一请求必须派生同一 project.id"
+        );
     }
 
     /// ⭐ `#215`：**同一请求 ＋ 同一创建时刻** ⇒ 同一文档。
