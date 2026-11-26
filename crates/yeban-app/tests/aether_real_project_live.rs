@@ -868,4 +868,74 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         dur_after > dur_before,
         "[N9] ToolDrag::ResizeDuration 松手必须增加 duration_ticks ({dur_before} -> {dur_after})"
     );
+
+    // [T-FIX-765] 切换片段作用域后旧音符选区必须失效：
+    // 红对照：删掉 host::clear_note_selection_for_scope_change 的两个调用点 ⇒
+    // 切到 B 后 Delete 仍按旧 selected-ulids 删掉 A 的音符，本段即红。
+    let project_now = undo.try_project().expect("工程");
+    let scope_view = ViewState::from_project(&project_now).expect("投影");
+    let with_notes: Vec<(String, String)> = scope_view
+        .clip_ulids()
+        .iter()
+        .zip(scope_view.clips.iter())
+        .filter_map(|(ulid, placement)| {
+            let notes = project_now
+                .clip_pool
+                .get(&placement.clip_id)?
+                .content
+                .notes()?;
+            (!notes.is_empty()).then(|| (ulid.clone(), placement.clip_id.clone()))
+        })
+        .collect();
+    assert!(
+        with_notes.len() >= 2,
+        "判据需要两个带音符的片段，实际 {}",
+        with_notes.len()
+    );
+    let (clip_a, clip_a_pool_id) = &with_notes[0];
+    let (clip_b, _) = &with_notes[1];
+    ui.invoke_clip_select(clip_a.clone().into());
+    let note_a_text = scope_view
+        .notes
+        .iter()
+        .find(|note| &note.clip_id == clip_a_pool_id)
+        .expect("A 片段必须有音符")
+        .id
+        .clone();
+    let note_a_id = note_a_text.parse::<EntityId>().expect("音符 ULID");
+    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(vec![
+        slint::SharedString::from(note_a_text),
+    ])));
+    ui.set_selected_note_count(1);
+    let count_before_scope_switch = midi_note_count(&project_now);
+
+    ui.invoke_clip_select(clip_b.clone().into());
+    assert_eq!(
+        ui.get_selected_note_count(),
+        0,
+        "[T-FIX-765] 作用域切换后选区读数必须归零"
+    );
+    assert_eq!(
+        ui.get_selected_ulids().row_count(),
+        0,
+        "[T-FIX-765] 旧片段音符不得留在选区里"
+    );
+
+    // Delete 走真键盘回调（key-action → apply_action → DeleteSelection）。
+    assert!(ui.invoke_key_action("\u{7f}".into(), false, false, false, false));
+    let after_delete = undo.try_project().expect("删除后的工程");
+    assert_eq!(
+        midi_note_count(&after_delete),
+        count_before_scope_switch,
+        "[T-FIX-765] Delete 不得删掉切换后看不见的旧片段音符"
+    );
+    assert!(
+        after_delete.clip_pool.values().any(|entry| {
+            entry
+                .content
+                .notes()
+                .is_some_and(|notes| notes.contains_key(&note_a_id))
+        }),
+        "[T-FIX-765] A 片段的音符必须原样留在工程里"
+    );
 }

@@ -10428,6 +10428,18 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     });
 }
 
+/// T-FIX-765：卷帘作用域切换时**清空音符选区**。
+///
+/// `selected-ulids` 是 DeleteSelection 的唯一读点；旧片段的音符在新作用域里
+/// 根本不可见，却仍留在选区里 ⇒ Delete 会删掉"看不见的上一片段音符"。
+/// 裁剪到新作用域只发生在这里（单一写者），不另在 Delete 臂里猜可见性。
+fn clear_note_selection_for_scope_change(ui: &MainWindow) {
+    use slint::Model as _;
+    let empty: Vec<slint::SharedString> = Vec::new();
+    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+    ui.set_selected_note_count(0);
+}
+
 /// ⭐ 剪辑选区的**唯一写者**（line/blank-drag-selection）：单击与框选两条臂
 /// 都经这里落选区 —— `selected-clip-ulids`（身份集）+ `selected-clip-ulid`
 /// （主选中，单目标动作的读点）+ 与块同序的标志，三者同写。
@@ -10436,6 +10448,8 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
 pub fn apply_clip_selection(ui: &MainWindow, selected: &[String], primary: &str) {
     ui.set_selected_clip_ulids(strings(selected));
     ui.set_selected_clip_ulid(primary.into());
+    // T-FIX-765：框选 / 加选改变了卷帘作用域 ⇒ 旧片段的音符选区一并清掉。
+    clear_note_selection_for_scope_change(ui);
     refresh_timeline_block_selected(ui);
 }
 
@@ -10589,6 +10603,9 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         {
             return;
         }
+        // T-FIX-765：作用域真的变了 ⇒ 旧片段的音符选区当场失效（⛔ 不留给
+        // DeleteSelection 去删那些现在看不见的音符）。
+        clear_note_selection_for_scope_change(&ui);
         // ⭐ 精准联动：横向滚到该片段起点、音域对齐该片段音符（比整轨更准）。
         // 放在 set_selected_clip_ulid **之前**（clip_ulid 之后会被 move），
         // 且此时的 base/scroll 会被下面的 apply_view 采用。
@@ -10614,6 +10631,8 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let snapshot = view.borrow().clone();
         let state: &ViewState = fresh.as_ref().unwrap_or(&snapshot);
         apply_view(&ui, state, width, scroll);
+        // 选区读数与状态栏同源更新（清空后必须报"无选区"，不能停在旧片段读数）。
+        publish_status_bar(&ui, state);
     });
     // ⭐ 框选（line/blank-drag-selection）：界面只报矩形（时间轴像素帧 ×
     // 行几何帧）+ 加选标志；命中判定走纯函数 [`clip_marquee_hits`]（几何取
