@@ -1809,9 +1809,12 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
 /// ⛔ 只生成 JSON：不改样本 / 不改 `bytes` / 不改 `sha256`（与削波预警同一条纪律）。
 /// 空 ⇒ `None`（**没有这条预警**，不是恒报）。
 ///
-/// T-FIX-647：同一判定、同一形状也被提案侧（`domain::proposal_warnings`，逐条
-/// 被设备链编辑触及的轨）与分轨侧（`domain::stems::StemRow::strip_warning`，逐条
-/// 出文件的轨）复用 —— ⛔ 不另写第二条规则，三处读数必须逐字同源。
+/// T-FIX-647：同一判定也被提案侧（`domain::proposal_warnings`，逐条被设备链
+/// 编辑触及的轨）与分轨侧（`domain::stems::StemRow::strip_warning`，逐条出文件
+/// 的轨）复用 —— ⛔ 不另写第二条规则，`code` / `devices[]` 明细同源。
+///
+/// T-FIX-704：提案侧只在“本批插入造成遮挡”时把包装后的 `blocking` 提为 true
+/// 并换提案口径 hint；本函数与母带/分轨仍返回 `blocking:false`（兼容既有消费方）。
 pub(crate) fn ignored_strip_devices_warning(
     tracks: &BTreeMap<EntityId, TrackV3>,
     source_nodes: &[EntityId],

@@ -9922,7 +9922,8 @@ fn proposal_warnings(
     // T-FIX-746：乐器参数走引擎自己的键位/旋钮表（与 effect 词表并行）。
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
-    // T-FIX-647：通道条遮挡预检（只警告、不阻断；与母带同一判定、同一形状）。
+    // T-FIX-647/-704：通道条遮挡预检。判定仍复用母带那条 `ignored_strip_devices`；
+    // 插入触达的轨在提案侧把警告提为 blocking:true（母带/分轨保持非阻断）。
     warnings.extend(ignored_strip_devices_warnings(project, ops));
     // T-FIX-154：绑定期预检（只警告、不阻断）。
     warnings.extend(sampler_binding_warnings(project_path, ops));
@@ -10248,14 +10249,14 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
     warnings
 }
 
-/// T-FIX-647：通道条遮挡预警 —— 设备链编辑后，轨上有非旁通设备的通道条参数
-/// 被来源规则忽略时响亮点名。
+/// T-FIX-647/-704：通道条遮挡预警 —— 设备链编辑后，轨上有非旁通设备的通道条
+/// 参数被来源规则忽略时响亮点名。
 ///
-/// ⚠ **不阻断**：装是合法的（第二台设备照常进链、提案计数照常前进），只是它的
-/// 通道条参数在渲染里不会被采纳 —— 调用方必须从这条警告看出来，而不是事后
-/// 才发现压缩器没起作用。判定与形状**逐字复用**母带那条
-/// [`render::ignored_strip_devices_warning`]（⛔ 不另写第二条规则）：同一函数、同一
-/// `code` / `severity` / `blocking` / `count` / `devices[]` / `hint`。
+/// 判定仍**逐字复用**母带那条 [`render::ignored_strip_devices_warning`]
+/// （⛔ 不另写第二条规则）：同一 `code` / `severity` / `count` / `devices[]`。
+/// 提案侧只改**等级与文案**：本批 `InsertDevice` 触及的轨若因此出现遮挡，警告
+/// 提为 `blocking:true`，hint 点名来源规则与补救；只做 `RemoveDevice` 的轨保持
+/// `blocking:false`（删除是调整顺序的补救动作，不该反过来阻断调用方）。
 ///
 /// 口径：
 /// - 只看本批 `InsertDevice` / `RemoveDevice` **真的触及**的轨（`walk_ops` 递归进
@@ -10267,24 +10268,60 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
 ///   首台（与 `deviceOnSilentTrack` 的主总线豁免不同 —— 那条豁免的理由是"主总线
 ///   0 片段是结构使然"，这里不适用）。
 fn ignored_strip_devices_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
-    let mut touched: Vec<EntityId> = Vec::new();
+    // (轨, 本批是否插入过设备)。同一轨既有插入又有删除时按插入算：调用方刚
+    // 插进来的设备若被忽略，必须阻断；删除不能把这条风险降级。
+    let mut touched: Vec<(EntityId, bool)> = Vec::new();
     walk_ops(ops, &mut |op| {
-        let track_id = match op {
-            Op::InsertDevice { track_id, .. } | Op::RemoveDevice { track_id, .. } => {
-                Some(*track_id)
-            }
-            _ => None,
+        let (track_id, inserted) = match op {
+            Op::InsertDevice { track_id, .. } => (*track_id, true),
+            Op::RemoveDevice { track_id, .. } => (*track_id, false),
+            _ => return,
         };
-        if let Some(track_id) = track_id
-            && !touched.contains(&track_id)
-        {
-            touched.push(track_id);
+        if let Some((_, saw_insert)) = touched.iter_mut().find(|(id, _)| *id == track_id) {
+            *saw_insert |= inserted;
+        } else {
+            touched.push((track_id, inserted));
         }
     });
     touched
         .into_iter()
-        .filter_map(|track_id| render::ignored_strip_devices_warning(&project.tracks, &[track_id]))
+        .filter_map(|(track_id, inserted)| {
+            let warning = render::ignored_strip_devices_warning(&project.tracks, &[track_id])?;
+            Some(proposal_strip_warning(warning, inserted))
+        })
         .collect()
+}
+
+/// 提案侧对通道条遮挡预警的**等级与文案**包装；判定与 devices 明细原样来自
+/// [`render::ignored_strip_devices_warning`]。
+fn proposal_strip_warning(mut warning: Value, blocking: bool) -> Value {
+    let count = warning
+        .get("count")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    warning["blocking"] = Value::Bool(blocking);
+    warning["hint"] = Value::String(if blocking {
+        format!(
+            concat!(
+                "本次提案里有 {} 台设备的通道条参数**不会被采纳**：",
+                "通道条来源规则只认每轨首台带通道条名字的设备，其余同类设备的参数",
+                "没有任何离线路径执行。补救：把参数并进每轨首台设备，或调整设备顺序；",
+                "若无法调整，请撤回这台设备的插入，不要让它以 success 留在链上。",
+                "⛔ 本工具**不自动修**。"
+            ),
+            count
+        )
+    } else {
+        format!(
+            concat!(
+                "本次提案里有 {} 台设备的通道条参数**不会被采纳**：",
+                "通道条来源规则只认每轨首台带通道条名字的设备。",
+                "可把参数并进每轨首台设备，或调整设备顺序。⛔ 本工具**不自动修**。"
+            ),
+            count
+        )
+    });
+    warning
 }
 
 /// 提案类工具里**明确没接线**的那部分（如实上报，不藏在错误码后面）。

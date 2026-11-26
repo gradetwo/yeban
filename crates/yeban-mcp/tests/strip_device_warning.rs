@@ -1,6 +1,6 @@
-//! **T-FIX-647 的判据**：第二台通道条设备被来源规则忽略时，编辑侧与分轨导出侧
-//! 都必须响亮预警 —— 复用母带那条 `ignoredStripDevices` 判定（同一函数、同一形状），
-//! 不是第二条规则。
+//! **T-FIX-647/-704 的判据**：第二台通道条设备被来源规则忽略时，编辑侧与分轨导出侧
+//! 都必须响亮预警 —— 复用母带那条 `ignoredStripDevices` 判定（同一函数；提案侧
+//! 把插入造成的遮挡提为 `blocking:true`，母带/分轨保持非阻断），不是第二条规则。
 //!
 //! 判据全部走真实 `tools/call` 管线。夹具是 **2 条 MIDI 源轨（`Lead` / `Pad`）→ Master**，
 //! 每条轨各一个带 1 个音符的片段（⇒ 有声，`deviceOnSilentTrack` 不应出现，警告只能
@@ -9,11 +9,13 @@
 //! | 判据 | 对象 | 读数 |
 //! | :--- | :--- | :--- |
 //! | [`the_first_insert_carries_no_strip_warning`] | 首台 EQ 的 `insertDevice` 响应 | `warnings[]` 为空 |
-//! | [`the_second_insert_with_strip_params_warns_and_names_device_and_params`] | 再插压缩器（`threshold_db` + `ratio`）的响应 | 1 条 `ignoredStripDevices`，点名轨 / 槽位 1 / 设备 / 两参数；不阻断（提案/提交计数各 +1，可合并） |
+//! | [`the_second_insert_with_strip_params_warns_and_names_device_and_params`] | 再插压缩器（`threshold_db` + `ratio`）的响应 | 1 条 `ignoredStripDevices`，点名轨 / 槽位 1 / 设备 / 两参数；`blocking:true`；等级变化不改采纳规则（提案/提交计数仍各 +1，可合并） |
+//! | [`the_second_insert_warning_is_blocking_and_names_the_remedy`] | 第二台压缩器的提案警告 | `blocking:true`；hint 写明来源规则、并入首台 / 调整顺序 / 撤回插入 |
 //! | [`a_second_device_without_strip_params_does_not_warn`] | 再插混响（只有 `reverb_size`，非通道条族） | `warnings[]` 为空 |
 //! | [`a_bypassed_second_device_does_not_warn`] | 再插旁通压缩器（带通道条参数） | `warnings[]` 为空（旁通不算被忽略） |
 //! | [`dry_run_preview_carries_the_same_strip_warning`] | `dryRun:true` 的 `preview.warnings` | 与真实响应逐字相同 |
 //! | [`removing_the_first_device_unmasks_the_second`] | 删首台 EQ 后 | `warnings[]` 为空（压缩器转正为来源） |
+//! | [`removing_a_later_ignored_device_keeps_the_warning_non_blocking`] | 删第三台后 | 第二台仍被点名，但 `blocking:false`（删除不被提为阻断级） |
 //! | [`a_third_insert_names_both_ignored_devices`] | 再插第三台（带 `threshold_db`） | 1 条警告，`count` 2，`devices[]` 点名槽位 1 与 2 |
 //! | [`export_stems_carries_the_strip_warning_on_the_affected_row`] | `dryRun` 分轨导出 | `Lead` 行有 `stripWarning`（同一 `code` / 形状），`Pad` 行没有这个键 |
 //! | [`export_stems_real_write_agrees_with_dry_run`] | 真实落盘 | `stripWarning` 与预览逐字相同；`sha256` / `bytes` 与预览相同（警告只读不改字节） |
@@ -364,7 +366,8 @@ fn the_first_insert_carries_no_strip_warning() {
 }
 
 /// 判据 ②：第二台压缩器（带通道条参数）⇒ 1 条 `ignoredStripDevices`，点名轨 /
-/// 槽位 / 设备 / 被忽略参数；且不阻断（提案与提交计数各 +1，合并后设备在链上）。
+/// 槽位 / 设备 / 被忽略参数；插入触达的提案警告为 `blocking:true`。等级变化不改
+/// 采纳规则：提案与提交计数仍各 +1，合并后设备仍在链上。
 #[test]
 fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
     let fixture = fixture(false);
@@ -384,7 +387,7 @@ fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
     let warnings = warnings_of(&written);
     let warning = strip_warning(&warnings).expect("第二台设备必须出遮挡预警");
     assert_eq!(warning["severity"], "warning", "{warning}");
-    assert_eq!(warning["blocking"], false, "{warning}");
+    assert_eq!(warning["blocking"], true, "{warning}");
     assert_eq!(warning["count"], 1, "{warning}");
     assert_eq!(warning["devices"][0]["track"], "Lead", "{warning}");
     assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
@@ -394,15 +397,17 @@ fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
         json!(["threshold_db", "ratio"]),
         "{warning}"
     );
+    let hint = warning["hint"].as_str().expect("hint 是字符串");
     assert!(
-        warning["hint"]
-            .as_str()
-            .expect("hint 是字符串")
-            .contains("首台设备"),
-        "修法提示必须点名首台设备: {warning}"
+        hint.contains("首台设备"),
+        "修法提示必须点名来源规则里的首台设备: {warning}"
+    );
+    assert!(
+        hint.contains("调整设备顺序"),
+        "修法提示必须给出调整顺序的补救: {warning}"
     );
 
-    // 不阻断：两次计数各 +1，且合并成功。
+    // 等级变化不改采纳规则：两次计数各 +1，且合并仍成功（服务端不替客户端拒稿）。
     assert_eq!(
         dispatcher.domain().proposal_count(),
         proposals_before + 1,
@@ -419,6 +424,48 @@ fn the_second_insert_with_strip_params_warns_and_names_device_and_params() {
         .to_owned();
     let merged = merge(&mut dispatcher, &auth, &proposal_id);
     assert_eq!(merged["status"], "success", "{merged}");
+}
+
+/// 判据 ②-bis（T-FIX-704）：第二台通道条设备的提案警告必须是阻断级，文案点名
+/// 来源规则与两种补救；不是 success 旁边一条容易被客户端忽略的非阻断提示。
+#[test]
+fn the_second_insert_warning_is_blocking_and_names_the_remedy() {
+    let fixture = fixture(false);
+    let (mut dispatcher, auth) = dispatcher(&fixture.project);
+    insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
+    let written = insert_device_on(
+        &mut dispatcher,
+        &auth,
+        &fixture,
+        &compressor_device(false),
+        false,
+    );
+    assert_eq!(written["status"], "success", "{written}");
+
+    let warnings = warnings_of(&written);
+    let warning = strip_warning(&warnings).expect("第二台设备必须出遮挡预警");
+    assert_eq!(warning["code"], "ignoredStripDevices", "{warning}");
+    assert_eq!(warning["blocking"], true, "插入遮挡必须阻断级: {warning}");
+    assert_eq!(warning["count"], 1, "{warning}");
+    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
+    assert_eq!(
+        warning["devices"][0]["ignoredParams"],
+        json!(["threshold_db", "ratio"]),
+        "{warning}"
+    );
+    let hint = warning["hint"].as_str().expect("hint 是字符串");
+    assert!(
+        hint.contains("通道条来源规则只认每轨首台"),
+        "hint 必须写明来源规则: {warning}"
+    );
+    assert!(
+        hint.contains("把参数并进每轨首台设备") && hint.contains("调整设备顺序"),
+        "hint 必须给出两种补救: {warning}"
+    );
+    assert!(
+        hint.contains("撤回这台设备的插入"),
+        "hint 必须说明无法调整时撤回插入: {warning}"
+    );
 }
 
 /// 判据 ③：第二台设备只有非通道条参数（混响族 `reverb_size`）⇒ 不报。
@@ -528,6 +575,48 @@ fn removing_the_first_device_unmasks_the_second() {
         json!([]),
         "删首台后压缩器已是来源，不该再报: {removed}"
     );
+}
+
+/// 判据 ⑥-bis（T-FIX-704）：只做 `RemoveDevice` 的提案不该把剩余遮挡提为阻断级；
+/// 删除本身就是“调整顺序”的补救动作，等级保持非阻断，但遮挡仍被点名。
+#[test]
+fn removing_a_later_ignored_device_keeps_the_warning_non_blocking() {
+    let fixture = fixture(false);
+    let (mut dispatcher, auth) = dispatcher(&fixture.project);
+    insert_and_merge(&mut dispatcher, &auth, &fixture, &eq_device());
+    insert_and_merge(&mut dispatcher, &auth, &fixture, &compressor_device(false));
+    insert_and_merge(
+        &mut dispatcher,
+        &auth,
+        &fixture,
+        &second_compressor_device(),
+    );
+
+    let removed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": fixture.lead.to_canonical_string(),
+            "clipId": fixture.clip.to_canonical_string(),
+            "dryRun": false,
+            "ops": [{
+                "kind": "removeDevice",
+                "trackId": fixture.lead.to_canonical_string(),
+                "deviceId": second_compressor_device().id.to_canonical_string(),
+            }],
+        }),
+    );
+    assert_eq!(removed["status"], "success", "{removed}");
+    let warnings = warnings_of(&removed);
+    let warning = strip_warning(&warnings).expect("删第三台后第二台仍是遮挡");
+    assert_eq!(
+        warning["blocking"], false,
+        "删除不应被提为阻断级: {warning}"
+    );
+    assert_eq!(warning["count"], 1, "{warning}");
+    assert_eq!(warning["devices"][0]["slot"], 1, "{warning}");
+    assert_eq!(warning["devices"][0]["device"], "Compressor", "{warning}");
 }
 
 /// 判据 ⑦：第三台（带通道条参数）⇒ 同一条警告 `count` 2，`devices[]` 点名槽位 1 与 2。
