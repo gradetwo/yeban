@@ -368,6 +368,8 @@ pub struct Domain {
     /// 打开 / 关闭工程整体重置，不进 `project.json`、不进 `history.dag`；
     /// sessionId 只在本会话有效，不能跨会话引用。
     ara_sessions: BTreeMap<String, AraSession>,
+    /// T-FIX-352：每会话解码前的驻留估计，供总量闸门求和。
+    ara_session_bytes: BTreeMap<String, u64>,
     /// 下一个 ARA sessionId 序号（单调；从 1 开始，id 形如 `ara-1`）。
     ara_next_id: u64,
     /// **施加修订号**：每施加一个**可能改工程**的计划就 +1（只读计划不推进）。
@@ -417,6 +419,7 @@ impl Domain {
             sfz_next_id: 1,
             embedded_presets: BTreeMap::new(),
             ara_sessions: BTreeMap::new(),
+            ara_session_bytes: BTreeMap::new(),
             ara_next_id: 1,
             apply_revision: 0,
         }
@@ -1143,6 +1146,7 @@ impl Domain {
         // ARA 会话同样是会话运行态：换工程 ⇒ 旧 sessionId 一律作废
         // （旧会话持有的插件实例与文档控制器随会话关闭而释放）。
         self.ara_sessions.clear();
+        self.ara_session_bytes.clear();
         self.ara_next_id = 1;
         // 场景启动队列与引擎读数都是**会话运行态**：换工程 ⇒ 上一份工程的排队请求
         // 与旧引擎的 applied 计数一律作废（⛔ 不让它们跨打开边界存活）。
@@ -1672,6 +1676,8 @@ pub enum Plan {
         wav_path: PathBuf,
         /// 解码后的片段 PCM（`plan` 的产物）。
         pcm: PcmData,
+        /// T-FIX-352：解码前算出的驻留估计（apply 登记进总量账）。
+        estimated_bytes: u64,
         /// 片段速度（BPM；缺省 120）。
         tempo_bpm: f64,
         /// 循环迭代数（≥1；缺省 1）。
@@ -7354,7 +7360,8 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
     }
     let muted = arg_bool(call, "muted", false);
-    let pcm = ara::decode_wav_to_pcm(Path::new(wav_path))?;
+    let active_bytes: u64 = domain.ara_session_bytes.values().copied().sum();
+    let (pcm, estimated_bytes) = ara::decode_wav_to_pcm(Path::new(wav_path), active_bytes)?;
     // P0-5：插件路径校验不在 plan 做——plan 不打开插件（本函数头注的
     // 切分），校验落在 apply 打开会话（dlopen）之前，见 `apply_ara_bind`。
     Ok(Plan::AraBind {
@@ -7362,6 +7369,7 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         plugin_id,
         wav_path: PathBuf::from(wav_path),
         pcm,
+        estimated_bytes,
         tempo_bpm,
         loop_iterations,
         muted,
@@ -7475,6 +7483,7 @@ struct AraBindRequest {
     plugin_id: Option<String>,
     wav_path: PathBuf,
     pcm: PcmData,
+    estimated_bytes: u64,
     tempo_bpm: f64,
     loop_iterations: usize,
     muted: bool,
@@ -7491,6 +7500,7 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
         plugin_id,
         wav_path,
         pcm,
+        estimated_bytes,
         tempo_bpm,
         loop_iterations,
         muted,
@@ -7520,6 +7530,7 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
         .map_err(ara_host_error)?;
     let factory = session.factory_info().clone();
     domain.ara_sessions.insert(id.clone(), session);
+    domain.ara_session_bytes.insert(id.clone(), estimated_bytes);
     domain.ara_next_id = domain.ara_next_id.saturating_add(1);
     Ok(ToolResponse::success(serde_json::json!({
         "sessionId": id,
@@ -7548,6 +7559,7 @@ fn apply_ara_unbind(domain: &mut Domain, session_id: &str) -> Result<ToolRespons
     let Some(released) = domain.ara_sessions.remove(session_id) else {
         return Err(ara_session_not_found(domain, session_id));
     };
+    domain.ara_session_bytes.remove(session_id);
     let factory = released.factory_info().clone();
     Ok(ToolResponse::success(serde_json::json!({
         "sessionId": session_id,
@@ -8596,6 +8608,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             plugin_id,
             wav_path,
             pcm,
+            estimated_bytes,
             tempo_bpm,
             loop_iterations,
             muted,
@@ -8606,6 +8619,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 plugin_id,
                 wav_path,
                 pcm,
+                estimated_bytes,
                 tempo_bpm,
                 loop_iterations,
                 muted,

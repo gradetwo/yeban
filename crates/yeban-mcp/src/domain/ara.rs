@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_plugin_host::PcmData;
 
@@ -18,8 +19,27 @@ use super::error::Fault;
 /// `yeban-decode` 的 `DecodedAsset::samples()` 是交织 f32；`PcmData` 要
 /// 每声道一列，此处按声道数拆列。帧数以 `frame_count()` 为准，样本
 /// 不足 ⇒ `IO_ERROR`（解码产物自相矛盾时响亮失败，不静默截断）。
-pub fn decode_wav_to_pcm(path: &Path) -> Result<PcmData, Fault> {
-    let asset = decode_path(path, &DecodeOptions::default()).map_err(|error| {
+pub fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<(PcmData, u64), Fault> {
+    let file_bytes = std::fs::metadata(path)
+        .map_err(|error| {
+            Fault::domain(
+                ErrorCode::IoError,
+                format!("音频文件 {} 读不了: {error}", path.display()),
+            )
+        })?
+        .len();
+    // T-FIX-352：预算先行，超限时一个音频样本都不分配。
+    let estimated_bytes = ara_preflight(file_bytes, active_bytes).map_err(|error| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("{error}: {}", path.display()),
+        )
+    })?;
+    let options = DecodeOptions {
+        budget: ara_decode_budget(),
+        ..DecodeOptions::default()
+    };
+    let asset = decode_path(path, &options).map_err(|error| {
         Fault::domain(
             ErrorCode::IoError,
             format!("音频解码失败 {}: {error}", path.display()),
@@ -46,10 +66,13 @@ pub fn decode_wav_to_pcm(path: &Path) -> Result<PcmData, Fault> {
             columns[channel].push(samples[frame * channels + channel]);
         }
     }
-    Ok(PcmData {
-        channels: columns,
-        sample_rate: f64::from(asset.sample_rate()),
-    })
+    Ok((
+        PcmData {
+            channels: columns,
+            sample_rate: f64::from(asset.sample_rate()),
+        },
+        estimated_bytes,
+    ))
 }
 
 /// 把立体声 f32 渲染结果编成 32-bit float WAV（RIFF，格式码 3）。

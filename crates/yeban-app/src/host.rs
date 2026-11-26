@@ -34362,6 +34362,128 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
             }
         }
     });
+
+    // T-FIX-352：后台绑定腿的排空（生产由 upgrade_in_event_loop 触发）。
+    ui.on_ara_bind_drain_requested({
+        let weak = weak.clone();
+        let state = Rc::clone(&state);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let message = {
+                let mut state_borrow = state.borrow_mut();
+                let Some(rx) = state_borrow.bind_rx.as_ref() else {
+                    return;
+                };
+                match rx.try_recv() {
+                    Ok(message) => {
+                        state_borrow.bind_rx = None;
+                        Some(message)
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        state_borrow.bind_rx = None;
+                        ui.set_ara_progress(0.0);
+                        ui.set_ara_status("ARA 绑定线程异常结束；会话未登记".into());
+                        return;
+                    }
+                }
+            };
+            let Some(message) = message else {
+                return;
+            };
+            let stale = match &message {
+                AraBindMessage::Done { generation, .. }
+                | AraBindMessage::Failed { generation, .. }
+                | AraBindMessage::Cancelled { generation } => {
+                    *generation != state.borrow().generation
+                }
+            };
+            if stale {
+                ui.set_ara_progress(0.0);
+                return;
+            }
+            match message {
+                AraBindMessage::Done {
+                    id,
+                    session,
+                    bytes,
+                    summary,
+                    ..
+                } => {
+                    // 取消可能在解码期间到达 ⇒ 落界面前再判一次，⛔ 不把
+                    // 用户已经取消的会话塞进 registry。
+                    if state
+                        .borrow()
+                        .bind_cancel
+                        .load(std::sync::atomic::Ordering::SeqCst)
+                    {
+                        ui.set_ara_progress(0.0);
+                        ui.set_ara_status("ARA 绑定已取消（会话未登记）".into());
+                        return;
+                    }
+                    let mut state_borrow = state.borrow_mut();
+                    state_borrow.ara.adopt(id.clone(), session, bytes);
+                    state_borrow.ara_rows.push(AraRowState {
+                        id: id.clone(),
+                        factory: format!(
+                            "{} v{} · {}Hz · {} 帧",
+                            summary.factory_name,
+                            summary.factory_version,
+                            summary.sample_rate,
+                            summary.frames
+                        ),
+                        state: "已绑定".to_owned(),
+                        detail: String::new(),
+                    });
+                    let index = state_borrow.ara_rows.len() - 1;
+                    state_borrow.selected_ara = Some(index);
+                    ui.set_ara_rows(ModelRc::new(VecModel::from(ara_ui_rows(
+                        &state_borrow.ara_rows,
+                    ))));
+                    ui.set_ara_selected_row(index as i32);
+                    ui.set_ara_progress(1.0);
+                    ui.set_ara_status(format!("已绑定 {id}").into());
+                    ui.set_ara_query_result("".into());
+                    ui.set_ara_result(
+                        format!(
+                            "{} v{} · {} 帧 @ {} Hz · 循环 {} · {}",
+                            summary.factory_name,
+                            summary.factory_version,
+                            summary.frames,
+                            summary.sample_rate,
+                            summary.loop_iterations,
+                            if summary.muted { "静音" } else { "非静音" }
+                        )
+                        .into(),
+                    );
+                }
+                AraBindMessage::Failed { error, .. } => {
+                    ui.set_ara_progress(0.0);
+                    ui.set_ara_status(error.into());
+                    ui.set_ara_result("".into());
+                }
+                AraBindMessage::Cancelled { .. } => {
+                    ui.set_ara_progress(0.0);
+                    ui.set_ara_status("ARA 绑定已取消（会话未登记）".into());
+                }
+            }
+        }
+    });
+
+    ui.on_ara_bind_cancel({
+        let state = Rc::clone(&state);
+        move || {
+            if state.borrow().bind_rx.is_none() {
+                return;
+            }
+            state
+                .borrow()
+                .bind_cancel
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
 }
 
 // ===========================================================================
@@ -38384,6 +38506,24 @@ impl AraRenderMessage {
     }
 }
 
+/// T-FIX-352：后台绑定腿交回 UI 线程的结果（会话单主持有，`Send`）。
+enum AraBindMessage {
+    Done {
+        generation: u64,
+        id: String,
+        session: yeban_plugin_host::AraSession,
+        bytes: u64,
+        summary: crate::plugin_panel::AraSummary,
+    },
+    Failed {
+        generation: u64,
+        error: String,
+    },
+    Cancelled {
+        generation: u64,
+    },
+}
+
 #[derive(Default)]
 struct PluginPanelState {
     /// ⭐ 工程代际（T-FIX-349）：打开 / 新建工程时 +1；ARA 会话与在飞渲染都绑定
@@ -38396,6 +38536,9 @@ struct PluginPanelState {
     ara_rows: Vec<AraRowState>,
     selected_ara: Option<usize>,
     render_rx: Option<std::sync::mpsc::Receiver<AraRenderMessage>>,
+    /// T-FIX-352：在飞绑定的回传通道与取消闸。
+    bind_rx: Option<std::sync::mpsc::Receiver<AraBindMessage>>,
+    bind_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 thread_local! {
@@ -38424,6 +38567,10 @@ pub fn reset_plugin_panel_for_project_switch(ui: &MainWindow) {
         state_borrow.ara_rows.clear();
         state_borrow.selected_ara = None;
         state_borrow.render_rx = None;
+        state_borrow.bind_rx = None;
+        state_borrow
+            .bind_cancel
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
     let empty: Vec<crate::ui::AraRowData> = Vec::new();
     ui.set_ara_rows(ModelRc::new(VecModel::from(empty)));
@@ -38792,6 +38939,84 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
+            // T-FIX-352：预算先行（解码分配之前），⛔ 不静默截断。
+            let wav_len = match std::fs::metadata(&wav_path) {
+                Ok(meta) => meta.len(),
+                Err(error) => {
+                    ui.set_ara_status(format!("音频文件读不了: {error}").into());
+                    return;
+                }
+            };
+            let active_bytes = state.borrow().ara.active_bytes();
+            if let Err(error) = crate::plugin_panel::ara_bind_preflight(
+                std::path::Path::new(&wav_path),
+                active_bytes,
+            ) {
+                ui.set_ara_status(error.into());
+                ui.set_ara_result("".into());
+                return;
+            }
+            if state.borrow().bind_rx.is_some() {
+                ui.set_ara_status("ARA 绑定尚未结束…（可取消后重试）".into());
+                return;
+            }
+            // 短素材保持同步（既有判据的毫秒级夹具），长音频走后台线程。
+            if wav_len >= crate::plugin_panel::ARA_ASYNC_MIN_FILE_BYTES {
+                let muted = ui.get_ara_muted();
+                let generation = state.borrow().generation;
+                let start_id = state.borrow().ara.next_id_value();
+                let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let (tx, rx) = std::sync::mpsc::channel();
+                {
+                    let mut state_borrow = state.borrow_mut();
+                    state_borrow.bind_rx = Some(rx);
+                    state_borrow.bind_cancel = cancel.clone();
+                }
+                ui.set_ara_progress(0.05);
+                ui.set_ara_status("ARA 绑定中…（后台线程，可取消）".into());
+                ui.set_ara_result("".into());
+                let worker_weak = weak.clone();
+                std::thread::spawn(move || {
+                    let message = if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                        AraBindMessage::Cancelled { generation }
+                    } else {
+                        let mut worker_registry =
+                            crate::plugin_panel::AraRegistry::with_next_id(start_id);
+                        match worker_registry.bind(
+                            plugin_path.as_str(),
+                            None,
+                            wav_path.as_str(),
+                            tempo,
+                            loops,
+                            muted,
+                        ) {
+                            Ok(summary) => {
+                                let id = summary.id.clone();
+                                let bytes = worker_registry.active_bytes();
+                                match worker_registry.take(&id) {
+                                    Some(session) => AraBindMessage::Done {
+                                        generation,
+                                        id,
+                                        session,
+                                        bytes,
+                                        summary,
+                                    },
+                                    None => AraBindMessage::Failed {
+                                        generation,
+                                        error: format!("预备会话 `{id}` 不在临时 registry 中"),
+                                    },
+                                }
+                            }
+                            Err(error) => AraBindMessage::Failed { generation, error },
+                        }
+                    };
+                    let _ = tx.send(message);
+                    let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_ara_bind_drain_requested();
+                    });
+                });
+                return;
+            }
             let summary = {
                 let mut state_borrow = state.borrow_mut();
                 match state_borrow.ara.bind(

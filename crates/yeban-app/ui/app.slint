@@ -1229,6 +1229,9 @@ export component MainWindow inherits Window {
     callback ara-query();
     callback ara-render();
     callback ara-render-drain-requested();
+    // T-FIX-352：后台绑定的取消与回传排空。
+    callback ara-bind-cancel();
+    callback ara-bind-drain-requested();
     callback open-export-wav();
     callback open-humanize();
     callback open-project();
@@ -3056,6 +3059,7 @@ export component MainWindow inherits Window {
             select-plugin(i) => { root.plugin-select(i); }
             load-plugin => { root.plugin-load(); }
             bind-ara => { root.ara-bind(); }
+            cancel-ara-bind => { root.ara-bind-cancel(); }
             select-ara(i) => { root.ara-select(i); }
             query-ara => { root.ara-query(); }
             render-ara => { root.ara-render(); }

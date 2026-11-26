@@ -169,6 +169,98 @@ pub const fn pcm_bytes_for(seconds: u64, sample_rate: u32, channels: u16) -> Opt
     Some(bytes as u64)
 }
 
+// ---------------------------------------------------------------------------
+// T-FIX-352：ARA 会话专属预算（GUI 与 MCP 共用同一组常量）
+// ---------------------------------------------------------------------------
+
+/// 单会话解码时长上限：10 分钟。48 kHz 立体声 10 分钟的驻留约
+/// 230 MB（交织 f32）+ 230 MB（按声道拆列）= 460 MB，与 issue 的
+/// 实测测算一致；更长的一概拒绝，⛔ 不静默截断。
+pub const ARA_SESSION_MAX_SECONDS: u64 = 10 * 60;
+
+/// 单会话交织 f32 PCM 字节上限：256 MiB。48 kHz 立体声 10 分钟
+/// = 230 MB，留约 11% 余量；96 kHz 立体声 10 分钟 = 460 MB，被这道
+/// 字节闸拦下（与 10 分钟闸取小者）。
+pub const ARA_SESSION_MAX_PCM_BYTES: u64 = 256 * 1024 * 1024;
+
+/// 单会话输入容器上限（解码前的磁盘文件长度）。
+pub const ARA_SESSION_MAX_INPUT_BYTES: u64 = ARA_SESSION_MAX_PCM_BYTES + CONTAINER_OVERHEAD_BYTES;
+
+/// 全部 ARA 会话的驻留内存总上限：2 GiB。64 个 1 小时会话在旧口径下
+/// 约 177 GB，这里把总量压到 4 个 48 kHz/10 分钟会话的量级。
+pub const ARA_TOTAL_SESSION_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// 驻留放大系数：16-bit 立体声 wav 的磁盘字节 → 解码后两份 f32
+/// （交织 + 按声道拆列）的最坏驻留字节，恰好 4×。
+pub const ARA_RESIDENCY_FACTOR: u64 = 4;
+
+/// ARA 解码预算（与全局默认预算脱钩，⛔ 不再吃 96 kHz 立体声 3 小时）。
+#[must_use]
+pub const fn ara_decode_budget() -> PcmBudget {
+    PcmBudget::new(
+        ARA_SESSION_MAX_INPUT_BYTES,
+        ARA_SESSION_MAX_PCM_BYTES,
+        8,
+        96_000,
+        ARA_SESSION_MAX_SECONDS,
+        DEFAULT_MAX_RESAMPLE_RATIO,
+    )
+}
+
+/// 解码分配之前的预算先行检查（GUI 与 MCP 同一口径）。
+///
+/// `file_bytes` 是磁盘文件长度，`active_bytes` 是当前全部会话的驻留字节。
+/// 返回本次会话**保守估计**的驻留字节，超限返回给用户的完整原因。
+#[must_use]
+pub fn ara_preflight(file_bytes: u64, active_bytes: u64) -> Result<u64, String> {
+    if file_bytes > ARA_SESSION_MAX_INPUT_BYTES {
+        return Err(format!(
+            "ARA 音频 {file_bytes} 字节超过单会话上限 {ARA_SESSION_MAX_INPUT_BYTES} 字节（{} 秒 / {} MiB PCM），拒绝解码",
+            ARA_SESSION_MAX_SECONDS,
+            ARA_SESSION_MAX_PCM_BYTES / (1024 * 1024)
+        ));
+    }
+    let estimate = file_bytes.saturating_mul(ARA_RESIDENCY_FACTOR);
+    let total = active_bytes.saturating_add(estimate);
+    if total > ARA_TOTAL_SESSION_BYTES {
+        return Err(format!(
+            "ARA 会话总驻留 {total} 字节超过上限 {ARA_TOTAL_SESSION_BYTES} 字节（本次估计 {estimate} + 已有 {active_bytes}），拒绝解码"
+        ));
+    }
+    Ok(estimate)
+}
+
+#[cfg(test)]
+mod ara_budget_tests {
+    use super::*;
+
+    #[test]
+    fn ara_budget_is_far_below_global_default() {
+        let default = PcmBudget::default();
+        let ara = ara_decode_budget();
+        assert!(ara.max_pcm_bytes < default.max_pcm_bytes);
+        assert!(ara.max_duration_secs < default.max_duration_secs);
+        assert_eq!(ara.max_duration_secs, ARA_SESSION_MAX_SECONDS);
+        assert_eq!(ara.max_pcm_bytes, ARA_SESSION_MAX_PCM_BYTES);
+    }
+
+    #[test]
+    fn preflight_rejects_over_budget_before_any_allocation() {
+        // 边界内通过，估计值恰为 4× 文件长度。
+        let file = 100 * 1024 * 1024;
+        assert_eq!(
+            ara_preflight(file, 0).expect("预算内"),
+            file * ARA_RESIDENCY_FACTOR
+        );
+        // 单会话超限：一字节都不解码。
+        let error = ara_preflight(ARA_SESSION_MAX_INPUT_BYTES + 1, 0).expect_err("必须拒绝");
+        assert!(error.contains("单会话上限"), "{error}");
+        // 总量超限：已有会话占掉大部分预算后拒绝。
+        let error = ara_preflight(file, ARA_TOTAL_SESSION_BYTES).expect_err("必须拒绝");
+        assert!(error.contains("总驻留"), "{error}");
+    }
+}
+
 /// 一次解码的资源预算（**安全闸门**）。
 ///
 /// 这是 `HD-24` 的落地形态：改建前的两个写死常量被删除，所有使用点都必须拿到一个

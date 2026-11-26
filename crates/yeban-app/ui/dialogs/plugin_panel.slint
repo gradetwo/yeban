@@ -121,6 +121,8 @@ export component PluginPanelDialog inherits Rectangle {
     callback load-plugin();
     callback pick-jsfx();
     callback bind-ara();
+    // T-FIX-352：长音频在后台绑定时的取消入口。
+    callback cancel-ara-bind();
     callback select-ara(int);
     callback query-ara();
     callback render-ara();
@@ -561,6 +563,13 @@ export component PluginPanelDialog inherits Rectangle {
                         accessible-id: "ara-bind-button";
                         accessible-label: @tr("绑定 ARA 会话");
                         clicked => { root.bind-ara(); }
+                    }
+                    PanelButton {
+                        width: 56px;
+                        label: @tr("取消");
+                        accessible-id: "ara-bind-cancel-button";
+                        accessible-label: @tr("取消后台 ARA 绑定");
+                        clicked => { root.cancel-ara-bind(); }
                     }
                 }
 

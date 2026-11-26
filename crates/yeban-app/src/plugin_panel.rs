@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_model::{AssetHash, DeviceDefinition, DeviceKind, EntityId, PluginBinding};
 use yeban_plugin_host::ara::{AraClip, AraClipKind, AraPlacement, AraSession};
@@ -24,6 +25,22 @@ use crate::save::write_file_atomically;
 
 /// ARA 会话同时存活的上限；与 MCP `MAX_ARA_SESSIONS` 同一个数。
 pub const MAX_ARA_SESSIONS: usize = 64;
+
+/// 小于这个长度的 wav 在 UI 线程绑定（测试夹具与短素材，毫秒级）；
+/// 超过则走后台线程，⛔ 不让长音频冻结窗口。
+pub const ARA_ASYNC_MIN_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// UI 线程侧的预算先行检查（与工作线程内 `decode_wav_to_pcm` 同一函数）。
+///
+/// # Errors
+///
+/// 文件读不了或超 ARA 专属预算时返回给用户的完整原因。
+pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String> {
+    let len = std::fs::metadata(path)
+        .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
+        .len();
+    ara_preflight(len, active_bytes).map_err(|error| format!("{error}: {}", path.display()))
+}
 
 /// 插件装载的执行口径（T-FIX-338）：装载只做验证并写设备定义（“仅登记”）。
 ///
@@ -420,19 +437,54 @@ pub fn load_device(
 /// ARA 会话 registry（GUI 面板持有的那一份；与 MCP `Domain` 的 registry 互不共享）。
 pub struct AraRegistry {
     sessions: BTreeMap<String, AraSession>,
+    /// T-FIX-352：每个会话解码前的保守驻留估计（跨 take/restore 保留，
+    /// 渲染期间会话仍驻留内存），用于总量闸门。
+    bytes: BTreeMap<String, u64>,
     next_id: u64,
 }
 
 impl Default for AraRegistry {
     fn default() -> Self {
-        Self {
-            sessions: BTreeMap::new(),
-            next_id: 1,
-        }
+        Self::with_next_id(1)
     }
 }
 
 impl AraRegistry {
+    /// 以指定起始序号建表（GUI 异步绑定在工作线程预备会话时用，
+    /// 回到 UI 线程再按同一 id 登记，⛔ 不撞号）。
+    #[must_use]
+    pub fn with_next_id(next_id: u64) -> Self {
+        Self {
+            sessions: BTreeMap::new(),
+            bytes: BTreeMap::new(),
+            next_id,
+        }
+    }
+
+    /// 当前全部会话的驻留字节估计（总量闸门的输入）。
+    #[must_use]
+    pub fn active_bytes(&self) -> u64 {
+        self.bytes.values().copied().sum()
+    }
+
+    /// 下一个将分配的会话 id 序号（异步绑定工作线程据此预备会话）。
+    #[must_use]
+    pub const fn next_id_value(&self) -> u64 {
+        self.next_id
+    }
+
+    /// 把工作线程预备好的会话按 id 登记进本 registry（UI 线程专用）。
+    pub fn adopt(&mut self, id: String, session: AraSession, bytes: u64) {
+        self.next_id = self.next_id.max(
+            id.strip_prefix("ara-")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0)
+                + 1,
+        );
+        self.sessions.insert(id.clone(), session);
+        self.bytes.insert(id, bytes);
+    }
+
     /// 已登记会话数。
     #[must_use]
     pub fn len(&self) -> usize {
@@ -455,6 +507,7 @@ impl AraRegistry {
     /// 旧 sessionId 从此不再存在 ⇒ 查询/渲染都会明确失败，⛔ 不跨工程复用。
     pub fn clear(&mut self) {
         self.sessions.clear();
+        self.bytes.clear();
     }
 
     /// 从 registry 取出一个会话（渲染后台线程移动用）。
@@ -496,7 +549,9 @@ impl AraRegistry {
             return Err("`loopIterations` 须 ≥ 1".to_owned());
         }
         let wav = PathBuf::from(wav_path);
-        let pcm = decode_wav_to_pcm(&wav)?;
+        let reserved = decode_wav_to_pcm(&wav, self.active_bytes())?;
+        let pcm = reserved.pcm;
+        let estimated_bytes = reserved.estimated_bytes;
         let frames = pcm.frames();
         let sample_rate = pcm.sample_rate;
         let id = format!("ara-{}", self.next_id);
@@ -523,6 +578,7 @@ impl AraRegistry {
         let factory = session.factory_info().clone();
         self.next_id = self.next_id.saturating_add(1);
         self.sessions.insert(id.clone(), session);
+        self.bytes.insert(id.clone(), estimated_bytes);
         Ok(AraSummary {
             id,
             factory_name: factory.plug_in_name,
@@ -802,8 +858,26 @@ fn render_session(
     })
 }
 
-fn decode_wav_to_pcm(path: &Path) -> Result<yeban_plugin_host::PcmData, String> {
-    let asset = decode_path(path, &DecodeOptions::default())
+/// 一次 ARA 解码的结构化结果：PCM + 解码前算出的驻留估计。
+pub struct AraDecoded {
+    /// 解码出的非交错 PCM。
+    pub pcm: yeban_plugin_host::PcmData,
+    /// 预算先行检查算出的驻留字节（供 registry 计入总量）。
+    pub estimated_bytes: u64,
+}
+
+fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, String> {
+    let file_bytes = std::fs::metadata(path)
+        .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
+        .len();
+    // T-FIX-352：在解码分配之前过 ARA 专属预算，⛔ 不静默截断。
+    let estimated_bytes = ara_preflight(file_bytes, active_bytes)
+        .map_err(|error| format!("{error}: {}", path.display()))?;
+    let options = DecodeOptions {
+        budget: ara_decode_budget(),
+        ..DecodeOptions::default()
+    };
+    let asset = decode_path(path, &options)
         .map_err(|error| format!("音频解码失败 {}: {error}", path.display()))?;
     let channels = asset.channels() as usize;
     let frames = asset.frame_count() as usize;
@@ -823,9 +897,12 @@ fn decode_wav_to_pcm(path: &Path) -> Result<yeban_plugin_host::PcmData, String> 
             column.push(samples[frame * channels + channel]);
         }
     }
-    Ok(yeban_plugin_host::PcmData {
-        channels: columns,
-        sample_rate: f64::from(asset.sample_rate()),
+    Ok(AraDecoded {
+        pcm: yeban_plugin_host::PcmData {
+            channels: columns,
+            sample_rate: f64::from(asset.sample_rate()),
+        },
+        estimated_bytes,
     })
 }
 
