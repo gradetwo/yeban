@@ -167,6 +167,13 @@ yeban-diagnostics = { workspace = true }
 # （`tests/in_process_mcp.rs` 要解析 JSON-RPC 响应）；dev 目标看得见普通依赖，
 # 因此那一段不需要重复列出。
 serde_json = { workspace = true }
+# same-file：**只**为 `#[path]` 共享进来的 `.yeban.lock` 实现（零新增包）。
+# `src/project_lock.rs` 把 `crates/yeban-mcp/src/domain/lock.rs` 的同一份源码
+# 装进来，而那份源码的 `path_is_same_file` 用 `same_file::Handle` 比设备 + inode
+# （T-FIX-470）。没有这条直接边，app 编译即报 E0433 ×2（lock.rs:908-909）。
+# 这个包**早就在**依赖图里（walkdir 的传递依赖 + yeban-mcp 的直接依赖），本行
+# 只加一条直接边，包集合不变，`yeban-mcp` 依赖边仍为 0（见上文 serde_json 一段）。
+same-file.workspace = true
 # serde（derive）：**只**为帮助系统的状态文件与课程数据格式（src/help_state.rs /
 # src/lessons.rs）。包早就在依赖图里（yeban-model → serde），本行只加一条直接边；
 # 依赖图变化 ⇒ 按纪律重生成 docs/ledger/dependency-licenses.md 并一起提交。
