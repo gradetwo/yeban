@@ -67,6 +67,12 @@ component Field inherits Rectangle {
         accessible-role: text-input;
         accessible-id: root.a11y-id;
         accessible-label: root.a11y-label;
+        // T-FIX-570：输入框的当前值必须能被无障碍树读到（读屏）与被自动化写
+        // 入（`ElementHandle::set_accessible_value`，与编曲区改名输入
+        // `arrangement-track-rename-input` 的 `accessible-value` 同款口径）——
+        // 否则“重开回显上次值”在无头侧不可观测。只暴露既有的 `text`，不新造状态。
+        accessible-value: self.text;
+        accessible-read-only: false;
     }
 }
 

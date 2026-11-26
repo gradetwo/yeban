@@ -55,6 +55,13 @@ yeban-model = { workspace = true }
 # （`Cargo.lock` 里本来就有 `yeban-sfz`）⇒ `cargo deny` 的许可面不变；依赖图变了 ⇒ 按纪律
 # 重生成 `docs/ledger/dependency-licenses.md` 并一起提交。
 yeban-sfz = { workspace = true }
+# 工程锁同一份源码的直接依赖边（T-FIX-470 遗留，T-FIX-570 补）：`src/project_lock.rs`
+# 用 `#[path]` 把 `yeban-mcp/src/domain/lock.rs` 编进 yeban-app，而该文件用
+# `same_file::Handle` 做路径/句柄同一性校验；yeban-app 没有这条直接边 ⇒
+# `cargo check -p yeban-app --lib` 在 base 上即 E0433 编不过。⛔ 不是新的外部 crate
+# （`Cargo.lock` 里本来就有 `same-file 1.0.6`，470 给 yeban-mcp 加的）⇒ `cargo deny`
+# 的许可面不变；依赖图变了 ⇒ 按纪律重生成 `docs/ledger/dependency-licenses.md`。
+same-file = "1.0"
 
 # ---------------------------------------------------------------------------
 # yeban-render: SMF (MIDI) 导出的**唯一**编码器, app-export-midi 工作线

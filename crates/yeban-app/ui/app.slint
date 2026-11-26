@@ -2914,11 +2914,11 @@ export component MainWindow inherits Window {
             width: root.width;
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             clip-label: root.otcp-clip-label;
-            job-id: root.otcp-job-id;
-            key-root: root.otcp-key-root;
-            scale: root.otcp-scale;
-            mode: root.otcp-mode;
-            tuning-hz: root.otcp-tuning-hz;
+            job-id <=> root.otcp-job-id;
+            key-root <=> root.otcp-key-root;
+            scale <=> root.otcp-scale;
+            mode <=> root.otcp-mode;
+            tuning-hz <=> root.otcp-tuning-hz;
             status: root.otcp-status;
             notes-rows: root.otcp-notes-rows;
             close => { root.close-otcp(); }
