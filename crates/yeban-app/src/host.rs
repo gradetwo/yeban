@@ -2241,6 +2241,16 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(track_id) = track_id_at(&ui, index) else {
                 return;
             };
+            // T-ISS-MWXO97II：选轨同样改变卷帘作用域（roll_focus_on_track +
+            // apply_view）—— 旧轨的音符即使不再可见，也可能还留在 `selected-ulids`
+            // 里被 DeleteSelection 直接读到。同轨再点也清（保持与 T-FIX-765
+            // 的 clip 作用域同一个单一写者口径，⛔ 不在 Delete 臂里另猜可见性）。
+            {
+                use slint::Model as _;
+                let empty: Vec<slint::SharedString> = Vec::new();
+                ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+                ui.set_selected_note_count(0);
+            }
             // 同一条轨再点一次：身份不变，但**仍要联动**（用户点轨道 = 想看到该轨
             // 音区；见下方 roll_focus_on_track）。⛔ 早前的「同轨直接 return 不重投影」
             // 会把精准联动一并吞掉（`on_track_selected` 先设 index 再 invoke 本回调）。
@@ -2267,6 +2277,8 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                     let _ = roll_focus_on_track(&ui, &project, track_id.as_str());
                     let scroll_x = ui.get_roll_scroll_x();
                     apply_view(&ui, &view, width, scroll_x);
+                    // 选区读数与状态栏同源更新（清空后必须报"无选区"）。
+                    publish_status_bar(&ui, &view);
                 }
                 Err(error) => {
                     // 投影失败**出声**：选中态在内存里已经变了，但这一帧画不出来。
