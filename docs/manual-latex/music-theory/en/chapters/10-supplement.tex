@@ -1,0 +1,254 @@
+\chapter{Supplement: Texture, Rhythm Section, and Capstone Self-check}
+\label{ch:supplement-texture-groove-capstone}
+
+This chapter fills three areas that the first nine chapters did not develop: texture, the rhythm section and drum patterns, and cross-chapter exercises. It is a supplement, not a rewrite and not a replacement for any existing chapter; pitch, rhythm, intervals, scales, chords, function, melody, form, and notation remain authoritative in their original chapters. The supplement only adds material and states product boundaries clearly: Yeban already has a drum-generator dialog and style presets, whose entry points and parameters belong to the instruments/arrangement volume. Yeban currently has no automatic chord detection or automatic melody/progression generation; those capabilities are marked ``not yet available''.
+
+\section{Texture: from one line to several layers}
+
+\term{texture}{texture} is the vertical organization of music: how many lines sound at once, whether those lines are melody or accompaniment, and how they make room for one another. It differs from form: form divides time into sections; texture describes the layers at one moment.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Four common textures}
+  \label{tab:texture-types}
+  \begin{tabular}{p{0.20\linewidth}p{0.33\linewidth}p{0.33\linewidth}}
+    \toprule
+    Texture & Sound and writing & Common risk \\
+    \midrule
+    \term{monophonic texture}{monophonic texture} & One melodic line; a solo voice, a solo instrument, or several instruments playing the same line & Few layers; long passages can flatten unless rhythm, timbre, and dynamics carry them \\
+    \term{homophonic texture}{homophonic texture} & One main melody plus chordal/rhythmic accompaniment; the most common pop texture & Accompaniment covers the melody, bass becomes muddy, every voice leaps at once \\
+    \term{polyphonic texture}{polyphonic texture} & Two or more independent melodic lines with a contrapuntal relationship & Voices mask one another, rhythms collide, no clear priority \\
+    \term{heterophonic texture}{heterophonic texture} & Several lines share one underlying melody but ornament, vary, or offset it & Too much ornament becomes clutter; keep one clear skeleton \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+    % Monophonic
+    \draw (0,0) rectangle (3.4,3.0);
+    \node at (1.7,2.6) {monophonic};
+    \draw[thick,color=yebanblue] (0.35,1.0) .. controls (0.8,1.8) and (1.2,1.0) .. (1.7,1.5)
+      .. controls (2.2,2.0) and (2.7,1.3) .. (3.05,1.7);
+    \foreach \x/\y in {0.35/1.0,0.95/1.45,1.7/1.5,2.35/1.7,3.05/1.7} {
+      \fill[yebanblue] (\x,\y) circle (0.07);
+    }
+    % Homophonic
+    \draw (4.2,0) rectangle (7.6,3.0);
+    \node at (5.9,2.6) {homophonic};
+    \draw[thick,color=yebanblue] (4.55,1.9) .. controls (5.0,2.3) and (5.3,1.8) .. (5.8,2.1)
+      .. controls (6.3,2.4) and (6.9,2.0) .. (7.25,2.2);
+    \foreach \x in {4.6,5.35,6.1,6.85} {
+      \draw[fill=black!12] (\x,0.55) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.15) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.75) rectangle ++(0.32,0.40);
+    }
+    % Polyphonic
+    \draw (8.4,0) rectangle (11.8,3.0);
+    \node at (10.1,2.6) {polyphonic};
+    \draw[thick,color=yebanblue] (8.75,1.0) -- (9.4,1.7) -- (10.0,1.2) -- (10.6,2.0) -- (11.35,1.6);
+    \draw[thick,color=orange] (8.75,2.0) -- (9.4,1.35) -- (10.0,2.1) -- (10.6,1.15) -- (11.35,1.9);
+    \draw[thick,color=black!55] (8.75,1.5) -- (9.4,1.95) -- (10.0,1.55) -- (10.6,1.65) -- (11.35,1.2);
+  \end{tikzpicture}
+  \caption{Monophonic, homophonic, and polyphonic vertical organization; heterophony is ``same source, different ornaments'', not drawn here}
+  \label{fig:texture-types}
+\end{figure}
+
+\subsection{Density: vertical, horizontal, and timbral}
+
+\term{texture density}{texture density} is not ``more notes is better''. It asks how many layers sound at once, how dense each layer is, and how wide a register they occupy. Analyse four quantities separately:
+
+\begin{itemize}
+  \item \textbf{Vertical layers}: the number of independent voices or instrument groups sounding together.
+  \item \textbf{Horizontal density}: how finely a bar is subdivided; a sixteenth-note grid is denser than a quarter-note grid.
+  \item \textbf{Harmonic density}: how many notes each chord uses, whether sevenths/ninths/extensions are present, and whether octaves are doubled.
+  \item \textbf{Register and timbre}: how much low, middle, and high frequency is occupied; changing an instrument also changes the perceived density.
+\end{itemize}
+
+Density is relative: four layers in a verse and six in a chorus make the chorus feel fuller; six layers all in the low register will only sound muddy. Decide which layer carries the main line and which only supports it, then add or remove layers instead of filling every track.
+
+\section{The rhythm section: reading and writing drum patterns}
+
+The \term{rhythm section}{rhythm section} is the group that carries the time skeleton: drums, bass, and often rhythm guitar or keys. A drum pattern is not random tapping; a few fixed roles make meter, backbeat, and section energy audible.
+
+\subsection{Drum-kit roles}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Common drum-kit roles}
+  \label{tab:drum-roles}
+  \begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+    \toprule
+    Role & Main job & Writing note \\
+    \midrule
+    \term{kick drum}{kick drum} & Marks the weight of the bar; pop/rock often places it on 1 and 3, dance music on every beat & Do not fight the bass for the same low-frequency pulse; decide which one leads \\
+    \term{snare drum}{snare drum} & Plays the backbeat (2 and 4), or ghost notes and fills & The backbeat is the pop skeleton; an overly busy snare weakens it \\
+    \term{hi-hat}{hi-hat} & Maintains the eighth/sixteenth grid and a sense of continuous time & Straight versus swing is often heard first in the hi-hat \\
+    \term{crash cymbal}{crash cymbal} & Section starts, accents, transitions & Do not crash every bar; save it for boundaries \\
+    \term{tom drum}{tom drum} & Fills, transitions, low-to-high runs & Fills usually last one or two beats; do not steal the next section's first beat \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\term{pocket}{pocket} is the stable relationship between the voices on the grid: drums, bass, and melody do not play separately; they share one sense of time. Judge pocket not by a single note but by whether accents land in the same group, whether rests agree, and whether the tempo has the same tightness. It is not magic; a grid and playback can expose it.
+
+\subsection{The 16-cell drum pattern}
+
+Cut one 4/4 bar into sixteen sixteenth-note cells, and a drum pattern becomes a grid score. Here is the basic straight pattern:
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.46cm,y=0.55cm,font=\scriptsize]
+    \foreach \x in {0,...,16} {
+      \draw[black!25] (\x,0) -- (\x,3);
+    }
+    \foreach \y in {0,...,3} {
+      \draw[black!25] (0,\y) -- (16,\y);
+    }
+    \foreach \x in {0,...,15} {
+      \node[above] at (\x+0.5,3.05) {\x};
+    }
+    \node[left] at (0,2.5) {kick};
+    \node[left] at (0,1.5) {snare};
+    \node[left] at (0,0.5) {hi-hat};
+    \foreach \x in {0,8} {
+      \fill[yebanblue] (\x+0.5,2.5) circle (0.16);
+    }
+    \foreach \x in {4,12} {
+      \fill[orange] (\x+0.5,1.5) circle (0.16);
+    }
+    \foreach \x in {0,2,4,6,8,10,12,14} {
+      \fill[black!55] (\x+0.5,0.5) circle (0.10);
+    }
+    \node[right] at (16.1,2.5) {\tiny 1, 3};
+    \node[right] at (16.1,1.5) {\tiny 2, 4};
+    \node[right] at (16.1,0.5) {\tiny eighths};
+  \end{tikzpicture}
+  \caption{Straight 4/4: kick on 1/3, snare on 2/4, hi-hat on eighths}
+  \label{fig:drum-grid}
+\end{figure}
+
+Reading method: count the sixteen cells, then see which cells have a dot in each row; the gaps are rests. When writing, lay the kick and snare skeleton first, then add the hi-hat; do not fill all sixteen cells at once.
+
+\subsection{Swing ratio}
+
+A straight eighth-note pair is 50:50; swing turns the pair into ``long--short'', commonly 2:1, so the long note takes about 66.7\% and the short note about 33.3\%. In permille that is 667:333; in percent, about 67/33. This is not a meter change: the score still uses eighth notes, and performance or post-processing realizes the ratio.
+
+\term{swing ratio}{swing ratio} describes time allocation, not whether a style is ``good''. Near 50:50 is straight; near 2:1 is swinging; beyond 2:1 approaches a dragged feel and needs stylistic support. Yeban already has a drum-generator dialog and style presets; chapter 2 assigns the drum generator's swing parameter to the instruments/arrangement volume. This volume teaches reading and writing only; use that volume for the actual entry points and parameter scales instead of duplicating a second set of controls.
+
+\subsection{Style boundaries}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Four common drum styles (skeletons, not style templates)}
+  \label{tab:drum-styles}
+  \begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+    \toprule
+    Style & Kick & Snare/hi-hat & Feel \\
+    \midrule
+    Rock/Pop & Mostly 1 and 3 & Snare 2/4; straight eighth hi-hat & Steady, clear backbeat \\
+    Funk & Beat 1 and offbeats & Ghost-note snare; sixteenth hi-hat & Busy, pushing, lots of space \\
+    Jazz & Weak-beat kicks and snare sweeps & Ride keeps swing; snare not fixed on 2/4 & Loose, swinging, interactive \\
+    Electronic & Every beat or half-beat pulse & Snare/clap on 2/4; syncopated hat & Mechanical, dense, strong low end \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A style is not a table copied into a project: the same skeleton changes when timbre, swing ratio, and fill length change. Yeban already has a drum-generator dialog, style presets, and generation parameters; the actual entry points, preset names, and parameter scales belong to the instruments/arrangement volume. This volume only covers reading a pattern and writing its skeleton, and does not duplicate a second set of operation instructions.
+
+\section{Capstone: transcribe, analyse, compose}
+
+This section connects the first nine chapters. The exercises introduce no new features; use the piano-roll operations, chord symbols, and form tables already documented.
+
+\subsection{Transcription}
+
+Find a four-bar recording with a single melody (or play one on an instrument). Without looking at a score, write in this order:
+
+\begin{enumerate}
+  \item Clap or use a metronome to confirm meter and tempo; mark the heavy beat of each bar.
+  \item Write the rhythmic skeleton first: how many notes per beat, where the rests are, where the syncopation is. Do not start with note names.
+  \item Then write pitch: use the tonic or the first note as a reference, write relative intervals, and finally convert to note names/MIDI.
+  \item Play it back and compare: change one wrong note or one duration at a time; do not rewrite the whole passage.
+\end{enumerate}
+
+Self-check: do all four bars have the same number of beats? Do accents land in the same group? Do note names and MIDI numbers agree? If all three answers are yes, the transcription basically holds.
+
+\subsection{Analyse four bars}
+
+Take this four-bar progression: C--Am--F--G (4/4, C major). Answer in order:
+
+\begin{enumerate}
+  \item Write the Roman numerals: I--vi--IV--V.
+  \item Name the cadence: it ends on V, a half cadence; it does not ``go home'', so it suits the middle of a section.
+  \item Find common tones: C to Am can keep C and E; F to G has no common tone, so move by the smallest distance.
+  \item Mark one possible improvement: change F to F/A; the bass moves F to A and then to G, making the bass line smoother.
+\end{enumerate}
+
+If the progression is Dm--G--C--C instead, it is ii--V--I--I with an authentic cadence at the end. The two progressions have different ``full stop'' feelings; name the function first, then discuss the mood.
+
+\subsection{Compose eight bars}
+
+Write eight bars using ii--V--I, 4/4, C major:
+
+\begin{enumerate}
+  \item Bars 1--4: Dm--G--C--C. Bars 5--8: Dm--G--C--C, or change the second C to C/E for a bass variation.
+  \item Write a four-bar motive first (two to five notes); make the second phrase a sequence, inversion, or rhythmic variation. Do not introduce unrelated material.
+  \item Put chord tones on strong beats; use passing or neighbour tones on weak beats. End the phrase on the tonic or dominant, not on a tension tone every time.
+  \item Sing the result while pointing at the page; if it does not sing smoothly, revise the melody before blaming the chords.
+\end{enumerate}
+
+\section{Self-check and next steps}
+
+\subsection{Full-volume self-check}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Music-theory self-check}
+  \label{tab:self-check}
+  \begin{tabular}{p{0.06\linewidth}p{0.62\linewidth}p{0.22\linewidth}}
+    \toprule
+    No. & Check & Pass criterion \\
+    \midrule
+    1 & Note name, frequency, MIDI conversions & Given any two, find the third; know C4=60 and A4=440 Hz \\
+    2 & Octave, semitone, cent & Explain 2:1, 100 cents/semitone, 1200 cents/octave \\
+    3 & Interval number and quality & Count degrees and judge major/minor/perfect/augmented/diminished; do not confuse semitones with degrees \\
+    4 & Major/minor, modes, key signatures & Write scales, read key signatures, distinguish relative and parallel keys \\
+    5 & Triads, sevenths, inversions & Write semitone formulas and slash bass; hear root position versus inversion \\
+    6 & Function and cadences & Label I--vi--IV--V and ii--V--I; explain half and authentic cadences \\
+    7 & Voice leading & Keep common tones, move by the smallest distance; identify parallel-fifth/octave risk \\
+    8 & Rhythm and drums & Count sixteen cells; read kick/snare/hi-hat skeletons; explain swing ratio \\
+    9 & Form and texture & Split AABA/verse--chorus; distinguish monophonic/homophonic/polyphonic/heterophonic \\
+    10 & Product boundaries & Know that drum generation and style presets belong to the instruments/arrangement volume; automatic chord detection and automatic melody/progression generation are not yet available; do not treat demo data as a feature \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Mark each item ``can do independently / need notes / cannot yet''. If more than three items are in the second or third group, return to the matching chapter's exercises before adding new concepts.
+
+\subsection{Next steps}
+
+- To keep writing songs: move to the Arrangement manual and apply the theory skeleton to tracks, registers, orchestration, and sections.
+- To keep working with sound: move to the Instruments and Synthesizers manual; learn instrument roles and timbre before sound design.
+- To keep working on post-production: move to the Mixing manual, starting with pan, dynamics, and the master bus.
+- For terms you are unsure about: return to the terminology appendix; do not substitute ``it sounds about right'' for a definition.
+
+\begin{helpmapping}
+\begin{longtable}{ll}
+\toprule
+Section & Help anchor \\
+\midrule
+Texture types & \texttt{music-theory-texture-types} \\
+Texture density & \texttt{music-theory-texture-density} \\
+Drum-kit roles and pocket & \texttt{music-theory-drum-kit-roles} \\
+16-cell drum pattern & \texttt{music-theory-drum-patterns} \\
+Swing ratio & \texttt{music-theory-swing-ratio} \\
+Style boundaries & \texttt{music-theory-drum-styles} \\
+Transcription & \texttt{music-theory-capstone-transcribe} \\
+Analyse four bars & \texttt{music-theory-capstone-analyze} \\
+Compose eight bars & \texttt{music-theory-capstone-compose} \\
+Full-volume self-check & \texttt{music-theory-self-check} \\
+Next steps & \texttt{music-theory-next-steps} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

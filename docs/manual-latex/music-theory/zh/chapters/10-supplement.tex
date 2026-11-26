@@ -1,0 +1,257 @@
+\chapter{补遗：织体、节奏组与综合自检}
+\label{ch:supplement-texture-groove-capstone}
+
+这一章补前九章没有展开的三类内容：织体、节奏组与鼓点、跨章综合练习。它不是重写，也不替代任何既有章节；已经讲过的基础（音高、节奏、音程、音阶、和弦、功能、旋律、曲式、读谱）仍以原章为准。补遗章只新增材料，并把产品边界写清楚：夜半已有鼓机生成对话框与风格预置，入口和参数归乐器/编曲册；夜半当前没有自动和弦识别或自动旋律/走向生成，遇到这些能力一律标“尚未提供”。
+
+\section{织体：从一条线到多层}
+
+\term{织体}{texture} 是音乐在纵向上的组织方式：同一时刻有多少条线、这些线是旋律还是伴奏、它们彼此怎样让路。它和“曲式”不同：曲式管时间上的分段，织体管同一瞬间的层次。
+
+\begin{table}[htbp]
+  \centering
+  \caption{四种常见织体}
+  \label{tab:texture-types}
+  \begin{tabular}{p{0.20\linewidth}p{0.33\linewidth}p{0.33\linewidth}}
+    \toprule
+    织体 & 听感与写法 & 常见风险 \\
+    \midrule
+    \term{单声织体}{monophonic texture} & 只有一条旋律线；可以是人声、独奏，或几件乐器齐奏同一条线 & 层次少，长段容易平；要靠节奏、音色与力度撑住 \\
+    \term{主调织体}{homophonic texture} & 一条主旋律 + 和弦/节奏伴奏；流行歌最常见 & 伴奏抢旋律、低频过厚、所有声部同时大跳 \\
+    \term{复调织体}{polyphonic texture} & 两条以上各自独立的旋律线，彼此有对位关系 & 声部互相盖住、节奏撞车、听不出主次 \\
+    \term{支声织体}{heterophonic texture} & 几条线大体同源，但各自加花、变奏或错开 & 加花过多会变成杂乱；需要一条清楚的骨架 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+    % 单声
+    \draw (0,0) rectangle (3.4,3.0);
+    \node at (1.7,2.6) {单声};
+    \draw[thick,color=yebanblue] (0.35,1.0) .. controls (0.8,1.8) and (1.2,1.0) .. (1.7,1.5)
+      .. controls (2.2,2.0) and (2.7,1.3) .. (3.05,1.7);
+    \foreach \x/\y in {0.35/1.0,0.95/1.45,1.7/1.5,2.35/1.7,3.05/1.7} {
+      \fill[yebanblue] (\x,\y) circle (0.07);
+    }
+    % 主调
+    \draw (4.2,0) rectangle (7.6,3.0);
+    \node at (5.9,2.6) {主调};
+    \draw[thick,color=yebanblue] (4.55,1.9) .. controls (5.0,2.3) and (5.3,1.8) .. (5.8,2.1)
+      .. controls (6.3,2.4) and (6.9,2.0) .. (7.25,2.2);
+    \foreach \x in {4.6,5.35,6.1,6.85} {
+      \draw[fill=black!12] (\x,0.55) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.15) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.75) rectangle ++(0.32,0.40);
+    }
+    % 复调
+    \draw (8.4,0) rectangle (11.8,3.0);
+    \node at (10.1,2.6) {复调};
+    \draw[thick,color=yebanblue] (8.75,1.0) -- (9.4,1.7) -- (10.0,1.2) -- (10.6,2.0) -- (11.35,1.6);
+    \draw[thick,color=orange] (8.75,2.0) -- (9.4,1.35) -- (10.0,2.1) -- (10.6,1.15) -- (11.35,1.9);
+    \draw[thick,color=black!55] (8.75,1.5) -- (9.4,1.95) -- (10.0,1.55) -- (10.6,1.65) -- (11.35,1.2);
+  \end{tikzpicture}
+  \caption{单声、主调、复调三种纵向组织；支声是“同源加花”，不画在图内}
+  \label{fig:texture-types}
+\end{figure}
+
+\subsection{密度：纵向、横向与音色}
+
+\term{织体密度}{texture density} 不是“音符越多越好”，而是同一时间有多少层、每层有多密、占多宽的音区。分析时分开看四个量：
+
+\begin{itemize}
+  \item \textbf{纵向层数}：同时发声的独立声部或乐器组数量。
+  \item \textbf{横向密度}：每小节切分到几分音符；十六分网格比四分网格更密。
+  \item \textbf{和声密度}：每个和弦用几个音、是否加七/九/扩展音、是否有重复八度。
+  \item \textbf{音区与音色}：低频、中频、高频各占多少；同一旋律换乐器也会改变密度感。
+\end{itemize}
+
+密度是相对的：主歌四层、副歌六层，副歌就会“更满”；但若六层都在低音区，反而会糊。写段落时先决定“哪一层负责主线、哪一层只做支撑”，再增减层数，不要把所有轨道都塞满。
+
+\section{节奏组：鼓点怎么读、怎么写}
+
+\term{节奏组}{rhythm section} 是承担时间骨架的一组乐器：鼓、贝斯，以及节奏吉他/键盘等。鼓点不是“随便打拍子”，它用几个固定角色把拍号、反拍和段落能量说清楚。
+
+\subsection{鼓组角色}
+
+\begin{table}[htbp]
+  \centering
+  \caption{常见鼓组角色}
+  \label{tab:drum-roles}
+  \begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+    \toprule
+    角色 & 主要工作 & 写作提示 \\
+    \midrule
+    \term{底鼓}{kick drum} & 标记小节的重心；流行/摇滚常在 1、3 拍，舞曲常落在每拍 & 不要和贝斯低频抢同一位置；先决定“谁主导低频脉冲” \\
+    \term{军鼓}{snare drum} & 打反拍（2、4 拍），或做 ghost note/填充 & 反拍是流行歌的骨架；军鼓太密会削弱反拍 \\
+    \term{踩镲}{hi-hat} & 维持八分/十六分网格，提供“时间的连续感” & 直拍与 swing 的区别常先从踩镲听出来 \\
+    \term{吊镲}{crash cymbal} & 段落起落、强拍强调、转场 & 不要每小节都砸；留给段落边界 \\
+    \term{通鼓}{tom drum} & 填充、过渡、低音到高音的跑动 & 填充长度通常一到两拍，别抢下一段第一拍 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\term{pocket}{pocket} 指各声部在网格上的稳定关系：鼓、贝斯、旋律不是各打各的，而是共享同一条时间感。判断 pocket 不看单个音，而看“重音是否落在同一组位置、留白是否一致、速度是否有同样的松紧”。它不是玄学，可以用网格和录音回放检查。
+
+\subsection{16 格鼓点型}
+
+把一小节 4/4 切成 16 个十六分格，鼓点就能写成一张“格子谱”。下面是最基础的直拍型：
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.46cm,y=0.55cm,font=\scriptsize]
+    \foreach \x in {0,...,16} {
+      \draw[black!25] (\x,0) -- (\x,3);
+    }
+    \foreach \y in {0,...,3} {
+      \draw[black!25] (0,\y) -- (16,\y);
+    }
+    \foreach \x in {0,...,15} {
+      \node[above] at (\x+0.5,3.05) {\x};
+    }
+    \node[left] at (0,2.5) {底鼓};
+    \node[left] at (0,1.5) {军鼓};
+    \node[left] at (0,0.5) {踩镲};
+    % kick on 1 and 3 (16th positions 0 and 8)
+    \foreach \x in {0,8} {
+      \fill[yebanblue] (\x+0.5,2.5) circle (0.16);
+    }
+    % snare on 2 and 4 (positions 4 and 12)
+    \foreach \x in {4,12} {
+      \fill[orange] (\x+0.5,1.5) circle (0.16);
+    }
+    % hi-hat every eighth (positions 0,2,4,...,14)
+    \foreach \x in {0,2,4,6,8,10,12,14} {
+      \fill[black!55] (\x+0.5,0.5) circle (0.10);
+    }
+    \node[right] at (16.1,2.5) {\tiny 1、3};
+    \node[right] at (16.1,1.5) {\tiny 2、4};
+    \node[right] at (16.1,0.5) {\tiny 八分};
+  \end{tikzpicture}
+  \caption{4/4 直拍鼓点：底鼓 1/3、军鼓 2/4、踩镲八分}
+  \label{fig:drum-grid}
+\end{figure}
+
+读法：先数 16 格，再看每一行在哪些格子有黑点；黑点之间的空档就是休止。写作时先写底鼓与军鼓的骨架，再加踩镲；不要一上来就把 16 格填满。
+
+\subsection{摇摆比例}
+
+直拍的八分音符是 50:50；swing 把一拍里的两个八分奏成“长—短”，常见比例是 2:1，也就是长音占约 66.7\%、短音约 33.3\%。用千分比写就是 667:333；用百分比写就是约 67/33。这个比例不是拍号变化，谱面仍记成八分音符，由演奏法或后期处理体现。
+
+\term{摇摆比例}{swing ratio} 只描述时间分配，不负责“风格好不好”。比例越接近 50:50 越直，越接近 2:1 越摇摆；超过 2:1 会接近“拖拍”，需要风格支撑。夜半已有鼓机生成对话框与风格预置；第 2 章已把鼓生成器的 swing 参数归乐器/编曲分册。本册只讲读法与写法，具体入口与参数以该册为准，不重复写第二套按钮。
+
+\subsection{风格边界}
+
+\begin{table}[htbp]
+  \centering
+  \caption{四种常见鼓点风格（只讲骨架，不是风格模板）}
+  \label{tab:drum-styles}
+  \begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+    \toprule
+    风格 & 底鼓 & 军鼓/踩镲 & 听感 \\
+    \midrule
+    Rock/Pop & 1、3 拍为主 & 军鼓 2、4；踩镲八分直拍 & 稳定、反拍清楚 \\
+    Funk & 1 拍与弱位切分 & 军鼓 ghost note；踩镲十六分 & 碎、推、留白多 \\
+    Jazz & 弱拍“踢”与军鼓扫 & ride 镲维持 swing；军鼓不固定 2、4 & 松、摆、互动多 \\
+    Electronic & 每拍或半拍脉冲 & 军鼓/ clap 打 2、4；hat 切分 & 机械、密度高、低频强 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+风格不是把表格抄进工程：同样的骨架，换音色、换 swing 比例、换填充长度，听感就变。夜半已有鼓机生成对话框、风格预置与生成参数；具体入口、预置名与参数刻度在乐器/编曲册，本册只负责“读懂鼓点、写出骨架”，不复制第二套操作说明。
+
+\section{综合练习：听辨、分析、写作}
+
+这一节把前九章的能力串起来。练习不引入新功能；用第 1–9 章已写的卷帘操作、和弦标记与曲式表即可。
+
+\subsection{听辨转写}
+
+找一段四小节、只有一条旋律的录音（或用乐器弹奏），先不看谱，按下面顺序写：
+
+\begin{enumerate}
+  \item 用拍手或节拍器确认拍号与速度；写下每小节的重拍位置。
+  \item 先记节奏骨架：每拍几个音、哪里休止、哪里切分；不要一开始就纠结音名。
+  \item 再记音高：以主音或第一个音为参照，写出相对音程，最后换成音名/MIDI。
+  \item 回放对照：只改一个错音或一个时值，再听一次；不要整段重写。
+\end{enumerate}
+
+自检：四小节的拍数是否一致？重音是否落在同一组位置？写出的音名与 MIDI 号是否对得上？如果三个答案都是“是”，转写基本成立。
+
+\subsection{分析四小节}
+
+给一段四小节进行：C–Am–F–G（4/4，C 大调）。按顺序回答：
+
+\begin{enumerate}
+  \item 标出每小节和弦的罗马数字：I–vi–IV–V。
+  \item 判断终止式：最后停在 V，是半终止；它没有“回家”，适合段落中间。
+  \item 找共同音：C→Am 保留 C、E？C 和弦 C/E/G 到 Am A/C/E，C 与 E 可保留；F→G 没有共同音，靠就近移动。
+  \item 标一个可改的地方：把 F 改成 F/A，低音从 F 走到 A，再进 G，低音线更顺。
+\end{enumerate}
+
+如果换成 Dm–G–C–C，则是 ii–V–I–I，最后是正格终止；两种走向的“句号感”不同，分析时先说功能，再说情绪。
+
+\subsection{写作八小节}
+
+用 ii–V–I 写八小节，4/4，C 大调：
+
+\begin{enumerate}
+  \item 第 1–4 小节：Dm–G–C–C；第 5–8 小节：Dm–G–C–C，或把第二遍的 C 改成 C/E 做低音变化。
+  \item 先写四小节动机（2–5 个音），第二句用模进、倒影或节奏变奏，不要另起一个无关材料。
+  \item 强拍踩和弦音，弱拍用经过音/辅助音；句尾落在主音或属音，别让每句都停在张力音。
+  \item 写完后用手指着谱面唱一遍；唱不顺的地方，先改旋律，不要先怪和弦。
+\end{enumerate}
+
+\section{自检与下一步}
+
+\subsection{全册自检清单}
+
+\begin{table}[htbp]
+  \centering
+  \caption{乐理自检清单}
+  \label{tab:self-check}
+  \begin{tabular}{p{0.06\linewidth}p{0.62\linewidth}p{0.22\linewidth}}
+    \toprule
+    序号 & 检查项 & 通过标准 \\
+    \midrule
+    1 & 音名、频率、MIDI 三者互算 & 任给两个能求第三个；知道 C4=60、A4=440 Hz \\
+    2 & 八度、半音、音分 & 能解释 2:1、100 音分/半音、1200 音分/八度 \\
+    3 & 音程度数与性质 & 能数度数、判大/小/纯/增/减，不把半音数当度数 \\
+    4 & 大小调、调式、调号 & 能写音阶、看调号、区分关系大小调与同主音大小调 \\
+    5 & 三/七和弦与转位 & 能写半音公式、斜杠低音、听出原位/转位差别 \\
+    6 & 功能与终止式 & 能标 I–vi–IV–V、ii–V–I；说清半终止/正格终止 \\
+    7 & 声部连接 & 共同音优先、就近移动；能指出平行五/八度风险 \\
+    8 & 节奏与鼓点 & 能数 16 格、读底鼓/军鼓/踩镲骨架、说清 swing 比例 \\
+    9 & 曲式与织体 & 能拆 AABA/主副歌；能区分单声/主调/复调/支声 \\
+    10 & 产品边界 & 知道鼓机生成与风格预置在乐器/编曲册；自动和弦识别、自动旋律/走向生成尚未提供，不把演示数据当功能 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+每项只能填“能独立做到 / 需要看笔记 / 还不能”。第二项超过三个，就回到对应章节做练习，不要继续往后堆新概念。
+
+\subsection{下一步}
+
+- 想继续写歌：进入《编曲手册》，把乐理骨架落到轨道、音区、配器与段落。
+- 想继续做声音：进入《乐器与合成器手册》，先学乐器角色与音色，再谈音色设计。
+- 想继续做后期：进入《混音手册》，从声像、动态与总线开始。
+- 还没有把握的术语：回看术语附录；不要用“听起来差不多”代替定义。
+
+\begin{helpmapping}
+\begin{longtable}{ll}
+\toprule
+小节 & 帮助锚点 \\
+\midrule
+织体类型 & \texttt{music-theory-texture-types} \\
+织体密度 & \texttt{music-theory-texture-density} \\
+鼓组角色与 pocket & \texttt{music-theory-drum-kit-roles} \\
+16 格鼓点型 & \texttt{music-theory-drum-patterns} \\
+摇摆比例 & \texttt{music-theory-swing-ratio} \\
+风格边界 & \texttt{music-theory-drum-styles} \\
+听辨转写 & \texttt{music-theory-capstone-transcribe} \\
+分析四小节 & \texttt{music-theory-capstone-analyze} \\
+写作八小节 & \texttt{music-theory-capstone-compose} \\
+全册自检 & \texttt{music-theory-self-check} \\
+下一步 & \texttt{music-theory-next-steps} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
