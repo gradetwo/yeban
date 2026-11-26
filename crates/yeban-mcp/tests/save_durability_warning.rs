@@ -8,6 +8,10 @@
 //! 2. 跳过分支（内存与磁盘一致）：同样带 `"durabilityWarning": null`。
 //!
 //! 夹具：`filled_project()` 注入内存会话，工程路径 `<scratch>/proj/song.yeban`。
+//! 会话 CAS 池同时捆 `filled_project_assets()`（与 `filled_project()` 同源）：
+//! `filled_project()` 的 clip_pool 音频片段引用 kick 哈希，池里没有对应字节时
+//! 存盘审计（T-FIX-500/665 的 `missing_audio_assets`）会把保存当悬空资产拒绝，
+//! 判据在 durability 读数之前就红掉 —— 见 T-FIX-734 的同款夹具侧修复。
 
 use std::fs;
 use std::path::PathBuf;
