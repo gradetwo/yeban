@@ -455,13 +455,18 @@ pub fn value_text(unit: AutomationUnit, value: f32) -> String {
 }
 
 /// `AutomationWriteMode` → 界面短名。
+///
+/// ⭐ T-FIX-531：本线只暴露 **Off / Touch** 两态。`Write` / `Latch` 仍可能从旧工程
+/// 里读出来，但当前录制入口只有“手势松手写一点”，没有走带持续写入或锁存续写，
+/// 所以它们在界面上统一按 **Touch** 显示、按 Touch 语义录制，⛔ 不再显示
+/// “写入 / 锁存”这两个实际行为不存在的第三态。
 #[must_use]
 pub const fn write_label(mode: AutomationWriteMode) -> &'static str {
     match mode {
         AutomationWriteMode::Off => "关",
-        AutomationWriteMode::Write => "写入",
-        AutomationWriteMode::Touch => "触碰",
-        AutomationWriteMode::Latch => "锁存",
+        AutomationWriteMode::Touch | AutomationWriteMode::Latch | AutomationWriteMode::Write => {
+            "触碰"
+        }
     }
 }
 

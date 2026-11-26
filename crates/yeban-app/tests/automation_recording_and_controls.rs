@@ -1,6 +1,6 @@
 //! `[ARCH-RT-001 / MODEL-AST-004]` 自动化录制与点绘制交互扩展 (G-A1, G-A2)
 //! 验证：
-//! 1. 自动化泳道写模式循环切换 (cycle_automation_write_mode_ops) 遍历 Off -> Touch -> Latch -> Write -> Off；
+//! 1. 自动化泳道写模式循环切换 (cycle_automation_write_mode_ops) 只遍历 Off <-> Touch；
 //! 2. 自动化车道点击与添加/编辑 (automation_lane_click_ops) 基于像素反算生成正确的 Op；
 //! 3. 走带录制单点与多点生成 (record_automation_touch_ops, record_automation_points_ops) 遵守 write_mode 状态；
 //! 4. Slint 静态属性计数棘轮与设计代币约束无衰退。

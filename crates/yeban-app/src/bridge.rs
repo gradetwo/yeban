@@ -7994,7 +7994,9 @@ pub fn project_shaper_info(_project: &YebanProjectV1, track: Option<&TrackV3>) -
 
 /// 循环切换指定目标的自动化泳道写模式 (G-A2)。
 ///
-/// 循环顺序: `Off -> Touch -> Latch -> Write -> Off`。
+/// ⭐ T-FIX-531：界面只暴露 `Off <-> Touch`。`Write` / `Latch` 仍可从旧工程读出，
+/// 但当前录制入口没有走带持续写入 / 锁存续写，因此它们按 Touch 显示与录制；
+/// 再点一次进入 `Off`，⛔ 不再循环到不可兑现的第三态。
 /// 若目标泳道尚不存在，则以 `Touch` 模式创建隐式泳道。
 #[must_use]
 pub fn cycle_automation_write_mode_ops(
@@ -8009,9 +8011,10 @@ pub fn cycle_automation_write_mode_ops(
     if let Some(lane) = track.automation_lanes.get(target) {
         let next_mode = match lane.write_mode {
             AutomationWriteMode::Off => AutomationWriteMode::Touch,
-            AutomationWriteMode::Touch => AutomationWriteMode::Latch,
-            AutomationWriteMode::Latch => AutomationWriteMode::Write,
-            AutomationWriteMode::Write => AutomationWriteMode::Off,
+            // 旧工程里的 Latch / Write 没有真实行为，按 Touch 处理；再点一次关掉。
+            AutomationWriteMode::Touch
+            | AutomationWriteMode::Latch
+            | AutomationWriteMode::Write => AutomationWriteMode::Off,
         };
         let mut new_lane = lane.clone();
         new_lane.write_mode = next_mode;
