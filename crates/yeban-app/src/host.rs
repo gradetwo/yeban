@@ -5545,6 +5545,10 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             };
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
                 // 身份无法解析 ⇒ **Δ0**，⛔ 不退回按下标找一台替代品。
+                // ⭐ T-ISS-MWXSQI25-D8B45B（普查 F2）：守卫臂也响亮（桌面用户看不到 stderr）。
+                if let Some(ui) = weak.upgrade() {
+                    report_rejected(&ui, "设备旁通");
+                }
                 eprintln!("[yeban-app] 展示轨设备旁通被拒绝：设备身份不是合法的 ULID 文本");
                 return;
             };
@@ -5560,6 +5564,10 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 return;
             };
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                // ⭐ 普查 F2：守卫臂也响亮。
+                if let Some(ui) = weak.upgrade() {
+                    report_rejected(&ui, "设备旁通");
+                }
                 eprintln!("[yeban-app] 主总线设备旁通被拒绝：设备身份不是合法的 ULID 文本");
                 return;
             };
@@ -5586,6 +5594,10 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let wiring = Rc::clone(&display_eq);
         move |device_id: SharedString, fraction| {
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                // ⭐ 普查 F2：守卫臂也响亮。
+                if let Some(ui) = weak.upgrade() {
+                    report_rejected(&ui, "EQ 调整");
+                }
                 eprintln!("[yeban-app] EQ 按下被拒绝：设备身份不是合法的 ULID 文本");
                 return;
             };
@@ -5613,6 +5625,10 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         let wiring = Rc::clone(&master_eq);
         move |device_id: SharedString, fraction| {
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                // ⭐ 普查 F2：守卫臂也响亮。
+                if let Some(ui) = weak.upgrade() {
+                    report_rejected(&ui, "EQ 调整");
+                }
                 eprintln!("[yeban-app] 主总线 EQ 按下被拒绝：设备身份不是合法的 ULID 文本");
                 return;
             };
