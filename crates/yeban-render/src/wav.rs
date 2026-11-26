@@ -208,6 +208,40 @@ pub fn check_match(format: &PcmFormat, buffer: &PcmBuffer) -> Result<(), WavErro
     Ok(())
 }
 
+/// 一次成功 WAV 写入的持久化读数（T-FIX-690，与 app 侧 `save.rs` 的
+/// `SaveReport.durability`、控制面 `store.rs` 的 `Durability` 同口径 ——
+/// 本 crate 自己的类型，不跨 crate 共用）。
+///
+/// `rename` 成功 ⇒ 目标文件**已经**换成了新字节 —— 这件事不会因为随后的目录刷盘
+/// 失败而回退（磁盘上旧内容已经不存在）。因此"rename 成功、刷目录失败"**不是**
+/// 写入失败（那意味着"什么都没写"），而是"已提交、持久化未确认"：调用方应当
+/// 把它当成一次成功的写入，同时把警告如实转给用户。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WavDurability {
+    /// 文件内容与目录项都已落盘（rename 后的刷目录成功；`Windows` 分支不刷目录，
+    /// 也归这里 —— 与 app 侧"目录刷盘只在 Unix 执行"一致）。
+    Durable,
+    /// 文件内容已落盘（`rename` 成功），但**目录项**持久化未能确认（Unix 刷目录失败）。
+    ///
+    /// 断电后文件可能回退到旧内容 —— 这是"持久化警告"，不是写入失败；调用方
+    /// （导出回执 / 界面）必须把它与真正的"什么都没写"分开显示。
+    Warning {
+        /// 给用户看的一句话（带目录路径与底层错误，说清"文件已替换"这个事实）。
+        message: String,
+    },
+}
+
+impl WavDurability {
+    /// 警告文案（[`WavDurability::Durable`] 恒为 [`Option::None`]）。
+    #[must_use]
+    pub fn warning(&self) -> Option<&str> {
+        match self {
+            Self::Durable => None,
+            Self::Warning { message } => Some(message),
+        }
+    }
+}
+
 /// 用 `hound` 写一份普通 RIFF WAV（**原子落盘**）。
 ///
 /// **拒绝时不留字节，写中失败也不留半成品**：全部校验（格式、容器字段、
@@ -224,11 +258,37 @@ pub fn check_match(format: &PcmFormat, buffer: &PcmBuffer) -> Result<(), WavErro
 ///
 /// 格式与缓冲不匹配、容器字段不可用、有越界样本、位深不受支持，或
 /// 临时文件 / 写样本 / 刷盘 / 改名任一步 I/O 失败。
+///
+/// 注意：目录刷盘失败**不**走这条 —— `rename` 已成功时它只是
+/// [`WavDurability::Warning`]，本函数（`()` 返回）把它吞掉；要读数请用
+/// [`write_plain_wav_with_durability`]。
 pub fn write_plain_wav(
     path: impl AsRef<Path>,
     format: &PcmFormat,
     buffer: &PcmBuffer,
 ) -> Result<(), WavError> {
+    write_plain_wav_with_durability(path, format, buffer).map(|_| ())
+}
+
+/// 用 `hound` 写一份普通 RIFF WAV（**原子落盘**），并返回持久化读数
+/// （[`WavDurability`]）。
+///
+/// 与 [`write_plain_wav`] 同一个协议，唯一区别是返回值把"第 3.5 步"
+/// （Unix `rename` 后刷父目录）的结果也带出来 —— app 侧 `save.rs` 的
+/// `SaveReport.durability`（T-FIX-324）与控制面 `store.rs` 的 `Durability`
+/// （T-FIX-498）在 render 的对等物；导出回执接线由 T-FIX-691 承接。
+///
+/// # Errors
+///
+/// 与 [`write_plain_wav`] 相同（格式、容器字段、越界样本、临时文件 / 写样本 /
+/// 刷盘 / 改名任一步 I/O 失败）。目录刷盘失败**不是**错误：返回
+/// `Ok(`[`WavDurability::Warning`]`)`，调用方必须把它当成一次成功的写入，
+/// 同时把警告如实转给用户 —— ⛔ 不回滚、⛔ 不说"写入失败"。
+pub fn write_plain_wav_with_durability(
+    path: impl AsRef<Path>,
+    format: &PcmFormat,
+    buffer: &PcmBuffer,
+) -> Result<WavDurability, WavError> {
     check_match(format, buffer)?;
     let spec = hound_spec(format)?;
     let path = path.as_ref();
@@ -278,14 +338,15 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
     Ok(path.with_file_name(temp_name))
 }
 
-/// 把样本写进临时文件，`finalize` 与刷盘成功后才替换目标。
+/// 把样本写进临时文件，`finalize` 与刷盘成功后才替换目标；`rename` 成功后
+/// 再刷父目录（第 3.5 步），返回持久化读数。
 fn write_temporary_then_commit(
     temp_path: &Path,
     target: &Path,
     spec: hound::WavSpec,
     buffer: &PcmBuffer,
     file: File,
-) -> Result<(), WavError> {
+) -> Result<WavDurability, WavError> {
     let mut writer = WavWriter::new(BufWriter::new(file), spec).map_err(|source| WavError::Io {
         path: target.to_path_buf(),
         action: "写 WAV 头",
@@ -310,7 +371,54 @@ fn write_temporary_then_commit(
         path: target.to_path_buf(),
         action: "原子重命名 WAV",
         detail: source.to_string(),
-    })
+    })?;
+
+    // 第 3.5 步（Unix 追加）：把**目录项**也刷下去，否则"文件在了"这件事本身可能还在
+    // 页缓存里。Windows 分支不猜（见 app `save.rs` 的同款注释）。
+    //
+    // ⭐ T-FIX-690：这一步失败**不再**报 `WavError::Io { action: "刷盘目录" }`。
+    // `rename` 已经成功 ⇒ 目标文件已经是新字节，旧文件已经不存在 —— 这不是
+    // "写入失败"（那意味着"什么都没写"，调用方会回滚 / 保留旧落点，与磁盘分叉），
+    // 而是"已提交但目录项未确认持久化"：照常返回 [`Ok`]，把警告装进
+    // [`WavDurability::Warning`]，由调用方（导出回执，T-FIX-691）如实显示。
+    #[cfg(unix)]
+    {
+        let parent = target.parent().filter(|dir| !dir.as_os_str().is_empty());
+        let dir = parent.unwrap_or_else(|| Path::new("."));
+        if let Err(source) = sync_directory(dir) {
+            return Ok(WavDurability::Warning {
+                message: format!(
+                    "文件已替换，但目录项未确认持久化（刷目录 `{}` 失败: {source}）",
+                    dir.display()
+                ),
+            });
+        }
+    }
+
+    Ok(WavDurability::Durable)
+}
+
+/// 第 3.5 步的本体（Unix）：打开目录并 `sync_all`。
+///
+/// 抽成函数只为判据可注入（T-FIX-690：rename 成功 + 刷目录失败的用例）；
+/// 生产路径行为不变。
+#[cfg(unix)]
+fn sync_directory(dir: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    {
+        if WAV_DIR_SYNC_INJECTION.with(std::cell::Cell::get) {
+            return Err(std::io::Error::other("注入的目录刷盘失败（判据）"));
+        }
+    }
+    File::open(dir).and_then(|handle| handle.sync_all())
+}
+
+// 判据注入缝（仅测试构建）：置 `true` 后 [`sync_directory`] 直接返回错误。
+// 线程局部 ⇒ 并行测试互不干扰。
+#[cfg(all(test, unix))]
+thread_local! {
+    static WAV_DIR_SYNC_INJECTION: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
 }
 
 /// 逐样本写入；任一样本失败都由外层删除临时文件，目标仍是旧内容。
@@ -1037,6 +1145,71 @@ mod tests {
             leftovers.is_empty(),
             "失败后不得留下临时文件: {leftovers:?}"
         );
+    }
+
+    /// T-FIX-690：目录刷盘失败（注入）是"已提交、持久化未确认"，不是写入失败。
+    ///
+    /// `rename` 已成功 ⇒ 目标文件**已经**是新字节：写入口必须返回
+    /// `Ok(WavDurability::Warning)`（带目录路径与底层错误），文件内容完整在位
+    /// —— ⛔ 不报错、⛔ 不回滚、⛔ 不说"写入失败"。同时钉住健康路径字节逐位不变：
+    /// 注入开与关写出的文件必须逐字节相同（第 3.5 步只刷目录，不碰文件字节）。
+    #[test]
+    #[cfg(unix)]
+    fn a_dir_sync_failure_is_a_durability_warning_and_leaves_the_file_intact() {
+        let format = PcmFormat::integer(1, 48_000, 16);
+        let buffer = PcmBuffer::Int16(vec![1, 2, 3, 4, 5, 6, 7, 8]);
+
+        let warned_dir = tempfile::tempdir().expect("临时目录");
+        let warned_path = warned_dir.path().join("warned.wav");
+        WAV_DIR_SYNC_INJECTION.with(|cell| cell.set(true));
+        let durability = write_plain_wav_with_durability(&warned_path, &format, &buffer)
+            .expect("注入的目录刷盘失败不能变成写入失败");
+        WAV_DIR_SYNC_INJECTION.with(|cell| cell.set(false));
+
+        let message = durability.warning().expect("必须是 Warning, 不是 Durable");
+        assert!(
+            message.contains("目录项未确认持久化"),
+            "警告必须说清\"目录项未确认持久化\"这个事实，实际: {message}"
+        );
+        assert!(
+            message.contains(&*warned_dir.path().to_string_lossy()),
+            "警告必须带目录路径，实际: {message}"
+        );
+        assert!(
+            message.contains("注入的目录刷盘失败"),
+            "警告必须带底层错误，实际: {message}"
+        );
+        let warned_bytes = std::fs::read(&warned_path).expect("读警告路径文件");
+        let (read_format, read_pcm) = read_plain_wav(&warned_path).expect("警告路径文件必须能读回");
+        assert_eq!(read_format.sample_rate, 48_000);
+        assert_eq!(read_pcm, buffer, "警告路径的文件样本必须完整在位");
+
+        let clean_dir = tempfile::tempdir().expect("临时目录");
+        let clean_path = clean_dir.path().join("clean.wav");
+        let clean = write_plain_wav_with_durability(&clean_path, &format, &buffer)
+            .expect("健康路径必须写得出去");
+        assert_eq!(clean, WavDurability::Durable, "健康路径必须是 Durable");
+        assert_eq!(
+            std::fs::read(&clean_path).expect("读健康路径文件"),
+            warned_bytes,
+            "第 3.5 步只刷目录：注入开与关写出的文件必须逐字节相同"
+        );
+    }
+
+    /// T-FIX-690：健康路径返回 `Durable`，且旧入口 `write_plain_wav` 仍能写
+    /// （它把读数吞掉，见其文档；要读数请用 `write_plain_wav_with_durability`）。
+    #[test]
+    #[cfg(unix)]
+    fn a_healthy_write_reports_durable() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("healthy.wav");
+        let format = PcmFormat::integer(1, 48_000, 16);
+        let buffer = PcmBuffer::Int16(vec![-1, 0, 1, 2]);
+        let durability =
+            write_plain_wav_with_durability(&path, &format, &buffer).expect("健康路径必须写得出去");
+        assert_eq!(durability, WavDurability::Durable);
+        assert!(durability.warning().is_none());
+        write_plain_wav(&path, &format, &buffer).expect("旧入口仍能写");
     }
 
     /// 判据 2: 本 crate 的读取器能解析 `hound` 写出的 WAV, 且 `fmt `/`data` 长度正确。
