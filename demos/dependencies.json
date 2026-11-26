@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "notes": "Demo 的音源依赖事实（machine-readable）。id 与 yeban 仓 assets/samples/manifest.json 的 instruments[].id 一一对应；下载仍走应用的音源管理，不在 demo 包里复制样本字节。",
+  "demos": {
+    "下一个路口": {
+      "file": "下一个路口/下一个路口_女声.yeban",
+      "instruments": [
+        "karoryfer-emilyguitar",
+        "aliexpress-erhu",
+        "vsco2ce",
+        "karoryfer-pastabass"
+      ]
+    },
+    "回头路": {
+      "file": "回头路/回头路_男声.yeban",
+      "instruments": [
+        "karoryfer-emilyguitar",
+        "karoryfer-pastabass",
+        "vsco2ce"
+      ]
+    },
+    "那个午后": {
+      "file": "那个午后/那个午后_男声.yeban",
+      "instruments": [
+        "karoryfer-emilyguitar",
+        "aliexpress-erhu",
+        "karoryfer-pastabass",
+        "vsco2ce"
+      ]
+    },
+    "雨声太吵": {
+      "file": "雨声太吵/雨声太吵.yeban",
+      "instruments": [
+        "karoryfer-emilyguitar"
+      ],
+      "notes": "鼓与贝斯样本随容器自带；两条吉他轨依赖系统音源。"
+    },
+    "潮": {
+      "file": "潮/潮_切片版.yeban",
+      "instruments": []
+    },
+    "失重": {
+      "file": "失重/失重_切片版.yeban",
+      "instruments": []
+    },
+    "失语": {
+      "file": "失语/失语_叙事版.yeban",
+      "instruments": []
+    },
+    "呢喃": {
+      "file": "呢喃/呢喃_叙事版.yeban",
+      "instruments": []
+    }
+  }
+}
