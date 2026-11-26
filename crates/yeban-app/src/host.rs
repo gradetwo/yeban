@@ -29233,6 +29233,39 @@ fn toggle_selected_clip_mute(
     true
 }
 
+/// 多选裁剪的**批构造**：逐条复用 [`clip_duration_ops_for`]（⛔ 不另写一份时长算法），
+/// 所有可改的剪辑进**同一批** ⇒ 一次 [`UndoPort::commit_ops`]／一步撤销。
+///
+/// 身份序由 [`selected_clip_ulids_or_primary`] 保证；陈旧身份或已在下限的剪辑不产 op，
+/// 其余照常进入批（与删除 / 静音多选的"逐条跳过、整批提交"同口径）。
+#[must_use]
+pub fn clip_duration_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_duration_ops_for(project, ulid, delta_ticks));
+    }
+    ops
+}
+
+/// 多选毫秒微移的**批构造**：逐条复用 [`clip_ms_nudge_ops_for`]，整批一次提交、一步撤销。
+#[must_use]
+pub fn clip_ms_nudge_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    step_ms: f32,
+    direction: i8,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_ms_nudge_ops_for(project, ulid, step_ms, direction));
+    }
+    ops
+}
+
 /// 选中剪辑的身份 ＋ 一档增量 ⇒ 待提交的 `Op::SetClipPlacementDuration`
 /// （剪辑时长改动的**唯一** op 构造点，`D-UI-17`）。
 ///
@@ -29345,8 +29378,11 @@ pub fn clip_ms_nudge_ops_for(
 /// 四条口径与 [`toggle_selected_clip_mute`] 逐条同款，差别只在改的是 `duration_ticks`：
 /// 1. **只在编曲视图**生效（`arrangement-view`）；
 /// 2. 没有选中 / 身份解析不到 ⇒ **不消费**，⛔ 也不顺手清掉那个陈旧读数；
-/// 3. 一次按键 = **一次** [`UndoPort::commit_ops`]（单条 op）；模型拒绝 ⇒ `false` 且⛔ 不重试；
+/// 3. 一次按键 = **一次** [`UndoPort::commit_ops`]（多选时整组进同一批 ⇒ 一步撤销）；
 /// 4. 剪辑**不销毁**（改的是长度，身份仍然有效）⇒ 选中态留下，可以连按第二下继续裁剪。
+///
+/// 多选口径与删除 / 复制 / 切分 / 静音一致：`selected-clip-ulids` 集里每条都裁剪，
+/// 不再只动主选中；模型拒绝（负时长 / fade 交叉约束等）⇒ 可见回执。
 ///
 /// 提交后⛔ 不需要新写任何界面属性：剪辑的**宽度**本来就是投影算出来的
 /// （`ViewState::clip_widths` ← `ClipPlacement::duration_ticks`），重投影一跑，
@@ -29361,11 +29397,11 @@ fn resize_selected_clip_duration(
     if !ui.get_arrangement_view() {
         return false;
     }
-    let selected = ui.get_selected_clip_ulid();
+    let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
         return false;
     }
-    let ops = clip_duration_ops_for(project, selected.as_str(), delta_ticks);
+    let ops = clip_duration_ops_for_many(project, &selected, delta_ticks);
     if ops.is_empty() {
         return false;
     }
@@ -29373,6 +29409,7 @@ fn resize_selected_clip_duration(
         .commit_ops(now_ms(), "resize clip duration", ops)
         .is_err()
     {
+        report_rejected(ui, "裁剪选中剪辑");
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -29387,9 +29424,11 @@ fn resize_selected_clip_duration(
 /// 1. **只在编曲视图**生效（`arrangement-view`）；
 /// 2. 没有选中 / 身份解析不到 / 不是音频片段 / 已在边界上 ⇒ **不消费**，⛔ 也不顺手清掉
 ///    那个陈旧读数；
-/// 3. 一次按键 = **一次** [`UndoPort::commit_ops`]（单条 op）；模型拒绝 ⇒ `false` 且
-///    ⛔ 不重试；
+/// 3. 一次按键 = **一次** [`UndoPort::commit_ops`]（多选时整组进同一批 ⇒ 一步撤销）；
 /// 4. 剪辑**不销毁**（改的是偏移，身份仍然有效）⇒ 选中态留下，可以连按第二下继续微移。
+///
+/// 多选口径与裁剪 / 删除 / 静音一致：`selected-clip-ulids` 集里每条音频都微移；
+/// 模型拒绝（越界 / 身份失效等）⇒ 可见回执。
 ///
 /// 提交后⛔ 不需要新写任何界面属性：剪辑的 **x 位置**本来就是投影算出来的
 /// （`ViewState::clip_view` ← `ClipPlacement::offset_samples`），重投影一跑，那块剪辑块
@@ -29405,15 +29444,16 @@ fn nudge_selected_clip_ms(
     if !ui.get_arrangement_view() {
         return false;
     }
-    let selected = ui.get_selected_clip_ulid();
+    let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
         return false;
     }
-    let ops = clip_ms_nudge_ops_for(project, selected.as_str(), step_ms, direction);
+    let ops = clip_ms_nudge_ops_for_many(project, &selected, step_ms, direction);
     if ops.is_empty() {
         return false;
     }
     if port.commit_ops(now_ms(), "nudge clip by ms", ops).is_err() {
+        report_rejected(ui, "微移选中剪辑");
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -33136,6 +33176,123 @@ mod pencil_op_tests {
             original_offset,
             "撤销后偏移必须回到原值"
         );
+    }
+
+    /// ⭐ 多选批构造：两条音频摆放同时裁剪 / 毫秒微移，各自产一条 op，
+    /// 整批一次 `apply` / `apply_inverse`（一步撤销）。
+    #[test]
+    fn clip_many_ops_act_on_every_selected_placement_in_one_batch() {
+        use yeban_model::ops::Op;
+        use yeban_model::project::ClipContent;
+
+        let mut project = filled_project();
+        let (audio_ulid, audio_track, audio_placement) = {
+            let mut found = None;
+            for (track_id, track) in &project.tracks {
+                for placement in track.clips.values() {
+                    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                        continue;
+                    };
+                    if matches!(entry.content, ClipContent::Audio { .. }) {
+                        found = Some((placement.id.to_canonical_string(), *track_id, placement.id));
+                        break;
+                    }
+                }
+                if found.is_some() {
+                    break;
+                }
+            }
+            found.expect("夹具必须有一条音频摆放")
+        };
+        // 同一音频片段再放一条摆放在后面，构成"两条都被选中"。
+        let mut second = project
+            .tracks
+            .get(&audio_track)
+            .expect("音频轨")
+            .clips
+            .get(&audio_placement)
+            .expect("音频摆放")
+            .clone();
+        second.id = yeban_model::EntityId::new();
+        second.start_tick = second.start_tick.saturating_add(100);
+        let second_ulid = second.id.to_canonical_string();
+        project
+            .tracks
+            .get_mut(&audio_track)
+            .expect("音频轨")
+            .clips
+            .insert(second.id, second.clone());
+        let selected = vec![audio_ulid, second_ulid];
+
+        // ① 多选裁剪 +10 tick：两条各一条 op，整批可逆。
+        let old_duration = second.duration_ticks;
+        let ops = clip_duration_ops_for_many(&project, &selected, 10);
+        assert_eq!(ops.len(), 2, "两条选中摆放必须各产一条裁剪 op");
+        for op in &ops {
+            assert!(
+                matches!(
+                    op,
+                    Op::SetClipPlacementDuration {
+                        old_duration_ticks,
+                        new_duration_ticks,
+                        ..
+                    } if *old_duration_ticks == old_duration
+                        && *new_duration_ticks == old_duration + 10
+                ),
+                "裁剪 op 必须是 old={old_duration} → new={}: {op:?}",
+                old_duration + 10
+            );
+        }
+        let batch = Op::Batch {
+            ops,
+            description: "resize selected clips".to_owned(),
+        };
+        let mut doc = project.clone();
+        batch.apply(&mut doc).expect("多选裁剪整批必须可应用");
+        let duration_of = |doc: &yeban_model::YebanProjectV1, id: yeban_model::EntityId| {
+            doc.tracks
+                .get(&audio_track)
+                .expect("音频轨")
+                .clips
+                .get(&id)
+                .expect("裁剪后的摆放")
+                .duration_ticks
+        };
+        assert_eq!(duration_of(&doc, audio_placement), old_duration + 10);
+        assert_eq!(duration_of(&doc, second.id), old_duration + 10);
+        batch
+            .apply_inverse(&mut doc)
+            .expect("一步撤销必须整批回到原时值");
+        assert_eq!(duration_of(&doc, audio_placement), old_duration);
+        assert_eq!(duration_of(&doc, second.id), old_duration);
+
+        // ② 多选毫秒微移 +1 ms：两条各一条 op，整批可逆。
+        let old_offset = second.offset_samples.unwrap_or(0);
+        let ops = clip_ms_nudge_ops_for_many(&project, &selected, 1.0, 1);
+        assert_eq!(ops.len(), 2, "两条音频选中摆放必须各产一条微移 op");
+        let mut doc = project.clone();
+        let batch = Op::Batch {
+            ops,
+            description: "nudge selected clips".to_owned(),
+        };
+        batch.apply(&mut doc).expect("多选微移整批必须可应用");
+        let offset_of = |doc: &yeban_model::YebanProjectV1, id: yeban_model::EntityId| {
+            doc.tracks
+                .get(&audio_track)
+                .expect("音频轨")
+                .clips
+                .get(&id)
+                .expect("微移后的摆放")
+                .offset_samples
+                .unwrap_or(0)
+        };
+        assert_eq!(offset_of(&doc, audio_placement), old_offset + 48);
+        assert_eq!(offset_of(&doc, second.id), old_offset + 48);
+        batch
+            .apply_inverse(&mut doc)
+            .expect("一步撤销必须整批回到原偏移");
+        assert_eq!(offset_of(&doc, audio_placement), old_offset);
+        assert_eq!(offset_of(&doc, second.id), old_offset);
     }
 
     /// - ⛔ 不证明幅度常量（那是 [`resize_duration_delta_for`]；本判据传字面量 240）。
