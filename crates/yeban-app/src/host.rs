@@ -9287,14 +9287,19 @@ struct RecordControl {
     /// 解析一次，`apply_stopped` 取走（`take`）后原样用；起录失败／停录后
     /// 为 `None`（⛔ 不许上一条 take 的目标轨漏进下一条）。
     target_track: std::cell::Cell<Option<crate::record_landing::RecordTarget>>,
-    /// ⭐ T-FIX-430：**待落盘的后台任务槽**。停录那一刻 `Recorder::stop_async` 立即返回
-    /// 一个 [`crate::record_wav::RecordLanding`]（量化＋写盘在后台线程跑）存这里，
-    /// 由 [`Self::poll_landing`] 定时器轮询；拿到结果才落工程、刷界面。⛔ 停录回调本身
+    /// ⭐ T-FIX-430：**待落盘的后台任务队列**。停录那一刻 `Recorder::stop_async` 立即返回
+    /// 一个 [`crate::record_wav::RecordLanding`]（量化＋写盘在后台线程跑）入队，
+    /// 由 [`Self::poll_landing`] 定时器按 FIFO 轮询；拿到结果才落工程、刷界面。⛔ 停录回调本身
     /// 不再搬几百 MB（10 分钟立体声 5,760 万次量化会卡死 UI 主线程）。
     /// 元组第二项是停录瞬间捕获的目标轨（T-FIX-239）—— 异步落盘期间 `target_track`
     /// 可能被下一次起录改写，所以必须**当场取走**随任务一起存。
+    ///
+    /// ⭐ **T-FIX-756**：从单槽 `Option` 改为 FIFO 队列。连续两次停录时，上一段还在
+    /// 后台写盘，第二段若覆盖单槽，上一段的 [`crate::record_wav::RecordLanding`] 会被
+    /// 直接丢弃 —— 线程虽 detach 跑完，结果却永远不进工程。队列保证每个句柄都会被
+    /// `poll_landing` 消费到 `try_take() == Some` 后才出队，⛔ 不在替换时 drop。
     pending_landing: std::cell::RefCell<
-        Option<(
+        std::collections::VecDeque<(
             crate::record_wav::RecordLanding,
             Option<crate::record_landing::RecordTarget>,
         )>,
@@ -9364,13 +9369,31 @@ impl RecordControl {
         match landing {
             Ok(landing) => {
                 let target = self.target_track.take();
-                *self.pending_landing.borrow_mut() = Some((landing, target));
+                let (pending_count, first) = {
+                    let mut queue = self.pending_landing.borrow_mut();
+                    let first = queue.is_empty();
+                    queue.push_back((landing, target));
+                    (queue.len(), first)
+                };
                 if let Some(ui) = self.ui.upgrade() {
                     // 录音已经停了（引擎不再吃输入），但落盘在后台：先如实告诉用户。
                     ui.set_recording(false);
-                    report_notice(&ui, "正在保存录音…", false);
+                    if pending_count == 1 {
+                        report_notice(&ui, "正在保存录音…", false);
+                    } else {
+                        // T-FIX-756：不静默排队，明确告诉用户上一段仍在保存。
+                        report_notice(
+                            &ui,
+                            &format!(
+                                "正在保存录音…（上一段仍在保存，共 {pending_count} 段待保存）"
+                            ),
+                            false,
+                        );
+                    }
                 }
-                self.start_poll_timer();
+                if first {
+                    self.start_poll_timer();
+                }
             }
             Err(error) => {
                 // 起录前就失败：target_track 还没被 take，沿用 apply_stopped 的兜底。
@@ -9396,21 +9419,22 @@ impl RecordControl {
     /// ⭐ T-FIX-430：轮询后台落盘是否完成；完成则落工程 + 刷界面 + 停定时器。
     fn poll_landing(&self) {
         let taken = {
-            let mut slot = self.pending_landing.borrow_mut();
-            let result = match slot.as_mut() {
-                Some((landing, _)) => landing.try_take(),
-                None => None,
+            let mut queue = self.pending_landing.borrow_mut();
+            let Some((landing, _)) = queue.front_mut() else {
+                return;
             };
-            match result {
-                Some(done) => {
-                    let target = slot.take().and_then(|(_, target)| target);
-                    Some((done, target))
-                }
-                None => None,
-            }
+            let Some(done) = landing.try_take() else {
+                return;
+            };
+            // 只有 `try_take() == Some` 才允许出队：⛔ 未完成的句柄不得被替换或 drop。
+            let (_, target) = queue.pop_front().expect("刚读到的队首必然存在");
+            Some((done, target, queue.is_empty()))
         };
-        if let Some((done, target)) = taken {
-            self.poll_timer.stop();
+        if let Some((done, target, drained)) = taken {
+            if drained {
+                self.poll_timer.stop();
+            }
+            // 队列里还有下一段时定时器继续跑；每拍只落一段，保证 FIFO 与工程提交顺序。
             self.apply_stopped(done, target);
         }
     }
@@ -9689,7 +9713,7 @@ fn install_record_control(
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
         target_track: std::cell::Cell::new(None),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。
-        pending_landing: std::cell::RefCell::new(None),
+        pending_landing: std::cell::RefCell::new(std::collections::VecDeque::new()),
         poll_timer: slint::Timer::default(),
         self_weak: std::cell::RefCell::new(std::rc::Weak::new()),
         input_watchdog: std::cell::RefCell::new(None),

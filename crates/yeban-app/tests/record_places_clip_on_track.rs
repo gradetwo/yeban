@@ -557,3 +557,86 @@ fn a_recording_without_an_audio_track_is_pooled_but_not_placed() {
         "无音频轨时资产仍必须进端口资产池"
     );
 }
+
+/// ⭐ **T-FIX-756**：连续两次「起录 → 停录」，两次都在前一段后台落盘完成前停，
+/// 两段都必须各自进工程。
+///
+/// 修复前 `pending_landing` 是单槽 `Option`，第二次 `begin_landing` 覆盖第一段；
+/// 第一段的 `RecordLanding` 被直接 drop，后台线程写完后结果永远无人消费。
+/// 本判据在两次停录之间**不 pump Slint 定时器**，确保覆盖发生在任何 poll 之前；
+/// 修复后 FIFO 队列保留两个句柄，逐拍落盘到工程。修前新 clip 数 = 1，修后 = 2。
+#[test]
+fn two_consecutive_stops_both_land_in_the_project() {
+    let base = fixture_project();
+    let (_tier1, ui, port) = assemble(base.clone());
+    let scratch = Scratch::new("two-stops");
+    let path = scratch.dir.join("two-takes.wav");
+
+    host::wire_record_at(
+        &ui,
+        Some(Rc::new(RefCell::new(base.clone()))),
+        Some(Rc::clone(&port)),
+        RecordPlan {
+            path: path.clone(),
+            options: options(),
+        },
+        Rc::new(ToneFactory),
+        Rc::new(host::UiRecordOutcome),
+        Rc::new(|| PLAYHEAD_TICK),
+    );
+
+    // 第一段：起录 → 停录。⛔ 不 pump 定时器，落盘句柄留在队列里。
+    ui.invoke_toggle_record();
+    assert!(ui.get_recording(), "第一段起录必须成功");
+    std::thread::sleep(Duration::from_millis(80));
+    ui.invoke_toggle_record();
+    assert!(!ui.get_recording(), "第一段停录后录音态必须归零");
+
+    // 第二段：上一段仍在后台保存时立刻再起录。
+    ui.invoke_toggle_record();
+    assert!(
+        ui.get_recording(),
+        "上一段保存中必须允许第二段起录（排队，不拒绝）"
+    );
+    std::thread::sleep(Duration::from_millis(80));
+    ui.invoke_toggle_record();
+    assert!(!ui.get_recording(), "第二段停录后录音态必须归零");
+
+    let before_ids: std::collections::BTreeSet<EntityId> = base.clip_pool.keys().copied().collect();
+    let settle_until = std::time::Instant::now() + Duration::from_millis(5000);
+    let mut new_ids = Vec::new();
+    while std::time::Instant::now() < settle_until {
+        slint::platform::update_timers_and_animations();
+        let after = port.project();
+        new_ids = after
+            .clip_pool
+            .keys()
+            .copied()
+            .filter(|id| !before_ids.contains(id))
+            .collect();
+        if new_ids.len() >= 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    assert_eq!(
+        new_ids.len(),
+        2,
+        "连续两段停录必须各落一条 clip；只落 {} 条说明上一段被覆盖（T-FIX-756）",
+        new_ids.len()
+    );
+    let after = port.project();
+    for clip_id in &new_ids {
+        let placements = placements_of(&after, *clip_id);
+        assert_eq!(
+            placements.len(),
+            1,
+            "两段录音都必须各有一条轨道摆放：{clip_id:?} => {placements:?}"
+        );
+        assert!(
+            matches!(after.clip_pool[clip_id].content, ClipContent::Audio { .. }),
+            "落进工程的必须是 Audio clip"
+        );
+    }
+}
