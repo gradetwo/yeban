@@ -6196,7 +6196,10 @@ impl DeviceEqWiring {
             // 第三 / 第四条提交消息 ⇒ 这里⛔ 不换行。
             let reason = eq_device_gone_reason(self.target);
             eprintln!("[yeban-app] {} 按下被拒绝：{reason}", self.log_label());
+            // ⭐ T-ISS-MWXSQG1D-D57F70（T-FIX-632 普查 F1）：按下被拒也要被看见——
+            // 与 mixer 点击臂同一形状的 report_rejected（桌面用户看不到 stderr）。
             if let Some(ui) = weak.upgrade() {
+                report_rejected(&ui, "EQ 调整");
                 refresh_undo_window(&ui, &self.port, true);
             }
             return;
@@ -6276,6 +6279,8 @@ impl DeviceEqWiring {
         let log_label = self.log_label();
         let commit_label = self.commit_label();
         let Some(project) = self.port.try_project() else {
+            // ⭐ T-ISS-MWXSQG1D-D57F70（普查 F1）：无活跃工程也响亮（同普查口径）。
+            report_rejected(&ui, "EQ 调整");
             eprintln!("[yeban-app] {log_label} 提交：权威会话此刻没有活跃工程");
             refresh_undo_window(&ui, &self.port, true);
             return;
@@ -6290,12 +6295,16 @@ impl DeviceEqWiring {
         let Some((track_id, slot_index, param_index, current_db)) = resolved else {
             // 同上：单行字面量（⛔ 不换行，见 `grab` 里的注释）。
             let reason = eq_device_gone_reason(self.target);
+            // ⭐ T-ISS-MWXSQG1D-D57F70（普查 F1）：设备消失的拒绝响亮。
+            report_rejected(&ui, "EQ 调整");
             eprintln!("[yeban-app] {log_label} 提交被拒绝：{reason}");
             refresh_undo_window(&ui, &self.port, true);
             return;
         };
         // 手势期间工程被撤销 / 换掉 ⇒ 起点已经不是当前值：⛔ 不按一个过期基线提交。
         if current_db.to_bits() != start_db.to_bits() {
+            // ⭐ T-ISS-MWXSQG1D-D57F70（普查 F1）：陈旧基线放弃也响亮（"拖了没生效"可见）。
+            report_rejected(&ui, "EQ 调整");
             eprintln!("[yeban-app] {log_label} 提交被放弃：拖动期间工程值已变（陈旧基线）");
             refresh_undo_window(&ui, &self.port, true);
             return;
