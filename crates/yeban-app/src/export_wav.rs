@@ -1089,18 +1089,21 @@ fn shift_note_span(start: u64, end: u64, offset_samples: i32) -> (u64, u64) {
     (start, start.saturating_add(duration))
 }
 
-/// 一条轨道的音符，按 **960 PPQ ＋ 工程 `bpm`** 换算成
+/// 一条轨道的音符，按 **960 PPQ ＋ `tempo_map` 分段速度**换算成
 /// `(起始帧, 时值帧, 音高, 力度)`（⛔ 与最小音源同一口径）。
 ///
 /// ⭐ `#222`：旧实现按"960 tick ＝ 1 秒"换算（⛔ 不看 `bpm`），只有 `bpm == 60`
 /// 才与 MCP 的 `render_math::note_frame_span` 同解 ⇒ 非 60 BPM 的 `--sfz` 导出
-/// 音符时间全错。现在两边走**同一个** [`yeban_model::time_math::ticks_to_frames`] 口径。
+/// 音符时间全错。现在两边走**同一个**
+/// [`yeban_model::time_math::TempoMap::frames_at_tick`] 口径：空表逐位等于
+/// [`yeban_model::time_math::ticks_to_frames`]，非空表按变速点分段积分。
 pub(crate) fn track_notes_in_frames(
     project: &YebanProjectV1,
     track_id: EntityId,
     sample_rate: u32,
 ) -> Vec<(u64, u64, u8, u8)> {
     let mut notes = Vec::new();
+    let tempo = project.tempo();
     if let Some(track) = project.tracks.get(&track_id) {
         for placement in track.clips.values() {
             // 与引擎（`snapshot::project_schedules`）和 MCP 排程同一条口径：
@@ -1138,21 +1141,17 @@ pub(crate) fn track_notes_in_frames(
                         } else {
                             u64::try_from(shifted).unwrap_or(u64::MAX)
                         };
-                        let start = yeban_model::time_math::ticks_to_frames(
-                            clamped,
-                            project.bpm,
-                            yeban_model::PPQ,
-                            sample_rate,
-                        )
-                        .unwrap_or(0);
-                        let end = yeban_model::time_math::ticks_to_frames(
-                            clamped.saturating_add(step),
-                            project.bpm,
-                            yeban_model::PPQ,
-                            sample_rate,
-                        )
-                        .unwrap_or(0)
-                        .max(start.saturating_add(1));
+                        let start = tempo
+                            .frames_at_tick(clamped, yeban_model::PPQ, sample_rate)
+                            .unwrap_or(0);
+                        let end = tempo
+                            .frames_at_tick(
+                                clamped.saturating_add(step),
+                                yeban_model::PPQ,
+                                sample_rate,
+                            )
+                            .unwrap_or(0)
+                            .max(start.saturating_add(1));
                         // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，起点夹到 0，
                         // 时值不变（与 `micro_timing_ticks` 的"夹起点、保时值"同一条口径）。
                         let (start, end) =
@@ -2035,6 +2034,33 @@ mod tests {
         notes.clear();
         notes.insert(note_id, MidiNote::new(note_id, 480, 60, 480));
         (project, track_id, placement_id, clip_id, note_id)
+    }
+
+    /// T-FIX-834：WAV 回退音源/内嵌采样器的 tick→帧必须读 `tempo_map`。
+    ///
+    /// 120 BPM 起、tick 960 后 240 BPM，音符在 tick 1920 ⇒ 起点 36 000 帧
+    /// （960 tick@120 的 24 000 ＋ 960 tick@240 的 12 000）；旧回退路径按
+    /// 120 BPM 一整段算得 48 000。480 tick 时值在 240 BPM 段是 6 000 帧。
+    /// 恒速工程由上面的既有判据逐位覆盖。
+    #[test]
+    fn sampler_note_frames_follow_the_tempo_map() {
+        use yeban_model::project::ClipContent;
+
+        let (mut project, track_id, _placement_id, clip_id, note_id) = one_note_fixture();
+        project.bpm = 120.0;
+        project.tempo_map.insert(960, 240.0);
+        let ClipContent::Midi { notes } = &mut project.clip_pool.get_mut(&clip_id).unwrap().content
+        else {
+            unreachable!("夹具是 MIDI 片段");
+        };
+        let note = notes.get_mut(&note_id).unwrap();
+        note.start_tick = 1_920;
+        note.duration_ticks = 480;
+        assert_eq!(
+            track_notes_in_frames(&project, track_id, 48_000),
+            vec![(36_000, 6_000, 60, 100)],
+            "tick 1920 起点跨 120→240 必须是 36000 帧，旧回退路径会得 48000"
+        );
     }
 
     /// `F2`：`track_notes_in_frames` 必须按**引擎／MCP 的同一份排程**展开
