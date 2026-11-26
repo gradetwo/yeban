@@ -6775,7 +6775,7 @@ impl ViewState {
         }
         for lane in &self.automation_lanes {
             lines.push(format!(
-                "automation-lane index={} id={} target={} track={} unit={:?} domain={:.6}..{:.6} adaptive={} read={} write={:?} cursor={} value={} static={} points={} samples={} band={:.6}+{:.6} path={}",
+                "automation-lane index={} id={} target={} track={} unit={:?} domain={:.6}..{:.6} adaptive={} state={:?} read={} write={:?} cursor={} value={} static={} points={} samples={} band={:.6}+{:.6} path={}",
                 lane.index,
                 lane.element_id,
                 lane.target_key,
@@ -6784,6 +6784,7 @@ impl ViewState {
                 lane.domain_min,
                 lane.domain_max,
                 lane.domain_adaptive,
+                lane.domain_state,
                 lane.read_enabled,
                 lane.write_mode,
                 lane.cursor_tick,

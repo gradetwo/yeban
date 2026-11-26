@@ -14,7 +14,7 @@
 //! | 该调什么 | 本模块的落点 |
 //! | :--- | :--- |
 //! | `lane.unit()` 画轴标签 | [`AutomationLaneView::unit`] / `unit_symbol` / `axis_label` |
-//! | `lane.effective_domain()` 定纵轴（`None` ⇒ 用曲线最值自适应） | [`AutomationLaneView::domain_min`] / `domain_max` / `domain_adaptive` |
+//! | `lane.effective_domain()` 定纵轴（`None` ⇒ 用曲线最值自适应；退化时扩展 1%） | [`AutomationLaneView::domain_min`] / `domain_max` / `domain_adaptive` / `domain_state` |
 //! | `lane.points_in_tick_order()` 画折线（相邻两点之间按左端点的 `curve` 采样 `ease`） | [`AutomationLaneView::points`]（每个采样点一个顶点）与 [`AutomationLaneView::samples`]（含缓动细采样） |
 //! | `lane.read_enabled` / `lane.write_mode` 画开关与录制臂 | `read_enabled` / `write_mode` / `write_label` / `badge` |
 //!
@@ -131,6 +131,64 @@ pub const AUTOMATION_EASE_SAMPLES_PER_SEGMENT: u64 = 8;
 /// 装配态 `playhead-ticks = 0` ⇒ 与本常量逐位同值，默认帧不变。
 pub const AUTOMATION_CURSOR_TICK: u64 = 0;
 
+/// 纵向值域的状态（界面与判据都读这一个枚举，不各自猜 `adaptive` 布尔）。
+///
+/// `Fixed` / `Adaptive` 是**可逆映射**的两种来源；`Degenerate` 是曲线（或显式域）
+/// 只有一个取值时的人为扩展区间 —— 不扩展就没有可点击的纵向范围。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationDomainState {
+    /// 目标或泳道给出了正的显式取值域。
+    Fixed,
+    /// 没有固有 / 显式取值域，按曲线最值自适应，且最值有正跨度。
+    Adaptive,
+    /// 曲线只有一个值（单点或平线），或显式域 `min == max`；已围绕该值扩展。
+    Degenerate,
+}
+
+impl AutomationDomainState {
+    /// 轴标签后缀；`Fixed` 不写后缀（保持既有 `dB [-60.0, 12.0]` 形态）。
+    #[must_use]
+    pub const fn axis_suffix(self) -> &'static str {
+        match self {
+            Self::Fixed => "",
+            Self::Adaptive => " 自适应",
+            Self::Degenerate => " 退化",
+        }
+    }
+}
+
+/// 退化值域的半宽比例：以常值为中心，取 `max(|值|, 1.0) × 1%`。
+///
+/// 1% 是**界面量程**，不是参数语义：它只让单点/平线泳道在带内可点出不同值，
+/// 不伪装成模型给出的合法区间。参数真实范围仍由设备自己的契约负责。
+pub const DEGENERATE_DOMAIN_HALF_WIDTH_RATIO: f32 = 0.01;
+
+/// 退化值域 → 一个围绕常值的有限正跨度区间（中心保持为原值）。
+///
+/// 极端量级时单侧可能溢出：夹到有限端点后仍保证 `max > min`；若仍无法分开，
+/// 退回原值两侧的 `f32::MIN_POSITIVE` 邻域（正常参数值不会走到这里）。
+fn degenerate_domain(center: f32) -> (f32, f32) {
+    let magnitude = center.abs().max(1.0);
+    let half = magnitude * DEGENERATE_DOMAIN_HALF_WIDTH_RATIO;
+    let mut min = center - half;
+    let mut max = center + half;
+    if !min.is_finite() {
+        min = -f32::MAX;
+    }
+    if !max.is_finite() {
+        max = f32::MAX;
+    }
+    if max <= min {
+        min = center;
+        max = center + f32::MIN_POSITIVE;
+    }
+    if max <= min {
+        min = center - f32::MIN_POSITIVE;
+        max = center;
+    }
+    (min, max)
+}
+
 /// 值域 → 车道带像素的**唯一**映射（纯计算，可判据）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AutomationAxis {
@@ -232,6 +290,9 @@ pub struct AutomationLaneView {
     pub domain_max: f32,
     /// 是否**自适应**（`effective_domain()` 为 `None`，即按曲线最值定纵轴）。
     pub domain_adaptive: bool,
+    /// 值域状态：固定 / 自适应 / 退化（退化时 `domain_min..domain_max` 是围绕
+    /// 曲线常值扩展出的可点击区间，不是模型声明的合法参数范围）。
+    pub domain_state: AutomationDomainState,
     /// 纵轴文本（如 `dB [-60.0, 12.0]` / `[200.0, 4000.0] 自适应`），界面直接画。
     pub axis_label: String,
     /// 读开关（`AutomationLane::read_enabled`）。
@@ -472,9 +533,24 @@ fn lane_label(parts: &LabelParts<'_>) -> String {
 /// 返回 `(min, max, adaptive)`。自适应只用采样点自身的值 —— 四种植入曲线
 /// （`ease` 单调不减）在区间端点之间是单调的，因此**最值必然出现在采样点上**，
 /// 不需要再扫一遍曲线（也就不会引入第二处求值）。
-fn lane_domain(lane: &AutomationLane, ordered: &[AutomationPoint]) -> (f32, f32, bool) {
+fn lane_domain(
+    lane: &AutomationLane,
+    ordered: &[AutomationPoint],
+) -> (f32, f32, bool, AutomationDomainState) {
     if let Some(domain) = lane.effective_domain() {
-        return (domain.min(), domain.max(), false);
+        let min = domain.min();
+        let max = domain.max();
+        if max > min {
+            return (min, max, false, AutomationDomainState::Fixed);
+        }
+        // 显式域 `min == max` 同样不可点击；沿用与自适应退化相同的扩展口径。
+        let (expanded_min, expanded_max) = degenerate_domain(min);
+        return (
+            expanded_min,
+            expanded_max,
+            false,
+            AutomationDomainState::Degenerate,
+        );
     }
     let mut min = f32::INFINITY;
     let mut max = f32::NEG_INFINITY;
@@ -488,23 +564,37 @@ fn lane_domain(lane: &AutomationLane, ordered: &[AutomationPoint]) -> (f32, f32,
         seen = true;
     }
     if seen {
-        return (min, max, true);
+        if max > min {
+            return (min, max, true, AutomationDomainState::Adaptive);
+        }
+        // 单点或平线：把常值扩成可点击的有限正跨度；中心仍是曲线原值。
+        let (expanded_min, expanded_max) = degenerate_domain(min);
+        return (
+            expanded_min,
+            expanded_max,
+            true,
+            AutomationDomainState::Degenerate,
+        );
     }
     // 空泳道（或全部值非有限）：没有曲线可以自适应。取单位区间是**显式**的显示兜底，
     // 不影响任何顶点（没有顶点），只影响轴文本 —— 判据钉住这个取值。
     let fallback = AutomationValueDomain::new(0.0, 1.0).expect("单位区间的端点必然有限");
-    (fallback.min(), fallback.max(), true)
+    (
+        fallback.min(),
+        fallback.max(),
+        true,
+        AutomationDomainState::Adaptive,
+    )
 }
 
-/// 轴文本（`dB [-60.0, 12.0]` / `[200.0, 4000.0] 自适应`）。
-fn axis_label(unit_symbol: &str, min: f32, max: f32, adaptive: bool) -> String {
+/// 轴文本（`dB [-60.0, 12.0]` / `[200.0, 4000.0] 自适应` / `[198.0, 202.0] 退化`）。
+fn axis_label(unit_symbol: &str, min: f32, max: f32, state: AutomationDomainState) -> String {
     let prefix = if unit_symbol.is_empty() {
         ""
     } else {
         unit_symbol
     };
-    let suffix = if adaptive { " 自适应" } else { "" };
-    format!("{prefix} [{min:.1}, {max:.1}]{suffix}")
+    format!("{prefix} [{min:.1}, {max:.1}]{}", state.axis_suffix())
 }
 
 /// 顶点：把 `(tick, value)` 换算成带内逻辑像素。
@@ -689,7 +779,7 @@ fn project_lane(
     cursor_tick: u64,
 ) -> Result<AutomationLaneView, BridgeError> {
     let ordered = lane.points_in_tick_order();
-    let (domain_min, domain_max, domain_adaptive) = lane_domain(lane, &ordered);
+    let (domain_min, domain_max, domain_adaptive, domain_state) = lane_domain(lane, &ordered);
     let axis = AutomationAxis::new(domain_min, domain_max, band_height);
     let points = point_vertices(&ordered, ticks_per_pixel, axis)?;
     let samples = sample_vertices(project, target, &ordered, ticks_per_pixel, axis)?;
@@ -740,7 +830,8 @@ fn project_lane(
         domain_min,
         domain_max,
         domain_adaptive,
-        axis_label: axis_label(&unit_symbol, domain_min, domain_max, domain_adaptive),
+        domain_state,
+        axis_label: axis_label(&unit_symbol, domain_min, domain_max, domain_state),
         read_enabled: lane.read_enabled,
         write_mode: lane.write_mode,
         write_label: write_label(lane.write_mode),
@@ -1213,15 +1304,20 @@ mod tests {
             .find(|lane| lane.target == device_target)
             .expect("设备参数泳道必须被投影");
         assert!(lane.domain_adaptive, "没有固有值域的泳道必须自适应");
+        assert_eq!(
+            lane.domain_state,
+            AutomationDomainState::Degenerate,
+            "单点自适应值域必须标成退化"
+        );
         assert!(lane.target_reconciled, "设备参数的目标必须能在文档里对账");
         assert_eq!(lane.unit, AutomationUnit::Native);
         assert_eq!(lane.unit_symbol, "");
-        assert!((lane.domain_min - 200.0).abs() < f32::EPSILON);
-        assert!((lane.domain_max - 200.0).abs() < f32::EPSILON);
-        assert!((lane.domain_min - lane.domain_max).abs() < f32::EPSILON);
+        assert!((lane.domain_min - 198.0).abs() < f32::EPSILON);
+        assert!((lane.domain_max - 202.0).abs() < f32::EPSILON);
+        assert!(lane.domain_min < lane.domain_max);
         assert!(
-            lane.axis_label.contains("[200.0, 200.0]") && lane.axis_label.contains("自适应"),
-            "轴文本必须同时说明量程与「自适应」: {}",
+            lane.axis_label.contains("[198.0, 202.0]") && lane.axis_label.contains("退化"),
+            "轴文本必须同时说明扩展量程与「退化」: {}",
             lane.axis_label
         );
 
@@ -1230,10 +1326,20 @@ mod tests {
             ViewState::from_project(&yeban_model::samples::filled_project()).expect("投影");
         let volume = &filled.automation_lanes[0];
         assert!(!volume.domain_adaptive, "显式取值域不得被当成自适应");
+        assert_eq!(
+            volume.domain_state,
+            AutomationDomainState::Fixed,
+            "显式正跨度取值域必须标成固定"
+        );
         assert!((volume.domain_min + 60.0).abs() < f32::EPSILON);
         assert!((volume.domain_max - 12.0).abs() < f32::EPSILON);
         assert_eq!(volume.unit_symbol, "dB");
         assert!(volume.axis_label.starts_with("dB [-60.0, 12.0]"));
+        assert!(
+            !volume.axis_label.contains("自适应") && !volume.axis_label.contains("退化"),
+            "固定值域不得带自适应/退化后缀: {}",
+            volume.axis_label
+        );
 
         // 单调性（跨整个演示工程）：值越大 ⇒ y 越小 或 相等（不同泳道的轴不同，
         // 因此只在**同一条泳道**里比较）。
@@ -1249,6 +1355,138 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 判据 ④：单点 `DeviceParam` 的自适应值域退化后，点击仍要在带内产生**不同值**。
+    ///
+    /// 这条判据在修复前必须红：`lane_domain` 对单点曲线返回 `[200, 200]`，
+    /// `AutomationAxis::value_at_y` 的退化分支恒返回 `min`，于是点击顶/底都写 200。
+    #[test]
+    fn degenerate_device_lane_click_distinguishes_top_and_bottom() {
+        let (project, _, device_target) = fixture_project();
+        let lanes = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let lane_index = lanes
+            .iter()
+            .position(|lane| lane.target == device_target)
+            .expect("设备参数泳道必须存在");
+        let lane = &lanes[lane_index];
+        assert!(
+            lane.domain_min < lane.domain_max,
+            "单点自适应值域不得退化成 [200, 200]：{}..{}",
+            lane.domain_min,
+            lane.domain_max
+        );
+
+        let height = lane.band_height;
+        let top = crate::bridge::automation_lane_click_ops(
+            &project,
+            lane_index,
+            0.0,
+            0.0,
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+        );
+        let bottom = crate::bridge::automation_lane_click_ops(
+            &project,
+            lane_index,
+            0.0,
+            height,
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+        );
+        let top_value = top
+            .iter()
+            .find_map(|op| match op {
+                yeban_model::Op::SetAutomationPoint { new_point, .. } => Some(new_point.value),
+                _ => None,
+            })
+            .expect("点击既有点必须生成 SetAutomationPoint");
+        let bottom_value = bottom
+            .iter()
+            .find_map(|op| match op {
+                yeban_model::Op::SetAutomationPoint { new_point, .. } => Some(new_point.value),
+                _ => None,
+            })
+            .expect("点击既有点必须生成 SetAutomationPoint");
+        assert!(
+            top_value > 200.0 && bottom_value < 200.0,
+            "点击带顶/带底必须得到不同方向的值：top={top_value}, bottom={bottom_value}"
+        );
+    }
+
+    /// 判据 ④：平线（两个同值点）同样不能退化成 `[200, 200]`。
+    #[test]
+    fn flat_two_point_device_lane_is_still_clickable() {
+        let (mut project, _, device_target) = fixture_project();
+        let track_id = device_target.track_id();
+        let track = project.tracks.get_mut(&track_id).expect("轨道存在");
+        let lane = track
+            .automation_lanes
+            .get_mut(&device_target)
+            .expect("设备参数泳道必须存在");
+        let second_id = tid("Y5");
+        lane.points.insert(
+            second_id,
+            AutomationPoint {
+                id: second_id,
+                tick: 1000,
+                value: 200.0,
+                curve: CurveType::Linear,
+            },
+        );
+
+        let lanes = project_lanes(&project, DEFAULT_TICKS_PER_PIXEL).expect("投影");
+        let lane_index = lanes
+            .iter()
+            .position(|lane| lane.target == device_target)
+            .expect("设备参数泳道必须存在");
+        let lane = &lanes[lane_index];
+        assert_eq!(
+            lane.domain_state,
+            AutomationDomainState::Degenerate,
+            "平线自适应值域必须标成退化"
+        );
+        assert!(lane.domain_min < lane.domain_max);
+
+        let height = lane.band_height;
+        let top = crate::bridge::automation_lane_click_ops(
+            &project,
+            lane_index,
+            0.0,
+            0.0,
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+        );
+        let bottom = crate::bridge::automation_lane_click_ops(
+            &project,
+            lane_index,
+            0.0,
+            height,
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+        );
+        let top_value = top
+            .iter()
+            .find_map(|op| match op {
+                yeban_model::Op::SetAutomationPoint { new_point, .. } => Some(new_point.value),
+                _ => None,
+            })
+            .expect("点击平线既有点必须生成 SetAutomationPoint");
+        let bottom_value = bottom
+            .iter()
+            .find_map(|op| match op {
+                yeban_model::Op::SetAutomationPoint { new_point, .. } => Some(new_point.value),
+                _ => None,
+            })
+            .expect("点击平线既有点必须生成 SetAutomationPoint");
+        assert!(
+            top_value > 200.0 && bottom_value < 200.0,
+            "平线点击带顶/带底必须得到不同方向的值：top={top_value}, bottom={bottom_value}"
+        );
     }
 
     /// 判据 ④：**空泳道 / 单点泳道 / 越界 tick** 的行为是明确的（不 panic）。
@@ -1287,6 +1525,11 @@ mod tests {
             lane.label
         );
         assert!(lane.target_reconciled, "目标存在，只是没有点");
+        assert_eq!(
+            lane.domain_state,
+            AutomationDomainState::Adaptive,
+            "空泳道仍按自适应处理（单位区间兜底）"
+        );
 
         // ---- 单点泳道：处处保持（模型口径），因此折线只有一个顶点 ----
         let point_id = tid("Y5");
