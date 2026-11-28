@@ -5501,6 +5501,19 @@ pub fn quoted(text: &str) -> String {
 /// 没有这个标记, 表就是一份**假承诺** —— 用户按了没反应, 只能自己猜是键坏了还是功能没做。
 pub const UNIMPLEMENTED_MARKER: &str = "(未实现)";
 
+/// T-FIX-983：缩放键位的**唯一写法来源**。三处（Help 快捷键表、编排区缩放胶囊
+/// 无障碍标签、状态栏提示）逐字复用这几把键；裸 `=` / `-` 与 `Cmd/Ctrl+` 组合
+/// 都在 `input.rs` 里解析为 `ZoomIn` / `ZoomOut`（`Shift+Z` = `ZoomToFit`），
+/// 故两档都必须写出来，不能再只写 `Cmd/Ctrl+=` 让裸键用户以为按了没用。
+///
+/// 用 `Cmd/Ctrl+`（而非只写 `Ctrl+`）是为了让
+/// [`shortcut_label_for_platform`] 按平台折叠成 `Cmd+` / `Ctrl+`。
+pub const ZOOM_IN_KEYS: &str = "= / Cmd/Ctrl+=";
+/// 缩小键（与 [`ZOOM_IN_KEYS`] 同口径）。
+pub const ZOOM_OUT_KEYS: &str = "- / Cmd/Ctrl+-";
+/// 全曲总览键（仅 Shift 组合）。
+pub const ZOOM_FIT_KEYS: &str = "Shift+Z";
+
 /// 快捷键表的一行：规范写法 + 领域动作 + 物理键 + 修饰位 + **本版本是否已有落地**。
 ///
 /// `implemented` 是**写下来的主张**, 不是从这里推出来的事实：本模块是**零 Slint 依赖**
@@ -5624,14 +5637,14 @@ const SHORTCUTS: [ShortcutRow; 67] = [
         implemented: true,
     },
     ShortcutRow {
-        label: "Cmd/Ctrl+= → 时间轴水平放大",
+        label: "= / Cmd/Ctrl+= → 时间轴水平放大",
         action: Action::ZoomIn,
         key: PhysicalKey::Equal,
         modifiers: Modifiers::meta(),
         implemented: true,
     },
     ShortcutRow {
-        label: "Cmd/Ctrl+- → 时间轴水平缩小",
+        label: "- / Cmd/Ctrl+- → 时间轴水平缩小",
         action: Action::ZoomOut,
         key: PhysicalKey::Minus,
         modifiers: Modifiers::meta(),

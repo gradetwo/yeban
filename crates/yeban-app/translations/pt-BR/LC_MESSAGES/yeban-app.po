@@ -1607,9 +1607,6 @@ msgstr "Mais {} faixas não exibidas"
 
 # --- status_bar.slint ---
 
-msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听"
-msgstr "Espaço reproduzir/pausar · Tab troca de exibição (com o canvas em foco) · 1–5 ferramentas · [ ] teste cego A/B"
-
 msgid "状态栏"
 msgstr "Barra de status"
 
@@ -2651,12 +2648,6 @@ msgstr "Definir a região de loop para os clipes selecionados"
 msgid "循环区间"
 msgstr "Região de loop"
 
-msgid "横向缩小（- 或 Shift+Alt+滚轮）"
-msgstr "Reduzir zoom horizontal (- ou Shift+Alt+roda)"
-
-msgid "横向放大（= 或 Shift+Alt+滚轮）"
-msgstr "Aumentar zoom horizontal (= ou Shift+Alt+roda)"
-
 msgid "纵向缩小（Alt+滚轮）"
 msgstr "Reduzir zoom vertical (Alt+roda)"
 
@@ -2673,4 +2664,14 @@ msgstr "Restaurar rascunho"
 
 msgid "放弃草稿并隔离"
 msgstr "Descartar e isolar o rascunho"
+
+# T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
+msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
+msgstr "Aumentar zoom horizontal (= ou Shift+Alt+roda) [= / Cmd/Ctrl+=]"
+
+msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
+msgstr "Reduzir zoom horizontal (- ou Shift+Alt+roda) [= / Cmd/Ctrl+=]"
+
+msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgstr "Espaço reproduzir/pausar · Tab troca de exibição (com o canvas em foco) · 1–5 ferramentas · [ ] teste cego A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 

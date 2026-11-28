@@ -823,7 +823,7 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         accessible-role: button;
                                         accessible-id: "arrangement-zoom-h-out-button";
-                                        accessible-label: @tr("横向缩小（- 或 Shift+Alt+滚轮）");
+                                        accessible-label: @tr("横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）");
                                         accessible-action-default => { root.zoom-h-step(false); }
                                         background: hz-out-touch.has-hover ? Tokens.skin-chip : transparent;
                                         Text { text: "H−"; font-family: Tokens.font-mono; font-size: 9.5px; color: Tokens.skin-text-body; horizontal-alignment: center; vertical-alignment: center; }
@@ -835,7 +835,7 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         accessible-role: button;
                                         accessible-id: "arrangement-zoom-h-in-button";
-                                        accessible-label: @tr("横向放大（= 或 Shift+Alt+滚轮）");
+                                        accessible-label: @tr("横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）");
                                         accessible-action-default => { root.zoom-h-step(true); }
                                         background: hz-in-touch.has-hover ? Tokens.skin-chip : transparent;
                                         Text { text: "H+"; font-family: Tokens.font-mono; font-size: 9.5px; color: Tokens.skin-text-body; horizontal-alignment: center; vertical-alignment: center; }

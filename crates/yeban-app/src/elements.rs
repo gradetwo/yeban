@@ -999,7 +999,7 @@ impl ElementRegistry {
             "arrangement-zoom-h-out-button",
             ElementKind::Button,
             "arrangement.slint",
-            "横向缩小（- 或 Shift+Alt+滚轮）",
+            "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）",
             false,
         );
         registry.add(
@@ -1013,7 +1013,7 @@ impl ElementRegistry {
             "arrangement-zoom-h-in-button",
             ElementKind::Button,
             "arrangement.slint",
-            "横向放大（= 或 Shift+Alt+滚轮）",
+            "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）",
             false,
         );
         registry.add(

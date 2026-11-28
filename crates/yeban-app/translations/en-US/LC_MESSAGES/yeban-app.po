@@ -1607,9 +1607,6 @@ msgstr "{} More Tracks Not Shown"
 
 # --- status_bar.slint ---
 
-msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听"
-msgstr "Space Play/Pause · Tab Switches View (Canvas Focused) · 1–5 Tools · [ ] A/B Blind Test"
-
 msgid "状态栏"
 msgstr "Status Bar"
 
@@ -2651,12 +2648,6 @@ msgstr "Set the loop region to the selected clips"
 msgid "循环区间"
 msgstr "Loop Region"
 
-msgid "横向缩小（- 或 Shift+Alt+滚轮）"
-msgstr "Zoom horizontally out (- or Shift+Alt+scroll)"
-
-msgid "横向放大（= 或 Shift+Alt+滚轮）"
-msgstr "Zoom horizontally in (= or Shift+Alt+scroll)"
-
 msgid "纵向缩小（Alt+滚轮）"
 msgstr "Zoom vertically out (Alt+scroll)"
 
@@ -2673,4 +2664,14 @@ msgstr "Restore draft"
 
 msgid "放弃草稿并隔离"
 msgstr "Discard and quarantine draft"
+
+# T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
+msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
+msgstr "Zoom horizontally in (= or Shift+Alt+scroll) [= / Cmd/Ctrl+=]"
+
+msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
+msgstr "Zoom horizontally out (- or Shift+Alt+scroll) [= / Cmd/Ctrl+=]"
+
+msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgstr "Space Play/Pause · Tab Switches View (Canvas Focused) · 1–5 Tools · [ ] A/B Blind Test · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 

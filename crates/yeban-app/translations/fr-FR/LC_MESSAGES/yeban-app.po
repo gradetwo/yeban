@@ -1607,9 +1607,6 @@ msgstr "{} autres pistes non affichées"
 
 # --- status_bar.slint ---
 
-msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听"
-msgstr "Espace Lecture / Pause · Tab changer de vue (canevas ciblé) · 1–5 outils · [ ] écoute à l'aveugle A/B"
-
 msgid "状态栏"
 msgstr "Barre d'état"
 
@@ -2651,12 +2648,6 @@ msgstr "Définir la zone de boucle sur les clips sélectionnés"
 msgid "循环区间"
 msgstr "Zone de boucle"
 
-msgid "横向缩小（- 或 Shift+Alt+滚轮）"
-msgstr "Dézoomer horizontalement (- ou Shift+Alt+molette)"
-
-msgid "横向放大（= 或 Shift+Alt+滚轮）"
-msgstr "Zoomer horizontalement (= ou Shift+Alt+molette)"
-
 msgid "纵向缩小（Alt+滚轮）"
 msgstr "Dézoomer verticalement (Alt+molette)"
 
@@ -2673,4 +2664,14 @@ msgstr "Restaurer le brouillon"
 
 msgid "放弃草稿并隔离"
 msgstr "Abandonner et isoler le brouillon"
+
+# T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
+msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
+msgstr "Zoomer horizontalement (= ou Shift+Alt+molette) [= / Cmd/Ctrl+=]"
+
+msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
+msgstr "Dézoomer horizontalement (- ou Shift+Alt+molette) [= / Cmd/Ctrl+=]"
+
+msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgstr "Espace Lecture / Pause · Tab changer de vue (canevas ciblé) · 1–5 outils · [ ] écoute à l'aveugle A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 
