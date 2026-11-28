@@ -25,11 +25,13 @@
 //!
 //! ## 未接的部分（如实登记，⛔ 不假装）
 //!
-//! **听觉**即时试听（`Action::AuditionMain` / `AuditionProposal`）**仍未接**：`host::action_has_implementation`
-//! 对它们返回 `false`（`src/host.rs`）。引擎侧已经并入 main 的"等功率淡化 ＋ `crossfade_len_frames`"
-//! **不等于** `ARCH-RT-005` 已实现 —— 机械读数：`grep -c 'ARCH-RT-005' crates/yeban-engine/src/lib.rs` = **0**
-//! ⇒ 预登记（`tests/cli_contract.rs` 的那条 `assert!`）**未触发**，本轮按预登记要求**保持拒绝**（⛔ 未改 `yeban-engine`）。
-//! 本判据记录的是**可视**反馈（音符进树），⛔ 不把它说成"发声"。
+//! ~~**听觉**即时试听仍未接~~ ⭐ **状态更正（2026-11-28，T-FIX-259）**：盲听两键已接线
+//! （按键臂 → `invoke_audition_toggle()` → `EngineHost::toggle_audition`），
+//! `grep -c 'ARCH-RT-005' crates/yeban-engine/src/lib.rs` 现为 **1**（`IMPLEMENTED_SPEC_IDS` 已登记），
+//! `host::action_has_implementation` 对两条返回 `true`，`tests/cli_contract.rs` 的预登记
+//! 已由 B11f 的翻转版接管。本判据记录的仍是**可视**反馈（音符进树），⛔ 不把它说成"发声"
+//! —— 听觉本机无法验证（无声卡监听回路），盲听的结构性事实由 `tests/audition_wiring.rs` 与
+//! `engine_host.rs` 单元判据登记。
 //!
 //! ## 本机可编译（`AGENTS.md` §5 的边界）
 //!

@@ -51,8 +51,8 @@ use yeban_model::{EntityId, YebanProjectV1};
 
 use crate::bridge::{CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState};
 use crate::engine_host::{
-    DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings, PublishOutcome,
-    SceneLaunchRequest, TransportDispatch,
+    AuditionOutcome, DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings,
+    PublishOutcome, SceneLaunchRequest, TransportDispatch,
 };
 use crate::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
 use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
@@ -9950,6 +9950,116 @@ fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryConte
     } else {
         ui.get_sidebar_item()
             .clamp(0, sidebar_last_index(&shown) as i32)
+    });
+}
+
+// ⭐ **盲听键的三句逐字文案**（T-FIX-259；判据逐字引用，⛔ 不在调用点现拼）。
+///
+/// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
+/// 的领域原话）分开 —— 空态 / 拒绝 / 不可用各一句，谁上屏都能被判据点名校验。
+pub const AUDITION_TOAST_NO_PROPOSAL: &str = "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听";
+/// 开始成功的那一句（ Started 的上屏文案；结构化结果 [`crate::engine_host::AuditionOutcome::Started`] 的转写）。
+pub const AUDITION_TOAST_STARTED: &str = "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）";
+/// 结束回主线的那一句（`Stopped` 的上屏文案）。
+pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
+/// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
+/// `docs/ledger/feature-alignment.md` 走带行）。
+pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
+
+/// 把盲听结果转写成气泡（**唯一**的转写点；`reason` 非空 = 错误色）。
+fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Option<&str>) {
+    // 逐值原因拼在**同一句**气泡里（`reason` 是引擎/权威的短名或原话，⛔ 不转述）。
+    let message = match reason {
+        Some(reason) => format!("{message}：{reason}"),
+        None => message.to_owned(),
+    };
+    ui.set_toast_message(message.into());
+    ui.set_toast_is_error(reason.is_some());
+    ui.set_show_floating_toast(true);
+}
+
+/// 盲听回调的**本体**（[`wire_audition_toggle`] 的注册者闭包逐字走它；判据也从这里对账）。
+///
+/// 顺序刻意是「先读提案、后借引擎」：读权威（可能失败并弹逐字原因）不需要引擎借用，
+/// 失败时借都不用借 —— `#212` 的重入窗口因此压到最小（拿借只包 `toggle_audition` 那一下）。
+fn audition_toggle_for(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    source: &crate::proposals::ProposalSource,
+) -> bool {
+    // ① 提案分支来源：身份取抽屉的选中属性（夹紧在读面里），空态 / 拒绝都在这里出声。
+    let selected = ui.get_musical_pr_selected_id().to_string();
+    let (main, proposal, title) = match source.audition_branch(&selected) {
+        crate::proposals::AuditionBranchSource::Ready {
+            main,
+            proposal,
+            title,
+        } => (main, proposal, title),
+        crate::proposals::AuditionBranchSource::Empty => {
+            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
+            return false;
+        }
+        crate::proposals::AuditionBranchSource::Fault(reason) => {
+            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
+            return false;
+        }
+    };
+    // ② `#212` 两道防线之一：借不到引擎（`wire_keys` 持借中重入）⇒ 降级，⛔ 不 panic。
+    // （panic 不能 unwind 的 FFI 边界见 `on_toggle_play` 的同款注释。）
+    let Ok(mut engine) = engine.try_borrow_mut() else {
+        eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
+        return false;
+    };
+    // ③ 引擎准入开关（唯一产品口；在跑＝结束回主线，不在跑＝开始）。
+    let outcome = engine.toggle_audition(&main, &proposal);
+    // ④ **先放借，再碰界面**（`#212` 的另一半：不持借写属性）。
+    drop(engine);
+    match outcome {
+        AuditionOutcome::Started => {
+            apply_audition_toast(ui, AUDITION_TOAST_STARTED, Some(&title));
+            true
+        }
+        AuditionOutcome::Stopped => {
+            apply_audition_toast(ui, AUDITION_TOAST_STOPPED, None);
+            true
+        }
+        AuditionOutcome::Refused(mismatch) => {
+            apply_audition_toast(ui, "A/B 盲听被引擎拒绝", Some(mismatch.as_str()));
+            false
+        }
+        AuditionOutcome::ProjectionError(reason) => {
+            apply_audition_toast(ui, "A/B 盲听投影失败", Some(&reason));
+            false
+        }
+        AuditionOutcome::Unavailable => {
+            apply_audition_toast(ui, AUDITION_TOAST_UNAVAILABLE, None);
+            false
+        }
+    }
+}
+
+/// ⭐ 盲听键的**唯一**接线（T-FIX-259）：把 app.slint 的 `audition-toggle` 回调接到
+/// 提案来源（`source`）与引擎（`engine`）。`main.rs` 的产品装配与 `live_surface.rs`
+/// 的无头装配调的都是本函数 —— 按键 / 点击 / 判据注入因此走同一条链。
+///
+/// ## `#212` 的两道防线（与 `on_toggle_play` 同款）
+///
+/// * **边界兜底**：回调内 `try_borrow_mut` 借不到（`wire_keys` 的引擎借未放）⇒
+///   打一行、返回 `false`，⛔ 不 panic（`winit` 的 `key_down` 里 panic 不能 unwind）；
+/// * **先放借再碰界面**：[`audition_toggle_for`] 在 `toggle_audition` 之后立刻
+///   `drop(engine)` 才写气泡属性。
+pub fn wire_audition_toggle(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    source: crate::proposals::ProposalSource,
+) {
+    let weak = slint::ComponentHandle::as_weak(ui);
+    ui.on_audition_toggle(move || {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return false;
+        };
+        audition_toggle_for(&ui, &engine, &source)
     });
 }
 
@@ -22190,14 +22300,15 @@ fn midi_in_error_code(error: &crate::midi_in::MidiInError) -> &'static str {
 /// `shortcut_table_status_matches_the_resolution_and_host_pipeline` 把快捷键表逐行与它
 /// 对账 —— 表与行为因此不可能各说各话。
 ///
-/// 返回 `false` 的两条（`AuditionMain` / `AuditionProposal`）是**能力**还没落地的动作。
-/// **不消费**它们是刻意的：
-/// 把键吞掉却什么都不做，比不处理更糟 —— 用户会以为"这个功能坏了"，而日志里没有任何东西能解释。
+/// 现在这张名单是**空的**：`AcceptAiSuggestion`（2026-10-31）与 `AuditionMain` /
+/// `AuditionProposal`（2026-11-28，T-FIX-259）都已接上（见下面 ①/② 的历史登记）。
+/// 运行时仍会**如实不消费**的场景（缺来源 / 空选区 / 设备腿接管）由各自的按键臂与回调
+/// 返回 `false` 并弹逐字原因 —— 本函数只回答"有没有落点"，不假装运行时永远成功。
 ///
-/// ## 剩下两条缺什么（2026-10-08 实测；这是**缺口登记**，不是待办装饰）
+/// ## 历史缺口登记（2026-10-08 实测；保留作记录）
 ///
-/// 缺的是**能力**，不是"接线"。把它们接上所需的机制在仓库里**不存在**，因此本轮**有意**
-/// 保持这两条在名单里（`docs/ledger/feature-alignment.md` 的 AI 提案行与走带行有就地加注）。
+/// 当年缺的是**能力**，不是"接线"。两条在名单里待了各自的时间，接上的时刻与
+/// 判据都登记在下面 ①/② 两节（`docs/ledger/feature-alignment.md` 的对应行有就地加注）。
 ///
 /// **① `AcceptAiSuggestion`（`Shift+Enter` 采纳 AI 建议）—— 已于 2026-10-31 接上，移出本名单。**
 /// 它缺的三格现在都在（每格都只有一个出处）：
@@ -22240,23 +22351,28 @@ fn midi_in_error_code(error: &crate::midi_in::MidiInError) -> &'static str {
 /// ⛔ **本条不改变**下面两条的结论。
 ///
 /// **② `AuditionMain`（`[` 试听主线）与 ③ `AuditionProposal`（`]` 试听 AI 提案分支）——
-/// 规范 `[ARCH-RT-005]` 的 A/B 盲听机制未实现。**
-/// 规范 `[ARCH-RT-005]` 要求"主线与 AI 提案分支**并发渲染**、30ms 等功率瞬切、
-/// 下一拍对齐、2048 采样预滚"（`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:391-392`）。
-/// 实测这套机制**一处都不存在**：
-/// `grep -rn 'ARCH-RT-005' crates/ schemas/ scripts/` 命中 **0**，
-/// `crates/yeban-engine/src/lib.rs:128-147` 的 `IMPLEMENTED_SPEC_IDS` 里**没有**它；
-/// 引擎的走带命令只有四条（`crates/yeban-engine/src/ring.rs:82-91` 的
-/// `Play` / `Stop` / `Pause` / `SeekTicks`）—— **没有**"切到哪条分支"这一维；
-/// 引擎只持**一份**当前快照（`crates/yeban-engine/src/snapshot.rs:1140-1156` 的
-/// `SnapshotSlot` 是单个 `AtomicPtr` + 单个 `anchor`），`crates/yeban-engine/src/rt.rs`
-/// 的渲染循环只读那一份 ⇒ 没有"双分支并发"可言，也**没有任何接线到渲染循环的**交叉淡化代码（原语存在，见下）
-/// （⚠ **更正（2026-10-13）**：该 grep **不再命中 0** —— 原语已于 2026-10-11 落地（`683c72d7` / `4efc2bbf`）：`crates/yeban-engine/src/mixer.rs:213` `AUDITION_CROSSFADE_MS=30.0`、`:219` `AUDITION_PREROLL_SAMPLES=2048`、`:229` `crossfade_len_frames`、`:247` `crossfade_gains`（等功率），`crates/yeban-engine/src/transport.rs:473` `audition_switch_frame`、`:482` `frames_until_audition_switch`（下一拍对齐）。**但它们的**外部调用点为 0**（`crates/` 内 25 处出现全在 `mixer.rs` 与 `transport.rs` 的定义与自测里），且 `[ARCH-RT-005]` **仍不在** `IMPLEMENTED_SPEC_IDS` 里 ⇒ **故本函数的返回值不变**）；
-/// 界面侧也没有第二条工程版本：宿主播放的就是活跃工程（= 主线），
-/// `crates/yeban-app/src/engine_host.rs` 的 `publish_project` 换的是**那一份**快照。
-/// ⇒ 今天按 `[` 唯一能做的事是"播放"——那已经是 `Space`（`Action::PlayPause`），
-/// 再接一次就等于用一个重名动作冒充 A/B 盲听（`[ARCH-RT-005]` 的可见承诺）。
-/// 因此空前置条件下（今天**任何**装配）`[` / `]` 都返回 `false`（不消费）。
+/// 已于 2026-11-28 接上（T-FIX-259），移出本名单。**
+/// 规范 `[ARCH-RT-005]` 的引擎侧原语（等功率 30ms 瞬切 + 2048 预滚 + 下一拍对齐 +
+/// 第二分支持有/准入，`683c72d7` / `4efc2bbf`）与宿主控制面（`crate::audition`，490 行）
+/// 均已就绪；本票补上了缺的两件：**按键臂到 `EngineHost::toggle_audition` 的接线**与
+/// **提案分支来源**（`ProposalSource::audition_branch` → 领域干跑 `proposal_project_after`，
+/// 与真合并同一套施加机制，克隆体上模拟、真实状态一位不动）。
+///
+/// 键盘与落点**同一个形状**（与 ① 同款）：按键臂只 `invoke_audition_toggle()`，回调的
+/// 唯一注册者在 [`wire_audition_toggle`]（`main.rs` 与无头装配同调）；引擎动作的唯一
+/// 产品口是 [`EngineHost::toggle_audition`]（`runtime_for_criteria` 仍只给判据）。
+///
+/// ⚠ **运行时仍会如实不消费**（与 ① 同一取向）：默认构建（没有 `in-process-mcp`）或
+/// 抽屉没点选时，按键弹 "暂无 AI 提案" 的空态气泡并如实返回 `false`；有来源但拓扑
+/// 不一致（采样率 / 设备链 / 自动化指纹 / PDC 计划）时弹引擎的逐值拒绝原因；设备腿
+/// 接管中（`open_device` 之后 `&mut EngineRuntime` 在回调线程上）如实报不可用 ——
+/// 设备腿形态的盲听要引擎命令面出新维度，属另一分片（台账 feature-alignment 走带行已登记）。
+/// 判据：`tests/audition_wiring.rs`（源码契约 + 唯一非测试调用点守卫）与
+/// `crates/yeban-app/src/engine_host.rs` 的单元判据（控制驱动形态 Started/Stopped/Refused/Unavailable）。
+///
+/// （历史：**2026-10-08** 名单登记"机制一处都不存在"；**2026-10-13** 更正为"原语已在、接线未做"；
+/// **2026-11-24** `d9a885c2` 把静默拒绝改成出声拒绝 + 勘误注释（T-FIX-259 第 1 落点）；
+/// **2026-11-28** 本票接上（T-FIX-259 第 2/3 落点），本条移出名单。）
 ///
 /// `DeleteSelection` / `ZoomToSelection` / `ZoomToFit` / `Duplicate` 都曾在这张名单里；
 /// 它们现在都有落地实现（下面的 `apply_action` 分支），因此**同时**从这张名单与 `cli.rs`
@@ -22266,7 +22382,7 @@ fn midi_in_error_code(error: &crate::midi_in::MidiInError) -> &'static str {
 /// 空选区（或选中的身份一个都解析不到）时 `apply_action` 仍返回 `false`（不消费）；
 /// 那一条由 `tests/live_ui_mcp.rs` 的端到端判据见证，本名单回答的是"这个动作有没有落点"。
 #[must_use]
-pub fn action_has_implementation(action: Action) -> bool {
+pub fn action_has_implementation(_action: Action) -> bool {
     // ⭐ ⭐ **穷尽匹配（⛔ 不是名字黑名单）** —— 原先写 `!matches!(action, A | B | C)`
     // ⇒ ⭐ 那句是"**名单**"：新增一个 `Action` 变体它**一声不响**，名单外的动作自动被当成
     // "有实现"，哪怕 `apply_action` 根本没接（本仓实测确认：接线前后它都返回 `true`）。
@@ -22285,12 +22401,11 @@ pub fn action_has_implementation(action: Action) -> bool {
     // ⚠ **为什么本函数不能也穷尽列名**（实测）：`src/elements.rs:2472` 有一条判据要求
     // `Action::PlayPause` / `Action::ResumeFromCursor` 在 `host.rs` 的**代码区恰好各出现一次**
     //（它证明"两键共用同一个臂"）⇒ ⭐ 在这里把它们**再列一遍**会让那条判据红（实测踩过）。
-    // ⚠ 勘误（T-FIX-259）：下面「未实现」的**理由**只在"按键臂还没接 `audition::start`"
-    // 这一层成立 —— `crate::audition`（490 行）与引擎 `attach_audition_branch` 都是现成的，
-    // 不是"机制一处都不存在"。本条返回值暂不变（默认构建没有提案来源）。
-    if let Action::AuditionMain | Action::AuditionProposal = action {
-        return false;
-    }
+    // ⭐ T-FIX-259（2026-11-28）：`AuditionMain` / `AuditionProposal` 已接线（按键臂 →
+    // `invoke_audition_toggle()` → [`wire_audition_toggle`] → [`EngineHost::toggle_audition`]），
+    // 随 `cli.rs` 的 `implemented: true` 一同移出"未实现"名单 —— 判据 B11b/B11f 同步改为
+    // "未实现条目为零"。空态 / 拒绝 / 不可用的**运行时**不消费由按键臂与回调如实返回，
+    // 本名单只回答"有没有落点"（与 ① `AcceptAiSuggestion` 同一取向）。
     true
 }
 
@@ -23463,28 +23578,17 @@ fn apply_action(
         // 音轨垂直高度缩放
         Action::VerticalZoomIn => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), true),
         Action::VerticalZoomOut => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false),
-        // ## 已知未实现族（规范要求存在、实现一处都没有）
-        Action::AuditionMain | Action::AuditionProposal => {
-            // `[ARCH-RT-005]` 的**听觉** A/B 试听（T-FIX-259）。
-            //
-            // ⚠ **过期的旧理由已更正**：这里曾写「机制一处都不存在 / 原语外部调用点为 0」，
-            // 那是 2026-10-13 的实测。今天：引擎侧 `crates/yeban-engine/src/rt.rs:4812`
-            // `attach_audition_branch` / `has_audition_branch` 与等功率淡化表都在渲染循环里
-            // 被真实使用；宿主侧 `crate::audition`（490 行）的 `start()` 已调
-            // `runtime.attach_audition_branch`，`AuditionStart::Started / Refused` 两态齐全。
-            // 缺的**只剩**两件：① 提案分支来源（默认构建没有提案注册表，见 `mcp_mount`）；
-            // ② 按键臂到 `audition::start` 的接线。
-            //
-            // ⇒ 按下去**出声拒绝**（⛔ 不再静默 `false`：用户在快捷键表里看得见 `[`/`]`，
-            // 静默等于"程序没反应"）。
-            ui.set_toast_message(
-                "A/B 盲听（ARCH-RT-005）尚未接线：试听要并发的提案分支，当前装配没有提案来源"
-                    .into(),
-            );
-            ui.set_toast_is_error(true);
-            ui.set_show_floating_toast(true);
-            false
-        }
+        // ⭐ **A/B 盲听**（`[ARCH-RT-005]` 的两键，T-FIX-259 于 2026-11-28 接线）：
+        // `[` / `]` 共用**同一个**落点——提案分支（干跑合并形态）＋引擎准入开关。
+        //
+        // 与 `AcceptAiSuggestion` 同款纪律：本臂只**触发**回调（唯一注册者在
+        // [`wire_audition_toggle`]，`main.rs` 与无头装配都调它），⛔ 不在键盘臂再写
+        // 一份引擎逻辑 —— 两份实现就会"按钮能用而键不行"地漂移。
+        //
+        // 消费与否由回调如实回答：空态（没有提案来源 / 没点选）弹 "暂无 AI 提案"
+        // 并返回 `false`；引擎拒绝弹逐值原因返回 `false`；重入借不到引擎返回 `false`
+        // （`#212` 的降级，⛔ 不假装消费过）；真正开始 / 结束返回 `true`。
+        Action::AuditionMain | Action::AuditionProposal => ui.invoke_audition_toggle(),
         Action::AcceptAiSuggestion => {
             // ⭐ 与「采纳」按钮**同一个落点**：这里只**触发**那条回调（唯一注册者在
             // [`wire_proposal_drawer`]），⛔ 不在键盘臂再写一份合并逻辑 —— 两份实现就会

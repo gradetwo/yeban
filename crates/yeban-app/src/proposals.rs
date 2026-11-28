@@ -65,6 +65,7 @@
 use crate::mcp_mount::ProjectAuthorityHandle;
 #[cfg(feature = "in-process-mcp")]
 use yeban_mcp::domain::error::Fault;
+use yeban_model::YebanProjectV1;
 
 /// 一条提案在抽屉里要画的那四格（**唯一**的界面侧提案形状）。
 ///
@@ -250,6 +251,79 @@ impl ProposalSource {
     pub fn resolve(&self, _decision: &ProposalDecision) -> Result<(), String> {
         Err(NO_WRITE_SOURCE_REASON.to_owned())
     }
+
+    /// **盲听分支的读面**（T-FIX-259）：把 `selected_id` 那条提案的
+    /// "主线 + 干跑合并形态"两份工程拿出来，给 [`crate::audition`] 的 A/B 盲听用。
+    ///
+    /// ## 口径（与抽屉写面同一条纪律）
+    ///
+    /// * 身份来自抽屉的选中属性（`musical-pr-selected-id`），**夹紧**由调用方
+    ///   （本函数）执行：空串 / 不在权威此刻的未合并清单里 ⇒ [`AuditionBranchSource::Empty`]
+    ///   —— ⛔ 不替用户猜一条"第一条提案"；
+    /// * 提案分支走 [`ProjectAuthorityHandle::proposal_project_after`] 的**干跑**模拟
+    ///   （克隆体上施加，真实状态一位不动）—— 盲听听到的分支与将来采纳的分支
+    ///   因此共用同一套领域施加机制，⛔ 不可能漂移；
+    /// * 主线取权威此刻的**活跃工程**（[`ProjectAuthorityHandle::project`]）——
+    ///   它就是引擎主线槽发布的那一份，拓扑比对才有意义；
+    /// * 拒绝（提案不存在 / op 施加冲突）返回权威的**逐字**原话，⛔ 不转述、不吞。
+    ///
+    /// 没有来源的装配（默认构建 / 没挂控制面）恒为 [`AuditionBranchSource::Empty`] ——
+    /// 那不是失败，是"这个装配本来就没有提案来源"的如实读数。
+    pub fn audition_branch(&self, selected_id: &str) -> AuditionBranchSource {
+        #[cfg(feature = "in-process-mcp")]
+        {
+            let Some(authority) = self.authority.as_ref() else {
+                return AuditionBranchSource::Empty;
+            };
+            if selected_id.is_empty() {
+                return AuditionBranchSource::Empty;
+            }
+            // 标题从**同一份**未合并清单取（与 `yeban_list_proposals` / 抽屉同一排序同一原文）；
+            // 找不到 = 选中已陈旧（被别的客户端处理掉）⇒ 与空选同一空态。
+            let Some(row) = authority
+                .open_proposal_rows()
+                .into_iter()
+                .find(|row| row.id == selected_id)
+            else {
+                return AuditionBranchSource::Empty;
+            };
+            let Some(main) = authority.project() else {
+                return AuditionBranchSource::Empty;
+            };
+            match authority.proposal_project_after(selected_id) {
+                Ok(Some(proposal)) => AuditionBranchSource::Ready {
+                    main,
+                    proposal,
+                    title: row.title,
+                },
+                // "工程内容不变" ⇒ 没有可对比的第二分支，按空态如实说。
+                Ok(None) => AuditionBranchSource::Empty,
+                Err(fault) => AuditionBranchSource::Fault(fault_message(&fault)),
+            }
+        }
+        #[cfg(not(feature = "in-process-mcp"))]
+        {
+            let _ = selected_id;
+            AuditionBranchSource::Empty
+        }
+    }
+}
+
+/// [`ProposalSource::audition_branch`] 的结果（**只读**；两份工程都齐才算 `Ready`）。
+pub enum AuditionBranchSource {
+    /// 主线（权威活跃工程）＋ 提案分支（干跑合并形态）＋ 提案标题（toast 用原文）。
+    Ready {
+        /// 主线工程（引擎主线槽发布的那一份）。
+        main: YebanProjectV1,
+        /// 提案分支工程（干跑模拟的产物）。
+        proposal: YebanProjectV1,
+        /// 提案标题原文（来自权威未合并清单）。
+        title: String,
+    },
+    /// 空态：没有来源 / 没有选中 / 选中已陈旧 / 提案不含工程改动。
+    Empty,
+    /// 权威的逐字拒绝原文（提案不存在 / op 施加冲突…）。
+    Fault(String),
 }
 
 /// 空态文案①：**没有来源**（默认构建 / 没挂控制面）。

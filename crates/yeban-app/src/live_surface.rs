@@ -2711,6 +2711,11 @@ pub fn build_live_ui_with(
         Some(Rc::clone(&project_rc)),
         options.undo.clone(),
     );
+    // ⭐ 盲听键（T-FIX-259）：与产品装配（`main.rs`）**同一个**接线函数，拿的也是
+    // **同一份**引擎 `Rc` 与提案来源 —— 判据注入的 `[` / `]` 与用户按键走同一条链。
+    // 没接权威的装配（`ProposalSource::none()`）里按键弹"暂无 AI 提案"空态，与产品
+    // 一位不差（⛔ 不另写判据旁路）。
+    host::wire_audition_toggle(&window, Rc::clone(&engine), options.proposal_source.clone());
     // ⭐ 缺陷 `D-UI-31`（2026-11-03，与 `D-UI-11` / `D-UI-30` 同族、同一格漏）：**定位族
     // 在本装配里没接线**。三条的唯一调用点过去都在 `main.rs` 的 `wire_callbacks`
     // （现读：`main.rs` = 3 处、本文件 = 修前 **0** 处；单位：处），而 `--enable-ui-mcp-http`

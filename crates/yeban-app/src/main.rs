@@ -1588,7 +1588,11 @@ fn wire_callbacks(
     // `ui.on_reject_ai_proposal(|| trace(..))`：**必须删掉**，不是清理装饰。Slint 的
     // `on_*` 是覆盖语义 ⇒ 留着就会把 `wire_proposal_drawer` 刚接好的写入口**静默擦掉**，
     // 而日志里那句"未接线"照旧打出来（写面接了、注册被自己盖掉，界面上按下去什么都不发生）。
-    host::wire_proposal_drawer(ui, proposal_source);
+    host::wire_proposal_drawer(ui, proposal_source.clone());
+    // ⭐ 盲听键（T-FIX-259）：`[` / `]` 的唯一接线 —— 提案来源与引擎 `Rc` 都在这一份
+    // 装配里（与 `wire_transport` / `wire_proposal_drawer` 同一批）。回调内部先读来源
+    // 再借引擎，`#212` 的两道防线见 [`host::wire_audition_toggle`]。
+    host::wire_audition_toggle(ui, Rc::clone(engine), proposal_source);
     // ⭐ 插件与 ARA 面板（T-FIX-83）：设备机架的「插件」入口。扫描 / 渲染
     // 在后台线程，装载走普通 `commit_ops`；没有撤销会话时装载如实拒绝。
     host::wire_plugin_panel(ui, undo.clone());

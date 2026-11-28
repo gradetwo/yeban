@@ -5540,7 +5540,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 69] = [
+const SHORTCUTS: [ShortcutRow; 70] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -6214,7 +6214,20 @@ const SHORTCUTS: [ShortcutRow; 69] = [
         action: Action::AuditionMain,
         key: PhysicalKey::BracketLeft,
         modifiers: Modifiers::none(),
-        implemented: false,
+        // ⭐ T-FIX-259（2026-11-28）：盲听接线落地（按键臂 → `invoke_audition_toggle()`
+        // → [`crate::host::wire_audition_toggle`] → `EngineHost::toggle_audition`），
+        // 随 `host::action_has_implementation` 一同翻成 `true` —— 判据 B11b/B11f
+        // （`tests/cli_contract.rs`）同步改为"未实现条目为零"。
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "] → 试听 AI 提案分支",
+        action: Action::AuditionProposal,
+        key: PhysicalKey::BracketRight,
+        modifiers: Modifiers::none(),
+        // 与 `[` 同一条接线（同一个回调、同一个引擎口）—— `input.rs` 的策略表
+        // 早就把 `]` 解析成 `Action::AuditionProposal`，这一行只是把表补齐。
+        implemented: true,
     },
 ];
 

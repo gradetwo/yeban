@@ -668,6 +668,25 @@ impl ProjectAuthorityHandle {
         self.server.host_domain(Domain::open_proposal_rows)
     }
 
+    /// **提案分支的干跑形态**（T-FIX-259 盲听接线的提案来源）：
+    /// 把"合并 `proposal_id` 这条提案**之后**的工程"算出来给盲听当第二分支，
+    /// **一位都不改**真实状态（模拟在领域的克隆体上跑，见
+    /// [`yeban_mcp::domain::proposal_project_after`]）。
+    ///
+    /// `Ok(None)` ＝ 这条提案模拟后与活跃工程相同 ⇒ 盲听没有可对比的第二分支，
+    /// 调用方按空态处理。身份非法 / 提案不存在 / op 施加冲突 → 逐字 [`Fault`]。
+    ///
+    /// # Errors
+    ///
+    /// 领域 [`yeban_mcp::domain::proposal_project_after`] 的逐字拒绝原文。
+    pub fn proposal_project_after(
+        &self,
+        proposal_id: &str,
+    ) -> Result<Option<YebanProjectV1>, Fault> {
+        self.server
+            .host_domain(|domain| yeban_mcp::domain::proposal_project_after(domain, proposal_id))
+    }
+
     /// **宿主写入口**：把一次 GUI 动作施加到这一个会话上。
     ///
     /// 施加链见 [`ProjectAuthorityHandle`] 的类型文档；成功之后

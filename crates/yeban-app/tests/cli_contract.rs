@@ -1486,7 +1486,10 @@ fn shortcut_table_status_matches_the_resolution_and_host_pipeline() {
             unimplemented += 1;
         }
     }
-    assert_eq!(unimplemented, 1, "未实现条目必须恰好是 AuditionMain 一条");
+    // ⭐ T-FIX-259（2026-11-28）：盲听接线落地后快捷表不再有未实现条目。
+    // （历史：曾断言 `== 1` 且唯一那条是 `[ → 试听主线`；接线后翻零 —— 空态 / 拒绝 /
+    // 不可用的"运行时不消费"由按键臂与回调如实返回，不再由这张表表达。）
+    assert_eq!(unimplemented, 0, "接线完成后快捷表不允许再有未实现条目");
 }
 
 /// 判据 B11c: `Delete/Backspace → 删除` 已落地 —— 宿主认它, 快捷表也说能用, 渲染不带标记。
@@ -1651,54 +1654,59 @@ fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     );
 }
 
-/// 判据 B11f: **能力缺失**的快捷键仍然如实标记为 `(未实现)` —— 本判据是"它还不可用"的牙。
+/// 判据 B11f: **盲听两键已接线** —— 快捷表主张、宿主陈述与渲染三面对账为零未实现
+/// （原判据 `the_ai_suggestion_and_audition_keys_are_still_declared_unimplemented`
+/// 钉的是"仍声明未实现"；T-FIX-259 接线落地后由本判据**接管**同一张对账表，方向翻转）。
 ///
-/// ## 为什么要有这一条（它不是 B11b 的重复）
+/// ## 三面（防止把行数当条数）
 ///
-/// B11b（`shortcut_table_status_matches_the_resolution_and_host_pipeline`）判的是**三面一致**
-/// ——"表 / 解析 / 宿主有没有各说各话"。它**允许**这三面一起改成"已实现"。而本判据钉住的是
-/// **事实本身**：`[` 与 `]`（试听主线 / 试听 AI 提案分支）的能力**今天不存在**
-/// —— 缺的不是接线，是规范 `[ARCH-RT-005]` 的 A/B 并发渲染。
+/// - `shortcut_rows()` 里 `implemented == false` 的条目数 = **0**；
+/// - 宿主陈述 [`host::action_has_implementation`] 对两条盲听动作都返回 `true`；
+/// - `--print-shortcuts` 渲染里带 `UNIMPLEMENTED_MARKER` 且含 `Action(` 的行 = **0**。
 ///
-/// 因此它会在两种情况下变红，两种都该红：
-/// 1. **假实现**：把 `implemented` 改成 `true`（或把动作从 `action_has_implementation`
-///    移出）而能力仍未落地 ⇒ 第 ①③④ 步全部失败；
-/// 2. **真实现但忘了改判据**：谁真的把能力接上了（例如引擎把 `ARCH-RT-005` 落进
-///    `IMPLEMENTED_SPEC_IDS`）⇒ 第 ⑤ 步失败，逼作者回来更新这一条、`cli.rs` 的
-///    `implemented` 与 `host::action_has_implementation` 的名单。
+/// ## 这条怎么变红（谁退回旧形态谁红）
 ///
-/// ⚠ **本判据于 2026-10-31 少了一条**：`Shift+Enter → 采纳 AI 建议` 从"能力缺失"名单里
-/// **移出**了（抽屉长出提案身份 `ProposalRowView::id` + 选中态窗口属性 + `HostAction` 的
-/// `MergeProposal` / `RejectProposal` 两臂 ⇒ 落点真的存在）。那不是"断言变松"：
-/// 它由 `tests/live_ui_mcp.rs` 的 `selecting_a_row_lights_up_accept_and_it_really_merges_the_proposal` 的运行时判据**反向**接管 ——
-/// 那边要求"点选一行 ⇒ 按钮亮起 ⇒ `Shift+Enter` 与「采纳」都让权威里那条提案真的消失、提交数 +1"。
-/// 一删一补，⛔ 不留"没人管"的那一格。
+/// - 把 `Action::AuditionMain` / `AuditionProposal` 放回 `host::action_has_implementation`
+///   的挡下臂（或把 `cli.rs` 的 `implemented` 改回 `false`）⇒ 与渲染三面立即分叉；
+/// - 删掉按键臂的 `invoke_audition_toggle()` 而忘了改本判据 ⇒ 第②步红（宿主说没有落点）。
 ///
-/// ## 各步的"单位"（防止把行数当条数）
-///
-/// - 第 ③ 步数的是 `--print-shortcuts` 的**条目行**里 `(未实现)` 的出现**次数**（单位：条目标记），
-///   表头那一行 `# (未实现) = …` 是**说明文字**，不计入（口径与 B11b 第 ① 步同款）。
-/// - 第 ④ 步数的是 `shortcut_rows()` 里 `implemented == false` 的**条目数**（单位：条目）。
-///
-/// 运行时的"按下不消费且一位不变"由 `tests/live_ui_mcp.rs` 的
-/// `the_ai_suggestion_and_audition_keys_are_rejected_without_any_state_change` 用真事件源见证
-/// （那里 `Shift+Enter` 仍然不消费 —— 那一台装配没有提案来源，本判据说的是"有没有落点"）。
+/// 运行时的空态 / 拒绝 / 不可用（如实不消费）由 `tests/audition_wiring.rs` 与
+/// `crates/yeban-app/src/engine_host.rs` 的单元判据见证。
 #[test]
-fn the_ai_suggestion_and_audition_keys_are_still_declared_unimplemented() {
+fn the_audition_keys_are_wired_and_declared_implemented() {
     use yeban_app::cli::{UNIMPLEMENTED_MARKER, shortcut_rows};
     use yeban_app::host::action_has_implementation;
+    use yeban_app::input::Action;
     let rows = shortcut_rows();
     let unimplemented: Vec<_> = rows.iter().filter(|row| !row.implemented).collect();
-    assert_eq!(unimplemented.len(), 1, "未实现条目必须恰好一条");
-    assert_eq!(
-        unimplemented[0].label, "[ → 试听主线",
-        "唯一未实现的必须是试听主线（`[`）"
-    );
     assert!(
-        !action_has_implementation(unimplemented[0].action),
-        "宿主也必须把试听主线列为未实现"
+        unimplemented.is_empty(),
+        "接线完成后不允许再有未实现条目: {:?}",
+        unimplemented
+            .iter()
+            .map(|row| &row.label)
+            .collect::<Vec<_>>()
     );
-    // 渲染：恰好一行带 (未实现) 标记（表头那句说明不含 Action(…)，不计）。
+    // 盲听两键：表里都有、都说已实现、宿主也认。
+    for (label_part, action) in [
+        ("[ → 试听主线", Action::AuditionMain),
+        ("] → 试听 AI 提案分支", Action::AuditionProposal),
+    ] {
+        let row = rows
+            .iter()
+            .find(|row| row.label.contains(label_part))
+            .unwrap_or_else(|| panic!("快捷表里必须有 `{label_part}` 行"));
+        assert!(
+            row.action == action,
+            "`{label_part}` 行的动作必须是 {action:?}"
+        );
+        assert!(row.implemented, "`{label_part}` 必须声明已实现");
+        assert!(
+            action_has_implementation(row.action),
+            "`{label_part}` 的宿主陈述必须为真"
+        );
+    }
+    // 渲染：一行未实现标记都不允许再有（表头说明那句不含 Action(，不计）。
     let run = invoke(&["--print-shortcuts"]);
     assert_eq!(run.code, 0, "--print-shortcuts 必须是退出码 0: {run:?}");
     let marked: Vec<&str> = run
@@ -1706,21 +1714,19 @@ fn the_ai_suggestion_and_audition_keys_are_still_declared_unimplemented() {
         .lines()
         .filter(|line| line.contains(UNIMPLEMENTED_MARKER) && line.contains("Action("))
         .collect();
-    assert_eq!(marked.len(), 1, "带标记的渲染行必须恰好一条: {marked:?}");
     assert!(
-        marked[0].contains("[ → 试听主线"),
-        "带标记的行必须是试听主线: {}",
-        marked[0]
+        marked.is_empty(),
+        "接线完成后渲染不允许再带未实现标记: {marked:?}"
     );
-    // 反向：采纳 AI 建议已实现（Shift+Enter 不再是未实现）。
+    // 反向：采纳 AI 建议保持已实现（2026-10-31 接上的那一格不许回退）。
     let accept = rows
         .iter()
         .find(|row| row.label.contains("采纳 AI 建议"))
         .expect("表里必须有采纳 AI 建议行");
-    assert!(accept.implemented, "Shift+Enter 采纳 AI 建议已实现");
+    assert!(accept.implemented, "Shift+Enter 采纳 AI 建议保持已实现");
     assert!(
         action_has_implementation(accept.action),
-        "宿主必须消费采纳 AI 建议"
+        "宿主必须继续消费采纳 AI 建议"
     );
 }
 

@@ -1192,18 +1192,18 @@ pub enum Action {
     /// —— 它此前是一句**假声明**（判据 `musical_pr_drawer_declares_no_demo_proposals`
     /// 现在机械地钉住"按钮文案里的键位必须是真的"）。
     Cancel,
-    /// `[`: 试听主线版本。⚠ **键已绑定、动作尚无落地实现**（⭐ 这里与
-    /// [`Self::AcceptAiSuggestion`] **不再是**同款 —— 后者已于 2026-10-31 接上写入口,
-    /// 本条与 [`Self::AuditionProposal`] 仍然缺**能力**）：规范 `[ARCH-RT-005]` 要求
-    /// "主线与提案分支并发渲染 + 30ms 等功率瞬切 + 2048 采样预滚", 这套机制在仓库里一处
-    /// 都不存在（证据见 `host.rs` 的 `action_has_implementation` 文档）⇒ 今天按 `[` 唯一
-    /// 能做的事是"播放", 而那是 `Space`（[`Self::PlayPause`]），因此**不消费**。
+    /// `[`: 试听主线版本。⭐ **已接线**（T-FIX-259，2026-11-28）：规范 `[ARCH-RT-005]`
+    /// 的"主线与提案分支并发渲染 + 30ms 等功率瞬切 + 2048 采样预滚"由引擎侧原语
+    /// （`683c72d7` / `4efc2bbf`）＋宿主接线（`invoke_audition_toggle()` →
+    /// [`crate::host::wire_audition_toggle`] → `EngineHost::toggle_audition`）共同落地。
+    /// 两键（与 [`Self::AuditionProposal`]）共用同一个开关：不在盲听中 ⇒ 以活跃工程当
+    /// 主线、抽屉选中的提案（干跑合并形态）当分支开始；在盲听中 ⇒ 结束回主线。
+    /// 空态（没有提案来源 / 没点选）与引擎拒绝都弹逐字原因并如实返回 `false`。
     AuditionMain,
-    /// `]`: 试听 AI 提案分支。⚠ **键已绑定、动作尚无落地实现**（同 [`Self::AuditionMain`]，
-    /// 两者是同一个 A/B 对的两半）。它**不在** `cli.rs` 的 `SHORTCUTS` 表里（`]` 不是表里
-    /// 的某一条 ⇒ ⛔ 这里不手抄表的条数：总数看 `cli.rs` 里 `SHORTCUTS` 的**类型标注**与
-    /// 判据 B11b 的 `rows.len()`（⛔ 不复述数字），因此 `--print-shortcuts` 不打印它，但
-    /// `host::action_has_implementation` 同样如实返回 `false`。
+    /// `]`: 试听 AI 提案分支。⭐ **已接线**（同 [`Self::AuditionMain`]，两者是同一个
+    /// A/B 对的两半、同一个回调）。它**现在在** `cli.rs` 的 `SHORTCUTS` 表里（T-FIX-259
+    /// 补齐了这一行；⛔ 表的条数仍然只看 `cli.rs` 里 `SHORTCUTS` 的类型标注与判据 B11b
+    /// 的 `rows.len()`，这里不复述数字）。
     AuditionProposal,
     /// `Cmd/Ctrl+N`: 新建 MIDI 合成器轨（**界面决定**）。
     ///

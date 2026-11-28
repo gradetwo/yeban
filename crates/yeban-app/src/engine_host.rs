@@ -114,6 +114,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::audition::{self, AuditionBranch};
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareMode};
 use yeban_engine::insert::strip_source_index;
@@ -1027,6 +1028,23 @@ pub struct EngineHost {
     /// 跟着 `180144 B` 走 ⇒ GUI 链每一层都多背一份（台账 R725 逐帧实测）。
     runtime: Option<Box<EngineRuntime>>,
     retire: Option<RetireQueue>,
+    /// ⭐ **A/B 盲听的分支句柄**（T-FIX-259，`[ARCH-RT-005]`）：
+    /// [`crate::audition::project_branch`] 产物里的槽数组 + 提案快照句柄。
+    ///
+    /// ## 生命周期（为什么它住在这里）
+    ///
+    /// `attach_audition_branch` 的契约是「**只在音频线程启动前**」；控制驱动形态
+    /// （`self.runtime` 在手）没有音频线程，attach 在任何控制时刻都安全；设备腿
+    /// 形态（`open_device` 之后 `self.runtime` 是 `None`）拿不到 `&mut runtime`
+    /// ⇒ 盲听如实不可用（[`EngineHostOutcome::Unavailable`]）。
+    ///
+    /// * `attach` **每代至多一次**：`self.audition_branch` 记住挂上的那份槽数组；
+    ///   之后换提案走 `SnapshotSlot::publish` + 换句柄，⛔ 不重复 attach
+    ///   （attach 会覆盖引擎手里那份分支，旧 `RetireProducer` 会被丢，契约没有背书这一步）。
+    /// * `reload` / `open_device` 换代 / 交出运行时时必须清空（旧分支跟着旧运行时走）。
+    /// * 引擎侧 `end_audition` 只关 `audition_active` 不拆分支 ⇒ 「结束再开始」
+    ///   复用同一分支，换提案才 publish。
+    audition_branch: Option<AuditionBranch>,
     /// 最近一次发布所依据的工程标记（[`EngineHost::should_publish`] 的比较基准）。
     ///
     /// `None` = 还没有发布过（或刚 `reload` 过 ⇒ 由调用方用
@@ -1199,6 +1217,22 @@ impl core::fmt::Debug for EngineHost {
             .field("has_engine", &self.has_engine())
             .finish_non_exhaustive()
     }
+}
+
+/// [`EngineHost::toggle_audition`] 一次按键的**结构化结果**（按键臂照它出人话，
+/// ⛔ 不解析字符串、不猜语义）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AuditionOutcome {
+    /// 准入成功：盲听进行中（渲染侧按引擎的等功率瞬切与预滚计划走）。
+    Started,
+    /// 原本在跑，这次按键把它结束掉了（已回主线；幂等）。
+    Stopped,
+    /// 引擎拓扑比对拒绝（逐值短名见 [`crate::audition::AuditionMismatch::as_str`]）。
+    Refused(crate::audition::AuditionMismatch),
+    /// 两份工程投影失败（人话原因原样透出）。
+    ProjectionError(String),
+    /// 盲听不可用：设备腿接管中（`&mut EngineRuntime` 已 move 进回调线程）或还没有引擎。
+    Unavailable,
 }
 
 impl EngineHost {
@@ -1690,6 +1724,9 @@ impl EngineHost {
 
         // 第 4 步：装机（旧的一代在这里整体被替换；它持有的快照由 `SnapshotReader`
         // 的退役队列回收 —— 本线程内不会有积压，因此 `drain` 一次即可）。
+        // ⭐ T-FIX-259：旧一代的盲听分支跟着旧运行时一起走（新运行时手里没有分支，
+        // 需要时由下一次 [`Self::toggle_audition`] 重新 attach）。
+        self.audition_branch = None;
         self.slot = Some(slot);
         self.runtime = Some(runtime);
         self.retire = Some(retire);
@@ -1853,6 +1890,9 @@ impl EngineHost {
 
         // 5) 装机（只有到这里，旧的一代才被替换）。
         self.close_device();
+        // ⭐ T-FIX-259：运行时已 move 进回调线程，手里那份盲听分支句柄随之失效，
+        // 如实清空 —— 设备腿形态下盲听不可用（[`Self::toggle_audition`] 会报 Unavailable）。
+        self.audition_branch = None;
         self.runtime = None;
         self.slot = Some(new_slot);
         self.events = Some(events);
@@ -2199,6 +2239,84 @@ impl EngineHost {
     /// ⚠ 没装引擎（`reload` 之前 / 失败之后）⇒ `None`（⛔ 不 panic）。
     pub fn runtime_for_criteria(&mut self) -> Option<&mut yeban_engine::rt::EngineRuntime> {
         self.runtime.as_deref_mut()
+    }
+
+    /// ⭐ **A/B 盲听开关**（T-FIX-259，`[ARCH-RT-005]` 的宿主产品口）：
+    /// 在跑 ⇒ 结束回主线；不在跑 ⇒ 用 `main`（活跃工程）与 `proposal`（提案分支的
+    /// 干跑形态）开始盲听。
+    ///
+    /// ## 为什么宿主要开口子（而不是借用 `runtime_for_criteria`）
+    ///
+    /// [`Self::runtime_for_criteria`] 只给判据；`[ARCH-RT-005]` 的**产品**路径
+    /// （按键臂的回调）也要动引擎的盲听状态 ⇒ 宿主在这里提供**唯一**的产品口，
+    /// 沿用"换引擎只有一条路"的纪律：attach / begin / end 全部经本方法落到
+    /// [`crate::audition`] 与 `EngineRuntime`，⛔ 不给调用方 `&mut EngineRuntime`。
+    ///
+    /// ## 口径（与按键臂文档一字对应）
+    ///
+    /// * `Started`：准入成功，盲听进行中（渲染侧走引擎的等功率瞬切与预滚计划）；
+    /// * `Stopped`：原本在跑，这次按键 = 结束回主线（幂等）；
+    /// * `Refused(mismatch)`：拓扑比对拒绝（逐值短名见 [`AuditionMismatch::as_str`]）；
+    /// * `ProjectionError(reason)`：两份工程投影失败（人话原因原样透出）；
+    /// * `Unavailable`：设备腿接管中（`open_device` 之后 `&mut EngineRuntime`
+    ///   已 move 进回调线程）或还没有引擎 —— 盲听如实不可用，⛔ 不假装开始过。
+    ///
+    /// ## 分支的生命周期
+    ///
+    /// `attach` **每代至多一次**（契约"只在音频线程启动前"）：第一次开始时
+    /// `project_branch` + `attach` 并把句柄留在 [`EngineHost::audition_branch`]；
+    /// 之后"结束再开始"复用同一分支，**换提案**才 `SnapshotSlot::publish` +
+    /// 换快照句柄。`reload` / `open_device` 换代时句柄随旧运行时清空。
+    pub fn toggle_audition(
+        &mut self,
+        main: &YebanProjectV1,
+        proposal: &YebanProjectV1,
+    ) -> AuditionOutcome {
+        let Some(runtime) = self.runtime.as_deref_mut() else {
+            return AuditionOutcome::Unavailable;
+        };
+        // 在跑 ⇒ 这次按键 = 结束回主线（引擎 `end_audition` 幂等；分支保留供复用）。
+        if audition::is_running(runtime) {
+            audition::stop(runtime);
+            return AuditionOutcome::Stopped;
+        }
+        // 不在跑：分支没挂过就 attach（每代一次）；换提案才 publish 新快照。
+        if self.audition_branch.is_none() {
+            let (branch, retire) = match audition::project_branch(main, proposal) {
+                Ok(pair) => pair,
+                Err(reason) => return AuditionOutcome::ProjectionError(reason),
+            };
+            runtime.attach_audition_branch(&branch.proposal_slot, retire);
+            self.audition_branch = Some(branch);
+        } else {
+            // 换提案：槽内容与句柄一起换（渲染侧读槽，比对读句柄，两者必须同源）。
+            let branch = self.audition_branch.as_mut().expect("刚判过 is_some");
+            let proposal_snapshot = match EngineSnapshot::from_project(proposal, 2) {
+                Ok(snapshot) => std::sync::Arc::new(snapshot),
+                Err(error) => {
+                    return AuditionOutcome::ProjectionError(format!("提案投影失败: {error}"));
+                }
+            };
+            branch.proposal_slot.publish((*proposal_snapshot).clone());
+            branch.proposal_snapshot = proposal_snapshot;
+        }
+        // 准入判定：拓扑不一致就响亮拒绝（引擎侧 end_audition 已把半个分支清干净）。
+        let branch = self.audition_branch.as_ref().expect("上一步刚建/复用");
+        let main_targets = audition::automation_targets_for(main);
+        let proposal_targets = audition::automation_targets_for(proposal);
+        match runtime.begin_audition(&branch.proposal_snapshot, main_targets, proposal_targets) {
+            Ok(()) => AuditionOutcome::Started,
+            Err(refusal) => {
+                runtime.end_audition();
+                AuditionOutcome::Refused(audition::mismatch_of(refusal.as_str()))
+            }
+        }
+    }
+
+    /// 盲听是否进行中（读数，⛔ 不改变状态；没有引擎 / 设备腿形态 ⇒ `false`）。
+    #[must_use]
+    pub fn is_auditioning(&self) -> bool {
+        self.runtime.as_deref().is_some_and(audition::is_running)
     }
 
     /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收）。
@@ -3417,6 +3535,88 @@ mod tests {
         assert_eq!(rebuild.meter_capacity_drops, 0);
         assert!(host.has_engine());
         assert_eq!(host.generation(), 1);
+    }
+
+    /// ⭐ T-FIX-259（`[ARCH-RT-005]` 宿主口）：盲听开关在**控制驱动形态**的四态。
+    ///
+    /// 设备腿形态（`open_device` 之后 `runtime == None`）本机造不出来（要真声卡），
+    /// 与 `queue_scene_launch_reports_where_the_request_landed` 的登记同一口径；
+    /// 那一格的等价读数是 `Unavailable`——没有引擎的宿主在产品里就是那个形状。
+    #[test]
+    fn audition_toggle_reports_unavailable_without_an_engine() {
+        let project = demo_project();
+        let mut host = EngineHost::new();
+        assert!(!host.has_engine());
+        assert!(!host.is_auditioning());
+        assert_eq!(
+            host.toggle_audition(&project, &project),
+            AuditionOutcome::Unavailable,
+            "没有引擎时盲听如实不可用（⛔ 不假装开始过）"
+        );
+        assert!(!host.is_auditioning());
+    }
+
+    /// ⭐ T-FIX-259：控制驱动形态上 Started → Stopped → 再 Started 的**结构性**闭环
+    /// （真实听感本机无法验证 —— 无声卡监听回路，`audition.rs` 模块文档同一登记；
+    /// 本判据证的是"产品的那一个 runtime 上真的能准入/退回"）。
+    #[test]
+    fn audition_toggles_started_stopped_and_reuses_the_branch() {
+        let project = demo_project();
+        let mut host = EngineHost::new();
+        host.reload(&project, 4).expect("重建");
+        assert!(!host.is_auditioning());
+        // 主线与分支同内容 ⇒ 拓扑比对通过 ⇒ Started。
+        assert_eq!(
+            host.toggle_audition(&project, &project),
+            AuditionOutcome::Started
+        );
+        assert!(host.is_auditioning());
+        // 在跑 ⇒ 再按 = 结束回主线。
+        assert_eq!(
+            host.toggle_audition(&project, &project),
+            AuditionOutcome::Stopped
+        );
+        assert!(!host.is_auditioning());
+        // 结束后再按 = **复用同一分支**重新开始（attach 每代至多一次的纪律被走到）。
+        assert_eq!(
+            host.toggle_audition(&project, &project),
+            AuditionOutcome::Started
+        );
+        assert!(host.is_auditioning());
+        // 换代清空：分支与盲听态都不跨代（新运行时手里没有分支）。
+        host.reload(&project, 4).expect("重建");
+        assert!(!host.is_auditioning());
+    }
+
+    /// ⭐ T-FIX-259：拓扑不一致必须**逐值响亮拒绝**（提案少一条轨 ⇒ DeviceChain），
+    /// 且拒绝后盲听态不残留（引擎 `end_audition` 清干净）。
+    #[test]
+    fn audition_toggle_refuses_topology_mismatch_by_value() {
+        let project = demo_project();
+        let mut variant = project.clone();
+        let first_track = variant
+            .tracks
+            .keys()
+            .next()
+            .cloned()
+            .expect("demo 工程至少一条轨");
+        variant.tracks.remove(&first_track);
+        let mut host = EngineHost::new();
+        host.reload(&project, 4).expect("重建");
+        match host.toggle_audition(&project, &variant) {
+            AuditionOutcome::Refused(mismatch) => {
+                assert_eq!(
+                    mismatch.as_str(),
+                    "device-chain",
+                    "少一条轨的提案必须以 device-chain 逐值拒绝"
+                );
+            }
+            other => panic!("拓扑不一致必须拒绝，实际 {other:?}"),
+        }
+        assert!(
+            !host.is_auditioning(),
+            "拒绝后盲听态不得残留（不留半个分支）"
+        );
     }
 
     /// ⭐ 任务单 `#283`：产品 API 的落点**如实报告**（没引擎 ⇒ `NoEngine`；控制驱动 ⇒

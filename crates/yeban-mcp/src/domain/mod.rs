@@ -6247,6 +6247,35 @@ fn merge_plan(
     })
 }
 
+/// **提案分支的干跑形态**（T-FIX-259 盲听接线的提案来源读口）：
+/// 把"合并这条提案**之后**的工程"算出来给调用方看，**一位都不改**真实状态。
+///
+/// ## 为什么走 [`Plan::project_after`] 而不是另写一份模拟
+///
+/// [`Plan::project_after`] 的 `Merge` 臂在**克隆体**上模拟（`simulate_merge`），
+/// 与真做共用同一套施加机制 ⇒ "预览"与"真合并"**不可能**漂移 —— 盲听听到的分支
+/// 与用户将来采纳的分支因此是同一个东西。⛔ 不在这里第二份实现 op 施加。
+///
+/// ## 边界
+///
+/// * **只读**：本函数不推进 `apply_revision`、不产生提交、不动提案记录
+///   （`Plan::Merge` 只是构造出来做模拟的载体，从未被施加）。
+/// * `Ok(None)` ＝ "工程内容不变"（[`Plan::project_after`] 的口径）：这条提案
+///   模拟后与活跃工程相同 ⇒ 盲听没有可对比的第二分支，调用方按空态处理。
+/// * 身份非法 / 提案不存在 → 逐字 [`Fault`]（与 [`plan_merge`] 同一张嘴）。
+///
+/// # Errors
+///
+/// [`plan_merge`] 的查找失败与 [`simulate_merge`] 的 op 施加冲突，都原样透出。
+pub fn proposal_project_after(
+    domain: &Domain,
+    proposal_id: &str,
+) -> Result<Option<YebanProjectV1>, Fault> {
+    let id = parse_id(proposal_id, "proposalId")?;
+    let plan = merge_plan(domain, id, None)?;
+    plan.project_after(domain)
+}
+
 /// `yeban_reject_proposal`。
 fn plan_reject(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 与 merge 同一条前提顺序：无工程 → NO_ACTIVE_PROJECT，再谈 proposalId。

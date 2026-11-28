@@ -406,6 +406,10 @@ export component MainWindow inherits Window {
     callback accept-ai-proposal();
     callback reject-ai-proposal();
     callback select-ai-proposal(string);
+    // ⭐ A/B 盲听开关（T-FIX-259，`[ARCH-RT-005]`）：`[` / `]` 两键共用的唯一落点。
+    // 返回值 = 这次按键是否被消费（借不到引擎的重入降级返回 `false`，与 `wire_keys`
+    // 的"不假装消费过"同一取向）。
+    callback audition-toggle() -> bool;
 
     // Row & Track Geometry Properties
     in-out property <[length]> track-ys: [];

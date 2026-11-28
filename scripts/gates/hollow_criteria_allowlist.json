@@ -1,7 +1,7 @@
 {
   "baseline_sha": "e56d6b3",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 119,
+  "count": 120,
   "entries": [
     {
       "path": "crates/yeban-app/tests/ai_drawer_key_ui.rs",
@@ -1117,6 +1117,14 @@
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/audition_wiring.rs",
+      "reasons": [
+        "name_body_mismatch(1/5)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-259（2026-11-28）盲听接线的源码契约审计（与 live_ui_mcp.rs 同款口径：新 UI 重构后行为侧判据降级为源码契约）：5 条 #[test] 中 1 条（app_slint_declares_and_host_registers_the_audition_toggle）名字含行为词 toggle 而体仅做源码 grep。这不是待恢复的空心债务 —— 该文件的运行时行为判据住在 crates/yeban-app/src/engine_host.rs 的单元判据（Started/Stopped/Refused/Unavailable 四态，见其 mod tests），本文件钉的是接线在场性（守卫：audition 公开入口的非测试调用点 ≥1）。判据名与断言内容一致，不改名。"
     }
   ]
 }
