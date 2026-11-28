@@ -2963,7 +2963,15 @@ fn project_summary(project: &YebanProjectV1) -> Value {
         "bpm": project.bpm,
         "timeSignature": project.time_signature,
         "sampleRate": project.sample_rate().hz(),
+        // `trackCount` 保持既有口径（含 Master，不破坏既有字段）；
+        // T-FIX-1425 另给不含 Master 的计数，供调用方区分"工程轨"与"总线"。
         "trackCount": project.tracks.len(),
+        "nonMasterTrackCount": project
+            .tracks
+            .values()
+            .filter(|track| track.kind != yeban_model::TrackKind::Master)
+            .count(),
+        "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
         "sectionCount": project.sections.len(),
         "sceneCount": project.scenes.len(),
         "clipCount": project.clip_pool.len(),
@@ -8837,9 +8845,12 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         "missingAudioAssets": missing_audio_assets_json,
         "missingAudioAssetCount": missing_audio_assets_count,
         "projectDigest": digest,
-        "project": domain
-            .active_project()
-            .map_or(Value::Null, project_summary),
+        // T-FIX-1425：create 响应的 `project.trackCount` 只数非 Master 轨。
+        "project": domain.active_project().map_or(Value::Null, |project| {
+            let mut summary = project_summary(project);
+            summary["trackCount"] = summary["nonMasterTrackCount"].clone();
+            summary
+        }),
         "seed": seed_summary.unwrap_or(Value::Null),
     });
     if let Some(sample) = sample {

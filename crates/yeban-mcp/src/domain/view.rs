@@ -284,6 +284,18 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         Fault::domain(ErrorCode::IoError, format!("序列化工程视图失败: {error}"))
     })?;
     let mut object = full.as_object().cloned().unwrap_or_default();
+    // T-FIX-1425：既有字段不动（`trackCount` 在原始视图里根本不存在，这里补一个
+    // 明确不含 Master 的计数，Master 仍由 `master_bus_track_id` 可查）。
+    object.insert(
+        "nonMasterTrackCount".to_owned(),
+        serde_json::json!(
+            project
+                .tracks
+                .values()
+                .filter(|track| track.kind != yeban_model::TrackKind::Master)
+                .count()
+        ),
+    );
     // ⭐ T-FIX-366：默认 `project.clip_pool` 只留摘要；全量音符走 `clip_pool.full`。
     object.insert("clip_pool".to_owned(), clip_pool_summary(project));
     // ⭐ T-FIX-659：`tracks[].clips` 里各摆放对象补 `placement_id` 别名（与 `id`
@@ -731,6 +743,11 @@ mod tests {
                     }
                 }
             }
+        }
+        // T-FIX-1425：`nonMasterTrackCount` 是查询侧派生读数，不属于模型序列化；
+        // 比对齐先摘掉它（与上面摘 `placement_id` 别名同款处理）。
+        if let Some(obj) = view.as_object_mut() {
+            obj.remove("nonMasterTrackCount");
         }
         assert_eq!(
             view,

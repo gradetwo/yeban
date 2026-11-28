@@ -144,7 +144,8 @@ pub struct CreateConfig {
     pub clip_name: String,
     /// 种子音符 `(音高 0..=127, 时值 tick >= 1)`；空 ⇒ 默认四个音。
     pub notes: Vec<(u8, u64)>,
-    /// 种子采样器：SFZ 路径（可选；缺省不绑）。有值 ⇒ 绑到第一条种子轨，
+    /// 种子采样器：SFZ 路径（可选；缺省不绑）。有值 ⇒ **只绑第一条种子轨**（Track 1），
+    /// `trackCount>1` 时其余轨不绑（T-FIX-1425 明确此口径，不静默全绑也不静默忽略）；
     /// 再由 `plan_create` 走与 `setTrackSampler` 同一条预制自动加载
     /// （设计稿 §2.2/§2.6）；路径存入时按 `setTrackSampler` 同一条口径归一化。
     pub sampler: Option<String>,
@@ -469,17 +470,28 @@ pub fn build_with_clock(
             }),
         });
     }
-    // 2a. 第一条轨道上有真实材料：一条 MIDI 片段 + 它的一小节摆放。
+    // 2a. T-FIX-1425：每条新建 MIDI 轨各有一条 MIDI 片段 + 一小节摆放（各自独立身份）。
+    //     `trackCount=N` 字面就是"给 N 条轨播种"；修前只播首轨，调用方要为"首轨/其余轨"
+    //     写两套分支。轨 0 的身份沿用旧字节（`clip:0` / `placement:0` / `note:{index}`）
+    //     ⇒ 缺省（trackCount=1）产物逐字节不变；轨 i>0 用带轨号后缀的独立身份。
     //     `propose_section` 要求 `clip_pool` 里至少有一条带音符的 MIDI 条目
     //     （`section_build.rs:818`），因此这不是"装饰"，是配器骨架的前置条件。
-    if let Some(first) = track_ids.first().copied() {
-        let clip_id = deterministic_id(&format!("project:{label}:clip:0"));
+    for (track_index, track_id) in track_ids.iter().enumerate() {
+        let clip_id = if track_index == 0 {
+            deterministic_id(&format!("project:{label}:clip:0"))
+        } else {
+            deterministic_id(&format!("project:{label}:clip:{track_index}"))
+        };
         let notes: BTreeMap<EntityId, MidiNote> = config
             .notes
             .iter()
             .enumerate()
             .map(|(index, (pitch, duration))| {
-                let id = deterministic_id(&format!("project:{label}:note:{index}"));
+                let id = if track_index == 0 {
+                    deterministic_id(&format!("project:{label}:note:{index}"))
+                } else {
+                    deterministic_id(&format!("project:{label}:note:{track_index}:{index}"))
+                };
                 let start = (index as u64).saturating_mul(PPQ);
                 (id, MidiNote::new(id, start, *pitch, *duration))
             })
@@ -492,9 +504,13 @@ pub fn build_with_clock(
             },
         });
         ops.push(Op::AddClipPlacement {
-            track_id: first,
+            track_id: *track_id,
             placement: ClipPlacement {
-                id: deterministic_id(&format!("project:{label}:placement:0")),
+                id: if track_index == 0 {
+                    deterministic_id(&format!("project:{label}:placement:0"))
+                } else {
+                    deterministic_id(&format!("project:{label}:placement:{track_index}"))
+                },
                 clip_id,
                 start_tick: 0,
                 duration_ticks: bar_ticks,
@@ -554,7 +570,13 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
             .routing_graph
             .nodes
             .contains(&created.master_bus_track_id),
-        "trackCount": created.project.tracks.len(),
+        // T-FIX-1425：只数非 Master 轨（Master 单独由 `masterBusTrackId` 报出）。
+        "trackCount": created
+            .project
+            .tracks
+            .values()
+            .filter(|track| track.kind != TrackKind::Master)
+            .count(),
         "routingNodeCount": created.project.routing_graph.nodes.len(),
         "routingEdgeCount": created.project.routing_graph.edges.len(),
         "clipPoolCount": created.project.clip_pool.len(),
@@ -793,7 +815,8 @@ mod tests {
             summary["masterBusTrackId"],
             Value::String(created.master_bus_track_id.to_canonical_string())
         );
-        assert_eq!(summary["trackCount"], serde_json::json!(2));
+        // T-FIX-1425：计数只数非 Master 轨（缺省 1 条）。
+        assert_eq!(summary["trackCount"], serde_json::json!(1));
         assert_eq!(summary["noteCount"], serde_json::json!(4));
         assert_eq!(summary["routingEdgeCount"], serde_json::json!(1));
         // 两个新读数都是**从文档**算出来的（缺省 = 4/4 ⇒ 3840 tick 一小节）。
