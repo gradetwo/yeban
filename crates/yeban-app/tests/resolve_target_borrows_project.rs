@@ -212,9 +212,17 @@ fn fallback_path_without_a_live_session_still_starts_and_stops_a_take() {
     std::thread::sleep(Duration::from_millis(80));
     ui.invoke_toggle_record();
     assert!(!ui.get_recording(), "⭐ 回退路径停录之后必须归零");
-    let bytes = std::fs::metadata(&path)
-        .expect("⭐ 回退路径停录后 WAV 必须落盘")
-        .len();
+    // 停录后量化＋写盘在后台线程（T-FIX-430）：等落盘完成再读文件，⛔ 立刻断言。
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let bytes = loop {
+        match std::fs::metadata(&path) {
+            Ok(meta) if meta.len() > 0 => break meta.len(),
+            _ if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            _ => panic!("⭐ 回退路径停录后 WAV 必须落盘"),
+        }
+    };
     assert!(
         bytes > 0,
         "⭐ 回退路径停录后 WAV ⛔ 不能是空文件（实测 {bytes} 字节）"
