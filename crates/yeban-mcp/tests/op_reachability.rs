@@ -219,7 +219,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// `commit_clip_drag`），MCP 工具面**没有**构造点（换轨暂无 MCP 工具；
 /// `yeban_edit_notes` 的 `move` 形态只平移起点）。工具面要覆盖它需另加 MCP
 /// 工具（不在本支范围）。
-const KNOWN_UNREACHABLE: [(&str, &str); 2] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 3] = [
     (
         "MoveTrack",
         "仅由 yeban-app 宿主构造（包头拖拽 + MoveSelectedTrackBy）；MCP 工具面无构造点",
@@ -227,6 +227,10 @@ const KNOWN_UNREACHABLE: [(&str, &str); 2] = [
     (
         "MoveClipPlacementToTrack",
         "仅由 yeban-app 宿主构造（编曲剪辑跨轨拖动松手 commit_clip_drag）；MCP 工具面无构造点",
+    ),
+    (
+        "SetClipPlacementFade",
+        "仅由 yeban-app 宿主构造（剪辑切分时收窄淡出，host.rs 切分臂）；MCP 工具面无独立 fade kind（placement.add 的 fadeInTicks/fadeOutTicks 只在创建时写入）",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在
@@ -721,23 +725,23 @@ fn the_argument_help_text_mentions_every_kind() {
     let files = sources();
     let tools = module_text(&files, "/tools.rs").expect("读得到 tools.rs");
 
-    // ⚠ **不许用 `tools.contains(kind)`（裸子串）**：`add` 是 `addTrack`／`addRoutingNode`
-    // 的**子串** ⇒ 那种检查会被**蒙过**（实测：`add` 是全文唯一不以 `` `X` `` 形式列举的
-    // kind，裸子串检查却报绿）。只认**带定界的两种形态**：`` `kind` `` 或 `"kind"`。
-    // ⚠ 带引号的那半边能安全排除子串误命中：`"add"` 的闭引号不会出现在 `"addTrack"` 里。
+    // 实参说明已改为指向 `items` 的 `oneOf` 分支（散文枚举已删）⇒ 本判据守
+    // 两件事：说明必须指明 oneOf 落点，且分支表必须逐个覆盖 `OP_KINDS`。
+    assert!(
+        tools.contains("oneOf"),
+        "`yeban_edit_notes` 的实参说明必须指明逐 kind 形状见 `items` 的 `oneOf` 分支"
+    );
+    let (branch_kinds, _) = schema_branch_kinds(&files);
+    let branches: BTreeSet<&str> = branch_kinds.iter().map(String::as_str).collect();
     let missing: Vec<&str> = OP_KINDS
         .iter()
         .copied()
-        .filter(|kind| {
-            let backticked = format!("`{kind}`");
-            let quoted = format!("\"{kind}\"");
-            !tools.contains(&backticked) && !tools.contains(&quoted)
-        })
+        .filter(|kind| !branches.contains(kind))
         .collect();
 
     assert!(
         missing.is_empty(),
-        "`yeban_edit_notes` 的实参说明漏列这些 kind（⭐ 说明是手抄清单，\
+        "`items` 的 oneOf 分支漏了这些 kind（⭐ 分支表是手写清单，\
          加/删 kind 时必须同步它）: {missing:?}"
     );
 }
@@ -777,29 +781,28 @@ fn the_argument_help_text_mentions_every_kind() {
 #[test]
 fn every_enumerated_kind_is_in_the_catalog() {
     let files = sources();
-    let tools = module_text(&files, "/tools.rs").expect("读得到 tools.rs");
 
-    let (enumerated, stopped_at) = enumeration_tokens(&tools);
+    let (enumerated, stopped_at) = schema_branch_kinds(&files);
     assert!(
         !enumerated.is_empty(),
-        "枚举段抽出了 0 个词 —— 起点 `` / `X` `` 的查找已失灵, ⛔ 不许静默通过"
+        "oneOf 分支抽出了 0 个 kind —— `ops_items` 的查找已失灵, ⛔ 不许静默通过"
     );
     assert!(
         enumerated.len() >= 20,
-        "枚举段只抽出 {} 个词 ⇒ 抽取规则已失灵（现读起点断在 {stopped_at:?}）",
+        "oneOf 分支只抽出 {} 个 kind ⇒ 抽取规则已失灵（现读断在 {stopped_at:?}）",
         enumerated.len()
     );
 
     let catalog: BTreeSet<&str> = OP_KINDS.iter().copied().collect();
     let unknown: Vec<&str> = enumerated
         .iter()
-        .copied()
+        .map(String::as_str)
         .filter(|token| !catalog.contains(token))
         .collect();
     assert!(
         unknown.is_empty(),
-        "`yeban_edit_notes` 的实参说明枚举里出现了**不在 `OP_KINDS` 里**的 kind: {unknown:?} \
-         ⇒ 要么把它加进 `OP_KINDS`（并实现它），要么从说明里删掉 \
+        "`items` 的 oneOf 分支里出现了**不在 `OP_KINDS` 里**的 kind: {unknown:?} \
+         ⇒ 要么把它加进 `OP_KINDS`（并实现它），要么从分支表里删掉 \
          (⛔ 不许把本判据放宽成单向)"
     );
 
@@ -822,13 +825,12 @@ fn every_enumerated_kind_is_in_the_catalog() {
 #[test]
 fn every_enumerated_kind_matches_the_shape_rule() {
     let files = sources();
-    let tools = module_text(&files, "/tools.rs").expect("读得到 tools.rs");
-    let (enumerated, _) = enumeration_tokens(&tools);
+    let (enumerated, _) = schema_branch_kinds(&files);
 
     let exempt: BTreeSet<&str> = SHAPE_RULE_EXEMPT_KINDS.iter().copied().collect();
     let violations: Vec<&str> = enumerated
         .iter()
-        .copied()
+        .map(String::as_str)
         .filter(|token| !exempt.contains(token) && !looks_like_kind(token))
         .collect();
     assert!(
@@ -856,66 +858,82 @@ fn looks_like_kind(token: &str) -> bool {
         && token.bytes().any(|byte| byte.is_ascii_uppercase())
 }
 
-/// 从 `tools.rs` 里抽 `yeban_edit_notes` 实参说明的**枚举段**。
+/// 从 `op_schema.rs` 的 `ops_items()` 里抽每个 `oneOf` 分支的 kind。
 ///
-/// 规则（机械、⛔ 不按"像不像 kind"筛）：先找 `操作列表 (NoteOp)`，再从那里找**第一个**
-/// `` / `X` `` 形状；此后**连续**吃同样的形状，直到形状断开为止。
+/// 实参说明已改为指向 `items` 的 `oneOf` 分支（散文枚举已删），因此
+/// agent 面对的枚举就是 schema 分支表本身。抽取规则（机械）：在
+/// `ops_items` 函数体里找行首 `op(`，取其第一个实参 —— 字符串字面直接
+/// 收，常量名（`ADD_CHORD_KIND` 等）按 `domain/notes.rs` 的常量表解析。
 ///
-/// 返回（抽到的词, 断开处的片段）—— 断开的片段是**读数**，⛔ 不让抽取器变黑箱。
-fn enumeration_tokens(tools: &str) -> (Vec<&str>, String) {
-    const HELP_HEADING: &str = "操作列表 (NoteOp)";
-    let Some(from) = tools.find(HELP_HEADING) else {
+/// 返回（抽到的 kind, 最后一个分支之后的片段）—— 后者是**读数**，
+/// ⛔ 不让抽取器变黑箱。
+fn schema_branch_kinds(files: &[(String, String)]) -> (Vec<String>, String) {
+    let Some(schema) = module_text(files, "/op_schema.rs") else {
         return (Vec::new(), String::new());
     };
-    let rest = &tools[from..];
-    let Some((first_start, _)) = first_enumerated_token(rest) else {
+    let schema = schema.replace("\r\n", "\n").replace('\r', "\n");
+    let Some(start) = schema.find("pub fn ops_items()") else {
         return (Vec::new(), String::new());
     };
+    let body = &schema[start..];
+    let end = body.find("\n}\n").unwrap_or(body.len());
+    let body = &body[..end];
 
-    let mut tokens = Vec::new();
-    let mut cursor = first_start;
-    while let Some((offset, token)) = first_enumerated_token(&rest[cursor..]) {
-        // 枚举项之间只允许空白 —— 出现别的字符说明枚举段已经结束。
-        let gap = &rest[cursor..cursor + offset];
-        if !gap.chars().all(char::is_whitespace) {
-            break;
+    // 常量表：`pub const X_KIND: &str = "literal";`（与 kinds_in_parse_one 同法）。
+    let mut constants: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(notes) = module_text(files, "/domain/notes.rs") {
+        for line in notes.lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("pub const ")
+                && let Some((name, tail)) = rest.split_once(':')
+                && let Some(value) = tail.split('"').nth(1)
+            {
+                constants.insert(name.trim().to_owned(), value.to_owned());
+            }
         }
-        tokens.push(token);
-        // 推进到**该项的闭反引号之后**：
-        // `/` ＋ 空白 ＋ `` ` `` ＋ token ＋ `` ` ``。
-        let after_open = cursor + offset + 1;
-        let ws = rest[after_open..]
-            .chars()
-            .take_while(|c| c.is_whitespace())
-            .count();
-        cursor = after_open + ws + 1 + token.len() + 1;
     }
-    let stopped_at: String = rest[cursor..].chars().take(40).collect();
-    (tokens, stopped_at)
-}
 
-/// 在 `text` 里找**第一个** `` / `X` `` 形状，返回（相对偏移, 词）。
-fn first_enumerated_token(text: &str) -> Option<(usize, &str)> {
-    let bytes = text.as_bytes();
+    let mut kinds = Vec::new();
+    let mut last_end = 0usize;
+    let bytes = body.as_bytes();
     let mut index = 0usize;
     while index < bytes.len() {
-        if bytes[index] == b'/' {
-            let mut probe = index + 1;
-            while probe < bytes.len() && (bytes[probe] == b' ' || bytes[probe] == b'\t') {
+        if bytes[index..].starts_with(b"op(")
+            && (index == 0
+                || !(bytes[index - 1] as char).is_ascii_alphanumeric() && bytes[index - 1] != b'_')
+        {
+            let mut probe = index + 3;
+            while probe < bytes.len() && (bytes[probe] as char).is_whitespace() {
                 probe += 1;
             }
-            if probe < bytes.len() && bytes[probe] == b'`' {
+            if probe < bytes.len() && bytes[probe] == b'"' {
                 let token_start = probe + 1;
-                let mut end = token_start;
-                while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
-                    end += 1;
+                let mut token_end = token_start;
+                while token_end < bytes.len() && bytes[token_end] != b'"' {
+                    token_end += 1;
                 }
-                if end > token_start && end < bytes.len() && bytes[end] == b'`' {
-                    return Some((index, &text[token_start..end]));
-                }
+                kinds.push(body[token_start..token_end].to_owned());
+                last_end = token_end;
+                index = token_end;
+                continue;
+            }
+            let ident_start = probe;
+            while probe < bytes.len()
+                && ((bytes[probe] as char).is_ascii_alphanumeric() || bytes[probe] == b'_')
+            {
+                probe += 1;
+            }
+            if probe > ident_start
+                && let Some(value) = constants.get(&body[ident_start..probe])
+            {
+                kinds.push(value.clone());
+                last_end = probe;
+                index = probe;
+                continue;
             }
         }
         index += 1;
     }
-    None
+    let stopped_at: String = body[last_end..].chars().take(40).collect();
+    (kinds, stopped_at)
 }

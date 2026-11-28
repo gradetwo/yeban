@@ -86,8 +86,8 @@ enum BoundStatus {
     Unbounded(&'static str),
 }
 
-/// 52 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
-const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 53] = [
+/// 55 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
+const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
     ("idempotencyKey", BoundStatus::Length(None, Some(256))),
     ("name", BoundStatus::Length(Some(1), None)),
     ("license", BoundStatus::Length(Some(1), None)),
@@ -109,6 +109,10 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 53] = [
     // 固定词表（`yeban_theory::factory_drum_style_ids`），查不到即 STYLE_NOT_FOUND。
     ("style", BoundStatus::WordList),
     ("format", BoundStatus::WordList),
+    // 内置样本名：固定词表（default/filled/empty + demo 别名），未知名字响亮拒绝。
+    ("sample", BoundStatus::WordList),
+    // 效果器分组 id：逐字取自 EFFECT_GROUPS 常量，未知分组响亮拒绝。
+    ("effectGroup", BoundStatus::WordList),
     (
         "timeSignature",
         BoundStatus::Parsed("N/D 形状（分子/分母各自有区间）"),
