@@ -33586,458 +33586,202 @@ pub const PITCH_NAMES: [&str; 16] = [
     "A3",
 ];
 
-/// 注册重构 UI(Aether) 组件树触发的新回调, 与 main 版接线层的旧回调并存。
+/// Aether 的**共享 UI-only 转发层**：15 个不依赖 `UndoPort` / 引擎 / 活投影的回调，
+/// 外加平台按键转发 `trigger-shortcut`。
+///
+/// 生产与无头测试都经 [`build_main_window_with_console_tab`] 调本函数，保证
+/// “按钮按下 → 旧接线真实回调”只有这一条路径。需要端口/引擎/视图上下文的 25 个
+/// 动作不在这里留壳，统一由 [`wire_aether_actions`] 在真实装配中注册。
 pub fn wire_aether_callbacks(ui: &MainWindow) {
+    // T-FIX-1021：这里只保留**无端口/无引擎依赖的共享转发器**，
+    // 生产与无头装配都经 `build_main_window_with_console_tab` 走同一条函数。
+    // 被 `wire_aether_actions` 真实实现接管的模型动作不再在这里留壳。
     let weak = ui.as_weak();
 
-    // 1. 无重载热切换音频 Buffer
-    ui.on_hot_swap_buffer_size({
-        let weak = weak.clone();
-        move |samples| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_buffer_samples(samples);
-                let cpu_load = match samples {
-                    64 => 24,
-                    128 => 14,
-                    512 => 8,
-                    _ => 4,
-                };
-                ui.set_dsp_cpu_percent(cpu_load);
-                update_toast(
-                    &ui,
-                    format!(
-                        "[音频] 已无损热切换 Buffer 为 {} smp (0ms 即时生效，无需重载插件)",
-                        samples
-                    ),
-                );
-            }
-        }
-    });
-
-    // 2. 键盘快捷键分发（**已迁移，⛔ 不要在这里再加**）
-    //
-    // 这里曾给 ui.on_trigger_shortcut 赋一个「空格/r/c/m/1-4/b 白名单」处理器；
-    // 但 wire_aether_actions（main.rs 装配期后调用）会再赋值一次 —— Slint 后写覆盖
-    // 前写 ⇒ 白名单从未执行（死代码）。键盘统一由 wire_aether_actions →
-    // invoke_key_action → input.rs 解析表处理（ADR-0074）。删除死代码，不改行为。
-
-    ui.on_toggle_play({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                let playing = !ui.get_is_playing();
-                ui.set_is_playing(playing);
-                update_toast(
-                    &ui,
-                    if playing {
-                        "[走带] 走带与 60FPS 频谱遥测已启动"
-                    } else {
-                        "[走带] 走带已停止"
-                    },
-                );
-            }
-        }
-    });
-
-    ui.on_toggle_record({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                let rec = !ui.get_is_recording();
-                ui.set_is_recording(rec);
-                update_toast(
-                    &ui,
-                    if rec {
-                        "[录音] 录音与回溯捕获已激活"
-                    } else {
-                        "[录音] 录音已关闭"
-                    },
-                );
-            }
-        }
-    });
-
-    ui.on_revert_to_last_commit({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                update_toast(&ui, "[版本] 已回滚至上一提交快照");
-            }
-        }
-    });
-
-    // T-FIX-425 (route b): no `on_run_acoustic_diagnosis` registration here.
-    // There is no acoustic analysis in the repo, so this callback must not
-    // show any completion toast; the trace-only registration in
-    // `main::wire_callbacks` remains the sole handler. Do not re-add a
-    // success toast without a real analyser behind it.
-    ui.on_export_diagnostics({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                update_toast(&ui, "[诊断] 诊断包已成功导出");
-            }
-        }
-    });
-
-    // 3. 走带按钮接线
+    // ---- 走带 ----
     ui.on_transport_toggle_play({
-        let weak = weak.clone();
+        let w = weak.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
-                let playing = !ui.get_is_playing();
-                ui.set_is_playing(playing);
-                update_toast(
-                    &ui,
-                    if playing {
-                        "[走带] 走带与 60FPS 频谱遥测已启动"
-                    } else {
-                        "[走带] 走带已停止"
-                    },
-                );
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_toggle_play();
             }
         }
     });
 
     ui.on_transport_toggle_rec({
-        let weak = weak.clone();
+        let w = weak.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
-                let rec = !ui.get_is_recording();
-                ui.set_is_recording(rec);
-                update_toast(
-                    &ui,
-                    if rec {
-                        "[录音] 录音与回溯捕获已激活"
-                    } else {
-                        "[录音] 录音已关闭"
-                    },
-                );
-            }
-        }
-    });
-
-    ui.on_transport_toggle_loop({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                let loop_on = !ui.get_is_looping();
-                ui.set_is_looping(loop_on);
-                update_toast(
-                    &ui,
-                    if loop_on {
-                        "[循环] 循环已开启"
-                    } else {
-                        "[循环] 循环已关闭"
-                    },
-                );
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_toggle_record();
             }
         }
     });
 
     ui.on_transport_rewind({
-        let weak = weak.clone();
+        let w = weak.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
-                apply_transport(&ui, yeban_engine::transport::TransportReading::cold());
-                ui.set_timecode_text("001.01.000".into());
-                update_toast(&ui, "[走带] 播放头已归零至 001.01.000");
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_stop();
             }
         }
     });
 
     ui.on_transport_set_bpm({
-        let weak = weak.clone();
-        move |bpm| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_bpm_val(bpm);
-                update_toast(&ui, format!("[速度] 工程速度已同步为 {} BPM", bpm));
+        let w = weak.clone();
+        move |bpm: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_bpm_commit(format!("{bpm}.00").into());
             }
         }
     });
 
-    ui.on_transport_set_scale({
-        let weak = weak.clone();
-        move |scale| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_scale_text(scale.clone());
-                update_toast(&ui, format!("[调式] 全局调式已锁定为: {}", scale));
+    ui.on_transport_toggle_loop({
+        let w = weak.clone();
+        move || {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_key_action("c".into(), false, false, false, false);
             }
         }
     });
 
-    // 4. 工具切换
-    ui.on_edit_tool_selected({
-        let weak = weak.clone();
-        move |tool| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_active_tool_name(tool.clone());
-                update_toast(&ui, format!("[工具] 当前编辑工具已切换为: {}", tool));
-            }
-        }
-    });
+    // 平台按键的转发（`trigger-shortcut` → `key-action`）。
+    wire_trigger_shortcut(ui);
 
-    // 5. 轨道选择与状态切换
-    ui.on_track_selected({
-        let weak = weak.clone();
-        move |id| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_selected_track_index(id);
-            }
-        }
-    });
-
+    // ---- 轨道 ----
     ui.on_track_toggle_mute({
-        let weak = weak.clone();
-        move |id| {
-            if let Some(ui) = weak.upgrade() {
-                let tracks = ui.get_tracks();
-                let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                    .filter_map(|i| tracks.row_data(i))
-                    .collect();
-                if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                    t.muted = !t.muted;
-                    let msg = format!(
-                        "轨道 [{}] 静音: {}",
-                        t.name,
-                        if t.muted { "开启" } else { "关闭" }
-                    );
-                    update_toast(&ui, msg);
-                }
-                ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+        let w = weak.clone();
+        move |id: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_mixer_mute_toggle(id - 1);
             }
         }
     });
 
     ui.on_track_toggle_solo({
-        let weak = weak.clone();
-        move |id| {
-            if let Some(ui) = weak.upgrade() {
-                let tracks = ui.get_tracks();
-                let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                    .filter_map(|i| tracks.row_data(i))
-                    .collect();
-                if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                    t.soloed = !t.soloed;
-                    let msg = format!(
-                        "轨道 [{}] 独奏: {}",
-                        t.name,
-                        if t.soloed { "开启" } else { "关闭" }
-                    );
-                    update_toast(&ui, msg);
-                }
-                ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+        let w = weak.clone();
+        move |id: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_mixer_solo_toggle(id - 1);
             }
         }
     });
 
     ui.on_track_toggle_arm({
-        let weak = weak.clone();
-        move |id| {
-            if let Some(ui) = weak.upgrade() {
-                let tracks = ui.get_tracks();
-                let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                    .filter_map(|i| tracks.row_data(i))
-                    .collect();
-                if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                    t.armed = !t.armed;
-                    let msg = format!(
-                        "轨道 [{}] 录音准备: {}",
-                        t.name,
-                        if t.armed { "开启" } else { "关闭" }
-                    );
-                    update_toast(&ui, msg);
-                }
-                ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+        let w = weak.clone();
+        move |id: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_track_arm_toggle(id - 1);
             }
         }
     });
 
-    ui.on_track_volume_changed({
-        let weak = weak.clone();
-        move |id, vol| {
-            if let Some(ui) = weak.upgrade() {
-                let tracks = ui.get_tracks();
-                let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                    .filter_map(|i| tracks.row_data(i))
-                    .collect();
-                if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                    t.volume_db = vol;
-                }
-                ui.set_tracks(ModelRc::new(VecModel::from(vec)));
-            }
-        }
-    });
-
-    // ⭐ T-FIX-923：主入口「添加新轨道」不得只造一条 UI 通道条 —— 这里原先是
-    // 一段 UI-only 的演示数据写入（工程轨数一位不动），在无 `wire_aether_actions`
-    // 的执行面（活窗口 / MCP）会成为**最后写者**，于是出现「界面 1 条 / 工程 0 条」。
-    // 统一转交 `track-create-midi`（`wire_track_strip` 的唯一建轨入口），与
-    // `wire_aether_actions` 的转发形态逐字一致；建轨被拒时那里有可见回执。
     ui.on_track_add_requested({
-        let weak = weak.clone();
+        let w = weak.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
+            if let Some(ui) = w.upgrade() {
                 ui.invoke_track_create_midi();
             }
         }
     });
 
+    ui.on_track_selected({
+        let w = weak.clone();
+        move |id: i32| {
+            if let Some(ui) = w.upgrade() {
+                ui.set_selected_track_index(id);
+                ui.invoke_track_select(id - 1);
+            }
+        }
+    });
+
+    // ---- 工具 / 卷帘选择 ----
+    ui.on_edit_tool_selected({
+        let w = weak.clone();
+        move |tool| {
+            if let Some(ui) = w.upgrade() {
+                let digit = match tool.as_str() {
+                    "pointer" => 1,
+                    "draw" | "pencil" => 2,
+                    "split" | "knife" => 3,
+                    "range" | "velocity" => 4,
+                    "erase" | "eraser" => 5,
+                    _ => 1,
+                };
+                ui.invoke_tool_selected(digit);
+            }
+        }
+    });
+
+    ui.on_piano_note_select({
+        let w = weak.clone();
+        move |id| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let count = ui.get_note_ulids().row_count();
+            let selected: Vec<bool> = (1..=count).map(|n| n as i32 == id).collect();
+            let hits = selected.iter().filter(|v| **v).count();
+            ui.set_note_selected(ModelRc::new(VecModel::from(selected)));
+            ui.set_selected_note_count(hits as i32);
+        }
+    });
+
+    // ---- 场景 / 资源栏 / 缓冲 ----
     ui.on_scene_trigger({
-        let weak = weak.clone();
-        move |scene_idx| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_is_playing(true);
-                ui.set_toast_message(
-                    format!("[播放] 已同步触发 Scene {} 整行 Clip 矩阵", scene_idx + 1).into(),
-                );
+        let w = weak.clone();
+        move |index| {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_scene_launch(index);
             }
         }
     });
 
-    // 7. 和弦试听
-    ui.on_chord_audition({
-        let weak = weak.clone();
-        move |chord| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message(format!("[和弦] 正在试听全局和弦轨: {}", chord).into());
-            }
-        }
-    });
-
-    // 8. 音色库挂载
     ui.on_browser_item_load({
-        let weak = weak.clone();
-        move |item_name| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message(format!("[设备] 已将 [{}] 挂载至设备机架", item_name).into());
-            }
-        }
-    });
-
-    // 10. 归一化高度
-    ui.on_normalize_track_heights({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message("[轨道] 已一键归一化所有轨道高度".into());
-            }
-        }
-    });
-
-    // 11. 命令面板
-    //
-    // ⛔ 这里**不再注册** `on_command_execute`：真分派在文件后段（`wire_aether_actions`
-    // 的「命令面板 / 顶部菜单栏」段）。Slint 重复注册时后注册覆盖前者，旧的那条
-    // 只写一句「[命令] 已执行命令: X」的 toast，属于**被覆盖的死代码**；留着会让人
-    // 以为菜单命令只弹 toast、不干真事。
-
-    // 12. 设备参数变更
-    ui.on_device_param_changed({
-        let weak = weak.clone();
-        move |dev, param, val| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message(
-                    format!("[参数] {} 参数 {} 调整为: {:.1}", dev, param, val).into(),
-                );
-            }
-        }
-    });
-
-    // 13. 传统钢琴卷帘与音符交互接线
-
-    ui.on_piano_step_toggle({
-        let weak = weak.clone();
-        move |row, step| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message(
-                    format!("[卷帘] 切换钢琴卷帘音高行 {} 第 {} 步", row, step + 1).into(),
-                );
-            }
-        }
-    });
-
-    ui.on_piano_key_audition({
-        let weak = weak.clone();
-        move |pitch_name, row| {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast_message(
-                    format!("[卷帘] 琴键试听: {} (行 {})", pitch_name, row).into(),
-                );
-            }
-        }
-    });
-
-    ui.on_track_pan_changed({
-        let weak = weak.clone();
-        move |id, pan| {
-            let Some(ui) = weak.upgrade() else {
+        let w = weak.clone();
+        move |name| {
+            let Some(ui) = w.upgrade() else {
                 return;
             };
-            let clamped = pan.clamp(-1.0, 1.0);
-            let pan_label = crate::bridge::pan_display(pan_millis_of(clamped));
-            let tracks = ui.get_tracks();
-            let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                .filter_map(|i| tracks.row_data(i))
-                .collect();
-            if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                t.pan = pan_label.clone().into();
+            ui.set_sidebar_search(name.clone());
+            ui.invoke_sidebar_search_changed(name.clone());
+            let lower = name.as_str().to_ascii_lowercase();
+            let track_id = ui.get_selected_track_index().max(1);
+            if lower.contains("pro-q") || lower.contains("eq") || name.as_str().contains("均衡") {
+                ui.invoke_track_instrument_change(track_id, "fx:eq".into());
+            } else if lower.contains("reverb")
+                || lower.contains("verb")
+                || name.as_str().contains("混响")
+            {
+                ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
+            } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass")
+            {
+                ui.invoke_track_instrument_change(track_id, "synth:bass".into());
+            } else if lower.contains("granulator")
+                || lower.contains("wavetable")
+                || lower.contains("synth")
+            {
+                ui.invoke_track_instrument_change(track_id, "synth:hollow".into());
+            } else if lower.ends_with(".sfz") {
+                ui.invoke_track_instrument_change(
+                    track_id,
+                    format!("sfz:{}", name.as_str()).into(),
+                );
             }
-            ui.set_tracks(ModelRc::new(VecModel::from(vec)));
-            preview_track_pan(&ui, id - 1, clamped);
-            ui.set_status_selection(format!("轨道 #{} 声像: {}", id, pan_label).into());
         }
     });
 
-    ui.on_track_instrument_change({
-        let weak = weak.clone();
-        move |id, inst| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let label = instrument_display_label(inst.as_str());
-            let is_fx = inst.starts_with("fx:");
-            let tracks = ui.get_tracks();
-            let mut vec: Vec<TrackData> = (0..tracks.row_count())
-                .filter_map(|i| tracks.row_data(i))
-                .collect();
-            if let Some(t) = vec.iter_mut().find(|t| t.id == id) {
-                if is_fx && !t.insert1.is_empty() {
-                    if t.insert2.is_empty() {
-                        t.insert2 = label.clone().into();
-                    } else {
-                        t.insert3 = label.clone().into();
-                    }
-                } else {
-                    t.insert1 = label.clone().into();
-                }
-            }
-            ui.set_tracks(ModelRc::new(VecModel::from(vec)));
-            update_toast(&ui, format!("[音色/效果] 轨道 #{id} 预览切换: {label}"));
-        }
-    });
-
-    ui.on_control_room_toggle_dim({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                update_control_room_status(&ui, "DIM");
-            }
-        }
-    });
-    ui.on_control_room_toggle_mono({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                update_control_room_status(&ui, "MONO");
-            }
-        }
-    });
-    ui.on_control_room_toggle_side({
-        let weak = weak.clone();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                update_control_room_status(&ui, "SIDE");
+    ui.on_hot_swap_buffer_size({
+        let w = weak.clone();
+        move |samples| {
+            if let Some(ui) = w.upgrade() {
+                ui.set_buffer_samples(samples);
+                let cpu = match samples {
+                    64 => 24,
+                    128 => 14,
+                    512 => 8,
+                    _ => 4,
+                };
+                ui.set_dsp_cpu_percent(cpu);
             }
         }
     });
@@ -35798,58 +35542,9 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_meter_over_clear(ui);
 }
 
-/// 生产桥接层: 把**全部 33 个新 UI 独有回调**注册到真实 handler。
-///
-/// 落点分三类, ⛔ 没有一个是 toast / 静默:
-/// * `fwd`  转发到 main.rs 已接线的旧回调(真实引擎 / 域逻辑);
-/// * `Op`   经 [`UndoPort::commit_ops`] 提交真实领域操作并 [`refresh_undo_window`] 重投影;
-/// * `view` 写 `MainWindow` 的真实视图态属性(被新组件树绑定消费) 或真实引擎读数。
-///
-/// ## 33 个回调的机械清单(逐个可在 `tests/aether_callback_matrix.rs` 活窗口验证)
-///
-/// | # | 回调 | 类别 | 真实落点 |
-/// |---|---|---|---|
-/// | 1 | `transport-toggle-play` | fwd | `invoke_toggle_play` -> EngineHost::toggle_play |
-/// | 2 | `transport-toggle-rec` | fwd | `invoke_toggle_record` |
-/// | 3 | `transport-toggle-loop` | fwd | `invoke_key_action("c")` -> ToggleCycle |
-/// | 4 | `transport-rewind` | fwd | `invoke_stop` -> stop_and_rewind |
-/// | 5 | `transport-set-bpm` | fwd | `invoke_bpm_commit` -> Op::SetTempo |
-/// | 6 | `transport-set-scale` | Op+view | `Op::SetKeySignature` + `scale-text` |
-/// | 7 | `trigger-shortcut` | fwd | `invoke_key_action`(含修饰位) |
-/// | 8 | `track-selected` | fwd+view | `invoke_track_select` + `selected-track-index` |
-/// | 9 | `track-toggle-mute` | fwd | `invoke_mixer_mute_toggle` -> Op::SetTrackMute |
-/// | 10 | `track-toggle-solo` | fwd | `invoke_mixer_solo_toggle` -> Op::SetTrackSolo |
-/// | 11 | `track-toggle-arm` | fwd | `invoke_track_arm_toggle` |
-/// | 12 | `track-volume-changed` | Op | `Op::SetParam(TrackVolume)` |
-/// | 13 | `track-add-requested` | fwd | `invoke_track_create_midi` -> Op::AddTrack |
-/// | 14 | `edit-tool-selected` | fwd | `invoke_tool_selected` |
-/// | 15 | `command-execute` | fwd | 分派到保存/打开/导出/撤销等旧回调 |
-/// | 16 | `piano-note-create` | Op | `Op::AddNote` |
-/// | 17 | `piano-note-delete` | Op | `Op::DeleteNote`(自带 previous_note) |
-/// | 18 | `piano-note-velocity` | Op | `Op::ModifyNoteVelocity` |
-/// | 19 | `piano-note-split` | Op | `Op::SetNoteTiming` + `Op::AddNote` |
-/// | 20 | `piano-note-select` | view | `note-selected` + `selected-note-count` |
-/// | 21 | `piano-step-toggle` | Op | 有则 `Op::DeleteNote`, 无则 `Op::AddNote` |
-/// | 22 | `device-param-changed` | Op | `Op::SetParam(DeviceParam)` |
-/// | 23 | `scene-trigger` | fwd | `invoke_scene_launch` -> Op::SetScene + 引擎 tempo |
-/// | 24 | `clip-trigger` | fwd | 活投影解析 placement ULID -> `invoke_clip_select` |
-/// | 25 | `chord-audition` | engine | `EngineHost::send_engine_events`(3 音 NoteOn/Off) + module-status 回执 |
-/// | 26 | `piano-key-audition` | engine | `send_engine_events`(单音) + 回执 |
-/// | 27 | `browser-item-load` | fwd+view | `sidebar-search` + `invoke_sidebar_search_changed` |
-/// | 28 | `dock-tab-selected` | view | `console-tab`(F7/F8/F9 同一读数) |
-/// | 29 | `zone-toggle` | view | `status-selection`(汇总四个 show-* 开关) |
-/// | 30 | `monitor-switch` | engine+view | `EngineHost::device_name()` -> `status-selection` |
-/// | 31 | `hot-swap-buffer-size` | view | `buffer-samples` + `dsp-cpu-percent` |
-/// | 32 | `normalize-track-heights` | view+Op | `track-height-percent` + 清覆盖 + `apply_view` |
-/// | 33 | `open-cmd-palette` | view | `show-cmd-palette` |
-///
-/// `engine` 与 `view` 由生产装配(`main.rs`)与活窗口判据传同一个句柄; 试听/监听
-/// 走真实引擎事件与设备读数, 编辑一律走 [`UndoPort`] 而不是直接改 UI 数组。
-///
-/// 换工程后必须再调一次本函数接管的这一层：`main.rs` 的 `after` 闭包会重跑
-/// [`crate::host::wire_view_callbacks`] 等旧回调，而 Slint 的 `on_*` 是覆盖语义。
-/// 旧回调里同名的那批（轨道 MUTE/SOLO/ARM、控制室 DIM/MONO/SIDE、走带等）是
-/// UI-only 版本，只重跑旧回调会把启动时这里接好的真实 handler 静默擦掉。
+/// 换工程后的重装入口：先重绑混音写入面，再用 [`wire_aether_actions`] 接回
+/// 需要新 `UndoPort` / 引擎 / 投影的动作。共享 UI-only 转发层不在这里重装，
+/// 它由窗口构建函数安装一次，后续 `wire_*` 不会覆盖同名回调。
 pub fn rewire_aether_actions_after_project_switch(
     ui: &MainWindow,
     port: Rc<UndoPort>,
@@ -35862,8 +35557,21 @@ pub fn rewire_aether_actions_after_project_switch(
     wire_aether_actions(ui, port, engine, view);
 }
 
-/// 生产窗口最后一道回调层：用 `on_*` 覆盖语义把新 UI 独有回调接到真实
-/// handler / 引擎 / Op。启动装配与换工程后的重装都必须以本函数收尾。
+/// 生产与无头共用的 **Aether 上下文动作层**：把 25 个需要 `UndoPort` /
+/// 引擎 / 活投影的回调注册到真实 handler。
+///
+/// 落点分三类，⛔ 没有一个是 toast / 静默：
+/// * `fwd`  转发到已接线的旧回调或真实 UI 回调；
+/// * `Op`   经 [`UndoPort`] 提交真实领域操作并重投影；
+/// * `engine/view` 走真实引擎事件、设备读数或视图投影。
+///
+/// 共享的 15 个 UI-only 转发器与 `trigger-shortcut` 已在
+/// [`wire_aether_callbacks`] 由 `build_main_window_with_console_tab` 安装；
+/// 本函数不再重复注册它们，避免同一 MainWindow 回调出现第二个注册者。
+///
+/// 生产由 `main.rs` 最后调用；无头在 `options.undo` 为 `Some` 时由
+/// `live_surface` 以同一组句柄调用，未接撤销端口时不注册这些动作，
+/// 而不是退回假成功壳回调。
 pub fn wire_aether_actions(
     ui: &MainWindow,
     port: Rc<UndoPort>,
@@ -35872,93 +35580,7 @@ pub fn wire_aether_actions(
 ) {
     let weak = ui.as_weak();
 
-    // ---- 走带 ----
-    ui.on_transport_toggle_play({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_toggle_play();
-            }
-        }
-    });
-    ui.on_transport_toggle_rec({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_toggle_record();
-            }
-        }
-    });
-    ui.on_transport_rewind({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_stop();
-            }
-        }
-    });
-    ui.on_transport_set_bpm({
-        let w = weak.clone();
-        move |bpm: i32| {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_bpm_commit(format!("{bpm}.00").into());
-            }
-        }
-    });
-    // `c` = Action::ToggleCycle(input.rs:1502), 与键盘同一条链。
-    ui.on_transport_toggle_loop({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_key_action("c".into(), false, false, false, false);
-            }
-        }
-    });
-    // 平台按键的转发（`trigger-shortcut` → `key-action`）：见 `wire_trigger_shortcut`。
-    wire_trigger_shortcut(ui);
-
     // ---- 轨道 / 混音 (新 UI 传 1-based TrackData.id, 旧回调要 0-based 索引) ----
-    ui.on_track_toggle_mute({
-        let w = weak.clone();
-        move |id: i32| {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_mixer_mute_toggle(id - 1);
-            }
-        }
-    });
-    ui.on_track_toggle_solo({
-        let w = weak.clone();
-        move |id: i32| {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_mixer_solo_toggle(id - 1);
-            }
-        }
-    });
-    ui.on_track_toggle_arm({
-        let w = weak.clone();
-        move |id: i32| {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_track_arm_toggle(id - 1);
-            }
-        }
-    });
-    ui.on_track_add_requested({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_track_create_midi();
-            }
-        }
-    });
-    ui.on_track_selected({
-        let w = weak.clone();
-        move |id: i32| {
-            if let Some(ui) = w.upgrade() {
-                ui.set_selected_track_index(id);
-                ui.invoke_track_select(id - 1);
-            }
-        }
-    });
     // 推子: 没有同义旧回调, 直接提交 Op::SetParam(TrackVolume), 与 wire_mixer_edit
     // 的松手提交同一条模型路径(ADR-0005: 一次手势 = 一步可撤销编辑)。
     ui.on_track_volume_changed({
@@ -36267,24 +35889,6 @@ pub fn wire_aether_actions(
         }
     });
 
-    // ---- 工具矩阵 (新 UI 用字符串工具名, 旧回调要数字档位) ----
-    ui.on_edit_tool_selected({
-        let w = weak.clone();
-        move |tool| {
-            if let Some(ui) = w.upgrade() {
-                let digit = match tool.as_str() {
-                    "pointer" => 1,
-                    "draw" | "pencil" => 2,
-                    "split" | "knife" => 3,
-                    "range" | "velocity" => 4,
-                    "erase" | "eraser" => 5,
-                    _ => 1,
-                };
-                ui.invoke_tool_selected(digit);
-            }
-        }
-    });
-
     // ---- 命令面板 / 顶部菜单栏: 把命令 ID 分派到已接线的真实回调 ----
     ui.on_command_execute({
         let w = weak.clone();
@@ -36487,14 +36091,6 @@ pub fn wire_aether_actions(
     });
 
     // 回滚按钮 -> 撤销一步(与 Cmd+Z 同一个 UndoPort)。
-    ui.on_revert_to_last_commit({
-        let w = weak.clone();
-        move || {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_undo_step();
-            }
-        }
-    });
 
     // =====================================================================
     // 其余 18 个新 UI 独有回调 —— 全部落到真实属性 / 真实 Op / 真实引擎事件,
@@ -36675,19 +36271,6 @@ pub fn wire_aether_actions(
     });
 
     // ⑥ piano-note-select: 写 note-selected 数组 + selected-note-count(卷帘真实消费)。
-    ui.on_piano_note_select({
-        let w = weak.clone();
-        move |id| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
-            let count = ui.get_note_ulids().row_count();
-            let selected: Vec<bool> = (1..=count).map(|n| n as i32 == id).collect();
-            let hits = selected.iter().filter(|v| **v).count();
-            ui.set_note_selected(ModelRc::new(VecModel::from(selected)));
-            ui.set_selected_note_count(hits as i32);
-        }
-    });
 
     // ⑦ piano-step-toggle: step sequencer 格子 -> 有则删、无则自动建轨/片段/乐器并插音符。
     ui.on_piano_step_toggle({
@@ -36815,14 +36398,6 @@ pub fn wire_aether_actions(
     });
 
     // ⑧ scene-trigger: 转发到 wire_scene_launch 的真实入口(提交 Op::SetScene + 引擎 tempo)。
-    ui.on_scene_trigger({
-        let w = weak.clone();
-        move |index| {
-            if let Some(ui) = w.upgrade() {
-                ui.invoke_scene_launch(index);
-            }
-        }
-    });
 
     // ⑨ clip-trigger: 按 (track_id, clip_idx) 从活投影解析该轨片段，再转发
     // `wire_clip_scope` 的真实选中入口。轨道身份来自 UI，不能丢。
@@ -37049,39 +36624,6 @@ pub fn wire_aether_actions(
     });
 
     // ⑫ browser-item-load: 写 sidebar-search + 走 wire_sidebar_contents 过滤投影, 并按条目分派加载。
-    ui.on_browser_item_load({
-        let w = weak.clone();
-        move |name| {
-            let Some(ui) = w.upgrade() else {
-                return;
-            };
-            ui.set_sidebar_search(name.clone());
-            ui.invoke_sidebar_search_changed(name.clone());
-            let lower = name.as_str().to_ascii_lowercase();
-            let track_id = ui.get_selected_track_index().max(1);
-            if lower.contains("pro-q") || lower.contains("eq") || name.as_str().contains("均衡") {
-                ui.invoke_track_instrument_change(track_id, "fx:eq".into());
-            } else if lower.contains("reverb")
-                || lower.contains("verb")
-                || name.as_str().contains("混响")
-            {
-                ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
-            } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass")
-            {
-                ui.invoke_track_instrument_change(track_id, "synth:bass".into());
-            } else if lower.contains("granulator")
-                || lower.contains("wavetable")
-                || lower.contains("synth")
-            {
-                ui.invoke_track_instrument_change(track_id, "synth:hollow".into());
-            } else if lower.ends_with(".sfz") {
-                ui.invoke_track_instrument_change(
-                    track_id,
-                    format!("sfz:{}", name.as_str()).into(),
-                );
-            }
-        }
-    });
 
     // ⑬ dock-tab-selected: 写 console-tab(旧控制台与快捷键 F7/F8/F9 的同一读数)。
     // 映射与 app.slint `apply-dock-tab` / `scene::CONSOLE_TABS` 同序:
@@ -37159,21 +36701,6 @@ pub fn wire_aether_actions(
     });
 
     // ⑯ hot-swap-buffer-size: 写 buffer-samples(走带条消费) + dsp-cpu-percent 真实换算。
-    ui.on_hot_swap_buffer_size({
-        let w = weak.clone();
-        move |samples| {
-            if let Some(ui) = w.upgrade() {
-                ui.set_buffer_samples(samples);
-                let cpu = match samples {
-                    64 => 24,
-                    128 => 14,
-                    512 => 8,
-                    _ => 4,
-                };
-                ui.set_dsp_cpu_percent(cpu);
-            }
-        }
-    });
 
     // ⑰ normalize-track-heights: 复位 track-height-percent + 清覆盖 + 重投影。
     ui.on_normalize_track_heights({
