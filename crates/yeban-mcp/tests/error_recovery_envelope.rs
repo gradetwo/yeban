@@ -929,3 +929,101 @@ fn create_requires_add_ops_next_step_expands_add_notes() {
     assert_eq!(ops.len(), 2, "两条音符应展开为两条 add: {data}");
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
+
+/// ⭐ T-FIX-1110：`durationTicks:0` 的模型错误（ZeroDuration）到 MCP 错误信封的映射。
+///
+/// 旧行为（红）：`from_model("音符校验", ZeroDuration)` 拼出中英混杂 message
+/// `"音符校验: duration must be non-zero"`；data 只有 `{"model":"ZeroDuration"}`；
+/// recovery 对 `OUT_OF_RANGE` 从缺失 min/max 生成 `{"min":null,"max":null}`、
+/// 且无 field。本判据钉住四件事：点名 field、message 语言一致可读、expected
+/// 明确非零约束（min≥1）、⛔ 不得出现 `{min:null,max:null}`。
+#[test]
+fn zero_duration_names_field_and_carries_a_minimum_one_constraint() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (track_id, clip_id) = ids(&dispatcher);
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":0}}],
+        }),
+    );
+    let error = &value["error"];
+    assert_eq!(value["status"], "error", "零时值必须拒绝: {value}");
+
+    // ① 点名 field（durationTicks），定位到出错的载荷位置。
+    let field = error["data"]["field"]
+        .as_str()
+        .or_else(|| error["data"]["path"].as_str());
+    assert_eq!(
+        field,
+        Some("durationTicks"),
+        "零时值错误必须点名 field=durationTicks: {error}"
+    );
+
+    // ② message 语言一致且可读：不含模型层的英文片段，含中文约束描述。
+    let message = error["message"].as_str().expect("message");
+    assert!(
+        !message.contains("duration must be non-zero"),
+        "message 不得是英文片段: {message}"
+    );
+    assert!(
+        message.contains("时值") || message.contains("durationTicks"),
+        "message 须可读地点名时值: {message}"
+    );
+
+    // ③ expected 明确最小值 1（或等价非零约束）。
+    let expected = &error["data"]["expected"];
+    assert!(
+        expected.get("min").and_then(Value::as_u64) == Some(1)
+            || expected
+                .as_str()
+                .is_some_and(|s| s.contains("1") || s.contains("非零")),
+        "expected 须明确最小 1 / 非零约束: {expected}"
+    );
+
+    // ④ ⛔ 不得出现 {min:null,max:null}。
+    assert!(
+        !(expected.get("min").is_some_and(Value::is_null)
+            && expected.get("max").is_some_and(Value::is_null)),
+        "不得出现 {{min:null,max:null}}: {expected}"
+    );
+}
+
+/// ⭐ T-FIX-1110 相邻路：`durationTicks` 为负数 / 非整数时错误可读且点名字段。
+/// 这两条走 JSON schema 类型校验（INVALID_PARAMETER_RANGE），message 已点名
+/// `durationTicks`；本判据钉住它们不回归成中英混杂或空 expected。
+#[test]
+fn negative_and_fractional_duration_ticks_report_readable_field_errors() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (track_id, clip_id) = ids(&dispatcher);
+    for bad in [json!(-1), json!(1.5)] {
+        let value = call(
+            &mut dispatcher,
+            &auth,
+            "yeban_edit_notes",
+            json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "ops": [{"kind":"add","note":{"startTick":0,"pitch":60,"durationTicks":bad}}],
+            }),
+        );
+        assert_eq!(value["status"], "error", "非法时值必须拒绝: {value}");
+        let message = value["error"]["message"].as_str().expect("message");
+        assert!(
+            message.contains("durationTicks"),
+            "相邻路 message 须点名 durationTicks: {message}"
+        );
+        assert!(
+            !message.contains("duration must be non-zero"),
+            "相邻路不得冒出模型英文片段: {message}"
+        );
+    }
+}

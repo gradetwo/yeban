@@ -245,6 +245,27 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
 /// [`ModelError`] → [`Fault`]（领域失败）。
 #[must_use]
 pub fn from_model(context: &str, error: &ModelError) -> Fault {
+    // `ZeroDuration` 是"时值非零"这一语义约束，不是普通的数值越界。
+    // 若走通用分支：`{error}` 是模型层英文片段（"...duration must be non-zero"），
+    // 与中文 `context` 拼出中英混杂 message；data 里又没有 min/max，recovery 的
+    // `expected_for("OUT_OF_RANGE")` 会退化成 `{min:null,max:null}` 且不点名字段。
+    // 这里在"模型错误 → MCP 错误信封"的映射层一次性补齐：语言一致的 message、
+    // field/received 定位、明确下界 min=1。`enrich_tool_value` 用 `entry().or_insert`
+    // 合并，故 data 里已有的 expected/field 不会被通用逻辑覆盖。
+    // `ZeroDuration` 唯一关联的载荷字段就是 durationTicks，故字段名在此固定。
+    if matches!(error, ModelError::ZeroDuration) {
+        return Fault::domain_with_data(
+            code_for_model(error),
+            format!("{context}: 时值（durationTicks）必须至少为 1 tick，不能为 0"),
+            serde_json::json!({
+                "model": format!("{error:?}"),
+                "field": "durationTicks",
+                "received": 0,
+                "min": 1,
+                "expected": { "min": 1 },
+            }),
+        );
+    }
     Fault::domain_with_data(
         code_for_model(error),
         format!("{context}: {error}"),

@@ -495,9 +495,17 @@ fn expected_for(
         "STYLE_NOT_FOUND" => Some(Value::from("one of accepted stylePreset values")),
         "NO_ACTIVE_PROJECT" => Some(Value::from("an opened project")),
         "OUT_OF_RANGE" => {
-            let min = data.get("min").cloned().unwrap_or(Value::Null);
-            let max = data.get("max").cloned().unwrap_or(Value::Null);
-            Some(json!({"min": min, "max": max}))
+            // ⛔ 不得产出 `{min:null,max:null}`：这种"空区间"既不指明下界也不指明
+            // 上界，对调用方毫无可操作性。只有实际给出 min/max 之一时才构造区间
+            // 对象；两者都缺失时退化为可读的字符串约束描述。
+            let min = data.get("min").filter(|v| !v.is_null()).cloned();
+            let max = data.get("max").filter(|v| !v.is_null()).cloned();
+            match (min, max) {
+                (Some(min), Some(max)) => Some(json!({"min": min, "max": max})),
+                (Some(min), None) => Some(json!({"min": min})),
+                (None, Some(max)) => Some(json!({"max": max})),
+                (None, None) => Some(Value::from("a value within the allowed range")),
+            }
         }
         "INVALID_PARAMETER_RANGE" => {
             let accepted = accepted_values(data, call, path);
