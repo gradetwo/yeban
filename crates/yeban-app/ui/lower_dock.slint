@@ -168,6 +168,12 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <bool> dock-instrument-menu-open: false;
     in-out property <int> dock-instrument-target-id: -1;
     in property <[string]> track-volumes: [];
+
+    // ⭐ T-FIX-998：真实发送电平（宿主 `apply_view` 从 `ViewState::send_gain_labels()`
+    // = `RoutingGraph` 的 `SendToAux` 边写入）。无发送时数组为空 ⇒ 一格都不画，
+    // ⛔ 绝不再用硬编码装饰 dB 冒充真实值。
+    in property <[string]> send-gain-labels: [];
+    in property <[string]> send-destination-names: [];
     // T-FIX-567：总线推子读主控事实源 `master-volume-db`（由 app.slint 从
     // `master-volume-fraction` 派生），⛔ 删掉那份只改数字的本地总线音量状态。
     in-out property <float> master-volume-db: -0.3;
@@ -1321,32 +1327,35 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
 
-                            // 5. Aux Sends A / B (Revealed when maximized)
-                            if root.console-maximized : Rectangle {
-                                height: 26px;
+                            // 5. Aux Sends — ⭐ T-FIX-998：真实发送电平，无发送不画假条目。
+                            // ⛔ 原两处固定装饰 dB 值已删除：它们不来自工程，属信息污染。
+                            // 只画在选中轨的通道条上（宿主送来的数组是那条轨的 SendToAux 出边）。
+                            if root.console-maximized && trk.id == root.selected-track-id && root.send-gain-labels.length > 0 : Rectangle {
+                                height: 2px + 12px * Math.min(root.send-gain-labels.length, 8);
                                 background: Tokens.bg-lane;
                                 border-radius: 2px;
                                 border-width: 1px;
                                 border-color: Tokens.line;
+                                clip: true;
 
                                 VerticalLayout {
-                                    padding: 2px;
-                                    spacing: 1px;
+                                    padding: 1px;
+                                    spacing: 0px;
 
-                                    HorizontalLayout {
+                                    for gain[i] in root.send-gain-labels : HorizontalLayout {
                                         padding-left: 2px;
                                         padding-right: 2px;
                                         alignment: space-between;
-                                        Text { text: "SND A"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.skin-text-dim; }
-                                        Text { text: "-12.0dB"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; }
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 2px;
-                                        padding-right: 2px;
-                                        alignment: space-between;
-                                        Text { text: "SND B"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.skin-text-dim; }
-                                        Text { text: "-8.5dB"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.selection; }
+                                        Text {
+                                            text: i < root.send-destination-names.length ? root.send-destination-names[i] : "";
+                                            font-family: Tokens.font-mono; font-size: 8px; color: Tokens.skin-text-dim;
+                                        }
+                                        Text {
+                                            accessible-id: "mixer-send-gain-" + i;
+                                            accessible-label: gain;
+                                            text: gain;
+                                            font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent;
+                                        }
                                     }
                                 }
                             }
@@ -1820,21 +1829,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
 
-                            // Aux Sends (when maximized)
-                            if root.console-maximized : Rectangle {
-                                height: 16px;
-                                background: Tokens.bg-lane;
-                                border-radius: 2px;
-                                border-width: 1px;
-                                border-color: Tokens.line;
-                                HorizontalLayout {
-                                    padding-left: 3px;
-                                    padding-right: 3px;
-                                    alignment: space-between;
-                                    Text { text: "SND A"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.skin-text-dim; }
-                                    Text { text: "-14.0dB"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.track-bus; }
-                                }
-                            }
+                            // ⛔ T-FIX-998：此处原有的硬编码装饰发送值已删除。
+                            // 真实发送电平见上方选中轨通道条的 SND 区（接 `send-gain-labels`）。
 
                             // Pan / Title
                             // 2026-11-19 实测（混音台帧 h3/h4）：同层的 MASTER 卡把这一格画成

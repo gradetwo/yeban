@@ -2297,6 +2297,9 @@ export component MainWindow inherits Window {
                 //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。
                 master-mono: root.control-room-mono;
                 console-maximized: root.console-maximized;
+                // ⭐ T-FIX-998：宿主已按 ViewState 写入真实发送电平（无发送时空数组）。
+                send-gain-labels: root.send-gain-labels;
+                send-destination-names: root.send-destination-names;
                 // ⚠ 本轮试过把这里改成"按 root.height 封顶"或"工作区先让位"两种写法：
                 //   · 用 `root.height` 计算 ⇒ Slint 报 9 条 binding loop（高度互喂）；
                 //   · 给工作区行加 `min-height: 0px` ⇒ dock 被推到窗口底部，反而只剩标签行。
