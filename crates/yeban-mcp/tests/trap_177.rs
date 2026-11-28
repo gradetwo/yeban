@@ -320,7 +320,12 @@ fn the_published_fields_enum_is_the_parser_whitelist() {
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
         ),
-        json!(SELECTORS),
+        Value::Array(
+            SELECTORS
+                .iter()
+                .map(|selector| Value::from(*selector))
+                .collect()
+        ),
         "枚举必须与 `SELECTORS` 逐项同序（⛔ 不是手抄的第二份清单）"
     );
     assert_eq!(fields["items"]["type"], "string");
@@ -329,7 +334,15 @@ fn the_published_fields_enum_is_the_parser_whitelist() {
         fields["items"]["type"],
         published.len()
     );
-    println!("### 逐字：fields.items.enum = {}", json!(SELECTORS));
+    println!(
+        "### 逐字：fields.items.enum = {}",
+        Value::Array(
+            SELECTORS
+                .iter()
+                .map(|selector| Value::from(*selector))
+                .collect()
+        )
+    );
 }
 
 /// 判据 ③ 的反面：**我写了个不在枚举里的字段名 ⇒ 响亮拒绝**。
@@ -611,5 +624,44 @@ fn the_published_signature_makes_clip_id_and_track_id_optional_but_still_accepte
         "### 逐字：required = {} / properties.clipId.type = {}",
         json!(required),
         schema["properties"]["clipId"]["type"]
+    );
+}
+
+/// T-FIX-1050：`tracks.devices` / `tracks.sampler` 必须可查 —— 设备链与音源
+/// 不再只能靠整份 `tracks` 或按名字猜。
+#[test]
+fn tracks_devices_and_sampler_are_selectable_without_full_tracks() {
+    let (mut dispatcher, auth, project) = dispatcher();
+    let lead = project
+        .tracks
+        .values()
+        .find(|track| !track.devices.is_empty())
+        .expect("样本工程必须有一条带设备的轨");
+    let response = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({"fields": ["tracks.devices", "tracks.sampler"], "limit": 1}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    let tracks = response["data"]["project"]["tracks"]
+        .as_object()
+        .expect("tracks 投影");
+    let lead_entry = tracks
+        .get(&lead.id.to_canonical_string())
+        .expect("带设备的轨必须在投影里");
+    assert!(
+        lead_entry["devices"]
+            .as_array()
+            .is_some_and(|devices| !devices.is_empty()),
+        "tracks.devices 必须回设备链: {lead_entry}"
+    );
+    assert!(
+        lead_entry.get("sampler").is_some(),
+        "tracks.sampler 必须回采样器键（未绑定为 null）: {lead_entry}"
+    );
+    assert!(
+        tracks.values().all(|entry| entry.get("name").is_none()),
+        "只选 devices/sampler 不得夹带 name: {tracks:?}"
     );
 }

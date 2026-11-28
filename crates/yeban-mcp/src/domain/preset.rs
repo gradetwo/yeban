@@ -612,7 +612,8 @@ fn captured_chain_slots(track: &TrackV3, track_id: &EntityId) -> Vec<usize> {
 ///
 /// # Errors
 ///
-/// 音轨不存在、类别非法、乐器调优的发送目标不存在时不报错（跳过并报告）。
+/// 音轨不存在、类别非法、AuxReturn/Master 轨收到 instrument 类预制时**报错**；
+/// 乐器调优的发送目标不存在时不报错（跳过并报告）。
 pub fn build_apply_ops(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -622,6 +623,21 @@ pub fn build_apply_ops(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
+    // T-FIX-1050：`instrument` 类别要写 `SetTrackSampler`，它只对 MIDI/乐器轨
+    // 有意义。AuxReturn / Master 轨收到 instrument 类预制时必须响亮
+    // 拒绝，⛔ 不能 success+autoMerged 然后把采样器绑到一条总线轨。
+    if categories.contains(&"instrument")
+        && !preset.instrument_sfz.is_empty()
+        && matches!(
+            track.kind,
+            yeban_model::TrackKind::AuxReturn | yeban_model::TrackKind::Master
+        )
+    {
+        return Err(preset_fault(format!(
+            "音轨 {track_id} 是 {:?} 轨，不能应用 instrument 类预制 `{}`（总线轨没有自己的乐器）；若只想套设备/发送，请显式传 categories 且不含 instrument",
+            track.kind, preset.id,
+        )));
+    }
     let snapshot = snapshot_track(project, track_id)?;
     let old_state = track.preset.as_deref().cloned();
     let mut ops: Vec<Op> = Vec::new();

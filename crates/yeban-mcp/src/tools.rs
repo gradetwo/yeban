@@ -2406,7 +2406,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-APPLY-PRESET",
         name: "yeban_apply_preset",
-        summary: "把一份预制应用到指定音轨 (提案路径): 通道条与四件落成 `Preset: …` 设备 (确定性身份), 发送只改已有边的增益 (不增边、不删边、不建 Aux), 宏只调已有的宏位 (超出跳过并报告), 乐器绑定变化时写 `SetTrackSampler`, 最后写 `track.preset`。`categories` 缺省全开 (instrument/strip/effects/sends/macros), 未知类名 ⇒ `INVALID_PARAMETER_RANGE`。跳过的发送/宏写进提案描述。缺省建提案; `autoMerge` 为真时当场落 main, 与 `yeban_edit_notes` 同一条提案纪律。预制查不到 ⇒ `ENTITY_NOT_FOUND`。预制带 `cc` 段且本次含 instrument 类别时, 落地后按 `yeban_load_sfz` 同一条路登记乐器并播种初始 CC, 回执带 `initialCcSeeded`",
+        summary: "把一份预制应用到指定音轨 (提案路径): 通道条与四件落成 `Preset: …` 设备 (确定性身份), 发送只改已有边的增益 (不增边、不删边、不建 Aux), 宏只调已有的宏位 (超出跳过并报告), 乐器绑定变化时写 `SetTrackSampler`, 最后写 `track.preset`。`categories` 缺省全开 (instrument/strip/effects/sends/macros), 未知类名 ⇒ `INVALID_PARAMETER_RANGE`。跳过的发送/宏写进提案描述。缺省建提案; `autoMerge` 为真时当场落 main, 与 `yeban_edit_notes` 同一条提案纪律。预制查不到 ⇒ `ENTITY_NOT_FOUND`。预制带 `cc` 段且本次含 instrument 类别时, 落地后按 `yeban_load_sfz` 同一条路登记乐器并播种初始 CC, 回执带 `initialCcSeeded`。`instrument` 类不能套到总线轨: AuxReturn/Master 轨收到含 instrument 的类别 ⇒ `INVALID_PARAMETER_RANGE`, ⛔ 不静默绑采样器",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -2861,7 +2861,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-DRUM-GENERATE",
         name: "yeban_generate_drum_pattern",
-        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 14 预置 (trap/drill/phonk/lofi/boombap/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)",
+        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 14 预置 (trap/drill/phonk/lofi/boombap/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)。回执带 `trackId` / `trackCreated` / `busTrackId` (带 bus 预置时) / `clipId` / `placementId`, 调用方无需按名字猜新建鼓轨",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,

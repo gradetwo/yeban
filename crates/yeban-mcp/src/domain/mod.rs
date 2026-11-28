@@ -5323,6 +5323,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let levels = yeban_theory::factory_drum_levels(&preset);
     let mut ops: Vec<Op> = Vec::new();
     let mut bus_note = "无鼓总线（预置未带 bus 段）".to_owned();
+    let mut created_bus_track = None;
     let (track_id, existing_track) = match requested_track {
         Some(id) => {
             let track = project
@@ -5351,6 +5352,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             let drum_destination = match &preset.bus {
                 Some(bus) => {
                     let bus_id = ids::deterministic_id(&format!("drum-gen:bus:{label}"));
+                    created_bus_track = Some(bus_id);
                     ops.push(Op::AddTrack {
                         track: TrackV3 {
                             id: bus_id,
@@ -5816,7 +5818,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         },
     });
 
-    propose_draft(
+    let mut drafted = propose_draft(
         domain,
         project,
         "generate_drum_pattern",
@@ -5827,7 +5829,19 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         ),
         ops,
         call,
-    )
+    )?;
+    // T-FIX-1050：新建鼓轨/鼓总线的确定性 id 直接进回执，调用方不必再按
+    // 名字在 tracks 里猜哪条是 MIDI 鼓轨、哪条是 AuxReturn。
+    if let Plan::Propose { clip_receipt, .. } = &mut drafted {
+        *clip_receipt = Some(serde_json::json!({
+            "trackId": track_id.to_canonical_string(),
+            "trackCreated": requested_track.is_none(),
+            "busTrackId": created_bus_track.map(|id| id.to_canonical_string()),
+            "clipId": clip_id.to_canonical_string(),
+            "placementId": ids::deterministic_id(&format!("drum-gen:placement:{label}")).to_canonical_string(),
+        }));
+    }
+    Ok(drafted)
 }
 
 /// `yeban_list_presets`（只读；不要求活跃工程）。

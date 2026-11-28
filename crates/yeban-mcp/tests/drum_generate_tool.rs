@@ -97,6 +97,24 @@ fn generates_into_new_track_with_synth_kit() {
 
     let project = project(&dispatcher);
     let track = drum_track(project, "Trap Drums");
+    // T-FIX-1050：回执直接给新建鼓轨/鼓总线的确定性身份；调用方不必再按名字猜。
+    let data = &result["data"];
+    assert_eq!(
+        data["trackId"].as_str(),
+        Some(track.id.to_canonical_string().as_str()),
+        "回执 trackId 必须是新建 MIDI 鼓轨: {data}"
+    );
+    assert_eq!(data["trackCreated"], true, "{data}");
+    let bus_id = data["busTrackId"].as_str().expect("trap 带鼓总线");
+    let bus = project
+        .tracks
+        .get(&EntityId::from_str(bus_id).expect("合法 bus id"))
+        .expect("总线轨存在");
+    assert_eq!(
+        bus.kind,
+        yeban_model::TrackKind::AuxReturn,
+        "busTrackId 必须指向 AuxReturn 总线轨"
+    );
     // 电子族：无采样器，一台内置乐器设备，五个键位名参数齐全；
     // 其后是效果层。改钉依据（鼓机 v2）：trap 预置 fx 段带 delay
     // （trap.json: eq/comp + reverb + delay），drum_fx_device_specs

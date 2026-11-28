@@ -40,7 +40,7 @@ use crate::tools::ErrorCode;
 /// （其值与单独选择 `sections` 逐字节同形，满足"每个选择器都取得到根键"的单元判据），
 /// 还输出一个独立顶层键 `sectionsTimeline`（按 `(start_tick, id)` 升序的段落数组）。
 /// `sections` 的原始键序是**身份序**（ULID 插入序，⛔ 不是时间序），调用方本来必须自己重排。
-pub const SELECTORS: [&str; 32] = [
+pub const SELECTORS: [&str; 34] = [
     "id",
     "title",
     "author",
@@ -72,6 +72,9 @@ pub const SELECTORS: [&str; 32] = [
     "tracks.id",
     "tracks.name",
     "tracks.kind",
+    // T-FIX-1050：轨上的设备链与采样器/音源；此前只能按名字猜轨，或整份 tracks 全量拉取。
+    "tracks.devices",
+    "tracks.sampler",
     "sections.name",
     "sections.timeline",
     "clip_pool.name",
@@ -86,6 +89,18 @@ pub const DEFAULT_LIMIT: u64 = 100;
 /// `limit` 上限（超过则**夹紧**并在 `page.limitClamped` 里如实报告）。
 pub const MAX_LIMIT: u64 = 1000;
 
+/// 把 [`SELECTORS`] 转成 JSON 数组（`json!` 的数组字面只覆盖到 32 项）。
+#[must_use]
+fn selectors_value() -> Value {
+    // `json!` 的数组字面实现只覆盖到 32 项；白名单已到 34 项，按迭代器构造。
+    Value::Array(
+        SELECTORS
+            .iter()
+            .map(|selector| Value::from(*selector))
+            .collect(),
+    )
+}
+
 /// `tools/list` 里 `yeban_query_project.fields.items` 的 schema（`#177` 坑⑩）。
 ///
 /// 此前 `fields` 只广播 `{"type": "array"}` ⇒ 合法字段名**无从得知**，外部 Agent
@@ -96,7 +111,7 @@ pub const MAX_LIMIT: u64 = 1000;
 pub fn selector_items() -> Value {
     serde_json::json!({
         "type": "string",
-        "enum": SELECTORS,
+        "enum": selectors_value(),
         "description": "字段选择器白名单 (与解析器的 SELECTORS 同一份常量); 不在枚举里的名字一律 `INVALID_FIELD_SELECTOR`",
     })
 }
@@ -185,14 +200,14 @@ fn parse_fields(value: &Value) -> Result<Vec<String>, Fault> {
             return Err(Fault::domain_with_data(
                 ErrorCode::InvalidFieldSelector,
                 format!("`fields` 的元素必须是字符串, 实际收到 {item}"),
-                serde_json::json!({ "availableSelectors": SELECTORS }),
+                serde_json::json!({ "availableSelectors": selectors_value() }),
             ));
         };
         if !SELECTORS.contains(&name) {
             return Err(Fault::domain_with_data(
                 ErrorCode::InvalidFieldSelector,
                 format!("未知字段选择器 `{name}`"),
-                serde_json::json!({ "unknown": name, "availableSelectors": SELECTORS }),
+                serde_json::json!({ "unknown": name, "availableSelectors": selectors_value() }),
             ));
         }
         if !fields.iter().any(|known| known == name) {
@@ -352,6 +367,32 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
                     key(left).cmp(&key(right))
                 });
                 out.insert("sectionsTimeline".to_owned(), Value::Array(timeline));
+            }
+            // T-FIX-1050：`tracks.sampler` 对**未绑定**的轨也要有键（null），
+            // 否则通用下钻会把"没有采样器"与"字段不存在"混为一谈。
+            Some(("tracks", "sampler")) => {
+                let mut merged = out
+                    .get("tracks")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(Value::Object(collection)) = object.get("tracks") {
+                    for (key, entry) in collection {
+                        let sampler = entry
+                            .as_object()
+                            .and_then(|entry| entry.get("sampler"))
+                            .cloned()
+                            .unwrap_or(Value::Null);
+                        let mut record = merged
+                            .get(key)
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
+                        record.insert("sampler".to_owned(), sampler);
+                        merged.insert(key.clone(), Value::Object(record));
+                    }
+                }
+                out.insert("tracks".to_owned(), Value::Object(merged));
             }
             Some((root, leaf)) => {
                 let collected = match object.get(root) {

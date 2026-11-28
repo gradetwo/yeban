@@ -2821,6 +2821,8 @@
                   "tracks.id",
                   "tracks.name",
                   "tracks.kind",
+                  "tracks.devices",
+                  "tracks.sampler",
                   "sections.name",
                   "sections.timeline",
                   "clip_pool.name"

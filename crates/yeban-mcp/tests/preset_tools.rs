@@ -1224,3 +1224,34 @@ fn factory_track_preset_stays_byte_identical_without_captured_devices() {
     );
     assert_eq!(parsed["format"], 1, "不得升 format: {text}");
 }
+
+/// T-FIX-1050：`instrument` 类预制不能套到 AuxReturn 轨。
+/// 旧行为是 success+autoMerged 并把采样器绑到总线轨；新行为在 plan 阶段
+/// 响亮拒绝，且工程一个字节都不动（不建提案、不落 autoMerge）。
+#[test]
+fn instrument_preset_on_aux_return_is_rejected_without_mutation() {
+    let mut dispatcher = dispatcher_with_project();
+    let aux = track_id(&dispatcher, "Aux Reverb");
+    let before = track_snapshot(&dispatcher, "Aux Reverb");
+    let result = call_any(
+        &mut dispatcher,
+        "yeban_apply_preset",
+        serde_json::json!({
+            "trackId": aux,
+            "presetId": CELLO_PRESET,
+            "autoMerge": true,
+        }),
+    );
+    assert_eq!(result["status"], "error", "{result}");
+    assert_eq!(
+        result["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{result}"
+    );
+    let message = result["error"]["message"].as_str().expect("错误文案");
+    assert!(
+        message.contains("AuxReturn") && message.contains("instrument"),
+        "拒绝必须点名轨类型与类别: {message}"
+    );
+    let after = track_snapshot(&dispatcher, "Aux Reverb");
+    assert_eq!(before, after, "拒绝不得污染 AuxReturn 轨");
+}
