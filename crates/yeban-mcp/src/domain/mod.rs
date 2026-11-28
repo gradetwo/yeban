@@ -12620,8 +12620,9 @@ mod tests {
     /// 2. `CommitGraph::ancestry` 只走第一父 ⇒ 提案的提交**不**进主干祖先链，
     ///    因此撤销仍然是"一次回退整套 AI 变更"；
     /// 3. 提案分支头的第一父 = 提案的 `baseCommit` ⇒ 分叉点也在图谱里。
+    ///
     /// ⭐ T-FIX-1104：空 `reason` 必须响亮拒绝（`INVALID_PARAMETER_RANGE` + 点名参数），
-    /// 不得原样进 `Plan::Reject` 被归档成空 resolution。
+    ///    不得原样进 `Plan::Reject` 被归档成空 resolution。
     #[test]
     fn rejecting_a_proposal_with_an_empty_reason_is_refused() {
         let mut domain = domain();
@@ -12703,10 +12704,10 @@ mod tests {
     /// ⭐ T-FIX-1104：正常 `reason` 仍逐字归档；缺失 `reason` 仍用既有缺省文本（钉住）。
     #[test]
     fn a_non_empty_reason_is_archived_and_a_missing_reason_keeps_the_legacy_default() {
-        let mut domain = domain();
-        let track = fixture_track(&domain);
+        let mut domain1 = domain();
+        let track = fixture_track(&domain1);
         let created = execute(
-            &mut domain,
+            &mut domain1,
             &call(
                 "yeban_set_macro",
                 serde_json::json!({
@@ -12722,7 +12723,7 @@ mod tests {
             .expect("proposalId")
             .to_owned();
         let rejected = execute(
-            &mut domain,
+            &mut domain1,
             &call(
                 "yeban_reject_proposal",
                 serde_json::json!({"proposalId": proposal_id, "reason": "织体过密"}),
