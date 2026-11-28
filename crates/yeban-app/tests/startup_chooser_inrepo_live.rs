@@ -170,7 +170,22 @@ fn synthetic_demos_stack_layout_and_unnamed_copy_open() {
             .iter()
             .map(|r| r.label.to_string())
             .collect();
-        assert_eq!(rows, titles, "合成 demo 必须按路径序进入演示分类");
+        // 演示分类 = 本地合成 demo（路径序）＋ 官方 8 首（目录序）。
+        let expected: Vec<&str> = titles
+            .iter()
+            .copied()
+            .chain([
+                "雨声太吵",
+                "潮",
+                "失重",
+                "失语",
+                "呢喃",
+                "下一个路口",
+                "回头路",
+                "那个午后",
+            ])
+            .collect();
+        assert_eq!(rows, expected, "合成 demo 必须按路径序进入演示分类");
         assert_eq!(ui.get_startup_hidden_rows(), 0, "全量写入，无隐藏行");
     }
 
@@ -178,10 +193,10 @@ fn synthetic_demos_stack_layout_and_unnamed_copy_open() {
     let bounds = {
         let tree = live.refresh_tree(None).expect("重抓控件树");
         let info = tree
-            .find_by_id("startup-stack-info-2")
+            .find_by_id("startup-stack-info-10")
             .expect("演示分类默认必须是堆叠，最前信息块在场");
-        assert!(info.label.contains("合成丙"), "最前必须是最后一条");
-        for index in 0..2 {
+        assert!(info.label.contains("那个午后"), "最前必须是最后一条");
+        for index in 0..10 {
             assert!(
                 tree.find_by_id(&format!("startup-stack-info-{index}"))
                     .is_none(),
@@ -189,14 +204,14 @@ fn synthetic_demos_stack_layout_and_unnamed_copy_open() {
             );
         }
         let mut found = Vec::new();
-        for index in 0..3 {
+        for index in 0..11 {
             let node = tree
                 .find_by_id(&format!("startup-row-{index}"))
                 .unwrap_or_else(|| panic!("堆叠里第 {index} 张封面必须在控件树里"));
             found.push(node.bounds.expect("封面必须有几何包围盒"));
         }
         assert!(
-            found[2].height >= found[0].height && found[2].height >= found[1].height,
+            found[10].height >= found[0].height && found[10].height >= found[9].height,
             "最前封面必须不小于背面封面"
         );
         found
