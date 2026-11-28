@@ -37,7 +37,8 @@ use yeban_mcp::transport::http::MCP_PATH;
 use yeban_model::SamplerBinding;
 use yeban_model::samples::demo_project;
 
-const IO_TIMEOUT: Duration = Duration::from_secs(5);
+// 整曲渲染在慢机上超过 5 s：读超时按渲染量级给，⛔ 按单次请求量级给。
+const IO_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// 每个判据一份独立临时目录（失败时不互相污染，也不会留在仓库里）。
 fn scratch(tag: &str) -> PathBuf {
@@ -103,7 +104,7 @@ fn run_export(args: &[&str]) -> Result<Vec<String>, CliError> {
 /// **核心判据**：批处理出口与工具出口是同一份数据。
 ///
 /// 论证顺序：
-/// 1. 挂一个**内存会话**控制面（工程 = `demo_project()`，与 `--project-sample default` 同一份）；
+/// 1. 挂一个**内存会话**控制面（工程 = `demo_project_for_playback()`，与 `--project-sample default` 同一份）；
 /// 2. 经真 socket 调 `get_song_overview` ⇒ 拿到工具的 `data`；
 /// 3. 跑批处理 `--project-sample default --export-song-overview <tmp>.json`；
 /// 4. 两边去掉 `commitModel` / `renderMode` 之后，规范序 JSON 必须**逐字节相同**；
@@ -116,7 +117,7 @@ fn the_batch_export_is_the_same_data_as_the_tool_response() {
     // ---- 1/2. 工具出口（形态 A：真 socket） ----
     let mount = InProcessMcp::start_for_project(
         true,
-        demo_project(),
+        yeban_app::bridge::demo_project_for_playback(),
         SessionSource::InMemory(PathBuf::from("<test:overview-parity>")),
         yeban_model::samples::demo_project_assets(),
     )
@@ -179,7 +180,7 @@ fn the_batch_export_is_the_same_data_as_the_tool_response() {
         .as_array()
         .expect("bar_series 是数组")
         .len();
-    assert_eq!(bars, 3, "演示工程的已知答案：3 小节");
+    assert_eq!(bars, 16, "演示工程的已知答案：播放面铺底 16 小节");
     assert!(
         receipt.contains(&format!("bars={bars}")),
         "回执的小节数必须是实测值: {receipt}"
@@ -371,7 +372,7 @@ fn the_html_export_is_the_same_report_as_the_tool_html() {
     // ---- 工具出口（形态 A：真 socket，format=html） ----
     let mount = InProcessMcp::start_for_project(
         true,
-        demo_project(),
+        yeban_app::bridge::demo_project_for_playback(),
         SessionSource::InMemory(PathBuf::from("<test:overview-html-parity>")),
         yeban_model::samples::demo_project_assets(),
     )
@@ -417,8 +418,8 @@ fn the_html_export_is_the_same_report_as_the_tool_html() {
         .find(|line| line.starts_with("exported-song-overview-html:"))
         .unwrap_or_else(|| panic!("缺少 HTML 回执行:\n{}", lines.join("\n")));
     assert!(
-        receipt.contains("bars=3"),
-        "回执的小节数必须是实测值（演示工程 3 小节）: {receipt}"
+        receipt.contains("bars=16"),
+        "回执的小节数必须是实测值（演示工程播放面 16 小节）: {receipt}"
     );
     assert!(
         receipt.contains(&format!("bytes={}", text.len())),
