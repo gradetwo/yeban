@@ -80,7 +80,14 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
     let (mut dispatcher, auth) = dispatcher();
     // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBFS @ -6.0 bus）。
     let styles = [
-        "trap", "drill", "phonk", "lofi", "house", "techno", "edm", "hiphop",
+        "trap",
+        "drill",
+        "phonk",
+        "lofi",
+        "house",
+        "techno",
+        "edm",
+        "hiphop",
         "afro-house",
     ];
     for (index, style) in styles.iter().enumerate() {
