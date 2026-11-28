@@ -1591,7 +1591,9 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 无封面（内置 demo）：CD 盘面占位，不编造封面图。
+                    // 无封面：CD 盘面占位，不编造封面图。T-FIX-1094：
+                    // 按标题确定性着色＋首字 ⇒ 待下载 demo 在拿到真实封面
+                    // 前也能彼此区分；已下载封面走 `has-cover` 臂，真实图优先。
                     if !row.has-cover : Rectangle {
                         x: 12px;
                         y: 12px;
@@ -1606,9 +1608,21 @@ export component StartupChooserDialog inherits Rectangle {
                             width: 150px;
                             height: 150px;
                             border-radius: 75px;
-                            background: Tokens.bg-raised;
+                            background: row.cover-tint;
                             border-width: 1px;
                             border-color: Tokens.line-strong;
+                        }
+
+                        UiText {
+                            x: 49px;
+                            y: 49px;
+                            width: 150px;
+                            height: 150px;
+                            text: row.cover-initial;
+                            color: Tokens.ink-1;
+                            font-size: 48px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle {
@@ -1892,7 +1906,7 @@ export component StartupChooserDialog inherits Rectangle {
                             image-fit: cover;
                         }
 
-                        // 无封面（内置 demo）：CD 盘面占位块同样入摞。
+                        // 无封面：CD 盘面占位块同样入摞（T-FIX-1094 同款区分色/首字）。
                         if !row.has-cover : Rectangle {
                             width: parent.width;
                             height: parent.height;
@@ -1904,9 +1918,21 @@ export component StartupChooserDialog inherits Rectangle {
                                 width: 150px;
                                 height: 150px;
                                 border-radius: 75px;
-                                background: Tokens.bg-raised;
+                                background: row.cover-tint;
                                 border-width: 1px;
                                 border-color: Tokens.line-strong;
+                            }
+
+                            UiText {
+                                x: (parent.width - 150px) / 2;
+                                y: (parent.height - 150px) / 2;
+                                width: 150px;
+                                height: 150px;
+                                text: row.cover-initial;
+                                color: Tokens.ink-1;
+                                font-size: 48px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
 
                             Rectangle {

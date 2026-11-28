@@ -161,6 +161,36 @@ fn to_color(color: RgbColor) -> slint::Color {
     slint::Color::from_rgb_u8(color.red, color.green, color.blue)
 }
 
+/// T-FIX-1094：无封面 demo 的占位区分色（按标题字节确定性取色）。
+///
+/// ⛔ 不下载、不联网、不读缓存：待下载卡片在拿到封面前也必须能靠颜色区分。
+/// 已下载 demo 走真实封面，`has-cover=true` ⇒ 界面根本不读这个色。
+fn demo_cover_tint(label: &str) -> slint::Color {
+    const TINTS: [(u8, u8, u8); 8] = [
+        (0x6a, 0x8f, 0xb8),
+        (0xb8, 0x7a, 0x6a),
+        (0x7a, 0xb8, 0x8f),
+        (0xa8, 0x7a, 0xb8),
+        (0xb8, 0xa8, 0x6a),
+        (0x6a, 0xb8, 0xb4),
+        (0x9c, 0x6a, 0xb8),
+        (0xb8, 0x6a, 0x8f),
+    ];
+    let hash = label.as_bytes().iter().fold(0u64, |hash, &byte| {
+        hash.wrapping_mul(31).wrapping_add(u64::from(byte))
+    });
+    let (red, green, blue) = TINTS[(hash as usize) % TINTS.len()];
+    slint::Color::from_rgb_u8(red, green, blue)
+}
+
+/// T-FIX-1094：占位盘面中央显示的首字（标题的第一个 Unicode 标量）。
+fn demo_cover_initial(label: &str) -> String {
+    label
+        .chars()
+        .next()
+        .map_or_else(String::new, |c| c.to_string())
+}
+
 /// 标尺要画的小节数与一小节的像素宽（`ViewState::bar_positions` 的读数）。
 ///
 /// [Q6] 重构 UI 的标尺曾把 `1..36` 与 64px 间距写死在 `.slint` 里，与片段块
@@ -13144,6 +13174,8 @@ fn apply_startup_category(
                 enabled: row.enabled,
                 has_cover,
                 cover,
+                cover_tint: demo_cover_tint(&row.label),
+                cover_initial: demo_cover_initial(&row.label).into(),
                 download_state: row
                     .download
                     .as_ref()
@@ -38614,5 +38646,34 @@ mod clip_fade_carry_tests {
                 && source.contains("fade_out_ticks: placement.fade_out_ticks"),
             "复制必须继承原摆放两个淡值"
         );
+    }
+
+    // ---- T-FIX-1094：待下载 demo 的封面占位可区分 ----
+
+    #[test]
+    fn t1094_all_pending_demo_placeholders_are_distinct() {
+        let mut seen = std::collections::HashSet::new();
+        for spec in crate::demo_download::DEMOS.iter() {
+            let tint = super::demo_cover_tint(spec.title);
+            let tint_key = (tint.red(), tint.green(), tint.blue());
+            let initial = super::demo_cover_initial(spec.title);
+            assert!(!initial.is_empty(), "标题必须有首字: {}", spec.title);
+            assert!(
+                seen.insert((tint_key, initial)),
+                "两首 demo 的占位撞色撞字，仍无法靠封面区分: {}",
+                spec.title
+            );
+        }
+        assert_eq!(seen.len(), crate::demo_download::DEMOS.len());
+    }
+
+    #[test]
+    fn t1094_placeholder_is_deterministic_and_needs_no_download() {
+        // 同一标题恒同一读数（不随进程/线程变化），⛔ 不读网络、不读缓存。
+        let a = super::demo_cover_tint("雨声太吵");
+        let b = super::demo_cover_tint("雨声太吵");
+        assert_eq!(a, b);
+        assert_eq!(super::demo_cover_initial("雨声太吵"), "雨");
+        assert_ne!(a, super::demo_cover_tint("潮"));
     }
 }

@@ -1573,6 +1573,9 @@ export struct StartupChooserRow {
     enabled: bool,
     has-cover: bool,
     cover: image,
+    // T-FIX-1094：无 cover 时的按标题确定性区分色与首字（仅演示卡占位使用）。
+    cover-tint: color,
+    cover-initial: string,
     // 官方 demo 的下载态（T-FIX-951）：0=无下载概念 1=可下载 2=下载中
     // 3=失败可重试 4=已下载；进度/失败原因原文由宿主写入。
     download-state: int,
