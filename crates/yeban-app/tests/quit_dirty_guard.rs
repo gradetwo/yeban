@@ -68,7 +68,7 @@ fn dirty_guard_module_exists_and_is_declared() {
 /// ② 保存成功才记账 —— 失败 / 取消绝不动保存点。
 #[test]
 fn saved_head_is_marked_only_on_save_success() {
-    let anchor = "if matches!(outcome, crate::save_action::SaveOutcome::Saved { .. })";
+    let anchor = "if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {";
     assert!(HOST.contains(anchor), "保存回调缺「仅 Saved 分支」的门槛");
     let after = HOST.split_once(anchor).expect("缺 Saved 门槛").1;
     let window = head_slice(after, after.find("});").unwrap_or(after.len()).min(600));
