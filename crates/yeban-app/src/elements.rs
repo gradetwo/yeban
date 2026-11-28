@@ -3219,7 +3219,7 @@ impl ElementRegistry {
             "startup-chooser-close-button",
             ElementKind::Button,
             "dialogs/startup_chooser.slint",
-            "取消启动（退出）",
+            "关闭选择器（保留占位工程）",
             false,
         );
         for (nav_id, nav_desc) in [
@@ -3384,7 +3384,7 @@ impl ElementRegistry {
             "startup-cancel-button",
             ElementKind::Button,
             "dialogs/startup_chooser.slint",
-            "取消启动（退出）",
+            "关闭选择器（保留占位工程）",
             false,
         );
         registry.add(

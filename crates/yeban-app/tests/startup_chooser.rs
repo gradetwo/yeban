@@ -486,11 +486,19 @@ fn startup_chooser_live_window_flow() {
     assert_eq!(undo.project().title, "工程B", "会话必须换成工程 B");
     let recent = yeban_app::settings::load().recent_projects;
     assert_eq!(recent.len(), 2, "打开 B 后最近清单 = B + 先前那条活记录");
+    // Windows 的 `std::fs::canonicalize` 会带 verbatim 前缀（`\\?\C:\...`），
+    // 而宿主写最近清单用的就是这条 identity；判据也按 identity 比，别拿未规范化的
+    // `Scratch::join` 字面量去比（不同 Windows 路径长度策略下会假红）。
     assert_eq!(
-        recent[0].path, project_b_path,
+        recent[0].path,
+        std::fs::canonicalize(&project_b_path).expect("canonicalize 工程 B"),
         "刚打开的工程必须排最近第一位"
     );
-    assert_eq!(recent[1].path, recent_file_path, "旧条目顺延一位");
+    assert_eq!(
+        recent[1].path,
+        std::fs::canonicalize(&recent_file_path).expect("canonicalize 旧最近工程"),
+        "旧条目顺延一位"
+    );
 
     // ---- 3. 工程模板：未命名副本打开，模板字节不变，不记最近 -------------
     // T-ISS-MWXZ1PQZ：启动选择器也要显示模板扫描诊断；注入非 UTF-8 文件后，
@@ -687,6 +695,76 @@ fn startup_chooser_live_window_flow() {
             "速度 {bad} 必须在界面上响亮说明，实际「{said}」"
         );
     }
+
+    // ---- 4e. T-FIX-1480：启动选择器键盘路径（焦点 / Tab / Enter / Esc）-----
+    // 焦点读数从九枚 FocusScope.has-focus 推导；先钉“打开即进第一个动作”，
+    // 再钉 Tab 八次闭环、Esc 只关面板不退进程、Enter 走默认确认。
+    // 4b 把速度留在非法值，Enter 判据前先恢复出厂 120，否则创建会被详情校验
+    // 明确拒绝（那是另一条判据，不该污染键盘确认路径）。
+    ui.set_startup_tempo_text("120".into());
+    host::open_startup_chooser(ui);
+    assert_eq!(
+        ui.get_startup_focused_control(),
+        0,
+        "启动选择器打开后焦点必须落在确认按钮（0）"
+    );
+    if let Ok(path) = std::env::var("YEBAN_1480_SHOT") {
+        let frame = live.window().capture().expect("抓启动选择器焦点帧");
+        std::fs::write(&path, yeban_ui_test_port::png::encode_rgb8(&frame))
+            .unwrap_or_else(|error| panic!("写焦点截图 {path} 失败: {error}"));
+    }
+    // 方向键与 Tab 同一套轮转：Down = next、Up = previous，首格回环。
+    live.window().key_press(slint::platform::Key::DownArrow);
+    assert_eq!(
+        ui.get_startup_focused_control(),
+        1,
+        "↑↓ 方向键必须能在面板内移动焦点"
+    );
+    live.window().key_press(slint::platform::Key::UpArrow);
+    assert_eq!(ui.get_startup_focused_control(), 0, "Up 必须能回到上一格");
+    for expected in 1..=8 {
+        live.window().key_press(slint::platform::Key::Tab);
+        assert_eq!(
+            ui.get_startup_focused_control(),
+            expected,
+            "Tab 后焦点必须按视觉顺序到第 {expected} 格"
+        );
+    }
+    live.window().key_press(slint::platform::Key::Tab);
+    assert_eq!(
+        ui.get_startup_focused_control(),
+        0,
+        "Tab 八次后必须闭环回到确认按钮"
+    );
+
+    // Esc：只关选择器、回到主界面；判据下一条语句仍能执行 = 进程没有退出。
+    live.window().key_press(slint::platform::Key::Escape);
+    assert!(
+        !ui.get_startup_chooser_open(),
+        "Esc 必须关闭选择器，而不是退出整个应用"
+    );
+    assert!(
+        ui.get_shortcut_layer_focused(),
+        "关闭选择器后焦点必须回到主界面快捷键层"
+    );
+
+    // Enter：重新打开后，焦点在确认按钮，直接 Enter 必须创建工程。
+    host::open_startup_chooser(ui);
+    assert_eq!(ui.get_startup_focused_control(), 0);
+    live.window().key_press(slint::platform::Key::Return);
+    assert!(
+        !ui.get_startup_chooser_open(),
+        "确认按钮聚焦时 Enter 必须创建工程并关窗"
+    );
+    assert!(
+        ui.get_module_status_succeeded(),
+        "纯键盘 Enter 创建后必须留下成功回执，不能只是把面板藏起来"
+    );
+    assert_eq!(
+        undo.project().bpm,
+        120.0,
+        "Enter 必须走与「创建新工程」按钮同一条落点（速度 120 已落进工程）"
+    );
 
     // ---- 5. 演示工程：文件型 demo 以未命名副本打开 -------------------------
     ui.set_startup_chooser_open(true);

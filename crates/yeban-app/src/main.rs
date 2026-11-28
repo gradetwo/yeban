@@ -1180,7 +1180,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 template_roots,
                 yeban_app::startup_chooser::NewProjectDetails::from_project(&project_rc.borrow()),
             );
-            ui.set_startup_chooser_open(true);
+            host::open_startup_chooser(&ui);
         }
     }
     // ⭐ **运行期「导入音频」的可见入口**（控制台 Tab 1 的素材池面板）：问一次对话框 ⇒

@@ -23,6 +23,20 @@
 
 import { Tokens, UiText, UiTitleText, StartupChooserRow, ImeAwareTextInput } from "../tokens.slint";
 
+// 键盘焦点环：只画在可聚焦动作外沿，不新增可寻址控件，也不改按钮的鼠标命中面。
+component StartupFocusRing inherits Rectangle {
+    in property <bool> active: false;
+    visible: active;
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border-radius: Tokens.radius-md;
+    border-width: 2px;
+    border-color: Tokens.gold-bright;
+}
+
 export component StartupChooserDialog inherits Rectangle {
     // ---- 宿主写入的显示态 ------------------------------------------------
     in property <int> category: 0;
@@ -84,6 +98,100 @@ export component StartupChooserDialog inherits Rectangle {
     in property <string> demo-download-progress: "";
     in property <string> demo-download-title: "";
 
+    // ---- 键盘焦点（T-FIX-1480）------------------------------------------
+    // 焦点读数从九个 FocusScope 的 has-focus 推导，⛔ 不是第三份“我以为焦点在哪”的写态。
+    // 次序按视觉路径：确认 → 左栏五个分类 → 打开已有 → 取消 → ✕ → 回确认。
+    out property <int> focused-control:
+        startup-confirm-focus.has-focus ? 0
+        : startup-nav-new-focus.has-focus ? 1
+        : startup-nav-recent-focus.has-focus ? 2
+        : startup-nav-demos-focus.has-focus ? 3
+        : startup-nav-factory-focus.has-focus ? 4
+        : startup-nav-user-focus.has-focus ? 5
+        : startup-open-existing-focus.has-focus ? 6
+        : startup-cancel-focus.has-focus ? 7
+        : startup-close-focus.has-focus ? 8
+        : -1;
+
+    // 页脚主按钮的唯一落点：无障碍默认动作、鼠标点击、键盘 Enter 共用这一条。
+    function confirm-primary() {
+        if (root.category == 0) {
+            root.new-project();
+        } else if (root.selected-entry >= 0) {
+            root.entry-activated(root.selected-entry);
+        }
+    }
+
+    public function focus-initial() {
+        startup-confirm-focus.focus();
+    }
+
+    public function focus-control(index: int) {
+        if (index == 0) {
+            startup-confirm-focus.focus();
+        } else if (index == 1) {
+            startup-nav-new-focus.focus();
+        } else if (index == 2) {
+            startup-nav-recent-focus.focus();
+        } else if (index == 3) {
+            startup-nav-demos-focus.focus();
+        } else if (index == 4) {
+            startup-nav-factory-focus.focus();
+        } else if (index == 5) {
+            startup-nav-user-focus.focus();
+        } else if (index == 6) {
+            startup-open-existing-focus.focus();
+        } else if (index == 7) {
+            startup-cancel-focus.focus();
+        } else if (index == 8) {
+            startup-close-focus.focus();
+        }
+    }
+
+    public function focus-next-control() {
+        if (root.focused-control == 0) {
+            root.focus-control(1);
+        } else if (root.focused-control == 1) {
+            root.focus-control(2);
+        } else if (root.focused-control == 2) {
+            root.focus-control(3);
+        } else if (root.focused-control == 3) {
+            root.focus-control(4);
+        } else if (root.focused-control == 4) {
+            root.focus-control(5);
+        } else if (root.focused-control == 5) {
+            root.focus-control(6);
+        } else if (root.focused-control == 6) {
+            root.focus-control(7);
+        } else if (root.focused-control == 7) {
+            root.focus-control(8);
+        } else {
+            root.focus-control(0);
+        }
+    }
+
+    public function focus-previous-control() {
+        if (root.focused-control == 1) {
+            root.focus-control(0);
+        } else if (root.focused-control == 2) {
+            root.focus-control(1);
+        } else if (root.focused-control == 3) {
+            root.focus-control(2);
+        } else if (root.focused-control == 4) {
+            root.focus-control(3);
+        } else if (root.focused-control == 5) {
+            root.focus-control(4);
+        } else if (root.focused-control == 6) {
+            root.focus-control(5);
+        } else if (root.focused-control == 7) {
+            root.focus-control(6);
+        } else if (root.focused-control == 8) {
+            root.focus-control(7);
+        } else {
+            root.focus-control(8);
+        }
+    }
+
     // 堆叠模式点选（循环移位）：收起详情、同步选中态，把被点
     // 行记为步进目标；顶层行号先物化（-1 时物化为默认的最后
     // 一行），再由堆叠内的 Timer 逐格把目标转到最前。被点行
@@ -106,7 +214,7 @@ export component StartupChooserDialog inherits Rectangle {
     accessible-label: @tr("选择工程");
 
     // 遮罩吞掉鼠标（与模板选择器同款）：点遮罩不关面板，关面板只有
-    // 「取消」/ ✕ / `Esc`（取消 = 退出启动，语义在宿主）。
+    // 「取消」/ ✕ / `Esc`（关闭选择器、回到占位工程，语义在宿主）。
     TouchArea {
         x: 0;
         y: 0;
@@ -115,7 +223,47 @@ export component StartupChooserDialog inherits Rectangle {
     }
 
     // ---------------------------------------------------------------- 弹窗面板
-    Rectangle {
+    // T-FIX-1480：焦点陷阱必须是九格控件的**祖先**。Slint 的键盘投递只沿
+    // 焦点项→祖先链走；做成兄弟覆盖层接不到子控件拒绝的 Tab。
+    startup-trap := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        // 点遮罩不抢焦点：入口只有宿主打开时的一次，以及 Tab / 方向键轮转。
+        focus-on-click: false;
+        // ⛔ 不参加整窗内建 Tab 遍历：模态自己闭环，焦点不能跳到背后的主界面。
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == "\u{9}" || event.text == "\u{19}") {
+                if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                    // Ctrl/Alt/Meta+Tab 不是导航键；⛔ 不静默当作轮转。
+                    reject
+                } else if (event.text == "\u{19}" || event.modifiers.shift) {
+                    root.focus-previous-control();
+                    accept
+                } else {
+                    root.focus-next-control();
+                    accept
+                }
+            } else if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                root.focus-previous-control();
+                accept
+            } else if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                root.focus-next-control();
+                accept
+            } else if (event.text == Key.Escape) {
+                // 与 ✕ / 页脚「取消」同一跳：关闭选择器、回到占位工程，
+                // ⛔ 不再从这里退出整个应用（ISS-MX0NEF73-D56EC7）。
+                root.cancel();
+                accept
+            } else {
+                // 其余键如实 reject，交给焦点控件或宿主；⛔ 不吞键。
+                reject
+            }
+        }
+
+        Rectangle {
         x: (root.width - 880px) / 2;
         y: (root.height - 600px) / 2;
         width: 880px;
@@ -151,7 +299,7 @@ export component StartupChooserDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // 关闭 = 取消启动（退出），与页脚「取消」同一跳。
+        // 关闭 = 关选择器、回占位工程；与页脚「取消」同一跳（T-FIX-1480）。
         Rectangle {
             x: parent.width - 36px;
             y: Tokens.space-4;
@@ -161,7 +309,7 @@ export component StartupChooserDialog inherits Rectangle {
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "startup-chooser-close-button";
-            accessible-label: @tr("取消启动");
+            accessible-label: @tr("关闭");
             accessible-action-default => { root.cancel(); }
 
             UiText {
@@ -174,6 +322,24 @@ export component StartupChooserDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
                 horizontal-alignment: center;
             }
+
+            startup-close-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.cancel();
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-close-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -213,6 +379,24 @@ export component StartupChooserDialog inherits Rectangle {
                 overflow: elide;
             }
 
+            startup-nav-new-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.category-selected(0);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-nav-new-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
@@ -246,6 +430,24 @@ export component StartupChooserDialog inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
+
+            startup-nav-recent-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.category-selected(1);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-nav-recent-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -281,6 +483,24 @@ export component StartupChooserDialog inherits Rectangle {
                 overflow: elide;
             }
 
+            startup-nav-demos-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.category-selected(2);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-nav-demos-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
@@ -315,6 +535,24 @@ export component StartupChooserDialog inherits Rectangle {
                 overflow: elide;
             }
 
+            startup-nav-factory-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.category-selected(3);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-nav-factory-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
@@ -348,6 +586,24 @@ export component StartupChooserDialog inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
+
+            startup-nav-user-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.category-selected(4);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-nav-user-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -1904,6 +2160,24 @@ export component StartupChooserDialog inherits Rectangle {
                 vertical-alignment: center;
             }
 
+            startup-open-existing-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.open-existing();
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-open-existing-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
@@ -2028,6 +2302,24 @@ export component StartupChooserDialog inherits Rectangle {
                 vertical-alignment: center;
             }
 
+            startup-cancel-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.cancel();
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-cancel-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
@@ -2054,10 +2346,7 @@ export component StartupChooserDialog inherits Rectangle {
             accessible-role: button;
             accessible-id: "startup-confirm-button";
             accessible-label: root.category == 0 ? @tr("创建新工程") : @tr("打开");
-            accessible-action-default => {
-                if (root.category == 0) { root.new-project(); }
-                else if (root.selected-entry >= 0) { root.entry-activated(root.selected-entry); }
-            }
+            accessible-action-default => { root.confirm-primary(); }
 
             UiText {
                 x: 0;
@@ -2071,15 +2360,36 @@ export component StartupChooserDialog inherits Rectangle {
                 vertical-alignment: center;
             }
 
+            startup-confirm-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        if (root.category == 0 || root.selected-entry >= 0) {
+                            root.confirm-primary();
+                            accept
+                        } else {
+                            // 不可点时如实 reject，⛔ 不静默吞掉 Enter。
+                            reject
+                        }
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            StartupFocusRing { active: startup-confirm-focus.has-focus; }
+
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 width: parent.width;
                 height: parent.height;
-                clicked => {
-                    if (root.category == 0) { root.new-project(); }
-                    else if (root.selected-entry >= 0) { root.entry-activated(root.selected-entry); }
-                }
+                clicked => { root.confirm-primary(); }
             }
         }
+    }
     }
 }

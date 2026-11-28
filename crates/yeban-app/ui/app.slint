@@ -498,6 +498,7 @@ export component MainWindow inherits Window {
     public function focus-audio-settings-dialog() { audio-settings-dialog.focus-first-control(); }
     // T-FIX-182：T-FIX-131 漏掉的三只 —— 与上面五只同一落点。
     public function focus-template-save-dialog() { template-save-dialog.focus-first-field(); }
+    public function focus-startup-chooser() { startup-chooser-dialog.focus-initial(); }
     public function focus-sound-library-dialog() { sound-library-dialog.focus-first-control(); }
     public function focus-missing-sounds-dialog() { missing-sounds-dialog.focus-first-control(); }
     // T-FIX-427：宿主删行后按新行号重基焦点槽位 —— 直接调对话框的函数。
@@ -954,6 +955,9 @@ export component MainWindow inherits Window {
     in-out property <int> song-overview-total-bars: 0;
     in-out property <int> startup-category: 0;
     in-out property <bool> startup-chooser-open: false;
+    // T-FIX-1480：启动选择器焦点读数（0 确认 / 1..5 分类 / 6 打开 / 7 取消 / 8 ✕ / -1 无）。
+    // 从对话框的 FocusScope.has-focus 推导，宿主与判据只读。
+    out property <int> startup-focused-control: startup-chooser-dialog.focused-control;
     // 「空工程」入口卡片是否已选中（T-FIX-722）：仅界面态，创建仍走既有回调。
     in-out property <bool> startup-empty-selected: false;
     in-out property <bool> startup-details-open: false;
@@ -1555,7 +1559,8 @@ export component MainWindow inherits Window {
             // （T-FIX-289 集中守卫 + T-FIX-305 扩表；两单判据互补，见各自回执。）
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
-                    || root.humanize-open || root.drum-gen-open)
+                    || root.humanize-open || root.drum-gen-open
+                    || root.startup-chooser-open)
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
                 && (event.text == "\u{9}" || event.text == "\u{19}"
                     || event.text == " " || event.text == Key.Space
@@ -1677,8 +1682,8 @@ export component MainWindow inherits Window {
                     root.new-project-cancel();
                     return accept;
                 }
-                // 启动选择器开着时 `Esc` = 取消启动（宿主关弹窗并退
-                // 出事件循环），先于下面的一切关闭动作。
+                // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
+                //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
                 if (root.startup-chooser-open) {
                     root.startup-cancel();
                     return accept;
@@ -3273,7 +3278,10 @@ export component MainWindow inherits Window {
 
         // Visible Startup Chooser Modal Dialog（启动工程选择器，
         // line/startup-chooser；仅无 `--open` 启动时由装配点打开）
-        if root.startup-chooser-open : StartupChooserDialog {
+        // T-FIX-1480：`if` 改 `visible` + 具名 id，焦点入口才能引用到面板；
+        // 默认关着，隐藏态仍不占布局/帧，默认帧不变。
+        startup-chooser-dialog := StartupChooserDialog {
+            visible: root.startup-chooser-open;
             z: 9700;
             x: 0px;
             y: 0px;

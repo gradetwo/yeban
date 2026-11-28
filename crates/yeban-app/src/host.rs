@@ -11738,6 +11738,17 @@ fn open_project_error_left_ui_swapped(message: &str) -> bool {
 /// 猜发生了什么（ISS-MWY4XSFK-71563F）。
 pub fn close_startup_chooser(ui: &MainWindow) {
     ui.set_startup_chooser_open(false);
+    // T-FIX-1480：选择器让位后把键盘还给主界面快捷键层，⛔ 不留在已隐藏的面板里。
+    ui.invoke_focus_shortcut_layer();
+}
+
+/// 打开启动选择器，并把焦点送进面板的第一个动作（T-FIX-1480）。
+///
+/// 只写 `startup-chooser-open` 会让面板可见但没有焦点（ISS-MX0NEF73-D56EC7）；
+/// 生产启动与活窗口判据都必须走这一跳，⛔ 不各自复制一份“打开 + 取焦”。
+pub fn open_startup_chooser(ui: &MainWindow) {
+    ui.set_startup_chooser_open(true);
+    ui.invoke_focus_startup_chooser();
 }
 
 /// ⭐ **后台打开一次工程的结果**（T-FIX-428：工作线程交回、UI 线程排空）。
@@ -13903,7 +13914,7 @@ pub fn wire_startup_chooser(
         });
     }
 
-    // ---- 取消：关选择器 + 退进程 ----------------------------------------
+    // ---- 取消：关选择器，回占位工程（T-FIX-1480：⛔ 不再退进程） ----------
     {
         let weak = ui.as_weak();
         ui.on_startup_cancel(move || {
@@ -13911,11 +13922,10 @@ pub fn wire_startup_chooser(
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            ui.set_startup_chooser_open(false);
-            let _ = slint::ComponentHandle::hide(&ui);
-            if let Err(error) = slint::quit_event_loop() {
-                eprintln!("startup-chooser: 退出事件循环失败: {error}");
-            }
+            // Esc / ✕ / 页脚「取消」同一跳。选择器只是启动遮罩，背后已有占位
+            // 工程（`main.rs` 装配底座）⇒ 关闭后主界面可用，⛔ 不能把
+            // "取消选择"误当成"退出应用"（ISS-MX0NEF73-D56EC7）。
+            close_startup_chooser(&ui);
         });
     }
 }
