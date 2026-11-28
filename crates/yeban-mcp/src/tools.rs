@@ -1422,7 +1422,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "proposalId",
                 "string",
                 true,
-                "提案分支 EntityId (26 字符 ULID); 提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+                "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
             ),
             param(
                 "commitMessage",
@@ -1431,7 +1431,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "合并提交信息; 缺省 = `\"merge proposal {proposalId}\"` [ADR-0029] (建议显式书写, 但不再必填 —— 代码口径 `plan_merge` 本来就接受缺省)",
             ),
         ],
-        errors: &[ErrorCode::ProposalNotFound, ErrorCode::Conflict],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::ProposalNotFound,
+            ErrorCode::Conflict,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-010",
@@ -1444,11 +1448,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "proposalId",
                 "string",
                 true,
-                "提案分支 EntityId (26 字符 ULID); 提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+                "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
             ),
             param("reason", "string", true, "拒绝原因 (非空; 写入归档记录)"),
         ],
-        errors: &[ErrorCode::ProposalNotFound],
+        errors: &[ErrorCode::NoActiveProject, ErrorCode::ProposalNotFound],
     },
     // ---- ADR-0001 D45/D46 的两条扩展（规范表格里没有，契约 enum 里有） ----
     ToolSpec {

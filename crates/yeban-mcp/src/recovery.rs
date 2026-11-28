@@ -659,7 +659,7 @@ fn next_step_for_domain(
         "NO_ACTIVE_PROJECT" => json!({
             "tool": "yeban_open_project",
             "arguments": {"path": "<project path>"},
-            "action": "先打开目标工程再调用"
+            "action": "先打开目标工程；还没有工程时用同一工具的 `create: true` 新建一个，再调用"
         }),
         "STYLE_NOT_FOUND" => {
             if accepted.is_empty() {

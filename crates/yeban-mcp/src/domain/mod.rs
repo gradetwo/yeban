@@ -2192,7 +2192,12 @@ impl Plan {
                     simulate_merge(domain, &snapshot)
                 }
                 // 放弃一个字节都不改工程（只改提案记录）⇒ 差异预览就是"无差异"。
-                HostAction::RejectProposal { .. } => Ok(None),
+                // 但“无差异”不是“无需工程”：没有活跃工程时预览也必须与施加同报
+                // NO_ACTIVE_PROJECT，不能先给出一张空 diff 让界面误以为可点。
+                HostAction::RejectProposal { .. } => {
+                    require_active(domain)?;
+                    Ok(None)
+                }
             },
             Self::Save { .. }
             | Self::Close { .. }
@@ -6103,6 +6108,10 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 
 /// `yeban_merge_proposal`。
 fn plan_merge(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    // 活跃工程前提先于参数/提案查找：没有工程时，merge 的语义是“没有可合并的工程”，
+    // 不是“提案不存在”。否则恢复链会按 PROPOSAL_NOT_FOUND 指向只读的 list，
+    // 而 list 在无工程时合法返回空列表，调用方永远绕不回来（T-FIX-1109）。
+    require_active(domain)?;
     merge_plan(
         domain,
         arg_id(call, "proposalId")?,
@@ -6120,6 +6129,8 @@ fn merge_plan(
     proposal_id: EntityId,
     commit_message: Option<String>,
 ) -> Result<Plan, Fault> {
+    // 宿主面也走这里：无论工具还是抽屉，无工程都必须是 NO_ACTIVE_PROJECT。
+    require_active(domain)?;
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -6132,6 +6143,8 @@ fn merge_plan(
 
 /// `yeban_reject_proposal`。
 fn plan_reject(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    // 与 merge 同一条前提顺序：无工程 → NO_ACTIVE_PROJECT，再谈 proposalId。
+    require_active(domain)?;
     reject_plan(
         domain,
         arg_id(call, "proposalId")?,
@@ -6145,6 +6158,8 @@ fn reject_plan(
     proposal_id: EntityId,
     reason: Option<String>,
 ) -> Result<Plan, Fault> {
+    // 宿主放弃也走这里，前提与工具面相同。
+    require_active(domain)?;
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -6160,6 +6175,9 @@ fn reject_plan(
 /// 解析走 [`parse_id`]、查找与"找不到"的载荷走 [`proposal_not_found`] —— 两者都是
 /// 工具面在用的那两个函数，界面上因此不可能出现"工具说不存在、按钮却说成功"。
 fn proposal_for_host(domain: &Domain, proposal_id: &str) -> Result<(EntityId, Proposal), Fault> {
+    // 宿主的预览 / op 预读 / 施加三处都先走这里；无工程必须与工具面同一句
+    // NO_ACTIVE_PROJECT，不能先掉进“提案不存在”的只读恢复链。
+    require_active(domain)?;
     let id = parse_id(proposal_id, "proposalId")?;
     let snapshot = domain
         .proposal(&id)
