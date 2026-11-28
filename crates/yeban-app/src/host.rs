@@ -25866,7 +25866,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
 // `[UI-NOTE-003]` 卷帘左键**拖拽**的两条臂（选择工具的移动 / 力度工具的力度）
 // ===========================================================================
 //
-// 工具矩阵"左键拖拽"列的五格里有**四格**已接线，共用**同一条**手势通道
+// 工具矩阵"左键拖拽"列的五格**全部**已接线，共用**同一条**手势通道
 // （`note-drag-grab/move/release/cancel` 四条回调 + `note-drag-*` 草稿读数）：
 //
 // | 格 | 变体 | 工具门 | 松手提交的 op |
@@ -25875,8 +25875,11 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
 // | 力度工具 | `ToolDrag::AdjustVelocity` | [`begin_velocity_drag`] | **一个** `Op::ModifyNoteVelocity`（绝对赋值） |
 // | 剪刀 | `ToolDrag::SliceAcross` | [`begin_sweep_drag`] | **一个**批（每颗命中音符 3 个切分 op） |
 // | 橡皮擦 | `ToolDrag::EraseSweep` | [`begin_sweep_drag`] | **一个** `delete_ops_for` 批 |
+// | 铅笔 | `ToolDrag::ResizeDuration` | [`begin_note_drag`] | **一个** `Op::SetNoteTiming`（经 `note_drag_resize_ops_for`；拉长越界同批扩展） |
 //
-// 仅 `ResizeDuration` **仍未消费**（裁决未定，见 `src/input.rs` 变体说明）。剪刀/橡皮擦
+// 铅笔时值臂由 `commit_note_drag` 的 `is_resize` 分支消费；活窗口判据
+// `tests/aether_real_project_live.rs` [N9]（`real_project_import_edit_and_mix_in_a_live_window`）
+// 实测“抓起音符 → 拖动 → duration_ticks 增加”。剪刀/橡皮擦
 // 用 `note-drag-ulid=""` 作扫动占位：`preview_note_drag` 对空身份早退，松手先走
 // [`commit_sweep_drag`] 再让原两条臂 no-op；空白处也接管并在松手写明确回执（⛔ 不静默滚动）。
 //

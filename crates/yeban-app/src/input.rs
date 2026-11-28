@@ -458,11 +458,11 @@ impl LogicalKey {
 /// | [`ToolDrag::AdjustVelocity`] | **已接线**：`host::begin_velocity_drag` 的工具门 + `host::commit_velocity_drag`（松手**一个** `Op::ModifyNoteVelocity`） |
 /// | [`ToolDrag::SliceAcross`] | **已接线**：`host::begin_sweep_drag` / `host::commit_sweep_drag`（拖过位置切分，整次手势**一个**批提交） |
 /// | [`ToolDrag::EraseSweep`] | **已接线**：`host::begin_sweep_drag` / `host::commit_sweep_drag`（扫过的音符一次批删） |
-/// | [`ToolDrag::ResizeDuration`] | **仍未消费**（裁决未定，见变体说明） |
+/// | [`ToolDrag::ResizeDuration`] | **已接线**：`host::begin_note_drag` 的工具门 + `host::commit_note_drag` 的 `is_resize` 分支（经 `note_drag_resize_ops_for` 提交**一个** `Op::SetNoteTiming`；拉长越界同批扩展）；活窗口判据 `tests/aether_real_project_live.rs` [N9]（`real_project_import_edit_and_mix_in_a_live_window`） |
 ///
-/// ⇒ "左键拖拽列整列都是死代码"这句话现在**只对 `ResizeDuration` 成立**；
-/// 判据 `move_arm_e_...`（在 `tests/roll_edit_tools.rs`）钉住前两格在 `src/input.rs`
-/// **之外**各有生产消费者，但它**不**证明其余三个没被误接（要另立判据）。
+/// ⇒ 左键拖拽列**五格均有生产消费者**；判据 `move_arm_e_...`（在
+/// `tests/roll_edit_tools.rs`）钉住前两格在 `src/input.rs` **之外**各有生产消费者，
+/// 其余三格的落点由本表与活窗口 [N9] 判据看守（⛔ 不再有“整列死代码”的口径）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolDrag {
     /// 移动音符位置与音高（选择工具；Shift 微移 / Alt 复制是**辅助键**列的事）。
@@ -473,7 +473,11 @@ pub enum ToolDrag {
     MoveNote,
     /// 保持音高, 横向拖拽改变时值（铅笔）。
     ///
-    /// ⛔ **未消费**：裁决未定（拖右边缘改时值 vs 拖动整块平移）。
+    /// **已接线**：`host::begin_note_drag` 的工具门 + `host::commit_note_drag` 的
+    /// `is_resize` 分支（经 `note_drag_resize_ops_for` 提交**一个**
+    /// `Op::SetNoteTiming`；拉长越界同批扩展）。活窗口判据
+    /// `tests/aether_real_project_live.rs` [N9]
+    /// （`real_project_import_edit_and_mix_in_a_live_window`）实测时值增加。
     ResizeDuration,
     /// 沿时间轴连续划过（多轨切片，剪刀）。
     ///
