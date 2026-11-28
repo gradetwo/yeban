@@ -8184,6 +8184,98 @@ fn pool_entry_removal_reaches_the_document_and_undo_restores_it() {
     );
 }
 
+/// T-FIX-1151：`removeClip` 是池级删除，删掉原轨后不要求顶层 `trackId`；
+/// 混合批次里真正读轨的形态仍必须 `trackIdRequired` 并点名 kind。
+#[test]
+fn pool_remove_clip_does_not_require_envelope_track_after_track_gone() {
+    let scratch = Scratch::new("remove-clip-no-track");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+    let project = dispatcher.domain().active_project().expect("工程");
+    let target = project
+        .tracks
+        .values()
+        .find(|track| track.kind == yeban_model::TrackKind::Midi)
+        .expect("样本里必须有 MIDI 音轨")
+        .id;
+    let target_text = target.to_canonical_string();
+    let new_clip = yeban_mcp::domain::ids::deterministic_id("clip:e2e:remove-clip-no-track");
+    let new_clip_text = new_clip.to_canonical_string();
+
+    let created = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"trackId": target_text, "clipId": new_clip_text, "create": true,
+               "clipName": "无轨待取走",
+               "ops": [{"kind": "add",
+                        "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}]}),
+    );
+    assert_eq!(created["status"], "success", "{created}");
+    merge(&mut dispatcher, &auth, &created, "建材料");
+
+    let removed_track = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"trackId": target_text,
+               "ops": [{"kind": "removeTrack", "trackId": target_text}]}),
+    );
+    assert_eq!(removed_track["status"], "success", "{removed_track}");
+    merge(&mut dispatcher, &auth, &removed_track, "删原轨");
+    let project = dispatcher.domain().active_project().expect("工程");
+    assert!(!project.tracks.contains_key(&target), "原轨必须真的没了");
+    assert!(
+        project.clip_pool.contains_key(&new_clip),
+        "删轨后池条目仍在（这正是调用方没有轨可借的场景）"
+    );
+
+    let removal = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"clipId": new_clip_text, "includeOps": true,
+               "ops": [{"kind": "removeClip"}]}),
+    );
+    assert_eq!(
+        removal["status"], "success",
+        "池级取走不得要求顶层 trackId: {removal}"
+    );
+    merge(&mut dispatcher, &auth, &removal, "无轨取走");
+    assert!(
+        !dispatcher
+            .domain()
+            .active_project()
+            .expect("工程")
+            .clip_pool
+            .contains_key(&new_clip),
+        "池条目必须真的被取走"
+    );
+
+    // 混合批次含读轨形态：缺顶层 trackId 仍必须结构化报错，并点名读轨 kind。
+    // `removeClip` 只能单独出现，这里用两条都读顶层轨的形态构成批次。
+    let mixed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"ops": [{"kind": "setTrackMute", "value": true},
+                       {"kind": "setTrackSolo", "value": false}]}),
+    );
+    assert_domain_error(&mixed, "INVALID_PARAMETER_RANGE", "混合批次缺轨");
+    assert_eq!(
+        mixed["error"]["data"]["reason"], "trackIdRequired",
+        "{mixed}"
+    );
+    let kinds = mixed["error"]["data"]["requiredByKinds"]
+        .as_array()
+        .expect("requiredByKinds");
+    assert!(
+        kinds.iter().any(|kind| kind == "setTrackMute")
+            && kinds.iter().any(|kind| kind == "setTrackSolo"),
+        "必须点名两条读轨 kind: {mixed}"
+    );
+}
+
 /// 池级形态**不要求片段是 MIDI**：`yeban_import_audio` 放进池子的**音频**条目
 /// 在它的摆放被取走之后同样取得走 —— 那是工具面上**唯一**的池回收通路
 /// （此前音频条目永远留在池子里）。负向的一半在同一判据里：摆放还在时模型报 `ClipInUse`。

@@ -5046,15 +5046,16 @@ impl NoteOp {
     ///
     /// 与 [`Self::all_ops_address_their_own_track`] 同一份真相的**逐条版**：
     /// 自带寻址（[`Self::is_self_addressed`]）、逐条给了 `trackId`
-    /// （[`Self::addresses_own_track`]）、路由级（[`Self::is_routing_level`]）
-    /// 与只建新轨（[`Self::AddTrack`]）都不读顶层 `trackId`；其余形态读它。
+    /// （[`Self::addresses_own_track`]）、路由级（[`Self::is_routing_level`]）、
+    /// 只建新轨（[`Self::AddTrack`]）与池级取走（[`Self::RemoveClip`]，只读顶层
+    /// `clipId` 与片段池）都不读顶层 `trackId`；其余形态读它。
     /// `domain::plan_edit_notes` 的缺参守卫用它把错误点名到具体 op。
     #[must_use]
     pub fn reads_envelope_track(&self) -> bool {
         !(self.is_self_addressed()
             || self.addresses_own_track()
             || self.is_routing_level()
-            || matches!(self, Self::AddTrack { .. }))
+            || matches!(self, Self::AddTrack { .. } | Self::RemoveClip))
     }
 
     /// 批内**读**顶层 `trackId` 的 kind（按出现顺序、去重）——
@@ -10728,7 +10729,10 @@ fn compile_inner(
     // ⚠ 调用方（`domain::plan_edit_notes`）用**同一个**谓词决定要不要响亮拒绝缺参，
     // 因此"谁需要它"只有一份真相。
     let reads_clip = NoteOp::envelope_clip_required(ops);
-    let track = if self_addressed_only {
+    // T-FIX-1151：池级 `removeClip` 只读顶层 `clipId` 与片段池；调用方没有轨可借时
+    // 传占位轨身份，这里不查音轨。片段池查找仍照旧（`reads_clip` 为真）。
+    let pool_only_remove = matches!(ops, [NoteOp::RemoveClip]) && track_id == &EntityId::default();
+    let track = if self_addressed_only || pool_only_remove {
         None
     } else {
         Some(

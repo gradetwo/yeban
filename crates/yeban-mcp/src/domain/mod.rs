@@ -4783,6 +4783,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // （不解析 ULID、也不查片段池 —— 与"省略"逐字节同一条路）。
     let needs_clip =
         notes::NoteOp::envelope_clip_required(&note_ops) || placement_raw.is_some() || creating;
+    // ⭐ T-FIX-1151：池级 `removeClip` 单独出现时只读顶层 `clipId` 与片段池，
+    // 不读目标音轨。删掉原轨后调用方没有轨可借，因此这一形态允许省顶层
+    // `trackId`（旧写法带轨仍照旧校验轨存在）。仅在**没有**顶层/摆放轨可借时
+    // 才走占位轨身份，避免把"给了但不存在"的旧调用静默放行。
+    let pool_only_remove = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip])
+        && placement_raw.is_none()
+        && !creating;
     // T-FIX-709: `placement.add` 自带的 `trackId` 与顶层同权（不一致由
     // `notes::placement_target_track` 响亮拒绝）；只有 `placement` 给了轨道时
     // 顶层才可以省略。
@@ -4858,12 +4865,17 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 }),
             ));
         }
-        let track_id = envelope_track.or(placement_track).ok_or_else(|| {
-            Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
-            )
-        })?;
+        let track_id = if pool_only_remove && envelope_track.is_none() && placement_track.is_none()
+        {
+            EntityId::default()
+        } else {
+            envelope_track.or(placement_track).ok_or_else(|| {
+                Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
+                )
+            })?
+        };
 
         let clip_id = if needs_clip {
             // ⭐ T-FIX-830：`create: true` 省略 `clipId`（含显式 `null`，与
