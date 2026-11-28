@@ -50,9 +50,14 @@ fn undo_port_with_project_borrows_instead_of_cloning() {
         UNDO.contains("pub fn with_project<R>"),
         "UndoPort 必须提供 with_project 借用式读接口"
     );
+    let body = fn_body(UNDO, "pub fn with_project<R>(");
     assert!(
-        UNDO.contains("Some(f(session.project()))"),
+        body.contains("session.project()"),
         "Local 后端必须直接借用 session.project()（&YebanProjectV1），⛔ 不加 .clone()"
+    );
+    assert!(
+        !body.contains(".clone()"),
+        "with_project 的实现里不得出现 .clone()（借用式读的全部意义）"
     );
 }
 
@@ -78,12 +83,22 @@ fn scroll_reprojection_borrows_instead_of_cloning_the_project() {
 fn every_scroll_entry_point_avoids_the_full_project_clone() {
     let install_scroll = fn_body(HOST, "fn install_roll_scroll(");
     assert!(
-        install_scroll.contains("with_project"),
-        "空车道拖动 / 卷帘滚轮必须改用 with_project"
+        install_scroll.contains("scroll_projection"),
+        "空车道拖动 / 卷帘滚轮必须走滚动投影缓存（其借用口径由下一条钉住）"
     );
     assert!(
         !install_scroll.contains("try_project()"),
         "install_roll_scroll 的两个滚动回调都不得再 try_project()"
+    );
+
+    let projection = fn_body(HOST, "fn scroll_projection(");
+    assert!(
+        projection.contains("with_project"),
+        "滚动投影缓存的未命中腿必须用 with_project 借用读"
+    );
+    assert!(
+        !projection.contains("try_project()"),
+        "滚动投影缓存不得再 try_project()（那一跳会 clone 整份工程）"
     );
 
     let wheel = fn_body(HOST, "fn wire_arrangement_wheel(");
