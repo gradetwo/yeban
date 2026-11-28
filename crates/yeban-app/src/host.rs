@@ -22690,8 +22690,7 @@ fn apply_action(
             // 音符选区为空时，尝试复制编曲视图选中的剪辑 (Logic Pro Cmd+D 对齐)
             duplicate_selected_clip_placement(ui, port, &project)
         }
-        // ⭐ 剪贴板三键（ADR-0076 B3）：复制 / 粘贴 / 剪切选中片段。
-        // 与菜单命令 `edit-copy/paste/cut` 同一组函数 ⇒ 键盘与菜单不可能分叉。
+        // ⭐ 剪贴板三键（ADR-0076 B3 + T-FIX-972）：按选区派发，菜单臂复用同一函数。
         Action::CopyClipboard => {
             let Some(port) = undo else {
                 return false;
@@ -22699,17 +22698,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            // 卷帘有音符选区 ⇒ 音符剪贴板；无音符选区才回落到片段剪贴板。
-            // `selected-ulids` 是选区唯一事实源；身份全陈旧时也算"没有有效音符"，
-            // 但此时仍给音符回执（⛔ 不静默改去复制片段）。
-            if selected_note_ids_for_ops(ui).is_some() {
-                let count = clipboard_copy_notes(ui, &project);
-                report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
-                return count > 0;
-            }
-            let ok = clipboard_copy_selected(ui, &project);
-            report_clipboard(ui, ClipboardVerb::Copy, ok);
-            ok
+            clipboard_copy_from_context(&ui, &project)
         }
         Action::PasteClipboard => {
             let Some(port) = undo else {
@@ -22718,22 +22707,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            // 音符剪贴板非空 ⇒ 音符粘贴（目标 = 当前选中 MIDI 片段 + 播放头）；
-            // 空 ⇒ 片段粘贴。目标不合法时给音符回执，⛔ 不静默改成粘片段。
-            if note_clipboard_has_content() {
-                let count = clipboard_paste_notes(ui, port, &project);
-                if count > 0 {
-                    report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
-                } else {
-                    // ⭐ T-FIX-970：失败必须分岔报出**具体**原因（剪贴板空 / 无片段 /
-                    // 播放头越界），⛔ 不再把两种原因合并成一句让人猜。
-                    report_note_paste_failure(ui, note_paste_failure_reason(&project, ui));
-                }
-                return count > 0;
-            }
-            let ok = clipboard_paste(ui, port, &project);
-            report_clipboard(ui, ClipboardVerb::Paste, ok);
-            ok
+            clipboard_paste_from_context(&ui, port, &project)
         }
         Action::CutClipboard => {
             let Some(port) = undo else {
@@ -22742,14 +22716,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            if selected_note_ids_for_ops(ui).is_some() {
-                let count = clipboard_cut_notes(ui, port, &project);
-                report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
-                return count > 0;
-            }
-            let ok = clipboard_cut(ui, port, &project);
-            report_clipboard(ui, ClipboardVerb::Cut, ok);
-            ok
+            clipboard_cut_from_context(&ui, port, &project)
         }
         // `Cmd/Ctrl+S`：保存**当前**工程（键位选择的三条事实见 [`Action::SaveProject`]）。
         //
@@ -28005,6 +27972,8 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(copied));
     // 单一系统剪贴板：复制片段后，上一次复制的音符不再可粘贴。
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_clip(true);
+    ui.set_clipboard_has_notes(false);
     true
 }
 
@@ -28060,6 +28029,65 @@ pub fn clipboard_paste(
     apply_clip_selection(ui, &new_ids, &primary);
     refresh_undo_window(ui, port, true);
     true
+}
+
+/// 菜单/快捷键共用的**派发**：按当前卷帘选区决定音符或片段（T-FIX-972）。
+///
+/// 菜单臂与 [`Action::CopyClipboard`] 都只调这一条，避免菜单再次退化成
+/// "只复制片段"而键盘复制音符。没有有效音符选区 ⇒ 回落片段。
+pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> bool {
+    if selected_note_ids_for_ops(ui).is_some() {
+        let count = clipboard_copy_notes(ui, project);
+        report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
+        return count > 0;
+    }
+    let ok = clipboard_copy_selected(ui, project);
+    report_clipboard(ui, ClipboardVerb::Copy, ok);
+    ok
+}
+
+/// 菜单/快捷键共用的粘贴派发：音符选区或音符剪贴板存在 ⇒ 音符；否则片段。
+///
+/// 与菜单标题同一判据（`selected-note-count > 0 || clipboard-has-notes`）。
+/// 音符选区下音符剪贴板为空时响亮报「剪贴板为空」，⛔ 不改粘片段。
+pub fn clipboard_paste_from_context(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    let note_context = selected_note_ids_for_ops(ui).is_some() || note_clipboard_has_content();
+    if !note_context {
+        let ok = clipboard_paste(ui, port, project);
+        report_clipboard(ui, ClipboardVerb::Paste, ok);
+        return ok;
+    }
+    if !note_clipboard_has_content() {
+        report_note_paste_failure(ui, NotePasteFailure::ClipboardEmpty);
+        return false;
+    }
+    let count = clipboard_paste_notes(ui, port, project);
+    if count > 0 {
+        report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+    } else {
+        report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
+    }
+    count > 0
+}
+
+/// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符优先，空选回落片段）。
+pub fn clipboard_cut_from_context(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    if selected_note_ids_for_ops(ui).is_some() {
+        let count = clipboard_cut_notes(ui, port, project);
+        report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
+        return count > 0;
+    }
+    let ok = clipboard_cut(ui, port, project);
+    report_clipboard(ui, ClipboardVerb::Cut, ok);
+    ok
 }
 
 /// 粘贴的一条摆放 ⇒ 待提交的 `AddClip` ＋ `AddClipPlacement`（纯函数，有判据）。
@@ -28411,6 +28439,8 @@ pub fn clipboard_copy_notes(ui: &MainWindow, project: &yeban_model::YebanProject
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
     // 单一系统剪贴板：复制音符后，上一次复制的片段不再可粘贴。
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_notes(true);
+    ui.set_clipboard_has_clip(false);
     count
 }
 
@@ -28469,6 +28499,8 @@ pub fn clipboard_cut_notes(
     let count = notes.len();
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_notes(true);
+    ui.set_clipboard_has_clip(false);
     let cleared: Vec<slint::SharedString> = Vec::new();
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(cleared)));
     ui.set_selected_note_count(0);
@@ -36106,23 +36138,20 @@ pub fn wire_aether_actions(
             if let Some(ui) = w.upgrade() {
                 let w = w.clone();
                 match cmd.as_str() {
-                    // 剪贴板三键的**菜单入口**（与键盘同一组函数，ADR-0076 B3）。
+                    // 剪贴板三键的**菜单入口**（T-FIX-972：与键盘同一派发函数）。
                     "edit-copy" => {
                         if let Some(project) = port.try_project() {
-                            let ok = clipboard_copy_selected(&ui, &project);
-                            report_clipboard(&ui, ClipboardVerb::Copy, ok);
+                            clipboard_copy_from_context(&ui, &project);
                         }
                     }
                     "edit-paste" => {
                         if let Some(project) = port.try_project() {
-                            let ok = clipboard_paste(&ui, &port, &project);
-                            report_clipboard(&ui, ClipboardVerb::Paste, ok);
+                            clipboard_paste_from_context(&ui, &port, &project);
                         }
                     }
                     "edit-cut" => {
                         if let Some(project) = port.try_project() {
-                            let ok = clipboard_cut(&ui, &port, &project);
-                            report_clipboard(&ui, ClipboardVerb::Cut, ok);
+                            clipboard_cut_from_context(&ui, &port, &project);
                         }
                     }
                     "place-audio-clip" => place_latest_audio_clip(&ui, &port),

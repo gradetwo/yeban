@@ -908,6 +908,11 @@ export component MainWindow inherits Window {
     // 另一投影；`host::apply_view` 每次注入时按 `selected-clip-ulids` 重算）。
     in-out property <[bool]> clip-selected-flags: [];
     in-out property <int> selected-note-count: 0;
+    // ⭐ T-FIX-972：Edit 菜单要按"当前剪贴板里是音符还是片段"切换粘贴文案，
+    // 否则有音符选区而剪贴板是片段时，菜单会承诺错对象。宿主在复制/剪切成功后
+    // 同步这两个只读标志；粘贴成功不改变它们。
+    in-out property <bool> clipboard-has-clip: false;
+    in-out property <bool> clipboard-has-notes: false;
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
@@ -1394,10 +1399,34 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("重做 (Ctrl+Shift+Z)"); activated => { root.command-execute("redo-step"); } }
             MenuItem { title: @tr("编曲版本时光机 (Undo Tree)..."); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
-            // 片段剪贴板（ADR-0076 B3）：与 Cmd/Ctrl+C/V/X 走同一组函数。
-            MenuItem { title: @tr("复制片段 (Ctrl+C)"); activated => { root.command-execute("edit-copy"); } }
-            MenuItem { title: @tr("粘贴片段 (Ctrl+V)"); activated => { root.command-execute("edit-paste"); } }
-            MenuItem { title: @tr("剪切片段 (Ctrl+X)"); activated => { root.command-execute("edit-cut"); } }
+            // 片段／音符剪贴板（T-FIX-972）：菜单文案、可用态与实际对象同步。
+            // 有音符选区 ⇒ 三个动作都走音符；否则回落到片段。
+            // 粘贴按剪贴板实际内容切换（音符剪贴板优先，与 Ctrl+V 同一派发）。
+            MenuItem {
+                title: root.selected-note-count > 0
+                    ? @tr("复制音符 (Ctrl+C)")
+                    : @tr("复制片段 (Ctrl+C)");
+                enabled: root.selected-note-count > 0
+                    || root.selected-clip-ulid != ""
+                    || root.selected-clip-ulids.length > 0;
+                activated => { root.command-execute("edit-copy"); }
+            }
+            MenuItem {
+                title: root.clipboard-has-notes
+                    ? @tr("粘贴音符 (Ctrl+V)")
+                    : @tr("粘贴片段 (Ctrl+V)");
+                enabled: root.clipboard-has-clip || root.clipboard-has-notes;
+                activated => { root.command-execute("edit-paste"); }
+            }
+            MenuItem {
+                title: root.selected-note-count > 0
+                    ? @tr("剪切音符 (Ctrl+X)")
+                    : @tr("剪切片段 (Ctrl+X)");
+                enabled: root.selected-note-count > 0
+                    || root.selected-clip-ulid != ""
+                    || root.selected-clip-ulids.length > 0;
+                activated => { root.command-execute("edit-cut"); }
+            }
             MenuSeparator {}
             MenuItem { title: @tr("音符量化 (Quantize 1/16)..."); activated => { root.command-execute("open-quantize"); } }
             MenuItem { title: @tr("音符人性化 (Humanize)..."); activated => { root.command-execute("open-humanize"); } }

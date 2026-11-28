@@ -69,3 +69,53 @@ fn clipboard_keys_and_menu_are_wired() {
         assert!(APP.contains(label), "编辑菜单缺少「{label}」");
     }
 }
+
+#[test]
+fn edit_menu_switches_note_and_clip_context() {
+    // T-FIX-972：有音符选区时三条菜单必须给出音符级文案；无选区时保留片段级文案。
+    for label in [
+        "复制音符 (Ctrl+C)",
+        "粘贴音符 (Ctrl+V)",
+        "剪切音符 (Ctrl+X)",
+    ] {
+        assert!(APP.contains(label), "编辑菜单缺少音符级「{label}」");
+    }
+    assert!(
+        APP.contains("root.selected-note-count > 0"),
+        "复制/剪切文案必须按音符选区切换"
+    );
+    assert!(
+        APP.contains("root.clipboard-has-notes") && APP.contains("root.clipboard-has-clip"),
+        "粘贴文案/可用态必须读取宿主同步的剪贴板种类"
+    );
+    assert!(
+        APP.contains("enabled: root.clipboard-has-clip || root.clipboard-has-notes"),
+        "粘贴项在没有剪贴板内容时必须禁用"
+    );
+}
+
+#[test]
+fn menu_and_keys_share_context_dispatch() {
+    // T-FIX-972：菜单臂不能再直接调片段级函数，必须和 Ctrl+C/V/X 走同一派发。
+    for helper in [
+        "clipboard_copy_from_context(",
+        "clipboard_paste_from_context(",
+        "clipboard_cut_from_context(",
+    ] {
+        assert!(
+            HOST.contains(&format!("pub fn {helper}")),
+            "缺少派发函数 {helper}"
+        );
+    }
+    for (cmd, helper) in [
+        ("edit-copy", "clipboard_copy_from_context("),
+        ("edit-paste", "clipboard_paste_from_context("),
+        ("edit-cut", "clipboard_cut_from_context("),
+    ] {
+        let pos = HOST
+            .find(&format!("\"{cmd}\" => {{"))
+            .unwrap_or_else(|| panic!("菜单命令臂缺少 {cmd}"));
+        let arm = &HOST[pos..HOST.len().min(pos + 500)];
+        assert!(arm.contains(helper), "菜单命令 {cmd} 未走 {helper}");
+    }
+}

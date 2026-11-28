@@ -194,6 +194,15 @@ msgstr "Paste Clip (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "Cut Clip (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "Copy Notes (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "Paste Notes (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "Cut Notes (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Quantize Notes (1/16)..."
 

@@ -194,6 +194,15 @@ msgstr "Clip einfügen (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "Clip ausschneiden (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "Noten kopieren (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "Noten einfügen (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "Noten ausschneiden (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Noten quantisieren (1/16)..."
 

@@ -194,6 +194,15 @@ msgstr "Вставить клип (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "Вырезать клип (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "Копировать ноты (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "Вставить ноты (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "Вырезать ноты (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Квантование нот (1/16)..."
 

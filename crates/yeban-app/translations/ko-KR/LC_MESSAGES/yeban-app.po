@@ -194,6 +194,15 @@ msgstr "클립 붙여넣기 (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "클립 잘라내기 (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "노트 복사 (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "노트 붙여넣기 (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "노트 잘라내기 (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "노트 퀀타이즈 (1/16)..."
 

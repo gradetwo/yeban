@@ -194,6 +194,15 @@ msgstr "クリップをペースト (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "クリップをカット (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "ノートをコピー (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "ノートをペースト (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "ノートをカット (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "ノートをクオンタイズ (1/16)…"
 

@@ -194,6 +194,15 @@ msgstr "Colar clip (Ctrl+V)"
 msgid "剪切片段 (Ctrl+X)"
 msgstr "Recortar clip (Ctrl+X)"
 
+msgid "复制音符 (Ctrl+C)"
+msgstr "Copiar notas (Ctrl+C)"
+
+msgid "粘贴音符 (Ctrl+V)"
+msgstr "Colar notas (Ctrl+V)"
+
+msgid "剪切音符 (Ctrl+X)"
+msgstr "Recortar notas (Ctrl+X)"
+
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Quantizar notas (1/16)..."
 
