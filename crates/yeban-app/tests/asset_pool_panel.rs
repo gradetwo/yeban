@@ -37,7 +37,7 @@ use yeban_app::ui::MainWindow;
 use yeban_model::samples::{default_project, filled_project};
 use yeban_model::{Op, YebanProjectV1};
 use yeban_ui_test_port::Size;
-use yeban_ui_test_port::inspect::tree_from_element_root;
+use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::{LivePort, report_line};
 use yeban_ui_test_port::tree::ControlTree;
@@ -267,4 +267,39 @@ fn the_row_count_follows_the_clip_pool_instead_of_a_hardcoded_number() {
         aether_host.contains("apply_transport"),
         "宿主接线层必须注册 apply_transport"
     );
+}
+
+// ===========================================================================
+// ⭐ T-FIX-994：专用入口可达 —— 走生产入口把面板切进视野，面板内容非空壳。
+// ===========================================================================
+#[test]
+fn the_asset_pool_entry_opens_the_panel_with_real_rows() {
+    let scratch = Scratch::new("entry");
+    let wav = scratch.join("take.wav");
+    write_wav(&wav, 11);
+    let (project, _) = project_with_recordings(&[wav]);
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    // 夹具起在钢琴卷帘页（素材池所在的混音台页尚未展示）。
+    let live = live_window(&view, 0);
+    let ui = live.ui();
+    assert_eq!(
+        ui.get_console_tab(),
+        0,
+        "夹具前提：初始不在素材池所在的混音台页"
+    );
+    assert_eq!(model_rows(ui).len(), 1, "夹具前提：工程确有 1 条素材");
+
+    // 真人路径：菜单「视图 → 素材池」→ MainWindow 的 open-asset-pool 回调。
+    ui.invoke_open_asset_pool();
+
+    assert_eq!(
+        ui.get_console_tab(),
+        1,
+        "入口必须把界面切到素材池所在的混音台页"
+    );
+    find_by_accessible_id(ui, "asset-pool-panel")
+        .expect("入口生效后运行时控件树里必须有 asset-pool-panel");
+    assert_eq!(model_rows(ui).len(), 1, "面板名字列必须非空壳");
+    assert_eq!(model_kinds(ui).len(), 1, "面板类型列与名字列同源同序");
+    assert_eq!(model_details(ui).len(), 1, "面板详情列与名字列同源同序");
 }

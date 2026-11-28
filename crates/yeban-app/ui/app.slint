@@ -294,6 +294,9 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-mono: false;
     in-out property <bool> control-room-side: false;
 
+    // 入口只做一件事：幂等落到素材池所在的混音台页（与既有面板入口同口径）。
+    open-asset-pool => { root.apply-dock-tab("mixer"); }
+
     public function apply-dock-tab(t: string) {
         Theme.active-dock-tab = t;
         root.dock-tab-sync-guard = true;
@@ -1194,6 +1197,8 @@ export component MainWindow inherits Window {
     // 两个 drain 是后台线程回主线程的排空 ping（扫描与渲染各自一条）；
     // 界面不等待，宿主在排空回调里写结果。
     callback open-plugin-panel();
+    // ⭐ T-FIX-994：素材池的专用入口（菜单 → 混音台页，素材池面板住在这里）。
+    callback open-asset-pool();
     callback plugin-scan();
     callback plugin-scan-drain-requested();
     callback pick-plugin-jsfx();
@@ -1419,6 +1424,8 @@ export component MainWindow inherits Window {
             title: @tr("视图");
             MenuItem { title: @tr("钢琴卷帘 (P)"); activated => { root.command-execute("tab-pianoroll"); } }
             MenuItem { title: @tr("混音控制台 (X)"); activated => { root.command-execute("tab-mixer"); } }
+            // ⭐ T-FIX-994：素材池专用入口 —— 与混音控制台同一页，但直接点名面板。
+            MenuItem { title: @tr("素材池"); activated => { root.open-asset-pool(); } }
             MenuItem { title: @tr("设备机架"); activated => { root.command-execute("tab-devices"); } }
             MenuItem { title: @tr("设备堆叠 (Stacked)"); activated => { root.command-execute("tab-stacked"); } }
             MenuSeparator {}
