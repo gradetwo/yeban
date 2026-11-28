@@ -789,7 +789,10 @@ use yeban_model::{
 };
 // 设备参数的**序数 → 稳定身份**解析与**名字白名单**只有一份：`#263` 落在 render 里。
 // ⛔ 本层不复制第二份（否则 `paramNotSupported` 会有两个字面量来源）。
-use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
+use yeban_render::inserts::{
+    IgnoredStripDevice, UnresolvedReason, ignored_strip_devices, resolve_device_param,
+    strip_source_slot,
+};
 
 use super::error::{Fault, from_model};
 use super::extension_pure::LaneKind;
@@ -12671,6 +12674,55 @@ fn compile_inner(
                         }),
                     )
                 })?;
+                // T-FIX-1111：写时闸门 —— 只做「参数被采纳」判定，⛔ 不另写
+                // 一份来源规则：复用 `yeban_render::inserts::ignored_strip_devices`
+                // 在**插入后的链**上算。后槽位通道条参数没有任何离线路径执行，
+                // 若照常写入就是"写入成功但静默不生效" ⇒ 响亮拒绝并给可执行 nextStep。
+                let mut post_insert = track.clone();
+                post_insert.devices.insert(resolved, device.clone());
+                let ignored: Option<IgnoredStripDevice> = ignored_strip_devices(&post_insert)
+                    .into_iter()
+                    .find(|entry| entry.slot == resolved);
+                if let Some(ignored) = ignored {
+                    let source = strip_source_slot(&post_insert).map(|slot| {
+                        let accepted = &post_insert.devices[slot];
+                        (
+                            slot,
+                            accepted.name.clone(),
+                            accepted.id.to_canonical_string(),
+                        )
+                    });
+                    let accepted_slot = source.as_ref().map(|(slot, _, _)| *slot);
+                    let accepted_device = source.as_ref().map(|(_, name, _)| name.clone());
+                    let accepted_device_id = source.as_ref().map(|(_, _, id)| id.clone());
+                    let mut next_step = format!(
+                        "别插到 {resolved} 槽：把 {} 并进每轨首台带通道条名字的设备",
+                        ignored.ignored_params.join(" / ")
+                    );
+                    if let (Some(slot), Some(id)) = (accepted_slot, &accepted_device_id) {
+                        next_step.push_str(&format!(
+                            "（槽 {slot}，设备 {id}）—— 用 `setParam` 的 `DeviceParam` 目标逐条写静态值"
+                        ));
+                    }
+                    return Err(Fault::domain_with_data(
+                        ErrorCode::InvalidParameterRange,
+                        format!(
+                            "设备 {} 的通道条参数插到槽 {resolved} 不会被采纳（写入后渲染-side 无执行路径）",
+                            device.id
+                        ),
+                        serde_json::json!({
+                            "reason": "ignoredStripParams",
+                            "trackId": target.to_canonical_string(),
+                            "deviceId": device.id.to_canonical_string(),
+                            "slotIndex": resolved,
+                            "ignoredParams": ignored.ignored_params,
+                            "acceptedSlot": accepted_slot,
+                            "acceptedDevice": accepted_device,
+                            "acceptedDeviceId": accepted_device_id,
+                            "nextStep": next_step,
+                        }),
+                    ));
+                }
                 Op::InsertDevice {
                     track_id: target,
                     slot_index: resolved,
@@ -29530,5 +29582,103 @@ mod tests {
             compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("整批拒绝");
         let value = fault.into_result().expect("带内");
         assert_eq!(value["error"]["data"]["reason"], "duplicateNoteId");
+    }
+
+    // ---- T-FIX-1111：后槽位通道条参数必须写时拒绝，且给出可执行修正 ----
+
+    #[test]
+    fn t1111_later_slot_strip_params_are_rejected_with_a_replayable_next_step() {
+        use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
+
+        let mut project = filled_project();
+        let track = device_track(&project);
+        let (_, clip_id) = lead_clip(&project);
+        let source = DeviceDefinition {
+            id: EntityId::new(),
+            name: "Channel Strip".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "hpf_hz".to_owned(),
+                value: 400.0,
+                unit: None,
+            }],
+            latency_samples: 0,
+            plugin: None,
+        };
+        project
+            .tracks
+            .get_mut(&track)
+            .expect("音轨")
+            .devices
+            .insert(0, source.clone());
+
+        let later_slot = serde_json::json!([{
+            "kind": INSERT_DEVICE_KIND,
+            "trackId": track.to_canonical_string(),
+            "slotIndex": 1,
+            "device": {
+                "name": "Drum EQ",
+                "kind": "InternalEffect",
+                "bypassed": false,
+                "params": [{"name": "hpf_hz", "value": 800.0}]
+            }
+        }]);
+        let ops = parse_ops(&later_slot).expect("形状合法");
+        let fault = compile(&project, &track, &clip_id, &ops)
+            .expect_err("后槽位通道条参数写入后不会被采纳 ⇒ 必须响亮拒绝");
+        let data = lane_fault_data(&fault);
+        assert_eq!(data["reason"], "ignoredStripParams", "{data}");
+        assert_eq!(data["slotIndex"], 1);
+        assert_eq!(data["acceptedSlot"], 0, "必须指向已采纳的首台设备槽");
+        assert_eq!(
+            data["acceptedDeviceId"],
+            source.id.to_canonical_string(),
+            "必须点名被采纳设备的身份"
+        );
+        assert!(
+            data["ignoredParams"]
+                .as_array()
+                .is_some_and(|names| names.iter().any(|name| name == "hpf_hz")),
+            "必须点名被忽略的参数: {data}"
+        );
+        let next_step = data["nextStep"].as_str().expect("可执行 nextStep");
+        assert!(
+            next_step.contains("setParam"),
+            "nextStep 必须可执行: {next_step}"
+        );
+
+        // ⭐ 真实重放修正：按 nextStep 用 setParam 写首台设备 ⇒ 参数落到被采纳设备。
+        let fix = parse_ops(&serde_json::json!([{
+            "kind": "setParam",
+            "lane": "DeviceParam",
+            "slotIndex": 0,
+            "paramIndex": 0,
+            "value": 800.0
+        }]))
+        .expect("nextStep 给出的形状必须可解析");
+        let compiled = compile(&project, &track, &clip_id, &fix).expect("修正必须可编译");
+        assert!(
+            matches!(
+                &compiled[0],
+                Op::SetParam {
+                    target: AutomationTarget::DeviceParam { slot_index: 0, param_index: 0, .. },
+                    new_val,
+                    ..
+                } if (*new_val - 800.0).abs() < 1e-6
+            ),
+            "修正必须把值写到被采纳设备的对应参数: {:?}",
+            compiled[0]
+        );
+
+        // 放行臂：插到首槽自己成为来源，不产生"写入但不生效"。
+        let front = later_slot.clone();
+        let mut front = front;
+        front[0]["slotIndex"] = serde_json::json!(0);
+        let ops_front = parse_ops(&front).expect("首槽形状合法");
+        assert!(
+            compile(&project, &track, &clip_id, &ops_front).is_ok(),
+            "插到首槽成为来源设备必须放行"
+        );
     }
 }
