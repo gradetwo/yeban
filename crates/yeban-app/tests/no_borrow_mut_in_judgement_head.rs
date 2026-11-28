@@ -84,9 +84,11 @@ fn strip_noise(src: &str) -> String {
                 index += 1;
                 while index < bytes.len() {
                     let inner = bytes[index];
-                    if inner == '"'
-                        && (0..hashes).all(|off| bytes.get(index + 1 + off) == Some(&'#'))
-                    {
+                    let mut terminator = inner == '"';
+                    for off in 0..hashes {
+                        terminator &= bytes.get(index + 1 + off) == Some(&'#');
+                    }
+                    if terminator {
                         out.push('"');
                         index += 1;
                         for _ in 0..hashes {
