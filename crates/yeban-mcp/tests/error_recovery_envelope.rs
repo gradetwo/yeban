@@ -547,6 +547,70 @@ fn enum_error_lists_accepted_values_and_corrected_kind() {
 }
 
 #[test]
+fn invalid_render_format_exposes_supported_formats_and_corrected_step() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master",
+        json!({"format": "mp3", "sampleRate": 48000}),
+    );
+    let data = domain_data(&value);
+    assert_envelope(data, "invalidParameterRange");
+    assert_eq!(data["received"], "mp3", "{data}");
+    let accepted = data["accepted"].as_array().expect("accepted");
+    assert_eq!(data["accepted"], data["supportedFormats"], "{data}");
+    assert_eq!(
+        data["expected"],
+        json!({"oneOf": accepted}),
+        "expected 不得退化成通用句: {data}"
+    );
+    assert_eq!(data["nextStep"]["tool"], "yeban_render_master");
+    assert_eq!(data["nextStep"]["arguments"]["format"], "wav");
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+#[test]
+fn unknown_ops_kind_exposes_supported_kinds_and_corrected_step() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (track_id, clip_id) = ids(&dispatcher);
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "ops": [{"kind": "setMute", "value": true}]
+        }),
+    );
+    let data = domain_data(&value);
+    assert_envelope(data, "invalidParameterRange");
+    assert_eq!(data["received"], "setMute", "{data}");
+    let accepted = data["accepted"].as_array().expect("accepted");
+    assert_eq!(data["accepted"], data["supportedKinds"], "{data}");
+    assert_eq!(
+        data["expected"],
+        json!({"oneOf": accepted}),
+        "expected 不得退化成通用句: {data}"
+    );
+    assert_eq!(data["nextStep"]["tool"], "yeban_edit_notes");
+    let ops = data["nextStep"]["arguments"]["ops"]
+        .as_array()
+        .unwrap_or_else(|| panic!("nextStep 必须带 ops 模板: {data}"));
+    assert_eq!(ops.len(), 1, "{data}");
+    assert!(
+        accepted.iter().any(|kind| kind == &ops[0]["kind"]),
+        "nextStep 的 kind 必须来自 accepted: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+#[test]
 fn missing_track_gets_real_track_candidates_and_query_next_step() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();

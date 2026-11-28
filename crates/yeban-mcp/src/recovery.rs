@@ -11,7 +11,8 @@ use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 
 /// 候选清单上限。
 pub const MAX_CANDIDATES: usize = 5;
-/// `accepted` 值清单上限。
+/// 候选式 `accepted` 值清单上限。schema 的权威全集
+/// （`supportedFormats` / `supportedKinds`）不截断，必须原样标准化。
 pub const MAX_ACCEPTED: usize = 8;
 
 /// `tools/call` 的请求层失败 → 带恢复字段的 JSON-RPC 错误。
@@ -294,6 +295,11 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         .cloned()
         .or_else(|| data.get("value").cloned())
         .or_else(|| {
+            data.get("supportedKinds")
+                .and_then(|_| unknown_ops_kind(call, data))
+                .map(|(_, kind)| Value::from(kind))
+        })
+        .or_else(|| {
             path.as_deref()
                 .and_then(|path| argument_at(call, path))
                 .cloned()
@@ -308,10 +314,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
 
     let accepted = accepted_values(data, call, path.as_deref());
     if !accepted.is_empty() && !data.contains_key("accepted") {
-        data.insert(
-            "accepted".to_owned(),
-            Value::Array(accepted.iter().take(MAX_ACCEPTED).cloned().collect()),
-        );
+        data.insert("accepted".to_owned(), Value::Array(accepted.clone()));
     }
     let candidates = entity_candidates(&code, data, domain);
     if !candidates.is_empty() && !data.contains_key("candidates") {
@@ -426,6 +429,11 @@ fn infer_path(code: &str, data: &Map<String, Value>, call: &ToolCall) -> Option<
         },
         "STYLE_NOT_FOUND" => Some("stylePreset".to_owned()),
         "NO_ACTIVE_PROJECT" => Some("project".to_owned()),
+        _ if data.contains_key("supportedFormats") => Some("format".to_owned()),
+        _ if data.contains_key("supportedKinds") => Some(unknown_ops_kind(call, data).map_or_else(
+            || "ops[].kind".to_owned(),
+            |(index, _)| format!("ops[{index}].kind"),
+        )),
         _ => {
             let key = data
                 .get("key")
@@ -470,7 +478,7 @@ fn expected_for(
             if accepted.is_empty() {
                 Some(Value::from("a value that satisfies the tool schema"))
             } else {
-                Some(json!({"oneOf": accepted.into_iter().take(MAX_ACCEPTED).collect::<Vec<_>>()}))
+                Some(json!({"oneOf": accepted}))
             }
         }
         _ => None,
@@ -478,6 +486,13 @@ fn expected_for(
 }
 
 fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str>) -> Vec<Value> {
+    // 这两组键是领域层已经发布的 schema 全集，不是最近邻候选：原样复制，
+    // 不套 `MAX_ACCEPTED`，否则 `ops.kind` 这类 62 项清单会被截成 8 项。
+    for key in ["supportedFormats", "supportedKinds"] {
+        if let Some(array) = data.get(key).and_then(Value::as_array) {
+            return array.clone();
+        }
+    }
     for key in [
         "accepted",
         "allowed",
@@ -503,8 +518,28 @@ fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str
     call.tool
         .param(field)
         .and_then(|param| param.enum_values)
-        .map(|values| values().into_iter().map(Value::from).collect())
+        .map(|values| {
+            values()
+                .into_iter()
+                .take(MAX_ACCEPTED)
+                .map(Value::from)
+                .collect()
+        })
         .unwrap_or_default()
+}
+
+/// 在 `ops` 中定位第一个不在 `supportedKinds` 里的 `kind`。
+fn unknown_ops_kind(call: &ToolCall, data: &Map<String, Value>) -> Option<(usize, String)> {
+    let supported = data.get("supportedKinds")?.as_array()?;
+    let ops = call.arguments.get("ops")?.as_array()?;
+    ops.iter().enumerate().find_map(|(index, op)| {
+        let kind = op.get("kind")?.as_str()?;
+        if supported.iter().any(|value| value.as_str() == Some(kind)) {
+            None
+        } else {
+            Some((index, kind.to_owned()))
+        }
+    })
 }
 
 fn entity_candidates(code: &str, data: &Map<String, Value>, domain: &Domain) -> Vec<Value> {
@@ -768,6 +803,15 @@ fn next_step_for_domain(
             "tool": call.tool.name,
             "arguments": template,
             "action": "按 error.data.errors[] 的 opIndex/field 修正每一条后重试"
+        });
+    }
+    if data.contains_key("supportedKinds") {
+        let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+        template.insert("ops".to_owned(), minimal_ops_argument());
+        return json!({
+            "tool": call.tool.name,
+            "arguments": template,
+            "action": "把 `ops` 里的未知 `kind` 换成 accepted 中的一个；模板给的是最小可执行 add，其他 kind 按 schema 补齐"
         });
     }
     match code {
