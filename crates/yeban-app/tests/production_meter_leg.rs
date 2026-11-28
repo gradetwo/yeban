@@ -529,3 +529,104 @@ fn maybe_write_frame(label: &str, png: &[u8]) {
     std::fs::write(&path, png).expect("写帧");
     report_line(&format!("[meter-leg] 帧已写 {path}"));
 }
+
+// ---------------------------------------------------------------------------
+// T-FIX-921：电平暂停提示的口径与陈旧状态清除
+//
+// 语言前提：本文件断言的 notice 是 host.rs 里 format! 写死的中文串，⛔ 不走
+// `.po` 词表、不随语言切换 ⇒ `LANG=en_US.UTF-8` 与 `zh_CN.UTF-8` 下逐字相同。
+// ---------------------------------------------------------------------------
+
+/// 造一次「界面行数 < 投影轨道数」的失配，返回缩短后的 names（供恢复用）。
+fn shrink_to_one(window: &Window) -> slint::ModelRc<slint::SharedString> {
+    let full = window.ui().get_track_names();
+    let short = slint::ModelRc::new(slint::VecModel::from(vec![
+        slint::Model::row_data(&full, 0).expect("第 0 行存在"),
+    ]));
+    window.ui().set_track_names(short.clone());
+    full
+}
+
+/// 判据 A（口径）：失配提示必须说明比较口径是「界面通道数 vs 电平投影的非主总线轨数」，
+/// ⛔ 不得把投影轨数写成「工程轨道数」（那会把非主总线投影误报成工程总轨数）。
+#[test]
+fn length_mismatch_notice_states_projection_caliber_not_project_track_count() {
+    let project = demo_project();
+    let window = Window::new(&project);
+    let _full = shrink_to_one(&window);
+
+    let mut runtime = MeterRuntime::empty();
+    assert!(matches!(
+        host::pump_meters(window.ui(), &mut runtime, &window.view),
+        MeterPump::LengthMismatch { .. }
+    ));
+    let notice = window.ui().get_module_status_text().to_string();
+    // 必须点明"投影"与"非主总线"口径。
+    assert!(
+        notice.contains("投影"),
+        "失配提示须点明投影口径，实为 `{notice}`"
+    );
+    assert!(
+        notice.contains("非主总线"),
+        "失配提示须点明非主总线口径，实为 `{notice}`"
+    );
+    // ⛔ 不得再把投影数写成"工程 N 条轨道"。
+    assert!(
+        !notice.contains("工程") || !notice.contains("轨道"),
+        "失配提示不得把投影轨数误写成工程轨道数，实为 `{notice}`"
+    );
+}
+
+/// 判据 B（陈旧状态）：失配→恢复后，旧的"电平暂停"提示必须从 toast 与模块回执行清除；
+/// 换工程后不得保留旧计数。恢复一致 + 重新失配时又能写出带新计数的提示。
+#[test]
+fn length_mismatch_notice_is_cleared_after_recovery_and_rewritten_on_new_mismatch() {
+    let project = demo_project();
+    let window = Window::new(&project);
+    let full = shrink_to_one(&window);
+
+    let mut runtime = MeterRuntime::empty();
+    assert!(matches!(
+        host::pump_meters(window.ui(), &mut runtime, &window.view),
+        MeterPump::LengthMismatch { .. }
+    ));
+    assert!(window.ui().get_module_status_text().contains("电平暂停"));
+    assert!(window.ui().get_toast_message().contains("电平暂停"));
+    assert!(window.ui().get_show_floating_toast());
+
+    // 恢复一致：旧的暂停提示必须清掉（模块回执行 + 提示条 + 浮位）。
+    window.ui().set_track_names(full.clone());
+    assert!(matches!(
+        host::pump_meters(window.ui(), &mut runtime, &window.view),
+        MeterPump::Applied(_)
+    ));
+    assert!(
+        !window.ui().get_module_status_text().contains("电平暂停"),
+        "恢复后模块回执行不得残留旧暂停提示，实为 `{}`",
+        window.ui().get_module_status_text()
+    );
+    assert!(
+        !window.ui().get_toast_message().contains("电平暂停"),
+        "恢复后提示条不得残留旧暂停提示"
+    );
+    assert!(
+        !window.ui().get_show_floating_toast(),
+        "恢复后浮动 toast 应收起"
+    );
+
+    // 再次失配：必须重新写出新计数（不保留旧值、不静默）。
+    let _ = shrink_to_one(&window);
+    assert!(matches!(
+        host::pump_meters(window.ui(), &mut runtime, &window.view),
+        MeterPump::LengthMismatch { .. }
+    ));
+    let fresh = window.ui().get_module_status_text().to_string();
+    assert!(
+        fresh.contains("电平暂停"),
+        "再次失配须重新发声，实为 `{fresh}`"
+    );
+    assert!(
+        fresh.contains("投影"),
+        "新提示同样须写明投影口径，实为 `{fresh}`"
+    );
+}

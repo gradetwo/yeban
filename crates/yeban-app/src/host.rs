@@ -8048,6 +8048,31 @@ impl ProductionLoop {
     }
 }
 
+/// 电平失配提示的固定前缀（T-FIX-921）：失配时写出的 notice 以它开头，长度恢复时
+/// [`clear_meter_pause_notice`] 据此精确识别并清除，⛔ 不动其他 toast。
+pub(crate) const METER_PAUSE_NOTICE_MARK: &str = "混音台电平暂停";
+
+/// 清除由长度失配写出的"电平暂停"提示（toast + 模块回执行 + 浮位）。
+///
+/// ⚠ 只清**标记匹配**的那一条：判断依据是当前文案是否带 [`METER_PAUSE_NOTICE_MARK`]
+/// 前缀。若这期间有别的提示（如保存回执）覆盖了文案，则不动它 —— 不能因为电平恢复
+/// 就把用户的其他可见回执抹掉。
+fn clear_meter_pause_notice(ui: &MainWindow) {
+    if ui
+        .get_module_status_text()
+        .starts_with(METER_PAUSE_NOTICE_MARK)
+    {
+        ui.set_module_status("".into());
+        ui.set_module_status_text("".into());
+        ui.set_module_status_succeeded(false);
+    }
+    if ui.get_toast_message().starts_with(METER_PAUSE_NOTICE_MARK) {
+        ui.set_toast_message("".into());
+        ui.set_toast_is_error(false);
+        ui.set_show_floating_toast(false);
+    }
+}
+
 /// **电平腿的一跳**：抽干队列 → 对齐投影 → 写进界面。
 ///
 /// 顺序是契约：先抽干（把队列里的积压全部消费掉），再对齐，最后注入。
@@ -8059,6 +8084,13 @@ impl ProductionLoop {
 ///
 /// 这个函数跑在 UI 线程上，因此它**允许**分配（`MeterRuntime::poll` 可能扩容搬运缓冲）；
 /// 红线 7（`MUST-GATE-001`）约束的是音频线程，而这里没有一行代码跑在音频线程上。
+///
+/// ## T-FIX-921：电平暂停提示的口径与陈旧状态
+///
+/// 失配提示以 [`METER_PAUSE_NOTICE_MARK`] 开头，长度恢复一致时由
+/// [`clear_meter_pause_notice`] 精确清除 —— 只清"我方写的那一条"，⛔ 不动其他 toast。
+/// 文案里的 `projected` 是**电平投影的非主总线轨数**（[`MeterSnapshot::tracks`]），
+/// ⛔ 不是工程轨道总数，不得混写。
 pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState) -> MeterPump {
     // ⭐ T-FIX-521：走带停止 或 用户点了主控电平条 ⇒ 清过载锁存。
     // 与真 DAW 的 peak hold 一致：停止时重置，下一段播放从当下重新锁存。
@@ -8073,8 +8105,10 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
     let rows = slint::Model::row_count(&ui.get_track_names());
     if rows != snapshot.tracks.len() {
         if meters.note_length_mismatch() {
+            // ⭐ T-FIX-921：口径写准 —— `snapshot.tracks` 是电平投影的**非主总线轨数**，
+            // ⛔ 不是工程轨道总数；把它写成"工程 N 条轨道"会误导用户去数工程轨。
             let notice = format!(
-                "混音台电平暂停：界面 {rows} 条通道、工程 {} 条轨道；换工程完成后自动恢复。",
+                "{METER_PAUSE_NOTICE_MARK}：界面 {rows} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。",
                 snapshot.tracks.len()
             );
             eprintln!("[yeban-app] 电平：{notice}");
@@ -8085,6 +8119,10 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
             projected: snapshot.tracks.len(),
         };
     }
+    // ⭐ T-FIX-921：长度恢复一致后清掉上一段失配写出的旧提示。旧实现只清内部
+    // `length_mismatch_reported` 标志，已显示的 toast / module status 常驻不消失，
+    // 换工程后还带着旧工程的计数。
+    clear_meter_pause_notice(ui);
     meters.clear_length_mismatch();
     apply_meters(ui, &snapshot);
     MeterPump::Applied(snapshot)
