@@ -165,27 +165,18 @@ fn sixteen_bar_section_round_trip_fits_the_baseline_006_json_budget() {
     // `unwired` 等数组字段同口径；props_176 要求声明字段必现，故不撤回恒发。缺省响应
     // 因此多一个键 ⇒ 增量按**形状**算：`"resolvedParams"`(16) + `:`(1) + `[]`(2) +
     // 逗号(1) = **+20 B**。⇒ 响应 2,880 → **2,900**（合计 3,096 ≤ 4,096 的预算不变）。
-    // ⭐ 信封改摘要（T-CI-FIX-1）：`content[0].text` 由载荷全文改为一行摘要，
-    // 且不再发 `structuredContent`（两份拷贝把往返撑到 9,025 B，见本文件 §注入证据
-    // 的说明）；响应因此只多 `content` 块与 `"isError"` ⇒ 增量按**形状**算：
-    // `"content":`(10) + `[{"type":"text","text":"<摘要>"}]`(27+144) + 逗号(1) +
-    // `"isError":false,`(16) = **+198 B**。摘要 144 B =
-    // `"success: commitModel, created, mergeTool, pendingMerge, projectDigest,
-    // projectUnchanged, proposal, resolvedParams, unwired, warnings, willCreate"`
-    //（11 个数据键，盒上实测）。⇒ 响应 2,900 → **3,098**（合计 3,294 ≤ 4,096）。
-    // ⭐ `samplerWarnings` 恒发（T-FIX-151 item 1，`5346e92d`）：绑定当刻缺样本预检
-    //     与预览/响应同一份，空数组也恒发。增量按**形状**算：data 键
-    //     `"samplerWarnings"`(18) + `:`(1) + `[]`(2) + `,`(1) = **+22 B**；
-    //     信封摘要键名列表新增 `, samplerWarnings`（1+1+16）= **+17 B**。
-    //     ⇒ 响应 3,098 + 39 = **3,137**（合计 3,337 ≤ 4,096）。
-    //     ⚠ 实测读数（本沙箱 cargo 1.99.0 + d0c02893 尖端，2026-11-25）为
-    //     **3,136**，与形状账 3,137 差 1 B —— 以**实测为准**重钉（本判据注释链
-    //     既有纪律：不许顺手改数字，但以 CI/本机读数为准）。ISS-MWU0NIKD。
+    // ⭐ 信封改摘要（T-CI-FIX-1）：`content[0].text` 由载荷全文改为一行摘要；
+    // ⭐ T-FIX-1098（ISS-MX05G3M8-F389B2）：新增 `structuredContent`，但它只放
+    //     `data` 的紧凑标量投影（最多 8 条 `key=value`），不是第二份全文载荷。
+    //     全文仍只在顶层 `data` 出现一次 ⇒ 16 小节缺省往返仍 ≤ 4 KiB。
+    //     实测读数（cargo 1.99.0 + 6611c454 尖端，2026-11-28）：
+    //     request 196 B + response **3,406 B** = **3,602 B**（≤ 4,096）。
+    //     逐字节以实测为准重钉（注释链既有纪律）。
     assert_eq!(
         reading,
         RoundTripPayload {
             request: 196,
-            response: 3178
+            response: 3406
         },
         "BASELINE-006 的 16 小节缺省读数变了"
     );

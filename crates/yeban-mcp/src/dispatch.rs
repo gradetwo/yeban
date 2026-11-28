@@ -627,19 +627,19 @@ fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
 /// 自带客户端够用，但标准 MCP 客户端（Claude Desktop / Cursor / MCP Inspector）
 /// 按 `content` 渲染：拿不到就显示空结果，也识别不出 `status:"error"` 的带内失败。
 ///
-/// ## 形状：`content` 是摘要，载荷只出现一次
+/// ## 形状：`content` 给关键值摘要，`structuredContent` 给紧凑键值，`data` 保留全量
 ///
-/// 线上形状是「`CallToolResult` ∪ `ToolResponse`」：新客户端读 `content`，
-/// 老调用方读 `status` / `data`，二者指向同一份 JSON。
+/// 线上形状是「`CallToolResult` ∪ `ToolResponse`」：标准 MCP 客户端读
+/// `content` / `structuredContent`，老调用方读 `status` / `data`。
 ///
-/// * `content[0].text` 是**一行摘要**（状态＋数据键名／错误码），不是载荷全文。
-///   摘要是预算的一部分：全文只许在顶层键里出现一次，再发一份
-///   `structuredContent` 或全文 `text` 都会把 16 小节往返撑到约 9 KB，
-///   突破 `[BASELINE-006]` 的 4 KiB 上限（T-CI-FIX-1 实测：三份拷贝 9,025 B，
-///   摘要版约 3.0 KB；`tests/payload_budget.rs` 钉住往返字节数）。
-/// * 因此**不发 `structuredContent`**。需要结构化数据的调用方读顶层键
-///   （与 `ToolResponse` 同形）；标准 MCP 客户端读 `content` 得梗概、
-///   读顶层键得全文——`content` 与顶层键指向同一份 JSON，不是两套数据面。
+/// * `content[0].text` 是**一行关键值摘要**（状态＋`key=value`，错误时带错误码），
+///   不是载荷全文；全文仍只在顶层 `data` 出现一次，避免 `[BASELINE-006]` 的
+///   4 KiB 往返预算被撑爆（`tests/payload_budget.rs` 钉住字节数）。
+/// * `structuredContent` 是 `data` 的**紧凑标量投影**：键与值逐字来自 `data`
+///   （含 `project` / `render` 的关键标量），不含嵌套对象与大数组。这样只读
+///   标准字段的 MCP 客户端也能拿到 bpm / clipCount / duration / peak 等真实值，
+///   同时不复制整份载荷（T-FIX-1098 / ISS-MX05G3M8-F389B2）。
+/// * 顶层 `status` / `data` / `error` 原样保留，向后兼容不变。
 ///
 /// ## 为什么**保留**原来的顶层字段（而不是换掉形状）
 ///
@@ -647,17 +647,82 @@ fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
 ///    两套形状表达的是同一件事，没必要二选一。
 /// 2. `ToolResponse` 的 JSON Schema 未设 `additionalProperties:false`，
 ///    多出的 `content` / `isError` 不破坏既有校验。
+///
+/// 摘要 / `structuredContent` 最多展示的事实条数（预算与可读性的折中）。
+const MAX_SUMMARY_FACTS: usize = 8;
+
+/// 只取标量事实：对象与数组留在顶层 `data`，不进摘要与 `structuredContent`。
+fn scalar_fact(value: &Value) -> Option<Value> {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+/// 从 `data` 派生紧凑键值事实：顶层标量 + `project` 的关键标量，逐字来自 `data`。
+fn response_facts(value: &Value) -> Map<String, Value> {
+    let mut facts = Map::new();
+    if let Some(data) = value.get("data").and_then(Value::as_object) {
+        for (key, item) in data {
+            if facts.len() >= MAX_SUMMARY_FACTS {
+                break;
+            }
+            if let Some(scalar) = scalar_fact(item) {
+                facts.insert(key.clone(), scalar);
+            }
+        }
+        if let Some(project) = data.get("project").and_then(Value::as_object) {
+            for key in [
+                "bpm",
+                "clipCount",
+                "trackCount",
+                "noteCount",
+                "sectionCount",
+                "title",
+            ] {
+                if facts.len() >= MAX_SUMMARY_FACTS {
+                    break;
+                }
+                if let Some(scalar) = project.get(key).and_then(scalar_fact) {
+                    facts.entry(key.to_owned()).or_insert(scalar);
+                }
+            }
+        }
+    }
+    facts
+}
+
+fn fact_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => {
+            let short: String = text.chars().take(48).collect();
+            if short.chars().count() < text.chars().count() {
+                format!("{short}…")
+            } else {
+                short
+            }
+        }
+        _ => value.to_string(),
+    }
+}
+
 fn wrap_mcp_call_result(value: Value) -> Value {
     let is_error = value.get("status").and_then(Value::as_str) == Some("error");
+    let facts = if is_error {
+        Map::new()
+    } else {
+        response_facts(&value)
+    };
+    let summary = envelope_summary(&value, &facts);
     let mut map = Map::new();
     map.insert(
         "content".to_owned(),
-        Value::Array(vec![
-            serde_json::json!({ "type": "text", "text": envelope_summary(&value) }),
-        ]),
+        Value::Array(vec![serde_json::json!({ "type": "text", "text": summary })]),
     );
     map.insert("isError".to_owned(), Value::Bool(is_error));
-    // ⛔ 不发 `structuredContent`：载荷只能出现一次（见本函数文档）。
+    if !is_error {
+        map.insert("structuredContent".to_owned(), Value::Object(facts.clone()));
+    }
     if let Some(object) = value.as_object() {
         for (key, item) in object {
             map.entry(key.clone()).or_insert_with(|| item.clone());
@@ -666,13 +731,12 @@ fn wrap_mcp_call_result(value: Value) -> Value {
     Value::Object(map)
 }
 
-/// `CallToolResult` 的 `content` 文本：一行摘要，绝不是载荷本身。
+/// `CallToolResult` 的 `content` 文本：一行关键值摘要，绝不是载荷全文。
 ///
-/// 只报状态与数据键名（成功）或错误码（失败），让只读 `content` 的标准
-/// 客户端也能看到结果的梗概；完整数据在同一结果的顶层键里（`status` /
-/// `data` / `error`），按 JSON 读得到。摘要必须短：它是预算的一部分
-/// （`tests/payload_budget.rs` 钉住往返字节数；键名最多列 16 个）。
-fn envelope_summary(value: &Value) -> String {
+/// 成功时把 [`response_facts`] 派生的事实写成 `key=value`，让只读 `content`
+/// 的标准 MCP 客户端也能看到 bpm / clipCount / duration / peak 等真实值；
+/// 失败时仍只报错误码。完整载荷保留在顶层 `data`，摘要受 256 B 钳位。
+fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
     let status = value
         .get("status")
         .and_then(Value::as_str)
@@ -689,32 +753,45 @@ fn envelope_summary(value: &Value) -> String {
             format!("error: {code}")
         }
     } else {
-        match value.get("data") {
-            Some(Value::Object(data)) => {
-                let keys: Vec<&str> = data.keys().take(16).map(String::as_str).collect();
-                if keys.is_empty() {
-                    "success".to_owned()
-                } else {
-                    let mut summary = format!("success: {}", keys.join(", "));
-                    if data.len() > 16 {
-                        summary.push_str(", …");
-                    }
-                    // T-FIX-864：钳位不能只躺在 data 的一个布尔键里 —— 只读
-                    // `content` 的标准客户端也要**一眼看见**请求被改小了。
-                    // 只对真钳位的回执加这一句，普通回执的摘要逐字节不变。
-                    if data.get("clamped").and_then(Value::as_bool) == Some(true) {
-                        let requested = data
-                            .get("requestedSteps")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0);
-                        let actual = data.get("steps").and_then(Value::as_u64).unwrap_or(0);
-                        summary
-                            .push_str(&format!(" ⚠ 步数已钳位: 请求 {requested} -> 实际 {actual}"));
-                    }
-                    summary
-                }
+        let mut pairs: Vec<String> = facts
+            .iter()
+            .map(|(key, item)| format!("{key}={}", fact_text(item)))
+            .collect();
+        // T-FIX-864：钳位不能只躺在 data 的一个布尔键里 —— 只读 content 的
+        // 标准客户端也要一眼看见请求被改小了。
+        if value
+            .get("data")
+            .and_then(|data| data.get("clamped"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            let requested = value
+                .get("data")
+                .and_then(|data| data.get("requestedSteps"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let actual = value
+                .get("data")
+                .and_then(|data| data.get("steps"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            pairs.push(format!("clamped={requested}->{actual}"));
+        }
+        if pairs.is_empty() {
+            "success".to_owned()
+        } else {
+            let summary = format!("success: {}", pairs.join(", "));
+            if summary.len() < 256 {
+                return summary;
             }
-            _ => "success".to_owned(),
+            let mut clipped = String::new();
+            for ch in summary.chars() {
+                if clipped.len() + ch.len_utf8() >= 256 {
+                    break;
+                }
+                clipped.push(ch);
+            }
+            clipped
         }
     }
 }
@@ -1886,10 +1963,10 @@ mod tests {
     ///
     /// 判据三件套（成功 / 带内失败 / 幂等重放）—— 三者都走同一个出口，
     /// 因此**任何**一条漏包都会被本函数抓到：
-    /// * `content[0].type == "text"`，`content[0].text` 是一行**摘要**（状态＋数据
-    ///   键名／错误码），绝不是载荷全文——全文只在顶层键里出现一次，否则
-    ///   `[BASELINE-006]` 的 4 KiB 预算会被撑爆（T-CI-FIX-1 实测三份拷贝 9,025 B）；
-    /// * `structuredContent` **不得出现**（同上：它是第二份载荷拷贝）；
+    /// * `content[0].type == "text"`，`content[0].text` 是一行**关键值摘要**
+    ///   （状态＋`key=value`／错误码），绝不是载荷全文；
+    /// * 成功响应必须带 `structuredContent`，且逐字等于 `data` 的紧凑标量投影；
+    ///   失败响应不发 `structuredContent`；
     /// * `isError` 与带内 `status` 一致（success ⇒ false，error ⇒ true）。
     ///
     /// 同时钉住向后兼容：顶层 `status` / `data` / `error` 必须**原样存在**
@@ -1911,7 +1988,7 @@ mod tests {
             assert_eq!(content.len(), 1, "本仓只产出一个文本块: {result}");
             assert_eq!(content[0]["type"], "text");
             let text = content[0]["text"].as_str().expect("text 必须是字符串");
-            // 摘要必须短：载荷全文在顶层 data 里，摘要里出现全文即重复载荷。
+            // 摘要必须短：载荷全文在顶层 data 里，摘要里只放关键值。
             assert!(
                 text.len() < 256,
                 "content.text 必须是摘要（< 256 B），实测 {} B: {text}",
@@ -1921,10 +1998,27 @@ mod tests {
                 text.starts_with(if want_error { "error" } else { "success" }),
                 "摘要必须先报状态: {text}"
             );
-            assert!(
-                result.get("structuredContent").is_none(),
-                "不得发 structuredContent：它是第二份载荷拷贝，会撑爆 BASELINE-006 预算"
-            );
+            if want_error {
+                assert!(
+                    result.get("structuredContent").is_none(),
+                    "错误响应不发 structuredContent: {result}"
+                );
+            } else {
+                let expected = response_facts(result);
+                assert!(
+                    !expected.is_empty(),
+                    "成功响应必须有可抽取的关键值事实: {result}"
+                );
+                assert_eq!(
+                    result.get("structuredContent"),
+                    Some(&Value::Object(expected.clone())),
+                    "structuredContent 必须是 data 的紧凑标量投影"
+                );
+                assert!(
+                    expected.keys().any(|key| text.contains(&format!("{key}="))),
+                    "content.text 必须含关键值而不只是字段名: {text}"
+                );
+            }
             assert_eq!(result["isError"], Value::Bool(want_error), "isError 口径");
             assert_eq!(
                 result["status"],

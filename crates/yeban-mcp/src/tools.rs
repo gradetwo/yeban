@@ -3117,7 +3117,11 @@ impl ToolSpec {
     pub fn descriptor(&self) -> Value {
         let mut map = Map::new();
         map.insert("name".to_owned(), Value::from(self.name));
-        map.insert("description".to_owned(), Value::from(self.summary));
+        let description = format!(
+            "{}\n\n响应形态: tools/call 成功时 result 含 content（key=value 关键值摘要）、structuredContent（与 data 对齐的紧凑标量投影）、data（完整载荷）、status；失败时 content 给错误码，不发 structuredContent。标准 MCP 客户端只读 content / structuredContent 即可拿到关键值。",
+            self.summary
+        );
+        map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());
         // ⭐ #176（#174 坑⑥）：成功响应的 `data` 形状由 `crate::output_schema`
         // 派生。没声明形状的工具**不广播**这个键（⛔ 不拿空对象冒充）。
