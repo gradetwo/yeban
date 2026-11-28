@@ -705,3 +705,108 @@ fn missing_ops_gets_executable_minimal_template() {
     // 红对照：把 recovery.rs 的 ops 特例改回 placeholder([])，本条红在 !ops.is_empty()。
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
+
+/// ⭐ T-FIX-1099 判据①：`createAndSample` 的 nextStep 必须去掉冲突的 `sample`。
+#[test]
+fn create_and_sample_next_step_drops_the_conflicting_sample() {
+    let (mut dispatcher, auth) = dispatcher();
+    let path = std::env::temp_dir().join(format!(
+        "yeban-mcp-nextstep-create-sample-{}.yeban",
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "create": true,
+            "sample": "empty",
+            "bpm": 96,
+            "timeSignature": "4/4",
+            "path": path.display().to_string(),
+            "dryRun": true,
+        }),
+    );
+    let data = domain_data(&value);
+    assert_envelope(data, "createAndSample");
+    let args = &data["nextStep"]["arguments"];
+    assert_eq!(args["create"], true, "用户意图是新建空工程");
+    assert!(
+        args.get("sample").is_none(),
+        "⭐ nextStep 不得回带被拒的 sample: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1099 判据②：`invalidParameterRange` 把越界值换成区间内合法值。
+#[test]
+fn invalid_bpm_next_step_replaces_the_out_of_range_value() {
+    let (mut dispatcher, auth) = dispatcher();
+    let path = std::env::temp_dir().join(format!(
+        "yeban-mcp-nextstep-bpm-{}.yeban",
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "create": true,
+            "bpm": 5,
+            "timeSignature": "4/4",
+            "path": path.display().to_string(),
+            "dryRun": true,
+        }),
+    );
+    let data = domain_data(&value);
+    assert_eq!(data["reason"], "invalidParameterRange");
+    let bpm = &data["nextStep"]["arguments"]["bpm"];
+    assert_ne!(bpm, &json!(5), "⭐ 不得回带越界的 bpm=5: {data}");
+    assert!(
+        bpm.as_f64()
+            .is_some_and(|value| (20.0..=999.0).contains(&value)),
+        "⭐ bpm 必须落到合法区间: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1099 判据③：`createRequiresAddOps` 把批量音符展开成逐条 `add`。
+#[test]
+fn create_requires_add_ops_next_step_expands_add_notes() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (track_id, _clip_id) = ids(&dispatcher);
+    let value = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "create": true,
+            "trackId": track_id,
+            "placement": {"trackId": track_id, "startTick": 0, "durationTicks": 3840},
+            "ops": [{
+                "kind": "addNotes",
+                "notes": [
+                    {"startTick": 0, "pitch": 60, "durationTicks": 1920},
+                    {"startTick": 1920, "pitch": 64, "durationTicks": 1920}
+                ]
+            }],
+        }),
+    );
+    let data = domain_data(&value);
+    assert_eq!(data["reason"], "createRequiresAddOps");
+    let ops = data["nextStep"]["arguments"]["ops"]
+        .as_array()
+        .expect("nextStep.arguments.ops 必须是数组");
+    assert!(
+        ops.iter().all(|op| op["kind"] != "addNotes"),
+        "⭐ 不得回带被拒的 addNotes: {data}"
+    );
+    assert!(
+        ops.iter().any(|op| op["kind"] == "add"),
+        "⭐ addNotes 必须展开为逐条 add: {data}"
+    );
+    assert_eq!(ops.len(), 2, "两条音符应展开为两条 add: {data}");
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}

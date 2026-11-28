@@ -274,6 +274,13 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         .or_insert(Value::Bool(false));
     data.entry("retryable".to_owned())
         .or_insert(Value::Bool(false));
+    // `createAndSample` 是双参数冲突，领域层只给了 `sample` 值；补一个定位字段，
+    // 让恢复信封与其它参数错误一样可定位（也便于判据钉住坏值确实在 sample 上）。
+    if data.get("reason").and_then(Value::as_str) == Some("createAndSample")
+        && !data.contains_key("field")
+    {
+        location(data, "sample");
+    }
 
     let path = infer_path(&code, data, call);
     if !data.contains_key("path")
@@ -600,6 +607,124 @@ fn missing_field_from_detail(detail: &str) -> Option<(String, String)> {
     Some((field.to_owned(), expected.to_owned()))
 }
 
+/// 从 detail 里取第一段反引号包裹的名字（通常是被拒的字段名）。
+fn first_backticked(detail: &str) -> Option<&str> {
+    let rest = detail.strip_prefix('`')?;
+    let end = rest.find('`')?;
+    let name = &rest[..end];
+    if name.is_empty() { None } else { Some(name) }
+}
+
+/// 从 detail 的 `min..=max` 片段解析数值区间（不引入正则依赖）。
+fn range_from_detail(detail: &str) -> Option<(f64, f64)> {
+    let pos = detail.find("..=")?;
+    let before = &detail[..pos];
+    let after = &detail[pos + 3..];
+    let left: String = before
+        .chars()
+        .rev()
+        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let right: String = after
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
+        .collect();
+    let min = left.parse::<f64>().ok()?;
+    let max = right.parse::<f64>().ok()?;
+    (min <= max).then_some((min, max))
+}
+
+/// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
+///
+/// 返回覆盖后的 `action`；返回 `None` 表示本 reason 无专门净化，沿用通用文案。
+fn sanitize_next_step_arguments(
+    call: &ToolCall,
+    data: &Map<String, Value>,
+    template: &mut Map<String, Value>,
+) -> Option<String> {
+    let reason = data.get("reason").and_then(Value::as_str).unwrap_or("");
+    let detail = data.get("detail").and_then(Value::as_str).unwrap_or("");
+    match reason {
+        "createAndSample" => {
+            // 用户意图是新建空工程（`create:true`），冲突的 `sample` 才是坏值。
+            template.remove("sample");
+            Some("已移除与 create:true 冲突的 sample；按本模板新建空工程重试".to_owned())
+        }
+        "invalidParameterRange" => {
+            let key = data
+                .get("field")
+                .and_then(Value::as_str)
+                .or_else(|| first_backticked(detail))?;
+            let (min, max) = range_from_detail(detail)?;
+            let current = template.get(key).and_then(Value::as_f64).unwrap_or(min);
+            let fixed = current.clamp(min, max);
+            let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0 {
+                json!(fixed as i64)
+            } else {
+                json!(fixed)
+            };
+            template.insert(key.to_owned(), value.clone());
+            Some(format!(
+                "已将 `{key}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
+            ))
+        }
+        "createRequiresAddOps" => {
+            let allowed: Vec<String> = data
+                .get("supportedKindsWhenCreating")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_else(|| {
+                    ["add", "setTrackName", "setTrackColor"]
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect()
+                });
+            let ops = template.get("ops").and_then(Value::as_array).cloned()?;
+            let mut fixed = Vec::new();
+            for op in ops {
+                let kind = op.get("kind").and_then(Value::as_str).unwrap_or("");
+                if allowed.iter().any(|item| item == kind) {
+                    fixed.push(op);
+                    continue;
+                }
+                if (kind == "addNotes" || kind == "addChord")
+                    && let Some(notes) = op.get("notes").and_then(Value::as_array)
+                {
+                    for note in notes {
+                        fixed.push(json!({"kind": "add", "note": note}));
+                    }
+                }
+            }
+            if fixed.is_empty() {
+                fixed.push(json!({
+                    "kind": "add",
+                    "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}
+                }));
+            }
+            template.insert("ops".to_owned(), Value::Array(fixed));
+            Some(format!(
+                "已把 create:true 下非法的 {} 展开为合法的 add 数组；按本模板重试",
+                data.get("received")
+                    .and_then(Value::as_str)
+                    .unwrap_or("音符批量 op")
+            ))
+        }
+        _ => {
+            let _ = call;
+            None
+        }
+    }
+}
+
 fn next_step_for_domain(
     call: &ToolCall,
     code: &str,
@@ -678,11 +803,15 @@ fn next_step_for_domain(
             )
         }
         _ => {
-            let template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            let action =
+                sanitize_next_step_arguments(call, data, &mut template).unwrap_or_else(|| {
+                    "按 error.data 的 reason/field/received/expected 修正后重试".to_owned()
+                });
             json!({
                 "tool": call.tool.name,
-                "arguments": template,
-                "action": "按 error.data 的 reason/field/received/expected 修正后重试"
+                "arguments": Value::Object(template),
+                "action": action
             })
         }
     }
