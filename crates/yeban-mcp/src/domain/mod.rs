@@ -9713,7 +9713,10 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
         if device.kind != DeviceKind::InternalInstrument {
             return;
         }
-        for name in yeban_model::drums::unknown_kit_param_names(device) {
+        for name in yeban_model::drums::unknown_kit_param_names(device)
+            .into_iter()
+            .filter(|name| !yeban_model::builtin_instrument::is_consumed_synth_param(name))
+        {
             warnings.push(serde_json::json!({
                 "code": "unrecognisedInstrumentParam",
                 "deviceName": device.name,

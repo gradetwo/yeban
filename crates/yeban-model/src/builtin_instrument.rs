@@ -56,6 +56,45 @@ pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
     "osc2_detune_cents",
 ];
 
+/// 引擎合成器路径**真实求值**的参数名（镜像 `yeban-engine::synth` 的
+/// `CONSUMED_INSTRUMENT_PARAMS`；引擎侧判据逐条钉住"在名单里 ⇒ 投影必须变"）。
+///
+/// MCP 的乐器参数警告只认鼓机词表时会把这些键误报成"引擎不认"（T-FIX-654
+/// 的默认乐器因此每轨刷 9 条假警告并撑爆回执预算）；警告面读这一份名单跳过。
+pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
+    "cutoff_hz",
+    "cutoff",
+    "resonance",
+    "res",
+    "drive",
+    "osc1_wave",
+    "osc2_wave",
+    "osc1_level",
+    "osc1_detune_cents",
+    "osc2_level",
+    "osc2_detune_cents",
+    "attack_s",
+    "decay_s",
+    "sustain",
+    "release_s",
+    "lfo_wave",
+    "lfo_rate_hz",
+    "lfo_depth",
+    "lfo_target",
+    "filter_env_attack_s",
+    "filter_env_decay_s",
+    "filter_env_sustain",
+    "filter_env_release_s",
+    "filter_env_depth",
+];
+
+/// 参数名是否被引擎合成器路径求值（见 [`CONSUMED_SYNTH_PARAM_NAMES`]）。
+#[must_use]
+pub fn is_consumed_synth_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    CONSUMED_SYNTH_PARAM_NAMES.contains(&lower.as_str())
+}
+
 /// 参数名是不是一台内置乐器的**音源识别键**（见 [`SYNTH_SOURCE_PARAM_NAMES`]）。
 #[must_use]
 pub fn is_synth_source_param(name: &str) -> bool {
