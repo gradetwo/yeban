@@ -22359,6 +22359,17 @@ fn apply_action(
                 ui.invoke_toggle_ai_drawer();
                 return true;
             }
+            // ⭐ T-FIX-916：宏面板（`ui/dialogs/macro_panel.slint`，右侧抽屉）开着时
+            // `Escape` 关它。落点是纯视图态属性 `macro-panel-open`，与 × 按钮的
+            // `close => { root.macro-panel-open = false; }` **同一个属性**（⛔ 不另立
+            // 第二个真相源）：打开走设备架的 `open-macro-panel`、关闭走本臂与 ×，
+            // 三者写的都是这一格。只关面板 ⇒ 不改工程、不进撤销栈、不顺带取消手势
+            // （下面的 `cancel_*` 臂要第二次 `Esc` 才走到）。
+            // 顺序在 AI 抽屉之后、手势之前：面板先于手势收尾（九个面板/手势条目同向）。
+            if ui.get_macro_panel_open() {
+                ui.set_macro_panel_open(false);
+                return true;
+            }
             let height = cancel_track_height_drag(ui, undo);
             let mixer = ui.invoke_mixer_cancel_gesture();
             let note = cancel_note_drag(ui);

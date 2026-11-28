@@ -1724,6 +1724,14 @@ export component MainWindow inherits Window {
                     root.startup-cancel();
                     return accept;
                 }
+                // T-FIX-916：宏面板（右侧抽屉）开着时 `Esc` 关它，与上面三选框同级
+                // 的「最外层面板收尾」。只关面板 ⇒ 不改工程、不进撤销栈、不顺带
+                // 取消正在进行的手势（那走 host.rs 的 Action::Cancel，第二次 Esc）。
+                // 与 × 按钮写同一个 `macro-panel-open`，不另立真相源。
+                if (root.macro-panel-open) {
+                    root.macro-panel-open = false;
+                    return accept;
+                }
                 // 模板选择器没有自己的焦点陷阱 ⇒ 它的 `Esc` 在这里关
                 // （另存为模板对话框有自己的陷阱，先于本层处理 `Esc`；
                 // 这里对它只作兜底）。
