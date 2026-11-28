@@ -1973,6 +1973,34 @@ fn the_stdio_binary_warns_when_the_export_clips() {
     );
     let warning = clipping[0];
     assert_eq!(warning["code"], "exportClipping", "{warning}");
+    // T-FIX-1100：默认参数（`normalize` / `targetLufs` / `masteringClipper` 均不给）
+    // 削波时，警告字段必须与顶层读数逐字一致，且给出可执行的修正路径。
+    assert_eq!(
+        warning["clippedSamples"], data["clippedSamples"],
+        "警告的 clippedSamples 必须与顶层一致: {warning}"
+    );
+    assert_eq!(
+        warning["truePeakDbfs"], data["truePeakDbfs"],
+        "警告的 truePeakDbfs 必须与顶层一致: {warning}"
+    );
+    assert_eq!(
+        warning["headroomDb"], data["headroomDb"],
+        "警告的 headroomDb 必须与顶层一致: {warning}"
+    );
+    assert_eq!(
+        data["normalize"]["applied"], false,
+        "默认导出不得自动归一化: {data}"
+    );
+    assert!(
+        data["request"]["targetLufs"].is_null(),
+        "默认导出不得隐含 targetLufs: {data}"
+    );
+    assert!(
+        warning["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("yeban_edit_notes")),
+        "警告必须给可执行的修正路径: {warning}"
+    );
     assert_eq!(
         warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)",
         "{warning}"
