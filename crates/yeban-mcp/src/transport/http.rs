@@ -299,6 +299,17 @@ impl HttpRequest {
     }
 }
 
+/// 只允许出现一次的安全敏感头（小写）。
+///
+/// `Content-Length` 之外的重复头若保留覆盖语义，会让安全检查与目标解析
+/// 看到不同的值：例如两个 `Host` 前者非法、后者合法时，校验只看到后者。
+fn is_singleton_security_header(name: &str) -> bool {
+    matches!(
+        name,
+        "host" | "origin" | "authorization" | "transfer-encoding" | "content-length"
+    )
+}
+
 fn valid_loopback_port(port: &str) -> bool {
     if port.is_empty() {
         return false;
@@ -557,11 +568,16 @@ pub fn parse_head(head: &str) -> Result<HttpRequest, HttpError> {
                 detail: format!("非法头行 (头名为空): `{line}`"),
             });
         }
-        // 重复的 Content-Length 是经典的请求走私形状: 直接拒。
-        if name == "content-length" && headers.contains_key(&name) {
-            return Err(HttpError::MalformedRequest {
-                detail: "重复的 `Content-Length` 头".to_owned(),
-            });
+        // 安全敏感头必须唯一：`headers.insert` 的覆盖语义会让后值静默盖掉前值，
+        // 而安全判定（Host/Origin/Authorization/TE/CL）只看到最后一对。
+        // 大小写已在上面归一，故这里的比较与头出现顺序无关。
+        if headers.contains_key(&name) && is_singleton_security_header(&name) {
+            let detail = if name == "content-length" {
+                "重复的 `Content-Length` 头".to_owned()
+            } else {
+                format!("重复的安全敏感头 `{name}`")
+            };
+            return Err(HttpError::MalformedRequest { detail });
         }
         headers.insert(name, value.trim().to_owned());
     }
@@ -966,12 +982,14 @@ impl HttpServer {
             // 方法与端点先判: 否则一个不带 `Content-Length` 的 `GET` 会先撞上 411,
             // 让人以为"服务器要求 body"而不是"服务器不接受这个方法"。
             Ok((mut request, leftover)) => {
-                if request.method != SUPPORTED_METHOD {
+                // 安全校验必须先于方法/路径判断：非法 Host/Origin 打到不存在的
+                // 路径时要回答 403，而不是先泄露“这个路径不存在”的 404。
+                if let Err(error) = request.validate_loopback_security() {
+                    error.outcome()
+                } else if request.method != SUPPORTED_METHOD {
                     method_not_allowed(&request.method)
                 } else if !matches!(request.path(), MCP_PATH | "/") {
                     unknown_path(&request.target)
-                } else if let Err(error) = request.validate_loopback_security() {
-                    error.outcome()
                 } else {
                     match Self::read_body(stream, &mut request, leftover) {
                         Ok(()) => self.respond(&request),
@@ -1395,6 +1413,82 @@ mod tests {
         .expect_err("重复头必须被拒");
         assert_eq!(error.http_status(), 400);
         assert!(error.to_string().contains("重复"));
+    }
+
+    #[test]
+    fn duplicate_security_headers_are_400_in_any_case_or_order() {
+        let server = loopback_server();
+        let auth = bearer(&server);
+        let cases = [
+            (
+                "repeat host",
+                "Host: 127.0.0.1\r\nHost: localhost\r\nContent-Length: 0\r\n",
+            ),
+            (
+                "repeat host mixed case and order",
+                "Host: 127.0.0.1\r\nX-Trace: between\r\nhOsT: localhost\r\nContent-Length: 0\r\n",
+            ),
+            (
+                "repeat origin",
+                "Host: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nOrigin: http://localhost\r\nContent-Length: 0\r\n",
+            ),
+            (
+                "repeat authorization",
+                "Host: 127.0.0.1\r\nAuthorization: Bearer first\r\nauthorization: Bearer second\r\nContent-Length: 0\r\n",
+            ),
+            (
+                "repeat transfer encoding",
+                "Host: 127.0.0.1\r\nTransfer-Encoding: chunked\r\ntransfer-encoding: chunked\r\nContent-Length: 0\r\n",
+            ),
+            (
+                "repeat content length",
+                "Host: 127.0.0.1\r\nContent-Length: 0\r\ncontent-length: 0\r\n",
+            ),
+        ];
+        for (label, headers) in cases {
+            let raw = format!("POST {MCP_PATH} HTTP/1.1\r\n{headers}\r\n");
+            let response = server.handle_text(&raw);
+            assert_eq!(response.status, 400, "{label}: {}", response.body);
+            let value: Value = serde_json::from_str(&response.body).expect("JSON");
+            assert_eq!(value["error"]["kind"], "malformed-request", "{label}");
+        }
+        // 授权头带真实 token 也不能因为重复而放行。
+        let mixed = format!(
+            "POST {MCP_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: {auth}\r\nAuthorization: {auth}\r\nContent-Length: 0\r\n\r\n"
+        );
+        assert_eq!(server.handle_text(&mixed).status, 400);
+    }
+
+    #[test]
+    fn non_security_duplicate_headers_keep_last_value() {
+        // 非安全头的既有覆盖语义保留（回执写明），只有安全敏感头收紧。
+        let request =
+            parse_head("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Trace: one\r\nX-Trace: two\r\n")
+                .expect("非安全重复头不拒");
+        assert_eq!(request.header("x-trace"), Some("two"));
+    }
+
+    #[test]
+    fn stream_checks_security_before_unknown_path() {
+        let server = loopback_server();
+        let address = server.local_addr().expect("地址");
+        let raw =
+            "POST /definitely-not-mcp HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 0\r\n\r\n";
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                server.serve_once().expect("服务一个连接");
+            });
+            let mut stream = TcpStream::connect(address).expect("连接环回");
+            stream.write_all(raw.as_bytes()).expect("写请求");
+            stream.shutdown(std::net::Shutdown::Write).expect("半关");
+            let mut text = String::new();
+            stream.read_to_string(&mut text).expect("读响应");
+            assert!(
+                text.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+                "非法 Host 打未知路径必须 403，不能先泄露 404: {text}"
+            );
+            assert!(!text.contains("unknown-path"), "不得落入 404: {text}");
+        });
     }
 
     #[test]

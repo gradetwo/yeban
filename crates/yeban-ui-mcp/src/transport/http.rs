@@ -164,12 +164,14 @@ impl UiHttpServer {
             // 方法与端点先判: 否则一个不带 `Content-Length` 的 `GET` 会先撞上 411,
             // 让人以为"服务器要求 body"而不是"服务器不接受这个方法"。
             Ok((mut request, leftover)) => {
-                if request.method != SUPPORTED_METHOD {
+                // 安全校验必须先于方法/路径判断：非法 Host/Origin 打到不存在的
+                // 路径时要回答 403，而不是先泄露“这个路径不存在”的 404。
+                if let Err(error) = request.validate_loopback_security() {
+                    outcome_of(&error)
+                } else if request.method != SUPPORTED_METHOD {
                     method_not_allowed(&request.method)
                 } else if !matches!(request.path(), UI_MCP_PATH | "/") {
                     unknown_path(&request.target)
-                } else if let Err(error) = request.validate_loopback_security() {
-                    outcome_of(&error)
                 } else {
                     match read_body(stream, &mut request, leftover) {
                         Ok(()) => self.respond(&request),
@@ -755,6 +757,35 @@ mod tests {
             "正常环回不应触发安全校验拒绝: {:?}",
             resp.body
         );
+    }
+
+    /// 安全校验必须先于路由：非法 Host 打到不存在的路径必须 403，不能 404。
+    #[test]
+    fn stream_checks_security_before_unknown_path() {
+        let server = server();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("绑定环回");
+        let address = listener.local_addr().expect("地址");
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let mut client = TcpStream::connect(address).expect("连接环回");
+                client
+                    .write_all(
+                        b"POST /definitely-not-ui-mcp HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 0\r\n\r\n",
+                    )
+                    .expect("写请求");
+                client.shutdown(std::net::Shutdown::Write).expect("半关");
+                let mut text = String::new();
+                client.read_to_string(&mut text).expect("读响应");
+                assert!(
+                    text.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+                    "非法 Host 打未知路径必须 403，不能先泄露 404: {text}"
+                );
+                assert!(!text.contains("unknown-path"), "不得落入 404: {text}");
+            });
+            let (mut stream, _peer) = listener.accept().expect("accept");
+            prepare_connection(&stream).expect("设置超时");
+            server.handle_stream(&mut stream).expect("处理连接");
+        });
     }
 
     /// 回归（T-FIX-38）：accept 出来的连接必须带读/写超时。
