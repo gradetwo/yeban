@@ -1,5 +1,6 @@
 import { Theme, TrackData, PianoStepRow, PianoRollNote, Tokens, TooltipBubble } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
+import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 
 export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked"
@@ -34,6 +35,12 @@ export component UnifiedLowerDock inherits Rectangle {
     // 面板本体与数据全在 `dialogs/plugin_panel.slint` / 宿主。
     in-out property <bool> plugin-panel-open: false;
     callback open-plugin-panel();
+    // ⭐ T-FIX-994：素材池面板住在混音台页（新 UI 下坞）；三数组由 MainWindow 透传，
+    // 导入按钮只上抛，落点仍是宿主 wire_import_audio。
+    in property <[string]> asset-pool-names: [];
+    in property <[string]> asset-pool-kinds: [];
+    in property <[string]> asset-pool-details: [];
+    callback import-audio();
 
     callback device-bypass-toggle(string);
     callback device-remove(string);
@@ -2486,6 +2493,15 @@ export component UnifiedLowerDock inherits Rectangle {
                             clicked => { root.execute-action("track-add-midi"); }
                         }
                         TooltipBubble { text: @tr("新建 MIDI 混音音轨"); is-visible: add_mix_trk_touch.has-hover; tip-offset-y: -24px; }
+                    }
+
+                    // ⭐ T-FIX-994：素材池面板（旧 ConsoleTabs 已停用，面板改住新下坞混音台页）。
+                    if root.active-tab == "mixer" : AssetPoolPanel {
+                        width: 216px;
+                        asset-pool-names: root.asset-pool-names;
+                        asset-pool-kinds: root.asset-pool-kinds;
+                        asset-pool-details: root.asset-pool-details;
+                        import-audio => { root.import-audio(); }
                     }
                 }
             }
