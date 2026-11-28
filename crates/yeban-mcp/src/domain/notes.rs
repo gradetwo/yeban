@@ -80,7 +80,7 @@
 //! | 情形 | 结果 |
 //! | :--- | :--- |
 //! | `create: true` 且池里**已有** `clipId` | `CONFLICT`（`reason = clipAlreadyExists`）—— 与 `yeban_open_project` 的 `create` 同款：绝不覆盖 |
-//! | `create: true` 且 `ops` 里有 `add` / 纯音轨元数据（`setTrackName` / `setTrackColor`）之外的形态（`delete` / `move` / `velocity` / `transposeClip` / 设备级 / 自动化级 / `removeClip`…） | `INVALID_PARAMETER_RANGE`（`reason = createRequiresAddOps`）—— 新片段里还没有音符可以被它们指向；纯音轨元数据不依赖新片段，与 `AddClip` 同批原子施加 |
+//! | `create: true` 且 `ops` 里有 `add`/`addNotes`/`addChord`、纯音轨元数据 (`setTrackName`/`setTrackColor`)、音轨级 `setParam` (`TrackVolume`/`TrackPan`) 之外的形态（`delete` / `move` / `velocity` / `transposeClip` / 设备级 / 自动化级 / `removeClip`…） | `INVALID_PARAMETER_RANGE`（`reason = createRequiresAddOps`）—— 新片段里还没有音符/设备/自动化可以被它们指向；放行的三类不依赖新片段内容，与 `AddClip` 同批原子施加 |
 //! | `create: true` 且两个 `add` 抢同一个音符身份 | `INVALID_PARAMETER_RANGE`（`reason = duplicateNoteId`）—— 不静默去重 |
 //!
 //! 创建出来的片段**只在池子里**（本工具不摆放；摆放是 `Op::AddClipPlacement` 的事，
@@ -13067,6 +13067,76 @@ pub fn mint_create_clip_id(track_id: &EntityId, ops: &[NoteOp]) -> EntityId {
 /// **材料创建**形态的编译（`arguments.create: true`）：把一组 `add` 折成**一条**
 /// [`Op::AddClip`]，可同批携带纯音轨元数据操作。
 ///
+/// T-FIX-1392：把一颗音符放进新片段，重复身份响亮拒绝（整批不建片段）。
+fn insert_new_note(notes: &mut BTreeMap<EntityId, MidiNote>, note: MidiNote) -> Result<(), Fault> {
+    if notes.insert(note.id, note.clone()).is_some() {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("两个 `add` 用了同一个音符身份 {}", note.id),
+            serde_json::json!({
+                "reason": "duplicateNoteId",
+                "noteId": note.id.to_canonical_string(),
+            }),
+        ));
+    }
+    Ok(())
+}
+
+/// T-FIX-1392：`create: true` 的内容依赖形态统一拒绝口径（含回执 `supportedKindsWhenCreating`）。
+fn create_requires_add_ops_fault(received: &str) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "`create: true` 时 `ops` 只允许 `add`/`addNotes`/`addChord`、\
+             纯音轨元数据 (`setTrackName`/`setTrackColor`) 与不依赖片段内容的音轨级 \
+             `setParam` (`TrackVolume`/`TrackPan`) —— 新片段里还没有音符可以被 \
+             `delete`/`move`/`velocity` 指向; 片段级、摆放级、设备级、自动化级形态都依赖既有内容; \
+             池级的 `removeClip` 更是与「建」相反的一步。实际收到 `{received}`"
+        ),
+        serde_json::json!({
+            "reason": "createRequiresAddOps",
+            "supportedKindsWhenCreating": [
+                "add", ADD_NOTES_KIND, ADD_CHORD_KIND,
+                SET_TRACK_NAME_KIND, SET_TRACK_COLOR_KIND, SET_PARAM_KIND,
+            ],
+            "received": received,
+        }),
+    )
+}
+
+/// T-FIX-1392：建片段时随批写入的音轨级参数值域校验（与模型 `validate_param_value`
+/// 同口径，但只覆盖放行的两档； DeviceParam 不在这里）。
+fn validate_track_level_param(
+    target: yeban_model::AutomationTarget,
+    value: f32,
+) -> Result<(), Fault> {
+    if !value.is_finite() {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            "音轨级参数值必须是有限浮点数",
+            serde_json::json!({"reason": "nonFiniteParamValue"}),
+        ));
+    }
+    let ok = match target {
+        yeban_model::AutomationTarget::TrackPan { .. } => (-1.0..=1.0).contains(&value),
+        yeban_model::AutomationTarget::TrackVolume { .. } => {
+            (yeban_model::automation::NOMINAL_GAIN_MIN_DB
+                ..=yeban_model::automation::NOMINAL_GAIN_MAX_DB)
+                .contains(&value)
+        }
+        _ => false,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("音轨级参数值 {value} 超出值域"),
+            serde_json::json!({"reason": "paramValueOutOfRange", "value": value}),
+        ))
+    }
+}
+
 /// 与 [`compile`] 的分工：`compile` 改**已存在**的片段（每条 `NoteOp` 一条 `Op`），
 /// 本函数建**新**片段（`add` 全部折进 `AddClip` 的初始内容）。纯音轨元数据
 /// （`setTrackName` / `setTrackColor`）不依赖新片段，可与建片段同批出现；它们
@@ -13081,7 +13151,8 @@ pub fn mint_create_clip_id(track_id: &EntityId, ops: &[NoteOp]) -> EntityId {
 ///
 /// - 音轨不存在 → `TRACK_NOT_FOUND`；
 /// - 池里已有该 `clipId` → `CONFLICT`（`data.reason = "clipAlreadyExists"`）；
-/// - `ops` 里出现 `add` / `setTrackName` / `setTrackColor` 之外的操作 →
+/// - `ops` 里出现 `add` / `addNotes` / `addChord` / `setTrackName` / `setTrackColor` /
+///   音轨级 `setParam` (`TrackVolume`/`TrackPan`) 之外的操作 →
 ///   `INVALID_PARAMETER_RANGE`（`data.reason = "createRequiresAddOps"`）；
 /// - `setTrackName` / `setTrackColor` 指向的音轨不存在 → `ENTITY_NOT_FOUND`
 ///   （`data.reason = "trackNotFound"`），整批不建片段；
@@ -13113,16 +13184,20 @@ pub fn compile_create(
     let mut metadata_ops = Vec::new();
     for op in ops {
         match op {
-            NoteOp::Add { note } => {
-                if notes.insert(note.id, (**note).clone()).is_some() {
+            NoteOp::Add { note } => insert_new_note(&mut notes, (**note).clone())?,
+            // ⭐ T-FIX-1392：批量加音形态语义上就是一批 `add`，展开后走**完全相同**
+            // 的重复身份校验与 `AddClip` 初始内容；空批在解析期已被拒绝
+            // （`emptyNoteBatch`），这里只防住"展开后为空"的退化路径。
+            NoteOp::AddChord { notes: batch } | NoteOp::AddNotes { notes: batch } => {
+                if batch.is_empty() {
                     return Err(Fault::domain_with_data(
                         ErrorCode::InvalidParameterRange,
-                        format!("两个 `add` 用了同一个音符身份 {}", note.id),
-                        serde_json::json!({
-                            "reason": "duplicateNoteId",
-                            "noteId": note.id.to_canonical_string(),
-                        }),
+                        "批量加音的音符数组为空".to_owned(),
+                        serde_json::json!({"reason": "emptyNoteBatch"}),
                     ));
+                }
+                for note in batch {
+                    insert_new_note(&mut notes, note.clone())?;
                 }
             }
             // ⭐ T-FIX-650：纯音轨元数据不读新片段里的音符、摆放或设备状态，
@@ -13134,24 +13209,39 @@ pub fn compile_create(
                         .expect("音轨元数据形态必须编译出一条 Op"),
                 );
             }
-            other => {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "`create: true` 时 `ops` 只允许 `add` 与纯音轨元数据 \
-                         (`setTrackName`/`setTrackColor`) —— 新片段里还没有音符可以被 \
-                         `delete`/`move`/`velocity` 指向; 音符级、片段级、摆放级、设备级、\
-                         自动化级形态都依赖既有内容; 池级的 `removeClip` 更是与「建」\
-                         相反的一步。实际收到 `{}`",
-                        other.kind_name()
-                    ),
-                    serde_json::json!({
-                        "reason": "createRequiresAddOps",
-                        "supportedKindsWhenCreating": ["add", SET_TRACK_NAME_KIND, SET_TRACK_COLOR_KIND],
-                        "received": other.kind_name(),
-                    }),
-                ));
+            // ⭐ T-FIX-1392：音轨级静态值（音量/声相）不读新片段内容，可与建片段同批。
+            // `DeviceParam` 依赖既有设备槽位/参数名，仍按内容依赖形态拒绝。
+            NoteOp::SetParam {
+                lane,
+                value,
+                track_id: op_track_id,
+            } => {
+                let target_track = op_track_id.unwrap_or(*track_id);
+                let target = match lane {
+                    StaticLane::TrackVolume => yeban_model::AutomationTarget::TrackVolume {
+                        track_id: target_track,
+                    },
+                    StaticLane::TrackPan => yeban_model::AutomationTarget::TrackPan {
+                        track_id: target_track,
+                    },
+                    StaticLane::DeviceParam { .. } => {
+                        return Err(create_requires_add_ops_fault("setParam(DeviceParam)"));
+                    }
+                };
+                project
+                    .track(&target_track)
+                    .map_err(|error| from_model("音轨查找", &error))?;
+                validate_track_level_param(target, *value)?;
+                let old_val = target
+                    .static_value(project)
+                    .map_err(|error| from_model("静态值读取", &error))?;
+                metadata_ops.push(Op::SetParam {
+                    target,
+                    old_val,
+                    new_val: *value,
+                });
             }
+            other => return Err(create_requires_add_ops_fault(other.kind_name())),
         }
     }
     // ⭐ T-FIX-41：**空片段合法**。`create: true` 不带 `add` ⇒ 建一条空 MIDI 片段，
@@ -23048,7 +23138,14 @@ mod tests {
         assert_eq!(value["error"]["data"]["received"], REMOVE_CLIP_KIND);
         assert_eq!(
             value["error"]["data"]["supportedKindsWhenCreating"],
-            serde_json::json!(["add", SET_TRACK_NAME_KIND, SET_TRACK_COLOR_KIND])
+            serde_json::json!([
+                "add",
+                ADD_NOTES_KIND,
+                ADD_CHORD_KIND,
+                SET_TRACK_NAME_KIND,
+                SET_TRACK_COLOR_KIND,
+                SET_PARAM_KIND,
+            ])
         );
     }
 
@@ -25850,19 +25947,20 @@ mod tests {
             .collect();
         assert_eq!(ticks, [0, 480]);
 
-        // —— `create: true` 仍只允许 `add`：`addChord` 进创建批次 ⇒ 响亮拒绝。
+        // —— T-FIX-1392：`create: true` + `addChord` 现在与 `add` 同口径 ⇒
+        // 整批展开成新片段的初始音符（与上面的 `compile` 展开一致）。
         let created = compile_create(
             &project,
             &track,
             &EntityId::from_str("01J8ZQ00000000000000000NEW").expect("ULID"),
             "New",
             &chord,
-        );
-        let value = created
-            .expect_err("create + addChord 必须拒绝")
-            .into_result()
-            .expect("带内");
-        assert_eq!(value["error"]["data"]["reason"], "createRequiresAddOps");
+        )
+        .expect("create + addChord 必须成功");
+        let Op::AddClip { clip } = &created[0] else {
+            panic!("必须是 Op::AddClip");
+        };
+        assert_eq!(clip.content.notes().expect("MIDI").len(), 3);
     }
 
     /// `setTransportConfig`：解析三个字段、拒绝未知键/缺字段、并把 `old_config`
@@ -29248,5 +29346,125 @@ mod tests {
             panic!("必须是 Op::InsertDevice");
         };
         assert_eq!(device.id, id_a, "编译阶段不得改掉派生身份");
+    }
+
+    // ===========================================================================
+    // T-FIX-1392：create:true 放行批量加音与音轨级 setParam（红对照先写）。
+    // ===========================================================================
+
+    #[test]
+    fn t1392_create_accepts_add_notes_batch_and_builds_every_note() {
+        let project = project_without_midi_clips();
+        let (track_id, _) = lead_clip(&filled_project());
+        let clip_id = deterministic_id("clip:t1392:addNotes");
+        let ops = parse_ops(&serde_json::json!([{
+            "kind": ADD_NOTES_KIND,
+            "notes": [
+                {"startTick": 0, "pitch": 60, "durationTicks": 480},
+                {"startTick": 480, "pitch": 64, "durationTicks": 480},
+                {"startTick": 960, "pitch": 67, "durationTicks": 480},
+            ],
+        }]))
+        .expect("解析 addNotes");
+        let compiled =
+            compile_create(&project, &track_id, &clip_id, "Batch", &ops).expect("create");
+        let Op::AddClip { clip } = &compiled[0] else {
+            panic!("必须是 Op::AddClip");
+        };
+        let notes = clip.content.notes().expect("MIDI 片段");
+        assert_eq!(notes.len(), 3, "addNotes 三颗音符必须全部进新片段");
+    }
+
+    #[test]
+    fn t1392_create_accepts_add_chord_batch_and_builds_every_note() {
+        let project = project_without_midi_clips();
+        let (track_id, _) = lead_clip(&filled_project());
+        let clip_id = deterministic_id("clip:t1392:addChord");
+        let ops = parse_ops(&serde_json::json!([{
+            "kind": ADD_CHORD_KIND,
+            "notes": [
+                {"startTick": 960, "pitch": 60, "durationTicks": 480},
+                {"startTick": 960, "pitch": 64, "durationTicks": 480},
+                {"startTick": 960, "pitch": 67, "durationTicks": 480},
+            ],
+        }]))
+        .expect("解析 addChord");
+        let compiled =
+            compile_create(&project, &track_id, &clip_id, "Chord", &ops).expect("create");
+        let Op::AddClip { clip } = &compiled[0] else {
+            panic!("必须是 Op::AddClip");
+        };
+        assert_eq!(clip.content.notes().expect("MIDI").len(), 3);
+    }
+
+    #[test]
+    fn t1392_create_accepts_track_level_set_param_in_same_batch() {
+        let project = project_without_midi_clips();
+        let (track_id, _) = lead_clip(&filled_project());
+        let clip_id = deterministic_id("clip:t1392:setParam");
+        let ops = parse_ops(&serde_json::json!([
+            add_json(0, 60),
+            {"kind": SET_PARAM_KIND, "lane": "TrackVolume", "value": -4.0},
+        ]))
+        .expect("解析");
+        let compiled = compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect("create");
+        assert!(compiled.iter().any(|op| matches!(
+        op,
+        Op::SetParam { target: yeban_model::AutomationTarget::TrackVolume { .. }, new_val, .. }
+            if (*new_val - -4.0).abs() < 1e-6
+    )), "音轨级 setParam 必须与建片段同批编译: {compiled:?}");
+    }
+
+    #[test]
+    fn t1392_create_still_refuses_content_dependent_ops() {
+        let project = project_without_midi_clips();
+        let (track_id, _) = lead_clip(&filled_project());
+        let clip_id = deterministic_id("clip:t1392:refuse");
+        let ops = parse_ops(&serde_json::json!([
+        add_json(0, 60),
+        {"kind": REMOVE_CLIP_KIND},
+        {"kind": SET_PARAM_KIND, "lane": "DeviceParam", "slotIndex": 0, "paramName": "x", "value": 0.0},
+    ]))
+    .expect("解析");
+        let fault =
+            compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("必须拒绝");
+        let value = fault.into_result().expect("带内");
+        assert_eq!(value["error"]["data"]["reason"], "createRequiresAddOps");
+        let supported = value["error"]["data"]["supportedKindsWhenCreating"]
+            .as_array()
+            .expect("数组");
+        let names: Vec<&str> = supported.iter().filter_map(|v| v.as_str()).collect();
+        assert!(
+            names.contains(&ADD_NOTES_KIND),
+            "回执必须列出 addNotes: {names:?}"
+        );
+        assert!(
+            names.contains(&ADD_CHORD_KIND),
+            "回执必须列出 addChord: {names:?}"
+        );
+        assert!(
+            names.contains(&SET_PARAM_KIND),
+            "回执必须列出 setParam: {names:?}"
+        );
+    }
+
+    #[test]
+    fn t1392_create_batch_is_atomic_on_duplicate_note_id() {
+        let project = project_without_midi_clips();
+        let (track_id, _) = lead_clip(&filled_project());
+        let clip_id = deterministic_id("clip:t1392:atomic");
+        let dup = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let ops = parse_ops(&serde_json::json!([{
+            "kind": ADD_NOTES_KIND,
+            "notes": [
+                {"id": dup, "startTick": 0, "pitch": 60, "durationTicks": 480},
+                {"id": dup, "startTick": 480, "pitch": 64, "durationTicks": 480},
+            ],
+        }]))
+        .expect("解析");
+        let fault =
+            compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("整批拒绝");
+        let value = fault.into_result().expect("带内");
+        assert_eq!(value["error"]["data"]["reason"], "duplicateNoteId");
     }
 }
