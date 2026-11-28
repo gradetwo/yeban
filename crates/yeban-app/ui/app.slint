@@ -2064,6 +2064,8 @@ export component MainWindow inherits Window {
                     automation-lane-badges: root.automation-lane-badges;
                     automation-path-commands: root.automation-path-commands;
                     scroll-x: root.roll-scroll-x * 1px;
+                    // ⭐ T-FIX-860：横向滚动条的内容总长与拖动回调（宿主已就绪）。
+                    content-px: root.arrangement-content-px * 1px;
                     selected-clip-ulid: root.selected-clip-ulid;
                     selected-clip-ulids: root.selected-clip-ulids;
                     clip-drag-ulid: root.clip-drag-ulid;
@@ -2116,6 +2118,7 @@ export component MainWindow inherits Window {
                     }
                     zoom-h-step(zoom-in) => { root.zoom-h-step(zoom-in); }
                     zoom-v-step(zoom-in) => { root.zoom-v-step(zoom-in); }
+                    arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
                     // ⭐ T-FIX-234：片段手势（拖动 / 双击 / 空白新建）与两个草稿属性。
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
                     clip-create() => { root.clip-create(); }

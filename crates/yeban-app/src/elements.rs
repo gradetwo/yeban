@@ -894,6 +894,43 @@ impl ElementRegistry {
             "编曲轨道列表滚动区",
             false,
         );
+        // ⭐ T-FIX-860：编排行区横向 / 纵向滚动条（真实可拖）。
+        // 四个 id 都写在 ui/arrangement.slint 上，注册表与控件树逐字对账。
+        registry.add(
+            "arr-hscroll-bar",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区横向滚动条轨道",
+            false,
+        );
+        registry.add(
+            "arr-hscroll-thumb",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区横向滚动条滑块",
+            false,
+        );
+        registry.add(
+            "arr-hscroll-groove",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区横向滚动条拖动面",
+            false,
+        );
+        registry.add(
+            "arr-scroll-thumb",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区纵向滚动条滑块",
+            false,
+        );
+        registry.add(
+            "arr-scroll-groove",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区纵向滚动条拖动面",
+            false,
+        );
         for (section_index, section) in view.sections.iter().enumerate() {
             registry.add(
                 &format!("section-{section_index}-card"),
