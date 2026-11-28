@@ -213,7 +213,9 @@ impl DemoDownloadState {
                 None => format!("{} / 总量未知", human_bytes(*received)),
             },
             Self::Failed(message) => message.clone(),
-            _ => String::new(),
+            // ⭐ T-FIX-1097：下载条选中即要给出可读状态（⛔ 不能是一片空白）。
+            Self::NotDownloaded => "未下载".to_owned(),
+            Self::Downloaded => "已下载".to_owned(),
         }
     }
 }

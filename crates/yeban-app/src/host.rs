@@ -13051,6 +13051,27 @@ fn resolve_demo_cover_states(data: &mut crate::startup_chooser::ChooserData) {
 /// 想漏掉过滤就编译不过，与左栏 `inject_sidebar` 同一条纪律）；
 /// 行模型**无界**：全部行都进模型，界面用 `Flickable` 纵向滚动到达任意一行；
 /// `hidden_rows` 恒为 0（诊断读数，不再是截断计数）。
+/// ⭐ T-FIX-1097：把一条演示条目的下载态写进下载条三格（唯一写者口径）。
+///
+/// 分类重建与“普通点选”两条路径都走这里 —— ⛔ 不再把三格散写两处，
+/// 否则点选只改 `selected-entry` 时下载条会停在上一首 demo 的读数上。
+fn apply_demo_download_panel(ui: &MainWindow, entry: Option<&crate::startup_chooser::DemoEntry>) {
+    let download = entry.and_then(|entry| entry.download.as_ref());
+    ui.set_startup_demo_download_state(
+        download.map_or(0, crate::startup_chooser::DemoDownloadState::code),
+    );
+    ui.set_startup_demo_download_progress(
+        download
+            .map_or_else(String::new, |state| state.progress_text())
+            .into(),
+    );
+    ui.set_startup_demo_download_title(
+        entry
+            .map_or_else(String::new, |entry| entry.title.clone())
+            .into(),
+    );
+}
+
 fn apply_startup_category(
     ui: &MainWindow,
     data: &crate::startup_chooser::ChooserData,
@@ -13144,20 +13165,10 @@ fn apply_startup_category(
     let chosen = rows
         .iter()
         .find(|row| row.entry_index == Some(usize::try_from(selected).unwrap_or(usize::MAX)));
-    let download = chosen.and_then(|row| row.download.as_ref());
-    ui.set_startup_demo_download_state(
-        download.map_or(0, crate::startup_chooser::DemoDownloadState::code),
-    );
-    ui.set_startup_demo_download_progress(
-        download
-            .map_or_else(String::new, |state| state.progress_text())
-            .into(),
-    );
-    ui.set_startup_demo_download_title(
-        chosen
-            .map_or_else(String::new, |row| row.label.clone())
-            .into(),
-    );
+    let chosen_entry = chosen
+        .and_then(|row| row.entry_index)
+        .and_then(|index| data.demos.get(index));
+    apply_demo_download_panel(ui, chosen_entry);
     ui.set_startup_selected_entry(-1);
     ui.set_startup_empty_selected(false);
 }
@@ -13315,6 +13326,20 @@ pub fn wire_startup_chooser(
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类不清空（与左栏搜索同口径）。
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+
+    // ---- ⭐ T-FIX-1097：普通点选/键盘选中也立刻刷新下载条 --------------
+    // 分类重建路径另有 `apply_startup_category` 的同一口径写入；这里只补
+    // “选中变了但没重建模型”的那条腿，⛔ 不碰 selected-entry 本身。
+    {
+        let weak = ui.as_weak();
+        let data_selection = Rc::clone(&data);
+        ui.on_startup_demo_selection_changed(move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            let entry = data_selection.borrow().demos.get(idx).cloned();
+            apply_demo_download_panel(&ui, entry.as_ref());
+        });
+    }
 
     // ---- ⭐ T-FIX-951：官方 demo 下载（后台线程 + 事件回 UI） ----------
     let download_flags: Rc<

@@ -1300,6 +1300,8 @@ export component MainWindow inherits Window {
     callback startup-cancel();
     callback startup-category-selected(int);
     // ⭐ T-FIX-951：官方 demo 下载（后台线程 + 进度/取消/失败回执）。
+    // ⭐ T-FIX-1097：演示行选中即刷新下载条（宿主写 title/state/progress）。
+    callback startup-demo-selection-changed(int);
     callback startup-demo-download(int);
     callback startup-demo-cancel-download(int);
     callback startup-demo-download-drain-requested();
@@ -3304,6 +3306,7 @@ export component MainWindow inherits Window {
             rate-index <=> root.startup-rate-index;
             category-selected(c) => { root.startup-category-selected(c); }
             demo-download(i) => { root.startup-demo-download(i); }
+            demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }
             demo-cancel-download(i) => { root.startup-demo-cancel-download(i); }
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }
             entry-activated(i) => { root.startup-entry-activated(i); }

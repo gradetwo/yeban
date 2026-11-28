@@ -91,6 +91,8 @@ export component StartupChooserDialog inherits Rectangle {
     callback demo-download(int);
     callback demo-cancel-download(int);
     callback demo-download-drain-requested();
+    // ⭐ T-FIX-1097：选中任何演示行都上抛，宿主据此立刻刷新下载条三格。
+    callback demo-selection-changed(int);
 
     // 选中的官方 demo 下载面板（T-FIX-951）：三格由宿主按当前行写入，
     // 不在这里对模型做运行时下标读取（Slint 的模型索引不由本文件假设）。
@@ -192,6 +194,13 @@ export component StartupChooserDialog inherits Rectangle {
         }
     }
 
+    // ⭐ T-FIX-1097：所有“选中某行”的入口统一走这里 —— 只写 selected-entry
+    // 的老路径不会通知宿主，下载条会停在上一首 demo 的标题/进度上。
+    public function select-demo-entry(index: int) {
+        root.selected-entry = index;
+        root.demo-selection-changed(index);
+    }
+
     // 堆叠模式点选（循环移位）：收起详情、同步选中态，把被点
     // 行记为步进目标；顶层行号先物化（-1 时物化为默认的最后
     // 一行），再由堆叠内的 Timer 逐格把目标转到最前。被点行
@@ -199,7 +208,7 @@ export component StartupChooserDialog inherits Rectangle {
     function stack-bring-to-front(row-index: int, entry-index: int) {
         root.demo-expanded-extra = 0px;
         root.demo-expanded-index = -1;
-        root.selected-entry = entry-index;
+        root.select-demo-entry(entry-index);
         if (root.demo-stack-top < 0) {
             root.demo-stack-top = root.rows.length - 1;
         }
@@ -1265,7 +1274,7 @@ export component StartupChooserDialog inherits Rectangle {
                         accessible-id: "startup-row-" + row-index;
                         accessible-label: row.label;
                         accessible-action-default => {
-                            root.selected-entry = row.entry-index;
+                            root.select-demo-entry(row.entry-index);
                         }
 
                         // 封面图（文件型 demo 实验）：装饰元素，不设
@@ -1313,7 +1322,7 @@ export component StartupChooserDialog inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;
-                            clicked => { root.selected-entry = row.entry-index; }
+                            clicked => { root.select-demo-entry(row.entry-index); }
                             double-clicked => { root.entry-activated(row.entry-index); }
                         }
                     }
@@ -1551,7 +1560,7 @@ export component StartupChooserDialog inherits Rectangle {
                     accessible-role: list-item;
                     accessible-id: "startup-row-" + row-index;
                     accessible-label: row.label;
-                    accessible-action-default => { root.selected-entry = row.entry-index; }
+                    accessible-action-default => { root.select-demo-entry(row.entry-index); }
 
                     // 整卡点击层声明在最前：其后声明的「详情 / 收起」
                     // 按钮的 TouchArea 叠在它上面、优先吃点击；
@@ -1561,7 +1570,7 @@ export component StartupChooserDialog inherits Rectangle {
                         mouse-cursor: MouseCursor.pointer;
                         width: parent.width;
                         height: parent.height;
-                        clicked => { root.selected-entry = row.entry-index; }
+                        clicked => { root.select-demo-entry(row.entry-index); }
                         double-clicked => { root.entry-activated(row.entry-index); }
                     }
 

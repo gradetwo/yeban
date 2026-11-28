@@ -110,7 +110,7 @@ fn progress_text_never_fabricates_unknown_total() {
 }
 
 /// 下载接线的必备读数（每个字符串都是一处独立接线）。
-const REQUIRED_WIRING: [(&str, &str); 9] = [
+const REQUIRED_WIRING: [(&str, &str); 14] = [
     ("host.rs", "fn apply_demo_download_event("),
     ("host.rs", "ui.on_startup_demo_download_drain_requested("),
     ("host.rs", "ui.on_startup_demo_download(move |index|"),
@@ -129,6 +129,21 @@ const REQUIRED_WIRING: [(&str, &str); 9] = [
         "accessible-id: \"startup-demo-download-bar\"",
     ),
     ("ui/tokens.slint", "download-state: int,"),
+    // ⭐ T-FIX-1097：选中即刷新下载条（普通点选不重建行模型）。
+    ("host.rs", "fn apply_demo_download_panel("),
+    ("host.rs", "ui.on_startup_demo_selection_changed("),
+    (
+        "ui/dialogs/startup_chooser.slint",
+        "callback demo-selection-changed(int);",
+    ),
+    (
+        "ui/dialogs/startup_chooser.slint",
+        "public function select-demo-entry(index: int)",
+    ),
+    (
+        "ui/app.slint",
+        "callback startup-demo-selection-changed(int);",
+    ),
 ];
 
 fn missing_wiring(sources: &[(&str, String)]) -> Vec<String> {
@@ -176,6 +191,16 @@ fn download_wiring_is_complete_and_has_red_contrast() {
         src[3].1.contains("callback startup-demo-download(int);"),
         "MainWindow 必须把下载回调转给对话框"
     );
+    assert!(
+        src[3]
+            .1
+            .contains("demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }"),
+        "MainWindow 必须把选中回调转给对话框（T-FIX-1097）"
+    );
+    assert!(
+        !src[1].1.contains("root.selected-entry = row.entry-index;"),
+        "行选中必须统一走 select-demo-entry，⛔ 不能只写 selected-entry（T-FIX-1097）"
+    );
 
     // 红对照：删掉 tokens.slint 的下载态字段后，同一个检查必须当场点名缺口。
     let mut mutated = src.clone();
@@ -187,4 +212,31 @@ fn download_wiring_is_complete_and_has_red_contrast() {
         red.iter().any(|item| item.contains("ui/tokens.slint")),
         "变异后判据必须红在点名的缺口上，实际 {red:?}"
     );
+
+    // 红对照 2（T-FIX-1097）：摘掉宿主的选中回调接线后必须红。
+    let mut no_selection = src.clone();
+    no_selection[0].1 = no_selection[0].1.replace(
+        "ui.on_startup_demo_selection_changed(",
+        "REMOVED-BY-MUTATION",
+    );
+    let red2 = missing_wiring(&no_selection);
+    assert!(
+        red2.iter()
+            .any(|item| item.contains("on_startup_demo_selection_changed")),
+        "摘掉选中刷新接线后判据必须红，实际 {red2:?}"
+    );
+}
+
+/// ⭐ T-FIX-1097：未下载 / 已下载必须有人话状态，不是空白进度格。
+#[test]
+fn progress_text_names_pending_and_downloaded_states() {
+    assert_eq!(DemoDownloadState::NotDownloaded.progress_text(), "未下载");
+    assert_eq!(DemoDownloadState::Downloaded.progress_text(), "已下载");
+    // 既有口径不回退：总量未知仍明说，失败仍逐字回显。
+    let unknown = DemoDownloadState::Downloading {
+        received: 4096,
+        total: None,
+    }
+    .progress_text();
+    assert!(unknown.contains("总量未知"), "实际 {unknown:?}");
 }
