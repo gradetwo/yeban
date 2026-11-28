@@ -50,14 +50,22 @@ fn undo_port_with_project_borrows_instead_of_cloning() {
         UNDO.contains("pub fn with_project<R>"),
         "UndoPort 必须提供 with_project 借用式读接口"
     );
-    let body = fn_body(UNDO, "pub fn with_project<R>(");
+    // 只看 Local 腿那一行：with_project 是 impl 里的方法，fn_body 的顶层结尾
+    // 口径会把后续方法一并吞进来，不能对整段断言无 .clone()。
+    let with_project_at = UNDO
+        .find("pub fn with_project<R>(")
+        .expect("UndoPort 必须提供 with_project 借用式读接口");
+    let local_arm = UNDO[with_project_at..]
+        .lines()
+        .find(|line| line.contains("UndoBackend::Local(session) =>"))
+        .expect("with_project 必须有 Local 腿");
     assert!(
-        body.contains("session.project()"),
+        local_arm.contains("session.project()"),
         "Local 后端必须直接借用 session.project()（&YebanProjectV1），⛔ 不加 .clone()"
     );
     assert!(
-        !body.contains(".clone()"),
-        "with_project 的实现里不得出现 .clone()（借用式读的全部意义）"
+        !local_arm.contains(".clone()"),
+        "with_project 的 Local 腿不得出现 .clone()（借用式读的全部意义）"
     );
 }
 
