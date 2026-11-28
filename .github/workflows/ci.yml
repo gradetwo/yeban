@@ -742,8 +742,11 @@ jobs:
               cargo test -p yeban-app --lib --bins --locked 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
               bash scripts/dev/trim-target.sh \
                 || echo "::warning::trim-target 拒绝裁剪（有 cargo/rustc 在跑，或共享 target 锁被持有）⇒ 本批未裁剪"
-              mapfile -t app_tests < <(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="yeban-app") | .targets[] | select(.kind[]=="test") | .name' | sort)
-              echo "== test 包 yeban-app: 集成测试目标 ${#app_tests[@]} 个，每批 25 个 =="
+              # required-features 目标（如 test_port_adapter 的 ui-test-port）不能进
+              # 无特性批次（显式 --test 会直接报错）；它们在批次后单独带特性跑。
+              mapfile -t app_tests < <(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="yeban-app") | .targets[] | select(.kind[]=="test") | select((.required_features // []) | length == 0) | .name' | sort)
+              mapfile -t app_feature_tests < <(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="yeban-app") | .targets[] | select(.kind[]=="test") | select((.required_features // []) | length > 0) | .name + " " + (.required_features | join(","))' | sort)
+              echo "== test 包 yeban-app: 集成测试目标 ${#app_tests[@]} 个，每批 25 个；带特性目标 ${#app_feature_tests[@]} 个单独跑 =="
               for ((start = 0; start < ${#app_tests[@]}; start += 25)); do
                 batch=("${app_tests[@]:start:25}")
                 args=()
@@ -754,6 +757,13 @@ jobs:
                   || echo "::warning::trim-target 拒绝裁剪（有 cargo/rustc 在跑，或共享 target 锁被持有）⇒ 本批未裁剪"
                 df -h . || true
                 du -sh target 2>/dev/null || true
+              done
+              for entry in "${app_feature_tests[@]}"; do
+                read -r t feats <<< "$entry"
+                echo "== test 包 yeban-app: 带特性目标 $t (features: $feats) =="
+                cargo test -p yeban-app --test "$t" --locked --features "$feats" 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
+                bash scripts/dev/trim-target.sh \
+                  || echo "::warning::trim-target 拒绝裁剪（有 cargo/rustc 在跑，或共享 target 锁被持有）⇒ 本批未裁剪"
               done
               echo "== test 包 yeban-app: benches/examples =="
               cargo test -p yeban-app --benches --examples --locked 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
