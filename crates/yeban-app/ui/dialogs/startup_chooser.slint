@@ -1395,6 +1395,19 @@ export component StartupChooserDialog inherits Rectangle {
                         overflow: elide;
                     }
 
+                    // 体积（只读元数据得到的真实值；未知时空串，不显示假数）。
+                    UiText {
+                        x: 132px;
+                        y: 324px;
+                        width: 72px;
+                        height: 18px;
+                        text: row.size-label;
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-sm;
+                        overflow: elide;
+                        horizontal-alignment: right;
+                    }
+
                     // 「详情 / 收起」小入口：点击在原地展开 / 收起
                     // 下方详情区（卡片按该行 details-height 长高 /
                     // 复原）；展开状态写根上的 demo-expanded-*，
@@ -1713,6 +1726,19 @@ export component StartupChooserDialog inherits Rectangle {
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-sm;
                             overflow: elide;
+                        }
+
+                        // 体积（只读元数据得到的真实值；未知时空串，不显示假数）。
+                        UiText {
+                            x: 132px;
+                            y: 58px;
+                            width: 72px;
+                            height: 18px;
+                            text: row.size-label;
+                            color: Tokens.ink-2;
+                            font-size: Tokens.font-size-sm;
+                            overflow: elide;
+                            horizontal-alignment: right;
                         }
 
                         Rectangle {

@@ -13096,6 +13096,7 @@ fn apply_startup_category(
                 detail: row.detail.clone().into(),
                 genre: row.genre.clone().into(),
                 bpm_label: row.bpm_label.clone().into(),
+                size_label: row.size_label.clone().into(),
                 details: row.details.clone().into(),
                 detail_rows: ModelRc::new(VecModel::from(
                     row.detail_rows
@@ -13182,18 +13183,23 @@ fn apply_demo_download_event(
 
     let started = std::time::Instant::now();
     let entry_index = incoming.entry_index;
+    let mut finished_size = None;
     let (state, terminal_fields): (DemoDownloadState, Option<Vec<String>>) = match incoming.event {
         DownloadEvent::Progress { received, total } => {
             (DemoDownloadState::Downloading { received, total }, None)
         }
-        DownloadEvent::Finished(path) => (
-            DemoDownloadState::Downloaded,
-            Some(vec![
-                "outcome=ok".to_owned(),
-                format!("path={}", path.display()),
-                "demo-download=finished".to_owned(),
-            ]),
-        ),
+        DownloadEvent::Finished(path) => {
+            // 只读落地文件元数据，不重新读包；下载完成后卡片/详情即显示真实体积。
+            finished_size = std::fs::metadata(&path).ok().map(|metadata| metadata.len());
+            (
+                DemoDownloadState::Downloaded,
+                Some(vec![
+                    "outcome=ok".to_owned(),
+                    format!("path={}", path.display()),
+                    "demo-download=finished".to_owned(),
+                ]),
+            )
+        }
         DownloadEvent::Failed(message) => (
             DemoDownloadState::Failed(message.clone()),
             Some(module_error_fields("demo-download", &message)),
@@ -13219,6 +13225,9 @@ fn apply_demo_download_event(
             return;
         };
         entry.download = Some(state);
+        if let Some(size) = finished_size {
+            entry.size_bytes = Some(size);
+        }
     }
     // 终态才撤取消把手并写常驻回执；Progress 只刷卡片，⛔ 不刷屏回执区。
     if terminal_fields.is_some() {
@@ -31242,6 +31251,7 @@ mod tests {
             bpm: 120.0,
             bars: 0,
             duration_secs: 0.0,
+            size_bytes: None,
             cover: crate::startup_chooser::DemoCover::Ready(cover),
             download: None,
         };

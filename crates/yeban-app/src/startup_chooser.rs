@@ -145,6 +145,12 @@ pub struct DemoEntry {
     pub bars: usize,
     /// 全曲时长（秒，按片段末端 tick 与 bpm 实算，只进「详情」）。
     pub duration_secs: f64,
+    /// 工程文件体积（字节，只读文件元数据、不读整包）。
+    ///
+    /// 本地文件在列清单时由 `fs::metadata` 取得；已下载的官方 demo 在
+    /// 下载落地后由文件元数据补齐；未下载且清单/旁挂都没有体积时为
+    /// `None`，界面不显示假数（T-FIX-953）。
+    pub size_bytes: Option<u64>,
     /// 封面三态（文件型 demo 的同名图片；T-FIX-541）。
     pub cover: DemoCover,
     /// 官方 demo 的下载态（T-FIX-951）；本地 demo 为 `None`。
@@ -171,6 +177,20 @@ pub enum DemoDownloadState {
     Downloaded,
 }
 
+/// 字节数的人读格式（B/KB/MB，1 位小数；下载进度与 demo 体积共用同一口径）。
+#[must_use]
+pub fn human_bytes(value: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    if value >= 1024 * 1024 {
+        format!("{:.1} MB", value as f64 / MB)
+    } else if value >= 1024 {
+        format!("{:.1} KB", value as f64 / KB)
+    } else {
+        format!("{value} B")
+    }
+}
+
 impl DemoDownloadState {
     /// .slint 侧整数编码：0 = 无下载概念，1 = 可下载，2 = 下载中，
     /// 3 = 失败（可重试），4 = 已下载。
@@ -187,21 +207,10 @@ impl DemoDownloadState {
     /// 进度 / 回执原文（总量未知时明说，⛔ 不编一个假数）。
     #[must_use]
     pub fn progress_text(&self) -> String {
-        fn bytes(value: u64) -> String {
-            const KB: f64 = 1024.0;
-            const MB: f64 = 1024.0 * 1024.0;
-            if value >= 1024 * 1024 {
-                format!("{:.1} MB", value as f64 / MB)
-            } else if value >= 1024 {
-                format!("{:.1} KB", value as f64 / KB)
-            } else {
-                format!("{value} B")
-            }
-        }
         match self {
             Self::Downloading { received, total } => match total {
-                Some(total) => format!("{} / {}", bytes(*received), bytes(*total)),
-                None => format!("{} / 总量未知", bytes(*received)),
+                Some(total) => format!("{} / {}", human_bytes(*received), human_bytes(*total)),
+                None => format!("{} / 总量未知", human_bytes(*received)),
             },
             Self::Failed(message) => message.clone(),
             _ => String::new(),
@@ -554,6 +563,7 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
         bpm: project.bpm,
         bars,
         duration_secs,
+        size_bytes: Some(len),
         cover: cover.map_or(DemoCover::None, DemoCover::Ready),
         download: None,
     })
@@ -573,6 +583,11 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         .unwrap_or_default();
     let meta = read_sidecar_meta(path, stem);
     let cover = official_demo_cover(path, spec);
+    // 只读文件元数据，不读整包；元数据拿不到时退回旁挂清单的体积。
+    let size_bytes = std::fs::metadata(path)
+        .ok()
+        .map(|metadata| metadata.len())
+        .or(meta.size_bytes);
     DemoEntry {
         source: DemoSource::File(path.to_path_buf()),
         title: spec.title.to_owned(),
@@ -582,6 +597,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         bpm: meta.bpm.unwrap_or(0.0),
         bars: meta.bars.unwrap_or(0),
         duration_secs: meta.duration_secs.unwrap_or(0.0),
+        size_bytes,
         meta,
         cover: cover.map_or(DemoCover::None, DemoCover::Ready),
         download: Some(DemoDownloadState::Downloaded),
@@ -595,16 +611,30 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
 /// 卡片带 `NotDownloaded`，界面给出下载入口而不是一个点了就报错的路径。
 fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEntry {
     let path = crate::demo_download::cached_project(&crate::demo_download::cache_root(), spec);
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    // 还没下载时整包不可读；只有同名旁挂清单能提供字段与体积，缺就留空。
+    let meta = read_sidecar_meta(&path, stem);
+    let track_count = meta.track_count.unwrap_or(0);
+    let author = meta.author.clone();
+    let genre = meta.genre.clone();
+    let bpm = meta.bpm.unwrap_or(0.0);
+    let bars = meta.bars.unwrap_or(0);
+    let duration_secs = meta.duration_secs.unwrap_or(0.0);
+    let size_bytes = meta.size_bytes;
     DemoEntry {
         source: DemoSource::File(path),
         title: spec.title.to_owned(),
-        track_count: 0,
-        author: None,
-        genre: None,
-        meta: DemoMeta::default(),
-        bpm: 0.0,
-        bars: 0,
-        duration_secs: 0.0,
+        track_count,
+        author,
+        genre,
+        meta,
+        bpm,
+        bars,
+        duration_secs,
+        size_bytes,
         cover: DemoCover::None,
         download: Some(DemoDownloadState::NotDownloaded),
     }
@@ -687,6 +717,8 @@ pub struct DemoMeta {
     pub bars: Option<usize>,
     /// 全曲时长（秒）。
     pub duration_secs: Option<f64>,
+    /// 工程包体积（字节；官方 demo 清单/旁挂可提供，缺失即 `None`，⛔ 不猜）。
+    pub size_bytes: Option<u64>,
 }
 
 fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
@@ -714,6 +746,12 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
             .and_then(serde_json::Value::as_f64)
             .filter(|number| number.is_finite() && *number >= 0.0)
     };
+    let bytes = |value: &serde_json::Value, key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .filter(|number| *number > 0)
+    };
     match serde_json::from_str::<serde_json::Value>(&text) {
         Ok(value) => DemoMeta {
             genre: field(&value, "genre"),
@@ -728,6 +766,7 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
             bpm: number(&value, "bpm"),
             bars: integer(&value, "bars"),
             duration_secs: number(&value, "durationSecs"),
+            size_bytes: bytes(&value, "sizeBytes"),
         },
         Err(error) => {
             eprintln!(
@@ -805,6 +844,8 @@ pub struct ChooserRow {
     pub genre: String,
     /// 弱化速度行（如 `129 BPM`；只演示条目有，其余行为空串）。
     pub bpm_label: String,
+    /// 体积行（如 `12.3 MB`；体积未知时为空串，⛔ 不显示假数）。
+    pub size_label: String,
     /// 「详情」展开文本（`details` 行的纯文本拼法，供无障碍标签；
     /// 只演示条目有，其余行为空串）。
     pub details: String,
@@ -829,6 +870,7 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
         detail: String::new(),
         genre: String::new(),
         bpm_label: String::new(),
+        size_label: String::new(),
         details: String::new(),
         detail_rows: Vec::new(),
         details_height_px: 0,
@@ -882,6 +924,7 @@ pub fn recent_rows_matching(
             detail,
             genre: String::new(),
             bpm_label: String::new(),
+            size_label: String::new(),
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
@@ -934,6 +977,7 @@ pub fn demo_rows_matching_with_blocked(
             detail: blocked_entry.reason.clone(),
             genre: String::new(),
             bpm_label: String::new(),
+            size_label: String::new(),
             details: blocked_entry.reason.clone(),
             detail_rows: Vec::new(),
             details_height_px: 0,
@@ -970,6 +1014,7 @@ fn demo_rows_matching_entries(
             detail: String::new(),
             genre: entry.genre.clone().unwrap_or_default(),
             bpm_label: bpm_label(entry.bpm),
+            size_label: entry.size_bytes.map_or_else(String::new, human_bytes),
             details: detail_rows
                 .iter()
                 .map(|row| format!("{} {}", row.label, row.value))
@@ -1006,6 +1051,7 @@ enum DetailField {
     Genre,
     Released,
     Duration,
+    Size,
     Bars,
     Tracks,
     Description,
@@ -1028,6 +1074,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::ZhCn, F::Genre) => "曲风",
         (L::ZhCn, F::Released) => "发布日期",
         (L::ZhCn, F::Duration) => "时长",
+        (L::ZhCn, F::Size) => "体积",
         (L::ZhCn, F::Bars) => "小节数",
         (L::ZhCn, F::Tracks) => "轨道数",
         (L::ZhCn, F::Description) => "简介",
@@ -1040,6 +1087,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::EnUs, F::Genre) => "Genre",
         (L::EnUs, F::Released) => "Release date",
         (L::EnUs, F::Duration) => "Length",
+        (L::EnUs, F::Size) => "Size",
         (L::EnUs, F::Bars) => "Bars",
         (L::EnUs, F::Tracks) => "Tracks",
         (L::EnUs, F::Description) => "About",
@@ -1052,6 +1100,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::FrFr, F::Genre) => "Genre",
         (L::FrFr, F::Released) => "Date de sortie",
         (L::FrFr, F::Duration) => "Durée",
+        (L::FrFr, F::Size) => "Taille",
         (L::FrFr, F::Bars) => "Mesures",
         (L::FrFr, F::Tracks) => "Pistes",
         (L::FrFr, F::Description) => "Présentation",
@@ -1064,6 +1113,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::EsEs, F::Genre) => "Género",
         (L::EsEs, F::Released) => "Fecha de lanzamiento",
         (L::EsEs, F::Duration) => "Duración",
+        (L::EsEs, F::Size) => "Tamaño",
         (L::EsEs, F::Bars) => "Compases",
         (L::EsEs, F::Tracks) => "Pistas",
         (L::EsEs, F::Description) => "Sinopsis",
@@ -1076,6 +1126,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::PtBr, F::Genre) => "Gênero",
         (L::PtBr, F::Released) => "Data de lançamento",
         (L::PtBr, F::Duration) => "Duração",
+        (L::PtBr, F::Size) => "Tamanho",
         (L::PtBr, F::Bars) => "Compassos",
         (L::PtBr, F::Tracks) => "Faixas",
         (L::PtBr, F::Description) => "Sinopse",
@@ -1088,6 +1139,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::JaJp, F::Genre) => "ジャンル",
         (L::JaJp, F::Released) => "リリース日",
         (L::JaJp, F::Duration) => "長さ",
+        (L::JaJp, F::Size) => "サイズ",
         (L::JaJp, F::Bars) => "小節",
         (L::JaJp, F::Tracks) => "トラック",
         (L::JaJp, F::Description) => "紹介",
@@ -1100,6 +1152,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::KoKr, F::Genre) => "장르",
         (L::KoKr, F::Released) => "발매일",
         (L::KoKr, F::Duration) => "길이",
+        (L::KoKr, F::Size) => "크기",
         (L::KoKr, F::Bars) => "마디",
         (L::KoKr, F::Tracks) => "트랙",
         (L::KoKr, F::Description) => "소개",
@@ -1112,6 +1165,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::RuRu, F::Genre) => "Жанр",
         (L::RuRu, F::Released) => "Дата выпуска",
         (L::RuRu, F::Duration) => "Длительность",
+        (L::RuRu, F::Size) => "Размер",
         (L::RuRu, F::Bars) => "Такты",
         (L::RuRu, F::Tracks) => "Дорожки",
         (L::RuRu, F::Description) => "Аннотация",
@@ -1124,6 +1178,7 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
         (L::DeDe, F::Genre) => "Genre",
         (L::DeDe, F::Released) => "Veröffentlichungsdatum",
         (L::DeDe, F::Duration) => "Dauer",
+        (L::DeDe, F::Size) => "Größe",
         (L::DeDe, F::Bars) => "Takte",
         (L::DeDe, F::Tracks) => "Spuren",
         (L::DeDe, F::Description) => "Kurzbeschreibung",
@@ -1161,6 +1216,7 @@ pub fn demo_detail_rows(lang: Language, entry: &DemoEntry) -> Vec<DemoDetailRow>
             Some(duration_clock(entry.duration_secs)),
         );
     }
+    push(DetailField::Size, entry.size_bytes.map(human_bytes));
     if entry.bars > 0 {
         push(DetailField::Bars, Some(entry.bars.to_string()));
     }
@@ -1307,6 +1363,7 @@ pub fn template_rows_matching(
             detail: String::new(),
             genre: String::new(),
             bpm_label: String::new(),
+            size_label: String::new(),
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
@@ -1339,6 +1396,7 @@ pub fn template_rows_matching_with_diagnostics(
             detail: diagnostic.clone(),
             genre: String::new(),
             bpm_label: String::new(),
+            size_label: String::new(),
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
@@ -1947,6 +2005,7 @@ mod tests {
             bpm: 120.0,
             bars: 0,
             duration_secs: 0.0,
+            size_bytes: None,
             cover: DemoCover::None,
             download: None,
         }
@@ -2187,6 +2246,17 @@ mod tests {
         assert!(scan.blocked.is_empty(), "官方 demo 不得被体积闸拦下");
         assert_eq!(scan.entries[0].title, spec.title);
         assert_eq!(scan.entries[0].track_count, 4);
+        assert_eq!(
+            scan.entries[0].size_bytes,
+            Some((DEMO_LIST_MAX_BYTES + 1) as u64),
+            "官方 demo 的体积必须来自文件元数据，不得为取体积读整包"
+        );
+        let rows = demo_rows(&scan.entries, Language::ZhCn);
+        assert_eq!(
+            rows[0].size_label,
+            human_bytes((DEMO_LIST_MAX_BYTES + 1) as u64),
+            "卡片体积必须与元数据一致"
+        );
     }
 
     /// 清单阶段的三道闸：超过上限的文件**一个字节都不读**、坏容器留原因、
@@ -2342,6 +2412,53 @@ mod tests {
                 .iter()
                 .any(|row| row.label == "封面读不了"),
             "封面正常时⛔ 不许列「封面读不了」"
+        );
+    }
+
+    /// T-FIX-953 判据：本地 demo 的体积来自文件元数据，与夹具字节数逐字对账；
+    /// 卡片与详情的体积行都必须显示同一读数。
+    #[test]
+    fn local_demo_size_matches_file_bytes_without_reading_the_body() {
+        let dir = demo_scan_dir("size-local");
+        let project = yeban_model::samples::filled_project();
+        let bytes = yeban_model::container::write_project_container(
+            &project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("写容器");
+        let expected = bytes.len() as u64;
+        std::fs::write(dir.join("sized.yeban"), &bytes).expect("写合法 demo");
+        let scan = scan_file_demos(&dir);
+        assert_eq!(scan.entries.len(), 1);
+        assert_eq!(
+            scan.entries[0].size_bytes,
+            Some(expected),
+            "本地体积必须是文件实际字节数"
+        );
+        let rows = demo_rows(&scan.entries, Language::ZhCn);
+        assert_eq!(rows[0].size_label, human_bytes(expected));
+        assert!(
+            demo_detail_rows(Language::ZhCn, &scan.entries[0])
+                .iter()
+                .any(|row| row.label == "体积" && row.value == human_bytes(expected)),
+            "详情里的体积行必须显示同一读数"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-953 判据：体积不可得时不猜数，卡片与详情都不出现体积行。
+    #[test]
+    fn unknown_demo_size_is_not_fabricated() {
+        let entry = demo_entry("No Size", None);
+        assert_eq!(entry.size_bytes, None);
+        let rows = demo_rows(&[entry.clone()], Language::ZhCn);
+        assert!(rows[0].size_label.is_empty(), "体积未知时卡片不得显示假数");
+        assert!(
+            !demo_detail_rows(Language::ZhCn, &entry)
+                .iter()
+                .any(|row| row.label == "体积"),
+            "体积未知时详情不得凭空列出体积"
         );
     }
 }
