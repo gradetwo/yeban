@@ -215,7 +215,8 @@ pub const SPEC_ID_PREFIX: &str = "MCP-TOOL-";
 /// 工具会 `NO_ACTIVE_PROJECT`。追加到依赖活跃工程的工具描述，让客户端在
 /// `tools/list` 阶段就能读到这条前置条件，而不是撞到错误才知道。
 /// 语义不变（不改会话实现），只补可发现性。
-pub const STDIO_SESSION_SCOPE_NOTE: &str = "⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)";
+pub const STDIO_SESSION_SCOPE_NOTE: &str =
+    "⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project";
 
 /// 契约里的错误码 [MCP-TOOL-001..010]。
 ///
@@ -842,7 +843,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_open_project",
         summary: concat!(
             "校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里)",
-            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+            " ⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
@@ -928,7 +929,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_save_project",
         summary: concat!(
             "将内存权威状态与 CAS 资产原子刷盘",
-            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+            " ⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppSave,
         side_effect: SideEffect::Disk,
@@ -963,7 +964,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_query_project",
         summary: concat!(
             "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
-            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+            " ⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
@@ -1166,7 +1167,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-006",
         name: "yeban_edit_notes",
-        summary: "⭐ **本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main** (缺省响应 `data.pendingMerge:true`、`data.projectUnchanged:true`, 成功只代表提案已创建; 给 `autoMerge:true` 时本次调用内执行同一条合并实现, 响应改为 `pendingMerge:false` + `autoMerged:true` + `merge:{…}`)。用 `yeban_list_proposals` 查未合并提案。⭐ 易错点: 效果器参数名拼错 (与已识别拼写编辑距离 ≤ 2) 在解析期 `INVALID_PARAMETER_RANGE` (`unknownEffectParam`, 带最近邻建议); 更远的未知名字会被接受但不生效, 逐条报在 `data.warnings[]`。`insertDevice` 装到无可发声内容的源轨上时 `warnings[]` 另报 `deviceOnSilentTrack` (不阻断)。内置音色选择也是 `insertDevice` + `device.kind:\"InternalInstrument\"` (参数名见 `ops.items` 的 `insertDevice` 分支); 鼓机五个 `*_note` 键位只写一部分 ⇒ 解析期 `INVALID_PARAMETER_RANGE` (`incompleteDrumNoteMap`)。可与 `placement` 同给 (单次提案原子生成片段 + 摆放); `create:true` 时以 `clipId` 新建片段池条目；同轨第 2 台及之后通道条设备参数被遮挡时 `warnings[]` 报 `ignoredStripDevices`。⭐ `placement.add` 且 `autoMerge:true` 真的落地后，顶层 `createdPlacementId` 给出新建摆放身份（逐字等于 `willCreate.placements[0].id`），可直接继续 `placement.move` / `setClipPlacementFade`；未合并提案或 `dryRun` **不带**该字段（计划身份只读 `willCreate.placements[0].id`，不得当成已创建）。",
+        summary: "⭐ **本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main** (缺省响应 `data.pendingMerge:true`、`data.projectUnchanged:true`, 成功只代表提案已创建; 给 `autoMerge:true` 时本次调用内执行同一条合并实现, 响应改为 `pendingMerge:false` + `autoMerged:true` + `merge:{…}`)。⭐ 易错点: 效果器参数名拼错 (与已识别拼写编辑距离 ≤ 2) 在解析期 `INVALID_PARAMETER_RANGE` (`unknownEffectParam`, 带最近邻建议); 更远的未知名字会被接受但不生效, 逐条报在 `data.warnings[]`。`insertDevice` 装到无可发声内容的源轨上时 `warnings[]` 另报 `deviceOnSilentTrack` (不阻断)。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"`; 鼓机五个 `*_note` 键位只写一部分 ⇒ 解析期 `INVALID_PARAMETER_RANGE` (`incompleteDrumNoteMap`)。可与 `placement` 同给 (单次提案原子生成片段 + 摆放); `create:true` 时以 `clipId` 新建片段池条目；同轨第 2 台及之后通道条设备参数被遮挡时 `warnings[]` 报 `ignoredStripDevices`。⭐ `placement.add` 且 `autoMerge:true` 真的落地后，顶层 `createdPlacementId` 给出新建摆放身份（逐字等于 `willCreate.placements[0].id`），可直接继续 `placement.move` / `setClipPlacementFade`；未合并提案或 `dryRun` **不带**该字段（计划身份只读 `willCreate.placements[0].id`，不得当成已创建）。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -3118,7 +3119,7 @@ impl ToolSpec {
         let mut map = Map::new();
         map.insert("name".to_owned(), Value::from(self.name));
         let description = format!(
-            "{}\n\n响应形态: tools/call 成功时 result 含 content（key=value 关键值摘要）、structuredContent（与 data 对齐的紧凑标量投影）、data（完整载荷）、status；失败时 content 给错误码，不发 structuredContent。标准 MCP 客户端只读 content / structuredContent 即可拿到关键值。",
+            "{}\n\n成功含 content/structuredContent/data/status; 失败给错误码。",
             self.summary
         );
         map.insert("description".to_owned(), Value::from(description));

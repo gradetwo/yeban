@@ -1130,7 +1130,7 @@ fn no_active_project_detail_explains_the_session_scope() {
         "detail 必须保留原始错误文本: {detail}"
     );
     assert!(
-        detail.contains("每进程独立持有活跃工程") && detail.contains("yeban_open_project"),
+        detail.contains("活跃工程每进程独立") && detail.contains("yeban_open_project"),
         "detail 必须补会话作用域与重新 open 提示: {detail}"
     );
     // nextStep 仍指向 open_project（T-FIX-1099 的净化不回带坏参数）。

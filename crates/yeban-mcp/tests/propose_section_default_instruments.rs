@@ -244,9 +244,9 @@ fn sound_source_of<'a>(data: &'a Value, part: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("响应必须有 willCreate.tracks: {data}"))
         .iter()
         .find(|track| {
-            track["name"].as_str().is_some_and(|name| {
-                name == part || name.ends_with(&format!("· {part}"))
-            })
+            track["name"]
+                .as_str()
+                .is_some_and(|name| name == part || name.ends_with(&format!("· {part}")))
         })
         .unwrap_or_else(|| panic!("willCreate.tracks 必须有 {part} 轨: {data}"))["id"]
         .clone();
