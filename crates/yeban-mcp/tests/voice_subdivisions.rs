@@ -497,3 +497,39 @@ fn voice_subdivisions_is_declared_on_both_param_surfaces() {
         "契约必须列出四个候选声部名（按预设取子集由 `allowedParts` 在运行时点名）"
     );
 }
+
+/// **判据（T-FIX-1112）**：两个只差一个 `s` 的相邻参数必须在 `tools/list` 描述里
+/// **互相点名**，并把类型差异写在台面上 —— 只让复数描述提单数，错写时用户仍然
+/// 看不出"整数该写进哪一个"。
+#[test]
+fn sibling_parameter_docs_name_each_other_and_state_the_type_difference() {
+    let spec = TOOLS
+        .iter()
+        .find(|tool| tool.name == "yeban_propose_section")
+        .expect("注册表里必须有 `yeban_propose_section`");
+    let singular = spec
+        .param("voiceSubdivision")
+        .expect("必须声明单数 `voiceSubdivision`");
+    let plural = spec
+        .param("voiceSubdivisions")
+        .expect("必须声明复数 `voiceSubdivisions`");
+
+    assert_eq!(singular.json_type, "integer");
+    assert_eq!(plural.json_type, "object");
+    assert!(
+        singular.doc.contains("voiceSubdivisions") && singular.doc.contains("整数"),
+        "单数描述必须点名复数对象并说明自己是整数: {}",
+        singular.doc
+    );
+    assert!(
+        plural.doc.contains("voiceSubdivision") && plural.doc.contains("对象"),
+        "复数描述必须点名单数整数并说明自己是对象: {}",
+        plural.doc
+    );
+    assert!(
+        singular.doc.contains("{\"Bass\": 8}") && plural.doc.contains("1..=16"),
+        "两侧都必须给出可照抄的形状/范围: {} / {}",
+        singular.doc,
+        plural.doc
+    );
+}

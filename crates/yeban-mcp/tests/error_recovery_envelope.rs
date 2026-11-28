@@ -521,6 +521,61 @@ fn wrong_type_reports_received_and_expected() {
 }
 
 #[test]
+fn voice_subdivisions_scalar_error_names_both_sibling_forms_and_keeps_the_integer() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({
+            "sectionName": "Chorus",
+            "stylePreset": "pop",
+            "materialSource": "theory",
+            "bars": 2,
+            "voiceSubdivisions": 2
+        }),
+    );
+    assert_eq!(status, 400, "错把对象参数写成整数必须拒绝");
+    let error = outcome.expect_err("类型错误必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "invalidParamType");
+    assert_eq!(data["received"], "number", "{data}");
+    assert_eq!(data["expected"], "object", "{data}");
+    assert_eq!(data["path"], "arguments.voiceSubdivisions", "{data}");
+    let hint = data["hint"]
+        .as_str()
+        .unwrap_or_else(|| panic!("必须给 hint: {data}"));
+    let plain = hint.replace('`', "");
+    assert!(
+        plain.contains("voiceSubdivision: 2"),
+        "必须给出单数整数写法: {hint}"
+    );
+    assert!(
+        plain.contains("{\"Bass\": 2}"),
+        "必须给出复数对象示例: {hint}"
+    );
+    assert_eq!(
+        data["expectedShape"],
+        json!({"voiceSubdivisions": {"Bass": 2}, "voiceSubdivision": 2}),
+        "expectedShape 必须同时含两种写法: {data}"
+    );
+
+    let template = &data["nextStep"]["arguments"];
+    assert_eq!(
+        template["voiceSubdivision"], 2,
+        "nextStep 必须保住用户写的整数 2: {data}"
+    );
+    assert_eq!(
+        template["voiceSubdivisions"],
+        json!({"Bass": 2}),
+        "nextStep 必须把错误标量换成对象示例, 不得只给 {{}}: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+#[test]
 fn enum_error_lists_accepted_values_and_corrected_kind() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();

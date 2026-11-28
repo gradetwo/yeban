@@ -135,9 +135,35 @@ pub fn tool_call_error(
                 type_name(arguments.and_then(|object| object.get(name))),
             );
             data.insert("expected".to_owned(), Value::from(*expected));
-            let template = spec.map_or_else(Map::new, |spec| {
+            let mut template = spec.map_or_else(Map::new, |spec| {
                 corrected_argument(spec, arguments, name, domain)
             });
+            // T-FIX-1112: `voiceSubdivisions`（对象）与 `voiceSubdivision`（整数）只差一个
+            // `s`，错写时不能只说"期望 object"再给 `{}` —— 那会把"想给整数 2"的意图丢掉。
+            // 这里同时给出单数整数写法与复数对象示例，并让 nextStep 可原样执行。
+            if name == "voiceSubdivisions" && tool_name == Some("yeban_propose_section") {
+                let received = arguments
+                    .and_then(|object| object.get(name))
+                    .and_then(Value::as_u64)
+                    .filter(|value| (1..=16).contains(value));
+                let value = received.unwrap_or(8);
+                template.insert(name.to_owned(), json!({"Bass": value}));
+                if let Some(value) = received {
+                    template.insert("voiceSubdivision".to_owned(), Value::from(value));
+                }
+                data.insert(
+                    "hint".to_owned(),
+                    Value::from(format!(
+                        "`{name}` 必须是**对象**（例 `{{\"Bass\": {value}}}`，按声部名给值）；\
+                         若只想给全部声部同一个整数切分，请改用单数 `voiceSubdivision`: {value}\
+                         （integer，1..=16）"
+                    )),
+                );
+                data.insert(
+                    "expectedShape".to_owned(),
+                    json!({"voiceSubdivisions": {"Bass": value}, "voiceSubdivision": value}),
+                );
+            }
             data.insert(
                 "nextStep".to_owned(),
                 next_step_with_arguments(tool_name.unwrap_or(""), template),
