@@ -174,40 +174,128 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
 /// | `UnsupportedTimeSignature` / `PpqUnrepresentable` | `INVALID_PARAMETER_RANGE` | 工程参数装不进 SMF 的字段 |
 /// | `PpqMismatch` | `CONFLICT` | 两个事实源（模型常量 / 编码器默认）互相矛盾 |
 /// | `NoMidiContent` / `Encode` | `RENDER_FAILED` | 导出这个动作没能产出产物 |
+///
+/// 每条 `error.data` **必须**带非空 `hint`（可执行修正指引）；能点到单一工程字段的
+/// 错误同时带 `field`，能对应一个现成只读/编辑工具错误带 `nextStep`。只给错误码
+/// 会让 Agent 知道"失败了"却不知道"下一步做什么"（T-FIX-1090）。
 fn map_export_error(error: &MidiExportError) -> Fault {
     match error {
-        MidiExportError::NoMidiContent => Fault::domain(
+        MidiExportError::NoMidiContent => Fault::domain_with_data(
             ErrorCode::RenderFailed,
             "工程里没有任何可导出的 MIDI 音符 (没有非主总线轨道含非静音 MIDI 摆放)",
+            json!({
+                "reason": "noMidiContent",
+                "hint": concat!(
+                    "先在一条非主总线轨道上写入至少 1 个可闻 MIDI 音符 ",
+                    "(velocity > 0、durationTicks > 0, 且轨道未被 mute / 未被别的 solo 排除), ",
+                    "再重试 yeban_export_midi; 可用 yeban_query_project 读取 tracks 与 clip_pool 核对摆放。",
+                ),
+                "nextStep": {
+                    "tool": "yeban_query_project",
+                    "arguments": { "fields": ["tracks", "clip_pool"] },
+                    "action": "核对 tracks[].clips 与 clip_pool 里哪些 MIDI 摆放可闻, 再补音符或解除 mute/solo 后重试",
+                },
+            }),
         ),
         MidiExportError::DanglingClip { track, clip } => Fault::domain_with_data(
             ErrorCode::ClipNotFound,
             format!("轨道 {track} 的摆放引用了不存在的片段 {clip} (工程不合法)"),
             json!({
+                "reason": "danglingClip",
+                "field": "track.clips.clipId",
                 "track": track.to_canonical_string(),
                 "clip": clip.to_canonical_string(),
+                "trackId": track.to_canonical_string(),
+                "clipId": clip.to_canonical_string(),
+                "hint": concat!(
+                    "工程不合法: 这条摆放引用的片段不在 clip_pool 里。先用 ",
+                    "yeban_query_project 读取 tracks 与 clip_pool, 定位这条摆放后把它移除, ",
+                    "或改引一个现存片段 (经 yeban_edit_notes 的 removeClip / placement 形态), 再重试。",
+                ),
+                "nextStep": {
+                    "tool": "yeban_query_project",
+                    "arguments": { "fields": ["tracks", "clip_pool"] },
+                    "action": "核对这条轨道上的摆放与 clip_pool, 再移除悬空摆放或改引现存片段",
+                },
             }),
         ),
         MidiExportError::UnsupportedTimeSignature { denominator } => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!("拍号分母 {denominator} 不是 2 的幂, SMF 的拍号元事件表达不出来"),
-            json!({ "field": "timeSignature.denominator", "denominator": denominator }),
+            json!({
+                "reason": "unsupportedTimeSignature",
+                "field": "timeSignature.denominator",
+                "denominator": denominator,
+                "received": denominator,
+                "expected": "2 的幂 (1 / 2 / 4 / 8 / 16 / 32)",
+                "hint": concat!(
+                    "用 yeban_edit_notes 的 setTimeSignature op 把工程拍号改成分母为 2 的幂 ",
+                    "(例如 3/4 或 4/4), 再重试; yeban_export_midi 本身没有拍号入参。",
+                ),
+                "nextStep": {
+                    "tool": "yeban_edit_notes",
+                    "arguments": {
+                        "ops": [{ "kind": "setTimeSignature", "timeSignature": "4/4" }],
+                        "autoMerge": true,
+                    },
+                    "action": "先把工程拍号改成 4/4 (或保持节拍语义的其它 2 的幂分母), 再导出",
+                },
+            }),
         ),
         MidiExportError::PpqUnrepresentable { ppq } => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!("工程的 PPQ {ppq} 装不进 SMF 的时间分度字段"),
-            json!({ "field": "ppq", "ppq": ppq }),
+            json!({
+                "reason": "ppqUnrepresentable",
+                "field": "ppq",
+                "ppq": ppq,
+                "received": ppq,
+                "expected": "1..=32767 (SMF 头的时间分度字段只有 15 位)",
+                "hint": concat!(
+                    "yeban_export_midi 没有 PPQ 入参, 本工具改不了工程的 PPQ。",
+                    "先用 yeban_query_project 读工程全文的 PPQ; ",
+                    "若工程来自外部导入或被手工篡改, 请按模型固定的 PPQ 重建工程后再导出, ",
+                    "不要试图通过导出参数绕过。",
+                ),
+            }),
         ),
         MidiExportError::PpqMismatch { project, encoder } => Fault::domain_with_data(
             ErrorCode::Conflict,
             format!(
                 "工程 PPQ {project} 与编码器默认 PPQ {encoder} 不一致 —— 拒绝导出 (不许偷偷换算)"
             ),
-            json!({ "projectPpq": project, "encoderPpq": encoder }),
+            json!({
+                "reason": "ppqMismatch",
+                "field": "ppq",
+                "projectPpq": project,
+                "encoderPpq": encoder,
+                "hint": concat!(
+                    "这是工程时钟基准与编码器默认值不一致的构建缺陷, ",
+                    "yeban_export_midi 没有可改的入参。请保留 projectPpq 与 encoderPpq 两个值上报管理侧; ",
+                    "不要手工改工程 PPQ 绕过。",
+                ),
+            }),
         ),
-        MidiExportError::Encode(error) => {
-            Fault::domain(ErrorCode::RenderFailed, format!("SMF 编码被拒绝: {error}"))
-        }
+        MidiExportError::Encode(error) => Fault::domain_with_data(
+            ErrorCode::RenderFailed,
+            format!("SMF 编码被拒绝: {error}"),
+            json!({
+                "reason": "encoderRejected",
+                "field": "notes",
+                "encoderError": error.to_string(),
+                "hint": concat!(
+                    "按 encoderError 定位越界音符 (pitch / velocity 必须在 0..=127, ",
+                    "durationTicks 与 delta 必须装进 SMF VLQ); ",
+                    "用 yeban_query_project 读取 tracks 与 clip_pool 找到音符后修正, 再重试。",
+                    "若错误文本不含具体音符, 请把整条 encoderError 随问题上报。",
+                ),
+                "nextStep": {
+                    "tool": "yeban_query_project",
+                    "arguments": { "fields": ["tracks", "clip_pool"] },
+                    "action": "定位越界音符并按 encoderError 修正后重试",
+                },
+            }),
+        ),
     }
 }
 
@@ -375,5 +463,105 @@ mod tests {
     fn an_empty_project_is_refused_with_a_contract_code() {
         let error = plan(&YebanProjectV1::default()).expect_err("空工程没有可导出的内容");
         assert_eq!(error.domain_code(), Some(ErrorCode::RenderFailed));
+    }
+
+    /// 每一条 `MidiExportError` 的契约错误码**都不许漂移**，且 `error.data` 必须带
+    /// 可执行 `hint`；能点名字段的错误必须同时给 `field`。这是 T-FIX-1090 的
+    /// 恢复引导判据：只断言错误码会让 Agent 知道"失败了"，但不知道"下一步做什么"。
+    #[test]
+    fn every_export_error_carries_an_actionable_hint_and_points_at_its_field() {
+        use std::str::FromStr;
+
+        use yeban_midi::midi::MidiError;
+        use yeban_model::EntityId;
+
+        let track = EntityId::from_str("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("轨道 ULID");
+        let clip = EntityId::from_str("01ARZ3NDEKTSV4RRFFQ69G5FAW").expect("片段 ULID");
+        let cases = [
+            (
+                MidiExportError::NoMidiContent,
+                ErrorCode::RenderFailed,
+                None,
+            ),
+            (
+                MidiExportError::DanglingClip { track, clip },
+                ErrorCode::ClipNotFound,
+                Some("track.clips.clipId"),
+            ),
+            (
+                MidiExportError::UnsupportedTimeSignature { denominator: 3 },
+                ErrorCode::InvalidParameterRange,
+                Some("timeSignature.denominator"),
+            ),
+            (
+                MidiExportError::PpqUnrepresentable { ppq: 70000 },
+                ErrorCode::InvalidParameterRange,
+                Some("ppq"),
+            ),
+            (
+                MidiExportError::PpqMismatch {
+                    project: 960,
+                    encoder: 480,
+                },
+                ErrorCode::Conflict,
+                Some("ppq"),
+            ),
+            (
+                MidiExportError::Encode(MidiError::NoTracks),
+                ErrorCode::RenderFailed,
+                Some("notes"),
+            ),
+        ];
+        for (error, expected_code, expected_field) in cases {
+            let fault = map_export_error(&error);
+            assert_eq!(
+                fault.domain_code(),
+                Some(expected_code),
+                "错误码漂移: {error}"
+            );
+            let response = fault
+                .to_tool_response()
+                .expect("领域失败必须有 ToolResponse");
+            let data = &response["error"]["data"];
+            let object = data.as_object().expect("error.data 必须是对象");
+            let hint = object["hint"]
+                .as_str()
+                .expect("error.data.hint 必须是字符串");
+            assert!(!hint.trim().is_empty(), "hint 不许为空: {error}");
+            assert!(
+                object["reason"]
+                    .as_str()
+                    .is_some_and(|reason| !reason.is_empty()),
+                "error.data.reason 必须非空: {error}"
+            );
+            match expected_field {
+                Some(field) => assert_eq!(
+                    object["field"].as_str(),
+                    Some(field),
+                    "可点名字段的错误必须给 field: {error}"
+                ),
+                None => assert!(
+                    object.get("field").is_none(),
+                    "没有单一字段可点的错误不应伪造 field: {error}"
+                ),
+            }
+        }
+    }
+
+    /// `NoMidiContent` 的下一步必须真的能调用，而不是一句空话：指向只读的
+    /// `yeban_query_project`，并点名 `tracks` / `clip_pool` 两个字段。
+    #[test]
+    fn no_midi_content_next_step_is_a_replayable_query() {
+        let fault = map_export_error(&MidiExportError::NoMidiContent);
+        let response = fault.to_tool_response().expect("领域失败");
+        let step = &response["error"]["data"]["nextStep"];
+        assert_eq!(step["tool"], json!("yeban_query_project"));
+        assert_eq!(step["arguments"]["fields"], json!(["tracks", "clip_pool"]));
+        assert!(
+            step["action"]
+                .as_str()
+                .is_some_and(|action| !action.is_empty()),
+            "nextStep.action 必须非空"
+        );
     }
 }
