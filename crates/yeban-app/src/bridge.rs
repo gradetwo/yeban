@@ -251,6 +251,43 @@ pub fn ticks_per_pixel_to_fit(span_ticks: u64, viewport_px: u32) -> Option<u64> 
     ))
 }
 
+/// 全曲刚好装进视口时的 `ticks_per_pixel`，作为**缩小端**的动态上限。
+///
+/// `H−` 若继续把 `ticks_per_pixel` 推到 [`MAX_TICKS_PER_PIXEL`]，八小节工程会被压成
+/// 约 30px 的竖条；本函数把上限收到「全曲总览」那一档，保证再缩小仍可读。
+/// 没有内容（`span_ticks == 0`）、视口为 0、或工程长度超过 `MAX_TICKS_PER_PIXEL`
+/// 能表达的极限时，回退到 [`MAX_TICKS_PER_PIXEL`]（没有可依据的 fit 读数，不猜一个更小的值）。
+#[must_use]
+pub fn fit_ticks_per_pixel_for_span(span_ticks: u64, viewport_px: u32) -> u64 {
+    ticks_per_pixel_to_fit(span_ticks, viewport_px).unwrap_or(MAX_TICKS_PER_PIXEL)
+}
+
+/// 横向单步缩放的目标值（**纯函数**，供宿主与判据共用）。
+///
+/// `zoom_in` 沿用既有 `×3/4` / `×4/3` 乘法步进；`max_ticks_per_pixel` 是当前工程的
+/// 动态缩小端上限（通常来自 [`fit_ticks_per_pixel_for_span`]）。缩小步进先算乘法目标，
+/// 再被 `max` 夹住：因此到达全曲总览档位后，目标等于当前值，不会再静默跨过。
+#[must_use]
+pub fn stepped_ticks_per_pixel(current: u64, zoom_in: bool, max_ticks_per_pixel: u64) -> u64 {
+    let current = clamp_ticks_per_pixel(current);
+    let max = clamp_ticks_per_pixel(max_ticks_per_pixel);
+    if zoom_in {
+        let target = (current * 3) / 4;
+        clamp_ticks_per_pixel(if target >= current {
+            current.saturating_sub(1)
+        } else {
+            target
+        })
+    } else {
+        let target = (current * 4).div_ceil(3);
+        clamp_ticks_per_pixel(if target <= current {
+            current.saturating_add(1).min(max)
+        } else {
+            target.min(max)
+        })
+    }
+}
+
 /// 一个剪辑 / 段落在时间轴上的最小可见宽度（逻辑像素）。
 ///
 /// 亚像素宽的块会被 Slint 的裁剪语义过滤掉（`i-slint-core` 的
@@ -8687,6 +8724,27 @@ mod tests {
         assert_eq!(clamp_ticks_per_pixel(u64::MAX), MAX_TICKS_PER_PIXEL);
         assert_eq!(clamp_ticks_per_pixel(MIN_TICKS_PER_PIXEL), 1);
         assert_eq!(clamp_ticks_per_pixel(MAX_TICKS_PER_PIXEL), 960);
+    }
+
+    /// 判据：缩小端在「全曲刚好装进视口」处停住，不再滑到 960。
+    ///
+    /// 8 小节 × 4 拍 × 960 tick = 30,720 tick，视口 960px ⇒ fit = 32。
+    /// 旧的上限 960 会把同一工程压成 32px 竖条（红对照）。
+    #[test]
+    fn zoom_out_stops_at_the_fit_level_not_the_960_ceiling() {
+        assert_eq!(fit_ticks_per_pixel_for_span(30_720, 960), 32);
+        assert_eq!(stepped_ticks_per_pixel(30, false, 32), 32, "30 → fit 32");
+        assert_eq!(stepped_ticks_per_pixel(32, false, 32), 32, "到 fit 后不动");
+        assert_eq!(
+            stepped_ticks_per_pixel(30, false, MAX_TICKS_PER_PIXEL),
+            40,
+            "红对照：没有 fit 上限时 30 会继续滑到 40"
+        );
+        // 没有 content / 视口没有读数：不猜一个更小上限，回退到 960。
+        assert_eq!(fit_ticks_per_pixel_for_span(0, 960), MAX_TICKS_PER_PIXEL);
+        assert_eq!(fit_ticks_per_pixel_for_span(30_720, 0), MAX_TICKS_PER_PIXEL);
+        // 放大方向不受 fit 上限影响。
+        assert_eq!(stepped_ticks_per_pixel(32, true, 32), 24);
     }
 
     /// 判据：`ViewState` 发布的**选区跨度**与**内容末端**与模型读数一致。

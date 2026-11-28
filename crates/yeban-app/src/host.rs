@@ -1606,7 +1606,9 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            if set_roll_ticks_per_pixel(&ui, zoom_h_ticks_per_pixel(fraction)) {
+            let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
+            let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
+            if set_roll_ticks_per_pixel(&ui, target) {
                 reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
             }
         }
@@ -23155,26 +23157,35 @@ pub fn track_index_at_y(row_tops: &[f32], row_heights: &[f32], pointer_y: f32) -
     count - 1
 }
 
+/// 当前工程在**缩小端**允许到的 `ticks_per_pixel` 上限。
+///
+/// 取「全曲刚好装进视口」的 fit 档位：8 小节工程不再被 960 tick/px 压成 30px 竖条。
+/// 没有工程 / 没有内容 / 视口为 0 ⇒ 退回 [`crate::bridge::MAX_TICKS_PER_PIXEL`]，
+/// 不凭空收紧一个没有读数的上限。
+fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<&UndoPort>) -> u64 {
+    let Some(port) = port else {
+        return crate::bridge::MAX_TICKS_PER_PIXEL;
+    };
+    let Some(project) = port.try_project() else {
+        return crate::bridge::MAX_TICKS_PER_PIXEL;
+    };
+    let Ok(view) = project_with_view_state(&project, ui) else {
+        return crate::bridge::MAX_TICKS_PER_PIXEL;
+    };
+    let span = view.content_end_tick();
+    let viewport_px = slint::ComponentHandle::window(ui).size().width;
+    crate::bridge::fit_ticks_per_pixel_for_span(span, viewport_px)
+}
+
 /// 横向时间轴单步缩放（放大 / 缩小）。
 fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool) -> bool {
     let current_tpp = roll_ticks_per_pixel(ui);
-    let target = if zoom_in {
-        let t = (current_tpp * 3) / 4;
-        if t >= current_tpp {
-            current_tpp.saturating_sub(1)
-        } else {
-            t
-        }
-    } else {
-        let t = (current_tpp * 4).div_ceil(3);
-        if t <= current_tpp {
-            current_tpp.saturating_add(1)
-        } else {
-            t
-        }
-    };
-    let target_clamped = crate::bridge::clamp_ticks_per_pixel(target);
+    let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port);
+    let target_clamped = crate::bridge::stepped_ticks_per_pixel(current_tpp, zoom_in, max_tpp);
     if target_clamped == current_tpp {
+        if !zoom_in {
+            report_notice(ui, "横向已缩到全曲总览档位，再缩小无效", false);
+        }
         return true;
     }
     if !set_roll_ticks_per_pixel(ui, target_clamped) {
