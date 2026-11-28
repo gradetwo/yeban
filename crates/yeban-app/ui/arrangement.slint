@@ -201,6 +201,26 @@ export component ArrangementViewport inherits Rectangle {
     // 与 Shift 的并集互斥；两者同按时宿主侧 subtractive 优先。
     property <bool> marquee-subtractive: false;
 
+    // ⭐ 悬停时间气泡（T-FIX-982）：pointer 在标尺 / 空白车道 / 片段上移动时
+    // 把**车道局部 x**（时间轴原点起算）记在这里，纯界面派生 bar.beat 文案，
+    // ⛔ 不新增宿主回调、不进工程 / 撤销栈。文案用 locale-neutral 的 `B<bar>.<beat>`，
+    // 避免给 9 语词表新增一条只存在于本判据的硬编码中文。
+    property <length> hover-lane-x: 0px;
+    property <bool> hover-lane-active: false;
+    property <int> hover-bar-index: root.bar-count <= 0 ? 0 : Math.min(
+        root.bar-count - 1,
+        Math.max(0, Math.floor((root.hover-lane-x + root.scroll-x) / max(1px, root.bar-width-px)))
+    );
+    property <length> hover-bar-offset: (root.hover-lane-x + root.scroll-x)
+        - root.hover-bar-index * root.bar-width-px;
+    property <int> hover-beat-index: Math.min(
+        Math.max(0, root.beats-per-bar - 1),
+        Math.max(0, Math.floor(root.hover-bar-offset / max(1px, root.bar-width-px / max(1, root.beats-per-bar))))
+    );
+    property <string> hover-time-text: root.hover-lane-active && root.bar-count > 0
+        ? "B" + (root.hover-bar-index + 1) + "." + (root.hover-beat-index + 1)
+        : "";
+
     callback select-track(int);
     // ⭐ T-FIX-232：包头手势的直接选轨（死文件 `workspace/arrangement_view.slint:200,713` 同款）。
     // 0-based 下标 ⇒ 根 `track-select` ⇒ 宿主 `wire_track_select`（写字符串身份 + 1-based
@@ -596,6 +616,40 @@ export component ArrangementViewport inherits Rectangle {
                 Rectangle {
                     horizontal-stretch: 1;
 
+                    // ⭐ T-FIX-982：标尺的“全高”命中面。标尺 Rectangle 只有 24px，
+                    // 顶部行还有 1px 上下边框，且段落带（18px）会把标尺往下顶；
+                    // 旧 TouchArea 只盖 24px，标尺下沿 / 边框会静默落空。这里在
+                    // 标尺**后方**按“段落带高 + 24px + 2px”铺兜底面；标尺内部仍由
+                    // 后声明的 `ruler-touch` 优先，下方和弦轨的按钮后声明也优先。
+                    ruler-hit := TouchArea {
+                        x: 0px;
+                        y: root.section-names.length > 0 ? 18px : 0px;
+                        width: parent.width;
+                        height: 26px;
+                        mouse-cursor: MouseCursor.pointer;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                root.hover-lane-x = self.mouse-x;
+                                root.hover-lane-active = true;
+                                root.ruler-seek(self.mouse-x);
+                            } else if event.kind == PointerEventKind.move && self.pressed {
+                                root.hover-lane-x = self.mouse-x;
+                                root.hover-lane-active = true;
+                                root.ruler-seek(self.mouse-x);
+                            }
+                        }
+                        moved => {
+                            root.hover-lane-x = self.mouse-x;
+                            root.hover-lane-active = true;
+                        }
+                    }
+                    TooltipBubble {
+                        text: root.hover-time-text;
+                        is-visible: ruler-hit.has-hover;
+                        y: root.section-names.length > 0 ? 18px : 0px;
+                        tip-offset-y: 26px;
+                    }
+
                     VerticalLayout {
                         spacing: 0px;
 
@@ -767,7 +821,11 @@ export component ArrangementViewport inherits Rectangle {
                                 border-radius: 1.5px;
                             }
 
-                            TouchArea {
+                            ruler-touch := TouchArea {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
                                 mouse-cursor: MouseCursor.pointer;
                                 pointer-event(event) => {
                                     // T-FIX-843：标尺也是“窗口其它区域”；按下即取消重命名，
@@ -777,11 +835,15 @@ export component ArrangementViewport inherits Rectangle {
                                         root.cancel-track-rename();
                                     }
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        root.hover-lane-x = self.mouse-x;
+                                        root.hover-lane-active = true;
                                         root.ruler-seek(self.mouse-x);
                                     }
                                     return EventResult.reject;
                                 }
                                 moved => {
+                                    root.hover-lane-x = self.mouse-x;
+                                    root.hover-lane-active = true;
                                     if self.pressed {
                                         root.ruler-seek(self.mouse-x);
                                     }
@@ -789,6 +851,11 @@ export component ArrangementViewport inherits Rectangle {
                                 scroll-event(event) => {
                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, false)
                                 }
+                            }
+                            TooltipBubble {
+                                text: root.hover-time-text;
+                                is-visible: ruler-touch.has-hover;
+                                tip-offset-y: 26px;
                             }
 
                             // ⭐ 可见缩放控件：横向 / 纵向各一对（与滚轮、快捷键同一条宿主入口
@@ -1922,11 +1989,13 @@ export component ArrangementViewport inherits Rectangle {
                             // 激活 ⇒ 把矩形（换算到时间轴像素帧）报给宿主算命中。
                             // 起点所在车道的 TouchArea 靠指针捕获继续收 move/up，
                             // 因此跨车道拖拽的坐标仍在本面局部帧里，换算用本行偏移。
-                            TouchArea {
+                            lane-blank-touch := TouchArea {
                                 // ⭐ T-FIX-234：空白车道双击 = 新建一个空 MIDI 片段（宿主 wire_clip_create）。
                                 double-clicked => { root.clip-create(); }
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        root.hover-lane-x = self.mouse-x;
+                                        root.hover-lane-active = true;
                                         root.marquee-x0 = self.mouse-x + root.timeline-origin-x;
                                         root.marquee-y0 = self.mouse-y + root.track-ys[idx];
                                         root.marquee-x1 = root.marquee-x0;
@@ -1936,6 +2005,8 @@ export component ArrangementViewport inherits Rectangle {
                                         root.marquee-pressed = true;
                                         root.marquee-active = false;
                                     } else if event.kind == PointerEventKind.move && root.marquee-pressed {
+                                        root.hover-lane-x = self.mouse-x;
+                                        root.hover-lane-active = true;
                                         root.marquee-x1 = self.mouse-x + root.timeline-origin-x;
                                         root.marquee-y1 = self.mouse-y + root.track-ys[idx];
                                         if !root.marquee-active
@@ -1953,8 +2024,10 @@ export component ArrangementViewport inherits Rectangle {
                                                 root.marquee-additive,
                                                 root.marquee-subtractive);
                                         } else if root.marquee-pressed {
-                                            // 未越阈值 = 单击：保持原语义（选中本轨）。
+                                            // 未越阈值 = 单击：选中本轨，并把播放头定位到
+                                            // 指针所在时间（T-FIX-982）。框选路径不 seek。
                                             root.select-track(trk.id);
+                                            root.ruler-seek(self.mouse-x);
                                             // T-FIX-714：自动化点单击已由泳道自身 TouchArea
                                             // 接收（含片段覆盖区），此处不再重复上报。
                                             // 泳道隐藏时宿主侧 `automation-visible` 仍直接拒绝，
@@ -1970,6 +2043,11 @@ export component ArrangementViewport inherits Rectangle {
                                 scroll-event(event) => {
                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true)
                                 }
+                            }
+                            TooltipBubble {
+                                text: root.hover-time-text;
+                                is-visible: lane-blank-touch.has-hover;
+                                tip-offset-y: 26px;
                             }
 
                             // ⭐ T-FIX-968：本轨自动化泳道的**折线 + 手势面**。
@@ -2346,13 +2424,17 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-id: "clip-" + blk.clip_ulid + "-body";
                                         accessible-label: @tr("剪辑拖动面 {}", blk.label);
                                     
-                                        TouchArea {
+                                        clip-touch := TouchArea {
+                                            x: 0px;
+                                            y: 0px;
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.pointer;
                                     
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.hover-lane-x = blk-vis-x + self.mouse-x;
+                                                    root.hover-lane-active = true;
                                                     root.clip-drag-origin-x = self.mouse-x;
                                                     root.clip-drag-origin-y = self.mouse-y;
                                                     root.clip-drag-moved = false;
@@ -2367,10 +2449,15 @@ export component ArrangementViewport inherits Rectangle {
                                                         } else {
                                                             root.clip-drag-cancel();
                                                             root.clip-select(blk.clip_ulid);
+                                                            // 单击片段（未越过 4px 拖动阈值）= 选中 + 定位；
+                                                            // 拖动路径保持原语义，⛔ 不在松手时抢走播放头。
+                                                            root.ruler-seek(blk-vis-x + self.mouse-x);
                                                         }
                                                     }
                                                     root.clip-drag-moved = false;
                                                 } else if event.kind == PointerEventKind.move {
+                                                    root.hover-lane-x = blk-vis-x + self.mouse-x;
+                                                    root.hover-lane-active = true;
                                                     // ⭐ T-FIX-209：横向超过 4px **或**纵向超过 4px 才算拖动
                                                     // （纯纵向拖动没有横向位移，旧口径会把它当点击放掉）。
                                                     if !root.clip-drag-moved
@@ -2395,6 +2482,11 @@ export component ArrangementViewport inherits Rectangle {
                                             scroll-event(event) => {
                                                 root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true)
                                             }
+                                        }
+                                        TooltipBubble {
+                                            text: root.hover-time-text;
+                                            is-visible: clip-touch.has-hover;
+                                            tip-offset-y: 26px;
                                         }
                                     }
                                 }

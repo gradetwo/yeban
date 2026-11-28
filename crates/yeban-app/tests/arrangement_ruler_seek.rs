@@ -511,3 +511,59 @@ fn the_grid_right_edge_is_the_line_count_times_one_bar() {
     assert_eq!(host::ruler_span_ticks(0, 3_840), 0);
     assert_eq!(host::ruler_span_ticks(usize::MAX, u64::MAX), u64::MAX);
 }
+
+/// T-FIX-982：标尺命中面必须覆盖顶部行的**标尺全高**，不能只覆盖 24px 的带体。
+///
+/// 旧 TouchArea 随 24px 标尺带声明，顶部行的 1px 边框 / 段落带位移会让标尺下沿
+/// 落空。这里钉住标尺后方的 26px 兜底面与标尺内部的全高 TouchArea；删掉任一
+/// 声明、把 `26px` 改回 `24px`，本判据即红。⚠ 这是静态接线判据，不冒充真窗口
+/// 点击证据；真窗口证据由任务回执按 blocked-build 如实标注。
+#[test]
+fn the_ruler_hit_surface_covers_the_full_top_row_height() {
+    let arrangement = include_str!("../ui/arrangement.slint");
+    assert!(
+        arrangement.contains("ruler-hit := TouchArea"),
+        "顶部行必须有标尺全高兜底命中面（ruler-hit）"
+    );
+    assert!(
+        arrangement.contains("height: 26px;"),
+        "兜底命中面必须覆盖 24px 标尺带 + 上下 1px 边框"
+    );
+    assert!(
+        arrangement.contains("ruler-touch := TouchArea"),
+        "标尺带内部必须有具名全高 TouchArea"
+    );
+    assert!(
+        arrangement.contains("height: parent.height;"),
+        "标尺内部 TouchArea 必须随标尺带全高"
+    );
+}
+
+/// T-FIX-982：空白车道单击与片段单击都必须走既有的 `ruler-seek` 入口。
+///
+/// 红对照：
+/// * 删掉空白分支的 `root.ruler-seek(self.mouse-x);` ⇒ 判据红；
+/// * 删掉片段分支的 `root.ruler-seek(blk-vis-x + self.mouse-x);` ⇒ 判据红；
+/// * 把片段分支写成 `self.mouse-x`（漏加片段可见左沿）⇒ 判据红；
+/// * 框选/拖动路径不得 seek —— 本判据只钉单击分支，拖动分支的实际日志由
+///   宿主/端到端判据另行看守。
+#[test]
+fn blank_lane_click_and_clip_click_seek_through_the_same_host_entry() {
+    let arrangement = include_str!("../ui/arrangement.slint");
+    assert!(
+        arrangement.contains("root.ruler-seek(self.mouse-x);"),
+        "空白车道单击必须定位播放头"
+    );
+    assert!(
+        arrangement.contains("root.ruler-seek(blk-vis-x + self.mouse-x);"),
+        "片段单击必须按片段可见左沿 + 片段内 x 定位"
+    );
+    assert!(
+        arrangement.matches("root.ruler-seek(").count() >= 3,
+        "标尺 / 空白 / 片段三处都必须接到同一 ruler-seek 入口"
+    );
+    assert!(
+        arrangement.contains("hover-time-text"),
+        "三处命中面必须共享悬停时间气泡文本"
+    );
+}
