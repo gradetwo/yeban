@@ -943,9 +943,9 @@ fn wrong_type_limit_gets_legal_template_and_replays() {
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
 
-/// ⭐ T-FIX-1099 判据③：`createRequiresAddOps` 把批量音符展开成逐条 `add`。
+/// ⭐ T-FIX-1099 判据③：`createRequiresAddOps` 的 nextStep 只保留 create 合法的 op。
 #[test]
-fn create_requires_add_ops_next_step_expands_add_notes() {
+fn create_requires_add_ops_next_step_drops_illegal_ops() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
@@ -958,13 +958,12 @@ fn create_requires_add_ops_next_step_expands_add_notes() {
             "create": true,
             "trackId": track_id,
             "placement": {"trackId": track_id, "startTick": 0, "durationTicks": 3840},
-            "ops": [{
-                "kind": "addNotes",
-                "notes": [
-                    {"startTick": 0, "pitch": 60, "durationTicks": 1920},
-                    {"startTick": 1920, "pitch": 64, "durationTicks": 1920}
-                ]
-            }],
+            // T-FIX-1392 后 addNotes 在 create:true 下已合法；仍被拒的是依赖
+            // 既有内容的操作（如 removeClip），净化必须把它剔掉而不是回带。
+            "ops": [
+                {"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 1920}},
+                {"kind": "removeClip"}
+            ],
         }),
     );
     let data = domain_data(&value);
@@ -973,14 +972,14 @@ fn create_requires_add_ops_next_step_expands_add_notes() {
         .as_array()
         .expect("nextStep.arguments.ops 必须是数组");
     assert!(
-        ops.iter().all(|op| op["kind"] != "addNotes"),
-        "⭐ 不得回带被拒的 addNotes: {data}"
+        ops.iter().all(|op| op["kind"] != "removeClip"),
+        "⭐ 不得回带被拒的 removeClip: {data}"
     );
     assert!(
         ops.iter().any(|op| op["kind"] == "add"),
-        "⭐ addNotes 必须展开为逐条 add: {data}"
+        "⭐ 合法的 add 必须保留: {data}"
     );
-    assert_eq!(ops.len(), 2, "两条音符应展开为两条 add: {data}");
+    assert_eq!(ops.len(), 1, "只保留合法的那一条 add: {data}");
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
 
