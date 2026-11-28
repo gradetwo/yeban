@@ -786,7 +786,141 @@ fn sanitize_next_step_arguments(
     }
 }
 
+/// T-FIX-1103：nextStep 的 `arguments` 里只要有占位符，就必须显式标记
+/// `needsReplacement` / `placeholders`，并在 action 里写明「不可原样重放」。
+/// 执行面（`domain::plan`）随后响亮拒绝含占位符的参数。
+fn mark_placeholders(mut next: Value) -> Value {
+    let Some(obj) = next.as_object_mut() else {
+        return next;
+    };
+    let Some(args) = obj.get("arguments").cloned() else {
+        return next;
+    };
+    let mut fields = Vec::new();
+    collect_placeholder_paths("", &args, &mut fields);
+    if fields.is_empty() {
+        return next;
+    }
+    obj.insert("needsReplacement".to_owned(), Value::Bool(true));
+    obj.insert(
+        "placeholders".to_owned(),
+        Value::Array(fields.iter().map(|f| Value::from(f.as_str())).collect()),
+    );
+    let note = format!(
+        "⛔ arguments 里的占位符（{}）必须替换成真实值后才能调用；不要原样重放，执行面会拒绝",
+        fields.join(", ")
+    );
+    let action = obj
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    obj.insert(
+        "action".to_owned(),
+        Value::from(if action.is_empty() {
+            note
+        } else {
+            format!("{action}；{note}")
+        }),
+    );
+    next
+}
+
+fn collect_placeholder_paths(prefix: &str, value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) if is_placeholder(text) => out.push(prefix.to_owned()),
+        Value::Object(map) => {
+            for (key, child) in map {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                collect_placeholder_paths(&path, child, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                collect_placeholder_paths(&format!("{prefix}[{index}]"), child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// T-FIX-1103：占位符判定的唯一事实源。保守匹配 `<replace>` / `<project path>`
+/// 以及全小写单词组成的尖括号 token（如 `<track id>`），⛔ 不把普通含尖括号的
+/// 字符串（例如歌词）误判为占位符。
+#[must_use]
+pub fn is_placeholder(value: &str) -> bool {
+    placeholder_token(value).is_some()
+}
+
+/// 从任意字符串里取出第一个占位符 token（如路径 `/tmp/x/<replace>` → `<replace>`）。
+#[must_use]
+pub fn placeholder_token(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    for start in 0..bytes.len() {
+        if bytes[start] != b'<' {
+            continue;
+        }
+        let Some(rel) = value[start + 1..].find('>') else {
+            continue;
+        };
+        let end = start + 1 + rel;
+        let inner = &value[start + 1..end];
+        if !inner.is_empty()
+            && inner
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c == ' ' || c == '-' || c == '_')
+        {
+            return Some(value[start..=end].to_owned());
+        }
+    }
+    None
+}
+
+/// 在工具实参里找第一个占位符；返回（字段路径，占位符原文）。
+#[must_use]
+pub fn find_placeholder_argument(arguments: &Map<String, Value>) -> Option<(String, String)> {
+    fn walk(prefix: &str, value: &Value) -> Option<(String, String)> {
+        match value {
+            Value::String(text) if is_placeholder(text) => Some((
+                prefix.to_owned(),
+                placeholder_token(text).unwrap_or_else(|| text.clone()),
+            )),
+            Value::Object(map) => map.iter().find_map(|(key, child)| {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                walk(&path, child)
+            }),
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .find_map(|(index, child)| walk(&format!("{prefix}[{index}]"), child)),
+            _ => None,
+        }
+    }
+    arguments.iter().find_map(|(key, value)| walk(key, value))
+}
+
 fn next_step_for_domain(
+    call: &ToolCall,
+    code: &str,
+    data: &Map<String, Value>,
+    path: Option<&str>,
+    accepted: &[Value],
+    domain: &Domain,
+) -> Value {
+    mark_placeholders(next_step_for_domain_inner(
+        call, code, data, path, accepted, domain,
+    ))
+}
+
+fn next_step_for_domain_inner(
     call: &ToolCall,
     code: &str,
     data: &Map<String, Value>,
@@ -1099,4 +1233,46 @@ fn edit_distance(left: &str, right: &str) -> usize {
         previous = current;
     }
     previous[right.len()]
+}
+
+#[cfg(test)]
+mod t1103_tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_tokens_are_detected_anywhere_in_a_string() {
+        assert!(is_placeholder("<replace>"));
+        assert!(is_placeholder("<project path>"));
+        assert!(is_placeholder("/tmp/out/<replace>"));
+        assert!(!is_placeholder("/tmp/normal/song.yeban"));
+        assert!(!is_placeholder("hello world"));
+        assert_eq!(
+            placeholder_token("/tmp/out/<project path>").as_deref(),
+            Some("<project path>")
+        );
+    }
+
+    #[test]
+    fn next_step_with_placeholders_is_marked_not_executable() {
+        let next = mark_placeholders(serde_json::json!({
+            "tool": "yeban_open_project",
+            "arguments": {"path": "<project path>"},
+            "action": "先打开目标工程再调用"
+        }));
+        assert_eq!(next["needsReplacement"], true);
+        assert_eq!(next["placeholders"][0], "path");
+        assert!(
+            next["action"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("不要原样重放"),
+            "action 必须警告不可原样重放: {next}"
+        );
+        let clean = mark_placeholders(serde_json::json!({
+            "tool": "yeban_query_project",
+            "arguments": {},
+            "action": "先查"
+        }));
+        assert!(clean.get("needsReplacement").is_none());
+    }
 }

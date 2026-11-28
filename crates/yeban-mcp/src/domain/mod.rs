@@ -3221,6 +3221,23 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
 ///
 /// 见各工具的领域语义。目前所有工具的实现级状况都不在 `plan` 里产生。
 pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    // ⭐ T-FIX-1103：nextStep 模板里的占位符（`recovery::placeholder` 生成的
+    // `<replace>` / `<project path>` 等）在 `mark_placeholders` 里已显式标记，
+    // 这里作为**执行面唯一准入**响亮拒绝 —— 绝不把占位符当字面参数落盘 / 打开。
+    // 放在 `plan` 而不是各工具里：execute / preview / dryRun 共用这一处。
+    if let Some((field, placeholder)) = crate::recovery::find_placeholder_argument(&call.arguments)
+    {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("参数 `{field}` 仍是占位符 `{placeholder}` —— 拒绝执行，工程和文件一位没动"),
+            serde_json::json!({
+                "reason": "placeholderArgument",
+                "field": field,
+                "placeholder": placeholder,
+                "hint": "把 nextStep.arguments 中的占位符换成真实值后再调用；不要原样重放。标记了 needsReplacement:true 的 nextStep 不可直接执行。",
+            }),
+        ));
+    }
     match call.tool.name {
         "yeban_open_project" => plan_open(domain, call),
         "yeban_save_project" => plan_save(domain, call),
@@ -13902,5 +13919,55 @@ mod tests {
             "回显必须是实际身份"
         );
         assert_eq!(device.latency_samples, 0, "省略延迟必须按 0 处理并回显");
+    }
+
+    // ---- T-FIX-1103：nextStep 占位符不得作为字面参数被执行 ----
+    #[test]
+    fn t1103_placeholder_save_argument_is_rejected_before_any_write() {
+        let mut domain = domain_with_assets();
+        let scratch =
+            std::env::temp_dir().join(format!("yeban-mcp-t1103-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("scratch");
+        let literal = scratch.join("<replace>");
+        let response = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({"path": literal.display().to_string(), "force": true}),
+            ),
+        )
+        .expect("执行");
+        assert_eq!(response["status"], "error", "占位符必须被拒: {response}");
+        assert_eq!(response["error"]["code"], "INVALID_PARAMETER_RANGE");
+        let data = &response["error"]["data"];
+        assert_eq!(data["reason"], "placeholderArgument", "{data}");
+        assert_eq!(data["field"], "path", "{data}");
+        assert!(!literal.exists(), "占位符不得落成字面文件名");
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn t1103_placeholder_open_argument_is_rejected_loudly() {
+        let mut domain = domain_with_assets();
+        let response = execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({"path": "<project path>"}),
+            ),
+        )
+        .expect("执行");
+        assert_eq!(response["status"], "error", "占位符必须被拒: {response}");
+        assert_eq!(response["error"]["code"], "INVALID_PARAMETER_RANGE");
+        let data = &response["error"]["data"];
+        assert_eq!(data["reason"], "placeholderArgument", "{data}");
+        assert_eq!(data["placeholder"], "<project path>", "{data}");
+        assert!(
+            data.get("hint")
+                .and_then(Value::as_str)
+                .is_some_and(|hint| hint.contains("真实值")),
+            "失败必须给可自愈的下一步提示: {data}"
+        );
     }
 }
