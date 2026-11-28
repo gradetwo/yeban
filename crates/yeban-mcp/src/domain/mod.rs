@@ -12755,17 +12755,15 @@ mod tests {
             .as_str()
             .expect("proposalId")
             .to_owned();
-        let defaulted = execute(
-            &mut domain2,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": id2}),
-            ),
-        )
-        .expect("缺省原因拒绝");
-        assert_eq!(defaulted["status"], "success", "{defaulted}");
+        // 工具面把 `reason` 声明为必填，缺失在请求层即 MissingParam；缺省文本
+        // 只属于宿主放弃路径（reject_plan 的 None 入参），在这里直接钉住它。
+        let id2 = parse_id(&id2, "proposalId").expect("提案身份");
+        let plan = reject_plan(&domain2, id2, None).expect("缺省原因拒绝计划");
+        let Plan::Reject { reason, .. } = plan else {
+            panic!("必须是 Reject 计划: {plan:?}");
+        };
         assert_eq!(
-            defaulted["data"]["proposal"]["resolution"], "(未提供原因)",
+            reason, "(未提供原因)",
             "缺失 reason 的既有缺省文本必须逐字保留"
         );
     }
