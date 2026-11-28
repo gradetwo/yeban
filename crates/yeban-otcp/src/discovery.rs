@@ -195,7 +195,18 @@ pub fn read_discovery_file(path: &Path, expected_nonce: &str) -> Result<Discover
 #[must_use]
 #[cfg(target_os = "linux")]
 pub fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+    // `/proc/<pid>` 存在也可能是僵尸：Linux 上已退出但父进程尚未 wait 的
+    // 进程会保留目录，旧检查因此恒判存活，优雅关机白等满 10+5 秒。
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    let Some(after_comm) = stat.rsplit(')').next() else {
+        return false;
+    };
+    !matches!(
+        after_comm.trim_start().chars().next(),
+        Some('Z' | 'X' | 'x')
+    )
 }
 
 #[must_use]
@@ -471,6 +482,37 @@ mod tests {
         assert_eq!(parse_etime_secs("not-a-time"), None);
         assert_eq!(parse_etime_secs("1:2:3:4"), None);
         assert_eq!(parse_etime_secs("12:60"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn zombie_pid_is_not_alive() {
+        // 红对照：旧实现只看 `/proc/<pid>` 是否存在，未 wait 的僵尸会被
+        // 判成活；现在必须读到 stat 的 Z 态并返回 false。
+        let mut child = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("exit 0")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("启动短命子进程");
+        let pid = child.id();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut state = None;
+        while std::time::Instant::now() < deadline {
+            if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat"))
+                && let Some(after) = stat.rsplit(')').next()
+            {
+                state = after.trim_start().chars().next();
+                if state == Some('Z') {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(state, Some('Z'), "子进程应停在僵尸态（pid {pid}）");
+        assert!(!pid_alive(pid), "僵尸 pid {pid} 不得判活");
+        let _ = child.wait();
     }
 
     #[test]

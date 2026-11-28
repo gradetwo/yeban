@@ -67,6 +67,8 @@ pub struct ServerSession {
     pub editing_scheme: String,
     /// 子进程句柄（Drop 时兜底杀掉）。
     child: Option<Child>,
+    /// 子进程所在进程组（Unix 上启动时自建；Windows 无此概念）。
+    child_process_group: Option<u32>,
     /// 本会话上启动过的服务端任务 id（`j:<短id>:<序号>` 形，供关机取消；
     /// ⛔ 不是 yeban 任务 id——`job.cancel` 只认服务端派发的形）。
     pub otcp_jobs: Vec<String>,
@@ -94,6 +96,9 @@ impl Drop for ServerSession {
     fn drop(&mut self) {
         // 兜底：子进程还在就 SIGKILL，临时目录删除。
         if let Some(mut child) = self.child.take() {
+            if let Some(pgid) = self.child_process_group {
+                signal_process_group(pgid, "KILL");
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -159,6 +164,9 @@ pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, 
         .arg(format!("--control-api-ready-file={}", ready_file.display()))
         .arg(format!("--control-api-launch-nonce={nonce}"));
     apply_display(config, &mut command);
+    // xvfb-run 会替换 program/args，进程组必须在 wrap 之后设：否则设在外层
+    // Command 上的 process_group 会随整表替换丢失，强杀时只剩包装进程。
+    put_child_in_own_process_group(&mut command);
     // ⚠ 审计 #18：env 与 stdio 必须在 apply_display 之后才设。Xvfb 路径的
     // wrap_xvfb 会整表替换 Command（只搬 program/args/env，stdio 无从读回），
     // 先设的 stdio 会被静默丢掉——子进程继承 MCP 的 stdio 会直接破坏
@@ -193,7 +201,12 @@ pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, 
     };
     // 内层已接管子进程的 Drop 兜底：把句柄交给会话。
     let mut session = session;
+    #[cfg(unix)]
+    let child_process_group = Some(child.id());
+    #[cfg(not(unix))]
+    let child_process_group = None;
     session.child = Some(child);
+    session.child_process_group = child_process_group;
     Ok(session)
 }
 
@@ -242,6 +255,7 @@ fn start_server_inner(
         processing,
         editing_scheme,
         child: None,
+        child_process_group: None,
         otcp_jobs: Vec::new(),
         job_temp_dir: job_temp_dir.to_owned(),
         control_dir: control_dir.to_owned(),
@@ -429,23 +443,31 @@ pub fn shutdown_server(
         .client
         .call("app.quit", json!({"discardUnsaved": true}), &job_id);
     // 5. 等进程退出 ≤ 10 s。
+    //
+    // 优先 `try_wait`：子进程已退出但未被 wait 时会变僵尸，`pid_alive`
+    // 仍会判活（/proc/<pid> 存在），旧实现因此在两轮循环里空等满 10+5 s。
+    let mut child = session.child.take();
     let quit_deadline = Instant::now() + Duration::from_secs(config.timeouts.quit_wait_secs);
     let mut exited = false;
     if quit.is_ok() {
         while Instant::now() < quit_deadline {
-            if !crate::discovery::pid_alive(session.discovery.pid) {
+            if reap_child_if_exited(&mut child) {
                 exited = true;
                 break;
             }
             std::thread::sleep(Duration::from_millis(200));
         }
     }
-    // 6. SIGTERM（best-effort）→ 等 ≤ 5 s → 7. SIGKILL（Child::kill）。
+    // 6. SIGTERM（best-effort）→ 等 ≤ 5 s → 7. SIGKILL。
     if !exited {
-        send_sigterm(session.discovery.pid);
+        if let Some(pgid) = session.child_process_group {
+            signal_process_group(pgid, "TERM");
+        } else {
+            send_sigterm(session.discovery.pid);
+        }
         let term_deadline = Instant::now() + Duration::from_secs(config.timeouts.term_wait_secs);
         while Instant::now() < term_deadline {
-            if !crate::discovery::pid_alive(session.discovery.pid) {
+            if reap_child_if_exited(&mut child) {
                 exited = true;
                 break;
             }
@@ -453,17 +475,62 @@ pub fn shutdown_server(
         }
     }
     if !exited {
-        if let Some(mut child) = session.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(pgid) = session.child_process_group {
+            signal_process_group(pgid, "KILL");
         }
-    } else if let Some(mut child) = session.child.take() {
+        if let Some(child) = child.as_mut() {
+            let _ = child.kill();
+        }
+    }
+    // 包装进程可能先退出而把孙进程留在组里（xvfb-run/OpenTune/Xvfb）；
+    // 无论直接子进程是否已回收，关会话时都必须清空这个组。
+    if let Some(pgid) = session.child_process_group {
+        signal_process_group(pgid, "KILL");
+    }
+    if let Some(mut child) = child {
         let _ = child.wait();
     }
     // 8. 删任务临时目录与控制目录。
     let _ = fs::remove_dir_all(&session.job_temp_dir);
     let _ = fs::remove_dir_all(&session.control_dir);
 }
+
+/// 子进程是否已退出并已被回收。
+///
+/// `try_wait` 命中 `Some` 时同时完成 wait：僵尸态在这一步被收走，
+/// 不会让后续 `/proc/<pid>` 判活继续误判。
+fn reap_child_if_exited(child: &mut Option<Child>) -> bool {
+    let Some(child) = child.as_mut() else {
+        return true;
+    };
+    matches!(child.try_wait(), Ok(Some(_)))
+}
+
+/// 让子进程自建进程组（pgid = 子进程 pid），以便连同 xvfb-run 的
+/// OpenTune/Xvfb 孙进程一起终止。
+#[cfg(unix)]
+fn put_child_in_own_process_group(command: &mut Command) {
+    use std::os::unix::process::CommandExt as _;
+    command.process_group(0);
+}
+
+#[cfg(not(unix))]
+fn put_child_in_own_process_group(_command: &mut Command) {}
+
+/// 向进程组发信号（Unix）；Windows 无进程组，调用点不会命中 `Some`。
+#[cfg(unix)]
+fn signal_process_group(pgid: u32, signal: &str) {
+    let _ = Command::new("kill")
+        .arg(format!("-{signal}"))
+        .arg("--")
+        .arg(format!("-{pgid}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(unix))]
+fn signal_process_group(_pgid: u32, _signal: &str) {}
 
 /// 发 SIGTERM（`kill -TERM <pid>`，best-effort；失败即跳过）。
 fn send_sigterm(pid: u32) {
@@ -584,6 +651,84 @@ mod tests {
             envs.contains(&(std::ffi::OsStr::new("OTCP_REMOVED_MARKER"), None)),
             "env_remove 标记应随 xvfb 包装保留，实测 envs: {envs:?}"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn zombie_child_is_reaped_within_deadline() {
+        // 红对照：旧关机循环只查 pid_alive；未 wait 的子进程是僵尸，
+        // `/proc/<pid>` 仍在 ⇒ 两轮循环空等 10+5 秒。现在 try_wait 必须
+        // 在毫秒级收走并报告已退出。
+        let child = Command::new("sh")
+            .arg("-c")
+            .arg("exit 0")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("启动短命子进程");
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(
+            !crate::discovery::pid_alive(child.id()),
+            "前置：未 wait 的子进程应处于僵尸态，pid_alive 必须判死"
+        );
+        let mut slot = Some(child);
+        let started = Instant::now();
+        assert!(
+            reap_child_if_exited(&mut slot),
+            "try_wait 必须命中已退出的子进程"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "僵尸回收不得进入秒级等待，实测 {:?}",
+            started.elapsed()
+        );
+        let _ = slot.as_mut().expect("句柄仍在").wait();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn process_group_signal_kills_grandchild() {
+        // xvfb-run 的孙进程不归 Child 管：只 kill 包装进程会留下
+        // OpenTune/Xvfb。这里用 sh 背景 sleep 模拟孙进程，按进程组 KILL。
+        let marker = std::env::temp_dir().join(format!(
+            "yeban-otcp-pg-{}-{}",
+            std::process::id(),
+            Instant::now().elapsed().as_nanos()
+        ));
+        let script = format!("sleep 30 & echo $! > {}; wait", marker.display());
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg(script)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        put_child_in_own_process_group(&mut command);
+        let mut child = command.spawn().expect("启动进程组夹具");
+        let pgid = child.id();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut grandchild = None;
+        while Instant::now() < deadline {
+            if let Ok(pid) = fs::read_to_string(&marker)
+                && let Ok(pid) = pid.trim().parse::<u32>()
+            {
+                grandchild = Some(pid);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let grandchild = grandchild.expect("应写出孙进程 pid");
+        assert!(
+            crate::discovery::pid_alive(grandchild),
+            "前置：孙进程应在运行"
+        );
+        signal_process_group(pgid, "KILL");
+        let _ = child.wait();
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(
+            !crate::discovery::pid_alive(grandchild),
+            "进程组 KILL 后孙进程 {grandchild} 必须消失"
+        );
+        let _ = fs::remove_file(marker);
     }
 
     #[test]
