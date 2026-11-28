@@ -115,10 +115,13 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use yeban_model::builtin_instrument::{builtin_instrument_device, is_synth_source_param};
+use yeban_model::drums::{consumes_drum_param, default_drum_device, incomplete_drum_note_map};
 use yeban_model::music::{MIDI_PITCH_MAX, MIDI_VELOCITY_MAX};
 use yeban_model::{
-    ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, MidiNote, ModelError, Op, PPQ,
-    RoutingEdge, RoutingGraph, RoutingKind, SectionV3, TrackKind, TrackV3, YebanProjectV1,
+    ClipContent, ClipPlacement, ClipPoolEntry, DeviceKind, EntityId, LoopConfig, MidiNote,
+    ModelError, Op, PPQ, RoutingEdge, RoutingGraph, RoutingKind, SectionV3, TrackKind, TrackV3,
+    YebanProjectV1,
 };
 
 // `yeban-theory` 的公开面（本模块**只读**它，不复制它的逻辑）。
@@ -451,6 +454,14 @@ pub struct SectionPlan {
     pub added_routing_nodes: Vec<EntityId>,
     /// 将要施加的领域操作（顺序即施加顺序）。
     pub ops: Vec<Op>,
+    /// 每条声部音轨的**音源说明**（与 [`SectionPlan::ops`] 同一次算出，顺序 = 声部顺序）。
+    ///
+    /// 一条记录七键恒在（与 `output_schema::propose_section` 的 `soundSources[]`
+    /// 名册逐键对应）：`trackId` / `trackName` / `part` / `kind` / `deviceId` /
+    /// `deviceName` / `detail`。`kind` 三值：`default-instrument`（新轨或复用无音源轨
+    /// 装的默认乐器）、`drum-machine`（鼓轨装的默认鼓机）、`existing`（复用轨沿用
+    /// 已有音源）—— 调用方凭这一份就知道每条生成轨靠什么发声，不必逐轨试错。
+    pub sound_sources: Vec<Value>,
     /// **由 [`SectionPlan::ops`] 推导**的未接线项（不是硬编码的声明）。
     pub unwired: Vec<&'static str>,
 }
@@ -1330,6 +1341,10 @@ struct PartPlan {
     placement_id: EntityId,
     edge_id: EntityId,
     name: String,
+    /// 声部名（`Bass` / `Drums` / `Melody` …，进 `soundSources[].part`）。
+    part: String,
+    /// 是不是鼓声部（决定装默认鼓机还是默认乐器）。
+    is_drum: bool,
     color: Option<String>,
     /// ⭐ G6：生成时的默认轨电平（见 [`part_volume_db`]）。
     volume_db: f32,
@@ -1364,6 +1379,8 @@ fn part_plans(
                 placement_id: deterministic_id(&format!("placement:{section_id}:{index}:{part}")),
                 edge_id: deterministic_id(&format!("edge:{section_id}:{index}:{part}:{bus}")),
                 name,
+                part: (*part).to_owned(),
+                is_drum: *part == DRUMS_PART,
                 color: COLORS.get(index % COLORS.len()).map(|c| (*c).to_owned()),
                 volume_db: part_volume_db(part),
             }
@@ -1452,6 +1469,79 @@ fn resolve_part_tracks(
         }
     }
     Ok(())
+}
+
+/// 这条既有音轨**已有的音源**（`None` = 没有可发声的音源）。
+///
+/// 口径（T-FIX-654 简报要求逐字对应：非旁通的乐器 / 鼓机 / 采样器绑定）：
+/// - 采样器绑定（`track.sampler`）恒算音源（它没有旁通概念）；
+/// - 非旁通的 `InternalInstrument` 设备：键位映射完整 ⇒ 鼓机；
+///   带至少一个合成器音源识别键（[`is_synth_source_param`]，与引擎
+///   `DeviceTone::is_source` 同口径）⇒ 乐器；
+/// - 其余（只有旁通设备、只有 `InternalEffect`、只有音色/包络键的乐器设备、
+///   键位不全的鼓机设备）⇒ **不算**音源：按引擎规则它们都不发声，
+///   复用这样的轨必须补默认设备，否则就是静默段落。
+///
+/// 返回 `(说明, 设备身份?, 设备名?)` —— 说明进 `soundSources[].detail`。
+fn existing_sound_source(track: &TrackV3) -> Option<(String, Option<EntityId>, Option<String>)> {
+    if let Some(binding) = &track.sampler {
+        return Some((format!("sampler: {}", binding.path), None, None));
+    }
+    for device in &track.devices {
+        if device.bypassed || device.kind != DeviceKind::InternalInstrument {
+            continue;
+        }
+        // 鼓机优先：键位映射完整就是鼓机（哪怕它同时带合成器键，引擎投影也是鼓机赢）。
+        let has_drum_key = device
+            .params
+            .iter()
+            .any(|param| consumes_drum_param(&param.name.to_ascii_lowercase()));
+        if has_drum_key && incomplete_drum_note_map(device).is_none() {
+            return Some((
+                format!("drum machine: {}", device.name),
+                Some(device.id),
+                Some(device.name.clone()),
+            ));
+        }
+        if device
+            .params
+            .iter()
+            .any(|param| is_synth_source_param(&param.name))
+        {
+            return Some((
+                format!("instrument: {}", device.name),
+                Some(device.id),
+                Some(device.name.clone()),
+            ));
+        }
+    }
+    None
+}
+
+/// 一条声部音轨的**音源说明**（进响应 `data.soundSources[]`，与
+/// [`SectionPlan::sound_sources`] 同形）。
+///
+/// 七键恒在（与 `output_schema::propose_section` 的 `soundSources[]` 名册逐键对应）；
+/// `deviceId` / `deviceName` 没有设备时为 `null`（沿用已有采样器绑定时）。
+/// `kind` 三值见 [`SectionPlan::sound_sources`]。
+fn sound_source_record(
+    track_id: EntityId,
+    track_name: &str,
+    part: &str,
+    kind: &'static str,
+    device_id: Option<EntityId>,
+    device_name: Option<&str>,
+    detail: &str,
+) -> Value {
+    json!({
+        "trackId": track_id.to_canonical_string(),
+        "trackName": track_name,
+        "part": part,
+        "kind": kind,
+        "deviceId": device_id.map(|id| id.to_canonical_string()),
+        "deviceName": device_name,
+        "detail": detail,
+    })
 }
 
 /// `'project'` 路径的材料内容：每个声部轮转取一条真实材料（等于既有行为）。
@@ -3098,7 +3188,7 @@ pub fn plan_with_options(
     };
 
     // 4. 组批（顺序 = 施加顺序；子操作的前置条件按顺序被模型层检查）。
-    let mut ops: Vec<Op> = Vec::with_capacity(1 + part_plans.len() * 5);
+    let mut ops: Vec<Op> = Vec::with_capacity(1 + part_plans.len() * 6);
     ops.push(Op::SetSection {
         section_id,
         old_section: project.sections.get(&section_id).cloned(),
@@ -3132,6 +3222,94 @@ pub fn plan_with_options(
                 ..TrackV3::default()
             },
         });
+    }
+    // 4b'. ⭐ T-FIX-654：每条声部音轨必须带一台可发声的音源。
+    //
+    // - 新轨：鼓声部装默认鼓机（十四键位全写，引擎识别为鼓机），其余声部装
+    //   默认内置乐器（九键全写）；设备身份确定性派生（`section-device:…`），
+    //   与 `Op::AddTrack` 同批 ⇒ 一次撤销连同整批回滚（`Op::Batch` 单一逆操作）；
+    // - 复用轨：已有音源（见 [`existing_sound_source`]）⇒ 不追加设备（⛔ 重复装）；
+    //   没有音源 ⇒ 同样补一台默认设备 —— **复用无音源轨不补 = 静默段落**；
+    //   只报警告而不补设备，会留下一个听不见的段落让调用方再修，简报要求
+    //   "永不静默生成"，因此选"补设备"而不是"大声警告"。
+    // 音源说明进 `sound_sources`（响应 `data.soundSources[]` 的同一份）。
+    let mut sound_sources: Vec<Value> = Vec::with_capacity(part_plans.len());
+    for (index, part) in part_plans.iter().enumerate() {
+        // 复用轨的既有音源（`None` = 没有音源，要补默认设备）；新轨恒为 `None`。
+        let reused_source = if part.track_reused {
+            project
+                .tracks
+                .get(&part.track_id)
+                .and_then(existing_sound_source)
+        } else {
+            None
+        };
+        let track_name = if part.track_reused {
+            project
+                .tracks
+                .get(&part.track_id)
+                .map_or_else(|| part.name.clone(), |track| track.name.clone())
+        } else {
+            part.name.clone()
+        };
+        match reused_source {
+            Some((detail, device_id, device_name)) => {
+                sound_sources.push(sound_source_record(
+                    part.track_id,
+                    &track_name,
+                    &part.part,
+                    "existing",
+                    device_id,
+                    device_name.as_deref(),
+                    &detail,
+                ));
+            }
+            None => {
+                let device_id = deterministic_id(&format!(
+                    "section-device:{section_id}:{index}:{}",
+                    part.part
+                ));
+                let device = if part.is_drum {
+                    default_drum_device(device_id)
+                } else {
+                    builtin_instrument_device(device_id)
+                };
+                let (kind, detail) = if part.is_drum {
+                    (
+                        "drum-machine",
+                        if part.track_reused {
+                            "复用轨原先没有音源，补默认鼓机（十四键位全写）"
+                        } else {
+                            "新鼓轨装默认鼓机（十四键位全写）"
+                        },
+                    )
+                } else {
+                    (
+                        "default-instrument",
+                        if part.track_reused {
+                            "复用轨原先没有音源，补默认内置乐器"
+                        } else {
+                            "新轨装默认内置乐器"
+                        },
+                    )
+                };
+                let device_name = device.name.clone();
+                ops.push(Op::InsertDevice {
+                    track_id: part.track_id,
+                    slot_index: 0,
+                    device,
+                });
+                sound_sources.push(sound_source_record(
+                    part.track_id,
+                    &track_name,
+                    &part.part,
+                    kind,
+                    Some(device_id),
+                    Some(&device_name),
+                    detail,
+                ));
+            }
+        }
     }
     // 4c. 把片段摆到声部音轨上（覆盖整个段落）。
     for part in &part_plans {
@@ -3219,6 +3397,7 @@ pub fn plan_with_options(
         routing_edge_ids: part_plans.iter().map(|part| part.edge_id).collect(),
         added_routing_nodes,
         ops,
+        sound_sources,
         unwired,
     })
 }

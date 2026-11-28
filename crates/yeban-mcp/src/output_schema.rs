@@ -1512,13 +1512,37 @@ fn will_create_routing_edge_items() -> Value {
     ])
 }
 
+/// `soundSources[]`（7 键，T-FIX-654）。拼装点 = `section_build::sound_source_record`
+///（`SectionPlan::sound_sources`，`plan_propose_section` 随 `Plan::Propose` 带到响应）。
+/// `kind` 三值：`default-instrument`（新轨或复用无音源轨装的默认乐器）、
+/// `drum-machine`（鼓轨装的默认鼓机）、`existing`（复用轨沿用已有音源）。
+/// `deviceId` / `deviceName` 可空是真话：沿用已有采样器绑定时没有设备身份。
+#[must_use]
+fn sound_source_items() -> Value {
+    roster(&[
+        ("trackId", json!({"type": "string"})),
+        ("trackName", json!({"type": "string"})),
+        ("part", json!({"type": "string"})),
+        (
+            "kind",
+            json!({
+                "type": "string",
+                "enum": ["default-instrument", "drum-machine", "existing"]
+            }),
+        ),
+        ("deviceId", json!({"type": ["string", "null"]})),
+        ("deviceName", json!({"type": ["string", "null"]})),
+        ("detail", json!({"type": "string"})),
+    ])
+}
+
 /// `yeban_propose_section` 的成功响应 `data`（创作面提案，与 [`edit_notes`] 同拼装点
 /// `domain::apply_propose`，[MCP-TOOL-005] 广播面扩展票）。
 fn propose_section() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_propose_section 成功响应的 data",
-            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。⚠ **两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"` ⇒ 这三键不用 `const`, `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组",
+            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。⚠ **两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"` ⇒ 这三键不用 `const`, `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。",
         ),
         &[
             "created",
@@ -1531,6 +1555,7 @@ fn propose_section() -> Value {
             "warnings",
             "proposal",
             "samplerWarnings",
+            "soundSources",
         ],
         json!({
             "created": {"type": "boolean"},
@@ -1543,6 +1568,7 @@ fn propose_section() -> Value {
             "warnings": {"type": "array", "items": proposal_warning_items()},
             "proposal": proposal_detail_schema(),
             "samplerWarnings": {"type": "array", "items": missing_sample_items()},
+            "soundSources": {"type": "array", "items": sound_source_items()},
             "autoMerged": {"type": "boolean"},
             "merge": merge_shape_roster()
         }),

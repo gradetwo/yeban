@@ -1666,8 +1666,17 @@ fn three_voice_bass_sits_in_the_low_register() {
 }
 
 /// ⭐ **常驻判据（钉住"当前状态"，⛔ 不是愿望）**：`yeban_propose_section` 生成的每一条
-/// 声部音轨都**带着音符**，却**一条设备都不带** ⇒ 骨架⛔ 没有为任何声部选定音色，
-/// 这些音符落到的源种类是**内置 engine 音色**。
+/// 声部音轨都**带着音符**，且**恰好带一台发声音源设备**（T-FIX-654 补齐了 s26 登记的缺口）。
+///
+/// 历史：本判据此前叫 `proposed_part_tracks_carry_notes_but_zero_devices`，断言
+/// `TrackV3::devices` 长度 == 0 —— 那时 `section_build.rs` 全文里 `device`／`Device`／
+/// `InternalInstrument`／`insertDevice`／`osc1_wave` 各 0 次（`docs/DEVELOPMENT_LEDGER.md`
+/// §22.5）。T-FIX-654 起，每条新声部音轨在 4b' 阶段得一台设备（与 `AddTrack` 同一批，
+/// 单次撤销随整批回退）：旋律声部 = 内置合成器（`yeban_model::builtin_instrument`，
+/// 与 `yeban-app` 的 `builtin_instrument_device()` 同一张表）；鼓声部 = 鼓机
+/// （`yeban_model::drums::default_drum_device`，五键齐全、键位即 GM 打击乐键位，
+/// 不带合成器识别键 ⇒ 引擎认鼓机，不认普通合成器）。判据按旧注释里的约定**显式改写**
+/// （旧名退役），§22.5 的登记同步更新，⛔ 不许让它静默失效或删掉了事。
 ///
 /// ⚠ 本段注释此前写的是"这些音符在 `render_master` 里**发不出声**" —— ⛔ **那是假话**，
 /// 已由现读推翻（2026-10-31）：`crates/yeban-mcp/src/domain/render.rs:3826-3838` 的源种类判定里，
@@ -1675,21 +1684,9 @@ fn three_voice_bass_sits_in_the_low_register() {
 /// 而 `render.rs:601-604` 注明自 `ADR-0011`（`#268`）起 MIDI 音源已换成 `yeban-engine` 的
 /// `SynthEngine`（与界面／CLI **同一个**音色）；`SILENT_SOURCE_KIND` = `"silent"` 只留给
 /// "**既没有音符也没有可渲染音频片段**"的源（`render.rs:612`）。
-/// ⇒ **零设备 ≠ 静音**；真实缺口只是"没有逐声部的音色选择"那一半。
-///
-/// 为什么值得钉住：`docs/DEVELOPMENT_LEDGER.md` §22.5 的现读是 `section_build.rs` 全文
-/// （4387 行）里 `device`／`Device`／`InternalInstrument`／`insertDevice`／`osc1_wave`
-/// 各 **0** 次 —— 这句话一旦变成散文就没人再核，而"报告说内置音色不可选"那类误判
-/// （§21 的 `G5`）正是从这里长出来的。本判据把它换成**机器读数**。
-///
-/// 语义边界（⛔ 越界即发明答案）：
-/// - "每个声部该用哪个缺省音色"是**规范缺口**（`ADR-0055`／`G3` 一侧），留给人裁决；
-///   本判据⛔ 不主张"应该自动接设备"，只上报**实测的两半同时成立**：有音符 ＋ 零设备。
-/// - 已证的补齐入口 = `yeban_edit_notes` 的 `insertDevice(InternalInstrument)` ＋ `osc1_wave`。
-/// - 若将来 `propose_section` 真的接上设备，本判据会**变红** ⇒ 那时必须**显式改写这条判据**
-///   并同步 §22.5 的登记，⛔ 不许让它静默失效或删掉了事。
+/// ⇒ **零设备 ≠ 静音**；真实缺口只是"没有逐声部的音色选择"那一半 —— T-FIX-654 补的正是这一半。
 #[test]
-fn proposed_part_tracks_carry_notes_but_zero_devices() {
+fn proposed_part_tracks_carry_notes_and_one_sound_source_each() {
     let project = filled_project();
     let planned = plan(&project, "Chorus", "synthwave", 8, Some("C minor")).expect("规划");
     let after = applied(&project, &planned);
@@ -1704,10 +1701,12 @@ fn proposed_part_tracks_carry_notes_but_zero_devices() {
         let track = after.tracks.get(track_id).expect("声部音轨必须存在");
         assert_eq!(
             track.devices.len(),
-            0,
-            "音轨 {} 的设备数必须是 0（当前缺口；若已补齐 ⇒ 显式改写本判据）",
-            track_id
+            1,
+            "音轨 {} 必须恰好一台发声设备（T-FIX-654 起不再是零设备）: {:?}",
+            track_id,
+            track.devices
         );
+        assert_default_instrument(&track.devices[0]);
         let notes = track
             .clips
             .values()
@@ -1727,5 +1726,155 @@ fn proposed_part_tracks_carry_notes_but_zero_devices() {
         tracks_with_notes,
         planned.part_track_ids.len(),
         "每条声部音轨都带音符（单位：条）—— 否则本判据在空转"
+    );
+    // 响应名单与声部音轨一一对应，且 kind 全是 default-instrument。
+    assert_eq!(
+        planned.sound_sources.len(),
+        planned.part_track_ids.len(),
+        "soundSources 必须与声部音轨一一对应"
+    );
+    for entry in &planned.sound_sources {
+        assert_eq!(
+            entry["kind"], "default-instrument",
+            "缺省规划的声部音轨只能是 default-instrument: {entry}"
+        );
+        let listed = entry["trackId"]
+            .as_str()
+            .expect("soundSources 必须有 trackId");
+        assert!(
+            planned
+                .part_track_ids
+                .iter()
+                .any(|id| id.to_string() == listed),
+            "soundSources 的 trackId 必须是本次生成的声部音轨: {listed}"
+        );
+    }
+
+    // 鼓声部：theory 材料源 + includeDrums —— 同一批里鼓轨是鼓机，其余是内置合成器。
+    let drum_planned = plan_with_options(
+        &project,
+        "Verse",
+        "pop",
+        2,
+        Some("C minor"),
+        PlanOptions {
+            material_source: Some("theory"),
+            include_drums: Some(true),
+            ..PlanOptions::default()
+        },
+    )
+    .expect("含鼓规划");
+    let drum_after = applied(&project, &drum_planned);
+    let mut drum_seen = false;
+    for track_id in &drum_planned.part_track_ids {
+        let track = drum_after.tracks.get(track_id).expect("声部音轨必须存在");
+        assert_eq!(
+            track.devices.len(),
+            1,
+            "音轨 {} 必须恰好一台发声设备: {:?}",
+            track_id,
+            track.devices
+        );
+        if track.name.ends_with(" · Drums") {
+            drum_seen = true;
+            assert_drum_machine(&track.devices[0]);
+        } else {
+            assert_default_instrument(&track.devices[0]);
+        }
+    }
+    assert!(drum_seen, "含鼓规划必须有一条鼓声部音轨");
+    assert_eq!(
+        drum_planned.sound_sources.len(),
+        drum_planned.part_track_ids.len(),
+        "soundSources 必须与声部音轨一一对应"
+    );
+    let drum_kinds = drum_planned
+        .sound_sources
+        .iter()
+        .map(|entry| entry["kind"].as_str().unwrap_or("").to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        drum_kinds
+            .iter()
+            .filter(|kind| **kind == "drum-machine")
+            .count(),
+        1,
+        "含鼓规划的 soundSources 必须恰好一条 drum-machine: {drum_kinds:?}"
+    );
+    assert!(
+        drum_kinds
+            .iter()
+            .all(|kind| kind == "drum-machine" || kind == "default-instrument"),
+        "含鼓规划的 soundSources 只能是 drum-machine / default-instrument: {drum_kinds:?}"
+    );
+}
+
+/// 旋律声部设备的形状：`InternalInstrument`，名与参数逐字等于 model 侧的内置合成器表
+///（不许 MCP 另抄一份会漂移的表）。
+fn assert_default_instrument(device: &yeban_model::DeviceDefinition) {
+    assert_eq!(
+        device.kind,
+        yeban_model::DeviceKind::InternalInstrument,
+        "缺省音源必须是 InternalInstrument: {device:?}"
+    );
+    assert_eq!(
+        device.name,
+        yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME,
+        "缺省音源名必须是内置合成器: {device:?}"
+    );
+    assert_eq!(
+        device.params.len(),
+        yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_PARAMS.len(),
+        "缺省音源参数必须与内置合成器表等长: {device:?}"
+    );
+    for (name, value, _unit) in yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_PARAMS {
+        let found = device
+            .params
+            .iter()
+            .find(|param| param.name == name)
+            .unwrap_or_else(|| panic!("缺省音源必须写 {name} 参数"));
+        assert_eq!(
+            found.value, value,
+            "{name} 必须是内置合成器表的定值 {value}"
+        );
+    }
+}
+
+/// 鼓声部设备的形状：`InternalInstrument`，五键映射完整、键位即 GM 打击乐键位、
+/// 不带合成器识别键 ⇒ 引擎认鼓机，不认普通合成器。
+fn assert_drum_machine(device: &yeban_model::DeviceDefinition) {
+    assert_eq!(
+        device.kind,
+        yeban_model::DeviceKind::InternalInstrument,
+        "鼓机必须是 InternalInstrument（引擎只看这类设备）: {device:?}"
+    );
+    assert_eq!(
+        device.name,
+        yeban_model::drums::DEFAULT_DRUM_DEVICE_NAME,
+        "鼓机名必须是出厂鼓机名: {device:?}"
+    );
+    assert!(
+        yeban_model::drums::incomplete_drum_note_map(device).is_none(),
+        "鼓机的五键映射必须完整（否则引擎不认鼓机）: {device:?}"
+    );
+    assert_eq!(
+        device.params.len(),
+        yeban_model::drums::DRUM_GM_KEYS.len(),
+        "鼓机参数必须与 GM 键位表等长（14 键）: {device:?}"
+    );
+    for (name, pitch) in yeban_model::drums::DRUM_GM_KEYS {
+        let found = device
+            .params
+            .iter()
+            .find(|param| param.name == name)
+            .unwrap_or_else(|| panic!("鼓机必须写 {name} 键位"));
+        assert_eq!(found.value, pitch, "{name} 必须是 GM 音高 {pitch}");
+    }
+    assert!(
+        !device
+            .params
+            .iter()
+            .any(|param| yeban_model::builtin_instrument::is_synth_source_param(&param.name)),
+        "鼓机不得带合成器音源识别键（否则它是普通合成器，不是鼓机）: {device:?}"
     );
 }

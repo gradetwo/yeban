@@ -44,6 +44,7 @@
 pub const MAX_MASTER_SECONDS: f64 = 3_600.0;
 
 pub mod automation;
+pub mod builtin_instrument;
 pub mod clip_fade;
 pub mod clip_ops;
 pub mod commit;

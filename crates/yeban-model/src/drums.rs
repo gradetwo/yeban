@@ -150,6 +150,64 @@ pub fn extra_note_slot(name: &str) -> Option<usize> {
     }
 }
 
+/// 默认鼓机设备的显示名（与 `yeban-theory` 的 `kit_setup` 电子族设备名同字 ——
+/// 调用方在两个构造点看到的是同一台"默认鼓机"，不是两台名字相近的设备）。
+pub const DEFAULT_DRUM_DEVICE_NAME: &str = "Yeban Drum Kit (Synth)";
+
+/// 默认鼓机设备的**通用 MIDI 打击乐键位**：核心五件 + 可选九件。
+///
+/// 顺序 = [`DRUM_NOTE_NAMES`] + [`DRUM_EXTRA_NOTE_NAMES`]（先五键、后九件），
+/// 取值 = `yeban-theory` 的 `kit_setup` 电子族那张键位表逐字照抄
+/// （GM 键位与原声族统一：kick 36 / snare 38 / closed 42 / open 46 / clap 39 /
+/// rim 37 / tom_low 43 / tom_mid 45 / tom_high 48 / crash 49 / ride 51 /
+/// cowbell 56 / shaker 82 / bass808 35）。
+///
+/// ⚠ 两张表分属两个 crate（theory ⛔ 依赖 model）：`kit_setup` 那份带逐风格音色参数，
+/// 这里这份只给默认鼓机设备写键位；键位取值的一致性由 MCP 侧判据
+/// `default_drum_device_matches_kit_setup_keys`（对一个电子族出厂预置逐键比对）钉住。
+pub const DRUM_GM_KEYS: [(&str, f32); 14] = [
+    ("kick_note", 36.0),
+    ("snare_note", 38.0),
+    ("closed_hat_note", 42.0),
+    ("open_hat_note", 46.0),
+    ("clap_note", 39.0),
+    ("rim_note", 37.0),
+    ("tom_low_note", 43.0),
+    ("tom_mid_note", 45.0),
+    ("tom_high_note", 48.0),
+    ("crash_note", 49.0),
+    ("ride_note", 51.0),
+    ("cowbell_note", 56.0),
+    ("shaker_note", 82.0),
+    ("bass808_note", 35.0),
+];
+
+/// 一台**可以直接发声**的默认鼓机（合成鼓机，电子件）：十四键位全写。
+///
+/// 只写键位、不写音色旋钮 —— 未出现的音色字段按 `DrumKitParams::DEFAULT` 取
+/// （引擎 `drums.rs` 模块文档 §3 规则 4）。十四键覆盖 theory 鼓生成器能产出的
+/// 全部 GM 音高（`DrumVoice` 四声：36/38/42/51）与全部可选鼓件；
+/// 五键全写 ⇒ 引擎 `DrumsParams::from_devices` 把它识别为鼓机，而不是普通复音合成器。
+#[must_use]
+pub fn default_drum_device(id: crate::EntityId) -> DeviceDefinition {
+    DeviceDefinition {
+        id,
+        name: DEFAULT_DRUM_DEVICE_NAME.to_owned(),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: DRUM_GM_KEYS
+            .iter()
+            .map(|(name, value)| crate::ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: None,
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+    }
+}
+
 /// 键位取值：非有限 ⇒ `None`（规则 5：整台设备不识别）；否则四舍五入并钳到 `0..=127`。
 #[must_use]
 pub fn note_from_f32(value: f32) -> Option<u8> {
@@ -529,6 +587,79 @@ mod tests {
             bursts_from_f32(1.0e9),
             u32::from(u16::MAX),
             "只有超过 u16 上界才钳住"
+        );
+    }
+
+    /// T-FIX-654：默认鼓机键位表与两张名字表逐项同序、取值逐字是 GM 打击乐键位。
+    #[test]
+    fn drum_gm_keys_match_note_name_tables_and_gm_pitches() {
+        assert_eq!(DRUM_GM_KEYS.len(), NOTE_SLOTS + EXTRA_NOTE_SLOTS);
+        // 前五 = 五键表同序，后九 = 可选表同序。
+        for (index, name) in DRUM_NOTE_NAMES.iter().enumerate() {
+            assert_eq!(DRUM_GM_KEYS[index].0, *name);
+        }
+        for (index, name) in DRUM_EXTRA_NOTE_NAMES.iter().enumerate() {
+            assert_eq!(DRUM_GM_KEYS[NOTE_SLOTS + index].0, *name);
+        }
+        // 每个名字都在识别名单里（五键走 note_slot，九件走 extra_note_slot）。
+        for (name, _) in DRUM_GM_KEYS {
+            let lower = name.to_ascii_lowercase();
+            assert!(
+                note_slot(&lower).is_some() || extra_note_slot(&lower).is_some(),
+                "{name} 必须在识别名单里"
+            );
+            assert!(consumes_drum_param(&lower), "{name} 必须被认作鼓机参数");
+        }
+        // GM 打击乐键位逐字钉住（与 `kit_setup` 电子族同值）。
+        let expected: [(&str, f32); 14] = [
+            ("kick_note", 36.0),
+            ("snare_note", 38.0),
+            ("closed_hat_note", 42.0),
+            ("open_hat_note", 46.0),
+            ("clap_note", 39.0),
+            ("rim_note", 37.0),
+            ("tom_low_note", 43.0),
+            ("tom_mid_note", 45.0),
+            ("tom_high_note", 48.0),
+            ("crash_note", 49.0),
+            ("ride_note", 51.0),
+            ("cowbell_note", 56.0),
+            ("shaker_note", 82.0),
+            ("bass808_note", 35.0),
+        ];
+        assert_eq!(DRUM_GM_KEYS, expected);
+        // theory 鼓生成器能产出的全部 GM 音高都在表里（`DrumVoice` 四声）。
+        for pitch in [36.0f32, 38.0, 42.0, 51.0] {
+            assert!(
+                DRUM_GM_KEYS.iter().any(|(_, value)| *value == pitch),
+                "生成鼓音符的 GM 音高 {pitch} 必须有键位"
+            );
+        }
+    }
+
+    /// T-FIX-654：默认鼓机设备 —— 十四键全写、五键映射完整、校验通过。
+    #[test]
+    fn default_drum_device_has_a_complete_drum_note_map() {
+        let id = EntityId::new();
+        let device = default_drum_device(id);
+        assert_eq!(device.id, id);
+        assert_eq!(device.name, DEFAULT_DRUM_DEVICE_NAME);
+        assert_eq!(device.kind, DeviceKind::InternalInstrument);
+        assert!(!device.bypassed);
+        assert_eq!(device.params.len(), 14);
+        assert_eq!(device.latency_samples, 0);
+        assert!(device.plugin.is_none());
+        device.validate().expect("默认鼓机必须通过模型层校验");
+        assert!(
+            incomplete_drum_note_map(&device).is_none(),
+            "十四键全写 ⇒ 键位映射完整，引擎必须把它识别为鼓机"
+        );
+        assert!(
+            device
+                .params
+                .iter()
+                .any(|param| note_slot(&param.name).is_some()),
+            "至少要有一个核心键位名（否则诊断会把它当成'不是鼓机'）"
         );
     }
 }

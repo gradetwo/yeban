@@ -1533,6 +1533,13 @@ pub enum Plan {
         /// 与 `warnings` / `param_echoes` 同一条纪律：它是**响应的形状**、不是提案内容，
         /// 在 `plan` 阶段对模拟后工程读一次，预览与真正创建读同一份。其余提案工具恒 `None`。
         clip_receipt: Option<Value>,
+        /// ⭐ T-FIX-654：`yeban_propose_section` 每条生成轨的音源说明
+        /// （`SectionPlan::sound_sources`，响应 `data.soundSources[]`）。
+        ///
+        /// 与 `warnings` / `clip_receipt` 同一条纪律：它是**响应的形状**、不是提案内容，
+        /// 在 `plan` 阶段由领域层一次算清，预览与真正创建读同一份。
+        /// 其余提案工具恒 `None`（响应不带该键）。
+        sound_sources: Option<Value>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2378,6 +2385,7 @@ impl Plan {
                 param_echoes,
                 sampler_warnings,
                 clip_receipt,
+                sound_sources,
                 ..
             } => {
                 preview.insert("kind".to_owned(), Value::from(draft.kind));
@@ -2439,6 +2447,10 @@ impl Plan {
                             .collect(),
                     ),
                 );
+                // ⭐ T-FIX-654：每条生成轨的音源说明，预览与响应同一份。
+                if let Some(sources) = sound_sources {
+                    preview.insert("soundSources".to_owned(), sources.clone());
+                }
                 // ⭐ [ADR-0029] D5：`dryRun` 的承诺（一位都不改）优先级更高 ⇒
                 // **不落盘、不合并**，但如实标出"真跑这一步会顺带合并"。
                 // 缺省路径（无 `autoMerge`）预览逐字节不变（键**只在 `true` 时出现**）。
@@ -4205,7 +4217,7 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     Value::Object(receipt)
 }
 
-#[allow(clippy::too_many_arguments)] // 与 propose_draft 同一条 7 参接口 + 一个派生回执选项
+#[allow(clippy::too_many_arguments)] // 与 propose_draft 同一条 7 参接口 + 一个派生回执选项 + 一个音源说明选项
 fn propose_draft_impl(
     domain: &Domain,
     project: &YebanProjectV1,
@@ -4215,6 +4227,7 @@ fn propose_draft_impl(
     ops: Vec<Op>,
     call: &ToolCall,
     receipt: Option<ReceiptRequest>,
+    sound_sources: Option<Value>,
 ) -> Result<Plan, Fault> {
     let base_commit = domain.active_head().ok_or_else(|| {
         Fault::domain(ErrorCode::Conflict, "主分支没有头提交（提交图谱未初始化）")
@@ -4261,6 +4274,7 @@ fn propose_draft_impl(
         sampler_warnings,
         param_echoes: Vec::new(),
         clip_receipt,
+        sound_sources,
     })
 }
 
@@ -4274,7 +4288,17 @@ fn propose_draft(
     ops: Vec<Op>,
     call: &ToolCall,
 ) -> Result<Plan, Fault> {
-    propose_draft_impl(domain, project, kind, title, description, ops, call, None)
+    propose_draft_impl(
+        domain,
+        project,
+        kind,
+        title,
+        description,
+        ops,
+        call,
+        None,
+        None,
+    )
 }
 
 /// 同 [`propose_draft`]，但额外读回 `clip` / `placement` 派生读数（T-FIX-741）。
@@ -4298,6 +4322,32 @@ fn propose_draft_with_receipt(
         ops,
         call,
         Some(receipt),
+        None,
+    )
+}
+
+/// 同 [`propose_draft`]，但额外带上每条生成轨的音源说明（T-FIX-654）。
+#[allow(clippy::too_many_arguments)] // 见 propose_draft_impl 的同名豁免
+fn propose_draft_with_sound_sources(
+    domain: &Domain,
+    project: &YebanProjectV1,
+    kind: &'static str,
+    title: String,
+    description: String,
+    ops: Vec<Op>,
+    call: &ToolCall,
+    sound_sources: Vec<Value>,
+) -> Result<Plan, Fault> {
+    propose_draft_impl(
+        domain,
+        project,
+        kind,
+        title,
+        description,
+        ops,
+        call,
+        None,
+        Some(Value::Array(sound_sources)),
     )
 }
 
@@ -4410,7 +4460,7 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             part_tracks: part_tracks.as_deref(),
         },
     )?;
-    propose_draft(
+    propose_draft_with_sound_sources(
         domain,
         project,
         "section",
@@ -4418,6 +4468,7 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         format!("propose_section {section_name}"),
         section_plan.ops,
         call,
+        section_plan.sound_sources,
     )
 }
 
@@ -8371,6 +8422,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             param_echoes,
             sampler_warnings,
             clip_receipt,
+            sound_sources,
         } => apply_propose(
             domain,
             *draft,
@@ -8382,6 +8434,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             &param_echoes,
             &sampler_warnings,
             &clip_receipt,
+            &sound_sources,
         ),
         Plan::Merge {
             proposal_id,
@@ -9267,6 +9320,7 @@ pub(crate) fn apply_propose(
     param_echoes: &[Value],
     sampler_warnings: &[embed_samples::MissingSample],
     clip_receipt: &Option<Value>,
+    sound_sources: &Option<Value>,
 ) -> Result<ToolResponse, Fault> {
     let project = domain
         .active_project()
@@ -9429,6 +9483,11 @@ pub(crate) fn apply_propose(
                     .collect(),
             ),
         );
+        // ⭐ T-FIX-654：每条生成轨的音源说明（只在 `yeban_propose_section` 带，
+        // 见 `Plan::Propose::sound_sources`；其余提案工具恒 `None` ⇒ 不带该键）。
+        if let Some(sources) = sound_sources {
+            object.insert("soundSources".to_owned(), sources.clone());
+        }
     }
 
     // ⭐ [ADR-0029] D2：`autoMerge` 走的是**现有** `apply_merge`（同一预演、同一

@@ -560,6 +560,7 @@ pub(crate) fn apply_deliver(
         &[],
         &sampler_warnings,
         &None,
+        &None,
     )?;
     let proposal_id = match &response {
         ToolResponse::Success { data } => data

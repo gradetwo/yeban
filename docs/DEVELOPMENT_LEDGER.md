@@ -16937,6 +16937,15 @@ helper 里 ⇒ 必须不认（防假绿）。两条臂在旧实现上都会失�
   具名判据（形态参照 `crates/yeban-mcp/tests/trap_178.rs:279/363/487`，那里已经逐名断言 `warnings[0]["code"]`）。
   ⚠ 警告函数⛔ 挂在 `InsertDevice` 上 ⇒ 新条件必须自己扫 `AddClipPlacement`（或按模拟后每条被写轨求值），
   否则判据会在"空警告"上恒绿。
+- ⭐ **2026-11-29 缺口已补（T-FIX-654，线 `line/t-fix-654`，基线 `8a23a64b`）**：`propose_section` 的新声部音轨
+  现在每条恰好一台发声音源设备（4b' 阶段，与 `AddTrack` 同一批 `Op::Batch`，单次撤销随整批回退）——
+  旋律声部 = 内置合成器（`yeban-model::builtin_instrument`，与 `yeban-app` 同一张 9 参数表），
+  鼓声部 = 鼓机（`yeban-model::drums::default_drum_device`，五键齐全、键位即 GM 打击乐键位、不带合成器识别键）；
+  复用轨有音源不重复装、无音源补一台缺省设备；响应新增顶层 `soundSources[]`（每声部 7 键）。
+  常驻判据按本节旧注释的约定**显式改写**：`proposed_part_tracks_carry_notes_but_zero_devices` 退役，
+  改为 `proposed_part_tracks_carry_notes_and_one_sound_source_each`（`crates/yeban-mcp/verify/section_pure.rs`），
+  另有工具面 + 渲染面新判据 `crates/yeban-mcp/tests/propose_section_default_instruments.rs`（4 条）。
+  本节上文的"设备面是零"读数是 s26 时点的历史实测，保留不动；自本条起以新读数为准。
 
 ### 22.6 下一单（s27）的前置读数：**新守卫默认不进 CI** —— 这是本仓库写在 workflow 里的一条实测事实
 

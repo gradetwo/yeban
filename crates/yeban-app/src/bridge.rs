@@ -2357,53 +2357,19 @@ pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
 }
 
 /// ⭐ 缺陷 **D-UI-4** 的默认音色：内置乐器（wavetable 多音合成器）的设备名。
-pub const BUILTIN_INSTRUMENT_NAME: &str = "内置合成器";
+///
+/// T-FIX-654：名字与参数表下移到 `yeban_model::builtin_instrument`（MCP 的
+/// `propose_section` 也要给新段落音轨装同一台默认乐器，而 MCP ⛔ 依赖 app）；
+/// 这里只剩再导出与薄转发，数值只有一份。
+pub use yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME;
 
-/// 内置乐器的**默认音色**（九个引擎识别键，值取自引擎文档里那份投影示例）。
+/// 一台**可以直接发声**的内置乐器（身份新分配）。
 ///
-/// 形状的唯一来源 = `crates/yeban-engine/src/synth.rs` 的 `ToneParams` 文档块
-/// （它把"设备链里一台音源长什么样"写成九键示例）；参数名必须逐字是引擎认下的键
-/// （权威判据 `yeban_engine::synth::is_consumed_instrument_param`）。⚠ **不能**只写
-/// `resonance` / `drive`：`DeviceTone::is_source` 只把 `cutoff_hz` 与六个振荡器键算
-/// 音源，其余 ⇒ 装上去是一台**哑设备**（工程改了，听不见）。
-///
-/// 单位只在共享契约里**已有**该键时逐字照抄（`cutoff_hz` = `Hz`，见
-/// `yeban-mcp/src/effect_params.rs` 的 `filter` 分组）；契约没有的键（振荡器电平 /
-/// 失谐）⛔ 不发明单位字符串。
-const BUILTIN_INSTRUMENT_PARAMS: [(&str, f32, Option<&str>); 9] = [
-    ("cutoff_hz", 1200.0, Some("Hz")),
-    ("resonance", 0.2, None),
-    ("drive", 0.0, None),
-    ("osc1_wave", 1.0, None),
-    ("osc2_wave", 4.0, None),
-    ("osc1_level", 0.8, None),
-    ("osc1_detune_cents", -6.0, None),
-    ("osc2_level", 0.5, None),
-    ("osc2_detune_cents", 7.0, None),
-];
-
-/// 一台**可以直接发声**的内置乐器（身份新分配，参数 = [`BUILTIN_INSTRUMENT_PARAMS`]）。
-///
-/// `latency_samples` 写 `0`：与 [`builtin_effect_device`] 同一条纪律 —— 没有公布的
-/// 延迟就报零，⛔ 不编一个数字。
+/// 薄转发：构造口径住在 `yeban_model::builtin_instrument::builtin_instrument_device`
+///（参数 = 那里的 `BUILTIN_INSTRUMENT_PARAMS`，九键全写）。
 #[must_use]
 pub fn builtin_instrument_device() -> DeviceDefinition {
-    DeviceDefinition {
-        id: EntityId::new(),
-        name: BUILTIN_INSTRUMENT_NAME.to_owned(),
-        kind: DeviceKind::InternalInstrument,
-        bypassed: false,
-        params: BUILTIN_INSTRUMENT_PARAMS
-            .iter()
-            .map(|(name, value, unit)| ParameterValue {
-                name: (*name).to_owned(),
-                value: *value,
-                unit: (*unit).map(str::to_owned),
-            })
-            .collect(),
-        latency_samples: 0,
-        plugin: None,
-    }
+    yeban_model::builtin_instrument::builtin_instrument_device(EntityId::new())
 }
 
 /// 建轨的**完整** `Op` 批次（⛔ 不是"只 `AddTrack`"）。

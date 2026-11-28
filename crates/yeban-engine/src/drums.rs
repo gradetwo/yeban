@@ -543,6 +543,26 @@ mod tests {
         assert_eq!(incomplete_drum_note_map(&partial), Some(vec!["clap_note"]));
     }
 
+    /// T-FIX-654：模型层的默认鼓机设备必须被引擎**识别为鼓机**（不是普通复音合成器），
+    /// 且键位映射逐字是 GM 打击乐键位（含 theory 鼓生成器会产出的 ride 51）。
+    #[test]
+    fn default_drum_device_is_recognised_as_a_drum_machine() {
+        let device = yeban_model::drums::default_drum_device(EntityId::new());
+        let params = DrumsParams::from_devices(std::slice::from_ref(&device))
+            .expect("默认鼓机必须被识别为鼓机");
+        let notes = params.notes();
+        assert_eq!(notes.note_for(DrumVoice::Kick), 36);
+        assert_eq!(notes.note_for(DrumVoice::Snare), 38);
+        assert_eq!(notes.note_for(DrumVoice::ClosedHat), 42);
+        assert_eq!(notes.note_for(DrumVoice::OpenHat), 46);
+        assert_eq!(notes.note_for(DrumVoice::Clap), 39);
+        assert_eq!(notes.note_for(DrumVoice::Ride), 51);
+        // 旁通后不再是鼓机（规则 1：旁通设备整体忽略）。
+        let mut bypassed = device;
+        bypassed.bypassed = true;
+        assert!(DrumsParams::from_devices(std::slice::from_ref(&bypassed)).is_none());
+    }
+
     /// **默认口径**：映射不完整 ⇒ 不是鼓机（模块文档 §3.1）。
     #[test]
     fn an_incomplete_note_map_is_not_a_drum_machine() {

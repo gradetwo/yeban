@@ -1,0 +1,156 @@
+//! 内置乐器的**默认音色**：一台可以直接发声的内置乐器设备（T-FIX-654 下移）。
+//!
+//! 原先只住在 `yeban-app/src/bridge.rs`（`builtin_instrument_device`，缺陷 D-UI-4，
+//! ADR-0065）；`yeban-mcp` 的 `propose_section` 也要给新生成的段落音轨装同一台
+//! 默认乐器，而 MCP ⛔ 依赖 app（`scripts/gates/check_mcp_dependency_direction.py`）。
+//! 取向与 T-FIX-846 同款：共享件**下移到轻量 crate**，app 只剩一个薄转发。
+//! 参数表从此**只有这一份**：九个参数的数值、单位与识别键口径都在这里，
+//! app / MCP 两边都不再手抄。
+
+use crate::ids::EntityId;
+use crate::project::{DeviceDefinition, DeviceKind, ParameterValue};
+
+/// 缺陷 **D-UI-4** 的默认音色：内置乐器（wavetable 多音合成器）的设备名。
+pub const BUILTIN_INSTRUMENT_NAME: &str = "内置合成器";
+
+/// 内置乐器的**默认音色**（九个引擎识别键，值取自引擎文档里那份投影示例）。
+///
+/// 形状的唯一来源 = `crates/yeban-engine/src/synth.rs` 的 `ToneParams` 文档块
+/// （它把"设备链里一台音源长什么样"写成九键示例）；参数名必须逐字是引擎认下的键
+/// （权威判据 `yeban_engine::synth::is_consumed_instrument_param`）。⚠ **不能**只写
+/// `resonance` / `drive`：`DeviceTone::is_source` 只把 `cutoff_hz` 与六个振荡器键算
+/// 音源，其余 ⇒ 装上去是一台**哑设备**（工程改了，听不见）。
+///
+/// 单位只在共享契约里**已有**该键时逐字照抄（`cutoff_hz` = `Hz`，见
+/// `yeban-mcp/src/effect_params.rs` 的 `filter` 分组）；契约没有的键（振荡器电平 /
+/// 失谐）⛔ 不发明单位字符串。
+pub const BUILTIN_INSTRUMENT_PARAMS: [(&str, f32, Option<&str>); 9] = [
+    ("cutoff_hz", 1200.0, Some("Hz")),
+    ("resonance", 0.2, None),
+    ("drive", 0.0, None),
+    ("osc1_wave", 1.0, None),
+    ("osc2_wave", 4.0, None),
+    ("osc1_level", 0.8, None),
+    ("osc1_detune_cents", -6.0, None),
+    ("osc2_level", 0.5, None),
+    ("osc2_detune_cents", 7.0, None),
+];
+
+/// `DeviceTone::is_source`（`crates/yeban-engine/src/synth.rs:476`）认下的
+/// **音源识别键**：`cutoff_hz` / `cutoff` 与六个振荡器键。
+///
+/// 只有写了其中至少一个键的设备才是音源；只写包络 / LFO 键的设备仍不构成音源
+/// （`ToneParams::bypass`）。这张名单是 `is_source` 那条规则的**名字面**形状 ——
+/// 引擎侧是字段级投影、这里是名字级判定，两边的等价性由本模块的判据
+/// `source_param_names_cover_builtin_table` 与引擎侧
+/// `is_consumed_instrument_param` 共同钉住；MCP ⛔ 依赖引擎，只能读这一份。
+/// 名字先 `to_ascii_lowercase` 再比对，与引擎投影同一口径。
+pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
+    "cutoff_hz",
+    "cutoff",
+    "osc1_wave",
+    "osc2_wave",
+    "osc1_level",
+    "osc1_detune_cents",
+    "osc2_level",
+    "osc2_detune_cents",
+];
+
+/// 参数名是不是一台内置乐器的**音源识别键**（见 [`SYNTH_SOURCE_PARAM_NAMES`]）。
+#[must_use]
+pub fn is_synth_source_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    SYNTH_SOURCE_PARAM_NAMES.contains(&lower.as_str())
+}
+
+/// 一台**可以直接发声**的内置乐器（参数 = [`BUILTIN_INSTRUMENT_PARAMS`]）。
+///
+/// `latency_samples` 写 `0`：与 `builtin_effect_device` 同一条纪律 —— 没有公布的
+/// 延迟就报零，⛔ 不编一个数字。
+#[must_use]
+pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
+    DeviceDefinition {
+        id,
+        name: BUILTIN_INSTRUMENT_NAME.to_owned(),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: BUILTIN_INSTRUMENT_PARAMS
+            .iter()
+            .map(|(name, value, unit)| ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: unit.map(str::to_owned),
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 九键表逐字不变：名字、取值、单位（`cutoff_hz` 唯一带单位 `Hz`）。
+    #[test]
+    fn builtin_instrument_params_are_exactly_the_nine_documented_keys() {
+        assert_eq!(BUILTIN_INSTRUMENT_PARAMS.len(), 9);
+        let expected: [(&str, f32, Option<&str>); 9] = [
+            ("cutoff_hz", 1200.0, Some("Hz")),
+            ("resonance", 0.2, None),
+            ("drive", 0.0, None),
+            ("osc1_wave", 1.0, None),
+            ("osc2_wave", 4.0, None),
+            ("osc1_level", 0.8, None),
+            ("osc1_detune_cents", -6.0, None),
+            ("osc2_level", 0.5, None),
+            ("osc2_detune_cents", 7.0, None),
+        ];
+        assert_eq!(BUILTIN_INSTRUMENT_PARAMS, expected);
+        for (name, value, _) in BUILTIN_INSTRUMENT_PARAMS {
+            assert!(value.is_finite(), "{name} 必须有限");
+        }
+    }
+
+    /// 识别键口径：九键表里 `cutoff_hz` 与六个振荡器键是音源识别键，
+    /// `resonance` / `drive` 是音色键、不是识别键；别名 `cutoff` 同样认。
+    #[test]
+    fn source_param_names_cover_builtin_table() {
+        assert_eq!(SYNTH_SOURCE_PARAM_NAMES.len(), 8);
+        for (name, _, _) in BUILTIN_INSTRUMENT_PARAMS {
+            let expected = !matches!(name, "resonance" | "drive");
+            assert_eq!(
+                is_synth_source_param(name),
+                expected,
+                "{name} 的识别键属性必须与引擎 `is_source` 一致"
+            );
+        }
+        assert!(is_synth_source_param("cutoff"));
+        assert!(is_synth_source_param("CUTOFF_HZ"), "名字大小写不敏感");
+        assert!(!is_synth_source_param("attack_s"), "包络键不是识别键");
+        assert!(!is_synth_source_param("lfo_rate_hz"), "LFO 键不是识别键");
+        assert!(!is_synth_source_param("reverb_mix"), "未知键不是识别键");
+    }
+
+    /// 构造出的设备：名、类、九键、有限值、校验通过 —— 可以直接发声。
+    #[test]
+    fn builtin_instrument_device_is_a_soundable_instrument() {
+        let id = EntityId::new();
+        let device = builtin_instrument_device(id);
+        assert_eq!(device.id, id);
+        assert_eq!(device.name, BUILTIN_INSTRUMENT_NAME);
+        assert_eq!(device.kind, DeviceKind::InternalInstrument);
+        assert!(!device.bypassed);
+        assert_eq!(device.params.len(), 9);
+        assert_eq!(device.latency_samples, 0);
+        assert!(device.plugin.is_none());
+        device.validate().expect("默认乐器必须通过模型层校验");
+        assert!(
+            device
+                .params
+                .iter()
+                .any(|param| is_synth_source_param(&param.name)),
+            "默认乐器必须至少带一个音源识别键"
+        );
+    }
+}
