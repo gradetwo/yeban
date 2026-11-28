@@ -54,10 +54,7 @@ pub fn tool_call_error(
             reason(&mut data, "missingToolName");
             location(&mut data, "params.name");
             data.insert("expected".to_owned(), Value::from("string"));
-            data.insert(
-                "nextStep".to_owned(),
-                json!({"action": "在 params.name 填一个工具名；不确定时先调 tools/list"}),
-            );
+            data.insert("nextStep".to_owned(), list_tools_next_step());
         }
         ToolCallError::MissingArguments => {
             reason(&mut data, "missingArguments");
@@ -104,22 +101,15 @@ pub fn tool_call_error(
             );
             data.insert(
                 "nextStep".to_owned(),
-                candidates.first().map_or_else(
-                    || {
-                        json!({
-                            "action": "调 tools/list 取注册工具名，再从 candidates 里选一个重试",
-                            "tool": "tools/list",
-                            "arguments": {}
-                        })
-                    },
-                    |candidate| {
+                candidates
+                    .first()
+                    .map_or_else(list_tools_next_step, |candidate| {
                         json!({
                             "action": "用最近邻工具重试；参数先按该工具的 inputSchema 补齐",
                             "tool": candidate,
                             "arguments": {}
                         })
-                    },
-                ),
+                    }),
             );
         }
         ToolCallError::MissingParam { name } => {
@@ -341,6 +331,18 @@ pub fn enrich_impl_error(mut error: ErrorObject, call: &ToolCall) -> ErrorObject
         "action": format!("先查 error.data.detail；确认宿主/平台条件后重试 {}", call.tool.name)
     }));
     error.with_data(Value::Object(data))
+}
+
+/// 无法确定真实工具名时的唯一恢复形状：明确要求先列工具。
+///
+/// `tools/list` 是 JSON-RPC 方法，⛔ 不是 `tools/call` 的工具名；不能把它塞进
+/// `nextStep.tool` 让调用方按工具重试（那会再次得到 `unknownTool`）。
+fn list_tools_next_step() -> Value {
+    json!({
+        "action": "先调用 tools/list 取已注册的 yeban_* 工具名，再按真实工具名重试",
+        "method": "tools/list",
+        "arguments": {}
+    })
 }
 
 fn reason(data: &mut Map<String, Value>, value: &str) {

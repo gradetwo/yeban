@@ -88,6 +88,29 @@ fn call_raw(
     }
 }
 
+/// `tools/call` 的 params 形状本身坏掉时（缺 name）要绕过 [`call_raw`] 的固定
+/// `params.name` 包装，直接投递原始 params。
+fn call_params_raw(
+    dispatcher: &mut Dispatcher,
+    auth: &str,
+    params: Value,
+) -> (u16, Result<Value, ErrorObject>) {
+    let line = json!({
+        "jsonrpc": "2.0",
+        "id": "t",
+        "method": "tools/call",
+        "params": params
+    })
+    .to_string();
+    let outcome = dispatcher.handle_line(Channel::Http, Some(auth), &line);
+    let response = outcome.response.expect("必须有响应");
+    match (response.result, response.error) {
+        (Some(result), None) => (outcome.http_status, Ok(result)),
+        (None, Some(error)) => (outcome.http_status, Err(error)),
+        other => panic!("result 与 error 必须恰好一个: {other:?}"),
+    }
+}
+
 fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -> Value {
     let (status, outcome) = call_raw(dispatcher, auth, name, arguments);
     assert_eq!(status, 200, "{name} 的领域失败必须走带内 ToolResponse");
@@ -215,6 +238,77 @@ fn unknown_tool_gets_nearest_tool_and_tool_next_step() {
     assert_eq!(data["nextStep"]["tool"], "yeban_query_project");
     assert!(data["nextStep"]["arguments"].is_object());
     assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+fn assert_list_tools_next_step(data: &Value) {
+    let next = &data["nextStep"];
+    assert!(
+        next.get("tool").is_none(),
+        "无法确定真实工具时 ⛔ 不得伪造 nextStep.tool: {next}"
+    );
+    assert_eq!(
+        next["method"], "tools/list",
+        "恢复动作必须是可执行的 tools/list: {next}"
+    );
+    assert!(
+        next["action"]
+            .as_str()
+            .is_some_and(|action| action.contains("tools/list")),
+        "action 必须明确要求先列工具: {next}"
+    );
+    assert!(next["arguments"].is_object(), "{next}");
+}
+
+/// 缺 name：形状与"未知 name 但没有近邻"一致，都必须指向 tools/list。
+#[test]
+fn missing_tool_name_next_step_points_to_tools_list_without_fake_tool() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_params_raw(&mut dispatcher, &auth, json!({}));
+    assert_eq!(status, 400);
+    let error = outcome.expect_err("缺 name 必须报请求层错误");
+    assert_eq!(error.code, -32602, "{error:?}");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_eq!(data["reason"], "missingToolName", "{data}");
+    assert_list_tools_next_step(data);
+
+    // 按 nextStep 的 method 真调一次 tools/list，证明动作可执行。
+    let line = json!({
+        "jsonrpc": "2.0",
+        "id": "follow",
+        "method": data["nextStep"]["method"].as_str().expect("method")
+    })
+    .to_string();
+    let outcome = dispatcher.handle_line(Channel::Http, Some(&auth), &line);
+    let response = outcome.response.expect("tools/list 必须有响应");
+    let result = response.result.expect("tools/list 必须成功");
+    assert!(
+        result["tools"]
+            .as_array()
+            .is_some_and(|tools| !tools.is_empty()),
+        "tools/list 必须返回注册工具: {result}"
+    );
+}
+
+/// 未知 name 且没有近邻：不得再把方法名 `tools/list` 当成工具重试。
+#[test]
+fn unknown_tool_without_neighbor_omits_tool_and_points_to_tools_list() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(&mut dispatcher, &auth, "zzzzzzzz", json!({}));
+    assert_eq!(status, 400);
+    let error = outcome.expect_err("未知工具必须报 JSON-RPC 错误");
+    assert_eq!(error.code, -32004, "{error:?}");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_eq!(data["reason"], "unknownTool", "{data}");
+    assert_eq!(
+        data["candidates"].as_array().map(Vec::len),
+        Some(0),
+        "该名字不应有近邻: {data}"
+    );
+    assert_list_tools_next_step(data);
 }
 
 #[test]
