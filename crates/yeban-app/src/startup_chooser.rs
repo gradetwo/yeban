@@ -2250,13 +2250,13 @@ mod tests {
         assert_eq!(scan.entries[0].track_count, 4);
         assert_eq!(
             scan.entries[0].size_bytes,
-            Some((DEMO_LIST_MAX_BYTES + 1) as u64),
+            Some(DEMO_LIST_MAX_BYTES + 1),
             "官方 demo 的体积必须来自文件元数据，不得为取体积读整包"
         );
         let rows = demo_rows(&scan.entries, Language::ZhCn);
         assert_eq!(
             rows[0].size_label,
-            human_bytes((DEMO_LIST_MAX_BYTES + 1) as u64),
+            human_bytes(DEMO_LIST_MAX_BYTES + 1),
             "卡片体积必须与元数据一致"
         );
     }
@@ -2454,7 +2454,7 @@ mod tests {
     fn unknown_demo_size_is_not_fabricated() {
         let entry = demo_entry("No Size", None);
         assert_eq!(entry.size_bytes, None);
-        let rows = demo_rows(&[entry.clone()], Language::ZhCn);
+        let rows = demo_rows(std::slice::from_ref(&entry), Language::ZhCn);
         assert!(rows[0].size_label.is_empty(), "体积未知时卡片不得显示假数");
         assert!(
             !demo_detail_rows(Language::ZhCn, &entry)
