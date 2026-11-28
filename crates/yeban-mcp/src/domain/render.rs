@@ -2983,15 +2983,15 @@ impl AutomationReport {
             "appliedDeviceParamNames": APPLIED_DEVICE_PARAM_NAMES,
             "granularity": {
                 "blockSize": L1_BLOCK_SIZE,
-                "curve": "每块起点取一次曲线值（tick = floor(frame * PPQ * bpm / (sample_rate * 60))）",
-                "smoothing": "TrackVolume / SendGain / TrackPan：块内逐样本一阶低通（时间常数 5 ms）；DeviceParam：只在块边界 set_params（⛔ 不逐样本插值，⛔ 没有平滑器）",
+                "curve": "每块起点取一次曲线值 (tick = floor(frame * PPQ * bpm / (rate * 60)))",
+                "smoothing": "TrackVolume/SendGain/TrackPan 块内 5ms 低通; DeviceParam 仅块边界 set_params",
             },
             "domainTransfer": {
-                "ratio": "db_to_linear(自动化 dB) / db_to_linear(静态值 dB)（TrackVolume 取 track.volume_db；SendGain 取 edge.gain_db.unwrap_or(0.0)）；TrackPan 不换域：平滑的是位置（-1..=1），乘的是等功率曲线的绝对左右增益；DeviceParam 不换域：原生绝对值（dB）直接交给器件参数",
+                "ratio": "db_to_linear(自动化 dB)/db_to_linear(静态 dB); TrackPan/DeviceParam 不换域",
                 "adr": "R55",
-                "denominator": "静态值（⛔ 不是 mute/solo 之后的增益；TrackVolume 静音时为 0.0 会除零）",
+                "denominator": "静态值 (非 mute/solo 后增益)",
             },
-            "smoother": "yeban_dsp::smoothing::ParamSmoother",
+            "smoother": "yeban_dsp::ParamSmoother",
             "timeConstantSeconds": 0.005,
             "lanes": self.lanes,
             "evaluableLanes": self.evaluable,
@@ -3525,12 +3525,12 @@ impl RenderArtifact {
             serde_json::json!({
                 // 格点公式与实时引擎 `project_schedules` 是同一条裁决：
                 // 整数除法等分时值（余数不补），脉冲 p 起于 `p * step`。
-                "grid": "step = (duration_ticks / ratchet).max(1); pulse p starts at p * step",
+                "grid": "step = max(1, duration_ticks / ratchet); pulse p = p * step",
                 "specId": "MODEL-AST-005",
-                "engineParity": "yeban-engine/src/snapshot.rs 的 project_schedules",
+                "engineParity": "yeban-engine snapshot::project_schedules",
                 // 规范只给了 `ratchet: 1..=16`；"怎么分"是**登记在本线台账里的本地裁决**
                 // （不是 ADR），因此如实叫 ruling 而不是 adr。
-                "ruling": "docs/ledger/engine-sound-notes.md 的 ratchet 语义 (整数除法等分时值, 余数不补)",
+                "ruling": "engine-sound-notes.md: ratchet 整数除法, 余数不补",
                 "minPerNote": RATCHET_MIN,
                 "notesExpanded": self.notes_ratcheted,
                 "pulses": self.ratchet_pulses,
@@ -3559,8 +3559,8 @@ impl RenderArtifact {
                 },
                 "bitExactness": {
                     // D32: 重采样含超越函数, 因此跨架构只承诺数值预算, 不承诺逐位。
-                    "identityRate": "bit-exact (无滤波, 逐位透传)",
-                    "resampled": "同架构同工具链逐位; 跨架构按 ADR-0001 D32 给数值预算 (不承诺位级)",
+                    "identityRate": "bit-exact (无滤波逐位透传)",
+                    "resampled": "同架构逐位; 跨架构按 ADR-0001 D32 数值预算 (不承诺位级)",
                 },
             }),
         );
@@ -3572,11 +3572,8 @@ impl RenderArtifact {
                 "target": NORMALIZE_TARGET,
                 "unit": "full-scale (线性幅度; 1.0 = 0 dBFS, 不是 dB)",
                 // ⭐ #175（#174 坑⑧）：这两个数的语义曾在响应里**没有**任何一句话说清。
-                "semantics": "before = 归一化**前**的样本峰值 (max |sample|), after = 归一化**后**的样本峰值; \
-                              两者都作用在 TPDF 抖动 / 24-bit 量化**之前**的浮点母带上。\
-                              ⛔ 不是文件峰值 (写盘的那份经过抖动与量化; 见 top-level `clippedSamples`), \
-                              ⛔ 也不是真峰值 (样本间的过冲见 top-level `truePeakDbfs`)。",
-                "domain": "TPDF 抖动 / 24-bit 量化之前的浮点母带",
+                "semantics": "before/after = 归一化前/后的浮点母带峰值; 不是文件峰值, 也不是真峰值 (样本间过冲见 truePeakDbfs)。",
+                "domain": "抖动/量化前的浮点母带",
                 "truePeakDbfs": json_f32(self.true_peak_dbfs),
                 "truePeakOversampling": 16,
             }),
@@ -3620,7 +3617,7 @@ impl RenderArtifact {
                 "originationTime": self.origination_time.clone(),
                 "codingHistory": self.coding_history.clone(),
                 // EBU R128 响度没有测量 ⇒ 写哨兵 `UNKNOWN`, 绝不写一个假的 LUFS 读数。
-                "loudness": "unknown (bext v2 哨兵)",
+                "loudness": "unknown (bext v2)",
             }),
         );
         // ⭐ 音量自动化的逐泳道读数。空泳道会出现在这里（`evaluable:false`），但
@@ -3629,6 +3626,20 @@ impl RenderArtifact {
         // ⭐ #225：结果质量预警（非阻断、可寻址）。`clippedSamples == 0` 时是空数组。
         // 它与 `unsupported` **不是一回事**：那条口径是"我们会静默少做什么"。
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
+        // ⭐ T-FIX-1427：稳定的顶层摘要。削波这类数据丢失级读数不必再递归翻
+        // `warnings[].clippedSamples` 才能找到；数值与既有顶层字段**同源**
+        // （直接读 self 的同一批字段），警告码与 `data.warnings[].code` 逐条一致。
+        map.insert(
+            "summary".to_owned(),
+            serde_json::json!({
+                "clippedSamples": self.clipped_samples,
+                "truePeakDbfs": json_f32(self.true_peak_dbfs),
+                "headroomDb": json_f32(self.headroom_db),
+                "warnings": self.warnings.iter()
+                    .filter_map(|warning| warning.get("code").and_then(Value::as_str))
+                    .collect::<Vec<_>>(),
+            }),
+        );
         // ⭐ T-FIX-504：插件执行情况只在**本渲染出现过插件记录**时成对出现 ——
         // 无插件工程的响应逐字节不变；有记录时两个键并列，空数组表示“没有这一栏”，
         // ⛔ 不再让调用方从 `unsupported: ["externalPlugins"]` 反推设备名。

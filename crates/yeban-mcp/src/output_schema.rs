@@ -2039,6 +2039,8 @@ fn render_master() -> Value {
             "truePeakDbfs",
             "headroomDb",
             "warnings",
+            // T-FIX-1427：稳定的顶层摘要（削波等数据丢失级读数不必递归翻 warnings）。
+            "summary",
             "normalize",
             "loudness",
             "atomic",
@@ -2109,6 +2111,20 @@ fn render_master() -> Value {
     if let Value::Object(map) = &mut schema
         && let Some(Value::Object(properties)) = map.get_mut("properties")
     {
+        // T-FIX-1427：`summary` 同样单独插入（json! 递归上限），与 required 里那一条对应。
+        properties.insert(
+            "summary".to_owned(),
+            json!({
+                "type": "object",
+                "properties": {
+                    "clippedSamples": {"type": "integer"},
+                    "truePeakDbfs": {"type": ["number", "null"]},
+                    "headroomDb": {"type": ["number", "null"]},
+                    "warnings": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["clippedSamples", "truePeakDbfs", "headroomDb", "warnings"],
+            }),
+        );
         properties.insert("midiSource".to_owned(), midi_source_roster());
         // ⭐ **空轨点名**（本支）：与 `midiSource` 同一条理由单独插入 —— 这份字面量的
         // 键数贴着 `serde_json` 宏的递归上限，往字面量里加一个键就 `recursion limit
