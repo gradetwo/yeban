@@ -2117,7 +2117,11 @@ pub fn validate_with_sample_rate(
                     serde_json::json!({
                         "minLufs": low,
                         "maxLufs": high,
-                        "reason": "低于 BS.1770 的绝对门限 Γa 的读数不可达; 高于 0 LUFS 在 PCM 里不可达",
+                        // ⭐ reason 必须是稳定机器码：中文解释移入 detail，
+                        // 可达边界同时给结构化 min/max 与人读的 expected。
+                        "reason": "targetLufsOutOfRange",
+                        "detail": "低于 BS.1770 的绝对门限 Γa 的读数不可达; 高于 0 LUFS 在 PCM 里不可达",
+                        "expected": format!("{low}..={high} LUFS (finite)"),
                     }),
                 ));
             }
@@ -8634,5 +8638,43 @@ mod tests {
         // 削波段回显仍是 `null`（回执侧由调用点补请求值，本构造点恒 `None`）。
         assert_eq!(value["crestReductionDb"], 0.0);
         assert_eq!(value["masteringClipper"], Value::Null);
+    }
+
+    /// ⭐ T-FIX-1105 红对照：targetLufs 越界时 `data.reason` 必须是稳定机器码，
+    /// 中文解释进 detail，expected 给出可达边界；修前 reason 是整句中文。
+    #[test]
+    fn target_lufs_out_of_range_reason_is_a_stable_code_with_bounds() {
+        let [low, high] = TARGET_LUFS_RANGE;
+        for bad in [
+            serde_json::json!({"format": "wav", "sampleRate": 48000, "targetLufs": -71.0}),
+            serde_json::json!({"format": "wav", "sampleRate": 48000, "targetLufs": 1.0}),
+        ] {
+            let fault = validate(&args(bad.clone())).expect_err("越界必须响亮拒绝");
+            assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+            let value = fault.into_result().expect("领域失败走 ToolResponse");
+            let data = &value["error"]["data"];
+
+            let reason = data["reason"].as_str().expect("reason 必须是字符串");
+            assert_eq!(reason, "targetLufsOutOfRange", "reason 必须是稳定错误码");
+            assert!(
+                reason.chars().all(|c| c.is_ascii_alphanumeric()),
+                "reason 不得含空格 / 中文 / 分隔符: {reason}"
+            );
+            assert!(!reason.contains('Γ'), "reason 不得再是中文解释");
+
+            let detail = data["detail"].as_str().expect("detail 必须带中文解释");
+            assert!(detail.contains("BS.1770"), "原因解释移入 detail: {detail}");
+
+            let expected = data["expected"]
+                .as_str()
+                .expect("expected 必须给出可达边界");
+            assert!(
+                expected.contains(&format!("{low}..={high}")),
+                "expected 必须给出闭区间: {expected}"
+            );
+            assert!(expected.contains("LUFS"), "边界必须带单位: {expected}");
+            assert_eq!(data["minLufs"].as_f64(), Some(low as f64));
+            assert_eq!(data["maxLufs"].as_f64(), Some(high as f64));
+        }
     }
 }
