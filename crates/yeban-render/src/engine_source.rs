@@ -2982,4 +2982,48 @@ mod tests {
             "42/44 合并后必须仍被闭镲掐尾（合并 {split_last} vs 无闭镲 {open_last}）"
         );
     }
+
+    /// T-FIX-661 红对照：越过套用期检查、把 off_by=10 的触发键 42 与
+    /// 受害键 56 直接分进两条 lane 链时，渲染期守卫必须仍响亮失败
+    /// （证明兜底 `check_choke_groups_not_split` 没被删/没失效）。
+    #[test]
+    fn choke_split_across_two_lane_chains_fails_at_render_source() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let sfz_path = dir.path().join("kit.sfz");
+        let sfz_text = "<region> sample=s.wav key=42 group=11 off_by=10 amp_veltrack=0\n\
+                        <region> sample=s.wav key=56 group=10 amp_veltrack=0\n";
+        std::fs::write(&sfz_path, sfz_text).expect("写 SFZ");
+        let notes = [(0u64, 42u8, 960u64), (960, 56, 960)];
+        let chain = |keys: Vec<u8>, name: &str| LaneChainDef {
+            keys,
+            name: name.to_owned(),
+            devices: vec![lane_strip(&[("output_gain_db", -6.0)])],
+            pan: None,
+            gain_db: None,
+        };
+        let chains = vec![chain(vec![42], "hats"), chain(vec![56], "splash")];
+        let (mut project, track) = lane_project(&notes, chains);
+        project.tracks.get_mut(&track).expect("轨").sampler = Some(yeban_model::SamplerBinding {
+            note_octave_override: None,
+            path: sfz_path.display().to_string(),
+        });
+        project.validate().expect("choke 红对照夹具必须合法");
+        let timbre = EngineTimbre::from_project_armed(&project, 48_000.0, |_, _| {
+            ArmedSfzInput::new(
+                sfz_path.clone(),
+                vec![(
+                    "s.wav".to_owned(),
+                    (Arc::new(vec![0.1_f32; 4_800]), 1, 48_000.0),
+                )],
+            )
+        })
+        .expect("武装必须成功");
+        let error = timbre
+            .lane_track_source(track, &project.tracks[&track].lane_chains, project.bpm)
+            .expect_err("42/56 跨两条 lane 链 ⇒ 渲染期守卫必须响亮失败");
+        assert!(
+            error.to_string().contains("独占组"),
+            "报错必须点名独占组冲突: {error}"
+        );
+    }
 }

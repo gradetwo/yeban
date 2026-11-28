@@ -1893,6 +1893,63 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
         .collect())
 }
 
+/// T-FIX-661：从 SFZ（**含 `#include` 展开**）提取独占组关系，返回
+/// `(off_by, 触发键集, 受害键集)`。
+///
+/// 与 `yeban-engine` 的 `SfzInstrument::load_with_includes` 同源：
+/// `IncludeResolver` 展开 `#include` 后 `parse_sources` 解析片段序列 —— 独占组
+/// 往往写在被包含文件里（如 karoryfer 鼓组的 `mappings/hihat_14_map.sfz` 用
+/// `$htclstkey`=42 / `off_by=10`，受害键 56 在另一被包含文件），纯文本
+/// `parse_text` 会忽略 `#include` ⇒ 漏报。
+///
+/// 返回 owned 键集，避开 `SfzSource` 的借用生命周期。`keys_of` 口径与渲染期
+/// `check_choke_groups_not_split` 的 `lokey..=hikey` / key mask 一致。
+///
+/// # Errors
+///
+/// 读盘失败 / 非 UTF-8 / include 循环 / 解析失败 ⇒ [`Fault`]（由调用方决定
+/// 是响亮拒绝还是交给渲染期守卫兜底）。
+pub(crate) fn choke_group_keys(sfz_path: &Path) -> Result<Vec<ChokeGroupKeys>, Fault> {
+    let bytes = super::store::read_bounded(sfz_path, 16 * 1024 * 1024, "SFZ 文件")
+        .map_err(|error| Fault::domain(ErrorCode::IoError, format!("读取 SFZ 文件: {error:?}")))?;
+    let text = String::from_utf8(bytes).map_err(|error| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "SFZ 文件不是合法 UTF-8 文本 (validUpTo={})",
+                error.utf8_error().valid_up_to()
+            ),
+        )
+    })?;
+    let keys_of = |lokey: i32, hikey: i32| -> Vec<u8> {
+        (lokey.max(0)..=hikey.min(127))
+            .map(|key| u8::try_from(key).unwrap_or(u8::MAX))
+            .collect()
+    };
+    let collect = |instrument: &yeban_sfz::Instrument<'_>| -> Vec<ChokeGroupKeys> {
+        let mut groups = Vec::new();
+        for region in instrument.regions() {
+            let off_by = region.off_by;
+            if off_by == 0 {
+                continue;
+            }
+            let trigger_keys = keys_of(region.lokey, region.hikey);
+            let mut victim_keys = Vec::new();
+            for victim in instrument.regions() {
+                if victim.group == off_by {
+                    victim_keys.extend(keys_of(victim.lokey, victim.hikey));
+                }
+            }
+            groups.push((off_by, trigger_keys, victim_keys));
+        }
+        groups
+    };
+    let Some((sources, _issues)) = resolve_include_sources(&text, sfz_path)? else {
+        return Ok(collect(&parse_expanded(&text, None)?));
+    };
+    Ok(collect(&parse_expanded(&text, Some(&sources))?))
+}
+
 /// 解析根文本或**已展开的片段序列**（本模块唯一的解析入口）。
 ///
 /// `Some(sources)` ⇒ `parse_sources`（跨片段状态延续，`#include` 真的进来了）；
@@ -1931,6 +1988,9 @@ fn sfz_fault(error: &yeban_sfz::SfzError) -> Fault {
 
 /// 一次 include 展开的结果：片段序列 ＋ 被跳过的 include（`None` ⇒ 纯文本模式）。
 type ResolvedIncludeSources = (Vec<SfzSource>, Vec<IncludeIssue>);
+
+/// T-FIX-661：一个 SFZ 独占组 `(off_by, 触发键集, 受害键集)`。
+type ChokeGroupKeys = (u32, Vec<u8>, Vec<u8>);
 
 /// ⭐ 在**装载期**展开 `#include`（任务单 `#208`）。
 ///

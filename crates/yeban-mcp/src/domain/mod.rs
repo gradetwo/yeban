@@ -5923,6 +5923,30 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     })?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
     let categories = preset::parse_categories(call.arguments.get("categories"))?;
+    // T-FIX-661：套用期就判 SFZ 独占组与逐件链的冲突，⛔ 不把不兼容状态留到
+    // render_master 才整体失败。有效链口径与 build_apply_ops 一致：目标轨已有
+    // 用户逐件链则预置不覆盖，否则用预置自带的 lane_chains。
+    let effective_chains = project
+        .tracks
+        .get(&track_id)
+        .filter(|track| !track.lane_chains.is_empty())
+        .map_or_else(Vec::new, |track| track.lane_chains.clone());
+    if !effective_chains.is_empty()
+        && categories.contains(&"instrument")
+        && let Some(reason) = preset::choke_lane_conflict(&preset.instrument_sfz, &effective_chains)
+    {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("预制 {preset_id} 与音轨 {track_id} 的逐件链不兼容：{reason}"),
+            serde_json::json!({
+                "reason": "laneChokeConflict",
+                "presetId": preset_id,
+                "trackId": track_id.to_canonical_string(),
+                "detail": reason,
+                "hint": "换用没有 lane_chains 的轨，或换不带 off_by/group 独占组的预设；要保留 choke 就把同组键放进同一条 lane 链。",
+            }),
+        ));
+    }
     let plan = preset::build_apply_ops(project, &track_id, &preset, &categories)?;
     let mut description = format!(
         "应用预制 {preset_id} → 音轨 {track_id}（类别：{}）",

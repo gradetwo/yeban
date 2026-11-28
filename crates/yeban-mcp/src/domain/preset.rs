@@ -27,8 +27,8 @@ use yeban_model::preset::{
     validate_preset_id,
 };
 use yeban_model::{
-    DeviceDefinition, DeviceKind, EntityId, Op, ParameterValue, RoutingKind, TrackPresetState,
-    TrackV3, YebanProjectV1,
+    DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue, RoutingKind,
+    TrackPresetState, TrackV3, YebanProjectV1,
 };
 
 use super::error::{Fault, from_model};
@@ -254,6 +254,96 @@ fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
             out.insert(path);
         }
     }
+}
+
+/// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
+///
+/// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
+/// `sample_path()`（含 `default_path=`）解析后去重，内建静音/空 `sample=` 不计；
+/// `presentSampleCount` 是磁盘上真实存在的普通文件数，`missingSampleCount` 是差额。
+/// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
+/// T-FIX-661：与 [`sample_status`] 两档解析同源地把 SFZ 路径定位到真实文件。
+pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
+    if instrument_sfz.trim().is_empty() {
+        return None;
+    }
+    let declared = Path::new(instrument_sfz);
+    if declared.is_file() {
+        return Some(declared.to_path_buf());
+    }
+    Some(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .map(|root| root.join(declared))
+            .filter(|candidate| candidate.is_file())
+            .unwrap_or_else(|| declared.to_path_buf()),
+    )
+}
+
+/// T-FIX-661：套用期检查 SFZ `off_by`/`group` 独占组是否被 lane 分区拆开。
+///
+/// 判据与渲染期 `engine_source::{adopt_unchained_choke_keys,
+/// check_choke_groups_not_split}` **同两步**：先把只被一条链认领的独占组余键
+/// 并入该链（无歧义合并，保留 choke），再判任一触发/受害键对是否落在不同
+/// 分区。不同分区就点名返回，调用方据此拒绝 apply_preset、工程保持原样；
+/// 解析/路径失败返回 `None`，由渲染期守卫兜底（内建预制路径必然可读）。
+/// `chains` 为空 ⇒ 无逐件分区，天然不冲突（返回 `None`）。
+#[must_use]
+pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef]) -> Option<String> {
+    if chains.is_empty() {
+        return None;
+    }
+    let path = resolved_sfz_path(instrument_sfz)?;
+    let groups = super::sfz::choke_group_keys(&path).ok()?;
+    if groups.is_empty() {
+        return None;
+    }
+
+    // 第一步：单链认领的独占组，其余键并入该链（与 `adopt_unchained_choke_keys` 同口径）。
+    let mut effective = chains.to_vec();
+    for (_off_by, trigger, victim) in &groups {
+        let mut group_keys: Vec<u8> = trigger.iter().chain(victim.iter()).copied().collect();
+        group_keys.sort_unstable();
+        group_keys.dedup();
+        let mut owners: Vec<usize> = group_keys
+            .iter()
+            .filter_map(|key| effective.iter().position(|chain| chain.keys.contains(key)))
+            .collect();
+        owners.sort_unstable();
+        owners.dedup();
+        if owners.len() == 1 {
+            let destination = owners[0];
+            for key in group_keys {
+                if !effective[destination].keys.contains(&key) {
+                    effective[destination].keys.push(key);
+                }
+            }
+            effective[destination].keys.sort_unstable();
+        }
+    }
+
+    // 第二步：任一触发/受害键对跨不同 lane 分区即冲突（与 `check_choke_groups_not_split` 同判据）。
+    for (off_by, trigger, victim) in &groups {
+        for trigger_key in trigger {
+            for victim_key in victim {
+                let trigger_chain = effective
+                    .iter()
+                    .position(|chain| chain.keys.contains(trigger_key));
+                let victim_chain = effective
+                    .iter()
+                    .position(|chain| chain.keys.contains(victim_key));
+                if trigger_chain != victim_chain {
+                    return Some(format!(
+                        "SFZ 独占组 off_by={off_by} 的触发键 {trigger_key} 与受害键 {victim_key} \
+                         会落在不同 lane 分区（choke 失效）。补救：换用没有 lane_chains 的轨，\
+                         或换不带 off_by/group 独占组的预设；要保留 choke 必须把同组键放进同一条 lane 链。"
+                    ));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
@@ -1376,6 +1466,46 @@ pub fn embedded_preset_id(entry_name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-FIX-661 非空判据：真实 karoryfer 鼓组预制的独占组写在被
+    /// `#include` 的映射文件里。纯文本顶层 SFZ 没有 `off_by/group`，
+    /// 必须经 include 展开才检出触发键 42 / 受害键 56 的 off_by=10 组。
+    #[test]
+    fn t661_choke_conflict_is_detected_from_real_preset_includes() {
+        let sfz = "assets/samples/karoryfer-big-rusty-drums/Programs/01-full.sfz";
+        let path = resolved_sfz_path(sfz).expect("预制 SFZ 路径必须可定位");
+        // 红对照：纯文本 `parse_text` 顶层文件（忽略 #include）看不到任何独占组，
+        // 证明早先用纯文本判据的套用期检查是空转的。
+        let top_text = std::fs::read_to_string(&path).expect("读 SFZ 文本");
+        let plain = yeban_sfz::parse_text(&top_text, &yeban_sfz::ParseLimits::default())
+            .expect("顶层文本可解析");
+        assert!(
+            plain.regions().iter().all(|region| region.off_by == 0),
+            "顶层 SFZ 本不含 off_by/group —— 纯文本判据会漏报，这是红对照"
+        );
+        let groups = crate::domain::sfz::choke_group_keys(&path).expect("include 展开解析必须成功");
+        assert!(
+            groups.iter().any(|(off_by, trigger, victim)| {
+                *off_by == 10 && trigger.contains(&42) && victim.contains(&56)
+            }),
+            "必须经 #include 展开检出 off_by=10 的 42→56 独占组，实测 {groups:?}"
+        );
+        let chain = |keys: Vec<u8>, name: &str| LaneChainDef {
+            keys,
+            name: name.to_owned(),
+            devices: Vec::new(),
+            pan: None,
+            gain_db: None,
+        };
+        let reason =
+            choke_lane_conflict(sfz, &[chain(vec![42], "hats"), chain(vec![56], "splash")])
+                .expect("42 与 56 落不同 lane 链 ⇒ 必须检出冲突");
+        assert!(reason.contains("off_by=10"), "{reason}");
+        assert!(
+            choke_lane_conflict(sfz, &[]).is_none(),
+            "无 lane_chains 的轨天然不冲突"
+        );
+    }
 
     /// 判据（T-FIX-415）：捕获链的旧设备身份按「身份集合」认，而不是拿
     /// **当前下标**重算 —— 用户在链前手工插一台设备后，再应用同一份预制
