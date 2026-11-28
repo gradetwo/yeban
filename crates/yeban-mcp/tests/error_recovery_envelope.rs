@@ -889,6 +889,60 @@ fn invalid_bpm_next_step_replaces_the_out_of_range_value() {
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
 
+/// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 1）：缺 `bars` 的修正模板不得填 0。
+/// 旧行为把 integer placeholder `0` 塞进 nextStep，原样重放被 `OUT_OF_RANGE`
+///（`bars` 合法范围 1..=64，见 `domain::section_build::MAX_BARS`）拒绝。
+#[test]
+fn missing_bars_gets_legal_template_and_replays() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({"sectionName": "Audit", "stylePreset": "pop"}),
+    );
+    assert_eq!(status, 400, "缺必填 bars 必须拒绝");
+    let error = outcome.expect_err("缺必填必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "missingParam");
+    assert_eq!(data["nextStep"]["tool"], "yeban_propose_section");
+    assert_eq!(
+        data["nextStep"]["arguments"]["bars"], 1,
+        "⭐ bars 模板必须填合法下界 1，不得填 0: {data}"
+    );
+    // 红对照：把 recovery.rs 的 bars 填充改回 0，本条红在 assert_next_step_runs。
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 2）：`limit` 错类型的修正模板不得填 0。
+/// 旧行为把 integer placeholder `0` 塞进 nextStep，原样重放被
+/// `INVALID_PARAMETER_RANGE`（`limit` 必须 >= 1，见 `domain::view`）拒绝。
+#[test]
+fn wrong_type_limit_gets_legal_template_and_replays() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({"limit": "3"}),
+    );
+    assert_eq!(status, 400, "类型错误必须拒绝");
+    let error = outcome.expect_err("类型错误必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "invalidParamType");
+    assert_eq!(data["received"], "string", "{data}");
+    assert_eq!(data["expected"], "integer", "{data}");
+    assert_eq!(
+        data["nextStep"]["arguments"]["limit"], 1,
+        "⭐ limit 模板必须填合法下界 1，不得填 0: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
 /// ⭐ T-FIX-1099 判据③：`createRequiresAddOps` 把批量音符展开成逐条 `add`。
 #[test]
 fn create_requires_add_ops_next_step_expands_add_notes() {
@@ -1082,4 +1136,150 @@ fn no_active_project_detail_explains_the_session_scope() {
     );
     // nextStep 仍指向 open_project（T-FIX-1099 的净化不回带坏参数）。
     assert_eq!(data["nextStep"]["tool"], "yeban_open_project", "{data}");
+}
+
+/// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 3）：缺 `trackId` 时不得补无宏的轨。
+/// 旧行为取工程第一条轨（filled 样本里是 0 个宏的 Master 轨），原样重放被
+/// `INDEX_OUT_OF_BOUNDS` 拒绝；修正模板必须取一条带宏的轨。
+#[test]
+fn missing_track_id_for_set_macro_gets_macro_track_and_replays() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let macro_track = macro_track_id(&dispatcher);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_set_macro",
+        json!({"macroIndex": 0, "value": 0.5}),
+    );
+    assert_eq!(status, 400, "缺必填 trackId 必须拒绝");
+    let error = outcome.expect_err("缺必填必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "missingParam");
+    assert_eq!(data["nextStep"]["tool"], "yeban_set_macro");
+    assert_eq!(
+        data["nextStep"]["arguments"]["trackId"], macro_track,
+        "⭐ trackId 模板必须是带宏的轨，不得取第一条轨: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 4）：`scale` 错类型的修正模板不得填占位符。
+/// 旧行为填 `"<replace>"`，原样重放被 `INVALID_PARAMETER_RANGE`
+///（`missingSpaceOrMode`）拒绝；修正模板填领域层自己的示例格式 `"C minor"`。
+#[test]
+fn wrong_type_scale_gets_valid_scale_and_replays() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({"sectionName": "Audit", "stylePreset": "pop", "bars": 2, "scale": 123}),
+    );
+    assert_eq!(status, 400, "类型错误必须拒绝");
+    let error = outcome.expect_err("类型错误必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "invalidParamType");
+    assert_eq!(
+        data["nextStep"]["arguments"]["scale"], "C minor",
+        "⭐ scale 模板必须填可解析的音阶，不得填占位符: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 5）：`targetLufs` 错类型的修正模板
+/// 不得填一个不可达的值。旧行为填 `0`，原样重放报 `RENDER_FAILED`
+///（`loudnessTargetMissed`：0 LUFS 对该内容不可达）；-14.0 同样够不着
+///（filled 样本实测：可达上限 -15.98 LUFS）。区间内任一固定值都可能因内容
+/// 不可达，故模板留空该键并在 action 里说明，重放只报实测读数。
+#[test]
+fn wrong_type_target_lufs_is_omitted_with_guidance_and_replays() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master",
+        // ⛔ 不要给 `frames`：4800 帧（0.1 秒）窗口在该样本上是纯静音，
+        // 带目标的渲染会因“响度无法测量”失败；全长渲染才有可测响度。
+        json!({"format": "wav", "targetLufs": "loud"}),
+    );
+    assert_eq!(status, 400, "类型错误必须拒绝");
+    let error = outcome.expect_err("类型错误必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "invalidParamType");
+    assert!(
+        data["nextStep"]["arguments"].get("targetLufs").is_none(),
+        "⭐ targetLufs 模板不得填一个可能不可达的值，应留空: {data}"
+    );
+    let action = data["nextStep"]["action"]
+        .as_str()
+        .unwrap_or_else(|| panic!("缺 action 说明: {data}"));
+    assert!(
+        action.contains("targetLufs"),
+        "⭐ action 必须点名被留空的 targetLufs: {action}"
+    );
+    assert!(
+        action.contains("[-70, 0]"),
+        "⭐ action 必须给出合法区间: {action}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// ⭐ T-FIX-1102：工程里没有带宏的轨时，`trackId` 宁可不填也不要填一个必败的值。
+/// 模板缺 `trackId`，且 nextStep.action 必须点名原因并告诉调用方手补哪条轨。
+#[test]
+fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let fresh = scratch.dir.join("fresh.yeban");
+    let created = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({"create": true, "path": fresh.display().to_string()}),
+    );
+    assert_eq!(created["status"], "success", "{created}");
+    let has_macro_track = dispatcher
+        .domain()
+        .active_project()
+        .expect("活跃工程")
+        .tracks
+        .values()
+        .any(|track| !track.macros.is_empty());
+    assert!(!has_macro_track, "新建工程应没有任何带宏的轨");
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_set_macro",
+        json!({"macroIndex": 0, "value": 0.5}),
+    );
+    assert_eq!(status, 400, "缺必填 trackId 必须拒绝");
+    let error = outcome.expect_err("缺必填必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "missingParam");
+    assert_eq!(data["nextStep"]["tool"], "yeban_set_macro");
+    assert!(
+        data["nextStep"]["arguments"].get("trackId").is_none(),
+        "⭐ 没有带宏的轨时模板不得填一个必败的 trackId: {data}"
+    );
+    let action = data["nextStep"]["action"]
+        .as_str()
+        .unwrap_or_else(|| panic!("缺 action 说明: {data}"));
+    assert!(
+        action.contains("trackId"),
+        "⭐ action 必须点名需手补的 trackId: {action}"
+    );
+    assert!(
+        action.contains('宏'),
+        "⭐ action 必须说明需要带宏的轨: {action}"
+    );
+    assert!(
+        action.contains("不要原样重放") || action.contains("不要直接重放"),
+        "⭐ action 必须明确模板不可原样重放: {action}"
+    );
 }

@@ -64,7 +64,7 @@ pub fn tool_call_error(
             let template = spec.map_or_else(Map::new, |spec| minimal_arguments(spec, None, domain));
             data.insert(
                 "nextStep".to_owned(),
-                next_step_with_arguments(tool_name.unwrap_or(""), template),
+                next_step_for_template(spec, tool_name.unwrap_or(""), template, None),
             );
         }
         ToolCallError::ArgumentsNotAnObject => {
@@ -78,7 +78,7 @@ pub fn tool_call_error(
             let template = spec.map_or_else(Map::new, |spec| minimal_arguments(spec, None, domain));
             data.insert(
                 "nextStep".to_owned(),
-                next_step_with_arguments(tool_name.unwrap_or(""), template),
+                next_step_for_template(spec, tool_name.unwrap_or(""), template, None),
             );
         }
         ToolCallError::UnknownTool { name } => {
@@ -122,9 +122,10 @@ pub fn tool_call_error(
             );
             let template =
                 spec.map_or_else(Map::new, |spec| minimal_arguments(spec, arguments, domain));
+            let dropped = (!template.contains_key(name)).then_some(name.as_str());
             data.insert(
                 "nextStep".to_owned(),
-                next_step_with_arguments(tool_name.unwrap_or(""), template),
+                next_step_for_template(spec, tool_name.unwrap_or(""), template, dropped),
             );
         }
         ToolCallError::InvalidParam { name, expected } => {
@@ -164,9 +165,10 @@ pub fn tool_call_error(
                     json!({"voiceSubdivisions": {"Bass": value}, "voiceSubdivision": value}),
                 );
             }
+            let dropped = (!template.contains_key(name)).then_some(name.as_str());
             data.insert(
                 "nextStep".to_owned(),
-                next_step_with_arguments(tool_name.unwrap_or(""), template),
+                next_step_for_template(spec, tool_name.unwrap_or(""), template, dropped),
             );
         }
         ToolCallError::ParamLengthOutOfRange { name, min, max } => {
@@ -257,7 +259,7 @@ pub fn tool_call_error(
             let template = spec.map_or_else(Map::new, |spec| {
                 minimal_arguments_without(spec, arguments, name, domain)
             });
-            let mut next = next_step_with_arguments(tool_name.unwrap_or(""), template);
+            let mut next = next_step_for_template(spec, tool_name.unwrap_or(""), template, None);
             if tool_name == Some("yeban_propose_section") && name == "seed" {
                 next["action"] = Value::from(
                     "本工具没有裸 `seed`：旋律/和声随机性分别由 `melodySeed`/`harmonySeed` 驱动，同参数+同种子可重现；已从修正参数删掉 `seed`。",
@@ -1044,6 +1046,55 @@ fn next_step_with_arguments(tool_name: &str, arguments: Map<String, Value>) -> V
     })
 }
 
+/// 请求层 nextStep：模板缺必填键时（`placeholder` 给不出可执行的值），
+/// 或被纠正的参数本身被留空时，在 action 里点名缺的键并说明原因，
+/// 而不是假装模板可直接执行。
+fn next_step_for_template(
+    spec: Option<&ToolSpec>,
+    tool_name: &str,
+    template: Map<String, Value>,
+    dropped: Option<&str>,
+) -> Value {
+    let Some(spec) = spec else {
+        return next_step_with_arguments(tool_name, template);
+    };
+    if let Some(name) = dropped {
+        return next_step_with_action(tool_name, template, omitted_param_note(spec, name));
+    }
+    match omitted_required(spec, &template) {
+        Some(note) => next_step_with_action(tool_name, template, note),
+        None => next_step_with_arguments(tool_name, template),
+    }
+}
+
+fn next_step_with_action(tool_name: &str, arguments: Map<String, Value>, action: String) -> Value {
+    json!({
+        "tool": tool_name,
+        "arguments": Value::Object(arguments),
+        "action": action,
+    })
+}
+
+/// 模板里缺失的第一个必填参数及其说明；齐全时返回 `None`。
+fn omitted_required(spec: &ToolSpec, template: &Map<String, Value>) -> Option<String> {
+    spec.required_params()
+        .into_iter()
+        .find(|param| !template.contains_key(param.name))
+        .map(|param| omitted_param_note(spec, param.name))
+}
+
+fn omitted_param_note(spec: &ToolSpec, name: &str) -> String {
+    match (spec.name, name) {
+        ("yeban_set_macro", "trackId") => "模板里没有 `trackId`：当前工程没有带宏的音轨，无法为 `yeban_set_macro` 补一个可执行的 `trackId`；请先确认目标音轨有宏再填 `trackId` 后重试；不要原样重放本次模板"
+            .to_owned(),
+        ("yeban_render_master", "targetLufs") => "模板里没有 `targetLufs`：给不出区间内且一定可达的目标值（可达性取决于内容的实测响度与真峰值上限）；本次模板可直接执行（不设目标、只报实测读数）；要设目标请在重试时补 [-70, 0] 内的数字，目标过高可能因真峰值上限够不着"
+            .to_owned(),
+        _ => format!(
+            "模板里没有 `{name}`：当前工程/状态给不出可执行的该参数值；请手补 `{name}` 后重试；不要原样重放本次模板"
+        ),
+    }
+}
+
 fn corrected_with_value(call: &ToolCall, path: Option<&str>, value: Value) -> Map<String, Value> {
     let mut arguments = call.arguments.clone();
     if let Some(path) = path {
@@ -1068,12 +1119,15 @@ fn corrected_argument(
     if let Some(param) = spec.param(name) {
         // `placeholder` 对 array 返回 `[]`；ops 必须换成可执行最小模板，
         // 否则 corrected_argument 会把 minimal_arguments 刚补好的模板又覆写回空数组。
-        let value = if spec.name == "yeban_edit_notes" && name == "ops" {
-            minimal_ops_argument()
+        if spec.name == "yeban_edit_notes" && name == "ops" {
+            template.insert(name.to_owned(), minimal_ops_argument());
+        } else if let Some(value) = placeholder(spec, param, domain) {
+            template.insert(name.to_owned(), value);
         } else {
-            placeholder(param, domain)
-        };
-        template.insert(name.to_owned(), value);
+            // 给不出可执行的值时宁可不填，也不要留一个必败的值；
+            // 模板缺必填键时由 `next_step_for_template` 在 action 里说明。
+            template.remove(name);
+        }
     }
     template
 }
@@ -1135,9 +1189,13 @@ fn minimal_arguments(
         }
     }
     for param in spec.required_params() {
-        if !template.contains_key(param.name) {
-            template.insert(param.name.to_owned(), placeholder(param, domain));
+        if !template.contains_key(param.name)
+            && let Some(value) = placeholder(spec, param, domain)
+        {
+            template.insert(param.name.to_owned(), value);
         }
+        // `placeholder` 返回 None（给不出可执行的值）时宁可不填；
+        // 缺的必填键由 `next_step_for_template` 在 action 里说明。
     }
     if spec.name == "yeban_edit_notes" && ops_is_unfilled(template.get("ops")) {
         template.insert("ops".to_owned(), minimal_ops_argument());
@@ -1145,17 +1203,33 @@ fn minimal_arguments(
     template
 }
 
-fn placeholder(param: &crate::tools::ParamSpec, domain: &Domain) -> Value {
+/// 请求层修正模板里单个缺失/错类型参数的填充值。
+///
+/// 返回 `None` 表示**给不出可执行的值**：调用方不得填一个必败的值，模板里
+/// 留空该键，并在 `nextStep.action` 里说明（见 `next_step_for_template`）。
+/// 目前有两种 `None`：`yeban_set_macro` 的 `trackId` 且工程里没有带宏的轨；
+/// `yeban_render_master` 的 `targetLufs`（区间内任一固定值都可能因内容不可达）。
+fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain) -> Option<Value> {
     if let Some(values) = param.enum_values
         && let Some(first) = values().into_iter().next()
     {
-        return Value::from(first);
+        return Some(Value::from(first));
     }
     if let Some(project) = domain.active_project() {
         match param.name {
             "trackId" => {
+                if spec.name == "yeban_set_macro" {
+                    // `set_macro` 的前置条件是目标轨至少有一个宏；取第一条轨
+                    // （旧行为）会在 filled 之外的工程上补到无宏轨，原样重放
+                    // 报 INDEX_OUT_OF_BOUNDS。没有带宏的轨时返回 None（留空）。
+                    return project
+                        .tracks
+                        .values()
+                        .find(|track| !track.macros.is_empty())
+                        .map(|track| Value::from(track.id.to_canonical_string()));
+                }
                 if let Some(track) = project.tracks.values().next() {
-                    return Value::from(track.id.to_canonical_string());
+                    return Some(Value::from(track.id.to_canonical_string()));
                 }
             }
             "clipId" => {
@@ -1164,12 +1238,12 @@ fn placeholder(param: &crate::tools::ParamSpec, domain: &Domain) -> Value {
                     .values()
                     .find_map(|track| track.clips.values().next())
                 {
-                    return Value::from(placement.id.to_canonical_string());
+                    return Some(Value::from(placement.id.to_canonical_string()));
                 }
             }
             "sceneId" => {
                 if let Some(scene) = project.scenes.values().next() {
-                    return Value::from(scene.id.to_canonical_string());
+                    return Some(Value::from(scene.id.to_canonical_string()));
                 }
             }
             _ => {}
@@ -1178,24 +1252,52 @@ fn placeholder(param: &crate::tools::ParamSpec, domain: &Domain) -> Value {
     if param.name == "proposalId"
         && let Some(proposal) = domain.open_proposals().into_iter().next()
     {
-        return Value::from(proposal.id.to_canonical_string());
+        return Some(Value::from(proposal.id.to_canonical_string()));
     }
     // `yeban_open_project.seed` 是**创建内容对象**，不是随机种子。空对象 `{}`
     // 会被领域层的形状校验拒绝（`trackCount` 不在 1..=8、`notes` 不是数组），
     // 把它写进 nextStep 等于让调用方重试一次必败。这里给一个最小合法对象。
     if param.name == "seed" && param.json_type == "object" {
-        return json!({
+        return Some(json!({
             "trackCount": 1,
             "clipName": "Seed",
             "notes": [{"pitch": 60, "durationTicks": 480}]
-        });
+        }));
     }
-    match param.json_type {
-        "boolean" => Value::Bool(false),
-        "integer" | "number" => Value::from(0),
-        "array" => json!([]),
-        "object" => json!({}),
-        _ => Value::from("<replace>"),
+    // `targetLufs`：合法区间 [-70, 0]，但区间内任一固定值都可能因内容的
+    // 实测响度/真峰值上限而不可达（-14.0 在 filled 样本上已实测够不着：
+    // 实测 -18.73 LUFS，真峰值上限只放行到 -15.98 LUFS）；给不出一定可达
+    // 的值时返回 None（留空），由 `next_step_for_template` 在 action 里说明。
+    if spec.name == "yeban_render_master" && param.name == "targetLufs" {
+        return None;
+    }
+    Some(range_aware_default(spec, param))
+}
+
+/// 有真实范围/格式的参数：模板填充值必须落在领域校验内（T-FIX-1102）。
+///
+/// 旧行为按 JSON 类型一律填 `0` / `"<replace>"`，不看范围：`bars: 0`（合法
+/// 1..=`MAX_BARS`）、`limit: 0`（`limit` 必须 >= 1）原样重放必败；
+/// `scale: "<replace>"` 不是合法音阶写法。`targetLufs` 不在这里填——见
+/// `placeholder`：区间内任一固定值都可能因内容不可达，故留空并给文字指引。
+/// 范围数字本身仍以领域层常量为准（`section_build::MAX_BARS`、
+/// `view::MAX_LIMIT`），这里只定“填哪个合法值”，不另抄一份界。
+/// 未列出的参数沿用旧的按类型缺省。
+fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Value {
+    match (spec.name, param.name) {
+        // `bars` 合法 1..=64：填下界 1。
+        ("yeban_propose_section", "bars") => Value::from(1),
+        // `limit` 合法 1..=1000（超上界会被夹紧，下界 1 是硬拒绝）：填下界 1。
+        ("yeban_query_project", "limit") => Value::from(1),
+        // `scale` 须形如 "C minor"（领域层自己的示例写法）：填该示例。
+        ("yeban_propose_section", "scale") => Value::from("C minor"),
+        _ => match param.json_type {
+            "boolean" => Value::Bool(false),
+            "integer" | "number" => Value::from(0),
+            "array" => json!([]),
+            "object" => json!({}),
+            _ => Value::from("<replace>"),
+        },
     }
 }
 
