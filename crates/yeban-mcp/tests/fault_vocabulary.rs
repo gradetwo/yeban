@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 342 | 1496 | `4104af442424ae92593fa3e2706c21b86813bfdba5f625c606e8d0b9282f745c` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 346 | 1521 | `37ddd787097fcee578aaf66e486132536afd3e8beef57bc2ead1474b32adbbe8` |
 //!
 //! ⚠ `ADR-0030`（`yeban_export_stems`）：两条新字面站点 `masterBusTrack` /
 //! `notASourceNode`（各带 `trackId` / `name` / `reason` 三个同级键）进入规范文本
@@ -250,7 +250,7 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 340] = [
+pub const GOLDEN_REASONS: [&str; 344] = [
     "araSessionLimitReached",
     "araSessionNotFound",
     "assetDecodeFailed",
@@ -674,6 +674,11 @@ pub const GOLDEN_REASONS: [&str; 340] = [
     "unknownSample",
     // ⭐ 批量合入 batch1（T-FIX-1424）：resize 时长为 0。
     "zeroPlacementDuration",
+    // ⭐ 批量合入 batch3/4：占位符拒绝、后槽位通道条参数、SFZ 独占组冲突、空参数值。
+    "ignoredStripParams",
+    "laneChokeConflict",
+    "parameterMustBeNonEmpty",
+    "placeholderArgument",
 ];
 
 /// 本平台（64 位 `usize`）**不可达**的 `reason`，逐条给机械理由。
@@ -1852,7 +1857,7 @@ struct ReasonArgumentNameUse {
 /// 生产区实测 **9 处**（2026-10-25 #340 开工 3 处；2026-11-14 B2 加第 4 处；
 /// 2026-11-24 T-FIX-249 加第 5 处；T-FIX-885 在活尖端 `6a3375f2` 再加 `recovery.rs`
 /// 的 3 处读取与 `domain/notes.rs` 的 1 处字段名清单）：它们都不是故障数据的 reason 值。
-const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
+const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
     ReasonArgumentNameUse {
         file: "output_schema.rs",
         marker: "\"required\": [\"trackId\", \"binding\", \"sample\", \"reason\", \"detail\"]",
@@ -1892,7 +1897,7 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
     ReasonArgumentNameUse {
         file: "recovery.rs",
         marker: "let reason = data.get(\"reason\")",
-        occurrences: 1,
+        occurrences: 2,
         why: "`infer_path` 读取已构造失败数据的 reason 以推断字段路径；输入是调用方\
               或 `enrich_error` 已写入的值，不是本层新词。",
     },
@@ -1905,7 +1910,7 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
     ReasonArgumentNameUse {
         file: "recovery.rs",
         marker: "if data.get(\"reason\")",
-        occurrences: 1,
+        occurrences: 2,
         why: "`next_step_for_domain` 按 `opsValidationFailed` 选择重试模板；读取键名。",
     },
     // ⭐ T-FIX-885：`notes.rs` 的字段名校验数组。
@@ -1914,6 +1919,12 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
         marker: "for key in [\"reason\"",
         occurrences: 1,
         why: "`unknown*Field` 的字段名清单把 `reason` 作为被校验的键名，不产出值。",
+    },
+    ReasonArgumentNameUse {
+        file: "domain/mod.rs",
+        marker: "\"parameter\": \"reason\"",
+        occurrences: 1,
+        why: "T-FIX-1104：空 reason 拒绝的载荷用 `parameter` 点名被拒的**参数名** `reason`；它是参数身份，不是 `data.reason` 的值。",
     },
 ];
 
@@ -2038,7 +2049,7 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
 // `duplicateNoteInBatch` / `emptyNoteBatch`）⇒ 黄金表 325 → **330**。
 // 实测：字面 362 ＋ 可解析 `let` 2 ＋ 运行时 14 ＋ 传播 4 ＝ 键站点 **382**；
 // 总出现 **393** ＝ 382 ＋ 参数名 9 ＋ 未分类登记 2。
-const REASON_OCCURRENCES_TOTAL: usize = 404;
+const REASON_OCCURRENCES_TOTAL: usize = 411;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2051,12 +2062,12 @@ const REASON_OCCURRENCES_TOTAL: usize = 404;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 393;
-const REASON_LITERAL_SITES_TOTAL: usize = 373;
+const REASON_KEY_SITES_TOTAL: usize = 397;
+const REASON_LITERAL_SITES_TOTAL: usize = 377;
 const REASON_RESOLVED_SITES_TOTAL: usize = 2;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 14;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
-const REASON_ARGUMENT_NAME_TOTAL: usize = 9;
+const REASON_ARGUMENT_NAME_TOTAL: usize = 12;
 
 /// 把"看不见的站点"折成失败字符串：未登记的 `Dynamic` / `ArgumentName` /
 /// 任何 `Unclassified` **都点名 file:line**；陈旧的登记项同样变红。
@@ -2223,7 +2234,7 @@ fn unexplained_reason_sites(occurrences: &[ReasonOccurrence]) -> Vec<String> {
 /// 实测**有 7 条 distinct / 9 次出现**的 reason 值落在 `[A-Za-z0-9_]` **之外**，
 /// 故逐条登记并给理由（见下）。
 /// ⭐ 教训：这种「今天为空／全部如何如何」的自述**会随代码演进而变成假话**，而它读起来像保证。
-const EXEMPT_REJECTED_REASONS: [(&str, &str); 7] = [
+const EXEMPT_REJECTED_REASONS: [(&str, &str); 8] = [
     // ⚠ **实测是 7 条 distinct / 9 次出现**（`织体过密` 出现 2 次、`T-FIX-725 fixture`
     // 出现 2 次）—— 逐条带理由
     // （读数是判据自己 `eprintln!` 报出来的，⛔ 不是我猜的）。
@@ -2257,14 +2268,17 @@ const EXEMPT_REJECTED_REASONS: [(&str, &str); 7] = [
          落在字符集之外。⛔ 不是词表的词，但它已在**摘要面**里。",
     ),
     (
-        "低于 BS.1770 的绝对门限 Γa 的读数不可达; 高于 0 LUFS 在 PCM 里不可达",
-        "`domain/render.rs` 里一条**诊断人话**：带 `;` 与空格 ⇒ 落在字符集之外。\
-         ⛔ 不是词表的词，但它已在**摘要面**里。",
-    ),
-    (
         "T-FIX-725 fixture",
         "T-FIX-725 的**测试夹具值**（`domain/mod.rs` 测试区）：故意构造一个字符集外的\
          reason，用来证明过滤路径确实拒掉它；不是生产词表的词。",
+    ),
+    (
+        "",
+        "**测试夹具**里 `yeban_reject_proposal` 的空 `reason` **入参**（`domain/mod.rs` 的测试区）：T-FIX-1104 判据故意送空串验证响亮拒绝，不是生产词表的词。",
+    ),
+    (
+        "  \t\n  ",
+        "同上的纯空白 `reason` 测试入参（`domain/mod.rs` 的测试区）：故意构造字符集外的值验证拒绝，不是生产词表的词。",
     ),
 ];
 
@@ -2419,7 +2433,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 340] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 344] = [
     ("araSessionLimitReached", &["current", "limit", "reason"]),
     ("araSessionNotFound", &["loadedSessionIds", "reason"]),
     (
@@ -3670,6 +3684,32 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 340] = [
         ],
     ),
     ("zeroPlacementDuration", &["reason", "field", "value"]),
+    (
+        "ignoredStripParams",
+        &[
+            "reason",
+            "trackId",
+            "deviceId",
+            "slotIndex",
+            "ignoredParams",
+            "acceptedSlot",
+            "acceptedDevice",
+            "acceptedDeviceId",
+            "nextStep",
+        ],
+    ),
+    (
+        "laneChokeConflict",
+        &["reason", "presetId", "trackId", "detail", "hint"],
+    ),
+    (
+        "parameterMustBeNonEmpty",
+        &["reason", "parameter", "expected"],
+    ),
+    (
+        "placeholderArgument",
+        &["reason", "field", "placeholder", "hint"],
+    ),
 ];
 
 /// **非标识符形状**的 `reason` 值（成功路径上的说明性字段），3 条。
@@ -4139,12 +4179,12 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// 新摘要 `27e8fb1de65c930a411e68c202ebada5a84b9b04b67584ee3aca96b11e17e8cb`
 /// 由临时取数判据报出后照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "4104af442424ae92593fa3e2706c21b86813bfdba5f625c606e8d0b9282f745c";
+    "37ddd787097fcee578aaf66e486132536afd3e8beef57bc2ead1474b32adbbe8";
 
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 342;
+pub const REASON_SURFACE_REASONS: usize = 346;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1496;
+pub const REASON_SURFACE_LINES: usize = 1521;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
