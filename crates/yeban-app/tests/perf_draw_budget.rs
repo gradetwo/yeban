@@ -294,7 +294,19 @@ const RUNTIME_VELOCITY_BARS: usize = 229;
 /// ③a：**不动**（仍是 108）—— 新写入点住在 `apply_scroll_view`（与其它五个
 /// 音符数组同住滚动快路径），而 ③a 只数 `apply_view` 函数体里的 `ui.set_*`。
 /// 三处文档读数同步统一为 108 / 75。
-const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 75;
+///
+/// ## 75 → 7 / 109 → 108 的收紧（T-FIX-1019，2026-11-28）
+///
+/// `apply_view` 的 60 个稳定数组改为写前逐行 diff：只有内容真变才换
+/// `VecModel`。同一 `view`/`scroll` 连注两次的运行时实测从 **75** 降到 **7**，
+/// 换实例的正好是随滚动变化的七个音符数组（`note-ulids` / `-velocities` /
+/// `-positions` / `-widths` / `-ys` / `-selected` / `-has-micro-timing`）；
+/// 判据同时钉住这份名单，防止"稳定数组重写 + 滚动数组漏写"仍凑满 7。
+/// ③a：**109 → 108** —— `MainWindow.notes` 是活树零消费者的死注入（连同
+/// `.slint` 属性/透传与 UI-only 回调一并删除），`apply_view` 体少一个写点。
+/// `write_sites` 同时改为按"属性名 + 左括号"统计闭包里的 `ui.set_*`，否则
+/// 60 个数组写点搬进 `write_*_if_changed` 后会被漏数成 73。
+const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 /// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **108**；
 /// T-FIX-675：新写入点住在 `apply_scroll_view`，③a 只数 `apply_view` 体 ⇒ 不动）。
 ///
@@ -593,8 +605,9 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 75;
 // ⭐ T-FIX-754：108 → 109。`ui.set_count_in_bars` 是预备拍菜单档位的唯一注入点
 // （`ViewState::count_in_bars`，随重投影回填）；⛔ 不像 60Hz 心跳那样每帧跑。
 // ⭐ T-FIX-675：滚动快路径又多一处 `note-has-micro-timing`（音符六连），现 18 处；
-// 该写入点不住 `apply_view` 体，预算仍是 109。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 109;
+// 该写入点不住 `apply_view` 体，当时预算仍是 109。
+// ⭐ T-FIX-1019：删掉零消费者 `MainWindow.notes` 的死注入 ⇒ 109 → 108。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 108;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {
@@ -736,9 +749,6 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
     // 路径上新建模型实例 ⇒ 必须计入，否则预算漏数。
     push!("note-has-micro-timing", get_note_has_micro_timing);
     // ⭐ T-ISS-MWW4H9E9 补账：卷帘音符模型也在 `apply_view` 每帧路径上
-    // （`ModelRc::new(VecModel::from(view_to_notes(view)))`，每次新建模型实例）
-    // ⇒ 必须计入，否则预算漏数。
-    push!("notes", get_notes);
     push!("track-colors", get_track_colors);
     push!("track-color-labels", get_track_color_labels);
     push!(
@@ -784,8 +794,18 @@ fn function_body<'a>(source: &'a str, signature: &str) -> &'a str {
 
 /// 数一个函数体里的**属性写入点**（`ui.set_*(...)`）。注释行不计。
 fn write_sites(body: &str) -> usize {
-    body.lines()
-        .filter(|line| line.trim_start().starts_with("ui.set_"))
+    // T-FIX-1019：数组写点改成 `write_*_if_changed` 后，`ui.set_*` 落在闭包里，
+    // 不再顶格。按“属性名 + 实参左括号”统计所有真实写点（注释里的 `ui.set_*` 不算），
+    // 避免把 60 个数组写入点漏掉。
+    body.match_indices("ui.set_")
+        .filter(|(index, _)| {
+            let rest = &body[index + "ui.set_".len()..];
+            let Some(open) = rest.find('(') else {
+                return false;
+            };
+            let name = &rest[..open];
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
         .count()
 }
 
@@ -906,6 +926,51 @@ fn roll_primitives_at_runtime_are_pinned_by_the_viewport() {
     );
 }
 
+/// **T-FIX-1019 死属性判据**：`MainWindow.notes` / `UnifiedLowerDock.notes` 在活树
+/// 没有任何消费者。移掉注入之后，属性、透传、结构体与 UI-only 回调都必须一起消失；
+/// 只删 `set_notes` 而留下属性/透传就是留下死属性（本判据在改前会红）。
+#[test]
+fn dead_notes_injection_is_absent_from_host_and_slint() {
+    let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let app = std::fs::read_to_string(ui_dir.join("app.slint")).expect("读 app.slint");
+    let lower =
+        std::fs::read_to_string(ui_dir.join("lower_dock.slint")).expect("读 lower_dock.slint");
+    let tokens = std::fs::read_to_string(ui_dir.join("tokens.slint")).expect("读 tokens.slint");
+    let host = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+    )
+    .expect("读 host.rs");
+
+    for (whose, source) in [("app.slint", &app), ("lower_dock.slint", &lower)] {
+        assert!(
+            !source.contains("> notes: [") && !source.contains("> notes: []"),
+            "{whose} 仍有 MainWindow/UnifiedLowerDock 的 notes 属性：{}",
+            source
+                .lines()
+                .find(|line| line.contains("> notes:"))
+                .unwrap_or("")
+        );
+        assert!(
+            !source.contains("PianoRollNote"),
+            "{whose} 仍引用已删除的 PianoRollNote"
+        );
+    }
+    assert!(
+        !tokens.contains("struct PianoRollNote"),
+        "tokens.slint 仍定义无人消费的 PianoRollNote"
+    );
+    assert!(
+        !app.contains("notes: root.notes;"),
+        "app.slint 仍把 root.notes 透传给下坞"
+    );
+    for symbol in ["set_notes(", "get_notes(", "view_to_notes", "PianoRollNote"] {
+        assert!(
+            !host.contains(symbol),
+            "host.rs 仍引用已删除的 notes 注入/类型：{symbol}"
+        );
+    }
+}
+
 /// **断言 ③**：每帧注入的"重建"量不得增长（源码写入点 + 运行期模型实例）。
 ///
 /// ⚠ 本判据曾在 Aether UI 迁移（`a8533bd0` / `1bd20285`）中被掏成只断言字符串包含
@@ -965,4 +1030,22 @@ fn per_frame_injection_does_not_grow() {
          少了就说明卷帘不会跟着滚动重画",
         rewrites.len()
     );
+    // T-FIX-1019：预算收到 7 之后，还要钉住“换实例的正好是这七个滚动数组”。
+    // 否则一个稳定数组被重写、同时一个滚动数组漏写，计数仍是 7 也能蒙混过关。
+    const SCROLL_ARRAYS: [&str; 7] = [
+        "note-ulids",
+        "note-velocities",
+        "note-positions",
+        "note-widths",
+        "note-ys",
+        "note-selected",
+        "note-has-micro-timing",
+    ];
+    for name in &rewrites {
+        assert!(
+            SCROLL_ARRAYS.contains(name),
+            "稳定数组 {name} 在同一个 view/scroll 的第二次注入里被换了模型实例；\
+             应走写前 diff。本次换实例清单：{rewrites:?}"
+        );
+    }
 }

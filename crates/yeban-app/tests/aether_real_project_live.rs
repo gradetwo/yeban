@@ -315,7 +315,11 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         view.tracks.len(),
         "导入: tracks"
     );
-    assert_eq!(ui.get_notes().row_count(), view.notes.len(), "导入: notes");
+    assert_eq!(
+        ui.get_note_ulids().row_count(),
+        view.notes.len(),
+        "导入: notes"
+    );
     assert_eq!(
         ui.get_track_mutes().row_count(),
         view.tracks.len(),
@@ -327,7 +331,7 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         view.clips.len(),
         view.notes.len(),
         ui.get_tracks().row_count(),
-        ui.get_notes().row_count()
+        ui.get_note_ulids().row_count()
     );
 
     // ①a 片段块：身份 = 摆放身份，宽度 = 真实时值 / 当前缩放（报告反馈②）。
@@ -501,18 +505,18 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
 
     // ⑤ 编辑 - 新建音符：piano-note-create 必须提交 Op::AddNote 并重投影 UI。
     let notes_before = midi_note_count(&undo.try_project().unwrap());
-    let ui_notes_before = ui.get_notes().row_count();
+    let ui_notes_before = ui.get_note_ulids().row_count();
     ui.invoke_piano_note_create(3, 8);
     let notes_after = midi_note_count(&undo.try_project().unwrap());
     assert_eq!(notes_after, notes_before + 1, "新建音符必须改工程");
     assert_eq!(
-        ui.get_notes().row_count(),
+        ui.get_note_ulids().row_count(),
         ui_notes_before + 1,
         "重投影后 UI 的 notes 数组必须跟上工程"
     );
     eprintln!(
         "[edit/note] project {notes_before} -> {notes_after}, ui {ui_notes_before} -> {}",
-        ui.get_notes().row_count()
+        ui.get_note_ulids().row_count()
     );
 
     // ⑥ [Q2] 轨道重排：`track-reorder-step` 必须提交 `Op::MoveTrack`。

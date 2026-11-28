@@ -467,6 +467,41 @@ fn install_window_height_signal(ui: &MainWindow) {
     WINDOW_H_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
 }
 
+/// `TimelineBlockData` 内嵌 `waveform_peaks: ModelRc<f32>`，`ModelRc` 的
+/// `PartialEq` 比较的是模型身份而不是峰值内容。每轮 `view_to_timeline_blocks`
+/// 都会新建这个内嵌模型，所以必须逐字段（含峰值）比较，不能直接拿整条
+/// `TimelineBlockData` 做 `==`。
+fn timeline_blocks_equal(current: &ModelRc<TimelineBlockData>, next: &[TimelineBlockData]) -> bool {
+    use slint::Model as _;
+    if current.row_count() != next.len() {
+        return false;
+    }
+    (0..next.len()).all(|i| {
+        let Some(a) = current.row_data(i) else {
+            return false;
+        };
+        let Some(b) = next.get(i) else {
+            return false;
+        };
+        a.track_id == b.track_id
+            && a.clip_ulid == b.clip_ulid
+            && a.label == b.label
+            && a.start_px == b.start_px
+            && a.width_px == b.width_px
+            && a.is_audio == b.is_audio
+            && a.gain_label == b.gain_label
+            && a.color == b.color
+            && a.base_color == b.base_color
+            && a.text_color == b.text_color
+            && a.guide_color == b.guide_color
+            && a.marker_color == b.marker_color
+            && a.note_count == b.note_count
+            && a.waveform_peaks.row_count() == b.waveform_peaks.row_count()
+            && (0..b.waveform_peaks.row_count())
+                .all(|j| a.waveform_peaks.row_data(j) == b.waveform_peaks.row_data(j))
+    })
+}
+
 /// 当前 `tracks` 模型与候选行逐行相等（`apply_view` 的重注守卫，T-FIX-232）。
 ///
 /// `TrackData` 是 Slint 生成的结构体（`#[derive(PartialEq)]`，见 `tokens.slint:1354`），
@@ -477,6 +512,64 @@ fn tracks_model_equal(ui: &MainWindow, next: &[crate::ui::TrackData]) -> bool {
         return false;
     }
     (0..next.len()).all(|i| current.row_data(i).as_ref() == next.get(i))
+}
+
+/// T-FIX-1019：写前逐行 diff。`apply_view` 的稳定数组只有在内容真变时才换
+/// `VecModel`；同一次投影重复注入（滚动 / 选轨 / 撤销后无变化）不再让 Slint
+/// Repeater 整批重建。随滚动变化的七个音符数组**不走这里**，保持每轮注入。
+fn model_content_equal<T: PartialEq + Clone + 'static>(current: &ModelRc<T>, next: &[T]) -> bool {
+    if current.row_count() != next.len() {
+        return false;
+    }
+    (0..next.len()).all(|i| current.row_data(i).as_ref() == next.get(i))
+}
+
+/// 内容有变化才写；候选切片不相等时才分配新的 `VecModel` ⇒ 稳态重投影
+/// 既不新建模型实例，也不做无意义的整表堆分配。
+fn write_slice_if_changed<T: PartialEq + Clone + 'static>(
+    current: ModelRc<T>,
+    next: &[T],
+    write: impl FnOnce(ModelRc<T>),
+) {
+    if !model_content_equal(&current, next) {
+        write(ModelRc::new(VecModel::from(next.to_vec())));
+    }
+}
+
+fn write_strings_if_changed(
+    current: ModelRc<SharedString>,
+    next: &[String],
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    let changed = current.row_count() != next.len()
+        || (0..next.len()).any(|i| current.row_data(i).as_deref() != Some(next[i].as_str()));
+    if changed {
+        write(strings(next));
+    }
+}
+
+fn write_strs_if_changed(
+    current: ModelRc<SharedString>,
+    next: &[&str],
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    let changed = current.row_count() != next.len()
+        || (0..next.len()).any(|i| current.row_data(i).as_deref() != Some(next[i]));
+    if changed {
+        write(static_strings(next));
+    }
+}
+
+fn write_colors_if_changed(
+    current: ModelRc<slint::Color>,
+    next: &[RgbColor],
+    write: impl FnOnce(ModelRc<slint::Color>),
+) {
+    let changed = current.row_count() != next.len()
+        || (0..next.len()).any(|i| current.row_data(i) != Some(to_color(next[i])));
+    if changed {
+        write(colors(next));
+    }
 }
 
 /// 卷帘当前纵向音高窗口（**唯一**口径）。
@@ -529,79 +622,166 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_timecode_ticks_bar(
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_bar()).unwrap_or(0)),
     );
-    ui.set_track_names(strings(&view.track_names()));
+    write_strings_if_changed(ui.get_track_names(), &view.track_names(), |model| {
+        ui.set_track_names(model)
+    });
     // ⭐ [PATCH UI-TRACK-KINDS-01]：轨道类型（`ViewState::track_kinds()`）与
     // `track-names` 同索引集、同一次注入 ⇒ 换工程后包头类型色带 / 徽标与名字一起更新，
     // 不会留下一份过期的类型副本。⛔ 界面不按下标猜类型、⛔ 宿主不另造类型枚举。
-    ui.set_track_kinds(static_strings(&view.track_kinds()));
+    write_strs_if_changed(ui.get_track_kinds(), &view.track_kinds(), |model| {
+        ui.set_track_kinds(model)
+    });
     // 轨道**身份**数组：拖拽手势落在轨道头上（界面只能报下标），而每轨高度覆盖按
     // **身份**键控 ⇒ 宿主需要这一格"下标 → 身份"的查表。它与下面两行的行几何来自同一次
     // 注入，因此换工程之后两者一起更新，不会有一份过期的身份副本。
-    ui.set_track_ids(strings(&view.track_ids()));
+    write_strings_if_changed(ui.get_track_ids(), &view.track_ids(), |model| {
+        ui.set_track_ids(model)
+    });
     // 编排行几何（`y` / `height` 与它们的全部消费者）：**唯一**的一份列表在
     // `apply_row_geometry` 里 —— 拖拽手势的每一次 move 也调它，两条路因此不可能漂移。
     apply_row_geometry(ui, view);
-    ui.set_track_volumes(strings(&view.track_volumes()));
-    ui.set_track_volume_fractions(lengths(&view.track_volume_fractions()));
-    ui.set_track_pans(strings(&view.track_pans()));
-    ui.set_track_pan_values(lengths(&view.track_pan_values()));
-    ui.set_track_mutes(booleans(&view.track_mutes()));
-    ui.set_track_solos(booleans(&view.track_solos()));
+    write_strings_if_changed(ui.get_track_volumes(), &view.track_volumes(), |model| {
+        ui.set_track_volumes(model)
+    });
+    write_slice_if_changed(
+        ui.get_track_volume_fractions(),
+        &view.track_volume_fractions(),
+        |model| ui.set_track_volume_fractions(model),
+    );
+    write_strings_if_changed(ui.get_track_pans(), &view.track_pans(), |model| {
+        ui.set_track_pans(model)
+    });
+    write_slice_if_changed(
+        ui.get_track_pan_values(),
+        &view.track_pan_values(),
+        |model| ui.set_track_pan_values(model),
+    );
+    write_slice_if_changed(ui.get_track_mutes(), &view.track_mutes(), |model| {
+        ui.set_track_mutes(model)
+    });
+    write_slice_if_changed(ui.get_track_solos(), &view.track_solos(), |model| {
+        ui.set_track_solos(model)
+    });
     // ⭐ `#82`：SFZ 采样器绑定的**只读**注入面（`TrackV3::sampler` 的路径原文，
     // `None` ⇒ `""`）。写方向是两条 `mixer-sampler-*` 回调（`wire_mixer_sampler`）。
-    ui.set_track_sampler_paths(strings(&view.track_sampler_paths()));
+    write_strings_if_changed(
+        ui.get_track_sampler_paths(),
+        &view.track_sampler_paths(),
+        |model| ui.set_track_sampler_paths(model),
+    );
     // ⭐ 阶段 2：八度覆盖步进的读数（自动位 + 半音值）与装载后显示读数
     // （键位范围 + 移位徽标种类/量）。写方向是 `mixer-sampler-octave-step` 回调。
     // 五个数组与五处写入点分别计入两项帧预算（见 `tests/perf_draw_budget.rs`）。
-    ui.set_track_sampler_octave_auto(booleans(&view.track_sampler_octave_auto()));
-    ui.set_track_sampler_octave_values(integers(&view.track_sampler_octave_values()));
-    ui.set_track_sampler_key_ranges(strings(&view.track_sampler_key_ranges()));
-    ui.set_track_sampler_shift_kinds(integers(&view.track_sampler_shift_kinds()));
-    ui.set_track_sampler_shift_amounts(strings(&view.track_sampler_shift_amounts()));
-    ui.set_scene_names(strings(&view.scene_names()));
+    write_slice_if_changed(
+        ui.get_track_sampler_octave_auto(),
+        &view.track_sampler_octave_auto(),
+        |model| ui.set_track_sampler_octave_auto(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sampler_octave_values(),
+        &view.track_sampler_octave_values(),
+        |model| ui.set_track_sampler_octave_values(model),
+    );
+    write_strings_if_changed(
+        ui.get_track_sampler_key_ranges(),
+        &view.track_sampler_key_ranges(),
+        |model| ui.set_track_sampler_key_ranges(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sampler_shift_kinds(),
+        &view.track_sampler_shift_kinds(),
+        |model| ui.set_track_sampler_shift_kinds(model),
+    );
+    write_strings_if_changed(
+        ui.get_track_sampler_shift_amounts(),
+        &view.track_sampler_shift_amounts(),
+        |model| ui.set_track_sampler_shift_amounts(model),
+    );
+    write_strings_if_changed(ui.get_scene_names(), &view.scene_names(), |model| {
+        ui.set_scene_names(model)
+    });
     // 场景色标：解析 / 回退在投影层（`bridge::track_color_or_default` 唯一实现），
     // 这里只转成 Slint 的 `Color` 并把规范化文本一起下发（标签源）。
-    ui.set_scene_colors(colors(&view.scene_colors()));
-    ui.set_scene_color_labels(strings(&view.scene_color_labels()));
+    write_colors_if_changed(ui.get_scene_colors(), &view.scene_colors(), |model| {
+        ui.set_scene_colors(model)
+    });
+    write_strings_if_changed(
+        ui.get_scene_color_labels(),
+        &view.scene_color_labels(),
+        |model| ui.set_scene_color_labels(model),
+    );
     // ⭐ 任务单 `#283`：**当前场景**的唯一注入点（完整重投影 ⇒ 回到投影的读数；
     // 场景按钮点击走同一个写者 [`apply_current_scene`]，⛔ 不各写一份）。
     apply_current_scene(ui, view.current_scene.as_ref());
-    ui.set_section_names(strings(&view.section_names()));
+    write_strings_if_changed(ui.get_section_names(), &view.section_names(), |model| {
+        ui.set_section_names(model)
+    });
     // 段落色标：解析 / 回退在投影层（`bridge::track_color_or_default` 唯一实现），
     // 这里只转成 Slint 的 `Color` 并把规范化文本一起下发（标签源）。
-    ui.set_section_colors(colors(&view.section_colors()));
-    ui.set_section_color_labels(strings(&view.section_color_labels()));
-    ui.set_clip_ulids(strings(&view.clip_ulids()));
+    write_colors_if_changed(ui.get_section_colors(), &view.section_colors(), |model| {
+        ui.set_section_colors(model)
+    });
+    write_strings_if_changed(
+        ui.get_section_color_labels(),
+        &view.section_color_labels(),
+        |model| ui.set_section_color_labels(model),
+    );
+    write_strings_if_changed(ui.get_clip_ulids(), &view.clip_ulids(), |model| {
+        ui.set_clip_ulids(model)
+    });
     // ⭐ 框选标志（line/blank-drag-selection）：与 `clip-ulids` 同序同长，按界面上
     // 的选区集 `selected-clip-ulids` 现算（选区是界面态、⛔ 不在 `ViewState` 里）。
     // 与音符面 `flags_for_ids` 同一条口径：每次重注入都重算，只在点击时设 ⇒
     // 滚动 / 撤销重注入后必然与新可见集错位。这一个数组与这一处写入点分别计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET` 与 `APPLY_VIEW_WRITE_SITE_BUDGET`
     // （见 `tests/perf_draw_budget.rs` 的读数与注释）。
-    ui.set_clip_selected_flags(booleans(&crate::input::flags_for_ids(
-        &ui.get_selected_clip_ulids()
-            .iter()
-            .map(|id| id.to_string())
-            .collect::<Vec<_>>(),
-        &view.clip_ulids(),
-    )));
-    ui.set_clip_labels(strings(&view.clip_labels()));
+    let selected_clip_ids: Vec<String> = ui
+        .get_selected_clip_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    write_slice_if_changed(
+        ui.get_clip_selected_flags(),
+        &crate::input::flags_for_ids(&selected_clip_ids, &view.clip_ulids()),
+        |model| ui.set_clip_selected_flags(model),
+    );
+    write_strings_if_changed(ui.get_clip_labels(), &view.clip_labels(), |model| {
+        ui.set_clip_labels(model)
+    });
     // ⭐ 每条摆放的静音态（`D-UI-16`）：`Cmd/Ctrl+M` 拨的就是这一位，界面必须**看得见**结果。
     // 唯一事实源是 `ClipPlacement::muted`（工程字段），⛔ 界面不自己记一份；与 `track-mutes`
     // / `track-solos` 同一族口径。默认全 `false` ⇒ 包头底色不变 ⇒ 基准帧逐像素不变。
     // 这一个数组与这一处写入点分别计入 `PER_FRAME_ARRAY_REWRITE_BUDGET` 与
     // `APPLY_VIEW_WRITE_SITE_BUDGET`（见 `tests/perf_draw_budget.rs` 的读数与注释）。
-    ui.set_clip_mutes(booleans(&view.clip_mutes()));
-    ui.set_clip_positions(lengths(&view.clip_positions()));
-    ui.set_clip_widths(lengths(&view.clip_widths()));
+    write_slice_if_changed(ui.get_clip_mutes(), &view.clip_mutes(), |model| {
+        ui.set_clip_mutes(model)
+    });
+    write_slice_if_changed(ui.get_clip_positions(), &view.clip_positions(), |model| {
+        ui.set_clip_positions(model)
+    });
+    write_slice_if_changed(ui.get_clip_widths(), &view.clip_widths(), |model| {
+        ui.set_clip_widths(model)
+    });
     // ⭐ 素材池（任务单 `#133`）：三个平行数组全部来自 `ViewState::asset_pool`
     // （`clip_pool` 的**唯一**投影产物，见 `bridge.rs` 的 `AssetPoolRowView`）。
     // 它们只在完整重投影（换工程 / 撤销 / 打开）时变化，但 `apply_view` 每次都会新建
     // `VecModel` ⇒ 计入 `PER_FRAME_ARRAY_REWRITE_BUDGET`（见 `tests/perf_draw_budget.rs`
     // 的读数与注释）。
-    ui.set_asset_pool_names(strings(&view.asset_pool_names()));
-    ui.set_asset_pool_kinds(strings(&view.asset_pool_kinds()));
-    ui.set_asset_pool_details(strings(&view.asset_pool_details()));
+    write_strings_if_changed(
+        ui.get_asset_pool_names(),
+        &view.asset_pool_names(),
+        |model| ui.set_asset_pool_names(model),
+    );
+    write_strings_if_changed(
+        ui.get_asset_pool_kinds(),
+        &view.asset_pool_kinds(),
+        |model| ui.set_asset_pool_kinds(model),
+    );
+    write_strings_if_changed(
+        ui.get_asset_pool_details(),
+        &view.asset_pool_details(),
+        |model| ui.set_asset_pool_details(model),
+    );
     // ⭐ 左侧资源栏的条目（任务单 `#133` ＋ `D-UI-14`）：一个数组 ＋ 一个逐字理由**标量**。
     // 唯一事实源 = `crate::bridge::sidebar_category_content`（按**当前分类**取数：
     // 0 = 进程缓存的库扫描、1 = 上面的素材池投影、2 = 模型层登记的缺口）再过一道
@@ -623,14 +803,32 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // `VecModel` ⇒ 计入 `PER_FRAME_ARRAY_REWRITE_BUDGET`（见 `tests/perf_draw_budget.rs`
     // 的读数与注释）。
     ui.set_device_track_label(view.device_track_label.clone().into());
-    ui.set_device_names(strings(&view.device_names()));
-    ui.set_device_ids(strings(&view.device_ids()));
-    ui.set_device_bypassed(booleans(&view.device_bypassed()));
-    ui.set_device_recognised(strings(&view.device_recognised()));
+    write_strings_if_changed(ui.get_device_names(), &view.device_names(), |model| {
+        ui.set_device_names(model)
+    });
+    write_strings_if_changed(ui.get_device_ids(), &view.device_ids(), |model| {
+        ui.set_device_ids(model)
+    });
+    write_slice_if_changed(ui.get_device_bypassed(), &view.device_bypassed(), |model| {
+        ui.set_device_bypassed(model)
+    });
+    write_strings_if_changed(
+        ui.get_device_recognised(),
+        &view.device_recognised(),
+        |model| ui.set_device_recognised(model),
+    );
     // ⭐ C2：设备链每台的真实参数曲线（EQ 频响 / 压缩传递曲线）。与 `device-names`
     // 同索引集；非 EQ/非动态设备是空串 ⇒ 卡片保留显式占位。每帧重算一次。
-    ui.set_device_curve_svgs(strings(&view.device_curve_svgs()));
-    ui.set_device_unrecognised(strings(&view.device_unrecognised()));
+    write_strings_if_changed(
+        ui.get_device_curve_svgs(),
+        &view.device_curve_svgs(),
+        |model| ui.set_device_curve_svgs(model),
+    );
+    write_strings_if_changed(
+        ui.get_device_unrecognised(),
+        &view.device_unrecognised(),
+        |model| ui.set_device_unrecognised(model),
+    );
     // ⭐ 任务单 `#180`：**主总线**设备链 —— 设备架面板的第二段（可编辑面：装 / 删）。
     // 四个平行数组同索引集（名字 / 身份 / 已识别 / 未识别）＋ 三个标量（标题 / 可用性 /
     // 逐字原因）。唯一事实源是 `ViewState::master_devices` 与同名字段；⛔ 界面不拼身份、
@@ -638,10 +836,26 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // `VecModel` ⇒ 计入 `PER_FRAME_ARRAY_REWRITE_BUDGET`（见 `tests/perf_draw_budget.rs`
     // 的读数与注释）。
     ui.set_master_device_label(view.master_device_label.clone().into());
-    ui.set_master_device_names(strings(&view.master_device_names()));
-    ui.set_master_device_ids(strings(&view.master_device_ids()));
-    ui.set_master_device_recognised(strings(&view.master_device_recognised()));
-    ui.set_master_device_unrecognised(strings(&view.master_device_unrecognised()));
+    write_strings_if_changed(
+        ui.get_master_device_names(),
+        &view.master_device_names(),
+        |model| ui.set_master_device_names(model),
+    );
+    write_strings_if_changed(
+        ui.get_master_device_ids(),
+        &view.master_device_ids(),
+        |model| ui.set_master_device_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_master_device_recognised(),
+        &view.master_device_recognised(),
+        |model| ui.set_master_device_recognised(model),
+    );
+    write_strings_if_changed(
+        ui.get_master_device_unrecognised(),
+        &view.master_device_unrecognised(),
+        |model| ui.set_master_device_unrecognised(model),
+    );
     ui.set_master_device_insert_available(view.master_device_insert_available);
     ui.set_master_device_insert_reason(view.master_device_insert_reason.clone().into());
     // ⭐ 任务单 `#181`：**主总线**设备的两个可编辑面（旁通 / EQ 低架增益）。
@@ -650,7 +864,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // `ViewState::master_devices` 与 `ViewState::master_eq_low_gain` 及其访问器；
     // 值域**只**来自效果器契约（`effect_params::recognise` 的 `spec.min/max`），
     // ⛔ 界面不造第二份表。这一个数组计入 `PER_FRAME_ARRAY_REWRITE_BUDGET`。
-    ui.set_master_device_bypassed(booleans(&view.master_device_bypassed()));
+    write_slice_if_changed(
+        ui.get_master_device_bypassed(),
+        &view.master_device_bypassed(),
+        |model| ui.set_master_device_bypassed(model),
+    );
     ui.set_master_device_eq_available(view.master_device_eq_available());
     ui.set_master_device_eq_gain_db(view.master_device_eq_gain_db());
     ui.set_master_device_eq_min_db(view.master_device_eq_min_db());
@@ -681,7 +899,9 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 路径表，手势只上报下标，路径由宿主从 `bridge::builtin_instrument` 求。
     // ⭐ `#165`：这个数组是**按样本字节过滤后**的可装清单（今天为空 ⇒ 0 个按钮）；
     // 写点没有增减（数组仍在这里换实例），预算读数见 `tests/perf_draw_budget.rs`。
-    ui.set_instrument_names(strings(&view.instrument_names));
+    write_strings_if_changed(ui.get_instrument_names(), &view.instrument_names, |model| {
+        ui.set_instrument_names(model)
+    });
     ui.set_instrument_label(view.instrument_label.clone().into());
     ui.set_instrument_install_available(view.instrument_install_available);
     ui.set_instrument_install_reason(view.instrument_install_reason.clone().into());
@@ -699,23 +919,47 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // ⛔ 不是界面里的第二份范围表。它们只在完整重投影（换工程 / 撤销 / 打开 / 一次发送
     // 手势提交之后）时变化，但 `apply_view` 每次都会新建 `VecModel` ⇒ 计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET`（见 `tests/perf_draw_budget.rs` 的读数与注释）。
-    ui.set_send_edge_ids(strings(&view.send_edge_ids()));
-    ui.set_send_destination_names(strings(&view.send_destination_names()));
-    ui.set_send_gain_labels(strings(&view.send_gain_labels()));
-    ui.set_send_gain_dbs(lengths(&view.send_gain_dbs()));
+    write_strings_if_changed(ui.get_send_edge_ids(), &view.send_edge_ids(), |model| {
+        ui.set_send_edge_ids(model)
+    });
+    write_strings_if_changed(
+        ui.get_send_destination_names(),
+        &view.send_destination_names(),
+        |model| ui.set_send_destination_names(model),
+    );
+    write_strings_if_changed(
+        ui.get_send_gain_labels(),
+        &view.send_gain_labels(),
+        |model| ui.set_send_gain_labels(model),
+    );
+    write_slice_if_changed(ui.get_send_gain_dbs(), &view.send_gain_dbs(), |model| {
+        ui.set_send_gain_dbs(model)
+    });
     ui.set_send_gain_min_db(view.send_gain_min_db());
     ui.set_send_gain_max_db(view.send_gain_max_db());
     ui.set_send_create_available(view.send_create_available);
     ui.set_send_create_reason(view.send_create_reason.clone().into());
     // ⭐ 宏面板：`ViewState::macros` 是**唯一**事实源。三个平行数组同索引集
     // （名字 / 位置 0.0..=1.0 / 位置文本）；下标就是模型 `macro_index`。
-    ui.set_macro_names(strings(&view.macro_names()));
-    ui.set_macro_values(lengths(&view.macro_values()));
-    ui.set_macro_value_labels(strings(&view.macro_value_labels()));
+    write_strings_if_changed(ui.get_macro_names(), &view.macro_names(), |model| {
+        ui.set_macro_names(model)
+    });
+    write_slice_if_changed(ui.get_macro_values(), &view.macro_values(), |model| {
+        ui.set_macro_values(model)
+    });
+    write_strings_if_changed(
+        ui.get_macro_value_labels(),
+        &view.macro_value_labels(),
+        |model| ui.set_macro_value_labels(model),
+    );
     // ⭐ 级联去向（T-FIX-88 项 1）：与上面三个数组同索引集，只读呈现
     // （写路径已存在：`Op::SetMacroMappings`，见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED`；
     // 面板映射编辑入口待后续线接线）。
-    ui.set_macro_mapping_summaries(strings(&view.macro_mapping_summaries()));
+    write_strings_if_changed(
+        ui.get_macro_mapping_summaries(),
+        &view.macro_mapping_summaries(),
+        |model| ui.set_macro_mapping_summaries(model),
+    );
     // ⭐ 轨 / 路由（任务单 `#160`）：显示轨数 ＋ 建轨 / "删除展示轨"的可用性与逐字原因
     // （主总线说明那一行兼作"没有主总线 ⇒ 不能建轨"的原因）。五个都是**标量**（不是新
     // 数组）⇒ 只增 `APPLY_VIEW_WRITE_SITE_BUDGET`，不动
@@ -725,9 +969,17 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_routing_master_label(view.master_bus_label.clone().into());
     ui.set_routing_delete_available(view.track_delete_available);
     ui.set_routing_delete_reason(view.track_delete_reason.clone().into());
-    ui.set_section_positions(lengths(&view.section_positions()));
-    ui.set_section_widths(lengths(&view.section_widths()));
-    ui.set_bar_positions(lengths(&view.bar_positions));
+    write_slice_if_changed(
+        ui.get_section_positions(),
+        &view.section_positions(),
+        |model| ui.set_section_positions(model),
+    );
+    write_slice_if_changed(ui.get_section_widths(), &view.section_widths(), |model| {
+        ui.set_section_widths(model)
+    });
+    write_slice_if_changed(ui.get_bar_positions(), &view.bar_positions, |model| {
+        ui.set_bar_positions(model)
+    });
     ui.set_beats_per_bar(i32::from(view.time_signature_numerator));
     // ⭐ T-FIX-494：**所有依赖横向偏移**的属性集中在 apply_scroll_view（标尺读数、
     // 网格密度、可见音符六连数组、滚动偏移、可见 tick 上下界）。滚动事件走的快路径
@@ -743,16 +995,46 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
             .map_or(0.0, |px| px as f32),
     );
     // 轨道色标：解析 / 回退都在投影层完成，这里只转成 Slint 的 `Color`。
-    ui.set_track_colors(colors(&view.track_colors()));
-    ui.set_track_color_labels(strings(&view.track_color_labels()));
+    write_colors_if_changed(ui.get_track_colors(), &view.track_colors(), |model| {
+        ui.set_track_colors(model)
+    });
+    write_strings_if_changed(
+        ui.get_track_color_labels(),
+        &view.track_color_labels(),
+        |model| ui.set_track_color_labels(model),
+    );
     // 自动化泳道：9 个平行数组全部来自 `automation.rs` 的投影。顶点已经是逻辑像素、
     // 数值已经是格式化文本，因此这里只做"数组搬运"——`.slint` 侧零算术。
-    ui.set_automation_lane_target_keys(strings(&view.automation_lane_target_keys()));
-    ui.set_automation_lane_track_indexes(integers(&view.automation_lane_track_indexes()));
-    ui.set_automation_lane_labels(strings(&view.automation_lane_labels()));
-    ui.set_automation_lane_axis_labels(strings(&view.automation_lane_axis_labels()));
-    ui.set_automation_lane_read_enabled(booleans(&view.automation_lane_read_enabled()));
-    ui.set_automation_lane_badges(strings(&view.automation_lane_badges()));
+    write_strings_if_changed(
+        ui.get_automation_lane_target_keys(),
+        &view.automation_lane_target_keys(),
+        |model| ui.set_automation_lane_target_keys(model),
+    );
+    write_slice_if_changed(
+        ui.get_automation_lane_track_indexes(),
+        &view.automation_lane_track_indexes(),
+        |model| ui.set_automation_lane_track_indexes(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_labels(),
+        &view.automation_lane_labels(),
+        |model| ui.set_automation_lane_labels(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_axis_labels(),
+        &view.automation_lane_axis_labels(),
+        |model| ui.set_automation_lane_axis_labels(model),
+    );
+    write_slice_if_changed(
+        ui.get_automation_lane_read_enabled(),
+        &view.automation_lane_read_enabled(),
+        |model| ui.set_automation_lane_read_enabled(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_badges(),
+        &view.automation_lane_badges(),
+        |model| ui.set_automation_lane_badges(model),
+    );
     apply_master(ui, view);
     // 电平：先重置成"与当前工程等长的静音"，再由 `apply_meters` 填真实读数（见模块文档）。
     apply_meters(ui, &silent_snapshot(view));
@@ -774,14 +1056,16 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     if !tracks_model_equal(ui, &next_tracks) {
         ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
     }
-    ui.set_timeline_blocks(ModelRc::new(VecModel::from(view_to_timeline_blocks(view))));
+    let next_blocks = view_to_timeline_blocks(view);
+    if !timeline_blocks_equal(&ui.get_timeline_blocks(), &next_blocks) {
+        ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+    }
     // 框选标志（结构面，line/blank-drag-selection）：块数组刚被整体替换 ⇒ 与它
     // 同序的 `timeline-block-selected` 必须同帧按选区集重算，⛔ 不许留上一份
     // 工程的标志配新块（写入点收在 `refresh_timeline_block_selected` 里，
     // 与 `apply_current_scene` / `inject_sidebar` 同款收拢法；数组本身计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET`，见 `tests/perf_draw_budget.rs`）。
     refresh_timeline_block_selected(ui);
-    ui.set_notes(ModelRc::new(VecModel::from(view_to_notes(view))));
 }
 
 /// ⭐ 任务单 `#283`：**当前场景**的唯一写者（Session View 的高亮 + 无障碍选中态）。
@@ -976,14 +1260,30 @@ fn scene_launch_name_from_status(status: &str) -> String {
 /// 注入无读者。
 pub fn apply_row_geometry(ui: &MainWindow, view: &ViewState) {
     // `.slint` 直接画注入值、不做 `42px + 56px * i`（`ADR-0004` S0 的前缀和）。
-    ui.set_track_ys(lengths(&view.track_ys()));
-    ui.set_track_heights(lengths(&view.track_heights()));
+    write_slice_if_changed(ui.get_track_ys(), &view.track_ys(), |model| {
+        ui.set_track_ys(model)
+    });
+    write_slice_if_changed(ui.get_track_heights(), &view.track_heights(), |model| {
+        ui.set_track_heights(model)
+    });
     // 行区滚动容器的内容高（同一份行几何派生；演示工程内容不高 ⇒ 偏移恒 0）。
     ui.set_arrangement_sheet_height(view.track_sheet_height().max(0.0));
     // 自动化带与折线：带高 = (行槽高 − 2 × 内缩) / 泳道数，顶点 y 也出自同一份行几何。
-    ui.set_automation_lane_band_ys(lengths(&view.automation_lane_band_ys()));
-    ui.set_automation_lane_band_heights(lengths(&view.automation_lane_band_heights()));
-    ui.set_automation_path_commands(strings(&view.automation_path_commands()));
+    write_slice_if_changed(
+        ui.get_automation_lane_band_ys(),
+        &view.automation_lane_band_ys(),
+        |model| ui.set_automation_lane_band_ys(model),
+    );
+    write_slice_if_changed(
+        ui.get_automation_lane_band_heights(),
+        &view.automation_lane_band_heights(),
+        |model| ui.set_automation_lane_band_heights(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_path_commands(),
+        &view.automation_path_commands(),
+        |model| ui.set_automation_path_commands(model),
+    );
 }
 
 /// 轨道高度的**会话/视图态**读入口（`ADR-0004` S1 / Q4-A）—— **唯一**的一处
@@ -9641,7 +9941,9 @@ fn sidebar_last_index(content: &crate::bridge::SidebarCategoryContent) -> usize 
 /// 空集合 ⇒ 落回 0（没有行可选）。
 fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryContent, query: &str) {
     let shown = crate::bridge::filter_sidebar_content(content, query);
-    ui.set_sidebar_items(strings(&shown.items));
+    write_strings_if_changed(ui.get_sidebar_items(), &shown.items, |model| {
+        ui.set_sidebar_items(model)
+    });
     ui.set_sidebar_empty_reason(shown.empty_reason.clone().into());
     ui.set_sidebar_item(if shown.is_empty() {
         0
@@ -9912,7 +10214,10 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
         .iter()
         .map(|block| block.clip_ulid.to_string())
         .collect();
-    ui.set_timeline_block_selected(booleans(&crate::input::flags_for_ids(&selected, &ids)));
+    let flags = crate::input::flags_for_ids(&selected, &ids);
+    write_slice_if_changed(ui.get_timeline_block_selected(), &flags, |model| {
+        ui.set_timeline_block_selected(model)
+    });
 }
 
 /// ⭐ 剪辑选区的**唯一写者**（line/blank-drag-selection）：单击与框选两条臂
@@ -33014,7 +33319,7 @@ mod pencil_op_tests {
     }
 }
 
-use crate::ui::{PianoRollNote, TimelineBlockData, TrackData};
+use crate::ui::{TimelineBlockData, TrackData};
 
 // ===========================================================================
 // 重构 UI(Aether) 的交互回调 —— 新组件树触发的回调名
@@ -33658,155 +33963,6 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
             if let Some(ui) = weak.upgrade() {
                 ui.set_toast_message(
                     format!("[卷帘] 琴键试听: {} (行 {})", pitch_name, row).into(),
-                );
-            }
-        }
-    });
-
-    ui.on_piano_note_select({
-        let weak = weak.clone();
-        move |note_id| {
-            if let Some(ui) = weak.upgrade() {
-                let notes_rc = ui.get_notes();
-                let mut notes_vec: Vec<PianoRollNote> = notes_rc.iter().collect();
-                let mut found_name = String::new();
-                let mut found_vel = 0;
-                for note in &mut notes_vec {
-                    if note.id == note_id {
-                        note.selected = true;
-                        found_name = note.pitch_name.to_string();
-                        found_vel = note.velocity;
-                    } else {
-                        note.selected = false;
-                    }
-                }
-                ui.set_notes(ModelRc::new(VecModel::from(notes_vec)));
-                if note_id >= 0 {
-                    ui.set_toast_message(
-                        format!(
-                            "[卷帘] 选中音符: {} (ID {}, 力度 {})",
-                            found_name, note_id, found_vel
-                        )
-                        .into(),
-                    );
-                } else {
-                    ui.set_toast_message("[卷帘] 清除音符选中态".into());
-                }
-            }
-        }
-    });
-
-    ui.on_piano_note_create({
-        let weak = weak.clone();
-        move |row, step| {
-            if let Some(ui) = weak.upgrade() {
-                let notes_rc = ui.get_notes();
-                let mut notes_vec: Vec<PianoRollNote> = notes_rc.iter().collect();
-                let max_id = notes_vec.iter().map(|n| n.id).max().unwrap_or(0);
-                let new_id = max_id + 1;
-                let pitch_idx = (row as usize).min(PITCH_NAMES.len() - 1);
-                let pitch_name = PITCH_NAMES[pitch_idx];
-
-                for note in &mut notes_vec {
-                    note.selected = false;
-                }
-
-                notes_vec.push(PianoRollNote {
-                    id: new_id,
-                    pitch_row: row,
-                    pitch_name: pitch_name.into(),
-                    start_step: step,
-                    step_span: 2,
-                    velocity: 100,
-                    selected: true,
-                });
-
-                ui.set_notes(ModelRc::new(VecModel::from(notes_vec)));
-                ui.set_toast_message(
-                    format!(
-                        "[卷帘] 画笔绘制音符: {} (第 {} 步, ID {})",
-                        pitch_name,
-                        step + 1,
-                        new_id
-                    )
-                    .into(),
-                );
-            }
-        }
-    });
-
-    ui.on_piano_note_split({
-        let weak = weak.clone();
-        move |note_id| {
-            if let Some(ui) = weak.upgrade() {
-                let notes_rc = ui.get_notes();
-                let mut notes_vec: Vec<PianoRollNote> = notes_rc.iter().collect();
-                let max_id = notes_vec.iter().map(|n| n.id).max().unwrap_or(0);
-                let mut new_note = None;
-
-                for note in &mut notes_vec {
-                    if note.id == note_id && note.step_span >= 2 {
-                        let original_span = note.step_span;
-                        let first_span = original_span / 2;
-                        let second_span = original_span - first_span;
-                        note.step_span = first_span;
-
-                        new_note = Some(PianoRollNote {
-                            id: max_id + 1,
-                            pitch_row: note.pitch_row,
-                            pitch_name: note.pitch_name.clone(),
-                            start_step: note.start_step + first_span,
-                            step_span: second_span,
-                            velocity: note.velocity,
-                            selected: true,
-                        });
-                        break;
-                    }
-                }
-
-                if let Some(nn) = new_note {
-                    notes_vec.push(nn);
-                    ui.set_notes(ModelRc::new(VecModel::from(notes_vec)));
-                    ui.set_toast_message(format!("[卷帘] 切分音符: ID {}", note_id).into());
-                } else {
-                    ui.set_toast_message(
-                        format!("[卷帘] 音符 ID {} 长度不足无法继续切分", note_id).into(),
-                    );
-                }
-            }
-        }
-    });
-
-    ui.on_piano_note_delete({
-        let weak = weak.clone();
-        move |note_id| {
-            if let Some(ui) = weak.upgrade() {
-                let notes_rc = ui.get_notes();
-                let before_len = notes_rc.row_count();
-                let notes_vec: Vec<PianoRollNote> =
-                    notes_rc.iter().filter(|n| n.id != note_id).collect();
-                if notes_vec.len() < before_len {
-                    ui.set_notes(ModelRc::new(VecModel::from(notes_vec)));
-                    ui.set_toast_message(format!("[卷帘] 橡皮擦除音符: ID {}", note_id).into());
-                }
-            }
-        }
-    });
-
-    ui.on_piano_note_velocity({
-        let weak = weak.clone();
-        move |note_id, new_vel| {
-            if let Some(ui) = weak.upgrade() {
-                let notes_rc = ui.get_notes();
-                let mut notes_vec: Vec<PianoRollNote> = notes_rc.iter().collect();
-                for note in &mut notes_vec {
-                    if note.id == note_id {
-                        note.velocity = new_vel.clamp(1, 127);
-                    }
-                }
-                ui.set_notes(ModelRc::new(VecModel::from(notes_vec)));
-                ui.set_toast_message(
-                    format!("[卷帘] 音符 ID {} 力度调整为: {}", note_id, new_vel).into(),
                 );
             }
         }
@@ -35309,7 +35465,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str) {
     }
 }
 
-/// 从新 UI 的卷帘音符 id(1-based, 与 `view_to_notes` 的 `id` 同源)解析工程里的音符身份。
+/// 从新 UI 的卷帘音符 id(1-based, 与卷帘投影的音符身份同源)解析工程里的音符身份。
 ///
 /// 返回 `(track_id, clip_id, note_id, previous_note)`, 供 Delete/Modify/Split 这类
 /// "自带撤销载荷"的 Op 使用; 先读活窗口/当前工程重投影(N1), ⛔ 不信过期装配快照。
@@ -36525,7 +36681,7 @@ pub fn wire_aether_actions(
             let Some(ui) = w.upgrade() else {
                 return;
             };
-            let count = ui.get_notes().iter().count();
+            let count = ui.get_note_ulids().row_count();
             let selected: Vec<bool> = (1..=count).map(|n| n as i32 == id).collect();
             let hits = selected.iter().filter(|v| **v).count();
             ui.set_note_selected(ModelRc::new(VecModel::from(selected)));
@@ -37403,27 +37559,6 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
                 // 缓存未就绪 / 字节不在资产池 / 解码失败 ⇒ 空数组 ⇒ 界面画回
                 // 「波形待分析 · 示意」的基准线（诚实降级，⛔ 不编形状）。
                 waveform_peaks: ModelRc::new(VecModel::from(waveform_peaks_for(clip))),
-            }
-        })
-        .collect()
-}
-
-fn view_to_notes(view: &ViewState) -> Vec<PianoRollNote> {
-    view.notes
-        .iter()
-        .map(|note| {
-            let pitch_row = note.row.clamp(0, 15);
-            let pitch_name = PITCH_NAMES.get(pitch_row as usize).copied().unwrap_or("C4");
-            let start_step = (note.x / 42.0).clamp(0.0, 63.0) as i32;
-            let step_span = ((note.width / 42.0).ceil() as i32).max(1);
-            PianoRollNote {
-                id: (note.index + 1) as i32,
-                pitch_row,
-                pitch_name: pitch_name.into(),
-                start_step,
-                step_span,
-                velocity: note.velocity as i32,
-                selected: false,
             }
         })
         .collect()

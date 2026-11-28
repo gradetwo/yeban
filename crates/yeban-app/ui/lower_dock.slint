@@ -1,4 +1,4 @@
-import { Theme, TrackData, PianoStepRow, PianoRollNote, Tokens, TooltipBubble } from "tokens.slint";
+import { Theme, TrackData, PianoStepRow, Tokens, TooltipBubble } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 
@@ -66,16 +66,6 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <int> selected-note-id: 1;
     in-out property <bool> scale-folded: true;
     in-out property <length> playhead-px: 0px;
-    in-out property <[PianoRollNote]> notes: [
-        { id: 1, pitch_row: 0,  pitch_name: "C5",  start_step: 0,  step_span: 2, velocity: 108, selected: true },
-        { id: 2, pitch_row: 5,  pitch_name: "G4",  start_step: 2,  step_span: 2, velocity: 92,  selected: false },
-        { id: 3, pitch_row: 9,  pitch_name: "Eb4", start_step: 4,  step_span: 3, velocity: 100, selected: false },
-        { id: 4, pitch_row: 12, pitch_name: "C4",  start_step: 7,  step_span: 1, velocity: 85,  selected: false },
-        { id: 5, pitch_row: 0,  pitch_name: "C5",  start_step: 8,  step_span: 2, velocity: 112, selected: false },
-        { id: 6, pitch_row: 2,  pitch_name: "Bb4", start_step: 10, step_span: 2, velocity: 96,  selected: false },
-        { id: 7, pitch_row: 5,  pitch_name: "G4",  start_step: 12, step_span: 2, velocity: 104, selected: false },
-        { id: 8, pitch_row: 9,  pitch_name: "Eb4", start_step: 14, step_span: 2, velocity: 90,  selected: false }
-    ];
 
     in-out property <[PianoStepRow]> piano-rows: [
         { pitch_name: "C4 (Root)", is_root: true,  step0: true,  step1: false, step2: false, step3: true,  step4: false, step5: true,  step6: false, step7: false, step8: true,  step9: false, step10: false, step11: true,  step12: false, step13: true,  step14: false, step15: false },

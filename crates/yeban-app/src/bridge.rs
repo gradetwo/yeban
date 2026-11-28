@@ -1207,9 +1207,11 @@ pub struct VisibleNotes {
     /// （`pitch_lane` 一次乘法），宿主与 `.slint` 的绘制/命中路径都只读 `ys`；要真消费
     /// `rows` 就得新增 `note-rows` 属性 ＋ `apply_view` 里多一个写入点 ⇒ 会动
     /// `tests/perf_draw_budget.rs` 的 `APPLY_VIEW_WRITE_SITE_BUDGET`（现 **108**）与
-    /// `PER_FRAME_ARRAY_REWRITE_BUDGET`（现 **75**）⇒ ⛔ 本单禁改那两个读数。
+    /// `PER_FRAME_ARRAY_REWRITE_BUDGET`（现 **7**）⇒ ⛔ 本单禁改那两个读数。
     /// （T-FIX-675：`has_micro_timing` 是本单新给的第 6 个注入 —— 它是**绘制面**
-    /// （卷帘标记），不是 `rows` 那种已有像素形态的重复事实；预算已同步改到 108 / 75。）
+    /// （卷帘标记），不是 `rows` 那种已有像素形态的重复事实；当时预算为 108 / 75。）
+    /// （T-FIX-1019：稳定数组写前 diff 后每帧换实例只剩 7 个滚动音符数组；
+    /// `notes` 死注入删除后写入点为 108。）
     ///
     /// **判据**：`crates/yeban-app/tests/roll_injection_registration.rs` 从 `host.rs`
     /// 源码**派生**"注入面恰是那 6 个名字 ＋ `rows` 不在其中"（⛔ 不读判据自己所在的文件，

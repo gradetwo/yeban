@@ -330,7 +330,7 @@ fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
     );
 
     // 17 piano-note-delete -> Op::DeleteNote(按 UI 音符 id 定位工程音符)
-    let ui_notes_before = ui.get_notes().row_count();
+    let ui_notes_before = ui.get_note_ulids().row_count();
     let before = note_ids(&undo.try_project().unwrap()).len();
     ui.invoke_piano_note_delete(1);
     let after = note_ids(&undo.try_project().unwrap()).len();
