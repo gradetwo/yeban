@@ -260,6 +260,75 @@ impl Drop for PartCleanup {
     }
 }
 
+/// 本次下载**新建**的缓存目录：失败/取消时只删仍然为空的那些。
+///
+/// 目录按“深 → 浅”记录，`remove_dir` 只接受空目录 ⇒ 已存在的非空缓存、
+/// 或本次期间被别人写入了内容的目录都不会被误删。成功改名后 `disarm`。
+struct CreatedDirCleanup {
+    dirs: Vec<PathBuf>,
+    armed: bool,
+}
+
+impl CreatedDirCleanup {
+    fn new(dirs: Vec<PathBuf>) -> Self {
+        Self { dirs, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+
+    fn remove_empty_dirs(&self) {
+        remove_empty_dirs(&self.dirs);
+    }
+}
+
+impl Drop for CreatedDirCleanup {
+    fn drop(&mut self) {
+        if self.armed {
+            self.remove_empty_dirs();
+        }
+    }
+}
+
+/// 记下 `parent` 这条路径上**尚不存在**的目录（深 → 浅，到第一个已存在项为止）。
+///
+/// 返回的每一项都是本次 `create_dir_all` 可能新建的；`create_dir_all` 失败时也用它
+/// 把已经建到一半的空目录撤掉。
+fn missing_parent_dirs(parent: &Path) -> Vec<PathBuf> {
+    let mut missing = Vec::new();
+    let mut cursor = Some(parent);
+    while let Some(dir) = cursor {
+        if dir.as_os_str().is_empty() || dir.exists() {
+            break;
+        }
+        missing.push(dir.to_path_buf());
+        cursor = dir.parent();
+    }
+    missing
+}
+
+fn remove_empty_dirs(dirs: &[PathBuf]) {
+    for dir in dirs {
+        match std::fs::remove_dir(dir) {
+            Ok(()) => {}
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound
+                        | std::io::ErrorKind::NotADirectory
+                        | std::io::ErrorKind::DirectoryNotEmpty
+                ) => {}
+            Err(error) => {
+                eprintln!(
+                    "demo-download: 清理本次新建的空目录 `{}` 失败: {error}",
+                    dir.display()
+                );
+            }
+        }
+    }
+}
+
 /// 同步下载到 `target`：临时文件 → 校验 → 改名。返回最终路径。
 ///
 /// `notify` 收到每一次 Progress；取消时返回 `Err(Cancelled)` 且**不留文件**；
@@ -289,6 +358,67 @@ where
     }
 }
 
+fn log_raw_error(context: &str, error: &dyn std::fmt::Display) {
+    eprintln!("demo-download: {context}（原始错误，仅日志）: {error}");
+}
+
+/// 把 `ureq` 的请求错误翻成人话：只给用户“哪类网络问题 + 重试/取消”，
+/// 原始 transport 串只进日志（T-FIX-1093）。
+fn request_failure(error: ureq::Error) -> (DownloadError, String) {
+    log_raw_error("请求失败", &error);
+    let kind = match &error {
+        ureq::Error::Timeout(_) => "网络请求超时",
+        ureq::Error::Io(io)
+            if matches!(
+                io.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
+            "网络请求超时"
+        }
+        ureq::Error::Io(io)
+            if matches!(
+                io.kind(),
+                std::io::ErrorKind::ConnectionRefused
+                    | std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::NotConnected
+                    | std::io::ErrorKind::HostUnreachable
+                    | std::io::ErrorKind::NetworkUnreachable
+            ) =>
+        {
+            "无法连接 demo 服务器"
+        }
+        ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => "无法连接 demo 服务器",
+        ureq::Error::StatusCode(code) => {
+            return (
+                DownloadError::Network,
+                format!("请求失败：demo 服务器返回 HTTP {code}，请稍后重试，或取消下载稍后再试。"),
+            );
+        }
+        ureq::Error::BadUri(_) => "demo 地址无效",
+        _ => "网络请求失败",
+    };
+    (
+        DownloadError::Network,
+        format!("请求失败：{kind}，请检查网络后重试，或取消下载稍后再试。"),
+    )
+}
+
+/// 读取响应体失败：区分超时与中途断流，同样不把底层 IO 串露给用户。
+fn read_failure(error: std::io::Error) -> (DownloadError, String) {
+    log_raw_error("读取响应失败", &error);
+    let message = if matches!(
+        error.kind(),
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+    ) {
+        "读取失败：网络读取超时，请检查网络后重试，或取消下载稍后再试。"
+    } else {
+        "读取失败：下载过程中网络连接中断，请重试，或取消下载稍后再试。"
+    };
+    (DownloadError::Network, message.to_owned())
+}
+
 /// `download_to` 的内层：临时文件 → 校验 → 改名。`notify` 收到每一次
 /// Progress；取消时发一次 `Cancelled` 并返回 `Err(Cancelled)`。
 fn download_to_inner<F>(
@@ -300,9 +430,19 @@ fn download_to_inner<F>(
 where
     F: FnMut(DownloadEvent),
 {
+    let mut dir_cleanup = CreatedDirCleanup::new(Vec::new());
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| (DownloadError::Io, format!("建目录失败: {error}")))?;
+        let missing = missing_parent_dirs(parent);
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            log_raw_error("建目录失败", &error);
+            remove_empty_dirs(&missing);
+            return Err((
+                DownloadError::Io,
+                "建目录失败：无法创建缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
+            ));
+        }
+        // 失败/取消时按“深 → 浅”撤掉本次新建的空目录；成功 rename 后 disarm。
+        dir_cleanup = CreatedDirCleanup::new(missing);
     }
     let part = part_path(target);
     let _ = std::fs::remove_file(&part);
@@ -313,10 +453,7 @@ where
         .timeout_per_read(Some(std::time::Duration::from_secs(30)))
         .build()
         .into();
-    let response = agent
-        .get(url)
-        .call()
-        .map_err(|error| (DownloadError::Network, format!("请求失败: {error}")))?;
+    let response = agent.get(url).call().map_err(request_failure)?;
     let total: Option<u64> = response
         .headers()
         .get("content-length")
@@ -324,8 +461,13 @@ where
         .and_then(|value| value.parse::<u64>().ok());
 
     let mut reader = response.into_body().into_reader();
-    let mut file = std::fs::File::create(&part)
-        .map_err(|error| (DownloadError::Io, format!("建临时文件失败: {error}")))?;
+    let mut file = std::fs::File::create(&part).map_err(|error| {
+        log_raw_error("建临时文件失败", &error);
+        (
+            DownloadError::Io,
+            "建临时文件失败：无法写入缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
+        )
+    })?;
     let mut received: u64 = 0;
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -335,19 +477,27 @@ where
             notify(DownloadEvent::Cancelled);
             return Err((DownloadError::Cancelled, "已取消".to_owned()));
         }
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| (DownloadError::Network, format!("读取失败: {error}")))?;
+        let read = reader.read(&mut buffer).map_err(read_failure)?;
         if read == 0 {
             break;
         }
-        file.write_all(&buffer[..read])
-            .map_err(|error| (DownloadError::Io, format!("写入失败: {error}")))?;
+        file.write_all(&buffer[..read]).map_err(|error| {
+            log_raw_error("写入失败", &error);
+            (
+                DownloadError::Io,
+                "写入失败：无法写入缓存文件，请检查磁盘空间与目录权限后重试。".to_owned(),
+            )
+        })?;
         received += read as u64;
         notify(DownloadEvent::Progress { received, total });
     }
-    file.flush()
-        .map_err(|error| (DownloadError::Io, format!("flush 失败: {error}")))?;
+    file.flush().map_err(|error| {
+        log_raw_error("flush 失败", &error);
+        (
+            DownloadError::Io,
+            "flush 失败：无法把缓存写入磁盘，请检查磁盘空间后重试。".to_owned(),
+        )
+    })?;
     drop(file);
 
     if let Some(total) = total
@@ -355,19 +505,25 @@ where
     {
         return Err((
             DownloadError::Network,
-            format!("下载不完整: {received} / {total} 字节"),
+            format!("下载不完整：收到 {received} / {total} 字节，请重试，或取消下载稍后再试。"),
         ));
     }
     if !looks_like_container(&part) {
         return Err((
             DownloadError::Corrupt,
-            "下载内容不是合法的工程容器".to_owned(),
+            "下载内容不是合法的工程容器，请重试；如果反复失败，请取消下载后重新打开演示。"
+                .to_owned(),
         ));
     }
     if let Err(error) = std::fs::rename(&part, target) {
-        return Err((DownloadError::Io, format!("改名失败: {error}")));
+        log_raw_error("改名失败", &error);
+        return Err((
+            DownloadError::Io,
+            "改名失败：无法把下载文件放到目标位置，请检查目标目录权限后重试。".to_owned(),
+        ));
     }
     part_cleanup.disarm();
+    dir_cleanup.disarm();
     notify(DownloadEvent::Finished(target.to_path_buf()));
     Ok(target.to_path_buf())
 }
@@ -405,4 +561,71 @@ pub fn cache_root() -> PathBuf {
         .or_else(|| std::env::var_os("HOME").map(|value| PathBuf::from(value).join(".cache")))
         .unwrap_or_else(std::env::temp_dir);
     base.join("yeban").join("demos")
+}
+
+#[cfg(test)]
+mod t_fix_1093_messages {
+    use super::{read_failure, request_failure};
+
+    fn assert_actionable(message: &str) {
+        assert!(
+            message.contains("重试") && message.contains("取消"),
+            "失败文案必须同时给出重试与取消指引: {message:?}"
+        );
+        for raw in ["ureq", "os error", "timed out", "Connection refused"] {
+            assert!(
+                !message.contains(raw),
+                "用户文案不得暴露原始 transport 串 {raw:?}: {message:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn request_timeout_and_connect_failures_are_readable() {
+        let (error, message) = request_failure(ureq::Error::Timeout(ureq::Timeout::PerRead));
+        assert_eq!(error, super::DownloadError::Network);
+        assert!(message.contains("超时"), "超时必须点名: {message:?}");
+        assert_actionable(&message);
+
+        let (error, message) = request_failure(ureq::Error::ConnectionFailed);
+        assert_eq!(error, super::DownloadError::Network);
+        assert!(
+            message.contains("无法连接 demo 服务器"),
+            "连接失败必须点名: {message:?}"
+        );
+        assert_actionable(&message);
+
+        let refused = std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            "raw connection refused",
+        );
+        let (error, message) = request_failure(ureq::Error::Io(refused));
+        assert_eq!(error, super::DownloadError::Network);
+        assert!(
+            message.contains("无法连接 demo 服务器"),
+            "ureq 包裹的连接拒绝也必须点名: {message:?}"
+        );
+        assert_actionable(&message);
+    }
+
+    #[test]
+    fn read_timeout_and_midstream_failures_are_readable() {
+        let timeout = std::io::Error::new(std::io::ErrorKind::TimedOut, "raw socket timeout");
+        let (error, message) = read_failure(timeout);
+        assert_eq!(error, super::DownloadError::Network);
+        assert!(
+            message.contains("网络读取超时"),
+            "读取超时必须点名: {message:?}"
+        );
+        assert_actionable(&message);
+
+        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "raw reset");
+        let (error, message) = read_failure(reset);
+        assert_eq!(error, super::DownloadError::Network);
+        assert!(
+            message.contains("网络连接中断"),
+            "中途断流必须点名: {message:?}"
+        );
+        assert_actionable(&message);
+    }
 }

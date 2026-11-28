@@ -241,6 +241,11 @@ fn mid_stream_read_failure_cleans_part_and_target() {
         !part_path(&target).exists(),
         "读取失败必须由 guard 清掉 .part"
     );
+    assert!(
+        !root.join("demo").exists(),
+        "读取失败必须撤掉本次新建的空 demo 目录"
+    );
+    assert_network_message_is_actionable(&error.1);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -352,10 +357,10 @@ fn cancelled_chinese_path_download_leaves_no_residue() {
     assert_eq!(error.0, DownloadError::Cancelled);
     assert!(!target.exists(), "取消不得留下正式文件");
     assert!(!part_path(&target).exists(), "取消不得留下 .part");
-    let leftovers: Vec<PathBuf> = std::fs::read_dir(root.join("demo"))
-        .map(|entries| entries.map(|entry| entry.expect("目录项").path()).collect())
-        .unwrap_or_default();
-    assert!(leftovers.is_empty(), "取消后目录必须为空: {leftovers:?}");
+    assert!(
+        !root.join("demo").exists(),
+        "取消必须撤掉本次新建的空 demo 目录"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -376,7 +381,66 @@ fn network_failure_ends_with_single_failed() {
     .expect_err("必须失败");
     assert_eq!(error.0, DownloadError::Network);
     assert_failed_terminal(&events, Some("请求失败"));
+    assert_network_message_is_actionable(&error.1);
+    assert!(
+        error.1.contains("无法连接 demo 服务器"),
+        "连接被拒必须说成“无法连接”，不能泛化成未知失败: {:?}",
+        error.1
+    );
     assert!(!target.exists());
+    assert!(
+        !root.join("demo").exists(),
+        "网络失败必须撤掉本次新建的空 demo 目录"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-1093：失败回执只给“可读原因 + 重试/取消指引”，不泄露 ureq/IO 原始串。
+fn assert_network_message_is_actionable(message: &str) {
+    assert!(
+        message.contains("重试") && message.contains("取消"),
+        "网络失败必须同时给出重试与取消指引: {message:?}"
+    );
+    for raw in ["os error", "ureq", "Connection refused", "timed out"] {
+        assert!(
+            !message.contains(raw),
+            "网络失败文案不得暴露底层 transport 串 {raw:?}: {message:?}"
+        );
+    }
+}
+
+/// T-FIX-1093：网络失败只删“本次新建且仍为空”的目录；已有非空缓存原样保留。
+#[test]
+fn network_failure_preserves_existing_nonempty_cache() {
+    let root = temp_root("keep-cache");
+    let cache = root.join("demo");
+    std::fs::create_dir_all(&cache).expect("预建缓存目录");
+    std::fs::write(cache.join("keep.yeban"), b"PK\x03\x04keep").expect("预置缓存文件");
+    let target = cache.join("d.yeban");
+    let dead = "http://127.0.0.1:9/demo/d.yeban";
+    let error = download_to(dead, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
+    assert_eq!(error.0, DownloadError::Network);
+    assert!(cache.is_dir(), "既有非空缓存目录不得被删除");
+    assert_eq!(
+        std::fs::read(cache.join("keep.yeban")).expect("读回缓存"),
+        b"PK\x03\x04keep"
+    );
+    assert!(!target.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-1093：多层新建目录也要从深到浅撤干净，不能只删最内层。
+#[test]
+fn network_failure_removes_all_newly_created_empty_dirs() {
+    let root = temp_root("deep-clean");
+    let parent = root.join("fresh").join("demo");
+    let target = parent.join("d.yeban");
+    let dead = "http://127.0.0.1:9/demo/d.yeban";
+    let error = download_to(dead, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
+    assert_eq!(error.0, DownloadError::Network);
+    assert!(!parent.exists(), "最内层空目录必须撤掉");
+    assert!(!root.join("fresh").exists(), "外层空目录也必须撤掉");
+    assert!(root.is_dir(), "测试预建的根目录不得被删除");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -453,9 +517,14 @@ fn incomplete_download_ends_with_single_failed() {
     assert_eq!(error.0, DownloadError::Network);
     assert_failed_terminal(&events, None);
     assert!(!target.exists());
-    // 注：本路径（服务端提前断开）底层走"读取失败"，读错 `?` 分支不清理 .part
-    // —— 那是读/写/flush 诸 `?` 分支既有的清理口径，与本次 Failed 终态无关，
-    // 故此处不断言 .part 已清；正式文件不落位是本判据钉住的。
+    assert!(
+        !part_path(&target).exists(),
+        "不完整下载必须由 guard 清掉 .part"
+    );
+    assert!(
+        !root.join("demo").exists(),
+        "不完整下载必须撤掉本次新建的空 demo 目录"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
