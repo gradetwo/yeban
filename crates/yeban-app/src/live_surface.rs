@@ -1758,6 +1758,33 @@ impl LiveUi {
         self.surface.inner.tree().clone()
     }
 
+    /// 把指针移到某个运行时控件的包围盒中心（真实命中测试，不是直接改属性）。
+    ///
+    /// `T-FIX-976` 用它验证缩放胶囊的悬停 tooltip：只有指针真的进到
+    /// `TouchArea`，`has-hover` / `Theme.hover-tip` 才会更新。
+    ///
+    /// # Errors
+    ///
+    /// 重抓树失败、控件不在树里、控件没有几何，或端口拒绝注入。
+    pub fn hover_element(&mut self, element_id: &str) -> Result<(), PortError> {
+        self.surface.refresh_tree().map_err(wiring_rejected)?;
+        let bounds = self
+            .surface
+            .inner
+            .tree()
+            .find_by_id(element_id)
+            .ok_or_else(|| PortError::UnknownElement {
+                id: element_id.to_owned(),
+            })?
+            .bounds
+            .ok_or_else(|| PortError::MissingGeometry {
+                id: element_id.to_owned(),
+            })?;
+        let x = f64::from(bounds.x) + f64::from(bounds.width) / 2.0;
+        let y = f64::from(bounds.y) + f64::from(bounds.height) / 2.0;
+        self.surface.inner.dispatch_pointer_move(x, y)
+    }
+
     /// 直接从活窗口抓一帧（`[MUST-GATE-015]` 的 Tier-1 路径）。
     ///
     /// # Errors
