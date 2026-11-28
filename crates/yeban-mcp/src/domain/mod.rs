@@ -6177,6 +6177,24 @@ fn reject_plan(
 ) -> Result<Plan, Fault> {
     // 宿主放弃也走这里，前提与工具面相同。
     require_active(domain)?;
+    // ⭐ T-FIX-1104：`reason` 的契约是非空（tools.rs 的参数说明逐字写着），
+    // 但此前只有 `None` 会走缺省文本，空串 / 纯空白原样进 `Plan::Reject` 并
+    // 被归档成一条空 resolution ⇒ 用户看到"已拒绝"却不知道为什么。
+    // 缺失（`None`）仍保留既有缺省行为；只有在场的空/空白值才响亮拒绝。
+    if reason
+        .as_deref()
+        .is_some_and(|value| value.trim().is_empty())
+    {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            "`reason` 必须是非空原因（空串或纯空白都不允许）".to_owned(),
+            serde_json::json!({
+                "reason": "parameterMustBeNonEmpty",
+                "parameter": "reason",
+                "expected": "non-empty string",
+            }),
+        ));
+    }
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -12505,6 +12523,155 @@ mod tests {
     /// 2. `CommitGraph::ancestry` 只走第一父 ⇒ 提案的提交**不**进主干祖先链，
     ///    因此撤销仍然是"一次回退整套 AI 变更"；
     /// 3. 提案分支头的第一父 = 提案的 `baseCommit` ⇒ 分叉点也在图谱里。
+    /// ⭐ T-FIX-1104：空 `reason` 必须响亮拒绝（`INVALID_PARAMETER_RANGE` + 点名参数），
+    /// 不得原样进 `Plan::Reject` 被归档成空 resolution。
+    #[test]
+    fn rejecting_a_proposal_with_an_empty_reason_is_refused() {
+        let mut domain = domain();
+        let track = fixture_track(&domain);
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.25,
+                }),
+            ),
+        )
+        .expect("创建提案");
+        assert_eq!(created["status"], "success", "{created}");
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+
+        let refused = execute(
+            &mut domain,
+            &call(
+                "yeban_reject_proposal",
+                serde_json::json!({"proposalId": proposal_id, "reason": ""}),
+            ),
+        )
+        .expect("带内错误");
+        assert_eq!(refused["status"], "error", "{refused}");
+        assert_eq!(refused["error"]["code"], "INVALID_PARAMETER_RANGE");
+        assert_eq!(refused["error"]["data"]["parameter"], "reason");
+        assert!(
+            refused["error"]["data"]["expected"]
+                .as_str()
+                .is_some_and(|expected| expected.contains("non-empty")),
+            "expected 必须说明非空: {refused}"
+        );
+        assert_eq!(domain.proposal_count(), 1, "拒绝被拒后提案必须仍在");
+    }
+
+    /// ⭐ T-FIX-1104：纯空白 `reason` 与空串同罪。
+    #[test]
+    fn rejecting_a_proposal_with_a_whitespace_only_reason_is_refused() {
+        let mut domain = domain();
+        let track = fixture_track(&domain);
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.25,
+                }),
+            ),
+        )
+        .expect("创建提案");
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+
+        let refused = execute(
+            &mut domain,
+            &call(
+                "yeban_reject_proposal",
+                serde_json::json!({"proposalId": proposal_id, "reason": "  \t\n  "}),
+            ),
+        )
+        .expect("带内错误");
+        assert_eq!(refused["status"], "error", "{refused}");
+        assert_eq!(refused["error"]["code"], "INVALID_PARAMETER_RANGE");
+        assert_eq!(refused["error"]["data"]["parameter"], "reason");
+        assert_eq!(domain.proposal_count(), 1);
+    }
+
+    /// ⭐ T-FIX-1104：正常 `reason` 仍逐字归档；缺失 `reason` 仍用既有缺省文本（钉住）。
+    #[test]
+    fn a_non_empty_reason_is_archived_and_a_missing_reason_keeps_the_legacy_default() {
+        let mut domain = domain();
+        let track = fixture_track(&domain);
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.25,
+                }),
+            ),
+        )
+        .expect("创建提案");
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+        let rejected = execute(
+            &mut domain,
+            &call(
+                "yeban_reject_proposal",
+                serde_json::json!({"proposalId": proposal_id, "reason": "织体过密"}),
+            ),
+        )
+        .expect("拒绝");
+        assert_eq!(rejected["status"], "success", "{rejected}");
+        assert_eq!(
+            rejected["data"]["proposal"]["resolution"], "织体过密",
+            "正常原因必须逐字归档"
+        );
+
+        // 缺失 reason：既有缺省行为必须保留，⛔ 不能被本次修复一起改掉。
+        let mut domain2 = domain();
+        let track2 = fixture_track(&domain2);
+        let created2 = execute(
+            &mut domain2,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track2.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.25,
+                }),
+            ),
+        )
+        .expect("创建第二份提案");
+        let id2 = created2["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+        let defaulted = execute(
+            &mut domain2,
+            &call(
+                "yeban_reject_proposal",
+                serde_json::json!({"proposalId": id2}),
+            ),
+        )
+        .expect("缺省原因拒绝");
+        assert_eq!(defaulted["status"], "success", "{defaulted}");
+        assert_eq!(
+            defaulted["data"]["proposal"]["resolution"], "(未提供原因)",
+            "缺失 reason 的既有缺省文本必须逐字保留"
+        );
+    }
+
     #[test]
     fn a_merged_proposal_is_a_two_parent_commit_and_the_base_is_a_real_parent() {
         let mut domain = domain();
