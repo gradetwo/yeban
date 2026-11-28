@@ -960,7 +960,7 @@ export component ArrangementViewport inherits Rectangle {
                                         Text { text: "↔−"; font-family: Tokens.font-ui; font-size: 12px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
                                         hz-out-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.zoom-h-step(false); } }
                                         TooltipBubble {
-                                            text: @tr("横向缩小（- 或 Shift+Alt+滚轮）");
+                                            text: @tr("横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）");
                                             is-visible: hz-out-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
@@ -977,7 +977,7 @@ export component ArrangementViewport inherits Rectangle {
                                         Text { text: "↔+"; font-family: Tokens.font-ui; font-size: 12px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
                                         hz-in-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.zoom-h-step(true); } }
                                         TooltipBubble {
-                                            text: @tr("横向放大（= 或 Shift+Alt+滚轮）");
+                                            text: @tr("横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）");
                                             is-visible: hz-in-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
