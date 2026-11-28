@@ -294,7 +294,15 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
     let Some(data) = data_value.as_object_mut() else {
         return value;
     };
-    data.insert("detail".to_owned(), Value::from(message));
+    // T-FIX-1101：NO_ACTIVE_PROJECT 的 detail 补一句同义说明 —— 活跃工程是
+    // 每进程独立持有的运行态，换会话须先在本进程 open_project。让客户端在
+    // 错误里就能读到会话作用域，不必另查工具描述。⛔ 不改会话语义。
+    let detail = if code == "NO_ACTIVE_PROJECT" {
+        format!("{}。{}", message, crate::tools::STDIO_SESSION_SCOPE_NOTE)
+    } else {
+        message
+    };
+    data.insert("detail".to_owned(), Value::from(detail));
     data.entry("reason".to_owned())
         .or_insert_with(|| Value::from(reason_for_code(&code)));
     data.entry("stateChanged".to_owned())

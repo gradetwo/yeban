@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use yeban_mcp::dispatch::Dispatcher;
 use yeban_mcp::jsonrpc::ErrorObject;
 use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet};
-use yeban_mcp::tools::TOOLS;
+use yeban_mcp::tools::{STDIO_SESSION_SCOPE_NOTE, TOOLS, catalog};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -1026,4 +1026,60 @@ fn negative_and_fractional_duration_ticks_report_readable_field_errors() {
             "相邻路不得冒出模型英文片段: {message}"
         );
     }
+}
+
+/// T-FIX-1101 判据①：依赖活跃工程的工具描述必须写明 stdio 会话作用域
+/// （每进程独立持有 active project、换进程须先在本进程 open_project）。
+/// 事实源是 `tools::STDIO_SESSION_SCOPE_NOTE`，三处字面量由本判据守住不漂移。
+#[test]
+fn active_project_tools_document_the_stdio_session_scope() {
+    let cat = catalog();
+    let tools = cat["tools"].as_array().expect("tools 必须是数组");
+    // 这三处是本单改动落点；都以 summary 前缀识别，避免钉死整段文本。
+    let prefixes = [
+        "校验排他锁并打开指定",
+        "将内存权威状态与 CAS 资产原子刷盘",
+        "分页拉取工程稀疏视图",
+    ];
+    for prefix in prefixes {
+        let descriptor = tools
+            .iter()
+            .find(|t| {
+                t["description"]
+                    .as_str()
+                    .is_some_and(|d| d.starts_with(prefix))
+            })
+            .unwrap_or_else(|| panic!("找不到描述以 {prefix} 开头的工具"));
+        let name = descriptor["name"].as_str().expect("工具名");
+        let description = descriptor["description"].as_str().expect("描述");
+        assert!(
+            description.contains(STDIO_SESSION_SCOPE_NOTE),
+            "{name} 的 tools/list 描述必须含会话作用域说明: {description}"
+        );
+    }
+}
+
+/// T-FIX-1101 判据②：NO_ACTIVE_PROJECT 的 detail 含同义的会话作用域说明，
+/// 客户端只读 error.data.detail 也能知道"换进程须先 open_project"。
+#[test]
+fn no_active_project_detail_explains_the_session_scope() {
+    let (mut dispatcher, auth) = dispatcher();
+    let result = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    assert_eq!(
+        result["error"]["code"], "NO_ACTIVE_PROJECT",
+        "错误码在 error.code 而非 error.data: {result}"
+    );
+    let data = domain_data(&result);
+    assert_eq!(data["reason"], "noActiveProject", "{data}");
+    let detail = data["detail"].as_str().expect("detail 必须是字符串");
+    assert!(
+        detail.contains("当前没有活跃工程"),
+        "detail 必须保留原始错误文本: {detail}"
+    );
+    assert!(
+        detail.contains("每进程独立持有活跃工程") && detail.contains("yeban_open_project"),
+        "detail 必须补会话作用域与重新 open 提示: {detail}"
+    );
+    // nextStep 仍指向 open_project（T-FIX-1099 的净化不回带坏参数）。
+    assert_eq!(data["nextStep"]["tool"], "yeban_open_project", "{data}");
 }

@@ -22,6 +22,30 @@
 ① 形态 A 挂载时宿主会注入 provider（见 §3），形态 B 没有注入方；
 ② 形态 A 的 HTTP 监听多一道运行时开关（见 §2）。
 
+### 1.1 活跃工程的会话作用域（T-FIX-1101）
+
+**活跃工程是每进程独立持有的运行态，不跨进程共享。** 每个 `yeban-mcp --stdio`
+进程维护自己的 `Domain`（活跃工程 + 提交图谱 + 提案记录）；会话 A `open_project`
+成功后，新起的会话 B 直接调 `edit_notes` / `query_project` 会得到
+`NO_ACTIVE_PROJECT`（`ISS-MX05G7HA-1A0D1D` 实测）。这不是 bug，是会话边界；
+错误 `data.detail` 与三处工具描述（`open_project` / `query_project` /
+`save_project`，常量 `tools::STDIO_SESSION_SCOPE_NOTE`）都写明这条前置条件。
+
+⛔ 不要假定"上一个进程打开过 = 本进程也有活跃工程"。**换进程 / 新会话必须先在本进程
+重新 `open_project`。** 最小可用单会话流程（全部在同一个 stdio 进程内完成）：
+
+```text
+会话 A（单个 yeban-mcp --stdio 进程，逐行 JSON-RPC）:
+  1. tools/call yeban_open_project   {path:"/path/to/song.yeban"}    → 本进程有了活跃工程
+  2. tools/call yeban_propose_section {stylePreset:"folk", bars:8, autoMerge:true}
+  3. tools/call yeban_edit_notes      {...}                          → 写音符 / 加轨
+  4. tools/call yeban_save_project    {}                             → 落盘
+  5. tools/call yeban_render_master   {path:"/path/to/out.wav"}      → 导出母带
+
+会话 B（另一个进程）若只跑第 3 步 ⇒ NO_ACTIVE_PROJECT；
+正确做法是先在本会话跑第 1 步（或整条流程照搬）。
+```
+
 ## 2. feature 门控（`yeban-app`）
 
 出处：`crates/yeban-app/Cargo.toml` 的 `[features]`、`crates/yeban-app/src/cli.rs`

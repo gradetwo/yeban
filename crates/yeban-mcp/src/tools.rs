@@ -208,6 +208,15 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
 /// 规范 ID 前缀。
 pub const SPEC_ID_PREFIX: &str = "MCP-TOOL-";
 
+/// stdio 活跃工程的会话作用域说明（T-FIX-1101）。
+///
+/// 独立 `yeban-mcp --stdio` 二进制的活跃工程是**每进程独立持有**的运行态，
+/// 不跨进程共享：会话 A `open_project` 成功后，新起的会话 B 直接调用依赖工程的
+/// 工具会 `NO_ACTIVE_PROJECT`。追加到依赖活跃工程的工具描述，让客户端在
+/// `tools/list` 阶段就能读到这条前置条件，而不是撞到错误才知道。
+/// 语义不变（不改会话实现），只补可发现性。
+pub const STDIO_SESSION_SCOPE_NOTE: &str = "⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)";
+
 /// 契约里的错误码 [MCP-TOOL-001..010]。
 ///
 /// # 契约缺口与它的裁决（ADR-0001 D25）
@@ -831,7 +840,10 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-001",
         name: "yeban_open_project",
-        summary: "校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里)",
+        summary: concat!(
+            "校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里)",
+            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+        ),
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -914,7 +926,10 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-002",
         name: "yeban_save_project",
-        summary: "将内存权威状态与 CAS 资产原子刷盘",
+        summary: concat!(
+            "将内存权威状态与 CAS 资产原子刷盘",
+            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+        ),
         scope: Scope::AppSave,
         side_effect: SideEffect::Disk,
         params: &[
@@ -946,7 +961,10 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-004",
         name: "yeban_query_project",
-        summary: "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
+        summary: concat!(
+            "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
+            " ⚠ stdio 每进程独立持有活跃工程, 不跨进程共享; 换进程/新会话须先在本进程 yeban_open_project 再调用本工具 (单会话流程: open→编辑→save→render 在同一进程内完成)"
+        ),
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
