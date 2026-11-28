@@ -130,6 +130,159 @@ fn wire_full_production_surface(
     host::wire_aether_actions(ui, Rc::clone(undo), Rc::clone(engine), Rc::clone(view_cell));
 }
 
+/// T-FIX-914 的判据装配：与生产同一条 `wire_full_production_surface`
+/// （含 `wire_aether_actions` 的四处提交出口），⛔ 不用 live_surface 的缩减装配。
+fn assemble_for_commit_rejection() -> (
+    LivePort<yeban_app::ui::MainWindow>,
+    Rc<UndoPort>,
+    ProductionLoop,
+) {
+    let project = project_under_test();
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open(
+            "<T-FIX-914 rejection>",
+            "yeban-app",
+            project.clone(),
+            NOW_MS,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    let live = LivePort::new(Size::new(1440, 900), Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 活窗口必须装配成功");
+    let ui = live.ui();
+    let production = ProductionLoop::start(&project, 0).expect("引擎重建");
+    let engine = production.engine_handle();
+    let view_cell = Rc::new(RefCell::new(view.clone()));
+    let project_rc = Rc::new(RefCell::new(project.clone()));
+    wire_full_production_surface(ui, &undo, &engine, &project_rc, &view_cell);
+    (live, undo, production)
+}
+
+fn commit_count(undo: &UndoPort) -> usize {
+    undo.display().commit_count
+}
+
+fn assert_actionable_rejected(ui: &yeban_app::ui::MainWindow, action: &str) {
+    let module = ui.get_module_status_text();
+    assert!(
+        module.contains(action),
+        "模块回执必须点名动作 `{action}`，实测 {module:?}"
+    );
+    assert!(!ui.get_module_status_succeeded(), "模块回执必须标成失败态");
+    let toast = ui.get_toast_message();
+    assert!(
+        toast.contains(action),
+        "提示条必须点名动作 `{action}`，实测 {toast:?}"
+    );
+    assert!(ui.get_toast_is_error(), "提示条必须标成错误级");
+    assert!(ui.get_show_floating_toast(), "提示条必须真的显示");
+    for (label, text) in [("module-status-text", &module), ("toast-message", &toast)] {
+        assert!(
+            text.contains("工程没有变化"),
+            "{label} 必须说清工程没有变化，实测 {text:?}"
+        );
+        assert!(
+            text.contains("再试一次"),
+            "{label} 必须给可执行下一步“再试一次”，实测 {text:?}"
+        );
+    }
+    assert_eq!(toast, module, "提示条与模块回执必须是同一份统一回执");
+}
+
+/// T-FIX-914：推子提交被拒 ⇒ 错误级统一回执；一次性开关用掉后同手势落库。
+#[test]
+fn a_refused_mixer_fader_uses_unified_error_receipt() {
+    let (live, undo, _production) = assemble_for_commit_rejection();
+    let ui = live.ui();
+    let before_project = undo.project();
+    let track_id = ui.get_track_ids().row_data(0).expect("界面至少一条轨");
+    let id = track_id.as_str().parse::<EntityId>().expect("fixture ULID");
+    let before_db = before_project.tracks[&id].volume_db;
+    let target_db = if before_db > -6.0 { -9.0 } else { -3.0 };
+    let before_commits = commit_count(&undo);
+
+    undo.refuse_next_commit_for_test();
+    ui.invoke_track_volume_changed(1, target_db);
+    assert_actionable_rejected(ui, "推子提交");
+    assert_eq!(undo.project(), before_project, "被拒绝 ⇒ 工程一位不改");
+    assert_eq!(commit_count(&undo), before_commits);
+
+    ui.invoke_track_volume_changed(1, target_db);
+    assert!((undo.project().tracks[&id].volume_db - target_db).abs() < 1e-3);
+    assert_eq!(commit_count(&undo), before_commits + 1);
+}
+
+/// T-FIX-914：声像提交被拒 ⇒ 错误级统一回执；一次性开关用掉后同手势落库。
+#[test]
+fn a_refused_mixer_pan_uses_unified_error_receipt() {
+    let (live, undo, _production) = assemble_for_commit_rejection();
+    let ui = live.ui();
+    let before_project = undo.project();
+    let track_id = ui.get_track_ids().row_data(0).expect("界面至少一条轨");
+    let id = track_id.as_str().parse::<EntityId>().expect("fixture ULID");
+    let before_pan = before_project.tracks[&id].pan;
+    let target_pan = if before_pan > 0.0 { -0.5 } else { 0.5 };
+    let before_commits = commit_count(&undo);
+
+    undo.refuse_next_commit_for_test();
+    ui.invoke_track_pan_changed(1, target_pan);
+    assert_actionable_rejected(ui, "声像提交");
+    assert_eq!(undo.project(), before_project, "被拒绝 ⇒ 工程一位不改");
+    assert_eq!(commit_count(&undo), before_commits);
+
+    ui.invoke_track_pan_changed(1, target_pan);
+    assert!((undo.project().tracks[&id].pan - target_pan).abs() < 1e-3);
+    assert_eq!(commit_count(&undo), before_commits + 1);
+}
+
+/// T-FIX-914：切换音色被拒 ⇒ 错误级统一回执；一次性开关用掉后同手势提交。
+#[test]
+fn a_refused_instrument_switch_uses_unified_error_receipt() {
+    let (live, undo, _production) = assemble_for_commit_rejection();
+    let ui = live.ui();
+    let before_project = undo.project();
+    let before_commits = commit_count(&undo);
+
+    undo.refuse_next_commit_for_test();
+    ui.invoke_track_instrument_change(1, "synth:metallic".into());
+    assert_actionable_rejected(ui, "切换音色");
+    assert_eq!(undo.project(), before_project, "被拒绝 ⇒ 工程一位不改");
+    assert_eq!(commit_count(&undo), before_commits);
+
+    ui.invoke_track_instrument_change(1, "synth:metallic".into());
+    assert_eq!(commit_count(&undo), before_commits + 1);
+}
+
+/// T-FIX-914：新建音符被拒 ⇒ 错误级统一回执＋卷帘状态行同一份；开关用掉后真落笔。
+#[test]
+fn a_refused_note_create_uses_unified_error_receipt_in_roll() {
+    let (live, undo, _production) = assemble_for_commit_rejection();
+    let ui = live.ui();
+    let before_project = undo.project();
+    let before_notes = midi_note_count(&before_project);
+    let before_commits = commit_count(&undo);
+
+    undo.refuse_next_commit_for_test();
+    ui.invoke_piano_note_create(3, 8);
+    assert_actionable_rejected(ui, "新建音符");
+    assert_eq!(
+        ui.get_roll_edit_status().to_string(),
+        ui.get_toast_message().to_string(),
+        "卷帘状态行必须保留同一份错误级回执"
+    );
+    assert_eq!(undo.project(), before_project, "被拒绝 ⇒ 工程一位不改");
+    assert_eq!(midi_note_count(&undo.project()), before_notes);
+    assert_eq!(commit_count(&undo), before_commits);
+
+    ui.invoke_piano_note_create(3, 8);
+    assert_eq!(midi_note_count(&undo.project()), before_notes + 1);
+    assert_eq!(commit_count(&undo), before_commits + 1);
+}
+
 /// 真实 `.yeban`（或等价 `filled_project()`）在活窗口里走通全链（含 Q2 回归）与
 /// `wire_aether_actions`。报告 Q2 的教训：判据若只接一小撮接线，轨道重排与设备旁通
 /// 会在“缩减装配”下静默无效，全绿也证明不了产品接线没断。

@@ -14747,6 +14747,145 @@ pub fn report_rejected(ui: &MainWindow, action: &str) {
     );
 }
 
+/// T-FIX-914：四处混音／音色／音符提交拒绝的**闭集动作**。
+///
+/// 只收本单那四条出口；文案按 [`crate::cli::Language`] 九语闭集取词（Rust 侧
+/// 动态回执照 `docs/app-i18n-notes.md` §1.2/§9 的口径，不进 `.slint` 的 `@tr`
+/// 词表）。日志仍用中文规范名，界面用当前语言的动作名。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CommitRejectionAction {
+    Fader,
+    Pan,
+    Instrument,
+    Note,
+}
+
+/// 动作名的九语表；下标顺序与 [`crate::cli::Language::ALL`] 一致。
+const COMMIT_REJECTION_LABELS: [[&str; 9]; 4] = [
+    // Fader / 推子提交
+    [
+        "推子提交",
+        "Fader change",
+        "Changement de fader",
+        "Cambio de fader",
+        "Alteração do fader",
+        "フェーダー変更",
+        "페이더 변경",
+        "Изменение фейдера",
+        "Fader-Änderung",
+    ],
+    // Pan / 声像提交
+    [
+        "声像提交",
+        "Pan change",
+        "Changement de panoramique",
+        "Cambio de panorámica",
+        "Alteração do pan",
+        "パン変更",
+        "팬 변경",
+        "Изменение панорамы",
+        "Pan-Änderung",
+    ],
+    // Instrument / 切换音色
+    [
+        "切换音色",
+        "Instrument switch",
+        "Changement d'instrument",
+        "Cambio de instrumento",
+        "Troca de instrumento",
+        "音色の切り替え",
+        "악기 전환",
+        "Смена инструмента",
+        "Instrumentwechsel",
+    ],
+    // Note / 新建音符
+    [
+        "新建音符",
+        "Note creation",
+        "Création de note",
+        "Creación de nota",
+        "Criação de nota",
+        "ノート作成",
+        "노트 생성",
+        "Создание ноты",
+        "Notenerstellung",
+    ],
+];
+
+impl CommitRejectionAction {
+    /// 动作名的当前语言文本。
+    fn label(self, lang: crate::cli::Language) -> &'static str {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        let lang_index = match lang {
+            ZhCn => 0,
+            EnUs => 1,
+            FrFr => 2,
+            EsEs => 3,
+            PtBr => 4,
+            JaJp => 5,
+            KoKr => 6,
+            RuRu => 7,
+            DeDe => 8,
+        };
+        COMMIT_REJECTION_LABELS[self as usize][lang_index]
+    }
+
+    /// 主文案：发生了什么、工程没变、下一步。技术原因只进 stderr。
+    fn message(self, lang: crate::cli::Language) -> String {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        let action = self.label(lang);
+        match lang {
+            ZhCn => format!(
+                "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+            ),
+            EnUs => format!(
+                "{action} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now."
+            ),
+            FrFr => format!(
+                "{action} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment."
+            ),
+            EsEs => format!(
+                "{action} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora."
+            ),
+            PtBr => format!(
+                "{action} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento."
+            ),
+            JaJp => format!(
+                "{action}は反映されませんでした：モデルがこの操作を拒否したため、プロジェクトは変更されていません。もう一度お試しください。それでも失敗する場合は、この操作は現在利用できません。"
+            ),
+            KoKr => format!(
+                "{action}이 적용되지 않았습니다: 모델이 이 단계를 거부하여 프로젝트가 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 이 작업은 현재 사용할 수 없습니다."
+            ),
+            RuRu => format!(
+                "Не удалось выполнить: {action}. Проект не изменён. Повторите попытку; если снова не получится, это действие сейчас недоступно."
+            ),
+            DeDe => format!(
+                "{action} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar."
+            ),
+        }
+    }
+}
+
+/// 四处提交拒绝的唯一落点：提示条（错误级常驻）＋模块回执行同一句。
+fn report_commit_rejected(ui: &MainWindow, action: CommitRejectionAction) {
+    let lang = current_language();
+    let text = action.message(lang);
+    // 日志不翻译：中文规范名＋技术原因由调用点写 stderr。
+    eprintln!(
+        "[yeban-app] {} 提交被拒绝（工程未改）",
+        action.label(crate::cli::Language::ZhCn)
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 卷帘内的提交拒绝：`report_commit_rejected` 后再把同一句写进卷帘状态行
+/// （状态行是必要的模块读数，⛔ 不另写一份会覆盖提示条的文案）。
+fn report_commit_rejected_in_roll(ui: &MainWindow, action: CommitRejectionAction) {
+    report_commit_rejected(ui, action);
+    let text = ui.get_toast_message();
+    ui.set_roll_edit_status(text);
+}
+
 /// 通用可见回执（**唯一落点**：提示条 ＋ 模块回执行同时写，⛔ 不各写一份）。
 ///
 /// 为什么两条都写：提示条在布局溢出时会掉出窗口（见 `app.slint` 的实测注释），
@@ -30219,6 +30358,44 @@ mod tests {
         assert!(!format!("{empty}{outside}").contains("或播放头不在选中的 MIDI 片段内"));
     }
 
+    /// T-FIX-914：四条提交拒绝的主文案必须九语齐全，且每语都点名动作。
+    /// 这是运行时闭集文案（Rust 侧表），⛔ 不进 `.slint`/`.po`；八份目标
+    /// 词表不新增孤儿条目，i18n_coverage 仍按既有范围精确对账。
+    #[test]
+    fn commit_rejection_copy_covers_all_nine_languages() {
+        use super::CommitRejectionAction;
+        use crate::cli::Language;
+        let actions = [
+            CommitRejectionAction::Fader,
+            CommitRejectionAction::Pan,
+            CommitRejectionAction::Instrument,
+            CommitRejectionAction::Note,
+        ];
+        for action in actions {
+            let mut labels = Vec::new();
+            for lang in Language::ALL {
+                let label = action.label(lang);
+                let message = action.message(lang);
+                assert!(!label.is_empty(), "{action:?}/{lang:?} 动作名不得为空");
+                assert!(
+                    message.contains(label),
+                    "{action:?}/{lang:?} 主文案必须点名动作名 {label:?}: {message:?}"
+                );
+                labels.push(label);
+            }
+            labels.sort_unstable();
+            labels.dedup();
+            assert_eq!(
+                labels.len(),
+                Language::ALL.len(),
+                "{action:?} 九语动作名不得重复"
+            );
+        }
+        let zh = CommitRejectionAction::Fader.message(Language::ZhCn);
+        assert!(zh.contains("工程没有变化"), "中文主文案必须说清工程未变");
+        assert!(zh.contains("再试一次"), "中文主文案必须给下一步");
+    }
+
     /// ⭐ T-FIX-426：录音器正被可变借用（停录 / 落地窗口）时必须按"正在录音"
     /// 处理 —— 守卫保守拦截，⛔ 不把借用失败吞成可切换。
     #[test]
@@ -35116,7 +35293,9 @@ fn aether_commit(ui: &MainWindow, port: &UndoPort, ops: Vec<yeban_model::Op>, la
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
-    if port.commit_ops(now, label, ops).is_err() {
+    if let Err(err) = port.commit_ops(now, label, ops) {
+        // 技术原文只进日志；界面由调用点经 `report_commit_rejected` 说人话。
+        eprintln!("[yeban-app] {label} 提交被拒绝：{err}");
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -35564,8 +35743,9 @@ pub fn wire_aether_actions(
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_millis() as u64);
-            if port.commit_ops(now, "aether: 推子", vec![op]).is_err() {
-                ui.set_toast_message("推子提交被拒绝(工程未改)".into());
+            if let Err(err) = port.commit_ops(now, "aether: 推子", vec![op]) {
+                eprintln!("[yeban-app] 推子提交被拒绝：{err}");
+                report_commit_rejected(&ui, CommitRejectionAction::Fader);
             } else {
                 refresh_undo_window(&ui, &port, true);
             }
@@ -35600,7 +35780,7 @@ pub fn wire_aether_actions(
                 let pan_text = crate::bridge::pan_display(pan_millis_of(clamped));
                 ui.set_status_selection(format!("轨道 #{} 声像: {}", id, pan_text).into());
             } else {
-                update_toast(&ui, "声像提交被拒绝(工程未改)");
+                report_commit_rejected(&ui, CommitRejectionAction::Pan);
             }
         }
     });
@@ -35752,7 +35932,7 @@ pub fn wire_aether_actions(
             if aether_commit(&ui, &port, ops, &format!("aether: 音色 {name}")) {
                 update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track.name));
             } else {
-                update_toast(&ui, format!("[音色] 切换 {name} 被拒绝(工程未改)"));
+                report_commit_rejected(&ui, CommitRejectionAction::Instrument);
             }
         }
     });
@@ -35829,9 +36009,8 @@ pub fn wire_aether_actions(
             };
             if let Err(err) = port.commit_ops(now_ms(), "aether: 新建音符", inserted.ops.clone())
             {
-                eprintln!("[yeban-app] aether commit rejected: {err}");
-                ui.set_roll_edit_status("新建音符被拒绝(工程未改)".into());
-                update_toast(&ui, "新建音符被拒绝(工程未改)");
+                eprintln!("[yeban-app] 新建音符提交被拒绝：{err}");
+                report_commit_rejected_in_roll(&ui, CommitRejectionAction::Note);
             } else {
                 if let Some(updated_project) = port.try_project() {
                     sync_roll_target_selection(&ui, &updated_project, &inserted);
