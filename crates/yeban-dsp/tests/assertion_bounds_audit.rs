@@ -182,6 +182,16 @@ const ALLOWLIST: &[(&str, &str, &str)] = &[
         "测试内断言：定长静音块经带通后右声道全零，规模由测试构造固定，非生产路径",
     ),
     (
+        "src/band_solo.rs",
+        "bad_l.iter().chain(bad_r.iter()).all(|x| x.is_finite()),",
+        "测试内断言：128 样本定长坏块经带通后全有限，规模由测试构造固定，非生产路径",
+    ),
+    (
+        "src/band_solo.rs",
+        "clean_l.iter().chain(clean_r.iter()).all(|x| x.is_finite()),",
+        "测试内断言：64 样本定长干净块在毒化后下一块全有限，规模由测试构造固定，非生产路径",
+    ),
+    (
         "src/drums/mod.rs",
         "out.iter().all(|s| s.is_finite()),",
         "测试内断言：`out` 为 `vec![0.0f32; 9_600]` 定长渲染块（新音色出声测试），规模由测试构造固定，非生产路径",
