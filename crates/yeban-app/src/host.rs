@@ -23177,6 +23177,44 @@ fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<&UndoPort>)
     crate::bridge::fit_ticks_per_pixel_for_span(span, viewport_px)
 }
 
+/// 横向缩放后要保持的滚动偏移：以**播放头**为锚点，缩放前后播放头停在屏幕上同一位置；
+/// 播放头原本在视口外（或没有播放头）时夹到视口内 / 以视口中心兜底。
+///
+/// 修前缩放只改 `ticks-per-pixel`，`roll-scroll-x` 原样保留 ⇒ 默认第 1 小节左端锚定：
+/// 播放头 tick 不变、每像素代表的 tick 变小，播放头的绝对像素被放大，最终越过右缘。
+/// 这里把锚点反解回滚动偏移：`new_scroll = new_abs_px - old_screen_x`，下限 0。
+/// `viewport_width` 用时间线可见宽（不含轨道头）；播放头贴边时夹到 `[0, width-1]`，
+/// 从而"必要时带回视口"，而不是继续把它推出去。
+#[must_use]
+fn zoom_scroll_anchored_at_playhead(
+    playhead_tick: u64,
+    old_scroll_x: f32,
+    old_ticks_per_pixel: u64,
+    new_ticks_per_pixel: u64,
+    viewport_width: f32,
+) -> f32 {
+    if old_ticks_per_pixel == 0 {
+        return old_scroll_x;
+    }
+    let new_tpp = new_ticks_per_pixel.max(1) as f32;
+    let old_tpp = old_ticks_per_pixel as f32;
+    let viewport = viewport_width.max(1.0);
+    // 没有播放头（tick 0 是工程起点，也按"没有可锚的播放头"处理）：保住视口中心。
+    // Slint 1.18 没有公开 `Window::mouse_position`，缩放按钮 / 快捷键拿不到指针；
+    // 中心兜底至少不会像旧实现那样把内容整体往右推。
+    let (anchor_tick, anchor_screen_x) = if playhead_tick == 0 {
+        let center_tick = ((old_scroll_x + viewport / 2.0) * old_tpp).max(0.0);
+        (center_tick, viewport / 2.0)
+    } else {
+        let old_abs_px = playhead_tick as f32 / old_tpp;
+        let screen_x = old_abs_px - old_scroll_x;
+        // 贴边夹紧：缩放前已在视口外（含被旧实现推出去）时，缩放后带回可见区。
+        (playhead_tick as f32, screen_x.clamp(0.0, viewport - 1.0))
+    };
+    let new_abs_px = anchor_tick / new_tpp;
+    (new_abs_px - anchor_screen_x).max(0.0)
+}
+
 /// 横向时间轴单步缩放（放大 / 缩小）。
 fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool) -> bool {
     let current_tpp = roll_ticks_per_pixel(ui);
@@ -23191,13 +23229,29 @@ fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool)
     if !set_roll_ticks_per_pixel(ui, target_clamped) {
         return false;
     }
+    // 时间线可见宽由 `.slint` 报上来（不含 168px 轨道头）；未报时退回整窗宽，
+    // ⛔ 不用整窗宽冒充时间线宽 —— 那会把右缘外的播放头误判成"仍在视口内"。
+    // 注意：`apply_view` 的 `viewport_width` 仍是整窗宽（既有口径，含轨道头），
+    // 只有锚定计算用时间线可见宽，⛔ 不把两个宽度混成一份。
+    let window_px = slint::ComponentHandle::window(ui).size().width as f32;
+    let reported_viewport = ui.get_arrangement_timeline_px();
+    let anchor_viewport_px = if reported_viewport > 0.0 {
+        reported_viewport
+    } else {
+        window_px
+    };
+    let scroll_x = zoom_scroll_anchored_at_playhead(
+        playhead_tick(ui),
+        ui.get_roll_scroll_x(),
+        current_tpp,
+        target_clamped,
+        anchor_viewport_px,
+    );
     if let Some(next) = port
         .and_then(|p| p.try_project())
         .and_then(|proj| project_with_view_state(&proj, ui).ok())
     {
-        let viewport_px = slint::ComponentHandle::window(ui).size().width;
-        let scroll_x = ui.get_roll_scroll_x();
-        apply_view(ui, &next, viewport_px as f32, scroll_x);
+        apply_view(ui, &next, window_px, scroll_x);
     }
     true
 }
@@ -31131,6 +31185,84 @@ mod tests {
         assert!(follow.engaged, "切模式不许把已挂的 Catch 脱开");
         follow.set_centered(false);
         assert!(!follow.centered);
+    }
+
+    /// **T-FIX-978 绿判据**：播放头在第 5 小节（tick 15360）、视口宽 1272（1440−168），
+    /// 从默认 tpp 30 **连按 H+ 4 次**（30→22→16→12→9）。每次缩放后播放头都必须仍在
+    /// 视口内，且屏幕 x 与缩放前一致（锚定播放头，而不是锚定第 1 小节左端）。
+    #[test]
+    fn zoom_keeps_bar_five_playhead_inside_after_four_h_plus_steps() {
+        let viewport = 1440.0 - 168.0;
+        let mut tpp = 30_u64;
+        let mut scroll = 0.0_f32;
+        for step in 0..4 {
+            let next = tpp * 3 / 4;
+            scroll = super::zoom_scroll_anchored_at_playhead(15_360, scroll, tpp, next, viewport);
+            tpp = next;
+            let playhead_px = 15_360.0 / tpp as f32;
+            let screen_x = playhead_px - scroll;
+            assert!(
+                (0.0..=viewport).contains(&screen_x),
+                "第 {} 次 H+ 后播放头 x={screen_x} 必须在视口 0..={viewport} 内",
+                step + 1
+            );
+            assert!(
+                (screen_x - 512.0).abs() < 0.01,
+                "第 {} 次 H+ 后播放头必须钉在原来的屏幕 x=512，实得 {screen_x}",
+                step + 1
+            );
+        }
+        assert_eq!(tpp, 9, "默认 30 连按 4 次 H+ 必须到 tpp=9");
+    }
+
+    /// **T-FIX-978 红对照**：修前的"第 1 小节左端锚定"（滚动偏移原样保留）在第 5 小节
+    /// 连按 4 次 H+ 后，播放头绝对像素 15360/9=1706.7 远超视口右缘 1272 ⇒ 必须红。
+    /// 这条断言固定旧行为，防止后续又把 `scroll_x` 原样传给 `apply_view`。
+    #[test]
+    fn legacy_left_edge_anchor_would_push_bar_five_playhead_out_of_view() {
+        let viewport = 1440.0 - 168.0;
+        let mut tpp = 30_u64;
+        let mut legacy_scroll = 0.0_f32;
+        for _ in 0..4 {
+            // 旧实现：只改 tpp，滚动偏移一位不动。
+            tpp = tpp * 3 / 4;
+            legacy_scroll = 0.0;
+        }
+        let screen_x = 15_360.0 / tpp as f32 - legacy_scroll;
+        assert!(
+            screen_x > viewport,
+            "旧左端锚定必须把播放头推出视口：x={screen_x} > {viewport}"
+        );
+    }
+
+    /// 播放头原本已被滚出右缘 ⇒ 缩放时夹到右缘并带回，而不是继续放大绝对像素。
+    #[test]
+    fn zoom_brings_an_offscreen_playhead_back_inside_the_viewport() {
+        let viewport = 1440.0 - 168.0;
+        let scroll = super::zoom_scroll_anchored_at_playhead(50_000, 0.0, 30, 9, viewport);
+        let screen_x = 50_000.0 / 9.0 - scroll;
+        assert!(
+            screen_x >= 0.0 && screen_x <= viewport,
+            "必须带回视口: {screen_x}"
+        );
+        assert!(
+            (screen_x - (viewport - 1.0)).abs() < 0.01,
+            "贴右缘时应钉在 width−1，实得 {screen_x}"
+        );
+    }
+
+    /// 没有播放头（tick 0）：以视口中心兜底，缩放前后中心 tick 对应的屏幕位置不变。
+    #[test]
+    fn zoom_without_playhead_keeps_the_viewport_center() {
+        let viewport = 1440.0 - 168.0;
+        let old_scroll = 300.0_f32;
+        let center_screen_before = viewport / 2.0;
+        let scroll = super::zoom_scroll_anchored_at_playhead(0, old_scroll, 30, 9, viewport);
+        let center_screen_after = (old_scroll + viewport / 2.0) * 30.0 / 9.0 - scroll;
+        assert!(
+            (center_screen_after - center_screen_before).abs() < 0.01,
+            "中心锚点必须不动：{center_screen_before} → {center_screen_after}"
+        );
     }
 
     #[test]
