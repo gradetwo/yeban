@@ -196,29 +196,29 @@ fn startup_chooser_reaches_demo_row_beyond_sixty_four_and_search_keeps_index() {
     );
     ui.set_startup_chooser_open(true);
 
-    // ---- 1. 演示分类：70 条全进模型，hidden_rows = 0 ---------------------
+    // ---- 1. 演示分类：70 条合成 + 8 首官方全进模型，hidden_rows = 0 -------
     ui.invoke_startup_category_selected(2);
     let rows: Vec<(String, i32)> = ui
         .get_startup_rows()
         .iter()
         .map(|row| (row.label.to_string(), row.entry_index))
         .collect();
-    assert_eq!(rows.len(), 70, "70 条演示必须全进模型");
+    assert_eq!(rows.len(), 78, "70 条合成演示 + 8 首官方必须全进模型");
     assert_eq!(
         ui.get_startup_hidden_rows(),
         0,
         "全量写入 ⇒ hidden_rows 恒为 0"
     );
 
-    // ---- 2. 打开模型里的最后一条（第 65 行之后） -------------------------
-    let last = rows.last().expect("必须有演示行");
+    // ---- 2. 打开第 65 行之后的合成演示（官方 8 首排在其后） ---------------
+    let last = &rows[69];
     let last_label = last.0.clone();
     ui.invoke_startup_entry_activated(last.1);
     assert!(!ui.get_startup_chooser_open(), "演示打开后选择器必须关");
     assert_eq!(
         undo.project().title,
         last_label,
-        "打开最后一条后会话必须是那份演示（标题对上）"
+        "打开第 70 条合成演示后会话必须是那份演示（标题对上）"
     );
 
     // ---- 3. 搜索「演示 42」：只剩 1 行，打开它仍是全量下标 ---------------
@@ -270,8 +270,8 @@ fn startup_chooser_reaches_demo_row_beyond_sixty_four_and_search_keeps_index() {
     ui.invoke_startup_search_changed("".into());
     assert_eq!(
         ui.get_startup_rows().iter().count(),
-        70,
-        "清空搜索后回到 70 行"
+        78,
+        "清空搜索后回到 78 行"
     );
 
     // ---- 5. 搜索无命中 ⇒ 空模型 -------------------------------------------
