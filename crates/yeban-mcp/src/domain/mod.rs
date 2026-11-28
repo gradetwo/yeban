@@ -4841,6 +4841,21 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             });
             format!("取走摆放: {placement_id}")
         }
+        // T-FIX-1424：一次调用改时长；identity / startTick 都不动，模型层负责
+        // 时长 ≥ 1、淡入淡出与循环区间校验（非法 ⇒ 整批拒绝、摆放不变）。
+        Some(notes::PlacementEdit::Resize {
+            placement_id,
+            old_duration_ticks,
+            new_duration_ticks,
+        }) => {
+            compiled.push(Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks,
+                new_duration_ticks,
+            });
+            format!("改摆放时长: {placement_id} {old_duration_ticks} → {new_duration_ticks} tick")
+        }
         None => String::new(),
     };
     // 池级取走**跳过发声数检查**：那项检查量的是"这条片段在施加 ops 之后的音符重叠"，

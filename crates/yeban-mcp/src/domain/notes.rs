@@ -1200,12 +1200,19 @@ pub const PLACEMENT_KIND_REMOVE: &str = "remove";
 /// （`sourceStartSamples`，帧）。摆放身份不变，时间轴与时长都不动。
 pub const PLACEMENT_KIND_SOURCE_START: &str = "sourceStart";
 
+/// `placement.kind` 的**改时长**形态（T-FIX-1424）：带 `placementId` 与 `durationTicks`，
+/// 一次调用把已有摆放 `3840 → 61440` 等；`placementId` / `startTick` 不变，
+/// 编译成模型 `Op::SetClipPlacementDuration`。时长非法（0 / 溢出 / 淡入淡出越界）
+/// 由模型校验响亮拒绝，摆放不变。
+pub const PLACEMENT_KIND_RESIZE: &str = "resize";
+
 /// `placement.kind` 的合法取值集合（错误信息与判据共用同一份真相）。
-pub const PLACEMENT_KINDS: [&str; 4] = [
+pub const PLACEMENT_KINDS: [&str; 5] = [
     PLACEMENT_KIND_ADD,
     PLACEMENT_KIND_MOVE,
     PLACEMENT_KIND_REMOVE,
     PLACEMENT_KIND_SOURCE_START,
+    PLACEMENT_KIND_RESIZE,
 ];
 
 /// `sourceStart` 形态允许出现的全部键（判别键 + 摆放身份 + 素材内起点）。
@@ -1242,14 +1249,19 @@ pub const PLACEMENT_ADD_FIELDS: &[&str] = &[
 
 /// `move` 形态允许的键：判别键 + 被平移的摆放身份 + **新的**起点。
 ///
-/// `durationTicks` / `muted` 不在表里：[`Op::MoveClipPlacement`] 的载荷**只有**
-/// `old_start_tick` / `new_start_tick`，模型层没有"改时值 / 改静音"的变体
-/// ⇒ 给出这两个键是**已知但此形态不适用**，[`reject_placement_fields`] 会响亮拒绝
+/// `durationTicks` / `muted` 不在 `move` 的表里：[`Op::MoveClipPlacement`] 的载荷**只有**
+/// `old_start_tick` / `new_start_tick`；要改时长请用 T-FIX-1424 的 `placement.kind:"resize"`
+/// （编译成 [`Op::SetClipPlacementDuration`]），要改静音用 `setClipPlacementMuted`。
+/// 在 `move` 里给出这两个键是**已知但此形态不适用**，[`reject_placement_fields`] 会响亮拒绝
 /// （`placementFieldNotApplicable`），绝不静默丢弃。
 pub const PLACEMENT_MOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "startTick", "placementId"];
 
 /// `remove` 形态允许的键：判别键 + 被取走的摆放身份。
 pub const PLACEMENT_REMOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "placementId"];
+
+/// `resize` 形态允许的键（T-FIX-1424）：判别键 + 摆放身份 + 新时长。
+pub const PLACEMENT_RESIZE_FIELDS: &[&str] =
+    &[PLACEMENT_KIND_FIELD, "placementId", "durationTicks"];
 
 /// `ops[].kind` 的**静态混音值**形态名（写 [`Op::SetParam`]）。
 ///
@@ -1735,6 +1747,16 @@ pub enum PlacementEdit {
         /// 新的素材内起点（帧）。
         source_start_samples: u64,
     },
+    /// 改一条已有摆放的**时长**（T-FIX-1424）：`placementId` / `startTick` 不变，
+    /// 编译成 `Op::SetClipPlacementDuration`（`old_*` / `new_*` 撤销载荷）。
+    Resize {
+        /// 被改的摆放身份（保持不变）。
+        placement_id: EntityId,
+        /// 文档里现有时长（tick，撤销载荷）。
+        old_duration_ticks: u64,
+        /// 新时长（tick，必须 ≥ 1）。
+        new_duration_ticks: u64,
+    },
 }
 
 impl PlacementEdit {
@@ -1746,6 +1768,7 @@ impl PlacementEdit {
             Self::Move { .. } => PLACEMENT_KIND_MOVE,
             Self::Remove { .. } => PLACEMENT_KIND_REMOVE,
             Self::SourceStart { .. } => PLACEMENT_KIND_SOURCE_START,
+            Self::Resize { .. } => PLACEMENT_KIND_RESIZE,
         }
     }
 }
@@ -13401,6 +13424,46 @@ pub fn parse_placement_edit(
                 previous_placement: found,
             }))
         }
+        PLACEMENT_KIND_RESIZE => {
+            reject_placement_fields(object, PLACEMENT_RESIZE_FIELDS, PLACEMENT_KIND_RESIZE)?;
+            let placement_id = require_placement_id(object, PLACEMENT_KIND_RESIZE)?;
+            let Some(new_duration_ticks) = read_optional_u64(object, "durationTicks")? else {
+                return Err(Fault::domain_with_data(
+                    ErrorCode::InvalidParameterRange,
+                    format!(
+                        "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_RESIZE}` 形态必须给出 `durationTicks`"
+                    ),
+                    serde_json::json!({
+                        "reason": "placementDurationTicksRequired",
+                        "field": "placement.durationTicks",
+                        "placementKind": PLACEMENT_KIND_RESIZE,
+                    }),
+                ));
+            };
+            if new_duration_ticks == 0 {
+                return Err(Fault::domain_with_data(
+                    ErrorCode::InvalidParameterRange,
+                    "摆放时长 `durationTicks` 必须 ≥ 1".to_owned(),
+                    serde_json::json!({
+                        "reason": "zeroPlacementDuration",
+                        "field": "placement.durationTicks",
+                        "value": new_duration_ticks,
+                    }),
+                ));
+            }
+            let found = existing_placement(
+                project,
+                track_id,
+                &placement_id,
+                clip_id,
+                PLACEMENT_KIND_RESIZE,
+            )?;
+            Ok(Some(PlacementEdit::Resize {
+                placement_id,
+                old_duration_ticks: found.duration_ticks,
+                new_duration_ticks,
+            }))
+        }
         PLACEMENT_KIND_SOURCE_START => {
             reject_placement_fields(
                 object,
@@ -23929,7 +23992,8 @@ mod tests {
                 PLACEMENT_KIND_ADD,
                 PLACEMENT_KIND_MOVE,
                 PLACEMENT_KIND_REMOVE,
-                PLACEMENT_KIND_SOURCE_START
+                PLACEMENT_KIND_SOURCE_START,
+                PLACEMENT_KIND_RESIZE
             ]
         );
         assert_eq!(
