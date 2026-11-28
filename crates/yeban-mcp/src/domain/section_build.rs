@@ -1521,25 +1521,23 @@ fn existing_sound_source(track: &TrackV3) -> Option<(String, Option<EntityId>, O
 /// 一条声部音轨的**音源说明**（进响应 `data.soundSources[]`，与
 /// [`SectionPlan::sound_sources`] 同形）。
 ///
-/// 七键恒在（与 `output_schema::propose_section` 的 `soundSources[]` 名册逐键对应）；
-/// `deviceId` / `deviceName` 没有设备时为 `null`（沿用已有采样器绑定时）。
+/// 四键恒在（与 `output_schema::propose_section` 的 `soundSources[]` 名册逐键对应）；
+/// `deviceId` 没有设备时为 `null`（沿用已有采样器绑定时，`detail` 带采样器路径）。
 /// `kind` 三值见 [`SectionPlan::sound_sources`]。
 fn sound_source_record(
     track_id: EntityId,
-    track_name: &str,
-    part: &str,
     kind: &'static str,
     device_id: Option<EntityId>,
-    device_name: Option<&str>,
     detail: &str,
 ) -> Value {
+    // 四键：轨名与声部名由 `willCreate.tracks[]` 以 `trackId` 连接（不在此处
+    // 重复），设备名由 `kind` 决定（默认乐器/鼓机恒定名），`existing` 的
+    // 设备或采样器身份写进 `detail`。BASELINE-006 预算（16 小节往返
+    // ≤4096 B）要求这份名册不携带可连接的重复字段。
     json!({
         "trackId": track_id.to_canonical_string(),
-        "trackName": track_name,
-        "part": part,
         "kind": kind,
         "deviceId": device_id.map(|id| id.to_canonical_string()),
-        "deviceName": device_name,
         "detail": detail,
     })
 }
@@ -3244,23 +3242,12 @@ pub fn plan_with_options(
         } else {
             None
         };
-        let track_name = if part.track_reused {
-            project
-                .tracks
-                .get(&part.track_id)
-                .map_or_else(|| part.name.clone(), |track| track.name.clone())
-        } else {
-            part.name.clone()
-        };
         match reused_source {
-            Some((detail, device_id, device_name)) => {
+            Some((detail, device_id, _device_name)) => {
                 sound_sources.push(sound_source_record(
                     part.track_id,
-                    &track_name,
-                    &part.part,
                     "existing",
                     device_id,
-                    device_name.as_deref(),
                     &detail,
                 ));
             }
@@ -3278,22 +3265,21 @@ pub fn plan_with_options(
                     (
                         "drum-machine",
                         if part.track_reused {
-                            "复用轨原先没有音源，补默认鼓机（十四键位全写）"
+                            "复用轨补默认鼓机（十四键位）"
                         } else {
-                            "新鼓轨装默认鼓机（十四键位全写）"
+                            "默认鼓机"
                         },
                     )
                 } else {
                     (
                         "default-instrument",
                         if part.track_reused {
-                            "复用轨原先没有音源，补默认内置乐器"
+                            "复用轨补默认内置乐器"
                         } else {
-                            "新轨装默认内置乐器"
+                            "默认乐器"
                         },
                     )
                 };
-                let device_name = device.name.clone();
                 ops.push(Op::InsertDevice {
                     track_id: part.track_id,
                     slot_index: 0,
@@ -3301,11 +3287,8 @@ pub fn plan_with_options(
                 });
                 sound_sources.push(sound_source_record(
                     part.track_id,
-                    &track_name,
-                    &part.part,
                     kind,
                     Some(device_id),
-                    Some(&device_name),
                     detail,
                 ));
             }

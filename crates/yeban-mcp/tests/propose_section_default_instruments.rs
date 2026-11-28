@@ -236,13 +236,25 @@ fn assert_schema(data: &Value) {
         .unwrap_or_else(|violation| panic!("真实响应必须通过 outputSchema: {violation}：{data}"));
 }
 
-/// `soundSources[]` 里找一个声部的记录。
+/// `soundSources[]` 里找一个声部的记录（声部名经 `willCreate.tracks[]`
+/// 的轨名以 `trackId` 连接，名册本身不重复声部名）。
 fn sound_source_of<'a>(data: &'a Value, part: &str) -> &'a Value {
+    let track_id = data["willCreate"]["tracks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("响应必须有 willCreate.tracks: {data}"))
+        .iter()
+        .find(|track| {
+            track["name"].as_str().is_some_and(|name| {
+                name == part || name.ends_with(&format!("· {part}"))
+            })
+        })
+        .unwrap_or_else(|| panic!("willCreate.tracks 必须有 {part} 轨: {data}"))["id"]
+        .clone();
     data["soundSources"]
         .as_array()
         .unwrap_or_else(|| panic!("响应必须有 soundSources: {data}"))
         .iter()
-        .find(|entry| entry["part"] == part)
+        .find(|entry| entry["trackId"] == track_id)
         .unwrap_or_else(|| panic!("soundSources 必须有 {part} 声部: {data}"))
 }
 
@@ -280,10 +292,7 @@ fn generated_section_tracks_carry_default_instruments_and_render_non_silent() {
             entry["deviceId"].as_str().is_some_and(|id| !id.is_empty()),
             "{part} 必须有设备身份: {entry}"
         );
-        assert_eq!(
-            entry["deviceName"], "内置合成器",
-            "{part} 的设备名: {entry}"
-        );
+        assert_eq!(entry["detail"], "默认乐器", "{part} 的音源说明: {entry}");
     }
     let drums = sound_source_of(&data, "Drums");
     assert_eq!(drums["kind"], "drum-machine", "鼓轨必须是鼓机: {drums}");
@@ -291,10 +300,7 @@ fn generated_section_tracks_carry_default_instruments_and_render_non_silent() {
         drums["deviceId"].as_str().is_some_and(|id| !id.is_empty()),
         "鼓轨必须有设备身份: {drums}"
     );
-    assert_eq!(
-        drums["deviceName"], "Yeban Drum Kit (Synth)",
-        "鼓轨的设备名: {drums}"
-    );
+    assert_eq!(drums["detail"], "默认鼓机", "鼓轨的音源说明: {drums}");
 
     // 渲染：母带非静默，每条生成轨都在 sources[] 里、有音符、有峰值。
     let master_path = scratch.join("master.wav");
@@ -319,20 +325,13 @@ fn generated_section_tracks_carry_default_instruments_and_render_non_silent() {
         let notes = source["notes"].as_u64().expect("源报告必须有 notes");
         let source_peak = source["peak"].as_f64().expect("源报告必须有 peak");
         eprintln!(
-            "T-FIX-654 渲染读数：{}（{}）notes={} peak={:.6}",
-            entry["trackName"], entry["part"], notes, source_peak
+            "T-FIX-654 渲染读数：{track_id} notes={} peak={:.6}",
+            notes, source_peak
         );
-        assert!(
-            notes > 0,
-            "生成轨 {}（{}）必须有排程音符: {source}",
-            entry["trackName"],
-            entry["part"]
-        );
+        assert!(notes > 0, "生成轨 {track_id} 必须有排程音符: {source}");
         assert!(
             source_peak > 0.0,
-            "生成轨 {}（{}）的逐源峰值必须 > 0: {source}",
-            entry["trackName"],
-            entry["part"]
+            "生成轨 {track_id} 的逐源峰值必须 > 0: {source}"
         );
     }
     eprintln!(
@@ -526,24 +525,22 @@ fn reused_track_without_a_sound_source_gets_a_default_device() {
         inserted.len()
     );
     assert_eq!(plan.sound_sources.len(), 5, "soundSources 必须逐声部一条");
+    let mut drum_entries = 0;
     for entry in &plan.sound_sources {
-        let part = entry["part"].as_str().expect("soundSources 必须有 part");
         let detail = entry["detail"]
             .as_str()
             .expect("soundSources 必须有 detail");
         assert!(
-            detail.contains("复用轨原先没有音源"),
-            "{part} 的 detail 必须点名“复用轨原先没有音源”: {entry}"
+            detail.contains("复用轨"),
+            "detail 必须点名复用轨补装: {entry}"
         );
-        if part == "Drums" {
-            assert_eq!(entry["kind"], "drum-machine", "鼓声部补鼓机: {entry}");
-        } else {
-            assert_eq!(
-                entry["kind"], "default-instrument",
-                "{part} 补默认乐器: {entry}"
-            );
+        match entry["kind"].as_str() {
+            Some("drum-machine") => drum_entries += 1,
+            Some("default-instrument") => {}
+            other => panic!("复用无音源轨的 kind 必须是默认乐器或鼓机: {other:?} {entry}"),
         }
     }
+    assert_eq!(drum_entries, 1, "恰一条鼓轨补鼓机");
     // 鼓设备 = 十四键位全写；乐器设备 = 九键全写（与模型层同一份表）。
     let drum = inserted
         .iter()

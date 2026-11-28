@@ -1512,17 +1512,16 @@ fn will_create_routing_edge_items() -> Value {
     ])
 }
 
-/// `soundSources[]`（7 键，T-FIX-654）。拼装点 = `section_build::sound_source_record`
+/// `soundSources[]`（4 键，T-FIX-654）。拼装点 = `section_build::sound_source_record`
 ///（`SectionPlan::sound_sources`，`plan_propose_section` 随 `Plan::Propose` 带到响应）。
 /// `kind` 三值：`default-instrument`（新轨或复用无音源轨装的默认乐器）、
 /// `drum-machine`（鼓轨装的默认鼓机）、`existing`（复用轨沿用已有音源）。
-/// `deviceId` / `deviceName` 可空是真话：沿用已有采样器绑定时没有设备身份。
+/// 轨名/声部名以 `trackId` 连 `willCreate.tracks[]`，不在此处重复（BASELINE-006 预算）。
+/// `deviceId` 可空是真话：沿用已有采样器绑定时没有设备身份，`detail` 带采样器路径。
 #[must_use]
 fn sound_source_items() -> Value {
     roster(&[
         ("trackId", json!({"type": "string"})),
-        ("trackName", json!({"type": "string"})),
-        ("part", json!({"type": "string"})),
         (
             "kind",
             json!({
@@ -1531,7 +1530,6 @@ fn sound_source_items() -> Value {
             }),
         ),
         ("deviceId", json!({"type": ["string", "null"]})),
-        ("deviceName", json!({"type": ["string", "null"]})),
         ("detail", json!({"type": "string"})),
     ])
 }

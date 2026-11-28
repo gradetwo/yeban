@@ -9467,9 +9467,24 @@ pub(crate) fn apply_propose(
         // ⭐ #178：同一数组里还有"设备落在没有东西可发声的音轨上"那一条
         // （`deviceOnSilentTrack`）；它是 `plan` 阶段对模拟后工程算好的同一份读数。
         "warnings": Value::Array(warnings.to_vec()),
-        "insertedDeviceIds": inserted_device_ids,
         "proposal": wire_projection,
     });
+    // `insertedDeviceIds` 与 `soundSources[].deviceId` 在段落提案里是同一份
+    // 身份的两次出现；段落路径只发后者（BASELINE-006 预算），其余提案工具
+    // 没有 `soundSources`，照常发 `insertedDeviceIds`。
+    if sound_sources.is_none()
+        && let Some(object) = data.as_object_mut()
+    {
+        object.insert(
+            "insertedDeviceIds".to_owned(),
+            Value::Array(
+                inserted_device_ids
+                    .iter()
+                    .map(|id| Value::from(id.clone()))
+                    .collect(),
+            ),
+        );
+    }
     // ⭐ 第五份报告 A-3：`setParam`（`DeviceParam`）的命中回显，**恒带**
     // （无设备参数写入时为空数组 ⇒ 声明了该字段的广播 schema 与真实响应
     // 逐键一致，见 `apply_propose` 的文档注）。键名 `resolvedParams`，元素内
