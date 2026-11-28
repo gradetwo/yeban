@@ -391,10 +391,12 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     let demo_root = crate::demo_download::cache_root();
     for spec in crate::demo_download::DEMOS {
         let path = crate::demo_download::cached_project(&demo_root, &spec);
-        if demos
-            .iter()
-            .any(|entry| matches!(&entry.source, DemoSource::File(existing) if *existing == path))
-        {
+        // 去重：下载落地路径已在清单里，或 demos 目录里已有同名官方文件
+        // （扫描已按官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
+        if demos.iter().any(|entry| {
+            matches!(&entry.source, DemoSource::File(existing) if *existing == path
+                || official_demo_spec(existing).is_some_and(|found| found.file == spec.file))
+        }) {
             continue;
         }
         if path.is_file() {

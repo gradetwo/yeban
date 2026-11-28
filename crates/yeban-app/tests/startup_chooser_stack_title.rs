@@ -32,16 +32,16 @@ use yeban_ui_test_port::render::LivePort;
 
 const NOW_MS: u64 = 1_700_000_000_000;
 
-/// 8 首官方 demo 歌名（`demo_download::DEMOS` 同款顺序）；最长 5 字。
+/// 8 首官方 demo 歌名，按文件名路径序（UTF-8 字节序）排列；最长 5 字。
 const TITLES: [&str; 8] = [
-    "雨声太吵",
-    "潮",
-    "失重",
-    "失语",
-    "呢喃",
     "下一个路口",
+    "呢喃",
     "回头路",
+    "失语",
+    "失重",
+    "潮",
     "那个午后",
+    "雨声太吵",
 ];
 
 struct Scratch {
@@ -150,14 +150,14 @@ fn stack_front_title_fully_visible_for_all_eight_demos() {
     };
     let demos = scratch.dir.join("demos");
     std::fs::create_dir_all(&demos).expect("建演示目录");
-    // 文件名带数字前缀：生产扫描按路径排序，前缀使路径序与标题序对齐。
-    for (index, title) in TITLES.iter().enumerate() {
-        let stem = format!("{:02}-{title}", index + 1);
-        let path = demos.join(format!("{stem}.yeban"));
+    // 文件名与官方清单逐字相同（`{歌名}.yeban`）：本地已有官方文件时
+    // 目录占位不得再补一条（同一首出现两次即本判据要拦的重复）。
+    for title in TITLES.iter() {
+        let path = demos.join(format!("{title}.yeban"));
         let mut archive = yeban_app::host::new_project_archive();
         archive.project.title = (*title).to_owned();
         yeban_app::save::save_archive_file(&archive, &path).expect("写合成 demo");
-        write_synthetic_cover(&demos.join(format!("{stem}-cover.png")));
+        write_synthetic_cover(&demos.join(format!("{title}.png")));
     }
 
     // SAFETY: 本测试二进制里只有本条判据碰这两个环境变量，且活窗口只有一条。
@@ -215,7 +215,7 @@ fn stack_front_title_fully_visible_for_all_eight_demos() {
             }),
         })
     };
-    let chooser_picker = ScriptedPicker::answering_open(demos.join("01-雨声太吵.yeban"));
+    let chooser_picker = ScriptedPicker::answering_open(demos.join("雨声太吵.yeban"));
     {
         let ui = live.ui();
         host::wire_startup_chooser(
@@ -252,7 +252,7 @@ fn stack_front_title_fully_visible_for_all_eight_demos() {
     const TITLE_H: i32 = 26;
 
     // 逐首转到最前并断言标题框完全落在堆叠 Flickable 视口内。
-    // 默认最前 = 最后一行（行 7《那个午后》）；每步点当前 slot-1 卡
+    // 默认最前 = 最后一行（行 7《雨声太吵》）；每步点当前 slot-1 卡
     // （左环位露边）的左沿，顶层沿环次序前进一格。
     let mut top: usize = 7;
     for step in 0..8usize {
@@ -314,8 +314,8 @@ fn stack_front_title_fully_visible_for_all_eight_demos() {
             list_bounds.height,
         );
 
-        // 最长歌名《下一个路口》（行 5）抓 1x 整帧 + 3x 信息块裁图。
-        if top == 5 {
+        // 最长歌名《下一个路口》（行 0）抓 1x 整帧 + 3x 信息块裁图。
+        if top == 0 {
             live.window().request_redraw();
             let frame = live.window().capture().expect("最长歌名态抓帧");
             write_png(&evidence.join("stack-title-longest-1x.png"), &frame);
