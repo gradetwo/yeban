@@ -900,7 +900,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "seed",
                 "object",
                 false,
-                "`create:true` 时的最小内容: `{trackCount: 1..=8, clipName: string, notes: [{pitch: 0..=127, durationTicks: >=1}]}`。T-FIX-1425：`trackCount: N` 给**每条**新建 MIDI 轨各配一条独立身份的种子片段+摆放（各自独立 clip/placement 身份；`notes: []` 时每轨给空片段），不再只播首轨；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = 1 条 MIDI 轨 + 4 个种子音符 + 一小节摆放 (因此新建的工程立即可 `render_master`, 且 `propose_section` 有 MIDI 材料可用)。计数口径：create 响应 `project.trackCount` / `seed.trackCount` 只数非 Master 轨；`yeban_query_project` 的 `project` 保留原始 `tracks`（含 `master_bus_track_id` 指向的 Master）并另给 `nonMasterTrackCount`，`master_bus_track_id` 仍可查",
+                "`create:true` 时的最小内容对象: `{trackCount: 1..=8, clipName: string, notes: [{pitch: 0..=127, durationTicks: >=1}]}`。⚠ 这是**内容**，不是随机种子；要换一版生成结果用 `yeban_propose_section` 的 `melodySeed`/`harmonySeed`。T-FIX-1425：`trackCount: N` 给**每条**新建 MIDI 轨各配一条独立身份的种子片段+摆放（各自独立 clip/placement 身份；`notes: []` 时每轨给空片段），不再只播首轨；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = 1 条 MIDI 轨 + 4 个种子音符 + 一小节摆放 (因此新建的工程立即可 `render_master`, 且 `propose_section` 有 MIDI 材料可用)。计数口径：create 响应 `project.trackCount` / `seed.trackCount` 只数非 Master 轨；`yeban_query_project` 的 `project` 保留原始 `tracks`（含 `master_bus_track_id` 指向的 Master）并另给 `nonMasterTrackCount`，`master_bus_track_id` 仍可查",
             ),
         ],
         // `CONFLICT` 是 `ADR-0001` D25 的 20 值联集与 §7.2 表格里都有的既有码,
@@ -968,7 +968,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-005",
         name: "yeban_propose_section",
-        summary: "在隔离分支 `ai/proposal-{ulid}` 创建章节配器骨架与声部连接 (材料来源: 工程片段池或乐理生成)",
+        summary: "在隔离分支 `ai/proposal-{ulid}` 创建章节配器骨架与声部连接 (材料来源: 工程片段池或乐理生成)。⚠ 本工具没有裸 `seed`：旋律/和声随机性分别由 `melodySeed`/`harmonySeed` 驱动，同参数+同种子可重现（`yeban_open_project` 的 `seed` 是创建内容对象，不是生成种子）",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

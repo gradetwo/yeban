@@ -370,6 +370,133 @@ fn missing_parameter_gets_minimal_legal_template() {
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
 
+/// T-FIX-1152：`open_project.seed` 是内容对象，不是随机种子。类型错误后的
+/// nextStep 必须给一个**合法内容对象**，原样重试要能建出工程。
+#[test]
+fn open_project_seed_type_error_returns_executable_content_seed() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let path = scratch.dir.join("seed-from-next-step.yeban");
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({"create": true, "path": path.display().to_string(), "seed": 1074}),
+    );
+    assert_eq!(status, 400);
+    let error = outcome.expect_err("seed 给数字必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "invalidParamType");
+    assert_eq!(data["received"], "number", "{data}");
+    assert_eq!(data["expected"], "object", "{data}");
+    let seed = &data["nextStep"]["arguments"]["seed"];
+    assert_eq!(seed["trackCount"], 1, "seed 模板必须可执行: {data}");
+    assert_eq!(seed["clipName"], "Seed", "{data}");
+    assert_eq!(seed["notes"][0]["pitch"], 60, "{data}");
+    assert!(
+        seed["notes"][0]["durationTicks"]
+            .as_u64()
+            .is_some_and(|n| n >= 1)
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+    assert!(path.exists(), "按 nextStep 重试必须真的建出工程");
+}
+
+/// T-FIX-1152：`propose_section` 没有裸 `seed`。错误必须响亮说明确定性语义，
+/// 给出删掉 `seed` 的合法参数，且说明与 tools/list 一致。
+#[test]
+fn propose_section_seed_unknown_gives_deterministic_explanation_and_removes_it() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({
+            "sectionName": "Seed semantics",
+            "stylePreset": "pop",
+            "bars": 2,
+            "materialSource": "theory",
+            "seed": 1074
+        }),
+    );
+    assert_eq!(status, 400);
+    let error = outcome.expect_err("propose_section 不接受裸 seed");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "unknownParam");
+    let accepted = data["accepted"].as_array().expect("accepted");
+    assert!(
+        !accepted.iter().any(|name| name == "seed"),
+        "accepted 不得包含裸 seed: {data}"
+    );
+    let candidates = data["candidates"].as_array().expect("candidates");
+    for expected in ["melodySeed", "harmonySeed"] {
+        assert!(
+            candidates.iter().any(|name| name == expected),
+            "最近邻必须指向真正的生成种子 {expected}: {data}"
+        );
+    }
+    assert!(
+        !data["nextStep"]["arguments"]
+            .as_object()
+            .expect("arguments")
+            .contains_key("seed"),
+        "nextStep 必须删掉不可执行的 seed: {data}"
+    );
+    let action = data["nextStep"]["action"]
+        .as_str()
+        .expect("unknownParam 对 seed 必须说明语义");
+    assert!(action.contains("没有裸 `seed`"), "{action}");
+    assert!(
+        action.contains("melodySeed") && action.contains("harmonySeed"),
+        "{action}"
+    );
+    assert!(action.contains("可重现"), "{action}");
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+/// tools/list 是唯一可发现面：两处 seed 说明必须互指，不能靠同名猜。
+#[test]
+fn tools_list_distinguishes_content_seed_from_generation_seed() {
+    let catalog = yeban_mcp::tools::catalog();
+    let tools = catalog["tools"]
+        .as_array()
+        .expect("tools/list.tools 是数组");
+    let open = tools
+        .iter()
+        .find(|tool| tool["name"] == "yeban_open_project")
+        .expect("open_project");
+    let open_seed = open["inputSchema"]["properties"]["seed"]["description"]
+        .as_str()
+        .expect("open seed description");
+    assert!(open_seed.contains("内容"), "{open_seed}");
+    assert!(
+        !open_seed.contains("随机种子") || open_seed.contains("不是随机种子"),
+        "{open_seed}"
+    );
+    assert!(
+        open_seed.contains("melodySeed") && open_seed.contains("harmonySeed"),
+        "{open_seed}"
+    );
+
+    let propose = tools
+        .iter()
+        .find(|tool| tool["name"] == "yeban_propose_section")
+        .expect("propose_section");
+    let summary = propose["description"].as_str().expect("description");
+    assert!(summary.contains("没有裸 `seed`"), "{summary}");
+    assert!(summary.contains("可重现"), "{summary}");
+    assert!(
+        summary.contains("melodySeed") && summary.contains("harmonySeed"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("`yeban_open_project` 的 `seed` 是创建内容对象"),
+        "{summary}"
+    );
+}
+
 #[test]
 fn wrong_type_reports_received_and_expected() {
     let scratch = Scratch::new();

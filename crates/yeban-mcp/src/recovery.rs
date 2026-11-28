@@ -206,6 +206,14 @@ pub fn tool_call_error(
                         .collect(),
                 ),
             );
+            let candidates = if tool_name == Some("yeban_propose_section") && name == "seed" {
+                // `seed` 不是拼写错误，而是两种生成种子的旧名/泛称：编辑距离
+                // 找不到 `melodySeed`/`harmonySeed`（差距 > 4），但这里必须把它们
+                // 作为真正的替代项广播，否则调用方只看到 `bars`/`scale`。
+                vec!["melodySeed", "harmonySeed"]
+            } else {
+                candidates
+            };
             data.insert(
                 "candidates".to_owned(),
                 Value::Array(
@@ -222,10 +230,13 @@ pub fn tool_call_error(
             let template = spec.map_or_else(Map::new, |spec| {
                 minimal_arguments_without(spec, arguments, name, domain)
             });
-            data.insert(
-                "nextStep".to_owned(),
-                next_step_with_arguments(tool_name.unwrap_or(""), template),
-            );
+            let mut next = next_step_with_arguments(tool_name.unwrap_or(""), template);
+            if tool_name == Some("yeban_propose_section") && name == "seed" {
+                next["action"] = Value::from(
+                    "本工具没有裸 `seed`：旋律/和声随机性分别由 `melodySeed`/`harmonySeed` 驱动，同参数+同种子可重现；已从修正参数删掉 `seed`。",
+                );
+            }
+            data.insert("nextStep".to_owned(), next);
         }
     }
 
@@ -819,6 +830,16 @@ fn placeholder(param: &crate::tools::ParamSpec, domain: &Domain) -> Value {
         && let Some(proposal) = domain.open_proposals().into_iter().next()
     {
         return Value::from(proposal.id.to_canonical_string());
+    }
+    // `yeban_open_project.seed` 是**创建内容对象**，不是随机种子。空对象 `{}`
+    // 会被领域层的形状校验拒绝（`trackCount` 不在 1..=8、`notes` 不是数组），
+    // 把它写进 nextStep 等于让调用方重试一次必败。这里给一个最小合法对象。
+    if param.name == "seed" && param.json_type == "object" {
+        return json!({
+            "trackCount": 1,
+            "clipName": "Seed",
+            "notes": [{"pitch": 60, "durationTicks": 480}]
+        });
     }
     match param.json_type {
         "boolean" => Value::Bool(false),
