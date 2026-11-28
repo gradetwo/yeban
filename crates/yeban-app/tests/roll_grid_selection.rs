@@ -126,6 +126,12 @@ fn clip_quantize_expansion_uses_the_swung_grid() {
 
     let ops = quantize_clip_ops_for_with_swing(&project, &clip_ulid, 240, 1000, 500, None)
         .expect("量化展开");
+    // T-FIX-675 起展开还会为微时值缩放产 SetNoteExpression；本判据只对
+    // 起点（SetNoteTiming）那一条腿逐位对账，微时值腿由 675 自己的判据守。
+    let ops: Vec<_> = ops
+        .into_iter()
+        .filter(|op| matches!(op, Op::SetNoteTiming { .. }))
+        .collect();
     assert_eq!(ops.len(), expected.len(), "有变化的音符数必须一致");
     for (op, (note_id, snapped)) in ops.iter().zip(expected.iter()) {
         let Op::SetNoteTiming {
