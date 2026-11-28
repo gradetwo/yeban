@@ -23006,6 +23006,15 @@ fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> bool {
     let Some(project) = port.try_project() else {
         return false;
     };
+    // ⭐ T-FIX-981：全曲总览要把纵向也复位到默认 100%，否则 40% 压缩态留着，
+    // 画面仍不可读。必须在横向早退分支**之前**做 —— 横向已经在目标缩放时，
+    // Shift+Z 仍应把纵向复位。
+    if let Some(default_percent) = zoom_fit_track_height_percent(action)
+        && u32::try_from(ui.get_track_height_percent()).unwrap_or(0) != default_percent
+        && set_track_height_percent(ui, default_percent)
+    {
+        reproject_track_heights(ui, port);
+    }
     // 当前投影：选区身份与内容长度都从它读，不另建索引。
     let Ok(current) = project_with_view_state(&project, ui) else {
         return false;
@@ -23058,6 +23067,18 @@ fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> bool {
     };
     apply_view(ui, &next, viewport_px as f32, scroll_x);
     true
+}
+
+/// ⭐ T-FIX-981：`Shift+Z`（全曲总览）的纵向复位目标（纯函数）。
+///
+/// 只有 `ZoomToFit` 把行高百分比复位到**默认 100%**；`ZoomToSelection`
+/// 只管横向撑满选区，⛔ 不动纵向。`None` = 这个动作没有纵向语义。
+#[must_use]
+pub fn zoom_fit_track_height_percent(action: Action) -> Option<u32> {
+    match action {
+        Action::ZoomToFit => Some(100),
+        _ => None,
+    }
 }
 
 /// 横向缩放滑块的位置（`0.0..=1.0`）⇄ `ticks_per_pixel`（纯函数，双向）。
@@ -38675,5 +38696,37 @@ mod clip_fade_carry_tests {
         assert_eq!(a, b);
         assert_eq!(super::demo_cover_initial("雨声太吵"), "雨");
         assert_ne!(a, super::demo_cover_tint("潮"));
+    }
+
+    /// ⭐ T-FIX-981 红对照：全曲总览把纵向复位到默认 100%，选区缩放不动纵向。
+    #[test]
+    fn zoom_to_fit_resets_vertical_to_default_only_for_fit() {
+        use super::{Action, zoom_fit_track_height_percent};
+        assert_eq!(zoom_fit_track_height_percent(Action::ZoomToFit), Some(100));
+        assert_eq!(zoom_fit_track_height_percent(Action::ZoomToSelection), None);
+    }
+
+    /// ⭐ T-FIX-981：纵向复位必须在横向早退之前 —— 否则横向已 fit 时
+    /// Shift+Z 仍停在 40% 压缩态（这正是修前的 bug）。
+    #[test]
+    fn zoom_fit_vertical_reset_precedes_horizontal_early_return() {
+        let source = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host.rs"))
+            .expect("读取 host.rs");
+        let fn_at = source.find("fn zoom_action").expect("zoom_action 不存在");
+        let body = &source[fn_at..];
+        let reset_at = body
+            .find("zoom_fit_track_height_percent(action)")
+            .expect("纵向复位调用不存在");
+        let early_at = body
+            .find("if target == current.ticks_per_pixel")
+            .expect("横向早退分支不存在");
+        assert!(
+            reset_at < early_at,
+            "纵向复位必须写在横向早退之前，否则横向已 fit 时纵向不复位"
+        );
+        assert!(
+            body[reset_at..early_at].contains("reproject_track_heights"),
+            "纵向复位后必须重投影"
+        );
     }
 }
