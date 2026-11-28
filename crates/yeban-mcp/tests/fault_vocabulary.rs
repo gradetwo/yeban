@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 332 | 1443 | `a6e825c2dcf0d72634f9f1ebe7bfbd6c2e9080c6ddeb9b3312d7d5f7acc6b92b` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 342 | 1496 | `4104af442424ae92593fa3e2706c21b86813bfdba5f625c606e8d0b9282f745c` |
 //!
 //! ⚠ `ADR-0030`（`yeban_export_stems`）：两条新字面站点 `masterBusTrack` /
 //! `notASourceNode`（各带 `trackId` / `name` / `reason` 三个同级键）进入规范文本
@@ -250,7 +250,7 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 330] = [
+pub const GOLDEN_REASONS: [&str; 340] = [
     "araSessionLimitReached",
     "araSessionNotFound",
     "assetDecodeFailed",
@@ -281,6 +281,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     // ⭐ `ADR-0018`：`create: true` 与 `placement` 同给时，`kind` 只能是 `add`。
     "createPlacementKindMustBeAdd",
     "createRequiresAddOps",
+    // ⭐ 批量合入 batch1（T-FIX-1090）：悬空片段引用的导出拒绝。
+    "danglingClip",
     // ⭐ 手动相位对齐第一层：`setTrackDelay` 的两个单位二选一。
     "delayUnitAmbiguous",
     "delayUnitRequired",
@@ -305,6 +307,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     // 不出静音文件，改用这条 reason 在 `skippedTracks[]` 里点名（⛔ 不静默丢轨）。
     "emptyNoteBatch",
     "emptyTrack",
+    // ⭐ 批量合入 batch1（T-FIX-1090）：SMF 编码器拒绝。
+    "encoderRejected",
     // ⭐ T-FIX-960：两处生产字面站点被早期 `#[cfg(test)]` 截断挡在扫描外，
     // 由 SCANNER_BLIND_LITERAL_REASONS 显式登记补进集合（见文件内常量注释）。
     "engineSource",
@@ -351,6 +355,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     // ⭐ `ADR-0030`：`yeban_export_stems` 的 D4 豁免点名（主总线 / 路由图里的非源节点轨）。
     "masterBusTrack",
     "notASourceNode",
+    // ⭐ 批量合入 batch1（T-FIX-1090）：无可导出 MIDI 内容。
+    "noMidiContent",
     // ⭐ 自动相位对齐第二层：`maxLagMs` 非有限正数，或换算后超出 ±4800 采用窗。
     "maxLagOutOfRange",
     "midiInputAmbiguousPort",
@@ -375,6 +381,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     "moveRequiresStartTick",
     "negativeTick",
     "nonFiniteTick",
+    // ⭐ 批量合入 batch1（T-FIX-1392）：音轨级参数非有限值。
+    "nonFiniteParamValue",
     "nonFiniteValue",
     "nonIntegerTick",
     "nonNumericTick",
@@ -386,6 +394,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     "paramNameIndexMismatch",
     "paramNameMustBeString",
     "paramNameNotFound",
+    // ⭐ 批量合入 batch1（T-FIX-1392）：音轨级参数越界。
+    "paramValueOutOfRange",
     "pcmBudgetExceeded",
     // ⭐ `ADR-0019`：删除一个不存在的弯音点必须点名 tick（同 `tempoPointNotFound`）。
     "pitchBendPointNotFound",
@@ -394,6 +404,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     "alreadyAtTargetIndex",
     "placementAlreadyExists",
     "placementClipMismatch",
+    // ⭐ 批量合入 batch1（T-FIX-1424）：resize 缺 durationTicks。
+    "placementDurationTicksRequired",
     // ⭐ `#340`：这两条 reasons 一直在生产区里，只是旧扫描器**看不见** ——
     // 它们经 `"reason": reason` 给出（`let reason = ...`），旧实现只认
     // `"reason": "字面量"`。现在由可解析的 `let` 抽出，词表因此 144 → 146
@@ -402,6 +414,9 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     "placementIdConflict",
     "placementNotFound",
     "placementWithoutTrack",
+    // ⭐ 批量合入 batch1（T-FIX-1090）：PPQ 两类导出拒绝。
+    "ppqMismatch",
+    "ppqUnrepresentable",
     "pluginLoadFailed",
     "pluginPathNotAllowed",
     "pointAddressIsAmbiguous",
@@ -632,6 +647,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     // `channels` / `reason` / `supported`；`src/domain/import_audio.rs` 的
     // `more_than_two_channels_are_refused_at_import_time` 已断言该 reason）。
     "unsupportedChannelLayout",
+    // ⭐ 批量合入 batch1（T-FIX-1090）：拍号分母非 2 的幂。
+    "unsupportedTimeSignature",
     // ⭐ T-FIX-885（2026-11-27 活尖端 6a3375f2 普查）：本批新增 20 条已发射的 reason
     // （`bareNoteNeedsAddWrapper` / `opsValidationFailed` / `unknownProposalKind` 等）；
     // 同批删除 11 条在本尖端已无字面站点的旧词，净增 9 条。
@@ -655,6 +672,8 @@ pub const GOLDEN_REASONS: [&str; 330] = [
     "unknownEffectGroup",
     "unknownProposalKind",
     "unknownSample",
+    // ⭐ 批量合入 batch1（T-FIX-1424）：resize 时长为 0。
+    "zeroPlacementDuration",
 ];
 
 /// 本平台（64 位 `usize`）**不可达**的 `reason`，逐条给机械理由。
@@ -2019,7 +2038,7 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 9] = [
 // `duplicateNoteInBatch` / `emptyNoteBatch`）⇒ 黄金表 325 → **330**。
 // 实测：字面 362 ＋ 可解析 `let` 2 ＋ 运行时 14 ＋ 传播 4 ＝ 键站点 **382**；
 // 总出现 **393** ＝ 382 ＋ 参数名 9 ＋ 未分类登记 2。
-const REASON_OCCURRENCES_TOTAL: usize = 393;
+const REASON_OCCURRENCES_TOTAL: usize = 404;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2032,8 +2051,8 @@ const REASON_OCCURRENCES_TOTAL: usize = 393;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 382;
-const REASON_LITERAL_SITES_TOTAL: usize = 362;
+const REASON_KEY_SITES_TOTAL: usize = 393;
+const REASON_LITERAL_SITES_TOTAL: usize = 373;
 const REASON_RESOLVED_SITES_TOTAL: usize = 2;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 14;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
@@ -2400,7 +2419,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 330] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 340] = [
     ("araSessionLimitReached", &["current", "limit", "reason"]),
     ("araSessionNotFound", &["loadedSessionIds", "reason"]),
     (
@@ -3612,6 +3631,45 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 330] = [
         &["accepted", "field", "reason", "received"],
     ),
     ("unknownSample", &["available", "reason", "sample"]),
+    // ⭐ 批量合入 batch1：新 reason 的载荷形状（键按源码顺序）。
+    (
+        "danglingClip",
+        &[
+            "reason", "field", "track", "clip", "trackId", "clipId", "hint", "nextStep",
+        ],
+    ),
+    (
+        "encoderRejected",
+        &["reason", "field", "encoderError", "hint", "nextStep"],
+    ),
+    ("noMidiContent", &["reason", "hint", "nextStep"]),
+    ("nonFiniteParamValue", &["reason"]),
+    ("paramValueOutOfRange", &["reason", "value"]),
+    (
+        "placementDurationTicksRequired",
+        &["reason", "field", "placementKind"],
+    ),
+    (
+        "ppqMismatch",
+        &["reason", "field", "projectPpq", "encoderPpq", "hint"],
+    ),
+    (
+        "ppqUnrepresentable",
+        &["reason", "field", "ppq", "received", "expected", "hint"],
+    ),
+    (
+        "unsupportedTimeSignature",
+        &[
+            "reason",
+            "field",
+            "denominator",
+            "received",
+            "expected",
+            "hint",
+            "nextStep",
+        ],
+    ),
+    ("zeroPlacementDuration", &["reason", "field", "value"]),
 ];
 
 /// **非标识符形状**的 `reason` 值（成功路径上的说明性字段），3 条。
@@ -4081,12 +4139,12 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// 新摘要 `27e8fb1de65c930a411e68c202ebada5a84b9b04b67584ee3aca96b11e17e8cb`
 /// 由临时取数判据报出后照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "a6e825c2dcf0d72634f9f1ebe7bfbd6c2e9080c6ddeb9b3312d7d5f7acc6b92b";
+    "4104af442424ae92593fa3e2706c21b86813bfdba5f625c606e8d0b9282f745c";
 
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 332;
+pub const REASON_SURFACE_REASONS: usize = 342;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1443;
+pub const REASON_SURFACE_LINES: usize = 1496;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
