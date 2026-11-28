@@ -5540,7 +5540,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 67] = [
+const SHORTCUTS: [ShortcutRow; 69] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -5662,6 +5662,22 @@ const SHORTCUTS: [ShortcutRow; 67] = [
         action: Action::ShowView(View::Arrangement),
         key: PhysicalKey::F6,
         modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    // T-FIX-1481：轨道头的纯键盘入口。F2 与右键菜单共用同一个内联编辑态；
+    // Shift+F10 是 Windows 标准上下文菜单键，菜单条目复用既有 track-context 表。
+    ShortcutRow {
+        label: "F2 → 重命名当前轨道",
+        action: Action::BeginTrackRename,
+        key: PhysicalKey::F2,
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "Shift+F10 → 轨道右键菜单",
+        action: Action::OpenTrackContextMenu,
+        key: PhysicalKey::F10,
+        modifiers: Modifiers::shift(),
         implemented: true,
     },
     // ⭐ 控制台标签直达（**界面决定**，⛔ 规范未点名）：`F3`/`F7`/`F8`/`F9` 与上面

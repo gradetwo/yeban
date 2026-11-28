@@ -283,6 +283,28 @@ export component ArrangementViewport inherits Rectangle {
     // 草稿由输入框双向绑定，确认/取消后关闭（不落第二份工程状态）。
     property <int> rename-track-index: -1;
     property <string> rename-draft: "";
+    // T-FIX-1481：哪一个轨道头 FocusScope 当前拥有键盘焦点（0-based；-1 = 不在轨道头）。
+    // 根 `app.slint` 经 `track-header-focus-changed` 读这一格，宿主 F2 / Shift+F10
+    // 以它为第一优先目标；纯视图态，⛔ 不进工程 / 撤销栈。
+    out property <int> focused-track-header-index: -1;
+    in property <int> track-rename-request-serial: 0;
+    in property <int> track-rename-request-index: -1;
+    in property <int> track-context-menu-serial: 0;
+    in property <int> track-context-menu-index: -1;
+    changed track-rename-request-serial => {
+        if root.track-rename-request-index >= 0 {
+            root.begin-track-rename-at(root.track-rename-request-index);
+        }
+    }
+    changed track-context-menu-serial => {
+        if root.track-context-menu-index >= 0 {
+            root.open-track-context-menu-at(root.track-context-menu-index);
+        }
+    }
+    callback track-header-focus-changed(int);
+    changed focused-track-header-index => {
+        root.track-header-focus-changed(root.focused-track-header-index);
+    }
     // 弹出位置是 **ArrangementViewport 局部坐标**（与卷帘右键菜单同款；菜单 250×278，
     // 贴边时向内收，不得被窗口边缘裁掉）。
     property <length> track-context-menu-x: 0px;
@@ -308,6 +330,33 @@ export component ArrangementViewport inherits Rectangle {
         if index >= 0 && index < root.tracks.length {
             root.rename-track-index = index;
             root.rename-draft = root.tracks[index].name;
+        }
+    }
+    // T-FIX-1481：F2 的宿主落点。宿主已把目标轨选中；这里只负责把「上下文目标」
+    // 指到同一行并复用既有内联编辑态，⛔ 不另写第二份重命名逻辑。
+    public function begin-track-rename-at(index: int) {
+        if index >= 0 && index < root.tracks.length {
+            root.track-context-track-id = root.tracks[index].id;
+            root.track-context-track-index = index;
+            root.track-context-armed = root.tracks[index].armed;
+            root.begin-track-rename();
+        }
+    }
+    // T-FIX-1481：Shift+F10 的宿主落点。菜单出现在该轨包头右侧 / 左侧（随主题，
+    // `open-track-context-menu` 内部再夹到组件边界），条目与鼠标右键完全同一份。
+    public function open-track-context-menu-at(index: int) {
+        if index >= 0 && index < root.tracks.length {
+            let local-x = Theme.track-headers-on-right
+                ? root.width - root.headers-width - 250px
+                : root.headers-width + 8px;
+            let local-y = 42px + root.track-ys[index] + 4px;
+            root.open-track-context-menu(
+                root.tracks[index].id,
+                index,
+                root.tracks[index].armed,
+                local-x,
+                local-y,
+            );
         }
     }
     function commit-track-rename() {
@@ -1512,28 +1561,8 @@ export component ArrangementViewport inherits Rectangle {
                         // Left Track Header (if not headers on right)
                         if !Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            // ⭐ T-FIX-232：稳定的自动化元素 ID（`UI-TEST-001` 语义寻址；死文件同款）。
-                            // 无障碍默认动作 = 选中这条轨；增 / 减 = 下移 / 上移一格（落点
-                            // `host::wire_track_reorder` 的 `track-reorder-step`，直接提交）。
-                            accessible-role: list-item;
-                            accessible-id: "track-" + idx + "-header";
-                            accessible-label: @tr("轨道 {}", trk.name);
-                            accessible-item-index: idx;
-                            accessible-item-count: root.tracks.length;
-                            accessible-item-selectable: true;
-                            accessible-item-selected: trk.id == root.selected-track-id;
-                            accessible-action-default => { root.track-select(idx); }
-                            accessible-action-increment => { root.track-reorder-step(idx, 1); }
-                            accessible-action-decrement => { root.track-reorder-step(idx, -1); }
-                            // `[UI-A11Y-003]` §7.3：展开动作 = 徽章 `[v]` 的点击落点（选中这条轨并切换
-                            // 乐器本地菜单）。徽章 `TouchArea` 自己没有角色，而 `accessible-action-*`
-                            // 只能挂在有角色的元素上 ⇒ 落点挂在包头元素块里（T-FIX-335；静音 / 独奏 /
-                            // 录音准备三处各有自己的 `button` 角色块，见下）。
-                            accessible-action-expand => {
-                                root.select-track(trk.id);
-                                root.local-menu-track-id = trk.id;
-                                root.active-local-menu = root.active-local-menu == "instrument" ? "" : "instrument";
-                            }
+                            // T-FIX-1481：可访问角色 / 动作 / ID 挂到下面包住整块内容的
+                            // `FocusScope`（它才是可聚焦元素）；外层 Rectangle 只负责底色 / 边框。
                             // 轨道头选中呈现 (裁决甲, Wang 2026-11-17 19:58):
                             // 质感三元。拟物支 = main 形态 (选中 accent
                             // α0.10 底 + α0.80 边, 未选中 track-head-brush);
@@ -1543,6 +1572,38 @@ export component ArrangementViewport inherits Rectangle {
                             // 行同款, 七版 #16232b 与纯白边框同废)。
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
+
+                            // T-FIX-1481：整块包头内容包在 FocusScope 里，因此 Tab /
+                            // UIA SetFocus 都能落到一个真正的可聚焦元素；可访问节点
+                            // 仍沿用 `track-N-header`，子按钮仍挂在它下面。
+                            track-header-focus-left := FocusScope {
+                                width: parent.width;
+                                height: parent.height;
+                                focus-on-click: true;
+                                focus-on-tab-navigation: true;
+                                accessible-role: list-item;
+                                accessible-id: "track-" + idx + "-header";
+                                accessible-label: @tr("轨道 {}", trk.name);
+                                accessible-item-index: idx;
+                                accessible-item-count: root.tracks.length;
+                                accessible-item-selectable: true;
+                                accessible-item-selected: trk.id == root.selected-track-id;
+                                accessible-action-default => { root.track-select(idx); }
+                                accessible-action-increment => { root.track-reorder-step(idx, 1); }
+                                accessible-action-decrement => { root.track-reorder-step(idx, -1); }
+                                accessible-action-expand => {
+                                    root.select-track(trk.id);
+                                    root.local-menu-track-id = trk.id;
+                                    root.active-local-menu = root.active-local-menu == "instrument" ? "" : "instrument";
+                                }
+                                focus-gained(reason) => {
+                                    root.focused-track-header-index = idx;
+                                }
+                                focus-lost(reason) => {
+                                    if root.focused-track-header-index == idx {
+                                        root.focused-track-header-index = -1;
+                                    }
+                                }
 
                             // Left color strip (illuminated on focus)
                             Rectangle {
@@ -1975,6 +2036,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
 
@@ -2592,35 +2654,44 @@ export component ArrangementViewport inherits Rectangle {
                         // Right Track Header (if right mode)
                         if Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            // ⭐ T-FIX-232：稳定的自动化元素 ID（`UI-TEST-001` 语义寻址；死文件同款，
-                            // 与左头同一份 ID —— 左右分支互斥，只有一份实例进树）。
-                            // 无障碍默认动作 = 选中这条轨；增 / 减 = 下移 / 上移一格（落点
-                            // `host::wire_track_reorder` 的 `track-reorder-step`，直接提交）。
-                            accessible-role: list-item;
-                            accessible-id: "track-" + idx + "-header";
-                            accessible-label: @tr("轨道 {}", trk.name);
-                            accessible-item-index: idx;
-                            accessible-item-count: root.tracks.length;
-                            accessible-item-selectable: true;
-                            accessible-item-selected: trk.id == root.selected-track-id;
-                            accessible-action-default => { root.track-select(idx); }
-                            accessible-action-increment => { root.track-reorder-step(idx, 1); }
-                            accessible-action-decrement => { root.track-reorder-step(idx, -1); }
-                            // `[UI-A11Y-003]` §7.3：展开动作 = 徽章 `[v]` 的点击落点（选中这条轨并切换
-                            // 乐器本地菜单）。徽章 `TouchArea` 自己没有角色，而 `accessible-action-*`
-                            // 只能挂在有角色的元素上 ⇒ 落点挂在包头元素块里（T-FIX-335；静音 / 独奏 /
-                            // 录音准备三处各有自己的 `button` 角色块，见下）。
-                            accessible-action-expand => {
-                                root.select-track(trk.id);
-                                root.local-menu-track-id = trk.id;
-                                root.active-local-menu = root.active-local-menu == "instrument" ? "" : "instrument";
-                            }
+                            // T-FIX-1481：可访问角色 / 动作 / ID 挂到包住整块内容的
+                            // `FocusScope`（左右头互斥，ID 仍只有一份实例进树）。
                             // 选中头底与边框同左头 (裁决甲质感三元: 拟物支
                             // main 形态, 扁平支十一版定值 #293645 / 边框
                             // Theme.border-subtle, 七版 #16232b 与纯白边框
                             // 同废; 解法与左头逐字一致)。
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
+
+                            // T-FIX-1481：右头同左头，FocusScope 包住全部内容。
+                            track-header-focus-right := FocusScope {
+                                width: parent.width;
+                                height: parent.height;
+                                focus-on-click: true;
+                                focus-on-tab-navigation: true;
+                                accessible-role: list-item;
+                                accessible-id: "track-" + idx + "-header";
+                                accessible-label: @tr("轨道 {}", trk.name);
+                                accessible-item-index: idx;
+                                accessible-item-count: root.tracks.length;
+                                accessible-item-selectable: true;
+                                accessible-item-selected: trk.id == root.selected-track-id;
+                                accessible-action-default => { root.track-select(idx); }
+                                accessible-action-increment => { root.track-reorder-step(idx, 1); }
+                                accessible-action-decrement => { root.track-reorder-step(idx, -1); }
+                                accessible-action-expand => {
+                                    root.select-track(trk.id);
+                                    root.local-menu-track-id = trk.id;
+                                    root.active-local-menu = root.active-local-menu == "instrument" ? "" : "instrument";
+                                }
+                                focus-gained(reason) => {
+                                    root.focused-track-header-index = idx;
+                                }
+                                focus-lost(reason) => {
+                                    if root.focused-track-header-index == idx {
+                                        root.focused-track-header-index = -1;
+                                    }
+                                }
 
                             Rectangle {
                                 x: parent.width - 4px;
@@ -3039,6 +3110,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }

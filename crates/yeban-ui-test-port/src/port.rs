@@ -221,6 +221,12 @@ pub enum KeyCode {
     ShiftEnter,
     /// 任意单个字符（字母数字等）。
     Character(char),
+    /// F2：轨道头键盘重命名（T-FIX-1481）。
+    F2,
+    /// F10：上下文菜单键的一半。
+    F10,
+    /// Shift+F10：轨道右键菜单（T-FIX-1481）。
+    ShiftF10,
 }
 
 impl KeyCode {
@@ -242,6 +248,9 @@ impl KeyCode {
             "alt" => Self::Alt,
             "meta" | "cmd" | "command" => Self::Meta,
             "shift+enter" | "shift+return" => Self::ShiftEnter,
+            "f2" => Self::F2,
+            "f10" => Self::F10,
+            "shift+f10" => Self::ShiftF10,
             _ => {
                 let mut chars = normalized.chars();
                 match (chars.next(), chars.next()) {
@@ -271,6 +280,9 @@ impl KeyCode {
             Self::Alt => "Alt".to_owned(),
             Self::Meta => "Meta".to_owned(),
             Self::ShiftEnter => "Shift+Enter".to_owned(),
+            Self::F2 => "F2".to_owned(),
+            Self::F10 => "F10".to_owned(),
+            Self::ShiftF10 => "Shift+F10".to_owned(),
             Self::Character(ch) => ch.to_string(),
         }
     }

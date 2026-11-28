@@ -324,7 +324,17 @@ export component MainWindow inherits Window {
     callback control-room-toggle-mono();
     callback control-room-toggle-side();
     callback hot-swap-buffer-size(int);
-    callback trigger-shortcut(string, KeyEvent);
+    callback trigger-shortcut(string, KeyEvent) -> bool;
+    // T-FIX-1481：轨道头拿到键盘焦点（>=0）时通知宿主把输入状态机从文本域切回画布；
+    // `-1`（焦点离开）不清状态，避免把文本编辑中的焦点误判成画布。
+    callback track-header-keyboard-focus(int);
+    // T-FIX-1481：F2 / Shift+F10 的界面落点。条件编曲子组件里的 id 不能在根作用域
+    // 直接引用 ⇒ 用「下标 + 递增序号」两格把请求送进子组件，由它的 `changed` 调用
+    // public function；序号保证同一轨连按两次也会重新进入编辑态。
+    in-out property <int> track-rename-request-serial: 0;
+    in-out property <int> track-rename-request-index: -1;
+    in-out property <int> track-context-menu-serial: 0;
+    in-out property <int> track-context-menu-index: -1;
     callback transport-toggle-play();
     callback transport-toggle-rec();
     callback transport-toggle-loop();
@@ -525,6 +535,10 @@ export component MainWindow inherits Window {
     // ⛔ 宿主不复制 `width - headers - 5` 这串几何（包头可拖、缝改一次两边就不同步）。
     in-out property <length> arrangement-timeline-px: 0px;
     in-out property <bool> arrangement-view: true;
+    // T-FIX-1481：当前拥有键盘焦点的轨道头下标（0-based；-1 = 焦点不在轨道头）。
+    // 由 `ArrangementViewport` 的每个轨道头 FocusScope `focus-gained` 上报。
+    // 纯视图态，⛔ 不进撤销栈 / 工程。
+    in-out property <int> arrangement-focused-track-header: -1;
     // ⭐ 音频设置面板（T-FIX-71）：宿主供数（设备枚举/实际协商/输入电平），
     // 选择经 `audio-*-picked` 回调上抛，宿主落盘并应用（见 dialogs/audio_settings_dialog.slint）。
     in-out property <string> audio-device-status: "";
@@ -1593,7 +1607,27 @@ export component MainWindow inherits Window {
                     || event.text == "=" || event.text == "+" || event.text == "-")) {
                 return reject;
             }
-            root.trigger-shortcut(event.text, event);
+            // T-FIX-1481：编曲视图有轨道时，**前进 Tab** 交给窗口级原生焦点遍历，
+            // 不再被 `trigger-shortcut` 的 ToggleView 吃掉 —— 轨道头 FocusScope 因此
+            // 进入 Tab 链；Shift+Tab 只在**焦点已经在轨道头**时同样放行（从轨道头退格），
+            // 其余位置的既有 Shift+Tab（切控制台页签）保持不变。
+            // 视图切换仍可走 F5/F6；这一格是本任务"纯键盘可达"的必要代价。
+            let tab-forward = event.text == "\u{9}" && !event.modifiers.shift;
+            let tab-back = event.text == "\u{19}"
+                || (event.text == "\u{9}" && event.modifiers.shift);
+            if (root.arrangement-view && root.tracks.length > 0
+                && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
+                && (tab-forward
+                    || (tab-back && root.arrangement-focused-track-header >= 0))) {
+                return reject;
+            }
+            let shortcut_handled = root.trigger-shortcut(event.text, event);
+            // T-FIX-1481：F2 / Shift+F10 是**关键路径**：宿主没消费就必须放行，
+            // ⛔ 不能落到末尾的裸 accept 静默吞掉；宿主无轨道时已弹可见提示。
+            if (event.text == "\u{f705}"
+                || (event.text == "\u{f70d}" && event.modifiers.shift)) {
+                return shortcut_handled ? accept : reject;
+            }
             // ⭐ 审计 #20：组字期间**界面层不再追加判断**。
             //
             // 宿主的 `key-action`（`wire_keys` → `input.rs` 的 `resolve_logical`）是
@@ -1977,7 +2011,7 @@ export component MainWindow inherits Window {
                 // ⚠ 两个分支必须同时存在：只翻 `arrangement-view` 而界面没有消费方时，
                 //   画面停在编曲视图、宿主的四处 `if !arrangement-view { return }` 却已
                 //   生效 ⇒ 看得见的剪辑删不掉（ISS-MWTUMQ6G-24FC2B）。
-                if root.arrangement-view : ArrangementViewport {
+                if root.arrangement-view : arrangement_view := ArrangementViewport {
                     horizontal-stretch: 1;
                     headers-width <=> root.track-headers-width;
                     show-chord-track <=> root.show-chord-track;
@@ -2050,6 +2084,17 @@ export component MainWindow inherits Window {
                     // ⇒ 宿主 `wire_track_select`）。与 `select-track` 的迂回路并存：后者经
                     // `track-selected`，其宿主落点只在产品进程接线，测试装配里不跑。
                     track-select(idx) => { root.track-select(idx); }
+                    // T-FIX-1481：轨道头焦点 → 根读数（Tab / 点击进入时更新）。
+                    track-header-focus-changed(index) => {
+                        root.arrangement-focused-track-header = index;
+                        root.track-header-keyboard-focus(index);
+                    }
+                    // T-FIX-1481：F2 / Shift+F10 的请求送进子组件；子组件 changed 里
+                    // 复用既有内联编辑 / 右键菜单落点。
+                    track-rename-request-serial: root.track-rename-request-serial;
+                    track-rename-request-index: root.track-rename-request-index;
+                    track-context-menu-serial: root.track-context-menu-serial;
+                    track-context-menu-index: root.track-context-menu-index;
                     // T-FIX-195：轨道头内联改名确认 → 根 `track-rename`（宿主既有
                     // `wire_track_rename` 提交 `Op::SetTrackName`）。
                     track-rename(idx, new-name) => { root.track-rename(idx, new-name); }

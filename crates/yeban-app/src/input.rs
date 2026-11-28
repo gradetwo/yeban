@@ -208,6 +208,8 @@ pub enum PhysicalKey {
     Backspace,
     /// `Delete` —— 删除选区。
     Delete,
+    /// `F2` —— 对选中轨道进入内联重命名（T-FIX-1481）。
+    F2,
     /// `F3` —— 直达控制台「设备堆叠」标签（**界面决定**，⛔ 规范未点名）。
     F3,
     /// `F5` —— 直达 Session 视图。
@@ -220,6 +222,8 @@ pub enum PhysicalKey {
     F8,
     /// `F9` —— 直达控制台「设备效果链」标签（同上）。
     F9,
+    /// `F10` —— 与 `Shift` 组合打开轨道右键菜单（T-FIX-1481，Shift+F10 标准上下文菜单键）。
+    F10,
     /// `B` —— 选择/铅笔工具快速切换。
     KeyB,
     /// `Z` —— 缩放聚焦 / `Shift+Z` 恢复全曲总览。
@@ -292,12 +296,14 @@ impl PhysicalKey {
             Self::Enter => LogicalKey::Enter,
             Self::Backspace => LogicalKey::Backspace,
             Self::Delete => LogicalKey::Delete,
+            Self::F2 => LogicalKey::F2,
             Self::F3 => LogicalKey::F3,
             Self::F5 => LogicalKey::F5,
             Self::F6 => LogicalKey::F6,
             Self::F7 => LogicalKey::F7,
             Self::F8 => LogicalKey::F8,
             Self::F9 => LogicalKey::F9,
+            Self::F10 => LogicalKey::F10,
             Self::KeyB => LogicalKey::Character('b'),
             Self::KeyZ => LogicalKey::Character('z'),
             Self::KeyH => LogicalKey::Character('h'),
@@ -363,6 +369,8 @@ pub enum LogicalKey {
     Backspace,
     /// `Delete`（`"\u{7f}"`）。
     Delete,
+    /// `F2`（`"\u{f705}"`）—— 进入轨道内联重命名。
+    F2,
     /// `F3`（`"\u{f706}"`）—— 直达控制台「设备堆叠」标签。
     F3,
     /// `F5`（`"\u{f708}"`）—— 直达 Session 视图。
@@ -375,6 +383,8 @@ pub enum LogicalKey {
     F8,
     /// `F9`（`"\u{f70c}"`）—— 直达控制台「设备效果链」标签。
     F9,
+    /// `F10`（`"\u{f70d}"`）—— `Shift+F10` 打开轨道右键菜单。
+    F10,
     /// `↑`（`"\u{f700}"`）—— `[UI-NOTE-005]` §3.5 项 2：半音移调 / `Shift` 八度。
     UpArrow,
     /// `↓`（`"\u{f701}"`）—— 同上，向下。
@@ -419,12 +429,14 @@ impl LogicalKey {
             '\u{f701}' => Self::DownArrow,
             '\u{f702}' => Self::LeftArrow,
             '\u{f703}' => Self::RightArrow,
+            '\u{f705}' => Self::F2,
             '\u{f706}' => Self::F3,
             '\u{f708}' => Self::F5,
             '\u{f709}' => Self::F6,
             '\u{f70a}' => Self::F7,
             '\u{f70b}' => Self::F8,
             '\u{f70c}' => Self::F9,
+            '\u{f70d}' => Self::F10,
             ' ' => Self::Space,
             printable if printable.is_ascii_graphic() => {
                 Self::Character(printable.to_ascii_lowercase())
@@ -1196,6 +1208,15 @@ pub enum Action {
     /// `Cmd/Ctrl+N`（"新建"的通用直觉，该格此前空闲）。严格对齐 Logic 需把
     /// 节拍器改 `K`（另立一票）。
     NewTrack,
+    /// `F2`: 对**当前焦点轨道头 / 选中轨**进入内联重命名（T-FIX-1481，界面决定）。
+    ///
+    /// 纯键盘路径与鼠标右键菜单共用同一个 `track-rename-index` 编辑态；无轨道或不在
+    /// 编曲视图时**不消费**并给出提示，⛔ 不静默吞掉。
+    BeginTrackRename,
+    /// `Shift+F10`: 打开**当前焦点轨道头 / 选中轨**的右键菜单（T-FIX-1481）。
+    ///
+    /// 标准 Windows 上下文菜单键；菜单条目复用既有 `arrangement-track-context-*` 表。
+    OpenTrackContextMenu,
     /// `Cmd/Ctrl+T`: 在播放头位置切分当前选中的剪辑 (Logic Pro `Cmd+T` 对齐)。
     SplitAtPlayhead,
     /// `X`: 展开/收起/切换底部混音台 (Logic Pro `X` 对齐)。
@@ -1471,6 +1492,9 @@ impl InputContext {
         // 5. Shift 组合。
         if modifiers.shift {
             return match key {
+                // T-FIX-1481：Windows 标准的上下文菜单键。Shift+F10 在文本域里仍由
+                // 第 2 步整体放行（系统输入法 / 编辑控件自己的菜单优先）。
+                Key::F10 => Resolution::Action(Action::OpenTrackContextMenu),
                 // T-FIX-356 债：面板文案"切换底栏：设备机架"承诺 Shift+Tab。
                 Key::Tab => Resolution::Action(Action::SelectConsoleTab { index: 2 }),
                 Key::Space => Resolution::Action(Action::ResumeFromCursor),
@@ -1499,6 +1523,9 @@ impl InputContext {
 
         // 6. 无修饰单键。
         match key {
+            // T-FIX-1481：F2 = 轨道内联重命名（Windows / Logic 通用习惯）。
+            // 文本域第 2 步已放行；无修饰才触发，Shift+F2 / Ctrl+F2 仍落 PassThrough。
+            Key::F2 => Resolution::Action(Action::BeginTrackRename),
             // **界面决定**（⛔ 规范未点名）：`F3`/`F7`/`F8`/`F9` 直达底部控制台的四个标签。
             // 刻意住在第 6 步而**不是**第 1 步：规范 §2.2 的「全局无冲突备选」只点名
             // `F5`/`F6` 两个视图键 ⇒ 控制台标签照常受文本域 / IME 策略约束（第 2 步先行）。

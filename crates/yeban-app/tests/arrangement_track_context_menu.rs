@@ -347,8 +347,8 @@ fn both_header_mirrors_keep_the_right_side_offset_in_the_popup_origin() {
     );
     assert_eq!(
         source.matches("root.open-track-context-menu(").count(),
-        2,
-        "轨道右键入口必须恰好两处（左置 / 右置镜像各一）"
+        3,
+        "轨道右键入口必须三处：左置 / 右置镜像各一，加 T-FIX-1481 的键盘入口"
     );
 }
 

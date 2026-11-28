@@ -453,6 +453,9 @@ fn physical_key_of(key: KeyCode) -> Option<(PhysicalKey, Modifiers)> {
         KeyCode::Backspace => (PhysicalKey::Backspace, bare),
         // `Shift+Enter` 是**一个 chord**（§12.4 明文），按 Shift 按下的 Enter 解析。
         KeyCode::ShiftEnter => (PhysicalKey::Enter, Modifiers::shift()),
+        KeyCode::F2 => (PhysicalKey::F2, bare),
+        KeyCode::F10 => (PhysicalKey::F10, bare),
+        KeyCode::ShiftF10 => (PhysicalKey::F10, Modifiers::shift()),
         KeyCode::Character(ch) => match ch.to_ascii_lowercase() {
             'b' => (PhysicalKey::KeyB, bare),
             'z' => (PhysicalKey::KeyZ, bare),

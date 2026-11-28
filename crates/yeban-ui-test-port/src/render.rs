@@ -617,6 +617,13 @@ impl<T: ComponentHandle> UiTestPort for LivePort<T> {
                 self.window.key_press(Key::Return);
                 self.window.key_release(Key::Shift);
             }
+            KeyCode::F2 => self.window.key_press(Key::F2),
+            KeyCode::F10 => self.window.key_press(Key::F10),
+            KeyCode::ShiftF10 => {
+                self.window.key_press(Key::Shift);
+                self.window.key_press(Key::F10);
+                self.window.key_release(Key::Shift);
+            }
             KeyCode::Character(ch) => self.window.type_char(ch),
         }
         Ok(())

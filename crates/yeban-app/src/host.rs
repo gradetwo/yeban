@@ -1189,6 +1189,28 @@ fn selected_track_id(ui: &MainWindow) -> Option<String> {
     }
 }
 
+/// T-FIX-1481：轨道头键盘动作的**目标轨下标**（0-based）。
+///
+/// 优先读界面刚报上来的 `arrangement-focused-track-header`（Tab / 点击进焦点时由
+/// Slint 的 `FocusScope.focus-gained` 写入）；没有焦点头时回落到当前选中轨；
+/// 两者都没有但工程有轨道时取第 0 条 —— 与 `Ctrl+N` 新建轨后立即按 F2 的直觉一致。
+/// 空工程返回 `None`，调用方据此**不消费**并提示，⛔ 不静默吞掉。
+fn keyboard_track_index(ui: &MainWindow) -> Option<usize> {
+    let track_ids = read_strings(&ui.get_track_ids());
+    if track_ids.is_empty() {
+        return None;
+    }
+    let focused = ui.get_arrangement_focused_track_header();
+    if let Ok(index) = usize::try_from(focused)
+        && index < track_ids.len()
+    {
+        return Some(index);
+    }
+    selected_track_id(ui)
+        .and_then(|id| track_ids.iter().position(|track| track == &id))
+        .or(Some(0))
+}
+
 /// ⭐ `[UI-NOTE-001]` 卷帘作用域：选中的剪辑**摆放身份** → 片段池条目身份。
 ///
 /// 唯一事实源是窗口属性 `selected-clip-ulid`（写入点只有 [`wire_clip_scope`]）；
@@ -10708,6 +10730,17 @@ pub fn wire_keys(
     project: Option<Rc<RefCell<YebanProjectV1>>>,
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
+    // T-FIX-1481：轨道头真正拿到键盘焦点 ⇒ 焦点已离开文本域，状态机必须回到画布。
+    // 轨道头内的内联 `TextInput` 销毁时 Slint 不一定补发 `ime-focus-changed(false)`,
+    // 若不在这里清零，后续 F2 / Shift+F10 会被 `Focus::TextInput` 的文本策略整段放行。
+    let track_header_focus_context = Rc::clone(&context);
+    ui.on_track_header_keyboard_focus(move |index| {
+        if index >= 0 {
+            track_header_focus_context
+                .borrow_mut()
+                .set_focus(Focus::MainCanvas);
+        }
+    });
     ui.on_key_action(move |text, shift, ctrl, alt, meta| -> bool {
         let Some(ui) = weak.upgrade() else {
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -22925,6 +22958,43 @@ fn apply_action(
         // 同一个界面回调 `invoke_track_create_midi` ⇒ 同一条 Op 链，⛔ 不另造一条）。
         Action::NewTrack => {
             ui.invoke_track_create_midi();
+            true
+        }
+        // T-FIX-1481：F2 = 轨道头内联重命名。
+        //
+        // 目标轨：界面刚报上来的焦点头 > 当前选中轨 > 首轨。先把目标轨选中，保证
+        // `commit-track-rename` 的身份校验与鼠标路径使用同一份 `selected-track-id`；
+        // 再经界面回调进入既有 `track-rename-index` 编辑态（⛔ 不另写第二套编辑器）。
+        // 无轨道 / 不在编曲视图时**不消费**并给可见提示，符合任务单"不能静默吞掉"。
+        Action::BeginTrackRename => {
+            if !ui.get_arrangement_view() {
+                report_notice(ui, "请先切到编曲视图，再按 F2 重命名轨道。", true);
+                return false;
+            }
+            let Some(index) = keyboard_track_index(ui) else {
+                report_notice(ui, "还没有可重命名的轨道：先按 Ctrl+N 新建一条。", true);
+                return false;
+            };
+            ui.invoke_track_select(index as i32);
+            // 先写下标再递增序号：子组件 `changed serial` 读到的是本次目标。
+            ui.set_track_rename_request_index(index as i32);
+            ui.set_track_rename_request_serial(ui.get_track_rename_request_serial() + 1);
+            true
+        }
+        // T-FIX-1481：Shift+F10 = 当前轨道的右键菜单（纯键盘路径）。
+        // 菜单打开位置贴近该行包头，条目仍走既有 `arrangement-track-context-*` 表。
+        Action::OpenTrackContextMenu => {
+            if !ui.get_arrangement_view() {
+                report_notice(ui, "请先切到编曲视图，再按 Shift+F10 打开轨道菜单。", true);
+                return false;
+            }
+            let Some(index) = keyboard_track_index(ui) else {
+                report_notice(ui, "还没有可打开菜单的轨道：先按 Ctrl+N 新建一条。", true);
+                return false;
+            };
+            ui.invoke_track_select(index as i32);
+            ui.set_track_context_menu_index(index as i32);
+            ui.set_track_context_menu_serial(ui.get_track_context_menu_serial() + 1);
             true
         }
         // 时间轴水平缩放
@@ -35252,7 +35322,7 @@ pub fn wire_trigger_shortcut(ui: &MainWindow) {
         let w = weak.clone();
         move |text, event| {
             if let Some(ui) = w.upgrade() {
-                ui.invoke_key_action(
+                return ui.invoke_key_action(
                     text,
                     event.modifiers.shift,
                     event.modifiers.control,
@@ -35260,6 +35330,7 @@ pub fn wire_trigger_shortcut(ui: &MainWindow) {
                     event.modifiers.meta,
                 );
             }
+            false
         }
     });
 }
