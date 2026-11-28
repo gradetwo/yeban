@@ -2562,6 +2562,9 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         "phonk" => -7.0,
         "lofi" => -7.0,
         "house" => -6.0,
+        // afro-house（T-FIX-1447）：bus 余量同 house（-6.0 dB）；实测（48 kHz 渲染，
+        // render_master 官方口径）truePeak -4.67 dBFS / 0 clipped，余量充分。
+        "afro-house" => -6.0,
         "techno" => -6.0,
         "edm" => -6.5,
         "hiphop" => -6.5,
@@ -3002,6 +3005,99 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_attack_s", 0.002),
             ("bass808_decay_s", 0.8),
             ("bass808_level", 0.9),
+            ("bass808_drive", 0.0),
+            ("bass808_pan", 0.0),
+        ],
+        // 声像（T-DRUM-13）：afro_house 有机铺陈——log 鼓（bass808）与 kick/snare/clap 居中，
+        // shaker 右翼担有机推进主角、rim 左翼点缀、hats 微右、cowbell 左作旋律点缀；全行与既有风格互不相同。
+        // 性格：log 鼓短促带木质感（decay 0.42 + drive 0.15，区别于 trap/phonk 的长 808）、kick 紧、
+        // shaker 更亮更前（有机层主角色），四踩底 + 反拍开镲。
+        "afro-house" => vec![
+            ("kick_tune_hz", 52.0),
+            ("kick_glide_hz", 150.0),
+            ("kick_glide_s", 0.02),
+            ("kick_attack_s", 0.0005),
+            ("kick_decay_s", 0.28),
+            ("kick_level", 1.0),
+            ("kick_pan", 0.0),
+            ("snare_tone_hz", 185.0),
+            ("snare_tone_ratio", 1.784),
+            ("snare_tone_decay_s", 0.09),
+            ("snare_tone_level", 0.45),
+            ("snare_noise_highpass_hz", 1900.0),
+            ("snare_noise_lowpass_hz", 12500.0),
+            ("snare_noise_decay_s", 0.08),
+            ("snare_noise_level", 1.0),
+            ("snare_attack_s", 0.0005),
+            ("snare_level", 0.9),
+            ("snare_pan", 0.0),
+            ("hihat_base_hz", 350.0),
+            ("hihat_highpass_hz", 7200.0),
+            ("hihat_lowpass_hz", 14800.0),
+            ("hihat_attack_s", 0.0005),
+            ("hihat_closed_decay_s", 0.045),
+            ("hihat_open_decay_s", 0.38),
+            ("hihat_level", 0.68),
+            ("hihat_pan", 0.18),
+            ("clap_highpass_hz", 1600.0),
+            ("clap_lowpass_hz", 6500.0),
+            ("clap_bursts", 4.0),
+            ("clap_burst_decay_s", 0.011),
+            ("clap_burst_spacing_s", 0.01),
+            ("clap_attack_s", 0.0005),
+            ("clap_decay_s", 0.22),
+            ("clap_level", 0.75),
+            ("clap_pan", 0.0),
+            ("tom_tune_hz", 110.0),
+            ("tom_glide_hz", 150.0),
+            ("tom_glide_s", 0.028),
+            ("tom_attack_s", 0.0005),
+            ("tom_decay_s", 0.24),
+            ("tom_level", 0.8),
+            ("tom_pan", 0.12),
+            ("rim_tone_hz", 1800.0),
+            ("rim_noise_highpass_hz", 1400.0),
+            ("rim_noise_lowpass_hz", 6500.0),
+            ("rim_decay_s", 0.04),
+            ("rim_attack_s", 0.0005),
+            ("rim_level", 0.8),
+            ("rim_pan", -0.12),
+            ("shaker_highpass_hz", 5000.0),
+            ("shaker_lowpass_hz", 13000.0),
+            ("shaker_attack_s", 0.008),
+            ("shaker_decay_s", 0.15),
+            ("shaker_level", 0.72),
+            ("shaker_pan", 0.35),
+            ("cowbell_freq_a_hz", 520.0),
+            ("cowbell_freq_b_hz", 810.0),
+            ("cowbell_highpass_hz", 480.0),
+            ("cowbell_lowpass_hz", 4300.0),
+            ("cowbell_attack_s", 0.0005),
+            ("cowbell_decay_s", 0.25),
+            ("cowbell_level", 0.6),
+            ("cowbell_pan", -0.28),
+            ("crash_base_hz", 310.0),
+            ("crash_highpass_hz", 5400.0),
+            ("crash_lowpass_hz", 15000.0),
+            ("crash_attack_s", 0.0005),
+            ("crash_decay_s", 1.4),
+            ("crash_level", 0.7),
+            ("crash_pan", -0.35),
+            ("ride_base_hz", 430.0),
+            ("ride_highpass_hz", 7400.0),
+            ("ride_lowpass_hz", 16000.0),
+            ("ride_attack_s", 0.0005),
+            ("ride_decay_s", 0.95),
+            ("ride_level", 0.62),
+            ("ride_pan", 0.5),
+            // 独立 808 低音（期 4）：afro-house 的 log 鼓性格——根音偏高、衰减短；
+            // drive 遵守 T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
+            ("bass808_tune_hz", 55.0),
+            ("bass808_glide_hz", 120.0),
+            ("bass808_glide_s", 0.03),
+            ("bass808_attack_s", 0.0015),
+            ("bass808_decay_s", 0.42),
+            ("bass808_level", 0.95),
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
@@ -3643,12 +3739,13 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
-const FACTORY_SOURCES: [(&str, &str); 14] = [
+const FACTORY_SOURCES: [(&str, &str); 15] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
     ("lofi", include_str!("../drum_styles/lofi.json")),
     ("boombap", include_str!("../drum_styles/boombap.json")),
+    ("afro-house", include_str!("../drum_styles/afro-house.json")),
     ("house", include_str!("../drum_styles/house.json")),
     ("techno", include_str!("../drum_styles/techno.json")),
     ("edm", include_str!("../drum_styles/edm.json")),
@@ -4470,13 +4567,13 @@ mod tests {
                 );
             }
         }
-        assert_eq!(electronic, 8, "电子族出厂风格数");
+        assert_eq!(electronic, 9, "电子族出厂风格数（鼓机第二批加 afro-house）");
     }
 
     #[test]
     fn factory_styles_parse_and_only_hiphop_carries_layers() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 14);
+        assert_eq!(styles.len(), 15);
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
             for lane in style.lanes.iter().chain(style.fill_lanes.iter().flatten()) {
@@ -4572,7 +4669,7 @@ mod tests {
     #[test]
     fn factory_styles_all_carry_individually_tuned_fx() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 14);
+        assert_eq!(styles.len(), 15);
         let mut signatures = std::collections::BTreeSet::new();
         for style in &styles {
             let fx = style
@@ -4645,13 +4742,13 @@ mod tests {
         );
     }
 
-    /// 段 5 守卫钉子（Wang「默认不能静默」）：14 个出厂预置的全部
+    /// 段 5 守卫钉子（Wang「默认不能静默」）：15 个出厂预置的全部
     /// 击点（主道 + fill）都必须绑得到音色——`uncovered_pattern_keys`
     /// 对每一份出厂预置都为空。
     #[test]
     fn every_factory_preset_hit_has_a_voice() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 14);
+        assert_eq!(styles.len(), 15);
         for style in &styles {
             let uncovered = uncovered_pattern_keys(style);
             assert!(
@@ -4728,7 +4825,11 @@ mod tests {
             .iter()
             .filter(|style| style.kit_family == KitFamily::Electronic)
             .collect();
-        assert_eq!(electronic.len(), 8, "电子族应为 8 个风格");
+        assert_eq!(
+            electronic.len(),
+            9,
+            "电子族应为 9 个风格（鼓机第二批加 afro-house）"
+        );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
             .map(|style| match kit_setup(style) {
@@ -4776,7 +4877,11 @@ mod tests {
             .iter()
             .filter(|style| style.kit_family == KitFamily::Electronic)
             .collect();
-        assert_eq!(electronic.len(), 8, "电子族应为 8 个风格");
+        assert_eq!(
+            electronic.len(),
+            9,
+            "电子族应为 9 个风格（鼓机第二批加 afro-house）"
+        );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",
             "bass808",
@@ -5512,6 +5617,7 @@ mod tests {
             if !matches!(
                 style.id.as_str(),
                 "house"
+                    | "afro-house"
                     | "trap"
                     | "lofi"
                     | "phonk"
@@ -5548,6 +5654,8 @@ mod tests {
             ("techno", 0.0),
             ("lofi", 0.0),
             ("hiphop", 0.0),
+            // 鼓机第二批（T-FIX-1447）：afro-house 的 log 鼓性格走 decay/tune，drive 仍守纪律 0.0。
+            ("afro-house", 0.0),
             ("no-such-style", 0.0),
         ] {
             let params = synth_style_params(id);
@@ -5833,10 +5941,10 @@ mod tests {
         let plain = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
         assert!(plain.automation.is_empty(), "无 automation 段 = 空表");
 
-        // 出厂 14 风格全部可解析；只有 edm 写了自动化段，其余 13 份
+        // 出厂 15 风格全部可解析（鼓机第二批 T-FIX-1447 加 afro-house）；只有 edm 写了自动化段，其余 14 份
         // 空表（生成逐位不变的格式侧钉子）。
         let styles = factory_drum_styles().expect("factory styles parse");
-        assert_eq!(styles.len(), 14);
+        assert_eq!(styles.len(), 15);
         for preset in &styles {
             if preset.id == "edm" {
                 assert_eq!(preset.automation.len(), 1, "edm 带一段自动化");

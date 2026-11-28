@@ -22,8 +22,8 @@ unknown shapes and out-of-range values are loud errors, never guesses.
 | `bars` | integer | pattern length in bars, 1..=8 (factory presets: 2) |
 | `lanes` | array | drum lanes (see below) |
 | `fill` | object, optional | `{"lanes": [...]}` with exactly 16 steps per lane (1 bar) |
-| `fx` | object, optional | per-style insert FX layer (see below); absent = dry generation. All 14 factory presets carry one, each tuned individually |
-| `bus` | object, optional | drum-bus chain (see below); absent = drum track connects straight to the master bus. All 14 factory presets carry one |
+| `fx` | object, optional | per-style insert FX layer (see below); absent = dry generation. All 15 factory presets carry one, each tuned individually |
+| `bus` | object, optional | drum-bus chain (see below); absent = drum track connects straight to the master bus. All 15 factory presets carry one |
 | `lane_chains` | array, optional | per-lane (per-piece) processing chains by GM key group (see below); absent = no per-lane chains |
 | `automation` | array, optional | automation segments for the generated drum track (see below); absent = no automation lanes are written |
 | `sfz_path` | string, optional | acoustic family only: repo-relative path of the SFZ kit program to bind; absent = the default basic kit. Each acoustic factory preset names its own program (different mic mix / kit) |
@@ -107,7 +107,7 @@ themselves, nothing is silently dropped):
   factory presets do not ship sidechain values before phase 5.
 - Lane-chain parameters are not automatable in v1.
 
-Factory opt-ins: lane chains now ship in 12 of the 14 factory presets
+Factory opt-ins: lane chains now ship in 13 of the 15 factory presets
 (all but edm and techno). The original three were house (hats 42+46,
 hat EQ), trap (closed hat 42, hat EQ) and lofi (kick 36, darkening EQ);
 the acoustic presets carry per-piece chains matched to their mic
