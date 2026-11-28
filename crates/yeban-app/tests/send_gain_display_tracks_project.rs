@@ -5,6 +5,7 @@
 //!   - 把 `host::apply_view` 的 `set_send_gain_labels(ViewState::send_gain_labels())` 换成常量 ⇒ 判据 B 红。
 
 #![allow(unused)]
+use slint::Model;
 use yeban_app::bridge::{ViewState, send_aux_target, send_strip_track};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
@@ -45,11 +46,11 @@ fn project_with_send_gain(gain_db: f32) -> YebanProjectV1 {
     project
 }
 
-/// 一条 Tier-1 活窗口（Tab 2 = 设备/发送条所在页，走生产构造入口）。
+/// 一条 Tier-1 活窗口（Tab 1 = 混音台页，发送条在通道条上，走生产构造入口）。
 fn live_window(view: &ViewState) -> LivePort<MainWindow> {
     let scene = DemoScene::from_view(view);
     LivePort::new(WINDOW, Permission::Interactive, None, || {
-        host::build_main_window_with_console_tab(view, &scene, 2)
+        host::build_main_window_with_console_tab(view, &scene, 1)
     })
     .expect("Tier-1 平台 + 生产窗口构造入口")
 }
@@ -100,10 +101,10 @@ fn mixer_send_display_tracks_project_gain_and_has_no_hardcoded_decoration() {
         "活窗口必须显示工程里的发送值 -7.25: {shown_a:?}"
     );
 
+    // 同一活窗口重投影 B（Tier-1 平台每进程只初始化一次，⛔ 同一判据里建第二个窗口）。
     let view_b = ViewState::from_project(&project_with_send_gain(3.5)).expect("投影 B");
-    let live_b = live_window(&view_b);
-    live_b.ui().set_console_maximized(true);
-    let shown_b = displayed_gain_labels(live_b.ui());
+    host::apply_view(live_a.ui(), &view_b, 1440.0, 0.0);
+    let shown_b = displayed_gain_labels(live_a.ui());
     assert!(
         shown_b.iter().any(|label| label.contains("3.5")),
         "工程发送值改为 3.5 ⇒ 活窗口显示必须随之改变: {shown_b:?}"
