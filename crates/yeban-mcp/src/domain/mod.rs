@@ -3102,6 +3102,36 @@ fn arg_u64(call: &ToolCall, name: &str) -> Result<Option<u64>, Fault> {
     }
 }
 
+/// 读整数实参并给出**真实区间**（下界不为 0 的参数用这条）。
+///
+/// `bars` 这类“下界 1”的参数若沿用 [`arg_u64`] 的“非负整数”文案，会把 0 说成合法，
+/// 与实测拒绝 0 相矛盾（T-FIX-1107）。`expected` 必须是代码里的**真实区间**字符串，
+/// 同时进文案与 `data.expected`；上界是否在这里判由调用方决定——`bars` 超上限仍由
+/// 领域层给 `OUT_OF_RANGE`（口径不变）。
+fn arg_u64_in(
+    arguments: &Map<String, Value>,
+    name: &str,
+    min: u64,
+    expected: &str,
+) -> Result<Option<u64>, Fault> {
+    let Some(value) = arguments.get(name) else {
+        return Ok(None);
+    };
+    match value.as_u64() {
+        Some(number) if number >= min => Ok(Some(number)),
+        Some(number) => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{name}` 必须是 {expected} 的整数, 实际收到 {number}"),
+            serde_json::json!({ "parameter": name, "expected": expected, "received": number }),
+        )),
+        None => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{name}` 必须是 {expected} 的整数, 实际收到 {value}"),
+            serde_json::json!({ "parameter": name, "expected": expected, "received": value }),
+        )),
+    }
+}
+
 /// 读非负整数数组实参（缺省 `None`）。
 ///
 /// ⭐ `ADR-0046` D2：这里只判**类型面**（是数组、逐项是非负整数）。语义面
@@ -4426,7 +4456,13 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             "`stylePreset` 必须是字符串",
         )
     })?;
-    let bars = arg_u64(call, "bars")?.unwrap_or(0);
+    let bars = arg_u64_in(
+        &call.arguments,
+        "bars",
+        1,
+        &format!("1..={}", section_build::MAX_BARS),
+    )?
+    .unwrap_or(0);
     let scale = arg_str(call, "scale");
     // `ADR-0016`：材料来源与自定义走向都是可选键；缺省 = 既有 `'project'` 路径。
     let material_source = arg_str(call, "materialSource");
@@ -5363,7 +5399,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let complexity = knob("complexity", 50)?;
     let intensity = knob("intensity", 80)?;
     let seed = arg_u64(call, "seed")?.unwrap_or(0);
-    let bars_raw = arg_u64(call, "bars")?.unwrap_or(4);
+    let bars_raw = arg_u64_in(&call.arguments, "bars", 1, "1..=16")?.unwrap_or(4);
     let bars = u32::try_from(bars_raw)
         .ok()
         .filter(|b| (1..=16).contains(b))
@@ -10864,6 +10900,69 @@ mod tests {
         domain.set_now_ms(1_760_000_000_000);
         assert_eq!(domain.now_ms(), 1_760_000_000_000);
         assert_eq!(domain.now_ms(), 1_760_000_000_000, "注入值必须稳定");
+    }
+
+    /// **T-FIX-1107**：下界为 1 的整数实参，文案与 `expected` 必须写真实区间。
+    ///
+    /// 旧的 [`arg_u64`] 文案是“必须是非负整数” ⇒ 暗示 0 合法，而 0 实际被拒。
+    /// 这条判据同时钉住三件事：0 与负数都被拒、`data.expected` 给出真实区间、
+    /// 合法值照常通过（不是把口子收紧到“只认区间内”而把合法值也拒了）。
+    #[test]
+    fn bounded_integer_reader_states_the_real_lower_bound() {
+        let args = |value: serde_json::Value| value.as_object().cloned().expect("对象");
+        let expected = format!("1..={}", section_build::MAX_BARS);
+        let rendered = |fault: &Fault| match fault {
+            Fault::Domain { message, data, .. } => format!("{message} {data:?}"),
+            other => panic!("必须是领域失败: {other:?}"),
+        };
+
+        for rejected in [
+            serde_json::json!({ "bars": 0 }),
+            serde_json::json!({ "bars": -1 }),
+        ] {
+            let fault = arg_u64_in(&args(rejected.clone()), "bars", 1, &expected)
+                .expect_err("0 与负数都必须被拒");
+            assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+            let rendered = rendered(&fault);
+            assert!(
+                rendered.contains(&expected),
+                "文案/数据必须写明真实区间 {expected}: {rendered}"
+            );
+            assert!(
+                !rendered.contains("非负整数"),
+                "下界为 1 的参数不得再说“非负整数”: {rendered}"
+            );
+            assert!(
+                rendered.contains("parameter"),
+                "错误数据必须点名参数: {rendered}"
+            );
+        }
+
+        assert_eq!(
+            arg_u64_in(
+                &args(serde_json::json!({ "bars": 4 })),
+                "bars",
+                1,
+                &expected
+            )
+            .expect("合法值"),
+            Some(4)
+        );
+        assert_eq!(
+            arg_u64_in(&args(serde_json::json!({})), "bars", 1, &expected).expect("缺省"),
+            None
+        );
+        // 超上限不在这层判：口径是领域层的 OUT_OF_RANGE（这里照常放行）。
+        assert_eq!(
+            arg_u64_in(
+                &args(serde_json::json!({ "bars": section_build::MAX_BARS + 1 })),
+                "bars",
+                1,
+                &expected
+            )
+            .expect("超上限交给领域层"),
+            Some(section_build::MAX_BARS + 1)
+        );
     }
 
     /// 一个**保证不存在**的工程路径（父目录也没建）。

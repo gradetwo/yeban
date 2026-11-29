@@ -144,17 +144,12 @@ impl Default for Query {
 ///
 /// # Errors
 ///
-/// - `limit` / `offset` 不是非负整数，或 `limit == 0` → `INVALID_PARAMETER_RANGE`；
+/// - `limit` 不在 `1..=`[`MAX_LIMIT`] 里（含 0 与负数）→ `INVALID_PARAMETER_RANGE`，
+///   `data.expected` 写明区间；`offset` 不是非负整数 → 同码；
 /// - `fields` 里有白名单外的选择器（或元素不是字符串）→ `INVALID_FIELD_SELECTOR`。
 pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     let mut query = Query::default();
-    if let Some(limit) = read_u64(arguments, "limit")? {
-        if limit == 0 {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                "`limit` 必须 >= 1（要空结果请用 offset 越界）",
-            ));
-        }
+    if let Some(limit) = read_limit(arguments)? {
         if limit > MAX_LIMIT {
             query.limit_clamped = true;
             query.limit = MAX_LIMIT;
@@ -171,7 +166,38 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     Ok(query)
 }
 
+/// 读 `limit`：下界是 **1**，不是 0。
+///
+/// ⚠ 文案里不能写“非负整数”——那暗示 0 合法，而 0 实际被拒（要空结果请用 `offset` 越界）。
+/// `data.expected` 给的是代码里的真实区间 `1..=MAX_LIMIT`；超过上限不是错误（按夹紧处理，
+/// 由调用方看 `limitClamped`），所以这里只判类型与下界。
+fn read_limit(arguments: &Map<String, Value>) -> Result<Option<u64>, Fault> {
+    const NAME: &str = "limit";
+    let Some(value) = arguments.get(NAME) else {
+        return Ok(None);
+    };
+    let expected = format!("1..={MAX_LIMIT}");
+    match value.as_u64() {
+        Some(number) if number >= 1 => Ok(Some(number)),
+        Some(number) => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`{NAME}` 必须是 {expected} 的整数（要空结果请用 offset 越界）, 实际收到 {number}"
+            ),
+            serde_json::json!({ "parameter": NAME, "expected": expected, "received": number }),
+        )),
+        None => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{NAME}` 必须是 {expected} 的整数, 实际收到 {value}"),
+            serde_json::json!({ "parameter": NAME, "expected": expected, "received": value }),
+        )),
+    }
+}
+
 /// 读一个非负整数参数（负数与溢出都拒绝，而不是静默当 0）。
+///
+/// 只用于**下界为 0** 的参数；下界为 1 的参数（`limit`、`bars`）各自有带真实区间的读取器，
+/// ⛔ 不要用这里的“非负整数”文案去描述它们（那会把 0 说成合法）。
 fn read_u64(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>, Fault> {
     let Some(value) = arguments.get(name) else {
         return Ok(None);
@@ -574,10 +600,33 @@ mod tests {
             parse(&args(serde_json::json!({}))).expect("缺省"),
             Query::default()
         );
-        let fault = parse(&args(serde_json::json!({"limit": 0}))).expect_err("0 非法");
-        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
-        let fault = parse(&args(serde_json::json!({"limit": -3}))).expect_err("负数非法");
-        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        // **T-FIX-1107**：`limit` 的下界是 1，0 与负数都必须被拒，且文案/data
+        // 写明真实区间 `1..=MAX_LIMIT`；⛔ 不得再说“非负整数”（那暗示 0 合法）。
+        let expected = format!("1..={MAX_LIMIT}");
+        let rendered = |fault: &Fault| match fault {
+            Fault::Domain { message, data, .. } => format!("{message} {data:?}"),
+            other => panic!("必须是领域失败: {other:?}"),
+        };
+        for bad in [
+            serde_json::json!({"limit": 0}),
+            serde_json::json!({"limit": -3}),
+        ] {
+            let fault = parse(&args(bad.clone())).expect_err("0 与负数都非法");
+            assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+            let rendered = rendered(&fault);
+            assert!(
+                rendered.contains(&expected),
+                "`limit` 的错误必须写明 {expected}: {rendered}"
+            );
+            assert!(
+                !rendered.contains("非负整数"),
+                "下界为 1 的参数不得说“非负整数”: {rendered}"
+            );
+            assert!(
+                rendered.contains("parameter"),
+                "错误数据必须点名参数: {rendered}"
+            );
+        }
         let fault = parse(&args(serde_json::json!({"offset": -1}))).expect_err("负数非法");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let clamped = parse(&args(serde_json::json!({"limit": 100_000}))).expect("夹紧");
