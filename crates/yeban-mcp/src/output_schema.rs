@@ -571,7 +571,7 @@ fn render_warning_items() -> Value {
 /// ⭐ s30：把一份**逐键名册**装成对象 schema —— ⛔ 不要用一个大 `json!` 字面量写名册。
 ///
 /// 这条不是风格，是实测换来的（run `41236805286`，2026-11-01）：`sources[]` 那份
-/// "15 键 **含**内层 `sampler` 21 键"的字面量直接
+/// "15 键 **含**内层 `sampler` 22 键"的字面量直接
 /// `error: recursion limit reached while expanding $crate::json_internal!`（⇒ `checks`／
 /// `rust (yeban-mcp)`／`ui-mcp`／`macos`／`windows`／`e2e` 六腿同一处编译错误，判据一条没跑）。
 /// 本文件 `#251`/`#268` 那条"单独插入"的理由是同一个机制，而我当时**低估**了它：
@@ -807,11 +807,30 @@ fn state_sources() -> Value {
     ])
 }
 
-/// ⭐ s30：`data.sources[].sampler` 那一层（21 键，可空对象）。
-/// 拼装点唯一（`domain/render.rs` 的 `SamplerReport::to_value`）；21 键⛔ **一个都可空不了**
+/// ⭐ T-FIX-1085：`data.sources[].sampler.ccGateCensus` 的逐键形状。
+/// 唯一拼装点是 `domain::sfz::CcGateCensus::to_value`（装载回执与渲染报告共用同一份）。
+#[must_use]
+fn cc_gate_census_items() -> Value {
+    json!({
+        "type": "object",
+        "required": ["silentAtDefaultCc", "byGate", "byAmplitude", "ccNumbers"],
+        "properties": {
+            "silentAtDefaultCc": {"type": "integer", "minimum": 0},
+            "byGate": {"type": "integer", "minimum": 0},
+            "byAmplitude": {"type": "integer", "minimum": 0},
+            "ccNumbers": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 127}}
+        },
+        "additionalProperties": false
+    })
+}
+
+/// ⭐ s30：`data.sources[].sampler` 那一层（22 键，可空对象）。
+/// 拼装点唯一（`domain/render.rs` 的 `SamplerReport::to_value`）；22 键⛔ **一个都可空不了**
 /// （字段表里没有一个 `Option`：`String`/`usize`/`u64`/`bool`/`Vec<String>`）。
 /// ⭐ 第五份报告 A-2 加 `notLoadedSamplePaths` 与 `unreadable` 两键：
 /// `missingSamplePaths` 自此只收**文件不存在**，未加载与读不动各有其位。
+/// ⭐ T-FIX-1085 加 `ccGateCensus`：按需装载会把初值下 CC 门控关着的区域判为
+/// "不装样本"，没有这份普查就无法把 CC 门控静音与缺样本区分开。
 #[must_use]
 fn sampler_items() -> Value {
     nullable_roster(&[
@@ -819,6 +838,7 @@ fn sampler_items() -> Value {
         ("resolvedPath", json!({"type": "string"})),
         ("regions", json!({"type": "integer"})),
         ("silentRegionCount", json!({"type": "integer"})),
+        ("ccGateCensus", cc_gate_census_items()),
         ("notes", json!({"type": "integer"})),
         ("notesUnmatched", json!({"type": "integer"})),
         ("notesUsingFileSample", json!({"type": "integer"})),
@@ -864,7 +884,7 @@ fn sampler_items() -> Value {
 }
 
 /// ⭐ s30：`yeban_render_master` 的 `data.sources[]` 逐条形状（15 键），其内
-/// `sampler` 那一层由 [`sampler_items`]（21 键）给出 —— 两层的唯一拼装点都是
+/// `sampler` 那一层由 [`sampler_items`]（22 键）给出 —— 两层的唯一拼装点都是
 /// `domain/render.rs` 的 `to_value`。
 ///
 /// 可空两处：`peakDbfs` = `json_f32(...)`（缺读数为 `null`）、`sampler` = `Option::map`
@@ -3075,12 +3095,12 @@ mod tests {
             );
         }
 
-        // 内层 sampler 那一层也要有数（21 键，⛔ 一个都可空不了）。
+        // 内层 sampler 那一层也要有数（22 键，⛔ 一个都可空不了）。
         let sampler = source_items()["properties"]["sampler"].clone();
         assert_eq!(sampler["type"], json!(["object", "null"]));
         assert_eq!(
             sampler["required"].as_array().expect("required").len(),
-            21,
+            22,
             "sampler 层的键数（现读 `SamplerReport::to_value`）"
         );
 
@@ -3116,6 +3136,7 @@ mod tests {
             "resolvedPath": "/tmp/a.sfz",
             "regions": 1,
             "silentRegionCount": 0,
+            "ccGateCensus": {"silentAtDefaultCc": 0, "byGate": 0, "byAmplitude": 0, "ccNumbers": []},
             "notes": 4,
             "notesUnmatched": 0,
             "notesUsingFileSample": 4,

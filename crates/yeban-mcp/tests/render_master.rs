@@ -10199,6 +10199,86 @@ fn a_sampler_with_missing_sample_files_is_named_in_silent_sources() {
     );
 }
 
+/// ⭐ T-FIX-1085：CC 门控造成的整轨静音必须被 `silentSources` **点名 CC 门控**，
+/// 并给出门控区域数与 CC 号；⛔ 不能落回旧的 `sampleBlocking` / "缺样本"口径。
+///
+/// 夹具：样本文件**真实存在且可解码**，但区域写成 `locc1=64 hicc1=127`；乐器初值
+/// `CC1 = 0` ⇒ 门控关着，按需装载按 CC 判据跳过该区域 ⇒ `decodedSamples = 0`。
+/// 修前这正是"缺样本"的形状；修后必须凭 `ccGateCensus` 区分开。
+#[test]
+fn a_cc_gated_sampler_is_named_as_cc_gate_not_missing_sample() {
+    let scratch = Scratch::new("cc-gated-silence-warning");
+    let dir = scratch.join("sampler-cc-gated");
+    fs::create_dir_all(&dir).expect("建目录");
+    write_constant_wav(&dir.join("gated.wav"), 0.5, 48_000, 48_000);
+    fs::write(
+        dir.join("gated.sfz"),
+        "<region> sample=gated.wav key=69 pitch_keycenter=69 locc1=64 hicc1=127\n",
+    )
+    .expect("写 CC 门控 SFZ");
+    let project = project_with_sampler(Some(&dir.join("gated.sfz").display().to_string()));
+    let (_sha, _peak, response) = render_once(&scratch, "cc-gated", &project);
+    let data = &response["data"];
+    let warnings = data["warnings"].as_array().expect("warnings 必须是数组");
+    let silent: Vec<&Value> = warnings
+        .iter()
+        .filter(|warning| warning["code"] == "silentSources")
+        .collect();
+    assert_eq!(
+        silent.len(),
+        1,
+        "CC 门控静音的采样器轨必须被 silentSources 点名（warnings = {warnings:?}）"
+    );
+    assert_eq!(
+        silent[0]["severity"], "warning",
+        "CC 门控不是缺样本，不得升级为 error: {:?}",
+        silent[0]
+    );
+    assert_eq!(
+        silent[0]["blocking"], false,
+        "CC 门控可由 MidiCc 泳道校准，不是阻断错误: {:?}",
+        silent[0]
+    );
+    assert_eq!(
+        silent[0]["sampleBlocking"], false,
+        "CC 门控不得冒用 sampleBlocking: {:?}",
+        silent[0]
+    );
+    assert_eq!(silent[0]["ccGateSourceCount"], 1, "{silent:?}");
+    assert_eq!(
+        silent[0]["ccGateCensus"]["byGate"], 1,
+        "必须给出 CC 门控区域计数: {silent:?}"
+    );
+    assert_eq!(
+        silent[0]["ccGateCensus"]["ccNumbers"],
+        json!([1]),
+        "必须点名涉及的 CC 号: {silent:?}"
+    );
+    let hint = silent[0]["hint"].as_str().expect("hint 是字符串");
+    assert!(hint.contains("CC 门控"), "hint 必须点名 CC 门控: {hint}");
+    assert!(
+        !hint.contains("样本缺失造成的整轨静音"),
+        "CC 门控静音不得套用缺样本话术: {hint}"
+    );
+
+    let named = silent[0]["sources"].as_array().expect("sources 数组");
+    assert_eq!(named.len(), 1, "{silent:?}");
+    assert_eq!(
+        named[0]["ccGateCensus"]["byGate"], 1,
+        "逐源条目也必须带 CC 门控普查: {silent:?}"
+    );
+    let sources = data["sources"].as_array().expect("sources 必须是数组");
+    let sampler_source = sources
+        .iter()
+        .find(|source| source["kind"] == "sfz-sampler")
+        .expect("必须有一条 sfz-sampler 源");
+    assert_eq!(
+        sampler_source["sampler"]["ccGateCensus"]["byGate"], 1,
+        "采样器读数必须带 ccGateCensus: {sampler_source}"
+    );
+    assert_eq!(named[0]["track"], sampler_source["track"], "{silent:?}");
+}
+
 /// ⭐ `G5`（审计 2026-10-27）判据：内置**音色选择**的入口 = 乐器设备的
 /// `osc1_wave` / `osc2_wave`（取值 = 波表下标 0=hollow/1=organ/2=vocal/
 /// 3=metallic/4=glass）。三条断言：

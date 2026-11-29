@@ -1739,6 +1739,11 @@ fn clipping_warning(
 /// 3. `notes > 0 || audio_clips > 0` —— 它**确实排了**会发声的内容
 ///    （空轨不点名；被概率判为不触发的音符不计入 `notes`）。
 ///
+/// ⭐ T-FIX-1085：若静音源带采样器、且 `ccGateCensus.gateSilentRegions > 0`
+/// （同时没有 `missingSamplePaths`），额外点名 **CC 门控**并附门控区域计数与涉及的
+/// CC 号；这类静音不套用缺样本的 `sampleBlocking` 语义 —— 按需装载会因 CC 门控
+/// 跳过区域，`decodedSamples == 0` 不再等于"样本缺失"。
+///
 /// ⛔ 只生成 JSON：不改样本 / 不改 `bytes` / 不改 `sha256`。
 #[must_use]
 fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
@@ -1752,15 +1757,65 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
         return None;
     }
     let sampler_blocking = silent.iter().any(|report| {
-        report
-            .sampler
-            .as_ref()
-            .is_some_and(|sampler| sampler.notes > 0 && sampler.decoded_samples == 0)
+        report.sampler.as_ref().is_some_and(|sampler| {
+            // 按需装载会因 CC 门控跳过整个区域；`decodedSamples == 0` 不再等同于
+            // "样本缺失"。只有存在**文件确实不存在**的样本、或普查没有把该轨判为
+            // CC 门控静音时，才保留原有的 sampleBlocking 语义。
+            sampler.notes > 0
+                && sampler.decoded_samples == 0
+                && !(sampler.cc_gate_census.gate_silent_regions > 0
+                    && sampler.missing_sample_paths.is_empty())
+        })
     });
+    let cc_gated: Vec<&SourceReport> = silent
+        .iter()
+        .copied()
+        .filter(|report| {
+            report.sampler.as_ref().is_some_and(|sampler| {
+                sampler.cc_gate_census.gate_silent_regions > 0
+                    && sampler.missing_sample_paths.is_empty()
+            })
+        })
+        .collect();
+    let cc_gate_regions: usize = cc_gated
+        .iter()
+        .filter_map(|report| report.sampler.as_ref())
+        .map(|sampler| sampler.cc_gate_census.gate_silent_regions)
+        .sum();
+    let cc_amplitude_regions: usize = cc_gated
+        .iter()
+        .filter_map(|report| report.sampler.as_ref())
+        .map(|sampler| sampler.cc_gate_census.amplitude_silent_regions)
+        .sum();
+    let cc_silent_regions: usize = cc_gated
+        .iter()
+        .filter_map(|report| report.sampler.as_ref())
+        .map(|sampler| sampler.cc_gate_census.silent_regions)
+        .sum();
+    let mut cc_numbers: BTreeSet<u8> = BTreeSet::new();
+    for report in &cc_gated {
+        if let Some(sampler) = report.sampler.as_ref() {
+            cc_numbers.extend(sampler.cc_gate_census.cc_numbers.iter().copied());
+        }
+    }
+    let cc_gate_note = if cc_gated.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " 其中 {} 条采样器轨的静音来自 **CC 门控**（乐器初值下门控关着 {} 个区域、\
+             有效振幅为 0 的 {} 个区域，涉及 CC {:?}）：这些区域要求控制器离开初值\
+             （`<control> set_ccN` 种子；工程 `MidiCc` 泳道可覆写）才发声，\
+             ⛔ 不是缺样本，也不是装载失败。",
+            cc_gated.len(),
+            cc_gate_regions,
+            cc_amplitude_regions,
+            cc_numbers,
+        )
+    };
     let named: Vec<Value> = silent
         .iter()
         .map(|report| {
-            serde_json::json!({
+            let mut value = serde_json::json!({
                 "node": report.node.to_canonical_string(),
                 "track": report.track.clone(),
                 "kind": report.kind,
@@ -1769,7 +1824,14 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
                 "notesSilenced": report.notes_silenced,
                 // ⚠ 不在这里复制 `sampler` 子对象：`sources[].sampler` 是它的**唯一**形状，
                 //    同名键在别处长成另一副样子会让"同名同义"失效（见模块头的读数约定）。
-            })
+            });
+            if let Some(sampler) = report.sampler.as_ref()
+                && sampler.cc_gate_census.gate_silent_regions > 0
+            {
+                // 只给**门控造成**的静音附带普查；普通静音源的既有形状不扩张。
+                value["ccGateCensus"] = sampler.cc_gate_census.to_value();
+            }
+            value
         })
         .collect();
     let sample_note = if sampler_blocking {
@@ -1784,12 +1846,12 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
          但源节点输出**一个非零样本都没有** —— 它们没有出现在母带里。\
          请逐条检查：轨是否被别的 solo 门控（`audible` 已按 mute/solo 判过）、\
          轨推子/声相是否为 0、路由边是否断开、采样器是否缺样本\
-         （`sources[].sampler.missingSamplePaths`）。{sample_note}\
+         （`sources[].sampler.missingSamplePaths`）。{sample_note}{cc_gate_note}\
          ⚠ 若这些轨本来就不该出声，请删掉它们的内容，而不是让「渲染成功」掩盖静音。\
          ⛔ 本工具**不自动修**，音频一个字节都没动。",
         silent.len()
     );
-    Some(serde_json::json!({
+    let mut warning = serde_json::json!({
         "code": "silentSources",
         "severity": if sampler_blocking { "error" } else { "warning" },
         "blocking": sampler_blocking,
@@ -1797,7 +1859,17 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
         "count": silent.len(),
         "sources": named,
         "hint": hint,
-    }))
+    });
+    if !cc_gated.is_empty() {
+        warning["ccGateSourceCount"] = serde_json::json!(cc_gated.len());
+        warning["ccGateCensus"] = serde_json::json!({
+            "silentAtDefaultCc": cc_silent_regions,
+            "byGate": cc_gate_regions,
+            "byAmplitude": cc_amplitude_regions,
+            "ccNumbers": cc_numbers,
+        });
+    }
+    Some(warning)
 }
 
 /// ⭐ 本修复：通道条来源规则忽略的设备预警（`data.warnings[]` 的一条来源）。
@@ -2514,6 +2586,13 @@ pub struct SamplerReport {
     /// 第 324 条：MCP 现在**会**窃取（> 16 个同时发声的声部），这件事必须能看见，
     /// ⛔ 不许静默少做。
     pub voice_steals: u64,
+    /// ⭐ T-FIX-1085：采样器在**乐器初值**下的 CC 门控普查（与
+    /// `yeban_load_sfz` 的 `ccGateCensus` 同一份读数）。
+    ///
+    /// 为什么进渲染报告：按需装载会把初值下门控关着的区域判为"不装样本"，
+    /// 于是 `decodedSamples == 0` 看起来像缺样本；没有这份普查，
+    /// `silentSources` 只能把 CC 门控造成的整轨静音误报成 `sampleBlocking`。
+    pub cc_gate_census: sfz::CcGateCensus,
 }
 
 impl SamplerReport {
@@ -2562,6 +2641,7 @@ impl SamplerReport {
             "resolvedPath": self.resolved_path,
             "regions": self.regions,
             "silentRegionCount": self.silent_regions,
+            "ccGateCensus": self.cc_gate_census.to_value(),
             "skippedRegions": self.skipped_regions,
             "notes": self.notes,
             "notesUnmatched": self.notes_unmatched,
@@ -6868,6 +6948,7 @@ fn build_source(
                 unreadable_unsupported: armed.load.unreadable_counts().0,
                 unreadable_other: armed.load.unreadable_counts().1,
                 voice_steals: 0,
+                cc_gate_census: armed.load.cc_census.clone(),
             })
         }
     };

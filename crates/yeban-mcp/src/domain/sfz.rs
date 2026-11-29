@@ -1229,7 +1229,7 @@ impl RegionSummary {
 /// ⚠ 只写 `amplitude_ccN=100` 而基值缺省 100 的区域**不算**静音：曲线 0 在
 /// `x = 0` 处为 `0` ⇒ 有效值仍是 `100`、增益恰 `1.0`（`modulation.rs` §5 的裁决）。
 /// ⚠ 交叉淡化（`xfin_*` / `xfout_*`）不在本普查内：那是逐块增益，不是区域门控。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CcGateCensus {
     /// 乐器初值下不可发声的区域总数（门控与振幅的**并集**，同一区域只计一次）。
     pub silent_regions: usize,
