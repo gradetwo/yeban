@@ -21,6 +21,9 @@
 //! | 配对 `qSvE` 的 `decode_note_lines` | `MidiNote`（`start_tick` 是**区域相对** tick，与模型的 `placement.start + note.start` 口径一致） |
 //! | 摆放事件 `+0x14`（1 起轨道号；槽位 `+0x20` 与位置 `+0x04` 都与区域相等） | `ClipPlacement` 落到对应轨（**实测**；`#151`） |
 //! | `MetaData.plist` 的 `BeatsPerMinute` / 拍号 / `SampleRate` | 顶层 `bpm` / `time_signature` / `audio_config.sample_rate` |
+//! | `ProjectData` 速度序列（`qSvE` + `0x60`；32N+16）的 `tick > 0` 事件 | `project.tempo_map[tick] = bpm`（顶层 `bpm` 是 tick 0 起点） |
+//! | `ProjectData` 拍号序列（`qSvE` + `0x30`；80+48N+16）的 `tick > 0` 事件 | `project.time_signature_map[tick] = numerator/denominator` |
+//! | 无法安全映射的 tempo/meter 事件（长度不合 / 位置倒挂 / 重复 tick / 值越界） | 导入损失表逐条 `kind=tempo`/`kind=meter`，带 `tick`、`raw`、`reason`（⛔ 不静默） |
 //!
 //! ## 轨道归属：实测（`#151`）＋ 余下 N 条仍 provisional
 //!
@@ -500,7 +503,34 @@ impl ImportReport {
                  摆放按区域长度裁剪、音符内容原样保留（⛔ 不扩展到音符）",
                 data.notes_outside_region
             ),
+            format!(
+                "level=control kind=tempo-map count={} 导入 {} 条速度变化点（tick>0；顶层 bpm 为起点）",
+                data.tempo_changes.len(),
+                data.tempo_changes.len()
+            ),
+            format!(
+                "level=control kind=meter-map count={} 导入 {} 条拍号变化点（tick>0；顶层拍号为起点）",
+                data.meter_changes.len(),
+                data.meter_changes.len()
+            ),
+            format!(
+                "level=control kind=tempo-meter-unsupported count={} 无法安全映射的 tempo/meter 事件；\
+                 逐条列在下面",
+                data.unsupported_tempo_meter.len()
+            ),
         ];
+        // tempo/meter 不支持事件**逐条**列出（tick / 原值 / 原因）。
+        for event in &data.unsupported_tempo_meter {
+            losses.push(format!(
+                "level=control kind={} tick={} raw={} reason={}",
+                event.kind,
+                event
+                    .tick
+                    .map_or_else(|| "unknown".to_owned(), |tick| tick.to_string()),
+                crate::cli::quoted(&event.raw),
+                crate::cli::quoted(&event.reason),
+            ));
+        }
         // `#152`：音频文件 / 解码 / 上限 / 轨道不合格**逐条**列出。
         losses.extend(self.audio.losses.iter().cloned());
         // `#150`：越界样本**逐条**列出（⛔ 不静默、⛔ 不只报总数）。
@@ -934,7 +964,11 @@ fn build_project(
         title: data.bundle.clone(),
         author: String::new(),
         bpm: data.bpm,
-        tempo_map: BTreeMap::new(),
+        tempo_map: data
+            .tempo_changes
+            .iter()
+            .map(|point| (point.tick, point.bpm))
+            .collect(),
         time_signature: TimeSignature {
             numerator: u8::try_from(data.numerator).map_err(|_| {
                 ImportLogicError::InvalidProject {
@@ -947,7 +981,19 @@ fn build_project(
                 }
             })?,
         },
-        time_signature_map: BTreeMap::new(),
+        time_signature_map: data
+            .meter_changes
+            .iter()
+            .map(|point| {
+                (
+                    point.tick,
+                    TimeSignature {
+                        numerator: point.numerator,
+                        denominator: point.denominator,
+                    },
+                )
+            })
+            .collect(),
         key_signature: None,
         audio_config: ProjectAudioConfig {
             sample_rate,
@@ -1155,6 +1201,9 @@ mod tests {
             bpm: 120.0,
             numerator: 4,
             denominator: 4,
+            tempo_changes: Vec::new(),
+            meter_changes: Vec::new(),
+            unsupported_tempo_meter: Vec::new(),
             tracks,
             regions_all: regions.len(),
             internal_regions: 0,
@@ -1192,6 +1241,116 @@ mod tests {
             // 合成读数没有摆放事件 ⇒ 落回 provisional 轮转（`#151` 的 fallback 判据）。
             track_1based: None,
         }
+    }
+
+    /// T-FIX-851：Logic 的 tempo/meter 变化点进工程映射，顶层 bpm/拍号仍为起点。
+    #[test]
+    fn tempo_and_meter_changes_enter_the_project_maps() {
+        let mut data = synthetic(1, vec![region("A", 0, 3_840, 1)]);
+        data.bpm = 120.0;
+        data.tempo_changes = vec![
+            yeban_render::logic_read::ImportTempoChange {
+                tick: 3_840,
+                bpm: 140.0,
+            },
+            yeban_render::logic_read::ImportTempoChange {
+                tick: 7_680,
+                bpm: 160.0,
+            },
+        ];
+        data.meter_changes = vec![
+            yeban_render::logic_read::ImportMeterChange {
+                tick: 3_840,
+                numerator: 3,
+                denominator: 4,
+            },
+            yeban_render::logic_read::ImportMeterChange {
+                tick: 7_680,
+                numerator: 5,
+                denominator: 8,
+            },
+        ];
+        let built = build_project(&data, Path::new("."), &ImportOptions::default())
+            .expect("合成读数必须能建工程");
+        let project = built.project;
+        assert_eq!(project.bpm, 120.0, "顶层 bpm 必须是起点");
+        assert_eq!(
+            project.time_signature,
+            TimeSignature {
+                numerator: 4,
+                denominator: 4
+            },
+            "顶层拍号必须是起点"
+        );
+        assert_eq!(project.tempo_map.get(&3_840), Some(&140.0));
+        assert_eq!(project.tempo_map.get(&7_680), Some(&160.0));
+        assert_eq!(
+            project
+                .time_signature_map
+                .get(&3_840)
+                .map(|ts| (ts.numerator, ts.denominator)),
+            Some((3, 4))
+        );
+        assert_eq!(
+            project
+                .time_signature_map
+                .get(&7_680)
+                .map(|ts| (ts.numerator, ts.denominator)),
+            Some((5, 8))
+        );
+        project.validate().expect("变化点必须通过模型校验");
+    }
+
+    /// T-FIX-851：不能映射的 tempo/meter 事件逐条进损失表（tick / 原值）。
+    #[test]
+    fn unsupported_tempo_meter_events_are_listed_with_tick_and_raw_value() {
+        let mut data = synthetic(1, vec![region("A", 0, 960, 1)]);
+        data.unsupported_tempo_meter = vec![
+            yeban_render::logic_read::UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: Some(3_840),
+                raw: "raw=19 bpm=0.0019".to_owned(),
+                reason: "速度不在 [20, 999]".to_owned(),
+            },
+            yeban_render::logic_read::UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: None,
+                raw: "len=90".to_owned(),
+                reason: "拍号载荷长度不是 80+48N+16".to_owned(),
+            },
+        ];
+        let built = build_project(&data, Path::new("."), &ImportOptions::default())
+            .expect("合成读数必须能建工程");
+        let report = ImportReport {
+            input: PathBuf::from("in"),
+            bundle: PathBuf::from("in/Synthetic.logicx"),
+            data,
+            project_tracks: built.project_tracks,
+            placements: built.placements,
+            clips: built.clips,
+            project_notes: built.project_notes,
+            placement_rows: built.placement_rows,
+            audio: built.audio,
+            saved: SaveReport {
+                path: PathBuf::from("out.yeban"),
+                bytes: 1,
+                temp_name: "tmp".to_owned(),
+                durability: crate::save::Durability::Durable,
+            },
+        };
+        let text = report.lines().join("\n");
+        assert!(
+            text.contains("kind=tempo-meter-unsupported count=2"),
+            "{text}"
+        );
+        assert!(
+            text.contains("kind=tempo tick=3840 raw=\"raw=19 bpm=0.0019\""),
+            "{text}"
+        );
+        assert!(
+            text.contains("kind=meter tick=unknown raw=\"len=90\""),
+            "{text}"
+        );
     }
 
     /// 判据（映射 + provisional fallback）：没有实测轨道号的区域按记录流顺序轮转落轨；

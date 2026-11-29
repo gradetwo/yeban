@@ -1031,6 +1031,12 @@ pub struct LogicImport {
     pub numerator: u32,
     /// 拍号分母。
     pub denominator: u32,
+    /// 速度变化点（除 tick 0 起点；按 tick 升序）。
+    pub tempo_changes: Vec<ImportTempoChange>,
+    /// 拍号变化点（除 tick 0/header 起点；按 tick 升序）。
+    pub meter_changes: Vec<ImportMeterChange>,
+    /// 不能安全映射的 tempo/meter 事件（逐条保留；导入器进损失表）。
+    pub unsupported_tempo_meter: Vec<UnsupportedTempoMeter>,
     /// `payload[0] == 1` 的 `karT` 记录条数。
     pub tracks: usize,
     /// 所有 `qeSM` 条数（过滤前）。
@@ -1109,6 +1115,276 @@ impl LogicImport {
     }
 }
 
+/// Logic 里一条**要进工程**的速度变化点（`tick` 是 ProjectData 960 PPQ tick）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportTempoChange {
+    /// 变化点 tick（`> 0`；起点 0 由顶层 `bpm` 承担）。
+    pub tick: u64,
+    /// 新速度（BPM；已从 `round(bpm×10000)` 还原）。
+    pub bpm: f64,
+}
+
+/// Logic 里一条**要进工程**的拍号变化点。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportMeterChange {
+    /// 变化点 tick（`> 0`）。
+    pub tick: u64,
+    /// 新拍号分子（1..=32）。
+    pub numerator: u8,
+    /// 新拍号分母（1/2/4/8/16/32）。
+    pub denominator: u8,
+}
+
+/// 读到但**无法安全映射**的 tempo/meter 事件；导入器必须逐条打进损失表。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnsupportedTempoMeter {
+    /// `tempo` / `meter`。
+    pub kind: String,
+    /// 事件位置（能读出时）；读不出位置 ⇒ `None`。
+    pub tick: Option<u64>,
+    /// 原始读数（长度/值/偏移）。
+    pub raw: String,
+    /// 为什么不支持。
+    pub reason: String,
+}
+
+/// 从 `ProjectData` 的 `qSvE` 记录里解出 tempo / meter 变化点。
+///
+/// 形状来自 `docs/research/logic-pro-projectdata-format.md` §4/§5：
+/// * 速度载荷 = 32 字节事件×N + 16 字节尾；事件 `+0x04` 是 `38400 + tick`，
+///   `+0x10` 是 `round(bpm×10000)`；
+/// * 拍号载荷 = 80 字节头 + 48 字节变化×N + 16 字节尾；变化 `+0x04` 是
+///   `38400 + tick`，`+0x0b` 是分母指数、`+0x0c` 是分子。
+///
+/// 只映射模型能接受的 tick/值；长度不合、位置倒挂、重复 tick、越界值一律进
+/// [`UnsupportedTempoMeter`]，⛔ 不静默丢。
+fn decode_tempo_meter_maps(
+    records: &[RecordView<'_>],
+    initial_bpm: f64,
+) -> (
+    Vec<ImportTempoChange>,
+    Vec<ImportMeterChange>,
+    Vec<UnsupportedTempoMeter>,
+) {
+    let mut tempo_changes: Vec<ImportTempoChange> = Vec::new();
+    let mut meter_changes: Vec<ImportMeterChange> = Vec::new();
+    let mut unsupported: Vec<UnsupportedTempoMeter> = Vec::new();
+
+    for record in records {
+        if record.tag != crate::logic::LOGIC_SEQUENCE_TAG {
+            continue;
+        }
+        let Some(marker) = record.payload.get(..4) else {
+            continue;
+        };
+        let marker = u32::from_le_bytes([marker[0], marker[1], marker[2], marker[3]]);
+        if marker == crate::logic::LOGIC_TEMPO_MARKER {
+            decode_tempo_record(
+                record.payload,
+                initial_bpm,
+                &mut tempo_changes,
+                &mut unsupported,
+            );
+        } else if marker == crate::logic::LOGIC_METER_MARKER {
+            decode_meter_record(record.payload, &mut meter_changes, &mut unsupported);
+        }
+    }
+    tempo_changes.sort_by_key(|point| point.tick);
+    meter_changes.sort_by_key(|point| point.tick);
+    (tempo_changes, meter_changes, unsupported)
+}
+
+fn decode_tempo_record(
+    payload: &[u8],
+    initial_bpm: f64,
+    out: &mut Vec<ImportTempoChange>,
+    unsupported: &mut Vec<UnsupportedTempoMeter>,
+) {
+    let tail = crate::logic::LOGIC_EVENT_SEQUENCE_TAIL.len();
+    let event = crate::logic::LOGIC_TEMPO_EVENT_LEN;
+    if payload.len() < event + tail || !(payload.len() - tail).is_multiple_of(event) {
+        unsupported.push(UnsupportedTempoMeter {
+            kind: "tempo".to_owned(),
+            tick: None,
+            raw: format!("len={}", payload.len()),
+            reason: format!("速度载荷长度不是 {event}N+{tail}"),
+        });
+        return;
+    }
+    for (index, chunk) in payload[..payload.len() - tail]
+        .chunks_exact(event)
+        .enumerate()
+    {
+        let marker = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let raw_tick = chunk
+            .get(4..12)
+            .and_then(|bytes| bytes.try_into().ok().map(u64::from_le_bytes));
+        let Some(position) = raw_tick else {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: None,
+                raw: format!("event={index} len={}", chunk.len()),
+                reason: "速度事件缺少 u64 位置".to_owned(),
+            });
+            continue;
+        };
+        let Some(tick) = position.checked_sub(crate::logic::LOGIC_TEMPO_POSITION_TICKS) else {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: None,
+                raw: format!("position={position}"),
+                reason: "速度位置小于 tempo 原点 38400".to_owned(),
+            });
+            continue;
+        };
+        if marker != crate::logic::LOGIC_TEMPO_MARKER {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: Some(tick),
+                raw: format!("marker={marker:#x}"),
+                reason: "速度事件首字不是 0x60".to_owned(),
+            });
+            continue;
+        }
+        let Some(raw_bpm) = chunk
+            .get(crate::logic::LOGIC_TEMPO_VALUE_OFFSET..crate::logic::LOGIC_TEMPO_VALUE_OFFSET + 4)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_le_bytes)
+        else {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: Some(tick),
+                raw: format!("event={index} len={}", chunk.len()),
+                reason: "速度事件缺少 u32 速度字".to_owned(),
+            });
+            continue;
+        };
+        let bpm = f64::from(raw_bpm) / 10_000.0;
+        if !(yeban_model::project::MIN_BPM..=yeban_model::project::MAX_BPM).contains(&bpm) {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: Some(tick),
+                raw: format!("raw={raw_bpm} bpm={bpm}"),
+                reason: format!(
+                    "速度不在 [{}, {}]",
+                    yeban_model::project::MIN_BPM,
+                    yeban_model::project::MAX_BPM
+                ),
+            });
+            continue;
+        }
+        if tick == 0 {
+            // 起点速度由 MetaData 顶层 `bpm` 承担；事件与顶层不一致必须响亮。
+            if (bpm - initial_bpm).abs() > 0.000_05 {
+                unsupported.push(UnsupportedTempoMeter {
+                    kind: "tempo".to_owned(),
+                    tick: Some(0),
+                    raw: format!("event_bpm={bpm} meta_bpm={initial_bpm}"),
+                    reason: "起点速度事件与 MetaData 顶层 bpm 不一致".to_owned(),
+                });
+            }
+            continue;
+        }
+        if out.iter().any(|point| point.tick == tick) {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "tempo".to_owned(),
+                tick: Some(tick),
+                raw: format!("bpm={bpm}"),
+                reason: "同一 tick 出现多个速度事件".to_owned(),
+            });
+            continue;
+        }
+        out.push(ImportTempoChange { tick, bpm });
+    }
+}
+
+fn decode_meter_record(
+    payload: &[u8],
+    out: &mut Vec<ImportMeterChange>,
+    unsupported: &mut Vec<UnsupportedTempoMeter>,
+) {
+    let head = crate::logic::LOGIC_METER_BODY_LEN;
+    let change = 48usize;
+    let tail = crate::logic::LOGIC_EVENT_SEQUENCE_TAIL.len();
+    if payload.len() < head + tail || !(payload.len() - head - tail).is_multiple_of(change) {
+        unsupported.push(UnsupportedTempoMeter {
+            kind: "meter".to_owned(),
+            tick: None,
+            raw: format!("len={}", payload.len()),
+            reason: format!("拍号载荷长度不是 {head}+48N+{tail}"),
+        });
+        return;
+    }
+    for (index, chunk) in payload[head..payload.len() - tail]
+        .chunks_exact(change)
+        .enumerate()
+    {
+        let marker = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let Some(raw_tick) = chunk.get(4..8).and_then(|bytes| bytes.try_into().ok()) else {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: None,
+                raw: format!("change={index} len={}", chunk.len()),
+                reason: "拍号变化缺少 u32 位置".to_owned(),
+            });
+            continue;
+        };
+        let position = u32::from_le_bytes(raw_tick);
+        let Some(tick) = u64::from(position).checked_sub(crate::logic::LOGIC_TEMPO_POSITION_TICKS)
+        else {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: None,
+                raw: format!("position={position}"),
+                reason: "拍号位置小于 tempo 原点 38400".to_owned(),
+            });
+            continue;
+        };
+        if marker != crate::logic::LOGIC_METER_MARKER {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: Some(tick),
+                raw: format!("marker={marker:#x}"),
+                reason: "拍号变化首字不是 0x30".to_owned(),
+            });
+            continue;
+        }
+        let exponent = chunk[crate::logic::LOGIC_METER_DENOMINATOR_EXPONENT_OFFSET];
+        let numerator = chunk[crate::logic::LOGIC_METER_NUMERATOR_OFFSET];
+        let denominator = 1u8.checked_shl(u32::from(exponent)).unwrap_or(0);
+        let value = yeban_model::TimeSignature {
+            numerator,
+            denominator,
+        };
+        if value.validate().is_err() {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: Some(tick),
+                raw: format!("num={numerator} den_exp={exponent}"),
+                reason: "拍号越出模型允许范围".to_owned(),
+            });
+            continue;
+        }
+        if tick == 0 {
+            continue;
+        }
+        if out.iter().any(|point| point.tick == tick) {
+            unsupported.push(UnsupportedTempoMeter {
+                kind: "meter".to_owned(),
+                tick: Some(tick),
+                raw: format!("num={numerator} den={denominator}"),
+                reason: "同一 tick 出现多个拍号事件".to_owned(),
+            });
+            continue;
+        }
+        out.push(ImportMeterChange {
+            tick,
+            numerator,
+            denominator,
+        });
+    }
+}
+
 /// 读一台 `.logicx` 的**可导入**字节（只读）。
 ///
 /// 口径与 [`inspect_bundle`] / [`region_placements`] 完全一致：同一套记录行走、同一套
@@ -1161,6 +1437,8 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
     let mut audio_files: Vec<ImportAudioFile> = Vec::new();
     let mut channel_states = 0usize;
     let mut all_regions: Vec<ImportRegion> = Vec::new();
+    let (tempo_changes, meter_changes, unsupported_tempo_meter) =
+        decode_tempo_meter_maps(&records, meta.bpm);
 
     for record in &records {
         if record.tag == LOGIC_REGION_TAG {
@@ -1258,6 +1536,9 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
         bpm: meta.bpm,
         numerator: meta.numerator,
         denominator: meta.denominator,
+        tempo_changes,
+        meter_changes,
+        unsupported_tempo_meter,
         tracks,
         regions_all,
         internal_regions,
@@ -2000,5 +2281,154 @@ mod tests {
         assert!(!normal.is_empty());
         assert_eq!(normal.end_tick(), 46_080);
         assert_eq!(normal.note_end_tick(), 46_080);
+    }
+}
+
+#[cfg(test)]
+mod tempo_meter_tests {
+    use super::*;
+
+    fn tempo_payload(points: &[(u64, f64)]) -> Vec<u8> {
+        let mut body = Vec::new();
+        for (tick, bpm) in points {
+            let mut event = [0u8; 32];
+            event[..4].copy_from_slice(&crate::logic::LOGIC_TEMPO_MARKER.to_le_bytes());
+            event[4..12]
+                .copy_from_slice(&(crate::logic::LOGIC_TEMPO_POSITION_TICKS + tick).to_le_bytes());
+            event[0x0c] = 0x7F;
+            event[0x0f] = if *tick == 0 { 0x00 } else { 0x01 };
+            let raw = (bpm * 10_000.0).round() as u32;
+            event[0x10..0x14].copy_from_slice(&raw.to_le_bytes());
+            event[0x14..0x18].copy_from_slice(&crate::logic::LOGIC_TEMPO_EVENT_CONST_14);
+            body.extend_from_slice(&event);
+        }
+        body.extend_from_slice(&crate::logic::LOGIC_EVENT_SEQUENCE_TAIL);
+        body
+    }
+
+    fn meter_payload(initial: (u8, u8), changes: &[(u64, u8, u8)]) -> Vec<u8> {
+        let mut body = vec![0u8; crate::logic::LOGIC_METER_BODY_LEN];
+        body[..4].copy_from_slice(&crate::logic::LOGIC_METER_MARKER.to_le_bytes());
+        body[crate::logic::LOGIC_METER_DENOMINATOR_EXPONENT_OFFSET] =
+            initial.1.trailing_zeros() as u8;
+        body[crate::logic::LOGIC_METER_NUMERATOR_OFFSET] = initial.0;
+        body[0x0f] = 0x80;
+        for (index, (tick, numerator, denominator)) in changes.iter().enumerate() {
+            let mut change = [0u8; 48];
+            change[..4].copy_from_slice(&crate::logic::LOGIC_METER_MARKER.to_le_bytes());
+            let position = u32::try_from(crate::logic::LOGIC_TEMPO_POSITION_TICKS + tick).unwrap();
+            change[4..8].copy_from_slice(&position.to_le_bytes());
+            change[crate::logic::LOGIC_METER_DENOMINATOR_EXPONENT_OFFSET] =
+                denominator.trailing_zeros() as u8;
+            change[crate::logic::LOGIC_METER_NUMERATOR_OFFSET] = *numerator;
+            change[0x0f] = if index + 1 == changes.len() {
+                0x80
+            } else {
+                0x00
+            };
+            change[0x18] = u8::try_from(2 * index + 1).unwrap();
+            change[0x1c..0x20].copy_from_slice(&position.to_le_bytes());
+            body.extend_from_slice(&change);
+        }
+        body.extend_from_slice(&crate::logic::LOGIC_EVENT_SEQUENCE_TAIL);
+        body
+    }
+
+    #[test]
+    fn tempo_and_meter_changes_decode_from_the_measured_payload_shapes() {
+        let mut tempo_out = Vec::new();
+        let mut unsupported = Vec::new();
+        decode_tempo_record(
+            &tempo_payload(&[(0, 120.0), (3_840, 140.0)]),
+            120.0,
+            &mut tempo_out,
+            &mut unsupported,
+        );
+        assert_eq!(
+            tempo_out,
+            vec![ImportTempoChange {
+                tick: 3_840,
+                bpm: 140.0
+            }]
+        );
+        assert!(unsupported.is_empty(), "合法速度事件不得进损失表");
+
+        let mut meter_out = Vec::new();
+        decode_meter_record(
+            &meter_payload((4, 4), &[(3_840, 3, 4), (7_680, 5, 8)]),
+            &mut meter_out,
+            &mut unsupported,
+        );
+        assert_eq!(
+            meter_out,
+            vec![
+                ImportMeterChange {
+                    tick: 3_840,
+                    numerator: 3,
+                    denominator: 4
+                },
+                ImportMeterChange {
+                    tick: 7_680,
+                    numerator: 5,
+                    denominator: 8
+                }
+            ]
+        );
+        assert!(unsupported.is_empty(), "合法拍号事件不得进损失表");
+    }
+
+    #[test]
+    fn the_record_walk_hands_both_maps_to_import() {
+        let tempo = tempo_payload(&[(0, 120.0), (3_840, 140.0)]);
+        let meter = meter_payload((4, 4), &[(3_840, 3, 4)]);
+        let records = [
+            RecordView {
+                tag: crate::logic::LOGIC_SEQUENCE_TAG,
+                object: 0,
+                sub: 0,
+                payload: &tempo,
+            },
+            RecordView {
+                tag: crate::logic::LOGIC_SEQUENCE_TAG,
+                object: 0,
+                sub: 0,
+                payload: &meter,
+            },
+        ];
+        let (tempo_changes, meter_changes, unsupported) = decode_tempo_meter_maps(&records, 120.0);
+        assert_eq!(
+            tempo_changes,
+            vec![ImportTempoChange {
+                tick: 3_840,
+                bpm: 140.0
+            }]
+        );
+        assert_eq!(
+            meter_changes,
+            vec![ImportMeterChange {
+                tick: 3_840,
+                numerator: 3,
+                denominator: 4
+            }]
+        );
+        assert!(unsupported.is_empty());
+    }
+
+    #[test]
+    fn malformed_tempo_or_meter_payloads_are_registered_not_skipped() {
+        let mut tempo_out = Vec::new();
+        let mut meter_out = Vec::new();
+        let mut unsupported = Vec::new();
+        decode_tempo_record(&[0u8; 20], 120.0, &mut tempo_out, &mut unsupported);
+        decode_meter_record(&[0u8; 90], &mut meter_out, &mut unsupported);
+        assert!(tempo_out.is_empty() && meter_out.is_empty());
+        assert_eq!(unsupported.len(), 2);
+        assert!(
+            unsupported
+                .iter()
+                .all(|event| event.kind == "tempo" || event.kind == "meter")
+        );
+        assert!(unsupported.iter().any(|event| event.raw == "len=20"));
+        assert!(unsupported.iter().any(|event| event.raw == "len=90"));
     }
 }
