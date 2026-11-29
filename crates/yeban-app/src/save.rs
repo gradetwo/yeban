@@ -771,6 +771,13 @@ mod tests {
         project
             .clip_pool
             .retain(|_, entry| !matches!(entry.content, ClipContent::Audio { .. }));
+        // 剥掉音频片段后，引用它们的摆放也必须一并剥掉，否则工程带悬空引用，
+        // 容器入口的 validate() 门（T-FIX-1013）会响亮拒绝读回。
+        for track in project.tracks.values_mut() {
+            track
+                .clips
+                .retain(|_, placement| project.clip_pool.contains_key(&placement.clip_id));
+        }
         project
     }
 
