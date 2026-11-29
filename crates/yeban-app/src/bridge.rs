@@ -4667,6 +4667,10 @@ pub struct ViewState {
     pub time_signature_denominator: u8,
     /// 拍号显示文本（`"4/4"`）。
     pub time_signature_display: String,
+    /// ⭐ T-FIX-1442：拍号变化映射（`tick > 0` → 拍号），逐字投影自工程
+    /// `YebanProjectV1::time_signature_map`。它是时间码**逐段解析**的唯一输入：
+    /// 走带读数不再把顶层拍号套到全曲（[`Self::timecode_at`]）。
+    pub time_signature_map: BTreeMap<u64, TimeSignature>,
     /// 状态栏「音频配置」那一格的整串文本（台账 R9）。
     ///
     /// 由 [`audio_config_display`] 从 `project.audio_config` 算出，**在投影期算一次**
@@ -4949,6 +4953,11 @@ pub struct ViewState {
     /// 原始值是 `MidiNote::velocity`（0–127 整数，`MODEL-AST-005`）；归一化是**显示**需要的
     /// 形态（力度泳道按比例画柱高），量化与吸附仍归模型层。
     pub note_velocities: Vec<f32>,
+    /// ⭐ T-FIX-1442：逐小节边界 tick 序列（含 0），模型层
+    /// [`yeban_model::bar_grid::bar_boundaries`] 的唯一投影产物。
+    /// `bar_positions` 与它逐项对应（`bar_positions[i] = tick_to_px(bar_ticks[i])`），
+    /// 标尺 / 吸附 / 判据都读这一份，⛔ 不用单一 `bar_ticks` 外推整首曲子。
+    pub bar_ticks: Vec<u64>,
     /// 标尺的小节线 x 位置（逻辑像素），至少 [`MIN_BAR_COUNT`] 条。
     pub bar_positions: Vec<f32>,
     /// 全部自动化泳道（非主总线轨道 → `AutomationTarget::Ord` 序），**含**折线顶点与
@@ -5311,12 +5320,15 @@ impl ViewState {
         let bars_in_project = end_tick.div_ceil(bar_ticks.max(1));
         let bar_count =
             usize::try_from(bars_in_project.max(MIN_BAR_COUNT as u64)).unwrap_or(MIN_BAR_COUNT);
-        let mut bar_positions = Vec::with_capacity(bar_count);
-        for bar in 0..bar_count {
-            let tick = u64::try_from(bar)
-                .ok()
-                .and_then(|bar| bar.checked_mul(bar_ticks))
-                .ok_or(BridgeError::BarLengthOverflow)?;
+        // ⭐ T-FIX-1442：小节边界**唯一来自模型层 bar grid**（拍号图逐段解析）；
+        // `bar_positions` 只是它的逐项像素投影，⛔ 不再用单一 `bar_ticks` 外推整曲。
+        let bar_tick_boundaries = yeban_model::bar_grid::bar_boundaries(
+            project.time_signature,
+            &project.time_signature_map,
+            bar_count,
+        );
+        let mut bar_positions = Vec::with_capacity(bar_tick_boundaries.len());
+        for &tick in &bar_tick_boundaries {
             bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
         }
 
@@ -5333,6 +5345,7 @@ impl ViewState {
                 "{}/{}",
                 project.time_signature.numerator, project.time_signature.denominator
             ),
+            time_signature_map: project.time_signature_map.clone(),
             audio_config_display: self::audio_config_display(
                 project.audio_config.sample_rate,
                 project.audio_config.bit_depth,
@@ -5403,6 +5416,7 @@ impl ViewState {
             notes,
             note_ulids,
             note_velocities,
+            bar_ticks: bar_tick_boundaries,
             bar_positions,
             automation_lanes: crate::automation::project_lanes_with_rows(
                 project,
@@ -5452,9 +5466,21 @@ impl ViewState {
 
     /// 走带位置（tick）在这份投影下的时间码读数 —— 判据与宿主共用同一个入口，
     /// 因此"界面上显示的读数"与"投影算出的读数"不可能各说各话。
+    ///
+    /// ⭐ T-FIX-1442：小节序号与每小节拍号都来自模型层 bar grid
+    /// （[`yeban_model::bar_grid::timecode_at`]），拍号图生效后同一 tick 的读数
+    /// 逐段解析；无 `time_signature_map` 的工程与改前单一拍号网格**逐位一致**。
     #[must_use]
     pub fn timecode_at(&self, ticks: u64) -> String {
-        timecode_for_ticks(self.timecode_grid(), ticks)
+        yeban_model::bar_grid::timecode_at(
+            TimeSignature {
+                numerator: self.time_signature_numerator,
+                denominator: self.time_signature_denominator,
+            },
+            &self.time_signature_map,
+            &self.bar_ticks,
+            ticks,
+        )
     }
 
     /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
@@ -8639,6 +8665,80 @@ mod tests {
             timecode_for_ticks(TimecodeGrid::from_time_signature(4, 4), 8_000),
             "tick 8000"
         );
+    }
+
+    /// ⭐ T-FIX-1442（验收判据）：`time_signature_map = {3840: 3/4}` 工程的小节起点
+    /// = `[0, 3840, 6720, 9600, 12480]`，`timecode_at(6720)` 为第 3 小节起点。
+    ///
+    /// 旧代码上红：单一 `bar_ticks` 让所有小节线落在 `i × 3840`（6720 不是小节线），
+    /// 且 `timecode_at(6720) = 002.04.000`（而非 `003.01.000`）。
+    #[test]
+    fn bar_grid_and_timecode_follow_the_time_signature_map() {
+        let mut project = filled_project();
+        project.time_signature = TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        project.time_signature_map.clear();
+        project.time_signature_map.insert(
+            3_840,
+            TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        let view = ViewState::from_project(&project).expect("投影成功");
+
+        // ⭐ 小节起点序列（模型层 bar grid 的唯一投影）。
+        assert_eq!(
+            &view.bar_ticks[..5],
+            &[0, 3_840, 6_720, 9_600, 12_480],
+            "3840 起 3/4 ⇒ 小节起点必须是 [0, 3840, 6720, 9600, 12480]"
+        );
+        // 逐项：bar_positions 由 bar_ticks 派生，不能有人再单算一份。
+        assert_eq!(view.bar_positions.len(), view.bar_ticks.len());
+        for (index, &tick) in view.bar_ticks.iter().enumerate() {
+            assert_eq!(
+                view.bar_positions[index],
+                as_px(tick_to_px(tick, view.ticks_per_pixel).expect("tick→px")),
+                "第 {index} 条小节线的像素必须由同一 tick 派生"
+            );
+        }
+
+        // ⭐ 时间码：6720 是第 3 小节起点（003.01.000），旧代码 002.04.000（红对照）。
+        assert_eq!(view.timecode_at(6_720), "003.01.000");
+        assert_eq!(view.timecode_at(3_840), "002.01.000");
+        assert_eq!(view.timecode_at(0), "001.01.000");
+        // 切换点前仍是 4/4：3840 之前一小节 = 3840 tick ⇒ 同一读数与 4/4 工程一致。
+        assert_eq!(view.timecode_at(3_839), "001.04.959");
+    }
+
+    /// ⭐ T-FIX-1442（无 map 逐位不变）：空拍号图工程的 `bar_ticks` / `bar_positions` /
+    /// `timecode_at` 与改前单一 `bar_ticks` 公式逐位一致。
+    #[test]
+    fn bar_grid_without_map_is_bitwise_identical_to_the_old_projection() {
+        let mut project = filled_project();
+        project.time_signature_map.clear();
+        let view = ViewState::from_project(&project).expect("投影成功");
+        let bar_ticks = bar_length_ticks(project.time_signature).expect("4/4 合法");
+        for (index, &tick) in view.bar_ticks.iter().enumerate() {
+            assert_eq!(
+                tick,
+                (index as u64) * bar_ticks,
+                "无 map 第 {index} 条边界逐位不变"
+            );
+        }
+        for (ticks, expected) in [
+            (0_u64, "001.01.000"),
+            (8_000, "003.01.320"),
+            (12_000, "004.01.480"),
+        ] {
+            assert_eq!(
+                view.timecode_at(ticks),
+                expected,
+                "无 map tick {ticks} 时间码逐位不变"
+            );
+        }
     }
 
     /// 判据 1e：注入面（两个 `int`）的往返 —— 投影 → 窗口 → 重建 → 同一个读数。

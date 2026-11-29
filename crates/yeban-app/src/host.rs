@@ -11505,6 +11505,32 @@ pub fn ruler_seek_tick(
     Some(snapped.min(span_ticks))
 }
 
+/// ⭐ T-FIX-1442：标尺点击吸附到**拍号图逐段算出的小节边界**。
+///
+/// 与 [`ruler_seek_tick`] 同一条口径（像素列 → tick → 吸附 → 夹右缘，平局向更晚），
+/// 唯一差别是网格来自模型层 bar grid 的逐小节边界序列 `bar_ticks`（拍号切换后不再是
+/// 等距 `i × bar_length_ticks`）。`bar_ticks` 为空时不吸附（与原 `bar_length_ticks == 0`
+/// 的防御同义）。⛔ 不在宿主重算拍号 —— 边界序列由投影给出。
+#[must_use]
+pub fn ruler_seek_tick_on_grid(
+    px: f32,
+    ticks_per_pixel: u64,
+    span_ticks: u64,
+    bar_ticks: &[u64],
+) -> Option<u64> {
+    if !px.is_finite() || bar_ticks.is_empty() {
+        return px.is_finite().then_some(
+            crate::bridge::px_to_tick(px.max(0.0) as u32, ticks_per_pixel.max(1))
+                .unwrap_or(u64::MAX)
+                .min(span_ticks),
+        );
+    }
+    let column = px.max(0.0) as u32;
+    let tick = crate::bridge::px_to_tick(column, ticks_per_pixel.max(1)).unwrap_or(u64::MAX);
+    let snapped = yeban_model::bar_grid::snap_to_bar(bar_ticks, tick);
+    Some(snapped.min(span_ticks))
+}
+
 /// 横向滚动后的标尺定位 tick（纯函数）：标尺带的局部 x ＋ 当前横向偏移。
 ///
 /// 标尺带的 TouchArea 报的是**带内局部坐标**（`mouse-x`），而 `ruler_seek_tick`
@@ -11661,22 +11687,20 @@ pub fn wire_ruler_seek(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
-        // 网格右缘与小节长度来自**投影自己**的两个读数，⛔ 不在这里重算 `bar_count`
+        // 网格右缘与小节边界来自**投影自己**的读数，⛔ 不在这里重算 `bar_count`
         // 或拍号（那两条公式在 `bridge` 里，重算一遍就是第二个事实源）。
-        let (span, bar) = {
+        // ⭐ T-FIX-1442：吸附网格用逐段 `bar_ticks`（拍号图），⛔ 不再用单一 bar。
+        let (span, bar_ticks) = {
             let state = click_view.borrow();
             (
                 ruler_span_ticks(state.bar_positions.len(), state.bar_length_ticks),
-                state.bar_length_ticks,
+                state.bar_ticks.clone(),
             )
         };
-        let Some(tick) = ruler_seek_tick_with_scroll(
-            x,
-            ui.get_roll_scroll_x(),
-            roll_ticks_per_pixel(&ui),
-            span,
-            bar,
-        ) else {
+        let absolute_x = x + ui.get_roll_scroll_x().max(0.0);
+        let Some(tick) =
+            ruler_seek_tick_on_grid(absolute_x, roll_ticks_per_pixel(&ui), span, &bar_ticks)
+        else {
             return;
         };
         commit_seek(&ui, &click_engine, tick, "ruler-seek");
@@ -34149,6 +34173,48 @@ mod tests {
         assert_eq!(
             super::ruler_seek_tick_with_scroll(100.0, -50.0, 30, u64::MAX, 3840),
             super::ruler_seek_tick(100.0, 30, u64::MAX, 3840)
+        );
+    }
+
+    /// ⭐ T-FIX-1442：标尺吸附落在拍号图逐段算出的小节边界上（验收判据"吸附落点至少一例"）。
+    #[test]
+    fn ruler_seek_snaps_to_grid_bar_boundaries() {
+        // {3840: 3/4} 的小节边界 [0, 3840, 6720, 9600, 12480, …]；tpp = 1。
+        let map = std::collections::BTreeMap::from([(
+            3_840,
+            yeban_model::TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        )]);
+        let grid = yeban_model::bar_grid::bar_boundaries(
+            yeban_model::TimeSignature {
+                numerator: 4,
+                denominator: 4,
+            },
+            &map,
+            8,
+        );
+        // x=5000 ⇒ tick 5000 ⇒ 最近边界 3840（1160 < 1720）。
+        assert_eq!(
+            super::ruler_seek_tick_on_grid(5_000.0, 1, u64::MAX, &grid),
+            Some(3_840)
+        );
+        // x=6000 ⇒ tick 6000 ⇒ 最近边界 6720（2160 > 720）。
+        assert_eq!(
+            super::ruler_seek_tick_on_grid(6_000.0, 1, u64::MAX, &grid),
+            Some(6_720)
+        );
+        // 非空网格与旧等距吸附在 4/4 单一拍号下逐位一致。
+        let uniform: Vec<u64> = (0..8).map(|i| i * 3_840).collect();
+        assert_eq!(
+            super::ruler_seek_tick_on_grid(5_000.0, 1, u64::MAX, &uniform),
+            super::ruler_seek_tick(5_000.0, 1, u64::MAX, 3_840)
+        );
+        // 非有限 x ⇒ 不响应。
+        assert_eq!(
+            super::ruler_seek_tick_on_grid(f32::NAN, 1, u64::MAX, &grid),
+            None
         );
     }
 

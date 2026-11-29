@@ -218,12 +218,27 @@ pub const fn next_beat_tick(position_ticks: u64) -> u64 {
 /// ⚠ 全程**整数**：零浮点、零超越函数、零分配/锁/I-O ⇒ 实时侧可逐块直接调用 [MUST-GATE-001]。
 #[must_use]
 pub fn next_bar_tick(position_ticks: u64, time_signature: TimeSignature) -> u64 {
-    let numerator = u64::from(time_signature.numerator.max(1));
-    let denominator = u64::from(time_signature.denominator.max(1));
-    let ticks_per_bar = numerator.saturating_mul(4 * PPQ) / denominator;
-    // 退化输入（溢出把长度压成 0）退一步用"一拍"当小节，好过原地不动。
-    let ticks_per_bar = ticks_per_bar.max(PPQ);
-    (position_ticks / ticks_per_bar + 1) * ticks_per_bar
+    // ⭐ T-FIX-1442：小节边界公式的唯一实现已搬到模型层 `bar_grid`；
+    // 这里只做薄委托（⚠ 保持本函数签名与 RT 零分配约束不变）。
+    yeban_model::bar_grid::next_bar_tick_single(position_ticks, time_signature)
+}
+
+/// [T-FIX-1442]：**拍号图逐段解析**的下一小节边界（严格大于 `position_ticks`）。
+///
+/// 与 [`next_bar_tick`] 同一个"严格大于"口径，但小节长度按**每条边界起点的生效拍号**
+/// 逐段算出（[`yeban_model::bar_grid::next_bar_tick_in_map`]）：拍号切换点落在小节内时，
+/// 下一条边界按新拍号重算。`map` 为空时与 [`next_bar_tick`] 逐位一致。
+///
+/// ⚠ 本函数不进 RT 热路径（场景启动量化用单一拍号的 [`next_bar_tick`]）；走带 UI 的
+/// 小节号 / 标尺由投影层 [`yeban_model::bar_grid::bar_boundaries`] 提供，两者同源于
+/// 模型层唯一实现。零分配、整数运算。
+#[must_use]
+pub fn next_bar_tick_with_map(
+    position_ticks: u64,
+    time_signature: TimeSignature,
+    map: &std::collections::BTreeMap<u64, TimeSignature>,
+) -> u64 {
+    yeban_model::bar_grid::next_bar_tick_in_map(position_ticks, time_signature, map)
 }
 
 /// [ARCH-RT-005 族]：**下一个拍内分数边界**（`1/2`、`1/4`、`1/8`、`1/16` 拍）。
@@ -843,6 +858,46 @@ mod tests {
         }
         println!("[transport] 下一小节对齐表：{checked}/15 通过");
         assert_eq!(checked, 15, "十五条边界用例必须全部覆盖");
+    }
+
+    /// ⭐ T-FIX-1442：拍号切换点前后各一例 —— `next_bar_tick_with_map` 逐段解析。
+    ///
+    /// 顶层 4/4、`{3840: 3/4}`：切换点前 4/4 小节长 3840，切换点后 3/4 小节长 2880。
+    /// 空 map 时与单一拍号的 [`next_bar_tick`] 逐位一致（无 map 工程行为不变）。
+    #[test]
+    fn next_bar_tick_slices_across_time_signature_change() {
+        use std::collections::BTreeMap;
+        let four_four = TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        let three_four = TimeSignature {
+            numerator: 3,
+            denominator: 4,
+        };
+        let map = BTreeMap::from([(3_840, three_four)]);
+
+        // 切换点**前**：3/4 尚未生效，下一边界仍是 4/4 的 3840（= 切换点本身）。
+        assert_eq!(next_bar_tick_with_map(3_000, four_four, &map), 3_840);
+        // 切换点**后**：3/4 生效，下一边界按 2880 算 ⇒ 3840 + 2880 = 6720。
+        assert_eq!(next_bar_tick_with_map(4_000, four_four, &map), 6_720);
+        // 恰在切换点：严格大于 ⇒ 6720（不是原地不动、也不是旧的 7680）。
+        assert_eq!(next_bar_tick_with_map(3_840, four_four, &map), 6_720);
+        assert_ne!(
+            next_bar_tick(3_840, four_four),
+            next_bar_tick_with_map(3_840, four_four, &map),
+            "拍号图必须改变切换点后的边界（红对照）"
+        );
+
+        // 无 map 逐位不变：所有位置与单一拍号版完全相同。
+        let empty = BTreeMap::new();
+        for position in [0, 1, 959, 960, 3_839, 3_840, 8_000, 15_360_u64] {
+            assert_eq!(
+                next_bar_tick_with_map(position, four_four, &empty),
+                next_bar_tick(position, four_four),
+                "空拍号图下 tick {position} 必须与旧行为逐位一致"
+            );
+        }
     }
 
     /// ⭐ T-FIX-824：九档启动量化共用**同一个严格大于**边界助手。
