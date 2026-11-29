@@ -298,6 +298,13 @@ impl ElementRegistry {
             "节拍器开关：开 / 关 (Ctrl+Alt+N)",
             false,
         );
+        registry.add(
+            "transport-metronome-narrow-button",
+            ElementKind::Button,
+            "transport.slint",
+            "节拍器开关：开 / 关 (Ctrl+Alt+N)",
+            false,
+        );
         // `ROAD-M4-008` 选项 (a)：产品二进制里的**保存**入口（用户够得到的那个按钮）。
         // 它不改工程内容，只是把"保存"交给宿主（`host::wire_save` → `save_action`）。
         // T-FIX-676：入口已落到活顶栏 `TransportHeaderBar`（`transport_bar.slint`），
@@ -7322,7 +7329,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 82] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 83] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         "app.slint :: TouchArea { :: root.toggle-ai-drawer();",
@@ -7371,6 +7378,7 @@ mod tests {
         "control_room.slint :: mono_touch := TouchArea { :: root.is-mono = !root.is-mono; root.toggle-mono();",
         "control_room.slint :: side_touch := TouchArea { :: root.is-side = !root.is-side; root.toggle-side();",
         "dialogs/preset_library.slint :: row-touch := TouchArea { :: root.apply-preset(row.id);",
+        "dialogs/sound_library_dialog.slint :: TouchArea { :: if (root.doctor-cancelling) { return; } if (root.focused-row-slot == 100 + i * 10 + 6) { root.focus-first-control(); } root.doctor-cancel(root.installed-ids[i]);",
         // T-FIX-293 新增的两个搜索框清空 ×（左栏 `clear_q_t` 同款：只清搜索串，
         // 键盘全选 + 删除可达同一效果；补 role 需要新的 @tr 标签文案，
         // 本单不碰词表 ⇒ 先登记为例外，后续按 LOOP 模式逐个修）。

@@ -611,7 +611,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;
-                            clicked => { if (root.focused-row-slot == 100 + i * 10 + 6) { root.focus-first-control(); } root.doctor-cancel(root.installed-ids[i]); }
+                            clicked => { if (root.doctor-cancelling) { return; } if (root.focused-row-slot == 100 + i * 10 + 6) { root.focus-first-control(); } root.doctor-cancel(root.installed-ids[i]); }
                         }
                     }
 
