@@ -576,35 +576,35 @@ fn a_refused_clip_mute_is_visibly_reported() {
         .expect("夹具片段仍在工程里");
     assert_ne!(muted_after, before_muted, "成功路径必须真的翻静音位");
     assert_eq!(commit_count(&port), before_commits + 1);
+}
 
-    /// T-ISS-MWXO97II：选轨同样改变卷帘作用域 ⇒ 旧轨音符选区必须立即失效。
-    /// 红对照：删掉 `wire_track_select` 里的 selected-ulids 清零块 ⇒ 切轨后
-    /// Delete 仍删掉旧轨音符，本条即红。
-    #[test]
-    fn switching_the_track_clears_stale_note_selection_before_delete() {
-        let (window, port, _ui) = assemble();
-        let (note_id, _) = first_note(&port.project());
-        select_notes(&window, &[note_id]);
-        assert_eq!(window.get_selected_note_count(), 1, "前置：音符已进选区");
+/// T-ISS-MWXO97II：选轨同样改变卷帘作用域 ⇒ 旧轨音符选区必须立即失效。
+/// 红对照：删掉 `wire_track_select` 里的 selected-ulids 清零块 ⇒ 切轨后
+/// Delete 仍删掉旧轨音符，本条即红。
+#[test]
+fn switching_the_track_clears_stale_note_selection_before_delete() {
+    let (window, port, _ui) = assemble();
+    let (note_id, _) = first_note(&port.project());
+    select_notes(&window, &[note_id]);
+    assert_eq!(window.get_selected_note_count(), 1, "前置：音符已进选区");
 
-        let current = window.get_selected_track_index();
-        let target = if current == 0 { 1 } else { 0 };
-        window.invoke_track_select(target);
-        assert_eq!(
-            window.get_selected_note_count(),
-            0,
-            "[T-ISS-MWXO97II] 切轨后选区读数必须归零"
-        );
-        assert_eq!(
-            window.get_selected_ulids().row_count(),
-            0,
-            "[T-ISS-MWXO97II] 旧轨音符不得留在选区"
-        );
+    let current = window.get_selected_track_index();
+    let target = if current == 0 { 1 } else { 0 };
+    window.invoke_track_select(target);
+    assert_eq!(
+        window.get_selected_note_count(),
+        0,
+        "[T-ISS-MWXO97II] 切轨后选区读数必须归零"
+    );
+    assert_eq!(
+        window.get_selected_ulids().row_count(),
+        0,
+        "[T-ISS-MWXO97II] 旧轨音符不得留在选区"
+    );
 
-        assert!(window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false));
-        assert!(
-            note_duration(&port.project(), note_id).is_some(),
-            "[T-ISS-MWXO97II] Delete 不得删掉切轨后看不见的旧轨音符"
-        );
-    }
+    assert!(window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false));
+    assert!(
+        note_duration(&port.project(), note_id).is_some(),
+        "[T-ISS-MWXO97II] Delete 不得删掉切轨后看不见的旧轨音符"
+    );
 }
