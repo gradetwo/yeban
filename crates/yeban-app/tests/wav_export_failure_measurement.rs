@@ -37,7 +37,10 @@ fn receipt_message(receipt: &str) -> String {
         return String::new();
     };
     let tail = &receipt[start..];
-    let end = tail.rfind('"').unwrap_or(tail.len());
+    // 回执在 message 之后还有结构化 `":next="` 字段：message 到该字段为止。
+    let end = tail
+        .find("\":next=\"")
+        .unwrap_or_else(|| tail.rfind('"').unwrap_or(tail.len()));
     tail[..end].to_owned()
 }
 
