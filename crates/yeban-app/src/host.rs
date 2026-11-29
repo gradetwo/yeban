@@ -39696,6 +39696,7 @@ mod rust_ui_i18n_tests {
             pack_name: None,
             kind: Kind::Bass,
             suggestions: Vec::new(),
+            missing_samples: Vec::new(),
         }
     }
 
