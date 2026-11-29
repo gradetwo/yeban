@@ -1532,8 +1532,8 @@ mod tests {
         assert!(lane.target_reconciled, "目标存在，只是没有点");
         assert_eq!(
             lane.domain_state,
-            AutomationDomainState::Adaptive,
-            "空泳道仍按自适应处理（单位区间兜底）"
+            AutomationDomainState::Fixed,
+            "TrackVolume 有固有域，空泳道仍用固有域（与 main 的非自适应口径一致）"
         );
 
         // ---- 单点泳道：处处保持（模型口径），因此折线只有一个顶点 ----

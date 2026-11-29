@@ -3749,6 +3749,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "ara-bind-cancel-button",
+            ElementKind::Button,
+            "dialogs/plugin_panel.slint",
+            "取消 ARA 绑定",
+            false,
+        );
+        registry.add(
             "ara-query-button",
             ElementKind::Button,
             "dialogs/plugin_panel.slint",
