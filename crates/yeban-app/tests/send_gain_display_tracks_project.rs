@@ -67,9 +67,9 @@ fn displayed_gain_labels(window: &MainWindow) -> Vec<String> {
         .collect()
 }
 
+/// 静态契约：硬编码装饰 dB 必须删干净（行为证据在下一条活窗口判据）。
 #[test]
-fn mixer_send_display_tracks_project_gain_and_has_no_hardcoded_decoration() {
-    // ── 判据 A：硬编码装饰 dB 必须删干净 ────────────────────────────────
+fn lower_dock_source_lists_no_fixed_send_levels() {
     let dock_src = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/lower_dock.slint"),
     )
@@ -80,8 +80,11 @@ fn mixer_send_display_tracks_project_gain_and_has_no_hardcoded_decoration() {
             "硬编码装饰发送值 {fake} 必须删除（信息污染）"
         );
     }
+}
 
-    // ── 判据 B：显示值来自工程发送边，且随工程值变化 ──────────────────
+#[test]
+fn mixer_send_display_tracks_project_gain() {
+    // 显示值来自工程发送边，且随工程值变化。
     let view_a = ViewState::from_project(&project_with_send_gain(-7.25)).expect("投影 A");
     let live_a = live_window(&view_a);
     live_a.ui().set_console_maximized(true);

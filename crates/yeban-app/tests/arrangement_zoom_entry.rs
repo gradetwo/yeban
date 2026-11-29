@@ -99,7 +99,7 @@ fn clicking_the_visible_zoom_button_changes_horizontal_zoom() {
 /// ⇒ 本判据在 `hover_element` 后拿到空提示而红；把 `font-size: 11px`
 /// 退回 9.5px / glyph 退回 `H−` ⇒ 源码段断言红。
 #[test]
-fn zoom_buttons_have_readable_axis_glyphs_and_public_hover_tooltips() {
+fn hovering_zoom_buttons_shows_the_full_shortcut_tip() {
     let mut ui = setup();
     let theme = ui.ui().global::<Theme<'_>>();
     theme.set_show_tooltips(true);
@@ -111,8 +111,7 @@ fn zoom_buttons_have_readable_axis_glyphs_and_public_hover_tooltips() {
         ("arrangement-zoom-v-in-button", "↕+", "Alt"),
     ];
 
-    let source = include_str!("../ui/arrangement.slint");
-    for (id, glyph, shortcut) in cases {
+    for (id, _glyph, shortcut) in cases {
         let label = ui
             .tree_snapshot()
             .find_by_id(id)
@@ -124,6 +123,31 @@ fn zoom_buttons_have_readable_axis_glyphs_and_public_hover_tooltips() {
             "无障碍标签必须写明滚轮修饰键 `{shortcut}`: {label}"
         );
 
+        // 运行面：指针真的进入按钮，tooltip 必须公开同一份完整说明。
+        ui.hover_element(id)
+            .unwrap_or_else(|err| panic!("悬停 `{id}` 失败: {err}"));
+        let theme = ui.ui().global::<Theme<'_>>();
+        assert!(theme.get_has_hover_tip(), "悬停 `{id}` 后必须激活浮动提示");
+        assert_eq!(
+            theme.get_hover_tip().as_str(),
+            label,
+            "`{id}` 的 tooltip 必须与无障碍标签同文，普通用户能看到完整说明"
+        );
+    }
+}
+
+/// 静态契约：按钮源码段带可读 glyph、≥11px 字号与 TooltipBubble；
+/// 胶囊带可扫视描边与轻投影（运行面证据在上一条活窗口判据）。
+#[test]
+fn button_source_segments_carry_glyph_size_and_tooltip() {
+    let source = include_str!("../ui/arrangement.slint");
+    let cases = [
+        ("arrangement-zoom-h-out-button", "↔−"),
+        ("arrangement-zoom-h-in-button", "↔+"),
+        ("arrangement-zoom-v-out-button", "↕−"),
+        ("arrangement-zoom-v-in-button", "↕+"),
+    ];
+    for (id, glyph) in cases {
         // 源码段：从本按钮的 accessible-id 到下一个按钮的 id 之前。
         let start = source
             .find(&format!("accessible-id: \"{id}\""))
@@ -151,17 +175,6 @@ fn zoom_buttons_have_readable_axis_glyphs_and_public_hover_tooltips() {
         assert!(
             button.contains("TooltipBubble"),
             "`{id}` 必须挂悬停 tooltip"
-        );
-
-        // 运行面：指针真的进入按钮，tooltip 必须公开同一份完整说明。
-        ui.hover_element(id)
-            .unwrap_or_else(|err| panic!("悬停 `{id}` 失败: {err}"));
-        let theme = ui.ui().global::<Theme<'_>>();
-        assert!(theme.get_has_hover_tip(), "悬停 `{id}` 后必须激活浮动提示");
-        assert_eq!(
-            theme.get_hover_tip().as_str(),
-            label,
-            "`{id}` 的 tooltip 必须与无障碍标签同文，普通用户能看到完整说明"
         );
     }
 

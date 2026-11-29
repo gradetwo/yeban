@@ -548,7 +548,7 @@ fn the_ruler_hit_surface_covers_the_full_top_row_height() {
 /// * 框选/拖动路径不得 seek —— 本判据只钉单击分支，拖动分支的实际日志由
 ///   宿主/端到端判据另行看守。
 #[test]
-fn blank_lane_click_and_clip_click_seek_through_the_same_host_entry() {
+fn arrangement_source_routes_clicks_to_the_shared_seek_entry() {
     let arrangement = include_str!("../ui/arrangement.slint");
     assert!(
         arrangement.contains("root.ruler-seek(self.mouse-x);"),

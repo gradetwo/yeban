@@ -2298,6 +2298,15 @@ impl ElementRegistry {
                 &row.gain_display,
                 false,
             );
+            // ⭐ T-FIX-998：混音台选中轨通道条的 SND 区逐条显示同一份发送增益
+            // （`lower_dock.slint` 的 `mixer-send-gain-{i}`，i 与发送行同序）。
+            registry.add(
+                &format!("mixer-send-gain-{send_index}"),
+                ElementKind::Text,
+                "lower_dock.slint",
+                &row.gain_display,
+                false,
+            );
             // ⭐ 任务单 `#160`：每一条发送一个删除按钮（参数是**路由边身份**）。
             registry.add(
                 &format!("send-{send_index}-remove-button"),
@@ -5751,12 +5760,21 @@ mod tests {
 
         let declared: Vec<String> = declared_properties(&app);
         assert!(declared.len() > 20, "MainWindow 的注入面异常偏小");
-        let mut setters: Vec<String> = host
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("ui.set_"))
-            .filter_map(|rest| rest.split_once('('))
-            .map(|(name, _)| name.trim().replace('_', "-"))
-            .collect();
+        // setter 调用不一定在行首：`write_slice_if_changed(..., |model| ui.set_x(model))`
+        // 的单行闭包形态同样是真写入 ⇒ 按行内 `ui.set_` 出现位置收集（跳过注释行，
+        // 注释里的示例不算写入）。
+        let mut setters: Vec<String> = Vec::new();
+        for line in host.lines() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            for (idx, _) in line.match_indices("ui.set_") {
+                let rest = &line[idx + "ui.set_".len()..];
+                if let Some((name, _)) = rest.split_once('(') {
+                    setters.push(name.trim().replace('_', "-"));
+                }
+            }
+        }
         assert!(!setters.is_empty(), "host.rs 里必须真的有 setter 调用");
         setters.sort();
         setters.dedup();
