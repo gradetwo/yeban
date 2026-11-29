@@ -29,8 +29,10 @@
 //! 高熵来源只读 Unix 的 `/dev/urandom`（纯 `std::fs`）；读不到时 **fail-closed**
 //! 报错，不再退回确定性 splitmix64 混合器（`SystemTime` 纳秒 + PID + 栈地址 +
 //! 原子计数器）—— 令牌是 UI 控制面的唯一凭据，弱令牌不可接受（T-FIX-32）。
-//! Unix 不需要 `rand` / `getrandom` / `libc`：`O_NOFOLLOW` 用按平台钉死的 ABI
-//! 常量交给 `OpenOptionsExt::custom_flags`。Windows 使用工作区 `Cargo.lock`
+//! Unix 不需要 `rand` / `getrandom`：`O_NOFOLLOW` 的取值**不再手写**，Linux 上
+//! 直接取 `libc::O_NOFOLLOW`（工作区清单已登记、`Cargo.lock` 已有该包，见
+//! [`O_NOFOLLOW_FLAG`] 的说明：同一面 `open` flag 的数值在 x86_64 是 `0x20000`、
+//! aarch64 是 `0x8000`，手写字面量必然在某个架构上错，T-FIX-369）。Windows 使用工作区 `Cargo.lock`
 //! 已有的 `getrandom 0.3.4`（OS 后端，不新增第三方包）填满 32 字节。
 //! symlink / 检查后被替换 / 权限不是 `0600` 一律拒绝；非 Unix / 非 Windows 平台上
 //! [`TokenFile::save`] / [`TokenFile::load`] 返回
@@ -101,14 +103,24 @@ static TOKEN_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// `O_NOFOLLOW` 的 ABI 值，交给 [`std::os::unix::fs::OpenOptionsExt::custom_flags`]。
 ///
-/// 只在本仓 CI / 主要部署平台 Linux 上给出实测值（`os::O_NOFOLLOW == 0o400000`，
-/// 取自 `<bits/fcntl-linux.h>`）。其余 Unix 平台**保留 0**：不猜各发行版各异的 ABI
-/// 常量（macOS 是 `0x10000`、FreeBSD 是 `0x200`…… 硬编码错值会把无关 flag 塞进
-/// `open`，比不设更危险）。那些平台上 symlink 与"检查后替换"由
-/// [`TokenFile::load`] 里 `symlink_metadata` 与 fd `metadata` 的 `(dev, ino)` 对比
-/// 兜底 —— 安全性不因 flag 缺省而下降，且全程零新增依赖（不引入 `libc`）。
+/// **为什么取值来自 `libc` 而不是字面量**（T-FIX-369，`ISS-MWUTN3C2-C22217`）：
+/// 同一面 `open` flag 的数值**按架构不同**，`0o400_000` 只是 x86 / x86_64 / sparc
+/// 的取值；aarch64 / arm / powerpc / s390x 用 `0x8000`（= `0o100_000`），mips 用
+/// `0x20000`，且 gnu 与 musl 之间还有不一致（见 `libc 0.2.190` 的
+/// `unix/linux_like/linux/{gnu,musl}/**` 各自的 `O_NOFOLLOW` 定义）。原先手写的
+/// `0o400_000` 在 aarch64 Linux 上等于 `O_DIRECT`，`open` 不返回 `ELOOP` ⇒
+/// `nofollow_open_refuses_symlink_swap` 在该平台红、符号链接交换未被 flag 拦下。
+///
+/// 取 `libc::O_NOFOLLOW` 是"按目标架构 + 目标 C 库取值"的唯一稳妥做法，且不新增
+/// 第三方包：`libc` 已在工作区 `Cargo.lock`（`0.2.190`，根清单
+/// `[workspace.dependencies]` 已登记，管理侧 T-FIX-93 明文准许）。
+///
+/// 其余 Unix 平台**保留 0**：那几家的取值本仓没有实测证据（macOS 是 `0x100`、
+/// FreeBSD 是 `0x200`……），本单只修 Linux 的错值，不顺带改动别的平台的既有行为。
+/// 那些平台上 symlink 与"检查后替换"由 [`TokenFile::load`] 里 `symlink_metadata`
+/// 与 fd `metadata` 的 `(dev, ino)` 对比兜底 —— 安全性不因 flag 缺省而下降。
 #[cfg(target_os = "linux")]
-const O_NOFOLLOW_FLAG: i32 = 0o400_000;
+const O_NOFOLLOW_FLAG: i32 = libc::O_NOFOLLOW;
 #[cfg(all(unix, not(target_os = "linux")))]
 const O_NOFOLLOW_FLAG: i32 = 0;
 

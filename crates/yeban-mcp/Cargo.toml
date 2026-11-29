@@ -137,6 +137,15 @@ libm.workspace = true
 # 里（0.3.4），这里只增加一条成员依赖边，不新增第三方包；版本经根清单继承。
 getrandom.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# `TokenFile` 的 `O_NOFOLLOW`（T-FIX-369）：同一面 open flag 的数值**按架构 / C 库**
+# 不同（x86_64 是 `0x20000`、aarch64 是 `0x8000`），手写字面量必然在某个架构上错。
+# 取 `libc::O_NOFOLLOW` ⇒ 按目标架构 + 目标 C 库取值。**不新增第三方包**：`libc`
+# 已在工作区清单 `[workspace.dependencies]`（`0.2.190`，管理侧 T-FIX-93 准许），
+# `Cargo.lock` 的包集合不变，只多一条成员依赖边。只在 Linux 目标上打开：其余
+# Unix 平台的 flag 仍按原设计保留 0（本单只修 Linux 的错值）。
+libc.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 # Windows TokenFile 的单句柄打开、SID allowlist、原子替换。
 # 版本从根清单继承（0.61，与 yeban-otcp 同一枚包），feature 只在本成员按需打开。
