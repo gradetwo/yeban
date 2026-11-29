@@ -151,7 +151,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback normalize-heights();
     callback fader-changed(float);
     callback bus-fader-changed(float);
-    callback select-tag(string);
     callback load-item(string);
     callback focus-devices();
     callback track-pan-change(int, float);
@@ -1461,7 +1460,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "all";
-                            root.select-tag("all");
                         }
                     }
                 }
@@ -1486,7 +1484,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "instrument";
-                            root.select-tag("instrument");
                         }
                     }
                 }
@@ -1511,7 +1508,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "effect";
-                            root.select-tag("effect");
                         }
                     }
                 }
@@ -1536,7 +1532,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "sample";
-                            root.select-tag("sample");
                         }
                     }
                 }
