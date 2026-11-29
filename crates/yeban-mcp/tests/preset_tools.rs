@@ -27,6 +27,7 @@ use yeban_model::EntityId;
 use yeban_model::samples::{demo_project, filled_project};
 
 const PIANO_PRESET: &str = "sys:salamander-grand:piano-warm-room";
+const CELLO_PRESET: &str = "sys:karoryfer-bigcat-cello:cello-warm-hall";
 const CELLO_SFZ_FRAGMENT: &str = "Bowed";
 const PIANO_SFZ_FRAGMENT: &str = "Salamander Grand Piano V3.sfz";
 
