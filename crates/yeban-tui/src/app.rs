@@ -1034,6 +1034,20 @@ impl App {
         }
     }
 
+    /// 裸数字 1–5 的冲突回执（K1）：TUI 把它留在 Vi 计数前缀，不冒充 GUI 工具键。
+    fn log_gui_digit_as_vi_count(&mut self, ch: char) {
+        self.log_line(format!(
+            "数字 {ch}：TUI 保留为 Vi 计数前缀（GUI 的数字 1–5 是选工具；TUI v1 无工具系统，未切换）"
+        ));
+    }
+
+    /// NORMAL 模式未绑定键的可见回执：不再空吞，写明“已忽略”的层与原因。
+    fn log_unbound_normal_key(&mut self, ch: char) {
+        self.log_line(format!(
+            "键 {ch}：NORMAL 模式未绑定，已忽略（Vi 层无此动作；命令键见 :help）"
+        ));
+    }
+
     fn refresh_track_ids(&mut self) {
         let mut ids = self.project.display_track_ids();
         let master = self.project.master_bus_track_id;
@@ -3590,12 +3604,16 @@ impl App {
         let modified = event.modifiers.contains(KeyModifiers::CONTROL)
             || event.modifiers.contains(KeyModifiers::ALT);
         // 冲突 K1 的解：无修饰数字归 Vi 计数前缀，先于 GUI 解析
-        // （GUI 的裸数字是选工具，TUI v1 无工具系统，无落点）。
-        if !modified
-            && let KeyCode::Char(ch @ '0'..='9') = event.code
-            && self.vi.feed_char(ch) == ViOutcome::Pending
-        {
-            return;
+        // （GUI 的裸数字是选工具，TUI v1 无工具系统，无落点）。裸 1–5 落成
+        // 计数起点时补一条可见回执，避免“按了 1 却没反应”的静默吞键。
+        if !modified && let KeyCode::Char(ch @ '0'..='9') = event.code {
+            let starts_count = self.vi.count().is_none();
+            if self.vi.feed_char(ch) == ViOutcome::Pending {
+                if starts_count && matches!(ch, '1'..='5') {
+                    self.log_gui_digit_as_vi_count(ch);
+                }
+                return;
+            }
         }
         // 第一段：GUI 共享键 —— 与 GUI 同一张策略表、同一个解析器。
         if let Some((logical, modifiers)) = to_logical(event) {
@@ -3729,7 +3747,8 @@ impl App {
                     self.cmdline.clear();
                 }
                 ViOutcome::EnterInsert => self.begin_rename(),
-                ViOutcome::NotVi => {}
+                // 未绑定键不再空吞：明确落一条“已忽略且原因”的回执。
+                ViOutcome::NotVi => self.log_unbound_normal_key(ch),
             }
         }
     }

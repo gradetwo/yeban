@@ -246,7 +246,7 @@ impl ViMachine {
 ///
 /// 映射口径与 GUI 的 `LogicalKey::from_text` 一致：可打印字符小写化，Shift 走修饰位；
 /// 平台命令键在 Linux 终端里就是 Ctrl ⇒ 用 `Modifiers` 的 ctrl 族构造子。
-/// 返回 `None` = 这个键不进 GUI 解析（功能键 F1–F4/F10+、纯修饰键等）。
+/// 返回 `None` = 这个键不进 GUI 解析（未映射的功能键 F1/F2/F4/F10+、纯修饰键等）。
 #[must_use]
 pub fn to_logical(event: KeyEvent) -> Option<(LogicalKey, Modifiers)> {
     let mods = event.modifiers;
@@ -275,6 +275,7 @@ pub fn to_logical(event: KeyEvent) -> Option<(LogicalKey, Modifiers)> {
         KeyCode::Down => LogicalKey::DownArrow,
         KeyCode::Left => LogicalKey::LeftArrow,
         KeyCode::Right => LogicalKey::RightArrow,
+        KeyCode::F(3) => LogicalKey::F3,
         KeyCode::F(5) => LogicalKey::F5,
         KeyCode::F(6) => LogicalKey::F6,
         KeyCode::F(7) => LogicalKey::F7,
