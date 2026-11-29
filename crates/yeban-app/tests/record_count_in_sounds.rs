@@ -260,9 +260,7 @@ impl Rig {
 
     /// 活会话工程里的全部摆放。
     fn placements(&self) -> Vec<(EntityId, ClipPlacement)> {
-        self.port
-            .with_project(all_placements)
-            .unwrap_or_default()
+        self.port.with_project(all_placements).unwrap_or_default()
     }
 }
 
