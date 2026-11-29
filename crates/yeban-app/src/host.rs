@@ -31231,38 +31231,6 @@ pub fn clip_duration_ops_for(
     }]
 }
 
-/// 选中集 ⇒ 待提交的 `Op::SetClipPlacementDuration` 批（多选改时值的 op 构造点）。
-///
-/// 逐条复用 [`clip_duration_ops_for`]（⛔ 不另起第二个构造点）；每条按自己的现值
-/// 夹到 `≥ 1` tick，已在边界的那条贡献零条。批为空时调用方不提交。
-#[must_use]
-pub fn clip_duration_ops_for_many(
-    project: &yeban_model::YebanProjectV1,
-    ulids: &[String],
-    delta_ticks: i64,
-) -> Vec<yeban_model::ops::Op> {
-    let mut ops = Vec::new();
-    for ulid in ulids {
-        ops.extend(clip_duration_ops_for(project, ulid, delta_ticks));
-    }
-    ops
-}
-
-/// 选中集 ⇒ 待提交的毫秒微移批（逐条复用 [`clip_ms_nudge_ops_for`]）。
-#[must_use]
-pub fn clip_ms_nudge_ops_for_many(
-    project: &yeban_model::YebanProjectV1,
-    ulids: &[String],
-    step_ms: f32,
-    direction: i8,
-) -> Vec<yeban_model::ops::Op> {
-    let mut ops = Vec::new();
-    for ulid in ulids {
-        ops.extend(clip_ms_nudge_ops_for(project, ulid, step_ms, direction));
-    }
-    ops
-}
-
 /// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频
 /// 片段 + 一格毫秒 + 方向\"解析成待提交的 **`Op::SetClipPlacementOffset` 集合**（纯函数，
 /// 有判据；手动相位对齐第一层，见 [`crate::input::Action::NudgeClipMs`]）。
