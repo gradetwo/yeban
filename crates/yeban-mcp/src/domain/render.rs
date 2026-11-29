@@ -3942,9 +3942,9 @@ pub fn build(
     assets: &dyn AssetStore,
 ) -> Result<RenderArtifact, Fault> {
     let sample_rate = request.sample_rate.hz();
-    // 1. 输出路径 + 两条安全护栏。
+    // 1. 输出路径 + 统一准入门：扩展名必须与容器一致，且不得是工程/锁/目录。
     let path = request.output_path(project_path)?;
-    guard_output_path(&path, project_path)?;
+    store::guard_file_output(&path, Some(project_path), request.format())?;
     // 2. 延迟表: 唯一累加处是 track_latencies（声明求和 + ADR-0078 离线推导）。
     //    音频片段**不自建第二来源** —— 模型里没有 per-asset 延迟字段,
     //    片段所在音轨的设备链延迟就是它的全部延迟贡献。
@@ -7219,43 +7219,6 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
     )
 }
 
-/// 输出路径的两条安全护栏：不得是工程文件本身、不得是 `.yeban.lock`。
-pub(super) fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault> {
-    if same_path(output, project_path) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            "输出路径不能是工程文件本身 (会毁掉工程)",
-            serde_json::json!({
-                "outputPath": output.display().to_string(),
-                "projectPath": project_path.display().to_string(),
-            }),
-        ));
-    }
-    let lock = store::lock_path(project_path);
-    if same_path(output, &lock) {
-        return Err(Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            "输出路径不能是工程的锁文件 (.yeban.lock)",
-            serde_json::json!({
-                "outputPath": output.display().to_string(),
-                "lockFile": lock.display().to_string(),
-            }),
-        ));
-    }
-    Ok(())
-}
-
-/// 两个路径是否指向同一个文件（存在时用 `canonicalize`，否则比字面量）。
-fn same_path(a: &Path, b: &Path) -> bool {
-    if a == b {
-        return true;
-    }
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        (Ok(left), Ok(right)) => left == right,
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7654,12 +7617,15 @@ mod tests {
     #[test]
     fn output_path_may_not_be_the_project_or_the_lock_file() {
         let project = Path::new("/music/demo.yeban");
-        let fault = guard_output_path(project, project).expect_err("不得覆盖工程");
+        let fault =
+            store::guard_file_output(project, Some(project), "wav").expect_err("不得覆盖工程");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let lock = PathBuf::from(format!("{}.lock", project.display()));
-        let fault = guard_output_path(&lock, project).expect_err("不得覆盖锁文件");
+        let fault =
+            store::guard_file_output(&lock, Some(project), "wav").expect_err("不得覆盖锁文件");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
-        guard_output_path(Path::new("/music/demo.master.wav"), project).expect("正常路径");
+        store::guard_file_output(Path::new("/music/demo.master.wav"), Some(project), "wav")
+            .expect("正常路径");
     }
 
     #[test]

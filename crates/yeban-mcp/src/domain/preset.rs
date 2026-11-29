@@ -1241,6 +1241,9 @@ pub fn build_save_preset(
             (id.clone(), user_preset_path(&id)?, false)
         }
     };
+    // T-FIX-1023：`yeban_save_preset` 也写文件；用户库路径虽由标识派生，仍走
+    // 同一准入门，防止目录目标或伪装成 `.json` 的 `.yeban` 落点被覆写。
+    super::store::guard_file_output(&path, None, "json")?;
     let snapshot = snapshot_track(project, track_id)?;
     let strip_pairs: Vec<(String, f32)> = snapshot
         .strip
@@ -1331,6 +1334,7 @@ pub fn build_save_preset(
 ///
 /// 序列化超 64 KiB、建库目录失败、写盘失败。
 pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
+    super::store::guard_file_output(path, None, "json")?;
     let bytes = serde_json::to_string_pretty(preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
     if bytes.len() > PRESET_MAX_BYTES {

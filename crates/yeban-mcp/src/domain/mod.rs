@@ -3753,6 +3753,8 @@ fn plan_create(
             serde_json::json!({ "reason": "createIsNotReadOnly" }),
         ));
     }
+    // T-FIX-1023：新建工程必须是 .yeban 文件；扩展名/目录在 plan 期拒绝，不写盘。
+    store::guard_project_output(&path)?;
     if path.exists() {
         return Err(Fault::domain_with_data(
             ErrorCode::Conflict,
@@ -3856,6 +3858,12 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .as_ref()
         .is_some_and(|path| path != &active.path);
     let target = requested_path.unwrap_or_else(|| active.path.clone());
+    // T-FIX-1023：只有另存为的新目标需要工程扩展名；刷盘到活跃路径沿用打开时的
+    // 既有路径（包括历史无扩展名工程），不在此扩大限制。既有目标的冲突仍由下方
+    // `save_asTargetExists` 先判。
+    if save_as {
+        store::guard_project_output(&target)?;
+    }
     if active.read_only && !save_as {
         // 只读工程不能刷盘到**原路径**（那会绕过共享读锁）；但另存为是允许的：
         // 写到一个**新路径**并把它变成可写活跃工程，正是给只读样本的出口。
@@ -6644,7 +6652,7 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 /// `yeban_export_diagnostics`：**不**要求活跃工程 —— 出问题时常常连工程都打不开，
 /// 而日志与环境信息恰恰最该能采。
 fn plan_export_diagnostics(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let export = diagnostics::plan(&call.arguments)?;
+    let export = diagnostics::plan(&call.arguments, _domain.active_path())?;
     Ok(Plan::Diagnostics {
         export: Box::new(export),
     })
@@ -7502,14 +7510,15 @@ fn plan_ara_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`sessionId` 是必填实参"))?;
-    if domain.ara_session(session_id).is_none() {
-        return Err(ara_session_not_found(domain, session_id));
-    }
     let out_path = arg_str(call, "outPath")
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`outPath` 是必填实参"))?;
     let out_path_buf = PathBuf::from(out_path);
-    if let Some(project_path) = domain.active_path() {
-        render::guard_output_path(&out_path_buf, project_path)?;
+    // T-FIX-1023：无活跃工程也必须过门 —— 盘上的 .yeban / .yeban.lock 与目录目标
+    // 不因"没开工程"而失去保护；ARA 产物固定 WAV。放在会话查找之前，保证任何
+    // `yeban_ara_render` 调用都不会先走到会话/插件分支再发现落点危险。
+    store::guard_file_output(&out_path_buf, domain.active_path(), "wav")?;
+    if domain.ara_session(session_id).is_none() {
+        return Err(ara_session_not_found(domain, session_id));
     }
     let block_frames = arg_u64(call, "blockFrames")?.unwrap_or(1024);
     if !(1..=4096).contains(&block_frames) {
@@ -7922,8 +7931,8 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             }),
         )
     })?;
-    // 输出路径的两条安全护栏与 `yeban_render_master` **同一条**（不许覆盖工程或锁文件）。
-    render::guard_output_path(&request.path, project_path)?;
+    // 输出路径与 `yeban_render_master` **同一条**共享门：WAV 扩展名 + 工程/锁/目录保护。
+    store::guard_file_output(&request.path, Some(project_path), "wav")?;
     let (notes, notes_silenced) =
         sfz::collect_notes(project, request.sample_rate, request.note, request.velocity);
     // ⭐ 空排程诊断：`note` 是**过滤器**（在工程已排程的音符里筛音高），不是单音试听。
@@ -9061,9 +9070,8 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// 才有对象：不得覆盖工程文件或它的锁文件）。
 fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let (path, request) = record_wav::validate(&call.arguments)?;
-    if let Some(project_path) = domain.active_path() {
-        record_wav::guard_output_path(&path, project_path)?;
-    }
+    // 无活跃工程也走同一门：盘上既有的 .yeban / .yeban.lock 与目录目标仍然受保护。
+    store::guard_file_output(&path, domain.active_path(), "wav")?;
     let mut artifact = record_wav::record(&request)?;
     artifact.path = path;
     Ok(Plan::RecordWav {

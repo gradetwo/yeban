@@ -78,7 +78,7 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
 
 /// 建一个带**一条普通音轨**的新工程（`seed.trackCount` 给 `edit_automation` 落点）。
 fn open_seeded(dispatcher: &mut Dispatcher, auth: &str, scratch: &Scratch) -> String {
-    let path = scratch.dir.join("commit-model.yebanproject");
+    let path = scratch.dir.join("commit-model.yeban");
     let _ = call(
         dispatcher,
         auth,

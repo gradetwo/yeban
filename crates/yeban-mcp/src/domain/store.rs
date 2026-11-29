@@ -78,9 +78,10 @@
 //!    平台无建议锁 → JSON-RPC 实现级 `-32005`（**不发明新错误码**）。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use yeban_model::container::{
     ContainerError, ContainerLimits, MAX_ENTRY_NAME_BYTES, read_project_container,
@@ -1108,6 +1109,301 @@ pub fn parent_dir(path: &Path) -> PathBuf {
     }
 }
 
+/// 工程容器扩展名（不含点）。
+const PROJECT_EXTENSION: &str = "yeban";
+/// 工程锁文件名后缀。
+const PROJECT_LOCK_SUFFIX: &str = ".yeban.lock";
+
+/// 生成一个**文件**产物：校验扩展名、拒绝目录/受保护目标。
+///
+/// `project_path` 是活跃工程（`None` = 当前无活跃工程，但仍要保护盘上既有的
+/// `.yeban` / `.yeban.lock` 与目录目标）。`expected_extension` 不带点，大小写不敏感。
+pub(crate) fn guard_file_output(
+    output: &Path,
+    project_path: Option<&Path>,
+    expected_extension: &str,
+) -> Result<(), Fault> {
+    let resolved = resolve_target(output)?;
+    if let Some(project) = project_path
+        && (same_file(output, project)? || resolved == resolve_target(project)?)
+    {
+        return Err(protected_fault(
+            output,
+            "activeProject",
+            Some(project),
+            "输出路径解析后就是当前活跃工程；导出会覆写工程字节，已拒绝",
+        ));
+    }
+    if is_lock_name(output) || is_lock_name(&resolved) {
+        return Err(protected_fault(
+            output,
+            "lockFile",
+            Some(&resolved),
+            "输出路径是 .yeban.lock（工程排他锁）；改用普通输出文件名，不要碰锁文件",
+        ));
+    }
+    if let Ok(metadata) = fs::metadata(output)
+        && metadata.is_dir()
+    {
+        return Err(directory_fault(output));
+    }
+    if is_project_name(&resolved) {
+        return Err(protected_fault(
+            output,
+            "projectFile",
+            Some(&resolved),
+            "输出目标是 .yeban 工程文件；导出工具不能把音频/工程字节写进别的工程",
+        ));
+    }
+    if !has_extension(&resolved, expected_extension) {
+        return Err(extension_fault(output, expected_extension, &resolved));
+    }
+    Ok(())
+}
+
+/// 新建/另存工程：必须是 `.yeban` 文件，且不能是目录。
+///
+/// 这里**不**把"目标已存在"判成 protected：`create` / `save-as` 的既有语义是
+/// `CONFLICT`（`projectAlreadyExists` / `saveAsTargetExists`），那条防线仍在
+/// 自己的 plan 分支里，本函数只负责扩展名与目录形状。
+pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
+    let resolved = resolve_target(output)?;
+    if let Ok(metadata) = fs::metadata(output)
+        && metadata.is_dir()
+    {
+        return Err(directory_fault(output));
+    }
+    if is_lock_name(output) || is_lock_name(&resolved) {
+        return Err(protected_fault(
+            output,
+            "lockFile",
+            Some(&resolved),
+            "工程目标不能是 .yeban.lock；换一个新工程路径",
+        ));
+    }
+    if !has_extension(&resolved, PROJECT_EXTENSION) {
+        return Err(extension_fault(output, PROJECT_EXTENSION, &resolved));
+    }
+    Ok(())
+}
+
+/// 生成目录产物（分轨 `outDir` / 诊断包目录）：本身不能是文件、工程或锁文件。
+///
+/// 已存在的目录（含经符号链接解到的目录）允许；不存在的尾段交给写盘口
+/// `create_dir_all`。这里**不**要求目录名带任何扩展名 —— 目录是用户显式选择的
+/// 普通目录，给目录编扩展名会破坏正常导出工作流。
+pub(crate) fn guard_directory_output(
+    output: &Path,
+    project_path: Option<&Path>,
+) -> Result<(), Fault> {
+    let resolved = resolve_target(output)?;
+    if let Ok(metadata) = fs::metadata(output)
+        && !metadata.is_dir()
+    {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("输出目录不是目录: {}", output.display()),
+            serde_json::json!({
+                "rule": "outputPathIsNotDirectory",
+                "field": "outDir",
+                "outputPath": output.display().to_string(),
+                "resolvedPath": resolved.display().to_string(),
+                "hint": "给一个目录路径（已存在或可创建）；不要把工程/锁文件当输出目录",
+            }),
+        ));
+    }
+    if is_lock_name(output) || is_lock_name(&resolved) {
+        return Err(protected_fault(
+            output,
+            "lockFile",
+            Some(&resolved),
+            "输出目录不能是 .yeban.lock；换一个普通目录",
+        ));
+    }
+    if let Some(project) = project_path
+        && (same_file(output, project)? || resolved == resolve_target(project)?)
+    {
+        return Err(protected_fault(
+            output,
+            "activeProject",
+            Some(project),
+            "输出目录解析后是当前活跃工程文件；换一个普通目录",
+        ));
+    }
+    Ok(())
+}
+
+fn extension_fault(output: &Path, expected: &str, resolved: &Path) -> Fault {
+    let received = resolved
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_else(|| "<无扩展名>".to_owned());
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "输出路径扩展名与产物不符: {} (期望 .{}, 实际 {received})",
+            output.display(),
+            expected
+        ),
+        serde_json::json!({
+            "rule": "outputExtensionMismatch",
+            "field": "path",
+            "outputPath": output.display().to_string(),
+            "resolvedPath": resolved.display().to_string(),
+            "expectedExtension": format!(".{expected}"),
+            "receivedExtension": received,
+            "hint": format!(
+                "把输出文件名改成 .{expected} 后缀（大小写不敏感）；本工具按产物容器类型校验，不能把 WAV/MIDI/工程字节写进别的扩展名"
+            ),
+        }),
+    )
+}
+
+fn directory_fault(output: &Path) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!("输出路径本身是目录, 不能当文件覆写: {}", output.display()),
+        serde_json::json!({
+            "rule": "outputPathIsDirectory",
+            "field": "path",
+            "outputPath": output.display().to_string(),
+            "hint": "换成目录里的具体文件名；目录路径只接受 outDir 类参数",
+        }),
+    )
+}
+
+fn protected_fault(
+    output: &Path,
+    target_kind: &str,
+    protected: Option<&Path>,
+    hint: &str,
+) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "输出路径命中受保护目标 ({target_kind}): {}",
+            output.display()
+        ),
+        serde_json::json!({
+            "rule": "protectedOutputTarget",
+            "field": "path",
+            "outputPath": output.display().to_string(),
+            "targetKind": target_kind,
+            "protectedPath": protected.map(|path| path.display().to_string()),
+            "hint": hint,
+        }),
+    )
+}
+
+fn has_extension(path: &Path, expected: &str) -> bool {
+    path.extension().is_some_and(|extension| {
+        extension
+            .to_string_lossy()
+            .trim_start_matches('.')
+            .eq_ignore_ascii_case(expected)
+    })
+}
+
+fn is_project_name(path: &Path) -> bool {
+    has_extension(path, PROJECT_EXTENSION)
+}
+
+fn is_lock_name(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        name.to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(PROJECT_LOCK_SUFFIX)
+    })
+}
+
+/// 解析路径到"最深存在祖先 canonicalize + 尚不存在尾段"的规范形状。
+fn resolve_target(path: &Path) -> Result<PathBuf, Fault> {
+    let lexical = absolute_lexical(path)?;
+    if let Ok(canonical) = fs::canonicalize(&lexical) {
+        return Ok(canonical);
+    }
+    let mut ancestor = lexical.clone();
+    let mut tail: Vec<OsString> = Vec::new();
+    loop {
+        let Some(name) = ancestor.file_name().map(std::ffi::OsStr::to_os_string) else {
+            return Err(io_fault(path, "路径没有可解析的祖先目录"));
+        };
+        tail.push(name);
+        if !ancestor.pop() {
+            return Err(io_fault(path, "路径没有可解析的祖先目录"));
+        }
+        if let Ok(canonical) = fs::canonicalize(&ancestor) {
+            let mut resolved = canonical;
+            for component in tail.iter().rev() {
+                resolved.push(component);
+            }
+            return Ok(normalize_lexical(&resolved));
+        }
+    }
+}
+
+fn absolute_lexical(path: &Path) -> Result<PathBuf, Fault> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| io_fault(path, &format!("取当前目录失败: {error}")))?
+            .join(path)
+    };
+    Ok(normalize_lexical(&absolute))
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => normalized.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            Component::Normal(value) => normalized.push(value),
+        }
+    }
+    normalized
+}
+
+fn io_fault(path: &Path, reason: &str) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::IoError,
+        format!("解析输出路径失败 {}: {reason}", path.display()),
+        serde_json::json!({
+            "field": "path",
+            "outputPath": path.display().to_string(),
+            "hint": reason,
+        }),
+    )
+}
+
+#[cfg(unix)]
+fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
+    use std::os::unix::fs::MetadataExt;
+
+    let left_meta = match fs::metadata(left) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(io_fault(left, &format!("读取文件身份失败: {error}"))),
+    };
+    let right_meta = match fs::metadata(right) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(io_fault(right, &format!("读取文件身份失败: {error}"))),
+    };
+    Ok(left_meta.dev() == right_meta.dev() && left_meta.ino() == right_meta.ino())
+}
+
+#[cfg(not(unix))]
+fn same_file(_left: &Path, _right: &Path) -> Result<bool, Fault> {
+    // Windows 没有稳定的 std-only inode 读数；canonicalize 的路径比较仍然生效，
+    // 符号链接由 `resolve_target` 解到真实目标。
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1120,6 +1416,115 @@ mod tests {
         ));
         fs::create_dir_all(&dir).expect("建临时目录");
         dir
+    }
+
+    #[test]
+    fn output_guard_refuses_existing_project_without_active_project() {
+        let dir = scratch("output-guard-project");
+        let project = dir.join("song.yeban");
+        fs::write(&project, b"project-bytes").expect("写工程");
+        let before = fs::read(&project).expect("读工程");
+        let fault = guard_file_output(&project, None, "wav").expect_err("既有工程必须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert_eq!(
+            fs::read(&project).expect("工程还在"),
+            before,
+            "拒绝后字节不变"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_guard_without_active_project_still_refuses_a_project_target() {
+        let dir = scratch("output-guard-ara");
+        let project = dir.join("ara-source.yeban");
+        fs::write(&project, b"project-bytes").expect("写工程");
+        // `plan_ara_render` 在无活跃工程时把 `None` 传给同一门；这里直接钉那个分支。
+        let fault = guard_file_output(&project, None, "wav").expect_err("无活跃工程也必须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert_eq!(fs::read(&project).expect("工程还在"), b"project-bytes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_guard_refuses_wrong_extension() {
+        let dir = scratch("output-guard-ext");
+        let output = dir.join("take.mp3");
+        let fault = guard_file_output(&output, None, "wav").expect_err("mp3 不能装 wav");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert!(!output.exists(), "拒绝阶段不许写盘");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_guard_refuses_symlink_to_project() {
+        use std::os::unix::fs::symlink;
+        let dir = scratch("output-guard-symlink");
+        let project = dir.join("song.yeban");
+        let link = dir.join("take.wav");
+        fs::write(&project, b"project-bytes").expect("写工程");
+        symlink(&project, &link).expect("建符号链接");
+        let before = fs::read(&project).expect("读工程");
+        let fault = guard_file_output(&link, None, "wav").expect_err("符号链接必须解开再判");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert_eq!(
+            fs::read(&project).expect("工程还在"),
+            before,
+            "不得写穿链接"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_guard_resolves_parent_segments_and_case_before_project_check() {
+        let dir = scratch("output-guard-dotdot");
+        let project = dir.join("song.yeban");
+        fs::write(&project, b"project-bytes").expect("写工程");
+        let directory_name = dir.file_name().expect("临时目录有名字");
+        let disguised = dir.join("..").join(directory_name).join("SONG.YEBAN");
+        let fault = guard_file_output(&disguised, None, "wav").expect_err(".. + 大写仍须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert_eq!(fs::read(&project).expect("工程还在"), b"project-bytes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_guard_refuses_a_directory_target() {
+        let dir = scratch("output-guard-dir");
+        let output = dir.join("fake.wav");
+        fs::create_dir_all(&output).expect("建目录");
+        let fault = guard_file_output(&output, None, "wav").expect_err("目录不能当文件");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_guard_allows_a_normal_wav_target() {
+        let dir = scratch("output-guard-ok");
+        guard_file_output(&dir.join("mixdown.wav"), None, "wav").expect("普通 .wav 放行");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_output_requires_yeban_case_insensitively() {
+        let dir = scratch("output-guard-project-ext");
+        guard_project_output(&dir.join("new.YEBAN")).expect(".YEBAN 大小写不敏感");
+        let fault =
+            guard_project_output(&dir.join("new.yebanproject")).expect_err("其它工程后缀必须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn directory_output_allows_a_normal_directory_but_refuses_a_file() {
+        let dir = scratch("output-guard-outdir");
+        guard_directory_output(&dir, None).expect("普通目录放行");
+        let file = dir.join("not-a-dir");
+        fs::write(&file, b"x").expect("写文件");
+        let fault = guard_directory_output(&file, None).expect_err("文件不能当目录");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

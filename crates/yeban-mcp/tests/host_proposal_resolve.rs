@@ -123,7 +123,7 @@ fn fault_code(fault: &Fault) -> Option<&'static str> {
 
 /// 开一个新建工程（乐理生成路径空池可用, 见 `auto_merge.rs` 同句注释）。
 fn open_fresh(dispatcher: &mut Dispatcher, auth: &str, scratch: &Scratch) {
-    let path = scratch.dir.join("host.yebanproject");
+    let path = scratch.dir.join("host.yeban");
     call(
         dispatcher,
         auth,

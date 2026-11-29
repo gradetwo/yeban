@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 use crate::tools::ErrorCode;
 
 use super::error::Fault;
+use super::store;
 use super::{ToolResponse, engine_state, require_active};
 
 /// `plan` 的产物：已校验的输出目录 + 要在 `apply` 阶段采集的内容。
@@ -32,7 +33,10 @@ pub struct DiagnosticsExport {
 ///
 /// # Errors
 /// `outDir` 存在但不是字符串、或指向一个**存在的文件**（而非目录）时返回 [`Fault`]。
-pub fn plan(arguments: &Map<String, Value>) -> Result<DiagnosticsExport, Fault> {
+pub fn plan(
+    arguments: &Map<String, Value>,
+    active_path: Option<&std::path::Path>,
+) -> Result<DiagnosticsExport, Fault> {
     let out_dir = match arguments.get("outDir") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.trim().is_empty() => {
@@ -52,6 +56,9 @@ pub fn plan(arguments: &Map<String, Value>) -> Result<DiagnosticsExport, Fault> 
             ));
         }
     };
+    if let Some(out_dir) = &out_dir {
+        store::guard_directory_output(out_dir, active_path)?;
+    }
     Ok(DiagnosticsExport { out_dir })
 }
 
@@ -70,6 +77,8 @@ pub fn apply(
         Some(p) => p.clone(),
         None => std::env::temp_dir(),
     };
+    // 缺省临时目录也要过门；有活跃工程时把它的路径作为受保护目标一并判定。
+    store::guard_directory_output(&out_dir, domain.active_path())?;
     if !out_dir.is_dir() {
         std::fs::create_dir_all(&out_dir).map_err(|e| {
             Fault::domain(

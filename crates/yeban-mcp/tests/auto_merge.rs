@@ -77,7 +77,7 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
 /// 开一个新建工程（不播种材料：本文件的四组调用一律走 `materialSource: "theory"`，
 /// 乐理生成路径**空池也可用**，见 `domain/section_build.rs` 的 `ADR-0016` 一节）。
 fn open_fresh(dispatcher: &mut Dispatcher, auth: &str, scratch: &Scratch) -> Value {
-    let path = scratch.dir.join("auto.yebanproject");
+    let path = scratch.dir.join("auto.yeban");
     call(
         dispatcher,
         auth,

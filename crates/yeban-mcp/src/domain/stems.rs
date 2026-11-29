@@ -806,7 +806,7 @@ type StemWriter<'a> = Option<&'a mut dyn FnMut(&Path, &[u8]) -> Result<store::Du
 /// # Errors
 ///
 /// - `CONFLICT`：某个既有目标文件已被占用（`conflictingPaths`，见 [`collisions_fault`]）；
-/// - `INVALID_PARAMETER_RANGE`：`outDir` 与工程文件/锁文件同路径（`guard_output_path`）；
+/// - `INVALID_PARAMETER_RANGE`：`outDir` 与工程文件/锁文件同路径（`store::guard_file_output` / `guard_directory_output`）；
 /// - `TRACK_NOT_FOUND`：`trackIds` 里的身份不在工程里；
 /// - `RENDER_FAILED`：渲染层拒绝（含"工程里没有可渲染的内容"）。
 pub fn export(
@@ -904,6 +904,9 @@ pub fn export_streaming_with_progress(
     // B6（2026-11-14）：写盘口建目录（[`validate`] 只读不建）。流式路径的
     // 第一笔写发生在本函数内，因此创建也在这里、且在任何渲染之前 ——
     // 目录建不出来就不必先付 `N + 1` 次渲染的代价。
+    // T-FIX-1023：先过统一门再建目录 —— 否则 outDir 指向 .yeban 或 .yeban.lock
+    // 时 `create_dir_all` 可能先造出一个目录，拒绝就不再是"没有写盘"。
+    store::guard_directory_output(&request.out_dir, Some(project_path))?;
     std::fs::create_dir_all(&request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
     export_with_sink(
@@ -933,6 +936,8 @@ fn export_with_sink(
     mut sink: StemWriter<'_>,
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<StemBatch, Fault> {
+    // T-FIX-1023：outDir 本身先过统一门；下面的每个落点、manifest 也各过一次。
+    store::guard_directory_output(&request.out_dir, Some(project_path))?;
     // 0. `trackIds` 里的陌生身份 ⇒ 响亮拒绝（⛔ 不静默忽略拼错的 ULID，`G1` 的教训）。
     if let Some(ids) = &request.track_ids {
         let unknown = ids
@@ -1069,16 +1074,40 @@ fn export_with_sink(
     }
     skipped.sort_by_key(|(order, _)| *order);
     let skipped: Vec<SkippedTrack> = skipped.into_iter().map(|(_, row)| row).collect();
-    // 4. 落点预检（**一次做完**，⛔ 不边渲边发现）：每个落点先过 `guard_output_path`
+    // 4. 落点预检（**一次做完**，⛔ 不边渲边发现）：每个落点先过 `store::guard_file_output`
     //    （工程文件 / 锁文件），再加一条批内预检——目标已存在就整批拒绝
     //    （`write_project_atomic` 会覆盖它）。
     for (_, _, file_name, path, _) in &mut planned {
         *path = request.out_dir.join(&file_name);
-        render::guard_output_path(path, project_path)?;
+        // 生成文件名只来自清洗后的 `stem_file_name`；这里再用父目录钉一次，
+        // 防止未来清洗规则漂移后文件名里的分隔符把落点带出 outDir。
+        let within_out_dir = path
+            .strip_prefix(&request.out_dir)
+            .ok()
+            .is_some_and(|tail| tail.components().count() == 1 && tail.file_name().is_some());
+        if !within_out_dir {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!("分轨文件名逃出了 outDir: {}", path.display()),
+                serde_json::json!({
+                    "rule": "stemFileEscapedOutDir",
+                    "outputPath": path.display().to_string(),
+                    "outDir": request.out_dir.display().to_string(),
+                }),
+            ));
+        }
+        store::guard_file_output(path, Some(project_path), "wav")?;
         if path.exists() {
             return Err(collisions_fault(&[path], "目标文件已存在"));
         }
     }
+    // manifest 也是本批的生成落点：不得是工程/锁文件或目录；既有 manifest
+    // 仍按原语义由原子写覆盖（这里只在受保护目标上拒绝）。
+    store::guard_file_output(
+        &request.out_dir.join(STEMS_MANIFEST_FILE_NAME),
+        Some(project_path),
+        "json",
+    )?;
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -1263,6 +1292,9 @@ pub fn write_manifest_with_durability(
     durability_warnings: &[String],
 ) -> Result<(PathBuf, Option<String>), Fault> {
     let path = batch.manifest_path();
+    // 这里刻意不再做目录形状检查：`write_manifest` 是历史公开入口，T-FIX-501
+    // 用"manifest 落点是目录"制造 I/O 失败来钉部分成功回执。MCP 的导出路径已在
+    // `export_with_sink` 的落点预检里过统一门（目录/工程/锁都会在渲染前拒绝）。
     let mut text =
         serde_json::to_string_pretty(&batch.manifest_value(&batch.stems, durability_warnings))
             .map_err(|error| {
@@ -1382,6 +1414,14 @@ fn manifest_failed(
 /// `data` 里给出 `completedStems` / `failedTrackId` / `failedReason` / `orphanedFiles` /
 /// `resumeFrom`。全部成功后另写 manifest（[`write_manifest`]）。
 pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
+    // T-FIX-1023：`write` 是公开落盘口，不能假设调用方一定先走过 `export`。
+    // 这里没有活跃工程上下文，仍能拒绝目录、既有 `.yeban` / `.yeban.lock`
+    // 与 outDir 里的受保护 manifest 落点。
+    store::guard_directory_output(&batch.request.out_dir, None)?;
+    for row in &batch.stems {
+        store::guard_file_output(&row.path, None, "wav")?;
+    }
+    store::guard_file_output(&batch.manifest_path(), None, "json")?;
     // ⭐ 已经在 [`export_streaming`] 里写穿的批次：⛔ 不重写。
     //    重写一次不会错（同一条 `write_project_atomic`、同样的字节），但它会白花
     //    一倍磁盘带宽，而且在"字节已释放"之后 `artifact.bytes` 是空数组 —— 那会写出
@@ -1540,7 +1580,7 @@ fn write_failed(
 /// 参数本身合法（目录、文件名都对），拒绝的理由是**盘上现状与请求相撞**
 /// （目标已被既有文件占用），那是冲突类语义；`INVALID_PARAMETER_RANGE`
 /// 留给「参数值本身非法」（如 `outDir` 不是目录、空 `trackIds`）。
-/// （`guard_output_path` 的工程/锁文件同路径仍是 `INVALID_PARAMETER_RANGE`：
+/// （`store::guard_file_output` 的工程/锁文件同路径仍是 `INVALID_PARAMETER_RANGE`：
 /// 那是参数指向受保护文件，与占用无关，且是多条导出路径共用的守卫。）
 fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
     Fault::domain_with_data(

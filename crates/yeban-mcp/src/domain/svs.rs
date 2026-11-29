@@ -68,6 +68,7 @@ use serde_json::{Map, Value};
 use yeban_model::PPQ;
 
 use super::error::Fault;
+use super::store;
 use crate::tools::{ErrorCode, ToolCall};
 
 /// 本地缺省服务地址（规格：本地缺省 `http://127.0.0.1:8000`）。
@@ -199,6 +200,8 @@ fn is_loopback_host(host: &str) -> bool {
 }
 
 fn write_svs_temp_file(cache_path: &Path, wav: &[u8]) -> Result<(), Fault> {
+    // T-FIX-1023：即便是派生出来的暂存 WAV，也不能把字节写进 .yeban / 锁文件或目录。
+    store::guard_file_output(cache_path, None, "wav")?;
     if let Some(parent) = cache_path.parent() {
         if let Ok(meta) = std::fs::symlink_metadata(parent)
             && meta.file_type().is_symlink()

@@ -461,7 +461,7 @@ fn build_with(
     let request =
         render::validate(arguments.as_object().expect("参数必须是对象")).expect("参数合法");
     // 夹具里的"工程文件"必须与产物是**两个不同**的路径，否则会撞上
-    // `guard_output_path`（"输出不能是工程文件本身"）—— 那正是 `render_master.rs`
+    // 统一输出门（"输出不能是工程文件本身"）—— 那正是 `render_master.rs`
     // 判据 8 钉住的护栏。这里从产物路径派生一个同目录的假工程路径即可。
     let project_path = path.with_extension("project.yeban");
     render::build(project, &project_path, &request, NOW_MS, assets)

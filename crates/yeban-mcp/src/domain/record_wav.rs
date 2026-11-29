@@ -51,6 +51,7 @@ use yeban_record::{RecordDrain, record_channel};
 use super::error::Fault;
 use super::render;
 use super::render_math as math;
+use super::store;
 use crate::tools::ErrorCode;
 
 /// 默认录制秒数（与 app 侧 `RecordOptions::default().seconds` 同值）。
@@ -492,11 +493,11 @@ fn io_fault(error: &std::io::Error) -> Fault {
     )
 }
 
-/// 输出路径的两条护栏（复用母带导出那一份：不得是工程文件、不得是锁文件）。
+/// 旧入口：录音产物固定 WAV，直接转给 T-FIX-1023 的统一门。
 ///
 /// # Errors
 ///
-/// 撞工程文件或锁文件 ⇒ `INVALID_PARAMETER_RANGE`。
+/// 扩展名不是 `.wav`、目标是工程/锁文件或目录 ⇒ `INVALID_PARAMETER_RANGE`。
 pub fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault> {
-    render::guard_output_path(output, project_path)
+    store::guard_file_output(output, Some(project_path), "wav")
 }
