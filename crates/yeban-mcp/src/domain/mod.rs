@@ -8596,7 +8596,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             reason,
             snapshot,
         } => apply_reject(domain, proposal_id, &reason, &snapshot),
-        Plan::RenderMaster { artifact } => apply_render(*artifact),
+        Plan::RenderMaster { artifact } => {
+            apply_render(*artifact, render_pending_attachment(domain))
+        }
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
         // 宿主动作（`ROAD-M4-008` 选项 (a) 第二片）：`plan` 永不产出它，只有
@@ -8837,8 +8839,113 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
 /// 渲染本身在 `plan` 里完成（只读），这里只有一次 [`store::write_project_atomic`] ——
 /// 即 `ARCH-SEC-004` 的同目录临时文件 + `fsync` + `rename`。失败时原文件不受影响、
 /// 临时文件被清理，**不会留下半个母带**。
-fn apply_render(artifact: render::RenderArtifact) -> Result<ToolResponse, Fault> {
-    apply_export_artifact(&artifact.path, &artifact.bytes, artifact.response_data())
+fn apply_render(
+    artifact: render::RenderArtifact,
+    pending: Option<Value>,
+) -> Result<ToolResponse, Fault> {
+    let mut data = artifact.response_data();
+    if let Some(pending) = pending
+        && let Value::Object(map) = &mut data
+    {
+        let warning = pending["warning"].clone();
+        let blocking = warning["blocking"].as_bool().unwrap_or(false);
+        map.insert(
+            "pendingProposals".to_owned(),
+            pending["pendingProposals"].clone(),
+        );
+        if blocking || pending["nextStep"].is_object() {
+            map.insert("nextStep".to_owned(), pending["nextStep"].clone());
+        }
+        let warnings = map
+            .entry("warnings")
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if let Value::Array(warnings) = warnings {
+            warnings.push(warning);
+        }
+    }
+    apply_export_artifact(&artifact.path, &artifact.bytes, data)
+}
+
+/// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
+fn pending_proposals_value(domain: &Domain) -> Option<Value> {
+    let proposals = domain.open_proposals();
+    if proposals.is_empty() {
+        return None;
+    }
+    let proposal_ids: Vec<Value> = proposals
+        .iter()
+        .map(|proposal| Value::from(proposal.id.to_canonical_string()))
+        .collect();
+    Some(serde_json::json!({
+        "count": proposals.len(),
+        "proposalIds": proposal_ids,
+        "mainBranchContentChangedBySave": false,
+        "note": "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。",
+    }))
+}
+
+/// 主分支**已排程**的可闻内容读数：MIDI 音符数与音频片段数（只看未静音摆放）。
+/// `clipsRendered` 只统计音频片段，⛔ 不能拿它冒充全部内容读数。
+fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
+    let project = domain.active_project()?;
+    let mut notes = 0u64;
+    let mut audio_clips = 0u64;
+    for track in project.tracks.values() {
+        for placement in track.clips.values().filter(|placement| !placement.muted) {
+            let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            match &clip.content {
+                ClipContent::Midi { notes: midi } => notes += midi.len() as u64,
+                ClipContent::Audio { .. } => audio_clips += 1,
+            }
+        }
+    }
+    Some(serde_json::json!({
+        "notes": notes,
+        "audioClips": audio_clips,
+        "audible": notes > 0 || audio_clips > 0,
+    }))
+}
+
+/// 渲染回执的未合并提案附件：明确说明本次只含主分支，并给出合并入口。
+fn render_pending_attachment(domain: &Domain) -> Option<Value> {
+    let proposals = domain.open_proposals();
+    if proposals.is_empty() {
+        return None;
+    }
+    let proposal_ids: Vec<Value> = proposals
+        .iter()
+        .map(|proposal| Value::from(proposal.id.to_canonical_string()))
+        .collect();
+    let first_id = proposal_ids.first().cloned().unwrap_or(Value::Null);
+    let content = main_branch_content_counts(domain)
+        .unwrap_or_else(|| serde_json::json!({"notes": 0, "audioClips": 0, "audible": false}));
+    let blocking = !content["audible"].as_bool().unwrap_or(false);
+    let message = if blocking {
+        "主分支没有可闻的排程内容（音符与音频片段均为 0），且仍有未合并提案；本次渲染为空，先合并提案再渲染。"
+    } else {
+        "本次渲染只含主分支内容，未包含未合并提案；合并提案后需重新渲染。"
+    };
+    Some(serde_json::json!({
+        "pendingProposals": {
+            "count": proposals.len(),
+            "proposalIds": proposal_ids,
+            "mainBranchContent": content,
+        },
+        "warning": {
+            "kind": "pendingProposals",
+            "count": proposals.len(),
+            "proposalIds": proposals.iter().map(|proposal| Value::from(proposal.id.to_canonical_string())).collect::<Vec<_>>(),
+            "blocking": blocking,
+            "message": message,
+        },
+        "nextStep": {
+            "action": message,
+            "tool": "yeban_merge_proposal",
+            "arguments": {"proposalId": first_id},
+        },
+    }))
 }
 
 /// ⭐ T-FIX-986：渲染 / 母带 SFZ / 录音三路导出共用的落盘＋回执口径。
@@ -9204,7 +9311,7 @@ fn apply_save(
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
     if !force && !changed && !save_as {
-        return Ok(ToolResponse::success(serde_json::json!({
+        let mut data = serde_json::json!({
             "saved": false,
             "skipped": true,
             "reason": "内存状态与磁盘一致; 传 force: true 可强制落盘",
@@ -9216,7 +9323,11 @@ fn apply_save(
             "missingSamples": missing_samples.clone(),
             // T-FIX-498：这次根本没写盘 ⇒ 没有持久化警告（恒为 null）。
             "durabilityWarning": null,
-        })));
+        });
+        if let Some(pending) = pending_proposals_value(domain) {
+            data["pendingProposals"] = pending;
+        }
+        return Ok(ToolResponse::success(data));
     }
     // T-FIX-958：另存为取新锁之前先校验父目录 —— 否则会在 `.lock` 路径上
     // 先撞 `No such file or directory`，错误只剩内部锁文件名。普通保存不取新锁，
@@ -9291,6 +9402,9 @@ fn apply_save(
         // 有警告仍是 "saved": true —— 磁盘上已经是新内容，⛔ 不是保存失败。
         "durabilityWarning": durability.warning(),
     });
+    if let Some(pending) = pending_proposals_value(domain) {
+        data["pendingProposals"] = pending;
+    }
     if save_as {
         data["saveAs"] = Value::from(true);
         data["readOnly"] = Value::from(domain.is_read_only());
