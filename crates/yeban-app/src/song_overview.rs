@@ -1149,7 +1149,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
             // 渲染失败 ⇒ 纯谱面回退（dsp 的既定回退口径），不留旧工程数据。
             let score = score_input_from_project(project);
             let dsp = analyze_song_overview_with_options(&score, None, &job.options);
-            let message = format!("渲染失败（{error:?}），回退到纯谱面分析");
+            let message = format!("渲染失败（{error}），回退到纯谱面分析");
             eprintln!("[yeban-app] 总览图刷新：{message}");
             let (mapped, score_only) = if dsp.bar_series.is_empty() {
                 (silent_overview(view), true)
@@ -1992,6 +1992,102 @@ mod tests {
                 .all(|value| *value == NO_LOUDNESS_READING_LUFS),
             "空工程面板必须是静音面板（全哨兵）"
         );
+    }
+
+    /// 音频-only 工程：一条 Audio 轨 ＋ 一条可见音频摆放，但**不建到 Master 的路由边**。
+    fn audio_only_unrouted_job() -> SongOverviewAnalysisJob {
+        use yeban_model::{
+            AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, TrackKind,
+            TrackV3, YebanProjectV1,
+        };
+        let master: EntityId = "01J8ZQ00000000000000000001"
+            .parse()
+            .expect("夹具 ULID 必须合法");
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let mut project = YebanProjectV1 {
+            master_bus_track_id: master,
+            ..YebanProjectV1::default()
+        };
+        project.tracks.insert(
+            master,
+            TrackV3 {
+                id: master,
+                name: "Master".to_owned(),
+                kind: TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        project.routing_graph.nodes.push(master);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "recorded-silence".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::of_bytes(b"silence-take"),
+                    gain_db: 0.0,
+                },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Audio".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 1_920,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(track_id, track);
+        project.routing_graph.nodes.push(track_id);
+        let view = ViewState::from_project(&project).expect("工程必须能投影");
+        SongOverviewAnalysisJob {
+            generation: 1,
+            project: Some(project),
+            view,
+            project_dir: None,
+            options: AnalysisOptions::default(),
+            cache: Arc::new(Mutex::new(SongOverviewCache::new())),
+        }
+    }
+
+    /// 有音频摆放但未路由到 Master：不得写“工程为空”，必须点名未路由。
+    #[test]
+    fn unrouted_audio_content_does_not_report_an_empty_project() {
+        // 本测试断言中文固定文案；先把语言前提钉死（未调用 apply_language 时默认 zh-CN）。
+        assert_eq!(
+            crate::host::current_language(),
+            crate::cli::Language::ZhCn,
+            "中文文案断言要求当前界面语言为 zh-CN"
+        );
+        let outcome = compute_song_overview(&audio_only_unrouted_job());
+        let report = &outcome.report;
+        assert!(
+            !report.empty_project,
+            "有可见音频摆放时不是空工程: {report:?}"
+        );
+        let error = report.error.as_deref().expect("未路由必须响亮报错");
+        assert!(error.contains("未路由"), "错误必须点名未路由: {error}");
+        let status = analysis_status_text(report);
+        assert!(
+            !status.contains("工程为空"),
+            "面板不得再称工程为空: {status}"
+        );
+        assert!(status.contains("未路由"), "面板必须说清原因: {status}");
     }
 
     /// Magma 锚点逐位相等（设计稿 §4.5 的 5 个色值）。

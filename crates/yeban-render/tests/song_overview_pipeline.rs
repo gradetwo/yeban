@@ -7,7 +7,10 @@
 
 use yeban_dsp::song_overview::{AnalysisOptions, TensionProfile};
 use yeban_model::samples::demo_project;
-use yeban_model::{TrackKind, TrackV3, YebanProjectV1};
+use yeban_model::{
+    AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, RoutingEdge,
+    RoutingKind, TrackKind, TrackV3, YebanProjectV1,
+};
 use yeban_render::engine_source::ArmedSfzInput;
 use yeban_render::song_overview::{
     IncrementalOverviewCache, RenderSettings, SkippedReason, SongOverviewCache, SongOverviewError,
@@ -273,6 +276,190 @@ fn an_empty_project_is_a_loud_error_not_silence() {
     )
     .expect_err("无内容工程必须响亮失败");
     assert_eq!(error, SongOverviewError::EmptyProject);
+}
+
+/// 音频-only 工程：一条 Audio 轨 ＋ 一条非静音音频摆放（1 秒 @ 120 BPM）。
+///
+/// `routed = true` 时该轨连到 Master；`false` 时只把节点放进 routing_graph，
+/// 故意不建边 —— 时间线上仍有可见摆放，但保留子图到不了它。
+fn audio_only_project(routed: bool) -> YebanProjectV1 {
+    let master: EntityId = "01J8ZQ00000000000000000001"
+        .parse()
+        .expect("夹具 ULID 必须合法");
+    let track_id = EntityId::new();
+    let clip_id = EntityId::new();
+    let placement_id = EntityId::new();
+    let edge_id = EntityId::new();
+    let mut project = YebanProjectV1 {
+        master_bus_track_id: master,
+        ..YebanProjectV1::default()
+    };
+    project.tracks.insert(
+        master,
+        TrackV3 {
+            id: master,
+            name: "Master".to_owned(),
+            kind: TrackKind::Master,
+            ..TrackV3::default()
+        },
+    );
+    project.routing_graph.nodes.push(master);
+    project.clip_pool.insert(
+        clip_id,
+        ClipPoolEntry {
+            id: clip_id,
+            name: "recorded-silence".to_owned(),
+            content: ClipContent::Audio {
+                asset: AssetHash::of_bytes(b"silence-take"),
+                gain_db: 0.0,
+            },
+        },
+    );
+    let mut track = TrackV3 {
+        id: track_id,
+        name: "Audio".to_owned(),
+        kind: TrackKind::Audio,
+        ..TrackV3::default()
+    };
+    track.clips.insert(
+        placement_id,
+        ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 1_920,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        },
+    );
+    project.tracks.insert(track_id, track);
+    project.routing_graph.nodes.push(track_id);
+    if routed {
+        project.routing_graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: track_id,
+                destination_node: master,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+    }
+    project
+}
+
+/// 有路由、但摆放时长为 0：仍是有内容，不能报空工程。
+#[test]
+fn zero_length_audio_placement_is_not_empty_project() {
+    let mut project = audio_only_project(true);
+    for track in project.tracks.values_mut() {
+        for placement in track.clips.values_mut() {
+            placement.duration_ticks = 0;
+        }
+    }
+    let error = render_project_to_buffer(
+        &project,
+        &RenderSettings::default(),
+        never_called_provider(),
+    )
+    .expect_err("0 时长摆放推导不出帧数，必须响亮失败");
+    assert_eq!(
+        error,
+        SongOverviewError::VisibleContentWithoutFrames { placements: 1 }
+    );
+    assert!(
+        !error.to_string().contains("工程为空"),
+        "有摆放时不得称工程为空: {error}"
+    );
+}
+
+/// 有路由、但片段池缺条目（悬挂摆放）：仍是有内容，必须响亮失败。
+#[test]
+fn dangling_audio_placement_is_not_empty_project() {
+    let mut project = audio_only_project(true);
+    project.clip_pool.clear();
+    let error = render_project_to_buffer(
+        &project,
+        &RenderSettings::default(),
+        never_called_provider(),
+    )
+    .expect_err("片段池缺条目时推导不出帧数，必须响亮失败");
+    assert_eq!(
+        error,
+        SongOverviewError::VisibleContentWithoutFrames { placements: 1 }
+    );
+    assert!(
+        !error.to_string().contains("工程为空"),
+        "有摆放时不得称工程为空: {error}"
+    );
+}
+
+/// 有路由的音频-only 工程必须真的推导出帧并渲染，⛔ 不能报 EmptyProject。
+#[test]
+fn routed_audio_only_project_renders_with_nonzero_frames() {
+    let project = audio_only_project(true);
+    let rendered = render_project_to_buffer(
+        &project,
+        &RenderSettings::default(),
+        never_called_provider(),
+    )
+    .expect("有路由的音频摆放必须能渲染");
+    assert_eq!(rendered.frames, 48_000, "1920 tick @ 120 BPM = 1 秒");
+}
+
+/// 可见音频摆放在悬挂轨上：不是空工程，必须点名“未路由/不可达”。
+#[test]
+fn unrouted_audio_only_project_is_not_empty_project() {
+    let project = audio_only_project(false);
+    let error = render_project_to_buffer(
+        &project,
+        &RenderSettings::default(),
+        never_called_provider(),
+    )
+    .expect_err("没有一条摆放能到达 Master，必须响亮失败");
+    assert_eq!(
+        error,
+        SongOverviewError::VisibleContentNotRouted {
+            placements: 1,
+            tracks: 1,
+        },
+        "有可见内容但无路由，不得报 EmptyProject"
+    );
+    let text = error.to_string();
+    assert!(text.contains("未路由"), "必须点名未路由: {text}");
+    assert!(!text.contains("工程为空"), "不得称工程为空: {text}");
+}
+
+/// 可见摆放存在但全部静音：不是空工程，必须说清“全部静音、没有可听内容”。
+#[test]
+fn all_muted_audio_project_is_not_empty_project() {
+    let mut project = audio_only_project(true);
+    for track in project.tracks.values_mut() {
+        for placement in track.clips.values_mut() {
+            placement.muted = true;
+        }
+    }
+    let error = render_project_to_buffer(
+        &project,
+        &RenderSettings::default(),
+        never_called_provider(),
+    )
+    .expect_err("全部静音时没有可听内容，必须响亮失败");
+    assert_eq!(
+        error,
+        SongOverviewError::VisibleContentAllMuted { placements: 1 },
+        "有可见摆放但全静音，不得报 EmptyProject"
+    );
+    let text = error.to_string();
+    assert!(text.contains("全部被静音"), "必须说清全部静音: {text}");
+    assert!(!text.contains("工程为空"), "不得称工程为空: {text}");
 }
 
 #[test]

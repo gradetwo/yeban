@@ -154,6 +154,29 @@ pub enum SongOverviewError {
     Render(RenderError),
     /// 工程里没有可渲染的内容（帧数为 0）。
     EmptyProject,
+    /// 工程里有可见摆放，但没有任何一条位于能到达主总线的轨上。
+    ///
+    /// 这不是空工程：时间线上有内容，只是路由未接到 Master。状态必须点名
+    /// “未路由/不可达内容”，不能退回 [`Self::EmptyProject`] 的中性空文案。
+    VisibleContentNotRouted {
+        /// 非静音摆放的条数。
+        placements: usize,
+        /// 承载这些摆放、但不在保留子图里的轨数。
+        tracks: usize,
+    },
+    /// 工程里有可见摆放，且至少一条在保留子图上，但仍推导不出帧数。
+    ///
+    /// 常见原因：摆放时长为 0、片段池缺条目，或速度图/采样率使
+    /// tick → frame 换算失败。仍须响亮失败，⛔ 不当作空工程。
+    VisibleContentWithoutFrames {
+        /// 非静音摆放的条数。
+        placements: usize,
+    },
+    /// 工程里有摆放，但全部被静音（可见内容存在，但无可听内容）。
+    VisibleContentAllMuted {
+        /// 摆放总条数。
+        placements: usize,
+    },
     /// 请求的采样率与工程 `audio_config` 不一致。
     SampleRateMismatch {
         /// 工程的采样率（Hz）。
@@ -175,6 +198,18 @@ impl std::fmt::Display for SongOverviewError {
             Self::Engine(error) => write!(f, "引擎快照投影/武装失败: {error}"),
             Self::Render(error) => write!(f, "渲染失败: {error}"),
             Self::EmptyProject => f.write_str("工程里没有可渲染的内容 (0 帧)"),
+            Self::VisibleContentNotRouted { placements, tracks } => write!(
+                f,
+                "工程里有 {placements} 条非静音摆放，但所在的 {tracks} 条轨均未路由到主总线（未路由/不可达内容，未渲染）"
+            ),
+            Self::VisibleContentWithoutFrames { placements } => write!(
+                f,
+                "工程里有 {placements} 条非静音摆放，但推导不出帧数（摆放时长为 0、片段池缺条目，或速度图/采样率换算失败）"
+            ),
+            Self::VisibleContentAllMuted { placements } => write!(
+                f,
+                "工程里有 {placements} 条摆放，但全部被静音（没有可听内容）"
+            ),
             Self::SampleRateMismatch {
                 expected_hz,
                 got_hz,
@@ -615,7 +650,7 @@ where
     let kept: BTreeSet<EntityId> = probe.nodes().into_iter().collect();
     let frames = frames_for_project(project, &kept, sample_rate);
     if frames == 0 {
-        return Err(SongOverviewError::EmptyProject);
+        return Err(zero_frames_error(project, &kept));
     }
 
     // 2. 快照 + SFZ 武装（一次投影，供全部轨共用）。
@@ -969,7 +1004,7 @@ where
                 let kept: BTreeSet<EntityId> = probe.nodes().into_iter().collect();
                 let frames = frames_for_project(project, &kept, sample_rate);
                 if frames == 0 {
-                    return Err(SongOverviewError::EmptyProject);
+                    return Err(zero_frames_error(project, &kept));
                 }
                 frames
             }
@@ -1033,10 +1068,52 @@ fn track_has_audio_clips(project: &YebanProjectV1, track: &yeban_model::TrackV3)
     })
 }
 
+/// 帧数为 0 时把“真空白”与“有内容但不可渲染”分开。
+///
+/// `frames_for_project` 只数保留子图上的摆放；若工程里明明有摆放、却全在
+/// 悬挂轨上，旧口径会回报 [`SongOverviewError::EmptyProject`]，界面随即写
+/// “工程为空”，与时间线矛盾。这里按内容是否存在、是否可听、是否路由到
+/// Master 三档分类，保证只有真正一条摆放都没有时才走中性空状态。
+fn zero_frames_error(project: &YebanProjectV1, kept: &BTreeSet<EntityId>) -> SongOverviewError {
+    let mut placements = 0usize;
+    let mut audible_placements = 0usize;
+    let mut kept_audible_placements = 0usize;
+    let mut unrouted_tracks = BTreeSet::new();
+    for track in project.tracks.values() {
+        for placement in track.clips.values() {
+            placements = placements.saturating_add(1);
+            if placement.muted {
+                continue;
+            }
+            audible_placements = audible_placements.saturating_add(1);
+            if kept.contains(&track.id) {
+                kept_audible_placements = kept_audible_placements.saturating_add(1);
+            } else {
+                unrouted_tracks.insert(track.id);
+            }
+        }
+    }
+    if placements == 0 {
+        return SongOverviewError::EmptyProject;
+    }
+    if audible_placements == 0 {
+        return SongOverviewError::VisibleContentAllMuted { placements };
+    }
+    if kept_audible_placements == 0 {
+        return SongOverviewError::VisibleContentNotRouted {
+            placements: audible_placements,
+            tracks: unrouted_tracks.len(),
+        };
+    }
+    SongOverviewError::VisibleContentWithoutFrames {
+        placements: audible_placements,
+    }
+}
+
 /// 帧数推导（与 `yeban_render_master` 同一条公式）：保留节点上全部非静音
 /// 摆放的末端取最大 —— 摆放末端打底，未触发的音符不贡献，循环展开的音符
 /// 尾巴按 `note_copies` + 微时值正偏移计；再经工程速度图换算成帧。
-/// 换算失败（非法速度/采样率）⇒ 0 帧（调用方报 [`SongOverviewError::EmptyProject`]）。
+/// 换算失败（非法速度/采样率）⇒ 0 帧（调用方经 [`zero_frames_error`] 分类，
 fn frames_for_project(
     project: &YebanProjectV1,
     kept: &BTreeSet<EntityId>,
