@@ -30815,7 +30815,6 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
     // `apply_view` 不清理选区，故在这里（单一写者）清零并同步读数。
     {
-        use slint::Model as _;
         let empty: Vec<slint::SharedString> = Vec::new();
         ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
         ui.set_selected_note_count(0);
