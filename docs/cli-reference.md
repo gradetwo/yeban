@@ -68,9 +68,79 @@
 - 空清单 / 空条目 ⇒ 用法错误（退出码 **2**）；
 - 非法 ULID、工程中不存在的身份 ⇒ 后端**响亮拒绝**（退出码 **5**），⛔ 不静默丢轨。
 
-## 7. 组合规则速查
+## 7. 采样器装载（`--track-sampler` / `--sampler-track` 族）
+
+把一份 SFZ **装到一条轨**（`TrackV3::sampler`），走既有的 `Op::SetTrackSampler` ⇒
+一次提交、可撤销。语义来源：`crates/yeban-app/src/cli.rs`（`Options::sampler_installs`、
+`resolve_sampler_track`、`apply_track_samplers`）与 `yeban-app --help` 的现读；
+⛔ 不要在这里抄行号。样本路径本身怎么解析（`sample=` 相对 SFZ 目录、`default_path`、
+沙箱）见 `docs/asset-resolution.md`，本节只讲「装到哪条轨」。
+
+| 开关 | 作用 | 缺省 / 域 |
+| :--- | :--- | :--- |
+| `--track-sampler <path>` | 主开关：装一份 SFZ 乐器（**可重复**） | — |
+| `--sampler-track <trackId>` | 目标轨：这份乐器装到**哪条**轨（**可重复**） | 身份序第一条非主总线轨 |
+
+**配对口径（只有一种，不猜）：按出现位置一一配对**——第 i 个 `--sampler-track`
+配第 i 个 `--track-sampler`。配对**不看**路径、⛔ 不排序：
+
+```sh
+yeban-app --track-sampler a.sfz --track-sampler b.sfz \
+          --sampler-track <idX> --sampler-track <idY>
+# ⇒ a.sfz → <idX>、b.sfz → <idY>；交换其中任意一对的顺序就是换配对
+```
+
+- **条数必须相等**，否则用法错误（退出码 **2**）。唯一例外：一个 `--sampler-track`
+  都不给、且只有 **1** 份乐器时，装到缺省轨（见下）。
+- **同一个目标轨指定两次 = 用法错误**（退出码 **2**）：两份乐器装到同一条轨 ⇒ 后者
+  覆盖前者，前一份**静默不生效**——本仓对「看起来成功、其实没生效」一律响亮拒绝。
+- `--sampler-track` **单独给 = 用法错误**（退出码 **2**）：它只选目标轨，`--track-sampler`
+  一份都没给时它没有东西可指。逐字文案：
+  `` `--sampler-track` 必须与 `--track-sampler` 一起给 (它只选目标轨; 单独给会被静默忽略) ``。
+- **目标轨身份**：工程里的音轨身份（26 字符 ULID，大小写不敏感）——即 `project.json`
+  `tracks` 的键 / `yeban_query_project` 的 `tracks[].id`。身份形状不对 / 工程里
+  没有该身份 / 该身份是**主总线** ⇒ 应用期**响亮报错**（退出码 **3**，⛔ 不回落到
+  第一条轨），报文列出可用身份（`id=名字` 清单；工程里没有非主总线轨时明说）。
+  主总线被拒的理由：它是整份工程的唯一混音出口，渲染的 `renderable` 明确把它排除
+  在外 ⇒ 装上去的 `TrackV3.sampler` 永远不会有消费点。
+- **缺省目标轨**（一个 `--sampler-track` 都不给时）：身份序第一条**非主总线**轨
+  （`device_rack_track` 口径）。这是 `#210`/`#287` 的旧行为，逐字节不变；CLI 没有
+  选中态。工程里没有展示轨 ⇒ 应用期响亮拒绝。
+- **为什么是独立开关**，而不是把身份塞进 `--track-sampler <id>:<path>`：路径里允许
+  出现 `:`（POSIX 文件名的合法字符；Windows 盘符是第二个例子）⇒ 那种形状会把一个
+  **合法**的旧调用重新解释成 `id:path`，破坏「旧用法逐字节不变」。独立开关也与既有
+  的 `--midi-in-track`（同样是独立的目标选择器）同形。
+- **提交与撤销**：多份乐器是**同一次提交**里的多条 `Op::SetTrackSampler` ⇒ 一次撤销
+  把这一批全部撤回（⛔ 不是 N 次独立提交：那会让撤销栈只剩最后一份）。已经装有这份
+  乐器 ⇒ 0 次提交（工程未改）。
+- **报告行**：每份一行 `track-sampler: track=… path=… ops=…`（`ops=0` = 已经是这份
+  乐器，工程未改；`ops=1` 另带 `commit_count=… undoable=…`）。1 份 ⇒ 与接线前逐字节
+  相同。
+- **样本字节缺失 ⇒ 响亮拒绝**（退出码 **3**）：不把一条有声的轨装成静音。路径不是
+  UTF-8 / 提交被拒同样响亮拒绝。
+- **与别的开关组合**：与 `--export-wav` / `--save-as` 同给 ⇒ 它们看到的是**装好之后**
+  的工程；与 `--record-wav` 同给 ⇒ 录音块在**副本**上先跑一次绑定再录，录到的是
+  绑定后的音色（⛔ 不是绑定前的旧音源）。
+
+三种形状（`--help` 末段同款示例）：
+
+```sh
+yeban-app --track-sampler p.sfz
+# 旧口径：装到身份序第一条非主总线轨
+
+yeban-app --sampler-track <trackId> --track-sampler p.sfz
+# 只装到这一条
+
+yeban-app --sampler-track <idA> --track-sampler a.sfz \
+          --sampler-track <idB> --track-sampler b.sfz
+# 一次装两份（一次提交、一次撤销全撤）
+```
+
+## 8. 组合规则速查
 
 单独给即用法错误的修饰（`--help` 末段逐条列出）：`--slice-out` / `--slice-transform` /
 `--slice-base-key` / `--slice-cuts` / `--slice-min-gap-ms` / `--slice-threshold-db`（都要跟 `--slice-audio`）、
 `--sample-edit-*`（都要跟 `--edit-samples`）、`--overview-score-only`（要跟 `--export-song-overview*`）、
-`--stems-track-ids`（要跟 `--export-stems`）、`--render-threads`（要跟 `--export-wav`）。
+`--stems-track-ids`（要跟 `--export-stems`）、`--render-threads`（要跟 `--export-wav`）、
+`--sampler-track`（要跟 `--track-sampler`；两个开关的条数对不上 / 同一个目标轨指定两次
+= 用法错误，退出码 **2**）。
