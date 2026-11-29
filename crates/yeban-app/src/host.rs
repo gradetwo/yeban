@@ -2584,6 +2584,25 @@ pub fn wire_autosave_and_recovery(
                 quanta,
                 after: Rc::new(|_, _, _| Ok(())),
             };
+            let history_status = std::fs::read(&path)
+                .ok()
+                .and_then(|bytes| {
+                    yeban_model::container::read_project_container(
+                        &bytes,
+                        &yeban_model::container::ContainerLimits::default(),
+                    )
+                    .ok()
+                })
+                .map_or(("history=unknown", "assets=unknown"), |archive| {
+                    (
+                        recovery_history_status(&archive),
+                        if archive.assets.is_empty() {
+                            "assets=absent"
+                        } else {
+                            "assets=included"
+                        },
+                    )
+                });
             let result = runtime.open_runtime(&ui, &path);
             let (receipt, ok) = match &result {
                 Ok(()) => (
@@ -2592,6 +2611,9 @@ pub fn wire_autosave_and_recovery(
                         &[
                             "outcome=recovered".to_owned(),
                             format!("path={}", path.display()),
+                            // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
+                            history_status.0.to_owned(),
+                            history_status.1.to_owned(),
                         ],
                     ),
                     true,
@@ -2667,14 +2689,8 @@ pub fn wire_autosave_and_recovery(
             let Some(project) = port.try_project() else {
                 return;
             };
-            let archive = yeban_model::container::ProjectArchive {
-                project: project.clone(),
-                history_dag: Vec::new(),
-                proposals: None,
-                assets: Vec::new(),
-                embedded_presets: Vec::new(),
-                load_notes: Vec::new(),
-            };
+            let graph = port.graph();
+            let archive = autosave_archive(project, &graph, port.assets());
             match crate::save::save_archive_file(&archive, &draft_path) {
                 Ok(report) => {
                     let receipt = module_receipt(
@@ -12621,6 +12637,46 @@ fn default_selected_track_id(
         .filter(|track| track.id != project.master_bus_track_id)
         .find(|track| has_notes(track))
         .map(|track| track.id)
+}
+
+/// 自动保存草稿的归档（T-FIX-1485）：工程 + **活会话的 `history.dag`**。
+///
+/// 自动保存草稿是崩溃恢复的唯一来源；此前这里写 `history_dag: Vec::new()`，
+/// 于是恢复出来的工程内容回来了、整条撤销栈却清零，而回执只报 `recovered`。
+/// 本函数复用正常保存的同一个 `encode_history_dag` 口径（⛔ 不写第二份序列化）。
+///
+/// 资产跟随草稿一起落盘：`save_archive_file` 会对工程引用的资产做完整性校验，
+/// 缺资产直接 `MissingAsset`（响亮失败）⇒ 草稿若只带工程 + 历史，音频工程根本写
+/// 不出草稿。资产来自 `UndoPort::assets()` 的运行期副本（与正常保存同一份）。
+/// 内嵌预制仍为空；恢复回执会**如实**写明历史与资产的状态。
+#[must_use]
+pub fn autosave_archive(
+    project: yeban_model::YebanProjectV1,
+    graph: &yeban_model::CommitGraph,
+    assets: Vec<(yeban_model::AssetHash, Vec<u8>)>,
+) -> yeban_model::container::ProjectArchive {
+    yeban_model::container::ProjectArchive {
+        project,
+        history_dag: yeban_model::commit::encode_history_dag(graph),
+        proposals: None,
+        assets,
+        embedded_presets: Vec::new(),
+        load_notes: Vec::new(),
+    }
+}
+
+/// 恢复回执里的历史状态行（T-FIX-1485）：草稿究竟带没带 `history.dag`。
+///
+/// `history=restored` ⇒ 会话按草稿里的图谱恢复（撤销栈可继续用）；
+/// `history=absent` ⇒ 草稿没有历史（旧草稿 / 无历史会话）⇒ 恢复后撤销不可用，
+/// 回执必须把这件事说出来，⛔ 不能只报 `recovered`。
+#[must_use]
+pub fn recovery_history_status(archive: &yeban_model::container::ProjectArchive) -> &'static str {
+    if archive.history_dag.is_empty() {
+        "history=absent"
+    } else {
+        "history=restored"
+    }
 }
 
 /// **产品形态**的「打开工程」：工程的权威是那个 [`UndoPort`]（打开 = 换掉它里面的会话）。
