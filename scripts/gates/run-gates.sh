@@ -79,6 +79,10 @@ gate_docs() {
   # 三方对齐矩阵（系统 / UI / MCP）：漏点名一个工具或方法、发明一个名字、汇总与逐行不符都变红。
   run "feature-alignment" python3 scripts/gates/check_feature_alignment.py
   run "docs" python3 scripts/gates/check_docs_links.py
+  # CI 文档覆盖：`docs/CI_CD.md` 的 workflow 表必须覆盖 `.github/workflows/` 的**每个**文件，
+  # 且标题里的「N 个 workflow」必须等于实际数（M7 复核：修前标题写四个、表里三行、实际五个，
+  # 连 `release.yml` 都被文档正文引用却不在自己表里）。零编译、0.01 s 级。
+  run "ci-doc-coverage" python3 scripts/gates/check_ci_doc_coverage.py
   gate_latex_table_terminators
   run "clippy-changed" bash scripts/gates/clippy-changed.sh
   run "handoff-snapshot" python3 scripts/gates/check_handoff_snapshot.py

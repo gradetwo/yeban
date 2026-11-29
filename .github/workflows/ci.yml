@@ -194,9 +194,10 @@ jobs:
           # 为什么**逐条列出**而不是调用 `run-gates.sh light`: CI 的 checks job 从来只直调脚本
           # （实测 `grep -rn "run-gates" .github/workflows/` = 0 命中）⇒ 新加的守卫**默认不会在 CI 里跑**,
           # 于是"本地绿"与"CI 绿"覆盖的判据不同。这条由 `line/phase-status` 指出, 现在补齐。
-          # 七条都必须**逐个退出码检查**（用 `set -e` 直调; 不要指望 shell 函数返回值替你传递失败 ——
+          # 八条都必须**逐个退出码检查**（用 `set -e` 直调; 不要指望 shell 函数返回值替你传递失败 ——
           # 本地 `run-gates.sh` 就曾在这一点上把三条守卫的失败屏蔽掉）。
           python3 scripts/gates/check_docs_links.py
+          python3 scripts/gates/check_ci_doc_coverage.py
           python3 scripts/gates/spec_id_audit.py --check
           python3 scripts/gates/id_dictionary_audit.py
           python3 scripts/gates/check_decisions.py

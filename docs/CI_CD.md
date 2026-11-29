@@ -5,12 +5,14 @@
 
 ---
 
-## 1. 四个 workflow
+## 1. 五个 workflow
 
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
 | `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，条件同 windows/macos 的 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny |
 | `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁） | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`determinism`、`pending` |
+| `.github/workflows/nightly.yml` | **自动**：`push` 到 `main`（`paths-ignore: **/*.md`）；另加 `workflow_dispatch` | 每日打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
+| `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ draft Release，publish 由负责人手动 |
 | `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers |
 
 ### 为什么自动档只跑这些
