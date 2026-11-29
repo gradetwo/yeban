@@ -3263,7 +3263,10 @@ fn arrow_nudge_d_focus_a_real_window_key_event_moves_the_selection() {
         METHOD_DISPATCH_KEY_PRESS,
         Some(json!({ "keyCode": "e" })),
     ));
-    assert!(!tab_back.is_error(), "`e` 注入必须落到真实窗口: {tab_back:?}");
+    assert!(
+        !tab_back.is_error(),
+        "`e` 注入必须落到真实窗口: {tab_back:?}"
+    );
     assert_eq!(
         window.get_console_tab(),
         console_before,
