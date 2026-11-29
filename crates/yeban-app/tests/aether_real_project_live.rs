@@ -19,7 +19,7 @@ use yeban_app::host::ProductionLoop;
 use yeban_app::open::open_project_file;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
-use yeban_model::project::{ClipContent, ClipPoolEntry};
+use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig};
 use yeban_model::{EntityId, MidiNote, YebanProjectV1};
 use yeban_ui_test_port::Size;
 use yeban_ui_test_port::port::Permission;
@@ -51,18 +51,53 @@ fn project_under_test() -> YebanProjectV1 {
         Ok(path) => open_project_file(path).expect("真实 .yeban 容器必须能打开"),
         Err(_) => yeban_model::samples::filled_project(),
     };
-    // 编辑判据需要一个 MIDI 片段作为落点；真工程自带，等价夹具可能不带。
-    if midi_clip_count(&project) == 0 {
+    // 编辑判据需要 MIDI 片段作为落点；作用域切换判据（T-FIX-765）需要
+    // **两个带音符且有摆放**的片段。真工程自带，等价夹具只有一条 MIDI
+    // 摆放 ⇒ 在第一条有摆放的轨上补第二条（片段 + 摆放 + 一颗音符）。
+    let placed_note_clips = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .filter(|placement| {
+            project
+                .clip_pool
+                .get(&placement.clip_id)
+                .and_then(|entry| entry.content.notes())
+                .is_some_and(|notes| !notes.is_empty())
+        })
+        .count();
+    if placed_note_clips < 2 {
         let clip_id = EntityId::new();
         let note_id = EntityId::new();
         project.clip_pool.insert(
             clip_id,
             ClipPoolEntry {
                 id: clip_id,
-                name: "aether-live-clip".to_owned(),
+                name: "aether-live-clip-b".to_owned(),
                 content: ClipContent::Midi {
-                    notes: BTreeMap::from([(note_id, MidiNote::new(note_id, 0, 60, 960))]),
+                    notes: BTreeMap::from([(note_id, MidiNote::new(note_id, 0, 62, 960))]),
                 },
+            },
+        );
+        let placement_id = EntityId::new();
+        let track = project
+            .tracks
+            .values_mut()
+            .find(|track| !track.clips.is_empty())
+            .expect("夹具必须有一条带摆放的轨");
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 7680,
+                duration_ticks: 960,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
             },
         );
     }
