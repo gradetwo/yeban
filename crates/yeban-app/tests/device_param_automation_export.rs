@@ -1190,7 +1190,7 @@ const MOD_CASES: &[ModCase] = &[
         direction: ModDirection::Falling,
     },
     ModCase {
-        name: "reverb_predelay_s",
+        name: "reverb_predelay",
         params: &[("reverb_predelay", 0.0)],
         from: 0.0,
         mid: 0.05,

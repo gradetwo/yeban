@@ -446,7 +446,7 @@ pub enum ReverbField {
     Damp,
     /// 湿/干平衡（0..1）。`reverb_wet` / `reverb_wet_mix`。
     Wet,
-    /// 湿路预延迟（秒）。`reverb_predelay` / `reverb_predelay_s`。
+    /// 湿路预延迟（秒）。规范名 `reverb_predelay`，别名 `reverb_predelay_s`。
     Predelay,
     /// 空间类型（档位数值，见 [`ReverbKind::index`]）。`reverb_kind`。
     Kind,
@@ -494,7 +494,7 @@ impl ReverbField {
             Self::Size => "reverb_size",
             Self::Damp => "reverb_damp",
             Self::Wet => "reverb_wet",
-            Self::Predelay => "reverb_predelay_s",
+            Self::Predelay => "reverb_predelay",
             Self::Kind => "reverb_kind",
             Self::Decay => "reverb_decay_s",
         }
