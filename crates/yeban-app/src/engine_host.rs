@@ -268,6 +268,56 @@ impl From<SfzLoadError> for EngineHostError {
     }
 }
 
+/// ⭐ T-FIX-1439：实时侧 `tempo_map` **尚未接线**的响亮登记（九语闭集）。
+///
+/// `EngineSnapshot::from_project_with_tempo` 的契约明确只给离线渲染用：实时走带
+/// （`EngineRuntime` 的位置推进 / 节拍器 / 循环边界）仍按基准 BPM 恒定速度，
+/// 而它要求"听到的时间"与"走带显示的时间"一致，故本版本**不**把变速快照喂给
+/// 实时槽（⛔ 不能让两者分叉）。
+///
+/// 有非空 `tempo_map` 的工程被打开时，宿主把这条提示写进**可见提示条**
+/// （`host.rs` 的 open-project 收尾），⛔ 不允许静默按恒定 BPM 播放。
+/// `None` = 空表 ⇒ 实时与离线本就一致，无需提示。
+#[must_use]
+pub fn tempo_map_realtime_notice(
+    project: &yeban_model::YebanProjectV1,
+    lang: crate::cli::Language,
+) -> Option<&'static str> {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    if project.tempo_map.is_empty() {
+        return None;
+    }
+    Some(match lang {
+        ZhCn => {
+            "实时播放仍按恒定 BPM（本版本尚未让走带时钟消费 tempo_map）；变速目前只在离线导出生效。"
+        }
+        EnUs => {
+            "Realtime playback still uses constant BPM (the transport clock does not consume tempo_map yet); tempo changes currently apply only to offline export."
+        }
+        FrFr => {
+            "La lecture en temps réel utilise encore un BPM constant (l'horloge de transport ne consomme pas encore tempo_map) ; les changements de tempo ne s'appliquent qu'à l'export hors ligne."
+        }
+        EsEs => {
+            "La reproducción en tiempo real sigue usando BPM constante (el reloj de transporte aún no consume tempo_map); los cambios de tempo solo se aplican a la exportación sin conexión."
+        }
+        PtBr => {
+            "A reprodução em tempo real ainda usa BPM constante (o relógio de transporte ainda não consome tempo_map); as mudanças de andamento só valem para a exportação offline."
+        }
+        JaJp => {
+            "リアルタイム再生は引き続き一定 BPM です（トランスポートの CLK はまだ tempo_map を読みません）。テンポ変更はオフライン書き出しのみに反映されます。"
+        }
+        KoKr => {
+            "실시간 재생은 여전히 일정 BPM입니다(전송 클록이 아직 tempo_map을 사용하지 않음). 템포 변경은 현재 오프라인 내보내기에만 적용됩니다."
+        }
+        RuRu => {
+            "Воспроизведение в реальном времени по-прежнему использует постоянный BPM (часы транспорта ещё не читают tempo_map); изменения темпа сейчас действуют только при офлайн-экспорте."
+        }
+        DeDe => {
+            "Die Echtzeit-Wiedergabe nutzt weiterhin konstantes BPM (die Transport-Uhr verarbeitet tempo_map noch nicht); Tempoänderungen wirken derzeit nur beim Offline-Export."
+        }
+    })
+}
+
 /// ⭐ **一跳增量发布的结局**（P0-7：解码离开 UI 线程之后的两种结局）。
 ///
 /// `publish_project` 不再为了等一份大音源的解码而冻结心跳：缓存未命中的 SFZ 摊平 /

@@ -13438,9 +13438,17 @@ pub fn apply_pending_open_project(
         return false;
     };
     let mut ui_swapped = false;
+    // ⭐ T-FIX-1439：变速工程的实时限制必须在打开时响亮可见（⛔ 不静默按恒定
+    // BPM 播）。先于 `document.archive` 被移走取一份读数，成功后只写提示条
+    // （不动 `module-status` 那条结构化回执）。
+    let mut tempo_notice: Option<&'static str> = None;
     let (receipt, ok) = match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
             let label = path.display().to_string();
+            tempo_notice = crate::engine_host::tempo_map_realtime_notice(
+                &document.archive.project,
+                current_language(),
+            );
             match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
                 Ok(()) => {
                     ui_swapped = true;
@@ -13508,6 +13516,13 @@ pub fn apply_pending_open_project(
     }
     apply_module_receipt(ui, &receipt, ok);
     module_trace("open-project", started, &receipt);
+    // ⭐ T-FIX-1439：变速工程的实时限制只写提示条（信息级），不动上面那条
+    // `open-project` 回执；这是"不得静默按恒定 BPM 播"的可见落点。
+    if ok && let Some(text) = tempo_notice {
+        ui.set_toast_message(text.into());
+        ui.set_toast_is_error(false);
+        ui.set_show_floating_toast(true);
+    }
     // 最近清单写回失败 ⇒ 错误级常驻提示（T-FIX-299）：放在回执之后，
     // 让警告成为本次打开的最后一条可见反馈。
     report_pending_settings_warnings(ui);

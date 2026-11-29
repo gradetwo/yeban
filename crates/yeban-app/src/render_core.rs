@@ -692,8 +692,13 @@ pub fn render_project_f32_with_plans_under(
             };
             &bus_snapshot_project
         };
-        let snapshot = EngineSnapshot::from_project(snapshot_source, 1)
-            .map_err(|error| WavExportError::Engine(error.to_string()))?;
+        // ⭐ T-FIX-1439：离线导出必须读工程的 `tempo_map`（与 MCP `render_master`
+        // 走同一个 `from_project_with_tempo`），⛔ 不再用恒定 BPM 的 `from_project`
+        // —— 否则变速点之后的 CPU/MIDI 音符全部按旧速度落点。空表时该入口与
+        // `from_project` **逐位相同**（`EngineSnapshot` 的契约），旧行为不回归。
+        let snapshot =
+            EngineSnapshot::from_project_with_tempo(snapshot_source, 1, &snapshot_source.tempo())
+                .map_err(|error| WavExportError::Engine(error.to_string()))?;
         // ⭐ ⭐ **本单接线（`#79`）**：`TrackV3.sampler` 已经在快照里是"待摊平项"
         //    （`#78`，引擎⛔ 不读盘）⇒ 控制侧（**这里**，允许 I/O 与分配）把它走完六步，
         //    `with_sfz` 注入摊平表（并取代待摊平项）。失败 ⇒ `Sfz` 错误（⛔ 不静默）。
