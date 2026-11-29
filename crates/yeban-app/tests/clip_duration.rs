@@ -1057,7 +1057,12 @@ fn clip_duration_ops_for_is_the_only_set_clip_placement_duration_construction_si
     let pattern_sites = host_source
         .match_indices("Op::SetClipPlacementDuration {")
         .filter(|(index, _)| {
-            let window = &host_source[index.saturating_sub(400)..*index];
+            let start = host_source[..*index]
+                .char_indices()
+                .rev()
+                .nth(399)
+                .map_or(0, |(at, _)| at);
+            let window = &host_source[start..*index];
             window
                 .rfind("matches!(")
                 .is_some_and(|matches_at| !window[matches_at..].contains(';'))

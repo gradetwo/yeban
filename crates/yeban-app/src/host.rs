@@ -32364,19 +32364,33 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     if !reproject {
         return;
     }
-    // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
-    // `apply_view` 不清理选区，故在这里（单一写者）清零并同步读数。
-    {
-        let empty: Vec<slint::SharedString> = Vec::new();
-        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
-        ui.set_selected_note_count(0);
-    }
     // 权威会话可能被控制面关掉工程 ⇒ `try_project` 如实返回 `None`，
     // 那时**出声不画**，而不是在一个 Slint 回调里 panic。
     let Some(project) = port.try_project() else {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
+    // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
+    // `apply_view` 不清理选区，故在这里（单一写者）**按现存身份修剪**选区：
+    // 身份还在的保留（连续 Shift+←/→ 调时值不该第一下就丢选区），
+    // 已消失的剔除并同步读数。
+    {
+        use slint::Model as _;
+        let alive: std::collections::BTreeSet<String> = project
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .flat_map(|notes| notes.keys())
+            .map(|id| id.to_canonical_string())
+            .collect();
+        let kept: Vec<slint::SharedString> = ui
+            .get_selected_ulids()
+            .iter()
+            .filter(|id| alive.contains(id.as_str()))
+            .collect();
+        ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
+        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(kept)));
+    }
     // 撤销只改工程，**不该**丢掉视图态：行高布局与横向缩放从窗口读回来（与 `scroll_x` 同款）。
     match project_with_view_state(&project, ui) {
         Ok(view) => {
