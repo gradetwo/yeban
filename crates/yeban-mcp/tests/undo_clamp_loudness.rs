@@ -104,8 +104,8 @@ fn oversized_undo_reports_clamped_and_warns_in_content() {
 
     let text = content_text(&result);
     assert!(
-        text.contains("步数已钳位"),
-        "content 文案必须明示钳位: {text}"
+        text.contains("clamped=true") && text.contains(&format!("clamped=10000->{actual}")),
+        "content 文案必须带结构化钳位摘要: {text}"
     );
     assert!(text.contains("10000"), "content 文案必须带请求步数: {text}");
     assert!(
@@ -134,12 +134,21 @@ fn oversized_redo_reports_clamped_and_warns_in_content() {
     let data = &result["data"];
     assert_eq!(data["clamped"], true, "redo 同型钳位必须同口径: {data}");
     assert_eq!(data["requestedSteps"], 10000);
+    let actual = data["steps"].as_u64().expect("实际步数");
+    assert!(
+        actual > 0 && actual < 10000,
+        "实际步数必须是钳位后的值: {data}"
+    );
     let text = content_text(&result);
     assert!(
-        text.contains("步数已钳位"),
-        "content 文案必须明示钳位: {text}"
+        text.contains("clamped=true") && text.contains(&format!("clamped=10000->{actual}")),
+        "content 文案必须带结构化钳位摘要: {text}"
     );
     assert!(text.contains("10000"), "content 文案必须带请求步数: {text}");
+    assert!(
+        text.contains(&actual.to_string()),
+        "content 文案必须带实际步数 {actual}: {text}"
+    );
 }
 
 #[test]
