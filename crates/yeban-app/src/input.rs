@@ -875,7 +875,10 @@ pub enum Action {
     /// 2. `Cmd/Ctrl+Shift+S` 此前落到 `_ => PassThrough`（判据
     ///    `ctrl_s_is_the_save_entry_and_does_not_disturb_its_neighbours` 如实钉着），
     ///    加它**不覆盖**任何既有绑定；`Cmd/Ctrl+Alt+S` 仍放行；
-    /// 3. 文本框聚焦时整体放行（策略表第 2 步），与 [`Self::SaveProject`] 同一口径。
+    /// 3. 文本框聚焦时（策略表第 2 步）：T-FIX-1505 起 `Cmd/Ctrl+Shift+S` 单独放行到本动作，
+    ///    ⛔ 不再与 [`Self::SaveProject`] 那样整体 `PassThrough` —— 否则搜索框聚焦时这一键
+    ///    被静默吞掉、另存为永远打不开（ISS-MX13VY4P-1A6A6B）。组字中仍归输入法；
+    ///    `Cmd/Ctrl+S` / `Cmd/Ctrl+O` 在文本焦点下仍放行（本单不扩大改动面）。
     ///
     /// ⚠ **取消不是失败**（`wire_save` 的口径）：对话框回取消 ⇒ 一位不动、不写回执；
     /// 本臂因此恒消费这一键（与 [`Self::SaveProject`] / [`Self::OpenProject`] 同一约定）。
@@ -1339,7 +1342,18 @@ impl InputContext {
         // 2. 文本输入框: 规范 §7.2 与 §2.2 的硬约束。
         if self.focus == Focus::TextInput {
             return if self.composing {
+                // IME 组字中：整体拦截，连另存为也不放行（组字提交后再按即可）。
                 Resolution::ConsumedByIme
+            } else if key == Key::Character('s')
+                && modifiers.command()
+                && modifiers.shift
+                && !modifiers.alt
+            {
+                // T-FIX-1505（ISS-MX13VY4P-1A6A6B）：搜索框等非画布文本域聚焦时，
+                // `Ctrl/Cmd+Shift+S` 必须仍能打开「另存为」，⛔ 不能被第 2 步整体
+                // `PassThrough` 静默吞掉。这一格与第 3 步的 `SaveProjectAs` 同解 ——
+                // 只放行这一条命令，其余组合键 / 普通字符仍归文本框（见下方判据）。
+                Resolution::Action(Action::SaveProjectAs)
             } else {
                 // `Tab` 在这里同样是 PassThrough —— 标准文本表单焦点轮转。
                 Resolution::PassThrough
@@ -2119,7 +2133,8 @@ mod tests {
     /// 1. **两条入口同解**为 [`Action::SaveProjectAs`]（物理码 / 逻辑键 —— `N2` 裁决 (1)）；
     /// 2. 邻居键语义一位不动：裸 `S` 仍是独奏、`Cmd/Ctrl+S` 仍是保存、
     ///    `Cmd/Ctrl+Alt+S` 仍**放行**（"另存为副本"之类是另一套界面决定）；
-    /// 3. 文本框聚焦时整体放行 —— 与 [`Action::SaveProject`] 同一口径。
+    /// 3. 文本框聚焦时**单独放行到另存为**（T-FIX-1505）—— ⛔ 不再与
+    ///    [`Action::SaveProject`] 那样整体放行；组字中仍归输入法。
     #[test]
     fn ctrl_shift_s_is_the_save_as_entry() {
         // ① 物理码入口与逻辑键入口同解。
@@ -2151,10 +2166,11 @@ mod tests {
         assert_eq!(canvas().resolve(KeyS, Modifiers::ctrl_alt()), PassThrough);
         assert_eq!(canvas().resolve(KeyS, Modifiers::shift()), PassThrough);
 
-        // ③ 文本框聚焦：整体放行。
+        // ③ 文本框聚焦：T-FIX-1505 起 `Ctrl+Shift+S` 单独放行到另存为（⛔ 不再整体放行）。
+        //    完整文本焦点判据见 ctrl_shift_s_in_text_field_opens_save_as_without_leaving_the_text_field。
         assert_eq!(
             text_field().resolve(KeyS, Modifiers::ctrl_shift()),
-            PassThrough
+            Act(SaveProjectAs)
         );
     }
 
@@ -3074,6 +3090,76 @@ mod tests {
         );
         assert_eq!(
             text_field().resolve_logical(LKey::Tab, Modifiers::none()),
+            PassThrough
+        );
+    }
+
+    // ---------------------------------------------------------------- 判据 T-FIX-1505
+    /// 文本焦点、非组字时 `Ctrl/Cmd+Shift+S` 必须触发另存为（ISS-MX13VY4P-1A6A6B）。
+    /// 旧行为在第 2 步整体 `PassThrough`，把这一键静默吞掉 ⇒ 本判据为红。
+    #[test]
+    fn ctrl_shift_s_in_text_field_opens_save_as_without_leaving_the_text_field() {
+        assert_eq!(
+            text_field().resolve_logical(LKey::Character('s'), Modifiers::ctrl_shift()),
+            Act(SaveProjectAs)
+        );
+        assert_eq!(
+            text_field().resolve_logical(LKey::Character('s'), Modifiers::meta_shift()),
+            Act(SaveProjectAs)
+        );
+    }
+
+    /// 组字中的 `Ctrl/Cmd+Shift+S` 仍归输入法，绝不触发另存为。
+    #[test]
+    fn ctrl_shift_s_while_composing_stays_with_the_ime() {
+        let mut composing = text_field();
+        composing.begin_composition();
+        assert_eq!(
+            composing.resolve_logical(LKey::Character('s'), Modifiers::ctrl_shift()),
+            ConsumedByIme
+        );
+    }
+
+    /// 修复不得扩大面：普通字符、退格、方向键、文本剪贴板组合、`Ctrl+S`、`Ctrl+O`
+    /// 在文本焦点下仍全部归文本框（本单只放行 `Ctrl/Cmd+Shift+S`）。
+    #[test]
+    fn other_text_field_keys_remain_untouched_by_the_save_as_fix() {
+        let ctx = text_field();
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('b'), Modifiers::none()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Backspace, Modifiers::none()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::LeftArrow, Modifiers::none()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('c'), Modifiers::ctrl()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('v'), Modifiers::ctrl()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('x'), Modifiers::ctrl()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('s'), Modifiers::ctrl()),
+            PassThrough
+        );
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('o'), Modifiers::ctrl()),
+            PassThrough
+        );
+        // 未点名的修饰变体仍归文本框。
+        assert_eq!(
+            ctx.resolve_logical(LKey::Character('s'), Modifiers::ctrl_shift_alt()),
             PassThrough
         );
     }
