@@ -2709,3 +2709,9 @@ msgstr "Parametrischen EQ auf der fokussierten Spur einfügen"
 
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "Räumlichen Hall auf der fokussierten Spur einfügen"
+
+msgid "轨道 {} 声相 PAN {}"
+msgstr "Spur {} Panorama PAN {}"
+
+msgid "示例片段：主唱人声 1"
+msgstr "Beispielclip: Hauptgesang 1"

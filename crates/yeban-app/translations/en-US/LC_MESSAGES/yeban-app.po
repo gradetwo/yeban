@@ -2709,3 +2709,9 @@ msgstr "Insert a parametric EQ on the focused track"
 
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "Insert a spatial reverb on the focused track"
+
+msgid "轨道 {} 声相 PAN {}"
+msgstr "Track {} pan PAN {}"
+
+msgid "示例片段：主唱人声 1"
+msgstr "Example clip: Lead vocal 1"

@@ -2709,3 +2709,9 @@ msgstr "Insérer un égaliseur paramétrique sur la piste ciblée"
 
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "Insérer une réverbération spatiale sur la piste ciblée"
+
+msgid "轨道 {} 声相 PAN {}"
+msgstr "Piste {} panoramique PAN {}"
+
+msgid "示例片段：主唱人声 1"
+msgstr "Clip d'exemple : Voix principale 1"

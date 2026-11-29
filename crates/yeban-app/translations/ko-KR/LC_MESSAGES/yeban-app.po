@@ -2709,3 +2709,9 @@ msgstr "포커스된 트랙에 파라메트릭 EQ 삽입"
 
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "포커스된 트랙에 공간 리버브 삽입"
+
+msgid "轨道 {} 声相 PAN {}"
+msgstr "트랙 {} 팬 PAN {}"
+
+msgid "示例片段：主唱人声 1"
+msgstr "예시 클립: 메인 보컬 1"
