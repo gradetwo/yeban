@@ -78,29 +78,21 @@ pub fn install_testing_backend() {
 ///
 /// ## ⚠️ 两个硬约束（都是上游的结构，不是本仓库的偏好）
 ///
-/// 1. **每个进程只能调一次**：上游用 `expect("platform already initialized")` 保护。
+/// 1. **每个进程只能装一次**：上游用 `expect("platform already initialized")` 保护。
 ///    `slint::platform::set_platform` 内部还会把一个**进程级**的 `OnceCell`
 ///    （`i-slint-core` 的 `EVENTLOOP_PROXY`）填上；第二个线程再装**任何**带 proxy 的平台
-///    都会拿到 `SetPlatformError::AlreadySet`。因此用它的测试目标里**只能有一个
-///    `#[test]` 函数**（libtest 默认多线程并行）。
+///    都会拿到 `SetPlatformError::AlreadySet`。本函数用进程级 `Once` 把重复调用
+///    收成空操作，因此同一测试目标可以有多个 `#[test]`；但它们共享同一平台与
+///    事件循环，判据之间必须自行串行（文件级 `Mutex`），不得并行排空事件循环。
 /// 2. **它不渲染像素**（mock renderer）⇒ 只能用于属性 / 控件树断言，不能产出 Golden
 ///    （`[MUST-GATE-015]` 的既有约束，与 [`install_testing_backend`] 同）。
 ///
 /// # Panics
 ///
-/// 当本进程已经装过后端时 panic（上游行为）。
+/// 本进程已装过**其它**带 proxy 的平台时，上游 init 仍会 panic。
 pub fn install_testing_backend_with_event_loop() {
-    // libtest 线程池会复用线程：同一线程第二次 init 会因平台已装而 panic。
-    // 每线程只装一次；已装过即视为就绪（事件循环 proxy 仍在）。
-    thread_local! {
-        static INSTALLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    INSTALLED.with(|installed| {
-        if !installed.get() {
-            i_slint_backend_testing::init_integration_test_with_mock_time();
-            installed.set(true);
-        }
-    });
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(i_slint_backend_testing::init_integration_test_with_mock_time);
 }
 
 /// Slint `AccessibleRole` → kebab-case 字面名。
