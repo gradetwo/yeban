@@ -1416,6 +1416,8 @@ fn automation_lane_items() -> Value {
 fn will_create_roster() -> Value {
     roster(&[
         ("opCount", json!({"type": "integer"})),
+        // T-FIX-1155：音符数的显式汇总（create:true 的音符编在 AddClip 里）。
+        ("noteCount", json!({"type": "integer"})),
         (
             "opKinds",
             json!({"type": "array", "items": {"type": "string"}}),
@@ -1580,7 +1582,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`（本调用先写隔离提案分支）。`proposal` 为摘要；`includeOps:true` 时多 `ops`。⚠ 两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；这三键不用 const，`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，刻意不声明进 `properties`（纯音轨调用可不带）；`placement.add` 且 `autoMerge:true` 落地后顶层 `createdPlacementId` 逐字等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带，只读计划值。`insertedDeviceIds` 逐条回显本批实际分配的 deviceId（恒带，无插入时为空数组）。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`（本调用先写隔离提案分支）。`proposal` 为摘要；`includeOps:true` 时多 `ops`。⚠ 两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；这三键不用 const，`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，刻意不声明进 `properties`（纯音轨调用可不带）；`placement.add` 且 `autoMerge:true` 落地后顶层 `createdPlacementId` 逐字等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带，只读计划值。`insertedDeviceIds` 逐条回显本批实际分配的 deviceId（恒带，无插入时为空数组）。T-FIX-1155：`willCreate.noteCount` 显式给出本批音符总数（`create:true` 的音符编在 `AddClip` 里，不等于 `opCount`）；`willCreate.opCount` 统计的是**编译后模型 op 数**，不是提交的音符 op 数。",
         ),
         &[
             "created",
@@ -4206,7 +4208,7 @@ mod tests {
     }
 
     /// ⭐ s34 判据一（接线 + 防掏空）：三个提案类工具广播的 `data.willCreate` 必须**逐字等于**
-    /// 同一份 `will_create_roster()`，顶层八键与六条清单的元素键数**逐个点名**。
+    /// 同一份 `will_create_roster()`，顶层九键与六条清单的元素键数**逐个点名**。
     ///
     /// ⚠ 本票真正的增量在 `yeban_set_macro`：它在 s34 之前只声明了 `opCount`/`opKinds` **两键**
     /// （六条清单连键名都没有），而生产者同样发出那六条**空数组** ⇒ 那里的旧声明是"少说"的谎约。
@@ -4231,13 +4233,13 @@ mod tests {
         }
 
         let roster = will_create_roster();
-        // 顶层八键（现读 `summarize_ops` 末尾那份 `json!({...})` 字面量）。
+        // 顶层九键（现读 `summarize_ops` 末尾那份 `json!({...})` 字面量）。
         assert_eq!(
             roster["required"]
                 .as_array()
                 .expect("required 必须是数组")
                 .len(),
-            8,
+            9,
             "`willCreate` 的恒发键数"
         );
         assert_eq!(
@@ -4245,7 +4247,7 @@ mod tests {
                 .as_object()
                 .expect("properties 必须是对象")
                 .len(),
-            8,
+            9,
             "`willCreate` 的声明键数必须与 required 同数（这一槽只有一种形状）"
         );
 
@@ -4332,7 +4334,7 @@ mod tests {
         let roster = will_create_roster();
         assert_eq!(
             assert_same_key_set(&summary, "willCreate", &roster),
-            8,
+            9,
             "生产者实际发出的键数"
         );
 
@@ -4372,6 +4374,7 @@ mod tests {
         let roster = will_create_roster();
         let legal = json!({
             "opCount": 6,
+            "noteCount": 4,
             "opKinds": ["SetSection", "AddTrack", "AddClip", "AddClipPlacement",
                         "AddRoutingNode", "ConnectRouting"],
             "sections": [{"id": "01S", "name": "Chorus", "startTick": 0, "endTick": 30720}],
@@ -4386,7 +4389,7 @@ mod tests {
         validate(&roster, &legal)
             .unwrap_or_else(|violation| panic!("合法 `willCreate` 必须通过: {violation}"));
 
-        // ① 宏调用形状：六条清单**全空**、八键在场 ⇒ 必须放行（这是"键恒发"这句真话的正面）。
+        // ① 宏调用形状：六条清单**全空**、九键在场 ⇒ 必须放行（这是"键恒发"这句真话的正面）。
         let mut macro_shape = legal.clone();
         for slot in [
             "sections",

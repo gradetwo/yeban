@@ -3397,6 +3397,10 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
     let mut placements: Vec<Value> = Vec::new();
     let mut routing_nodes: Vec<Value> = Vec::new();
     let mut routing_edges: Vec<Value> = Vec::new();
+    // T-FIX-1155：音符计数显式汇总。`create:true` 把音符编进 `Op::AddClip`
+    // 的片段池条目（不是一条条 `Op::AddNote`），只靠 clipPoolEntries[].notes
+    // 间接读太深 ⇒ 顶层给一个确定读数；`opCount` 仍是**编译后模型 op 数**。
+    let mut note_count: usize = 0;
     for op in ops {
         match op {
             Op::SetSection { new_section, .. } => {
@@ -3418,11 +3422,12 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
                 }));
             }
             Op::AddClip { clip } => {
-                let note_count = clip.content.notes().map_or(0, BTreeMap::len);
+                let notes = clip.content.notes().map_or(0, BTreeMap::len);
+                note_count += notes;
                 clip_pool_entries.push(json!({
                     "id": clip.id.to_canonical_string(),
                     "name": clip.name,
-                    "notes": note_count,
+                    "notes": notes,
                 }));
             }
             Op::AddClipPlacement {
@@ -3450,6 +3455,10 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
                     "gainDb": edge.gain_db,
                 }));
             }
+            Op::AddNote { .. } => {
+                // 非 create 路径的逐音符 op 也计入同一读数。
+                note_count += 1;
+            }
             _ => {}
         }
     }
@@ -3457,6 +3466,7 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
     json!({
         "opCount": ops.len(),
         "opKinds": kinds,
+        "noteCount": note_count,
         "sections": sections,
         "tracks": tracks,
         "clipPoolEntries": clip_pool_entries,
