@@ -2823,7 +2823,7 @@ mod tests {
         assert_eq!(report.decoded_samples, 0);
         assert!(report.unreadable_samples.is_empty(), "纯静音没有读失败");
         assert!(
-            out.samples.iter().all(|sample| sample.to_bits() == 0),
+            !out.samples.is_empty() && out.samples.iter().all(|sample| sample.to_bits() == 0),
             "纯静音必须全零"
         );
     }
