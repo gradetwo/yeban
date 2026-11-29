@@ -1369,6 +1369,18 @@ impl EngineSnapshot {
         self
     }
 
+    /// 改写快照修订号（内容变了 ⇒ 修订号必须变）。
+    ///
+    /// 实时侧的武装段以 `revision` 为门（`armed_revision != Some(revision)` 才重武装）⇒
+    /// 任何只改内容的快照衍生（例如 [`Self::with_metronome`] 的瞬态覆盖）都必须经这里
+    /// 烙一个新修订号，否则实时侧永远看不到这次改动（T-FIX-748 实测：只换计划不换
+    /// 修订号 ⇒ 读者切了快照、武装段却整段跳过、节拍器一声不响）。
+    #[must_use]
+    pub const fn with_revision(mut self, revision: u64) -> Self {
+        self.revision = revision;
+        self
+    }
+
     /// 节拍器计划：`None` = 本快照关闭（`transport.metronome_enabled = false`）。
     ///
     /// 判据用它断言"模型字段真的投影进了快照"，而不必从音频输出反推。

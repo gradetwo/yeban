@@ -120,6 +120,7 @@ use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareM
 use yeban_engine::insert::strip_source_index;
 use yeban_engine::level::db_to_gain;
 use yeban_engine::meter::{DEFAULT_METER_CAPACITY, MeterCollector, meter_channel};
+use yeban_engine::metronome::MetronomePlan;
 use yeban_engine::mixer::{MonitorBus, MonitorControls, PanLaw, centered_pan_gains};
 use yeban_engine::param::{
     MASTER_GAIN_SLOT, MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, PARAM_SLOTS, SEND_GAIN_SLOT,
@@ -2016,6 +2017,43 @@ impl EngineHost {
         self.snapshot_revision = revision;
         self.last_mark = Some(mark);
         Ok(PublishOutcome::Published(revision))
+    }
+
+    /// ⭐ T-FIX-748：**瞬态节拍器计划覆盖**（只为预备拍发声）。
+    ///
+    /// 把当前快照原样克隆、只把 `metronome` 一格换成给定的计划（`None` ⇒ 回到
+    /// 文档值：关），并把修订号 +1（实时侧武装段以修订号为门，不换号就看不到这次
+    /// 改动），经 `SnapshotSlot::publish_arc` 发布。⛔ 不碰文档、不写
+    /// `UndoPort`、不改 `last_mark`（不是一次编辑）、不重算 SFZ/音频武装
+    /// （克隆的那份已经带着）。
+    ///
+    /// 调用方（`host::RecordControl` 的预备拍会话）在预备拍开始时发 `Some(plan)`、
+    /// 结束时发 `None` 恢复。失败（没引擎）⇒ 当前快照一位不动，调用方响亮处理。
+    ///
+    /// # Errors
+    ///
+    /// - [`EngineHostError::NoEngine`]：还没有一代引擎（没有快照槽可挂）。
+    pub fn publish_metronome_override(
+        &mut self,
+        plan: Option<MetronomePlan>,
+    ) -> Result<u64, EngineHostError> {
+        let Some(slot) = self.slot.as_ref().map(std::sync::Arc::clone) else {
+            return Err(EngineHostError::NoEngine);
+        };
+        let Some(current) = self.current_snapshot() else {
+            return Err(EngineHostError::NoEngine);
+        };
+        // ⭐ 修订号必须一起换：实时侧的武装段以快照 `revision` 为门（`armed_revision
+        // != Some(revision)` 才重武装）⇒ 只换计划不换修订号，读者切了快照也整段跳过
+        // （T-FIX-748 实测）。修订号的唯一来源仍是宿主的 `snapshot_revision` 计数器。
+        let revision = self.snapshot_revision.saturating_add(1);
+        let snapshot = (*current)
+            .clone()
+            .with_metronome(plan)
+            .with_revision(revision);
+        slot.publish_arc(std::sync::Arc::new(snapshot));
+        self.snapshot_revision = revision;
+        Ok(revision)
     }
 
     /// ⭐ **回收后台装载结果**（P0-7）：摊平表 ⇒ 入 [`SfzPlanCache`]；SFZ 解码

@@ -45,6 +45,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::{ModelRc, SharedString, VecModel};
+use yeban_engine::metronome::MetronomePlan;
 use yeban_engine::mixer::MonitorBus;
 use yeban_engine::transport::TransportReading;
 use yeban_model::{EntityId, YebanProjectV1};
@@ -9005,6 +9006,8 @@ pub struct RecordWiring {
     /// 起录时读一次的播放头（T-FIX-239：`toggle()` 在起录那一刻读它 ＋ 预备拍
     /// tick = 落点起点；⛔ 不再是"停录落地时的播放头读数"）。
     pub playhead_tick: Rc<dyn Fn() -> u64>,
+    /// ⭐ T-FIX-748：预备拍发声的引擎端口（`None` ⇒ 无声预备拍，见 `CountInEnginePort`）。
+    pub count_in_engine: Option<Rc<dyn CountInEnginePort>>,
 }
 
 fn wire_transport_with_wiring(
@@ -9277,18 +9280,12 @@ fn wire_transport_with_wiring(
                 factory: crate::record_device::default_input_factory(),
                 outcome: Rc::new(UiRecordOutcome),
                 playhead_tick: Rc::new(move || playhead_engine.borrow().transport().position_ticks),
+                // ⭐ T-FIX-748：默认接线给真端口 ⇒ 预备拍发声。
+                count_in_engine: Some(Rc::new(EngineCountInPort::new(Rc::clone(&engine)))),
             }
         }
     };
-    let (_recorder, control) = install_record_control(
-        ui,
-        project,
-        undo,
-        wiring.plan,
-        wiring.factory,
-        wiring.outcome,
-        wiring.playhead_tick,
-    );
+    let (_recorder, control) = install_record_control(ui, project, undo, wiring);
     *record_control.borrow_mut() = Some(control);
     _recorder
 }
@@ -9372,6 +9369,23 @@ pub fn record_count_in_ticks(undo: Option<&UndoPort>, frozen: Option<&YebanProje
             .unwrap_or(0),
         // 没有权威会话（判据 / 无头装配）⇒ 退回装配期那份，既有形态一位不改。
         None => frozen.map_or(0, crate::record_wav::count_in_ticks),
+    }
+}
+
+/// ⭐ T-FIX-748：预备拍发声要的音乐事实（拍号 ＋ 文档节拍器开关）。
+///
+/// 与 [`record_count_in`] / [`record_count_in_ticks`] **同源**：`UndoPort` > 冻结工程，
+/// ⛔ 不另起一条读数路（否则两处读到的拍号可能不一致）。读不出 ⇒ `None`（调用方
+/// 响亮登记、无声继续，⛔ 不拿默认值冒充工程）。
+fn count_in_facts(
+    undo: Option<&UndoPort>,
+    frozen: Option<&YebanProjectV1>,
+) -> Option<(yeban_model::TimeSignature, bool)> {
+    match undo {
+        Some(port) => {
+            port.with_project(|live| (live.time_signature, live.transport.metronome_enabled))
+        }
+        None => frozen.map(|project| (project.time_signature, project.transport.metronome_enabled)),
     }
 }
 
@@ -9560,9 +9574,137 @@ pub fn wire_record_at(
     outcome: Rc<dyn RecordOutcomePort>,
     playhead_tick: Rc<dyn Fn() -> u64>,
 ) -> Rc<RefCell<crate::record_wav::Recorder>> {
-    let (recorder, _control) =
-        install_record_control(ui, project, undo, plan, factory, outcome, playhead_tick);
+    let (recorder, _control) = install_record_control(
+        ui,
+        project,
+        undo,
+        RecordWiring {
+            plan,
+            factory,
+            outcome,
+            playhead_tick,
+            // ⭐ T-FIX-748：直连接线没有引擎 ⇒ 无声预备拍（起录时 stderr 响亮登记）。
+            count_in_engine: None,
+        },
+    );
     recorder
+}
+
+/// ⭐ T-FIX-748：**预备拍发声的引擎端口**（`RecordControl` 与 `EngineHost` 之间的缝）。
+///
+/// 生产装配（`wire_transport_with_record` 的默认接线）给一个真端口；`wire_record_at`
+/// 直连的装配（判据缝）给 `None` ⇒ 预备拍保持今日的静默（只拉不推），起录时
+/// 在 stderr 响亮登记（生产装配发声通路不可用时则走 `begin` 的 `Err`，界面也响亮）。
+pub trait CountInEnginePort {
+    /// 预备拍开始：按需启动走带（此前停住才启动）＋ 按需强制节拍器计划
+    /// （文档里已开则不动）；返回起录前状态（供 `end_count_in` 恢复）。
+    ///
+    /// # Errors
+    ///
+    /// 引擎不在（没 `reload` / 没事件通道）或命令没落地 ⇒ 起录方按"无声预备拍"
+    /// 继续（录音照常开始），但必须响亮登记。
+    fn begin_count_in(
+        &self,
+        plan: MetronomePlan,
+        metronome_already_on: bool,
+    ) -> Result<CountInPrior, String>;
+    /// 预备拍结束：恢复起录前状态（只恢复 `begin` 动过的那两项；幂等）。
+    fn end_count_in(&self, prior: CountInPrior);
+}
+
+/// ⭐ T-FIX-748：`begin_count_in` 读到的**起录前状态**（`end_count_in` 的恢复依据）。
+pub struct CountInPrior {
+    /// 起录前走带是否已在播放（是 ⇒ 结束时不碰走带）。
+    was_playing: bool,
+    /// 起录前文档节拍器是否已开（是 ⇒ `begin` 没发强制计划，结束时不恢复）。
+    metronome_was_on: bool,
+}
+
+/// ⭐ T-FIX-748：生产用的 `CountInEnginePort`（`EngineHost` 上的两步操作）。
+pub struct EngineCountInPort {
+    engine: Rc<RefCell<EngineHost>>,
+}
+
+impl EngineCountInPort {
+    /// 造一个生产用的预备拍引擎端口（与调用方共享同一份 `EngineHost`）。
+    pub fn new(engine: Rc<RefCell<EngineHost>>) -> Self {
+        Self { engine }
+    }
+}
+
+impl CountInEnginePort for EngineCountInPort {
+    fn begin_count_in(
+        &self,
+        plan: MetronomePlan,
+        metronome_already_on: bool,
+    ) -> Result<CountInPrior, String> {
+        let mut engine = self
+            .engine
+            .try_borrow_mut()
+            .map_err(|_| "引擎正被同一线程借用，起录读不到走带状态".to_owned())?;
+        let was_playing = engine.transport().state.is_running();
+        // 2) 节拍器：文档里没开才强制（已开 ⇒ 不动它，结束时也不恢复）。
+        //    顺序：先发强制计划、再启动走带 —— `play()` 内部会泵一个量子，计划已经
+        //    在位 ⇒ 第一拍（tick 0 的那一下）也响；反过来会丢第一拍。
+        if !metronome_already_on && let Err(err) = engine.publish_metronome_override(Some(plan)) {
+            return Err(format!("预备拍强制节拍器计划失败：{err}"));
+        }
+        // 1) 走带：停住才启动（已在播放 ⇒ 不动它）。
+        if !was_playing {
+            let _ = engine.play();
+            let dispatch = engine.last_transport_dispatch();
+            if !dispatch.is_success() {
+                // 启动失败 ⇒ 刚发的强制计划滚回去：⛔ 不许把节拍器留在强制开的状态。
+                if !metronome_already_on {
+                    let _ = engine.publish_metronome_override(None);
+                }
+                return Err(format!(
+                    "预备拍启动走带失败（channel:{} written:{}/{} confirmed:{}）",
+                    dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
+                ));
+            }
+        }
+        Ok(CountInPrior {
+            was_playing,
+            metronome_was_on: metronome_already_on,
+        })
+    }
+
+    fn end_count_in(&self, prior: CountInPrior) {
+        let Ok(mut engine) = self.engine.try_borrow_mut() else {
+            eprintln!(
+                "[yeban-app] 预备拍结束恢复失败：引擎正被同一线程借用（走带/节拍器可能留在预备拍状态）"
+            );
+            return;
+        };
+        if !prior.metronome_was_on
+            && let Err(err) = engine.publish_metronome_override(None)
+        {
+            eprintln!(
+                "[yeban-app] 预备拍结束恢复节拍器失败：{err}（强制计划可能留在快照里，下一次 reload 会重建）"
+            );
+        }
+        if !prior.was_playing {
+            let _ = engine.stop();
+            let dispatch = engine.last_transport_dispatch();
+            if !dispatch.is_success() {
+                eprintln!(
+                    "[yeban-app] 预备拍结束停住走带失败（channel:{} written:{}/{} confirmed:{}）",
+                    dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
+                );
+            }
+        }
+    }
+}
+
+/// ⭐ T-FIX-748：进行中的预备拍会话（`RecordControl` 的私有记账；引擎端口只负责
+/// 起录前状态，`end_tick` / `deadline` 是录音侧的边界事实）。
+struct CountInSession {
+    prior: CountInPrior,
+    /// 预备拍结束的 tick（起录播放头 + 预备拍 tick；与 `RecordReport::start_tick` 同值）。
+    end_tick: u64,
+    /// 兜底期限（墙钟）：播放头读数停滞时也必须恢复，⛔ 不许把走带/节拍器留在强制态。
+    deadline: std::time::Instant,
 }
 
 /// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
@@ -9578,6 +9720,12 @@ struct RecordControl {
     factory: Rc<dyn crate::record_device::InputSourceFactory>,
     outcome: Rc<dyn RecordOutcomePort>,
     playhead_tick: Rc<dyn Fn() -> u64>,
+    /// ⭐ T-FIX-748：预备拍发声的引擎端口（`None` ⇒ 无声预备拍，见 `CountInEnginePort`）。
+    count_in_engine: Option<Rc<dyn CountInEnginePort>>,
+    /// ⭐ T-FIX-748：进行中的预备拍会话（`None` ⇒ 不在预备拍里）。
+    count_in_session: RefCell<Option<CountInSession>>,
+    /// ⭐ T-FIX-748：预备拍边界轮询（25 ms；只在会话进行中启动）。
+    count_in_watch: slint::Timer,
     /// ⭐ 起录时解析的目标轨（T-FIX-239）：`apply_started` 在起录成功时从 UI
     /// 解析一次，`apply_stopped` 取走（`take`）后原样用；起录失败／停录后
     /// 为 `None`（⛔ 不许上一条 take 的目标轨漏进下一条）。
@@ -9648,6 +9796,8 @@ impl RecordControl {
             }
             recorder.stop_async()
         };
+        // ⭐ T-FIX-748：停录 ⇒ 预备拍会话结束（恢复起录前走带/节拍器）。
+        self.end_count_in_session();
         self.begin_landing(landing);
         true
     }
@@ -9757,10 +9907,22 @@ impl RecordControl {
                 // ⭐ T-FIX-239：起点 tick 在**起录这一刻**捕获一次（播放头 ＋
                 // 预备拍 tick）⇒ 第一帧真正被推入的位置；停录时原样用，
                 // ⛔ 不再读停录时播放头在哪（走带在录音期间往前走了）。
-                let start_tick = (self.playhead_tick)().saturating_add(record_count_in_ticks(
-                    self.undo.as_deref(),
-                    project_guard.as_deref(),
-                ));
+                // ⭐ T-FIX-748：`count_in_ticks` 绑一次 —— 它既是起点的一部分，
+                // 也是预备拍会话的边界（`record_count_in_ticks(` 的调用次数不变，仍为 1）。
+                let count_in_ticks =
+                    record_count_in_ticks(self.undo.as_deref(), project_guard.as_deref());
+                let start_tick = (self.playhead_tick)().saturating_add(count_in_ticks);
+                // ⭐ T-FIX-748：预备拍发声 —— 在起录之前武装（启动走带＋强制节拍器
+                // 计划），失败 ⇒ 响亮警告、无声继续，⛔ 不拦起录。`project_guard`
+                // 还活着 ⇒ 事实从它手里现读（⛔ 不再借一次工程，会 panic）。
+                if count_in_ticks > 0 {
+                    self.arm_count_in(
+                        count_in,
+                        count_in_ticks,
+                        start_tick,
+                        project_guard.as_deref(),
+                    );
+                }
                 RecordToggle::Started(recorder.start_with_factory(
                     &self.plan.path,
                     &self.plan.options,
@@ -9771,9 +9933,119 @@ impl RecordControl {
             }
         };
         match toggle {
-            RecordToggle::Stopped(landing) => self.begin_landing(landing),
-            RecordToggle::Started(started) => self.apply_started(started),
+            RecordToggle::Stopped(landing) => {
+                // ⭐ T-FIX-748：停录 ⇒ 预备拍会话结束（恢复起录前走带/节拍器）。
+                self.end_count_in_session();
+                self.begin_landing(landing);
+            }
+            RecordToggle::Started(started) => {
+                // ⭐ T-FIX-748：起录失败 ⇒ 刚武装的预备拍会话立即拆掉（走带/节拍器
+                // 回到起录前状态）；成功 ⇒ 会话留给 25 ms 轮询在边界结束。
+                if started.is_err() {
+                    self.end_count_in_session();
+                }
+                self.apply_started(started);
+            }
         }
+    }
+
+    /// ⭐ T-FIX-748：起录时武装预备拍发声（启动走带＋强制节拍器计划＋启动边界轮询）。
+    ///
+    /// 失败的每一支都响亮登记、⛔ 不拦起录（录音照常开始，只是这段预备拍无声）：
+    /// 没端口（判据直连接线）⇒ stderr；读不到工程事实 ⇒ stderr；端口 `begin` 失败
+    /// （引擎不在/命令没落地）⇒ stderr ＋ 界面错误回执。
+    fn arm_count_in(
+        &self,
+        count_in_frames: u64,
+        count_in_ticks: u64,
+        start_tick: u64,
+        frozen: Option<&YebanProjectV1>,
+    ) {
+        let Some(port) = self.count_in_engine.as_ref() else {
+            eprintln!(
+                "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：本次装配没有接引擎（无声预备拍；录音照常开始）"
+            );
+            return;
+        };
+        let Some((time_signature, metronome_on)) = count_in_facts(self.undo.as_deref(), frozen)
+        else {
+            eprintln!(
+                "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：读不到工程拍号/节拍器开关（无声预备拍；录音照常开始）"
+            );
+            return;
+        };
+        let plan = MetronomePlan::new(self.plan.options.sample_rate, time_signature);
+        // 兜底期限：预备拍时长（帧 → 墙钟）＋ 2 s —— 播放头读数停滞时也必须恢复。
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_secs_f64(
+                count_in_frames as f64 / self.plan.options.sample_rate.max(1) as f64,
+            )
+            + std::time::Duration::from_secs(2);
+        match port.begin_count_in(plan, metronome_on) {
+            Ok(prior) => {
+                // 防御：上一会话未结束就又武装 ⇒ 先恢复旧的，⛔ 不丢恢复依据。
+                self.end_count_in_session();
+                *self.count_in_session.borrow_mut() = Some(CountInSession {
+                    prior,
+                    end_tick: start_tick,
+                    deadline,
+                });
+                self.start_count_in_watch();
+            }
+            Err(reason) => {
+                eprintln!(
+                    "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：{reason}（无声预备拍；录音照常开始）"
+                );
+                if let Some(ui) = self.ui.upgrade() {
+                    report_notice(
+                        &ui,
+                        "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）",
+                        true,
+                    );
+                }
+            }
+        }
+    }
+
+    /// ⭐ T-FIX-748：启动 25 ms 边界轮询（只在会话进行中跑；会话结束即停）。
+    fn start_count_in_watch(&self) {
+        let weak = self.self_weak.borrow().clone();
+        self.count_in_watch.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(25),
+            move || {
+                if let Some(control) = weak.upgrade() {
+                    control.poll_count_in();
+                }
+            },
+        );
+    }
+
+    /// ⭐ T-FIX-748：25 ms 边界轮询 —— 播放头到达预备拍终点（或兜底期限到）⇒ 结束会话。
+    fn poll_count_in(&self) {
+        let (end_tick, deadline) = match self.count_in_session.borrow().as_ref() {
+            Some(session) => (session.end_tick, session.deadline),
+            None => {
+                self.count_in_watch.stop();
+                return;
+            }
+        };
+        if (self.playhead_tick)() >= end_tick || std::time::Instant::now() >= deadline {
+            self.end_count_in_session();
+        }
+    }
+
+    /// ⭐ T-FIX-748：结束进行中的预备拍会话（停轮询＋恢复起录前走带/节拍器）。幂等：
+    /// 无会话 ⇒ 什么都不做（停录/起录失败/边界到达三条路共用）。
+    fn end_count_in_session(&self) {
+        self.count_in_watch.stop();
+        let Some(session) = self.count_in_session.borrow_mut().take() else {
+            return;
+        };
+        let Some(port) = self.count_in_engine.as_ref() else {
+            return;
+        };
+        port.end_count_in(session.prior);
     }
 
     /// 停录结果的产品落点：报告、0 帧响亮、`frames > 0` 才进工程、最后才碰界面。
@@ -9989,10 +10261,9 @@ fn install_record_control(
     ui: &MainWindow,
     project: Option<Rc<RefCell<YebanProjectV1>>>,
     undo: Option<Rc<UndoPort>>,
-    plan: crate::record_wav::RecordPlan,
-    factory: Rc<dyn crate::record_device::InputSourceFactory>,
-    outcome: Rc<dyn RecordOutcomePort>,
-    playhead_tick: Rc<dyn Fn() -> u64>,
+    // ⭐ T-FIX-748：录音端口收进 `RecordWiring`（`clippy::too_many_arguments`
+    // 的硬线是 7；automation.rs 同款做法）。
+    wiring: RecordWiring,
 ) -> (Rc<RefCell<crate::record_wav::Recorder>>, Rc<RecordControl>) {
     let recorder = Rc::new(RefCell::new(crate::record_wav::Recorder::new()));
     RECORDER_FOR_SWITCH.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&recorder)));
@@ -10001,10 +10272,14 @@ fn install_record_control(
         ui: slint::ComponentHandle::as_weak(ui),
         project,
         undo,
-        plan,
-        factory,
-        outcome,
-        playhead_tick,
+        plan: wiring.plan,
+        factory: wiring.factory,
+        outcome: wiring.outcome,
+        playhead_tick: wiring.playhead_tick,
+        count_in_engine: wiring.count_in_engine,
+        // ⭐ T-FIX-748：起录时才建会话；此前不在预备拍里。
+        count_in_session: RefCell::new(None),
+        count_in_watch: slint::Timer::default(),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
         target_track: std::cell::Cell::new(None),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。

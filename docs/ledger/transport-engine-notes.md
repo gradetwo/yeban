@@ -340,9 +340,9 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 
 | # | 项 | 状态 | 归属 / 触发条件 |
 | :--- | :--- | :--- | :--- |
-| 1 | **节拍器**（`TransportConfig::metronome_enabled`） | 未实现：模型有字段、引擎无音频路径 | 需要"节拍器音源 + 拍点计算"的独立切片；本线不发明 |
-| 2 | **预备拍 count-in**（`count_in_bars`） | 未实现 | 与录音同批（录音未实现 ⇒ 预备拍无对象） |
-| 3 | **录音**（`ARCH-REC-*`） | 未实现：`TransportState::Recording` 已预留但**没有任何入口**（不假装支持） | `ARCH-REC-*` 的独立工作线 |
+| 1 | **节拍器**（`TransportConfig::metronome_enabled`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：`transport.metronome_enabled` 投影成快照里的 `MetronomePlan`（点击波形与拍栅格构造期算好），实时侧比对 tick 混短包络；判据见 `tests/metronome_render.rs`（7 条）。本表原写“引擎无音频路径”已过期。 | —— |
+| 2 | **预备拍 count-in**（`count_in_bars`） | ⭐ **已实现（2026-11-29，T-FIX-748）**：起录时 app 侧 `RecordControl` 武装预备拍（强制节拍器计划 + 启动走带），预备拍点击在渲染输出里可观测，边界自动进入录音、恢复起录前状态；引擎本层仍不持有预备拍状态。 | —— |
+| 3 | **录音**（`ARCH-REC-*`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：入口为 `RecordControl::toggle`（`host.rs`），Recorder 落盘 + 起录 tick 判据齐全（`record_landing_start_tick_and_target` 8 条）。本表原写“没有任何入口”已过期。 | —— |
 | 4 | **循环播放 / Back to Arrangement**（`ClipPlacement::loop_config`） | 未实现：走带是线性时钟 | `ROAD-M3-005`；需要"循环区间"进快照 + 走带回绕语义 |
 | 5 | **BPM 自动化 / 速度曲线** | 未实现：走带支持**常速度**（快照边界 `arm`），不支持速度自动化 | 需要模型侧的 tempo map；`arm` 已经是它的接入点 |
 | 6 | **拍号（时间码口径）** | 未实现：`host::timecode_for_ticks` 按 **4/4** 格式化，因为 `TimeSignature` **没有被投影进 `ViewState`** | **needs**：把 `time_signature` 投影进 `ViewState`（模型字段已在，改动属投影层） |
@@ -365,5 +365,5 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 "回调经唯一注入面真的驱动引擎、显示态从引擎读数回写"——
 `docs/ledger/feature-alignment.md` 的"走带"行与错位 7 里登记的那条链
 （"控件存在 ≠ 回调接线"）现在有了**动作记录**级证据，而不是控件树级证据。
-节拍器 / count-in / 录音 / 循环 / BPM 自动化仍未实现，逐条登记在 §7。
+循环 / BPM 自动化仍未实现，逐条登记在 §7；节拍器、count-in、录音已实现（§7 第 1–3 行，2026-11-29 登记）。
 > **集成者登记（第 69 轮）**：本条 need 已由 `line/app-projection`（CI run **37273921613 = success**）闭环 —— 时间码已按**投影的** `time_signature` 格式化（唯一换算搬进投影层 `bridge::timecode_for_ticks`/`TimecodeGrid`），Slint 的 `preedit-text`/`has-focus` 事件源已接进 `InputContext`（`ui/property isComposing` 读到同一个实例）。**归因更正**：本条 need 原写「`TimeSignature` 未投影进 `ViewState`」与事实相反 —— 它**早已投影**（`bridge.rs` 三字段 + `bar_length_ticks`）；真缺口是「**投影了但没消费**」。现象成立、理由不成立。

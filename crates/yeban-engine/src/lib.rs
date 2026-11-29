@@ -121,6 +121,11 @@
 //!    （[`transport::TransportState::Recording`] 已预留但没有入口）、
 //!    循环播放、BPM 自动化、时间码显示（UI 侧只做了"从引擎读数格式化"）。
 //!    边界见 `docs/ledger/transport-engine-notes.md`。
+//!    ⭐ 追加修订段（T-FIX-748）：预备拍的**发声**由 app 侧联动实现——起录时
+//!    `yeban-app::host::RecordControl` 启动走带并经
+//!    `EngineHost::publish_metronome_override` 强制一份节拍器计划，预备拍结束
+//!    （播放头到达起录 tick 或兜底期限）自动恢复起录前走带/节拍器状态；引擎本层
+//!    仍不持有预备拍状态（无 RT 倒计时），`count_in_bars` 仍只由 app 侧取数。
 //! 2. **实时线程优先级**（[ROAD-M2-001]）**已实现**（2026-11-24，T-FIX-93 第 1 项）：
 //!    [`rt_priority`] 模块 —— Linux `sched_setscheduler` / macOS
 //!    `thread_policy_set(THREAD_TIME_CONSTRAINT_POLICY)`，结构化响亮失败，

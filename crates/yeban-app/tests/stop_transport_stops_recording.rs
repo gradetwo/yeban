@@ -153,6 +153,8 @@ fn assemble(tag: &str) -> Rig {
             factory: Rc::new(ToneFactory),
             outcome: Rc::new(host::UiRecordOutcome),
             playhead_tick: Rc::new(|| PLAYHEAD_TICK),
+            // ⭐ T-FIX-748：本缝不接引擎 ⇒ 预备拍无声（count_in_bars 已在装配期归零）。
+            count_in_engine: None,
         },
     );
     Rig {
