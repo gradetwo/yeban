@@ -693,6 +693,12 @@ pub fn load_sfz_adapted(
 
 /// 用一个内存正弦样本触发 `note`，返回帧数与能量（离线/控制侧）。
 ///
+/// ⭐ T-FIX-1143：`set_ccN` 初值播种 —— 有种子表 ⇒ 带探针渲染
+/// （`loccN`/`hiccN` 门控与 `amplitude_ccN` 按播种后 CC 值判定）；
+/// 无 `set_ccN` ⇒ 走旧入口，与接线前逐位相同。种子表先拷到栈上 128 B：
+/// 探针闭包借用它，`instrument` 同时被借用，拷贝把两者解耦
+/// （与 [`SfzTrackSource::ensure_rendered`] 同款做法）。
+///
 /// # Errors
 ///
 /// 文本在此期间变得非法时透出解析错误（正常路径不会发生）。
@@ -707,9 +713,25 @@ pub fn probe_note_energy(
         .max(1);
     let source = InMemorySample::sine(440.0, engine_hz, frames);
     let mut out = vec![0.0_f32; frames];
-    let written = instrument
-        .render_note_into(&source, note, DEFAULT_PROBE_VELOCITY, &mut out, engine_hz)
-        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let written = match cc_seeds_of(instrument) {
+        Some(seeds) => {
+            let probe = |cc: u8| seeds.get(usize::from(cc)).copied().unwrap_or(0);
+            instrument
+                .render_note_into_with_cc(
+                    &source,
+                    note,
+                    DEFAULT_PROBE_VELOCITY,
+                    Some(&probe),
+                    0.0,
+                    &mut out,
+                    engine_hz,
+                )
+                .map_err(|error| SfzLoadError::Parse(error.to_string()))?
+        }
+        None => instrument
+            .render_note_into(&source, note, DEFAULT_PROBE_VELOCITY, &mut out, engine_hz)
+            .map_err(|error| SfzLoadError::Parse(error.to_string()))?,
+    };
     let energy: f32 = out.iter().map(|sample| sample * sample).sum();
     Ok(SfzProbeReading {
         note,
@@ -2856,6 +2878,41 @@ mod tests {
         );
         assert_eq!(miss.frames, 0, "没有匹配区域 ⇒ 写入 0 帧");
         assert_eq!(miss.energy, 0.0, "没有匹配区域 ⇒ 能量 0");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-1143：set_cc 播种的区域在探针通路必须可发声。
+    ///
+    /// 夹具：`<control> set_cc70=100` + 区域 `key=60 locc70=1`。
+    /// 播种前探针按未播种 CC（70 号槽 = 0）判定 locc 门控 ⇒ 区域不匹配 ⇒
+    /// 能量 0；播种后 CC70=100 ⇒ locc70=1 通过 ⇒ 正弦样本可发声。
+    /// 红对照：本判据在修复前失败（能量 0）、修复后通过。
+    #[test]
+    fn set_cc_seeded_region_is_audible_in_probe() {
+        let dir = temp_dir("set-cc-probe");
+        let path = dir.join("a.sfz");
+        std::fs::write(
+            &path,
+            "<control> set_cc70=100\n<region> sample=a.wav key=60 locc70=1\n",
+        )
+        .expect("写夹具");
+        let instrument = {
+            let text = std::fs::read_to_string(&path).expect("读");
+            SfzInstrument::load(text, &ParseLimits::default()).expect("装载")
+        };
+        // set_cc 解析到了种子表，才谈得上播种。
+        let seeds = cc_seeds_of(&instrument).expect("set_cc70=100 必须产出种子表");
+        assert_eq!(seeds[70], 100, "70 号槽必须播种为 100");
+        let probe = probe_note_energy(&instrument, 60, 48_000.0).expect("探测");
+        println!(
+            "[sfz-probe] set_cc70=100 + locc70=1: {} 帧，能量 {:.6}",
+            probe.frames, probe.energy
+        );
+        assert!(
+            probe.is_audible(),
+            "set_cc 播种的区域在探针通路必须可发声: {probe:?}"
+        );
+        assert!(probe.energy > 0.0, "能量必须大于 0: {probe:?}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
