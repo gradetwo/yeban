@@ -264,9 +264,9 @@ fn unknown_style_is_style_not_found() {
     let available = result["error"]["data"]["availableStyles"]
         .as_array()
         .expect("availableStyles 数组");
-    // 改钉依据（鼓机第二批 T-FIX-1447）：出厂风格由 14 扩到 15（新增
-    // afro-house），FACTORY_SOURCES 在 drum_preset.rs 钉为 15 条。
-    assert_eq!(available.len(), 15);
+    // 改钉依据（鼓机第二批 T-FIX-1447 / T-FIX-1452）：出厂风格由 14 扩到
+    // 15（afro-house），再扩到 16（kpop）；FACTORY_SOURCES 在 drum_preset.rs 钉为 16 条。
+    assert_eq!(available.len(), 16);
 }
 
 #[test]

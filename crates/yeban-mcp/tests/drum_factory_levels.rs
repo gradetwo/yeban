@@ -78,7 +78,8 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
 fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
     let scratch = Scratch::new("levels");
     let (mut dispatcher, auth) = dispatcher();
-    // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBFS @ -6.0 bus）。
+    // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBFS @ -6.0 bus）；
+    // T-FIX-1452：kpop 入列（实测见交付回执）。
     let styles = [
         "trap",
         "drill",
@@ -89,6 +90,7 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "edm",
         "hiphop",
         "afro-house",
+        "kpop",
     ];
     for (index, style) in styles.iter().enumerate() {
         let project = scratch.join(&format!("{style}.yeban"));

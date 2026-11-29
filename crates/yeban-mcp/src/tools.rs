@@ -2871,7 +2871,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-DRUM-GENERATE",
         name: "yeban_generate_drum_pattern",
-        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 14 预置 (trap/drill/phonk/lofi/boombap/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)。回执带 `trackId` / `trackCreated` / `busTrackId` (带 bus 预置时) / `clipId` / `placementId`, 调用方无需按名字猜新建鼓轨",
+        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 16 预置 (trap/drill/phonk/lofi/boombap/afro-house/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop/kpop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)。回执带 `trackId` / `trackCreated` / `busTrackId` (带 bus 预置时) / `clipId` / `placementId`, 调用方无需按名字猜新建鼓轨",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -2883,7 +2883,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "style",
                 "string",
                 true,
-                "风格预置 id（出厂 14 个：trap/drill/phonk/lofi/boombap/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop）；不存在 ⇒ STYLE_NOT_FOUND",
+                "风格预置 id（出厂 16 个：trap/drill/phonk/lofi/boombap/afro-house/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop/kpop）；不存在 ⇒ STYLE_NOT_FOUND",
             ),
             param(
                 "trackId",
