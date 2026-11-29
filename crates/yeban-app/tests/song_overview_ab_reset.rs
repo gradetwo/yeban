@@ -16,69 +16,79 @@
 #![allow(unused)]
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use yeban_app::bridge::{ViewState, demo_project};
 use yeban_app::engine_host::EngineHost;
-use yeban_app::host::{self, ProductionLoop};
+use yeban_app::host;
 use yeban_app::song_overview;
 use yeban_app::ui::MainWindow;
 use yeban_app::undo::{UndoPort, UndoSession};
-use yeban_ui_test_port::Size;
-use yeban_ui_test_port::port::Permission;
-use yeban_ui_test_port::render::LivePort;
+use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 
 const NOW_MS: u64 = 1_700_000_000_000;
 
-/// 可重装配的活台句柄（持有 `_production` 让引擎消费端一直在）。
+fn drain_event_loop() {
+    slint::quit_event_loop().expect("无头平台必须提供事件循环 proxy（否则本判据不成立）");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+}
+
+/// 存 A 是异步任务（工作线程算、事件循环落状态）：排空事件循环直到状态条落定。
+fn wait_for_ab_status(ui: &MainWindow, needle: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        drain_event_loop();
+        let status = ui.get_song_overview_ab_status().to_string();
+        if status.contains(needle) {
+            return status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "等待 A/B 状态出现「{needle}」超时，实际: {status}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// 可重装配的活台句柄。
 type Rig = (
-    LivePort<MainWindow>,
+    MainWindow,
     Rc<RefCell<EngineHost>>,
     Rc<RefCell<ViewState>>,
     Rc<UndoPort>,
-    ProductionLoop,
 );
 
-/// 建一台真引擎 + 真活窗口 + 产品那一个 `wire_song_overview`，返回可重装配的句柄。
+/// 建真活窗口 + 产品那一个 `wire_song_overview`，返回可重装配的句柄。
 fn rig() -> Rig {
+    install_testing_backend_with_event_loop();
     let project = demo_project();
-    let production =
-        ProductionLoop::start_with_audio_source(&project, 0, None).expect("产品装配建引擎");
-    let engine = production.engine_handle();
-    engine.borrow_mut().stop();
     let view = ViewState::from_project(&project).expect("工程投影");
     let scene = yeban_app::scene::DemoScene::from_view(&view);
-    let size = Size::new(1280, 800);
-    let port = LivePort::new(size, Permission::Interactive, None, || {
-        host::build_main_window(&view, &scene)
-    })
-    .expect("主窗口");
+    let ui = host::build_main_window(&view, &scene).expect("主窗口");
+    let engine = Rc::new(RefCell::new(EngineHost::new()));
     let live_view = Rc::new(RefCell::new(view));
     let undo = Rc::new(UndoPort::new(
         UndoSession::open("<ab-reset>", "yeban-app", project.clone(), NOW_MS)
             .expect("打开撤销会话"),
     ));
     song_overview::wire_song_overview(
-        port.ui(),
+        &ui,
         Rc::clone(&engine),
         Rc::clone(&live_view),
         Some(Rc::clone(&undo)),
     );
-    (port, engine, live_view, undo, production)
+    (ui, engine, live_view, undo)
 }
 
 /// 真行为：存 A ⇒ 状态条写"A 已存"；换工程重装配 ⇒ 状态条清空且"对比"拒绝。
 #[test]
 fn capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
-    let (port, engine, live_view, undo, _production) = rig();
-    let ui = port.ui();
+    let (ui, engine, live_view, undo) = rig();
+    let ui = &ui;
 
     // ① 真 capture-a：状态条写入"A 已存 · N 小节"（不是手工 set 属性）。
     ui.invoke_song_overview_capture_a();
-    let stored = ui.get_song_overview_ab_status().to_string();
-    assert!(
-        stored.contains("A 已存"),
-        "存 A 后状态条应显示 A 已存，实际: {stored}"
-    );
+    let stored = wait_for_ab_status(ui, "A 已存");
 
     // ② 换工程重装配：main.rs 换工程会重跑 wire_callbacks → wire_song_overview，
     //    新 compare = AbCompare::default()。状态条必须跟着复位到空串。
