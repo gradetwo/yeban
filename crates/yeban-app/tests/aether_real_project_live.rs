@@ -431,8 +431,12 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         "可见小节数 {bar_count} 必须在 2..={} 内",
         view.bar_positions.len()
     );
+    // T-FIX-1442：小节边界来自拍号图，逐小节宽度可以不同（变拍号小节更窄）；
+    // 标尺 x 必须逐项等于 bar_ticks 的像素投影，⛔ 不再用 index × 统一小节宽外推。
+    let ticks_per_pixel = view.bar_ticks[1] / spacing as u64;
     for index in 0..bar_count {
-        let ruler_x = index as f32 * ui.get_bar_width_px();
+        let ruler_x = yeban_app::bridge::tick_to_px(view.bar_ticks[index], ticks_per_pixel)
+            .expect("tick_to_px") as f32;
         assert!(
             (ruler_x - view.bar_positions[index]).abs() < 1e-3,
             "第 {} 小节的标尺 x={ruler_x} 与投影 {} 不一致",
