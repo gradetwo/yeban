@@ -5986,6 +5986,46 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .categories
         .iter()
         .any(|category| category.as_str() == "instrument");
+    let instrument_status =
+        applies_instrument.then(|| preset::sample_status(&preset.instrument_sfz));
+    if let Some(status) = &instrument_status {
+        let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+        let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+        let parse_error = !status["parseError"].is_null();
+        // T-FIX-1154: 全缺失（声明 > 0 且 present = 0）或 SFZ 解析失败时，
+        // ⛔ 不得先建一个“可合并”的采样器绑定提案再只报 warning。那会让回执
+        // 看起来像套用成功，而这条轨永远不会发声。部分缺失仍走 warning 路径。
+        if instrument_status.is_some() && (parse_error || (declared > 0 && present == 0)) {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!(
+                    "预制 `{preset_id}` 的乐器样本不可用（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装样本包再重试",
+                    if parse_error {
+                        ", SFZ 解析失败"
+                    } else {
+                        ""
+                    }
+                ),
+                serde_json::json!({
+                    "reason": "presetSamplesMissing",
+                    "presetId": preset_id,
+                    "trackId": track_id.to_canonical_string(),
+                    "instrumentSfz": preset.instrument_sfz,
+                    "declaredSampleCount": status["declaredSampleCount"].clone(),
+                    "presentSampleCount": status["presentSampleCount"].clone(),
+                    "missingSampleCount": status["missingSampleCount"].clone(),
+                    "missingSampleExamples": status["missingSampleExamples"].clone(),
+                    "parseError": status["parseError"].clone(),
+                    "proposalCreated": false,
+                    "nextStep": {
+                        "action": "先安装该预制声明的样本包，再用 yeban_list_presets 复核 sampleStatus（present 必须大于 0）后重试 apply_preset",
+                        "tool": "yeban_list_presets",
+                        "arguments": {"kind": "system"}
+                    }
+                }),
+            ));
+        }
+    }
     let seed_load = if preset.cc.is_empty() {
         None
     } else if !applies_instrument {
@@ -6017,29 +6057,25 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 走既有顶层 `samplerWarnings[]`（与 T-FIX-48 的缺样本预检同一承载面）：
     // 与“成功但点名”的既有语义一致，预制的设备/路由/宏仍然可用；⛔ 不新造 warning
     // code、不改广播名册，也不让一次套用被样本部署状态卡死。
-    if applies_instrument {
-        let status = preset::sample_status(&preset.instrument_sfz);
-        if preset::requires_sample_pack(&status)
-            && let Plan::Propose {
-                sampler_warnings, ..
-            } = &mut drafted
-        {
-            let missing = status["missingSampleCount"].as_u64().unwrap_or(0);
-            sampler_warnings.push(embed_samples::MissingSample {
-                track_id: track_id.to_canonical_string(),
-                binding: preset.instrument_sfz.clone(),
-                sample: None,
-                reason: "sample_missing",
-                detail: format!(
-                    "preset `{preset_id}` 的乐器样本缺失: missingSampleCount = {missing}, \
+    if let Some(status) = &instrument_status
+        && preset::requires_sample_pack(status)
+        && let Plan::Propose {
+            sampler_warnings, ..
+        } = &mut drafted
+    {
+        let missing = status["missingSampleCount"].as_u64().unwrap_or(0);
+        sampler_warnings.push(embed_samples::MissingSample {
+            track_id: track_id.to_canonical_string(),
+            binding: preset.instrument_sfz.clone(),
+            sample: None,
+            reason: "sample_missing",
+            detail: format!(
+                "preset `{preset_id}` 的乐器样本缺失: missingSampleCount = {missing}, \
                          declaredSampleCount = {}, presentSampleCount = {}, sfz = {}; \
                          设备链/路由已套用，但这条轨当前不会发声。装好样本包后无需重套预制。",
-                    status["declaredSampleCount"],
-                    status["presentSampleCount"],
-                    preset.instrument_sfz,
-                ),
-            });
-        }
+                status["declaredSampleCount"], status["presentSampleCount"], preset.instrument_sfz,
+            ),
+        });
     }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
@@ -11267,6 +11303,9 @@ mod tests {
                 serde_json::json!({
                     "trackId": track.to_canonical_string(),
                     "presetId": "sys:salamander-grand:piano-warm-room",
+                    // 只验证规划臂存在；含 instrument 会因样本包未安装（全缺失）
+                    // 按 T-FIX-1154 响亮拒绝，正向绑定由 preset_tools 夹具覆盖。
+                    "categories": ["strip"],
                 }),
             ),
             (

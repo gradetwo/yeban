@@ -27,7 +27,6 @@ use yeban_model::EntityId;
 use yeban_model::samples::{demo_project, filled_project};
 
 const PIANO_PRESET: &str = "sys:salamander-grand:piano-warm-room";
-const CELLO_PRESET: &str = "sys:karoryfer-bigcat-cello:cello-warm-hall";
 const CELLO_SFZ_FRAGMENT: &str = "Bowed";
 const PIANO_SFZ_FRAGMENT: &str = "Salamander Grand Piano V3.sfz";
 
@@ -345,13 +344,13 @@ fn list_unknown_kind_is_rejected() {
     );
 }
 
-/// T-FIX-660：套用样本缺失的系统鼓组预制必须**成功但响亮** ——
-/// `warnings[]` 里带 `presetSamplesMissing`，报明缺多少；⛔ 不静默成功。
+/// T-FIX-1154：全缺失（declared > 0, present = 0）必须**拒绝并零提案**，
+/// 不能再“成功 + warning”地生成一条永远不发声的采样器绑定提案。
 #[test]
-fn apply_preset_with_missing_samples_warns_loudly() {
+fn apply_preset_with_all_samples_missing_is_rejected_without_proposal() {
     let mut dispatcher = dispatcher_with_project();
     let bass = track_id(&dispatcher, "Bass");
-    let data = call(
+    let result = call_any(
         &mut dispatcher,
         "yeban_apply_preset",
         serde_json::json!({
@@ -361,49 +360,172 @@ fn apply_preset_with_missing_samples_warns_loudly() {
             "autoMerge": true,
         }),
     );
-    assert_eq!(data["autoMerged"], true, "套用本身必须成功: {data}");
-    let sampler_warnings = data["samplerWarnings"]
-        .as_array()
-        .expect("samplerWarnings 是数组");
-    // 换绑时同一数组还会有逐样本 `MissingSample`（`sample` 非 null）；
-    // 这里只取“预制整体”那一条聚合告警（`sample=null` 且 detail 点名 preset）。
-    let missing: Vec<&Value> = sampler_warnings
-        .iter()
-        .filter(|warning| warning["sample"].is_null())
-        .filter(|warning| {
-            warning["detail"]
-                .as_str()
-                .is_some_and(|detail| detail.contains("preset `sys:karoryfer-big-rusty-drums"))
-        })
-        .collect();
+    assert_eq!(result["status"], "error", "全缺失必须拒绝: {result}");
     assert_eq!(
-        missing.len(),
-        1,
-        "缺样本的预制必须在套用回执里恰好点名一次: {sampler_warnings:?}"
+        result["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{result}"
     );
-    let detail = missing[0]["detail"].as_str().expect("detail 字符串");
+    let data = &result["error"]["data"];
+    assert_eq!(data["reason"], "presetSamplesMissing", "{data}");
+    assert_eq!(data["proposalCreated"], false, "{data}");
     assert!(
-        detail.contains("missingSampleCount"),
-        "告警必须报出缺失样本数: {detail}"
+        data["declaredSampleCount"].as_u64().is_some_and(|n| n > 0),
+        "{data}"
+    );
+    assert_eq!(data["presentSampleCount"], 0, "{data}");
+    assert!(
+        data["missingSampleCount"].as_u64().is_some_and(|n| n > 0),
+        "{data}"
+    );
+    let next = &data["nextStep"];
+    assert_eq!(next["tool"], "yeban_list_presets", "{data}");
+    assert_eq!(next["arguments"]["kind"], "system", "{data}");
+    assert!(
+        next["action"]
+            .as_str()
+            .is_some_and(|action| action.contains("样本包")),
+        "{data}"
     );
     assert!(
-        detail.contains("declaredSampleCount"),
-        "告警必须报出声明样本数: {detail}"
+        dispatcher.domain().open_proposals().is_empty(),
+        "拒绝前不得留下可合并提案"
     );
 }
 
-/// 应用预制：strip+effects 两类只落 2 件 `Preset:` 设备、不碰采样器；
-/// 全类应用后采样器绑上大提琴 SFZ；跳过的发送写进提案描述。
+/// 部分缺失：仍可套用（保留设备/路由价值），但回执必须响亮点名缺样本。
 #[test]
-fn apply_preset_sets_state_and_preset_devices() {
+fn apply_preset_with_partially_missing_samples_warns_loudly() {
+    let scratch = Scratch::new("partial");
+    let (_lock, bytes, id) = partial_sample_preset(&scratch);
     let mut dispatcher = dispatcher_with_project();
+    let entry = format!(
+        "presets/user/{}.json",
+        id.strip_prefix("user:").expect("user 标识")
+    );
+    dispatcher
+        .domain_mut()
+        .set_embedded_presets(&[(entry, bytes)])
+        .expect("注入部分缺失预制");
     let bass = track_id(&dispatcher, "Bass");
     let data = call(
         &mut dispatcher,
         "yeban_apply_preset",
         serde_json::json!({
             "trackId": bass,
-            "presetId": CELLO_PRESET,
+            "presetId": id,
+            "categories": ["instrument"],
+            "autoMerge": true,
+        }),
+    );
+    assert_eq!(data["autoMerged"], true, "部分缺失必须仍可套用: {data}");
+    let warnings = data["samplerWarnings"]
+        .as_array()
+        .expect("samplerWarnings 是数组");
+    let aggregate: Vec<&Value> = warnings
+        .iter()
+        .filter(|warning| warning["sample"].is_null())
+        .filter(|warning| {
+            warning["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.contains(&format!("preset `{id}`")))
+        })
+        .collect();
+    assert_eq!(aggregate.len(), 1, "部分缺失必须点名一次: {warnings:?}");
+    let detail = aggregate[0]["detail"].as_str().expect("detail");
+    assert!(detail.contains("missingSampleCount = 1"), "{detail}");
+    assert!(detail.contains("presentSampleCount = 1"), "{detail}");
+}
+
+/// 造一个“声明 2、存在 1、缺 1”的真 SFZ 与内嵌预制。
+/// 返回 `(env 锁, 预制字节, 预制 id)`；锁保证 `$HOME` 不被其它判据并发改。
+fn partial_sample_preset(
+    scratch: &Scratch,
+) -> (std::sync::MutexGuard<'static, ()>, Vec<u8>, String) {
+    let lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let dir = scratch.dir.join("partial-samples");
+    std::fs::create_dir_all(&dir).expect("建样本目录");
+    std::fs::write(dir.join("present.wav"), b"").expect("写存在样本");
+    let sfz = dir.join("partial.sfz");
+    std::fs::write(
+        &sfz,
+        "<region> sample=present.wav\n<region> sample=missing.wav\n",
+    )
+    .expect("写 SFZ");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("仓库根")
+        .join("assets/presets/guitar-warm-room.json");
+    let mut preset: Value =
+        serde_json::from_slice(&std::fs::read(source).expect("读工厂预制")).expect("预制 JSON");
+    let id = format!("user:{}", EntityId::new().to_canonical_string());
+    preset["id"] = Value::from(id.clone());
+    preset["name"] = Value::from("Partial Samples Fixture");
+    preset["instrument"] = Value::from("yeban-test");
+    preset["instrument_sfz"] = Value::from(sfz.display().to_string());
+    preset["draft"] = Value::Bool(false);
+    let bytes = serde_json::to_vec(&preset).expect("序列化预制");
+    (lock, bytes, id)
+}
+
+/// 造一份“至少一个样本存在”的真 SFZ 与 user 预制；用于验证 instrument
+/// 类别仍能正常绑定采样器（部分缺失只警告）。`sfz_name` 保留工厂路径片段。
+fn sample_present_preset(
+    scratch: &Scratch,
+    tag: &str,
+    factory_json: &str,
+    sfz_name: &str,
+) -> (Vec<u8>, String) {
+    let dir = scratch.dir.join(format!("present-samples-{tag}"));
+    std::fs::create_dir_all(&dir).expect("建样本目录");
+    std::fs::write(dir.join("present.wav"), b"").expect("写存在样本");
+    let sfz = dir.join(sfz_name);
+    std::fs::write(
+        &sfz,
+        "<region> sample=present.wav\n<region> sample=missing.wav\n",
+    )
+    .expect("写 SFZ");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("仓库根")
+        .join("assets/presets")
+        .join(factory_json);
+    let mut preset: Value =
+        serde_json::from_slice(&std::fs::read(source).expect("读工厂预制")).expect("预制 JSON");
+    let id = format!("user:{}", EntityId::new().to_canonical_string());
+    preset["id"] = Value::from(id.clone());
+    preset["name"] = Value::from(format!("Sample Fixture {tag}"));
+    preset["instrument"] = Value::from("yeban-test");
+    preset["instrument_sfz"] = Value::from(sfz.display().to_string());
+    preset["draft"] = Value::Bool(false);
+    let bytes = serde_json::to_vec(&preset).expect("序列化预制");
+    (bytes, id)
+}
+
+/// 应用预制：strip+effects 两类只落 2 件 `Preset:` 设备、不碰采样器；
+/// 全类应用后采样器绑上大提琴 SFZ；跳过的发送写进提案描述。
+#[test]
+fn apply_preset_sets_state_and_preset_devices() {
+    let scratch = Scratch::new("cello-fixture");
+    let (bytes, cello_fixture) =
+        sample_present_preset(&scratch, "cello", "cello-warm-hall.json", "Bowed.sfz");
+    let mut dispatcher = dispatcher_with_project();
+    let entry = format!(
+        "presets/user/{}.json",
+        cello_fixture.strip_prefix("user:").expect("user id")
+    );
+    dispatcher
+        .domain_mut()
+        .set_embedded_presets(&[(entry, bytes)])
+        .expect("注入可发声的大提琴夹具");
+    let bass = track_id(&dispatcher, "Bass");
+    let data = call(
+        &mut dispatcher,
+        "yeban_apply_preset",
+        serde_json::json!({
+            "trackId": bass,
+            "presetId": cello_fixture.clone(),
             "categories": ["strip", "effects"],
             "autoMerge": true,
         }),
@@ -421,7 +543,7 @@ fn apply_preset_sets_state_and_preset_devices() {
             .preset
             .as_ref()
             .map(|state| state.preset_id.as_deref()),
-        Some(Some(CELLO_PRESET)),
+        Some(Some(cello_fixture.as_str())),
         "轨须记下当前预制"
     );
     assert_eq!(
@@ -444,7 +566,7 @@ fn apply_preset_sets_state_and_preset_devices() {
         "yeban_apply_preset",
         serde_json::json!({
             "trackId": bass,
-            "presetId": CELLO_PRESET,
+            "presetId": cello_fixture.clone(),
             "autoMerge": true,
         }),
     );
@@ -546,14 +668,29 @@ fn apply_unknown_preset_fails_loudly() {
 /// 旁通：恢复 `previous` 快照（设备清零、**乐器一并回** —— T-FIX-409）；取消旁通：预制设备与乐器回来。
 #[test]
 fn bypass_restores_snapshot_and_reapply_restores_preset() {
+    let scratch = Scratch::new("cello-bypass");
+    let (bytes, cello_fixture) = sample_present_preset(
+        &scratch,
+        "cello-bypass",
+        "cello-warm-hall.json",
+        "Bowed.sfz",
+    );
     let mut dispatcher = dispatcher_with_project();
+    let entry = format!(
+        "presets/user/{}.json",
+        cello_fixture.strip_prefix("user:").expect("user id")
+    );
+    dispatcher
+        .domain_mut()
+        .set_embedded_presets(&[(entry, bytes)])
+        .expect("注入可发声的大提琴夹具");
     let bass = track_id(&dispatcher, "Bass");
     let _ = call(
         &mut dispatcher,
         "yeban_apply_preset",
         serde_json::json!({
             "trackId": bass,
-            "presetId": CELLO_PRESET,
+            "presetId": cello_fixture.clone(),
             "autoMerge": true,
         }),
     );
@@ -757,6 +894,20 @@ fn bypass_restores_the_sampler_binding_too() {
         )
         .expect("注入演示工程");
 
+    let (sample_bytes, piano_fixture) = sample_present_preset(
+        &scratch,
+        "piano",
+        "piano-warm-room.json",
+        PIANO_SFZ_FRAGMENT,
+    );
+    let entry = format!(
+        "presets/user/{}.json",
+        piano_fixture.strip_prefix("user:").expect("user id")
+    );
+    dispatcher
+        .domain_mut()
+        .set_embedded_presets(&[(entry, sample_bytes)])
+        .expect("注入可发声的钢琴夹具");
     let track = track_id(&dispatcher, "鼓");
     let before = track_snapshot(&dispatcher, "鼓");
     assert!(
@@ -769,7 +920,7 @@ fn bypass_restores_the_sampler_binding_too() {
     let applied = call(
         &mut dispatcher,
         "yeban_apply_preset",
-        serde_json::json!({"trackId": track, "presetId": PIANO_PRESET, "autoMerge": true}),
+        serde_json::json!({"trackId": track, "presetId": piano_fixture.clone(), "autoMerge": true}),
     );
     assert_eq!(applied["autoMerged"], true, "{applied}");
     let after_apply = track_snapshot(&dispatcher, "鼓");
@@ -1022,6 +1173,7 @@ fn save_project_receipt_reports_embedded_presets() {
         serde_json::json!({
             "trackId": bass,
             "presetId": user_id,
+            "categories": ["strip"],
             "autoMerge": true,
         }),
     );
