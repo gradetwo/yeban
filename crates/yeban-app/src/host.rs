@@ -33718,7 +33718,7 @@ mod pencil_op_tests {
             .clips
             .get(&audio_placement)
             .expect("音频摆放")
-            .clone();
+            .to_owned();
         second.id = yeban_model::EntityId::new();
         second.start_tick = second.start_tick.saturating_add(100);
         let second_ulid = second.id.to_canonical_string();
@@ -33727,7 +33727,7 @@ mod pencil_op_tests {
             .get_mut(&audio_track)
             .expect("音频轨")
             .clips
-            .insert(second.id, second.clone());
+            .insert(second.id, second);
         let selected = vec![audio_ulid, second_ulid];
 
         // ① 多选裁剪 +10 tick：两条各一条 op，整批可逆。
