@@ -1052,12 +1052,24 @@ fn clip_duration_ops_for_is_the_only_set_clip_placement_duration_construction_si
     // ⭐ 管理侧复验修正（T-FIX-908）：`let Op::… {` 是解构模式不是构造点，须排除；
     // 真构造点现为两处——`clip_duration_ops_for`（缩放手势）与自动卷帘插音的
     // 摆放延长（`AutoRollNoteInsert`），后者与缩放手势无关、不得被本钉误伤。
+    // `matches!(op, Op::… { .. })` 里的模式也不是构造点（host.rs 自带判据的
+    // 模式匹配），与 `let Op::…` 解构同类排除。
+    let pattern_sites = host_source
+        .match_indices("Op::SetClipPlacementDuration {")
+        .filter(|(index, _)| {
+            let window = &host_source[index.saturating_sub(400)..*index];
+            window
+                .rfind("matches!(")
+                .is_some_and(|matches_at| !window[matches_at..].contains(';'))
+        })
+        .count();
     let construction_sites = host_source
         .match_indices("Op::SetClipPlacementDuration {")
         .count()
         - host_source
             .match_indices("let Op::SetClipPlacementDuration {")
-            .count();
+            .count()
+        - pattern_sites;
     assert_eq!(
         construction_sites, 2,
         "`host.rs` 里 `Op::SetClipPlacementDuration` 的构造点必须**恰好两处**（缩放手势 ＋ 自动卷帘延长，实测 {construction_sites}）"

@@ -207,9 +207,8 @@ impl Scratch {
             .into_iter()
             .filter(|(hash, _)| project.assets.contains_key(hash))
             .collect();
-        let bytes =
-            yeban_model::container::write_project_container(project, &history, &assets)
-                .expect("写真容器");
+        let bytes = yeban_model::container::write_project_container(project, &history, &assets)
+            .expect("写真容器");
         let path = self.join(name);
         fs::write(&path, bytes).expect("写夹具工程");
         path

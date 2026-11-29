@@ -31701,8 +31701,8 @@ fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &st
     };
     let delta_ticks = (new_start_tick as i64).saturating_sub(old_start_tick as i64);
     // 先算 (原轨，目标轨，摆放，旧起点，新起点) 五元组，再**一处**构造 op
-    // （`MoveClipPlacement` / `MoveClipPlacementToTrack` 在全 app 各只有一个构造点
-    // —— 单条是退化情形，不是第二处）。
+    // （组拖动的构造点；`MoveClipPlacement` 另一处具名构造点是多选平移
+    // `clip_move_ops_for_many`，单条拖动是本处的退化情形，不是第三处）。
     let track_count = read_strings(&ui.get_track_ids()).len();
     // ⭐ T-FIX-490：组拖动**先算整组可行位移，再一次统一应用**。
     //

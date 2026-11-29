@@ -434,7 +434,7 @@ fn export_stems_guard_rejects_the_real_project_file_path() {
         .expect_err("输出等于真实工程文件时必须被 guard 拒绝");
     let text = format!("{error}");
     assert!(
-        text.contains("输出路径不能是工程文件本身"),
+        text.contains("受保护目标") && text.contains("activeProject"),
         "必须点明工程文件护栏: {text}"
     );
     assert!(!project_path.exists(), "不能把工程文件写成输出");

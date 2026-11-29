@@ -597,8 +597,9 @@ fn duplicate_clip_placement_ops_for_duplicates_one_clip() {
     assert!(entry.name.ends_with(" (Copy)"), "复制件名称带后缀");
 }
 
-/// ⑫ 纪律：`RemoveClipPlacement` / `SetClipPlacementMuted` /
-///    `MoveClipPlacement` 在 host.rs 里各只有一个构造点。
+/// ⑫ 纪律：`RemoveClipPlacement` / `SetClipPlacementMuted` 在 host.rs 里
+///    各只有一个构造点；`MoveClipPlacement` 有两处具名构造点（多选平移
+///    `clip_move_ops_for_many` 与组拖动落点），不许再长出第三处。
 #[test]
 fn op_construction_sites_stay_single() {
     let source = include_str!("../src/host.rs");
@@ -607,7 +608,10 @@ fn op_construction_sites_stay_single() {
     let move_sites = source.matches("Op::MoveClipPlacement {").count();
     assert_eq!(remove_sites, 1, "RemoveClipPlacement 必须只有一个构造点");
     assert_eq!(mute_sites, 1, "SetClipPlacementMuted 必须只有一个构造点");
-    assert_eq!(move_sites, 1, "MoveClipPlacement 必须只有一个构造点");
+    assert_eq!(
+        move_sites, 2,
+        "MoveClipPlacement 必须恰好两处具名构造点（多选平移＋组拖动）"
+    );
 }
 
 /// ⑬ 纪律：删除/静音/分割/复制/粘贴/拖拽臂都经由统一的选中集合读取点。
