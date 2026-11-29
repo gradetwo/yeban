@@ -627,6 +627,56 @@ export component Transport inherits Rectangle {
         }
     }
 
+    // ⭐ T-FIX-555：窄窗（<1120px）重复入口 —— 与上面那枚**同一落点**
+    // `root.toggle-metronome()`、`同一个状态读数 root.metronome-on`，只是把按钮位
+    // 挪到窄档仍然空着的 x = width − 348（徽章与宽档按钮都不画，视图组在 −304）。
+    // 状态第二通道（外框 + 指示灯）与宽档逐字同口径，不是另一份写者。
+    Rectangle {
+        visible: root.width < 1120px;
+        x: root.width - 348px;
+        y: Tokens.space-4;
+        width: 32px;
+        height: 32px;
+        background: (narrow_metronome_area.pressed || narrow_metronome_area.has-hover) ? Tokens.bg-raised : Tokens.bg-panel-alt;
+        border-radius: Tokens.radius-md;
+        border-width: root.metronome-on ? 1px : 0px;
+        border-color: Tokens.playing;
+        accessible-role: button;
+        accessible-id: "transport-metronome-narrow-button";
+        accessible-label: @tr("节拍器 (Cmd/Ctrl + Alt + N)");
+        accessible-checkable: true;
+        accessible-checked: root.metronome-on;
+        accessible-action-default => { root.toggle-metronome(); }
+
+        UiText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "♩";
+            color: root.metronome-on ? Tokens.playing : Tokens.ink-2;
+            font-size: Tokens.font-size-lg;
+            horizontal-alignment: center;
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - 7px;
+            width: 5px;
+            height: 5px;
+            border-radius: self.width / 2;
+            background: Tokens.playing;
+            visible: root.metronome-on;
+        }
+
+        narrow_metronome_area := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.toggle-metronome(); }
+        }
+    }
+
     // ------------------------------------------------- 视图切换 [UI-GRID-002]
     Rectangle {
         x: root.width - 304px;
