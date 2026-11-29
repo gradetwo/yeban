@@ -74,6 +74,11 @@ use yeban_ui_test_port::{PointerButton, Size, UiTestPort as _};
 /// 会话打开时刻（与 `tests/export_menu_repro_167.rs` 同一个夹具常量）。
 const NOW_MS: u64 = 1_700_000_000_000;
 
+/// WAV 导出在途标志是进程级全局量（产品单窗口语义）：本文件两个真导出判据
+/// 并行跑会互相把对方的导出拒成 `export-in-progress`。串行化这两个判据，
+/// 判据语义不变（被测的是导出本身，不是并发拒绝）。
+static EXPORT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 type Port = LivePort<yeban_app::ui::MainWindow>;
 
 fn build() -> live::LiveUi {
@@ -451,6 +456,9 @@ fn dialog_hidden_until_opened_and_path_survives_reopen() {
 
 #[test]
 fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
+    let _export_guard = EXPORT_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = Scratch::new();
     let out_ok = scratch.join("ok.wav");
     let out_lim = scratch.join("limited.wav");
@@ -528,6 +536,9 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
 
 #[test]
 fn typing_into_the_path_field_moves_the_export_target() {
+    let _export_guard = EXPORT_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = Scratch::new();
     let target = scratch.join("typed-target.wav");
     let mut live = build();

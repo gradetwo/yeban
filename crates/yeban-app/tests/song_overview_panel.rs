@@ -69,6 +69,7 @@
 #![allow(unused)]
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use slint::Model as _;
 use yeban_app::bridge::{ViewState, demo_project};
@@ -81,6 +82,7 @@ use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_dsp::song_overview::{NO_ENVELOPE, NO_LOUDNESS_READING_LUFS, analyze_song_overview};
 use yeban_engine::ring::TransportCommand;
 use yeban_model::song_overview::score_input_from_project;
+use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 use yeban_ui_test_port::render::{LivePort, write_artifact};
 use yeban_ui_test_port::{
     KeyCode, Permission, PointerButton, Rect, Rgb8Image, Size, UiTestPort as _,
@@ -1229,13 +1231,18 @@ fn phase2_visual_acceptance_1x_and_3x() {
 // ---------------------------------------------------------------------------
 
 /// 一台带活工程的 A/B 测试台：真引擎 + 主窗口 + 产品接线（含撤销端口）。
+///
+/// 捕获 A/B 是异步任务（工作线程算、事件循环落状态），所以这台必须装带
+/// 事件循环的测试后端并排空事件循环；Tier-1 `LivePort` 没有事件循环
+/// proxy，完成回调会静默丢失（状态永远停在「计算中…」）。
 #[allow(clippy::type_complexity)]
 fn ab_rig_with_project() -> (
     ProductionLoop,
-    LivePort<MainWindow>,
+    MainWindow,
     Rc<RefCell<song_overview::SongOverviewLive>>,
     Rc<UndoPort>,
 ) {
+    install_testing_backend_with_event_loop();
     let project = demo_project();
     let production =
         ProductionLoop::start_with_audio_source(&project, 0, None).expect("产品装配建引擎");
@@ -1243,42 +1250,58 @@ fn ab_rig_with_project() -> (
     engine.borrow_mut().stop();
     let view = ViewState::from_project(&project).expect("演示工程必须能投影");
     let scene = DemoScene::from_view(&view);
-    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
-        host::build_main_window(&view, &scene)
-    })
-    .expect("Tier-1 平台 + 主窗口");
+    let ui = host::build_main_window(&view, &scene).expect("主窗口");
     let live_view = Rc::new(RefCell::new(view));
     let undo = Rc::new(UndoPort::new(
         UndoSession::open("<song-overview>", "yeban-app", project.clone(), NOW_MS).expect("打开"),
     ));
     let state = song_overview::wire_song_overview(
-        port.ui(),
+        &ui,
         Rc::clone(&engine),
         Rc::clone(&live_view),
         Some(Rc::clone(&undo)),
     );
-    port.refresh_tree(None).expect("重抓控件树");
-    (production, port, state, undo)
+    (production, ui, state, undo)
 }
 
-fn ab_status(port: &LivePort<MainWindow>) -> String {
-    port.ui().get_song_overview_ab_status().to_string()
+fn ab_status(ui: &MainWindow) -> String {
+    ui.get_song_overview_ab_status().to_string()
+}
+
+fn drain_event_loop() {
+    slint::quit_event_loop().expect("无头平台必须提供事件循环 proxy（否则本判据不成立）");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+}
+
+/// 存 A/B 是异步任务：排空事件循环直到状态条落定。
+fn wait_for_ab_status(ui: &MainWindow, needle: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        drain_event_loop();
+        let status = ab_status(ui);
+        if status.contains(needle) {
+            return status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "等待 A/B 状态出现「{needle}」超时，实际: {status}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// ① 只存 A 后点对比：状态必须响亮提示“先存 A 与 B”，且快照/工程都不被改动。
 #[test]
 fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing() {
-    let (_production, mut port, state, undo) = ab_rig_with_project();
+    let (_production, ui, state, undo) = ab_rig_with_project();
     let before = serde_json::to_string(&undo.project()).expect("序列化工程");
 
-    port.ui().invoke_song_overview_capture_a();
-    port.refresh_tree(None).expect("重抓树");
-    let a_status = ab_status(&port);
+    ui.invoke_song_overview_capture_a();
+    let a_status = wait_for_ab_status(&ui, "A 已存");
     assert!(a_status.contains("A 已存"), "存 A 必须有回执: {a_status}");
 
-    port.ui().invoke_song_overview_compare_ab();
-    port.refresh_tree(None).expect("重抓树");
-    let status = ab_status(&port);
+    ui.invoke_song_overview_compare_ab();
+    let status = ab_status(&ui);
     assert!(
         status.contains("先存 A 与 B"),
         "只存一侧对比必须响亮提示补齐两侧: {status}"
@@ -1300,13 +1323,12 @@ fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing()
 ///    （即与 `get_song_overview` 同一 provider 的口径，不是 UI 垫条后的小节数）。
 #[test]
 fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
-    let (_production, mut port, state, _undo) = ab_rig_with_project();
+    let (_production, ui, state, _undo) = ab_rig_with_project();
 
-    port.ui().invoke_song_overview_capture_a();
-    port.refresh_tree(None).expect("重抓树");
-    port.ui().invoke_song_overview_capture_b();
-    port.refresh_tree(None).expect("重抓树");
-    let captured = ab_status(&port);
+    ui.invoke_song_overview_capture_a();
+    let _ = wait_for_ab_status(&ui, "A 已存");
+    ui.invoke_song_overview_capture_b();
+    let captured = wait_for_ab_status(&ui, "B 已存");
     assert!(captured.contains("B 已存"), "存 B 必须有回执: {captured}");
 
     let state_borrow = state.borrow();
@@ -1324,9 +1346,8 @@ fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
     drop(core);
     drop(state_borrow);
 
-    port.ui().invoke_song_overview_compare_ab();
-    port.refresh_tree(None).expect("重抓树");
-    let status = ab_status(&port);
+    ui.invoke_song_overview_compare_ab();
+    let status = ab_status(&ui);
     assert!(
         status.starts_with("A→B"),
         "成功对比必须有 A→B 摘要: {status}"
@@ -1361,7 +1382,7 @@ fn tfix585_capture_without_a_project_is_a_loud_no_project_status() {
 
     port.ui().invoke_song_overview_capture_a();
     port.refresh_tree(None).expect("重抓树");
-    let status = ab_status(&port);
+    let status = ab_status(port.ui());
     assert!(
         status.contains("没有打开的工程"),
         "无工程捕获必须响亮拒绝: {status}"
