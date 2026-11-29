@@ -21088,6 +21088,27 @@ fn wire_sound_library_dialog_inner(
             };
             // T-FIX-434：关面板即作废在飞扫描；重开由打开回调重新起代号。
             state.cancel_installed();
+            // ⭐ T-FIX-1045：体检在飞时关面板，必须先置取消标志 —— 否则工作线程
+            // 继续改文件、写记录，而取消钮随面板一起消失，用户没有任何入口可停。
+            // ⛔ 不杀线程、不在写盘中途打断：与行内「取消检查」同一口径，只置标志，
+            // 工作线程在下一个检查点停下并以 cancelled 结局交回（状态仍是 Needed）。
+            if state.request_doctor_cancel() {
+                let receipt = module_receipt(
+                    "sound-library",
+                    &[
+                        "outcome=cancelled".to_owned(),
+                        "sfz-doctor=cancel-on-panel-close".to_owned(),
+                    ],
+                );
+                apply_module_receipt(&ui, &receipt, true);
+                ui.set_sound_library_status(
+                    DoctorRunStatus::Cancelling
+                        .text_in("", current_language())
+                        .into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+                ui.set_sound_doctor_checking_id("".into());
+            }
             let was_open = ui.get_sound_library_open();
             ui.set_sound_library_open(false);
             if was_open {

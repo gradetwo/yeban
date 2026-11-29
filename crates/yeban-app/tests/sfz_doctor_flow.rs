@@ -443,3 +443,61 @@ fn corrupt_library_is_still_repairable() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+/// ⭐ T-FIX-1045：关音源管理面板时，在飞的 SFZ Doctor 体检必须被取消并留常驻回执。
+///
+/// 只做源码级接线判据（宿主状态槽是私有的，判据不假装能直接驱动那个线程）：
+/// 从 `on_close_sound_library` 处理器正文里取证据 —— 必须置取消标志、写常驻回执、
+/// 清「正在检查的行 id」；删掉任一项后同一个检查当场红。
+#[test]
+fn closing_the_sound_library_panel_cancels_an_in_flight_doctor() {
+    let start = HOST
+        .find("ui.on_close_sound_library(move || {")
+        .expect("host 必须有关闭音源管理面板的回调");
+    let tail = &HOST[start..];
+    let end = tail.find("\n        });").expect("关闭回调必须有结束行");
+    let handler = &tail[..end];
+
+    for needle in [
+        "state.cancel_installed()",
+        "state.request_doctor_cancel()",
+        "module_receipt(",
+        "\"sfz-doctor=cancel-on-panel-close\"",
+        "apply_module_receipt(",
+        "DoctorRunStatus::Cancelling",
+        "ui.set_sound_doctor_checking_id(\"\".into())",
+    ] {
+        assert!(
+            handler.contains(needle),
+            "关闭面板的处理器缺少 {needle}（体检会在后台继续写记录且无取消入口）"
+        );
+    }
+
+    // 红对照：把取消标志那一行抹掉后，同一套检查必须点名缺口。
+    let mutated = handler.replacen(
+        "if state.request_doctor_cancel() {",
+        "if false { // MUTATED-AWAY",
+        1,
+    );
+    assert!(
+        !mutated.contains("state.request_doctor_cancel()"),
+        "变异必须真的去掉取消调用（红对照成立）"
+    );
+    // 同一套必须针现在应当至少缺一项 —— 即判据会当场红。
+    let missing: Vec<_> = [
+        "state.cancel_installed()",
+        "state.request_doctor_cancel()",
+        "module_receipt(",
+        "\"sfz-doctor=cancel-on-panel-close\"",
+        "apply_module_receipt(",
+        "DoctorRunStatus::Cancelling",
+        "ui.set_sound_doctor_checking_id(\"\".into())",
+    ]
+    .into_iter()
+    .filter(|needle| !mutated.contains(needle))
+    .collect();
+    assert!(
+        missing.contains(&"state.request_doctor_cancel()"),
+        "变异后判据必须红在取消调用上，实际缺 {missing:?}"
+    );
+}
