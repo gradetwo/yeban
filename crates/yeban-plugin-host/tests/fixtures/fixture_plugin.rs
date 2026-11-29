@@ -479,7 +479,7 @@ unsafe extern "system" fn query_component(
         unsafe { add_ref(this) };
         unsafe { *out = view as *mut c_void };
         RESULT_OK
-    } else if want == IMIDI_MAPPING_IID && !inner.no_midi_mapping {
+    } else if want == IMIDI_MAPPING_IID && inner.combined && !inner.no_midi_mapping {
         let view = Box::into_raw(Box::new(MidiMappingView {
             vtbl: &MIDI_MAPPING_VTBL,
             inner: inner_of(this),
@@ -553,9 +553,20 @@ unsafe extern "system" fn query_controller(
     out: *mut *mut c_void,
 ) -> i32 {
     let want = unsafe { *iid };
+    let inner = unsafe { &*inner_of(this) };
     if want == FUNKNOWN_IID || want == IEDIT_CONTROLLER_IID {
         unsafe { add_ref(this) };
         unsafe { *out = this };
+        RESULT_OK
+    } else if want == IMIDI_MAPPING_IID && !inner.no_midi_mapping {
+        // 分离式控制器按 SDK 口径实现 IMidiMapping；返回独立的映射视图，
+        // 让宿主必须从 controller 查询才拿得到。`TestNoMidiMap` 关闭此分支。
+        let view = Box::into_raw(Box::new(MidiMappingView {
+            vtbl: &MIDI_MAPPING_VTBL,
+            inner: inner_of(this),
+        }));
+        unsafe { add_ref(this) };
+        unsafe { *out = view as *mut c_void };
         RESULT_OK
     } else {
         RESULT_NO_INTERFACE

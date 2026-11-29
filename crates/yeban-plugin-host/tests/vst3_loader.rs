@@ -706,6 +706,33 @@ fn pitch_bend_reaches_instrument_via_parameter_channel() {
 }
 
 #[test]
+fn pitch_bend_reaches_separate_controller_via_controller_midi_mapping() {
+    let dir = test_dir();
+    let plugin = compile_fixture(&dir);
+    let mut instance =
+        Host::load(plugin.to_str().unwrap(), Some("TestSineSeparate")).expect("分离式夹具应能加载");
+    instance.activate(48_000.0, 4096).expect("激活");
+    // 分离式控制器的 IMidiMapping 只在 controller 上，宿主必须从 controller 取；
+    // 仍问 component 时会拿不到映射，弯音被跳过，F0 停在 440 Hz。
+    let events = vec![note_on(0, 69, 0.9, 0), pitch_bend(0, 0, 1.0)];
+    let mut out_l = vec![0.0_f32; 4096];
+    let mut out_r = vec![0.0_f32; 4096];
+    instance
+        .process(&events, 4096, &mut out_l, &mut out_r)
+        .expect("分离式弯音渲染");
+    assert!(
+        out_l.iter().any(|sample| sample.abs() > 0.01),
+        "分离式弯音渲染须非静音"
+    );
+    let f0 = estimate_f0_zero_crossing(&out_l[256..], 48_000.0);
+    eprintln!("分离式控制器弯音 1.0 时 F0 估计: {f0:.1} Hz（期望 ≈493.88 Hz）");
+    assert!(
+        (470.0..520.0).contains(&f0),
+        "分离式控制器满上弯音的 F0 应 ≈493.88 Hz，实为 {f0:.1} Hz"
+    );
+}
+
+#[test]
 fn pitch_bend_center_returns_to_440() {
     let dir = test_dir();
     let plugin = compile_fixture(&dir);

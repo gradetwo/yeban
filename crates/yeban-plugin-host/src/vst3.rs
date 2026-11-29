@@ -62,10 +62,12 @@ use std::ptr;
 use crate::dylib::Library;
 use crate::error::HostError;
 use crate::types::{
-    FUNKNOWN_IID, IAUDIO_PROCESSOR_IID, ICOMPONENT_IID, ICONNECTIONPOINT_IID, IEDIT_CONTROLLER_IID,
-    IMIDI_MAPPING_IID, MidiEvent, MidiEventKind, ParamInfo, PluginClass, PluginInstance,
-    PluginKind, PluginState, RESULT_FALSE, RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE,
-    RESULT_NOT_IMPLEMENTED, RESULT_OK, RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid,
+    FUNKNOWN_IID, IAUDIO_PROCESSOR_IID, IBSTREAM_IID, ICOMPONENT_HANDLER_IID, ICOMPONENT_IID,
+    ICONNECTIONPOINT_IID, IEDIT_CONTROLLER_IID, IEVENT_LIST_IID, IHOST_APPLICATION_IID,
+    IMIDI_MAPPING_IID, IPARAM_VALUE_QUEUE_IID, IPARAMETER_CHANGES_IID, MidiEvent, MidiEventKind,
+    ParamInfo, PluginClass, PluginInstance, PluginKind, PluginState, RESULT_FALSE,
+    RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED, RESULT_OK,
+    RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid,
 };
 
 // ---------------------------------------------------------------------------
@@ -589,17 +591,24 @@ impl HostApplicationObj {
     }
 }
 
-unsafe extern "system" fn host_app_query(
+/// 宿主对象的 `queryInterface` 公共实现：每个宿主对象必须同时应答
+/// `FUnknown` 与它自己的主接口 IID，其余 IID 一律 `kNoInterface`。
+///
+/// SDK 的宿主对象（`IHostApplication`／`IComponentHandler`／`IEventList`／
+/// `IParamValueQueue`／`IParameterChanges`／`IBStream`）各自有独立主接口 IID；
+/// 只答 `FUnknown` 会让按标准流程先 `queryInterface` 的插件误判宿主对象类型。
+unsafe fn host_object_query(
     this: *mut c_void,
     iid: *const Tuid,
     out: *mut *mut c_void,
+    main_iid: Tuid,
 ) -> i32 {
     if this.is_null() || iid.is_null() || out.is_null() {
         return RESULT_INVALID_ARGUMENT;
     }
     // SAFETY: `iid` 非空且由插件按 COM 约定提供；只读 IID 做比较。
     let iid = unsafe { *iid };
-    if iid == FUNKNOWN_IID {
+    if iid == FUNKNOWN_IID || iid == main_iid {
         // SAFETY: `out` 非空，是插件提供的写槽。
         unsafe { *out = this };
         RESULT_OK
@@ -608,6 +617,60 @@ unsafe extern "system" fn host_app_query(
         unsafe { *out = ptr::null_mut() };
         RESULT_NO_INTERFACE
     }
+}
+
+unsafe extern "system" fn host_app_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `HostApplicationObj`。
+    unsafe { host_object_query(this, iid, out, IHOST_APPLICATION_IID) }
+}
+
+unsafe extern "system" fn component_handler_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `ComponentHandlerObj`。
+    unsafe { host_object_query(this, iid, out, ICOMPONENT_HANDLER_IID) }
+}
+
+unsafe extern "system" fn event_list_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `HostEventList`。
+    unsafe { host_object_query(this, iid, out, IEVENT_LIST_IID) }
+}
+
+unsafe extern "system" fn param_queue_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `HostParamValueQueue`。
+    unsafe { host_object_query(this, iid, out, IPARAM_VALUE_QUEUE_IID) }
+}
+
+unsafe extern "system" fn parameter_changes_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `HostParameterChanges`。
+    unsafe { host_object_query(this, iid, out, IPARAMETER_CHANGES_IID) }
+}
+
+unsafe extern "system" fn stream_query(
+    this: *mut c_void,
+    iid: *const Tuid,
+    out: *mut *mut c_void,
+) -> i32 {
+    // SAFETY: 参数原样转交公共实现；`this` 是 `MemoryStream`。
+    unsafe { host_object_query(this, iid, out, IBSTREAM_IID) }
 }
 
 /// 宿主对象的引用计数：空操作（`Box` 拥有所有权，插件的 `release` 不删对象）。
@@ -652,7 +715,7 @@ impl ComponentHandlerObj {
     fn new() -> Box<Self> {
         static VTBL: ComponentHandlerVtbl = ComponentHandlerVtbl {
             base: FUnknownVtbl {
-                query_interface: host_app_query,
+                query_interface: component_handler_query,
                 add_ref: host_noop_ref,
                 release: host_noop_ref,
             },
@@ -691,7 +754,7 @@ impl HostEventList {
     fn new(events: &[Event]) -> Self {
         static VTBL: EventListVtbl = EventListVtbl {
             base: FUnknownVtbl {
-                query_interface: host_app_query,
+                query_interface: event_list_query,
                 add_ref: host_noop_ref,
                 release: host_noop_ref,
             },
@@ -758,7 +821,7 @@ impl HostParamValueQueue {
     fn new(param_id: u32, points: &[ParamPoint]) -> Self {
         static VTBL: ParamValueQueueVtbl = ParamValueQueueVtbl {
             base: FUnknownVtbl {
-                query_interface: host_app_query,
+                query_interface: param_queue_query,
                 add_ref: host_noop_ref,
                 release: host_noop_ref,
             },
@@ -838,7 +901,7 @@ impl HostParameterChanges {
     fn new(queues: &[HostParamValueQueue]) -> Self {
         static VTBL: ParameterChangesVtbl = ParameterChangesVtbl {
             base: FUnknownVtbl {
-                query_interface: host_app_query,
+                query_interface: parameter_changes_query,
                 add_ref: host_noop_ref,
                 release: host_noop_ref,
             },
@@ -954,7 +1017,7 @@ impl MemoryStream {
     fn capture() -> Self {
         static VTBL: BStreamVtbl = BStreamVtbl {
             base: FUnknownVtbl {
-                query_interface: host_app_query,
+                query_interface: stream_query,
                 add_ref: host_noop_ref,
                 release: host_noop_ref,
             },
@@ -1507,9 +1570,13 @@ impl Vst3Instance {
                 let _ = unsafe { (ctrl_vtbl.set_component_handler)(ctrl, handler_ptr) };
             }
             // `IMidiMapping` 查询（弯音参数 id 的映射源，见 `midi_param_id`）：
-            // 在组件上问（SDK 口径：映射由组件实现）；问不到即 `None`，
-            // 弯音事件届时跳过（记日志，不崩溃），不拦 `open`。
-            midi_mapping = Vst3Module::query_interface(component, &IMIDI_MAPPING_IID).ok();
+            // SDK 口径是控制器实现（分离式控制器尤其如此）；先问 controller，
+            // 分离式/组合式都覆盖。控制器未实现时再回退组件（兼容少数把映射
+            // 挂在组件上的插件）；两处都没有即 `None`，弯音事件届时跳过
+            // （记日志，不崩溃），不拦 `open`。
+            midi_mapping = controller
+                .and_then(|ctrl| Vst3Module::query_interface(ctrl, &IMIDI_MAPPING_IID).ok())
+                .or_else(|| Vst3Module::query_interface(component, &IMIDI_MAPPING_IID).ok());
             // 双向连接（事件投递前提，见模块文档）：组件连接点接控制器连接点，
             // 控制器连接点接回组件连接点；任一查询失败即跳过，不拦 `open`。
             // 组合式控制器（与组件同一对象）不另连：同一指针自连无意义。
@@ -2971,6 +3038,11 @@ mod tests {
                 RESULT_OK
             );
             assert_eq!(out_iface, app_ptr);
+            assert_eq!(
+                host_app_query(app_ptr, &IHOST_APPLICATION_IID, &mut out_iface),
+                RESULT_OK
+            );
+            assert_eq!(out_iface, app_ptr);
 
             assert_eq!(
                 host_app_get_name(ptr::null_mut(), name_buf.as_mut_ptr()),
@@ -3025,6 +3097,59 @@ mod tests {
             assert!((val - 0.42).abs() < 1e-12);
             assert_eq!(param_changes_count(ptr::null_mut()), 0);
             assert!(param_changes_get_queue(ptr::null_mut(), 0).is_null());
+        }
+    }
+
+    #[test]
+    fn each_host_object_answers_its_own_main_iid() {
+        unsafe fn assert_main_iid(
+            query: unsafe extern "system" fn(*mut c_void, *const Tuid, *mut *mut c_void) -> i32,
+            obj: *mut c_void,
+            main_iid: Tuid,
+        ) {
+            let mut out: *mut c_void = ptr::null_mut();
+            // SAFETY: 调用方保证 `obj` 指向本测试栈/Box 上的宿主对象，且在调用期间有效。
+            unsafe {
+                assert_eq!(query(obj, &FUNKNOWN_IID, &mut out), RESULT_OK);
+                assert_eq!(out, obj, "FUnknown 必须返回同一对象");
+                assert_eq!(query(obj, &main_iid, &mut out), RESULT_OK);
+                assert_eq!(out, obj, "对象必须应答自己的主接口 IID");
+                assert_eq!(query(obj, &ICOMPONENT_IID, &mut out), RESULT_NO_INTERFACE);
+                assert!(out.is_null(), "无关 IID 必须清零出参");
+                assert_eq!(
+                    query(ptr::null_mut(), &main_iid, &mut out),
+                    RESULT_INVALID_ARGUMENT
+                );
+                assert_eq!(query(obj, ptr::null(), &mut out), RESULT_INVALID_ARGUMENT);
+                assert_eq!(
+                    query(obj, &main_iid, ptr::null_mut()),
+                    RESULT_INVALID_ARGUMENT
+                );
+            }
+        }
+
+        let app = HostApplicationObj::new();
+        let app_ptr = (&*app) as *const HostApplicationObj as *mut c_void;
+        let handler = ComponentHandlerObj::new();
+        let handler_ptr = (&*handler) as *const ComponentHandlerObj as *mut c_void;
+        let mut events = HostEventList::new(&[]);
+        let events_ptr = (&mut events) as *mut HostEventList as *mut c_void;
+        let mut queue = HostParamValueQueue::new(7, &[]);
+        let queue_ptr = (&mut queue) as *mut HostParamValueQueue as *mut c_void;
+        let queues: [HostParamValueQueue; 0] = [];
+        let mut changes = HostParameterChanges::new(&queues);
+        let changes_ptr = (&mut changes) as *mut HostParameterChanges as *mut c_void;
+        let mut stream = MemoryStream::capture();
+        let stream_ptr = (&mut stream) as *mut MemoryStream as *mut c_void;
+
+        // SAFETY: 所有对象都在本测试栈或 Box 上，地址在调用期间稳定。
+        unsafe {
+            assert_main_iid(host_app_query, app_ptr, IHOST_APPLICATION_IID);
+            assert_main_iid(component_handler_query, handler_ptr, ICOMPONENT_HANDLER_IID);
+            assert_main_iid(event_list_query, events_ptr, IEVENT_LIST_IID);
+            assert_main_iid(param_queue_query, queue_ptr, IPARAM_VALUE_QUEUE_IID);
+            assert_main_iid(parameter_changes_query, changes_ptr, IPARAMETER_CHANGES_IID);
+            assert_main_iid(stream_query, stream_ptr, IBSTREAM_IID);
         }
     }
 

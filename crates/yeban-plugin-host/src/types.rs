@@ -69,6 +69,24 @@ pub const IMIDI_MAPPING_IID: Tuid = tuid(0xDF0F_F9F7, 0x49B7_4669, 0xB63A_B732, 
 /// Dexed.so 的 `Steinberg::Vst::IConnectionPoint_iid`，2026-11-03 实测）。
 pub const ICONNECTIONPOINT_IID: Tuid = tuid(0x70A4_156F, 0x6E6E_4026, 0x9891_48BF, 0xAA60_D8D1);
 
+/// `Vst::IHostApplication`（`vst/ivsthostapplication.h` 原文）。
+pub const IHOST_APPLICATION_IID: Tuid = tuid(0x58E5_95CC, 0xDB2D_4969, 0x8B6A_AF8C, 0x36A6_64E5);
+
+/// `Vst::IComponentHandler`（`vst/ivsteditcontroller.h` 原文）。
+pub const ICOMPONENT_HANDLER_IID: Tuid = tuid(0x93A0_BEA3, 0x0BD0_45DB, 0x8E89_0B0C, 0xC1E4_6AC6);
+
+/// `Vst::IEventList`（`vst/ivstevents.h` 原文）。
+pub const IEVENT_LIST_IID: Tuid = tuid(0x3A2C_4214, 0x3463_49FE, 0xB2C4_F397, 0xB969_5A44);
+
+/// `Vst::IParamValueQueue`（`vst/ivstparameterchanges.h` 原文）。
+pub const IPARAM_VALUE_QUEUE_IID: Tuid = tuid(0x0126_3A18, 0xED07_4F6F, 0x98C9_D356, 0x4686_F9BA);
+
+/// `Vst::IParameterChanges`（`vst/ivstparameterchanges.h` 原文）。
+pub const IPARAMETER_CHANGES_IID: Tuid = tuid(0xA477_9663, 0x0BB6_4A56, 0xB443_84A8, 0x466F_EB9D);
+
+/// `IBStream`（`base/ibstream.h` 原文）。
+pub const IBSTREAM_IID: Tuid = tuid(0xC3BF_6EA2, 0x3099_4752, 0x9B6B_F990, 0x1EE3_3E9B);
+
 /// `tresult` 成功（`kResultOk`）。
 pub const RESULT_OK: i32 = 0;
 
