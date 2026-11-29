@@ -27,8 +27,8 @@ from typing import Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_ROOT = REPO_ROOT / "assets" / "samples"
-REGISTRY_PATH = SAMPLES_ROOT / "sfz-notation-registry.csv"
-REPORT_PATH = SAMPLES_ROOT / "sfz-notation-registry-report.md"
+REGISTRY_PATH = REPO_ROOT / "docs" / "ledger" / "sfz-notation-registry.csv"
+REPORT_PATH = REPO_ROOT / "docs" / "ledger" / "sfz-notation-registry-report.md"
 MANIFEST_PATH = SAMPLES_ROOT / "manifest.json"
 
 COLUMNS = [

@@ -5,7 +5,7 @@
 
 ## 口径
 
-- `assets/samples/sfz-notation-registry.csv`：CSV 列固定为
+- `docs/ledger/sfz-notation-registry.csv`：CSV 列固定为
   `instrument,sfz_path,sample_path,written_key,spelling,octave_shift,sample_root_midi,evidence_source,verdict`。
 - 覆盖范围：至少覆盖所有在 `key` / `lokey` / `hikey` / `pitch_keycenter` 中使用音名写法的 SFZ；
   本仓当前这类 SFZ 为 3 个（Discord GM Sitar 的三个文件），注册表 525 行。
@@ -30,8 +30,8 @@ python3 scripts/dev/sfz_notation_registry.py check
 python3 scripts/dev/sfz_notation_registry.py check --red-control
 ```
 
-`generate` 同时写 `assets/samples/sfz-notation-registry.csv` 和
-`assets/samples/sfz-notation-registry-report.md`；CSV 是生成物，重跑必须字节一致。
+`generate` 同时写 `docs/ledger/sfz-notation-registry.csv` 和
+`docs/ledger/sfz-notation-registry-report.md`；CSV 是生成物，重跑必须字节一致。
 `check --red-control` 会向校验器种入缺文件、非法 `octave_shift`、无证据 `match` 三类坏行，
 三者都必须令校验失败。
 
