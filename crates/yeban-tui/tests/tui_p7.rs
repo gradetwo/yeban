@@ -78,7 +78,9 @@ fn info_shows_the_clock_and_entity_ids_from_the_model() {
         .log
         .iter()
         .rev()
-        .take(4)
+        // T-FIX-1492：`:info` 从四行扩到五行（第五行 = 走带配置），取满五行才能
+        // 继续看到工程身份 / 选中轨身份；其余断言逐字不变。
+        .take(5)
         .cloned()
         .collect::<Vec<_>>()
         .join("\n");

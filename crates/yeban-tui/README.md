@@ -85,6 +85,9 @@ Vi 层。
 | --- | --- | --- | --- |
 | 播放/暂停 | `Space` | `Space`（同） | 已接（引擎走带） |
 | 录音开/关 | `R` | `R`（同）；或 `:record` | 已接（T-FIX-800；TUI 持有 `Recorder`，起录失败/no device 响亮回执，停录带缺口读数落盘并尝试进工程） |
+| 循环开关 | `C` | `C`（同）；或 `:loop [on\|off\|toggle]` | 已接（T-FIX-1492；与 GUI 走带栏同一开关镜像，状态见 `:info` 第五行） |
+| 节拍器开关 | `Cmd/Ctrl+Alt+N` | 同键；或 `:metronome [on\|off\|toggle]` | 已接（T-FIX-1492；走 `Op::SetTransportConfig`，与 GUI 同一份工程配置、可撤销） |
+| 预备拍 0/1/2 | `Cmd/Ctrl+Alt+D` | 同键；或 `:count-in [0\|1\|2]` | 已接（T-FIX-1492；拨动 0→1→2→0，走同一份工程配置） |
 | 从光标处续播 | `Shift+Space` | `Shift+Space`（同，小节光标定位后播放） | 已接 |
 | 回到起点 | `Enter` | `Enter`（同） | 已接 |
 | 保存工程 | `Ctrl+S` | `Ctrl+S`（同）；另有 `:w [path]` 命令形态 | 已接 |

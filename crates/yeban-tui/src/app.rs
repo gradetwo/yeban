@@ -118,6 +118,12 @@ pub struct ProjectInfo {
     pub selected_track: Option<(String, String)>,
     /// 小节光标（0 起）。
     pub cursor_bar: usize,
+    /// 循环开关（TUI 镜像，与 GUI `cycle_enabled` 同口径）。
+    pub loop_enabled: bool,
+    /// 节拍器（工程 `TransportConfig` 当前值）。
+    pub metronome_enabled: bool,
+    /// 预备拍小节数（工程 `TransportConfig` 当前值）。
+    pub count_in_bars: u8,
 }
 
 impl ProjectInfo {
@@ -157,6 +163,12 @@ impl ProjectInfo {
                 self.tracks,
                 self.clips,
                 self.cursor_bar + 1
+            ),
+            format!(
+                "走带 循环 {} · 节拍器 {} · 预备拍 {} 小节（与 GUI 同一份工程配置）",
+                if self.loop_enabled { "开" } else { "关" },
+                if self.metronome_enabled { "开" } else { "关" },
+                self.count_in_bars
             ),
         ]
     }
@@ -557,6 +569,9 @@ pub struct App {
     record_path: PathBuf,
     /// 进行中的录音会话；`None` = 未录。
     record: Option<RecordSession>,
+    /// 循环开关（GUI `cycle_enabled` / `is_looping` 的 TUI 镜像：纯用户面状态，
+    /// 引擎走带命令集里没有 loop ⇒ 不另造计时，与 GUI 同口径）。
+    loop_enabled: bool,
     /// reload 时领到的电平消费端（本宿主负责抽干，纪律同 GUI）。
     collector: Option<MeterCollector>,
     /// 当前模态。
@@ -1021,6 +1036,7 @@ impl App {
             record_factory: yeban_app::record_device::default_input_factory(),
             record_path: yeban_app::record_wav::default_record_path(),
             record: None,
+            loop_enabled: false,
             collector: Some(rebuild.collector),
             mode: Mode::Normal,
             focus: Pane::Tracks,
@@ -1425,6 +1441,83 @@ impl App {
             }
             Err(refusal) => self.log_line(format!("{what} 被拒绝：{refusal}")),
         }
+    }
+
+    /// `:loop [on|off|toggle]` 与 GUI `ToggleCycle` 的唯一落点（同一段日志/状态）。
+    fn set_loop(&mut self, arg: &str) {
+        let next = match arg {
+            "" | "toggle" => !self.loop_enabled,
+            "on" => true,
+            "off" => false,
+            _ => {
+                self.log_line("用法：:loop [on|off|toggle]".to_owned());
+                return;
+            }
+        };
+        self.loop_enabled = next;
+        self.log_line(format!(
+            "循环{}（与 GUI 走带栏同一开关）",
+            if next { "开" } else { "关" }
+        ));
+    }
+
+    /// `:metronome [on|off|toggle]` 与 GUI `Action::ToggleMetronome` 的共同落点。
+    /// 事实源是工程文档，走 `Op::SetTransportConfig` 整体替换（另外两格逐字带上）。
+    fn set_metronome(&mut self, arg: &str) {
+        let old_config = self.project.transport;
+        let next = match arg {
+            "" | "toggle" => !old_config.metronome_enabled,
+            "on" => true,
+            "off" => false,
+            _ => {
+                self.log_line("用法：:metronome [on|off|toggle]".to_owned());
+                return;
+            }
+        };
+        if next == old_config.metronome_enabled {
+            self.log_line(format!(
+                "节拍器已经是{}（工程走带配置未变）",
+                if next { "开" } else { "关" }
+            ));
+            return;
+        }
+        let mut new_config = old_config;
+        new_config.metronome_enabled = next;
+        let op = Op::SetTransportConfig {
+            old_config,
+            new_config,
+        };
+        self.commit_edit("toggle metronome", vec![op], "节拍器");
+    }
+
+    /// `:count-in [0|1|2]` 与 GUI `Action::ToggleCountIn` 的共同落点（拨动 = 0→1→2→0）。
+    fn set_count_in(&mut self, arg: &str) {
+        let old_config = self.project.transport;
+        let next = match arg {
+            "" | "toggle" => match old_config.count_in_bars {
+                0 => 1,
+                1 => 2,
+                _ => 0,
+            },
+            "0" => 0,
+            "1" => 1,
+            "2" => 2,
+            _ => {
+                self.log_line("用法：:count-in [0|1|2]".to_owned());
+                return;
+            }
+        };
+        if next == old_config.count_in_bars {
+            self.log_line(format!("预备拍已经是 {next} 小节（工程走带配置未变）"));
+            return;
+        }
+        let mut new_config = old_config;
+        new_config.count_in_bars = next;
+        let op = Op::SetTransportConfig {
+            old_config,
+            new_config,
+        };
+        self.commit_edit("set count-in", vec![op], "预备拍");
     }
 
     /// 以撤销端口的当前版刷新本地镜像（提交/撤销/重做后必走）。
@@ -3163,10 +3256,13 @@ impl App {
                 .map(|path| path.display().to_string()),
             selected_track,
             cursor_bar: self.cursor_bar,
+            loop_enabled: self.loop_enabled,
+            metronome_enabled: self.project.transport.metronome_enabled,
+            count_in_bars: self.project.transport.count_in_bars,
         }
     }
 
-    /// 工程信息面的四行文本（`:info` / `:clock` 的落点）。
+    /// 工程信息面的五行文本（`:info` / `:clock` 的落点；第五行 = 走带配置）。
     #[must_use]
     pub fn project_info_lines(&self) -> Vec<String> {
         self.project_info().lines()
@@ -4103,6 +4199,10 @@ impl App {
     fn dispatch_gui_action(&mut self, action: Action) {
         match action {
             Action::PlayPause => self.toggle_play(),
+            // GUI 的 C / Cmd+Alt+N / Cmd+Alt+D 三个走带开关：与命令行同一落点。
+            Action::ToggleCycle => self.set_loop("toggle"),
+            Action::ToggleMetronome => self.set_metronome("toggle"),
+            Action::ToggleCountIn => self.set_count_in("toggle"),
             Action::SelectAllNotes => self.select_all_notes(),
             Action::ToggleRecord => self.toggle_record(),
             Action::ResumeFromCursor => {
@@ -4551,6 +4651,9 @@ impl App {
                 self.host.play();
                 self.log_line("播放".to_owned());
             }
+            "loop" => self.set_loop(rest),
+            "metronome" => self.set_metronome(rest),
+            "count-in" => self.set_count_in(rest),
             "seek" => {
                 // :seek <bar> —— 播放头定位到第 bar 小节（1 起，与标尺及顶栏读数一致）。
                 match rest.parse::<usize>() {
