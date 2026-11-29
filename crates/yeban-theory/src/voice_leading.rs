@@ -255,13 +255,19 @@ pub fn realize(
     }
     let mut layers: Vec<Vec<Voicing>> = Vec::with_capacity(spans.len());
     for span in spans {
-        // 和弦音铺在 C2..C7 六个八度内：4 声部配置的音域横跨 C2..C8，
-        // 只铺两个八度会让最高声部找不到可用和弦音（三和弦只有 3 个构成音，
-        // 必须靠八度重复补足声部数）。
+        // 只铺 MIDI 全域 0..=127。旧实现固定 octave 2..=7：B13 的 +21 在
+        // octave 7 上得到 128 而整单报错，同时 C1 以下与 C8 以上永远没有
+        // 候选。这里按音级逐半音取音，具体声部音域仍由 candidate_voicings
+        // 过滤；范围外的八度既不会产生越界错误，也不会改变"和弦可选音是否
+        // 少于声部数"的既有错误口径。
+        let mut wanted = [false; 12];
+        for pitch_class in span.chord.pitch_classes() {
+            wanted[usize::from(pitch_class.semitones())] = true;
+        }
         let mut tones: Vec<Pitch> = Vec::new();
-        for octave in 2..=7i16 {
-            for pitch in span.chord.pitches(octave as i8)? {
-                tones.push(pitch);
+        for value in 0..=127u8 {
+            if wanted[usize::from(value % 12)] {
+                tones.push(Pitch::from_raw(value));
             }
         }
         layers.push(candidate_voicings(&tones, constraints.ranges)?);
@@ -370,8 +376,9 @@ pub fn realize_three_voices(spans: &[ChordSpan]) -> Result<VoiceLeadingResult, T
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chord::Chord;
     use crate::pitch::PitchClass;
-    use crate::progression::expand_progression;
+    use crate::progression::{ChordSpan, expand_progression};
     use crate::scale::{Scale, ScaleKind};
 
     fn c_major() -> Scale {
@@ -924,5 +931,125 @@ mod tests {
         assert!(!result.exceeded_total_target);
         // 同一配置重复调用必须逐位相同（束搜索是确定性的）。
         assert_eq!(realize(&spans, &constraints).unwrap(), result);
+    }
+
+    fn chord_span(symbol: &str) -> ChordSpan {
+        ChordSpan {
+            start_tick: 0,
+            duration_ticks: 960,
+            degree: None,
+            chord: Chord::from_symbol(symbol).unwrap(),
+        }
+    }
+
+    /// B13 的 13 音相对根音偏移 +21。旧实现按 `root_octave=7` 调
+    /// `pitches(7)`，B 根音得到 MIDI 128，直接以 `PitchOutOfRange` 中止，
+    /// 与声部音域无关。开关点：`realize` 必须只按有效音域与 0..=127
+    /// 生成候选，不再整单撞上越界八度。
+    #[test]
+    fn b13_is_realizable_without_touching_octave_seven() {
+        const RANGES: [VoiceRange; 4] = [
+            VoiceRange {
+                lower: Pitch::from_raw(84),
+                upper: Pitch::from_raw(96),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(88),
+                upper: Pitch::from_raw(100),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(96),
+                upper: Pitch::from_raw(108),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(100),
+                upper: Pitch::from_raw(112),
+            },
+        ];
+        let spans = [chord_span("B13")];
+        let constraints = VoicingConstraints {
+            ranges: &RANGES,
+            max_voice_jump: 12,
+            max_total_movement: 24,
+        };
+        let result = realize(&spans, &constraints).unwrap();
+        assert_eq!(result.voicings.len(), 1);
+        for (index, pitch) in result.voicings[0].iter().enumerate() {
+            let range = RANGES[index];
+            assert!(
+                pitch.value() >= range.lower.value() && pitch.value() <= range.upper.value(),
+                "{pitch} outside voice {index} range"
+            );
+        }
+    }
+
+    /// 低音域 C1--C3：旧实现从 octave 2 起铺，C1 永远进不了候选池。
+    #[test]
+    fn low_register_below_c2_is_realizable() {
+        const RANGES: [VoiceRange; 3] = [
+            VoiceRange {
+                lower: Pitch::from_raw(24),
+                upper: Pitch::from_raw(28),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(26),
+                upper: Pitch::from_raw(32),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(30),
+                upper: Pitch::from_raw(35),
+            },
+        ];
+        let key = c_major();
+        let spans = expand_progression(&key, "I", 1).unwrap();
+        let constraints = VoicingConstraints {
+            ranges: &RANGES,
+            max_voice_jump: 12,
+            max_total_movement: 24,
+        };
+        let result = realize(&spans, &constraints).unwrap();
+        assert_eq!(result.voicings.len(), 1);
+        for (index, pitch) in result.voicings[0].iter().enumerate() {
+            let range = RANGES[index];
+            assert!(
+                pitch.value() >= range.lower.value() && pitch.value() <= range.upper.value(),
+                "{pitch} outside voice {index} range"
+            );
+        }
+    }
+
+    /// 超高音域 C8--C9：旧实现最高只铺到 octave 7，C8 以上的候选为空。
+    #[test]
+    fn high_register_above_b7_is_realizable() {
+        const RANGES: [VoiceRange; 3] = [
+            VoiceRange {
+                lower: Pitch::from_raw(108),
+                upper: Pitch::from_raw(120),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(112),
+                upper: Pitch::from_raw(124),
+            },
+            VoiceRange {
+                lower: Pitch::from_raw(116),
+                upper: Pitch::from_raw(127),
+            },
+        ];
+        let key = c_major();
+        let spans = expand_progression(&key, "I", 1).unwrap();
+        let constraints = VoicingConstraints {
+            ranges: &RANGES,
+            max_voice_jump: 12,
+            max_total_movement: 24,
+        };
+        let result = realize(&spans, &constraints).unwrap();
+        assert_eq!(result.voicings.len(), 1);
+        for (index, pitch) in result.voicings[0].iter().enumerate() {
+            let range = RANGES[index];
+            assert!(
+                pitch.value() >= range.lower.value() && pitch.value() <= range.upper.value(),
+                "{pitch} outside voice {index} range"
+            );
+        }
     }
 }
