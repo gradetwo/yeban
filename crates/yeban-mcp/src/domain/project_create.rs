@@ -139,7 +139,8 @@ pub struct CreateConfig {
     /// 与 `bpm` 同一条口径：它是**顶层文档字段**，模型 `Op` 全集写不了它，
     /// 因此只能由模板定型（见 [`TIME_SIGNATURE_PARAM`] 的文档）。
     pub time_signature: TimeSignature,
-    /// MIDI 轨道数（`1..=MAX_TRACK_COUNT`，默认 1）。
+    /// MIDI 轨道数（`0..=MAX_TRACK_COUNT`，默认 1；`0` = 只建 Master 轨的空工程，
+    /// 不建种子轨 / Motif 片段 / 摆放）。
     pub track_count: u64,
     /// 第一个片段的名字（默认 `Motif`）。
     pub clip_name: String,
@@ -251,7 +252,8 @@ fn time_signature_part(text: &str, label: &str) -> Result<u8, Fault> {
 /// - `bpm` 超出模型区间（`20.0..=999.0`）或非有限 ⇒ `INVALID_PARAMETER_RANGE`
 ///   （与模型 [`yeban_model::error::ModelError::BpmOutOfRange`] 同一条边界，
 ///   在这里提前拒绝，避免写下一份 `validate()` 会拒的文档）；
-/// - `trackCount` 不在 `1..=MAX_TRACK_COUNT` ⇒ `INVALID_PARAMETER_RANGE`；
+/// - `trackCount` 不在 `0..=MAX_TRACK_COUNT` ⇒ `INVALID_PARAMETER_RANGE`；
+/// - `trackCount=0` 时给 `seed.sampler` ⇒ `INVALID_PARAMETER_RANGE`（没有种子轨可绑）；
 /// - `notes` 的任一条目形状非法、音高越界、时值为 0 ⇒ `INVALID_PARAMETER_RANGE`；
 /// - `timeSignature` 的形状非法 ⇒ `INVALID_PARAMETER_RANGE`、取值越界 ⇒
 ///   `OUT_OF_RANGE`（两种处置的分界见 [`parse_time_signature`]）。
@@ -291,9 +293,9 @@ pub fn parse_config(
         let count = value
             .as_u64()
             .ok_or_else(|| invalid("`seed.trackCount` 必须是非负整数"))?;
-        if count == 0 || count > MAX_TRACK_COUNT {
+        if count > MAX_TRACK_COUNT {
             return Err(invalid(&format!(
-                "`seed.trackCount` 必须在 1..={MAX_TRACK_COUNT}, 实际 {count}"
+                "`seed.trackCount` 必须在 0..={MAX_TRACK_COUNT}, 实际 {count}"
             )));
         }
         config.track_count = count;
@@ -336,6 +338,13 @@ pub fn parse_config(
             parsed.push((u8::try_from(pitch).unwrap_or(u8::MAX), duration));
         }
         config.notes = parsed;
+    }
+    // ⭐ T-FIX-1157：`trackCount=0` 时没有种子轨可绑采样器 —— 响亮拒绝，
+    // ⛔ 不静默忽略 `seed.sampler`（调用方会以为采样器已绑上）。
+    if config.track_count == 0 && config.sampler.is_some() {
+        return Err(invalid(
+            "`seed.trackCount=0` 时无种子轨可绑：`seed.sampler` 必须与至少一条种子轨同给（trackCount>=1）",
+        ));
     }
     Ok(config)
 }
@@ -569,7 +578,18 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         .map(|track| track.clips.len())
         .sum::<usize>();
     serde_json::json!({
-        "template": "master-bus + one midi track",
+        // ⭐ T-FIX-1157：0 轨是"只有主总线"的空工程，模板名如实说；
+        // 非 0 轨沿用既有字面（它本来就只描述"主总线 + 一条 MIDI 轨"的缺省形）。
+        "template": if created
+            .project
+            .tracks
+            .values()
+            .any(|track| track.kind != TrackKind::Master)
+        {
+            "master-bus + one midi track"
+        } else {
+            "master-bus only"
+        },
         "masterBusTrackId": created.master_bus_track_id.to_canonical_string(),
         "seedTrackIds": created
             .seed_track_ids
@@ -813,20 +833,8 @@ mod tests {
             too_fast.domain_code(),
             Some(ErrorCode::InvalidParameterRange)
         );
-        let zero_tracks = parse_config(
-            None,
-            None,
-            None,
-            Some(&serde_json::json!(0)),
-            None,
-            None,
-            None,
-        )
-        .expect_err("0 轨必须被拒");
-        assert_eq!(
-            zero_tracks.domain_code(),
-            Some(ErrorCode::InvalidParameterRange)
-        );
+        // T-FIX-1157：0 轨不再是越界（见 `track_count_zero_builds_a_master_only_project`）；
+        // 这里只留仍越界的项。
         let bad_note = parse_config(
             None,
             None,
@@ -1016,6 +1024,116 @@ mod tests {
         let created = build(&eight, &path()).expect("建工程");
         assert_eq!(created.project.tracks.len(), 9);
         created.project.validate().expect("自校验");
+    }
+
+    /// T-FIX-1157：`seed.trackCount=0` 建仅含 Master 轨的空工程。
+    ///
+    /// 0 = "从零开始"：只建 Master 轨与路由节点，不建种子轨、不建 Motif 片段与摆放，
+    /// 工程自校验通过；`seed_summary` 的计数全部从文档读（0 轨 / 0 片段 / 0 摆放 /
+    /// 0 音符、`renderReady=false`）。
+    #[test]
+    fn track_count_zero_builds_a_master_only_project() {
+        let config = CreateConfig {
+            track_count: 0,
+            ..CreateConfig::default()
+        };
+        let first = build_with_clock(&config, &path(), || FIXED_CREATED_AT_MS).expect("第一次");
+        let second = build_with_clock(&config, &path(), || FIXED_CREATED_AT_MS).expect("第二次");
+        assert_eq!(first.project, second.project, "同一请求 ⇒ 同一文档");
+        let created = first;
+        let project = &created.project;
+        assert_eq!(project.tracks.len(), 1, "只有 Master 轨");
+        let master = project
+            .tracks
+            .get(&created.master_bus_track_id)
+            .expect("主总线音轨在场");
+        assert_eq!(master.kind, TrackKind::Master);
+        assert!(project.clip_pool.is_empty(), "不建 Motif 片段");
+        let placements: usize = project.tracks.values().map(|track| track.clips.len()).sum();
+        assert_eq!(placements, 0, "不建摆放");
+        assert!(created.seed_track_ids.is_empty(), "没有种子轨身份");
+        assert_eq!(
+            project.routing_graph.nodes,
+            vec![created.master_bus_track_id],
+            "路由图只有主总线节点"
+        );
+        assert!(project.routing_graph.edges.is_empty(), "没有声部连接");
+        project.validate().expect("空工程必须自校验通过");
+        let summary = seed_summary(&created);
+        assert_eq!(summary["trackCount"], serde_json::json!(0));
+        assert_eq!(summary["clipPoolCount"], serde_json::json!(0));
+        assert_eq!(summary["placementCount"], serde_json::json!(0));
+        assert_eq!(summary["noteCount"], serde_json::json!(0));
+        assert_eq!(summary["renderReady"], Value::Bool(false));
+        assert_eq!(summary["template"], "master-bus only");
+        assert_eq!(summary["routingNodeCount"], serde_json::json!(1));
+        assert_eq!(summary["routingEdgeCount"], serde_json::json!(0));
+    }
+
+    /// T-FIX-1157：不给 seed 的缺省行为不变（仍 1 条 MIDI 轨 + Motif + 一小节摆放）。
+    #[test]
+    fn default_seed_still_builds_track_one_and_motif() {
+        let created = build(&CreateConfig::default(), &path()).expect("建工程");
+        let project = &created.project;
+        assert_eq!(project.tracks.len(), 2, "Master + Track 1");
+        let seed_track = project
+            .tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Midi)
+            .expect("Track 1 在场");
+        assert_eq!(seed_track.name, "Track 1");
+        let motif = project
+            .clip_pool
+            .values()
+            .find(|entry| entry.name == "Motif")
+            .expect("Motif 片段在场");
+        assert_eq!(
+            motif.content.notes().map(BTreeMap::len),
+            Some(4),
+            "缺省 4 个种子音符"
+        );
+        let placements: usize = project.tracks.values().map(|track| track.clips.len()).sum();
+        assert_eq!(placements, 1, "一小节摆放");
+        let summary = seed_summary(&created);
+        assert_eq!(summary["trackCount"], serde_json::json!(1));
+        assert_eq!(summary["renderReady"], Value::Bool(true));
+    }
+
+    /// T-FIX-1157：`trackCount=0` 时给 `seed.sampler` 必须响亮拒绝（无种子轨可绑）。
+    #[test]
+    fn track_count_zero_with_sampler_is_loudly_rejected() {
+        let err = parse_config(
+            None,
+            None,
+            None,
+            Some(&serde_json::json!(0)),
+            None,
+            None,
+            Some(&serde_json::json!("/some/library.sfz")),
+        )
+        .expect_err("0 轨 + sampler 必须被拒");
+        assert_eq!(err.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        match err {
+            Fault::Domain { message, .. } => {
+                assert!(
+                    message.contains("无种子轨可绑"),
+                    "拒绝文案必须点名无种子轨可绑: {message}"
+                );
+            }
+            other => panic!("必须是领域失败: {other:?}"),
+        }
+        // 同一条：只给 trackCount=0（不给 sampler）必须放行。
+        let zero = parse_config(
+            None,
+            None,
+            None,
+            Some(&serde_json::json!(0)),
+            None,
+            None,
+            None,
+        )
+        .expect("trackCount == 0 必须放行");
+        assert_eq!(zero.track_count, 0);
     }
 
     /// 种子音高的已发布上限是 **127**，且 `pitch == 127` 放行、`128` 拒绝。

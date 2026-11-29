@@ -1255,7 +1255,7 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
         return Some(Value::from(proposal.id.to_canonical_string()));
     }
     // `yeban_open_project.seed` 是**创建内容对象**，不是随机种子。空对象 `{}`
-    // 会被领域层的形状校验拒绝（`trackCount` 不在 1..=8、`notes` 不是数组），
+    // 会被领域层的形状校验拒绝（`trackCount` 不在 0..=8、`notes` 不是数组），
     // 把它写进 nextStep 等于让调用方重试一次必败。这里给一个最小合法对象。
     if param.name == "seed" && param.json_type == "object" {
         return Some(json!({

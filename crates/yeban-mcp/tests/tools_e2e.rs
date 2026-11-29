@@ -11226,3 +11226,140 @@ fn edit_notes_add_chord_misaligned_starts_names_the_group() {
         "被拒绝的调用不得改工程字节"
     );
 }
+
+// ---------------------------------------------------------------------------
+// 判据：T-FIX-1157 —— `seed.trackCount=0` 建仅含 Master 轨的空工程
+// ---------------------------------------------------------------------------
+
+/// T-FIX-1157：`create:true + seed.trackCount=0` 后 query 只有 Master、clip_pool
+/// 为空、placements 为 0；缺省工程仍有 Track 1 + Motif；`trackCount=0 + sampler`
+/// 响亮拒绝（无种子轨可绑），且被拒的创建不在磁盘上留下工程文件。
+#[test]
+fn seed_track_count_zero_creates_a_master_only_project() {
+    let scratch = Scratch::new("seed-zero-tracks");
+    let (mut dispatcher, auth) = dispatcher();
+
+    // ① 0 轨：create 响应与 query 都只认 Master。
+    let empty_path = scratch.join("empty.yeban");
+    let created = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "path": empty_path.display().to_string(),
+            "create": true,
+            "seed": { "trackCount": 0 },
+        }),
+    );
+    assert_eq!(created["status"], "success", "{created}");
+    assert_eq!(created["data"]["created"], true, "{created}");
+    assert_eq!(created["data"]["project"]["trackCount"], 0, "{created}");
+    assert_eq!(
+        created["data"]["project"]["nonMasterTrackCount"], 0,
+        "{created}"
+    );
+    assert_eq!(created["data"]["seed"]["trackCount"], 0, "{created}");
+    assert_eq!(created["data"]["seed"]["clipPoolCount"], 0, "{created}");
+    assert_eq!(created["data"]["seed"]["placementCount"], 0, "{created}");
+    assert_eq!(created["data"]["seed"]["noteCount"], 0, "{created}");
+    assert_eq!(created["data"]["seed"]["renderReady"], false, "{created}");
+
+    let queried = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "clip_pool"] }),
+    );
+    assert_eq!(queried["status"], "success", "{queried}");
+    let tracks = queried["data"]["project"]["tracks"]
+        .as_object()
+        .expect("tracks 必须是对象");
+    assert_eq!(tracks.len(), 1, "query 只有 Master: {queried}");
+    let only = tracks.values().next().expect("唯一音轨");
+    assert_eq!(only["kind"], "Master", "唯一音轨必须是 Master: {queried}");
+    assert!(
+        queried["data"]["project"]["clip_pool"]
+            .as_object()
+            .expect("clip_pool 必须是对象")
+            .is_empty(),
+        "clip_pool 必须为空: {queried}"
+    );
+    let placements: usize = tracks
+        .values()
+        .map(|track| track["clips"].as_object().map_or(0, |clips| clips.len()))
+        .sum();
+    assert_eq!(placements, 0, "placements 必须为 0: {queried}");
+
+    let closed = call(&mut dispatcher, &auth, "yeban_close_project", json!({}));
+    assert_eq!(closed["data"]["closed"], true, "{closed}");
+
+    // ② 缺省：仍有 Track 1 + Motif。
+    let default_path = scratch.join("default.yeban");
+    let defaulted = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "path": default_path.display().to_string(),
+            "create": true,
+        }),
+    );
+    assert_eq!(defaulted["status"], "success", "{defaulted}");
+    assert_eq!(defaulted["data"]["seed"]["trackCount"], 1, "{defaulted}");
+    assert_eq!(defaulted["data"]["seed"]["noteCount"], 4, "{defaulted}");
+    let queried_default = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "clip_pool"] }),
+    );
+    let default_tracks = queried_default["data"]["project"]["tracks"]
+        .as_object()
+        .expect("tracks 必须是对象");
+    assert_eq!(default_tracks.len(), 2, "缺省仍有 Master + Track 1");
+    assert!(
+        default_tracks
+            .values()
+            .any(|track| track["kind"] == "Midi" && track["name"] == "Track 1"),
+        "缺省仍有 Track 1: {queried_default}"
+    );
+    assert!(
+        queried_default["data"]["project"]["clip_pool"]
+            .as_object()
+            .expect("clip_pool 必须是对象")
+            .values()
+            .any(|entry| entry["name"] == "Motif" && entry["noteCount"] == 4),
+        "缺省仍有 4 音符 Motif: {queried_default}"
+    );
+
+    let closed = call(&mut dispatcher, &auth, "yeban_close_project", json!({}));
+    assert_eq!(closed["data"]["closed"], true, "{closed}");
+
+    // ③ 0 轨 + sampler：响亮拒绝，不落盘。
+    let rejected_path = scratch.join("rejected.yeban");
+    let rejected = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "path": rejected_path.display().to_string(),
+            "create": true,
+            "seed": { "trackCount": 0, "sampler": "some/library.sfz" },
+        }),
+    );
+    assert_domain_error(
+        &rejected,
+        "INVALID_PARAMETER_RANGE",
+        "0 轨 + sampler 必须被拒",
+    );
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("无种子轨可绑")),
+        "拒绝文案必须点名无种子轨可绑: {rejected}"
+    );
+    assert!(
+        !rejected_path.exists(),
+        "被拒的创建不得在磁盘上留下工程文件"
+    );
+}
