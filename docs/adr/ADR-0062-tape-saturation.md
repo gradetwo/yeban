@@ -17,7 +17,7 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 
 ## 决定
 
-### 1. 器件与参数（`§1.2` 表原样落地）
+### 1. 器件与参数（`§1.2` 表按当前 tape 组补齐，含后续修订）
 
 | 参数 | 拼写（规范／别名） | 范围 | 缺省 | 含义 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,6 +25,14 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 | 干湿比 | `tape_mix` / `saturation_mix` | 0..1 | 0.0 | 0 = 干路直通 |
 | 输出补偿 | `tape_trim_db` / `saturation_trim_db` | −24..+24 dB | 0.0 | 湿路后的补偿增益 |
 | 湿路低通 | `tape_hf_hz` / `saturation_hf_hz` | 2000..20000 Hz | 20000 | 一阶低通；≥ 20000 时旁通 |
+| 曲线不对称 | `tape_asym` / `saturation_asym` | 0..0.5 | 0.0 | 0 = 对称（纯奇次谐波）；> 0 产生偶次谐波 |
+| wow 速率 | `tape_wow_rate_hz` / `saturation_wow_rate_hz` | 0.05..2.0 Hz | 0.5 | 走带慢摆速率；属 P7 调制段 |
+| wow 深度 | `tape_wow_depth_ms` / `saturation_wow_depth_ms` | 0..8.0 ms | 0.0 | 延迟峰值偏离；0 = 无 wow |
+| flutter 速率 | `tape_flutter_rate_hz` / `saturation_flutter_rate_hz` | 2.0..15.0 Hz | 6.0 | 走带快抖速率；属 P7 调制段 |
+| flutter 深度 | `tape_flutter_depth_ms` / `saturation_flutter_depth_ms` | 0..2.0 ms | 0.0 | 延迟峰值偏离；0 = 无 flutter |
+| 调制种子 | `tape_seed` / `saturation_seed` | 0..16777215（整数） | 0.0 | 相位与漂移是 `(seed, 帧号)` 的纯函数；同 seed 同输出 |
+
+上表按当前 `crates/yeban-mcp/src/effect_params.rs` 的 tape 组补齐。`§1.2` 原表只有前 4 项；`tape_asym` 是其后“修订 1”，P7 的 wow/flutter/seed 五项是“修订 2”，因此本节按补齐后的表表述，不再沿用原表只有四项的旧标题。
 
 - 裸 `mix` / `drive` **不是**饱和名字（那是通道条的名字；歧义消解由
   `tape_projection_recognises_only_prefixed_spellings` 钉住）。
@@ -80,7 +88,7 @@ Nightfall 采样版复盘暴露：采样器轨没有可用的饱和手段（通�
 - 实时监听与离线导出的差异（饱和只在离线执行）在后续项落地前必须如实写进发布说明，
   ⛔ 不宣称"全链路已接线"。
 
-## ⭐ 修订：`tape_asym` —— 把丢掉的偶次谐波补回来（本票之后）
+## ⭐ 修订 1：`tape_asym` —— 把丢掉的偶次谐波补回来（本票之后）
 
 > 口径同台账第 278 条：**上文原文一字未删**，本节只**追加**并点名被修订的那一条。
 
@@ -128,3 +136,19 @@ y_sat = pade_tanh(g · (x + asym)) / g − pade_tanh(g · asym) / g
 ／`asym_keeps_silence_silent`／`asym_zero_is_the_pre_change_curve`，
 以及 `crates/yeban-engine/tests/device_param_spellings_pinned.rs` 的等集判据
 （实时 `TapeProjection` 的臂集 == `TapeField::SPELLINGS`，现读 **10** 条）。
+
+## ⭐ 修订 2：P7 wow/flutter/seed —— 走带调制段的五个参数
+
+> **生效版本**：P7（2026-11-19）。自该修订起，`crates/yeban-mcp/src/effect_params.rs` 的 tape 组为 **10 个规范名 / 20 个拼写**；本节补齐的是 `§1.2` 原表与“修订 1”之后的五个 P7 参数。
+
+P7 给磁带级加入一条**种子化走带调制延迟线**（饱和之后、整段干湿混合一起过），新增五项：
+
+- `tape_wow_rate_hz`（别名 `saturation_wow_rate_hz`）：wow 速率，`0.05..2.0 Hz`，缺省 `0.5`；
+- `tape_wow_depth_ms`（别名 `saturation_wow_depth_ms`）：wow 深度，`0..8.0 ms`，缺省 `0.0`；
+- `tape_flutter_rate_hz`（别名 `saturation_flutter_rate_hz`）：flutter 速率，`2.0..15.0 Hz`，缺省 `6.0`；
+- `tape_flutter_depth_ms`（别名 `saturation_flutter_depth_ms`）：flutter 深度，`0..2.0 ms`，缺省 `0.0`；
+- `tape_seed`（别名 `saturation_seed`）：调制种子，`0..16777215` 的整数，缺省 `0.0`。
+
+行为口径：wow/flutter 任一深度 `> 0` ⇒ 调制段接入，并在 2x 过采样往返延迟之外再增加中心延迟；两个深度全为 `0` ⇒ 调制段不存在、输出逐位等于接入前且不增加延迟。相位与漂移都是 `(seed, 帧号)` 的纯函数，同 seed 同渲染逐位一致，不携带运行期 PRNG 状态。它们与 `tape_drive` / `tape_mix` 的建成条件无关，但级不建成时整段都不执行。
+
+本节只补文档账：实现落点仍以 `crates/yeban-dsp/src/tape.rs` 与 `crates/yeban-mcp/src/effect_params.rs` 为准；不改变 DSP 参数与契约。
