@@ -28,16 +28,6 @@ use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 
 const NOW_MS: u64 = 1_700_000_000_000;
 
-/// 三条判据共享进程级平台与事件循环（见 `install_testing_backend_with_event_loop`
-/// 的约束）：串行跑，不得并行排空事件循环。
-static AB_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn ab_guard() -> std::sync::MutexGuard<'static, ()> {
-    AB_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 fn drain_event_loop() {
     slint::quit_event_loop().expect("无头平台必须提供事件循环 proxy（否则本判据不成立）");
     slint::run_event_loop().expect("无头事件循环必须正常返回");
@@ -92,9 +82,7 @@ fn rig() -> Rig {
 }
 
 /// 真行为：存 A ⇒ 状态条写"A 已存"；换工程重装配 ⇒ 状态条清空且"对比"拒绝。
-#[test]
-fn capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
-    let _ab_guard = ab_guard();
+fn scenario_capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
     let (ui, engine, live_view, undo, _state) = rig();
     let ui = &ui;
 
@@ -132,9 +120,7 @@ fn capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
 /// T-FIX-585 ① 只存 A 后点对比：状态必须响亮提示"先存 A 与 B"，且快照/工程都不被改动。
 /// （原住 song_overview_panel.rs：该文件其余判据用 Tier-1 平台，与本文件的
 /// 事件循环后端同进程混装会撞平台初始化，故 A/B 行为判据统一住本文件。）
-#[test]
-fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing() {
-    let _ab_guard = ab_guard();
+fn scenario_tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing() {
     let (ui, _engine, _live_view, undo, state) = rig();
     let ui = &ui;
     let before = serde_json::to_string(&undo.project()).expect("序列化工程");
@@ -164,9 +150,7 @@ fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing()
 
 /// T-FIX-585 ② A/B 都存后对比：状态含成功摘要与对比小节数，且该小节数来自两份快照本身
 ///    （即与 `get_song_overview` 同一 provider 的口径，不是 UI 垫条后的小节数）。
-#[test]
-fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
-    let _ab_guard = ab_guard();
+fn scenario_tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
     let (ui, _engine, _live_view, _undo, state) = rig();
     let ui = &ui;
 
@@ -201,4 +185,15 @@ fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
         status.contains(&format!("比 {expected_bars} 小节")),
         "对比小节数必须来自同一份快照（期望 {expected_bars}）: {status}"
     );
+}
+
+/// 平台每进程只能装一次且绑定安装线程（见
+/// `install_testing_backend_with_event_loop` 的约束）：三条 A/B 判据必须住在
+/// 同一个 `#[test]` 里顺序跑，拆成三个 `#[test]` 会被 libtest 分到别的线程，
+/// 窗口创建即报 platform initialized in another thread。
+#[test]
+fn ab_status_scenarios() {
+    scenario_capture_a_then_rewire_clears_ab_status_and_compare_refuses();
+    scenario_tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing();
+    scenario_tfix585_compare_after_both_captures_reports_summary_from_the_snapshots();
 }
