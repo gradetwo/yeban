@@ -325,6 +325,12 @@ pub enum CommitGraphError {
         /// 分支内嵌的名字。
         embedded: String,
     },
+    /// 声明的活跃分支不在 `branches` 里（T-FIX-1484：重开会话指到不存在的分支）。
+    #[error("active branch `{name}` is not declared in `branches`")]
+    ActiveBranchNotFound {
+        /// 声明的活跃分支名。
+        name: String,
+    },
 }
 
 /// 提交图谱：提交、分支与深度缓存的唯一事实源 [ARCH-OPS-002]。
@@ -344,6 +350,20 @@ pub struct CommitGraph {
     pub commits: BTreeMap<EntityId, Commit>,
     /// 分支集合，键为分支名。
     pub branches: BTreeMap<String, BranchHead>,
+    /// 保存瞬间的**活跃分支**名（T-FIX-1484）。
+    ///
+    /// 撤销之后继续提交会按 `fork_anonymous` 派生匿名分支
+    /// （`anon-<提交 ULID>`），原分支头作为只读孤岛保留。重开工程时如果
+    /// 会话无条件回到 `main`，工程内容（新分支的 head）与游标所在历史就对不上：
+    /// `align_with` 沿 main 扫一遍把全部 op 记成"已撤销"，undo 报 NoHistory、
+    /// redo 报 StateMismatch。写入器在每次写提交之后把它更新成**本次写者分支**，
+    /// 重开时据此初始化会话。
+    ///
+    /// `#[serde(default, skip_serializing_if = "Option::is_none")]` ⇒ 旧文件没有
+    /// 该键时读作 `None`（会话按 `main` 初始化，与过去逐字相同），
+    /// 也保证没有活跃分支信息的历史字节不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_branch: Option<String>,
     /// 深度缓存（根为 1），键为提交身份。
     ///
     /// 缓存的是 DAG 的**因果序号**，由 [`CommitGraph::genesis`] /
@@ -451,6 +471,13 @@ impl CommitGraph {
                 });
             }
         }
+        // 活跃分支必须真的存在：指向不存在的分支时不能静默回退到 `main`
+        // （那正是 T-FIX-1484 的失效形态 —— 会话会假装历史正常）。
+        if let Some(name) = &self.active_branch
+            && !self.branches.contains_key(name)
+        {
+            return Err(CommitGraphError::ActiveBranchNotFound { name: name.clone() });
+        }
         Ok(())
     }
 
@@ -475,11 +502,12 @@ impl CommitGraph {
         self.branches.insert(
             branch_name.clone(),
             BranchHead {
-                name: branch_name,
+                name: branch_name.clone(),
                 head: id,
                 anonymous: false,
             },
         );
+        self.active_branch = Some(branch_name);
         Ok(id)
     }
 
@@ -504,6 +532,7 @@ impl CommitGraph {
         if let Some(branch) = self.branches.get_mut(&branch_name) {
             branch.head = id;
         }
+        self.active_branch = Some(branch_name);
         Ok(id)
     }
 
@@ -583,6 +612,7 @@ impl CommitGraph {
         if let Some(branch) = self.branches.get_mut(&branch_name) {
             branch.head = id;
         }
+        self.active_branch = Some(branch_name);
         Ok(id)
     }
 
@@ -622,6 +652,7 @@ impl CommitGraph {
                 anonymous: true,
             },
         );
+        self.active_branch = Some(branch_name.clone());
         Ok((branch_name, id))
     }
 

@@ -2100,13 +2100,18 @@ fn session_writers_do_not_rewrite_the_payload_they_are_given() {
 /// 并附"判据自身有牙"的 `assert_ne!`（R58：同一个 `==` 上成对）。
 /// 重新冻结：`cargo test -p yeban-model --test model_isolation -- --nocapture`。
 ///
+/// **多 take / 撤销活跃分支重钉（T-FIX-1484）**：`CommitGraph` 新增可选字段
+/// `active_branch`（参与 genesis / append / append_merge / fork_anonymous 的写入），
+/// 图谱 JSON 因此在 `"branches":{…}` 之后多出 `,"active_branch":"main"` 23 字节：
+/// DAG 911 → 934 字节、sha256 `54c92121…` → `2e308920…`；容器 ZIP 未变。
+///
 /// **demo Solo 修复重钉**：容器 ZIP 5715 → 5716 字节、sha256
 /// `85338413…` → `6a0110b4…`；原因 = `filled_project()` 的 Bass 去掉
 /// `solo_safe: true`，工程 JSON 与 ZIP 成员字节随之各变一处。
 #[test]
 fn history_dag_and_container_zip_bytes_are_frozen() {
-    const DAG_SHA256: &str = "54c9212169a07d34e54ab58114090e88d86f06371c53002f91f3295e8c5cbc32";
-    const DAG_LEN: usize = 911;
+    const DAG_SHA256: &str = "2e3089208b98451e1cd3f8c8194b0556a18c4eaa1a52dd150c2f1dbe4c64fdcf";
+    const DAG_LEN: usize = 934;
     const ZIP_SHA256: &str = "6a0110b416901b950e70f22ea0a7ad0a1072d3d68343b94269b4cdac854b83dc";
     const ZIP_LEN: usize = 5716;
 

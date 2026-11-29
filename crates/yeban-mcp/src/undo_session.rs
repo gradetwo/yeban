@@ -944,6 +944,14 @@ impl UndoSession {
             state: UndoState::new(author),
             label: label.into(),
         };
+        // T-FIX-1484：会话按**保存时的活跃分支**初始化。撤销后继续提交会派生
+        // 匿名分支，若这里无条件回到 main，工程内容与游标就对不上（undo 报
+        // NoHistory、redo 报 StateMismatch）。旧文件没有该字段 ⇒ None ⇒ 仍是 main。
+        if let Some(branch) = session.graph.active_branch.clone()
+            && session.graph.branches.contains_key(&branch)
+        {
+            session.state.branch = branch;
+        }
         session
             .state
             .align_with(&session.graph, &session.project.borrow())?;
@@ -1726,6 +1734,104 @@ mod tests {
         );
     }
 
+    /// 判据（T-FIX-1484）：撤销一步 → 再提交（派生匿名分支）→ 保存 → 重开。
+    ///
+    /// 复现 issue ISS-MX0NNLRY-2F855F：bpm 120→100（A）、100→90（B）、撤销一步回到
+    /// 100、再提交 100→80（C）。保存后用真实的 `history.dag` 字节重开，会话必须回到
+    /// **保存时的活跃分支**（匿名分支 `anon-C`），工程是 80、can_undo，undo 一步回
+    /// 100、redo 一步回 80；不得出现 undo=NoHistory / redo=StateMismatch。
+    #[test]
+    fn reopen_after_undo_then_commit_restores_the_saved_active_branch() {
+        fn commit_bpm(session: &mut UndoSession, now: u64, old: f64, new: f64, message: &str) {
+            session
+                .commit(CommitRequest {
+                    now_ms: now,
+                    origin: OpOrigin::UserUi,
+                    message: message.to_owned(),
+                    ops: vec![Op::SetTempo {
+                        old_bpm: old,
+                        new_bpm: new,
+                    }],
+                })
+                .expect("提交");
+        }
+
+        let (mut session, _fixture) = session();
+        let start_bpm = session.project().bpm;
+        commit_bpm(&mut session, NOW + 1, start_bpm, 100.0, "A");
+        commit_bpm(&mut session, NOW + 2, 100.0, 90.0, "B");
+        session.undo_steps(1).expect("撤销 B");
+        assert_eq!(session.project().bpm, 100.0);
+        commit_bpm(&mut session, NOW + 3, 100.0, 80.0, "C");
+        assert_eq!(session.project().bpm, 80.0);
+        assert_ne!(
+            session.state().branch(),
+            "main",
+            "撤销后提交必须派生匿名分支（夹具前提）"
+        );
+
+        // 保存 = 真实字节；重开 = 先 decode 再 open_with_graph（与 app 的 session_from_archive 同路）。
+        let dag = yeban_model::encode_history_dag(session.graph());
+        let saved_project = session.project().clone();
+        let graph = yeban_model::decode_history_dag(&dag)
+            .expect("保存的 history.dag 必须能解码")
+            .expect("非空图谱");
+        let mut reopened =
+            UndoSession::open_with_graph("<reopen>", "yeban-app", saved_project, graph, NOW + 10)
+                .expect("必须能重开");
+
+        assert_eq!(reopened.project().bpm, 80.0, "重开后工程内容不变");
+        assert_eq!(
+            reopened.state().branch(),
+            session.state().branch(),
+            "会话必须回到保存时的活跃分支，而不是 main"
+        );
+        assert_eq!(reopened.state().undone(), 0, "游标从活跃分支头推导");
+        assert!(
+            reopened.state().can_undo(reopened.graph()),
+            "重开后撤销必须可用"
+        );
+        reopened.undo_steps(1).expect("undo C 不得报 NoHistory");
+        assert_eq!(reopened.project().bpm, 100.0);
+        reopened.redo_steps(1).expect("redo C 不得报 StateMismatch");
+        assert_eq!(reopened.project().bpm, 80.0);
+    }
+
+    /// 判据（T-FIX-1484 旧格式）：没有 `active_branch` 的 `history.dag` 仍可打开，
+    /// 会话按 `main` 初始化 —— 旧工程行为与过去逐字相同（不是静默猜历史）。
+    #[test]
+    fn history_dag_without_active_branch_still_opens_on_main() {
+        let (mut session, _fixture) = session();
+        let start_bpm = session.project().bpm;
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "只改 bpm".to_owned(),
+                ops: vec![Op::SetTempo {
+                    old_bpm: start_bpm,
+                    new_bpm: 100.0,
+                }],
+            })
+            .expect("提交");
+        let mut graph = session.graph().clone();
+        graph.active_branch = None;
+        let dag = yeban_model::encode_history_dag(&graph);
+        let reopened = UndoSession::open_with_graph(
+            "<legacy>",
+            "yeban-app",
+            session.project().clone(),
+            yeban_model::decode_history_dag(&dag)
+                .expect("旧格式必须能解码")
+                .expect("非空图谱"),
+            NOW + 2,
+        )
+        .expect("旧格式必须能打开");
+        assert_eq!(reopened.state().branch(), "main");
+        assert_eq!(reopened.state().undone(), 0);
+        assert!(reopened.state().can_undo(reopened.graph()));
+    }
+
     /// 判据 ⑦ 的另一半：游标**可从（文档, 图谱）推导**，因此不需要持久化。
     ///
     /// 这是"撤销 → 保存 → 退出 → 重开"能继续工作的**机制性**保证：
@@ -1949,7 +2055,9 @@ mod tests {
         assert_eq!(fixture.op().name(), "ModifyNoteVelocity");
     }
 
-    /// 判据：打开一个带图谱的会话时，`main` 分支必须存在（否则拒绝而不是假装）。
+    /// 判据：打开一个带图谱的会话时，**没有活跃分支记录**的旧图谱必须仍有 `main`
+    /// （否则拒绝而不是假装）；而**记录了活跃分支**的图谱按记录打开
+    /// （T-FIX-1484：撤销后提交派生的匿名分支是保存时的真实活跃分支，不是猜测）。
     #[test]
     fn a_graph_without_main_is_refused_on_open() {
         let mut graph = CommitGraph::new();
@@ -1961,8 +2069,11 @@ mod tests {
                 "nope",
             ))
             .expect("根提交");
+        // 旧格式：没有活跃分支记录 ⇒ 会话只能回落到 main ⇒ 拒绝。
+        let mut legacy = graph.clone();
+        legacy.active_branch = None;
         let refusal =
-            UndoSession::open_with_graph("<x>", "yeban-app", filled_project(), graph, NOW)
+            UndoSession::open_with_graph("<x>", "yeban-app", filled_project(), legacy, NOW)
                 .unwrap_err();
         assert_eq!(
             refusal,
@@ -1970,6 +2081,11 @@ mod tests {
                 branch: MAIN_BRANCH.to_owned()
             }
         );
+
+        // 新格式：记录了活跃分支 ⇒ 按记录初始化（这是保存时的真相，不是猜）。
+        let opened = UndoSession::open_with_graph("<x>", "yeban-app", filled_project(), graph, NOW)
+            .expect("记录了活跃分支的图谱必须能打开");
+        assert_eq!(opened.state().branch(), "not-main");
     }
     /// **撤/重做的步数上限是已发布的 10_000**，且"请求远超上限"不会改变行为。
     ///
