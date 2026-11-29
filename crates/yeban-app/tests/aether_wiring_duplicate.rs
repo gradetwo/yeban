@@ -6,7 +6,8 @@
 //! 实现静默失效。这里把 Aether 回调集钉成三张名单：
 //! - `SHARED`：`wire_aether_callbacks` 的 15 个 UI-only 转发器；
 //! - `ACTIONS`：`wire_aether_actions` 的 25 个 port/engine/view 动作；
-//! - `SINGLE_SPECIAL`：四个只能有一个真实路径的特殊回调。
+//! - `SINGLE_SPECIAL`：只能有一个真实路径的特殊回调；`LAYERED_SPECIAL`：
+//!   装配兜底 ＋ 生产真实实现的分层特殊回调（恰好两处）。
 //!
 //! 另外 `trigger-shortcut` 唯一注册在 `wire_trigger_shortcut`。
 //! 任一回调在 `host.rs` 全文中出现两次 ⇒ 本条转红；两张名单有交集 ⇒ 也转红。
@@ -57,12 +58,12 @@ const ACTIONS: &[&str] = &[
     "on_open_cmd_palette",
 ];
 
-const SINGLE_SPECIAL: &[&str] = &[
-    "on_toggle_play",
-    "on_toggle_record",
-    "on_export_diagnostics",
-    "on_revert_to_last_commit",
-];
+const SINGLE_SPECIAL: &[&str] = &["on_export_diagnostics", "on_revert_to_last_commit"];
+
+/// 分层特殊回调：无端口装配的兜底（`wire_ui_only_fallbacks`，只动显示态）
+/// ＋生产装配的真实实现（`wire_transport`，后注册覆盖兜底）。恰好两处，
+/// 第三处注册即转红。
+const LAYERED_SPECIAL: &[&str] = &["on_toggle_play", "on_toggle_record"];
 
 fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
     let marker = format!("pub fn {name}(");
@@ -132,6 +133,19 @@ fn aether_layer_registers_each_mainwindow_callback_exactly_once() {
             global_registrations(src, name),
             1,
             "{name} 在 host.rs 中被注册了不止一次；Aether 回调集必须只有一条真实路径"
+        );
+    }
+
+    let fallbacks = registered(fn_body(src, "wire_ui_only_fallbacks"));
+    for name in LAYERED_SPECIAL {
+        assert_eq!(
+            global_registrations(src, name),
+            2,
+            "{name} 必须恰好两处注册（装配兜底 ＋ 生产真实实现）"
+        );
+        assert!(
+            fallbacks.contains(name),
+            "{name} 的兜底注册必须在 wire_ui_only_fallbacks"
         );
     }
 

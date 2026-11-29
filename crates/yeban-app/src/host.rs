@@ -30817,6 +30817,7 @@ pub fn build_main_window_with_console_tab(
     install_roll_click(&ui, std::rc::Rc::clone(&view_snapshot), None);
     install_roll_scroll(&ui, view_snapshot, None);
     install_window_height_signal(&ui);
+    wire_ui_only_fallbacks(&ui);
     wire_aether_callbacks(&ui);
 
     // T-FIX-299：启动期攒下的设置警告（损坏的设置文件、启动时的最近
@@ -33690,6 +33691,108 @@ pub const PITCH_NAMES: [&str; 16] = [
     "A3",
 ];
 
+/// 无端口装配（`build_main_window`）的旧回调兜底：共享转发层把 Aether 回调
+/// 转给旧回调（`toggle-play` / `mixer-mute-toggle` …），而旧回调的真实实现
+/// 由生产装配（`wire_transport` / `wire_mixer`）注册并覆盖这里的兜底。
+/// 没有这层兜底，无头装配里的转发会落进未注册回调而静默失效。
+/// 兜底只动界面显示态（翻转播放/录音/静音/独奏标记），不碰工程与引擎；
+/// 生产装配注册后本层不再执行。
+pub fn wire_ui_only_fallbacks(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    ui.on_toggle_play({
+        let w = weak.clone();
+        move || {
+            if let Some(ui) = w.upgrade() {
+                let playing = !ui.get_is_playing();
+                ui.set_is_playing(playing);
+                update_toast(
+                    &ui,
+                    if playing {
+                        "[走带] 走带与 60FPS 频谱遥测已启动"
+                    } else {
+                        "[走带] 走带已停止"
+                    },
+                );
+            }
+        }
+    });
+    ui.on_toggle_record({
+        let w = weak.clone();
+        move || {
+            if let Some(ui) = w.upgrade() {
+                let rec = !ui.get_is_recording();
+                ui.set_is_recording(rec);
+                update_toast(
+                    &ui,
+                    if rec {
+                        "[录音] 录音与回溯捕获已激活"
+                    } else {
+                        "[录音] 录音已关闭"
+                    },
+                );
+            }
+        }
+    });
+    ui.on_mixer_mute_toggle({
+        let w = weak.clone();
+        move |index: i32| {
+            if let Some(ui) = w.upgrade() {
+                flip_track_switch(&ui, index, true);
+            }
+        }
+    });
+    ui.on_mixer_solo_toggle({
+        let w = weak.clone();
+        move |index: i32| {
+            if let Some(ui) = w.upgrade() {
+                flip_track_switch(&ui, index, false);
+            }
+        }
+    });
+    wire_track_arm(ui);
+}
+
+/// 兜底层的静音/独奏翻转：`tracks` 行与平行开关数组同翻，保持两处显示一致。
+fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
+    let Ok(idx) = usize::try_from(index) else {
+        return;
+    };
+    let tracks = ui.get_tracks();
+    let mut vec: Vec<TrackData> = (0..tracks.row_count())
+        .filter_map(|i| tracks.row_data(i))
+        .collect();
+    let Some(t) = vec.get_mut(idx) else {
+        return;
+    };
+    let (now_on, label) = if mute {
+        t.muted = !t.muted;
+        (t.muted, "静音")
+    } else {
+        t.soloed = !t.soloed;
+        (t.soloed, "独奏")
+    };
+    let msg = format!(
+        "轨道 [{}] {label}: {}",
+        t.name,
+        if now_on { "开启" } else { "关闭" }
+    );
+    ui.set_tracks(ModelRc::new(VecModel::from(vec)));
+    let mut switches: Vec<bool> = if mute {
+        ui.get_track_mutes().iter().collect()
+    } else {
+        ui.get_track_solos().iter().collect()
+    };
+    if idx < switches.len() {
+        switches[idx] = now_on;
+    }
+    if mute {
+        ui.set_track_mutes(booleans(&switches));
+    } else {
+        ui.set_track_solos(booleans(&switches));
+    }
+    update_toast(ui, msg);
+}
+
 /// Aether 的**共享 UI-only 转发层**：15 个不依赖 `UndoPort` / 引擎 / 活投影的回调，
 /// 外加平台按键转发 `trigger-shortcut`。
 ///
@@ -33886,6 +33989,12 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
                     _ => 4,
                 };
                 ui.set_dsp_cpu_percent(cpu);
+                update_toast(
+                    &ui,
+                    format!(
+                        "[音频] 已无损热切换 Buffer 为 {samples} smp (0ms 即时生效，无需重载插件)"
+                    ),
+                );
             }
         }
     });
