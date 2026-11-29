@@ -1279,3 +1279,95 @@ fn score_only_does_not_touch_the_shared_cache() {
     let third = call_tool(&mut dispatcher, "get_song_overview", json!({}));
     assert_eq!(ok_data(&third)["cacheHit"], true, "全量缓存本身仍工作");
 }
+
+// ---- T-FIX-1132：score-only 不得拿哨兵冒充音频测量 ----
+
+#[test]
+fn t1132_score_only_omits_audio_readings_and_flags_unavailable() {
+    let mut dispatcher = dispatcher_with_project(filled_project(), false);
+    let response = call_tool(
+        &mut dispatcher,
+        "get_song_overview",
+        json!({"scoreOnly": true}),
+    );
+    let data = ok_data(&response);
+    assert_eq!(data["scoreOnly"], true);
+    assert_eq!(
+        data["audioUnavailable"], true,
+        "顶层必须显式标明音频面不可用: {data}"
+    );
+
+    let rows = data["bar_series"].as_array().expect("bar_series");
+    assert!(!rows.is_empty(), "谱面行必须还在");
+    for row in rows {
+        for field in ["lufs_short", "lufs_momentary_max", "bands_tilted_db"] {
+            assert!(
+                row.get(field).is_none(),
+                "score-only 不得输出音频派生字段 {field}: {row}"
+            );
+        }
+        // 谱面派生字段仍完整可用。
+        assert!(row.get("tension").is_some(), "张力是谱面读数，不得被拿掉");
+        assert!(
+            row.get("density_pitched_onsets_per_beat").is_some(),
+            "密度是谱面读数，不得被拿掉"
+        );
+    }
+    assert!(
+        data["structural_summary"].get("dynamic_range_lu").is_none(),
+        "动态范围是音频派生读数，score-only 必须省略"
+    );
+    assert!(
+        data["structural_summary"].get("climax_bar").is_some(),
+        "高潮小节是谱面读数，仍须可用"
+    );
+    assert!(
+        data.get("repetition").is_some(),
+        "重复度是谱面派生，仍须可用"
+    );
+    // 哨兵数值不得以任何形式残留（整个响应里搜不到 -120 / -70 这两个串）。
+    let text = data.to_string();
+    assert!(!text.contains("-120"), "频段哨兵 -120 不得冒充测量值");
+    assert!(!text.contains("-70"), "响度哨兵 -70 不得冒充测量值");
+}
+
+#[test]
+fn t1132_full_mode_keeps_audio_fields_unchanged() {
+    let mut dispatcher = dispatcher_with_project(filled_project(), true);
+    let response = call_tool(&mut dispatcher, "get_song_overview", json!({}));
+    let data = ok_data(&response);
+    assert!(data.get("scoreOnly").is_none());
+    assert!(
+        data.get("audioUnavailable").is_none(),
+        "全量模式不得标记音频不可用"
+    );
+    let rows = data["bar_series"].as_array().expect("bar_series");
+    assert!(!rows.is_empty());
+    for field in ["lufs_short", "lufs_momentary_max", "bands_tilted_db"] {
+        assert!(rows[0].get(field).is_some(), "全量模式必须保留 {field}");
+    }
+    assert!(
+        data["structural_summary"].get("dynamic_range_lu").is_some(),
+        "全量模式必须保留动态范围"
+    );
+}
+
+#[test]
+fn t1132_score_only_html_says_no_audio_analysis() {
+    let mut dispatcher = dispatcher_with_project(filled_project(), false);
+    let response = call_tool(
+        &mut dispatcher,
+        "get_song_overview",
+        json!({"scoreOnly": true, "format": "html"}),
+    );
+    let data = ok_data(&response);
+    let html = data.as_str().expect("HTML 是字符串");
+    assert!(
+        html.contains("本次没有做音频分析"),
+        "HTML 必须显式声明未做音频分析"
+    );
+    assert!(
+        html.contains("不是静音或动态为零的测量结果"),
+        "HTML 不得把哨兵说成静音/动态为零"
+    );
+}

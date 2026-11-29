@@ -615,6 +615,24 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
     render_html_report_with_title(&dsp, title)
 }
 
+/// T-FIX-1132：score-only 的 HTML 报告在通用报告顶部加一条醒目声明。
+///
+/// 不另写一套 HTML 生成代码（与 `render_html_report_with_title` 同源）；只是
+/// 明确告诉读者"本模式没有做音频分析"，⛔ 不把哨兵读成静音或动态为零。
+#[must_use]
+pub fn overview_html_report_score_only_with_title(overview: &SongOverview, title: &str) -> String {
+    let mut html = overview_html_report_with_title(overview, title);
+    let anchor = "<div class=\"wrap\">";
+    let banner = "<div class=\"score-only-note\" style=\"padding:10px 12px;margin-bottom:12px;\
+                  border:1px solid #c8a24a;background:#2a2418;color:#f0e2c0\">\
+                  谱面模式：本次没有做音频分析。能量 / 响度 / 频段 / 动态范围数值不可用，\
+                  表中的哨兵不是静音或动态为零的测量结果。</div>";
+    if let Some(pos) = html.find(anchor) {
+        html.insert_str(pos + anchor.len(), banner);
+    }
+    html
+}
+
 /// 读 `expected_levels` 实参：缺席 ⇒ 空表；对象 ⇒ 逐项校验（值须为 1–5 级
 /// 的整数）；其它形状 ⇒ `INVALID_PARAMETER_RANGE`（`reason: "invalidExpectedLevels"`）。
 fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
@@ -650,6 +668,38 @@ fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
         levels.insert(section.clone(), u8::try_from(level).expect("1–5 在 u8 内"));
     }
     Ok(levels)
+}
+
+/// T-FIX-1132：score-only 下把**音频派生字段**从对外 JSON 里拿掉。
+///
+/// 谱面模式不跑音频分析，DSP 仍按同一映射填了哨兵（频段 −120 dB、响度 −70 LUFS、
+/// 动态范围 0.0）。这些数在 JSON 里冒充"测量值"会被调用方读成"全静音 / 动态为零"。
+/// 内部哨兵保留（DSP 契约不变），只在 MCP 边界**省略**这些字段，并给顶层
+/// `audioUnavailable: true` 显式标明音频面不可用。谱面派生字段（张力 / 密度 /
+/// 重复 / 打架 / 段落 / 谱面动态）一位不动。
+const SCORE_ONLY_AUDIO_BAR_FIELDS: &[&str] =
+    &["lufs_short", "lufs_momentary_max", "bands_tilted_db"];
+const SCORE_ONLY_AUDIO_SUMMARY_FIELDS: &[&str] = &["dynamic_range_lu"];
+
+fn strip_audio_fields_for_score_only(object: &mut serde_json::Map<String, Value>) {
+    if let Some(rows) = object.get_mut("bar_series").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(row) = row.as_object_mut() {
+                for field in SCORE_ONLY_AUDIO_BAR_FIELDS {
+                    row.remove(*field);
+                }
+            }
+        }
+    }
+    if let Some(summary) = object
+        .get_mut("structural_summary")
+        .and_then(Value::as_object_mut)
+    {
+        for field in SCORE_ONLY_AUDIO_SUMMARY_FIELDS {
+            summary.remove(*field);
+        }
+    }
+    object.insert("audioUnavailable".to_owned(), Value::from(true));
 }
 
 /// `get_song_overview` 的只读规划（`plan` / `apply` 分工见 `domain/mod.rs` 模块头）。
@@ -778,7 +828,11 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         // 标题取当前活跃工程的 `project.title`：`project` 是本函数开头
         // `require_active(domain)` 取到的那一份，即 `domain.active_project()`；
         // 没有活跃工程时上面那一步已 `NO_ACTIVE_PROJECT` 报错，不必另设回退。
-        let html = overview_html_report_with_title(&overview, &project.title);
+        let html = if score_only {
+            overview_html_report_score_only_with_title(&overview, &project.title)
+        } else {
+            overview_html_report_with_title(&overview, &project.title)
+        };
         return Ok(super::Plan::SongOverview {
             data: Value::String(html),
         });
@@ -796,6 +850,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     // 与 `provider: "score-only"` 互相印证；调用方据此知道音频面没算）。
     if score_only {
         object.insert("scoreOnly".to_owned(), Value::from(true));
+        strip_audio_fields_for_score_only(object);
     }
     // 线 H：本次响应是否命中共享缓存（首次计算 `false`、重复调用 `true`；
     // 工程 / 请求 / provider 任一变化后回到 `false`）。与 `provider` /
