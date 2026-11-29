@@ -77,6 +77,19 @@ pub const DEMOS: [DemoSpec; 8] = [
     },
 ];
 
+/// demo 下载的连接超时：对齐同仓音源下载（sound_library.rs）的 30 秒口径。
+///
+/// T-FIX-1479：旧值 15 秒在弱网抖动时会直接判 `timeout: connect`；官方 demo
+/// 走 GitHub media（LFS），慢链路首包经常超过 15 秒，故按音源下载的既有口径
+/// 统一为 30 秒。
+pub const DEMO_CONNECT_TIMEOUT_SECS: u64 = 30;
+
+/// demo 下载的单次读取超时：对齐 sound_library 的 `DOWNLOAD_READ_TIMEOUT_SECS`。
+///
+/// T-FIX-1479：官方 demo 约 38 MB，慢链路（实测约 10 KB/s）需要更长的
+/// per-read 窗口；45 秒与音源下载一致，避免把“慢”误判成“断”。
+pub const DEMO_READ_TIMEOUT_SECS: u64 = 45;
+
 /// 默认远端基址（GitHub media 端点；LFS 对象必须走 media 域）。
 pub const DEFAULT_REMOTE_BASE: &str =
     "https://media.githubusercontent.com/media/gradetwo/yeban-extras/main/demos";
@@ -364,7 +377,7 @@ fn log_raw_error(context: &str, error: &dyn std::fmt::Display) {
 
 /// 把 `ureq` 的请求错误翻成人话：只给用户“哪类网络问题 + 重试/取消”，
 /// 原始 transport 串只进日志（T-FIX-1093）。
-fn request_failure(error: ureq::Error) -> (DownloadError, String) {
+fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String) {
     log_raw_error("请求失败", &error);
     let kind = match &error {
         ureq::Error::Timeout(_) => "网络请求超时",
@@ -393,30 +406,37 @@ fn request_failure(error: ureq::Error) -> (DownloadError, String) {
         ureq::Error::StatusCode(code) => {
             return (
                 DownloadError::Network,
-                format!("请求失败：demo 服务器返回 HTTP {code}，请稍后重试，或取消下载稍后再试。"),
+                format!(
+                    "请求失败：demo 服务器返回 HTTP {code}，已下载 {received} 字节；请稍后重试，或取消下载稍后再试。"
+                ),
             );
         }
         ureq::Error::BadUri(_) => "demo 地址无效",
         _ => "网络请求失败",
     };
+    network_failure_message("请求失败", kind, received)
+}
+
+/// 统一网络失败人读文案：点名原因、已下载字节数、重试与取消指引。
+fn network_failure_message(prefix: &str, kind: &str, received: u64) -> (DownloadError, String) {
     (
         DownloadError::Network,
-        format!("请求失败：{kind}，请检查网络后重试，或取消下载稍后再试。"),
+        format!("{prefix}：{kind}，已下载 {received} 字节；请检查网络后重试，或取消下载稍后再试。"),
     )
 }
 
 /// 读取响应体失败：区分超时与中途断流，同样不把底层 IO 串露给用户。
-fn read_failure(error: std::io::Error) -> (DownloadError, String) {
+fn read_failure(error: std::io::Error, received: u64) -> (DownloadError, String) {
     log_raw_error("读取响应失败", &error);
-    let message = if matches!(
+    let kind = if matches!(
         error.kind(),
         std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
     ) {
-        "读取失败：网络读取超时，请检查网络后重试，或取消下载稍后再试。"
+        "网络读取超时"
     } else {
-        "读取失败：下载过程中网络连接中断，请重试，或取消下载稍后再试。"
+        "下载过程中网络连接中断"
     };
-    (DownloadError::Network, message.to_owned())
+    network_failure_message("读取失败", kind, received)
 }
 
 /// `download_to` 的内层：临时文件 → 校验 → 改名。`notify` 收到每一次
@@ -449,11 +469,16 @@ where
     let mut part_cleanup = PartCleanup::new(part.clone());
 
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(std::time::Duration::from_secs(15)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(30)))
+        .timeout_connect(Some(std::time::Duration::from_secs(
+            DEMO_CONNECT_TIMEOUT_SECS,
+        )))
+        .timeout_per_read(Some(std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS)))
         .build()
         .into();
-    let response = agent.get(url).call().map_err(request_failure)?;
+    let response = agent
+        .get(url)
+        .call()
+        .map_err(|error| request_failure(error, 0))?;
     let total: Option<u64> = response
         .headers()
         .get("content-length")
@@ -477,7 +502,9 @@ where
             notify(DownloadEvent::Cancelled);
             return Err((DownloadError::Cancelled, "已取消".to_owned()));
         }
-        let read = reader.read(&mut buffer).map_err(read_failure)?;
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| read_failure(error, received))?;
         if read == 0 {
             break;
         }
@@ -505,7 +532,9 @@ where
     {
         return Err((
             DownloadError::Network,
-            format!("下载不完整：收到 {received} / {total} 字节，请重试，或取消下载稍后再试。"),
+            format!(
+                "下载不完整：已下载 {received} / {total} 字节；请检查网络后重试，或取消下载稍后再试。"
+            ),
         ));
     }
     if !looks_like_container(&part) {
@@ -565,12 +594,16 @@ pub fn cache_root() -> PathBuf {
 
 #[cfg(test)]
 mod t_fix_1093_messages {
-    use super::{read_failure, request_failure};
+    use super::{DEMO_CONNECT_TIMEOUT_SECS, DEMO_READ_TIMEOUT_SECS, read_failure, request_failure};
 
     fn assert_actionable(message: &str) {
         assert!(
             message.contains("重试") && message.contains("取消"),
             "失败文案必须同时给出重试与取消指引: {message:?}"
+        );
+        assert!(
+            message.contains("已下载"),
+            "失败文案必须说明已下载字节数: {message:?}"
         );
         for raw in ["ureq", "os error", "timed out", "Connection refused"] {
             assert!(
@@ -582,12 +615,16 @@ mod t_fix_1093_messages {
 
     #[test]
     fn request_timeout_and_connect_failures_are_readable() {
-        let (error, message) = request_failure(ureq::Error::Timeout(ureq::Timeout::PerRead));
+        let (error, message) = request_failure(ureq::Error::Timeout(ureq::Timeout::PerRead), 0);
         assert_eq!(error, super::DownloadError::Network);
         assert!(message.contains("超时"), "超时必须点名: {message:?}");
+        assert!(
+            message.contains("已下载 0 字节"),
+            "连接阶段失败须报 0 字节: {message:?}"
+        );
         assert_actionable(&message);
 
-        let (error, message) = request_failure(ureq::Error::ConnectionFailed);
+        let (error, message) = request_failure(ureq::Error::ConnectionFailed, 0);
         assert_eq!(error, super::DownloadError::Network);
         assert!(
             message.contains("无法连接 demo 服务器"),
@@ -599,7 +636,7 @@ mod t_fix_1093_messages {
             std::io::ErrorKind::ConnectionRefused,
             "raw connection refused",
         );
-        let (error, message) = request_failure(ureq::Error::Io(refused));
+        let (error, message) = request_failure(ureq::Error::Io(refused), 0);
         assert_eq!(error, super::DownloadError::Network);
         assert!(
             message.contains("无法连接 demo 服务器"),
@@ -611,21 +648,41 @@ mod t_fix_1093_messages {
     #[test]
     fn read_timeout_and_midstream_failures_are_readable() {
         let timeout = std::io::Error::new(std::io::ErrorKind::TimedOut, "raw socket timeout");
-        let (error, message) = read_failure(timeout);
+        let (error, message) = read_failure(timeout, 315_400);
         assert_eq!(error, super::DownloadError::Network);
         assert!(
             message.contains("网络读取超时"),
             "读取超时必须点名: {message:?}"
         );
+        assert!(
+            message.contains("已下载 315400 字节"),
+            "读取超时必须报出已下载字节数: {message:?}"
+        );
         assert_actionable(&message);
 
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "raw reset");
-        let (error, message) = read_failure(reset);
+        let (error, message) = read_failure(reset, 409_600);
         assert_eq!(error, super::DownloadError::Network);
         assert!(
             message.contains("网络连接中断"),
             "中途断流必须点名: {message:?}"
         );
+        assert!(
+            message.contains("已下载 409600 字节"),
+            "中途断流必须报出已下载字节数: {message:?}"
+        );
         assert_actionable(&message);
+    }
+
+    /// T-FIX-1479：demo 下载必须与音源下载同口径 —— 连接 30 s、per-read 45 s。
+    #[test]
+    fn demo_timeouts_align_with_sound_library() {
+        assert_eq!(DEMO_CONNECT_TIMEOUT_SECS, 30);
+        assert_eq!(DEMO_READ_TIMEOUT_SECS, 45);
+        assert_eq!(
+            DEMO_READ_TIMEOUT_SECS,
+            crate::sound_library::DOWNLOAD_READ_TIMEOUT_SECS,
+            "demo 读超时不得再落后于音源下载"
+        );
     }
 }

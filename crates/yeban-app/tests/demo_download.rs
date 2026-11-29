@@ -228,7 +228,8 @@ fn corrupt_payload_is_rejected_and_leaves_no_file() {
 #[test]
 fn mid_stream_read_failure_cleans_part_and_target() {
     let body = b"PK\x03\x04partial-but-declared-longer".to_vec();
-    let declared = body.len() + 64;
+    let body_len = body.len();
+    let declared = body_len + 64;
     let base = serve_prefix(body, declared);
     let root = temp_root("mid-read");
     let target = root.join("demo").join("mid-read.yeban");
@@ -246,6 +247,12 @@ fn mid_stream_read_failure_cleans_part_and_target() {
         "读取失败必须撤掉本次新建的空 demo 目录"
     );
     assert_network_message_is_actionable(&error.1);
+    assert!(
+        error.1.contains(&format!("已下载 {body_len} 字节"))
+            || error.1.contains(&format!("已下载 {body_len} /")),
+        "中途断流须报出本次已落盘的字节数: {:?}",
+        error.1
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -400,6 +407,10 @@ fn assert_network_message_is_actionable(message: &str) {
     assert!(
         message.contains("重试") && message.contains("取消"),
         "网络失败必须同时给出重试与取消指引: {message:?}"
+    );
+    assert!(
+        message.contains("已下载"),
+        "网络失败必须说明已下载字节数: {message:?}"
     );
     for raw in ["os error", "ureq", "Connection refused", "timed out"] {
         assert!(
