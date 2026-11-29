@@ -204,6 +204,56 @@ export component ArrangementViewport inherits Rectangle {
     // 与 Shift 的并集互斥；两者同按时宿主侧 subtractive 优先。
     property <bool> marquee-subtractive: false;
 
+    // ⭐ T-FIX-1477：框选拖到视口四边 16px 内时按帧推进视图（Logic Pro 口径）。
+    // 指针离边 / 松手 / cancel 立即停；⛔ 不在后台静默滚动。
+    // x1/y1 保持"指针所在视口帧"，推进后的 content 坐标由回调现读 scroll-x 得到，
+    // 因此框选自动延伸到新可见区域，⛔ 不把 scroll 增量再手抄一遍（会双计）。
+    property <bool> marquee-edge-left: false;
+    property <bool> marquee-edge-right: false;
+    property <bool> marquee-edge-up: false;
+    property <bool> marquee-edge-down: false;
+    function clear-marquee-edges() {
+        root.marquee-edge-left = false;
+        root.marquee-edge-right = false;
+        root.marquee-edge-up = false;
+        root.marquee-edge-down = false;
+    }
+    Timer {
+        interval: 16ms;
+        running: root.marquee-pressed && (root.marquee-edge-left || root.marquee-edge-right
+            || root.marquee-edge-up || root.marquee-edge-down);
+        triggered => {
+            let step = 24px;
+            if (root.marquee-edge-left || root.marquee-edge-right) {
+                // 走宿主已有的滚动落点（与滚动条同一条 reproject），让根属性
+                // roll-scroll-x 与标尺 / 段落 / 滚动条一起更新，⛔ 不在此断开绑定。
+                let next-x = root.marquee-edge-left
+                    ? Math.max(0px, root.scroll-x - step)
+                    : Math.min(
+                        Math.max(0px, root.content-px - root.timeline-width),
+                        root.scroll-x + step);
+                root.arrangement-scroll-to(next-x);
+            }
+            let min_y = Math.min(0px,
+                arr_tracks_flickable.height - arr_tracks_flickable.content-height);
+            if (root.marquee-edge-up) {
+                arr_tracks_flickable.content-y = Math.min(0px, arr_tracks_flickable.content-y + step);
+            }
+            if (root.marquee-edge-down) {
+                arr_tracks_flickable.content-y = Math.max(min_y, arr_tracks_flickable.content-y - step);
+            }
+            if (root.marquee-active) {
+                root.clip-marquee-select(
+                    root.marquee-x0 - root.timeline-origin-x + root.scroll-x,
+                    root.marquee-y0,
+                    root.marquee-x1 - root.timeline-origin-x + root.scroll-x,
+                    root.marquee-y1,
+                    root.marquee-additive,
+                    root.marquee-subtractive);
+            }
+        }
+    }
+
     // ⭐ 悬停时间气泡（T-FIX-982）：pointer 在标尺 / 空白车道 / 片段上移动时
     // 把**车道局部 x**（时间轴原点起算）记在这里，纯界面派生 bar.beat 文案，
     // ⛔ 不新增宿主回调、不进工程 / 撤销栈。文案用 locale-neutral 的 `B<bar>.<beat>`，
@@ -2080,9 +2130,9 @@ export component ArrangementViewport inherits Rectangle {
 
                             // 背景选择与滚轮面必须先于片段块声明，避免遮挡 Clip 点击
                             //
-                            // ⭐ 框选（line/blank-drag-selection，Wang 2026-11-18 口径，
-                            // 照 Logic Pro）：空白车道拖拽 = 橡皮筋框选，⛔ 不做拖拽滚动；
-                            // 滚动只走滚轮 / Shift+滚轮 / 滚动条（`scroll-event` 不变）。
+                            // ⭐ 框选（line/blank-drag-selection）：空白车道拖拽 = 橡皮筋框选。
+                            // T-FIX-1477 起，拖到视口四边 16px 内会按帧自动滚动（Logic Pro 口径），
+                            // 使框选可延伸到视口外；滚轮 / Shift+滚轮 / 滚动条口径不变。
                             // 手势状态机（与剪辑体拖拽同款 4px 阈值）：按下记起点（内容帧），
                             // 越阈值才激活框选；松手未激活 ⇒ 仍是原来的单击选轨；
                             // 激活 ⇒ 把矩形（换算到时间轴像素帧）报给宿主算命中。
@@ -2108,6 +2158,12 @@ export component ArrangementViewport inherits Rectangle {
                                         root.hover-lane-active = true;
                                         root.marquee-x1 = self.mouse-x + root.timeline-origin-x;
                                         root.marquee-y1 = self.mouse-y + root.track-ys[idx];
+                                        root.marquee-edge-left = self.mouse-x < 16px;
+                                        root.marquee-edge-right = self.mouse-x > root.timeline-width - 16px;
+                                        let content_y = self.mouse-y + root.track-ys[idx];
+                                        let viewport_top = -arr_tracks_flickable.content-y;
+                                        root.marquee-edge-up = content_y < viewport_top + 16px;
+                                        root.marquee-edge-down = content_y > viewport_top + arr_tracks_flickable.height - 16px;
                                         if !root.marquee-active
                                             && (Math.abs(root.marquee-x1 - root.marquee-x0) > 4px
                                                 || Math.abs(root.marquee-y1 - root.marquee-y0) > 4px) {
@@ -2132,9 +2188,11 @@ export component ArrangementViewport inherits Rectangle {
                                             // 泳道隐藏时宿主侧 `automation-visible` 仍直接拒绝，
                                             // 本段删去后片段命中/选轨行为逐字节不变。
                                         }
+                                        root.clear-marquee-edges();
                                         root.marquee-pressed = false;
                                         root.marquee-active = false;
                                     } else if event.kind == PointerEventKind.cancel {
+                                        root.clear-marquee-edges();
                                         root.marquee-pressed = false;
                                         root.marquee-active = false;
                                     }
@@ -2250,6 +2308,12 @@ export component ArrangementViewport inherits Rectangle {
                                             } else {
                                                 root.marquee-x1 = self.mouse-x + root.timeline-origin-x;
                                                 root.marquee-y1 = self.mouse-y + root.automation-lane-band-ys[lane_index];
+                                                root.marquee-edge-left = self.mouse-x < 16px;
+                                                root.marquee-edge-right = self.mouse-x > root.timeline-width - 16px;
+                                                let content_y = self.mouse-y + root.automation-lane-band-ys[lane_index];
+                                                let viewport_top = -arr_tracks_flickable.content-y;
+                                                root.marquee-edge-up = content_y < viewport_top + 16px;
+                                                root.marquee-edge-down = content_y > viewport_top + arr_tracks_flickable.height - 16px;
                                                 if !self.gesture-active
                                                     && (Math.abs(root.marquee-x1 - root.marquee-x0) > 4px
                                                         || Math.abs(root.marquee-y1 - root.marquee-y0) > 4px) {
@@ -2293,6 +2357,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-mode = 0;
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
+                                            root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
                                         } else if event.kind == PointerEventKind.cancel {
@@ -2303,6 +2368,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-mode = 0;
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
+                                            root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
                                         }
