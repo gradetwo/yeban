@@ -2209,6 +2209,9 @@ msgstr "Iniciar verificação"
 msgid "取消检查"
 msgstr "Cancelar a verificação"
 
+msgid "正在取消…"
+msgstr "Cancelando…"
+
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Biblioteca não oficial: verificar e reparar automaticamente com o SFZ Doctor?"

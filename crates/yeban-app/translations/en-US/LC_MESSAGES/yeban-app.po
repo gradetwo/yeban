@@ -2209,6 +2209,9 @@ msgstr "Start check"
 msgid "取消检查"
 msgstr "Cancel check"
 
+msgid "正在取消…"
+msgstr "Cancelling…"
+
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Non-official library: check and auto-repair with SFZ Doctor?"
