@@ -437,6 +437,9 @@ pub struct RenderProjectOutput {
     /// 未绑定插件／第二台绑定设备／无源总线轨）。空 = 没有外置设备被跳过。
     /// 旁通的设备不在此列（旁通是显式选择，不是装配失败）。
     pub plugins_not_executed: Vec<String>,
+    /// ⭐ T-FIX-1144：同轨 sampler 与乐器器件并存时的发声源说明（逐轨一句）。
+    /// 空 = 没有并存（此时 `source_label` 与导出报告逐字不变）。
+    pub source_coexistence_notes: Vec<String>,
     /// ⭐ T-FIX-721：本次渲染**没有任何可渲染内容**（可渲染轨上既没有 clip，也没有
     /// 采样器绑定）。`true` ⇒ 产物是全静音；字段同时进入 [`crate::export_wav::WavExportReport`]，
     /// 由 CLI／GUI 把"导出为静音"写进回执（⛔ 不再只打在 stderr）。
@@ -499,6 +502,51 @@ pub fn render_project_f32_with_assets(
 /// # Errors
 ///
 /// 与 [`render_project_f32_with_plans`] 相同。
+/// T-FIX-1144：同轨 sampler 与乐器器件并存时，点名**实际发声源**与被忽略的一方。
+///
+/// 引擎裁决 `鼓机 ＞ SFZ ＞ 复音`（`yeban-engine::drums` §4.1）：模型允许两者并存，
+/// 但被压制的那一路静默不出声 ⇒ 必须在导出报告/界面响亮说明，⛔ 不静默。
+/// 单一发声源的工程返回空表 ⇒ 既有回执逐字不变。
+#[must_use]
+pub fn source_coexistence_notes(project: &yeban_model::YebanProjectV1) -> Vec<String> {
+    use yeban_model::DeviceKind;
+
+    let mut notes = Vec::new();
+    for track in project.tracks.values() {
+        if track.sampler.is_none() {
+            continue;
+        }
+        let instruments: Vec<&str> = track
+            .devices
+            .iter()
+            .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalInstrument)
+            .map(|device| device.name.as_str())
+            .collect();
+        if instruments.is_empty() {
+            continue;
+        }
+        // 鼓机判定与引擎侧**同一函数**（键位映射完整的非旁通内置乐器），
+        // ⛔ 不在应用侧另写一份名字表。
+        let drum = yeban_engine::drums::DrumsParams::from_devices(&track.devices).is_some();
+        let (actual, ignored) = if drum {
+            ("鼓机乐器器件", "SFZ 采样器")
+        } else {
+            ("SFZ 采样器", "复音乐器器件")
+        };
+        notes.push(format!(
+            "音轨「{}」同时挂了 SFZ 采样器与乐器器件（{}）：实际发声源={actual}，{ignored}被忽略（引擎裁决 鼓机＞SFZ＞复音）；要改听被忽略的一方请旁路另一方。",
+            track.name,
+            instruments.join(" / ")
+        ));
+    }
+    notes
+}
+
+/// 把工程离线渲染成交错 `f32`（带资产表与可选 SFZ 旁路），返回逐项读数。
+///
+/// # Errors
+///
+/// 工程 / 资产 / 落盘前置条件不成立时返回 [`WavExportError`]。
 pub fn render_project_f32_with_assets_under(
     project: &YebanProjectV1,
     options: WavExportOptions,
@@ -1522,6 +1570,15 @@ pub fn render_project_f32_with_plans_under(
             plugins_not_executed.len()
         ));
     }
+    // ⭐ T-FIX-1144：并存音源点名（无并存时一字不加）。
+    let source_coexistence_notes = source_coexistence_notes(project);
+    if !source_coexistence_notes.is_empty() {
+        source_label.push_str(&format!(
+            " + ignored-sources(count={} notes=[{}])",
+            source_coexistence_notes.len(),
+            source_coexistence_notes.join(" | ")
+        ));
+    }
     Ok(RenderProjectOutput {
         samples: output.samples,
         frames: output.frames,
@@ -1536,6 +1593,7 @@ pub fn render_project_f32_with_plans_under(
         unrouted_tracks,
         plugins_executed,
         plugins_not_executed,
+        source_coexistence_notes,
         render_empty,
     })
 }

@@ -338,6 +338,9 @@ pub struct WavExportReport {
     pub audio_clips_rendered: u64,
     /// ⭐ `#249`：循环展开后的 **span 数**（与上面的摆放数分开报；非循环时两者相等）。
     pub audio_clip_spans: u64,
+    /// ⭐ T-FIX-1144：同轨 sampler 与乐器器件并存时，实际发声源与被忽略方
+    /// 的逐轨说明。空 = 没有并存（回执逐字不变）。
+    pub source_coexistence_notes: Vec<String>,
     /// 被**如实跳过**的音频片段原因（例如声道无法映射、坏 WAV、重采样失败）。
     /// ⚠ 素材采样率 ≠ 导出采样率**不再**进这里：`#141` 起离线导出会重采样到导出率。
     pub audio_clips_skipped: Vec<String>,
@@ -1356,6 +1359,7 @@ pub fn export_wav_with_sfz_file_and_assets_under(
         audio_clips_rendered: rendered.audio_clips_rendered,
         audio_clip_spans: rendered.audio_clip_spans,
         audio_clips_skipped: rendered.audio_clips_skipped,
+        source_coexistence_notes: rendered.source_coexistence_notes,
         sfz_decoded: rendered.sfz_decoded,
         clipped_samples,
         true_peak_dbfs,

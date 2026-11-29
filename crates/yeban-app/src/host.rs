@@ -22327,6 +22327,19 @@ pub fn wire_module_actions_with_shared(
                             if let Some(note) = report.plugin_note() {
                                 fields.push(format!("plugin_note=\"{note}\""));
                             }
+                            // T-FIX-1144：同轨 sampler + 乐器器件并存时点名实际
+                            // 发声源与被忽略方（空表时一字不加）。
+                            if !report.source_coexistence_notes.is_empty() {
+                                fields.push(format!(
+                                    "sourceCoexistence={}",
+                                    report.source_coexistence_notes.len()
+                                ));
+                                fields.push(format!(
+                                    "sourceCoexistenceNote=\"{}\"",
+                                    report.source_coexistence_notes[0]
+                                ));
+                            }
+
                             // ⭐ T-FIX-721：空导出（全静音）必须在回执里可见。⛔ 只在
                             // `render_empty` 时加字段 ⇒ 有内容的工程回执逐字不变
                             // （`tests/common/mod.rs::wav_export_receipt` 的干净臂）。
@@ -22365,6 +22378,10 @@ pub fn wire_module_actions_with_shared(
                             // 与上面 audio_clips_skipped 的警告同形（非零才追加）。
                             if let Some(sfz_warning) = sfz_export_warning(sfz_counts) {
                                 warnings.push(sfz_warning);
+                            }
+                            // T-FIX-1144：被忽略的音源不是静默状态，窗口里也要看见。
+                            if let Some(note) = report.source_coexistence_notes.first() {
+                                warnings.push(format!("⚠ {note}"));
                             }
                             let warning = warnings.join(" ");
                             let success_line = if report.render_empty {
