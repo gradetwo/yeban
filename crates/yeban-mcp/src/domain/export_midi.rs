@@ -23,7 +23,7 @@
 //! - 不给 `path`：维持原只读契约，字节以 base64 内联回传，由调用方决定写到哪里；
 //!   回执显式标 `inline: true` / `landed: false`，不再让 Agent 误以为已落盘。
 //! - 给 `path`：`apply` 复用同一份字节，走与 render/master/stems 同一把尺子
-//!   （`render::guard_output_path` 预检 + `store::write_project_atomic_with_durability`
+//!   （`record_wav::guard_output_path` 预检 + `store::write_project_atomic_with_durability`
 //!   原子落盘），回执带 `path` / `bytes` / `sha256` / `durabilityWarning`。
 //!
 //! 工具副作用按最坏情况声明为 `SideEffect::Disk`；`dryRun` 只走 `plan`/`describe`，
@@ -107,7 +107,7 @@ pub struct MidiExportArtifact {
     /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读 base64 契约（字节内联回传）；
     /// `Some` = `apply` 阶段把同一份字节原子写到该路径，回执带 `path`。
     ///
-    /// 路径护栏在 `plan` 里预检（`render::guard_output_path`），落盘复用与渲染/
+    /// 路径护栏在 `plan` 里预检（`record_wav::guard_output_path`），落盘复用与渲染/
     /// 母带/分轨同一把尺子（`store::write_project_atomic_with_durability`），
     /// ⛔ 本模块不造第二份 SMF 映射/编码实现，也不自己写盘。
     pub land_path: Option<PathBuf>,

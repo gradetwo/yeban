@@ -105,7 +105,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         }
     };
 
-    render::guard_output_path(&path, project_path)?;
+    record_wav::guard_output_path(&path, project_path)?;
 
     // 落点预检：目标是目录 / 父级不是目录 / 父级不存在 ⇒ 一个字节都不写。
     if path.exists() && path.is_dir() {

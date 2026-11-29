@@ -36,5 +36,8 @@ fn tag_filter_buttons_are_wired_without_dead_callbacks() {
     // 红对照：把死回调放回去后同一套检查必须当场红在点名的缺口上。
     let mutated = format!("callback select-tag(string);\n{LEFT_PANEL}");
     let red = check(&mutated).expect_err("变异后判据必须红");
-    assert!(red.contains("select-tag"), "红必须点名 select-tag，实际 {red}");
+    assert!(
+        red.contains("select-tag"),
+        "红必须点名 select-tag，实际 {red}"
+    );
 }
