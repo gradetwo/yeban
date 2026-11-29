@@ -1567,8 +1567,12 @@
         "yeban_export_midi": {
           "title": "yeban_export_midi",
           "type": "object",
-          "description": "把活跃工程经 yeban-midi 的共享映射 (yeban_midi::export::export_from_project + MidiExport::to_smf_bytes) 投影成 SMF 字节, 以 base64 回传 (响应里同时给出字节数 / SHA-256 / 格式 / PPQ / 轨道数 / 音符数)。只读: 不落盘、不改工程状态 —— 落盘出口仍是 app CLI 的 --export-midi (ADR-0001 D47)。",
+          "description": "把活跃工程经 yeban-midi 的共享映射 (yeban_midi::export::export_from_project + MidiExport::to_smf_bytes) 投影成 SMF 字节 (响应里同时给出字节数 / SHA-256 / 格式 / PPQ / 轨道数 / 音符数)。不给 path 时以 base64 内联回传, 回执标 inline=true/landed=false, 不落盘、不改工程状态, 调用方自行解码写盘; 给 path 时复用同一份 SMF 字节原子落盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 回执带 path/bytes/sha256/durabilityWarning, 标 inline=false/landed=true。T-FIX-1131 修订 ADR-0001 D47: MCP 可选落盘, 但不新增第二份 SMF 映射/编码实现。副作用按最坏情况声明为 disk, dryRun 只预览将写目标不落盘。",
           "properties": {
+            "path": {
+              "type": "string",
+              "description": "可选落盘目标 (.mid 路径)。不给则维持 base64 内联回传; 给定则复用共享 SMF 字节原子写盘, 拒绝覆盖工程文件/锁文件, 失败不留半文件。"
+            },
             "dryRun": {
               "type": "boolean",
               "default": false

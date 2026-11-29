@@ -43,7 +43,7 @@
 //! | [`scene_launch`] | `yeban_launch_scene`：解析场景并把启动请求交给宿主（引擎无关；`#290`） |
 //! | [`project_create`] | `yeban_open_project` 的 **`create: true`** 分支：从零建一个可渲染、可配器的工程（主总线在路由图里） |
 //! | [`import_audio`] | `yeban_import_audio`：`yeban-decode` + `PcmBudget` + `Op::AddClip` |
-//! | [`export_midi`] | `yeban_export_midi`：`yeban-midi` 共享映射 → SMF 字节（base64 回传，只读） |
+//! | [`export_midi`] | `yeban_export_midi`：`yeban-midi` 共享映射 → SMF 字节（base64 内联 / 可选 `path` 落盘） |
 //! | [`extension_pure`] | 三个扩展工具的**零第三方依赖**纯逻辑（词表 / 来源二选一 / 确定性标签），本机可单独验证 |
 //! | [`extension_audit`] | **零依赖**文本守卫：写路径 / `dryRun` 入口 / 错误码词表 / 无孤儿模块，本机可单独验证 |
 //! | [`sfz`] | `yeban_load_sfz` / `yeban_render_sfz_wav`：`yeban-sfz` 装载 + 用 SFZ 区域离线导出 WAV |
@@ -1649,10 +1649,16 @@ pub enum Plan {
         /// 只读规划的产物（片段条目 + 需要登记进 CAS 池的字节）。
         import: Box<import_audio::AudioImport>,
     },
-    /// `yeban_export_midi`（**只读**）：已经编好的 SMF 字节 + 全部实测读数
+    /// `yeban_export_midi`：已经编好的 SMF 字节 + 全部实测读数。
+    ///
+    /// T-FIX-1131：`path` 为 `None` 时维持只读 base64 契约（apply 原样回传）；
+    /// `Some` 时 apply 把同一份字节原子落盘。落盘目标在 plan 阶段过护栏预检，
+    /// 但**不在 plan 落盘**（dryRun 只走 describe ⇒ 不写盘）。
     ExportMidi {
-        /// 只读规划的产物（SMF 字节 + 计数 + SHA-256）。
+        /// 规划的产物（SMF 字节 + 计数 + SHA-256 + 可选落盘目标）。
         export: Box<export_midi::MidiExportArtifact>,
+        /// 可选落盘目标（已过 `guard_output_path` 预检）。
+        path: Option<PathBuf>,
     },
     /// `yeban_import_midi` [MCP-TOOL-EXT-IMPORT-MIDI]
     ImportMidi(Box<import_midi::MidiImport>),
@@ -2686,14 +2692,15 @@ impl Plan {
                     }
                 }
             }
-            Self::ExportMidi { export } => {
+            Self::ExportMidi { export, .. } => {
+                // T-FIX-1131：data() 已按有无落盘目标派生 readOnly/inline/landed/path，
+                // 预览与真调用读同一份 data()，逐字段相同（dryRun 不落盘只预览目标）。
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
                     for (key, value) in fields {
                         preview.insert(key, value);
                     }
                 }
-                preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data);
             }
             Self::ImportMidi(import) => {
@@ -7737,15 +7744,34 @@ fn plan_load_plugin(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     )
 }
 
-/// `yeban_export_midi`（**只读**）：把活跃工程交给 `yeban-midi` 的**共享**映射层。
+/// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
 ///
-/// 本函数只拿 `&Domain`（借用检查器保证 `dryRun` 改不了任何状态），
-/// 且**不碰文件系统**：字节留在 [`Plan::ExportMidi`] 里，由 `apply` 原样回传。
-fn plan_export_midi(domain: &Domain, _call: &ToolCall) -> Result<Plan, Fault> {
+/// 本函数只拿 `&Domain`（借用检查器保证 `dryRun` 改不了任何状态），且**不碰文件系统**：
+/// 字节留在 [`Plan::ExportMidi`] 里；给了 `path` 也只是在这里过护栏预检，
+/// 真正的落盘是 `apply` 的事（dryRun 只走 `describe` ⇒ 不写盘）。
+///
+/// T-FIX-1131：`path` 可选。不给 = 维持只读 base64 内联契约；给定 = 复用同一份
+/// SMF 字节原子落盘（护栏同 render/stems，拒绝覆盖工程/锁文件），⛔ 不新增
+/// 第二份 SMF 映射/编码实现。
+fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let export = export_midi::plan(project)?;
+    let mut export = export_midi::plan(project)?;
+    // 可选落盘目标：先过与 render/stems 同一把尺子的护栏（工程/锁文件同路径 ⇒ 拒绝）。
+    // 护栏只在有活跃工程时才有比较对象（这里 require_active 已保证有）。
+    let path = match arg_str(call, "path") {
+        Some(raw) if !raw.trim().is_empty() => {
+            let path = PathBuf::from(raw);
+            render::guard_output_path(&path, domain.active_path().expect("require_active 已保证"))?;
+            // 让回执的 data() 知道这是落盘调用（内联/落盘标志位由它统一派生）。
+            export.land_path = Some(path.clone());
+            Some(path)
+        }
+        // 空串等同未给：维持只读内联契约，不把 "" 当成当前目录写盘。
+        _ => None,
+    };
     Ok(Plan::ExportMidi {
         export: Box::new(export),
+        path,
     })
 }
 
@@ -8619,8 +8645,16 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::CompareSongSnapshots { data } => Ok(ToolResponse::success(data)),
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
-        // 只读：字节在 `plan` 里就编好了，`apply` 原样回传（一位都不改、不落盘）。
-        Plan::ExportMidi { export } => Ok(ToolResponse::success(export.data())),
+        // T-FIX-1131：无 path = 只读 base64 内联回传（原样，不落盘）；
+        // 有 path = 复用与 render/master/stems 同一把尺子原子落盘，回执带 durabilityWarning。
+        // 落盘目标在 plan 已过 guard_output_path 预检，这里只写。
+        Plan::ExportMidi { export, path } => match path {
+            Some(path) => {
+                let data = export.data();
+                apply_export_artifact(&path, &export.bytes, data)
+            }
+            None => Ok(ToolResponse::success(export.data())),
+        },
         Plan::ImportMidi(import) => import_midi::apply(domain, &import),
         // 只读：读数在 `plan` 里就收完了，`apply` 原样回传（一位都不改、不落盘）。
         Plan::MidiInputProbe { report } => Ok(ToolResponse::success(report.data())),

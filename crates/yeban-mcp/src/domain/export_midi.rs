@@ -15,11 +15,19 @@
 //! "工具回传的字节 **逐字节等于** 共享映射直接编出来的字节"，并把字节喂回
 //! `yeban_midi::midi::parse_smf` 数音符 —— 因此本模块不可能成为第二份会漂移的实现。
 //!
-//! ## 为什么不落盘、为什么是 base64
+//! ## 内联 base64 与可选落盘（T-FIX-1131 / D47 修订）
 //!
-//! `ADR-0001` **D47** 把 MIDI 导出的**落盘出口**定为 app CLI
-//! （`yeban-app --export-midi <path>`）。本工具是**只读**的：它把字节作为工具结果回传，
-//! 由调用方决定写到哪里 —— 因此 `SideEffect::ReadOnly`，`dryRun` 与真调用在工程状态上等价。
+//! `ADR-0001` **D47** 原把 MIDI 导出的**落盘出口**定为 app CLI
+//! （`yeban-app --export-midi <path>`）。T-FIX-1131 修订为：**MCP 也可选落盘**，但
+//! ⛔ 不得造第二份 SMF 映射/编码实现 —— 两条出口共用这里的 `plan()` 字节。
+//! - 不给 `path`：维持原只读契约，字节以 base64 内联回传，由调用方决定写到哪里；
+//!   回执显式标 `inline: true` / `landed: false`，不再让 Agent 误以为已落盘。
+//! - 给 `path`：`apply` 复用同一份字节，走与 render/master/stems 同一把尺子
+//!   （`render::guard_output_path` 预检 + `store::write_project_atomic_with_durability`
+//!   原子落盘），回执带 `path` / `bytes` / `sha256` / `durabilityWarning`。
+//!
+//! 工具副作用按最坏情况声明为 `SideEffect::Disk`；`dryRun` 只走 `plan`/`describe`，
+//! ⛔ 不落盘（预览给出将写的目标路径）。
 //!
 //! base64 是**手写**的（RFC 4648 §4）：本 crate 的规则是"不拖音频栈进 MCP"
 //! （见 `crates/yeban-mcp/Cargo.toml`），而为一个 25 行的编码再引一个第三方 crate
@@ -45,6 +53,8 @@
 //!   音符**数据**；把它们塞进 `unsupported` 会让这张表的含义漂移（另一票再议）。
 //!   ⭐ 第五份报告 C-2 起 `slide` 不在此列：它由 `yeban-midi` 的映射层按
 //!   引擎求值口径折成标准 pitch bend 写出（见该 crate 的映射表）。
+
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
@@ -73,7 +83,7 @@ pub const ENCODER_SOURCE: &str = "yeban_midi::midi::MidiExport::to_smf_bytes";
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// 一次 `yeban_export_midi` 的只读产物（`plan` 的产物；`apply` 原样回传）。
+/// 一次 `yeban_export_midi` 的规划产物（`plan` 编字节；`apply` 依 `land_path` 内联回传或落盘）。
 #[derive(Debug)]
 pub struct MidiExportArtifact {
     /// SMF 字节（`MThd` + conductor `MTrk` + 每条导出轨道一条 `MTrk`）。
@@ -94,6 +104,13 @@ pub struct MidiExportArtifact {
     pub phoneme_notes: u64,
     /// 字节的 SHA-256（与容器 CAS 的 `AssetHash` 同一口径，调用方可直接做完整性核对）。
     pub sha256: String,
+    /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读 base64 契约（字节内联回传）；
+    /// `Some` = `apply` 阶段把同一份字节原子写到该路径，回执带 `path`。
+    ///
+    /// 路径护栏在 `plan` 里预检（`render::guard_output_path`），落盘复用与渲染/
+    /// 母带/分轨同一把尺子（`store::write_project_atomic_with_durability`），
+    /// ⛔ 本模块不造第二份 SMF 映射/编码实现，也不自己写盘。
+    pub land_path: Option<PathBuf>,
 }
 
 impl MidiExportArtifact {
@@ -134,11 +151,27 @@ impl MidiExportArtifact {
         }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
+        // T-FIX-1131：显式区分"内联字节"与"已落盘文件"。
+        // 无 path：`inline: true` / `landed: false`，`content` 是内联 base64 字节，
+        // 调用方必须自己解码写盘 —— 不再让 Agent 按"导出给路径"的心智模型误判。
+        // 有 path：`inline: false` / `landed: true`，另附 `path` / `bytes` / `sha256`
+        // （后两者上面已有，此处只补 `path` 与标志位），`apply` 真的落盘。
+        if let Some(path) = &self.land_path {
+            data["path"] = Value::from(path.display().to_string());
+            data["inline"] = Value::from(false);
+            data["landed"] = Value::from(true);
+            data["readOnly"] = Value::from(false);
+        } else {
+            data["inline"] = Value::from(true);
+            data["landed"] = Value::from(false);
+            data["readOnly"] = Value::from(true);
+        }
         data
     }
 }
 
-/// 只读规划：把活跃工程投影成 SMF 字节（**不碰磁盘**、不改任何状态）。
+/// 规划：把活跃工程投影成 SMF 字节（**本函数不碰磁盘**、不改任何状态）。
+/// `land_path` 由调用方 [`super::plan_export_midi`] 依实参设置；落盘是 `apply` 的事。
 ///
 /// # Errors
 ///
@@ -163,6 +196,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         phoneme_notes: export.notes_with_phonemes(),
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
         bytes,
+        // 本层只负责"编字节"；落盘目标由 plan_export_midi 依实参设置。
+        land_path: None,
     })
 }
 

@@ -2043,6 +2043,8 @@ fn export_midi_dry_run_preview_equals_the_real_call() {
         "source",
         "encoder",
         "readOnly",
+        "inline",
+        "landed",
     ] {
         assert!(preview.get(key).is_some(), "预览缺少 `{key}`: {preview}");
         assert_eq!(
@@ -2050,7 +2052,13 @@ fn export_midi_dry_run_preview_equals_the_real_call() {
             "`yeban_export_midi` 的 dryRun 预览与真做在 `{key}` 上不一致"
         );
     }
-    assert_eq!(dry["data"]["wouldChangeState"], false, "只读工具");
+    // T-FIX-1131：副作用按最坏情况声明为 Disk（给 path 会落盘），故 wouldChangeState=true。
+    // 这是工具级声明，不代表本次无 path 调用真的改了什么 —— 下面的 project_digest 相等
+    // 证明 dryRun 之后工程状态一位没变。
+    assert_eq!(
+        dry["data"]["wouldChangeState"], true,
+        "副作用按最坏情况 = Disk"
+    );
     assert_eq!(dry["data"]["stateUnchanged"], true);
     assert_eq!(
         preview_run.domain().project_digest(),
@@ -2245,17 +2253,189 @@ fn an_empty_import_name_is_rejected_and_never_lands_in_the_document() {
 }
 
 // ---------------------------------------------------------------------------
-// ⑩ T-FIX-62 / P2-B 复核钉：`yeban_export_midi` 没有落盘口径是 ADR 裁决
+// ⑩ T-FIX-1131：`yeban_export_midi` 可选落盘（D47 修订）+ 红对照
 // ---------------------------------------------------------------------------
 
-/// ⭐ T-FIX-62 / P2-B：`yeban_export_midi` 不带任何落盘参数是
-/// `ADR-0001` **D47** 的明文裁决（MIDI 导出的唯一落盘出口 = app CLI
-/// `--export-midi`；本工具 `SideEffect::ReadOnly`、参数面为空）。
-/// 因此给它一个 `outPath` 不是「被静默忽略的好心办坏事」，而是被注册表
-/// 在协议层响亮拒绝（`-32602`，`additionalProperties: false`）——
-/// 现状钉在此：要开落盘口径必须先修订 D47，不许在本工具上偷偷长参数。
+/// T-FIX-1131 落盘判据专用的临时目录（自带 Drop 清理）。
+struct MidiScratch {
+    dir: PathBuf,
+}
+
+impl MidiScratch {
+    fn new(tag: &str) -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-midi-land-{}-{tag}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        Self { dir }
+    }
+
+    fn join(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+
+    /// 一个"项目路径"：落在临时目录里、磁盘上并不存在的 `.yeban`。
+    fn project_path(&self) -> PathBuf {
+        self.join("demo.yeban")
+    }
+}
+
+impl Drop for MidiScratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// 建一个带**磁盘项目路径**的分发器（护栏要把输出路径与它比对）。
+fn dispatcher_for_landing(project_path: &std::path::Path) -> Dispatcher {
+    let token = BearerToken::generate().token;
+    let mut dispatcher = Dispatcher::new(token, ScopeSet::all(), RunMode::Production);
+    dispatcher.domain_mut().set_now_ms(1_760_000_000_000);
+    dispatcher
+        .domain_mut()
+        .open_in_memory(project_path.to_path_buf(), filled_project(), false)
+        .expect("注入夹具工程");
+    dispatcher
+}
+
+/// ① 不回归：无 `path` 时维持只读 base64 契约，且显式标记"内联字节、未落盘"。
 #[test]
-fn export_midi_rejects_a_disk_path_argument_loudly_per_d47() {
+fn export_midi_without_path_keeps_the_inline_read_only_contract() {
+    let mut dispatcher = dispatcher_with_project(filled_project());
+    let response = call_tool(&mut dispatcher, "yeban_export_midi", serde_json::json!({}));
+    assert_eq!(response["status"], "success", "{response}");
+    let data = &response["data"];
+    assert_eq!(data["encoding"], "base64");
+    assert!(data["content"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(data["inline"], true, "无 path 必须标内联字节");
+    assert_eq!(data["landed"], false, "无 path 必须标未落盘");
+    assert_eq!(data["readOnly"], true, "无 path 仍是只读");
+    assert!(data.get("path").is_none(), "无 path 不应出现 path 字段");
+}
+
+/// ② 给 `path`：文件真实存在、SMF 可解析、文件字节 sha256 与回执一致且回执含 path。
+#[test]
+fn export_midi_with_path_lands_a_parseable_smf_matching_the_receipt() {
+    let scratch = MidiScratch::new("basic");
+    let project_path = scratch.project_path();
+    let mut dispatcher = dispatcher_for_landing(&project_path);
+    let out = scratch.join("song.mid");
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_midi",
+        serde_json::json!({"path": out.display().to_string()}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    let data = &response["data"];
+    // 回执字段齐全：path / bytes / sha256 / inline / landed。
+    assert_eq!(
+        data["path"].as_str(),
+        Some(out.display().to_string().as_str()),
+        "回执必须含实际落盘路径"
+    );
+    assert_eq!(data["inline"], false);
+    assert_eq!(data["landed"], true);
+    assert_eq!(data["readOnly"], false);
+    // 文件真的在，且字节 = 回执 base64 解回。
+    let bytes = std::fs::read(&out).expect("落盘文件必须存在");
+    let decoded = decode_base64(data["content"].as_str().expect("base64 正文"));
+    assert_eq!(bytes, decoded, "文件字节必须逐字节等于回传的 SMF 字节");
+    assert_eq!(
+        u64::try_from(bytes.len()).unwrap(),
+        data["bytes"].as_u64().expect("bytes"),
+        "bytes 必须与文件长度一致"
+    );
+    assert_eq!(
+        data["sha256"].as_str(),
+        Some(AssetHash::of_bytes(&bytes).as_str()),
+        "回执 sha256 必须与落盘文件字节一致"
+    );
+    // SMF 可解析，音符数与回执一致（不新增第二份编码：仍是共享映射的字节）。
+    let parsed = yeban_midi::midi::parse_smf(&bytes).expect("SMF 可解析");
+    assert_eq!(
+        parsed.notes.len(),
+        data["notes"].as_u64().expect("notes") as usize
+    );
+}
+
+/// ③ 受保护路径（工程文件本身 / 锁文件）响亮失败，且不留半文件。
+#[test]
+fn export_midi_refuses_the_project_and_lock_paths_without_landing() {
+    // (a) 工程文件本身。
+    {
+        let scratch = MidiScratch::new("project-guard");
+        let project_path = scratch.project_path();
+        let mut dispatcher = dispatcher_for_landing(&project_path);
+        let response = call_tool(
+            &mut dispatcher,
+            "yeban_export_midi",
+            serde_json::json!({"path": project_path.display().to_string()}),
+        );
+        assert_eq!(
+            response["status"], "error",
+            "覆盖工程文件必须失败: {response}"
+        );
+        assert_eq!(
+            response["error"]["code"],
+            ErrorCode::InvalidParameterRange.as_str()
+        );
+    }
+    // (b) 锁文件（<工程>.lock）。
+    {
+        let scratch = MidiScratch::new("lock-guard");
+        let project_path = scratch.project_path();
+        let lock = std::path::PathBuf::from(format!("{}.lock", project_path.display()));
+        let mut dispatcher = dispatcher_for_landing(&project_path);
+        let response = call_tool(
+            &mut dispatcher,
+            "yeban_export_midi",
+            serde_json::json!({"path": lock.display().to_string()}),
+        );
+        assert_eq!(
+            response["status"], "error",
+            "覆盖锁文件必须失败: {response}"
+        );
+        assert_eq!(
+            response["error"]["code"],
+            ErrorCode::InvalidParameterRange.as_str()
+        );
+    }
+}
+
+/// ④ `dryRun` 给 path 时只预览将写目标，不创建文件。
+#[test]
+fn export_midi_dry_run_with_path_previews_without_landing() {
+    let scratch = MidiScratch::new("dryrun");
+    let project_path = scratch.project_path();
+    let mut dispatcher = dispatcher_for_landing(&project_path);
+    let out = scratch.join("preview-only.mid");
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_midi",
+        serde_json::json!({"path": out.display().to_string(), "dryRun": true}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    assert_eq!(
+        response["data"]["wouldChangeState"], true,
+        "副作用按最坏情况 = Disk"
+    );
+    let preview = &response["data"]["preview"];
+    assert_eq!(
+        preview["path"].as_str(),
+        Some(out.display().to_string().as_str()),
+        "预览应给出将写目标"
+    );
+    assert_eq!(preview["landed"], true, "预览按给定 path 的口径派生");
+    assert!(!out.exists(), "dryRun 绝不许创建文件");
+}
+
+/// ⑤ 未知参数仍被协议层拒绝（`additionalProperties: false`）—— 参数面只开 `path`。
+#[test]
+fn export_midi_still_rejects_unknown_arguments() {
     let mut dispatcher = dispatcher_with_project(filled_project());
     let (status, code) = call_tool_raw(
         &mut dispatcher,
@@ -2265,10 +2445,7 @@ fn export_midi_rejects_a_disk_path_argument_loudly_per_d47() {
     assert_eq!(
         code,
         Some(-32602),
-        "落盘参数必须在协议层被拒: status {status}"
+        "未知参数必须在协议层被拒: status {status}"
     );
-    assert!(
-        !std::path::Path::new("/tmp/yeban-probe.mid").exists(),
-        "被拒的调用绝不许偷偷落盘"
-    );
+    assert!(!std::path::Path::new("/tmp/yeban-probe.mid").exists());
 }

@@ -501,12 +501,25 @@ UI 的 `undo_tree_modal` 唯一 callback 是 `close`，MCP/ui-mcp 里 `undo|redo
 ⇒ 十工具是**起点不是上限**；扩充时必须同步 `schemas/mcp-tools.schema.json`（契约是唯一权威定义），
 并遵守 `D25`（错误码联集，不发明新码）与 `MUST-GATE` 的既有门禁。
 
-## D47 — MIDI 导出的**唯一出口** = app CLI `--export-midi`（**Accepted 2026-10-05**）
+## D47 — MIDI 导出的出口 = app CLI `--export-midi` **与 MCP 可选落盘**（**Accepted 2026-10-05；amended 2026-11-29 by T-FIX-1131**）
 
-两个候选中选定 **app CLI**（不扩 `yeban_render_master` 的 `format` 参数）。
+原裁决：两个候选中选定 **app CLI**（不扩 `yeban_render_master` 的 `format` 参数）。
 理由：导出是**离线批处理**语义，与 CLI 的定位一致；避免把工具参数面撑成"什么都能导出"。
 ⇒ `crates/yeban-midi/src/midi.rs`（此前**零消费者**）由此获得第一个出口；
 **不允许**两侧各造一份导出实现。
+
+**修订（T-FIX-1131）**：`yeban_export_midi` 增加**可选** `path`，MCP 侧也能落盘 ——
+理由是 Agent 按"导出给路径"的心智模型调用时，`yeban_render_master` 给 `path`、
+`yeban_export_stems` 给 `manifestPath`/`stems[].path`，唯独 `export_midi` 只回 base64，
+口径不一致会让 Agent 拿不到文件。修订后的口径：
+1. ⛔ **不新增第二份 SMF 映射/编码实现** —— MCP 与 app CLI 共用
+   `yeban_midi::export::export_from_project` + `MidiExport::to_smf_bytes`（本修订的核心不变量）；
+2. 不给 `path` 时维持原只读 base64 契约（回执显式 `inline: true` / `landed: false`）；
+3. 给定 `path` 时走与 render/stems **同一把尺子**：`render::guard_output_path` 预检
+   （拒绝覆盖工程/锁文件）、`store::write_project_atomic_with_durability` 原子落盘
+   （失败不留半文件）、回执带 `path`/`bytes`/`sha256`/`durabilityWarning`；
+4. `dryRun` 只预览将写目标、不落盘；工具副作用按最坏情况声明为 `SideEffect::Disk`。
+本修订**不改变**原裁决的"两侧不得各造导出实现"底线 —— 只开落盘出口，不开第二套编码。
 
 ## D48 — `ui/*` 引入 `dryRun` 与 IME 状态位（**Accepted 2026-10-05**）
 
