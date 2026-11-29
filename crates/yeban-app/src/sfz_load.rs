@@ -1073,6 +1073,18 @@ pub enum SampleReadFailure {
     /// ⚠ 对**通用腿**（`yeban_decode`）而言，本档还涵盖"像某种容器但内容坏"——
     /// 例如 `fLaC` 魔数 ＋ 垃圾体（见上表）。
     Unreadable,
+    /// **路径逃逸出采样库沙箱**：`sample=` 试图越过 instrument 根。
+    ///
+    /// ⭐ T-FIX-1137 起的新理由：`..` 超出 instrument 根、根外绝对路径、
+    /// Windows 盘符相对路径、以及 `canonicalize + starts_with` 拦住的符号
+    /// 链接逃逸 —— 它们⛔ 不再只落 [`SampleReadFailure::Unreadable`]（`other`
+    /// 计数），而是按名登记进 [`SfzDecodeReport::escaped_sample_paths`]，摘要里
+    /// `unreadable_kind(...,escape=N)` 与 `escaped=[...]` 点名。
+    ///
+    /// `Programs/../Samples` ⛔ **不算**逃逸：SFZ 在 `Programs` 目录里时沙箱根
+    /// 是其父目录（instrument 根），`..` 先抵一份上层额度（MCP T-FIX-266
+    /// 口径），见 [`resolve_sample_path`]。
+    Escape,
 }
 
 impl core::fmt::Display for SampleReadFailure {
@@ -1087,6 +1099,11 @@ impl core::fmt::Display for SampleReadFailure {
             Self::Unreadable => write!(
                 formatter,
                 "文件在、但读取/解析失败（截断／字段非法／样本越界／坏帧／I/O）"
+            ),
+            Self::Escape => write!(
+                formatter,
+                "路径逃逸出采样库沙箱（`sample=` 越过 instrument 根；\
+                 `Programs/../Samples` 布局不在此列）"
             ),
         }
     }
@@ -1423,11 +1440,18 @@ pub fn region_sample_for(
 /// ⛔ **不允许**在这里"补一个 join 就算"：交 [`resolve_sample_under_root`]（根内 canonicalize
 /// 判定），那是 yeban-sfz 侧唯一收口。
 ///
+/// ⭐ T-FIX-1137（与 MCP 的 T-FIX-266 同口径）：SFZ 位于 `Programs` 目录时，
+/// 沙箱根取 **instrument 根**（`Programs` 的父目录），`sample=` 里的 `..`
+/// 先抵一份上层额度再归约（`Programs/../Samples` 可读）；其它布局仍以 SFZ
+/// 所在目录为根，⛔ 不扩大沙箱。归约后的逻辑路径不再含 `..`，再交
+/// [`resolve_sample_under_root`] 做 NUL／盘符／`canonicalize + starts_with`
+/// 判定 —— 符号链接逃逸仍由它兜底。
+///
 /// # Errors
 ///
-/// 逃逸（`..` 组件 / Windows 驱动器相对路径 / 规范化后落在根外，含符号链接）⇒
-/// [`SfzError::SampleEscape`]；路径不可规范化（不存在、权限不足）或含 NUL ⇒
-/// [`SfzError::SampleInvalidPath`]。调用方必须**响亮**处理（⛔ 不许静默回退成"能读"）。
+/// 逃逸（`..` 超出 instrument 根 / Windows 驱动器相对路径 / 规范化后落在根外，
+/// 含符号链接）⇒ [`SfzError::SampleEscape`]；路径不可规范化（不存在、权限不足）
+/// 或含 NUL ⇒ [`SfzError::SampleInvalidPath`]。调用方必须**响亮**处理（⛔ 不许静默回退成"能读"）。
 fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzError> {
     // ⚠ `normalize_sample_path` 交的是 `Cow<Path>`：词法判定（`C:x` / `C:/x`）与
     //    `resolve_sample_under_root`（吃 `&str`）都要看**字符串**形态，这里一次定成
@@ -1436,10 +1460,22 @@ fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzErr
         .into_owned()
         .to_string_lossy()
         .into_owned();
-    let root = sfz_path
+    let sfz_dir = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    // ⭐ T-FIX-1137（与 MCP 的 T-FIX-266 同口径）：厂商库的惯用布局是
+    // `Programs/*.sfz` + `../Samples/*.wav`（实测：Karoryfer Big Rusty Drums）。
+    // SFZ 位于 `Programs` 目录时沙箱根取 **instrument 根**（即 `Programs` 的父目录）；
+    // 其它布局仍以 SFZ 所在目录为根，⛔ 不扩大沙箱。
+    let root = if sfz_dir.file_name().is_some_and(|name| name == "Programs") {
+        sfz_dir
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| sfz_dir.clone(), Path::to_path_buf)
+    } else {
+        sfz_dir.clone()
+    };
     // ⚠ 词法归一（`\` ⇒ `/`）在 `resolve_sample_under_root` 内部**再做一遍**：那个函数
     //    是独立 API（yeban-sfz 外部也要用），不能依赖调用方先归一。
     //
@@ -1462,15 +1498,54 @@ fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzErr
             path: sample.display().to_string(),
         });
     }
-    resolve_sample_under_root(&root, &normalized)
+    // ⭐ T-FIX-1137：`..` 先抵上层额度再归约（MCP T-FIX-266 口径）。
+    // `up_budget` = 从 SFZ 目录回到根所需的上层数（Programs 布局为 1，其它为 0）。
+    // 额度内的 `..` 抵掉；额度外的 `..` 弹已归约的组件；弹空即越界 ⇒ `SampleEscape`。
+    // 归约后的逻辑路径不再含 `..`，再交 [`resolve_sample_under_root`]（共享收口）。
+    //
+    // ⚠ 绝对路径（`/...`）⛔ 不走这条归约：app 的既有语义（`#205`）是"根内绝对路径
+    // 原样使用"，由收口按规范化后落点判定（根内放行、根外 `SampleEscape`）；MCP
+    // 全拒绝对路径是它自己的更严口径，本单对齐的是 Programs 根 + up-budget，
+    // 不是照抄它。`RootDir`／`Prefix` 组件在这里同样原样交收口，⛔ 不在这里判死。
+    if Path::new(&normalized).is_absolute() {
+        return resolve_sample_under_root(&root, &normalized);
+    }
+    let mut up_budget = usize::from(root != sfz_dir);
+    let mut parts: Vec<&str> = Vec::new();
+    for component in Path::new(&normalized).components() {
+        match component {
+            std::path::Component::Normal(part) => {
+                let part = part.to_str().ok_or_else(|| SfzError::SampleInvalidPath {
+                    path: sample.display().to_string(),
+                })?;
+                parts.push(part);
+            }
+            std::path::Component::ParentDir => {
+                if up_budget > 0 {
+                    up_budget -= 1;
+                } else if parts.pop().is_none() {
+                    return Err(SfzError::SampleEscape {
+                        path: sample.display().to_string(),
+                    });
+                }
+            }
+            std::path::Component::CurDir => {}
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
+                return resolve_sample_under_root(&root, &normalized);
+            }
+        }
+    }
+    let logical = parts.join("/");
+    resolve_sample_under_root(&root, &logical)
 }
 
-/// 解析失败时的**可判别理由**（`#83` 口径）：逃逸 ⇒ `Unreadable`；"本来就没有这个文件"
-/// 仍记 `NotFound`（否则既有计数口径会整体漂移）。
+/// 解析失败时的**可判别理由**（`#83` 口径；T-FIX-1137 起逃逸单独成档）：
+/// 逃逸 ⇒ [`SampleReadFailure::Escape`]（按名登记，⛔ 不再落 `Unreadable` 的
+/// `other` 计数）；"本来就没有这个文件"仍记 `NotFound`（否则既有计数口径会整体漂移）。
 fn classify_resolve_error(sfz_path: &Path, raw: &str, error: &SfzError) -> SampleReadFailure {
     match error {
         SfzError::SampleEscape { .. } | SfzError::SampleAbsolutePath { .. } => {
-            SampleReadFailure::Unreadable
+            SampleReadFailure::Escape
         }
         _ => {
             let normalized = normalize_sample_path(Path::new(raw));
@@ -1567,6 +1642,13 @@ pub struct SfzDecodeReport {
     /// [`Self::unreadable_not_found_count`] 恒等。解码失败的路径只进
     /// [`Self::unreadable_sample_reasons`]，⛔ 不再进 `missing`。
     pub missing_sample_paths: Vec<String>,
+    /// ⭐ **沙箱拒绝**的样本路径（排序 ＋ 去重，元素是 `sample=` 原样字符串）。
+    ///
+    /// T-FIX-1137 起的新口径：理由 = [`SampleReadFailure::Escape`] 的那些路径
+    /// （`..` 超出 instrument 根、根外绝对路径、盘符相对、符号链接逃逸）——
+    /// 它们⛔ 不进 `missing`（那不是"文件不存在"），也⛔ 不再只落
+    /// [`Self::unreadable_other_count`]；与 [`Self::unreadable_escape_count`] 恒等。
+    pub escaped_sample_paths: Vec<String>,
     /// ⭐ 第五份报告 A-2：**未加载**的样本路径（排序 ＋ 去重）。
     ///
     /// 本解码路（`decode_sfz_plan`）逐个真读全部引用路径 ⇒ 本字段恒为空；
@@ -1628,8 +1710,8 @@ impl SfzDecodeReport {
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "path={} bytes={} regions={} samples={} silent={} builtin_silent={} missing={:?} \
-             unreadable={} unreadable_kind(not_found={},unsupported={},other={}) plan_bytes={}",
+            "path={} bytes={} regions={} samples={} silent={} builtin_silent={} missing={:?} escaped={:?} \
+             unreadable={} unreadable_kind(not_found={},unsupported={},other={},escape={}) plan_bytes={}",
             self.path.display(),
             self.bytes,
             self.regions,
@@ -1637,10 +1719,12 @@ impl SfzDecodeReport {
             self.silent_region_count,
             self.builtin_silent_region_count,
             self.missing_sample_paths,
+            self.escaped_sample_paths,
             self.unreadable_samples.len(),
             self.unreadable_not_found_count(),
             self.unreadable_unsupported_format_count(),
             self.unreadable_other_count(),
+            self.unreadable_escape_count(),
             self.plan_bytes,
         )
     }
@@ -1660,9 +1744,21 @@ impl SfzDecodeReport {
     }
 
     /// 读失败的样本里，其余理由（[`SampleReadFailure::Unreadable`]）的**条数**（单位：条）。
+    ///
+    /// ⚠ T-FIX-1137 起：逃逸（[`SampleReadFailure::Escape`]）⛔ 不再计入这里，
+    /// 见 [`Self::unreadable_escape_count`]。
     #[must_use]
     pub fn unreadable_other_count(&self) -> usize {
         self.count_reason(SampleReadFailure::Unreadable)
+    }
+
+    /// ⭐ 读失败的样本里，理由 = [`SampleReadFailure::Escape`] 的**条数**（单位：条）。
+    ///
+    /// ⚠ **这一条就是"SFZ 的 `sample=` 越过采样库沙箱"的读数**：它⛔ 不再与"读不动"
+    /// 混在一起（T-FIX-1137 之前逃逸只落 `other`，用户看不出是"路径写越界了"）。
+    #[must_use]
+    pub fn unreadable_escape_count(&self) -> usize {
+        self.count_reason(SampleReadFailure::Escape)
     }
 
     fn count_reason(&self, reason: SampleReadFailure) -> usize {
@@ -2072,6 +2168,14 @@ pub fn decode_sfz_plan_with_override(
         .filter(|(_, reason)| *reason == SampleReadFailure::NotFound)
         .map(|(raw, _)| raw.clone())
         .collect();
+    // ⭐ T-FIX-1137：`escaped` 只收**沙箱拒绝**（理由 = Escape 的原始路径；
+    // 与 `unreadable_escape_count` 恒等）。逃逸 ⛔ 不进 `missing`（那不是
+    // "文件不存在"），也 ⛔ 不再只落 `other`。
+    let escaped_sample_paths: Vec<String> = referenced_failures
+        .iter()
+        .filter(|(_, reason)| *reason == SampleReadFailure::Escape)
+        .map(|(raw, _)| raw.clone())
+        .collect();
     let report = SfzDecodeReport {
         path: sfz_path.to_path_buf(),
         bytes: load.bytes,
@@ -2079,6 +2183,7 @@ pub fn decode_sfz_plan_with_override(
         referenced_sample_paths: referenced,
         decoded_samples: provided.len(),
         missing_sample_paths,
+        escaped_sample_paths,
         not_loaded_sample_paths: Vec::new(),
         silent_region_count: prepared.silent_region_count(),
         builtin_silent_region_count,

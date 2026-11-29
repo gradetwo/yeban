@@ -7927,8 +7927,16 @@ fn exported_wav_line(
             .iter()
             .flat_map(|(_, entry)| entry.not_loaded_sample_paths.iter().map(String::as_str))
             .collect();
+        // ⭐ T-FIX-1137：`escaped` 与 `missing` 同形拆分（沙箱拒绝的 `sample=`
+        // 原样字符串），与渲染侧 label 逐字同形。
+        let escaped: Vec<&str> = report
+            .sfz_decoded
+            .iter()
+            .flat_map(|(_, entry)| entry.escaped_sample_paths.iter().map(String::as_str))
+            .collect();
         // ⭐ `#83`：读失败的**可判别**计数（not_found / unsupported / other）。
         //    ⇒ FLAC／OGG 这类"格式不受支持"⛔ 不再与"文件不存在"混成同一个数。
+        //    ⭐ T-FIX-1137 起加 `escape`：逃逸 ⛔ 不再只落 `other`。
         let not_found: usize = report
             .sfz_decoded
             .iter()
@@ -7944,10 +7952,15 @@ fn exported_wav_line(
             .iter()
             .map(|(_, entry)| entry.unreadable_other_count())
             .sum();
+        let escape: usize = report
+            .sfz_decoded
+            .iter()
+            .map(|(_, entry)| entry.unreadable_escape_count())
+            .sum();
         format!(
             " sfz(tracks={} regions={regions} samples={samples} silent={silent} missing={missing:?} \
-             not_loaded={not_loaded:?} \
-             unreadable(not_found={not_found},unsupported={unsupported},other={other}))",
+             not_loaded={not_loaded:?} escaped={escaped:?} \
+             unreadable(not_found={not_found},unsupported={unsupported},other={other},escape={escape}))",
             report.sfz_decoded.len()
         )
     };

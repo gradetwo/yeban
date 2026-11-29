@@ -444,8 +444,9 @@ fn the_unreadable_reason_separates_missing_files_from_unsupported_formats() {
     assert!(
         report
             .summary()
-            .contains("unreadable_kind(not_found=1,unsupported=1,other=2)"),
-        "摘要里必须带可判别计数（⭐ `#85` 起 `unsupported` 只剩 `.xyz`）：{}",
+            .contains("unreadable_kind(not_found=1,unsupported=1,other=2,escape=0)"),
+        "摘要里必须带可判别计数（⭐ `#85` 起 `unsupported` 只剩 `.xyz`；\
+         ⭐ T-FIX-1137 起逃逸单独成档 `escape=0`）：{}",
         report.summary()
     );
     assert!(
@@ -474,8 +475,9 @@ fn the_unreadable_reason_separates_missing_files_from_unsupported_formats() {
 ///
 /// ## 判定量
 ///
-/// * `source_label` 含 `unreadable(not_found=0,unsupported=0,other=1)`（判据：子串存在）
+/// * `source_label` 含 `unreadable(not_found=0,unsupported=0,other=1,escape=0)`（判据：子串存在）
 ///   —— ⭐ `#85` 起损坏的 FLAC 落 **`other`（`Unreadable`）**，不再是 `unsupported`；
+///   ⭐ T-FIX-1137 起逃逸单独成档 `escape`，本夹具无逃逸 ⇒ `escape=0`。
 /// * `silent_region_count == 音高数 − 1`、`nonzero > 0`（有样本的那条**照常发声**）。
 #[test]
 fn the_export_report_line_carries_the_reason_counts() {
@@ -509,9 +511,10 @@ fn the_export_report_line_carries_the_reason_counts() {
 
     assert!(
         out.source_label
-            .contains("unreadable(not_found=0,unsupported=0,other=1)"),
+            .contains("unreadable(not_found=0,unsupported=0,other=1,escape=0)"),
         "⭐ 导出报告行必须带可判别计数（⭐ `#85` 起：损坏的 FLAC ⇒ other=1，\
-         因为它**认得容器**、只是读不动；⛔ 不再是 unsupported、更不是 not_found）：{}",
+         因为它**认得容器**、只是读不动；⛔ 不再是 unsupported、更不是 not_found；\
+         ⭐ T-FIX-1137 起逃逸单独成档 `escape=0`）：{}",
         out.source_label
     );
     let (_, report) = &out.sfz_decoded[0];

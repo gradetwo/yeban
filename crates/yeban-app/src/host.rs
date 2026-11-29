@@ -16771,6 +16771,9 @@ struct SfzExportCounts {
     unreadable_not_found: usize,
     unreadable_unsupported: usize,
     unreadable_other: usize,
+    /// ⭐ T-FIX-1137：沙箱拒绝的样本（理由 = `SampleReadFailure::Escape`）——
+    /// ⛔ 不再只落 `unreadable_other`。
+    unreadable_escape: usize,
     unmatched_notes: usize,
 }
 
@@ -16788,6 +16791,7 @@ fn sfz_export_counts(decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)]) -
         counts.unreadable_not_found += report.unreadable_not_found_count();
         counts.unreadable_unsupported += report.unreadable_unsupported_format_count();
         counts.unreadable_other += report.unreadable_other_count();
+        counts.unreadable_escape += report.unreadable_escape_count();
         counts.unmatched_notes += report.unmatched_note_count;
     }
     counts
@@ -16820,6 +16824,7 @@ fn sfz_export_receipt_fields(counts: SfzExportCounts) -> Vec<String> {
             counts.unreadable_unsupported
         ),
         format!("sfz_unreadable_other={}", counts.unreadable_other),
+        format!("sfz_unreadable_escape={}", counts.unreadable_escape),
         format!("sfz_unmatched_notes={}", counts.unmatched_notes),
     ]
 }
@@ -33985,6 +33990,7 @@ mod tests {
             referenced_sample_paths: vec!["kick.wav".to_owned(), "snare.wav".to_owned()],
             decoded_samples: 1,
             missing_sample_paths: vec!["kick.wav".to_owned()],
+            escaped_sample_paths: Vec::new(),
             not_loaded_sample_paths: Vec::new(),
             silent_region_count: 2,
             builtin_silent_region_count: 0,

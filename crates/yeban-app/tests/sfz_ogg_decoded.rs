@@ -1205,7 +1205,8 @@ fn a_44k_ogg_vorbis_is_read_at_its_own_rate() {
 ///
 /// * `decoded_samples == 1`（`good.ogg` **真的读了**）；
 /// * `unreadable_not_found_count == 0`、`unreadable_unsupported_format_count == 1`、
-///   `unreadable_other_count == 1`；
+///   `unreadable_other_count == 1`、`unreadable_escape_count == 0`
+///   （⭐ T-FIX-1137 起逃逸单独成档）；
 /// * `silent_region_count == 2`（引擎口径：缺样本的区域数）。
 ///
 /// ## 实测读数（本机 `aarch64/macos`，2026-10-16）
@@ -1214,6 +1215,7 @@ fn a_44k_ogg_vorbis_is_read_at_its_own_rate() {
 /// unreadable=2 unreadable_kind(not_found=0,unsupported=1,other=1)`；
 /// ⭐ 第五份报告 A-2 后 `missing` 只收文件不存在 ⇒ 同一夹具的报告行变为
 /// `missing=[]`（两条都是"文件在、读不动"，只进 `unreadable` 两档）；
+/// ⭐ T-FIX-1137 后 kind 元组加 `escape=0` 且报告行加 `escaped=[]`（本夹具无逃逸）；
 /// `truncated.ogg` 的 `detail` 尾部 = `` `…/truncated.ogg`: io error: unexpected end of file ``；
 /// `fake.ogg` 的 `detail` 尾部 = `` `…/fake.ogg`: unrecognised or unsupported container format ``。
 #[test]
@@ -1312,6 +1314,11 @@ fn a_broken_ogg_is_classified_and_a_valid_ogg_in_the_same_batch_is_accepted() {
         report.unreadable_other_count(),
         1,
         "容器认得、内容坏 1 条（`truncated.ogg`）"
+    );
+    assert_eq!(
+        report.unreadable_escape_count(),
+        0,
+        "⭐ T-FIX-1137 起逃逸单独成档：本夹具无逃逸，`escape` 必须为 0（⛔ 不再混进 `other`）"
     );
     assert_eq!(
         report.silent_region_count, 2,
