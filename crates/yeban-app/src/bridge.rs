@@ -4822,7 +4822,7 @@ pub struct ViewState {
     pub sidechain_key_label: String,
     /// ⭐ G-S1：侧链切换是否可用。
     pub sidechain_available: bool,
-    /// ⭐ G-D6：压缩器参数与衰减读数（如 `"压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB"`）。
+    /// ⭐ G-D6：压缩器参数与衰减读数（如 `"压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"`）。
     pub compressor_info: String,
     /// 总线压缩器**传递曲线**（`calculate_comp_curve_svg` 的产物；无压缩器时为空串）。
     pub compressor_curve_svg: String,
@@ -7336,6 +7336,36 @@ pub fn master_device_track(project: &YebanProjectV1) -> Option<&TrackV3> {
         .filter(|track| track.kind == TrackKind::Master)
 }
 
+/// 取契约里某个**规范参数名**的 spec；契约缺失时响亮 panic（⛔ 不静默默认）。
+fn effect_param_spec(canonical_name: &str) -> &'static crate::effect_params::EffectParam {
+    crate::effect_params::recognise(canonical_name)
+        .map(|(_, spec)| spec)
+        .unwrap_or_else(|| panic!("effect_params 契约缺少规范参数 {canonical_name}"))
+}
+
+/// 从设备参数里按**契约**取规范名的值（同时认规范名与 alias，大小写不敏感）。
+fn effect_param_value(device: &DeviceDefinition, canonical_name: &str) -> Option<f32> {
+    device.params.iter().find_map(|param| {
+        let (_, spec) = crate::effect_params::recognise(&param.name)?;
+        (spec.name == canonical_name).then_some(param.value)
+    })
+}
+
+/// 契约数值的 `f32` 投影；缺省/端点不在这里另写一份。
+#[allow(clippy::cast_possible_truncation)] // 契约值都是小范围 dB / 比值字面量
+fn contract_f32(value: f64, what: &str) -> f32 {
+    assert!(
+        value >= f64::from(f32::MIN) && value <= f64::from(f32::MAX),
+        "effect_params 的 {what} 必须能投影到 f32"
+    );
+    value as f32
+}
+
+/// 契约缺省值的 `f32` 投影；缺省值不在这里另写一份。
+fn effect_param_default(canonical_name: &str) -> f32 {
+    contract_f32(effect_param_spec(canonical_name).default, "缺省值")
+}
+
 /// 单台设备的真实参数曲线（C2）：
 /// * 识别组 `eq` ⇒ 三段塑形幅频响应（`yeban_dsp::shaping::EqParams::response_db`）；
 /// * 识别组 `dynamics` ⇒ 压缩器硬拐点传递曲线；
@@ -7360,16 +7390,10 @@ fn device_curve_svg(device: &DeviceDefinition) -> String {
         return calculate_eq_curve_svg(&params, cutoff);
     }
     if is_dynamics {
-        let ratio = device
-            .params
-            .iter()
-            .find(|param| param.name == "ratio")
-            .map_or(4.0, |param| param.value);
-        let threshold = device
-            .params
-            .iter()
-            .find(|param| param.name == "threshold_db" || param.name == "threshold")
-            .map_or(-18.0, |param| param.value);
+        let ratio =
+            effect_param_value(device, "ratio").unwrap_or_else(|| effect_param_default("ratio"));
+        let threshold = effect_param_value(device, "threshold_db")
+            .unwrap_or_else(|| effect_param_default("threshold_db"));
         return calculate_comp_curve_svg(threshold, ratio);
     }
     String::new()
@@ -7692,25 +7716,34 @@ pub fn calculate_eq_curve_svg(
 
 /// **总线压缩器传递曲线**（性能无关，纯几何）：输入电平 → 输出电平。
 ///
-/// x 轴 = 输入 -60..0 dBFS（0..420），y 轴 = 输出 -60..0 dBFS（100..0）。
-/// 每点按硬拐点压缩公式：`out = in <= threshold ? in : threshold + (in - threshold) / ratio`。
-/// 参数来自 `track.devices` 的 `threshold_db`/`ratio`（见 [
+/// 绘图域直接取契约 `threshold_db` 的 `min..max`（x 轴 = 输入 dBFS，y 轴 = 输出 dBFS），
+/// ⛔ 不另写 `-60..0` 的"合法域"；合法端点 `-120.0` / `24.0` 因此各有独立坐标，
+/// 不会先被钳成同一条曲线。每点按硬拐点压缩公式：
+/// `out = in <= threshold ? in : threshold + (in - threshold) / ratio`。
+/// 参数来自 `track.devices` 的 `threshold_db`（含 alias）/`ratio`（见 [
 /// `project_compressor_info`]）；⛔ 不画常量钟形曲线冒充响应。
 #[must_use]
 pub fn calculate_comp_curve_svg(threshold_db: f32, ratio: f32) -> String {
     use std::fmt::Write as _;
-    let threshold = threshold_db.clamp(-60.0, 0.0);
-    let ratio = ratio.max(1.0);
+    let threshold_spec = effect_param_spec("threshold_db");
+    let ratio_spec = effect_param_spec("ratio");
+    let plot_min = contract_f32(threshold_spec.min, "阈值下界");
+    let plot_max = contract_f32(threshold_spec.max, "阈值上界");
+    let threshold = threshold_db.clamp(plot_min, plot_max);
+    let ratio_min = contract_f32(ratio_spec.min, "压缩比下界");
+    let ratio_max = contract_f32(ratio_spec.max, "压缩比上界");
+    let ratio = ratio.clamp(ratio_min, ratio_max);
     let mut svg = String::with_capacity(43 * 10);
     for step in 0..=42 {
         let x = step as f32 * 10.0;
-        let input_db = -60.0 + (x / 420.0) * 60.0;
+        let input_db = plot_min + (x / 420.0) * (plot_max - plot_min);
         let output_db = if input_db <= threshold {
             input_db
         } else {
             threshold + (input_db - threshold) / ratio
         };
-        let y = (100.0 - ((output_db + 60.0) / 60.0) * 100.0).clamp(0.0, 100.0);
+        let y =
+            (100.0 - ((output_db - plot_min) / (plot_max - plot_min)) * 100.0).clamp(0.0, 100.0);
         let cmd = if step == 0 { 'M' } else { 'L' };
         let _ = write!(svg, "{cmd} {x:.1} {y:.1} ");
     }
@@ -7937,20 +7970,17 @@ pub fn project_compressor_curve(project: &YebanProjectV1, track: Option<&TrackV3
     else {
         return String::new();
     };
-    let ratio = comp_device
-        .params
-        .iter()
-        .find(|p| p.name == "ratio")
-        .map_or(4.0, |p| p.value);
-    let threshold = comp_device
-        .params
-        .iter()
-        .find(|p| p.name == "threshold_db" || p.name == "threshold")
-        .map_or(-18.0, |p| p.value);
+    let ratio =
+        effect_param_value(comp_device, "ratio").unwrap_or_else(|| effect_param_default("ratio"));
+    let threshold = effect_param_value(comp_device, "threshold_db")
+        .unwrap_or_else(|| effect_param_default("threshold_db"));
     calculate_comp_curve_svg(threshold, ratio)
 }
 
 /// 计算展示轨的压缩器参数与衰减读数 (G-D6)。
+///
+/// 阈值与压缩比缺省取 `effect_params` 契约的 `default`，单位取契约 `unit`
+/// （`threshold_db` = `dBFS`）；⛔ 不另写 `-18.0` / `dB`。
 #[must_use]
 pub fn project_compressor_info(
     _project: &YebanProjectV1,
@@ -7964,19 +7994,18 @@ pub fn project_compressor_info(
         .iter()
         .find(|d| d.params.iter().any(|p| p.name == "ratio") || d.name.contains("压缩"));
     let ratio = comp_device
-        .and_then(|d| d.params.iter().find(|p| p.name == "ratio").map(|p| p.value))
-        .unwrap_or(4.0);
+        .and_then(|d| effect_param_value(d, "ratio"))
+        .unwrap_or_else(|| effect_param_default("ratio"));
     let threshold = comp_device
-        .and_then(|d| {
-            d.params
-                .iter()
-                .find(|p| p.name == "threshold_db" || p.name == "threshold")
-                .map(|p| p.value)
-        })
-        .unwrap_or(-18.0);
+        .and_then(|d| effect_param_value(d, "threshold_db"))
+        .unwrap_or_else(|| effect_param_default("threshold_db"));
+    let threshold_unit = effect_param_spec("threshold_db").unit;
+    let ratio_unit = effect_param_spec("ratio").unit;
 
     (
-        format!("压缩器: 阈值 {threshold:.1} dB · 比率 {ratio:.0}:1 · GR 0.0 dB"),
+        format!(
+            "压缩器: 阈值 {threshold:.1} {threshold_unit} · 比率 {ratio:.0}{ratio_unit} · GR 0.0 dB"
+        ),
         true,
     )
 }
