@@ -55,6 +55,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../src/domain/phase_align_auto.rs"),
     ),
     (
+        "src/domain/preset.rs",
+        include_str!("../src/domain/preset.rs"),
+    ),
+    (
         "src/domain/render_math.rs",
         include_str!("../src/domain/render_math.rs"),
     ),
@@ -71,6 +75,7 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../src/domain/sfz_stream.rs"),
     ),
     ("src/domain/svs.rs", include_str!("../src/domain/svs.rs")),
+    ("src/recovery.rs", include_str!("../src/recovery.rs")),
     ("src/security.rs", include_str!("../src/security.rs")),
     (
         "src/song_overview_provider.rs",
@@ -88,6 +93,10 @@ const SOURCES: &[(&str, &str)] = &[
     (
         "tests/effect_contract.rs",
         include_str!("effect_contract.rs"),
+    ),
+    (
+        "tests/error_recovery_envelope.rs",
+        include_str!("error_recovery_envelope.rs"),
     ),
     ("tests/export_stems.rs", include_str!("export_stems.rs")),
     (
@@ -139,6 +148,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("tests/sfz_tools.rs", include_str!("sfz_tools.rs")),
     ("tests/stdio_e2e.rs", include_str!("stdio_e2e.rs")),
     ("tests/tools_e2e.rs", include_str!("tools_e2e.rs")),
+    ("tests/trap_177.rs", include_str!("trap_177.rs")),
     ("src/domain/mod.rs", include_str!("../src/domain/mod.rs")),
 ];
 
@@ -146,7 +156,7 @@ const SOURCES: &[(&str, &str)] = &[
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有精确长度能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 35;
+const MIN_SOURCES: usize = 39;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;
@@ -223,6 +233,37 @@ const ALLOWLIST: &[(&str, &str, &str)] = &[
          ⛔ 不能钉非空：本测试往目标轨插第一个设备，空 devices 列表正是合法常态；泄漏失败模式仍被抓住：\
          若任一既有设备的 id 等于派生的 id_a，`.all` 即为假 ⇒ 判据红。\
          （ISS-MWZW89CM-3AA6C8：bff037c0 新增的唯一无界站点，逐条评审。）",
+    ),
+    (
+        "src/domain/render.rs",
+        "reason.chars().all(|c| c.is_ascii_alphanumeric()),",
+        "`target_lufs_out_of_range` 稳定错误码断言（be3bd2fa1）：紧邻上一行已用 \
+         `assert_eq!(reason, \"targetLufsOutOfRange\")` 把 `reason` 钉死为恰好 19 个 ASCII 字母的非空字面量，\
+         故 `.all` 恒迭代 19 个字符，空集真空不可能发生；本断言的职责是禁止错误码里混入空格/中文/分隔符\
+         （与 `assert!(!reason.contains('Γ'))` 互补）；⛔ 不能改钉非空——值本身已被上一行钉死。\
+         泄漏失败模式仍被抓住：任一字符非 ASCII 字母即为假 ⇒ 判据红。\
+         （ISS-MX1BTBMZ-9CE492：ea8eee574 合入后新增的唯一无界站点，逐条评审。）",
+    ),
+    (
+        "src/domain/preset.rs",
+        "plain.regions().iter().all(|region| region.off_by == 0),",
+        "`t661_choke_conflict_is_detected_from_real_preset_includes` 的红对照：否定制断言——\
+         断言的是“顶层纯文本解析不得检出任何 off_by”，空集合时该性质仍然成立（没有 region 即没有 off_by）；\
+         ⛔ 不能钉非空：纯文本顶层本就可能没有 region，该测试的职责正是证明“看不到”，\
+         钉非空会把合法的空顶层判红。泄漏失败模式仍被抓住：任一 region 带 off_by != 0 即为假 ⇒ 判据红；\
+         且紧接着的 `groups.iter().any(...)` 已把同一份真实预制（karoryfer 01-full.sfz）\
+         经 #include 展开钉死为必含 off_by=10 的 42→56 组，文件非空、解析非空转均有旁证。\
+         （ISS-MX1BTBMZ-9CE492：登记 preset.rs 进 SOURCES 后暴露的站点，逐条评审。）",
+    ),
+    (
+        "tests/trap_177.rs",
+        "tracks.values().all(|entry| entry.get(\"name\").is_none()),",
+        "否定制断言——断言的是“只选 devices/sampler 不得夹带 name”，空集合时该性质仍然成立；\
+         但本处空集真空事实上不可能：紧邻上方已用 `.expect(\"带设备的轨必须在投影里\")` \
+         把 lead 轨钉进投影，并用 `is_some_and(|devices| !devices.is_empty())` 钉死其设备链非空，\
+         故 `tracks` 至少含 lead 这一条，`.all` 恒迭代 ≥1 个条目。泄漏失败模式仍被抓住：\
+         任一轨夹带 name 即为假 ⇒ 判据红。\
+         （ISS-MX1BTBMZ-9CE492：登记 trap_177.rs 进 SOURCES 后暴露的站点，逐条评审。）",
     ),
 ];
 
