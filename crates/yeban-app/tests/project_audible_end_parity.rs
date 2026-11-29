@@ -13,13 +13,19 @@ use yeban_model::YebanProjectV1;
 /// 独立参考常量（⛔ 不与生产代码共享，否则红对照失去意义）。
 const LEGACY_CAP_SECONDS: f64 = 3600.0;
 
-/// 旧副本逐字公式的独立副本（视图投影取 `ViewState::from_project`；
-/// `project_with_view_state` 与它只在缩放/光标/行高/选中态上不同，
-/// `content_end_tick` 只取剪辑与段落末端，读数同源）。
+/// 参考公式的独立副本（视图投影取 `ViewState::from_project`）。
+/// 可闻末端口径：未静音剪辑摆放的 `end_tick` 最大值——段落是编排标注，
+/// 不产生音频，不进导出时长（与生产侧 `audible_end_tick` 同口径，
+/// 但这里独立重算，不调用它）。
 fn legacy_end_seconds_with_cap(project: &YebanProjectV1, cap: f64) -> Option<f64> {
-    let end_tick = yeban_app::bridge::ViewState::from_project(project)
-        .ok()?
-        .content_end_tick();
+    let view = yeban_app::bridge::ViewState::from_project(project).ok()?;
+    let end_tick = view
+        .clips
+        .iter()
+        .filter(|clip| !clip.muted)
+        .map(|clip| clip.end_tick)
+        .max()
+        .unwrap_or(0);
     if end_tick == 0 {
         return None;
     }
@@ -58,12 +64,14 @@ fn tempo_changed_project() -> YebanProjectV1 {
 /// ③ 超一小时工程（末端远超 3600 秒上限）。
 fn over_cap_project() -> YebanProjectV1 {
     let mut project = yeban_model::samples::filled_project();
-    let last = project
-        .sections
+    // 可闻末端只认剪辑摆放：把一条摆放拉到远超上限（段落不再延长导出）。
+    let placement = project
+        .tracks
         .values_mut()
-        .next_back()
-        .expect("夹具必须有段落");
-    last.end_tick = 10_000_000;
+        .flat_map(|track| track.clips.values_mut())
+        .next()
+        .expect("夹具必须有摆放");
+    placement.duration_ticks = 10_000_000;
     project
 }
 
