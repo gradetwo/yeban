@@ -90,21 +90,46 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// 脱敏：把 `$HOME` 的绝对路径替换为字面量 `$HOME`。
 ///
+/// `HOME` 为空或是根目录（`/`、`\`、`C:\`）时不拿它当针：否则包内所有路径
+/// 分隔符都会被改写，诊断包不可读；根目录本身也不含用户身份。
+///
 /// 判据要求它**机械可验证**（对包内每个文件扫描，断言不出现真实 `$HOME` 字符串）。
 #[must_use]
 pub fn redact(bytes: &[u8]) -> Vec<u8> {
+    redact_with(
+        bytes,
+        &std::env::var("HOME").unwrap_or_default(),
+        &std::env::var("USERPROFILE").unwrap_or_default(),
+    )
+}
+
+/// `home` 是否是**可用的脱敏针**。
+///
+/// 根目录（`/`、`\`、`C:\`）不能当针：`replace("/", "$HOME")` 会把包内所有
+/// 路径分隔符都改写，JSON 与日志因此不可读。根目录本身也不携带用户身份信息，
+/// 跳过它不损失隐私，反而保住诊断包的可复现价值。
+fn is_redactable_home(home: &str) -> bool {
+    if home.is_empty() || home == "/" || home == "\\" {
+        return false;
+    }
+    let bytes = home.as_bytes();
+    !(bytes.len() == 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'/' || bytes[2] == b'\\'))
+}
+
+/// 纯函数版本，便于在**不改进程环境**的前提下钉住红/绿对照。
+fn redact_with(bytes: &[u8], home: &str, userprofile: &str) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return bytes.to_vec(); // 二进制条目原样保留
     };
     let mut out = text.to_string();
-    // 拉平写法：`if let ... { if ... }` 会被 clippy 的 collapsible_if 拦下（-D warnings 下即失败）。
-    let home = std::env::var("HOME").unwrap_or_default();
-    if !home.is_empty() {
-        out = out.replace(&home, "$HOME");
+    if is_redactable_home(home) {
+        out = out.replace(home, "$HOME");
     }
-    let userprofile = std::env::var("USERPROFILE").unwrap_or_default();
     if !userprofile.is_empty() {
-        out = out.replace(&userprofile, "$USERPROFILE");
+        out = out.replace(userprofile, "$USERPROFILE");
     }
     out.into_bytes()
 }
