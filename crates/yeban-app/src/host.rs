@@ -30642,6 +30642,20 @@ fn status_selection_range(start: &str, end: &str, lang: crate::cli::Language) ->
     format!("{prefix} {start} – {end}")
 }
 
+/// ⭐ T-FIX-974：**音符选区**时同一格的第一段是已选音符数（语言无关的数字），
+/// 时间区间退为次要信息：`{前缀} {count} · {起点} – {终点}`。
+/// 数字本身无需九语词表；`relabel_status_selection` 现有的「前缀 + 含 ` – ` 的尾部」
+/// 形态识别天然覆盖这一串（语言切换时只换前缀，数字与时间码原样保留）。
+fn status_selection_notes_range(
+    count: i32,
+    start: &str,
+    end: &str,
+    lang: crate::cli::Language,
+) -> String {
+    let prefix = status_selection_prefix_for(lang);
+    format!("{prefix} {count} · {start} – {end}")
+}
+
 /// 已显示的「选区信息」格文本 → `lang` 下的文本（语言切换时重标用，
 /// 与 [`crate::song_overview::relabel_profile_display`] 同款）。
 ///
@@ -30757,14 +30771,20 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     // 两个端点各格式化一次：`timecode_for_ticks` 是纯函数，两次调用同一个网格
     // ⇒ 不存在"起点与终点用了两个网格"的可能。
     let lang = current_language();
+    // ⭐ T-FIX-974：音符级选区是选区唯一事实源 `selected-ulids` 的另一面；
+    // 有音符被选中时第一段写真实计数（单选 1、Ctrl+A 全选 6），时间码退为次要信息。
+    // 计数为 0 时保持既有纯区间形态（片段选区），空选区仍是「选区 无」。
+    let note_count = ui.get_selected_note_count();
     let selection = match view.selection_tick_span(&selected) {
         Some((start_tick, end_tick)) => {
             let grid = view.timecode_grid();
-            status_selection_range(
-                &crate::bridge::timecode_for_ticks(grid, start_tick),
-                &crate::bridge::timecode_for_ticks(grid, end_tick),
-                lang,
-            )
+            let start = crate::bridge::timecode_for_ticks(grid, start_tick);
+            let end = crate::bridge::timecode_for_ticks(grid, end_tick);
+            if note_count > 0 {
+                status_selection_notes_range(note_count, &start, &end, lang)
+            } else {
+                status_selection_range(&start, &end, lang)
+            }
         }
         None => status_selection_empty_for(lang).to_owned(),
     };
@@ -32020,7 +32040,9 @@ mod tests {
     /// 认不出的形态不猜）。
     #[test]
     fn status_bar_i18n_selection_range_and_relabel() {
-        use super::{relabel_status_selection, status_selection_range};
+        use super::{
+            relabel_status_selection, status_selection_notes_range, status_selection_range,
+        };
         use crate::cli::Language::{DeDe, EnUs, FrFr, JaJp, RuRu, ZhCn};
         assert_eq!(
             status_selection_range("1.1.000", "5.4.480", ZhCn),
@@ -32085,6 +32107,20 @@ mod tests {
         assert_eq!(
             relabel_status_selection("Sélection 1.1.000 – 5.4.480", JaJp).as_deref(),
             Some("選択 1.1.000 – 5.4.480")
+        );
+        // ⭐ T-FIX-974：音符选区数在九语形态下都是同一个数字，时间码退为次要信息；
+        // 数字是语言无关的，切换语言只换前缀，计数与时间码段逐字保留。
+        assert_eq!(
+            status_selection_notes_range(6, "1.1.000", "5.4.480", ZhCn),
+            "选区 6 · 1.1.000 – 5.4.480"
+        );
+        assert_eq!(
+            status_selection_notes_range(1, "1.1.000", "1.2.000", EnUs),
+            "Selection 1 · 1.1.000 – 1.2.000"
+        );
+        assert_eq!(
+            relabel_status_selection("选区 6 · 1.1.000 – 5.4.480", EnUs).as_deref(),
+            Some("Selection 6 · 1.1.000 – 5.4.480")
         );
         // 认不出的形态（别的写者的瞬时状态消息 / 无读数占位）⇒ None，不猜。
         assert_eq!(relabel_status_selection("轨道 #3 声像: 左", EnUs), None);
