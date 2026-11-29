@@ -499,6 +499,60 @@ impl UndoPort {
             .map(|(_, bytes)| bytes.clone())
     }
 
+    /// ⭐ **保存用的资产池**（T-FIX-1135）：只带回**当前工程文档仍引用**的那些字节，
+    /// ⛔ 不把「已撤销导入/录音留下的孤儿字节」写进容器。
+    ///
+    /// ## 为什么需要它
+    ///
+    /// [`Self::insert_asset`] 把资产字节写进会话池，但字节**不是** `Op` 的载荷
+    /// （`yeban-model` 的 `Op` 全集没有资产变体）⇒ 字节**不进撤销历史**。导入/录音的
+    /// 一次落地同时做两件事：`Op::SetAsset` 写 `project.assets` 索引（进撤销历史）、
+    /// `insert_asset` 写会话池字节。撤销时 `SetAsset` 的逆 `RemoveAsset` 回退索引、
+    /// `AddClip` 的逆回退片段，但池字节原地不动 ⇒ 会话池里留下一个**没有索引、没有片段
+    /// 引用**的孤儿字节。保存侧此前取 [`Self::assets`] 整包写盘 ⇒ 孤儿字节进了
+    /// `assets/{sha256}`，且没有回收通道（审计里记作 `unindexed_pool`）。
+    ///
+    /// ## 取舍（回执如实登记）
+    ///
+    /// 这里选择「**保存前按当前引用过滤 + 保重做**」：
+    ///
+    /// - ⛔ **不从会话池删字节**：池是活会话的唯一资产真相源，渲染 / 判据读回都靠它；
+    ///   删了会让「撤销 → 重做」再也恢复不了字节。字节只**在写盘的那一刻**被过滤。
+    /// - 引用口径取**当前工程文档**的三处硬引用之并集，与 `open.rs` 的
+    ///   `collect_asset_references` 对「当前态」的口径一致：
+    ///   ① `project.assets` 索引键；② `clip_pool` 里 `ClipContent::Audio { asset }`；
+    ///   ③ `embedded_samples`（内嵌采样映射的哈希）。
+    /// - 用 `try_project()`（返回**当前撤销位置**的工程快照），因此撤销后索引/片段回退，
+    ///   过滤自动把孤儿挡在容器外；重做后引用恢复，同一份字节又写回容器。
+    ///
+    /// # Errors / 边界
+    ///
+    /// 没有活跃工程时返回**空池**（与保存的 `None` 分支同口径：没有活会话就不写资产）。
+    #[must_use]
+    pub fn assets_for_save(&self) -> Vec<(AssetHash, Vec<u8>)> {
+        let Some(project) = self.try_project() else {
+            return Vec::new();
+        };
+        let mut referenced: std::collections::BTreeSet<AssetHash> =
+            project.assets.keys().cloned().collect();
+        for entry in project.clip_pool.values() {
+            if let yeban_model::project::ClipContent::Audio { asset, .. } = &entry.content {
+                referenced.insert(asset.clone());
+            }
+        }
+        for hash in project.embedded_samples.values() {
+            if let Ok(parsed) = AssetHash::parse(hash.clone()) {
+                referenced.insert(parsed);
+            }
+        }
+        self.assets
+            .borrow()
+            .iter()
+            .filter(|(hash, _)| referenced.contains(hash))
+            .cloned()
+            .collect()
+    }
+
     /// ⭐ **打开一个工程 = 新会话**（任务单 `#93`）—— 把端口里的**本地**会话整体换掉。
     ///
     /// ## 它存在的理由（这是本单补的那一格）

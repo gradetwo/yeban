@@ -12231,8 +12231,11 @@ pub fn wire_save_with_engine(
         // 导入（`crate::import_audio` 的调用方）登记字节的**唯一**会话池。此前这里逐字写
         // `assets: Vec::new()` ⇒ ⭐ GUI 保存会**结构性**丢掉全部资产字节（`#132` 的 L2）。
         let live = live_port.as_ref().and_then(|live| {
-            live.try_project()
-                .map(|project| (project, live.graph(), live.assets()))
+            live.try_project().map(|project| {
+                // T-FIX-1135：保存只写「当前工程仍引用」的资产字节，撤销导入/录音留下的
+                // 孤儿字节不进容器（字节仍留在会话池 ⇒ 重做可恢复）。见 UndoPort::assets_for_save。
+                (project, live.graph(), live.assets_for_save())
+            })
         });
         // T-FIX-808：保存前按**当前工程 + 当前内嵌副本表**收集被引用 user 预制。
         // 与 MCP 保存同一条 `collect_embedded_presets`；缺副本 / 用户库没有 / 超限
@@ -15332,8 +15335,10 @@ fn save_template_from_dialog(
     // ⛔ 不分几次读）。模板不携带来源会话的撤销历史 / 未合并提案；轨上引用的
     // `user:` 预制由 `template_snapshot` 收敛成自包含副本（T-FIX-809）。
     let live = live_port.as_ref().and_then(|port| {
-        port.try_project()
-            .map(|project| (project, port.assets(), port.embedded_presets()))
+        port.try_project().map(|project| {
+            // T-FIX-1135：模板同样只写当前工程仍引用的资产字节，撤销后的孤儿字节不进容器。
+            (project, port.assets_for_save(), port.embedded_presets())
+        })
     });
     let Some((project, assets, embedded_presets)) = live else {
         ui.set_template_save_error("没有活会话可存为模板（本装配没有注入工程端口）".into());
