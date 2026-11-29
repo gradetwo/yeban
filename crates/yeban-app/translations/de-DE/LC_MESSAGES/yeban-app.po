@@ -1875,8 +1875,6 @@ msgstr "Projekt auswählen"
 msgid "选择工程面板"
 msgstr "Bereich Projektauswahl"
 
-msgid "取消启动"
-msgstr "Start abbrechen"
 
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "Wählen Sie ein Projekt zum Öffnen oder erstellen Sie ein neues. Demos und Vorlagen öffnen als unbenannte Kopien und überschreiben die Originaldatei nie."

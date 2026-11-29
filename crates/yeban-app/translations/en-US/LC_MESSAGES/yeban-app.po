@@ -1875,8 +1875,6 @@ msgstr "Choose a Project"
 msgid "选择工程面板"
 msgstr "Project chooser panel"
 
-msgid "取消启动"
-msgstr "Cancel startup"
 
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "Choose a project to open, or create a new one. Demos and templates open as untitled copies and never overwrite the original file."

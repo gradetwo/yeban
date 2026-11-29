@@ -3877,6 +3877,13 @@ impl ElementRegistry {
         // "下载某一件音源"（失败后出现，带包 id）。两者同屏可见 ⇒ id 必须分开，
         // 否则运行时控件树又回到 `DuplicateId`（见 docs §8.4.1）。
         registry.add(
+            "sound-library-download-cancel-button",
+            ElementKind::Button,
+            "dialogs/sound_library_dialog.slint",
+            "取消下载音源",
+            false,
+        );
+        registry.add(
             "sound-library-download-retry-button",
             ElementKind::Button,
             "dialogs/sound_library_dialog.slint",
