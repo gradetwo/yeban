@@ -711,6 +711,9 @@ export component MainWindow inherits Window {
     in-out property <int> humanize-focused-field: humanize-dialog.focused-field;
     in-out property <string> humanize-grid: "";
     in-out property <bool> humanize-open: false;
+    // T-FIX-1128：应用进行中（宿主在两只应用回调里置位/复位）：两枚应用按钮
+    // 在此期间禁用，防重复提交；⛔ 不是视图态的猜测，宿主是唯一写者。
+    in-out property <bool> humanize-applying: false;
     // T-FIX-206：对话框的作用范围（宿主在打开前写）：0 = 整片段，N > 0 = 选区 N 颗音符。
     in-out property <int> humanize-scope-count: 0;
     in-out property <string> humanize-seed: "";
@@ -3027,6 +3030,8 @@ export component MainWindow inherits Window {
             error <=> root.humanize-error;
             focus-section: root.humanize-focus-section;
             scope-count <=> root.humanize-scope-count;
+            // T-FIX-1128：应用进行中 ⇒ 两枚应用按钮禁用（宿主是唯一写者）。
+            applying <=> root.humanize-applying;
             apply-humanize => { root.apply-humanize(); }
             apply-quantize => { root.apply-quantize(); }
             grid-note-picked(index) => { root.roll-grid-note-picked(index); }

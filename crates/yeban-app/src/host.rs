@@ -17036,6 +17036,108 @@ fn selected_note_ids_for_ops(ui: &MainWindow) -> Option<std::collections::BTreeS
     if ids.is_empty() { None } else { Some(ids) }
 }
 
+/// 一批 op 实际改动的音符数（T-FIX-1128：成功回执的颗数）。
+///
+/// ⛔ 不是 `ops.len()`：量化一颗音符最多两条 op（起点 + 微时值），人性化
+/// 恒两条（微时值 + 力度）；且人性化抖动量为 0 时 op 是身份 op（新值 = 旧值），
+/// 不计入。只数新值 ≠ 旧值的不同 `note_id`。
+fn affected_note_count(ops: &[yeban_model::ops::Op]) -> usize {
+    use std::collections::BTreeSet;
+    use yeban_model::ops::Op;
+    let mut ids = BTreeSet::new();
+    for op in ops {
+        let (note_id, changed) = match op {
+            Op::SetNoteTiming {
+                note_id,
+                old_start_tick,
+                old_duration_ticks,
+                new_start_tick,
+                new_duration_ticks,
+                ..
+            } => (
+                *note_id,
+                old_start_tick != new_start_tick || old_duration_ticks != new_duration_ticks,
+            ),
+            Op::SetNoteExpression {
+                note_id,
+                old_probability,
+                old_ratchet,
+                old_micro_timing_ticks,
+                new_probability,
+                new_ratchet,
+                new_micro_timing_ticks,
+                ..
+            } => (
+                *note_id,
+                old_probability != new_probability
+                    || old_ratchet != new_ratchet
+                    || old_micro_timing_ticks != new_micro_timing_ticks,
+            ),
+            Op::ModifyNoteVelocity {
+                note_id,
+                old_vel,
+                new_vel,
+                ..
+            } => (*note_id, old_vel != new_vel),
+            // 这两条应用只产上面三种 op；其它变体万一出现 ⇒ 不归属、不计入
+            // （⛔ 不把没身份的 op 摊到某个音符头上）。
+            _ => continue,
+        };
+        if changed {
+            ids.insert(note_id);
+        }
+    }
+    ids.len()
+}
+
+/// 作用范围内的音符数（T-FIX-1128：量化空展开时区分「剪辑里没有音符」与
+/// 「音符全在网格上」；与 [`humanize_clip_ops_for`] / [`quantize_clip_ops_for`]
+/// 同一条选区口径 —— 有选区 ⇒ 只数交集，空选区 ⇒ 整片段；取不到范围 ⇒ 0）。
+fn scope_note_count(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
+) -> usize {
+    let Ok(groups) = scope_note_groups(project, selected_clip_ulid) else {
+        return 0;
+    };
+    groups
+        .iter()
+        .map(|(_, _, notes)| {
+            notes
+                .iter()
+                .filter(|(note_id, _)| match selected_note_ids {
+                    None => true,
+                    Some(ids) => ids.is_empty() || ids.contains(note_id),
+                })
+                .count()
+        })
+        .sum()
+}
+
+/// 应用进行中的防重复提交守卫（T-FIX-1128）。
+///
+/// 构造时置位 `MainWindow.humanize-applying`（两枚应用按钮随之禁用），离开
+/// 作用域时复位。宿主回调里多处提前 return，⛔ 不能靠每条 return 前手写复位。
+/// 守卫只管 `.slint` 侧的禁用态；重入调用本身由回调开头的 `get_humanize_applying`
+/// 检查直接拦回（⛔ 不依赖按钮是否真的被点到）。
+struct ApplyingGuard<'a> {
+    ui: &'a MainWindow,
+}
+
+impl<'a> ApplyingGuard<'a> {
+    fn new(ui: &'a MainWindow) -> Self {
+        ui.set_humanize_applying(true);
+        Self { ui }
+    }
+}
+
+impl Drop for ApplyingGuard<'_> {
+    fn drop(&mut self) {
+        self.ui.set_humanize_applying(false);
+    }
+}
+
 /// 钢琴卷帘右键菜单的人性化 / 量化对话框（`ui/dialogs/humanize_dialog.slint`）的接线。
 ///
 /// 与 [`wire_module_actions_with_capture`] 的导出对话框**同一结构**：打开时播种
@@ -17043,7 +17145,9 @@ fn selected_note_ids_for_ops(ui: &MainWindow) -> Option<std::collections::BTreeS
 /// 强度 100；已填的值重开时逐字符保留）、关闭时焦点复位回快捷键层、应用时现读文本
 /// 按 MCP 同一口径解析 —— 解析失败 / 未选中剪辑 / 不是 MIDI 片段 / 模型拒绝时
 /// 把原因写进 `humanize-error`，**弹窗不关**。成功 ⇒ 一次 [`UndoPort::commit_ops`]
-/// （一步撤销）+ 重投影卷帘 + 关弹窗。
+/// （一步撤销）+ [`report_notice`] 成功回执（带实际改动的颗数）+ 重投影卷帘 + 关弹窗。
+/// 无变化（量化空展开 / 人性化全是身份 op）⇒ toast 明示原因、弹窗不关、⛔ 不提交。
+/// 应用期间 `humanize-applying` 置位（两枚应用按钮禁用）+ 重入调用直接拦回。
 ///
 /// T-FIX-675：第三枚按钮「清除微时值」（`apply-clear-micro`）走同一结构 ——
 /// 作用范围取卷帘选区（有选区 ⇒ 只清选区内，空选区 ⇒ 整片段），空展开 ⇒ 明文、
@@ -17137,6 +17241,12 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
+            // T-FIX-1128：重入直接拦回（⛔ 不依赖按钮是否真的被点到）；守卫在
+            // 作用域结束（包括所有提前 return）时复位 `humanize-applying`。
+            if ui.get_humanize_applying() {
+                return;
+            }
+            let _applying = ApplyingGuard::new(&ui);
             let Some(port) = port.as_ref() else {
                 ui.set_humanize_error("没有撤销会话，无法应用".into());
                 return;
@@ -17192,11 +17302,24 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_humanize_error("选中的剪辑里没有音符".into());
                 return;
             }
+            // T-FIX-1128：抖动量为 0 时 op 是身份 op（新值 = 旧值）—— 不提交
+            // （⛔ 不造一个什么都没改的撤销步），toast 明示，弹窗不关。
+            let affected = affected_note_count(&ops);
+            if affected == 0 {
+                ui.set_humanize_error("".into());
+                if time_jitter == 0 && velocity_jitter == 0 {
+                    report_notice(&ui, "人性化未改动：抖动量为 0", false);
+                } else {
+                    report_notice(&ui, "人性化未改动任何音符", false);
+                }
+                return;
+            }
             if port.commit_ops(now_ms(), "humanize clip", ops).is_err() {
                 ui.set_humanize_error("模型拒绝了这次应用（音符已不存在或结果越界）".into());
                 return;
             }
             ui.set_humanize_error("".into());
+            report_notice(&ui, &format!("已对 {affected} 颗音符应用人性化"), false);
             ui.invoke_close_humanize();
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             reproject_roll(&ui, port, width, ui.get_roll_scroll_x());
@@ -17211,6 +17334,11 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
+            // T-FIX-1128：重入直接拦回；守卫在作用域结束时复位 `humanize-applying`。
+            if ui.get_humanize_applying() {
+                return;
+            }
+            let _applying = ApplyingGuard::new(&ui);
             let Some(port) = port.as_ref() else {
                 ui.set_humanize_error("没有撤销会话，无法应用".into());
                 return;
@@ -17244,13 +17372,14 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_humanize_error("没有活跃工程".into());
                 return;
             };
+            let selected_note_ids = selected_note_ids_for_ops(&ui);
             let ops = match quantize_clip_ops_for_with_swing(
                 &project,
                 ui.get_selected_clip_ulid().as_str(),
                 grid,
                 strength_permille,
                 swing_permille,
-                selected_note_ids_for_ops(&ui).as_ref(),
+                selected_note_ids.as_ref(),
             ) {
                 Ok(ops) => ops,
                 Err(msg) => {
@@ -17259,14 +17388,34 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 }
             };
             if ops.is_empty() {
-                ui.set_humanize_error("没有需要改动的音符（已在网格上或剪辑为空）".into());
+                // T-FIX-1128：空展开分三种，⛔ 不再共用一条红字 ——
+                // ① 作用范围没有音符 ⇒ 失败（与人性化同一条文案），走 error-line；
+                // ② 强度 0 ⇒ 用户自己关了强度（音符明明离格，⛔ 不能谎称已对齐）；
+                // ③ 音符全在网格上 ⇒ 成功无变化。
+                // ②③ 是成功态：toast 明示、弹窗不关、⛔ 不提交；error-line 清空。
+                if scope_note_count(
+                    &project,
+                    ui.get_selected_clip_ulid().as_str(),
+                    selected_note_ids.as_ref(),
+                ) == 0
+                {
+                    ui.set_humanize_error("选中的剪辑里没有音符".into());
+                } else if strength_permille == 0 {
+                    ui.set_humanize_error("".into());
+                    report_notice(&ui, "量化未改动：强度为 0", false);
+                } else {
+                    ui.set_humanize_error("".into());
+                    report_notice(&ui, "量化完成：已对齐，无变化", false);
+                }
                 return;
             }
+            let affected = affected_note_count(&ops);
             if port.commit_ops(now_ms(), "quantize clip", ops).is_err() {
                 ui.set_humanize_error("模型拒绝了这次应用（音符已不存在或结果越界）".into());
                 return;
             }
             ui.set_humanize_error("".into());
+            report_notice(&ui, &format!("已量化 {affected} 颗音符"), false);
             ui.invoke_close_humanize();
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             reproject_roll(&ui, port, width, ui.get_roll_scroll_x());

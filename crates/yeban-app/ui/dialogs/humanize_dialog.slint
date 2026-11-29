@@ -56,6 +56,9 @@ export component HumanizeDialog inherits Rectangle {
             : "";
     // ---- 宿主写的失败行（空串 = 无失败；失败时弹窗不关）----------------------
     in-out property <string> error: "";
+    // ---- 应用进行中（T-FIX-1128）：宿主在两只应用回调里置位/复位；为真时
+    // 两枚应用按钮禁用（视觉变暗 + 点击/键盘/无障碍动作全被门拦住），防重复提交。
+    in property <bool> applying: false;
     // ---- 打开时焦点落哪个区段：0 = 人性化，1 = 量化（宿主在打开前写）--------
     in-out property <int> focus-section: 0;
     // ---- 作用范围（宿主在打开前写）：0 = 整片段，N > 0 = 选区 N 颗音符 ---------
@@ -328,10 +331,13 @@ export component HumanizeDialog inherits Rectangle {
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;
+                // T-FIX-1128：应用进行中时变暗 + 禁用（⛔ 不是只改颜色：三条触发
+                // 路径——点击 / 键盘 / 无障碍动作——全被 `applying` 门拦住）。
+                opacity: root.applying ? 0.55 : 1.0;
                 accessible-role: button;
                 accessible-id: "humanize-apply-button";
                 accessible-label: @tr("对选中剪辑应用人性化");
-                accessible-action-default => { root.apply-humanize(); }
+                accessible-action-default => { if (!root.applying) { root.apply-humanize(); } }
 
                 humanize-apply-focus := FocusScope {
                     x: 0;
@@ -341,7 +347,7 @@ export component HumanizeDialog inherits Rectangle {
                     focus-on-click: false;
                     key-pressed(event) => {
                         if (event.text == Key.Return || event.text == Key.Space) {
-                            root.apply-humanize();
+                            if (!root.applying) { root.apply-humanize(); }
                             accept
                         } else {
                             reject
@@ -361,10 +367,10 @@ export component HumanizeDialog inherits Rectangle {
                 }
 
                 TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
+                    mouse-cursor: root.applying ? MouseCursor.default : MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.apply-humanize(); }
+                    clicked => { if (!root.applying) { root.apply-humanize(); } }
                 }
             }
 
@@ -557,10 +563,12 @@ export component HumanizeDialog inherits Rectangle {
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;
+                // T-FIX-1128：应用进行中时变暗 + 禁用（与「应用人性化」同一扇门）。
+                opacity: root.applying ? 0.55 : 1.0;
                 accessible-role: button;
                 accessible-id: "quantize-apply-button";
                 accessible-label: @tr("对选中剪辑应用量化");
-                accessible-action-default => { root.apply-quantize(); }
+                accessible-action-default => { if (!root.applying) { root.apply-quantize(); } }
 
                 quantize-apply-focus := FocusScope {
                     x: 0;
@@ -570,7 +578,7 @@ export component HumanizeDialog inherits Rectangle {
                     focus-on-click: false;
                     key-pressed(event) => {
                         if (event.text == Key.Return || event.text == Key.Space) {
-                            root.apply-quantize();
+                            if (!root.applying) { root.apply-quantize(); }
                             accept
                         } else {
                             reject
@@ -590,10 +598,10 @@ export component HumanizeDialog inherits Rectangle {
                 }
 
                 TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
+                    mouse-cursor: root.applying ? MouseCursor.default : MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.apply-quantize(); }
+                    clicked => { if (!root.applying) { root.apply-quantize(); } }
                 }
             }
 
