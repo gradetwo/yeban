@@ -478,6 +478,7 @@ pub fn filled_project() -> YebanProjectV1 {
             (aux_id, aux),
         ]),
         track_order: Vec::new(),
+        take_groups: BTreeMap::new(),
         master_bus_track_id: master_id,
         routing_graph: RoutingGraph {
             // `nodes` 必须按身份升序：op 层的 `AddRoutingNode` 按字典序

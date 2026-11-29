@@ -482,6 +482,88 @@ pub(crate) fn resolve_track_clips(
         if placement.muted {
             continue;
         }
+        // T-FIX-637：带 take 组的摆放按 comp 区间逐段解析（每段可能是不同资产/增益）。
+        // 与实时侧 engine::audio_clip 同一份模型投影（rendered_placement_segments）。
+        if project.take_groups.contains_key(&placement.id) {
+            placements_total = placements_total.saturating_add(1);
+            if !audible {
+                skipped.push(format!(
+                    "轨 {track_id} 被 mute/solo 门控：take 组 {} 不发声",
+                    placement.id.to_canonical_string()
+                ));
+                continue;
+            }
+            let (pan_l, pan_r) = if static_pan_suppressed {
+                (1.0, 1.0)
+            } else {
+                track_pan_gains(project, track)
+            };
+            let offset = i64::from(placement.offset_samples.unwrap_or(0));
+            let shift = |frame: i64| frame.saturating_add(offset).max(0);
+            let placement_start = tick_frame(placement.start_tick, project.bpm, sample_rate);
+            let base_source = i64::try_from(placement.source_start_samples.unwrap_or(0))
+                .unwrap_or(i64::MAX)
+                .max(0);
+            let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
+            for segment in project.rendered_placement_segments(placement) {
+                let Some(segment_entry) = project.clip_pool.get(&segment.clip_id) else {
+                    skipped.push(format!(
+                        "take 组 {} 的片段 {} 不在片段池里（已跳过该段）",
+                        placement.id.to_canonical_string(),
+                        segment.clip_id.to_canonical_string()
+                    ));
+                    continue;
+                };
+                let ClipContent::Audio { asset, gain_db } = &segment_entry.content else {
+                    continue;
+                };
+                let clip_gain_db = if gain_db.is_finite() { *gain_db } else { 0.0 };
+                let gain = db_to_linear(clip_gain_db + track_volume_db);
+                let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
+                let prepared = match resolve_asset(asset, sample_rate, assets, cache) {
+                    AssetResolution::Ready(prepared) => prepared,
+                    AssetResolution::Skipped(reason) => {
+                        skipped.push(format!(
+                            "take 组 {} 的片段 {}：{reason}",
+                            placement.id.to_canonical_string(),
+                            segment_entry.name
+                        ));
+                        continue;
+                    }
+                };
+                if channel_layout(prepared.source_channels, out_channels).is_none() {
+                    skipped.push(format!(
+                        "take 组 {} 的片段 {}：素材 {} 声道无法映射到 {} 声道母线（已跳过该段）",
+                        placement.id.to_canonical_string(),
+                        segment_entry.name,
+                        prepared.source_channels,
+                        out_channels
+                    ));
+                    continue;
+                }
+                let (seg_start, seg_end) = clip_frame_span(
+                    segment.start_tick,
+                    segment.end_tick.saturating_sub(segment.start_tick),
+                    project.bpm,
+                    sample_rate,
+                );
+                let segment_start_frame = tick_frame(segment.start_tick, project.bpm, sample_rate);
+                let source_offset =
+                    base_source.saturating_add(segment_start_frame.saturating_sub(placement_start));
+                let slot = per_asset
+                    .entry(asset.clone())
+                    .or_insert_with(|| (Arc::clone(&prepared), Vec::new()));
+                slot.1.push(ClipSpan {
+                    start: shift(seg_start),
+                    end: shift(seg_end),
+                    source_offset,
+                    gain_l,
+                    gain_r,
+                    fade_window: fade_window.clone(),
+                });
+            }
+            continue;
+        }
         let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
             skipped.push(format!(
                 "摆放 {} 引用了片段池里不存在的片段（已跳过）",
@@ -1382,5 +1464,216 @@ mod tests {
             actual.contains(&0.5),
             "跨起点片段必须在区间内照常出声（牙齿：与音符冷启动的区别）"
         );
+    }
+
+    /// T-FIX-637：多 take / comping 的**离线**投影。
+    ///
+    /// 读数：取某帧在 `TrackClips` 里的最终样本值（素材常量 × span 增益）。
+    /// 两条 take 的素材分别是 0.5 与 0.25 ⇒ 哪条在响可以直接读出来。
+    #[test]
+    fn take_groups_project_into_offline_spans() {
+        use std::str::FromStr;
+
+        use yeban_model::{
+            ClipContent, ClipPlacement, ClipPoolEntry, CompRegion, EntityId, LoopConfig, Op,
+            TakeGroup, TrackKind, TrackV3, YebanProjectV1,
+        };
+
+        fn id(index: u128) -> EntityId {
+            EntityId::from_str(&format!("01J8ZQ{index:020}")).expect("fixture ulid")
+        }
+
+        fn const_wav(value: f32, frames: usize, tag: &str) -> Vec<u8> {
+            let path = std::env::temp_dir().join(format!(
+                "yeban-637-{tag}-{}-{}.wav",
+                std::process::id(),
+                frames
+            ));
+            let samples: Vec<i16> = vec![(value * 32_767.0).round() as i16; frames];
+            write_plain_wav(
+                &path,
+                &PcmFormat::integer(1, 48_000, 16),
+                &PcmBuffer::Int16(samples),
+            )
+            .expect("写夹具 WAV");
+            let bytes = std::fs::read(&path).expect("读夹具 WAV");
+            let _ = std::fs::remove_file(&path);
+            bytes
+        }
+
+        fn sample_at(clips: &TrackClips, frame: i64) -> Option<f32> {
+            for source in &clips.sources {
+                for span in &source.spans {
+                    if frame >= span.start && frame < span.end {
+                        let asset_frame = (frame - span.start + span.source_offset).max(0);
+                        let index = usize::try_from(asset_frame).ok()?;
+                        if index >= source.asset.samples.len() {
+                            continue;
+                        }
+                        return Some(source.asset.samples[index] * span.gain_l);
+                    }
+                }
+            }
+            None
+        }
+
+        let master = id(1);
+        let track = id(2);
+        let take_a = id(10);
+        let take_b = id(11);
+        let placement = id(50);
+
+        let bytes_a = const_wav(0.5, 96_000, "a");
+        let bytes_b = const_wav(0.25, 96_000, "b");
+        let asset_a = AssetHash::of_bytes(&bytes_a);
+        let asset_b = AssetHash::of_bytes(&bytes_b);
+        let assets = vec![(asset_a.clone(), bytes_a), (asset_b.clone(), bytes_b)];
+
+        let mut project = YebanProjectV1 {
+            master_bus_track_id: master,
+            ..YebanProjectV1::default()
+        };
+        assert_eq!(project.audio_config.sample_rate.hz(), 48_000);
+        assert!((project.bpm - 120.0).abs() < f64::EPSILON, "夹具 bpm 120");
+        project.tracks.insert(
+            master,
+            TrackV3 {
+                id: master,
+                name: "Master".to_owned(),
+                kind: TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            track,
+            TrackV3 {
+                id: track,
+                name: "Vox".to_owned(),
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+        );
+        for (clip_id, name, asset) in [
+            (take_a, "Take 1", asset_a.clone()),
+            (take_b, "Take 2", asset_b.clone()),
+        ] {
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: name.to_owned(),
+                    content: ClipContent::Audio {
+                        asset,
+                        gain_db: 0.0,
+                    },
+                },
+            );
+        }
+        Op::AddClipPlacement {
+            track_id: track,
+            placement: ClipPlacement {
+                id: placement,
+                clip_id: take_a,
+                start_tick: 0,
+                duration_ticks: 3_840,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        }
+        .apply(&mut project)
+        .expect("fixture placement");
+        for node in [master, track] {
+            Op::AddRoutingNode { node }
+                .apply(&mut project)
+                .expect("routing node");
+        }
+
+        let resolve = |project: &YebanProjectV1| {
+            let mut cache = BTreeMap::new();
+            resolve_track_clips(
+                project,
+                track,
+                48_000,
+                2,
+                &assets,
+                &mut cache,
+                &mut Vec::new(),
+                false,
+                false,
+            )
+        };
+
+        Op::SetClipTakes {
+            track_id: track,
+            placement_id: placement,
+            old_clip_id: take_a,
+            new_clip_id: take_a,
+            old_group: None,
+            new_group: Some(TakeGroup {
+                id: placement,
+                takes: vec![take_a, take_b],
+                active_take: 0,
+                comp_regions: Vec::new(),
+            }),
+        }
+        .apply(&mut project)
+        .expect("create take group");
+        let clips = resolve(&project);
+        let active_a = sample_at(&clips, 12_000).expect("take A 必须出声");
+        assert!((active_a - 0.5).abs() < 1e-3, "激活 take A：{active_a}");
+
+        Op::SetClipTakes {
+            track_id: track,
+            placement_id: placement,
+            old_clip_id: take_a,
+            new_clip_id: take_b,
+            old_group: project.take_groups.get(&placement).cloned(),
+            new_group: Some(TakeGroup {
+                id: placement,
+                takes: vec![take_a, take_b],
+                active_take: 1,
+                comp_regions: Vec::new(),
+            }),
+        }
+        .apply(&mut project)
+        .expect("switch active take");
+        let clips = resolve(&project);
+        let active_b = sample_at(&clips, 12_000).expect("take B 必须出声");
+        assert!((active_b - 0.25).abs() < 1e-3, "切到 take B：{active_b}");
+
+        // comp：tick 960..1920 = 帧 24000..48000 改播 take B；其余仍是激活 take B
+        // （激活已是 B）⇒ 换回 A 更能证明"区间外播激活 take"。
+        Op::SetClipTakes {
+            track_id: track,
+            placement_id: placement,
+            old_clip_id: take_b,
+            new_clip_id: take_a,
+            old_group: project.take_groups.get(&placement).cloned(),
+            new_group: Some(TakeGroup {
+                id: placement,
+                takes: vec![take_a, take_b],
+                active_take: 0,
+                comp_regions: vec![CompRegion {
+                    start_tick: 960,
+                    end_tick: 1_920,
+                    take: 1,
+                }],
+            }),
+        }
+        .apply(&mut project)
+        .expect("set comp regions");
+        let clips = resolve(&project);
+        assert_eq!(clips.span_count, 3, "comp 把一条摆放切成三段 span");
+        let before = sample_at(&clips, 0).expect("区间前");
+        let inside = sample_at(&clips, 24_000).expect("区间内");
+        let after = sample_at(&clips, 48_000).expect("区间后");
+        assert!((before - 0.5).abs() < 1e-3, "区间前 take A：{before}");
+        assert!((inside - 0.25).abs() < 1e-3, "区间内 take B：{inside}");
+        assert!((after - 0.5).abs() < 1e-3, "区间后回 take A：{after}");
+        assert!(sample_at(&clips, 96_000).is_none(), "摆放之后没有 span");
     }
 }

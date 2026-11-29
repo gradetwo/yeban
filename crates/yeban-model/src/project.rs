@@ -1289,6 +1289,255 @@ impl ClipPlacement {
     }
 }
 
+/// 一条 comp（激活）区间：摆放内的一段 tick 改播**另一条候选 take**。
+///
+/// 起点/终点都是**相对摆放 start_tick** 的 tick 偏移（含起点、不含终点）⇒
+/// 移动摆放（crate::ops::Op::MoveClipPlacement）不需要改写 comp 区间，
+/// 区间跟着摆放一起走。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompRegion {
+    /// 区间起点（相对摆放起点，含）。
+    pub start_tick: u64,
+    /// 区间终点（相对摆放起点，不含），必须大于 start_tick。
+    pub end_tick: u64,
+    /// 本区间要播的候选 take 下标（TakeGroup::takes 的下标）。
+    pub take: u32,
+}
+
+/// 一条摆放的**多 take 组**：候选录音列表 + 当前激活 take + comp 激活区间。
+///
+/// 住在工程级 take_groups 表里，**键就是摆放身份**（一条摆放至多一组）——
+/// 这样 ClipPlacement 保持 Copy（它被实时路径按值搬运），旧工程没有本表时
+/// 逐字节不变（空表不写出）。
+///
+/// ## 不变量（YebanProjectV1::validate 机械检查）
+///
+/// 1. id == 键 == 承载它的摆放身份，且该摆放身份在整个工程里**唯一**；
+/// 2. takes 非空、互不重复、逐条指向 clip_pool 里的**音频**片段；
+/// 3. active_take < takes.len()，且摆放自己的 clip_id **恒等于**
+///    takes[active_take]（切换激活 take 由工程 op 同步两侧）；
+/// 4. 带 take 组的摆放**不得开启循环** —— comp 切段与循环展开叠加会让
+///    "哪一遍从哪一帧读" 变成两套互相覆盖的时间轴 ⇒ 装载时就响亮拒绝；
+/// 5. comp_regions 按 start_tick 升序、互不重叠、每条 end_tick <= duration_ticks
+///    且 take < takes.len()。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TakeGroup {
+    /// 组身份（必须等于键，即摆放身份）。
+    pub id: EntityId,
+    /// 候选 take 的片段身份（clip_pool 的键），非空且互不重复。
+    pub takes: Vec<EntityId>,
+    /// 当前激活 take 在 takes 里的下标。
+    pub active_take: u32,
+    /// comp 激活区间（空 = 整段都用激活 take）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comp_regions: Vec<CompRegion>,
+}
+
+impl TakeGroup {
+    /// 取第 take 条候选片段身份；越界返回 None（校验会拒收，渲染时按静音跳过）。
+    #[must_use]
+    pub fn clip_of(&self, take: u32) -> Option<EntityId> {
+        usize::try_from(take)
+            .ok()
+            .and_then(|index| self.takes.get(index))
+            .copied()
+    }
+
+    /// 本组当前激活的片段身份；空组返回 None。
+    #[must_use]
+    pub fn active_clip(&self) -> Option<EntityId> {
+        self.clip_of(self.active_take)
+    }
+
+    /// 组自身的结构不变量（不含"摆放 clip_id 是否等于激活 take"那条：
+    /// 切换激活 take 的 op 在写入前的一刻两侧本来就不一致，由 op 负责同步）。
+    ///
+    /// # Errors
+    ///
+    /// 空组 / 重复候选 / 候选不是音频 / 片段不存在 / 激活下标越界 /
+    /// 带循环 / comp 区间越界或重叠 ⇒ 对应的 ModelError。
+    pub fn validate_shape(
+        &self,
+        clip_pool: &BTreeMap<EntityId, ClipPoolEntry>,
+        placement: &ClipPlacement,
+    ) -> Result<(), ModelError> {
+        if self.takes.is_empty() {
+            return Err(ModelError::TakeGroupEmpty {
+                placement: placement.id,
+            });
+        }
+        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+        for clip_id in &self.takes {
+            if !seen.insert(*clip_id) {
+                return Err(ModelError::TakeGroupDuplicateTake {
+                    placement: placement.id,
+                    clip_id: *clip_id,
+                });
+            }
+            let Some(entry) = clip_pool.get(clip_id) else {
+                return Err(ModelError::ClipNotFound { id: *clip_id });
+            };
+            if !matches!(entry.content, ClipContent::Audio { .. }) {
+                return Err(ModelError::TakeGroupTakeNotAudio {
+                    placement: placement.id,
+                    clip_id: *clip_id,
+                });
+            }
+        }
+        let count = self.takes.len();
+        if usize::try_from(self.active_take).map_or(true, |active| active >= count) {
+            return Err(ModelError::TakeIndexOutOfRange {
+                placement: placement.id,
+                take: self.active_take,
+                count,
+            });
+        }
+        if placement.loop_repeat().is_some() {
+            return Err(ModelError::TakeGroupOnLoopingPlacement {
+                placement: placement.id,
+            });
+        }
+        let duration = placement.duration_ticks.max(1);
+        let mut previous_end = 0u64;
+        for region in &self.comp_regions {
+            if region.start_tick >= region.end_tick || region.end_tick > duration {
+                return Err(ModelError::CompRegionOutOfRange {
+                    placement: placement.id,
+                    start_tick: region.start_tick,
+                    end_tick: region.end_tick,
+                    duration_ticks: duration,
+                });
+            }
+            if region.start_tick < previous_end {
+                return Err(ModelError::CompRegionOverlap {
+                    placement: placement.id,
+                    start_tick: region.start_tick,
+                });
+            }
+            if usize::try_from(region.take).map_or(true, |take| take >= count) {
+                return Err(ModelError::TakeIndexOutOfRange {
+                    placement: placement.id,
+                    take: region.take,
+                    count,
+                });
+            }
+            previous_end = region.end_tick;
+        }
+        Ok(())
+    }
+}
+
+/// 一条摆放**投影成可渲染分段**后的一段：绝对 tick 区间 + 解析好的片段身份。
+///
+/// 没有 take 组的摆放投影成**一段**（与 placement.clip_id 逐字相同）；
+/// 有 take 组时按 comp_regions 切段，相邻同片段的区间合并。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TakeSegment {
+    /// 本段要播的片段身份（clip_pool 的键）。
+    pub clip_id: EntityId,
+    /// 本段起点（绝对 tick，含）。
+    pub start_tick: u64,
+    /// 本段终点（绝对 tick，不含）。
+    pub end_tick: u64,
+}
+
+/// 追加一段，并合并相邻的同一片段区间（保持 tick 有序、互不重叠）。
+fn push_take_segment(
+    out: &mut Vec<TakeSegment>,
+    clip_id: EntityId,
+    start_tick: u64,
+    end_tick: u64,
+) {
+    if end_tick <= start_tick {
+        return;
+    }
+    if let Some(last) = out.last_mut()
+        && last.clip_id == clip_id
+        && last.end_tick == start_tick
+    {
+        last.end_tick = end_tick;
+        return;
+    }
+    out.push(TakeSegment {
+        clip_id,
+        start_tick,
+        end_tick,
+    });
+}
+
+impl YebanProjectV1 {
+    /// 一条摆放的 take 组；没有参与的摆放返回 None（旧工程恒为 None）。
+    #[must_use]
+    pub fn take_group_of(&self, placement: &ClipPlacement) -> Option<&TakeGroup> {
+        self.take_groups.get(&placement.id)
+    }
+
+    /// 把一条摆放投影成**可渲染分段**：take 组 + comp 区间解析后的绝对 tick 区间。
+    ///
+    /// - 没有 take 组 ⇒ **恰好一段**，片段身份与区间就是摆放本身
+    ///   （旧工程逐位不变：所有既有渲染路径看到的都是这一种）；
+    /// - 有 take 组 ⇒ 按 comp 区间切段：区间外播激活 take，区间内播该区间指定的
+    ///   take；相邻同片段区间合并。
+    ///
+    /// 越界载荷按"静音跳过"防御（装载期的 YebanProjectV1::validate 已经拒收，
+    /// 走不到这里）—— ⛔ 不 panic、⛔ 不发明第三条 take。
+    #[must_use]
+    pub fn rendered_placement_segments(&self, placement: &ClipPlacement) -> Vec<TakeSegment> {
+        let start = placement.start_tick;
+        let end = start.saturating_add(placement.duration_ticks.max(1));
+        let Some(group) = self.take_groups.get(&placement.id) else {
+            return vec![TakeSegment {
+                clip_id: placement.clip_id,
+                start_tick: start,
+                end_tick: end,
+            }];
+        };
+        let duration = placement.duration_ticks.max(1);
+        let active = group.active_clip().unwrap_or(placement.clip_id);
+        let mut segments: Vec<TakeSegment> = Vec::new();
+        let mut cursor = 0u64;
+        for region in &group.comp_regions {
+            let from = region.start_tick.min(duration);
+            let to = region.end_tick.min(duration);
+            if from > cursor {
+                push_take_segment(
+                    &mut segments,
+                    active,
+                    start.saturating_add(cursor),
+                    start.saturating_add(from),
+                );
+            }
+            if to > from {
+                let clip = group.clip_of(region.take).unwrap_or(active);
+                push_take_segment(
+                    &mut segments,
+                    clip,
+                    start.saturating_add(from),
+                    start.saturating_add(to),
+                );
+            }
+            cursor = cursor.max(to);
+        }
+        if cursor < duration {
+            push_take_segment(
+                &mut segments,
+                active,
+                start.saturating_add(cursor),
+                start.saturating_add(duration),
+            );
+        }
+        if segments.is_empty() {
+            vec![TakeSegment {
+                clip_id: active,
+                start_tick: start,
+                end_tick: end,
+            }]
+        } else {
+            segments
+        }
+    }
+}
+
 /// 音轨的**采样器绑定**：这条轨用**哪一份外部采样器定义文件**（今天只有 SFZ）。
 ///
 /// ## 为什么是"路径"，而不是"已解析的乐器"
@@ -2233,6 +2482,15 @@ pub struct YebanProjectV1 {
     ///   （`validate` 不为此拒收整个工程 —— 手改文件仍能打开）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub track_order: Vec<EntityId>,
+    /// 多 take / comp 组表：**键 = 摆放身份**，一条摆放至多一组。
+    ///
+    /// `#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` 与
+    /// track_order / embedded_samples 同一条 skip discipline ⇒ **空表不写出**：
+    /// 没有 take 组的旧工程逐字节不动，装载与渲染逐位不变。
+    ///
+    /// 不变量由 YebanProjectV1::validate 机械检查（见 TakeGroup 的文档）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub take_groups: BTreeMap<EntityId, TakeGroup>,
     /// 主总线音轨身份。
     ///
     /// **必需** [ADR-0001 D43]：这是唯一声学出口的身份，缺字段会静默退化成 nil。
@@ -2304,6 +2562,7 @@ impl Default for YebanProjectV1 {
             audio_config: ProjectAudioConfig::default(),
             rng_seed: DEFAULT_RNG_SEED,
             metadata: ProjectMetadata::default(),
+            take_groups: BTreeMap::new(),
             transport: TransportConfig::default(),
             sections: BTreeMap::new(),
             tracks: BTreeMap::new(),
@@ -2490,6 +2749,57 @@ impl YebanProjectV1 {
                 {
                     return Err(ModelError::ClipFadeOnMidiPlacement {
                         placement: placement.id,
+                    });
+                }
+            }
+        }
+
+        // 多 take / comp 组（键 = 摆放身份）：每条不变量都响亮拒收，不静默忽略。
+        if !self.take_groups.is_empty() {
+            // 键是摆放身份 ⇒ 两条轨各有一条同 id 摆放时 take 组指哪一条都说不清。
+            let mut owners: BTreeMap<EntityId, usize> = BTreeMap::new();
+            for track in self.tracks.values() {
+                for placement in track.clips.values() {
+                    if self.take_groups.contains_key(&placement.id) {
+                        *owners.entry(placement.id).or_insert(0) += 1;
+                    }
+                }
+            }
+            for (placement_id, group) in &self.take_groups {
+                if group.id != *placement_id {
+                    return Err(ModelError::EntityKeyMismatch {
+                        key: *placement_id,
+                        embedded: group.id,
+                    });
+                }
+                match owners.get(placement_id).copied().unwrap_or(0) {
+                    0 => {
+                        return Err(ModelError::TakeGroupOrphan {
+                            placement: *placement_id,
+                        });
+                    }
+                    1 => {}
+                    _ => return Err(ModelError::DuplicateEntityId { id: *placement_id }),
+                }
+                let placement = self
+                    .tracks
+                    .values()
+                    .find_map(|track| track.clips.get(placement_id))
+                    .copied()
+                    .ok_or(ModelError::TakeGroupOrphan {
+                        placement: *placement_id,
+                    })?;
+                group.validate_shape(&self.clip_pool, &placement)?;
+                let Some(active_clip) = group.active_clip() else {
+                    return Err(ModelError::TakeGroupEmpty {
+                        placement: *placement_id,
+                    });
+                };
+                if placement.clip_id != active_clip {
+                    return Err(ModelError::TakeGroupActiveMismatch {
+                        placement: *placement_id,
+                        placement_clip: placement.clip_id,
+                        take_clip: active_clip,
                     });
                 }
             }
@@ -4231,6 +4541,19 @@ mod tests {
             start_tick: 0,
             text: "x".to_owned(),
         }];
+        project.take_groups.insert(
+            fixture_id(50),
+            TakeGroup {
+                id: fixture_id(50),
+                takes: vec![fixture_id(10)],
+                active_take: 0,
+                comp_regions: vec![CompRegion {
+                    start_tick: 0,
+                    end_tick: 480,
+                    take: 0,
+                }],
+            },
+        );
         let value = serde_json::to_value(project).expect("to_value");
         let mut divergences: Vec<String> = Vec::new();
         let table = schema_top_level_types();

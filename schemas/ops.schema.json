@@ -302,6 +302,16 @@
         },
         {
           "required": [
+            "SetClipTakes"
+          ],
+          "properties": {
+            "SetClipTakes": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "MoveClipPlacement"
           ],
           "properties": {

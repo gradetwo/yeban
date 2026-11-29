@@ -189,6 +189,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::PitchBendCentsOutOfRange { .. } => ErrorCode::OutOfRange,
         ModelError::NoteNotFound { .. }
         | ModelError::ClipPlacementNotFound { .. }
+        | ModelError::TakeGroupOrphan { .. }
         | ModelError::RoutingEdgeNotFound { .. }
         | ModelError::RoutingNodeNotFound { .. }
         | ModelError::AutomationPointNotFound { .. }
@@ -220,6 +221,15 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::LaneChainDeviceLatency { .. }
         // 逐件＋侧链期 4：lane 端点挂在非侧链边上 —— 同款"载荷形状不合法"。
         | ModelError::RoutingLaneEndpointsOnNonSidechain { .. }
+        // 多 take 线（T-FIX-637）：空组 / 重复候选 / 候选不是音频 / 下标越界 /
+        // comp 区间越界或重叠 —— 都是"载荷形状不合法"，同款处置。
+        | ModelError::TakeGroupEmpty { .. }
+        | ModelError::TakeGroupDuplicateTake { .. }
+        | ModelError::TakeGroupTakeNotAudio { .. }
+        | ModelError::TakeGroupActiveMismatch { .. }
+        | ModelError::TakeIndexOutOfRange { .. }
+        | ModelError::CompRegionOutOfRange { .. }
+        | ModelError::CompRegionOverlap { .. }
         | ModelError::TempoMapZeroTick { .. } => ErrorCode::InvalidParameterRange,
         ModelError::SchemaVersionTooNew { .. }
         | ModelError::ReaderTooOld { .. }
@@ -238,6 +248,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         // 逐件处理线期 2：同一个键被两个逐件链组重复认领 —— "键值不匹配 /
         // 重复认领"，与本组的键值不一致同类处置。
         | ModelError::LaneChainKeyOverlap { .. }
+        // 多 take 线：带组删除 / 组与循环共存 —— 资源当前处于冲突状态。
+        | ModelError::TakeGroupBlocksRemoval { .. }
+        | ModelError::TakeGroupOnLoopingPlacement { .. }
         | ModelError::RoutingNodeInUse { .. } => ErrorCode::Conflict,
     }
 }

@@ -1395,6 +1395,53 @@
         "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
       }
     },
+    "take_groups": {
+      "type": "object",
+      "description": "Multi-take / comping groups keyed by clip placement id (one group per placement). Empty object is not written out (skip_serializing_if, same discipline as track_order), so projects without takes are byte-identical. Each group lists candidate audio clips (takes), the active take index, and optional comp regions (relative tick ranges inside the placement that play another take). Validated on load: non-empty unique audio takes, active index in range, placement.clip_id == takes[active_take], no looping on a take placement, comp regions sorted / non-overlapping / inside duration.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["id", "takes", "active_take"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+          },
+          "takes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+            }
+          },
+          "active_take": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "comp_regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["start_tick", "end_tick", "take"],
+              "properties": {
+                "start_tick": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_tick": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "take": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "lyrics": {
       "type": "array",
       "description": "Lyrics timeline: one lyric line per LRC line (start tick on the 960-PPQ project clock + full line text, e.g. \"昨日 你 信誓旦旦\"). Empty array is not written out (skip_serializing_if, same discipline as track_order), so old projects are byte-identical; empty/absent means no lyrics timeline. Lines must have non-empty text and strictly increasing start_tick (validated on load). This is the line-level timeline (LRC unit), not the per-note syllable (MidiNote.syllable, the SVS alignment input): line boundaries live only here.",

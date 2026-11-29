@@ -494,6 +494,58 @@ pub fn project_audio_clips_with_tempo(
             if placement.muted {
                 continue;
             }
+            // T-FIX-637：带 take 组的摆放按 comp 区间投影成多段；每段一条 span。
+            // 模型层拒绝 "take 组 + 循环开启" 共存 ⇒ 这里不走循环展开。
+            if project.take_groups.contains_key(&placement.id) {
+                placements = placements.saturating_add(1);
+                let Some(placement_start) = timebase.sample_at(placement.start_tick) else {
+                    continue;
+                };
+                let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
+                let offset = i64::from(placement.offset_samples.unwrap_or(0));
+                let shift = |frame: u64| -> u64 {
+                    u64::try_from(
+                        i64::try_from(frame)
+                            .unwrap_or(i64::MAX)
+                            .saturating_add(offset)
+                            .max(0),
+                    )
+                    .unwrap_or(0)
+                };
+                let base_source = placement.source_start_samples.unwrap_or(0);
+                for segment in project.rendered_placement_segments(placement) {
+                    let Some(entry) = project.clip_pool.get(&segment.clip_id) else {
+                        continue;
+                    };
+                    let ClipContent::Audio { asset, gain_db } = &entry.content else {
+                        continue;
+                    };
+                    let (Some(seg_start), Some(seg_end)) = (
+                        timebase.sample_at(segment.start_tick),
+                        timebase.sample_at(segment.end_tick),
+                    ) else {
+                        continue;
+                    };
+                    let seg_end = seg_end.max(seg_start.saturating_add(1));
+                    if spans.len() >= MAX_AUDIO_SPANS_PER_TRACK {
+                        dropped_spans = dropped_spans.saturating_add(1);
+                        continue;
+                    }
+                    let gain = track_gain(*gain_db) * track_gain_scale;
+                    let source_offset =
+                        base_source.saturating_add(seg_start.saturating_sub(placement_start));
+                    spans.push(AudioClipSpan {
+                        start: shift(seg_start),
+                        end: shift(seg_end),
+                        gain,
+                        asset: asset.clone(),
+                        pcm: None,
+                        source_offset,
+                        fade_window: fade_window.clone(),
+                    });
+                }
+                continue;
+            }
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
                 continue;
             };

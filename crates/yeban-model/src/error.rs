@@ -415,6 +415,102 @@ pub enum ModelError {
         id: EntityId,
     },
 
+    /// take 组指向的摆放不存在（键 = 摆放身份，但全工程找不到承载它的摆放）。
+    #[error("take group `{placement}` has no owning clip placement")]
+    TakeGroupOrphan {
+        /// 找不到承载摆放的组身份（= 摆放身份）。
+        placement: EntityId,
+    },
+
+    /// take 组没有任何候选 take。
+    #[error("take group `{placement}` has no takes")]
+    TakeGroupEmpty {
+        /// 空组的身份（= 摆放身份）。
+        placement: EntityId,
+    },
+
+    /// take 组里同一个片段出现了两次。
+    #[error("take group `{placement}` lists clip `{clip_id}` twice")]
+    TakeGroupDuplicateTake {
+        /// 组身份（= 摆放身份）。
+        placement: EntityId,
+        /// 重复的片段身份。
+        clip_id: EntityId,
+    },
+
+    /// take 组里的候选不是音频片段（take 只对音频有意义）。
+    #[error("take group `{placement}` take clip `{clip_id}` is not an audio clip")]
+    TakeGroupTakeNotAudio {
+        /// 组身份（= 摆放身份）。
+        placement: EntityId,
+        /// 非音频的候选片段身份。
+        clip_id: EntityId,
+    },
+
+    /// 摆放的 clip_id 与激活 take 不一致（切换激活 take 必须同步两侧）。
+    #[error("placement `{placement}` clip `{placement_clip}` is not the active take `{take_clip}`")]
+    TakeGroupActiveMismatch {
+        /// 摆放身份。
+        placement: EntityId,
+        /// 摆放自己记录的片段身份。
+        placement_clip: EntityId,
+        /// take 组记录的激活片段身份。
+        take_clip: EntityId,
+    },
+
+    /// 带 take 组的摆放开启了循环（comp 切段与循环展开语义冲突）。
+    #[error("placement `{placement}` has both a take group and looping enabled")]
+    TakeGroupOnLoopingPlacement {
+        /// 摆放身份。
+        placement: EntityId,
+    },
+
+    /// take 下标越界。
+    #[error("take index {take} out of range 0..{count} for placement `{placement}`")]
+    TakeIndexOutOfRange {
+        /// 摆放身份。
+        placement: EntityId,
+        /// 越界的下标。
+        take: u32,
+        /// 候选 take 条数。
+        count: usize,
+    },
+
+    /// comp 区间越出摆放时值或首尾倒置。
+    #[error(
+        "comp region {start_tick}..{end_tick} outside placement `{placement}` (duration {duration_ticks})"
+    )]
+    CompRegionOutOfRange {
+        /// 摆放身份。
+        placement: EntityId,
+        /// 区间起点（相对摆放起点）。
+        start_tick: u64,
+        /// 区间终点（相对摆放起点）。
+        end_tick: u64,
+        /// 摆放时值。
+        duration_ticks: u64,
+    },
+
+    /// 摆放仍挂着 take 组，不能直接删除（先 SetClipTakes(None) 拆组）。
+    #[error(
+        "placement `{placement}` still owns a take group; clear it with SetClipTakes before removing"
+    )]
+    TakeGroupBlocksRemoval {
+        /// 仍带组的摆放身份。
+        placement: EntityId,
+    },
+
+    /// comp 区间互相重叠或未按升序排列。
+    #[error(
+        "comp region starting at {start_tick} overlaps the previous one in placement `{placement}`"
+    )]
+    CompRegionOverlap {
+        /// 摆放身份。
+        placement: EntityId,
+        /// 与上一段重叠的区间起点（相对摆放起点）。
+        start_tick: u64,
+    },
+
     /// 引用了不存在的路由边。
     #[error("routing edge `{id}` not found")]
     RoutingEdgeNotFound {

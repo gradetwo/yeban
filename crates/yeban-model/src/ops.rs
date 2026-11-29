@@ -54,8 +54,8 @@ use crate::preset::TrackPresetState;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
     ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
-    RoutingEdge, SamplerBinding, SceneV3, SectionV3, TimeSignature, TrackV3, TransportConfig,
-    YebanProjectV1, validate_lane_chains,
+    RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature, TrackV3,
+    TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 操作来源 [ARCH-OPS-001]。
@@ -765,6 +765,34 @@ pub enum Op {
         new_fade_in_ticks: Option<u64>,
         /// 修改后的淡出（`None` = 不淡出）。
         new_fade_out_ticks: Option<u64>,
+    },
+    /// 设置 / 替换 / 清除一条摆放的多 take 组与 comp 激活区间（T-FIX-637）。
+    ///
+    /// 一个变体覆盖三种语义：`None -> Some` 建组、`Some -> Some` 切换激活 take
+    /// 或改写 comp 区间、`Some -> None` 拆组（摆放回到单片段语义，`clip_id`
+    /// 保持拆组前的值）。
+    ///
+    /// ⚠ **两侧同步是 op 的职责**：`new_group` 的激活 take 决定摆放自己的
+    /// `clip_id`（`clip_id = new_group.takes[new_group.active_take]`），
+    /// ⛔ 不让调用方分两步写（两步之间文档不合法）。
+    /// ⚠ 前置条件：音轨与摆放存在；文档现组**逐字段等于** `old_group`
+    /// （含 `comp_regions` 顺序）；`new_group` 通过
+    /// `TakeGroup::validate_shape` 的全部不变量（非空 / 唯一 / 音频 / 下标 /
+    /// 区间 / 不得与循环共存）。
+    /// ⚠ 命名用 `old_*` / `new_*`（**set** 类）。
+    SetClipTakes {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份（= take 组的键）。
+        placement_id: EntityId,
+        /// 修改前摆放自己的片段身份。
+        old_clip_id: EntityId,
+        /// 修改后摆放自己的片段身份（有组时必须等于组的激活 take）。
+        new_clip_id: EntityId,
+        /// 修改前的组（`None` = 当时没有 take 组）。
+        old_group: Option<TakeGroup>,
+        /// 修改后的组（`None` = 拆组）。
+        new_group: Option<TakeGroup>,
     },
     /// 平移摆放。
     MoveClipPlacement {
@@ -1561,6 +1589,7 @@ impl Op {
             Self::SetClipPlacementLoop { .. } => "SetClipPlacementLoop",
             Self::SetClipPlacementDuration { .. } => "SetClipPlacementDuration",
             Self::SetClipPlacementFade { .. } => "SetClipPlacementFade",
+            Self::SetClipTakes { .. } => "SetClipTakes",
             Self::AddTrack { .. } => "AddTrack",
             Self::RemoveTrack { .. } => "RemoveTrack",
             Self::MoveTrack { .. } => "MoveTrack",
@@ -1841,6 +1870,13 @@ impl Op {
                 if current != previous_placement {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
                 }
+                // take 组的撤销载荷不在本变体里 ⇒ 带着组删除会让组悬空。
+                // 响亮拒绝：调用方先 SetClipTakes(None) 拆组，再删摆放。
+                if doc.take_groups.contains_key(placement_id) {
+                    return Err(ModelError::TakeGroupBlocksRemoval {
+                        placement: *placement_id,
+                    });
+                }
                 Ok(())
             }
             Self::SetClipPlacementDuration {
@@ -1917,6 +1953,47 @@ impl Op {
                         fade_out_ticks: fade_out,
                         duration_ticks: current.duration_ticks,
                     });
+                }
+                Ok(())
+            }
+            Self::SetClipTakes {
+                track_id,
+                placement_id,
+                old_clip_id,
+                new_clip_id,
+                old_group,
+                new_group,
+            } => {
+                let track = doc.track(track_id)?;
+                let current = track
+                    .clips
+                    .get(placement_id)
+                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                if current.clip_id != *old_clip_id {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                let current_group = doc.take_groups.get(placement_id);
+                if current_group != old_group.as_ref() {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                if !doc.clip_pool.contains_key(new_clip_id) {
+                    return Err(ModelError::ClipNotFound { id: *new_clip_id });
+                }
+                if let Some(group) = new_group {
+                    if group.id != *placement_id {
+                        return Err(ModelError::EntityKeyMismatch {
+                            key: *placement_id,
+                            embedded: group.id,
+                        });
+                    }
+                    group.validate_shape(&doc.clip_pool, current)?;
+                    if group.active_clip() != Some(*new_clip_id) {
+                        return Err(ModelError::TakeGroupActiveMismatch {
+                            placement: *placement_id,
+                            placement_clip: *new_clip_id,
+                            take_clip: group.active_clip().unwrap_or(*new_clip_id),
+                        });
+                    }
                 }
                 Ok(())
             }
@@ -2049,6 +2126,16 @@ impl Op {
                 let current = doc.track(track_id)?;
                 if current != previous_track {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                // 同 RemoveClipPlacement：轨道上还有带 take 组的摆放 ⇒ 删轨会让组悬空。
+                if let Some(placement) = current
+                    .clips
+                    .keys()
+                    .find(|placement_id| doc.take_groups.contains_key(*placement_id))
+                {
+                    return Err(ModelError::TakeGroupBlocksRemoval {
+                        placement: *placement,
+                    });
                 }
                 Ok(())
             }
@@ -3042,6 +3129,21 @@ impl Op {
                 new_fade_in_ticks: *old_fade_in_ticks,
                 new_fade_out_ticks: *old_fade_out_ticks,
             },
+            Self::SetClipTakes {
+                track_id,
+                placement_id,
+                old_clip_id,
+                new_clip_id,
+                old_group,
+                new_group,
+            } => Self::SetClipTakes {
+                track_id: *track_id,
+                placement_id: *placement_id,
+                old_clip_id: *new_clip_id,
+                new_clip_id: *old_clip_id,
+                old_group: new_group.clone(),
+                new_group: old_group.clone(),
+            },
             Self::SetClipPlacementMuted {
                 track_id,
                 placement_id,
@@ -3773,6 +3875,28 @@ impl Op {
                 }
                 Ok(())
             }
+            // 组落表 + **两侧同步**：摆放自己的 clip_id 恒等于激活 take。
+            // 拆组只删表项：摆放回到单片段语义，clip_id 保持拆组前的值。
+            Self::SetClipTakes {
+                track_id,
+                placement_id,
+                new_clip_id,
+                new_group,
+                ..
+            } => {
+                match new_group {
+                    Some(group) => {
+                        doc.take_groups.insert(*placement_id, group.clone());
+                    }
+                    None => {
+                        doc.take_groups.remove(placement_id);
+                    }
+                }
+                if let Some(placement) = doc.track_mut(track_id)?.clips.get_mut(placement_id) {
+                    placement.clip_id = *new_clip_id;
+                }
+                Ok(())
+            }
             // 只写那**一个**静音开关：⛔ 不碰 `id` / `clip_id` / `start_tick` /
             // `duration_ticks` / `loop_config`。
             Self::SetClipPlacementMuted {
@@ -4458,6 +4582,7 @@ fn read_automation_point<'a>(
 mod tests {
     use super::*;
     use crate::music::splitmix64;
+    use crate::project::CompRegion;
     use crate::project::{
         ClipContent, ClipPoolEntry, LaunchQuantization, LoopConfig, MediaKind, ProjectAudioConfig,
         RoutingKind, TrackKind,
@@ -4955,6 +5080,26 @@ mod tests {
                 old_fade_out_ticks: None,
                 new_fade_in_ticks: Some(480),
                 new_fade_out_ticks: Some(480),
+            },
+            // 多 take 组（T-FIX-637）：在夹具那条摆放上挂一组（单 take + 一段 comp）。
+            // 夹具摆放原本指向 MIDI 片段；op 把 clip_id 同步成音频 take
+            // ⇒ 差分同时看见 take_groups 与 tracks 两个根键。
+            Op::SetClipTakes {
+                track_id: f.lead,
+                placement_id: f.placement,
+                old_clip_id: f.clip,
+                new_clip_id: f.audio_clip,
+                old_group: None,
+                new_group: Some(TakeGroup {
+                    id: f.placement,
+                    takes: vec![f.audio_clip],
+                    active_take: 0,
+                    comp_regions: vec![CompRegion {
+                        start_tick: 0,
+                        end_tick: 480,
+                        take: 0,
+                    }],
+                }),
             },
             Op::SetClipPlacementOffset {
                 track_id: f.lead,
@@ -11811,7 +11956,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 68] = [
+        const FROZEN: [(&str, &[&str]); 69] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -11847,6 +11992,7 @@ mod tests {
             ("SetClipName", &["clip_pool"]),
             ("SetClipPlacementDuration", &["tracks"]),
             ("SetClipPlacementFade", &["tracks"]),
+            ("SetClipTakes", &["take_groups", "tracks"]),
             ("SetClipPlacementLoop", &["tracks"]),
             ("SetClipPlacementMuted", &["tracks"]),
             ("SetClipPlacementOffset", &["tracks"]),
@@ -12089,7 +12235,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 68] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 69] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -12125,6 +12271,7 @@ mod tests {
             ("SetClipName", &["name"]),
             ("SetClipPlacementDuration", &["duration_ticks"]),
             ("SetClipPlacementFade", &["fade_in_ticks", "fade_out_ticks"]),
+            ("SetClipTakes", &["clip_id", "take_groups"]),
             ("SetClipPlacementLoop", &["enabled", "end_tick"]),
             ("SetClipPlacementMuted", &["muted"]),
             ("SetClipPlacementOffset", &["offset_samples"]),
