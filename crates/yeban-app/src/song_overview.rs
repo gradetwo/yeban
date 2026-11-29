@@ -782,10 +782,18 @@ pub struct SongOverviewLive {
     pub project_dir: Option<std::path::PathBuf>,
     /// 整曲哈希缓存（`cached_overview` 的进程内缓存，跨刷新常驻）。
     pub cache: Arc<Mutex<SongOverviewCache>>,
+    /// T-FIX-603：A/B 捕获专用的**常驻** provider（自带整曲哈希缓存）。
+    ///
+    /// ⛔ 不再每次捕获都 `RealSongOverviewProvider::new`（空缓存 ⇒ 每次全曲重渲染）。
+    /// 它在装配时构造一次，同一工程会话内多次存 A/B 复用缓存（命中不渲染不解码）；
+    /// 换工程重装配 ⇒ 重建（缓存随之清空，符合"A/B 属于同一工程会话"语义）。
+    pub ab_provider: Arc<RealSongOverviewProvider>,
     /// 面板数据与会话态；工作线程完成时经事件循环回写这里。
     pub core: Arc<Mutex<SongOverviewCore>>,
     /// 后台任务的投递口；drop 它即结束工作线程。
     job_tx: mpsc::Sender<SongOverviewAnalysisJob>,
+    /// T-FIX-603：A/B 捕获的后台投递口（独立于 analysis，避免阻塞 UI 线程）。
+    capture_tx: mpsc::Sender<SongOverviewCaptureJob>,
 }
 
 /// UI 线程与工作线程共享的面板数据与会话态（⛔ 不含 `Rc<UndoPort>`）。
@@ -824,6 +832,46 @@ pub struct SongOverviewAnalysisJob {
     /// 整曲哈希缓存（与 UI 线程共享；锁只在工作线程里持有）。
     pub cache: Arc<Mutex<SongOverviewCache>>,
 }
+
+/// T-FIX-603：A/B 捕获落在哪一格快照。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureSlot {
+    A,
+    B,
+}
+
+impl CaptureSlot {
+    /// 状态条文案里的格名（"A" / "B"）。
+    pub fn label(self) -> &'static str {
+        match self {
+            CaptureSlot::A => "A",
+            CaptureSlot::B => "B",
+        }
+    }
+}
+
+/// T-FIX-603：一次后台 A/B 捕获任务的输入（全字段 `Send`）。
+///
+/// ⛔ 不含 `Rc<UndoPort>` / 窗口句柄 —— 工程快照与会话态在 UI 线程取好后带过来。
+/// `provider` 是装配时常驻的那一份（`Arc` 共享其整曲缓存），同工程同档第二次命中。
+#[doc(hidden)]
+pub struct SongOverviewCaptureJob {
+    pub slot: CaptureSlot,
+    /// 点击捕获时的活工程快照。
+    pub project: yeban_model::YebanProjectV1,
+    /// 请求口径（分辨率 / 曲风档 / 期望等级表），与刷新路同源。
+    pub request: SongOverviewRequest,
+    /// 常驻 provider（自带整曲哈希缓存）。
+    pub provider: Arc<RealSongOverviewProvider>,
+}
+
+/// T-FIX-603：A/B 捕获的计算接缝（判据用慢实现把后台线程按住，证明 UI 不被阻塞）。
+///
+/// 生产实现是 [`capture_compare_snapshot_job`]。
+#[doc(hidden)]
+pub type SongOverviewCaptureHook =
+    Arc<dyn Fn(&SongOverviewCaptureJob) -> Result<McpSongOverview, String> + Send + Sync>;
 
 /// 工作线程算好的完整结果；UI 线程只做属性写入与状态对账。
 #[doc(hidden)]
@@ -1179,6 +1227,52 @@ fn spawn_song_overview_worker(
     });
 }
 
+/// T-FIX-603：A/B 捕获后台工作线程。
+///
+/// 计算（可能含全曲渲染）在**后台线程**完成，UI 线程只负责在事件循环里写回快照与
+/// 状态条 ⇒ 大工程点"存 A/存 B"不再同步阻塞 UI。`hook` 是判据接缝（生产 =
+/// [`capture_compare_snapshot_job`]），慢 hook 可把线程按住证明非阻塞。
+fn spawn_song_overview_capture_worker(
+    weak: slint::Weak<MainWindow>,
+    core: Arc<Mutex<SongOverviewCore>>,
+    jobs: mpsc::Receiver<SongOverviewCaptureJob>,
+    hook: SongOverviewCaptureHook,
+) {
+    std::thread::spawn(move || {
+        while let Ok(job) = jobs.recv() {
+            let slot = job.slot;
+            let result = hook(&job);
+            let core = Arc::clone(&core);
+            let _ = weak.upgrade_in_event_loop(move |ui| match result {
+                Ok(overview) => {
+                    let bars = overview.bar_series.len();
+                    {
+                        let mut locked = core
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        match slot {
+                            CaptureSlot::A => locked.compare.a = Some(overview),
+                            CaptureSlot::B => locked.compare.b = Some(overview),
+                        }
+                    }
+                    let label = match slot {
+                        CaptureSlot::A => format!("A 已存 · {bars} 小节"),
+                        CaptureSlot::B => format!("B 已存 · {bars} 小节"),
+                    };
+                    ui.set_song_overview_ab_status(label.into());
+                }
+                Err(message) => {
+                    let label = match slot {
+                        CaptureSlot::A => format!("存 A 失败：{message}"),
+                        CaptureSlot::B => format!("存 B 失败：{message}"),
+                    };
+                    ui.set_song_overview_ab_status(label.into());
+                }
+            });
+        }
+    });
+}
+
 /// 把刷新回执写成面板状态（唯一写者；成功与回退走同一处）。
 pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
     ui.set_song_overview_score_only(report.score_only);
@@ -1246,18 +1340,18 @@ fn reproject_after_zoom(ui: &MainWindow, port: &Option<Rc<UndoPort>>) {
 /// `SongOverviewRequest`（`bar` 分辨率 + 当前曲风档 + 当前期望等级表），
 /// `RenderMode::Full` ⇒ 有音频时是真实渲染，不是界面近似。快照回复走
 /// `rounded`（与工具响应同一个取整函数）。
-fn capture_compare_snapshot(state: &SongOverviewLive) -> Result<McpSongOverview, String> {
+/// T-FIX-603：UI 线程**只组装任务、不做渲染**；把工程快照 + 请求口径 + 常驻
+/// provider 打包投给后台线程。缺工程时给出人话错误（由调用方写进状态条）。
+fn make_capture_job(
+    state: &SongOverviewLive,
+    slot: CaptureSlot,
+) -> Result<SongOverviewCaptureJob, String> {
     let Some(port) = &state.port else {
         return Err("没有打开的工程（撤销端口未装配）".to_owned());
     };
     let Some(project) = port.try_project() else {
         return Err("没有打开的工程".to_owned());
     };
-    let assets = port.assets().into_iter().collect::<BTreeMap<_, _>>();
-    let provider = RealSongOverviewProvider::new(ProviderContext::shared(
-        state.project_dir.clone(),
-        Arc::new(assets),
-    ));
     let request = {
         let core = state
             .core
@@ -1269,10 +1363,44 @@ fn capture_compare_snapshot(state: &SongOverviewLive) -> Result<McpSongOverview,
             expected_levels: core.expected_levels.clone(),
         }
     };
-    provider
-        .overview(&project, &request)
+    Ok(SongOverviewCaptureJob {
+        slot,
+        project,
+        request,
+        provider: Arc::clone(&state.ab_provider),
+    })
+}
+
+/// T-FIX-603：A/B 捕获的**生产计算**（在后台线程跑）。
+///
+/// 复用 job 携带的常驻 provider（自带整曲哈希缓存）—— ⛔ 不再每次 new 空缓存
+/// provider 导致全曲重渲染。同工程同档第二次捕获直接命中缓存（不渲染不解码），
+/// 与刷新路 `cached_overview` 同口径（同一 hash / profile / expected_levels）。
+pub fn capture_compare_snapshot_job(
+    job: &SongOverviewCaptureJob,
+) -> Result<McpSongOverview, String> {
+    job.provider
+        .overview(&job.project, &job.request)
         .map(rounded)
         .map_err(|error| fault_message(&error))
+}
+
+/// T-FIX-603：capture 回调的 UI 线程部分 —— **只组装任务 + 写"计算中"**，
+/// ⛔ 全曲渲染交给后台线程（[`spawn_song_overview_capture_worker`]）。
+fn dispatch_capture(state: &Rc<RefCell<SongOverviewLive>>, slot: CaptureSlot, ui: &MainWindow) {
+    let job = match make_capture_job(&state.borrow(), slot) {
+        Ok(job) => job,
+        Err(message) => {
+            ui.set_song_overview_ab_status(format!("存 {} 失败：{message}", slot.label()).into());
+            return;
+        }
+    };
+    // 可见的"计算中"状态：点下即写，后台算完再由 worker 覆盖为"A/B 已存"。
+    ui.set_song_overview_ab_status(format!("计算 {} 中…", slot.label()).into());
+    let tx = state.borrow().capture_tx.clone();
+    if tx.send(job).is_err() {
+        ui.set_song_overview_ab_status("捕获后台线程已退出".into());
+    }
 }
 
 /// 领域失败的人话：`message` 原样透出（与 MCP 回执逐字一致）。
@@ -1316,7 +1444,14 @@ pub fn wire_song_overview(
     view: Rc<RefCell<ViewState>>,
     port: Option<Rc<UndoPort>>,
 ) -> Rc<RefCell<SongOverviewLive>> {
-    wire_song_overview_with_analysis_hook(ui, engine, view, port, Arc::new(compute_song_overview))
+    wire_song_overview_with_hooks(
+        ui,
+        engine,
+        view,
+        port,
+        Arc::new(compute_song_overview),
+        Arc::new(capture_compare_snapshot_job),
+    )
 }
 
 /// 判据注入版接线：只替换分析接缝，其余与产品装配完全相同。
@@ -1328,6 +1463,26 @@ pub fn wire_song_overview_with_analysis_hook(
     port: Option<Rc<UndoPort>>,
     hook: SongOverviewAnalysisHook,
 ) -> Rc<RefCell<SongOverviewLive>> {
+    wire_song_overview_with_hooks(
+        ui,
+        engine,
+        view,
+        port,
+        hook,
+        Arc::new(capture_compare_snapshot_job),
+    )
+}
+
+/// T-FIX-603：判据注入版接线（分析 + 捕获两个接缝都可替换），其余与产品一致。
+#[doc(hidden)]
+pub fn wire_song_overview_with_hooks(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    view: Rc<RefCell<ViewState>>,
+    port: Option<Rc<UndoPort>>,
+    hook: SongOverviewAnalysisHook,
+    capture_hook: SongOverviewCaptureHook,
+) -> Rc<RefCell<SongOverviewLive>> {
     let project_dir = engine.borrow().project_dir().map(|path| path.to_path_buf());
     let core = Arc::new(Mutex::new(SongOverviewCore {
         data: silent_overview(&view.borrow()),
@@ -1338,14 +1493,30 @@ pub fn wire_song_overview_with_analysis_hook(
         in_flight: false,
     }));
     let cache = Arc::new(Mutex::new(SongOverviewCache::new()));
+    // T-FIX-603：A/B 捕获的常驻 provider（装配时一次；同工程会话内复用其内部缓存）。
+    // 上下文的 assets 取装配时的工程快照；A/B 是同一工程修改前后的对比，会话内不变。
+    let ab_assets = port
+        .as_ref()
+        .map(|p| p.assets().into_iter().collect::<BTreeMap<_, _>>())
+        .unwrap_or_default();
+    let ab_provider = Arc::new(RealSongOverviewProvider::new(ProviderContext::shared(
+        project_dir.clone(),
+        Arc::new(ab_assets),
+    )));
+    // T-FIX-603：A/B 捕获走**独立后台线程**（UI 线程点击后只发消息 + 写"计算中"，
+    // ⛔ 不再同步跑全曲渲染）。不动 analysis 的 worker/hook，两条路径互不干扰。
+    let (capture_tx, capture_rx) = mpsc::channel();
+    spawn_song_overview_capture_worker(ui.as_weak(), Arc::clone(&core), capture_rx, capture_hook);
     let (job_tx, job_rx) = mpsc::channel();
     spawn_song_overview_worker(ui.as_weak(), Arc::clone(&core), job_rx, hook);
     let state = Rc::new(RefCell::new(SongOverviewLive {
         port: port.clone(),
         project_dir,
         cache,
+        ab_provider,
         core,
         job_tx,
+        capture_tx,
     }));
     // 装配时先算一次，保证首帧就有真实数据（这不是 Slint 回调；启动期 UI 尚未
     // 接收输入）。交互中的预设 / 等级切换一律走 `request_song_overview_refresh`，
@@ -1657,23 +1828,7 @@ pub fn wire_song_overview_with_analysis_hook(
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let result = capture_compare_snapshot(&state.borrow());
-            match result {
-                Ok(overview) => {
-                    let bars = overview.bar_series.len();
-                    state
-                        .borrow()
-                        .core
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .compare
-                        .a = Some(overview);
-                    ui.set_song_overview_ab_status(format!("A 已存 · {bars} 小节").into());
-                }
-                Err(message) => {
-                    ui.set_song_overview_ab_status(format!("存 A 失败：{message}").into());
-                }
-            }
+            dispatch_capture(&state, CaptureSlot::A, &ui);
         }
     });
 
@@ -1685,23 +1840,7 @@ pub fn wire_song_overview_with_analysis_hook(
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let result = capture_compare_snapshot(&state.borrow());
-            match result {
-                Ok(overview) => {
-                    let bars = overview.bar_series.len();
-                    state
-                        .borrow()
-                        .core
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .compare
-                        .b = Some(overview);
-                    ui.set_song_overview_ab_status(format!("B 已存 · {bars} 小节").into());
-                }
-                Err(message) => {
-                    ui.set_song_overview_ab_status(format!("存 B 失败：{message}").into());
-                }
-            }
+            dispatch_capture(&state, CaptureSlot::B, &ui);
         }
     });
 
