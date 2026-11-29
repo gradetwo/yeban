@@ -98,6 +98,8 @@ const MODIFIER_TOKENS: &[(&str, ModifierFlag)] = &[
 /// 键名词表（多字符名，以及 `↑` 这类单字符但⛔ 是 ASCII 字母的键名）。
 /// ⚠ 单字符的 ASCII 字母/数字由 `key_of` 的另一条腿收。
 const KEY_WORDS: &[(&str, LogicalKey)] = &[
+    ("=", LogicalKey::Character('=')),
+    ("-", LogicalKey::Character('-')),
     ("反斜杠", LogicalKey::Character('\\')),
     ("空格", LogicalKey::Space),
     ("Tab", LogicalKey::Tab),
@@ -635,15 +637,18 @@ const PINNED_PROMISES: &[(&str, usize, Action)] = &[
     ("Ctrl+Alt+D", 3, Action::ToggleCountIn),
     ("Ctrl+Alt+M", 1, Action::ToggleConsoleMaximize),
     ("Ctrl+Alt+N", 5, Action::ToggleMetronome),
-    ("Ctrl+C", 1, Action::CopyClipboard),
+    ("Ctrl+C", 2, Action::CopyClipboard),
     ("Ctrl+N", 2, Action::NewTrack),
     ("Ctrl+S", 4, Action::SaveProject),
     ("Ctrl+Shift+S", 1, Action::SaveProjectAs),
     ("Ctrl+Shift+Z", 1, Action::Redo),
-    ("Ctrl+V", 1, Action::PasteClipboard),
-    ("Ctrl+X", 1, Action::CutClipboard),
+    ("Ctrl+V", 2, Action::PasteClipboard),
+    ("Ctrl+X", 2, Action::CutClipboard),
     ("Ctrl+Z", 1, Action::Undo),
     ("Shift+Tab", 1, Action::SelectConsoleTab { index: 2 }),
+    ("Shift+Z", 1, Action::ZoomToFit),
+    ("Cmd/Ctrl+=", 4, Action::ZoomIn),
+    ("Cmd/Ctrl+-", 4, Action::ZoomOut),
     ("⇧⌘B", 1, Action::ToggleBrowser),
 ];
 
@@ -1063,7 +1068,7 @@ fn the_clip_matrix_hint_never_promises_tab() {
 #[test]
 fn gesture_counts_evidence_matches_the_pinned_inventory_and_host_source_names_both_branches() {
     let evidence = scan_corpus();
-    let expected: BTreeMap<&str, usize> = [("Shift+Alt+滚轮", 4), ("Alt+滚轮", 4)]
+    let expected: BTreeMap<&str, usize> = [("Shift+Alt+滚轮", 6), ("Alt+滚轮", 6)]
         .into_iter()
         .collect();
     assert_eq!(
