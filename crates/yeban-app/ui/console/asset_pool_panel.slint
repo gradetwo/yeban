@@ -93,7 +93,8 @@ export component AssetPoolPanel inherits Rectangle {
             text: @tr("导入音频");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
-            overflow: elide;
+            // T-FIX-1498: 56px+elide 把译文截成 Import…/Audio…；两行完整呈现。
+            wrap: word-wrap;
         }
 
         TouchArea {

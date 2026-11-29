@@ -433,6 +433,8 @@ export component SoundLibraryDialog inherits Rectangle {
                                 text: @tr("确认删除");
                                 color: Tokens.record-red;
                                 font-size: Tokens.font-size-xs;
+                                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                                wrap: word-wrap;
                                 horizontal-alignment: center;
                             }
 
@@ -631,7 +633,9 @@ export component SoundLibraryDialog inherits Rectangle {
                             text: @tr("非官方音源：用 SFZ Doctor 检查并自动修复？");
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-xs;
-                            overflow: elide;
+                            // T-FIX-1498: ru 429px/fr 385px 在 224px 内不再省略号截半句；
+                            // 52px 高的展开行两行呈现完整问句。
+                            wrap: word-wrap;
                         }
 
                         Rectangle {
@@ -1011,6 +1015,8 @@ export component SoundLibraryDialog inherits Rectangle {
                             text: @tr("用到当前轨");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-xs;
+                            // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                            wrap: word-wrap;
                             horizontal-alignment: center;
                         }
 

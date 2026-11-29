@@ -435,6 +435,8 @@ export component DrumGenDialog inherits Rectangle {
                     text: root.fill ? @tr("末小节填充：开") : @tr("末小节填充：关");
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center;
                 }
 

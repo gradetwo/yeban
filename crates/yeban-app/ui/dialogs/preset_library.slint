@@ -156,6 +156,8 @@ export component PresetLibraryDialog inherits Rectangle {
                     text: root.current-bypassed ? @tr("已旁通 · 点击恢复") : @tr("旁通当前轨预制");
                     color: root.has-current-preset ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -232,6 +234,8 @@ export component PresetLibraryDialog inherits Rectangle {
                     text: @tr("另存当前轨为预制");
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }

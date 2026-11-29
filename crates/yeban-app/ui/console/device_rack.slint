@@ -811,18 +811,20 @@ export component DeviceRack inherits Rectangle {
 
         UiText {
             x: Tokens.space-4;
-            y: 6px;
-            width: 52px;
-            height: 14px;
+            y: 2px;
+            // T-FIX-1498: 52px+elide 会把 ru/de/fr/en 译文的「路由」半段删掉；
+            // 给到 88px 并两行呈现，y 上移 4px、height 20px（按钮仍在 y22 起）。
+            width: 88px;
+            height: 20px;
             text: @tr("轨 / 路由");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
-            overflow: elide;
+            wrap: word-wrap;
         }
 
         // 轨数（含主总线）—— 逐字来自投影；建轨 / 删轨之后它会变。
         UiMonoText {
-            x: 64px;
+            x: 96px;
             y: 6px;
             width: 72px;
             height: 14px;
@@ -837,9 +839,9 @@ export component DeviceRack inherits Rectangle {
         // 主总线说明（"主总线：Master（不可删除）"）；没有主总线时这一格**就是**
         // 建轨不可用的逐字原因（同一个投影字段，⛔ 不是界面拼的第二份文案）。
         UiMonoText {
-            x: 140px;
+            x: 172px;
             y: 6px;
-            width: parent.width - 148px;
+            width: parent.width - 180px;
             height: 14px;
             text: root.routing-master-label;
             color: Tokens.ink-2;
@@ -1724,6 +1726,8 @@ export component DeviceRack inherits Rectangle {
             text: @tr("装混响");
             color: root.device-insert-available ? Tokens.bg-void : Tokens.ink-2;
             font-size: Tokens.font-size-xs;
+            // T-FIX-1498: fr/ru 译文在 84px 内两行呈现，不再硬裁。
+            wrap: word-wrap;
             horizontal-alignment: center;
         }
 
@@ -2169,6 +2173,8 @@ export component DeviceRack inherits Rectangle {
                 text: @tr("装混响");
                 color: root.master-device-insert-available ? Tokens.bg-void : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
+                // T-FIX-1498: fr/ru 译文在 84px 内两行呈现，不再硬裁。
+                wrap: word-wrap;
                 horizontal-alignment: center;
             }
 

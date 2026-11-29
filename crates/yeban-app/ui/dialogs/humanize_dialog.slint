@@ -279,14 +279,16 @@ export component HumanizeDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 352px;
+                // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y112 输入框相接不重叠）。
                 y: 92px;
                 width: 160px;
-                height: 16px;
+                height: 20px;
                 text: @tr("基础种子（缺省工程种子）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: es 译文 51 > 160px/10px 容量；elide 只改绘制，不改 text/label/value。
-                overflow: elide;
+                // T-FIX-1498: es/fr/ru 长译文在 160px 内两行呈现；
+                // 高度 16->20px 仍与 y112 的输入框相接不重叠。
+                wrap: word-wrap;
             }
 
             humanize-seed-input := ImeAwareTextInput {

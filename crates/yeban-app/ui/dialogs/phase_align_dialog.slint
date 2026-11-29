@@ -149,7 +149,8 @@ export component PhaseAlignDialog inherits Rectangle {
                         width: 54px;
                         font-size: Tokens.font-size-sm;
                         // T-FIX-950: es 译文 19 > 54px/11px 容量；elide 只改绘制，不改 text/label/value。
-                        overflow: elide;
+                        // T-FIX-1498: ru/fr/de 译文在 54px 内两行呈现，不再省略号截断。
+                        wrap: word-wrap;
                         color: Tokens.ink-1;
                     }
                     Field {
@@ -175,7 +176,8 @@ export component PhaseAlignDialog inherits Rectangle {
                         width: 54px;
                         font-size: Tokens.font-size-sm;
                         // T-FIX-950: ru 译文 15 > 54px/11px 容量；elide 只改绘制，不改 text/label/value。
-                        overflow: elide;
+                        // T-FIX-1498: ru/fr/de 译文在 54px 内两行呈现，不再省略号截断。
+                        wrap: word-wrap;
                         color: Tokens.ink-1;
                     }
                     Field {

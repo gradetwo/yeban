@@ -1720,6 +1720,8 @@ export component StartupChooserDialog inherits Rectangle {
                             text: card.expanded ? @tr("收起") : @tr("详情");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-sm;
+                            // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                            wrap: word-wrap;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -2065,6 +2067,8 @@ export component StartupChooserDialog inherits Rectangle {
                                 text: info.expanded ? @tr("收起") : @tr("详情");
                                 color: Tokens.ink-1;
                                 font-size: Tokens.font-size-sm;
+                                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                                wrap: word-wrap;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
@@ -2203,6 +2207,8 @@ export component StartupChooserDialog inherits Rectangle {
                 text: @tr("打开已有工程…");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-md;
+                // T-FIX-1498: ru 译文 197px 在 168px 内两行呈现（36px 高容得下）。
+                wrap: word-wrap;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -2291,6 +2297,8 @@ export component StartupChooserDialog inherits Rectangle {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: root.demo-download-state == 3 ? @tr("重试") : @tr("下载");
                     color: Tokens.ink-0; font-size: Tokens.font-size-md;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center; vertical-alignment: center;
                 }
                 TouchArea {

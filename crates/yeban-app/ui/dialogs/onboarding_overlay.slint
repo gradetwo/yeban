@@ -113,6 +113,8 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("上一步");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
+                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                wrap: word-wrap;
             }
             TouchArea {
                 mouse-cursor: pointer;
@@ -138,6 +140,8 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("跳过导览");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
+                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                wrap: word-wrap;
             }
             TouchArea {
                 mouse-cursor: pointer;
@@ -163,6 +167,8 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("不再显示");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
+                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                wrap: word-wrap;
             }
             TouchArea {
                 mouse-cursor: pointer;

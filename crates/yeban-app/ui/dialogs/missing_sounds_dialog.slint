@@ -415,6 +415,8 @@ export component MissingSoundsDialog inherits Rectangle {
                                     text: @tr("下载原音源");
                                     color: Tokens.gold-bright;
                                     font-size: Tokens.font-size-xs;
+                                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                                    wrap: word-wrap;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }
@@ -470,6 +472,8 @@ export component MissingSoundsDialog inherits Rectangle {
                                     text: @tr("去音源管理");
                                     color: Tokens.gold-bright;
                                     font-size: Tokens.font-size-xs;
+                                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                                    wrap: word-wrap;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }

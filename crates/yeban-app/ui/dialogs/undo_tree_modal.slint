@@ -358,6 +358,8 @@ export component UndoTreeModal inherits Rectangle {
                     text: root.can-undo ? @tr("撤销一步 ({} 步可撤)", root.undo-depth) : @tr("无历史可撤");
                     color: root.can-undo ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center;
                 }
 
@@ -397,6 +399,8 @@ export component UndoTreeModal inherits Rectangle {
                     text: root.can-redo ? @tr("重做一步 ({} 步可重做)", root.undone-depth) : @tr("无历史可重做");
                     color: root.can-redo ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
+                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
+                    wrap: word-wrap;
                     horizontal-alignment: center;
                 }
 

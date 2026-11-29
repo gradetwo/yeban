@@ -499,7 +499,8 @@ export component MixerConsole inherits Rectangle {
                 UiText {
                     x: 0;
                     y: 0;
-                    width: parent.width - 52px;
+                    // T-FIX-1498: 取消按钮 48->56px（de-DE Abbrechen 51.1px 原贴边溢出）。
+                    width: parent.width - 60px;
                     height: parent.height;
                     text: root.open-project-status;
                     color: Tokens.ink-2;
@@ -508,9 +509,9 @@ export component MixerConsole inherits Rectangle {
                 }
 
                 Rectangle {
-                    x: parent.width - 48px;
+                    x: parent.width - 56px;
                     y: 0;
-                    width: 48px;
+                    width: 56px;
                     height: parent.height;
                     background: (cancel_open_project_area.pressed || cancel_open_project_area.has-hover) ? Tokens.bg-raised : Tokens.bg-panel-alt;
                     border-radius: Tokens.radius-md;
@@ -921,12 +922,15 @@ export component MixerConsole inherits Rectangle {
             // 徽标（来源与总量由投影给，界面只选文案，⛔ 不重判移位）。
             UiMonoText {
                 x: Tokens.space-3;
-                y: 248px;
+                // T-FIX-1498: ru 译文 128px 在 88px 通道条内硬溢出；
+                // 用 8px 两行放进 y245..262 的空档（上一行按钮 y228+16=244）。
+                y: 245px;
                 width: parent.width - 8px;
-                height: 12px;
+                height: 17px;
                 text: @tr("八度覆盖");
                 color: Tokens.ink-2;
-                font-size: Tokens.font-size-xs;
+                font-size: 8px;
+                wrap: word-wrap;
             }
 
             Rectangle {

@@ -2902,7 +2902,9 @@ export component MainWindow inherits Window {
                         text: @tr("去音源管理");
                         font-family: Tokens.font-ui; font-size: 10px; font-weight: 700; color: Tokens.ink-0;
                         horizontal-alignment: center; vertical-alignment: TextVerticalAlignment.center;
-                        overflow: TextOverflow.elide;
+                        // T-FIX-1498: fr 223px/ru 217px 在 112px 内不再省略号截断核心语义；
+                        // 22px 高按钮两行呈现完整译文。
+                        wrap: word-wrap;
                     }
                     TouchArea {
                         mouse-cursor: MouseCursor.pointer;

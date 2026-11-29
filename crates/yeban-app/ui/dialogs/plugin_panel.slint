@@ -43,6 +43,8 @@ component PanelButton inherits Rectangle {
         text: root.label;
         color: root.enabled ? (root.primary ? Tokens.gold : Tokens.ink-0) : Tokens.ink-2;
         font-size: Tokens.font-size-xs;
+        // T-FIX-1498: 所有 PanelButton 的长译文在定宽内两行呈现，不再硬裁。
+        wrap: word-wrap;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -65,9 +67,12 @@ component PanelButton inherits Rectangle {
 }
 
 component FieldLabel inherits UiText {
-    height: 16px;
+    // T-FIX-1498: fr/ru/de 的 ARA 表单标签在 62px 内两行呈现（布局高 24px 容得下），
+    // ⛔ 不再压住右侧输入框。
+    height: 20px;
     color: Tokens.ink-2;
     font-size: Tokens.font-size-xs;
+    wrap: word-wrap;
     vertical-alignment: center;
 }
 
@@ -352,6 +357,8 @@ export component PluginPanelDialog inherits Rectangle {
                                             color: row.usable ? Tokens.gold : Tokens.skin-arm;
                                             font-size: 9px;
                                             font-weight: 700;
+                                            // T-FIX-1498: de-DE Fehlgeschlagen 66px 在 42px 内两行。
+                                            wrap: word-wrap;
                                             horizontal-alignment: right;
                                         }
                                     }
