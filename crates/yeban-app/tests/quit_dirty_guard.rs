@@ -71,7 +71,10 @@ fn saved_head_is_marked_only_on_save_success() {
     let anchor = "if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {";
     assert!(HOST.contains(anchor), "保存回调缺「仅 Saved 分支」的门槛");
     let after = HOST.split_once(anchor).expect("缺 Saved 门槛").1;
-    let window = head_slice(after, after.find("});").unwrap_or(after.len()).min(600));
+    // 窗口 = 整个 Saved 分支体（到分支收尾的 `}` + 回调收尾 `});`）：
+    // 分支内注释与记账行数会随合入增长，固定字节窗会把真记账切出去。
+    let branch_end = after.find("\n        }\n    });").unwrap_or(after.len());
+    let window = &after[..branch_end];
     assert!(
         window.contains("crate::dirty_guard::mark_saved("),
         "Saved 分支未 mark_saved：保存成功没有前移保存点"
