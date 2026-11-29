@@ -308,6 +308,16 @@ impl ElementRegistry {
         // 它不改工程内容，只是把"保存"交给宿主（`host::wire_save` → `save_action`）。
         // T-FIX-676：入口已落到活顶栏 `TransportHeaderBar`（`transport_bar.slint`），
         // 由 `add_known_absent` 升级为在场登记（⛔ 不再"顶栏没有保存键"）。
+        // T-FIX-1158：主工作区默认面的打开入口（活顶栏，常显；不依赖控制台 Tab）。
+        // 旧 `module-open-project-button` 仍留在控制台/混音面，二者共用一个
+        // `MainWindow.open-project` 落点；本 ID 是默认面可寻址的那一枚。
+        registry.add(
+            "transport-open-project-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）",
+            false,
+        );
         registry.add(
             "transport-save-button",
             ElementKind::Button,

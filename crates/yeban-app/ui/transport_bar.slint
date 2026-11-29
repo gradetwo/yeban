@@ -680,6 +680,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback open-cmd-palette();
     callback toggle-hotspots();
     callback revert-to-last-commit();
+    // T-FIX-1158：主工作区默认面的「打开工程」入口 —— 复用 MainWindow 既有的
+    // `open-project` 回调（与启动选择器 / 原生菜单 / 控制台入口同一落点）。
+    callback open-project();
     // T-FIX-676：顶栏保存入口 —— 复用 MainWindow 既有的 `save-project` 回调
     // （与 Ctrl+S / 应用菜单同一落点），⛔ 不新造保存路径。
     callback save-project();
@@ -1404,6 +1407,38 @@ export component TransportHeaderBar inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
+
+            // T-FIX-1158：主工作区默认面的「打开工程」入口（常显，不随 `overflow`
+            // 离场）。旧入口住在 `MixerConsole`，而 `ConsoleTabs` 仍是 `if false`；
+            // 本按钮在活顶栏右岛，默认面不切 Tab 就可见。落点复用 MainWindow 的
+            // `open-project`（与启动选择器 / 原生菜单同一链），⛔ 不新造打开路径。
+            Rectangle {
+                width: 56px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "transport-open-project-button";
+                accessible-label: @tr("打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）");
+                // `[UI-A11Y-003]` §7.3：默认动作与指针点击逐字同源。
+                accessible-action-default => { root.open-project(); }
+
+                Text {
+                    text: @tr("打开工程");
+                    font-family: Tokens.font-mono;
+                    font-size: 9px;
+                    color: Theme.accent;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                open_touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.open-project(); }
+                }
+                TooltipBubble { text: @tr("打开工程"); is-visible: open_touch.has-hover; }
+            }
 
             // T-FIX-676：顶栏保存入口（常显，不随 `overflow` 离场）。只占一个小
             // 图标位（30px），在右岛最前，⛔ 不挤中间的播放 / 时间码 / BPM 要项。
