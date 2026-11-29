@@ -716,65 +716,94 @@ impl LocalMachineConfig {
             })?;
         create_private_dir(parent, path)?;
 
+        // ⭐ 原子落盘（T-FIX-1014）：写**同目录**唯一临时文件并 `sync_all`，再 `rename`
+        // 原子替换目标。这样写入中断 / 磁盘满只会留下一个可丢弃的 `.tmp.` 文件，`path`
+        // 上的旧配置**不会被截断成半截**（旧实现 `truncate(true)` 原地覆写有此风险）。
+        // `create_new` 保证临时文件不覆盖他人；Unix 用 `mode(0600)` 从创建起就收紧，
+        // 非 Unix 不提供等价收紧（由 [`file_permission_tightening_is_supported`]
+        // 的 `false` 如实上报）。
+        // ⚠ 为什么不用 `std::fs::write`：它写完就返回、**不调用 `sync_all`**
+        // ⇒ 数据只到内核页缓存 ⇒ 掉电可能丢。`sync_all` 是**跨平台** std API
+        // （Windows 上是 `FlushFileBuffers`）⇒ 这里 ⛔ 不需要平台分支、⛔ 不需要新依赖。
+        static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let file_name = path
+            .file_name()
+            .unwrap_or_else(|| std::ffi::OsStr::new("config.json"));
+        let mut tmp_name = std::ffi::OsString::from(".");
+        tmp_name.push(file_name);
+        tmp_name.push(format!(".tmp.{}.{seq}", std::process::id()));
+        let tmp_path = parent.join(tmp_name);
+
+        // 每臂都走完整的原子序列：临时文件写满 + fsync + rename 替换。失败只清理
+        // 临时文件，目标 `path` 始终是完整旧配置。两臂各自 fsync，不因平台丢落盘。
+
         #[cfg(unix)]
         {
             use std::io::Write as _;
             use std::os::unix::fs::OpenOptionsExt as _;
 
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(LOCAL_CONFIG_FILE_MODE)
-                .open(path)
-                .map_err(|source| LocalConfigError::Io {
+            let staged = (|| -> std::io::Result<()> {
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(LOCAL_CONFIG_FILE_MODE)
+                    .open(&tmp_path)?;
+                file.write_all(&bytes)?;
+                file.sync_all()
+            })();
+            if let Err(source) = staged {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(LocalConfigError::Io {
                     path: path.to_path_buf(),
                     source,
-                })?;
-            file.write_all(&bytes)
-                .map_err(|source| LocalConfigError::Io {
+                });
+            }
+            // 显式收紧：rename 后权限随 inode 一起带过去，目标即被收紧到 0600。
+            if let Err(e) = set_file_mode(&tmp_path, LOCAL_CONFIG_FILE_MODE) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(e);
+            }
+            if let Err(source) = std::fs::rename(&tmp_path, path) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(LocalConfigError::Io {
                     path: path.to_path_buf(),
                     source,
-                })?;
-            file.sync_all().map_err(|source| LocalConfigError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-            drop(file);
-            set_file_mode(path, LOCAL_CONFIG_FILE_MODE)?;
+                });
+            }
         }
         #[cfg(not(unix))]
         {
             use std::io::Write as _;
 
-            // ⭐ 与 unix 臂**同一条落盘序列**（`[ARCH-SEC-004]` 的"落盘前 fsync"惯例）：
-            // `OpenOptions`（⛔ 不带 `mode` —— 非 Unix 没有 POSIX 权限位）⇒ `write_all`
-            // ⇒ ⭐ `sync_all()` ⇒ `drop`。
-            //
-            // ⚠ **为什么不用 `std::fs::write`**：它写完就返回、**⛔ 不调用 `sync_all`**
-            // ⇒ 数据只到内核页缓存 ⇒ 掉电可能丢。⭐ 而 `sync_all` 是**跨平台** std API
-            // （Windows 上是 `FlushFileBuffers`）⇒ 这里 ⛔ 不需要平台分支、⛔ 不需要新依赖。
-            // ⚠ 权限那一半与本序列**无关**：非 Unix 不提供等价收紧，由
+            // ⭐ 与 unix 臂同一条原子序列：`OpenOptions`（⛔ 不带 `mode` —— 非 Unix
+            // 没有 POSIX 权限位）⇒ `write_all` ⇒ `sync_all` ⇒ `rename`。
+            // ⚠ 不用 `std::fs::write`：它写完就返回、⛔ 不调用 `sync_all`（数据只到
+            // 页缓存）；`sync_all` 是跨平台 std API（Windows = `FlushFileBuffers`）。
+            // 权限收紧在非 Unix 做不到，由
             // [`file_permission_tightening_is_supported`]（`false`）如实上报。
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .open(path)
-                .map_err(|source| LocalConfigError::Io {
+            let staged = (|| -> std::io::Result<()> {
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&tmp_path)?;
+                file.write_all(&bytes)?;
+                file.sync_all()
+            })();
+            if let Err(source) = staged {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(LocalConfigError::Io {
                     path: path.to_path_buf(),
                     source,
-                })?;
-            file.write_all(&bytes)
-                .map_err(|source| LocalConfigError::Io {
+                });
+            }
+            if let Err(source) = std::fs::rename(&tmp_path, path) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(LocalConfigError::Io {
                     path: path.to_path_buf(),
                     source,
-                })?;
-            file.sync_all().map_err(|source| LocalConfigError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-            drop(file);
+                });
+            }
         }
         Ok(())
     }

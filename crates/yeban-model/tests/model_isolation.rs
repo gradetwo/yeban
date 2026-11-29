@@ -3788,3 +3788,61 @@ fn the_two_count_blind_spots_have_arms() {
         "[R187-PROBE model_isolation::blind_spots] rising_weak={weak} rising_strong={strong} equal_count_lines=1"
     );
 }
+
+// ---------------------------------------------------------------------------
+// T-FIX-1014 save_to 原子落盘：失败不损毁旧配置、替换不留临时文件
+// ---------------------------------------------------------------------------
+
+/// 原子替换 = 同目录临时文件 `create_new` + `sync_all` + `rename` ⇒ inode 会变；
+/// 旧实现 `truncate(true)` 原地写 ⇒ inode 不变。本判据在旧代码下必红。
+#[cfg(unix)]
+#[test]
+fn local_config_save_replaces_inode_atomically() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    let home = TempDir::new("atomic-inode");
+    let path = LocalMachineConfig::path_for_home(&home.path);
+    let config = populated_config();
+
+    config.save_to(&path).expect("第一次保存");
+    let before = std::fs::metadata(&path).expect("stat before").ino();
+
+    config.save_to(&path).expect("第二次保存");
+    let after = std::fs::metadata(&path).expect("stat after").ino();
+
+    assert_ne!(
+        before, after,
+        "原子写必须换 inode（临时文件 rename 覆盖）；原地 truncate 会保留 inode"
+    );
+    // 覆盖后的目标仍是 0600（临时文件用 0600 创建，rename 把权限带过来）。
+    let mode = std::fs::metadata(&path)
+        .expect("stat mode")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(
+        mode,
+        yeban_model::local_config::LOCAL_CONFIG_FILE_MODE,
+        "原子写后的目标文件权限须为 0600（实际 {mode:o}）"
+    );
+}
+
+/// 保存成功后，目标目录里不得残留 `.tmp.` 临时文件。
+#[test]
+fn local_config_save_leaves_no_temp_file() {
+    let home = TempDir::new("no-temp");
+    let path = LocalMachineConfig::path_for_home(&home.path);
+    populated_config().save_to(&path).expect("保存");
+
+    let parent = path.parent().expect("父目录");
+    let leftovers: Vec<String> = std::fs::read_dir(parent)
+        .expect("列目录")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".tmp."))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "保存成功后不得残留临时文件：{leftovers:?}"
+    );
+}
