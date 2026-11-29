@@ -2684,3 +2684,15 @@ msgstr "Zoom horizontally out (- or Shift+Alt+scroll) [= / Cmd/Ctrl+=]"
 msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 msgstr "Space Play/Pause · Tab Switches View (Canvas Focused) · 1–5 Tools · [ ] A/B Blind Test · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 
+
+msgid "主控推子 (dB)"
+msgstr "Master fader (dB)"
+
+msgid "取消下载"
+msgstr "Cancel download"
+
+msgid "取消后台 ARA 绑定"
+msgstr "Cancel background ARA bind"
+
+msgid "轨道 {} 推子 (dB)"
+msgstr "Track {} fader (dB)"

@@ -2684,3 +2684,15 @@ msgstr "Reduzir zoom horizontal (- ou Shift+Alt+roda) [= / Cmd/Ctrl+=]"
 msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 msgstr "Espaço reproduzir/pausar · Tab troca de exibição (com o canvas em foco) · 1–5 ferramentas · [ ] teste cego A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 
+
+msgid "主控推子 (dB)"
+msgstr "Fader principal (dB)"
+
+msgid "取消下载"
+msgstr "Cancelar download"
+
+msgid "取消后台 ARA 绑定"
+msgstr "Cancelar vínculo ARA em segundo plano"
+
+msgid "轨道 {} 推子 (dB)"
+msgstr "Fader da faixa {} (dB)"
