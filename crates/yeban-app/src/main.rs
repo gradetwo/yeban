@@ -747,6 +747,16 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 } else {
                     None
                 };
+                // ⭐ T-FIX-1118：编辑标记前进 ⇒ 先刷新心跳那份投影副本。旧逻辑只在
+                // 「电平行数 ≠ 轨道数」时重建；插 / 删设备不改轨道数，旧副本会让
+                // 播放跟随滚动的整帧回写把设备机架卡覆盖回旧设备链（现场两张卡消失）。
+                if let Some(project) = project.as_ref() {
+                    let _ = host::refresh_view_after_project_change(
+                        &ui_tick,
+                        project,
+                        &mut view_tick.borrow_mut(),
+                    );
+                }
                 let mut tick =
                     production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
                 // ⭐ **心跳投影自愈**（本轮实测的根因）：`view-tick` 是装配期/上次打开工程时的

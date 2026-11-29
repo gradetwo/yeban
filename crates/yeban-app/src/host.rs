@@ -1529,6 +1529,34 @@ pub fn project_with_view_state(
     )
 }
 
+/// 工程编辑后刷新心跳持有的投影副本。
+///
+/// 生产心跳把 `ViewState` 放在 `Rc<RefCell<..>>` 里供 60 Hz 电平腿复用；旧逻辑只在
+/// 「电平行数与工程轨道数不等」时重建它。插入 / 删除**设备**不改变轨道数，因此那份
+/// 副本会继续停留在装配期（或上一次换工程时）的设备链上。心跳的播放跟随滚动随后用
+/// 它整帧 `apply_view` ⇒ 设备机架被旧投影覆盖（现场：两张卡在两次截屏之间消失）。
+///
+/// 本函数把「工程有编辑 ⇒ 先刷新心跳视图」收成唯一入口；`main.rs` 在每次拿到
+/// `Some(project)`（即编辑标记前进的那一跳）时调用。投影仍走
+/// [`project_with_view_state`] —— 选中轨 / 缩放 / 行高 / 播放头全部从当前窗口读回，
+/// 不另造一份投影。失败**出声**并保留旧视图，让下一跳继续尝试。
+pub fn refresh_view_after_project_change(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    view: &mut ViewState,
+) -> bool {
+    match project_with_view_state(project, ui) {
+        Ok(fresh) => {
+            *view = fresh;
+            true
+        }
+        Err(error) => {
+            eprintln!("[yeban-app] 工程编辑后刷新心跳投影失败: {error}");
+            false
+        }
+    }
+}
+
 /// 走带位置（窗口属性 `playhead-ticks`）—— 自动化"当前值"的求值 tick。
 ///
 /// 唯一写者是 [`apply_transport`]（[`TransportReading::position_ticks`]，`#228`）；
