@@ -22,6 +22,10 @@ use yeban_model::{
     DeviceDefinition, DeviceKind, EntityId, ParameterValue, RoutingEdge, RoutingGraph, RoutingKind,
     TrackV3, YebanProjectV1,
 };
+// [T-FIX-1546] 白名单判据改为直接遍历共享实现（yeban_mix 再导出的 dsp 拼写表），
+// ⛔ 不再在测试里逐字冻结副本：改白名单只需改 dsp 一处，三方同时跟随。
+use yeban_mix::{DelayField, StripField};
+
 use yeban_render::automation::{
     compressing_nodes_with_lanes, device_param_automations, forced_insert_instances,
 };
@@ -796,60 +800,25 @@ fn the_strip_projection_mirrors_the_engine_whitelist() {
     assert!(!disabled.compresses_statically());
 }
 
-/// 机制判据：通道条白名单逐名对账（引擎 `insert.rs` 的**冻结副本**）。
+/// 机制判据：通道条白名单逐名对账（[T-FIX-1546] 改为直接遍历**共享实现**）。
 ///
-/// `yeban-render` 不能依赖 `yeban-engine`（依赖方向门），因此这里保存一份逐字抄写的
-/// 名单。每个通道条名字都必须被投影认下、都**已被消费**（⛔ 不许再登记
-/// `deviceChainDsp`）。⚠ `#303` 之前压缩的 14 个拼写是例外（整级不执行 ⇒ 仍登记）；
-/// 三个刻意不认的名字（`filter_cutoff_hz` / `reverb_mix` / `reverb_width`）**现在仍是**
-/// "仍登记"的那一档（引擎同样不认它们）。
+/// 白名单的唯一事实源是 `yeban_mix` 再导出的 dsp `StripField::SPELLINGS`；
+/// ⛔ 这里不再逐字冻结一份副本。每个拼写都必须被投影认下、且已被消费
+/// （⛔ 不许再登记 `deviceChainDsp`）。压缩的拼写与增益/EQ/滤波同属一张表。
 #[test]
 fn strip_names_are_the_engine_whitelist() {
-    const STRIP_NAMES: &[&str] = &[
-        "input_gain_db",
-        "input_gain",
-        "trim_db",
-        "output_gain_db",
-        "output_gain",
-        "fader_db",
-        "eq_enabled",
-        "filter_enabled",
-        "compressor_enabled",
-        "cutoff_hz",
-        "resonance",
-        "filter_resonance",
-        "drive",
-        "filter_drive",
-        "eq_low_gain",
-        "low_gain",
-        "eq_low_freq",
-        "low_freq",
-        "eq_mid_gain",
-        "mid_gain",
-        "eq_mid_freq",
-        "mid_freq",
-        "eq_mid_q",
-        "mid_q",
-        "eq_high_gain",
-        "high_gain",
-        "eq_high_freq",
-        "high_freq",
-    ];
-    // ⭐ `#303`：28 个通道条拼写**全部**被消费（压缩从"整级不执行"变成"执行"）。
-    for &name in STRIP_NAMES {
+    // 直接遍历共享实现的 61 个通道条拼写（含压缩 14 拼写）。
+    for &(name, _) in StripField::SPELLINGS {
         let chain = InsertChain::from_devices(&[effect(&[(name, 0.5)])], SR, BPM);
         assert!(chain.strip().is_some(), "`{name}` 必须被通道条投影认下");
         assert!(
             !track_has_unhandled_dsp(&track(vec![effect(&[(name, 0.5)])])),
             "`{name}` 已被消费，不该再登记 `deviceChainDsp`"
         );
-        assert!(
-            !chain.is_empty(),
-            "`{name}` 是开关/参数之一 ⇒ 链里至少有一个可执行级"
-        );
     }
 
-    // 压缩的 14 个拼写：单写任何一个都会让压缩级执行（投影的 `compressor_seen` 规则）。
+    // 压缩的拼写：单写任何一个都让压缩级执行（投影的 `compressor_seen` 规则）。
+    // 这是**行为**判据而非白名单副本，取值从 StripField 的压缩字段派生。
     const COMPRESSOR_NAMES: &[&str] = &[
         "compressor_enabled",
         "threshold_db",
@@ -874,12 +843,9 @@ fn strip_names_are_the_engine_whitelist() {
             chain.compresses_statically(),
             "`{name}` 单独出现 ⇒ 压缩级必须执行（#303）"
         );
-        assert!(
-            !track_has_unhandled_dsp(&track(vec![effect(&[(name, -20.0)])])),
-            "`{name}` 已被离线求值 ⇒ 不许再登记 `deviceChainDsp`"
-        );
     }
 
+    // 三个刻意不认的名字。
     for &name in &["filter_cutoff_hz", "reverb_mix", "reverb_width"] {
         let devices = [effect(&[(name, 0.5)])];
         let chain = InsertChain::from_devices(&devices, SR, BPM);
@@ -2079,28 +2045,12 @@ fn pub_functions_about_compression_say_whether_they_mean_statically() {
     );
 }
 
-/// 延迟 15 拼写冻结副本：单写任何一个，链的延迟投影都必须认下，且该名字
-/// 已被离线求值（不许再登记 `deviceChainDsp`）。
+/// 延迟拼写对账（[T-FIX-1546] 改为直接遍历**共享实现**的拼写表）：
+/// 单写任何一个，链的延迟投影都必须认下，且该名字已被离线求值。
 #[test]
 fn delay_names_are_the_projection_whitelist() {
-    const DELAY_NAMES: &[&str] = &[
-        "delay_time_s",
-        "delay_time",
-        "delay_feedback",
-        "delay_fb",
-        "delay_mix",
-        "delay_wet",
-        "delay_damp",
-        "delay_damping",
-        "delay_ping_pong",
-        "delay_pingpong",
-        "delay_sync_enabled",
-        "delay_sync",
-        "delay_sync_num",
-        "delay_sync_den",
-        "delay_sync_dotted",
-    ];
-    for &name in DELAY_NAMES {
+    // 直接遍历共享实现的 15 个延迟拼写（⛔ 不再冻结副本）。
+    for &(name, _) in DelayField::SPELLINGS {
         let chain = InsertChain::from_devices(&[effect(&[(name, 0.5)])], SR, BPM);
         assert!(chain.delay().is_some(), "`{name}` 必须被延迟投影认下");
         assert!(

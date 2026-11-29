@@ -150,6 +150,9 @@ getrandom = { version = "0.3.4" }
 yeban-model = { path = "crates/yeban-model" }
 yeban-theory = { path = "crates/yeban-theory" }
 yeban-dsp = { path = "crates/yeban-dsp" }
+# [T-FIX-1546] 插入链投影的唯一实现（model 级）：engine 与 render 共用同一份 from_devices。
+# 放在 dsp 会成环（dsp 不能依赖 model 的 DeviceDefinition），故独立成 model 级 crate。
+yeban-mix = { path = "crates/yeban-mix" }
 yeban-diagnostics = { path = "crates/yeban-diagnostics" }
 yeban-midi = { path = "crates/yeban-midi" }
 # [PATCH build-cargo-default-features] workspace 层关闭默认 feature，

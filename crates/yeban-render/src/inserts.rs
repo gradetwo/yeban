@@ -193,9 +193,7 @@ use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, MONO_BELOW_BYPA
 use yeban_dsp::clipper::{Clipper, ClipperParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::delay::{Delay, DelayParams};
-use yeban_dsp::device_param::{ClipperField, LimiterField, delay_params_from_stage};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
-use yeban_dsp::noise::Rng;
 use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
 use yeban_dsp::oversample::{OS_LATENCY, OS_TAPS};
 use yeban_dsp::reverb::{Reverb, ReverbParams};
@@ -204,88 +202,10 @@ use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, Tra
 use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV1};
 
-/// 卷积混响 IR 的长度除数（帧数 = 采样率 ÷ 10）。
-///
-/// 与实时引擎的 `CONV_IR_SAMPLE_RATE_DIVISOR` **同值**（`crates/yeban-engine/src/insert.rs`）：
-/// `48 kHz ⇒ 4 800 帧 = 0.1 s`。它是常量而不是旋钮 —— 换长度会改变两边的尾音形状。
-const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
-
-/// IR 衰减时间常数的缺省值（秒）＝ `1 / e` 处。与引擎同值。
-const CONV_IR_DEFAULT_DECAY_S: f32 = 0.35;
-
-/// IR 衰减时间常数的合法下界（秒）。与引擎同值。
-const CONV_IR_MIN_DECAY_S: f32 = 0.005;
-
-/// IR 衰减时间常数的合法上界（秒）。与引擎同值。
-const CONV_IR_MAX_DECAY_S: f32 = 5.0;
-
-/// IR 随机种子的缺省值。与引擎同值（非零，避免"缺省"与"显式 0"不可区分）。
-const CONV_IR_DEFAULT_SEED: f32 = 1.0;
-
-/// 卷积混响的 IR 帧数：`采样率 ÷ 10`，至少 1 帧。与引擎的
-/// `convolution_ir_frames` 逐字同式。
-#[must_use]
-pub const fn convolution_ir_frames(sample_rate: u32) -> usize {
-    let frames = sample_rate as usize / CONV_IR_SAMPLE_RATE_DIVISOR;
-    if frames == 0 { 1 } else { frames }
-}
-
-/// 构造期合成一条单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
-///
-/// 与引擎的 `synthesise_impulse_response` 逐字同式（同一个 `yeban_dsp::noise::Rng`、
-/// 同一个 `libm::expf`）⇒ 同一组旋钮在两条路径上得到**同一条** IR。
-fn synthesise_impulse_response(
-    frames: usize,
-    decay_s: f32,
-    sample_rate: u32,
-    seed: u32,
-) -> Vec<f32> {
-    let decay_frames = (decay_s * sample_rate as f32).max(1.0);
-    let mut rng = Rng::new(seed);
-    let mut ir = Vec::with_capacity(frames);
-    for index in 0..frames {
-        let envelope = libm::expf(-(index as f32) / decay_frames);
-        ir.push(rng.next_bipolar() * envelope);
-    }
-    let peak = ir.iter().fold(0.0f32, |acc, value| acc.max(value.abs()));
-    if peak > 0.0 && peak.is_finite() {
-        for value in &mut ir {
-            *value /= peak;
-        }
-    }
-    ir
-}
-
-/// 一条轨的卷积混响计划：四个标量参数 ＋ 一份**已合成**的 IR。
-#[derive(Clone, Debug, PartialEq)]
-pub struct ConvolutionPlan {
-    /// 器件的四个标量参数。
-    params: ConvolutionReverbParams,
-    /// 左声道 IR（`h_LL`；立体声开时 `h_RR` 用 [`Self::ir_r`]）。
-    ir: Vec<f32>,
-    /// 右声道 IR；`None` = 双单声道（`h_LL = h_RR = ir`，交叉通路为零）。
-    ir_r: Option<Vec<f32>>,
-}
-
-impl ConvolutionPlan {
-    /// 器件的四个标量参数。
-    #[must_use]
-    pub const fn params(&self) -> ConvolutionReverbParams {
-        self.params
-    }
-
-    /// 左声道 IR。
-    #[must_use]
-    pub fn ir(&self) -> &[f32] {
-        &self.ir
-    }
-
-    /// 右声道 IR；`None` = 双单声道（与 [`Self::ir`] 同一条）。
-    #[must_use]
-    pub fn ir_r(&self) -> Option<&[f32]> {
-        self.ir_r.as_deref()
-    }
-}
+// [T-FIX-1546] 卷积计划/IR 合成/卷积白名单已下移 yeban_mix。
+// 本模块通过 re-export 转发类型与 getter；InsertChain 只保留运行态与离线调度。
+pub use yeban_mix::ConvolutionPlan;
+pub use yeban_mix::convolution_ir_frames;
 
 /// 一条轨的**插入链投影**（通道条、瞬态塑形、磁带、比特碾碎、削波、Freeverb、
 /// 卷积混响、乒乓延迟、采样延迟、限制器）。
@@ -427,81 +347,21 @@ impl InsertChain {
     /// `bpm` 只在延迟那一支用到（音符同步换算，见 [`delay_params_from_stage`]）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        let mut strip: Option<ChannelStripParams> = None;
-        let mut saturation: Option<TapeParams> = None;
-        let mut reverb: Option<ReverbParams> = None;
-        let mut convolution: Option<ConvolutionPlan> = None;
-        let mut delay: Option<DelayParams> = None;
-        let mut sample_delay: Option<SampleDelayParams> = None;
-        let mut limiter: Option<LimiterParams> = None;
-        let mut clipper: Option<ClipperParams> = None;
-        let mut transient: Option<TransientParams> = None;
-        let mut crusher: Option<CrushParams> = None;
-        let mut noise: Option<NoiseParams> = None;
-        for device in devices {
-            if device.bypassed || device.kind != DeviceKind::InternalEffect {
-                continue;
-            }
-            if strip.is_none() {
-                strip = strip_of(device);
-            }
-            if saturation.is_none() {
-                saturation = tape_of(device);
-            }
-            if reverb.is_none() {
-                reverb = reverb_of(device);
-            }
-            if convolution.is_none() {
-                convolution = convolution_of(device, sample_rate);
-            }
-            if delay.is_none() {
-                delay = delay_of(device, bpm);
-            }
-            if sample_delay.is_none() {
-                sample_delay = sample_delay_of(device);
-            }
-            if limiter.is_none() {
-                limiter = limiter_of(device);
-            }
-            if clipper.is_none() {
-                clipper = clipper_of(device);
-            }
-            if transient.is_none() {
-                transient = transient_of(device);
-            }
-            if crusher.is_none() {
-                crusher = crusher_of(device);
-            }
-            if noise.is_none() {
-                noise = noise_of(device);
-            }
-            if strip.is_some()
-                && saturation.is_some()
-                && reverb.is_some()
-                && convolution.is_some()
-                && delay.is_some()
-                && sample_delay.is_some()
-                && limiter.is_some()
-                && clipper.is_some()
-                && transient.is_some()
-                && crusher.is_some()
-                && noise.is_some()
-            {
-                break;
-            }
-        }
+        // [T-FIX-1546] 唯一投影在 yeban_mix::InsertProjection::from_devices。
+        // 本方法取全部器件参数，加上运行态 force_* 位（默认全 false），签名/语义不变。
+        let p = yeban_mix::InsertProjection::from_devices(devices, sample_rate, bpm);
         Self {
-            strip: strip.map(ChannelStripParams::sanitised),
-            saturation,
-            reverb,
-            convolution,
-            delay,
-            sample_delay,
-            limiter: limiter.map(LimiterParams::sanitised),
-            clipper: clipper.map(ClipperParams::sanitised),
-            transient: transient.map(TransientParams::sanitised),
-            crusher: crusher.map(CrushParams::sanitised),
-            noise: noise.map(NoiseParams::sanitised),
+            strip: p.strip,
+            saturation: p.saturation,
+            reverb: p.reverb,
+            convolution: p.convolution,
+            delay: p.delay,
+            sample_delay: p.sample_delay,
+            limiter: p.limiter,
+            clipper: p.clipper,
+            transient: p.transient,
+            crusher: p.crusher,
+            noise: p.noise,
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -1258,15 +1118,8 @@ pub fn delay_source_slot(track: &TrackV3) -> Option<usize> {
 /// ⚠ 这里**不**做 dB→线性换算：换算需要采样率，而采样率在
 /// [`InsertRuntime::new`] 手里。投影只负责"哪些字段被写过"。
 fn limiter_of(device: &DeviceDefinition) -> Option<LimiterParams> {
-    let mut params = LimiterParams::DEFAULT;
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = LimiterField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    // [T-FIX-1546] 委托 yeban_mix 的唯一投影（签名不变，供 source_* 判据）。
+    yeban_mix::limiter_of(device)
 }
 
 /// 本轨 **限制器来源设备**的下标（`from_devices` 的"首个含已识别限制器名字的设备"）。
@@ -1373,15 +1226,7 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
 /// 与 [`limiter_of`] 同式：只认 [`ClipperField::SPELLINGS`]（`clipper_` 前缀），
 /// 未写字段保持 [`ClipperParams::DEFAULT`]。
 fn clipper_of(device: &DeviceDefinition) -> Option<ClipperParams> {
-    let mut params = ClipperParams::DEFAULT;
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = ClipperField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::clipper_of(device)
 }
 
 /// 本轨 **削波器来源设备**的下标（`from_devices` 的"首个含已识别削波器名字的设备"）。
@@ -1406,15 +1251,7 @@ pub fn clipper_source_params(track: &TrackV3) -> Option<ClipperParams> {
 /// 与 [`clipper_of`] 同式：只认 [`TransientField::SPELLINGS`]（`transient_`
 /// 前缀），未写字段保持 [`TransientParams::DEFAULT`]。
 fn transient_of(device: &DeviceDefinition) -> Option<TransientParams> {
-    let mut params = TransientParams::DEFAULT;
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = TransientField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::transient_of(device)
 }
 
 /// 本轨 **瞬态塑形来源设备**的下标（`from_devices` 的"首个含已识别塑形名字的设备"）。
@@ -1440,15 +1277,7 @@ pub fn transient_source_params(track: &TrackV3) -> Option<TransientParams> {
 /// 与 [`transient_of`] 同式：只认 [`CrusherField::SPELLINGS`]（`crush_`
 /// 前缀），未写字段保持 [`CrushParams::DEFAULT`]。
 fn crusher_of(device: &DeviceDefinition) -> Option<CrushParams> {
-    let mut params = CrushParams::DEFAULT;
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = CrusherField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::crusher_of(device)
 }
 
 /// 本轨 **比特碾碎来源设备**的下标（`from_devices` 的"首个含已识别碾碎名字的设备"）。
@@ -1473,15 +1302,7 @@ pub fn crusher_source_params(track: &TrackV3) -> Option<CrushParams> {
 /// 与 [`crusher_of`] 同式：只认 [`NoiseField::SPELLINGS`]（`noise_`
 /// 前缀），未写字段保持 [`NoiseParams::DEFAULT`]。
 fn noise_of(device: &DeviceDefinition) -> Option<NoiseParams> {
-    let mut params = NoiseParams::DEFAULT;
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = NoiseField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::noise_of(device)
 }
 
 /// 本轨 **噪声源来源设备**的下标（`from_devices` 的"首个含已识别噪声名字的设备"）。
@@ -1520,9 +1341,9 @@ pub fn delay_source_params(track: &TrackV3) -> Option<DelayStageParams> {
 /// `yeban-app/tests/{compressor_export,device_param_automation_export}.rs`、
 /// `yeban-mcp/src/domain/notes.rs`、`yeban-mcp/tests/{render_audio_clips,fault_vocabulary}.rs`）。
 pub use yeban_dsp::device_param::{
-    ConvolutionField, CrusherField, DelayField, DelayStageParams, DeviceParamFamily,
-    DeviceParamField, NoiseField, ReverbField, SampleDelayField, StripField, TapeField,
-    TransientField, sanitised_output_gain_db,
+    ClipperField, ConvolutionField, CrusherField, DelayField, DelayStageParams, DeviceParamFamily,
+    DeviceParamField, LimiterField, NoiseField, ReverbField, SampleDelayField, StripField,
+    TapeField, TransientField, sanitised_output_gain_db,
 };
 
 /// 通道条被**强制实例化**、但本轨没有投影来源时的参数（任务单 `#266` 的缝）。
@@ -1647,231 +1468,8 @@ pub fn resolve_device_param(
 /// 必须识别**同一组名字**、推导**同一组级开关**，否则 `deviceChainDsp` 的登记
 /// 会与真实求值脱节。镜像由测试 `strip_names_are_the_engine_whitelist` 对账。
 fn strip_of(device: &DeviceDefinition) -> Option<ChannelStripParams> {
-    let mut resolved = StripProjection::default();
-    for param in &device.params {
-        resolved.apply(&param.name.to_ascii_lowercase(), param.value);
-    }
-    resolved.into_params()
-}
-
-/// 布尔参数的取值口径：非零即真（与引擎的 `flag` 同式）。
-fn flag(value: f32) -> bool {
-    value != 0.0
-}
-
-/// 通道条投影的中间态（引擎 `StripProjection` 的镜像）。
-///
-/// `None` 在开关字段上的语义是"设备没写这个开关"：没写旋钮的级必须得到 `false`，
-/// 不能沿用 dsp 默认值（那一份把三级都默认打开）。
-#[derive(Clone, Copy, Debug)]
-struct StripProjection {
-    eq: StripEq,
-    filter_seen: bool,
-    compressor_seen: bool,
-    hpf_seen: bool,
-    deq_seen: bool,
-    eq_enabled: Option<bool>,
-    filter_enabled: Option<bool>,
-    compressor_enabled: Option<bool>,
-    params: ChannelStripParams,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct StripEq {
-    seen: bool,
-    low_gain: Option<f32>,
-    low_freq: Option<f32>,
-    mid_gain: Option<f32>,
-    mid_freq: Option<f32>,
-    mid_q: Option<f32>,
-    high_gain: Option<f32>,
-    high_freq: Option<f32>,
-}
-
-impl Default for StripProjection {
-    fn default() -> Self {
-        Self {
-            eq: StripEq::default(),
-            filter_seen: false,
-            compressor_seen: false,
-            hpf_seen: false,
-            deq_seen: false,
-            eq_enabled: None,
-            filter_enabled: None,
-            compressor_enabled: None,
-            params: ChannelStripParams::DEFAULT,
-        }
-    }
-}
-
-impl StripProjection {
-    fn apply(&mut self, name: &str, value: f32) {
-        match name {
-            "input_gain_db" | "input_gain" | "trim_db" => self.params.input_gain_db = value,
-            "output_gain_db" | "output_gain" | "fader_db" => self.params.output_gain_db = value,
-
-            "eq_enabled" => self.eq_enabled = Some(flag(value)),
-            "filter_enabled" => self.filter_enabled = Some(flag(value)),
-            "compressor_enabled" => {
-                self.compressor_enabled = Some(flag(value));
-                self.compressor_seen = true;
-            }
-
-            "eq_low_gain" | "low_gain" => {
-                self.eq.low_gain = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_low_freq" | "low_freq" => {
-                self.eq.low_freq = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_mid_gain" | "mid_gain" => {
-                self.eq.mid_gain = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_mid_freq" | "mid_freq" => {
-                self.eq.mid_freq = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_mid_q" | "mid_q" => {
-                self.eq.mid_q = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_high_gain" | "high_gain" => {
-                self.eq.high_gain = Some(value);
-                self.eq.seen = true;
-            }
-            "eq_high_freq" | "high_freq" => {
-                self.eq.high_freq = Some(value);
-                self.eq.seen = true;
-            }
-
-            // ⚠ 只有 `cutoff_hz`：`filter_cutoff_hz` 与引擎一样**刻意不认**。
-            "cutoff_hz" => {
-                self.params.filter.cutoff_hz = value;
-                self.filter_seen = true;
-            }
-            "resonance" | "filter_resonance" => {
-                self.params.filter.resonance = value;
-                self.filter_seen = true;
-            }
-            "drive" | "filter_drive" => {
-                self.params.filter.drive = value;
-                self.filter_seen = true;
-            }
-
-            "threshold_db" | "threshold" => {
-                self.params.compressor.threshold_db = value;
-                self.compressor_seen = true;
-            }
-            "ratio" => {
-                self.params.compressor.ratio = value;
-                self.compressor_seen = true;
-            }
-            "knee_db" | "knee" => {
-                self.params.compressor.knee_db = value;
-                self.compressor_seen = true;
-            }
-            "detector_s" | "detector" => {
-                self.params.compressor.detector_s = value;
-                self.compressor_seen = true;
-            }
-            "attack_s" | "attack" => {
-                self.params.compressor.attack_s = value;
-                self.compressor_seen = true;
-            }
-            "release_s" | "release" => {
-                self.params.compressor.release_s = value;
-                self.compressor_seen = true;
-            }
-            "makeup_db" | "makeup" => {
-                self.params.compressor.makeup_db = value;
-                self.compressor_seen = true;
-            }
-            // `#341` 低切与 `#342` 动态 EQ：两个字段组都有自己的"已见"标记，
-            // 否则一条只写了 `hpf_hz` 的设备会被 `into_params` 判成"什么都没写"。
-            "hpf_hz" | "high_pass_hz" => {
-                self.params.hpf.freq_hz = value;
-                self.hpf_seen = true;
-            }
-            "deq_freq" | "dyn_eq_freq" => {
-                self.params.dyn_eq.freq_hz = value;
-                self.deq_seen = true;
-            }
-            "deq_threshold_db" | "dyn_eq_threshold_db" => {
-                self.params.dyn_eq.threshold_db = value;
-                self.deq_seen = true;
-            }
-            "deq_cut_db" | "dyn_eq_cut_db" => {
-                self.params.dyn_eq.max_cut_db = value;
-                self.deq_seen = true;
-            }
-            "deq_q" | "dyn_eq_q" => {
-                self.params.dyn_eq.q = value;
-                self.deq_seen = true;
-            }
-            "deq_ratio" | "dyn_eq_ratio" => {
-                self.params.dyn_eq.ratio = value;
-                self.deq_seen = true;
-            }
-            "strip_width" | "channel_width" => {
-                self.params.width = value;
-            }
-            // `#344` mono-maker（与引擎 `insert.rs` 的同名投影逐字同集）。
-            "mono_below_hz" | "mono_maker_hz" => {
-                self.params.mono_below_hz = value;
-            }
-            "ms_mid_gain_db" | "ms_mid_gain" => {
-                self.params.ms_mid_gain_db = value;
-            }
-            "ms_mid_freq_hz" | "ms_mid_freq" => {
-                self.params.ms_mid_freq_hz = value;
-            }
-
-            _ => {}
-        }
-    }
-
-    fn into_params(self) -> Option<ChannelStripParams> {
-        let recognised = self.eq.seen
-            || self.filter_seen
-            || self.compressor_seen
-            || self.hpf_seen
-            || self.deq_seen
-            || self.eq_enabled.is_some()
-            || self.filter_enabled.is_some()
-            || self.params != ChannelStripParams::DEFAULT;
-        if !recognised {
-            return None;
-        }
-        let mut params = self.params;
-        let eq = &mut params.eq;
-        if let Some(value) = self.eq.low_gain {
-            eq.low_gain = value;
-        }
-        if let Some(value) = self.eq.low_freq {
-            eq.low_freq = value;
-        }
-        if let Some(value) = self.eq.mid_gain {
-            eq.mid_gain = value;
-        }
-        if let Some(value) = self.eq.mid_freq {
-            eq.mid_freq = value;
-        }
-        if let Some(value) = self.eq.mid_q {
-            eq.mid_q = value;
-        }
-        if let Some(value) = self.eq.high_gain {
-            eq.high_gain = value;
-        }
-        if let Some(value) = self.eq.high_freq {
-            eq.high_freq = value;
-        }
-        params.eq_enabled = self.eq_enabled.unwrap_or(self.eq.seen);
-        params.filter_enabled = self.filter_enabled.unwrap_or(self.filter_seen);
-        params.compressor_enabled = self.compressor_enabled.unwrap_or(self.compressor_seen);
-        Some(params)
-    }
+    // [T-FIX-1546] 委托 yeban_mix 的唯一投影。
+    yeban_mix::strip_of(device)
 }
 
 /// 单台设备 → 混响参数（`None` = 本设备不是混响来源）。
@@ -1880,15 +1478,7 @@ impl StripProjection {
 /// `reverb_width` **刻意不认**：与引擎的 `ReverbProjection::apply` 逐字同口径
 /// （这两个名字属于"单声道插入点"那一组，见引擎模块文档 §8.1）。
 fn reverb_of(device: &DeviceDefinition) -> Option<ReverbParams> {
-    let mut params = ReverbParams::default();
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = ReverbField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::reverb_of(device)
 }
 
 /// 单台设备 → 磁带饱和参数（`None` = 一个已识别的饱和名字都没有）。
@@ -1896,24 +1486,8 @@ fn reverb_of(device: &DeviceDefinition) -> Option<ReverbParams> {
 /// 与 [`reverb_of`] 同式：只认 [`TapeField::SPELLINGS`]，⛔ 不认裸 `mix` /
 /// `drive`（那是通道条的名字）；未写字段保持 `TapeParams::DEFAULT`。
 fn tape_of(device: &DeviceDefinition) -> Option<TapeParams> {
-    let mut params = TapeParams::default();
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = TapeField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::tape_of(device)
 }
-
-/// 立体声 IR 的右声道种子偏移（黄金比例常数，与 `Rng` 的 0 回落常数同值）。
-///
-/// 右声道种子 = `seed.wrapping_add(Self)`。它**永不**与左声道种子撞车：
-/// 偏移非零 ⇒ 加后种子 ≠ 原种子；唯一回落点是加后种子恰为 0（此时 `Rng`
-/// 把它换成偏移本身），而那时左种子是 `2^32 - 偏移 ≠ 偏移` ⇒ 两条流仍不同。
-/// 于是立体声开时左 IR 与单声道模式**逐位相同**，只有右 IR 是新的一条。
-const CONV_IR_STEREO_SEED_OFFSET: u32 = 0x9E37_79B9;
 
 /// 单台设备 → 卷积的**投影中间态**：`(标量参数, IR 衰减秒, IR 种子, IR 立体声开关)`。
 ///
@@ -1923,68 +1497,7 @@ const CONV_IR_STEREO_SEED_OFFSET: u32 = 0x9E37_79B9;
 fn convolution_projection(
     device: &DeviceDefinition,
 ) -> Option<(ConvolutionReverbParams, f32, u32, bool)> {
-    let mut params = ConvolutionReverbParams::default();
-    let mut decay_s = CONV_IR_DEFAULT_DECAY_S;
-    let mut seed = CONV_IR_DEFAULT_SEED as u32;
-    let mut stereo = false;
-    let mut seen = false;
-    for param in &device.params {
-        let name = param.name.to_ascii_lowercase();
-        let value = param.value;
-        if let Some(field) = ConvolutionField::from_name(&name) {
-            field.store(&mut params, value);
-            seen = true;
-            continue;
-        }
-        match name.as_str() {
-            "conv_ir_decay_s" | "conv_ir_decay" => {
-                decay_s = value;
-                seen = true;
-            }
-            "conv_ir_seed" => {
-                seed = value as u32;
-                seen = true;
-            }
-            // 构造期烘焙的形状开关（与 `conv_ir_decay*` / `conv_ir_seed` 同一条纪律：
-            // 自动化不落点）。非 0 即开；缺省 0 = 双单声道（老工程逐位不变）。
-            "conv_ir_stereo" => {
-                stereo = value != 0.0;
-                seen = true;
-            }
-            _ => {}
-        }
-    }
-    if seen {
-        Some((params, decay_s, seed, stereo))
-    } else {
-        None
-    }
-}
-
-/// 单台设备 → 卷积计划（`None` = 本设备不是卷积来源）。
-fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<ConvolutionPlan> {
-    let (params, decay_s, seed, stereo) = convolution_projection(device)?;
-    let decay_s = if decay_s.is_finite() {
-        decay_s.clamp(CONV_IR_MIN_DECAY_S, CONV_IR_MAX_DECAY_S)
-    } else {
-        CONV_IR_DEFAULT_DECAY_S
-    };
-    let ir = synthesise_impulse_response(
-        convolution_ir_frames(sample_rate),
-        decay_s,
-        sample_rate,
-        seed,
-    );
-    // 立体声开：左 IR 就是单声道模式那一条（逐位相同），右 IR 用偏移种子新合成。
-    let ir_r = stereo.then(|| {
-        synthesise_impulse_response(
-            convolution_ir_frames(sample_rate),
-            decay_s,
-            sample_rate,
-            seed.wrapping_add(CONV_IR_STEREO_SEED_OFFSET),
-        )
-    });
-    Some(ConvolutionPlan { params, ir, ir_r })
+    yeban_mix::convolution_projection(device)
 }
 
 /// 单台设备 → 延迟的**投影中间态**（`None` = 本设备不是延迟来源）。
@@ -1993,44 +1506,13 @@ fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Convolu
 /// 不用重复换算（[`delay_source_slot`] / [`delay_source_params`]）。
 /// 名字表是 [`DelayField::SPELLINGS`]（与自动化**同一张**）。
 fn delay_projection(device: &DeviceDefinition) -> Option<DelayStageParams> {
-    let mut params = DelayStageParams::default();
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = DelayField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::delay_projection(device)
 }
 
-/// 单台设备 → 延迟参数（`None` = 本设备不是延迟来源）。
-///
-/// 音符同步在这里换算（投影期、控制线程；`bpm` 由调用方从工程取）。
-/// 与 [`reverb_of`] 同口径：`mix = 0` 仍返回 `Some`（运行态再按建级门丢弃，
-/// 强制位为真时保留实例供块边界拉起）。
+/// 单台设备 → 延迟参数（供本模块的历史确定性判据；生产路径已走共享 from_devices）。
+#[cfg(test)]
 fn delay_of(device: &DeviceDefinition, bpm: f64) -> Option<DelayParams> {
-    let stage = delay_projection(device)?;
-    Some(delay_params_from_stage(&stage, bpm))
-}
-
-/// 单台设备 → 采样延迟参数（`None` = 本设备不是采样延迟来源）。
-///
-/// 手动相位对齐第一层。基值是 [`SampleDelayParams::new`]（零延迟、不反转）；
-/// 只有**出现**的名字才覆盖它；小数采样四舍五入
-/// （[`SampleDelayField::store`]）。与乒乓延迟不同：这里**没有** `bpm` 换算
-/// （毫秒不是本层的单位）。名字表是 [`SampleDelayField::SPELLINGS`]
-/// （与引擎 `sample_delay_of` **同一张**）。
-fn sample_delay_of(device: &DeviceDefinition) -> Option<SampleDelayParams> {
-    let mut params = SampleDelayParams::new();
-    let mut seen = false;
-    for param in &device.params {
-        if let Some(field) = SampleDelayField::from_name(&param.name) {
-            field.store(&mut params, param.value);
-            seen = true;
-        }
-    }
-    if seen { Some(params) } else { None }
+    yeban_mix::delay_of(device, bpm)
 }
 
 /// 一条链的**运行态**（每个渲染节点一份）。

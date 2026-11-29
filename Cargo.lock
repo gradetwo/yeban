@@ -7236,6 +7236,7 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "yeban-dsp",
+ "yeban-mix",
  "yeban-model",
  "yeban-record",
  "yeban-sfz",
@@ -7281,6 +7282,15 @@ version = "0.0.1"
 dependencies = [
  "midir",
  "rtrb",
+]
+
+[[package]]
+name = "yeban-mix"
+version = "0.0.1"
+dependencies = [
+ "libm",
+ "yeban-dsp",
+ "yeban-model",
 ]
 
 [[package]]
@@ -7333,6 +7343,7 @@ dependencies = [
  "yeban-dsp",
  "yeban-engine",
  "yeban-midi",
+ "yeban-mix",
  "yeban-model",
  "yeban-plugin-host",
  "yeban-sfz",

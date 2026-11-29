@@ -71,6 +71,9 @@ yeban-sfz.workspace = true
 # 共用纯数学 DSP 原语: 确定性 xorshift RNG 与标量块混音 [ARCH-RT-001] [ARCH-DET-001]。
 # 版本由根清单钉死; 本 crate 不改变它的版本, 只把 feature 显式说清。
 yeban-dsp.workspace = true
+# [T-FIX-1546] 插入链投影的唯一实现（model 级）。InsertChain::from_devices 和各
+# source_* 入口都委托给这一份，⛔ 不再保留本地的投影规则副本/白名单/IR 合成。
+yeban-mix.workspace = true
 # L1 确定性要求"统一启用纯 Rust libm"、禁止平台 libm [ARCH-DET-001]:
 # 分贝→线性增益等超越函数一律走 libm, 结果与宿主 libm 实现无关。
 libm.workspace = true

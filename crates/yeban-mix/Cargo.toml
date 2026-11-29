@@ -1,0 +1,25 @@
+[package]
+name = "yeban-mix"
+description = "插入链投影的唯一实现（model 级）：设备链 → 各器件参数，engine 与 render 共用"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "yeban_mix"
+path = "src/lib.rs"
+
+[dependencies]
+# DeviceDefinition / DeviceKind / ParameterValue 来自权威模型。
+# 依赖方向 yeban-model → yeban-dsp（本 crate 同属 model 级），不放进 dsp 以免成环。
+yeban-model.workspace = true
+# 各器件参数类型与唯一拼写表（device_param）住在纯数学 crate。
+yeban-dsp.workspace = true
+# IR 合成的指数走纯 Rust libm（跨架构逐位一致 [ARCH-DET-001]）。
+libm.workspace = true
+
+[lints]
+workspace = true
