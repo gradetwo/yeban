@@ -5478,6 +5478,9 @@ impl ViewState {
     /// 逐段解析；无 `time_signature_map` 的工程与改前单一拍号网格**逐位一致**。
     #[must_use]
     pub fn timecode_at(&self, ticks: u64) -> String {
+        if self.timecode_grid().is_none() {
+            return format!("tick {ticks}");
+        }
         yeban_model::bar_grid::timecode_at(
             TimeSignature {
                 numerator: self.time_signature_numerator,
