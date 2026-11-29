@@ -122,6 +122,10 @@ pub struct MidiEventSender {
     dropped_events: u64,
     unsupported_messages: u64,
     running_status: Option<u8>,
+    /// ⭐ T-FIX-1016：跨回调的 SysEx 状态（⭐ 分片 SysEx 只在起始计一次不承载）。
+    in_sysex: bool,
+    /// ⭐ T-FIX-1016：SysEx 未结束时遇到新状态字节的 resync 次数（⭐ 响亮计数）。
+    sysex_resyncs: u64,
     /// ⭐ 与**接收侧共享**的不承载计数（⭐ 回调里只做一次 `fetch_add` ⇒ 零分配/无锁/无 I/O）。
     unsupported_shared: Arc<AtomicU64>,
     /// ⭐ 与**接收侧共享**的**环满丢弃**计数（⭐ 同一形状：⭐ 一次 `fetch_add`）。
@@ -161,6 +165,12 @@ impl MidiEventSender {
     #[must_use]
     pub const fn dropped_events(&self) -> u64 {
         self.dropped_events
+    }
+
+    /// ⭐ T-FIX-1016：SysEx 未结束时遇到新状态字节而按 MIDI 规范 resync 的次数。
+    #[must_use]
+    pub const fn sysex_resyncs(&self) -> u64 {
+        self.sysex_resyncs
     }
 
     /// ⭐ **不承载的消息条数**（⭐ 系统专用/可变长 ⇒ ⭐ 登记，⛔ 不静默丢弃）。
@@ -212,38 +222,47 @@ impl MidiEventSender {
                 idx += 1;
                 continue;
             }
+            if self.in_sysex {
+                if byte == 0xF7 {
+                    // SysEx 正常结束：起始时已经计过一次不承载，这里不再计。
+                    self.in_sysex = false;
+                    idx += 1;
+                    continue;
+                }
+                if byte < 0x80 {
+                    // SysEx 数据字节：吞掉，⛔ 不计不承载（整条已按一条计）。
+                    idx += 1;
+                    continue;
+                }
+                // 新状态字节（0x80..=0xF6）⇒ 按 MIDI 规范 resync：退出 SysEx，
+                // 记一次 resync，然后**不前进下标**，让这个字节按正常消息重新处理。
+                self.in_sysex = false;
+                self.sysex_resyncs = self.sysex_resyncs.saturating_add(1);
+                continue;
+            }
+            if byte == 0xF0 {
+                // SysEx 起始：清 Running Status，整条（可能跨回调）只计一次不承载。
+                self.running_status = None;
+                self.in_sysex = true;
+                self.record_unsupported();
+                idx += 1;
+                continue;
+            }
             if byte >= 0xF0 {
-                // 系统共同 / SysEx 必须清除 Running Status。
+                // 系统共同消息：清除 Running Status 并按固定数据长度跳过。
                 self.running_status = None;
                 self.record_unsupported();
                 idx += 1;
-                if byte == 0xF0 {
-                    while idx < message.len() {
-                        let inner = message[idx];
-                        if inner >= 0xF8 {
-                            self.handle_realtime_byte(timestamp_us, inner);
-                            idx += 1;
-                        } else if inner == 0xF7 {
-                            idx += 1;
-                            break;
-                        } else if inner >= 0x80 {
-                            break;
-                        } else {
-                            idx += 1;
-                        }
-                    }
-                } else {
-                    let common_data = match byte {
-                        0xF1 | 0xF3 => 1_usize,
-                        0xF2 => 2_usize,
-                        _ => 0_usize,
-                    };
-                    for _ in 0..common_data {
-                        if idx < message.len() && message[idx] < 0x80 {
-                            idx += 1;
-                        } else {
-                            break;
-                        }
+                let common_data = match byte {
+                    0xF1 | 0xF3 => 1_usize,
+                    0xF2 => 2_usize,
+                    _ => 0_usize,
+                };
+                for _ in 0..common_data {
+                    if idx < message.len() && message[idx] < 0x80 {
+                        idx += 1;
+                    } else {
+                        break;
                     }
                 }
                 continue;
@@ -363,6 +382,8 @@ pub fn event_channel(capacity: usize) -> (MidiEventSender, MidiEventReceiver) {
             dropped_events: 0,
             unsupported_messages: 0,
             running_status: None,
+            in_sysex: false,
+            sysex_resyncs: 0,
             unsupported_shared: Arc::clone(&unsupported_shared),
             dropped_shared: Arc::clone(&dropped_shared),
         },
@@ -431,6 +452,23 @@ pub enum MidiInputError {
     },
     /// ⭐ 连接失败（⭐ `midir` 的原因）。
     ConnectFailed(String),
+    /// ⭐ T-FIX-1016：按名建连时找不到该端口（⭐ 热插拔后最常见）。
+    PortNotFound {
+        /// 请求的端口名。
+        name: String,
+    },
+    /// ⭐ T-FIX-1016：按名建连时同名端口多于一个（⭐ 无法稳定区分 ⇒ ⛔ 不猜）。
+    AmbiguousPort {
+        /// 请求的端口名。
+        name: String,
+        /// 匹配到的端口数。
+        matches: usize,
+    },
+    /// ⭐ T-FIX-1016：会话探测到端口已消失（⭐ 需要调用方决定是否重连）。
+    Disconnected {
+        /// 会话持有的端口名。
+        name: String,
+    },
 }
 
 impl core::fmt::Display for MidiInputError {
@@ -439,6 +477,14 @@ impl core::fmt::Display for MidiInputError {
             Self::HostUnavailable(reason) => write!(f, "MIDI 宿主不可用: {reason}"),
             Self::NoSuchPort { index } => write!(f, "没有下标为 {index} 的 MIDI 输入端口"),
             Self::ConnectFailed(reason) => write!(f, "连接 MIDI 输入端口失败: {reason}"),
+            Self::PortNotFound { name } => write!(f, "找不到名为 {name} 的 MIDI 输入端口"),
+            Self::AmbiguousPort { name, matches } => {
+                write!(
+                    f,
+                    "名为 {name} 的 MIDI 输入端口有 {matches} 个，无法稳定区分"
+                )
+            }
+            Self::Disconnected { name } => write!(f, "MIDI 输入端口 {name} 已断开"),
         }
     }
 }
@@ -479,6 +525,12 @@ pub fn enumerate_input_ports() -> Result<Vec<MidiPortInfo>, MidiInputError> {
 #[cfg(feature = "midi-input")]
 pub struct MidiInputSession {
     origin_us: u64,
+    /// ⭐ T-FIX-1016：建连时的端口名（⭐ 稳定身份；重连/探测都按它匹配）。
+    port_name: String,
+    /// ⭐ T-FIX-1016：建连时的端口下标（⭐ 只作读数，⛔ 不用于重连）。
+    port_index: usize,
+    /// ⭐ T-FIX-1016：建连时的事件环容量（⭐ 重连时原样复用）。
+    capacity: usize,
     // ⭐ **RAII 句柄**：⭐ 只为"⭐ 会话活着 ⇒ 端口保持打开"而持有
     // （⭐ `midir` 在连接被 drop 时关闭端口）⇒ ⭐ **刻意不读**它。
     #[expect(
@@ -495,6 +547,41 @@ impl MidiInputSession {
     #[must_use]
     pub const fn origin_us(&self) -> u64 {
         self.origin_us
+    }
+
+    /// ⭐ T-FIX-1016：会话的稳定端口名。
+    #[must_use]
+    pub fn port_name(&self) -> &str {
+        &self.port_name
+    }
+
+    /// ⭐ T-FIX-1016：建连时的下标（⭐ 仅供读数；热插拔后可能已漂移）。
+    #[must_use]
+    pub const fn port_index(&self) -> usize {
+        self.port_index
+    }
+
+    /// ⭐ T-FIX-1016：探测同名端口当前是否还在（⭐ 控制侧调用，允许分配）。
+    ///
+    /// ⛔ 不在 midir 回调内调用：本函数会重新枚举端口（I/O + 分配）。
+    #[must_use]
+    pub fn presence(&self) -> PortPresence {
+        let ports = enumerate_input_ports().unwrap_or_default();
+        probe_port(&ports, &self.port_name)
+    }
+
+    /// ⭐ T-FIX-1016：按**端口名**重连（⭐ 控制侧调用）。
+    ///
+    /// 重新枚举并按名匹配：找不到 ⇒ PortNotFound；同名多端口 ⇒ AmbiguousPort
+    /// （⛔ 不猜）；成功 ⇒ 用新连接替换旧连接与事件环。
+    ///
+    /// # Errors
+    ///
+    /// 见 MidiInputError：HostUnavailable / PortNotFound / AmbiguousPort / ConnectFailed。
+    pub fn reconnect(&mut self, origin_us: u64) -> Result<(), MidiInputError> {
+        let session = open_input_by_name(&self.port_name, origin_us, self.capacity)?;
+        *self = session;
+        Ok(())
     }
 
     /// ⭐ 消费者侧（⭐ 控制侧线程用它排空事件）。
@@ -546,6 +633,9 @@ pub fn open_input(
     origin_us: u64,
     capacity: usize,
 ) -> Result<MidiInputSession, MidiInputError> {
+    // ⚠ T-FIX-1016：下标是**枚举那一刻**的快照，热插拔后会漂移（旧下标可能连到
+    // 另一台设备）。新代码请用 open_input_by_name；本入口保留给既有调用方，
+    // 并在建连时把端口名一并记进会话（重连按名字，不按下标）。
     let mut host = midir::MidiInput::new("yeban-midi-io")
         .map_err(|error| MidiInputError::HostUnavailable(error.to_string()))?;
     host.ignore(midir::Ignore::None);
@@ -554,12 +644,63 @@ pub fn open_input(
         .get(index)
         .ok_or(MidiInputError::NoSuchPort { index })?
         .clone();
+    let name = host
+        .port_name(&port)
+        .unwrap_or_else(|_| "<无法读取端口名>".to_owned());
+    connect_port(host, &port, index, name, origin_us, capacity)
+}
+
+/// ⭐ T-FIX-1016：**按端口名**建连（⭐ 稳定身份；热插拔后下标漂移也不受影响）。
+///
+/// 建连时重新枚举并**按名字精确匹配**：
+/// ⭐ 一个都没有 ⇒ MidiInputError::PortNotFound；
+/// ⭐ 同名多于一个 ⇒ MidiInputError::AmbiguousPort（⛔ 不猜）。
+///
+/// # Errors
+///
+/// 宿主不可用 ⇒ HostUnavailable；端口缺失 / 重名 ⇒ PortNotFound / AmbiguousPort；
+/// connect 失败 ⇒ ConnectFailed。
+#[cfg(feature = "midi-input")]
+pub fn open_input_by_name(
+    name: &str,
+    origin_us: u64,
+    capacity: usize,
+) -> Result<MidiInputSession, MidiInputError> {
+    let mut host = midir::MidiInput::new("yeban-midi-io")
+        .map_err(|error| MidiInputError::HostUnavailable(error.to_string()))?;
+    host.ignore(midir::Ignore::None);
+    let ports = host.ports();
+    let infos: Vec<MidiPortInfo> = ports
+        .iter()
+        .enumerate()
+        .map(|(index, port)| MidiPortInfo {
+            index,
+            name: host
+                .port_name(port)
+                .unwrap_or_else(|_| "<无法读取端口名>".to_owned()),
+        })
+        .collect();
+    let index = locate_port_by_name(&infos, name)?;
+    let port = ports[index].clone();
+    connect_port(host, &port, index, name.to_owned(), origin_us, capacity)
+}
+
+/// ⭐ T-FIX-1016：一次建连的公共尾部（⭐ 记下端口名/下标/容量做稳定身份）。
+#[cfg(feature = "midi-input")]
+fn connect_port(
+    host: midir::MidiInput,
+    port: &midir::MidiInputPort,
+    index: usize,
+    name: String,
+    origin_us: u64,
+    capacity: usize,
+) -> Result<MidiInputSession, MidiInputError> {
     let (mut sender, receiver) = event_channel(capacity);
     // ⭐ 回调体与 `MidiEventSender::handle_message`（判据里判的那个）**是同一段代码**
     // ⇒ ⭐ 本机判据覆盖的就是真回调执行的那条路径（⭐ 只多一层 `midir` 的 `timestamp_us` 绑定）。
     let connection = host
         .connect(
-            &port,
+            port,
             "yeban-midi-io",
             move |timestamp_us, message, _| sender.handle_message(timestamp_us, message),
             (),
@@ -567,9 +708,72 @@ pub fn open_input(
         .map_err(|error| MidiInputError::ConnectFailed(error.to_string()))?;
     Ok(MidiInputSession {
         origin_us,
+        port_name: name,
+        port_index: index,
+        capacity,
         connection,
         receiver,
     })
+}
+
+/// ⭐ T-FIX-1016：端口的存在性（⭐ 控制侧探测结果）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortPresence {
+    /// 恰好一个同名端口（下标）。
+    Present {
+        /// 端口下标。
+        index: usize,
+    },
+    /// 一个都没有。
+    Missing,
+    /// 同名端口多于一个（无法稳定区分）。
+    Ambiguous {
+        /// 匹配到的端口数。
+        matches: usize,
+    },
+}
+
+/// ⭐ T-FIX-1016：在端口快照里**按名字**定位；唯一命中才返回下标。
+///
+/// # Errors
+///
+/// 0 个 ⇒ PortNotFound；多于 1 个 ⇒ AmbiguousPort（⛔ 不猜第一个）。
+pub fn locate_port_by_name(ports: &[MidiPortInfo], name: &str) -> Result<usize, MidiInputError> {
+    let mut matches = ports
+        .iter()
+        .enumerate()
+        .filter(|(_, port)| port.name == name);
+    let Some((index, _)) = matches.next() else {
+        return Err(MidiInputError::PortNotFound {
+            name: name.to_owned(),
+        });
+    };
+    let count = 1 + matches.count();
+    if count > 1 {
+        return Err(MidiInputError::AmbiguousPort {
+            name: name.to_owned(),
+            matches: count,
+        });
+    }
+    Ok(index)
+}
+
+/// ⭐ T-FIX-1016：探测某名字的端口当前是否还在（⭐ 控制侧，允许分配）。
+#[must_use]
+pub fn probe_port(ports: &[MidiPortInfo], name: &str) -> PortPresence {
+    let mut hits = ports
+        .iter()
+        .enumerate()
+        .filter(|(_, port)| port.name == name);
+    let Some((index, _)) = hits.next() else {
+        return PortPresence::Missing;
+    };
+    let count = 1 + hits.count();
+    if count > 1 {
+        PortPresence::Ambiguous { matches: count }
+    } else {
+        PortPresence::Present { index }
+    }
 }
 
 #[cfg(test)]
@@ -1045,5 +1249,94 @@ mod tests {
             data2: 100,
         };
         assert_eq!(ev.ticks_from(0, 120.0), 1920);
+    }
+}
+
+#[cfg(test)]
+mod t_fix_1016_tests {
+    use super::*;
+
+    fn channel() -> (MidiEventSender, MidiEventReceiver) {
+        event_channel(32)
+    }
+
+    #[test]
+    fn fragmented_sysex_counts_once_across_callbacks() {
+        let (mut sender, mut receiver) = channel();
+        sender.handle_message(1, &[0xF0, 0x01, 0x02]);
+        sender.handle_message(2, &[0x03, 0x04]);
+        sender.handle_message(3, &[0xF7]);
+        assert_eq!(sender.unsupported_messages(), 1, "分片 SysEx 只计一条");
+        assert_eq!(sender.sysex_resyncs(), 0, "正常结束不产生 resync");
+        assert!(receiver.pop().is_none(), "SysEx 不进事件环");
+    }
+
+    #[test]
+    fn realtime_inside_sysex_is_still_emitted() {
+        let (mut sender, mut receiver) = channel();
+        sender.handle_message(1, &[0xF0, 0xF8]);
+        sender.handle_message(2, &[0x10, 0x11]);
+        sender.handle_message(3, &[0xF7]);
+        assert_eq!(sender.unsupported_messages(), 1);
+        let event = receiver.pop().expect("实时字节必须进环");
+        assert_eq!(event.status, 0xF8);
+    }
+
+    #[test]
+    fn new_status_byte_resyncs_and_keeps_the_message() {
+        let (mut sender, mut receiver) = channel();
+        sender.handle_message(1, &[0xF0, 0x01, 0x02]);
+        sender.handle_message(2, &[0x90, 60, 100]);
+        assert_eq!(sender.unsupported_messages(), 1, "SysEx 只计一次");
+        assert_eq!(sender.sysex_resyncs(), 1, "新状态字节必须记一次 resync");
+        let event = receiver.pop().expect("resync 后的音符必须保留");
+        assert_eq!((event.status, event.data1, event.data2), (0x90, 60, 100));
+    }
+
+    #[test]
+    fn sysex_followed_by_normal_message_in_one_packet() {
+        let (mut sender, mut receiver) = channel();
+        sender.handle_message(1, &[0xF0, 0x01, 0xF7, 0x90, 64, 90]);
+        assert_eq!(sender.unsupported_messages(), 1);
+        assert_eq!(sender.sysex_resyncs(), 0);
+        let event = receiver.pop().expect("包内后续音符必须保留");
+        assert_eq!((event.status, event.data1), (0x90, 64));
+    }
+
+    fn port(index: usize, name: &str) -> MidiPortInfo {
+        MidiPortInfo {
+            index,
+            name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn locate_port_by_name_reports_missing_and_duplicates() {
+        let ports = vec![port(0, "A"), port(1, "B"), port(2, "B")];
+        assert_eq!(locate_port_by_name(&ports, "A"), Ok(0));
+        assert_eq!(
+            locate_port_by_name(&ports, "C"),
+            Err(MidiInputError::PortNotFound {
+                name: "C".to_owned()
+            })
+        );
+        assert_eq!(
+            locate_port_by_name(&ports, "B"),
+            Err(MidiInputError::AmbiguousPort {
+                name: "B".to_owned(),
+                matches: 2
+            })
+        );
+    }
+
+    #[test]
+    fn probe_port_reports_presence() {
+        let ports = vec![port(0, "A"), port(1, "B"), port(2, "B")];
+        assert_eq!(probe_port(&ports, "A"), PortPresence::Present { index: 0 });
+        assert_eq!(
+            probe_port(&ports, "B"),
+            PortPresence::Ambiguous { matches: 2 }
+        );
+        assert_eq!(probe_port(&ports, "C"), PortPresence::Missing);
     }
 }
