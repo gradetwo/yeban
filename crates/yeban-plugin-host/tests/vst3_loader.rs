@@ -885,3 +885,23 @@ fn effect_bend_applies_at_sample_offset() {
         "右声道应全程 1.0，实为 {mean_r}"
     );
 }
+
+/// T-FIX-1008：包内平台二进制目录的符号链接指向包外真实插件时，必须在
+/// `dlopen` 前拒绝（不是“能加载再报错”）。
+#[cfg(all(unix, target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn bundle_symlink_escape_refuses_before_dlopen() {
+    let dir = test_dir();
+    let outside_plugin = compile_fixture(&dir);
+    let bundle = dir.join("Escape.vst3");
+    let binary_dir = bundle.join("Contents/x86_64-linux");
+    std::fs::create_dir_all(&binary_dir).expect("建包内平台目录");
+    let link = binary_dir.join(format!("escape.{DYLIB_EXT}"));
+    std::os::unix::fs::symlink(&outside_plugin, &link).expect("建包内逃逸符号链接");
+
+    match Host::load(bundle.to_str().unwrap(), Some("TestSine")) {
+        Err(HostError::InvalidPluginPath(_)) => {}
+        Err(error) => panic!("包内符号链接指向包外时必须 InvalidPluginPath，实为 {error}"),
+        Ok(_) => panic!("包内符号链接指向包外时不得 dlopen 成功"),
+    }
+}

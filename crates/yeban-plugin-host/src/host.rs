@@ -213,9 +213,12 @@ impl Host {
         Err(canonical_roots)
     }
 
-    /// [`Self::validate_plugin_path`] 的可注入根版本（单测用；生产走
-    /// 环境变量＋平台标准根）。
-    fn validate_plugin_path_in_roots(path: &str, roots: &[PathBuf]) -> Result<PathBuf, HostError> {
+    /// [`Self::validate_plugin_path`] 的可注入根版本（单测与 ARA 会话共用；
+    /// 生产走环境变量＋平台标准根）。
+    pub(crate) fn validate_plugin_path_in_roots(
+        path: &str,
+        roots: &[PathBuf],
+    ) -> Result<PathBuf, HostError> {
         let candidate = Path::new(path);
         let extension_ok = candidate
             .extension()
@@ -432,7 +435,9 @@ impl Host {
             let candidate = Path::new(path);
             if candidate.extension().is_some_and(|ext| ext == "vst3") {
                 resolve_bundle_binary(candidate).ok_or_else(|| {
-                    HostError::InvalidPluginPath(format!("`.vst3` 包 `{path}` 内找不到平台动态库"))
+                    HostError::InvalidPluginPath(format!(
+                        "`.vst3` 包 `{path}` 内找不到平台动态库（或包内候选经符号链接越出包目录，已拒绝）"
+                    ))
                 })?
             } else {
                 candidate.to_path_buf()
@@ -597,8 +602,29 @@ fn has_vst3_extension(path: &Path) -> bool {
 /// // .vst3 包 → 包内平台动态库；散动态库 → 自身；其余 → None。
 /// ```
 #[must_use]
+#[cfg(test)]
 pub(crate) fn resolve_module_path(path: &Path) -> Option<PathBuf> {
     resolve_candidate(path)
+}
+
+/// 带 containment 的模块解析（ARA 会话等直接 `dlopen` 的入口用）：
+/// 先按 [`Host::validate_plugin_path_in_roots`] 校验顶层路径（形态、存在、
+/// 规范根），再解析包内平台二进制；包内链接的根内规范化由
+/// [`resolve_bundle_binary_in`] 负责。任一步失败 ⇒ [`HostError::InvalidPluginPath`]。
+pub(crate) fn resolve_module_path_in_roots(
+    path: &Path,
+    roots: &[PathBuf],
+) -> Result<PathBuf, HostError> {
+    let path_string = path.to_str().ok_or_else(|| {
+        HostError::InvalidPluginPath(format!("插件路径不是有效 UTF-8: {}", path.display()))
+    })?;
+    Host::validate_plugin_path_in_roots(path_string, roots)?;
+    resolve_candidate(path).ok_or_else(|| {
+        HostError::InvalidPluginPath(format!(
+            "插件路径非法或找不到可加载模块: {}",
+            path.display()
+        ))
+    })
 }
 
 /// 扫描候选解析：`.vst3` 包 → 包内平台动态库；散动态库 → 自身；其余 → 无。
@@ -627,9 +653,14 @@ fn bundle_subdirs_for(os: &str, arch: &str) -> &'static [&'static str] {
 }
 
 /// 在给定候选子目录顺序中解析 `.vst3` 包内平台动态库。
+///
+/// T-FIX-1008：候选必须 canonicalize 后仍在 **canonical bundle** 内；包内
+/// 符号链接指向包外（或经由符号链接子目录逃出）时不算候选，⛔ 不把包外
+/// 文件交给 `dlopen`。正常包内二进制（含指向包内文件的链接）不受影响。
 fn resolve_bundle_binary_in(bundle: &Path, subdirs: &[&str]) -> Option<PathBuf> {
-    if bundle.is_file() {
-        return Some(bundle.to_path_buf());
+    let canonical_bundle = bundle.canonicalize().ok()?;
+    if canonical_bundle.is_file() {
+        return Some(canonical_bundle);
     }
     for subdir_rel in subdirs {
         let Ok(entries) = std::fs::read_dir(bundle.join(subdir_rel)) else {
@@ -639,6 +670,12 @@ fn resolve_bundle_binary_in(bundle: &Path, subdirs: &[&str]) -> Option<PathBuf> 
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| path.is_file() && is_bundle_binary(path))
+            .filter_map(|path| {
+                let canonical = path.canonicalize().ok()?;
+                canonical
+                    .starts_with(&canonical_bundle)
+                    .then_some(canonical)
+            })
             .collect();
         files.sort();
         if let Some(found) = files.into_iter().next() {
@@ -904,5 +941,48 @@ mod tests {
         assert_eq!(found.as_deref(), Some(pref_a.as_path()));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// T-FIX-1008：`.vst3` 包内平台二进制目录里的符号链接指向包外时，
+    /// 解析器不得把它当成可加载候选（`is_file()` 会跟随链接）。
+    #[cfg(all(unix, target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn resolve_bundle_binary_in_rejects_symlink_escape() {
+        let root = p05_test_dir("bundle-link-root");
+        let outside = p05_test_dir("bundle-link-outside");
+        let bundle = root.join("Escape.vst3");
+        let binary_dir = bundle.join("Contents/x86_64-linux");
+        std::fs::create_dir_all(&binary_dir).expect("建包内平台目录");
+
+        let outside_binary = outside.join(format!("outside.{DYLIB_EXTENSION}"));
+        std::fs::write(&outside_binary, b"stub").expect("写包外目标");
+        let escaping = binary_dir.join(format!("escape.{DYLIB_EXTENSION}"));
+        std::os::unix::fs::symlink(&outside_binary, &escaping).expect("建包内逃逸符号链接");
+
+        assert!(
+            resolve_bundle_binary_in(&bundle, &["Contents/x86_64-linux"]).is_none(),
+            "包内符号链接指向包外时不得解析出可加载候选"
+        );
+        assert!(
+            resolve_module_path(&bundle).is_none(),
+            "`resolve_module_path` 不得把包外链接目标交给加载层"
+        );
+
+        // 正常包内二进制仍应可解析（不因 containment 收紧而误伤）。
+        let good = binary_dir.join(format!("good.{DYLIB_EXTENSION}"));
+        std::fs::write(&good, b"stub").expect("写包内正常二进制");
+        let found = resolve_bundle_binary_in(&bundle, &["Contents/x86_64-linux"])
+            .expect("包内正常二进制应可解析");
+        assert!(
+            found
+                .canonicalize()
+                .expect("规范包内二进制")
+                .starts_with(bundle.canonicalize().expect("规范包目录")),
+            "解析结果必须在规范包目录内: {}",
+            found.display()
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

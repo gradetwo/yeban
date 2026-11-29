@@ -1598,15 +1598,28 @@ impl AraSession {
         clip: AraClip,
         placement: AraPlacement,
     ) -> Result<Self, HostError> {
+        let roots = crate::host::Host::all_search_paths(&[]);
+        Self::open_with_roots(module_path, plugin_name, clip, placement, &roots)
+    }
+
+    /// [`Self::open`] 的可注入根版本：与普通加载共用
+    /// [`crate::host::Host::validate_plugin_path_in_roots`] 的形态／规范化／
+    /// 根 containment 口径，再解析包内二进制。测试用临时根注入，生产走
+    /// [`crate::host::Host::all_search_paths`]（环境变量＋平台标准根）。
+    fn open_with_roots(
+        module_path: &str,
+        plugin_name: Option<&str>,
+        clip: AraClip,
+        placement: AraPlacement,
+        roots: &[std::path::PathBuf],
+    ) -> Result<Self, HostError> {
         if matches!(clip.kind, AraClipKind::Midi) {
             return Err(HostError::Other(
                 "MIDI 轨不能挂 ARA 效果器（ARA 是音频优先；须先渲染成音频再绑 ARA）".to_owned(),
             ));
         }
-        let resolved = crate::host::resolve_module_path(std::path::Path::new(module_path))
-            .ok_or_else(|| {
-                HostError::InvalidPluginPath(format!("插件路径非法或找不到模块: {module_path}"))
-            })?;
+        let resolved =
+            crate::host::resolve_module_path_in_roots(std::path::Path::new(module_path), roots)?;
         let resolved_string = resolved.to_string_lossy().into_owned();
         let module = Vst3Module::load(&resolved_string)?;
         let raw = module.classes_raw();
@@ -3057,7 +3070,11 @@ mod integration_tests {
             pcm,
             tempo_bpm: 120.0,
         };
-        AraSession::open(&path, Some("PitchNet"), clip, placement)
+        let roots = crate::host::Host::all_search_paths(&[std::path::Path::new(&path)
+            .parent()
+            .expect("测试插件路径有父目录")
+            .to_path_buf()]);
+        AraSession::open_with_roots(&path, Some("PitchNet"), clip, placement, &roots)
             .unwrap_or_else(|error| panic!("ARA 会话打开失败: {error}"))
     }
 
@@ -3286,14 +3303,52 @@ mod integration_tests {
             pcm: synthetic_melody(),
             tempo_bpm: 120.0,
         };
-        let session = AraSession::open(
+        let session = AraSession::open_with_roots(
             plugin.to_str().expect("夹具路径可转 UTF-8"),
             Some("TestAra"),
             clip,
             AraPlacement::default(),
+            &[dir.to_path_buf()],
         )
         .unwrap_or_else(|error| panic!("D 夹具 ARA 会话打开失败: {error}"));
         (session, plugin)
+    }
+
+    /// T-FIX-1008：ARA 打开走与普通加载同一 containment；`.vst3` 包内
+    /// 平台二进制目录的符号链接指向包外时，必须在 `dlopen` 前拒绝。
+    #[cfg(all(unix, target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn ara_open_rejects_bundle_symlink_escape() {
+        let root = ara_fixture_dir();
+        let bundle = root.join("Escape.vst3");
+        let binary_dir = bundle.join("Contents/x86_64-linux");
+        std::fs::create_dir_all(&binary_dir).expect("建包内平台目录");
+        let outside_binary = root.join(format!("outside.{}", crate::host::DYLIB_EXTENSION));
+        std::fs::write(&outside_binary, b"stub").expect("写包外目标");
+        let escaping = binary_dir.join(format!("escape.{}", crate::host::DYLIB_EXTENSION));
+        std::os::unix::fs::symlink(&outside_binary, &escaping).expect("建包内逃逸符号链接");
+
+        let clip = AraClip {
+            name: "ara-escape-clip".to_owned(),
+            persistent_id: "ara-escape-clip-asset".to_owned(),
+            kind: AraClipKind::Audio,
+            pcm: synthetic_melody(),
+            tempo_bpm: 120.0,
+        };
+        let error = AraSession::open_with_roots(
+            bundle.to_str().expect("包路径可转 UTF-8"),
+            Some("TestAra"),
+            clip,
+            AraPlacement::default(),
+            std::slice::from_ref(&root),
+        )
+        .expect_err("包内符号链接越出 bundle 时必须拒绝");
+        assert!(
+            matches!(error, HostError::InvalidPluginPath(_)),
+            "ARA 打开必须给 InvalidPluginPath（不得把包外链接交给 dlopen）: {error:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// 固定音符集的期望值（与夹具 `fixed_notes()` 同口径：音高、起音、时长）。
