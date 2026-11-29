@@ -881,7 +881,7 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         .filter_map(|(ulid, placement)| {
             let notes = project_now
                 .clip_pool
-                .get(&placement.clip_id)?
+                .get(&placement.clip_id.parse::<EntityId>().ok()?)?
                 .content
                 .notes()?;
             (!notes.is_empty()).then(|| (ulid.clone(), placement.clip_id.clone()))
