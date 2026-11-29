@@ -98,7 +98,7 @@ Vi 层。
 | 工程速度 | （GUI 走带区 BPM 框） | `:tempo <BPM>` | TUI 命令（经撤销端口） |
 | 强制保存 | `ui/force_save`（GUI 保存按钮） | `:w!`（无路径响亮报错；有路径原子落盘） | 已接（T-FIX-81；与 `save_to` 同一落点） |
 | 重载音频引擎 | `ui/reload_engine`（GUI 控制面动作） | `:reload` / `:reload-engine` | 已接（T-FIX-81；`EngineHost::reload`，回执带代数/版本/轨数） |
-| 新建轨道 | （GUI 轨头「+」） | `:track [midi|audio|aux]` | TUI 命令（经撤销端口，建完自动选中） |
+| 新建轨道 | `Ctrl+N`（GUI 轨头「+」同源） | `Ctrl+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491；与 `:track midi` 共用 `bridge::track_create_ops`，建完自动选中） |
 | 删除轨道 | 轨头/菜单 `track-delete` | 轨道焦点 `Delete` / `Backspace`；或 `:track delete` | 已接（T-FIX-799；与 GUI 同一 `bridge::track_delete_ops_on`，主总线响亮拒绝，整批一步撤销） |
 | 新建片段 | （GUI 网格双击空位） | `:clip`（选中轨 + 小节光标处，4 小节） | TUI 命令（经撤销端口） |
 | 选中轨静音 | `M` | `M`（同） | 已接 |
@@ -127,8 +127,8 @@ Vi 层。
 | 音符时值（键盘） | `Shift+←/→`（一个吸附网格） | 同键（音符视图内）→ 同一对纯函数 `resize_duration_delta_for` / `resize_duration_ops_for` | 已接（T-FIX-86⑤；`Op::SetNoteTiming` 保身份，1 tick 下限） |
 | 工程信息面 | （GUI 无单独信息面） | `:info` / `:clock`（契约 / 960 PPQ / 身份 / 规模四行） | TUI 新增（T-FIX-86①②） |
 | 语义清单 | `ui/tree` 的角色/标签/序 | `:a11y`（`role=… id=… index=… label=…`） | TUI 新增（T-FIX-86③；终端无 OS 无障碍树，清单是可核的语义面） |
-| 移轨（显示顺序） | 轨头拖拽重排（无键） | `J` / `K`（计数 = 格数）；`:move <位置>`（0 起，与 `newIndex` 同口径） | 已接（T-FIX-76；`Op::MoveTrack` 同一条 op） |
-| 轨道高度 | 轨头纵向拖拽 + 全局缩放 | `Alt+Shift+↑/↓` 每轨基准 ±16 px；`{` / `}` 全局乘子 ±10%；`:height <px>` / `:height% <n>` | 已接（T-FIX-76；`bridge::TrackHeightLayout`，夹紧仍只有一处；裸 `[`/`]` 是 GUI 试听，⛔ 不抢） |
+| 移轨（显示顺序） | `Ctrl+Shift+↑/↓`；轨头拖拽重排 | `Ctrl+Shift+↑/↓`（同）＋ `J` / `K`（计数 = 格数）；`:move <位置>`（0 起，与 `newIndex` 同口径） | 已接（T-FIX-76 / T-FIX-1491；`Op::MoveTrack` 同一条 op） |
+| 轨道高度 | `Ctrl+↓/↑`（GUI 全局乘子 ±20%）；轨头纵向拖拽 | `Ctrl+↓/↑`（同，40..300 夹紧）＋ `Alt+Shift+↑/↓` 每轨基准 ±16 px；`{` / `}` 全局乘子 ±10%；`:height <px>` / `:height% <n>` | 已接（T-FIX-76 / T-FIX-1491；`bridge::TrackHeightLayout`，夹紧仍只有一处；裸 `[`/`]` 是 GUI 试听，⛔ 不抢） |
 | 主视图 Session / Arrangement | `F5` / `F6` | 同键；另有 `:view session|arrangement` | 已接（T-FIX-76；同一个 `yeban_app::input::View` 枚举） |
 | 自动化编辑 | 自动化泳道鼠标画点；`Ctrl+Shift+A` 开关泳道（GUI），`yeban_edit_automation`（MCP） | `Ctrl+Shift+A` 开关音量泳道、`P` 开声相泳道；`:auto` 列现有泳道（序号 · 目标名 · 单位 · 点数），`:auto <序号>` 打开，`:auto volume\|pan\|send <路由边ULID>\|device <设备槽> <参数序>\|macro <宏号>\|cc <0-127>` 打开/新建六类目标；视图内 `a` 设点、`-` / `+` 改值、`Delete` 删点 | 已接（T-FIX-76 音量/声相；T-FIX-97 补齐设备参数/宏/发送/CC，目标名直接调 `yeban_app::automation::target_label`，与 GUI 同一命名口径；读走唯一求值入口，写一条 `Op::SetAutomationPoint`；目标不存在由 `AutomationTarget::validate_against` 拒。裸 `p` 是 GUI 编辑器开关、`Ctrl+Alt+A` 是 AI 抽屉，⛔ 不抢） |
 

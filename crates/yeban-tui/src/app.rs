@@ -2182,6 +2182,24 @@ impl App {
         self.set_height_percent(percent);
     }
 
+    /// GUI `Cmd/Ctrl+↓/↑` 的垂直缩放入口：与 GUI `host::zoom_vertical_step`
+    /// 同一步长（20%）与 40..300 夹紧，落到本 TUI 既有的 `set_height_percent`
+    /// （`:height%` 的同一个旋钮），⛔ 不另造一份高度模型。
+    fn nudge_vertical_zoom(&mut self, zoom_in: bool) {
+        let raw = self.height_percent();
+        let current = if raw == 0 {
+            bridge::DEFAULT_TRACK_HEIGHT_PERCENT
+        } else {
+            raw
+        };
+        let target = if zoom_in {
+            current.saturating_add(20).min(300)
+        } else {
+            current.saturating_sub(20).max(40)
+        };
+        self.set_height_percent(target);
+    }
+
     /// 设选中轨的**基准**行高（像素；`0` = 取消覆盖，回到默认）。与
     /// `ui/set_track_height` 的 `heightPx` 同口径（⚠ 该方法的 `0` 同样表示取消覆盖）。
     pub fn set_track_height_px(&mut self, px: u32) {
@@ -2289,6 +2307,35 @@ impl App {
             return;
         }
         self.apply_move_track(track_id, old_index, new_index);
+    }
+
+    /// 新建一条轨并选中它：`:track` 与 GUI `Cmd/Ctrl+N`（`Action::NewTrack`）
+    /// 共用这一条落点，配方来自 `bridge::track_create_ops`（与 GUI 新建轨同源）。
+    /// 失败时如实写日志，⛔ 不静默，也不留下半条轨。
+    fn create_track_from_kind(&mut self, kind: NewTrackKind, label: &str) {
+        match bridge::track_create_ops(&self.project, kind) {
+            Ok(ops) => {
+                let new_id = ops.iter().find_map(|op| match op {
+                    Op::AddTrack { track } => Some(track.id),
+                    _ => None,
+                });
+                self.commit_edit("tui: create track", ops, &format!("新建{label}轨"));
+                if let Some(id) = new_id
+                    && let Some(index) =
+                        self.track_ids.iter().position(|candidate| *candidate == id)
+                {
+                    self.selected = index;
+                    let name = self
+                        .project
+                        .tracks
+                        .get(&id)
+                        .map(|track| track.name.clone())
+                        .unwrap_or_default();
+                    self.log_line(format!("已新建{label}轨（`{name}`）"));
+                }
+            }
+            Err(reason) => self.log_line(format!("新建{label}轨失败：{reason}")),
+        }
     }
 
     fn apply_move_track(&mut self, track_id: EntityId, old_index: usize, new_index: usize) {
@@ -3826,6 +3873,19 @@ impl App {
             }
             Action::ToggleTrackMute => self.toggle_mute(),
             Action::ToggleTrackSolo => self.toggle_solo(),
+            // GUI `Cmd/Ctrl+N` = 新建 MIDI 合成器轨；TUI 与 `:track midi` 同一
+            // `bridge::track_create_ops` 配方（建完自动选中）。
+            Action::NewTrack => self.create_track_from_kind(NewTrackKind::Midi, "MIDI"),
+            // GUI `Cmd/Ctrl+Shift+↑/↓` = 选中轨在显示顺序里上/下移一格；TUI 与
+            // `J`/`K`、`:move` 同一条 `Op::MoveTrack` 路径（相对位移）。
+            Action::MoveSelectedTrackBy(direction) => {
+                self.move_selected_track(i32::from(direction));
+            }
+            // GUI `Cmd/Ctrl+↓/↑` = 全局轨道高度乘子 +20/−20%（GUI
+            // `zoom_vertical_step` 同一步长与 40..300 夹紧）；TUI 与 `:height%`
+            // 共用 `set_height_percent`，⛔ 不另造高度模型。
+            Action::VerticalZoomIn => self.nudge_vertical_zoom(true),
+            Action::VerticalZoomOut => self.nudge_vertical_zoom(false),
             Action::NudgeMixerChannel { param, direction } => {
                 self.nudge_mixer(param, i32::from(direction));
             }
@@ -4507,29 +4567,7 @@ impl App {
                         };
                         self.log_line(usage);
                     }
-                    Some((kind, label)) => match bridge::track_create_ops(&self.project, kind) {
-                        Ok(ops) => {
-                            let new_id = ops.iter().find_map(|op| match op {
-                                Op::AddTrack { track } => Some(track.id),
-                                _ => None,
-                            });
-                            self.commit_edit("tui: create track", ops, &format!("新建{label}轨"));
-                            if let Some(id) = new_id
-                                && let Some(index) =
-                                    self.track_ids.iter().position(|candidate| *candidate == id)
-                            {
-                                self.selected = index;
-                                let name = self
-                                    .project
-                                    .tracks
-                                    .get(&id)
-                                    .map(|track| track.name.clone())
-                                    .unwrap_or_default();
-                                self.log_line(format!("已新建{label}轨（`{name}`）"));
-                            }
-                        }
-                        Err(reason) => self.log_line(format!("新建{label}轨失败：{reason}")),
-                    },
+                    Some((kind, label)) => self.create_track_from_kind(kind, label),
                 }
             }
             "clip" => {
