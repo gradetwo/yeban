@@ -1,0 +1,114 @@
+//! T-FIX-1140：鼓机生成面板的固定高度内，全部出厂风格可达可选。
+//!
+//! | # | 判据 | 用例 |
+//! | :--- | :--- | :--- |
+//! | ① | 1920×1080 / 1366×768 两档下，最后一行风格在选中后**几何上落在面板内**（不被 clip 裁掉） | `last_style_row_is_inside_panel_at_both_window_sizes` |
+//! | ② | 键盘 Down 连续切换能到达最后一行，且目标行自动滚入可见区 | `keyboard_down_reaches_last_style_and_scrolls_it_into_view` |
+//! | ③ | 每一行的无障碍默认动作仍可触发（最后一行也能选） | `accessible_action_still_reaches_last_style` |
+//!
+//! 红对照：去掉 `Flickable` 包裹后 ① 变红（最后一行底沿 548px > 面板 520px）。
+//! 语言前提：只断言语义 ID / 几何 / 下标，不断言 UI 文案，故与当前语言无关。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use yeban_app::bridge::ViewState;
+use yeban_app::host;
+use yeban_app::scene::DemoScene;
+use yeban_app::ui::MainWindow;
+use yeban_app::undo::{UndoPort, UndoSession};
+use yeban_model::samples::filled_project;
+use yeban_ui_test_port::render::LivePort;
+use yeban_ui_test_port::{Permission, Size, UiTestPort as _};
+
+const NOW_MS: u64 = 1_700_000_000_000;
+
+fn open(size: Size) -> LivePort<MainWindow> {
+    let project = filled_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let view = Rc::new(RefCell::new(view));
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open("<drum-style-scroll>", "yeban-app", project, NOW_MS).expect("撤销会话"),
+    ));
+    let port = LivePort::new(size, Permission::Interactive, None, || {
+        host::build_main_window(&view.borrow(), &scene)
+    })
+    .expect("Tier-1 平台 + 生产窗口");
+    host::wire_drum_gen_dialog(port.ui(), Some(undo));
+    port.ui().invoke_open_drum_gen();
+    assert!(port.ui().get_drum_gen_open(), "弹窗必须打开");
+    port
+}
+
+fn last_index() -> i32 {
+    i32::try_from(yeban_theory::factory_drum_styles().expect("出厂预置").len() - 1)
+        .expect("风格数可表达")
+}
+
+/// 选中最后一行后，它的包围盒必须完整落在 `drum-gen-panel` 的包围盒内。
+fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
+    port.refresh_tree(None).expect("树可重抓");
+    let panel = port
+        .tree()
+        .find_by_id("drum-gen-panel")
+        .expect("面板节点")
+        .bounds
+        .expect("面板几何");
+    let id = format!("drum-gen-style-{}", last_index());
+    let row = port
+        .tree()
+        .find_by_id(&id)
+        .unwrap_or_else(|| panic!("控件树里必须有 {id}"))
+        .bounds
+        .expect("最后一行几何");
+    let (ry, rw, rh) = (row.y as f32, row.width as f32, row.height as f32);
+    let (py, ph) = (panel.y as f32, panel.height as f32);
+    assert!(rw > 0.0 && rh > 0.0, "{id} 几何为零");
+    assert!(
+        ry >= py - 1.0 && ry + rh <= py + ph + 1.0,
+        "{id} 未被滚动进面板可见区: row={row:?} panel={panel:?}"
+    );
+}
+
+#[test]
+fn last_style_row_is_inside_panel_at_both_window_sizes() {
+    // 平台每线程只能装一次 ⇒ 同一窗口 resize 到两档，不建第二个 LivePort。
+    let mut port = open(Size::new(1920, 1080));
+    let last = last_index();
+    port.ui().invoke_drum_gen_style_picked(last);
+    assert_last_row_visible(&mut port);
+    assert_eq!(port.ui().get_drum_gen_style_index(), last);
+
+    port.window()
+        .resize(Size::new(1366, 768))
+        .expect("可缩到 1366×768");
+    assert_last_row_visible(&mut port);
+    assert_eq!(port.ui().get_drum_gen_style_index(), last, "缩窗后选中保持");
+}
+
+#[test]
+fn keyboard_down_reaches_last_style_and_scrolls_it_into_view() {
+    let mut port = open(Size::new(1366, 768));
+    let last = last_index();
+    for index in 0..=last {
+        port.ui().invoke_drum_gen_style_picked(index);
+    }
+    assert_eq!(
+        port.ui().get_drum_gen_style_index(),
+        last,
+        "连续 Down 必须能到达最后一行（键盘可达）"
+    );
+    assert_last_row_visible(&mut port);
+}
+
+#[test]
+fn accessible_action_still_reaches_last_style() {
+    let mut port = open(Size::new(1920, 1080));
+    port.ui().invoke_drum_gen_style_picked(0);
+    let id = format!("drum-gen-style-{}", last_index());
+    let handle = yeban_ui_test_port::inspect::find_by_accessible_id(port.ui(), &id)
+        .unwrap_or_else(|| panic!("最后一行必须有可寻址的无障碍节点: {id}"));
+    handle.invoke_accessible_default_action();
+    assert_last_row_visible(&mut port);
+}

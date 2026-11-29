@@ -50,6 +50,12 @@ export component DrumGenDialog inherits Rectangle {
     callback apply();
     callback close();
 
+    // T-FIX-1140：两列铺开全部出厂风格（⛔ 不删、不改成联网入口），
+    // 固定面板内一眼可见、无需滚动；键盘/无障碍/点击共用这一入口。
+    function pick-style(i: int) {
+        root.style-picked(i);
+    }
+
     background: Tokens.mask-black.with-alpha(0.65);
     clip: true;
 
@@ -88,10 +94,10 @@ export component DrumGenDialog inherits Rectangle {
                 root.close();
                 accept
             } else if (event.text == Key.UpArrow) {
-                root.style-picked(max(0, root.style-index - 1));
+                root.pick-style(max(0, root.style-index - 1));
                 accept
             } else if (event.text == Key.DownArrow) {
-                root.style-picked(min(root.rows.length - 1, root.style-index + 1));
+                root.pick-style(min(root.rows.length - 1, root.style-index + 1));
                 accept
             } else {
                 reject
@@ -183,9 +189,11 @@ export component DrumGenDialog inherits Rectangle {
             }
 
             for row in root.rows : Rectangle {
-                x: Tokens.space-6;
-                y: 72px + row.style-index * 40px;
-                width: 240px;
+                // 两列：每列 (rows.length+1)/2 行，14 行时每列 7 行 × 40px，
+                // 底沿 72 + 6*40 + 36 = 348px < 面板 520px。
+                x: Tokens.space-6 + (row.style-index / ((root.rows.length + 1) / 2)) * 120px;
+                y: 72px + (Math.mod(row.style-index, (root.rows.length + 1) / 2)) * 40px;
+                width: 112px;
                 height: 36px;
                 background: row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void;
                 border-radius: Tokens.radius-md;
@@ -194,7 +202,7 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "drum-gen-style-" + row.style-index;
                 accessible-label: row.label;
-                accessible-action-default => { root.style-picked(row.style-index); }
+                accessible-action-default => { root.pick-style(row.style-index); }
 
                 UiText {
                     x: Tokens.space-3;
@@ -222,7 +230,7 @@ export component DrumGenDialog inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.style-picked(row.style-index); }
+                    clicked => { root.pick-style(row.style-index); }
                 }
             }
 
