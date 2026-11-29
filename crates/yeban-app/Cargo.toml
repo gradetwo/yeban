@@ -471,6 +471,10 @@ windows-sys = { workspace = true, features = [
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
+    # T-FIX-1120：GetSaveFileNameW / OPENFILENAMEW / OFN_NOVALIDATE，
+    # 用于把「完整路径」原样交回 `save_path` 解析（旧 rfd 公共对话框会在
+    # 文件名框里把 `C:/...` 当非法文件名，先弹「文件名无效」）。
+    "Win32_UI_Controls_Dialogs",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

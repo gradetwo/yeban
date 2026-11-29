@@ -124,7 +124,12 @@ pub mod export_wav;
 // ⭐ **原生文件对话框的唯一能力面**（任务单 `#86` 乙）：`FilePicker` trait ＋ `rfd` 实现。
 // 判据靠替换它来测"对话框被调用了 / 选了路径 ⇒ 模型被提交"。
 pub mod file_picker;
+// T-FIX-1120：Windows 保存对话框的「完整路径」解析与校验（纯函数，跨平台可测）。
+pub mod save_path;
+// T-FIX-1120：Windows 保存对话框（只在 Windows 编译；其它平台仍走 `rfd`）。
 pub mod headless_idle;
+#[cfg(windows)]
+mod win_save_dialog;
 // 帮助系统（line/onboarding-help）：状态存储 / 手册 / 课程判定 / 宿主应用层。
 pub mod help;
 pub mod help_state;

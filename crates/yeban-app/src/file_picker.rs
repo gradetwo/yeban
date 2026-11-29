@@ -180,7 +180,17 @@ impl FilePicker for NativeFilePicker {
     }
 
     fn choose_save(&self, request: &PickerRequest) -> Option<PathBuf> {
-        build(request).save_file()
+        #[cfg(windows)]
+        {
+            // T-FIX-1120：Windows 原生公共对话框会把「完整路径」当文件名并在
+            // 点保存时弹「文件名无效」。产品腿改由 Win32 保存对话框 +
+            // `save_path` 解析承接；其它平台仍用 `rfd`。
+            crate::win_save_dialog::choose_save(request)
+        }
+        #[cfg(not(windows))]
+        {
+            build(request).save_file()
+        }
     }
 }
 
