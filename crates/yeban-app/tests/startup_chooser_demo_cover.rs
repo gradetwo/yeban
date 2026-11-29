@@ -504,15 +504,15 @@ fn demo_cover_live_window_screenshot() {
             .find_by_id("startup-chooser-list")
             .expect("控件树里必须有列表区 startup-chooser-list");
         let list_bounds = list_node.bounds.expect("列表区必须有几何包围盒");
-        live.window()
-            .dispatch(slint::platform::WindowEvent::PointerScrolled {
-                position: slint::LogicalPosition::new(
-                    (list_bounds.x + list_bounds.width as i32 / 2) as f32,
-                    (list_bounds.y + list_bounds.height as i32 / 2) as f32,
-                ),
-                delta_x: 0.0,
-                delta_y: -400.0,
-            });
+        // T-FIX-1512：走端口公开滚轮 API（含闸门），不再绕过端口直接 window().dispatch。
+        yeban_ui_test_port::UiTestPort::dispatch_wheel(
+            &live,
+            (list_bounds.x + list_bounds.width as i32 / 2) as f64,
+            (list_bounds.y + list_bounds.height as i32 / 2) as f64,
+            0.0,
+            -400.0,
+        )
+        .expect("Interactive 端口必须放行滚轮");
     }
     live.window().request_redraw();
     let frame = live.window().capture().expect("滚动后抓帧");
@@ -564,15 +564,15 @@ fn demo_cover_live_window_screenshot() {
                 .find_by_id("startup-row-2")
                 .expect("控件树里必须有第三张卡 startup-row-2");
             let card_bounds = card_node.bounds.expect("第三张卡必须有几何包围盒");
-            live.window()
-                .dispatch(slint::platform::WindowEvent::PointerScrolled {
-                    position: slint::LogicalPosition::new(
-                        (card_bounds.x + card_bounds.width as i32 / 2) as f32,
-                        (card_bounds.y + card_bounds.height as i32 / 2) as f32,
-                    ),
-                    delta_x: 0.0,
-                    delta_y: -400.0,
-                });
+            // T-FIX-1512：走端口公开滚轮 API（含闸门），不再绕过端口直接 window().dispatch。
+            yeban_ui_test_port::UiTestPort::dispatch_wheel(
+                &live,
+                (card_bounds.x + card_bounds.width as i32 / 2) as f64,
+                (card_bounds.y + card_bounds.height as i32 / 2) as f64,
+                0.0,
+                -400.0,
+            )
+            .expect("Interactive 端口必须放行滚轮");
         }
         let tree = live.refresh_tree(None).expect("展开后重抓控件树");
         let panel = tree

@@ -10,7 +10,7 @@
 
 use std::rc::Rc;
 
-use slint::{LogicalPosition, Model, platform::WindowEvent};
+use slint::{LogicalPosition, Model};
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
@@ -171,33 +171,24 @@ fn arrangement_supports_vertical_and_horizontal_trackpad_two_finger_scroll() {
 
     // 1. 无修饰 macOS 双指左右滑动（delta_x != 0, shift = false）在时间轴与轨道头区域均生效
     assert_eq!(live.ui().get_roll_scroll_x(), 0.0);
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: lane_pt,
-        delta_x: -96.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(lane_pt.x as f64, lane_pt.y as f64, -96.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!(
         (live.ui().get_roll_scroll_x() - 96.0).abs() < 0.5,
         "无修饰双指右滑 delta_x=-96 应推进 roll_scroll_x 至 96，实际={}",
         live.ui().get_roll_scroll_x()
     );
 
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: header_pt,
-        delta_x: 48.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(header_pt.x as f64, header_pt.y as f64, 48.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!(
         (live.ui().get_roll_scroll_x() - 48.0).abs() < 0.5,
         "轨道头区域双指左滑 delta_x=+48 应回退 roll_scroll_x 至 48，实际={}",
         live.ui().get_roll_scroll_x()
     );
 
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: lane_pt,
-        delta_x: 200.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(lane_pt.x as f64, lane_pt.y as f64, 200.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(live.ui().get_roll_scroll_x(), 0.0, "向左滑动必须夹紧在 0");
 
     // 2. 纯纵向滚轮 / 双指上下滑动使轨道行内容区域发生像素位移（上移显示下方轨道），而底坞不变
@@ -209,11 +200,8 @@ fn arrangement_supports_vertical_and_horizontal_trackpad_two_finger_scroll() {
         .unwrap()
         .y;
     let frame_before = live.window().capture().expect("纵向滚动前抓帧");
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: header_pt,
-        delta_x: 0.0,
-        delta_y: -160.0,
-    });
+    live.dispatch_wheel(header_pt.x as f64, header_pt.y as f64, 0.0, -160.0)
+        .expect("Interactive 端口必须放行滚轮");
     let frame_after_v = live.window().capture().expect("纵向滚动后抓帧");
     let mut vertical_diffs = 0_usize;
     let scan_y0 = (arr_bounds.y + 72).max(0) as u32;
@@ -242,11 +230,8 @@ fn arrangement_supports_vertical_and_horizontal_trackpad_two_finger_scroll() {
     assert_eq!(rail_before, rail_after, "轨道内部滚动不得挤动下坞位置");
 
     // 3. 对角线双指手势（delta_x 与 delta_y 同非零）：同时推进横向与纵向
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: lane_pt,
-        delta_x: -60.0,
-        delta_y: -120.0,
-    });
+    live.dispatch_wheel(lane_pt.x as f64, lane_pt.y as f64, -60.0, -120.0)
+        .expect("Interactive 端口必须放行滚轮");
     let frame_after_diag = live.window().capture().expect("对角滑动后抓帧");
     assert!(
         (live.ui().get_roll_scroll_x() - 60.0).abs() < 0.5,
@@ -271,11 +256,8 @@ fn arrangement_supports_vertical_and_horizontal_trackpad_two_finger_scroll() {
     live.refresh_tree(None).expect("展开和弦轨后刷新树");
     let chord_pt = LogicalPosition::new(arr_bounds.x as f32 + 300.0, arr_bounds.y as f32 + 36.0);
     let scroll_before_chord = live.ui().get_roll_scroll_x();
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: chord_pt,
-        delta_x: -40.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(chord_pt.x as f64, chord_pt.y as f64, -40.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!(
         (live.ui().get_roll_scroll_x() - (scroll_before_chord + 40.0)).abs() < 0.5,
         "在和弦参考轨与顶栏控件上双指左右滑动必须推进 roll_scroll_x"

@@ -30,7 +30,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::LogicalPosition;
-use slint::platform::{Key, WindowEvent};
+use slint::platform::Key;
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::input::InputContext;
@@ -319,11 +319,10 @@ impl Rig {
         if alt {
             self.port.window().key_press(Key::Alt);
         }
-        self.port.window().dispatch(WindowEvent::PointerScrolled {
-            position: point,
-            delta_x: 0.0,
-            delta_y,
-        });
+        // T-FIX-1512：走端口公开滚轮 API（含闸门），不再绕过端口直接 window().dispatch。
+        self.port
+            .dispatch_wheel(point.x as f64, point.y as f64, 0.0, delta_y as f64)
+            .expect("Interactive 端口必须放行滚轮");
         if alt {
             self.port.window().key_release(Key::Alt);
         }

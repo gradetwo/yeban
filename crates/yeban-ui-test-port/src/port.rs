@@ -109,15 +109,23 @@ pub enum Operation {
     /// 它与 [`Self::DispatchKey`] **同一层级**（改的是同一件事：往活窗口送一次按键），
     /// 因此生产模式下的硬禁、`ui:inject` 的 scope 都自动跟着走同一套。
     DispatchKeyChord,
+    /// 注入一次**滚轮**（`Interactive`）—— 上游 `WindowEvent::PointerScrolled`。
+    ///
+    /// 与 [`Self::DispatchPointer`] **同一层级**：它同样是往活窗口送一次指针事件，
+    /// 只是 payload 换成 (delta_x, delta_y)。存在的原因是判据过去各自直接
+    /// `window().dispatch(PointerScrolled)`，绕过端口的 Permission/Operation 闸门，
+    /// 且 delta 符号约定每处自写（T-FIX-1512）。公开 API 收口坐标与符号口径。
+    DispatchWheel,
 }
 
 impl Operation {
     /// 全部操作，供"三级 × 全部操作"的穷举判据使用。
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::ReadTree,
         Self::ReadProperty,
         Self::CaptureScreenshot,
         Self::DispatchPointer,
+        Self::DispatchWheel,
         Self::DispatchKey,
         Self::SetTrackHeight,
         Self::DispatchKeyChord,
@@ -133,6 +141,7 @@ impl Operation {
         match self {
             Self::ReadTree | Self::ReadProperty | Self::CaptureScreenshot => Permission::ReadOnly,
             Self::DispatchPointer
+            | Self::DispatchWheel
             | Self::DispatchKey
             | Self::SetTrackHeight
             | Self::DispatchKeyChord => Permission::Interactive,
@@ -150,6 +159,7 @@ impl Operation {
             Self::ReadProperty => "read_property",
             Self::CaptureScreenshot => "capture_screenshot",
             Self::DispatchPointer => "dispatch_pointer",
+            Self::DispatchWheel => "dispatch_wheel",
             Self::DispatchKey => "dispatch_key",
             Self::SetTrackHeight => "set_track_height",
             Self::DispatchKeyChord => "dispatch_key_chord",
@@ -655,6 +665,27 @@ pub trait UiTestPort {
     /// `button` 会假称"取消与哪个键有关"，而它无关（仓库口径：⛔ 不静默忽略实参）。
     fn dispatch_pointer_cancel_impl(&mut self) -> Result<(), PortError>;
 
+    /// 注入一次滚轮（`Interactive`）。坐标为窗口逻辑坐标（`dispatch_pointer_move` 同口径），
+    /// `delta_x` / `delta_y` 直接透传给上游 `WindowEvent::PointerScrolled` —— **不取反**，
+    /// 符号约定在公开 API 一处定死（T-FIX-1512）。
+    ///
+    /// 默认实现如实报"没有载体"（`PortError::Rejected` ⇒ `-32005 NOT_IMPLEMENTED`，
+    /// D25：不发明新错误码）—— ⛔ 绝不静默成功。真实载体是 `LivePort`（见 `render.rs`）。
+    fn dispatch_wheel_impl(
+        &self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    ) -> Result<(), PortError> {
+        let _ = (x, y, delta_x, delta_y);
+        Err(PortError::Rejected {
+            message: "这个执行面没有滚轮注入的载体（`UiTestPort::dispatch_wheel_impl` \
+                      用的是默认实现）"
+                .to_owned(),
+        })
+    }
+
     /// 注入键盘按下（`Interactive`）。
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError>;
 
@@ -780,6 +811,17 @@ pub trait UiTestPort {
     fn dispatch_pointer_cancel(&mut self) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchPointer)?;
         self.dispatch_pointer_cancel_impl()
+    }
+
+    /// 注入一次滚轮（`WindowEvent::PointerScrolled`，`Interactive`）。
+    ///
+    /// 闸门与 [`Self::dispatch_pointer_down`] **同级**（`Operation::DispatchWheel` /
+    /// `Interactive`）：先判权限，再落到实现 —— ⛔ 不是"滚轮可以少判一层"的旁路。
+    /// 坐标是窗口逻辑坐标（与 [`Self::dispatch_pointer_move`] 同口径）；`delta_x` /
+    /// `delta_y` 原样透传，**不取反**（上游 Flickable 自己处理符号，判据按其口径写）。
+    fn dispatch_wheel(&self, x: f64, y: f64, delta_x: f64, delta_y: f64) -> Result<(), PortError> {
+        self.authorize_here(Operation::DispatchWheel)?;
+        self.dispatch_wheel_impl(x, y, delta_x, delta_y)
     }
 
     /// 注入键盘按下。`[UI-TEST-002]` §12.4 的 `dispatch_key_press(key_code)`。
@@ -952,6 +994,7 @@ mod tests {
             (Operation::ReadProperty, Permission::ReadOnly),
             (Operation::CaptureScreenshot, Permission::ReadOnly),
             (Operation::DispatchPointer, Permission::Interactive),
+            (Operation::DispatchWheel, Permission::Interactive),
             (Operation::DispatchKey, Permission::Interactive),
             (Operation::SetTrackHeight, Permission::Interactive),
             // `ui/dispatch_key_chord`（`ADR-0064`）与 `dispatch_key` 同一把闸门 ——
@@ -1303,6 +1346,128 @@ mod tests {
         assert!(
             matches!(error, PortError::Rejected { .. }),
             "默认实现应如实拒绝, 实得 {error:?}"
+        );
+    }
+
+    /// 覆写 `dispatch_wheel_impl` 的执行面：把 (坐标, delta) 如实记进 `calls` 的并行表。
+    struct WheelPort {
+        permission: Permission,
+        wheel: std::cell::RefCell<Vec<(f64, f64, f64, f64)>>,
+    }
+
+    impl WheelPort {
+        fn with(permission: Permission) -> Self {
+            Self {
+                permission,
+                wheel: std::cell::RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl UiTestPort for WheelPort {
+        fn permission(&self) -> Permission {
+            self.permission
+        }
+        fn tree(&self) -> &ControlTree {
+            // wheel 判据不读树，给一个空树占位。
+            static EMPTY: std::sync::OnceLock<ControlTree> = std::sync::OnceLock::new();
+            EMPTY.get_or_init(ControlTree::new)
+        }
+        fn capture_png(&self) -> Result<Vec<u8>, PortError> {
+            Ok(Vec::new())
+        }
+        fn read_property(&self, _element_id: &str, _name: &str) -> Result<String, PortError> {
+            Ok(String::new())
+        }
+        fn dispatch_pointer_down_impl(
+            &mut self,
+            _element_id: &str,
+            _x_offset: f64,
+            _y_offset: f64,
+            _button: PointerButton,
+        ) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn dispatch_pointer_move_impl(&mut self, _x: f64, _y: f64) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn dispatch_pointer_up_impl(&mut self, _button: PointerButton) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn dispatch_pointer_cancel_impl(&mut self) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn dispatch_wheel_impl(
+            &self,
+            x: f64,
+            y: f64,
+            delta_x: f64,
+            delta_y: f64,
+        ) -> Result<(), PortError> {
+            self.wheel.borrow_mut().push((x, y, delta_x, delta_y));
+            Ok(())
+        }
+        fn dispatch_key_press_impl(&mut self, _key: KeyCode) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn switch_main_view_impl(&mut self, _view: &str) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn force_save_impl(&mut self) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn reload_engine_impl(&mut self) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn set_track_height_impl(
+            &mut self,
+            _element_id: &str,
+            _height_px: u32,
+        ) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn open_project_impl(&mut self, _path: &str, _save_first: bool) -> Result<(), PortError> {
+            Ok(())
+        }
+    }
+
+    /// T-FIX-1512 判据①：滚轮走自己的 `Interactive` 闸门；非 Interactive 一律拒绝且
+    /// 到不了实现。授权后 delta 原样透传（不取反、不改序）。
+    #[test]
+    fn wheel_injection_uses_its_own_interactive_gate_and_passes_delta_through() {
+        // 红对照：ReadOnly 节点调滚轮 ⇒ 与指针同一层拒绝，operation 名如实为 dispatch_wheel。
+        let denied = WheelPort::with(Permission::ReadOnly);
+        assert_eq!(
+            denied.dispatch_wheel(10.0, 20.0, -3.0, 84.0),
+            Err(PortError::PermissionDenied {
+                operation: Operation::DispatchWheel,
+                required: Permission::Interactive,
+                actual: Permission::ReadOnly,
+            })
+        );
+        assert!(denied.wheel.borrow().is_empty(), "被拒的滚轮绝不许到达实现");
+
+        // 绿：`Interactive` 送达，坐标与 delta 逐字透传（含符号）。
+        let ok = WheelPort::with(Permission::Interactive);
+        ok.dispatch_wheel(10.5, 20.5, -84.0, 96.0)
+            .expect("Interactive 必须放行");
+        assert_eq!(
+            *ok.wheel.borrow(),
+            vec![(10.5, 20.5, -84.0, 96.0)],
+            "滚轮参数必须逐字透传，不取反、不换序"
+        );
+    }
+
+    /// T-FIX-1512 判据②（红对照）：没有实现载体的执行面如实 `Rejected`，绝不静默成功。
+    #[test]
+    fn wheel_default_impl_is_rejected_not_silent_success() {
+        let no_carrier = FakePort::with(Permission::Interactive);
+        let error = no_carrier
+            .dispatch_wheel(0.0, 0.0, 0.0, 1.0)
+            .expect_err("默认实现必须拒绝");
+        assert!(
+            matches!(error, PortError::Rejected { .. }),
+            "未实现的滚轮入口必须如实拒绝, 实得 {error:?}"
         );
     }
 }

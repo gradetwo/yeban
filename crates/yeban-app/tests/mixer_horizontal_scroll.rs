@@ -51,7 +51,6 @@
 
 #![allow(unused)]
 use slint::LogicalPosition;
-use slint::platform::WindowEvent;
 use yeban_app::bridge::{ViewState, demo_project};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
@@ -236,12 +235,16 @@ impl Rig {
     /// 上游 `PointerScrolled` 走 `TouchPhase::Cancelled` ⇒ `content-x` 是**直接 set**、
     /// 无动画 ⇒ 下一次抓树就能读到新几何（不需要等帧）。
     fn dispatch_wheel(&mut self, delta_x: i32, delta_y: i32) {
-        self.port.window().dispatch(WindowEvent::PointerScrolled {
-            position: self.wheel_point,
-            // ⚠ `as f32`：i32→f32 有损 ⇒ 标准库不给 `From<i32> for f32`；像素级 delta 无关判据。
-            delta_x: delta_x as f32,
-            delta_y: delta_y as f32,
-        });
+        // T-FIX-1512：走端口公开滚轮 API（含闸门），不再绕过端口直接 window().dispatch。
+        self.port
+            .dispatch_wheel(
+                self.wheel_point.x as f64,
+                self.wheel_point.y as f64,
+                // ⚠ `as f32`→`as f64`：i32→f32 有损 ⇒ 标准库不给 `From<i32> for f32`；像素级 delta 无关判据。
+                delta_x as f32 as f64,
+                delta_y as f32 as f64,
+            )
+            .expect("Interactive 端口必须放行滚轮");
         self.port.refresh_tree(None).expect("滚动后重抓控件树");
     }
 }

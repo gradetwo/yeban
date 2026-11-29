@@ -599,6 +599,25 @@ impl<T: ComponentHandle> UiTestPort for LivePort<T> {
         Ok(())
     }
 
+    fn dispatch_wheel_impl(
+        &self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    ) -> Result<(), PortError> {
+        // 与 pointer_move 同一口径：窗口逻辑坐标；delta 原样透传（不取反）。
+        // 滚轮不推进 `self.pointer`（它与 `up` 无关），故本实现签名是 `&self` ——
+        // 判据可在持有 `ui = live.ui()` 不可变借用时注入滚轮（T-FIX-1512）。
+        let position = LogicalPosition::new(x as f32, y as f32);
+        self.window.dispatch(WindowEvent::PointerScrolled {
+            position,
+            delta_x: delta_x as f32,
+            delta_y: delta_y as f32,
+        });
+        Ok(())
+    }
+
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
         match key {
             KeyCode::Tab => self.window.key_press(Key::Tab),

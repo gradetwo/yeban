@@ -1352,6 +1352,16 @@ impl UiTestPort for LiveAdminSurface {
         self.inner.dispatch_pointer_cancel_impl()
     }
 
+    fn dispatch_wheel_impl(
+        &self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+    ) -> Result<(), PortError> {
+        self.inner.dispatch_wheel_impl(x, y, delta_x, delta_y)
+    }
+
     fn dispatch_key_press_impl(
         &mut self,
         key: yeban_ui_test_port::port::KeyCode,

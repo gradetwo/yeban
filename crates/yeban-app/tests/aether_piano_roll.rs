@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::{LogicalPosition, Model, platform::WindowEvent};
+use slint::{LogicalPosition, Model};
 use yeban_app::bridge::{
     NOTE_INSET_X_PX, NOTE_INSET_Y_PX, PITCH_LANE_HEIGHT_PX, ROLL_HEADER_HEIGHT_PX,
     ROLL_KEY_COLUMN_WIDTH_PX, ViewState,
@@ -393,11 +393,8 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
     assert_eq!(ui.get_roll_scroll_x(), 0.0);
 
     // 1. 双指左右滑动（delta_x != 0，无修饰）平滑滚动时间轴
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: -84.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, -84.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!(
         (ui.get_roll_scroll_x() - 84.0).abs() < 0.5,
         "双指右滑 delta_x=-84 应滚动 roll_scroll_x 至 84，实际={}",
@@ -415,11 +412,8 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
         "滚动后目标音符绘制 x 必须左移 84px: before={target_note_x_before}, after={target_note_x_after}"
     );
 
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: key_col_pt,
-        delta_x: 40.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(key_col_pt.x as f64, key_col_pt.y as f64, 40.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!(
         (ui.get_roll_scroll_x() - 44.0).abs() < 0.5,
         "琴键列区域向左滑动 delta_x=+40 应回退至 44，实际={}",
@@ -427,11 +421,8 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
     );
 
     // 2. 双指上下滑动（delta_y != 0，无修饰）纵向移动音高视口并同步重投影 note_ys
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: 0.0,
-        delta_y: -28.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -28.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(
         ui.get_roll_base_pitch(),
         56,
@@ -446,35 +437,23 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
     }
 
     // 3. 精细触控板连续微小增量累积跨过 14px 时触发 1 半音步进
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: 0.0,
-        delta_y: -6.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -6.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(ui.get_roll_base_pitch(), 56);
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: 0.0,
-        delta_y: -10.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -10.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(ui.get_roll_base_pitch(), 55);
 
     // 4. 对角线双指手势同时推进横向与纵向
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: -20.0,
-        delta_y: 28.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, -20.0, 28.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!((ui.get_roll_scroll_x() - 64.0).abs() < 0.5);
     assert_eq!(ui.get_roll_base_pitch(), 57);
 
     // 5. 覆盖全 MIDI 0..=127 音域（base_pitch 夹紧在 0..=112）
     for _ in 0..10 {
-        live.window().dispatch(WindowEvent::PointerScrolled {
-            position: grid_pt,
-            delta_x: 0.0,
-            delta_y: -140.0,
-        });
+        live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -140.0)
+            .expect("Interactive 端口必须放行滚轮");
     }
     assert_eq!(ui.get_roll_base_pitch(), 0);
     assert_eq!(
@@ -483,11 +462,8 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
     );
 
     for _ in 0..20 {
-        live.window().dispatch(WindowEvent::PointerScrolled {
-            position: grid_pt,
-            delta_x: 0.0,
-            delta_y: 140.0,
-        });
+        live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, 140.0)
+            .expect("Interactive 端口必须放行滚轮");
     }
     assert_eq!(ui.get_roll_base_pitch(), 112);
     assert_eq!(
@@ -748,22 +724,16 @@ fn piano_roll_preserves_pitch_bounds_and_octave_direction_across_horizontal_scro
     // 1. Scroll down 12 semitones from the framed start base 58 (⭐ 作用域取景，
     // 2026-11-23：filled_project 音区 60–72 ⇒ 开局基音 58，不再是旧默认 60)
     // to base_pitch = 46 (Bb2..Db4)
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: 0.0,
-        delta_y: -168.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -168.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(live.ui().get_roll_base_pitch(), 46);
     assert_eq!(live.ui().get_roll_min_pitch(), 46);
     assert_eq!(live.ui().get_roll_max_pitch(), 61);
     let frame_before_hscroll = live.window().capture().expect("横向滚动前抓帧");
 
     // 2. Subsequent horizontal wheel/trackpad scroll and note creation must keep roll_min_pitch / roll_max_pitch intact
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: -60.0,
-        delta_y: 0.0,
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, -60.0, 0.0)
+        .expect("Interactive 端口必须放行滚轮");
     assert!((live.ui().get_roll_scroll_x() - 60.0).abs() < 0.5);
     assert_eq!(live.ui().get_roll_min_pitch(), 46);
     assert_eq!(live.ui().get_roll_max_pitch(), 61);
@@ -793,11 +763,8 @@ fn piano_roll_preserves_pitch_bounds_and_octave_direction_across_horizontal_scro
     assert_eq!(live.ui().get_roll_max_pitch(), 61);
 
     // 3. Scroll down below 24 (base_pitch = 8), then press 八- (must NOT jump up to 24) and 八+ (clean +12 -> 20)
-    live.window().dispatch(WindowEvent::PointerScrolled {
-        position: grid_pt,
-        delta_x: 0.0,
-        delta_y: -(38.0 * 14.0),
-    });
+    live.dispatch_wheel(grid_pt.x as f64, grid_pt.y as f64, 0.0, -(38.0 * 14.0))
+        .expect("Interactive 端口必须放行滚轮");
     assert_eq!(live.ui().get_roll_base_pitch(), 8);
     live.ui().invoke_piano_roll_octave_shift(-12);
     assert_eq!(

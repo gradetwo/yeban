@@ -48,7 +48,6 @@
 
 #![allow(unused)]
 use slint::LogicalPosition;
-use slint::platform::WindowEvent;
 use yeban_app::bridge::{ViewState, demo_project};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
@@ -210,12 +209,17 @@ impl Rig {
     }
 
     fn dispatch_wheel(&mut self, delta_y: i32) {
-        self.port.window().dispatch(WindowEvent::PointerScrolled {
-            position: self.wheel_point,
-            delta_x: 0.0,
-            // ⚠ `as f32`：i32→f32 有损 ⇒ 标准库不给 `From<i32> for f32`；像素级 delta 无关判据。
-            delta_y: delta_y as f32,
-        });
+        // T-FIX-1512：走端口公开滚轮 API（含 Permission/Operation 闸门），不再绕过端口
+        // 直接 window().dispatch；delta 符号口径由公开 API 一处定死。
+        self.port
+            .dispatch_wheel(
+                self.wheel_point.x as f64,
+                self.wheel_point.y as f64,
+                0.0,
+                // ⚠ `as f32`→`as f64`：i32→f32 有损 ⇒ 标准库不给 `From<i32> for f32`；像素级 delta 无关判据。
+                delta_y as f32 as f64,
+            )
+            .expect("Interactive 端口必须放行滚轮");
         self.port.refresh_tree(None).expect("滚动后重抓控件树");
     }
 }
