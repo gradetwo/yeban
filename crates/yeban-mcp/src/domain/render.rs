@@ -2574,6 +2574,10 @@ pub struct SamplerReport {
     pub unreadable_unsupported: usize,
     /// ⭐ 第五份报告 A-2：读失败里**其余读不动**的路径数（单位：条）。
     pub unreadable_other: usize,
+    /// ⭐ T-FIX-1137：**沙箱拒绝**的样本路径（升序去重）：`sample=` 原样字符串。
+    pub escaped_sample_paths: Vec<String>,
+    /// ⭐ T-FIX-1137：读失败里**沙箱拒绝**的路径数（单位：条）。
+    pub unreadable_escape: usize,
     /// ⭐ 本次装载用的**样本读取预算**（`null` 字段 ＝ 不限）。
     ///
     /// 为什么与读数一起报：`sampleReadsTruncated` / `silentRegionCount` 都是**相对某条
@@ -2599,7 +2603,7 @@ impl SamplerReport {
     /// ⭐ 与 app 的 `--export-wav` **同形**的 `sfz(...)` 读数行（`#221` 判据 3/4 直接比它）。
     ///
     /// 形态逐字照 `yeban-app` 的 `render_core::sfz_decode_label`：
-    /// `sfz(tracks=1 regions=R samples=S silent=N missing=[…] not_loaded=[…] unreadable(not_found=A,unsupported=B,other=C))`。
+    /// `sfz(tracks=1 regions=R samples=S silent=N missing=[…] not_loaded=[…] escaped=[…] unreadable(not_found=A,unsupported=B,other=C,escape=D))`。
     ///
     /// ⭐ 第五份报告 A-2 的口径拆分（修前 `missing` 混装三件事、`unreadable`
     /// 三档恒 0）：
@@ -2620,16 +2624,22 @@ impl SamplerReport {
             .iter()
             .map(String::as_str)
             .collect();
+        let escaped: Vec<&str> = self
+            .escaped_sample_paths
+            .iter()
+            .map(String::as_str)
+            .collect();
         format!(
             "sfz(tracks=1 regions={} samples={} silent={} missing={missing:?} \
-             not_loaded={not_loaded:?} \
-             unreadable(not_found={},unsupported={},other={}))",
+             not_loaded={not_loaded:?} escaped={escaped:?} \
+             unreadable(not_found={},unsupported={},other={},escape={}))",
             self.regions,
             self.decoded_samples,
             self.silent_regions,
             self.missing_sample_paths.len(),
             self.unreadable_unsupported,
             self.unreadable_other,
+            self.unreadable_escape,
         )
     }
 
@@ -6947,6 +6957,8 @@ fn build_source(
                 not_loaded_sample_paths: armed.load.not_loaded_sample_paths(),
                 unreadable_unsupported: armed.load.unreadable_counts().0,
                 unreadable_other: armed.load.unreadable_counts().1,
+                escaped_sample_paths: armed.load.escaped_sample_paths(),
+                unreadable_escape: armed.load.unreadable_escape_count(),
                 voice_steals: 0,
                 cc_gate_census: armed.load.cc_census.clone(),
             })

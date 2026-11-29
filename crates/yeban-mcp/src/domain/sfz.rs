@@ -569,6 +569,8 @@ pub enum SampleDisposition {
     Unsupported,
     /// 文件在、格式也认得，但**读不动**（内容损坏、超单文件字节门等）。
     Other,
+    /// **沙箱拒绝**：`sample=` 路径逃逸 SFZ 根目录，读盘之前已被拦下。
+    Escape,
 }
 
 impl SampleDisposition {
@@ -577,7 +579,7 @@ impl SampleDisposition {
     fn rank(self) -> u8 {
         match self {
             Self::Loaded => 3,
-            Self::NotFound | Self::Unsupported | Self::Other => 2,
+            Self::NotFound | Self::Unsupported | Self::Other | Self::Escape => 2,
             Self::NotLoaded => 1,
         }
     }
@@ -1494,6 +1496,22 @@ impl SfzLoad {
     #[must_use]
     pub fn not_loaded_sample_paths(&self) -> Vec<String> {
         self.paths_with_disposition(SampleDisposition::NotLoaded)
+    }
+
+    /// ⭐ T-FIX-1137：处置 = [`SampleDisposition::Escape`] 的样本路径
+    /// （升序，去重）：`sample=` 原样字符串，沙箱拒绝 ⛔ 不再只落 `other`。
+    #[must_use]
+    pub fn escaped_sample_paths(&self) -> Vec<String> {
+        self.paths_with_disposition(SampleDisposition::Escape)
+    }
+
+    /// ⭐ T-FIX-1137：读失败里**沙箱拒绝**的路径数（单位：条）。
+    #[must_use]
+    pub fn unreadable_escape_count(&self) -> usize {
+        self.sample_dispositions
+            .values()
+            .filter(|d| **d == SampleDisposition::Escape)
+            .count()
     }
 
     /// ⭐ 第五份报告 A-2：读失败两档的计数 `(unsupported, other)`（单位：路径条数）。
@@ -2941,7 +2959,7 @@ fn load_with_resolved(
                             record_sample_disposition(
                                 &mut dispositions,
                                 raw_path.clone(),
-                                SampleDisposition::Other,
+                                SampleDisposition::Escape,
                             );
                             if provider_seen.insert(raw_path.clone()) {
                                 provider.push((

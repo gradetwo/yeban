@@ -3153,7 +3153,7 @@ mod tests {
             "notLoadedSamplePaths": [],
             "unreadable": {"notFound": 0, "unsupported": 0, "other": 0},
             "voiceSteals": 0,
-            "label": "sfz(tracks=1 regions=1 samples=1 silent=0 missing=[] not_loaded=[] unreadable(not_found=0,unsupported=0,other=0))"
+            "label": "sfz(tracks=1 regions=1 samples=1 silent=0 missing=[] not_loaded=[] escaped=[] unreadable(not_found=0,unsupported=0,other=0,escape=0))"
         });
         let mut source = json!({
             "node": "01NODE",
