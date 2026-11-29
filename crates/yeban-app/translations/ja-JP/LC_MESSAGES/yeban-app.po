@@ -110,6 +110,9 @@ msgstr "インディゴ"
 msgid "压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB"
 msgstr "コンプレッサー：しきい値 -18.0 dB・レシオ 4:1・GR 0.0 dB"
 
+msgid "压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"
+msgstr "コンプレッサー：しきい値 -12.0 dBFS・レシオ 4:1・GR 0.0 dB"
+
 msgid "平坦响应 (0 dB · 20 Hz – 20 kHz)"
 msgstr "フラットレスポンス（0 dB・20 Hz – 20 kHz）"
 

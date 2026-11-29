@@ -110,6 +110,9 @@ msgstr "인디고"
 msgid "压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB"
 msgstr "컴프레서: 스레시홀드 -18.0 dB · 레이시오 4:1 · GR 0.0 dB"
 
+msgid "压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"
+msgstr "컴프레서: 스레시홀드 -12.0 dBFS · 레이시오 4:1 · GR 0.0 dB"
+
 msgid "平坦响应 (0 dB · 20 Hz – 20 kHz)"
 msgstr "플랫 응답 (0 dB · 20 Hz – 20 kHz)"
 

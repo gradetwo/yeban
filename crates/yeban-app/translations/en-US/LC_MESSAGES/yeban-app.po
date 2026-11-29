@@ -110,6 +110,9 @@ msgstr "Indigo"
 msgid "压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB"
 msgstr "Compressor: Threshold -18.0 dB · Ratio 4:1 · GR 0.0 dB"
 
+msgid "压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"
+msgstr "Compressor: Threshold -12.0 dBFS · Ratio 4:1 · GR 0.0 dB"
+
 msgid "平坦响应 (0 dB · 20 Hz – 20 kHz)"
 msgstr "Flat Response (0 dB · 20 Hz – 20 kHz)"
 
