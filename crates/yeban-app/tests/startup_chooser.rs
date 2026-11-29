@@ -571,6 +571,20 @@ fn startup_chooser_live_window_flow() {
         template_bytes,
         "打开并保存副本之后，模板文件必须一字节不变"
     );
+    // ⭐ T-FIX-1478：模板副本首存是落盘成功 ⇒ 新路径记进最近清单（首位）。
+    //    模板打开本身不记（上面 2 条不变），+1 的是这一存 —— 这正是本单
+    //    要修的行为（保存成功的新路径必须进最近列表），不是回归。
+    let recent_after_copy_save = yeban_app::settings::load().recent_projects;
+    assert_eq!(
+        recent_after_copy_save.len(),
+        3,
+        "模板副本首存成功后最近清单应是副本、工程 B、最近工程三条"
+    );
+    assert_eq!(
+        recent_after_copy_save[0].path,
+        std::fs::canonicalize(&copy_path).expect("副本已落盘"),
+        "副本首存后新路径必须排首位"
+    );
 
     // ---- 4. 新建工程：Details 读数真的落进工程 ---------------------------
     ui.set_startup_chooser_open(true);
@@ -785,7 +799,12 @@ fn startup_chooser_live_window_flow() {
     );
     assert_eq!(
         yeban_app::settings::load().recent_projects.len(),
-        2,
-        "演示打开不得记进最近清单"
+        3,
+        "演示打开不得记进最近清单（3 条 = 模板副本首存记的 copy_path + 工程 B + 最近工程）"
+    );
+    assert_eq!(
+        yeban_app::settings::load().recent_projects[0].path,
+        std::fs::canonicalize(&copy_path).expect("副本已落盘"),
+        "演示打开后首位仍是副本首存记的路径"
     );
 }

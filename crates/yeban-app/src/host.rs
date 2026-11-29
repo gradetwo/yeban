@@ -12446,6 +12446,11 @@ pub fn wire_save_with_engine(
         if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
             // T-FIX-739：正常保存成功 ⇒ 旁挂恢复文件失效并删除（⛔ 让下次启动误报）。
             crate::recovery::note_saved(path);
+            // ⭐ T-FIX-1478：落盘成功 ⇒ 记进「最近打开」（另存为的新路径与普通
+            //    保存的同路径都刷新时间戳、排首位）。只在 `Saved` 臂里做：失败 /
+            //    取消绝不到这里 —— 没有落盘就没有可记的工程。路径取自回执
+            //    （`Saved.path`），与上面引擎目录 / 脏标记同一条真源。
+            crate::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
             let head = live_port.as_ref().and_then(|live| live.display().head);
             crate::dirty_guard::mark_saved(head);
             // ⭐ T-FIX-736：同时记下落盘那一刻的文档指纹。撤销只前移游标、不动分支头，
