@@ -19,7 +19,7 @@ use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_model::{AssetHash, DeviceDefinition, DeviceKind, EntityId, PluginBinding};
 use yeban_plugin_host::ara::{AraClip, AraClipKind, AraPlacement, AraSession};
-use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState};
+use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope};
 
 use crate::save::write_file_atomically;
 
@@ -138,6 +138,8 @@ pub struct ScanReport {
     pub usable: usize,
     /// 失败行数。
     pub failed: usize,
+    /// 扫描覆盖范围（T-FIX-817）：0 行时用它给出“扫了哪里”的响亮提示。
+    pub scope: ScanScope,
 }
 
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
@@ -160,7 +162,7 @@ pub fn scan(extra_paths: &str) -> ScanReport {
 /// 生产入口 [`scan`] 负责合并默认搜索路径与 GUI 的额外目录；单元测试用本函数
 /// 只扫临时目录，避免开发机默认路径下的真插件把行数断言污染成偶发失败。
 fn scan_paths(paths: &[PathBuf]) -> ScanReport {
-    let descriptors = Host::scan(paths);
+    let (descriptors, scope) = Host::scan_with_scope(paths);
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {
@@ -200,6 +202,7 @@ fn scan_paths(paths: &[PathBuf]) -> ScanReport {
         rows,
         usable,
         failed,
+        scope,
     }
 }
 

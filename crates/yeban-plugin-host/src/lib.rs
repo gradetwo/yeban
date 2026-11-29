@@ -50,7 +50,7 @@ pub use ara::{
     AraRestoreOutcome, AraSession, PcmData, inspect_ara_factory,
 };
 pub use error::HostError;
-pub use host::Host;
+pub use host::{Host, ScanScope};
 pub use stub::{STUB_GAIN_ID, STUB_SINE_ID, StubEffect, StubInstrument};
 pub use types::{
     MidiEvent, MidiEventKind, ParamInfo, PluginClass, PluginDescriptor, PluginInstance, PluginKind,

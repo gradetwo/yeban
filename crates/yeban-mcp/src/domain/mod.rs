@@ -7161,7 +7161,8 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
         }
     }
     let mut plugins: Vec<Value> = Vec::new();
-    for descriptor in Host::scan(&paths) {
+    let (descriptors, scan_scope) = Host::scan_with_scope(&paths);
+    for descriptor in descriptors {
         if descriptor.classes.is_empty() {
             plugins.push(serde_json::json!({
                 "path": descriptor.path,
@@ -7196,11 +7197,33 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
         .iter()
         .filter(|row| row["usable"].as_bool().unwrap_or(false))
         .count();
+    let scan_roots: Vec<String> = scan_scope
+        .roots
+        .iter()
+        .map(|root| root.display().to_string())
+        .collect();
+    let existing_roots: Vec<String> = scan_scope
+        .existing_roots
+        .iter()
+        .map(|root| root.display().to_string())
+        .collect();
+    let zero_hint = scan_scope.zero_result_hint();
     Ok(Plan::Query {
         data: serde_json::json!({
             "plugins": plugins,
             "count": plugins.len(),
             "usableCount": usable_count,
+            // T-FIX-817：0 行时不能只回 0/0/0；把扫描根与实际遍历范围
+            // 一起回传（`hint` 只在 0 候选时非 null）。
+            "scanScope": {
+                "roots": scan_roots,
+                "existingRoots": existing_roots,
+                "visitedDirs": scan_scope.visited_dirs,
+                "candidateCount": scan_scope.candidates,
+                "unresolvedBundles": scan_scope.unresolved_bundles,
+                "depthLimited": scan_scope.depth_limited,
+                "hint": zero_hint,
+            },
         }),
     })
 }

@@ -561,6 +561,107 @@ fn scan_lists_usable_plugins_and_isolates_bad_files() {
     assert!(missing.is_empty());
 }
 
+/// T-FIX-817：标准 VST3 根下的厂商子目录（`VST3/Vendor/*.vst3`）默认可见；
+/// 递归可以穿过厂商子目录，但**不得进入 `.vst3` 包内部**再重复发现包内库。
+#[test]
+fn scan_finds_vendor_subdirectory_bundles_without_entering_them() {
+    let dir = test_dir();
+    let plugin = compile_fixture(&dir);
+    let root = dir.join("VST3");
+
+    #[cfg(target_os = "linux")]
+    let bundle_sub = "Contents/x86_64-linux";
+    #[cfg(target_os = "macos")]
+    let bundle_sub = "Contents/MacOS";
+    #[cfg(target_os = "windows")]
+    let bundle_sub = "Contents/x86_64-win";
+
+    let mut expected = Vec::new();
+    // ① 标准一档厂商目录：`VST3/VendorA/Direct.vst3`。
+    // ② 更深一档：`VST3/VendorA/Nested/Deep.vst3` —— 证明是递归而非只多看一层。
+    for (base, name) in [
+        (root.join("VendorA"), "Direct.vst3"),
+        (root.join("VendorA").join("Nested"), "Deep.vst3"),
+    ] {
+        let bundle_dir = base.join(name).join(bundle_sub);
+        std::fs::create_dir_all(&bundle_dir).expect("建厂商子目录包");
+        #[cfg(target_os = "windows")]
+        let bundle_file = bundle_dir.join("plugin.vst3");
+        #[cfg(not(target_os = "windows"))]
+        let bundle_file = bundle_dir.join(format!("fixture_plugin.{DYLIB_EXT}"));
+        std::fs::copy(&plugin, &bundle_file).expect("拷包内文件");
+        // 包内再放一个同名候选：若扫描误入 `.vst3` 包内部，会把它当第二条候选。
+        std::fs::write(bundle_dir.join("decoy.txt"), b"must not be a candidate")
+            .expect("写包内无关文件");
+        expected.push(bundle_file.to_string_lossy().into_owned());
+    }
+
+    let (found, scope) = Host::scan_with_scope(std::slice::from_ref(&root));
+    let paths: Vec<&str> = found.iter().map(|entry| entry.path.as_str()).collect();
+    assert_eq!(
+        found.len(),
+        2,
+        "厂商子目录应各发现一条、且不重复扫描包内部；实际 {paths:?}"
+    );
+    assert_eq!(scope.candidates, 2, "覆盖范围应如实记两条候选: {scope:?}");
+    assert_eq!(
+        scope.existing_roots,
+        vec![root.clone()],
+        "存在的扫描根应被记下: {scope:?}"
+    );
+    assert_eq!(
+        scope.visited_dirs, 3,
+        "应遍历根＋VendorA＋Nested 三层目录（不进入 .vst3 包内部）: {scope:?}"
+    );
+    assert!(
+        scope.zero_result_hint().is_none(),
+        "非 0 结果不应产生 0 结果提示"
+    );
+    for path in &expected {
+        assert!(
+            paths.contains(&path.as_str()),
+            "缺厂商子目录里的包: {path}；实际 {paths:?}"
+        );
+    }
+    assert!(
+        found.iter().all(|entry| entry.classes.len() == 6),
+        "两条包内候选都应是同一个夹具（6 类）；实际 {:?}",
+        found
+            .iter()
+            .map(|entry| entry.classes.len())
+            .collect::<Vec<_>>()
+    );
+}
+
+/// 0 结果必须带扫描范围，而不是只回一个空数组（T-FIX-817 的“响亮”要求）。
+#[test]
+fn scan_zero_result_reports_scope_loudly() {
+    let dir = test_dir();
+    let root = dir.join("empty-vst3-root");
+    std::fs::create_dir_all(&root).expect("建空扫描根");
+    let (found, scope) = Host::scan_with_scope(std::slice::from_ref(&root));
+    assert!(found.is_empty(), "空目录不应有插件行");
+    assert_eq!(scope.roots, vec![root.clone()]);
+    assert_eq!(scope.existing_roots, vec![root.clone()]);
+    assert_eq!(scope.candidates, 0);
+    assert_eq!(scope.visited_dirs, 1);
+    let hint = scope.zero_result_hint().expect("0 结果必须给扫描范围提示");
+    assert!(
+        hint.contains(&root.display().to_string()),
+        "提示须列出扫描根: {hint}"
+    );
+    assert!(hint.contains("0 个候选"), "提示须明说 0 候选: {hint}");
+    assert!(hint.contains("递归"), "提示须说明递归口径: {hint}");
+    assert!(
+        hint.contains("不进入 .vst3 包内部"),
+        "提示须说明不进入包内部: {hint}"
+    );
+    assert!(
+        hint.contains("YEBAN_VST3_PATHS"),
+        "提示须给扩大范围的操作入口: {hint}"
+    );
+}
+
 /// 过零率估 F0（仅适用于夹具的纯正弦；GS1 类复音色须用自相关法，
 /// 见 `gs1_real_plugin.rs` 的 `estimate_f0`）。
 fn estimate_f0_zero_crossing(samples: &[f32], sample_rate: f64) -> f64 {

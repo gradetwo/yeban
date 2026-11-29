@@ -38942,19 +38942,23 @@ fn plugin_set_rows(
     report: crate::plugin_panel::ScanReport,
 ) {
     let first_usable = report.rows.iter().position(|row| row.usable);
+    let row_count = report.rows.len();
+    let zero_hint = report.scope.zero_result_hint();
     state.rows = report.rows;
     state.selected = first_usable;
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&state.rows))));
     ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
-    ui.set_plugin_scan_status(
-        format!(
-            "扫描 {} 个类：{} 可用，{} 失败",
-            state.rows.len(),
-            report.usable,
-            report.failed
-        )
-        .into(),
+    let status = format!(
+        "扫描 {row_count} 个类：{} 可用，{} 失败",
+        report.usable, report.failed
     );
+    // T-FIX-817：0 行不能只显示“0/0/0”；把扫描根、遍历目录数与递归口径
+    // 接到同一行状态里（HUD 能看到“扫了哪里”，而不是误以为机器没有插件）。
+    let status = match zero_hint {
+        Some(hint) if row_count == 0 => format!("{status}。{hint}"),
+        _ => status,
+    };
+    ui.set_plugin_scan_status(status.into());
     if let Some(index) = first_usable {
         ui.set_ara_plugin_path(state.rows[index].path.clone().into());
     }

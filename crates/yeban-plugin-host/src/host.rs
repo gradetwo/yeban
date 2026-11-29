@@ -7,6 +7,7 @@
 //!   失败模块不进可用列表（`descriptor.usable()` 为假），但仍列出供诊断。
 //! - 扫描结果按路径排序（确定性；模型层坚持 `BTreeMap` 的同款纪律）。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::error::HostError;
@@ -33,6 +34,85 @@ const PATH_LIST_SEP: char = ';';
 /// 环境变量 `YEBAN_VST3_PATHS` 的分隔符（Unix `:`、Windows `;`）。
 #[cfg(not(windows))]
 const PATH_LIST_SEP: char = ':';
+
+/// 扫描递归的深度上限（只用于防病态目录树／符号链接环；标准
+/// `VST3/Vendor/*.vst3` 只用到 1–2 层）。
+const MAX_SCAN_DEPTH: usize = 16;
+
+/// 一次扫描的**覆盖范围**（T-FIX-817）：与 [`Host::scan`] 的插件行分开返回，
+/// 让 0 结果不再是一句无信息的“0/0/0”。
+///
+/// `roots` 是调用方给出的原始扫描根；`existing_roots` 是其中真实存在、
+/// 确实被尝试遍历的根。`visited_dirs` 统计实际进入的目录数（不含 `.vst3`
+/// 包内部）；`candidates` 是解析出的模块路径数；`unresolved_bundles`
+/// 是发现了 `.vst3` 包但当前平台/架构下解析不出包内库的数量。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScanScope {
+    /// 调用方传入的全部扫描根（原样保留，含不存在的）。
+    pub roots: Vec<PathBuf>,
+    /// 其中真实存在、被遍历的根。
+    pub existing_roots: Vec<PathBuf>,
+    /// 实际进入的目录数（根＋厂商子目录；不会进入 `.vst3` 包内部）。
+    pub visited_dirs: usize,
+    /// 解析出的候选模块路径数（去重前）。
+    pub candidates: usize,
+    /// 找到 `.vst3` 包但解析不出当前平台库的数量。
+    pub unresolved_bundles: usize,
+    /// 递归深度上限（见 [`MAX_SCAN_DEPTH`]）。
+    pub depth_limit: usize,
+    /// 是否有目录因深度上限被截断（`true` 时 0 结果提示会明说）。
+    pub depth_limited: bool,
+}
+
+impl ScanScope {
+    /// 0 候选时给用户的**响亮提示**：列出扫描根、实际遍历目录数、递归口径
+    /// 与深度截断状态；非 0 时返回 `None`。
+    ///
+    /// 文案不承诺“机器上没有插件”：只说“这些范围内解析出 0 个候选”，
+    /// 并给出扩大范围的入口（`YEBAN_VST3_PATHS` / `paths` 实参）。
+    #[must_use]
+    pub fn zero_result_hint(&self) -> Option<String> {
+        if self.candidates != 0 {
+            return None;
+        }
+        let roots = if self.roots.is_empty() {
+            "（调用方未给出扫描根）".to_owned()
+        } else {
+            self.roots
+                .iter()
+                .map(|root| root.display().to_string())
+                .collect::<Vec<_>>()
+                .join("、")
+        };
+        let mut facts = vec![
+            format!(
+                "扫描根 {} 个，存在 {} 个",
+                self.roots.len(),
+                self.existing_roots.len()
+            ),
+            format!("实际遍历 {} 个目录", self.visited_dirs),
+            format!("解析出 {} 个候选", self.candidates),
+        ];
+        if self.unresolved_bundles != 0 {
+            facts.push(format!(
+                "另有 {} 个 .vst3 包无当前平台/架构库",
+                self.unresolved_bundles
+            ));
+        }
+        if self.depth_limited {
+            facts.push(format!(
+                "递归已到深度上限 {}，更深目录未扫描",
+                self.depth_limit
+            ));
+        }
+        Some(format!(
+            "VST3 扫描 0 个候选：{}。扫描范围: {roots}。\
+             已递归标准根下的厂商子目录（不进入 .vst3 包内部）；\
+             若插件在未覆盖的目录，请把该目录加入 YEBAN_VST3_PATHS 或用 paths 实参。",
+            facts.join("，")
+        ))
+    }
+}
 
 /// 宿主（无状态；扫描与加载均为关联函数，便于 MCP 层直接调用）。
 pub struct Host;
@@ -208,24 +288,52 @@ impl Host {
 
     /// 扫描目录：发现候选、逐个加载验证、失败记原因继续。
     ///
-    /// 不存在的目录静默跳过（⛔ 不是失败：标准路径在很多机器上本来就不存在）。
+    /// 默认**递归**进入标准根下的厂商子目录（`VST3/Vendor/*.vst3`、
+    /// 乃至 `VST3/Vendor/Product/*.vst3`），但**不进入 `.vst3` 包内部**：
+    /// 包内平台库只由 [`resolve_bundle_binary`] 按规范子目录解析一次。
+    /// 递归有深度上限 [`MAX_SCAN_DEPTH`]，并用规范目录集合防符号链接环；
+    /// 被截断时 [`Host::scan_with_scope`] 的 [`ScanScope::depth_limited`] 为真。
+    ///
+    /// 不存在的目录静默跳过（⛔ 不是失败：标准路径在很多机器上本来就不存在）；
+    /// 0 结果的扫描范围提示由 [`Host::scan_with_scope`] 的 [`ScanScope`] 提供，
+    /// GUI/MCP 层负责展示（⛔ 不在库层凭空打印）。
     /// 同一模块被多个根命中时各列一条（不去重：诊断时要看清是哪个路径的副本）。
     /// 每行另带 ARA 能力列（模块含 `ARA Main Factory Class` 时 `Some`；
     /// ARA 探针失败 ⇒ `None`，不阻塞扫描、不记入模块 `error`）。
     #[must_use]
     pub fn scan(dirs: &[PathBuf]) -> Vec<PluginDescriptor> {
+        Self::scan_with_scope(dirs).0
+    }
+
+    /// [`Host::scan`] 的可诊断版本：同时返回扫描覆盖范围。
+    ///
+    /// 0 结果时调用方应展示 [`ScanScope::zero_result_hint`]；这比只回一个
+    /// 空数组更响亮，也避免把“根不存在／没有厂商子目录／架构不符／深度截断”
+    /// 混成一句无信息量的“0 可用”。
+    #[must_use]
+    pub fn scan_with_scope(dirs: &[PathBuf]) -> (Vec<PluginDescriptor>, ScanScope) {
+        let mut scope = ScanScope {
+            roots: dirs.to_vec(),
+            depth_limit: MAX_SCAN_DEPTH,
+            ..ScanScope::default()
+        };
         let mut candidates: Vec<PathBuf> = Vec::new();
         for dir in dirs {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if let Some(candidate) = resolve_candidate(&path) {
-                    candidates.push(candidate);
-                }
+            if dir.is_dir() {
+                scope.existing_roots.push(dir.clone());
             }
+            let mut seen = HashSet::new();
+            collect_scan_candidates(
+                dir,
+                0,
+                &mut seen,
+                &mut candidates,
+                &mut scope.visited_dirs,
+                &mut scope.unresolved_bundles,
+                &mut scope.depth_limited,
+            );
         }
+        scope.candidates = candidates.len();
         candidates.sort();
         let mut out = Vec::new();
         // ⭐ T-FIX-339：探针二进制可用时，加载/枚举/验证全在**子进程**完成 —— 坏插件
@@ -276,7 +384,7 @@ impl Host {
                 }),
             }
         }
-        out
+        (out, scope)
     }
 
     /// 加载一个乐器插件并做验证激活循环（激活 → 停用），返回未激活实例。
@@ -418,6 +526,68 @@ impl Host {
     }
 }
 
+/// 扫描递归：进入普通目录（厂商子目录），但遇到 `.vst3` 包**只解析不进入**。
+///
+/// `seen` 存规范化目录，专门防符号链接环；每棵树独立一份（不同扫描根之间
+/// 仍按既有口径各自列一条，不互相去重）。深度上限见 [`MAX_SCAN_DEPTH`]。
+fn collect_scan_candidates(
+    dir: &Path,
+    depth: usize,
+    seen: &mut HashSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+    visited_dirs: &mut usize,
+    unresolved_bundles: &mut usize,
+    depth_limited: &mut bool,
+) {
+    if depth > MAX_SCAN_DEPTH {
+        *depth_limited = true;
+        return;
+    }
+    let Ok(canonical) = dir.canonicalize() else {
+        return;
+    };
+    if !seen.insert(canonical) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    *visited_dirs += 1;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if let Some(candidate) = resolve_candidate(&path) {
+            out.push(candidate);
+            continue;
+        }
+        if has_vst3_extension(&path) {
+            // 包存在但当前平台/架构下解析不出库：计数器只用于 0 结果的
+            // 诚实提示，⛔ 不把包内部当普通目录继续扫（那会重复/误报）。
+            *unresolved_bundles += 1;
+            continue;
+        }
+        // 普通目录（厂商目录／厂商下一级分类目录）继续递归；`.vst3` 包
+        // 已在上面 `continue`，不会进入 `Contents/...`。
+        if path.is_dir() {
+            collect_scan_candidates(
+                &path,
+                depth + 1,
+                seen,
+                out,
+                visited_dirs,
+                unresolved_bundles,
+                depth_limited,
+            );
+        }
+    }
+}
+
+/// `.vst3` 扩展名判定（大小写不敏感；Windows 文件系统本身不区分大小写）。
+fn has_vst3_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("vst3"))
+}
+
 /// 模块路径解析（`.vst3` 包路径或散动态库路径 → 实际动态库路径；
 /// ARA 会话打开与 MCP 绑定共用此口径，不另造第二份解析规则）。
 ///
@@ -433,7 +603,7 @@ pub(crate) fn resolve_module_path(path: &Path) -> Option<PathBuf> {
 
 /// 扫描候选解析：`.vst3` 包 → 包内平台动态库；散动态库 → 自身；其余 → 无。
 fn resolve_candidate(path: &Path) -> Option<PathBuf> {
-    if path.extension().is_some_and(|ext| ext == "vst3") {
+    if has_vst3_extension(path) {
         return resolve_bundle_binary(path);
     }
     if path.is_file() && path.extension().is_some_and(|ext| ext == DYLIB_EXTENSION) {
