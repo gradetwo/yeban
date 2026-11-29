@@ -288,7 +288,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 /// lane 组链一族字段（记账见 `tests/audio_clip_render.rs` 的 A8）；
 /// `SfzVoicePool` 本身一位不动，本常量随 `EngineRuntime` 的现读值走。
 /// ⭐ **T-FIX-68 插入池容量计数**：**52_608 B**（＋16 B，T-FIX-238 的两个回调观测 `u64`）。
-const ENGINE_RUNTIME_BYTES: usize = 52_608;
+/// ⭐ **192 kHz K 加权标定片（提交 5d33d5ad）**：**52_624 B**（`KWeighting.calibration_gain: f64` 经 `GatedLoudness.k` → `MeterBank.loudness` 嵌套，16 B 对齐实测 +16 B；归因见 `tests/audio_clip_render.rs` 的 A8）。
+const ENGINE_RUNTIME_BYTES: usize = 52_624;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [
