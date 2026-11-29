@@ -6489,6 +6489,9 @@ impl ViewState {
     /// 而不是在宿主里再遍历一遍工程（那会是第二份几何）。
     ///
     /// `0` = 工程没有任何可看的内容（空工程 / 没有任何摆放与段落）—— 调用方据此不消费按键。
+    ///
+    /// ⚠ 这是**显示/标尺**口径（段落也算内容）。导出时长请用
+    /// [`Self::audible_end_tick`]，两者不可互换（`T-FIX-1443`）。
     #[must_use]
     pub fn content_end_tick(&self) -> u64 {
         let mut end = 0_u64;
@@ -6499,6 +6502,25 @@ impl ViewState {
             end = end.max(section.end_tick);
         }
         end
+    }
+
+    /// 工程的**可闻末端 tick**：未静音剪辑摆放的 `end_tick` 最大值。
+    ///
+    /// 段落（`SectionV3`）是编排标注，不产生音频，因此**不**进导出时长：
+    /// 一条 3840 tick 的片段放在 15360 tick 的段落里，导出应按 3840 tick
+    /// 结束，而不是把后面 11520 tick 的静音尾巴也写进 WAV。与 MCP
+    /// `render_master` 的 `end_tick`（源报告的最大末端）同一口径。
+    ///
+    /// `0` = 没有可闻内容（空工程 / 全部静音）—— 调用方沿用既有的
+    /// `None` / 回退语义，⛔ 不要在这里发明时长。
+    #[must_use]
+    pub fn audible_end_tick(&self) -> u64 {
+        self.clips
+            .iter()
+            .filter(|clip| !clip.muted)
+            .map(|clip| clip.end_tick)
+            .max()
+            .unwrap_or(0)
     }
 
     /// 音符块顶沿 y（逻辑像素，由 [`pitch_lane`] 的车道索引一次乘法得到）。

@@ -8266,12 +8266,22 @@ mod tests {
     /// T-FIX-360：造一个可闻末端约 5 分钟的真容器（把段落末端推到 576000 tick）。
     fn write_long_container_file(dir: &std::path::Path, name: &str) -> (PathBuf, YebanProjectV1) {
         let mut project = crate::bridge::demo_project();
+        let long_end = 576_000_u64;
         let last = project
             .sections
             .values_mut()
             .next_back()
             .expect("演示夹具必须有段落");
-        last.end_tick = 576_000;
+        last.end_tick = long_end;
+        // `T-FIX-1443`：导出时长按可闻末端（剪辑末端），Section 只是编排标注。
+        // 夹具必须让**剪辑**真的延伸到 5 分钟，否则它测的只是段落末端。
+        let placement = project
+            .tracks
+            .values_mut()
+            .flat_map(|track| track.clips.values_mut())
+            .max_by_key(|placement| placement.start_tick)
+            .expect("演示夹具必须有剪辑摆放");
+        placement.duration_ticks = long_end.saturating_sub(placement.start_tick);
         let assets: std::collections::BTreeMap<_, _> = yeban_model::samples::demo_project_assets()
             .into_iter()
             .collect();

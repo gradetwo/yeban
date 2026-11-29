@@ -174,8 +174,11 @@ pub const MAX_PROJECT_END_SECONDS: f64 = 3600.0;
 
 /// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败）。
 ///
-/// 口径与 `host::audible_end_seconds` 逐字同源：`ViewState::content_end_tick` →
+/// 口径与 `host::audible_end_seconds` 逐字同源：`ViewState::audible_end_tick`
+/// （未静音剪辑摆放的最大末端；段落**不**算可闻内容）→
 /// `project.tempo().frames_at_tick` → 帧 ÷ 采样率，向上取整到毫秒、封顶一小时。
+/// 与 MCP `render_master` 的默认 `end_tick` 同一口径，两者在同一工程上给出
+/// 相同的帧数（`T-FIX-1443`）。
 /// CLI 的 `--export-wav` / `--record-wav` 在用户没给时长时共用这一处推导
 /// （T-FIX-360）；本函数⛔ 不改 `WavExportOptions::resolve` 的共用缺省，
 /// 于是 GUI / MCP 及直接调用 `resolve` 的判据字节不变。
@@ -183,7 +186,7 @@ pub const MAX_PROJECT_END_SECONDS: f64 = 3600.0;
 pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
     let end_tick = crate::bridge::ViewState::from_project(project)
         .ok()?
-        .content_end_tick();
+        .audible_end_tick();
     if end_tick == 0 {
         return None;
     }
@@ -232,8 +235,9 @@ impl WavExportOptions {
     ///   ⛔ 本函数这一档**不**改成"工程可闻末端"：它是 GUI / CLI / MCP 与既有判据
     ///   共用的底层缺省，改它会让三侧已钉住的字节同变。
     ///   ⚠ 本条原句的**理由**（"导出路径今天没有'工程有多长'的唯一权威读数"）今天已经
-    ///   **不成立** —— [`crate::bridge::ViewState::content_end_tick`] 加
-    ///   [`project_audible_end_seconds`] 就是那个读数（标尺与 `Shift+Z` 早就在用它）。
+    ///   **不成立** —— [`crate::bridge::ViewState::audible_end_tick`] 加
+    ///   [`project_audible_end_seconds`] 就是那个读数（标尺与 `Shift+Z` 的
+    ///   显示末端另走 [`crate::bridge::ViewState::content_end_tick`]；导出只用可闻末端）。
     ///   因此 `D-UI-28` 把"按末端导出"落在**调用方**：GUI 打开弹窗时把末端播进时长格
     ///   （`host::audible_end_seconds`）；`T-FIX-360` 把 CLI 的两个导出入口也接到
     ///   [`project_audible_end_seconds`]，没给时长开关时**显式传入**推导值。
@@ -1948,7 +1952,71 @@ mod tests {
         assert_eq!(exact.sample_rate, 48_000, "帧数覆盖不影响采样率");
     }
 
-    /// ⭐ `#248`：最小音源（`--export-wav` 的**回退**路径）取模型层的 tick → 帧，
+    /// ⭐ `T-FIX-1443`：导出时长按**可闻末端**（未静音剪辑最大末端），不把
+    /// Section 编排标注算进去。与 MCP `render_master` 的默认 `end_tick` 同口径。
+    ///
+    /// 规范夹具：Lead 0..3840、Bass 1920..2880、段落 Intro 0..7680 / Drop 7680..15360。
+    /// 128 BPM ⇒ 3840 tick = 1.875 s = 48 kHz 下 90000 帧；旧口径 15360 tick = 7.5 s。
+    /// 旧实现红：`project_audible_end_seconds` 给 7.5，导出帧数 360000。
+    #[test]
+    fn audible_end_ignores_sections_and_matches_mcp_frames() {
+        let mut project = yeban_model::samples::filled_project();
+        project.bpm = 128.0;
+        let view = crate::bridge::ViewState::from_project(&project).expect("投影");
+        assert_eq!(view.content_end_tick(), 15_360, "显示口径仍含段落");
+        assert_eq!(view.audible_end_tick(), 3_840, "可闻末端只取剪辑末端");
+        assert_eq!(
+            project_audible_end_seconds(&project),
+            Some(1.875),
+            "3840 tick @128 BPM = 1.875 s"
+        );
+        let options = WavExportOptions::resolve(
+            &project,
+            None,
+            None,
+            project_audible_end_seconds(&project).map(|s| s as f32),
+            None,
+        );
+        assert_eq!(options.frames, 90_000, "与 MCP 同工程帧数一致");
+    }
+
+    /// `T-FIX-1443` 旁证：Segment 末端早于剪辑末端、且工程没有 Section 时，
+    /// 可闻末端都不因段落变化；静音摆放不计入可闻末端。
+    #[test]
+    fn audible_end_is_independent_of_section_extent_and_muted_clips() {
+        let mut project = yeban_model::samples::filled_project();
+        project.bpm = 128.0;
+        for section in project.sections.values_mut() {
+            section.end_tick = 1_920;
+        }
+        assert_eq!(
+            crate::bridge::ViewState::from_project(&project)
+                .expect("投影")
+                .audible_end_tick(),
+            3_840,
+            "段落短于剪辑时机末端不变"
+        );
+
+        project.sections.clear();
+        let view = crate::bridge::ViewState::from_project(&project).expect("投影");
+        assert_eq!(view.content_end_tick(), 3_840);
+        assert_eq!(view.audible_end_tick(), 3_840);
+
+        for track in project.tracks.values_mut() {
+            for placement in &mut track.clips.values_mut() {
+                placement.muted = true;
+            }
+        }
+        assert_eq!(
+            crate::bridge::ViewState::from_project(&project)
+                .expect("投影")
+                .audible_end_tick(),
+            0,
+            "全部静音 ⇒ 无可闻末端，调用方沿用回退语义"
+        );
+        assert_eq!(project_audible_end_seconds(&project), None);
+    }
+
     /// ⛔ 不再用本地副本的 `tick × 60 / PPQ / bpm × sr` 求值顺序。
     ///
     /// `bpm=60, tick=168` 在 44.1 kHz 上恰好是 `.5` 帧：模型 **7718**（半值远离零），
