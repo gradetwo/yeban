@@ -537,12 +537,13 @@ pub enum ContainerError {
         /// `serde_json` 的错误描述。
         detail: String,
     },
-    /// `project.json` 的版本高于本读取器（`schema_version` / `min_reader_version`）。
+    /// `project.json` 未通过版本门或模型不变量校验。
     ///
     /// 拒绝而不是"尽量读"：比本版本新的文档里可能有本版本**不认识**的字段，
-    /// 读进来再存一次就会把用户的编辑悄悄丢掉。GUI 与 TUI 共用本入口 ⇒
-    /// 两侧拿到**同一条**响亮失败（T-FIX-86②）。
-    #[error("`project.json` is newer than this reader: {detail}")]
+    /// 读进来再存一次就会把用户的编辑悄悄丢掉；反序列化成功但 `validate()`
+    /// 失败的文档（非法 BPM、拍号、路由环、悬空引用）同样不能进入运行态。
+    /// GUI 与 TUI 共用本入口 ⇒ 两侧拿到**同一条**响亮失败（T-FIX-86② / T-FIX-1013）。
+    #[error("`project.json` failed schema validation: {detail}")]
     SchemaRejected {
         /// `ModelError` 的原文。
         detail: String,
@@ -812,6 +813,8 @@ struct RoutingNodesOnly {
 /// - 资产名不是规范 SHA-256（[`ContainerError::InvalidAssetName`]）或内容哈希不符
 ///   （[`ContainerError::AssetHashMismatch`]）；
 /// - `project.json` 反序列化失败（[`ContainerError::InvalidProjectJson`]）；
+/// - `project.json` 通过反序列化但违反模型不变量（非法 BPM、拍号、路由环、
+///   悬空引用等，[`ContainerError::SchemaRejected`]）；
 /// - 内嵌预制条目名非法或超过 64 KiB（[`ContainerError::ContainerSerialization`]）；
 /// - 以及 [`read_container`] 的全部错误（两条 MUST 防御先于内容解读生效）。
 pub fn read_project_container(
@@ -881,6 +884,14 @@ pub fn read_project_container(
     // 放在反序列化之后、返回之前：此处是 GUI / TUI / CLI 打开容器的**唯一**入口。
     project
         .check_readable()
+        .map_err(|error| ContainerError::SchemaRejected {
+            detail: error.to_string(),
+        })?;
+    // 模型不变量门：`serde` 只保证 JSON 形状，`validate()` 才检查 BPM、拍号、
+    // 路由图与悬空引用。桌面端 open/startup 直接透传本函数，若不在这里执行，
+    // 非法工程会绕过所有 GUI/TUI/CLI 共用的容器入口进入运行态。
+    project
+        .validate()
         .map_err(|error| ContainerError::SchemaRejected {
             detail: error.to_string(),
         })?;

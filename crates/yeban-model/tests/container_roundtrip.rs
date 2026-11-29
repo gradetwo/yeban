@@ -522,6 +522,55 @@ fn invalid_project_json_is_rejected() {
     ));
 }
 
+/// `project.json` 可以反序列化，但违反模型不变量（非法 BPM）时，
+/// 容器入口必须在返回 `ProjectArchive` 之前拒绝，而不是把非法工程交给 GUI。
+#[test]
+fn invalid_project_bpm_is_rejected_at_container_boundary() {
+    let mut project_json = serde_json::to_value(YebanProjectV1::default()).expect("序列化默认工程");
+    project_json["bpm"] = serde_json::Value::from(0.0);
+    let bytes = write_container(&[
+        ContainerEntry::new(
+            PROJECT_JSON_NAME,
+            serde_json::to_vec(&project_json).expect("序列化变异工程"),
+        ),
+        ContainerEntry::new(HISTORY_DAG_NAME, b"[]".to_vec()),
+    ])
+    .unwrap();
+    match read_project_container(&bytes, &ContainerLimits::default()) {
+        Err(ContainerError::SchemaRejected { detail }) => {
+            assert!(
+                detail.contains("bpm 0 out of range"),
+                "拒绝原因必须包含模型原始错误，实际：{detail}"
+            );
+        }
+        other => panic!("非法 BPM 必须在容器入口被 SchemaRejected 拒绝，实际：{other:?}"),
+    }
+}
+
+/// 拍号分子为 0 同样属于模型不变量违例，必须走同一个容器入口拒绝面。
+#[test]
+fn invalid_project_time_signature_is_rejected_at_container_boundary() {
+    let mut project_json = serde_json::to_value(YebanProjectV1::default()).expect("序列化默认工程");
+    project_json["time_signature"]["numerator"] = serde_json::Value::from(0);
+    let bytes = write_container(&[
+        ContainerEntry::new(
+            PROJECT_JSON_NAME,
+            serde_json::to_vec(&project_json).expect("序列化变异工程"),
+        ),
+        ContainerEntry::new(HISTORY_DAG_NAME, b"[]".to_vec()),
+    ])
+    .unwrap();
+    match read_project_container(&bytes, &ContainerLimits::default()) {
+        Err(ContainerError::SchemaRejected { detail }) => {
+            assert!(
+                detail.contains("time signature numerator 0 out of range"),
+                "拒绝原因必须包含模型原始错误，实际：{detail}"
+            );
+        }
+        other => panic!("零拍号必须在容器入口被 SchemaRejected 拒绝，实际：{other:?}"),
+    }
+}
+
 // ======================================================================
 // 属性测试：随机条目的往返
 // ======================================================================
