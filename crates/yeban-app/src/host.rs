@@ -20847,6 +20847,9 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 ///   theory 口径校验；`Op` 批次由 [`crate::bridge::drum_gen_ops`] 构造
 ///   （与 MCP 工具同一配方），经 `UndoPort::commit_ops` 提交；失败写
 ///   `drum-gen-error` 且弹窗不关。
+/// - ⭐ T-FIX-1431：提交前在批首补一条 `Op::SetTempo`（`bpm_default` → 工程
+///   BPM；已相等时不写），与生成 ops 同批原子提交、一步撤销；成功后
+///   `report_notice` 回执写明已应用的 BPM（预听与生成同一条 apply 通道）。
 pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     fn drum_gen_target_label(ui: &MainWindow, port: Option<&Rc<UndoPort>>) -> String {
         let Some(project) = port.and_then(|p| p.try_project()) else {
@@ -21049,7 +21052,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             };
             let target =
                 crate::bridge::drum_gen_target(&project, display_track(&ui, &project)).cloned();
-            let ops = match crate::bridge::drum_gen_ops(
+            let mut ops = match crate::bridge::drum_gen_ops(
                 &project,
                 preset,
                 &yeban_theory::DrumGenParams {
@@ -21068,6 +21071,20 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
+            // ⭐ T-FIX-1431：风格行标的 `bpm_default` 必须落地工程 BPM——与生成
+            // ops 同批原子提交（一次提交 = 一步撤销；`SetTempo` 的逆是反向
+            // `SetTempo`，undo 时 BPM 与片段一起回退）。bpm 已相等时不写无用 op。
+            // 位置在 `drum_gen_ops` 之外：配方函数是与 MCP 共用的生成配方，
+            // tempo 落地是风格 apply 通路（预听与生成同一条）的决定。
+            if preset.bpm_default as f64 != project.bpm {
+                ops.insert(
+                    0,
+                    yeban_model::Op::SetTempo {
+                        old_bpm: project.bpm,
+                        new_bpm: preset.bpm_default as f64,
+                    },
+                );
+            }
             if port
                 .commit_ops(now_ms(), "generate drum pattern", ops)
                 .is_err()
@@ -21076,6 +21093,17 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return;
             }
             ui.set_drum_gen_error("".into());
+            // ⭐ T-FIX-1431：回执写明已应用的 BPM（与 T-FIX-1128 的量化回执同一
+            // `report_notice` 口径；中文文案，ZhCn 前提；动态回执走 Rust 侧，
+            // 不进 `.slint` 的 `@tr`）。
+            report_notice(
+                &ui,
+                &format!(
+                    "已生成 {} 鼓型，已设为 {} BPM",
+                    preset.name, preset.bpm_default
+                ),
+                false,
+            );
             if !preview_once {
                 ui.invoke_close_drum_gen();
             }
