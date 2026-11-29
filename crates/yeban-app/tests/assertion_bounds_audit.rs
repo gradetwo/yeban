@@ -222,6 +222,11 @@ const ALLOWLIST: &[(&str, &str, &str)] = &[
         "缺音源救援 suggest 单元测试：同一测试内相邻 assert_eq 已把 picked 钉死为 [\"bass-small\", \"bass-big\"]（定长 2 元、非空），.all 迭代的集合已被相邻断言钉死，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
     ),
     (
+        "tests/record_count_in_sounds.rs",
+        "out.iter().all(|sample| *sample == 0.0),",
+        "录音计数测试：out 由 vec![0.0f32; 128 * 2 * 200] 定长构造且同测试内 assert_eq!(pushed, 200) 已钉死渲染量子数，.all 迭代的集合长度确定非空，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
         "src/bridge.rs",
         ".all(|p| p.curve == yeban_model::CurveType::SCurve),",
         "鼓机预置 automation 展开测试：同一测试内先把 new_lane.points 收集成 points 并 assert_eq 钉死为 [(0, 0.10), (3840, 0.15), (7680, 0.22)]（定长 3 元、非空），.all 迭代的集合已被相邻断言钉死，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
