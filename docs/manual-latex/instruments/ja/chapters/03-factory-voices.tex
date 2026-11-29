@@ -1,0 +1,172 @@
+\chapter{内蔵ファクトリー音色}
+\label{chap:factory-voices}
+
+\classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》}{日本語訳：「礼というが、ただ玉や絹のことだろうか。楽というが、ただ鐘や太鼓のことだろうか。」注：ファクトリープリセットの名前は入口にすぎない——音域、エンベロープ、そして曲中での配置がその役割を決める。}
+
+Yeban の内蔵ポリシンセには 6 つのファクトリープリセットがある。これらはいずれも単一のエンジン（2 系統のオシレーター、4 極ラダー・ローパスフィルター、固定 ADSR）を共有しており、違いは 9 つのパラメーター値だけである。本章では各プリセットのパラメーター、代表的な用途、および境界を順に確認し、プリセット名を独立した合成エンジンと誤認しないようにする。
+
+\section{6 つのプリセットの共通基盤}
+
+6 つすべてが \texttt{synth:} 接頭辞を持ち、左側のサウンドライブラリおよび下部のデバイスラックから呼び出せる。同じプリセットでも左ライブラリと編曲エリアで表示ラベルがわずかに異なる場合があるため、プリセット ID とエンジン名を一次情報として扱うこと。\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 30mm,
+  core/.style={draw, rounded corners=2pt, text width=54mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.6mm]}, semithick}
+]
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
+  \node[preset, above=8mm of engine] (o) {Warm Organ};
+  \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
+  \node[preset, below left=8mm and 20mm of engine] (f) {FM Bell};
+  \node[preset, below=8mm of engine] (g) {Glass Pluck};
+  \node[preset, below right=8mm and 20mm of engine] (s) {Sub Bass};
+  \foreach \p in {h,o,c,f,g,s} { \draw[arrow] (engine) -- (\p); }
+\end{tikzpicture}
+\end{center}
+
+6 つのいずれにも、調整可能な ADSR、LFO、モジュレーションマトリクス、個別のエンベロープ段階は含まれない。パラメーターは次の 9 つだけである。
+
+\begin{itemize}
+  \item フィルター：\texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}；
+  \item 2 系統のオシレーター：\texttt{osc1\_wave}、\texttt{osc2\_wave}、
+        \texttt{osc1\_level}、\texttt{osc1\_detune\_cents}、
+        \texttt{osc2\_level}、\texttt{osc2\_detune\_cents}。
+\end{itemize}
+
+ウェーブテーブルのインデックスは固定されている：0 = hollow、1 = organ、2 = vocal、3 = metallic、4 = glass。系統レベルが 0 のときはその系統がビット単位で完全にバイパスされる。デチューンの単位はセントで、デバイス側の範囲は ±4800 である。カットオフは 20 Hz からサンプルレートの 0.45 倍までにクランプされ、レゾナンスとドライブは 0–1 である。
+
+\section{6 つのプリセットのパラメーター表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+プリセット & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{6 つのファクトリープリセットのフィルター・パラメーター}
+\label{tab:voice-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+プリセット & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{6 つのファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）}
+\label{tab:voice-osc}
+\end{table}
+
+\screenshot{factory-preset-picker}{下部デバイスラックのプリセット入口が開かれ、6 つのシンセプリセットがすべて表示されており、現在のトラックは MIDI シンセトラックである。}
+
+\subsection{DX7 と Rhodes：ファクトリー音色は無から生まれたわけではない}
+
+6 つのプリセット名は偶然つけられたものではない。背後には実在の楽器やシンセサイザーがあり、その出自を知っておくことでプリセット名をエンジン仕様と取り違えずに済む。
+
+\textbf{Yamaha DX7（1983 年）}はデジタル FM 合成を採用し、6 基のオペレーター、32 種類のアルゴリズム、オペレーター間の周波数比とフィードバックによってガラス音、ベル、エレクトリックピアノを生み出した。その E Piano 1 プリセットは数多くのポップス制作にデジタル・エレピをもたらし、Rhodes の市場の一部を置き換えた。本章の FM Bell はこの「FM」という連想を借りているが、Yeban の内蔵エンジンは FM ではない。2 オシレーター・ウェーブテーブル＋4 極ラダー・ローパスであり、キャリア／モジュレーター比、FM デプス、オペレーター・エンベロープは存在しない。できるのは metallic／glass 系統と 4200 Hz カットオフ、少量のドライブで「ガラス／ベル」の印象を作ることだけであり、DX7 のアルゴリズム表を模倣することではない。
+
+\textbf{Fender Rhodes（1965 年より量産）}はタイン（金属棒）と電磁ピックアップを使い、打鍵をベル状のトランジェントと長い余韻へと変換した。その魅力はアタックの粒立ちと余韻にあり、「エレクトリックピアノ」という名称そのものではない。本章のエンベロープは 5 ms / 80 ms / 0.7 / 50 ms に固定されているため Rhodes の余韻は作れない。近づけたいときは Glass Pluck のような短い音色を選び、余韻は編曲、リバーブ、後段エフェクトに委ねる。サンプリングされた Rhodes であるかのように扱ってはならない。
+
+\textbf{Hammond と Warm Organ}にも同じ原則が当てはまる。Hammond のドローバー、トーンホイール、ロータリースピーカーは完結した電気機械システムであり、Warm Organ は organ ウェーブテーブル＋デチューンであってドローバーオルガンではない。本格的な Hammond 音色が必要なら、正規ライセンスのサンプルまたはサードパーティ製インストゥルメントを使うこと。
+
+ファクトリープリセットは「聴覚上の座標」であって「歴史的再現の証明書」ではない。まず場面に必要な厚み・明るさ・長さを問い、それからプリセットと調整すべきパラメーターを選ぶ。名前は方向を探す助けにはなるが、代わりに判断してはくれない。
+
+\section{Hollow Lead}
+
+Hollow Lead は従来からの既定プリセットである。第 1 系統は hollow テーブル（レベル 0.90、デチューン −4 セント）、第 2 系統も hollow（レベル 0.35、+5 セント）、カットオフ 2400 Hz、レゾナンス 0.20、ドライブ 0。
+
+\textbf{用途}：柔らかいリードラインや短い旋律フレーズ、あるいはバッキング層の一部。同じテーブルの 2 系統をわずかにデチューンすることで、別の楽器へ変質させずに単系統より厚い響きを得られる。
+
+\textbf{境界}：単一のシンセ音色であり、完結したコードパッドではない。和声を満たすには複数トラックや編曲が必要である。調整可能な ADSR はなく、アタック・ディケイ・サステイン・リリースは 5 ms / 80 ms / 0.7 / 50 ms に固定されている。
+
+\section{Warm Organ}
+
+Warm Organ は両系統に organ テーブルを使う。第 1 系統はレベル 0.80、−5 セント；第 2 系統はレベル 0.60、+6 セント；カットオフ 1800 Hz、レゾナンス 0.15、ドライブ 0.10。
+
+\textbf{用途}：オルガン風の持続音、コードパッド、安定した音程が求められるパッセージ。2 つの organ 系統を両方開いてデチューンすることで厚みを作り、ドライブ 0.10 が全体音量を変えずにわずかな倍音を加える。
+
+\textbf{境界}：オルガンのドローバー、ロータリースピーカー、パーカッションキー制御は持たない。「Organ」は音色の方向性を示す名称にすぎず、それらの効果は隠しパラメーターではなく別個のエフェクトで実現する。
+
+\section{Choir Pad}
+
+Choir Pad は第 1 系統に vocal（レベル 0.85、−8 セント）、第 2 系統に hollow（レベル 0.55、+8 セント）、カットオフ 2200 Hz、レゾナンス 0.25、ドライブ 0 を用いる。
+
+\textbf{用途}：声楽的な色彩を持つベッド、アンビエント区間、和声背景。vocal テーブルが主たる色彩を与え、hollow 系統が胴鳴りを補う。広めのデチューンにより 2 系統が完全に重なり合うのを防いでいる。
+
+\textbf{境界}：vocal は合成ウェーブテーブルであり、サンプリング合唱団ではない。フォルマント、歌詞、音素の制御は一切ない。「Vocal Lead / Choir Pad」というラベルは音色の傾向を表すものであり、歌声合成器ではない。実物の声が必要ならオーディオトラック素材を使うこと。
+
+\section{FM Bell}
+
+FM Bell は第 1 系統に metallic（レベル 0.85、−3 セント）、第 2 系統に glass（レベル 0.50、+11 セント）、カットオフ 4200 Hz、レゾナンス 0.30、ドライブ 0.15 を用いる。
+
+\textbf{用途}：明るく金属的でベル状の短いフレーズやアクセント。高次倍音を含む 2 つのテーブル、高いカットオフ、少量のドライブが明るく硬質なトランジェントを作る。
+
+\textbf{境界}：名称の「FM」はプリセット命名にすぎず、Yeban の内蔵シンセは FM エンジンではない。4 極ラダー・ローパスを備えた 2 オシレーター・ウェーブテーブルシンセであり、キャリア／モジュレーター比、FM デプス、オペレーター・エンベロープ制御はない。FM シンセのパラメーター表をここに適用してはならない。
+
+\section{Glass Pluck}
+
+Glass Pluck は両系統に glass を使う。第 1 系統はレベル 0.85、−4 セント；第 2 系統はレベル 0.45、+4 セント；カットオフ 3600 Hz、レゾナンス 0.20、ドライブ 0。
+
+\textbf{用途}：爪弾くようなガラス質の短い点描音や明るい装飾音。同一テーブル 2 系統のわずかなデチューンがプラックの細さを防ぐ。
+
+\textbf{境界}：専用のプラック減衰、弦ダンピング、ノート別エンベロープ制御はなく、エンベロープは固定 ADSR のままである。余韻を短くまたは長くしたい場合は編曲、ノート長、後段エフェクトで対応する。このプリセットにプラック減衰ノブは存在しない。
+
+\section{Sub Bass}
+
+Sub Bass は第 1 系統に hollow（レベル 0.95、0 セント）、第 2 系統に organ（レベル 0.35、−5 セント）、カットオフ 420 Hz、レゾナンス 0.35、ドライブ 0.25 を用いる。
+
+\textbf{用途}：低域の土台、サブベース、重いボトムが必要な区間。420 Hz ローパスが高域を削ぎ落として低域を残し、organ 系統がわずかな中低域の芯を補う。
+
+\textbf{境界}：独立したサブオシレーター、オクターブ切替、グライド制御は持たず、低域は低いカットオフと 2 系統のレベル配分から生まれている。より複雑なベースラインは 1 つのプリセットにすべてを期待するのではなく、MIDI 編曲とエフェクトで解決すること。
+
+\section{プリセット選択と保存の境界}
+
+6 つのファクトリープリセットは内蔵シンセのパラメーター組み合わせであり、ユーザーライブラリ内のインストゥルメント・プリセットではない。内蔵シンセトラックは可搬的なインストゥルメント識別子を持たないため、「現在のトラックをプリセットとして保存」からインストゥルメント・プリセットとして保存することはできない。トラック全体の設定を保持したい場合は、トラックスナップショットまたは「テンプレートとして保存」を使うこと。この境界は第 1 章で解説済みのため、本章では詳述しない。
+
+\section{本章のヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプアンカー \\
+\hline
+6 つのプリセットの共通基盤 & \texttt{voice-common-base} \\
+6 つのプリセットのパラメーター表 & \texttt{voice-parameter-tables} \\
+Hollow Lead & \texttt{voice-hollow-lead} \\
+Warm Organ & \texttt{voice-warm-organ} \\
+Choir Pad & \texttt{voice-choir-pad} \\
+FM Bell & \texttt{voice-fm-bell} \\
+Glass Pluck & \texttt{voice-glass-pluck} \\
+Sub Bass & \texttt{voice-sub-bass} \\
+プリセット選択と保存の境界 & \texttt{voice-preset-boundary} \\
+\hline
+\end{tabular}
+\caption{第 3 章のヘルプトピック対応表}
+\end{table}
+
+\section*{さらに学ぶために}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound Reviews：同種シンセのレビューを読み、名称・音色・用途の対応感覚を養える。
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha 楽器解体全書（英語ガイド）：アコースティック楽器と合成音の発音原理を比較し、プリセット名を品質保証と混同しない視点を身につけられる。
+\end{itemize}

@@ -1,0 +1,422 @@
+\chapter{オートメーションミックス}
+\label{chap:automation}
+
+\classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{日本語訳: 窮すれば変じ、変じれば通じ、通じれば久しい。注: オートメーションは曲の時間に沿ってフェーダーやパラメータを変えるものであり、静的なスイッチではない。}
+
+静的なミックスは「曲全体でフェーダーをどこに置くか」に答える。オートメーションは「5小節目ではどこに置くか」に答える。Yeban ではオートメーションはプラグイン内のスイッチではない。各トラックに付く一連のカーブであり、各ポイントがティックと値を保存し、再生または書き出しが一つのモデル入口を通してカーブを評価する。結果の値はターゲットの静的値を置き換え、加算しない。この章は現行尖端に実在するターゲット、レーン、リード／ライトフラグ、編集入口だけを書く。欠けているものは末尾に列挙する。
+
+\section{オートメーションの層}
+
+オートメーションレーンは三つで定義される。ターゲット、ポイント、リード／ライト状態である。ターゲットは「何を制御するか」、ポイントは「いつ、どれだけか」、リード／ライト状態は「再生が使うか、録音が書き込むか」に答える。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.25\linewidth}p{0.19\linewidth}p{0.27\linewidth}@{}}
+\hline
+ターゲット種別 & アドレッシング & 単位と公称表示範囲 & オートメーションなしで使う値 \\
+\hline
+\texttt{TrackVolume} & トラック ID & dB、$-60$〜$+12$ & 静的 \texttt{volume\_db} \\
+\texttt{TrackPan} & トラック ID & 双極、$-1$〜$+1$ & 静的 \texttt{pan} \\
+\texttt{SendGain} & トラック ID＋ルーティングエッジ ID & dB、$-60$〜$+12$ & エッジの \texttt{gain\_db}。存在しない場合はユニティ 0 dB \\
+\texttt{DeviceParam} & トラック ID＋デバイススロット＋パラメータインデックス & パラメータのネイティブ単位。モデルは範囲を宣言しない & 現在のデバイスパラメータ値 \\
+\texttt{Macro} & トラック ID＋マクロインデックス & 正規化、$0$〜$1$ & 現在のマクロ位置 \\
+\texttt{MidiCc} & トラック ID＋コントローラ番号 & 生の7ビット値、$0$〜$127$ & コントローラの初期値 0 \\
+\hline
+\end{tabular}
+\caption{Yeban の六つのオートメーションターゲット。この章は最初の四つを扱う}
+\label{tab:automation-targets}
+\end{table}
+
+「公称表示範囲」は既定の縦軸にすぎない。書き込みクランプではない。モデルは有限のポイント値だけを要求し、カーブは表示範囲の外にあり得るが、UI はピクセル位置だけをクランプする。$-60$〜$+12$ を「この範囲外の値は拒否される」と読まない。
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=9mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (sec) at (0,0) {楽曲セクション\\編集者の時間マップ};
+  \node[box] (pts) at (4.0,0) {レーンポイント\\ティック＋値＋カーブ};
+  \node[box] (eval) at (8.4,0) {モデル評価\\一つの入口};
+  \node[box] (live) at (6.2,-2.0) {ライブモニタリング\\音量／パン、一部のセンド};
+  \node[box] (off) at (10.3,-2.0) {オフライン書き出し\\評価可能な全ターゲット};
+  \draw[arrow] (sec) -- (pts);
+  \draw[arrow] (pts) -- (eval);
+  \draw[arrow] (eval) -- (live);
+  \draw[arrow] (eval) -- (off);
+\end{tikzpicture}
+\end{center}
+
+楽曲セクションはオートメーションのコンテナではない。Yeban にはセクション実体があるが、オートメーションレーンはトラック上のティックしか知らない。セクションを移動、複製、編集してもカーブは動かない。「ヴァースは軽く、コーラスは上げる」と書くには、小節位置へ自分でポイントを置く。
+
+\section{レーンの表示}
+
+アレンジメントビューでは、一つのトラックが複数のオートメーションレーンを持てる。一つのトラックの複数レーンは、固定のターゲット順でトラック行を等しい帯に分ける。一つのターゲットは一つの帯を得て、帯は重ならない。レーンは既定で表示される。\texttt{Cmd/\allowbreak Ctrl+Shift+A} または \emph{View $\rightarrow$ Show/Hide Automation Lanes} で切り替える。メニュー表記は「(A)」だが、実際のバインドは \texttt{Shift} を含む。素の \texttt{A} では切り替わらない。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.60\linewidth}@{}}
+\hline
+UI 要素 & 事実 \\
+\hline
+レーンラベル & 音量は「Volume」、パンは「Pan」、センドは「Send <ルーティングエッジ ID>」、デバイスパラメータはパラメータ名、マクロはマクロ名、MIDI CC は「CC <番号>」 \\
+リード／ライトバッジ & リードオフは「Read off」、ライトモードが \texttt{Off} 以外なら「$\bullet$ Write/Touch/Latch」。両方が同時に現れ得る \\
+カーブ色 & リードオンでは明るい。リードオフでは暗いが、ポイントは残る \\
+マスターバス & マスターバストラックのレーンはアレンジメントに描かれない。マスターのミックスはコンソールストリップ上で行う \\
+空レーン & ポイントのないレーンは永続化されない。UI はプロジェクトにすでに存在するレーンだけを描く \\
+\hline
+\end{tabular}
+\caption{オートメーションレーンの表示}
+\label{tab:automation-display}
+\end{table}
+
+\screenshot{automation-lane-overview}{アレンジメントビューに複数のオートメーションレーンが見え、音量、パン、デバイスパラメータの帯とリード／ライトバッジが表示されている}
+
+レーン帯をクリックすると、その位置のポイントを追加または編集する。横位置がティック、縦位置がレーンの実効表示範囲内の値になり、新しいポイントは既定でリニアである。既存ポイントがクリックから8ピクセル以内にある場合、その値が更新され、元のカーブと同一性が保たれる。同じティックに二つ目のポイントは作られない。このクリック入口は既存レーン上のポイントだけを編集できる。レーンの作成、ポイントのドラッグ、ポイントの削除、カーブ形状の変更はできない。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.24\linewidth}p{0.46\linewidth}@{}}
+\hline
+操作 & 入口 & 境界 \\
+\hline
+表示／非表示 & \texttt{Cmd/\allowbreak Ctrl+Shift+A}、View メニュー & 既定で表示。「選択トラックのみ」フィルタはない \\
+ポイント追加／編集 & レーン帯内のクリック & 既存レーンのみ。8 px 以内は同じポイント。新規ポイントはリニア \\
+ポイント削除 & UI 入口なし & MCP \texttt{removeAutomationPoint} を使う \\
+カーブ変更 & UI 入口なし & ポイントの \texttt{curve} を MCP で書くか、プロジェクト JSON を編集する \\
+レーン作成 & UI 入口なし & 最初のポイントを書く（MCP \texttt{yeban\_edit\_automation}）か、プロジェクト JSON を編集する \\
+リード／ライトフラグ & UI 入口なし & バッジは表示専用。属性は MCP \texttt{set\allowbreak Automation\allowbreak Lane} で変える \\
+\hline
+\end{tabular}
+\caption{オートメーションポイントの UI 編集入口}
+\label{tab:automation-edit-entry}
+\end{table}
+
+\screenshot{automation-point-edit}{レーン帯内のクリックで追加したポイント。カーブとリード／ライトバッジが見えている}
+
+\section{ポイント、カーブ、評価}
+
+Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロックを使う。よく使う換算:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+長さ & ティック & 4/4 での位置 \\
+\hline
+四分音符（一拍） & 960 & 一小節＝四拍＝3{,}840 ティック \\
+十六分音符 & 240 & 一小節＝十六個の十六分音符 \\
+一小節 & 3{,}840 & 八小節＝30{,}720 ティック \\
+\hline
+\end{tabular}
+\caption{オートメーションポイントのティック換算}
+\label{tab:automation-ticks}
+\end{table}
+
+隣接する二点の間では、左ポイントのカーブで値が補間される。カーブは次のポイントへ向かう形状だけを変え、端点の値は変えない。四つのカーブはすべて両端点に正確に到達し、オーバーシュートしない。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+シリアライズ名 & 正規化ウェイト $u(t)$ & 感触／用途 \\
+\hline
+\texttt{Linear} & $t$ & 等速フェーダー。最も一般的 \\
+\texttt{Exponential} & $t^2$ & 遅く始まり速く終わる。「最後に上げる」 \\
+\texttt{Logarithmic} & $t(2-t)$ & 速く始まり遅く終わる。「値に達して保持する」 \\
+\texttt{SCurve} & $t^2(3-2t)$ & 両端で遅く、中間で速い。セクションの引き継ぎ \\
+\hline
+\end{tabular}
+\caption{オートメーションカーブ。$t$ は隣接二点間の正規化位置}
+\label{tab:automation-curves}
+\end{table}
+
+境界規則:
+
+\begin{itemize}
+  \item 最初のポイントより前は最初の値を保持し、最後のポイントより後は最後の値を保持する。外挿はない。
+  \item 空レーンにはオートメーション値がない。再生と書き出しは静的値へ戻る。
+  \item 複数のポイントが同じティックを共有する場合、ポイント ID が最大のものが勝つ。UI は既存ポイントを更新するので、通常編集では同じティックに重複を作らない。
+  \item 表示範囲外の値はモデルが保持する。UI はピクセル位置だけをクランプする。帯の上端に触れるカーブから「値がクランプされた」と推測しない。
+\end{itemize}
+
+\section{リードスイッチとライトモード}
+
+各レーンは二つの独立状態、\texttt{readEnabled} と \texttt{writeMode} を持つ。リードは既定でオンである。オフにすると評価入口が「オートメーション値なし」を返し、再生と書き出しは静的値へ戻る。カーブは残るが、適用されなくなる。ライトは既定で \texttt{Off} である。録音ボタンではなく、ドキュメントに保存されるゲートである。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
+\hline
+ライトモード & 設計上の意味 & 現在の実装 \\
+\hline
+\texttt{Off} & 録音しない & ゲート閉。どの操作もポイントを書かない \\
+\texttt{Write} & 再生中にパラメータが変われば常に書く & 音量／パン／EQ ローゲイン操作のリリース時に一点だけ書く。「再生中に書く」はない \\
+\texttt{Touch} & 操作子に触れている間だけ書き、離すと止める & \texttt{Write} と同じリリース経路。追加分岐はない \\
+\texttt{Latch} & 明示的に止めるまで書き続ける & \texttt{Write} と同じリリース経路。「停止までラッチ」はない \\
+\hline
+\end{tabular}
+\caption{四つのライトモードの設計上の意味と現在の実装。\texttt{Off} 以外の三つはまだ分離されていない}
+\label{tab:automation-write-modes}
+\end{table}
+
+現在の UI はリード／ライト状態をバッジとしてだけ描く。スイッチ、録音アーム、モード選択子はない。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+
+\subsection{録音が実際に書くのは一点}
+
+オートメーション録音は再生中かつ操作のリリース時にだけ起こる。現在、ポイントを書く操作はちょうど三つである。
+
+\begin{enumerate}
+  \item ミキサーのトラックフェーダー（\texttt{TrackVolume}）
+  \item ミキサーのトラックパン操作（\texttt{TrackPan}）
+  \item デバイスラックの EQ ローシェルフゲイン（\texttt{DeviceParam}、EQ ローゲインパラメータのみ）
+\end{enumerate}
+
+リリース時に現在の再生ヘッドのティックを取得し、一点を書く。ドラッグ中の中間値はカーブを作らない。動かさずに押して離す、元の値へドラッグして戻す、再生停止中、レーンがない、\texttt{writeMode: Off} のいずれも何も書かない。センドゲインスライダー、マクロ、MIDI CC には自動録音経路がない。センドゲインスライダーはルーティングエッジのゲインを変え、\texttt{SendGain} ポイントを書かない。
+
+したがって現行ビルドでライトモードが実際に意味するのは、「このレーンがリリース時に一点を書けるか」であり、四つの異なる録音挙動ではない。連続カーブにはクリックでポイントを置くか、MCP でバッチ書き込みする。
+
+\section{四つの主要ターゲットの書き込み}
+
+\subsection{音量}
+
+\texttt{TrackVolume} の値は絶対 dB であり、フェーダーからのオフセットではない。オートメーションがあるとき、静的 \texttt{volume\_db} はカーブで置き換えられる。オートメーションがないときだけ静的値が使われる。曲全体を $-6$ dB 付近にしたいなら、カーブにも $-6$ を書く。$0$ を書いてフェーダーに加算されることを期待しない。
+
+セクション用途: ヴァースで下げ、コーラスで戻し、アウトロでフェードする。4/4 の八小節（30{,}720 ティック）の例:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ティック & 小節 & 値 & 意図 \\
+\hline
+0 & 1 & $-18$ dB & イントロは非常に小さく始まる \\
+7{,}680 & 3 & $-6$ dB & ヴァースに入る \\
+15{,}360 & 5 & $0$ dB & コーラスはフェーダー全開 \\
+23{,}040 & 7 & $0$ dB & 保持 \\
+30{,}720 & 9（終端） & $-12$ dB & アウトロで引き戻す \\
+\hline
+\end{tabular}
+\caption{音量オートメーションの例。値は絶対 dB}
+\label{tab:automation-volume-recipe}
+\end{table}
+
+\subsection{パン}
+
+\texttt{TrackPan} の値は $-1$〜$+1$ の絶対位置である。第7章のパンローと「センター恒等」規則を使う。$0$ では両チャンネルが1倍され、センターを離れた瞬間に選択ローへ落ちる。既定の $-3$ dB ローでは、センターと最小の非ゼロ値の間に 3.01 dB の段差がある。したがって $0$ から $0.6$ へオートメーションすると、カーブがセンターを離れるときにその段差を生む。中央からのシームレスな広がりには使わない。段差を避けるには、そのセクションをセンターに留めるか、非ゼロ値から始めて $0$ を跨がない。
+
+例: ヴァースはセンター、コーラスはステレオ素材を $\pm0.6$ へ広げ、アウトロでセンターへ戻す:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ティック & 小節 & 値 & 意図 \\
+\hline
+0 & 1 & $0$ & イントロはセンター \\
+7{,}680 & 3 & $0$ & ヴァースもセンター \\
+15{,}360 & 5 & $+0.6$ & コーラスは右へ広がる \\
+23{,}040 & 7 & $+0.6$ & 保持 \\
+30{,}720 & 9（終端） & $0$ & センターへ戻る \\
+\hline
+\end{tabular}
+\caption{パンオートメーションの例。コーラスで広げ、アウトロでセンターへ戻す}
+\label{tab:automation-pan-recipe}
+\end{table}
+
+音源がモノの場合、パンオートメーションは左右の分配だけを変え、新しいステレオ情報を作らない。幅は依然としてチャンネルストリップの M/S 段に属する（第7章）。
+
+\subsection{センド}
+
+\texttt{SendGain} は「センド番号3」ではなくルーティングエッジをアドレスする。UI のセンド行はエッジ ID を表示しない。レーンラベルは「Send <エッジ ID>」と表示する。\texttt{edgeId} はプロジェクトクエリまたはプロジェクト JSON から読む。値はエッジの絶対ゲイン dB であり、静的センドからのオフセットではない。エッジの \texttt{gain\_db} が \texttt{None} のとき、静的値はユニティ 0 dB である。静的センドが $-6$ dB なら、カーブの最初のポイントも $-6$ でなければならない。そうでなければオートメーションを有効にした瞬間、センドが 0 dB へ跳ぶ。
+
+例: ヴァースで $-6$ dB を保持し、コーラスの最初の拍で短く $+3$ dB 押し、その後 $-6$ へ戻す:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ティック & 小節 & 値 & 意図 \\
+\hline
+0 & 1 & $-6$ dB & 静的センドに合わせる \\
+15{,}360 & 5 & $-6$ dB & コーラス開始も保持 \\
+17{,}280 & 5.5 & $-3$ dB & 短い押し上げ \\
+19{,}200 & 6 & $-6$ dB & 静的センドへ戻る \\
+30{,}720 & 9（終端） & $-6$ dB & 保持 \\
+\hline
+\end{tabular}
+\caption{センドゲインオートメーションの例。値は絶対 dB}
+\label{tab:automation-send-recipe}
+\end{table}
+
+センドゲインスライダーは \texttt{SendGain} ポイントを書かない。上のカーブはレーンのクリックか MCP で置かなければならない。ライブ結果は、そのエッジが実際に音を運ぶかどうかに依存する。ライブの着地点があるエッジはモニタリングで適用される。欠けているエッジ、サイドチェーン専用、バス由来、レンダリング不能トラック由来のエッジはオフライン書き出しでのみ適用される。
+
+\subsection{エフェクト}
+
+\texttt{DeviceParam} は「デバイススロット N、パラメータインデックス M のパラメータ」をアドレスする。値はパラメータのネイティブ単位であり、モデルは汎用範囲を宣言しない。縦軸は明示的なレーンの \texttt{domain} を使うか、カーブの最小・最大へ適応する。UI では EQ ローシェルフゲインだけがドラッグ可能なパラメータオートメーション入口を持つ。他のデバイスパラメータは MCP 経由でしか書けない。
+
+例: EQ ローシェルフゲイン（パラメータ範囲 $-18$〜$+18$ dB、初期値 0 dB）をヴァースで少しカット、コーラスで少しブースト:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ティック & 小節 & 値 & 意図 \\
+\hline
+0 & 1 & $-2$ dB & ヴァースは少し薄く \\
+15{,}360 & 5 & $-2$ dB & コーラス前まで保持 \\
+17{,}280 & 5.5 & $+3$ dB & コーラスでローシェルフを上げる \\
+23{,}040 & 7 & $+3$ dB & 保持 \\
+30{,}720 & 9（終端） & $-2$ dB & ヴァースの値へ戻る \\
+\hline
+\end{tabular}
+\caption{EQ ローシェルフオートメーションの例。値はパラメータのネイティブ dB}
+\label{tab:automation-device-recipe}
+\end{table}
+
+\screenshot{automation-device-param}{デバイスラックの EQ ローシェルフゲインと、対応するデバイスパラメータレーン。両者は同じスロットインデックスを使う}
+
+デバイスパラメータレーンはデバイス同一性ではなくスロットインデックスを保存する。ターゲットの前にデバイスを挿入または削除すると、同じスロットが別デバイスの同じインデックスのパラメータを指す。Yeban にはこのレーン用の安定した \texttt{device\_id} アドレッシングがない。デバイスチェーンを変えた後、レーンの着地点を再確認する。
+
+\section{楽曲セクションでカーブを設計する}
+
+「セクション」をティック範囲へ変換し、各変化をどのターゲットが担うかを決める。すべてを音量へ積み上げない:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.30\linewidth}@{}}
+\hline
+セクション & ティック範囲 & 主ターゲット & 形状 \\
+\hline
+イントロ & 0〜7{,}680 & 音量 & $-18$ から $-6$、リニアまたは Sカーブ \\
+ヴァース & 7{,}680〜15{,}360 & 音量、パン & 音量 $-6$。パンはセンター維持 \\
+コーラス & 15{,}360〜23{,}040 & 音量、センド、エフェクト & 音量 0、短いセンド押し上げ、小さな EQ ローシェルフ上げ \\
+アウトロ & 23{,}040〜30{,}720 & 音量、パン & 音量を $-12$ へ戻す。パンをセンターへ戻す \\
+\hline
+\end{tabular}
+\caption{八小節セクション計画のオートメーション配分}
+\label{tab:automation-section-plan}
+\end{table}
+
+ワークフロー:
+
+\begin{enumerate}
+  \item まず静的値を設定する。フェーダー、パン、センド量、デバイスパラメータが「オートメーションなし」の基準である。
+  \item レーンを作るには、MCP で最初のポイントを書いてレーンを存在させ、その後 \texttt{set\allowbreak Automation\allowbreak Lane} でリード／ライトと表示 domain を設定する。
+  \item アレンジメントビューで \texttt{Cmd/\allowbreak Ctrl+Shift+A} を使い、レーンが表示されていることを確認する。ポイントをクリックするか、MCP でバッチ書き込みする。
+  \item 録音するには、レーンの \texttt{writeMode} が \texttt{Off} でないことを確認し、再生を開始し、フェーダー／パン／EQ ローシェルフをドラッグし、離して一点を書く。
+  \item \texttt{yeban\_edit\_automation} を \texttt{ticks} 付きで読み返し、\texttt{source} が \texttt{automation} か \texttt{static} かを確認する。
+  \item 書き出し前にリードスイッチがオンであることを確認する。オフのレーンは書き出しでも適用されない。
+\end{enumerate}
+
+ライブモニタリングとオフライン書き出しは同じ着地点ではない。両者を分けて扱う:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+ターゲット & ライブモニタリング & オフライン書き出し \\
+\hline
+\texttt{TrackVolume} & 適用 & 適用 \\
+\texttt{TrackPan} & 適用 & 適用 \\
+\texttt{SendGain} & エッジが音を運ぶときに適用 & 適用。ライブ着地点のないエッジは書き出しでのみ適用 \\
+\texttt{DeviceParam} & チャンネルストリップ音源の \texttt{output\_gain\_db} だけ適用 & インサートチェーンのスカラーパラメータは適用。未知の名前は適用しない \\
+\texttt{Macro} & 適用しない & 適用しない \\
+\texttt{MidiCc} & 適用しない & 適用 \\
+\hline
+\end{tabular}
+\caption{モニタリングと書き出しでオートメーションが着地する場所}
+\label{tab:automation-apply}
+\end{table}
+
+つまり「モニタリング中に EQ ローシェルフを動かしてポイントを録った」は「EQ の変化を聴いた」ではない。EQ ローシェルフは \texttt{DeviceParam} であり、ライブ経路にそのスロットがない。ポイントはプロジェクトへ書かれるが、モニタリングは実行しない。書き出しは実行する。このカーブをモニタリングだけで判断せず、少なくとも一度レンダリングして確認する。
+
+\section{未提供のものと境界}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.36\linewidth}p{0.54\linewidth}@{}}
+\hline
+要望 & Yeban の現状 \\
+\hline
+UI でのレーン作成／削除 & ポイントを書くかプロジェクトを編集するだけ。「オートメーションターゲット追加」メニューはない \\
+ポイントのドラッグ、矩形選択、一括削除 & なし。クリックは一点の追加／編集のみ \\
+ポイントカーブの変更 & なし。クリックはカーブを保ち、新規ポイントはリニア \\
+リード／ライトスイッチとモード選択子 & なし。バッジは読み取り専用で、属性は MCP で変える \\
+\texttt{Write}／\texttt{Touch}／\texttt{Latch} の分離 & なし。\texttt{Off} 以外の三つはすべてリリース時に一点を書く \\
+連続フェーダー録音 & なし。一回のリリースが一点を書く \\
+センドゲインスライダー録音 & なし。スライダーは静的なルーティングゲインだけを変える \\
+マクロ／MIDI CC 録音 & なし \\
+セクションレベルのオートメーションコンテナ & なし。カーブはトラックのティック軸にあり、セクションとともに動かない \\
+マスターバスレーンの可視化 & アレンジメントはマスターバスレーンを描かない \\
+安定したデバイスパラメータ同一性 & なし。レーンはスロットインデックスを保存し、チェーン変更でずれ得る \\
+ポイントの間引き／簡略化 & なし。保存された全ポイントが保持される \\
+\hline
+\end{tabular}
+\caption{オートメーションミックスの現行境界}
+\label{tab:automation-gaps}
+\end{table}
+
+\section{リファレンストラックとミキシングエンジニアのヒント}
+
+\textbf{リファレンストラック: Adele「Rolling in the Deep」。} 曲の劇的な高揚の多くは、セクションごとのレベルとアンビエンスのオートメーションから来ている。親密なヴァースの語りのために伴奏を引き、コーラスへ向けてボーカルとアンサンブルのエネルギーを上げる。
+
+\begin{tipbox}
+\textbf{Andrew Scheps のアプローチ}（出典: \emph{Sound On Sound} および \emph{Mix With The Masters} インタビュー）: 過剰な静的コンプレッションで音楽的ダイナミクスを平坦にしない。コンプレッションにピークを抑えさせ、音量オートメーションでフレーズとコーラスの高揚を形づくる。\\
+\textbf{Yeban では}: リードボーカルと伴奏の音量オートメーションレーンを開き、ボーカルに +0.5〜+1.5 dB のコーラス上げを加え、重要なフレーズの終わりでエフェクトセンドを操作する。
+\end{tipbox}
+
+\section{演習}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item 四小節の音量オートメーションを描く。1小節目は静的、2小節目で上げ、3小節目で下げ、4小節目は静的。再生でカーブと音が一致することを確認する。
+  \item 同じセクションで静的フェーダーとオートメーションを比較し、オートメーションが本当にレベルを変えるのか、表示だけを変えるのかを記録する。
+  \item リード／ライトスイッチを確認する。一点を録音し、停止し、その後の手動フェーダー操作が新しいポイントを書かなかったことを確認する。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプのアンカー \\
+\hline
+オートメーションの層 & \texttt{automation-layers} \\
+レーンの表示 & \texttt{automation-lanes} \\
+ポイント、カーブ、評価 & \texttt{automation-points-curves} \\
+リードスイッチとライトモード & \texttt{automation-read-write} \\
+録音が書く一点 & \texttt{automation-record-one-point} \\
+音量オートメーション & \texttt{automation-volume} \\
+パンオートメーション & \texttt{automation-pan} \\
+センドオートメーション & \texttt{automation-send} \\
+エフェクトオートメーション & \texttt{automation-device-param} \\
+セクション設計と着地点 & \texttt{automation-section-plan} \\
+現行境界 & \texttt{automation-gaps} \\
+\hline
+\end{tabular}
+\caption{第8章のヘルプトピック対応}
+\label{tab:automation-help-map}
+\end{table}
+
+\section*{参考資料}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton ブログ。オートメーションレーンとセクション変化の事例を見て、いつ、どれだけ動かすかの判断を補足する。
+\item \url{https://github.com/gradetwo/yeban} — Yeban リポジトリ。オートメーションターゲット、レーン、リード／ライトフラグの実際の境界をソースで確認する。
+\end{itemize}

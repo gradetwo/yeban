@@ -1,0 +1,145 @@
+\chapter{シンセサイザーの基礎}
+\label{chap:synth-basics}
+
+\classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》}{日本語訳：「遅すぎず速すぎず、手に体得して心に呼応する。」注：シンセのパラメーターに唯一の正解はない。耳で聴いた響きと手の感覚との釣り合いを取ることが肝要である。}
+
+本章では、内蔵ポリシンセの信号経路、投影可能な 9 つのパラメーター、および 6 つのファクトリープリセットの正確な値を解説する。パラメーター名、有効範囲、既定値はエンジンのデバイス投影コードに由来し、丸め処理以外の加工は加えていない。
+
+\section{信号経路}
+
+内蔵シンセはトラックごとに固定サイズのボイスプールを 1 つ持ち、最大 16 ボイスまで同時発音する。各ボイスは 2 系統のオシレーター、4 極ラダー・ローパスフィルター、および振幅エンベロープで構成される。両系統とも共通の 5 つのウェーブテーブル（\texttt{hollow}、\texttt{organ}、\texttt{vocal}、\texttt{metallic}、\texttt{glass}）から選択できる。各系統は独自のレベルとデチューンを持ち、ローパスフィルターとエンベロープの前段でミックスされる。
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=9mm and 11mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=6mm, inner sep=0pt, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (osc1) {OSC 1\\wavetable + level + detune};
+  \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
+  \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
+  \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
+  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of env] (out) {Insert chain\\and bus};
+
+  \draw[arrow] (osc1) -- (mix);
+  \draw[arrow] (osc2) -- (mix);
+  \draw[arrow] (mix) -- (filter);
+  \draw[arrow] (filter) -- (env);
+  \draw[arrow] (env) -- (out);
+\end{tikzpicture}}
+\end{center}
+
+フィルターは 4 極ラダー・ローパスフィルターである。デバイスはカットオフを 20 Hz からサンプルレートの 0.45 倍までにクランプし、レゾナンスとドライブは 0〜1 のノブ値として扱う。ドライブが 0 のときは歪み段がビット単位で完全にバイパスされ、1 のときは +36 dB のプリゲインとなり、その間は dB 基準で均等に配分される。出力は自動補正されるため、ドライブを上げても全体の音量ではなく倍音構成が変化する。
+
+振幅エンベロープは固定 ADSR（アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms）である。現行インターフェースには調整可能な ADSR ノブ、LFO、モジュレーションマトリクス、個別のエンベロープ段階コントロールは公開されていない。他のシンセサイザーの操作子名をここに当てはめてはならない。将来これらが配線された場合は、まずコード内のパラメーター投影を確認したうえで本章を拡張すること。
+
+\section{投影可能な 9 つのパラメーター}
+
+内蔵シンセはデバイスチェーン上のパラメーター名を大文字・小文字を区別せず読み取る。下の表に 9 つのパラメーター、有効範囲、および省略時の既定値を示す。「省略」と「明示的に 0 を記述」は挙動が異なる。\texttt{osc2\_level} は省略時も明示的な 0 も第 2 系統オフを意味するが、\texttt{cutoff\_hz} は省略するとフィルター全体がバイパスされるのに対し、明示的な 0 はデバイス側で 20 Hz にクランプされる。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメーター & 意味 & 有効範囲 & 省略時の既定値 \\
+\hline
+\texttt{cutoff\_hz}（別名 \texttt{cutoff}） & ローパス・カットオフ & 20 Hz--0.45×サンプルレート & フィルターをバイパス \\
+\texttt{resonance}（別名 \texttt{res}） & ローパス・レゾナンス & 0--1 & 0.0 \\
+\texttt{drive} & フィルター・ドライブ／歪み & 0--1 & 0.0 \\
+\texttt{osc1\_wave} & 第 1 系統ウェーブテーブル & 0--4（丸め） & 0（hollow） \\
+\texttt{osc2\_wave} & 第 2 系統ウェーブテーブル & 0--4（丸め） & 0（hollow） \\
+\texttt{osc1\_level} & 第 1 系統レベル & 0--1 & 1.0（最大） \\
+\texttt{osc1\_detune\_cents} & 第 1 系統デチューン & ±4800 セント & 0.0 \\
+\texttt{osc2\_level} & 第 2 系統レベル & 0--1 & 0.0（オフ） \\
+\texttt{osc2\_detune\_cents} & 第 2 系統デチューン & ±4800 セント & 0.0 \\
+\hline
+\end{tabular}
+\caption{内蔵ポリシンセの 9 つのパラメーター}
+\label{tab:synth-params}
+\end{table}
+
+\screenshot{synth-device-params}{シンセの 9 つのパラメーターとデバイスカード表示}
+
+ウェーブテーブルのインデックス対応は固定されている：0 = \texttt{hollow}、1 = \texttt{organ}、2 = \texttt{vocal}、3 = \texttt{metallic}、4 = \texttt{glass}。非有限値や負の値は 0 として扱われ、4 を超える整数は無音になるのではなくデバイスによって末尾のテーブルにクランプされる。ある系統のレベルが 0 のとき、その系統はサンプル演算を一切実行しない。これは 0 を掛ける処理ではなくビット完全なバイパスである。
+
+\section{6 つのファクトリープリセットのパラメーター値}
+
+以下の 2 つの表に、各プリセットの全 9 パラメーター値を示す。現行プリセットにエンベロープや LFO のパラメーターは存在しないため、「エンベロープ」「LFO」の列は設けていない。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+プリセット & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{ファクトリープリセットのフィルター・パラメーター}
+\label{tab:preset-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+プリセット & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{ファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）}
+\label{tab:preset-osc}
+\end{table}
+
+表 \ref{tab:preset-filter} と表 \ref{tab:preset-osc} を見れば各プリセットの性格がそのまま読み取れる。Hollow Lead はレベル 90\% の hollow 系統に同じテーブルの低い第 2 系統を重ねた柔らかいリード向け音色である。Warm Organ は 2 つの organ 系統を両方開いてデチューンでオルガンらしい厚みを作る。Choir Pad は主系統に vocal、補助系統に hollow を使い、vocal テーブルと低めのカットオフでパッド感を得る。FM Bell と Glass Pluck はともに metallic／glass テーブルと高いカットオフを用いるが、前者のほうが明るく後者のほうが短い印象を与える。Sub Bass はカットオフを 420 Hz まで絞り、低域だけを残す。
+
+\subsection{3 台の象徴的シンセ：減算合成の 3 つの性格}
+
+パラメーター表は「今そこにあるもの」を示すだけで、「なぜそう弾くのか」までは教えてくれない。減算合成の歴史を代表する 3 台の楽器は、本章の 3 つの発想にそのまま対応する。Minimoog は「少なさ」を重量感に変え、Juno は「細さ」を広がりに変え、TB-303 は「単線」をグルーヴに変えた。
+
+\textbf{Minimoog（1970 年）}は部屋を埋めるほど巨大だったモジュラー Moog を可搬楽器へと凝縮した。3 基のオシレーターとラダー・ローパスフィルターを備え、プリセット呼び出しは持たなかった。そこからの教訓は「パラメーターが多いほど良い」ではなく「すべての系統に明確な役割を持たせる」ことである。本章のシンセは 2 系統のみであり、まさにその訓練にふさわしい。\texttt{osc1} で旋律の芯を立て、\texttt{osc2} のレベルとデチューンで厚みを補い、第 3 層は 1 つのパッチに無理やり詰め込まず編曲側へ委ねる。Yeban の Sub Bass が 420 Hz ローパスと 1 つの organ 系統で成り立っているのも、「少なさ」を活かした設計である。
+
+\textbf{Juno-60／Juno-106（1982／1984 年）}は DCO とコーラスによって「細さ」を「広がり」へ変えた。そのコーラスは本物の第 3 オシレーターを足しているのではなく、時間とステレオ定位を変調している。本章のシンセにはコーラスエフェクトがないため、同じテーブルの 2 系統に $\pm5$〜$\pm9$ セント程度の微小なデチューンを与え、残りの広がりは後段のエフェクトに任せることになる。これを Juno コーラスと同一視してはならない——利用可能なパラメーターによる近似であり、再現ではない。
+
+\textbf{TB-303（1981 年）}は本来ベーシスト向けの単一オシレーター＋フィルター型ベース楽器として設計されたが、ダンスフロアがそれをアシッドリードへと変えた。この事例は、レゾナンスとカットオフが単なる飾りではなく音高の知覚とグルーヴそのものを変えることを思い出させる。\texttt{resonance} を 0.2 から 0.5 へ押し上げるとカットオフ付近の倍音が強調されて旋律の重心が動く。これは音量の問題ではないため、\texttt{drive} で埋め合わせるべきではない。Yeban には 303 のグライドやアクセント制御はないが、「1 本のライン＋1 つのフィルター」という判断力はここで十分に鍛えられる。
+
+共通する教訓は明確である。まず 1 本のラインをはっきりさせ、その後に第 2 系統を足す。厚みを語る前に位相とデチューンを聴く。パラメーターは手であり、聴くことこそが耳である。プリセット名に自分の耳の代わりをさせてはならない。
+
+\section{本章のヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプアンカー \\
+\hline
+信号経路 & \texttt{synth-signal-chain} \\
+投影可能な 9 つのパラメーター & \texttt{synth-parameters} \\
+6 つのファクトリープリセットのパラメーター値 & \texttt{synth-factory-presets} \\
+\hline
+\end{tabular}
+\caption{第 2 章のヘルプトピック対応表}
+\end{table}
+
+\section*{さらに学ぶために}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques：実践チュートリアルと実際の聴き比べ音源を通して、オシレーター、フィルター、エンベロープを比較できる。
+\item \url{https://www.ableton.com/en/blog/} — Ableton Blog：シンセパッチの分解解説やプロデューサーの制作手順を読み、パラメーターの背後にある音楽的判断を補える。
+\end{itemize}

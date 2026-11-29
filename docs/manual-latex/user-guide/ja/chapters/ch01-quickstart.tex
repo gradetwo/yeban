@@ -1,0 +1,146 @@
+% Yeban ユーザーガイド — 第1章サンプル（日本語）
+% T-DOC-001 第1回納品。中国語サンプルとの章節対応。
+% 情報源: README.md, docs/manual/01-overview.md, 02-projects.md,
+% crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.
+
+\chapter{はじめに}
+\label{ch:quickstart}
+
+\classquote{不积跬步，无以至千里。}{荀子『勧学』（『荀子·勧学』）}{訳：「小さな一歩を積み重ねなければ、千里の彼方へは至れない。」本章ではインストールから最初の書き出しまで、一歩ずつ進みます。まず音を出し、細部はその後に詰めます。}
+
+Yeban はオープンソースのデジタルオーディオワークステーションです。純 Rust 製の低レイテンシ・リアルタイム音声エンジンに、Slint のネイティブ GUI と完全な MCP ツール群を備えています。デスクトップにいる人間と AI エージェントが、同じプロジェクトで並んで作業できます。本章では、実際に存在する機能だけを使って、インストールから最初の書き出しまでを案内します。
+
+\section{インストールと初回起動}
+
+\subsection{インストール方法を選ぶ}
+
+最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー installer です（\texttt{main} を追従し、署名はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリーのリリースページにあります。
+
+\paragraph{ソースからビルドする} には Rust 1.99.0（\texttt{rust-toolchain.toml} で固定され、\texttt{rustup} が自動インストールします）、C++ コンパイラ、\texttt{libclang} が必要です（\texttt{yeban-dsp} が bindgen でバインディングを生成します）。Ubuntu/Debian では：
+
+\begin{verbatim}
+sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app
+\end{verbatim}
+
+起動は \texttt{cargo run --release -p yeban-app} です。ディスプレイのないマシンでは \texttt{-- --headless} を追加してください。メモリが逼迫しているマシンでは \texttt{cargo build --profile release-small -p yeban-app} でビルドします。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {インストーラ／ビルド};
+  \node[box, right=of a] (b) {初回起動};
+  \node[box, right=of b] (c) {ガイドツアー};
+  \node[box, right=of c] (d) {トラック＋クリップ};
+  \node[box, right=of d] (e) {試聴};
+  \node[box, right=of e] (f) {WAV 書き出し};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\caption{実践の道筋：インストール $\to$ 起動 $\to$ ガイド $\to$ アレンジ $\to$ 試聴 $\to$ 書き出し}
+\label{fig:ch01-flow}
+\end{figure}
+
+\subsection{初回起動とガイドツアー}
+
+初回起動時、アプリは自動的にガイドツアーを開きます（永続化された状態で「表示すべき」と判定された時だけ開きます。「再表示しない」を押したり、一度完了すると再び自動表示されません）。ツアーはウェルカムページ、トランスポートバー、アレンジエリア、ピアノロール、ミキサーコンソールを巡り、最後にインスペクターとサウンドライブラリで終わります。各ステップでは、説明している領域へと画面が切り替わります。もう一度見たい場合は、「ヘルプ $\to$ ガイドツアー」から開けます。
+
+\screenshot{ch01-onboarding-tour}{初回起動時に自動表示されたガイドツアーカード。「トランスポートバー」のステップで停止している}
+
+\section{画面の概要}
+
+\subsection{メニューバーとトランスポートバー}
+
+メニューバーには8つのグループがあります：ファイル、編集、トラック、トランスポート、ミックス、表示、診断、ヘルプです。上部のトランスポートバーには再生／一時停止（Space）、停止、\texttt{001.01.000} への復帰、ループ切替（C）、メトロノームとカウントイン、さらにテンポ（BPM）表示とタップ入力があります。その右側はワークスペース切替で、 Overview、ライブ発動、リニアアレンジ、ミキサーコンソールが数字キー 1--4 に対応します。
+
+\screenshot{ch01-main-window}{組み込みデモプロジェクトを開いた状態のメインウィンドウ。メニューバー、トランスポートバー、アレンジエリア、インスペクター、下部コンソールにラベルを付けた図}
+
+\subsection{中央：アレンジエリア}
+
+各トラックは1行です：左側がトラックヘッダー（名前、ミュート／ソロ、音量）で、右側のタイムライン上にクリップが置かれます。クリップはドラッグで移動、端をドラッグして長さを変更、コピー（Cmd/Ctrl+C / Cmd/Ctrl+V）、カット（Cmd/Ctrl+X）、削除ができます。上には小節ルーラーとセクションマーカー、下にはコードトラックとオートメーションレーンを展開できます。Tab を押すとクリップ・ローンチ・マトリクス（セッションビュー）が開き、グリッドからクリップを発動できます。
+
+\subsection{左側：インスペクターとサウンドライブラリ}
+
+左上のペインはチャンネルインスペクターで、選択中のトラックのチャンネルストリップとデバイスパラメータを表示します。I で表示を切り替えます。左下のペインはサウンドライブラリで、プリセットや SFZ ライブラリを参照できます。トラックヘッダーのツール行の先頭ボタンが「トラックメニュー」で、そのトラックの操作をまとめています。
+
+\subsection{下部コンソールと端部}
+
+下部には3つのタブがあります：ピアノロール（P / F7）、ミキサーコンソール（X / F8）、デバイスラック（F9）。F3 でコンソールを最大化／復元します。右側ではコントロールルーム（F4）を開け、マスターモニタリングとラウドネス读数を表示します。最下部のステータスバーには選択情報、リアルタイム和弦認識、ショートカットのヒント、オーディオデバイスの状態が表示され、その下に全曲概要パネルがあります。コントロールにマウスを重ねるとツールチップが表示され、T で一括して表示を切り替えます。
+
+\begin{table}[htbp]
+\centering
+\caption{本章で使うキー（規範表記。macOS は Cmd+、それ以外は Ctrl+）}
+\label{tab:ch01-keys}
+\begin{tabular}{ll}
+\hline
+キー & 操作 \\
+\hline
+Space & 再生／一時停止 \\
+Shift+Space & カーソル位置から再開 \\
+C & ループ再生の切替 \\
+Enter & 先頭に戻る \\
+Tab / F5 & ビュー切替／セッションビュー \\
+F6 & アレンジビュー \\
+P / F7 & ピアノロール \\
+X / F8 & ミキサーコンソール \\
+F9 & デバイスラック \\
+I & 左インスペクターの表示切替 \\
+Cmd/Ctrl+S & プロジェクトを保存 \\
+Cmd/Ctrl+Shift+S & 名前を付けて保存 \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & 元に戻す／やり直す \\
+Cmd/Ctrl+T & 再生ヘッド位置で選択中のクリップを分割 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{最初のプロジェクト}
+
+\subsection{空から始める、あるいはまずデモを見て回る}
+
+プロジェクトの拡張子は \texttt{.yeban} で、これが唯一のプロジェクト形式です。1つのコンテナにトラック、クリップ、ノート、デバイスチェーン、そして使用するアセットが収められます。
+
+「ファイル $\to$ 新規空プロジェクト」では、マスターバスだけの空のプロジェクトが得られます。プロジェクトを指定せずに起動すると、アプリはデモプロジェクト（ドラム、ベース、パッド、リード、ストリングス、パーカッション）を開きます。まず画面を見て回るためのもので、あなたの作業ファイルではないので、編集しても自分のデータが失われることはありません。
+
+\subsection{トラックを作り、クリップを置き、再生する}
+
+空のプロジェクトで、トラックメニューからオーディオトラックを作成します。サウンドライブラリでプリセットや SFZ 楽器を選び、タイムライン上にオーディオクリップを配置します。Space を押して再生すると、トランスポートに位置とテンポが表示されます。一節を繰り返し聴きたい場合は C を押して範囲を選択します。クリップの位置がずれたらドラッグして移動し、端をドラッグして長さを調整します。再生ヘッド位置で切りたい場合は、クリップを選択して Cmd/Ctrl+T を押します。
+
+\screenshot{ch01-first-clip}{空プロジェクトのトラック1に置かれたクリップ。再生ヘッドがクリップの中央にある}
+
+\subsection{保存と書き出し}
+
+「ファイル $\to$ プロジェクトを保存（Cmd/Ctrl+S）」は元のファイルへ書き戻します。「ファイル $\to$ 名前を付けて保存（Cmd/Ctrl+Shift+S）」は名前や場所を変更します。保存はアトミック書き込みなので、書き込み中に停電しても中途半端なファイルが残りません。
+
+全ミックスの WAV 書き出しは「ファイル」メニューにあります。ステム書き出しは各ソースノードのトラックを固定の出力ディレクトリへ32-bit Float WAV としてレンダリングし、\texttt{stems-manifest.json} のインデックスと1行の書き出し回執を生成します。マスターバスはファイルを生成しませんが、スキップ一覧には名前が挙がります——これはトラックが落とされたわけではありません。
+
+\screenshot{ch01-export-dialog}{書き出しダイアログと、書き出し後の回執／トースト表示}
+
+\section{ヘルプトピックの対応}
+
+\begin{table}[htbp]
+\centering
+\caption{本章の各節 $\to$ アプリ内ヘルプのアンカー}
+\label{tab:ch01-help}
+\begin{tabular}{ll}
+\hline
+節 & ヘルプトピック \\
+\hline
+インストールと初回起動 & \texttt{getting-started-install} \\
+ガイドツアー & \texttt{getting-started-onboarding} \\
+メニューバーとトランスポートバー & \texttt{interface-transport} \\
+アレンジエリア & \texttt{interface-arrangement} \\
+インスペクターとサウンドライブラリ & \texttt{interface-inspector-library} \\
+下部コンソールと端部 & \texttt{interface-console} \\
+新規／デモプロジェクト & \texttt{project-new-demo} \\
+トラック、クリップ、再生 & \texttt{project-first-arrange} \\
+保存と書き出し & \texttt{project-save-export} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{この章でできるようになること} インストール、起動、トラック作成、クリップ配置、再生、書き出しの一連の流れを通しで行い、画面の5つの主要領域それぞれの役割を説明できるようになります。
+
+\paragraph{実践課題} 空のプロジェクトを作成し、トラック1にデモのオーディオクリップを1つ配置します。Space で再生し、C で2小節をループさせ、Cmd/Ctrl+S で保存します。全ミックスの WAV とステムをそれぞれ一度書き出します。最後に「ファイル $\to$ 開く／復元」で開き直し、クリップが残っていることを確認します。

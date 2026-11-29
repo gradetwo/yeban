@@ -1,0 +1,132 @@
+% 夜半ユーザーマニュアル — 第10章：ターミナルとオートメーションの入口（日本語）
+% T-FIX-1242：英語版 ch10-entry-points.tex を底本とした章別翻訳。
+% 典拠：README.md、docs/README.md、docs/tool-availability.md、
+% crates/yeban-tui の存在、cli.rs の各スイッチ。ツール数は文書内で手書き転記しない。
+
+\chapter{ターミナルとオートメーションの入口}
+\label{ch:entry-points}
+
+\classquote{天下同归而殊涂，一致而百虑。}{『周易』繋辞下伝（《周易·系辞下》）}{訳：「天下は帰するところを同じくすれども途を殊にし、致すところは一なれども慮（おも）いは百なり。」デスクトップ GUI、ターミナル、MCP はそれぞれ異なる入口であるが、同じ一つのプロジェクトへと通じている。}
+
+
+
+
+
+同一のプロジェクトを3つの入口から操作できる。デスクトップ GUI、ターミナル TUI、
+コマンドライン CLI に加え、AI エージェント向けの MCP ツールサーフェスが用意されている。
+これらは単一のプロジェクトモデルとバックエンドを共有しているため、対話スタイルが異なるだけで
+同じ処理を実行する。本章ではそれぞれに1節を割り当て、どの状況でどれを使うべきかを説明する。
+
+\section{TUI}
+
+Yeban はターミナルユーザーインターフェース（TUI）の入口を提供しており、ソースコードは
+\texttt{crates/yeban-tui} にある。グラフィカルデスクトップがない環境や、ウィンドウを開かずに
+ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは
+その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。
+
+\begin{table}[htbp]
+\centering
+\caption{各入口に適した用途}
+\label{tab:ch10-entry-compare}
+\begin{tabular}{ll}
+\hline
+入口 & 適した用途 \\
+\hline
+デスクトップ GUI & 日常のアレンジ、ノート編集、ミキシング、視覚的フィードバック \\
+TUI & ターミナル環境、グラフィカルデスクトップなし、リモートシェル \\
+CLI & バッチ処理、スクリプト、書き出し、CI \\
+MCP & AI エージェントによるツール呼び出しを介した編集とクエリ \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{CLI}
+
+\subsection{まずヘルプを読む}
+
+完全なスイッチ一覧と終了コードは \texttt{yeban-app --help} から出力される。本章はガイドであり、
+ヘルプ出力の代替ではない。代表的なスイッチは以下のとおりである。
+
+\begin{description}
+  \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
+  \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。到達不能なターゲットは黙って劣化させるのではなく、明示的にエラーで失敗する。
+  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。
+  \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
+  \item[\texttt{--export-song-overview}] 楽曲全体の概要（エネルギー／周波数／密度／エモーションの4層と異常サマリー）を書き出す。
+  \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同一ソース）。
+  \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
+\end{description}
+
+\subsection{フィーチャーゲートを把握する}
+
+一部のスイッチはビルド時の feature によってゲートされている。デフォルトビルドでは MCP 関連の
+\texttt{in-process-mcp} が有効になっているが、「コンパイルに含まれている」ことは「リッスンしている」
+ことを意味しない。実行時にリッスンさせるには \texttt{--enable-mcp-http} または環境変数
+\texttt{YEBAN\_MCP\_HTTP=1} が必要である。\texttt{--no-default-features} でビルドした場合、ゲートされた
+スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
+\texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
+明示的に指定したときのみコンパイルされる。
+
+\section{MCP}
+
+\subsection{2つの形態、1つのレジストリ}
+
+MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと同一のドメイン実装を共有している。
+
+\begin{description}
+  \item[形態 A（ライブラリ形態）] \texttt{yeban-app} のプロセス内でホストされ、実行中の DAW 上で作業する AI エージェント向け。トランスポートはループバック HTTP（\textbf{必ず} \texttt{127.0.0.1} のみ）またはプロセス内直接呼び出し。
+  \item[形態 B（バイナリ形態）] GUI なしのバッチ処理向けに、標準入出力（stdio）越しに動作するスタンドアロンの \texttt{yeban-mcp} バイナリ。
+\end{description}
+
+ネットワーク待受はループバックアドレスのみにバインドし、\texttt{0.0.0.0} には決してバインドしない——これは
+安全上のレッドラインである。\texttt{yeban-mcp} 自身の \texttt{mcp-http} はデフォルト feature に含まれることはなく、
+ホスト側から明示的にフォワード有効化するしかない。
+
+\screenshot{ch10-mcp-modes}{MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {単一の TOOLS レジストリ};
+  \node[box, below left=of a] (b) {形態 A：アプリ内マウント};
+  \node[box, below right=of a] (c) {形態 B：スタンドアロンバイナリ};
+  \node[box, below=of b] (d) {ループバック HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio バッチ};
+  \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
+\end{tikzpicture}
+\caption{MCP の両形態は1つのレジストリを共有し、ネットワーク待受はループバックのみにバインドする}
+\label{fig:ch10-mcp-forms}
+\end{figure}
+
+\subsection{手書き転記されたツール数を信用しない}
+
+ツール数は \texttt{crates/yeban-mcp/src/tools.rs} の3つの定数と
+\texttt{schemas/mcp-tools.schema.json} の enum からライブで読み取る必要がある。文書内の数値は
+これまで何度も古くなり、旧マニュアル間で互いに矛盾してきた。そのため本章では意図的に具体的な数値を記載しない。
+
+一部のツールはホストが注入するプロバイダー（外部の SVS 歌声合成サービスなど）に依存している。形態 B には
+注入元がないため、そうしたツールを呼び出すと成功を装うのではなく \texttt{providerUnavailable} 契約を返す。
+
+\section{ヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\caption{本章の節 $\to$ アプリ内ヘルプアンカー}
+\label{tab:ch10-help}
+\begin{tabular}{ll}
+\hline
+節 & ヘルプトピック \\
+\hline
+TUI & \texttt{entry-tui} \\
+CLI：ヘルプ／よく使うスイッチ & \texttt{entry-cli-switches} \\
+CLI：フィーチャーゲート & \texttt{entry-cli-features} \\
+MCP：2つの形態 & \texttt{entry-mcp-forms} \\
+MCP：ツール数とプロバイダー & \texttt{entry-mcp-tools} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{本章でできるようになること} 状況に応じて適切な入口を選び、主要な CLI スイッチとフィーチャーゲートを把握し、MCP の両形態が1つのレジストリを共有しつつネットワーク待受はループバックのみに限定されることを説明できる。
+
+\paragraph{ハンズオン演習} \texttt{yeban-app --help} を使ってステム書き出しの正確なスイッチを調べ、同じプロジェクトに対して GUI と CLI の両方からステムを書き出してレシートを比較しよう。また \texttt{yeban-app --print-shortcuts} を実行して GUI パネルと照合し、最後に \texttt{--enable-mcp-http} を付けない状態では MCP HTTP ポートがリッスンしていないことを確認しよう。

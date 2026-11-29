@@ -1,0 +1,151 @@
+\clearpage
+\chapter{リズム、フレーズ、曲形式：応用}
+\label{chap:rhythm-phrase-form}
+
+\classquote{异音相从谓之和，同声相应谓之韵。}{『文心雕龍・声律』}{訳：「異なる音が相従うことを和と呼び、同じ響きが相応じることを韻と呼ぶ。」フレーズの呼応、モチーフの変化、拍子の揺れが合わさって、段落に秩序と息づかいが生まれる。}
+
+\section*{この章を読み終えるとできること}
+\begin{itemize}
+  \item 6/8 と 3/4 を耳で聞き分け、拍号を崩さずにヘミオラ（三対二）を記譜できる。
+  \item 8 小節の楽句を「モチーフ—発展—フレーズ—カデンツ」に分解し、句眼と収束の拍を明示できる。
+  \item 16 小節の構造にヴァース／コーラス／ブリッジを割り当て、名前だけでなく各段落のリズム的な役割を説明できる。
+  \item 夜半（Yeban）で一つのモチーフから四つの変奏（模進・転回・拡大・細分化）を作り、8 小節に組み立てられる。
+\end{itemize}
+
+\section{6/8 は「1 小節に四拍が六つ」ではない}
+
+3/4 は等しい三拍、6/8 は二つの大拍からなる複合拍子で、各大拍に三つの八分音符が入る。耳では 3/4 はワルツのように、6/8 は揺れのあるバルカローレ（船歌）のように響く。書き始める前に「大拍」がどこに置かれるかを決めよう：
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+拍号 & 大拍 & 細分 & 典型的な用途 \\
+\midrule
+3/4 & 三つの四分拍 & 各拍を二分／四分 & ワルツ、三拍行進曲 \\
+6/8 & 二つの大拍（各三つの八分） & 各大拍に三つの八分 & 船歌、叙情的なコーラス、スウィング \\
+12/8 & 四つの大拍（各三つの八分） & スローブルース、ゴスペル & 各拍に三連音の感覚 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+ヘミオラとは、同じ段落で「三つ組二つ」を一時的に「二つ組三つ」と聞かせる（あるいはその逆）ことである。6/8 では各大拍を半分に切ると 3/4 の錯覚が生まれ、3/4 では二つの組をそれぞれ三拍に伸ばすと 6/8 の錯覚が生まれる。ヘミオラはフレーズの終わり近くに置き、次の段落への転換を予感させるとよい。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
+  \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
+  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
+  \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {大拍 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {大拍 2};
+  \node[gray] at (1.5,-0.4) {三つの八分};
+  \node[gray] at (7.5,-0.4) {三つの八分};
+\end{tikzpicture}
+\caption*{図 12-1：6/8 の二つの大拍。各大拍の内部には三つの八分がある。六つの八分を六つの独立した拍として扱ってはならない。}
+\end{figure}
+
+\section{グルーヴ：アクセント、シンコペーション、三対二}
+
+グルーヴ（groove）はリズム型の名前ではなく、アクセント周期と音色、時値の組み合わせである。三つの実践ルール：
+
+\begin{enumerate}
+  \item \textbf{アクセントを動かす}：強拍のアクセントを半拍早く、あるいは遅くずらしてシンコペーションを作る。シンコペーションの後には次の拍に「着地」音を置く。そうしないと旋律が浮いてしまう。
+  \item \textbf{三対二}：4/4 で一方の声部を三連音、もう一方を八分で演奏し、3:2 を作る。両者とも安定した周期を持たねばならず、ただの「でたらめ」であってはならない。
+  \item \textbf{間を残す}：連続したシンコペーションの後には半拍の休みを置き、聴き手の耳を再び拍に合わせさせる。全拍をシンコペーションすると段落が方向を失う。
+\end{enumerate}
+
+まず「アクセント・マップ」を描こう。各小節に強・弱・次強・弱を印し、旋律のアクセントとドラムのアクセントを比較する。すべてのアクセントが同じ拍に落ちるとグルーヴは平坦になり、どの拍もシンコペーションだとグルーヴは散らかる。
+
+\section{フレーズ：モチーフ、句眼、カデンツ}
+
+フレーズ（phrase）はそれだけで息をできる旋律単位で、ふつう 2〜4 小節である。次の三つを分析する：
+
+\begin{itemize}
+  \item \textbf{モチーフ}（motif）：最短の認識可能な音型、ふつう 2〜5 音；
+  \item \textbf{句眼}：フレーズのうち緊張が最高、あるいは情報が最も濃い拍。多くは模進の頂点；
+  \item \textbf{カデンツ}：終わり方。半カデンツ（V で止まる）、正格カデンツ（V--I）、変格カデンツ（IV--I）、偽終止（V--vi）。
+\end{itemize}
+
+モチーフ発展の四つの基本手法：
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+手法 & 操作 & 聴覚的な効果 \\
+\midrule
+模進 sequence & 音型全体を上下に移動 & 推進力、予測しやすさ \\
+転回 inversion & 音程の方向を反転 & 見慣れているのに新しい \\
+拡大 augmentation & 時値全体を引き伸ばす & 強調、収束 \\
+細分化 fragmentation & モチーフの半分だけを取る & 加速、緊張 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{曲形式：段落の役割であって、ラベルではない}
+
+一般的な 16 小節構造は AABA、ヴァース—コーラス、あるいは intro—verse—chorus—bridge—outro と書ける。ラベルそのものより、各段落のリズム的／和声的な役割が重要である：
+
+\begin{itemize}
+  \item \textbf{ヴァース（verse）}：物語り、低い緊張、比較的安定したリズム。和声は I--vi--IV--V やループが多い；
+  \item \textbf{コーラス（chorus）}：フック。リズムがより濃く、あるいは高く、和声は I に戻ることが多く、句尾は強いカデンツで締める；
+  \item \textbf{ブリッジ（bridge）}：対比。リズムが急に遅くなったり速くなったりし、和声は借用和音や転調を多用する；
+  \item \textbf{トランジション（transition）}：ヘミオラ、シンコペーション、または上昇模進で聴き手を次の段落へ運ぶ。
+\end{itemize}
+
+8 小節は「2+2+4」に分けられる。最初の 2 小節でモチーフを立ち上げ、次の 2 小節で模進・転回し、最後の 4 小節で句眼とカデンツを置く。8 小節すべてが同じリズム型だとループのように響き、2 小節ごとに拍号が変わると練習曲のように響く。
+
+\section{実際の歌における複合拍とフレーズの推進}
+
+\begin{itemize}
+  \item \textbf{Metallica『Nothing Else Matters』}（6/8）：各大拍を三等分した二つの付点四分拍が、アルペジオに揺れのある親密な拍動を与え、それがそのまま賛歌へと膨らんでいく。
+  \item \textbf{Queen『We Are the Champions』}（6/8）：揺れる 6/8 のヴァースで静かな緊張を積み上げ、同じ複合拍のままコーラスで全面的な合唱の解放へと開く。
+  \item \textbf{周杰倫（Jay Chou）『七里香』}：短い呼応するモチーフをヴァース全体で繋ぎ、ブリッジでフレーズの長さを崩して転換を作り、そのままコーラスへ戻って情緒を収束させる。
+\end{itemize}
+
+\section{練習問題}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 6/8 も 3/4 も八分音符が六つ含まれる。なぜ聞こえ方が違うのか。\\
+  \emph{答：}6/8 は三つの八分ずつの二つの大拍にまとめられ、3/4 は三つの等しい四分拍である。アクセント周期が異なる。
+  \item 4/4 の 2 小節のリズムを書き、第 2 小節でヘミオラによって 3/4 を暗示させよ。\\
+  \emph{解答例：}第 1 小節は四拍を均等に。第 2 小節は八分を 3+3+2 にグループ化する。
+  \item 四音のモチーフ「1 2 3 5」に模進・転回・拡大をそれぞれ一度ずつ施せ。\\
+  \emph{解答例：}模進 2 3 4 6；転回 1 7 6 4（1 を軸に）；拡大 1 1 2 2 3 3 5 5（時値を二倍に）。
+  \item 8 小節の楽句を分析し、句眼とカデンツの種類を明示せよ。\\
+  \emph{答：}句眼はふつう模進の頂点か最高音。最後の 2 小節のバスと和音を見る。V--I が正格、V--vi が偽終止。
+  \item なぜ連続したシンコペーションの後に間を残すのか。\\
+  \emph{答：}聴き手が拍に再び合わせられるようにするため。着地のないシンコペーションは方向感を失う。
+  \item 夜半で「1 2 3 5」に模進・転回・拡大・細分化の四つの変化を施し、8 小節に組み立てよ。少なくとも一つの変化で拍号を変えるかヘミオラを加えよ。\\
+  \emph{解答例：}1〜2 小節が原形、3〜4 小節が模進、5〜6 小節が転回、7〜8 小節が拡大＋細分化。第 8 小節を 3+3+2 のヘミオラで締める。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプ・トピック対応表}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+項目 & アプリ内ヘルプのアンカー & 備考 \\
+\midrule
+\endhead
+6/8 とヘミオラ & \texttt{music-theory-compound-meter} & 図 12-1 \\
+アクセントと三対二 & \texttt{music-theory-groove-hemiola} & ルール \\
+フレーズとモチーフ & \texttt{music-theory-phrase-motif} & 表 12-1 \\
+段落の役割 & \texttt{music-theory-section-function} & 構造 \\
+夜半での操作 & \texttt{music-theory-motif-variations} & 操作手順 \\
+練習問題 & \texttt{music-theory-ch12-practice} & 答えは本章内 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{参考文献}
+\addcontentsline{toc}{section}{参考文献}
+\begin{itemize}
+  \item \textbf{Wikipedia: Duple and quadruple meter}：\url{https://en.wikipedia.org/wiki/Duple_and_quadruple_meter}。6/8 と 3/4 のような単拍子と複合拍子の強弱のグループ化の違いを対比する。
+  \item \textbf{Wikipedia: Phrase (music)}：\url{https://en.wikipedia.org/wiki/Phrase_(music)}。モチーフ、フレーズ、カデンツが完全な曲形式へと組織される仕組みを補足する。
+\end{itemize}

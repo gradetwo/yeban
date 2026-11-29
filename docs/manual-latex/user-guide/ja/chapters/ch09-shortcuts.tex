@@ -1,0 +1,124 @@
+% 夜半ユーザーマニュアル — 第9章：ショートカットとコマンドリファレンス（日本語）
+% T-FIX-1241：英語版 ch09-shortcuts.tex を底本とした章別翻訳。
+% 典拠：cli.rs SHORTCUTS（唯一の権威ポリシー表）、help.rs アプリ内リファレンス、
+% docs/manual/README.md 執筆規約（第2の手書きキー表を作らない）。
+
+\chapter{ショートカットとコマンドリファレンス}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{『荘子』養生主（《庄子·养生主》）}{訳：「厚さのない刃をもって隙間に入れば、刃を振るうのに十分すぎる余地がある。」ショートカットは頻出操作を軽やかにする。手が道を覚えれば、心は音楽そのものに留まることができる。}
+
+
+
+
+
+Yeban（夜半）には唯一の権威あるショートカットポリシー表がある。アプリ内の「ヘルプ $\to$
+ショートカット一覧」に表示される表であり、\texttt{yeban-app --print-shortcuts} が出力する表と同一のものである。
+本章は記憶の助けとしてよく使うキーをワークフロー別に整理したものであり、第2の権威表ではない。
+全一覧および実装状況については、アプリ内のショートカット一覧を参照されたい。
+
+\section{アプリ内ヘルプと共有するポリシー表}
+
+\subsection{本章が全表を転記しない理由}
+
+ポリシー表はバージョンとともに更新され、どのキーが実装済みで、どのキーがホスト側で
+「バインド済みだが未実装」であるかを行ごとに明示している。手作業で転記した表はすぐに古くなり、
+「未実装」を「利用可能」と誤記しかねない。そのため本章では、正規のキー表記法を説明することと、
+ワークフロー別に高頻度の操作を抜き出すことの2点のみを行う。
+
+\subsection{正規表記とプラットフォーム折りたたみ}
+
+ポリシー表ではクロスプラットフォームの正規表記 \texttt{Cmd/Ctrl+} を保持している。macOS では
+\texttt{Cmd+} として、その他のプラットフォームでは \texttt{Ctrl+} として表示される。したがって
+Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バインドである。「（未実装）」と
+記されたキーはバインド済みでアクションにも解決されるが、ホスト側にまだ実装がなく押下が拒否される
+状態を示す——キーの故障ではない。
+
+\section{ワークフロー別のよく使うキー}
+
+以下のキーはいずれもポリシー表に由来し、作業を進める順にまとめている。
+
+\subsection{プロジェクトと編集}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] 新規 MIDI シンセトラックを作成。
+  \item[Cmd/Ctrl+O] プロジェクトを開く。
+  \item[Cmd/Ctrl+S] プロジェクトを保存；Cmd/Ctrl+Shift+S 別名で保存。
+  \item[Cmd/Ctrl+Z] 元に戻す；Cmd/Ctrl+Shift+Z やり直し。
+  \item[Tab] ビュー切替（キャンバスフォーカス時のみ）；F5 Session ビュー、F6 Arrangement ビュー。
+\end{description}
+
+\subsection{アレンジとクリップ編集}
+
+\begin{description}
+  \item[Space] 再生／一時停止；Shift+Space カーソル位置から再生を再開。
+  \item[Enter] 先頭へ戻る；C ループ再生のオン／オフ。
+  \item[Cmd/Ctrl+T] 選択中のクリップを再生ヘッド位置で分割。
+  \item[Cmd/Ctrl+C / V / X] クリップをコピー／ペースト／カット。
+  \item[Cmd/Ctrl+= / -] タイムラインを水平方向に拡大／縮小。
+  \item[Cmd/Ctrl+Up/Down] トラックを垂直方向に縮小／拡大。
+\end{description}
+
+\subsection{下部コンソールとパネル}
+
+\begin{description}
+  \item[P / F7] ピアノロール；X / F8 ミキサーコンソール；F9 デバイスラック；F3 コンソール・デバイススタック。
+  \item[I] 左インスペクターの表示切替。
+  \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
+  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（サウンド／サンプル／プリセット／エフェクト）を開く。
+  \item[E] エディタービューの切替。
+\end{description}
+
+\subsection{録音とその他}
+
+\begin{description}
+  \item[R] 録音のオン／オフ。
+  \item[Cmd/Ctrl+Shift+H] タイムマシン。
+  \item[Esc] コマンドパレット／ホットスポットオーバーレイを閉じる。
+\end{description}
+
+\subsection{IME の例外}
+
+テキスト入力および IME 変換中（コンポジションモード）では、F5／F6 を除くすべてのキーが入力メソッドに
+吸収され、上記のアクションは発動しない——文字入力中にショートカットが誤爆するのを防ぐための意図的な
+設計である。ポリシー表には「キャンバスフォーカス」と「テキスト入力＋IME 変換中」の違いを示す独立した
+列が設けられている。
+
+\screenshot{ch09-shortcuts-panel}{「ヘルプ $\to$ ショートカット一覧」パネル：正規表記、キー、アクション、実装状況の各列を表示}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {ヘルプ $\to$ ショートカット一覧};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {本章：ワークフロー別ガイド};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{唯一の権威ソースはアプリ内リファレンスと \texttt{--print-shortcuts} の背後にある同一のポリシー表であり、本章はガイドにすぎない}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{ヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\caption{本章の節 $\to$ アプリ内ヘルプアンカー}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+節 & ヘルプトピック \\
+\hline
+共有ポリシー表／表記法 & \texttt{shortcuts-policy-table} \\
+プロジェクトと編集 & \texttt{shortcuts-project-edit} \\
+アレンジとクリップ & \texttt{shortcuts-arrange} \\
+コンソールとパネル & \texttt{shortcuts-panels} \\
+録音とその他 & \texttt{shortcuts-record-misc} \\
+IME の例外 & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{本章でできるようになること} ワークフロー別に頻出キーを見つけ、\texttt{Cmd/Ctrl+} のプラットフォーム折りたたみを理解し、完全な一覧は本章ではなくアプリ内リファレンスにあることを把握できる。
+
+\paragraph{ハンズオン演習} 「ヘルプ $\to$ ショートカット一覧」を開き、本章からよく使うがまだ慣れていないキーを3つ選ぶ。次に \texttt{yeban-app --print-shortcuts} を実行して同じバインドが表示されることを確認し、最後にキーボードだけで「プロジェクトを開く $\to$ クリップを分割 $\to$ 保存」を行ってみよう。

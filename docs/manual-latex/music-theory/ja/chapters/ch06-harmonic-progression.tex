@@ -1,0 +1,245 @@
+\clearpage
+\chapter{和声進行と機能}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
+楽は天地の和なり、礼は天地の序なり。和なるがゆえに百物みな化し、序なるがゆえに群物みな別る。}{The Book of Rites · The Record of Music, “Discourse on Music”}{進行には「和」と「序」の両方が要る。和音は緊張を解決しなければならず、同時に予測できる機能の道筋をたどらなければならない。和だけでは漂い、序だけでは硬くなる。終止は、音楽の文に句点を与える仕組みである。}
+
+\label{sec:harmonic-progression}
+
+\section*{この章を終えたらできること}
+\begin{itemize}
+  \item 和音をトニック・サブドミナント・ドミナントの機能で分類し、その和音が「どこへ行きたがるか」を言える。
+  \item 正格・変格・半・偽の終止を識別し、フレーズが本当に閉じたかを聴き取れる。
+  \item 借用和音と二次ドミナントで色彩を加え、なぜ解決が必要かを説明できる。
+  \item ピボットコードで転調し、夜半で進行を並べてベースと機能の道筋を聴ける。
+\end{itemize}
+
+\section{機能和声：三つの役割、三つのラベルではない}
+
+機能は和音の性格ではない。トニックを基準にした和音の位置と、そこから生まれる引力である。トニック和音を「家」とし、他の和音は「家を離れる・緊張を高める・戻る」という仕事を分担する。
+
+\begin{itemize}
+  \item \textbf{トニック機能 T}：I が最も安定。vi と iii も一時的な休息点を支えられるが、安定度はこの順に下がる。
+  \item \textbf{サブドミナント機能 S}：IV と ii は耳をトニックから離し、ドミナントを準備する。
+  \item \textbf{ドミナント機能 D}：V と vii$^\circ$ は導音または三全音を含み、自然にトニックへ解決する。
+\end{itemize}
+
+ハ長調では、代表的な和音は次のようにまとまる。
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+機能 & 役割 & ハ長調の代表的和音 & 傾向 \\
+\midrule
+T & トニック & I (C)、vi (Am)、iii (Em) & 安定、休息 \\
+S & サブドミナント & IV (F)、ii (Dm) & トニックを離れ、ドミナントを準備 \\
+D & ドミナント & V (G)、vii$^\circ$ (Bdim) & 緊張、解決を待つ \\
+\bottomrule
+\end{tabular}
+
+表 6-1：三つの機能とハ長調の代表的和音。iii は議論があり、弱いトニック、またはトニックからドミナントへの移行として働くことが多い。
+\end{center}
+
+古典的な機能の道筋は \textbf{T → S → D → T} である。C--F--G--C は I--IV--V--I で、C がトニックを確立し、F が中心を押し出し、G が C へ引き戻し、C が閉じる。この道筋は法則ではない。S を飛ばしてもよいし、トニック領域の中で I の代わりに vi を使ってもよい。しかし G--F--C のように D を強引に S へ戻すと、意図がない限り「逆戻り」に聴こえる。
+
+機能は音級と同じではない。ローマ数字は調の中での根音の位置を示すだけで、機能はその音級が文脈の中で帯びる押し力を表す。同じ Am でも、ハ長調では vi（トニック代理）だが、ト長調では ii（サブドミナント）になる。調のない機能は意味を持たない。
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ トニック};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ サブドミナント};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ ドミナント};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{準備} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{押し出す} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{解決} (T);
+  \node[font=\tiny] at (0,-2.0) {安定 → 離れる → 緊張 → 帰還};
+\end{tikzpicture}
+
+図 6-1：機能の循環。T が中心を確立し、S が押し出し、D が T へ引き戻す。
+\end{minipage}
+\end{center}
+
+\section{終止：フレーズ末の句読点}
+
+終止はフレーズの終わりにある和声の定型である。単に「最後の二つの和音」ではなく、文が終わったのか、まだ続くのか、意図的に開いたままなのかを耳に告げる。よく使う四つの終止：
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+種類 & ハ長調の例 & 響きと用途 \\
+\midrule
+正格終止 & C--G--C (I--V--I) & 最も明快な終止。ドミナントがトニックへ戻る \\
+変格終止 & C--F--C (I--IV--I) & 柔らかく広がる。「アーメン」終止のような \\
+半終止 & C--Dm--G (I--ii--V) & ドミナントで止まり、フレーズは続く \\
+偽終止 & C--G--Am (I--V--vi) & vi が I を置き換え、終止を遅らせる \\
+\bottomrule
+\end{tabular}
+
+表 6-2：よく使う四つの終止。正格終止と変格終止は、転回形や、旋律がトニックにない場合に不完全になりうる。
+\end{center}
+
+正格終止は V--I で、ドミナントが直接トニックへ戻る。V と I がともに基本形で、旋律がトニックに着地するとき、完全正格終止になる。転回形や、旋律が3度・5度にある場合は完全さを欠く。変格終止は IV--I で、導音の引力がないため、より柔らかく讃美歌のように聴こえる。半終止は V で止まり、コンマのようになる。偽終止は I の代わりに vi を置き、V の緊張をいくらか解放するが、本当には帰らない。もう一フレーズ必要なときによく使われる。
+
+まずベースを聴く。V--I は G→C で最も強い帰還、IV--I は F→C で穏やかな版、V--vi は G→A と上行するため着地しない。旋律がトニック・3度・5度のどこにあるかも、終止の完結感を変える。
+
+\section{借用和音：同主短調からの色彩}
+
+借用和音は、同じトニックを持つ同主調から借りてくる和音である。ハ長調はハ短調から借りられる。
+
+\begin{itemize}
+  \item \textbf{Fm (iv)}：IV の3度を下げると暗いサブドミナントになる。C--Fm--C は C--F--C より重い。
+  \item \textbf{Ab (VI)}：重みのある下方中音。C や Fm の後に置かれ、G や C へ戻ることが多い。
+  \item \textbf{Bb (bVII)}：ロックやフォークでよく使われる「フラット・セブン」。そのまま C へ戻ると、bVII--I の広い持ち上がりになる。
+  \item \textbf{Cm (i)}：トニックを一時的に短調にし、同じ根音で長調/短調の色彩を切り替える。
+\end{itemize}
+
+要は帰ることである。Fm はなおサブドミナント領域に属し、Ab と Bb は色彩と移行として働くことが多い。解決なしに借用和音を並べ続けると、調が崩れる。
+
+\section{二次ドミナント：対象和音のための一時的なドミナント}
+
+二次ドミナントは別の和音のドミナントで、V/X と書き、「X のドミナント」と読む。X を一時的な局所トニックとして扱い、X の導音で局所的な緊張を作る。
+
+\begin{itemize}
+  \item \textbf{D7 = V/V}：D7（D--F\sharpsym--A--C）は G へ解決する。F\sharpsym は G の導音、C は G の7度で、ともに三全音を作り、解決を迫る。
+  \item \textbf{A7 = V/ii}：A7（A--C\sharpsym--E--G）は Dm へ解決し、C\sharpsym が D へ上がる。
+  \item \textbf{E7 = V/vi}：E7（E--G\sharpsym--B--D）は Am へ解決し、G\sharpsym が A へ上がる。
+\end{itemize}
+
+借用和音と二次ドミナントはどちらも半音を導入するが、出所が違う。借用は同じトニック上の別の調を見、二次ドミナントは対象和音のドミナントを見る。ハ長調の同じ Ab は通常、借用の VI と聴こえる。同じ D7 も、ハ長調では V/V、音楽がト長調へ転調すれば V7 になる。何へ解決するかで名前を付ける。
+
+\section{転調：中心を動かす}
+
+転調は和音の色彩を変えることではなく、聴こえるトニックを変えることである。最も簡単な道はピボットコードで、両方の調に存在する和音を、まず旧調で聴かせ、そのまま新調で続ける。
+
+ハ長調からト長調へ：
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+  \item C = ハ長調の I。旧トニックを確立する。
+  \item Am = ハ長調の vi、ト長調の ii。ピボットであり、旧調ではまだトニック代理として聴こえる。
+  \item D7 = ハ長調の V/V、ト長調の V7。ト長調の導音 F\sharpsym を引き出し、中心がト長調へ傾き始める。
+  \item G = ト長調の I。新しいトニックが立つ。
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {ハ長調};
+  \node at (8.1,-1.0) {ト長調};
+  \node[font=\tiny] at (2.7,0.8) {ピボット};
+  \node[font=\tiny] at (5.4,0.8) {新しいドミナント};
+\end{tikzpicture}
+
+図 6-2：ハ長調→ト長調の転調経路。Am は両調で働き、D7 がト長調の導音を引き出し、G が新しいトニックになる。
+\end{minipage}
+\end{center}
+
+転調が成功したかは最終的に聴覚の問題である。新しいトニックが本当に確立したか、旋律が新しい音階に落ち着いたか、音楽が新しい調で続くか。D7 一つだけなら二次ドミナントの色彩にすぎないことが多く、新しいトニックなしに新調の和音を並べても曖昧なだけかもしれない。書くときはまずピボットを使い、新調のドミナント→トニックで確認する。
+
+\section{よく使う進行：機能をループにする}
+
+機能をループにすると、よく使う進行になる。まず四つを覚える。
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}}
+\toprule
+進行 & ハ長調/短調 & 機能経路 & よく使われる場面 \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & ポップス・ロックのループ \\
+ii--V--I & Dm--G--C & S--D--T & ジャズの終止、ポップスの終わり \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & 短調、夜半のコードトラック \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & 1950年代ポップス \\
+\bottomrule
+\end{tabular}
+
+表 6-3：よく使う四つの進行。機能経路は聴覚的な傾向を示し、文字通り従う規則ではない。
+\end{center}
+
+I--V--vi--IV のループは「トニック、ドミナント、トニック代理、サブドミナント」から来る。vi が I の安定を和らげ、IV が中心を再び持ち上げ、I へ戻ると解決しつつ続く。ii--V--I はジャズの終止で、ii がサブドミナント、V がドミナント、I がトニック。三和音を七の和音にすると（Dm7--G7--Cmaj7）より滑らかになる。i--VI--iv--V は短調版で、VI と iv がサブドミナントの色彩を担い、V は和声短調の長三和音で導音を供給する。I--vi--IV--V は vi を前倒しし、早めの「偽の終止」を作る。
+
+声部進行では共通音を保ち、残りを最小距離で動かす。ベースは順次進行でも、4度・5度でもよい。「高度な」和音を求めて全声部を同時に跳躍させないこと。機能の道筋がぼやける。
+
+\section{夜半での操作}
+
+\begin{enumerate}
+  \item アレンジエリアのコードトラックのメニュー項目（コマンド \texttt{toggle-chord-lane}）を開く。またはトラックヘッダー上の展開/折りたたみ切替を使う。グローバルなコードトラックが現れる。
+  \item このトラックは固定5ブロックのデモで、\texttt{Cm9}、\texttt{AbMaj7}、\texttt{Fm11}、\texttt{G7\sharpsym9}、\texttt{Cm11} が並び、機能ラベルは i9、VI7、iv11、V7\sharpsym9、i11 である。ブロックまたは試聴ボタンをクリックすると、その和音だけの NoteOn/Off がエンジンへ送られ、プロジェクト全体は再生されない。
+  \item まず順番を聴く。i--VI--iv--V--i は、まさに本章の短調ループである。これはデモであり、プロジェクトに実際に書かれた和音には従わないことを覚えておく。
+  \item 自分の進行を書くには、ピアノロール（P/F7）を開き、同じ拍に和音の構成音を積む。ハ長調の ii--V--I なら、Dm は D4・F4・A4、G は G4・B4・D5、C は C4・E4・G4。
+  \item Space を押し、まずベース、次に3度と5度を聴く。同じ小節をコピーし、最後の二つの和音だけ変えて、正格終止と偽終止を比べる。
+  \item 低音だけを聴くには、トラックヘッダーのソロ [S] を使い、パッドまたはベースのトラックだけを残す。ベースが濁っていないか判断する。低い音をすべて同じオクターブに置かない。
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{ピアノロールに並べた ii–V–I 進行}
+
+\textbf{範囲の注記：}夜半には現在、自動の機能分析・終止検出・転調検出はなく、コードトラックの編集や「名前で和音を綴る」操作もない。コードトラックの5ブロックは固定デモデータで、編集可能なプロジェクト和音ではない。試聴パーサーは基本的な三和音とよくある七の和音だけを扱う。\texttt{Cm9}、\texttt{Fm11}、\texttt{Cm11} は実際には短三和音として鳴り、\texttt{G7\sharpsym9} は実際には G の長三和音として鳴る。9/11/\sharpsym{}9 の拡張は自動では加わらない。完全な拡張を聴くには、ロール上で自分で音を積む。ここでの分析と転調の判断はすべて耳と紙の上で行い、アプリは代行しない。
+
+\section{名曲における和音進行}
+
+\begin{itemize}
+  \item \textbf{Adele「Someone Like You」}（イ長調）：サビは \textbf{I--V--vi--IV}（A--E--F$\sharp$m--D）を循環し、安定・持ち上がり・痛み・解放を4小節で均衡させる。
+  \item \textbf{Bart Howard「Fly Me to the Moon」}：下降5度の連鎖（\textbf{vi--ii--V--I}）を連ね、各和音が重力のように次へ自然に落ちる。
+  \item \textbf{周杰倫「七里香」}：\textbf{IV--V--iii--vi} の動きで終止の停止感を和らげ、マンドポップのサビを滑らかに流し続ける。
+\end{itemize}
+
+\section{練習}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item ハ長調の I、ii、IV、V、vi を機能で分類せよ。
+  \par\noindent 答え：I=T、ii=S、IV=S、V=D、vi=T（弱いトニック）。
+  \item 各終止を名付けよ：C--G--C、C--F--C、C--Dm--G、C--G--Am。
+  \par\noindent 答え：正格終止、変格終止、半終止、偽終止。
+  \item ト長調で ii--V--I を三和音で書け。
+  \par\noindent 答え：Am--D--G。
+  \item ハ長調の Fm、Ab、Bb はどこから来て、それぞれどんな色彩を加えるか。
+  \par\noindent 答え：ハ短調から iv、VI、bVII として借用。Fm はサブドミナントを暗くし、Ab は重みを加え、Bb は広がりを与え、そのまま C へ戻れる。
+  \item C--Am--D7--G のピボットはどの和音で、どの調へ導くか。
+  \par\noindent 答え：Am（ハ長調の vi、ト長調の ii）。ト長調へ導き、D7 はト長調の V7 になる。
+  \item 夜半のコードトラックで Cm9、AbMaj7、Fm11、G7\sharpsym9、Cm11 を順にクリックせよ。機能の道筋を書き、G7\sharpsym9 が \sharpsym{}9 を鳴らさない理由を説明せよ。
+  \par\noindent 答え：i--VI--iv--V--i。試聴パーサーは基本の三和音/七の和音で止まるため、\texttt{G7\sharpsym9} は実際には G の長三和音として鳴り、拡張は自動で加わらない（第5章の範囲注記と issue \texttt{ISS-MWW4F0LZ-C8939F} を参照）。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピックの対応}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.22\linewidth}p{0.54\linewidth}p{0.16\linewidth}}
+\toprule
+節 & アプリ内ヘルプのアンカー & 備考 \\
+\midrule
+機能和声 & \texttt{music-theory-harmonic-function} & 概念 \\
+終止 & \texttt{music-theory-cadences} & 表 6-2 \\
+借用と二次 & \texttt{music-theory-borrowed-secondary} & 色彩 / 解決 \\
+転調 & \texttt{music-theory-modulation} & 図 6-2 \\
+よく使う進行 & \texttt{music-theory-functional-progressions} & 表 6-3 \\
+ベースと声部配置 & \texttt{music-theory-bass-voicing} & 編曲 \\
+夜半での操作 & \texttt{music-theory-piano-roll-progressions} & 操作 \\
+練習 & \texttt{music-theory-ch6-practice} & 答えは章末 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{参考文献}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Harmonic functions.”} \url{https://openmusictheory.github.io/harmonicFunctions.html} — トニック・ドミナント・サブドミナントの機能を運動の方向として説明する。
+  \item \textbf{YouTube, “Functional Harmony.”} \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — トニックからドミナントへ、そして家へ戻る機能マップをたどり、終止の練習と併用できる。
+\end{itemize}

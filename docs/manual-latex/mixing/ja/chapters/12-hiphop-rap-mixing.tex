@@ -1,0 +1,114 @@
+\chapter{ヒップホップとラップのミックス}
+\label{chap:hiphop-rap-mixing}
+
+\classquote{鼓舞而节之，以尽其意。}{Huainanzi, ``Originating in the Way'' (《淮南子·原道训》)}{訳：「リズムを鼓舞し、それを節度で測れば、意図がそのまま伝わる。」ヒップホップの迫力は編曲の密度からではなく、ドラム、808サブ、ボーカルがそれぞれ自分の領域を支配することから生まれる。}
+
+\section{ヒップホップとラップに専用章が必要な理由}
+
+楽器が密集したポップやロックではミックスは楽器の群れを間引くことが多いのに対し、現代のヒップホップとラップ（ブームバップ、トラップ、メロディック・ラップ）は、むき出しの少ない要素に依存します。リードボーカルの言い回し、キックと808の低域、スネア／ハイハットの鋭さ、そして一つか二つのメロディック・ループ。キャンバスが素っ気ないぶん、\textbf{低域のぶつかり、濁ったボーカルのフレーズ、きついシビランスは、すべてすぐに目立ちます}。この章では、ラップ・ミックスの四本柱——キック／808の分離、前に出るボーカル、アドリブの奥行き、ソフト・クリッピングによるラウドネス——を、Yebanの具体的な手順に翻訳します。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.55cm, every node/.style={font=\small}]
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center] (sub) {サブ 30--90 Hz\\モノラル 808 センター};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of sub] (kick) {ローミッド 60--150 Hz\\キックのトランジェント};
+  \node[draw,rounded corners,fill=yebanwarnbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of kick] (vox) {ミッドハイ 1--5 kHz\\ドライで前に出るリードボーカル};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=5.4cm,minimum height=0.85cm,align=center,below=0.65cm of kick] (adlib) {サイドと奥行き：帯域制限したアドリブ＋ピンポン・ディレイ／短いリバーブ};
+  \draw[->,thick,yebanblue] (kick.west) -- node[above,font=\scriptsize]{ダッキング／削り} (sub.east);
+  \draw[->,thick,yebanblue] (vox.south) -- (adlib.north east);
+\end{tikzpicture}
+\caption{ヒップホップとラップのミックスにおける中核の周波数と奥行きの配置}
+\label{fig:hiphop-mix-map}
+\end{figure}
+
+\section{キックと808を分離する二つの主流手法}
+
+ラップ・ミックスで最も多い失敗は、キックと808を50--90 Hzでぶつわせ、メーターを赤くしながら空洞に聞こえることです。スタジオの実務では二つのアプローチが主流です：
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{p{0.20\textwidth}p{0.25\textwidth}p{0.24\textwidth}p{0.23\textwidth}}
+\toprule
+手法 & 利点 & トレードオフ & 業界の好み \\
+\midrule
+\textbf{案A：キックで808をサイドチェーン・ダック} & キックの打撃時だけ808を3--5 dB下げ、トランジェントの迫力を保つ & リリースが遅すぎるとポンピングが目立つ & 現代のトラップとクラブ・ラップの標準 \\
+\textbf{案B：帯域カービング＋エンベロープのずらし} & キックに60--100 Hzのパンチ、808に35--65 Hzの床を与える。あるいは808のアタックを少し前後させる & 位相確認と音程ごとの繊細な調整が必要 & ブームバップと持続するサブ・グルーヴで好まれる \\
+\bottomrule
+\end{tabular}
+\caption{キックと808の低域分離手法の比較}
+\end{table}
+
+\textbf{Yebanでの手順}：
+\begin{enumerate}
+  \item 808チャンネルストリップの120 Hz以下で\textbf{モノメーカー}を有効にし、サブのエネルギーをセンターで位相整合させておく。
+  \item 案Aでは、808にYebanのコンプレッサーを速いアタック（2--5 ms）と短いリリース（40--80 ms）で挿入し、808のテールが膨らむ前にキックのトランジェントを抜かせる。
+  \item 808がスマホのスピーカーでも聴こえるように、さりげない\textbf{テープ・サチュレーション}か\textbf{ソフト・クリッピング}で150--400 Hzの倍音を作り、3バンド・スカルプトEQで濁りを整える。
+\end{enumerate}
+
+\section{前に出るラップ・ボーカルとアドリブの空間}
+
+ラップのリードボーカルは、リバーブに埋もれず、明瞭で、リズミックで、リスナーに近くなければなりません：
+\begin{enumerate}
+  \item \textbf{クリーンに整える}：Yebanの3バンドEQで80--100 Hz以下のゴロをハイパスし、箱臭さがあれば250--350 Hz周辺を2--3 dB減衰させ、きつい5--8 kHzのシビランスを抑える。
+  \item \textbf{タイトなダイナミクス}：Yebanのコンプレッサーを速いアタック（5--15 ms）と機敏なリリース（50--100 ms）で使い、4--6 dBのゲイン・リダクションを目指すと、速い音節が最前面に固定される。
+  \item \textbf{アドリブのコントラスト}：リードボーカルはセンターでほぼドライに保ち、アドリブは左右に振り、帯域を狭め、Yebanの\textbf{ピンポン・ディレイ}や\textbf{Freeverb}へ送って広いコール＆レスポンスの奥行きを作る。
+\end{enumerate}
+
+\section{バス・ソフト・クリッピングとラウドネスの互換性}
+
+鋭いヒップホップのドラム・トランジェントは、放置するとリミッターの激しいポンピングを招きます。Yebanのマスターバスで最終的なラウドネス確認の前に、軽い\textbf{ソフト・クリッピング}（飛び抜けたピークを1--2 dB整える）を挟むと、パンチを保ちつつ、書き出しのラウドネスを競争力のある水準に、かつモノラル安全に保てます。
+
+\section{リファレンス曲とミックス・エンジニアのコツ}
+
+\begin{itemize}
+  \item \textbf{Kendrick Lamar, ``HUMBLE.''}：ボーカルをドライで完全センターに、残響を最小に保つことで子音が一つひとつ強く当たり、キックの打撃と低域の減衰の間にきれいな空気を残している。
+  \item \textbf{Travis Scott, ``SICKO MODE''}：劇的なビート切替の間も808をモノラルでがっちり据え、フィルタをかけたアドリブをリズミカルなディレイで広く飛ばす。
+  \item \textbf{Dr.\ Dre, ``Still D.R.E.''}：鮮やかなスネアのスナップと厳しく制御された低域が、少ない要素のウエストコースト制作がバランスによって大きな明瞭さを出すことを示す。
+\end{itemize}
+
+\begin{tipbox}
+\textbf{MixedByAli（Derek Ali）のアプローチ}（出典：\emph{Sound On Sound} および \emph{Mix With The Masters} インタビュー）：まずボーカルとドラムをレコードの背骨として組み、そのボーカルの周りでビートの空間を削る。ラップのボーカルが埋もれて聴こえるときは、単にフェーダーを上げる前に200--400 Hzと2--4 kHzのマスキングを調べる。\\
+\textbf{Yebanでは}：まずリードボーカル＋キック＋808をソロでバランスさせ、その後メロディの層をミュート解除し、3バンドEQでぶつかる帯域を削る。
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Alex Tumayのアプローチ}（出典：\emph{Pensado's Place} および \emph{Tape Op} インタビュー）：トラップの808を40 Hzの基音だけに頼ると、小さなスピーカーでベースが消える。さりげない倍音サチュレーションで上部ベースの輪郭を出し、フィルタをかけた遅延付きアドリブでドライなリードを囲む。\\
+\textbf{Yebanでは}：808トラックに穏やかなテープ・サチュレーションを加え、アドリブ・トラックを専用のピンポン・ディレイ補助バスへ送る。
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Jaycen Joshuaのアプローチ}（出典：\emph{Pensado's Place} および \emph{Mix With The Masters} インタビュー）：現代の競争力あるヒップホップのラウドネスは、最終リミッティングの前にソフト・クリッピングでドラムの狭いピークを穏やかに削ることにあり、これでキックのスナップを保ちながらミックス全体のポンピングを防ぐ。\\
+\textbf{Yebanでは}：ドラムまたはマスターバスのYebanソフト・クリッパーで孤立したピークを1--2 dB整え、書き出しのラウドネスとモノラル互換性を確認する。
+\end{tipbox}
+
+\section{練習}
+
+\begin{exercise}
+Yebanで8小節のヒップホップ・ループ（90--140 BPM）を組む。キック、スネア、ハイハット、808、リード・ラップボーカル、アドリブ・トラックを使う：
+\begin{enumerate}
+  \item 808の120 Hz以下でモノメーカーを有効にし、サイドチェーン・ダッキングと帯域カービングをA/B比較する。
+  \item リードボーカルをハイパスし（4--6 dB GR）、前に出るポケットに圧縮する。アドリブは振ってピンポン・ディレイへ送る。
+  \item モノラル互換性を確認してキック、808、リードが丈夫に残ることを確かめ、WAVを書き出して試聴する。
+\end{enumerate}
+\end{exercise}
+
+\section*{参考文献}
+\addcontentsline{toc}{section}{参考文献}
+\begin{itemize}
+  \item \textbf{Wikipedia: Roland TR-808}: \url{https://en.wikipedia.org/wiki/Roland_TR-808}. 808ベースの音色とヒップホップにおける基盤的な役割の背景。
+  \item \textbf{Wikipedia: Audio mixing (recorded music)}: \url{https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)}. マルチトラックの信号フローとバス処理の概観。
+  \item \textbf{Wikipedia: Dynamic range compression}: \url{https://en.wikipedia.org/wiki/Dynamic_range_compression}. ドラムとボーカルのトランジェントにおけるアタック、リリース、サイドチェーンの動作を説明する。
+\end{itemize}
+
+\section{ヘルプ・トピックの対応}
+\begin{helpmapping}
+\begin{tabular}{ll}
+\toprule
+節 & ヘルプのアンカー \\
+\midrule
+キックと808を分離する二つの主流手法 & \texttt{mixing-hiphop-808-kick} \\
+前に出るラップ・ボーカルとアドリブの空間 & \texttt{mixing-hiphop-vocal-adlib} \\
+バス・ソフト・クリッピングとラウドネスの互換性 & \texttt{mixing-hiphop-clipping-loudness} \\
+\bottomrule
+\end{tabular}
+\end{helpmapping}

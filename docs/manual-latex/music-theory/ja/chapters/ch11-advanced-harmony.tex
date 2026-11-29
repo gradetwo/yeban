@@ -1,0 +1,157 @@
+\clearpage
+\chapter{発展和声：セブンスコード、声部進行とリハーモナイズ}
+\label{chap:advanced-harmony}
+
+\classquote{声一无听，物一无文，味一无果，物一不讲。\\
+一つの音だけでは聴くに足らず、一色だけでは文様を成さず、一味だけでは実を結ばず、一物だけでは語れない。}{《国语·周语下》（Guoyu, ``Discourses of Zhou''）}{セブンスコード、声部進行、リハーモナイズは、素朴な三和音を生き生きとした多声の呼応へと変えてくれます。}
+
+\section*{この章でできるようになること}
+\begin{itemize}
+  \item 「セブンスコード」をひと括りの色彩にせず、ドミナント7th・メジャー7th・マイナー7th・ハーフディミニッシュ7th・ディミニッシュ7th を構成と機能で見分けられる。
+  \item 共通音・順次進行・解決の観点から四声体書法を確認し、連続五度／八度や未解決の第7音を指摘できる。
+  \item 転回形・ドロップ2・ペダルベース・反行リハーモナイズを用いて、1つの旋律から3通りの和声版を作れる。
+  \item Yeban 上で8小節の I--vi--IV--V を ii--V--I 版および借用和音版へ書き換え、ベースラインと緊張感を比較できる。
+\end{itemize}
+
+\section{セブンスコードの5つの種類}
+
+セブンスコード（七の和音）＝三和音＋第7音です。その性格は、根音から第3音・第5音・第7音までの音程によって決まります。
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+種類 & 構成（半音数） & 記号 & 代表的な位置 \\
+\midrule
+ドミナント7th & 4, 7, 10 & X7 & V7；ブルースの I7/IV7 \\
+メジャー7th & 4, 7, 11 & Xmaj7 & Imaj7, IVmaj7 \\
+マイナー7th & 3, 7, 10 & Xm7 & ii7, vi7, iii7 \\
+ハーフディミニッシュ7th & 3, 6, 10 & Xm7\(\flat\)5 & viiø7, iiø7（短調） \\
+ディミニッシュ7th & 3, 6, 9 & Xdim7 & 経過・対称緊張、安定した主和音には稀 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+最も代表的な機能単位は ii7--V7--Imaj7 です。ii7 の短七度は主調の第6音を含み、V7 の三全音（3 と \(\flat\)7）が I へ向かい、Imaj7 の長七度が到達点を定着させます。V7 の \(\flat\)7 を単なる飾りと見なしてはいけません。I の第3音へ順次下行して解決しなければ、到達感が宙吊りになります。
+
+\section{声部進行：3つの厳格ルールと2つの柔軟ルール}
+
+四声体書法（SATB または4つの楽器）は、まず横（旋律線）を読み、次に縦（和音）を読みます。厳格ルール（ハードルール）：
+
+\begin{enumerate}
+  \item \textbf{第7音を解決する}：V7 の第7音は I の第3音へ順次下行し、ii7 の第7音は V7 の第3音へ下行する。
+  \item \textbf{導音を解決する}：V7 の第3音（長調の導音）は I の主音へ上行する。内声では第5音へ下行してもよいが、跳躍してはならない。
+  \item \textbf{連続五度・連続八度を禁止する}：2つの声部が同方向に動いて完全五度や完全八度を連続させると、各声部の独立性が弱まる。
+\end{enumerate}
+
+柔軟ルール（ソフトルール）：
+
+\begin{itemize}
+  \item 共通音を最優先し、次に順次進行、最後に跳躍を選ぶ。跳躍した後は反対方向への順次進行で補う。
+  \item ベースと旋律は反行させ、外声どうしの同時大跳躍を避ける。
+  \item 重複は根音と第5音を優先し、第3音（導音）と第7音の重複は避ける。
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=2.3cm,y=0.55cm,font=\scriptsize]
+  \foreach \x/\ch/\n in {0/Cmaj7/{C E G B},1/Fmaj7/{F A C E},2/G7/{G B D F},3/Cmaj7/{C E G B}} {
+    \node at (\x,2.6) {\ch};
+    \foreach \i/\t in {0/C,1/E,2/G,3/B} { \node at (\x,1.6-\i*0.55) {\t}; }
+  }
+  \draw[->,gray] (0.22,1.05)--(0.78,1.05);
+  \draw[->,gray] (1.22,0.5)--(1.78,0.5);
+  \draw[->,gray] (2.22,1.05)--(2.78,1.05);
+\end{tikzpicture}
+\caption*{図 11-1：Cmaj7--Fmaj7--G7--Cmaj7 における共通音と順次進行。可能な限り共通音を保ち、残りの声部は最小の歩幅で動かす。G7 の F は Cmaj7 の E へ下行し、B は C へ上行する。}
+\end{figure}
+
+\section{転回形、ドロップ2とベースライン}
+
+転回形は低音（第3音・第5音・第7音）を変えるだけで、和音の性格自体は変わりません。先にベースラインを決め、それから転回形を選びます。
+
+\begin{itemize}
+  \item \textbf{第1転回形}：第3音を低音に置く。順次進行のベース（C--E--G--B）を作るのに便利。
+  \item \textbf{第2転回形}：第5音を低音に置く。経過和音やペダル音の上でよく使われる。
+  \item \textbf{ドロップ2}：上から2番目の声部を1オクターブ下げ、鍵盤やギターで開いたボイシングを得る。ベースと衝突しないか確認すること。
+\end{itemize}
+
+例：C--F--G--C をベース C--F--G--C で弾くと四度跳躍が続きますが、C--F/A--G/B--C とすれば C--A--B--C の順次的な流れになります。ただし第2転回形の上で長く留まらないよう注意します。
+
+\section{リハーモナイズ：同じ旋律に対する3つの手法}
+
+リハーモナイズは「すべてを奇抜な和音に置き換えること」ではなく、和声が旋律をどう解釈するかを変える技術です。制御しやすい3つの手法：
+
+\begin{enumerate}
+  \item \textbf{機能代理}：I を vi や iii に、IV を ii に、V を viiø7 や代理ドミナントに置き換える。ベースと旋律は引き続き同じ機能として聴こえる必要がある。
+  \item \textbf{ペダルベース}：低音を固定したまま上声の和音だけを変え、「同じ根音で異なる色彩」を生み出す。イントロやブリッジに有効。
+  \item \textbf{反行（シークエンス）リハーモナイズ}：声部関係を保ったまま同じ動機的和声を二度または三度上下へ移動する。2回続けたら元へ戻さないと練習曲のようになる。
+\end{enumerate}
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+元の進行 & 代理進行 & 響き & リスク \\
+\midrule
+I--vi--IV--V & ii--V--I--vi & ジャズ寄り、下行ベース & ii7 の第7音を必ず解決する \\
+I--IV--V--I & I--IV--ii--V & より滑らか、主和音を遅らせる & ii--V の第7音連鎖を把握する \\
+I--V--vi--IV & I--V--vi--IV（Fm を借用） & 暗め、プリコーラスの対比 & Fm は必ず C へ戻す \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Yeban での手順：8小節を前半・後半に分け、I--vi--IV--V に続けて ii--V--I--V を配置し、各小節のベースをソロで聴きます。ベースが四度を超えて跳躍している箇所があれば、色彩を足す前にまず転回形で整えます。
+
+\section{実際の楽曲におけるセブンスコードと声部進行}
+
+\begin{itemize}
+  \item \textbf{Joseph Kosma「Autumn Leaves」}：五度圏に沿ってマイナー7th・ドミナント7th・メジャー7th・ハーフディミニッシュを連ね、ガイドトーン（第3音と第7音）が半音または全音で滑らかに動くように作られています。
+  \item \textbf{The Beatles「Yesterday」}（F メジャー）：セカンダリードミナント（A7$\rightarrow$Dm）を介してベースを F$\rightarrow$E$\rightarrow$D と順次下行させ、わずか2小節で切ない動きを生み出しています。
+  \item \textbf{陶喆（David Tao）「普通朋友」（Regular Friends）}：メジャー7th とナインスのボイシングでグルーヴを彩り、華語 R\&B 特有の滑らかでゆとりある艶を出しています。
+\end{itemize}
+
+\section{練習問題}
+
+\begin{exercise}
+\begin{enumerate}
+  \item ハ長調の V7 の構成音4つを書き出し、第7音と第3音がどこへ解決するか述べてください。\\
+  \emph{解答：}G B D F；F は E へ下行し、B は C へ上行する。
+  \item 外声の導音は通常上行するのに対し、内声では V7 の第3音が下行してもよいのはなぜですか？\\
+  \emph{解答：}外声の導音は最も引力が強いため。内声では声部交差を避けるために第5音へ下行することが許されるが、それでも跳躍は不可。
+  \item C--F--G--C に対して順次進行のベースを書き、転回形を明記してください。\\
+  \emph{解答例：}C--F/A--G/B--C；F は第1転回形、G も第1転回形。
+  \item I--vi--IV--V を ii--V--I--vi に書き換え、解決が必要な第7音をすべて挙げてください。\\
+  \emph{解答：}ii7 の第7音は V7 の第3音へ下行し、続いて V7 の第7音が I の第3音へ下行する。
+  \item ペダル C の上で4小節のハ長調旋律に和声を付け、上声の和音を書いてください。\\
+  \emph{解答例：}ペダル C、上声 Cmaj7--Fmaj7/C--Dm7/C--G7/C。
+  \item Yeban でベース C--A--F--G の I--vi--IV--V を8小節並べ、前半を ii--V--I--vi に変更してベース跳躍と第7音の解決を比較してください。\\
+  \emph{解答例：}元のベース C--A--F--G には三度・四度の跳躍がある。書き換え後の C--D--C--A はより順次進行的だが、ii7 の第7音は小節線で止めず必ず V7 の第3音へ下行させること。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応表}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+節 & アプリ内ヘルプアンカー & 備考 \\
+\midrule
+\endhead
+セブンスコードの種類 & \texttt{music-theory-seventh-chords} & 表 11-1 \\
+声部進行のルール & \texttt{music-theory-voice-leading} & 図 11-1 \\
+転回形とベースライン & \texttt{music-theory-inversions-bass} & 操作 \\
+リハーモナイズの3手法 & \texttt{music-theory-reharmonisation} & 表 11-2 \\
+Yeban での実践手順 & \texttt{music-theory-reharmonise-eight-bars} & 操作 \\
+練習問題 & \texttt{music-theory-ch11-practice} & 本章内解答 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{参考文献・関連リンク}
+\addcontentsline{toc}{section}{参考文献・関連リンク}
+\begin{itemize}
+  \item \textbf{Wikipedia: Seventh chord}：\url{https://en.wikipedia.org/wiki/Seventh_chord}。代表的な5種類のセブンスコードとその機能記号をまとめている。
+  \item \textbf{Wikipedia: Voice leading}：\url{https://en.wikipedia.org/wiki/Voice_leading}。滑らかな声部書法、共通音、限定進行音の解決を掘り下げて解説している。
+\end{itemize}

@@ -1,0 +1,277 @@
+\chapter{ステレオイメージとパンニング}
+\label{chap:stereo-image}
+
+\classquote{有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。}{《老子·第二章》 / Laozi, Chapter 2}{日本語訳: 有と無は互いを生み、難と易は互いを成し、長と短は互いを形づくり、高と低は互いに傾き、音と声は互いに和し、前と後は互いに随う。注: ステレオは関係性であり、左は右があって初めて意味を持つ。}
+
+パンは「この音を左右のどこに置くか」、ステレオ幅は「その両側をどれだけ離すか」、モノラル互換性は「左右を合算した後にどれだけ残るか」に答える。この三つはしばしば一つの「イメージ」つまみに押し込まれるが、Yeban では別の層にある。音源側のトラックパン、チャンネルストリップの M/S 段の幅、ストリップのモノメーカーによる低域の狭帯化、コントロールルームのモニタリング経路でのモノ確認である。この章はこの四層に沿い、提供されていない操作子を明示する。
+
+\section{三つの異なる層}
+
+Yeban には一つのグローバルなイメージ操作子はない。三つの独立したパラメータ群がある。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.40\linewidth}@{}}
+\hline
+層 & パラメータ／入口 & 範囲と境界 \\
+\hline
+トラック & \texttt{TrackV3.pan}、各ミキサーストリップのパンセル & $-1$〜$+1$。各トラック、バス、マスターが独自に持つ。\texttt{TrackPan} としてオートメーション可能 \\
+チャンネルストリップ & \texttt{strip\_width}、\texttt{mono\_below\_hz}、\texttt{ms\_mid\_*} & トラックにチャンネルストリップがあるときだけ存在。フェーダーの横の幅つまみではない \\
+SFZリージョン & \texttt{pan}、\texttt{width}、\texttt{position} & サンプラーリージョンごと。SFZ ファイル内のみで、UI エディタはない \\
+\hline
+\end{tabular}
+\caption{Yeban におけるイメージパラメータの三層}
+\label{tab:stereo-layers}
+\end{table}
+
+トラックパンはトラック全体を左右へ動かす。チャンネルストリップの幅は左右成分を広げるか畳む。SFZリージョンのパンは、サンプリング楽器の特定の断片を配置する。これらは組み合わせられるが、一方が他方の仕事を代われるわけではない。
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=7mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=22mm, minimum height=8mm, align=center, font=\scriptsize},
+  branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (src) {音源：オーディオクリップ\\または SFZリージョン};
+  \node[box, right=of src] (tpan) {トラックパン\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {チャンネルストリップ\\幅／ミッド／モノ};
+  \node[box, right=of strip] (bus) {バスとマスター\\それぞれのパン};
+  \node[box, right=of bus] (mon) {コントロールルーム\\MONO／SIDE／DIM};
+  \node[box, below=of mon] (out) {オーディオ出力\\書き出しはモニターをバイパス};
+  \node[branch, below=of strip] (sfz) {SFZリージョンのイメージ\\pan→width→position};
+  \draw[arrow] (src) -- (tpan);
+  \draw[arrow] (tpan) -- (strip);
+  \draw[arrow] (strip) -- (bus);
+  \draw[arrow] (bus) -- (mon);
+  \draw[arrow] (mon) -- (out);
+  \draw[arrow, dashed] (sfz) -- (tpan);
+\end{tikzpicture}
+\end{center}
+
+\screenshot{mixer-pan-strip}{ミキサーストリップでトラックが選択され、パンセルに C または L50／R50 が表示され、フェーダーとパンの値が見えている。}
+
+\section{トラックパンと四つのパンロー}
+
+トラックパンは $-1$〜$+1$ に制限される。$-1$ はハードレフト、$0$ はセンター、$+1$ はハードライトである。UI は千分の一の整数を \texttt{C}、\texttt{L50}、\texttt{R50} のような表示へ変換する。センターは \texttt{C}、負値は \texttt{L} と整数パーセント、正値は \texttt{R} とパーセントで表示する。ミキサーストリップのパンセル、インスペクター、アレンジメントは一つの値を共有する。
+
+パンは単純な左右ゲインの対ではない。プロジェクト全体の \texttt{audio\_config.pan\_law} に従う。Yeban には四つのローがある。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.22\linewidth}p{0.20\linewidth}p{0.16\linewidth}@{}}
+\hline
+シリアライズ名 & カーブ & カーブの中心（恒等規則の前） & センターレベル \\
+\hline
+\texttt{Linear} & $L=1-p$、$R=p$、$p=(pan+1)/2$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$、$R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3.01$ dB \\
+\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$、$R=\sin^{\alpha}\theta$ & $(0.5957,0.5957)$ & $-4.50$ dB \\
+\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$、$R=\sin^2\theta$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\hline
+\end{tabular}
+\caption{四つのパンロー。$\theta=(pan+1)\pi/4$、$\alpha=0.45/\log_{10}2\approx1.4948677$}
+\label{tab:pan-laws}
+\end{table}
+
+初期値は \texttt{ConstantPower\allowbreak Minus3dB} である。左右のエネルギー合計はちょうど1になり、パンを掃引しても全エネルギーは崩れない。リニアローは振幅合計を1に保ち、センターで 6 dB を失う。$-4.5$ dB と $-6$ dB は他の二つのコンスタントパワーカーブである。プロジェクトフィールドは上記四つのシリアライズ名を受けけるが、現在の UI にパンロー選択子はない。プロジェクト JSON で \texttt{audio\_config.pan\_law} を直接変更し、MCP には現時点でその書き込み手段がないことに注意する。
+
+\subsection{センターの恒等と 3 dB の段差}
+
+正センターでは Yeban はカーブの中心を使わない。恒等を使う。
+
+\begin{center}
+\texttt{centered\_pan\_gains(pan, law)}：\quad
+$\texttt{pan}=0$ または非有限 $\Rightarrow (1.0,1.0)$、それ以外は \texttt{pan\_gains}。
+\end{center}
+
+したがって \texttt{C} と表示するトラックは両側を1倍し、モニタリングと書き出しはビット単位で一致する。パンがセンターを離れた瞬間、選択したカーブへ落ちる。初期の $-3$ dB ローでは、$\mathrm{pan}=\pm\epsilon$ で各側が約 $0.7071$、センターより $3.01$ dB 下がる。段差はリニアローで $6.02$ dB、$-4.5$ dB で約 $4.50$ dB、$-6$ dB で $6.02$ dB である。これは Yeban の既存仕様であり、誤記ではない。センターはオフラインの「パン未操作」と一致しなければならず、その代償が正確なセンターと微小な非ゼロパンの間の聴こえる段差である。
+
+UI 表示は千分の一に丸めるため、ごく小さな非ゼロパンが \texttt{C} と表示されても、処理はすでにカーブに従っていることがある。表示された \texttt{C} から「恒等」を推測しない。正確に戻すには値を $0$ へ書き戻す。
+
+\subsection{トラック、バス、オートメーション}
+
+トラック、AUXバス、マスターはそれぞれ \texttt{pan} を持ち、すべて同じ \texttt{centered\_pan\_gains} を使う。マスターパンは出力バランスやマスターゲインではない。ミックス全体を左右へ動かす。一つの楽器の位置を直すために使わない。
+
+パンは \texttt{TrackPan} オートメーションレーンとして書き込める。オートメーションがあるとき、それはトラックの静的 \texttt{pan} を置き換え、5 ms の時定数でサンプルごとに平滑化される。静的値はオートメーションがないときだけ使う。描画と読み方についてはオートメーションの章を参照し、この章では繰り返さない。
+
+\section{幅：チャンネルストリップの M/S スケーリング}
+
+Yeban にはトラックごとの幅フェーダーも、\texttt{width} という名前のトラックパラメータもない。実際の幅はチャンネルストリップデバイスの \texttt{strip\_width}（別名 \texttt{channel\_width}）、範囲 $0.0$〜$2.0$、初期値 $1.0$ にある。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{strip\_width} & M/S 幅スケーリング。$1$ は中立、$0$ はモノ、$2$ は倍 & 0.0〜2.0 & 1.0 \\
+\texttt{mono\_below\_hz} & モノメーカーのコーナー。$\le0$ はバイパス & 0〜1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & ミッドだけへのピークゲイン & $-60$〜$24$ dB & 0 \\
+\texttt{ms\_mid\_freq\_hz} & M/S ミッドピークの中心 & 100〜12000 Hz & 2000 \\
+\hline
+\end{tabular}
+\caption{チャンネルストリップの幅と M/S パラメータ}
+\label{tab:strip-width-params}
+\end{table}
+
+幅段は次を計算する。
+
+\begin{center}
+\texttt{mid = 0.5(L+R)}；\quad \texttt{side = 0.5(L-R) * strip\_width}；\quad
+\texttt{(L,R) = (mid+side, mid-side)}。
+\end{center}
+
+$1.0$ では段はビット単位でスキップされる。M/S の往復はない。$f32$ では $(m+s)+(m-s)$ が $2m$ に等しい保証がないからである。$0.0$ ではサイドがゼロ倍され、両チャンネルはミッドだけを保ち、トラック全体がモノになる。$2.0$ ではサイドが倍になり、左右差が誇張されてイメージは広く感じられるが、センターと低域の位相関係は変わらない。幅はミッドに触れないので、ボーカルやキックのセンターが横へ漂うことはない。
+
+幅段はチャンネルストリップ内に位置する。入力ゲイン → ハイパス → EQ → ダイナミック EQ → フィルタ → コンプレッサー → \textbf{幅} → M/S ミッド → モノメーカー → 出力ゲイン。トラックにチャンネルストリップがあるときだけ存在し、ない場合は \texttt{strip\_width} もない。UI に幅つまみはない。デバイスカードは認識済みパラメータとカーブだけを表示する。幅を変えるには、MCP の \texttt{setParam} で \texttt{lane} を \texttt{DeviceParam} にし、\texttt{strip\_width} を名前で指定するか、プロジェクト内のデバイスパラメータを編集する。現行版はトラックレベルの幅つまみ、「width」という専用オートメーションレーン、幅メーターを\textbf{提供しない}。幅は \texttt{DeviceParam} レーンでオートメーションする。
+
+\screenshot{device-rack-strip-width}{F9 デバイスラックでチャンネルストリップ付きトラックが選択され、カードに認識済みパラメータの表示とカーブがある。幅つまみはない。}
+
+\section{低域の狭帯化：モノメーカー}
+
+\texttt{mono\_below\_hz} はチャンネルストリップで低域のサイドエネルギーを狭める段であり、範囲 $0$〜$1000$ Hz、初期値 $0$（バイパス）である。仕様は次のとおり。
+
+\begin{center}
+\texttt{mid} は不変；\quad \texttt{side} は二次バターワースハイパスを通る；\quad 左右へ再構成。
+\end{center}
+
+ブリックウォールの分割ではない。$120$ Hz のコーナーでは、$60$ Hz のサイドは約 $-12$ dB、$30$ Hz は約 $-24$ dB、$240$ Hz 以上は実質的に無操作である。低域をセンターへ固定するが、$120$ Hz 以下を完全にモノにするわけではない。全帯域モノには \texttt{strip\_width} を $0$ にし、モノメーカーではない。
+
+モノメーカーは幅の後に動く。幅がサイド全体（低域を含む）をスケーリングし、その後モノメーカーが低域サイドを除く。順序を逆にすると低域の残りが変わる。これもチャンネルストリップ内にだけ存在する。
+
+\section{M/S ミッド：センターだけ、サイドは不変}
+
+\texttt{ms\_mid\_gain\_db} はミッドにだけ適用されるピーク EQ で、範囲 $-60$〜$24$ dB、初期値 $0$（バイパス）。\texttt{ms\_mid\_freq\_hz} は $100$〜$12000$ Hz、初期値 $2000$ Hz、固定 Q は $0.9$ である。通常の EQ ミッドとは違う。\texttt{eq.mid\_*} は全帯域なので、3 kHz を上げるとサイドのシンバルやリバーブの残響も上がる。M/S ミッドはセンターだけを上げ、サイドを明るくせずにリードボーカルや旋律を前に出す。$0$ dB では段はバイパスされ、M/S の往復をまったく行わない。
+
+幅でもモノラル互換性ツールでもない。ミッドを上げることはモノメーカーの代わりにならない。センターを大きくするだけで、低域サイドを消すわけではない。
+
+\section{SFZリージョンのイメージ群}
+
+SFZリージョンは三つのイメージパラメータを宣言できる。すべてパーセントである。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+SFZ パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{pan} & リージョンパン。モノサンプルは配置、ステレオはバランス & $-100$〜$100$ & 0 \\
+\texttt{width} & ステレオ幅。$100$ は中立、$0$ はモノ、負値は左右反転 & $-100$〜$100$ & 100 \\
+\texttt{position} & 幅の後にイメージ全体を動かす & $-100$〜$100$ & 0 \\
+\hline
+\end{tabular}
+\caption{SFZリージョンのイメージパラメータ}
+\label{tab:sfz-pan-family}
+\end{table}
+
+順序は \texttt{pan} → \texttt{width} → \texttt{position} である。\texttt{width} と \texttt{position} はステレオサンプルにだけ適用される。モノサンプルのボイスは分割チャンネル経路へ入らず、値は適用されない。初期の組み合わせ（\texttt{width=100}、\texttt{position=0}）はビット単位で短絡し、浮動小数点演算を行わない。三つとも読み込み時に $-100$〜$100$ へクランプされる。範囲外の値は \texttt{ClampedStaticValue} 警告を出す。
+
+Yeban はモノとステレオのサンプルファイルを読めるが、UI に SFZリージョンのイメージエディタはない。これらの値は SFZ ファイル内にだけ存在する。現行版はリージョンの \texttt{pan}／\texttt{width}／\texttt{position} のグラフィカルエディタを\textbf{提供しない}。
+
+\section{モノラル互換性の確認}
+
+モノラル互換性はプラグインではなく、コントロールルームのモニタリング経路にある一連のスイッチである。F4 を押してコントロールルームとラウドネスメーターを表示する。右側に \texttt{DIM}、\texttt{MONO}、\texttt{SIDE} がある。下部ドックのマスターストリップにも \texttt{MONO} があり、コントロールルームと同じブール値であって第二の状態ではない。
+
+\screenshot{control-room-mono-side}{F4 コントロールルーム。DIM／MONO／SIDE ボタンが見え、MONO または SIDE が点灯している。}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.26\linewidth}p{0.22\linewidth}@{}}
+\hline
+スイッチ & 処理 & 用途 & 境界 \\
+\hline
+\texttt{MONO} & 両チャンネルが $(L+R)/2$ になる & 打ち消しと低域の痩せを確認 & モニターのみ、書き出しは対象外 \\
+\texttt{SIDE} & 両チャンネルが $L-R$ になる & リバーブや広い音源の差信号を聴く & モニターのみ、書き出しは対象外 \\
+\texttt{DIM} & 両チャンネルを $0.1$ 倍（$-20$ dB）する & モニタリングレベルを一時的に下げる & モニターのみ、書き出しは対象外 \\
+\hline
+\end{tabular}
+\caption{コントロールルームのモニタースイッチ}
+\label{tab:monitor-controls}
+\end{table}
+
+三つのスイッチの順序は仕様である。\textbf{まず SIDE、次に MONO、最後に DIM}。したがって \texttt{SIDE} と \texttt{MONO} を同時に押しても差信号を生み、無音にはならない。MONO を先、SIDE を後にすると $(L+R)/2$ の二つのコピーを引き、ゼロになるが、Yeban はそうしない。三つともオフなら段全体がスキップされ、サンプルに触れない。
+
+確認手順:
+
+\begin{enumerate}
+  \item 通常のモニタリングで、ボーカル、キック、ベースがセンターのどこにあるか記録する。
+  \item \texttt{MONO} を押す。ボーカルが痩せる、キックが低域を失う、リバーブが突然大きくなる、といった変化を聴く。モノでほぼ消える楽器は左右差に依存している。
+  \item \texttt{SIDE} を押す。差信号に、残したいドライのセンターが含まれていないことを確認する。\texttt{SIDE}+\texttt{MONO} を同時に押しても差信号であり、無音ではない。
+  \item \texttt{MONO}／\texttt{SIDE} を切り、通常のモニタリングへ戻る。モニタリングレベルを下げたいときは \texttt{DIM} を使う。
+\end{enumerate}
+
+現行版は自動モノラル互換性分析、左右相関メーター、位相キャンセル警告、モノラル折り返し前後の差メーターを\textbf{提供しない}。\texttt{MONO} は手動のモニタースイッチであり、アナライザーではない。「このトラックはモノで 3 dB 失った」とは教えてくれない。書き出し経路はこれらのスイッチをバイパスするので、\texttt{MONO} をオンにしたまま書き出しレベルを判断しない。
+
+\section{よくある誤り}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.38\linewidth}p{0.52\linewidth}@{}}
+\hline
+誤り & 実際の動作 \\
+\hline
+「パンは幅である」 & パンはトラック全体を動かす。幅はサイドだけをスケーリングし、ミッドはそのまま \\
+「センターはカーブ上の 0 dB である」 & センターは 0 dB の恒等。センターを離れるとカーブへ落ち、初期ローでは $3.01$ dB の段差 \\
+「幅 0 は 120 Hz のモノメーカーと同じ」 & 幅 0 は全帯域モノ。モノメーカーは低域サイドを二次でロールオフするだけ \\
+「SFZ に width と書いてあれば必ず聴こえる」 & ステレオサンプルにだけ適用される。モノサンプルは無視する \\
+「MONO は書き出しもモノにする」 & モニタースイッチは書き出しをバイパスする \\
+「チャンネルストリップの幅はフェーダーのようにドラッグできる」 & 幅つまみはない。デバイスパラメータ／MCP かプロジェクトファイルを使う \\
+\hline
+\end{tabular}
+\caption{パンとステレオに関するよくある誤り}
+\label{tab:stereo-mistakes}
+\end{table}
+
+\section{リファレンストラックとミキシングエンジニアのヒント}
+
+\textbf{リファレンストラック: Michael Jackson「Thriller」。} キック、ベース、リードボーカルが鋼のようにセンターを固定し、シンセ、リズムギター、バッキングハーモニーが左右へ広がる。しっかりしたセンターとの対比が、サイドを巨大に感じさせる。
+
+\begin{tipbox}
+\textbf{Bruce Swedien のアプローチ}（出典: \emph{Make Mine Music} および \emph{Sound On Sound} インタビュー）: すべてを広くすると、何も広く聞こえない。低域とリードボーカルをセンターにしっかり固定し、選択的なハードパンの対比によって初めてステレオフィールドが本当に開く。\\
+\textbf{Yeban では}: 低域トラックでモノメーカーをオンにし、リードボーカルをセンターに保ち、ダブリングしたギターやハーモニーを広くパンし、モノで確認する。
+\end{tipbox}
+
+\section{演習}
+
+\begin{exercise}
+\begin{enumerate}
+  \item トラックのパンを \texttt{C} から \texttt{L50}、次に \texttt{R50} へ動かす。各操作の後に全体のミックスへ戻り、センターとサイドを聴く。
+  \item パンを真の $0$ へ書き戻し、表示が \texttt{C} であることを確認する。「C」表示から恒等処理を推測しない。
+  \item コントロールルームの MONO／SIDE でトラックを確認し、モノで失われるものを記録する。モニタリングレベルを書き出しレベルとして使わない。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプのアンカー \\
+\hline
+三つの層 & \texttt{stereo-layers} \\
+トラックパンと四つのロー & \texttt{track-pan-laws} \\
+センターの恒等と段差 & \texttt{pan-center-identity} \\
+幅と M/S パラメータ & \texttt{channel-strip-width} \\
+モノメーカー & \texttt{mono-maker} \\
+SFZリージョンのイメージ群 & \texttt{sfz-pan-family} \\
+モノラル互換性の確認 & \texttt{mono-compatibility} \\
+よくある誤り & \texttt{stereo-mistakes} \\
+\hline
+\end{tabular}
+\caption{第7章のヘルプトピック対応}
+\label{tab:stereo-help-map}
+\end{table}
+
+\section*{参考資料}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn。パンニング、幅、モノラル互換性の図を学び、左右の関係を補足する。
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound の技術記事。実際のミックスでのパン判断を比較し、広いことが自動的に良いわけではない理由を学ぶ。
+\end{itemize}
