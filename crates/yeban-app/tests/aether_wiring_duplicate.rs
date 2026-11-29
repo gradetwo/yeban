@@ -4,7 +4,7 @@
 //! 判据读的是 `host.rs` 里**真实注册语句**（`ui.on_*`），不是注释或文档：
 //! 同一个 `MainWindow` 回调一旦被第二个函数注册，Slint 的后写覆盖会让前一个
 //! 实现静默失效。这里把 Aether 回调集钉成三张名单：
-//! - `SHARED`：`wire_aether_callbacks` 的 15 个 UI-only 转发器；
+//! - `SHARED`：`wire_aether_callbacks` 的 17 个 UI-only 转发器；
 //! - `ACTIONS`：`wire_aether_actions` 的 25 个 port/engine/view 动作；
 //! - `SINGLE_SPECIAL`：只能有一个真实路径的特殊回调；`LAYERED_SPECIAL`：
 //!   装配兜底 ＋ 生产真实实现的分层特殊回调（恰好两处）。
@@ -28,6 +28,8 @@ const SHARED: &[&str] = &[
     "on_scene_trigger",
     "on_browser_item_load",
     "on_hot_swap_buffer_size",
+    "on_ara_bind_drain_requested",
+    "on_ara_bind_cancel",
 ];
 
 const ACTIONS: &[&str] = &[
