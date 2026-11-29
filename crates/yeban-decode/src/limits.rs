@@ -211,7 +211,6 @@ pub const fn ara_decode_budget() -> PcmBudget {
 ///
 /// `file_bytes` 是磁盘文件长度，`active_bytes` 是当前全部会话的驻留字节。
 /// 返回本次会话**保守估计**的驻留字节，超限返回给用户的完整原因。
-#[must_use]
 pub fn ara_preflight(file_bytes: u64, active_bytes: u64) -> Result<u64, String> {
     if file_bytes > ARA_SESSION_MAX_INPUT_BYTES {
         return Err(format!(

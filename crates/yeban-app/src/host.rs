@@ -34667,9 +34667,11 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     // T-FIX-352：后台绑定腿的排空（生产由 upgrade_in_event_loop 触发）。
     ui.on_ara_bind_drain_requested({
         let weak = weak.clone();
-        let state = Rc::clone(&state);
         move || {
             let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
                 return;
             };
             let message = {
@@ -34774,8 +34776,10 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     });
 
     ui.on_ara_bind_cancel({
-        let state = Rc::clone(&state);
         move || {
+            let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
+                return;
+            };
             if state.borrow().bind_rx.is_none() {
                 return;
             }
