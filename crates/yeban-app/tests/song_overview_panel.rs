@@ -69,7 +69,6 @@
 #![allow(unused)]
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use slint::Model as _;
 use yeban_app::bridge::{ViewState, demo_project};
@@ -82,7 +81,6 @@ use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_dsp::song_overview::{NO_ENVELOPE, NO_LOUDNESS_READING_LUFS, analyze_song_overview};
 use yeban_engine::ring::TransportCommand;
 use yeban_model::song_overview::score_input_from_project;
-use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 use yeban_ui_test_port::render::{LivePort, write_artifact};
 use yeban_ui_test_port::{
     KeyCode, Permission, PointerButton, Rect, Rgb8Image, Size, UiTestPort as _,
@@ -1230,132 +1228,8 @@ fn phase2_visual_acceptance_1x_and_3x() {
 // 不依赖任何视觉语义 ID。
 // ---------------------------------------------------------------------------
 
-/// 一台带活工程的 A/B 测试台：真引擎 + 主窗口 + 产品接线（含撤销端口）。
-///
-/// 捕获 A/B 是异步任务（工作线程算、事件循环落状态），所以这台必须装带
-/// 事件循环的测试后端并排空事件循环；Tier-1 `LivePort` 没有事件循环
-/// proxy，完成回调会静默丢失（状态永远停在「计算中…」）。
-#[allow(clippy::type_complexity)]
-fn ab_rig_with_project() -> (
-    ProductionLoop,
-    MainWindow,
-    Rc<RefCell<song_overview::SongOverviewLive>>,
-    Rc<UndoPort>,
-) {
-    install_testing_backend_with_event_loop();
-    let project = demo_project();
-    let production =
-        ProductionLoop::start_with_audio_source(&project, 0, None).expect("产品装配建引擎");
-    let engine = production.engine_handle();
-    engine.borrow_mut().stop();
-    let view = ViewState::from_project(&project).expect("演示工程必须能投影");
-    let scene = DemoScene::from_view(&view);
-    let ui = host::build_main_window(&view, &scene).expect("主窗口");
-    let live_view = Rc::new(RefCell::new(view));
-    let undo = Rc::new(UndoPort::new(
-        UndoSession::open("<song-overview>", "yeban-app", project.clone(), NOW_MS).expect("打开"),
-    ));
-    let state = song_overview::wire_song_overview(
-        &ui,
-        Rc::clone(&engine),
-        Rc::clone(&live_view),
-        Some(Rc::clone(&undo)),
-    );
-    (production, ui, state, undo)
-}
-
 fn ab_status(ui: &MainWindow) -> String {
     ui.get_song_overview_ab_status().to_string()
-}
-
-fn drain_event_loop() {
-    slint::quit_event_loop().expect("无头平台必须提供事件循环 proxy（否则本判据不成立）");
-    slint::run_event_loop().expect("无头事件循环必须正常返回");
-}
-
-/// 存 A/B 是异步任务：排空事件循环直到状态条落定。
-fn wait_for_ab_status(ui: &MainWindow, needle: &str) -> String {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        drain_event_loop();
-        let status = ab_status(ui);
-        if status.contains(needle) {
-            return status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "等待 A/B 状态出现「{needle}」超时，实际: {status}"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// ① 只存 A 后点对比：状态必须响亮提示“先存 A 与 B”，且快照/工程都不被改动。
-#[test]
-fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing() {
-    let (_production, ui, state, undo) = ab_rig_with_project();
-    let before = serde_json::to_string(&undo.project()).expect("序列化工程");
-
-    ui.invoke_song_overview_capture_a();
-    let a_status = wait_for_ab_status(&ui, "A 已存");
-    assert!(a_status.contains("A 已存"), "存 A 必须有回执: {a_status}");
-
-    ui.invoke_song_overview_compare_ab();
-    let status = ab_status(&ui);
-    assert!(
-        status.contains("先存 A 与 B"),
-        "只存一侧对比必须响亮提示补齐两侧: {status}"
-    );
-    let state_borrow = state.borrow();
-    let core = state_borrow
-        .core
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    assert!(core.compare.a.is_some(), "A 快照应保留");
-    assert!(core.compare.b.is_none(), "拒绝时不得伪造 B 快照");
-    drop(core);
-    drop(state_borrow);
-    let after = serde_json::to_string(&undo.project()).expect("序列化工程");
-    assert_eq!(before, after, "A/B 快照与对比不得写进工程");
-}
-
-/// ② A/B 都存后对比：状态含成功摘要与对比小节数，且该小节数来自两份快照本身
-///    （即与 `get_song_overview` 同一 provider 的口径，不是 UI 垫条后的小节数）。
-#[test]
-fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
-    let (_production, ui, state, _undo) = ab_rig_with_project();
-
-    ui.invoke_song_overview_capture_a();
-    let _ = wait_for_ab_status(&ui, "A 已存");
-    ui.invoke_song_overview_capture_b();
-    let captured = wait_for_ab_status(&ui, "B 已存");
-    assert!(captured.contains("B 已存"), "存 B 必须有回执: {captured}");
-
-    let state_borrow = state.borrow();
-    let core = state_borrow
-        .core
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let expected_bars = core.compare.a.as_ref().expect("A 快照").bar_series.len();
-    assert!(expected_bars > 0, "MCP 快照必须有可分析的小节");
-    assert_eq!(
-        expected_bars,
-        core.compare.b.as_ref().expect("B 快照").bar_series.len(),
-        "两次捕获必须同一口径"
-    );
-    drop(core);
-    drop(state_borrow);
-
-    ui.invoke_song_overview_compare_ab();
-    let status = ab_status(&ui);
-    assert!(
-        status.starts_with("A→B"),
-        "成功对比必须有 A→B 摘要: {status}"
-    );
-    assert!(
-        status.contains(&format!("比 {expected_bars} 小节")),
-        "对比小节数必须来自同一份快照（期望 {expected_bars}）: {status}"
-    );
 }
 
 /// ③ 没有活工程（port=None）时捕获：状态如实报“没有打开的工程”，不留半份快照。

@@ -56,6 +56,7 @@ type Rig = (
     Rc<RefCell<EngineHost>>,
     Rc<RefCell<ViewState>>,
     Rc<UndoPort>,
+    Rc<RefCell<song_overview::SongOverviewLive>>,
 );
 
 /// 建真活窗口 + 产品那一个 `wire_song_overview`，返回可重装配的句柄。
@@ -71,19 +72,19 @@ fn rig() -> Rig {
         UndoSession::open("<ab-reset>", "yeban-app", project.clone(), NOW_MS)
             .expect("打开撤销会话"),
     ));
-    song_overview::wire_song_overview(
+    let state = song_overview::wire_song_overview(
         &ui,
         Rc::clone(&engine),
         Rc::clone(&live_view),
         Some(Rc::clone(&undo)),
     );
-    (ui, engine, live_view, undo)
+    (ui, engine, live_view, undo, state)
 }
 
 /// 真行为：存 A ⇒ 状态条写"A 已存"；换工程重装配 ⇒ 状态条清空且"对比"拒绝。
 #[test]
 fn capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
-    let (ui, engine, live_view, undo) = rig();
+    let (ui, engine, live_view, undo, _state) = rig();
     let ui = &ui;
 
     // ① 真 capture-a：状态条写入"A 已存 · N 小节"（不是手工 set 属性）。
@@ -114,5 +115,77 @@ fn capture_a_then_rewire_clears_ab_status_and_compare_refuses() {
     assert!(
         !compare.contains("小节") || compare.contains("先存"),
         "旧工程的对比摘要不得带到新工程: {compare}"
+    );
+}
+
+/// T-FIX-585 ① 只存 A 后点对比：状态必须响亮提示"先存 A 与 B"，且快照/工程都不被改动。
+/// （原住 song_overview_panel.rs：该文件其余判据用 Tier-1 平台，与本文件的
+/// 事件循环后端同进程混装会撞平台初始化，故 A/B 行为判据统一住本文件。）
+#[test]
+fn tfix585_compare_with_only_one_snapshot_is_a_loud_refusal_and_writes_nothing() {
+    let (ui, _engine, _live_view, undo, state) = rig();
+    let ui = &ui;
+    let before = serde_json::to_string(&undo.project()).expect("序列化工程");
+
+    ui.invoke_song_overview_capture_a();
+    let a_status = wait_for_ab_status(ui, "A 已存");
+    assert!(a_status.contains("A 已存"), "存 A 必须有回执: {a_status}");
+
+    ui.invoke_song_overview_compare_ab();
+    let status = ui.get_song_overview_ab_status().to_string();
+    assert!(
+        status.contains("先存 A 与 B"),
+        "只存一侧对比必须响亮提示补齐两侧: {status}"
+    );
+    let state_borrow = state.borrow();
+    let core = state_borrow
+        .core
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(core.compare.a.is_some(), "A 快照应保留");
+    assert!(core.compare.b.is_none(), "拒绝时不得伪造 B 快照");
+    drop(core);
+    drop(state_borrow);
+    let after = serde_json::to_string(&undo.project()).expect("序列化工程");
+    assert_eq!(before, after, "A/B 快照与对比不得写进工程");
+}
+
+/// T-FIX-585 ② A/B 都存后对比：状态含成功摘要与对比小节数，且该小节数来自两份快照本身
+///    （即与 `get_song_overview` 同一 provider 的口径，不是 UI 垫条后的小节数）。
+#[test]
+fn tfix585_compare_after_both_captures_reports_summary_from_the_snapshots() {
+    let (ui, _engine, _live_view, _undo, state) = rig();
+    let ui = &ui;
+
+    ui.invoke_song_overview_capture_a();
+    let _ = wait_for_ab_status(ui, "A 已存");
+    ui.invoke_song_overview_capture_b();
+    let captured = wait_for_ab_status(ui, "B 已存");
+    assert!(captured.contains("B 已存"), "存 B 必须有回执: {captured}");
+
+    let state_borrow = state.borrow();
+    let core = state_borrow
+        .core
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let expected_bars = core.compare.a.as_ref().expect("A 快照").bar_series.len();
+    assert!(expected_bars > 0, "MCP 快照必须有可分析的小节");
+    assert_eq!(
+        expected_bars,
+        core.compare.b.as_ref().expect("B 快照").bar_series.len(),
+        "两次捕获必须同一口径"
+    );
+    drop(core);
+    drop(state_borrow);
+
+    ui.invoke_song_overview_compare_ab();
+    let status = ui.get_song_overview_ab_status().to_string();
+    assert!(
+        status.starts_with("A→B"),
+        "成功对比必须有 A→B 摘要: {status}"
+    );
+    assert!(
+        status.contains(&format!("比 {expected_bars} 小节")),
+        "对比小节数必须来自同一份快照（期望 {expected_bars}）: {status}"
     );
 }
