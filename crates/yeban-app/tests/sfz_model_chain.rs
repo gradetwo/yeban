@@ -419,8 +419,12 @@ fn an_absent_sampler_is_bit_identical_to_before_the_wiring() {
 /// * 报告：`silent_region_count == 1`、`missing_sample_paths == ["missing.wav"]`、
 ///   `decoded_samples == 1`、`unreadable_samples` 有 1 条且含 `missing.wav`；
 /// * 导出**非静音**（另一条区域照常发声 ⇒ 上一条不是"整条轨哑了"）；
-/// * ⭐ 反向腿：一份**所有**区域都指向缺失样本的 SFZ ⇒ 导出样本**逐位全零**、
-///   `silent_region_count == 区域数`（⛔ 不回退播别人的采样）。
+/// * ⭐ 反向腿（T-FIX-1125 改口径）：一份**所有**区域都指向缺失样本的 SFZ、
+///   且排程音符打中了它的区域 ⇒ 导出**响亮拒绝**（`WavExportError::Sfz`，点名轨名
+///   与 `missing.wav`），⛔ 不再写出逐位全零的缺轨 WAV；`export_wav` 同样失败、
+///   目标文件**不存在**（「拒绝时不留半成品」与判据四同一条）。
+///   （旧口径「导出样本逐位全零」是本单修掉的那个静默行为；「缺样本区域不建声部、⛔
+///   不回退播别人的采样」仍由第一腿的 `silent_region_count` 计数 ＋ 非静音导出守着。）
 #[test]
 fn a_missing_sample_is_silent_and_counted_through_the_new_chain() {
     let dir = scratch("missing-sample");
@@ -480,36 +484,36 @@ fn a_missing_sample_is_silent_and_counted_through_the_new_chain() {
         "有样本的那条区域必须照常发声（否则'静音'没有作用域）"
     );
 
-    // ---- 反向腿：所有区域都缺样本 ⇒ 逐位全零 ----
+    // ---- 反向腿（T-FIX-1125）：所有区域都缺样本、且排程音符打中了区域 ⇒ 响亮拒绝 ----
     let all_missing = write_sfz(&dir, "all-missing.sfz", &pitches, |_| {
         "missing.wav".to_owned()
     });
     let mut all_project = yeban_model::samples::filled_project();
     let all_lead = midi_track_of(&all_project);
+    let all_name = all_project.tracks[&all_lead].name.clone();
     bind_sampler(&mut all_project, all_lead, &all_missing);
-    let silent = render_project_f32_with_assets(&all_project, float_options(), None, &[])
-        .expect("全缺样本也必须能导出");
-    let (_, silent_report) = &silent.sfz_decoded[0];
-    println!(
-        "[app-sfz-chain/missing-all] report: {}；nonzero={}",
-        silent_report.summary(),
-        nonzero(&silent.samples)
-    );
-    assert_eq!(
-        silent_report.silent_region_count,
-        pitches.len(),
-        "所有区域都缺样本"
-    );
-    assert_eq!(silent_report.decoded_samples, 0);
+    let error = render_project_f32_with_assets(&all_project, float_options(), None, &[])
+        .expect_err("全缺样本且音符重叠 ⇒ 必须响亮拒绝");
+    let WavExportError::Sfz(message) = &error else {
+        panic!("必须是 `WavExportError::Sfz`（实得 {error:?}）");
+    };
+    println!("[app-sfz-chain/missing-all] {error}");
+    assert!(message.contains(&all_name), "拒绝必须点名轨名：{message}");
     assert!(
-        !silent.samples.is_empty(),
-        "夹具必须非空（否则下面那条 `.all(..)` 恒真）"
+        message.contains("missing.wav"),
+        "拒绝必须点名缺失样本：{message}"
     );
+
+    // `export_wav` 同样失败，且目标文件不存在。
+    let target = dir.join("all-missing-out.wav");
+    let export_error = export_wav(&all_project, &target, float_options())
+        .expect_err("导出也必须失败（⛔ 不静默写出缺轨 WAV）");
+    println!("[app-sfz-chain/missing-all] export: {export_error}");
     assert!(
-        silent.samples.iter().all(|sample| sample.to_bits() == 0),
-        "⭐ 缺样本区域 ⇒ **不建声部** ⇒ 逐位全零（⛔ 不回退播别人的采样），实得峰值 {}",
-        peak(&silent.samples)
+        matches!(export_error, WavExportError::Sfz(_)),
+        "导出错误也必须是 `Sfz`（实得 {export_error:?}）"
     );
+    assert!(!target.exists(), "失败时⛔ 不得留下半个 WAV");
     std::fs::remove_dir_all(&dir).ok();
 }
 

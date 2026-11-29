@@ -45,8 +45,10 @@
 //! ⭐ 两条入口都**不**合并：旁路是"整工程试听一份 SFZ"的便捷路径，模型链条是"按轨绑定"的
 //! 产品语义（模型侧形状见 `TrackV3.sampler`，登记在 `R731`）。
 //!
-//! ⚠ **SFZ 文件缺失 ⇒ 明确错误**（[`WavExportError::Sfz`]），缺**样本** ⇒ 该区域静音 ＋ 计数
-//! （引擎口径；见 `sfz_load` 与台账 `R711`）—— 两者都**不静默**。
+//! ⚠ **SFZ 文件缺失 ⇒ 明确错误**（[`WavExportError::Sfz`]），缺**部分样本** ⇒
+//! 该区域静音 ＋ 计数（引擎口径；见 `sfz_load` 与台账 `R711`）；缺**全部**样本
+//! 且与排程音符重叠 ⇒ 同样明确拒绝（T-FIX-1125，1049 口径的 CLI 接线）——
+//! 三者都**不静默**。
 //!
 //! ## ⭐ 轨增益（推子／静音／独奏）：三条支路**同径**（本单闭合 `R713` 登记的边界）
 //!
@@ -585,7 +587,8 @@ pub fn render_project_f32_with_assets_under(
 ///
 /// 与 [`render_project_f32`] 相同，外加：
 /// * [`WavExportError::Sfz`]：模型链条里某个 SFZ 文件**读不到 / 文本非法**（⛔ 不静默回退）。
-///   缺**样本**不算失败（该区域静音并计数，见 [`crate::sfz_load::decode_sfz_plan`]）。
+///   缺**部分样本**不算失败（该区域静音并计数，见 [`crate::sfz_load::decode_sfz_plan`]）；
+///   缺**全部**样本且与排程音符重叠 ⇒ 同样明确拒绝（T-FIX-1125）。
 pub fn render_project_f32_with_plans(
     project: &YebanProjectV1,
     options: WavExportOptions,
@@ -1065,6 +1068,32 @@ pub fn render_project_f32_with_plans_under(
             "render-empty: 可渲染轨上没有任何 clip 或采样器（主总线轨上有 {master_clips} 个 clip，\
              按设计**不参与渲染**）—— 导出会是全静音。请检查素材是否挂在了主总线轨上。"
         );
+    }
+    // ⭐ T-FIX-1125：模型 SFZ 链条的「全静音轨」拒绝（1049 口径的 CLI 接线）。
+    //
+    // 判定点在这里（计划已编译、`renderable` 已知）⇒ 未入图轨（产物里本来就
+    // 不发声）⛔ 不误伤；拒绝发生在任何落盘之前（WAV 由调用方在返回后才写）。
+    // `--sfz` 旁路与最小音源不走模型链条（`sfz_decoded` 为空 ⇒ 循环零次）；
+    // 旁路读不到样本时回退内存正弦（本来就出声），不在本单范围。
+    // 录音侧（`record_wav`）与内嵌装配走同一条核心 ⇒ 同一条拒绝（缺轨的
+    // 录音与缺轨的导出是同一个错）。
+    for (track_id, report) in &sfz_decoded {
+        if !renderable.contains(track_id) {
+            continue;
+        }
+        let Some(plan) = snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.sfz_plan(track_id))
+        else {
+            continue;
+        };
+        let matched = count_matched_notes(project, *track_id, plan.prepared());
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        if let Some(error) = sfz_silent_track_refusal(&track.name, report, matched) {
+            return Err(error);
+        }
     }
     // ---- 2a-pre. ⭐ `TrackPan` 自动化（任务单 `#257`）----
     //
@@ -1657,6 +1686,89 @@ fn count_unmatched_notes(
     }
     pitches.sort_unstable();
     (count, pitches)
+}
+
+/// ⭐ T-FIX-1125：与 [`count_unmatched_notes`] 同一次遍历的**命中**计数 ——
+///
+/// 该轨工程音符里打中了**至少一条 region** 的个数（口径与未命中计数逐条相同：
+/// 静音轨 ⇒ 0；静音摆放跳过；每摆放按谱面音符各计一次，不展开循环重复）。
+/// 它与 `unmatched_note_count` 相加 = 该轨的排程音符总数。
+fn count_matched_notes(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    prepared: &yeban_engine::sfz_instrument::PreparedSfz,
+) -> usize {
+    let Some(track) = project.tracks.get(&track_id) else {
+        return 0;
+    };
+    if track.mute {
+        return 0;
+    }
+    let regions = prepared.regions();
+    let mut count = 0usize;
+    for placement in track.clips.values() {
+        if placement.muted {
+            continue;
+        }
+        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+            continue;
+        };
+        let Some(notes) = entry.content.notes() else {
+            continue;
+        };
+        for note in notes.values() {
+            if regions
+                .iter()
+                .any(|region| region.accepts(note.pitch, note.velocity))
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// ⭐ T-FIX-1125：模型 SFZ 链条的「全静音轨」拒绝判据 —— 与 MCP
+/// `yeban_render_sfz_wav` 的 1049 口径（`yeban-mcp` 的
+/// `no_source_render_fault`，提交 `6611c454`）**同一条规则**，只换了数据源：
+///
+/// MCP 侧按**逐音符分类计数**（`notes_using_builtin_silence` 等）；CLI 这条路
+/// 没有逐音符分类，只有解码报告 ＋ 命中计数 ⇒ 三条等价条件：
+///
+/// 1. `decoded_samples == 0`（一份可读样本都没有）；
+/// 2. `unreadable_samples` 非空（确有样本读失败）—— 纯 `sample=*silence`
+///    夹具（用户明确要静音）一条样本都没声明、也不会读失败，⛔ 不误伤；
+/// 3. `matched_notes > 0`（至少一条排程音符打中了某个 region）—— 没有音符、或
+///    音符全打不中 region 的轨，本来就不经这份 SFZ 发声（未命中已有
+///    `unmatched_notes_line` 告警）。
+///
+/// 三条全满足 ⇒ 返回 `Some(WavExportError::Sfz(…))`（点名轨名、缺失样本与命中
+/// 音符数，前 5 条失败样本 —— 与 MCP 的 `take(5)` 同一条上限）；否则 `None`。
+///
+/// ⚠ 独奏门**不**进判据（与 `count_unmatched_notes` 同一条口径：只认静音轨）：
+/// 被独奏排除的轨仍可能被拒绝 —— 破损的 SFZ 是工程问题，不是混音决定；
+/// 明确不要它发声请静音该轨。管理侧若裁决独奏也应豁免，再补一条。
+fn sfz_silent_track_refusal(
+    track_name: &str,
+    report: &crate::sfz_load::SfzDecodeReport,
+    matched_notes: usize,
+) -> Option<WavExportError> {
+    if report.decoded_samples != 0 || report.unreadable_samples.is_empty() || matched_notes == 0 {
+        return None;
+    }
+    let shown: Vec<&str> = report
+        .unreadable_samples
+        .iter()
+        .take(5)
+        .map(String::as_str)
+        .collect();
+    Some(WavExportError::Sfz(format!(
+        "拒绝导出：SFZ 轨「{track_name}」没有可读样本（{} 个样本读失败：{shown:?}），\
+         且 {matched_notes} 条排程音符打中了它的区域——导出会是缺轨的静音文件；\
+         先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取，\
+         或把该轨的采样器解绑",
+        report.unreadable_samples.len(),
+    )))
 }
 
 /// ⭐ 模型 SFZ 链条的**读数文案**（进 `source_label` ⇒ ⛔ 缺样本不静默）。
@@ -2532,5 +2644,317 @@ mod tests {
             .seek_to(48_000)
             .expect_err("子源拒绝时复合源必须拒绝");
         assert!(error.contains("桩源拒绝定位"), "错误必须原文透传: {error}");
+    }
+
+    /// ⭐ T-FIX-1125：缺样本 SFZ 夹具（本单新增）。
+    ///
+    /// 临时夹具目录（`Drop` 删掉自己；工作树里不留临时文件）—— 与
+    /// `tests/sfz_model_chain.rs` 的 `scratch` 同形。
+    struct SfzScratch {
+        dir: PathBuf,
+    }
+
+    impl SfzScratch {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "yeban-render-core-sfz-{tag}-{}-{}",
+                std::process::id(),
+                EntityId::new().to_canonical_string()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("建临时目录");
+            Self { dir }
+        }
+
+        fn join(&self, name: &str) -> PathBuf {
+            self.dir.join(name)
+        }
+    }
+
+    impl Drop for SfzScratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// 写一条**常量** PCM 样本（24-bit 单声道）—— 与 `tests/sfz_model_chain.rs`
+    /// 的 `write_const_sample` 同形。
+    fn write_const_sample(path: &Path, value: f32) {
+        use yeban_render::dither::PcmBuffer;
+        use yeban_render::rf64::PcmFormat;
+        use yeban_render::wav::write_plain_wav;
+        let scale = (8_388_608.0_f32 * value) as i32;
+        let buffer = PcmBuffer::Int24(vec![scale; 4_800]);
+        let format = PcmFormat::integer(1, 48_000, 24);
+        write_plain_wav(path, &format, &buffer).expect("写样本夹具");
+    }
+
+    /// 给一条轨绑一份 SFZ（`TrackV3.sampler = Some(路径)`）。
+    fn bind_sampler(project: &mut YebanProjectV1, track_id: EntityId, path: &Path) {
+        project.tracks.get_mut(&track_id).expect("轨必须在").sampler =
+            Some(yeban_model::SamplerBinding {
+                note_octave_override: None,
+                path: path.to_string_lossy().into_owned(),
+            });
+    }
+
+    /// 写一份 SFZ（每条 `(音高, 样本名)` 一条区域；`sample=` 用相对路径 ⇒
+    /// 按 SFZ 所在目录解析）。
+    fn write_sfz(path: &Path, regions: &[(u8, &str)]) {
+        let mut text = String::new();
+        for (pitch, sample) in regions {
+            text.push_str(&format!(
+                "<region> sample={sample} key={pitch} pitch_keycenter={pitch}\n"
+            ));
+        }
+        std::fs::write(path, text).expect("写 SFZ 夹具");
+    }
+
+    /// 渲染选项（2 秒 48 kHz —— 覆盖 `range_project` 全部音符）。
+    fn sfz_options() -> WavExportOptions {
+        WavExportOptions {
+            frames: 96_000,
+            ..Default::default()
+        }
+    }
+
+    /// ⭐ T-FIX-1125（本单核心）：SFZ 轨**没有可读样本**、且排程音符打中了它的区域
+    /// ⇒ 导出必须**响亮拒绝**（点名轨名与缺失样本），⛔ 不静默写出缺轨 WAV。
+    ///
+    /// # 量什么（先说再跑）
+    ///
+    /// 对象 = 一条绑了全缺样本 SFZ 的 MIDI 轨；量 =
+    /// `render_project_f32_with_assets` 的返回值（`Err(WavExportError::Sfz)` vs
+    /// `Ok`）＋ 错误文案是否点名轨名与缺失样本。
+    ///
+    /// # 怎么变红
+    ///
+    /// 把拒绝判据删掉 ⇒ 本测试立刻红（渲染成功、写出缺轨 WAV）。
+    #[test]
+    fn sfz_track_with_no_readable_samples_and_overlapping_notes_is_refused_by_name() {
+        let scratch = SfzScratch::new("silent-refusal");
+        let (mut project, lead) = range_project(&[(0, 480, 60)]);
+        let name = project.tracks[&lead].name.clone();
+        let sfz_path = scratch.join("all-missing.sfz");
+        write_sfz(&sfz_path, &[(60, "missing.wav")]);
+        bind_sampler(&mut project, lead, &sfz_path);
+        let error = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect_err("全缺样本且音符重叠 ⇒ 必须响亮拒绝");
+        let WavExportError::Sfz(message) = &error else {
+            panic!("必须是 `WavExportError::Sfz`（实得 {error:?}）");
+        };
+        assert!(message.contains(&name), "拒绝必须点名轨名：{message}");
+        assert!(
+            message.contains("missing.wav"),
+            "拒绝必须点名缺失样本：{message}"
+        );
+    }
+
+    /// ⭐ T-FIX-1125：同一份全缺样本 SFZ，轨上**没有音符** ⇒ 不拒绝（没有排程音符
+    /// 与它重叠，拒绝没有意义）。
+    #[test]
+    fn sfz_track_with_no_notes_is_not_refused() {
+        let scratch = SfzScratch::new("silent-no-notes");
+        let (mut project, lead) = range_project(&[]);
+        let sfz_path = scratch.join("all-missing.sfz");
+        write_sfz(&sfz_path, &[(60, "missing.wav")]);
+        bind_sampler(&mut project, lead, &sfz_path);
+        let out = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect("没有音符 ⇒ 不拒绝");
+        assert_eq!(out.sfz_decoded.len(), 1, "解码读数仍在");
+        assert_eq!(
+            out.sfz_decoded[0].1.decoded_samples, 0,
+            "确实一份样本都没读到"
+        );
+    }
+
+    /// ⭐ T-FIX-1125：音符**打不中任何区域** ⇒ 不拒绝（未命中音符已有
+    /// `unmatched_notes_line` 告警；本单的拒绝只管「打中了、却没声」的情形）。
+    #[test]
+    fn sfz_track_with_unmatched_notes_only_is_not_refused() {
+        let scratch = SfzScratch::new("silent-unmatched");
+        let (mut project, lead) = range_project(&[(0, 480, 72)]);
+        let sfz_path = scratch.join("all-missing.sfz");
+        write_sfz(&sfz_path, &[(60, "missing.wav")]);
+        bind_sampler(&mut project, lead, &sfz_path);
+        let out = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect("音符全未命中 ⇒ 不拒绝");
+        let (_, report) = &out.sfz_decoded[0];
+        assert_eq!(report.unmatched_note_count, 1, "该音符必须计入未命中");
+        assert_eq!(report.decoded_samples, 0, "确实一份样本都没读到");
+    }
+
+    /// ⭐ T-FIX-1125：只有**部分**样本缺失 ⇒ 不拒绝（缺的那条区域静音 ＋ 计数，
+    /// 其余照常发声 —— 与 `tests/sfz_model_chain.rs` 的判据三第一腿同一条口径）。
+    #[test]
+    fn sfz_track_with_a_readable_sample_is_not_refused() {
+        let scratch = SfzScratch::new("silent-partial");
+        write_const_sample(&scratch.join("present.wav"), 0.25);
+        let (mut project, lead) = range_project(&[(0, 480, 60), (960, 480, 64)]);
+        let sfz_path = scratch.join("partial.sfz");
+        write_sfz(&sfz_path, &[(60, "present.wav"), (64, "missing.wav")]);
+        bind_sampler(&mut project, lead, &sfz_path);
+        let out = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect("有可读样本 ⇒ 不拒绝");
+        assert_eq!(
+            out.sfz_decoded[0].1.decoded_samples, 1,
+            "只有 present.wav 进表"
+        );
+        assert!(
+            peak(&out.samples) > 0.0,
+            "有样本的那条区域必须照常发声（峰值 {}）",
+            peak(&out.samples)
+        );
+    }
+
+    /// ⭐ T-FIX-1125：纯 `sample=*silence` 夹具（用户明确要静音）⇒ 不拒绝
+    /// （一条样本都没声明、也不会读失败 —— 与 MCP `no_source_render_fault`
+    /// 的「不误伤纯 *silence* 夹具」同一条口径）。
+    #[test]
+    fn pure_silence_sfz_track_is_not_refused() {
+        let scratch = SfzScratch::new("silent-pure");
+        let (mut project, lead) = range_project(&[(0, 480, 60)]);
+        let sfz_path = scratch.join("pure-silence.sfz");
+        write_sfz(&sfz_path, &[(60, "*silence")]);
+        bind_sampler(&mut project, lead, &sfz_path);
+        let out = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect("纯 *silence* ⇒ 不拒绝");
+        let (_, report) = &out.sfz_decoded[0];
+        assert_eq!(report.decoded_samples, 0);
+        assert!(report.unreadable_samples.is_empty(), "纯静音没有读失败");
+        assert!(
+            out.samples.iter().all(|sample| sample.to_bits() == 0),
+            "纯静音必须全零"
+        );
+    }
+
+    /// ⭐ T-FIX-1125：**未入图**的轨（产物里本来就不发声）⇒ 不拒绝
+    /// （拒绝它没有意义 —— 与 `unrouted_tracks_are_named_and_change_no_sample`
+    /// 同一条「未入图轨不参与渲染」的口径）。
+    #[test]
+    fn unrouted_sfz_track_with_no_readable_samples_is_not_refused() {
+        use std::str::FromStr as _;
+        use yeban_model::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MidiNote};
+
+        fn ulid(tail: &str) -> EntityId {
+            EntityId::from_str(&format!("01J8Z5Q0R7K3M9X2V4B6N8P0{tail}"))
+                .expect("夹具 ULID 必须是合法 Crockford Base32")
+        }
+        let scratch = SfzScratch::new("silent-unrouted");
+        let (mut project, _lead) = range_project(&[(0, 480, 60)]);
+        let orphan_id = ulid("RA");
+        let clip_id = ulid("RB");
+        let placement_id = ulid("RC");
+        let mut orphan = TrackV3 {
+            id: orphan_id,
+            name: "未入图 SFZ".to_owned(),
+            ..TrackV3::default()
+        };
+        orphan.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 960,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        let mut notes = BTreeMap::new();
+        let note_id = ulid("RD");
+        notes.insert(
+            note_id,
+            MidiNote {
+                velocity: 100,
+                ..MidiNote::new(note_id, 0, 60, 480)
+            },
+        );
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "orphan-clip".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        // ⛔ 注意：只 `insert_track`，**不**进路由图（无节点、无边）。
+        project.insert_track(orphan).expect("插孤儿轨必须成功");
+        let sfz_path = scratch.join("all-missing.sfz");
+        write_sfz(&sfz_path, &[(60, "missing.wav")]);
+        bind_sampler(&mut project, orphan_id, &sfz_path);
+        let out = render_project_f32_with_assets(&project, sfz_options(), None, &[])
+            .expect("未入图轨 ⇒ 不拒绝");
+        assert_eq!(
+            out.unrouted_tracks,
+            vec![(orphan_id, "未入图 SFZ".to_owned())],
+            "孤儿轨必须仍在未入图集里"
+        );
+    }
+
+    /// ⭐ T-FIX-1125：拒绝判据的纯函数矩阵（不跑渲染，只断判定本身）。
+    #[test]
+    fn sfz_silent_track_refusal_decision_matrix() {
+        use yeban_engine::sfz_instrument::NotationShiftSource;
+
+        fn report(decoded: usize, unreadable: &[&str]) -> crate::sfz_load::SfzDecodeReport {
+            crate::sfz_load::SfzDecodeReport {
+                path: PathBuf::from("kit.sfz"),
+                bytes: 128,
+                regions: 2,
+                referenced_sample_paths: vec!["a.wav".to_owned()],
+                decoded_samples: decoded,
+                missing_sample_paths: unreadable
+                    .iter()
+                    .map(|sample| (*sample).to_owned())
+                    .collect(),
+                not_loaded_sample_paths: Vec::new(),
+                silent_region_count: 2,
+                builtin_silent_region_count: 0,
+                unreadable_samples: unreadable
+                    .iter()
+                    .map(|sample| format!("{sample}: 不存在"))
+                    .collect(),
+                unreadable_sample_reasons: Vec::new(),
+                plan_bytes: 0,
+                notation: None,
+                notation_shift: 0,
+                notation_source: NotationShiftSource::None,
+                declared_shifts: Vec::new(),
+                key_range: None,
+                unmatched_note_count: 0,
+                unmatched_note_pitches: Vec::new(),
+            }
+        }
+        // 三条全满足 ⇒ 拒绝。
+        let error = sfz_silent_track_refusal("弦乐", &report(0, &["missing.wav"]), 3)
+            .expect("三条全满足 ⇒ 必须拒绝");
+        let WavExportError::Sfz(message) = &error else {
+            panic!("必须是 `WavExportError::Sfz`（实得 {error:?}）");
+        };
+        assert!(message.contains("弦乐"), "必须点名轨名：{message}");
+        assert!(
+            message.contains("missing.wav"),
+            "必须点名缺失样本：{message}"
+        );
+        // 有一份可读样本 ⇒ 不拒绝。
+        assert!(
+            sfz_silent_track_refusal("弦乐", &report(1, &["missing.wav"]), 3).is_none(),
+            "有可读样本 ⇒ 不拒绝"
+        );
+        // 没有读失败（纯 *silence*）⇒ 不拒绝。
+        assert!(
+            sfz_silent_track_refusal("弦乐", &report(0, &[]), 3).is_none(),
+            "没有读失败 ⇒ 不拒绝"
+        );
+        // 没有重叠音符 ⇒ 不拒绝。
+        assert!(
+            sfz_silent_track_refusal("弦乐", &report(0, &["missing.wav"]), 0).is_none(),
+            "没有重叠音符 ⇒ 不拒绝"
+        );
     }
 }
