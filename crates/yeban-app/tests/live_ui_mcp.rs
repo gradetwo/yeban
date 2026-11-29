@@ -93,39 +93,212 @@ fn write_artifact_bytes(name: &str, bytes: &[u8]) -> String {
 /// 判据 1（**本工作线的核心**）：真实窗口上的四步端到端读数，且数据来自工程。
 #[test]
 fn live_control_plane_reads_the_project_backed_window_end_to_end() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let mut plane = assemble(Permission::ReadOnly).expect("真实界面 + Tier-1 执行面");
+    // 先只读地把"工程里是什么"抄下来（`ViewState` 不要求 `Clone`，而且下面要用 `&mut plane`）。
+    let viewport = plane.viewport();
+    let lead_index = plane
+        .view()
+        .tracks
+        .first()
+        .expect("filled_project 有轨道")
+        .index;
+    let lead_name = plane.view().tracks[0].name.clone();
+    let track_count = plane.view().tracks.len();
+    let section_count = plane.view().sections.len();
+    let clip_ids: Vec<String> = plane
+        .view()
+        .clips
+        .iter()
+        .map(|clip| clip.placement_id.clone())
+        .collect();
+    let note_ulids: Vec<String> = plane.view().note_ulids.clone();
+    let element_id = format!("track-{lead_index}-header");
+
+    let options = ProbeOptions::new(element_id.clone(), lead_name.clone())
+        .expecting_size(viewport.width, viewport.height);
+    let probe = plane
+        .plane()
+        .probe(&options)
+        .unwrap_or_else(|error| panic!("端到端 probe 失败: {error}"));
+    report_line(&probe.summary());
+
+    // ---- 方向 1：控件树里是**工程**的数据（不是演示常量） ----
+    assert_eq!(probe.surface, "tier1-live-port");
     assert!(
-        aether_app.contains("callback accept-ai-proposal("),
-        "新 UI 契约面必须声明 callback accept-ai-proposal("
+        probe.tree.count >= 40,
+        "运行时控件树只有 {} 个节点, 布局或 debug info 疑似没生效",
+        probe.tree.count
+    );
+    assert_eq!(probe.node.id, element_id);
+    assert_eq!(probe.node.role, "list-item", "轨道包头角色漂移");
+    assert_eq!(
+        probe.node.label,
+        format!("轨道 {lead_name}"),
+        "`accessible-label` 必须由工程里的轨道名拼出（`arrangement_view.slint` 的 `\"轨道 \" + track_name`）"
     );
     assert!(
-        aether_host.contains("on_accept_ai_proposal"),
-        "宿主接线层必须注册 on_accept_ai_proposal"
+        probe.node.visible == Some(true),
+        "运行时树里的节点都是几何可见的: {:?}",
+        probe.node.visible
     );
     assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
+        probe
+            .node
+            .bounds
+            .is_some_and(|rect| rect.width > 0 && rect.height > 0),
+        "几何必须来自真实布局: {:?}",
+        probe.node.bounds
     );
+
+    // ---- 方向 2：族规模 == 工程规模（3 条非主总线轨道 / 2 段落 / 2 剪辑摆放） ----
+    assert_eq!(
+        family_member_count(&probe.tree, "track-", "-header"),
+        track_count,
+        "轨道包头数必须等于工程的轨道数"
+    );
+    assert_eq!(
+        family_member_count(&probe.tree, "section-", "-card"),
+        section_count,
+        "章节卡片数必须等于工程的段落数"
+    );
+    assert_eq!(
+        family_member_count(&probe.tree, "clip-", "-header"),
+        clip_ids.len(),
+        "剪辑包头数必须等于工程的剪辑摆放数"
+    );
+    for placement_id in &clip_ids {
+        assert!(
+            probe
+                .tree
+                .find(&format!("clip-{placement_id}-header"))
+                .is_some(),
+            "[UI-TEST-001] 工程的摆放身份 `{placement_id}` 必须能在控件树里寻址"
+        );
+    }
+    for ulid in &note_ulids {
+        assert!(
+            probe.tree.find(&format!("note-{ulid}-rect")).is_some(),
+            "工程的音符身份 `{ulid}` 必须出现在卷帘控件树里"
+        );
+    }
+    // 负向：由投影驱动的族里**一个演示夹具的名字都不许出现**。
+    for node in &probe.tree.nodes {
+        if !is_model_driven_family(&node.id) {
+            continue;
+        }
+        for demo in TRACK_NAMES {
+            assert!(
+                !node.label.contains(demo),
+                "工程驱动的 `{}` 里出现了演示夹具的名字 `{demo}`: {:?}",
+                node.id,
+                node.label
+            );
+        }
+    }
+
+    // ---- 方向 3：截图的实测数字（`[MUST-GATE-015]`） ----
+    let shot = &probe.screenshot;
+    report_line(&format!(
+        "[live-port] 截图实测: {}x{} (IHDR {}x{}) 非黑 {}/{} ({}%) 颜色 {} 种 PNG {} 字节 指纹 {} 遮罩 {} 区 effective={}",
+        shot.width,
+        shot.height,
+        shot.ihdr_width,
+        shot.ihdr_height,
+        shot.non_black_pixels,
+        u64::from(viewport.width) * u64::from(viewport.height),
+        shot.non_black_percent(),
+        shot.distinct_colors,
+        shot.png_bytes,
+        shot.fingerprint,
+        shot.masked_regions,
+        shot.mask_effective
+    ));
+    assert_eq!((shot.width, shot.height), (viewport.width, viewport.height));
+    assert_eq!(
+        (shot.ihdr_width, shot.ihdr_height),
+        (viewport.width, viewport.height)
+    );
+    assert!(shot.non_black_pixels > 0, "非全黑");
     assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
+        shot.distinct_colors >= 8,
+        "颜色过少, 疑似只画了背景: {} 种",
+        shot.distinct_colors
     );
+    // 两条分开写：`a > 0 && a <= N` 会被 `clippy::manual_range_contains` 盯上
+    // （CI 的 `-D warnings` 不接受"善意提示"），而这两个文件本机跑不了 clippy。
+    assert!(shot.png_bytes > 0, "PNG 不能是 0 字节");
     assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
+        shot.png_bytes <= DEFAULT_MAX_PNG_BYTES,
+        "PNG {} 字节超过单文件上限 {DEFAULT_MAX_PNG_BYTES}",
+        shot.png_bytes
     );
+    assert_eq!(shot.png_bytes, shot.png.len(), "证据与字节必须是同一份");
+    assert!(shot.mask_dynamic, "默认必须遮罩 (§12.5 的 MUST)");
     assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
+        shot.masked_regions > 0 && shot.mask_effective,
+        "动态区必须真的被置黑: {} 区 / effective={}",
+        shot.masked_regions,
+        shot.mask_effective
     );
+
+    // ---- 方向 4（**最强的一条**）：控制面发出去的 PNG == 直接从窗口抓的那一帧 ----
+    //
+    // `ui/screenshot` 默认遮罩，所以这里显式要原始帧（`maskDynamic: false`），
+    // 再与装配时**直接** `port.window().capture()` 的那一帧各自编码一次，
+    // 比较 FNV-1a 指纹 —— 相同就说明"AI 看到的像素"就是窗口产出的那一份，
+    // 中间没有第二个渲染器、没有第二份像素来源。
+    let raw_probe = plane
+        .plane()
+        .probe(&ProbeOptions::new(element_id.clone(), lead_name.clone()).without_masking())
+        .unwrap_or_else(|error| panic!("原始帧 probe 失败: {error}"));
+    let (_reference_png, reference_evidence) =
+        encode_with_evidence(plane.reference(), DEFAULT_MAX_PNG_BYTES).expect("对照帧编码");
+    assert_eq!(
+        format!("{:016x}", reference_evidence.fingerprint),
+        raw_probe.screenshot.fingerprint,
+        "控制面发出去的原始帧必须与直接从窗口抓的那一帧逐字节相同"
+    );
+    assert_eq!(
+        raw_probe.screenshot.non_black_pixels, reference_evidence.non_black_pixels,
+        "同一帧的非黑像素数必须一致"
+    );
+    assert_ne!(
+        raw_probe.screenshot.fingerprint, shot.fingerprint,
+        "遮罩必须真的改变发出去的字节（否则 [UI-MCP-002] 的 MUST 是空转）"
+    );
+    report_line(&format!(
+        "[live-port] 未遮罩帧: 指纹 {} 非黑 {} ({}%) 颜色 {} 种; 与窗口直抓帧一致",
+        raw_probe.screenshot.fingerprint,
+        raw_probe.screenshot.non_black_pixels,
+        raw_probe.screenshot.non_black_percent(),
+        raw_probe.screenshot.distinct_colors
+    ));
+
+    // ---- 方向 5：两次读数逐字节稳定（线格式与证据链都是确定的） ----
+    let again = plane.plane().probe(&options).expect("第二次读数必须成功");
+    assert_eq!(
+        again.tree_json, probe.tree_json,
+        "同一执行面两次 `ui/tree` 必须逐字节相同"
+    );
+    assert_eq!(again.node_json, probe.node_json);
+    assert_eq!(again.screenshot.fingerprint, probe.screenshot.fingerprint);
+
+    // ---- 过程产物（人眼复核 + artifact） ----
+    report_line(&format!(
+        "[live-port] 截图产物: {}",
+        write_artifact_bytes(
+            "live-port-filled-project-unmasked-1920x1080.png",
+            &raw_probe.screenshot.png
+        )
+    ));
+    report_line(&format!(
+        "[live-port] 遮罩帧产物: {}",
+        write_artifact_bytes("live-port-filled-project-masked-1920x1080.png", &shot.png)
+    ));
+    report_line(&format!(
+        "[live-port] 控件树产物: {}",
+        write_artifact_bytes("live-port-control-tree.json", probe.tree_json.as_bytes())
+    ));
 }
 
 /// 判据 2：运行时树与**投影注册表**的双向覆盖（`[UI-TEST-001]` / `[ARCH-UI-005]`）。
@@ -169,77 +342,61 @@ fn live_control_plane_coverage_matches_the_projected_registry() {
 /// 判据 3：生产模式下 `ui:inject` 在**真实执行面**上也被硬禁（403），且只读能力不受影响。
 #[test]
 fn production_plane_hard_denies_injection_on_the_live_window() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
+    let mut plane = assemble(Permission::ReadOnly).expect("真实界面 + Tier-1 执行面");
+    let denied = plane.plane().try_line(
+        r#"{"jsonrpc":"2.0","id":11,"method":"ui/dispatch_key_press","params":{"keyCode":"Tab"}}"#,
     );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
+    assert!(denied.is_error(), "生产模式下注入必须被拒: {denied:?}");
+    assert_eq!(denied.status, 403);
+    assert_eq!(
+        denied.kind.as_deref(),
+        Some("forbidden-in-production"),
+        "拒的理由必须是**生产硬禁**（而不是「实现侧拒绝」）: {denied:?}"
     );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
-    assert!(
-        aether_app.contains("> arrangement-view:"),
-        "新 UI 契约面必须声明 > arrangement-view:"
-    );
-    assert!(
-        aether_host.contains("set_arrangement_view"),
-        "宿主接线层必须注册 set_arrangement_view"
-    );
+
+    // 硬禁之后，只读那三件事照常可用（界面没有被这次拒绝弄坏）。
+    let probe = plane
+        .plane()
+        .probe(&ProbeOptions::new("track-0-header", "Lead").without_masking());
+    assert!(probe.is_ok(), "硬禁不该影响只读路径: {probe:?}");
 }
 
 /// 判据 4：测试模式 + `Interactive` ⇒ 事件注入真的落进活窗口（§12.4）。
 #[test]
 fn interactive_test_mode_plane_injects_into_the_live_window() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback accept-ai-proposal("),
-        "新 UI 契约面必须声明 callback accept-ai-proposal("
+    let mut plane = assemble(Permission::Interactive).expect("真实界面 + Tier-1 执行面");
+    let methods = plane.plane().methods().expect("ui/methods");
+    report_line(&format!(
+        "[live-port] ui/methods: service={} surface={} mode={} injectAllowed={}",
+        methods["service"], methods["surface"], methods["mode"], methods["injectAllowed"]
+    ));
+    assert_eq!(methods["surface"], "tier1-live-port");
+    assert_eq!(methods["mode"], "test");
+    assert_eq!(methods["injectAllowed"].as_bool(), Some(true));
+
+    let moved = plane.plane().try_line(
+        r#"{"jsonrpc":"2.0","id":12,"method":"ui/dispatch_pointer_move","params":{"x":640.0,"y":360.0}}"#,
     );
     assert!(
-        aether_host.contains("on_accept_ai_proposal"),
-        "宿主接线层必须注册 on_accept_ai_proposal"
+        !moved.is_error(),
+        "测试模式 + Interactive 下指针注入必须落到真实窗口: {moved:?}"
     );
-    assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
+    assert_eq!(moved.status, 200);
+    let result = moved.result.expect("有 result");
+    assert_eq!(result["dispatched"], "pointer_move");
+    assert_eq!(result["x"], 640.0);
+
+    // 注入之后界面仍然可以被截（尺寸不变、非全黑）。
+    let shot = plane
+        .plane()
+        .probe(&ProbeOptions::new("track-0-header", "Lead"))
+        .expect("注入后仍需能读界面")
+        .screenshot;
+    assert_eq!(
+        (shot.width, shot.height),
+        (plane.viewport().width, plane.viewport().height)
     );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
-    );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
+    assert!(shot.non_black_pixels > 0);
 }
 
 // ===========================================================================
@@ -571,39 +728,341 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
 /// | 删掉 `wire_mixer_edit(&window, undo)` | `src/live_surface.rs` | 四段一起红（没有任何 `.slint` 回调被接到端口上） |
 #[test]
 fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    use std::rc::Rc;
+
+    use serde_json::json;
+    use yeban_app::undo::{UndoPort, UndoSession};
+    use yeban_ui_mcp::methods::{METHOD_DISPATCH_POINTER_DOWN, METHOD_DISPATCH_POINTER_MOVE};
+
+    /// 会话打开时刻（与既有两个拖拽判据同一个夹具常量）。
+    const MIXER_NOW: u64 = 1_760_000_000_000;
+
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("演示投影");
+    assert!(view.tracks.len() >= 4, "演示工程至少有 4 条非主总线轨道");
+    // 四项能力各自的起点值（从**投影**读，与界面上的下标同源）。
+    let before: Vec<(f32, f32, bool, bool)> = (0..4)
+        .map(|index| mixer_readings(&project, &view, index))
+        .collect();
+    // 起点必须能分辨"改过"与"没改"：四项的起点都不是它们的终值。
+    assert_eq!(before[0].0, -3.2, "0 号轨（鼓）的音量起点是 -3.2 dB");
+    assert_eq!(before[1].1, 0.0, "1 号轨（贝斯）的声相起点居中");
+    assert!(!before[2].2, "2 号轨（铺底）起点不静音");
+    assert!(!before[3].3, "3 号轨（主音）起点不独奏");
+
+    // 混音台（控制台 Tab 1）必须**可见**，否则它的元素不在运行时树里。
+    //
+    // 端口先于装配建好，并交给 [`LiveWiringOptions::undo`]：装配路径
+    // （`build_live_ui_with`）拿它去接**生产形态**的两条线 —— `host::wire_keys`
+    // （`Cmd+Z`）与 `host::wire_mixer_edit`（混音台写入面）。
+    // 判据**自己不再接线**：于是"装配路径忘了接混音台"会被本判据直接抓到
+    // （注入实测见本判据文档的表）。
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<判据>", "yeban-app", project.clone(), MIXER_NOW).expect("打开"),
+    ));
+    let live = build_live_ui_with(
+        &project,
+        &LiveWiringOptions {
+            permission: Permission::Interactive,
+            console_tab: 1,
+            save_path: None,
+            engine_quanta: 0,
+            undo: Some(Rc::clone(&port)),
+            proposal_source: yeban_app::proposals::ProposalSource::none(),
+        },
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    .expect("装配");
+    let window = slint::ComponentHandle::clone_strong(live.ui());
+    // ---- 像素：**未注入任何拖动**的默认外观（`console_tab = 1` ⇒ 混音台可见）----
+    //
+    // 本切片给混音台加的全是**不画像素**的东西（`TouchArea` 与 `accessible-*`），
+    // 因此默认帧必须逐字节不变。读数记为 PNG **字节**的 sha256（不是文件大小：
+    // 本仓 PNG 是存储式 deflate，1920×1080 恒为 6,222,418 字节 ⇒ 尺寸证明不了内容）。
+    // A/B 实测（同一条 `console_tab=1` 帧，改动前 / 改动后各构建一次）见交付报告。
+    let default_frame = live.capture().expect("默认外观帧");
+    let (default_png, _default_evidence) =
+        encode_with_evidence(&default_frame, DEFAULT_MAX_PNG_BYTES).expect("默认帧必须可编码");
+    let default_digest = yeban_model::ids::ContentHash::of_bytes(&default_png);
+    let artifact = write_artifact_bytes("mixer-default-1920x1080.png", &default_png);
+    report_line(&format!(
+        "[mixer-pixel] 默认外观（未注入拖动）: {} 字节 / sha256={} / artifact={artifact}",
+        default_png.len(),
+        default_digest.as_str()
+    ));
+    let mut plane = live.into_control_plane(Permission::Interactive);
+
+    assert_eq!(port.display().undoable, 0, "起点不该有可撤销的编辑");
+
+    // ================================================================ ① 音量（推子竖直拖）
+    let fader = element_bounds(&mut plane, 301, "track-0-fader");
+    let fader_x = fader["x"].as_f64().expect("x") + 11.0;
+    let fader_y = fader["y"].as_f64().expect("y") + 8.0;
+    let before_text = injected_strings(&window.get_track_volumes())[0].clone();
+    assert_eq!(before_text, "-3.2", "① 注入前的推子文本");
+    let down = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        302,
+        METHOD_DISPATCH_POINTER_DOWN,
+        Some(json!({"elementId": "track-0-fader", "xOffset": 11.0, "yOffset": 8.0, "button": "left"})),
+    ));
+    assert!(!down.is_error(), "① 推子按下必须落到真实窗口: {down:?}");
+    // 向下拖 40px：88px 走完 66 dB（`-60..=6`）⇒ 40 ÷ 88 × 66 = 30 dB ⇒ -3.2 − 30 = -33.2。
+    let moved = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        303,
+        METHOD_DISPATCH_POINTER_MOVE,
+        Some(json!({"x": fader_x, "y": fader_y + 40.0})),
+    ));
+    assert!(!moved.is_error(), "① 推子拖动必须落到真实窗口: {moved:?}");
+    let dragging_text = injected_strings(&window.get_track_volumes())[0].clone();
+    assert_eq!(
+        dragging_text, "-33.2",
+        "① 拖动期数值文本必须**立即**跟着动（这是「数值始终可见且随拖动更新」）"
+    );
+    // ⭐ 拖动期**只**写视图态：工程一位没动，撤销栈也没涨。
+    assert_eq!(
+        port.display().undoable,
+        0,
+        "① 拖动期不许提交（每像素一次提交会把一步撤销碎成几百步）"
+    );
+    assert_eq!(
+        mixer_readings(&port.project(), &view, 0).0,
+        before[0].0,
+        "① 拖动期工程里的 volume_db 必须一位没动（视图态 ≠ 工程）"
+    );
+    let up = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        304,
+        "ui/dispatch_pointer_up",
+        Some(json!({"button": "left"})),
+    ));
+    assert!(!up.is_error(), "① 推子松手必须落到真实窗口: {up:?}");
+    let committed_volume = mixer_readings(&port.project(), &view, 0).0;
+    assert_eq!(
+        format!("{committed_volume:.1}"),
+        "-33.2",
+        "① 松手后工程里的 volume_db 必须真的是 -33.2 dB（读回来证明）"
+    );
+    assert_eq!(
+        port.display().undoable,
+        1,
+        "① 一次拖动 = **恰一步**可撤销的编辑（原子）"
+    );
+    assert_eq!(
+        injected_strings(&window.get_track_volumes())[0].clone(),
+        "-33.2"
+    );
+    // 别的轨道一位没变（写错下标会被这里抓到）。
+    for (index, expected) in before.iter().enumerate().skip(1) {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            *expected,
+            "① 第 {index} 轨不该被 0 号轨的手势波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-①volume] 注入前 {before_text} dB → 拖动期 {dragging_text} dB（工程仍 {} dB / undoable 0）\
+         → 松手 {committed_volume:.4} dB / undoable {} → `ui/property` 读数 {:?}",
+        before[0].0,
+        port.display().undoable,
+        read_property(&mut plane, 305, "track-0-fader", "value")
+    ));
+
+    // `Cmd+Z` 复原（走 `.slint` 的 `key-action` 那**同一格**：与平台事件源同一条链）。
     assert!(
-        aether_app.contains("callback accept-ai-proposal("),
-        "新 UI 契约面必须声明 callback accept-ai-proposal("
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "① `Cmd+Z` 必须被 DAW 消费"
+    );
+    assert_eq!(
+        mixer_readings(&port.project(), &view, 0).0.to_bits(),
+        before[0].0.to_bits(),
+        "① `Cmd+Z` 必须把 volume_db **逐位**还原"
+    );
+    assert_eq!(port.display().undoable, 0);
+    assert_eq!(
+        injected_strings(&window.get_track_volumes())[0].clone(),
+        before_text,
+        "① `Cmd+Z` 之后界面上的数值文本也必须回到注入前"
+    );
+    report_line(&format!(
+        "[mixer-①volume] `Cmd+Z` 之后: volume_db={} dB（起点 {}）/ 界面文本={:?} / undoable={}",
+        mixer_readings(&port.project(), &view, 0).0,
+        before[0].0,
+        injected_strings(&window.get_track_volumes())[0].clone(),
+        port.display().undoable
+    ));
+
+    // ================================================================ ② 声相（水平拖）
+    let pan = element_bounds(&mut plane, 311, "track-1-pan");
+    let pan_x = pan["x"].as_f64().expect("x") + 10.0;
+    let pan_y = pan["y"].as_f64().expect("y") + 7.0;
+    assert_eq!(
+        injected_strings(&window.get_track_pans())[1].clone(),
+        "C",
+        "② 注入前的声相文本"
+    );
+    let down = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        312,
+        METHOD_DISPATCH_POINTER_DOWN,
+        Some(
+            json!({"elementId": "track-1-pan", "xOffset": 10.0, "yOffset": 7.0, "button": "left"}),
+        ),
+    ));
+    assert!(!down.is_error(), "② 声相按下必须落到真实窗口: {down:?}");
+    // 向右拖 9px：声相面 36px 走完 -1.0..=+1.0（跨度 2.0）⇒ 9 ÷ 36 × 2.0 = +0.5 ⇒ `R50`。
+    let moved = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        313,
+        METHOD_DISPATCH_POINTER_MOVE,
+        Some(json!({"x": pan_x + 9.0, "y": pan_y})),
+    ));
+    assert!(!moved.is_error(), "② 声相拖动必须落到真实窗口: {moved:?}");
+    let dragging_pan = injected_strings(&window.get_track_pans())[1].clone();
+    assert_eq!(dragging_pan, "R50", "② 拖动期声相文本必须立即更新");
+    assert_eq!(
+        mixer_readings(&port.project(), &view, 1).1,
+        before[1].1,
+        "② 拖动期工程里的 pan 必须一位没动"
+    );
+    assert_eq!(port.display().undoable, 0, "② 拖动期不许提交");
+    let up = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
+        314,
+        "ui/dispatch_pointer_up",
+        Some(json!({"button": "left"})),
+    ));
+    assert!(!up.is_error(), "② 声相松手必须落到真实窗口: {up:?}");
+    let committed_pan = mixer_readings(&port.project(), &view, 1).1;
+    assert!(
+        (committed_pan - 0.5).abs() < 1e-6,
+        "② 松手后工程里的 pan 必须真的是 +0.5（读回来证明），实测 {committed_pan}"
+    );
+    assert_eq!(port.display().undoable, 1, "② 一次拖动 = 恰一步");
+    assert_eq!(
+        read_property(&mut plane, 315, "track-1-pan", "value"),
+        json!("R50"),
+        "② `ui/property` 的 `value` 必须把声相读回来（本切片之前它读不到）"
+    );
+    for index in [0_usize, 2, 3] {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            before[index],
+            "② 第 {index} 轨不该被 1 号轨的手势波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-②pan] 注入前 {:?} → 拖动期 {:?}（工程仍 {} / undoable 0）→ 松手 {committed_pan} / \
+         `ui/property value`={:?}",
+        "C",
+        dragging_pan,
+        before[1].1,
+        read_property(&mut plane, 316, "track-1-pan", "value")
+    ));
+    assert!(
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "② `Cmd+Z` 必须被 DAW 消费"
+    );
+    assert_eq!(
+        mixer_readings(&port.project(), &view, 1).1.to_bits(),
+        before[1].1.to_bits(),
+        "② `Cmd+Z` 必须把 pan **逐位**还原"
+    );
+    assert_eq!(injected_strings(&window.get_track_pans())[1].clone(), "C");
+
+    // ================================================================ ③ 静音（点击开关）
+    let opened = port.project().tracks.iter().filter(|(_, t)| t.solo).count();
+    assert!(!before[2].2, "③ 起点不静音");
+    click_element(&mut plane, 321, "track-2-mixer-mute-button");
+    assert!(
+        mixer_readings(&port.project(), &view, 2).2,
+        "③ 点击之后工程里的 mute 必须真的是 true（读回来证明）"
+    );
+    assert_eq!(
+        port.display().undoable,
+        1,
+        "③ 一次点击 = **恰一步**可撤销的编辑"
+    );
+    assert_eq!(
+        read_property(&mut plane, 325, "track-2-mixer-mute-button", "checked"),
+        json!("true"),
+        "③ 界面上的勾选态必须跟着工程（`ui/property` 的 `value` 是**文本**，与既有判据同口径）"
+    );
+    for index in [0_usize, 1, 3] {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            before[index],
+            "③ 第 {index} 轨不该被 2 号轨的点击波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-③mute] `track-2-mixer-mute-button` 点击: mute {} → {} / undoable {} / \
+         `ui/property checked`={:?}（solo 轨数仍 {opened}）",
+        before[2].2,
+        mixer_readings(&port.project(), &view, 2).2,
+        port.display().undoable,
+        read_property(&mut plane, 326, "track-2-mixer-mute-button", "checked")
+    ));
+    assert!(
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "③ `Cmd+Z` 必须被 DAW 消费"
     );
     assert!(
-        aether_host.contains("on_accept_ai_proposal"),
-        "宿主接线层必须注册 on_accept_ai_proposal"
+        !mixer_readings(&port.project(), &view, 2).2,
+        "③ `Cmd+Z` 必须把 mute 还原"
+    );
+    assert_eq!(port.display().undoable, 0);
+
+    // ================================================================ ④ 独奏（点击开关）
+    assert!(!before[3].3, "④ 起点不独奏");
+    click_element(&mut plane, 331, "track-3-mixer-solo-button");
+    assert!(
+        mixer_readings(&port.project(), &view, 3).3,
+        "④ 点击之后工程里的 solo 必须真的是 true（读回来证明）"
+    );
+    assert_eq!(port.display().undoable, 1, "④ 一次点击 = 恰一步");
+    assert_eq!(
+        read_property(&mut plane, 335, "track-3-mixer-solo-button", "checked"),
+        json!("true")
+    );
+    for index in [0_usize, 1, 2] {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            before[index],
+            "④ 第 {index} 轨不该被 3 号轨的点击波及"
+        );
+    }
+    report_line(&format!(
+        "[mixer-④solo] `track-3-mixer-solo-button` 点击: solo {} → {} / undoable {} / \
+         `ui/property checked`={:?}",
+        before[3].3,
+        mixer_readings(&port.project(), &view, 3).3,
+        port.display().undoable,
+        read_property(&mut plane, 336, "track-3-mixer-solo-button", "checked")
+    ));
+    assert!(
+        window.invoke_key_action("z".into(), false, false, false, true),
+        "④ `Cmd+Z` 必须被 DAW 消费"
     );
     assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
+        !mixer_readings(&port.project(), &view, 3).3,
+        "④ `Cmd+Z` 必须把 solo 还原"
     );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
-    );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
+    assert_eq!(port.display().undoable, 0);
+
+    // ---- 收尾：四项都复原之后，工程必须逐位回到起点（四条能力互不残留） ----
+    for (index, expected) in before.iter().enumerate() {
+        assert_eq!(
+            mixer_readings(&port.project(), &view, index),
+            *expected,
+            "第 {index} 轨在四条能力都 `Cmd+Z` 之后必须逐位回到起点"
+        );
+    }
+    // 撤销日志证明"四条能力各自走到了端口"（不是只改了界面属性）。
+    let names: Vec<String> = port
+        .records()
+        .iter()
+        .map(|record| record.action.to_owned())
+        .collect();
+    report_line(&format!(
+        "[mixer] 四项能力的撤销日志（共 {} 条 undo）: {names:?}；最后 undoable={}",
+        names.len(),
+        port.display().undoable
+    ));
 }
 
 /// 判据 7b（**主控通道条的写入能力**，本切片补的那一格）：主控**音量**与**声相**各自满足
@@ -1516,39 +1975,51 @@ fn admin_reload_engine_reports_a_real_failure_honestly() {
 /// 判据 12（**生产模式**）：三个管理动作在**生产模式**下按 scope 被拒，且没有副作用。
 #[test]
 fn production_mode_rejects_the_three_admin_actions_by_scope() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
-    );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
-    );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
-    assert!(
-        aether_app.contains("> arrangement-view:"),
-        "新 UI 契约面必须声明 > arrangement-view:"
-    );
-    assert!(
-        aether_host.contains("set_arrangement_view"),
-        "宿主接线层必须注册 set_arrangement_view"
-    );
+    let project = demo_project();
+    let dir = scratch_dir("production");
+    let path = dir.join("must-not-exist.yeban");
+    let mut opts = options(Permission::ReadOnly, 1);
+    opts.save_path = Some(path.clone());
+    let mut plane = build_live_ui_with(&project, &opts)
+        .expect("装配")
+        .into_control_plane(Permission::ReadOnly);
+    let (before, _) = plane.plane().tree().expect("ui/tree");
+
+    for (method, line, required) in [
+        (
+            "ui/switch_main_view",
+            r#"{"jsonrpc":"2.0","id":41,"method":"ui/switch_main_view","params":{"view":"session"}}"#,
+            "app:admin",
+        ),
+        (
+            "ui/force_save",
+            r#"{"jsonrpc":"2.0","id":42,"method":"ui/force_save"}"#,
+            "app:save",
+        ),
+        (
+            "ui/reload_engine",
+            r#"{"jsonrpc":"2.0","id":43,"method":"ui/reload_engine"}"#,
+            "app:reload-engine",
+        ),
+    ] {
+        let denied = plane.plane().try_line(line);
+        assert!(
+            denied.is_error(),
+            "生产模式下 `{method}` 必须被拒: {denied:?}"
+        );
+        assert_eq!(denied.status, 403, "`{method}`: {denied:?}");
+        assert_eq!(denied.code, Some(-32003), "`{method}`: {denied:?}");
+        report_line(&format!(
+            "[app-mixer] 生产模式拒绝 `{method}`: 需要 {required}, 当前 ui:read,ui:screenshot"
+        ));
+    }
+
+    // 副作用一个都没有：文件没被写、视图没被切、树还是那棵树。
+    assert!(!path.exists(), "生产模式下 `ui/force_save` 不得写任何文件");
+    let (after, _) = plane.plane().tree().expect("ui/tree");
+    assert_eq!(after.count, before.count, "拒绝前后运行时树规模不变");
+    assert!(after.find("workspace-arrangement-canvas").is_some());
+    assert!(after.find("workspace-session-canvas").is_none());
 }
 
 // ===========================================================================
@@ -3936,39 +4407,45 @@ fn a_tree_read_does_not_rasterize_a_frame() {
 /// | 树规模 | `tree_snapshot().len()` | 节点数 |
 #[test]
 fn a_tree_regrab_costs_one_introspection_not_one_full_render() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback accept-ai-proposal("),
-        "新 UI 契约面必须声明 callback accept-ai-proposal("
+    let project = yeban_model::samples::filled_project();
+    let mut ui = build_live_ui(&project, Permission::ReadOnly).expect("装配");
+
+    // 预热一次：`capture()` 的首次调用含平台/缓冲的初始化成本，混进去会污染对照。
+    let warm = ui.capture().expect("预热帧必须成功");
+    assert!(!warm.is_all_black(), "预热帧不能是全黑（[MUST-GATE-015]）");
+
+    let before_capture = ui.rendered_frames();
+    let started = std::time::Instant::now();
+    let frame = ui.capture().expect("对照帧必须成功");
+    let capture_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let after_capture = ui.rendered_frames();
+
+    let started = std::time::Instant::now();
+    let _ = ui.pump_meters();
+    let regrab_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let after_regrab = ui.rendered_frames();
+
+    let nodes = ui.tree_snapshot().len();
+    report_line(&format!(
+        "[refresh-cost] Tier-1 全量渲染一帧 `capture()` = {capture_ms:.2}ms（1920x1080 软件光栅化）; \
+         重抓一次树 `pump_meters()` = {regrab_ms:.2}ms（含电平注入 + 全树内省, {nodes} 个节点）; \
+         ⇒ 重抓比渲染一帧便宜 {:.2}ms; 探针读数：渲染帧数 {before_capture}→{after_capture}→{after_regrab}\
+         （两次墙钟都是**代理**指标）",
+        capture_ms - regrab_ms
+    ));
+
+    assert!(!frame.is_all_black(), "对照帧不能是全黑（[MUST-GATE-015]）");
+    assert_eq!(
+        after_capture,
+        before_capture + 1,
+        "`capture()` 必须恰好渲染一帧（探针数的是真的跑过渲染回调的次数）"
     );
-    assert!(
-        aether_host.contains("on_accept_ai_proposal"),
-        "宿主接线层必须注册 on_accept_ai_proposal"
+    assert_eq!(
+        after_regrab, after_capture,
+        "重抓运行时树（全树内省）不得渲染一帧：capture() 之后 {after_capture} 帧，\
+         pump_meters() 之后 {after_regrab} 帧"
     );
-    assert!(
-        aether_app.contains("> active-tool:"),
-        "新 UI 契约面必须声明 > active-tool:"
-    );
-    assert!(
-        aether_host.contains("set_active_tool"),
-        "宿主接线层必须注册 set_active_tool"
-    );
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
+    assert!(nodes >= 40, "运行时控件树只有 {nodes} 个节点");
 }
 
 // ===========================================================================
