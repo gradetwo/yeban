@@ -233,9 +233,9 @@ pub struct InsertChain {
     /// 位置是链的**最前**（通道条之前）：它只是把整段信号在时间上平移，
     /// 放在任何音色处理之前才与"对齐波峰波谷"的语义相符。`delay_samples = 0`
     /// 且 `invert = false` 的链仍投影为 `Some`（与乒乓延迟同口径），
-    /// 运行态按恒等门决定建不建器件。**没有** `force_sample_delay`：第一层
-    /// 不做采样延迟的泳道自动化（见 `docs/` 设计说明），恒等链丢掉器件不会
-    /// 让任何泳道无落点。
+    /// 运行态按恒等门决定建不建器件；一条非恒等采样延迟泳道经
+    /// [`Self::force_sample_delay`] 强制建器件（与 `#293` 同理），
+    /// 否则恒等静态链丢掉器件会让泳道"报 applied 却静默无效"。
     sample_delay: Option<SampleDelayParams>,
     /// 插入式限制器参数；`None` = 本轨没有限制器。
     ///
@@ -303,6 +303,11 @@ pub struct InsertChain {
     /// 块边界把它拉起来 —— 且随机流必须从第一块起按种子推进，迟建会
     /// 让拉起后的噪声排布与从头建器件的渲染不一致。
     force_noise: bool,
+    /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
+    /// （零延迟且不反转）时运行态不建器件，但一条非恒等采样延迟泳道会在
+    /// 块边界把它拉起来 —— 延迟线容量在构造期按满上限配好，迟建会让
+    /// 拉起前的块少算延迟，产物与从头建器件的渲染不一致。
+    force_sample_delay: bool,
 }
 
 impl InsertChain {
@@ -331,6 +336,7 @@ impl InsertChain {
             force_transient: false,
             force_crusher: false,
             force_noise: false,
+            force_sample_delay: false,
         }
     }
 
@@ -372,6 +378,7 @@ impl InsertChain {
             force_transient: false,
             force_crusher: false,
             force_noise: false,
+            force_sample_delay: false,
         }
     }
 
@@ -536,6 +543,19 @@ impl InsertChain {
     #[must_use]
     pub const fn noise(&self) -> Option<NoiseParams> {
         self.noise
+    }
+
+    /// 置"强制实例化采样延迟"位（与 `#293` 同理）。见 [`Self::force_sample_delay`]。
+    #[must_use]
+    pub const fn with_forced_sample_delay(mut self, force: bool) -> Self {
+        self.force_sample_delay = force;
+        self
+    }
+
+    /// 本链是否被编译期强制实例化了采样延迟（读数用）。
+    #[must_use]
+    pub const fn is_forced_sample_delay(&self) -> bool {
+        self.force_sample_delay
     }
 
     /// 本链是否为空（没有任何**离线会执行**的器件）。
@@ -724,6 +744,8 @@ pub struct ForcedInsertInstances {
     pub crusher: BTreeSet<EntityId>,
     /// 需要强制实例化噪声源的轨（D5 新器件）。
     pub noise: BTreeSet<EntityId>,
+    /// 需要强制实例化采样延迟的轨（手动相位对齐第一层）。
+    pub sample_delay: BTreeSet<EntityId>,
 }
 
 impl ForcedInsertInstances {
@@ -740,6 +762,7 @@ impl ForcedInsertInstances {
             && self.transient.is_empty()
             && self.crusher.is_empty()
             && self.noise.is_empty()
+            && self.sample_delay.is_empty()
     }
 }
 
@@ -767,7 +790,8 @@ pub fn project_inserts_with_forced_instances(
                 .with_forced_clipper(forced.clipper.contains(&id))
                 .with_forced_transient(forced.transient.contains(&id))
                 .with_forced_crusher(forced.crusher.contains(&id))
-                .with_forced_noise(forced.noise.contains(&id));
+                .with_forced_noise(forced.noise.contains(&id))
+                .with_forced_sample_delay(forced.sample_delay.contains(&id));
             if chain.is_empty() {
                 None
             } else {
@@ -1515,6 +1539,27 @@ fn delay_of(device: &DeviceDefinition, bpm: f64) -> Option<DelayParams> {
     yeban_mix::delay_of(device, bpm)
 }
 
+/// 本轨 **采样延迟来源设备**的下标（`from_devices` 的"首个含已识别采样延迟名字的设备"）。
+///
+/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上，指向别的下标
+/// 那个参数**不是**进 DSP 的那一份。
+#[must_use]
+pub fn sample_delay_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && sample_delay_of(device).is_some()
+    })
+}
+
+/// 本轨采样延迟**来源设备**的投影参数（未 sanitised；`SampleDelayField::sanitise`
+/// 与器件 `process` 的钳制是同一次，恒等判定用它）。
+#[must_use]
+pub fn sample_delay_source_params(track: &TrackV3) -> Option<SampleDelayParams> {
+    let slot = sample_delay_source_slot(track)?;
+    sample_delay_of(&track.devices[slot])
+}
+
 /// 一条链的**运行态**（每个渲染节点一份）。
 ///
 /// 构造期把全部缓冲与器件状态准备好；逐块处理**零分配**。器件状态跨块存活，
@@ -1538,7 +1583,7 @@ pub(crate) struct InsertRuntime {
     /// 位置是链的**最前**（通道条之前）：`process` / `process_with_key` 都在
     /// 去交错之后、通道条之前先过它。
     sample_delay: Option<SampleDelay>,
-    /// 采样延迟当前参数（第一层没有泳道自动化 ⇒ 构造期定死，不改）。
+    /// 采样延迟当前参数（块边界自动化改这一份；`process` 每块读它）。
     sample_delay_params: SampleDelayParams,
     /// 插入式限制器状态；`None` = 本轨没有限制器。
     limiter: Option<InsertLimiter>,
@@ -1680,7 +1725,8 @@ impl InsertRuntime {
             .limiter
             .map(|params| InsertLimiter::with_config(params.config(sample_rate_f32)));
         // 采样延迟：建级门是**非恒等**（零延迟且不反转 ⇒ 直通，不建器件）。
-        // 第一层没有泳道自动化 ⇒ 没有强制位；恒等链丢掉器件不会让任何泳道无落点。
+        // 强制位为真时保留实例供块边界拉起（与瞬态/噪声同理）：延迟线容量在
+        // 构造期按满上限配好，迟建会让拉起前的块少算延迟。
         // 容量 = 满上限（离线侧不省缓冲：块与块之间没有武装期重建，`configure`
         // 一次建满 `MAX + 1` 帧；`process` 按参数钳制到 `容量 − 1`）。
         let clipper_params = chain.clipper.unwrap_or_default();
@@ -1696,7 +1742,7 @@ impl InsertRuntime {
         });
         let sample_delay_params = chain.sample_delay.unwrap_or_default();
         let sample_delay = chain.sample_delay.and_then(|_| {
-            if sample_delay_params.is_identity() {
+            if sample_delay_params.is_identity() && !chain.is_forced_sample_delay() {
                 return None;
             }
             let mut state = SampleDelay::new();
@@ -1876,6 +1922,14 @@ impl InsertRuntime {
             DeviceParamField::Noise(field) => {
                 if self.noise.is_some() {
                     field.store(&mut self.noise_params, value);
+                }
+            }
+            // 采样延迟：与瞬态/碾碎/噪声同款（器件按块读运行态这一份）。
+            // `SampleDelay::process` 每块按参数读延迟线（容量构造期已按
+            // 满上限配好），块边界改参数不需要重建器件。
+            DeviceParamField::SampleDelay(field) => {
+                if self.sample_delay.is_some() {
+                    field.store(&mut self.sample_delay_params, value);
                 }
             }
             // 延迟的 5 个器件字段直接写进运行参数（`Delay::process` 每块读它）；
@@ -2273,6 +2327,8 @@ mod tests {
             DeviceParamField::Noise(NoiseField::CrackleDensity) => 5.0,
             DeviceParamField::Noise(NoiseField::CrackleLevel) => 0.4,
             DeviceParamField::Noise(NoiseField::Seed) => 2026.0,
+            DeviceParamField::SampleDelay(SampleDelayField::Samples) => 240.0,
+            DeviceParamField::SampleDelay(SampleDelayField::Invert) => 1.0,
         }
     }
 
@@ -2402,6 +2458,18 @@ mod tests {
                         "{name} 的投影值与恒等判定值必须同一个"
                     );
                 }
+                DeviceParamField::SampleDelay(sample_delay_field) => {
+                    // 器件按块读运行态这一份（与瞬态/碾碎/噪声同款）：判据比
+                    // "投影读数"与"恒等判定读数"，两者都来自同一份 `sanitise`。
+                    // `SampleDelayParams` 没有 `sanitised()`，直接读投影参数。
+                    let projected = sample_delay_of(&device(&[(name, value)]))
+                        .unwrap_or_else(|| panic!("{name}={value} 必须被 sample_delay_of 认出来"));
+                    assert_eq!(
+                        sample_delay_field.read(&projected).to_bits(),
+                        sample_delay_field.sanitise(value).to_bits(),
+                        "{name} 的投影值与恒等判定值必须同一个"
+                    );
+                }
             }
         }
     }
@@ -2517,6 +2585,22 @@ mod tests {
                 DeviceParamField::from_name(alias),
                 Some(DeviceParamField::Delay(field)),
                 "{alias}"
+            );
+        }
+        for (alias, field) in [
+            ("sample_delay", SampleDelayField::Samples),
+            ("sample_delay_polarity_invert", SampleDelayField::Invert),
+        ] {
+            assert_eq!(
+                DeviceParamField::from_name(alias),
+                Some(DeviceParamField::SampleDelay(field)),
+                "{alias}"
+            );
+        }
+        for field in SampleDelayField::ALL {
+            assert_eq!(
+                SampleDelayField::from_name(field.canonical_name()),
+                Some(*field)
             );
         }
     }
@@ -2947,6 +3031,42 @@ mod tests {
         let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
         runtime.apply_device_params(DeviceParamField::Delay(DelayField::Mix), 1.0);
         assert_eq!(runtime.delay_params.mix.to_bits(), 1.0f32.to_bits());
+    }
+
+    /// `#293` 同款缝：强制位让恒等静态参数（0 采样、不反转）的采样延迟器件活着，
+    /// 块边界能把它拉起来 —— 否则一条非恒等采样延迟泳道"报 applied 却静默无效"。
+    #[test]
+    fn forced_sample_delay_keeps_an_identity_instance_alive() {
+        let chain =
+            InsertChain::from_devices(&[device(&[("sample_delay_samples", 0.0)])], 48_000, 120.0);
+        assert!(!chain.is_forced_sample_delay(), "默认不强制");
+        let forced = chain.with_forced_sample_delay(true);
+        assert!(forced.is_forced_sample_delay());
+        let mut runtime = InsertRuntime::new(&forced, 48_000, 128);
+        assert!(runtime.sample_delay.is_some(), "强制位必须让恒等链也建器件");
+        runtime.apply_device_params(
+            DeviceParamField::SampleDelay(SampleDelayField::Samples),
+            4.0,
+        );
+        assert_eq!(runtime.sample_delay_params.delay_samples, 4);
+        // 块边界拉起后，脉冲真的延时 4 采样。
+        let mut buffer = vec![0.0f32; 2 * 128];
+        buffer[0] = 1.0;
+        buffer[1] = 1.0;
+        runtime.process(&mut buffer);
+        assert_eq!(buffer[0], 0.0, "延时 4：帧 0 必须为空");
+        assert_eq!(buffer[2 * 4], 1.0, "延时 4：脉冲必须在帧 4");
+        assert_eq!(buffer[2 * 4 + 1], 1.0, "右声道同样延时");
+        // 反例：不强制时恒等链不建器件，块边界的值无落点（参数保持 0）。
+        let chain =
+            InsertChain::from_devices(&[device(&[("sample_delay_samples", 0.0)])], 48_000, 120.0);
+        let mut runtime = InsertRuntime::new(&chain, 48_000, 128);
+        assert!(runtime.sample_delay.is_none(), "不强制时恒等链不建器件");
+        runtime.apply_device_params(
+            DeviceParamField::SampleDelay(SampleDelayField::Samples),
+            4.0,
+        );
+        assert_eq!(runtime.sample_delay_params.delay_samples, 0);
     }
 
     /// 判据：采样延迟投影——首个含 `sample_delay_` 参数名的设备是唯一来源；

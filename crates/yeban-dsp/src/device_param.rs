@@ -1644,6 +1644,8 @@ pub enum DeviceParamField {
     Crusher(CrusherField),
     /// 噪声源字段（D5 新器件）。
     Noise(NoiseField),
+    /// 采样延迟字段（手动相位对齐第一层）。
+    SampleDelay(SampleDelayField),
 }
 
 /// 强制实例化按**器件族**分开。
@@ -1669,11 +1671,13 @@ pub enum DeviceParamFamily {
     Crusher,
     /// 噪声源（D5 新器件）。
     Noise,
+    /// 采样延迟（手动相位对齐第一层）。
+    SampleDelay,
 }
 
 impl DeviceParamField {
     /// 名字 → 落点（大小写不敏感）。顺序：通道条 → 饱和 → 混响 → 卷积 → 延迟
-    /// → 限制器 → 削波器 → 瞬态塑形 → 比特碾碎 → 噪声源（各族拼写互不重叠，
+    /// → 限制器 → 削波器 → 瞬态塑形 → 比特碾碎 → 噪声源 → 采样延迟（各族拼写互不重叠，
     /// 顺序只定撞名时的优先级）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -1688,6 +1692,7 @@ impl DeviceParamField {
             .or_else(|| TransientField::from_name(name).map(Self::Transient))
             .or_else(|| CrusherField::from_name(name).map(Self::Crusher))
             .or_else(|| NoiseField::from_name(name).map(Self::Noise))
+            .or_else(|| SampleDelayField::from_name(name).map(Self::SampleDelay))
     }
 
     /// 规范名。
@@ -1704,6 +1709,7 @@ impl DeviceParamField {
             Self::Transient(field) => field.canonical_name(),
             Self::Crusher(field) => field.canonical_name(),
             Self::Noise(field) => field.canonical_name(),
+            Self::SampleDelay(field) => field.canonical_name(),
         }
     }
 
@@ -1721,6 +1727,7 @@ impl DeviceParamField {
             Self::Transient(_) => DeviceParamFamily::Transient,
             Self::Crusher(_) => DeviceParamFamily::Crusher,
             Self::Noise(_) => DeviceParamFamily::Noise,
+            Self::SampleDelay(_) => DeviceParamFamily::SampleDelay,
         }
     }
 
@@ -1738,6 +1745,7 @@ impl DeviceParamField {
             Self::Transient(field) => field.sanitise(value),
             Self::Crusher(field) => field.sanitise(value),
             Self::Noise(field) => field.sanitise(value),
+            Self::SampleDelay(field) => field.sanitise(value),
         }
     }
 }
@@ -1835,7 +1843,7 @@ mod tests {
     }
 
     /// 采样延迟字段表：规范名往返、别名指向同一字段、拼写数钉死；`store` 的小数
-    /// 四舍五入、非有限保留现值、越界钳制。
+    /// 四舍五入、非有限保留现值、越界钳制；合流解析落到采样延迟族。
     #[test]
     fn sample_delay_field_spellings_round_trip() {
         for field in SampleDelayField::ALL {
@@ -1848,6 +1856,15 @@ mod tests {
                 SampleDelayField::from_name(&field.canonical_name().to_ascii_uppercase()),
                 Some(*field),
                 "大小写不敏感"
+            );
+            assert_eq!(
+                DeviceParamField::from_name(field.canonical_name()),
+                Some(DeviceParamField::SampleDelay(*field)),
+                "合流解析必须落到采样延迟族"
+            );
+            assert_eq!(
+                DeviceParamField::SampleDelay(*field).family(),
+                DeviceParamFamily::SampleDelay
             );
         }
         for (alias, field) in [
@@ -1864,6 +1881,29 @@ mod tests {
         assert_eq!(SampleDelayField::ALL.len(), 2, "采样延迟共 2 个字段");
         assert!(SampleDelayField::Invert.is_flag());
         assert!(!SampleDelayField::Samples.is_flag());
+        // 别名经合流枚举也指向同一字段；合流 `sanitise` 与族内同解。
+        assert_eq!(
+            DeviceParamField::from_name("sample_delay"),
+            Some(DeviceParamField::SampleDelay(SampleDelayField::Samples)),
+            "别名 sample_delay 必须经合流落到采样延迟族"
+        );
+        assert_eq!(
+            DeviceParamField::from_name("sample_delay_polarity_invert"),
+            Some(DeviceParamField::SampleDelay(SampleDelayField::Invert)),
+            "别名 sample_delay_polarity_invert 必须经合流落到采样延迟族"
+        );
+        assert_eq!(
+            DeviceParamField::SampleDelay(SampleDelayField::Samples).sanitise(240.4),
+            240.0
+        );
+        assert_eq!(
+            DeviceParamField::SampleDelay(SampleDelayField::Samples).sanitise(f32::NAN),
+            0.0
+        );
+        assert_eq!(
+            DeviceParamField::SampleDelay(SampleDelayField::Invert).sanitise(0.5),
+            1.0
+        );
 
         let mut params = SampleDelayParams::new();
         SampleDelayField::Samples.store(&mut params, 240.4);

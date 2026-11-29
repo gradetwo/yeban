@@ -39,8 +39,8 @@
 //!
 //! - 只接 [`AutomationTarget::TrackVolume`]（含主总线）、[`AutomationTarget::SendGain`]、
 //!   [`AutomationTarget::TrackPan`] 与 [`AutomationTarget::DeviceParam`] 里**插入链能改的
-//!   标量字段**（[`APPLIED_DEVICE_PARAM_NAMES`]：133 个拼写 = 81 个字段，含别名；
-//!   通道条 32（14 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）＋ 磁带饱和 10 ＋ Freeverb 6 ＋ 卷积标量 4 ＋ 延迟 9 ＋ 限制器 5 ＋ 软削波 5 ＋ 瞬态塑形 2 ＋ 比特碾碎 3 ＋ 噪声源 5）；**卷积
+//!   标量字段**（[`APPLIED_DEVICE_PARAM_NAMES`]：137 个拼写 = 83 个字段，含别名；
+//!   通道条 32（14 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）＋ 磁带饱和 10 ＋ Freeverb 6 ＋ 卷积标量 4 ＋ 延迟 9 ＋ 限制器 5 ＋ 软削波 5 ＋ 瞬态塑形 2 ＋ 比特碾碎 3 ＋ 噪声源 5 ＋ 采样延迟 2）；**卷积
 //!   IR 形状**（`conv_ir_decay*` / `conv_ir_seed` / `conv_ir_stereo`）如实登记（⛔ 不冒充已支持）；
 //!   ⭐ `#304` 起**压缩 8 字段**也在这张表里（`compressor_enabled` + 7 个标量），
 //!   静态投影与自动化因此读**同一张**名字表；
@@ -1029,7 +1029,7 @@ impl TrackPanAutomation {
     }
 }
 
-/// 本切片**真的会落点**的设备参数名（**含别名**，`80` 个拼写 = `44` 个字段）。
+/// 本切片**真的会落点**的设备参数名（**含别名**，`137` 个拼写 = `83` 个字段）。
 ///
 /// `#266` 只开 `output_gain_db`；`#267` 扩到**通道条那一整组**（27 拼写 / 14 字段）；
 /// `#293` 再扩到 **Freeverb 的 4 个标量字段**（6 拼写）与**卷积混响的 4 个标量字段**
@@ -1066,8 +1066,11 @@ impl TrackPanAutomation {
 ///   `delay_sync*`）；
 /// - 8 个磁带拼写对应 [`crate::inserts::TapeField`] 的 4 个字段
 ///   （`tape_drive` / `tape_mix` / `tape_trim_db` / `tape_hf_hz`，各＋`saturation_*` 别名）。
+/// - 4 个采样延迟拼写对应 [`crate::inserts::SampleDelayField`] 的 2 个字段
+///   （`sample_delay_samples`（＋`sample_delay`） / `sample_delay_invert`（＋`sample_delay_polarity_invert`）；
+///   手动相位对齐第一层，块边界改运行参数，器件按满上限容量读延迟线）。
 ///
-/// 五者与静态投影**同一张拼写表** ⇒ 一条泳道改的正是静态投影会交给对应器件
+/// 六者与静态投影**同一张拼写表** ⇒ 一条泳道改的正是静态投影会交给对应器件
 /// `set_params` 的那个字段。
 ///
 /// ## 为什么**不**是别的名字
@@ -1241,6 +1244,11 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "noise_crackle_density",
     "noise_crackle_level",
     "noise_seed",
+    // 采样延迟（4 = 2 个字段；手动相位对齐第一层）。
+    "sample_delay_samples",
+    "sample_delay",
+    "sample_delay_invert",
+    "sample_delay_polarity_invert",
 ];
 
 /// 名字是否是本切片会落点的设备参数（**大小写不敏感**，与静态投影的同一口径）。
@@ -1309,6 +1317,10 @@ fn static_insert_field_value(track: &TrackV3, field: DeviceParamField) -> Option
             let params = crate::inserts::noise_source_params(track)?;
             Some(field.sanitise(field.read(&params)))
         }
+        DeviceParamField::SampleDelay(field) => {
+            let params = crate::inserts::sample_delay_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
     }
 }
 
@@ -1375,6 +1387,9 @@ fn applicable_device_param(
             crate::inserts::crusher_source_slot(track) == Some(slot_index)
         }
         DeviceParamFamily::Noise => crate::inserts::noise_source_slot(track) == Some(slot_index),
+        DeviceParamFamily::SampleDelay => {
+            crate::inserts::sample_delay_source_slot(track) == Some(slot_index)
+        }
     };
     if !slot_is_source {
         return None;
@@ -1971,6 +1986,9 @@ pub fn forced_insert_instances(
                 DeviceParamFamily::Noise => {
                     forced.noise.insert(*track_id);
                 }
+                DeviceParamFamily::SampleDelay => {
+                    forced.sample_delay.insert(*track_id);
+                }
             }
         }
     }
@@ -2343,7 +2361,8 @@ mod tests {
     use std::str::FromStr as _;
 
     use crate::inserts::{
-        ConvolutionField, DelayField, DeviceParamField, ReverbField, StripField, TapeField,
+        ConvolutionField, DelayField, DeviceParamField, ReverbField, SampleDelayField, StripField,
+        TapeField,
     };
     use yeban_model::{
         AutomationLane, AutomationPoint, AutomationWriteMode, CurveType, DeviceDefinition,
@@ -3272,6 +3291,22 @@ mod tests {
         assert!(forced.strip.is_empty() && forced.reverb.is_empty());
         assert!(forced.convolution.is_empty());
 
+        let (sample_delay_project, sample_delay_track) = project_with_device_lane(
+            &[("sample_delay_samples", 0.0)],
+            &[(0, 0.0), (1_920, 240.0)],
+            true,
+            false,
+        );
+        let automations = device_param_automations(&sample_delay_project, 48_000);
+        let forced = forced_insert_instances(&automations);
+        assert_eq!(
+            forced.sample_delay,
+            BTreeSet::from([sample_delay_track]),
+            "非恒等采样延迟泳道必须强制实例化采样延迟"
+        );
+        assert!(forced.strip.is_empty() && forced.reverb.is_empty());
+        assert!(forced.convolution.is_empty() && forced.delay.is_empty());
+
         let (flat_project, _flat_track) = project_with_device_lane(
             &[("reverb_wet", 0.25)],
             &[(0, 0.25), (1_920, 0.25)],
@@ -3281,7 +3316,7 @@ mod tests {
         let automations = device_param_automations(&flat_project, 48_000);
         assert!(
             forced_insert_instances(&automations).is_empty(),
-            "恒等泳道三族都不许强制实例化（否则产物会变）"
+            "恒等泳道都不许强制实例化（否则产物会变）"
         );
     }
 
@@ -3648,6 +3683,20 @@ mod tests {
             2026.0,
             7.0,
         ),
+        // 采样延迟 2 字段：静态值取恒等（0 采样、不反转）—— 这正是"静态链不建器件、
+        // 泳道靠强制位拉起"的缝；终点值落在器件合法域内、差值足够大。
+        (
+            DeviceParamField::SampleDelay(yeban_dsp::device_param::SampleDelayField::Samples),
+            "sample_delay_samples",
+            0.0,
+            240.0,
+        ),
+        (
+            DeviceParamField::SampleDelay(yeban_dsp::device_param::SampleDelayField::Invert),
+            "sample_delay_invert",
+            0.0,
+            1.0,
+        ),
     ];
 
     /// 一个**名单拼写**的用例：落点、规范名、静态值、终点值。
@@ -3754,6 +3803,19 @@ mod tests {
                 .collect();
             assert!(spellings.contains(&canonical), "{canonical}: {spellings:?}");
         }
+        for field in SampleDelayField::ALL {
+            let canonical = field.canonical_name();
+            assert!(
+                APPLIED_DEVICE_PARAM_NAMES.contains(&canonical),
+                "{canonical}"
+            );
+            let spellings: Vec<&str> = APPLIED_DEVICE_PARAM_NAMES
+                .iter()
+                .copied()
+                .filter(|name| SampleDelayField::from_name(name) == Some(*field))
+                .collect();
+            assert!(spellings.contains(&canonical), "{canonical}: {spellings:?}");
+        }
         // 3. 名单与各张**唯一名字表**的并集逐字相等（⛔ 少一个、多一个、重复都红）。
         assert_eq!(
             StripField::ALL.len(),
@@ -3786,10 +3848,11 @@ mod tests {
             + yeban_dsp::device_param::ClipperField::SPELLINGS.len()
             + yeban_dsp::device_param::TransientField::SPELLINGS.len()
             + yeban_dsp::device_param::CrusherField::SPELLINGS.len()
-            + yeban_dsp::device_param::NoiseField::SPELLINGS.len();
+            + yeban_dsp::device_param::NoiseField::SPELLINGS.len()
+            + yeban_dsp::device_param::SampleDelayField::SPELLINGS.len();
         assert_eq!(
-            expected_len, 133,
-            "61 + 9 + 8 + 15 + 20 + 5 + 5 + 2 + 3 + 5 = 133 个拼写"
+            expected_len, 137,
+            "61 + 9 + 8 + 15 + 20 + 5 + 5 + 2 + 3 + 5 + 4 = 137 个拼写"
         );
         assert_eq!(
             APPLIED_DEVICE_PARAM_NAMES.len(),
@@ -3830,6 +3893,11 @@ mod tests {
                     .iter()
                     .map(|(name, _)| *name),
             )
+            .chain(
+                yeban_dsp::device_param::SampleDelayField::SPELLINGS
+                    .iter()
+                    .map(|(name, _)| *name),
+            )
             .collect();
         expected.sort_unstable();
         assert_eq!(sorted, expected, "名单必须与各张 SPELLINGS 完全一致");
@@ -3854,7 +3922,7 @@ mod tests {
         }
     }
 
-    /// ⭐ `#267`/`#293`/`#304` 判据 1/2：**81 个字段各一条**（133 个拼写逐个跑）—— 泳道从静态值
+    /// ⭐ `#267`/`#293`/`#304` 判据 1/2：**83 个字段各一条**（137 个拼写逐个跑）—— 泳道从静态值
     /// 渐变到终点值 ⇒ 求值器把**这个字段**接上（`field()` / `param_name()` / 静态值），
     /// 曲线在块边界上单调，且恒等判定为假。别名与规范名解析到**同一个**落点。
     #[test]
