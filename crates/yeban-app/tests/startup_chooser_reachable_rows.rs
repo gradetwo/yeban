@@ -210,6 +210,36 @@ fn startup_chooser_reaches_demo_row_beyond_sixty_four_and_search_keeps_index() {
         "全量写入 ⇒ hidden_rows 恒为 0"
     );
 
+    // ---- 1b. 官方待下载 8 首：详情入口禁用，⛔ 不把占位 0 当轨道数 ---------
+    {
+        let model = ui.get_startup_rows();
+        let official: Vec<_> = model.iter().skip(70).collect();
+        assert_eq!(official.len(), 8, "官方 8 首必须排在 70 条合成演示之后");
+        for row in official {
+            assert!(
+                !row.details_enabled,
+                "待下载 demo「{}」的详情入口必须禁用",
+                row.label
+            );
+            assert_eq!(
+                row.detail_rows.row_count(),
+                0,
+                "待下载 demo「{}」不得生成详情行",
+                row.label
+            );
+            assert_eq!(
+                row.details_height, 0.0,
+                "待下载 demo「{}」的禁用详情不得长高",
+                row.label
+            );
+            assert!(
+                !row.details.contains("轨道数"),
+                "待下载 demo「{}」不得把占位 0 当轨道数，实际 {:?}",
+                row.label,
+                row.details
+            );
+        }
+    }
     // ---- 2. 打开第 65 行之后的合成演示（官方 8 首排在其后） ---------------
     let last = &rows[69];
     let last_label = last.0.clone();

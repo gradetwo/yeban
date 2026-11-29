@@ -855,6 +855,10 @@ pub struct ChooserRow {
     pub detail_rows: Vec<DemoDetailRow>,
     /// 展开区高度估算（px，界面层据此把卡片长高；非演示行 0）。
     pub details_height_px: u32,
+    /// 「详情」入口是否可用。待下载官方 demo 尚未读包，没有任何可展示
+    /// 的字段；置 false 让界面禁用入口，⛔ 不用 0 占位冒充详情。其余
+    /// 条目保持既有语义（含已下载/文件 demo）。
+    pub details_available: bool,
     /// 条目行指向其分类数据表的下标；标题行为 `None`。
     pub entry_index: Option<usize>,
     /// 条目是否可点（最近条目文件已不存在 ⇒ false；标题行恒 false）。
@@ -876,6 +880,7 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
         details: String::new(),
         detail_rows: Vec::new(),
         details_height_px: 0,
+        details_available: false,
         entry_index: None,
         enabled: false,
         cover: None,
@@ -930,6 +935,7 @@ pub fn recent_rows_matching(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_available: false,
             entry_index: Some(index),
             enabled: entry.exists,
             cover: None,
@@ -983,6 +989,7 @@ pub fn demo_rows_matching_with_blocked(
             details: blocked_entry.reason.clone(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_available: false,
             entry_index: None,
             enabled: false,
             cover: None,
@@ -1009,7 +1016,19 @@ fn demo_rows_matching_entries(
         ) {
             continue;
         }
-        let detail_rows = demo_detail_rows(lang, entry);
+        let details_available = !matches!(
+            entry.download.as_ref(),
+            Some(
+                DemoDownloadState::NotDownloaded
+                    | DemoDownloadState::Downloading { .. }
+                    | DemoDownloadState::Failed(_)
+            )
+        );
+        let detail_rows = if details_available {
+            demo_detail_rows(lang, entry)
+        } else {
+            Vec::new()
+        };
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
             label: entry.title.clone(),
@@ -1023,6 +1042,7 @@ fn demo_rows_matching_entries(
                 .collect::<Vec<_>>()
                 .join("\n"),
             details_height_px: detail_rows_height_px(&detail_rows),
+            details_available,
             detail_rows,
             entry_index: Some(index),
             enabled: true,
@@ -1369,6 +1389,7 @@ pub fn template_rows_matching(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_available: false,
             entry_index: Some(index),
             enabled: entry.valid,
             cover: None,
@@ -1402,6 +1423,7 @@ pub fn template_rows_matching_with_diagnostics(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_available: false,
             entry_index: None,
             enabled: false,
             cover: None,
@@ -2473,6 +2495,61 @@ mod tests {
                 .iter()
                 .any(|row| row.label == "体积"),
             "体积未知时详情不得凭空列出体积"
+        );
+    }
+
+    /// T-FIX-1095 判据：待下载官方 demo 未读包，详情入口必须禁用，
+    /// ⛔ 不能把占位 0 当作「轨道数 0」的事实；已下载/文件 demo 的详情
+    /// 仍按既有行规则（这里用轨道数 7/3 证其未被本修法波及）。
+    #[test]
+    fn pending_demo_details_are_disabled_without_zero_track_claim() {
+        let mut pending = demo_entry("待下载", Some("流行"));
+        pending.track_count = 0;
+        pending.author = Some("作者".to_owned());
+        pending.meta.description = Some("旁挂简介".to_owned());
+        pending.download = Some(DemoDownloadState::NotDownloaded);
+        let rows = demo_rows(std::slice::from_ref(&pending), Language::ZhCn);
+        assert!(!rows[0].details_available, "待下载 demo 的详情入口必须禁用");
+        assert!(
+            rows[0].detail_rows.is_empty(),
+            "待下载 demo 不得生成任何详情行，实际 {:?}",
+            rows[0].detail_rows
+        );
+        assert!(rows[0].details.is_empty(), "待下载 demo 不得有展开文本");
+        assert_eq!(rows[0].details_height_px, 0, "禁用详情不得长高");
+        assert!(
+            !rows[0].details.contains("轨道数 0"),
+            "⛔ 不得把占位 0 当作轨道数事实"
+        );
+
+        let mut downloaded = demo_entry("已下载", Some("流行"));
+        downloaded.track_count = 7;
+        downloaded.download = Some(DemoDownloadState::Downloaded);
+        let rows = demo_rows(std::slice::from_ref(&downloaded), Language::ZhCn);
+        assert!(
+            rows[0].details_available,
+            "已下载 demo 详情入口必须保持可用"
+        );
+        assert!(
+            rows[0]
+                .detail_rows
+                .iter()
+                .any(|row| row.label == "轨道数" && row.value == "7"),
+            "已下载 demo 的详情必须仍按真实轨道数出行，实际 {:?}",
+            rows[0].detail_rows
+        );
+
+        let mut file = demo_entry("文件 demo", None);
+        file.track_count = 3;
+        let rows = demo_rows(std::slice::from_ref(&file), Language::ZhCn);
+        assert!(rows[0].details_available, "文件 demo 详情入口必须保持可用");
+        assert!(
+            rows[0]
+                .detail_rows
+                .iter()
+                .any(|row| row.label == "轨道数" && row.value == "3"),
+            "文件 demo 的详情必须仍按真实轨道数出行，实际 {:?}",
+            rows[0].detail_rows
         );
     }
 }

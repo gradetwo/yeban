@@ -1574,6 +1574,9 @@ export struct StartupChooserRow {
     details: string,
     detail-rows: [StartupChooserDetailRow],
     details-height: length,
+    // 待下载官方 demo 尚未读包：false ⇒ 「详情」入口禁用（置灰、无动作），
+    // ⛔ 不展开一个只有「轨道数 0」的空面板；已下载/文件 demo 为 true。
+    details-enabled: bool,
     entry-index: int,
     enabled: bool,
     has-cover: bool,

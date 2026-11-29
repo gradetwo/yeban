@@ -14775,6 +14775,7 @@ fn apply_startup_category(
                         .collect::<Vec<_>>(),
                 )),
                 details_height: row.details_height_px as f32,
+                details_enabled: row.details_available,
                 entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
                 enabled: row.enabled,
                 has_cover,

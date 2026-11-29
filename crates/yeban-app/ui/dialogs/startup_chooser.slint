@@ -1698,15 +1698,18 @@ export component StartupChooserDialog inherits Rectangle {
                         height: 24px;
                         background: Tokens.bg-panel-alt;
                         border-radius: Tokens.radius-sm;
+                        opacity: row.details-enabled ? 1.0 : 0.35;
                         accessible-role: button;
                         accessible-id: "startup-row-details-" + row-index;
                         accessible-label: card.expanded ? @tr("收起") : @tr("详情");
                         accessible-action-default => {
-                            // ⚠ 顺序要紧：先写 extra 再写 index。
-                            // index 一变 card.expanded 绑定立刻翻转，
-                            // 第二行读到的就是新值、会把 extra 写反。
-                            root.demo-expanded-extra = card.expanded ? 0px : row.details-height;
-                            root.demo-expanded-index = card.expanded ? -1 : row-index;
+                            if (row.details-enabled) {
+                                // ⚠ 顺序要紧：先写 extra 再写 index。
+                                // index 一变 card.expanded 绑定立刻翻转，
+                                // 第二行读到的就是新值、会把 extra 写反。
+                                root.demo-expanded-extra = card.expanded ? 0px : row.details-height;
+                                root.demo-expanded-index = card.expanded ? -1 : row-index;
+                            }
                         }
 
                         UiText {
@@ -1722,14 +1725,17 @@ export component StartupChooserDialog inherits Rectangle {
                         }
 
                         TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
+                            enabled: row.details-enabled;
+                            mouse-cursor: row.details-enabled ? MouseCursor.pointer : MouseCursor.default;
                             width: parent.width;
                             height: parent.height;
                             clicked => {
-                                // 顺序同 accessible-action-default：
-                                // 先 extra 后 index，防 expanded 翻转读反。
-                                root.demo-expanded-extra = card.expanded ? 0px : row.details-height;
-                                root.demo-expanded-index = card.expanded ? -1 : row-index;
+                                if (row.details-enabled) {
+                                    // 顺序同 accessible-action-default：
+                                    // 先 extra 后 index，防 expanded 翻转读反。
+                                    root.demo-expanded-extra = card.expanded ? 0px : row.details-height;
+                                    root.demo-expanded-index = card.expanded ? -1 : row-index;
+                                }
                             }
                         }
                     }
@@ -2039,13 +2045,16 @@ export component StartupChooserDialog inherits Rectangle {
                             height: 24px;
                             background: Tokens.bg-panel-alt;
                             border-radius: Tokens.radius-sm;
+                            opacity: row.details-enabled ? 1.0 : 0.35;
                             accessible-role: button;
                             accessible-id: "startup-row-details-" + row-index;
                             accessible-label: info.expanded ? @tr("收起") : @tr("详情");
                             accessible-action-default => {
-                                // 顺序同架子卡：先 extra 后 index。
-                                root.demo-expanded-extra = info.expanded ? 0px : row.details-height;
-                                root.demo-expanded-index = info.expanded ? -1 : row-index;
+                                if (row.details-enabled) {
+                                    // 顺序同架子卡：先 extra 后 index。
+                                    root.demo-expanded-extra = info.expanded ? 0px : row.details-height;
+                                    root.demo-expanded-index = info.expanded ? -1 : row-index;
+                                }
                             }
 
                             UiText {
@@ -2061,12 +2070,15 @@ export component StartupChooserDialog inherits Rectangle {
                             }
 
                             TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
+                                enabled: row.details-enabled;
+                                mouse-cursor: row.details-enabled ? MouseCursor.pointer : MouseCursor.default;
                                 width: parent.width;
                                 height: parent.height;
                                 clicked => {
-                                    root.demo-expanded-extra = info.expanded ? 0px : row.details-height;
-                                    root.demo-expanded-index = info.expanded ? -1 : row-index;
+                                    if (row.details-enabled) {
+                                        root.demo-expanded-extra = info.expanded ? 0px : row.details-height;
+                                        root.demo-expanded-index = info.expanded ? -1 : row-index;
+                                    }
                                 }
                             }
                         }
