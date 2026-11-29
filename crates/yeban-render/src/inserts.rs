@@ -1533,6 +1533,11 @@ fn delay_projection(device: &DeviceDefinition) -> Option<DelayStageParams> {
     yeban_mix::delay_projection(device)
 }
 
+/// 单台设备 → 采样延迟参数（`None` = 本设备不是采样延迟来源）。
+fn sample_delay_of(device: &DeviceDefinition) -> Option<SampleDelayParams> {
+    yeban_mix::sample_delay_of(device)
+}
+
 /// 单台设备 → 延迟参数（供本模块的历史确定性判据；生产路径已走共享 from_devices）。
 #[cfg(test)]
 fn delay_of(device: &DeviceDefinition, bpm: f64) -> Option<DelayParams> {
