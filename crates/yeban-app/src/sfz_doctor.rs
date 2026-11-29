@@ -190,6 +190,21 @@ pub enum DoctorPhase {
     Probe,
 }
 
+impl DoctorPhase {
+    /// 阶段总数（T-FIX-1043：状态行显示"阶段 n/3"的分母，与三趟实现同一份真相）。
+    pub const COUNT: usize = 3;
+
+    /// 阶段序号（1..=COUNT，T-FIX-1043：跨阶段位置单调增，计数归零只代表换阶段）。
+    #[must_use]
+    pub const fn ordinal(self) -> usize {
+        match self {
+            Self::CaseLinks => 1,
+            Self::KnownClamps => 2,
+            Self::Probe => 3,
+        }
+    }
+}
+
 /// 一次进度采样（T-FIX-628：检查点发出；取消只在检查点生效）。
 #[derive(Clone, Debug)]
 pub struct DoctorProgress {
@@ -509,6 +524,19 @@ pub fn phase_name_in(phase: DoctorPhase, lang: Language) -> &'static str {
 pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: Language) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let phase = phase_name_in(progress.phase, lang);
+    // T-FIX-1043：状态行必须带跨阶段位置；否则阶段切换后 processed 从 0 重来
+    // 会被读成"进度倒退"。阶段序号单调增，计数仍是本阶段真实读数。
+    let stage = format!("{}/{}", progress.phase.ordinal(), DoctorPhase::COUNT);
+    let stage_word = match lang {
+        ZhCn => "阶段",
+        EnUs => "stage",
+        FrFr => "étape",
+        EsEs | PtBr => "etapa",
+        JaJp => "段階",
+        KoKr => "단계",
+        RuRu => "этап",
+        DeDe => "Phase",
+    };
     let file_suffix = progress
         .current_file
         .as_ref()
@@ -517,39 +545,39 @@ pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: La
         .unwrap_or_default();
     match lang {
         ZhCn => format!(
-            "SFZ Doctor 正在检查《{name}》：{phase} {}/{}{}",
+            "SFZ Doctor 正在检查《{name}》：{stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         EnUs => format!(
-            "SFZ Doctor checking “{name}” — {phase} {}/{}{}",
+            "SFZ Doctor checking “{name}” — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         FrFr => format!(
-            "SFZ Doctor : vérification de « {name} » en cours — {phase} {}/{}{}",
+            "SFZ Doctor : vérification de « {name} » en cours — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         EsEs => format!(
-            "SFZ Doctor: revisando «{name}» — {phase} {}/{}{}",
+            "SFZ Doctor: revisando «{name}» — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         PtBr => format!(
-            "SFZ Doctor: verificando «{name}» — {phase} {}/{}{}",
+            "SFZ Doctor: verificando «{name}» — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         JaJp => format!(
-            "SFZ Doctor：《{name}》をチェック中 — {phase} {}/{}{}",
+            "SFZ Doctor：《{name}》をチェック中 — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         KoKr => format!(
-            "SFZ Doctor: “{name}” 검사 중 — {phase} {}/{}{}",
+            "SFZ Doctor: “{name}” 검사 중 — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         RuRu => format!(
-            "SFZ Doctor: проверка «{name}» — {phase} {}/{}{}",
+            "SFZ Doctor: проверка «{name}» — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
         DeDe => format!(
-            "SFZ Doctor: Prüfung von „{name}“ läuft — {phase} {}/{}{}",
+            "SFZ Doctor: Prüfung von „{name}“ läuft — {stage_word} {stage} {phase} {}/{}{}",
             progress.processed, progress.total, file_suffix
         ),
     }
@@ -1712,6 +1740,50 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    // ===========================================================================
+    // T-FIX-1043：阶段切换时状态行必须显示跨阶段位置（阶段 n/3），
+    // 计数从 0 重新起步不再被误读成"进度回退"。红对照先写。
+    // ===========================================================================
+
+    #[test]
+    fn t1043_doctor_phase_ordinals_are_stable_and_count_is_three() {
+        assert_eq!(DoctorPhase::COUNT, 3);
+        assert_eq!(DoctorPhase::CaseLinks.ordinal(), 1);
+        assert_eq!(DoctorPhase::KnownClamps.ordinal(), 2);
+        assert_eq!(DoctorPhase::Probe.ordinal(), 3);
+    }
+
+    #[test]
+    fn t1043_stage_switch_readout_keeps_monotonic_stage_position() {
+        let end_of_stage1 = DoctorProgress {
+            phase: DoctorPhase::CaseLinks,
+            processed: 3,
+            total: 3,
+            current_file: None,
+        };
+        let start_of_stage2 = DoctorProgress {
+            phase: DoctorPhase::KnownClamps,
+            processed: 0,
+            total: 5,
+            current_file: None,
+        };
+        let a = format_doctor_progress_in("ext-lib", &end_of_stage1, Language::ZhCn);
+        let b = format_doctor_progress_in("ext-lib", &start_of_stage2, Language::ZhCn);
+        assert!(a.contains("阶段 1/3"), "阶段末读数必须带阶段 1/3: {a}");
+        assert!(b.contains("阶段 2/3"), "下一阶段起点必须带阶段 2/3: {b}");
+        assert!(
+            start_of_stage2.phase.ordinal() > end_of_stage1.phase.ordinal(),
+            "阶段序号必须单调增（计数归零只代表换阶段）"
+        );
+        assert!(b.contains("0/5"), "阶段内计数仍照实显示: {b}");
+
+        let en = format_doctor_progress_in("ext-lib", &start_of_stage2, Language::EnUs);
+        assert!(en.contains("stage 2/3"), "英文读数也必须点名阶段: {en}");
+        for fragment in ["阶段", "正在检查"] {
+            assert!(!en.contains(fragment), "英文读数不许含中文残片: {en}");
         }
     }
 }
