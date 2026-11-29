@@ -164,10 +164,11 @@ fn add_track_description_matches_auto_wiring() {
 /// ⚠ 本判据是**单向**的：它拦不住"引擎认、公告不认"的漂移（通道条 `#341/#342/#343/
 /// #344/#346` 十条就是这么漏的）。反向由判据 ②′（`every_engine_effect_name_is_published`）钉住。
 ///
-/// 白名单住在两处，缺一不可：`insert.rs` 自己的匹配臂（通道条 / 混响 / 卷积）＋
+/// 白名单住在三处，缺一不可：`insert.rs` 自己的匹配臂（通道条 / 混响 / 卷积）＋
 /// `yeban-dsp` 的 `device_param.rs` 共享拼写表（延迟 15 拼写；引擎的 `delay_of`
-/// 直接调 `DelayField::from_name`，⛔ 不在引擎里抄第二份表 —— 抄了就会漂）。
-/// 因此本判据同时扫这两份源码：名字只在其中一份里出现即算认下。
+/// 直接调 `DelayField::from_name`，⛔ 不在引擎里抄第二份表 —— 抄了就会漂）＋
+/// `yeban-mix` 的 `lib.rs`（T-FIX-1546 后卷积白名单与唯一投影下移至此，
+/// `insert.rs` 只转发）。因此本判据同时扫这三份源码：名字只在其中一份里出现即算认下。
 #[test]
 fn every_published_effect_name_is_a_quoted_literal_in_insert_rs() {
     let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -184,19 +185,29 @@ fn every_published_effect_name_is_a_quoted_literal_in_insert_rs() {
         .join("device_param.rs");
     let dsp_source = std::fs::read_to_string(&dsp_rs)
         .unwrap_or_else(|error| panic!("读共享拼写表 {} 失败: {error}", dsp_rs.display()));
+    let mix_rs = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("yeban-mix")
+        .join("src")
+        .join("lib.rs");
+    let mix_source = std::fs::read_to_string(&mix_rs)
+        .unwrap_or_else(|error| panic!("读卷积白名单 {} 失败: {error}", mix_rs.display()));
 
     let names = effect_params::recognised_names();
     assert!(names.len() >= 32, "公告名数量异常: {}", names.len());
     let mut missing: Vec<&str> = Vec::new();
     for name in &names {
         let literal = format!("\"{name}\"");
-        if !insert_source.contains(&literal) && !dsp_source.contains(&literal) {
+        if !insert_source.contains(&literal)
+            && !dsp_source.contains(&literal)
+            && !mix_source.contains(&literal)
+        {
             missing.push(name);
         }
     }
     assert!(
         missing.is_empty(),
-        "这些公告名在 `insert.rs` 与共享拼写表里都找不到带引号字面量（引擎不认 ⇒ 公告是假的）: {missing:?}"
+        "这些公告名在 `insert.rs`、共享拼写表与 `yeban-mix` 里都找不到带引号字面量（引擎不认 ⇒ 公告是假的）: {missing:?}"
     );
     // 反向：引擎刻意不认的两个名字不得出现在公告里。
     for forbidden in ["reverb_mix", "reverb_width"] {
