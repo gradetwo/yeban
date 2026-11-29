@@ -116,6 +116,10 @@ export component UnifiedLowerDock inherits Rectangle {
     callback console-maximize-toggle();
     // 真实 PianoRoll 的回调（与 host::wire_roll_edit 注册的旧回调同名，只做透传）。
     callback scroll-requested(length);
+    // ⭐ T-FIX-1127：卷帘走带光标的 SetValue（时间码文本）/ 指针拖动（局部像素列），
+    // 透传到 main 的标尺定位入口（与编曲标尺同一个 host 实现）。
+    callback roll-seek-bar(string);
+    callback roll-seek(length);
     callback clicked(length, length, bool);
     callback roll-marquee(length, length, length, length, bool);
     callback double-clicked(length, length);
@@ -2646,6 +2650,8 @@ export component UnifiedLowerDock inherits Rectangle {
                 show-velocity-lane: root.show-velocity;
 
                 scroll-requested(d) => { root.scroll-requested(d); }
+                roll-seek-bar(v) => { root.roll-seek-bar(v); }
+                roll-seek(x) => { root.roll-seek(x); }
                 clicked(x, y, additive) => { root.clicked(x, y, additive); }
                 double-clicked(x, y) => { root.double-clicked(x, y); }
                 roll-marquee(x1, y1, x2, y2, additive) => { root.roll-marquee(x1, y1, x2, y2, additive); }

@@ -11614,6 +11614,47 @@ pub fn ruler_bar_tick(bar_number: u64, bar_length_ticks: u64, span_ticks: u64) -
         .map_or(span_ticks, |tick| tick.min(span_ticks))
 }
 
+/// 无障碍 `SetValue` 的**统一文本入口**（纯函数）：既收旧口径的**小节号**
+/// （`"5"` ⇒ 第 5 小节），也收走带投影用的**时间码** `BBB.BB.TTT`
+/// （`"002.01.000"` ⇒ 第 2 小节第 1 拍第 0 tick）。
+///
+/// ⭐ `T-FIX-1127`：卷帘走带光标（`piano-roll-playhead`）暴露的 `accessible-value`
+/// 就是 [`crate::bridge::timecode_for_ticks`] 产出的 `BBB.BB.TTT`，屏读器据此读回写
+/// 入值 ⇒ 它写进来的必然是**时间码**而不是小节号。旧入口只认 `parse::<u64>()`
+/// （时间码含 `.` ⇒ 解析失败 ⇒ 一条命令都不发），于是"写返回成功、值纹丝不动"
+/// 的静默假成功。两种语法都落 [`ruler_bar_tick`] 同一条换算，夹在网格右缘，
+/// 非法文本 ⇒ `None`（一条命令都不发，⛔ 不静默当 0）。
+#[must_use]
+pub fn ruler_seek_tick_from_text(
+    text: &str,
+    grid: Option<crate::bridge::TimecodeGrid>,
+    bar_length_ticks: u64,
+    span_ticks: u64,
+) -> Option<u64> {
+    let text = text.trim();
+    let tick = if let Ok(bar_number) = text.parse::<u64>() {
+        // 旧口径：纯数字 = 小节号（1 起），与 `on_ruler_seek_bar` 既有行为逐位一致。
+        ruler_bar_tick(bar_number, bar_length_ticks, span_ticks)
+    } else {
+        // 新口径：`BBB.BB.TTT`（与 `timecode_at` 互逆，小节 / 拍 1 起、拍内 tick 0 起）。
+        let parts: Vec<&str> = text.split('.').collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        let bar = parts[0].parse::<u64>().ok()?;
+        let beat = parts[1].parse::<u64>().ok()?;
+        let in_beat = parts[2].parse::<u64>().ok()?;
+        if bar == 0 || beat == 0 {
+            return None;
+        }
+        let grid = grid?;
+        let bar_part = (bar - 1).checked_mul(bar_length_ticks)?;
+        let beat_part = (beat - 1).checked_mul(grid.ticks_per_beat())?;
+        bar_part.checked_add(beat_part)?.checked_add(in_beat)?
+    };
+    Some(tick.min(span_ticks))
+}
+
 /// 投影网格的**右缘** tick（纯函数）：`bar_positions.len()` × 一小节的 tick。
 ///
 /// `bridge` 画的是**第 0..len-1 条**小节线（`bar_positions` 逐项 = `bar × bar_ticks`），
@@ -11758,16 +11799,15 @@ pub fn wire_ruler_seek(
         commit_seek(&ui, &step_engine, tick, "ruler-step");
     });
 
-    // ③ 屏读器 `SetValue`：「定位到第 N 小节」（1 起）。解析失败 ⇒ 一条命令都不发。
+    // ③ 屏读器 `SetValue`：`"N"`（第 N 小节，1 起）或卷帘走带光标读回的
+    //    时间码 `"BBB.BB.TTT"`（T-FIX-1127）。两种语法共用 [`ruler_seek_tick_from_text`]，
+    //    解析失败 ⇒ 一条命令都不发。
     let weak = ui.as_weak();
     let bar_engine = Rc::clone(&engine);
     let bar_view = Rc::clone(&view);
     ui.on_ruler_seek_bar(move |value: SharedString| {
         let Some(ui) = weak.upgrade() else {
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
-        let Ok(bar_number) = value.trim().parse::<u64>() else {
             return;
         };
         let (span, bar) = {
@@ -11777,7 +11817,12 @@ pub fn wire_ruler_seek(
                 state.bar_length_ticks,
             )
         };
-        let tick = ruler_bar_tick(bar_number, bar, span);
+        // 时间码里的「拍」要用投影注入的拍号换算；两个 0（坏投影）⇒ grid=None，
+        // 此时只认小节号、时间码语法返回 None（如实不定位，⛔ 不按写死的 4/4 编）。
+        let grid = timecode_grid_of(&ui);
+        let Some(tick) = ruler_seek_tick_from_text(&value, grid, bar, span) else {
+            return;
+        };
         commit_seek(&ui, &bar_engine, tick, "ruler-seek-bar");
     });
 }

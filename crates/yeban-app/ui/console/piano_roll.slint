@@ -50,6 +50,10 @@ export component PianoRoll inherits Rectangle {
     // `[ROAD-M3-002]` 滚动手势：本组件**只报告增量**, 偏移由宿主拥有并重新注入
     // （见账本第 199 轮：Flickable 会与宿主拥有的偏移双重计算, 故不用）。
     callback scroll-requested(length);
+    // ⭐ T-FIX-1127：走带光标定位的两条入口——屏读器 SetValue 的时间码文本，
+    // 与指针拖动光标下的局部像素列。两者都转发到 main 的标尺定位入口（同一换算）。
+    callback roll-seek-bar(string);
+    callback roll-seek(length);
     /// `[UI-NOTE-001 / UI-NOTE-002]` 双指触控板/鼠标滚轮二维滚动（`delta-x, delta-y, shift, alt`）：
     /// 横向平移时间轴、纵向滑动音高视口（0..127 全音域）、`Alt/Option` 横向缩放。
     callback roll-wheel(length, length, bool, bool);
@@ -784,6 +788,13 @@ export component PianoRoll inherits Rectangle {
     // + tick ÷ ticks_per_pixel − 滚动偏移：保证 tick 0 与第 1 小节线、start_tick=0 音符
     // 左沿逐像素对齐；同时外层按 [56px, parent.width) `clip: true` 裁剪，横向滚动时绝不向左
     // 越界盖住琴键列。`playhead-ticks` 唯一写者 = `host::apply_transport`。
+    //
+    // ⭐ T-FIX-1127：`playhead-hit-x` 是竖线在**本组件坐标系**里的列，供下方输入面的
+    // `down` 判定"按在走带光标上"——命中则拖动光标定位 transport，⛔ 不走框选清空选区。
+    // 与竖线自身的 `x` 逐字同源（同一个 56px + space-5 + tick÷tpp − scroll），不新造口径。
+    property <length> playhead-hit-x: 56px + Tokens.space-5
+        + (root.playhead-ticks / max(1, root.ticks-per-pixel)) * 1px
+        - root.scroll-x * 1px;
     Rectangle {
         x: 56px;
         y: 28px;
@@ -808,12 +819,21 @@ export component PianoRoll inherits Rectangle {
             accessible-id: "piano-roll-playhead";
             accessible-label: @tr("卷帘走带光标");
             accessible-value: root.playhead-timecode;
+            // ⭐ T-FIX-1127：从"假成功"改成真定位。屏读器读到的 `accessible-value`
+            // 是时间码 `BBB.BB.TTT`，写回来的就是同一格式 ⇒ 交给 `roll-seek-bar`，
+            // 由 host 的 `ruler_seek_tick_from_text` 解析（与标尺 SetValue 同一入口）。
+            // ⛔ 不再让 ValuePattern 静默吞掉写入（现象：写 '002.01.000' 返回成功、
+            // 值仍 '001.01.000'）。
+            accessible-action-set-value(v) => { root.roll-seek-bar(v); }
         }
     }
 
     // 覆盖泳道的输入面：按住并水平拖动 ⇒ 报告水平增量（向右拖 ⇒ 内容左移 ⇒ 偏移增加）。
     property <length> drag-last-x: 0px;
     property <bool> dragging: false;
+    // ⭐ T-FIX-1127：指针按在走带光标竖线上 ⇒ 这一拖是"拖动光标定位 transport"，
+    // ⛔ 不是框选（那会清空音符选区）也不是滚动。命中判定在 `down` 用 `playhead-hit-x`。
+    property <bool> playhead-dragging: false;
     // `[UI-NOTE-003]` 手势分类的四个**界面本地**读数（都不进模型）：
     //   `drag-origin-*` = 按下时的指针位置（绘制帧）；
     //   `drag-moved`    = 位移是否越过了规范的 **4px** 阈值（越过 = 拖拽，没越过 = 单击）；
@@ -869,7 +889,19 @@ export component PianoRoll inherits Rectangle {
                 root.pointer-additive = event.modifiers.shift
                     || event.modifiers.control
                     || event.modifiers.meta;
-                if self.mouse-x < 56px && self.mouse-y >= 28px {
+                // ⭐ T-FIX-1127：按在走带光标竖线上（±6px 容差，且不在琴键列/工具行）⇒
+                // 这一拖是"拖动光标定位", 立即上报一次定位并接管手势；⛔ 不走框选
+                // （现象：拖光标把音符选区清空了）。局部 x 直接交给 main 的标尺入口。
+                if self.mouse-x >= 56px && self.mouse-y >= 28px
+                    && (self.mouse-x - root.playhead-hit-x > -6px
+                        && self.mouse-x - root.playhead-hit-x < 6px) {
+                    root.playhead-dragging = true;
+                    root.note-dragging = false;
+                    root.dragging = false;
+                    root.marquee-active = false;
+                    root.drag-moved = false;
+                    root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
+                } else if self.mouse-x < 56px && self.mouse-y >= 28px {
                     // T-FIX-764：按 roll-rows 全量映射，不能夹到 15（低行会弹成第 16 行的音）。
                     root.audition-active-row = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - 28px) / 14px)));
                     root.dragging = false;
@@ -902,7 +934,11 @@ export component PianoRoll inherits Rectangle {
                     }
                 }
             } else if event.kind == PointerEventKind.up {
-                if root.audition-active-row >= 0 {
+                // ⭐ T-FIX-1127：拖动光标收尾——只清标志；⛔ 不触发 clicked（那会清空选区）。
+                if root.playhead-dragging {
+                    root.playhead-dragging = false;
+                    root.drag-moved = false;
+                } else if root.audition-active-row >= 0 {
                     let prev = root.audition-active-row;
                     root.audition-active-row = -1;
                     root.piano-key-released(prev);
@@ -941,7 +977,11 @@ export component PianoRoll inherits Rectangle {
                     root.drag-moved = false;
                 }
             } else if event.kind == PointerEventKind.move {
-                if root.audition-active-row >= 0 {
+                // ⭐ T-FIX-1127：拖动走带光标期间，每次 move 都上报定位（不设 drag-moved，
+                // ⛔ 因此 up 分支不会误判成一次"清空选区"的空白单击）。
+                if root.playhead-dragging {
+                    root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
+                } else if root.audition-active-row >= 0 {
                     // 琴键列滑动滑奏（glissando）：越过新琴键行时先释放前音再触发新音
                     if self.mouse-y >= 28px {
                         // T-FIX-764：滑奏同样按 roll-rows 全量映射，越过 16 行后继续取真实行。
@@ -984,6 +1024,8 @@ export component PianoRoll inherits Rectangle {
             } else {
                 // `cancel`（指针离开窗口 / 控件被禁用）：与 `up` 一样是收尾，
                 // 但这一拖**不算数** ⇒ 丢弃草稿、⛔ 不提交。
+                // ⭐ T-FIX-1127：光标拖动被取消也只清标志，⛔ 不动选区。
+                root.playhead-dragging = false;
                 if root.audition-active-row >= 0 {
                     let prev = root.audition-active-row;
                     root.audition-active-row = -1;
