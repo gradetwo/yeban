@@ -1815,7 +1815,15 @@ fn process_insert_chain(
                 &mut share.track_scratch[..frames],
                 &mut share.track_scratch_r[..frames],
             );
-            strip.process_stereo(left, right);
+            // T-FIX-1009：立体声分支同样要吃键 —— 只有单声道分支曾接键，
+            // 会让立体声轨/总线的实时侧链压缩静默失效（与离线
+            // `inserts.rs::process_stereo_with_key` 分叉）。无键时逐位保留
+            // `process_stereo` 原路径。
+            if let Some(key) = key {
+                strip.process_stereo_with_key(left, right, key, key);
+            } else {
+                strip.process_stereo(left, right);
+            }
         } else if let Some(key) = key {
             strip.process_mono_with_key(&mut share.track_scratch[..frames], key);
         } else {

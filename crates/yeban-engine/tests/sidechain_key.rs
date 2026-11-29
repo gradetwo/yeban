@@ -12,13 +12,16 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
+use std::sync::Arc;
 
-use support::{NoteSpec, render, two_track_project};
+use support::{NoteSpec, audio_clip_asset, render, render_snapshot, two_track_project};
+use yeban_engine::audio_clip::AudioPcm;
 use yeban_engine::routing::RoutingPlan;
+use yeban_engine::snapshot::EngineSnapshot;
 use yeban_engine::snapshot::TrackParams;
 use yeban_model::{
-    DeviceDefinition, DeviceKind, EntityId, ParameterValue, RoutingEdge, RoutingGraph, RoutingKind,
-    TrackKind, TrackV3, YebanProjectV1,
+    ClipContent, DeviceDefinition, DeviceKind, EntityId, ParameterValue, RoutingEdge, RoutingGraph,
+    RoutingKind, TrackKind, TrackV3, YebanProjectV1,
 };
 
 /// 造一个 26 字符 ULID 文本：前 24 位为 `0`，末 2 位为序号 ⇒ 序号升序 = 实体序升序。
@@ -373,4 +376,100 @@ fn sidechain_edge_alone_changes_no_output_byte() {
         "侧链边单独存在时输出必须逐位相同"
     );
     assert_eq!(keyed.left_bits(), control.left_bits());
+}
+
+/// 立体声片段夹具：把 `keyed_fixture` 的 pad 轨换成 **低电平立体声音频片段**。
+///
+/// 低电平（L 0.02 / R 0.015，约 −34 dBFS）在 −18 dB 阈值下**不触发**节目检波
+/// ⇒ 无键对照的增益恒为 1；响 kick 仍在上方 ⇒ 有键时压缩器必须压下去。
+/// 立体声片段使 `pair_track == true`，从而走到 `process_insert_chain` 的
+/// `stereo` 分支 —— 这正是本判据要覆盖的路径。
+fn stereo_keyed_fixture() -> (YebanProjectV1, EntityId, EntityId) {
+    let (mut project, kick, pad, _edge) = keyed_fixture(true);
+    let clip_ids: Vec<_> = project
+        .tracks
+        .get(&pad)
+        .expect("pad")
+        .clips
+        .values()
+        .map(|placement| placement.clip_id)
+        .collect();
+    for clip_id in clip_ids {
+        project
+            .clip_pool
+            .get_mut(&clip_id)
+            .expect("pad 的片段池项")
+            .content = ClipContent::Audio {
+            asset: audio_clip_asset(),
+            gain_db: 0.0,
+        };
+    }
+    (project, kick, pad)
+}
+
+/// 一段交织立体声常量 PCM（L = 0.02、R = 0.015，24 000 帧）。
+fn low_stereo_pcm(rate: u32) -> AudioPcm {
+    let frames = 24_000usize;
+    let mut samples = Vec::with_capacity(frames * 2);
+    for _ in 0..frames {
+        samples.push(0.02f32);
+        samples.push(0.015f32);
+    }
+    AudioPcm::new(Arc::from(samples.into_boxed_slice()), 2, rate).expect("立体声常量 PCM 必须合法")
+}
+
+fn render_stereo(project: &YebanProjectV1, rate: u32) -> support::Render {
+    let snapshot = EngineSnapshot::from_project(project, 1)
+        .expect("夹具工程必须能编译成快照")
+        .with_audio_asset(&audio_clip_asset(), low_stereo_pcm(rate))
+        .expect("注入的 PCM 必须被接受");
+    render_snapshot(snapshot, 400)
+}
+
+/// 判据（端到端，立体声分支）：pad 走立体声插入链时，kick 侧链键仍必须压下去。
+///
+/// 修前：`process_insert_chain` 的 `stereo` 分支直接 `process_stereo`，键被忽略
+/// ⇒ 有键与无键输出逐位相同（本判据的 `assert_ne` 先红）。
+#[test]
+fn stereo_pad_compressor_ducks_with_sidechain_key() {
+    let (keyed_project, kick, _pad) = stereo_keyed_fixture();
+    let rate = keyed_project.audio_config.sample_rate.hz();
+    let mut control_project = keyed_project.clone();
+    control_project
+        .routing_graph
+        .edges
+        .retain(|_, edge| edge.kind != RoutingKind::Sidechain);
+    // 分母只取 pad 本身：kick 在两条腿里逐位相同，差值里会被消掉；
+    // 若用 control 的总 RMS 作分母，响 kick 会把比值压到阈值以下。
+    let mut pad_alone_project = control_project.clone();
+    pad_alone_project
+        .tracks
+        .get_mut(&kick)
+        .expect("kick")
+        .clips
+        .clear();
+
+    let keyed = render_stereo(&keyed_project, rate);
+    let control = render_stereo(&control_project, rate);
+    let pad_alone = render_stereo(&pad_alone_project, rate);
+    let from = 50 * 128;
+    let to = 150 * 128;
+    let keyed_window = &keyed.left[from..to];
+    let control_window = &control.left[from..to];
+    let pad_rms = rms(&pad_alone.left[from..to]);
+    assert!(pad_rms > 0.002, "pad 必须真的响：RMS = {pad_rms}");
+    assert_ne!(
+        keyed_window, control_window,
+        "立体声分支有键与无键必须不同（否则键根本没接上）"
+    );
+    let diff: Vec<f32> = control_window
+        .iter()
+        .zip(keyed_window.iter())
+        .map(|(control_sample, keyed_sample)| control_sample - keyed_sample)
+        .collect();
+    let diff_rms = rms(&diff);
+    assert!(
+        diff_rms > 0.35 * pad_rms,
+        "立体声键必须压下去：差 RMS = {diff_rms}，pad RMS = {pad_rms}"
+    );
 }
