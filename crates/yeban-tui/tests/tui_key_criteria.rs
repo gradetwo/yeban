@@ -174,14 +174,15 @@ fn ctrl_a_key_selects_the_whole_note_view() {
     );
 }
 
-/// 未实现动作也必须经 handle_key 响亮报“未在 TUI v1 实现”，不得静默吞键。
+/// Ctrl+D 已在片段网格与音符视图接入；作用域外也必须经 handle_key 响亮报
+/// 作用域限制，不得静默吞键。
 #[test]
-fn unimplemented_ctrl_d_key_reports_not_implemented() {
+fn ctrl_d_outside_grid_reports_scope_loudly() {
     let mut app = App::with_demo().expect("demo app");
     app.handle_key(ctrl('d'));
     let last = app.log.last().cloned().unwrap_or_default();
     assert!(
-        last.contains("GUI 动作 Duplicate 未在 TUI v1 实现"),
-        "未实现的 Ctrl+D 必须响亮报未实现：{last}"
+        last.contains("复制副本只在片段网格或音符视图内接入"),
+        "作用域外的 Ctrl+D 必须响亮报作用域限制：{last}"
     );
 }
