@@ -576,6 +576,34 @@ fn a_refused_clip_mute_is_visibly_reported() {
         .expect("夹具片段仍在工程里");
     assert_ne!(muted_after, before_muted, "成功路径必须真的翻静音位");
     assert_eq!(commit_count(&port), before_commits + 1);
+
+    /// T-ISS-MWXOJKPF：撤销 / 重做改工程后，旧音符选区必须立即失效。
+    /// 红对照：删掉 `refresh_undo_window` 里的 selected-ulids 清零块 ⇒
+    /// 撤销后 Delete 仍按旧选区删音符，本条即红。
+    #[test]
+    fn undo_clears_stale_note_selection_before_delete() {
+        let (window, port, _ui) = assemble();
+        let (note_id, _) = first_note(&port.project());
+        select_notes(&window, &[note_id]);
+        assert_eq!(window.get_selected_note_count(), 1, "前置：音符已进选区");
+
+        window.invoke_undo_step();
+        assert_eq!(
+            window.get_selected_note_count(),
+            0,
+            "[T-ISS-MWXOJKPF] 撤销后选区读数必须归零"
+        );
+        assert_eq!(
+            window.get_selected_ulids().row_count(),
+            0,
+            "[T-ISS-MWXOJKPF] 旧音符不得留在选区"
+        );
+        assert!(window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false));
+        assert!(
+            note_duration(&port.project(), note_id).is_some(),
+            "[T-ISS-MWXOJKPF] Delete 不得删掉撤销后不再选中的音符"
+        );
+    }
 }
 
 /// T-ISS-MWXO97II：选轨同样改变卷帘作用域 ⇒ 旧轨音符选区必须立即失效。

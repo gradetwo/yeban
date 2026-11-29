@@ -30792,6 +30792,14 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     if !reproject {
         return;
     }
+    // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
+    // `apply_view` 不清理选区，故在这里（单一写者）清零并同步读数。
+    {
+        use slint::Model as _;
+        let empty: Vec<slint::SharedString> = Vec::new();
+        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+        ui.set_selected_note_count(0);
+    }
     // 权威会话可能被控制面关掉工程 ⇒ `try_project` 如实返回 `None`，
     // 那时**出声不画**，而不是在一个 Slint 回调里 panic。
     let Some(project) = port.try_project() else {
@@ -30804,7 +30812,8 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
             // 复用当前偏移：撤销**不应**把卷帘滚回起点（账本第 200 轮记录的缺陷）。
             let scroll_x = ui.get_roll_scroll_x();
             let width = viewport_width_or_fallback(ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
-            apply_view(ui, &view, width, scroll_x)
+            apply_view(ui, &view, width, scroll_x);
+            publish_status_bar(ui, &view);
         }
         Err(error) => {
             // 投影失败**出声**：工程已经在内存里回退了，但这一帧画不出来。
