@@ -1103,12 +1103,6 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
             let dsp = analyze_song_overview_with_options(&score, None, &job.options);
             let message = format!("渲染失败（{error:?}），回退到纯谱面分析");
             eprintln!("[yeban-app] 总览图刷新：{message}");
-            // T-ISS-MWU7T9Q0：回退必须让用户看见。此时面板上的能量/频率是哨兵、
-            // 情绪/响度走谱面代理，不是真实测量；只写 stderr 桌面用户看不到。
-            // 复用 MainWindow 既有的 toast 三件套，不新增界面状态。
-            ui.set_toast_message(message.clone().into());
-            ui.set_toast_is_error(true);
-            ui.set_show_floating_toast(true);
             let (mapped, score_only) = if dsp.bar_series.is_empty() {
                 (silent_overview(view), true)
             } else {
@@ -1189,6 +1183,13 @@ fn spawn_song_overview_worker(
 pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
     ui.set_song_overview_score_only(report.score_only);
     ui.set_song_overview_analysis_status(analysis_status_text(report).into());
+    // T-ISS-MWU7T9Q0：渲染失败回退必须让用户看见（面板文案之外再发 toast；
+    // 此时能量/频率是谱面代理，不是真实测量）。
+    if let Some(error) = report.error.as_deref() {
+        ui.set_toast_message(error.to_owned().into());
+        ui.set_toast_is_error(true);
+        ui.set_show_floating_toast(true);
+    }
 }
 
 /// 回执 → 面板文案（唯一构造点；空串 ⇒ 正常全量分析）。
