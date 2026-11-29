@@ -5585,7 +5585,7 @@
                                 },
                                 {
                                   "additionalProperties": false,
-                                  "description": "合成 IR 的指数衰减时间常数（卷积混响）。值域 0.005..=5 s（越界由引擎钳到端点，不报错）；缺省 0.35。",
+                                  "description": "合成 IR 的指数衰减时间常数；构造期烘焙，不可自动化（卷积混响）。值域 0.005..=5 s（越界由引擎钳到端点，不报错）；缺省 0.35。",
                                   "properties": {
                                     "name": {
                                       "description": "引擎认的拼写（大小写不敏感）；规范名 `conv_ir_decay_s`，别名 conv_ir_decay",
@@ -5603,7 +5603,7 @@
                                     },
                                     "value": {
                                       "default": 0.35,
-                                      "description": "合成 IR 的指数衰减时间常数；单位 s",
+                                      "description": "合成 IR 的指数衰减时间常数；构造期烘焙，不可自动化；单位 s",
                                       "maximum": 5.0,
                                       "minimum": 0.005,
                                       "type": "number"
@@ -5618,7 +5618,7 @@
                                 },
                                 {
                                   "additionalProperties": false,
-                                  "description": "合成 IR 的随机种子（f32 → u32 饱和转换）（卷积混响）。值域 0..=4294967295 无量纲 / 开关（越界由引擎钳到端点，不报错）；缺省 1。",
+                                  "description": "合成 IR 的随机种子（f32 → u32 饱和转换）；构造期烘焙，不可自动化（卷积混响）。值域 0..=4294967295 无量纲 / 开关（越界由引擎钳到端点，不报错）；缺省 1。",
                                   "properties": {
                                     "name": {
                                       "description": "引擎认的拼写（大小写不敏感）；规范名 `conv_ir_seed`",
@@ -5635,7 +5635,7 @@
                                     },
                                     "value": {
                                       "default": 1.0,
-                                      "description": "合成 IR 的随机种子（f32 → u32 饱和转换）；单位 无量纲 / 开关",
+                                      "description": "合成 IR 的随机种子（f32 → u32 饱和转换）；构造期烘焙，不可自动化；单位 无量纲 / 开关",
                                       "maximum": 4294967295.0,
                                       "minimum": 0.0,
                                       "type": "number"

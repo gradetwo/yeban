@@ -536,7 +536,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
             min: 0.005,
             max: 5.0,
             default: 0.35,
-            doc: "合成 IR 的指数衰减时间常数",
+            doc: "合成 IR 的指数衰减时间常数；构造期烘焙，不可自动化",
         },
         EffectParam {
             name: "conv_ir_seed",
@@ -545,7 +545,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
             min: 0.0,
             max: 4_294_967_295.0,
             default: 1.0,
-            doc: "合成 IR 的随机种子（f32 → u32 饱和转换）",
+            doc: "合成 IR 的随机种子（f32 → u32 饱和转换）；构造期烘焙，不可自动化",
         },
         EffectParam {
             name: "conv_ir_stereo",
