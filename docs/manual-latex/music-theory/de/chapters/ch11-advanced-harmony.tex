@@ -1,0 +1,158 @@
+\clearpage
+\chapter{Fortgeschrittene Harmonik: Septakkorde, Stimmführung und Umharmonisierung}
+\label{chap:advanced-harmony}
+
+\classquote{声一无听，物一无文，味一无果，物一不讲。}{Guoyu, ``Discourses of Zhou'' (《国语·周语下》)}{Übersetzung: „Ein einzelner Ton ist nicht hörenswert; eine einzelne Farbe ergibt kein Muster.“ Septakkorde, Stimmführung und Umharmonisierung verwandeln schlichte Dreiklänge in lebendiges Zusammenspiel.}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Dominant-, große, kleine, halbverminderte und verminderte Septakkorde nach Aufbau und Funktion unterscheiden, statt „Septakkord“ als eine Farbe zu behandeln.
+  \item Einen vierstimmigen Satz mit gemeinsamen Tönen, schrittweiser Bewegung und Auflösung prüfen und Parallelquinten/-oktaven oder eine unaufgelöste Septime benennen.
+  \item Umkehrungen, Drop-2, einen Pedalbass und sequentielle Umharmonisierung nutzen, um drei Fassungen einer Melodie zu machen.
+  \item In Yeban ein achttaktiges I--vi--IV--V in ii--V--I und eine Fassung mit entlehnten Akkorden verwandeln und dann Basslinie und Spannung vergleichen.
+\end{itemize}
+
+\section{Die fünf Qualitäten der Septakkorde}
+
+Ein Septakkord = Dreiklang + Septime. Seine Qualität wird durch die Intervalle vom Grundton zur Terz, Quinte und Septime bestimmt:
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}}
+\toprule
+Qualität & Aufbau (Halbtöne) & Symbol & Typische Position \\
+\midrule
+Dominantseptakkord & 4, 7, 10 & X7 & V7; Blues I7/IV7 \\
+Großer Septakkord & 4, 7, 11 & Xmaj7 & Imaj7, IVmaj7 \\
+Kleiner Septakkord & 3, 7, 10 & Xm7 & ii7, vi7, iii7 \\
+Halbverminderter Septakkord & 3, 6, 10 & Xm7\(\flat\)5 & viiø7, iiø7 (Moll) \\
+Verminderter Septakkord & 3, 6, 9 & Xdim7 & Durchgang/symmetrische Spannung, selten stabile Tonika \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Die gebräuchlichste funktionale Zelle ist ii7--V7--Imaj7: Die kleine Septime von ii7 enthält die Sexte der Tonika, der Tritonus von V7 (3 und \(\flat\)7) zeigt auf I, und die große Septime von Imaj7 fixiert die Ankunft. Behandeln Sie die \(\flat\)7 von V7 nicht als Verzierung: Sie muss schrittweise zur Terz von I absteigen, sonst wirkt die Ankunft aufgehoben.
+
+\section{Stimmführung: drei harte Regeln und zwei weiche Regeln}
+
+Der vierstimmige Satz (SATB oder vier Instrumente) liest zuerst horizontal, dann vertikal. Harte Regeln:
+
+\begin{enumerate}
+  \item \textbf{Die Septime auflösen}: Die Septime von V7 fällt schrittweise zur Terz von I; die Septime von ii7 fällt zur Terz von V7.
+  \item \textbf{Den Leitton auflösen}: Die Terz von V7 (der große Leitton) steigt zur Tonika von I; in einer Innenstimme darf sie zur Quinte fallen, aber niemals springen.
+  \item \textbf{Keine Parallelquinten/-oktaven}: Zwei Stimmen, die sich gleichgerichtet von einer reinen Quinte/Oktave zur nächsten bewegen, schwächen den unabhängigen Stimmsatz.
+\end{enumerate}
+
+Weiche Regeln:
+
+\begin{itemize}
+  \item Bevorzugen Sie gemeinsame Töne, dann schrittweise Bewegung, dann Sprünge; nach einem Sprung kompensieren Sie mit einem Schritt in die Gegenrichtung.
+  \item Lassen Sie Bass und Melodie in Gegenbewegung gehen; vermeiden Sie gleichzeitige große Sprünge in den Außenstimmen.
+  \item Verdoppeln Sie zuerst Grundtöne und Quinten; vermeiden Sie die Verdopplung der Terz (Leitton) und der Septime.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=2.3cm,y=0.55cm,font=\scriptsize]
+  \foreach \x/\ch/\n in {0/Cmaj7/{C E G B},1/Fmaj7/{F A C E},2/G7/{G B D F},3/Cmaj7/{C E G B}} {
+    \node at (\x,2.6) {\ch};
+    \foreach \i/\t in {0/C,1/E,2/G,3/B} { \node at (\x,1.6-\i*0.55) {\t}; }
+  }
+  \draw[->,gray] (0.22,1.05)--(0.78,1.05);
+  \draw[->,gray] (1.22,0.5)--(1.78,0.5);
+  \draw[->,gray] (2.22,1.05)--(2.78,1.05);
+\end{tikzpicture}
+\caption*{Abbildung 11-1: Gemeinsame Töne und Schritte in Cmaj7--Fmaj7--G7--Cmaj7. Halten Sie gemeinsame Töne, wenn möglich, und bewegen Sie die übrigen um den kleinsten Schritt; das F von G7 fällt zum E von Cmaj7, B steigt zu C.}
+\end{figure}
+
+\section{Umkehrungen, Drop-2 und die Basslinie}
+
+Eine Umkehrung ändert den Bass (Terz, Quinte oder Septime), nicht die Akkordqualität. Legen Sie zuerst die Basslinie fest, dann wählen Sie die Umkehrung:
+
+\begin{itemize}
+  \item \textbf{Erste Umkehrung}: Terz im Bass; nützlich für einen schrittweisen Bass (C--E--G--B).
+  \item \textbf{Zweite Umkehrung}: Quinte im Bass; häufig als Durchgangsakkord oder über einem Pedal.
+  \item \textbf{Drop-2}: Senken Sie die zweithöchste Stimme um eine Oktave für ein offeneres Keyboard-/Gitarren-Voicing; prüfen Sie, dass sie nicht mit dem Bass kollidiert.
+\end{itemize}
+
+Beispiel: C--F--G--C mit Bass C--F--G--C erzeugt Quartsprünge; C--F/A--G/B--C ergibt einen schrittweisen Bass C--A--B--C, aber lassen Sie die zweite Umkehrung von F/A nicht lange stehen.
+
+\section{Umharmonisierung: drei Wege mit derselben Melodie}
+
+Umharmonisierung ist nicht „alles durch seltsame Akkorde ersetzen“; sie ändert, wie die Harmonik die Melodie interpretiert. Drei kontrollierbare Mittel:
+
+\begin{enumerate}
+  \item \textbf{Funktionale Substitution}: I kann zu vi oder iii werden; IV kann zu ii werden; V kann zu viiø7 oder einer Ersatzdominante werden. Bass und Melodie müssen noch als dieselbe Funktion lesbar sein.
+  \item \textbf{Pedalbass}: Halten Sie den Bass fest und ändern Sie die oberen Akkorde; das erzeugt „gleicher Grundton, andere Farben“; nützlich in Intros und Bridges.
+  \item \textbf{Sequentielle Umharmonisierung}: Verschieben Sie dieselbe motivische Harmonik um eine Sekunde oder Terz nach unten/oben, während die Stimmbeziehungen erhalten bleiben; nach zwei Sequenzen kehren Sie zurück, sonst wird es eine Übung.
+\end{enumerate}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}}
+\toprule
+Original & Substitution & Klang & Risiko \\
+\midrule
+I--vi--IV--V & ii--V--I--vi & jazziger, absteigender Bass & die Septime von ii7 muss aufgelöst werden \\
+I--IV--V--I & I--IV--ii--V & geschmeidiger, verzögert die Tonika & Septimkette ii--V zählen \\
+I--V--vi--IV & I--V--vi--IV (Fm entlehnen) & dunkler, Pre-Chorus-Kontrast & Fm muss zu C zurückkehren \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In Yeban: acht Takte halbieren, I--vi--IV--V, dann ii--V--I--V; den Bass jedes Takts einzeln anhören. Wenn der Bass mehr als eine Quarte springt, korrigieren Sie ihn mit Umkehrungen, bevor Sie Farbe hinzufügen.
+
+\section{Septakkorde und Stimmführung in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Joseph Kosma, „Autumn Leaves“}: verbindet kleine Septakkorde, Dominantseptakkorde, große Septakkorde und halbverminderte Akkorde um den Quintenzirkel, sodass sich die Leittöne (Terzen und Septimen) in Halb- oder Ganztonschritten bewegen.
+  \item \textbf{The Beatles, „Yesterday“ (F-Dur)}: führt den Bass über eine Zwischendominante (A7$\rightarrow$Dm) schrittweise von F$\rightarrow$E$\rightarrow$D und erzeugt in zwei Takten eine bittersüße Bewegung.
+  \item \textbf{David Tao, „Regular Friends“ (普通朋友)}: färbt den Groove mit Voicings aus großer Septime und None, um dem Mandopop-R\&B seinen glatten, unaufgeregten Glanz zu geben.
+\end{itemize}
+
+\section{Übungen}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreiben Sie die vier Töne von C-Dur V7 und sagen Sie, wohin Septime und Terz aufgelöst werden.\\
+  \emph{Antwort:} G B D F; F fällt zu E, B steigt zu C.
+  \item Warum darf die Terz von V7 in einer Innenstimme fallen, während der Leitton in einer Außenstimme normalerweise steigt?\\
+  \emph{Antwort:} Der Leitton in der Außenstimme hat den stärksten Zug; eine Innenstimme darf zur Quinte fallen, um eine Stimmkreuzung zu vermeiden, aber sie darf trotzdem nicht springen.
+  \item Schreiben Sie einen schrittweisen Bass für C--F--G--C und markieren Sie die Umkehrungen.\\
+  \emph{Beispiel:} C--F/A--G/B--C; F in erster Umkehrung, G in erster Umkehrung.
+  \item Ändern Sie I--vi--IV--V in ii--V--I--vi und benennen Sie jede Septime, die aufgelöst werden muss.\\
+  \emph{Antwort:} Die Septime von ii7 fällt zur Terz von V7; die Septime von V7 fällt dann zur Terz von I.
+  \item Harmonisieren Sie eine viertaktige C-Dur-Melodie über einem Pedal C; schreiben Sie die oberen Akkorde.\\
+  \emph{Beispiel:} Pedal C, obere Akkorde Cmaj7--Fmaj7/C--Dm7/C--G7/C.
+  \item Legen Sie in Yeban acht Takte I--vi--IV--V mit Bass C--A--F--G an und ändern Sie dann die erste Hälfte zu ii--V--I--vi; vergleichen Sie Basssprünge und Septimauflösungen.\\
+  \emph{Beispiel:} Der ursprüngliche Bass C--A--F--G hat Terz-/Quartsprünge; die Neufassung C--D--C--A ist schrittweiser, aber die Septime von ii7 muss zur Terz von V7 fallen und nicht auf der Taktlinie stehen bleiben.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.47\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}}
+\toprule
+Abschnitt & Hilfeanker in der App & Hinweis \\
+\midrule
+\endhead
+Qualitäten der Septakkorde & \texttt{music-theory-seventh-chords} & Tabelle 11-1 \\
+Regeln der Stimmführung & \texttt{music-theory-voice-leading} & Abbildung 11-1 \\
+Umkehrungen und Basslinie & \texttt{music-theory-inversions-bass} & Vorgehen \\
+Umharmonisierung: drei Wege & \texttt{music-theory-reharmonisation} & Tabelle 11-2 \\
+So gelingt es in Yeban & \texttt{music-theory-reharmonise-eight-bars} & Vorgehen \\
+Übungen & \texttt{music-theory-ch11-practice} & Antworten im Kapitel \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\addcontentsline{toc}{section}{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Wikipedia: Seventh chord}: \url{https://en.wikipedia.org/wiki/Seventh_chord}. Fasst die fünf gebräuchlichen Septakkord-Qualitäten und ihre funktionalen Symbole zusammen.
+  \item \textbf{Wikipedia: Voice leading}: \url{https://en.wikipedia.org/wiki/Voice_leading}. Erklärt glatten Stimmsatz, gemeinsame Töne und die Auflösung von Leittönen.
+\end{itemize}

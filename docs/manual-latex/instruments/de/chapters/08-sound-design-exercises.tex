@@ -1,0 +1,236 @@
+\chapter{Sound-Design-Übungen}
+\label{chap:sound-design-exercises}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Übersetzung: Ohne kleine Schritte erreicht man keine tausend Li; ohne kleine Bäche entsteht kein Fluss und kein Meer. Anmerkung: Sound Design wächst aus wiederholten kleinen Übungen — einen Parameter ändern, einmal hören.}
+
+Dieses Kapitel verwandelt die neun Parameter der beiden vorigen Kapitel in drei Übungen mit emotionalen Szenen: ein Pad, ein Lead und einen Bass. Jede Szene fragt zuerst „Wer hört zu, wie nah ist er, droht Gefahr?“, übersetzt dieses Urteil dann in die neun Parameter; jede Übung startet beim Standard-Synthesizer und ändert nur die neun Parameter, berührt kein EQ, Reverb oder Kompression und setzt kein ADSR, LFO, Filter-Envelope, Glide oder Sub-Oszillator voraus. Emotion ist kein nachträglich hinzugefügter Effekt; sie ist eine Entscheidung darüber, wo der Klang stehen soll.
+
+Jede der drei Übungen hat eine Hörkoordinate: Der Juno-Chorus lehrt das Pad, „dünn, aber breit“ zu sein, der Minimoog-Leiterfilter lehrt den Lead, „sparsam, aber schwer“ zu sein, und der lange TR-808-Ausklang lehrt den Bass, „tief, nicht explosiv“ zu sein. Sie sind nicht dazu da, Hardware nachzubauen; sie geben den Parametern eine auditive Referenz. Wenn du zwischen 1600 Hz und 2200 Hz schwankst, frage zuerst, wie weit dieser Raum sein muss, und drehe dann den Regler. Die Hüllkurve ist immer das feste 5-ms-Attack, 80-ms-Decay, Sustain 0.7 und 50-ms-Release. Ein „Pad“ ist hier ein Klang und ein Akkord, kein langsames Einblenden.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  engine/.style={draw, rounded corners=2pt, minimum width=52mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}
+]
+  \node[engine] (eng) {ein Poly-Synth\\neun Parameter + festes ADSR};
+  \node[recipe, above left=7mm and 18mm of eng] (pad) {Übung 1 Pad\\vocal + hollow};
+  \node[recipe, above=7mm of eng] (lead) {Übung 2 Lead\\hollow + glass};
+  \node[recipe, above right=7mm and 18mm of eng] (bass) {Übung 3 Bass\\hollow + organ};
+  \draw[arrow] (eng) -- (pad);
+  \draw[arrow] (eng) -- (lead);
+  \draw[arrow] (eng) -- (bass);
+\end{tikzpicture}
+\end{center}
+
+\section{Vor dem Start: neun Parameter und eine feste Hüllkurve}
+
+Die neun Parameter fallen in drei Gruppen: Filter \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive}; Oszillator-Wavetables \texttt{osc1\_wave}, \texttt{osc2\_wave}; und Zweigpegel/Detune \texttt{osc1\_level}, \texttt{osc1\_detune\_cents}, \texttt{osc2\_level}, \texttt{osc2\_detune\_cents}. Die Wavetable-Indizes sind fest: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.32\linewidth}p{0.20\linewidth}p{0.18\linewidth}@{}}
+\hline
+Parameter & Rolle & Bereich & Standard (nicht geschrieben) \\
+\hline
+\texttt{cutoff\_hz} & Ecke des vierpoligen Leiter-Tiefpasses & 20 Hz--0,45×Abtastrate & Filter gebypasst \\
+\texttt{resonance} & Resonanz um die Ecke & 0--1 & 0 \\
+\texttt{drive} & Vorfilter-Drive/Sättigung & 0--1 & 0 \\
+\texttt{osc1\_wave} & Wavetable des ersten Zweigs & 0--4 & 0 (hollow) \\
+\texttt{osc2\_wave} & Wavetable des zweiten Zweigs & 0--4 & 0 (hollow) \\
+\texttt{osc1\_level} & Pegel des ersten Zweigs & 0--1 & 1,0 \\
+\texttt{osc1\_detune\_cents} & Detune des ersten Zweigs & ±4800 Cent & 0 \\
+\texttt{osc2\_level} & Pegel des zweiten Zweigs & 0--1 & 0 (aus) \\
+\texttt{osc2\_detune\_cents} & Detune des zweiten Zweigs & ±4800 Cent & 0 \\
+\hline
+\end{tabular}
+\caption{Die Übungen nutzen nur diese neun Parameter; es gibt kein ADSR, LFO, Filter-Envelope, Glide oder Sub-Oszillator}
+\label{tab:exercise-params}
+\end{table}
+
+Jede Spur hat höchstens 16 klingende Stimmen. Ein Akkord aus vier Noten lässt sich höchstens viermal schichten; mehr als 16 Stimmen lösen Voice Stealing aus, kein automatisches Verdicken. Ein Zweigpegel von 0 umgeht diesen Zweig bitgenau; ein nicht geschriebenes \texttt{osc2\_level} ist 0, und ein geschriebenes 0 ist ebenfalls aus.
+
+\subsection{Wie die Parameter geschrieben werden}
+
+Dies sind Parameterrezepte, kein Tutorium für neun Regler. Die aktuelle UI zeigt nur einige Schnellanzeigen; schreibe die neun Parameter über den Geräteparameter-Pfad (Projektdaten oder MCP \texttt{setParam} mit \texttt{lane} auf \texttt{DeviceParam} und Adressierung über den Namen). Ist ein Regler nicht in der UI, nimm nicht an, er sei woanders versteckt; er kann ganz ohne UI sein. Parameternamen sind groß-/kleinschreibungsunabhängig, Wavetable-Indizes runden auf die nächste ganze Zahl, und Cutoff wird vom Gerät auf 20 Hz--0,45×Abtastrate geklemmt.
+
+\section{Übung 1: Der Raum um 4 Uhr morgens (Pad)}
+
+\begin{exercise}
+Ziel: Für „4 Uhr morgens, ein Raum, draußen nur Regen“ ein breites Bett bauen, das den Lead trägt, ohne um die Mitten zu kämpfen. Diese Szene braucht keine Helligkeit; sie braucht die Dicke von „jemand ist noch im Raum“. Beginne mit einer neuen MIDI-Synth-Spur und dem Standard-Synth; füge noch kein EQ oder Reverb hinzu.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.10\linewidth}p{0.58\linewidth}@{}}
+\hline
+Parameter & Wert & Grund \\
+\hline
+\texttt{osc1\_wave} & 2 (vocal) & Hauptfarbe mit vokalartigem Körper \\
+\texttt{osc1\_level} & 0,82 & Hauptzweig, nicht ganz voll \\
+\texttt{osc1\_detune\_cents} & $-9$ & Versatz gegen den zweiten Zweig \\
+\texttt{osc2\_wave} & 0 (hollow) & fügt Körper hinzu, ohne mit dem Vokal zu konkurrieren \\
+\texttt{osc2\_level} & 0,58 & zweiter Zweig bei etwa siebzig Prozent \\
+\texttt{osc2\_detune\_cents} & $+9$ & entgegengesetzter Versatz zum ersten \\
+\texttt{cutoff\_hz} & 1600 & entfernt Zischlaute und Luft, behält tiefe Mitten \\
+\texttt{resonance} & 0,22 & leichte Betonung an der Ecke \\
+\texttt{drive} & 0,00 & zuerst sauber halten \\
+\hline
+\end{tabular}
+\caption{Pad-Rezept}
+\label{tab:pad-recipe}
+\end{table}
+
+Schritte:
+
+\begin{enumerate}
+  \item Eine MIDI-Synth-Spur namens „Pad“ anlegen und die neun Werte oben schreiben; zuerst einen einzelnen C3 spielen.
+  \item Einen engen Drei- oder Vier-Noten-Akkord (zum Beispiel C3--E3--G3) zwei Takte spielen; höre, ob die Zweige verschmelzen. Klingen sie wie zwei getrennte Flöten, senke \texttt{osc2\_level} auf 0,50 oder verenge beide Detunes auf $\pm6$.
+  \item \texttt{cutoff\_hz} von 1600 auf 2200 und zurück auf 1200 fahren, jeweils eine Änderung; notiere die Grenzen „Luft öffnet sich“ und „dumpf“. Ein Pad sitzt meist um 1400--2000.
+  \item \texttt{osc2\_level} von 0,58 auf 0,70 und dann auf 0,45 senken; höre den Tausch zwischen Dicke und Klarheit. Über 0,70 beginnt der Mittenbereich zu verschmieren; nicht weiter erhöhen.
+  \item Zum Schluss vier Akkorde aus je vier Noten spielen; bestätige, dass du innerhalb von 16 Stimmen bleibst. Wenn nicht, verkleinere den Akkord, statt Spuren hinzuzufügen.
+\end{enumerate}
+
+Grenzen: Das feste 5-ms-Attack kann kein langsames Einblenden erzeugen. Damit das Pad „allmählich hereinkommt“, starte seine Noten später im Arrangement oder nutze später Volume-Automation. Vocal ist ein Synthese-Wavetable, kein gesampelter Chor; es gibt keine Text-, Vokal- oder Formantregler.
+
+\screenshot{synth-pad-recipe}{Neun-Parameter-Rezept für die Pad-Übung}
+\end{exercise}
+
+\noindent\textbf{Emotionscheck.} Zehn Sekunden mit geschlossenen Augen hören und fragen: „Ist dieser Raum leer, oder ist jemand nebenan?“ Lautet die Antwort „leer“, \texttt{osc2\_level} etwas senken; nicht die Lautstärke hochdrehen.
+
+\section{Übung 2: Ein Monolog in einem regnerischen Telefonat (Lead)}
+
+Ziel: Für „einen Satz, in ein Telefon an einem regnerischen Abend gesprochen“ einen monophonen Lead bauen, der durch das Pad schneidet, mit glasiger Kante, aber ohne zur Glocke zu werden. Diese Szene soll nah wirken, nicht hell genug, um zu schmerzen. Beginne mit einer weiteren MIDI-Synth-Spur und dem Standard-Synth.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.10\linewidth}p{0.58\linewidth}@{}}
+\hline
+Parameter & Wert & Grund \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & stabiler Hauptkörper \\
+\texttt{osc1\_level} & 0,88 & nahezu voller Pegel \\
+\texttt{osc1\_detune\_cents} & $-3$ & leichter Versatz \\
+\texttt{osc2\_wave} & 4 (glass) & nur Kante, nicht der Körper \\
+\texttt{osc2\_level} & 0,32 & etwa ein Drittel des Hauptzweigs \\
+\texttt{osc2\_detune\_cents} & $+7$ & schiebt den Glas-Zweig nach rechts \\
+\texttt{cutoff\_hz} & 3000 & behält Artikulation und Helligkeit \\
+\texttt{resonance} & 0,18 & eine kleine Betonung \\
+\texttt{drive} & 0,10 & fügt Harmonische hinzu, ohne Dynamik zu quetschen \\
+\hline
+\end{tabular}
+\caption{Lead-Rezept}
+\label{tab:lead-recipe}
+\end{table}
+
+Schritte:
+
+\begin{enumerate}
+  \item Eine „Lead“-Spur anlegen, die Tabelle oben schreiben und eine einstimmige Linie in C4--C6 spielen; keine Akkorde schichten.
+  \item \texttt{osc2\_level} von 0,32 auf 0,20 und dann auf 0,45 heben; 0,20 ist näher an reinem Hollow, 0,45 beginnt wie eine Glasglocke zu klingen. Ein Lead sitzt meist bei 0,28--0,38.
+  \item \texttt{drive} von 0,10 auf 0,20 und zurück auf 0; höre auf hinzugefügte Harmonische ohne großen Gesamtpegelsprung. Klingt es bereits stechend, senke \texttt{cutoff\_hz}, bevor du mehr Drive gibst.
+  \item \texttt{cutoff\_hz} von 3000 auf 2000 und dann auf 4200 heben; notiere das dunkle und das helle Ende. Ein Lead trennt sich vom Pad am leichtesten um 2600--3400.
+  \item Mit dem Pad spielen: Ist der Lead begraben, zuerst den Pad-Fader senken oder \texttt{osc1\_level} des Leads bei 0,88 halten; nicht lösen, indem du den Lead-Cutoff auf 6000 treibst.
+\end{enumerate}
+
+Grenzen: Es gibt kein Glide/Portamento und kein einstellbares ADSR; Legato gleitet nicht in die nächste Note. Für Tonhöhenglissando schreibe eine Pitch-Kurve in MIDI (ein späteres Kapitel), keinen Regler an diesem Synth.
+
+\screenshot{synth-lead-recipe}{Neun-Parameter-Rezept für die Lead-Übung}
+
+\noindent\textbf{Emotionscheck.} Lead und Pad zusammen spielen, zehn Sekunden mit geschlossenen Augen hören; hörst du „hell“ vor „Person“, senke \texttt{cutoff\_hz} um 200--400 Hz. Mach aus einem Monolog mit dem Fader keinen Rundfunk.
+
+\section{Übung 3: Nachdem die Drum Machine im Keller verstummt ist (Bass)}
+
+Ziel: Für „die Drum Machine ist im Keller gerade stehen geblieben und die Luft zittert noch“ ein solides Low-End bauen, das auch auf kleinen Lautsprechern spricht, ohne Sub-Oszillator. Diese Szene soll tief wirken, nicht explosiv. Beginne mit einer dritten MIDI-Synth-Spur und dem Standard-Synth.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.10\linewidth}p{0.58\linewidth}@{}}
+\hline
+Parameter & Wert & Grund \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & Tieftonkörper \\
+\texttt{osc1\_level} & 0,95 & nahezu voll \\
+\texttt{osc1\_detune\_cents} & $0$ & das Low-End nicht auseinanderziehen \\
+\texttt{osc2\_wave} & 1 (organ) & fügt tiefe Mitten-Substanz hinzu \\
+\texttt{osc2\_level} & 0,30 & kleine Menge, nie über dem Grundton \\
+\texttt{osc2\_detune\_cents} & $-5$ & leichte Dicke \\
+\texttt{cutoff\_hz} & 360 & entfernt obere Harmonische \\
+\texttt{resonance} & 0,40 & betont den Grundtonbereich \\
+\texttt{drive} & 0,28 & Sättigung, kein Distortion-Pedal \\
+\hline
+\end{tabular}
+\caption{Bass-Rezept}
+\label{tab:bass-recipe}
+\end{table}
+
+Schritte:
+
+\begin{enumerate}
+  \item Eine „Bass“-Spur anlegen, die Tabelle oben schreiben und einzelne Noten in C1--C3 spielen, eine nach der anderen.
+  \item \texttt{cutoff\_hz} von 360 auf 500 und dann auf 250 senken; 500 fügt tiefe Mitten hinzu und spricht besser auf kleinen Lautsprechern, 250 ist reinerer Sub, kann aber zum Rumoren werden. Der übliche Bereich ist 300--450.
+  \item \texttt{resonance} von 0,40 auf 0,55 und dann auf 0,25 senken; Resonanz betont die Ecke und wird bei höheren Noten deutlicher. Nicht als Lautstärkeregler benutzen.
+  \item \texttt{drive} von 0,28 auf 0,40 und zurück auf 0,15; höre auf Harmonische und die Straffheit des Low-Ends. Wird es matschig, zuerst \texttt{osc2\_level} senken, nicht mehr Drive.
+  \item Mit Pad und Lead spielen: Der Bass besitzt das Low-End; seinen Fader nicht so laut wie den Lead treiben. Hör auf deine Ohren; dieses Kapitel nennt keinen festen dB-Wert.
+\end{enumerate}
+
+Grenzen: Es gibt keinen Sub-Oszillator, keinen Oktavschalter, kein Glide und keine getrennte Hüllkurve; das Low-End kommt aus dem 360-Hz-Tiefpass und den beiden Zweigpegeln. Für komplexeren Bass nutze MIDI-Arrangement und spätere Effekte; ein Rezept deckt nicht jeden Bass ab.
+
+\screenshot{synth-bass-recipe}{Neun-Parameter-Rezept für die Bass-Übung}
+
+\noindent\textbf{Emotionscheck.} Lead und Pad stumm schalten, nur den Bass zehn Sekunden stehen lassen; fühlt er sich wie „eine Maschine unter dem Boden“ an, zuerst \texttt{drive} senken, dann \texttt{osc2\_level} erwägen. Diese Szene will „die Luft zittert noch“, nicht „die Wand zittert“.
+
+\section{Drei-Spur-Audition und Prüfungen}
+
+Setze die drei Szenen in einen Acht-Takt-Abschnitt: Das Pad spielt lange Akkorde, der Lead eine Zwei-Takt-Phrase, der Bass die Grundtöne. Frage zuerst, ob die drei Szenen sich gegenseitig den Scheinwerfer stehlen, und prüfe dann in dieser Reihenfolge:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.56\linewidth}@{}}
+\hline
+Symptom & Zuerst ändern \\
+\hline
+Lead unter dem Pad begraben & zuerst den Pad-Fader senken; dann \texttt{osc2\_level} oder \texttt{cutoff\_hz} des Pads senken \\
+Low-End matschig & \texttt{osc2\_level} oder \texttt{drive} des Basses senken; den Bass-Cutoff nicht auf 800 heben \\
+Pad klingt wie zwei Flöten & beide Detunes verengen oder den zweiten Zweig senken; keinen dritten Zweig hinzufügen (es gibt keinen) \\
+Lead zu stechend & \texttt{cutoff\_hz} oder \texttt{drive} senken; kein EQ suchen, das in diesem Kapitel nicht vorkommt \\
+Akkorde verschlucken Noten & prüfen, ob gleichzeitige Stimmen 16 überschreiten; Akkordgröße reduzieren \\
+\hline
+\end{tabular}
+\caption{Fehlerbehebungsreihenfolge für die Drei-Spur-Audition}
+\label{tab:exercise-troubleshooting}
+\end{table}
+
+Dieses Kapitel behandelt kein EQ, Reverb, Kompression, Pan oder Busse; die gehören zum Mixing-Handbuch. „Pad“, „Lead“ und „Bass“ sind auch keine drei verschiedenen Synthesizer: Es sind drei Parametersätze auf demselben Poly-Synth, die nur Wavetables, Pegel, Detune und Filterung ändern.
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Neun Parameter vor den Übungen & \texttt{exercise-common-base} \\
+Pad-Übung & \texttt{exercise-pad} \\
+Lead-Übung & \texttt{exercise-lead} \\
+Bass-Übung & \texttt{exercise-bass} \\
+Drei-Spur-Audition und Prüfungen & \texttt{exercise-three-tracks} \\
+Fehlerbehebungsreihenfolge & \texttt{exercise-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Hilfe-Themenzuordnung für Kapitel 8}
+\label{tab:exercise-help-map}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton-Blog: Finde mitmachbare Sound-Design-Übungen und setze die Methode „ein Parameter nach dem anderen“ fort.
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques: Fülle das Hörurteil hinter Hüllkurven, Filtern und Dynamik in realer Produktion auf.
+\end{itemize}

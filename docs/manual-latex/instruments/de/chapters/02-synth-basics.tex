@@ -1,0 +1,216 @@
+\chapter{Grundlagen des Synthesizers}
+\label{chap:synth-basics}
+
+\classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Übersetzung: Weder zu schnell noch zu langsam — die Hand findet es, und der Geist folgt. Hinweis: Synth-Parameter haben keinen einzigen richtigen Wert; balancieren Sie das Gehörte mit dem Gefühlten.}
+
+Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, seine
+neun projizierbaren Parameter und die exakten Werte der sechs Werkspresets. Die
+Parameternamen, Bereiche und Standardwerte stammen aus dem
+Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer
+Rundung wiedergegeben.
+
+\section{Signalfluss}
+
+Der eingebaute Synthesizer verwendet pro Spur einen Stimmenpool fester Größe mit
+höchstens 16 klingenden Stimmen. Jede Stimme hat zwei Oszillatorzweige, ein
+vierpoliges Ladder-Tiefpassfilter und eine Amplitudenhüllkurve. Beide Zweige
+greifen auf dieselben fünf Wavetables zu: \texttt{hollow}, \texttt{organ},
+\texttt{vocal}, \texttt{metallic} und \texttt{glass}. Jeder Zweig hat seinen
+eigenen Pegel und seine eigene Verstimmung; die Zweige werden vor dem Tiefpass
+und der Hüllkurve gemischt.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=9mm and 11mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=6mm, inner sep=0pt, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (osc1) {OSC 1\\Wavetable + Pegel + Verstimmung};
+  \node[box, below=of osc1] (osc2) {OSC 2\\Wavetable + Pegel + Verstimmung};
+  \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
+  \node[box, right=of mix] (filter) {Vierpoliges\\Ladder-Tiefpass};
+  \node[box, right=of filter] (env) {Amplitudenhüllkurve\\festes ADSR};
+  \node[box, right=of env] (out) {Insert-Kette\\und Bus};
+
+  \draw[arrow] (osc1) -- (mix);
+  \draw[arrow] (osc2) -- (mix);
+  \draw[arrow] (mix) -- (filter);
+  \draw[arrow] (filter) -- (env);
+  \draw[arrow] (env) -- (out);
+\end{tikzpicture}}
+\end{center}
+
+Das Filter ist ein vierpoliges Ladder-Tiefpass. Das Gerät begrenzt die
+Grenzfrequenz auf 20 Hz bis 0,45-mal die Abtastrate; Resonanz und Drive sind
+Reglerwerte von 0 bis 1. Bei Drive 0 wird die Verzerrungsstufe bitgenau
+umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
+verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die
+Obertöne ändert und nicht die Gesamtlautstärke.
+
+Die Amplitudenhüllkurve ist ein festes ADSR: Attack 5 ms, Decay 80 ms, Sustain
+0,7 und Release 50 ms. Die aktuelle Oberfläche bietet keine einstellbaren
+ADSR-Regler und weder LFO noch Modulationsmatrix oder getrennte Regler für
+Hüllkurvenphasen. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.
+Wenn diese später verdrahtet werden, suchen Sie zuerst die entsprechende
+Parameterprojektion im Code und erweitern Sie dann dieses Kapitel.
+
+\section{Die neun projizierbaren Parameter}
+
+Der eingebaute Synthesizer liest Parameternamen der Gerätekette ohne
+Unterscheidung der Groß- und Kleinschreibung. Die Tabelle listet die neun
+Parameter, ihre gültigen Bereiche und Standardwerte. „Nicht vorhanden“ und „als
+0 geschrieben“ sind verschieden: ein fehlendes \texttt{osc2\_level} bedeutet,
+dass der zweite Zweig aus ist, und ein ausdrückliches 0 bedeutet ebenfalls aus;
+ein fehlendes \texttt{cutoff\_hz} umgeht das gesamte Filter, während ein
+ausdrückliches 0 vom Gerät auf 20 Hz begrenzt wird.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}%
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Bedeutung & Gültiger Bereich & Standardwert (fehlt) \\
+\hline
+\texttt{cutoff\_hz} (Alias \texttt{cutoff}) & Tiefpass-Grenzfrequenz & 20 Hz--0,45×Abtastrate & Filter umgangen \\
+\texttt{resonance} (Alias \texttt{res}) & Tiefpass-Resonanz & 0--1 & 0.0 \\
+\texttt{drive} & Filter-Drive/Verzerrung & 0--1 & 0.0 \\
+\texttt{osc1\_wave} & Wavetable des ersten Zweigs & 0--4 (gerundet) & 0 (hollow) \\
+\texttt{osc2\_wave} & Wavetable des zweiten Zweigs & 0--4 (gerundet) & 0 (hollow) \\
+\texttt{osc1\_level} & Pegel des ersten Zweigs & 0--1 & 1.0 (voll) \\
+\texttt{osc1\_detune\_cents} & Verstimmung des ersten Zweigs & ±4800 Cent & 0.0 \\
+\texttt{osc2\_level} & Pegel des zweiten Zweigs & 0--1 & 0.0 (aus) \\
+\texttt{osc2\_detune\_cents} & Verstimmung des zweiten Zweigs & ±4800 Cent & 0.0 \\
+\hline
+\end{tabular}
+\caption{Die neun Parameter des eingebauten Poly-Synthesizers}
+\label{tab:synth-params}
+\end{table}
+
+\screenshot{synth-device-params}{Die neun Synth-Parameter und die Anzeige der Gerätekarte}
+
+Die Zuordnung der Wavetable-Indizes ist fest: 0 = \texttt{hollow}, 1 =
+\texttt{organ}, 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}.
+Nicht endliche oder negative Werte werden als 0 behandelt; ganze Zahlen über 4
+werden vom Gerät auf die letzte Tabelle begrenzt und nicht in Stille verwandelt.
+Wenn ein Zweigpegel 0 ist, führt dieser Zweig überhaupt keine Samples aus; das ist
+eine bitgenaue Umgehung, keine Multiplikation mit null.
+
+\section{Parameterwerte der sechs Werkspresets}
+
+Die beiden folgenden Tabellen geben alle neun Parameter für jedes Preset an. Es
+gibt keine Spalte „Hüllkurve“ oder „LFO“, weil die aktuellen Presets solche
+Parameter nicht enthalten.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{Filterparameter der Werkspresets}
+\label{tab:preset-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{Oszillatorparameter der Werkspresets; Verstimmung in Cent}
+\label{tab:preset-osc}
+\end{table}
+
+Die Tabellen \ref{tab:preset-filter} und \ref{tab:preset-osc} geben jedem Preset
+seinen Charakter unmittelbar: Hollow Lead ist ein Hollow-Zweig mit 90\,\%-Pegel
+plus ein leiser zweiter Zweig derselben Tabelle, geeignet für ein weiches Lead;
+Warm Organ öffnet beide Orgelzweige und nutzt die Verstimmung für orgelartige
+Dichte; Choir Pad verwendet Vocal als Hauptzweig und Hollow als Hilfszweig, und
+sein Pad-Charakter entsteht aus der Vocal-Tabelle zusammen mit einer niedrigeren
+Grenzfrequenz; FM Bell und Glass Pluck nutzen beide Metallic-/Glass-Tabellen bei
+hoher Grenzfrequenz, ersteres heller und letzteres kürzer; Sub Bass drückt die
+Grenzfrequenz auf 420 Hz und behält nur das untere Ende.
+
+\subsection{Drei Meilenstein-Synthesizer: drei Charaktere der subtraktiven Synthese}
+
+Eine Parametertabelle sagt Ihnen, was vorhanden ist; sie sagt nicht, warum man so
+spielt. Drei Instrumente aus der Geschichte der subtraktiven Synthese entsprechen
+den drei Bewegungen dieses Kapitels: Der Minimoog macht aus „weniger“ Gewicht,
+der Juno macht aus „dünn“ Breite, und der TB-303 macht aus „einer Linie“ Groove.
+
+\textbf{Der Minimoog (1970)} packte den raumgroßen modularen Moog in ein
+tragbares Instrument: drei Oszillatoren, ein Ladder-Tiefpass und keine
+abrufbaren Presets. Seine Lehre lautet nicht „mehr Parameter sind besser“,
+sondern „jeder Zweig braucht eine Aufgabe“. Dieses Kapitel hat nur zwei Zweige,
+und genau das ist die Übung: Lassen Sie \texttt{osc1} die Linie etablieren, und
+nutzen Sie dann Pegel und Verstimmung von \texttt{osc2} für Dichte; die dritte
+Schicht überlassen Sie dem Arrangement, statt sie in einen Patch zu zwingen.
+Yebans Sub Bass mit 420 Hz Tiefpass und einem Orgelzweig ist eine andere Art,
+„weniger“ zu schreiben.
+
+\textbf{Der Juno-60/Juno-106 (1982/1984)} nutzte DCOs und Chorus, um aus „dünn“
+„breit“ zu machen. Sein Chorus fügt keinen echten dritten Oszillator hinzu; er
+moduliert Zeit und Stereoplatzierung. Dieses Kapitel hat keinen Chorus-Effekt,
+also können Sie nur eine kleine Verstimmung zwischen zwei Zweigen derselben
+Tabelle nutzen, etwa $\pm5$ bis $\pm9$ Cent, und den Rest der Breite späteren
+Effekten überlassen. Behaupten Sie nicht, das sei gleich dem Juno-Chorus; es ist
+eine Annäherung mit den verfügbaren Parametern, keine Nachbildung.
+
+\textbf{Der TB-303 (1981)} wurde als Bassinstrument mit einem Oszillator plus
+Filter für Bassisten entworfen, doch die Tanzfläche machte daraus ein Acid-Lead.
+Er erinnert uns daran, dass Resonanz und Grenzfrequenz keine Dekoration sind: Sie
+verändern Tonhöhenwahrnehmung und Groove. Schieben Sie \texttt{resonance} von 0.2
+auf 0.5, werden die Obertöne um die Grenzfrequenz betont, und der melodische
+Schwerpunkt verschiebt sich; das ist keine Lautstärke, und \texttt{drive} sollte
+nicht zum Ausgleich dienen. Yeban hat keine 303-Glide- oder Accent-Regler; was
+Sie üben können, ist das Urteil „eine Linie plus ein Filter“.
+
+Die gemeinsame Lehre: Machen Sie zuerst eine Linie klar, dann fügen Sie die
+zweite hinzu; hören Sie auf Phase und Verstimmung, bevor Sie über Dichte sprechen.
+Parameter sind Hände; Hören ist das Ohr. Lassen Sie keinen Preset-Namen für sich
+hören.
+
+\section{Hilfethemen-Zuordnung für dieses Kapitel}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Signalfluss & \texttt{synth-signal-chain} \\
+Neun projizierbare Parameter & \texttt{synth-parameters} \\
+Parameterwerte der sechs Werkspresets & \texttt{synth-factory-presets} \\
+\hline
+\end{tabular}
+\caption{Hilfethemen-Zuordnung für Kapitel 2}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{sloppypar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques: Oszillatoren, Filter und Hüllkurven anhand von Praxis-Tutorials und echten Hörbeispielen vergleichen.
+\item \url{https://www.ableton.com/en/blog/} — Ableton-Blog: Synth-Patch-Analysen und Produzenten-Workflows lesen und das musikalische Urteil hinter den Parametern ergänzen.
+\end{itemize}
+\end{sloppypar}

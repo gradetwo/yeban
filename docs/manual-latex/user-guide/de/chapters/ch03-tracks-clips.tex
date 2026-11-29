@@ -1,0 +1,134 @@
+% Yeban-Benutzerhandbuch — Kapitel 3: Spuren und Clips (deutsch)
+% Einzellieferung Kapitel für Kapitel im Rahmen von T-DOC-001, geschrieben vor der Aufgabe CH03.
+% Quellen: Menüs in app.slint und Clip-Zieh-Callbacks, cli.rs SHORTCUTS, docs/manual/01-overview.md.
+
+\chapter{Spuren und Clips}
+\label{ch:tracks-clips}
+
+\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{„Dinge sammeln sich nach ihrer Art; Wesen teilen sich nach ihrer Gruppe." Spuren und Clips finden ihren Platz nach ihrer Art; klare Gruppierung macht das Bearbeiten geordnet.}
+
+
+
+
+
+Der Arrangierbereich ist Yebans Hauptarbeitsbereich: Spuren als Zeilen, Clips rechts
+davon auf der Zeitleiste angeordnet. Dieses Kapitel behandelt das Erstellen von Spuren,
+das Platzieren von Clips und wie man ein Stück Material in das Arrangement verwandelt,
+das man möchte.
+
+\section{Spurtypen und der Spur-Header}
+
+\subsection{Drei Spurtypen}
+
+Das Spurmenü bietet drei Erstellungseinträge:
+
+\begin{itemize}
+  \item \textbf{Neue MIDI-Synth-Spur (Cmd/Ctrl+N)}: klingt über einen eingebauten Synthesizer oder ein Plug-in-Instrument und enthält MIDI-Clips.
+  \item \textbf{Neue Audiospur}: enthält aufgenommene oder importierte Audioclips.
+  \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
+\end{itemize}
+
+Der Eintrag „Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
+
+\subsection{Der Spur-Header}
+
+Die linke Seite jeder Spur ist der Header: Name, Stumm-/Solo-Schalter, Lautstärke und
+die Spurmenü-Schaltfläche ganz vorne (die die Operationen dieser Spur sammelt). Stumm
+schaltet die Spur stumm; Solo hört nur sie; beides lässt sich auch im Mischpult bedienen
+(Kapitel 7).
+
+\screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
+
+\section{Clips erstellen, verschieben, kopieren und teilen}
+
+\subsection{Einen Clip erstellen}
+
+Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt
+hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel 4),
+Audiomaterial auf einer Audiospur. Ein leerer MIDI-Clip ist standardmäßig vier Takte lang,
+seine Tick-Länge leitet sich aus der Taktart des Projekts ab; ist die Taktart ungültig,
+meldet die Anwendung ``invalid time signature, cannot compute clip length'' statt eine
+Länge zu erfinden.
+
+\subsection{Verschieben, Größe ändern und Ausschneiden/Kopieren/Einfügen}
+
+\begin{itemize}
+  \item \textbf{Verschieben}: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu ändern.
+  \item \textbf{Kopieren / Einfügen / Ausschneiden}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü.
+  \item \textbf{Teilen}: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.
+\end{itemize}
+
+Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen
+abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Create};
+  \node[box, right=of a] (b) {Place / resize};
+  \node[box, right=of b] (c) {Copy to loop};
+  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of d] (e) {Write notes in roll};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Gängiger Clip-Ablauf: Erstellen $\to$ Platzieren $\to$ Kopieren $\to$ Teilen $\to$ Noten schreiben}
+\label{fig:ch03-clip-flow}
+\end{figure}
+
+\section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
+
+Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder
+das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
+benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
+Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
+Rückgängig stellt sie wieder her.
+
+Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
+Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
+berührt keine nicht ausgewählten Clips.
+
+\screenshot{ch03-multi-select}{Drei Clips im Arrangierbereich ausgewählt, mit einer Gruppenziehvorschau}
+
+\section{Clip-Parameter und die Clip-Launch-Matrix}
+
+Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare
+Parameter im Inspektor-/Clip-Parameterbereich. Drücken Sie Tab, um die \textbf{Clip-Launch-Matrix}
+(Session-Ansicht) zu öffnen: Die Oberfläche wird zu einem Raster aus Clips; klicken Sie
+auf eine Zelle, um diesen Clip zu starten — geeignet für Live-Starts und improvisierte
+Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangieransicht zurück.
+
+\screenshot{ch03-clip-matrix}{Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade}
+
+\section{Spurübergreifendes Ziehen und Spurwechsel}
+
+In der aktuellen Version ändert das Ziehen eines Clips nur seine horizontale Position
+innerhalb derselben Spur. Das Verschieben eines Clips von einer Spur auf eine andere ist
+noch in der Entwicklung (Arbeitsposten T-FIX-209). Behandeln Sie ``auf eine andere Spur
+ziehen'' also nicht als verfügbar: Um Material auf eine andere Spur zu legen, kopieren
+Sie es auf die Zielspur und fügen Sie es dort ein, und löschen Sie das Original, bis die
+Funktion offiziell landet. Yeban tarnt eine nicht implementierte Operation nicht als Erfolg.
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen-Anker in der Anwendung}
+\label{tab:ch03-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Spurtypen / Spur-Header & \texttt{tracks-types-header} \\
+Clips erstellen & \texttt{clips-create} \\
+Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen & \texttt{clips-move-resize} \\
+Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
+Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
+Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, welche spurübergreifenden Operationen noch nicht verfügbar sind.
+
+\paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn in einen zweitaktigen Loop und teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.

@@ -1,0 +1,217 @@
+\chapter{Klang und Tonhöhe}
+
+\classquote{凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Klang wird nicht aus dem Nichts erfunden: Die Welt berührt das Herz, und das Herz antwortet. Die Tonhöhe ist nur die hörbarste Seite dieser Antwort; Frequenz, Dauer, Lautstärke und Timbre bilden zusammen die Note, die du hörst.}
+
+\label{sec:sound-and-pitch}
+
+\section*{Was du nach diesem Kapitel kannst}
+\begin{itemize}
+  \item Einen Notennamen (C4, A4, F\sharpsym3) auf einer Klaviertastatur und in Yebans Tonhöhenzeilen der Piano-Rolle finden.
+  \item Notennamen, Frequenzen und MIDI-Nummern mit der Frequenzformel umrechnen; die Bezugspunkte A4 = 440 Hz, mittleres C = C4 und MIDI 60 = C4 kennen.
+  \item Erklären, was eine Oktave, ein Halbton und die zwölfstufige gleichstufige Stimmung jeweils lösen, ohne Notennamen, Solfège und Ziffernnotation zu verwechseln.
+\end{itemize}
+
+\section{Vier Dimensionen eines Klangs}
+
+Was wir als „eine Note“ hören, hat mindestens vier unabhängige Dimensionen. Die Theorie regiert vor allem die ersten beiden; Aufnahme und Mischung vor allem die letzten beiden.
+
+\begin{description}[leftmargin=2.2em,style=nextline]
+  \item[Tonhöhe] Wie hoch oder tief ein Klang erscheint; bestimmt durch seine Grundfrequenz. Höhere Frequenz bedeutet höhere Tonhöhe. Die Einheit ist Hertz (Hz), Schwingungen pro Sekunde.
+  \item[Dauer] Wie lange eine Note dauert. Sie wird durch Anfang und Ende der Note bestimmt und ist der Rohstoff von Rhythmus und Metrum.
+  \item[Lautstärke] Wie laut ein Klang erscheint; hängt mit Amplitude, Spektralverteilung und Abhöre zusammen. In Yeban entspricht das Lautstärke, Velocity und Fadern.
+  \item[Timbre] Warum ein Klavier und eine Violine bei gleicher Tonhöhe und Lautstärke unterschiedlich klingen: unterschiedliche Harmonischenverhältnisse und Hüllkurven.
+\end{description}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[->] (0,0) -- (5.4,0) node[right] {\small Zeit / ms};
+  \draw[->] (0,-1.35) -- (0,1.45) node[above] {\small Amplitude};
+  \draw[thick,blue!65!black] plot[smooth,tension=1] coordinates {(0,0)(0.284,0.9)(0.568,0)(0.852,-0.9)(1.136,0)(1.42,0.9)(1.704,0)(1.988,-0.9)(2.272,0)};
+  \draw[thick,red!65!black,dashed] plot[smooth,tension=1] coordinates {(0,0)(0.568,0.9)(1.136,0)(1.704,-0.9)(2.272,0)(2.84,0.9)(3.408,0)(3.976,-0.9)(4.544,0)};
+  \node[blue!65!black,anchor=west] at (2.35,1.18) {\scriptsize 440 Hz (A4)};
+  \node[red!65!black,anchor=west] at (4.58,-0.95) {\scriptsize 220 Hz (A3)};
+  \draw[decorate,decoration={brace,amplitude=4pt},yshift=-2pt] (0,-1.35) -- (2.272,-1.35)
+    node[midway,below=4pt] {\scriptsize eine Periode = 2,27 ms};
+\end{tikzpicture}
+
+\small Abbildung 1-1. Halbiert man die Frequenz, verdoppelt sich die Periode; 220 Hz und 440 Hz liegen eine Oktave auseinander. Die vertikale Achse ist normierte Amplitude, kein Schalldruckpegel.
+\end{center}
+
+Zupfe eine 440-Hz- und eine 220-Hz-Saite zusammen, und du hörst „dieselbe Note, nur höher und tiefer“, nicht zwei unverwandte Klänge. Das Ohr gruppiert Frequenzen im Verhältnis 2:1 als dieselbe Tonhöhenklasse, weshalb sich Notennamen wiederholen.
+
+\section{Notennamen und die Klaviertastatur}
+
+Die sieben weißen Tasten eines Klaviers bilden eine Gruppe, der Reihe nach C, D, E, F, G, A, B genannt. Schwarze Tasten liegen zwischen weißen Tasten und tragen einen Kreuz- (\sharpsym) oder B-Namen (\flatsym): C\sharpsym{} und D\flatsym{} sind zwei Namen für dieselbe Taste, ein enharmonisches Paar.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \i/\n/\m in {0/C4/60,1/D4/62,2/E4/64,3/F4/65,4/G4/67,5/A4/69,6/B4/71} {
+    \draw[fill=white] (\i,0) rectangle ++(1.0,3.2);
+    \node at (\i+0.5,-0.32) {\n};
+    \node[font=\tiny,text=black!55] at (\i+0.5,-0.72) {\m};
+  }
+  \node[anchor=east,font=\tiny,text=black!55] at (-0.08,-0.72) {MIDI};
+  \foreach \x/\n in {0.72/C\sharpsym4,1.72/D\sharpsym4,3.72/F\sharpsym4,4.72/G\sharpsym4,5.72/A\sharpsym4} {
+    \fill[black!82] (\x,1.35) rectangle ++(0.56,1.85);
+    \node[white,font=\scriptsize,rotate=90] at (\x+0.28,2.05) {\n};
+  }
+  \node[anchor=west,font=\scriptsize] at (7.2,2.4) {Weiße Tasten: C D E F G A B};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.8) {Schwarze Tasten: fünf, benannt mit \sharpsym/\flatsym};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.2) {C4 = mittleres C (MIDI 60)};
+  \node[anchor=west,font=\scriptsize] at (7.2,0.6) {A4 = 440 Hz (MIDI 69)};
+\end{tikzpicture}
+
+\small Abbildung 1-2. Notennamen und MIDI-Nummern über eine Oktave. Yebans Piano-Rolle nutzt dieselbe Konvention C4 = 60 wie diese Tastatur.
+\end{center}
+
+Der Abstand zwischen zwei benachbarten Tasten, einschließlich der schwarzen, ist ein Halbton. Zwei Halbtöne ergeben einen Ganzton. Von C zum nächsten C gibt es acht weiße Tasten und zwölf Halbtöne: eine Oktave. Auf einem Klavier liegt zwischen E und F sowie zwischen B und C keine schwarze Taste, daher sind diese Paare bereits einen Halbton entfernt; die anderen benachbarten weißen Tasten liegen einen Ganzton auseinander.
+
+\section{Wissenschaftliche Tonhöhennotation und MIDI-Nummern}
+
+Derselbe Notenname kehrt in jeder Oktave wieder, daher braucht man eine Zahl zur Eindeutigkeit. Die wissenschaftliche Tonhöhennotation nennt das mittlere C C4, dann C5, C6 aufwärts und C3, C2 abwärts. Die Zahl folgt dem Buchstaben und ändert sich nicht mit Vorzeichen. Yeban und MIDI-Dateien nutzen beide C4 für das mittlere C; das entspricht den Tonhöhenbereichs-Labels im In-App-Handbuch.
+
+MIDI kodiert Tonhöhe als ganze Zahl von 0 bis 127, mit mittlerem C = 60 und A4 = 69. Die Umrechnung ist:
+
+\begin{equation}
+  n = 69 + 12\log_2\!\left(\frac{f}{440}\right),
+  \qquad
+  f = 440 \times 2^{(n-69)/12}.
+  \label{eq:midi-frequency}
+\end{equation}
+
+Dabei ist \(n\) die MIDI-Nummer und \(f\) die Frequenz in Hz. Gleichung \eqref{eq:midi-frequency} setzt die zwölfstufige gleichstufige Stimmung voraus und macht Frequenz und Tonhöhennummer invertierbar. Setzt man \(n=60\) ein, erhält man für C4 etwa 261,63 Hz; C5 ist 523,25 Hz, genau das Doppelte.
+
+\section{Zwölfstufige gleichstufige Stimmung}
+
+Ist eine Oktave exakt 2:1, so verlangt die Teilung in zwölf gleiche Halbtöne, dass jeder Halbton die Frequenz multipliziert mit:
+
+\begin{equation}
+  r = 2^{1/12} \approx 1{,}059463.
+  \label{eq:semitone-ratio}
+\end{equation}
+
+Ein Halbton über A4 = 440 Hz ist A\sharpsym4/B\flatsym4:
+
+\[
+  440 \times 2^{1/12} \approx 466{,}16\ \text{Hz}.
+\]
+
+Dieses System ist die zwölfstufige gleichstufige Stimmung. Es erlaubt freies Transponieren in jeder Tonart bei gleichförmiger Tastaturform; der Preis ist, dass außer der Oktave die meisten Intervalle leicht von den einfachen ganzzahligen Verhältnissen der reinen Stimmung abweichen. Pop, Rock, Jazz und Yebans Standard-Tonhöhensystem setzen es voraus.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Frequenzen der weißen Tasten in der Oktave des mittleren C (gleichstufige Stimmung, A4 = 440 Hz).}
+\begin{tabular}{lccccccc}
+\toprule
+Note & C4 & D4 & E4 & F4 & G4 & A4 & B4 \\
+\midrule
+MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
+Frequenz/Hz & 261,63 & 293,66 & 329,63 & 349,23 & 392,00 & 440,00 & 493,88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Notennamen, Solfège und Ziffernnotation}
+
+Eine Tonhöhe kann mit vier gebräuchlichen Systemen benannt werden, jedes für eine andere Aufgabe:
+
+\begin{itemize}
+  \item \textbf{Notennamen}: C, D, E und so weiter sind feste Namen und ändern sich nicht mit der Tonart. Yebans Rollen-Labels, MIDI-Dateien und Akkordsymbole nutzen sie.
+  \item \textbf{Solfège}: do, re, mi, fa, sol, la, si. Bei festem do ist C immer do; bei variablem do ist die Tonika do, sodass sich die Tonhöhe hinter einer Silbe mit der Tonart ändert.
+  \item \textbf{Ziffernnotation}: 1–7 bezeichnen Skalenstufen, mit 1 als Tonika. „1 = C“ heißt, C ist die Tonika. Sie eignet sich für schnelle melodische Kurzschrift, aber schlecht für exakte Akkordumkehrungen.
+  \item \textbf{Skalenstufen}: römische I, II, III oder arabische Zahlen bezeichnen die Position in einer Skala; das ist die übliche Sprache der harmonischen Funktion.
+\end{itemize}
+
+Anfänger verwechseln am häufigsten Notennamen mit Solfège: Notennamen sind absolut, Solfège ist relativ. C4 sollte zuerst „mittleres C, MIDI 60, 261,63 Hz“ hervorrufen, nicht automatisch „do“—C wird nur in C-Dur bei festem do als do gesungen.
+
+\section{Wie man es in Yeban macht}
+
+\begin{enumerate}
+  \item Drücke \texttt{P} oder \texttt{F7}, um die Piano-Rolle zu öffnen; sie ist der erste Tab der unteren Konsole.
+  \item Die vertikale Achse besteht aus Tonhöhenzeilen. Die Standardansicht zeigt 16 Zeilen (C4–E\flatsym5), und links sind nur C-Anker beschriftet; scrolle nach oben oder unten für höhere oder tiefere Oktaven. Zeilenhöhen und Notennamen stammen aus derselben Tonhöhenzuordnung, es gibt also kein zweites Koordinatensystem, in dem eine Zeile wie C4 aussieht, aber anders klingt.
+  \begin{center}
+\begin{tikzpicture}[x=0.80cm,y=0.62cm]
+  \foreach \r/\n in {0/C4,1/D4,2/E4,3/F4,4/G4,5/A4,6/B4} {
+    \draw[black!20] (0,\r) rectangle (7.6,\r+1);
+    \node[left,font=\scriptsize] at (0,\r+0.5) {\n};
+  }
+  \foreach \x in {0.95,1.9,2.85,3.8,4.75,5.7,6.65} {
+    \draw[black!12] (\x,0) -- (\x,7);
+  }
+  \fill[blue!55!black] (1.0,0.12) rectangle (1.85,0.88);
+  \fill[blue!55!black] (1.95,1.12) rectangle (2.80,1.88);
+  \fill[blue!55!black] (2.90,2.12) rectangle (3.75,2.88);
+  \fill[blue!55!black] (3.85,4.12) rectangle (4.70,4.88);
+  \node[above,font=\scriptsize] at (0,7.1) {Tonhöhe ↑};
+  \node[below,font=\scriptsize] at (7.6,0) {Zeit →};
+\end{tikzpicture}
+
+\small Abbildung 1-3. Tonhöhenzeilen in Yebans Piano-Rolle. Die Zeit läuft horizontal, die Tonhöhe vertikal; hier sind nur C4--B4 gezeichnet, während die Standardansicht 16 Zeilen (C4--E\flatsym5) zeigt.
+\end{center}
+\item Wähle im Arrangement-Bereich einen MIDI-Clip, nimm das Zeichenwerkzeug (Zifferntaste \texttt{2}) und klicke auf die C4-Zeile, um eine C4-Note zu schreiben; ziehe, um sie zu verlängern.
+  \item Bei ausgewählter Note transponieren \texttt{↑}/\texttt{↓} um einen Halbton und \texttt{Shift+↑}/\texttt{Shift+↓} um eine ganze Oktave. Notenname und Frequenz folgen Gleichung \eqref{eq:midi-frequency}.
+  \item Drücke \texttt{Space} zum Abspielen. Vergleiche mit einer A4 = 440-Hz-Referenz: Dein C4 sollte neun Halbtöne darunter liegen (60 gegen 69).
+\end{enumerate}
+
+
+
+\screenshot{piano-roll-pitch-labels}{Tonhöhen-Labels der Piano-Rolle gegen die Klaviertastatur}{Tonhöhen-Labels der Piano-Rolle gegen die Klaviertastatur}
+
+\textbf{Noch nicht verfügbar:} Dieser Band beschreibt keine Spektrumanalysatoren oder automatische Tonhöhenerkennung, die Yeban derzeit nicht bietet. Sollte eine spätere Version sie ergänzen, verlinkt dieser Abschnitt darauf, statt einen Knopf zu zeigen, der nicht existiert.
+
+\section{Tonhöhe und Register in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Queen, „Bohemian Rhapsody“}: Die eröffnende Ballade liegt in einer warmen mittleren Registerzone aus Klavier und Gesang, bevor der Opernabschnitt in Falsett-Höhen und tiefe Chortiefen springt und allein über die Registerspanne theatralischen Kontrast erzeugt.
+  \item \textbf{Adele, „Someone Like You“} (A-Dur): Das Klavier-Arpeggio hält den tiefen-mittleren Boden, während der Gesang in der Strophe intim bleibt und im Refrain in den oberen Mittelbereich steigt und die Emotion rein über das Tonhöhenzentrum hebt.
+  \item \textbf{Jay Chou, „Sunny Day“ (晴天)} (G-Dur): Klare Obertöne der Akustikgitarre in den oberen Bünden setzen einen sofort hellen Hook, bevor der Gesang in einem nahen, gesprächsartigen mittleren Register einsetzt.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Nenne den Notennamen für die MIDI-Nummern 60, 64, 67 und 69.\\
+  \emph{Antwort:} C4, E4, G4, A4.
+  \item Bestimme bei A4 = 440 Hz die Frequenzen von A3 und C5.\\
+  \emph{Hinweis:} A3 liegt eine Oktave unter A4, also die Frequenz halbieren; C5 liegt eine Oktave über C4, das etwa 261,63 Hz hat.\\
+  \emph{Antwort:} A3 = 220 Hz; C5 $\approx$ 523,25 Hz.
+  \item Wie viele Halbtöne liegen zwischen C4 und G4?\\
+  \emph{Antwort:} Sieben: C–C\sharpsym–D–D\sharpsym–E–F–F\sharpsym–G.
+  \item Warum gibt es zwischen E und F keine schwarze Taste?\\
+  \emph{Antwort:} In der natürlichen Skala ist E–F bereits ein Halbton; schwarze Tasten füllen nur die Halbtöne innerhalb von Ganztönen.
+  \item Schreibe in Yeban C4–D4–E4–G4–G4–F4–E4–D4, spiele mit \texttt{Space} und erhöhe dann die letzten beiden Noten mit \texttt{↑} um einen Halbton; höre die Veränderung.\\
+  \emph{Hinweis:} Richte dich zuerst an der C4-Zeile aus und klicke Zelle für Zelle mit dem Zeichenwerkzeug; rate die Tonhöhe nicht durch Ziehen.
+\end{enumerate}
+\end{exercise}
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der App & Hinweis \\
+\midrule
+\endhead
+Vier Dimensionen des Klangs & \texttt{music-theory-sound-dimensions} & Konzept \\
+Notennamen und Tastatur & \texttt{music-theory-note-names-keyboard} & Abbildung 1-2 \\
+Oktave und Halbton & \texttt{music-theory-octave-semitone} & Abbildung 1-2 \\
+Wissenschaftliche Tonhöhe und MIDI & \texttt{music-theory-scientific-pitch-midi} & Gleichung \eqref{eq:midi-frequency} \\
+Gleichstufige Stimmung & \texttt{music-theory-equal-temperament} & Tabelle 1-1 \\
+Notennamen, Solfège, Ziffern & \texttt{music-theory-solfege-numbered-notation} & Konzept \\
+Wie man es in Yeban macht & \texttt{music-theory-piano-roll-pitch} & Ablauf \\
+Übungen & \texttt{music-theory-ch1-practice} & Antworten oben \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Pitches.“} \url{https://openmusictheory.github.io/pitches.html} — trennt Tonhöhe, Tonhöhenklasse, Frequenz und Oktave und ergänzt die physikalische Intuition hinter diesem Kapitel.
+  \item \textbf{YouTube, „The Harmonic Series \textbar{} The Language of Sound.“} \url{https://www.youtube.com/watch?v=NBB47aLlj88} — zeigt, wie Obertöne sich innerhalb einer Note stapeln und verbindet Tonhöhe mit Timbre.
+\end{itemize}

@@ -1,0 +1,203 @@
+% Yeban-Benutzerhandbuch — Kapitel 1 (deutsch)
+% Erstes Paket T-DOC-001. Abschnittweises Gegenstück des chinesischen Beispielkapitels.
+% Quellen: README.md, docs/manual/01-overview.md, 02-projects.md,
+% crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.
+
+\chapter{Erste Schritte}
+\label{ch:quickstart}
+
+\classquote{不积跬步，无以至千里。}{Xunzi, “Encouraging Learning” (《荀子·劝学》)}{„Ohne das Ansammeln kleiner Schritte kann man keine tausend Li erreichen." Dieses Kapitel führt Sie von der Installation bis zu Ihrem ersten Export, einen Schritt nach dem anderen: erst Klang erzeugen, dann verfeinern.}
+
+
+
+
+
+Yeban ist eine quelloffene Digital Audio Workstation (DAW): eine in reinem Rust
+geschriebene Echtzeit-Audio-Engine mit niedriger Latenz, mit einer nativen Slint-Benutzeroberfläche
+und einer vollständigen MCP-Werkzeugoberfläche. Ein Mensch am Rechner und ein KI-Agent
+können Seite an Seite am selben Projekt arbeiten. Dieses Kapitel führt Sie von der
+Installation bis zu Ihrem ersten Export und verwendet dabei nur Funktionen, die
+tatsächlich existieren.
+
+\section{Installation und erster Start}
+
+\subsection{Installationsmethode wählen}
+
+Der einfachste Weg sind die Nightly-Installer in der Download-Tabelle der Datei \texttt{README.md}
+(sie folgen \texttt{main} und sind unsigniert): ein MSI-Installationsprogramm für Windows x86\_64, DMG-Abbilder für
+macOS (Apple Silicon und Intel) und DEB-Pakete für Linux (x86\_64 und arm64).
+Portable \texttt{.tar.gz}-Archive und \texttt{SHA256SUMS} finden Sie auf der Nightly-Release-Seite.
+
+\paragraph{Aus dem Quellcode bauen} erfordert Rust 1.99.0 (festgelegt in
+\texttt{rust-toolchain.toml}; \texttt{rustup} installiert es automatisch), einen C++-Compiler
+und \texttt{libclang} (\texttt{yeban-dsp} erzeugt Bindings mit Bindgen).
+Unter Ubuntu/Debian:
+
+\begin{verbatim}
+sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app
+\end{verbatim}
+
+Starten Sie die Anwendung mit \texttt{cargo run --release -p yeban-app}; fügen Sie auf einem
+Rechner ohne Bildschirm \texttt{-- --headless} hinzu. Bauen Sie auf einem Rechner mit wenig
+Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Installer / build};
+  \node[box, right=of a] (b) {First launch};
+  \node[box, right=of b] (c) {Onboarding tour};
+  \node[box, right=of c] (d) {Track + clip};
+  \node[box, right=of d] (e) {Audition};
+  \node[box, right=of e] (f) {Export WAV};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\caption{Der praktische Weg: Installieren $\to$ Starten $\to$ Tour $\to$ Arrangieren $\to$ Anhören $\to$ Exportieren}
+\label{fig:ch01-flow}
+\end{figure}
+
+\subsection{Erster Start und die Einführungstour}
+
+Beim ersten Start öffnet die Anwendung automatisch die Einführungstour (nur wenn der
+gespeicherte Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit ``Nicht mehr
+anzeigen'' geschlossen oder abgeschlossen wurde). Die Tour führt durch die Willkommensseite,
+die Transportleiste, den Arrangierbereich, die Piano-Rolle und das Mischpult und endet
+beim Inspektor und der Klangbibliothek. Jeder Schritt navigiert die Benutzeroberfläche zu
+dem Bereich, den er beschreibt. Um sie erneut zu sehen, wählen Sie Hilfe $\to$
+Einführungstour.
+
+\screenshot{ch01-onboarding-tour}{Die Einführungskarte beim ersten Start, angehalten beim Schritt ``Transportleiste''}
+
+\section{Überblick über die Benutzeroberfläche}
+
+\subsection{Menüleiste und Transportleiste}
+
+Die Menüleiste hat acht Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose
+und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
+\texttt{001.01.000}, Zyklus-Umschalter (C), Metronom und Count-in sowie die Tempoanzeige (BPM)
+und die Tap-Eingabe. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Übersicht, Live-Start,
+Lineares Arrangement und Mischpult, zugeordnet zu den Zifferntasten 1--4.
+
+\screenshot{ch01-main-window}{Das Hauptfenster mit geöffnetem, eingebautem Demo-Projekt, mit Beschriftung von Menüleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole}
+
+\subsection{Mitte: der Arrangierbereich}
+
+Jede Spur ist eine Zeile: links befindet sich der Spur-Header (Name, Stumm/Solo, Lautstärke),
+rechts davon liegen die Clips auf der Zeitleiste. Clips lassen sich ziehen, an ihren Rändern
+in der Größe ändern, kopieren (Cmd/Ctrl+C / Cmd/Ctrl+V), ausschneiden (Cmd/Ctrl+X) und löschen.
+Darüber befinden sich das Taktlineal und Abschnittsmarkierungen; darunter können Sie die
+Akkordspur und die Automationsspuren aufklappen. Drücken Sie Tab, um die Clip-Launch-Matrix
+(Session-Ansicht) zu öffnen und Clips aus ihrem Raster zu starten.
+
+\subsection{Links: Inspektor und Klangbibliothek}
+
+Der obere linke Bereich ist der Kanal-Inspektor, der den Kanalzug und die Geräteparameter
+der ausgewählten Spur zeigt; I schaltet ihn ein und aus. Der untere linke Bereich ist die
+Klangbibliothek, in der Sie Presets und SFZ-Bibliotheken durchsuchen. Die erste Schaltfläche
+in der Werkzeugzeile des Spur-Headers ist das Spurmenü, das alle Operationen für diese Spur
+sammelt.
+
+\subsection{Untere Konsole und Ränder}
+
+Drei untere Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8) und Geräte-Rack (F9);
+F3 maximiert die Konsole bzw. stellt sie wieder her. Rechts können Sie den Kontrollraum (F4)
+öffnen, der Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt
+Auswahlinformationen, Live-Akkorderkennung, Tastenkürzel-Hinweise und den Audiogerätestatus;
+darunter befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus.
+
+\begin{table}[htbp]
+\centering
+\caption{In diesem Kapitel verwendete Tasten (kanonische Bezeichnungen; Cmd+ unter macOS, Ctrl+ sonst)}
+\label{tab:ch01-keys}
+\begin{tabular}{ll}
+\hline
+Taste & Aktion \\
+\hline
+Leertaste & Wiedergabe / Pause \\
+Shift+Leertaste & Ab der Cursorposition fortsetzen \\
+C & Zyklus-Wiedergabe ein-/ausschalten \\
+Eingabetaste & Zum Anfang zurückkehren \\
+Tab / F5 & Ansichtswechsel / Session-Ansicht \\
+F6 & Arrangieransicht \\
+P / F7 & Piano-Rolle \\
+X / F8 & Mischpult \\
+F9 & Geräte-Rack \\
+I & Linken Inspektor ein-/ausblenden \\
+Cmd/Ctrl+S & Projekt speichern \\
+Cmd/Ctrl+Shift+S & Speichern unter \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & Rückgängig / Wiederholen \\
+Cmd/Ctrl+T & Ausgewählten Clip an der Abspielposition teilen \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Ihr erstes Projekt}
+
+\subsection{Leer beginnen oder zuerst die Demo ansehen}
+
+Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat: Ein
+Container enthält Spuren, Clips, Noten, Geräteketten und die Assets, die sie verwenden.
+
+Datei $\to$ Neues leeres Projekt erzeugt ein Projekt, das nur den Master-Bus enthält. Wenn Sie
+die Anwendung ohne Angabe eines Projekts starten, öffnet sie ein Demo-Projekt (Schlagzeug, Bass,
+Pad, Lead, Streicher, Percussion), damit Sie sich zuerst umsehen können; es ist nicht Ihre
+Arbeitsdatei, sodass das Bearbeiten nichts von Ihnen verlieren kann.
+
+\subsection{Spur erstellen, Clip platzieren, abspielen}
+
+Erstellen Sie in einem leeren Projekt eine Audiospur über das Spurmenü; wählen Sie ein Preset
+oder ein SFZ-Instrument in der Klangbibliothek und platzieren Sie einen Audioclip auf der
+Zeitleiste. Drücken Sie die Leertaste zum Abspielen — der Transport zeigt Position und Tempo an.
+Um eine Passage zu loopen, drücken Sie C und wählen Sie einen Bereich aus. Landet ein Clip an
+der falschen Stelle, ziehen Sie ihn oder ziehen Sie an seiner Kante, um seine Größe zu ändern;
+um ihn an der Abspielposition zu teilen, wählen Sie ihn aus und drücken Sie Cmd/Ctrl+T.
+
+\screenshot{ch01-first-clip}{Ein Clip, platziert auf Spur 1 eines leeren Projekts, mit der Abspielposition in der Mitte des Clips}
+
+\subsection{Speichern und Exportieren}
+
+Datei $\to$ Projekt speichern (Cmd/Ctrl+S) schreibt in die ursprüngliche Datei zurück;
+Datei $\to$ Speichern unter (Cmd/Ctrl+Shift+S) ändert den Namen oder den Speicherort. Das Speichern
+ist atomar, sodass ein Stromausfall während des Schreibens keine halb geschriebene Datei
+hinterlassen kann.
+
+Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede
+Quellknoten-Spur in ein 32-Bit-Float-WAV in einem festen Ausgabeverzeichnis und erzeugt
+einen \texttt{stems-manifest.json}-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus
+erzeugt keine Datei, wird aber in der Liste der übersprungenen Spuren genannt — das ist
+keine verworfene Spur.
+
+\screenshot{ch01-export-dialog}{Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen-Anker in der Anwendung}
+\label{tab:ch01-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Installation und erster Start & \texttt{getting-started-install} \\
+Einführungstour & \texttt{getting-started-onboarding} \\
+Menüleiste und Transportleiste & \texttt{interface-transport} \\
+Arrangierbereich & \texttt{interface-arrangement} \\
+Inspektor und Klangbibliothek & \texttt{interface-inspector-library} \\
+Untere Konsole und Ränder & \texttt{interface-console} \\
+Neues Projekt / Demo-Projekt & \texttt{project-new-demo} \\
+Spur, Clip und Wiedergabe & \texttt{project-first-arrange} \\
+Speichern und Exportieren & \texttt{project-save-export} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Den gesamten Ablauf abschließen — installieren, starten, eine Spur erstellen, einen Clip platzieren, abspielen und exportieren — und die fünf Hauptbereiche der Benutzeroberfläche benennen.
+
+\paragraph{Praktische Übung} Erstellen Sie ein leeres Projekt, platzieren Sie einen Demo-Audioclip auf Spur 1; drücken Sie die Leertaste zum Abspielen und C, um zwei Takte zu loopen; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei $\to$ Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden ist.

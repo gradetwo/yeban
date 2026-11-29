@@ -1,0 +1,162 @@
+\chapter{Dynamikbearbeitung}
+\label{chap:dynamics}
+
+\classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, „Jin Xin I“}{Übersetzung: Was schnell vorangeht, zieht sich auch schnell zurück. Hinweis: Kompression und Transientenformung kontrollieren schnelle Spitzen, ohne die ganze Darbietung platt zu drücken.}
+
+Dynamikbearbeitung verändert nicht die Frequenz, sondern \textbf{wie sich der Pegel über die Zeit verhält}. Sie lässt laute Spitzen zurücktreten, holt leise Details näher heran oder hält unerwünschten Schall draußen. Kompression, Limiting, Gating und Expansion sind vier verschiedene Ziele; „laut“ als einziges Ziel zu behandeln, drückt einen Mix meist platt.
+
+\section{Vier Geräte, vier Ziele}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Gerät & Was es tut & Typischer Einsatz \\
+\hline
+Kompressor & Reduziert den Anteil über dem Threshold um ein Ratio; unterhalb des Threshold bleibt alles unberührt & Dynamik von Stimme und Bass kontrollieren; eine Spur gleichmäßig im Mix verankern \\
+Limiter & Hält Spitzen mit sehr hohem Ratio und sehr schnellem Attack unter einer Ceiling & Übersteuerung vor dem Export verhindern oder nachgelagerte Geräte schützen \\
+Gate & Dämpft oder stummschaltet den Anteil unter dem Threshold & Grundrauschen, Übersprechen und unerwünschte Ausläufe entfernen \\
+Expander & Drückt den Anteil unter dem Threshold weiter nach unten; Aufwärts-Expansion hebt ihn an & Kontrast wiederherstellen, leise Abschnitte leiser machen; Aufwärts-Expansion ist seltener \\
+\hline
+\end{tabular}
+\caption{Die unterschiedlichen Ziele der vier Dynamikgeräte}
+\label{tab:dynamics-kinds}
+\end{table}
+
+Die Grenze zwischen Kompression und Limiting ist nicht der Name, sondern \textbf{ob der Attack Transienten durchlässt}. Ein Kompressor kann mit langsamem Attack arbeiten, sodass der erste Transient intakt bleibt und nur der gehaltene Anteil komprimiert wird; der Attack eines Limiters muss schnell genug sein, damit die Spitze die Ceiling nicht überschreitet. Ein Gate ist kein „umgekehrter Kompressor“: Es wirkt unterhalb des Threshold, um Inhalt zu entfernen. Ein Expander wirkt ebenfalls unterhalb des Threshold, sein Ziel ist aber, den Pegelunterschied zu vergrößern, nicht stummzuschalten.
+
+\section{Kompressor-Parameter}
+
+Das eingebaute Gerät in Yeban ist ein Feed-Forward-Kompressor mit Soft-Knee. Die Kette lautet: stereogekoppelte RMS-Erkennung → statische Soft-Knee-Kennlinie → unabhängige Gain-Attack/Release → Rückmultiplikation auf das Eingangssignal, danach Makeup. Es gibt keine Lookahead-Verzögerung und keine Rückkopplung, weil der Ausgang nicht abgetastet wird.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, node distance=5mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, fill=black!5},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}]
+  \node[box] (in) {Eingang L/R};
+  \node[box, right=of in] (det) {Gekoppelter\\RMS-Detektor};
+  \node[box, right=of det] (curve) {Statische\\Soft-Knee-Kennlinie};
+  \node[box, right=of curve] (ball) {Attack/Release\\Gain-Ballistik};
+  \node[box, right=of ball] (out) {Rückmultiplizieren\\+ Makeup};
+  \draw[arrow] (in) -- (det);
+  \draw[arrow] (det) -- (curve);
+  \draw[arrow] (curve) -- (ball);
+  \draw[arrow] (ball) -- (out);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.27\linewidth}p{0.20\linewidth}p{0.15\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{threshold\_db} & Wo die Kompression beginnt & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & Kompressionsverhältnis & 1–1000 & 4:1 \\
+\texttt{knee\_db} & Breite des Soft-Knee & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & Zeitkonstante des RMS-Fensters & 0.0001–10 s & 0.005 s \\
+\texttt{attack\_s} & Zeitkonstante, wenn die Verstärkung nach unten läuft & 0.0001–10 s & 0.01 s \\
+\texttt{release\_s} & Zeitkonstante für die Rückkehr der Verstärkung auf 1,0 & 0.0001–10 s & 0.1 s \\
+\texttt{makeup\_db} & Makeup-Verstärkung nach der Kompression & $-24$–$24$ dB & 0 dB \\
+\hline
+\end{tabular}
+\caption{Der Dynamik-Parametervertrag von Yeban}
+\label{tab:comp-params}
+\end{table}
+
+Alle drei Zeitwerte sind \textbf{Zeitkonstanten $\tau$}, keine „10 %–90 %-Anstiegszeit“: 63,2 % des Weges zum stationären Zustand sind $\tau$, und 1 dB vor dem stationären Zustand sind etwa $1{,}585\tau$. Das Detektorfenster beantwortet „wie schnell sehen wir den aktuellen RMS“; Attack/Release beantworten „wie schnell folgt die Verstärkung“. Beides in einen einzigen Attack-Regler zu verschmelzen, macht die Messwerte unvereinbar.
+
+Die Soft-Knee-Formel interpoliert quadratisch innerhalb von $W/2$ oberhalb und unterhalb des Threshold: transparent unterhalb des Knee, weich im Übergang, Ratio-Kompression darüber. $W=0$ entartet zu einem Hard-Knee mit Ecke beim Threshold. Der Sinn eines Soft-Knee ist, Material, das den Threshold gerade erst überschreitet, nicht abrupt zu zerdrücken --- nicht, es lauter zu machen.
+
+\section{Wo der Kompressor in Yeban tatsächlich sitzt}
+
+Klicken Sie im Geräterack auf „Kompressor einfügen“, um den eingebauten Soft-Knee-Kompressor auf die aktuelle Spur zu legen. Die Kompressor-Anzeige im Rack zeigt Threshold, Ratio und GR; die Schaltfläche daneben schaltet das Ratio weiter: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Steht das aktuelle Ratio nicht in dieser Liste, beginnt der nächste Klick bei 2:1.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+UI-Element & Tatsächliches Verhalten & Grenze \\
+\hline
+„Kompressor einfügen“ & Fügt die Dynamikgruppe mit den Vertragsstandards ein & Mehrere Einheiten können auf einer Spur liegen \\
+Kompressor-Anzeige & Zeigt Threshold/Ratio des ersten Geräts mit \texttt{ratio} & Fällt auf Platzhalterwerte zurück, wenn keines gefunden wird \\
+Ratio-Schaltfläche & Ändert nur das \texttt{ratio} dieses Geräts & Nur die vier Werte 2/4/8/20 \\
+GR-Anzeige & Zeigt immer 0,0 dB & Kein Live-Meter für Gain Reduction \\
+Kompressor-Kurve & Zeichnet eine Hard-Knee-Übertragungskurve aus Threshold + Ratio & Ignoriert Knee, Detektor, Attack, Release; keine Soft-Knee-Messung \\
+Knöpfe für Threshold, Knee, Detektor, Attack, Release, Makeup & Der Vertrag kennt die Parameter & Das aktuelle Rack hat keine eigenen Regler; sie lassen sich nicht ziehen \\
+\hline
+\end{tabular}
+\caption{Was die Kompressor-UI-Elemente tatsächlich tun}
+\label{tab:comp-ui}
+\end{table}
+
+Die zwei häufigsten Fehldeutungen sind „GR 0,0 dB“ und die „gemessene Kurve“. Die GR-Zeichenkette ist durch die Projektion fest vorgegeben und bedeutet nicht, dass keine Reduktion stattfindet; die Kurve nutzt die Hard-Knee-Formel $y=T+(x-T)/R$, während das Gerät die dreiteilige Soft-Knee-Formel rechnet. Ob komprimiert wird, beurteilt man mit Ohr, Metern und der Gesamtdynamik; die Kurve ist kein Live-Meter.
+
+\screenshot{device-rack-compressor}{Auf der aktuellen Spur ist ein Kompressor eingefügt; das Geräterack zeigt Kompressor-Anzeige und Ratio-Schaltfläche, die Kompressor-Kurve ist sichtbar.}
+
+\section{Stand von Limiter, Gate und Expander}
+
+Der Effektvertrag von Yeban hat eine eigene Limiter-Gruppe: Threshold $-30$–$0$ dB (Standard $-1$), Ceiling $-6$–$0$ dB (Standard $-0{,}3$), Release 10–1000 ms (Standard 80), Lookahead 1–192 Frames. Die Ein-Klick-Effekte sind aber nur EQ, Reverb und Kompressor; einen Eintrag „Limiter einfügen“ gibt es nicht. Die UI-Zeile „Limiter: Threshold −0,1 dBTP · Status normal (kein Overs)“ ist fester Text, kein aus einem echten Limiter gelesener Zustand.
+
+Gate und Expander haben keine entsprechende eingebaute Effektgruppe und keinen Rack-Eintrag. Sie lassen sich als Konzepte erklären, aber nicht als vorhandene Funktionen in diesem Rack bedienen. Wer diese Prozesse braucht, nutzt einen Weg außerhalb der aktuellen eingebauten Verträge oder wartet auf eine spätere Version; das Handbuch schreibt „sollte es geben“ nicht als „gibt es jetzt“.
+
+\section{Aufbau-Reihenfolge und typische Fehler}
+
+\begin{enumerate}
+  \item \textbf{Pegel vor der Kompression korrigieren}: Springt eine Spur wegen der Darbietung, zuerst die Abschnitte mit Fader bzw. Automatisierung glätten; die Kompression übernimmt die restlichen Spitzen und Einbrüche.
+  \item \textbf{Threshold am lautesten Teil setzen}: unter den zu kontrollierenden Spitzen, ohne jede Phrase zu komprimieren; üblich sind 3--6 dB Reduktion im lautesten Teil.
+  \item \textbf{Ratio nach Ziel wählen}: 2:1–4:1 passt zur Dynamik von Stimme und Bass; 8:1 und mehr wirkt näher am Limiting und kann gequetscht klingen.
+  \item \textbf{Nicht immer den schnellsten Attack verwenden}: Zu schnell beschneidet Drum- und Zupftransienten; zu langsam lässt Spitzen durch. 10 ms sind ein üblicher Start.
+  \item \textbf{Nicht immer das kürzeste Release verwenden}: Zu kurz pumpt; zu lang erholt sich die nächste Phrase nur zögerlich. 100 ms sind ein üblicher Start, angepasst an den Song.
+  \item \textbf{Makeup ist kein Lautheitsknopf}: Es hebt alles an und kann den Bus übersteuern; vor dem Anheben die Spitzen nach der Kompression prüfen.
+\end{enumerate}
+
+Typische Fehler: einen Kompressor als Limiter benutzen (langsamer Attack lässt Spitzen durch), einen Limiter als Lautheitswerkzeug benutzen (mehr Limiting heißt flacher), ein Gate zum „Reparieren“ der Darbietung einsetzen (es schneidet auch Ausläufe und Atemzüge), das feste GR 0,0 als „keine Kompression“ lesen und das Hard-Knee-Schema als Soft-Knee-Messung deuten. Yeban hat derzeit keine eigenen Regler für diese Parameter; wenn Feinsteuerung nötig ist, lösen Sie das in den Projektdaten oder warten Sie auf spätere Regler --- und tun Sie nicht so, als würde Kurvenziehen Knee oder Attack ändern.
+
+\section{Referenztitel und Tipp eines Mixing-Engineers}
+
+\textbf{Referenztitel: The Weeknd, „Blinding Lights“.} Treibender Synth-Bass und knackige Drums begraben die Stimme nie, weil gleichmäßige Stimmkompression und einheitliche Drum-Transientenkontrolle jedes Element in seiner Spur halten.
+
+\begin{tipbox}
+\textbf{Ansatz von Chris Lord-Alge (CLA)} (Quelle: Interviews der Reihe \emph{Sound On Sound} „Secrets of the Mix Engineers“): Statt einen einzigen Kompressor auf den Drums sowohl Punch als auch Dichte liefern zu lassen, den trockenen Drum-Bus natürlich halten und eine stark komprimierte parallele Aux-Spur nach Geschmack zumischen.\\
+\textbf{In Yeban}: Die Drums auf eine Aux-Return-Spur mit einem Yeban-Kompressor hoher Ratio senden und den Return-Fader langsam anheben, bis das Kit dichter wird, ohne den Transienten-Snap zu verlieren.
+\end{tipbox}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Einen Kompressor auf eine Spur mit großer Dynamik legen. Bei festem Threshold 2:1 und 8:1 vergleichen; Transienten und gehaltene Anteile notieren.
+  \item Die GR-Anzeige als Platzhalter behandeln, nicht als Beweis für „keine Kompression“; nach Ohr, Metern und Gesamtbewegung urteilen.
+  \item Ein A/B „erst Pegel, dann komprimieren“ machen: Abschnitte mit Fader bzw. Automatisierung glätten, dann komprimieren; Pumpen und Detail vergleichen.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfe-Themen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Vier Geräte, vier Ziele & \texttt{dyn-four-kinds} \\
+Kompressor-Parameter & \texttt{dyn-compressor-params} \\
+Wo der Kompressor in Yeban tatsächlich sitzt & \texttt{dyn-compressor-ui} \\
+Stand von Limiter, Gate und Expander & \texttt{dyn-limiter-gate-status} \\
+Aufbau-Reihenfolge und typische Fehler & \texttt{dyn-workflow-mistakes} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfe-Themen für Kapitel 4}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: visuelle Erklärungen zu Kompression, Limiting und Transientenformung ansehen und die Zeitverhältnisse hinter den Reglern einordnen.
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: an Produktionsfällen „Spitzen kontrollieren“ von „Darbietung platt drücken“ trennen.
+\end{itemize}

@@ -1,0 +1,138 @@
+% Yeban User Guide — Chapter 4: The Piano Roll (German)
+% Übersetzt aus en/chapters/ch04-piano-roll.tex (Stand: ef970a34a).
+% Quellen der englischen Fassung: app.slint roll properties and menus, help.rs tour,
+% bridge.rs pitch lanes, docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.
+
+\chapter{Die Piano-Rolle}
+\label{ch:piano-roll}
+
+\classquote{凡音之起，由人心生也。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Übersetzung: „Alle Musik entsteht im menschlichen Herzen.“ Bevor eine Note auf der Rolle landet, gibt es ein Gefühl auszudrücken; Technik und Regeln dienen dem, was man hört.}
+
+
+
+
+
+Die Piano-Rolle ist der Ort, an dem MIDI-Noten geschrieben werden: Die Zeit läuft
+waagerecht, die Tonhöhe senkrecht. Dieses Kapitel behandelt das Öffnen, das Zeichnen
+von Noten, das Bearbeiten der Velocity und das Quantisieren sowie die aktuellen
+Grenzen beim Ziehen von Noten.
+
+\section{Ansicht öffnen und navigieren}
+
+\subsection{Die Rolle öffnen}
+
+Drücken Sie P oder wechseln Sie zur Piano-Rolle — dem ersten Tab der unteren Konsole;
+F7 ist die direkte Taste für diesen Tab. Wählen Sie einen Clip auf einer MIDI-Synth-Spur,
+und die Rolle zeigt die Noten dieses Clips.
+
+\subsection{Die zwei Dimensionen lesen}
+
+Die waagerechte Achse ist die Zeit (in Ticks, aus der Taktart des Projekts in Takte und
+Schläge umgerechnet); die senkrechte Achse ist die Tonhöhe, angeordnet als
+Tonhöhenbahnen von hoch nach tief, mit Tastenbezeichnungen links (z.\,B.\ C4, Eb5) als
+Orientierung. Eine Anzeige oben zeigt den aktuell sichtbaren Tonhöhenbereich. Unten
+liegt die Velocity-Bahn, in der die Velocity jeder Note als senkrechter Balken erscheint.
+
+\screenshot{ch04-roll-overview}{Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn}
+
+\subsection{Zoomen und Framing}
+
+Cmd/Strg+Pfeil oben/unten zoomt die Spuren senkrecht; Cmd/Strg+=/-- zoomt die Timeline
+waagerecht. Die Rolle kennt ein „Framing“: Sie können den aktuellen Clip, die aktuelle
+Spur oder alle Inhalte einrahmen. Tonhöhen außerhalb des sichtbaren Fensters werden nicht
+gezeichnet — ändern Sie das Framing, um sie zu sehen.
+
+\section{Noteneingabe, Auswahl und Bewegung}
+
+\subsection{Noten zeichnen}
+
+Die Einführung sagt es klar: \textbf{Zifferntaste 2 ist das Zeichenwerkzeug}; klicken Sie
+auf die Rolle, und dort landet eine Note. Die Ablageposition ergibt sich aus dem Klick:
+waagerecht für die Zeit, senkrecht aus der y-Koordinate in eine Tonhöhenbahn aufgelöst.
+Nach dem Zeichnen ziehen Sie die Note, um Zeit oder Tonhöhe zu ändern, oder ziehen an
+ihrer rechten Kante, um die Länge zu ändern.
+
+\subsection{Auswählen und ziehen}
+
+Ein Klick auf eine Note wählt sie aus. In der aktuellen Version wirkt das Ziehen mit dem
+Zeiger nur auf die Note unter dem Zeiger — selbst wenn mehrere ausgewählt sind, bleiben
+die anderen beim Ziehen einer Note, wo sie sind. „Gruppenziehen“ und „Gruppendauer
+ändern“ funktionieren also noch nicht; verschieben Sie Noten einzeln oder warten Sie, bis
+die Fähigkeit offiziell landet. Yeban verkleidet eine nicht implementierte Operation
+nicht als Erfolg.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.35cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\footnotesize, minimum width=1.8cm, minimum height=0.9cm}]
+  \node[box] (a) {Clip\ wählen};
+  \node[box, right=of a] (b) {Mit Taste 2\ zeichnen};
+  \node[box, right=of b] (c) {Tonhöhe /\ Länge ziehen};
+  \node[box, right=of c] (d) {Quantisieren /\ humanisieren};
+  \node[box, right=of d] (e) {Anhören};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Üblicher Ablauf in der Rolle: Clip wählen $\to$ zeichnen $\to$ Tonhöhe/Länge bearbeiten $\to$ quantisieren $\to$ anhören}
+\label{fig:ch04-roll-flow}
+\end{figure}
+
+\section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
+
+\subsection{Velocity}
+
+In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
+Velocity ist (die Anschlagstärke). Dort können Sie die Velocity einer Note direkt
+bearbeiten; die Rolle zeigt den Wert beim Ziehen als Vorschau.
+
+\subsection{Quantisieren und Humanisieren}
+
+Bearbeiten $\to$ Noten quantisieren (1/16)... rastet ausgewählte Noten auf ein
+1/16-Raster ein; Bearbeiten $\to$ Noten humanisieren... öffnet einen Dialog mit
+Zeit-Jitter, Velocity-Jitter, Stärke und Seed, damit mechanische Ergebnisse natürlicher
+klingen. Beide wirken nur auf die aktuelle Auswahl.
+
+\screenshot{ch04-humanize-dialog}{Der Humanisieren-Dialog mit Eingaben für Zeit-Jitter, Velocity-Jitter und Stärke}
+
+\subsection{Tonleiter- und Akkordwerkzeuge}
+
+Die aktuelle Version bietet Tastenbezeichnungen auf den Tonhöhenbahnen als
+Tonhöhenreferenz; ob eigenständige Tonleiter-/Akkordgeneratoren existieren, hängt vom
+verwendeten Build ab — nehmen Sie keinen Eintrag an, der nicht vorhanden ist.
+Bearbeiten $\to$ Drum Machine (Drums)... gibt es und kann aus Stil, Komplexität und Seed
+einen Drum-Clip erzeugen.
+
+\section{Schritt-Editing und Akkordhilfe}
+
+„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
+schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
+das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.
+
+Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
+übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
+Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
+verfügbar beschrieben.
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfe-Anker in der App}
+\label{tab:ch04-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Rolle öffnen / zwei Dimensionen & \texttt{roll-open-view} \\
+Zoomen und Framing & \texttt{roll-zoom-framing} \\
+Noten zeichnen und Auswahl & \texttt{roll-note-entry} \\
+Auswählen und ziehen (Einzelnoten-Grenze) & \texttt{roll-note-drag} \\
+Velocity-Bahn & \texttt{roll-velocity-lane} \\
+Quantisieren und Humanisieren & \texttt{roll-quantize-humanize} \\
+Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, dass das Ziehen derzeit nur eine einzelne Note bewegt.
+
+\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine Note und bestätigen Sie, dass die anderen stehen bleiben.

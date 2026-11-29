@@ -1,0 +1,125 @@
+% Yeban-Benutzerhandbuch — Kapitel 6: Automation und Modulation (Deutsch)
+% T-DOC-001 kapitelweise Lieferung, vor der CH06-Aufgabe geschrieben.
+% Quellen: yeban-model/src/project.rs AutomationWriteMode, bridge.rs Automationsspuren,
+% cli.rs SHORTCUTS, yeban-dsp/src/oscillator.rs globaler LFO, docs/manual/05-mixer-effects.md.
+
+\chapter{Automation und Modulation}
+\label{ch:automation-modulation}
+
+\classquote{易穷则变，变则通，通则久。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Übersetzung: „Ist ein Weg erschöpft, wandelt er sich; durch den Wandel fließt er; durch den Fluss dauert er.“ Automation lässt Parameter über die Zeit wechseln; mit dem Wandel bleibt der Klang lebendig.}
+
+
+
+
+
+
+Automation lässt Parameter über die Zeit wechseln: Zeichnen Sie eine Kurve oder nehmen Sie Ihre Bewegungen
+während der Wiedergabe auf. Dieses Kapitel behandelt das Anzeigen von Spuren, die Bedeutung der vier Schreibmodi
+und die tatsächliche Grenze der Modulation in der aktuellen Build.
+
+\section{Automationskurven und Schreibmodi}
+
+\subsection{Automationsspuren anzeigen}
+
+Drücken Sie A im Arrangement-Bereich oder verwenden Sie den Schalter „Automation anzeigen“
+(Cmd/Strg+Shift+A), um Automationsspuren anzuzeigen. Jede Nicht-Master-Spur kann eigene
+Spuren haben, geordnet nach Zielparameter. Eine Spur enthält einen Streckenzug, dessen Scheitelpunkte
+in zeitlicher Reihenfolge verbunden sind; ihre horizontale Achse entspricht der Arrangement-Timeline, sodass
+Sie die Kurve direkt gegen die Clip-Positionen lesen können.
+
+\screenshot{ch06-automation-lanes}{Im Arrangement-Bereich aufgeklappte Automationsspuren mit einer Parameterkurve und Scheitelpunkten}
+
+\subsection{Kurve zeichnen und bearbeiten}
+
+Der Streckenzug einer Spur besteht aus Scheitelpunkten. Einen hinzuzufügen gibt dem Parameter einen Wert
+zu einem Zeitpunkt; benachbarte Scheitelpunkte werden interpoliert. Ziehen Sie einen Scheitelpunkt, um seine
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden
+mit dem Projekt gespeichert, treiben die Parameter während der Wiedergabe und wirken auch beim Export.
+
+\subsection{Die vier Schreibmodi}
+
+Yebans Modell definiert vier Automation-Schreibmodi; sie zu kennen vermeidet das Aufnehmen
+von Kurven, die Sie nicht wollten:
+
+\begin{description}
+  \item[Off] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
+  \item[Write] Sobald der Parameter während der Wiedergabe geändert wird, läuft das Schreiben weiter, bis Sie ausdrücklich stoppen.
+  \item[Touch] Schreibt nur, solange Sie den Parameter physisch berühren; das Loslassen stoppt sofort. Gut für einen einzelnen Korrekturimpuls.
+  \item[Latch] Nach dem Berühren läuft das Schreiben auch nach dem Loslassen weiter, bis Sie ausdrücklich stoppen. Gut, um eine ganze Faderbewegung festzuhalten.
+\end{description}
+
+\begin{table}[htbp]
+\centering
+\caption{Schreibmodi im Vergleich}
+\label{tab:ch06-write-modes}
+\begin{tabular}{ll}
+\hline
+Modus & Nach dem Loslassen \\
+\hline
+Off & Kein Schreiben \\
+Write & Schreibt weiter (ausdrücklicher Stopp) \\
+Touch & Stoppt sofort \\
+Latch & Schreibt weiter (ausdrücklicher Stopp) \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Parameterbindung und LFO}
+
+\subsection{Einen Parameter binden}
+
+Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur: Wählen Sie das
+Ziel, dann zeichnen Sie auf dieser Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls
+Automatisierungsziele sein; fügen Sie das Gerät ein und wählen Sie seinen Parameter in der Zielliste der Spur. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie
+Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
+
+\subsection{Die tatsächliche LFO-Grenze}
+
+Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO} (Niederfrequenz-Oszillator): einen,
+den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen. Beachten Sie aber
+genau: Er ist \textbf{noch nicht in die Modulations-Eingänge des Synthesizers verdrahtet}.
+Erwarten Sie nicht, einen LFO-Regler in der GUI zu drehen und Vibrato oder Filter-Sweep zu erhalten; diese
+Modulationspfade entwickeln sich noch.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
+  \node[box] (a) {Pick target};
+  \node[box, right=of a] (b) {Pick write mode};
+  \node[box, right=of b] (c) {Draw / record};
+  \node[box, right=of c] (d) {Playback drives param};
+  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
+  \draw[dashed,->] (c)--(e);
+\end{tikzpicture}
+\caption{Automationsfluss und die LFO-Grenze: durchgezogen = verfügbarer Pfad, gestrichelt = Modulation noch nicht verdrahtet}
+\label{fig:ch06-automation-flow}
+\end{figure}
+
+Aus diesem Grund beschreibt dieses Kapitel Vibrato oder Filter-Sweep nicht als verfügbare
+Funktionen. Wenn Sie das Bedienelement in der GUI nicht finden, ist es noch nicht verdrahtet — Sie haben
+es nicht übersehen.
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch06-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Automationsspuren anzeigen & \texttt{automation-show-lanes} \\
+Kurve zeichnen und bearbeiten & \texttt{automation-edit-curve} \\
+Schreibmodi & \texttt{automation-write-modes} \\
+Einen Parameter binden & \texttt{automation-target-binding} \\
+LFO-Grenze & \texttt{modulation-lfo-boundary} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO im DSP-Kern existiert, aber noch nicht in den Synthesizer verdrahtet ist.
+
+\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur dieser berührte Abschnitt geschrieben wurde; wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; suchen Sie schließlich ein LFO-Vibrato-Bedienelement und bestätigen Sie, dass es derzeit nicht angeboten wird.

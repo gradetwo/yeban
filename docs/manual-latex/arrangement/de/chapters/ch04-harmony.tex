@@ -1,0 +1,208 @@
+\chapter{Die Harmonieebene: Akkorde hörbar machen, ohne die Melodie zu verdecken}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{"Book of Changes", "Appended Phrases I"}{Dinge sammeln sich nach Art; Lebewesen teilen sich nach Gruppe. Harmonie sortiert Tonhöhen in funktionale Gruppen: Tonika, Dominante, Subdominante. Die Harmonieebene ist nicht besser, weil sie mehr Akkordtöne drückt. Ihre Aufgabe ist, den harmonischen Verlauf hörbar zu machen und dabei die Mitte der Melodie zu überlassen.}
+
+\section{Was die Harmonieebene tut}
+\label{sec:harmony-job}
+
+Die \term{Harmonieebene}{harmony-layer} tut vier Dinge:
+
+\begin{enumerate}
+\item \textbf{Akkordbewegung hörbar machen}: Der Hörer braucht keine Akkordnamen, muss aber spüren, dass dieser Abschnitt sich vom letzten unterscheidet.
+\item \textbf{Der Melodie eine Stütze geben}: Auf welchem Akkordton der Lead landet, entscheidet, ob die Phrase stabil, suspendiert oder aufgelöst wirkt.
+\item \textbf{Textur steuern}: Ein getragenes Pad, ein Arpeggio und Comping geben derselben Akkordfolge drei verschiedene Charaktere.
+\item \textbf{Raum füllen, ohne Register zu stehlen}: Überlasse das Low-End dem Bass, die Mitte dem Gesang und die Höhe Streichern oder dem Lead.
+\end{enumerate}
+
+Der häufigste Fehler der Harmonieebene ist, alles auf einmal zu wollen: das Low-End füllen, einen dicken Akkord in die Mittellage legen und ein hohes Arpeggio hinzufügen. Jede Ebene ist da, aber der Lead hat keinen Platz zum Stehen.
+
+\section{Harmonischer Rhythmus: wie oft der Akkord wechselt}
+\label{sec:harmonic-rhythm}
+
+\term{Harmonischer Rhythmus}{harmonic-rhythm} ist die Rate des Akkordwechsels. Sie ist für den Hörer leichter zu spüren als „welche Akkorde verwendet wurden“.
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+Rate & Eindruck & Nutzung und Risiko \\
+\midrule
+\endfirsthead
+\toprule
+Rate & Eindruck & Nutzung und Risiko \\
+\midrule
+\endhead
+Einmal pro Takt & Stabil, breit, narrativ & Strophe, langsamer Song, Pad; Risiko: Abschnitte können Veränderung vermissen lassen. \\
+Alle zwei Schläge & Bewegt, klarer harmonischer Wechsel & Pop-Refrain, Funk; Risiko: geschäftig, sobald Drum-Dichte hinzukommt. \\
+Jeder Schlag oder synkopiert & Starker Drive, dichte Farbe & Tanz, Jazz, komplexer Pop; Risiko: Akkordbewegung ertränkt die Melodie. \\
+Unregelmäßig & Folgt Text oder Phrase & Narrativ, Folk; Risiko: kein Muster, der Hörer verliert die Abschnittsform. \\
+\bottomrule
+\end{longtable}
+
+Eine praktische Regel: \textbf{Der harmonische Rhythmus der Strophe sollte nicht dichter sein als der des Refrains.} Die Strophe muss den Hörer die Geschichte hören lassen; im Refrain darf die harmonische Bewegung zunehmen. Wechselt die Strophe bereits jeden Schlag die Akkorde, kann der Refrain nur durch mehr Stimmen kontrastieren, was leicht überlädt.
+
+\section{Voicing: eng, offen, umgekehrt}
+\label{sec:voicing}
+
+Dieselben vier Akkordtöne klingen sehr unterschiedlich, je nachdem, wie sie angeordnet sind. Zuerst drei Begriffe:
+
+\begin{itemize}
+\item \textbf{\term{Enges Voicing}{close-voicing}}: Akkordtöne liegen dicht beieinander, geeignet für mittlere/hohe Keyboards und Arpeggien; enges Voicing im Low-End wird Matsch.
+\item \textbf{\term{Offenes Voicing}{open-voicing}}: Akkordtöne sind weit verteilt und trennen tiefe und mittlere Ebenen; geeignet für Pads und Streicher.
+\item \textbf{\term{Umkehrung}{inversion}}: Der Grundton wird von der tiefsten Stimme wegbewegt und Terz, Quinte oder Septime als Bass genutzt; nützlich für glattere Stimmführung, aber kehre nicht jeden Takt um, nur um „fortgeschritten“ zu klingen.
+\end{itemize}
+
+Setze vor dem Schreiben zwei Grenzen: Die tiefste Note darf nicht unter das Grundtonregister des Basses gehen, und die höchste Note darf nicht die Spitzennote des Leads verdecken. Die inneren Akkordtöne werden um diese beiden Grenzen herum angeordnet.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {Oberstimme};
+    \node[font=\scriptsize, anchor=west, text width=3.4cm] at (8.1,1.6) {Oberstimme glatt halten;\\nicht jeden Takt springen.};
+  \end{tikzpicture}
+  \caption{Stimmführung über vier Akkorde: Jede Spalte ist ein Akkord, die dicke Linie verfolgt die Oberstimme. Eine glatte Oberstimme lässt den inneren Stimmen Raum für Farbe.}
+  \label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+Wenn du eine dichtere Harmonie brauchst, ist ein weiteres Voicing oft besser als eine weitere Oktave. Ein enges Voicing in ein offenes zu verwandeln ist meist wirksamer und verstopft den Gesang weniger.
+\end{tipbox}
+
+\section{Drei Texturen: Pad, Arpeggio, Comping}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+Textur & Schreibweise & Nutzung und Risiko \\
+\midrule
+\endfirsthead
+\toprule
+Textur & Schreibweise & Nutzung und Risiko \\
+\midrule
+\endhead
+Pad & Getragene oder langsame Akkorde, meist 3--4 Noten & Harmonischer Hintergrund für Strophe und Refrain; Risiko: zu viel tiefe/mittlere Energie, der Gesang wird verdeckt. \\
+Arpeggio & Akkordtöne der Reihe nach gespielt, mit oder ohne festes Muster & Elektronisch, Pop, narratives Klavier; Risiko: mechanische Wiederholung, jeder Takt voll arpeggiert. \\
+Comping & Akkorde auf Schlüsselschlägen, anderswo Raum & Funk, Pop, Jazz; Risiko: Kampf mit Snare oder Bass um denselben Schlag. \\
+\bottomrule
+\end{longtable}
+
+Die drei Texturen können koexistieren, aber eine muss primär sein: In einem Abschnitt gibt es meist eine „Haupttextur“, die anderen beiden ergänzen. Die Haupttextur entscheidet den Charakter des Abschnitts; die Ergänzungen fügen nur Farbe hinzu.
+
+\section{Ein Pad schreiben: drei oder vier Noten reichen}
+\label{sec:pad}
+
+Das Ziel eines Pads ist zu stützen, nicht zu füllen. Schreibregeln:
+
+\begin{itemize}
+\item \textbf{Notenzahl}: 3--4 Noten reichen; selbst ein Septimakkord braucht nicht alle sieben. Grundton, Terz und Septime (oder Quinte) sagen die Farbe bereits.
+\item \textbf{Register}: Ein üblicher Startbereich ist C3--C5; die tiefste Note sollte nicht in den Bassgrundton drücken, die höchste nicht die Spitzennote des Leads verdecken.
+\item \textbf{Tiefe Stimme}: Stapel nicht den Grundton unten in jeden Akkord; überlasse den Grundton dem Bass und nutze Terz, Quinte oder Septime als tiefste Pad-Stimme.
+\item \textbf{Oberstimme}: Halte sie in glatter Bewegung; eine Oberstimme, die jeden Takt springt, klingt wie eine Melodie.
+\item \textbf{Sustain}: Halte nicht eine lange Note von oben bis unten bewegungslos; ändere sie beim Akkordwechsel oder lass an einer Abschnittsgrenze einen Atem.
+\end{itemize}
+
+\section{Ein Arpeggio schreiben: das Muster dient dem Groove}
+\label{sec:arpeggio}
+
+Ein Arpeggio ist nicht „der Akkord in Einzelnoten zerlegt und fertig“. Es hat einen eigenen rhythmischen Charakter:
+
+\begin{itemize}
+\item \textbf{Geschwindigkeit zuerst}: Viertel-, Achtel- und Sechzehntel-Arpeggien sind drei verschiedene Dichten; nutze in der Strophe ein langsameres und im Refrain ein schnelleres.
+\item \textbf{Muster setzen}: aufsteigend, absteigend, hin und zurück oder springend. Ein festes Muster ist einprägsam, aber vier Takte ohne Änderung werden mechanisch.
+\item \textbf{Raum lassen}: Lass alle zwei Takte einen Schlag oder halben Schlag, damit Drums und Bass übernehmen können; ein volles Arpeggio deckt die Rhythmusgruppe zu.
+\item \textbf{Velocity}: Gib nicht jeder Arpeggio-Note dieselbe Velocity; setze Akzente auf Grundton/Quinte oder Schlüsselschläge, damit das harmonische Skelett hörbar ist.
+\end{itemize}
+
+\section{In Yeban realisieren}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{Die Akkordspur ansehen.} Akkordspur und Automatisierungsspur lassen sich unter dem Arrangement-Bereich ausklappen; prüfe mit der Akkordspur die Akkordwechselpunkte jedes Abschnitts, bevor du entscheidest, wo Pad, Arpeggio oder Comping landen.
+\item \textbf{Akkorde in der Piano-Rolle schreiben.} Wähle einen MIDI-Clip und drücke P / F7, um die Piano-Rolle zu öffnen; schreibe zuerst das 3--4-Noten-Skelett und entscheide dann, ob Farbtöne hinzukommen.
+\item \textbf{Das Voicing nach dem Kopieren ändern.} Ändere nach dem Kopieren eines Akkord-Clips mit Ctrl+C / Ctrl+V mindestens eine Sache: Oberstimmenbewegung, Umkehrung oder Texturdichte. Kopiere nicht dasselbe Voicing in jeden Abschnitt.
+\item \textbf{Das Instrument im Geräterack ändern.} Pads, Arpeggien und Keyboards können verschiedene Klänge nutzen; ändere Instrument/Effekt im unteren Geräterack, statt drei Rollen auf eine Spur zu stapeln.
+\item \textbf{Register mit Solo/Mute prüfen.} Solo-schalte das Pad und höre, ob es den Lead verdeckt; schalte es stumm und höre, ob Bass und Comping die Harmonie noch klar machen.
+\item \textbf{Die Mittellage im Mixer beobachten.} Drücke X / F8 und vergleiche den Pad-Pegel mit Gesang/Lead. Löse es in der Arrangement-Phase mit Register und Voicing; zerschneide es nicht mit EQ.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{Akkordspur, Pad-/Arpeggio-Voicing in der Piano-Rolle und mittlere Mixer-Pegel: Oberstimmenbewegung sehen und wer Platz macht}
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Jeder Akkord nutzt alle sieben Noten & Schreibe zuerst Grundton, Terz und Septime (oder Quinte); füge Farbtöne nur nach Bedarf hinzu. \\
+Das Low-End des Pads drückt in den Bass & Hebe die tiefste Pad-Note über den Bassgrundton; überlasse den Grundton dem Bass. \\
+Die Oberstimme des Pads verdeckt den Lead & Senke die Oberstimme unter den Lead oder öffne das Voicing; setze sie nicht ins Register des Gesangs. \\
+Ein harmonischer Rhythmus für den ganzen Song & Spärliche Strophe, dichterer Refrain; ändere pro Abschnitt, nicht jeden Schlag von oben bis unten. \\
+Das Arpeggio wiederholt vier Takte lang ein Muster & Ändere das Muster oder lass alle zwei Takte Raum; feste Muster sind für Abschnitte, die einen Hook brauchen. \\
+Jede Umkehrung ist da, um „fortgeschritten“ zu klingen & Umkehrungen dienen der Stimmführung; ein Bass, der jeden Takt springt, klingt nur instabil. \\
+EQ nutzen, um das Register der Harmonieebene zu korrigieren & Ändere zuerst Voicing, Register und Textur; EQ ist Endbeschneidung, kein Arrangement-Ersatz. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+Nimm eine Viertakt-Folge (zum Beispiel C--Am--F--G) und mache drei Acht-Takt-Versionen:
+\begin{enumerate}
+\item \textbf{Pad-Version}: ein Akkord pro Takt, 3--4 Noten pro Akkord; halte die Oberstimme glatt und die tiefste Note über dem Grundtonregister des Basses.
+\item \textbf{Arpeggio-Version}: verwandle dieselbe Folge in Achtel-Arpeggien; lass alle zwei Takte einen Schlag und setze Akzente auf Grundton/Quinte.
+\item \textbf{Comping-Version}: gib Akkorde auf Schlüsselschlägen, lass die Schläge der Snare offen und richte dich am Drum-/Bass-Skelett aus Kapitel 3 aus.
+\end{enumerate}
+Solo-schalte für jede Version das Pad/Arpeggio und prüfe, ob es den Lead verdeckt; schalte es dann stumm und prüfe, ob Bass und Comping die Harmonie noch klar machen.
+\end{exercise}
+
+\section{Kernpunkte des Kapitels}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item Die Harmonieebene macht Akkordbewegung hörbar, stützt die Melodie, steuert die Textur und füllt Raum, ohne Register zu stehlen.
+\item Spärlicher harmonischer Rhythmus in der Strophe, dichter im Refrain; nutze nicht eine Rate für den ganzen Song.
+\item Voicing kommt vor dem Stapeln von Noten: enge, offene und umgekehrte Voicings dienen der Stimmführung.
+\item Ein Pad braucht nur 3--4 Noten; überlasse den Grundton dem Bass und die Höhe der Melodie.
+\item Ein Arpeggio braucht Geschwindigkeit, Muster, Raum und Velocity; kopiere es nicht mechanisch.
+\item Löse Registerkonflikte in der Arrangement-Phase mit Voicing; EQ ist Endbeschneidung.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony}: Ein breiter Einstieg in die harmonische Funktion.
+  \item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint}: Sieh, wie gleichzeitige Linien ihre Unabhängigkeit bewahren.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Interaktive Übungen zu Intervallen und Akkorden.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+Was die Harmonieebene tut & \texttt{arrangement-harmony-job} \\
+Harmonischer Rhythmus & \texttt{arrangement-harmonic-rhythm} \\
+Voicing: eng, offen, umgekehrt & \texttt{arrangement-voicing} \\
+Drei Texturen & \texttt{arrangement-textures} \\
+Ein Pad schreiben & \texttt{arrangement-pad} \\
+Ein Arpeggio schreiben & \texttt{arrangement-arpeggio} \\
+In Yeban realisieren & \texttt{arrangement-harmony-yeban} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-harmony-mistakes} \\
+Übung & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

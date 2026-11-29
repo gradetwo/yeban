@@ -1,0 +1,258 @@
+\chapter{Werksseitige Factory-Klänge}
+\label{chap:factory-voices}
+
+\classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{Übersetzung: Ritual ist nicht nur Jade und Seide; Musik ist nicht nur Glocken und Trommeln. Hinweis: Der Name eines Factory-Presets ist nur ein Einstiegspunkt — Register, Hüllkurve und Platzierung entscheiden über seine Aufgabe im Song.}
+
+Der eingebaute Poly-Synth von Yeban hat sechs werksseitige Presets. Sie teilen
+sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und eine
+feste ADSR; der einzige Unterschied sind die neun Parameterwerte. Dieses Kapitel
+geht jedes Preset mit seinen Parametern, dem typischen Einsatz und seinen Grenzen
+durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten wird.
+
+\section{Die gemeinsame Basis der sechs Presets}
+
+Alle sechs verwenden das Präfix \texttt{synth:} und sind über die linke
+Klangbibliothek und das Geräterack unten erreichbar. Dasselbe Preset trägt in der
+linken Bibliothek und im Arrangement leicht abweichende Beschriftungen; maßgeblich
+sind Preset-ID und Engine-Name. \begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 30mm,
+  core/.style={draw, rounded corners=2pt, text width=54mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.6mm]}, semithick}
+]
+  \node[core] (engine) {Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + feste ADSR};
+  \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
+  \node[preset, above=8mm of engine] (o) {Warm Organ};
+  \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
+  \node[preset, below left=8mm and 20mm of engine] (f) {FM Bell};
+  \node[preset, below=8mm of engine] (g) {Glass Pluck};
+  \node[preset, below right=8mm and 20mm of engine] (s) {Sub Bass};
+  \foreach \p in {h,o,c,f,g,s} { \draw[arrow] (engine) -- (\p); }
+\end{tikzpicture}
+\end{center}
+
+Keines der sechs bietet eine einstellbare ADSR, einen LFO, eine
+Modulationsmatrix oder getrennte Hüllkurvenstufen. Es gibt nur neun Parameter:
+
+\begin{itemize}
+  \item Filter: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
+  \item Zwei Oszillatorzweige: \texttt{osc1\_wave}, \texttt{osc2\_wave},
+        \texttt{osc1\_level}, \texttt{osc1\_detune\_cents},
+        \texttt{osc2\_level}, \texttt{osc2\_detune\_cents}.
+\end{itemize}
+
+Der Wavetable-Index ist fest: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
+4 = glass. Ein Zweigpegel von 0 umgeht diesen Zweig bitgenau; Die Verstimmung
+(detune) wird in Cent angegeben, der Gerätebereich liegt bei ±4800. Das Gerät
+begrenzt den Cutoff zwischen 20 Hz und dem 0,45-fachen der Samplerate; Resonanz
+und Drive reichen von 0 bis 1.
+
+\section{Parametertabellen der sechs Presets}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{Filterparameter der sechs werksseitigen Presets}
+\label{tab:voice-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{Oszillatorparameter der sechs werksseitigen Presets; Verstimmung in Cent}
+\label{tab:voice-osc}
+\end{table}
+
+\screenshot{factory-preset-picker}{Der Preset-Eintrag im unteren Geräterack ist geöffnet, alle sechs Synth-Presets sind sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur.}
+
+\subsection{DX7 und Rhodes: Factory-Klänge kommen nicht von irgendwoher}
+
+Die sechs Presets haben ihre Namen nicht zufällig erhalten. Hinter ihnen stehen
+echte Instrumente und Synthesizer; wer weiß, woher sie kommen, verwechselt einen
+Presetnamen nicht mit einer Engine-Spezifikation.
+
+\textbf{Der Yamaha DX7 (1983)} nutzte digitale FM-Synthese: sechs Operatoren,
+zweiunddreißig Algorithmen sowie Frequenzverhältnisse und Rückkopplung zwischen
+den Operatoren, um Glas, Glocken und E-Piano zu erzeugen. Sein Preset E Piano 1
+brachte das digitale Elektropiano in einen großen Teil der Pop-Produktion und
+nahm dem Rhodes einen Teil des Marktes weg. Das FM Bell dieses Kapitels leiht sich
+die Assoziation „FM“, aber die eingebaute Engine von Yeban ist kein FM: Sie ist
+ein Wavetable-Synth mit zwei Oszillatoren plus vierpoligem Ladder-Tiefpass, ohne
+Träger/Modulator-Verhältnis, FM-Tiefe oder Operator-Hüllkurve. Was möglich ist:
+metallische bzw. Glas-Zweige, 4200 Hz Cutoff und ein wenig Drive verwenden, um
+einen „Glas/Glocke“-Eindruck zu erzeugen — nicht, um die Algorithmustabelle des
+DX7 nachzubauen.
+
+\textbf{Das Fender Rhodes (Serienfertigung ab 1965)} nutzte Stimmzungen und
+elektromagnetische Tonabnehmer, um aus einem Anschlag einen glockenartigen
+Transienten plus einen langen Nachklang zu machen. Sein Reiz ist die Körnung im
+Anschlag und der Nachklang, nicht die Wörter „Elektropiano“. Die Hüllkurve dieses
+Kapitels ist fest auf 5 ms / 80 ms / 0,7 / 50 ms eingestellt, kann den
+Rhodes-Nachklang also nicht erzeugen; um sich ihm zu nähern, verwendet man einen
+kurzen Klang wie Glass Pluck und überlässt den Nachklang dem Arrangement, dem
+Reverb oder späteren Effekten. Man sollte ihn nicht als gesampeltes Rhodes
+ausgeben.
+
+\textbf{Hammond und Warm Organ} folgen derselben Regel: Hammonds Zugriegel,
+Tonewheel und Rotary-Lautsprecher sind ein komplettes elektromechanisches System;
+Warm Organ ist ein Orgel-Wavetable plus Verstimmung, keine Zugriegelorgel. Für
+einen echten Hammond-Klang braucht es ein lizenziertes Sample oder ein
+Drittanbieter-Instrument.
+
+Factory-Presets sind „Hörkoordinaten“, keine Belege für historische Treue.
+Zuerst fragt man, wie dick, hell und lang die Szene sein soll, dann wählt man ein
+Preset und die zu ändernden Parameter; der Name hilft, eine Richtung zu finden, er
+trifft die Entscheidung nicht selbst.
+
+\section{Hollow Lead}
+
+Hollow Lead ist der historische Standard: Der erste Zweig nutzt die
+Hollow-Tabelle mit Pegel 0,90 und −4 Cent Verstimmung; der zweite Zweig nutzt
+ebenfalls Hollow mit Pegel 0,35 und +5 Cent; Cutoff 2400 Hz, Resonanz 0,20,
+Drive 0.
+
+\textbf{Einsatz}: weiche Lead-Linien und kurze melodische Phrasen oder eine Lage
+innerhalb eines Bettes. Zwei leicht verstimmte Zweige derselben Tabelle klingen
+dicker als ein Zweig, ohne zu einem anderen Instrument zu werden.
+
+\textbf{Grenzen}: Es ist eine Synth-Stimme, kein vollständiges Akkordbett; das
+Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement. Es
+gibt keine einstellbare ADSR; Attack, Decay, Sustain und Release sind fest auf
+5 ms / 80 ms / 0,7 / 50 ms eingestellt.
+
+\section{Warm Organ}
+
+Warm Organ nutzt die Organ-Tabelle auf beiden Zweigen: der erste mit Pegel 0,80
+und −5 Cent; der zweite mit Pegel 0,60 und +6 Cent; Cutoff 1800 Hz, Resonanz 0,15,
+Drive 0,10.
+
+\textbf{Einsatz}: orgelartige Haltetöne, Akkordflächen und Passagen, die eine
+stabile Tonhöhe brauchen. Beide Orgelzweige sind offen und für die Dicke
+verstimmt; Drive 0,10 fügt etwas Obertonanteil hinzu, ohne die Gesamtlautheit zu
+ändern.
+
+\textbf{Grenzen}: Es gibt keine Orgelzugriegel, keinen Rotary-Lautsprecher und
+keine Percussion-Tastensteuerung; „Organ“ beschreibt eine Klangrichtung. Diese
+Effekte brauchen separate Effekte, nicht einen versteckten Regler in diesem Preset.
+
+\section{Choir Pad}
+
+Choir Pad nutzt Vocal auf dem ersten Zweig mit Pegel 0,85 und −8 Cent; Hollow auf
+dem zweiten mit Pegel 0,55 und +8 Cent; Cutoff 2200 Hz, Resonanz 0,25, Drive 0.
+
+\textbf{Einsatz}: vokale Flächen, Ambient-Abschnitte und harmonische
+Hintergründe. Die Vocal-Tabelle liefert die Hauptfarbe, der Hollow-Zweig fügt
+Körper hinzu; die größere Verstimmung verhindert, dass beide Zweige exakt
+übereinanderliegen.
+
+\textbf{Grenzen}: Vocal ist ein Synthese-Wavetable, kein gesampelter Chor, und es
+gibt keine Formant-, Text- oder Phonemsteuerung. Die Bezeichnungen
+„Vocal Lead / Choir Pad“ beschreiben einen Klang, keinen Gesangs-Synthesizer. Für
+echte Stimmen verwendet man Audiospur-Material.
+
+\section{FM Bell}
+
+FM Bell nutzt Metallic auf dem ersten Zweig mit Pegel 0,85 und −3 Cent; Glas auf
+dem zweiten mit Pegel 0,50 und +11 Cent; Cutoff 4200 Hz, Resonanz 0,30, Drive 0,15.
+
+\textbf{Einsatz}: helle, metallische, glockenartige kurze Phrasen und Akzente.
+Zwei hohe Tabellen, ein hoher Cutoff und ein wenig Drive erzeugen einen hellen,
+harten Transienten.
+
+\textbf{Grenzen}: Das „FM“ im Namen ist nur die Presetbenennung; der eingebaute
+Synth von Yeban ist keine FM-Engine. Er ist ein Wavetable-Synth mit zwei
+Oszillatoren und vierpoligem Ladder-Tiefpass, ohne Träger/Modulator-Verhältnis,
+FM-Tiefe oder Operator-Hüllkurvenregler. Man sollte hier keine Parameterkarte
+eines FM-Synths anwenden.
+
+\section{Glass Pluck}
+
+Glass Pluck nutzt Glas auf beiden Zweigen: der erste mit Pegel 0,85 und −4 Cent;
+der zweite mit Pegel 0,45 und +4 Cent; Cutoff 3600 Hz, Resonanz 0,20, Drive 0.
+
+\textbf{Einsatz}: gezupfte, glasige, kurze punktartige Klänge und helle
+Verzierungen. Die leichte Verstimmung zwischen zwei Zweigen derselben Tabelle
+verhindert, dass der Pluck dünn klingt.
+
+\textbf{Grenzen}: Es gibt keinen separaten Pluck-Decay, keine Saitendämpfung und
+keine Hüllkurvensteuerung pro Note; die Hüllkurve bleibt die feste ADSR. Für einen
+kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer oder spätere
+Effekte; in diesem Preset gibt es keinen Pluck-Decay-Regler.
+
+\section{Sub Bass}
+
+Sub Bass nutzt Hollow auf dem ersten Zweig mit Pegel 0,95 und 0 Cent; Organ auf
+dem zweiten mit Pegel 0,35 und −5 Cent; Cutoff 420 Hz, Resonanz 0,35, Drive 0,25.
+
+\textbf{Einsatz}: Tieftonfundament, Subbass und Abschnitte, die ein schweres
+Fundament brauchen. Der Tiefpass bei 420 Hz entfernt die Höhen und lässt das
+Tiefenende stehen; der Organ-Zweig fügt etwas tiefmittigen Körper hinzu.
+
+\textbf{Grenzen}: Es gibt keinen separaten Sub-Oszillator, keinen Oktavschalter
+und keine Glide-Steuerung; das Tiefenende entsteht aus dem niedrigen Cutoff und
+den beiden Zweigpegeln. Für komplexere Basslinien löst man das im MIDI-Arrangement
+und über Effekte, statt von einem Preset das gesamte Bassdesign zu erwarten.
+
+\section{Preset-Auswahl und Grenzen des Speicherns}
+
+Die sechs werksseitigen Presets sind Parameterkombinationen des eingebauten
+Synths, keine Instrument-Presets in der Benutzerbibliothek. Eine Spur mit
+eingebautem Synth hat keine portable Instrument-Identität und kann nicht über
+„Aktuelle Spur als Preset speichern“ als Instrument-Preset gespeichert werden. Um
+ein Set-up für die ganze Spur zu erhalten, verwendet man einen Spur-Snapshot oder
+„Als Vorlage speichern“. Kapitel 1 hat diese Grenze behandelt; dieses Kapitel
+wiederholt sie nicht im Detail.
+
+\section{Zuordnung der Hilfe-Themen für dieses Kapitel}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Die gemeinsame Basis der sechs Presets & \texttt{voice-common-base} \\
+Parametertabellen der sechs Presets & \texttt{voice-parameter-tables} \\
+Hollow Lead & \texttt{voice-hollow-lead} \\
+Warm Organ & \texttt{voice-warm-organ} \\
+Choir Pad & \texttt{voice-choir-pad} \\
+FM Bell & \texttt{voice-fm-bell} \\
+Glass Pluck & \texttt{voice-glass-pluck} \\
+Sub Bass & \texttt{voice-sub-bass} \\
+Preset-Auswahl und Grenzen des Speicherns & \texttt{voice-preset-boundary} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfe-Themen für Kapitel 3}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Rezensionen von Sound On Sound: Rezensionen vergleichbarer Synths lesen und die Zuordnung Name–Klang–Einsatz trainieren.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha: Ratgeber für akustische und synthetische Klangerzeugung; kein Qualitätsversprechen.
+\end{itemize}

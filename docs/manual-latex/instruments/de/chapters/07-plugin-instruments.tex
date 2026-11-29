@@ -1,0 +1,145 @@
+\chapter{Plugin-Instrumente}
+\label{chap:plugin-instruments}
+
+\classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Übersetzung: Steine von einem anderen Hügel können Jade polieren. Anmerkung: Plugin-Instrumente von Drittanbietern bringen fremde Klangquellen herein — aber zuerst müssen die Grenzen von Scannen, Laden und Offline-Rendering verstanden werden.}
+
+Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du scannst lokale VST3s, wählst eine Instrumentenklasse, lädst sie auf die aktuelle MIDI-Spur, und das Projekt erhält ein Gerät „externes Instrument“. Die Implementierung ist nicht dieselbe wie beim integrierten Synth oder SFZ-Sampler: Seine Parameter stehen nicht auf Yebans Gerätekarte, und die Echtzeit-Wiedergabe führt es nicht aus; tatsächlicher Klang entsteht beim Offline-Export und in der Vorschau des ganzen Songs. Dieses Kapitel folgt diesem realen Pfad und macht aus „es kann scannen“ kein „es spielt live“.
+
+\section{Unterstützter Umfang}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.20\linewidth}p{0.25\linewidth}p{0.28\linewidth}@{}}
+\hline
+Format & Scannen & Laden & Ausführung \\
+\hline
+VST3-Instrument & Ja & Ja, als \texttt{ExternalInstrument} & Nicht in Echtzeit; Offline-Export/Vorschau des ganzen Songs führt das erste aus \\
+VST3-Effekt & Ja & Ja, als \texttt{ExternalEffect} & Offline: der erste nicht gebypasste gebundene Effekt gewinnt (nicht dieses Kapitel) \\
+CLAP & Nicht angeboten & Nicht angeboten & Host-Doku sagt „VST3 zuerst, CLAP später“; derzeit kein CLAP-Eintrag \\
+AU / Audio Unit & Nicht angeboten & Nicht angeboten & Das Panel listet nur VST3 \\
+\hline
+\end{tabular}
+\caption{Plugin-Formate und Ausführungsumfang}
+\label{tab:plugin-formats}
+\end{table}
+
+Die UI listet nur VST3: Scannen, Zeilenstatus, Pfad, Zielspur und Ladeknopf liegen alle im Panel „Plugins und ARA“. CLAP und AU sind im aktuellen Panel nicht vorhanden; aus dem CLAP-Lizenzhinweis des Architekturdokuments darf keine Formatunterstützung abgeleitet werden.
+
+\section{Einstieg und Scannen}
+
+Es gibt zwei Einstiege: den Knopf „Plugins“ in der lokalen Aktionszeile des Geräteracks und „+ Plugins und ARA …“ in einer leeren Gerätekette. Beide öffnen dasselbe Panel „Plugins und ARA“.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.30\linewidth}p{0.20\linewidth}p{0.24\linewidth}@{}}
+\hline
+Steuerelement & Zweck & Wert & Hinweis \\
+\hline
+Zusätzliche Scan-Verzeichnisse & An die Standardsuchpfade anhängen & Mehrere, getrennt durch \texttt{;} & Betrifft nur das Scannen; das Laden passiert weiterhin die Pfadprüfung \\
+Scannen & Lokale VST3s lesen, eine Zeile pro Klasse & — & Schlechte Plugins bleiben als rote Fehlerzeilen; das Panel wird nicht abgebrochen \\
+Zeile & Eine Klasse pro Zeile & Klasse/\allowbreak Hersteller/\allowbreak Instrument oder Effekt/\allowbreak ARA/\allowbreak nutzbar & Ein Fehler auf Modulebene hat einen leeren Klassennamen \\
+Auf aktuelle Spur laden & Validierend laden und eine Gerätedefinition schreiben & Nur nutzbare Zeilen & Fehlertext geht in die Ergebniszeile; kein Standard-Fallback \\
+\hline
+\end{tabular}
+\caption{Scan- und Lade-Steuerelemente im Plugin-Panel}
+\label{tab:plugin-panel-controls}
+\end{table}
+
+Die Standardsuchpfade sind plattformspezifisch: Linux nutzt \texttt{\textasciitilde/.vst3} und \texttt{/usr/lib/vst3}; macOS nutzt \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} und \texttt{/Library/Audio/Plug-Ins/VST3}; Windows nutzt \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. Zusätzliche Verzeichnisse gibt der Bediener an; nicht existierende Verzeichnisse werden still übersprungen.
+
+Warnung: Ein Scan-Verzeichnis ist nicht automatisch ein ladbares Verzeichnis. Die Pfadprüfung erkennt Wurzeln aus der Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS} plus Plattformstandards; zusätzliche, im Panel eingetippte Verzeichnisse nehmen nur am Scannen teil und gehören nicht zu dieser Wurzelmenge. Um ein in einem Zusatzverzeichnis gefundenes Plugin zu laden, muss das Verzeichnis in \texttt{YEBAN\_VST3\_PATHS} eingetragen und neu gestartet werden; sonst erscheint „gescannt, aber Laden abgelehnt“.
+
+\section{Ladevertrag}
+
+Laden heißt nicht „einen Dateipfad ins Projekt schreiben“; es passiert drei Prüfungen:
+
+\begin{enumerate}
+  \item \textbf{Form}: nur ein \texttt{.vst3}-Bundle oder eine plattformspezifische Erweiterung für dynamische Bibliotheken.
+  \item \textbf{Kanonisierung}: Der Pfad muss existieren; Symlinks werden in kanonischer Form geprüft und dürfen nicht entkommen.
+  \item \textbf{Herkunft}: Der kanonische Pfad muss unter einer Plugin-Wurzel liegen (\texttt{YEBAN\_VST3\_PATHS} plus Plattformstandards).
+\end{enumerate}
+
+Erst dann läuft das validierende Laden: Der Host öffnet das Modul, aktiviert die Klasse (oder die erste Instrumentenklasse, wenn keine Klasse benannt ist) und gibt bei einem Fehler den Originalfehler zurück — niemals ein Fallback auf ein Standard-Plugin. Bei Erfolg erhält das Projekt ein Gerät \texttt{ExternalInstrument}:
+
+- Gerätename = Name der Plugin-Instanz;
+- \texttt{latency\_samples} = vom Plugin gemeldete Latenz, einbezogen in die Spur-PDC;
+- \texttt{plugin}-Bindung = Pfad, Klassenname und ein beim Laden aufgenommener Zustands-Snapshot;
+- \texttt{params} leer — Yeban bildet Plugin-Parameter nicht auf eigene DeviceParams ab.
+
+Der Zustands-Snapshot wird beim Laden aufgenommen: Prozessorzustand und Controller-Blob werden in die Bindung kodiert. Eine fehlgeschlagene Aufnahme lässt das Laden nicht scheitern, aber das Projekt speichert einen leeren Zustand und öffnet mit dem Plugin-Standard wieder; ein korrupter Zustand beim Rendern scheitert laut, statt still mit Standards zu rendern.
+
+\section{Ausführung: nicht live, nur Export}
+
+Dies ist die wichtigste Grenze des Kapitels: \textbf{Laden registriert nur; die Echtzeit-Wiedergabe führt das Plugin nicht aus}. Die Echtzeit-Engine hat keinen lock-freien Lebenszyklus für Plugin-Instanzen; sie spielt die integrierte Quelle der Spur (Poly-Synth, Drum Machine oder SFZ). Hat eine Spur nur ein externes Instrument und keine integrierten Quellparameter, spielt das Echtzeit-Monitoring den Standard-Poly-Synth, nicht das Plugin — beurteile das Plugin nicht am Live-Monitoring.
+
+Offline-Export und Vorschau des ganzen Songs führen das Plugin aus: Das erste nicht gebypasste, gebundene externe Instrument auf der Spur gewinnt gegen die Engine-Synth- und Sampler-Bindung; ein zweites gebundenes Gerät und ungebundene Geräte übernehmen nicht still — sie erscheinen im Render-Receipt als „zweites gebundenes Gerät, erstes gewinnt“ oder „ungebundenes Plugin“. Ein gebundenes Gerät, das nicht lädt, lässt das Rendern laut scheitern, ohne Fallback auf eine integrierte Quelle.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {VST3 scannen};
+  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {nutzbare Zeile\\Instrument wählen};
+  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {Pfadprüfung\\validierend laden};
+  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\Bindung + Latenz + Zustand};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {Echtzeit: nicht ausgeführt\\integrierte Quelle spielt};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {Offline-Export/Gesamtvorschau\\das erste gewinnt};
+  \draw[->] (scan) -- (row);
+  \draw[->] (row) -- (gate);
+  \draw[->] (gate) -- (dev);
+  \draw[->] (dev) -- (rt);
+  \draw[->] (dev) -- (off);
+\end{tikzpicture}
+\end{center}
+
+\section{Verwendung des Panels}
+
+\screenshot{plugin-panel-scan}{Das Panel „Plugins und ARA“ ist geöffnet; die linke VST3-Liste zeigt Klasse, Hersteller, Instrument/Effekt, nutzbar/fehlgeschlagen und Pfad.}
+
+\screenshot{plugin-panel-load}{Im Panel ist eine nutzbare Instrumentenzeile ausgewählt; unten stehen „Zielspur: <Name>“, der Ladeknopf ist aktiv, und die Ergebniszeile zeigt den Hinweis „nur Registrierung“.}
+
+\screenshot{device-rack-plugin-instrument}{Die Gerätekarte der aktuellen Spur im Geräterack zeigt den Namen des Plugin-Instruments und die Latenzanzeige; ein Plugin-Parameterpanel gibt es nicht.}
+
+\section{ARA ist kein Plugin-Instrument}
+
+Die rechte Seite des Panels sind ARA-Sitzungen: Plugin-Pfad + WAV binden, eine Sitzung abfragen, Ausgabe rendern. Es behandelt Audioanalyse/-rendering innerhalb einer Spur, nicht „ein Plugin als Instrument auf einer MIDI-Spur montieren“. ARA-Sitzungen sind auf 64 begrenzt; dieses Kapitel behandelt keine ARA-Binde-/Render-Schritte, sondern merkt nur an, dass ARA dasselbe Panel teilt, aber nicht dieselbe Kette ist.
+
+\section{Grenzen und Risiken}
+
+\begin{itemize}
+  \item \textbf{Keine Echtzeit-Ausführung.} Plugins laufen nur im Offline-Export und in der Vorschau des ganzen Songs; Echtzeit-Monitoring spielt eine integrierte Quelle, möglicherweise den Standard-Poly-Synth.
+  \item \textbf{Kein residenter Plugin-Editor.} Das Panel scannt, lädt und snapshotet nur den Zustand; die eigene GUI des Plugins erscheint nicht, und Yeban hat keine Parameterabbildung. Nach dem Laden kann man nicht „das Plugin öffnen und daran drehen“.
+  \item \textbf{Zustand nur beim Laden aufgenommen.} Interne Plugin-Änderungen nach dem Laden werden nicht automatisch zurückgeschrieben; neu laden oder auf einen späteren Editor warten.
+  \item \textbf{Keine prozessübergreifende Crash-Isolation.} Phase 1 ist ein In-Process-Host; die prozessübergreifende Isolation/Shared Memory/Watchdog der Architektur ist Phase 2. Ein schlechtes Plugin kann beim Scannen oder Offline-Rendern den Anwendungsprozess beeinflussen; behandle es nicht als Sandbox.
+  \item \textbf{CLAP/AU nicht angeboten.} Nur VST3 ist gelistet; aus Architektur-Lizenzhinweisen keine Formatunterstützung ableiten.
+  \item \textbf{„Commercial Plugin Host [v2.0.0 · Not implemented]“ im Geräterack ist ein alter Platzhalter.} Er verweist auf einen künftigen isolierten kommerziellen Host, nicht auf das aktuelle VST3-Registrierungspanel; die echten Einstiege sind der Knopf „Plugins“ im unteren Dock und „+ Plugins und ARA …“ in der leeren Kette.
+  \item \textbf{Ein zweites externes Instrument ersetzt nicht das erste.} Das erste nicht gebypasste gebundene gewinnt; die übrigen erscheinen im Receipt, nie ein stiller Quellentausch.
+  \item \textbf{Zusätzliche Scan-Verzeichnisse sind keine ladbaren Wurzeln.} Zum Laden muss das Verzeichnis in \texttt{YEBAN\_VST3\_PATHS} stehen.
+\end{itemize}
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Unterstützter Umfang & \texttt{plugin-formats} \\
+Einstieg und Scannen & \texttt{plugin-scan} \\
+Ladevertrag & \texttt{plugin-load-contract} \\
+Ausführung: nicht live, nur Export & \texttt{plugin-execution} \\
+Verwendung des Panels & \texttt{plugin-workflow} \\
+ARA ist kein Plugin-Instrument & \texttt{plugin-ara-boundary} \\
+Grenzen und Risiken & \texttt{plugin-limits} \\
+\hline
+\end{tabular}
+\caption{Hilfe-Themenzuordnung für Kapitel 7}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://github.com/gradetwo/yeban} — Yeban-Repository: Prüfe README und Quellcode für die realen Grenzen von Plugin-Scannen, Laden und Offline-Rendern.
+\item \url{https://www.steinberg.net/cubase/} — Steinberg Cubase: Verstehe Plugin-Formate, Scannen und Projektkompatibilität aus der Host-Sicht von VST3.
+\end{itemize}

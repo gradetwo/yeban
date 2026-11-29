@@ -1,0 +1,215 @@
+\chapter{Raumeffekte}
+\label{chap:space-effects}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Übersetzung: Musik ist die Harmonie von Himmel und Erde; das Ritual ist die Ordnung von Himmel und Erde. Anmerkung: Reverb und Delay stellen einen Klang in einen Raum und geben diesem Raum eine Ordnung.}
+
+Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Yeban hat derzeit genau einen Ein-Klick-Reverb, Freeverb; Convolution-Reverb und Ping-Pong-Delay haben vollständige Parameterverträge, aber keinen manuellen Installationsknopf in der Oberfläche. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
+
+\section{Vier Lesarten des Reverbs}
+
+Reverb ist kein Nachhall, der einfach so lang wie möglich sein soll. Er besteht aus drei gestapelten Perioden: frühe Reflexionen nach dem Direktschall, die dichte späte Nachhallfahne, die folgt, und Dämpfung, bei der hohe Frequenzen vor den tiefen sterben. Pre-Delay schiebt das gesamte Wet-Signal später, damit sich der Direktschall zuerst etablieren kann; Decay Time bestimmt, wie lange die Fahne dauert; Damping bestimmt, wie dunkel sie ist; Wet/Dry bestimmt, wie viel Quelle gegenüber Raum.
+
+Diese Lesarten wirken zusammen. Zu viel Pre-Delay, und die Fahne löst sich von der Quelle; zu viel Decay, und dichte Passagen verschmieren; zu wenig Damping, und die Fahne klingelt wie Metall; zu viel Wet, und die Quelle weicht hinter eine Wand zurück. Einen Raumeffekt stimmen heißt nicht, alle vier aufzudrehen; wählen Sie zuerst die Größe des Raums und dann, wie weit die Quelle vom Hörer entfernt sitzt.
+
+\section{Insert versus Send}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {Quelle};
+  \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
+  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {Bus};
+  \draw[->] (src) -- (ins);
+  \draw[->] (ins) -- (bus);
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {Quelle};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {Send-Gain};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux-Return\\Reverb};
+  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {Bus};
+  \draw[->] (src2) -- (send);
+  \draw[->] (send) -- (aux);
+  \draw[->] (aux) -- (bus2);
+  \path (src2.south) ++(0,-5mm) coordinate (d1);
+  \path (bus2.south) ++(0,-5mm) coordinate (d2);
+  \draw[->, dashed] (src2.south) -- (d1) -- node[below] {dry} (d2) -- (bus2.south);
+\end{tikzpicture}
+\end{center}
+
+Der Insert-Modus setzt den Effekt direkt in die Insert-Kette der Spur: Die ganze Spur läuft durch ihn, und die Wet/Dry-Balance ist der Wet-Regler des Effekts selbst. Er passt zu „diese Spur braucht diesen Raum“, etwa Gesang, Snare oder Gitarre. Der Preis ist ein Reverb pro Spur, und weil der Effekt in der Insert-Kette liegt, ändern spätere Änderungen am Spur-Gain auch das Wet-Signal.
+
+Der Send-Modus nimmt eine Kopie des Quellsignals und schickt sie auf eine Aux-Return-Spur, auf der das Reverb liegt; der Return speist den Bus. Mehrere Spuren können sich einen Return teilen, und der Send-Gain ist „wie viel jede Spur hineinschickt“. Er passt zu einem Drum-Kit, einer Background-Gesangsgruppe oder einer ganzen Instrumentengruppe, die einen Raum teilt. Der Preis ist, dass das Reverb des Returns geteilt wird; eine Spur kann keinen anderen Raum verlangen.
+
+Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, und auch der Master-Bus kann „Reverb installieren“; der Send-Streifen kann „Send erzeugen“, dessen Ziel der erste Aux-Return im Projekt ist, mit Send-Gain von −60 bis +12 dB. Der „+ Aux Return“ im Geräterack erzeugt eine Return-Spur. Ein Send tritt in den Return ein und läuft dann durch dessen eigene Insert-Kette — was auch immer auf dem Return installiert ist, bearbeitet alles, was hineingeschickt wird.
+
+\section{Die drei Raumeffekte, die Yeban tatsächlich bietet}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.15\linewidth}p{0.30\linewidth}p{0.39\linewidth}@{}}
+\hline
+Gerät & DSP & Erreichbarkeit in der UI \\
+\hline
+Freeverb & 8 Combs + 4 Allpässe pro Kanal, Monoeingang summiert, Stereo-Wet-Breite & „Reverb installieren“ per Klick auf der ausgewählten Spur; Master-Bus hat „Reverb installieren“. Parameter sind nur lesbar, keine Knöpfe \\
+Convolution-Reverb & synthetisiert eine IR aus Decay Time und Seed und faltet sie; lädt keine externe IR-Datei & Kein „Convolution installieren“-Knopf; nur über Projekt/MCP generisches Geräte-Insert; die Gerätekarte zeigt erkannte Parameter \\
+Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, Kettenende nach Convolution & Kein manueller „Delay installieren“-Knopf; Werks-Drumstile fügen automatisch eines hinzu, oder über MCP \\
+\hline
+\end{tabular}
+\caption{Raumgeräte und ihre tatsächlichen Einstiegspunkte}
+\label{tab:space-devices}
+\end{table}
+
+Die Reihenfolge der Insert-Kette ist fest: Kanalzug → Bandsättigung → Freeverb → Convolution-Reverb → Ping-Pong-Delay. Delay liegt immer nach Reverb; Reverb und Convolution empfangen beide das Signal nach Kanalzug und Band. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
+
+\section{Freeverb-Parameter}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Bedeutung & Bereich & Vorgabe \\
+\hline
+\texttt{reverb\_size} & Nachhallänge (altnormierter Regler) & 0–1 & 0.45 \\
+\texttt{reverb\_kind} & 0 Room / 1 Plate / 2 Hall / 3 Spring & 0–3 & 0 \\
+\texttt{reverb\_decay\_s} & T60-Nachhallzeit (s); 0 = ungesetzt, dann size & 0–10 & 0 \\
+\texttt{reverb\_damp} & Hochfrequenzdämpfung in der Fahne & 0–1 & 0.35 \\
+\texttt{reverb\_wet} & Pegel des Wet-Pfads; Dry = 1 − wet & 0–1 & 0.25 \\
+\texttt{reverb\_predelay} & Pre-Delay des Wet-Pfads (s) & 0–0.1 & 0.012 \\
+\hline
+\end{tabular}
+\caption{Freeverb-Parametervertrag (Insert)}
+\label{tab:reverb-params}
+\end{table}
+
+\texttt{reverb\_size} und \texttt{reverb\_decay\_s} addieren sich nicht: Ist \texttt{decay\_s > 0}, wird das Feedback durch die T60-Kalibrierung bestimmt und \texttt{size} wirkt nicht mit; nur bei \texttt{decay\_s = 0} greift die alte \texttt{size}-Formel. Um die Nachhallzeit in Sekunden zu setzen, schreiben Sie ein positives \texttt{decay\_s}; nutzen Sie \texttt{size} nicht, um „nachzufüllen“.
+
+\texttt{reverb\_kind} ändert das Layout der Delay-Linien und das Allpass-Feedback: Room, Plate, Hall und Spring teilen dieselbe Freeverb-Topologie; Spring ist eine Parametersatz-Annäherung, kein physikalisches Federmodell. Der Typwechsel legt die Delay-Linien neu aus, Dichte und Farbe ändern sich, aber es wird kein anderer Algorithmus.
+
+\texttt{reverb\_damp} betrifft nur die hohen Frequenzen der Fahne: größere Werte machen die Fahne dunkler und kürzer; der Direktschall bleibt unberührt. \texttt{reverb\_predelay} verzögert nur den Wet-Pfad; der Dry-Klang bleibt stehen. 0.012 s sind die Vorgabe von 12 ms; 0.1 s sind 100 ms. \texttt{reverb\_wet} ist der Wet-Pegel; die DSP nimmt Dry als 1 − wet. Es ist kein unabhängiger Dry/Wet-Regler.
+
+Warnung: Namensfalle: \texttt{reverb\_mix} und \texttt{reverb\_width} sind Schreibweisen, die die Engine \textbf{bewusst nicht erkennt}. Für Wet/Dry nutzen Sie \texttt{reverb\_wet} (oder den Alias \texttt{reverb\_wet\_mix}); die Breite ist im Vertrag nicht freigelegt (interner Standard 0.8), daher ist \texttt{reverb\_width} nicht als Regler nutzbar. Ein falscher Name erscheint in der Liste „nicht erkannte Parameter“ der Gerätekarte, und der Klang ändert sich nicht.
+
+\section{Convolution-Reverb-Parameter}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Bedeutung & Bereich & Vorgabe \\
+\hline
+\texttt{conv\_predelay\_s} & Pre-Delay des Wet-Pfads (s) & 0–0.1 & 0 \\
+\texttt{conv\_dry} & Dry-Pegel (linear) & 0–1 & 1 \\
+\texttt{conv\_wet} & Wet-Pegel (linear) & 0–1 & 0.25 \\
+\texttt{conv\_ir\_gain\_db} & IR-Verstärkung (dB) & −60–24 & 0 \\
+\texttt{conv\_ir\_decay\_s} & exponentielle Abklingkonstante der synthetisierten IR (s) & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & Zufallsseed für die synthetisierte IR & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0 = gleiche IR L/R; ungleich 0 = unabhängige IR & 0/1 & 0 \\
+\hline
+\end{tabular}
+\caption{Convolution-Reverb-Parametervertrag (Insert)}
+\label{tab:conv-params}
+\end{table}
+
+Die Convolution-IR ist keine externe Datei; die Engine synthetisiert sie aus \texttt{conv\_ir\_decay\_s} und \texttt{conv\_ir\_seed}. Decay ist eine exponentielle Zeitkonstante, nicht T60. Ein anderer Seed ändert Zufallsdetail in der IR, nicht die Raumgröße. \texttt{conv\_ir\_stereo} ist beim Aufbau eingebacken: 0 heißt, beide Kanäle nutzen dieselbe IR; ungleich 0 heißt, der rechte Kanal nutzt eine zweite IR aus Seed plus einer Konstante des Goldenen Schnitts. Es ist nicht automatisierbar; eine Änderung baut das Gerät neu.
+
+Die UI hat keinen „Convolution installieren“-Knopf, daher gilt diese Parametertabelle derzeit für Projekt-/MCP-Schreibvorgänge und spätere Verdrahtung, nicht für einen Nutzer, der an der Gerätekarte dreht. Die Karte kann ein vorhandenes Convolution-Gerät und seine erkannten Parameter zeigen, aber keines aus dem Nichts erzeugen.
+
+\section{Ping-Pong-Delay-Parameter}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Bedeutung & Bereich & Vorgabe \\
+\hline
+\texttt{delay\_time\_s} & Delayzeit (s) & 0.001–2 & 0.3 \\
+\texttt{delay\_feedback} & Feedbackmenge & 0–0.95 & 0.3 \\
+\texttt{delay\_mix} & Wet-Pegel; 0 = Stufe nicht gebaut & 0–1 & 0 \\
+\texttt{delay\_damp} & Hochfrequenzdämpfung im Feedbackkreis & 0–1 & 0 \\
+\texttt{delay\_ping\_pong} & Ping-Pong-Schalter (ungleich 0 = wahr) & 0/1 & 1 \\
+\texttt{delay\_sync\_enabled} & Tempo-Sync-Schalter & 0/1 & 0 \\
+\texttt{delay\_sync\_num} & Sync-Zähler (Schläge) & 1–16 & 3 \\
+\texttt{delay\_sync\_den} & Sync-Nenner (Schläge) & 1–16 & 8 \\
+\texttt{delay\_sync\_dotted} & Punktiert-Schalter (Zeit ×1.5) & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{Ping-Pong-Delay-Parametervertrag (Insert, Kettenende)}
+\label{tab:delay-params}
+\end{table}
+
+\texttt{delay\_mix = 0} heißt, die Stufe ist nicht gebaut; das ist „standardmäßig aus“, nicht Bypass. Bei \texttt{delay\_sync\_enabled = 1} wird die Delayzeit zum Projektionszeitpunkt aus dem Projekttempo umgerechnet und \texttt{delay\_time\_s} gilt nicht mehr direkt; das Ergebnis wird auf 2.0 s begrenzt. \texttt{delay\_sync\_dotted = 1} multipliziert die Zeit mit 1.5, sodass „3/8 punktiert“ 3/8 × 1.5 Schläge bedeutet, nicht 3/8 Schlag.
+
+\section{Einen Raum in Yeban einrichten}
+
+\begin{enumerate}
+  \item Zuerst Insert oder Send entscheiden. Für eine Spur mit eigenem Raum die Spur auswählen und „Reverb installieren“ klicken. Für einen gemeinsamen Raum über ein Drum-Kit oder eine Gesangsgruppe „+ Aux Return“ klicken, auf dem Return ein Reverb installieren und dann auf der Quellspur „Send erzeugen“ klicken.
+  \item Im Insert-Modus zuerst \texttt{reverb\_wet} setzen, damit Quelle und Fahne balancieren. Im Send-Modus zuerst den Send-Gain setzen, dann das Reverb-Wet des Returns. Das „Wet/Dry“ liegt an verschiedenen Stellen; wenden Sie nicht eine Zahl auf die andere an.
+  \item \texttt{reverb\_predelay} setzen: kurzes Pre-Delay hält die Fahne nah, langes lässt die Quelle zuerst sprechen; es verzögert nur den Wet-Pfad und verschiebt nie die ganze Spur.
+  \item Bevorzugen Sie \texttt{reverb\_decay\_s}, wenn Sie eine Zeit in Sekunden wollen; nutzen Sie \texttt{reverb\_size} nur zum schnellen Probehören. Behandeln Sie beides nicht als additiv.
+  \item Mit \texttt{reverb\_damp} abschließen. Ist die Fahne hell und hart, Damping erhöhen; ist sie stumpf und kurz, Damping senken; nutzen Sie Wet nicht, um Helligkeit hinzuzufügen.
+\end{enumerate}
+
+\screenshot{device-rack-reverb-installed}{Eine Spur ist im Geräterack ausgewählt; die Gerätekarte zeigt ein Reverb und erkannte Parameteranzeigen; der Send-Streifen darunter hat keine Reverb-Knöpfe.}
+
+\screenshot{send-aux-reverb}{Der Send-Streifen der Quellspur zeigt eine Zeile „Send → Aux“ und einen Gain-Regler; auf der Aux-Return-Spur ist ein Reverb installiert.}
+
+\section{Häufige Fehler}
+
+\begin{itemize}
+  \item \textbf{\texttt{reverb\_mix} als Parameternamen verwenden.} Die Engine erkennt ihn nicht; die korrekte Schreibweise ist \texttt{reverb\_wet}. Ein falscher Name erzeugt keinen Fehler, er landet nur in „nicht erkannte Parameter“, und der Klang bleibt unverändert.
+  \item \textbf{\texttt{reverb\_size} und \texttt{reverb\_decay\_s} gleichzeitig ziehen.} Sie sind nicht additiv: bei \texttt{decay\_s > 0} wirkt \texttt{size} nicht mit. Nutzen Sie \texttt{decay\_s} für Sekunden, \texttt{size} für schnelles Probehören.
+  \item \textbf{Pre-Delay als Verschiebung der ganzen Spur behandeln.} Es verzögert nur den Wet-Pfad; der Dry-Klang bewegt sich nicht, und die Spur kommt nicht zu spät.
+  \item \textbf{\texttt{reverb\_wet} als Dry/Wet-Verhältnis behandeln.} Es ist der Wet-Pegel; Dry ist automatisch 1 − wet. Mehr Wet heißt weniger Dry.
+  \item \textbf{Auf jeder Spur ein Reverb installieren und dann über inkonsistenten Raum klagen.} Der Insert-Modus ist für Räume pro Spur; für einen gemeinsamen Raum nutzen Sie einen Aux-Return plus Sends.
+  \item \textbf{Convolution-Reverb als „IR-Datei laden“ behandeln.} Yebans Convolution-IR wird aus Decay Time und Seed synthetisiert; es gibt keinen externen IR-Import.
+  \item \textbf{\texttt{delay\_mix = 0} als Bypass behandeln.} Es heißt, die Stufe ist nicht gebaut; das Gerät kann auf der Karte erscheinen, ist aber nicht in der Kette.
+\end{itemize}
+
+\section{Referenztrack und Tipp aus der Mischpraxis}
+
+\textbf{Referenztrack: Adele, „Hello“.} Intime, zurückhaltende Atmosphäre in der Strophe weicht im Refrain einer riesigen Hallfahne, die den emotionalen Maßstab erweitert, während jede Textzeile klar bleibt.
+
+\begin{tipbox}
+\textbf{Ansatz von Manny Marroquin / Serban Ghenea} (Quelle: Interviews in \emph{Sound On Sound}): Matschiger Reverb kommt selten allein vom Wet-Pegel — er kommt von Tiefenaufbau und harten Höhen in der Reverb-Fahne. Den Reverb-Return zu filtern (die klassische „Abbey Road“-Reverb-EQ-Kurve) hält den Raum sauber.\\
+\textbf{In Yeban}: Den Gesang auf eine eigene Aux-Spur mit Freeverb oder Convolution-Reverb senden und dann auf diesem Return Yebans 3-Band-EQ einfügen, um Tiefen und spröde Höhen zu beschneiden.
+\end{tipbox}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Einen Gesang wählen und denselben Raum einmal mit Insert-Reverb und einmal über einen Aux-Return-Send erzeugen; das Dry-Signal unverändert lassen und vergleichen, wie sich das Wet-Signal einfügt.
+  \item \texttt{reverb\_predelay} von 0 auf 0.03 s ändern, wenn ein Projekt-/MCP-Schreibweg verfügbar ist; die Trennung von Direktschall und Fahne hören. Tun Sie nicht so, als gäbe es einen Regler auf der Gerätekarte.
+  \item In einem dichten Abschnitt \texttt{reverb\_decay\_s} verkürzen oder \texttt{reverb\_wet} senken; „kleinerer Raum“ mit „einfach leiser“ vergleichen.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Vier Lesarten des Reverbs & \texttt{space-reverb-basics} \\
+Insert versus Send & \texttt{space-insert-vs-send} \\
+Die drei Raumeffekte, die Yeban tatsächlich bietet & \texttt{space-devices-status} \\
+Freeverb-Parameter & \texttt{space-reverb-params} \\
+Convolution-Reverb-Parameter & \texttt{space-convolution-params} \\
+Ping-Pong-Delay-Parameter & \texttt{space-delay-params} \\
+Einen Raum in Yeban einrichten & \texttt{space-workflow} \\
+Häufige Fehler & \texttt{space-mistakes} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 5}
+\end{table}
+
+\section*{Weiterlesen}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound reviews: Rezensionen zu Reverb-, Delay- und Raumgeräten lesen und den Kompromiss zwischen Raumgefühl und Fahnlänge ergänzen.
+\item \url{https://www.ableton.com/en/blog/} — Ableton blog: sehen, wie Produzenten gemeinsame Räume mit Send--Return-Ketten bauen, statt ein Reverb pro Spur.
+\end{itemize}

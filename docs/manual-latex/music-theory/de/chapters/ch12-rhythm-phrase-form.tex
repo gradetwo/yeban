@@ -1,0 +1,152 @@
+\clearpage
+\chapter{Rhythmus, Phrase und Form: fortgeschritten}
+\label{chap:rhythm-phrase-form}
+
+\classquote{异音相从谓之和，同声相应谓之韵。}{Wenxin Diaolong, „Sound and Rhythm“ (《文心雕龙·声律》)}{Übersetzung: „Verschiedene Töne, die einander folgen, ergeben Harmonie; gleiche Klänge, die einander antworten, ergeben Kadenz.“ Phrasenbalance, Motivvariation und zusammengesetztes Metrum geben der Form ihren Atem.}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item 6/8 mit dem Gehör von 3/4 unterscheiden und eine Hemiole (drei gegen zwei) notieren, ohne das Metrum zu verfälschen.
+  \item Einen Acht-Takt-Abschnitt in Motiv--Entwicklung--Phrase--Kadenz gliedern und Phrasenhöhepunkt sowie Schlussschlag markieren.
+  \item Eine 16-Takt-Struktur als Strophe/Refrain/Bridge benennen und die rhythmische Aufgabe jedes Abschnitts erklären, nicht nur seinen Namen.
+  \item In Yeban vier Variationen eines Motivs herstellen (Sequenz, Umkehrung, Augmentation, Fragmentierung) und acht Takte zusammensetzen.
+\end{itemize}
+
+\section{6/8 ist nicht „sechs Schläge zu vier pro Takt“}
+
+3/4 hat drei gleiche Schläge; 6/8 ist ein zusammengesetztes Metrum aus zwei großen Schlägen, die je drei Achtel enthalten. Für das Ohr fühlt sich 3/4 wie ein Walzer an, 6/8 wie eine wiegende Barkarole. Entscheiden Sie vor dem Schreiben, wo der „große Schlag“ liegt:
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{0.22\linewidth}p{0.17\linewidth}p{0.33\linewidth}@{}}
+\toprule
+Metrum & Großer Schlag & Unterteilung & Typische Verwendung \\
+\midrule
+3/4 & drei Viertelnoten-Schläge & Halbe/Viertel pro Schlag & Walzer, Drei-Schlag-Marsch \\
+6/8 & zwei große Schläge (je drei Achtel) & drei Achtel pro großem Schlag & Barkarole, lyrischer Refrain, Swing \\
+12/8 & vier große Schläge (je drei Achtel) & langsamer Blues, Gospel & Dreiergefühl pro Schlag \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Eine Hemiole hört vorübergehend „zwei Dreiergruppen“ als „drei Zweiergruppen“ (oder umgekehrt). In 6/8 erzeugt das Halbieren jedes großen Schlags eine 3/4-Illusion; in 3/4 erzeugt das Dehnen zweier Gruppen zu je drei eine 6/8-Illusion. Setzen Sie eine Hemiole nahe an ein Phrasenende, um einen kommenden Abschnittswechsel anzudeuten.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
+  \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
+  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
+  \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {großer Schlag 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {großer Schlag 2};
+  \node[gray] at (1.5,-0.4) {drei Achtel};
+  \node[gray] at (7.5,-0.4) {drei Achtel};
+\end{tikzpicture}
+\caption*{Abbildung 12-1: Die zwei großen Schläge von 6/8. Jeder enthält drei Achtel; behandeln Sie die sechs Achtel nicht als sechs unabhängige Schläge.}
+\end{figure}
+
+\section{Groove: Akzente, Synkope und drei gegen zwei}
+
+Groove ist kein Mustername; er ist die Kombination aus Akzentzyklus, Timbre und Dauer. Drei praktische Regeln:
+
+\begin{enumerate}
+  \item \textbf{Den Akzent verschieben}: einen Starkschlag-Akzent um einen halben Schlag nach vorn oder hinten schieben, um eine Synkope zu erzeugen; auf dem nächsten Schlag eine Landenote stehen lassen, sonst schwebt die Linie davon.
+  \item \textbf{Drei gegen zwei}: in 4/4 eine Stimme Triolen und eine andere Achtel laufen lassen, was 3:2 ergibt; beide brauchen eine stabile Periode, keine Zufälligkeit.
+  \item \textbf{Raum lassen}: nach durchgehender Synkope einen halben Schlag leer lassen, damit das Ohr sich neu ausrichten kann; jede Eins zu synkopieren lässt den Abschnitt die Richtung verlieren.
+\end{enumerate}
+
+Skizzieren Sie zuerst eine „Akzentkarte“: Markieren Sie in jedem Takt stark, schwach, zweitstark und schwach, und vergleichen Sie dann melodische Akzente mit Schlagzeugakzenten. Landen alle Akzente auf demselben Schlag, ist der Groove flach; ist jeder Schlag synkopiert, zerstreut er sich.
+
+\section{Phrase: Motiv, Höhepunkt und Kadenz}
+
+Eine Phrase ist eine melodische Einheit, die allein atmen kann, meist zwei bis vier Takte. Analysieren Sie drei Dinge:
+
+\begin{itemize}
+  \item \textbf{Motiv}: die kürzeste erkennbare Figur, meist zwei bis fünf Noten;
+  \item \textbf{Phrasenhöhepunkt}: der Schlag höchster Spannung oder dichtester Information, oft die Spitze einer Sequenz;
+  \item \textbf{Kadenz}: wie sie schließt: Halbschluss (auf V), authentisch (V--I), plagal (IV--I), Trugschluss (V--vi).
+\end{itemize}
+
+Vier grundlegende Arten, ein Motiv zu entwickeln:
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Mittel & Operation & Klangwirkung \\
+\midrule
+Sequenz & die ganze Figur nach oben/unten versetzen & Vortrieb, Vorhersehbarkeit \\
+Umkehrung & die Intervallrichtung umdrehen & vertraut und doch fremd \\
+Augmentation & die Dauern dehnen & Betonung, Schluss \\
+Fragmentierung & nur die Hälfte des Motivs nehmen & Beschleunigung, Spannung \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Form: die Aufgabe eines Abschnitts, nicht sein Etikett}
+
+Eine übliche 16-Takt-Struktur kann AABA, Strophe--Refrain oder Intro--Strophe--Refrain--Bridge--Outro sein. Das Etikett ist weniger wichtig als die rhythmisch-harmonische Aufgabe jedes Abschnitts:
+
+\begin{itemize}
+  \item \textbf{Strophe}: erzählend, geringere Spannung, gleichmäßigerer Rhythmus, oft I--vi--IV--V oder eine Schleife;
+  \item \textbf{Refrain}: der Hook, dichterer oder höherer Rhythmus, die Harmonie kehrt oft zu I zurück, starker Schluss am Ende;
+  \item \textbf{Bridge}: Kontrast, der Rhythmus kann verlangsamen oder beschleunigen, die Harmonie entlehnt oft oder moduliert;
+  \item \textbf{Übergang}: Hemiole, Synkope oder eine aufsteigende Sequenz nutzen, um das Ohr in den nächsten Abschnitt zu tragen.
+\end{itemize}
+
+Acht Takte können sich als „2+2+4“ teilen: zwei Takte etablieren das Motiv, zwei Takte sequenzieren oder invertieren es, vier Takte liefern Höhepunkt und Kadenz. Teilen alle acht Takte ein rhythmisches Muster, klingt es wie eine Schleife; wechselt das Metrum alle zwei Takte, klingt es wie eine Übung.
+
+\section{Zusammengesetztes Metrum und Phrasenarchitektur in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Metallica, „Nothing Else Matters“} (6/8): Zwei breite punktierte Viertel-Schläge, in Dreier geteilt, geben dem Arpeggio einen wiegenden, intimen Puls, der sich dennoch zur Hymne steigern lässt.
+  \item \textbf{Queen, „We Are the Champions“} (6/8): Baut über einer wiegenden 6/8-Strophe leise Spannung auf, bevor der Refrain sich auf demselben zusammengesetzten Puls zu vollem Chorklang öffnet.
+  \item \textbf{Jay Chou, „Common Jasmin Orange“ (七里香)}: Verknüpft kurze Antwortmotive über die Strophe, bricht den Phrasenrhythmus in der Bridge und löst sich sauber in den Refrain zurück auf.
+\end{itemize}
+
+\section{Übungen}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 6/8 und 3/4 enthalten beide sechs Achtel; warum klingen sie verschieden?\\
+  \emph{Antwort:} 6/8 gruppiert sie zu zwei großen Schlägen aus je drei Achteln; 3/4 hat drei gleiche Viertel-Schläge; der Akzentzyklus unterscheidet sich.
+  \item Schreiben Sie einen zweiseitigen 4/4-Rhythmus, dessen zweiter Takt durch Hemiole 3/4 andeutet.\\
+  \emph{Beispiel:} Takt 1 gleichmäßig vier Schläge; Takt 2 gruppiert Achtel als 3+3+2.
+  \item Wenden Sie Sequenz, Umkehrung und Augmentation auf das viertönige Motiv „1 2 3 5“ an.\\
+  \emph{Beispiel:} Sequenz 2 3 4 6; Umkehrung 1 7 6 4 (Achse 1); Augmentation 1 1 2 2 3 3 5 5 (doppelte Dauern).
+  \item Analysieren Sie einen Acht-Takt-Abschnitt und markieren Sie Höhepunkt und Kadenztyp.\\
+  \emph{Antwort:} Der Höhepunkt ist meist die Sequenzspitze oder der höchste Ton; lesen Sie Bass und Akkorde der letzten zwei Takte: V--I authentisch, V--vi Trugschluss.
+  \item Warum nach durchgehender Synkope Raum lassen?\\
+  \emph{Antwort:} Damit der Hörer sich wieder am Schlag ausrichten kann; Synkope ohne Landung verliert die Richtung.
+  \item Stellen Sie in Yeban Sequenz, Umkehrung, Augmentation und Fragmentierung von „1 2 3 5“ her und setzen Sie acht Takte zusammen; mindestens eine Variation muss das Metrum ändern oder eine Hemiole hinzufügen.\\
+  \emph{Beispiel:} Takte 1--2 original, 3--4 Sequenz, 5--6 Umkehrung, 7--8 Augmentation plus Fragmentierung; Takt 8 schließt mit einer 3+3+2-Hemiole.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der Anwendung & Hinweis \\
+\midrule
+\endhead
+6/8 und Hemiole & \texttt{music-theory-compound-meter} & Abbildung 12-1 \\
+Akzente und 3:2 & \texttt{music-theory-groove-hemiola} & Regeln \\
+Phrase und Motiv & \texttt{music-theory-phrase-motif} & Tabelle 12-1 \\
+Aufgaben der Abschnitte & \texttt{music-theory-section-function} & Struktur \\
+Wie man das in Yeban macht & \texttt{music-theory-motif-variations} & Operation \\
+Übungen & \texttt{music-theory-ch12-practice} & Antworten in diesem Kapitel \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\addcontentsline{toc}{section}{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Wikipedia: Duple and quadruple meter}: \url{https://en.wikipedia.org/wiki/Duple_and_quadruple_meter}. Stellt einfache und zusammengesetzte Schlaggruppierungen wie 6/8 gegenüber 3/4 gegenüber.
+  \item \textbf{Wikipedia: Phrase (music)}: \url{https://en.wikipedia.org/wiki/Phrase_(music)}. Erklärt, wie Motive, Phrasen und Kadenzen sich zu größeren Songformen zusammensetzen.
+\end{itemize}

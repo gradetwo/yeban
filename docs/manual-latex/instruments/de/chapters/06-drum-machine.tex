@@ -1,0 +1,182 @@
+\chapter{Drum Machine}
+\label{chap:drum-machine}
+
+\classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Übersetzung: Die Trommel hat keinen Platz unter den fünf Tönen, doch ohne sie können die fünf Töne nicht zusammenklingen. Anmerkung: Eine Drum Machine trägt keine Melodie, aber sie entscheidet, ob der Groove steht.}
+
+Yebans „Drum Machine“ ist derzeit ein \textbf{Generierungspfad}, keine hardwareähnliche Drum Machine mit 16-Step-Editor: Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
+
+\section{Zwei Klangwege}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.13\linewidth}p{0.24\linewidth}p{0.24\linewidth}p{0.25\linewidth}@{}}
+\hline
+Familie & Quelle & Tasten & Stile \\
+\hline
+Akustisch & Virtuosity Drums Basic Kit (SFZ, GM-Belegung) & Gemäß Tastenbelegung des gebundenen SFZ-Programms & boombap / funk / jazz / pop / rnb / rock \\
+Elektronisch & Integrierte Synth-Drum-Machine \texttt{Yeban Drum Kit (Synth)} & 5 Kerntasten + 9 optionale Tasten & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+\hline
+\end{tabular}
+\caption{Die beiden Drum-Kit-Wege}
+\label{tab:drum-families}
+\end{table}
+
+Eine Spur kann nur eine Quelle tragen; akustisch und elektronisch laufen daher nicht parallel auf derselben Spur. Wer sowohl ein Sample-Kit als auch die Synth-Drum-Machine nutzen will, braucht zwei Spuren. Die elektronische Tastenbelegung folgt der GM-Perkussion: Kern 36 Kick, 38 Snare, 39 Clap, 42 Closed Hat, 46 Open Hat; optional 37 Rim, 43/45/48 Low/Mid/High Tom, 49 Crash, 51 Ride, 56 Cowbell, 82 Shaker, 35 unabhängiger 808-Bass.
+
+Die akustische Tastenbelegung folgt dem gebundenen SFZ-Programm; die elektronische 46-Open-Hat-Regel darf hier nicht blind angewendet werden. Manche akustischen Programme falten das Open Hat auf 42 und steuern es über das CC4-Pedal; welche Belegung das Standard-Basic-Kit von Yeban nutzt, hängt von der tatsächlichen SFZ-Datei ab, nicht von der elektronischen Tabelle dieses Kapitels.
+
+\section{Wie die Drum-Klänge synthetisiert werden}
+
+Die elektronische Drum Machine hat 13 Stimmen, alle \textbf{Synthese-Rezepte}, keine schaltungsgenauen 808/909-Modelle. Es gibt keine Transistoren, Operationsverstärker, Knotenimpedanzen oder Bauteiltoleranzen; dieselben Parameter erzeugen immer dasselbe Ergebnis. Das muss klar gesagt werden: „808-artig klingen“ ist nicht dasselbe wie „eine 808 modellieren“.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.12\linewidth}p{0.46\linewidth}p{0.34\linewidth}@{}}
+\hline
+Stimme & Synthesestruktur & Schlüsselparameter \\
+\hline
+Kick & Ein Sinus, der exponentiell von \texttt{glide\_hz} nach \texttt{tune\_hz} gleitet, plus exponentielle Amplitudenhüllkurve & Tune, Glide-Start, Glide-Zeit, Decay, Pegel, Pan \\
+Snare & Zwei Sinusse fester Frequenz summiert + ein Rauschband, mit getrennten Hüllkurven & Tonfrequenz/-verhältnis/-decay, Rauschbandkanten, Rausch-Decay, Pegel \\
+Hi-hat & Sechs inharmonische Rechtecke summiert → Bandpass-Näherung → sehr schneller Decay; Closed und Open teilen das Rezept & Basisfrequenz, Kanten, Closed-/Open-Decay, Pegel \\
+Clap & Bandgefiltertes weißes Rauschen × mehrere kurze Onsets; der letzte Onset trägt einen langen Ausklang & Kanten, Burst-Anzahl, Burst-Abstand/-decay, Tail-Decay \\
+\hline
+\end{tabular}
+\caption{Synthesestrukturen der vier Kernstimmen}
+\label{tab:drum-core-voices}
+\end{table}
+
+Der „Bandpass“ ist hier eine Näherung aus Tiefpassstufen: \texttt{hihat\_highpass\_hz} ist die Ecke dieser Tiefpassstufe, keine untere Bandpasskante; der effektive Durchlassbereich ist schmaler, als der Name vermuten lässt. \texttt{tone\_level} und \texttt{noise\_level} der Snare sind Pegel zweier Komponenten, kein RMS-Verhältnis. Wer diese Namen als hardwarephysikalische Größen liest, dreht die Regler in die falsche Richtung.
+
+Die übrigen neun Stimmen sind drei Toms (Low/Mid/High, mit einem gemeinsamen Tom-Parametersatz), Rim, Shaker, Cowbell, Crash, Ride und ein unabhängiger 808-Bass. Jede hat eigene Frequenz, Decay, Pegel und Pan, aber die Struktur bleibt „Wellenform/Rauschen + Hüllkurve + Filter“, ein Rezept statt eines Schaltungsmodells. Kick, Snare und 808 sind in jedem Factory-Stil strikt mittig; das Panning der übrigen Stimmen ist stilabhängig, nicht global.
+
+Die Drum Machine hat 16 Slots. Ein 17. gleichzeitiger Trigger stiehlt einen klingenden Slot; ein Closed-Hat-Trigger blendet alle klingenden Open Hats aus (umgekehrt gilt das nicht: Open Hat erstickt kein Closed Hat). Es gibt keine weiteren Choke-Gruppen, keine unabhängigen Ausgänge pro Stimme und keine Sends pro Stimme.
+
+\section{Step-Sequencing}
+
+Ein Takt eines Factory-Stils hat 16 Sechzehntel-Schritte (PPQ 960, 4 Schläge/Takt $\Rightarrow$ 240 Ticks pro Schritt). Jeder Schritt speichert drei Dinge: Anschlagstärke, Ratchet und Stufe.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=6.4mm, y=7mm]
+  \foreach \i in {0,...,15} {
+    \draw[rounded corners=1pt, fill=black!4] (\i,0) rectangle ++(0.9,0.9);
+    \node at (\i+0.45,0.45) {\i};
+  }
+  \foreach \i/\t in {0/C,2/S,4/C,6/E,8/C,10/S,12/C,14/E} {
+    \node[below] at (\i+0.45,-0.2) {\t};
+  }
+  \node[left] at (-0.3,0.45) {Schritt};
+  \node[left] at (-0.3,-0.2) {Stufe};
+\end{tikzpicture}
+\end{center}
+
+Die Markierungen C/S/E zeigen lediglich Stufe 0/1/2; sie sind nicht das tatsächliche Muster eines Stils. Die Stufe ist die Ebene „Skelett / Standard / Fill“: Komplexität unter 34 nimmt nur Stufe 0; 34–66 nimmt Stufen 0+1; ab 67 nimmt alle drei und lässt die Snare in leeren Schritten neben einem Hauptschlag leise Ghost Notes per Seed-Hash hinzufügen. Höhere Komplexität bedeutet dichter, nicht einen anderen Stil.
+
+Intensität ändert keine Stufen, nur die Anschlagstärke: Der Faktor ist $0.55 + 0.45 \times$ Intensität/100. Intensität 100 entspricht der ursprünglichen Anschlagstärke des Presets; Intensität 0 komprimiert sie auf 55 %. Swing wird in Promille angegeben: 500 ist gerade, größere Werte verzögern jeden ungeraden Sechzehntel-Schritt stärker. Die UI akzeptiert 500–700; der Generierungskern selbst akzeptiert 500–1000. Ratchet teilt einen Schritt in bis zu 8 Sub-Hits, wobei die Sub-Hit-Anschlagstärke mit $0.85 + 0.15 \times k/n$ skaliert wird; es ist kein „denselben Schritt erneut auslösen“, sondern mehrere Onsets innerhalb eines Schritts.
+
+Fill wirkt nur, wenn „Fill angefordert, Preset hat Fill und Gesamttakte $\geq$ 2“ gilt: Der letzte Takt wird vollständig durch die Fill-Lane-Tabelle ersetzt, und im Fill fehlende Lanes ruhen in diesem Takt. Melodische Lanes können ein optionales viertes Element tragen, die Tonhöhe, aber nur Cowbell- und 808-Lanes; die Generierung schreibt sie als konstante Pitch-Bend-Kurve, nicht als Transposition pro Sub-Hit.
+
+Determinismus ist ein harter Vertrag: gleicher Stil, gleiche Parameter, gleicher Seed $\Rightarrow$ byte-identischer Clip. Einzige Zufallsquelle ist die Ghost-Note-Entscheidung, ein reiner Hash aus Seed, GM-Taste und globalem Schritt; sie liest keine Uhr und keinen globalen Zustand.
+
+\section{Drum-Presets und was die Generierung erzeugt}
+
+Es gibt 14 in das Programm kompilierte Factory-Stil-Presets, die die UI in fester Reihenfolge auflistet; einen Eintrag „Stildatei importieren“ oder „eigenen Stil speichern“ gibt es nicht. Ein Stil ist keine „Loop“; er ist ein Rezept aus Drum-Lanes, Stufen, Ratchets, Layern, Fill, Ketten pro Lane, Effekten und Bus.
+
+Beim Generieren einer neuen Drum-Spur macht Yeban Folgendes:
+
+\begin{enumerate}
+  \item Eine Spur namens „<Preset> Drums“ mit −6 dB anlegen, geroutet zum Master-Bus. Hat das Preset einen Drum-Bus, zuerst einen \texttt{AuxReturn}-Drum-Bus mit Glue-Kompression und Soft Clipper anlegen; die Drum-Spur speist den Bus, der Bus speist den Master.
+  \item Hat die Zielspur noch keine Quelle, das Standard-Kit nach Familie installieren: akustisch bindet das Virtuosity-Basic-SFZ; elektronisch fügt eine Synth-Drum-Machine ein. Eine vorhandene Quelle bleibt unangetastet; das Kit des Nutzers gewinnt.
+  \item Den \texttt{fx}-Layer des Presets anhängen: Channel Strip und Reverb sind die Basis; manche Stile tragen zusätzlich Tape, Delay, Transient Shaping, Bit Crushing oder Noise. Einen vorhandenen, nicht gebypassten Effekt derselben Familie nicht duplizieren; Nutzereffekte gewinnen.
+  \item Die \texttt{lane\_chains} des Presets schreiben; vorhandene Nutzer-Lane-Ketten werden nicht überschrieben.
+  \item Die \texttt{automation} des Presets schreiben; eine vorhandene Nutzer-Lane für dasselbe Ziel wird übersprungen.
+  \item Einen MIDI-Clip und eine Platzierung hinzufügen: ab Tick 0, Länge = Takte × Ticks pro Takt.
+\end{enumerate}
+
+Ist die aktuelle Auswahl eine MIDI-Spur (und nicht der Master-Bus), landet die Generierung dort; ist die Auswahl eine Audio-Spur, Aux-Spur, der Master-Bus oder nichts, wird eine neue Drum-Spur angelegt. Nur der Pfad „neue Spur“ legt einen Drum-Bus an; eine vorhandene Spur behält ihr Routing und bekommt keinen neuen Bus.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=19mm, minimum height=7mm] (style) {Stil-Preset};
+  \node[draw, rounded corners, right=of style, minimum width=18mm, minimum height=7mm, align=center] (gen) {Generator\\3 Regler + Seed};
+  \node[draw, rounded corners, right=of gen, minimum width=17mm, minimum height=7mm] (clip) {MIDI-Clip};
+  \node[draw, rounded corners, below=of clip, minimum width=17mm, minimum height=7mm] (kit) {Drum-Kit};
+  \node[draw, rounded corners, left=of kit, minimum width=18mm, minimum height=7mm, align=center] (fx) {Strip/Reverb\\optional FX};
+  \node[draw, rounded corners, left=of fx, minimum width=16mm, minimum height=7mm, align=center] (bus) {Drum-Bus\\Glue/Clipper};
+  \draw[->] (style) -- (gen);
+  \draw[->] (gen) -- (clip);
+  \draw[->] (gen) -- (kit);
+  \draw[->] (kit) -- (fx);
+  \draw[->] (fx) -- (bus);
+\end{tikzpicture}
+\end{center}
+
+\section{Verwendung des Dialogs}
+
+Der Einstieg ist „Bearbeiten → Drum-Generierung (Drums) …“. Die linke Spalte des Dialogs listet die 14 Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die Zielspur und eine Schaltfläche „Generieren“.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.17\linewidth}p{0.34\linewidth}p{0.20\linewidth}p{0.15\linewidth}@{}}
+\hline
+Steuerelement & Bedeutung & Bereich & Standard \\
+\hline
+Stil & Factory-Preset, eines wählen & 14 Einträge & erster Eintrag \\
+Komplexität & Dichte/Layer & 0–100 & 50 \\
+Intensität & Skalierung der Anschlagstärke & 0–100 & 80 \\
+Swing & Verzögerung ungerader Sechzehntel (Promille) & UI 500–700 & Preset-Wert \\
+Takte & Generierte Länge & 1–16 & 4 \\
+Basis-Seed & Salz für den Ghost-Note-Hash & u64 & Projekt-Seed \\
+Fill im letzten Takt & Letzten Takt durch Fill ersetzen & an/aus & an \\
+\hline
+\end{tabular}
+\caption{Steuerelemente im Drum-Generierungsdialog}
+\label{tab:drum-dialog}
+\end{table}
+
+Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor; leere Komplexität, Intensität und Takte werden als 50, 80 und 4 vorbelegt; ein leerer Seed nutzt den Projekt-Seed. Ein Parse-Fehler lässt den Dialog offen, schreibt den Grund in die Fehlerzeile und übermittelt nichts. Zweimaliges Generieren mit demselben Stil und denselben Parametern erzeugt byte-identischen Clip-Inhalt.
+
+\screenshot{drum-gen-dialog}{Der Dialog „Drum-Generierung“ ist geöffnet: Stil-Liste links, Komplexität/Intensität/Swing/Takte/Seed/Fill rechts, Zielspur-Zeile und Schaltfläche „Generieren“ unten.}
+
+\screenshot{drum-track-device-rack}{Die generierte elektronische Drum-Spur zeigt im Geräterack die Synth-Drum-Machine, Channel Strip, Reverb und optional Delay; die Parameter sind schreibgeschützt.}
+
+\screenshot{drum-clip-piano-roll}{Der generierte Drum-Clip erscheint in der Piano-Rolle als Spalte aus MIDI-Noten, editierbar nach Taste und Anschlagstärke.}
+
+\section{Was Yeban nicht hat}
+
+\begin{itemize}
+  \item \textbf{Keinen 16-Step-Editor.} Die Drum-Generierung ist „Vorlage + Regeltransformation“, kein Raster, das du Schritt für Schritt beleuchtest; der generierte MIDI-Clip lässt sich im Arrangement und in der Piano-Rolle bearbeiten, aber es gibt kein eigenes Drum-Step-Raster.
+  \item \textbf{Keinen Speichereintrag für eigene Kits/Stile.} Die 14 Stile sind Factory-schreibgeschützt; die Gerätekarte zeigt Drum-Parameter, kann aber Kick-Tune oder Snare-Decay nicht verändern.
+  \item \textbf{Keine 808/909-Schaltungsmodellierung.} Die 13 Stimmen sind Synthese-Rezepte; „808/909“ ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene, und es gibt keine Bauteilstreuung.
+  \item \textbf{Keine unabhängigen Ausgänge pro Stimme, keine Sends pro Stimme und keine parallele Kompression.} Die Drum Machine ist ein summierter Ausgang (mit Pan pro Stimme), keine Kiste mit getrennten Ausgängen.
+  \item \textbf{Keine zweite Choke-Gruppe.} Nur Closed Hat erstickt Open Hat; Crash, Toms und andere haben keinen Choke.
+  \item \textbf{Keine zweite Synth-Drum-Machine auf derselben Spur.} Eine Spur, eine Quelle; wer akustisch und elektronisch schichten will, nutzt zwei Spuren.
+\end{itemize}
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Zwei Klangwege & \texttt{drum-families} \\
+Wie die Drum-Klänge synthetisiert werden & \texttt{drum-voice-synthesis} \\
+Step-Sequencing & \texttt{drum-step-sequencing} \\
+Drum-Presets und was die Generierung erzeugt & \texttt{drum-presets-generation} \\
+Verwendung des Dialogs & \texttt{drum-dialog} \\
+Was Yeban nicht hat & \texttt{drum-current-limits} \\
+\hline
+\end{tabular}
+\caption{Hilfe-Themenzuordnung für Kapitel 6}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound Reviews: Lies Rezensionen zu Drum Machines und Rhythmuswerkzeugen und ergänze Step-Sequencing, Klang und Groove-Abwägungen.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha Instrument Guide: Verstehe die Rollen eines Drum-Kits über Klangentstehung und Spiel akustischer Perkussion.
+\end{itemize}

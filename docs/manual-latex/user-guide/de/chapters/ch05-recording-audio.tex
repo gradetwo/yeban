@@ -1,0 +1,114 @@
+% Yeban-Benutzerhandbuch — Kapitel 5: Aufnahme und Audiobearbeitung (Deutsch)
+% T-DOC-001 kapitelweise Lieferung, vor der CH05-Aufgabe geschrieben.
+% Quellen: app.slint-Menüs/Callbacks, host.rs Aufnahme-Verdrahtung, record_landing.rs,
+% docs/manual/03-tracks-clips.md, cli.rs SHORTCUTS.
+
+\chapter{Aufnahme und Audiobearbeitung}
+\label{ch:recording-audio}
+
+\classquote{感于物而动，故形于声。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Übersetzung: „Vom Äußeren bewegt, nimmt das Herz Gestalt im Klang an.“ Die Aufnahme verwandelt einen berührenden Augenblick in bearbeitbaren Klang; Bearbeitung und Verarbeitung dienen dazu, ihn wahr zu halten.}
+
+
+
+
+
+Dieses Kapitel behandelt, wie Klang von außen in ein Projekt gelangt: Aufnahme, Import,
+Platzieren von Audioclips auf Spuren sowie grundlegendes Kürzen und Ein-/Ausblenden. Aufgenommenes und importiertes
+Material geht in den Asset-Pool des Projekts über und reist mit ihm.
+
+\section{Aufnahmefluss und Eingangsmonitoring}
+
+\subsection{Aufnahmefenster öffnen}
+
+Datei $\to$ In Echtzeit als WAV aufnehmen... öffnet das Aufnahmefenster. Es hat einen Arm-Schalter,
+eine Eingangsgerät-Auswahl und einen Eingangstest; der Aufnahmepfad verwendet die Sample-Rate des Projekts
+(standardmäßig 48 kHz). Transporttasten kennen die Aufnahme: Stopp beendet das Schreiben,
+statt still weiterzulaufen.
+
+\screenshot{ch05-record-panel}{Das Aufnahmefenster mit Arm-Schalter, Eingangsgerät-Auswahl und Pegelüberwachung}
+
+\subsection{Wo Aufnahmen landen}
+
+Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich
+dekodierten Fakten (Frames, Sample-Rate, Kanäle, Bittiefe) und, wenn die Verdrahtung vollständig ist,
+wird eine Operation „Clip hinzufügen“ im Projekt festgeschrieben — die Aufnahme
+erscheint also auf der Timeline, nicht nur als WAV auf der Festplatte. Wenn die aktuelle Assembly die
+Aufnahme-Schreibfläche nicht in das Projekt verdrahtet, schreibt die App nur auf die Festplatte und
+tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diagnoseverhalten.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Pick input};
+  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of b] (c) {Record / stop};
+  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of d] (e) {Clip on timeline};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Aufnahmepfad: Eingang wählen $\to$ Arm/Monitor $\to$ aufnehmen/stoppen $\to$ Asset-Pool $\to$ Timeline-Clip}
+\label{fig:ch05-record-flow}
+\end{figure}
+
+\section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
+
+\subsection{Importieren und platzieren}
+
+Datei $\to$ Audiodatei importieren... liest Audio in das Projekt ein; Spur $\to$ Neuestes importiertes
+Audio auf die aktuelle Audiospur legen setzt es auf die Timeline der aktuellen Audiospur.
+Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
+dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.
+
+\subsection{Kürzen und Ein-/Ausblenden}
+
+Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
+Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
+den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine Überblendung über
+die Überlappung zweier benachbarter Clips entfernt eine abrupte Naht.
+
+Die genauen Einstiegspunkte für diese Operationen (Clip-Parameterbereich, Kontextmenü oder
+Bearbeiten-Menü) hängen von der verwendeten Build ab; setzen Sie kein Bedienelement voraus, das nicht vorhanden ist.
+Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.
+
+\screenshot{ch05-audio-clip-edges}{Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen}
+
+\subsection{Lassen Sie sich nicht von einer „vollständig“-Meldung täuschen}
+
+Der Stem-Export misst, was tatsächlich gerendert und was übersprungen wurde. Wenn jeder Audioclip in einem
+Stem übersprungen wurde, sollte die Abrechnung die Clip-Skip-Anzahl nennen und die
+Meldung herabstufen, statt weiterhin nur „Stems vollständig“ zu sagen. Selbst wenn Sie
+„vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel 8).
+
+\section{Der Asset-Pool und die Verwaltung von Audio-Assets}
+
+Bytes aus Aufnahme und Import gehen in den Asset-Pool des Projekts, adressiert über
+den Inhalts-Hash. Der direkte Vorteil ist ein selbstständiges Projekt: Kopieren Sie die \texttt{.yeban}-Datei,
+und die verwendeten Klänge reisen mit dem Container, sodass das Öffnen auf einem anderen
+Rechner nicht stumm wird.
+
+\screenshot{ch05-asset-pool}{Das Asset-Pool-Panel mit den Audio-Assets und Inhalts-Hashes eines Projekts}
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch05-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Aufnahmefenster / Eingangsmonitoring & \texttt{record-panel-input} \\
+Wo Aufnahmen landen & \texttt{record-landing} \\
+Importieren und platzieren & \texttt{audio-import-place} \\
+Kürzen und Ein-/Ausblenden & \texttt{audio-trim-fade} \\
+Lassen Sie sich nicht von „vollständig“ täuschen & \texttt{audio-receipt-honesty} \\
+Asset-Pool und Audio-Assets & \texttt{audio-asset-pool} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Aufnehmen und einen Clip auf der gewünschten Spur landen, Audio importieren und kürzen, Ein-/Ausblendungen hinzufügen und einen Export gegen die Abrechnung prüfen.
+
+\paragraph{Praktische Übung} Erstellen Sie eine Audiospur und setzen Sie den Playhead auf 001.01.000; nehmen Sie mit „In Echtzeit als WAV aufnehmen...“ zwei Takte auf und stoppen Sie, und prüfen Sie, ob der Clip auf der Timeline erscheint; kürzen Sie die führende Stille und fügen Sie ein Ausblenden hinzu; importieren Sie eine weitere Datei und platzieren Sie sie mit „Neuestes importiertes Audio...“ auf einer zweiten Spur; exportieren Sie schließlich Stems und vergleichen Sie die Clip-Zählungen in der Abrechnung.

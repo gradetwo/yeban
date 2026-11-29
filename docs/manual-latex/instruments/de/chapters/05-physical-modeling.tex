@@ -1,0 +1,131 @@
+\chapter{Instrumente mit Physical Modeling}
+\label{chap:physical-modeling}
+
+\classquote{臣以神遇而不以目视，官知止而神欲行。}{《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)}{Übersetzung: Ich begegne ihm mit dem Geist, statt es mit dem Auge zu sehen; die Sinne halten an, und der Geist bewegt sich. Anmerkung: Das Stimmen eines Physical-Model-Instruments funktioniert genauso — zuerst die Resonanz hören, dann die Zahlen lesen.}
+
+Physical Modeling bedeutet nicht „ein echtes Instrument samplen und wiedergeben“; es nutzt eine Menge resonierender Moden, um zu simulieren, wie ein Objekt nach einem Anschlag schwingt. Tonhöhe, Material, Größe und Anschlagposition werden zu berechenbaren Parametern, sodass kontinuierliche Variationen entstehen, die eine Sample-Bibliothek nicht aufzählen kann. Yeban hat derzeit nur den DSP-Kern dieses Pfads, kein Instrument, das auf eine Spur gelegt werden kann. Dieses Kapitel schreibt daher „Prinzip + aktueller Stand“, ohne vorzugeben, dass Regler existieren.
+
+\section{Die Grundidee der modalen Synthese}
+
+Ein Anschlag liefert eine breitbandige Anregung: einen kurzen Impuls, einen Noise-Burst oder eine Mischung. Das Objekt selbst ist eine Menge von Resonatoren, jede Mode mit eigener Frequenz, Dämpfung und Form. Die Anregung tritt in alle Moden gleichzeitig ein, und der Ausgang ist eine gewichtete Summe nach Abnehmposition. Ändert man den Anregungspunkt, ändert sich, welche Moden angeregt werden; ändert man den Abnehmposition, ändert sich, welche Moden gehört werden. Das ist die physikalische Bedeutung von „hier anschlagen, dort hören“.
+
+Yebans \texttt{ModalVoice} leitet den Grundton aus der MIDI-Tonhöhe als $f_0 = 440\cdot2^{(note-69)/12}$ und die Anregungsstärke aus der Velocity ab; das Mapping erfolgt bei Note-on, und der Per-Sample-Pfad liest nur bereits berechnete Koeffizienten. Es gibt kein Lookahead, keine Sample-Wiedergabe und keine Abhängigkeit von einer externen Sample-Bibliothek.
+
+\section{Vier Modelle}
+
+Der Unterschied der vier Modelle ist, \textbf{wie die Partialtöne verteilt sind}. Bei gleichem Grundton liegen Saitenharmonische nahe ganzzahligen Vielfachen, Balkenpartials spreizen sich nach oben weiter, Membran folgt einem zweidimensionalen Quadratwurzelgesetz und Platte einem zweidimensionalen Quadratgesetz. Yebans Formeln sind ($f_0$ ist der Grundton, $k$ und $n$ sind Modenindizes):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
+\hline
+Modell & Frequenzabstand & Schlüsselparameter \\
+\hline
+Saite & $f_k=f_0\,k\sqrt{1+B k^2}$ & Steifigkeit $B$, Standard 0,0005; $B=0$ ist rein harmonisch \\
+Balken & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & Saite$\leftrightarrow$Balken-Mix $b$, Standard 0; $b=0$ weiche Saite, $b=1$ Balken \\
+Membran & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Seitenverhältnis $a$, Standard 1; zweidimensional \\
+Platte & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Seitenverhältnis $a$, Standard 1; zweidimensional \\
+\hline
+\end{tabular}
+\caption{Frequenzgesetze der vier modalen Modelle}
+\label{tab:modal-models}
+\end{table}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
+  \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {Frequenzverhältnis};
+  \foreach \x in {1,2,3,4,5,6,7} { \draw (\x,0.15) -- (\x,-0.15); \node[below] at (\x,-0.15) {\x}; }
+  \node[left] at (0,0.6) {Saite};
+  \foreach \x in {1,2,3,4,5} { \draw[very thick] (\x,0.45) -- (\x,0.75); }
+  \node[left] at (0,1.6) {Balken};
+  \foreach \x in {1,3.16,6.36} { \draw[very thick] (\x,1.45) -- (\x,1.75); }
+  \node[left] at (0,2.6) {Membran};
+  \foreach \x in {1,1.58,2,2.23,2.55} { \draw[very thick] (\x,2.45) -- (\x,2.75); }
+  \node[left] at (0,3.6) {Platte};
+  \foreach \x in {1,2.5,4,5,6.5} { \draw[very thick] (\x,3.45) -- (\x,3.75); }
+\end{tikzpicture}
+\end{center}
+
+Die vertikalen Linien markieren nur die ersten Partialpositionen; Amplituden sind nicht gezeichnet. Eine größere Saitensteifigkeit $B$ zieht hohe Partialtöne nach oben; das $b$ des Balkens bewegt sich kontinuierlich von ganzzahlähnlichen Harmonischen zum Quadratgesetz des Balkens; Membran und Platte sind zweidimensional und zählen $(m,n)$ auf, wobei das Seitenverhältnis den Abstand zwischen den beiden Richtungen ändert.
+
+\section{Gemeinsame Parameter}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{damping} & Basis-Dämpfungsverhältnis $\zeta_0$ & 0,0001–1 & 0,005 \\
+\texttt{damping\_slope} & Dämpfungssteigung gegen Frequenzverhältnis $\zeta_1$ & 0–10 & 0,02 \\
+\texttt{stiffness} & Saitensteifigkeit $B$ & 0–1 & 0,0005 \\
+\texttt{mix} & Balken-Saite$\leftrightarrow$Balken-Mix $b$ & 0–1 & 0 \\
+\texttt{aspect} & 2D-Seitenverhältnis $a$ & $\ge0,01$ & 1 \\
+\texttt{excitation\_x} / \texttt{excitation\_y} & Anregungsposition (normiert) & 0–1 & 0,5 \\
+\texttt{pickup\_x} / \texttt{pickup\_y} & Abnehmposition (normiert) & 0–1 & 0,5 \\
+\texttt{coupling} & Kopplung zweier Resonatoren $k$ & 0–0,2 & 0 \\
+\texttt{coupling\_ratio} & Tonhöhenverhältnis des zweiten Resonators & 0,25–4 & 1,0 \\
+\hline
+\end{tabular}
+\caption{Gemeinsame Parameter des modalen Resonators}
+\label{tab:modal-params}
+\end{table}
+
+Dämpfung beantwortet „wie lange klingt es nach“: Ein größeres $\zeta_0$ klingt schneller ab, und $\zeta_1$ lässt hohe Partialtöne schneller abklingen als tiefe. Anregungs- und Abnehmpositionen werden nach Modenform gewichtet: genau auf einem Knoten unterdrückt diese Mode. Das ist Geometrie, kein Filter. Zweidimensionale Modelle brauchen $x$ und $y$, weil Membran- und Plattenknotenlinien zweidimensional sind.
+
+Zwei-Resonator-Kopplung ist die Fähigkeit der zweiten Stufe: zwei federgekoppelte Oszillatoren spalten ihre Eigenfrequenzen. Bei $k=0$ degeneriert es zu einem einzelnen Resonator, und der zweite schweigt; wächst $k$, wird die Aufspaltung deutlich. \texttt{coupling\_ratio} setzt die Tonhöhe des zweiten Resonators relativ zum Grundton; nahe 1 bedeutet Verstimmung. Es ist für „ein Objekt mit zwei gekoppelten Hohlräumen“, nicht für zwei unabhängig gestapelte Instrumente.
+
+\section{Anregung und Stimmen}
+
+Yeban hat zwei Anregungen: \texttt{NoiseBurst} (ein Noise-Burst mit deterministischem Seed und Per-Sample-Decay) und \texttt{Mallet} (ein kurzer Impuls plus Ein-Pol-Tiefpass; höhere \texttt{hardness} ist heller und kürzer). Die Anregungsstärke wird aus der Velocity gemappt und bei Note-on gesetzt; der Per-Sample-Pfad glättet sie nur. Der Noise-Seed ist fest, sodass dieselbe Eingabe zweimal bitidentisch rendert — nützlich für Assertions, aber nicht bei jedem Anschlag zufällig variiert.
+
+Die Partial-Obergrenze ist 64. Die Konfiguration füllt von niedrigem Index aufwärts und stoppt, wenn die Frequenz $0{,}495\times$ Samplerate erreicht, sodass die aktive Zahl meist unter 64 liegt; zweidimensionale Modelle zählen in deterministischer Reihenfolge $(1,1),(2,1),(2,2),(3,1),\dots$ auf. Die Gain-Kompensationsgrenze der Membran ist 64, die der anderen drei 32; das ist ein Kompensations-Clamp für lange Decays, nicht „nur 32 Partialtöne“.
+
+\section{Aktueller Stand: nur der DSP-Kern}
+
+Vor dem Schreiben geprüft: `yeban-dsp/src/modal.rs` enthält \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze. Aber `yeban-app`, `yeban-engine`, `yeban-model` und `yeban-mcp` enthalten keinen Verweis auf \texttt{yeban\_dsp::modal} oder \texttt{ModalModel}. Das heißt:
+
+\begin{itemize}
+  \item Es gibt kein Gerät oder Quellentyp „Physical-Modeling-Instrument“, das auf eine Spur gelegt werden kann;
+  \item Es gibt keine GUI-Parameterfläche; die UI hat keine Damping-/Stiffness-/Aspect-Regler;
+  \item Es gibt keine Factory-Presets und keine Instrumentenidentität für „als Preset speichern“;
+  \item Die nutzbaren Instrumente bleiben Poly-Synth, SFZ-Sampler und Drum Machine; Physical Modeling gehört nicht dazu.
+\end{itemize}
+
+Dieses Kapitel kann daher keine Bedienungsanleitung sein. Der Instrumenteneintrag im Geräterack hat keine Kategorie „Physical Modeling“; erscheint etwas Ähnliches, prüfe zuerst, ob es eine andere Quelle ist, und drehe keine nicht existierenden Regler nach dieser Parametertabelle.
+
+\screenshot{instrument-rack-synth-presets}{Der Instrumenteneintrag im Geräterack ist geöffnet; nur aktuelle Synth-Presets und SFZ-Quellen sind gelistet, ohne Physical-Modeling-Kategorie oder Parameterpanel.}
+
+\section{Wann es wichtig wird}
+
+Der Wert des Physical Modeling ist „kontinuierliche Parametervariation“ und „Materialunterschiede bei gleicher Anregung“: Saitensteifigkeit, Balken-Mix, Membran-Seitenverhältnis, Platten-Abnehmposition können alle Zwischenzustände erzeugen, die eine Sample-Bibliothek nicht aufzählen kann. Es eignet sich für mechanische gehaltene Töne, realistische Zupf-/Schlagklänge und Designs, die „dasselbe Objekt mit anderem Material“ brauchen.
+
+Aber Physical Modeling ist nicht „keine Aufnahme nötig, also alles gelöst“: falsche Modenzahl, Dämpfung oder Anregungsposition kann wie metallisches Rauschen klingen oder keinen Ausklang erzeugen; es kann auch nicht die echte aufgenommene Detailtiefe einer Sample-Bibliothek ersetzen. Yeban hat diese Instrumentenkette noch nicht, Nutzer sollten weiterhin mit Synth oder SFZ Klang machen. Die Parameter und Formeln hier sind Designreferenz für eine spätere Verdrahtung, keine Regler, die jetzt existieren.
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Die Grundidee der modalen Synthese & \texttt{modal-basics} \\
+Vier Modelle & \texttt{modal-four-models} \\
+Gemeinsame Parameter & \texttt{modal-shared-params} \\
+Anregung und Stimmen & \texttt{modal-excitation-voices} \\
+Aktueller Stand: nur der DSP-Kern & \texttt{modal-current-status} \\
+Wann es wichtig wird & \texttt{modal-use-cases} \\
+\hline
+\end{tabular}
+\caption{Hilfe-Themenzuordnung für Kapitel 5}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://ccrma.stanford.edu/~jos/pasp/} — CCRMA Physical Audio Signal Processing: tiefer in Mathematik und Implementierung von Moden, Wellenleitern und Resonatoren.
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: mit hörbaren Beispielen Physical Modelling und samplebasierte Synthese vergleichen.
+\end{itemize}

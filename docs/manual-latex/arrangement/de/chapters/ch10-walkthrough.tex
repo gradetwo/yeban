@@ -1,0 +1,267 @@
+\chapter{Durchlauf: Das ganze Buch an zwei Kurzliedern durchspielen}
+\label{ch:walkthrough}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{„Zhuangzi“, „Das Geheimnis der Pflege des Lebens“}{Wo Raum ist, dringt eine Klinge ohne Dicke mit Leichtigkeit ein. Der Durchlauf findet diese Lücken: welche Ebene eintritt, welche beiseitetritt. Arrangement heißt nicht, jedes Kapitel einmal zu benutzen; es heißt, alle an ihren Platz in einem Lied zu bringen. Ein Durchlauf geht Abschnitt für Abschnitt vor, setzt jede Ebene hinein und prüft, dass sie nicht den Platz einer anderen stiehlt.}
+
+\section{Das Ziel: zwei Kurzlieder, ein Arbeitsablauf}
+\label{sec:walkthrough-goal}
+
+Dieses Buch endet ohne „universelle Rezeptur“. Stattdessen verwendet es zwei \term{Kurzlieder}{short-song} als \term{Demo-Projekte}{demo-project}: eines Folk, eines Pop. Keines hat kommerzielle Länge; jedes hat sechzehn Takte (acht Takte Strophe + acht Takte Refrain), aber beide folgen demselben Ablauf:
+
+\begin{enumerate}
+\item Abschnittstabelle und Energiekurve schreiben;
+\item Spuren anlegen und benennen; die vier Ebenenrollen zuweisen;
+\item Zuerst die Rhythmusgruppe, dann die Harmonieebene bauen;
+\item Die Lead-Melodie bzw. den Gesang schreiben oder aufnehmen;
+\item Farbschichten hinzufügen (Streicher, Holzbläser/Blechbläser, elektronisch);
+\item Abschnitt für Abschnitt durchgehen und Platzklau beheben;
+\item Das Projekt speichern;
+\item WAV und Stems exportieren und eine Liefer-Quittung schreiben.
+\end{enumerate}
+
+Keine der beiden Demos ist ein vorinstalliertes Projekt im Repository; beide sind Lehr-Setups, die nach den Methoden dieses Buchs gebaut wurden. Du kannst sie in Yeban anhand der Tabellen nachbauen oder nur als Checkliste verwenden.
+
+\section{Demo eins: das Folk-Kurzlied „Am Fenster“}
+\label{sec:folk-demo}
+
+Das Folk-Prinzip lautet „wenige, aber klar“: Lead-Gesang, Akustikgitarre, Bass, leichtes Schlagzeug/Perkussion, Streicher-Pad. Die Abschnittstabelle über sechzehn Takte:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Takte & Abschnitt & Arrangement-Aktion \\
+\midrule
+\endfirsthead
+\toprule
+Takte & Abschnitt & Arrangement-Aktion \\
+\midrule
+\endhead
+1--8 & Strophe & Akustikgitarre + Bass + leichtes Schlagzeug; Lead; Streicher bleiben draußen \\
+9--12 & Erster Refrain & Streicher-Pad und volles Schlagzeug hinzufügen; Lead bleibt mittig \\
+13--16 & Zweiter Refrain & Ein Double oder eine Harmonie hinzufügen; Streicher halten lange Töne, kein Kontrapunkt \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Spur & Typ & Rolle und Schreibweise \\
+\midrule
+\endfirsthead
+\toprule
+Spur & Typ & Rolle und Schreibweise \\
+\midrule
+\endhead
+Lead-Gesang & Audio & Erzählend; an Phrasenenden einen Schlag offen lassen, nicht jede Lücke füllen \\
+Akustikgitarre & Audio & Harmonisches Gerüst; Clips kürzen, um die Phrasenenden des Gesangs freizuhalten \\
+Bass & MIDI/Audio & Grundton; überwiegend Tonwiederholung, wenige Sprünge \\
+Schlagzeug/Perkussion & MIDI/Audio & Leichtes Gerüst; Strophe behält Kick, Snare und leichtes Tamburin \\
+Streicher-Pad & MIDI & Tritt im Refrain ein; lange Töne, nicht im Rhythmus des Gesangs \\
+Double/Harmonie & Audio & Tritt nach Takt 13 ein; eine Terz tiefer, nicht in der Lage des Leads \\
+\bottomrule
+\end{longtable}
+
+Die Folk-Energiekurve steigt sanft; mache den Refrain nicht zu elektronischer Tanzmusik. Der Refrain ist „größer“ durch das Streicher-Pad, das vollere Schlagzeug und ein Double, nicht durch mehr Spuren.
+
+\section{Demo zwei: das Pop-Kurzlied „Nachtlauf“}
+\label{sec:pop-demo}
+
+Das Pop-Prinzip lautet „jede Ebene klarer“, nicht „jede Ebene mehr“. Sechzehn Takte:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Takte & Abschnitt & Arrangement-Aktion \\
+\midrule
+\endfirsthead
+\toprule
+Takte & Abschnitt & Arrangement-Aktion \\
+\midrule
+\endhead
+1--8 & Strophe & Schlagzeug + Bass + Pad + Lead; Pluck nur an Phrasenenden \\
+9--12 & Erster Refrain & Double, durchlaufender Pluck, Blechbläser-Stab auf Takt 9 hinzufügen \\
+13--16 & Zweiter Refrain & Harmonie hinzufügen und in den letzten zwei Takten stapeln; Blechbläser enden nach dem Stab \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Spur & Typ & Rolle und Schreibweise \\
+\midrule
+\endfirsthead
+\toprule
+Spur & Typ & Rolle und Schreibweise \\
+\midrule
+\endhead
+Lead-Gesang & Audio & Text zuerst; im Refrain anheben, aber in einer angenehmen Lage bleiben \\
+Double & Audio & Gleiche Melodie, zweiter Take; keine Kopie des Leads \\
+Harmonie & Audio & Eine Terz unter dem Lead; nur im Refrain \\
+Schlagzeug & MIDI & Vier-Viertel-Grundgerüst; Dichte im Refrain erhöhen \\
+Bass & MIDI & Grundton; den unteren Bereich mit Sub aufteilen \\
+Pad & MIDI & Bett in der Mittellage; Cutoff im Refrain öffnen \\
+Pluck & MIDI & Hohe Verzierung; an Phrasenenden/Lücken, nicht durchgehend \\
+Blechbläser & MIDI & Kurzer Stab auf Takt 9; nach eineinhalb Schlägen hinaus \\
+\bottomrule
+\end{longtable}
+
+Der Pop-Refrain ist nicht „alle Spuren öffnen“, sondern „jede Ebene vollständiger“: volleres Schlagzeug, stabilerer Bass, helleres Pad, klareres Pluck, dickerer Gesang. Die Spurzahl kann gleich bleiben, während jede Rolle bestimmter wird.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, x=0.82cm, y=0.9cm]
+    \draw[->] (0,0) -- (16.7,0) node[right] {Takte};
+    \draw[->] (0,0) -- (0,3.8) node[above] {Energie};
+    \foreach \x/\lab in {0/1,2/3,4/5,6/7,8/9,10/11,12/13,14/15,16/16} {\draw[gray!25] (\x,0.1) -- (\x,3.5); \node[font=\scriptsize] at (\x,-0.30) {\lab};}
+    \draw[very thick, yebanblue] (0.0,1.4) -- (2.0,1.6) -- (4.0,1.7) -- (6.0,1.8) -- (8.0,2.7) -- (10.0,2.9) -- (12.0,3.0) -- (14.0,3.1) -- (16.0,3.2);
+    \draw[very thick, orange!80] (0.0,1.2) -- (2.0,1.3) -- (4.0,1.5) -- (6.0,1.6) -- (8.0,2.9) -- (10.0,3.1) -- (12.0,3.2) -- (14.0,3.4) -- (16.0,3.5);
+    \node[font=\scriptsize, yebanblue, anchor=west] at (16.2,3.2) {Folk};
+    \node[font=\scriptsize, orange!80, anchor=west] at (16.2,3.5) {Pop};
+    \node[font=\scriptsize] at (4.0,0.62) {Strophe};
+    \node[font=\scriptsize] at (12.0,0.62) {Refrain};
+  \end{tikzpicture}
+  \caption{Energiekurven der beiden Kurzlieder: Folk steigt sanft an, Pop hebt den Refrain deutlicher von der Strophe ab; keine der beiden ist eine flache Linie.}
+  \label{fig:walkthrough-energy}
+\end{figure}
+
+\section{Acht-Schritt-Durchlauf}
+\label{sec:walkthrough-steps}
+
+\subsection*{Schritt 1: Abschnittstabelle und Energiekurve}
+Zuerst zwei Tabellen schreiben: eine Abschnittstabelle (Takte, Abschnitt, Aktion) und eine Spurtabelle (Spur, Typ, Rolle). Ohne sie wird jede neu hinzugefügte Spur zu „erst hinzufügen, später entscheiden“.
+
+\subsection*{Schritt 2: Spuren anlegen und benennen}
+Verwende die Rollenkarten aus Kapitel 1: Rhythmus, Harmonie, Melodie, Farbe. Benenne Spuren so, dass ein Mensch sie lesen kann („Lead“, „Bass“, „Pad“), nicht „Spur 1“ und „Spur 2“.
+
+\subsection*{Schritt 3: Rhythmusgruppe}
+Zuerst Schlagzeug und Bass bauen: Das Schlagzeug definiert Zeit und Groove, der Bass den Grundton. Beide solo schalten und prüfen, dass Kick und Bass-Grundton nicht auf demselben Schlag kämpfen. Folk-Schlagzeug bleibt leicht; Pop-Schlagzeug darf voller sein, aber keines sollte jede Sechzehntel füllen.
+
+\subsection*{Schritt 4: Harmonieebene}
+Akustikgitarre/Keyboard/Pad hinzufügen: zuerst die Akkordfolge schreiben, dann die Textur wählen. Folk nutzt Fingerpicking/Anschlag; Pop nutzt ein Pad-Bett. Nicht mit fünf Harmoniespuren beginnen.
+
+\subsection*{Schritt 5: Lead-Melodie und Gesang}
+Die Lead-Melodie schreiben oder den Gesang aufnehmen: den Text klar halten und Phrasenenden offen lassen. Folk kann auf die Gitarre setzen; Pop braucht Double/Harmonie hinter dem Lead. Niemals die Begleitung den Lead verdecken lassen.
+
+\subsection*{Schritt 6: Farbschichten}
+Streicher, Holzbläser/Blechbläser oder elektronisches Pluck je nach Abschnitt hinzufügen: nur eintreten, wenn Farbe/Energie gebraucht wird, und wieder enden können. Beide Kurzlieder verwenden eine oder zwei Farben, nicht jedes Instrument des Buchs.
+
+\subsection*{Schritt 7: Abschnittweiser Durchlauf}
+Die Abschnittstabelle mit Solo/Mute durchgehen: Treten alle Abschnitte ein und wieder aus? Führt nur eine Ebene den tiefen Bereich? Ist der Text klar? Gibt es an den Übergängen einen Fill/Raum? Mindestens einmal pro Abschnitt antworten; nicht einfach das ganze Lied einmal abspielen.
+
+\subsection*{Schritt 8: Speichern und liefern}
+Das Projekt speichern, WAV und Stems exportieren, die Quittung schreiben. Probleme aus Schritt 7 gehen zurück zur betroffenen Spur; sie nicht mit Fadern nach unten drücken.
+
+\section{Durchlauf-Checkliste}
+\label{sec:walkthrough-checklist}
+
+\begin{longtable}{p{0.36\textwidth}p{0.56\textwidth}}
+\toprule
+Prüfpunkt & Bestehenskriterium \\
+\midrule
+\endfirsthead
+\toprule
+Prüfpunkt & Bestehenskriterium \\
+\midrule
+\endhead
+Abschnitte & Jeder Abschnitt hat einen klaren Einstieg/Ausstieg; keiner ist von Anfang bis Ende identisch \\
+Energie & Der Refrain ist vollständiger, nicht nur lauter \\
+Tiefer Bereich & Nur einer von Sub/Bass/Kick führt; die anderen beiden geben nach \\
+Lead-Gesang & Jedes Wort klar; Atem an Phrasenenden; nicht von Double/Harmonie verdeckt \\
+Harmonie & Akkordfolge klar; Innenstimmen teilen nicht den Rhythmus des Leads \\
+Farbe & Streicher/Holzbläser/Blechbläser/elektronische Schichten treten nur bei Bedarf ein und können enden \\
+Übergänge & Fill, Raum, harmonischer Übergang oder harter Schnitt zwischen Abschnitten, kein zufälliges Umschalten \\
+Projekt & Spurnamen lesbar; Clips nicht verloren; Speichern erfolgreich \\
+Export & WAV hat Abtastrate/Bittiefe/Dauer; Stem-Quittung meldet exportierte/übersprungene Anzahl \\
+\bottomrule
+\end{longtable}
+
+\section{Speichern, exportieren und liefern}
+\label{sec:walkthrough-delivery}
+
+\begin{enumerate}
+\item \textbf{Projekt speichern}: Über Datei $\rightarrow$ Projekt speichern (Ctrl+S) in dieselbe Datei zurückschreiben oder über Datei $\rightarrow$ Speichern unter (Ctrl+Shift+S) unter einem neuen Namen. Speichern ist ein \term{atomares Schreiben}{atomic-write}; ein Stromausfall mittendrin hinterlässt keine halbe Datei.
+\item \textbf{Versionsverlauf}: Über Bearbeiten $\rightarrow$ Arrangement-Versionszeitmaschine die Commit-Kette ansehen; auf einen Versionsknoten klicken, um dorthin zurückzukehren. Das ist der Bearbeitungsverlauf des Projekts, keine Mischversion.
+\item \textbf{WAV exportieren}: Über Datei $\rightarrow$ Audio exportieren (WAV)... Ausgabepfad, Abtastrate, Bittiefe, Dauer und Bus-Limiter einstellen. Die Quittung meldet Frames, True Peak und die Arbeit des Limiters.
+\item \textbf{Stems exportieren}: Über Datei $\rightarrow$ Stems exportieren... jede Spur separat exportieren; die Quittung meldet, wie viele exportiert, übersprungen wurden und das Ausgabeverzeichnis.
+\item \textbf{Diagnosepaket nicht verwechseln}: Diagnose $\rightarrow$ Projekt-Diagnosepaket exportieren (D56) ist für die Fehlersuche, nicht für Audio; nicht als WAV liefern.
+\item \textbf{Liefer-Quittung schreiben}: Projektdatei, WAV, Stem-Verzeichnis, Abtastrate/Bittiefe, Exportzeit und übersprungene Elemente festhalten. Ohne Quittung kann niemand die Lieferung reproduzieren.
+\end{enumerate}
+
+\screenshot{arrangement-walkthrough-folk}{Das sechzehn Takte umfassende Folk-Projekt: Lead, Akustikgitarre, Bass, leichtes Schlagzeug, Streicher-Pad und Double, Abschnitt für Abschnitt geprüft}
+
+\screenshot{arrangement-walkthrough-pop}{Das sechzehn Takte umfassende Pop-Projekt: Lead, Double, Harmonie, Schlagzeug, Bass, Pad, Pluck und Blechbläser; die Refrain-Ebenen und der Blechbläser-Stab auf Takt 9 sind sichtbar}
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:walkthrough-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Spuren hinzufügen, bevor Abschnitte geplant sind & Zuerst Abschnitts- und Spurtabelle schreiben; jede Spur muss beantworten: „Was tut sie hier?“ \\
+Der Refrain ist nur lauter & Jede Ebene vollständiger machen: Schlagzeug, Bass, Pad und Gesang fügen jeweils etwas hinzu; nicht einfach die Fader hochziehen. \\
+Beide Demos nutzen dieselbe Spurtabelle & Folk heißt: wenige, aber klar; Pop heißt: jede Ebene klarer. Die Spurtabelle je nach Stil ändern, nicht kopieren. \\
+Farbschichten laufen durchgehend & Farbe tritt an Abschnittswechseln/im Refrain ein und kann wieder enden. \\
+Der Lead wird von Double/Harmonie verdeckt & Lead mittig und am höchsten; Double gleiche Melodie, Harmonie eine Terz tiefer; nur den letzten Durchgang stapeln. \\
+Clips werden vor dem Speichern nicht geprüft & Vor dem Speichern jeden Abschnitt solo/mute prüfen; stummgeschaltete/verlorene Clips sofort reparieren. \\
+Das Diagnosepaket als Lieferung behandeln & WAV/Stems sind die Arbeit; das Diagnosepaket dient nur der Fehlersuche. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:walkthrough-exercise}
+
+\begin{exercise}
+Wähle Folk oder Pop und baue sechzehn Takte in Yeban:
+\begin{enumerate}
+\item Schreibe eine Abschnittstabelle (acht Takte Strophe + acht Takte Refrain) und eine Spurtabelle (höchstens acht Spuren).
+\item Folge den acht Schritten: Rhythmus $\rightarrow$ Harmonie $\rightarrow$ Lead/Gesang $\rightarrow$ Farbe; schalte nach jeder hinzugefügten Spur solo.
+\item Hake jeden Punkt der Durchlauf-Checkliste ab; behebe mindestens ein „Platzklau“-Problem (tiefer Bereich, Lead-Lage oder eine Farbschicht, die nie endet).
+\item Speichere das Projekt, exportiere WAV und Stems und schreibe eine Liefer-Quittung; halte Projektdatei, WAV, Stem-Verzeichnis und Quittung in einem Ordner.
+\end{enumerate}
+Wenn du fertig bist, beantworte eine Frage: Wenn du nur fünf Spuren behalten dürftest, welche drei würdest du löschen? Wenn du das klar beantworten kannst, verstehst du, was jede Ebene tut.
+\end{exercise}
+
+\section{Kapitel-Erkenntnisse}
+\label{sec:walkthrough-takeaways}
+
+\begin{itemize}
+\item Ein Durchlauf ist kein „noch einmal hören“; er prüft Einstiege, Ausstiege und Platzklau Ebene für Ebene gegen die Abschnittstabelle.
+\item Beide Kurzlieder teilen einen Arbeitsablauf: Abschnittstabelle $\rightarrow$ Spurtabelle $\rightarrow$ Rhythmus $\rightarrow$ Harmonie $\rightarrow$ Gesang $\rightarrow$ Farbe $\rightarrow$ Prüfung $\rightarrow$ Lieferung.
+\item Folk heißt: wenige, aber klar; Pop heißt: jede Ebene klarer. Unterschiedliche Stile brauchen unterschiedliche Spurtabellen.
+\item Der Refrain ist „groß“, weil jede Ebene vollständiger ist, nicht weil Fader oder Spuranzahl höher sind.
+\item Speichern ist atomar; WAV und Stems sind zwei Lieferungen; das Diagnosepaket ist nicht die Arbeit.
+\item Eine Lieferung muss eine Quittung enthalten: Projekt, WAV, Stems, Parameter und übersprungene Elemente sind alle prüfbar.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:10-walkthrough-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arranging}{Arrangieren}
+  \item \href{https://en.wikipedia.org/wiki/Mixing_(music)}{Mixing (Musik)}
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{Ein vollständiger Orchestrierungs-Durchlauf}
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{Track-für-Track-Analyse eines Produzenten}
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+\endfirsthead
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+\endhead
+Das Ziel & \texttt{arrangement-walkthrough-goal} \\
+Demo eins: Folk & \texttt{arrangement-folk-demo} \\
+Demo zwei: Pop & \texttt{arrangement-pop-demo} \\
+Acht-Schritt-Durchlauf & \texttt{arrangement-walkthrough-steps} \\
+Durchlauf-Checkliste & \texttt{arrangement-walkthrough-checklist} \\
+Speichern, exportieren und liefern & \texttt{arrangement-walkthrough-delivery} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-walkthrough-mistakes} \\
+Übung & \texttt{arrangement-walkthrough-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

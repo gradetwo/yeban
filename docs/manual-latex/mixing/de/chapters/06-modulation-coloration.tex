@@ -1,0 +1,231 @@
+\chapter{Modulation und Kolorierung}
+\label{chap:modulation-coloration}
+
+\classquote{木直中绳，輮以为轮，其曲中规。}{《荀子·劝学》 / Xunzi, „Encouraging Learning“ (Quan Xue)}{Übersetzung: Gerades Holz, an der Richtschnur geformt, wird zum Rad, und seine Krümmung entspricht dem Zirkel. Hinweis: Modulation und Kolorierung formen Zeit, Phase, Tonhöhe oder Obertöne gezielt um.}
+
+„Modulation“ lässt Zeit, Phase oder Tonhöhe langsam wandern; „Kolorierung“ fügt Obertöne und Textur über Nichtlinearität, Quantisierung oder Filterung hinzu. Beide treten oft zusammen auf, sind aber nicht dasselbe: Chorus ist modulierte Verzögerung, Verzerrung/Sättigung ist statische Nichtlinearität, Bit Crushing ist Quantisierungsfehler. Yeban hat derzeit keinen eingebauten Chorus, Flanger oder Phaser und kein separates Verzerrerpedal; vorhanden sind Tape-Sättigung, Soft Clipping, Bit Crushing sowie benachbarte Geräte wie Transient Shaping, Sample Delay und eine Rauschquelle. Dieses Kapitel schreibt „Prinzip + Ist-Stand“ und macht aus einem Kategorienamen kein existierendes Gerät.
+
+\section{Drei Prinzipien}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{0.15\linewidth}p{0.31\linewidth}p{0.42\linewidth}@{}}
+\hline
+Typ & Verfahren & Klang \\
+\hline
+Modulierte Verzögerung & Ein LFO ändert die Länge einer kurzen Verzögerungsleitung; kürzer/langsamer liest sich als Chorus, mehr Rückkopplung/schneller als Flanger & Breite, Weichheit oder kammartige Bewegung \\
+Statische Nichtlinearität & Das Signal in tanh, ein weiches Knie oder hartes Clipping führen, um neue Obertöne zu erzeugen & Sättigung, Kompression, eine härtere Kante; ungerade Obertöne wirken „hart“, gerade „warm“ \\
+Quantisierung/\allowbreak Downsampling & Bittiefe oder effektive Samplerate reduzieren & Korn, Stufen, „Dreck“ alter Sampler \\
+\hline
+\end{tabular}
+\caption{Die drei Prinzipien von Modulation und Kolorierung}
+\label{tab:mod-coloration-principles}
+\end{table}
+
+Chorus, Flanger und Phaser gehören alle zum ersten Typ; sie unterscheiden sich nur in Verzögerungslänge, LFO-Rate, Rückkopplung und Dry/Wet. Yeban hat keinen dieser drei eingebaut. Verzerrung, Overdrive und Amp-Simulation gehören zum zweiten Typ; Yeban hat kein separates Verzerrerpedal und keine Cabinetsimulation — Soft Clipping und Tape-Sättigung sind die beiden echten Mitglieder dieser Familie. Bit Crushing gehört zum dritten Typ und existiert. „Chorus ist eine Art modulierter Verzögerung“ zu schreiben ist genauer als „Chorus ist eine Art Hall“.
+
+\section{Yebans eingebaute Kolorierungskette}
+
+Die Insert-Reihenfolge des Offline-/Ganzsong-Renderings ist:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+  \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {Sample Delay};
+  \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {Noise};
+  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {Channel Strip};
+  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {Transient};
+  \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {Tape};
+  \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {Crusher};
+  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {Clipper};
+  \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {Reverb/Conv/Delay};
+  \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {Limiter};
+  \draw[->] (sd) -- (ns);
+  \draw[->] (ns) -- (cs);
+  \draw[->] (cs) -- (tr);
+  \draw[->] (tr) -- (tp);
+  \draw[->] (tp) -- (cr);
+  \draw[->] (cr) -- (cl);
+  \draw[->] (cl) -- (rv);
+  \draw[->] (rv) -- (lm);
+\end{tikzpicture}
+\end{center}
+
+Dies ist die Offline-Render-Kette, nicht die Echtzeitkette: Die Echtzeit-Engine verdrahtet in `insert.rs` derzeit nur einen Teil der Stufen — Channel Strip, Tape, Sample Delay, Reverb/Convolution/Delay —, während Transient, Crusher, Clipper und Noise nur im Offline-/Ganzsong-Rendering existieren. Mit anderen Worten: „Was du in Echtzeit hörst“ und „was du exportierst“ können unterschiedliche Kolorierungen sein; beurteile das exportierte Timbre nicht am Echtzeit-Monitoring.
+
+\section{Tape-Sättigung}
+
+Tape-Sättigung ist Yebans einziges eingebautes Sättigungsgerät. Es ist ein Gerät auf Kettenebene: Es wird nur gebaut, wenn `tape_drive > 0` und `tape_mix > 0`; ist eines davon null, wird es nicht gebaut, und es gibt keinen separaten Einschalter.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{0.33\linewidth}lp{0.12\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{tape\_drive} & Sättigungsdrive $g=1+9d$ & 0–1 & 0 \\
+\texttt{tape\_mix} & Dry/Wet; 0 = trockene Durchleitung & 0–1 & 0 \\
+\texttt{tape\_trim\_db} & Ausgangstrim & $-$24–24 dB & 0 \\
+\texttt{tape\_hf\_hz} & Einpoliger Tiefpass im Wet-Pfad; $\geq$20000 umgeht ihn & 2000–20000 Hz & 20000 \\
+\texttt{tape\_asym} & Kurvenasymmetrie; 0 = nur ungerade, >0 fügt gerade hinzu & 0–0.5 & 0 \\
+\texttt{tape\_wow\_rate\_hz} & Transport-Wow-Rate & 0.05–2 Hz & 0.5 \\
+\texttt{tape\_wow\_depth\_ms} & Wow-Tiefe; 0 = keine Modulation & 0–8 ms & 0 \\
+\texttt{tape\_flutter\_rate\_hz} & Transport-Flutter-Rate & 2–15 Hz & 6 \\
+\texttt{tape\_flutter\_depth\_ms} & Flutter-Tiefe; 0 = keine Modulation & 0–2 ms & 0 \\
+\texttt{tape\_seed} & Modulationsseed (Ganzzahlanteil) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Parameter der Tape-Sättigung}
+\label{tab:tape-params}
+\end{table}
+
+Die Kurve ist `pade_tanh(g·x)/g`; die Kleinsignalverstärkung beträgt etwa 1. `tape_trim_db` gleicht den Pegelverlust nach der Sättigung aus, nicht „mehr Drive“. `tape_hf_hz` tiefpasst nur den Wet-Pfad; 20 kHz umgeht diesen Tiefpass und ändert den Drive nicht.
+
+`tape_asym > 0` erzeugt gerade Obertöne, die Quelle von „Wärme“, aber nur wenn die Stufe gebaut ist; die Kleinsignalverstärkung sinkt um etwa 1 dB, also Trim nutzen. `tape_wow` / `tape_flutter` sind Transport-Wow und -Flutter: Sie modulieren das ganze Signal (inklusive Dry), nicht eine chorusartige, nur den Wet-Pfad betreffende modulierte Verzögerung. Ihre Phase und Drift sind reine Funktionen von `(seed, frame)`, sodass derselbe Seed bit-identisch rendert. Die Tape-Stufe hat 31 Samples Oversampling-Roundtrip-Latenz, die ins Gerät gemeldet und in die PDC eingerechnet wird.
+
+Warnung: Der Channel Strip hat ebenfalls `filter_drive`; das ist Filter-Drive, nicht Tape-Sättigung, und es gilt nicht für Sampler-Spuren. Um eine Sampler-Spur zu sättigen, die Tape-Stufe nutzen; `filter_drive` nicht als „Sampler-Sättigung“ behandeln.
+
+\section{Soft Clipping und Bit Crushing}
+
+Der Soft Clipper ist eine statische Nichtlinearität: unterhalb des Knies linear, oberhalb asymptotisch gegen eine Decke. Er ist kein Verzerrerpedal; er hat keine Klangregelung und keine Cabinetsimulation, nur Drive, Ceiling, Knee, Dry/Wet und Oversampling. Er sitzt nach Tape und vor Reverb; in der Master-Kette ist er die mittlere Stufe von „Tape $\rightarrow$ Clipper $\rightarrow$ Limiter“.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{0.33\linewidth}lp{0.12\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{clipper\_drive\_db} & Eingangsdrive; wie viel Crest abgeschnitten wird & 0–24 dB & 6 \\
+\texttt{clipper\_ceiling\_db} & Asymptotische Decke; volles Wet überschreitet sie nie & $-$6–0 dB & $-$1 \\
+\texttt{clipper\_knee\_db} & Breite des weichen Knies; 0 nahezu hart, 6 am weichsten & 0–6 dB & 3 \\
+\texttt{clipper\_mix} & Dry/Wet parallel; 1 = volles Wet & 0–1 & 1 \\
+\texttt{clipper\_oversample} & Oversampling (nur 1/2/4/8) & 1–8× & 4 \\
+\hline
+\end{tabular}
+\caption{Parameter des Soft Clippers}
+\label{tab:clipper-params}
+\end{table}
+
+Bit Crushing ist „quantisieren, dann Sample-and-Hold-Downsampling“: `crush_bits` ist die Bittiefe, `crush_down` der Hold-Teiler, `crush_aa` mischt einen einpoligen Tiefpass vor und nach dem Teiler, um Aliasing zu unterdrücken. Es sitzt nach Tape und vor dem Clipper; es ist eine Stufe mittlerer Degradation, keine Modulation.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{0.33\linewidth}lp{0.12\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{crush\_bits} & Bittiefe; 16 nahezu transparent, 8 klassisch, 4 nahezu quadratisch & 4–16 bit & 16 \\
+\texttt{crush\_down} & Sample-and-Hold-Teiler; effektive Rate durch ihn geteilt & 1–64× & 1 \\
+\texttt{crush\_aa} & Anti-Alias-Anteil; 0 rohes Aliasing, 1 zweistufiger Tiefpass & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Parameter des Bit Crushers}
+\label{tab:crusher-params}
+\end{table}
+
+Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparent: Die Quantisierung ändert die unteren Bits wirklich. Sobald das Gerät projiziert ist, ändert es den Ausgang; behandle es nicht als „standardmäßig transparent“.
+
+\section{Benachbarte Geräte, die keine Modulation sind}
+
+- \textbf{Transient Shaping}: Differenz zwischen schneller/langsamer Hüllkurve; `transient_attack` / `transient_sustain` je $-$1–1, 0 ist Identität; es sitzt nach dem Channel Strip und vor Tape. Es ist dynamische Formung, keine Modulation.
+- \textbf{Sample Delay}: reine Verzögerung, keine Rückkopplung; `sample_delay_samples` 0–48000, `sample_delay_invert` Polaritätsumkehr; es ist manuelle Phasenausrichtung, kein Chorus.
+- \textbf{Rauschquelle}: additive Quelle am Kettenkopf, Rauschen + Knacken, seed-reproduzierbar; es ist Lofi-„Medium Noise“, keine Modulation.
+- \textbf{Filter-Drive}: der `filter_drive` des Channel Strips, Drive vor dem Filter; er gilt nur für Nicht-Sampler-Spuren und ist Teil der Filterstufe.
+
+Keines davon hat einen manuellen „Installieren“-Knopf; sie werden vom Projekt/MCP geschrieben oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut. Die Gerätekarte kann ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum Drehen.
+
+\section{Eingebaute Geräte, die Yeban nicht hat}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
+\hline
+Gerät & Eingebaut? & Alternative/Grenze \\
+\hline
+Chorus & Nicht vorhanden & Braucht eine modulierte Verzögerungsleitung; nur ein Third-Party-VST3-Effekt oder externe Produktion \\
+Flanger & Nicht vorhanden & Dasselbe; kurze Verzögerung + Rückkopplung + LFO \\
+Phaser & Nicht vorhanden & Braucht eine Allpass-Kaskade; Yeban hat kein solches DSP \\
+Verzerrer-/Overdrive-Pedal & Nicht vorhanden & Nur Tape-Sättigung und Soft Clipping; kein Pedal-/Cabinet-Modell \\
+Amp-Simulation & Nicht vorhanden & Kein Cabinet, kein Mikrofonmodell \\
+Vibrato & Nicht als separater Effekt vorhanden & Tonhöhen-/Verzögerungsmodulation ist nicht in den eingebauten Effektgruppen \\
+\hline
+\end{tabular}
+\caption{Lücken bei eingebauten Modulations-/Kolorierungsgeräten}
+\label{tab:modulation-gaps}
+\end{table}
+
+Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte scannen und laden, und das Offline-Rendering führt den ersten nicht umgangenen gebundenen Effekt aus. Sie sind keine „eingebauten Yeban-Effekte“ und laufen nicht in der Echtzeitwiedergabe; dieses Kapitel zählt Third-Party-Plugins nicht zu den eingebauten.
+
+\section{Verwendung und Hören}
+
+\begin{enumerate}
+  \item Zuerst entscheiden, ob „Zeitbewegung“ oder „Obertonänderung“ gebraucht wird. Für Chorus/\allowbreak Flanger/\allowbreak Phaser hat Yeban nichts Eingebautes; für Sättigung/Clipping/Korn Tape/Clipper/Crusher nutzen.
+  \item Bei Tape `tape_mix` einstellen, bis die Mischung hörbar ist, dann `tape_drive` schieben; mit `tape_trim_db` den Pegel zurückholen, nicht mit dem Fader.
+  \item Für „warm“ `tape_asym` hinzufügen; für „hart“ bei 0 lassen. Für heller `tape_hf_hz` erhöhen, für dunkler senken.
+  \item Beim Clipper zuerst `clipper_ceiling_db` setzen, dann `clipper_drive_db` schieben; ein größeres `clipper_knee_db` ist weicher, ein niedrigeres `clipper_mix` erhält Transienten.
+  \item Beim Crusher mit `crush_bits=8`, `crush_down=2` beginnen; `crush_aa=0` ist am dreckigsten, 1 am glattsten. Nicht alle drei gleichzeitig auf Maximum drehen.
+  \item Keine dieser Stufen hat einen manuellen Eintrag; zeigt die Gerätekarte sie nicht, nicht annehmen, „im Menü gibt es noch eine“. Mit einem Drum-Style generieren oder über MCP schreiben, dann hören.
+\end{enumerate}
+
+\screenshot{device-rack-tape}{Die Gerätekarte einer generierten Spur im Geräte-Rack zeigt Tape-Sättigung und erkannte Parameterwerte; es gibt keine Drive-/Mix-Regler.}
+
+\screenshot{device-rack-clipper-crusher}{Das Geräte-Rack zeigt Karten für Soft Clipper und Bit Crusher; die Parameter sind schreibgeschützt.}
+
+\section{Häufige Fehler}
+
+\begin{itemize}
+  \item \textbf{Chorus als eingebauten Yeban-Effekt behandeln.} Es gibt keinen eingebauten Chorus, Flanger oder Phaser; nur Third-Party-VST3-Effekte oder externe Produktion.
+  \item \textbf{Soft Clipping als Verzerrerpedal behandeln.} Es hat keine Klangregelung und kein Cabinet-Modell; es ist nur Clipping mit weichem Knie.
+  \item \textbf{Den \texttt{filter\_drive} des Channel Strips als Sampler-Sättigung behandeln.} Er gilt nicht für Sampler-Spuren; für Sampler-Sättigung Tape nutzen.
+  \item \textbf{Tape-Wow/Flutter als Chorus behandeln.} Es moduliert das ganze Signal (inklusive Dry), nicht eine nur den Wet-Pfad betreffende modulierte Verzögerung.
+  \item \textbf{Den Crusher-Standard als transparent behandeln.} 16 bit / 1 / 0 ändert noch die unteren Bits; ist das Gerät projiziert, ändert sich der Ausgang.
+  \item \textbf{Kolorierung am Echtzeit-Monitoring beurteilen.} Die Echtzeit-Engine verdrahtet nur einen Teil der Stufen; das endgültige Timbre von Transient/Crusher/Clipper/Noise definiert der Offline-Export.
+  \item \textbf{Third-Party-VST3-Effekte zu den eingebauten zählen.} Sie sind ein Plugin-Weg, laufen offline, der erste gewinnt; nicht derselbe Eintrag wie eingebaute Geräte.
+\end{itemize}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Drums oder Bass wählen. \texttt{tape\_drive} von 0 auf 0.3 bewegen, dann \texttt{tape\_mix} von 0 auf 0.5; mit \texttt{tape\_trim\_db} den Pegel zurückholen.
+  \item Bei gleichem Monitoringpegel A/B vergleichen: zuerst Transienten, dann Tiefenende, dann Rauschen/Zischlaute. Pro Punkt „verändert/unverändert“ notieren; nicht nur „wärmer“.
+  \item Daran denken, dass Echtzeitkette und Offline-Exportkette nicht vollständig identisch sind; die Export-Kolorierung nicht am Echtzeit-Monitoring beurteilen.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der Anwendung \\
+\hline
+Drei Prinzipien & \texttt{mod-three-principles} \\
+Yebans eingebaute Kolorierungskette & \texttt{mod-coloration-chain} \\
+Tape-Sättigung & \texttt{mod-tape} \\
+Soft Clipping und Bit Crushing & \texttt{mod-clipper-crusher} \\
+Benachbarte Geräte, die keine Modulation sind & \texttt{mod-adjacent-devices} \\
+Eingebaute Geräte, die Yeban nicht hat & \texttt{mod-gaps} \\
+Verwendung und Hören & \texttt{mod-workflow} \\
+Häufige Fehler & \texttt{mod-mistakes} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 6}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques: die hörbaren Ergebnisse und Parametergrenzen von Modulations-, Sättigungs- und Verzerrungseffekten vergleichen.
+\item \url{https://www.native-instruments.com/en/} — Native Instruments Official Site: Effekte und Sound-Design-Werkzeuge durchsehen und die Landkarte der Modulationstypen vervollständigen.
+\end{itemize}

@@ -1,0 +1,212 @@
+\chapter{Songstruktur: Aufmerksamkeit abschnittsweise führen}
+\label{ch:structure}
+
+\classquote{合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。}{Laozi, "Dao De Jing", ch. 64}{Ein Baum, der die Arme füllt, wächst aus einem winzigen Trieb; eine neunstöckige Terrasse steigt aus einem Erdhaufen; eine Reise von tausend Li beginnt mit einem Schritt. Ein ganzer Song wächst aus einem gut geformten Takt. Struktur ist nicht das Zerschneiden eines Songs in Blöcke. Sie entscheidet, was der Hörer in jeder Sekunde hört und in welcher Sekunde er weiterhören will.}
+
+\section{Struktur ist keine Formel, sondern eine Energiekarte}
+\label{sec:structure-map}
+
+Songwriter fragen oft: „Wie lang soll die Strophe sein?“ oder „Muss der Refrain sich wiederholen?“ Diese Fragen haben außerhalb des Stücks keine Antwort. Struktur löst tatsächlich drei Dinge:
+
+\begin{enumerate}
+\item \textbf{Orientierung}: In welchem Abschnitt ist der Hörer gerade? Melodie, Harmonie und Rhythmus müssen ein stimmiges Signal geben.
+\item \textbf{Erwartung}: Was erwartet der Hörer, bevor dieser Abschnitt endet? Der nächste Abschnitt soll es liefern oder es absichtlich verzögern.
+\item \textbf{Energie}: Ist dieser Abschnitt stärker oder schwächer als der letzte? Um wie viel, und wodurch?
+\end{enumerate}
+
+Zeichne diese drei Dinge in einen Graphen mit Takten auf der horizontalen und Energie auf der vertikalen Achse, und du hast eine Energiekurve. Die Kurve ist kein Bild für das Publikum; sie ist eine Konstruktionszeichnung fürs Arrangement. Sie sagt dir, welcher Abschnitt mehr Stimmen braucht, welcher Raum und welcher einen Texturwechsel.
+
+\section{Die Aufgabe von fünf Abschnitten}
+\label{sec:section-functions}
+
+Die häufigsten Abschnitte im populären Song sind Intro, Strophe, \term{Pre-Chorus}{pre-chorus}, Refrain, \term{Bridge}{bridge} und \term{Outro}{outro}. Sie müssen nicht alle erscheinen, aber jeder hat eine klare Aufgabe.
+
+\begin{longtable}{p{0.15\textwidth}p{0.27\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
+\toprule
+Abschnitt & Hauptaufgabe & Energieposition & Wo er in Yeban landet \\
+\midrule
+\endfirsthead
+\toprule
+Abschnitt & Hauptaufgabe & Energieposition & Wo er in Yeban landet \\
+\midrule
+\endhead
+Intro & Timbre, Tempo und Stimmung etablieren; noch nicht die besten Tricks des Refrains verbrauchen & Niedrig bis mittel & 4--8 Takte; Textur mit ein oder zwei Spuren bauen \\
+Strophe & Die Geschichte erzählen und Informationen geben; Harmonie und Rhythmus relativ zurückhalten & Niedrig & 8 oder 16 Takte; Melodie in tieferer Mittellage, Raum in der Instrumentierung \\
+Pre-Chorus & Erwartung steigern und den Refrain vorbereiten & Mittel, steigend & 2--8 Takte; Dichte und harmonische Spannung hinzufügen, im letzten Takt einen Hook lassen \\
+Refrain & Den einprägsamsten Satz und die vollste Harmonie liefern & Hoch & 8 oder 16 Takte; höchster Lead, vollständigste Instrumentierung \\
+Bridge & Den Blickwinkel ändern und Kontrast schaffen; darf kurz absinken & Niedrig bis mittel, dann Anstieg & 4--8 Takte; Akkorde, Groove oder Timbre ändern; keine zweite Strophe schreiben \\
+Outro & Schließen oder ausblenden; dem Hörer ein Endsignal geben & Mittel bis niedrig & 4--8 Takte; Ebenen entfernen, verlängern, zum Intro-Motiv zurückkehren \\
+\bottomrule
+\end{longtable}
+
+Ein kurzer Song kann den Pre-Chorus oder die Bridge weglassen; Tanz-, Folk- und Narrativsongs variieren auch die Abschnittslängen. Erzwinge keine Bridge, nur um „wie ein Popsong zu klingen“. Ein Abschnitt existiert, weil er eine Aufgabe hat; hat er keine, füge ihn nicht hinzu.
+
+\section{Energie als Kurve zeichnen}
+\label{sec:energy-curve}
+
+Unten steht eine übliche Energieskizze für einen Popsong. Die vertikale Achse ist keine absolute Lautstärke; sie ist „wie voll dieser Abschnitt im Verhältnis zum vorigen ist“. Die horizontale Achse folgt der Abschnittsreihenfolge, nicht der realen Taktlänge.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right] {Zeit};
+    \draw[->, thick] (0,0) -- (0,4.2) node[above] {Energie};
+    \draw[very thick, yebanblue] (0.2,1.1) -- (1.2,1.1) -- (1.8,1.5) -- (3.2,1.5) -- (3.8,2.2) -- (5.2,3.3) -- (6.4,3.3) -- (7.0,1.7) -- (8.4,1.7) -- (9.0,3.4) -- (10.2,3.4) -- (10.8,2.0);
+    \node[font=\scriptsize, align=center] at (0.7,0.55) {Intro};
+    \node[font=\scriptsize, align=center] at (2.5,0.55) {Strophe};
+    \node[font=\scriptsize, align=center] at (4.5,0.55) {Pre};
+    \node[font=\scriptsize, align=center] at (5.8,0.55) {Refrain};
+    \node[font=\scriptsize, align=center] at (7.7,0.55) {Strophe 2};
+    \node[font=\scriptsize, align=center] at (9.6,0.55) {Refrain 2};
+    \node[font=\scriptsize, align=center] at (10.8,0.55) {Outro};
+  \end{tikzpicture}
+  \caption{Eine Pop-Energieskizze: Jeder Abschnitt hat eine andere Fülle. Der Refrain ist nicht der einzige Gipfel; eine Bridge darf absichtlich absinken, bevor sie wieder steigt.}
+  \label{fig:energy-curve}
+\end{figure}
+
+Markiere beim Zeichnen mindestens vier Werte: wie viele Spuren dieser Abschnitt nutzt, das Register des Leads, wie dicht der Rhythmus ist und wie einfach oder komplex die Harmonie ist. Nur einen der vier zu ändern bewegt die Energie meist nicht genug; alle vier gleichzeitig zu ändern ist leicht außer Kontrolle. Das Instrumentierungsbudget im nächsten Abschnitt entscheidet, „wie viele der vier bewegt werden“.
+
+Eine praktische Abnahmelinie: In üblicher Pop-/Rock-Schreibweise ist ein RMS-Unterschied von etwa 1,5 dB oder mehr zwischen Refrain und Strophe eine grobe Selbstprüfung, dass die Energie wirklich aufgeht. Es ist kein Gesetz für jedes Genre; kalibriere an Referenzaufnahmen und am Hören. Ist der Unterschied zu klein, füge zuerst Stimmen oder Dichte hinzu; schiebe nicht einfach den Master-Fader.
+
+\section{Das Instrumentierungsbudget: was pro Abschnitt hinzukommt oder wegfällt}
+\label{sec:instrumentation-budget}
+
+Ein \term{Instrumentierungsbudget}{instrumentation-budget} ist eine pro Abschnitt ausgefüllte Tabelle, keine Geldtabelle. Es verwandelt „Was soll dieser Abschnitt hinzufügen?“ von einem Gefühl in eine prüfbare Entscheidung.
+
+\begin{longtable}{p{0.16\textwidth}p{0.10\textwidth}p{0.10\textwidth}p{0.14\textwidth}p{0.13\textwidth}p{0.10\textwidth}p{0.12\textwidth}}
+\toprule
+Abschnitt & Drums & Bass & Harmonie/Pad & Lead & Streicher & Perkussion \\
+\midrule
+\endfirsthead
+\toprule
+Abschnitt & Drums & Bass & Harmonie/Pad & Lead & Streicher & Perkussion \\
+\midrule
+\endhead
+Intro & Leicht & Optional & 1 Ebene & Motiv & Optional & Akzente \\
+Strophe & Basis & Basis & 1 Ebene & Gesang/Lead & Wenig & Wenig \\
+Pre-Chorus & Dichter & Dichter & Mehr Spannung & Steigend & Sustains hinzu & Fill hinzu \\
+Refrain & Voll & Voll & 2--3 Ebenen & Höchster & Voll & Voll \\
+Bridge & Groove ändern & Bewegung ändern & Akkorde ändern & Rolle ändern & Darf weg & Darf weg \\
+Outro & Reduzieren & Reduzieren & Verlängern & Schließen & Verlängern & Schließen \\
+\bottomrule
+\end{longtable}
+
+Befolge beim Ausfüllen zwei Regeln:
+
+\begin{itemize}
+\item \textbf{Nachbarabschnitte unterscheiden sich in mindestens zwei Punkten.} Die Drums von der Strophe zum Refrain härter zu schieben klingt noch wie derselbe Abschnitt; füge einen Streicher-Sustain hinzu und bewege den Bass von langen Noten zu Achteln, dann ändern sich Dichte und Textur.
+\item \textbf{Erst subtrahieren, dann addieren.} Eine Bridge ist nicht „noch eine neue Instrumentengruppe hinzufügen“. Entferne zuerst die Hälfte des Refrains, damit das Ohr wieder Raum hat; dann füge in der zweiten Hälfte der Bridge wieder hinzu.
+\end{itemize}
+
+\begin{tipbox}
+Das Budget kann auf Papier leben. Wichtig ist, ob die Mute/Solo-Zustände im Projekt dazu passen: Wenn die Tabelle „Streicher im Refrain hinzufügen“ sagt, die Streicher aber von oben bis unten laufen, ist die Tabelle bereits ungültig.
+\end{tipbox}
+
+\section{Vier Wege, Abschnitte zu verbinden}
+\label{sec:transitions}
+
+Abschnitte werden nicht fertig, indem man einfach zum nächsten schneidet. Ein \term{Übergang}{transition} hat vier übliche Mittel, jedes mit anderen Bedingungen:
+
+\begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
+\toprule
+Mittel & Wie & Wann nutzen, und das Risiko \\
+\midrule
+\endfirsthead
+\toprule
+Mittel & Wie & Wann nutzen, und das Risiko \\
+\midrule
+\endhead
+Harter Schnitt & Abschnitt auf einem starken Schlag oder Taktstrich ohne Fill wechseln & Starker Kontrast, klarer Groove; Risiko: Abruptheit -- der vorige Abschnitt muss sich fertig anfühlen \\
+Fill & Einen Takt Drums/Bass/Gitarre nutzen, um das Ohr in den nächsten Abschnitt zu tragen & Strophe in den Refrain, Ende des Pre-Chorus; Risiko: ein Fill bei jedem Wechsel wird ermüdend, spare es für Schlüsselübergänge \\
+Harmonischer Übergang & Abschnitte mit gemeinsamem Ton, Dominantakkord oder Modulation verbinden & Große Tonart- oder Harmoniewechsel; Risiko: Überkonstruktion, der Hörer hört nur „clever“ \\
+Raum / rhythmische Brücke & Einen halben Schlag stoppen, den Kick weglassen oder die Band vor der Wende leiser werden lassen & Wenn der nächste Abschnitt betont werden muss; Risiko: eine zu lange Lücke klingt wie eine kaputte Spur \\
+\bottomrule
+\end{longtable}
+
+Der Pre-Chorus verdient ein eigenes Design: Er muss nicht so voll sein wie der Refrain; er muss dem Hörer das Gefühl geben „es kommt“. Ein üblicher Ansatz ist, die Harmonie in den letzten zwei Takten zu verdichten, die Melodie zu heben, einen aufsteigenden Fill hinzuzufügen, den letzten Schlag offen zu lassen und alles auf dem ersten Schlag des Refrains landen zu lassen.
+
+\section{In Yeban realisieren}
+\label{sec:structure-yeban}
+
+Um Struktur in ein Yeban-Projekt zu bringen, arbeite in dieser Reihenfolge:
+
+\begin{enumerate}
+\item \textbf{Takte zuerst auf Papier anlegen.} Nutze 4- oder 8-Takt-Blöcke und schreibe Anfangs- und Endtakt jedes Abschnitts. Beginne nicht mit dem Schreiben von Noten.
+\item \textbf{Clips im Arrangement-Bereich ausrichten.} Das Taktlineal und die \term{Abschnittsmarker}{section-marker} über dem Arrangement-Bereich zeigen Taktnummern; platziere den ersten Clip jedes Abschnitts auf dem Ziel-Takt, damit spätere Kopien nicht driften.
+\item \textbf{Mit Mute subtrahieren.} Platziere alle Ebenen nach dem Budget und schalte dann die Ebenen stumm, die in jedem Abschnitt nicht erscheinen sollen, und höre, ob das Ganze wirklich absinkt. Lösche Spuren nicht sofort; Löschen macht A/B-Vergleiche schwer.
+\item \textbf{Mit Solo den Protagonisten prüfen.} Höre im Refrain besonders den Lead und den Gesang. Kann der Lead solo nicht allein stehen, korrigiere die Melodie; verdecke sie nicht mit Streichern.
+\item \textbf{Das Übersichtspanel beobachten.} Yebans Übersichtspanel für den ganzen Song zeigt Energie- und Strukturverteilung in einer Ansicht; vergleiche es mit der Papierkurve. Falsche Abschnittslänge oder Dichte wird offensichtlich.
+\item \textbf{Die Instrumentierung nach dem Kopieren ändern.} Einen Abschnitt zu kopieren (Ctrl+C / Ctrl+V) löst die Notenplatzierung, nicht „soll dieser Abschnitt identisch sein“. Ändere nach dem Kopieren mindestens eine Sache: Instrumentierung, Dichte oder Register.
+\end{enumerate}
+
+\screenshot{arrangement-song-structure-overview}{Taktlineal/Abschnittsmarker im Arrangement-Bereich neben dem Übersichtspanel für den ganzen Song: Grenzen und Energieverteilung jedes Abschnitts sehen}
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:structure-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Jeder Abschnitt ist gleich voll & Nutze das Budget, damit Nachbarabschnitte sich in mindestens zwei von: Stimmenzahl, Dichte, Register, harmonischer Spannung unterscheiden. \\
+Der Refrain schiebt nur die Master-Lautstärke & Füge zuerst Stimmen, Dichte und Velocity hinzu; der Master-Fader ist für Endbalance, nicht für Strukturkontrast. \\
+Die Bridge wird eine zweite Strophe & Ändere Akkorde, Groove oder Timbre; die Aufgabe der Bridge ist Kontrast, nicht Wiederholung. \\
+Der Pre-Chorus ist lang und wird eine weitere Strophe & Kürze ihn auf 2--4 Takte und lass im letzten Takt einen Hook; seine Aufgabe ist, Erwartung zu steigern, nicht eine neue Geschichte zu erzählen. \\
+Das Intro verbraucht die Instrumentierung des Refrains & Das Intro etabliert Textur und Motiv; spare die vollste Harmonie für den Refrain. \\
+Jeder Übergang verlässt sich auf Riser oder Soundeffekt & Nutze zuerst harten Schnitt, Fill, harmonischen Übergang oder Raum; Effekte sind Würze, nicht Struktur. \\
+Den Acht-Takt-Loop über den ganzen Song kopieren & Ändere mindestens eine Sache pro Abschnitt; prüfe im Übersichtspanel, ob die Energiekurve eine flache Linie ist. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:structure-exercise}
+
+\begin{exercise}
+Wähle einen 3--5-minütigen Popsong, den du gut kennst, und erledige drei Aufgaben:
+\begin{enumerate}
+\item Zähle seine Abschnitte und Takte und zeichne eine Energiekurve. Markiere für jeden Abschnitt Lead-Register, Drum-Dichte und Zahl der Harmonieebenen.
+\item Baue in Yeban ein 32-Takt-Strukturskelett: Intro 4, Strophe 8, Refrain 8, Strophe 8, Refrain 4. Nutze nur Drums, Bass, Pad und Lead; lass Details weg.
+\item Nutze das Instrumentierungsbudget für ein A/B von Strophe und Refrain: Schalte jede Ebene stumm, die „nur im Refrain sein soll“, und füge sie dann eine nach der anderen wieder hinzu. Notiere, welche Ebene den Kontrast am klarsten macht und welche tatsächlich entfernt werden könnte.
+\end{enumerate}
+\end{exercise}
+
+\section{Kernpunkte des Kapitels}
+\label{sec:structure-takeaways}
+
+\begin{itemize}
+\item Struktur ist eine Energiekarte: Orientierung, Erwartung und Energie.
+\item Jeder Abschnitt hat eine Aufgabe; erzwinge keine Abschnitte ohne Aufgabe.
+\item Nutze Energiekurve und Instrumentierungsbudget, um Hinzufügen und Entfernen zu steuern.
+\item Nachbarabschnitte unterscheiden sich in mindestens zwei Punkten; erst subtrahieren, dann addieren.
+\item Bevorzuge Übergangsmittel statt gestapelter Effekte; ändere nach dem Kopieren eines Abschnitts seine Instrumentierung.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:02-structure-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Musical_form}{Musical form}: Sieh, wie Strophe, Refrain und Bridge üblicherweise angelegt sind.
+  \item \href{https://en.wikipedia.org/wiki/Songwriting}{Songwriting}: Sieh, wie die Form der Geschichte dient, die ein Song erzählt.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Frische Kadenzen und Phrasierung auf.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+Struktur ist keine Formel, sondern eine Energiekarte & \texttt{arrangement-structure-map} \\
+Die Aufgabe von fünf Abschnitten & \texttt{arrangement-section-functions} \\
+Energie als Kurve zeichnen & \texttt{arrangement-energy-curve} \\
+Das Instrumentierungsbudget & \texttt{arrangement-instrumentation-budget} \\
+Vier Wege, Abschnitte zu verbinden & \texttt{arrangement-transitions} \\
+In Yeban realisieren & \texttt{arrangement-structure-yeban} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-structure-mistakes} \\
+Übung & \texttt{arrangement-structure-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

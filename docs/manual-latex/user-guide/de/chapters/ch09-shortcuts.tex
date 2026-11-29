@@ -1,0 +1,125 @@
+% Yeban-Benutzerhandbuch — Kapitel 9: Kurzbefehle und Befehlsreferenz (Deutsch)
+% T-DOC-001 kapitelweise Lieferung, vor der CH09-Aufgabe geschrieben.
+% Quellen: cli.rs SHORTCUTS (die einzige maßgebliche Tabelle), help.rs In-App-Referenz,
+% docs/manual/README.md Schreibregel (keine zweite handschriftlich kopierte Tastentabelle).
+
+\chapter{Kurzbefehle und Befehlsreferenz}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)}{Übersetzung: „Wo keine Dicke ist, um in das zu dringen, was Lücken hat, da ist reichlich Raum für die Klinge.“ Kurzbefehle machen häufige Handlungen mühelos; wenn die Hände den Weg kennen, kann der Geist bei der Musik bleiben.}
+
+
+
+
+
+Yeban hat eine einzige maßgebliche Richtlinientabelle für Kurzbefehle: die unter Hilfe $\to$
+Kurzbefehle angezeigte, dieselbe Tabelle, die \texttt{yeban-app --print-shortcuts} ausgibt.
+Dieses Kapitel gruppiert häufige Tasten nach Arbeitsablauf als Gedächtnisstütze; es ist keine zweite
+maßgebliche Tabelle — für die vollständige Liste und den Implementierungsstatus verwenden Sie die In-App-
+Referenz.
+
+\section{Die Richtlinientabelle, geteilt mit der In-App-Hilfe}
+
+\subsection{Warum dieses Kapitel die vollständige Tabelle nicht kopiert}
+
+Die Richtlinientabelle entwickelt sich: Sie markiert Zeile für Zeile, welche Tasten implementiert und welche
+im Host „gebunden, aber noch nicht implementiert“ sind. Eine handschriftlich kopierte Tabelle veraltet schnell und
+kann „nicht implementiert“ zu „verfügbar“ machen. Dieses Kapitel tut daher nur zwei Dinge:
+die kanonische Tastennotation erklären und häufige Vorgänge nach Arbeitsablauf herausgreifen.
+
+\subsection{Kanonische Notation und Plattform-Faltung}
+
+Die Tabelle behält die plattformübergreifende kanonische Form \texttt{Cmd/Ctrl+}: Unter macOS wird sie
+als \texttt{Cmd+} dargestellt, anderswo als \texttt{Ctrl+}. Also sind \texttt{Ctrl+S} unter Windows
+und \texttt{Cmd+S} unter macOS dieselbe kanonische Bindung. Eine mit „(nicht
+implementiert)“ markierte Taste ist gebunden und löst eine Aktion auf, aber der Host hat noch keine Implementierung
+und weist den Tastendruck ab — die Taste ist nicht defekt.
+
+\section{Häufige Tasten nach Arbeitsablauf}
+
+Die folgenden Tasten stammen alle aus der Richtlinientabelle, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten.
+
+\subsection{Projekte und Bearbeiten}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] Neue MIDI-Synth-Spur.
+  \item[Cmd/Ctrl+O] Projekt öffnen.
+  \item[Cmd/Ctrl+S] Projekt speichern; Cmd/Ctrl+Shift+S speichern unter.
+  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen.
+  \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht.
+\end{description}
+
+\subsection{Arrangieren und Clips bearbeiten}
+
+\begin{description}
+  \item[Space] Wiedergabe/Pause; Shift+Space ab dem Cursor fortsetzen.
+  \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
+  \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead teilen.
+  \item[Cmd/Ctrl+C / V / X] Clips kopieren / einfügen / ausschneiden.
+  \item[Cmd/Ctrl+= / -] Timeline horizontal hinein-/herauszoomen.
+  \item[Cmd/Ctrl+Up/Down] Spuren vertikal heraus-/hineinzoomen.
+\end{description}
+
+\subsection{Untere Konsole und Panels}
+
+\begin{description}
+  \item[P / F7] Piano-Rolle; X / F8 Mixer-Konsole; F9 Geräte-Rack; F3 Konsole-Geräte-Stapel.
+  \item[I] Linken Inspektor ein-/ausblenden.
+  \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte).
+  \item[E] Editor-Ansicht ein-/ausblenden.
+\end{description}
+
+\subsection{Aufnahme und Sonstiges}
+
+\begin{description}
+  \item[R] Aufnahme ein/aus.
+  \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
+  \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
+\end{description}
+
+\subsection{Die IME-Ausnahme}
+
+Im Texteingabe- und IME-Kompositionsmodus wird jede Taste außer F5/F6 von der
+Eingabemethode verschluckt und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
+Kurzbefehle auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
+gegen „Texteingabe + IME-Komposition“ erklären.
+
+\screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Kurzbefehle mit den Spalten kanonische Form, Tasten, Aktionen und Implementierungsstatus}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {This chapter: by workflow};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{Die maßgebliche Quelle ist die eine Richtlinientabelle hinter der In-App-Referenz und \texttt{--print-shortcuts}; dieses Kapitel ist nur ein Leitfaden}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Geteilte Richtlinientabelle / Notation & \texttt{shortcuts-policy-table} \\
+Projekte und Bearbeiten & \texttt{shortcuts-project-edit} \\
+Arrangieren und Clips & \texttt{shortcuts-arrange} \\
+Konsole und Panels & \texttt{shortcuts-panels} \\
+Aufnahme und Sonstiges & \texttt{shortcuts-record-misc} \\
+IME-Ausnahme & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Häufige Tasten nach Arbeitsablauf finden, die Plattform-Faltung von \texttt{Cmd/Ctrl+} verstehen und wissen, dass die vollständige Liste in der In-App-Referenz und nicht in diesem Kapitel liegt.
+
+\paragraph{Praktische Übung} Öffnen Sie Hilfe $\to$ Kurzbefehle und wählen Sie drei Tasten aus diesem Kapitel, die Sie oft nutzen, aber weniger gut kennen; führen Sie \texttt{yeban-app --print-shortcuts} aus und bestätigen Sie, dass dieselben Bindungen angezeigt werden; führen Sie schließlich nur mit der Tastatur „Projekt öffnen $\to$ einen Clip teilen $\to$ speichern“ aus.

@@ -1,0 +1,424 @@
+\chapter{Automations-Mixing}
+\label{chap:automation}
+
+\classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Übersetzung: Ist es erschöpft, wandelt es sich; hat es sich gewandelt, geht es hindurch; ist es hindurchgegangen, besteht es fort. Anmerkung: Automation verändert Fader und Parameter über die Songzeit; sie ist kein statischer Schalter.}
+
+Statisches Mischen beantwortet „wo soll der Fader für den ganzen Song stehen?“ Automation beantwortet „wo soll er in Takt 5 stehen?“. In Yeban ist Automation kein Schalter in einem Plug-in. Sie ist eine Menge von Kurven, die an jeder Spur hängen: Jeder Punkt speichert einen Tick und einen Wert, und Wiedergabe oder Export werten die Kurve über einen einzigen Einstiegspunkt des Modells aus. Der resultierende Wert ersetzt den statischen Wert des Ziels; er wird nicht addiert. Dieses Kapitel dokumentiert nur die Ziele, Spuren, Lese-/Schreibflags und Bearbeitungseinstiege, die auf dem Live-Stand existieren. Fehlende Teile stehen am Ende.
+
+\section{Die Schichten der Automation}
+
+Eine Automationsspur ist durch drei Dinge definiert: ein Ziel, Punkte und den Lese-/Schreibzustand. Das Ziel beantwortet „was wird gesteuert“, die Punkte „wann und wie viel“, der Zustand „soll die Wiedergabe sie nutzen, und soll Aufnahme sie schreiben“.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.25\linewidth}p{0.19\linewidth}p{0.27\linewidth}@{}}
+\hline
+Zielvariante & Adressierung & Einheit und nomineller Anzeigebereich & Wert ohne Automation \\
+\hline
+\texttt{TrackVolume} & Spur-ID & dB, $-60$--$+12$ & statisch \texttt{volume\_db} \\
+\texttt{TrackPan} & Spur-ID & bipolar, $-1$--$+1$ & statisch \texttt{pan} \\
+\texttt{SendGain} & Spur-ID + Routing-Edge-ID & dB, $-60$--$+12$ & Edge-\texttt{gain\_db}; fehlt = Einheit 0 dB \\
+\texttt{DeviceParam} & Spur-ID + Geräteslot + Parameterindex & native Parametereinheit; das Modell deklariert keinen Bereich & aktueller Geräteparameterwert \\
+\texttt{Macro} & Spur-ID + Makroindex & normalisiert, $0$--$1$ & aktuelle Makroposition \\
+\texttt{MidiCc} & Spur-ID + Controllernummer & roher 7-Bit-Wert, $0$--$127$ & Controller-Standard 0 \\
+\hline
+\end{tabular}
+\caption{Die sechs Automationsziele in Yeban; dieses Kapitel konzentriert sich auf die ersten vier}
+\label{tab:automation-targets}
+\end{table}
+
+„Nomineller Anzeigebereich“ ist nur die Standard-Hochachse. Er ist keine Schreibklemme: Das Modell verlangt lediglich endliche Punktwerte, und eine Kurve darf außerhalb des angezeigten Bereichs liegen, während die UI nur die Pixelposition klemmt. Lesen Sie $-60$--$+12$ nicht als „Werte außerhalb werden abgelehnt“.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=9mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (sec) at (0,0) {Songabschnitte\\Zeitkarte des Editors};
+  \node[box] (pts) at (4.0,0) {Spurpunkte\\Tick + Wert + Kurve};
+  \node[box] (eval) at (8.4,0) {Modellauswertung\\ein Einstiegspunkt};
+  \node[box] (live) at (6.2,-2.0) {Live-Abhöre\\Volume/Pan; einige Sends};
+  \node[box] (off) at (10.3,-2.0) {Offline-Export\\alle auswertbaren Ziele};
+  \draw[arrow] (sec) -- (pts);
+  \draw[arrow] (pts) -- (eval);
+  \draw[arrow] (eval) -- (live);
+  \draw[arrow] (eval) -- (off);
+\end{tikzpicture}
+\end{center}
+
+Ein Songabschnitt ist kein Container für Automation. Yeban hat eine Abschnitts-Entität, aber Automationsspuren kennen nur Ticks auf einer Spur. Verschieben, Kopieren oder Bearbeiten eines Abschnitts verschiebt die Kurven nicht. Um „in der Strophe leichter, im Refrain angehoben“ zu schreiben, setzen Sie die Punkte selbst an die Taktpositionen.
+
+\section{Wie Spuren angezeigt werden}
+
+In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehrere Spuren auf einer Spur teilen die Spurenzeile in gleiche Bänder in fester Zielreihenfolge; ein Ziel bekommt ein Band, und Bänder überlappen nicht. Spuren sind standardmäßig sichtbar. \texttt{Cmd/\allowbreak Ctrl+Shift+A} oder \emph{View $\rightarrow$ Show/Hide Automation Lanes} schaltet sie um. Das Menülabel sagt „(A)“, aber die tatsächliche Bindung enthält \texttt{Shift}; ein bloßes \texttt{A} schaltet nicht um.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.60\linewidth}@{}}
+\hline
+UI-Element & Fakt \\
+\hline
+Spurlabel & Volume zeigt „Volume“, Pan zeigt „Pan“, Send zeigt „Send <Routing-Edge-ID>“, Geräteparameter zeigt den Parameternamen, Makro den Makronamen, MIDI CC „CC <Nummer>“ \\
+Lese-/Schreib-Badge & Read-off zeigt „Read off“; ein Schreibmodus ungleich \texttt{Off} zeigt „$\bullet$ Write/Touch/Latch“; beides kann zusammen erscheinen \\
+Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
+Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
+Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
+\hline
+\end{tabular}
+\caption{Wie Automationsspuren angezeigt werden}
+\label{tab:automation-display}
+\end{table}
+
+\screenshot{automation-lane-overview}{Arrangement-Ansicht mit mehreren sichtbaren Automationsspuren, darunter Volume-, Pan- und Geräteparameter-Bänder mit Lese-/Schreib-Badges}
+
+Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten. Er kann keine Spur erzeugen, keinen Punkt ziehen, keinen Punkt löschen und keine Kurvenform ändern.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.24\linewidth}p{0.46\linewidth}@{}}
+\hline
+Aktion & Einstieg & Grenze \\
+\hline
+Ein-/Ausblenden & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; View-Menü & standardmäßig sichtbar; kein Filter „nur ausgewählte Spur“ \\
+Punkt hinzufügen/bearbeiten & Klick in ein Spurband & nur bestehende Spuren; innerhalb 8 px gilt als derselbe Punkt; neuer Punkt linear \\
+Punkt löschen & kein UI-Einstieg & MCP \texttt{removeAutomationPoint} \\
+Kurve ändern & kein UI-Einstieg & \texttt{curve} des Punkts über MCP schreiben oder Projekt-JSON bearbeiten \\
+Spur erzeugen & kein UI-Einstieg & ersten Punkt schreiben (MCP \texttt{yeban\_edit\_automation}) oder Projekt-JSON bearbeiten \\
+Lese-/Schreibflags & kein UI-Einstieg & Badges sind reine Anzeige; Attribute über MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+\hline
+\end{tabular}
+\caption{UI-Bearbeitungseinstiege für Automationspunkte}
+\label{tab:automation-edit-entry}
+\end{table}
+
+\screenshot{automation-point-edit}{Ein durch Klick in ein Spurband hinzugefügter Punkt mit sichtbarer Kurve und Lese-/Schreib-Badge}
+
+\section{Punkte, Kurven und Auswertung}
+
+Yeban nutzt eine ganzzahlige Uhr mit 960 PPQ, nicht Samples oder Fließkommasekunden. Übliche Umrechnungen:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Dauer & Ticks & Position im 4/4 \\
+\hline
+Viertelnote (ein Schlag) & 960 & ein Takt = vier Schläge = 3{,}840 Ticks \\
+Sechzehntelnote & 240 & ein Takt = sechzehn Sechzehntel \\
+Ein Takt & 3{,}840 & acht Takte = 30{,}720 Ticks \\
+\hline
+\end{tabular}
+\caption{Tick-Umrechnungen für Automationspunkte}
+\label{tab:automation-ticks}
+\end{table}
+
+Zwischen zwei benachbarten Punkten wird der Wert mit der Kurve des linken Punkts interpoliert. Eine Kurve ändert nur die Form zum nächsten Punkt; sie ändert nicht die Endpunktwerte. Alle vier Kurven treffen beide Endpunkte exakt und schießen nicht über:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.16\linewidth}p{0.62\linewidth}@{}}
+\hline
+Serialisierter Name & Normalisiertes Gewicht $u(t)$ & Gefühl/Nutzung \\
+\hline
+\texttt{Linear} & $t$ & Fader mit konstanter Geschwindigkeit; am häufigsten \\
+\texttt{Exponential} & $t^2$ & langsam, dann schnell; „am Ende anheben“ \\
+\texttt{Logarithmic} & $t(2-t)$ & schnell, dann langsam; „Wert erreichen, dann halten“ \\
+\texttt{SCurve} & $t^2(3-2t)$ & an beiden Enden langsam, in der Mitte schnell; Abschnittsübergaben \\
+\hline
+\end{tabular}
+\caption{Automationskurven; $t$ ist die normalisierte Position zwischen zwei benachbarten Punkten}
+\label{tab:automation-curves}
+\end{table}
+
+Grenzregeln:
+
+\begin{itemize}
+  \item Vor dem ersten Punkt wird der erste Wert gehalten; nach dem letzten Punkt der letzte Wert. Es gibt keine Extrapolation.
+  \item Eine leere Spur hat keinen Automationswert; Wiedergabe und Export fallen auf den statischen Wert zurück.
+  \item Teilen sich mehrere Punkte einen Tick, gewinnt der Punkt mit der größten Punkt-ID. Die UI aktualisiert einen vorhandenen Punkt, daher erzeugt normales Bearbeiten keine Duplikate an einem Tick.
+  \item Ein Wert außerhalb des Anzeigebereichs wird vom Modell behalten; die UI klemmt nur die Pixelposition. Schließen Sie nicht von einer Kurve, die das Band oben berührt, auf „der Wert wurde geklemmt“.
+\end{itemize}
+
+\section{Lese-Schalter und Schreibmodi}
+
+Jede Spur hat zwei unabhängige Zustände: \texttt{readEnabled} und \texttt{writeMode}. Lesen ist standardmäßig an. Wird es ausgeschaltet, gibt der Auswertungseinstieg „kein Automationswert“ zurück; Wiedergabe und Export fallen auf den statischen Wert zurück. Die Kurve bleibt, gilt aber nicht mehr. Schreiben ist standardmäßig \texttt{Off}. Es ist kein Aufnahmeknopf; es ist ein im Dokument gespeichertes Tor.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
+\hline
+Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
+\hline
+\texttt{Off} & nicht aufnehmen & Tor geschlossen; keine Geste schreibt einen Punkt \\
+\texttt{Write} & schreiben, wann immer sich der Parameter während der Wiedergabe ändert & schreibt nur einen Punkt beim Loslassen einer Volume-/Pan-/EQ-Low-Gain-Geste; kein „Schreiben während der Wiedergabe“ \\
+\texttt{Touch} & nur schreiben, solange der Regler berührt wird; beim Loslassen stoppen & derselbe Freigabepfad wie \texttt{Write}; kein zusätzlicher Zweig \\
+\texttt{Latch} & weiterschreiben bis zum ausdrücklichen Stopp & derselbe Freigabepfad wie \texttt{Write}; kein „Latch bis Stopp“ \\
+\hline
+\end{tabular}
+\caption{Gedachte Bedeutung der vier Schreibmodi und die aktuelle Implementierung; die drei Nicht-\texttt{Off}-Modi sind noch nicht getrennt}
+\label{tab:automation-write-modes}
+\end{table}
+
+Die UI malt den Lese-/Schreibzustand derzeit nur als Badge. Es gibt keinen Schalter, keine Aufnahmebereitschaft und keinen Moduswähler. Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+
+\subsection{Aufnahme schreibt tatsächlich einen Punkt}
+
+Automatationsaufnahme passiert nur während der Wiedergabe und nur beim Loslassen einer Geste. Genau drei Gesten schreiben derzeit einen Punkt:
+
+\begin{enumerate}
+  \item der Spur-Fader im Mixer (\texttt{TrackVolume});
+  \item der Spur-Pan-Regler im Mixer (\texttt{TrackPan});
+  \item der EQ-Low-Shelf-Gain im Geräterack (\texttt{DeviceParam}, nur der Parameter EQ-Low-Gain).
+\end{enumerate}
+
+Beim Loslassen wird der aktuelle Abspielkopf-Tick erfasst und ein Punkt geschrieben. Zwischenwerte während des Ziehens bilden keine Kurve. Drücken und Loslassen ohne Bewegung, Zurückziehen auf den Ausgangswert, gestoppte Wiedergabe, eine fehlende Spur und \texttt{writeMode: Off} schreiben nichts. Send-Gain-Slider, Makros und MIDI CC haben keinen automatischen Aufnahmepfad. Der Send-Gain-Slider ändert den Routing-Edge-Gain; er schreibt keinen \texttt{SendGain}-Punkt.
+
+Im aktuellen Build bedeutet ein Schreibmodus also praktisch „erlaubt diese Spur einen Punkt beim Loslassen“, nicht vier verschiedene Aufnahmeverhalten. Für eine kontinuierliche Kurve setzen Sie Punkte per Klick oder schreiben sie gesammelt über MCP.
+
+\section{Die vier Hauptziele schreiben}
+
+\subsection{Volume}
+
+\texttt{TrackVolume}-Werte sind absolute dB, kein Offset vom Fader. Existiert Automation, wird der statische \texttt{volume\_db} durch die Kurve ersetzt; nur ohne Automation gilt der statische Wert. Soll der ganze Song nahe $-6$ dB liegen, schreiben Sie $-6$ auch auf die Kurve; schreiben Sie nicht $0$ und erwarten, dass es sich zum Fader addiert.
+
+Nutzung nach Abschnitt: in der Strophe herunterziehen, im Refrain wiederherstellen, im Outro ausblenden. Beispiel über acht Takte im 4/4 (30{,}720 Ticks):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Takt & Wert & Absicht \\
+\hline
+0 & 1 & $-18$ dB & Intro startet sehr leise \\
+7{,}680 & 3 & $-6$ dB & Strophe setzt ein \\
+15{,}360 & 5 & $0$ dB & Refrain auf vollem Fader \\
+23{,}040 & 7 & $0$ dB & halten \\
+30{,}720 & 9 (Ende) & $-12$ dB & Outro zieht zurück \\
+\hline
+\end{tabular}
+\caption{Beispiel für Volume-Automation; Werte sind absolute dB}
+\label{tab:automation-volume-recipe}
+\end{table}
+
+\subsection{Pan}
+
+\texttt{TrackPan}-Werte sind absolute Positionen von $-1$ bis $+1$. Sie nutzen das Pan-Gesetz und die Regel „Mitte-Identität“ aus Kapitel 7: Bei $0$ werden beide Kanäle mit 1 multipliziert; sobald der Wert die Mitte verlässt, fällt er auf das gewählte Gesetz. Das Vorgabegesetz von $-3$ dB hat einen Sprung von 3.01 dB zwischen Mitte und dem kleinsten Wert ungleich null. Eine Automation von $0$ nach $0.6$ erzeugt daher diesen Sprung, wenn die Kurve die Mitte verlässt; nutzen Sie sie nicht für eine nahtlose Spreizung aus der Mitte. Um den Sprung zu vermeiden, bleiben Sie im Abschnitt in der Mitte oder starten Sie bei einem Wert ungleich null und überqueren nie $0$.
+
+Beispiel: Mitte in der Strophe halten, das Stereomaterial im Refrain auf $\pm0.6$ spreizen, im Outro zur Mitte zurück:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Takt & Wert & Absicht \\
+\hline
+0 & 1 & $0$ & Intro mittig \\
+7{,}680 & 3 & $0$ & Strophe noch mittig \\
+15{,}360 & 5 & $+0.6$ & Refrain spreizt nach rechts \\
+23{,}040 & 7 & $+0.6$ & halten \\
+30{,}720 & 9 (Ende) & $0$ & zurück zur Mitte \\
+\hline
+\end{tabular}
+\caption{Beispiel für Pan-Automation; Spreizung im Refrain, Rückkehr zur Mitte im Outro}
+\label{tab:automation-pan-recipe}
+\end{table}
+
+Ist die Quelle mono, ändert Pan-Automation nur die Links/Rechts-Verteilung; sie erzeugt keine neue Stereoinformation. Breite gehört weiterhin zur M/S-Stufe des Kanalzugs (Kapitel 7).
+
+\subsection{Sends}
+
+\texttt{SendGain} adressiert eine Routing-Edge, nicht „Send Nummer drei“. Die Send-Zeile in der UI zeigt die Edge-ID nicht; das Spurlabel zeigt „Send <Edge-ID>“. Lesen Sie die \texttt{edgeId} aus einer Projektabfrage oder dem Projekt-JSON. Der Wert ist der absolute Gain der Edge in dB, kein Offset vom statischen Send. Ist \texttt{gain\_db} der Edge \texttt{None}, ist der statische Wert Einheit 0 dB. Ist der statische Send $-6$ dB, muss auch der erste Kurvenpunkt $-6$ sein; sonst springt der Send beim Einschalten der Automation auf 0 dB.
+
+Beispiel: $-6$ dB in der Strophe halten, auf der ersten Refrainzählzeit einen kurzen $+3$-dB-Schub, dann zurück auf $-6$:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Takt & Wert & Absicht \\
+\hline
+0 & 1 & $-6$ dB & statischen Send treffen \\
+15{,}360 & 5 & $-6$ dB & Refrainbeginn noch gehalten \\
+17{,}280 & 5.5 & $-3$ dB & kurzer Schub \\
+19{,}200 & 6 & $-6$ dB & zurück zum statischen Send \\
+30{,}720 & 9 (Ende) & $-6$ dB & halten \\
+\hline
+\end{tabular}
+\caption{Beispiel für Send-Gain-Automation; Werte sind absolute dB}
+\label{tab:automation-send-recipe}
+\end{table}
+
+Der Send-Gain-Slider schreibt keinen \texttt{SendGain}-Punkt; die Kurve oben muss per Klick in eine Spur oder über MCP gesetzt werden. Das Live-Ergebnis hängt davon ab, ob die Edge tatsächlich Audio führt. Edges mit einer Live-Landung gelten in der Abhöre; Edges, die fehlen, nur Sidechain sind, von einem Bus kommen oder von einer nicht renderbaren Spur stammen, gelten nur im Offline-Export.
+
+\subsection{Effekte}
+
+\texttt{DeviceParam} adressiert „den Parameter an Geräteslot N, Parameterindex M“. Werte stehen in der nativen Einheit des Parameters; das Modell deklariert keinen generischen Bereich. Die Hochachse nutzt entweder eine explizite \texttt{domain} der Spur oder passt sich an Minimum und Maximum der Kurve an. In der UI hat nur der EQ-Low-Shelf-Gain einen ziehbaren Parameter-Automationseinstieg; andere Geräteparameter lassen sich nur über MCP schreiben.
+
+Beispiel: EQ-Low-Shelf-Gain (Parameterbereich $-18$--$+18$ dB, Vorgabe 0 dB) in der Strophe leicht absenken, im Refrain leicht anheben:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Takt & Wert & Absicht \\
+\hline
+0 & 1 & $-2$ dB & Strophe etwas dünner \\
+15{,}360 & 5 & $-2$ dB & vor dem Refrain gehalten \\
+17{,}280 & 5.5 & $+3$ dB & Low-Shelf im Refrain anheben \\
+23{,}040 & 7 & $+3$ dB & halten \\
+30{,}720 & 9 (Ende) & $-2$ dB & zurück zum Strophenwert \\
+\hline
+\end{tabular}
+\caption{Beispiel für EQ-Low-Shelf-Automation; Werte in der nativen dB-Einheit des Parameters}
+\label{tab:automation-device-recipe}
+\end{table}
+
+\screenshot{automation-device-param}{EQ-Low-Shelf-Gain im Geräterack und die passende Geräteparameter-Spur; beide nutzen denselben Slot-Index}
+
+Eine Geräteparameter-Spur speichert einen Slot-Index, keine Geräteidentität. Wird vor dem Ziel ein Gerät eingefügt oder gelöscht, zeigt derselbe Slot auf den Parameter eines anderen Geräts mit demselben Index. Yeban hat für diese Spur keine stabile \texttt{device\_id}-Adressierung. Prüfen Sie nach Änderungen der Gerätekette den Landepunkt der Spur erneut.
+
+\section{Kurven nach Songabschnitt entwerfen}
+
+Übersetzen Sie „Abschnitt“ in einen Tickbereich und entscheiden Sie dann, welches Ziel jede Änderung trägt. Häufen Sie nicht alles auf Volume:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.30\linewidth}@{}}
+\hline
+Abschnitt & Tickbereich & Hauptziel & Form \\
+\hline
+Intro & 0--7{,}680 & Volume & $-18$ bis $-6$, linear oder S-Kurve \\
+Strophe & 7{,}680--15{,}360 & Volume, Pan & Volume $-6$; Pan bleibt mittig \\
+Refrain & 15{,}360--23{,}040 & Volume, Send, Effekt & Volume 0; kurzer Send-Schub; kleiner EQ-Low-Shelf-Hub \\
+Outro & 23{,}040--30{,}720 & Volume, Pan & Volume zurück auf $-12$; Pan zurück zur Mitte \\
+\hline
+\end{tabular}
+\caption{Automationszuteilung für einen Acht-Takt-Abschnittsplan}
+\label{tab:automation-section-plan}
+\end{table}
+
+Arbeitsablauf:
+
+\begin{enumerate}
+  \item Zuerst die statischen Werte setzen: Fader, Pan, Send-Menge und Geräteparameter sind die Basis „ohne Automation“.
+  \item Um eine Spur zu erzeugen, den ersten Punkt über MCP schreiben, damit die Spur existiert; dann Lesen/Schreiben und Anzeige-Domain mit \texttt{set\allowbreak Automation\allowbreak Lane} setzen.
+  \item In der Arrangement-Ansicht mit \texttt{Cmd/\allowbreak Ctrl+Shift+A} bestätigen, dass die Spur sichtbar ist; Punkte klicken oder gesammelt über MCP schreiben.
+  \item Zum Aufnehmen bestätigen, dass \texttt{writeMode} der Spur nicht \texttt{Off} ist, Wiedergabe starten, Fader/Pan/EQ-Low-Shelf ziehen und zum Schreiben eines Punktes loslassen.
+  \item Über \texttt{yeban\_edit\_automation} mit \texttt{ticks} zurücklesen; prüfen, ob \texttt{source} \texttt{automation} oder \texttt{static} ist.
+  \item Vor dem Export bestätigen, dass der Lese-Schalter an ist; eine Spur, die aus ist, gilt auch im Export nicht.
+\end{enumerate}
+
+Live-Abhöre und Offline-Export haben nicht dieselben Landungspunkte. Halten Sie sie getrennt:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Ziel & Live-Abhöre & Offline-Export \\
+\hline
+\texttt{TrackVolume} & gilt & gilt \\
+\texttt{TrackPan} & gilt & gilt \\
+\texttt{SendGain} & gilt, wenn die Edge Audio führt & gilt; eine Edge ohne Live-Landung gilt nur im Export \\
+\texttt{DeviceParam} & nur \texttt{output\_gain\_db} auf der Kanalzug-Quelle gilt & Insert-Ketten-Skalarparameter gelten; unbekannte Namen nicht \\
+\texttt{Macro} & gilt nicht & gilt nicht \\
+\texttt{MidiCc} & gilt nicht & gilt \\
+\hline
+\end{tabular}
+\caption{Wo Automation in Abhöre und Export landet}
+\label{tab:automation-apply}
+\end{table}
+
+Das heißt: „Ich habe beim Abhören am EQ-Low-Shelf gedreht und einen Punkt aufgenommen“ bedeutet nicht „ich habe die EQ-Änderung gehört“. Der EQ-Low-Shelf ist ein \texttt{DeviceParam}; der Live-Pfad hat keinen Slot dafür. Der Punkt wird ins Projekt geschrieben, aber die Abhöre führt ihn nicht aus; der Export schon. Beurteilen Sie diese Kurve nicht allein über die Abhöre; rendern Sie mindestens einmal zur Kontrolle.
+
+\section{Noch nicht vorhanden, und Grenzen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.36\linewidth}p{0.54\linewidth}@{}}
+\hline
+Wunsch & Aktueller Stand in Yeban \\
+\hline
+Spuren in der UI erzeugen/löschen & nur durch Schreiben eines Punkts oder Projektbearbeitung; kein Menü „Automationsziel hinzufügen“ \\
+Punkte ziehen, Rahmenauswahl, Sammellöschen & keines; Klicken fügt nur einen Punkt hinzu oder bearbeitet ihn \\
+Punktkurve ändern & keines; Klicken erhält die Kurve, neue Punkte sind linear \\
+Lese-/Schreibschalter und Moduswähler & keiner; Badges sind nur lesbar, Attribute über MCP \\
+Trennung \texttt{Write}/\texttt{Touch}/\texttt{Latch} & keine; alle drei Nicht-\texttt{Off}-Modi schreiben einen Punkt beim Loslassen \\
+Kontinuierliche Faderaufnahme & keine; ein Loslassen schreibt einen Punkt \\
+Aufnahme des Send-Gain-Sliders & keine; der Slider ändert nur den statischen Routing-Gain \\
+Makro-/MIDI-CC-Aufnahme & keine \\
+Abschnitts-Container für Automation & keiner; Kurven liegen auf der Tick-Achse der Spur und bewegen sich nicht mit Abschnitten \\
+Visualisierung der Master-Bus-Spur & das Arrangement zeichnet Master-Bus-Spuren nicht \\
+Stabile Geräteparameter-Identität & keine; Spuren speichern Slot-Indizes und können bei Kettenänderungen driften \\
+Punkt-Ausdünnung/Vereinfachung & keine; jeder gespeicherte Punkt bleibt \\
+\hline
+\end{tabular}
+\caption{Aktuelle Grenzen des Automations-Mixings}
+\label{tab:automation-gaps}
+\end{table}
+
+\section{Referenztrack und Tipp aus der Mischpraxis}
+
+\textbf{Referenztrack: Adele, „Rolling in the Deep“.} Ein großer Teil des dramatischen Auftriebs kommt aus abschnittsweiser Pegel- und Atmosphären-Automation: Die Begleitung wird für das intime Erzählen der Strophe zurückgenommen, dann steigen Gesangs- und Ensembleenergie in den Refrain.
+
+\begin{tipbox}
+\textbf{Ansatz von Andrew Scheps} (Quelle: Interviews in \emph{Sound On Sound} und \emph{Mix With The Masters}): Musikalische Dynamik nicht mit übermäßiger statischer Kompression plätten; Kompression soll Spitzen zähmen, dann formt Volume-Automation Phrasen und den Refrain-Auftrieb.\\
+\textbf{In Yeban}: Volume-Automationsspuren für Lead-Gesang und Begleitung öffnen, dem Gesang einen Refrain-Hub von +0.5 bis +1.5 dB geben und Effekt-Sends an Schlüsselphrasenenden fahren.
+\end{tipbox}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Vier Takte Volume-Automation zeichnen: Takt 1 statisch, Takt 2 Anstieg, Takt 3 Abfall, Takt 4 statisch. Bestätigen, dass Kurve und Klang bei der Wiedergabe übereinstimmen.
+  \item Statischen Fader und Automation im selben Abschnitt vergleichen; notieren, ob Automation wirklich den Pegel ändert oder nur die Anzeige.
+  \item Den Lese-/Schreibschalter prüfen: einen Punkt aufnehmen, stoppen und bestätigen, dass spätere manuelle Faderbewegungen keine neuen Punkte geschrieben haben.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Die Schichten der Automation & \texttt{automation-layers} \\
+Wie Spuren angezeigt werden & \texttt{automation-lanes} \\
+Punkte, Kurven und Auswertung & \texttt{automation-points-curves} \\
+Lese-Schalter und Schreibmodi & \texttt{automation-read-write} \\
+Aufnahme schreibt einen Punkt & \texttt{automation-record-one-point} \\
+Volume-Automation & \texttt{automation-volume} \\
+Pan-Automation & \texttt{automation-pan} \\
+Send-Automation & \texttt{automation-send} \\
+Effekt-Automation & \texttt{automation-device-param} \\
+Abschnittsentwurf und Landung & \texttt{automation-section-plan} \\
+Aktuelle Grenzen & \texttt{automation-gaps} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 8}
+\label{tab:automation-help-map}
+\end{table}
+
+\section*{Weiterlesen}
+\begin{sloppypar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton blog: Automationsspuren und Abschnittswechsel-Fälle ansehen und das Urteil ergänzen, wann man wie weit bewegt.
+\item \url{https://github.com/gradetwo/yeban} — Yeban-Repository: im Quellcode die echten Grenzen von Automationszielen, Spuren und Lese-/Schreibflags prüfen.
+\end{itemize}
+\end{sloppypar}
