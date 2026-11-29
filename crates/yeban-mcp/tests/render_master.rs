@@ -11,7 +11,7 @@
 //! | :--- | :--- | :--- |
 //! | 1 | 1 秒 48k 立体声 ⇒ 文件字节 == 独立算出的头 + 帧×声道×位深/8 | 写错长度/静音文件 |
 //! | 2 | 同输入两次渲染 ⇒ 逐字节相同 | 引入熵源/时间戳 |
-//! | 3 | `normalize=true` ⇒ 峰值 == 满量程（±1e-6）；全零信号是恒等 | 归一化空操作 |
+//! | 3 | `normalize=true` ⇒ 样本峰值命中满量程后真峰值仍 `<= 0 dBFS`（必要时追加 trim）；全零信号是恒等 | 归一化空操作/只按样本峰值归一化 |
 //! | 4 | `dryRun` 不产生任何文件、工程字节不变、预览给路径与帧数 | dryRun 真写盘 |
 //! | 5 | 同 `idempotencyKey` 不重复渲染（inode 不变 + 删文件后不重建） | 关掉幂等缓存 |
 //! | 6 | 输出目录不可写 ⇒ `IO_ERROR`、原文件逐字节不变、无临时残留 | 原地写/不清理 |
@@ -1858,10 +1858,15 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
     let after = normalized["data"]["peak"]["after"]
         .as_f64()
         .expect("peak.after");
-    // 目标满量程; f32 除法 + 乘法各一次舍入 ⇒ 误差上界 ~2^-24, 取 1e-6 容差。
+    // 目标满量程；过采样真峰值若过冲，仍会追加 trim 把最终真峰值压回 0 dBFS。
+    // ⇒ 样本峰值只保证 **≤ 1.0 + 舍入**，不保证仍精确等于 1.0。
     assert!(
-        (after - 1.0).abs() < 1.0e-6,
-        "归一化后峰值 {after} 必须命中满量程"
+        after <= 1.0 + 1.0e-6,
+        "归一化后样本峰值不得超过满量程，实测 {after}"
+    );
+    assert!(
+        after >= 0.99,
+        "归一化后样本峰值必须仍贴近满量程（否则夹具/归一化失效），实测 {after}"
     );
     // 文件里的样本也真的被放大了（不是只改响应数字）。
     let samples = verify_file_shape(&normalized, &normalized_path);
@@ -1917,6 +1922,75 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
         "全零信号只允许出现 ≤ 1 LSB 的抖动噪声"
     );
     assert!(peak(&samples) <= 2.0 * lsb);
+}
+
+// ---------------------------------------------------------------------------
+// 判据 3a：`normalize` 后的**真峰值**必须落在 0 dBFS 天花板内
+// ---------------------------------------------------------------------------
+
+/// 低音量工程把**样本峰值**推到 1.0 后，过采样真峰值会因样本间过冲大于 0 dBFS。
+/// `normalize` 已主动改增益 ⇒ 它必须继续按真峰值天花板收口；⛔ 不能出现
+/// `truePeakDbfs > 0`、`clippedSamples == 0`、`warnings == []` 的成功回执。
+#[test]
+fn normalize_caps_the_true_peak_at_or_below_zero() {
+    let scratch = Scratch::new("normalize-true-peak");
+    let quiet = Spec {
+        velocity: 8,
+        volume_db: -18.0,
+        ..Spec::default()
+    };
+    let (mut dispatcher, auth) = dispatcher_with(&project(&quiet), &scratch.join("demo.yeban"));
+    let path = scratch.join("normalized.wav");
+    let normalized = call(
+        &mut dispatcher,
+        &auth,
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "normalize": true,
+            "path": path.display().to_string(),
+        }),
+    );
+    assert_eq!(normalized["status"], "success", "{normalized}");
+    let data = &normalized["data"];
+    println!(
+        "### normalize 真峰值（逐字）: peak.before={} peak.after={} truePeakDbfs={} headroomDb={} clippedSamples={} warnings={}",
+        data["peak"]["before"],
+        data["peak"]["after"],
+        data["truePeakDbfs"],
+        data["headroomDb"],
+        data["clippedSamples"],
+        data["warnings"],
+    );
+    assert_eq!(
+        data["normalize"]["applied"], true,
+        "夹具必须真的执行归一化: {data}"
+    );
+    let true_peak = data["truePeakDbfs"].as_f64().expect("真峰值必须可测");
+    assert!(
+        true_peak <= 0.0,
+        "normalize 后的真峰值必须 <= 0 dBFS，实测 {true_peak}"
+    );
+    assert_eq!(
+        data["normalize"]["truePeakCeilingDbtp"], 0.0,
+        "回执必须回显真峰值天花板: {data}"
+    );
+    let trim_db = data["normalize"]["truePeakTrimDb"]
+        .as_f64()
+        .expect("夹具必然触发追加 trim，回执必须报出");
+    assert!(
+        trim_db < 0.0,
+        "真峰值过冲后追加的是负增益，实测 {trim_db}: {data}"
+    );
+    assert_eq!(
+        data["clippedSamples"], 0,
+        "真峰值收口后不得留下被 24-bit 量化器钳住的样本: {data}"
+    );
+    assert_eq!(
+        data["warnings"],
+        json!([]),
+        "真峰值已 <= 0 时不得误报削波/真峰值警告: {data}"
+    );
 }
 
 // ---------------------------------------------------------------------------

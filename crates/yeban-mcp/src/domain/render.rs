@@ -619,6 +619,33 @@ impl SampleFormat {
 /// 归一化目标（满量程）。
 pub const NORMALIZE_TARGET: f32 = 1.0;
 
+/// `normalize:true` 的**真峰值天花板**（dBTP）。归一化已主动改增益 ⇒ 不能停在
+/// "样本峰值 1.0、真峰值 > 0" 的过载回执；超过此值时必须追加 trim。
+///
+/// `0.0` 是问题单要求的下限（"最终 truePeakDbfs <= 0"），⛔ 不是 `targetLufs`
+/// 路径的 −1.0 dBTP 预设：后者是另一条显式目标路径，别把两者混成一个口径。
+pub const NORMALIZE_TRUE_PEAK_CEILING_DBTP: f32 = 0.0;
+
+/// 追加 trim 时多留的 0.01 dB，吸收 f32 乘法/真峰值检测器的舍入，
+/// 避免收口后仍因末位误差报 `+0.00000x dBFS`。
+const NORMALIZE_TRUE_PEAK_SAFETY_MARGIN_DB: f32 = 0.01;
+
+/// 在**当前**（已改增益的）浮点母带上按母带口径（16×）测真峰值（dBFS）。
+///
+/// 全零 / 测不出 ⇒ `None`（与最终 `truePeakDbfs` 的 `null` 口径一致，⛔ 不伪装 0）。
+fn true_peak_dbfs_of(sample_rate: u32, samples: &[f32]) -> Option<f32> {
+    let frames = samples.len() / MASTER_CHANNELS;
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    for index in 0..frames {
+        left.push(samples[index * MASTER_CHANNELS]);
+        right.push(samples[index * MASTER_CHANNELS + 1]);
+    }
+    mastering::measure_master(sample_rate, &left, &right)
+        .map(|master| master.true_peak_dbtp)
+        .filter(|peak| peak.is_finite())
+}
+
 // ---------------------------------------------------------------------------
 // 响度目标（D46 的"能测的另一半"）：容差、词表与判据常量
 // ---------------------------------------------------------------------------
@@ -1602,7 +1629,12 @@ fn json_f32(value: Option<f32>) -> Value {
     }
 }
 
-/// ⭐ `#225`：削波时**唯一**的那条预警（`data.warnings[]` 的一个元素，可寻址）。
+/// ⭐ `#225`：削波 / 真峰值过载时**唯一**的那条预警（`data.warnings[]` 的一个元素，可寻址）。
+///
+/// ⭐ T-FIX-1156：触发条件从"`clippedSamples > 0`"扩展到"`clippedSamples > 0` **或**
+/// 真峰值 `> 0`"。样本没有越过 ±1.0、但样本间过冲超过 0 dBFS 时，回执同样不能空；
+/// 前者 `code = exportClipping`，后者 `code = exportTruePeak`（两者是同一事实的不同侧面，
+/// ⛔ 不共用一个会被误读的 code）。
 ///
 /// ## 为什么走 `warnings[]` 而不是 `unsupported`
 ///
@@ -1617,14 +1649,14 @@ fn json_f32(value: Option<f32>) -> Value {
 /// ## ⛔ 它不改增益
 ///
 /// 本函数只读 `clipped_samples` / `true_peak_dbfs` / `peak_after` / `reports`，
-/// 返回一个 JSON 值。一个样本都不碰 —— 整文件 `sha256` 与加预警之前**逐字节相同**
-/// （判据 `tests/render_master.rs::the_clipping_warning_does_not_change_a_single_byte`）。
+/// 返回一个 JSON 值。一个样本都不碰 —— 非 normalize 路径的整文件 `sha256` 与加预警
+/// 之前**逐字节相同**（判据 `tests/render_master.rs::the_clipping_warning_does_not_change_a_single_byte`）。
 ///
 /// ## 建议值
 ///
 /// `suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)`（公式逐字进响应，见
-/// [`math::suggested_trim_db`]）。`clippedSamples == 0` ⇒ `None`（**没有这条预警**，
-/// 判据钉住"不是恒报"）。
+/// [`math::suggested_trim_db`]）。`clippedSamples == 0` 且真峰值 `<= 0` ⇒ `None`
+/// （**没有这条预警**，判据钉住"不是恒报"）。
 fn clipping_warning(
     clipped_samples: u64,
     true_peak_dbfs: Option<f32>,
@@ -1632,9 +1664,13 @@ fn clipping_warning(
     peak_after: f32,
     reports: &[SourceReport],
 ) -> Option<Value> {
-    if clipped_samples == 0 {
+    let true_peak_over = true_peak_dbfs.is_some_and(|peak| peak > 0.0);
+    if clipped_samples == 0 && !true_peak_over {
         return None;
     }
+    // `clippedSamples == 0` 但 true peak > 0：样本本身没被钳，样本间过冲已经过载。
+    // 它与"样本真的被钳"不是同一件事，⛔ 不许用同一句 hint 糊过去。
+    let true_peak_only = clipped_samples == 0;
     // 建议值必须**算得出来**：真峰值可测就用它；测不出（本渲染链只在"采样率没有
     // 核验系数"或"全零"时发生）就退到样本峰值，并在 `basis` 里逐字说明用的是哪个。
     let (basis, basis_dbfs) = match true_peak_dbfs {
@@ -1697,20 +1733,36 @@ fn clipping_warning(
             )
         },
     );
-    let hint = format!(
-        "这次导出的母带会削波: clippedSamples = {clipped_samples}（这些样本会被 \
-         24-bit 量化器钳在 ±1.0）({basis} = {basis_dbfs:.6} dBFS, headroomDb = {} dB)。\
-         建议把母带增益减 {:.1} dB（{formula}）。\
-         {loudest_hint}；想从源上减就改那条轨的 volumeDb \
-         (yeban_edit_notes 的 `{{\"kind\":\"setParam\",\"lane\":\"TrackVolume\",\"value\":<新 dB>}}`)。\
-         ⚠ 只减最响的一条源 ⛔ 不保证母带因此不削波（其余源仍在求和）；\
-         ⛔ 本工具**不自动改增益** —— 这里只是读数 + 建议，音频一个字节都没动。\
-         逐源峰值见 data.sources[].peak / .peakDbfs。",
-        headroom_db.map_or_else(|| "null".to_owned(), |value| format!("{value:.6}")),
-        suggested_trim_db.abs()
-    );
+    let headroom_text =
+        headroom_db.map_or_else(|| "null".to_owned(), |value| format!("{value:.6}"));
+    let hint = if true_peak_only {
+        format!(
+            "这次导出的母带真峰值过载: clippedSamples = 0（样本本身没有越过 ±1.0，\
+             但样本间过冲使 {basis} = {basis_dbfs:.6} dBFS, headroomDb = {headroom_text} dB，\
+             大于 0 dBFS）。解码/重采样时可能出现削波。\
+             建议把母带增益减 {:.1} dB（{formula}）。\
+             {loudest_hint}；想从源上减就改那条轨的 volumeDb \
+             (yeban_edit_notes 的 `{{\"kind\":\"setParam\",\"lane\":\"TrackVolume\",\"value\":<新 dB>}}`)。\
+             ⚠ 只减最响的一条源 ⛔ 不保证母带因此不削波（其余源仍在求和）；\
+             ⛔ 本工具**不自动改增益** —— 这里只是读数 + 建议，音频一个字节都没动。\
+             逐源峰值见 data.sources[].peak / .peakDbfs。",
+            suggested_trim_db.abs()
+        )
+    } else {
+        format!(
+            "这次导出的母带会削波: clippedSamples = {clipped_samples}（这些样本会被 \
+             24-bit 量化器钳在 ±1.0）({basis} = {basis_dbfs:.6} dBFS, headroomDb = {headroom_text} dB)。\
+             建议把母带增益减 {:.1} dB（{formula}）。\
+             {loudest_hint}；想从源上减就改那条轨的 volumeDb \
+             (yeban_edit_notes 的 `{{\"kind\":\"setParam\",\"lane\":\"TrackVolume\",\"value\":<新 dB>}}`)。\
+             ⚠ 只减最响的一条源 ⛔ 不保证母带因此不削波（其余源仍在求和）；\
+             ⛔ 本工具**不自动改增益** —— 这里只是读数 + 建议，音频一个字节都没动。\
+             逐源峰值见 data.sources[].peak / .peakDbfs。",
+            suggested_trim_db.abs()
+        )
+    };
     Some(serde_json::json!({
-        "code": "exportClipping",
+        "code": if true_peak_only { "exportTruePeak" } else { "exportClipping" },
         "severity": "warning",
         "blocking": false,
         "clippedSamples": clipped_samples,
@@ -1721,6 +1773,55 @@ fn clipping_warning(
         "basis": basis,
         "loudestSource": loudest_value,
         "hint": hint,
+    }))
+}
+
+/// **normalize 真峰值不可测预警**（T-FIX-1156）。
+///
+/// `normalize:true` 已经主动改过增益，但最终母带的真峰值仍测不出 ⇒ 不能静默说
+/// "成功"：给一条可寻址 warning，并按样本峰值给出**保守 trim 建议**。
+/// 只在 `requested && applied && true_peak_dbfs == None` 时出现；正常收口后为 `None`。
+fn normalize_true_peak_unverified_warning(
+    requested: bool,
+    applied: bool,
+    true_peak_dbfs: Option<f32>,
+    peak_after: f32,
+) -> Option<Value> {
+    if !requested || !applied || true_peak_dbfs.is_some() {
+        return None;
+    }
+    let sample_peak_dbfs = math::amplitude_dbfs(peak_after);
+    let basis_dbfs = sample_peak_dbfs.unwrap_or(0.0);
+    // 真峰值测不出 ⇒ 无法证明 0 dBFS 天花板成立。按样本峰值再加 0.5 dB 的保守余量
+    // 给 trim 建议（样本峰值已到 1.0 时至少减 0.5 dB），并在 formula 里写明这一项。
+    let conservative_basis = if basis_dbfs >= NORMALIZE_TRUE_PEAK_CEILING_DBTP {
+        basis_dbfs + 0.5
+    } else {
+        basis_dbfs
+    };
+    let suggested_trim_db = math::suggested_trim_db(conservative_basis);
+    let formula = if basis_dbfs >= NORMALIZE_TRUE_PEAK_CEILING_DBTP {
+        "suggestedTrimDb = -(ceil((samplePeakDbfs + 0.5) * 2) / 2)"
+    } else {
+        "suggestedTrimDb = -(ceil(samplePeakDbfs * 2) / 2)"
+    };
+    Some(serde_json::json!({
+        "code": "normalizeTruePeakUnverified",
+        "severity": "warning",
+        "blocking": false,
+        "clippedSamples": 0,
+        "truePeakDbfs": Value::Null,
+        "headroomDb": Value::Null,
+        "suggestedTrimDb": suggested_trim_db,
+        "suggestedTrimDbFormula": formula,
+        "basis": "samplePeakDbfs",
+        "hint": format!(
+            "normalize 已施加增益，但真峰值测不出（samplePeakDbfs = {} dBFS）⇒ \
+             truePeakDbfs 是否为 0 未被核验。建议保守减 {:.1} dB（{formula}）；\
+             ⛔ 本工具不自动改增益，也不把'测不出'写成 0 dBFS。",
+            sample_peak_dbfs.map_or_else(|| "null".to_owned(), |value| format!("{value:.6}")),
+            suggested_trim_db.abs()
+        ),
     }))
 }
 
@@ -3377,7 +3478,17 @@ pub struct RenderArtifact {
     /// [`yeban_render::plugin_hosting::unhosted_external_devices`]。
     pub plugins_not_executed: Vec<String>,
     /// 归一化是否真的改变了样本。
+    ///
+    /// `normalize:true` 先按**样本峰值** 1.0 缩放；若过采样真峰值超过
+    /// [`NORMALIZE_TRUE_PEAK_CEILING_DBTP`]，再按真峰值追加 trim
+    /// （[`Self::normalize_true_peak_trim_db`]）⇒ 最终 `truePeakDbfs <= 0`。
     pub normalize_applied: bool,
+    /// ⭐ T-FIX-1156：为守住 [`NORMALIZE_TRUE_PEAK_CEILING_DBTP`] 追加的真峰值 trim（dB）。
+    ///
+    /// `None` = 不需要追加（真峰值本就在天花板内，或没请求归一化）；`Some(负值)` =
+    /// 归一化命中样本满量程后，因样本间过冲又整体减了多少 dB。它**已施加**在
+    /// 最终 [`Self::bytes`] 的音频负载里，不是"建议值"。
+    pub normalize_true_peak_trim_db: Option<f32>,
     /// 归一化的补充说明（全零信号等边界）。
     pub normalize_note: Option<&'static str>,
     /// **实测**的门限积分响度 + 对 `targetLufs` 的判定（给了目标时含施加结果）。
@@ -3682,16 +3793,21 @@ impl RenderArtifact {
         );
         map.insert("truePeakDbfs".to_owned(), json_f32(self.true_peak_dbfs));
         map.insert("headroomDb".to_owned(), json_f32(self.headroom_db));
-        map.insert(
-            "normalize".to_owned(),
-            serde_json::json!({
-                "requested": self.request.normalize,
-                "applied": self.normalize_applied,
-                "target": NORMALIZE_TARGET,
-                "domain": "抖动/量化之前的浮点母带",
-                "note": self.normalize_note,
-            }),
-        );
+        // ⭐ T-FIX-1156：归一化先命中样本满量程，再按真峰值天花板追加 trim；
+        // `truePeakTrimDb` 为 null = 没有追加，负值 = 已施加的整体减益。
+        // 只有请求了 normalize 才补这两个键 ⇒ ⛔ 不改变默认路径的响应字节。
+        let mut normalize = serde_json::json!({
+            "requested": self.request.normalize,
+            "applied": self.normalize_applied,
+            "target": NORMALIZE_TARGET,
+            "domain": "抖动/量化之前的浮点母带",
+            "note": self.normalize_note,
+        });
+        if self.request.normalize {
+            normalize["truePeakCeilingDbtp"] = Value::from(NORMALIZE_TRUE_PEAK_CEILING_DBTP);
+            normalize["truePeakTrimDb"] = json_f32(self.normalize_true_peak_trim_db);
+        }
+        map.insert("normalize".to_owned(), normalize);
         // 响度：**永远**给出读数（默认路径也一样），判定只在给了 `targetLufs` 时有意义。
         map.insert("loudness".to_owned(), self.loudness.to_value());
         // ⭐ 部分渲染区间：**只在**请求给了 `startTick` / `endTick` 时出现；
@@ -4605,11 +4721,26 @@ pub fn build(
     let peak_before = math::peak_of(&output.samples);
     let mut normalize_applied = false;
     let mut normalize_note = None;
+    let mut normalize_true_peak_trim_db = None;
     if request.normalize {
         if peak_before > 0.0 {
             let gain = math::normalize_gain(peak_before, NORMALIZE_TARGET);
             math::scale_in_place(&mut output.samples, gain);
             normalize_applied = true;
+            // ⭐ T-FIX-1156：样本峰值命中 1.0 后，过采样真峰值仍可能过冲。
+            // 归一化已主动改增益 ⇒ 这里必须继续收口；⛔ 不再留下
+            // `truePeakDbfs > 0 & clippedSamples == 0 & warnings == []` 的成功回执。
+            if let Some(true_peak) = true_peak_dbfs_of(sample_rate, &output.samples)
+                && true_peak > NORMALIZE_TRUE_PEAK_CEILING_DBTP
+            {
+                // 多留 0.01 dB 吸收 f32 舍入；trim 本身是负增益，已直接施加到样本。
+                let trim_db = NORMALIZE_TRUE_PEAK_CEILING_DBTP
+                    - true_peak
+                    - NORMALIZE_TRUE_PEAK_SAFETY_MARGIN_DB;
+                let trim_gain = libm::powf(10.0, trim_db / 20.0);
+                math::scale_in_place(&mut output.samples, trim_gain);
+                normalize_true_peak_trim_db = Some(trim_db);
+            }
         } else {
             normalize_note = Some("全零信号: 峰值为 0, 归一化不改动任何样本");
         }
@@ -4660,25 +4791,9 @@ pub fn build(
     //        `yeban-dsp::meter`）。⚠ 它内部会把整段信号多扫几遍（离线路径可接受）；
     //        本层不复制 DSP，也不在 MCP 里另写一份过采样器。
     let clipped_samples = math::clipped_sample_count(&output.samples);
-    let (true_peak_dbfs, headroom_db) = {
-        let frames = output.samples.len() / MASTER_CHANNELS;
-        let mut left = Vec::with_capacity(frames);
-        let mut right = Vec::with_capacity(frames);
-        for index in 0..frames {
-            left.push(output.samples[index * MASTER_CHANNELS]);
-            right.push(output.samples[index * MASTER_CHANNELS + 1]);
-        }
-        match mastering::measure_master(sample_rate, &left, &right) {
-            Some(master) if master.true_peak_dbtp.is_finite() => {
-                let peak = master.true_peak_dbtp;
-                (Some(peak), Some(-peak))
-            }
-            // 静音（真峰值 = −∞）或采样率没有核验系数 ⇒ 如实报 `null`，
-            // ⛔ 绝不把"测不出"写成 `0 dBFS`（那是满量程，语义正好相反）。
-            _ => (None, None),
-        }
-    };
-    // 10a-bis. ⭐ #225：**削波预警**（只在 `clippedSamples > 0` 时出现一条）。
+    let true_peak_dbfs = true_peak_dbfs_of(sample_rate, &output.samples);
+    let headroom_db = true_peak_dbfs.map(|peak| -peak);
+    // 10a-bis. ⭐ #225：**削波/真峰值预警**（`clippedSamples > 0` 或真峰值 > 0 时一条）。
     //           ⛔ 只生成 JSON：不改样本 / 不改 `bytes` / 不改 `sha256`。
     let warnings: Vec<Value> = clipping_warning(
         clipped_samples,
@@ -4688,6 +4803,14 @@ pub fn build(
         &reports,
     )
     .into_iter()
+    // ⭐ T-FIX-1156：normalize 已改增益但真峰值测不出 ⇒ 不能静默返回"成功"，
+    // 必须留下可寻址 warning 与保守 trim 建议（见 `normalize_true_peak_unverified_warning`）。
+    .chain(normalize_true_peak_unverified_warning(
+        request.normalize,
+        normalize_applied,
+        true_peak_dbfs,
+        peak_after,
+    ))
     // ⭐ G1：可闻、有内容、却一个非零样本都没出的源必须被点名（见 `silent_sources_warning`）。
     .chain(silent_sources_warning(&reports))
     // ⭐ 本修复：通道条来源规则忽略的设备必须被点名（见 `ignored_strip_devices_warning`）。
@@ -4814,6 +4937,7 @@ pub fn build(
         plugins_executed,
         plugins_not_executed,
         normalize_applied,
+        normalize_true_peak_trim_db,
         normalize_note,
         loudness,
         originator_reference,
@@ -8738,5 +8862,42 @@ mod tests {
             assert_eq!(data["minLufs"].as_f64(), Some(low as f64));
             assert_eq!(data["maxLufs"].as_f64(), Some(high as f64));
         }
+    }
+
+    /// ⭐ T-FIX-1156：true peak 过载但 `clippedSamples == 0` 时仍必须可寻址，
+    /// 且 code 不得冒充"样本被钳"；真峰值 <= 0 时不得误报。
+    #[test]
+    fn true_peak_only_overload_gets_its_own_warning_and_clean_master_stays_empty() {
+        let warning =
+            clipping_warning(0, Some(0.2), Some(-0.2), 1.0, &[]).expect("真峰值 > 0 必须报警");
+        assert_eq!(warning["code"], "exportTruePeak", "{warning}");
+        assert_eq!(warning["clippedSamples"], 0, "{warning}");
+        assert_eq!(warning["basis"], "truePeakDbfs", "{warning}");
+        assert_eq!(warning["suggestedTrimDb"], -0.5, "{warning}");
+        assert!(
+            warning["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("样本间过冲")),
+            "{warning}"
+        );
+        assert!(
+            clipping_warning(0, Some(-0.1), Some(0.1), 0.99, &[]).is_none(),
+            "真峰值 <= 0 且无削波样本时不得误报"
+        );
+    }
+
+    /// ⭐ T-FIX-1156：normalize 改过增益但真峰值测不出 ⇒ 必须留一条可寻址 warning，
+    /// ⛔ 不能静默成功。
+    #[test]
+    fn normalize_with_unmeasurable_true_peak_is_not_silent() {
+        let warning = normalize_true_peak_unverified_warning(true, true, None, 1.0)
+            .expect("normalize 已改增益且真峰值测不出时必须报警");
+        assert_eq!(warning["code"], "normalizeTruePeakUnverified", "{warning}");
+        assert_eq!(warning["truePeakDbfs"], Value::Null, "{warning}");
+        assert_eq!(warning["suggestedTrimDb"], -0.5, "{warning}");
+        assert!(
+            normalize_true_peak_unverified_warning(true, false, None, 0.0).is_none(),
+            "全零信号 applied=false 不走这条"
+        );
     }
 }
