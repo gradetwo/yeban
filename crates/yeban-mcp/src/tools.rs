@@ -1586,7 +1586,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-ENGINE-STATE",
         name: "yeban_query_engine_state",
-        summary: "查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)",
+        summary: "查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)。⚠ 形态 B（独立 stdio 进程）不托管引擎: 引擎读数如实回 `null`, `bufferSource`/`pdcSource`/`sceneLaunchesAppliedSource` 等来源标记回 `\"unavailable\"` (⛔ 不静默编造读数); 真实引擎读数由形态 A 的宿主注入",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
