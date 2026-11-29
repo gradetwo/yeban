@@ -15947,6 +15947,17 @@ fn module_error_fields(code: &str, message: &str) -> Vec<String> {
     ]
 }
 
+/// 失败回执的**结构化下一步**：在既有原因字段之后追加 `next="…"`。
+///
+/// 只给能给出具体改法的失败臂使用；老调用点保持 [`module_error_fields`] ⇒
+/// 回执逐字不变。`next` 与 `message` 一样是引号值，先折掉引号/换行再入字段。
+fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<String> {
+    let mut fields = module_error_fields(code, message);
+    let next = next.replace('"', "'").replace('\n', " ");
+    fields.push(format!("next=\"{next}\""));
+    fields
+}
+
 /// 把一条回执写进界面（**唯一**的写入点：成功与失败都从这里过）。
 ///
 /// 它同时把**两条**专用行（母带削波警示 / 导入损失摘要）清空 —— 除各自唯一的
@@ -16428,6 +16439,14 @@ fn humanize_module_receipt(receipt: &str) -> String {
     };
     let ok = field("outcome").as_deref() == Some("ok");
     let message = field("message").unwrap_or_default();
+    // 失败回执的下一步只在失败时显示（成功回执没有 `next` 字段，逐字不变）。
+    let next_clause = if ok {
+        String::new()
+    } else {
+        field("next")
+            .map(|next| format!(" · 下一步：{next}"))
+            .unwrap_or_default()
+    };
     // ⭐ T-FIX-990：回执带 `durability_warning="…"` 时成功人话必须把警告说出来
     // （与保存 `saved_status_text` 的"已保存（持久化警告：…）"同口径：警告是成功
     // 的一部分，⛔ 不是失败；只在 `outcome=ok` 时缀，失败臂维持原样）。
@@ -16443,15 +16462,15 @@ fn humanize_module_receipt(receipt: &str) -> String {
         return if ok {
             format!("上一步操作完成{durability_clause}")
         } else if message.is_empty() {
-            "上一步操作没做成".to_owned()
+            format!("上一步操作没做成{next_clause}")
         } else {
-            format!("上一步操作没做成 · {message}")
+            format!("上一步操作没做成 · {message}{next_clause}")
         };
     }
     if message.is_empty() {
-        format!("{action_zh} {verdict}{durability_clause}")
+        format!("{action_zh} {verdict}{durability_clause}{next_clause}")
     } else {
-        format!("{action_zh} {verdict}{durability_clause} · {message}")
+        format!("{action_zh} {verdict}{durability_clause} · {message}{next_clause}")
     }
 }
 
@@ -21910,8 +21929,14 @@ pub fn wire_module_actions_with_shared(
             // 没有端口时退回**这一次装配**能看到的界面态：没有工程可导出 ⇒ 如实拒绝。
             let Some(port) = port.as_ref() else {
                 let reason = "没有撤销端口 ⇒ 拿不到当前工程的权威读数";
-                let receipt =
-                    module_receipt("export-wav", &module_error_fields("no-project", reason));
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next(
+                        "no-project",
+                        reason,
+                        "先打开或新建一个工程，再导出 WAV。",
+                    ),
+                );
                 apply_module_receipt(&ui, &receipt, false);
                 ui.set_export_wav_measurement(export_measurement_failure_line(reason).into());
                 module_trace("export-wav", started, &receipt);
@@ -21926,7 +21951,11 @@ pub fn wire_module_actions_with_shared(
                 let reason = "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数";
                 let receipt = module_receipt(
                     "export-wav",
-                    &module_error_fields(NO_ACTIVE_PROJECT_CODE, reason),
+                    &module_error_fields_with_next(
+                        NO_ACTIVE_PROJECT_CODE,
+                        reason,
+                        "先打开或新建一个工程，再导出 WAV。",
+                    ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 ui.set_export_wav_measurement(export_measurement_failure_line(reason).into());
@@ -21957,7 +21986,11 @@ pub fn wire_module_actions_with_shared(
                 Err(message) => {
                     let receipt = module_receipt(
                         "export-wav",
-                        &module_error_fields("invalid-options", &message),
+                        &module_error_fields_with_next(
+                            "invalid-options",
+                            &message,
+                            "检查采样率、位深和时长，改成有效值后再导出。",
+                        ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
                     ui.set_export_wav_measurement(export_measurement_failure_line(&message).into());
@@ -22149,7 +22182,11 @@ pub fn wire_module_actions_with_shared(
                             (
                                 module_receipt(
                                     "export-wav",
-                                    &module_error_fields("export-wav", &reason),
+                                    &module_error_fields_with_next(
+                                        "export-wav",
+                                        &reason,
+                                        "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。",
+                                    ),
                                 ),
                                 false,
                                 String::new(),
@@ -22206,7 +22243,11 @@ pub fn wire_module_actions_with_shared(
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
                     "export-midi",
-                    &module_error_fields("no-project", "没有撤销端口 ⇒ 拿不到当前工程的权威读数"),
+                    &module_error_fields_with_next(
+                        "no-project",
+                        "没有撤销端口 ⇒ 拿不到当前工程的权威读数",
+                        "先打开或新建一个工程，再导出 MIDI。",
+                    ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 module_trace("export-midi", started, &receipt);
@@ -22217,9 +22258,10 @@ pub fn wire_module_actions_with_shared(
             let Some(project) = port.try_project() else {
                 let receipt = module_receipt(
                     "export-midi",
-                    &module_error_fields(
+                    &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
                         "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
+                        "先打开或新建一个工程，再导出 MIDI。",
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -22250,7 +22292,11 @@ pub fn wire_module_actions_with_shared(
                     Err(error) => (
                         module_receipt(
                             "export-midi",
-                            &module_error_fields("export-midi", &error.to_string()),
+                            &module_error_fields_with_next(
+                                "export-midi",
+                                &error.to_string(),
+                                "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。",
+                            ),
                         ),
                         false,
                         None,
@@ -32728,6 +32774,24 @@ mod tests {
                 "module:action=export-midi:outcome=error:error=export-midi:message=\"写临时文件失败: No such file or directory (os error 2)\""
             ),
             "导出 MIDI 没做成 · 写临时文件失败: No such file or directory (os error 2)"
+        );
+        // T-FIX-1091：失败回执带结构化 `next` 时，人话必须在原因后再给出下一步；
+        // 成功回执即使误带 `next` 也不得把下一步缀到「完成」后面。
+        assert_eq!(
+            humanize_module_receipt(
+                "module:action=export-wav:outcome=error:error=invalid-options:message=\"位深 cd 无效\":next=\"检查位深，改成 16/24/32 后再导出\""
+            ),
+            "导出 WAV 没做成 · 位深 cd 无效 · 下一步：检查位深，改成 16/24/32 后再导出"
+        );
+        assert_eq!(
+            humanize_module_receipt("module:action=export-midi:outcome=ok:next=\"这行不该出现\""),
+            "导出 MIDI 完成"
+        );
+        assert_eq!(
+            humanize_module_receipt(
+                "module:action=export-midi:outcome=error:error=export-midi:message=\"写不了目标文件\":next=\"换一个可写目录后重试\""
+            ),
+            "导出 MIDI 没做成 · 写不了目标文件 · 下一步：换一个可写目录后重试"
         );
         assert_eq!(
             humanize_module_receipt("module:action=export-stems:outcome=ok"),

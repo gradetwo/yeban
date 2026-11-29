@@ -527,6 +527,16 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
         "error",
         "非法位深 ⇒ outcome=error：{receipt}"
     );
+    // T-FIX-1091：GUI 失败不能只有原因，必须同时给出可执行的下一步。
+    assert!(
+        field_of(&receipt, "next").contains("采样率"),
+        "非法选项回执必须带 next 修复路径：{receipt}"
+    );
+    assert!(
+        ui.get_module_status_text().contains("下一步：检查采样率"),
+        "状态栏人话必须显示下一步：{}",
+        ui.get_module_status_text()
+    );
     std::thread::sleep(Duration::from_secs(2));
     assert!(!out_bad.exists(), "非法选项 ⇒ 不落盘");
     press(&mut live, KeyCode::Escape);
