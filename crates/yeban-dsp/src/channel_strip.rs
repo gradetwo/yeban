@@ -930,7 +930,11 @@ impl ChannelStrip {
         self.output_gain
     }
 
-    /// 换采样率。**不清状态**（与 [`Compressor::set_sample_rate`] 同纪律）。
+    /// 换采样率。**不清状态**（与 [`Compressor::set_sample_rate`] 同纪律），但所有
+    /// 以采样率为自变量的系数都必须按新采样率重配。
+    ///
+    /// `rt.rs` 的调用序是 `set_params` → `set_sample_rate`；`set_params` 的参数差值守卫
+    /// 会在旧采样率下先算出一次系数，因此这里不能依赖“参数没变就不重配”。
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         let sample_rate = sanitise_sample_rate(sample_rate);
         self.sample_rate = sample_rate;
@@ -944,18 +948,31 @@ impl ChannelStrip {
         self.filter_r
             .configure(sample_rate, cutoff, resonance, drive);
         self.compressor.set_sample_rate(sample_rate);
-        // mono-maker 的系数是采样率的函数 ⇒ 换采样率必须重配（`#344`）。
+        // 低切、动态 EQ 检波/峰值、mono-maker、M/S 中频的系数都是采样率的函数
+        // ⇒ 换采样率必须逐级重配（`#341` / `#342` / `#344` / `#346`）。
+        configure_hpf(&mut self.hpf_l, sample_rate, self.params.hpf);
+        configure_hpf(&mut self.hpf_r, sample_rate, self.params.hpf);
+        configure_deq_detector(&mut self.deq_det, sample_rate, self.params.dyn_eq);
+        configure_deq_peak(&mut self.deq_l, sample_rate, self.params.dyn_eq, 0.0);
         configure_mono_maker(&mut self.side_hp, sample_rate, self.params.mono_below_hz);
+        configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
     }
 
-    /// 清空**全部**状态与**全部**计量读数（EQ、滤波、压缩器的状态 + 峰值/RMS/帧数）。
+    /// 清空**全部**状态与**全部**计量读数（EQ、滤波、压缩器、低切、动态 EQ、
+    /// mono-maker、M/S 中频的状态 + 峰值/RMS/帧数）。
     pub fn reset(&mut self) {
         self.eq.reset();
         self.filter_l.reset();
         self.filter_r.reset();
         self.compressor.reset();
-        // mono-maker 的积分器（系数保留：`reset` 清状态不清配置，与其它级同口径）。
+        // 系数保留：`reset` 清状态不清配置，与其它级同口径。
+        self.hpf_l.clear_state();
+        self.hpf_r.clear_state();
+        self.deq_det.clear_state();
+        self.deq_l.clear_state();
+        self.deq_env = 0.0;
         self.side_hp.clear_state();
+        self.ms_mid.clear_state();
         self.input_peak = 0.0;
         self.input_mean_square = 0.0;
         self.output_peak = 0.0;
@@ -2538,6 +2555,123 @@ mod tests {
         assert_eq!(strip.output_rms(), 0.0);
         assert_eq!(strip.gain_reduction_count(), 0);
         assert_eq!(strip.max_gain_reduction_db(), 0.0);
+    }
+
+    /// 同时启用 HPF、动态 EQ、M/S 中频与 mono-maker 的参数，专供采样率/清零判据。
+    fn rate_dependent_params() -> ChannelStripParams {
+        ChannelStripParams {
+            hpf: HpfParams { freq_hz: 180.0 },
+            dyn_eq: DynEqParams {
+                freq_hz: 800.0,
+                threshold_db: -24.0,
+                max_cut_db: 12.0,
+                q: 2.0,
+                ratio: 6.0,
+            },
+            ms_mid_gain_db: 6.0,
+            ms_mid_freq_hz: 1_600.0,
+            mono_below_hz: 90.0,
+            ..ChannelStripParams::DEFAULT
+        }
+    }
+
+    fn assert_same_response(
+        label: &str,
+        first: &Biquad,
+        second: &Biquad,
+        sample_rate: f32,
+        freqs: &[f32],
+    ) {
+        for &freq in freqs {
+            let a = first.response_db(freq, sample_rate);
+            let b = second.response_db(freq, sample_rate);
+            assert!(
+                (a - b).abs() < 1.0e-4,
+                "{label} @ {freq} Hz: 切换后 {a} dB 与新器件 {b} dB 不一致"
+            );
+        }
+    }
+
+    /// 判据：运行中 `set_params` 后换采样率，所有采样率相关系数都必须等同新采样率新建。
+    ///
+    /// `rt.rs` 的实际调用序是 `set_params` → `set_sample_rate`；`set_params` 的参数差值
+    /// 守卫会在**旧采样率**下完成重配，因此 `set_sample_rate` 必须自己再重配一遍。
+    #[test]
+    fn set_sample_rate_reconfigures_all_rate_dependent_biquads() {
+        let mut switched = ChannelStrip::new(ChannelStripParams::DEFAULT, 44_100.0);
+        switched.set_params(rate_dependent_params());
+        switched.set_sample_rate(96_000.0);
+        let fresh = ChannelStrip::new(rate_dependent_params(), 96_000.0);
+
+        assert_same_response(
+            "hpf_l",
+            &switched.hpf_l,
+            &fresh.hpf_l,
+            96_000.0,
+            &[90.0, 180.0, 360.0],
+        );
+        assert_same_response(
+            "hpf_r",
+            &switched.hpf_r,
+            &fresh.hpf_r,
+            96_000.0,
+            &[90.0, 180.0, 360.0],
+        );
+        assert_same_response(
+            "deq_det",
+            &switched.deq_det,
+            &fresh.deq_det,
+            96_000.0,
+            &[400.0, 800.0, 1_600.0],
+        );
+        assert_same_response(
+            "deq_l",
+            &switched.deq_l,
+            &fresh.deq_l,
+            96_000.0,
+            &[400.0, 800.0, 1_600.0],
+        );
+        assert_same_response(
+            "ms_mid",
+            &switched.ms_mid,
+            &fresh.ms_mid,
+            96_000.0,
+            &[800.0, 1_600.0, 3_200.0],
+        );
+        assert_same_response(
+            "side_hp",
+            &switched.side_hp,
+            &fresh.side_hp,
+            96_000.0,
+            &[45.0, 90.0, 180.0],
+        );
+    }
+
+    /// 判据：`reset` 必须清 HPF、动态 EQ（含 `deq_env`）与 M/S 中频的状态；
+    /// reset 后喂全零，不能有残留尾音。
+    #[test]
+    fn reset_clears_hpf_dyn_eq_and_ms_mid_state() {
+        let params = rate_dependent_params();
+        let mut strip = ChannelStrip::new(params, SR);
+        let n = 4_800;
+        let mut left: Vec<f32> = (0..n)
+            .map(|i| 0.8 * libm::sinf(core::f32::consts::TAU * 800.0 * i as f32 / SR))
+            .collect();
+        let mut right = left.clone();
+        strip.process_stereo(&mut left, &mut right);
+        assert!(strip.deq_env > 0.0, "夹具必须让动态 EQ 包络非零");
+
+        strip.reset();
+        assert_eq!(strip.deq_env, 0.0, "reset 必须清零 deq_env");
+
+        let mut zero_l = vec![0.0f32; 128];
+        let mut zero_r = vec![0.0f32; 128];
+        strip.process_stereo(&mut zero_l, &mut zero_r);
+        let tail = zero_l
+            .iter()
+            .chain(zero_r.iter())
+            .fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!(tail < 1.0e-8, "reset 后零输入仍有残留尾音，峰值 {tail}");
     }
 
     /// 判据：增益级是**乘性**的，且输入计量**不含**配平。
