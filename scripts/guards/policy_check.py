@@ -41,6 +41,7 @@ ENGINE_CRATES_NO_GUI = (
     "yeban-decode",
     "yeban-otcp",
     "yeban-midi",
+    "yeban-mix",
 )
 
 #: 强制 #![forbid(unsafe_code)] 的 crate [AGENTS.md 红线 8]
@@ -50,6 +51,7 @@ SAFE_BY_DEFAULT_CRATES = (
     "yeban-dsp",
     "yeban-render",
     "yeban-midi",
+    "yeban-mix",
 )
 
 #: GUI 依赖黑名单 (出现即违规)
