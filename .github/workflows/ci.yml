@@ -130,6 +130,11 @@ jobs:
       - name: 机械红线守卫
         run: python3 scripts/guards/policy_check.py
 
+      # T-FIX-1113: workspace manifest 旧 cargo 可解析形态（原 yeban-mcp 纯文本
+      # 集成测试被空心克隆守卫拦截，迁到本脚本直调）。
+      - name: manifest 兼容守卫 (objc2-app-kit 继承形态)
+        run: python3 scripts/gates/check_manifest_compat.py
+
       # R546: 守卫**自己**也要能被自检 —— 本仓 14 条守卫此前**没有任何自检**，
       # 而那意味着"某条守卫被静默删掉／写坏"时 CI 仍绿。本步断言注册表齐备、
       # 逐条可调用且返回列表（⚠ 它不构造变异输入，故不证明"每条都能报红"）。
