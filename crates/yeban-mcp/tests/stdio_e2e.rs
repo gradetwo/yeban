@@ -17,7 +17,7 @@
 //! 6. `notification_produces_no_response_but_the_session_survives` —— notification 不产生响应, 且会话继续可用。
 //!
 //! 会话的**机械边界**全部收在 [`session`] 里, 所有判据共用:
-//! - stdout / stderr 由**独立线程**抽干 ⇒ 46 个工具的 `tools/list` 首响应(实测约 32 KB)不会把子进程堵在写端;
+//! - stdout / stderr 由**独立线程**抽干 ⇒ 48 个工具的 `tools/list` 首响应(实测约 32 KB)不会把子进程堵在写端;
 //! - 写完请求即关 stdin(EOF); 退出由 [`SESSION_TIMEOUT`] 兜底, 超时先 `kill` 再红
 //!   ⇒ 真二进制出问题是一次**响亮的失败**, 不是一次挂到 CI 作业上限的"卡住";
 //! - 断言退出码**恰好是 `0`**(不是被信号带走) ⇒ "客户端关掉 stdin 后服务器自己收摊、什么也没留下"也是判据。

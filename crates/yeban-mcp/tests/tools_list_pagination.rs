@@ -194,7 +194,7 @@ fn paging_through_all_pages_reconstructs_the_full_catalog() {
         }
         assert!(pages <= TOOL_COUNT, "翻页不得死循环（页数已超工具数）");
     }
-    assert_eq!(pages, 10, "46 个工具、每页 5 条，必须恰好 10 页");
+    assert_eq!(pages, 10, "48 个工具、每页 5 条，必须恰好 10 页");
     assert_eq!(
         collected.len(),
         TOOL_COUNT,
@@ -260,7 +260,7 @@ fn tools_list_rejects_malformed_cursors_and_params_loudly() {
     let cases: Vec<(Value, &str)> = vec![
         (json!({"cursor": "bogus"}), "非法"),
         (json!({"cursor": "tools-list:7"}), "页边界"),
-        (json!({"cursor": "tools-list:46"}), "越界"),
+        (json!({"cursor": "tools-list:48"}), "越界"),
         (json!({"cursor": "tools-list:-1"}), "非法"),
         (json!({"cursor": "tools-list:abc"}), "非法"),
         (json!({"cursor": 123}), "字符串"),

@@ -1016,10 +1016,39 @@ pub fn ensure_save_parent(path: &Path) -> Result<(), Fault> {
 /// `rename` 失败）。目录刷盘失败**不是**错误：返回
 /// `Ok(`[`Durability::Warning`]`)`，调用方必须把它当成一次成功的保存，
 /// 同时把警告如实转给用户 —— ⛔ 不回滚、⛔ 不说"保存失败"。
+/// 一次原子落盘的完整读数（T-FIX-1145）：持久化裁决 + 实际用过的临时文件名。
+///
+/// `temp_name` 是**临时文件的文件名**（不是路径）；成功之后它已经不存在，
+/// 但回执需要这个读数来与 GUI 侧 `AlsExportReport.temp_name` 对账。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AtomicWrite {
+    /// 持久化裁决（`Durable` / `Warning`）。
+    pub durability: Durability,
+    /// 本次使用的同目录临时文件名。
+    pub temp_name: String,
+}
+
+/// **原子**把 `bytes` 落盘到 `path`，返回持久化读数（[`Durability`]）。
+///
+/// 这是 [`AtomicWrite`] 的兼容入口：只需要持久化裁决的调用方用它；
+/// 需要临时文件名对账的调用方用 [`write_project_atomic_with_details`]。
+///
+/// # Errors
+///
+/// 与 [`write_project_atomic_with_details`] 相同。
 pub fn write_project_atomic_with_durability(
     path: &Path,
     bytes: &[u8],
 ) -> Result<Durability, Fault> {
+    write_project_atomic_with_details(path, bytes).map(|written| written.durability)
+}
+
+/// 与 [`write_project_atomic_with_durability`] 同一个协议，额外把临时文件名带出来。
+///
+/// # Errors
+///
+/// 与 [`write_project_atomic_with_durability`] 相同。
+pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<AtomicWrite, Fault> {
     let parent = parent_dir(path);
     if !parent.is_dir() {
         return Err(Fault::domain(
@@ -1036,6 +1065,10 @@ pub fn write_project_atomic_with_durability(
         ".{stem}{TEMP_INFIX}{}",
         EntityId::new().to_canonical_string()
     ));
+    let temp_name = temp.file_name().map_or_else(
+        || String::from("project"),
+        |name| name.to_string_lossy().into_owned(),
+    );
 
     let outcome = write_then_replace(&temp, path, bytes);
     if outcome.is_err() {
@@ -1056,15 +1089,21 @@ pub fn write_project_atomic_with_durability(
     // `Ok`，把警告装进 [`Durability::Warning`]，由调用方如实显示。
     #[cfg(unix)]
     if let Err(source) = sync_directory(&parent) {
-        return Ok(Durability::Warning {
-            message: format!(
-                "文件已替换，但目录项未确认持久化（刷目录 `{}` 失败: {source}）",
-                parent.display()
-            ),
+        return Ok(AtomicWrite {
+            durability: Durability::Warning {
+                message: format!(
+                    "文件已替换，但目录项未确认持久化（刷目录 `{}` 失败: {source}）",
+                    parent.display()
+                ),
+            },
+            temp_name,
         });
     }
 
-    Ok(Durability::Durable)
+    Ok(AtomicWrite {
+        durability: Durability::Durable,
+        temp_name,
+    })
 }
 
 /// 第 3.5 步的本体（Unix）：打开目录并 `sync_all`。

@@ -42,6 +42,8 @@
 //! | `yeban_list_proposals` | **未合并**的提案清单（只读；`#176`，`#174` 坑②的发现面） | `MCP-TOOL-EXT-LIST-PROPOSALS` |
 //! | `yeban_launch_scene` | 把一次**量化场景启动**交给宿主（`#290`；引擎由形态 A 的 app 经 attach 口接上） | `MCP-TOOL-EXT-SCENE-LAUNCH` |
 //! | `yeban_export_stems` | 一次调用把每条轨弹成**一个 32-bit float WAV 分轨**（`ADR-0030`；`N + 1` 次渲染，母带 24-bit 路径逐字节不变） | `MCP-TOOL-EXT-EXPORT-STEMS` |
+//! | `yeban_export_logic` | 把活跃工程写成 `.logicx` bundle（`T-FIX-1145`；共享 `yeban-render::logic` 映射，逐文件原子落盘；需 `experimental-logic-export`） | `MCP-TOOL-EXT-EXPORT-LOGIC` |
+//! | `yeban_export_als` | 把活跃工程写成 Gzip `.als` 文件（`T-FIX-1145`；共享 `yeban-render::als` 映射，原子落盘；需 `experimental-als-export`） | `MCP-TOOL-EXT-EXPORT-ALS` |
 //! | `yeban_list_instruments` | 会话 SFZ registry 的只读枚举（审计 `N13`） | `MCP-TOOL-EXT-LIST-INSTRUMENTS` |
 //! | `yeban_ara_bind` | 音频 wav 绑定到 ARA 插件进会话 registry（plan 解码、apply 打开会话） | `MCP-TOOL-EXT-ARA-BIND` |
 //! | `yeban_ara_query` | ARA 会话的分析状态与内容查询（只读；内容不可用时报状态不报错） | `MCP-TOOL-EXT-ARA-QUERY` |
@@ -121,7 +123,7 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条）。
-pub const TOOL_COUNT: usize = 46;
+pub const TOOL_COUNT: usize = 48;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
@@ -153,7 +155,11 @@ pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 ///     按风格族装默认鼓组——原声 SFZ / 电子合成）。
 /// + **ARA 解绑 1 条**（审计 `#24.5`：`yeban_ara_unbind`，解绑并释放会话，
 ///   给有界会话 registry 一个显式的回收出口）。
-pub const EXTENSION_TOOL_COUNT: usize = 36;
+/// + **Logic 导出 1 条**（T-FIX-1145：`yeban_export_logic`，`.logicx` bundle，
+///   映射复用 `yeban-render::logic`；需 `experimental-logic-export`）。
+/// + **ALS 导出 1 条**（T-FIX-1145：`yeban_export_als`，`.als` 文件，
+///   映射复用 `yeban-render::als`；需 `experimental-als-export`）。
+pub const EXTENSION_TOOL_COUNT: usize = 38;
 
 /// 扩展工具的规范 ID 前缀。
 ///
@@ -203,6 +209,8 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "compare_song_snapshots",
     "yeban_auto_align_tracks",
     "yeban_generate_drum_pattern",
+    "yeban_export_logic",
+    "yeban_export_als",
 ];
 
 /// 规范 ID 前缀。
@@ -836,7 +844,7 @@ pub fn string_items() -> Value {
     serde_json::json!({ "type": "string" })
 }
 
-/// 三十五个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
+/// 四十八个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
 pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-001",
@@ -2955,9 +2963,49 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::Conflict,
         ],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-EXPORT-LOGIC",
+        name: "yeban_export_logic",
+        summary: "把活跃工程写成一个 Logic Pro `.logicx` bundle（目录）。映射/编码复用 `yeban-render::logic` 的共享实现（与 GUI `--export-logic` 同一份 ProjectData/bplist），本工具只做参数校验、`.logicx` 后缀补齐、逐文件原子落盘与回执。响应 `data` 含 `directory` / `files[]`（`path`+`bytes`）/ `fileCount` / `bytesTotal` / `mappedRegions` / `mappedNotes` / `losses[]`（`entity`+`reason`）/ `alternative` / `variant` / `durabilityWarnings[]`。`path` 缺 `.logicx` 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ `INVALID_PARAMETER_RANGE`，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 `completedFiles`/`failedFile`。⚠ 本构建必须启用 `experimental-logic-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::Disk,
+        params: &[param(
+            "path",
+            "string",
+            true,
+            "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）",
+        )],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+            ErrorCode::RenderFailed,
+            ErrorCode::IoError,
+        ],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-EXPORT-ALS",
+        name: "yeban_export_als",
+        summary: "把活跃工程写成一个 Ableton Live `.als` 文件（Gzip 压缩 XML）。映射/封装复用 `yeban-render::als` 的共享实现（与 GUI `--export-als` 同一份），本工具只做参数校验、落点护栏、原子落盘与回执。响应 `data` 含 `path` / `bytes` / `tempName` / `durabilityWarning`（无警告为 null）/ `mappedTracks` / `mappedClips` / `mappedNotes` / `losses[]`（`entity`+`reason`+`bouncedToAudio`）。`path` 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。⚠ 本构建必须启用 `experimental-als-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::Disk,
+        params: &[param(
+            "path",
+            "string",
+            true,
+            "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖",
+        )],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+            ErrorCode::RenderFailed,
+            ErrorCode::IoError,
+        ],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；45 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；48 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)

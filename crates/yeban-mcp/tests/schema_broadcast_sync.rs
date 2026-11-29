@@ -64,7 +64,7 @@ fn skeleton(value: &Value) -> Value {
 #[test]
 fn registered_argument_schemas_match_the_runtime_broadcast() {
     let registered = registered_schema();
-    // 两段共 46 个工具（10 个 documented + 36 个 extension）。
+    // 两段共 48 个工具（10 个 documented + 38 个 extension）。
     // `DocumentedToolArguments.$defs` 只登记可选键的子集，不是完整参数形状，故不比对。
     let mut checked = 0;
     for section in ["RegisteredToolArguments", "ExtensionToolArguments"] {

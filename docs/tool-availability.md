@@ -102,8 +102,8 @@
 ⛔ **绝不返回估算值、占位值或假测量**——没有 provider 就是响亮地不可用。
 
 **推论**：形态 B（独立 stdio 二进制）在当前主干没有任何注入方 ⇒ 上表两个工具
-在形态 B 里恒报 `providerUnavailable`；其余 42 个工具不依赖 provider，
-两种形态行为一致。
+在形态 B 里恒报 `providerUnavailable`；其余工具（现 46 个）不依赖 provider，
+两种形态行为一致（`yeban_export_logic` / `yeban_export_als` 需显式开 feature）。
 
 ## 4. CLI 导出开关 ↔ MCP 工具对应表
 
@@ -122,9 +122,11 @@
 | `--edit-samples` | 采样库批处理编辑（`sample_editor.rs`） | 无对应工具 | 无（常开） |
 | `--slice-audio` | 音频切片批处理（`audio_slicer.rs`；`tape` 变速变调 / `shift` 移调时长不变 / `stretch` 拉伸音高不变） | 无对应工具 | 无（常开） |
 | `--export-lyrics` | 歌词时间轴导出成 LRC（纯模型数据 `YebanProjectV1::lyrics` ⇒ LRC 文本，**不经过 MCP**） | 无对应工具 | 无（常开；明确不需要 `in-process-mcp`） |
-| `--export-als` | Ableton `.als` 导出 | 无对应工具 | `experimental-als-export`（缺省关） |
-| `--export-logic` | Logic Pro `.logicx` 导出 | 无对应工具 | `experimental-logic-export`（缺省关） |
+| `--export-als` | Ableton `.als` 导出 | `yeban_export_als`（同一份 `yeban-render::als` 映射；回执含 `losses` / `durabilityWarning`） | `experimental-als-export`（缺省关；MCP 侧同名转发） |
+| `--export-logic` | Logic Pro `.logicx` 导出 | `yeban_export_logic`（同一份 `yeban-render::logic` 映射；回执含 `losses` / `durabilityWarnings`） | `experimental-logic-export`（缺省关；MCP 侧同名转发） |
 
-一行总结：**缺省构建里，全部 MCP 工具与上表除最后两行外的 CLI 出口都可用**；
-两个 provider 工具只在形态 A 里有真数据；`.als` / `.logicx` 两个实验导出
-需要重编译时显式开 feature。
+一行总结：**缺省构建里，除 `yeban_export_als` / `yeban_export_logic` 外的 MCP 工具
+与上表除最后两行外的 CLI 出口都可用**；这两条 MCP 工具在缺省构建里仍会出现在
+`tools/list`（契约与 census 是静态读数），但调用会响亮回 `RENDER_FAILED` +
+`featureNotCompiled` —— 要真的导出，重编译时显式开对应 feature。两个 provider
+工具只在形态 A 里有真数据。

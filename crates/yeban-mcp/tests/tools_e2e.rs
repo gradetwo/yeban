@@ -1855,6 +1855,17 @@ fn no_tool_answers_with_a_blanket_not_implemented() {
             "yeban_generate_drum_pattern",
             json!({ "style": "trap", "autoMerge": true }),
         ),
+        // T-FIX-1145：Logic/ALS 导出。默认构建里只走到"feature 未编译"的
+        // 带内 `RENDER_FAILED`；带 feature 的构建会真的写产物，两条正向通路
+        // 的判据在 `tests/export_logic_als.rs`。
+        (
+            "yeban_export_logic",
+            json!({ "path": scratch.text("logic-out") }),
+        ),
+        (
+            "yeban_export_als",
+            json!({ "path": scratch.text("out.als") }),
+        ),
         // 关闭放最后: 前面的用例都要有活跃工程。
         ("yeban_close_project", json!({ "saveFirst": false })),
     ];

@@ -4364,7 +4364,9 @@ fn the_reason_surface_digest_is_frozen_and_documented() {
     // 自动相位对齐（本支）：新增 `src/domain/phase_align_auto.rs` ⇒ 54 → 55（该文件带 `reason` 键，摘要同批重钉）。
     // stdio provider 接线（本支）：新增 `src/song_overview_provider.rs` 与
     // `src/phase_align_auto_provider.rs`（自 yeban-app 迁入）⇒ 55 → 57（两文件都带 `reason` 键，摘要同批重钉）。
-    assert_eq!(files.len(), 58, "生产区 `.rs` 文件数（规范形式的分母之一）");
+    // T-FIX-1145：新增 `src/domain/export_logic.rs` 与 `src/domain/export_als.rs`
+    // ⇒ 58 → 60（两文件都**不含** `reason` 键；摘要逐位不变）。
+    assert_eq!(files.len(), 60, "生产区 `.rs` 文件数（规范形式的分母之一）");
     let canonical = reason_surface(&files);
     let digest = yeban_model::AssetHash::of_bytes(canonical.as_bytes())
         .as_str()

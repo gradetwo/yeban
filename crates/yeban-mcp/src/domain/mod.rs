@@ -62,6 +62,8 @@ pub mod diagnostics;
 pub mod embed_samples;
 pub mod engine_state;
 pub mod error;
+pub mod export_als;
+pub mod export_logic;
 pub mod export_midi;
 pub mod extension_audit;
 pub mod extension_pure;
@@ -1715,6 +1717,16 @@ pub enum Plan {
         /// 已经录完并编码好的产物（`apply` 只落盘）。
         artifact: Box<record_wav::RecordArtifact>,
     },
+    /// `yeban_export_logic`：把活跃工程写成 `.logicx` bundle（映射在 `plan` 里完成）。
+    ExportLogic {
+        /// 已经生成好的 bundle 文件（`apply` 逐文件原子落盘）。
+        artifact: Box<export_logic::LogicArtifact>,
+    },
+    /// `yeban_export_als`：把活跃工程写成 `.als` 文件（映射与 Gzip 在 `plan` 里完成）。
+    ExportAls {
+        /// 已经编码好的 `.als` 字节（`apply` 原子落盘）。
+        artifact: Box<export_als::AlsArtifact>,
+    },
     /// `yeban_midi_input_probe`（**只读**）：物理 MIDI 输入端口的一段事件窗口。
     ///
     /// ⚠ 与 `ExportMidi` 一样**不改工程、不落盘**：`plan` 里已经收完那段窗口，
@@ -1879,6 +1891,8 @@ impl Plan {
             Self::AraUnbind { .. } => "ara_unbind",
             Self::ExportStems { .. } => "export_stems",
             Self::RecordWav { .. } => "record_wav",
+            Self::ExportLogic { .. } => "export_logic",
+            Self::ExportAls { .. } => "export_als",
             Self::MidiInputProbe { .. } => "midi_input_probe",
             Self::SvsSubmit { .. } => "svs_submit",
             Self::SvsJob { .. } => "svs_job",
@@ -1950,6 +1964,8 @@ impl Plan {
             | Self::AraUnbind { .. }
             | Self::ExportStems { .. }
             | Self::RecordWav { .. }
+            | Self::ExportLogic { .. }
+            | Self::ExportAls { .. }
             // 物理 MIDI 探针只读硬件端口，⛔ 不碰工程文档、⛔ 不落盘。
             | Self::MidiInputProbe { .. }
             // SVS 提交 / 状态 / 回执不产生提交；落轨那条走上面的 `SvsAudio` 臂。
@@ -2050,6 +2066,8 @@ impl Plan {
             | Self::AraUnbind { .. }
             | Self::ExportStems { .. }
             | Self::RecordWav { .. }
+            | Self::ExportLogic { .. }
+            | Self::ExportAls { .. }
             // 物理 MIDI 探针只读硬件端口（连工程都不要求活跃）。
             | Self::MidiInputProbe { .. }
             // 场景启动只往宿主队列里放一条请求：工程文档一个字节都不改
@@ -2240,6 +2258,8 @@ impl Plan {
             | Self::AraUnbind { .. }
             | Self::ExportStems { .. }
             | Self::RecordWav { .. }
+            | Self::ExportLogic { .. }
+            | Self::ExportAls { .. }
             // 探针不改工程内容（连工程都不要求活跃）。
             | Self::MidiInputProbe { .. }
             // 场景启动不改工程文档 ⇒ `dryRun` 的“工程差异”是 `None`。
@@ -2554,6 +2574,23 @@ impl Plan {
             Self::RecordWav { artifact } => {
                 // 录制与编码同样在 `plan`（只读）里完成: 帧数 / 丢弃 / 字节数 / SHA-256
                 // 都是实测值。落盘只发生在 `apply`。
+                if let Value::Object(details) = artifact.preview() {
+                    for (key, value) in details {
+                        preview.insert(key, value);
+                    }
+                }
+            }
+            Self::ExportLogic { artifact } => {
+                // bundle 的全部字节在 `plan`（只读）里生成；预览里的 fileCount /
+                // bytesTotal / losses 都是实测值，一个文件都不写。
+                if let Value::Object(details) = artifact.preview() {
+                    for (key, value) in details {
+                        preview.insert(key, value);
+                    }
+                }
+            }
+            Self::ExportAls { artifact } => {
+                // `.als` 字节与损失表同样在 `plan` 里生成；`dryRun` 一个字节都不写。
                 if let Value::Object(details) = artifact.preview() {
                     for (key, value) in details {
                         preview.insert(key, value);
@@ -3299,6 +3336,8 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_render_sfz_wav" => plan_render_sfz_wav(domain, call),
         "yeban_record_wav" => plan_record_wav(domain, call),
         "yeban_export_stems" => plan_export_stems(domain, call),
+        "yeban_export_logic" => export_logic::plan(domain, call),
+        "yeban_export_als" => export_als::plan(domain, call),
         "yeban_midi_input_probe" => plan_midi_input_probe(call),
         "synthesize_singing" => svs::plan_synthesize(domain, call),
         "svs_job" => svs::plan_svs_job(domain, call),
@@ -8522,6 +8561,8 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::AraRender { .. }
         | Plan::ExportStems { .. }
         | Plan::RecordWav { .. }
+        | Plan::ExportLogic { .. }
+        | Plan::ExportAls { .. }
         | Plan::MidiInputProbe { .. }
         | Plan::SvsSubmit { .. }
         | Plan::SvsJob { .. }
@@ -8740,6 +8781,8 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::AraUnbind { session_id } => apply_ara_unbind(domain, &session_id),
         Plan::ExportStems { batch } => stems::write(&batch).map(ToolResponse::success),
         Plan::RecordWav { artifact } => apply_record_wav(&artifact),
+        Plan::ExportLogic { artifact } => export_logic::apply(&artifact),
+        Plan::ExportAls { artifact } => export_als::apply(&artifact),
     }
 }
 
@@ -11410,6 +11453,30 @@ mod tests {
             ),
             // 审计 `N13`：会话乐器清单（只读枚举；空 registry 也是合法成功）。
             ("yeban_list_instruments", serde_json::json!({})),
+            // T-FIX-1145：Logic/ALS 导出 —— 两条都只证明"有规划臂、绝不 -32005"。
+            // 落点故意指向**当前可执行文件本身**（一个普通文件 / 把它当父级）⇒
+            // 规划阶段在生成任何字节之前就响亮拒绝；正向通路在
+            // `tests/export_logic_als.rs`，由 feature 构建跑。
+            (
+                "yeban_export_logic",
+                serde_json::json!({
+                    "path": std::env::current_exe()
+                        .expect("当前可执行文件路径")
+                        .join("out.logicx")
+                        .display()
+                        .to_string(),
+                }),
+            ),
+            (
+                "yeban_export_als",
+                serde_json::json!({
+                    "path": std::env::current_exe()
+                        .expect("当前可执行文件路径")
+                        .join("out.als")
+                        .display()
+                        .to_string(),
+                }),
+            ),
             // ADR-0069：插件扫描（只读枚举；空目录 / 无插件也是合法成功）。
             ("yeban_scan_plugins", serde_json::json!({})),
             // ADR-0069：插件装载（验证加载测试桩后经提案路径挂设备；提案成功）。
@@ -11651,6 +11718,27 @@ mod tests {
                     assert!(
                         rendered.contains("notADirectory"),
                         "是文件必须带 `data.notADirectory`: {rendered}"
+                    );
+                }
+                "yeban_export_logic" => {
+                    // `path` 的父级是当前可执行文件（不是目录）⇒ 规划阶段响亮拒绝，
+                    // 一个字节都不写（feature 未编译也不影响这条前置校验）。
+                    let fault = outcome.expect_err("父级是文件必须拒绝");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+                    let rendered = format!("{fault:?}");
+                    assert!(
+                        rendered.contains("parentNotADirectory"),
+                        "父级是文件必须带 `data.parentNotADirectory`: {rendered}"
+                    );
+                }
+                "yeban_export_als" => {
+                    // 父级是当前可执行文件（不是目录）⇒ 规划阶段响亮拒绝。
+                    let fault = outcome.expect_err("父级是文件必须拒绝");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+                    let rendered = format!("{fault:?}");
+                    assert!(
+                        rendered.contains("parentNotADirectory"),
+                        "父级是文件必须带 `data.parentNotADirectory`: {rendered}"
                     );
                 }
                 "synthesize_singing" | "svs_job" => {

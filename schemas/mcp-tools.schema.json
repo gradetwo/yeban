@@ -79,7 +79,9 @@
             "yeban_move_track",
             "compare_song_snapshots",
             "yeban_auto_align_tracks",
-            "yeban_generate_drum_pattern"
+            "yeban_generate_drum_pattern",
+            "yeban_export_logic",
+            "yeban_export_als"
           ]
         },
         "arguments": {
@@ -972,6 +974,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_export_logic"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_logic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_export_als"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_als"
+              }
+            }
+          }
         }
       ]
     },
@@ -1432,10 +1472,18 @@
                 },
                 "curve": {
                   "type": "string",
-                  "enum": ["Linear", "Exponential", "Logarithmic", "SCurve"]
+                  "enum": [
+                    "Linear",
+                    "Exponential",
+                    "Logarithmic",
+                    "SCurve"
+                  ]
                 }
               },
-              "required": ["tick", "value"]
+              "required": [
+                "tick",
+                "value"
+              ]
             },
             "pointId": {
               "type": "string",
@@ -2676,6 +2724,50 @@
           },
           "required": [
             "style"
+          ]
+        },
+        "yeban_export_logic": {
+          "title": "yeban_export_logic",
+          "type": "object",
+          "description": "把活跃工程写成一个 Logic Pro .logicx bundle（目录）。映射/编码复用 yeban-render::logic 的共享实现（与 GUI --export-logic 同一份 ProjectData/bplist），本工具只做参数校验、.logicx 后缀补齐、逐文件原子落盘与回执。响应 data 含 directory / files[]（path+bytes）/ fileCount / bytesTotal / mappedRegions / mappedNotes / losses[]（entity+reason）/ alternative / variant / durabilityWarnings[]。path 缺 .logicx 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ INVALID_PARAMETER_RANGE，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 completedFiles/failedFile。⚠ 本构建必须启用 experimental-logic-export，否则响亮回 RENDER_FAILED + featureNotCompiled；dryRun 给全部实测字节数与损失表但不落盘。",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path"
+          ]
+        },
+        "yeban_export_als": {
+          "title": "yeban_export_als",
+          "type": "object",
+          "description": "把活跃工程写成一个 Ableton Live .als 文件（Gzip 压缩 XML）。映射/封装复用 yeban-render::als 的共享实现（与 GUI --export-als 同一份），本工具只做参数校验、落点护栏、原子落盘与回执。响应 data 含 path / bytes / tempName / durabilityWarning（无警告为 null）/ mappedTracks / mappedClips / mappedNotes / losses[]（entity+reason+bouncedToAudio）。path 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。⚠ 本构建必须启用 experimental-als-export，否则响亮回 RENDER_FAILED + featureNotCompiled；dryRun 给全部实测字节数与损失表但不落盘。",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path"
           ]
         }
       }
