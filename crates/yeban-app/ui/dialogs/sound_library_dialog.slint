@@ -64,6 +64,9 @@ export component SoundLibraryDialog inherits Rectangle {
     in-out property <string> doctor-confirm-id: "";
     // ---- 正在体检的那一件（宿主写：库 id，空 = 没有体检在跑；该行出「取消检查」钮）----
     in property <string> doctor-checking-id: "";
+    // ---- T-FIX-1044：取消请求已接收的等待态（宿主只在首次取消置位）----
+    // 置位后该行按钮改文案「正在取消…」并关闭所有入口 ⇒ 重复点击无副作用。
+    in property <bool> doctor-cancelling: false;
     // ---- 搜索原文（本文件自有；过滤由宿主按这份原文重播平行数组）-------------
     in-out property <string> search-text: "";
 
@@ -563,8 +566,13 @@ export component SoundLibraryDialog inherits Rectangle {
                         border-color: row-doctor-cancel-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
                         accessible-role: button;
                         accessible-id: "sound-library-doctor-cancel-button";
-                        accessible-label: @tr("取消检查");
-                        accessible-action-default => { if (root.focused-row-slot == 100 + i * 10 + 6) { root.focus-first-control(); } root.doctor-cancel(root.installed-ids[i]); }
+                        accessible-label: root.doctor-cancelling ? @tr("正在取消…") : @tr("取消检查");
+                        accessible-enabled: !root.doctor-cancelling;
+                        accessible-action-default => {
+                            if (root.doctor-cancelling) { return; }
+                            if (root.focused-row-slot == 100 + i * 10 + 6) { root.focus-first-control(); }
+                            root.doctor-cancel(root.installed-ids[i]);
+                        }
 
                         row-doctor-cancel-focus := FocusScope {
                             x: 0;
@@ -576,7 +584,9 @@ export component SoundLibraryDialog inherits Rectangle {
                             focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 6) { root.focused-row-slot = -1; } }
                             key-pressed(event) => {
                                 if (event.text == Key.Return || event.text == Key.Space) {
-                                    root.doctor-cancel(root.installed-ids[i]);
+                                    if (!root.doctor-cancelling) {
+                                        root.doctor-cancel(root.installed-ids[i]);
+                                    }
                                     accept
                                 } else {
                                     reject
@@ -589,14 +599,15 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 0;
                             width: parent.width;
                             height: parent.height;
-                            text: @tr("取消检查");
-                            color: Tokens.ink-1;
+                            text: root.doctor-cancelling ? @tr("正在取消…") : @tr("取消检查");
+                            color: root.doctor-cancelling ? Tokens.ink-2 : Tokens.ink-1;
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;
                             overflow: elide;
                         }
 
                         TouchArea {
+                            enabled: !root.doctor-cancelling;
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;

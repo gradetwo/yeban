@@ -17148,10 +17148,9 @@ impl SoundLibraryAsyncState {
     fn request_doctor_cancel(&self) -> bool {
         let slot = self.lock();
         match &slot.doctor_cancel {
-            Some(flag) => {
-                flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                true
-            }
+            // T-FIX-1044：`swap` 保证只有**第一次**取消返回 true —— 重复点击
+            // 一眼被吞掉，不再重写状态行（重复无副作用）。
+            Some(flag) => !flag.swap(true, std::sync::atomic::Ordering::SeqCst),
             None => false,
         }
     }
@@ -21076,6 +21075,7 @@ fn wire_sound_library_dialog_inner(
             // T-FIX-628：正在检查的行 id 进界面（该行出「取消检查」钮）；
             // 取消标志与进度回调随工作线程走。
             ui.set_sound_doctor_checking_id(library_id.clone());
+            ui.set_sound_doctor_cancelling(false);
             let worker_state = state.clone();
             let worker_weak = weak.clone();
             let cancel_flag = state.doctor_cancel_flag();
@@ -21161,6 +21161,9 @@ fn wire_sound_library_dialog_inner(
                     .into(),
             );
             ui.set_sound_library_status_is_error(false);
+            // T-FIX-1044：等待态置位 —— 按钮改「正在取消…」并关闭入口；
+            // 只有首次取消走到这里（`request_doctor_cancel` 用 swap 去重）。
+            ui.set_sound_doctor_cancelling(true);
         });
     }
 
@@ -21316,6 +21319,8 @@ fn wire_sound_library_dialog_inner(
                 // 窗口，新体检若已把 id 写成另一件，绝不能把它清掉。
                 if ui.get_sound_doctor_checking_id().as_str() == library_id.as_str() {
                     ui.set_sound_doctor_checking_id("".into());
+                    // T-FIX-1044：这次体检（无论取消/完成）收尾，等待态复位。
+                    ui.set_sound_doctor_cancelling(false);
                 }
                 match outcome {
                     Ok(text) => {

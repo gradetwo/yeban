@@ -731,6 +731,8 @@ export component MainWindow inherits Window {
     in-out property <[bool]> sound-installed-doctor-needed: [];
     // 正在体检的那一件（T-FIX-628：宿主写，空 = 没有体检在跑；该行出「取消检查」钮）。
     in-out property <string> sound-doctor-checking-id: "";
+    // T-FIX-1044：取消请求已被接收的等待态（宿主只在**第一次**取消时置位）。
+    in-out property <bool> sound-doctor-cancelling: false;
     in-out property <int> sound-catalog-state: 0;
     in-out property <[string]> sound-pack-ids: [];
     in-out property <[string]> sound-pack-names: [];
@@ -3506,6 +3508,7 @@ export component MainWindow inherits Window {
             installed-deletable: root.sound-installed-deletable;
             installed-doctor-needed: root.sound-installed-doctor-needed;
             doctor-checking-id: root.sound-doctor-checking-id;
+            doctor-cancelling: root.sound-doctor-cancelling;
             catalog-state: root.sound-catalog-state;
             pack-ids: root.sound-pack-ids;
             pack-names: root.sound-pack-names;
