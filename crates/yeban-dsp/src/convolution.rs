@@ -55,9 +55,10 @@
 //!
 //! ## 6. 输入取值域
 //!
-//! 本器件是**线性**系统：非有限输入（`NaN`/`±inf`）会产生非有限输出，并经频域延迟线
-//! 污染后续若干个块。逐样本净化不在本器件的职责内（`delay`/`comb`/`reverb` 同样不做），
-//! 净化由调用方在进入器件之前完成。
+//! 本器件是**线性**系统，但 T-FIX-1006 起**入口逐样本消毒**：`process` 把每个输入
+//! 样本过 [`crate::math::finite_or_zero`]（`NaN`/`±inf` → `0.0`）后才写进 FFT 工作区。
+//! 修前非有限输入会污染频域延迟线、OLA 尾与后续 `partitions` 个块的输出；现在单个
+//! 非有限样本等价于该位置为 `0.0`，后续有限块输出保持有限。有限输入逐位恒等。
 //!
 //! ⚠ 这条只管**运行期的输入样本**。**配置期交进来的 IR 是另一回事**：它是一份静态
 //! 数据，校验在这里既便宜（每个分区扫 129×2 项）又是唯一的拦截点。实测（本机 aarch64，
@@ -412,7 +413,11 @@ impl Convolution {
         // 输入补零到 CONV_FFT_FRAMES，正向变换，写进频域延迟线。
         self.work_re.fill(0.0);
         self.work_im.fill(0.0);
-        self.work_re[..n].copy_from_slice(&block[..n]);
+        // T-FIX-1006：入口逐样本消毒。非有限输入若直接进 FFT，会让整个分区谱变成
+        // NaN，污染频域延迟线、OLA 尾及后续 partitions 个块的输出。有限输入逐位恒等。
+        for (dst, src) in self.work_re[..n].iter_mut().zip(block[..n].iter()) {
+            *dst = crate::math::finite_or_zero(*src);
+        }
         fft_radix2(
             &mut self.work_re,
             &mut self.work_im,

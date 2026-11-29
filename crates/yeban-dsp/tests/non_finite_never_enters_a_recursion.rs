@@ -17,10 +17,12 @@
 //!
 //! # 覆盖范围与**诚实边界**
 //!
-//! 覆盖（本轮补齐守卫的 8 个类型，全部走**公共 API**）：
+//! 覆盖（全部走**公共 API**）：
 //! `reverb::Reverb`、`delay::Delay`、`comb::CombFilter`、`filter::LadderFilter`、
 //! `shaping::BitCrusher`、`shaping::ShapingEq`、`shaping::TransientShaper`、
-//! `noise::NoiseGen`。
+//! `noise::NoiseGen`；T-FIX-1006 起另含三条卷积路径：
+//! `convolution::Convolution`、`convolution_reverb::ConvolutionReverb`（预延迟环）、
+//! `convolution_stereo::TrueStereoConvolution`。
 //!
 //! 不在射程内（**不是**遗漏，各有理由）：
 //!
@@ -29,9 +31,9 @@
 //!    保留 `±∞`；`sanitize_sample` 把幅度也钳到 `±16`；`finite_or_zero` 归零
 //!    `NaN` 与 `±∞`）。本文件只断言它们的 `NaN` 分支与"归零对照"逐位相同 ——
 //!    `±∞` 那两档是它们**故意的**口径（见各自的模块文档），不重定义。
-//! 2. `convolution` / `convolution_stereo` / `convolution_reverb` **明确**把逐样本
-//!    净化写成调用方的职责，且它们的频域延迟线**没有递归**：`NaN` 写进去会在
-//!    `partitions` 个块之内被冲掉。因此不在这里。
+//! 2. 卷积三路径旧版把逐样本净化写成调用方职责（T-FIX-1006 已订正并在入口消毒）。
+//!    它们的频域延迟线虽无反馈环，但 `NaN` 会在 `partitions` 个块乃至预延迟环内
+//!    持续污染输出 —— 见本文件末尾三条 `convolution_*` 判据与其红对照证据。
 //! 3. `oversampler2x` 的尾部是 FIR 历史，同样无递归、会自愈。
 //! 4. `meter` / `loudness` 是**读取器**，不是信号路径；`meter` 自己已有
 //!    `sanitize_sample`。
@@ -46,6 +48,9 @@
 use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams};
 use yeban_dsp::comb::CombFilter;
 use yeban_dsp::compressor::{Compressor, CompressorParams};
+use yeban_dsp::convolution::{CONV_BLOCK_FRAMES, Convolution};
+use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
+use yeban_dsp::convolution_stereo::TrueStereoConvolution;
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::filter::LadderFilter;
 use yeban_dsp::limiter::Limiter;
@@ -483,4 +488,114 @@ fn the_three_pre_existing_devices_agree_on_the_nan_control_run() {
         observed.extend_from_slice(&tail_l);
         observed
     });
+}
+
+// ============================================================================
+// T-FIX-1006：卷积三路径的输入非有限消毒（红对照先写，修前必红）。
+//
+// 旧模块头说"卷积无递归、NaN 会在 partitions 块内被冲掉"⇒ 不在这里。
+// T-FIX-1006 订正：即使无反馈环，频域延迟线 / OLA 尾 / 预延迟环仍会在
+// 若干个块内持续吐出 NaN，污染后续有限输入的输出；入口逐样本消毒是正解。
+// ============================================================================
+
+/// 一条短而确定的 IR（所有卷积夹具共用；有限、通过取值校验）。
+fn conv_ir() -> Vec<f32> {
+    excite(CONV_BLOCK_FRAMES * 2, 0.25, 7)
+}
+
+/// `Convolution`：把坏样本放在第 0 帧，再喂若干干净块冲历史/OLA 尾。
+fn run_convolution(hostile: f32) -> Vec<f32> {
+    let mut conv = Convolution::new();
+    assert!(conv.set_impulse_response(&conv_ir()) > 0, "IR 必须被接受");
+    let mut block = excite(CONV_BLOCK_FRAMES, 0.1, 3);
+    block[0] = hostile;
+    conv.process(&mut block);
+    let mut out = block;
+    for q in 4..8 {
+        let mut clean = excite(CONV_BLOCK_FRAMES, 0.1, q);
+        conv.process(&mut clean);
+        out.extend_from_slice(&clean);
+    }
+    out
+}
+
+/// `ConvolutionReverb`：预延迟开到 20ms，坏样本进预延迟环 + 四通路卷积。
+fn run_convolution_reverb(hostile: f32) -> Vec<f32> {
+    let mut device = ConvolutionReverb::new();
+    device.set_sample_rate(SR);
+    device.set_params(ConvolutionReverbParams {
+        pre_delay_s: 0.02,
+        dry: 1.0,
+        wet: 1.0,
+        ir_gain_db: 0.0,
+    });
+    assert!(
+        device.set_mono_impulse_response(&conv_ir()) > 0,
+        "IR 必须被接受"
+    );
+    let mut block = vec![0.0f32; 2 * CONV_BLOCK_FRAMES];
+    for i in 0..CONV_BLOCK_FRAMES {
+        let clean = excite(CONV_BLOCK_FRAMES, 0.1, 3)[i];
+        block[2 * i] = clean;
+        block[2 * i + 1] = clean;
+    }
+    block[0] = hostile;
+    device.process(&mut block);
+    let mut out = block;
+    for q in 4..8 {
+        let mut clean = vec![0.0f32; 2 * CONV_BLOCK_FRAMES];
+        let src = excite(CONV_BLOCK_FRAMES, 0.1, q);
+        for i in 0..CONV_BLOCK_FRAMES {
+            clean[2 * i] = src[i];
+            clean[2 * i + 1] = src[i];
+        }
+        device.process(&mut clean);
+        out.extend_from_slice(&clean);
+    }
+    out
+}
+
+/// `TrueStereoConvolution`：坏样本进 L 输入，走 2×2 四条核。
+fn run_true_stereo_convolution(hostile: f32) -> Vec<f32> {
+    let mut conv = TrueStereoConvolution::new();
+    let ir = conv_ir();
+    assert!(
+        conv.set_impulse_response(&ir, &ir, &ir, &ir) > 0,
+        "IR 必须被接受"
+    );
+    let src = excite(CONV_BLOCK_FRAMES, 0.1, 3);
+    let mut block = vec![0.0f32; 2 * CONV_BLOCK_FRAMES];
+    for i in 0..CONV_BLOCK_FRAMES {
+        block[2 * i] = src[i];
+        block[2 * i + 1] = src[i];
+    }
+    block[0] = hostile;
+    conv.process(&mut block);
+    let mut out = block;
+    for q in 4..8 {
+        let mut clean = vec![0.0f32; 2 * CONV_BLOCK_FRAMES];
+        let src = excite(CONV_BLOCK_FRAMES, 0.1, q);
+        for i in 0..CONV_BLOCK_FRAMES {
+            clean[2 * i] = src[i];
+            clean[2 * i + 1] = src[i];
+        }
+        conv.process(&mut clean);
+        out.extend_from_slice(&clean);
+    }
+    out
+}
+
+#[test]
+fn convolution_never_lets_a_non_finite_sample_into_the_frequency_delay_line() {
+    assert_never_leaks("Convolution", run_convolution);
+}
+
+#[test]
+fn convolution_reverb_never_lets_a_non_finite_sample_into_the_pre_delay_ring() {
+    assert_never_leaks("ConvolutionReverb", run_convolution_reverb);
+}
+
+#[test]
+fn true_stereo_convolution_never_lets_a_non_finite_sample_into_its_kernels() {
+    assert_never_leaks("TrueStereoConvolution", run_true_stereo_convolution);
 }

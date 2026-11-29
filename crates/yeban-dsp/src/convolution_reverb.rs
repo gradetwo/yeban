@@ -133,8 +133,9 @@
 //! [`ConvolutionReverb::set_params`] 对四个参数逐个做"非有限值回落 + 钳制"
 //! （与 [`crate::reverb`] 同款纪律）。IR 增益经 [`crate::math::db_to_gain`] 折算，
 //! 该函数的实参被钳到 `≥ -60 dB`，因此增益恒为正常数、不会是 `0` 或非有限值。
-//! 非有限**输入样本**仍会产生非有限输出（卷积核的既有口径：逐样本净化是调用方的
-//! 职责，见 [`crate::convolution`] 的输入取值域一节），本模块不额外承诺。
+//! 非有限**输入样本**在 `process` 入口逐样本过 [`crate::math::finite_or_zero`]
+//! （T-FIX-1006）：`NaN`/`±inf` → `0.0`，预延迟环与四通路卷积都只拿到有限值，
+//! 后续有限块输出保持有限；有限输入逐位恒等。
 //!
 //! **IR 走的是相反的一条**：它在配置期被**校验**。非有限样本（`NaN`/`±inf`）或
 //! 频谱溢出的 IR 会被拒绝，整台回到未配置的直通（`is_configured()` 为假）——
@@ -456,6 +457,11 @@ impl ConvolutionReverb {
 
     /// 处理一个**至多** [`CONV_BLOCK_FRAMES`] 帧的子块（`chunk.len() == 2 · frames`）。
     fn process_chunk(&mut self, chunk: &mut [f32], frames: usize) {
+        // T-FIX-1006：入口逐样本消毒。下面的预延迟环、四通路卷积与干路混音都读
+        // `chunk`，一处消毒覆盖全部三条去路；有限输入逐位恒等。
+        for sample in chunk.iter_mut() {
+            *sample = crate::math::finite_or_zero(*sample);
+        }
         let wet = self.params.wet;
         let dry = self.params.dry;
         let gain = self.ir_gain;

@@ -232,7 +232,8 @@ impl TrueStereoConvolution {
         // 会让先跑的通路覆盖掉后跑的还要读的输入。
         for (channel, scratch) in self.in_scratch.iter_mut().enumerate() {
             for i in 0..frames {
-                scratch[i] = block[2 * i + channel];
+                // T-FIX-1006：入口逐样本消毒 —— 四条核与频域延迟线都不许吃非有限值。
+                scratch[i] = crate::math::finite_or_zero(block[2 * i + channel]);
             }
         }
 
