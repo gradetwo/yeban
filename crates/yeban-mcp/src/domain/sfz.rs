@@ -3948,6 +3948,69 @@ impl SfzWavArtifact {
                 );
             }
         }
+        // ⭐ T-FIX-1086：排程音符全无声 ⇒ 成功回执仍报 `rendered: true`，但必须显式标记。
+        // 以前只有 `peak: 0.0` + 计数能看出"没声"（`notesScheduled: 1` +
+        // `notesUsingFileSample: 0` 看不出"为什么"：是落在 `*silence` 区域上、还是根本
+        // 没有区域命中），调用方只能去猜。这里只在**真的全静音**时登记（与 `notesEmpty`
+        // 同一条纪律：有音符出声的正常路径一个键都不加，逐字节与加这个补丁之前相同）。
+        //
+        // 条件（与 `6611c454` 的拒绝判据同一组计数，⛔ 不重复算）：
+        // * `notes_scheduled > 0` —— 空排程由 `notesEmpty` 管；
+        // * `notes_in_window > 0` —— 全在窗口外由 `notesEmpty` 的
+        //   `allScheduledNotesOutsideWindow` 管；
+        // * `notes_using_file_sample == 0 && notes_using_sine_fallback == 0` ——
+        //   任一音符用文件样本或正弦回退发声 ⇒ 不是全静音。
+        //
+        // ⚠ 边界（逐条是有意的）：
+        // * 纯 `sample=*silence` 乐器（用户明确要静音）**也会**贴标记：标记陈述的是
+        //   "本次渲染没有声音"这一事实，不是"静音是错的"；`6611c454` 的拒绝
+        //   （要求确有样本失败）仍不触发 —— 两者不冲突；
+        // * 静音轨（`track.mute` / 音量 0）上的文件样本音符仍计 `notesUsingFileSample`
+        //   ⇒ 不贴标记：标记只看**样本来源**，不看轨增益（静音轨的静音是用户的显式
+        //   动作，工程里可见，不由本工具再断言）；
+        // * `preview()`（dryRun）⛔ 不跟进 —— 与 `notesEmpty` 同一条口径：预览是另一份
+        //   形状，只报"会写什么"，诊断只在真调用的回执里。
+        // * `reason` 只有两值：`fault_vocabulary` 的扫描器只认两分支 `if/else`
+        //   字面量绑定 ⇒ 三值会掉进动态盲区登记表；第三种情形（全无命中 / 混合）
+        //   由 `hint` 的三段文案区分，`notesUsingBuiltinSilence` / `notesUnmatched`
+        //   两个计数也在同一对象里。
+        if self.notes_scheduled > 0
+            && self.notes_in_window > 0
+            && self.notes_using_file_sample == 0
+            && self.notes_using_sine_fallback == 0
+        {
+            let all_builtin_silence = self.notes_using_builtin_silence == self.notes_scheduled;
+            let silent_reason = if all_builtin_silence {
+                "allNotesBuiltinSilence"
+            } else {
+                "allNotesSilent"
+            };
+            let hint = if all_builtin_silence {
+                "全部排程音符都落在 sample=*silence 区域上：输出是合法的全静音 WAV（peak 0.0）。\
+                 要出声请改用带文件样本的区域，或把音符移到有样本的音高上。"
+            } else if self.notes_unmatched == self.notes_scheduled {
+                "全部排程音符都没有区域命中：这份 SFZ 不覆盖这些音高，输出是合法的全静音 \
+                 WAV（peak 0.0）。要出声请补区域，或把音符移到已有区域的音高上。"
+            } else {
+                "排程音符全部无声（部分落在 sample=*silence 区域上、其余没有区域命中）：\
+                 输出是合法的全静音 WAV（peak 0.0）。要出声请补区域，或把音符移到有文件样本的音高上。"
+            };
+            if let Some(obj) = data.as_object_mut() {
+                obj.insert(
+                    "silentRender".to_string(),
+                    serde_json::json!({
+                        "reason": silent_reason,
+                        "notesScheduled": self.notes_scheduled,
+                        "notesInWindow": self.notes_in_window,
+                        "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
+                        "notesUnmatched": self.notes_unmatched,
+                        "notesSilenced": self.notes_silenced,
+                        "noteFilter": self.request.note,
+                        "hint": hint,
+                    }),
+                );
+            }
+        }
         data
     }
 }
