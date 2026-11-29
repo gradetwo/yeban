@@ -2694,3 +2694,9 @@ msgstr "백그라운드 ARA 바인드 취소"
 
 msgid "轨道 {} 推子 (dB)"
 msgstr "트랙 {} 페이더 (dB)"
+
+msgid "为当前聚焦轨道插入参量均衡器 EQ"
+msgstr "포커스된 트랙에 파라메트릭 EQ 삽입"
+
+msgid "为当前聚焦轨道插入空间混响 Reverb"
+msgstr "포커스된 트랙에 공간 리버브 삽입"

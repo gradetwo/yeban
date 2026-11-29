@@ -2694,3 +2694,9 @@ msgstr "Cancelar vínculo ARA em segundo plano"
 
 msgid "轨道 {} 推子 (dB)"
 msgstr "Fader da faixa {} (dB)"
+
+msgid "为当前聚焦轨道插入参量均衡器 EQ"
+msgstr "Inserir um equalizador paramétrico na faixa focada"
+
+msgid "为当前聚焦轨道插入空间混响 Reverb"
+msgstr "Inserir uma reverberação espacial na faixa focada"
