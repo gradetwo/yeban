@@ -90,7 +90,17 @@ pub fn install_testing_backend() {
 ///
 /// 当本进程已经装过后端时 panic（上游行为）。
 pub fn install_testing_backend_with_event_loop() {
-    i_slint_backend_testing::init_integration_test_with_mock_time();
+    // libtest 线程池会复用线程：同一线程第二次 init 会因平台已装而 panic。
+    // 每线程只装一次；已装过即视为就绪（事件循环 proxy 仍在）。
+    thread_local! {
+        static INSTALLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    INSTALLED.with(|installed| {
+        if !installed.get() {
+            i_slint_backend_testing::init_integration_test_with_mock_time();
+            installed.set(true);
+        }
+    });
 }
 
 /// Slint `AccessibleRole` → kebab-case 字面名。
