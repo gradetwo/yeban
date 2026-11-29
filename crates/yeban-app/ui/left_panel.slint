@@ -315,6 +315,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         font-size: 9.5px;
                         color: Tokens.skin-text-dim;
                         vertical-alignment: center;
+                        // T-FIX-1476: long translations elide visibly instead of hard clipping
+                        min-width: 0;
+                        horizontal-stretch: 1;
+                        overflow: elide;
                     }
                 }
             }
@@ -367,6 +371,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             letter-spacing: 0.6px;
                             color: root.selected-track-color;
                             vertical-alignment: center;
+                            // T-FIX-1476: shrink first, show ellipsis next to the two action buttons
+                            min-width: 0;
+                            horizontal-stretch: 1;
+                            overflow: elide;
                         }
                         HorizontalLayout {
                             spacing: 4px;
@@ -386,6 +394,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         font-weight: 600;
                                         color: Tokens.skin-text-strong;
                                         vertical-alignment: center;
+                                        min-width: 0;
+                                        overflow: elide;
                                     }
                                 }
                                 inst_btn_touch := TouchArea {
@@ -410,6 +420,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         font-weight: 600;
                                         color: root.selected-track-color;
                                         vertical-alignment: center;
+                                        min-width: 0;
+                                        overflow: elide;
                                     }
                                 }
                                 touch_norm := TouchArea {
@@ -606,6 +618,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     color: Tokens.skin-text-body;
                                     font-weight: 600;
                                     vertical-alignment: center;
+                                    min-width: 0;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
                                 }
                                 Text {
                                     text: "PRE-FADER";
@@ -633,6 +648,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         font-size: 9.5px;
                                         color: Tokens.skin-text-body;
                                         vertical-alignment: center;
+                                        min-width: 0;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
                                     }
                                 }
                                 empty_ins_touch := TouchArea {
@@ -1022,6 +1040,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     color: Tokens.skin-text-body;
                                     font-weight: 600;
                                     vertical-alignment: center;
+                                    min-width: 0;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
                                 }
                             }
 
@@ -1382,6 +1403,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         font-weight: 600;
                         color: Tokens.skin-text-dim;
                         vertical-alignment: center;
+                        min-width: 0;
+                        overflow: elide;
                     }
                     Rectangle {
                         horizontal-stretch: 1;
@@ -1395,6 +1418,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             font-size: 10.5px;
                             color: Tokens.skin-text-dim;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
                         browser_search_input := ImeAwareTextInput {
                             width: parent.width;
@@ -1441,6 +1465,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 height: 22px;
 
                 Rectangle {
+                    // T-FIX-1476: pill may shrink; text elides, entry stays
+                    min-width: 0;
                     background: root.active-tag == "all" ? Theme.accent : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -1450,6 +1476,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         padding-right: 8px;
                         Text {
                             text: @tr("全部");
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-ui;
                             font-size: 9.5px;
                             font-weight: 600;
@@ -1465,6 +1493,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
+                    // T-FIX-1476: pill may shrink; text elides, entry stays
+                    min-width: 0;
                     background: root.active-tag == "instrument" ? Theme.track-synth : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -1474,6 +1504,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         padding-right: 8px;
                         Text {
                             text: @tr("音色");
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-mono;
                             font-size: 9.5px;
                             font-weight: 400;
@@ -1489,6 +1521,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
+                    // T-FIX-1476: pill may shrink; text elides, entry stays
+                    min-width: 0;
                     background: root.active-tag == "effect" ? Theme.status-ok : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -1498,6 +1532,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         padding-right: 8px;
                         Text {
                             text: @tr("效果");
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-mono;
                             font-size: 9.5px;
                             font-weight: 400;
@@ -1513,6 +1549,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
+                    // T-FIX-1476: pill may shrink; text elides, entry stays
+                    min-width: 0;
                     background: root.active-tag == "sample" ? Theme.track-drum : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -1522,6 +1560,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         padding-right: 8px;
                         Text {
                             text: @tr("采样");
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-mono;
                             font-size: 9.5px;
                             font-weight: 400;
