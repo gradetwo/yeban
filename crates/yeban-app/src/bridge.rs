@@ -1336,7 +1336,13 @@ pub const DEFAULT_TRACK_HEIGHT_PX: u32 = 56;
 ///   那条风险由**泳道数**决定，任何行高下界都消不掉它，这里只是不让下界自己制造它）。
 ///
 /// 11 是纯算术地板（`stride − 10 > 0`），16 取在其上并留出 6px 的剪辑矩形余量。
-pub const MIN_TRACK_HEIGHT_PX: u32 = 16;
+///
+/// T-FIX-980：下界从 16 抬到 **44**——轨道头第二行（M/S/R、类型徽标、增益读数）
+/// 位于 `y=26px`、`height=18px`，底沿 44px；16/28px 行高会让第二行溢出到片段区、
+/// 与轨道名叠压不可读（真人模拟 V− 到底 44% 的证据）。44 同时满足算术地板
+/// （`stride − 10 = 34 > 0`、自动化带 `44 − 4 = 40`，12 泳道仍 ≥ 1px）并实现验收
+/// 的「可读下限 ≥ 40px」路径；`zoom_v_percent(0.0)=40%` 时 `56×40/100=22` 被夹到 44。
+pub const MIN_TRACK_HEIGHT_PX: u32 = 44;
 
 /// 有效行高的**上界**（整数逻辑像素）。
 ///
@@ -11033,14 +11039,33 @@ mod tests {
             effective_track_height_px(DEFAULT_TRACK_HEIGHT_PX, 0),
             MIN_TRACK_HEIGHT_PX
         );
-        // **整数除法（floor）**，不是四舍五入：56 × 35 = 1960 → 1960 / 100 = **19**
-        //（19.6 四舍五入是 20 ⇒ 用 `round` 的实现会在这里变红）。
-        assert_eq!(effective_track_height_px(56, 35), 19);
-        assert_eq!(effective_track_height_px(56, 33), 18);
+        // **整数除法（floor）**，不是四舍五入：56 × 150 = 8400 → 84 未触下界，仍逐位可见。
+        //（T-FIX-980 起下界抬到 44：56×35=19、56×33=18、120×25=30 均低于 44，
+        //  被夹到 44；用 `round` 的实现仍会在 150% 那一行之外被夹紧口径钉死。）
         assert_eq!(effective_track_height_px(56, 150), 84);
-        assert_eq!(effective_track_height_px(120, 25), 30);
-        // 14 = 56 × 25% 会**低于**下界 ⇒ 被夹到 16（下界管着"缩到最小"）。
+        assert_eq!(effective_track_height_px(56, 35), MIN_TRACK_HEIGHT_PX);
+        assert_eq!(effective_track_height_px(56, 33), MIN_TRACK_HEIGHT_PX);
+        assert_eq!(effective_track_height_px(120, 25), MIN_TRACK_HEIGHT_PX);
+        // 56 × 25% = 14 会**低于**下界 ⇒ 被夹到 MIN（下界管着"缩到最小"）。
         assert_eq!(effective_track_height_px(56, 25), MIN_TRACK_HEIGHT_PX);
+
+        // T-FIX-980：轨道头第二行（M/S/R、类型徽标、增益读数）在 `y=26px`、
+        // `height=18px`，底沿 = 44px。有效行高必须 ≥ 44，否则第二行溢出到片段区、
+        // 与轨道名重叠（真人模拟 V− 到底 28px 时文字叠压不可读）。下界因此取 44 ——
+        // 「行高有可读下限」这条验收路径，不靠紧凑布局也不溢出。
+        const TRACK_HEADER_SECOND_ROW_BOTTOM_PX: u32 = 26 + 18;
+        const {
+            assert!(
+                MIN_TRACK_HEIGHT_PX >= TRACK_HEADER_SECOND_ROW_BOTTOM_PX,
+                "MIN_TRACK_HEIGHT_PX 装不下轨道头第二行底沿"
+            );
+        }
+        // 纵向缩放下限 40%（`zoom_v_percent(0.0) = 40`）也必须守住这个可读下限。
+        assert!(
+            effective_track_height_px(DEFAULT_TRACK_HEIGHT_PX, 40)
+                >= TRACK_HEADER_SECOND_ROW_BOTTOM_PX,
+            "40% 下限的有效行高不足以容纳轨道头第二行"
+        );
 
         // 全量扫描：结果恒在 [MIN, MAX]、对两个输入都单调（非严格）。
         let bases = [
