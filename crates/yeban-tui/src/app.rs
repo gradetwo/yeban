@@ -902,6 +902,29 @@ impl App {
         }
     }
 
+    /// T-FIX-1020：收尾当前活跃录音（若有），复用既有 `stop_record` 的落盘/进工程/失败回执。
+    /// 返回此前是否真的在录音，供 `:q!` 等路径决定日志口径。
+    fn finish_active_record(&mut self) -> bool {
+        let Some(session) = self.record.take() else {
+            return false;
+        };
+        self.stop_record(session);
+        true
+    }
+
+    /// T-FIX-1020：危险命令的统一守卫。录音中拒绝继续，工程/会话/dirty 一位不动。
+    /// 返回 `true` 表示已拒绝，调用方必须立刻 `return`。
+    fn guard_recording(&mut self, action: &str) -> bool {
+        if self.record.is_some() {
+            self.log_line(format!(
+                "正在录音：{action} 已被拒绝，先 :record 停录落盘再试（会话与工程未改动）"
+            ));
+            true
+        } else {
+            false
+        }
+    }
+
     fn stop_record(&mut self, mut session: RecordSession) {
         let start_tick = session.start_tick;
         let target = session.target;
@@ -1104,6 +1127,10 @@ impl App {
 
     /// 停止（位置保留）。
     pub fn stop(&mut self) {
+        // T-FIX-1020：停播前先收尾活跃录音（既有 stop_record 的落盘/进工程/失败回执）。
+        if self.finish_active_record() {
+            self.log_line("停播时已自动停录并收尾".to_owned());
+        }
         self.host.stop();
         self.log_line("停止".to_owned());
     }
@@ -2975,6 +3002,9 @@ impl App {
     /// 与 TUI 其它引擎错误同一口径）；成功后采纳新的电平消费端并停住走带
     /// （与打开工程时"加载即停住"同一条纪律）。
     pub fn reload_engine(&mut self) {
+        if self.guard_recording("重载音频引擎") {
+            return;
+        }
         match self.host.reload(&self.project, 1) {
             Ok(rebuild) => {
                 self.collector = Some(rebuild.collector);
@@ -4094,14 +4124,26 @@ impl App {
         let rest = parts.next().map(str::trim).unwrap_or("");
         match verb {
             "q" => {
+                if self.guard_recording("退出") {
+                    return;
+                }
                 if self.dirty {
                     self.log_line("有未保存修改：先 :w 保存，或 :q! 强退".to_owned());
                 } else {
                     self.quit = true;
                 }
             }
-            "q!" => self.quit = true,
+            "q!" => {
+                // T-FIX-1020：强退也必须先把 WAV 收尾落盘（stop_record 的回执点名路径/失败）。
+                if self.finish_active_record() {
+                    self.log_line("已收尾活跃录音后强制退出".to_owned());
+                }
+                self.quit = true;
+            }
             "w" => {
+                if self.guard_recording("保存") {
+                    return;
+                }
                 let result = if rest.is_empty() {
                     self.save()
                 } else {
@@ -4113,6 +4155,9 @@ impl App {
                 }
             }
             "wq" => {
+                if self.guard_recording("保存并退出") {
+                    return;
+                }
                 let result = if rest.is_empty() {
                     self.save()
                 } else {
@@ -4127,6 +4172,9 @@ impl App {
                 }
             }
             "w!" => {
+                if self.guard_recording("强制保存") {
+                    return;
+                }
                 // 强制保存（GUI `ui/force_save` 的等价物）：与 `:w` 同一个落盘路径，
                 // 语义差别只在"强制"这件事被显式说出来（无路径时照样响亮报错）。
                 match self.force_save() {
@@ -4497,6 +4545,9 @@ impl App {
                 }
             }
             "open" | "open!" => {
+                if self.guard_recording("切换工程") {
+                    return;
+                }
                 let force = verb == "open!";
                 if rest.is_empty() {
                     self.log_line("用法：:open <path>".to_owned());
@@ -4512,6 +4563,9 @@ impl App {
                 }
             }
             "demo" | "demo!" => {
+                if self.guard_recording("切换演示工程") {
+                    return;
+                }
                 let force = verb == "demo!";
                 if self.dirty && !force {
                     self.log_line("有未保存修改：先 :w 保存，或 :demo! 强开演示工程".to_owned());
@@ -4525,6 +4579,9 @@ impl App {
                 }
             }
             "sessions" | "sessions!" => {
+                if self.guard_recording("会话列表操作") {
+                    return;
+                }
                 // `:sessions open[!] <n>` 从上次列出的结果里打开；`open! ` 与
                 // `:sessions!` 都表示强开（有未保存修改时也打开）。`open ` /
                 // `open! ` 后不是合法序号时，整个 rest 当作 query 回落查询
@@ -4569,6 +4626,23 @@ impl App {
                 }
             }
             other => self.log_line(format!("未知命令：{other}")),
+        }
+    }
+}
+
+/// T-FIX-1020：Drop 是最后防线 —— 正常命令路径已由 `guard_recording` / `finish_active_record`
+/// 处理；若 App 仍带着活跃录音被替换或销毁，这里也要尝试收尾 WAV 并**在 stderr 留痕**
+/// （此时 `self.log` 随对象销毁，不能作为唯一的可观测面）。失败由 `stop_record` 回执记载，
+/// 不 panic、不静默吞错。
+impl Drop for App {
+    fn drop(&mut self) {
+        if self.record.is_some() {
+            let path = self.record_path.clone();
+            eprintln!(
+                "[yeban-tui] App dropped with an active recording; finalizing WAV: {}",
+                path.display()
+            );
+            self.finish_active_record();
         }
     }
 }
