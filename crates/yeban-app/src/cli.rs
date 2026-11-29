@@ -6305,7 +6305,8 @@ pub fn shortcut_lines() -> Vec<String> {
     lines.push("# 界面直达键（Slint key-pressed，不经过上面的解析表，但同样可用）".to_owned());
     for line in [
         "#   I               显隐左侧通道检查器",
-        "#   H               显隐架构热区透视",
+        "#   H               显隐架构热区透视；钢琴卷帘页签内打开人性化",
+        "#   Q               钢琴卷帘页签内打开量化",
         "#   T               显隐悬浮功能提示",
         "#   D               打开底部设备机架（页签 tooltip [D]）",
         "#   F3              控制台页签：设备堆叠",

@@ -1634,6 +1634,7 @@ export component MainWindow inherits Window {
                     || event.text == "5" || event.text == "b" || event.text == "B"
                     || event.text == "i" || event.text == "I"
                     || event.text == "h" || event.text == "H"
+                    || event.text == "q" || event.text == "Q"
                     || event.text == "t" || event.text == "T"
                     || event.text == "d" || event.text == "D"
                     || event.text == Key.F3 || event.text == Key.F4
@@ -1702,6 +1703,19 @@ export component MainWindow inherits Window {
                 root.show-left-inspector = !root.show-left-inspector;
                 root.zone-toggle("browser");
                 return accept;
+            }
+            // 钢琴卷帘自己的 Q / H 标注：只在下部控制台正显示卷帘页签时生效。
+            // H 在卷帘外仍是架构热区透视开关（下面那条分支保持原语义）。
+            if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt
+                && root.show-lower-dock && Theme.active-dock-tab == "pianoroll") {
+                if (event.text == "q" || event.text == "Q") {
+                    root.open-quantize();
+                    return accept;
+                }
+                if (event.text == "h" || event.text == "H") {
+                    root.open-humanize();
+                    return accept;
+                }
             }
             if (event.text == "h" || event.text == "H") {
                 root.show-hotspots = !root.show-hotspots;
