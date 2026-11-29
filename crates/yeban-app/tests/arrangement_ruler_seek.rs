@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! ⭐ **点编曲标尺 ⇒ 走带光标到那一拍** —— 端到端判据。
 //!
 //! ## 被补上的缺口
@@ -519,7 +520,7 @@ fn the_grid_right_edge_is_the_line_count_times_one_bar() {
 /// 声明、把 `26px` 改回 `24px`，本判据即红。⚠ 这是静态接线判据，不冒充真窗口
 /// 点击证据；真窗口证据由任务回执按 blocked-build 如实标注。
 #[test]
-fn the_ruler_hit_surface_covers_the_full_top_row_height() {
+fn contract_ruler_hit_surface_covers_the_full_top_row_height() {
     let arrangement = include_str!("../ui/arrangement.slint");
     assert!(
         arrangement.contains("ruler-hit := TouchArea"),
@@ -548,7 +549,7 @@ fn the_ruler_hit_surface_covers_the_full_top_row_height() {
 /// * 框选/拖动路径不得 seek —— 本判据只钉单击分支，拖动分支的实际日志由
 ///   宿主/端到端判据另行看守。
 #[test]
-fn arrangement_source_routes_clicks_to_the_shared_seek_entry() {
+fn contract_arrangement_source_routes_clicks_to_the_shared_seek_entry() {
     let arrangement = include_str!("../ui/arrangement.slint");
     assert!(
         arrangement.contains("root.ruler-seek(self.mouse-x);"),

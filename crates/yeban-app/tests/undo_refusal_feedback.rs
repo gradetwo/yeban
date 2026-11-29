@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! GUI 撤销/重做拒绝的**可见反馈**（T-FIX-1486；issue ISS-MX0NNU6W-B0987C）。
 //!
 //! 判据对象是宿主那一个纯映射 `host::undo_refusal_feedback`（GUI 两个回调都调它）：
@@ -109,7 +110,7 @@ fn successful_undo_has_no_refusal_feedback() {
 /// `invoke_undo_step` / `invoke_redo_step`）都必须消费 `perform` 的结果。
 /// 只修按钮漏键盘、或只加辅助函数不接线，都会在这里红。
 #[test]
-fn both_gui_entries_consume_the_perform_outcome() {
+fn contract_both_gui_entries_consume_the_perform_outcome() {
     let host = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host.rs"))
         .expect("读 host.rs");
     for action in ["undo", "redo"] {

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! T-FIX-887：编曲区缩放入口在控件树里可见、标签写明快捷键/滚轮修饰键，
 //! 且点击后 `roll-ticks-per-pixel` 真的变化。
 //!
@@ -139,7 +140,7 @@ fn hovering_zoom_buttons_shows_the_full_shortcut_tip() {
 /// 静态契约：按钮源码段带可读 glyph、≥11px 字号与 TooltipBubble；
 /// 胶囊带可扫视描边与轻投影（运行面证据在上一条活窗口判据）。
 #[test]
-fn button_source_segments_carry_glyph_size_and_tooltip() {
+fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
     let source = include_str!("../ui/arrangement.slint");
     let cases = [
         ("arrangement-zoom-h-out-button", "↔−"),

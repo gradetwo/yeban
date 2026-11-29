@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! T-FIX-555：窄窗（1024x900）走带栏必须有可达的节拍器开关入口。
 //! Red-first: before the fix the narrow node does not exist.
 
@@ -9,7 +10,7 @@ const NARROW_ID: &str = "transport-metronome-narrow-button";
 const WIDE_ID: &str = "transport-metronome-button";
 
 #[test]
-fn t555_narrow_entry_shares_host_path_and_state_channels() {
+fn contract_t555_narrow_entry_shares_host_path_and_state_channels() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/transport.slint");
     let src = std::fs::read_to_string(&path).expect("读 transport.slint");
     let narrow = src

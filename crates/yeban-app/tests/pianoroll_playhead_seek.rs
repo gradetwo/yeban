@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! ⭐ T-FIX-1127 判据：卷帘走带光标可 SetValue / 拖动定位，粘贴落在编辑光标。
 //!
 //! ## 修前现象（已在 `495f910` 尖端用临时探针实测，判据落地后删除探针）
@@ -306,7 +307,7 @@ fn paste_at_second_bar_starts_notes_at_or_after_3840() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn wiring_is_complete_and_has_red_contrast() {
+fn contract_wiring_is_complete_and_has_red_contrast() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let pr = std::fs::read_to_string(root.join("ui/console/piano_roll.slint"))
         .expect("读 piano_roll.slint");

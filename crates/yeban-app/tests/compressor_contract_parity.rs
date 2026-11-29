@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! **GUI 压缩器读数/曲线必须服从 `effect_params` 契约**（T-FIX-1575）。
 //!
 //! 契约（`crates/yeban-mcp/src/effect_params.rs`）：
@@ -104,7 +105,7 @@ fn legal_threshold_endpoints_must_not_collapse_into_the_same_curve() {
 }
 
 #[test]
-fn slint_placeholder_uses_contract_default_and_dbfs_unit() {
+fn contract_slint_placeholder_uses_contract_default_and_dbfs_unit() {
     // 语言前提：只钉仓库内中文源文案；`@tr` 的运行时翻译不在本判据内。
     const APP: &str = include_str!("../ui/app.slint");
     assert!(

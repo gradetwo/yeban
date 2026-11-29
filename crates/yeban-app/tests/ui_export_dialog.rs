@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! **导出 WAV 选项框**（`ui/dialogs/export_wav_dialog.slint`）—— 端到端判据。
 //!
 //! ## 本文件要证的句子
@@ -494,25 +495,6 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     let limited = wait_for_wav(&out_lim, Duration::from_secs(60));
     assert_eq!(limited.frames, 22050, "限制器开着导出：帧数仍是 22050");
     assert!(ui.get_export_wav_limiter(), "导出后限制器仍开着");
-    // ⑦ 源码一半：成功回执的四个恒发字段在 host.rs 的回执构造里各恰好一处
-    // （成功回执本身在 Tier-1 判据里读不到，见文件头恢复说明）。
-    let host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    for key in [
-        "limiter=",
-        "limiter_reductions=",
-        "true_peak_dbfs=",
-        "headroom_db=",
-    ] {
-        assert_eq!(
-            host.matches(key).count(),
-            1,
-            "成功回执构造里 {key} 恰好一处（恒发）"
-        );
-    }
-
     // ④ 位深 cd ⇒ error=invalid-options（同步回执），目标文件不存在。
     ui.set_export_wav_bit_depth("cd".into());
     ui.set_export_wav_path(out_bad.to_string_lossy().into_owned().into());
@@ -621,4 +603,26 @@ fn limiter_switch_toggles_through_the_full_pointer_chain() {
         );
     }
     report_line("ui-export-dialog: pointer-chain limiter ok");
+}
+
+#[test]
+fn contract_success_receipt_fields_declared_once_in_host() {
+    // ⑦ 源码一半：成功回执的四个恒发字段在 host.rs 的回执构造里各恰好一处
+    // （成功回执本身在 Tier-1 判据里读不到，见文件头恢复说明）。
+    let host = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+    )
+    .expect("读 host.rs");
+    for key in [
+        "limiter=",
+        "limiter_reductions=",
+        "true_peak_dbfs=",
+        "headroom_db=",
+    ] {
+        assert_eq!(
+            host.matches(key).count(),
+            1,
+            "成功回执构造里 {key} 恰好一处（恒发）"
+        );
+    }
 }

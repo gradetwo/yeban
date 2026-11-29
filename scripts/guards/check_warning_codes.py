@@ -19,7 +19,11 @@ from pathlib import Path
 
 CAMEL = re.compile(r"^[a-z]+[A-Za-z0-9]*$")
 SITE = re.compile(r'"code"\s*:\s*"([A-Za-z][A-Za-z0-9]*)"')
-LOWER_BOUND = 14
+# 条件字面量形态：`"code": if cond { "a" } else { "b" }` 两支都是字面量，同样登记。
+COND_SITE = re.compile(
+    r'"code"\s*:\s*if[^{]*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}\s*else\s*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}'
+)
+LOWER_BOUND = 16
 
 
 def fail(msg: str) -> None:
@@ -38,8 +42,11 @@ def main() -> int:
 
     impl = {}
     for path in sorted(src.rglob("*.rs")):
-        for m in SITE.finditer(path.read_text(encoding="utf-8")):
-            code = m.group(1)
+        text = path.read_text(encoding="utf-8")
+        found = [m.group(1) for m in SITE.finditer(text)]
+        for m in COND_SITE.finditer(text):
+            found.extend([m.group(1), m.group(2)])
+        for code in found:
             # 只登记 camelCase 形态；错误码（NOT_IMPLEMENTED 等全大写带下划线）不是 warnings 的词汇表。
             if CAMEL.match(code):
                 impl.setdefault(code, str(path.relative_to(root)))

@@ -477,20 +477,22 @@ const PROPOSAL_WARNING_CODES: [&str; 4] = [
     "unrecognisedInstrumentParam",
 ];
 
-/// ⭐ `data.warnings[].code` 的逐工具子集（母带）。六条来源 `clipping_warning` +
+/// ⭐ `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// `silent_sources_warning` + `ignored_strip_devices_warning` +
 /// `incomplete_drum_note_map_warning` + `unrouted_tracks_warning` +
-/// `master_fader_warning` 只在
+/// `master_fader_warning` + `normalize_true_peak_unverified_warning` 只在
 /// `domain/render.rs` 的同一处 `warnings` 装配里链起来（全库现读：这六个函数
 /// 各只有一个调用点，都在那一条 `let warnings =` 上）⇒ 只有 `yeban_render_master`
-/// 发这六枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
+/// 发这七枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
 /// `unroutedTracks` 为未入路由图告警补登记，`masterFaderAboveUnity` 为
 /// 第五份报告 A-4 补登记，与契约 enum 同属新警告码注册链）。
-const RENDER_WARNING_CODES: [&str; 6] = [
+const RENDER_WARNING_CODES: [&str; 8] = [
     "exportClipping",
+    "exportTruePeak",
     "ignoredStripDevices",
     "incompleteDrumNoteMap",
     "masterFaderAboveUnity",
+    "normalizeTruePeakUnverified",
     "silentSources",
     "unroutedTracks",
 ];

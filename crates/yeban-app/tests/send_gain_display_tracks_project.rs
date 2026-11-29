@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! ⭐ T-FIX-998：混音台发送区显示**真实发送电平**，不是硬编码装饰值。
 //!
 //! 反向腿（改回硬编码 ⇒ 本判据红）：
@@ -69,7 +70,7 @@ fn displayed_gain_labels(window: &MainWindow) -> Vec<String> {
 
 /// 静态契约：硬编码装饰 dB 必须删干净（行为证据在下一条活窗口判据）。
 #[test]
-fn lower_dock_source_lists_no_fixed_send_levels() {
+fn contract_lower_dock_source_lists_no_fixed_send_levels() {
     let dock_src = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/lower_dock.slint"),
     )

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（读源码核声明/注册），行为判据在同文件活窗口测试中；声明判据以 contract_ 命名。
 //! **盲听接线的源码契约与守卫**（T-FIX-259，`[ARCH-RT-005]` 的宿主一半）。
 //!
 //! ## 这一文件钉什么
@@ -84,7 +85,7 @@ fn audition_public_entry_has_a_non_test_call_site() {
 
 /// **契约②**：app.slint 声明回调、host.rs 注册它、按键臂触发它 —— 三点一线。
 #[test]
-fn app_slint_declares_and_host_registers_the_audition_toggle() {
+fn contract_app_slint_declares_and_host_registers_the_audition_toggle() {
     let app =
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"))
             .expect("读 ui/app.slint");
@@ -154,7 +155,7 @@ fn wire_audition_toggle_is_wired_in_both_assemblies() {
 /// **契约⑤**：提案分支只有**一条**干跑路径 —— 领域 `proposal_project_after`
 /// 复用 `Plan::project_after`（与真合并同一套施加机制），⛔ 不在宿主侧第二份模拟。
 #[test]
-fn the_proposal_branch_comes_from_the_single_dryrun_path() {
+fn contract_proposal_branch_comes_from_the_single_dryrun_path() {
     let domain = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../yeban-mcp/src/domain/mod.rs")
