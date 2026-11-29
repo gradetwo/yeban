@@ -2575,6 +2575,73 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 连接自动化泳道「Alt+单击删除单个点」(T-FIX-1436 / ISS-MX0GK0ON-A65904)。
+///
+/// 一次手势只提交一条 [`yeban_model::Op::RemoveAutomationPoint`]，自带撤销载荷；
+/// 空泳道 / 未选中（容差内无点）不删任何点，响亮拒绝而不是静默忽略。
+/// 命中口径与点编辑 / 曲线切换完全一致（band_y - 42px ⇒ 局部 y，8px tick 容差）。
+pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_delete({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |click_x, click_y| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化点删除：泳道未显示");
+                return;
+            }
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
+                return;
+            };
+            let mut matched_lane = None;
+            for (idx, lane) in view.automation_lanes.iter().enumerate() {
+                let lane_top = lane.band_y - 42.0;
+                let lane_bottom = lane_top + lane.band_height;
+                if click_y >= lane_top && click_y < lane_bottom {
+                    matched_lane = Some(idx);
+                    break;
+                }
+            }
+            let Some(lane_idx) = matched_lane else {
+                report_rejected(&ui, "自动化点删除：点击不在泳道带内");
+                return;
+            };
+            let scroll_x = ui.get_roll_scroll_x();
+            let ops = crate::bridge::delete_automation_point_ops(
+                &project,
+                lane_idx,
+                click_x,
+                scroll_x,
+                view.ticks_per_pixel,
+            );
+            if ops.is_empty() {
+                report_rejected(&ui, "自动化点删除：此处没有可删除的点");
+                return;
+            }
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "delete automation point",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化点删除");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
 // ===========================================================================
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
 ///
@@ -38286,6 +38353,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_track_arm(ui);
     wire_automation_lane_click(ui, port);
     wire_automation_lane_cycle_curve(ui, port);
+    wire_automation_lane_delete(ui, port);
     wire_mixer_edit(ui, port);
     wire_device_rack(ui, port);
     wire_send_strip(ui, port);

@@ -8124,6 +8124,53 @@ fn nearest_point_in_tolerance(
         })
 }
 
+/// 删除自动化泳道上**一个**既有点（T-FIX-1436 / ISS-MX0GK0ON-A65904）。
+///
+/// 命中规则与 [`automation_lane_click_ops`] / [`cycle_automation_curve_ops`] 同一口径：
+/// 8 像素容差换算成 tick，容差内取最近点（平局按 `EntityId` 决胜）。
+/// 命中则产出恰好一条 [`Op::RemoveAutomationPoint`]，自带 `previous_point` —— apply
+/// 用它校验前置状态、撤销用它逐字复原（见 `ops.rs` 的 `inverse`）。
+/// 泳道不存在 / 无点 / 容差内无候选 ⇒ 空 `Vec`，由宿主响亮拒绝，**不静默误删**。
+///
+/// 只按 `tick` 命中，不读 `click_y`：删除是"取走该 tick 的点"，与取值轴无关；
+/// 提高命中容差不会误伤相邻泳道（每条泳道独立查 `track.automation_lanes[target]`）。
+#[must_use]
+pub fn delete_automation_point_ops(
+    project: &YebanProjectV1,
+    lane_index: usize,
+    click_x_px: f32,
+    scroll_x_px: f32,
+    ticks_per_pixel: u64,
+) -> Vec<Op> {
+    let Ok(view) = ViewState::from_project(project) else {
+        return Vec::new();
+    };
+    let Some(lane_view) = view.automation_lanes.get(lane_index) else {
+        return Vec::new();
+    };
+    let target = lane_view.target;
+    let track_id = target.track_id();
+    let Some(track) = project.tracks.get(&track_id) else {
+        return Vec::new();
+    };
+    let Some(lane) = track.automation_lanes.get(&target) else {
+        return Vec::new();
+    };
+
+    let abs_x = (click_x_px + scroll_x_px).max(0.0);
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
+    let Some(existing) = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks) else {
+        return Vec::new();
+    };
+
+    vec![Op::RemoveAutomationPoint {
+        target,
+        point_id: existing.id,
+        previous_point: *existing,
+    }]
+}
+
 /// 点击自动化车道添加或编辑自动化点 (G-A1)。
 ///
 /// 坐标经由 `px_to_tick` 与 `AutomationAxis::value_at_y` 双向还原。

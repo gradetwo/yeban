@@ -190,6 +190,8 @@ export component ArrangementViewport inherits Rectangle {
     callback automation-lane-click(length, length);
     // T-FIX-715：Ctrl/⌘ + 单击命中既有点时循环曲线形状；无修饰键仍走增/改点。
     callback automation-lane-cycle-curve(length, length);
+    // T-FIX-1436：Alt + 单击命中既有点时删除该点；无点/未选中响亮拒绝，不静默误删。
+    callback automation-lane-delete(length, length);
 
     // 框选草稿（界面本地瞬态，⛔ 不进宿主 / 不进撤销栈）：坐标是 **Flickable
     // 内容帧**（与 `track-ys` 同帧）；`marquee-active` = 已越过 4px 阈值。
@@ -2342,9 +2344,14 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.marquee-subtractive);
                                             } else if self.gesture-pressed {
                                                 // 未越阈值 = 单击：自动化点编辑（T-FIX-714 语义不变）。
-                                                // ⭐ T-FIX-715：修饰键单击只切曲线，不改 tick/value。
+                                                // ⭐ T-FIX-715：Ctrl 单击只切曲线，不改 tick/value。
+                                                // ⭐ T-FIX-1436：Alt 单击删既有点；Alt 优先于 Ctrl，避免同时按时误切曲线。
                                                 root.select-track(trk.id);
-                                                if event.modifiers.control {
+                                                if event.modifiers.alt {
+                                                    root.automation-lane-delete(
+                                                        self.mouse-x,
+                                                        root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                } else if event.modifiers.control {
                                                     root.automation-lane-cycle-curve(
                                                         self.mouse-x,
                                                         root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
