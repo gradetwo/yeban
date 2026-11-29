@@ -21,7 +21,7 @@ path = "src/main.rs"
 # T-FIX-554 基线前提：`yeban-mcp` 的 `domain/lock.rs` 以 `#[path]` 共享给
 # `project_lock.rs`，它用 `same_file` 但 app 没有直接依赖 ⇒ `cargo check -p yeban-app`
 # 在 `same_file::` 处 E0433。补一条直接边（包已存在于 lock，不新增第三方包）。
-same-file = "1.0"
+same-file.workspace = true
 yeban-midi = { workspace = true }
 # 鼓机生成（line/drum-machine-p1）：出厂风格预置 + 确定性生成与 MCP 工具同源。
 # 依赖方向: yeban-app -> yeban-theory（theory 只依赖 thiserror + libm，无 GUI）。
@@ -65,7 +65,6 @@ yeban-sfz = { workspace = true }
 # `cargo check -p yeban-app --lib` 在 base 上即 E0433 编不过。⛔ 不是新的外部 crate
 # （`Cargo.lock` 里本来就有 `same-file 1.0.6`，470 给 yeban-mcp 加的）⇒ `cargo deny`
 # 的许可面不变；依赖图变了 ⇒ 按纪律重生成 `docs/ledger/dependency-licenses.md`。
-same-file = "1.0"
 
 # ---------------------------------------------------------------------------
 # yeban-render: SMF (MIDI) 导出的**唯一**编码器, app-export-midi 工作线
@@ -100,7 +99,6 @@ yeban-dsp = { workspace = true }
 # 共享 mcp 的锁实现，而该文件用 `same_file::Handle` 校验"路径是否同一文件"（T-FIX-470）。
 # ⇒ app 侧必须**无条件**声明这条依赖：`pub mod project_lock;` 在 `lib.rs` 里没有
 # feature 门，`--no-default-features` 下同样要能编（⛔ 不能只挂到 `in-process-mcp`）。
-same-file.workspace = true
 
 # ---------------------------------------------------------------------------
 # yeban-decode: SFZ 样本的**通用解码入口** (symphonia / rubato), 任务单 #85
@@ -184,7 +182,6 @@ serde_json = { workspace = true }
 # （T-FIX-470）。没有这条直接边，app 编译即报 E0433 ×2（lock.rs:908-909）。
 # 这个包**早就在**依赖图里（walkdir 的传递依赖 + yeban-mcp 的直接依赖），本行
 # 只加一条直接边，包集合不变，`yeban-mcp` 依赖边仍为 0（见上文 serde_json 一段）。
-same-file.workspace = true
 # serde（derive）：**只**为帮助系统的状态文件与课程数据格式（src/help_state.rs /
 # src/lessons.rs）。包早就在依赖图里（yeban-model → serde），本行只加一条直接边；
 # 依赖图变化 ⇒ 按纪律重生成 docs/ledger/dependency-licenses.md 并一起提交。

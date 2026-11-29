@@ -139,7 +139,6 @@ getrandom = { version = "0.3.4" }
 # yeban-app ⇒ app 也必须直接依赖它。Unlicense/MIT，1.0.6 早已在树里（walkdir 的
 # 传递依赖 + yeban-mcp 的直接依赖），登记到根表只是让两侧都能写 `workspace = true`
 # （G08 要求继承），不新增包。
-same-file = { version = "1.0" }
 
 # 夜半自身 crate (workspace 内部路径依赖的唯一登记处)
 yeban-model = { path = "crates/yeban-model" }
