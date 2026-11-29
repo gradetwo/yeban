@@ -2246,7 +2246,6 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
             // 里被 DeleteSelection 直接读到。同轨再点也清（保持与 T-FIX-765
             // 的 clip 作用域同一个单一写者口径，⛔ 不在 Delete 臂里另猜可见性）。
             {
-                use slint::Model as _;
                 let empty: Vec<slint::SharedString> = Vec::new();
                 ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
                 ui.set_selected_note_count(0);
@@ -10663,7 +10662,6 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
 /// 根本不可见，却仍留在选区里 ⇒ Delete 会删掉"看不见的上一片段音符"。
 /// 裁剪到新作用域只发生在这里（单一写者），不另在 Delete 臂里猜可见性。
 fn clear_note_selection_for_scope_change(ui: &MainWindow) {
-    use slint::Model as _;
     let empty: Vec<slint::SharedString> = Vec::new();
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
     ui.set_selected_note_count(0);
@@ -34727,7 +34725,7 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
                         return;
                     }
                     let mut state_borrow = state.borrow_mut();
-                    state_borrow.ara.adopt(id.clone(), session, bytes);
+                    state_borrow.ara.adopt(id.clone(), *session, bytes);
                     state_borrow.ara_rows.push(AraRowState {
                         id: id.clone(),
                         factory: format!(
@@ -38816,7 +38814,7 @@ enum AraBindMessage {
     Done {
         generation: u64,
         id: String,
-        session: yeban_plugin_host::AraSession,
+        session: Box<yeban_plugin_host::AraSession>,
         bytes: u64,
         summary: crate::plugin_panel::AraSummary,
     },
@@ -39302,7 +39300,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                     Some(session) => AraBindMessage::Done {
                                         generation,
                                         id,
-                                        session,
+                                        session: Box::new(session),
                                         bytes,
                                         summary,
                                     },
