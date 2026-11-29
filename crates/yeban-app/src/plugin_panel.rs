@@ -21,6 +21,7 @@ use yeban_model::{AssetHash, DeviceDefinition, DeviceKind, EntityId, PluginBindi
 use yeban_plugin_host::ara::{AraClip, AraClipKind, AraPlacement, AraSession};
 use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope};
 
+use crate::cli::Language;
 use crate::save::write_file_atomically;
 
 /// ARA 会话同时存活的上限；与 MCP `MAX_ARA_SESSIONS` 同一个数。
@@ -51,6 +52,39 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
 pub const PLUGIN_REGISTRATION_NOTE: &str =
     "仅登记：实时播放不执行该插件；离线导出与整曲预览执行首台已装载的插件。";
 
+/// 在 `lang` 下的插件登记说明。中文态与旧常量逐字相同；其余八语不得残留中文。
+#[must_use]
+pub fn plugin_registration_note_in(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => PLUGIN_REGISTRATION_NOTE,
+        EnUs => {
+            "Registration only: this plugin is not executed during live playback; offline export and full-song preview run the first loaded plugin."
+        }
+        FrFr => {
+            "Enregistrement uniquement : ce plugin n'est pas exécuté pendant la lecture en direct ; l'export hors ligne et la prévisualisation du morceau complet exécutent le premier plugin chargé."
+        }
+        EsEs => {
+            "Solo registro: este plugin no se ejecuta durante la reproducción en directo; la exportación sin conexión y la vista previa de la canción completa ejecutan el primer plugin cargado."
+        }
+        PtBr => {
+            "Apenas registro: este plugin não é executado durante a reprodução ao vivo; a exportação offline e a prévia da música completa executam o primeiro plugin carregado."
+        }
+        JaJp => {
+            "登録のみ：リアルタイム再生ではこのプラグインを実行しません。オフライン書き出しと曲全体のプレビューでは、最初に読み込まれたプラグインを実行します。"
+        }
+        KoKr => {
+            "등록만: 실시간 재생 중에는 이 플러그인을 실행하지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 처음 로드된 플러그인을 실행합니다."
+        }
+        RuRu => {
+            "Только регистрация: во время воспроизведения в реальном времени этот плагин не выполняется; при офлайн-экспорте и предпросмотре всей песни выполняется первый загруженный плагин."
+        }
+        DeDe => {
+            "Nur Registrierung: Dieses Plugin wird während der Live-Wiedergabe nicht ausgeführt; Offline-Export und Vorschau des gesamten Songs führen das erste geladene Plugin aus."
+        }
+    }
+}
+
 /// 插件崩溃隔离风险声明（T-FIX-339）：用户可见提示的**唯一**文本来源。
 ///
 /// 扫描 / 验证已放进子进程（探针），坏插件在此时崩溃不带走应用；但渲染期
@@ -59,6 +93,39 @@ pub const PLUGIN_REGISTRATION_NOTE: &str =
 /// ⛔ 不在 Slint 里另写一份（两份迟早漂移）。
 pub const PLUGIN_CRASH_RISK_NOTE: &str =
     "扫描/验证已在独立进程隔离；渲染期插件仍进程内执行，未验证的第三方插件可能导致应用崩溃。";
+
+/// 在 `lang` 下的插件崩溃风险说明。中文态与旧常量逐字相同；其余八语不得残留中文。
+#[must_use]
+pub fn plugin_crash_risk_note_in(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => PLUGIN_CRASH_RISK_NOTE,
+        EnUs => {
+            "Scanning/validation is isolated in a separate process; during rendering the plugin still runs in-process, so an unverified third-party plugin may crash the application."
+        }
+        FrFr => {
+            "L'analyse et la validation sont isolées dans un processus séparé ; pendant le rendu, le plugin s'exécute toujours dans le processus de l'application, donc un plugin tiers non vérifié peut faire planter l'application."
+        }
+        EsEs => {
+            "El escaneo y la validación están aislados en un proceso aparte; durante la renderización el plugin sigue ejecutándose dentro del proceso, por lo que un plugin de terceros no verificado puede bloquear o cerrar la aplicación."
+        }
+        PtBr => {
+            "A verificação e a validação são isoladas em um processo separado; durante a renderização o plugin ainda é executado no processo, então um plugin de terceiros não verificado pode travar ou fechar o aplicativo."
+        }
+        JaJp => {
+            "スキャンと検証は別プロセスで隔離されていますが、レンダリング時はプラグインがプロセス内で実行されるため、未検証のサードパーティ製プラグインがアプリをクラッシュさせる可能性があります。"
+        }
+        KoKr => {
+            "스캔과 검증은 별도 프로세스에서 격리되지만, 렌더링 중에는 플러그인이 프로세스 내에서 실행되므로 검증되지 않은 타사 플러그인이 앱을 충돌시킬 수 있습니다."
+        }
+        RuRu => {
+            "Сканирование и проверка изолированы в отдельном процессе; во время рендеринга плагин всё ещё выполняется внутри процесса, поэтому непроверенный сторонний плагин может привести к сбою приложения."
+        }
+        DeDe => {
+            "Scannen und Prüfen sind in einem separaten Prozess isoliert; beim Rendern läuft das Plugin jedoch weiterhin im Prozess, daher kann ein nicht geprüftes Drittanbieter-Plugin die Anwendung zum Absturz bringen."
+        }
+    }
+}
 
 /// 扫描结果的一行：一个类一行；模块级失败时类名为空单独一行。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,15 +165,50 @@ impl PluginRow {
     /// 行副标题：厂商 / 类别 / ARA 能力。
     #[must_use]
     pub fn meta(&self) -> String {
+        self.meta_in(crate::host::current_language())
+    }
+
+    /// 在 `lang` 下的行副标题。厂商名与 ARA 不译；类别词按九语映射。
+    #[allow(clippy::match_same_arms)]
+    #[must_use]
+    pub fn meta_in(&self, lang: Language) -> String {
+        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let mut parts = Vec::new();
         if !self.vendor.is_empty() {
             parts.push(self.vendor.clone());
         }
-        parts.push(match self.kind.as_str() {
-            "instrument" => "乐器".to_owned(),
-            "effect" => "效果器".to_owned(),
-            _ => "类型未知".to_owned(),
-        });
+        parts.push(
+            match (self.kind.as_str(), lang) {
+                ("instrument", ZhCn) => "乐器",
+                ("instrument", EnUs) => "Instrument",
+                ("instrument", FrFr) => "Instrument",
+                ("instrument", EsEs) => "Instrumento",
+                ("instrument", PtBr) => "Instrumento",
+                ("instrument", JaJp) => "楽器",
+                ("instrument", KoKr) => "악기",
+                ("instrument", RuRu) => "Инструмент",
+                ("instrument", DeDe) => "Instrument",
+                ("effect", ZhCn) => "效果器",
+                ("effect", EnUs) => "Effect",
+                ("effect", FrFr) => "Effet",
+                ("effect", EsEs) => "Efecto",
+                ("effect", PtBr) => "Efeito",
+                ("effect", JaJp) => "エフェクト",
+                ("effect", KoKr) => "효과",
+                ("effect", RuRu) => "Эффект",
+                ("effect", DeDe) => "Effekt",
+                (_, ZhCn) => "类型未知",
+                (_, EnUs) => "Unknown type",
+                (_, FrFr) => "Type inconnu",
+                (_, EsEs) => "Tipo desconocido",
+                (_, PtBr) => "Tipo desconhecido",
+                (_, JaJp) => "種類不明",
+                (_, KoKr) => "유형 미상",
+                (_, RuRu) => "Неизвестный тип",
+                (_, DeDe) => "Unbekannter Typ",
+            }
+            .to_owned(),
+        );
         if self.ara {
             parts.push("ARA".to_owned());
         }
@@ -116,16 +218,51 @@ impl PluginRow {
     /// 行状态：可用 / 失败原文。
     #[must_use]
     pub fn state(&self) -> String {
+        self.state_in(crate::host::current_language())
+    }
+
+    /// 在 `lang` 下的行状态。错误原文保留，失败前缀本地化。
+    #[allow(clippy::match_same_arms)]
+    #[must_use]
+    pub fn state_in(&self, lang: Language) -> String {
+        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         if self.usable {
-            "可用".to_owned()
-        } else {
-            format!(
-                "失败: {}",
-                self.error
-                    .as_deref()
-                    .unwrap_or("没有失败原因（探针未给出）")
-            )
+            return match lang {
+                ZhCn => "可用",
+                EnUs => "Available",
+                FrFr => "Disponible",
+                EsEs => "Disponible",
+                PtBr => "Disponível",
+                JaJp => "利用可能",
+                KoKr => "사용 가능",
+                RuRu => "Доступно",
+                DeDe => "Verfügbar",
+            }
+            .to_owned();
         }
+        let reason = self.error.as_deref().unwrap_or(match lang {
+            ZhCn => "没有失败原因（探针未给出）",
+            EnUs => "No failure reason (probe did not provide one)",
+            FrFr => "Aucune raison d'échec (le sondeur n'en a pas fourni)",
+            EsEs => "Sin motivo de fallo (la sonda no lo proporcionó)",
+            PtBr => "Sem motivo de falha (a sonda não forneceu)",
+            JaJp => "失敗理由なし（プローブが提供しませんでした）",
+            KoKr => "실패 이유 없음(프로브가 제공하지 않음)",
+            RuRu => "Причина сбоя не указана (зонд не предоставил)",
+            DeDe => "Kein Fehlergrund (Probe hat keinen geliefert)",
+        });
+        let prefix = match lang {
+            ZhCn => "失败",
+            EnUs => "Failed",
+            FrFr => "Échec",
+            EsEs => "Error",
+            PtBr => "Falha",
+            JaJp => "失敗",
+            KoKr => "실패",
+            RuRu => "Ошибка",
+            DeDe => "Fehler",
+        };
+        format!("{prefix}: {reason}")
     }
 }
 
@@ -967,6 +1104,49 @@ mod tests {
             PLUGIN_REGISTRATION_NOTE.contains("首台"),
             "{PLUGIN_REGISTRATION_NOTE}"
         );
+    }
+
+    #[test]
+    fn plugin_texts_have_nine_language_paths_and_rows_localize() {
+        use crate::cli::Language::{self, EnUs, ZhCn};
+        let row = PluginRow {
+            path: "C:/plugins/Acme.vst3".to_owned(),
+            vendor: "Acme".to_owned(),
+            class_name: "Acme Synth".to_owned(),
+            class_id: "0".repeat(32),
+            kind: "instrument".to_owned(),
+            usable: true,
+            error: None,
+            ara: true,
+        };
+        assert_eq!(row.meta_in(ZhCn), "Acme · 乐器 · ARA");
+        assert_eq!(row.meta_in(EnUs), "Acme · Instrument · ARA");
+        assert_eq!(row.state_in(ZhCn), "可用");
+        assert_eq!(row.state_in(EnUs), "Available");
+        let broken = PluginRow {
+            usable: false,
+            error: Some("probe failed".to_owned()),
+            ..row.clone()
+        };
+        assert_eq!(broken.state_in(EnUs), "Failed: probe failed");
+        for lang in Language::ALL {
+            assert!(!plugin_registration_note_in(lang).is_empty());
+            assert!(!plugin_crash_risk_note_in(lang).is_empty());
+            assert!(!row.meta_in(lang).is_empty());
+            assert!(!row.state_in(lang).is_empty());
+            if lang != ZhCn {
+                assert_ne!(
+                    plugin_registration_note_in(lang),
+                    PLUGIN_REGISTRATION_NOTE,
+                    "{lang:?} 的登记说明仍回落到中文"
+                );
+                assert_ne!(
+                    plugin_crash_risk_note_in(lang),
+                    PLUGIN_CRASH_RISK_NOTE,
+                    "{lang:?} 的崩溃风险说明仍回落到中文"
+                );
+            }
+        }
     }
 
     #[test]

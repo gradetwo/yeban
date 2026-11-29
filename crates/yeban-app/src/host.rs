@@ -50,6 +50,7 @@ use yeban_engine::transport::TransportReading;
 use yeban_model::{EntityId, YebanProjectV1};
 
 use crate::bridge::{CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState};
+use crate::cli::Language;
 use crate::engine_host::{
     AuditionOutcome, DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings,
     PublishOutcome, SceneLaunchRequest, TransportDispatch,
@@ -4512,6 +4513,67 @@ fn refresh_audio_status_line(ui: &MainWindow, production: &Rc<RefCell<Production
     ui.set_audio_device_status(line.into());
 }
 
+/// 输入测试等待态读数（T-FIX-1014）：模板按当前语言渲染，dBFS 单位不译。
+fn audio_input_waiting_text_in(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "输入测试中 · -∞ dBFS",
+        EnUs => "Input test running · -∞ dBFS",
+        FrFr => "Test d'entrée en cours · -∞ dBFS",
+        EsEs => "Prueba de entrada en curso · -∞ dBFS",
+        PtBr => "Teste de entrada em execução · -∞ dBFS",
+        JaJp => "入力テスト中 · -∞ dBFS",
+        KoKr => "입력 테스트 중 · -∞ dBFS",
+        RuRu => "Проверка входа · -∞ dBFS",
+        DeDe => "Eingangstest läuft · -∞ dBFS",
+    }
+}
+
+/// 输入打不开时的错误前缀（按语言）。
+fn audio_input_error_prefix_in(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "输入不可用：",
+        EnUs => "Input unavailable: ",
+        FrFr => "Entrée indisponible : ",
+        EsEs => "Entrada no disponible: ",
+        PtBr => "Entrada indisponível: ",
+        JaJp => "入力不可用: ",
+        KoKr => "입력 사용 불가: ",
+        RuRu => "Вход недоступен: ",
+        DeDe => "Eingang nicht verfügbar: ",
+    }
+}
+
+/// 输入打不开时的读数（T-FIX-1014）：前缀按语言，设备错误原文保留。
+fn audio_input_error_text_in(error: &str, lang: Language) -> String {
+    format!("{}{error}", audio_input_error_prefix_in(lang))
+}
+
+/// 语言切换时重标已显示的输入读数（不重开设备、不丢错误原文）。
+fn relabel_audio_input_level_text(text: &str, lang: Language) -> Option<String> {
+    for source_lang in Language::ALL {
+        if text == audio_input_waiting_text_in(*source_lang) {
+            return Some(audio_input_waiting_text_in(lang).to_owned());
+        }
+        if let Some(error) = text.strip_prefix(audio_input_error_prefix_in(*source_lang)) {
+            return Some(audio_input_error_text_in(error, lang));
+        }
+    }
+    None
+}
+
+/// 语言切换时只重标正在显示的输入读数；面板没开或已是数字 ⇒ 不动。
+fn refresh_audio_input_language(ui: &MainWindow) {
+    if !ui.get_audio_settings_open() {
+        return;
+    }
+    let current = ui.get_audio_input_level_text().to_string();
+    if let Some(localized) = relabel_audio_input_level_text(&current, current_language()) {
+        ui.set_audio_input_level_text(localized.into());
+    }
+}
+
 /// （重）开面板的临时输入测试流（T-FIX-71）：经**录音那条真设备工厂**
 /// 按当前输入选择打开（协商/重开/起播全走产品路径，⛔ 不另写一条
 /// "测试专用"的开流）。打开失败 ⇒ 电平表停在 0 并把原因写进电平读数行
@@ -4527,12 +4589,17 @@ fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>
         Ok(source) => {
             state.borrow_mut().input_test = Some(source);
             ui.set_audio_input_level(0.0);
-            ui.set_audio_input_level_text("输入测试中 · -∞ dBFS".into());
+            ui.set_audio_input_level_text(
+                audio_input_waiting_text_in(current_language()).into(),
+            );
         }
         Err(error) => {
             state.borrow_mut().input_test = None;
             ui.set_audio_input_level(0.0);
-            ui.set_audio_input_level_text(format!("输入不可用：{error}").into());
+            let error_text = error.to_string();
+            ui.set_audio_input_level_text(
+                audio_input_error_text_in(&error_text, current_language()).into(),
+            );
         }
     }
 }
@@ -31030,6 +31097,11 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
             ui.set_status_device(text.into());
         }
+        // 常驻面板/设置区里由 Rust 直接写入的派生文案：不在 .po 的 @tr
+        // 覆盖范围内，切语言时必须在这里按新 current_language() 重标一次。
+        refresh_missing_sounds_language(ui);
+        refresh_plugin_panel_language(ui);
+        refresh_audio_input_language(ui);
     }
 }
 
@@ -38266,45 +38338,7 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
             }
         }
     }
-    let summary = if items.is_empty() {
-        String::new()
-    } else if ready == items.len() {
-        format!(
-            "有 {} 条轨的音源没装好。下面每条都给了本机已装好的同类音源，点一下立刻换上就能出声。",
-            items.len()
-        )
-    } else if ready > 0 {
-        if browse_only > 0 {
-            format!(
-                "有 {} 条轨的音源没装好，其中 {} 条可以直接换成已装好的同类音源；其余的点「下载」或去音源管理装上再换。",
-                items.len(),
-                ready
-            )
-        } else {
-            format!(
-                "有 {} 条轨的音源没装好，其中 {} 条可以直接换成已装好的同类音源；其余的点「下载」装上再换。",
-                items.len(),
-                ready
-            )
-        }
-    } else if browse_only == 0 {
-        format!(
-            "有 {} 条轨的音源没装好，同类音源这台机器上也还没装。点「下载」装好一件，回来我再帮你换。",
-            items.len()
-        )
-    } else if browse_only == items.len() {
-        // ⛔ 这些行没有候选、也没有原音源包：面板里**没有**「下载」按钮。
-        // 摘要必须改指真实存在的「去音源管理」入口，否则就是用户截图里的死路。
-        format!(
-            "有 {} 条轨的音源没装好，同类音源这台机器上还没装。先去音源管理装好一件，回来我再帮你换。",
-            items.len()
-        )
-    } else {
-        format!(
-            "有 {} 条轨的音源没装好，同类音源这台机器上还没装。点「下载」或先去音源管理装好一件，回来我再帮你换。",
-            items.len()
-        )
-    };
+    let summary = missing_sounds_summary_in(items.len(), ready, browse_only, current_language());
     ui.set_missing_sounds_summary(SharedString::from(summary.as_str()));
     ui.set_missing_row_count(i32::try_from(items.len()).unwrap_or(0));
     ui.set_missing_track_names(ModelRc::new(VecModel::from(track_names)));
@@ -38373,30 +38407,391 @@ fn missing_detail(item: &crate::missing_sounds::MissingSound) -> String {
 
 /// 一行下面那句提示：说清"这条轨是哪种乐器、有几种走法"。
 fn missing_row_hint(item: &crate::missing_sounds::MissingSound, installed: usize) -> String {
+    missing_row_hint_in(item, installed, current_language())
+}
+
+/// 在 `lang` 下的一行提示。中文态与旧实现逐字相同；其余八语不得残留中文。
+fn missing_row_hint_in(
+    item: &crate::missing_sounds::MissingSound,
+    installed: usize,
+    lang: Language,
+) -> String {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let kind = item.kind.label_in(lang);
     if item.suggestions.is_empty() {
-        if item.pack_id.is_some() {
-            return format!(
-                "这件的乐器类型是「{}」，但这台机器和清单里都没有可替换的同类。可以下载原音源，或去音源管理装好一件再回来。",
-                item.kind.label()
-            );
-        }
-        return format!(
-            "这件的乐器类型是「{}」，但这台机器和清单里都没有可替换的同类。先去音源管理装好一件，或先用别的音源顶一下。",
-            item.kind.label()
-        );
+        return match lang {
+            ZhCn if item.pack_id.is_some() => format!(
+                "这件的乐器类型是「{kind}」，但这台机器和清单里都没有可替换的同类。可以下载原音源，或去音源管理装好一件再回来。"
+            ),
+            ZhCn => format!(
+                "这件的乐器类型是「{kind}」，但这台机器和清单里都没有可替换的同类。先去音源管理装好一件，或先用别的音源顶一下。"
+            ),
+            EnUs if item.pack_id.is_some() => format!(
+                "This is a “{kind}” instrument, but neither this machine nor the catalog has a similar replacement. Download the original sound, or install one in the Sound Library and come back."
+            ),
+            EnUs => format!(
+                "This is a “{kind}” instrument, but neither this machine nor the catalog has a similar replacement. Install one in the Sound Library first, or use another sound for now."
+            ),
+            FrFr if item.pack_id.is_some() => format!(
+                "Cet instrument est de type « {kind} », mais ni cette machine ni le catalogue n'ont d'équivalent. Téléchargez le son d'origine, ou installez-en un dans la bibliothèque de sons puis revenez."
+            ),
+            FrFr => format!(
+                "Cet instrument est de type « {kind} », mais ni cette machine ni le catalogue n'ont d'équivalent. Installez-en un dans la bibliothèque de sons, ou utilisez un autre son en attendant."
+            ),
+            EsEs if item.pack_id.is_some() => format!(
+                "Este instrumento es de tipo «{kind}», pero ni esta máquina ni el catálogo tienen un reemplazo similar. Descarga el sonido original o instala uno en la biblioteca de sonidos y vuelve."
+            ),
+            EsEs => format!(
+                "Este instrumento es de tipo «{kind}», pero ni esta máquina ni el catálogo tienen un reemplazo similar. Instala uno en la biblioteca de sonidos o usa otro sonido mientras tanto."
+            ),
+            PtBr if item.pack_id.is_some() => format!(
+                "Este instrumento é do tipo «{kind}», mas nem esta máquina nem o catálogo têm um substituto semelhante. Baixe o som original ou instale um na biblioteca de sons e volte."
+            ),
+            PtBr => format!(
+                "Este instrumento é do tipo «{kind}», mas nem esta máquina nem o catálogo têm um substituto semelhante. Instale um na biblioteca de sons ou use outro som por enquanto."
+            ),
+            JaJp if item.pack_id.is_some() => format!(
+                "この楽器の種類は「{kind}」ですが、このマシンにもカタログにも同類の代替音源がありません。元の音源をダウンロードするか、音源ライブラリで一件インストールしてから戻ってください。"
+            ),
+            JaJp => format!(
+                "この楽器の種類は「{kind}」ですが、このマシンにもカタログにも同類の代替音源がありません。まず音源ライブラリで一件インストールするか、別の音源で代用してください。"
+            ),
+            KoKr if item.pack_id.is_some() => format!(
+                "이 악기의 종류는 “{kind}”이지만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 원본 음원을 다운로드하거나 음원 라이브러리에서 하나 설치한 뒤 돌아오세요."
+            ),
+            KoKr => format!(
+                "이 악기의 종류는 “{kind}”이지만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 먼저 음원 라이브러리에서 하나 설치하거나 다른 음원으로 대신하세요."
+            ),
+            RuRu if item.pack_id.is_some() => format!(
+                "Тип инструмента — «{kind}», но ни на этом компьютере, ни в каталоге нет похожей замены. Скачайте исходный звук или установите звук в библиотеке и вернитесь."
+            ),
+            RuRu => format!(
+                "Тип инструмента — «{kind}», но ни на этом компьютере, ни в каталоге нет похожей замены. Сначала установите звук в библиотеке или используйте другой звук."
+            ),
+            DeDe if item.pack_id.is_some() => format!(
+                "Dieses Instrument ist vom Typ „{kind}“, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Laden Sie den Original-Sound herunter oder installieren Sie einen Sound in der Soundbibliothek und kommen Sie zurück."
+            ),
+            DeDe => format!(
+                "Dieses Instrument ist vom Typ „{kind}“, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Installieren Sie zuerst einen Sound in der Soundbibliothek oder verwenden Sie vorerst einen anderen Sound."
+            ),
+        };
     }
     if installed == 0 {
-        return format!(
-            "认作「{}」。同类音源本机还没装，选一件下载后就能立刻换上。",
-            item.kind.label()
+        return match lang {
+            ZhCn => format!("认作「{kind}」。同类音源本机还没装，选一件下载后就能立刻换上。"),
+            EnUs => format!(
+                "Recognized as “{kind}”. No similar sound is installed yet; pick one to download and it will be swapped in immediately."
+            ),
+            FrFr => format!(
+                "Reconnu comme « {kind} ». Aucun son similaire n'est encore installé ; choisissez-en un à télécharger et il sera remplacé immédiatement."
+            ),
+            EsEs => format!(
+                "Reconocido como «{kind}». Aún no hay ningún sonido similar instalado; elige uno para descargar y se cambiará al instante."
+            ),
+            PtBr => format!(
+                "Reconhecido como «{kind}». Ainda não há nenhum som semelhante instalado; escolha um para baixar e ele será trocado na hora."
+            ),
+            JaJp => format!(
+                "「{kind}」と認識しました。同類の音源はまだインストールされていません。ダウンロードするものを選ぶと、すぐに差し替えられます。"
+            ),
+            KoKr => format!(
+                "“{kind}”으로 인식했습니다. 비슷한 음원이 아직 설치되어 있지 않습니다. 다운로드할 항목을 고르면 바로 교체됩니다."
+            ),
+            RuRu => format!(
+                "Определено как «{kind}». Похожий звук ещё не установлен; выберите звук для загрузки, и он сразу будет заменён."
+            ),
+            DeDe => format!(
+                "Erkannt als „{kind}“. Ein ähnlicher Sound ist noch nicht installiert; wählen Sie einen zum Herunterladen aus, und er wird sofort ausgetauscht."
+            ),
+        };
+    }
+    match lang {
+        ZhCn => format!(
+            "认作「{kind}」。{} 件同类候选里有 {installed} 件都在这台机器上，点一下立刻换上。",
+            item.suggestions.len()
+        ),
+        EnUs => format!(
+            "Recognized as “{kind}”. {installed} of {} similar candidates are already on this machine; tap one to swap immediately.",
+            item.suggestions.len()
+        ),
+        FrFr => format!(
+            "Reconnu comme « {kind} ». {installed} des {} candidats similaires sont déjà sur cette machine ; cliquez pour remplacer immédiatement.",
+            item.suggestions.len()
+        ),
+        EsEs => format!(
+            "Reconocido como «{kind}». {installed} de {} candidatos similares ya están en esta máquina; pulsa uno para cambiar al instante.",
+            item.suggestions.len()
+        ),
+        PtBr => format!(
+            "Reconhecido como «{kind}». {installed} de {} candidatos semelhantes já estão nesta máquina; toque em um para trocar na hora.",
+            item.suggestions.len()
+        ),
+        JaJp => format!(
+            "「{kind}」と認識しました。同類候補 {} 件のうち {installed} 件がこのマシンにあります。選ぶとすぐに差し替えます。",
+            item.suggestions.len()
+        ),
+        KoKr => format!(
+            "“{kind}”으로 인식했습니다. 비슷한 후보 {}개 중 {installed}개가 이 컴퓨터에 있습니다. 하나를 선택하면 바로 교체됩니다.",
+            item.suggestions.len()
+        ),
+        RuRu => format!(
+            "Определено как «{kind}». {installed} из {} похожих кандидатов уже на этом компьютере; нажмите, чтобы сразу заменить.",
+            item.suggestions.len()
+        ),
+        DeDe => format!(
+            "Erkannt als „{kind}“. {installed} von {} ähnlichen Kandidaten sind bereits auf diesem Rechner; tippen Sie einen an, um sofort zu tauschen.",
+            item.suggestions.len()
+        ),
+    }
+}
+
+/// 救援面板摘要（空表 / 全部已装 / 部分可换 / 无同类 / 只能去音源管理）。
+fn missing_sounds_summary_in(
+    items: usize,
+    ready: usize,
+    browse_only: usize,
+    lang: Language,
+) -> String {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    if items == 0 {
+        return String::new();
+    }
+    match lang {
+        ZhCn => {
+            if ready == items {
+                format!("有 {items} 条轨的音源没装好。下面每条都给了本机已装好的同类音源，点一下立刻换上就能出声。")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("有 {items} 条轨的音源没装好，其中 {ready} 条可以直接换成已装好的同类音源；其余的点「下载」或去音源管理装上再换。")
+                } else {
+                    format!("有 {items} 条轨的音源没装好，其中 {ready} 条可以直接换成已装好的同类音源；其余的点「下载」装上再换。")
+                }
+            } else if browse_only == 0 {
+                format!("有 {items} 条轨的音源没装好，同类音源这台机器上也还没装。点「下载」装好一件，回来我再帮你换。")
+            } else if browse_only == items {
+                format!("有 {items} 条轨的音源没装好，同类音源这台机器上还没装。先去音源管理装好一件，回来我再帮你换。")
+            } else {
+                format!("有 {items} 条轨的音源没装好，同类音源这台机器上还没装。点「下载」或先去音源管理装好一件，回来我再帮你换。")
+            }
+        }
+        EnUs => {
+            if ready == items {
+                format!("{items} tracks have missing sounds. Each row below offers a similar sound already installed on this machine; tap one to swap and hear audio immediately.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items} tracks have missing sounds; {ready} can be swapped to an installed similar sound. For the rest, tap “Download” or install one in the Sound Library.")
+                } else {
+                    format!("{items} tracks have missing sounds; {ready} can be swapped to an installed similar sound. For the rest, tap “Download” to install one.")
+                }
+            } else if browse_only == 0 {
+                format!("{items} tracks have missing sounds, and no similar sound is installed on this machine. Tap “Download” to install one, then come back and I'll swap it in.")
+            } else if browse_only == items {
+                format!("{items} tracks have missing sounds, and no similar sound is installed on this machine. Install one in the Sound Library first, then come back and I'll swap it in.")
+            } else {
+                format!("{items} tracks have missing sounds, and no similar sound is installed on this machine. Tap “Download”, or install one in the Sound Library first, then come back and I'll swap it in.")
+            }
+        }
+        FrFr => {
+            if ready == items {
+                format!("{items} pistes ont des sons manquants. Chaque ligne ci-dessous propose un son similaire déjà installé ; cliquez pour remplacer et entendre le son immédiatement.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items} pistes ont des sons manquants ; {ready} peuvent être remplacées par un son similaire déjà installé. Pour les autres, cliquez sur « Télécharger » ou installez-en un dans la bibliothèque de sons.")
+                } else {
+                    format!("{items} pistes ont des sons manquants ; {ready} peuvent être remplacées par un son similaire déjà installé. Pour les autres, cliquez sur « Télécharger » pour en installer un.")
+                }
+            } else if browse_only == 0 {
+                format!("{items} pistes ont des sons manquants et aucun son similaire n'est installé. Cliquez sur « Télécharger » pour en installer un, puis revenez : je le remplacerai.")
+            } else if browse_only == items {
+                format!("{items} pistes ont des sons manquants et aucun son similaire n'est installé. Installez-en un dans la bibliothèque de sons, puis revenez : je le remplacerai.")
+            } else {
+                format!("{items} pistes ont des sons manquants et aucun son similaire n'est installé. Cliquez sur « Télécharger » ou installez-en un dans la bibliothèque de sons, puis revenez : je le remplacerai.")
+            }
+        }
+        EsEs => {
+            if ready == items {
+                format!("{items} pistas tienen sonidos faltantes. Cada fila de abajo ofrece un sonido similar ya instalado; pulsa uno para cambiarlo y oírlo de inmediato.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items} pistas tienen sonidos faltantes; {ready} pueden cambiarse por un sonido similar ya instalado. Para las demás, pulsa «Descargar» o instala uno en la biblioteca de sonidos.")
+                } else {
+                    format!("{items} pistas tienen sonidos faltantes; {ready} pueden cambiarse por un sonido similar ya instalado. Para las demás, pulsa «Descargar» para instalar uno.")
+                }
+            } else if browse_only == 0 {
+                format!("{items} pistas tienen sonidos faltantes y no hay ningún sonido similar instalado. Pulsa «Descargar» para instalar uno y vuelve: lo cambiaré.")
+            } else if browse_only == items {
+                format!("{items} pistas tienen sonidos faltantes y no hay ningún sonido similar instalado. Instala uno en la biblioteca de sonidos y vuelve: lo cambiaré.")
+            } else {
+                format!("{items} pistas tienen sonidos faltantes y no hay ningún sonido similar instalado. Pulsa «Descargar» o instala uno en la biblioteca de sonidos y vuelve: lo cambiaré.")
+            }
+        }
+        PtBr => {
+            if ready == items {
+                format!("{items} faixas têm sons ausentes. Cada linha abaixo oferece um som semelhante já instalado; toque para trocar e ouvir na hora.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items} faixas têm sons ausentes; {ready} podem ser trocadas por um som semelhante já instalado. Para as demais, toque em «Baixar» ou instale um na biblioteca de sons.")
+                } else {
+                    format!("{items} faixas têm sons ausentes; {ready} podem ser trocadas por um som semelhante já instalado. Para as demais, toque em «Baixar» para instalar um.")
+                }
+            } else if browse_only == 0 {
+                format!("{items} faixas têm sons ausentes e nenhum som semelhante está instalado. Toque em «Baixar» para instalar um e volte: eu o trocarei.")
+            } else if browse_only == items {
+                format!("{items} faixas têm sons ausentes e nenhum som semelhante está instalado. Instale um na biblioteca de sons e volte: eu o trocarei.")
+            } else {
+                format!("{items} faixas têm sons ausentes e nenhum som semelhante está instalado. Toque em «Baixar» ou instale um na biblioteca de sons e volte: eu o trocarei.")
+            }
+        }
+        JaJp => {
+            if ready == items {
+                format!("{items} トラックの音源が未インストールです。下の各行にはこのマシンにインストール済みの同類音源があります。選ぶとすぐに差し替えて鳴らせます。")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items} トラックの音源が未インストールです。うち {ready} 件はインストール済みの同類音源にすぐ差し替えられます。残りは「ダウンロード」または音源ライブラリでインストールしてください。")
+                } else {
+                    format!("{items} トラックの音源が未インストールです。うち {ready} 件はインストール済みの同類音源にすぐ差し替えられます。残りは「ダウンロード」でインストールしてください。")
+                }
+            } else if browse_only == 0 {
+                format!("{items} トラックの音源が未インストールで、同類音源もこのマシンにはありません。「ダウンロード」で一件インストールしてから戻ってください。差し替えます。")
+            } else if browse_only == items {
+                format!("{items} トラックの音源が未インストールで、同類音源もこのマシンにはありません。先に音源ライブラリで一件インストールしてから戻ってください。差し替えます。")
+            } else {
+                format!("{items} トラックの音源が未インストールで、同類音源もこのマシンにはありません。「ダウンロード」または音源ライブラリで一件インストールしてから戻ってください。差し替えます。")
+            }
+        }
+        KoKr => {
+            if ready == items {
+                format!("{items}개 트랙의 음원이 설치되지 않았습니다. 아래 각 행에는 이 컴퓨터에 이미 설치된 비슷한 음원이 있습니다. 하나를 선택하면 바로 교체되어 소리가 납니다.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("{items}개 트랙의 음원이 설치되지 않았습니다. 그중 {ready}개는 이미 설치된 비슷한 음원으로 바로 교체할 수 있습니다. 나머지는 “다운로드”를 누르거나 음원 라이브러리에서 설치하세요.")
+                } else {
+                    format!("{items}개 트랙의 음원이 설치되지 않았습니다. 그중 {ready}개는 이미 설치된 비슷한 음원으로 바로 교체할 수 있습니다. 나머지는 “다운로드”로 설치하세요.")
+                }
+            } else if browse_only == 0 {
+                format!("{items}개 트랙의 음원이 설치되지 않았고, 이 컴퓨터에 비슷한 음원도 없습니다. “다운로드”로 하나 설치한 뒤 돌아오세요. 제가 교체하겠습니다.")
+            } else if browse_only == items {
+                format!("{items}개 트랙의 음원이 설치되지 않았고, 이 컴퓨터에 비슷한 음원도 없습니다. 먼저 음원 라이브러리에서 하나 설치한 뒤 돌아오세요. 제가 교체하겠습니다.")
+            } else {
+                format!("{items}개 트랙의 음원이 설치되지 않았고, 이 컴퓨터에 비슷한 음원도 없습니다. “다운로드”를 누르거나 음원 라이브러리에서 하나 설치한 뒤 돌아오세요. 제가 교체하겠습니다.")
+            }
+        }
+        RuRu => {
+            if ready == items {
+                format!("У {items} дорожек отсутствуют звуки. В каждой строке ниже есть похожий звук, уже установленный на этом компьютере; нажмите, чтобы сразу заменить и услышать.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("У {items} дорожек отсутствуют звуки; {ready} можно сразу заменить на установленный похожий звук. Для остальных нажмите «Скачать» или установите звук в библиотеке.")
+                } else {
+                    format!("У {items} дорожек отсутствуют звуки; {ready} можно сразу заменить на установленный похожий звук. Для остальных нажмите «Скачать», чтобы установить звук.")
+                }
+            } else if browse_only == 0 {
+                format!("У {items} дорожек отсутствуют звуки, и похожий звук на этом компьютере не установлен. Нажмите «Скачать», установите один и вернитесь — я заменю его.")
+            } else if browse_only == items {
+                format!("У {items} дорожек отсутствуют звуки, и похожий звук на этом компьютере не установлен. Сначала установите звук в библиотеке и вернитесь — я заменю его.")
+            } else {
+                format!("У {items} дорожек отсутствуют звуки, и похожий звук на этом компьютере не установлен. Нажмите «Скачать» или установите звук в библиотеке и вернитесь — я заменю его.")
+            }
+        }
+        DeDe => {
+            if ready == items {
+                format!("Bei {items} Spuren fehlen Sounds. Jede Zeile unten bietet einen bereits installierten ähnlichen Sound; tippen Sie darauf, um sofort zu tauschen und Audio zu hören.")
+            } else if ready > 0 {
+                if browse_only > 0 {
+                    format!("Bei {items} Spuren fehlen Sounds; {ready} können sofort durch einen installierten ähnlichen Sound ersetzt werden. Für die übrigen „Herunterladen“ tippen oder einen Sound in der Soundbibliothek installieren.")
+                } else {
+                    format!("Bei {items} Spuren fehlen Sounds; {ready} können sofort durch einen installierten ähnlichen Sound ersetzt werden. Für die übrigen „Herunterladen“ tippen, um einen zu installieren.")
+                }
+            } else if browse_only == 0 {
+                format!("Bei {items} Spuren fehlen Sounds, und auf diesem Rechner ist kein ähnlicher Sound installiert. Tippen Sie auf „Herunterladen“, installieren Sie einen und kommen Sie zurück — ich tausche ihn aus.")
+            } else if browse_only == items {
+                format!("Bei {items} Spuren fehlen Sounds, und auf diesem Rechner ist kein ähnlicher Sound installiert. Installieren Sie zuerst einen in der Soundbibliothek und kommen Sie zurück — ich tausche ihn aus.")
+            } else {
+                format!("Bei {items} Spuren fehlen Sounds, und auf diesem Rechner ist kein ähnlicher Sound installiert. Tippen Sie auf „Herunterladen“ oder installieren Sie einen in der Soundbibliothek und kommen Sie zurück — ich tausche ihn aus.")
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod rust_ui_i18n_tests {
+    use super::{
+        audio_input_error_text_in, audio_input_waiting_text_in, missing_browse_status_in,
+        missing_row_hint_in, missing_sounds_summary_in, relabel_audio_input_level_text,
+    };
+    use crate::cli::Language::{self, EnUs, ZhCn};
+    use crate::missing_sounds::{Kind, MissingSound};
+
+    fn missing_item(pack_id: Option<&str>) -> MissingSound {
+        MissingSound {
+            track_index: 0,
+            track_name: "Track 1".to_owned(),
+            path: "samples/missing.sfz".to_owned(),
+            pack_id: pack_id.map(str::to_owned),
+            pack_name: None,
+            kind: Kind::Bass,
+            suggestions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn missing_row_hint_and_summary_have_nine_language_paths() {
+        let item = missing_item(Some("pack"));
+        assert!(missing_row_hint_in(&item, 0, ZhCn).starts_with("这件的乐器类型是「贝斯」"));
+        assert!(missing_row_hint_in(&item, 0, EnUs).starts_with("This is a “Bass” instrument"));
+        let no_pack = missing_item(None);
+        assert!(missing_row_hint_in(&no_pack, 0, ZhCn).contains("先去音源管理"));
+        assert!(missing_row_hint_in(&no_pack, 0, EnUs).contains("Install one in the Sound Library"));
+        for lang in Language::ALL {
+            let hint = missing_row_hint_in(&item, 0, lang);
+            assert!(!hint.is_empty(), "{lang:?} 的缺声行提示不得为空");
+            let summary = missing_sounds_summary_in(3, 0, 3, lang);
+            assert!(!summary.is_empty(), "{lang:?} 的缺声摘要不得为空");
+            if lang != ZhCn {
+                assert!(!hint.contains("这件的乐器类型"), "{lang:?} 行提示残留中文");
+                assert!(!summary.contains("条轨的音源没装好"), "{lang:?} 摘要残留中文");
+            }
+        }
+        assert_eq!(
+            missing_sounds_summary_in(2, 2, 0, ZhCn),
+            "有 2 条轨的音源没装好。下面每条都给了本机已装好的同类音源，点一下立刻换上就能出声。"
+        );
+        assert_eq!(
+            missing_sounds_summary_in(3, 0, 3, ZhCn),
+            "有 3 条轨的音源没装好，同类音源这台机器上还没装。先去音源管理装好一件，回来我再帮你换。"
+        );
+        assert_eq!(missing_sounds_summary_in(0, 0, 0, ZhCn), "");
+        assert!(missing_browse_status_in(EnUs).contains("Sound Library"));
+        assert_eq!(
+            missing_browse_status_in(ZhCn),
+            "这台机器和清单里都没有可直接替换的同类。可以在音源管理里装好一件，回来再换。"
         );
     }
-    format!(
-        "认作「{}」。{} 件同类候选里有 {} 件都在这台机器上，点一下立刻换上。",
-        item.kind.label(),
-        item.suggestions.len(),
-        installed
-    )
+
+    #[test]
+    fn audio_input_readout_templates_localize_without_losing_error() {
+        assert_eq!(audio_input_waiting_text_in(ZhCn), "输入测试中 · -∞ dBFS");
+        assert_eq!(audio_input_waiting_text_in(EnUs), "Input test running · -∞ dBFS");
+        for lang in Language::ALL {
+            assert!(!audio_input_waiting_text_in(lang).is_empty());
+            let error = audio_input_error_text_in("device busy", lang);
+            assert!(error.contains("device busy"), "{lang:?} 丢掉了设备错误原文");
+            assert!(!error.is_empty());
+        }
+        assert_eq!(
+            relabel_audio_input_level_text("输入不可用：device busy", EnUs).as_deref(),
+            Some("Input unavailable: device busy")
+        );
+        assert_eq!(
+            relabel_audio_input_level_text("Input unavailable: device busy", ZhCn).as_deref(),
+            Some("输入不可用：device busy")
+        );
+        assert_eq!(
+            relabel_audio_input_level_text("Input test running · -∞ dBFS", ZhCn).as_deref(),
+            Some("输入测试中 · -∞ dBFS")
+        );
+        assert!(relabel_audio_input_level_text("-12.3 dBFS", EnUs).is_none());
+    }
 }
 
 /// 换上一条候选音源（一次点击的完整闭环：提交 + 回执）。
@@ -38444,10 +38839,26 @@ fn open_library_for_browse(ui: &MainWindow) {
     ui.set_missing_sounds_open(false);
     ui.invoke_open_sound_library();
     ui.set_sound_library_search(SharedString::from(""));
-    let status = "这台机器和清单里都没有可直接替换的同类。可以在音源管理里装好一件，回来再换。";
+    let status = missing_browse_status_in(current_language());
     ui.set_sound_library_status(SharedString::from(status));
     ui.set_sound_library_status_is_error(false);
     ui.invoke_sound_library_filter_changed(SharedString::from(""));
+}
+
+/// "没有同类、也没有原包"时音源管理状态行；九语模板，包名不译。
+fn missing_browse_status_in(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "这台机器和清单里都没有可直接替换的同类。可以在音源管理里装好一件，回来再换。",
+        EnUs => "Neither this machine nor the catalog has a directly usable similar sound. Install one in the Sound Library, then come back and swap it.",
+        FrFr => "Ni cette machine ni le catalogue n'ont de son similaire directement utilisable. Installez-en un dans la bibliothèque de sons, puis revenez pour le remplacer.",
+        EsEs => "Ni esta máquina ni el catálogo tienen un sonido similar directamente utilizable. Instala uno en la biblioteca de sonidos y vuelve para cambiarlo.",
+        PtBr => "Nem esta máquina nem o catálogo têm um som semelhante diretamente utilizável. Instale um na biblioteca de sons e volte para trocá-lo.",
+        JaJp => "このマシンにもカタログにも、そのまま使える同類音源がありません。音源ライブラリで一件インストールしてから戻り、差し替えてください。",
+        KoKr => "이 컴퓨터와 카탈로그 모두에 바로 사용할 수 있는 비슷한 음원이 없습니다. 음원 라이브러리에서 하나 설치한 뒤 돌아와 교체하세요.",
+        RuRu => "Ни на этом компьютере, ни в каталоге нет напрямую пригодного похожего звука. Установите звук в библиотеке и вернитесь, чтобы заменить его.",
+        DeDe => "Weder dieser Rechner noch der Katalog haben einen direkt nutzbaren ähnlichen Sound. Installieren Sie einen in der Soundbibliothek und kommen Sie zum Austauschen zurück.",
+    }
 }
 
 /// 一条"下载完就换到轨上"的待办（用户点了「下载 X」那一刻记下）。
@@ -38983,12 +39394,15 @@ pub fn reset_plugin_panel_for_project_switch(ui: &MainWindow) {
     ui.set_ara_progress(0.0);
 }
 
-fn plugin_ui_rows(rows: &[crate::plugin_panel::PluginRow]) -> Vec<crate::ui::PluginRowData> {
+fn plugin_ui_rows(
+    rows: &[crate::plugin_panel::PluginRow],
+    lang: Language,
+) -> Vec<crate::ui::PluginRowData> {
     rows.iter()
         .map(|row| crate::ui::PluginRowData {
             name: row.title().into(),
-            meta: row.meta().into(),
-            state: row.state().into(),
+            meta: row.meta_in(lang).into(),
+            state: row.state_in(lang).into(),
             path: row.path.clone().into(),
             class_id: row.class_id.clone().into(),
             kind: row.kind.clone().into(),
@@ -39019,7 +39433,10 @@ fn plugin_set_rows(
     let zero_hint = report.scope.zero_result_hint();
     state.rows = report.rows;
     state.selected = first_usable;
-    ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&state.rows))));
+    ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
+        &state.rows,
+        current_language(),
+    ))));
     ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
     let status = format!(
         "扫描 {row_count} 个类：{} 可用，{} 失败",
@@ -39034,6 +39451,34 @@ fn plugin_set_rows(
     ui.set_plugin_scan_status(status.into());
     if let Some(index) = first_usable {
         ui.set_ara_plugin_path(state.rows[index].path.clone().into());
+    }
+}
+
+/// 语言切换后重画插件列表并重写常驻说明；没有装配插件面板 ⇒ 不假装已刷新。
+fn refresh_plugin_panel_language(ui: &MainWindow) {
+    let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+    let lang = current_language();
+    let rows = state.borrow().rows.clone();
+    ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&rows, lang))));
+    if ui.get_plugin_panel_open() {
+        ui.set_plugin_notice(crate::plugin_panel::plugin_registration_note_in(lang).into());
+    }
+}
+
+/// 语言切换后重画缺声救援面板；面板没开或没有活引用 ⇒ 保持原样。
+fn refresh_missing_sounds_language(ui: &MainWindow) {
+    if !ui.get_missing_sounds_open() {
+        return;
+    }
+    let rows = RESCUE_SINK.with(|slot| {
+        slot.try_borrow()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|sink| Rc::clone(&sink.rows)))
+    });
+    if let Some(rows) = rows {
+        publish_missing_rows(ui, &rows);
     }
 }
 
@@ -39079,7 +39524,9 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_plugin_panel_open(true);
             ui.set_plugin_target_label(plugin_target_label(&ui, port.as_deref()).into());
             ui.set_plugin_error("".into());
-            ui.set_plugin_notice(crate::plugin_panel::PLUGIN_REGISTRATION_NOTE.into());
+            ui.set_plugin_notice(
+                crate::plugin_panel::plugin_registration_note_in(current_language()).into(),
+            );
             if ui.get_ara_out_path().is_empty() {
                 ui.set_ara_out_path(
                     std::env::temp_dir()
@@ -39278,7 +39725,9 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     ui.set_plugin_notice(
                         format!(
                             "已装载 {device_name} → {track_name}（{}）",
-                            crate::plugin_panel::PLUGIN_REGISTRATION_NOTE
+                            crate::plugin_panel::plugin_registration_note_in(
+                                current_language()
+                            )
                         )
                         .into(),
                     );

@@ -15,6 +15,7 @@
 use std::path::Path;
 
 use crate::builtin_sounds::{BuiltinSound, load_builtin_sounds};
+use crate::cli::Language;
 use crate::sfz_load::SfzRoots;
 
 /// 一条轨缺的那件音源。
@@ -87,16 +88,114 @@ impl Kind {
     /// 界面上给用户看的大类名（"同类：贝斯"里那个词）。
     #[must_use]
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Keys => "键盘",
-            Self::Bass => "贝斯",
-            Self::Guitar => "吉他",
-            Self::Drums => "鼓组",
-            Self::Strings => "弦乐",
-            Self::Winds => "管乐",
-            Self::Vocals => "人声",
-            Self::Organ => "风琴",
-            Self::Other => "乐器",
+        self.label_in(crate::host::current_language())
+    }
+
+    /// 在 `lang` 下的大类名。中文态与旧实现逐字相同；其余八语不得残留中文。
+    #[allow(clippy::match_same_arms)]
+    #[must_use]
+    pub fn label_in(self, lang: Language) -> &'static str {
+        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        match lang {
+            ZhCn => match self {
+                Self::Keys => "键盘",
+                Self::Bass => "贝斯",
+                Self::Guitar => "吉他",
+                Self::Drums => "鼓组",
+                Self::Strings => "弦乐",
+                Self::Winds => "管乐",
+                Self::Vocals => "人声",
+                Self::Organ => "风琴",
+                Self::Other => "乐器",
+            },
+            EnUs => match self {
+                Self::Keys => "Keys",
+                Self::Bass => "Bass",
+                Self::Guitar => "Guitar",
+                Self::Drums => "Drums",
+                Self::Strings => "Strings",
+                Self::Winds => "Winds",
+                Self::Vocals => "Vocals",
+                Self::Organ => "Organ",
+                Self::Other => "Instrument",
+            },
+            FrFr => match self {
+                Self::Keys => "Clavier",
+                Self::Bass => "Basse",
+                Self::Guitar => "Guitare",
+                Self::Drums => "Batterie",
+                Self::Strings => "Cordes",
+                Self::Winds => "Vents",
+                Self::Vocals => "Voix",
+                Self::Organ => "Orgue",
+                Self::Other => "Instrument",
+            },
+            EsEs => match self {
+                Self::Keys => "Teclados",
+                Self::Bass => "Bajo",
+                Self::Guitar => "Guitarra",
+                Self::Drums => "Batería",
+                Self::Strings => "Cuerdas",
+                Self::Winds => "Vientos",
+                Self::Vocals => "Voces",
+                Self::Organ => "Órgano",
+                Self::Other => "Instrumento",
+            },
+            PtBr => match self {
+                Self::Keys => "Teclados",
+                Self::Bass => "Baixo",
+                Self::Guitar => "Guitarra",
+                Self::Drums => "Bateria",
+                Self::Strings => "Cordas",
+                Self::Winds => "Sopros",
+                Self::Vocals => "Vozes",
+                Self::Organ => "Órgão",
+                Self::Other => "Instrumento",
+            },
+            JaJp => match self {
+                Self::Keys => "キーボード",
+                Self::Bass => "ベース",
+                Self::Guitar => "ギター",
+                Self::Drums => "ドラム",
+                Self::Strings => "弦楽器",
+                Self::Winds => "管楽器",
+                Self::Vocals => "ボーカル",
+                Self::Organ => "オルガン",
+                Self::Other => "楽器",
+            },
+            KoKr => match self {
+                Self::Keys => "키보드",
+                Self::Bass => "베이스",
+                Self::Guitar => "기타",
+                Self::Drums => "드럼",
+                Self::Strings => "현악기",
+                Self::Winds => "관악기",
+                Self::Vocals => "보컬",
+                Self::Organ => "오르간",
+                Self::Other => "악기",
+            },
+            RuRu => match self {
+                Self::Keys => "Клавишные",
+                Self::Bass => "Бас",
+                Self::Guitar => "Гитара",
+                Self::Drums => "Барабаны",
+                Self::Strings => "Струнные",
+                Self::Winds => "Духовые",
+                Self::Vocals => "Вокал",
+                Self::Organ => "Орган",
+                Self::Other => "Инструмент",
+            },
+            DeDe => match self {
+                Self::Keys => "Tasteninstrumente",
+                Self::Bass => "Bass",
+                Self::Guitar => "Gitarre",
+                Self::Drums => "Schlagzeug",
+                Self::Strings => "Streicher",
+                Self::Winds => "Bläser",
+                Self::Vocals => "Gesang",
+                Self::Organ => "Orgel",
+                Self::Other => "Instrument",
+            },
         }
     }
 }
@@ -462,6 +561,7 @@ fn squashed(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::Language;
 
     fn sample_sound(id: &str, name: &str) -> BuiltinSound {
         BuiltinSound {
@@ -571,5 +671,56 @@ mod tests {
             picked.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             vec!["guitar", "bass-small", "bass-big"]
         );
+    }
+
+    /// 九语大类名：中文态保持原文；其余八语不得整词回落到这九个中文词。
+    #[test]
+    fn kind_labels_are_localized_for_all_nine_languages() {
+        let zh = [
+            "键盘", "贝斯", "吉他", "鼓组", "弦乐", "管乐", "人声", "风琴", "乐器",
+        ];
+        let kinds = [
+            Kind::Keys,
+            Kind::Bass,
+            Kind::Guitar,
+            Kind::Drums,
+            Kind::Strings,
+            Kind::Winds,
+            Kind::Vocals,
+            Kind::Organ,
+            Kind::Other,
+        ];
+        assert_eq!(
+            kinds.map(|kind| kind.label_in(Language::ZhCn)),
+            zh,
+            "中文态必须与旧实现逐字相同"
+        );
+        assert_eq!(
+            kinds.map(|kind| kind.label_in(Language::EnUs)),
+            [
+                "Keys",
+                "Bass",
+                "Guitar",
+                "Drums",
+                "Strings",
+                "Winds",
+                "Vocals",
+                "Organ",
+                "Instrument"
+            ],
+            "英文态大类名必须完整映射"
+        );
+        for lang in Language::ALL {
+            for kind in kinds {
+                let label = kind.label_in(lang);
+                assert!(!label.is_empty(), "{kind:?} 在 {lang:?} 下不得为空");
+                if lang != Language::ZhCn {
+                    assert!(
+                        !zh.contains(&label),
+                        "{kind:?} 在 {lang:?} 下仍回落到中文「{label}」"
+                    );
+                }
+            }
+        }
     }
 }
