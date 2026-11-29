@@ -31857,25 +31857,54 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
         // 窗口顶到屏幕外 —— 与 `.slint` 常量溢出是同一种病。
         // 最大化时尺寸由窗口管理器决定 ⇒ 只还原 `maximized`，不夹（夹了也会被
         // WM 覆盖，白白多一次 `set_size` 抖动）。
+        let mut corrected = window;
+        let mut clamped = false;
         let (size, position) = if window.maximized {
             ((window.width, window.height), (window.x, window.y))
         } else {
-            crate::work_area::fit_physical_rect(
+            let area = crate::work_area::client_area_physical().unwrap_or(
+                crate::work_area::PhysicalArea {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                },
+            );
+            let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
                 (window.width, window.height),
                 (window.x, window.y),
-                crate::work_area::client_area_physical().unwrap_or(
-                    crate::work_area::PhysicalArea {
-                        x: 0,
-                        y: 0,
-                        width: 0,
-                        height: 0,
-                    },
-                ),
-            )
+                area,
+            );
+            corrected.width = width;
+            corrected.height = height;
+            corrected.x = x;
+            corrected.y = y;
+            clamped = corrected != window;
+            // [T-FIX-1129] 夹完的物理尺寸必须同步下调 `.slint` 的最小内尺寸。
+            // 恢复 1901×1050 @150% 时工作区只容得下 998 高（≈665 逻辑），
+            // 而 `min-height` 仍是 700 逻辑（=1050 物理）：`set_size(998)` 被
+            // winit 静默夹回 1050，客户区底边 75+1050=1125 落到工作区 1086
+            // 之外，状态栏整行不可见 —— 钳位算对了、写下去却没生效。
+            if area.width > 0 && area.height > 0 {
+                let (logical_width, logical_height) = crate::work_area::logical_size_for_physical(
+                    (width, height),
+                    handle.scale_factor(),
+                );
+                align_min_size(ui, logical_width, logical_height);
+            }
+            ((width, height), (x, y))
         };
         handle.set_size(slint::PhysicalSize::new(size.0, size.1));
         handle.set_position(slint::PhysicalPosition::new(position.0, position.1));
         handle.set_maximized(window.maximized);
+        // [T-FIX-1129] 钳位不是"这一次摆对就行"：越界几何还要**写回修正值**，
+        // 否则下次启动继续从 1050 恢复（本机 settings.json 就留着这份旧值）。
+        // 只在真的夹出差异时写，正常大屏启动不碰设置文件。
+        if clamped {
+            let mut fitted_layout = layout.clone();
+            fitted_layout.window = Some(corrected);
+            crate::settings::store_layout(Some(fitted_layout));
+        }
     }
 }
 
@@ -31883,19 +31912,43 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
 /// 读回，窗口几何取 `slint::Window` 的物理像素原值。最大化时
 /// size 是最大化后的尺寸（Slint 不暴露还原几何），此时以
 /// `maximized` 标记为准 —— 见 [`crate::settings::WindowGeometry`]。
+///
+/// [T-FIX-1129] 非最大化几何在快照时也按工作区夹一次：保存路径不能把
+/// 一份已经溢出的原值原样落盘。退出时窗口已隐藏，但尺寸/位置仍可读；
+/// 此时把 1901×1050 收敛成 1901×998（本机 2266×1086 工作区）再交给
+/// [`save_window_layout`]，下次启动就不再从越界值恢复。
 #[must_use]
 pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout {
     let handle = ui.window();
     let size = handle.size();
     let position = handle.position();
+    let maximized = handle.is_maximized();
+    let mut geometry = crate::settings::WindowGeometry {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        maximized,
+    };
+    if !maximized && let Some(area) = crate::work_area::client_area_physical() {
+        let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
+            (geometry.width, geometry.height),
+            (geometry.x, geometry.y),
+            area,
+        );
+        let fitted = crate::settings::WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+            ..geometry
+        };
+        if fitted != geometry {
+            geometry = fitted;
+        }
+    }
     crate::settings::WindowLayout {
-        window: Some(crate::settings::WindowGeometry {
-            x: position.x,
-            y: position.y,
-            width: size.width,
-            height: size.height,
-            maximized: handle.is_maximized(),
-        }),
+        window: Some(geometry),
         left_panel_width: ui.get_left_panel_width(),
         clip_matrix_width: ui.get_clip_matrix_width(),
         control_room_width: ui.get_control_room_width(),

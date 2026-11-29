@@ -141,6 +141,46 @@ pub fn primary_logical(ui_scale: f32) -> Option<Area> {
     })
 }
 
+/// 当前生效的窗口缩放比（物理像素 → 逻辑像素）。
+///
+/// 与 [`primary_logical`] 用的是**同一个**来源：Windows 是系统 DPI、macOS 是主屏
+/// backing、Linux 是调用方递进来的 `ui_scale`。`run()` 之前 Slint 的
+/// `Window::scale_factor()` 还是 1.0，**不能**拿它直接折算逻辑尺寸（[T-FIX-1129]
+/// 的 1050 物理高就是这么被当成 1050 逻辑高、再被 `min-height=700` 夹回去的）。
+#[must_use]
+pub fn effective_scale_factor(ui_scale: f32) -> f64 {
+    let scale = effective_scale(ui_scale);
+    if scale.is_finite() && scale > 0.05 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// 把**物理**内尺寸折成 Slint 的逻辑尺寸（`window-min-*` / `set_size` 的口径）。
+///
+/// 用途：恢复布局时先按工作区把物理尺寸夹好，再把同一个尺寸折成逻辑值去下调
+/// `.slint` 的最小尺寸 —— 两边必须同源，否则小屏上 `set_size` 会被最小尺寸
+/// 静默夹回去（[T-FIX-1129]）。
+#[must_use]
+pub fn logical_size_for_physical(size: (u32, u32), ui_scale: f32) -> (f64, f64) {
+    logical_size_at_scale(size, effective_scale_factor(ui_scale))
+}
+
+/// 纯函数：按**给定**缩放比把物理内尺寸折成逻辑尺寸。
+///
+/// 与 [`logical_size_for_physical`] 的区别只在缩放比来源：这里显式传入，
+/// 便于单测钉住 150% / 100% 两条算术，不受运行单测的进程 DPI 感知状态影响。
+#[must_use]
+pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
+    let scale = if scale.is_finite() && scale > 0.05 {
+        scale
+    } else {
+        1.0
+    };
+    (f64::from(size.0) / scale, f64::from(size.1) / scale)
+}
+
 /// 主屏**可用内容区**的物理像素形态 = 工作区 − 非客户区（边框 + 标题栏）。
 ///
 /// 为什么要减：见模块文档"两个口径必须分开"。`AdjustWindowRectExForDpi` 在本机
@@ -621,5 +661,73 @@ mod tests {
             fit_physical_rect((2422, 1436), (152, 152), physical(0, 0)),
             ((2422, 1436), (152, 152))
         );
+    }
+
+    /// 客户区底边（= 窗口布局最底行的状态栏底边）屏坐标。
+    fn status_bar_bottom(pos_y: i32, height: u32, frame_top: i64) -> i64 {
+        i64::from(pos_y) + frame_top + i64::from(height)
+    }
+
+    #[test]
+    fn status_bar_stays_inside_1920x1080_work_area() {
+        // 1920×1080、任务栏 40px、150% DPI：工作区 1920×1040，
+        // 非客户区 22×86（客户区顶端偏移 75、底框 11）。
+        // 复现输入就是 issue 里的 1901×1050 @ (0,0)。
+        let work = (1920_i64, 1040_i64);
+        let frame = (22_u32, 86_u32);
+        let frame_top = 75_i64;
+        let area = physical(1920 - frame.0, 1040 - frame.1);
+        let ((w, h), (x, y)) = fit_physical_rect((1901, 1050), (0, 0), area);
+        assert_eq!((w, h), (1898, 954));
+        assert_eq!((x, y), (0, 0));
+        assert!(
+            status_bar_bottom(y, h, frame_top) <= work.1,
+            "状态栏底边 {} 超出工作区底边 {}",
+            status_bar_bottom(y, h, frame_top),
+            work.1
+        );
+    }
+
+    #[test]
+    fn status_bar_stays_inside_1366x768_work_area() {
+        // 1366×768、任务栏 40px、100% DPI：工作区 1366×728，
+        // 非客户区 16×39（客户区顶端偏移 31、底框 8）。
+        let work = (1366_i64, 728_i64);
+        let frame = (16_u32, 39_u32);
+        let frame_top = 31_i64;
+        let area = physical(1366 - frame.0, 728 - frame.1);
+        let ((w, h), (x, y)) = fit_physical_rect((1300, 900), (30, 80), area);
+        assert_eq!((w, h), (1300, 689));
+        assert_eq!((x, y), (30, 0));
+        assert!(
+            status_bar_bottom(y, h, frame_top) <= work.1,
+            "状态栏底边 {} 超出工作区底边 {}",
+            status_bar_bottom(y, h, frame_top),
+            work.1
+        );
+    }
+
+    #[test]
+    fn clamped_physical_height_folds_below_the_slint_min_height() {
+        // [T-FIX-1129] 根因：1050 物理高 @150% = 700 逻辑，正好等于
+        // `.slint` 的 min-height；工作区只容得下 954~998 物理高，折成逻辑
+        // 必须小于 700，`align_min_size` 才有可能让 `set_size` 真正生效。
+        let area = physical(1920 - 22, 1040 - 86);
+        let ((w, h), _) = fit_physical_rect((1901, 1050), (0, 0), area);
+        assert_eq!((w, h), (1898, 954));
+        let (_, logical_h) = logical_size_at_scale((w, h), 1.5);
+        assert!((logical_h - 636.0).abs() < 0.01, "954/1.5 = 636");
+        assert!(logical_h < MIN.1, "954 物理 @150% 必须折到 700 逻辑以下");
+        // 生产路径按**进程/系统**缩放比折；单测进程可能没有 per-monitor DPI
+        // 感知（GetDpiForSystem 返回 96），所以这里只钉"同一来源、同一算术"，
+        // 不把 636 写死到 `logical_size_for_physical` 上。
+        let (_, actual_h) = logical_size_for_physical((w, h), 1.5_f32);
+        let scale = effective_scale_factor(1.5);
+        assert!((actual_h - f64::from(h) / scale).abs() < 0.01);
+        // 1366×768 @100%：689 物理折成 689 逻辑，同样低于 700。
+        let area = physical(1366 - 16, 728 - 39);
+        let ((_, h), _) = fit_physical_rect((1300, 900), (30, 80), area);
+        let (_, logical_h) = logical_size_at_scale((689_u32, h), 1.0);
+        assert!(logical_h < MIN.1);
     }
 }
