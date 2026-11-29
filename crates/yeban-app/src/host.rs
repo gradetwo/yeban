@@ -16378,6 +16378,82 @@ pub fn stems_progress_text(
     }
 }
 
+// ---------------------------------------------------------- T-FIX-1163：WAV 在途状态
+//
+// 与分轨导出对齐：worker 渲染 25–30 秒期间，UI 线程必须有常驻可见的在途读数，
+// ⛔ 不能等回写闭包才写第一行。文案走 Rust 侧九语闭集（与 `stems_progress_*`
+// 同制式），不进 `.slint` 的 `@tr` 词表 —— 动态拼串（目标路径）在宿主拼一次。
+
+/// WAV 导出在途的起始文案（九语闭集）。
+pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在导出 WAV…",
+        EnUs => "Exporting WAV…",
+        FrFr => "Export WAV en cours…",
+        EsEs => "Exportando WAV…",
+        PtBr => "Exportando WAV…",
+        JaJp => "WAV を書き出し中…",
+        KoKr => "WAV 내보내는 중…",
+        RuRu => "Экспорт WAV…",
+        DeDe => "WAV-Export läuft…",
+    }
+}
+
+/// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
+///
+/// 给出明确状态与下一步（等这次完成），⛔ 不静默丢弃第二次点击。
+pub fn wav_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出 WAV 正在进行中，请等这次完成后再导出。",
+        EnUs => {
+            "A WAV export is already in progress. Wait for it to finish before exporting again."
+        }
+        FrFr => "Un export WAV est déjà en cours. Attendez sa fin avant d'en relancer un.",
+        EsEs => {
+            "Ya hay una exportación WAV en curso. Espera a que termine antes de exportar de nuevo."
+        }
+        PtBr => {
+            "Já há uma exportação WAV em andamento. Aguarde a conclusão antes de exportar novamente."
+        }
+        JaJp => "WAV の書き出しが進行中です。完了してからもう一度実行してください。",
+        KoKr => "WAV 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
+        RuRu => "Экспорт WAV уже выполняется. Дождитесь завершения и повторите.",
+        DeDe => {
+            "Ein WAV-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst."
+        }
+    }
+}
+
+/// WAV 导出的**在途**写点（T-FIX-1163，与 [`report_stems_progress`] 同款口径）。
+///
+/// 在 `std::thread::spawn` **之前**同步调用：结构化回执写
+/// `module:action=export-wav:outcome=in-progress:stage=rendering:path=…`
+/// （阶段 + 目标都在里面，判据据此读），可见人话行写「正在导出 WAV… · 目标路径」。
+/// `module-status-succeeded` 取 `true`（中性显示，⛔ 不是错误档）；终局写点仍是
+/// [`apply_module_receipt_with_clipping_warning`]（成功 / 失败都覆盖这一行）。
+pub fn report_wav_progress(ui: &MainWindow, target: &std::path::Path) {
+    let receipt = module_receipt(
+        "export-wav",
+        &[
+            "outcome=in-progress".to_owned(),
+            "stage=rendering".to_owned(),
+            format!("path={}", target.display()),
+        ],
+    );
+    ui.set_module_status(receipt.into());
+    ui.set_module_status_text(
+        format!(
+            "{} · {}",
+            wav_progress_start_message(current_language()),
+            target.display()
+        )
+        .into(),
+    );
+    ui.set_module_status_succeeded(true);
+}
+
 /// T-FIX-936：分轨输出目录建不出来的主文案（九语闭集）。
 ///
 /// 只写用户能判断的两件事：没开始、下一步可做什么。I/O 原文⛔ 不进这里 ——
@@ -17053,6 +17129,19 @@ pub fn wire_module_actions_for_project_shared(
 /// 测试再 `drain_event_loop` 即确定性落地（⛔ 无 sleep / 无轮询 / 无超时）。
 static PENDING_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
     std::sync::Mutex::new(None);
+
+/// ⭐ T-FIX-1163：WAV 导出**在途**标志。与 `PENDING_EXPORT_WORKER`（判据 join 用）分开：
+/// 后者会被 `wait_for_pending_export()` 取走，不能当"是否正在导出"的真相源。
+/// 唯一置位点 = `on_export_wav` 的 spawn 前 `compare_exchange`；唯一清零点 =
+/// worker 回写闭包（以及 `upgrade_in_event_loop` 失败时的 worker 兜底）。
+static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// WAV 导出是否正在进行（判据用：终局后必须是 `false`，否则第二次点击会被拒绝）。
+#[must_use]
+pub fn wav_export_in_flight() -> bool {
+    WAV_EXPORT_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
+}
 
 /// join 最近一次 `export-wav` 的工作线程；返回 `true` = 这一次确实等到一个刚结束的导出。
 /// 判据用它在 `drain_event_loop` 之前建立"回写闭包已入队"的 happens-before。
@@ -22313,6 +22402,30 @@ pub fn wire_module_actions_with_shared(
             // spawning (`UndoPort` is not Send), otherwise `ClipContent::Audio` clips
             // get no PCM in offline rendering and are silently skipped.
             let assets = port.assets();
+            // ⭐ T-FIX-1163：**重复点击响亮拒绝** + **spawn 前写在途状态**。
+            // 两次点击的窗口只有这一处 `compare_exchange` ⇒ 并发也只会有一个 worker。
+            // 拒绝走 `report_module_failure`（结构化回执 + 人话行 + 错误级提示条），
+            // ⛔ 不静默丢弃第二次点击。
+            if WAV_EXPORT_IN_FLIGHT
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_err()
+            {
+                report_module_failure(
+                    &ui,
+                    "export-wav",
+                    "export-in-progress",
+                    wav_export_in_progress_message(current_language()),
+                    None,
+                );
+                module_trace("export-wav", started, ui.get_module_status().as_str());
+                return;
+            }
+            report_wav_progress(&ui, &target);
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
@@ -22323,7 +22436,9 @@ pub fn wire_module_actions_with_shared(
                     sfz,
                     &assets,
                 );
-                let _ = weak2.upgrade_in_event_loop(move |ui| {
+                let scheduled = weak2.upgrade_in_event_loop(move |ui| {
+                    // T-FIX-1163：终局回写一到就清在途标志（第二次点击从此不再被拒）。
+                    WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                     let (receipt, ok, clipping_warning, success_line, measurement) = match result {
                         Ok(report) => {
                             // ⭐ `T-FIX-57`：落地路径先单独取一份 —— 成功提示条要
@@ -22518,6 +22633,11 @@ pub fn wire_module_actions_with_shared(
                     }
                     module_trace("export-wav", started, &receipt);
                 });
+                // T-FIX-1163：无事件循环代理时（如 Tier-1 软件平台）闭包不会执行，
+                // 在 worker 侧兜底清标志，⛔ 不把界面永久钉在"正在进行中"。
+                if scheduled.is_err() {
+                    WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
             });
             // ⭐ T-FIX-469：存句柄（判据 join 用）；并发导出时后者覆盖前者，与
             // "一次模块操作"的串行语义一致（⛔ 不改变导出行为）。
