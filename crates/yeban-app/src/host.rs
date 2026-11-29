@@ -65,7 +65,7 @@ use crate::ui::{ImeState, MainWindow, TextureMode, ThemeState, Tokens, YebanThem
 // 的 `apply_texture`（全平台无条件写 `Tokens.texture`）落地后 macOS 也有
 // 使用点，cfg 门会让 macOS 腿 E0425（分支 CI run 43993814646 实证），
 // 改为无条件导入。
-use crate::undo::{UiAction, UndoPort};
+use crate::undo::{ActionOutcome, UiAction, UndoPort};
 
 /// [`wire_save`] 的**装配输入**：保存到哪 + 拿不到活会话时用哪一份工程。
 ///
@@ -25819,6 +25819,31 @@ pub fn apply_metronome_mirror(ui: &MainWindow, snapshot_enabled: Option<bool>) {
 ///
 /// 为什么 `undo-tree-open` 也在这里写：它是**界面运行态**（不是模型读数），
 /// 但它必须与"撤销动作"共用同一个写者，否则弹窗开关就会有两个真相源。
+/// 撤销/重做被拒绝时的可见反馈（T-FIX-1486）：状态行文本 + 模块回执。
+///
+/// 返回 `Some` ⇔ 本次动作被端口拒绝。原因文本**原样**取端口给的 detail
+/// （模型的唯一一份 `UndoRefusal` Display）—— ⛔ 不在这里另造一套文案、也不
+/// 另设翻译：`NoHistory` / `NoRedo` / `StateMismatch` 三类拒绝因此走同一条出口，
+/// 测试与界面看到的是**同一串字**（判据逐字比对，不钉语言）。
+#[must_use]
+pub fn undo_refusal_feedback(action: &str, outcome: &ActionOutcome) -> Option<(String, String)> {
+    let ActionOutcome::Refused { detail } = outcome else {
+        return None;
+    };
+    let receipt = module_receipt(
+        "undo",
+        &[
+            "outcome=refused".to_owned(),
+            format!("action={action}"),
+            format!("reason={detail}"),
+        ],
+    );
+    Some((detail.clone(), receipt))
+}
+
+/// 把撤销/重做的**模型读数**同步进界面（can_undo / can_redo / 深度 / 分支 / 图谱节点）。
+///
+/// 只读端口显示态，⛔ 不在这里解读动作结果（拒绝反馈走 [`undo_refusal_feedback`]）。
 pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     let display = port.display();
     let clamp = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
@@ -25945,7 +25970,15 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let weak = slint::ComponentHandle::as_weak(ui);
         ui.on_undo_step(move || {
-            port.perform(UiAction::Undo);
+            let outcome = port.perform(UiAction::Undo);
+            if let Some((status, receipt)) = undo_refusal_feedback("undo", &outcome) {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_module_status(slint::SharedString::from(status));
+                    apply_module_receipt(&ui, &receipt, false);
+                }
+                refresh_undo(&weak, &port, false);
+                return;
+            }
             refresh_undo(&weak, &port, true);
         });
     }
@@ -25959,7 +25992,15 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let weak = slint::ComponentHandle::as_weak(ui);
         ui.on_redo_step(move || {
-            port.perform(UiAction::Redo);
+            let outcome = port.perform(UiAction::Redo);
+            if let Some((status, receipt)) = undo_refusal_feedback("redo", &outcome) {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_module_status(slint::SharedString::from(status));
+                    apply_module_receipt(&ui, &receipt, false);
+                }
+                refresh_undo(&weak, &port, false);
+                return;
+            }
             refresh_undo(&weak, &port, true);
         });
     }
