@@ -4678,6 +4678,12 @@ pub struct ViewState {
     pub ticks_per_pixel: u64,
     /// 一小节的 tick 数。
     pub bar_length_ticks: u64,
+    /// 工程**内容末尾** tick（T-FIX-1122）：全部剪辑摆放 / 段落的 `end_tick` 最大值
+    /// （与 [`Self::bar_count`] 标尺同源），`0` = 空工程。
+    ///
+    /// 走带播放越过这一格就该自动停（Logic 的"到工程结尾停"）——它是**投影产物**，
+    /// 在 `from_project` 里算一次；宿主每跳读它判定，⛔ 不在 UI 线程重算工程。
+    pub content_end_tick: u64,
     /// 非主总线轨道（`BTreeMap` 键序 ⇒ 身份升序）。
     pub tracks: Vec<TrackView>,
     /// 主总线轨道（`master_bus_track_id`；工程无轨道时为 `None`）。
@@ -5334,6 +5340,7 @@ impl ViewState {
             ppq: PPQ,
             ticks_per_pixel,
             bar_length_ticks: bar_ticks,
+            content_end_tick: end_tick,
             tracks,
             master,
             clips,

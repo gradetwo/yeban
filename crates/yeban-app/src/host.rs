@@ -8074,6 +8074,9 @@ pub struct ProductionLoop {
     /// 驱动档可用；设备腿档返回 `None` ⇒ 本跳不动（该档的既有读口限制见
     /// [`EngineHost::scene_launches_applied`]）。
     scene_applied_seen: u64,
+    /// ⭐ `T-FIX-1122`：本轮播放是否已因"越过工程结尾"自动停过 —— 防每跳重复发
+    /// `Stop` / 刷回执。`!running`（停住）那一跳重置，用户重新起播后可再次触发。
+    end_stop_fired: bool,
 }
 
 /// 端点看护状态（T-FIX-225）。全部是**控制面**数字，不进实时路径。
@@ -8244,6 +8247,7 @@ impl ProductionLoop {
             device_watch: DeviceWatch::default(),
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
+            end_stop_fired: false,
         })
     }
 
@@ -8263,6 +8267,7 @@ impl ProductionLoop {
             device_watch: DeviceWatch::default(),
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
+            end_stop_fired: false,
         }
     }
 
@@ -8615,6 +8620,23 @@ impl ProductionLoop {
         // ⭐ `#228`：**走带读数**（`Copy` 的一帧，一次原子镜面读）。
         // ⛔ 在借内只读、不写界面：界面写入一律在 `drop(engine)` 之后（`#212`）。
         let transport = engine.transport();
+        // ⭐ T-FIX-1122：播放越过工程结尾 ⇒ 停住（位置保留，视图不跑）。
+        // 判定用引擎的**音频时钟**读数（`transport.position_ticks`）与投影算好的
+        // `view.content_end_tick`（同源标尺末尾），⛔ 不用墙钟、⛔ 不在 UI 线程重算工程。
+        // 发 `Stop`（不是 `stop_and_rewind`）：Logic 式保留位置；视图此时随播放头停在
+        // 尾部，下一跳 `running=false` ⇒ follow 不再翻页 ⇒ "保持视图"自然成立。
+        // `end_stop_fired` 防每跳重复发命令 / 刷回执；停住那一跳重置，重新起播可再触发。
+        let mut end_stop_at: Option<u64> = None;
+        let running_now = transport.state.is_running();
+        if !running_now {
+            self.end_stop_fired = false;
+        } else if !self.end_stop_fired
+            && playback_end_reached(transport.position_ticks, view.content_end_tick)
+        {
+            let _ = engine.stop();
+            self.end_stop_fired = true;
+            end_stop_at = Some(transport.position_ticks);
+        }
         // ⭐ T-FIX-837：场景启动的**生效**读数（控制驱动档有值；设备腿档为 None）。
         // 只在计数**前进**时把回执从“已排队/已开始”改成“已生效”，⛔ 不按定时器猜。
         let scene_applied = engine.scene_launches_applied();
@@ -8669,6 +8691,21 @@ impl ProductionLoop {
         // （`drop(engine)` 之后才写界面 ⇒ ⛔ 不重新引入持借写界面，`#212` 的崩法）。
         // 每一跳都写：播放中数字每帧变；停止后 `position_ticks` 保留 ⇒ 显示与引擎一致。
         apply_transport(ui, transport);
+        // ⭐ T-FIX-1122：到结尾自动停的**可见回执**（只在真停的那一跳写一次）。
+        // 借鉴 Logic："播放头抵达工程内容末尾即停、位置保留"——界面给一条非错误级
+        // 提示 + 模块回执，用户明白"是自动停了"而不是"卡住/没反应"。
+        if let Some(at_tick) = end_stop_at {
+            let receipt = module_receipt(
+                "transport",
+                &[
+                    "outcome=auto-stopped".to_owned(),
+                    "reason=project-end".to_owned(),
+                    format!("at_tick={at_tick}"),
+                ],
+            );
+            apply_module_receipt(ui, &receipt, true);
+            report_notice(ui, "已播放到工程结尾，自动停止（位置保留）", false);
+        }
         // ⭐ `T-FIX-240`：pending 走带命令**超期**被判真丢 ⇒ 在这一跳（借外）如实告诉用户。
         // ⛔ 不静默：这正是缺陷单"点了播放没反应、也没人说话"的那一面。
         report_dropped_transport(ui, dropped_new);
@@ -8938,6 +8975,25 @@ pub fn head_command(
     }
     // 在起点 / 上一次停住已过期 / 上一次停住不是 `Space` 停的 ⇒ 从当前位置继续。
     HeadCommand::Play
+}
+
+/// ⭐ T-FIX-1122：走带播放是否越过了**工程内容末尾**，该自动停住（Logic 口径）。
+///
+/// 现象：工程只有 8 小节，从第 1 小节播放不停，时间轴一路走到 BAR 845、编曲视图
+/// 随播放头滚走 —— 用户没有"到结尾自动停"的预期。Logic Pro 的行为是：播放到
+/// 工程结尾（内容末尾）就自动停、位置保留、视图不跑；这正是本函数要判的那一格。
+///
+/// 口径（纯函数、边界可钉）：
+/// - `content_end_tick == 0`（空工程）⇒ **永不**自动停（否则一按播放立刻停）；
+/// - `position_ticks >= content_end_tick` ⇒ 越过（含恰好到尾，内容已放完）⇒ 停；
+/// - 其余 ⇒ 继续播。
+///
+/// 为什么是纯函数：判据要覆盖"尾前一格 / 恰好尾 / 越过后"三态和空工程，不依赖
+/// 音频设备、不推进真实走带。与 [`head_command`] 同制式，判据住在
+/// `src/test_port_adapter.rs`（`host.rs` 不能含内联测试模块）。
+#[must_use]
+pub const fn playback_end_reached(position_ticks: u64, content_end_tick: u64) -> bool {
+    content_end_tick > 0 && position_ticks >= content_end_tick
 }
 
 /// 把 `MainWindow` 的**走带回调**接到引擎（[`crate::engine_host::EngineHost`]）。
