@@ -25,8 +25,11 @@
 //! - 卷帘绘制图元 = **2N + 65**（N 个音符矩形 + N 个力度柱 + 65 个固定图元）。
 //! - N：帧 0 = 241、帧 300 = 242、帧 599 = 242。⇒ 图元预算 = 2×242 + 65 = **549**。
 //!   ⚠ 本节是**那一次**测量的快照。2026-10-30 诚实性批次删掉了 AI 建议层的静态示意块
-//!   （没有提案数据源）⇒ 固定图元 **65 → 64**、预算 **549 → 548**；当前口径以
-//!   `FIXED_ROLL_PRIMITIVES` / `ROLL_PRIMITIVE_BUDGET` 两个常量与下面第 ② 节的断言为准。
+//!   （没有提案数据源）⇒ 固定图元 **65 → 64**、预算 **549 → 548**；2026-11-29
+//!   T-FIX-456 实测：网格循环 `16 → 240`（`18f8bafd`）⇒ 固定图元 **64 → 288**、
+//!   预算 **548 → 772**；运行时中帧读数 `note-*-rect` **233 → 157**、
+//!   `velocity-*-bar` **229 → 227**（取景 base 52 的几何，见两常量注释）。
+//!   当前口径以 `FIXED_ROLL_PRIMITIVES` / `ROLL_PRIMITIVE_BUDGET` 两个常量与下面第 ② 节的断言为准。
 //! - 每个音符/力度柱的绘制成本 ≈ **2.15 µs**（逐项截断 A/B 的斜率），其中圆角 ≈ 1.6 µs。
 //! - 把两条循环 `visible:false`：正式口径 p99 从 3.12–3.22 ms 降到 **1.73–1.84 ms**。
 //! - 把 466 个矩形画成"最省的纯矩形"（方角 + 去边框）：p99 = **2.11 ms**。
@@ -78,9 +81,8 @@
 //! - 变大 = 有人把成本加回去了 ⇒ **必须**先重新测量，再在提交信息里写出新读数；
 //! - 变小 = 好事（补丁落地、或裁剪更紧）⇒ 可以收紧，并在提交信息里写出原因。
 
-#![allow(unused)]
 use slint::Model as _;
-use yeban_app::bridge::ViewState;
+use yeban_app::bridge::{PITCH_LANE_COUNT, ViewState};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 
@@ -99,18 +101,37 @@ const VISIBLE_NOTES_PER_FRAME: [usize; 3] = [241, 242, 242];
 ///
 /// 数法：1 个卷帘根矩形 + 5 个工具按钮 + 5 段工具文本 + 1 段吸附状态文本
 /// + 1 个琴键列容器 + 16 个琴键 + 1 个网格容器 + 16 条横向车道
-/// + 16 条纵向小节线 + 1 个力度泳道容器 + 1 个走带光标 = **64**。`TouchArea` 不绘制，不计。
+/// + 240 条纵向网格线 + 1 个力度泳道容器 + 1 个走带光标 = **288**。`TouchArea` 不绘制，不计。
 ///
 /// ⚠ 2026-10-30 诚实性批次：AI 建议层的静态示意块已删除（没有提案数据源
 /// ⇒ 那块"待采纳音符"是假的）⇒ 这一格 **65 → 64**；上游 `roll_primitive_formula…`
 /// 的预算等式同步 **549 → 548**。
-const FIXED_ROLL_PRIMITIVES: usize = 64;
+///
+/// ⚠ 2026-11-29 口径漂移（T-FIX-456 实测）：`18f8bafd`（2026-11-18，
+/// "piano-roll-velocity-and-geometry"）把网格循环从 `in 16` 改成 `in 240`
+/// （按可视宽度铺满：1920px / 8px = 240 条），固定图元随之 **64 → 288**、
+/// 预算 **548 → 772**；Aether 迁移（`a8533bd0`）把公式判据掏成空壳，漂移一直
+/// 没被发现。本轮把新口径钉死（见 `roll_primitive_formula…` 的数法断言）。
+/// 琴键/车道两项取标称 16 行（`PITCH_LANE_COUNT`：音高窗口恒 16 lane）；
+/// 1080p 测试窗里可见行是 14 行 ⇒ 实际实例化固定图元是 284，比预算少 4 ——
+/// 预算是上界，不是逐像素点数，这 4 的差有意保留（窗口长高时行数会涨回去）。
+/// 网格音名弹出菜单里的标签循环（`for label[index] in root.grid-note-labels`）
+/// 住在 popup 里，平时不画 ⇒ 不计入这一格（公式判据只钉它的条数）。
+const FIXED_ROLL_PRIMITIVES: usize = 288;
 /// 卷帘每帧绘制图元的预算上限 = `2 × max(N) + FIXED_ROLL_PRIMITIVES`。
 const ROLL_PRIMITIVE_BUDGET: usize = 2 * 242 + FIXED_ROLL_PRIMITIVES;
 /// 运行时控件树里的 `note-*-rect` 条数（中点帧，Tier-1 软件窗口，1920×1080）。
 ///
-/// 它比注入的 242 少 9 个：完全落在父级裁剪矩形之外的图元不进运行时树。
-/// ⚠ 这个数与上游（`i-slint-backend-testing`）的枚举规则有关。上游枚举规则一变，这条会红；
+/// 中帧注入 242 个音符，树里只有 157 个矩形。差额的去向（T-FIX-456，2026-11-29 实测，
+/// 逐项可复核）：
+/// - 82 个音符的 `y = 212`：`apply_view` 按作用域音高取景（夹具音高 36–84 ⇒
+///   `roll_base_pitch = 52`，`pitch_lane_y` 把音高 ≤ 52 的音符钳到 16 车道的最底行），
+///   而网格容器高 198 px ⇒ 整行落在裁剪区外，不进运行时树；
+/// - 另 3 个（音高 82–84，x = 1916–1928）超出网格右沿 1912。
+///
+/// 242 − 82 − 3 = **157**。
+/// ⚠ 这个数与上游（`i-slint-backend-testing`）的枚举规则与窗口几何（1920×1080、
+/// 下坞 320 px、取景 base 52）都有关。上游枚举规则一变，这条会红；
 /// 那时必须重新测量图元数，不要直接把常量对齐过去。
 ///
 /// ⚠ 2026-10-30 诚实性批次：**234 → 233**。被删的静态「AI 建议」块 id 是
@@ -119,11 +140,19 @@ const ROLL_PRIMITIVE_BUDGET: usize = 2 * 242 + FIXED_ROLL_PRIMITIVES;
 /// 删掉它之后运行时树少一个节点；`velocity-*-bar` 不受影响（仍 229）。
 /// 这一格的变化来自**被测树真的少了一个节点**，⛔ 不是把常量对齐到实测值：
 /// 上游枚举规则若变，仍按上面那段重新测量。
-const RUNTIME_NOTE_RECTS: usize = 233;
+///
+/// ⚠ 2026-11-29 口径漂移（T-FIX-456 实测）：**233 → 157**。233 是旧几何下的读数；
+/// 当前几何（取景 base 52 导致 82 个音符落到底行之外）下实测 157，两次独立运行
+/// 一致。旧注释的 "242 − 9 = 233" 已不成立（9 这个数来自旧的取景/几何）。
+/// 帧 0 / 帧 599 的同口径读数分别是 145 / 156（同一模型逐项对得上，见判据注释）。
+const RUNTIME_NOTE_RECTS: usize = 157;
 /// 运行时控件树里的 `velocity-*-bar` 条数（中点帧）。
 ///
-/// 力度柱的 x 比音符多 86 px（`56 + 12 + 30`），所以右端比音符先出界：229 比 234 少 5。
-const RUNTIME_VELOCITY_BARS: usize = 229;
+/// 力度柱的 x 比音符多 30 px（`56 + 12 + 30` 的偏移写在 `.slint` 里），
+/// 所以右端比音符先出界：中帧 15 根柱子超出力度泳道右沿 ⇒ 242 − 15 = **227**。
+/// ⚠ 2026-11-29 口径漂移（T-FIX-456 实测）：旧注释写"229 比 234 少 5"——
+/// 那是旧几何下的读数；当前几何下实测 227（帧 0 / 帧 599 的同口径读数分别是 226 / 227）。
+const RUNTIME_VELOCITY_BARS: usize = 227;
 /// `apply_view` 每帧路径上"换掉模型实例"的数组属性个数上限。
 ///
 /// 现在是全部（每次注入都新建 `VecModel`）。补丁落地后应收到 7。
@@ -810,119 +839,227 @@ fn write_sites(body: &str) -> usize {
 }
 
 /// **断言 ①**：视口裁剪把可见音符数钉在 240 上下。
+///
+/// 活体：对 10 万音符夹具调 `ViewState::visible_notes`，三个探针帧的返回长度
+/// 必须恰好是 `VISIBLE_NOTES_PER_FRAME = [241, 242, 242]`。八个平行数组必须共用
+/// 同一索引集（`apply_scroll_view` 的注释：ulids / positions / widths / ys / rows /
+/// velocities / has_micro_timing / clip_ids 不同长 = 投影与注入错位）。
+/// 视口裁剪一旦失效（回到"把 10 万个音符全物化"），这里会读到 100000 ⇒ 判据红。
 #[test]
 fn viewport_clipping_pins_the_number_of_visible_notes() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> arrangement-content-px:"),
-        "新 UI 契约面必须声明 > arrangement-content-px:"
-    );
-    assert!(
-        aether_host.contains("set_arrangement_content_px"),
-        "宿主接线层必须注册 set_arrangement_content_px"
-    );
-    assert!(
-        aether_app.contains("> asset-pool-details:"),
-        "新 UI 契约面必须声明 > asset-pool-details:"
-    );
-    assert!(
-        aether_host.contains("set_asset_pool_details"),
-        "宿主接线层必须注册 set_asset_pool_details"
-    );
-    assert!(
-        aether_app.contains("> asset-pool-kinds:"),
-        "新 UI 契约面必须声明 > asset-pool-kinds:"
-    );
-    assert!(
-        aether_host.contains("set_asset_pool_kinds"),
-        "宿主接线层必须注册 set_asset_pool_kinds"
+    let project = yeban_model::samples::project_with_notes(NOTE_COUNT);
+    let view = ViewState::from_project(&project).expect("10 万音符夹具必须能投影");
+    let mut got = [0usize; 3];
+    for (i, frame) in PROBED_FRAMES.iter().enumerate() {
+        let visible = view.visible_notes(scroll_at(*frame), VIEWPORT_WIDTH);
+        let n = visible.ulids.len();
+        for (name, len) in [
+            ("positions", visible.positions.len()),
+            ("widths", visible.widths.len()),
+            ("ys", visible.ys.len()),
+            ("rows", visible.rows.len()),
+            ("velocities", visible.velocities.len()),
+            ("has_micro_timing", visible.has_micro_timing.len()),
+            ("clip_ids", visible.clip_ids.len()),
+        ] {
+            assert_eq!(
+                len, n,
+                "帧 {frame}：平行数组 {name} 长 {len}，与 ulids 的 {n} 不一致 —— \
+                 投影与注入的索引集错位了"
+            );
+        }
+        got[i] = n;
+    }
+    assert_eq!(
+        got, VISIBLE_NOTES_PER_FRAME,
+        "视口裁剪失效：三个探针帧的可见音符数是 {got:?}，不是 {VISIBLE_NOTES_PER_FRAME:?}。\
+         若是夹具/视口口径漂移：先查清再钉新值；若是真回归：响亮报错，⛔ 不要把常量对齐过去。"
     );
 }
 
-/// 卷帘 `.slint` 里 per-note 循环的条数与固定循环常量 —— 图元公式 `2N + 64` 的两个来源。
+/// 卷帘 `.slint`（`ui/console/piano_roll.slint`，注释行已剔除）里
+/// `for {head} in …` 循环出现的次数。
+fn roll_loop_count(source: &str, head: &str) -> usize {
+    let prefix = format!("for {head} in ");
+    source
+        .lines()
+        .filter(|line| line.trim_start().starts_with(prefix.as_str()))
+        .count()
+}
+
+/// 卷帘 `.slint` 里 `for … in {fragment}` 循环出现的次数（`fragment` 含界定符，
+/// 如 ` in root.note-ulids :`，避免把 `root.note-ulids.length` 这类引用也数进来）。
+fn roll_loop_count_containing(source: &str, fragment: &str) -> usize {
+    source
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim_start();
+            trimmed.starts_with("for ") && trimmed.contains(fragment)
+        })
+        .count()
+}
+
+/// 卷帘 `.slint` 里 `for {head} in N` 的 bound N（必须恰好出现一次）。
+fn roll_loop_bound(source: &str, head: &str) -> usize {
+    let needle = format!("for {head} in ");
+    let hits = source.matches(needle.as_str()).count();
+    assert_eq!(
+        hits, 1,
+        "卷帘里 `for {head} in …` 必须恰好出现一次，现在是 {hits} 次"
+    );
+    let start = source.find(needle.as_str()).expect("上面已断言恰好一次");
+    let rest = &source[start + needle.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("`for {head} in …` 的 bound 必须是整数"))
+}
+
+/// 卷帘 `.slint` 里 per-note 循环的条数与固定循环常量 —— 图元公式 `2N + 288` 的两个来源。
 ///
 /// 数 per-note 循环：谁给每个音符再加一个图元（第三条 `for … in root.note-ulids`），这条红。
-/// 数固定循环：`5` / `16` / `16` / `16` 一变，`FIXED_ROLL_PRIMITIVES = 64` 的依据就变了。
+/// 数固定循环：工具 bound（5）、琴键循环条数（5 条 `roll-rows`）、车道循环条数（1 条
+/// `roll-rows`）、网格 bound（240）一变，`FIXED_ROLL_PRIMITIVES = 288` 的依据就变了。
+/// 卷帘段住在 `ui/console/piano_roll.slint`（`app.slint` 经 `console_tabs.slint` /
+/// `lower_dock.slint` 实例化它）；网格音名标签循环住在 popup 里，平时不画，只钉条数。
+///
+/// ⚠ 口径漂移（T-FIX-456）：本判据旧版数的是 `5 / 16 / 16 / 16`（`2fa6730b` 立
+/// 预算时的循环 bound）。`18f8bafd`（2026-11-18）把网格循环改成 `in 240`
+/// （按可视宽度铺满），琴键/车道循环改成按 `root.roll-rows` 迭代；Aether 迁移
+/// （`a8533bd0`）把本判据掏成空壳，漂移一直没被发现。本轮按**当前**文件重钉：
+/// 网格 bound 240、琴键/车道按 `roll-rows`、行数取标称 `PITCH_LANE_COUNT`。
 #[test]
 fn roll_primitive_formula_has_exactly_one_loop_per_note_family() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    let roll = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/console/piano_roll.slint"),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> arrangement-content-px:"),
-        "新 UI 契约面必须声明 > arrangement-content-px:"
+    .expect("读 piano_roll.slint");
+    // 注释行不计：`// for …` 只是文字，不是循环。
+    let code: String = roll
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    // per-note 循环必须恰好两条：音符矩形 + 力度柱。
+    let per_note = roll_loop_count_containing(&code, " in root.note-ulids :");
+    assert_eq!(
+        per_note, 2,
+        "卷帘里 per-note 循环从 2 条变成了 {per_note} 条。\
+         每音符多一个图元 = 公式 `2N` 变 `{per_note}N`，预算跟着失效。"
     );
-    assert!(
-        aether_host.contains("set_arrangement_content_px"),
-        "宿主接线层必须注册 set_arrangement_content_px"
+
+    // 固定循环（逐项钉死）。
+    let tool_bound = roll_loop_bound(&code, "tool_index");
+    assert_eq!(tool_bound, 5, "工具循环 bound 从 5 变成了 {tool_bound}");
+    let key_loops = roll_loop_count(&code, "key_index");
+    assert_eq!(
+        key_loops, 5,
+        "琴键循环从 5 条变成了 {key_loops} 条（白键面 / 黑键帽 / C 标记 / 音名 / 试听高亮）"
     );
-    assert!(
-        aether_app.contains("> asset-pool-details:"),
-        "新 UI 契约面必须声明 > asset-pool-details:"
+    let lane_loops = roll_loop_count(&code, "lane_index");
+    assert_eq!(lane_loops, 1, "横向车道循环从 1 条变成了 {lane_loops} 条");
+    let grid_bound = roll_loop_bound(&code, "grid_index");
+    assert_eq!(grid_bound, 240, "网格循环 bound 从 240 变成了 {grid_bound}");
+    // 标签循环住在网格音名 popup 里（`close-policy: close-on-click-outside`），
+    // 平时不画 ⇒ 不计入固定图元；但条数必须恰好一条，变了就说明有人动了它。
+    let label_loops = roll_loop_count_containing(&code, " in root.grid-note-labels :");
+    assert_eq!(
+        label_loops, 1,
+        "网格音名标签循环从 1 条变成了 {label_loops} 条"
     );
-    assert!(
-        aether_host.contains("set_asset_pool_details"),
-        "宿主接线层必须注册 set_asset_pool_details"
+
+    // 对账：固定图元 = 6 个静态单体（卷帘根矩形 / 吸附状态文本 / 琴键列容器 /
+    // 网格容器 / 力度泳道容器 / 走带光标）+ 2×工具 bound（按钮 + 文本）
+    // + 琴键行 + 车道行 + 网格 bound；琴键/车道行取标称 16 行（`PITCH_LANE_COUNT`：
+    // 音高窗口恒 16 lane，与可见行数无关；见 `FIXED_ROLL_PRIMITIVES` 的注释）。
+    let lane_count = usize::try_from(PITCH_LANE_COUNT).expect("PITCH_LANE_COUNT 必须是非负整数");
+    let fixed = 6 + 2 * tool_bound + lane_count + lane_count + grid_bound;
+    assert_eq!(
+        fixed, FIXED_ROLL_PRIMITIVES,
+        "固定图元的数法变了：按当前循环算出 {fixed}，常量还是 {FIXED_ROLL_PRIMITIVES}。\
+         先重新测量，再把常量改到新值，并在提交信息里写出新读数。"
     );
-    assert!(
-        aether_app.contains("> asset-pool-kinds:"),
-        "新 UI 契约面必须声明 > asset-pool-kinds:"
-    );
-    assert!(
-        aether_host.contains("set_asset_pool_kinds"),
-        "宿主接线层必须注册 set_asset_pool_kinds"
-    );
+}
+
+/// 运行时控件树里卷帘 per-note 图元的条数：`note-*-rect`（ULID 形状才算，
+/// 静态叠加层 `note-suggestion-overlay-rect` 排除）与 `velocity-*-bar`。
+///
+/// ULID 形状判别沿用 `tests/live_ui_mcp.rs` 的 `note_ulids_in_tree`：
+/// `note-` 与 `-rect` 之间必须是 26 位字母数字（ULID）；`velocity-*-bar`
+/// 的中间是数字下标（`tests/clip_selection.rs` 的 `roll_leaf_rects` 同款前缀/后缀）。
+fn count_roll_primitives(tree: &yeban_ui_test_port::tree::ControlTree) -> (usize, usize) {
+    let mut note_rects = 0;
+    let mut velocity_bars = 0;
+    for node in tree.iter() {
+        let id = node.id.as_str();
+        if id.starts_with("note-") && id.ends_with("-rect") && id != "note-suggestion-overlay-rect"
+        {
+            let mid = &id["note-".len()..id.len() - "-rect".len()];
+            if mid.len() == 26 && mid.chars().all(|c| c.is_ascii_alphanumeric()) {
+                note_rects += 1;
+            }
+        } else if id.starts_with("velocity-") && id.ends_with("-bar") {
+            velocity_bars += 1;
+        }
+    }
+    (note_rects, velocity_bars)
 }
 
 /// **断言 ②**：运行时控件树里真的有 2N 个卷帘图元（不是"源码里写着 2N"）。
+///
+/// 中帧（300，scroll 4800）实测（T-FIX-456，2026-11-29，Tier-1 软件窗口 1920×1080，
+/// 两次独立运行一致）：注入 242 个音符；树里 `note-*-rect` = 157、
+/// `velocity-*-bar` = 227。差额的去向（逐项可复核，见两常量注释）：
+/// 音符矩形 242 − 82（y = 212 的底行音符，网格高 198 px，整行在裁剪区外）
+/// − 3（右沿出界）= 157；力度柱 242 − 15（x 多 30 px，右沿出界）= 227。
+/// 帧 0 / 帧 599 的同口径读数是 145 / 226 与 156 / 227（同一模型逐项对得上）。
+///
+/// 对账：运行时 per-note 图元（384）不得超过预算的 per-note 项（2×242 = 484）；
+/// 再加固定项 288，不得超过总预算 772。
 #[test]
 fn roll_primitives_at_runtime_are_pinned_by_the_viewport() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> arrangement-content-px:"),
-        "新 UI 契约面必须声明 > arrangement-content-px:"
+    use yeban_ui_test_port::image::Size;
+    use yeban_ui_test_port::inspect::tree_from_element_root;
+    use yeban_ui_test_port::port::Permission;
+    use yeban_ui_test_port::render::LivePort;
+
+    let project = yeban_model::samples::project_with_notes(NOTE_COUNT);
+    let view = ViewState::from_project(&project).expect("10 万音符夹具必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(scene.viewport_width, scene.viewport_height);
+    let port = LivePort::new(size, Permission::ReadOnly, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + MainWindow");
+    let ui = port.ui();
+    let scroll = scroll_at(PROBED_FRAMES[1]);
+    host::apply_view(ui, &view, VIEWPORT_WIDTH, scroll);
+    let tree = tree_from_element_root(ui, None).expect("运行时控件树");
+    let (note_rects, velocity_bars) = count_roll_primitives(&tree);
+    assert_eq!(
+        note_rects, RUNTIME_NOTE_RECTS,
+        "中帧运行时 `note-*-rect` 从 {RUNTIME_NOTE_RECTS} 变成了 {note_rects}。\
+         先重新测量（取景 base / 网格高 / 上游枚举规则都可能变），不要直接把常量对齐过去。"
+    );
+    assert_eq!(
+        velocity_bars, RUNTIME_VELOCITY_BARS,
+        "中帧运行时 `velocity-*-bar` 从 {RUNTIME_VELOCITY_BARS} 变成了 {velocity_bars}。\
+         先重新测量，不要直接把常量对齐过去。"
     );
     assert!(
-        aether_host.contains("set_arrangement_content_px"),
-        "宿主接线层必须注册 set_arrangement_content_px"
+        note_rects + velocity_bars <= 2 * VISIBLE_NOTES_PER_FRAME[1],
+        "运行时 per-note 图元 {} 超过了预算的 per-note 项 {}（2×242）—— \
+         每音符的图元数涨了，先查公式判据",
+        note_rects + velocity_bars,
+        2 * VISIBLE_NOTES_PER_FRAME[1]
     );
     assert!(
-        aether_app.contains("> asset-pool-details:"),
-        "新 UI 契约面必须声明 > asset-pool-details:"
-    );
-    assert!(
-        aether_host.contains("set_asset_pool_details"),
-        "宿主接线层必须注册 set_asset_pool_details"
-    );
-    assert!(
-        aether_app.contains("> asset-pool-kinds:"),
-        "新 UI 契约面必须声明 > asset-pool-kinds:"
-    );
-    assert!(
-        aether_host.contains("set_asset_pool_kinds"),
-        "宿主接线层必须注册 set_asset_pool_kinds"
+        note_rects + velocity_bars + FIXED_ROLL_PRIMITIVES <= ROLL_PRIMITIVE_BUDGET,
+        "运行时卷帘图元 {} + 固定项 {} = {}，超过了预算 {ROLL_PRIMITIVE_BUDGET}",
+        note_rects + velocity_bars,
+        FIXED_ROLL_PRIMITIVES,
+        note_rects + velocity_bars + FIXED_ROLL_PRIMITIVES
     );
 }
 
