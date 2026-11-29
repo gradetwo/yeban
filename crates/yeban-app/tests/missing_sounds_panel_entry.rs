@@ -40,6 +40,7 @@ fn no_candidate_row() -> MissingSound {
         pack_id: None,
         pack_name: None,
         kind: Kind::Other,
+        missing_samples: Vec::new(),
         suggestions: Vec::new(),
     }
 }
@@ -53,6 +54,7 @@ fn candidate_row() -> MissingSound {
         pack_id: Some("test-pack".to_owned()),
         pack_name: Some("Test Pack".to_owned()),
         kind: Kind::Other,
+        missing_samples: Vec::new(),
         suggestions: vec![Suggestion {
             id: "test-pack".to_owned(),
             name: "Test Pack".to_owned(),
