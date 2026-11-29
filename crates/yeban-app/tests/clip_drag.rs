@@ -177,6 +177,18 @@ fn clip_track_and_start(
             .map(|placement| (*track_id, placement.start_tick))
     })
 }
+/// 把指针移回窗口左上角（基准帧的悬停态）：松手后指针停在剪辑上会弹悬停
+/// 时间气泡，那是悬停反馈、不是拖动的像素泄漏；截图对账前先归位指针，
+/// 让三帧只差拖动本身。
+fn pointer_home(plane: &mut LiveControlPlane, seq: i64) {
+    let moved = plane.plane().try_line(&request_line(
+        seq,
+        METHOD_DISPATCH_POINTER_MOVE,
+        Some(json!({ "x": 0.0, "y": 0.0 })),
+    ));
+    assert!(!moved.is_error(), "指针归位必须落到真实窗口: {moved:?}");
+}
+
 fn pointer_up(plane: &mut LiveControlPlane, seq: i64) {
     let up = plane.plane().try_line(&request_line(
         seq,
@@ -438,6 +450,7 @@ fn dragging_a_clip_body_moves_it_with_exactly_one_snapped_op() {
         Some(expected),
         "起点必须落在 {old_start} + {EXPECTED_DELTA_TICKS}（= {expected}）"
     );
+    pointer_home(&mut plane, 105);
     let committed = plane.capture().expect("Tier-1 截图");
     // T-FIX-234：提交后**编曲画布内**的差异必须仍落在同一块并集区域内。
     // 画布外（下坞钢琴卷帘）会因重投影重画选中片段 —— 那是产品行为，不是拖动的像素泄漏；
@@ -480,6 +493,7 @@ fn dragging_a_clip_body_moves_it_with_exactly_one_snapped_op() {
         Some(expected),
         "`Escape` 取消后工程起点必须一位不变"
     );
+    pointer_home(&mut plane, 215);
     let after_escape = plane.capture().expect("Tier-1 截图");
     assert_eq!(
         diff_total(&committed, &after_escape),

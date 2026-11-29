@@ -2584,7 +2584,10 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                         TooltipBubble {
                                             text: root.hover-time-text;
-                                            is-visible: clip-touch.has-hover;
+                                            // 拖动期不弹悬停时间气泡：预览块本身就是反馈，
+                                            // 气泡会遮住落点车道（拖动期画面差异也只应
+                                            // 落在剪辑并集区域内）。
+                                            is-visible: clip-touch.has-hover && !root.clip-dragging;
                                             tip-offset-y: 26px;
                                         }
                                     }
