@@ -2913,6 +2913,7 @@ mod tests {
                     .map(|sample| (*sample).to_owned())
                     .collect(),
                 not_loaded_sample_paths: Vec::new(),
+                escaped_sample_paths: Vec::new(),
                 silent_region_count: 2,
                 builtin_silent_region_count: 0,
                 unreadable_samples: unreadable
