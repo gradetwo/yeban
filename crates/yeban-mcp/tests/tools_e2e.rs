@@ -3956,9 +3956,10 @@ fn create_seed_arguments_change_the_document() {
     assert!((project.bpm - 96.0).abs() < f64::EPSILON);
     // 2 条内容轨 + 主总线。
     assert_eq!(project.tracks.len(), 3);
+    // T-FIX-1425：seed 读数只数种子内容轨（主总线不计），从文档里数出来 = 2。
     assert_eq!(
         created["data"]["seed"]["trackCount"],
-        json!(3),
+        json!(2),
         "读数必须从文档里数出来"
     );
     let pitches: Vec<u8> = project
@@ -3967,7 +3968,8 @@ fn create_seed_arguments_change_the_document() {
         .filter_map(|entry| entry.content.notes())
         .flat_map(|notes| notes.values().map(|note| note.pitch))
         .collect();
-    assert_eq!(pitches, vec![72], "种子音符必须真的进文档");
+    // T-FIX-1425：每条种子轨各配一份种子片段，2 轨 ⇒ 种子音符出现 2 次。
+    assert_eq!(pitches, vec![72, 72], "种子音符必须真的进文档");
     assert!(
         project
             .clip_pool
@@ -8376,7 +8378,7 @@ fn every_documented_tool_default_is_the_value_the_tool_uses() {
     assert_eq!(query["data"]["page"]["limitClamped"], false);
     assert_eq!(DEFAULT_LIMIT, 100, "缺省页大小是已发布的字面量");
 
-    // ④ `open(create:true)` 模板的缺省：`trackCount` = 2（主总线 ＋ 1 条 MIDI）、
+    // ④ `open(create:true)` 模板的缺省：`trackCount` = 1（非 Master 口径，1 条 MIDI）、
     //    种子音符 4 个、模板片段名是 **`"Motif"`**。
     let (mut third, auth_third) = dispatcher();
     let fresh = scratch.join("fresh.yeban");
@@ -8392,9 +8394,10 @@ fn every_documented_tool_default_is_the_value_the_tool_uses() {
         Some(yeban_mcp::domain::project_create::DEFAULT_SEED_NOTES.len() as u64),
         "种子音符数必须等于登记表长度（⛔ 不靠名字推）: {created}"
     );
+    // T-FIX-1425：create 响应 trackCount 只数非 Master 轨，缺省 = 1 条 MIDI 轨。
     assert_eq!(
-        created["data"]["project"]["trackCount"], 2,
-        "缺省 = 主总线 ＋ 1 条 MIDI 轨: {created}"
+        created["data"]["project"]["trackCount"], 1,
+        "缺省 = 1 条 MIDI 轨（主总线不计）: {created}"
     );
     let pool = call(
         &mut third,
