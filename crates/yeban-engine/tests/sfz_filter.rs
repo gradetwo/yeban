@@ -372,3 +372,66 @@ fn f10_unimplemented_spec_types_parse_and_pass_through() {
         );
     }
 }
+
+// ===========================================================================
+// T-FIX-279：第二级滤波器（fil2_* / cutoff2 / resonance2）。
+// 信号序：第一级 → 第二级 → 增益/包络；第二级缺席 ⇒ 逐位直通。
+// ===========================================================================
+
+const STAGE1: &str =
+    "<region> sample=a.wav pitch_keytrack=0 fil_type=lpf_2p cutoff=1200 resonance=6";
+const STAGE2: &str = " fil2_type=hpf_2p cutoff2=250 resonance2=3";
+
+#[test]
+fn t279_two_stages_attenuate_both_low_and_high_content() {
+    // 单级低通：低频通过、Nyquist 被压。
+    let single_low = rms(&render_pool(STAGE1, &low_sine(), 60));
+    let both_low = rms(&render_pool(&format!("{STAGE1}{STAGE2}"), &low_sine(), 60));
+    assert!(single_low > 1e-4, "单级时低频必须通过: {single_low}");
+    assert!(
+        both_low < single_low * 0.8,
+        "第二级高通必须压掉低频: single={single_low} both={both_low}"
+    );
+
+    let single_nyq = rms(&render_pool(STAGE1, &nyquist(), 60));
+    let both_nyq = rms(&render_pool(&format!("{STAGE1}{STAGE2}"), &nyquist(), 60));
+    assert!(
+        both_nyq < single_nyq * 1.5,
+        "两级串联后高频仍应处在低通压过的量级（高通只放行残留）: single={single_nyq} both={both_nyq}"
+    );
+}
+
+#[test]
+fn t279_absent_cutoff2_is_bit_exact_passthrough() {
+    // 只写 fil2_type 而无 cutoff2 ⇒ 第二级 bypass，与单级逐位相同。
+    let single = render_pool(STAGE1, &nyquist(), 60);
+    let with_type_only = render_pool(&format!("{STAGE1} fil2_type=hpf_2p"), &nyquist(), 60);
+    assert_eq!(
+        bits(&single),
+        bits(&with_type_only),
+        "无 cutoff2 时第二级不得生效（逐位相同）"
+    );
+
+    // 无第一级滤波 + 有第二级 ⇒ 只跑第二级，不是 bug。
+    let plain = render_pool("<region> sample=a.wav pitch_keytrack=0", &low_sine(), 60);
+    let stage2_only = render_pool(
+        "<region> sample=a.wav pitch_keytrack=0 fil2_type=hpf_2p cutoff2=250",
+        &low_sine(),
+        60,
+    );
+    assert!(
+        rms(&stage2_only) < rms(&plain) * 0.8,
+        "第二级单独存在时也必须真的滤波"
+    );
+}
+
+#[test]
+fn t279_pool_and_offline_agree_with_two_stages() {
+    let pool = render_pool(&format!("{STAGE1}{STAGE2}"), &nyquist(), 60);
+    let offline = render_offline(&format!("{STAGE1}{STAGE2}"), nyquist(), 60);
+    assert_eq!(
+        bits(&pool),
+        bits(&offline),
+        "两级滤波时池渲染与离线渲染仍须逐位相同"
+    );
+}

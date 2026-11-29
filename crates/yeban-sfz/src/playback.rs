@@ -569,6 +569,28 @@ pub fn filter_cutoff_hz(
     Some((f64::from(cutoff) * (cents / CENTS_PER_OCTAVE).exp2()) as f32)
 }
 
+/// T-FIX-279：第二级滤波的**有效截止**（Hz），与 [`filter_cutoff_hz`] 同一条
+/// 折算公式（键跟踪 / 力度跟踪），只是入参换成 `cutoff2` / `fil2_*` 族。
+/// `None`（缺失或 `cutoff2 == 0`）⇒ 第二级 bypass。
+#[must_use]
+pub fn filter_cutoff2_hz(
+    cutoff2: Option<f32>,
+    fil2_keytrack: i32,
+    fil2_keycenter: i32,
+    fil2_veltrack: i32,
+    note: u8,
+    velocity: u8,
+) -> Option<f32> {
+    filter_cutoff_hz(
+        cutoff2,
+        fil2_keytrack,
+        fil2_keycenter,
+        fil2_veltrack,
+        note,
+        velocity,
+    )
+}
+
 impl<'a> Region<'a> {
     /// 音高比：
     /// `2 ^ ((pitch_keytrack * (note - pitch_keycenter) + transpose * 100 + tune) / 1200)`。
@@ -709,6 +731,20 @@ impl<'a> Region<'a> {
             self.fil_keytrack,
             self.fil_keycenter,
             self.fil_veltrack,
+            note,
+            velocity,
+        )
+    }
+
+    /// T-FIX-279：第二级滤波有效截止（`filter_cutoff2_hz` 与 [`Self::filter_cutoff`]
+    /// 同一份公式）；`None` ⇒ 第二级 bypass。
+    #[must_use]
+    pub fn filter_cutoff2(&self, note: u8, velocity: u8) -> Option<f32> {
+        filter_cutoff2_hz(
+            self.cutoff2,
+            self.fil2_keytrack,
+            self.fil2_keycenter,
+            self.fil2_veltrack,
             note,
             velocity,
         )

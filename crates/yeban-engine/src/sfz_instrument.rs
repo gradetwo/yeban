@@ -3162,6 +3162,17 @@ impl SfzInstrument {
                     ),
                     None => VoiceFilter::BYPASSED,
                 };
+                // T-FIX-279：第二级（离线一次性路径，与摊平/实时同口径）。
+                let mut filter2 = match region.filter_cutoff2(note, velocity) {
+                    Some(hz) => configured_voice_filter(
+                        region.fil2_type,
+                        hz,
+                        region.resonance2,
+                        region.fil2_gain,
+                        engine_hz,
+                    ),
+                    None => VoiceFilter::BYPASSED,
+                };
                 // ⭐ LFO（SFZ LFO 片）：离线路由 [`region_lfo_defs`] 现场归约
                 // （与摊平路**同一份**），状态自 INERT 起算；基准与 `filter`
                 // 的配置用同一个 `base_hz` / `region.resonance`（⛔ 不许第二份）。
@@ -3200,6 +3211,7 @@ impl SfzInstrument {
                     &mut fade,
                     &mut env,
                     &mut filter,
+                    &mut filter2,
                     &mut egs,
                     &mut lfos,
                     // ⭐ stage 6：静态基准 ＋ `cutoff_onccN` 的增量（`cc == None` ⇒ 0.0
@@ -5188,6 +5200,15 @@ pub struct PreparedRegion {
     fil_keycenter: i32,
     /// ⭐ **滤波力度跟踪量**（`fil_veltrack`，**音分**，缺省 0）。
     fil_veltrack: i32,
+
+    // T-FIX-279：第二级滤波七标量（fil2_* 族，解析层已判值域）。
+    fil2_type: yeban_sfz::instrument::FilterType,
+    cutoff2: Option<f32>,
+    resonance2: f32,
+    fil2_keytrack: i32,
+    fil2_keycenter: i32,
+    fil2_veltrack: i32,
+    fil2_gain: f32,
 }
 
 impl PreparedRegion {
@@ -5456,6 +5477,29 @@ impl PreparedRegion {
             hz,
             self.resonance,
             self.fil_gain,
+            sample_rate,
+        )
+    }
+
+    /// T-FIX-279：**第二级**滤波器（SFZ v2 `fil2_*` 族）。`cutoff2` 缺失/0 ⇒
+    /// [`VoiceFilter::BYPASSED`]（逐位直通，⛔ 不因 `fil2_type` 出现就启用）。
+    #[must_use]
+    pub fn voice_filter2(&self, sample_rate: f32, note: u8, velocity: u8) -> VoiceFilter {
+        let Some(hz) = yeban_sfz::playback::filter_cutoff2_hz(
+            self.cutoff2,
+            self.fil2_keytrack,
+            self.fil2_keycenter,
+            self.fil2_veltrack,
+            note,
+            velocity,
+        ) else {
+            return VoiceFilter::BYPASSED;
+        };
+        configured_voice_filter(
+            self.fil2_type,
+            hz,
+            self.resonance2,
+            self.fil2_gain,
             sample_rate,
         )
     }
@@ -7581,6 +7625,8 @@ impl PreparedSfz {
             // （状态自零起 ＝ note-on 语义；配置走 [`PreparedRegion::voice_filter`]，
             // 与实时声部触发期**同一份**折算）。无 `cutoff` ⇒ 直通 ⇒ 逐位不变。
             let mut filter = region.voice_filter(self.engine_hz, note, velocity);
+            // T-FIX-279：第二级（摊平一次性路径；无 cutoff2 ⇒ BYPASSED）。
+            let mut filter2 = region.voice_filter2(self.engine_hz, note, velocity);
             // ⭐ 调制包络（SFZ 包络族片）：与离线/实时两条路**同一份归约**
             // （[`PreparedRegion::fileg_run`] / [`PreparedRegion::pitcheg_run`]）。
             // 一次性调用没有 note-off ⇒ `frame = u64::MAX`（与 `env` 同款）；
@@ -7640,6 +7686,7 @@ impl PreparedSfz {
                 &mut fade,
                 &mut env,
                 &mut filter,
+                &mut filter2,
                 &mut egs,
                 &mut lfos,
                 filter_base_hz,
@@ -8036,6 +8083,14 @@ fn flatten_regions(
                 fil_keytrack: region.fil_keytrack,
                 fil_keycenter: region.fil_keycenter,
                 fil_veltrack: region.fil_veltrack,
+                // T-FIX-279：第二级滤波七标量（与解析层同一份，⛔ 不重算）。
+                fil2_type: region.fil2_type,
+                cutoff2: region.cutoff2,
+                resonance2: region.resonance2,
+                fil2_keytrack: region.fil2_keytrack,
+                fil2_keycenter: region.fil2_keycenter,
+                fil2_veltrack: region.fil2_veltrack,
+                fil2_gain: region.fil2_gain,
                 effect_sends: region.effect_sends,
             });
         }
@@ -9006,6 +9061,8 @@ pub(crate) fn mix_span_into<'a>(
     fade: &mut FadeRamp,
     env: &mut Option<EnvRun>,
     filter: &mut VoiceFilter,
+    // T-FIX-279：第二级滤波器；与第一级同口径（缺席即 BYPASSED，逐位直通）。
+    filter2: &mut VoiceFilter,
     // ⭐ 调制包络束（`fileg_*` / `pitcheg_*`；SFZ 包络族片）：两族都缺席
     // （[`EgSpan::NONE`]）⇒ 逐样本**一项运算都不加**、输出逐位不变。
     egs: &mut EgSpan,
@@ -9342,7 +9399,10 @@ pub(crate) fn mix_span_into<'a>(
         // ⭐ 滤波在增益之前（见本函数文档的信号序）；直通时 `process`
         // 原样返回 `sample` ⇒ 整个表达式与接线前逐位相同。
         // ⭐ LFO 增益同理：缺席时 `lfo_gain == 1.0` ⇒ 再乘一次逐位不变。
-        let voice_out = filter.process(sample) * gain * fade.gain * env_gain * lfo_gain;
+        // T-FIX-279：信号序「第一级 → 第二级 → 增益/包络」；第二级 BYPASSED
+        // 时 process 原样返回 ⇒ 与接线前逐位相同。
+        let voice_out =
+            filter2.process(filter.process(sample)) * gain * fade.gain * env_gain * lfo_gain;
         *slot += voice_out;
         // ⭐ 加性发送（`ADR-0077` D2）：干声不扣，总线另收 `干 × send%`。
         // `bus == None` ⇒ 这段一次都不进 ⇒ 逐位不变。
@@ -9920,6 +9980,9 @@ pub struct SfzVoicePool {
     /// 右声道用 `filters_r` 各自推进。单声道声部永不读它（但赋值纪律不分
     /// 声道 ⇒ 池的 `PartialEq` 确定性不依赖"这槽是不是立体声"）。
     filters_r: [VoiceFilter; SFZ_VOICES_PER_TRACK],
+    /// T-FIX-279：第二级滤波器（左/右各一份，与 `filters` 同四处赋值）。
+    filters2: [VoiceFilter; SFZ_VOICES_PER_TRACK],
+    filters2_r: [VoiceFilter; SFZ_VOICES_PER_TRACK],
     /// ⭐ **每槽两族调制包络的持久状态**（SFZ 包络族片；`[fil, pitch]` 各一份
     /// [`EgVoiceState`]，16 × 2 × 20 B ＝ 640 B / 池）。
     ///
@@ -9963,6 +10026,7 @@ struct SlotRenderSnapshot {
     pending_active: bool,
     fade: FadeRamp,
     filter: VoiceFilter,
+    filter2: VoiceFilter,
     eg_states: (EgVoiceState, EgVoiceState),
     lfo_state: LfoVoiceState,
     pitch_shape: u16,
@@ -10053,6 +10117,7 @@ impl SfzVoicePool {
             pending_active: self.pending_active[index],
             fade: self.fade[index],
             filter: self.filters[index],
+            filter2: self.filters2[index],
             eg_states: self.eg_states[index],
             lfo_state: self.lfo_states[index],
             pitch_shape: self.pitch_shape[index],
@@ -10074,6 +10139,7 @@ impl SfzVoicePool {
         self.pending_active[index] = snapshot.pending_active;
         self.fade[index] = snapshot.fade;
         self.filters[index] = snapshot.filter;
+        self.filters2[index] = snapshot.filter2;
         self.eg_states[index] = snapshot.eg_states;
         self.lfo_states[index] = snapshot.lfo_state;
         self.pitch_shape[index] = snapshot.pitch_shape;
@@ -10282,6 +10348,8 @@ impl SfzVoicePool {
             pending_count_restart: [0.0; SFZ_VOICES_PER_TRACK],
             filters: [VoiceFilter::BYPASSED; SFZ_VOICES_PER_TRACK],
             filters_r: [VoiceFilter::BYPASSED; SFZ_VOICES_PER_TRACK],
+            filters2: [VoiceFilter::BYPASSED; SFZ_VOICES_PER_TRACK],
+            filters2_r: [VoiceFilter::BYPASSED; SFZ_VOICES_PER_TRACK],
             eg_states: [(EgVoiceState::INERT, EgVoiceState::INERT); SFZ_VOICES_PER_TRACK],
             lfo_states: [LfoVoiceState::INERT; SFZ_VOICES_PER_TRACK],
         }
@@ -10761,8 +10829,10 @@ impl SfzVoicePool {
                     // `engine_hz`（与 `rate_per_note` 同一条纪律：换采样率
                     // 须重新摊平）。
                     self.filters[index] = region.voice_filter(plan.engine_hz(), note, velocity);
+                    self.filters2[index] = region.voice_filter2(plan.engine_hz(), note, velocity);
                     // ⭐ 右声道滤波同刻同值（本片；见 `filters_r` 字段文档）。
                     self.filters_r[index] = self.filters[index];
+                    self.filters2_r[index] = self.filters2[index];
                     // ⭐ 调制包络状态与声部**同刻**清零（新声部自 IDLE 起）。
                     self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
                     // ⭐ LFO 状态同刻清零（新声部自触发起算）。
@@ -11079,8 +11149,15 @@ impl SfzVoicePool {
                 .map_or(VoiceFilter::BYPASSED, |region| {
                     region.voice_filter(plan.engine_hz(), voice.note(), voice.velocity())
                 });
+            self.filters2[victim] = plan
+                .regions()
+                .get(usize::from(voice.region_index))
+                .map_or(VoiceFilter::BYPASSED, |region| {
+                    region.voice_filter2(plan.engine_hz(), voice.note(), voice.velocity())
+                });
             // ⭐ 右声道滤波随声部一起换（本片；同值）。
             self.filters_r[victim] = self.filters[victim];
+            self.filters2_r[victim] = self.filters2[victim];
             // ⭐ 调制包络状态随声部一起换（硬窃取：新声部自 IDLE 起）。
             self.eg_states[victim] = (EgVoiceState::INERT, EgVoiceState::INERT);
             // ⭐ LFO 状态随声部一起换（同上）。
@@ -11448,6 +11525,12 @@ impl SfzVoicePool {
             } else {
                 self.filters_r[index]
             };
+            // T-FIX-279：第二级（实时声部，同声道择取）。
+            let mut filter2 = if channel == 0 {
+                self.filters2[index]
+            } else {
+                self.filters2_r[index]
+            };
             // ⭐ 本段的取数声道（按 victim 样本的声道数钳位，见签名处 `channel` 文档）。
             let fetch_channel = channel.min(usize::from(sample.channels().max(1)) - 1);
             let mut env = readings.env.map(|run| {
@@ -11509,6 +11592,7 @@ impl SfzVoicePool {
                 &mut fade,
                 &mut env,
                 &mut filter,
+                &mut filter2,
                 &mut egs,
                 &mut lfos,
                 plan.region_base_cutoff_hz(
@@ -11532,8 +11616,10 @@ impl SfzVoicePool {
             self.fade[index] = fade;
             if channel == 0 {
                 self.filters[index] = filter;
+                self.filters2[index] = filter2;
             } else {
                 self.filters_r[index] = filter;
+                self.filters2_r[index] = filter2;
             }
             offset = written;
             // 源/引擎终点在淡出走完之前先到 ⇒ victim 已经静音（见下面第 2 步）。
@@ -11563,8 +11649,15 @@ impl SfzVoicePool {
                 .map_or(VoiceFilter::BYPASSED, |region| {
                     region.voice_filter(plan.engine_hz(), promoted.note(), promoted.velocity())
                 });
+            self.filters2[index] = plan
+                .regions()
+                .get(usize::from(promoted.region_index))
+                .map_or(VoiceFilter::BYPASSED, |region| {
+                    region.voice_filter2(plan.engine_hz(), promoted.note(), promoted.velocity())
+                });
             // ⭐ 右声道滤波同刻同值（本片）。
             self.filters_r[index] = self.filters[index];
+            self.filters2_r[index] = self.filters2[index];
             // ⭐ 调制包络状态在**提升这一刻**清零：被提升声部的包络自接管
             // 那一帧起算（与 ampeg 在提升后以 IDLE/0 组装 `EnvRun` 同款；
             // victim 的残余状态随淡出段一起结束，⛔ 不继承）。
@@ -11604,6 +11697,12 @@ impl SfzVoicePool {
             self.filters[index]
         } else {
             self.filters_r[index]
+        };
+        // T-FIX-279：第二级（实时声部，同声道择取）。
+        let mut filter2 = if channel == 0 {
+            self.filters2[index]
+        } else {
+            self.filters2_r[index]
         };
         // ⭐ 本段的取数声道（按本声部样本的声道数钳位，见签名处 `channel` 文档）。
         let fetch_channel = channel.min(usize::from(sample.channels().max(1)) - 1);
@@ -11709,6 +11808,7 @@ impl SfzVoicePool {
             &mut fade,
             &mut env,
             &mut filter,
+            &mut filter2,
             &mut egs,
             &mut lfos,
             plan.region_base_cutoff_hz(
@@ -11731,8 +11831,10 @@ impl SfzVoicePool {
         self.fade[index] = fade;
         if channel == 0 {
             self.filters[index] = filter;
+            self.filters2[index] = filter2;
         } else {
             self.filters_r[index] = filter;
+            self.filters2_r[index] = filter2;
         }
         // ⭐ portamento 的时间源推进（`pitch == None` 时 `eg_frame` 恒 `0`，
         // 这次 `saturating_add` 不改变任何读数）。
@@ -11949,7 +12051,9 @@ impl SfzVoicePool {
         self.fade[index] = FadeRamp::NONE;
         // ⭐ 滤波状态一并退休（理由同上：池相等是确定性判据的一部分）。
         self.filters[index] = VoiceFilter::BYPASSED;
+        self.filters2[index] = VoiceFilter::BYPASSED;
         self.filters_r[index] = VoiceFilter::BYPASSED;
+        self.filters2_r[index] = VoiceFilter::BYPASSED;
         // ⭐ 调制包络状态一并退休（理由同上）。
         self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
         // ⭐ LFO 状态一并退休（理由同上）。
