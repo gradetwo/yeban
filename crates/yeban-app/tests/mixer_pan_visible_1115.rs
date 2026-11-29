@@ -5,7 +5,6 @@
 //! 在 `M` / `S` 旁边看起来像第三个状态灯，且没有 `track-N-pan` 的 accessible-id；
 //! 因此本文件第一条断言在基线必然报 `track-0-pan` 不在活树。
 
-use slint::ComponentHandle as _;
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
