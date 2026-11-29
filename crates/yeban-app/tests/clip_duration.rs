@@ -1065,7 +1065,7 @@ fn clip_duration_ops_for_is_the_only_set_clip_placement_duration_construction_si
             let window = &host_source[start..*index];
             window
                 .rfind("matches!(")
-                .is_some_and(|matches_at| !window[matches_at..].contains(';'))
+                .is_some_and(|matches_at| window[matches_at..].find(';').is_none())
         })
         .count();
     let construction_sites = host_source
