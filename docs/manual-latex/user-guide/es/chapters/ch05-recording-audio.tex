@@ -1,0 +1,120 @@
+% Yeban User Guide — Chapter 5: Recording and Audio Editing (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH05 task.
+% Sources: app.slint menus/callbacks, host.rs recording wiring, record_landing.rs,
+% docs/manual/03-tracks-clips.md, cli.rs SHORTCUTS.
+
+\chapter{Grabar y editar audio}
+\label{ch:recording-audio}
+
+\classquote{感于物而动，故形于声。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Traducción: “Movido por las cosas, el corazón toma forma en sonido.” Grabar convierte un momento que nos toca en sonido editable; la edición y el procesado sirven para mantenerlo fiel.}
+
+
+
+
+
+Este capítulo cubre cómo meter sonido exterior en un proyecto: grabar, importar,
+colocar clips de audio en pistas y recortar y fundir de forma básica. El material
+grabado e importado va al banco de recursos del proyecto y viaja con él.
+
+\section{Flujo de grabación y monitorización de entrada}
+
+\subsection{Abrir el panel de grabación}
+
+Archivo $\to$ Grabar WAV en tiempo real... abre el panel de grabación. Tiene un
+interruptor de armado, selección del dispositivo de entrada y una prueba de entrada;
+la ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por
+defecto). Las teclas de transporte tienen en cuenta la grabación: detener termina la
+escritura en lugar de seguir en silencio.
+
+\screenshot{ch05-record-panel}{El panel de grabación con el interruptor de armado, la selección del dispositivo de entrada y la monitorización de nivel}
+
+\subsection{Dónde caen las grabaciones}
+
+Tras una parada correcta, los bytes caen en el banco de recursos del proyecto con
+sus datos reales decodificados (tramas, frecuencia de muestreo, canales, profundidad
+de bits) y, cuando el cableado está completo, se confirma una operación de «añadir
+clip» al proyecto — de modo que la grabación aparece en la línea de tiempo, no solo
+como un WAV en el disco. Si el ensamblaje actual no conecta la cara de escritura de
+la grabación con el proyecto, la aplicación solo escribe en el disco y no finge que
+se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnóstico.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Pick input};
+  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of b] (c) {Record / stop};
+  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of d] (e) {Clip on timeline};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Ruta de grabación: elegir entrada $\to$ armar/monitorizar $\to$ grabar/parar $\to$ banco de recursos $\to$ clip en la línea de tiempo}
+\label{fig:ch05-record-flow}
+\end{figure}
+
+\section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
+
+\subsection{Importar y colocar}
+
+Archivo $\to$ Importar archivo de audio... lee audio en el proyecto; Pista $\to$
+Colocar el último audio importado en la pista de audio actual lo pone en la línea de
+tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de
+reproducción y a la pista seleccionada, así que comprueba ambos antes de colocar
+para no poner material en la pista equivocada o en la posición equivocada.
+
+\subsection{Recortar y fundir}
+
+Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
+extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de
+audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un
+fundido de salida deja que la cola se apague; un fundido cruzado sobre la
+superposición de dos clips adyacentes elimina una costura brusca.
+
+Los puntos de entrada exactos de estas operaciones (área de parámetros de clip, menú
+contextual o menú Editar) dependen de la compilación que uses; no des por sentado un
+control que no esté presente. Los fundidos cambian solo la envolvente de ganancia,
+nunca los bytes originales del banco de recursos.
+
+\screenshot{ch05-audio-clip-edges}{Un clip de audio con los bordes izquierdo/derecho arrastrables y los tiradores de fundido etiquetados}
+
+\subsection{No te dejes engañar por un mensaje de «completo»}
+
+La exportación de stems mide lo que se renderizó y lo que se omitió realmente. Si
+todos los clips de audio de un stem se omitieron, el recibo debería dar el recuento
+de clips omitidos y rebajar el mensaje en lugar de seguir diciendo solo «stems
+completos». Incluso cuando veas «completo», contrastar los recuentos del recibo
+(capítulo 8) es un buen hábito.
+
+\section{El banco de recursos y la gestión de recursos de audio}
+
+Los bytes de la grabación y la importación van al banco de recursos del proyecto,
+direccionados por hash de contenido. El beneficio directo es un proyecto autónomo:
+copia el archivo \texttt{.yeban} y los sonidos que usa viajan con el contenedor,
+así que abrirlo en otra máquina no lo deja en silencio.
+
+\screenshot{ch05-asset-pool}{El panel del banco de recursos listando los recursos de audio de un proyecto y los hashes de contenido}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch05-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Panel de grabación / monitorización de entrada & \texttt{record-panel-input} \\
+Dónde caen las grabaciones & \texttt{record-landing} \\
+Importar y colocar & \texttt{audio-import-place} \\
+Recortar y fundir & \texttt{audio-trim-fade} \\
+No te dejes engañar por «completo» & \texttt{audio-receipt-honesty} \\
+Banco de recursos y recursos de audio & \texttt{audio-asset-pool} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Grabar y colocar un clip en la pista prevista, importar y recortar audio, añadir fundidos y verificar una exportación con el recibo.
+
+\paragraph{Ejercicio práctico} Crea una pista de audio y pon el cabezal de reproducción en 001.01.000; graba dos compases con Grabar WAV en tiempo real... y para, comprobando que el clip aparece en la línea de tiempo; recorta el silencio inicial y añade un fundido de salida; importa otro archivo y colócalo en una segunda pista con Colocar el último audio importado...; por último exporta stems y compara los recuentos de clips en el recibo.

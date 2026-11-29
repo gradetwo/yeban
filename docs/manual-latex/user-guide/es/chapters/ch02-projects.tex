@@ -1,0 +1,199 @@
+% Yeban User Guide — Chapter 2: Projects (Spanish)
+% T-DOC-001 chapter-by-chapter delivery. Same structure as the Chinese chapter.
+% Sources: app.slint menus, host.rs project/template/chooser wiring,
+% startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.
+
+\chapter{Proyectos}
+\label{ch:projects}
+
+\classquote{九层之台，起于累土。}{Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)}{Traducción: “Una terraza de nueve pisos empieza con una cesta de tierra.” Un proyecto empieza como un contenedor vacío con su primera pista: fija primero el marco y luego añade contenido.}
+
+
+
+
+
+Este capítulo cubre todo el ciclo de vida del proyecto: cómo crear, abrir, guardar y
+reutilizar un proyecto, además del modelo distintivo de Yeban en el que «deshacer es
+versionar». Al terminar deberías poder guardar tu trabajo con confianza, encontrarlo
+de nuevo y volver a cualquier estado pasado.
+
+\section{Crear, abrir y guardar}
+
+\subsection{Cinco entradas en el menú Archivo}
+
+El menú Archivo tiene cinco elementos relacionados con el proyecto:
+
+\begin{itemize}
+  \item \textbf{Nuevo proyecto vacío}: un proyecto con solo el bus maestro.
+  \item \textbf{Nuevo desde plantilla...}: abre el selector de plantillas para empezar desde una plantilla de fábrica o de usuario.
+  \item \textbf{Abrir / Restaurar proyecto...}: elige un archivo \texttt{.yeban} en el diálogo de archivos.
+  \item \textbf{Guardar proyecto (Cmd/Ctrl+S)}: escribe el proyecto actual de nuevo en su archivo.
+  \item \textbf{Guardar como (Cmd/Ctrl+Mayús+S)}: guarda con otro nombre o en otra ubicación.
+\end{itemize}
+
+También puedes abrir directamente desde la línea de comandos: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto vacío, Nuevo desde plantilla, Abrir/Restaurar, Guardar y Guardar como etiquetados}
+
+\subsection{El selector de proyectos al arrancar}
+
+Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
+arrancar. Agrupa los puntos de entrada en \textbf{Proyectos recientes},
+\textbf{Proyectos de demostración}, \textbf{Plantillas de fábrica},
+\textbf{Plantillas de usuario}, y una entrada de proyecto vacío que queda en la
+pestaña «Nuevo proyecto». Una demostración te permite mirar sin tocar tu trabajo;
+un proyecto reciente te devuelve a donde lo dejaste.
+
+\screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
+
+\subsection{Guardar es atómico}
+
+Guardar es atómico: el contenido se escribe primero en una ubicación temporal y
+sustituye al destino solo cuando está completo. Un corte de corriente a mitad de
+escritura no puede dejar un proyecto a medio escribir — obtienes o bien la versión
+nueva o bien la anterior.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.6cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {New / from template};
+  \node[box, right=of a] (b) {Edit project};
+  \node[box, right=of b] (c) {Save (atomic)};
+  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of b] (e) {Return via Time Machine};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (b) -- (e); \draw[->] (e) -- (b);
+\end{tikzpicture}
+\caption{Ciclo de vida del proyecto: nuevo/desde plantilla $\to$ editar $\to$ guardar $\to$ reabrir; puedes volver a una versión anterior en cualquier momento}
+\label{fig:ch02-lifecycle}
+\end{figure}
+
+\section{Archivos de proyecto y el banco de recursos}
+
+Un proyecto usa la extensión \texttt{.yeban} y es el único formato de proyecto. Un
+contenedor guarda pistas, clips, notas, cadenas de dispositivos y los materiales que
+usa el proyecto (guardados en el banco de recursos, direccionados por hash de
+contenido).
+
+El banco de recursos significa que «el proyecto trae sus propios materiales»: copia
+un proyecto a otra máquina y el audio y las muestras SFZ que usa viajan con el
+contenedor. La exportación de stems y Guardar como plantilla toman el banco de la
+misma fuente, en consonancia con el comportamiento de la CLI y de MCP (véase el
+capítulo 8).
+
+\begin{table}[htbp]
+\centering
+\caption{Dónde vive cada cosa dentro de un proyecto}
+\label{tab:ch02-container}
+\begin{tabular}{ll}
+\hline
+Contenido & Ubicación en el proyecto \\
+\hline
+Pistas / clips / notas & Datos de arreglo \\
+Cadenas de dispositivos & La secuencia de dispositivos de cada pista \\
+DAG de historial & La cadena de deshacer, guardada con el proyecto \\
+Materiales usados & Banco de recursos, direccionado por hash de contenido \\
+Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia de muestreo \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica}
+
+\subsection{Nuevo desde plantilla}
+
+Archivo $\to$ Nuevo desde plantilla... abre el selector de plantillas, que lista dos
+tipos: \textbf{plantillas de fábrica} (incluidas con la aplicación) y
+\textbf{plantillas de usuario} (las que guardaste). Al seleccionar una se crea un
+proyecto nuevo a partir de ese esqueleto. Cuando la lista es larga, el selector
+informa del número de filas ocultas en lugar de descartar entradas en silencio.
+
+\subsection{Guardar como plantilla}
+
+Archivo $\to$ Guardar como plantilla... abre un diálogo: introduce un nombre y
+confirma para escribir en el directorio de plantillas de usuario. Si ya existe una
+plantilla con ese nombre, la aplicación no la sobrescribe directamente — se detiene
+y pide confirmación; cancelar no escribe nada. El directorio de plantillas de usuario
+se crea en el primer uso; si no está disponible, el diálogo muestra el error en lugar
+de fallar en silencio.
+
+\screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando el campo de nombre, la línea de sugerencia y el estado de confirmación por mismo nombre}
+
+\section{Proyectos recientes y recuperación}
+
+Cada apertura correcta registra la ruta en Proyectos recientes. La encuentras en la
+pestaña «Proyectos recientes» del selector de arranque y la abres con un clic; la
+lista también ofrece una entrada para eliminar registros que ya no necesitas. Los
+proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
+ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.
+
+Abrir / Restaurar proyecto... también sirve para recuperar: después de seleccionar
+un archivo contenedor, la aplicación restaura la escena a partir del DAG de
+historial y del banco de recursos registrados en él.
+
+\section{Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás}
+
+En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
+básicos para el proyecto vacío; se escriben en el proyecto nuevo:
+
+\begin{itemize}
+  \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se repliega al dominio legal.
+  \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
+  \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
+  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto (Hz).
+\end{itemize}
+
+Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
+indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
+del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
+del motivo literalmente (p.\ ej.\ «indicación de compás no válida, no se puede
+calcular la longitud del clip») en lugar de sustituir un valor por defecto en
+silencio.
+
+\screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
+
+\section{Deshacer es versionar: la Time Machine}
+
+Yeban no tiene una función separada de «historial de versiones»: cada edición es un
+commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
+
+\begin{itemize}
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Mayús+Z.
+  \item \textbf{Time Machine (árbol de deshacer)}: Editar $\to$ Time Machine (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.
+\end{itemize}
+
+La Time Machine dibuja toda la cadena de commits como un grafo: haz clic en
+cualquier nodo de versión para devolver el proyecto a ese estado. Si hay demasiadas
+versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
+de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así
+que sigue ahí la próxima vez que lo abras.
+
+\screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch02-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Cinco entradas en el menú Archivo & \texttt{project-file-menu} \\
+Selector de proyectos al arrancar & \texttt{project-startup-chooser} \\
+Guardar es atómico & \texttt{project-atomic-save} \\
+Archivos de proyecto y banco de recursos & \texttt{project-container-assets} \\
+Nuevo desde plantilla & \texttt{project-template-new} \\
+Guardar como plantilla & \texttt{project-template-save} \\
+Proyectos recientes y recuperación & \texttt{project-recent-recovery} \\
+Ajustes del proyecto & \texttt{project-settings} \\
+Deshacer es versionar: Time Machine & \texttt{project-undo-tree} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Crear, abrir, guardar y reutilizar un proyecto, volver a cualquier versión histórica con la Time Machine y explicar qué guarda un contenedor \texttt{.yeban}.
+
+\paragraph{Ejercicio práctico} Crea un proyecto desde una plantilla, fija el tempo en 96 BPM y la indicación de compás en 3/4; guárdalo y luego guárdalo como plantilla; haz varias ediciones, deshaz con Cmd/Ctrl+Z y salta a la versión más antigua con la Time Machine; por último sal, vuelve a abrirlo desde Proyectos recientes en el selector de arranque y comprueba que los ajustes sobrevivieron.

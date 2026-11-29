@@ -1,0 +1,263 @@
+\chapter{Caja de ritmos}
+\label{chap:drum-machine}
+
+\classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traducción: El tambor no tiene lugar entre los cinco tonos, y sin embargo sin él los cinco tonos no pueden estar en armonía. Nota: una caja de ritmos no lleva melodía, pero decide si el groove se sostiene.}
+
+La ``caja de ritmos'' de Yeban es actualmente una \textbf{ruta de generación}, no una
+caja de ritmos estilo hardware con un editor de 16 pasos: eliges un estilo, ajustas
+complejidad/intensidad/swing/compases/semilla, y genera un patrón de batería MIDI
+editable, instalando el kit y la cadena de efectos en el camino. Hay dos rutas de
+timbre: la familia acústica vincula un kit SFZ muestreado, y la familia electrónica
+instala una caja de ritmos de sinte integrada. Este capítulo explica primero el
+timbre de batería y la secuenciación por pasos, y luego lo que Yeban puede hacer
+realmente y lo que no puede.
+
+\section{Dos rutas de timbre}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.13\linewidth}p{0.24\linewidth}p{0.24\linewidth}p{0.25\linewidth}@{}}
+\hline
+Familia & Fuente & Teclas & Estilos \\
+\hline
+Acústica & Kit básico Virtuosity Drums (SFZ, asignación GM) & Según el mapa de teclas del programa SFZ vinculado & boombap / funk / jazz / pop / rnb / rock \\
+Electrónica & Caja de ritmos de sinte integrada \texttt{Yeban Drum Kit (Synth)} & 5 teclas principales + 9 teclas opcionales & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+\hline
+\end{tabular}
+\caption{Las dos rutas de kit de batería}
+\label{tab:drum-families}
+\end{table}
+
+Una pista solo puede alojar una fuente, así que lo acústico y lo electrónico no
+pueden sonar en paralelo en la misma pista. Para usar tanto un kit muestreado como
+la caja de ritmos de sinte, usa dos pistas. El mapa de teclas electrónico es
+percusión GM: principales 36 bombo, 38 caja, 39 clap, 42 hi-hat cerrado, 46 hi-hat
+abierto; opcionales 37 aro, 43/45/48 tom grave/medio/agudo, 49 crash, 51 ride,
+56 cencerro, 82 shaker, 35 bajo 808 independiente.
+
+El mapa de teclas acústico sigue el programa SFZ vinculado; no apliques a ciegas
+la regla electrónica del hi-hat abierto 46. Algunos programas acústicos pliegan el
+hi-hat abierto en el 42 y lo controlan con el pedal CC4; qué mapa usa el kit básico
+predeterminado de Yeban depende del archivo SFZ real, no de la tabla electrónica de
+este capítulo.
+
+\section{Cómo se sintetizan los timbres de batería}
+
+La caja de ritmos electrónica tiene 13 voces, todas \textbf{recetas de síntesis},
+no modelos a nivel de circuito de 808/909. No hay transistores, amplificadores
+operacionales, impedancias de nodo ni tolerancias de componentes; los mismos
+parámetros producen siempre el mismo resultado. Esto debe decirse: sonar ``parecido
+a un 808'' no es lo mismo que ``modelar un 808''.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.12\linewidth}p{0.46\linewidth}p{0.34\linewidth}@{}}
+\hline
+Voz & Estructura de síntesis & Parámetros clave \\
+\hline
+Bombo & Un seno que barre exponencialmente desde \texttt{glide\_hz} hasta \texttt{tune\_hz} + envolvente de amplitud exponencial & Afinación, inicio del glide, tiempo de glide, caída, nivel, panorama \\
+Caja & Dos senos de frecuencia fija sumados + una banda de ruido, con envolventes separadas & Frecuencia/relación/caída del tono, bordes de la banda de ruido, caída del ruido, nivel \\
+Hi-hat & Seis ondas cuadradas inarmónicas sumadas → aproximación de paso banda → caída muy rápida; el cerrado y el abierto comparten la receta & Frecuencia base, bordes, caída de cerrado/abierto, nivel \\
+Clap & Ruido blanco con paso banda × varios ataques cortos; el último ataque lleva una larga cola & Bordes, recuento de ráfagas, espaciado/caída de ráfagas, caída de cola \\
+\hline
+\end{tabular}
+\caption{Estructuras de síntesis de las cuatro voces principales}
+\label{tab:drum-core-voices}
+\end{table}
+
+El ``paso banda'' de aquí es una aproximación construida a partir de etapas de paso
+bajo: \texttt{hihat\_highpass\_hz} es la esquina de esa etapa de paso bajo, no el
+borde inferior de un paso banda; la banda de paso efectiva es más estrecha de lo que
+sugiere el nombre. El \texttt{tone\_level} y el \texttt{noise\_level} de la caja son
+niveles de dos componentes, no una relación RMS. Tratar estos nombres como magnitudes
+físicas de hardware girará los controles en la dirección equivocada.
+
+Las otras nueve voces son tres toms (grave/medio/agudo, que comparten un conjunto
+de parámetros de tom), aro, shaker, cencerro, crash, ride y bajo 808 independiente.
+Cada una tiene su propia frecuencia, caída, nivel y panorama, pero la estructura sigue
+siendo ``forma de onda/ruido + envolvente + filtro'', una receta más que un modelo de
+circuito. El bombo, la caja y el 808 están estrictamente centrados en todos los
+estilos de fábrica; el panorama de las demás voces es específico de cada estilo, no
+global.
+
+La caja de ritmos tiene 16 ranuras. Un decimoséptimo disparo simultáneo roba una
+ranura que está sonando; un disparo de hi-hat cerrado apaga con fundido todos los
+hi-hats abiertos que están sonando (lo contrario no es cierto: el hi-hat abierto no
+corta el hi-hat cerrado). No hay otros grupos de choke, ni salidas independientes
+por voz, ni envíos por voz.
+
+\section{Secuenciación por pasos}
+
+Un compás de estilo de fábrica tiene 16 pasos de semicorchea (PPQ 960, 4 pulsos/compás
+$\Rightarrow$ 240 ticks por paso). Cada paso guarda tres cosas: velocidad, ratchet y
+nivel.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=6.4mm, y=7mm]
+  \foreach \i in {0,...,15} {
+    \draw[rounded corners=1pt, fill=black!4] (\i,0) rectangle ++(0.9,0.9);
+    \node at (\i+0.45,0.45) {\i};
+  }
+  \foreach \i/\t in {0/C,2/S,4/C,6/E,8/C,10/S,12/C,14/E} {
+    \node[below] at (\i+0.45,-0.2) {\t};
+  }
+  \node[left] at (-0.3,0.45) {step};
+  \node[left] at (-0.3,-0.2) {tier};
+\end{tikzpicture}
+\end{center}
+
+Las marcas C/S/E solo indican el nivel 0/1/2; no son el patrón real de ningún estilo.
+El nivel es la capa ``esqueleto / estándar / fill'': una complejidad inferior a 34 toma
+solo el nivel 0; de 34 a 66 toma los niveles 0+1; de 67 en adelante toma los tres y
+deja que la caja añada notas fantasma de baja velocidad en pasos vacíos junto a un
+golpe principal, usando un hash de semilla. Una mayor complejidad significa más
+denso, no un estilo distinto.
+
+La intensidad no cambia los niveles, solo la velocidad: el factor es $0.55 + 0.45 \times$
+intensidad/100. Intensidad 100 equivale a la velocidad original del preset; intensidad
+0 la comprime al 55\%. El swing está en por mil: 500 es recto, y los valores mayores
+retrasan más cada semicorchea impar. La interfaz acepta 500–700; el núcleo de
+generación acepta 500–1000. El ratchet divide un paso en hasta 8 subgolpes, con la
+velocidad del subgolpe escalada por $0.85 + 0.15 \times k/n$; no es ``redisparar el
+mismo paso'', sino varios ataques dentro de un paso.
+
+El fill solo tiene efecto cuando ``se pide fill, el preset tiene fill y el total de
+compases $\geq$ 2'': el último compás se sustituye por completo por la tabla de
+carriles de fill, y los carriles ausentes del fill descansan en ese compás. Los
+carriles melódicos pueden llevar un cuarto elemento opcional, la altura, pero solo
+para los carriles de cencerro y 808; la generación lo escribe como una curva constante
+de pitch bend, no como transposición por subgolpe.
+
+El determinismo es un contrato estricto: mismo estilo, mismos parámetros, misma
+semilla $\Rightarrow$ clip idéntico bit a bit. La única fuente aleatoria es la decisión
+de nota fantasma, un hash puro de semilla, tecla GM y paso global; no lee ningún reloj
+ni estado global.
+
+\section{Presets de batería y qué produce la generación}
+
+Hay 14 presets de estilo de fábrica compilados en el programa y enumerados por la
+interfaz en orden fijo; no hay entrada de ``importar archivo de estilo'' ni de
+``guardar estilo personalizado''. Un estilo no es ``un bucle''; es una receta que contiene
+carriles de batería, niveles, ratchets, capas, fill, cadenas por carril, efectos y bus.
+
+Al generar una nueva pista de batería, Yeban hace lo siguiente:
+
+\begin{enumerate}
+  \item Crear una pista llamada ``<preset> Drums'' a −6 dB, enrutada al bus maestro.
+        Si el preset tiene un bus de batería, crear primero un bus de batería
+        \texttt{AuxReturn} con compresión glue y Soft Clipper; la pista de batería
+        alimenta el bus y el bus alimenta el maestro.
+  \item Si la pista de destino aún no tiene fuente, instalar el kit predeterminado
+        por familia: lo acústico vincula el SFZ básico de Virtuosity; lo electrónico
+        inserta una caja de ritmos de sinte. Una fuente existente se deja como está;
+        el kit del usuario gana.
+  \item Añadir la capa \texttt{fx} del preset: la tira de canal y la reverberación
+        son la base; algunos estilos también llevan cinta, retardo, modelado de
+        transitorios, bit crushing o ruido. No duplicar un efecto existente no omitido
+        de la misma familia; los efectos del usuario ganan.
+  \item Escribir las \texttt{lane\_chains} del preset; las cadenas de carril
+        existentes del usuario no se sobrescriben.
+  \item Escribir la \texttt{automation} del preset; se omite un carril de usuario
+        existente para el mismo destino.
+  \item Añadir un clip MIDI y su colocación: desde el tick 0, longitud = compases ×
+        ticks por compás.
+\end{enumerate}
+
+Si la selección actual es una pista MIDI (y no el bus maestro), la generación cae
+sobre ella; si la selección es una pista de audio, una pista auxiliar, el bus maestro
+o nada, se crea una nueva pista de batería. Solo la ruta de pista nueva crea un bus
+de batería; una pista existente conserva su enrutado y no recibe un bus nuevo.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=19mm, minimum height=7mm] (style) {style preset};
+  \node[draw, rounded corners, right=of style, minimum width=18mm, minimum height=7mm, align=center] (gen) {generator\\3 knobs + seed};
+  \node[draw, rounded corners, right=of gen, minimum width=17mm, minimum height=7mm] (clip) {MIDI clip};
+  \node[draw, rounded corners, below=of clip, minimum width=17mm, minimum height=7mm] (kit) {drum kit};
+  \node[draw, rounded corners, left=of kit, minimum width=18mm, minimum height=7mm, align=center] (fx) {strip/reverb\\optional FX};
+  \node[draw, rounded corners, left=of fx, minimum width=16mm, minimum height=7mm, align=center] (bus) {drum bus\\glue/clipper};
+  \draw[->] (style) -- (gen);
+  \draw[->] (gen) -- (clip);
+  \draw[->] (gen) -- (kit);
+  \draw[->] (kit) -- (fx);
+  \draw[->] (fx) -- (bus);
+\end{tikzpicture}
+\end{center}
+
+\section{Uso del diálogo}
+
+La entrada es ``Editar → Generación de batería (Drums)...''. La columna izquierda del
+diálogo enumera los 14 estilos; la columna derecha tiene cinco campos de texto, un
+interruptor de fill del último compás, una línea de pista de destino y un botón
+``Generar''.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Control & Significado & Rango & Predeterminado \\
+\hline
+Estilo & Preset de fábrica, elige uno & 14 elementos & primer elemento \\
+Complejidad & Densidad/capas & 0–100 & 50 \\
+Intensidad & Escalado de velocidad & 0–100 & 80 \\
+Swing & Retraso de semicorchea impar (por mil) & Interfaz 500–700 & valor del preset \\
+Compases & Longitud generada & 1–16 & 4 \\
+Semilla base & Sal para el hash de nota fantasma & u64 & semilla del proyecto \\
+Fill del último compás & Sustituir el último compás por el fill & activado/desactivado & activado \\
+\hline
+\end{tabular}
+\caption{Controles del diálogo de generación de batería}
+\label{tab:drum-dialog}
+\end{table}
+
+Elegir un estilo siembra el campo de swing con el valor fijo de ese estilo; los
+campos de complejidad, intensidad y compases en blanco se siembran como 50, 80 y 4;
+una semilla en blanco usa la semilla del proyecto. Un fallo de análisis deja el
+diálogo abierto, escribe el motivo en la línea de error y no envía nada. Generar dos
+veces con el mismo estilo y parámetros produce un contenido de clip idéntico bit a bit.
+
+\screenshot{drum-gen-dialog}{El diálogo ``Generación de batería'' está abierto: lista de estilos a la izquierda, complejidad/intensidad/swing/compases/semilla/fill a la derecha, línea de pista de destino y botón ``Generar'' abajo.}
+
+\screenshot{drum-track-device-rack}{La pista de batería electrónica generada en el rack de dispositivos muestra la caja de ritmos de sinte, la tira de canal, la reverberación y el retardo opcional; los parámetros son de solo lectura.}
+
+\screenshot{drum-clip-piano-roll}{El clip de batería generado aparece como una columna de notas MIDI en el piano roll, editable por tecla y velocidad.}
+
+\section{Lo que Yeban no tiene}
+
+\begin{itemize}
+  \item \textbf{Sin editor de 16 pasos.} La generación de batería es ``plantilla + transformación por reglas'', no una rejilla que se enciende paso a paso; el clip MIDI generado puede editarse en el arreglo y el piano roll, pero no hay una rejilla dedicada de pasos de batería.
+  \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 14 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
+  \item \textbf{Sin modelado de circuito 808/909.} Las 13 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
+  \item \textbf{Sin salidas independientes por voz, envíos por voz ni compresión paralela.} La caja de ritmos es una salida sumada (con panorama por voz), no una caja con salidas separadas.
+  \item \textbf{Sin segundo grupo de choke.} Solo el hi-hat cerrado corta el hi-hat abierto; el crash, los toms y los demás no tienen choke.
+  \item \textbf{Sin una segunda caja de ritmos de sinte en la misma pista.} Una pista, una fuente; para combinar lo acústico y lo electrónico, usa dos pistas.
+\end{itemize}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Dos rutas de timbre & \texttt{drum-families} \\
+Cómo se sintetizan los timbres de batería & \texttt{drum-voice-synthesis} \\
+Secuenciación por pasos & \texttt{drum-step-sequencing} \\
+Presets de batería y qué produce la generación & \texttt{drum-presets-generation} \\
+Uso del diálogo & \texttt{drum-dialog} \\
+Lo que Yeban no tiene & \texttt{drum-current-limits} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 6}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Reseñas de Sound On Sound: lee reseñas de cajas de ritmos y herramientas de ritmo, y completa las concesiones entre secuenciación por pasos, timbre y groove.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Guía de instrumentos de Yamaha: comprende los roles del kit de batería a través de la producción de sonido y la interpretación de la percusión acústica.
+\end{itemize}

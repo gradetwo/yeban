@@ -1,0 +1,208 @@
+\chapter{La capa armónica: haz audibles los acordes sin tapar la melodía}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{"Book of Changes", "Appended Phrases I"}{Traducción: «Las cosas se reúnen por afinidad; las criaturas se dividen por grupo». La armonía ordena las alturas en grupos funcionales: tónica, dominante, subdominante. La capa armónica no es mejor porque pulse más notas de acorde. Su trabajo es dejar que el oyente escuche el movimiento armónico mientras deja el medio a la melodía.}
+
+\section{Qué hace la capa armónica}
+\label{sec:harmony-job}
+
+La \term{capa armónica}{capa-armonica} hace cuatro cosas:
+
+\begin{enumerate}
+\item \textbf{Hacer audible el movimiento de acordes}: el oyente no necesita los nombres de los acordes, pero debe sentir que esta sección difiere de la anterior.
+\item \textbf{Dar apoyo a la melodía}: qué nota del acorde aterriza la voz principal decide si la frase se siente estable, suspendida o resuelta.
+\item \textbf{Controlar la textura}: un pad sostenido, un arpegio y un acompañamiento dan a la misma progresión de acordes tres caracteres distintos.
+\item \textbf{Llenar el espacio sin robar registros}: deja los graves al bajo, el centro a la voz y lo agudo a las cuerdas o a la voz principal.
+\end{enumerate}
+
+El error más habitual de la capa armónica es quererlo todo a la vez: llenar los graves, poner un acorde grueso en el registro medio y añadir un arpegio agudo. Cada capa está presente, pero la voz principal no tiene dónde sostenerse.
+
+\section{Ritmo armónico: con qué frecuencia cambia el acorde}
+\label{sec:harmonic-rhythm}
+
+El \term{ritmo armónico}{ritmo-armonico} es la velocidad del cambio de acordes. Al oyente le resulta más fácil sentirlo que «qué acordes se usaron».
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+Velocidad & Impresión & Uso y riesgo \\
+\midrule
+\endfirsthead
+\toprule
+Velocidad & Impresión & Uso y riesgo \\
+\midrule
+\endhead
+Una vez por compás & Estable, amplio, narrativo & Estrofa, canción lenta, pad; riesgo: las secciones pueden carecer de cambio. \\
+Cada dos pulsos & En movimiento, cambio armónico claro & Estribillo pop, funk; riesgo: se vuelve ajetreado al añadir densidad de batería. \\
+Cada pulso o sincopado & Impulso fuerte, color denso & Baile, jazz, pop complejo; riesgo: el movimiento de acordes ahoga la melodía. \\
+Irregular & Sigue la letra o la frase & Narrativo, folk; riesgo: sin patrón, el oyente pierde la forma de la sección. \\
+\bottomrule
+\end{longtable}
+
+Una regla práctica: \textbf{el ritmo armónico de la estrofa no debería ser más denso que el del estribillo.} La estrofa debe dejar que el oyente escuche la historia; el estribillo es donde el movimiento armónico puede aumentar. Si la estrofa ya cambia de acorde en cada pulso, el estribillo solo podrá contrastar añadiendo más partes, lo que fácilmente sobrecarga.
+
+\section{Disposición: cerrada, abierta, invertida}
+\label{sec:voicing}
+
+Las mismas cuatro notas de acorde suenan muy distinto según cómo se dispongan. Tres términos primero:
+
+\begin{itemize}
+\item \textbf{\term{Disposición cerrada}{disposicion-cerrada}}: las notas del acorde se sientan juntas, adecuada para teclados de registro medio/alto y arpegios; la disposición cerrada en los graves se convierte en barro.
+\item \textbf{\term{Disposición abierta}{disposicion-abierta}}: las notas del acorde están separadas, dividiendo las capas grave y media; adecuada para pads y cuerdas.
+\item \textbf{\term{Inversión}{inversion}}: la fundamental se mueve fuera de la voz más grave, usando la tercera, la quinta o la séptima como bajo; útil para una conducción de voces más suave, pero no inviertas cada compás solo para sonar «avanzado».
+\end{itemize}
+
+Fija dos límites antes de escribir: la nota más grave no debe bajar del registro de la fundamental del bajo, y la nota más aguda no debe tapar la nota superior de la voz principal. Las notas interiores del acorde se disponen alrededor de esos dos límites.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {top voice};
+    \node[font=\scriptsize, anchor=west, text width=3.4cm] at (8.1,1.6) {Keep the top voice smooth;\\do not jump it every bar.};
+  \end{tikzpicture}
+  \caption{Conducción de voces a través de cuatro acordes: cada columna es un acorde, la línea gruesa sigue la voz superior. Una voz superior suave deja a las voces interiores espacio para el color.}
+  \label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+Cuando necesites una armonía más gruesa, ensanchar la disposición suele ser mejor que añadir otra octava. Convertir una disposición cerrada en una abierta suele ser más eficaz y menos probable que aglomere la voz.
+\end{tipbox}
+
+\section{Tres texturas: pad, arpegio, acompañamiento}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+Textura & Escritura & Uso y riesgo \\
+\midrule
+\endfirsthead
+\toprule
+Textura & Escritura & Uso y riesgo \\
+\midrule
+\endhead
+Pad & Acordes sostenidos o lentos, normalmente 3--4 notas & Fondo armónico para estrofa y estribillo; riesgo: demasiada energía grave/media y la voz queda tapada. \\
+Arpegio & Notas del acorde tocadas en orden, con o sin un patrón fijo & Electrónica, pop, piano narrativo; riesgo: repetición mecánica, cada compás totalmente arpegiado. \\
+Acompañamiento & Acordes en los pulsos clave, espacio en el resto & Funk, pop, jazz; riesgo: luchar con la caja o el bajo por el mismo pulso. \\
+\bottomrule
+\end{longtable}
+
+Las tres texturas pueden coexistir, pero una debe ser principal: en una sección suele haber una «textura principal», y las otras dos son complementos. La textura principal decide el carácter de la sección; los complementos solo añaden color.
+
+\section{Escribir un pad: bastan tres o cuatro notas}
+\label{sec:pad}
+
+El objetivo de un pad es sostener, no llenar. Reglas de escritura:
+
+\begin{itemize}
+\item \textbf{Número de notas}: bastan 3--4 notas; ni siquiera un acorde de séptima necesita las siete. Fundamental, tercera y séptima (o quinta) ya declaran el color.
+\item \textbf{Registro}: un rango inicial habitual es Do3--Do5; la nota más grave no debería presionar la fundamental del bajo, y la más aguda no debería tapar la nota superior de la voz principal.
+\item \textbf{Voz grave}: no apiles la fundamental en la parte baja de cada acorde; deja la fundamental al bajo y usa la tercera, la quinta o la séptima como voz más grave del pad.
+\item \textbf{Voz superior}: mantenla en movimiento suave; una voz superior que salta en cada compás suena a melodía.
+\item \textbf{Sostenido}: no mantengas una nota larga inmóvil de arriba abajo; cámbiala en el cambio de acorde o deja una respiración en un límite de sección.
+\end{itemize}
+
+\section{Escribir un arpegio: el patrón sirve al groove}
+\label{sec:arpeggio}
+
+Un arpegio no es «el acorde dividido en notas sueltas y listo». Tiene su propio carácter rítmico:
+
+\begin{itemize}
+\item \textbf{Fija primero la velocidad}: los arpegios de negras, corcheas y semicorcheas son tres densidades distintas; usa uno más lento en la estrofa y uno más rápido en el estribillo.
+\item \textbf{Fija el patrón}: ascendente, descendente, de ida y vuelta, o con saltos. Un patrón fijo es memorable, pero cuatro compases sin cambio se vuelven mecánicos.
+\item \textbf{Deja espacio}: deja un pulso o medio pulso cada dos compases para que la batería y el bajo tomen el relevo; un arpegio completo tapa la sección rítmica.
+\item \textbf{Velocidad}: no des a cada nota del arpegio la misma velocidad; coloca acentos en la fundamental/quinta o en los pulsos clave para que el esqueleto armónico sea audible.
+\end{itemize}
+
+\section{Realizarlo en Yeban}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{Mira el carril de acordes.} El carril de acordes y el carril de automatización pueden expandirse bajo el área de arreglo; usa el carril de acordes para comprobar los puntos de cambio de acorde de cada sección antes de decidir dónde aterrizan el pad, el arpegio o el acompañamiento.
+\item \textbf{Escribe acordes en el piano roll.} Selecciona un clip MIDI y pulsa P / F7 para abrir el piano roll; escribe primero el esqueleto de 3--4 notas, y luego decide si añadir notas de color.
+\item \textbf{Cambia la disposición después de copiar.} Después de copiar un clip de acordes con Ctrl+C / Ctrl+V, cambia al menos una cosa: movimiento de la voz superior, inversión o densidad de textura. No copies la misma disposición en cada sección.
+\item \textbf{Cambia el instrumento en el rack de dispositivos.} Pads, arpegios y teclados pueden usar sonidos distintos; cambia el instrumento/efecto en el rack de dispositivos de abajo en lugar de apilar tres roles en una pista.
+\item \textbf{Comprueba los registros con Solo/Silencio.} Pon el pad en solo y escucha si tapa la voz principal; siléncialo y escucha si el bajo y el acompañamiento siguen haciendo clara la armonía.
+\item \textbf{Vigila el registro medio en el mezclador.} Pulsa X / F8 y compara el nivel del pad con la voz/voz principal. Resuélvelo con registro y disposición en la fase de arreglo; no lo recortes con EQ.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{Carril de acordes, disposición de pad/arpegio en el piano roll y niveles de registro medio del mezclador: mira el movimiento de la voz superior y quién hace hueco}
+
+\section{Errores comunes y soluciones}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Cada acorde usa las siete notas & Escribe primero fundamental, tercera y séptima (o quinta); añade notas de color solo cuando hagan falta. \\
+Los graves del pad presionan el bajo & Sube la nota más grave del pad por encima de la fundamental del bajo; deja la fundamental al bajo. \\
+La voz superior del pad tapa la voz principal & Baja la voz superior por debajo de la voz principal, o abre la disposición; no la pongas en el registro de la voz. \\
+Un solo ritmo armónico para toda la canción & Estrofa dispersa, estribillo más denso; cambia por sección, no en cada pulso de arriba abajo. \\
+El arpegio repite un patrón durante cuatro compases & Cambia el patrón o deja espacio cada dos compases; los patrones fijos son para secciones que necesitan un gancho. \\
+Cada inversión está ahí para sonar «avanzado» & Las inversiones sirven a la conducción de voces; un bajo que salta en cada compás solo suena inestable. \\
+Usar EQ para arreglar el registro de la capa armónica & Cambia primero disposición, registro y textura; la EQ es el retoque final, no un sustituto del arreglo. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+Toma una progresión de cuatro compases (por ejemplo Do--La menor--Fa--Sol) y haz tres versiones de ocho compases:
+\begin{enumerate}
+\item \textbf{Versión pad}: un acorde por compás, 3--4 notas por acorde; mantén suave la voz superior y la nota más grave por encima del registro de la fundamental del bajo.
+\item \textbf{Versión arpegio}: convierte la misma progresión en arpegios de corcheas; deja un pulso cada dos compases y pon acentos en la fundamental/quinta.
+\item \textbf{Versión acompañamiento}: da acordes en los pulsos clave, deja abiertos los pulsos de la caja, y alinéalo con el esqueleto de batería/bajo del capítulo 3.
+\end{enumerate}
+Para cada versión, pon el pad/arpegio en solo y comprueba si tapa la voz principal; luego siléncialo y comprueba si el bajo y el acompañamiento siguen haciendo clara la armonía.
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item La capa armónica hace audible el movimiento de acordes, apoya la melodía, controla la textura y llena el espacio sin robar registros.
+\item Ritmo armónico disperso en la estrofa, más denso en el estribillo; no uses una sola velocidad para toda la canción.
+\item La disposición va antes que apilar notas: las disposiciones cerrada, abierta e invertida sirven a la conducción de voces.
+\item Un pad solo necesita 3--4 notas; deja la fundamental al bajo y lo agudo a la melodía.
+\item Un arpegio necesita velocidad, patrón, espacio y velocidad de nota; no lo copies mecánicamente.
+\item Resuelve los conflictos de registro con la disposición en la fase de arreglo; la EQ es el retoque final.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony}: Una amplia puerta de entrada a la función armónica.
+  \item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint}: Mira cómo las líneas simultáneas mantienen su independencia.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Ejercicios interactivos de intervalos y acordes.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+Qué hace la capa armónica & \texttt{arrangement-harmony-job} \\
+Ritmo armónico & \texttt{arrangement-harmonic-rhythm} \\
+Disposición: cerrada, abierta, invertida & \texttt{arrangement-voicing} \\
+Tres texturas & \texttt{arrangement-textures} \\
+Escribir un pad & \texttt{arrangement-pad} \\
+Escribir un arpegio & \texttt{arrangement-arpeggio} \\
+Realizarlo en Yeban & \texttt{arrangement-harmony-yeban} \\
+Errores comunes y soluciones & \texttt{arrangement-harmony-mistakes} \\
+Ejercicio & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

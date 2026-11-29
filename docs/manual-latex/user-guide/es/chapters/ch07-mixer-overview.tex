@@ -1,0 +1,118 @@
+% Yeban User Guide — Chapter 7: Mixer Overview (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH07 task.
+% Sources: app.slint mixer/send/control-room callbacks and menus,
+% docs/manual/05-mixer-effects.md, cli.rs SHORTCUTS.
+
+\chapter{Vista general del mezclador}
+\label{ch:mixer-overview}
+
+\classquote{八音克谐，无相夺伦。}{Book of Documents, “Canon of Shun” (《尚书·舜典》)}{Traducción: “Que los ocho sonidos armonicen, sin que uno usurpe el lugar de otro.” Mezclar deja que las pistas convivan sin enmascararse; el conjunto importa más que cualquier sonido aislado.}
+
+
+
+
+
+Este capítulo sigue una señal desde una pista hasta el bus maestro: qué contiene una
+tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos
+y los buses, y dónde mirar la monitorización maestra y la sonoridad. Los parámetros
+individuales de cada efecto quedan fuera de alcance.
+
+\section{Tiras de canal y cadenas de inserción}
+
+\subsection{Abrir la consola del mezclador}
+
+Pulsa X, o cambia a la consola del mezclador en el dock inferior (F8 también es una
+tecla directa). Cada pista tiene una tira de canal: su fader de volumen arriba, el
+panorama, silencio/solo y la entrada a la cadena de dispositivos de esa pista. Todas
+las pistas acaban sumando en el bus maestro.
+
+Mezcla $\to$ Restablecer el fader maestro a 0 dB pone a cero el fader maestro en un
+paso — eso es un atajo para el bus maestro y no toca ningún fader de pista. El
+inspector izquierdo (I) muestra los mismos detalles de la tira de canal de la pista
+seleccionada; es el mismo estado que el mezclador, así que los cambios en cualquiera
+de los dos lados coinciden.
+
+\screenshot{ch07-mixer-console}{La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados}
+
+\subsection{Cadena de dispositivos: primero los instrumentos, después los efectos}
+
+Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los
+efectos, y el orden es el orden del flujo de señal. La pestaña inferior del rack de
+dispositivos (F9) permite añadir/quitar dispositivos y conmutar el bypass; el bypass
+es por dispositivo y no es lo mismo que eliminar un dispositivo.
+
+El menú Pista puede insertar tres dispositivos habituales directamente en la pista
+actual: ecualizador paramétrico (conformación de frecuencias), reverberación
+espacial (sensación de espacio) y compresor dinámico (domar la dinámica, traer un
+sonido hacia adelante). Los parámetros de dispositivo se pueden automatizar: expande
+un carril de automatización en el área de arreglo (A) y los cambios de parámetro a
+lo largo del tiempo se registran con el proyecto y se aplican en la exportación
+(capítulo 6).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
+  \node[box] (a) {Source / instrument};
+  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of b] (c) {Insert 2};
+  \node[box, right=of c] (d) {Volume / pan};
+  \node[box, right=of d] (e) {Master bus};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Orden de la señal: instrumento $\to$ inserciones (orden de cadena) $\to$ fader/panorama $\to$ bus maestro}
+\label{fig:ch07-signal-flow}
+\end{figure}
+
+\section{Envíos, buses y la sala de control}
+
+\subsection{Envíos y buses auxiliares}
+
+Un envío encamina una copia de la señal de una ruta a otra ruta; una pista de bus
+auxiliar (Pista $\to$ Nueva pista de bus auxiliar) recibe esos envíos para sumar o
+procesar en grupo. Los envíos se pueden crear y eliminar desde la interfaz y ajustar
+su ganancia; cuando no se cumplen las condiciones de creación, la interfaz indica el
+motivo en lugar de fallar en silencio.
+
+\screenshot{ch07-sends}{La zona de envíos de una tira de canal mostrando los buses de destino, la ganancia y las entradas de crear/eliminar}
+
+\subsection{Sala de control}
+
+Mezcla $\to$ Mostrar/Ocultar sala de control (atajo F4) abre una zona separada de
+monitorización maestra: nivel del bus maestro y lecturas de sonoridad, que te
+permiten fijar el volumen general sin tocar ningún fader de pista. Es distinta de la
+consola inferior del mezclador: la primera rige «lo que oyes en general», la segunda
+«cómo se equilibra cada pista».
+
+\screenshot{ch07-control-room}{El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad}
+
+\section{Reparto de trabajo con el manual de mezcla}
+
+Este capítulo es solo una vista general: dónde encontrar los controles, a grandes
+rasgos cómo fluye una señal y cómo se cablean los envíos y los buses. Los parámetros,
+rangos y usos típicos de cada efecto pertenecen al manual separado de mezcla y
+efectos, que los documenta con los nombres reales de parámetro del código. Ambos
+coinciden en el enfoque: este capítulo dice «dónde», ese volumen dice «cómo ajustar».
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch07-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Abrir el mezclador / tira de canal & \texttt{mixer-channel-strip} \\
+Orden de la cadena de inserción & \texttt{mixer-insert-chain} \\
+Envíos y buses auxiliares & \texttt{mixer-sends-buses} \\
+Sala de control & \texttt{mixer-control-room} \\
+Reparto con el manual de mezcla & \texttt{mixer-manual-division} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Encontrar las tiras de canal y la cadena de dispositivos, explicar el orden de una señal, crear un bus auxiliar con un envío y saber dónde vive la monitorización maestra.
+
+\paragraph{Ejercicio práctico} Pulsa X para abrir el mezclador, inserta un ecualizador paramétrico en una pista y haz bypass/restaura una vez desde el rack de dispositivos; crea una pista de bus auxiliar, añade un envío desde la pista original y baja su ganancia; pulsa F4 para la sala de control y lee el nivel del bus maestro; por último restablece el fader maestro a 0 dB y confirma que los faders de pista no se movieron.

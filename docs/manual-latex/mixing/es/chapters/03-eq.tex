@@ -1,0 +1,167 @@
+\chapter{Ecualización (EQ)}
+\label{chap:eq}
+
+\classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)}{Traducción: Los ocho tonos pueden armonizar sin robarse el lugar unos a otros, y los dioses y las personas quedan en acuerdo. Nota: la EQ moldea las relaciones relativas de frecuencia; no hace que todas las pistas suenen brillantes.}
+
+La EQ no es un mando mágico de «haz que suene mejor»; cambia el nivel relativo de los rangos de frecuencia. Cortar una acumulación de 300 Hz y levantar la presencia a 3 kHz puede transformar la misma toma, pero ninguna de las dos cosas sustituye un nivel, un panorama o una interpretación correctos. Este capítulo construye primero un mapa de frecuencias y luego explica lo que la EQ de modelado de tres bandas de Yeban puede y no puede hacer.
+
+\section{Un mapa de frecuencias y el enmascaramiento}
+
+El oído humano abarca aproximadamente de 20 Hz a 20 kHz. En la mezcla se suele dividir en bandas, pero las divisiones no son fronteras duras; las bandas adyacentes siempre interactúan:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, every node/.style={align=center}]
+  \foreach \i/\lab in {0/{20–60\\sub}, 1/{60–250\\bass}, 2/{250–500\\low-mid}, 3/{0.5–2k\\mid}, 4/{2–5k\\presence}, 5/{5–10k\\high}, 6/{10k+\\air}} {
+    \fill[black!12] (\i*2.2,0) rectangle ++(2.2,1.2);
+    \draw (\i*2.2,0) rectangle ++(2.2,1.2);
+    \node at (\i*2.2+1.1,0.6) {\lab};
+  }
+  \draw[-{Latex[length=2mm]}] (0,-0.35) -- (15.4,-0.35);
+  \node[anchor=east] at (15.4,-0.62) {frequency rises};
+\end{tikzpicture}
+\end{center}
+
+Los graves aportan peso y base; los medios-graves aportan cuerpo; los medios aportan melodía y habla; la zona de presencia aporta claridad; los agudos aportan aire. Cuando dos fuentes suenan fuerte en la misma banda, se produce enmascaramiento: el oído sigue a la más fuerte, y la otra puede «desaparecer» aun con un nivel saludable. El primer trabajo de la EQ es reducir esa competencia, no dar a cada pista una curva bonita.
+
+\section{Primero restar, después sumar}
+
+\begin{enumerate}
+  \item \textbf{Encuentra lo que sobra}: barre subiendo una banda estrecha, localiza el punto que se vuelve fangoso o áspero y luego corta en su lugar. El realce es solo una sonda; la curva final normalmente corta más de lo que realza.
+  \item \textbf{Añade solo lo que falta}: después de restar, si sigue faltando peso o aire, levanta con suavidad. Un realce eleva todo lo que hay en esa banda, incluido el ruido y la sibilancia.
+  \item \textbf{Vuelve a la mezcla completa}: que una pista en solo suene bien no prueba que funcione en contexto. Después de cada movimiento, comprueba si otros elementos quedan desplazados.
+\end{enumerate}
+
+Un barrido común: sube la ganancia de medios a +9–12 dB, mueve el centro despacio, detente en el punto más incómodo, devuelve la ganancia a 0 y corta 2–4 dB ahí. Yeban actualmente no tiene un mando independiente de Q; una EQ recién insertada usa la Q de medios predeterminada de 0,9, y arrastrar la curva solo cambia la ganancia y la frecuencia central. Así que una sonda realmente estrecha no está disponible en este rack; la sonda es más ancha que en una EQ dedicada, y el juicio debe apoyarse en toda la mezcla y no en un solo número de frecuencia.
+
+\section{La EQ de modelado de tres bandas de Yeban}
+
+Haz clic en «Insertar EQ» en el rack de dispositivos para añadir una EQ de modelado de tres bandas a la cadena de dispositivos de la pista actual. Son tres bicuadrados RBJ en serie: estante de graves, pico de medios y estante de agudos. Cuando la ganancia de una banda es 0 dB, esa banda es matemáticamente identidad; cuando las tres están a 0 dB, toda la EQ es un bypass verdadero, no aproximado.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parámetro & Función & Rango & Valor predeterminado \\
+\hline
+\texttt{eq\_low\_gain} & Ganancia del estante de graves & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_low\_freq} & Esquina del estante de graves & 20–1000 Hz & 200 Hz \\
+\texttt{eq\_mid\_gain} & Ganancia del pico de medios & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid\_freq} & Centro de medios & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_q} & Factor de calidad de medios & 0,3–6 & 0,9 \\
+\texttt{eq\_high\_gain} & Ganancia del estante de agudos & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_high\_freq} & Esquina del estante de agudos & 1000–16000 Hz & 4000 Hz \\
+\hline
+\end{tabular}
+\caption{Contrato de parámetros de la EQ de modelado de tres bandas de Yeban}
+\label{tab:eq-params}
+\end{table}
+
+El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico sigue diciendo «respuesta de EQ de 4 bandas», pero el contrato y la implementación actuales son de tres bandas: estante de graves, un pico de medios y estante de agudos. No hay una cuarta banda ni un cuarto punto arrastrable.
+
+\screenshot{device-rack-eq-curve}{La pista actual tiene una EQ insertada; el rack de dispositivos muestra la curva de respuesta, el deslizador de ganancia de graves está visible y la curva no es plana.}
+
+\section{Arrastrar sobre la curva}
+
+El gráfico de respuesta es también una superficie de arrastre. Un arrastre escribe dos parámetros a la vez: la ganancia de la banda y su frecuencia.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Posición horizontal & Ganancia escrita & Frecuencia escrita \\
+\hline
+Tercio izquierdo ($x<0,333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
+Tercio central ($0,333\le x<0,667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
+Tercio derecho ($x\ge0,667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
+\hline
+\end{tabular}
+\caption{Destinos del arrastre sobre la curva}
+\label{tab:eq-drag}
+\end{table}
+
+En vertical, la línea central es 0 dB y los extremos son $\pm18$ dB; la ganancia se redondea a 0,1 dB. En horizontal, la frecuencia es $20\times10^{3x}$ Hz, y luego se limita al rango legal de esa banda. El extremo izquierdo nunca baja de 20 Hz; el tercio de graves se detiene en 1000 Hz en el límite, el central en 8000 Hz y el tercio de agudos en 16000 Hz. Arrastrar la curva \emph{no} cambia \texttt{eq\_mid\_q}; la Q se mantiene en su valor predeterminado o en el valor que el archivo ya trae.
+
+La ganancia del estante de graves también tiene un deslizador independiente (\texttt{eq\_low\_gain}); cambia solo la ganancia, no la frecuencia de esquina. Para la acumulación cotidiana de graves, el deslizador es más directo; usa el tercio izquierdo de la curva cuando la esquina también necesite moverse. El bus maestro también puede alojar una EQ y ofrece el mismo deslizador de ganancia de graves; el procesamiento maestro afecta a todo el proyecto, así que termina la pista en pantalla antes de tocarlo.
+
+\section{Correcciones comunes por banda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Banda & Problema común & Dirección \\
+\hline
+20–60 Hz & Subgraves; en exceso suenan apagados y consumen margen dinámico & Corte de paso alto o de estante de graves; primero confirma que tu monitorización puede oírlo \\
+60–250 Hz & Base de bajo y kick; la acumulación se siente retumbante & Corte suave de estante de graves, o separa las partes \\
+250–500 Hz & «Cartón» de medios-graves & Corte estrecho de 2–3 dB; no vacíes el cuerpo \\
+500 Hz–2 kHz & Melodía y habla; en exceso suena «a teléfono» & Comprueba primero el solapamiento del arreglo y luego corta con suavidad \\
+2–5 kHz & Presencia; en exceso es áspera y sibilante & Corte suave de pico de medios; realza con mucha moderación \\
+5–10 kHz & Claridad y sibilancia & Movimientos pequeños de estante de agudos, con manejo de la sibilancia \\
+10 kHz+ & Aire & Levantamiento suave de estante de agudos; el ruido también sube \\
+\hline
+\end{tabular}
+\caption{Problemas comunes por banda y direcciones}
+\label{tab:eq-bands}
+\end{table}
+
+Estos números son puntos de partida, no recetas. Lo que importa es si una fuente sigue necesitando tanto espacio en el conjunto. Si dos pistas se enmascaran entre sí, resuélvelo primero con panorama, nivel o arreglo; la EQ es solo una herramienta.
+
+\section{Límites y errores comunes}
+
+\begin{itemize}
+  \item \textbf{No uses la EQ para corregir el recorte}: un realce cambia los picos; el recorte pertenece a la estructura de ganancia y a la dinámica.
+  \item \textbf{No realces los agudos en todas las pistas}: la suma se vuelve áspera; reparte el realce de agudos por toda la mezcla.
+  \item \textbf{No mezcles con los ojos}: una curva plana no es automáticamente buena, y una curva con forma no es automáticamente mala; vuelve a la mezcla completa.
+  \item \textbf{Varias EQ: solo se dibuja la primera curva}: el gráfico del rack sigue al primer dispositivo de la cadena que lleva parámetros de EQ. Una segunda EQ sigue procesando, pero puede no dibujarse.
+  \item \textbf{La EQ maestra es global}: la ganancia del estante de graves maestro afecta a todo el proyecto; no recurras a ella para corregir un problema de una sola pista.
+  \item \textbf{No hay mando de Q en la interfaz}: la Q de medios existe en el contrato de parámetros, pero el rack actual no tiene un control independiente de Q. Si se necesita una banda más estrecha o más ancha, esta interfaz no puede hacerlo; no finjas que arrastrar la curva cambia la Q.
+\end{itemize}
+
+\section{Pista de referencia y consejo de ingeniero de mezcla}
+
+\textbf{Pista de referencia: Billie Eilish, «bad guy».} El subgrave domina el suelo mientras una voz susurrada sigue sintiéndose a centímetros del oído, porque ambas ocupan zonas separadas con limpieza: el peso de graves y medios-graves pertenece al bajo, mientras que la intimidad vocal con paso alto vive en la banda de presencia de medios-altos.
+
+\begin{tipbox}
+\textbf{Enfoque de Dave Pensado} (fuente: serie «Into The Lair» de \emph{Pensado's Place}): Antes de realzar los agudos para dar brillo, pasa por alto la energía innecesaria de subgraves en las pistas que no son de bajo; muy a menudo una mezcla suena apagada porque la acumulación de graves enmascara el rango de medios-altos.\\
+\textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 3 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
+\end{tipbox}
+
+\section{Ejercicio}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Elige una voz o un bajo. Sube temporalmente la sonda de medios a $+9$ dB y encuentra el punto más fangoso entre 250--500 Hz; vuelve a cero y luego corta 2--3 dB.
+  \item Mueve la sonda a 2--5 kHz y encuentra el punto más áspero; corta 1--2 dB sin añadir un realce de agudos.
+  \item Vuelve a la mezcla completa y compara «bien en solo» con «bien en contexto». Si la mezcla se vuelve delgada, reduce el corte a la mitad. Anota la curva final y la sensación.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Un mapa de frecuencias y el enmascaramiento & \texttt{eq-frequency-map} \\
+Primero restar, después sumar & \texttt{eq-subtract-first} \\
+La EQ de modelado de tres bandas de Yeban & \texttt{eq-three-band} \\
+Arrastrar sobre la curva & \texttt{eq-curve-drag} \\
+Correcciones comunes por banda & \texttt{eq-common-bands} \\
+Límites y errores comunes & \texttt{eq-boundaries} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 3}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: usa diagramas de frecuencia y ejemplos para afinar el criterio de EQ, en lugar de tratar «más brillante» como la respuesta.
+\item \url{https://www.soundonsound.com/reviews} — Reseñas de Sound On Sound: lee reseñas de EQ y equipos de monitorización, y entrena el mapa entre bandas de frecuencia e impresiones de escucha.
+\end{itemize}

@@ -1,0 +1,262 @@
+\chapter{Recorrido guiado: toca todo el libro a través de dos canciones cortas}
+\label{ch:walkthrough}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{"Zhuangzi", "The Secret of Caring for Life"}{Traducción: «Donde hay espacio, una hoja sin grosor entra con espacio de sobra». Un recorrido guiado encuentra los huecos: qué capa entra, cuál se aparta. Arreglar no es usar cada capítulo una vez; es dejar que todos ocupen su lugar en una canción. Un recorrido guiado va sección por sección, coloca cada capa, y comprueba que no robe el asiento de otra capa.}
+
+\section{El objetivo: dos canciones cortas, un flujo de trabajo}
+\label{sec:walkthrough-goal}
+
+Este libro termina sin una «receta universal». En su lugar usa dos \term{canciones cortas}{cancion-corta} como \term{proyectos de demostración}{proyecto-de-demostracion}: una folk, una pop. Ninguna tiene duración comercial; cada una tiene dieciséis compases (estrofa de ocho compases + estribillo de ocho compases), pero ambas siguen el mismo flujo de trabajo:
+
+\begin{enumerate}
+\item Escribir la tabla de secciones y la curva de energía;
+\item Crear y nombrar pistas; asignar los roles de las cuatro capas;
+\item Construir la sección rítmica, luego la capa armónica;
+\item Escribir la melodía principal/la voz;
+\item Añadir capas de color (cuerdas, vientos de madera/metales, electrónica);
+\item Recorrer sección por sección y arreglar los robos de asiento;
+\item Guardar el proyecto;
+\item Exportar WAV y stems, y escribir un recibo de entrega.
+\end{enumerate}
+
+Ninguna demo es un proyecto preinstalado en el repositorio; ambas son montajes didácticos construidos con los métodos de este libro. Puedes reconstruirlas en Yeban a partir de las tablas, o usarlas solo como lista de comprobación.
+
+\section{Demo uno: la canción corta folk «Window Side»}
+\label{sec:folk-demo}
+
+El principio folk es «poco pero claro»: voz principal, guitarra acústica, bajo, batería/percusión ligera, pad de cuerdas. La tabla de secciones de dieciséis compases:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Compases & Sección & Acción de arreglo \\
+\midrule
+\endfirsthead
+\toprule
+Compases & Sección & Acción de arreglo \\
+\midrule
+\endhead
+1--8 & Estrofa & Guitarra acústica + bajo + batería ligera; voz principal; las cuerdas quedan fuera \\
+9--12 & Primer estribillo & Añade pad de cuerdas y batería completa; la voz principal se mantiene centrada \\
+13--16 & Segundo estribillo & Añade un doble/armonía; las cuerdas sostienen notas largas, sin contrapunto \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Pista & Tipo & Rol y escritura \\
+\midrule
+\endfirsthead
+\toprule
+Pista & Tipo & Rol y escritura \\
+\midrule
+\endhead
+Voz principal & Audio & Narrativa; deja un pulso al final de las frases, no llenes cada hueco \\
+Guitarra acústica & Audio & Esqueleto armónico; recorta clips para dejar los finales de frase de la voz \\
+Bajo & MIDI/audio & Fundamental; mayormente repetición de la misma nota, pocos saltos \\
+Batería/percusión & MIDI/audio & Esqueleto ligero; la estrofa mantiene kick/caja/pandereta ligera \\
+Pad de cuerdas & MIDI & Entra en el estribillo; notas largas, no el ritmo de la voz \\
+Doble/armonía & Audio & Entra después del compás 13; tercera grave, no en el registro de la voz principal \\
+\bottomrule
+\end{longtable}
+
+La curva de energía folk sube suavemente; no conviertas el estribillo en música electrónica de baile. El estribillo es «más grande» por el pad de cuerdas, la batería más plena y un doble, no por más pistas.
+
+\section{Demo dos: la canción corta pop «Night Run»}
+\label{sec:pop-demo}
+
+El principio pop es «cada capa más clara», no «cada capa más». Dieciséis compases:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Compases & Sección & Acción de arreglo \\
+\midrule
+\endfirsthead
+\toprule
+Compases & Sección & Acción de arreglo \\
+\midrule
+\endhead
+1--8 & Estrofa & Batería + bajo + pad + voz principal; pluck solo al final de las frases \\
+9--12 & Primer estribillo & Añade doble, pluck continuo, golpe de metales en el compás 9 \\
+13--16 & Segundo estribillo & Añade armonía y apilado en los dos últimos compases; los metales paran tras el golpe \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Pista & Tipo & Rol y escritura \\
+\midrule
+\endfirsthead
+\toprule
+Pista & Tipo & Rol y escritura \\
+\midrule
+\endhead
+Voz principal & Audio & Primero la letra; elévate en el estribillo pero mantente en un registro cómodo \\
+Doble & Audio & Misma melodía, segunda toma; no una copia de la voz principal \\
+Armonía & Audio & Una tercera por debajo de la voz principal; solo en el estribillo \\
+Batería & MIDI & Esqueleto de cuatro pulsos; añade densidad en el estribillo \\
+Bajo & MIDI & Fundamental; divide los graves con el sub \\
+Pad & MIDI & Base de rango medio; abre el corte en el estribillo \\
+Pluck & MIDI & Decoración aguda; finales de frase/huecos, no continuo \\
+Metales & MIDI & Golpe corto en el compás 9; sale tras un pulso y medio \\
+\bottomrule
+\end{longtable}
+
+El estribillo pop no es «abrir cada pista»; es «cada capa más completa»: batería más plena, bajo más estable, pad más brillante, pluck más claro, voz más gruesa. El número de pistas puede mantenerse igual mientras cada rol se vuelve más definido.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, x=0.82cm, y=0.9cm]
+    \draw[->] (0,0) -- (16.7,0) node[right] {bars};
+    \draw[->] (0,0) -- (0,3.8) node[above] {energy};
+    \foreach \x/\lab in {0/1,2/3,4/5,6/7,8/9,10/11,12/13,14/15,16/16} {\draw[gray!25] (\x,0.1) -- (\x,3.5); \node[font=\scriptsize] at (\x,-0.30) {\lab};}
+    \draw[very thick, yebanblue] (0.0,1.4) -- (2.0,1.6) -- (4.0,1.7) -- (6.0,1.8) -- (8.0,2.7) -- (10.0,2.9) -- (12.0,3.0) -- (14.0,3.1) -- (16.0,3.2);
+    \draw[very thick, orange!80] (0.0,1.2) -- (2.0,1.3) -- (4.0,1.5) -- (6.0,1.6) -- (8.0,2.9) -- (10.0,3.1) -- (12.0,3.2) -- (14.0,3.4) -- (16.0,3.5);
+    \node[font=\scriptsize, yebanblue, anchor=west] at (16.2,3.2) {folk};
+    \node[font=\scriptsize, orange!80, anchor=west] at (16.2,3.5) {pop};
+    \node[font=\scriptsize] at (4.0,0.62) {verse};
+    \node[font=\scriptsize] at (12.0,0.62) {chorus};
+  \end{tikzpicture}
+  \caption{Curvas de energía de las dos canciones cortas: el folk sube suavemente, el pop se eleva con más claridad de la estrofa al estribillo; ninguna es una línea plana.}
+  \label{fig:walkthrough-energy}
+\end{figure}
+
+\section{Recorrido guiado en ocho pasos}
+\label{sec:walkthrough-steps}
+
+\subsection*{Paso 1: tabla de secciones y curva de energía}
+Escribe primero dos tablas: una tabla de secciones (compases, sección, acción) y una tabla de pistas (pista, tipo, rol). Sin ellas, cada pista añadida se convierte en «añadir primero, decidir después».
+
+\subsection*{Paso 2: crear y nombrar pistas}
+Usa las tarjetas de rol del capítulo 1: ritmo, armonía, melodía, color. Nombra las pistas para que un humano pueda leerlas («Voz principal», «Bajo», «Pad»), no «Track 1» y «Track 2».
+
+\subsection*{Paso 3: sección rítmica}
+Construye primero batería y bajo: la batería define tiempo y groove, el bajo define la fundamental. Pon ambas en solo y confirma que el kick y la fundamental del bajo no luchan en el mismo pulso. La batería folk se mantiene ligera; la batería pop puede ser más plena, pero ninguna debería llenar cada semicorchea.
+
+\subsection*{Paso 4: capa armónica}
+Añade guitarra acústica/teclado/pad: escribe primero el movimiento de acordes, y luego elige la textura. El folk usa fingerpicking/rasgueo; el pop usa una base de pad. No empieces con cinco pistas de armonía.
+
+\subsection*{Paso 5: melodía principal y voz}
+Escribe la voz principal o graba la voz: haz clara la letra y deja abiertos los finales de frase. El folk puede apoyarse en la guitarra; el pop necesita doble/armonía detrás de la voz principal. Nunca dejes que el acompañamiento tape la voz principal.
+
+\subsection*{Paso 6: capas de color}
+Añade cuerdas, vientos de madera/metales o pluck electrónico por sección: entra solo cuando hace falta color/energía, y sé capaz de salir. Ambas canciones cortas usan uno o dos colores, no todos los instrumentos del libro.
+
+\subsection*{Paso 7: recorrido guiado sección por sección}
+Recorre con Solo/Silencio la tabla de secciones: ¿entra y sale cada sección? ¿Solo una capa manda en los graves? ¿Es clara la letra? ¿Hay un fill/espacio en la transición? Responde al menos una vez por sección; no te limites a tocar toda la canción una vez.
+
+\subsection*{Paso 8: guardar y entregar}
+Guarda el proyecto, exporta WAV y stems, escribe el recibo. Los problemas encontrados en el paso 7 vuelven a la pista correspondiente; no los aplastes con faders.
+
+\section{Lista de comprobación del recorrido}
+\label{sec:walkthrough-checklist}
+
+\begin{longtable}{p{0.36\textwidth}p{0.56\textwidth}}
+\toprule
+Comprobación & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Comprobación & Criterio de aceptación \\
+\midrule
+\endhead
+Secciones & Cada sección tiene una entrada/salida clara; ninguna es idéntica de principio a fin \\
+Energía & El estribillo es más completo, no solo más fuerte \\
+Graves & Solo uno de sub/bajo/kick manda; los otros dos ceden \\
+Voz principal & Cada palabra clara; respiración al final de las frases; no tapada por doble/armonía \\
+Armonía & Movimiento de acordes claro; las voces interiores no comparten el ritmo de la voz principal \\
+Color & Cuerdas/vientos de madera/metales/electrónica entran solo cuando hacen falta y pueden salir \\
+Transiciones & Fill, espacio, transición armónica o corte duro entre secciones, no cambio aleatorio \\
+Proyecto & Nombres de pista legibles; clips no perdidos; el guardado funciona \\
+Exportación & El WAV tiene frecuencia de muestreo/profundidad de bits/duración; el recibo de stems informa de recuentos exportados/omitidos \\
+\bottomrule
+\end{longtable}
+
+\section{Guardar, exportar y entregar}
+\label{sec:walkthrough-delivery}
+
+\begin{enumerate}
+\item \textbf{Guarda el proyecto}: usa Archivo $\rightarrow$ Guardar proyecto (Ctrl+S) para escribir de nuevo en el mismo archivo, o Archivo $\rightarrow$ Guardar como (Ctrl+Mayús+S) con un nombre nuevo. Guardar es una \term{escritura atómica}{escritura-atomica}; un corte de corriente a mitad no deja medio archivo.
+\item \textbf{Historial de versiones}: usa Editar $\rightarrow$ Time Machine de versiones del arreglo para ver la cadena de commits; haz clic en cualquier nodo de versión para volver a él. Esto es historial de edición del proyecto, no una versión de mezcla.
+\item \textbf{Exporta WAV}: usa Archivo $\rightarrow$ Exportar audio (WAV)... para fijar ruta de salida, frecuencia de muestreo, profundidad de bits, duración y el limitador de bus. El recibo informa de frames, pico verdadero y trabajo del limitador.
+\item \textbf{Exporta stems}: usa Archivo $\rightarrow$ Exportar stems... para exportar cada pista por separado; el recibo informa de cuántas se exportaron, se omitieron y el directorio de salida.
+\item \textbf{No confundas el paquete de diagnóstico}: Diagnóstico $\rightarrow$ Exportar paquete de informe de diagnóstico del proyecto es para resolución de problemas, no audio; no lo entregues como WAV.
+\item \textbf{Escribe el recibo de entrega}: registra archivo de proyecto, WAV, directorio de stems, frecuencia de muestreo/profundidad de bits, hora de exportación y elementos omitidos. Sin recibo, nadie puede reproducir la entrega.
+\end{enumerate}
+
+\screenshot{arrangement-walkthrough-folk}{El proyecto folk de dieciséis compases: voz principal, guitarra acústica, bajo, batería ligera, pad de cuerdas y doble, comprobados sección por sección}
+
+\screenshot{arrangement-walkthrough-pop}{El proyecto pop de dieciséis compases: voz principal, doble, armonía, batería, bajo, pad, pluck y metales; se ven las capas del estribillo y el golpe de metales del compás 9}
+
+\section{Errores comunes y soluciones}
+\label{sec:walkthrough-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Añadir pistas antes de planificar secciones & Escribe primero la tabla de secciones y la tabla de pistas; cada pista debe responder a «¿qué hace aquí?». \\
+El estribillo solo es más fuerte & Haz cada capa más completa: batería, bajo, pad, voz añaden cada uno algo; no subas solo los faders. \\
+Ambas demos usan la misma lista de pistas & El folk es poco pero claro; el pop es cada capa más clara. Cambia la tabla de pistas según el estilo, no copies. \\
+Las capas de color suenan en todo & El color entra en los cambios de sección/estribillo y puede salir. \\
+La voz principal está tapada por doble/armonía & Voz principal centrada y más aguda; doble con la misma melodía, armonía una tercera por debajo; apilado solo en la última pasada. \\
+Los clips no se comprueban antes de guardar & Pon cada sección en Solo/Silencio antes de guardar; arregla los clips silenciados/perdidos en el acto. \\
+Tratar el paquete de diagnóstico como entrega & WAV/stems son el trabajo; el paquete de diagnóstico es solo para resolución de problemas. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:walkthrough-exercise}
+
+\begin{exercise}
+Elige folk o pop y construye dieciséis compases en Yeban:
+\begin{enumerate}
+\item Escribe una tabla de secciones (estrofa de ocho compases + estribillo de ocho compases) y una tabla de pistas (no más de ocho pistas).
+\item Sigue los ocho pasos: ritmo $\rightarrow$ armonía $\rightarrow$ voz principal/voz $\rightarrow$ color; pon en solo después de añadir cada pista.
+\item Marca cada elemento de la lista de comprobación del recorrido; arregla al menos un problema de «robo de asiento» (graves, registro de la voz principal o una capa de color que nunca sale).
+\item Guarda el proyecto, exporta WAV y stems, y escribe un recibo de entrega; guarda el archivo de proyecto, el WAV, el directorio de stems y el recibo en una carpeta.
+\end{enumerate}
+Cuando termines, responde una pregunta: si solo pudieras quedarte con cinco pistas, ¿qué tres eliminarías? Si puedes responder con claridad, entiendes lo que hace cada capa.
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:walkthrough-takeaways}
+
+\begin{itemize}
+\item Un recorrido guiado no es «escuchar de nuevo»; comprueba entradas, salidas y robos de asiento capa a capa contrastados con la tabla de secciones.
+\item Ambas canciones cortas comparten un flujo de trabajo: tabla de secciones $\rightarrow$ tabla de pistas $\rightarrow$ ritmo $\rightarrow$ armonía $\rightarrow$ voz $\rightarrow$ color $\rightarrow$ comprobación $\rightarrow$ entrega.
+\item El folk es poco pero claro; el pop es cada capa más clara. Estilos distintos necesitan tablas de pistas distintas.
+\item El estribillo es «grande» porque cada capa es más completa, no porque los faders o el número de pistas sean mayores.
+\item Guardar es atómico; WAV y stems son dos entregas; el paquete de diagnóstico no es el trabajo.
+\item La entrega debe incluir un recibo: proyecto, WAV, stems, parámetros y elementos omitidos pueden comprobarse todos.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:10-walkthrough-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arranging}{Arranging}: Vuelve a comprobar los términos anteriores con una canción entera.
+  \item \href{https://en.wikipedia.org/wiki/Mixing_(music)}{Mixing (music)}: Separa los problemas de la fase de arreglo de los de la fase de mezcla.
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{A full orchestration walkthrough}: Mira cómo entran y retroceden la voz principal y las partes de apoyo sección por sección.
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{Producer's track-by-track breakdown}: Mira cómo un productor juzga cada pista en una sesión real.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+El objetivo & \texttt{arrangement-walkthrough-goal} \\
+Demo uno: folk & \texttt{arrangement-folk-demo} \\
+Demo dos: pop & \texttt{arrangement-pop-demo} \\
+Recorrido guiado en ocho pasos & \texttt{arrangement-walkthrough-steps} \\
+Lista de comprobación del recorrido & \texttt{arrangement-walkthrough-checklist} \\
+Guardar, exportar y entregar & \texttt{arrangement-walkthrough-delivery} \\
+Errores comunes y soluciones & \texttt{arrangement-walkthrough-mistakes} \\
+Ejercicio & \texttt{arrangement-walkthrough-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

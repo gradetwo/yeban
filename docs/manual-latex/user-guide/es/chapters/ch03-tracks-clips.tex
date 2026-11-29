@@ -1,0 +1,135 @@
+% Yeban User Guide — Chapter 3: Tracks and Clips (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH03 task.
+% Sources: app.slint menus and clip-drag callbacks, cli.rs SHORTCUTS, docs/manual/01-overview.md.
+
+\chapter{Pistas y clips}
+\label{ch:tracks-clips}
+
+\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{Traducción: “Las cosas se reúnen según su especie; las criaturas se dividen según su grupo.” Las pistas y los clips encuentran su lugar por especie; una agrupación clara es lo que hace ordenada la edición.}
+
+
+
+
+
+El área de arreglo es el espacio de trabajo principal de Yeban: pistas como filas,
+clips dispuestos en la línea de tiempo a su derecha. Este capítulo cubre la creación
+de pistas, la colocación de clips y cómo convertir un trozo de material en el arreglo
+que quieres.
+
+\section{Tipos de pista y la cabecera de pista}
+
+\subsection{Tres tipos de pista}
+
+El menú Pista ofrece tres entradas de creación:
+
+\begin{itemize}
+  \item \textbf{Nueva pista de sintetizador MIDI (Cmd/Ctrl+N)}: suena mediante un sintetizador integrado o un instrumento plugin, y contiene clips MIDI.
+  \item \textbf{Nueva pista de audio}: contiene clips de audio grabados o importados.
+  \item \textbf{Nueva pista de bus auxiliar}: recibe envíos de otras pistas para sumar y procesar en grupo.
+\end{itemize}
+
+Eliminar pista seleccionada quita la pista seleccionada desde el menú.
+
+\subsection{La cabecera de pista}
+
+El lado izquierdo de cada pista es la cabecera: nombre, interruptores de
+silencio/solo, volumen y el botón de menú de pista al principio de todo (que reúne
+las operaciones de esa pista). Silencio enmudece la pista; solo escucha solo a esa
+pista; ambos también se pueden operar en la consola del mezclador (capítulo 7).
+
+\screenshot{ch03-track-header}{Primer plano de una cabecera de pista con el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados}
+
+\section{Crear, mover, copiar y dividir clips}
+
+\subsection{Crear un clip}
+
+Una vez creado un clip en una pista, aparece en la línea de tiempo. Su contenido
+depende del tipo de pista: notas en una pista MIDI (escritas en el Piano Roll,
+capítulo 4), material de audio en una pista de audio. Un clip MIDI vacío tiene por
+defecto cuatro compases, y su longitud en ticks deriva de la indicación de compás
+del proyecto; si la indicación de compás no es válida, la aplicación informa de
+«indicación de compás no válida, no se puede calcular la longitud del clip» en lugar
+de inventar una longitud.
+
+\subsection{Mover, redimensionar y cortar/copiar/pegar}
+
+\begin{itemize}
+  \item \textbf{Mover}: arrastra para cambiar la posición; arrastra cualquiera de los bordes para redimensionar.
+  \item \textbf{Copiar / Pegar / Cortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar.
+  \item \textbf{Dividir}: selecciona un clip y pulsa Cmd/Ctrl+T para cortarlo en el cabezal de reproducción.
+\end{itemize}
+
+Arrastrar previsualiza el destino antes de soltar; puedes cancelar a mitad de
+arrastre sin dejar un estado a medio terminar.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Create};
+  \node[box, right=of a] (b) {Place / resize};
+  \node[box, right=of b] (c) {Copy to loop};
+  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of d] (e) {Write notes in roll};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Flujo habitual de clips: crear $\to$ colocar $\to$ copiar $\to$ dividir $\to$ escribir notas}
+\label{fig:ch03-clip-flow}
+\end{figure}
+
+\section{Estirar, fusionar y editar con multiselección}
+
+Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el
+tiempo relativo de sus notas (en audio, cambia el rango de reproducción). Para unir
+clips adyacentes en una sola pieza continua, alinea primero sus límites y luego
+fusiona; los dos clips se convierten en uno y deshacer los restaura.
+
+Con varios clips seleccionados, copiar, cortar y eliminar se aplican a todo el
+grupo. Si solo está seleccionada una parte de un grupo, la operación sigue a la
+selección y no toca los clips no seleccionados.
+
+\screenshot{ch03-multi-select}{Tres clips seleccionados en el área de arreglo con una previsualización de arrastre en grupo}
+
+\section{Parámetros de clip y la matriz de lanzamiento de clips}
+
+Al seleccionar un clip se muestran su identidad (nombre, pista propietaria) y sus
+parámetros editables en el área de parámetros de clip del inspector. Pulsa Tab para
+abrir la \textbf{matriz de lanzamiento de clips} (vista de sesión): la interfaz se
+convierte en una cuadrícula de clips; haz clic en una celda para disparar ese clip,
+lo que sirve para el lanzamiento en directo y los arreglos improvisados. F5 también
+cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
+
+\screenshot{ch03-clip-matrix}{La matriz de lanzamiento de clips con las celdas dispuestas por pista, una celda disparando}
+
+\section{Arrastre entre pistas y cambio de pista}
+
+En la versión actual, arrastrar un clip cambia solo su posición horizontal dentro de
+la misma pista. Mover un clip de una pista a otra sigue en evolución (elemento de
+trabajo T-FIX-209). Así que no trates «arrastrar a otra pista» como algo disponible:
+para colocar material en otra pista, cópialo y pégalo en la pista de destino y
+elimina el original hasta que la capacidad llegue oficialmente. Yeban no disfraza
+una operación no implementada de éxito.
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch03-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Tipos de pista / cabecera de pista & \texttt{tracks-types-header} \\
+Crear clips & \texttt{clips-create} \\
+Mover, redimensionar, cortar/copiar/pegar & \texttt{clips-move-resize} \\
+Fusionar y editar con multiselección & \texttt{clips-merge-multiselect} \\
+Parámetros de clip / matriz de lanzamiento & \texttt{clips-launch-matrix} \\
+Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber qué operaciones entre pistas aún no están disponibles.
+
+\paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo en un bucle de dos compases y divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.

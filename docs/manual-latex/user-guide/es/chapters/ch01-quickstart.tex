@@ -1,0 +1,209 @@
+% Yeban User Guide — Chapter 1 sample (Spanish)
+% T-DOC-001 first package. Section-by-section counterpart of the Chinese sample.
+% Sources: README.md, docs/manual/01-overview.md, 02-projects.md,
+% crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.
+
+\chapter{Primeros pasos}
+\label{ch:quickstart}
+
+\classquote{不积跬步，无以至千里。}{Xunzi, “Encouraging Learning” (《荀子·劝学》)}{Traducción: “Sin acumular pequeños pasos, no se puede llegar a mil li.” Este capítulo te lleva de la instalación a tu primera exportación, paso a paso: primero haz que suene, afina después.}
+
+
+
+
+
+Yeban es una estación de trabajo de audio digital de código abierto: un motor de
+audio en tiempo real de baja latencia escrito en Rust puro, con una interfaz gráfica
+nativa en Slint y una superficie completa de herramientas MCP. Una persona en el
+escritorio y un agente de IA pueden trabajar en el mismo proyecto codo con codo.
+Este capítulo te lleva de la instalación a tu primera exportación, usando solo
+funcionalidades que existen de verdad.
+
+\section{Instalación y primer arranque}
+
+\subsection{Elegir un método de instalación}
+
+La ruta más fácil son los instaladores nocturnos de la tabla de descargas de
+\texttt{README.md} (siguen a \texttt{main} y no están firmados): un MSI para Windows
+x86\_64, imágenes DMG para macOS (Apple Silicon e Intel) y paquetes DEB para Linux
+(x86\_64 y arm64). Los archivos portables \texttt{.tar.gz} y \texttt{SHA256SUMS}
+están en la página de la versión nocturna.
+
+\paragraph{Compilar desde el código fuente} requiere Rust 1.99.0 (fijado por
+\texttt{rust-toolchain.toml}; \texttt{rustup} lo instala automáticamente), un
+compilador de C++ y \texttt{libclang} (\texttt{yeban-dsp} genera los enlaces con
+bindgen). En Ubuntu/Debian:
+
+\begin{verbatim}
+sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app
+\end{verbatim}
+
+Ejecútalo con \texttt{cargo run --release -p yeban-app}; añade \texttt{-- --headless}
+en una máquina sin pantalla. En una máquina con poca memoria, compila con
+\texttt{cargo build --profile release-small -p yeban-app}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Installer / build};
+  \node[box, right=of a] (b) {First launch};
+  \node[box, right=of b] (c) {Onboarding tour};
+  \node[box, right=of c] (d) {Track + clip};
+  \node[box, right=of d] (e) {Audition};
+  \node[box, right=of e] (f) {Export WAV};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\caption{La ruta práctica: instalar $\to$ arrancar $\to$ visita guiada $\to$ arreglar $\to$ escuchar $\to$ exportar WAV}
+\label{fig:ch01-flow}
+\end{figure}
+
+\subsection{Primer arranque y la visita guiada}
+
+En el primer arranque la aplicación abre automáticamente la visita guiada (solo
+cuando el estado guardado indica que debe hacerlo: no se volverá a abrir una vez
+descartada con «No volver a mostrar» o completada). La visita recorre la página de
+bienvenida, la barra de transporte, el área de arreglo, el Piano Roll y la consola
+del mezclador, y termina con el inspector y la biblioteca de sonidos. Cada paso
+navega por la interfaz hasta la zona que describe. Para verla de nuevo, usa
+Ayuda $\to$ Visita guiada.
+
+\screenshot{ch01-onboarding-tour}{La tarjeta de la visita guiada en el primer arranque, detenida en el paso «barra de transporte»}
+
+\section{Vista general de la interfaz}
+
+\subsection{Barra de menús y barra de transporte}
+
+La barra de menús tiene ocho grupos: Archivo, Editar, Pista, Transporte, Mezcla,
+Vista, Diagnóstico y Ayuda. La barra de transporte, en la parte superior, tiene
+reproducir/pausa (Espacio), detener, volver a \texttt{001.01.000}, conmutador de
+ciclo (C), metrónomo y cuenta de entrada, además de la pantalla de tempo (BPM) y la
+entrada por pulsación (tap). A su derecha está el selector de espacio de trabajo:
+Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador,
+asignados a las teclas numéricas 1--4.
+
+\screenshot{ch01-main-window}{La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados}
+
+\subsection{Centro: el área de arreglo}
+
+Cada pista es una fila: la parte izquierda es la cabecera de la pista (nombre,
+silencio/solo, volumen), y los clips se sitúan en la línea de tiempo a su derecha.
+Los clips se pueden arrastrar, redimensionar por los bordes, copiar (Cmd/Ctrl+C /
+Cmd/Ctrl+V), cortar (Cmd/Ctrl+X) y eliminar. Arriba están la regla de compases y los
+marcadores de sección; debajo puedes expandir el carril de acordes y los carriles de
+automatización. Pulsa Tab para abrir la matriz de lanzamiento de clips (vista de
+sesión) y disparar clips desde su cuadrícula.
+
+\subsection{Izquierda: inspector y biblioteca de sonidos}
+
+El panel superior izquierdo es el inspector de canal, que muestra la tira de canal
+de la pista seleccionada y los parámetros de dispositivo; I lo conmuta. El panel
+inferior izquierdo es la biblioteca de sonidos, donde exploras presets y bibliotecas
+SFZ. El primer botón de la fila de herramientas de la cabecera de pista es el menú
+de pista, que reúne todas las operaciones de esa pista.
+
+\subsection{Consola inferior y bordes}
+
+Tres pestañas inferiores: Piano Roll (P / F7), consola del mezclador (X / F8) y rack
+de dispositivos (F9); F3 maximiza/restaura la consola. A la derecha puedes abrir la
+sala de control (F4), que muestra la monitorización maestra y las lecturas de
+sonoridad. La barra de estado inferior muestra información de selección,
+reconocimiento de acordes en vivo, sugerencias de atajos y el estado del dispositivo
+de audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un
+control aparece un tooltip; T los conmuta.
+
+\begin{table}[htbp]
+\centering
+\caption{Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Ctrl+ en el resto)}
+\label{tab:ch01-keys}
+\begin{tabular}{ll}
+\hline
+Tecla & Acción \\
+\hline
+Espacio & Reproducir / pausar \\
+Mayús+Espacio & Reanudar desde el cursor \\
+C & Conmutador de reproducción en ciclo \\
+Intro & Volver al inicio \\
+Tab / F5 & Cambio de vista / vista de sesión \\
+F6 & Vista de arreglo \\
+P / F7 & Piano Roll \\
+X / F8 & Consola del mezclador \\
+F9 & Rack de dispositivos \\
+I & Conmutar el inspector izquierdo \\
+Cmd/Ctrl+S & Guardar proyecto \\
+Cmd/Ctrl+Mayús+S & Guardar como \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Mayús+Z & Deshacer / rehacer \\
+Cmd/Ctrl+T & Dividir el clip seleccionado en el cabezal de reproducción \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Tu primer proyecto}
+
+\subsection{Empezar vacío, o recorrer primero la demostración}
+
+Un proyecto usa la extensión \texttt{.yeban} y es el único formato de proyecto: un
+contenedor guarda pistas, clips, notas, cadenas de dispositivos y los recursos que
+usan.
+
+Archivo $\to$ Nuevo proyecto vacío te da un proyecto con solo el bus maestro. Si
+arrancas sin especificar un proyecto, la aplicación abre un proyecto de demostración
+(batería, bajo, pad, lead, cuerdas, percusión) para que puedas mirar antes; no es tu
+archivo de trabajo, así que editarlo no puede hacerte perder nada tuyo.
+
+\subsection{Crear una pista, colocar un clip, reproducir}
+
+En un proyecto vacío, crea una pista de audio desde el menú de pista; elige un preset
+o un instrumento SFZ en la biblioteca de sonidos y coloca un clip de audio en la
+línea de tiempo. Pulsa Espacio para reproducir — el transporte muestra la posición y
+el tempo. Para repetir un pasaje en bucle, pulsa C y selecciona un rango. Si un clip
+cae en el lugar equivocado, arrástralo o arrastra su borde para redimensionarlo; para
+dividirlo en el cabezal de reproducción, selecciónalo y pulsa Cmd/Ctrl+T.
+
+\screenshot{ch01-first-clip}{Un clip colocado en la pista 1 de un proyecto vacío, con el cabezal de reproducción en medio del clip}
+
+\subsection{Guardar y exportar}
+
+Archivo $\to$ Guardar proyecto (Cmd/Ctrl+S) escribe de nuevo en el archivo original;
+Archivo $\to$ Guardar como (Cmd/Ctrl+Mayús+S) cambia el nombre o la ubicación.
+Guardar es atómico, así que un corte de corriente a mitad de escritura no puede dejar
+un archivo a medio escribir.
+
+La exportación WAV de la mezcla completa está en el menú Archivo. La exportación de
+stems renderiza cada pista de nodo fuente en un WAV Float de 32 bits en un directorio
+de salida fijo, y produce un índice \texttt{stems-manifest.json} además de un recibo
+de exportación de una línea. El bus maestro no produce ningún archivo, pero aparece
+en la lista de omitidos — eso no es una pista perdida.
+
+\screenshot{ch01-export-dialog}{El diálogo de exportación y el recibo/mensaje resultante}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch01-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Instalación y primer arranque & \texttt{getting-started-install} \\
+Visita guiada & \texttt{getting-started-onboarding} \\
+Barra de menús y barra de transporte & \texttt{interface-transport} \\
+Área de arreglo & \texttt{interface-arrangement} \\
+Inspector y biblioteca de sonidos & \texttt{interface-inspector-library} \\
+Consola inferior y bordes & \texttt{interface-console} \\
+Proyecto nuevo / proyecto de demostración & \texttt{project-new-demo} \\
+Pista, clip y reproducción & \texttt{project-first-arrange} \\
+Guardar y exportar & \texttt{project-save-export} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Completar todo el flujo — instalar, arrancar, crear una pista, colocar un clip, reproducir y exportar — y nombrar las cinco áreas principales de la interfaz.
+
+\paragraph{Ejercicio práctico} Crea un proyecto vacío, coloca un clip de audio de demostración en la pista 1; pulsa Espacio para reproducir y C para repetir dos compases en bucle; guarda con Cmd/Ctrl+S; exporta un WAV de la mezcla completa y un conjunto de stems; por último, vuelve a abrirlo con Archivo $\to$ Abrir / Restaurar y comprueba que el clip sigue ahí.
