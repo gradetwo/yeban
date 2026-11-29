@@ -151,7 +151,15 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yeban-autosave-test-{name}"));
+        // 固定名会与同机其它用户/进程留下的同名目录相撞（remove 失败被吞后
+        // 写入 PermissionDenied）：带进程号与序号，保证每次拿到自己的目录。
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEQ: AtomicU32 = AtomicU32::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-autosave-test-{name}-{}-{seq}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch dir");
         dir
