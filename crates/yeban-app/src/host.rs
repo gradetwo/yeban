@@ -1068,6 +1068,73 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 与 `apply_current_scene` / `inject_sidebar` 同款收拢法；数组本身计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET`，见 `tests/perf_draw_budget.rs`）。
     refresh_timeline_block_selected(ui);
+
+    // T-FIX-1432：目标说明是**投影读数**，必须与紧邻的下一次 Generate 落点同源。
+    // 放在 `apply_view` 末尾（`track-ids` / `selected-track-id` 都已注入之后）⇒
+    // 预听留下弹窗、删掉目标轨、撤销/重做等每一次重投影都会刷新。
+    publish_drum_gen_target_from_view(ui, view);
+}
+
+/// T-FIX-1432：鼓机目标说明的**唯一文案表**（按当前 UI 语言取词）。
+///
+/// `reused = Some(name)` 表示下一次 Generate 会落到这条既有轨（带真实轨名）；
+/// `None` 表示会新建鼓轨。中文与 `.po` 的九语口径同源（宿主拼串沿用
+/// [`MissingSoundsNotice`] 一类动态回执的 `match lang` 写法，⛔ 不新增第二套词表）。
+fn drum_gen_target_text(reused: Option<&str>) -> String {
+    use crate::cli::Language;
+    let lang = current_language();
+    match reused {
+        Some(name) => match lang {
+            Language::ZhCn => format!("目标：复用「{name}」"),
+            Language::EnUs => format!("Target: reuse “{name}”"),
+            Language::FrFr => format!("Cible : réutiliser « {name} »"),
+            Language::EsEs => format!("Destino: reutilizar «{name}»"),
+            Language::PtBr => format!("Destino: reutilizar «{name}»"),
+            Language::JaJp => format!("ターゲット：「{name}」を再利用"),
+            Language::KoKr => format!("대상: “{name}” 재사용"),
+            Language::RuRu => format!("Цель: использовать «{name}»"),
+            Language::DeDe => format!("Ziel: „{name}“ wiederverwenden"),
+        },
+        None => match lang {
+            Language::ZhCn => "目标：新建鼓轨".to_owned(),
+            Language::EnUs => "Target: create a new drum track".to_owned(),
+            Language::FrFr => "Cible : créer une piste de batterie".to_owned(),
+            Language::EsEs => "Destino: crear una pista de batería".to_owned(),
+            Language::PtBr => "Destino: criar uma pista de bateria".to_owned(),
+            Language::JaJp => "ターゲット：ドラムトラックを新規作成".to_owned(),
+            Language::KoKr => "대상: 드럼 트랙 새로 만들기".to_owned(),
+            Language::RuRu => "Цель: создать новую дорожку ударных".to_owned(),
+            Language::DeDe => "Ziel: neue Drum-Spur anlegen".to_owned(),
+        },
+    }
+}
+
+/// T-FIX-1432：每次 `apply_view` 后，按**同一份投影**重算鼓机目标说明。
+///
+/// 解析顺序与 [`crate::bridge::display_track`] 逐条相同：
+/// 1. 窗口上的 `selected-track-id` 在本投影里找得到 ⇒ 用它；
+/// 2. 找不到（未选 / 选中轨被删 / 换工程）⇒ 回落到身份序第一条非主总线轨；
+/// 3. 再按 [`crate::bridge::drum_gen_target`] 的同一判据过滤 `midi` 轨。
+///
+/// ⇒ 说明里的轨名就是下一次 Generate 的 `target`，不会再出现"说明写新建、
+/// 实际复用旧鼓轨"的分叉。
+fn publish_drum_gen_target_from_view(ui: &MainWindow, view: &ViewState) {
+    if !ui.get_drum_gen_open() {
+        return;
+    }
+    let selected = selected_track_id(ui);
+    let target = match selected
+        .as_deref()
+        .and_then(|id| view.tracks.iter().find(|track| track.id == id))
+    {
+        // 选中轨存在：它就是 display_track 的结果；非 MIDI ⇒ 下一次 Generate 新建。
+        Some(track) => Some(track).filter(|track| track.kind == "midi"),
+        // 选中轨缺失（未选 / 被删 / 换工程）：回落身份序第一条非主总线轨，再按 MIDI 过滤。
+        None => view.tracks.first().filter(|track| track.kind == "midi"),
+    };
+    ui.set_drum_gen_target_label(
+        drum_gen_target_text(target.map(|track| track.name.as_str())).into(),
+    );
 }
 
 /// ⭐ 任务单 `#283`：**当前场景**的唯一写者（Session View 的高亮 + 无障碍选中态）。
@@ -20785,10 +20852,10 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let Some(project) = port.and_then(|p| p.try_project()) else {
             return "目标：新建鼓轨".to_owned();
         };
-        match crate::bridge::drum_gen_target(&project, display_track(ui, &project)) {
-            Some(track) => format!("目标：当前轨道「{}」", track.name),
-            None => "目标：新建鼓轨".to_owned(),
-        }
+        drum_gen_target_text(
+            crate::bridge::drum_gen_target(&project, display_track(ui, &project))
+                .map(|track| track.name.as_str()),
+        )
     }
 
     fn seed_drum_gen_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
