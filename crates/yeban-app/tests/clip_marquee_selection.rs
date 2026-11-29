@@ -720,3 +720,139 @@ fn marquee_modes_replace_add_and_subtract() {
     assert_eq!(selected_of(), vec![ids[0].clone()], "无修饰 = 替换");
     assert_eq!(ui.get_selected_clip_ulid().as_str(), ids[0]);
 }
+
+// ---------------------------------------------------------------------------
+// ⑦ T-FIX-1054：框选减掉**主选中**后 REGION 卡片必须跟着重算
+// ---------------------------------------------------------------------------
+
+/// REGION 只读检查器卡片：框选（含 Shift 加选 / Cmd/Ctrl 减选）后必须随
+/// 当前主选中重算 —— 减掉主选中要回退到剩余首元，选区清空要如实说"未选中"。
+///
+/// 修前 `fill_region_card` 只在单击臂调用，`apply_clip_selection`（框选写者）
+/// 不碰 REGION ⇒ 减掉 909 后画布白边消失但 REGION 仍显示 909。
+#[test]
+fn marquee_subtract_primary_recomputes_region_card() {
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1");
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open("<marquee-region>", "yeban-app", project.clone(), NOW_MS).expect("open"),
+    ));
+    let live_view = Rc::new(RefCell::new(view.clone()));
+    host::wire_clip_scope(port.ui(), Rc::clone(&live_view), Some(Rc::clone(&undo)));
+    let ui = port.ui();
+
+    let ids: Vec<String> = view
+        .clips
+        .iter()
+        .take(3)
+        .map(|c| c.placement_id.clone())
+        .collect();
+    assert_eq!(ids.len(), 3, "夹具必须有 3 个片段");
+    let name_of = |id: &str| -> String {
+        view.clips
+            .iter()
+            .find(|c| c.placement_id == id)
+            .expect("片段")
+            .clip_name
+            .clone()
+    };
+    let rect_of = |id: &str| {
+        let clip = view
+            .clips
+            .iter()
+            .find(|c| c.placement_id == id)
+            .expect("片段");
+        let (x, y, w, h) = block_rect(&view, clip);
+        (x + 2.0, y + 2.0, x + w - 2.0, y + h - 2.0)
+    };
+    let region = || -> (bool, String, i32) {
+        (
+            ui.get_has_region(),
+            ui.get_region_title().to_string(),
+            ui.get_region_count(),
+        )
+    };
+
+    // ⑤ 单击单选不回归：真实单击臂把 REGION 填成该片段名。
+    ui.invoke_clip_select(ids[0].clone().into());
+    assert_eq!(
+        region(),
+        (true, name_of(&ids[0]), 1),
+        "单击路径 REGION 不得回归"
+    );
+
+    // ① 无修饰框住两个片段的并集矩形：主选中 = 命中首元，REGION 跟着走。
+    let r0 = rect_of(&ids[0]);
+    let r1 = rect_of(&ids[1]);
+    let (ux1, uy1, ux2, uy2) = (
+        r0.0.min(r1.0),
+        r0.1.min(r1.1),
+        r0.2.max(r1.2),
+        r0.3.max(r1.3),
+    );
+    ui.invoke_clip_marquee_select(ux1, uy1, ux2, uy2, false, false);
+    assert_eq!(
+        ui.get_selected_clip_ulids().iter().count(),
+        2,
+        "并集矩形必须框住两个片段"
+    );
+    let primary_before = ui.get_selected_clip_ulid().to_string();
+    assert!(!primary_before.is_empty(), "框选后必须有主选中");
+    assert_eq!(
+        region().1,
+        name_of(&primary_before),
+        "多选 REGION 必须与主选中一致"
+    );
+
+    // ② ⭐ 回归判据：Ctrl/Cmd 减掉当前主选中 ⇒ 画布白边消失，
+    //    REGION 必须回退到剩余首元，⛔ 不许再显示已被移出的名字。
+    let (x1, y1, x2, y2) = rect_of(&primary_before);
+    ui.invoke_clip_marquee_select(x1, y1, x2, y2, false, true);
+    let after_subtract = region();
+    let fallback = ui.get_selected_clip_ulid().to_string();
+    assert_ne!(fallback, primary_before, "主选中必须回退");
+    assert_eq!(
+        after_subtract.1,
+        name_of(&fallback),
+        "REGION 必须回退到剩余主选中"
+    );
+    assert_ne!(
+        after_subtract.1,
+        name_of(&primary_before),
+        "REGION 不得残留被减掉的名字"
+    );
+
+    // ③ Shift 加回主选中：REGION 语义与主选中仍一致。
+    ui.invoke_clip_marquee_select(x1, y1, x2, y2, true, false);
+    assert_eq!(
+        region().1,
+        name_of(&fallback),
+        "并集保住原主选中 ⇒ REGION 不变"
+    );
+
+    // ④ 减到空集：如实显示未选中，不留陈旧名字。
+    let ids_now: Vec<String> = ui
+        .get_selected_clip_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    for id in ids_now {
+        let (x1, y1, x2, y2) = rect_of(&id);
+        ui.invoke_clip_marquee_select(x1, y1, x2, y2, false, true);
+    }
+    assert_eq!(
+        ui.get_selected_clip_ulid().as_str(),
+        "",
+        "选区空 ⇒ 主选中空串"
+    );
+    assert_eq!(
+        region(),
+        (false, String::new(), 0),
+        "选区空 ⇒ REGION 如实未选中"
+    );
+}

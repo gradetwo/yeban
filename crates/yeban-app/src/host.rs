@@ -10740,11 +10740,34 @@ fn clear_note_selection_for_scope_change(ui: &MainWindow) {
 /// `primary` 应当是集合成员（空集 ⇒ 空串）；本函数不校验成员关系，
 /// 调用方按各自语义给（单击 = 该片段；框选替换 = 命中首元；加选 = 原主选中）。
 pub fn apply_clip_selection(ui: &MainWindow, selected: &[String], primary: &str) {
+    apply_clip_selection_with_region(ui, selected, primary, None);
+}
+
+/// T-FIX-1054：与 [`apply_clip_selection`] 同源，但**同时重算 REGION 检查器卡片**。
+///
+/// 修前 `fill_region_card` 只在单击臂 `on_clip_select` 里调用；框选 / Shift 加选 /
+/// Cmd/Ctrl 减选都经 [`apply_clip_selection`]，于是选区变了而 REGION 仍显示上一次
+/// 单击的名字（减掉主选中 909 后 REGION 不回退）。把只读投影的计算挪进选区唯一
+/// 写者：任何一条选区写路径只要带上了工程，投影就跟着当前主选中重算；`primary`
+/// 为空 ⇒ 如实清空（不留陈旧名字）。⛔ 不写工程、不进撤销栈。
+pub fn apply_clip_selection_with_region(
+    ui: &MainWindow,
+    selected: &[String],
+    primary: &str,
+    project: Option<&yeban_model::YebanProjectV1>,
+) {
     ui.set_selected_clip_ulids(strings(selected));
     ui.set_selected_clip_ulid(primary.into());
     // T-FIX-765：框选 / 加选改变了卷帘作用域 ⇒ 旧片段的音符选区一并清掉。
     clear_note_selection_for_scope_change(ui);
     refresh_timeline_block_selected(ui);
+    if let Some(project) = project {
+        if primary.is_empty() {
+            clear_region_card(ui);
+        } else {
+            fill_region_card(ui, project, primary);
+        }
+    }
 }
 
 /// 各编辑臂的**统一读点**：框选 / 加选落下的 `selected-clip-ulids` 集；
@@ -10946,10 +10969,14 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let fresh = undo_for_marquee
+            // T-FIX-1054：工程留一份给 REGION 投影重算（与命中判定同源，
+            // ⛔ 不发第二遍 try_project，免得选区与卡片读到两代工程）。
+            let project = undo_for_marquee
                 .as_ref()
-                .and_then(|port| port.try_project())
-                .and_then(|project| project_with_view_state(&project, &ui).ok());
+                .and_then(|port| port.try_project());
+            let fresh = project
+                .as_ref()
+                .and_then(|project| project_with_view_state(project, &ui).ok());
             let snapshot = view_for_marquee.borrow().clone();
             let state: &ViewState = fresh.as_ref().unwrap_or(&snapshot);
             let hits = clip_marquee_hits(state, x1, y1, x2, y2);
@@ -10985,7 +11012,9 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             } else {
                 selected.first().cloned().unwrap_or_default()
             };
-            apply_clip_selection(&ui, &selected, &primary);
+            // T-FIX-1054：选区写 + REGION 卡片在同一次调用里重算，
+            // 框选加/减/清空后 REGION 永远跟着当前主选中，不再留陈旧名字。
+            apply_clip_selection_with_region(&ui, &selected, &primary, project.as_ref());
         }
     });
     ui.on_clip_double_click({
