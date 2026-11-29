@@ -49,6 +49,19 @@ export component Knob inherits Rectangle {
         return v < root.minimum ? root.minimum : (v > root.maximum ? root.maximum : v);
     }
 
+    /// T-FIX-743：统一改值出口 —— 指针拖动 / 键盘 / 无障碍 set-value 三条路
+    /// 都经这里「钳制 → 赋值 → changed」，落到**同一个**宿主参数。⛔ 不复制
+    /// 第二份赋值逻辑（否则键盘改了屏读值却没改真实参数）。
+    public function set-value(v: float) {
+        root.value = root.clamped(v);
+        root.changed(root.value);
+    }
+
+    /// 键盘 / 无障碍步长：满量程 1/100，与 `accessible-value-step` 同源。
+    out property <float> step-size: root.maximum > root.minimum
+        ? (root.maximum - root.minimum) / 100.0
+        : 0.0;
+
     /// 归一化位置。
     property <float> fraction: root.maximum > root.minimum
         ? (root.clamped(root.value) - root.minimum) / (root.maximum - root.minimum)
@@ -70,8 +83,17 @@ export component Knob inherits Rectangle {
     accessible-label: root.a11y-label;
     accessible-value-minimum: root.minimum;
     accessible-value-maximum: root.maximum;
-    accessible-value-step: (root.maximum - root.minimum) / 100.0;
+    accessible-value-step: root.step-size;
     accessible-value: root.a11y-value;
+    // Tab 取焦直接落到下面的键盘 FocusScope（与内建 slider 的 `forward-focus: base` 同款）。
+    forward-focus: keyboard-scope;
+    // 无障碍 SetValue ⇒ 与指针/键盘同一出口（ISS-MWXKAKIP-1FCEEA）。
+    // Slint 的 set-value 动作给的是字符串，按内建 slider 同款先判 is-float。
+    accessible-action-set-value(v) => {
+        if root.enabled && v.is-float() {
+            root.set-value(v.to-float());
+        }
+    }
 
     // 1. 底座环。
     Rectangle {
@@ -226,6 +248,46 @@ export component Knob inherits Rectangle {
         }
     }
 
+    // T-FIX-743：键盘通道 —— 旋钮可聚焦（Tab 进），方向键 ±step、
+    // PageUp/PageDown ±10×step、Home/End 到边界；越界由 `set-value` 钳制。
+    // 放在手势面之前（z 序在下），让 TouchArea 仍是顶层指针命中体 ⇒ 鼠标
+    // 拖动行为不变。禁用态整条通道 reject。
+    keyboard-scope := FocusScope {
+        enabled: root.enabled;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (!root.enabled || root.step-size <= 0) {
+                return reject;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.RightArrow) {
+                root.set-value(root.value + root.step-size);
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.LeftArrow) {
+                root.set-value(root.value - root.step-size);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.set-value(root.value + 10 * root.step-size);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.set-value(root.value - 10 * root.step-size);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set-value(root.minimum);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set-value(root.maximum);
+                return accept;
+            }
+            reject
+        }
+    }
+
     // 手势面: 垂直拖动 (120px = 满量程), 双击回中点。禁用态关闭。
     TouchArea {
         enabled: root.enabled;
@@ -233,8 +295,7 @@ export component Knob inherits Rectangle {
         width: parent.width;
         height: parent.height;
         double-clicked => {
-            root.value = (root.minimum + root.maximum) / 2;
-            root.changed(root.value);
+            root.set-value((root.minimum + root.maximum) / 2);
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
@@ -242,9 +303,8 @@ export component Knob inherits Rectangle {
                 root.drag-start-y = self.mouse-y;
                 root.drag-start-value = root.value;
             } else if (event.kind == PointerEventKind.move && root.dragging) {
-                root.value = root.clamped(root.drag-start-value
+                root.set-value(root.drag-start-value
                     + (root.drag-start-y - self.mouse-y) / 120px * (root.maximum - root.minimum));
-                root.changed(root.value);
             } else {
                 root.dragging = false;
             }

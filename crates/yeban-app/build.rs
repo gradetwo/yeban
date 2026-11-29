@@ -148,4 +148,11 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app.slint", config)
         .expect("slint_build::compile_with_config(ui/app.slint) 失败");
+
+    // T-FIX-743：`slint!()` 内联宏（判据里的控件探针窗口）不读上面的
+    // `compile_with_config`，只在**宏展开时**看 `SLINT_EMIT_DEBUG_INFO`。
+    // 本仓库的判据按 accessible-id 寻址控件 (`ElementHandle`)，缺 debug info
+    // 会是静默的空树 —— CI 上控制不了外部环境变量，故在这里显式声明给
+    // 本包所有 target（含 integration tests）用。
+    println!("cargo:rustc-env=SLINT_EMIT_DEBUG_INFO=1");
 }
