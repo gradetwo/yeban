@@ -460,7 +460,12 @@ pub fn plan(
             let facts = decode_and_measure(existing, &format!("资产 {}", hash.as_str()))?;
             // ⭐ 真实的 `AssetMetadata` 由 `yeban-decode` 的那条链产出（⛔ 本层不手抄字段）。
             // `original_path` 取寻址用的来源标签（内容寻址 ⇒ 路径只留痕、不参与寻址）。
-            let index = asset_index(existing, &format!("asset:{}", hash.as_str()), license);
+            // ⭐ T-FIX-755：`asset_index` 只填 CAS 的基本字段；实测帧数 / 采样率
+            // 由本层补进 T-FIX-742 新增的两个 Option 字段，否则工程索引里
+            // 这条资产没有媒体长度（⛔ 不另造字段、不猜值）。
+            let mut index = asset_index(existing, &format!("asset:{}", hash.as_str()), license);
+            index.frames = Some(facts.frames);
+            index.sample_rate = Some(facts.sample_rate);
             let declared = project.assets.contains_key(&hash);
             // ⚠ `AssetHash` **不是 `Copy`**：来源标签必须在把 `hash` 移进元组**之前**算好
             // （否则 `hash.as_str()` 就是"borrow of moved value"，CI 的 E0382 实测抓过）。
@@ -474,7 +479,10 @@ pub fn plan(
             let facts = decode_and_measure(&bytes, &format!("文件 {text}"))?;
             // ⭐ 同上：索引项由 `yeban-decode` 的 `asset_index` 产出；它内部的
             // `AssetHash::of_bytes(bytes)` 与下面这次的哈希算式**同一个**（内容寻址）。
-            let index = asset_index(&bytes, text, license);
+            // ⭐ T-FIX-755：CAS 复用分支同形态 —— 同一份 facts 的两个读数也补进索引。
+            let mut index = asset_index(&bytes, text, license);
+            index.frames = Some(facts.frames);
+            index.sample_rate = Some(facts.sample_rate);
             // 内容寻址: 哈希由**字节**算出, 不接受调用方声明 (与 `Domain::put_asset` 同一口径)。
             let hash = AssetHash::of_bytes(&bytes);
             let declared = project.assets.contains_key(&hash);
@@ -1986,6 +1994,17 @@ mod tests {
             yeban_model::MediaKind::Audio,
             "`asset_index` 只对音频产条目"
         );
+        // ⭐ T-FIX-755 红对照：已解码的媒体长度必须补进索引项；修前两字段恒 None。
+        assert_eq!(
+            declared.2.frames,
+            Some(import.facts.frames),
+            "索引项必须带回实测帧数（⛔ 不丢）"
+        );
+        assert_eq!(
+            declared.2.sample_rate,
+            Some(import.facts.sample_rate),
+            "索引项必须带回实测采样率（⛔ 不丢）"
+        );
 
         // ⭐ ② 应用之后 `project.assets` **真的多一条**（应用走**产品路径**：
         // 与 `undo_session::commit` 同一口径地把 `ops` 顺序施加）。
@@ -2003,6 +2022,22 @@ mod tests {
             after.assets.get(&expected_hash),
             Some(&declared.2.clone()),
             "落地的索引项必须**逐字段**等于声明"
+        );
+        assert_eq!(
+            after
+                .assets
+                .get(&expected_hash)
+                .and_then(|asset| asset.frames),
+            Some(import.facts.frames),
+            "query_project.assets[hash].frames 必须与 facts.frames 一致"
+        );
+        assert_eq!(
+            after
+                .assets
+                .get(&expected_hash)
+                .and_then(|asset| asset.sample_rate),
+            Some(import.facts.sample_rate),
+            "query_project.assets[hash].sample_rate 必须与 facts.sample_rate 一致"
         );
 
         // ⭐ ③ 控制臂（独立变色 ＋ 走产品路径）：**只**登记片段池而不落索引的旧行为
