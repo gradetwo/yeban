@@ -12012,14 +12012,14 @@ $ python3 scripts/gates/check_phase_status.py   # 退出 0
     工具枚举。"混在音符编辑工具里"是**命名给人的错觉**，不是能力缺失。
   - **D2 真正的摩擦是拼写公告的时机**：`unrecognisedEffectParam` 警告此前只说"不认 + 去哪儿
     读回"，把"那该写什么"留给调用方自己 `tools/list` 捞 ⇒ 一个未知拼写要两次往返。现在每条
-    警告自带 `knownParams`，**逐字** = `effect_params::recognised_names()`（单位：58 个拼写
+    警告自带 `knownParams`，**逐字** = `effect_params::recognised_names()`（单位：2026-10-27 当时快照 58 个拼写
     = 32 规范名 + 26 别名，规范名在前、别名紧随；⛔ 排序 / 去重 / 只给规范名）。
     为什么给**整张表**而不是"最像的几个"：走到这支的前提就是 `similar_spellings` 为空
     （编辑距离全 > 2）⇒ 此刻没有任何最近邻可给（`reverb_mix` 与 `reverb_wet` 差 3）。
     ⛔ 第四份手抄词表：表内容仍由 `recognised_names()` 单点供给，
     `tests/effect_contract.rs` 与 `insert.rs` 字面量的对账判据继续钉住它。
 - **判据**: `crates/yeban-mcp/tests/trap_175.rs::the_warning_hands_back_the_exact_accepted_spellings`
-  （单位：拼写个数 58 / 1 个键集合 / 2 个"不许广告成可用"的反面名 —— `reverb_mix` 与一条
+  （单位：2026-10-27 当时快照 拼写个数 58 / 1 个键集合 / 2 个"不许广告成可用"的反面名 —— `reverb_mix` 与一条
   词表里根本没有影子的外部插件旋钮名）。同步面：`output_schema.rs` 的 `yeban_edit_notes`
   描述文字 + `warnings.items.properties.knownParams`。
 - **冻结面核对（不手算）**: 新增的是 `knownParams` **键**，不是 `reason` 值 ⇒

@@ -99,7 +99,7 @@ pub mod missing_sounds;
 //
 // 设备机架要回答两件必须由契约回答的事：⭐ ① 某个参数名**引擎认不认**（"已识别 /
 // 未识别"）；⭐ ② 低架增益的**值域**（滑块两端的物理范围）。这两件事的唯一事实源是
-// `crates/yeban-mcp/src/effect_params.rs`（`#156` 发布到 MCP 的那 58 个拼写 + 钳制域），
+// `crates/yeban-mcp/src/effect_params.rs`（`#156` 首发 58 个拼写，现表 141 个拼写 + 钳制域），
 // 而这里**不**直接依赖 `yeban-mcp` 这个包：那条边是
 // `optional`／`in-process-mcp`（历史上是 `Cargo.toml` 的 MUST-GATE-009 第一道开关；
 // 2026-11-12 裁决后为默认边，ADR-0072），`--no-default-features` 构建仍无此边，

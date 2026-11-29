@@ -12769,7 +12769,7 @@ BENCH … verdict=within-target measured_roundtrip_ms=3.3314 … backend_errors_
 
 ⭐ **合并**: ⭐ base `c59b1517` ⇒ ⭐ `FINAL=09dce472`（⭐ 7 文件 ＋1973／−36）⇒ ⭐ 主干 ff 合并 ✓ ⭐ **我独立复跑**：⭐ 复合门 `全过 ✓`（⭐ 14 层）／⭐ ⭐ **`1461 passed`／FAILED 0**／⭐ 守卫 **18**／⭐ **依赖方向门 rc 0**／⭐ ⭐ **`schemas/` diff ＝ 0 行** ✓
 
-⭐ ⚠ ⭐ ⭐ **一、⭐ 三件落点（⭐ 都对上了）**: ⭐ ① ⭐ ⭐ **`yeban_edit_notes.ops` 有了 item schema** —— ⭐ **35 个 `oneOf` 分支**、⭐ 覆盖 `OP_KINDS` **全集**、⭐ 且 ⭐ **`additionalProperties` 与解析器逐 kind 对账**（⭐ 开放 kind ＝ ⚠ 允许多余键、⭐ 封闭 ＝ ⭐ 拒绝）✓ ⭐ ② ⭐ ⭐ **效果器参数契约** —— ⭐ **32 规范名 ＋ ⭐ 26 别名 ＝ 58 个拼写**，⭐ 名字／类型／范围／单位／缺省值**机器可读**；⭐ ⭐ **58/58 与 `insert.rs` 的白名单机械对账**（⭐ 判据去读 `insert.rs` 的**带引号字面量**）＋ ⭐ ⛔ **`reverb_mix`／⭐ `reverb_width` 不公告**（⭐ 引擎刻意不认，⭐ 与引擎一致）✓ ⭐ ③ ⭐ **`query_engine_state` 补读** —— ⭐ 顶层 ⭐ `sends[]`（⭐ `edgeId`／⭐ `gainDb`／⭐ 目的地）＋ ⭐ `tracks[].inserts[]`（⭐ 设备名／⭐ 槽位／⭐ **已识别／⭐ 未识别的参数名**）＋ ⭐ 每参数 ⭐ `recognised`／⭐ `canonicalName`／⭐ `effect` ✓
+⭐ ⚠ ⭐ ⭐ **一、⭐ 三件落点（⭐ 都对上了）**: ⭐ ① ⭐ ⭐ **`yeban_edit_notes.ops` 有了 item schema** —— ⭐ **35 个 `oneOf` 分支**、⭐ 覆盖 `OP_KINDS` **全集**、⭐ 且 ⭐ **`additionalProperties` 与解析器逐 kind 对账**（⭐ 开放 kind ＝ ⚠ 允许多余键、⭐ 封闭 ＝ ⭐ 拒绝）✓ ⭐ ② ⭐ ⭐ **效果器参数契约** —— ⭐ **（2026-10-17 当时快照：32 规范名 ＋ ⭐ 26 别名 ＝ 58 个拼写）**，⭐ 名字／类型／范围／单位／缺省值**机器可读**；⭐ ⭐ **58/58 与 `insert.rs` 的白名单机械对账**（⭐ 判据去读 `insert.rs` 的**带引号字面量**）＋ ⭐ ⛔ **`reverb_mix`／⭐ `reverb_width` 不公告**（⭐ 引擎刻意不认，⭐ 与引擎一致）✓ ⭐ ③ ⭐ **`query_engine_state` 补读** —— ⭐ 顶层 ⭐ `sends[]`（⭐ `edgeId`／⭐ `gainDb`／⭐ 目的地）＋ ⭐ `tracks[].inserts[]`（⭐ 设备名／⭐ 槽位／⭐ **已识别／⭐ 未识别的参数名**）＋ ⭐ 每参数 ⭐ `recognised`／⭐ `canonicalName`／⭐ `effect` ✓
 
 ⭐ ⚠ ⭐ ⭐ **二、⭐ 一条我特别欣赏的设计裁决（⭐ 交付线自己提的）**: ⭐ ⭐ **它**没有**改 `schemas/mcp-tools.schema.json`**（⭐ 0 行 diff）⇒ ⭐ 理由：⭐ ⭐ **`schemas` 的 `ToolCall.arguments` 按设计只约束公共参数；⭐ 规范十工具的实参由 ⭐ `tools/list` 的 `inputSchema` 派生 ⇒ ⭐ 把效果器表再抄进 `schemas` 会**制造第二份真相**** ✓ ⭐ ⭐ **我裁：⭐ 照它说的做（⭐ 不抄）** —— ⭐ 并**补一条纪律**：⭐ 若将来非 MCP 消费者（⭐ 文档／⭐ 其它工具）需要这张表 ⇒ ⭐ ⭐ **必须"⭐ 从工具目录生成"**（⭐ 单一来源），⭐ ⛔ **不许手抄第二份** ✓
 
@@ -13094,7 +13094,7 @@ BENCH … verdict=within-target measured_roundtrip_ms=3.3314 … backend_errors_
 
 ⭐ **形态**: ⭐ **进程外** Python 客户端 ⭐ `Popen` ＋ ⭐ stdin/stdout ⭐ 对 ⭐ `yeban-mcp --stdio` ⭐ 说 JSON-RPC ⇒ ⭐ ⚠ **⛔ 不链接、⛔ 不 in-process** ＋ ⭐ ⭐ **工具名／⭐ 参数名／⭐ 枚举／⭐ 值域／⭐ 单位／⭐ 缺省 ---- 无一取自源码**（⭐ 只读 ⭐ `Cargo.toml` ＋ ⭐ 两个入口文件找"⭐ 怎么说话"⭐）✓
 
-⭐ ⚠ ⭐ ⭐ **一、⭐ 成了什么**: ⭐ `tools/list` ⭐ 自足（⭐ **21 工具**／⭐ **35 个 op 变体**／⭐ **32 个参数项 ＝ 58 个拼写**）⇒ ⭐ **11 次"⭐ 编辑 ＋ ⭐ 合并"**⭐ 做出一首：⭐ **4 轨**（⭐ Master ＋ ⭐ 2 MIDI ＋ ⭐ 1 AuxReturn）＋ ⭐ **9 个音符**（⭐ 音高 `[57,60,62,64,65,67,69,71,72]`）＋ ⭐ **1 条 `SendToAux`（`gainDb −6.0`）** ＋ ⭐ **3 处设备**（⭐ EQ／⭐ 混响／⭐ 主总线 EQ）⇒ ⭐ ⭐ **导出 24-bit WAV：⭐ `576694 B`／⭐ `96000 frames`／⭐ `peak 0.719523`／⭐ LUFS −12.613** ＋ ⭐ ⭐ **`unrecognisedParams` 三处全空** ✓
+⭐ ⚠ ⭐ ⭐ **一、⭐ 成了什么**: ⭐ `tools/list` ⭐ 自足（⭐ **21 工具**／⭐ **35 个 op 变体**／⭐ **（2026-10-18 当时快照：32 个参数项 ＝ 58 个拼写）**）⇒ ⭐ **11 次"⭐ 编辑 ＋ ⭐ 合并"**⭐ 做出一首：⭐ **4 轨**（⭐ Master ＋ ⭐ 2 MIDI ＋ ⭐ 1 AuxReturn）＋ ⭐ **9 个音符**（⭐ 音高 `[57,60,62,64,65,67,69,71,72]`）＋ ⭐ **1 条 `SendToAux`（`gainDb −6.0`）** ＋ ⭐ **3 处设备**（⭐ EQ／⭐ 混响／⭐ 主总线 EQ）⇒ ⭐ ⭐ **导出 24-bit WAV：⭐ `576694 B`／⭐ `96000 frames`／⭐ `peak 0.719523`／⭐ LUFS −12.613** ＋ ⭐ ⭐ **`unrecognisedParams` 三处全空** ✓
 ⭐ ⭐ **反向腿**：⭐ 三处设备全旁通 ⇒ ⭐ 峰值 **`0.593712`（⭐ −1.669 dB）** ＋ ⭐ **sha256 不同** ⇒ ⭐ ⭐ **设备链真的进了渲染、⛔ 不是只写进文档** ✓
 ⭐ **提交语义可用**：⭐ **11 次 merge ＝ 11 个 undo 单位** ＋ ⭐ `undo`／⭐ `redo` 后 ⭐ `projectDigest` **回到原值** ✓
 
