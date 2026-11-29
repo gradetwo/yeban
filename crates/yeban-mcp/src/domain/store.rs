@@ -1162,6 +1162,35 @@ pub(crate) fn guard_file_output(
     project_path: Option<&Path>,
     expected_extension: &str,
 ) -> Result<(), Fault> {
+    guard_file_output_inner(output, project_path, Some(&[expected_extension]))
+}
+
+/// 生成一个**文件**产物：校验一组等价扩展名、拒绝目录/受保护目标。
+pub(crate) fn guard_file_output_with_extensions(
+    output: &Path,
+    project_path: Option<&Path>,
+    expected_extensions: &[&str],
+) -> Result<(), Fault> {
+    guard_file_output_inner(output, project_path, Some(expected_extensions))
+}
+
+/// 生成 bundle 内部文件：拒绝目录/受保护目标，但不按用户文件名校验扩展名。
+///
+/// bundle 内部相对路径由映射器生成，包含无扩展名文件；这里只守住工程与锁文件，
+/// 不把用户可见的产物扩展名规则套到内部文件上。
+#[cfg(feature = "experimental-logic-export")]
+pub(crate) fn guard_generated_file_output(
+    output: &Path,
+    project_path: Option<&Path>,
+) -> Result<(), Fault> {
+    guard_file_output_inner(output, project_path, None)
+}
+
+fn guard_file_output_inner(
+    output: &Path,
+    project_path: Option<&Path>,
+    expected_extensions: Option<&[&str]>,
+) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
     if let Some(project) = project_path
         && (same_file(output, project)? || resolved == resolve_target(project)?)
@@ -1194,8 +1223,12 @@ pub(crate) fn guard_file_output(
             "输出目标是 .yeban 工程文件；导出工具不能把音频/工程字节写进别的工程",
         ));
     }
-    if !has_extension(&resolved, expected_extension) {
-        return Err(extension_fault(output, expected_extension, &resolved));
+    if let Some(expected_extensions) = expected_extensions
+        && !expected_extensions
+            .iter()
+            .any(|expected| has_extension(&resolved, expected))
+    {
+        return Err(extension_fault(output, expected_extensions, &resolved));
     }
     Ok(())
 }
@@ -1221,7 +1254,7 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
         ));
     }
     if !has_extension(&resolved, PROJECT_EXTENSION) {
-        return Err(extension_fault(output, PROJECT_EXTENSION, &resolved));
+        return Err(extension_fault(output, &[PROJECT_EXTENSION], &resolved));
     }
     Ok(())
 }
@@ -1272,7 +1305,12 @@ pub(crate) fn guard_directory_output(
     Ok(())
 }
 
-fn extension_fault(output: &Path, expected: &str, resolved: &Path) -> Fault {
+fn extension_fault(output: &Path, expected: &[&str], resolved: &Path) -> Fault {
+    let expected_display = expected
+        .iter()
+        .map(|extension| format!(".{extension}"))
+        .collect::<Vec<_>>()
+        .join("/");
     let received = resolved
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy()))
@@ -1280,19 +1318,18 @@ fn extension_fault(output: &Path, expected: &str, resolved: &Path) -> Fault {
     Fault::domain_with_data(
         ErrorCode::InvalidParameterRange,
         format!(
-            "输出路径扩展名与产物不符: {} (期望 .{}, 实际 {received})",
-            output.display(),
-            expected
+            "输出路径扩展名与产物不符: {} (期望 {expected_display}, 实际 {received})",
+            output.display()
         ),
         serde_json::json!({
             "rule": "outputExtensionMismatch",
             "field": "path",
             "outputPath": output.display().to_string(),
             "resolvedPath": resolved.display().to_string(),
-            "expectedExtension": format!(".{expected}"),
+            "expectedExtension": expected_display,
             "receivedExtension": received,
             "hint": format!(
-                "把输出文件名改成 .{expected} 后缀（大小写不敏感）；本工具按产物容器类型校验，不能把 WAV/MIDI/工程字节写进别的扩展名"
+                "把输出文件名改成 {expected_display} 后缀（大小写不敏感）；本工具按产物容器类型校验，不能把 WAV/MIDI/工程字节写进别的扩展名"
             ),
         }),
     )

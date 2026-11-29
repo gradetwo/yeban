@@ -280,7 +280,7 @@ fn paste_at_second_bar_starts_notes_at_or_after_3840() {
         })
         .collect();
     assert!(
-        starts_1.iter().all(|s| *s < 3840),
+        starts_1.len() == 2 && starts_1.iter().all(|s| *s < 3840),
         "修前：光标在 0 ⇒ 原音符重叠"
     );
 
@@ -296,7 +296,7 @@ fn paste_at_second_bar_starts_notes_at_or_after_3840() {
         })
         .collect();
     assert!(
-        starts_2.iter().all(|s| *s >= playhead),
+        starts_2.len() == 2 && starts_2.iter().all(|s| *s >= playhead),
         "修后：光标在第 2 小节 ⇒ 音符 start_tick >= 落点"
     );
 }

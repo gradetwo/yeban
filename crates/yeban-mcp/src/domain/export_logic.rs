@@ -170,7 +170,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
     };
 
     let directory = logic_bundle_directory(&raw);
-    super::record_wav::guard_output_path(&directory, project_path)?;
 
     // 落点预检：目录被普通文件挡住 / 父级不是目录 ⇒ 一个字节都不写。
     if directory.exists() && !directory.is_dir() {
@@ -196,6 +195,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
             }),
         ));
     }
+    super::store::guard_directory_output(&directory, Some(project_path))?;
 
     #[cfg(feature = "experimental-logic-export")]
     {
@@ -240,7 +240,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
                     }),
                 ));
             }
-            super::record_wav::guard_output_path(&target, project_path)?;
+            super::store::guard_generated_file_output(&target, Some(project_path))?;
             let existed_before = target.exists();
             files.push(LogicFile {
                 relative,

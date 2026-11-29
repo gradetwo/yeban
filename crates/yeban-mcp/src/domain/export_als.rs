@@ -105,8 +105,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         }
     };
 
-    super::record_wav::guard_output_path(&path, project_path)?;
-
     // 落点预检：目标是目录 / 父级不是目录 / 父级不存在 ⇒ 一个字节都不写。
     if path.exists() && path.is_dir() {
         return Err(invalid(
@@ -143,6 +141,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
             }),
         ));
     }
+    super::store::guard_file_output(&path, Some(project_path), "als")?;
 
     #[cfg(feature = "experimental-als-export")]
     {

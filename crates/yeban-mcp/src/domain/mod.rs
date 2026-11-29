@@ -7845,9 +7845,10 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let path = match arg_str(call, "path") {
         Some(raw) if !raw.trim().is_empty() => {
             let path = PathBuf::from(raw);
-            record_wav::guard_output_path(
+            store::guard_file_output_with_extensions(
                 &path,
-                domain.active_path().expect("require_active 已保证"),
+                Some(domain.active_path().expect("require_active 已保证")),
+                &["mid", "midi"],
             )?;
             // 让回执的 data() 知道这是落盘调用（内联/落盘标志位由它统一派生）。
             export.land_path = Some(path.clone());
