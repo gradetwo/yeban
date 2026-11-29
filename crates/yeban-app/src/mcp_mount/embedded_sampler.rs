@@ -34,6 +34,7 @@ use serde_json::{Value, json};
 
 use yeban_mcp::dispatch::Dispatcher;
 use yeban_mcp::security::Channel;
+use yeban_model::samples::filled_project_assets;
 
 use super::embedded_sfz_tools::{
     Scratch, bearer, call_tool, embedded, project_without_note_probability, write_constant_wav,
@@ -56,10 +57,13 @@ fn stdio_shaped_with(
     dispatcher.domain_mut().set_now_ms(now_ms);
     dispatcher
         .domain_mut()
-        .open_in_memory(
+        .open_in_memory_with_assets(
             scratch.join("stdio-session.yeban"),
             project.clone(),
             read_only,
+            // ⭐ 与内嵌腿同一份池（T-FIX-734 的共享接线）：对照的两条腿必须在同一份
+            // `filled` 资产上读数，否则一腿放 kick、一腿静音，峰值/sha 必然漂移。
+            filled_project_assets(),
         )
         .expect("注入工程");
     dispatcher
@@ -73,6 +77,28 @@ const FULL_RANGE_SFZ: &str = "<region> sample=sampler.wav lokey=0 hikey=127 pitc
 
 /// 注入的墙钟（与 `#219` 同值；只进报文字段，不进文件字节）。
 const INJECTED_NOW_MS: u64 = 1_760_000_000_000;
+
+/// ⭐ T-FIX-734 的共享接线钉：写会话在 `filled` 派生工程上必须能落盘。
+/// 池里缺 kick 字节时存盘审计（`missing_audio_assets`）把保存当悬空资产拒绝，
+/// 于是本断言是"池真的带进会话了"的直接探针 —— 把挂载实参改回 `Vec::new()`，
+/// 这里必红（`missingAudioAsset`），而渲染本身不会红（缺件只静音）。
+fn assert_session_carries_filled_assets(dispatcher: &mut Dispatcher, path: &Path) {
+    let saved = call(
+        dispatcher,
+        Channel::Http,
+        "yeban_save_project",
+        json!({ "force": true }),
+    );
+    assert_eq!(
+        saved["status"], "success",
+        "会话池必须带 filled 资产，否则写会话被存盘审计拒绝: {saved}"
+    );
+    assert!(
+        path.is_file(),
+        "写会话必须真的写出工程文件: {}",
+        path.display()
+    );
+}
 
 /// 一次 `tools/call` 的 `result`（⛔ 不许有 JSON-RPC 层错误）。
 fn call(dispatcher: &mut Dispatcher, channel: Channel, name: &str, arguments: Value) -> Value {
@@ -279,13 +305,22 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
     };
 
     // ---- 内嵌腿 ----
+    // ⭐ T-FIX-734 的共享接线：`parity_project` 源自 `filled_project()`，池必须带
+    // `filled_project_assets()`，⛔ 不能是空池 —— 空池时 Bass 轨的 kick 片段在
+    // 会话 CAS 池里查不到字节（渲染静音、`yeban_save_project` 被存盘审计拒绝）。
     let mut embedded_dispatcher = super::session_dispatcher(
         &parity_project,
         &scratch.join("parity-embedded.yeban"),
         false,
-        Vec::new(),
+        filled_project_assets(),
     )
     .expect("内嵌会话装配");
+    // 回归钉：池真的带进去了 —— 空池时这一步被 `missingAudioAsset` 拒绝
+    //（T-FIX-734 的红复现），改回 `Vec::new()` 本断言必红。
+    assert_session_carries_filled_assets(
+        &mut embedded_dispatcher,
+        &scratch.join("parity-embedded.yeban"),
+    );
     let track = midi_track_of(&mut embedded_dispatcher, Channel::Http);
     bind_sampler(&mut embedded_dispatcher, Channel::Http, &track, &sfz_path);
     let (sha_embedded, peak_embedded, _) = render(
@@ -333,7 +368,8 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
             &cli_project,
             options,
             None,
-            &[],
+            // ⭐ 与两条 MCP 腿同一份池：CLI 腿不带池就听不见 kick，峰值比值必漂。
+            &filled_project_assets(),
             Some(scratch.dir()),
         )
         .expect("CLI 出口必须能渲染这份工程");
@@ -342,13 +378,19 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
             .iter()
             .fold(0.0f32, |acc, sample| acc.max(sample.abs()));
         // MCP 腿用**同一份**样本重渲一次（两档各一次）。
+        // ⭐ 与 :282 同一条共享接线（T-FIX-734）：`parity_project` 源自
+        // `filled_project()`，池必须带 `filled_project_assets()`。
         let mut dispatcher = super::session_dispatcher(
             &parity_project,
             &scratch.join(&format!("parity-{tag}.yeban")),
             false,
-            Vec::new(),
+            filled_project_assets(),
         )
         .expect("内嵌会话装配");
+        assert_session_carries_filled_assets(
+            &mut dispatcher,
+            &scratch.join(&format!("parity-{tag}.yeban")),
+        );
         let track = midi_track_of(&mut dispatcher, Channel::Http);
         bind_sampler(&mut dispatcher, Channel::Http, &track, &sfz_path);
         let (_, mcp_peak, mcp_response) = render(&mut dispatcher, Channel::Http, &scratch, tag);
@@ -431,6 +473,11 @@ fn the_two_sides_agree_about_a_panned_sampler_track() {
         let project = single_track_sampler_project(pan, &sfz_path);
 
         // ---- MCP 腿 ----
+        // ⭐ 空池是**正确**的，不是 T-FIX-734 的遗留：`single_track_sampler_project`
+        // 是手搭的单轨工程，`clip_pool` 里只有一条 MIDI 片段、没有任何音频片段
+        // 引用 —— 唯一的音频（`sampler.wav`）在绑定时由 SFZ 从 scratch 目录读，
+        // 不走会话 CAS 池。传 `filled_project_assets()` 反而会往会话里塞一份
+        // 与工程无关的 kick 字节。
         let mut dispatcher = super::session_dispatcher(
             &project,
             &scratch.join(&format!("{tag}-mcp.yeban")),
@@ -825,13 +872,16 @@ fn the_embedded_dispatcher_surfaces_the_clipping_warning() {
     }
     project.validate().expect("过载夹具工程必须合法");
 
+    // ⭐ 与 :282 同一条共享接线（T-FIX-734）：本工程源自 `filled_project()`，
+    // 池必须带 `filled_project_assets()`，⛔ 不能是空池。
     let mut dispatcher = super::session_dispatcher(
         &project,
         &scratch.join("clip-warning.yeban"),
         false,
-        Vec::new(),
+        filled_project_assets(),
     )
     .expect("内嵌会话装配");
+    assert_session_carries_filled_assets(&mut dispatcher, &scratch.join("clip-warning.yeban"));
 
     let (sha, peak, response) = render(&mut dispatcher, Channel::Http, &scratch, "clip-warning");
     let data = &response["data"];
