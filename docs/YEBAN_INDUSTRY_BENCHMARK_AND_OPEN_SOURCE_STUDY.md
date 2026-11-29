@@ -88,7 +88,7 @@
 | **VST3 SDK 开源许可** | 历史表述双许可存在 GPL 传染风险 | Steinberg 于 2025 年 10 月 20 日正式将 VST3 SDK 3.8.0 切换为 MIT 许可；GPLv3 与专有双许可已终止 | ✅ 已核实 | 锁定依赖版本 ≥ 3.8.0，优先走 MIT 路径彻底消除上游传染风险 |
 | **ASIO SDK 开源状态** | 假定可直接随源码分发 | Steinberg 于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。GPLv3 版本对闭源分发不适用，但夜半以 GPLv3 发布可合规使用。**仍严禁将 ASIO SDK 头文件与源码打包入仓库** | ✅ 已核实 (策略修订) | 夜半以 GPLv3 发布可合规使用 ASIO GPLv3 版本，但为降低 Windows 用户构建门槛，官方默认仍首选 WASAPI 独占模式；ASIO 支持作为可选特性，须法务确认 |
 | **nih-plug 维护状态** | 假定可直接作为长期稳定的插件框架 | **⚠️ 关键发现**：`nih-plug` 处于 **maintenance mode**（维护模式），核心开发者已转向其他项目。社区 fork（如 `glittercowboy/nih-plug`）仍在活跃维护 | ⚠️ 需关注 | `yeban-vst` 模块须评估社区 fork 或自研最小 VST3/CLAP 包装层；锁定当前稳定版本并监控上游活跃度 (RSK-35) |
-| **Spotify Basic Pitch** | 假定可直接在轻量环境下高精度转录 | 模型约 230KB（ONNX 格式），基于轻量 CNN 架构，**Apache-2.0 协议**，支持 ONNX 跨平台推理，商业使用 OK | ✅ 已核实 | 集成于 `yeban-services` 作为本地扒带工具，模型权重独立分发 |
+| **Spotify Basic Pitch** | 假定可直接在轻量环境下高精度转录 | 模型约 230KB（ONNX 格式），基于轻量 CNN 架构，**Apache-2.0 协议**，支持 ONNX 跨平台推理，商业使用 OK | ✅ 已核实 | 计划集成于 `yeban-services` 作为本地扒带工具（**规划；该 crate 当前零实现，尚未集成**），模型权重独立分发 |
 | **DeepFilterNet** | 假定可用于通用母带降噪 | 主要面向全频带语音增强（Speech Enhancement），非乐器母带降噪。**许可为 MIT/Apache-2.0 双许可** | ✅ 已核实 | 精准定位于人声音轨近线修复与播客语音处理，非全曲母带工具 |
 | **signalsmith-stretch** | 替代 Rubber Band 避免 GPL 传染 | MIT 许可证，C++20/Rust 绑定，瞬态保留与共振峰平移优秀，商业友好 | ✅ 已核实 | 作为系统唯一内置音频弹性拉伸与变调算法，替代双许可的 Rubber Band |
 | **rstar R*-Tree** | 空间索引用于钢琴卷帘视口裁剪 | MIT / Apache-2.0 双许可，纯 safe Rust 实现，支持自定义点类型与批量加载 | ✅ 已核实 | 用于钢琴卷帘 100,000+ 音符的 $O(\log N)$ 视口裁剪 |
@@ -287,7 +287,7 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 * 基于轻量 ONNX 运行时在本地快速转录多音符和弦与滑音包络。**Basic Pitch 采用 Apache-2.0 协议**，模型约 230KB（ONNX 格式），商业使用 OK。模型权重独立分发。
 
 ### 6.3 智能音频降噪: DeepFilterNet
-* 德国埃尔朗根-纽伦堡大学开源的低延迟语音降噪库 [8]，**采用 MIT/Apache-2.0 双许可**。集成于 `crates/yeban-services` 作为人声音轨近线修复工具。
+* 德国埃尔朗根-纽伦堡大学开源的低延迟语音降噪库 [8]，**采用 MIT/Apache-2.0 双许可**。计划集成于 `crates/yeban-services` 作为人声音轨近线修复工具（**规划；该 crate 当前零实现，尚未集成**）。
 
 ---
 
@@ -312,8 +312,8 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 | **`midir`** | MIT | 物理 MIDI 输入 | 零风险，宽松 MIT 许可。 |
 | **`Noto Sans CJK` / 开源字体** | SIL Open Font License 1.1 | 界面中英文字符渲染 | 零风险，符合开源字体分发要求，字体许可声明保存于 `assets/fonts/LICENSES.md`。 |
 | **`Lucide Icons` 图标集** | ISC / MIT | 界面矢量控件图标 | 零风险，宽松协议，内联嵌入 Slint 资源编译。 |
-| **AI 模型权重 (Basic Pitch)** | Apache-2.0 | `crates/yeban-services` | 零风险，模型权重与推理代码均遵循 Apache-2.0，支持商业化，模型约 230KB (ONNX)，模型元数据记录于 `assets/models/MANIFEST.json`。 |
-| **AI 降噪模型 (DeepFilterNet)** | MIT / Apache-2.0 双许可 | `crates/yeban-services` | 零风险，语音近线降噪模型采用宽松双许可，独立打包分发。 |
+| **AI 模型权重 (Basic Pitch)** | Apache-2.0 | `crates/yeban-services`（规划；当前零实现） | 零风险，模型权重与推理代码均遵循 Apache-2.0，支持商业化，模型约 230KB (ONNX)，模型元数据记录于 `assets/models/MANIFEST.json`；**尚未集成**。 |
+| **AI 降噪模型 (DeepFilterNet)** | MIT / Apache-2.0 双许可 | `crates/yeban-services`（规划；当前零实现） | 零风险，语音近线降噪模型采用宽松双许可，独立打包分发；**尚未集成**。 |
 | **323 款内置 SFZ 采样** | CC-BY / CC0 / MIT 等 | 官方开箱即用音色资产库 | 建立全量采样 Attribution 清单 (`assets/samples/ATTRIBUTION.md`) 与 CI 资产指纹自动化审计，确保无专有未授权资产混入。 |
 | **159 种流派规则与和弦走向** | CC0 / Public Domain (公有领域) | `crates/yeban-theory` 乐理库 | 零风险，传统音乐理论与数学比例属于公有领域，规则编码归属于夜半原创代码。 |
 

@@ -392,7 +392,12 @@ crates/yeban-app/ui/
 
 ---
 
-## 11. 音轨外部软件与服务集成交互规范 (Track External Services UI/UX) [v1.1.0]
+## 11. 音轨外部软件与服务集成交互规范 (Track External Services UI/UX) [v1.1.0，规划；当前未实现]
+
+> **实现状态（2026-11-29）**：本节是 v1.1.0 交互规划，不是当前能力。界面中
+> **没有** `Alt+E` / “在外部编辑器中编辑” / 外部编辑器启动 / `notify` 热重载 /
+> “Ping 测延迟”入口；按 Wang 2026-11-29 裁决，v1.1.0 **不实现** RX 联动、文件热重载、
+> MLS Ping 校准。后续顺序与验收条件见 `crates/yeban-services/src/lib.rs` 模块文档。
 
 ### 11.1 外部音频编辑器双向集成与文件监听 (External Audio Editor Hot Reload)
 1. **右键启动**：快捷键 `Alt+E` 或右键“在外部编辑器中编辑”，系统导出带时间戳的 BWF 文件并启动外部专业软件（iZotope RX / Melodyne）；

@@ -1,6 +1,6 @@
 [package]
 name = "yeban-services"
-description = "[v1.1.0] 外部专业软件联动与 Ping 声学延迟校准"
+description = "[v1.1.0 规划；当前零实现] 外部协同服务（RX 联动、热重载、MLS 校准均未实现）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

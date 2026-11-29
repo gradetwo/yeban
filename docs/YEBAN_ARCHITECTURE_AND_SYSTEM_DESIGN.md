@@ -713,7 +713,7 @@ yeban/
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
     ├── yeban-mcp/                  # [业务服务] 兼具库 (供 yeban-app 内嵌) 与独立二进制 (stdio 批处理) (零 GUI 依赖)
-    ├── yeban-services/             # [v1.1.0 外部协同] 外部专业音频软件 (iZotope RX) 联动与 Ping 延迟校准
+    ├── yeban-services/             # [v1.1.0 规划；当前 scaffold，未实现] 外部协同服务（RX 联动/热重载/MLS 校准均未实现）
     ├── yeban-plugin-host/          # [v2.0.0 崩溃隔离宿主] 跨进程独立崩溃隔离商业插件宿主 (clack + POSIX shm)
     │   ├── Cargo.toml
     │   └── src/
@@ -739,10 +739,16 @@ yeban/
 - **POSIX `shm_open` / Windows MMF 共享内存通信**：宿主与插件独立 worker 进程间通过共享内存交换 32-bit Float 音频采样块与 MIDI 事件，往返时延 **< 0.3ms**；
 - **绝对崩溃防护与热重启**：第三方插件段错误崩溃仅导致独立 worker 退出，主工程 100% 稳定运行，界面弹出原地一键热重启并恢复崩溃前参数。
 
-### 9.2 外部专业桌面软件双向热重载 (iZotope RX / Melodyne) [v1.1.0]
+> **实现状态（2026-11-29）**：§9.2/§9.3 只是 v1.1.0 规划，不是已支持能力声明。
+> `crates/yeban-services` 当前为零实现 scaffold；按 Wang 2026-11-29 裁决，v1.1.0
+> **不实现** RX 外部软件联动、文件热重载、MLS Ping 校准。后续顺序（热重载提示 →
+> 通用外部编辑器交接 → MLS 校准）与验收条件见该 crate 的模块文档及
+> `docs/ledger/feature-alignment.md`。
+
+### 9.2 外部专业桌面软件双向热重载 (iZotope RX / Melodyne) [v1.1.0，规划；当前未实现]
 - **[ARCH-EXT-001] 外部编辑器文件监听热重载**：制作人右键选中音频选区选择"在外部编辑器中编辑"，系统导出广播级 BWF 临时文件并启动跨平台文件监听（`notify` crate）；外部软件修改保存后，系统通过文件修改事件与内容 SHA-256 哈希校验自动捕获（目标响应延迟 ≤ 500ms），裁去保护静音区并以新 Take 泳道热重载回时间轴。
 
-### 9.3 模拟硬件效果器回路与一键 Ping 自动延迟校准 (Ping ADC) [v1.1.0]
+### 9.3 模拟硬件效果器回路与一键 Ping 自动延迟校准 (Ping ADC) [v1.1.0，规划；当前未实现]
 - **[ARCH-EXT-002] 硬件插入校准**：插入 `ExternalHardwareInsert` 设备，发射 MLS（最大长度序列）声学脉冲测算往返样本延迟，内核自动**超前延迟其他所有并行数字音轨（PDC 自动延迟补偿）** ，确保绝对零相位抵消。
 
 ### 9.4 Linux Wayland 窗口定位降级规范

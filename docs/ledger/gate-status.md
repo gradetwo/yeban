@@ -49,7 +49,7 @@
 2. **"本地绿"不算绿**：只有 `ci.yml` / `gates-manual.yml` 的判决算数（`docs/CI_CD.md` §3）。
 3. **读完数先看环境**：托管 runner 的数字只能给数量级；任何"达标"结论都要在规范指定的参考硬件上复跑同一命令。
 4. **三个 crate 是"故意空的"，不要提前实现**（规范写明它们的版本阶段）：
-   `yeban-services` = **v1.1.0**（外部专业软件联动与 Ping 时延校准）、
+   `yeban-services` = **v1.1.0**（外部专业软件联动与 Ping 时延校准；**规划，当前零实现**；Wang 2026-11-29 裁决 v1.1.0 不实现，后续顺序见该 crate 模块文档）、
    `yeban-plugin-host` = **v2.0.0**（跨进程崩溃隔离宿主）、`yeban-vst` = **v2.0.0**（反向 VST3/CLAP 打包）。
    它们的空壳**不是欠债**；提前实现等于把资源从 v1.0 的缺口上挪走。
    （出处：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` 的 crate 责任表。）
