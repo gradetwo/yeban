@@ -963,10 +963,23 @@ pub fn adopt_tempo(
                 });
             }
         } else {
+            // ⭐ T-FIX-1010：old_bpm 必须取自工程现有映射（⛔ 不写 None）——
+            // ops.rs 的前置校验要求它与文档现值逐位一致，否则整批导入事务失败。
             ops.push(Op::SetTempoPoint {
                 tick: *tick,
-                old_bpm: None,
+                old_bpm: project.tempo_map.get(tick).copied(),
                 new_bpm: Some(bpm),
+            });
+        }
+    }
+    // ⭐ T-FIX-1010：文件里没有、工程里残留的旧映射点要显式删除（同一事务），
+    // 否则新旧点混排会把导入内容重新计时。
+    for (&tick, &old_bpm) in &project.tempo_map {
+        if tick > 0 && !effective.contains_key(&tick) {
+            ops.push(Op::SetTempoPoint {
+                tick,
+                old_bpm: Some(old_bpm),
+                new_bpm: None,
             });
         }
     }
@@ -1140,10 +1153,21 @@ pub fn adopt_time_signature(
                 });
             }
         } else {
+            // ⭐ T-FIX-1010：old_time_signature 取自工程现有映射（⛔ 不写 None）。
             ops.push(Op::SetTimeSignaturePoint {
                 tick: *tick,
-                old_time_signature: None,
+                old_time_signature: project.time_signature_map.get(tick).copied(),
                 new_time_signature: Some(candidate),
+            });
+        }
+    }
+    // ⭐ T-FIX-1010：清理工程里残留、文件里没有的旧拍号映射点。
+    for (&tick, &old) in &project.time_signature_map {
+        if tick > 0 && !effective.contains_key(&tick) {
+            ops.push(Op::SetTimeSignaturePoint {
+                tick,
+                old_time_signature: Some(old),
+                new_time_signature: None,
             });
         }
     }
@@ -2049,6 +2073,19 @@ pub fn plan_midi_import(
     let mut program_names_attached = 0usize;
 
     if options.split_tracks {
+        // ⭐ T-FIX-1010：主总线节点**只发一次**。旧写法在轨道循环里按未变更的
+        // routing_graph.nodes 判断 ⇒ 第二轨再发一次 AddRoutingNode(master_bus)
+        // 触发 DuplicateEntityId，整批导入事务失败。
+        if note_tracks.len() > 1
+            && !project
+                .routing_graph
+                .nodes
+                .contains(&project.master_bus_track_id)
+        {
+            ops.push(Op::AddRoutingNode {
+                node: project.master_bus_track_id,
+            });
+        }
         for &track_index in &note_tracks[1..] {
             let new_track_id = derive_note_id();
             let new_clip_id = derive_note_id();
@@ -2099,15 +2136,6 @@ pub fn plan_midi_import(
                 },
             });
             ops.push(Op::AddRoutingNode { node: new_track_id });
-            if !project
-                .routing_graph
-                .nodes
-                .contains(&project.master_bus_track_id)
-            {
-                ops.push(Op::AddRoutingNode {
-                    node: project.master_bus_track_id,
-                });
-            }
             ops.push(Op::AddClip {
                 clip: ClipPoolEntry {
                     id: new_clip_id,
@@ -6160,6 +6188,132 @@ pub mod metadata_adoption_tests {
                 .iter()
                 .any(|op| matches!(op, Op::SetClipPlacementDuration { .. })),
             "摆放本来就够长 ⇒ 不扩展"
+        );
+    }
+
+    /// T-FIX-1010：tick > 0 的速度/拍号映射点必须带**真实** old_*（取自工程现有映射），
+    /// 且工程里残留、文件里没有的旧点要在同一批 op 里删除。
+    #[test]
+    fn tempo_and_meter_points_carry_real_old_values_and_drop_stale_points() {
+        let mut project = content_free_project();
+        project.tempo_map.insert(960, 140.0);
+        project.tempo_map.insert(1920, 90.0);
+        project.time_signature_map.insert(
+            960,
+            TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        project.time_signature_map.insert(
+            1920,
+            TimeSignature {
+                numerator: 7,
+                denominator: 8,
+            },
+        );
+        let mut parsed = two_notes(960);
+        parsed = recording(parsed, MidiAuxEventKind::Tempo, 1);
+        parsed = recording(parsed, MidiAuxEventKind::TimeSignature, 1);
+        parsed.tempos = vec![MidiTempo {
+            tick: 960,
+            microseconds_per_quarter: Some(400_000),
+            numerator: Some(3),
+            denominator_pow2: Some(2),
+        }];
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 960, old_bpm: Some(old), new_bpm: Some(new) }
+                    if (*old - 140.0).abs() < 1e-6 && (*new - 150.0).abs() < 1e-4
+            )),
+            "960 的 tempo 点必须带 old=140（工程现值）: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 1920, old_bpm: Some(old), new_bpm: None }
+                    if (*old - 90.0).abs() < 1e-6
+            )),
+            "1920 的陈旧 tempo 点必须删除: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint {
+                    tick: 960,
+                    old_time_signature: Some(old),
+                    new_time_signature: Some(new),
+                } if old.numerator == 3 && new.numerator == 3
+            )),
+            "960 的拍号点必须带 old=3/4（工程现值）: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint {
+                    tick: 1920,
+                    old_time_signature: Some(old),
+                    new_time_signature: None,
+                } if old.numerator == 7
+            )),
+            "1920 的陈旧拍号点必须删除: {:?}",
+            plan.ops
+        );
+    }
+
+    /// T-FIX-1010：多轨拆分时主总线节点**只发一次**（旧写法在循环里按未变更的
+    /// routing_graph.nodes 判断 ⇒ 第二轨再发一次会触发 DuplicateEntityId）。
+    #[test]
+    fn split_import_emits_the_master_routing_node_once() {
+        let mut parsed = two_notes(960);
+        parsed.tracks = 4;
+        parsed.notes = (0..4)
+            .flat_map(|track| {
+                [ParsedNote {
+                    track,
+                    channel: 0,
+                    key: 60 + u8::try_from(track).expect("track fits"),
+                    velocity: 100,
+                    start_tick: 0,
+                    end_tick: 960,
+                }]
+            })
+            .collect();
+        parsed.end_tick = 960;
+        let mut project = content_free_project();
+        let master_id = project.master_bus_track_id;
+        project
+            .routing_graph
+            .nodes
+            .retain(|node| *node != master_id);
+        project
+            .routing_graph
+            .edges
+            .retain(|_, edge| edge.source_node != master_id && edge.destination_node != master_id);
+        assert!(
+            !project
+                .routing_graph
+                .nodes
+                .contains(&project.master_bus_track_id),
+            "夹具必须让主总线不在图里，才能暴露重复发射"
+        );
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        let master_nodes = plan
+            .ops
+            .iter()
+            .filter(|op| matches!(op, Op::AddRoutingNode { node } if *node == project.master_bus_track_id))
+            .count();
+        assert_eq!(
+            master_nodes, 1,
+            "主总线 AddRoutingNode 必须恰好一次，实测 {master_nodes}: {:?}",
+            plan.ops
         );
     }
 }
