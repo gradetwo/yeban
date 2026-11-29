@@ -130,7 +130,13 @@ windows = { version = "0.62.2" }
 #     没有新增包 ⇒ 许可面不变（包数不变，只是直接边多了三条）。
 x11-dl = { version = "2.21.0" }
 objc2 = { version = "0.6.4" }
-objc2-app-kit = { version = "0.3.2" }
+# T-FIX-1113: 显式 `default-features = false`，让成员能以 `workspace = true,
+# default-features = false` 继承（cargo 1.93 起：成员的 `default-features=false`
+# 不得覆盖未显式声明的 workspace 默认集，否则整个 workspace manifest 解析失败）。
+# 唯一的 macOS 消费者 yeban-app 自己显式开 `std` + `NSScreen`（NSScreen 子特性
+# 会把所需 NSArray/NSGeometry/NSString 带上），因此实际特性集与修复前逐字相同。
+# ⛔ 不改 rust-toolchain.toml 的 1.99.0 钉（L1 声学确定性，ARCH-DET-001）。
+objc2-app-kit = { version = "0.3.2", default-features = false }
 # OS 熵源（yeban-mcp 的 Windows TokenFile 用，MIT OR Apache-2.0）。树里本来就有
 # 0.3.4 作为传递依赖，登记到根表只是让成员能写 `workspace = true`（G08 要求继承）。
 getrandom = { version = "0.3.4" }
