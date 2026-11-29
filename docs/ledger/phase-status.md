@@ -14212,7 +14212,9 @@ BENCH … verdict=within-target measured_roundtrip_ms=3.3314 … backend_errors_
 
 ⭐ ⚠ ⭐ ⭐ **七、⭐ 它如实登记的**既有边界**（⭐ 未修、⭐ 不在本单）**: ⭐ ① ⭐ ⚠ **`--record-wav` 与 `--track-sampler` ⭐ 同一调用** ⇒ ⭐ **录制先跑（`cli.rs:3986`）、⭐ 绑定在后（`:4138`）** ⇒ ⭐ 录不到本次绑定（⭐ 既有顺序）② ⭐ `track_notes_in_frames` ⭐ **仍不展开** `micro_timing_ticks`／⭐ `ratchet`（⭐ 既有边界）⇒ ⭐ **带 micro/ratchet 的工程上 `--sfz` 与 MCP 仍可能有时值差** ✓
 
-⭐ ⚠ **本条状态词⛔ 未动**（⭐ 项数与状态词一个字未动）✓ ⚠ **仍待补**: ⭐ **`record-wav` 与 `track-sampler` 的顺序**（⭐ 待裁）＋ ⭐ **micro/ratchet 的时间对齐** ＋ ⭐ `#223`（⭐ FLAC/OGG ＋ ⭐ 4 类不支持项）＋ ⭐ `#224`（⭐ CLI AuxReturn ＋ ⭐ 轨选择器）＋ ⭐ ⚠ **仍需人类**：⭐ 按 Space 复验 ＋ ⭐ 听 ＋ ⭐ 真 MIDI ＋ ⭐ 物理回环线 ✓
+> **2026-11-29 就地更正（T-FIX-1629 / ISS-MX1MB2YF-78AE1A）**：上面第 ① 条「录制先跑、绑定在后、录不到本次绑定」已失效，仅作历史。当前 `run_batch` 在录音前于副本上应用本次 `--track-sampler` 绑定（`cli.rs:6884-6892` 的 `recorded_bound_project`）；判据 `crates/yeban-app/tests/record_after_track_sampler.rs` 证明录音读到绑定后的音源。旧 `cli.rs:3986` / `:4138` 行号也不再是当前入口。下面 R930 原文与「仍待补」均保留为历史；其中「record-wav 与 track-sampler 的顺序」不再是待裁缺口。
+
+⭐ ⚠ **本条状态词⛔ 未动**（⭐ 项数与状态词一个字未动）✓ ⚠ **仍待补**: ⭐ **`record-wav` 与 `track-sampler` 的顺序**（⭐ **已修，见上 2026-11-29 更正**）＋ ⭐ **micro/ratchet 的时间对齐** ＋ ⭐ `#223`（⭐ FLAC/OGG ＋ ⭐ 4 类不支持项）＋ ⭐ `#224`（⭐ CLI AuxReturn ＋ ⭐ 轨选择器）＋ ⭐ ⚠ **仍需人类**：⭐ 按 Space 复验 ＋ ⭐ 听 ＋ ⭐ 真 MIDI ＋ ⭐ 物理回环线 ✓
 
 ---
 

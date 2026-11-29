@@ -354,9 +354,11 @@ sample_source=in-memory-sine(440Hz)
 | 4 | 扩展 CC（128–137）的取值语义 | 不声称支持 | `render_note_into_with_cc` 的文档已登记 |
 | 5 | 缺样本 ⇒ 静默回退 440 Hz 正弦 | ✅ **本轮已修报告侧**（`sample-missing:` 行）；回退本身保留 | 改成**硬错误**仍属产品决策（会推翻既有工程的产物字节与一批判据）。正确做法是加 `--strict-samples` 开关，本轮未做 |
 | 6 | `--sfz` 是**整工程一份音色** | 逐轨绑定已有 `--track-sampler <path>` ＋ `--sampler-track <id>`（任务 `#287`） | 不是缺陷，是**发现性**问题：编曲脚本原先不知道这两个开关，才拆成 5 个工程分别渲 |
-| 6b | `--track-sampler` **一次只能装一条轨**（`Option` ＋ `set_once_string`） | 5 轨 5 音色 ⇒ 必须渲 5 次或分轨渲 | **真实缺口**（本轮未修）：改成可重复的 `Vec<(track, path)>` 会动 CLI 契约与一批判据，属产品决策。绕法：`--track-sampler` 装一条 ＋ 存工程，或逐轨单独导出 |
+| 6b | **旧记（2026-11-29 已被 `#331` 取代）**：`--track-sampler` 一次只能装一条轨（`Option` ＋ `set_once_string`） | 5 轨 5 音色 ⇒ 当时必须渲 5 次或分轨渲 | **旧缺口已关闭**：现为 `Vec<PathBuf>` 可重复、N 份整批提交；判据 `crates/yeban-app/tests/track_sampler_multi.rs`；旧「一次一条」只适用于 `#331` 前 |
 | 7 | 工程里 clip 挂在**主总线轨**上时会发生什么 | ✅ **已复现并修**：`renderable` filter 掉 master ⇒ 素材全在主总线轨时导出全静音且无提示 | 修法是 `render-empty:` 报告（判据：`!clips.is_empty() \|\| sampler.is_some()`，⛔ 不出假警） |
 | 8 | CLI 无内建"分轨 → 混音 → 母带"链路 | 需外部工具（本次用 Python 自写） | 产品功能缺口，不属引擎 |
+
+> **2026-11-29 就地更正（T-FIX-1629 / ISS-MX1MB2YF-78AE1A）**：6b 行「一次只能装一条轨」已由 `#331` 取代，旧 `Option` ＋ `set_once_string` 仅作历史。当前 `crates/yeban-app/src/cli.rs:1740` 的 `track_sampler` 是 `Vec<PathBuf>`，重复次数与 `--sampler-track` 按出现位置一一配对；每份乐器在同一次提交里一条 `Op::SetTrackSampler`，整批一次撤销；判据 `crates/yeban-app/tests/track_sampler_multi.rs`。本账本其余行不动。
 
 ---
 
