@@ -137,6 +137,34 @@ Warning: The crusher's default 16 bit / 1 / 0 is not bit-transparent: quantizati
 
 None of these has a manual "install" button; they are written by the project/MCP, or installed automatically by factory drum styles on generated tracks. The device card can show an existing device and its recognized parameters, but there are no knobs to turn.
 
+\subsection{Noise-source parameter contract}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{noise\_level} & Continuous hiss level (linear gain); 0 = off & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = white, 1 = pink; linear blend between them & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Crackle events per second per channel; 0 = off & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Peak level of each crackle event; 0 = off & 0–1 & 0 \\
+\texttt{noise\_seed} & Deterministic random seed (rounded to integer) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Noise-source parameter contract (additive offline device)}
+\label{tab:noise-params}
+\end{table}
+
+The noise source is offline/full-song only in the current build: the real-time
+insert chain does not wire it, and there is no GUI install button. Writing only
+\texttt{noise\_level} produces pink hiss, because \texttt{noise\_color} defaults
+to 1. Crackle needs both \texttt{noise\_crackle\_density} and
+\texttt{noise\_crackle\_level} non-zero; either one at 0 silences it.
+\texttt{noise\_seed} is rounded to an integer, and the same seed reproduces the
+same sequence.
+
 \section{Built-in devices Yeban does not have}
 
 \begin{table}[htbp]

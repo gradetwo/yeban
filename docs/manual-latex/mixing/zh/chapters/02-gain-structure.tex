@@ -79,6 +79,46 @@
 精确的峰值与响度看监听控制室。电平表超过 0.8 转警告色，是提示“接近上限”，
 不等于已经削波；但持续在警告区，导出前必须处理。
 
+\subsection{通道条器件的完整参数契约}
+
+上表的推子与声像属于轨道控件；通道条本身还有下列器件参数。本版本多数参数没有
+GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工程里的器件参数。
+静态的 \texttt{IN: 0.0dB} 读数不是 \texttt{input\_gain\_db}：前者只是显示，后者
+才是高通级之前的真实输入增益。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+参数 & 作用 & 值域 & 缺省 \\
+\hline
+\texttt{input\_gain\_db} & 高通级之前的输入增益 & −60–24 dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = 旁通三段塑形 EQ；1 = 启用 & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = 旁通低通滤波；1 = 启用 & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = 旁通动态级；1 = 启用 & 0/1 & 1 \\
+\texttt{hpf\_hz} & 高通转折；$\le 0$ 旁通，20–1000 Hz 为实际滤波 & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & 低通截止；20 kHz 是最透明端 & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & 低通谐振量 & 0–1 & 0 \\
+\texttt{deq\_freq} & 动态 EQ 处理带中心 & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & 动态 EQ 触发阈值（带内电平） & −60–0 dBFS & −24 dBFS \\
+\texttt{deq\_cut\_db} & 动态 EQ 最大衰减；0 = 旁通 & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & 动态 EQ 带 Q & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & 动态 EQ 压缩比；1 = 不压 & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & mono-maker 转折；$\le 0$ 旁通 & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & M/S 中频峰增益；0 = 旁通 & −60–24 dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & M/S 中频峰中心 & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{夜半通道条的完整器件参数契约}
+\label{tab:channel-strip-device-params}
+\end{table}
+
+三个 \texttt{*\_enabled} 字段是级开关，不是另一组界面按钮：1 为缺省并执行该级，
+0 为旁通。高通以频率本身当开关哨兵，所以 0 是旁通，20 Hz 是真实滤波而不是“关”。
+动态 EQ 位于塑形 EQ 之后、低通之前；四个 \texttt{deq\_*} 字段加
+\texttt{deq\_cut\_db} 与第 3 章的三段塑形 EQ 是两套参数。
+
 \section{增益结构的三条原则}
 
 \begin{enumerate}

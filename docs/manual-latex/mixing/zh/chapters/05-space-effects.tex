@@ -101,16 +101,16 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \texttt{conv\_dry} & 干路电平（线性） & 0–1 & 1 \\
 \texttt{conv\_wet} & 湿路电平（线性） & 0–1 & 0.25 \\
 \texttt{conv\_ir\_gain\_db} & IR 增益（dB） & −60–24 & 0 \\
-\texttt{conv\_ir\_decay\_s} & 合成 IR 的指数衰减时间常数（秒） & 0.005–5 & 0.35 \\
-\texttt{conv\_ir\_seed} & 合成 IR 的随机种子 & $0$–$2^{32}-1$ & 1 \\
-\texttt{conv\_ir\_stereo} & 0 = 左右同 IR；非 0 = 左右独立 IR & 0/1 & 0 \\
+\texttt{conv\_ir\_decay\_s} & 合成 IR 的衰减时间常数（秒）；构造期烘焙 & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & 合成 IR 的随机种子；构造期烘焙 & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0/1：左右同 IR 或独立 IR；构造期烘焙 & 0/1 & 0 \\
 \hline
 \end{tabular}
-\caption{卷积混响参数契约（插入式）}
+\caption{卷积混响参数契约（插入式；IR 形状三项为构造期烘焙、不可自动化）}
 \label{tab:conv-params}
 \end{table}
 
-卷积混响的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。\texttt{conv\_ir\_stereo} 在构造期烘焙：0 时左右用同一份 IR，非 0 时右声道用 seed + 黄金比例常数派生另一份；它不可自动化，改了要重建器件。
+卷积混响的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。
 
 界面没有“装卷积”按钮，所以这条参数表目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
 

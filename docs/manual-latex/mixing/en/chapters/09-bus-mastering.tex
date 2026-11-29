@@ -121,6 +121,32 @@ Stored in project & yes (device chain) & no (per-export modifier) & no (per-expo
 \label{tab:limiters}
 \end{table}
 
+The device-chain Limiter is the only adjustable limiter here. Its parameter
+contract is separate from the export-dialog switch:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{limiter\_threshold\_db} & Level where limiting begins & −30–0 dBFS & −1 dBFS \\
+\texttt{limiter\_ceiling\_db} & Maximum output ceiling & −6–0 dBFS & −0.3 dBFS \\
+\texttt{limiter\_release\_ms} & Release time & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & Lookahead length & 1–192 samples & 48 samples \\
+\texttt{limiter\_true\_peak} & 0 = sample peak; 1 = true-peak detection & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{Device-chain limiter parameter contract}
+\label{tab:limiter-params}
+\end{table}
+
+These five fields belong to the Limiter device in the master insert chain. The
+export-dialog limiter in Table~\ref{tab:limiters} is a fixed per-export switch
+with no matching controls; do not read its 33-frame lookahead, 0.9 threshold or
+0.95 ceiling as values of these fields.
+
 The export-dialog limiter has a 33-frame lookahead; the export path compensates those 33 frames, so output length and timeline do not change. Its ceiling of linear 0.95 is about $-0.45$ dBFS and its threshold of 0.9 is about $-0.92$ dBFS. It does not do true-peak oversampling, so it cannot guarantee ``true peak below $-1$ dBTP''; for that guarantee, read the post-export measurement or use the CLI/MCP loudness normalization/true-peak ceiling.
 
 \section{Loudness readings: UI and export are not the same}

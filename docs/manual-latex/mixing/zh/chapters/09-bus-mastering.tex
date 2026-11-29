@@ -121,6 +121,30 @@
 \label{tab:limiters}
 \end{table}
 
+设备链里的 Limiter 才是可调的那只限制器；它的参数契约与导出对话框的开关分开：
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+参数 & 含义 & 值域 & 缺省 \\
+\hline
+\texttt{limiter\_threshold\_db} & 开始限制的阈值电平 & −30–0 dBFS & −1 dBFS \\
+\texttt{limiter\_ceiling\_db} & 输出天花板上限 & −6–0 dBFS & −0.3 dBFS \\
+\texttt{limiter\_release\_ms} & 释放时间 & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & 前瞻长度 & 1–192 采样 & 48 采样 \\
+\texttt{limiter\_true\_peak} & 0 = 采样峰值；1 = 真峰值检测 & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{设备链限制器的参数契约}
+\label{tab:limiter-params}
+\end{table}
+
+这五个字段属于主总线插入链里的 Limiter 器件。表~\ref{tab:limiters} 中的导出
+对话框限制器是每次导出的固定开关，没有对应控件；它的 33 帧前瞻、0.9 阈值与
+0.95 天花板不要当成这五个字段的值。
+
 导出对话框的固定限制器有 33 帧前瞻延迟，导出路径会补偿这 33 帧，所以输出长度与时间轴不变；它的天花板按线性 0.95 约等于 $-0.45$ dBFS，阈值 0.9 约等于 $-0.92$ dBFS。它不做真峰值过采样检测，不能拿来保证“真峰值不超过 $-1$ dBTP”；要那个保证，得看导出实测行，或用 CLI/MCP 的响度归一化/真峰值上限。
 
 \section{响度读数：界面与导出不是一回事}

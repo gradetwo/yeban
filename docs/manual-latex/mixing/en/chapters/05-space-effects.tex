@@ -101,16 +101,16 @@ Parameter & Meaning & Range & Default \\
 \texttt{conv\_dry} & Dry level (linear) & 0–1 & 1 \\
 \texttt{conv\_wet} & Wet level (linear) & 0–1 & 0.25 \\
 \texttt{conv\_ir\_gain\_db} & IR gain (dB) & −60–24 & 0 \\
-\texttt{conv\_ir\_decay\_s} & Exponential decay constant of the synthesized IR (s) & 0.005–5 & 0.35 \\
-\texttt{conv\_ir\_seed} & Random seed for the synthesized IR & $0$–$2^{32}-1$ & 1 \\
-\texttt{conv\_ir\_stereo} & 0 = same IR L/R; non-zero = independent IR & 0/1 & 0 \\
+\texttt{conv\_ir\_decay\_s} & IR decay constant (s); construction-time & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & IR random seed; construction-time & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0/1 same or independent L/R IR; construction-time & 0/1 & 0 \\
 \hline
 \end{tabular}
-\caption{Convolution reverb parameter contract (insert)}
+\caption{Convolution reverb parameter contract (insert; IR-shape rows are baked at construction and not automatable)}
 \label{tab:conv-params}
 \end{table}
 
-The convolution IR is not an external file; the engine synthesizes it from \texttt{conv\_ir\_decay\_s} and \texttt{conv\_ir\_seed}. Decay is an exponential time constant, not T60. Changing the seed changes random detail in the IR, not room size. \texttt{conv\_ir\_stereo} is baked at construction: 0 means both channels use the same IR; non-zero means the right channel uses a second IR derived from seed plus a golden-ratio constant. It is not automatable; changing it rebuilds the device.
+The convolution IR is not an external file; the engine synthesizes it from \texttt{conv\_ir\_decay\_s} and \texttt{conv\_ir\_seed}. Decay is an exponential time constant, not T60. Changing the seed changes random detail in the IR, not room size. All three IR-shape parameters---\texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed}, and \texttt{conv\_ir\_stereo}---are baked at construction and are not automatable: decay and seed define the synthesized IR, while stereo selects the same IR for both channels (0) or a second right-channel IR derived from seed plus a golden-ratio constant (non-zero). Changing any of them rebuilds the device.
 
 The UI has no "install convolution" button, so this parameter table is currently for project/MCP writes and later wiring, not for a user turning knobs on the device card. The card can show an existing convolution device and its recognized parameters, but it will not create one out of nothing.
 

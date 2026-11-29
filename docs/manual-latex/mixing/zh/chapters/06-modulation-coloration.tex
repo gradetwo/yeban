@@ -137,6 +137,31 @@
 
 这些器件都没有手工“装”的按钮；它们由工程/MCP 写入，或由鼓机工厂风格按预置自动装到生成轨上。设备卡能显示已存在的器件与已识别参数，但没有可拧的旋钮。
 
+\subsection{噪声源的参数契约}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+参数 & 含义 & 值域 & 缺省 \\
+\hline
+\texttt{noise\_level} & 连续底噪电平（线性增益）；0 = 关 & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = 白噪声，1 = 粉红噪声；两者线性混合 & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & 每声道每秒爆裂事件数；0 = 关 & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 每个爆裂事件的峰值电平；0 = 关 & 0–1 & 0 \\
+\texttt{noise\_seed} & 确定性随机种子（写进器件时取整） & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{噪声源参数契约（加性离线器件）}
+\label{tab:noise-params}
+\end{table}
+
+当前版本的噪声源只走离线/整曲渲染：实时插入链没有它，界面也没有“装”按钮。
+只写 \texttt{noise\_level} 得到的是粉红底噪，因为 \texttt{noise\_color} 缺省为 1。
+爆裂声要 \texttt{noise\_crackle\_density} 与 \texttt{noise\_crackle\_level} 同时非 0；
+任一为 0 就静音。\texttt{noise\_seed} 会取整，同一个种子复现同一串随机序列。
+
 \section{夜半没有的内置器件}
 
 \begin{table}[htbp]
