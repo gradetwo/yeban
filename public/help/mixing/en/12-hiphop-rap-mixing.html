@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hip-Hop and Rap Mixing — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
+<h1>Hip-Hop and Rap Mixing</h1>
+<p></p>
+<blockquote class="classquote"><p>鼓舞而节之，以尽其意。</p><cite>Huainanzi, “Originating in the Way” (《淮南子·原道训》)</cite><p class="gloss">Translation: “Rouse the rhythm and measure it with restraint, so the intent is carried in full.” Hip-hop impact comes not from dense orchestration, but from letting drums, 808 sub and vocal each command their own space.</p></blockquote>
+<h2>Why hip-hop and rap deserve a dedicated chapter</h2>
+<p>Unlike dense pop or rock arrangements where mixing is often about thinning a crowd of instruments, modern hip-hop and rap (boom-bap, trap, melodic rap) rely on sparse, exposed elements: lead vocal delivery, kick and 808 low end, snare/hi-hat snap, and one or two melodic loops. Because the canvas is bare, <strong>every low-end clash, muddy vocal phrase or harsh sibilant stands out immediately</strong>. This chapter translates the four pillars of rap mixing—kick/808 separation, up-front vocals, ad-lib depth and soft-clipping loudness—into concrete Yeban steps.</p>
+<figure class="fig-placeholder">[图见 PDF 版]</figure>
+<p>Core frequency and depth layout for hip-hop and rap mixes </p>
+<h2>Two mainstream ways to separate kick and 808</h2>
+<p>The most common failure in rap mixing is letting the kick and 808 collide between 50 and 90 Hz, pushing meters into the red while sounding hollow. Two approaches dominate studio practice:</p>
+<p>  Approach & Advantage & Trade-off & Industry preference \\  <strong>Option A: Sidechain ducking 808 from kick</strong> & Ducks the 808 by 3--5 dB only on the kick hit, keeping transient punch intact & Overly slow release causes obvious pumping & Default in modern trap and club rap \\ <strong>Option B: Band carving + envelope offset</strong> & Gives kick the 60--100 Hz punch and 808 the 35--65 Hz floor, or nudges 808 attack slightly & Requires phase check and careful tuning across notes & Favoured in boom-bap and sustained sub grooves \\  Comparison of kick and 808 low-end separation methods</p>
+<p><strong>Steps in Yeban</strong>:</p>
+<ol>
+<li>Enable <strong>mono-maker</strong> on the 808 channel strip below 120 Hz so sub energy stays phase-coherent in the centre.</li>
+<li>For Option A, insert Yeban's compressor on the 808 with a fast attack (2--5 ms) and short release (40--80 ms) so the kick transient clears before the 808 tail blooms.</li>
+<li>To help the 808 translate on phone speakers, add subtle <strong>tape saturation</strong> or <strong>soft clipping</strong> to generate 150--400 Hz harmonics, then trim mud with the 3-band sculpting EQ.</li>
+</ol>
+<h2>Up-front rap vocals and ad-lib space</h2>
+<p>A rap lead vocal must stay intelligible, rhythmic and close to the listener without drowning in reverb:</p>
+<ol>
+<li><strong>Clean and sculpt</strong>: High-pass rumble below 80--100 Hz with Yeban's 3-band EQ, attenuate 2--3 dB around 250--350 Hz if boxy, and tame sharp 5--8 kHz sibilance.</li>
+<li><strong>Tight dynamics</strong>: Use fast attack (5--15 ms) and brisk release (50--100 ms) on Yeban's compressor targeting 4--6 dB of gain reduction so rapid syllables stay locked at the front.</li>
+<li><strong>Ad-lib contrast</strong>: Keep the lead vocal centred and mostly dry; pan ad-libs left/right, narrow their bandwidth, and send them to Yeban's <strong>ping-pong delay</strong> or <strong>Freeverb</strong> for wide call-and-response depth.</li>
+</ol>
+<h2>Bus soft clipping and loudness translation</h2>
+<p>Sharp hip-hop drum transients can trigger heavy limiter pumping if left unchecked. Placing light <strong>soft clipping</strong> (trimming 1--2 dB of stray peaks) before final loudness verification on Yeban's master bus preserves punch while keeping export loudness competitive and mono-safe.</p>
+<h2>Reference tracks and mixing-engineer tips</h2>
+<ul>
+<li><strong>Kendrick Lamar, “HUMBLE.”</strong>: Keeps the vocal dry and dead-centre with minimal ambience so every consonant hits hard, while leaving clean air between kick impact and low-end decay.</li>
+<li><strong>Travis Scott, “SICKO MODE”</strong>: Anchors the 808 solidly in mono through dramatic beat switches while throwing filtered ad-libs wide via rhythmic delays.</li>
+<li><strong>Dr.\ Dre, “Still D.R.E.”</strong>: Crisp snare snap and tightly controlled low end show how sparse West Coast production achieves massive clarity through balance rather than clutter.</li>
+</ul>
+<aside class="note">
+<p><strong>MixedByAli (Derek Ali) approach</strong> (source: <em>Sound On Sound</em> and <em>Mix With The Masters</em> interviews): Build the vocal and drums first as the spine of the record, then carve space in the beat around the vocal. When a rap vocal feels buried, inspect masking in the 200--400 Hz and 2--4 kHz zones before simply pushing the vocal fader louder.\\ <strong>In Yeban</strong>: Balance lead vocal + kick + 808 in solo first, then unmute melodic layers and carve conflicting bands with the 3-band EQ.</p>
+</aside>
+<aside class="note">
+<p><strong>Alex Tumay approach</strong> (source: <em>Pensado's Place</em> and <em>Tape Op</em> interviews): Do not rely solely on 40 Hz fundamental energy for trap 808s, or the bass disappears on small speakers. Subtle harmonic saturation brings out upper-bass definition, while filtered, delayed ad-libs frame the dry lead.\\ <strong>In Yeban</strong>: Add gentle tape saturation to the 808 track and route ad-lib tracks to a dedicated ping-pong delay auxiliary bus.</p>
+</aside>
+<aside class="note">
+<p><strong>Jaycen Joshua approach</strong> (source: <em>Pensado's Place</em> and <em>Mix With The Masters</em> interviews): Competitive modern hip-hop loudness relies on shaving narrow drum peaks gently with soft clipping before final limiting so the kick retains its snap without pumping the entire mix.\\ <strong>In Yeban</strong>: Trim 1--2 dB of isolated peaks with Yeban's soft clipper on the drum or master bus, then verify export loudness and mono compatibility.</p>
+</aside>
+<h2>Exercises</h2>
+<aside class="note">
+<p>Build an 8-bar hip-hop loop in Yeban (90--140 BPM) with kick, snare, hi-hat, 808, lead rap vocal and an ad-lib track:</p>
+<ol>
+<li>Enable mono-maker below 120 Hz on the 808 and A/B test sidechain ducking versus band carving.</li>
+<li>High-pass and compress the lead vocal (4--6 dB GR) for an up-front pocket; pan and send the ad-lib to ping-pong delay.</li>
+<li>Check mono compatibility to verify the kick, 808 and lead remain solid, then export WAV and audition.</li>
+</ol>
+</aside>
+<h2>Further reading</h2>
+<p>toc{section}{Further reading}</p>
+<ul>
+<li><strong>Wikipedia: Roland TR-808</strong>: <a href="https://en.wikipedia.org/wiki/Roland_TR-808">https://en.wikipedia.org/wiki/Roland_TR-808</a>. Background on the 808 bass timbre and its foundational role in hip-hop.</li>
+<li><strong>Wikipedia: Audio mixing (recorded music)</strong>: <a href="https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)">https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)</a>. Overview of multitrack signal flow and bus processing.</li>
+<li><strong>Wikipedia: Dynamic range compression</strong>: <a href="https://en.wikipedia.org/wiki/Dynamic_range_compression">https://en.wikipedia.org/wiki/Dynamic_range_compression</a>. Explains attack, release and sidechain behaviour on drum and vocal transients.</li>
+</ul>
+<h2>Help-topic mapping</h2>
+<p> Section & Help anchor \\  Two mainstream ways to separate kick and 808 & <code>mixing-hiphop-808-kick</code> \\ Up-front rap vocals and ad-lib space & <code>mixing-hiphop-vocal-adlib</code> \\ Bus soft clipping and loudness translation & <code>mixing-hiphop-clipping-loudness</code> \\ </p>
+<nav class="manual-pager"><a href="11-advanced-workflow.html">← Advanced Mixing Lab</a><span></span></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="12-hiphop-rap-mixing.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

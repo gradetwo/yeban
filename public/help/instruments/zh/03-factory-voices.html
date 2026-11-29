@@ -4,7 +4,7 @@
 <title>内置合成音色 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>内置合成音色</h1>
 <p></p>
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》</cite><p class="gloss">礼乐不只在外物；工厂预设的名字只是入口，真正决定音乐功能的是它的音区、包络与在歌里的位置。</p></blockquote>
@@ -22,7 +22,7 @@
 <h2>六个预设的参数总表</h2>
 <p>   预设 & <code>cutoff\_hz</code> & <code>resonance</code> & <code>drive</code> \\  Hollow Lead & 2400 & 0.20 & 0.00 \\ Warm Organ & 1800 & 0.15 & 0.10 \\ Choir Pad & 2200 & 0.25 & 0.00 \\ FM Bell & 4200 & 0.30 & 0.15 \\ Glass Pluck & 3600 & 0.20 & 0.00 \\ Sub Bass & 420 & 0.35 & 0.25 \\  六个工厂预设的滤波器参数 </p>
 <p>   预设 & <code>osc1\_wave</code> & <code>osc2\_wave</code> & <code>osc1\_level</code> & <code>osc1\_detune</code> & <code>osc2\_level</code> & <code>osc2\_detune</code> \\  Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\ Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\ Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\ FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\ Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\ Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\  六个工厂预设的振荡器参数；失谐单位为音分 </p>
-<figure class="fig-placeholder">[截图见 PDF 版：底部设备机架的预设入口打开，六个合成器预设可见，当前轨为 MIDI 合成器轨。]</figure>
+<figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="底部设备机架的预设入口打开，六个合成器预设可见，当前轨为 MIDI 合成器轨。" loading="lazy"><figcaption>底部设备机架的预设入口打开，六个合成器预设可见，当前轨为 MIDI 合成器轨。</figcaption></figure>
 <h3>DX7 与 Rhodes：工厂音色不是凭空的</h3>
 <p>六个预设不是凭空起名。它们背后站着几件真实乐器与合成器；知道来路，才不会把“预设名”当成“引擎参数”。</p>
 <p><strong>Yamaha DX7（1983）</strong>用数字 FM 合成：六个算子、三十二种算法，靠算子之间的频率比与反馈做出玻璃、钟声与电钢。它的 E Piano 1 预设让数字电钢进入大量流行制作，也让一部分 Rhodes 的市场被替代。本章的 FM Bell 借用了“FM”的联想，但夜半内置引擎不是 FM：它是双振荡器波表加四极梯形低通，没有载波/调制器频率比、FM 深度或算子包络。你能做的是用 metallic/glass 两条高波表、4200 Hz 截止与少量 drive 做出“玻璃/钟声”的听感，而不是伪造 DX7 的算法表。</p>
@@ -63,4 +63,10 @@
 <li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a>——Yamaha 乐器指南：对比原声乐器与合成音色的发声逻辑，避免把预设名当成音质保证。</li>
 </ul>
 <nav class="manual-pager"><a href="02-synth-basics.html">← 合成器基础</a><span></span><a href="04-sampling-sfz.html">采样与 SFZ →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="03-factory-voices.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

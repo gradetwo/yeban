@@ -4,7 +4,7 @@
 <title>插件乐器 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>插件乐器</h1>
 <p></p>
 <blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》</cite><p class="gloss">别的山上的石头也能磨玉；第三方插件乐器能把外部音源接进来，但要先看清扫描、装载与离线导出的边界。</p></blockquote>
@@ -32,9 +32,9 @@
 <p>离线导出与整曲预览会执行插件：同轨首台非旁通、带绑定的外部乐器胜出，胜过引擎合成器与采样器绑定；第二台绑定设备与未绑定设备不会偷偷顶上，而是进渲染收据，标明“第二台绑定设备，首台胜出”或“未绑定插件”。带绑定但加载失败时，渲染响亮失败，不回退内置音源。</p>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
 <h2>界面怎么用</h2>
-<figure class="fig-placeholder">[截图见 PDF 版：“插件与 ARA”面板打开，左侧 VST3 列表显示类名、厂商、乐器/效果器、可用/失败状态与路径。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：面板选中一个可用乐器行，底部显示“目标轨：<轨名>”，装载按钮可用，结果行显示“仅登记”提示。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：设备机架里当前轨的设备卡显示插件乐器名称与延迟读数，没有插件参数面板。]</figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="“插件与 ARA”面板打开，左侧 VST3 列表显示类名、厂商、乐器/效果器、可用/失败状态与路径。" loading="lazy"><figcaption>“插件与 ARA”面板打开，左侧 VST3 列表显示类名、厂商、乐器/效果器、可用/失败状态与路径。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="面板选中一个可用乐器行，底部显示“目标轨：<轨名>”，装载按钮可用，结果行显示“仅登记”提示。" loading="lazy"><figcaption>面板选中一个可用乐器行，底部显示“目标轨：<轨名>”，装载按钮可用，结果行显示“仅登记”提示。</figcaption></figure>
+<figure class="fig-placeholder">[截图缺失：device-rack-plugin-instrument — 设备机架里当前轨的设备卡显示插件乐器名称与延迟读数，没有插件参数面板。]</figure>
 <h2>ARA 与插件乐器不是一回事</h2>
 <p>面板右侧是 ARA 会话：绑定插件路径 + wav、查询会话、渲染输出。它处理的是轨内音频的分析/渲染，不是“把插件当乐器挂到 MIDI 轨”。ARA 会话上限 64 条；本章不展开 ARA 的绑定与渲染步骤，只说明它和插件乐器共用同一个面板，但不是同一条链。</p>
 <h2>边界与风险</h2>
@@ -56,4 +56,10 @@
 <li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a>——Steinberg Cubase 页面：从 VST3 宿主的角度理解插件格式、扫描与工程兼容性。</li>
 </ul>
 <nav class="manual-pager"><a href="06-drum-machine.html">← 鼓机</a><span></span><a href="08-sound-design-exercises.html">声音设计练习 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="07-plugin-instruments.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

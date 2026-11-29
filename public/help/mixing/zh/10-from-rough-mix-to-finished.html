@@ -4,7 +4,7 @@
 <title>实作：从粗混到成品 — 混音手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">混音手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>实作：从粗混到成品</h1>
 <p></p>
 <blockquote class="classquote"><p>道虽迩，不行不至；事虽小，不为不成。</p><cite>《荀子·修身》</cite><p class="gloss">简注：路再近，不走就到不了；事再小，不做就完不成；从粗混到成品，靠的是一步步真实操作与检查。</p></blockquote>
@@ -22,17 +22,17 @@
 <p>增益结构不是“把每一轨都推到一样响”。夜半的通道条有独立的输入增益与输出增益，范围都是 $-60$ 至 $+24$ dB；今天这两个值没有 GUI 滑杆，只能在 MCP 或工程 JSON 里写。界面上的推子是另一层电平控制。推子拉低不等于把源素材的削波修好，推子推高也不等于给设备链更多余量；先看轨道峰值表，再决定是换素材、改通道条增益，还是改推子。</p>
 <p>经验上，24-bit 工程不必把每条轨都压到 $0$ dBFS。让底鼓、贝斯、主唱的峰值分别落在 $-9$ 至 $-3$ dBFS 的区间，主总线在进入总线处理前留 $-6$ dB 左右；这样后面加 EQ 的提升、压缩的补偿增益、混响的湿声，都不容易一推就顶到天花板。以上是起点，不是夜半的自动归一化，夜半也不会替你判断“够不够响”。</p>
 <p>粗平衡的听感判据：在主歌一，不看字幕能听清主唱的每个词；底鼓和贝斯同时出现时，贝斯的低端不把底鼓的冲击糊掉；副歌一第一次出现时，整体比主歌明显抬一档，但主总线峰值没有贴到 $0$。如果做不到，先回推子与声像，不要先加 EQ。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：混音控制台至少六条轨，推子、声像、轨道电平与主总线电平同屏]</figure>
+<figure class="manual-fig"><img src="figures/walkthrough-console.png" alt="混音控制台至少六条轨，推子、声像、轨道电平与主总线电平同屏" loading="lazy"><figcaption>混音控制台至少六条轨，推子、声像、轨道电平与主总线电平同屏</figcaption></figure>
 <h2>EQ、动态与空间</h2>
 <p>EQ 的第一原则是“先减后加”。夜半的 EQ 器件有三段：低架、中频峰、高架；参数范围是低架增益 $-18$ 至 $+18$ dB、低架转折 $20$ 至 $1000$ Hz，中频增益 $-18$ 至 $+18$ dB、中心 $200$ 至 $8000$ Hz、$Q$ $0.3$ 至 $6$，高架增益 $-18$ 至 $+18$ dB、转折 $1000$ 至 $16000$ Hz。默认全部为 $0$ dB，低架 $200$ Hz、中频 $1000$ Hz/$Q=0.9$、高架 $4000$ Hz。</p>
 <p>但界面今天只暴露低架增益一个滑块：装上 EQ 后，设备机架里能拖的是 <code>eq\_low\_gain</code>，低架转折仍是默认的 $200$ Hz；中频、高架、频率与 $Q$ 都没有 GUI 控件，只能在 MCP 或工程 JSON 里写。不要把“装 EQ”理解成“四段 EQ 都能在界面上拧”；界面没有四个旋钮，也没有频率读数。</p>
 <p>因此 GUI 内的 EQ 走查要收敛：先用低架增益做 $1$ 至 $3$ dB 的微调，判断“加了之后低频更清楚，还是只是更浑”。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：设备机架 EQ 面板只显示低架增益滑块，频率与中高架不可见]</figure>
+<figure class="manual-fig"><img src="figures/walkthrough-eq-low.png" alt="设备机架 EQ 面板只显示低架增益滑块，频率与中高架不可见" loading="lazy"><figcaption>设备机架 EQ 面板只显示低架增益滑块，频率与中高架不可见</figcaption></figure>
 <p>如果目标是 $80$ 至 $120$ Hz 的贝斯低端，GUI 的 $200$ Hz 低架不是同一件事；要么走 MCP 把 <code>eq\_low\_freq</code> 改到目标，要么承认这一版 GUI 做不到。中频刺耳、齿音、鼻音这些窄问题，优先用中频峰的 $1$ 至 $2$ dB 衰减，$Q$ 从 $0.9$ 开始，不要用宽低架去压。</p>
 <p>   器件 & 关键参数与值域 & 缺省 & 界面可达 \\  EQ & 低架增益 $-18$ 至 $+18$ dB、低架转折 $20$ 至 $1000$ Hz；中频增益 $-18$ 至 $+18$ dB、中心 $200$ 至 $8000$ Hz、$Q$ $0.3$ 至 $6$；高架增益 $-18$ 至 $+18$ dB、转折 $1000$ 至 $16000$ Hz & 增益全 $0$；低架 $200$ Hz；中频 $1000$ Hz、$Q=0.9$；高架 $4000$ Hz & 只有低架增益滑块；频率、中频、高架走 MCP/JSON \\ 压缩器 & 阈值 $-120$ 至 $+24$ dBFS、比率 $1$ 至 $1000$、膝宽 $0$ 至 $24$ dB、检波 $0.0001$ 至 $10$ s、起振 $0.0001$ 至 $10$ s、释放 $0.0001$ 至 $10$ s、补偿 $-24$ 至 $+24$ dB & 阈值 $-12$、比率 $4$、膝 $6$ dB、检波 $5$ ms、起振 $10$ ms、释放 $100$ ms、补偿 $0$ & 轨道菜单可插；设备机架只能循环 $2/4/8/20$ 比率；其余参数走 MCP/JSON \\  EQ 与压缩器的参数核对 </p>
 <p>压缩器装上去的默认值是阈值 $-12$ dBFS、比率 $4:1$、膝宽 $6$ dB、检波 $5$ ms、起振 $10$ ms、释放 $100$ ms、补偿 $0$ dB。GUI 能做的只有两件事：从轨道菜单插一台，或者在设备机架里点压缩器行循环 $2/4/8/20$ 的比率；没有阈值、起振、释放、补偿的滑杆。设备机架里那行“压缩器: 阈值 ... 比率 ... GR 0.0 dB”的 $GR$ 是固定文案，不是实时增益衰减表；不能用它判断“压了多少”。要精确设阈值与时间常数，走 MCP；要听，就用旁通 A/B，判断压缩后瞬态是否还在、音节是否变糊。</p>
 <p>压缩的听感判据不是“GR 数字越大越好”。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：压缩器行显示阈值、比率与 GR 文案；GR 文案不是实时表]</figure>
+<figure class="manual-fig"><img src="figures/walkthrough-compressor.png" alt="压缩器行显示阈值、比率与 GR 文案；GR 文案不是实时表" loading="lazy"><figcaption>压缩器行显示阈值、比率与 GR 文案；GR 文案不是实时表</figcaption></figure>
 <p>主唱压缩后，辅音仍然清楚、长音不抽吸、句子之间的呼吸没有被抹平；贝斯压缩后，低频不“泵”，但峰不再顶到主总线；总线压缩后，整首更粘连，而不是所有段落被压成同一个响度。没有真实 GR 表时，不要硬追某个数字。</p>
 <p>空间处理先分插入式与发送式。插入式混响装在轨上，干声和湿声一起过这只混响；发送式混响要把混响装在辅助返回轨上，原轨只送一份信号过去。夜半的混响默认是 Room 类型、<code>reverb\_size</code> 为 $0.45$、<code>reverb\_damp</code> 为 $0.35$、<code>reverb\_wet</code> 为 $0.25$、预延迟 $12$ ms；<code>reverb\_wet</code> 同时决定干湿比例，$0.25$ 表示约四分之一的湿声、四分之三的干声。</p>
 <p>这就是共享混响的坑：把默认 <code>reverb\_wet</code>（$0.25$）的混响直接装在辅助返回上，辅助返回会把 $75%$ 的干声再送进主总线，和原轨的干声叠成双干声。共享混响要把 <code>reverb\_wet</code> 推到接近 $1.0$，让干路接近 $0$；这个参数今天没有 GUI 滑杆，只能走 MCP/JSON。GUI 的“装混响”适合轨上插入式混响，不适合直接当共享返回用。</p>
@@ -43,13 +43,13 @@
 <p>音量泳道的标称纵轴是 $-60$ 至 $+12$ dB，界面推子本身是 $-60$ 至 $+6$ dB；这两个值域不是同一个东西。常规推子范围内的段落抬升用 $+1$ 至 $+3$ dB，不要把自动化写成推子到不了的 $+12$ 再来问“为什么声音不对”。写点前先把轨道静态推子定在目标附近，再看自动化点是不是绝对 dB；读取开关默认开，关掉后播放与导出回退到静态值。</p>
 <p>   目标 & 段落 & 值 & 理由 \\  主唱音量 & 副歌一 & $+1.5$ dB & 副歌抬一档，但不靠整轨推子硬顶 \\ 主唱音量 & 桥段 & $-3$ dB & 收小，让吉他/弦乐暴露 \\ 主唱音量 & 终副歌 & $+2$ dB & 全曲最大，但仍留总线余量 \\ 吉他音量 & 主歌二 & $-2$ dB & 换纹理，不和主歌一抢 \\ 混响发送 & 副歌一 & $-6$ dB & 只加尾巴，不把干声再送一份 \\ 混响发送 & 桥段 & $-12$ dB & 收短空间，突出主唱 \\  示例曲的自动化点 </p>
 <p>自动化点的写法：每个段落 $2$ 至 $4$ 个点足够，点在段落边界与情绪转折处；不要在每小节都写点，否则曲线会变成噪声。点与点之间按曲线插值，端点精确；界面点击既有点的 $8$ 像素范围会改原点，不会新建重复点。听感判据是“听不出自动化在动”：主唱从主歌到副歌的抬升应该像演唱自然变强，而不是像推子被拉了一下。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：编曲区音量泳道有段落点，主唱轨与副歌边界可见]</figure>
+<figure class="manual-fig"><img src="figures/walkthrough-automation.png" alt="编曲区音量泳道有段落点，主唱轨与副歌边界可见" loading="lazy"><figcaption>编曲区音量泳道有段落点，主唱轨与副歌边界可见</figcaption></figure>
 <h2>总线与导出</h2>
 <p>总线阶段先分清两条腿：辅助返回轨用来做“这一组共享”的处理，主总线用来做“整首最后一道”。新建辅助返回轨走“轨道 → + 新建辅助总线轨”，把组内轨的发送边指向它；发送边只有增益，没有 pre/post 开关，别按其他 DAW 的发送点习惯假设。</p>
 <p>主总线的 GUI 设备机架只给装 EQ 与混响两只按钮，没有主总线压缩器按钮；要做“总线胶水”，选一条辅助返回轨，在轨道菜单里给它插 Compressor，再把鼓组或全组发送进去。主总线自己的 EQ 低架滑块同样只改低架增益，频率与中高架走 MCP。主总线推子保持 $0$ dB；推高会让插入链与导出限制器收到更大电平，不要用推子给限制器“做补偿”。</p>
 <p>导出阶段有两只限制器，必须分开说。设备链里的 Limiter 是普通插入器件：阈值默认 $-1$ dBFS、天花板 $-0.3$ dBFS、释放 $80$ ms、前瞻 $48$ 帧、真峰值检测开；今天 GUI 没有装它的按钮，参数也只能走 MCP/JSON。导出对话框里的“母线限制器”是另一只固定参数限制器：阈值 $0.9$（约 $-0.92$ dBFS）、天花板 $0.95$（约 $-0.45$ dBFS）、前瞻 $33$ 帧、真峰值检测关；默认关，每次导出一个布尔量，不写进工程，也不进撤销栈。</p>
 <p>   控件 & 默认 & 说明 \\  输出路径 & 空 = 宿主缺省 & 可手敲或“浏览...”选择；只填框，不自动导出 \\ 采样率 & <code>auto</code> & 跟随工程；只有确实要改时才填 Hz \\ 位深 & <code>24</code> & 16/24 整数走 TPDF 抖动；32f 浮点透传、不抖动 \\ 时长 & 工程可闻末端 & 清空会回退 8 秒缺省；不是“选中片段” \\ 母线限制器 & 关 & 仅本次导出；固定参数，不能当响度归一化 \\  WAV 导出对话框的真实控件 </p>
-<figure class="fig-placeholder">[截图见 PDF 版：WAV 导出对话框的五个控件与导出后实测行同屏]</figure>
+<figure class="manual-fig"><img src="figures/walkthrough-export.png" alt="WAV 导出对话框的五个控件与导出后实测行同屏" loading="lazy"><figcaption>WAV 导出对话框的五个控件与导出后实测行同屏</figcaption></figure>
 <p>导出后对话框会写一行“实测 · 真峰值 ... dBFS · 积分响度 ... LUFS · LRA ... LU”。三个值都来自同一次母带测量；测不出就写“未测出”，不要把它当成 $0$。真峰值用 $16$ 倍过采样，积分响度是带门限的积分，LRA 是短时响度的范围；它们不是控制室主表那个“平滑 RMS 减 $0.691$ dB”的 LUFS。若要在流媒体 $-14$ LUFS 或 EBU R128 $-23$ LUFS 上交付，GUI 没有响度目标输入，只能走 CLI/MCP；两条预设都带 $-1$ dBTP 上限，目标判定容差 $0.5$ LU，且只接受 $44.1/48/88.2/96$ kHz，其他采样率直接失败，不会静默按 $48$ kHz 算。</p>
 <h2>导出前检查</h2>
 <p>导出前按下面的顺序过一遍。每一步都不需要“再听一遍整首”，但要能指出“这一项为什么可以过”。</p>
@@ -76,4 +76,10 @@
 <li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a>——夜半仓库：按 README 与源码核对导出、实测行和母线限制器的实际入口。</li>
 </ul>
 <nav class="manual-pager"><a href="09-bus-mastering.html">← 总线与母带入门</a><span></span><a href="11-advanced-workflow.html">混音进阶实验 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="10-from-rough-mix-to-finished.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

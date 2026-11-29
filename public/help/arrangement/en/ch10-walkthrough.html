@@ -4,7 +4,7 @@
 <title>Walkthrough: Play the Whole Book Through Two Short Songs — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Arrangement and Orchestration</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Walkthrough: Play the Whole Book Through Two Short Songs</h1>
 <p></p>
 <blockquote class="classquote"><p>以无厚入有间，恢恢乎其于游刃必有余地矣。</p><cite>"Zhuangzi", "The Secret of Caring for Life"</cite><p class="gloss">Where there is space, a blade with no thickness enters with room to spare. A walkthrough finds the gaps: which layer enters, which one steps aside. Arrangement is not using each chapter once; it is letting them all take their place in one song. A walkthrough goes section by section, puts each layer in, and checks that it does not steal another layer's seat.</p></blockquote>
@@ -67,8 +67,8 @@
 <li><strong>Do not confuse the diagnostic bundle</strong>: Diagnostics $$ Export project diagnostic report bundle is for troubleshooting, not audio; do not deliver it as a WAV.</li>
 <li><strong>Write the delivery receipt</strong>: record project file, WAV, stem directory, sample rate/bit depth, export time and skipped items. Without a receipt, nobody can reproduce the delivery.</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：The sixteen-bar folk project: lead, acoustic guitar, bass, light drums, string pad and double, checked section by section]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The sixteen-bar pop project: lead, double, harmony, drums, bass, pad, pluck and brass; chorus layers and the bar-9 brass stab are visible]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-walkthrough-folk.png" alt="The sixteen-bar folk project: lead, acoustic guitar, bass, light drums, string pad and double, checked section by section" loading="lazy"><figcaption>The sixteen-bar folk project: lead, acoustic guitar, bass, light drums, string pad and double, checked section by section</figcaption></figure>
+<figure class="manual-fig"><img src="figures/arrangement-walkthrough-pop.png" alt="The sixteen-bar pop project: lead, double, harmony, drums, bass, pad, pluck and brass; chorus layers and the bar-9 brass stab are visible" loading="lazy"><figcaption>The sixteen-bar pop project: lead, double, harmony, drums, bass, pad, pluck and brass; chorus layers and the bar-9 brass stab are visible</figcaption></figure>
 <h2>Common mistakes and fixes</h2>
 <p></p>
 <p> Common mistake & Fix \\    Common mistake & Fix \\   Add tracks before planning sections & Write the section chart and track chart first; every track must answer “what does it do here?” \\ The chorus is only louder & Make each layer more complete: drums, bass, pad, vocal each add something; do not just raise faders. \\ Both demos use the same track list & Folk is few but clear; pop is each layer clearer. Change the track chart by style, do not copy. \\ Colour layers run throughout & Colour enters at section changes/chorus and can exit. \\ The lead is covered by double/harmony & Lead centred and highest; double same melody, harmony a third below; stack only the final pass. \\ Clips are not checked before saving & Solo/Mute every section before saving; fix muted/lost clips on the spot. \\ Treating the diagnostic bundle as delivery & WAV/stems are the work; the diagnostic bundle is only for troubleshooting. \\ </p>
@@ -104,4 +104,10 @@
 </ul>
 <p> Section & Help anchor \\  The goal & <code>arrangement-walkthrough-goal</code> \\ Demo one: folk & <code>arrangement-folk-demo</code> \\ Demo two: pop & <code>arrangement-pop-demo</code> \\ Eight-step walkthrough & <code>arrangement-walkthrough-steps</code> \\ Walkthrough checklist & <code>arrangement-walkthrough-checklist</code> \\ Save, export and deliver & <code>arrangement-walkthrough-delivery</code> \\ Common mistakes and fixes & <code>arrangement-walkthrough-mistakes</code> \\ Exercise & <code>arrangement-walkthrough-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch09-vocals.html">← Vocal Arrangement: Keep the Lead in Front, Let the Backing Fill Behind</a><span></span><a href="ch11-genres.html">Genre and Orchestration: Eight Real-World Ways to Write →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch10-walkthrough.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

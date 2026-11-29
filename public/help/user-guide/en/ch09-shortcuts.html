@@ -4,7 +4,7 @@
 <title>Shortcuts and Command Reference — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Yeban User Guide</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Shortcuts and Command Reference</h1>
 <p></p>
 <blockquote class="classquote"><p>以无厚入有间，恢恢乎其于游刃必有余地矣。</p><cite>Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)</cite><p class="gloss">Translation: “Where there is no thickness to enter what has gaps, there is ample room for the blade to move.” Shortcuts make frequent actions effortless; once the hands know the way, the mind can stay with the music.</p></blockquote>
@@ -41,7 +41,7 @@
 <li>[Esc] Close the command palette / hotspot overlay.</li>
 <h3>The IME exception</h3>
 <p>In text input and IME composition mode, every key except F5/F6 is swallowed by the input method and does not trigger the actions above — deliberately, so typing does not fire shortcuts. The policy table has separate columns explaining "canvas focus" versus "text input + IME composition".</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The Help $$ Shortcuts panel showing canonical form, keys, actions and implementation status columns]</figure>
+<figure class="manual-fig"><img src="figures/ch09-shortcuts-panel.png" alt="The Help $$ Shortcuts panel showing canonical form, keys, actions and implementation status columns" loading="lazy"><figcaption>The Help $$ Shortcuts panel showing canonical form, keys, actions and implementation status columns</figcaption></figure>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
 <p>The authoritative source is the one policy table behind the in-app reference and <code>--print-shortcuts</code>; this chapter is only a guide </p>
 <h2>Help Topic Mapping</h2>
@@ -49,4 +49,10 @@
 <p>What you will be able to do Find high-frequency keys by workflow, understand the <code>Cmd/Ctrl+</code> platform folding, and know that the full list lives in the in-app reference, not this chapter.</p>
 <p>Hands-on exercise Open Help $$ Shortcuts and pick three keys from this chapter that you use often but know less well; run <code>yeban-app --print-shortcuts</code> and confirm it shows the same bindings; finally, using only the keyboard, do "open project $$ split a clip $$ save".</p>
 <nav class="manual-pager"><a href="ch08-export-sharing.html">← Export and Sharing</a><span></span><a href="ch10-entry-points.html">Terminal and Automation Entry Points →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch09-shortcuts.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

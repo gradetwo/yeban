@@ -4,7 +4,7 @@
 <title>故障排查 — 夜半用户手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">夜半用户手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半用户手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>故障排查</h1>
 <p></p>
 <blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p><cite>《左传·宣公二年》</cite><p class="gloss">出错并不可怕；按线索定位、改正，工程就能继续往前。</p></blockquote>
@@ -20,7 +20,7 @@
 <li><strong>素材是否到位</strong>：内嵌样本缺失时会登记 MissingSample 并跳过该轨（保存仍成功）。检查资产池里有没有用到的音频；相对 SFZ 路径依赖工程目录，工程从文件打开时用真实目录，新建未保存时用输出目录下的占位路径——后者会让「只放在工程旁」的样本解析失败。</li>
 <li><strong>监听控制室</strong>：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：无声排查清单在帮助面板中的呈现]</figure>
+<figure class="fig-placeholder">[截图缺失：ch11-silence-checklist — 无声排查清单在帮助面板中的呈现]</figure>
 <h2>设备与驱动</h2>
 <h3>输入设备与电平</h3>
 <p>录音面板里有输入设备选择与输入测试，可以在真正录音前看电平是否进来。录音 路径与工程采样率一致（缺省 48 kHz）；换设备后，下一次录音即生效。</p>
@@ -48,4 +48,10 @@
 <p>本章学完能做什么 按症状逐项排除无声、设备与工程打不开的问题，知道 8 GB 的内存门槛与资源不足时的最小验证集，并理解 CI 判决才是最终结论。</p>
 <p>动手练习 复现一次「无声」：把某轨静音后再取消静音、旁通再恢复一个效果器，每步都试听并说出是哪一步恢复了声音；然后导出一次诊断报告包，确认它是诊断文件而不是作品音频；最后在低内存环境下跑一遍最小验证集，把无法运行的项如实记为 not\_run。</p>
 <nav class="manual-pager"><a href="ch10-entry-points.html">← 终端与自动化入口</a><span></span></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch11-troubleshooting.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

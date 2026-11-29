@@ -4,7 +4,7 @@
 <title>鼓机 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>鼓机</h1>
 <p></p>
 <blockquote class="classquote"><p>鼓无当于五声，五声弗得不和。</p><cite>《礼记·学记》</cite><p class="gloss">鼓本身不占五声里的某一音，但五声少了鼓就不和；鼓机不负责旋律，却决定整段律动是否站得住。</p></blockquote>
@@ -43,9 +43,9 @@
 <p>入口是“编辑 → 鼓机生成 (Drums)...”。对话框左列是 14 个风格，右列是五个文本格、末小节填充开关、目标轨说明和“生成”按钮。</p>
 <p>   控件 & 含义 & 范围 & 默认 \\  风格 & 出厂预置，选一 & 14 个 & 第一项 \\ 复杂度 & 密度/层级 & 0–100 & 50 \\ 强度 & 力度缩放 & 0–100 & 80 \\ 摇摆 & 奇数 16 分格推迟量（千分比） & 界面 500–700 & 预置定值 \\ 小节数 & 生成长度 & 1–16 & 4 \\ 基础种子 & 鬼音哈希的盐 & u64 & 工程种子 \\ 末小节填充 & 最后一小节换 fill & 开/关 & 开 \\  鼓机生成对话框的控件 </p>
 <p>选风格时，摇摆框会被播种成该风格的定值；复杂度、强度、小节数留空时分别按 50、80、4 播种；种子留空时用工程种子。解析失败时对话框不关，错误行写出原因，不会提交半成品。同一风格同一组参数两次生成，片段内容逐字节一致。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：“鼓机生成”对话框打开：左列风格列表，右列复杂度/强度/摇摆/小节数/种子/填充开关，底部目标轨说明与“生成”按钮。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：生成后的电子鼓轨在设备机架里显示合成鼓机、通道条、混响与可选延迟；参数是只读读数。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：生成的鼓型片段在钢琴卷帘里显示为一列 MIDI 音符，可按键位与力度继续编辑。]</figure>
+<figure class="manual-fig"><img src="figures/drum-gen-dialog.png" alt="“鼓机生成”对话框打开：左列风格列表，右列复杂度/强度/摇摆/小节数/种子/填充开关，底部目标轨说明与“生成”按钮。" loading="lazy"><figcaption>“鼓机生成”对话框打开：左列风格列表，右列复杂度/强度/摇摆/小节数/种子/填充开关，底部目标轨说明与“生成”按钮。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-track-device-rack.png" alt="生成后的电子鼓轨在设备机架里显示合成鼓机、通道条、混响与可选延迟；参数是只读读数。" loading="lazy"><figcaption>生成后的电子鼓轨在设备机架里显示合成鼓机、通道条、混响与可选延迟；参数是只读读数。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-clip-piano-roll.png" alt="生成的鼓型片段在钢琴卷帘里显示为一列 MIDI 音符，可按键位与力度继续编辑。" loading="lazy"><figcaption>生成的鼓型片段在钢琴卷帘里显示为一列 MIDI 音符，可按键位与力度继续编辑。</figcaption></figure>
 <h2>夜半没有的东西</h2>
 <ul>
 <li><strong>没有 16 格步进编辑器。</strong> 鼓机生成是“模板 + 规则变换”，不是一台让你逐格点亮的鼓机；生成后的 MIDI 片段可以在编曲区与钢琴卷帘编辑，但没有专门的鼓步进网格。</li>
@@ -63,4 +63,10 @@
 <li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a>——Yamaha 乐器指南：从原声打击乐的发声与演奏方式理解鼓组的音色分工。</li>
 </ul>
 <nav class="manual-pager"><a href="05-physical-modeling.html">← 物理建模乐器</a><span></span><a href="07-plugin-instruments.html">插件乐器 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="06-drum-machine.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

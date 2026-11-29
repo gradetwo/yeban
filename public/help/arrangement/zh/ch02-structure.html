@@ -4,7 +4,7 @@
 <title>歌曲结构：用段落管理听众的注意力 — 编曲与配器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">编曲与配器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>歌曲结构：用段落管理听众的注意力</h1>
 <p></p>
 <blockquote class="classquote"><p>合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。</p><cite>《道德经·第六十四章》</cite><p class="gloss">参天大树从嫩芽长起，高台从一筐土垒起。先有一小节，才谈得上整首歌的结构。结构不是把歌切成几块，而是决定听众在第几秒听到什么、在哪一秒想继续听下去。</p></blockquote>
@@ -57,7 +57,7 @@
 <li><strong>看总览面板。</strong>夜半的全曲总览面板用一张图看全曲的能量与结构分布；把它和纸上的能量曲线对照，段落长度或密度不对时会很明显。</li>
 <li><strong>复制片段时改配器。</strong>段落复制（Ctrl+C / Ctrl+V）只解决“音符位置”，不解决“这一段该不该一样”；复制后至少改一处配器、密度或音区。</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：编曲区小节标尺/段落标记与全曲总览面板对照：看清每段起止和能量分布]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-song-structure-overview.png" alt="编曲区小节标尺/段落标记与全曲总览面板对照：看清每段起止和能量分布" loading="lazy"><figcaption>编曲区小节标尺/段落标记与全曲总览面板对照：看清每段起止和能量分布</figcaption></figure>
 <h2>常见错误与修正</h2>
 <p></p>
 <p> 常见错误 & 修正办法 \\    常见错误 & 修正办法 \\   每段配器一样满 & 按配器预算表做相邻段差异；至少动两项：声部数、密度、音区或和声张力。 \\ 副歌只靠推总音量 & 先加声部/密度/力度；总推子只做最后统一，不负责结构对比。 \\ 桥段写成第二个主歌 & 换和弦、换律动或换音色；桥段的功能是对比，不是重复。 \\ 预副歌太长，像第二段主歌 & 压到 2—4 小节，末小节留钩子；预副歌的任务是抬期待，不是讲新故事。 \\ 前奏把副歌的配器全用完 & 前奏只建立质感与动机；把最满的和声留给副歌。 \\ 转场全靠 riser/音效 & 先用硬切、加花、和声过渡或留白；音效是补充，不是结构本身。 \\ 复制八小节循环铺满全曲 & 每个段至少改一处；用总览面板检查能量曲线是否一条直线。 \\ </p>
@@ -89,4 +89,10 @@
 </ul>
 <p> 本节 & 帮助锚点 \\  结构不是公式，是能量地图 & <code>arrangement-structure-map</code> \\ 五个段位的功能 & <code>arrangement-section-functions</code> \\ 把能量画成曲线 & <code>arrangement-energy-curve</code> \\ 配器预算 & <code>arrangement-instrumentation-budget</code> \\ 段落衔接的四种手法 & <code>arrangement-transitions</code> \\ 在夜半里落地 & <code>arrangement-structure-yeban</code> \\ 常见错误与修正 & <code>arrangement-structure-mistakes</code> \\ 练习 & <code>arrangement-structure-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch01-overview.html">← 编曲总览：先把层次搭起来</a><span></span><a href="ch03-rhythm.html">节奏组：让鼓、贝斯与伴奏咬在同一拍上 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch02-structure.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>Genre and Orchestration: Eight Real-World Ways to Write — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Arrangement and Orchestration</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Genre and Orchestration: Eight Real-World Ways to Write</h1>
 <p></p>
 <blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>"Book of Changes", "Appended Phrases II"</cite><p class="gloss">When a way is exhausted, it changes; change makes it flow; flowing, it lasts. Genres stay alive by borrowing and mutating, not by staying pure. A genre is not a label stuck onto a sound. It is a set of choices: which instruments, how the voices divide the work, and where the accents fall. Learning one set of choices is more useful than memorising ten presets.</p></blockquote>
@@ -86,4 +86,10 @@
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
 <p>Genre overview: a shared skeleton from frequency split to section energy</p>
 <nav class="manual-pager"><a href="ch10-walkthrough.html">← Walkthrough: Play the Whole Book Through Two Short Songs</a><span></span><a href="ch12-pop.html">Pop: Turning Feeling into a Hook →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch11-genres.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

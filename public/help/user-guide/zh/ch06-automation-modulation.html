@@ -4,7 +4,7 @@
 <title>自动化与调制 — 夜半用户手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">夜半用户手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半用户手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>自动化与调制</h1>
 <p></p>
 <blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>《周易·系辞下》</cite><p class="gloss">自动化让参数随时间变化；懂得变通，声音才不会僵住。</p></blockquote>
@@ -12,7 +12,7 @@
 <h2>自动化曲线与写入模式</h2>
 <h3>显示泳道</h3>
 <p>在编曲区按 A，或用「视图」里的自动化开关（Cmd/Ctrl+Shift+A）显示自动化泳道。 每条非主总线的轨可以有自己的泳道，按目标参数排列；泳道里是一条折线，顶点 按时间顺序连接，横轴与编曲区的时间对齐，因此可以直接对照片段位置来读曲线。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：编曲区展开的自动化泳道，显示一条带顶点的参数曲线]</figure>
+<figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="编曲区展开的自动化泳道，显示一条带顶点的参数曲线" loading="lazy"><figcaption>编曲区展开的自动化泳道，显示一条带顶点的参数曲线</figcaption></figure>
 <h3>画曲线与改顶点</h3>
 <p>泳道里的折线由若干顶点组成。添加顶点即在某个时间点给参数定一个值，两个 顶点之间按折线插值。拖动顶点可以改变它的时间或数值；删除顶点则让曲线在 相邻两点之间重新连起来。曲线随工程保存，播放时按这条曲线驱动参数，导出时 同样生效。</p>
 <h3>四种写入模式</h3>
@@ -35,4 +35,10 @@
 <p>本章学完能做什么 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 目前只有 DSP 核心实现、尚未接入合成器。</p>
 <p>动手练习 在一条轨上展开自动化泳道，选音量参数，用 Touch 模式边播放边推一下音量再松手，确认只写入触碰那一段；改回 Off，手动拖动一个顶点并试听差异；最后找一找界面上有没有 LFO 颤音控件，确认它当前尚未提供。</p>
 <nav class="manual-pager"><a href="ch05-recording-audio.html">← 录音与音频编辑</a><span></span><a href="ch07-mixer-overview.html">混音台概览 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch06-automation-modulation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

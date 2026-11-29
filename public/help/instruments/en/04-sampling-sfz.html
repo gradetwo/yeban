@@ -4,7 +4,7 @@
 <title>Sampling and SFZ — Instruments and Synthesizers — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Instruments and Synthesizers</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments and Synthesizers</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Sampling and SFZ</h1>
 <p></p>
 <blockquote class="classquote"><p>荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。</p><cite>《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)</cite><p class="gloss">Translation: The trap exists for the fish; once you have the fish, you can forget the trap. Note: SFZ files and samples are the trap; the musical intent is the fish. Do not let file management eclipse the sound.</p></blockquote>
@@ -32,11 +32,11 @@
 <p>   Situation & Yeban's behavior \\  Mono/stereo WAV, FLAC, OGG, etc. & Decodes normally; stereo keeps left and right \\ Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\ Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\ More than two channels & Explicitly rejects that sample \\ <code>sample=*silence</code> & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\ <code>\#include</code> missing or unmatched & Loading continues; each issue goes into include\_issues \\  How sample reads succeed and fail </p>
 <p>The fallback sine is a diagnostic signal, not a substitute timbre. A clean 440 Hz sine means the sample was not read; inspect the missing list and fix the path or file instead of reaching for EQ.</p>
 <p>Each track's SFZ voice pool holds 16 voices. Beyond that, the existing steal policy replaces older voices and accumulates a steal count. That ceiling is enough for ordinary arrangements, but large ensembles or long release overlaps should expect stealing rather than infinite polyphony.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI.]</figure>
+<figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI." loading="lazy"><figcaption>The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI.</figcaption></figure>
 <h2>Sample-library management</h2>
 <p>Yeban manages a single sample-library root outside the project directory. When no library is installed, the device-rack sample-library button reads "Download sample library (about 9.4 GiB)"; once installed, the same button becomes "Verify sample library". Downloads happen only when the user clicks, never silently in the background.</p>
 <p>A pack is verified by SHA-256 and size before installation; a failed check writes nothing and leaves no half-installed directory. Deleting a library lists the tracks still bound to it and warns that they will lose their source; deletion is explicit, not "cache cleanup". Paths inside the library are stored relative to the library root as <code>assets/samples/...</code>, so they survive a machine change as long as the root is in the same place. Absolute paths outside the library are not migrated and may break elsewhere.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The load receipt is expanded, showing the region count, sample source, and the probe's frame count and energy; on failure, a missing or include list is visible.]</figure>
+<figure class="fig-placeholder">[截图缺失：sfz-load-report — The load receipt is expanded, showing the region count, sample source, and the probe's frame count and energy; on failure, a missing or include list is visible.]</figure>
 <h2>Troubleshooting</h2>
 <ol>
 <li><strong>No sound at all</strong>: first confirm the track is actually bound to an SFZ (not merely that the top "Load SFZ" was clicked), then check region coverage, then whether samples are missing.</li>
@@ -54,4 +54,10 @@
 <li><a href="https://www.soundonsound.com/techniques/sampling">https://www.soundonsound.com/techniques/sampling</a> — Sound On Sound sampling: fill in sample rate, loop points, velocity layers, and multi-mic sampling practice.</li>
 </ul>
 <nav class="manual-pager"><a href="03-factory-voices.html">← Built-in Factory Voices</a><span></span><a href="05-physical-modeling.html">Physical-Modeling Instruments →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="04-sampling-sfz.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

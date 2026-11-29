@@ -4,7 +4,7 @@
 <title>自动化混音 — 混音手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">混音手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>自动化混音</h1>
 <p></p>
 <blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》</cite><p class="gloss">简注：走到尽头就要变，变了才通，通了才久；自动化是在时间轴上随段落改变推子与参数，而不是一个静态开关。</p></blockquote>
@@ -18,10 +18,10 @@
 <h2>泳道怎么显示</h2>
 <p>编排视图里，每条轨可以有多条自动化泳道；同一条轨的多条泳道按目标类型的固定顺序等分车道行的高度。一个目标一条带，带与带之间不会重叠。默认是展开的；<code>Cmd/ Ctrl+Shift+A</code> 或“视图 → 显示 / 隐藏自动化泳道”切换显示。菜单文案写“(A)”，实际绑定是带 <code>Shift</code> 的组合，单按 <code>A</code> 不会切换。</p>
 <p>   界面元素 & 事实 \\  泳道标签 & 音量显示“音量”，声相显示“声相”，发送显示“发送 <路由边 ID>”，设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\ 读/写角标 & 读关闭时显示“读关”；写模式非 <code>Off</code> 时显示“$$ 写入/触碰/锁存”；两者可同时出现 \\ 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\ 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\ 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\  自动化泳道的显示口径 </p>
-<figure class="fig-placeholder">[截图见 PDF 版：编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标]</figure>
+<figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标" loading="lazy"><figcaption>编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标</figcaption></figure>
 <p>点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道，也不能拖动点、删点或改曲线形状。</p>
 <p>   操作 & 入口 & 边界 \\  显示/隐藏 & <code>Cmd/ Ctrl+Shift+A</code>；视图菜单 & 默认展开；没有“只显示选中轨”的过滤 \\ 增/改点 & 在泳道带内点击 & 只能改已存在泳道；8 像素内算同一点；新点为线性 \\ 删点 & 无界面入口 & 走 MCP 的 <code>removeAutomationPoint</code> \\ 改曲线 & 无界面入口 & 走 MCP 写点的 <code>curve</code>，或工程 JSON \\ 新建泳道 & 无界面入口 & 先写第一个点（MCP <code>yeban\_edit\_automation</code>）或改工程 JSON \\ 读/写开关 & 无界面入口 & 角标只显示；改属性走 MCP 的 <code>set Automation Lane</code> \\  自动化点的界面编辑入口 </p>
-<figure class="fig-placeholder">[截图见 PDF 版：在泳道带内点击后新增的自动化点，曲线与读/写角标同时可见]</figure>
+<figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="在泳道带内点击后新增的自动化点，曲线与读/写角标同时可见" loading="lazy"><figcaption>在泳道带内点击后新增的自动化点，曲线与读/写角标同时可见</figcaption></figure>
 <h2>点、曲线与求值</h2>
 <p>夜半用 960 PPQ 的整数 tick，不用采样数或浮点秒。常用换算：</p>
 <p>   时值 & tick & 4/4 下的位置 \\  四分音符（1 拍） & 960 & 1 小节 = 4 拍 = 3{,}840 tick \\ 十六分音符 & 240 & 1 小节 = 16 个十六分 \\ 1 小节 & 3{,}840 & 8 小节 = 30{,}720 tick \\  自动化点的 tick 换算 </p>
@@ -66,7 +66,7 @@
 <p><code>DeviceParam</code> 寻址“第几个设备槽的第几个参数”。值是参数的原生单位，模型不声明通用值域；纵轴要么用泳道显式 <code>domain</code>，要么按曲线最值自适应。界面只有 EQ 低架增益有可拖动的参数自动化入口；其他设备参数只能走 MCP 写点。</p>
 <p>示例：EQ 低架增益（参数域 $-18$–$+18$ dB，缺省 0 dB）在主歌略减、副歌略增：</p>
 <p>   tick & 小节 & 值 & 意图 \\  0 & 1 & $-2$ dB & 主歌略薄 \\ 15{,}360 & 5 & $-2$ dB & 副歌前仍保持 \\ 17{,}280 & 5.5 & $+3$ dB & 副歌抬低架 \\ 23{,}040 & 7 & $+3$ dB & 保持 \\ 30{,}720 & 9（尾） & $-2$ dB & 回主歌值 \\  EQ 低架增益自动化示例；参数原生单位 dB </p>
-<figure class="fig-placeholder">[截图见 PDF 版：设备机架里的 EQ 低架增益与对应的设备参数泳道，二者共用同一个槽位下标]</figure>
+<figure class="manual-fig"><img src="figures/automation-device-param.png" alt="设备机架里的 EQ 低架增益与对应的设备参数泳道，二者共用同一个槽位下标" loading="lazy"><figcaption>设备机架里的 EQ 低架增益与对应的设备参数泳道，二者共用同一个槽位下标</figcaption></figure>
 <p>设备参数泳道存的是槽位下标，不是设备身份。若在目标设备前面插入或删除一台设备，同一个槽位会指向另一台设备的同下标参数；夜半没有按 <code>device\_id</code> 的稳定寻址。改设备链后必须重新核对泳道落点。</p>
 <h2>按段落设计曲线</h2>
 <p>把“段落”翻译成 tick 区间，再决定每个区间用哪条目标，不要把所有变化都堆在音量上：</p>
@@ -85,6 +85,11 @@
 <p>这意味着“在监听里拧 EQ 低架并录了一个点”并不等于“监听里听到了 EQ 变化”：EQ 低架属于 <code>DeviceParam</code>，实时侧没有该参数的槽位，点会写进工程，但监听不执行，导出才执行。混音时不要用监听判断这条曲线的效果，至少导出一次核对。</p>
 <h2>尚未提供与边界</h2>
 <p>   需求 & 夜半现状 \\  在界面上新建/删除泳道 & 只能先写点或改工程；没有“添加自动化目标”的菜单 \\ 拖点、框选多点、批量删除 & 没有；点击只能增/改单点 \\ 改点曲线形状 & 没有；点击保留原曲线，新点固定线性 \\ 读/写开关与模式选择器 & 没有；角标只读，改属性走 MCP \\ <code>Write</code>/<code>Touch</code>/<code>Latch</code> 分流 & 没有；三种非 <code>Off</code> 模式都只走松手写一点 \\ 连续录制一条推子曲线 & 没有；一次松手只写一个点 \\ 发送增益推子录制 & 没有；只改路由边静态增益 \\ 宏/MIDI CC 录制 & 没有 \\ 段落级自动化容器 & 没有；曲线按整条轨的 tick 轴，段落移动不带曲线 \\ 主总线泳道可视化 & 编排视图不画主总线泳道 \\ 设备参数的稳定身份寻址 & 没有；泳道存槽位下标，设备链变动可能漂移 \\ 自动化点稀疏化/简化 & 没有；点写多少就存多少 \\  自动化混音的当前边界 </p>
+<h2>名曲拆解与混音师实战 Tip</h2>
+<p><strong>参考名曲：Adele《Rolling in the Deep》</strong>。整首歌的戏剧张力很大一部分来自段落推进中的音量与空间自动化：主歌收住伴奏给叙述留空间，进入副歌前微抬推子与和声，让每一次爆发都像浪潮一样自然。</p>
+<aside class="note">
+<p><strong>Andrew Scheps 实战思路</strong>（出处：<em>Sound On Sound</em> 与 <em>Mix With The Masters</em> 公开访谈）：不要用过重压缩把人声或乐器的起伏全部压平；先让压缩只负责稳住尖峰，再用音量自动化手写每一句与每一段的呼吸和情绪高点。\\ <strong>夜半落地</strong>：打开主唱与总伴奏的音量自动化泳道，在副歌入口给主唱微抬 0.5--1.5 dB，或在关键尾音轻抬发送自动化增加空间拖尾。</p>
+</aside>
 <h2>练习</h2>
 <aside class="note">
 <ol>
@@ -101,4 +106,10 @@
 <li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a>——夜半仓库：按源码核对自动化目标、泳道与读/写标志的真实实现边界。</li>
 </ul>
 <nav class="manual-pager"><a href="07-stereo-image.html">← 声像与立体声</a><span></span><a href="09-bus-mastering.html">总线与母带入门 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="08-automation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

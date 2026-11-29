@@ -4,7 +4,7 @@
 <title>轨道与片段 — 夜半用户手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">夜半用户手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半用户手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>轨道与片段</h1>
 <p></p>
 <blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>《周易·系辞上》</cite><p class="gloss">轨道与片段按类归位，分组清楚了，编辑才有章法。</p></blockquote>
@@ -20,7 +20,7 @@
 <p>「删除当前选中轨道」从菜单移除选中的轨。</p>
 <h3>轨道头</h3>
 <p>每条轨左边是轨道头：名称、静音 / 独奏开关、音量，以及最前面的「轨道菜单」 按钮（汇集本轨的操作）。静音让该轨不出声，独奏则只听这一轨；两者都可以在 混音控制台里同样操作（见第 7 章）。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量]</figure>
+<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量" loading="lazy"><figcaption>轨道头特写，标出轨道菜单按钮、名称、静音/独奏与音量</figcaption></figure>
 <h2>片段的创建、移动、复制与分割</h2>
 <h3>创建片段</h3>
 <p>在一条轨上建立片段后，它出现在时间轴上。片段的内容取决于轨道类型：MIDI 轨上 是音符（到钢琴卷帘里写，见第 4 章）；音频轨上是音频素材。空 MIDI 片段的长度 由工程拍号算出（默认 4 小节），拍号非法时应用会报出「拍号非法，无法计算片段 长度」，不会悄悄造一个长度。</p>
@@ -36,10 +36,10 @@
 <h2>拉伸、合并与多选编辑</h2>
 <p>把片段边缘拉长或缩短只改变它的时间范围，不改变内部音符的音高与相对时序（音频 片段则改变播放区间）。需要把相邻片段接成一段连续内容时，先对齐边界再合并； 合并后原来的两个片段变成一个，撤销可以还原。</p>
 <p>多选时（按住选择多个片段），复制、剪切、删除等编辑作用于整组；如果一组片段 只被部分选中，操作范围以选区为准，不会波及未选中的片段。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：编曲区里多选三个片段并整体拖动的预览态]</figure>
+<figure class="fig-placeholder">[截图缺失：ch03-multi-select — 编曲区里多选三个片段并整体拖动的预览态]</figure>
 <h2>片段参数与 Clip 激发矩阵</h2>
 <p>选中片段后，检查器与片段参数区显示它的身份（名称、所属轨道）与可编辑参数。 按 Tab 打开 <strong>Clip 激发矩阵</strong>（Session 视图），界面变成按格子排列的片段： 点一个格子就触发对应片段，适合现场激发与即兴编排。F5 同样切到 Session 视图， F6 回到 Arrangement（线性编曲）视图。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：Clip 激发矩阵，格子按轨排列，其中一格正在触发]</figure>
+<figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="Clip 激发矩阵，格子按轨排列，其中一格正在触发" loading="lazy"><figcaption>Clip 激发矩阵，格子按轨排列，其中一格正在触发</figcaption></figure>
 <h2>跨轨拖动与换轨</h2>
 <p>当前版本的片段拖动只改变同一轨内的横向位置；把片段从一个轨拖到另一个轨的 「换轨」能力仍在演进中（在途单 T-FIX-209）。因此不要把「拖到别的轨上」当作 已提供的功能：需要放到另一轨时，用复制 / 粘贴到目标轨再删除原片段的稳妥做法， 直到该能力正式提供。夜半不会把未实现的操作伪装成成功。</p>
 <h2>帮助主题映射</h2>
@@ -47,4 +47,10 @@
 <p>本章学完能做什么 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并知道哪些跨轨操作当前不可用。</p>
 <p>动手练习 新建一条 MIDI 合成器轨和一条音频轨；建一个 4 小节的 MIDI 片段，复制成两小节循环，用 Cmd/Ctrl+T 在播放头切一刀；按 Tab 进 Session 视图点格子触发；最后按 F6 回到编曲视图核对片段还在。</p>
 <nav class="manual-pager"><a href="ch02-projects.html">← 工程</a><span></span><a href="ch04-piano-roll.html">钢琴卷帘 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch03-tracks-clips.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>Automation and Modulation — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Yeban User Guide</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Automation and Modulation</h1>
 <p></p>
 <blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</cite><p class="gloss">Translation: “When a path is exhausted, it changes; through change, it flows; through flow, it endures.” Automation lets parameters change over time; with change, the sound stays alive.</p></blockquote>
@@ -12,7 +12,7 @@
 <h2>Automation Curves and Write Modes</h2>
 <h3>Show the lanes</h3>
 <p>Press A in the arrangement area, or use the View automation switch (Cmd/Ctrl+Shift+A) to show automation lanes. Each non-master track can have its own lanes, arranged by target parameter. A lane holds a polyline whose vertices are connected in time order; its horizontal axis aligns with the arrangement timeline, so you can read the curve directly against clip positions.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：Automation lanes expanded in the arrangement area, showing a parameter curve with vertices]</figure>
+<figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="Automation lanes expanded in the arrangement area, showing a parameter curve with vertices" loading="lazy"><figcaption>Automation lanes expanded in the arrangement area, showing a parameter curve with vertices</figcaption></figure>
 <h3>Draw and edit the curve</h3>
 <p>A lane's polyline is made of vertices. Adding one gives the parameter a value at a point in time; neighbouring vertices are interpolated. Drag a vertex to change its time or value; delete one and the curve re-connects across the gap. Curves are saved with the project, drive parameters during playback and take effect on export too.</p>
 <h3>The four write modes</h3>
@@ -35,4 +35,10 @@
 <p>What you will be able to do Show and edit automation curves, explain Off/Write/Touch/Latch, and know that the LFO exists in the DSP core but is not yet wired into the synthesizer.</p>
 <p>Hands-on exercise Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally look for an LFO vibrato control and confirm it is not currently provided.</p>
 <nav class="manual-pager"><a href="ch05-recording-audio.html">← Recording and Audio Editing</a><span></span><a href="ch07-mixer-overview.html">Mixer Overview →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch06-automation-modulation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

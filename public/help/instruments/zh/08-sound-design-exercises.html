@@ -4,7 +4,7 @@
 <title>声音设计练习 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>声音设计练习</h1>
 <p></p>
 <blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>《荀子·劝学》</cite><p class="gloss">声音设计靠一次次小练习积累；每次只改一个参数、听一次结果，比堆满效果器更快建立判断。</p></blockquote>
@@ -31,7 +31,7 @@
 </ol>
 <p>边界：固定起振只有 5 ms，做不出慢渐入；要“慢慢进来”，只能在编排里让音符晚点开始，或后续用音量自动化。vocal 是合成波表，不是采样合唱，没有歌词、元音或 formant 控件。</p>
 <p>情绪检查：闭眼听十秒，问自己“这个房间是空的，还是有人在隔壁？”如果答案是“空的”，先把 <code>osc2\_level</code> 降一点，不要把音量推大。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：铺底练习的九参数配方]</figure>
+<figure class="manual-fig"><img src="figures/synth-pad-recipe.png" alt="铺底练习的九参数配方" loading="lazy"><figcaption>铺底练习的九参数配方</figcaption></figure>
 </aside>
 <h2>练习 2：雨夜电话里的独白（主音）</h2>
 <p>目标：为“雨夜电话里的一句独白”做一个能切穿铺底的单音主奏，带一点玻璃边缘，但不变成 Bell。这个场景要“近”，不要“亮到刺耳”。起点：另一条 MIDI 合成器轨，默认合成器。</p>
@@ -46,7 +46,7 @@
 </ol>
 <p>边界：没有滑音/portamento，也没有可调 ADSR；连奏不会自动滑到下一个音。要滑音只能在 MIDI 里写音高曲线（后续章节），不是这台合成器的旋钮。</p>
 <p>情绪检查：把主音与铺底同时播放，闭眼听十秒；如果先听见“亮”，再听见“人”，就把 <code>cutoff\_hz</code> 降 200–400 Hz，别用推子把独白变成广播。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：主音练习的九参数配方]</figure>
+<figure class="manual-fig"><img src="figures/synth-lead-recipe.png" alt="主音练习的九参数配方" loading="lazy"><figcaption>主音练习的九参数配方</figcaption></figure>
 <h2>练习 3：地下室停下鼓机之后（贝斯）</h2>
 <p>目标：为“地下室鼓机刚停下、空气还在震”做一个低频结实、能在小音箱上仍听得见的贝斯，不用副振荡器。这个场景要“沉”，不要“轰”。起点：第三条 MIDI 合成器轨，默认合成器。</p>
 <p>   参数 & 值 & 说明 \\  <code>osc1\_wave</code> & 0（hollow） & 低频主体 \\ <code>osc1\_level</code> & 0.95 & 接近满 \\ <code>osc1\_detune\_cents</code> & $0$ & 低频不要乱错开 \\ <code>osc2\_wave</code> & 1（organ） & 补低中频的实体 \\ <code>osc2\_level</code> & 0.30 & 少量，不要盖过基音 \\ <code>osc2\_detune\_cents</code> & $-5$ & 轻微厚度 \\ <code>cutoff\_hz</code> & 360 & 去掉高次谐波 \\ <code>resonance</code> & 0.40 & 强调基音附近 \\ <code>drive</code> & 0.28 & 加饱和，不是失真踏板 \\  贝斯练习的参数配方 </p>
@@ -60,7 +60,7 @@
 </ol>
 <p>边界：没有副振荡器、八度开关、滑音或独立包络；低频来自 360 Hz 低通与两条支路的电平。要更复杂的贝斯，靠 MIDI 编排与后续效果，不要指望这一个配方覆盖全部。</p>
 <p>情绪检查：关掉主音与铺底，只留贝斯十秒；如果它像“机器在脚底”，先降 <code>drive</code>，再考虑降 <code>osc2\_level</code>。这个场景要的是“空气还在震”，不是“墙在震”。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：贝斯练习的九参数配方]</figure>
+<figure class="manual-fig"><img src="figures/synth-bass-recipe.png" alt="贝斯练习的九参数配方" loading="lazy"><figcaption>贝斯练习的九参数配方</figcaption></figure>
 <h2>三轨合听与检查</h2>
 <p>把三个场景放在同一个八小节里：铺底弹长和弦，主音弹两小节一句，贝斯弹根音。先问“这三个场景会不会互相抢戏”，再按下面的顺序检查：</p>
 <p>   现象 & 先动哪里 \\  主音被铺底埋 & 先降铺底推子；再考虑降铺底 <code>osc2\_level</code> 或 <code>cutoff\_hz</code> \\ 低频糊 & 降贝斯 <code>osc2\_level</code> 或 <code>drive</code>；不要把贝斯 cutoff 拉高到 800 \\ 铺底像两条笛子 & 收窄两条失谐，或降副支路电平；不要加第三条支路（没有） \\ 主音太刺 & 降 <code>cutoff\_hz</code> 或 <code>drive</code>；不要找不存在的 EQ \\ 和弦吞音 & 检查同时发声是否超过 16 个声部；减和弦音数 \\  三轨合听的排查顺序 </p>
@@ -73,4 +73,10 @@
 <li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：补足包络、滤波与动态处理在真实制作里的听感判断。</li>
 </ul>
 <nav class="manual-pager"><a href="07-plugin-instruments.html">← 插件乐器</a><span></span><a href="09-iconic-instruments.html">传奇乐器听感图鉴 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="08-sound-design-exercises.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

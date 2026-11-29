@@ -4,7 +4,7 @@
 <title>声像与立体声 — 混音手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">混音手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>声像与立体声</h1>
 <p></p>
 <blockquote class="classquote"><p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。</p><cite>《老子·第二章》</cite><p class="gloss">简注：有与无、长与短、高与下都互相定义；声像也是关系，左声道的意思要靠右声道来成立。</p></blockquote>
@@ -14,7 +14,7 @@
 <p>   层 & 参数/入口 & 作用范围与边界 \\  轨道 & <code>TrackV3.pan</code>，混音台每轨的声相格 & $-1$–$+1$；所有轨、总线与主总线各有一份；可写 <code>TrackPan</code> 自动化 \\ 通道条 & <code>strip\_width</code>、<code>mono\_below\_hz</code>、<code>ms\_mid\_*</code> & 只在这条轨挂了通道条器件时存在；不是推子旁的宽度旋钮 \\ SFZ 区域 & 区域里的 <code>pan</code>、<code>width</code>、<code>position</code> & 只对采样器区域生效；只写在 SFZ 文件里，界面不提供编辑 \\  夜半的三层声像参数 </p>
 <p>轨道声相是“把整条轨往左或往右推”；通道条宽度是“把这条轨的左右分量拉开或合拢”；SFZ 区域声像是“这件采样里的某一片区域本来摆在哪儿”。三者可以叠加，但不要指望其中一个去完成另一个的活。</p>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。]</figure>
+<figure class="manual-fig"><img src="figures/mixer-pan-strip.png" alt="混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。" loading="lazy"><figcaption>混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。</figcaption></figure>
 <h2>轨道声相与四种衰减律</h2>
 <p>轨道声相的有效域是 $-1$–$+1$，$-1$ 全左、$0$ 居中、$+1$ 全右。界面把千分位整数换成 <code>C</code>、<code>L50</code>、<code>R50</code> 这样的读数：居中显示 <code>C</code>，负值是 <code>L</code> 加整数百分比，正值是 <code>R</code> 加整数百分比。混音台推子旁的声相格、检查器与编排轨共用同一个值。</p>
 <p>声相不是简单地把左声道乘一个数、右声道乘另一个数；它按工程级 <code>audio\_config.pan\_law</code> 选一条衰减律。夜半有四种：</p>
@@ -35,7 +35,7 @@
 <p><code>mid = 0.5(L+R)</code>； <code>side = 0.5(L-R) * strip\_width</code>； <code>(L,R) = (mid+side, mid-side)</code>。</p>
 <p>$1.0$ 时整级逐位跳过——不做 M/S 往返，因为 $f32$ 的 $(m+s)+(m-s)$ 不保证逐位等于 $2m$。$0.0$ 时 side 被乘成 0，两个声道都只剩 mid，整条轨变成单声道；$2.0$ 时 side 加倍，左右差异被夸大，听感更宽，但中心与低频的相位关系不变。宽度不改变 mid，所以人声/底鼓的中心不会跟着左右跑。</p>
 <p>宽度级在通道条里的位置是：输入增益 → 低切 → EQ → 动态 EQ → 滤波器 → 压缩器 → <strong>宽度</strong> → M/S 中频 → mono-maker → 输出增益。它只在这条轨挂了通道条时存在；没有通道条，就没有 <code>strip\_width</code>。界面没有宽度旋钮，设备卡只显示已识别参数与曲线；要改宽度，走 MCP 的 <code>setParam</code>，把 <code>lane</code> 设成 <code>DeviceParam</code>，按名写 <code>strip\_width</code>，或者直接改工程里的设备参数。当前版本<strong>尚未提供</strong>轨道级宽度旋钮、以“宽度”命名的独立自动化泳道与宽度计量表；要自动化宽度，走 <code>DeviceParam</code> 泳道。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：F9 设备机架选中带通道条的轨；设备卡显示已识别参数摘要与曲线，没有宽度旋钮。]</figure>
+<figure class="manual-fig"><img src="figures/device-rack-strip-width.png" alt="F9 设备机架选中带通道条的轨；设备卡显示已识别参数摘要与曲线，没有宽度旋钮。" loading="lazy"><figcaption>F9 设备机架选中带通道条的轨；设备卡显示已识别参数摘要与曲线，没有宽度旋钮。</figcaption></figure>
 <h2>低频收窄：mono-maker</h2>
 <p><code>mono\_below\_hz</code> 是通道条里专门收低频 side 的一级，范围 $0$–$1000$ Hz，默认 $0$（旁通）。它的语义是：</p>
 <p><code>mid</code> 不动； <code>side</code> 过一只二阶 Butterworth 高通； 再合成回左右。</p>
@@ -51,7 +51,7 @@
 <p>夜半能读单声道与双声道样本文件，但界面没有 SFZ 区域声像编辑器；这些值只写在 SFZ 文件里。当前版本<strong>尚未提供</strong>图形化的区域 <code>pan</code>/<code>width</code>/<code>position</code> 编辑。</p>
 <h2>单声道兼容检查</h2>
 <p>单声道兼容不是一条插件，而是控制室监听段的一组开关。按 F4 打开监听控制室与响度计，面板右侧有 <code>DIM</code>、<code>MONO</code>、<code>SIDE</code> 三个按钮；下坞主控条上也有一个 <code>MONO</code>，它和控制室是同一个布尔，不是两份状态。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。]</figure>
+<figure class="manual-fig"><img src="figures/control-room-mono-side.png" alt="F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。" loading="lazy"><figcaption>F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。</figcaption></figure>
 <p>   开关 & 处理 & 用途 & 边界 \\  <code>MONO</code> & 两声道都写 $(L+R)/2$ & 检查左右相加是否互消、低频是否变薄 & 只改监听，不改导出 \\ <code>SIDE</code> & 两声道都写 $L-R$ & 只听差信号，检查混响/宽声源的侧面 & 只改监听，不改导出 \\ <code>DIM</code> & 两声道各乘 $0.1$（$-20$ dB） & 临时降监听电平 & 只改监听，不改导出 \\  控制室监听开关 </p>
 <p>三个开关的顺序是契约：<strong>先 SIDE、后 MONO、最后 DIM</strong>。所以 <code>SIDE</code> 与 <code>MONO</code> 同时开，听到的仍是差分信号，不是静音；如果先 MONO 再 SIDE，$(L+R)/2$ 的左右相减会得 0，那是错的，夜半没有这样做。三个都关时整段跳过，一个样本都不碰。</p>
 <p>检查步骤：</p>
@@ -64,6 +64,11 @@
 <p>夜半当前<strong>尚未提供</strong>自动单声道兼容扫描、左右相关性表、相位互消告警与“单声道折叠前后差分”计量。<code>MONO</code> 是手动监听开关，不是分析器；它不会告诉你“这条轨在单声道里少了 3 dB”，只能靠耳朵判断。导出文件也不经过这三个开关，所以不要在 <code>MONO</code> 打开时判断导出电平。</p>
 <h2>常见误区</h2>
 <p>   误区 & 实际口径 \\  “声相就是宽度” & 声相移动整条轨；宽度只缩放 side，mid 不动 \\ “推到中间就是 0 dB” & 中心恒等是 $0$ dB，离开中心立刻落到曲线，默认律有 $3.01$ dB 台阶 \\ “宽度 0 和 mono-maker 120 Hz 一样” & 宽度 0 是全频段单声道；mono-maker 只按二阶斜率压低频 side \\ “SFZ 里写了 width 就一定听得到” & 只对立体声样本生效；单声道样本不施加 \\ “MONO 打开后导出也是单声道” & 监听开关不进导出；导出走旁通 \\ “通道条宽度可以像推子一样拖” & 当前没有宽度旋钮；只能走设备参数/MCP 或工程文件 \\  声像与立体声的常见误区 </p>
+<h2>名曲拆解与混音师实战 Tip</h2>
+<p><strong>参考名曲：Michael Jackson《Thriller》</strong>。底鼓、贝斯与主唱牢牢钉在正中，而合成器铺底、吉他切分与和声分布在左右两侧，正因为中轴稳固，两侧的宽广对比才显得格外震撼。</p>
+<aside class="note">
+<p><strong>Bruce Swedien 实战思路</strong>（出处：<em>Make Mine Music</em> 与 <em>Sound On Sound</em> 访谈）：并不是把所有轨道都拉到最宽才叫“宽”；只有当关键中轴（主唱、底鼓、贝斯）保持紧凑居中时，极左极右的少数对比元素才会真正撑开立体声场。\\ <strong>夜半落地</strong>：低频轨开启 mono-maker 守住中轴，主唱保持 0 声像，只把双轨吉他、合成器或和声放到左右两侧，最后切单声道复核。</p>
+</aside>
 <h2>练习</h2>
 <aside class="note">
 <ol>
@@ -80,4 +85,10 @@
 <li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：对照真实混音的声像布置，理解宽度不是越大越好。</li>
 </ul>
 <nav class="manual-pager"><a href="06-modulation-coloration.html">← 调制与染色效果</a><span></span><a href="08-automation.html">自动化混音 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="07-stereo-image.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

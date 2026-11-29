@@ -4,7 +4,7 @@
 <title>Plugin Instruments — Instruments and Synthesizers — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Instruments and Synthesizers</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments and Synthesizers</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Plugin Instruments</h1>
 <p></p>
 <blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"</cite><p class="gloss">Translation: Stones from another hill can polish jade. Note: third-party plugin instruments bring outside sound sources in — but first understand the boundaries of scanning, loading, and offline rendering.</p></blockquote>
@@ -32,9 +32,9 @@
 <p>Offline export and full-song preview do execute the plugin: the first non-bypassed, bound external instrument on the track wins over the engine synth and sampler binding; a second bound device and unbound devices do not silently take over — they go into the render receipt as "second bound device, first wins" or "unbound plugin". A bound device that fails to load makes rendering fail loudly, without falling back to a built-in source.</p>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
 <h2>Using the panel</h2>
-<figure class="fig-placeholder">[截图见 PDF 版：The "Plugins and ARA" panel is open; the left VST3 list shows class, vendor, instrument/effect, usable/failed state, and path.]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The panel has a usable instrument row selected; the bottom shows "Target track: <name>", the load button is enabled, and the result line shows the "registration only" note.]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The current track's device card in the device rack shows the plugin instrument name and latency readout; there is no plugin parameter panel.]</figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="The "Plugins and ARA" panel is open; the left VST3 list shows class, vendor, instrument/effect, usable/failed state, and path." loading="lazy"><figcaption>The "Plugins and ARA" panel is open; the left VST3 list shows class, vendor, instrument/effect, usable/failed state, and path.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="The panel has a usable instrument row selected; the bottom shows "Target track: <name>", the load button is enabled, and the result line shows the "registration only" note." loading="lazy"><figcaption>The panel has a usable instrument row selected; the bottom shows "Target track: <name>", the load button is enabled, and the result line shows the "registration only" note.</figcaption></figure>
+<figure class="fig-placeholder">[截图缺失：device-rack-plugin-instrument — The current track's device card in the device rack shows the plugin instrument name and latency readout; there is no plugin parameter panel.]</figure>
 <h2>ARA is not a plugin instrument</h2>
 <p>The panel's right side is ARA sessions: bind a plugin path + wav, query a session, render output. It handles in-track audio analysis/rendering, not "mount a plugin as an instrument on a MIDI track". ARA sessions are capped at 64; this chapter does not cover ARA binding/rendering steps, only notes that it shares the panel but is not the same chain.</p>
 <h2>Boundaries and risks</h2>
@@ -56,4 +56,10 @@
 <li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: understand plugin formats, scanning, and project compatibility from the host side of VST3.</li>
 </ul>
 <nav class="manual-pager"><a href="06-drum-machine.html">← Drum Machine</a><span></span><a href="08-sound-design-exercises.html">Sound-Design Exercises →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="07-plugin-instruments.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>和声层：让和弦听得见，又不挡住旋律 — 编曲与配器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">编曲与配器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>和声层：让和弦听得见，又不挡住旋律</h1>
 <p></p>
 <blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>《周易·系辞上》</cite><p class="gloss">按类相聚、按群区分。和声就是把众多的音按功能分成主、属、下属几个“群”。和声层不是把和弦按得越满越好；它的工作是让听众听见和声走向，同时把中间让给旋律。</p></blockquote>
@@ -70,7 +70,7 @@
 <li><strong>Solo/Mute 检查频段。</strong>Solo 铺底听它是否盖住主旋律；Mute 铺底听和声是否还能被贝斯/伴奏说清。</li>
 <li><strong>混音台看中频。</strong>按 X / F8 打开混音台，观察铺底与主唱/主奏的电平；编曲阶段先靠音区和排列避让，不要用 EQ 硬切。</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：和弦轨、钢琴卷帘里的铺底/琶音排列与混音台中频电平：看清顶音走向和谁在让位]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-harmony-layer-voicing.png" alt="和弦轨、钢琴卷帘里的铺底/琶音排列与混音台中频电平：看清顶音走向和谁在让位" loading="lazy"><figcaption>和弦轨、钢琴卷帘里的铺底/琶音排列与混音台中频电平：看清顶音走向和谁在让位</figcaption></figure>
 <h2>常见错误与修正</h2>
 <p></p>
 <p> 常见错误 & 修正办法 \\    常见错误 & 修正办法 \\   每个和弦都把七个音写满 & 先写根、三、七（或五）；色彩音按需加，不要把所有音都堆上。 \\ 铺底低频压到贝斯 & 把铺底最低音抬到贝斯根音之上；根音交给贝斯。 \\ 铺底顶音盖过主旋律 & 把顶音降到主旋律下方，或改成开放排列；顶音不要和主唱同一音区。 \\ 和弦节奏全曲一样 & 主歌疏、副歌密；按段落调整，不要从头到尾每拍换。 \\ 琶音连续四小节同一 pattern & 每两小节改一次音型或留空；固定 pattern 只用于需要记忆点的段落。 \\ 所有转位都为了“高级” & 转位是为声部连接服务；低音每小节乱跳，听众只会觉得不稳。 \\ 和声层用 EQ 硬切救频段 & 先改排列、音区与织体；EQ 是最后微调，不是编曲替代。 \\ </p>
@@ -104,4 +104,10 @@
 </ul>
 <p> 本节 & 帮助锚点 \\  和声层的工作 & <code>arrangement-harmony-job</code> \\ 和弦节奏 & <code>arrangement-harmonic-rhythm</code> \\ 排列：密集、开放、转位 & <code>arrangement-voicing</code> \\ 三种织体 & <code>arrangement-textures</code> \\ 写铺底 & <code>arrangement-pad</code> \\ 写琶音 & <code>arrangement-arpeggio</code> \\ 在夜半里落地 & <code>arrangement-harmony-yeban</code> \\ 常见错误与修正 & <code>arrangement-harmony-mistakes</code> \\ 练习 & <code>arrangement-harmony-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch03-rhythm.html">← 节奏组：让鼓、贝斯与伴奏咬在同一拍上</a><span></span><a href="ch05-melody.html">旋律与对位：让一句话被记住，再让第二句接得住 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch04-harmony.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>Automation Mixing — Mixing — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Mixing</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Automation Mixing</h1>
 <p></p>
 <blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, "Xi Ci II"</cite><p class="gloss">Translation: When it is exhausted, it changes; having changed, it passes through; having passed through, it lasts. Note: automation changes faders and parameters over song time; it is not a static switch.</p></blockquote>
@@ -18,10 +18,10 @@
 <h2>How lanes are displayed</h2>
 <p>In the arrangement view a track can have several automation lanes. Multiple lanes on one track divide the track row into equal bands in a fixed target order; one target gets one band, and bands do not overlap. Lanes are visible by default. <code>Cmd/ Ctrl+Shift+A</code> or <em>View $$ Show/Hide Automation Lanes</em> toggles them. The menu label says “(A)”, but the actual binding includes <code>Shift</code>; pressing bare <code>A</code> does not toggle it.</p>
 <p>   UI element & Fact \\  Lane label & volume shows “Volume”, pan shows “Pan”, send shows “Send <routing-edge ID>”, device parameter shows the parameter name, macro shows the macro name, MIDI CC shows “CC <number>” \\ Read/write badge & read-off shows “Read off”; a non-<code>Off</code> write mode shows “$$ Write/Touch/Latch”; both can appear together \\ Curve colour & bright when read is on; dim when read is off, but the points remain \\ Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\ Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\  How automation lanes are displayed </p>
-<figure class="fig-placeholder">[截图见 PDF 版：Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges]</figure>
+<figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges" loading="lazy"><figcaption>Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges</figcaption></figure>
 <p>Clicking a lane band adds or edits a point at that position: the horizontal position becomes a tick, the vertical position becomes a value in the lane's effective display range, and a new point defaults to linear. If an existing point lies within 8 pixels of the click, its value is updated and its original curve and identity are preserved; a second point at the same tick is not created. This click entry point can only edit points on an existing lane. It cannot create a lane, drag a point, delete a point, or change a curve shape.</p>
 <p>   Action & Entry point & Boundary \\  Show/hide & <code>Cmd/ Ctrl+Shift+A</code>; View menu & visible by default; no “selected track only” filter \\ Add/edit point & click inside a lane band & existing lanes only; within 8 px counts as the same point; new point is linear \\ Delete point & no UI entry & use MCP <code>removeAutomationPoint</code> \\ Change curve & no UI entry & write the point's <code>curve</code> through MCP, or edit project JSON \\ Create lane & no UI entry & write the first point (MCP <code>yeban\_edit\_automation</code>) or edit project JSON \\ Read/write flags & no UI entry & badges are display-only; change attributes through MCP <code>set Automation Lane</code> \\  UI edit entry points for automation points </p>
-<figure class="fig-placeholder">[截图见 PDF 版：A point added by clicking inside a lane band, with its curve and read/write badge visible]</figure>
+<figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="A point added by clicking inside a lane band, with its curve and read/write badge visible" loading="lazy"><figcaption>A point added by clicking inside a lane band, with its curve and read/write badge visible</figcaption></figure>
 <h2>Points, curves and evaluation</h2>
 <p>Yeban uses an integer clock at 960 PPQ, not samples or floating-point seconds. Common conversions:</p>
 <p>   Duration & ticks & Position in 4/4 \\  Quarter note (one beat) & 960 & one bar = four beats = 3{,}840 ticks \\ Sixteenth note & 240 & one bar = sixteen sixteenths \\ One bar & 3{,}840 & eight bars = 30{,}720 ticks \\  Tick conversions for automation points </p>
@@ -66,7 +66,7 @@
 <p><code>DeviceParam</code> addresses “the parameter at device slot N, parameter index M”. Values are in the parameter's native unit; the model declares no generic range. The vertical axis either uses an explicit lane <code>domain</code> or adapts to the curve's minimum and maximum. In the UI only the EQ low-shelf gain has a draggable parameter-automation entry; other device parameters can only be written through MCP.</p>
 <p>Example: EQ low-shelf gain (parameter range $-18$--$+18$ dB, default 0 dB) slightly cut in the verse, slightly boosted in the chorus:</p>
 <p>   Tick & Bar & Value & Intent \\  0 & 1 & $-2$ dB & verse slightly thinner \\ 15{,}360 & 5 & $-2$ dB & held before the chorus \\ 17{,}280 & 5.5 & $+3$ dB & lift the low shelf in the chorus \\ 23{,}040 & 7 & $+3$ dB & hold \\ 30{,}720 & 9 (end) & $-2$ dB & return to the verse value \\  EQ low-shelf automation example; values are in the parameter's native dB </p>
-<figure class="fig-placeholder">[截图见 PDF 版：EQ low-shelf gain in the device rack and the matching device-parameter lane; both use the same slot index]</figure>
+<figure class="manual-fig"><img src="figures/automation-device-param.png" alt="EQ low-shelf gain in the device rack and the matching device-parameter lane; both use the same slot index" loading="lazy"><figcaption>EQ low-shelf gain in the device rack and the matching device-parameter lane; both use the same slot index</figcaption></figure>
 <p>A device-parameter lane stores a slot index, not a device identity. Inserting or deleting a device before the target makes the same slot point at another device's parameter with the same index. Yeban has no stable <code>device\_id</code> addressing for this lane. After changing the device chain, re-check the lane's landing point.</p>
 <h2>Designing curves by song section</h2>
 <p>Translate “section” into a tick range, then decide which target carries each change. Do not pile everything onto volume:</p>
@@ -85,6 +85,11 @@
 <p>This means “I turned the EQ low shelf while monitoring and recorded a point” does not mean “I heard the EQ change”. The EQ low shelf is a <code>DeviceParam</code>; the live path has no slot for it. The point is written to the project, but monitoring does not execute it; export does. Do not judge this curve by monitoring alone; render at least once to check it.</p>
 <h2>Not yet provided, and boundaries</h2>
 <p>   Request & Current state in Yeban \\  Create/delete lanes in the UI & only by writing a point or editing the project; no “add automation target” menu \\ Drag points, marquee-select, batch delete & none; clicking only adds/edits one point \\ Change point curve & none; clicking preserves the curve, new points are linear \\ Read/write switches and mode selector & none; badges are read-only, attributes change through MCP \\ <code>Write</code>/<code>Touch</code>/<code>Latch</code> separation & none; all three non-<code>Off</code> modes write one point on release \\ Continuous fader recording & none; one release writes one point \\ Send-gain slider recording & none; the slider only changes the static routing gain \\ Macro/MIDI CC recording & none \\ Section-level automation container & none; curves live on the track's tick axis and do not move with sections \\ Master-bus lane visualisation & the arrangement does not draw master-bus lanes \\ Stable device-parameter identity & none; lanes store slot indices and can drift when the chain changes \\ Point thinning/simplification & none; every stored point is kept \\  Current boundaries of automation mixing </p>
+<h2>Reference track and mixing-engineer tip</h2>
+<p><strong>Reference track: Adele, “Rolling in the Deep”.</strong> Much of the song's dramatic lift comes from section-by-section level and ambience automation: pulling accompaniment back for intimate verse storytelling, then riding vocal and ensemble energy upward into the chorus.</p>
+<aside class="note">
+<p><strong>Andrew Scheps approach</strong> (source: <em>Sound On Sound</em> and <em>Mix With The Masters</em> interviews): Do not flatten musical dynamics with excessive static compression; let compression tame peaks, then write volume automation to shape phrases and chorus lift.\\ <strong>In Yeban</strong>: Open the volume automation lanes for lead vocal and accompaniment, add a +0.5 to +1.5 dB chorus lift on the vocal, and ride effect sends on key phrase endings.</p>
+</aside>
 <h2>Exercise</h2>
 <aside class="note">
 <ol>
@@ -101,4 +106,10 @@
 <li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban repository: check the source for the real boundaries of automation targets, lanes, and read/write flags.</li>
 </ul>
 <nav class="manual-pager"><a href="07-stereo-image.html">← Stereo Image and Panning</a><span></span><a href="09-bus-mastering.html">Introduction to Buses and Mastering →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="08-automation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

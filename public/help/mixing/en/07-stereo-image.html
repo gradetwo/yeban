@@ -4,7 +4,7 @@
 <title>Stereo Image and Panning — Mixing — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Mixing</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Stereo Image and Panning</h1>
 <p></p>
 <blockquote class="classquote"><p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。</p><cite>《老子·第二章》 / Laozi, Chapter 2</cite><p class="gloss">Translation: Being and non-being generate each other; long and short define each other; high and low lean on each other; sound and voice harmonize; front and back follow. Note: stereo is relational — left only means something against right.</p></blockquote>
@@ -14,7 +14,7 @@
 <p>   Layer & Parameter / entry & Scope and boundary \\  Track & <code>TrackV3.pan</code>, each mixer strip's pan cell & $-1$--$+1$; every track, bus and master has its own; can be automated as <code>TrackPan</code> \\ Channel strip & <code>strip\_width</code>, <code>mono\_below\_hz</code>, <code>ms\_mid\_*</code> & Exists only when the track has a channel strip; not a width knob beside the fader \\ SFZ region & <code>pan</code>, <code>width</code>, <code>position</code> & Per sampler region; only in the SFZ file, no UI editor \\  The three layers of image parameters in Yeban </p>
 <p>Track pan moves the whole track left or right; channel-strip width spreads or collapses its left/right components; an SFZ region's pan places a particular slice of the sampled instrument. They can be combined, but one cannot do the job of another.</p>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible.]</figure>
+<figure class="manual-fig"><img src="figures/mixer-pan-strip.png" alt="The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible." loading="lazy"><figcaption>The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible.</figcaption></figure>
 <h2>Track pan and the four pan laws</h2>
 <p>Track pan is bounded to $-1$--$+1$: $-1$ is hard left, $0$ centre, $+1$ hard right. The UI converts the thousandths integer into readings such as <code>C</code>, <code>L50</code> and <code>R50</code>: centre shows <code>C</code>, negative values show <code>L</code> plus an integer percentage, positive values <code>R</code> plus a percentage. The mixer strip's pan cell, the inspector and the arrangement share one value.</p>
 <p>Pan is not a simple left/right gain pair. It follows the project-level <code>audio\_config.pan\_law</code>. Yeban has four laws:</p>
@@ -35,7 +35,7 @@
 <p><code>mid = 0.5(L+R)</code>; <code>side = 0.5(L-R) * strip\_width</code>; <code>(L,R) = (mid+side, mid-side)</code>.</p>
 <p>At $1.0$ the stage is skipped bit-for-bit: no M/S round trip, because in $f32$ $(m+s)+(m-s)$ is not guaranteed to equal $2m$. At $0.0$ side is multiplied by zero, both channels keep only mid, and the whole track becomes mono. At $2.0$ side is doubled, the left/right difference is exaggerated and the image feels wider, while the centre and low-frequency phase relationship is unchanged. Width never touches mid, so the centre of a vocal or kick does not drift sideways.</p>
 <p>The width stage sits inside the channel strip: input gain → high-pass → EQ → dynamic EQ → filter → compressor → <strong>width</strong> → M/S mid → mono-maker → output gain. It exists only when the track has a channel strip; without one there is no <code>strip\_width</code>. The UI has no width knob; the device card shows recognised parameters and a curve only. To change width, use MCP <code>setParam</code> with <code>lane</code> set to <code>DeviceParam</code> and address <code>strip\_width</code> by name, or edit the device parameters in the project. The current version does <strong>not provide</strong> a track-level width knob, a dedicated automation lane named “width”, or a width meter; automate width through the <code>DeviceParam</code> lane.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：F9 device rack with a channel-strip track selected; the card shows recognized parameter readouts and curves, with no width knob.]</figure>
+<figure class="manual-fig"><img src="figures/device-rack-strip-width.png" alt="F9 device rack with a channel-strip track selected; the card shows recognized parameter readouts and curves, with no width knob." loading="lazy"><figcaption>F9 device rack with a channel-strip track selected; the card shows recognized parameter readouts and curves, with no width knob.</figcaption></figure>
 <h2>Low-frequency narrowing: mono-maker</h2>
 <p><code>mono\_below\_hz</code> is the channel strip's stage for narrowing low-frequency side energy, range $0$--$1000$ Hz, default $0$ (bypassed). Its contract is:</p>
 <p><code>mid</code> unchanged; <code>side</code> through a second-order Butterworth high-pass; reconstructed to left/right.</p>
@@ -51,7 +51,7 @@
 <p>Yeban can read mono and stereo sample files, but the UI has no SFZ region image editor; these values exist only in the SFZ file. The current version does <strong>not provide</strong> a graphical editor for region <code>pan</code>/<code>width</code>/<code>position</code>.</p>
 <h2>Mono-compatibility checking</h2>
 <p>Mono compatibility is not a plug-in; it is a set of switches in the control-room monitor path. Press F4 to show the control room and loudness meters. Its right side has <code>DIM</code>, <code>MONO</code> and <code>SIDE</code>; the lower-dock master strip also has a <code>MONO</code>, which is the same boolean as the control room, not a second state.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit.]</figure>
+<figure class="manual-fig"><img src="figures/control-room-mono-side.png" alt="F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit." loading="lazy"><figcaption>F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit.</figcaption></figure>
 <p>   Switch & Processing & Use & Boundary \\  <code>MONO</code> & both channels become $(L+R)/2$ & check cancellation and low-end thinning & monitor only, not export \\ <code>SIDE</code> & both channels become $L-R$ & hear the difference signal of reverb/wide sources & monitor only, not export \\ <code>DIM</code> & both channels multiply by $0.1$ ($-20$ dB) & temporarily lower monitoring level & monitor only, not export \\  Control-room monitor switches </p>
 <p>The order of the three switches is a contract: <strong>SIDE first, then MONO, then DIM</strong>. Therefore <code>SIDE</code> and <code>MONO</code> together still produce the difference signal, not silence; doing MONO first and SIDE second would subtract the two copies of $(L+R)/2$ and yield zero, which Yeban does not do. With all three off the stage is skipped entirely and touches no sample.</p>
 <p>A checking routine:</p>
@@ -64,6 +64,11 @@
 <p>The current version does <strong>not provide</strong> automatic mono-compatibility analysis, a left/right correlation meter, a phase-cancellation warning, or a before/after mono-fold difference meter. <code>MONO</code> is a manual monitoring switch, not an analyser; it will not tell you “this track lost 3 dB in mono”. The export path bypasses these switches, so do not judge export level while <code>MONO</code> is on.</p>
 <h2>Common mistakes</h2>
 <p>   Mistake & Actual behaviour \\  “Pan is width” & Pan moves the whole track; width scales only side, leaving mid alone \\ “Centre means 0 dB on the curve” & Centre is identity at 0 dB; leaving centre drops onto the curve, a $3.01$ dB step for the default law \\ “Width 0 is the same as mono-maker at 120 Hz” & Width 0 is full-band mono; mono-maker only rolls off low-frequency side at second order \\ “If an SFZ file says width, it must be audible” & It applies only to stereo samples; mono samples ignore it \\ “MONO also makes the export mono” & Monitor switches bypass export \\ “Channel-strip width can be dragged like a fader” & No width knob exists; use device parameters/MCP or the project file \\  Common mistakes about pan and stereo </p>
+<h2>Reference track and mixing-engineer tip</h2>
+<p><strong>Reference track: Michael Jackson, “Thriller”.</strong> Kick, bass and lead vocal anchor the centre like steel while synths, rhythmic guitars and backing harmonies spread wide to the sides—contrast with a solid centre is what makes the sides feel huge.</p>
+<aside class="note">
+<p><strong>Bruce Swedien approach</strong> (source: <em>Make Mine Music</em> and <em>Sound On Sound</em> interviews): Making everything wide makes nothing sound wide; anchor low end and lead vocals tightly in the centre so selective hard-panned contrasts truly open the stereo field.\\ <strong>In Yeban</strong>: Engage mono-maker on low-end tracks, keep the lead vocal centred, pan doubled guitars or harmonies wide, and verify in mono.</p>
+</aside>
 <h2>Exercise</h2>
 <aside class="note">
 <ol>
@@ -80,4 +85,10 @@
 <li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: compare panning decisions in real mixes, and learn why wider is not automatically better.</li>
 </ul>
 <nav class="manual-pager"><a href="06-modulation-coloration.html">← Modulation and Coloration</a><span></span><a href="08-automation.html">Automation Mixing →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="07-stereo-image.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

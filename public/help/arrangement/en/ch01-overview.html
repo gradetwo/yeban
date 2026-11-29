@@ -4,7 +4,7 @@
 <title>Arrangement Overview: Build the Layers First — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Arrangement and Orchestration</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Arrangement Overview: Build the Layers First</h1>
 <p></p>
 <blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>Xunzi, "Encouraging Learning"</cite><p class="gloss">Without accumulated steps one cannot reach a thousand li; without gathered small streams there is no river or sea. Arrangement, too, is built one small layer at a time. Arrangement is not putting the largest number of instruments into the same bar. It is letting each layer say the right thing at the right moment.</p></blockquote>
@@ -49,7 +49,7 @@
 <li>Open the piano roll (<strong>P / F7</strong>) and look at which registers the drums, pad and lead occupy; open the mixer (<strong>X / F8</strong>) and see how much level each part takes.</li>
 </ol>
 <p>This is not passive listening. It is taking a finished piece apart into functional layers. Only when you can take it apart can you build your own.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The six ordinary tracks and master bus of the demo project: solo and mute each track to observe the four layers]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-demo-six-tracks.png" alt="The six ordinary tracks and master bus of the demo project: solo and mute each track to observe the four layers" loading="lazy"><figcaption>The six ordinary tracks and master bus of the demo project: solo and mute each track to observe the four layers</figcaption></figure>
 <h2>The three-pass method: from an eight-bar skeleton to a full section</h2>
 <p></p>
 <p>Do not start at bar one and fill every part at once. Use three passes; each pass solves one problem.</p>
@@ -103,4 +103,10 @@
 </ul>
 <p> Section & Help anchor \\  What arranging actually arranges & <code>arrangement-what-is-arrangement</code> \\ The role card & <code>arrangement-role-card</code> \\ Arrange first, mix later & <code>arrangement-before-mixing</code> \\ Seeing the four layers in Yeban & <code>arrangement-yeban-demo</code> \\ The three-pass method & <code>arrangement-three-pass</code> \\ Energy is not only an octave up & <code>arrangement-energy</code> \\ Common mistakes and fixes & <code>arrangement-common-mistakes</code> \\ Exercise & <code>arrangement-overview-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch00-plan.html">← How This Volume Is Organised</a><span></span><a href="ch02-structure.html">Song Structure: Managing Attention by Section →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>乐器与音轨 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>乐器与音轨</h1>
 <p></p>
 <blockquote class="classquote"><p>工欲善其事，必先利其器。</p><cite>《论语·卫灵公》</cite><p class="gloss">想把事情做好，先要把工具准备好；理解轨道、乐器与音源的连接顺序，比急着换音色更重要。</p></blockquote>
@@ -24,7 +24,7 @@
 <p>当前轨的乐器。</p>
 </ul>
 <p>换预设时，应用把该预设的设备参数写到当前轨的乐器设备上；已经写在工程里的 音符与片段不会因为换音色而丢失。若当前轨没有可用的乐器，播放或编辑前应用会 补装默认合成器。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：设备机架的乐器入口与预设行]</figure>
+<figure class="manual-fig"><img src="figures/instrument-picker.png" alt="设备机架的乐器入口与预设行" loading="lazy"><figcaption>设备机架的乐器入口与预设行</figcaption></figure>
 <h2>六个工厂合成器预设</h2>
 <p>工厂合成器预设用 <code>synth:</code> 前缀标识。界面在不同面板给同一个预设配了 不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区偏“乐器类型 + 音色名”。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或 对照导出结果时以它为准。</p>
 <p>   预设 ID & 左栏显示名 & 底部/编曲区显示名 & 引擎名 \\  <code>synth:hollow</code> & 空灵合成 Pad (Hollow) & 合成器·柔和主音 (Hollow Lead) & Hollow Lead \\ <code>synth:organ</code> & 温暖风琴 Organ & 合成器·风琴键音 (Warm Organ) & Warm Organ \\ <code>synth:vocal</code> & 人声领唱 Vocal & 合成器·人声铺底 (Choir Pad) & Choir Pad \\ <code>synth:metallic</code> & 金属拨弦 Metallic Pluck & 合成器·金属 FM (FM Bell) & FM Bell \\ <code>synth:glass</code> & 玻璃钟琴 Glass Bell & 合成器·水晶拨弦 (Glass Pluck) & Glass Pluck \\ <code>synth:bass</code> & 深沉贝斯 Neuro Bass & 合成器·次低音 (Sub Bass) & Sub Bass \\  六个工厂合成器预设的 ID、界面名与引擎名 </p>
@@ -47,4 +47,10 @@
 <li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a>——Yamaha 乐器指南：从原声乐器的构造与发声方式反推“轨道—乐器—音源”的分层。</li>
 </ul>
 <nav class="manual-pager"><span></span><a href="02-synth-basics.html">合成器基础 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

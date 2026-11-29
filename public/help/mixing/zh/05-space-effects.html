@@ -4,7 +4,7 @@
 <title>空间效果 — 混音手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">混音手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>空间效果</h1>
 <p></p>
 <blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p><cite>《礼记·乐记》</cite><p class="gloss">简注：音乐像天地的和合，礼像天地的秩序；混响与延迟给声音一个空间，也给空间一套秩序。</p></blockquote>
@@ -41,8 +41,8 @@
 <li>衰减优先用 <code>reverb\_decay\_s</code> 按秒写；如果只想快速试听，再用 <code>reverb\_size</code> 拉长短。两者不要同时当“叠加”用。</li>
 <li>最后用 <code>reverb\_damp</code> 压高频。尾巴亮而硬时加大 damp；尾巴闷而短时减小 damp，不要用 wet 去补亮度。</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。]</figure>
+<figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。" loading="lazy"><figcaption>设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。</figcaption></figure>
+<figure class="fig-placeholder">[截图缺失：send-aux-reverb — 源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。]</figure>
 <h2>常见误区</h2>
 <ul>
 <li><strong>把 <code>reverb\_mix</strong> 当参数名。</code> 引擎不认这个名字；正确拼写是 <code>reverb\_wet</code>。写错不会报错，只会进“未识别参数”，声音不变。</li>
@@ -53,6 +53,11 @@
 <li><strong>把卷积混响当“加载 IR 文件”。</strong> 夜半的卷积 IR 是合成的，参数是衰减时间与种子；没有外部 IR 文件导入入口。</li>
 <li><strong>把延迟的 <code>delay\_mix = 0</strong> 当旁通。</code> 它是“整级不建”；设备卡上可能还看得见这台器件，但链里没有它。</li>
 </ul>
+<h2>名曲拆解与混音师实战 Tip</h2>
+<p><strong>参考名曲：Adele《Hello》</strong>。主歌人声近距离、空间克制，进入副歌后混响瞬间撑开大厅纵深，情绪随之放大，而咬字依然清楚不发糊。</p>
+<aside class="note">
+<p><strong>Manny Marroquin / Serban Ghenea 实战思路</strong>（出处：<em>Sound On Sound</em> 混音师公开访谈）：混响之所以容易把混音弄脏，往往不是湿声太多，而是混响尾音里的低频与刺耳高频堆叠在一起；在混响返回轨前后用 EQ 切掉多余低频与尖锐高频（所谓“Abbey Road 混响滤波”思路），空间立刻干净。\\ <strong>夜半落地</strong>：把人声发送到独立辅助轨的 Freeverb 或卷积混响，在该辅助轨串接夜半三段塑形 EQ 衰减低频与过亮高频，再调发送量。</p>
+</aside>
 <h2>练习</h2>
 <aside class="note">
 <ol>
@@ -69,4 +74,10 @@
 <li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a>——Ableton 博客：查看制作人如何使用发送—返回搭共享空间，理解“一条轨一个混响”之外的路径。</li>
 </ul>
 <nav class="manual-pager"><a href="04-dynamics.html">← 动态处理</a><span></span><a href="06-modulation-coloration.html">调制与染色效果 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="05-space-effects.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>Song Structure: Managing Attention by Section — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Arrangement and Orchestration</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Song Structure: Managing Attention by Section</h1>
 <p></p>
 <blockquote class="classquote"><p>合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。</p><cite>Laozi, "Dao De Jing", ch. 64</cite><p class="gloss">A tree that fills the arms grows from a tiny shoot; a nine-storey terrace rises from a heap of earth; a journey of a thousand li begins with a single step. A whole song grows out of one well-shaped bar. Structure is not slicing a song into blocks. It decides what the listener hears at each second, and at which second they want to keep listening.</p></blockquote>
@@ -57,7 +57,7 @@
 <li><strong>Watch the overview panel.</strong> Yeban's full-song overview panel shows the energy and structure distribution in one view; compare it with the paper curve. Wrong section length or density becomes obvious.</li>
 <li><strong>Change the instrumentation after copying.</strong> Copying a section (Ctrl+C / Ctrl+V) solves note placement, not “should this section be identical”. After copying, change at least one thing: instrumentation, density or register.</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：Bar ruler/section markers in the arrangement area beside the full-song overview panel: see each section's boundaries and energy distribution]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-song-structure-overview.png" alt="Bar ruler/section markers in the arrangement area beside the full-song overview panel: see each section's boundaries and energy distribution" loading="lazy"><figcaption>Bar ruler/section markers in the arrangement area beside the full-song overview panel: see each section's boundaries and energy distribution</figcaption></figure>
 <h2>Common mistakes and fixes</h2>
 <p></p>
 <p> Common mistake & Fix \\    Common mistake & Fix \\   Every section is equally full & Use the budget to make neighbouring sections differ in at least two of: part count, density, register, harmonic tension. \\ The chorus only pushes the master volume & Add parts, density and velocity first; the master fader is for final balance, not structural contrast. \\ The bridge becomes a second verse & Change chords, groove or timbre; the bridge's job is contrast, not repetition. \\ The pre-chorus is long and becomes another verse & Cut it to 2--4 bars and leave a hook in the last bar; its job is to raise expectation, not tell a new story. \\ The intro spends all the chorus's instrumentation & The intro establishes texture and motif; save the fullest harmony for the chorus. \\ Every transition relies on a riser or sound effect & Use hard cut, fill, harmonic transition or space first; effects are seasoning, not structure. \\ Copy the eight-bar loop across the whole song & Change at least one thing per section; use the overview panel to check whether the energy curve is a flat line. \\ </p>
@@ -89,4 +89,10 @@
 </ul>
 <p> Section & Help anchor \\  Structure is not a formula; it is an energy map & <code>arrangement-structure-map</code> \\ The job of five sections & <code>arrangement-section-functions</code> \\ Drawing energy as a curve & <code>arrangement-energy-curve</code> \\ The instrumentation budget & <code>arrangement-instrumentation-budget</code> \\ Four ways to join sections & <code>arrangement-transitions</code> \\ Realising it in Yeban & <code>arrangement-structure-yeban</code> \\ Common mistakes and fixes & <code>arrangement-structure-mistakes</code> \\ Exercise & <code>arrangement-structure-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch01-overview.html">← Arrangement Overview: Build the Layers First</a><span></span><a href="ch03-rhythm.html">The Rhythm Section: Lock Drums, Bass and Comping to the Same Beat →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch02-structure.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

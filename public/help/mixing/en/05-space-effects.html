@@ -4,7 +4,7 @@
 <title>Space Effects — Mixing — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Mixing</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Space Effects</h1>
 <p></p>
 <blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p><cite>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</cite><p class="gloss">Translation: Music is the harmony of heaven and earth; ritual is the order of heaven and earth. Note: reverb and delay place a sound in a space, and give that space an order.</p></blockquote>
@@ -41,8 +41,8 @@
 <li>Prefer <code>reverb\_decay\_s</code> when you want a time in seconds; use <code>reverb\_size</code> only for quick auditioning. Do not treat them as additive.</li>
 <li>Finish with <code>reverb\_damp</code>. If the tail is bright and hard, raise damping; if it is dull and short, lower damping; do not use wet to add brightness.</li>
 </ol>
-<figure class="fig-placeholder">[截图见 PDF 版：A track is selected in the device rack; the device card shows a Reverb and recognized parameter readouts; the send strip below has no reverb knobs.]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The source track's send strip shows a "Send → Aux" row and gain slider; the aux return track has a Reverb installed.]</figure>
+<figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="A track is selected in the device rack; the device card shows a Reverb and recognized parameter readouts; the send strip below has no reverb knobs." loading="lazy"><figcaption>A track is selected in the device rack; the device card shows a Reverb and recognized parameter readouts; the send strip below has no reverb knobs.</figcaption></figure>
+<figure class="fig-placeholder">[截图缺失：send-aux-reverb — The source track's send strip shows a "Send → Aux" row and gain slider; the aux return track has a Reverb installed.]</figure>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>Using <code>reverb\_mix</strong> as the parameter name.</code> The engine does not recognize it; the correct spelling is <code>reverb\_wet</code>. A wrong name does not error, it only lands in "unrecognized parameters" and the sound is unchanged.</li>
@@ -53,6 +53,11 @@
 <li><strong>Treating convolution reverb as "load an IR file".</strong> Yeban's convolution IR is synthesized from decay time and seed; there is no external IR import entry.</li>
 <li><strong>Treating <code>delay\_mix = 0</strong> as bypass.</code> It means the stage is not built; the device may still appear on the card, but it is not in the chain.</li>
 </ul>
+<h2>Reference track and mixing-engineer tip</h2>
+<p><strong>Reference track: Adele, “Hello”.</strong> Intimate, restrained ambience in the verse gives way to a huge hall tail in the chorus, expanding emotional scale while keeping every lyric clear.</p>
+<aside class="note">
+<p><strong>Manny Marroquin / Serban Ghenea approach</strong> (source: <em>Sound On Sound</em> interviews): Muddy reverb rarely comes from wet level alone—it comes from low-end buildup and harsh highs inside the reverb tail. Filtering the reverb return (the classic “Abbey Road” reverb EQ curve) keeps space clean.\\ <strong>In Yeban</strong>: Send the vocal to a dedicated auxiliary track running Freeverb or convolution reverb, then insert Yeban's 3-band EQ on that return to trim lows and brittle highs.</p>
+</aside>
 <h2>Exercise</h2>
 <aside class="note">
 <ol>
@@ -69,4 +74,10 @@
 <li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton blog: see how producers build shared spaces with send–return chains, beyond one reverb per track.</li>
 </ul>
 <nav class="manual-pager"><a href="04-dynamics.html">← Dynamics Processing</a><span></span><a href="06-modulation-coloration.html">Modulation and Coloration →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="05-space-effects.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

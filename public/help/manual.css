@@ -10,7 +10,14 @@
 .classquote .gloss{font-size:.92rem;opacity:.85}
 .note{border:1px solid rgba(127,127,127,.35);border-radius:.5rem;padding:.75rem 1rem;margin:1rem 0}
 .fig-placeholder{border:1px dashed rgba(127,127,127,.5);border-radius:.5rem;padding:1rem;text-align:center;opacity:.8}
+.manual-fig{margin:1.5rem 0}
+.manual-fig img{max-width:100%;height:auto;border:1px solid rgba(127,127,127,.3);border-radius:.5rem}
+.manual-fig figcaption{font-size:.92rem;opacity:.8;margin-top:.5rem;text-align:center}
 .manual-pager{display:flex;justify-content:space-between;margin-top:3rem}
 .manual-toc li{margin:.35rem 0}
+.doc-lang-label{margin-left:1rem;font-size:.92rem}
 .help-grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));margin:1.5rem 0}
-.help-card{border:1px solid rgba(127,127,127,.3);border-radius:.75rem;padding:1rem 1.25rem}
+.help-card{position:relative;border:1px solid rgba(127,127,127,.3);border-radius:.75rem;padding:1rem 1.25rem}
+.help-card .card-link::after{content:"";position:absolute;inset:0}
+.help-card .pdf-links{position:relative;z-index:2}
+.help-card .pdf-link{position:relative;z-index:2}

@@ -4,7 +4,7 @@
 <title>Gain Structure — Mixing — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Mixing</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Gain Structure</h1>
 <p></p>
 <blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p><cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite><p class="gloss">Translation: Season it to the right taste: add what is lacking and drain off what is excessive. Note: gain staging makes every stage sufficient without overloading it.</p></blockquote>
@@ -25,7 +25,7 @@
 <h2>Readings on Yeban's channel strip</h2>
 <p>Each channel strip in the mixer console (X / F8) has the following controls and readings. Ranges and defaults come from <code>TrackV3</code> and the fader mapping code; the interface shows a lossy one-decimal display.</p>
 <p>   Control/readout & Range and default & Behaviour \\  Track fader <code>volume\_db</code> & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9% of travel; double-click resets to 0 dB \\ Pan <code>pan</code> & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\ Mute / solo & Boolean; default false & Audition tools; they do not delete content \\ Track meter & Normalised 0.0–1.0 & Comes from the engine <code>MeterFrame</code>; above 0.8 turns to the warning colour \\ Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\ Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\ <code>IN: 0.0dB</code> / <code>Ø</code> & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\  Yeban channel-strip controls and readings </p>
-<figure class="fig-placeholder">[截图见 PDF 版：The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter.]</figure>
+<figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter." loading="lazy"><figcaption>The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter.</figcaption></figure>
 <p>Fader position and dB are not an exponential relationship; the travel maps linearly to −60.0 to +6.0 dB. Moving the fader slightly down from 0 dB changes dB by very little; only near the bottom of travel does it reach −60 dB. Read the number, not just the cap height.</p>
 <p>The track meter is a normalised value, not a dBFS number. Use it to see whether a signal exists and whether it is running hot; read precise peak and loudness in the control room. Above 0.8 the meter changes to the warning colour, meaning “near the top”, not “already clipping”. If it stays in the warning zone, fix it before export.</p>
 <h2>Three principles of gain structure</h2>
@@ -78,4 +78,10 @@
 <li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: study level and dynamic-range diagrams, and see why headroom sits between overload and noise floor.</li>
 </ul>
 <nav class="manual-pager"><a href="01-overview.html">← Mixing Overview</a><span></span><a href="03-eq.html">Equalization (EQ) →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="02-gain-structure.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>混音总览 — 混音手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">混音手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>混音总览</h1>
 <p></p>
 <blockquote class="classquote"><p>审一以定和，比物以饰节，节奏合以成文。</p><cite>《礼记·乐记》</cite><p class="gloss">简注：先定一个基准来协调整体，再用器物与节奏去修饰；混音也要先定参考与层次，再谈美化。</p></blockquote>
@@ -23,8 +23,8 @@
 <p>混音控制台（X / F8）把每条轨显示成一条通道条：推子、声像、静音/独奏，以及 这条轨的设备链入口。左侧检查器（I）显示同一条轨的通道条细节，与混音台是同一份 状态；在一边改动，另一边同步。所有轨道最终汇入主总线。</p>
 <h2>监听：先相信读数，再相信耳朵</h2>
 <p>监听控制室（F4，或“混音 → 显隐 监听控制室”）是独立的主控监听区。它显示主总线的 积分响度、短时响度与峰值读数，并提供 DIM（−20 dB）、MONO、SIDE（S=L−R）等试听开关。这些开关只改变 监听方式，不动任何一条轨道的推子；主总线推子仍是工程状态，改动会被保存。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：混音控制台打开，至少三条轨有通道条，主总线推子与电平可见。]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：监听控制室展开，积分/短时 LUFS 与峰值 dBTP 读数可见。]</figure>
+<figure class="manual-fig"><img src="figures/mixer-console.png" alt="混音控制台打开，至少三条轨有通道条，主总线推子与电平可见。" loading="lazy"><figcaption>混音控制台打开，至少三条轨有通道条，主总线推子与电平可见。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/control-room.png" alt="监听控制室展开，积分/短时 LUFS 与峰值 dBTP 读数可见。" loading="lazy"><figcaption>监听控制室展开，积分/短时 LUFS 与峰值 dBTP 读数可见。</figcaption></figure>
 <p>监听环境本身也会骗人。用耳机混音容易把低频做得过重，用客厅音箱混音容易把 高频做得过亮。至少做两次检查：一次在常用监听上，一次换一副耳机或换一个音量； 两次都成立的平衡，才更可能是真的平衡。</p>
 <h2>参考曲目</h2>
 <p>参考曲目不是拿来照抄旋律，而是用来校准“这首歌应该有多响、多亮、多宽”。做法：</p>
@@ -71,4 +71,10 @@
 <li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a>——iZotope 学习库：用可视化的频率与动态案例建立“先听问题、再动参数”的顺序。</li>
 </ul>
 <nav class="manual-pager"><span></span><a href="02-gain-structure.html">增益结构 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>编曲总览：先把层次搭起来 — 编曲与配器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">编曲与配器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>编曲总览：先把层次搭起来</h1>
 <p></p>
 <blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>《荀子·劝学》</cite><p class="gloss">一步步走才到得了千里，一条条小流汇起来才成江海。编曲的层次感，也是一层一层叠出来的。编曲不是把最多的乐器同时放进去，而是让每一层在正确的时刻说正确的话。</p></blockquote>
@@ -49,7 +49,7 @@
 <li>打开钢琴卷帘（<strong>P / F7</strong>），看鼓、铺底、主音的片段里音符落在哪些音区；打开混音台（<strong>X / F8</strong>）看它们各自占多少电平。</li>
 </ol>
 <p>这不是“听歌”，而是把一首成品拆回功能层。能拆开，才谈得上自己搭。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：演示工程的六条普通轨与主总线：逐轨 Solo/Mute 观察四层分工]</figure>
+<figure class="manual-fig"><img src="figures/arrangement-demo-six-tracks.png" alt="演示工程的六条普通轨与主总线：逐轨 Solo/Mute 观察四层分工" loading="lazy"><figcaption>演示工程的六条普通轨与主总线：逐轨 Solo/Mute 观察四层分工</figcaption></figure>
 <h2>三遍法：从八小节骨架到完整段落</h2>
 <p></p>
 <p>不要从第一小节开始，把每个声部一次写满。用三遍法，每一遍只解决一个问题。</p>
@@ -103,4 +103,10 @@
 </ul>
 <p> 本节 & 帮助锚点 \\  编曲到底在编什么 & <code>arrangement-what-is-arrangement</code> \\ 角色卡：写任何声部前的三格 & <code>arrangement-role-card</code> \\ 先编曲，后混音 & <code>arrangement-before-mixing</code> \\ 在夜半里看四层 & <code>arrangement-yeban-demo</code> \\ 三遍法 & <code>arrangement-three-pass</code> \\ 能量不是只有抬八度 & <code>arrangement-energy</code> \\ 常见错误与修正 & <code>arrangement-common-mistakes</code> \\ 练习 & <code>arrangement-overview-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch00-plan.html">← 本册结构与学习路线</a><span></span><a href="ch02-structure.html">歌曲结构：用段落管理听众的注意力 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>采样与 SFZ — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>采样与 SFZ</h1>
 <p></p>
 <blockquote class="classquote"><p>荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。</p><cite>《庄子·外物》</cite><p class="gloss">工具是为了达成目的；SFZ 与采样文件是“筌”，音乐意图才是“鱼”，不要让文件管理盖过声音本身。</p></blockquote>
@@ -32,11 +32,11 @@
 <p>   情况 & 夜半的行为 \\  单/双声道 WAV、FLAC、OGG 等 & 正常解码；立体声保留左右声道 \\ 采样率与工程不同 & 不重采样；按播放速率换算，报告里保留原采样率 \\ 样本文件缺失/读不动 & 回退到 440 Hz 内存正弦，并把路径列入 missing；不是静默成功 \\ 超过双声道 & 明确拒绝该样本 \\ <code>sample=*silence</code> & 内建静音伪样本：区域存在、会触发，但不发声 \\ <code>\#include</code> 缺失或无匹配 & 装载继续，逐条列入 include\_issues \\  样本读取的成功与失败口径 </p>
 <p>回退正弦是诊断信号，不是“替代音色”。听到整齐的 440 Hz 正弦，说明样本没读到；这时看装载回执的 missing 列表，修路径或补文件，而不是调 EQ。</p>
 <p>每条轨的 SFZ 声部池是 16 个；超过时按既有窃取策略换掉旧声部，并累计窃取计数。这个上限对普通编曲足够，但超大编制或长释放叠置时要知道它会窃取，而不是无限扩声部。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：音源管理面板打开，已安装音源列表可见，某条目旁有载入当前轨的入口，当前轨为 MIDI 轨。]</figure>
+<figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="音源管理面板打开，已安装音源列表可见，某条目旁有载入当前轨的入口，当前轨为 MIDI 轨。" loading="lazy"><figcaption>音源管理面板打开，已安装音源列表可见，某条目旁有载入当前轨的入口，当前轨为 MIDI 轨。</figcaption></figure>
 <h2>声库管理</h2>
 <p>夜半的采样库根目录由程序统一管理，不在工程目录里。设备机架的采样库按钮在未安装时显示“下载采样库（约 9.4 GiB）”；已安装时同一按钮变成“校验采样库”。下载只在用户点击时发生，不会在后台偷偷拉取。</p>
 <p>音源包安装前会校验 SHA-256 与体积；校验不过不会落盘，也不会留下半个目录。删除某个库时，程序会列出仍绑定在该库上的轨道名，提醒这些轨会失去音源；删除是显式动作，不是“清理缓存”。工程里库内路径会存成相对库根的 `assets/samples/...` 形式，换机器后只要库根还在同一位置就能找回；库外绝对路径不迁移，换机器就可能断。</p>
-<figure class="fig-placeholder">[截图见 PDF 版：装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。]</figure>
+<figure class="fig-placeholder">[截图缺失：sfz-load-report — 装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。]</figure>
 <h2>常见问题排查</h2>
 <ol>
 <li><strong>完全没有声音</strong>：先看轨道是否真的绑了 SFZ（不是只点了顶部“装载 SFZ”），再看区域是否覆盖当前音区，最后看样本是否 missing。</li>
@@ -54,4 +54,10 @@
 <li><a href="https://www.soundonsound.com/techniques/sampling">https://www.soundonsound.com/techniques/sampling</a>——Sound On Sound 采样专题：补足采样率、循环点、力度分层与多麦克风采样的工程背景。</li>
 </ul>
 <nav class="manual-pager"><a href="03-factory-voices.html">← 内置合成音色</a><span></span><a href="05-physical-modeling.html">物理建模乐器 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="04-sampling-sfz.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

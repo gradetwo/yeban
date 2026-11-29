@@ -4,7 +4,7 @@
 <title>Recording and Audio Editing — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Yeban User Guide</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Recording and Audio Editing</h1>
 <p></p>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Translation: “Moved by things, the heart takes form in sound.” Recording turns a moment of touching into editable sound; editing and processing serve to keep it true.</p></blockquote>
@@ -12,7 +12,7 @@
 <h2>Recording Flow and Input Monitoring</h2>
 <h3>Open the record panel</h3>
 <p>File $$ Record WAV in Real Time... opens the recording panel. It has an Arm switch, input-device selection and an input test; the recording path uses the project's sample rate (48 kHz by default). Transport keys are recording-aware: stopping ends the write rather than quietly carrying on.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The recording panel with the Arm switch, input-device selection and level monitoring]</figure>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The recording panel with the Arm switch, input-device selection and level monitoring" loading="lazy"><figcaption>The recording panel with the Arm switch, input-device selection and level monitoring</figcaption></figure>
 <h3>Where recordings land</h3>
 <p>After a successful stop, the bytes land in the project's asset pool with their real decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is complete, an “add clip” operation is committed to the project — so the recording appears on the timeline, not only as a WAV on disk. If the current assembly does not wire the recording write face into the project, the app only writes to disk and does not pretend a commit happened; that is existing headless/diagnostic behaviour.</p>
 <figure class="fig-placeholder">[图见 PDF 版]</figure>
@@ -23,15 +23,21 @@
 <h3>Trim and fade</h3>
 <p>Once placed, dragging a clip's left or right edge changes its time span: trimming leading silence or trailing excess is the most common audio cleanup. A fade-in brings the head up from silence; a fade-out lets the tail die away; a crossfade across the overlap of two adjacent clips removes an abrupt seam.</p>
 <p>The exact entry points for these operations (clip parameter area, context menu or Edit menu) depend on the build you use; do not assume a control that is not present. Fades change only the gain envelope, never the original bytes in the asset pool.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：An audio clip with draggable left/right edges and fade handles labelled]</figure>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip with draggable left/right edges and fade handles labelled" loading="lazy"><figcaption>An audio clip with draggable left/right edges and fade handles labelled</figcaption></figure>
 <h3>Don't be misled by a "complete" message</h3>
 <p>Stem export measures what was actually rendered and skipped. If every audio clip in a stem was skipped, the receipt should give the clip-skip count and downgrade the message rather than still saying merely “stems complete”. Even when you see “complete”, cross-check the counts in the receipt (Chapter 8).</p>
 <h2>The Asset Pool and Audio Asset Management</h2>
 <p>Bytes from recording and importing go into the project's asset pool, addressed by content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code> file and the sounds it uses travel with the container, so opening it on another machine does not turn it silent.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The asset pool panel listing a project's audio assets and content hashes]</figure>
+<figure class="fig-placeholder">[截图缺失：ch05-asset-pool — The asset pool panel listing a project's audio assets and content hashes]</figure>
 <h2>Help Topic Mapping</h2>
 <p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Record panel / input monitoring & <code>record-panel-input</code> \\ Where recordings land & <code>record-landing</code> \\ Import and place & <code>audio-import-place</code> \\ Trim and fade & <code>audio-trim-fade</code> \\ Don't be misled by “complete” & <code>audio-receipt-honesty</code> \\ Asset pool and audio assets & <code>audio-asset-pool</code> \\ </p>
 <p>What you will be able to do Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.</p>
 <p>Hands-on exercise Create an audio track and put the playhead at 001.01.000; record two bars with Record WAV in Real Time... and stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← The Piano Roll</a><span></span><a href="ch06-automation-modulation.html">Automation and Modulation →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch05-recording-audio.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

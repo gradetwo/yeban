@@ -4,7 +4,7 @@
 <title>合成器基础 — 乐器与合成器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">乐器与合成器手册</a></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>合成器基础</h1>
 <p></p>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》</cite><p class="gloss">不快不慢，手上做得顺、心里也对得上；合成器的参数没有唯一正确值，要在听感与手感之间找平衡。</p></blockquote>
@@ -17,7 +17,7 @@
 <h2>九个可投影参数</h2>
 <p>内置合成器从设备链读取的参数名大小写不敏感。下表列出九个参数、有效域与默认值。 “不写”与“写 0”是两件事：不写 <code>osc2\_level</code> 表示第二条支路关，写 0 也是关； 不写 <code>cutoff\_hz</code> 则整个滤波器旁通，写 0 会被器件钳到 20 Hz。</p>
 <p>   参数名 & 含义 & 有效域 & 默认（不写时） \\  <code>cutoff\_hz</code>（别名 <code>cutoff</code>） & 低通截止频率 & 20 Hz–0.45×采样率 & 滤波器旁通 \\ <code>resonance</code>（别名 <code>res</code>） & 低通共振 & 0–1 & 0.0 \\ <code>drive</code> & 滤波器驱动/失真 & 0–1 & 0.0 \\ <code>osc1\_wave</code> & 第一条支路波表 & 0–4（四舍五入后取整） & 0（hollow） \\ <code>osc2\_wave</code> & 第二条支路波表 & 0–4（四舍五入后取整） & 0（hollow） \\ <code>osc1\_level</code> & 第一条支路电平 & 0–1 & 1.0（满） \\ <code>osc1\_detune\_cents</code> & 第一条支路失谐 & ±4800 音分 & 0.0 \\ <code>osc2\_level</code> & 第二条支路电平 & 0–1 & 0.0（关） \\ <code>osc2\_detune\_cents</code> & 第二条支路失谐 & ±4800 音分 & 0.0 \\  内置复音合成器的九个参数 </p>
-<figure class="fig-placeholder">[截图见 PDF 版：合成器九参数与设备卡读数]</figure>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="合成器九参数与设备卡读数" loading="lazy"><figcaption>合成器九参数与设备卡读数</figcaption></figure>
 <p>波表下标与名字的对应是固定的：0 = <code>hollow</code>，1 = <code>organ</code>， 2 = <code>vocal</code>，3 = <code>metallic</code>，4 = <code>glass</code>。非有限值或负值按 0 处理；大于 4 的整数由器件钳到最后一张表，不会变成静音。两条支路的电平为 0 时， 该支路一帧也不执行；这是逐位旁通，不是把电平乘成 0。</p>
 <h2>六个工厂预设的参数</h2>
 <p>同一组参数在六个预设里的取值如下。两表合起来就是每个预设的全部九个参数； 表中没有“包络”或“LFO”列，因为当前预设不包含这些参数。</p>
@@ -38,4 +38,10 @@
 <li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a>——Ableton 博客：查看合成器音色拆解与制作人工作流，补足参数背后的音乐判断。</li>
 </ul>
 <nav class="manual-pager"><a href="01-overview.html">← 乐器与音轨</a><span></span><a href="03-factory-voices.html">内置合成音色 →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="02-synth-basics.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -4,7 +4,7 @@
 <title>Mixing Overview — Mixing — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">帮助与手册</a> · <a href="index.html">Mixing</a></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option></select></label></nav>
 <h1>Mixing Overview</h1>
 <p></p>
 <blockquote class="classquote"><p>审一以定和，比物以饰节，节奏合以成文。</p><cite>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</cite><p class="gloss">Translation: Set one tone to establish harmony, arrange things to mark the beat, and let rhythm and tempo combine into form. Note: a mix needs a reference and a hierarchy before decoration.</p></blockquote>
@@ -26,8 +26,8 @@
 <p>The mixer console (X / F8) shows each track as a channel strip: fader, pan, mute/solo, and the entry to that track's device chain. The left inspector (I) shows the same track's channel-strip details; it is the same state as the mixer, so a change in one place appears in the other. All tracks finally sum into the master bus.</p>
 <h2>Monitoring: trust meters, then trust your ears</h2>
 <p>The control room (F4, or Mixing $$ Show/Hide Control Room) is a separate master-monitoring area. It shows the master bus's integrated loudness, short-term loudness, and peak reading, and offers DIM ($-20$ dB), MONO, and SIDE ($S=L-R$) audition switches. These switches change only how you monitor; they do not move any track fader. The master fader is still project state, and changes to it are saved.</p>
-<figure class="fig-placeholder">[截图见 PDF 版：The mixer console is open with at least three track channel strips; the master fader and meter are visible.]</figure>
-<figure class="fig-placeholder">[截图见 PDF 版：The control room is expanded and the integrated/short-term LUFS and peak dBTP readings are visible.]</figure>
+<figure class="manual-fig"><img src="figures/mixer-console.png" alt="The mixer console is open with at least three track channel strips; the master fader and meter are visible." loading="lazy"><figcaption>The mixer console is open with at least three track channel strips; the master fader and meter are visible.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/control-room.png" alt="The control room is expanded and the integrated/short-term LUFS and peak dBTP readings are visible." loading="lazy"><figcaption>The control room is expanded and the integrated/short-term LUFS and peak dBTP readings are visible.</figcaption></figure>
 <p>The monitoring environment itself can mislead. Headphone mixing tends to make the low end too heavy; living-room speaker mixing tends to make the high end too bright. Check at least twice: once on your usual monitors, once on another pair of headphones or at another volume. A balance that holds in both is more likely to be real.</p>
 <h2>Reference tracks</h2>
 <p>A reference track is not for copying its melody. It calibrates how loud, bright, and wide this song should be. A practical routine:</p>
@@ -77,4 +77,10 @@
 <li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: use visual frequency and dynamics examples to build the habit of hearing the problem before touching a control.</li>
 </ul>
 <nav class="manual-pager"><span></span><a href="02-gain-structure.html">Gain Structure →</a></nav>
-</main></body></html>
+</main><script>
+(function(){var AVAILABLE=["zh","en"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>
