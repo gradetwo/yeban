@@ -1362,7 +1362,7 @@ pub fn template_rows_matching(
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
             label: entry.name.clone(),
-            detail: String::new(),
+            detail: entry.invalid_reason.clone().unwrap_or_default(),
             genre: String::new(),
             bpm_label: String::new(),
             size_label: String::new(),
@@ -1370,7 +1370,7 @@ pub fn template_rows_matching(
             detail_rows: Vec::new(),
             details_height_px: 0,
             entry_index: Some(index),
-            enabled: true,
+            enabled: entry.valid,
             cover: None,
             download: None,
         });
@@ -1968,6 +1968,8 @@ mod tests {
                 substyle: "抒情".to_owned(),
                 name: "甲".to_owned(),
                 path: PathBuf::from("/f/流行/抒情/甲.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
             TemplateEntry {
                 source: TemplateSource::Factory,
@@ -1975,6 +1977,8 @@ mod tests {
                 substyle: "抒情".to_owned(),
                 name: "乙".to_owned(),
                 path: PathBuf::from("/f/流行/抒情/乙.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
             TemplateEntry {
                 source: TemplateSource::User,
@@ -1982,6 +1986,8 @@ mod tests {
                 substyle: "抒情".to_owned(),
                 name: "丙".to_owned(),
                 path: PathBuf::from("/u/流行/抒情/丙.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
         ];
         let rows = template_rows(&entries, TemplateSource::Factory);
@@ -2087,6 +2093,8 @@ mod tests {
                 substyle: "摇滚".to_owned(),
                 name: "出发".to_owned(),
                 path: PathBuf::from("/f/流行/摇滚/出发.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
             TemplateEntry {
                 source: TemplateSource::Factory,
@@ -2094,6 +2102,8 @@ mod tests {
                 substyle: "抒情".to_owned(),
                 name: "归来".to_owned(),
                 path: PathBuf::from("/f/流行/抒情/归来.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
             TemplateEntry {
                 source: TemplateSource::User,
@@ -2101,6 +2111,8 @@ mod tests {
                 substyle: "摇滚".to_owned(),
                 name: "我的".to_owned(),
                 path: PathBuf::from("/u/流行/摇滚/我的.yeban"),
+                valid: true,
+                invalid_reason: None,
             },
         ];
         let rows = template_rows_matching(

@@ -603,6 +603,168 @@ pub(crate) fn read_zip(
     Ok(entries)
 }
 
+/// 只取出 `project.json` 的归档探针：完整执行结构 / 安全判定，但**不复制任何
+/// 资产字节**（T-FIX-296 模板清单预检）。
+///
+/// 与 [`read_zip`] 的差别只有返回值：`read_zip` 把每个条目的数据 `to_vec()` 进
+/// [`ContainerEntry`]，本函数只保留 `project.json` 的字节，其余条目仅校验
+/// （压缩法、标志位、路径、local/central 一致、尺寸、CRC、重叠）。因此调用方
+/// 可以在不 materialize 资产池的前提下确认「这是不是一份可读的工程容器」。
+///
+/// # Errors
+///
+/// 与 [`read_zip`] 同源；缺少 `project.json` 或 `history.dag` 时分别返回
+/// [`ContainerError::MissingProjectJson`] / [`ContainerError::MissingHistoryDag`]。
+pub(crate) fn read_project_json_without_assets(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+) -> Result<Vec<u8>, ContainerError> {
+    let eocd = find_eocd(bytes)?;
+    let mut tail = Reader::new(bytes, eocd);
+    let _signature = tail.u32()?;
+    let disk_number = tail.u16()?;
+    let central_disk = tail.u16()?;
+    let entries_on_disk = tail.u16()?;
+    let total_entries = tail.u16()?;
+    let central_size = tail.u32()?;
+    let central_offset = tail.u32()?;
+    let _comment_len = tail.u16()?;
+
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != total_entries {
+        return Err(ContainerError::UnsupportedMultiDisk);
+    }
+    if total_entries == ZIP64_SENTINEL_U16
+        || central_size == ZIP64_SENTINEL_U32
+        || central_offset == ZIP64_SENTINEL_U32
+    {
+        return Err(ContainerError::UnsupportedZip64);
+    }
+
+    let count = usize::from(total_entries);
+    if count > limits.max_entries {
+        return Err(ContainerError::TooManyEntries {
+            found: count,
+            max: limits.max_entries,
+        });
+    }
+
+    let cd_start = central_offset as usize;
+    let cd_len = central_size as usize;
+    let cd_end = cd_start
+        .checked_add(cd_len)
+        .ok_or(ContainerError::CentralDirectoryOutOfBounds)?;
+    if cd_end > eocd {
+        return Err(ContainerError::CentralDirectoryOutOfBounds);
+    }
+
+    let records = parse_central_directory(bytes, cd_start, cd_end, count)?;
+
+    let mut project_json: Option<Vec<u8>> = None;
+    let mut has_history_dag = false;
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut data_spans: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    let mut actual_total: u64 = 0;
+
+    for record in &records {
+        let index = record.index;
+        let name = record.name.as_str();
+
+        if record.method != METHOD_STORED {
+            return Err(ContainerError::UnsupportedCompression {
+                index,
+                method: record.method,
+            });
+        }
+        if record.flags & FLAG_ENCRYPTED != 0 {
+            return Err(ContainerError::EncryptedEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        if record.flags & FLAG_DATA_DESCRIPTOR != 0 {
+            return Err(ContainerError::UnsupportedDataDescriptor { index });
+        }
+        if record.compressed == ZIP64_SENTINEL_U32
+            || record.uncompressed == ZIP64_SENTINEL_U32
+            || record.local_header_offset == ZIP64_SENTINEL_U32
+        {
+            return Err(ContainerError::UnsupportedZip64);
+        }
+
+        let safe_name = super::normalize_entry_name(name)?;
+        if is_unix_symlink(record) {
+            return Err(ContainerError::SymlinkEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let declared = u64::from(record.uncompressed);
+        if declared > limits.max_entry_bytes {
+            return Err(ContainerError::EntryTooLarge {
+                declared,
+                max: limits.max_entry_bytes,
+            });
+        }
+
+        let located = verify_local_header_and_locate_data(bytes, record, &safe_name, cd_start)?;
+        let actual = located.data.len() as u64;
+        if actual > limits.max_entry_bytes {
+            return Err(ContainerError::EntryActualTooLarge {
+                actual,
+                max: limits.max_entry_bytes,
+            });
+        }
+        actual_total += actual;
+        if actual_total > limits.max_total_bytes {
+            return Err(ContainerError::ArchiveTooLarge {
+                actual: actual_total,
+                max: limits.max_total_bytes,
+            });
+        }
+        let archive_bytes = bytes.len() as u64;
+        if ratio_exceeded(actual_total, archive_bytes, limits.max_ratio) {
+            return Err(ContainerError::ExpansionRatioExceeded {
+                uncompressed: actual_total,
+                compressed: archive_bytes,
+                max_ratio: limits.max_ratio,
+            });
+        }
+        register_data_span(&mut data_spans, &located, index)?;
+        if record.compressed != record.uncompressed {
+            return Err(ContainerError::StoredSizeMismatch {
+                index,
+                name: record.name.clone(),
+                compressed: record.compressed,
+                uncompressed: record.uncompressed,
+            });
+        }
+        let actual_crc = crc32(located.data);
+        if actual_crc != record.crc {
+            return Err(ContainerError::CrcMismatch {
+                index,
+                name: record.name.clone(),
+                declared: record.crc,
+                actual: actual_crc,
+            });
+        }
+        if !seen.insert(safe_name.to_ascii_lowercase()) {
+            return Err(ContainerError::DuplicateEntryName { name: safe_name });
+        }
+
+        if safe_name == super::PROJECT_JSON_NAME {
+            project_json = Some(located.data.to_vec());
+        } else if safe_name == super::HISTORY_DAG_NAME {
+            has_history_dag = true;
+        }
+    }
+
+    let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
+    if !has_history_dag {
+        return Err(ContainerError::MissingHistoryDag);
+    }
+    Ok(project_json)
+}
+
 /// 该记录是否声明为 Unix 符号链接。
 fn is_unix_symlink(record: &CentralRecord) -> bool {
     let host = record.version_made_by >> 8;

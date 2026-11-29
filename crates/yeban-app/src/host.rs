@@ -13578,19 +13578,34 @@ fn raise_new_project_error_toast(ui: &MainWindow, text: &str) {
 /// 过滤不重排（见 `build_chooser_rows_matching`）。
 fn apply_template_chooser_rows(
     ui: &MainWindow,
-    entries: &[crate::templates::TemplateEntry],
+    listing: &crate::templates::TemplateListing,
     query: &str,
 ) {
-    let rows = crate::templates::build_chooser_rows_matching(entries, current_language(), query);
+    let rows =
+        crate::templates::build_chooser_rows_matching(&listing.entries, current_language(), query);
     let model: Vec<crate::ui::TemplateChooserRow> = rows
         .iter()
         .map(|row| crate::ui::TemplateChooserRow {
             kind: row.kind.code(),
             label: row.label.clone().into(),
             entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
+            enabled: row.enabled,
+            invalid_reason: row.invalid_reason.clone().into(),
         })
         .collect();
     ui.set_template_chooser_rows(ModelRc::new(VecModel::from(model)));
+    // 扫描诊断随清单一起进选择器：根不存在 / 不可读 / 条目无文件名都不能
+    // 缩成「一个模板都没有」的空态（T-ISS-MWXZ1PQZ；T-FIX-296 保持同一口径）。
+    let scan_summary = if listing.diagnostics.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "[模板] 扫描诊断 {} 条：{}",
+            listing.diagnostics.len(),
+            listing.diagnostics.join("；")
+        )
+    };
+    ui.set_template_chooser_scan_summary(scan_summary.into());
     // 全量写入 ⇒ 没有行被排除；`hidden-rows` 只剩诊断意义（恒 0）。
     ui.set_template_chooser_hidden_rows(0);
 }
@@ -13629,8 +13644,11 @@ pub fn wire_project_templates(
     // 选择器选中时要查的那一份清单（「打开选择器」那一跳写入，「选中」那一跳
     // 按下标读 —— 两跳之间清单只存这一份，⛔ 不在选中时重新扫盘：扫盘结果
     // 若在两跳之间变了，下标就会指错模板）。
-    let entries: Rc<RefCell<Vec<crate::templates::TemplateEntry>>> =
-        Rc::new(RefCell::new(Vec::new()));
+    let entries: Rc<RefCell<crate::templates::TemplateListing>> =
+        Rc::new(RefCell::new(crate::templates::TemplateListing {
+            entries: Vec::new(),
+            diagnostics: Vec::new(),
+        }));
     // 上次用过的分类（曲风 / 子曲风）：下次打开「另存为模板」时预填
     // （模板名不预填 —— 每个模板都要有自己的名字）。会话内状态，不落盘。
     let last_category: Rc<RefCell<(String, String)>> =
@@ -13652,18 +13670,18 @@ pub fn wire_project_templates(
                 return;
             };
             let listing = crate::templates::list_templates(&roots_open);
-            *entries_open.borrow_mut() = listing.entries;
             if !listing.diagnostics.is_empty() {
                 ui.set_toast_message(
                     format!(
-                        "[模板] 有 {} 个条目未列出：{}",
+                        "[模板] 扫描诊断 {} 条：{}",
                         listing.diagnostics.len(),
                         listing.diagnostics.join("；")
                     )
                     .into(),
                 );
             }
-            apply_template_chooser_rows(&ui, &entries_open.borrow(), &search_open.borrow());
+            apply_template_chooser_rows(&ui, &listing, &search_open.borrow());
+            *entries_open.borrow_mut() = listing;
             ui.set_template_chooser_open(true);
         });
     }
@@ -13698,6 +13716,7 @@ pub fn wire_project_templates(
             let started = std::time::Instant::now();
             let entry = entries_pick
                 .borrow()
+                .entries
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned();
             let Some(entry) = entry else {
@@ -13715,6 +13734,25 @@ pub fn wire_project_templates(
                 module_trace("new-from-template", started, &receipt);
                 return;
             };
+            if !entry.valid {
+                let reason = entry
+                    .invalid_reason
+                    .clone()
+                    .unwrap_or_else(|| "工程容器预检未通过".to_owned());
+                let receipt = module_receipt(
+                    "new-from-template",
+                    &module_error_fields(
+                        "template-preflight",
+                        &format!(
+                            "模板 `{}` 未通过工程容器预检：{reason}（当前工程一位没动）",
+                            entry.name
+                        ),
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("new-from-template", started, &receipt);
+                return;
+            }
             ui.set_template_chooser_open(false);
             let path = entry.path.clone();
             let (receipt, ok) = match runtime.open_runtime(&ui, &path) {
@@ -13777,12 +13815,12 @@ pub fn wire_project_templates(
                 return;
             }
             let listing = crate::templates::list_templates(&roots_save);
-            let pairs = crate::templates::user_category_hint(&listing);
+            let pairs = crate::templates::user_category_hint(&listing.entries);
             let scan_warning = if listing.diagnostics.is_empty() {
                 String::new()
             } else {
                 format!(
-                    "模板扫描警告（{} 个条目未列出）：{}",
+                    "模板扫描警告（{} 条诊断）：{}",
                     listing.diagnostics.len(),
                     listing.diagnostics.join("；")
                 )

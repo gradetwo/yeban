@@ -1537,6 +1537,11 @@ export struct TemplateChooserRow {
     kind: int,
     label: string,
     entry-index: int,
+    // 这一行是否可点（T-FIX-296）。标题行恒 false；损坏 / 伪造 / 版本过新的
+    // 模板条目也是 false，界面置灰、不挂点击回调。
+    enabled: bool,
+    // 不可点原因（enabled=false 的模板条目行非空；标题行为空串）。
+    invalid-reason: string,
 }
 
 // 演示卡片「详情」展开区里的一行（`crate::startup_chooser::

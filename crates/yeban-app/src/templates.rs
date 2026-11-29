@@ -45,6 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use yeban_model::AssetHash;
+use yeban_model::container::{ContainerLimits, read_project_document_header};
 use yeban_model::project::ClipContent;
 
 /// 模板文件的后缀（与工程文件相同 —— 模板就是工程文件）。
@@ -248,6 +249,10 @@ impl TemplateSource {
 
 /// 一条模板 = 三级分类 + 落盘路径。`name` 是**不带后缀**的模板名
 /// （文件名是 `{name}.yeban`）。
+///
+/// `valid` 是扫描阶段对工程容器做的轻量预检结果（T-FIX-296）：
+/// `false` 时 `invalid_reason` 必为**非空**原因，选择器把该行置灰不可点；
+/// `true` 时 `invalid_reason` 恒为 `None`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateEntry {
     /// 来自哪个根目录。
@@ -260,6 +265,10 @@ pub struct TemplateEntry {
     pub name: String,
     /// 工程文件本体的完整路径。
     pub path: PathBuf,
+    /// 这份 `.yeban` 是否通过了容器头部预检（T-FIX-296）。
+    pub valid: bool,
+    /// 预检失败的用户可读原因（`valid == true` 时恒为 `None`）。
+    pub invalid_reason: Option<String>,
 }
 
 /// 扫描两个根目录，返回全部模板。
@@ -267,8 +276,9 @@ pub struct TemplateEntry {
 /// 顺序是**确定**的：先工厂后用户；同一来源内按曲风、子曲风、模板名的
 /// 字符串序。只认恰好三级深度的 `.yeban` 文件：根下直放的文件、二级深度
 /// 的文件、四级及更深的文件、非 `.yeban` 文件、非目录的一二级条目都被
-/// 跳过（它们不是按三级分类存放的模板）。根目录不存在 ⇒ 该来源为空
-/// （工厂目录随分发可缺席、用户目录在首次另存前可缺席，都是正常态）。
+/// 跳过（它们不是按三级分类存放的模板）。根目录不存在 ⇒ 该来源为空，
+/// 但会在 [`TemplateListing::diagnostics`] 留下「根不存在」诊断，不再与
+/// 「根存在且确实没有模板」共用同一个空结果（T-FIX-296）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TemplateListing {
     /// 成功识别的模板条目（顺序确定，同 [`list_templates`]）。
@@ -286,6 +296,17 @@ impl std::ops::Deref for TemplateListing {
     fn deref(&self) -> &Self::Target {
         &self.entries
     }
+}
+
+/// 对单个 `.yeban` 做预检：走容器的 EOCD / 中央目录 / 条目结构校验并解出
+/// `project.json` 的文档版本头，但**不把资产池 materialize、不解码资产内容**。
+/// 因此它回答的是「这个文件是不是可读的工程容器」，不是「完整解码会不会
+/// 成功」；整包解码的性能问题仍属 T-FIX-290（T-FIX-296）。
+fn inspect_template_container(path: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("读取工程容器失败：{error}"))?;
+    read_project_document_header(&bytes, &ContainerLimits::default())
+        .map(|_header| ())
+        .map_err(|error| format!("不是可读的工程容器：{error}"))
 }
 
 /// 扫描两个根目录，返回全部模板**和被跳过的诊断**。
@@ -314,7 +335,13 @@ fn list_templates_in(
 ) {
     let styles = match std::fs::read_dir(root) {
         Ok(styles) => styles,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            diagnostics.push(format!(
+                "模板根不存在 `{}`（与“没有模板”不是同一件事）",
+                root.display()
+            ));
+            return;
+        }
         Err(error) => {
             diagnostics.push(format!("无法读取模板目录 `{}`: {error}", root.display()));
             return;
@@ -440,12 +467,19 @@ fn list_templates_in(
             }
             names.sort();
             for name in names {
+                let path = dir.join(format!("{name}.{TEMPLATE_FILE_EXTENSION}"));
+                let (valid, invalid_reason) = match inspect_template_container(&path) {
+                    Ok(()) => (true, None),
+                    Err(reason) => (false, Some(reason)),
+                };
                 out.push(TemplateEntry {
                     source,
                     style: style.clone(),
                     substyle: substyle.clone(),
-                    path: dir.join(format!("{name}.{TEMPLATE_FILE_EXTENSION}")),
+                    path,
                     name,
+                    valid,
+                    invalid_reason,
                 });
             }
         }
@@ -487,8 +521,13 @@ pub struct ChooserRow {
     pub kind: ChooserRowKind,
     /// 这一行显示的文字（标题行 = 分类名，条目行 = 模板名）。
     pub label: String,
-    /// 条目行指向 [`list_templates`] 结果的下标；标题行为 `None`。
+    /// 条目行指向 [`TemplateListing::entries`] 的下标；标题行为 `None`。
     pub entry_index: Option<usize>,
+    /// 这一行是否可点。标题行恒为 `false`；无效模板行也是 `false`
+    /// （T-FIX-296：损坏 / 伪造 / 版本过新的 `.yeban` 置灰，不等点进去才报错）。
+    pub enabled: bool,
+    /// 不可点原因（`enabled == false` 且是模板条目行时非空；标题行为空）。
+    pub invalid_reason: String,
 }
 
 /// 把模板清单摊平成选择器的**分组列表**行模型。
@@ -551,6 +590,8 @@ pub fn build_chooser_rows_matching(
                 kind: ChooserRowKind::Source,
                 label: entry.source.group_label_for(lang).to_owned(),
                 entry_index: None,
+                enabled: false,
+                invalid_reason: String::new(),
             });
             current_source = Some(entry.source);
             current_style = None;
@@ -561,6 +602,8 @@ pub fn build_chooser_rows_matching(
                 kind: ChooserRowKind::Style,
                 label: entry.style.clone(),
                 entry_index: None,
+                enabled: false,
+                invalid_reason: String::new(),
             });
             current_style = Some((entry.source, entry.style.as_str()));
             current_substyle = None;
@@ -570,6 +613,8 @@ pub fn build_chooser_rows_matching(
                 kind: ChooserRowKind::Substyle,
                 label: entry.substyle.clone(),
                 entry_index: None,
+                enabled: false,
+                invalid_reason: String::new(),
             });
             current_substyle = Some((entry.source, entry.style.as_str(), entry.substyle.as_str()));
         }
@@ -577,6 +622,8 @@ pub fn build_chooser_rows_matching(
             kind: ChooserRowKind::Entry,
             label: entry.name.clone(),
             entry_index: Some(index),
+            enabled: entry.valid,
+            invalid_reason: entry.invalid_reason.clone().unwrap_or_default(),
         });
     }
     rows
@@ -1108,6 +1155,8 @@ mod tests {
             substyle: substyle.to_owned(),
             name: name.to_owned(),
             path: std::path::PathBuf::from(format!("{style}/{substyle}/{name}.yeban")),
+            valid: true,
+            invalid_reason: None,
         }
     }
 

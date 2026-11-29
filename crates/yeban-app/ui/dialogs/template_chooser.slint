@@ -28,6 +28,12 @@ import { Tokens, UiText, UiTitleText, TemplateChooserRow, ImeAwareTextInput } fr
 export component TemplateChooserDialog inherits Rectangle {
     // ---- 行模型（唯一写者 = 宿主；默认空 ⇒ 空态）----------------------------
     in property <[TemplateChooserRow]> rows: [];
+    // 模板扫描诊断（T-FIX-296）：根 / 目录 / 条目读取失败的单行摘要。
+    // 为空 = 没有诊断；非空时在列表上方显示，并与「确实没有模板」的空态区分。
+    in property <string> scan-summary: "";
+    // 仅供界面条件使用：把「是否有诊断」抽成 bool，避免可访问名称行出现
+    // `""` 字面量（`[A11Y-003]` 判据禁止 accessible-label 里出现空字面量）。
+    in property <bool> has-scan-summary: scan-summary != "";
     // 没有画出来的行数（宿主读数；T-FIX-293 起行模型全量写入，恒为 0 ——
     // 只剩诊断意义，⛔ 不再是截断计数）。
     in property <int> hidden-rows: 0;
@@ -124,15 +130,45 @@ export component TemplateChooserDialog inherits Rectangle {
             }
         }
 
+        // ------------------------------------------- 扫描诊断（T-FIX-296）
+        // 根不可读 / 目录读不了 / 条目读不了 ⇒ 用户看得见的诊断行；
+        // 不把它和「确实没有模板」混成同一个空态。
+        if root.has-scan-summary : Rectangle {
+            x: Tokens.space-6;
+            y: 56px;
+            width: parent.width - 48px;
+            height: 26px;
+            background: Tokens.bg-raised;
+            border-radius: Tokens.radius-sm;
+            clip: true;
+
+            accessible-role: text;
+            accessible-id: "template-chooser-scan-diagnostic";
+            accessible-label: root.scan-summary;
+
+            UiText {
+                x: Tokens.space-3;
+                y: 0;
+                width: parent.width - 2 * Tokens.space-3;
+                height: parent.height;
+                text: root.scan-summary;
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+
         // ------------------------------------------------------------ 分组列表
         // 统一行高 28px（标题行与条目行同高，靠缩进 / 配色分级）⇒ 行 y 是
         // 下标的线性函数，`Flickable` 的内容高 = 行数 × 28px（编曲区
         // Flickable 同款：内容高由数据算，视口只裁剪）。
         Rectangle {
             x: Tokens.space-6;
-            y: 60px;
+            // 无诊断时保持 T-FIX-293 的原来版式；有诊断才为 26px 诊断条让位。
+            y: root.has-scan-summary ? 86px : 60px;
             width: parent.width - 48px;
-            height: parent.height - 60px - 40px;
+            height: root.has-scan-summary ? parent.height - 86px - 40px : parent.height - 60px - 40px;
             background: Tokens.bg-void;
             border-radius: Tokens.radius-md;
             border-width: 1px;
@@ -227,9 +263,9 @@ export component TemplateChooserDialog inherits Rectangle {
                     height: 28px;
                     clip: true;
 
-                    // 条目行（kind == 3）：可点。`accessible-role` 必须是常量
-                    // 表达式 ⇒ 条目行与标题行分两个条件分支写（⛔ 不能三元）。
-                    if row.kind == 3 : Rectangle {
+                    // 条目行（kind == 3 && enabled）：可点。`accessible-role` 必须是
+                    // 常量表达式 ⇒ 合法条目 / 无效条目 / 标题行分三个条件分支写。
+                    if row.kind == 3 && row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
                         background: row-touch.has-hover ? Tokens.bg-raised : transparent;
@@ -258,6 +294,28 @@ export component TemplateChooserDialog inherits Rectangle {
                             clicked => {
                                 root.template-selected(row.entry-index);
                             }
+                        }
+                    }
+
+                    // 无效条目行（T-FIX-296）：置灰、不挂 TouchArea、不带默认动作，
+                    // 行内直接显示原因，⛔ 不等用户点进去才报错。
+                    if row.kind == 3 && !row.enabled : Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: transparent;
+                        accessible-role: text;
+                        accessible-id: "template-row-" + row-index;
+                        accessible-label: row.label + " — " + row.invalid-reason;
+
+                        UiText {
+                            x: Tokens.space-6 + 48px;
+                            y: 0;
+                            width: parent.width - 72px;
+                            height: parent.height;
+                            text: row.label + " — " + row.invalid-reason;
+                            color: Tokens.ink-2.with-alpha(0.65);
+                            font-size: Tokens.font-size-xs;
+                            overflow: elide;
                         }
                     }
 
@@ -304,14 +362,18 @@ export component TemplateChooserDialog inherits Rectangle {
 
             accessible-role: text;
             accessible-id: "template-chooser-empty-state";
-            accessible-label: @tr("还没有任何模板。先用另存为模板把当前工程存为模板。");
+            accessible-label: root.has-scan-summary
+                ? root.scan-summary
+                : @tr("还没有任何模板。先用另存为模板把当前工程存为模板。");
 
             UiText {
                 x: Tokens.space-4;
                 y: 0;
                 width: parent.width - 8px;
                 height: parent.height;
-                text: @tr("还没有任何模板。先用「文件 → 另存为模板…」把当前工程存为模板。");
+                text: root.has-scan-summary
+                    ? root.scan-summary
+                    : @tr("还没有任何模板。先用「文件 → 另存为模板…」把当前工程存为模板。");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-sm;
                 overflow: elide;

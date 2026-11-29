@@ -31,6 +31,7 @@
 mod common;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -41,7 +42,7 @@ use yeban_app::templates::{
     ensure_user_template_root, list_templates, save_template_archive, template_target_path,
     user_category_hint, validate_template_name, validate_template_segment,
 };
-use yeban_model::container::ProjectArchive;
+use yeban_model::container::{ProjectArchive, write_project_container};
 use yeban_model::ids::AssetHash;
 use yeban_model::project::{AssetMetadata, ClipContent, MediaKind};
 
@@ -91,6 +92,16 @@ impl Drop for Scratch {
 /// 一份可辨识的归档（默认工程 + 可选的创建时间标记 ⇒ 字节可区分）。
 fn archive() -> yeban_model::container::ProjectArchive {
     yeban_app::host::new_project_archive()
+}
+
+/// 一份真实可解的工程容器（扫描预检要求容器头 / 版本合法，不能再用 `b"ok"`）。
+fn valid_container_bytes() -> Vec<u8> {
+    write_project_container(
+        &yeban_model::samples::default_project(),
+        &[],
+        &BTreeMap::new(),
+    )
+    .expect("默认工程容器必须能写出")
 }
 
 fn write_file(path: &Path, bytes: &[u8]) {
@@ -327,9 +338,10 @@ fn listing_recognizes_only_exactly_three_levels() {
     let scratch = Scratch::new();
     let roots = scratch.roots();
     // 合法的一条（工厂）。
+    let valid = valid_container_bytes();
     write_file(
         &roots.factory.join("电子").join("舞曲").join("底鼓.yeban"),
-        b"ok",
+        &valid,
     );
     // 诱饵们。
     write_file(&roots.factory.join("根下直放.yeban"), b"decoy");
@@ -351,7 +363,7 @@ fn listing_recognizes_only_exactly_three_levels() {
         &roots.factory.join("电子").join("文件冒充子曲风.yeban"),
         b"decoy",
     );
-    // 用户根不存在 ⇒ 该来源为空（不报错）。
+    // 用户根已由 Scratch 建好；这里只验证层级纪律。
     let listing = list_templates(&roots);
     assert_eq!(
         listing.len(),
@@ -360,6 +372,7 @@ fn listing_recognizes_only_exactly_three_levels() {
     );
     assert_eq!(listing[0].source, TemplateSource::Factory);
     assert_eq!(listing[0].name, "底鼓");
+    assert!(listing[0].valid, "真实工程容器必须通过预检");
 }
 
 /// 选择器分组：来源（工厂在前）→ 曲风 → 子曲风 → 模板名，同级字符串序；
@@ -368,6 +381,7 @@ fn listing_recognizes_only_exactly_three_levels() {
 fn chooser_rows_group_by_source_style_substyle_in_order() {
     let scratch = Scratch::new();
     let roots = scratch.roots();
+    let valid = valid_container_bytes();
     for (root, style, substyle, name) in [
         (&roots.user, "流行", "摇滚", "出发"),
         (&roots.user, "流行", "民谣", "归途"),
@@ -380,7 +394,7 @@ fn chooser_rows_group_by_source_style_substyle_in_order() {
                 .join(style)
                 .join(substyle)
                 .join(format!("{name}.yeban")),
-            b"x",
+            &valid,
         );
     }
     let listing = list_templates(&roots);
@@ -621,6 +635,117 @@ fn template_menu_commands_have_dispatch_arms() {
     assert!(
         elements.contains("crate::templates::TEMPLATE_CHOOSER_MAX_ROWS"),
         "elements.rs 登记 template-row-* 必须引用 TEMPLATE_CHOOSER_MAX_ROWS 常数"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 容器预检与扫描诊断（T-FIX-296 / T-ISS-MWU7WWUA-043FB4）
+// ---------------------------------------------------------------------------
+
+/// 损坏 / 伪造 / 版本过新的 `.yeban` 必须留在清单里、置灰、带原因；
+/// 合法模板仍可点。预检只判定容器头与文档版本，不解码资产池。
+#[test]
+fn listing_marks_corrupt_and_future_templates_invalid_with_reason() {
+    let scratch = Scratch::new();
+    let roots = scratch.roots();
+    let factory = roots.factory.clone();
+
+    let valid = valid_container_bytes();
+    write_file(
+        &factory.join("电子").join("舞曲").join("合格.yeban"),
+        &valid,
+    );
+    // 1 字节的伪造容器。
+    write_file(&factory.join("电子").join("舞曲").join("伪造.yeban"), b"x");
+    // 用真正的容器写法造一份 schema 超出版本门的文件：头合法，文档读不了。
+    let mut newer = yeban_model::samples::default_project();
+    newer.schema_version = yeban_model::project::READER_SCHEMA_VERSION + 1;
+    let future =
+        write_project_container(&newer, &[], &BTreeMap::new()).expect("写出未来版本的容器字节");
+    write_file(
+        &factory.join("电子").join("舞曲").join("未来.yeban"),
+        &future,
+    );
+
+    let listing = list_templates(&roots);
+    assert_eq!(listing.len(), 3, "三条都要进清单，不能静默消失");
+    let valid_entry = listing
+        .iter()
+        .find(|entry| entry.name == "合格")
+        .expect("合格模板");
+    assert!(valid_entry.valid);
+    assert_eq!(valid_entry.invalid_reason, None);
+
+    for (name, reason_fragment) in [("伪造", "不是可读的工程容器"), ("未来", "schema_version")]
+    {
+        let entry = listing
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap_or_else(|| panic!("{name} 模板必须在清单里"));
+        assert!(!entry.valid, "`{name}` 必须预检失败");
+        let reason = entry.invalid_reason.as_deref().expect("无效模板必须带原因");
+        assert!(
+            reason.contains(reason_fragment),
+            "`{name}` 的原因应含 `{reason_fragment}`，实际：{reason}"
+        );
+    }
+
+    let rows = build_chooser_rows(&listing, yeban_app::cli::Language::ZhCn);
+    let row = |name: &str| {
+        rows.iter()
+            .find(|row| row.label == name)
+            .unwrap_or_else(|| panic!("{name} 行必须在选择器里"))
+    };
+    assert!(row("合格").enabled, "合法模板不能被误伤");
+    assert!(!row("伪造").enabled, "伪造模板必须置灰");
+    assert!(!row("未来").enabled, "版本过新的模板必须置灰");
+    assert!(
+        !row("伪造").invalid_reason.is_empty(),
+        "置灰行必须在行内显示原因"
+    );
+}
+
+/// 根路径不存在也必须有诊断，不能和空目录混成同一个空态。
+#[test]
+fn listing_reports_missing_root_instead_of_silent_empty_group() {
+    let scratch = Scratch::new();
+    let roots = TemplateRoots {
+        factory: scratch.join("missing-factory"),
+        user: scratch.user_dir.join("missing-user"),
+    };
+
+    let listing = list_templates(&roots);
+    assert!(listing.is_empty(), "缺失根不应产生模板条目");
+    assert_eq!(listing.diagnostics.len(), 2, "两个缺失根各留一条诊断");
+    assert!(
+        listing
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.contains("模板根不存在")),
+        "缺失根诊断必须说清根不存在：{:?}",
+        listing.diagnostics
+    );
+}
+
+/// 根路径存在但不可读（这里是「文件冒充目录」）⇒ 空清单 + 诊断；
+/// 不能把「读不了」伪装成「确实没有模板」。
+#[test]
+fn listing_reports_unreadable_root_instead_of_silent_empty_group() {
+    let scratch = Scratch::new();
+    let roots = scratch.roots();
+    write_file(&roots.factory, b"this is a file, not a directory");
+
+    let listing = list_templates(&roots);
+    assert!(
+        listing.is_empty(),
+        "不可读的根下不应产生模板条目：{:?}",
+        listing.entries
+    );
+    assert_eq!(listing.diagnostics.len(), 1, "不可读根必须留一条诊断");
+    assert!(
+        listing.diagnostics[0].contains("无法读取模板目录"),
+        "诊断必须说清是根目录读取失败：{}",
+        listing.diagnostics[0]
     );
 }
 

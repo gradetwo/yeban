@@ -996,6 +996,9 @@ export component MainWindow inherits Window {
     in-out property <int> template-chooser-hidden-rows: 0;
     in-out property <bool> template-chooser-open: false;
     in-out property <[TemplateChooserRow]> template-chooser-rows: [];
+    // 模板扫描诊断（T-FIX-296）：根 / 目录 / 条目读取失败，宿主按来源与路径
+    // 拼成可读行；没有错误时为空。与「确实没有模板」的空态区分。
+    in-out property <string> template-chooser-scan-summary: "";
     // 模板选择器搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> template-chooser-search-text: "";
     // 原生预制库（T-FIX-77）：行模型与当前轨的旁通态全由宿主写；
@@ -3083,6 +3086,7 @@ export component MainWindow inherits Window {
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             rows: root.template-chooser-rows;
             hidden-rows: root.template-chooser-hidden-rows;
+            scan-summary: root.template-chooser-scan-summary;
             search-text <=> root.template-chooser-search-text;
             template-selected(i) => { root.template-selected(i); }
             search-changed(q) => { root.template-search-changed(q); }

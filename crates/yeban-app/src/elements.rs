@@ -3230,6 +3230,13 @@ impl ElementRegistry {
             );
         }
         registry.add(
+            "template-chooser-scan-diagnostic",
+            ElementKind::Text,
+            "dialogs/template_chooser.slint",
+            "模板扫描诊断（根 / 目录 / 条目读取失败）",
+            false,
+        );
+        registry.add(
             "template-chooser-empty-state",
             ElementKind::Text,
             "dialogs/template_chooser.slint",

@@ -799,6 +799,79 @@ struct RoutingNodesOnly {
     nodes: Vec<crate::ids::EntityId>,
 }
 
+/// 一份工程容器的头部探针结果：只含判断「能不能读」所需的版本字段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectDocumentHeader {
+    /// 文档 schema 版本。
+    pub schema_version: u32,
+    /// 读取本文档所需的最低读取器版本。
+    pub min_reader_version: u32,
+    /// 写入程序版本标记（语义版本字符串，仅作诊断显示）。
+    pub writer_version: String,
+}
+
+/// 只读原始 `project.json` 头部字段的探针（其余字段不反序列化）。
+#[derive(serde::Deserialize)]
+struct ProjectHeaderProbe {
+    /// 文档 schema 版本。
+    schema_version: u32,
+    /// 最低读取器版本。
+    #[serde(default)]
+    min_reader_version: u32,
+    /// 写入程序版本标记（仅作诊断显示；老文件缺字段不应因此被拒）。
+    #[serde(default)]
+    writer_version: String,
+}
+
+/// 轻量探测一份工程容器：完整执行 ZIP 结构 / 安全判定，但**不 materialize
+/// 任何资产字节**，只读出 `project.json` 的版本头。
+///
+/// 这是 T-FIX-296 给模板清单用的预检入口：选择器只需要知道「这份 `.yeban`
+/// 是不是当前读取器能打开的工程容器」，不需要把整包资产解码进内存（整包
+/// 解码的性能问题属于 T-FIX-290）。判定口径与 [`read_project_container`]
+/// 的版本门一致：`schema_version` 或 `min_reader_version` 高于
+/// [`crate::project::READER_SCHEMA_VERSION`] ⇒ [`ContainerError::SchemaRejected`]。
+///
+/// # Errors
+///
+/// ZIP 结构 / 安全判定（路径穿越、压缩法、加密、ZIP64、CRC、条目重叠等）
+/// 与 [`read_project_container`] 同源；另加 `project.json` / `history.dag`
+/// 缺失、`project.json` 不是合法 JSON、版本过新。
+pub fn read_project_document_header(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+) -> Result<ProjectDocumentHeader, ContainerError> {
+    let project_json = zip::read_project_json_without_assets(bytes, limits)?;
+    let probe: ProjectHeaderProbe = serde_json::from_slice(&project_json).map_err(|error| {
+        ContainerError::InvalidProjectJson {
+            detail: error.to_string(),
+        }
+    })?;
+    if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
+        return Err(ContainerError::SchemaRejected {
+            detail: format!(
+                "文档 schema_version={} 高于当前读取器支持的 {}",
+                probe.schema_version,
+                crate::project::READER_SCHEMA_VERSION
+            ),
+        });
+    }
+    if probe.min_reader_version > crate::project::READER_SCHEMA_VERSION {
+        return Err(ContainerError::SchemaRejected {
+            detail: format!(
+                "文档要求最低读取器版本 {}，当前读取器 {}",
+                probe.min_reader_version,
+                crate::project::READER_SCHEMA_VERSION
+            ),
+        });
+    }
+    Ok(ProjectDocumentHeader {
+        schema_version: probe.schema_version,
+        min_reader_version: probe.min_reader_version,
+        writer_version: probe.writer_version,
+    })
+}
+
 /// 读取一个按 §5.3 布局写出的工程容器，并校验 CAS 完整性。
 ///
 /// 装载规范化（`routing_graph.nodes` 排序，[MODEL-AST-003]）若改动了
