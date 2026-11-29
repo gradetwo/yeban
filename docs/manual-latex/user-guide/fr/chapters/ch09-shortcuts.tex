@@ -1,0 +1,125 @@
+% Yeban User Guide — Chapter 9: Shortcuts and Command Reference (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH09 task.
+% Sources: cli.rs SHORTCUTS (the single authoritative table), help.rs in-app reference,
+% docs/manual/README.md writing rule (no second hand-copied key table).
+
+\chapter{Raccourcis et référence de commandement}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)}{Les raccourcis font des actions fréquentes sans effort ; une fois que les mains connaissent le chemin, l'esprit peut rester avec la musique.}
+
+
+
+
+
+Yeban dispose d'un seul tableau de politique de raccourci faisant autorité : celui affiché sous Aide $\to$
+Raccourcis, qui est la même table imprimée par \texttt{yeban-app --print-shortcuts}.
+Ce chapitre regroupe les clés communes par flux de travail comme aide à la mémoire; ce n'est pas une seconde
+tableau faisant autorité — pour la liste complète et l'état de mise en œuvre, utiliser l'application in-app
+Référence.
+
+\section{Le tableau des politiques partagé avec l'aide de l'application}
+
+\subsection{Pourquoi ce chapitre ne copie pas le tableau complet}
+
+La table des politiques évolue: elle indique ligne par ligne quelles clés sont mises en œuvre et qui sont
+"lié mais pas encore mis en œuvre" dans l'hôte. Une table copiée à la main s'éteint rapidement et
+peut transformer "non implémenté" en "disponible". Ce chapitre ne fait donc que deux choses:
+expliquer la notation de clé canonique, et choisir les opérations à haute fréquence par flux de travail.
+
+\subsection{Notation canonique et pliage de plate-forme}
+
+La table conserve la forme canonique transplateforme \texttt{Cmd/Ctrl+}: sur macOS
+rende comme \texttt{Cmd+}, ailleurs comme \texttt{Ctrl+}. Alors \texttt{Ctrl+S} sous Windows
+et \texttt{Cmd+S} sur macOS sont la même liaison canonique. Une clé marquée "(pas
+implémenté)" est lié et résolu à une action, mais l'hôte n'a aucune mise en œuvre
+et rejette la presse — la clé n'est pas cassée.
+
+\section{Clés communes par flux de travail}
+
+Les clés ci-dessous proviennent de la table des politiques, regroupées dans l'ordre où vous avez tendance à travailler.
+
+\subsection{Projets et édition}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] Nouvelle piste de synthèse MIDI.
+  \item[Cmd/Ctrl+O] Projet ouvert.
+  \item[Cmd/Ctrl+S] Enregistrer le projet; Cmd/Ctrl+S enregistrer sous.
+  \item[Cmd/Ctrl+Z] Annuler; Cmd/Ctrl+Shift+Z redo.
+  \item[Tab] Commutateur de vue (visualisation de canvas seulement); F5 Vue de session, vue d'arrangement F6.
+\end{description}
+
+\subsection{Arrangement et montage de clips}
+
+\begin{description}
+  \item[Space] Jouer/pause; Maj + Espace reprendre depuis le curseur.
+  \item[Enter] Revenez au début; la lecture du cycle C bascule.
+  \item[Cmd/Ctrl+T] Séparer le clip sélectionné à la tête de jeu.
+  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des clips.
+  \item[Cmd/Ctrl+= / -] Zoomez la ligne de temps horizontalement.
+  \item[Cmd/Ctrl+Up/Down] Zoomer les pistes verticalement.
+\end{description}
+
+\subsection{Console inférieure et panneaux}
+
+\begin{description}
+  \item[P / F7] Piano roll; X / F8 console de mélangeur; F9 support de périphérique; F3 pile de périphérique de console.
+  \item[I] Jette l'inspecteur gauche.
+  \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
+  \item[Cmd/Ctrl+Shift+B] Ouvrez le navigateur unifié (sounds/samples/presets/effects).
+  \item[E] Basculer la vue de l'éditeur.
+\end{description}
+
+\subsection{Enregistrement et autres}
+
+\begin{description}
+  \item[R] Enregistrement en marche/arrêt.
+  \item[Cmd/Ctrl+Shift+H] Machine à temps.
+  \item[Esc] Fermez la palette de commandes / superposition hotspot.
+\end{description}
+
+\subsection{L'exception IME}
+
+En mode texte et composition IME, chaque clé sauf F5/F6 est avalée par le
+méthode d'entrée et ne déclenche pas les actions ci-dessus — délibérément, donc le typage ne
+raccourcis de tir. Le tableau des politiques comporte des colonnes distinctes expliquant « Canvas focus »
+versus "entrée de texte + composition IME".
+
+\screenshot{ch09-shortcuts-panel}{L'aide $\to$ Panneau raccourci montrant forme canonique, clés, actions et colonnes d'état de mise en œuvre}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {This chapter: by workflow};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{La source faisant autorité est le seul tableau de politique derrière la référence in-app et \texttt{--print-shortcuts}; ce chapitre n'est qu'un guide}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Shared policy table / notation & \texttt{shortcuts-policy-table} \\
+Projects and editing & \texttt{shortcuts-project-edit} \\
+Arranging and clips & \texttt{shortcuts-arrange} \\
+Console and panels & \texttt{shortcuts-panels} \\
+Recording and other & \texttt{shortcuts-record-misc} \\
+IME exception & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Trouver les clés haute fréquence par flux de travail, comprendre \texttt{Cmd/Ctrl+} plate-forme pliante, et savoir que la liste complète vit dans la référence in-app, pas ce chapitre.
+
+\paragraph{Exercice pratique} Ouvrir l'aide $\to$ Raccourcis et choisissez trois touches de ce chapitre que vous utilisez souvent mais que vous connaissez moins bien; lancez \texttt{yeban-app --print-shortcuts} et confirmer qu'il affiche les mêmes liaisons; enfin, en utilisant seulement le clavier, faire "projet ouvert $\to$ fractionner un clip $\to$ sauver".

@@ -1,0 +1,182 @@
+\chapter{Drum Machine}
+\label{chap:drum-machine}
+
+\classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traduction: Le tambour n'a pas sa place parmi les cinq tons, mais sans lui les cinq tons ne peuvent pas être en harmonie. Note: une machine à tambour ne porte pas de mélodie, mais elle décide si la rainure est debout.}
+
+La "machine à tambour" de Yeban est actuellement une \textbf{chemin de génération}, pas une machine à tambour de style matériel avec un éditeur 16 étapes : vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
+
+\section{Deux itinéraires de timbres}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.13\linewidth}p{0.24\linewidth}p{0.24\linewidth}p{0.25\linewidth}@{}}
+\hline
+Family & Source & Keys & Styles \\
+\hline
+Acoustic & Virtuosity Drums basic kit (SFZ, GM mapping) & Per the bound SFZ program's key map & boombap / funk / jazz / pop / rnb / rock \\
+Electronic & Built-in synth drum machine \texttt{Yeban Drum Kit (Synth)} & 5 core keys + 9 optional keys & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+\hline
+\end{tabular}
+\caption{The two drum-kit routes}
+\label{tab:drum-families}
+\end{table}
+
+Une piste peut héberger une seule source, de sorte que l'acoustique et l'électronique ne peuvent pas fonctionner en parallèle sur la même piste. Pour utiliser un kit échantillonné et la machine à tambour de synth, utilisez deux pistes. La carte électronique de la clé est GM percussions: coeur 36 coup, 38 pièges, 39 clap, 42 chapeau fermé, 46 chapeau ouvert; option 37 jante, 43/45/48 bas/haute tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 basse indépendante 808.
+
+La carte acoustique suit le programme SFZ lié; n'applique pas la règle électronique 46 open-hat aveuglément. Certains programmes acoustiques plient le chapeau ouvert en 42 et le contrôlent avec la pédale CC4 ; la carte du kit de base par défaut d'Yeban dépend du fichier SFZ réel, et non de la table électronique de ce chapitre.
+
+\section{Comment les timbres de tambour sont synthétisés}
+
+La machine à tambour électronique a 13 voix, toutes les recettes de \textbf{synthésis}, pas les modèles de niveau de circuit 808/909. Il n'y a pas de transistors, d'opamps, d'impédances de nœuds ou de tolérances de composants; les mêmes paramètres produisent toujours le même résultat. Cela doit être précisé : le son « 808-like » n'est pas le même que « modeler un 808 ».
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.12\linewidth}p{0.46\linewidth}p{0.34\linewidth}@{}}
+\hline
+Voice & Synthesis structure & Key parameters \\
+\hline
+Kick & A sine sweeping exponentially from \texttt{glide\_hz} to \texttt{tune\_hz} + exponential amplitude envelope & Tune, glide start, glide time, decay, level, pan \\
+Snare & Two fixed-frequency sines summed + a noise band, with separate envelopes & Tone frequency/ratio/decay, noise band edges, noise decay, level \\
+Hi-hat & Six inharmonic square waves summed → band-pass approximation → very fast decay; closed and open share the recipe & Base frequency, edges, closed/open decay, level \\
+Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
+\hline
+\end{tabular}
+\caption{Synthesis structures of the four core voices}
+\label{tab:drum-core-voices}
+\end{table}
+
+Le «band-pass» ici est une approximation construite à partir des étapes de passe bas : \texttt{hihat\_highpass\_hz} est le coin de ce passage bas, et non pas un bord inférieur de passe bande ; le bandeau effectif est plus étroit que le nom suggéré. Les \texttt{tone\_level} et \texttt{noise\_level} du snare sont des niveaux de deux composants, et non un rapport RMS. Traiter ces noms comme des quantités matérielles physiques va tourner les contrôles de la mauvaise manière.
+
+Les neuf autres voix sont trois toms (faible/milieu/haut, partage d'un jeu de paramètres de tom), jante, shaker, cowbell, crash, ride, et basse indépendante 808. Chacun a sa propre fréquence, désintégration, niveau et poêle, mais la structure est toujours "onde/bruit + enveloppe + filtre", une recette plutôt qu'un modèle de circuit. Kick, snare et 808 sont strictement centrés dans chaque style d'usine; le panning des autres voix est spécifique au style, pas global.
+
+La machine à tambour a 16 fentes. Un 17ème déclencheur simultané vole une fente de sonnerie; un déclencheur à chapeau fermé s'efface tous les chapeaux ouverts qui sonnent (l'inverse n'est pas vrai: le chapeau ouvert n'étouffe pas le chapeau fermé). Il n'y a pas d'autres groupes d'étouffement, pas de sorties indépendantes par voix et pas d'envois par voix.
+
+\section{Séquençage de l'étape}
+
+Une barre de style usine est 16 étapes de 16 notes (PPQ 960, 4 beats/bar $\Rightarrow$ 240 tiques par étape). Chaque étape stocke trois choses : vitesse, cliquet et niveau.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=6.4mm, y=7mm]
+  \foreach \i in {0,...,15} {
+    \draw[rounded corners=1pt, fill=black!4] (\i,0) rectangle ++(0.9,0.9);
+    \node at (\i+0.45,0.45) {\i};
+  }
+  \foreach \i/\t in {0/C,2/S,4/C,6/E,8/C,10/S,12/C,14/E} {
+    \node[below] at (\i+0.45,-0.2) {\t};
+  }
+  \node[left] at (-0.3,0.45) {step};
+  \node[left] at (-0.3,-0.2) {tier};
+\end{tikzpicture}
+\end{center}
+
+Les marques C/S/E indiquent simplement le niveau 0/1/2; elles ne sont pas le modèle réel d'un style quelconque. Tier est la couche "squelette / standard / remplissage" : la complexité inférieure à 34 ne prend que le niveau 0 ; 34–66 prend les niveaux 0+1 ; 67 et plus loin prend les trois et laisse le piège ajouter des notes fantômes à faible vitesse en étapes vides à côté d'un frappe primaire, en utilisant un hachage de graine. Une complexité plus élevée signifie plus dense, pas un style différent.
+
+L'intensité ne change pas les niveaux, seulement la vitesse : le facteur est l'intensité $0.55 + 0.45 \times$/100. L'intensité 100 correspond à la vitesse initiale du préréglage; l'intensité 0 le compresse à 55%. Swing is in per-mille: 500 is straight, and larger values delay every odd sixteenth step more. The UI accepts 500–700; the generation core itself accepts 500–1000. Ratchet divides one step into up to 8 sub-hits, with sub-hit velocity scaled by $0.85 + 0.15 \times k/n$; it is not "retrigger the same step", but multiple onsets inside one step.
+
+Remplir n'entre en vigueur que lorsque « le remplissage demandé, le préréglage a rempli et les barres totales $\geq$ 2 » : la dernière barre est remplacée entièrement par la table de remplissage, et les voies absentes du remplissage du reste de la barre. Les voies mélodiques peuvent porter un quatrième élément optionnel, pitch, mais seulement pour les berlines et 808 voies; génération l'écrit comme une courbe de pente constante, pas une transposition par sous-hit.
+
+Le déterminisme est un contrat dur : même style, mêmes paramètres, même graine $\Rightarrow$ octet-identique clip. La seule source aléatoire est la décision de la note fantôme, un pur haschisch de graine, clé GM, et étape globale; il ne lit pas d'horloge et aucun état global.
+
+Préréglages \section{Drum et quelle génération produit}
+
+Il y a 14 préréglages de style d'usine compilés dans le programme et listés par l'interface utilisateur dans l'ordre fixe; il n'y a pas de "fichier de style d'importation" ou "save custom style". Un style n'est pas une « boucle » ; c'est une recette contenant des voies de tambour, des niveaux, des cliquets, des couches, des chaînes de remplissage, des effets et des bus.
+
+Lors de la génération d'une nouvelle piste de tambour, Yeban fait ce qui suit :
+
+\begin{enumerate}
+\item Créez une piste nommée «<préset>Trums» à −6 dB, acheminée vers le bus principal. Si le préréglage a un bus à tambour, créez d'abord un bus à tambour \texttt{AuxReturn} avec compression de colle et Soft Clipper; la piste de tambour alimente le bus, et le bus alimente le maître.
+\item Si la piste cible n'a pas encore de source, installez le kit par défaut par famille : acoustique lie la base de Virtuosité SFZ ; électronique insère une batterie de synth. Une source existante est laissée seule; le kit de l'utilisateur gagne.
+\item Ajouter la couche \texttt{fx} du préréglage : la bande de canal et la réverbération sont la base ; certains styles portent également du ruban adhésif, du retard, du façonnage transitoire, du broyage par bits ou du bruit. Ne pas reproduire un effet non détourné existant de la même famille; effets utilisateur gagne.
+\item Écrire le \texttt{lane\_chains} du préréglage; les chaînes de voies utilisateur existantes ne sont pas écrasées.
+\item Écrivez le \texttt{automation} du préréglage; une voie utilisateur existante pour la même cible est ignorée.
+\item Ajouter un clip MIDI et placer : à partir de la case 0, longueur = barres × tiques par barre.
+\end{enumerate}
+
+Si la sélection courante est une piste MIDI (et non le bus maître), la génération s'y pose; si la sélection est une piste audio, aux track, master bus ou rien, une nouvelle piste de tambour est créée. Seul le nouveau sentier crée un bus à tambour; une piste existante garde son routage et n'obtient aucun nouveau bus.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=19mm, minimum height=7mm] (style) {style preset};
+  \node[draw, rounded corners, right=of style, minimum width=18mm, minimum height=7mm, align=center] (gen) {generator\\3 knobs + seed};
+  \node[draw, rounded corners, right=of gen, minimum width=17mm, minimum height=7mm] (clip) {MIDI clip};
+  \node[draw, rounded corners, below=of clip, minimum width=17mm, minimum height=7mm] (kit) {drum kit};
+  \node[draw, rounded corners, left=of kit, minimum width=18mm, minimum height=7mm, align=center] (fx) {strip/reverb\\optional FX};
+  \node[draw, rounded corners, left=of fx, minimum width=16mm, minimum height=7mm, align=center] (bus) {drum bus\\glue/clipper};
+  \draw[->] (style) -- (gen);
+  \draw[->] (gen) -- (clip);
+  \draw[->] (gen) -- (kit);
+  \draw[->] (kit) -- (fx);
+  \draw[->] (fx) -- (bus);
+\end{tikzpicture}
+\end{center}
+
+\section{Utilisation de la boîte de dialogue}
+
+L'entrée est "Éditer → Génération de tambours (Trums)...". La colonne de gauche de la boîte de dialogue énumère les 14 styles; la colonne de droite comporte cinq champs de texte, une barre de remplissage de dernière ligne, une ligne de piste cible et un bouton « Générer ».
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Control & Meaning & Range & Default \\
+\hline
+Style & Factory preset, choose one & 14 items & first item \\
+Complexity & Density/layers & 0–100 & 50 \\
+Intensity & Velocity scaling & 0–100 & 80 \\
+Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
+Bars & Generated length & 1–16 & 4 \\
+Base seed & Salt for ghost-note hash & u64 & project seed \\
+Last-bar fill & Replace last bar with fill & on/off & on \\
+\hline
+\end{tabular}
+\caption{Controls in the drum generation dialog}
+\label{tab:drum-dialog}
+\end{table}
+
+Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la complexité blanche, l'intensité et les barres graines 50, 80 et 4; une graine blanche utilise la graine projet. L'échec d'analyse laisse le dialogue ouvert, écrit la raison dans la ligne d'erreur, et ne soumet rien. Générer deux fois avec le même style et les mêmes paramètres produit un contenu de clip identique octet.
+
+\screenshot{drum-gen-dialog}{La boîte de dialogue "Génération de tambour" est ouverte : liste de style à gauche, complexité/intensité/swing/bars/seed/fill sur la droite, ligne de voie cible et bouton "Générer" en bas.}
+
+\screenshot{drum-track-device-rack}{La piste de tambour électronique générée dans le rack de l'appareil montre la machine à tambour de synth, la bande de canal, la réverbération et le délai optionnel; les paramètres sont en lecture seule.}
+
+\screenshot{drum-clip-piano-roll}{Le clip de tambour généré apparaît comme une colonne de notes MIDI dans le rouleau de piano, modifiable par clé et vitesse.}
+
+\section{Ce que Yeban ne possède pas}
+
+\begin{itemize}
+\item \textbf{No 16-step editor.} La génération de tambours est "template + rule transformation", pas une grille que vous allumez étape par étape; le clip MIDI généré peut être édité dans l'arrangement et le rouleau de piano, mais il n'y a pas de grille dédiée à l'étape du tambour.
+\item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 14 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
+\item \textbf{No 808/909 modélisation de circuits.} Les 13 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
+\item \textbf{Aucune sortie indépendante par voix, envoi par voix ou compression parallèle.} La machine à tambour est une sortie résumée (avec le panoramique par voix), pas une boîte avec des sorties séparées.
+\item \textbf{Aucun deuxième groupe d'étouffement.} Seul le chapeau fermé s'étouffe à l'ouverture; crash, toms, et d'autres n'ont pas d'étouffement.
+\item \textbf{Aucune deuxième batterie de synthé sur la même piste.} Une piste, une source; pour coucher acoustiquement et électroniquement, utiliser deux pistes.
+\end{itemize}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Two timbre routes & \texttt{drum-families} \\
+How the drum timbres are synthesized & \texttt{drum-voice-synthesis} \\
+Step sequencing & \texttt{drum-step-sequencing} \\
+Drum presets and what generation produces & \texttt{drum-presets-generation} \\
+Using the dialog & \texttt{drum-dialog} \\
+What Yeban does not have & \texttt{drum-current-limits} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 6}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound: lire les revues de batterie-machine et rythmique-outil, et remplir le séquençage des étapes, le timbre et les compromis de rainure.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: comprendre les rôles de batterie-kit à travers la production sonore et le jeu de percussions acoustiques.
+\end{itemize}

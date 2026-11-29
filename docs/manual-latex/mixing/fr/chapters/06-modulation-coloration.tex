@@ -1,0 +1,227 @@
+\chapter{Modulation et coloration}
+\label{chap:modulation-coloration}
+
+\classquote{木直中绳，輮以为轮，其曲中规。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Traduction: Le bois droit, en forme de ligne, devient une roue, et sa courbe correspond à la boussole. Note : modulation et coloration remodelées délibérément le temps, la phase, la hauteur ou l'harmonique.}
+
+La "modulation" fait bouger lentement le temps, la phase ou le pas; la "coloration" ajoute des harmoniques et textures par non-linéarité, quantification ou filtrage. Les deux apparaissent souvent ensemble, mais ils ne sont pas les mêmes : le refrain est un retard modulé, la distorsion/saturation est une non-linéarité statique, le broyage par bits est une erreur de quantification. Yeban n'a actuellement ni chorus, ni brides, ni phaseur, ni pédale de distorsion séparée; ce qu'il a est la saturation du ruban, le clippage doux, le broyage des bits, ainsi que des dispositifs adjacents tels que la façonnage transitoire, le retard d'échantillonnage, et une source de bruit. Ce chapitre écrit "principe + état actuel" et ne transforme pas un nom de catégorie en un appareil existant.
+
+\section{Trois principes}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.40\linewidth}@{}}
+\hline
+Type & Method & Sound \\
+\hline
+Modulated delay & An LFO changes the length of a short delay line; shorter/slower reads as chorus, more feedback/faster reads as flanger & Width, softness, or comb-like movement \\
+Static nonlinearity & Feed the signal into tanh, a soft knee, or hard clipping to create new harmonics & Saturation, compression, a harder edge; odd harmonics read "hard", even read "warm" \\
+Quantization/\allowbreak downsampling & Reduce bit depth or effective sample rate & Grain, steps, old-sampler "dirt" \\
+\hline
+\end{tabular}
+\caption{The three principles of modulation and coloration}
+\label{tab:mod-coloration-principles}
+\end{table}
+
+Le choeur, le brideur et le phaseur appartiennent tous au premier type; ils diffèrent seulement en longueur de retard, en taux de LFO, en retour et en sec/humide. Yeban n'a pas de ces trois bâtiments. La distortion, le surchauffe et la simulation d'amplificateur appartiennent au deuxième type; Yeban n'a pas de pédale de distorsion ou de simulation d'armoire séparée — le clipping doux et la saturation en bande sont les deux membres réels de cette famille. Le concassage des bits appartient au troisième type et existe. L'écriture "chorus est une sorte de délai modulé" est plus précise que l'écriture "chorus est une sorte de réverbération".
+
+Chaîne de coloration intégrée de \section{Yeban}
+
+L'ordre d'insertion de rendu hors ligne/complète-song est:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+  \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {sample delay};
+  \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {noise};
+  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
+  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
+  \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {tape};
+  \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {crusher};
+  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
+  \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {reverb/conv/delay};
+  \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {limiter};
+  \draw[->] (sd) -- (ns);
+  \draw[->] (ns) -- (cs);
+  \draw[->] (cs) -- (tr);
+  \draw[->] (tr) -- (tp);
+  \draw[->] (tp) -- (cr);
+  \draw[->] (cr) -- (cl);
+  \draw[->] (cl) -- (rv);
+  \draw[->] (rv) -- (lm);
+\end{tikzpicture}
+\end{center}
+
+C'est la chaîne de rendu hors ligne, et non la chaîne en temps réel : le « insert.rs » du moteur en temps réel ne file actuellement qu'une partie des étapes — bande de canal, bande, délai d'échantillonnage, réverb/convolution/delay — alors que les étapes transitoires, le concasseur, le clipper et le bruit n'existent que dans le rendu hors ligne/complètement chanté. En d'autres termes, « ce que vous entendez en temps réel » et « ce que vous exportez » peut ne pas être la même coloration; n'utilisez pas de surveillance en temps réel pour juger le timbre exporté.
+
+\section{Saturation des tapes}
+
+La saturation en bande est le seul dispositif de saturation intégré de Yeban. C'est un dispositif à chaîne : il est construit uniquement lorsque `tape drive > 0` et `tape mix > 0` ; si l'un ou l'autre est zéro, il n'est pas construit et il n'y a pas de commutateur séparé activé.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{tape\_drive} & Saturation drive $g=1+9d$ & 0–1 & 0 \\
+\texttt{tape\_mix} & Dry/wet; 0 = dry passthrough & 0–1 & 0 \\
+\texttt{tape\_trim\_db} & Output trim & −24–24 dB & 0 \\
+\texttt{tape\_hf\_hz} & Wet-path one-pole low-pass; $\geq$20000 bypasses & 2000–20000 Hz & 20000 \\
+\texttt{tape\_asym} & Curve asymmetry; 0 = odd only, >0 adds even & 0–0.5 & 0 \\
+\texttt{tape\_wow\_rate\_hz} & Transport wow rate & 0.05–2 Hz & 0.5 \\
+\texttt{tape\_wow\_depth\_ms} & Wow depth; 0 = no modulation & 0–8 ms & 0 \\
+\texttt{tape\_flutter\_rate\_hz} & Transport flutter rate & 2–15 Hz & 6 \\
+\texttt{tape\_flutter\_depth\_ms} & Flutter depth; 0 = no modulation & 0–2 ms & 0 \\
+\texttt{tape\_seed} & Modulation seed (integer part) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Tape saturation parameters}
+\label{tab:tape-params}
+\end{table}
+
+La courbe est `pade tanh(g·x)/g`; le gain de petit signal est d'environ 1. `tape trim db` compense la perte de niveau après la saturation, et non pas "plus de lecteur". `tape hf hz` passe à bas pas seulement le chemin humide; 20 kHz contourne ce passage à bas pas et ne change pas le lecteur.
+
+`tape asym > 0` produit même des harmoniques, la source de "chasseur", mais seulement lorsque l'étape est construite; gain de petit signal baisse d'environ 1 dB, donc utiliser la garniture. `tape wow` / `tape flutter` sont des mouvements de flots et de flots : ils modulent l'ensemble du signal (sec inclus), pas un retard modulé de style chorus seulement humide. Leur phase et dérive sont des fonctions pures de `(semence, cadre)`, de sorte que la même graine rend bit-identically. L'étape de la bande contient 31 échantillons de latences de suréchantillonnage, qui sont signalés dans l'appareil et qui sont inclus dans le CCP.
+
+Avertissement : La bande de canal a également `filter drive`; c'est-à-dire le lecteur de filtre, pas la saturation de bande, et il ne s'applique pas aux pistes échantillonneuses. Pour saturer une piste d'échantillonnage, utilisez le stade de bande; ne traitez pas `filter drive` comme "sampler saturation".
+
+\section{Soft clipping et broyage de bits}
+
+Le clipper mou est une non-linéarité statique : linéaire sous le genou, asymptotique à un plafond au-dessus. Ce n'est pas une pédale de distorsion; elle n'a pas de contrôle de tonalité et de simulation de cabinet, seulement entraînement, plafond, genou, sec/humide, et suréchantillonnage. Il est assis après la bande et avant la réverbération; dans la chaîne maître il est l'étape intermédiaire de "tape → clipper → limiteur".
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{clipper\_drive\_db} & Input drive; how much crest is clipped & 0–24 dB & 6 \\
+\texttt{clipper\_ceiling\_db} & Asymptotic ceiling; full wet never exceeds it & −6–0 dB & −1 \\
+\texttt{clipper\_knee\_db} & Soft-knee width; 0 near-hard, 6 softest & 0–6 dB & 3 \\
+\texttt{clipper\_mix} & Dry/wet parallel; 1 = full wet & 0–1 & 1 \\
+\texttt{clipper\_oversample} & Oversampling (only 1/2/4/8) & 1–8× & 4 \\
+\hline
+\end{tabular}
+\caption{Soft clipper parameters}
+\label{tab:clipper-params}
+\end{table}
+
+Le broyage des bits est « quantifier, puis échantillonner et retenir l'échantillonnage » : `crush bits` est la profondeur des bits, `crush down` est le diviseur de cale, `crush aa` mélange un passe bas à un pôle avant et après le diviseur pour supprimer l'aliasage. Il est assis après la bande et avant le clipper; il s'agit d'un stade de dégradation moyenne, pas de modulation.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{crush\_bits} & Bit depth; 16 near-transparent, 8 classic, 4 near-square & 4–16 bit & 16 \\
+\texttt{crush\_down} & Sample-and-hold divisor; effective rate divided by it & 1–64× & 1 \\
+\texttt{crush\_aa} & Anti-alias amount; 0 raw aliasing, 1 two-stage low-pass & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Bit crusher parameters}
+\label{tab:crusher-params}
+\end{table}
+
+Avertissement : La valeur par défaut du concasseur 16 bits / 1 / 0 n'est pas transparente : la quantification change vraiment les bits bas. Dès que le périphérique est projeté, il change la sortie ; ne le traitez pas comme "transparent par défaut".
+
+\section{A des dispositifs non modulables}
+
+- \textbf{Formation transitoire}: différence d'enveloppe rapide/faible; `transient attack` / `transient sustain` chaque −1–1, 0 est une identité; elle est assise après bande de canal et avant bande. C'est un modelage dynamique, pas une modulation.
+- \textbf{Délais d'échantillonnage} : délai pur, pas de retour d'information; `sample delay samples` 0–48000, `sample delay invert` polarity flip; c'est un alignement manuel de phase, pas un chorus.
+- \textbf{Source de bruit}: source additive à la tête de chaîne, siffl + crackle, reproductible en graines; c'est lofi "bruit moyen", pas modulation.
+- \textbf{Drive de filtre} : la bande de canal `filter drive`, lecteur avant le filtre; elle ne s'applique qu'aux pistes non échantillonneuses et fait partie de l'étape du filtre.
+
+Aucun de ces derniers n'a un bouton manuel "install" ; ils sont écrits par le projet/MCP, ou installés automatiquement par les styles de tambour d'usine sur les pistes générées. La carte de périphérique peut afficher un périphérique existant et ses paramètres reconnus, mais il n'y a pas de boutons à tourner.
+
+\section{Appareils de construction Yeban n'a pas de}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
+\hline
+Device & Built in? & Alternative/boundary \\
+\hline
+Chorus & Not provided & Needs a modulated delay line; only a third-party VST3 effect or external production \\
+Flanger & Not provided & Same; short delay + feedback + LFO \\
+Phaser & Not provided & Needs an all-pass cascade; Yeban has no such DSP \\
+Distortion/overdrive pedal & Not provided & Only tape saturation and soft clipping; not a pedal/cabinet model \\
+Amp simulation & Not provided & No cabinet, no microphone model \\
+Vibrato & Not provided as a separate effect & Pitch/delay modulation is not in the built-in effect groups \\
+\hline
+\end{tabular}
+\caption{Gaps in built-in modulation/coloration devices}
+\label{tab:modulation-gaps}
+\end{table}
+
+Les effets VST3 tiers sont un autre chemin : le panneau plugin peut scanner et charger des effets, et le rendu hors ligne exécute le premier effet lié non-perpassé. Ils ne sont pas des "effets Yeban intégrés" et ne s'exécutent pas en lecture en temps réel ; ce chapitre ne compte pas les plugins tiers comme des intégrés.
+
+\section{Comment utiliser et écouter}
+
+\begin{enumerate}
+\item Décidez d'abord si vous avez besoin de "mouvement de temps" ou de "changement harmonique". Pour le chorus/\allowbreak brider/\allowbreak phaser, Yeban n'a pas intégré; pour la saturation/clipping/grain, utiliser ruban/clipper/crousher.
+\item Pour la bande, définissez `tape mix` jusqu'à ce que vous puissiez entendre le mélange, puis appuyez sur `tape drive`; utilisez `tape trim db` pour restaurer le niveau, et non le fader.
+\item Pour "chauffer", ajouter `tape asym`; pour "dur", laisser à 0. Pour plus de clarté, augmenter `tape hf hz`; pour plus de noircir, baissez-le.
+\item Pour le clipper, définissez `clipper ceiling db` d'abord, puis poussez `clipper drive db`; un `clipper knee db` plus grand est plus doux, le `clipper mix` inférieur garde les transitoires.
+\item Pour le broyeur, commencer par `crush bits=8`, `crush down=2`; `crush aa=0` est le plus sale, 1 est le plus lisse. Ne pas atteindre les trois à la fois.
+\item Aucune de ces étapes n'a d'entrée manuelle; si la carte de périphérique ne l'affiche pas, ne présumez pas qu'il y en a une autre dans le menu. Générer avec un style de tambour ou écrire via MCP, puis audition.
+\end{enumerate}
+
+\screenshot{device-rack-tape}{A généré la carte de périphérique de piste dans le rack de l'appareil montre la saturation de bande et la lecture des paramètres reconnus; il n'y a pas de bouton de lecteur/mélange.}
+
+\screenshot{device-rack-clipper-crusher}{Le rack de l'appareil montre des cartes de broyeur à clips et à bits souples; les paramètres sont en lecture seule.}
+
+\section{ Erreurs communes}
+
+\begin{itemize}
+\item \textbf{Tréer un chorus comme effet Yeban intégré.} Il n'y a pas de chorus, de brides ou de phaseur intégré; seulement des effets VST3 tiers ou une production externe.
+\item \textbf{Tréating soft clipping comme une pédale de distorsion.} Il n'a aucun contrôle de tonalité et aucun modèle d'armoire; il est seulement soft-knee clipping.
+\item \textbf{Tréation de la bande de canal \texttt{filter\_drive} comme saturation de l'échantillonneur.} Il ne s'applique pas aux pistes de l'échantillonneur; utiliser du ruban pour la saturation de l'échantillonneur.
+\item \textbf{Special de roulement wow/flutter comme chorus.} Il module l'ensemble du signal (sec inclus), pas un délai modulé seulement humide.
+\item \textbf{Tréer le concasseur par défaut comme transparent.} 16 bits / 1 / 0 change encore de bits bas; si l'appareil est projeté, la sortie change.
+\item \textbf{Touleur de montage par surveillance en temps réel.} Les fils de moteur en temps réel ne font qu'une partie des étapes; le timbre final de transitaire/croissant/cuivre/bruit est défini par exportation hors ligne.
+\item \textbf{Constituant des effets VST3 tiers comme des composants intégrés.} Ce sont des plugins, exécuter hors ligne, premier-un-wins; pas la même entrée que les périphériques intégrés.
+\end{itemize}
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez les tambours ou les basses. Déplacez \texttt{tape\_drive} de 0 à 0,3, puis \texttt{tape\_mix} de 0 à 0,5; utilisez \texttt{tape\_trim\_db} pour restaurer le niveau.
+\item A/B au même niveau de surveillance : transitoires d'abord, puis bas, puis bruit/siiblité. Écrivez ``changed/unchanged'' par article; n'écrivez pas simplement ``warmer.''
+\item Rappelez-vous que la chaîne en temps réel et la chaîne d'exportation hors ligne ne sont pas entièrement identiques; ne jugez pas la coloration d'exportation à partir de la surveillance en temps réel.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Three principles & \texttt{mod-three-principles} \\
+Yeban's built-in coloration chain & \texttt{mod-coloration-chain} \\
+Tape saturation & \texttt{mod-tape} \\
+Soft clipping and bit crushing & \texttt{mod-clipper-crusher} \\
+Adjacent devices that are not modulation & \texttt{mod-adjacent-devices} \\
+Built-in devices Yeban does not have & \texttt{mod-gaps} \\
+How to use and listen & \texttt{mod-workflow} \\
+Common mistakes & \texttt{mod-mistakes} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 6}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound : comparez les résultats audibles et les limites des paramètres de modulation, de saturation et de distorsion.
+\item \url{https://www.native-instruments.com/en/} — Native Instruments site officiel: parcourir les effets et les outils de conception sonore, et remplir la carte des types de dispositifs de modulation.
+\end{itemize}

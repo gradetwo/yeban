@@ -1,0 +1,133 @@
+% Yeban User Guide — Chapter 4: The Piano Roll (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH04 task.
+% Sources: app.slint roll properties and menus, help.rs tour, bridge.rs pitch lanes,
+% docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.
+
+\chapter{Le rouleau de piano}
+\label{ch:piano-roll}
+
+\classquote{凡音之起，由人心生也。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Avant qu'une note ne tombe sur le rouleau, il y a une émotion à exprimer; la technique et les règles servent ce qui est entendu.}
+
+
+
+
+
+Le rouleau de piano est l'endroit où les notes MIDI sont écrites: le temps tourne horizontalement, pitch
+verticalement. Ce chapitre couvre l'ouverture, le dessin, la vitesse d'édition et
+quantification, plus les limites actuelles de glisser des notes.
+
+\section{Ouvrez et naviguez dans la vue}
+
+\subsection{Ouvrez le rouleau}
+
+Appuyez sur P, ou passez au rouleau de piano — le premier onglet de la console inférieure; F7 est le direct
+clé pour cet onglet. Sélectionnez un clip sur une piste de synth MIDI et le rouleau affiche les notes dans
+Ce clip.
+
+\subsection{Lire les deux dimensions}
+
+L'axe horizontal est le temps (en tiques, converti en barres / battements à partir du temps du projet)
+signature); l'axe vertical est le pas, disposé comme des voies de pas de haut à bas, avec
+les étiquettes des clés à gauche (par exemple\ C4, Eb5) comme références. Une lecture en haut montre
+portée de pas actuellement visible. Au bas se trouve la voie de vitesse, où chaque note
+vitesse apparaît comme une barre verticale.
+
+\screenshot{ch04-roll-overview}{Le rouleau de piano en entier, en indiquant la règle du temps, les voies de pas avec les étiquettes clés et la voie de vitesse}
+
+\subsection{Zoom et cadrage}
+
+Cmd/Ctrl+Up/Down zoome verticalement; Cmd/Ctrl+=/- zoome la chronologie
+horizontalement. Le rouleau a une notion de "framing": vous pouvez encadrer le clip actuel, le
+la piste actuelle ou tout le contenu. Les emplacements à l'extérieur de la fenêtre visible ne sont pas dessinés —
+changer le cadre pour les voir.
+
+\section{Note Entrée, sélection et mouvement}
+
+\subsection{Dessiner des notes}
+
+La visite à bord du bateau le met clairement en évidence: \textbf{la clé numéro 2 est l'outil de tirage}; cliquez sur
+le rouleau et une note atterrissent là. La position de chute vient du clic: horizontal
+pour le temps, vertical résolu de la coordonnée y dans une voie de tangage. Une fois tiré, faites glisser
+la note pour changer de temps ou de pas, ou faire glisser son bord droit pour changer de longueur.
+
+\subsection{Sélectionner et glisser}
+
+Cliquer sur une note la sélectionne. Dans le pointeur de la version actuelle, le glisser agit uniquement sur le
+note sous le pointeur — même si plusieurs sont sélectionnés, glisser l'un laisse les autres
+où ils sont. Donc, "drag de groupe" et "changement de durée de groupe" ne fonctionnent pas encore; déplacer
+note un à la fois, ou attendre que la capacité officiellement atterrisse. Yeban ne le fait pas
+déguiser une opération non exécutée comme un succès.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Select clip};
+  \node[box, right=of a] (b) {Draw with key 2};
+  \node[box, right=of b] (c) {Drag pitch / length};
+  \node[box, right=of c] (d) {Quantize / humanize};
+  \node[box, right=of d] (e) {Audition};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Flux de roulis commun: sélectionnez clip $\to$ tirage $\to$ modifier la hauteur/la longueur $\to$ quantifier $\to$ audition}
+\label{fig:ch04-roll-flow}
+\end{figure}
+
+\section{Outils à vélocité, quantification et échelle}
+
+\subsection{Vitesse}
+
+Dans la voie de vitesse inférieure chaque note a une barre verticale dont la hauteur est sa vitesse.
+Vous pouvez modifier la vitesse d'une note directement là ; le rouleau prévisualise la valeur pendant
+Je traîne.
+
+\subsection{Quantifier et humaniser}
+
+Modifier $\to$ Note quantitative (quantize 1/16)... active les notes sélectionnées sur une grille 1/16;
+Modifier $\to$ Remarque Humanisez... ouvre un dialogue avec le jeu de temps, le jeu de vitesse, la force
+et le réglage des graines pour rendre les résultats mécaniques plus naturels. Les deux affectent seulement le
+sélection actuelle.
+
+\screenshot{ch04-humanize-dialog}{La boîte de dialogue Humanize montrant les entrées temps, vitesse et force}
+
+\subsection{Outils d'échelle et d'accord}
+
+La version actuelle offre des étiquettes clés sur les voies de pas comme références de pas;
+Les outils de génération d'échelles/chords autonomes existent selon la construction que vous utilisez — ne
+Supposons une entrée qui n'est pas présente. Modifier $\to$ Génération de tambours... existe
+et peut générer un clip de tambour à partir de style, complexité et graine.
+
+\section{Édition d'étapes et aide au choix}
+
+"Etape editing" signifie écrire des notes une étape fixe à la fois: placer une note dans chaque
+cellule cible avec l'outil de tirage, puis utiliser quantize pour ranger le timing. Ce n'est pas un
+Générateur de mélodie à un clic.
+
+Pour les accords, l'approche disponible est de dessiner plusieurs emplacements empilés à la même
+moment et vérifier par oreille; la génération automatique de progression d'accord est en dehors de ceci
+la portée du chapitre et n'est pas décrite comme étant disponible.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch04-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Open roll / two dimensions & \texttt{roll-open-view} \\
+Zoom and framing & \texttt{roll-zoom-framing} \\
+Draw notes and selection & \texttt{roll-note-entry} \\
+Select and drag (single-note limit) & \texttt{roll-note-drag} \\
+Velocity lane & \texttt{roll-velocity-lane} \\
+Quantize and humanize & \texttt{roll-quantize-humanize} \\
+Scale tools / step editing & \texttt{roll-scale-step} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Dessinez une mélodie, modifiez la vitesse, quantifiez jusqu'à 1/16, et expliquez que traîner affecte actuellement une seule note.
+
+\paragraph{Exercice pratique} Ouvrez le rouleau sur un clip de piste MIDI, dessinez une échelle C-major d'une barre avec la clé numéro 2, renforcez la première note dans la voie de vitesse, quantifiez avec Note Quantize à 1/16, puis appuyez sur Espace pour auditionner ; finalement faites glisser une note et confirmez que les autres restent mis.

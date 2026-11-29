@@ -1,0 +1,240 @@
+\chapter{arrangement Aperçu: Construire les calques First}
+\label{ch:overview}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi, "Encouraging Learning"}{Sans pas accumulés on ne peut pas atteindre mille li; sans petits ruisseaux rassemblés il n'y a ni rivière ni mer. L'arrangement est également construit une petite couche à la fois. L'arrangement ne place pas le plus grand nombre d'instruments dans la même barre. Il laisse chaque couche dire la bonne chose au bon moment.}
+
+\section{Quelle organisation arrange effectivement}
+\label{sec:what-is-arrangement}
+
+Une chanson peut être une guitare et une voix, ou quarante morceaux. Les deux peuvent être bien arrangés. La différence n'est pas le nombre de pistes, mais si la \textbf{couches fonctionnelles} sont claires. Ce volume utilise quatre \term{les couches d'arrangement}{arrangement-layer}:
+
+\begin{enumerate}
+\item \textbf{Rhythm layer}: batterie, percussion et basse, plus la guitare ou le clavier rythmique qui porte la rainure. Il répond à « comment cette chanson bouge-t-elle ? »
+\item \textbf{Couche d'harmonie}: tampons, arpèges et instruments d'accord. Il répond à « quel est le terrain harmonique sur lequel cette chanson est-elle debout ? »
+\item \textbf{Melody layer}: chant de plomb, instrument de plomb et contre-mélodie. Il répond à « quelle phrase l'auditeur doit-il se rappeler ? »
+\item \textbf{Couleur et atmosphère couche}: tampons de synthés, échantillons, ambiance et effets sonores. Il répond ``de quelle couleur est cette chanson?''
+\end{enumerate}
+
+Les quatre couches sont \textbf{fonctions}, pas une instrumentation fixe. Un piano peut porter harmonie et rythme à la fois; un pad synthé peut fournir harmonie et atmosphère. Le test n'est pas "quel instrument est-ce ?" mais "quelle couche est-ce qu'il sert en ce moment ?"
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (color) at (0,4.05) {\textbf{Colour / atmosphere}: synth pads, samples, ambience, effects};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (melody) at (0,2.7) {\textbf{Melody}: lead vocal, lead instrument, counter-line, answering phrases};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (harmony) at (0,1.35) {\textbf{Harmony}: pads, arpeggios, chordal instruments};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (rhythm) at (0,0) {\textbf{Rhythm}: drums, percussion, bass, rhythm guitar/keyboard};
+    \draw[->, thick, yebanblue] (rhythm.north) -- (harmony.south);
+    \draw[->, thick, yebanblue] (harmony.north) -- (melody.south);
+    \draw[->, thick, yebanblue] (melody.north) -- (color.south);
+    \node[anchor=west, align=left, text width=4.2cm] at (4.8,1.6) {Bottom to top is not a\\ranking of importance.\\It is ``build the skeleton,\\then choose the colour''.};
+  \end{tikzpicture}
+\caption{Les quatre couches fonctionnelles de la disposition. Ils se soutiennent mutuellement ; ils ne sont pas un leaderboard de track-count.}
+\label{fig:four-layers}
+\end{figure}
+
+\section{La carte de rôle : trois boîtes avant d'écrire une pièce}
+\label{sec:role-card}
+
+Avant de placer la première note dans le rouleau de piano, écrivez une \term{role card}{role-card} pour la pièce. Si les trois cases ne sont pas claires, aucun nombre de notes ne permettra de maintenir les parties en collision.
+
+\begin{longtable}{p{0.20\textwidth}p{0.36\textwidth}p{0.36\textwidth}}
+\toprule
+Box & Question & What goes wrong if it is vague \\
+\midrule
+\endfirsthead
+\toprule
+Box & Question & What goes wrong if it is vague \\
+\midrule
+\endhead
+Function & Is it a root bed, a groove, harmonic filling, a lead, a counter-line or atmosphere? & Two parts fight for one job; the result is thick but muddled. \\
+Register & Roughly where are its low, centre and high notes? & Everything sits in the midrange and the vocal disappears. \\
+Rhythmic character & Sustained bed, even eighths, syncopation, space, or a free phrase? & Every part moves at once and the listener loses the landing point. \\
+\bottomrule
+\end{longtable}
+
+Démarrer les registres à partir du tableau ci-dessous, puis étalonner en fonction des enregistrements de référence. Il s'agit de \textbf{ points de démarrage}, et non d'interdictions:
+
+\begin{longtable}{p{0.24\textwidth}p{0.32\textwidth}p{0.36\textwidth}}
+\toprule
+Part & Typical register (MIDI notes) & Note \\
+\midrule
+\endfirsthead
+\toprule
+Part & Typical register (MIDI notes) & Note \\
+\midrule
+\endhead
+Bass & E1--G2 (28--43) & Mostly root notes; frequent excursions above C3 tend to sound melodic and steal focus. \\
+Rhythm guitar & Around the E3--B3 fundamental range & A single-note riff often sounds heavier than full chords; leave a little space every four bars. \\
+Keyboard / pad & C3--C5 & Stay out of the vocal's most comfortable register; leave the middle to the melody. \\
+Lead & The comfortable register of the reference vocal or lead instrument & Do not lift the whole part an octave for ``power''; change density and instrumentation first. \\
+Drums & Low and midrange jobs & Kick carries the low end, snare carries the midrange skeleton; the snare is not the groove's lead voice. \\
+\bottomrule
+\end{longtable}
+
+\begin{tipbox}
+La carte n'a pas besoin de vivre dans le fichier du projet. Un nom de piste ou une note dans un clip vide suffit : ``Bass -- root bed -- E1/G2 -- la plupart du temps des huitièmes, un temps d'espace toutes les quatre barres''. L'écrire est plus fiable que d'empiler des pistes par sentiment.
+\end{tipbox}
+
+\section{arrange d'abord, mélanger ensuite}
+\label{sec:arrangement-before-mixing}
+
+L'arrangement et le mélange résolvent différents problèmes :
+
+\begin{itemize}
+\item \textbf{arrangement} décide quels sons existent, dans quel registre, à quel moment et pour quelle fonction.
+\item \textbf{Mixing} décide comment ces sons partagent le niveau, la plage de fréquences, l'espace et la dynamique.
+\end{itemize}
+
+L'ordre ne peut être renversé. La raison pratique : si deux parties commencent dans le même registre, sur le même rythme, faisant le même travail, l'ingénieur mélange ne peut les séparer que par une lourde EQ, une compression dure ou un poussant loin. Le résultat est mince, artificiel et perd l'intention d'organiser. Résolvez le conflit avec le registre, le rythme et l'instrumentation d'abord; puis mélangez peut ajouter poli au lieu de combattre un feu.
+
+\begin{warnbox}
+Quand quelque chose semble boueux, posez trois questions d'arrangement en premier : Ces deux parties sont-elles dans le même registre ? Ils font la même chose sur le même rythme ? L'un d'eux pourrait-il simplement être enlevé? Seulement après avoir exclu ceux-ci devraient vous atteindre pour l'EQ et la compression.
+\end{warnbox}
+
+\section{Voir les quatre couches dans Yeban : la démo à six pistes}
+\label{sec:yeban-demo}
+
+Yeban ouvre un projet de démonstration par défaut. Ce n'est pas une capture d'écran tutoriel, c'est un vrai \texttt{YebanProjectV1} avec six pistes ordinaires et un bus maître, ce qui en fait un endroit utile pour regarder les quatre couches séparées.
+
+\begin{longtable}{p{0.18\textwidth}p{0.18\textwidth}p{0.56\textwidth}}
+\toprule
+Track & Type & What to observe \\
+\midrule
+\endfirsthead
+\toprule
+Track & Type & What to observe \\
+\midrule
+\endhead
+Drums & MIDI & The rhythm skeleton; the demo solos it by default, which makes the groove easy to hear first. \\
+Bass & Audio & Root motion and low end; together with the drums it decides how the song moves. \\
+Pad & MIDI & The sustained harmonic background; check whether it leaves the midrange to the vocal. \\
+Lead & MIDI & The melody-layer lead; check whether it shares a register with the pad. \\
+Strings & MIDI & Colour and atmosphere, but also able to carry harmony or counterpoint; whether it thickens or steals focus depends on the writing. \\
+Percussion & Audio & Colour and detail in the rhythm layer; muted by default, which makes it useful for A/B. \\
+Master & Master output & The summing point of all tracks; it is not an arrangement layer, but it decides the final impression. \\
+\bottomrule
+\end{longtable}
+
+Avec la démo ouverte, faites trois choses :
+
+\begin{enumerate}
+\item Appuyez sur \textbf{Space} et écoutez tout d'abord le tout. Ne soloz pas immédiatement.
+\item Dans la zone d'arrangement, solo chaque piste à son tour et entendre le travail qu'elle fait; puis la muter et entendre ce que l'ensemble perd.
+\item Ouvrez le rouleau de piano (\textbf{P / F7}) et regardez qui enregistre les tambours, les pad et le plomb occupent; ouvrez le mélangeur (\textbf{X / F8}) et voyez combien chaque pièce prend de niveau.
+\end{enumerate}
+
+Ce n'est pas une écoute passive. Il sépare une pièce finie en couches fonctionnelles. C'est seulement quand vous pouvez le démonter que vous pouvez construire votre propre.
+
+\screenshot{arrangement-demo-six-tracks}{Les six pistes ordinaires et le bus maître du projet de démonstration : solo et mute chaque piste pour observer les quatre couches}
+
+\section{La méthode à trois passages : d'un squelette à huit barres à une section complète}
+\label{sec:three-pass}
+
+Ne commencez pas à la barre un et remplissez chaque partie à la fois. Utilisez trois passes ; chaque passe résout un problème.
+
+\subsection*{Pass one: skeleton}
+Écrivez d'abord la couche rythmique et les racines harmoniques. Au minimum : placement de kick et de piège, un mouvement de racine de basse, et un pad ou clavier qui rend l'accord audible. Ne pas encore écrire des ornements de plomb ou de l'atmosphère. Le but est : \textbf{trois ou quatre parties, une boucle de huit barres qui se dresse sur sa propre.}
+
+\subsection*{Pass two: protagonist}
+Ecrivez la mélodie ou le chant. Utilisez un son pour rendre la phrase claire; ne pas empiler trois pistes à la fois. Quand il est écrit, mutez temporairement le tampon et vérifiez si le plomb est seul; puis démutez le tampon et vérifiez si il bloque le registre central du plomb.
+
+\subsection*{Pass three: colour}
+Seulement maintenant ajouter des cordes, des tampons de synthés, des détails de percussion, des contre-mélodies et des phrases de réponse. Pour chaque couche ajoutée, répondez : ``quelle lacune remplit-elle? Que perd tout si je le retire ?'' Si vous ne pouvez pas répondre, ne l'ajoutez pas encore.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass1) at (-4.7,0) {\textbf{Pass 1 -- skeleton}\\drums / bass / harmonic roots\\goal: eight bars stand up};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass2) at (0,0) {\textbf{Pass 2 -- protagonist}\\lead melody / vocal\\goal: one sentence is remembered};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass3) at (4.7,0) {\textbf{Pass 3 -- colour}\\strings / synths / percussion\\goal: every layer has a job};
+    \draw[->, thick, yebanblue] (pass1) -- (pass2);
+    \draw[->, thick, yebanblue] (pass2) -- (pass3);
+  \end{tikzpicture}
+\caption{La méthode à trois passages : chaque passe ajoute une classe de fonction, vous pouvez ainsi entendre qui combat qui.}
+\label{fig:three-pass}
+\end{figure}
+
+\section{Energy n'est pas seulement "une octave vers le haut" }
+\label{sec:energy}
+
+Le \term{chorus}{chorus} doit se sentir plus fort que le \term{verse}{verse}, mais le terme «fort» ne signifie pas transposer chaque instrument vers le haut d'une octave. Un ordre plus fiable est:
+
+\begin{enumerate}
+\item \textbf{Ajouter des pièces}: le verset a des tambours, des basses et des pads; le chorus ajoute des cordes, une guitare rythmique ou une seconde voix.
+\item \textbf{Ajouter la densité} : les tambours de vers ne jouent que des accents clés ; le chœur ajoute des ho-hats fermés de huitième ou seizième note, et la basse passe de longues notes à des huitièmes dirigés.
+\item \textbf{Ajouter la vitesse} : laissez respirer la performance ou la programmation ; le choeur est à un niveau contrôlé au-dessus du verset au lieu de la chanson entière partageant une vitesse.
+\item \textbf{Consider register last}: un lifting octave éclaire le son mais le plus facilement encombre le chant; ne l'utilisez qu'après les trois premiers mouvements ne suffisent pas.
+\end{enumerate}
+
+C'est l'ordre de jugement répété tout au long du volume: \textbf{fonction d'abord, enregistrer la seconde, timbre last.} Le mélange gère la balance de fréquence et l'espace ensuite.
+
+\section{ Erreurs et corrections communes}
+\label{sec:overview-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+Every part sits in the midrange & Write a register for each part; move the pad away from the vocal centre and put the bass back in the low end. \\
+More tracks must mean ``fuller'' & Remove layers with no function; every layer must answer ``what is missing without it?''. \\
+One flat velocity for the whole song & Leave dynamic room between verse and chorus; a velocity difference is more natural than a pitch difference. \\
+Copy the eight-bar loop from top to bottom & Change at least one thing per section -- instrumentation, density or register -- and check the energy curve at the section markers. \\
+Use EQ and compression to hide arrangement conflicts & Change register, rhythm and part count first; mixing is for adding polish. \\
+The pad covers the lead & Move the pad below or above the lead's centre register; reduce the number of pad voices if necessary. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:overview-exercise}
+
+\begin{exercise}
+Ouvrez le projet de démonstration Yeban et réalisez trois tâches; écrivez les résultats sur une feuille de papier:
+\begin{enumerate}
+\item Solo et mute chaque piste, puis écrivez une carte de rôle à trois boîtes pour chacune des six pistes ordinaires (fonction, registre, caractère rythmique).
+\item En utilisant uniquement des tambours, des basses et des pads, construisez une boucle de huit barres; gardez la basse principalement sur les racines et gardez le pad hors du registre central de la voix.
+\item Écrire une avance de quatre barres sur la boucle. Puis faire deux comparaisons : enlever le tampon une fois, et soulever le tampon une octave une fois. Quelle version rend le plomb plus clair, et pourquoi?
+\end{enumerate}
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:overview-takeaways}
+
+\begin{itemize}
+\item Par couche fonctionnelle : rythme, harmonie, mélodie, couleur et atmosphère.
+\item Écrire une carte de rôle avant toute partie : fonction, registre, caractère rythmique.
+\item Arrangez d'abord et mélangez ensuite; ne laissez pas les conflits d'arrangement pour EQ et compression.
+\item Utilisez trois passes : squelette, protagoniste, couleur ; chaque passe résout un problème.
+\item Construisez d'abord de l'énergie avec des pièces, de la densité et de la vitesse; un lifting octave est le dernier recours.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:01-overview-further-reading}
+\begin{itemize}
+\item \href{https://en.wikipedia.org/wiki/Arrangement}{arrangement}: Commencez par séparer l'organisation de la composition.
+\item \href{https://www.musictheory.net/lessons}{Cours de théorie de la musique}: Cours gratuits sur les intervalles et accords.
+\item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{Cours de théorie de la musique gratuit}: Cours de rythmique et de notation à partir de l'arrachage.
+\item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{Orchestration d'une mélodie dans la pratique}: Regardez une mélodie se transformer en une disposition complète, couche par couche.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+What arranging actually arranges & \texttt{arrangement-what-is-arrangement} \\
+The role card & \texttt{arrangement-role-card} \\
+Arrange first, mix later & \texttt{arrangement-before-mixing} \\
+Seeing the four layers in Yeban & \texttt{arrangement-yeban-demo} \\
+The three-pass method & \texttt{arrangement-three-pass} \\
+Energy is not only an octave up & \texttt{arrangement-energy} \\
+Common mistakes and fixes & \texttt{arrangement-common-mistakes} \\
+Exercise & \texttt{arrangement-overview-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

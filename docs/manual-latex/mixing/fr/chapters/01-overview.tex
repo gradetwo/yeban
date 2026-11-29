@@ -1,0 +1,166 @@
+\chapter{Aperçu de la fusion}
+\label{chap:mixing-overview}
+
+\classquote{审一以定和，比物以饰节，节奏合以成文。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traduction : Configurez un ton pour établir l'harmonie, organiser les choses pour marquer le rythme et laisser le rythme se combiner en forme. Note : un mélange a besoin d'une référence et d'une hiérarchie avant décoration.}
+
+Le mélange n'est pas une question de rendre chaque piste plus forte. Il s'agit de laisser l'auditeur
+entendre ce qui compte à chaque instant: le chant de plomb, groove, bas de gamme, et l'espace chacun dans
+C'est sa place. Ce chapitre donne le chemin de signalisation de Yeban, les points d'entrée de surveillance, et un
+ordre de mélange pratique. Les paramètres et effets individuels sont abordés plus tard.
+
+\section{Objectifs de mélange}
+
+Un mélange doit satisfaire trois choses à la fois:
+
+\begin{itemize}
+\item \term{Intelligibilité} : la mélodie vocale et principale de la pièce sont claires et sont
+pas enterré par des tambours, des basses, ou des réverbères.
+\item \term{Balance}: pas de trou ou de mise en place évident dans la gamme basse, moyenne ou élevée;
+la chanson entière ne dépend pas d'une seule piste pour la tenir.
+\item \term{Control}: il y a une salle de tête de calme à fort; l'exportation ne
+clip ou effondrement sur différents appareils de lecture.
+\end{itemize}
+
+«Sons bons» est un jugement esthétique. «Intelligible, équilibré, contrôlé»
+sont des objectifs d'ingénierie qui peuvent être vérifiés un par un. Satisfaits d'abord à ce dernier,
+Alors discutez du style.
+
+\section{Yeban's signal path}
+
+À Yeban, chaque piste traverse sa propre chaîne de dispositifs, puis son fader et sa poêle,
+puis dans un bus auxiliaire ou le bus maître. Le bus maître envoie le signal final
+- Oui. L'ordre de la chaîne de l'appareil est l'ordre de débit de signal: instrument
+d'abord, les effets après.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (tracks) {Track device chains\\instrument / effects};
+  \node[box, right=of tracks] (strip) {Channel strip\\fader + pan};
+  \node[bus, right=of strip] (aux) {Aux bus\\shared effects};
+  \node[bus, right=of aux] (master) {Master bus};
+  \node[box, right=of master] (room) {Control room\\level / loudness};
+
+  \draw[arrow] (tracks) -- (strip);
+  \draw[arrow] (strip) -- (aux);
+  \draw[arrow] (aux) -- (master);
+  \draw[arrow] (master) -- (room);
+\end{tikzpicture}
+\end{center}
+
+La console de mixage (X / F8) montre chaque piste comme une bande de canal: fader, pan,
+mute/solo, et l'entrée de la chaîne de dispositif de cette piste. L'inspecteur de gauche (I)
+montre les détails de la même piste de parcours de canal; c'est le même état que le mélangeur,
+Ainsi, un changement dans un endroit apparaît dans l'autre. Toutes les pistes enfin résument dans le
+Le bus principal.
+
+\section{Surveillance : compteurs de confiance, puis confiance dans vos oreilles}
+
+La salle de contrôle (F4, ou mélange $\rightarrow$ Show/Hide Control Room) est une
+zone de contrôle principal séparée. Il montre la sonorité intégrée du bus maître,
+haute intensité à court terme, et lecture de pointe, et offre DIM ($-20$ dB), MONO, et SIDE
+($S=L-R$) commutateurs d'audition. Ces commutateurs ne changent que la façon dont vous surveillez; ils font
+ne déplace aucun fader de piste. Le maître fader est toujours l'état du projet, et change pour
+Ils sont sauvés.
+
+\screenshot{mixer-console}{La console de mélangeur est ouverte avec au moins trois bandes de canaux de piste; le maître fader et le compteur sont visibles.}
+
+\screenshot{control-room}{La salle de commande est élargie et les lectures LUFS et dBTP de pointe intégrées/à court terme sont visibles.}
+
+L'environnement de surveillance lui-même peut induire en erreur. Le mélange d'écouteurs tend à faire le
+bas de gamme trop lourd; mélange de haut-parleur de salon tend à rendre la haute extrémité trop
+lumineux. Vérifiez au moins deux fois : une fois sur vos moniteurs habituels, une fois sur une autre paire
+d'un casque ou à un autre volume. Un équilibre qui tient dans les deux est plus probable
+être réel.
+
+\section{Pistes de référence}
+
+Une piste de référence n'est pas pour copier sa mélodie. Il calibre combien fort, lumineux,
+et large cette chanson devrait être. Une routine pratique:
+
+\begin{enumerate}
+\item Importer la référence avec le fichier $\rightarrow$ Importer le fichier audio... dans le
+Une piscine de médias.
+\item Placez-le sur une piste audio séparée; ne la empilez pas sur la même piste que
+votre propre matériel.
+\item Percez les effets sur cette piste de référence pour que la référence joue comme
+près de son état source le plus possible.
+\item Lire la sonorité et le pic intégrés de la référence dans la salle de commande et
+Notez l'ampleur. Retournez à votre projet et comparez comme avec comme
+(choeur contre chœur), pas toute la chanson contre une section.
+\end{enumerate}
+
+Utilisez la référence uniquement pour l'arrêt A/B; il ne doit pas entrer dans l'exportation finale. Mignon
+ou retirer la piste de référence avant d'exporter, de sorte qu'elle ne soit pas rendue avec la chanson.
+
+\section{A ordre de mélange pratique}
+
+La commande ci-dessous n'est pas obligatoire, mais elle évite le retravail qui vient de l'ajout
+reverb d'abord et découvrir que tous les niveaux sont faux:
+
+\begin{enumerate}
+\item \term{Equilibre de la piste }: mettre chaque fader de piste à un point de départ raisonnable,
+sans coupure ni distorsion; solo chaque piste pour confirmer qu'il n'y a pas
+clip accidentel, en solo ou manquant.
+\item \term{Structure de gaz}: donner à chaque piste un niveau de travail raisonnable à l'intérieur de son
+propre chaîne de dispositif, puis utiliser des faders pour l'équilibre relatif. Le fader décide
+« Qui est plus fort » et non « Qui corrige la distorsion ».
+\item \term{EQ}: fixer le masque et les résonances avant de poursuivre le ton. Habituellement, la poignée
+conflit de bas de gamme et masque de milieu de gamme d'abord; laisser haut de gamme réglage fin pour
+dernier.
+\item \term{Dynamics}: ajouter la compression, la limitation ou le gavage au besoin. Demander quoi
+problème que vous résolvez avant de choisir un effet; ne l'ajoutez pas parce que
+il est disponible.
+\item \term{Space}: préférez la réverbération partagée et le retard sur les bus auxiliaires si plusieurs
+les pistes partagent un espace; utilisez l'espace de style insert seulement pour les effets proches et locaux.
+\item \term{Automation}: écrire des changements de section à section dans le volume, le pan, les envois,
+et les paramètres d'effet. Ne pas effectuer de changements brusques à la section manuelle
+les frontières.
+\item \term{Bus et finition}: vérifier l'intensité et le pic dans la salle de commande, faire le
+le traitement des bus et les vérifications pré-exportation, puis écouter le fichier exporté,
+pas seulement les compteurs à l'intérieur du projet.
+\end{enumerate}
+
+Chaque étape résout une classe de problème. Si une étape rend les choses pires, annulez-la avant
+décider s'il faut essayer une autre méthode; ne pas empiler plus d'effets sur le dessus d'un
+pas non résolu.
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Prenez une section de 8 barres et exécutez la commande « balance brute $\to$ gain structure $\to$ EQ $\to$ dynamique $\to$ espace $\to$ automatisation $\to$ finition bus »; enregistrez une décision par étape.
+\item Utilisez la même piste de référence dans la salle de contrôle sous les rubriques normale, DIM, MONO et SIDE; écrivez au moins trois différences. Ne jugez pas votre niveau par la sonnerie de la référence.
+\item Mettre l'ordre en sept étapes dans une note de projet; si une étape a été sautée, écrivez pourquoi. Ne la laissez pas vide.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage topique d'aide pour ce chapitre}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Goals of mixing & \texttt{mixing-goals} \\
+Yeban's signal path & \texttt{mixing-signal-flow} \\
+Monitoring: trust meters, then trust your ears & \texttt{mixing-monitoring} \\
+Reference tracks & \texttt{mixing-reference-track} \\
+A practical mixing order & \texttt{mixing-workflow} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 1}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: remplissez le jugement de vue derrière le mélange, le mastering et la surveillance.
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Apprendre: utilisez des exemples de fréquence visuelle et de dynamique pour construire l'habitude d'entendre le problème avant de toucher un contrôle.
+\end{itemize}

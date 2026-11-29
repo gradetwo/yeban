@@ -1,0 +1,189 @@
+% Yeban User Guide — Chapter 2: Projects (English)
+% T-DOC-001 chapter-by-chapter delivery. Same structure as the Chinese chapter.
+% Sources: app.slint menus, host.rs project/template/chooser wiring,
+% startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.
+
+\chapter{Projets}
+\label{ch:projects}
+
+\classquote{九层之台，起于累土。}{Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)}{Une terrasse de neuf étages commence par un panier de terre.Un projet commence par un conteneur vide avec sa première piste : régler le cadre d'abord, puis ajouter du contenu.}
+
+
+
+
+
+Ce chapitre couvre l'ensemble du cycle de vie du projet: comment créer, ouvrir, sauvegarder et réutiliser
+un projet, plus le modèle distinctif de Yeban "undo is versioning". À la fin, vous devriez
+être capable de sauver le travail en toute confiance, de le retrouver et de revenir à n'importe quel état passé.
+
+\section{Créer, ouvrir et enregistrer}
+
+\subsection{Cinq entrées dans le menu Fichier}
+
+Le menu Fichier comporte cinq éléments liés au projet :
+
+\begin{itemize}
+  \item \textbf{Nouveau projet vide}: un projet avec seulement le bus maître.
+  \item \textbf{Nouveau depuis Template...}: ouvre le sélecteur de gabarit à partir d'un modèle d'usine ou d'utilisateur.
+  \item \textbf{Ouvrir / restaurer le projet...}: choisir une \texttt{.yeban} fichier dans la boîte de dialogue de fichier.
+  \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
+  \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement.
+\end{itemize}
+
+Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{Le menu Fichier élargi, l'étiquetage Nouveau projet vide, Nouveau du modèle, Ouvrir/Restaurer, Enregistrer et Enregistrer sous}
+
+\subsection{Le choix du projet de démarrage}
+
+Lorsque vous lancez un projet sans en spécifier un, le sélecteur de projet de démarrage apparaît.
+Elle regroupe les points d'entrée \textbf{Projets récents}, \textbf{Projets de démonstration},
+\textbf{Modèles d'usine}, \textbf{Modèles d'utilisateur}, et une entrée de projet vide gauche
+sur l'onglet «Nouveau projet». Une démo vous permet de regarder autour de vous sans toucher votre travail;
+Un projet récent vous renvoie là où vous avez quitté.
+
+\screenshot{ch02-startup-chooser}{Le choix du projet de démarrage avec ses quatre onglets de catégorie et l'onglet "Nouveau projet"}
+
+\subsection{Sauver est atomique}
+
+L'enregistrement est atomique: le contenu est écrit à un emplacement temporaire d'abord et remplace le
+cible seulement une fois qu'elle est terminée. Une coupure de puissance à mi-écriture ne peut pas laisser une demi-écriture
+projet — vous obtenez la nouvelle version ou la précédente.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.6cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {New / from template};
+  \node[box, right=of a] (b) {Edit project};
+  \node[box, right=of b] (c) {Save (atomic)};
+  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of b] (e) {Return via Time Machine};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (b) -- (e); \draw[->] (e) -- (b);
+\end{tikzpicture}
+\caption{Cycle de vie du projet: nouveau/du modèle $\to$ Modifier $\to$ Enregistrer $\to$ rouvrir; vous pouvez revenir à une version plus ancienne à tout moment}
+\label{fig:ch02-lifecycle}
+\end{figure}
+
+\section{Fichiers de projet et le groupe d'actifs}
+
+Un projet utilise \texttt{.yeban} extension et est le seul format de projet. Une
+conteneur contient des pistes, des clips, des notes, des chaînes d'appareils et les matériaux du projet
+utilisation (conservé dans le pool d'actifs, traité par le hash de contenu).
+
+Le pool d'actifs signifie "le projet apporte ses propres matériaux": copie d'un projet à
+une autre machine et les échantillons audio et SFZ il utilise le voyage avec le conteneur.
+Exporter des souches et sauvegarder comme modèle prennent le pool de la même source, correspondant
+le comportement de la CLI et du MCP (voir chapitre 8).
+
+\begin{table}[htbp]
+\centering
+\caption{Where things live inside a project}
+\label{tab:ch02-container}
+\begin{tabular}{ll}
+\hline
+Content & Location in the project \\
+\hline
+Tracks / clips / notes & Arrangement data \\
+Device chains & The device sequence of each track \\
+History DAG & The undo chain, saved with the project \\
+Used materials & Asset pool, addressed by content hash \\
+Project settings & Tempo / key / time signature / sample rate \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Modèles: Nouveau depuis le modèle, Enregistrer sous, Factory Directory}
+
+\subsection{Nouveau depuis le modèle}
+
+Fichier $\to$ Nouveau depuis Template... ouvre le sélecteur de gabarit, en énumérant deux types :
+\textbf{modèles d'usine} (livré avec l'application) et \textbf{modèles d'utilisateur} (les
+vous avez sauvé). La sélection d'un projet crée un nouveau projet à partir de ce squelette. Lorsque la liste est
+long, le sélecteur signale le nombre de lignes cachées plutôt que de tomber silencieusement
+entrées.
+
+\subsection{Enregistrer comme modèle}
+
+Fichier $\to$ Enregistrer sous modèle... ouvre une boîte de dialogue : saisissez un nom, puis validez pour écrire
+dans le répertoire du modèle d'utilisateur. Si un modèle avec ce nom existe déjà, le
+app ne l'écrase pas directement — il s'arrête et demande confirmation; annulation
+n'écrit rien. Le répertoire des modèles d'utilisateur est créé lors de la première utilisation; s'il est
+non disponible, le dialogue affiche l'erreur plutôt que d'échouer silencieusement.
+
+\screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant le champ nom, la ligne d'indice et l'état de confirmation du même nom}
+
+\section{Projets récents et redressement}
+
+Chaque ouverture réussie enregistre le chemin dans Projets récents. Tu le trouves sous la
+onglet ``Projets récents'' du sélectionneur de démarrage et l'ouvrir en un seul clic; la liste
+aussi offre une entrée de suppression pour les enregistrements dont vous n'avez plus besoin. Projets récents, langue
+et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
+repousser les projets récents.
+
+Ouvrir / restaurer le projet... est également utilisé pour la récupération: après avoir sélectionné un conteneur
+fichier, l'application restaure la scène de l'historique DAG et le pool d'actifs enregistré dans elle.
+
+\section{Paramètres du projet : taux d'échantillonnage, tempo, date de signature}
+
+Sur l'onglet ``Nouveau Projet'' du sélecteur de démarrage, vous pouvez définir quelques bases pour le
+projet vide; ils sont inscrits dans le nouveau projet:
+
+\begin{itemize}
+  \item \textbf{Tempo (BPM)}: plage acceptée 20--999; entrée hors gamme ou invalide est repliée dans le domaine juridique.
+  \item \textbf{Signature clé}: il peut être débranché (l'état d'usine d'un projet canonique vide), ou utiliser des pointes/plates de $-7$ to $+7$.
+  \item \textbf{Signature temporelle}: numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
+  \item \textbf{Taux d'échantillonnage}: taux d'échantillonnage audio du projet (Hz).
+\end{itemize}
+
+Ces conversions plus tard: la longueur de la barre vient de la signature de temps, et la
+grille de timecode depuis la signature du projet. Lorsqu'une signature temporelle est invalide,
+l'application rapporte littéralement la raison (par exemple\ ``invalid time signature, ne peut pas calculer
+longueur du clip'') au lieu de remplacer discrètement un défaut.
+
+\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
+
+\section{Undo est la version: la machine de temps}
+
+Yeban n'a pas de fonction séparée "historique de la version": chaque modification est un commit, et annuler/
+Redéplacez simplement la chaîne de commit.
+
+\begin{itemize}
+  \item \textbf{Annuler}: Cmd/Ctrl+Z; \textbf{Refaire}Cmd/Ctrl+Shift+Z.
+  \item \textbf{Machine à remonter le temps (Arbre d'arrêt)}: Modifier $\to$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H l'ouvre également.
+\end{itemize}
+
+Le Time Machine dessine l'ensemble de la chaîne de commit comme un graphique: cliquez sur n'importe quel nœud de version à
+rendre le projet à cet état. S'il y a trop de versions anciennes à adapter, la
+les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. Les
+historique DAG est sauvé avec le projet, donc il est toujours là la prochaine fois que vous l'ouvrez.
+
+\screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch02-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Five entries in the File menu & \texttt{project-file-menu} \\
+Startup project chooser & \texttt{project-startup-chooser} \\
+Saving is atomic & \texttt{project-atomic-save} \\
+Project files and asset pool & \texttt{project-container-assets} \\
+New from template & \texttt{project-template-new} \\
+Save as template & \texttt{project-template-save} \\
+Recent projects and recovery & \texttt{project-recent-recovery} \\
+Project settings & \texttt{project-settings} \\
+Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Créer, ouvrir, enregistrer et réutiliser un projet, revenir à n'importe quelle version historique avec la machine Time, et expliquer \texttt{.yeban} porte-conteneurs.
+
+\paragraph{Exercice pratique} Créez un projet à partir d'un modèle, définissez le tempo à 96 BPM et la signature de temps 3/4; enregistrez-le, puis enregistrez-le en tant que modèle; effectuez plusieurs modifications, annulez Cmd/Ctrl+Z et sautez à la version la plus ancienne avec la Time Machine; enfin quittez, rouvrez à partir de Projets Récents dans le sélecteur de démarrage et vérifiez que les paramètres ont survécu.

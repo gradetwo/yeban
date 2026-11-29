@@ -1,0 +1,208 @@
+\chapter{Le calque Harmony : faire audible les cors sans couvrir le Melody}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{"Book of Changes", "Appended Phrases I"}{Les choses se rassemblent par nature; les créatures se divisent par groupe. Harmony trie les emplacements en groupes fonctionnels : tonique, dominant, subdominant. La couche d'harmonie n'est pas meilleure car elle presse plus de notes d'accord. Son travail est de laisser l'auditeur entendre le mouvement harmonique tout en laissant le milieu à la mélodie.}
+
+\section{Ce que la couche d'harmonie fait}
+\label{sec:harmony-job}
+
+Le \term{couche d'harmonie}{harmony-layer} fait quatre choses:
+
+\begin{enumerate}
+\item \textbf{Faites audible le mouvement de l'accord} : l'auditeur n'a pas besoin de noms d'accord, mais doit sentir que cette section diffère de la dernière.
+\item \textbf{Donnez à la mélodie un support}: quel accord tonifie le plomb sur décide si la phrase se sent stable, suspendue ou résolue.
+\item \textbf{Texture de contrôle} : un tampon soutenu, un arpège et un comping donnent la même progression de l'accord trois caractères différents.
+\item \textbf{Espace de remplissage sans vol des registres} : laisser l'extrémité basse à la basse, le centre à la voix, et le haut à des cordes ou à la tête.
+\end{enumerate}
+
+L'erreur la plus courante de la couche d'harmonie est de vouloir tout à la fois : remplir la partie basse, mettre un accord épais dans la gamme moyenne, et ajouter un arpège élevé. Chaque couche est présente, mais le plomb n'a nulle part où se tenir.
+
+\section{Rhythme harmonique : combien de fois l'accord change}
+\label{sec:harmonic-rhythm}
+
+\term{Rhythme harmonique}{harmonic-rhythm} est le taux de changement d'accord. Il est plus facile pour l'auditeur de sentir que « quels accords ont été utilisés ».
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+Rate & Impression & Use and risk \\
+\midrule
+\endfirsthead
+\toprule
+Rate & Impression & Use and risk \\
+\midrule
+\endhead
+Once per bar & Stable, broad, narrative & Verse, slow song, pad; risk: sections can lack change. \\
+Every two beats & Moving, clear harmonic change & Pop chorus, funk; risk: busy once drum density is added. \\
+Every beat or syncopated & Strong drive, dense colour & Dance, jazz, complex pop; risk: chord motion drowns the melody. \\
+Irregular & Follows lyric or phrase & Narrative, folk; risk: no pattern, the listener loses the section shape. \\
+\bottomrule
+\end{longtable}
+
+Une règle pratique: \textbf{Le rythme harmonique du verset ne devrait pas être plus dense que celui du chœur.} Le verset doit laisser l'auditeur entendre l'histoire; le chœur est là où le mouvement harmonique peut augmenter. Si le verset change déjà d'accord à chaque battement, le refrain ne peut contraster qu'en ajoutant plus de pièces, ce qui surcharge facilement.
+
+\section{Vocif: fermer, ouvrir, inverser}
+\label{sec:voicing}
+
+Les mêmes quatre tons d'accord sonnent très différents selon la façon dont ils sont disposés. Trois termes en premier :
+
+\begin{itemize}
+\item \textbf{\term{Vociage fermé}{close-voicing}}: les tons d'accord s'assoient étroitement, adaptés aux claviers et aux arpèges moyens/élevés; la voix étroite dans le bas de gamme tourne en boue.
+\item \textbf{\term{Vociage ouvert}{open-voicing}} : les tons d'accord sont étalés, séparant les couches basses et moyennes ; adaptés aux coussinets et aux cordes.
+\item \textbf{\term{Inversion}{inversion}}: la racine est déplacée de la voix la plus basse, en utilisant la troisième, cinquième ou septième comme basse; utile pour diriger la voix plus lisse, mais ne pas inverser chaque barre juste pour sonner «avancé».
+\end{itemize}
+
+Définir deux limites avant d'écrire : la note la plus basse ne doit pas aller sous le registre racine basse, et la note la plus élevée ne doit pas couvrir la note la plus élevée de la tête. Les tons d'accord intérieurs sont disposés autour de ces deux limites.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {top voice};
+    \node[font=\scriptsize, anchor=west, text width=3.4cm] at (8.1,1.6) {Keep the top voice smooth;\\do not jump it every bar.};
+  \end{tikzpicture}
+\caption{Voice menant à travers quatre accords : chaque colonne est un accord, la ligne épaisse suit la voix supérieure. Une voix supérieure lisse laisse la chambre des voix intérieures pour la couleur.}
+\label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+Lorsque vous avez besoin d'une harmonie plus épaisse, élargir la voix est souvent mieux que d'ajouter une autre octave. Se tourner vers un langage plus proche en un langage ouvert est généralement plus efficace et moins susceptible de faire entendre la voix.
+\end{tipbox}
+
+\section{Trois textures: tampon, arpège, comping}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+Texture & Writing & Use and risk \\
+\midrule
+\endfirsthead
+\toprule
+Texture & Writing & Use and risk \\
+\midrule
+\endhead
+Pad & Sustained or slow chords, usually 3--4 notes & Harmonic background for verse and chorus; risk: too much low/mid energy and the vocal is covered. \\
+Arpeggio & Chord tones played in order, with or without a fixed pattern & Electronic, pop, narrative piano; risk: mechanical repetition, every bar fully arpeggiated. \\
+Comping & Chords on key beats, space elsewhere & Funk, pop, jazz; risk: fighting the snare or bass for the same beat. \\
+\bottomrule
+\end{longtable}
+
+Les trois textures peuvent coexister, mais l'une doit être primaire: dans une section il y a généralement une « texture principale » et les deux autres sont des suppléments. La texture principale détermine le caractère de la section; les suppléments ajoutent seulement de la couleur.
+
+\section{Écrire un tampon: trois ou quatre notes suffisent}
+\label{sec:pad}
+
+Le but d'un pad est de soutenir, pas de remplir. Règles d'écriture:
+
+\begin{itemize}
+\item \textbf{Note count} : 3--4 notes suffisent ; même un septième accord n'a pas besoin des sept. La racine, troisième et septième (ou cinquième) indiquent déjà la couleur.
+\item \textbf{Register}: une plage de départ commune est C3--C5; la note la plus basse ne doit pas appuyer sur la racine de la basse, et la plus haute ne doit pas couvrir la note la plus élevée du lead.
+\item \textbf{Voix basse} : ne pas empiler la racine au bas de chaque accord ; laissez la racine à la basse et utilisez la troisième, cinquième ou septième voix comme voix la plus basse du pad.
+\item \textbf{Haut de la voix} : faites-le bouger en douceur ; une voix supérieure qui saute dans chaque barre sonne comme une mélodie.
+\item \textbf{Soutien}: ne pas garder une longue note immobile de haut en bas; la changer à la modification de l'accord ou laisser une respiration à une limite de section.
+\end{itemize}
+
+\section{Ecrit par un arpège : le motif sert le rainure}
+\label{sec:arpeggio}
+
+Un arpège n'est pas « l'accord divisé en notes simples et fait ». Il a son propre caractère rythmique:
+
+\begin{itemize}
+\item \textbf{Déterminez la vitesse d'abord} : les arpèges à quatre, huit et seizième notes sont trois densités différentes ; utilisez une plus lente dans le verset et une plus rapide dans le chœur.
+\item \textbf{Fixez le motif} : ascendant, descendant, arrière-poste ou sautant. Un motif fixe est mémorable, mais quatre barres sans changement devient mécanique.
+\item \textbf{Laisser l'espace} : laisser un battement ou la moitié de battement toutes les deux barres pour que la batterie et la basse puissent prendre le relais ; un arpège complet couvre la section rythmique.
+\item \textbf{Velocity}: ne donnez pas à chaque note arpège la même vitesse; placez des accents sur la racine/cinquième ou les battements de touches pour que le squelette harmonique soit audible.
+\end{itemize}
+
+\section{Réalisant en Yeban}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{Regardez la voie de l'accord.} La voie de l'accord et la voie de l'automatisation peuvent être étendues sous la zone de l'arrangement; utilisez la voie de l'accord pour vérifier les points de changement d'accord dans chaque section avant de décider où le pad, arpeggio ou comping terres.
+\item \textbf{Les accords de rite dans le rouleau de piano.} Sélectionnez un clip MIDI et appuyez sur P / F7 pour ouvrir le rouleau de piano; écrivez le squelette à 3-4 notes, puis décidez d'ajouter des tons de couleur.
+\item \textbf{Changer la voix après la copie.} Après avoir copié un clip d'accord avec Ctrl+C / Ctrl+V, changer au moins une chose : mouvement de la voix supérieure, inversion ou densité de texture. Ne copiez pas le même message dans chaque section.
+\item \textbf{Changez l'instrument dans le rack de l'appareil.} Les tampons, arpèges et claviers peuvent utiliser différents sons; changez l'instrument/effet dans le rack de l'appareil au bas au lieu de empiler trois rôles sur une piste.
+\item \textbf{Vérifier les registres avec Solo/Mute.} Solo le pad et entendre si il couvre la tête; le muter et entendre si la basse et le calcul font encore l'harmonie claire.
+\item \textbf{Regardez le milieu de gamme dans le mélangeur.} Appuyez sur X / F8 et comparez le niveau de pad avec le chant/lead. Résolvez-le avec un registre et une voix à l'étape de l'organisation; ne le coupez pas avec EQ.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{La voie de la grille, pad/arpeggio voquant dans le rouleau de piano et les niveaux de milieu de gamme de mélange : voir le mouvement de la voix supérieure et qui fait room}
+
+\section{ Erreurs et corrections communes}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+Every chord uses all seven notes & Write root, third and seventh (or fifth) first; add colour tones only as needed. \\
+The pad's low end presses into the bass & Raise the pad's lowest note above the bass root; leave the root to the bass. \\
+The pad's top voice covers the lead & Lower the top voice below the lead, or open the voicing; do not put it in the vocal's register. \\
+One harmonic rhythm for the whole song & Sparse verse, denser chorus; change by section, not every beat from top to bottom. \\
+The arpeggio repeats one pattern for four bars & Change the pattern or leave space every two bars; fixed patterns are for sections that need a hook. \\
+Every inversion is there to sound ``advanced'' & Inversions serve voice leading; a bass that jumps every bar only sounds unstable. \\
+Using EQ to fix the harmony layer's register & Change voicing, register and texture first; EQ is final trimming, not an arranging substitute. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+Prenez une progression de quatre barres (par exemple C--Am--F--G) et faites trois versions de huit barres :
+\begin{enumerate}
+\item \textbf{Version Pad} : un accord par barre, 3--4 notes par accord ; gardez la voix supérieure en douceur et la note la plus basse au-dessus du registre racine basse.
+\item \textbf{arpeggio version} : transformez la même progression en arpeggios de huitième note ; laissez un battement toutes les deux barres et mettez des accents sur la racine/cinquième.
+\item \textbf{Version complète} : donner des accords sur les battements de clés, laisser les battements du piège ouverts et s'aligner sur le squelette tambour/bass du chapitre 3.
+\end{enumerate}
+Pour chaque version, solo le pad/arpeggio et vérifier si elle couvre la tête; puis la muter et vérifier si la basse et la comping rendent encore l'harmonie claire.
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item La couche d'harmonie rend le mouvement d'accord audible, supporte la mélodie, contrôle la texture et remplit l'espace sans voler les registres.
+\item Rythme harmonique sparse dans le verset, plus dense dans le chœur; n'utilisez pas un seul taux pour toute la chanson.
+\item Voiging vient avant les notes d'empilement: les voigments fermés, ouverts et inversés servent de porte-voix.
+\item Un pad n'a besoin que de 3-4 notes ; laissez la racine à la basse et le haut à la mélodie.
+\item Un arpège a besoin de vitesse, de motif, d'espace et de vitesse; ne pas le copier mécaniquement.
+\item Résolvez les conflits de registre avec la facturation au stade de l'organisation; EQ est la finition finale.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+\item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony}: Un point d'entrée large dans la fonction harmonique.
+\item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint}: Découvrez comment les lignes simultanées conservent leur indépendance.
+\item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Forets interactifs pour les intervalles et accords.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+What the harmony layer does & \texttt{arrangement-harmony-job} \\
+Harmonic rhythm & \texttt{arrangement-harmonic-rhythm} \\
+Voicing: close, open, inverted & \texttt{arrangement-voicing} \\
+Three textures & \texttt{arrangement-textures} \\
+Writing a pad & \texttt{arrangement-pad} \\
+Writing an arpeggio & \texttt{arrangement-arpeggio} \\
+Realising it in Yeban & \texttt{arrangement-harmony-yeban} \\
+Common mistakes and fixes & \texttt{arrangement-harmony-mistakes} \\
+Exercise & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

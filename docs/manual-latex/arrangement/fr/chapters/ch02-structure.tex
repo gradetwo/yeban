@@ -1,0 +1,212 @@
+\chapter{Song Structure: Gestion de l'attention par Section}
+\label{ch:structure}
+
+\classquote{合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。}{Laozi, "Dao De Jing", ch. 64}{A arbre qui remplit les bras pousse d'une minuscule pousse; une terrasse de neuf étages se lève d'un tas de terre; un voyage de mille li commence par une seule étape. Une chanson entière se développe à partir d'une barre bien en forme. Structure n'est pas de couper une chanson en blocs. Il décide ce que l'auditeur entend à chaque seconde, et à laquelle seconde ils veulent continuer à écouter.}
+
+\section{La structure n'est pas une formule; c'est une carte énergétique}
+\label{sec:structure-map}
+
+Les auteurs-compositeurs demandent souvent « combien de temps le verset doit-il être ? » ou « le refrain doit-il répéter ? » Ces questions n'ont pas de réponse en dehors de la pièce. La structure résout vraiment trois choses :
+
+\begin{enumerate}
+\item \textbf{Orientation} : dans quelle section est l'auditeur maintenant ? La mélodie, l'harmonie et le rythme doivent donner un signal cohérent.
+\item \textbf{Expectation} : que s'attend-on de l'auditeur avant la fin de cette section ? La prochaine section devrait la livrer ou la retarder délibérément.
+\item \textbf{Energy} : cette section est-elle plus forte ou plus faible que la dernière ? De combien, et par quels moyens ?
+\end{enumerate}
+
+Dessinez ces trois choses sur un graphique avec des barres sur l'axe horizontal et de l'énergie sur l'axe vertical, et vous avez une courbe d'énergie. La courbe n'est pas une image pour un public; c'est un dessin de construction pour organiser. Il vous indique quelle section a besoin de plus de pièces, qui a besoin d'espace, et qui a besoin d'un changement de texture.
+
+\section{L'emploi de cinq sections}
+\label{sec:section-functions}
+
+Les sections les plus courantes de la chanson populaire sont intro, verse, \term{pre-chorus}{pre-chorus}, chorus, \term{bridge}{bridge} et \term{outro}{outro}. Ils n'ont pas tous à apparaître, mais chacun a un travail clair.
+
+\begin{longtable}{p{0.15\textwidth}p{0.27\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
+\toprule
+Section & Main job & Energy position & Where it lands in Yeban \\
+\midrule
+\endfirsthead
+\toprule
+Section & Main job & Energy position & Where it lands in Yeban \\
+\midrule
+\endhead
+Intro & Establish timbre, tempo and mood; do not spend the chorus's best tricks yet & Low to medium & 4--8 bars; build texture with one or two tracks \\
+Verse & Tell the story and give information; keep harmony and rhythm relatively restrained & Low & 8 or 16 bars; melody in a lower-middle register, space in the instrumentation \\
+Pre-chorus & Raise expectation and prepare the chorus & Medium, rising & 2--8 bars; add density and harmonic tension, leave a hook in the last bar \\
+Chorus & Deliver the most memorable sentence and the fullest harmony & High & 8 or 16 bars; highest lead, most complete instrumentation \\
+Bridge & Change the angle and create contrast; may drop down briefly & Low to medium, then lift & 4--8 bars; change chords, groove or timbre; do not write a second verse \\
+Outro & Close or fade out; give the listener an ending signal & Medium to low & 4--8 bars; remove layers, extend, return to the intro motif \\
+\bottomrule
+\end{longtable}
+
+Une courte chanson peut omettre le pré-choeur ou le pont; les chansons de danse, de folk et de narrative varient aussi en longueur. Ne forcez pas un pont à "sonner comme une chanson pop". Une section existe parce qu'elle a un emploi; si elle n'a pas de travail, ne l'ajoute pas.
+
+\section{Energie de dessin comme courbe}
+\label{sec:energy-curve}
+
+Ci-dessous est un croquis énergétique commun pour une chanson pop. L'axe vertical n'est pas une sonorité absolue; il est «comment cette section est-elle complète par rapport à la précédente». L'axe horizontal suit l'ordre des sections, pas la durée réelle de la barre.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right] {time};
+    \draw[->, thick] (0,0) -- (0,4.2) node[above] {energy};
+    \draw[very thick, yebanblue] (0.2,1.1) -- (1.2,1.1) -- (1.8,1.5) -- (3.2,1.5) -- (3.8,2.2) -- (5.2,3.3) -- (6.4,3.3) -- (7.0,1.7) -- (8.4,1.7) -- (9.0,3.4) -- (10.2,3.4) -- (10.8,2.0);
+    \node[font=\scriptsize, align=center] at (0.7,0.55) {intro};
+    \node[font=\scriptsize, align=center] at (2.5,0.55) {verse};
+    \node[font=\scriptsize, align=center] at (4.5,0.55) {pre};
+    \node[font=\scriptsize, align=center] at (5.8,0.55) {chorus};
+    \node[font=\scriptsize, align=center] at (7.7,0.55) {verse 2};
+    \node[font=\scriptsize, align=center] at (9.6,0.55) {chorus 2};
+    \node[font=\scriptsize, align=center] at (10.8,0.55) {outro};
+  \end{tikzpicture}
+\caption{A croquis d'énergie pop : chaque section a une plénitude différente. Le choeur n'est pas le seul pic; un pont peut tomber délibérément avant de se relever à nouveau.}
+\label{fig:energy-curve}
+\end{figure}
+
+Lors de l'établissement de la courbe, marquez au moins quatre valeurs : combien de pistes cette section utilise, le registre du plomb, la densité du rythme et la simplicité ou la complexité de l'harmonie. Le fait de ne changer qu'un seul des quatre ne déplace généralement pas suffisamment d'énergie; le fait de changer les quatre à la fois est facile à perdre de contrôle. Le budget de l'instrumentation dans la section suivante est la façon dont vous décidez « combien de quatre à déplacer ».
+
+Une ligne d'acceptation pratique : en écriture pop/rock commune, une différence de RMS chorus-to-versi d'environ 1,5 dB ou plus est un auto-vérification rugueuse que l'énergie s'ouvre réellement. Ce n'est pas une loi pour chaque genre; calibrer contre les enregistrements de référence et l'écoute. Si la différence est trop petite, ajoutez d'abord des pièces ou de la densité; ne poussez pas seulement le maître fader.
+
+\section{Le budget de l'instrumentation: quoi ajouter ou supprimer par section}
+\label{sec:instrumentation-budget}
+
+Un budget \term{instrumentation}{instrumentation-budget} est un tableau rempli par section, et non un tableau d'argent. Il transforme ``qu'est-ce que cette section devrait ajouter?'' d'un sentiment en un choix vérifiable.
+
+\begin{longtable}{p{0.16\textwidth}p{0.10\textwidth}p{0.10\textwidth}p{0.14\textwidth}p{0.13\textwidth}p{0.10\textwidth}p{0.12\textwidth}}
+\toprule
+Section & Drums & Bass & Harmony/pad & Lead & Strings & Percussion \\
+\midrule
+\endfirsthead
+\toprule
+Section & Drums & Bass & Harmony/pad & Lead & Strings & Percussion \\
+\midrule
+\endhead
+Intro & Light & Optional & 1 layer & Motif & Optional & Accents \\
+Verse & Basic & Basic & 1 layer & Vocal/lead & Little & Little \\
+Pre-chorus & Denser & Denser & More tension & Rising & Add sustains & Add fill \\
+Chorus & Full & Full & 2--3 layers & Highest & Full & Full \\
+Bridge & Change groove & Change motion & Change chords & Change role & May remove & May remove \\
+Outro & Reduce & Reduce & Extend & Close & Extend & Close \\
+\bottomrule
+\end{longtable}
+
+Suivez deux règles lors du remplissage du tableau:
+
+\begin{itemize}
+\item \textbf{Les sections voisines diffèrent en au moins deux éléments.} Pousser les tambours plus fort du verset au choeur sonne toujours comme la même section ; ajouter une chaîne de maintien et déplacer la basse de longues notes au huitième, et à la fois la densité et la texture changent.
+\item \textbf{Sous-résumé avant d'ajouter } Un pont n'est pas « ajouter un autre groupe d'instruments ». Enlever la moitié du choeur d'abord pour que l'oreille ait de nouveau de l'espace; puis rajouter dans la seconde moitié du pont.
+\end{itemize}
+
+\begin{tipbox}
+Le budget peut vivre sur papier. Ce qui compte, c'est si le Mute/Solo indique dans le projet qu'il correspond : si la table dit ``ajouter des chaînes dans le choeur'' mais que les chaînes s'exécutent de haut en bas, la table est déjà invalide.
+\end{tipbox}
+
+\section{Quatre façons de rejoindre les sections}
+\label{sec:transitions}
+
+Les sections ne sont pas terminées en coupant simplement à la suivante. A \term{transition}{transition} possède quatre dispositifs communs, chacun avec des conditions différentes:
+
+\begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
+\toprule
+Device & How & When to use it, and the risk \\
+\midrule
+\endfirsthead
+\toprule
+Device & How & When to use it, and the risk \\
+\midrule
+\endhead
+Hard cut & Change section on a strong beat or bar line without a fill & Strong contrast, clear groove; risk: abruptness -- the previous section must feel finished \\
+Fill & Use one bar of drums/bass/guitar to carry the ear into the next section & Verse into chorus, end of pre-chorus; risk: a fill every time becomes tiring, save it for key transitions \\
+Harmonic transition & Join sections with a common tone, dominant chord or modulation & Large key or harmonic changes; risk: over-design, the listener only hears ``clever'' \\
+Space / rhythmic bridge & Stop for half a beat, drop the kick, or let the band go quiet before the turn & When the next section must be emphasised; risk: too long a gap sounds like a broken track \\
+\bottomrule
+\end{longtable}
+
+Le pré-choeur mérite sa propre conception : il n'a pas besoin d'être aussi plein que le choeur ; il doit faire sentir à l'auditeur « il vient ». Une approche commune est de densifier l'harmonie dans les deux derniers bars, lever la mélodie, ajouter un remplissage vers le haut, laisser le dernier battement ouvert, et laisser tout atterrir sur le premier battement du chœur.
+
+\section{Réalisant en Yeban}
+\label{sec:structure-yeban}
+
+Pour intégrer la structure dans un projet Yeban, travailler dans cet ordre :
+
+\begin{enumerate}
+\item \textbf{D'abord, posez des barres sur papier.} Utilisez des blocs de 4 ou 8 barres et écrivez la barre de début et de fin de chaque section. Ne commencez pas par écrire des notes.
+\item \textbf{Alignez les clips dans la zone d'arrangement.} Le chef de barre et \term{marqueurs de section}{section-marker} au-dessus de la zone de disposition, afficher les numéros de barre; placer le premier clip de chaque section sur la barre cible, de sorte que les copies ultérieures ne dérivent pas.
+\item \textbf{Utilisez Mute pour soustraire.} Placez toutes les couches selon le budget, puis mutez les couches qui ne doivent pas apparaître dans chaque section et écoutez si l'ensemble baisse vraiment. Ne pas supprimer les pistes proprement; la suppression rend la comparaison A/B difficile.
+\item \textbf{Utilisez Solo pour vérifier le protagoniste.} Dans le chœur, écoutez surtout le lead et le chant. Si la tête ne peut pas se tenir seule en solo, fixez la mélodie ; ne la couvrez pas de cordes.
+\item \textbf{Regardez le panneau d'affichage.} Le tableau d'ensemble complet de Yeban montre la distribution de l'énergie et de la structure dans une vue; comparez-le avec la courbe du papier. Une mauvaise longueur ou une mauvaise densité de section devient évidente.
+\item \textbf{Changez l'instrumentation après la copie.} Copier une section (Ctrl+C / Ctrl+V) résout le placement de la note, et non pas ``si cette section est identique''. Après la copie, modifier au moins une chose : instrumentation, densité ou registre.
+\end{enumerate}
+
+\screenshot{arrangement-song-structure-overview}{Marques de la règle/de la section de la barre dans la zone d'arrangement à côté du panneau de présentation de la chanson complète: voir les limites de chaque section et la distribution d'énergie}
+
+\section{ Erreurs et corrections communes}
+\label{sec:structure-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+Every section is equally full & Use the budget to make neighbouring sections differ in at least two of: part count, density, register, harmonic tension. \\
+The chorus only pushes the master volume & Add parts, density and velocity first; the master fader is for final balance, not structural contrast. \\
+The bridge becomes a second verse & Change chords, groove or timbre; the bridge's job is contrast, not repetition. \\
+The pre-chorus is long and becomes another verse & Cut it to 2--4 bars and leave a hook in the last bar; its job is to raise expectation, not tell a new story. \\
+The intro spends all the chorus's instrumentation & The intro establishes texture and motif; save the fullest harmony for the chorus. \\
+Every transition relies on a riser or sound effect & Use hard cut, fill, harmonic transition or space first; effects are seasoning, not structure. \\
+Copy the eight-bar loop across the whole song & Change at least one thing per section; use the overview panel to check whether the energy curve is a flat line. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:structure-exercise}
+
+\begin{exercise}
+Choisissez une chanson pop de 3-5 minutes que vous connaissez bien et remplissez trois tâches:
+\begin{enumerate}
+\item Compter ses sections et ses barres, puis tracer une courbe d'énergie. Marquer le registre de tête de chaque section, la densité du tambour et le nombre de couches harmoniques.
+\item Construire un squelette structurel de 32 barres dans Yeban: intro 4, verset 8, chorus 8, chorus 4. Utilisez seulement les tambours, les basses, les pads et le plomb; laissez les détails.
+\item Utilisez le budget de l'instrumentation pour A/B le verset et le choeur : mutez chaque couche qui ``devrait être seulement dans le choeur'', puis ajoutez-les un par un. Notez quelle couche rend le contraste le plus clair et quelle couche pourrait être effectivement enlevée.
+\end{enumerate}
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:structure-takeaways}
+
+\begin{itemize}
+\item Structure est une carte énergétique : orientation, attente et énergie.
+\item Chaque section a un emploi; ne forcez pas les sections qui n'ont pas de travail.
+\item Utilisez une courbe d'énergie et un budget d'instrumentation pour gérer ce qu'il faut ajouter et supprimer.
+\item Les sections voisines diffèrent en au moins deux éléments; soustrayez avant d'ajouter.
+\item Préférez les dispositifs de transition sur les effets empilés; après avoir copié une section, changez son instrumentation.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:02-structure-further-reading}
+\begin{itemize}
+\item Forme musicale: Voir comment les vers, les choeurs et les ponts sont disposés de façon conventionnelle.
+\item \href{https://en.wikipedia.org/wiki/Songwriting}{Songwriting}: Voir comment le formulaire sert l'histoire d'une chanson.
+\item Cours de théorie musicale: Badge up sur les cadences et le phrasé.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+Structure is not a formula; it is an energy map & \texttt{arrangement-structure-map} \\
+The job of five sections & \texttt{arrangement-section-functions} \\
+Drawing energy as a curve & \texttt{arrangement-energy-curve} \\
+The instrumentation budget & \texttt{arrangement-instrumentation-budget} \\
+Four ways to join sections & \texttt{arrangement-transitions} \\
+Realising it in Yeban & \texttt{arrangement-structure-yeban} \\
+Common mistakes and fixes & \texttt{arrangement-structure-mistakes} \\
+Exercise & \texttt{arrangement-structure-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

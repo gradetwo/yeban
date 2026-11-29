@@ -1,0 +1,118 @@
+% Yeban User Guide — Chapter 8: Export and Sharing (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH08 task.
+% Sources: app.slint export-dialog properties, docs/manual/06-export.md,
+% export_stems.rs (stem receipt and manifest), README.md (CLI entry).
+
+\chapter{Exportation et partage}
+\label{ch:export-sharing}
+
+\classquote{既以为人己愈有，既以与人己愈多。}{Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)}{Plus on donne aux autres, plus on a; plus on partage, plus on gagne.}
+
+
+
+
+
+Une fois qu'une pièce est terminée, elle doit quitter Yeban : pour se mélanger ailleurs, pour maîtriser,
+ou simplement comme un fichier jouable. Le présent chapitre porte sur ce que chaque route d'exportation produit et
+comment vérifier le résultat — le mot «complet» seul ne signifie pas qu'il a été exporté droit.
+
+\section{Exportation WAV}
+
+\subsection{Exporter le mélange complet}
+
+Fichier $\to$ Exporter de l'audio (WAV)... Mélange toute la pièce dans un fichier WAV. La boîte de dialogue
+offres:
+
+\begin{itemize}
+  \item \textbf{Voie de sortie}: parcourir avec Ctrl+O.
+  \item \textbf{Taux d'échantillonnage}: peut être spécifié; par défaut pour le projet \texttt{auto}).
+  \item \textbf{Profondeur du bit}: 24 par défaut.
+  \item \textbf{Durée}: en secondes.
+  \item \textbf{Limiteur d'autobus}: désactivé par défaut; quand on marche, le rendu applique une limite de pic sur le bus pour empêcher la coupure.
+\end{itemize}
+
+\screenshot{ch08-export-wav-dialog}{Le chemin d'étiquetage de boîte de dialogue Export Audio (WAV), taux d'échantillonnage, profondeur de bit, durée et limiteur}
+
+\subsection{Lire le reçu d'exportation}
+
+Le récépissé d'exportation donne des valeurs mesurées : nombre de cadres, véritable pic et limiteur
+charge de travail, plus l'emplacement de sortie. Ces chiffres proviennent du rendu réel, non
+de copier les champs d'entrée; si le limiteur était allumé et si le clipping
+Il convient de lire le reçu et non de le deviner.
+
+\section{Exportation de souches}
+
+\subsection{Quand utiliser les tiges}
+
+Fichier $\to$ Exporter des tiges... rend chaque piste source-node dans son propre WAV, pour le mélange
+dans un autre programme ou pour la maîtrise. Le bus maître ne produit pas de fichier mais est nommé dans
+la liste dérobée — ce n'est pas une piste perdue.
+
+Exporter fonctionne sur un thread de fond de sorte que l'interface reste réactive; quand elle se termine
+Le message d'état indique le nombre de tiges écrites, le nombre de tiges dérobées et où.
+Chaque tige est un WAV flottant 32 bits au taux d'échantillonnage du projet, avec un nom de fichier numéroté
+préfixe; \texttt{stems-manifest.json} index dans le répertoire de sortie enregistre chaque
+identité du fichier, nom, nombre d'octets et hash.
+
+\screenshot{ch08-stems-toast}{Le message d'achèvement de l'exportation de la tige montrant le nombre écrit, le nombre décroché et le répertoire de sortie}
+
+\subsection{Vérifiez le reçu, pas seulement "complet"}
+
+Le reçu de la tige commence par un \texttt{exported-stems:} résumé, suivi d ' une
+ligne par tige et par piste escarpée. Au-delà du nombre "décroché" de piste, regardez
+des \textbf{clip audio} dimension : nombre de clips rendus/décrochés. Si chaque clip audio dans
+une tige a été sautée, le message devrait se réduire à un avertissement plutôt que de dire encore
+simplement des «tiges complètes». Lorsque vous voyez ``complet'', recouper le clip compte
+dans le reçu est une bonne habitude.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Pick route};
+  \node[box, right=of a] (b) {Set options};
+  \node[box, right=of b] (c) {Render in background};
+  \node[box, right=of c] (d) {Write + manifest};
+  \node[box, right=of d] (e) {Verify via receipt};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Flux d'exportation: itinéraire de dépoussiérage $\to$ définir les options $\to$ rendu $\to$ écrire $\to$ vérifier avec le reçu}
+\label{fig:ch08-export-flow}
+\end{figure}
+
+L'ICL peut exporter des tiges aussi: \texttt{yeban-app --open X.yeban --export-stems stems/};
+pas de fenêtre, pas de session de MCP, et la même convention de réception que l'interface graphique.
+
+\section{Emballage et archivage des projets}
+
+Les \texttt{.yeban} fichier est lui-même le paquet: pistes, clips, notes, chaînes de périphériques et
+les matériaux qu'ils utilisent tous vivent dans un même récipient, et l'économie est atomique (chapitre 2).
+Donc "partager un projet" signifie généralement remettre ce fichier avec les actifs qu'il
+les références; le pool d'actifs est traité par le hash de contenu, donc l'ouvrir ailleurs
+Ne pas le faire taire.
+
+Diagnostic $\to$ Export Project Diagnostic Bundle produit un paquet de dépannage,
+non pas l'image audio; attachez-la quand vous demandez à quelqu'un de regarder un projet cassé.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch08-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Full mix / dialog options & \texttt{export-wav-dialog} \\
+Read the WAV receipt & \texttt{export-wav-receipt} \\
+When to use stems & \texttt{export-stems-purpose} \\
+Check the receipt, not just ``complete'' & \texttt{export-stems-receipt} \\
+Project packaging and archiving & \texttt{export-project-archive} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Choisissez le bon itinéraire d'exportation, définissez des options de dialogue, vérifiez la sortie avec le reçu (y compris le nombre de clips), et sachez qu'un paquet de diagnostic n'est pas la pièce.
+
+\paragraph{Exercice pratique} Exporter un WAV plein mélange avec le limiteur et lire le nombre de cadres et le pic vrai dans la réception; puis exporter les tiges, vérifier les noms de fichiers et les nombres d'octets par rapport \texttt{stems-manifest.json}, et trouver les comptes audio-clip rendus/décrochés dans la réception; enfin l'exportation provient pour le même projet de la CLI et comparer les échantillons audio des deux routes.

@@ -1,0 +1,170 @@
+\clearpage
+\chapter{Blues, écriture pentatonique et modale}
+\label{chap:blues-pentatonic-modal}
+
+\classquote{音乐之所由来者远矣，生于度量，本于太一。}{L\"ushi Chunqiu, ``Great Music'' (《吕氏春秋·仲夏纪·大乐》)}{Traduction: ``La musique a des origines profondes; elle est née de la mesure et enracinée dans le Grand Un''. Les échelles pentatoniques, le bleu et les modes d'église viennent de différentes traditions, mais chaque mesure de pas transforme en sentiment direct.}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Écrire des échelles pentatoniques et blues majeures/mineurs, et expliquer pourquoi les ``notes bleues'' rendent le son sale mais vivant.
+\item Construisez une progression de blues de 12 barres jouables et sachez où I--IV--V barre de chute par barre.
+\item Identifier le ton caractéristique de Dorian, Lydien, Mixolydien et Phrygien, et choisir un lit d'accord qui ne le combat pas.
+\item À Yeban, posez un riff pentatonique/bleus et un modal à huit barres qui se tient sans V--I fonctionnel.
+\end{itemize}
+
+\section{Pentatonique n'est pas ``une échelle majeure avec deux notes enlevées''}
+
+Le pentatonique majeur prend des degrés 1, 2, 3, 5, 6; le pentatonique mineur prend 1, \(\flat\)3, 4, 5, \(\flat\)7. Il supprime les degrés les plus susceptibles de créer des affrontements semitonaux (4 et 7 en majeure; le voisinage de 2 et 6 en mineure), si rapides lignes ne entrent pas en conflit avec l'harmonie. Sa stabilité vient de deux faits : les notes adjacentes sont séparées d'au moins deux demi-tonnes, et toute commande des cinq notes reste exempte d'adjacence pointue de semi-ton.
+
+Mais le pentatonique n'est pas seulement pour les musiques folkloriques. Traitez-le comme un jeu de pas utilisable, pas comme une échelle stricte:
+
+\begin{enumerate}
+\item \textbf{Squelette mégadique} : écrivez la phrase principale en pentatonique, puis ajoutez 4 et 7 comme tons de passage.
+\item \textbf{Chord-tone filtre}: si racine, troisième et cinquième tous appartiennent à l'ensemble pentatonique, le passage est plus consonne.
+\item \textbf{Reharmonisation} : la même mélodie pentatonique peut prendre différents accords, tant qu'un tiers d'accord ne s'assied pas en conflit semitone avec la mélodie.
+\end{enumerate}
+
+\section{Échelle bleue et notes bleues}
+
+L'échelle de bleu mineur est généralement écrite:
+
+\[
+\mathrm{1\ \flat3\ 4\ \flat5\ 5\ \flat7\ 1}
+\]
+
+Il insère \(\flat\)5 dans le pentatonique mineur (1, \(\flat\)3, 4, 5, \(\)7). Que \(\flat\)5 est la "note bleue" classique: ce n'est pas un degré stable de majeur ou mineur, mais un ton de passage, d'ornement ou de tension. Les trois notes bleues communes sont \(\flat\)3, \(\flat\)5 et \(\flat\)7; elles frottent contre le ```attendu''' 3, 5, 7, et ce frotte est la saleté et la vie des bleus.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.1cm,y=0.5cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C/0,1/E$\flat$/3,2/F/5,3/G$\flat$/6,4/G/7,5/B$\flat$/10,6/C/12} {
+    \draw[gray] (\i,-0.4) -- (\i,\h);
+    \node[above=2pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 blue note};
+\end{tikzpicture}
+\caption*{Figure 10-1: C minor blues scale. \(\flat\)5 sits just before 5; it is the most visible tension point and belongs in passing, not as a long landing.}
+\end{figure}
+
+L'échelle de blues peut coexister avec un accord majeur I7 : l'accord est C7 (C E G B\(\flat\)), tandis que la ligne peut atterrir sur E\(\flat\) ou G\(\flat\). Ce n'est pas une erreur; blues traite le conflit intérieur/extérieur comme une couleur. Deux règles permettent de la maintenir utilisable :
+
+\begin{itemize}
+\item Mettre des notes bleues sur les battements faibles, les courtes durées ou les positions de passage; les battements forts et les terminaisons de phrases retournent aux tons d'accord (root, 3, 5, \(\flat\)7).
+\item Ne pas faire les trois cibles de notes bleues en une phrase; choisissez une note de signature et utilisez les autres comme ornement.
+\end{itemize}
+
+\section{Blues à barre large: squelette et substitutions}
+
+Le blues de base de douze barres, une barre par fente:
+
+\[
+\mathrm{I7\ I7\ I7\ I7\ \ IV7\ IV7\ I7\ I7\ \ V7\ IV7\ I7\ V7}
+\]
+
+Les I7, IV7 et V7 sont tous dominants-septième en qualité, et non les triades de I--IV--V fonctionnelles. Le blues septième chaque accord donc chacun a un septième à résoudre, ce qui rend le son plus ouvert. Substituts fréquents:
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Bars & Basic & Common substitution \\
+\midrule
+9--12 & V7--IV7--I7--V7 & V7--IV7--I7--I7; or a turnaround VI7--V7 \\
+5--8 & IV7--IV7--I7--I7 & IV7--IV7--I7--VI7 (set up the turnaround early) \\
+Whole form & all dominant sevenths & replace some I7 with i7 or I6 to soften \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Dans Yeban : créer 12 barres, placer C7, F7 et G7 aux positions de barre ci-dessus ; écrire la mélodie en bleu mineur C, atterrissant C, E, G, B\(\flat\) sur des battements forts et mettre E\(\flat\)/G\(\flat\) sur des battements faibles. Si elle sonne trop lâche, retirez d'abord \(\flat\)5 et ne conservez que \(\flat\)3 et \(\flat\)7.
+
+\section{Ecriture de la musique: trouvez le ton caractéristique, puis le lit d'accord}
+
+Les sept modes d'église ne sont pas sept noms d'échelle mais sept contrats d'écoute « tonique plus caractéristique ». Demandez d'abord: quel degré est le ton caractéristique, et quel intervalle fait-il avec le tonique?
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Mode & Characteristic tone & Interval from tonic & Writing note \\
+\midrule
+Dorian & major sixth & bright minor & usually i--IV; avoid strong V7 \\
+Lydian & augmented fourth & floating, less grounded & I--II; little V \\
+Mixolydian & minor seventh & open, bluesy & I7--IV; V7 optional \\
+Phrygian & minor second & tense, exotic & i--\(\flat\)II; avoid chains of minor seconds \\
+Aeolian & minor sixth & natural-minor base & same shape as natural minor \\
+Locrian & minor second + diminished fifth & very unstable & rarely tonic; use locally \\
+Ionian & major seventh & major base & same as major \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La différence clé avec l'écriture fonctionnelle: pins d'harmonie fonctionnelle ``home'' avec V--I; l'écriture modale tient le centre avec un \textbf{Lit tonique soutenu} et répété \textbf{ton caractéristique}- Oui. Dans un passage modal pur, un V7 fort tend à ramener l'oreille à la majeure/mineure, de sorte que des cycles tels que i--IV, I--II ou i--\(\flat\)VII sont préférés parce qu'ils ne sont pas résolus.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[->,thick] (0,0) circle (1.8);
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+    \node at (\a:3.0) {\m};
+    \node[gray] at (\a:1.45) {$\t$};
+  }
+  \node at (0,0) {characteristic};
+\end{tikzpicture}
+\caption*{Figure 10-2: A mode's ID card is its characteristic tone. Learn which interval differs from the tonic, then choose the chord bed.}
+\end{figure}
+
+\section{Ecrit en caractères bleus, pentatoniques et modaux dans des chansons réelles}
+
+\begin{itemize}
+\item \textbf{Berry de canard, ``Johnny B. Goode''}: Ancres rock-and-roll guitar plies sur le cadre de blues I--IV--V de 12 barres, faisant de la tension entre les tiers mineurs et les tiers principaux un moteur cinétique.
+\item \textbf{Jay Chou, ``Porcelaine bleue et blanche'' (-)}: Forme une mélodie pentatonique chinoise spacieuse sur l'harmonie pop fonctionnelle moderne, mélangeant le phrasé traditionnel avec la chaleur contemporaine.
+\item \textbf{Miles Davis, ``So What''}: tient D Dorian (Dm7) pour 16 barres et déplace une demi-tonne vers E$\flat$ Dorian pour le pont, prouvant qu'un vampire modal crée une humeur complète sans changement constant d'accord.
+\end{itemize}
+
+\section{Exercises}
+
+\begin{exercise}
+\begin{enumerate}
+\item Écrire les sept notes de A blues mineurs et marquer les trois notes bleues.\\
+\emph{answer:} A C D E\(\flat\) E G A; notes bleues C, E\(\), G.
+\item En bleu C, pourquoi le C7 E et le E\(\flat\) coexistent-ils?\\
+\emph{answer:} E\(\flat\) est une tonalité bleue/passante et E est la troisième corde; le conflit est de couleur blues, contrôlé par la position métrique et la durée, non par le stationnement E\(\flat\) sur un rythme fort.
+\item Écrire un vampire Dorian à quatre barres en utilisant uniquement i et IV, sans V7.\\
+\emph{Échantillon:} Dm7--G--Dm7--G; G est IV en D Dorian, et la caractéristique B (sixième majeure) peut être entendue contre Dm7.
+\item Harmoniser la ligne pentatonique principale C--D--E--G--A avec C, F et G en deux ordres; dire qui est plus lisse.\\
+\emph{answer:} C--F--G maintient A plus loin de F; le déplacement G plus tôt augmente la friction semitonale autour de A.
+\item Pourquoi éviter un V7 fort dans un passage modal ?\\
+\emph{answer:} Sa tonalité de tête ramène le centre dans une harmonie fonctionnelle majeure/minoritaire et brise le centre flottant tenu par le lit tonique.
+\item Construisez 12 barres en Yeban : barres 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7 ; écrivez deux phrases en bleu C et marquez où les notes bleues tombent.\\
+\emph{Sample:} phrase 1 sur quatre barres met E\(\flat\) sur battement faible 2 et G\(\flat\) comme note de passage sur battement 3; phrase 2 atterrit sur G (le cinquième accord), ne jamais garer une note bleue sur un battement fort.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide à la cartographie de sujets}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+Pentatonic and blues scales & \texttt{music-theory-blues-scale} & Figure 10-1 \\
+Twelve-bar blues & \texttt{music-theory-12-bar-blues} & Table 10-1 \\
+Modal characteristic tones & \texttt{music-theory-modal-character} & Table 10-2 \\
+Modal chord beds & \texttt{music-theory-modal-vamp} & Figure 10-2 \\
+How to do it in Yeban & \texttt{music-theory-blues-riff} & Operation \\
+Exercises & \texttt{music-theory-ch10-practice} & Answers in this chapter \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Further reading}
+\addcontentsline{toc}{section}{Further reading}
+\begin{itemize}
+\item \textbf{Wikipedia: Échelle pentatonique}: \url{https://en.wikipedia.org/wiki/Pentatonic_scale}. Il s'étend sur les structures pentatoniques à travers les traditions musicales mondiales.
+\item \textbf{Wikipedia: Bleus de 12 barres}: \url{https://en.wikipedia.org/wiki/Twelve-bar_blues}. Couvre les variations d'accords et les retournements classiques de blues douze barres.
+\item \textbf{Wikipedia: Mode (musique)}: \url{https://en.wikipedia.org/wiki/Mode_(music)}. Comparer les degrés caractéristiques de l'échelle et la couleur harmonique des sept modes diatoniques.
+\end{itemize}

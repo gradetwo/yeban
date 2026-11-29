@@ -1,0 +1,218 @@
+\chapter{Sonne et tang }
+
+\classquote{凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Sound n'est pas inventé à partir de rien : le monde touche le cœur et le cœur répond. Le point est seulement le visage le plus audible de cette réponse; fréquence, durée, sonorité et timbre ensemble faire la note que vous entendez.}
+
+\label{sec:sound-and-pitch}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Avec un nom de note (C4, A4, F\sharpsym3), localisez-le sur un clavier de piano et sur les lignes de pas de piano-roll de Yeban.
+\item Convertir entre les noms de notes, les fréquences et les numéros MIDI avec la formule de fréquence; connaître les points de référence A4 = 440 Hz, C moyen = C4 et MIDI 60 = C4.
+\item Expliquez ce qu'un tempérament octave, semitone et 12 tons égaux résolvent chacun, sans confondre les noms de note, le solfège et la notation numérotée.
+\end{itemize}
+
+\section{Quatre dimensions d'un son}
+
+Ce que nous entendons par « une note » a au moins quatre dimensions indépendantes. La théorie gouverne principalement les deux premiers; l'enregistrement et le mélange gouvernent principalement les deux derniers.
+
+\begin{description}[leftmargin=2.2em,style=nextline]
+\item[Pitch] Quelle est la hauteur ou la basse sonorité d'un son, déterminée par sa fréquence fondamentale. Une fréquence plus élevée signifie une hauteur plus élevée. L'unité est hertz (Hz), vibrations par seconde.
+\item[Duration] Combien de temps dure une note. Il est réglé par le début et la fin de la note et est la matière première du rythme et du mètre.
+\item[Loudness] À quel point il semble fort; lié à l'amplitude, la distribution spectrale et la surveillance. Dans Yeban, ces cartes indiquent le volume, la vitesse et les faders.
+\item[Timbre] Pourquoi un piano et un violon au même pas et sonne différent : différents rapports harmoniques et enveloppes.
+\end{description}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[->] (0,0) -- (5.4,0) node[right] {\small time / ms};
+  \draw[->] (0,-1.35) -- (0,1.45) node[above] {\small amplitude};
+  \draw[thick,blue!65!black] plot[smooth,tension=1] coordinates {(0,0)(0.284,0.9)(0.568,0)(0.852,-0.9)(1.136,0)(1.42,0.9)(1.704,0)(1.988,-0.9)(2.272,0)};
+  \draw[thick,red!65!black,dashed] plot[smooth,tension=1] coordinates {(0,0)(0.568,0.9)(1.136,0)(1.704,-0.9)(2.272,0)(2.84,0.9)(3.408,0)(3.976,-0.9)(4.544,0)};
+  \node[blue!65!black,anchor=west] at (2.35,1.18) {\scriptsize 440 Hz (A4)};
+  \node[red!65!black,anchor=west] at (4.58,-0.95) {\scriptsize 220 Hz (A3)};
+  \draw[decorate,decoration={brace,amplitude=4pt},yshift=-2pt] (0,-1.35) -- (2.272,-1.35)
+    node[midway,below=4pt] {\scriptsize one period = 2.27 ms};
+\end{tikzpicture}
+
+\small Figure 1-1. Halving the frequency doubles the period; 220 Hz and 440 Hz are one octave apart. The vertical axis is normalized amplitude, not sound-pressure level.
+\end{center}
+
+Pliez une chaîne de 440 Hz et une chaîne de 220 Hz ensemble et vous entendez ``la même note, seulement plus haut et plus bas'' pas deux sons sans rapport. Les fréquences de l'oreille sont regroupées dans un rapport de 2:1 comme la même classe de hauteur, ce qui explique pourquoi les noms de notes se répètent.
+
+\section{Noms de note et le clavier de piano}
+
+Les sept clés blanches d'un piano forment un groupe, nommé C, D, E, F, G, A, B dans l'ordre. Les clés noires s'assoient entre les clés blanches et prennent un nom pointu (\sharpsym) ou plat (\flatsym) : C\sharpsym{} et D\flatsym{} sont deux noms pour la même clé, une paire enharmonique.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \i/\n/\m in {0/C4/60,1/D4/62,2/E4/64,3/F4/65,4/G4/67,5/A4/69,6/B4/71} {
+    \draw[fill=white] (\i,0) rectangle ++(1.0,3.2);
+    \node at (\i+0.5,-0.32) {\n};
+    \node[font=\tiny,text=black!55] at (\i+0.5,-0.72) {\m};
+  }
+  \node[anchor=east,font=\tiny,text=black!55] at (-0.08,-0.72) {MIDI};
+  \foreach \x/\n in {0.72/C\sharpsym4,1.72/D\sharpsym4,3.72/F\sharpsym4,4.72/G\sharpsym4,5.72/A\sharpsym4} {
+    \fill[black!82] (\x,1.35) rectangle ++(0.56,1.85);
+    \node[white,font=\scriptsize,rotate=90] at (\x+0.28,2.05) {\n};
+  }
+  \node[anchor=west,font=\scriptsize] at (7.2,2.4) {White keys: C D E F G A B};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.8) {Black keys: five, named by \sharpsym/\flatsym};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.2) {C4 = middle C (MIDI 60)};
+  \node[anchor=west,font=\scriptsize] at (7.2,0.6) {A4 = 440 Hz (MIDI 69)};
+\end{tikzpicture}
+
+\small Figure 1-2. Note names and MIDI numbers across one octave. Yeban's piano roll uses the same C4 = 60 convention as this keyboard.
+\end{center}
+
+La distance entre deux touches adjacentes, y compris les touches noires, est semi-tonne. Deux demi-tonnes font un ton entier. De C à la C suivante il y a huit clés blanches et douze demi-tonnes: une octave. Sur un piano il n'y a pas de clé noire entre E et F ou entre B et C, donc ces paires sont déjà un semi-ton séparé; les autres clés blanches adjacentes sont un ton entier séparé.
+
+\section{Notation scientifique de pas et numéros MIDI}
+
+Le même nom de note se répète dans chaque octave, donc un nombre est nécessaire pour le rendre unique. La notation scientifique de la hauteur désigne le milieu C comme C4, puis C5, C6 vers le haut et C3, C2 vers le bas. Le numéro suit la lettre et ne change pas avec les accidents. Les fichiers Yeban et MIDI utilisent tous deux C4 pour le milieu C; cela correspond aux étiquettes de la gamme de pas dans le manuel d'application.
+
+MIDI code la hauteur en entier de 0 à 127, avec C du milieu = 60 et A4 = 69. La conversion est :
+
+\begin{equation}
+  n = 69 + 12\log_2\!\left(\frac{f}{440}\right),
+  \qquad
+  f = 440 \times 2^{(n-69)/12}.
+  \label{eq:midi-frequency}
+\end{equation}
+
+Ici \(n\) est le numéro MIDI et \(f\) est la fréquence en Hz. L'équation \eqref{eq:midi-frequency} suppose un tempérament égal de 12 tons et rend la fréquence et le nombre de pas invertibles. La substitution de \(n=60\) donne environ 261,63 Hz pour C4; C5 est 523,25 Hz, exactement double.
+
+\section{Touleur de température égale}
+
+Si une octave est exactement 2:1, la diviser en douze demi-tonnes égales, chaque demi-tonne doit multiplier la fréquence par:
+
+\begin{equation}
+  r = 2^{1/12} \approx 1.059463.
+  \label{eq:semitone-ratio}
+\end{equation}
+
+Une demi-tonne au-dessus de A4 = 440 Hz est A\sharpsym4/B\flatsym4:
+
+\[
+440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
+\]
+
+Ce système est égal à 12 tons. Il vous permet de transposer librement dans n'importe quelle clé avec une forme de clavier uniforme; le prix est que, sauf pour l'octave, la plupart des intervalles s'écartent légèrement des rapports entiers simples de juste intonation. Pop, rock, jazz et le système de pitch par défaut d'Eeban l'imaginent tous.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{White-key frequencies in the octave of middle C (equal temperament, A4 = 440 Hz).}
+\begin{tabular}{lccccccc}
+\toprule
+Note & C4 & D4 & E4 & F4 & G4 & A4 & B4 \\
+\midrule
+MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
+Frequency/Hz & 261.63 & 293.66 & 329.63 & 349.23 & 392.00 & 440.00 & 493.88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Noms de note, solfège et notation numérotée}
+
+Un pas peut être appelé par quatre systèmes communs, chacun pour un travail différent:
+
+\begin{itemize}
+\item \textbf{Noms de note}: C, D, E, etc. sont des noms fixes et ne changent pas avec la clé. Les étiquettes de rouleaux, les fichiers MIDI et les symboles d'accord de Yeban les utilisent.
+\item \textbf{Solfège}: do, re, mi, fa, sol, la, si. Dans fixe-do, C est toujours le faire; dans mobile-do, le tonic est le faire, donc le tangage derrière une syllabe change quand la clé change.
+\item \textbf{Notation numérique}: 1–7 indique des degrés d'échelle, avec 1 comme tonique. ``1 = C'' signifie que C est le tonique. Il est bon pour les shorthand mélodique rapide mais pauvre pour les inversions d'accords exactes.
+\item \textbf{Diplômes }: Les chiffres romains I, II, III ou arabe indiquent la position dans une échelle; c'est le langage habituel de la fonction harmonique.
+\end{itemize}
+
+Les débutants confondent le plus souvent les noms de notes avec le solfège : les noms de notes sont absolus, le solfège est relatif. Voir C4 devrait d'abord faire apparaître ``middle C, MIDI 60, 261.63 Hz,'' pas un ``do'' automatique — C est chanté comme seulement en C majeur avec fixe-do.
+
+\section{Comment faire en Yeban}
+
+\begin{enumerate}
+\item Appuyez sur \texttt{P} ou \texttt{F7} pour ouvrir le rouleau de piano; c'est le premier onglet de la console inférieure.
+\item L'axe vertical est constitué de lignes de tangage. La vue par défaut affiche 16 lignes (C4–E\flatsym5), et seules les ancres C sont marquées à gauche; faites défiler vers le haut ou vers le bas pour les octaves supérieures ou inférieures. Les hauteurs de rangée et les noms de note proviennent de la même cartographie de pas, il n'y a donc pas de deuxième système de coordonnées où une rangée ressemble à C4 mais ressemble à autre chose.
+\begin{center}
+\begin{tikzpicture}[x=0.80cm,y=0.62cm]
+  \foreach \r/\n in {0/C4,1/D4,2/E4,3/F4,4/G4,5/A4,6/B4} {
+    \draw[black!20] (0,\r) rectangle (7.6,\r+1);
+    \node[left,font=\scriptsize] at (0,\r+0.5) {\n};
+  }
+  \foreach \x in {0.95,1.9,2.85,3.8,4.75,5.7,6.65} {
+    \draw[black!12] (\x,0) -- (\x,7);
+  }
+  \fill[blue!55!black] (1.0,0.12) rectangle (1.85,0.88);
+  \fill[blue!55!black] (1.95,1.12) rectangle (2.80,1.88);
+  \fill[blue!55!black] (2.90,2.12) rectangle (3.75,2.88);
+  \fill[blue!55!black] (3.85,4.12) rectangle (4.70,4.88);
+  \node[above,font=\scriptsize] at (0,7.1) {pitch ↑};
+  \node[below,font=\scriptsize] at (7.6,0) {time →};
+\end{tikzpicture}
+
+\small Figure 1-3. Pitch rows in Yeban's piano roll. Time runs horizontally, pitch vertically; only C4--B4 are drawn here, while the default view shows 16 rows (C4--E\flatsym5).
+\end{center}
+\item Sélectionnez un clip MIDI dans la zone de configuration, choisissez l'outil de tirage (numéro de clé \texttt{2}), et cliquez sur la ligne C4 pour écrire une note C4; faites glisser pour l'allonger.
+\item Avec une note sélectionnée, \texttt{↑}/\texttt{↓} transpose par une demi-tonne et \texttt{Shift+↑}/\texttt{Shift+↓} par une octave entière. Le nom et la fréquence de la note suivent l'équation \eqref{eq:midi-frequency}.
+\item Appuyez sur \texttt{Space} pour jouer. Comparer avec une référence A4 = 440 Hz : votre C4 devrait être de neuf demi-tonnes en dessous (60 contre 69).
+\end{enumerate}
+
+
+
+\screenshot{piano-roll-pitch-labels}{Piano-roll rain étiquettes contre le clavier de piano}{Piano-roll rain étiquettes contre le clavier de piano}
+
+\textbf{Non disponible:} ce volume ne décrit pas les analyseurs de spectre ni la détection automatique de pas que Yeban ne fournit actuellement. Si une version ultérieure les ajoute, cette section sera liée à eux plutôt que d'afficher un bouton qui n'existe pas.
+
+\section{Pitch et enregistrer dans des chansons réelles}
+
+\begin{itemize}
+\item \textbf{Queen, ``Bohemian Rhapsody''}: La ballade d'ouverture est située dans une zone chaude au milieu du registre piano-et-vocale avant que la section opératique saute dans les hauts falsettos et les bas profonds du chorégraphe, en utilisant la portée du registre seul pour créer un contraste théâtral.
+\item \textbf{adele, ``Someone Like You''} (A major): L'arpège du piano tient le sol bas-milieu tandis que le chant reste intime dans le verset et monte dans la gamme supérieure-milieu pour le choeur, soulevant l'émotion uniquement à travers le centre de terrain.
+\item \textbf{Jay Chou, ``Sunny Day'' (-)} (G major): Les harmoniques acoustiques de guitare à fret supérieur propres établissent un crochet lumineux immédiat avant que le chant entre dans un registre intermédiaire conversationnel étroit.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Donnez le nom de la note pour les numéros MIDI 60, 64, 67 et 69.\\
+  \emph{Réponse} C4, E4, G4, A4.
+  \item Dans la mesure où A4 = 440 Hz, trouvez les fréquences de A3 et de C5.\\
+  \emph{Conseil:} A3 est une octave sous A4, donc la fréquence est de moitié; C5 est une octave au-dessus de C4, ce qui est d'environ 261,63 Hz.\\
+  \emph{Réponse} A3 = 220 Hz; C5 $\approx$ 523.25 Hz.
+  \item Combien de demi-tonnes y a-t-il de C4 à G4 ?\\
+  \emph{Réponse} Sept: C–C\sharpsym–D–D\sharpsym–E–F–F\sharpsym-G.
+  \item Pourquoi n'y a-t-il pas de clé noire entre E et F ?\\
+  \emph{Réponse} Dans l'échelle naturelle E–F est déjà un semi-ton; les touches noires ne remplissent que les semi-tones à l'intérieur des tons entiers.
+  \item Dans Yeban, écrivez C4–D4–E4–G4–G4–F4–E4–D4, jouez avec \texttt{Space}, puis augmenter les deux dernières notes par une demi-tonne avec \texttt{↑} et écoute le changement.\\
+  \emph{Conseil:} Alignez-vous d'abord sur la ligne C4 et cliquez sur cellule par cellule avec l'outil de tirage; ne devinez pas le pas en faisant glisser.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+Four dimensions of sound & \texttt{music-theory-sound-dimensions} & concept \\
+Note names and keyboard & \texttt{music-theory-note-names-keyboard} & Figure 1-2 \\
+Octave and semitone & \texttt{music-theory-octave-semitone} & Figure 1-2 \\
+Scientific pitch and MIDI & \texttt{music-theory-scientific-pitch-midi} & Equation \eqref{eq:midi-frequency} \\
+Equal temperament & \texttt{music-theory-equal-temperament} & Table 1-1 \\
+Note names, solfège, numbers & \texttt{music-theory-solfege-numbered-notation} & concept \\
+How to do it in Yeban & \texttt{music-theory-piano-roll-pitch} & procedure \\
+Exercises & \texttt{music-theory-ch1-practice} & answers above \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+\item \textbf{Open Music Theory, -Pitches.-} \url{https://openmusictheory.github.io/pitches.html} — sépare le pas, la classe de pas, la fréquence et l'octave, ajoutant l'intuition physique derrière ce chapitre.
+\item \textbf{YouTube, -La série Harmonique \textbar{} La langue du son.-} \url{https://www.youtube.com/watch?v=NBB47aLlj88} — montre comment les tonalités s'accumulent à l'intérieur d'une note, connectant le pas avec le timbre.
+\end{itemize}
+

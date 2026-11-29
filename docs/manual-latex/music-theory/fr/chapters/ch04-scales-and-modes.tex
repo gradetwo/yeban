@@ -1,0 +1,253 @@
+\clearpage
+\chapter{Échelles et modes}
+
+\classquote{宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。\\
+Gong is the ruler, shang the minister, jue the people, zhi affairs, yu objects. When these five are not disordered, there are no harsh, unbalanced sounds.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Chaque note a un lieu et un rôle ; une fois que leur ordre est perturbé, le son ne s'assoira pas correctement. Un mode fonctionne de la même manière : choisissez un tonique, puis organisez les autres notes autour. La métaphore politique est ancienne ; ce qui compte ici, c'est qu'une échelle a besoin de relations internes stables.}
+
+\label{sec:scales-and-modes}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Écrire toute échelle majeure avec le motif ``tout--tout--demi-tout--tout--tout--demi---''' et nommer les sept degrés d'échelle.
+\item Disons à part le son naturel, harmonique et mélodique, et expliquez ce que fait le septième degré.
+\item Lire les signatures des clés et le cercle des cinquièmes, et paire C majeur avec A mineur comme clés relatives.
+\item Ecrivez l'échelle pentatonique et les sept modes communs, et les déposer par des rangées semi-tonnes dans le rouleau de piano d'Yeban.
+\end{itemize}
+
+\section{Scales: semi-tones disposés en hiérarchie}
+
+Une échelle est un ensemble d'emplacements commandés par hauteur dans une octave. Ce n'est pas seulement une liste de noms de notes : il a un centre de tonalité. Le \textbf{tonic} est le centre du système, et les autres notes gagnent la fonction de leur distance à elle. Chaque position est un \textbf{degré d'échelle}, numéroté 1--7; la huitième note retourne au tonique une octave plus élevée.
+
+Les noms communs des sept degrés:
+
+\begin{center}
+\small
+\begin{tabular}{cl}
+\toprule
+Degree & Name \\
+\midrule
+1 & tonic \\
+2 & supertonic \\
+3 & mediant \\
+4 & subdominant \\
+5 & dominant \\
+6 & submediant \\
+7 & leading tone (subtonic in natural minor) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La «forme» d'une échelle est le nombre de demi-tonnes entre les notes adjacentes. Deux demi-tonnes font une tonalité entière ; une demi-tonne reste une demi-tonne. Major et mineur diffèrent principalement dans ce modèle et dans l'endroit où le tonique est assis.
+
+\section{L'échelle principale}
+
+En commençant par C4 et en déplaçant ``tout, entier, moitié, entier, entier, entier, moitié'' donne C majeur:
+
+\[
+\mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}
+\]
+
+En degrés, il s'agit de \(1\ 2\ 3\ 4\ 5\ 6\ 7\ 8\), et les nombres semitoniques adjacents sont \(2,2,1,2,2,1\). La formule fonctionne de n'importe quel tonique: commencer sur D et marcher les mêmes étapes pour obtenir D major; commencer sur F pour obtenir F major.
+
+Deux intervalles définissent le son principal : tonique à médian (1--3, quatre demi-tonnes, un tiers majeur) et tonique à dominant (1--5, sept demi-tonnes, un cinquième parfait). Ces distances sont stables et rendent le « domicile » et le « pilier » clairs. Le septième degré n'est qu'un demi-ton sous le tonique, c'est donc le ton principal : il pointe vers le tonique, et une mélodie qui s'arrête dessus se sent inachevée.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.45cm,y=0.40cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/B4/11,7/C5/12} {
+    \draw[gray] (\i,-0.35) -- (\i,\h);
+    \node[above=3pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0) -- (1,2) -- (2,4) -- (3,5) -- (4,7) -- (5,9) -- (6,11) -- (7,12);
+  \foreach \i/\lab/\yy in {0/W/1.15,1/W/3.15,2/H/4.75,3/W/6.15,4/W/8.15,5/W/10.15,6/H/11.75} {
+    \node[font=\scriptsize,fill=white,inner sep=1.5pt,above=1pt] at (\i+0.5,\yy) {\lab};
+  }
+\end{tikzpicture}
+
+\small Figure 4-1. L'échelle C-major. La hauteur de la ligne brisée est la distance semi-tonale de la hauteur au-dessus de C4; W/H marque l'étape semi-tonale ou entière entre voisins. La dernière étape, B4--C5, est une demi-tonne.
+\end{figure}
+
+\section{Échelles mineures: naturelles, harmoniques, mélodiques}
+
+Une échelle mineure a aussi un tonique et sept degrés, mais les troisième et sixième sont un demi-ton inférieur à celui de la grande échelle avec le même tonique, ce qui rend le son plus sombre et plus intérieur. Le plus fréquent est Un mineur naturel: à partir de A3 et en mouvement \(2,2,1,2,1,2\) donne
+
+\[
+\mathrm{A3\ B3\ C4\ D4\ E4\ F4\ G4\ A4}.
+\]
+
+Son ensemble de notes est exactement celui de C major; seul le tonique a changé de C à A. C'est une relation relative de la clé : les mêmes notes et la même signature de la clé, mais un tonique, fonction et sensation différente. Dans un mineur naturel, le septième degré G est deux demi-tonnes en dessous de A, donc ce n'est pas un ton de tête; c'est un subtonique.
+
+Le mineur harmonique élève le septième degré par une demi-tonne : Un mineur harmonique est A B C D E F G\sharpsym{} A. Cela a deux effets : G\sharpsym{} à A devient une demi-tonne, rétablissant la tonalité de tête; et F à G\sharpsym{} devient trois demi-tonnes, produisant la seconde augmentée caractéristique. Cet intervalle semble tendu et est souvent utilisé pour une signature mélodique à clé mineure.
+
+Le mineur mélodique va plus loin avec les sixième et septième : ascendant, F et G sont élevés (A B C D E F\sharpsym{} G\sharpsym{} A), ce qui lisse la mélodie ; descendant, l'échelle revient généralement à la F et G naturelle. Les manuels diffèrent sur la descente, mais la pratique courante est la « montée 6 et 7 ascendant, restaurer descendant ».
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.40\linewidth}p{0.30\linewidth}}
+\toprule
+Type & Scale on A & Key difference \\
+\midrule
+Natural minor & A B C D E F G & seventh is subtonic; no augmented second \\
+Harmonic minor & A B C D E F G\sharpsym & raised seventh; F--G\sharpsym{} augmented second \\
+Melodic minor & ascending A B C D E F\sharpsym{} G\sharpsym; descending back to F, G & raised 6 and 7 ascending; often restored descending \\
+\bottomrule
+\end{tabular}
+
+Tableau 4-1. Les trois formes mineures. En pratique, le mineur harmonique est le plus utilisé; le mineur mélodique apparaît souvent dans les lignes vocales et les passages transitoires.
+\end{center}
+
+\section{Signatures clés et le cercle des cinquièmes}
+
+Une signature clé est le groupe de pointes ou de plats écrits après la clé, de sorte que les accidents répétés dans l'échelle peuvent être omis. Il ne crée pas un système de pas différent; il enregistre les degrés de l'échelle qui sont relevés ou abaissés.
+
+L'ordre des pointes est fixé: F, C, G, D, A, E, B. L'ordre des appartements est fixé: B, E, A, D, G, C, F. Connaître l'ordre importe plus que mémoriser chaque clé : trois points de coupure signifie F\sharpsym, C\sharpsym, G\sharpsym ; deux plats signifie B\flatsym, E\flatsym.
+
+Disposer les clés principales communes par ``tonic up a perfect five'' et vous obtenez une ligne non roulée du cercle des cinquièmes:
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.78cm,y=1cm,font=\footnotesize]
+  \draw[->,thick] (-0.45,0) -- (8.55,0);
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c0) at (0,0) {C};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c1) at (1,0) {G};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c2) at (2,0) {D};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c3) at (3,0) {A};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c4) at (4,0) {E};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c5) at (5,0) {B};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c6) at (6,0) {F\sharpsym};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c7) at (7,0) {C\sharpsym};
+  \foreach \i/\sig in {0/0,1/1\sharpsym,2/2\sharpsym,3/3\sharpsym,4/4\sharpsym,5/5\sharpsym,6/6\sharpsym,7/7\sharpsym} {
+    \node[below=16pt,font=\scriptsize,text=black!60] at (\i,0) {\sig};
+  }
+  \foreach \i/\mn in {0/{Am},1/{Em},2/{Bm},3/{F\sharpsym m},4/{C\sharpsym m},5/{G\sharpsym m},6/{D\sharpsym m},7/{A\sharpsym m}} {
+    \node[below=30pt,font=\scriptsize] at (\i,0) {\mn};
+  }
+\end{tikzpicture}
+
+\small Figure 4-2. Le cercle des cinquièmes non roulés. Chaque pas droit soulève le tonique par un cinquième parfait et ajoute un pointu; en dessous de chaque cercle est la signature clé, puis le mineur relatif. Aller à gauche ajoute des appartements: F major a un appartement, B\flatsym{} major deux, et ainsi de suite.
+\end{figure}
+
+Les clés majeures et mineures avec la même signature sont les clés relatives. C majeur et A mineur n'ont pas tous deux d'accident; G majeur et E mineur ont tous deux un pointu; F majeur et D mineur ont tous deux un plat. Le tonique du mineur relatif est un tiers mineur au-dessous du tonique majeur (ou un sixième majeur au-dessus), par exemple A au-dessous de C.
+
+Ne confondez pas cela avec le majeur parallèle et le mineur : C major et C minor partagent un tonique mais ont des signatures différentes, donc ils sont parallèles ; C major et A minor partagent une signature mais ont des toniques différents, donc ils sont relatifs.
+
+\section{L'échelle pentatonique}
+
+L'échelle pentatonique n'utilise que cinq degrés et évite naturellement certains affrontements semi-toniques. Le pentatonique majeur le plus commun prend les degrés 1, 2, 3, 5 et 6 de l'échelle principale, en omettant 4 et 7:
+
+\[
+\mathrm{C4\ D4\ E4\ G4\ A4}.
+\]
+
+Dans la tradition chinoise, c'est le système gong--shang--jue--zhi--yu, correspondant à C, D, E, G, A; prendre A comme yu donne le mode A-yu avec les mêmes cinq emplacements. La pentatonique mineure prend 1, \(\flat\)3, 4, 5 et \(\flat\)7:
+
+\[
+\mathrm{A3\ C4\ D4\ E4\ G4}.
+\]
+
+La stabilité de l'échelle pentatonique provient de l'absence de semi-tones adjacentes : dans le C majeur pentatonique chaque paire voisine est au moins deux semi-tones séparés, de sorte que les mélodies ont rarement touché un choc semi-tonique aigu. Il est utile pour écrire rapidement des lignes, des refrains ou des riffs, et quand vous avez besoin d'harmonie plus riche, ajoutez les 4 et 7 omis.
+
+\section{Modes communs}
+
+Un mode peut être compris comme étant « la même échelle majeure avec un tonique différent ». L'utilisation des sept notes de C major et la prise de C, D, E, F, G, A, B comme tonique à son tour donne sept modes. Vous pouvez également reconstruire chaque mode à partir de son tonique avec une formule semi-tonale.
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.18\linewidth}p{0.34\linewidth}p{0.24\linewidth}p{0.15\linewidth}}
+\toprule
+Mode & Scale on C & Semitone formula & Character \\
+\midrule
+\endhead
+Ionian & C D E F G A B & 2,2,1,2,2,2,1 & the major scale \\
+Dorian & C D E\flatsym{} F G A B\flatsym & 2,1,2,2,2,1,2 & minor with natural sixth \\
+Phrygian & C D\flatsym{} E\flatsym{} F G A\flatsym{} B\flatsym & 1,2,2,2,1,2,2 & flat second; heavy opening \\
+Lydian & C D E F\sharpsym{} G A B & 2,2,2,1,2,2,1 & sharp fourth; bright, floating \\
+Mixolydian & C D E F G A B\flatsym & 2,2,1,2,2,1,2 & major with flat seventh \\
+Aeolian & C D E\flatsym{} F G A\flatsym{} B\flatsym & 2,2,1,2,2,1,2 & natural minor \\
+Locrian & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1,2,2,2 & flat second and flat fifth; least stable \\
+\bottomrule
+\end{longtable}
+
+Tableau 4-2. Les sept modes. Le tableau les écrit tous sur C pour une comparaison facile; dans la pratique, le tonic peut bouger et la formule reste la même.
+\end{center}
+
+La saveur d'un mode provient habituellement d'une ou de deux notes caractéristiques : \(\sharp\)6 (une sixième naturelle, élevée par rapport à un mineur naturel), \(\flat\)2, \(\sharp\)4, \(\flat\)7, \(\flat\)2 et \(\flat\)5. Lorsque vous écrivez une mélodie, mettez la note caractéristique où elle peut être entendue, ou le mode ne s'établira pas ; changer le tonique sans toucher la note caractéristique laisse le son ambigu.
+
+\section{Comment faire en Yeban}
+
+\begin{enumerate}
+\item Ouvrez le rouleau de piano (\texttt{P}/\texttt{F7}). Les rangées adjacentes sont des demi-tonnes, vous pouvez donc écrire une échelle directement par distance de ligne : pour C majeur à partir de la ligne C4, placer les notes au +0, +2, +4, +5, +7, +9, +11 et +12, donnant C4 D4 E4 F4 G4 A4 B4 C5.
+\item Pour un mineur naturel, commencer sur la ligne A3 et placer +0, +2, +3, +5, +7, +8, +10, +12; pour un mineur harmonique, augmenter le septième degré G à G\sharpsym{} (le déplacer vers le haut d'une ligne), puis jouer les deux versions à comparer.
+\item La lecture de \texttt{KEY / SCALE} dans les cycles de la barre de transport supérieure à travers seulement trois préréglages (C Mineur (mineur naturel), D Dorian, F Major (major)), et en cliquant dessus change les métadonnées de signature clé du projet. Il ne colore pas automatiquement les lignes de roulis par degré d'échelle, et il n'offre pas de sélection arbitraire du mode. Pour ce chapitre, faites confiance aux notes que vous placez sur le rouleau plutôt que de traiter cette lecture comme un outil à grande échelle.
+\item Pour entendre les touches relatives, utilisez le même jeu de clés blanches (C D E F G A B). Dans la première version, commencer sur C et mettre le fort sur C; dans la deuxième, prendre A et mettre le fort sur A. Le matériel de pitch n'a pas changé, mais le tonique l'a fait, donc la sensation passe de majeur à mineur.
+\item Pour l'échelle pentatonique, ne conserver que C4, D4, E4, G4, A4 dans le pentatonique principal en C et supprimer F4 et B4; pour un pentatonique mineur, A3, C4, D4, E4, G4. Ajoutez les notes omises lorsque vous avez besoin d'une harmonie plus dense.
+\item Utilisez A4 = 440 Hz comme référence pour tous les jugements de hauteur; étalonnez le niveau de surveillance et la vitesse de lecture avant de juger un mode par oreille.
+\end{enumerate}
+
+\screenshot{piano-roll-scale-ladder}{Échelle de la balance dans le rouleau de piano}{Échelle de la balance dans le rouleau de piano}
+
+\textbf{Note d'échelle:} Yeban n'a actuellement aucun panneau dédié qui établit une échelle ou des étiquettes degrés d'échelle pour un mode choisi. La lecture supérieure \texttt{KEY / SCALE} ne comporte que trois préréglages et ne conduit pas à la coloration de la bobine de piano. Les étapes de ce chapitre reposent sur le placement manuel des notes et sur les vérifications à distance en ligne, et non sur un bouton génération d'échelle qui n'existe pas.
+
+\section{Scales et modes en chansons réelles}
+
+\begin{itemize}
+\item \textbf{Les Beatles, ``Let It Be''} (C majeur): Reste carrément à l'intérieur de l'échelle naturelle majeure avec des atterrissages pas à pas qui ancrent son humeur réconfortante et stable.
+\item \textbf{Billie Eilish, ``mauvais gars''} (G minor): Un riff de basse mineur de rechange aux tours chromatiques crée une tension pop moderne et ludique sans accords denses.
+\item \textbf{``Scarborough Fair''} (D Dorian): Garde le sixième degré élevé (B) à l'intérieur d'un cadre mineur, donnant une couleur amère et archaïque qui n'est ni triste ni brillante.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Écrire les sept degrés de C majeur et le nombre de semi-tones entre les degrés adjacents; combien de semi-tones séparent B4 et C5?\\
+\emph{answer:} C D E F G A B; \(2,2,1,2,2,1\); B4--C5 est une demi-tonne.
+
+\item Écrire les notes d'un mineur naturel et de son majeur relatif; élever le septième donne quel mineur, et quelle note est relevée?\\
+\emph{answer:} A B C D E F G; majeure relative C; l'élévation G donne A harmonique mineur.
+
+\item Une signature avec trois pointures appartient à quelle paire relative, et quelles sont les deux toniques ?\\
+\emph{answer:} Un majeur (A) et un mineur F\sharpsym{} (F\sharpsym); les pointes sont F\sharpsym, C\sharpsym, G\sharpsym.
+
+\item Quelles notes appartiennent au pentatonique principal du C et quels sont les deux degrés qui sont omis? Et un pentatonique mineur ?\\
+\emph{answer:} C D E G A; les degrés 4 (F) et 7 (B) sont omis; Un pentatonique mineur est A C D E G.
+
+\item Dans Yeban, écrivez les sept notes de D Dorian commençant sur D4, et expliquez sa relation avec C major.\\
+\emph{Hint:} D Dorian utilise les notes de C majeur avec D comme tonique: D E F G A B C. Sur le rouleau, commencer à la ligne D4 et placer les notes à +0, +2, +3, +5, +7, +9, +10 lignes; la dernière C est à C5, dix demi-tonnes au-dessus de D4.\\
+\emph{answer:} D E F G A B C; le jeu de notes est le même que le C majeur mais le tonique est D, et le sixième B naturel est le marqueur Dorian.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+Scales and degrees & \texttt{music-theory-scale-degrees} & concept \\
+Major scale & \texttt{music-theory-major-scale} & Figure 4-1 \\
+The three minor forms & \texttt{music-theory-minor-scales} & Table 4-1 \\
+Key signatures and the circle & \texttt{music-theory-key-signature-circle} & Figure 4-2 \\
+Relative keys & \texttt{music-theory-relative-keys} & concept \\
+Pentatonic scale & \texttt{music-theory-pentatonic} & formula \\
+Common modes & \texttt{music-theory-modes} & Table 4-2 \\
+How to do it in Yeban & \texttt{music-theory-piano-roll-scales} & procedure \\
+Exercises & \texttt{music-theory-ch4-practice} & answers above \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+\item \textbf{Open Music Theory, -Scales and scale degrees. -} \url{https://openmusictheory.github.io/scales.html} — construit des échelles à partir de degrés d'échelle et tonique, puis connecte les modes et les signatures clés.
+\item \textbf{YouTube, -Modes et Scales - playlist.} \url{https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O} — utilise des chansons réelles pour comparer les sept modes par son au lieu de modèles mémorisés.
+\end{itemize}
+

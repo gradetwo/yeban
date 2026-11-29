@@ -1,0 +1,114 @@
+% Yeban User Guide — Chapter 5: Recording and Audio Editing (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH05 task.
+% Sources: app.slint menus/callbacks, host.rs recording wiring, record_landing.rs,
+% docs/manual/03-tracks-clips.md, cli.rs SHORTCUTS.
+
+\chapter{Enregistrement et édition audio}
+\label{ch:recording-audio}
+
+\classquote{感于物而动，故形于声。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{L'enregistrement transforme un moment de toucher en son modifiable; l'édition et le traitement servent à le garder vrai.}
+
+
+
+
+
+Ce chapitre traite de l'entrée du son extérieur dans un projet : enregistrement, importation,
+placer des clips audio sur les pistes, et le parage et la décoloration de base. Enregistrements et importations
+le matériel entre dans le bassin d'actifs du projet et voyage avec lui.
+
+\section{Enregistrement du débit et surveillance des entrées}
+
+\subsection{Ouvrez le panneau d'enregistrement}
+
+Fichier $\to$ Enregistrez WAV en temps réel... ouvre le panneau d'enregistrement. Il a un commutateur de bras,
+sélection du dispositif d'entrée et test d'entrée; le chemin d'enregistrement utilise l'échantillon du projet
+taux (48 kHz par défaut). Les touches de transport sont mémorisées : arrêt de l'écriture
+plutôt que de continuer tranquillement.
+
+\screenshot{ch05-record-panel}{Le panneau d'enregistrement avec l'interrupteur de bras, la sélection des périphériques d'entrée et la surveillance du niveau}
+
+\subsection{Lieu d'enregistrement des terres}
+
+Après un arrêt réussi, les octets atterrissent dans le pool d'actifs du projet avec leur réel
+des faits décodés (images, taux d'échantillonnage, canaux, profondeur des bits) et, lorsque le câblage est
+une opération "add clip" est engagée dans le projet, donc l'enregistrement
+apparaît sur la timeline, pas seulement comme un WAV sur disque. Si l'ensemble actuel n'est pas
+filer l'enregistrement écrire face dans le projet, l'application n'écrit que sur disque et fait
+ne pas prétendre qu'un commit s'est produit, c'est-à-dire un comportement sans tête/diagnostic existant.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Pick input};
+  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of b] (c) {Record / stop};
+  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of d] (e) {Clip on timeline};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Chemin d'enregistrement : sélectionner l'entrée $\to$ bras/moniteur $\to$ enregistrement/arrêt $\to$ patrimoine $\to$ clip chronologique}
+\label{fig:ch05-record-flow}
+\end{figure}
+
+\section{Clip audio Trim, Fade In/Out et Crossfade}
+
+\subsection{Importation et lieu}
+
+Fichier $\to$ Importer un fichier audio... lit l'audio dans le projet; $\to$ Dernière place
+Importé Audio sur la piste audio actuelle le met sur la timeline de la piste audio actuelle.
+Le point d'atterrissage suit la tête de jeu et la piste sélectionnée, alors vérifiez les deux avant
+placer pour éviter de mettre du matériel sur la mauvaise voie ou à la mauvaise position.
+
+\subsection{Couper et faner}
+
+Une fois placé, glisser le bord gauche ou droit d'un clip change sa durée : tailler
+Le nettoyage audio le plus courant est le silence ou l'excès de piste. Un fade-in apporte
+la tête en haut du silence; un fade-out laisse la queue mourir; une fade transversale
+le chevauchement de deux clips adjacents enlève une couture brusque.
+
+Les points d'entrée exacts pour ces opérations (zone de paramètre clip, menu contextuel ou
+Modifier le menu) dépend de la construction que vous utilisez; ne prenez pas un contrôle qui n'est pas présent.
+Fades ne changent que l'enveloppe de gain, jamais les octets originaux dans le pool d'actifs.
+
+\screenshot{ch05-audio-clip-edges}{Un clip audio avec des bords gauche/droites dragables et des poignées de fade étiquetées}
+
+\subsection{Ne soyez pas induit en erreur par un message "complet"}
+
+L'exportation de stem mesure ce qui a été effectivement rendu et abandonné. Si chaque clip audio dans un
+la tige a été sautée, le reçu devrait donner le nombre de trombones et dégrader la
+le message plutôt que de dire simplement «les tiges complètes». Même quand vous voyez
+«complète», vérifier les comptes dans le reçu (chapitre 8).
+
+\section{Le Groupe d'actifs et la gestion des actifs audio}
+
+Les octets de l'enregistrement et de l'importation entrent dans la réserve d'actifs du projet,
+contenu hash. L'avantage direct est un projet autonome : \texttt{.yeban}
+fichier et les sons qu'il utilise Voyage avec le conteneur, donc l'ouvrir sur un autre
+La machine ne la muette pas.
+
+\screenshot{ch05-asset-pool}{Le groupe d'actifs liste les actifs audio d'un projet et les hachages de contenu}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch05-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Record panel / input monitoring & \texttt{record-panel-input} \\
+Where recordings land & \texttt{record-landing} \\
+Import and place & \texttt{audio-import-place} \\
+Trim and fade & \texttt{audio-trim-fade} \\
+Don't be misled by ``complete'' & \texttt{audio-receipt-honesty} \\
+Asset pool and audio assets & \texttt{audio-asset-pool} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Enregistrez et déposez un clip sur la piste prévue, importez et coupez l'audio, ajoutez des fades et vérifiez une exportation par rapport au reçu.
+
+\paragraph{Exercice pratique} Créez une piste audio et mettez la tête de lecture à 001.01.000; enregistrez deux barres avec Record WAV en temps réel... et s'arrêter, vérifier le clip apparaît sur la timeline ; couper le silence de tête et ajouter un fade-out ; importer un autre fichier et le placer sur une deuxième piste avec Place Latest Imported Audio... ; enfin exporter des tiges et comparer le nombre de clips dans le reçu.

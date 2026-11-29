@@ -1,0 +1,422 @@
+\chapter{Mélange d'automation}
+\label{chap:automation}
+
+\classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Traduction: Quand il est épuisé, il change; après avoir changé, il passe par; après avoir passé, il dure. Note : l'automatisation change les faders et les paramètres au fil du temps de la chanson ; ce n'est pas un commutateur statique.}
+
+Réponses statiques au mélange « où le fader doit-il s'asseoir pour toute la chanson ? » Réponses d'automatisation « où doit-il s'asseoir à la barre 5 ? » Dans Yeban, l'automatisation n'est pas un commutateur à l'intérieur d'un plug-in. C'est un ensemble de courbes attachées à chaque piste : chaque point stocke une tique et une valeur, et la lecture ou l'exportation évalue la courbe à travers un seul point d'entrée du modèle. La valeur résultante remplace la valeur statique de la cible; elle n'y est pas ajoutée. Ce chapitre ne documente que les cibles, les voies, les drapeaux de lecture/écriture et les points d'entrée de modifier qui existent sur le bout en direct. Les pièces manquantes sont énumérées à la fin.
+
+\section{Les couches d'automatisation}
+
+Une voie d'automatisation est définie par trois choses : une cible, des points et un état de lecture/écriture. La cible répond `` what is controlled'', les points répondent `` when and whome'', et l'état de lecture/écriture répond ``devrait l'utiliser et enregistrer l'écriture''.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.25\linewidth}p{0.19\linewidth}p{0.27\linewidth}@{}}
+\hline
+Target variant & Addressing & Unit and nominal display range & Value used without automation \\
+\hline
+\texttt{TrackVolume} & track ID & dB, $-60$--$+12$ & static \texttt{volume\_db} \\
+\texttt{TrackPan} & track ID & bipolar, $-1$--$+1$ & static \texttt{pan} \\
+\texttt{SendGain} & track ID + routing edge ID & dB, $-60$--$+12$ & edge \texttt{gain\_db}; absent = unity 0 dB \\
+\texttt{DeviceParam} & track ID + device slot + parameter index & native parameter unit; the model declares no range & current device parameter value \\
+\texttt{Macro} & track ID + macro index & normalized, $0$--$1$ & current macro position \\
+\texttt{MidiCc} & track ID + controller number & raw 7-bit value, $0$--$127$ & controller default 0 \\
+\hline
+\end{tabular}
+\caption{The six automation targets in Yeban; this chapter focuses on the first four}
+\label{tab:automation-targets}
+\end{table}
+
+``Plage d'affichage nominal'' est seulement l'axe vertical par défaut. Ce n'est pas une pince d'écriture : le modèle ne nécessite que des valeurs pointées finies, et une courbe peut s'asseoir en dehors de la plage affichée alors que l'interface utilisateur ne serre que la position du pixel. Ne pas lire $-60$--$+12$ comme étant « les valeurs hors de cette plage sont rejetées ».
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=9mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (sec) at (0,0) {Song sections\\editor's time map};
+  \node[box] (pts) at (4.0,0) {Lane points\\tick + value + curve};
+  \node[box] (eval) at (8.4,0) {Model evaluation\\one entry point};
+  \node[box] (live) at (6.2,-2.0) {Live monitoring\\volume/pan; some sends};
+  \node[box] (off) at (10.3,-2.0) {Offline export\\all evaluable targets};
+  \draw[arrow] (sec) -- (pts);
+  \draw[arrow] (pts) -- (eval);
+  \draw[arrow] (eval) -- (live);
+  \draw[arrow] (eval) -- (off);
+\end{tikzpicture}
+\end{center}
+
+Une section de chanson n'est pas un conteneur pour l'automatisation. Yeban a une entité de section, mais les voies d'automatisation ne savent que les tiques sur une piste. Déplacement, copie ou édition d'une section ne déplace pas les courbes. Pour écrire « plus léger dans le verset, soulevé dans le chœur », placez des points à la barre vous-même.
+
+\section{Comment les voies sont affichées}
+
+Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisation. Plusieurs voies sur une piste divisent la ligne de piste en bandes égales dans un ordre de cible fixe; une cible obtient une bande et les bandes ne se chevauchent pas. Les voies sont visibles par défaut. \texttt{Cmd/\allowbreak Ctrl+Shift+A} ou \emph{View $\rightarrow$ Afficher/Cacher les voies d'automatisation} les écrase. L'étiquette du menu indique ``(A)'', mais la liaison réelle inclut \texttt{Shift}; appuyer sur nus \texttt{A} ne la bascule pas.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.60\linewidth}@{}}
+\hline
+UI element & Fact \\
+\hline
+Lane label & volume shows ``Volume'', pan shows ``Pan'', send shows ``Send <routing-edge ID>'', device parameter shows the parameter name, macro shows the macro name, MIDI CC shows ``CC <number>'' \\
+Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``$\bullet$ Write/Touch/Latch''; both can appear together \\
+Curve colour & bright when read is on; dim when read is off, but the points remain \\
+Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
+Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
+\hline
+\end{tabular}
+\caption{How automation lanes are displayed}
+\label{tab:automation-display}
+\end{table}
+
+\screenshot{automation-lane-overview}{Arrangement avec plusieurs voies d'automatisation visibles, y compris les bandes de volume, de panoramique et de paramètres de périphérique avec badges lecture/écriture}
+
+Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante. Il ne peut pas créer une voie, glisser un point, supprimer un point, ou changer une forme de courbe.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.24\linewidth}p{0.46\linewidth}@{}}
+\hline
+Action & Entry point & Boundary \\
+\hline
+Show/hide & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; View menu & visible by default; no ``selected track only'' filter \\
+Add/edit point & click inside a lane band & existing lanes only; within 8 px counts as the same point; new point is linear \\
+Delete point & no UI entry & use MCP \texttt{removeAutomationPoint} \\
+Change curve & no UI entry & write the point's \texttt{curve} through MCP, or edit project JSON \\
+Create lane & no UI entry & write the first point (MCP \texttt{yeban\_edit\_automation}) or edit project JSON \\
+Read/write flags & no UI entry & badges are display-only; change attributes through MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+\hline
+\end{tabular}
+\caption{UI edit entry points for automation points}
+\label{tab:automation-edit-entry}
+\end{table}
+
+\screenshot{automation-point-edit}{A point ajouté en cliquant à l'intérieur d'une bande de voie, avec sa courbe et son badge de lecture/écriture visible}
+
+\section{Points, courbes et évaluation}
+
+Yeban utilise une horloge entière à 960 PPQ, pas des échantillons ni des secondes flottantes. Conversions courantes:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Duration & ticks & Position in 4/4 \\
+\hline
+Quarter note (one beat) & 960 & one bar = four beats = 3{,}840 ticks \\
+Sixteenth note & 240 & one bar = sixteen sixteenths \\
+One bar & 3{,}840 & eight bars = 30{,}720 ticks \\
+\hline
+\end{tabular}
+\caption{Tick conversions for automation points}
+\label{tab:automation-ticks}
+\end{table}
+
+Entre deux points adjacents, la valeur est interpolée en utilisant la courbe du point de gauche. Une courbe ne change que la forme vers le point suivant; elle ne modifie pas les valeurs de la fin de l'étude. Les quatre courbes atteignent exactement les deux paramètres et ne dépassent pas :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Serialized name & Normalized weight $u(t)$ & Feel/use \\
+\hline
+\texttt{Linear} & $t$ & constant-speed fader; most common \\
+\texttt{Exponential} & $t^2$ & slow then fast; ``lift at the end'' \\
+\texttt{Logarithmic} & $t(2-t)$ & fast then slow; ``reach the value, then hold'' \\
+\texttt{SCurve} & $t^2(3-2t)$ & slow at both ends, fast in the middle; section hand-offs \\
+\hline
+\end{tabular}
+\caption{Automation curves; $t$ is the normalized position between two adjacent points}
+\label{tab:automation-curves}
+\end{table}
+
+Règles de délimitation :
+
+\begin{itemize}
+\item Avant le premier point, la première valeur est retenue; après le dernier point, la dernière valeur est retenue. Il n'y a pas d'extrapolation.
+\item Une voie vide n'a pas de valeur d'automatisation; la lecture et l'exportation reviennent à la valeur statique.
+\item Si plusieurs points partagent une tique, le point avec le plus grand point ID gagne. L'interface utilisateur met à jour un point existant, de sorte que l'édition normale ne crée pas de duplications à une seule tique.
+\item Une valeur en dehors de la plage d'affichage est conservée par le modèle; l'interface utilisateur ne serre que la position du pixel. Ne pas déduire ``la valeur a été serrée'' d'une courbe qui touche le haut de la bande.
+\end{itemize}
+
+\section{Modes de lecture et d'écriture}
+
+Chaque voie a deux états indépendants : \texttt{readEnabled} et \texttt{writeMode}. La lecture est activée par défaut. Le désactiver rend le point d'entrée d'évaluation retour ``pas de valeur d'automatisation''; la lecture et l'exportation reviennent à la valeur statique. La courbe reste, mais elle ne s'applique plus. Écrire les valeurs par défaut à \texttt{Off}. Ce n'est pas un bouton d'enregistrement; c'est une barrière stockée dans le document.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
+\hline
+Write mode & Designed meaning & Current implementation \\
+\hline
+\texttt{Off} & do not record & gate closed; no gesture writes a point \\
+\texttt{Write} & write whenever the parameter changes during playback & only writes one point on release of a volume/pan/EQ-low-gain gesture; no ``write while playing'' \\
+\texttt{Touch} & write only while the control is touched; stop on release & same release path as \texttt{Write}; no extra branch \\
+\texttt{Latch} & keep writing until an explicit stop & same release path as \texttt{Write}; no ``latch until stop'' \\
+\hline
+\end{tabular}
+\caption{Designed meaning of the four write modes and the current implementation; the three non-\texttt{Off} modes are not yet separated}
+\label{tab:automation-write-modes}
+\end{table}
+
+L'interface utilisateur peint actuellement l'état de lecture/écriture comme un badge seulement. Il n'y a pas de commutateur, de bras d'enregistrement ou de sélecteur de mode. Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+
+\subsection{Enregistrement écrit en fait un point}
+
+L'enregistrement automatique se produit seulement pendant la lecture et seulement lors de la sortie de geste. Exactement trois gestes écrivent un point :
+
+\begin{enumerate}
+\item le fader de piste de mélangeur (\texttt{TrackVolume});
+\item le contrôle de la plaque de la piste de mélangeur (\texttt{TrackPan});
+\item le gain de faible gain de rayonnage EQ de larack de périphérique (\texttt{DeviceParam}, seul le paramètre de faible gain EQ).
+\end{enumerate}
+
+À la sortie, la tique de la tête de jeu actuelle est capturée et un point est écrit. Les valeurs intermédiaires pendant la traînée ne forment pas de courbe. Pressez-et-release sans mouvement, en remontant à la valeur originale, en arrêtant la lecture, une voie manquante et \texttt{writeMode: Off} n'écrivent rien. Les curseurs, macros et MIDI CC ne possèdent pas de chemin d'enregistrement automatique. Le curseur de gain d'envoi modifie le gain de bord de routage; il n'écrit pas de point \texttt{SendGain}.
+
+Donc dans la construction actuelle, le sens pratique d'un mode d'écriture est « cette voie permet-elle d'écrire un point à la sortie », et non quatre comportements distincts d'enregistrement. Pour une courbe continue, placer les points en cliquant ou en les écrivant dans un lot à travers le MCP.
+
+\section{Ecrit les quatre cibles principales}
+
+\subsection{Volume}
+
+Les valeurs de \texttt{TrackVolume} sont absolues dB, et non pas un décalage par rapport au fader. Lorsque l'automatisation existe, la valeur statique \texttt{volume\_db} est remplacée par la courbe; seule l'automatisation est la valeur statique utilisée. Si la chanson entière doit être assise près de $-6$ dB, écrivez également $-6$ sur la courbe; n'écrivez pas $0$ et attendez-vous à ce qu'elle s'ajoute au fader.
+
+Utilisation de la section : abattre dans le verset, restaurer dans le chœur, s'estomper dans l'outro. Exemple sur huit barres dans les tiques 4/4 (30{,}720):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Bar & Value & Intent \\
+\hline
+0 & 1 & $-18$ dB & intro starts very low \\
+7{,}680 & 3 & $-6$ dB & verse enters \\
+15{,}360 & 5 & $0$ dB & chorus at full fader \\
+23{,}040 & 7 & $0$ dB & hold \\
+30{,}720 & 9 (end) & $-12$ dB & outro pulls back \\
+\hline
+\end{tabular}
+\caption{Volume automation example; values are absolute dB}
+\label{tab:automation-volume-recipe}
+\end{table}
+
+\subsection{Pan}
+
+Les valeurs de \texttt{TrackPan} sont des positions absolues de $-1$ à $+1$. Ils utilisent la loi générale et la règle « identité centrale » du chapitre 7 : à $0$, les deux canaux sont multipliés par 1; dès que la valeur quitte le centre, elle tombe sur la loi sélectionnée. La loi $-3$ dB par défaut a une étape de 3,01 dB entre le centre et la plus petite valeur non nulle. Automatiser de $0$ vers $0.6$ produit donc cette étape lorsque la courbe quitte le centre; ne l'utilisez pas pour une propagation sans soudure du milieu. Pour éviter cette étape, soit rester au centre de la section, soit commencer par une valeur non nulle et ne jamais traverser $0$.
+
+Exemple : garder le centre dans le verset, étendre le matériau stéréo à $\pm0.6$ dans le choeur, retourner au centre dans l'outro :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Bar & Value & Intent \\
+\hline
+0 & 1 & $0$ & intro centred \\
+7{,}680 & 3 & $0$ & verse still centred \\
+15{,}360 & 5 & $+0.6$ & chorus spreads right \\
+23{,}040 & 7 & $+0.6$ & hold \\
+30{,}720 & 9 (end) & $0$ & return to centre \\
+\hline
+\end{tabular}
+\caption{Pan automation example; spread in the chorus, return to centre in the outro}
+\label{tab:automation-pan-recipe}
+\end{table}
+
+Si la source est mono, l'automatisation pan ne change que la distribution gauche/droite; elle ne crée pas de nouvelles informations stéréo. La largeur appartient encore à l'étape M/S de la bande de canal (chapitre 7).
+
+\subsection{Envoyes}
+
+\texttt{SendGain} adresse un bord de routage, et non pas ``send number trois''. La ligne d'envoi de l'interface utilisateur n'affiche pas l'ID de bord; l'étiquette de la voie affiche ``Envoyer <edge ID>'. Lisez la \texttt{edgeId} à partir d'une requête de projet ou du projet JSON. La valeur est le gain absolu du bord en dB, pas un décalage par rapport à l'envoi statique. Lorsque le \texttt{gain\_db} du bord est \texttt{None}, la valeur statique est l'unité 0 dB. Si l'envoi statique est $-6$ dB, le premier point de courbe doit également être $-6$; autrement, l'automatisation permet de sauter l'envoi à 0 dB.
+
+Exemple : maintenez $-6$ dB dans le verset, faites une petite poussée $+3$ dB sur le premier battement de chœur, puis retournez à $-6$ :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Bar & Value & Intent \\
+\hline
+0 & 1 & $-6$ dB & match the static send \\
+15{,}360 & 5 & $-6$ dB & chorus start still held \\
+17{,}280 & 5.5 & $-3$ dB & short push \\
+19{,}200 & 6 & $-6$ dB & back to the static send \\
+30{,}720 & 9 (end) & $-6$ dB & hold \\
+\hline
+\end{tabular}
+\caption{Send-gain automation example; values are absolute dB}
+\label{tab:automation-send-recipe}
+\end{table}
+
+Le curseur de gaine d'envoi n'écrit pas de point \texttt{SendGain}; la courbe ci-dessus doit être placée en cliquant sur une voie ou en passant par MCP. Le résultat en direct dépend de la présence réelle de l'audio dans le bord. Les bords avec un atterrissage en direct s'appliquent à la surveillance; les bords manquants, sidechain seulement, provenant d'un bus, ou provenant d'une piste non-rendrable s'appliquent uniquement à l'exportation hors ligne.
+
+\subsection{Effets}
+
+\texttt{DeviceParam} adresse ``le paramètre à la fente de l'appareil N, l'index de paramètre M''. Les valeurs sont dans l'unité native du paramètre ; le modèle ne déclare aucune plage générique. L'axe vertical utilise soit une voie explicite \texttt{domain}, soit s'adapte au minimum et au maximum de la courbe. Dans l'interface utilisateur, seul le gain de faible quantité EQ a une entrée draggable parameter-automation; d'autres paramètres de périphérique ne peuvent être écrits que par MCP.
+
+Exemple : gain de l'EQ à faible teneur en acier (plage de paramètres $-18$--$+18$ dB, par défaut 0 dB) légèrement coupé dans le verset, légèrement augmenté dans le refrain :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Bar & Value & Intent \\
+\hline
+0 & 1 & $-2$ dB & verse slightly thinner \\
+15{,}360 & 5 & $-2$ dB & held before the chorus \\
+17{,}280 & 5.5 & $+3$ dB & lift the low shelf in the chorus \\
+23{,}040 & 7 & $+3$ dB & hold \\
+30{,}720 & 9 (end) & $-2$ dB & return to the verse value \\
+\hline
+\end{tabular}
+\caption{EQ low-shelf automation example; values are in the parameter's native dB}
+\label{tab:automation-device-recipe}
+\end{table}
+
+\screenshot{automation-device-param}{EQ gain de faible capacité dans le rack de l'appareil et la voie de paramètre de l'appareil correspondant; les deux utilisent le même indice de fente}
+
+Une voie périphérique-paramètre stocke un index de fente, pas une identité de dispositif. Insérer ou supprimer un périphérique avant que la cible ne fasse le même point de fente au paramètre d'un autre périphérique avec le même index. Yeban n'a pas de réponse stable à \texttt{device\_id} pour cette voie. Après avoir changé la chaîne de l'appareil, revérifiez le point d'atterrissage de la voie.
+
+\section{Courbes de conception par section de chanson}
+
+Traduire la « section » dans une plage de tic, puis décider quelle cible porte chaque changement. Ne pas tout empiler sur le volume:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.30\linewidth}@{}}
+\hline
+Section & Tick range & Main target & Shape \\
+\hline
+Intro & 0--7{,}680 & volume & $-18$ to $-6$, linear or S-curve \\
+Verse & 7{,}680--15{,}360 & volume, pan & volume $-6$; pan stays centred \\
+Chorus & 15{,}360--23{,}040 & volume, send, effect & volume 0; short send push; small EQ low-shelf lift \\
+Outro & 23{,}040--30{,}720 & volume, pan & volume back to $-12$; pan back to centre \\
+\hline
+\end{tabular}
+\caption{Automation allocation for an eight-bar section plan}
+\label{tab:automation-section-plan}
+\end{table}
+
+Flux de travail:
+
+\begin{enumerate}
+\item Définissez d'abord les valeurs statiques : fader, pan, send quantity et device parameter sont la référence « no automation ».
+\item Pour créer une voie, écrivez le premier point à travers MCP afin que la voie existe; puis définissez le domaine lecture/écriture et afficher avec \texttt{set\allowbreak Automation\allowbreak Lane}.
+\item Dans la vue de configuration, utilisez \texttt{Cmd/\allowbreak Ctrl+Shift+A} pour confirmer que la voie est visible; cliquez sur des points ou écrivez un lot via MCP.
+\item Pour enregistrer, confirmez que \texttt{writeMode} de la voie n'est pas \texttt{Off}, démarrez la lecture, faites glisser le fader/pan/EQ low stable, et relâchez pour écrire un point.
+\item Revenez à \texttt{yeban\_edit\_automation} avec \texttt{ticks}; vérifiez si \texttt{source} est \texttt{automation} ou \texttt{static}.
+\item Avant d'exporter, confirmer que l'interrupteur de lecture est allumé; une voie qui est désactivée ne s'applique pas non plus à l'exportation.
+\end{enumerate}
+
+La surveillance en direct et l'exportation hors ligne n'ont pas les mêmes points d'atterrissage. Gardez-les séparés:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Target & Live monitoring & Offline export \\
+\hline
+\texttt{TrackVolume} & applies & applies \\
+\texttt{TrackPan} & applies & applies \\
+\texttt{SendGain} & applies when the edge carries audio & applies; an edge without a live landing applies only in export \\
+\texttt{DeviceParam} & only \texttt{output\_gain\_db} on the channel-strip source applies & insert-chain scalar parameters apply; unknown names do not \\
+\texttt{Macro} & does not apply & does not apply \\
+\texttt{MidiCc} & does not apply & applies \\
+\hline
+\end{tabular}
+\caption{Where automation lands in monitoring and export}
+\label{tab:automation-apply}
+\end{table}
+
+Cela signifie que « j'ai tourné l'étagère basse de l'EQ pendant la surveillance et enregistré un point » ne signifie pas « j'ai entendu le changement de l'EQ ». L'étagère basse EQ est un \texttt{DeviceParam}; le chemin en direct n'a pas de fente pour elle. Le point est écrit au projet, mais le contrôle ne l'exécute pas; l'exportation le fait. Ne pas juger cette courbe en surveillant seul; rendre au moins une fois pour la vérifier.
+
+\section{Non encore fourni et limites}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.36\linewidth}p{0.54\linewidth}@{}}
+\hline
+Request & Current state in Yeban \\
+\hline
+Create/delete lanes in the UI & only by writing a point or editing the project; no ``add automation target'' menu \\
+Drag points, marquee-select, batch delete & none; clicking only adds/edits one point \\
+Change point curve & none; clicking preserves the curve, new points are linear \\
+Read/write switches and mode selector & none; badges are read-only, attributes change through MCP \\
+\texttt{Write}/\texttt{Touch}/\texttt{Latch} separation & none; all three non-\texttt{Off} modes write one point on release \\
+Continuous fader recording & none; one release writes one point \\
+Send-gain slider recording & none; the slider only changes the static routing gain \\
+Macro/MIDI CC recording & none \\
+Section-level automation container & none; curves live on the track's tick axis and do not move with sections \\
+Master-bus lane visualisation & the arrangement does not draw master-bus lanes \\
+Stable device-parameter identity & none; lanes store slot indices and can drift when the chain changes \\
+Point thinning/simplification & none; every stored point is kept \\
+\hline
+\end{tabular}
+\caption{Current boundaries of automation mixing}
+\label{tab:automation-gaps}
+\end{table}
+
+\section{Tip de la piste de référence et du mélangeur}
+
+\textbf{Piste de référence : Adele, ``Rolling in the Deep''.} Une grande partie de l'ascenseur dramatique de la chanson vient du niveau section par section et de l'automatisation de l'ambiance : tirer l'accompagnement pour raconter des vers intimes, puis monter l'énergie vocale et l'ensemble vers le haut dans le chœur.
+
+\begin{tipbox}
+\textbf{Andrew Scheps approach} (source: \emph{Sound On Sound} et \emph{Mix Avec les interviews Masters} : Ne pas aplatir la dynamique musicale avec une compression statique excessive ; laissez la compression dompter les pics, puis écrire l'automatisation du volume pour façonner les phrases et le lifting du chorus.\\
+\textbf{Dans Yeban} : Ouvrez les voies d'automatisation du volume pour le chant et l'accompagnement, ajoutez un +0,5 à +1,5 dB sur le chant et l'effet de roulement envoie sur les terminaisons de phrases clés.
+\end{tipbox}
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Dessiner quatre barres d'automatisation du volume : barre statique 1, hausse de la barre 2, baisse de la barre 3, barre statique 4. Confirmer la courbe et le son s'accorde sur la lecture.
+\item Comparer un fader statique avec l'automatisation dans la même section; enregistrer si l'automatisation change vraiment de niveau ou seulement l'affichage.
+\item Vérifiez le commutateur lecture/écriture : enregistrez un point, arrêtez et confirmez les mouvements de fader manuel ultérieurs n'écrivez pas de nouveaux points.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+The layers of automation & \texttt{automation-layers} \\
+How lanes are displayed & \texttt{automation-lanes} \\
+Points, curves and evaluation & \texttt{automation-points-curves} \\
+Read switch and write modes & \texttt{automation-read-write} \\
+Recording writes one point & \texttt{automation-record-one-point} \\
+Volume automation & \texttt{automation-volume} \\
+Pan automation & \texttt{automation-pan} \\
+Send automation & \texttt{automation-send} \\
+Effect automation & \texttt{automation-device-param} \\
+Section design and landing & \texttt{automation-section-plan} \\
+Current boundaries & \texttt{automation-gaps} \\
+\hline
+\end{tabular}
+\caption{Chapter 8 help-topic mapping}
+\label{tab:automation-help-map}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton blog: voir les voies d'automatisation et les cas de changement de section, et remplir le jugement sur le moment de se déplacer et jusqu'où.
+\item \url{https://github.com/gradetwo/yeban} — Yeban : vérifiez la source pour connaître les limites réelles des cibles d'automatisation, des voies et des drapeaux de lecture/écriture.
+\end{itemize}

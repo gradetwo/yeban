@@ -1,0 +1,149 @@
+\chapter{Instruments et pistes}
+\label{chap:instruments-overview}
+
+\classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{Traduction : Pour bien faire un travail, aiguisez d'abord vos outils. Remarque : découvrez comment les pistes, instruments et sources sonores se connectent avant d'atteindre un autre préréglage.}
+
+Ce chapitre explique comment les pistes, les instruments et les sources sonores se rapportent à Yeban,
+et comment les presets de synthétiseur d'usine sont nommés et chargés. Il décrit seulement
+comportement qui existe dans le code en direct et peut être observé dans l'application ou
+dans les données du projet.
+
+\section{Trois chemins de signal}
+
+Les pistes Yeban se divisent en trois groupes par source sonore. Une piste de synthétiseur MIDI
+produit du son à travers un instrument. Une piste audio lit des clips audio et a
+pas d'instrument. Les voies auxiliaires et principales ne transportent que des summings, des effets et des
+les faders; ils n'hébergent pas les instruments. Après l'instrument, signal d'une piste
+passe ses effets d'insertion, de fader et de poêle avant qu'il n'atteigne un bus.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=10mm and 12mm,
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (track) {MIDI synth track};
+  \node[box, right=of track] (inst) {Instrument\\synth / SFZ / drums};
+  \node[box, right=of inst] (fx) {Insert effects\\EQ / Reverb / Compressor};
+  \node[bus, right=of fx] (bus) {Aux bus / Master};
+
+  \draw[arrow] (track) -- (inst);
+  \draw[arrow] (inst) -- (fx);
+  \draw[arrow] (fx) -- (bus);
+
+  \node[box, below=of track] (audio) {Audio track};
+  \node[box, right=of audio] (clip) {Audio clip};
+  \draw[arrow] (audio) -- (clip);
+  \draw[arrow] (clip) -| (bus);
+\end{tikzpicture}}
+\end{center}
+
+Une piste a au plus une source de son. Si une piste contient une machine à tambour,
+SFZ, et configuration en polysynth en même temps, les expéditions du moteur dans le
+ordre « drums d'abord, puis SFZ, puis poly synth » ; les sources supprimées ne
+Sonne ensemble. C'est un verdict moteur, pas un interrupteur dans l'interface.
+
+\section{Tracks et instruments}
+
+Quand une piste de synthétiseur MIDI est créée, l'application installe la valeur par défaut
+\term{Yeban PolySynth} et s'assure que la voie a une route vers le bus principal.
+Les voies audio, auxiliaires et master bus ne reçoivent jamais d'instrument.
+
+Il y a deux points d'entrée pour modifier un instrument :
+
+\begin{itemize}
+\item Le bas \term{device rack} (F9) : inspecter le périphérique de la piste actuelle
+et remplacer ou ajouter des instruments et des effets.
+\item La gauche \term{sound library}: préréglages de synthétiseur d'usine et
+SFZ bibliothèques d'instruments; le préréglage sélectionné devient le morceau courant
+de l'énergie.
+\end{itemize}
+
+Modifier un preset écrit que les paramètres de périphérique de preset vers la piste
+Appareil de mesure. Les notes et clips existants ne sont pas perdus lorsque le timbre change.
+Si une piste n'a pas d'instrument utilisable, l'application installe le synth par défaut
+avant la lecture ou l'édition.
+
+\screenshot{instrument-picker}{Instrument entrée et ligne prédéfinie dans le rack de l'appareil}
+
+\section{Six synthétiseurs d'usine préréglages}
+
+Les préréglages de synthétiseur en usine utilisent le préfixe \texttt{synth:}. L'interface donne
+le même nom d'affichage différent prédéfini dans différents panneaux : la bibliothèque de gauche
+utilise une description de timbre, tandis que le rack et l'arrangement de l'appareil utilisent
+«type d'instrument + timbre». Le nom du moteur dans le tableau ci-dessous est le canonique
+nom utilisé dans les données du projet et du côté moteur; l'utiliser lors de l'écriture des scripts,
+debugger un projet, ou comparer les exportations.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Preset ID & Left library label & Rack/arrangement label & Engine name \\
+\hline
+\texttt{synth:hollow} & Hollow Pad & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & Warm Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & Vocal Lead & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & Neuro Bass & Sub Bass & Sub Bass \\
+\hline
+\end{tabular}
+\caption{IDs, interface labels, and engine names of the six factory synth presets}
+\label{tab:factory-synth-presets}
+\end{table}
+
+Différentes étiquettes dans différents panels sont des formulations historiques de l'assurance-chômage, pas différentes
+Des timbres. Pour déterminer quel préréglage une piste utilise réellement, inspecter l'appareil
+les paramètres ou l'ID prédéfini dans les données du projet, pas l'étiquette d'un seul panneau.
+
+\section{Sécuriser et charger les préréglages}
+
+L'entrée ``Native Preset Library'' dans le menu Fichier liste les noms d'usine
+presets et presets de bibliothèque utilisateur. Il peut appliquer un préréglage sur la piste actuelle et
+Enregistrer la piste actuelle comme un préréglage. Les préréglages ont deux champs d'application:
+
+\begin{itemize}
+\item \term{Instrument preset} (instrument): stocke l'identité de l'instrument et
+paramètres de l'instrument; l'appliquer à une autre piste remplace l'instrument.
+\item \term{Track snapshot} (track): stocke la chaîne de périphériques, envoie, fader,
+pan, mute/solo et macros; il n'exige pas d'instrument portable.
+\end{itemize}
+
+Le bouton d'interface ``Enregistrer la piste actuelle comme préréglé'' utilise le préréglage de l'instrument
+chemin. Elle exige que la voie actuelle soit liée à une SFZ enregistrée en usine
+de l'énergie. Les pistes de synthés et les pistes audio intégrées n'ont pas d'instrument portable
+l'identité et sont rejetés avec la raison indiquée dans le panneau préréglé. Pour garder une
+l'ensemble de la configuration de la piste de synth intégrée comme modèle, utilisez un instantané de piste
+(\texttt{scope: "track"} dans les données du projet) ou ``Enregistrer comme modèle'', non pas un
+l'instrument est préréglé.
+
+Les six préréglages de synthés d'usine sont des combinaisons de paramètres de timbres intégrés,
+pas de préréglages d'instruments dans la bibliothèque utilisateur. Ils ne sont pas apparus dans le résultat de
+``Enregistrer la piste actuelle comme préréglage'', et ils ne dépendent pas des fichiers de bibliothèque utilisateur.
+
+\section{Mappage topique d'aide pour ce chapitre}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Three signal paths & \texttt{instrument-signal-flow} \\
+Tracks and instruments & \texttt{track-instrument-routing} \\
+Six factory synthesizer presets & \texttt{factory-synth-presets} \\
+Saving and loading presets & \texttt{preset-save-load} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 1}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: remplissez les détails techniques derrière la programmation de synthèse, d'échantillonnage et de tambour que ce chapitre introduit seulement.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: travailler en arrière de la construction acoustique et de la production sonore aux couches de la source de la piste–instrument.
+\end{itemize}

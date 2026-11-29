@@ -1,0 +1,132 @@
+% Yeban User Guide — Chapter 3: Tracks and Clips (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH03 task.
+% Sources: app.slint menus and clip-drag callbacks, cli.rs SHORTCUTS, docs/manual/01-overview.md.
+
+\chapter{Voies et clips}
+\label{ch:tracks-clips}
+
+\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{Traduction: Les choses se rassemblent selon leur espèce; les créatures se divisent selon leur groupe.}
+
+
+
+
+
+La zone d'arrangement est l'espace de travail principal de Yeban: pistes comme lignes, clips
+chronologie à leur droite. Ce chapitre couvre la création de pistes, le placement de clips et le tournage
+un morceau de matériel dans l'arrangement que vous voulez.
+
+\section{Types de piste et en-tête de piste}
+
+\subsection{Trois types de pistes}
+
+Le menu Track propose trois entrées de création :
+
+\begin{itemize}
+  \item \textbf{Nouvelle piste de synthèse MIDI (Cmd/Ctrl+N)}: sons via un synthétiseur ou un plugin intégré, tenant des clips MIDI.
+  \item \textbf{Nouvelle piste audio}: détient des clips audio enregistrés ou importés.
+  \item \textbf{Nouvelle piste de bus Aux}: reçoit des envois d'autres pistes pour le summing et le traitement de groupe.
+\end{itemize}
+
+Supprimer la piste sélectionnée supprime la piste sélectionnée du menu.
+
+\subsection{L'en-tête de piste}
+
+Le côté gauche de chaque piste est l'en-tête : nom, commutateurs mute/solo, volume et piste
+Bouton de menu sur le devant (collectant les opérations de la piste). Mute silences
+track; solo ne l'écoute que; les deux peuvent également être actionnés dans la console de mixage
+(Chapitre 7).
+
+\screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant le bouton Menu de piste, nom, mute/solo et volume}
+
+\section{Créer, déplacer, copier et diviser des clips}
+
+\subsection{Créer un clip}
+
+Une fois qu'un clip est créé sur une piste, il apparaît sur la timeline. Son contenu dépend de
+le type de piste: notes sur une piste MIDI (écrite dans le rouleau de piano, chapitre 4), audio
+matériel sur une piste audio. Un clip MIDI vide par défaut à quatre barres, sa longueur de tic
+dérivé de la signature temporelle du projet; si la signature temporelle est invalide, l'application
+rapports ``invalid time signature, ne peut pas calculer la longueur du clip'' au lieu d'inventer
+une longueur.
+
+\subsection{Déplacer, redimensionner et découper/copier/coller}
+
+\begin{itemize}
+  \item \textbf{Déplacer}: glisser vers le repositionnement; faire glisser les deux bords vers le redimensionnement.
+  \item \textbf{Copier / Coller / Couper}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, correspondant au groupe de menu Édition.
+  \item \textbf{Séparer}: sélectionnez un clip et appuyez sur Cmd/Ctrl+T pour le couper à la tête de jeu.
+\end{itemize}
+
+Le dragage prévisualise la destination avant la sortie; vous pouvez annuler mi-drag sans
+laissant un état à moitié fini.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Create};
+  \node[box, right=of a] (b) {Place / resize};
+  \node[box, right=of b] (c) {Copy to loop};
+  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of d] (e) {Write notes in roll};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Flux de clip commun: créer $\to$ lieu $\to$ copie $\to$ fractionné $\to$ écrire des notes}
+\label{fig:ch03-clip-flow}
+\end{figure}
+
+\section{Édition stretch, fusion et multi-sélection}
+
+Le dragage du bord d'un clip ne change que sa durée, pas la hauteur ou le timing relatif de
+ses notes (pour l'audio, il change la plage de lecture). Pour joindre des clips adjacents en un seul
+morceau continu, aligner leurs limites d'abord, puis fusionner; les deux clips deviennent un
+et les défaire.
+
+Avec plusieurs clips sélectionnés, copier, couper et supprimer s'appliquent à l'ensemble du groupe. Si seulement
+une partie d'un groupe est sélectionnée, l'opération suit la sélection et ne touche pas
+clips non sélectionnés.
+
+\screenshot{ch03-multi-select}{Trois clips sélectionnés dans la zone d'arrangement avec un aperçu groupe-drag}
+
+\section{Paramètres du clip et matrice de lancement du clip}
+
+Sélection d'un clip montre son identité (nom, propriété de piste) et les paramètres modifiables dans
+la zone du paramètre inspecteur/clip. Appuyez sur l'onglet pour ouvrir la \textbf{Matrice de lancement Clip}
+(Session view): l'interface devient une grille de clips; cliquez sur une cellule pour faire feu,
+qui convient au lancement en direct et aux arrangements improvisés. F5 passe également à Session
+voir; F6 retourne à la vue Arrangement.
+
+\screenshot{ch03-clip-matrix}{La matrice de lancement Clip avec des cellules disposées par voie, une cellule tirant}
+
+\section{Trafic croisé et changement de piste}
+
+Dans la version actuelle, glisser un clip ne change que sa position horizontale à l'intérieur
+la même piste. Déplacer un clip d'une piste à une autre est toujours en évolution
+(poste de travail T-FIX-209). Donc ne traitez pas ``drag sur une autre piste'' comme disponible:
+placer du matériel sur une autre piste, copier/coller sur la piste cible et supprimer la
+original jusqu'à ce que la capacité officiellement atterrisse. Yeban ne déguise pas un
+une opération non exécutée comme un succès.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch03-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Track types / track header & \texttt{tracks-types-header} \\
+Create clips & \texttt{clips-create} \\
+Move, resize, cut/copy/paste & \texttt{clips-move-resize} \\
+Merge and multi-select editing & \texttt{clips-merge-multiselect} \\
+Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
+Cross-track drag and track change & \texttt{clips-cross-track} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Créer les trois types de pistes, mettre en place et couper des clips, des clips de feu à partir de la matrice de lancement, et savoir quelles opérations de pistes croisées ne sont pas encore disponibles.
+
+\paragraph{Exercice pratique} Créez une piste synthé MIDI et une piste audio; créez un clip MIDI à quatre barres, copiez-le en boucle à deux barres et divisez-le à la tête de lecture avec Cmd/Ctrl+T; appuyez sur Tab pour la vue Session et tirez une cellule; appuyez sur F6 pour revenir à Arrangement et vérifier que les clips sont toujours là.

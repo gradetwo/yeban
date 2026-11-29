@@ -1,0 +1,177 @@
+\chapter{Structure de gaz}
+\label{chap:gain-structure}
+
+\classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{Traduction: Assaisonner au bon goût: ajouter ce qui manque et égoutter ce qui est excessif. Note : gagner la mise en scène rend chaque étape suffisante sans la surcharger.}
+
+La structure du gain est de savoir à quel point le signal doit être grand à chaque étape. Ce n'est pas le cas.
+le même que le fader: gain fixe le niveau entrant dans l'étape suivante, tandis que le
+fader définit à quel point cette piste est forte par rapport aux autres. Le gain net vient en premier;
+le fader n'a de sens qu'après ça.
+
+\section{Niveau, gain, fader}
+
+\begin{itemize}
+\item \term{Level}: la taille d'un signal à un moment donné, généralement exprimée en
+DBFS ou dB.
+\item \term{Gain} : amplification ou atténuation appliquée par un dispositif. Je me lève
+gain rend le signal plus fort, et rend aussi le bruit et la distorsion plus fort.
+\item \term{Fader} : la commande du volume relatif sur une bande de canaux. Ça change
+la part de cette piste dans le bus, et non pas «fixe la distorsion».
+\end{itemize}
+
+Traiter le fader comme une clé de volume universelle est l'erreur de mélange la plus courante:
+quand une piste est trop silencieuse, poussez le fader à +6 dB et découvrez que l'appareil
+chaîne était déjà clipsing; quand une piste est trop forte, tirer le fader à −30 dB
+et perdre toute la dynamique. L'ordre correct est de mettre la chaîne de l'appareil à un
+d'abord, utiliser le fader pour l'équilibre relatif.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (source) {Source / clip};
+  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
+  \node[box, right=of devices] (fader) {Fader\\relative volume};
+  \node[box, right=of fader] (bus) {Bus\\summing};
+  \node[box, right=of bus] (master) {Master\\monitor / export};
+
+  \draw[arrow] (source) -- (devices);
+  \draw[arrow] (devices) -- (fader);
+  \draw[arrow] (fader) -- (bus);
+  \draw[arrow] (bus) -- (master);
+\end{tikzpicture}}
+\end{center}
+
+``Device-chain gain'' dans le diagramme est le niveau de travail à l'intérieur des appareils,
+Pas le mélangeur. Yeban n'expose actuellement aucun bouton de gain d'entrée modifiable sur le
+bande de canal; le gain à l'intérieur de la chaîne de l'appareil provient de chaque effet propre
+les paramètres visés aux chapitres 3 et 4.
+
+\section{Lisants sur le canal de Yeban strip}
+
+Chaque bande de canal de la console de mixeur (X / F8) a les commandes suivantes et
+lectures. Les gammes et les valeurs par défaut proviennent de \texttt{TrackV3} et de la cartographie du fader
+code; l'interface affiche un affichage perdu à un décimal.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
+\hline
+Control/readout & Range and default & Behaviour \\
+\hline
+Track fader \texttt{volume\_db} & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9\% of travel; double-click resets to 0 dB \\
+Pan \texttt{pan} & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\
+Mute / solo & Boolean; default false & Audition tools; they do not delete content \\
+Track meter & Normalised 0.0–1.0 & Comes from the engine \texttt{MeterFrame}; above 0.8 turns to the warning colour \\
+Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
+Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\
+\hline
+\end{tabular}
+\caption{Yeban channel-strip controls and readings}
+\label{tab:channel-strip-readings}
+\end{table}
+
+\screenshot{mixer-channel-strip}{La console de mixage est optimisée et une bande de canal est entièrement visible : nom, IN/Ø, fader dB, pan et mètre.}
+
+La position de la fader et le dB ne sont pas une relation exponentielle; les cartes de voyage
+linéairement à −60,0 à +6,0 dB. Déplacement du fader légèrement vers le bas à partir de 0 dB change dB
+par très peu; seulement près du fond du voyage il atteint −60 dB. Lire la
+Nombre, pas seulement la hauteur du chapeau.
+
+Le compteur de piste est une valeur normalisée, et non un numéro dBFS. Utilisez-le pour voir si un
+le signal existe et si elle est en cours de fonctionnement; lire le pic précis et la sonorité dans le
+salle de contrôle. Au-dessus de 0,8 le compteur change de couleur d'avertissement, ce qui signifie ``près
+le haut'', pas ``déjà clipping'''. Si elle reste dans la zone d'avertissement, corrigez-la.
+avant exportation.
+
+\section{Trois principes de la structure du gain}
+
+\begin{enumerate}
+\item \term{Gain d'abord, fader second}: définissez un niveau de travail raisonnable dans l'appareil
+chaîne, puis équilibre avec le fader. Si la chaîne est déjà coupée, baissez la
+fader ne fait que réduire la forme d'onde clippée; il ne la répare pas.
+\item \term{Laissez la tête de chambre à chaque étape} : ne poussez pas tout à 0 dBFS.
+Laisser de l'espace pour la dynamique, le summing parallèle et le traitement des bus; pendant
+mélange, la salle de tête de pointe compte généralement plus que « l'air plus fort ».
+\item \term{amplifier uniquement lorsque nécessaire}: plus fort n'est pas automatiquement mieux. Quand
+la piste doit être plus forte, la première disposition de contrôle, le timbre et l'équilibre;
+gain aveugle stimule le bruit, la distorsion, et masquer ensemble.
+\end{enumerate}
+
+``0 dBFS'' est une échelle complète numérique, et non un volume standard. Le fader d'Yeban 0 dB est
+Un seul point de référence du projet; cela ne signifie pas que le signal est à 0 dBFS. Nombre effectif
+Le niveau est déterminé par la source, la chaîne du dispositif et le fader ensemble.
+
+\section{Check étape par étape}
+
+\begin{enumerate}
+\item Solo la piste actuelle et confirmer qu'il y a un signal; le compteur ne devrait pas être
+à zéro. S'il n'y a pas de signal, vérifiez le clip, l'état mute/solo et le périphérique
+ne pas atteindre le fader.
+\item Vérifiez si le compteur de piste reste supérieur à 0,8. Si c'est le cas, retournez à la
+d'abord, il faut d'abord inspecter les paramètres de gain et d'effet, puis
+un fader à une position sensée.
+\item Balance avec les faders : commencer par le chant principal, les tambours et le squelette basse,
+Puis placez d'autres traces autour d'eux. Ne poussez pas chaque piste de la première à la première
+dernier.
+\item Vérifiez le bus principal et la salle de contrôle : si le compteur principal est épinglé
+près du sommet, si l'UGS à court terme/intégré est dans la même gamme que l'UGS
+référence, et si le pic dBTP a une tête de lit.
+\item Avant d'exporter, vérifiez mute/solo, la piste de référence et les dispositifs contournés
+Encore une fois. L'un d'eux peut faire que l'exportation diffère de ce qui est
+Vous avez entendu dans le projet.
+\end{enumerate}
+
+\section{ Erreurs communes}
+
+\begin{itemize}
+\item \term{Utiliser le fader pour fixer le clipping} : le fader ne peut que changer la taille
+d'un signal déjà enclenché; il ne peut pas restaurer la forme d'onde.
+\item \term{Faire monter chaque fader} : si chaque piste passe +6 dB, le bus principal
+seulement les clips plus tôt; l'équilibre relatif ne nécessite pas de boost global.
+\item \term{Confuser le volume de surveillance avec le volume de mélange}: DIM/MONO/SIDE change
+seulement comment vous surveillez. Le maître fader est l'état du projet; ne les conflates pas.
+\item \term{Treating IN:0.0dB comme bouton de gain d'entrée}: il est actuellement seulement un
+lecture statique dans le mixeur maximal, sans aucune action modifiable. Pour changer
+gain de périphérique, éditer les paramètres d'effet pertinents dans la chaîne de périphérique.
+\end{itemize}
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez une piste avec une variation de niveau. Solo it et confirmer que le compteur n'est pas à zéro; puis vérifier ```device-chain gain $\to$ fader $\to$ bus''' dans l'ordre.
+\item Tirez le fader de 0 dB à $-12$ dB, puis rétablissez la même intensité dans la chaîne de l'appareil; comparez les transitoires et le plancher de bruit.
+\item Notez une section où le compteur entre dans la zone d'avertissement de 0,8; vérifiez d'abord la chaîne du dispositif, puis utilisez le fader pour obtenir un équilibre relatif. Ne pas fixer le clipping avec le fader.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage topique d'aide pour ce chapitre}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Level, gain, fader & \texttt{gain-level-fader} \\
+Readings on Yeban's channel strip & \texttt{gain-channel-strip} \\
+Three principles of gain structure & \texttt{gain-structure-principles} \\
+Stage-by-stage check & \texttt{gain-check-workflow} \\
+Common mistakes & \texttt{gain-common-mistakes} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 2}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound : comparer les pratiques de gain, de niveau et de contrôle-étalonnage, et remplir ce que signifie « suffisant à chaque étape ».
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Apprendre: études de niveau et diagrammes de gamme dynamique, et voir pourquoi la tête de chambre se trouve entre surcharge et bruit plancher.
+\end{itemize}

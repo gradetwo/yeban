@@ -1,0 +1,194 @@
+% Yeban User Guide — Chapter 1 sample (English)
+% T-DOC-001 first package. Section-by-section counterpart of the Chinese sample.
+% Sources: README.md, docs/manual/01-overview.md, 02-projects.md,
+% crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.
+
+\chapter{Commencer}
+\label{ch:quickstart}
+
+\classquote{不积跬步，无以至千里。}{Xunzi, “Encouraging Learning” (《荀子·劝学》)}{Sans accumuler de petits pas, on ne peut pas atteindre un millier de li.Le présent chapitre vous emmène de l'installation à votre première exportation, un pas à la fois: faire du son d'abord, affiner plus tard.}
+
+
+
+
+
+Yeban est un poste de travail audio numérique open-source: un Rust pur, faible latence en temps réel
+moteur audio avec une interface graphique Slint native et une surface d'outil MCP complète. Un humain au
+bureau et un agent d'IA peut travailler sur le même projet côte à côte. Ce chapitre reprend
+vous de l'installation à votre première exportation, en utilisant seulement des fonctionnalités qui existent réellement.
+
+\section{Installation et premier lancement}
+
+\subsection{Choisissez une méthode d'installation}
+
+La route la plus facile est les installateurs nocturnes dans la table de téléchargement de \texttt{README.md}
+(ils suivent \texttt{main} et sont non signés): un MSI pour Windows x86\_64, images DMG pour
+MacOS (Apple Silicon et Intel), et les paquets DEB pour Linux (x86\_64 et bras64).
+Portable \texttt{.tar.gz} archives et \texttt{SHA256SUMS} sont sur la page de sortie nocturne.
+
+\paragraph{Bâtiment à partir de la source} demande Rust 1.99.0 (appuyé par
+\texttt{rust-toolchain.toml}; \texttt{rustup} l'installe automatiquement), un C++
+compilateur et \texttt{libclang} (\texttt{yeban-dsp} génère des liaisons avec le linden).
+Sur Ubuntu/Debian:
+
+\begin{verbatim}
+sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app
+\end{verbatim}
+
+Exécutez-le avec \texttt{cargo run --release -p yeban-app}; ajouter \texttt{-- --headless} sur une
+machine sans affichage. Sur une machine étanche à la mémoire, construire avec
+\texttt{cargo build --profile release-small -p yeban-app}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Installer / build};
+  \node[box, right=of a] (b) {First launch};
+  \node[box, right=of b] (c) {Onboarding tour};
+  \node[box, right=of c] (d) {Track + clip};
+  \node[box, right=of d] (e) {Audition};
+  \node[box, right=of e] (f) {Export WAV};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\caption{Le parcours pratique : installer $\to$ lancement $\to$ tournée $\to$ arranger $\to$ audition $\to$ exportations}
+\label{fig:ch01-flow}
+\end{figure}
+
+\subsection{Premier lancement et visite à bord}
+
+Lors du premier lancement, l'application ouvre automatiquement le tour d'embarquement (seulement quand persistait
+l'État dit qu'il devrait: il ne rouvrira pas une fois licencié avec "ne plus montrer" ou
+terminée). La visite traverse la page d'accueil, le bar de transport, la zone d'arrangement,
+piano roll et console de mixage, se terminant par l'inspecteur et la bibliothèque sonore. Chaque étape
+navigue l'interface vers la zone qu'elle décrit. Pour le revoir, utilisez Aide $\to$
+Visite à bord.
+
+\screenshot{ch01-onboarding-tour}{La carte d'embarquement au premier lancement s'est arrêtée à l'étape "bar de transport"}
+
+\section{Aperçu de l'interface}
+
+\subsection{Barre de menu et barre de transport}
+
+La barre de menus comprend huit groupes : Fichier, Édition, Voie, Transport, Mix, Vue, Diagnostics
+Au secours. La barre de transport en haut a jeu/pause (espace), arrêt, retour à
+\texttt{001.01.000}, mouvement de cycle (C), métronome et compte-in, plus le tempo (BPM)
+afficher et tapoter l'entrée. Sur sa droite se trouve le commutateur d'espace de travail:
+Arrangement linéaire et console de mélange, cartographié aux touches 1--4.
+
+\screenshot{ch01-main-window}{La fenêtre principale avec le projet de démonstration intégré s'ouvre, étiquetant la barre de menu, la barre de transport, la zone d'arrangement, l'inspecteur et la console inférieure}
+
+\subsection{Centre : la zone d'arrangement}
+
+Chaque piste est une ligne : la partie gauche est l'en-tête de piste (nom, mute/solo, volume), et
+Les clips sont assis sur la ligne de temps à sa droite. Les clips peuvent être traînés, redimensionnés par leurs bords,
+copié (Cmd/Ctrl+C/Cmd/Ctrl+V), coupé (Cmd/Ctrl+X) et supprimé. Au-dessus se trouve la règle de barre
+et les marqueurs de section; ci-dessous vous pouvez agrandir la piste d'accord et les voies d'automatisation. Appuyez sur
+Onglet pour ouvrir la matrice de lancement Clip (Session View) et les clips de feu de sa grille.
+
+\subsection{Gauche : inspecteur et bibliothèque sonore}
+
+Le panneau supérieur gauche est l'inspecteur du canal, montrant le canal de la piste sélectionnée
+paramètres de la bande et de l'appareil; je la bascule. Le panneau inférieur gauche est la bibliothèque sonore,
+où vous naviguez sur les presets et les bibliothèques SFZ. Le premier bouton de l'outil de track-header
+ligne est le menu Track, recueillant toutes les opérations pour cette piste.
+
+\subsection{Console inférieure et bords}
+
+Trois onglets en bas: rouleau de piano (P / F7), console de mixage (X / F8) et rack de périphérique (F9);
+F3 maximise/restaure la console. Sur la droite vous pouvez ouvrir la salle de contrôle (F4),
+montrant des lectures de monitoring et de bruit. La barre d'état en bas montre
+info de sélection, reconnaissance d'accords en direct, conseils de raccourci et statut de périphérique audio; ci-dessous
+c'est le panneau d'affichage. Le survol d'un contrôle montre une pointe d'outil; T les écrase.
+
+\begin{table}[htbp]
+\centering
+\caption{Keys used in this chapter (canonical labels; Cmd+ on macOS, Ctrl+ elsewhere)}
+\label{tab:ch01-keys}
+\begin{tabular}{ll}
+\hline
+Key & Action \\
+\hline
+Space & Play / pause \\
+Shift+Space & Resume from cursor \\
+C & Cycle playback toggle \\
+Enter & Return to start \\
+Tab / F5 & View switch / Session view \\
+F6 & Arrangement view \\
+P / F7 & Piano roll \\
+X / F8 & Mixer console \\
+F9 & Device rack \\
+I & Toggle left inspector \\
+Cmd/Ctrl+S & Save project \\
+Cmd/Ctrl+Shift+S & Save as \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & Undo / redo \\
+Cmd/Ctrl+T & Split selected clip at playhead \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Votre premier projet}
+
+\subsection{Commencez vide, ou visitez la démo d'abord}
+
+Un projet utilise \texttt{.yeban} extension et est le seul format de projet: un
+conteneur contient des pistes, clips, notes, chaînes d'appareils et les actifs qu'ils utilisent.
+
+Fichier $\to$ Nouveau projet vide vous donne un projet avec seulement le bus maître. Si vous
+lancement sans spécifier un projet, l'application ouvre un projet de démo (batterie, basse, pad,
+plomb, cordes, percussions) pour que vous puissiez regarder autour d'abord; ce n'est pas votre fichier de travail, donc
+il ne peut rien perdre de vous.
+
+\subsection{Créer une piste, placer un clip, jouer}
+
+Dans un projet vide, créez une piste audio dans le menu Track; choisissez un préréglage ou SFZ
+instrument dans la bibliothèque sonore et placer un clip audio sur la timeline. Appuyez sur Espace pour
+jeu — le transport montre position et tempo. Pour boucler un passage, appuyez sur C et sélectionnez un
+portée. Si un clip atterrit au mauvais endroit, faites-le glisser ou faites glisser son bord pour redimensionner; pour diviser
+à la tête de jeu, sélectionnez-la et appuyez sur Cmd/Ctrl+T.
+
+\screenshot{ch01-first-clip}{Un clip placé sur la piste 1 d'un projet vide, avec la tête de lecture au milieu du clip}
+
+\subsection{Enregistrer et exporter}
+
+Fichier $\to$ Enregistrer le projet (Cmd/Ctrl+S) réécrit dans le fichier original;
+Fichier $\to$ Enregistrer sous (Cmd/Ctrl+Shift+S) change le nom ou l'emplacement. Sauver est atomique,
+donc une coupure de puissance mi-écriture ne peut pas laisser un fichier demi-écrit.
+
+L'export WAV Full-mix vit dans le menu Fichier. L'exportation de stem rend chaque piste source-noeud
+dans un WAV flottant 32 bits dans un répertoire de sortie fixe, et produit un
+\texttt{stems-manifest.json} un reçu d'exportation unique. Le bus maître
+ne produit aucun fichier, mais est nommé dans la liste d'abandon — ce n'est pas une piste abandonnée.
+
+\screenshot{ch01-export-dialog}{La boîte de dialogue d'exportation et le message de réception/de destination résultant}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch01-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Installation and first launch & \texttt{getting-started-install} \\
+Onboarding tour & \texttt{getting-started-onboarding} \\
+Menu bar and transport bar & \texttt{interface-transport} \\
+Arrangement area & \texttt{interface-arrangement} \\
+Inspector and sound library & \texttt{interface-inspector-library} \\
+Bottom console and edges & \texttt{interface-console} \\
+New project / demo project & \texttt{project-new-demo} \\
+Track, clip and playback & \texttt{project-first-arrange} \\
+Save and export & \texttt{project-save-export} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Compléter tout le flux — installer, lancer, créer une piste, placer un clip, lire et exporter — et nommer les cinq zones d'interface principales.
+
+\paragraph{Exercice pratique} Créez un projet vide, placez un clip audio de démonstration sur la piste 1 ; appuyez sur Espace pour lire et C pour boucler deux barres ; enregistrez avec Cmd/Ctrl+S ; exportez un WAV plein mélange et un ensemble de tiges ; enfin rouvrez via File $\to$ Ouvrez / Restaurer et vérifiez que le clip est toujours là.

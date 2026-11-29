@@ -1,0 +1,211 @@
+\chapter{Électronique et pop: construire la texture avec les calques, pas les palettes}
+\label{ch:electronic}
+
+\classquote{大音希声，大象无形。}{Laozi, "Dao De Jing", ch. 41}{Le plus grand son semble faible; l'image la plus grande n'a pas de forme fixe. Dans l'arrangement électronique, savoir ce qu'il faut laisser de côté est le vrai métier. Le son « expensatif » de l'arrangement électronique provient rarement de l'achat de plus de patchs. Il vient de chaque couche faisant un seul travail: sous pour le poids, corps pour l'identité, air pour le détail, rythme pour le lecteur.}
+
+\section{Un timbre électronique est une pile, pas un instrument}
+\label{sec:electronic-layers}
+
+Dans la production pop et électronique, un « son de synthèse » est souvent plusieurs couches. Il est plus facile de les écrire séparément que de les encombrer en un seul patch :
+
+\begin{itemize}
+\item \textbf{Sub couche}: gère l'extrémité basse et le poids, généralement dans la bande la plus basse; il n'a pas besoin d'une mélodie complexe, seulement la stabilité, le pas et pas de bulle.
+\item \textbf{Couche de corps} : porte l'identité du timbre, comme le grand tampon dans le choeur ou le plomb/pluck; il décide de la couleur dont l'auditeur se souvient.
+\item \textbf{Couche d'air} : gère les détails et les reflets haute fréquence, tels que les petites pinces hautes, la texture sonore ou les éclats aux extrémités des phrases; il ne doit pas se faire en continu.
+\item \textbf{Rhythm layer}: gère les transitoires et le lecteur, tels que les fûts électroniques, les courts poignards ou les trous qui impliquent une chaîne latérale; il décide si la section se déplace.
+\end{itemize}
+
+Ces quatre sont des fonctions, pas quatre pistes fixes. Un patch peut couvrir deux couches, mais ne laissez pas cinq patchs répéter le même calque ; cela devient ``loud'', pas ``épaisseur''.
+
+Paramètres de \section{Synth : régler seulement ce qui change le son}
+\label{sec:synth-params}
+
+Les panneaux de synthèse sont longs; au stade de l'organisation, tenir quatre paramètres en premier:
+
+\begin{enumerate}
+\item \textbf{Envelope}: L'attaque décide si la note commence par un snap ou un fade; Décayer/Supprimer décide de la durée de la queue. Costumes d'attaque courts, picks/stabs, pads de costumes d'attaque longs.
+\item \textbf{Filter}: La coupure décide de la luminosité, la résonance décide de la netteté du pic. Le corps et le sous-groupe ne devraient pas partager la même coupure ou ils se brouillent en une seule ligne.
+\item \textbf{Pitch/oscillateur}: sous et basse une octave vers le bas, pad au milieu, arracher une octave vers le haut; ne pas démarrer chaque couche dans la même octave.
+\item \textbf{Modulation}: La modulation LFO ou enveloppe peut donner un souffle de tampon et un léger mouvement de pincement; trop de modulation devient "wobble" et non "life".
+\end{enumerate}
+
+D'autres paramètres ne sont pas meilleurs. Un tampon avec attaque lente, coupe moyennement basse et longue libération tient déjà un refrain; tourner cinq boutons au maximum donne généralement un son sans point focal.
+
+\section{Rôles fréquentes : faible, corps, air chacun prennent un band}
+\label{sec:frequency-roles}
+
+\term{Fréquence-bande division}{frequency-band-division} est la clé pour garder l'arrangement électronique clair:
+
+\begin{longtable}{p{0.18\textwidth}p{0.26\textwidth}p{0.42\textwidth}}
+\toprule
+Layer & Band/register & Writing focus \\
+\midrule
+\endfirsthead
+\toprule
+Layer & Band/register & Writing focus \\
+\midrule
+\endhead
+Sub & Lowest band & Only one of sub and bass leads; the other yields or plays only strong beats \\
+Body & Midrange & Choose one of pad/lead/pluck as identity; do not fill the midrange with three at once \\
+Air & High band & Short phrases, phrase ends, decoration; continuous highs are harsh and mask vocal sibilance \\
+Rhythm & Transients across the spectrum & Drums and stabs provide the ``point''; do not fill every sixteenth \\
+\bottomrule
+\end{longtable}
+
+Le bas de gamme échoue le plus souvent : sous, basse et coup de pied, tout veut le bas, et aucun n'est clair. La correction n'est pas plus de compression mais la division de disposition: kick possède le transitoire, basse possède la racine, sous ajoute du poids seulement dans les sections de note longue.
+
+\section{Timbre couche: donner à chaque couche sa propre forme temporelle}
+\label{sec:timbre-layering}
+
+\term{Timbre superposition}{timbre-layering} n'empile pas deux presets; il donne à chaque couche une forme de temps indépendante:
+
+\begin{itemize}
+\item \textbf{Attaque courte + courte sortie}: pinces, poignards, tambours électroniques; ils fournissent le «point».
+\item \textbf{Attaque longue + libération longue}: coussinets et lits; ils fournissent le «plan».
+\item \textbf{Attaque moyenne + sortie longue}: leads et basses; ils fournissent la « ligne ».
+\item \textbf{Bruit/haute phrases courtes}: air; il fournit le «sheen».
+\end{itemize}
+
+Lorsque point, avion, ligne et écarlate ont chacun un représentant dans une section, l'oreille ne se fatigue pas. Si chaque couche du choeur est une longue note, ça sonne comme du coton; si chaque couche est un point court, ça sonne comme un feu de mitrailleuse.
+
+\section{Spécifications et boucles: matériaux, non Arrangement}
+\label{sec:sample-loop}
+
+Les échantillons et les boucles construisent la texture rapidement, mais ils ne peuvent pas vous structurer :
+
+\begin{itemize}
+\item \textbf{Samples}: importer l'audio dans le \term{asset pool}{asset pool} et le placer sur une piste audio; vérifier la longueur, le taux d'échantillonnage et l'alignement du tempo d'abord, pas s'étirer comme une sauvegarde.
+\item \textbf{Loops} : utilisez des clips copiés (Ctrl+C / Ctrl+V) pour construire des sections répétées ; copier et éditer un détail est plus facile à contrôler qu'un clip long en boucle dure.
+\item \textbf{Remises de matériaux}: si une boucle d'échantillon contient déjà des tambours/bass, ne pas empiler une autre couche MIDI avec la même fonction; bas de gamme et transitoires se combattront.
+\item \textbf{Copyright et source}: n'utilisez que du matériel que vous avez le droit d'utiliser; conservez la source dans le projet et la réception, et ne traitez pas « téléchargé depuis Internet » comme étant automatiquement utilisable.
+\end{itemize}
+
+Le plus grand piège de boucle est « une boucle du début à la fin ». Traiter la boucle comme un squelette rythmique et ajouter une ou deux couches MIDI pour la variation : changer la pince dans le choeur, déposer les tambours dans le pont, laisser le tampon dans l'outro.
+
+\section{Couches électroniques dans une chanson pop : sauvegardez le verset, donnez le chorus}
+\label{sec:pop-layers}
+
+La courbe d'énergie la plus courante dans l'arrangement électronique pop est:
+
+\begin{enumerate}
+\item \textbf{Verse}: batterie + basse + un patch corporel (pad ou pince) + voix; la couche d'air touche seulement les extrémités de phrase.
+\item \textbf{Pre-chorus}: ajouter un tampon de montée ou ouvrir le filtre pour créer ``il vient''; n'ouvrez pas toutes les couches de chorus tôt.
+\item \textbf{Chorus} : les quatre couches s'ouvrent, mais chacune a encore un emploi ; le plomb et la voix occupent différents registres.
+\item \textbf{Bridge}: enlever les fûts ou les bas de gamme, laisser le tampon/échantillon, laisser reposer l'oreille; puis ajouter les couches de choeur en arrière une par une.
+\end{enumerate}
+
+\textbf{Le choeur n'est pas ``ouvrir chaque piste''; il est ``faire chaque couche plus claire''.} Si le choeur ne fait que s'exprimer et s'occuper plus fort, il est bruyant; si chaque couche est à sa place, le même nombre de pistes est plein.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {bars};
+    \foreach \x in {1,...,8} {\draw[gray!30] (\x,0.1) -- (\x,3.8); \node[font=\scriptsize] at (\x,0.05) {\x};}
+    \fill[yebanblue!12] (0.2,0.2) rectangle (4.2,3.6);
+    \fill[yebanblue!18] (4.2,0.2) rectangle (8.2,3.6);
+    \node[font=\scriptsize] at (2.2,3.4) {verse};
+    \node[font=\scriptsize] at (6.2,3.4) {chorus};
+    \fill[gray!45] (0.2,2.95) rectangle (8.2,3.25);
+    \fill[yebanblue!55] (0.2,2.15) rectangle (4.2,2.55);
+    \fill[yebanblue!75] (4.2,2.15) rectangle (8.2,2.55);
+    \fill[orange!45] (0.2,1.35) rectangle (4.2,1.75);
+    \fill[orange!70] (4.2,1.35) rectangle (8.2,1.75);
+    \fill[green!35] (0.2,0.55) rectangle (4.2,0.95);
+    \fill[green!55] (4.2,0.55) rectangle (8.2,0.95);
+    \node[font=\scriptsize, anchor=west] at (8.4,3.1) {drums};
+    \node[font=\scriptsize, anchor=west] at (8.4,2.35) {body/pad};
+    \node[font=\scriptsize, anchor=west] at (8.4,1.55) {bass/sub};
+    \node[font=\scriptsize, anchor=west] at (8.4,0.75) {air/pluck};
+  \end{tikzpicture}
+\caption{Une énergie de quatre couches du vers au choeur : le choeur n'est pas une piste supplémentaire mais une version plus complète de chaque couche ; l'air persiste seulement dans le choeur.}
+\label{fig:electronic-layers}
+\end{figure}
+
+\section{Réalisant en Yeban}
+\label{sec:electronic-yeban}
+
+\begin{enumerate}
+\item \textbf{Créer les pistes de synthé MIDI}: utilisez la piste $\rightarrow$ + Nouvelle piste de synthé MIDI (Ctrl+N), et nommez-les sous, corps, air et rythme; une piste porte un calque.
+\item \textbf{Tune patchs dans le rack de l'appareil} : régler les paramètres de synth dans le rack de l'appareil inférieur ou l'inspecteur de gauche ; fixer l'attaque/la libération et la coupure avant de toucher d'autres boutons.
+\item \textbf{Utilisez la voie d'automatisation pour les modifications de section} : étendez la voie d'automatisation (A) dans la zone d'arrangement et écrivez le seuil de filtre, le volume et d'autres paramètres au fil du temps ; ouvrez le choeur et retirez le vers sans faire de faneur.
+\item \textbf{Exemples et boucles d'importation }: utilisez le fichier $\rightarrow$ Importer le fichier audio... pour apporter du matériel dans le bassin d'actifs, puis le placer sur une piste audio; garder les pistes d'échantillonnage et de MIDI séparées pour l'audition Solo/Mute.
+\item \textbf{Loops de construction à partir de clips copiés} : sélectionnez un clip, Ctrl+C / Ctrl+V, puis faites-le glisser vers la section suivante ; changez un détail après la copie, ne dupliquez pas l'ensemble de la section de manière identique.
+\item \textbf{Utilisez la voie de vitesse pour les transitoires} : donnez la première note d'une pleine vitesse de pince/tab et maintenez le tampon égal ; n'utilisez pas une courbe de vitesse pour chaque couche.
+\item \textbf{accept avec Solo/Mute}: solo la couche basse et confirmer sous/bass/kick ne se battent pas; solo le corps et confirmer ne couvre pas la voix; puis démutez tout et confirmer la couche d'air apparaît seulement aux extrémités de phrase.
+\end{enumerate}
+
+\screenshot{arrangement-electronic-layers}{Quatre pistes MIDI (sous-ensemble, corps, air, rythme) et une piste d'échantillonnage sur un écran, avec rouleau de piano et voie d'automatisation montrant les entrées de couche de chorus}
+
+\section{ Erreurs et corrections communes}
+\label{sec:electronic-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+Every synth fills the midrange & Divide sub/body/air; keep one identity in the body layer. \\
+Sub, bass and kick fight for the bottom & Kick owns the transient, bass the root, sub only adds weight in long notes. \\
+Every layer has long attack/release & Add short-attack plucks/stabs for the ``point''; plane and point must coexist. \\
+The chorus simply opens every track & Make each layer fuller and clearer, not more numerous; air persists only in the chorus. \\
+A sample loop makes the structure & Treat the loop as a skeleton and add MIDI variation; do not use one loop for the whole song. \\
+Every layer shares cutoff/envelope & Give body and sub different cutoffs; give pad and pluck different envelopes. \\
+Dense plucks/stabs cover the vocal & Keep only key beats and phrase ends; do not place a point on every sixteenth. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:electronic-exercise}
+
+\begin{exercise}
+Construisez un choeur pop électronique à huit barres :
+\begin{enumerate}
+\item Créez quatre pistes : sous, body pad, air pluck, tambours électroniques ; une couche par piste.
+\item Ecrivez la racine dans la sous-couche et un squelette à quatre battements dans les tambours; confirmez que le coup et la basse ne se battent pas pour le fond sur le même rythme.
+\item Donnez au tampon du corps une longue attaque/libération et gardez-le dans la fourchette médiane; écrivez l'air puck seulement à la fin de phrase, jamais en continu.
+\item Utilisez la voie d'automatisation pour ouvrir la coupure du pad dans la barre 5; formez la vitesse de la pince comme « premier battement fort, plus faible après ».
+\end{enumerate}
+Enfin solo le chant : les couches électroniques couvrent-elles le lyrique ? Si le retrait de la couche d'air le rend plus clair, il a déjà fait son travail.
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:electronic-takeaways}
+
+\begin{itemize}
+\item Un timbre électronique est quatre fonctions : sous-, corps, air et rythme, pas quatre presets.
+\item Au stade d'organisation, régler uniquement l'enveloppe, le filtre, le pas et la modulation; les paramètres servent de musique, pas un concours de paramètres.
+\item Sous, corps et air prennent chacun une bande; divisez sous/bass/kick avant de discuter de compression.
+\item La superposition de Timbre nécessite des points, des plans, des lignes et des reflets; pas toutes les longues notes ou tous les points courts.
+\item Les échantillons et les boucles sont matériels; la structure est toujours à vous d'écrire, et une boucle a besoin de variation au-dessus.
+\item Dans Yeban, utilisez des pistes de synthés, le rack de périphériques, l'automatisation, le pool d'actifs, des clips copiés et Solo/Mute.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:08-electronic-further-reading}
+\begin{itemize}
+\item Musique électronique: Enquêter sur les principales branches et méthodes de production.
+\item \href{https://en.wikipedia.org/wiki/Timbre}{Timbre} : Comprendre les tâches timbrelles du sous-organisme, du corps, de l'air et du rythme.
+\item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{18 tricks qui font que chaque son est en vie}: Un producteur décompose une piste de mix électronique par piste.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+An electronic timbre is a stack & \texttt{arrangement-electronic-layers} \\
+Synth parameters & \texttt{arrangement-synth-params} \\
+Frequency roles & \texttt{arrangement-frequency-roles} \\
+Timbre layering & \texttt{arrangement-timbre-layering} \\
+Samples and loops & \texttt{arrangement-sample-loop} \\
+Electronic layers in a pop song & \texttt{arrangement-pop-layers} \\
+Realising it in Yeban & \texttt{arrangement-electronic-yeban} \\
+Common mistakes and fixes & \texttt{arrangement-electronic-mistakes} \\
+Exercise & \texttt{arrangement-electronic-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

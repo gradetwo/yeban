@@ -1,0 +1,235 @@
+\clearpage
+\chapter{Cords}
+
+\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
+Poetry states the intent; song prolongs the words; the voice follows the song; the pitch-pipes harmonize the voice. When the eight instruments are in accord and none oversteps its order, gods and humans are at peace.}{The Book of Documents · Canon of Shun}{La poésie, la chanson, la voix et le pas se déplient l'un de l'autre, et le but est que les huit instruments soient en accord sans qu'un autre ne s'en empare. Un accord est le même problème en miniature : plusieurs notes différentes sonnent à la fois sans s'enterrer ou se battre.}
+
+\label{sec:chords}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Entendez ou voyez trois notes et dites si elles forment une triade, nommant la racine, troisième et cinquième.
+\item Principales, mineures, triades diminuées et augmentées, plus les sept accords communs, et écrire leurs formules et symboles semi-tonnes.
+\item Utilisez des inversions et des symboles slash pour changer la basse et rendre la voix menant plus lisse.
+\item Accorder les accords dans le rouleau de piano d'Yeban, entendre où se trouve la racine, et comprendre ce que la voie de l'accord peut et ne peut pas faire.
+\end{itemize}
+
+\section{Choeurs: trois notes ou plus en tant qu'unité fonctionnelle}
+
+Un accord n'est pas ``aucune note sonnant ensemble''' C'est un ensemble de notes construites à partir d'une racine à intervalles fixes. La triade la plus courante est la racine, la troisième et la cinquième. Le troisième décide majeur ou mineur, le cinquième décide parfait, diminué, ou augmenté, et la racine décide de la fonction de l'accord dans la clé.
+
+Pour épeler un accord, fixez la racine d'abord et comptez les demi-tonnes vers le haut. À partir de C:
+
+\[
+\mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
+\]
+
+Le C--E est un tiers majeur (quatre demi-tonnes), et le E--G est un tiers mineur (trois demi-tonnes), de sorte que le C--E--G est une triade majeure. Baisser le troisième par un semitone et C--E\flatsym--G devient une triade mineure; changer les troisième et cinquième ensemble et la qualité change avec eux.
+
+\section{Les quatre triades}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+\toprule
+Type & Semitones from root & On C & Sound \\
+\midrule
+Major triad & 0, 4, 7 & C E G & bright, stable \\
+Minor triad & 0, 3, 7 & C E\flatsym{} G & soft, inward \\
+Diminished triad & 0, 3, 6 & C E\flatsym{} G\flatsym & tense, unstable \\
+Augmented triad & 0, 4, 8 & C E G\sharpsym & floating, symmetric \\
+\bottomrule
+\end{tabular}
+
+Tableau 5-1. Les quatre triades. Dans la formule, 0 est la racine; les autres nombres sont les troisième et cinquième mesurés en demi-tonnes au-dessus.
+\end{center}
+
+La triade diminuée diminue à la fois le troisième et le cinquième; la triade augmentée élève le cinquième. Il n'y a pas non plus de base consonne stable, de sorte qu'ils servent habituellement de couleur ou de transition. Les triades majeures et mineures sont le squelette de la plupart des musiques pop, rock, jazz et harmonie cinématographique.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=2.8cm,y=0.55cm,font=\scriptsize]
+  \foreach \y in {0,3,4,7} {\draw[gray!45] (0,\y) -- (3.2,\y);}
+  \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
+    \node[left,font=\tiny] at (-0.08,\y) {\lab};
+  }
+  \foreach \x/\lab in {1.0/major triad,2.5/minor triad} {
+    \draw[gray] (\x,-0.3) -- (\x,7.4);
+    \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
+  }
+  \foreach \y in {0,4,7} {\fill (1.0,\y) circle (2.2pt);}
+  \foreach \y in {0,3,7} {\fill (2.5,\y) circle (2.2pt);}
+\end{tikzpicture}
+
+\small Figure 5-1. C major and C minor triads. Rows are semitone distances above the root; filled dots are chord tones. The major triad uses +0/+4/+7, the minor triad +0/+3/+7.
+\end{minipage}
+\end{center}
+
+\section{Sept accords : ajouter un autre troisième }
+
+Un septième accord ajoute un septième au-dessus de la triade. Ce n'est pas "une triade plus aucune note" : la relation entre la septième et la racine détermine la qualité de l'accord. Les cinq types communs:
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
+\toprule
+Type & Semitones & On C & Symbol \\
+\midrule
+Dominant seventh & 0, 4, 7, 10 & C E G B\flatsym & C7 \\
+Major seventh & 0, 4, 7, 11 & C E G B & Cmaj7 \\
+Minor seventh & 0, 3, 7, 10 & C E\flatsym{} G B\flatsym & Cm7 \\
+Half-diminished seventh & 0, 3, 6, 10 & C E\flatsym{} G\flatsym{} B\flatsym & Cm7\flatsym5 \\
+Diminished seventh & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{} (enharmonic A) & Cdim7 \\
+\bottomrule
+\end{tabular}
+
+Tableau 5-2. Cinq accords de septièmes accords. Le septième est un demi-ton inférieur au septième majeur, c'est-à-dire la différence directe entre C7 et Cmaj7.
+\end{center}
+
+La septième (0, 4, 7, 10) est l'unité de tension et de libération la plus commune de l'harmonie fonctionnelle : son troisième tend vers le tonique et son septième tend vers le troisième de l'accord tonique, donc V7 à moi semble naturel. Le septième majeur élève le septième à 11 et sonne plus clair et plus suspendu; le septième mineur baisse le troisième et est commun dans les touches mineures et le jazz; les accords à moitié diminués et diminués septièmes sont moins stables.
+
+\section{Inversions et la basse}
+
+Changer le ton de l'accord est la note la plus basse est une inversion. Pour C majeur:
+
+\begin{itemize}
+\item Position de base: C--E--G, basse C, symbole \texttt{C}.
+\item Première inversion : E--G--C, basse E, symbole \texttt{C/E}.
+\item Deuxième inversion: G--C--E, basse G, symbole \texttt{C/G}.
+\end{itemize}
+
+L'inversion ne change pas le jeu de pas, seulement la basse et la voix. Sa valeur pratique est un mouvement de basse plus lisse: se déplaçant de C à F, une position racine F--A--C saute la basse de C à F; la première inversion de F A--C--F déplace la basse de C à A, une étape plus petite. Lors de l'organisation, décidez si la basse doit se déplacer par étape avant de choisir la position de racine ou une inversion.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1.25cm,y=0.38cm,font=\scriptsize]
+  \foreach \x in {0,4,8} {\draw[gray] (\x,-0.5) -- (\x,16.5);}
+  \foreach \y/\n in {0/C4,4/E4,7/G4} {
+    \draw[thick] (0,\y) -- (0.75,\y);
+    \node[left=2pt] at (0,\y) {\n};
+  }
+  \foreach \y/\n in {4/E4,7/G4,12/C5} {
+    \draw[thick] (4,\y) -- (4.75,\y);
+    \node[left=2pt] at (4,\y) {\n};
+  }
+  \foreach \y/\n in {7/G4,12/C5,16/E5} {
+    \draw[thick] (8,\y) -- (8.75,\y);
+    \node[left=2pt] at (8,\y) {\n};
+  }
+  \node[below=4pt,font=\tiny] at (0,-0.5) {bass C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {bass E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {bass G};
+  \node[above=6pt,font=\tiny] at (0,16.5) {C};
+  \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
+  \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
+\end{tikzpicture}
+
+\small Figure 5-2. C major in root position, first inversion, and second inversion. All three contain C, E, G; the lowest note moves from C to E to G, and the slash symbol records the bass.
+\end{minipage}
+\end{center}
+
+\section{Symboles de la horde: des lettres aux chiffres romains}
+
+La notation Lead-sheet et jazz utilise une lettre racine plus un suffixe de qualité. Formes communes:
+
+\begin{itemize}
+\item Triade majeure \texttt{C}; triade mineure \texttt{Cm}; \texttt{Cdim} diminué; \texttt{Caug} augmenté.
+\item \texttt{C7} septième dominant; \texttt{Cmaj7} septième majeur; \texttt{Cm7} septième mineur; \texttt{Cm7\flatsym5} demi-diminué; \texttt{Cdim7} septième diminué.
+\item La lettre après une barre oblique est la basse, comme dans \texttt{C/E} ou \texttt{C/G}; elle change l'inversion, et non la qualité de l'accord.
+\item Les extensions 9, 11 et 13 suivent la qualité, comme dans \texttt{Cm9} ou \texttt{Fm11}; elles empilent des notes au-dessus du septième, et leur effet dépend de la voix et du contexte.
+\end{itemize}
+
+L'analyse fonctionnelle utilise des chiffres romains: en majeur, I, ii, iii, IV, V, vi, vii°; en mineur, i, ii°, III, iv, v/V, VI, vii°. En C majeur: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Les chiffres romains montrent en un coup d'œil si un accord est tonique, dominant, ou subdominant, ce qui est plus utile que de mémoriser les noms d'accords seuls.
+
+\section{Progressures communes et tête vocale}
+
+Trois progressions qui méritent d'être pratiquées en premier :
+
+\begin{itemize}
+\item \textbf{I–V–vi–IV} (C–G–Am–F): une des boucles les plus courantes de la pop; tonique, dominante, submédiante, subdominante, passant de stable à lumineuse et de retour à douce.
+\item \textbf{ii–V–I} (Dm–G–C): l'épine dorsale du jazz et de l'harmonie fonctionnelle; ii prépare, V crée la tension, je résolve. En mineur, il apparaît souvent comme ii°–V–i ou ii–V–i.
+\item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): une progression épique/pop mineure; la démo de la chaîne d'accord d'Yeban est exactement cette famille (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
+\end{itemize}
+
+Deux règles régissent la connexion : garder des tons communs lorsque possible, et déplacer le reste par la plus petite distance pratique. C'est la voix qui mène. Pour C à Am, les E et G de C peuvent rester sur E et G de Am pendant que C passe à A. Pour C à F, gardez le C commun, déplacez E à F et G à A, et déplacez la basse C à F; ne faites pas sauter chaque voix à la fois.
+
+Le registre faible a besoin de soins: racine et cinquième bas peuvent ancrer l'harmonie, mais ne mettent pas le troisième très bas aussi bien, ou la basse tourne boueux. Les troisièmes, septièmes et extensions s'assoient mieux dans le registre du milieu et du haut. Il n'y a pas de limite de fréquence unique; jugez si le contrôle semble clair et si le bas de gamme ne se bat pas.
+
+\section{Comment faire en Yeban}
+
+\begin{enumerate}
+\item Dans la zone de configuration, utilisez l'élément de menu Afficher / Cacher la piste de la piste (ou l'accord s'élargit/s'effondrer au-dessus des en-têtes de piste). Une ligne d'accords global apparaît.
+\item La voie est une démonstration fixe de cinq blocs : \texttt{Cm9} (i9), \texttt{AbMaj7} (VI7), \texttt{Fm11} (iv11), \texttt{G7\sharpsym9} (V7\sharpsym9) et \texttt{Cm11} (i11). Le clic sur un bloc envoie NoteOn/Off au moteur pour une audition; il ne joue pas l'ensemble du projet.
+\item Pour écrire votre propre accord, ouvrez le rouleau de piano (\texttt{P}/\texttt{F7}) et placez root, troisième et cinquième sur le même rythme aux lignes correspondant à leurs distances semi-tonales. Pour le majeur C: ligne C4, ligne E4, ligne G4 (+7); pour le mineur C, remplacer E4 par E\flatsym4 (+3).
+\item Pour une première inversion, augmenter le C4 le plus bas par une octave avec \texttt{Shift+↑} à C5 ; les notes deviennent E4--G4--C5 et la basse passe de C à E. Pour une seconde inversion, augmenter encore E4 par une octave pour obtenir G4--C5--E5.
+\item Appuyez sur \texttt{Space}, d'abord écouter la basse, puis sur les troisième et cinquième. Pour comparer la position de la racine avec une inversion, copiez la barre, changez seulement la note la plus basse et maintenez les autres corrigés.
+\item Lorsqu'on écrit une progression, travailler barre par barre: barre 1 C, barre 2 G, barre 3 Am, barre 4 F. Commencez par la position de la racine, puis essayez F/A ou C/E et entendez si la ligne de basse devient plus lisse.
+\end{enumerate}
+
+\screenshot{piano-roll-c-major-triad}{C triade majeure empilée dans le rouleau de piano}{C triade majeure empilée dans le rouleau de piano}
+
+\textbf{Note de portée:} Yeban n'a actuellement aucune reconnaissance d'accord, aucune modification de la chaîne d'accord et aucune action « épeller un accord par nom ». Les cinq blocs de la chaîne d'accords sont des données de démonstration fixes, et l'audition envoie NoteOn/Off au moteur. L'analyseur d'audition ne couvre que les triades et les septièmes accords communs (major / minor / diminué / augmenté, dominant / majeur / minor / demi-diminué / diminué septième, et sus); les étiquettes telles que \texttt{Cm9}, \texttt{Fm11}, et \texttt{Cm11} audition comme triade de base, et \texttt{G7\sharpsym9} auditions comme septième dominant, de sorte que les notes d'extension ne sont pas automatiquement ajoutées. Pour entendre une extension, empilez les notes vous-même dans le rouleau; ne traitez pas l'étiquette comme des données d'accords complètes.
+
+\section{Châtain dans les chansons réelles}
+
+\begin{itemize}
+\item \textbf{Radiohead, ``Creep''} (G major): suit G--B--C avec un mineur emprunté iv (\textbf{Cm}); en abaissant une note par une demi-tonne, elle se retourne vers la vulnérabilité en une demi-seconde.
+\item \textbf{Les Beatles, ``Let It Be''} (C majeur): remplace quatre triades de base (C, G, Am, F), montrant comment le contraste majeur-versus-mineur seul porte un choeur emblématique.
+\item \textbf{Jay Chou, ``Sunny Day'' (-)} (G major): s'ouvre sur le mineur Em avant de s'éclaircir par le C--G--D, laissant la nostalgie mener doucement à la chaleur.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Écrire les trois notes de C majeur et leurs nombres semi-tons adjacents; pourquoi C--E--A n'est pas le même accord?\\
+\emph{answer:} C E G; C--E est quatre semi-tonnes, E--G est trois; C--E--A utilise A, un sixième, pas le cinquième d'une triade.
+
+\item Écrire Un mineur ; quelle est la basse de sa première inversion, et comment est-elle écrite ?\\
+\emph{answer:} A C E; première inversion C E A, basse C, symbole Am/C.
+
+\item Combien de semi-tones séparent C7 et Cmaj7, et quelle note diffère ?\\
+\emph{answer:} Une demi-tonne; C7 a B\flatsym{} (10) comme septième, Cmaj7 a B (11).
+
+\item Écrire les trois accords et chiffres romains du ii--V--I en C majeur; quelle note est la plus facile à conserver de V à I?\\
+\emph{answer:} Dm--G--C; ii--V--I; G est la racine de V et le cinquième de I, de sorte qu'il peut rester; le troisième B de V se déplace à la racine C de C par une demi-tonne, et le cinquième D de V se déplace à la troisième E de C par un ton entier.
+
+\item Dans Yeban, empiler C/E (E4-G4--C5) et le comparer avec la position racine C (C4-E4--G4); qu'arrive-t-il à la basse?\\
+\emph{Hint:} Confirmez les lignes C4, E4 et G4; déplacez C4 vers le haut d'une octave avec \texttt{Shift+↑} à C5; la note la plus basse devient E4.\\
+\emph{answer:} La basse passe de C à E; le jeu de pas est toujours C, E, G.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+Chords and roots & \texttt{music-theory-chord-root} & concept \\
+The four triads & \texttt{music-theory-triads} & Table 5-1 \\
+Seventh chords & \texttt{music-theory-sevenths} & Table 5-2 \\
+Inversions and bass & \texttt{music-theory-chord-inversion} & Figure 5-2 \\
+Chord symbols & \texttt{music-theory-chord-symbols} & notation \\
+Common progressions & \texttt{music-theory-progressions} & function \\
+Voice leading and low end & \texttt{music-theory-voice-leading} & arranging \\
+How to do it in Yeban & \texttt{music-theory-piano-roll-chords} & procedure \\
+Exercises & \texttt{music-theory-ch5-practice} & answers above \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+\item \textbf{ Théorie de la musique ouverte, -Triads et septième accords. -} \url{https://openmusictheory.github.io/triads.html} — traite les triades, septièmes accords, inversions et noms en un seul endroit.
+\item \textbf{YouTube, -Quelles sont les triades (chords) qui apparaissent dans l'échelle principale? -} \url{https://www.youtube.com/watch?v=E1ke56nbAeg} — empile les sept triades à l'intérieur d'une échelle majeure et montre pourquoi elles s'adaptent ensemble.
+\end{itemize}
+

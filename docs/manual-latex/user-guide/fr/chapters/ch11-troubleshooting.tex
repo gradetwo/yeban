@@ -1,0 +1,116 @@
+% Yeban User Guide — Chapter 11: Troubleshooting (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH11 task (last outline chapter).
+% Sources: docs/manual chapters, AGENTS.md execution discipline, T-FIX-196 memory threshold,
+% app.slint device/diagnostic entries.
+
+\chapter{Dépannage}
+\label{ch:troubleshooting}
+
+\classquote{人谁无过？过而能改，善莫大焉。}{Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)}{Traduction: Qui parmi nous n'a aucun défaut? Les erreurs ne sont pas la fin : suivez les indices, corrigez la cause, et le projet avance.}
+
+
+
+
+
+Ce chapitre est organisé par symptôme : ce que vous voyez, puis quoi exclure. Chaque section
+se déplace de la cause la plus probable et la plus facile à vérifier vers les niveaux de projet et d'appareil;
+changer une chose à la fois et audition après chaque. Une règle de conduite : Yeban
+enregistre les faits clés dans les reçus et la barre de statut — ne concluez pas de "il semble bien".
+
+\section{Pas de son}
+
+Travaillez dans l'ordre, en changeant seulement une chose par étape et en écoutant après chaque:
+
+\begin{enumerate}
+  \item \textbf{Transport et tête de jeu}: La lecture est-elle réellement en cours ? Appuyez sur Espace et regardez l'avance de la tête de jeu ; Maj + Espace reprend depuis le curseur.
+  \item \textbf{Mignon / solo}: Mute ou Solo sont engagés sur l'en-tête de piste ou dans le mixeur ? Si une autre piste est solo, la piste actuelle est silencieuse par conception.
+  \item \textbf{Fader et poêle}: est-ce que le fader de piste ou le fader de maître est tout en bas ? Mélange $\to$ Reset Master Fader à 0dB restaure le maître en une seule étape.
+  \item \textbf{Chaîne de périphériques}: l'instrument est-il chargé ? Un effet est-il contourné ? Les périphériques détournés ne sont pas les mêmes que ceux supprimés.
+  \item \textbf{Couper et se faner}: Y a-t-il un clip sous la tête de jeu ? A-t-elle été réduite au silence, ou est-ce que son fade-in-out avale tout le truc ?
+  \item \textbf{Des matériaux présents ?}: un échantillon intégré manquant est enregistré comme MissingSample et la piste est sautée (sauvage réussi). Vérifiez le pool d'actifs pour l'audio qu'il utilise; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert à partir d'un fichier utilise le répertoire réel, tandis qu'un nouveau projet non enregistré utilise un détenteur de place sous le répertoire de sortie, qui casse des échantillons conservés seulement à côté du fichier du projet.
+  \item \textbf{Salle de contrôle}: le compteur maître-bus affiche-t-il un niveau ? Le niveau présent mais rien n'a entendu pointer vers le périphérique de sortie ; aucun niveau ne pointe vers le côté projet.
+\end{enumerate}
+
+\screenshot{ch11-silence-checklist}{La liste de contrôle du silence présentée dans le tableau d'aide}
+
+\section{Dispositifs et conducteurs}
+
+\subsection{Dispositif et niveau d'entrée}
+
+Le panneau d'enregistrement a la sélection des périphériques d'entrée et un test d'entrée, de sorte que vous pouvez confirmer un
+Le signal arrive avant l'enregistrement. Le chemin d'enregistrement utilise l'échantillon du projet
+taux (48 kHz par défaut); après avoir changé les appareils, le prochain enregistrement utilise le nouveau.
+
+\subsection{Produit et latence}
+
+Si le compteur côté projet affiche le niveau mais que vous n'entendez rien, vérifiez la sortie système
+l'appareil et la lecture maître-bus de la salle de contrôle. Yeban cible une faible latence
+le déterminisme et le traitement de la compensation interne des retards de plug-in;
+travailler, vérifier les paramètres du tampon d'appareil d'abord plutôt que de chasser pour les commutateurs d'interface.
+
+\subsection{Par défaut}
+
+Les services d'écoute en réseau (MCP HTTP) ne lient que l'adresse loopback \texttt{127.0.0.1},
+jamais \texttt{0.0.0.0}; une construction par défaut n'écoute pas du tout sauf si vous passez explicitement
+\texttt{--enable-mcp-http} ou ensemble \texttt{YEBAN\_MCP\_HTTP=1}. Si MCP "ne se connecte pas" et
+vous êtes tenté d'ouvrir l'écoute, vérifier que le commutateur d'exécution d'abord — ne changez pas
+l'adresse de liaison.
+
+\section{Un projet ne sera pas ouvert}
+
+\begin{enumerate}
+  \item \textbf{Vérifiez le fichier}: \texttt{.yeban} est le seul format de projet. L'enregistrement est atomique, donc une coupure de puissance mi-écriture quitte généralement la version complète précédente plutôt que la moitié d'un fichier; essayez une sauvegarde si vous en avez un.
+  \item \textbf{Utiliser la bonne entrée}: Fichier $\to$ Ouvrir / restaurer le projet..., ou \texttt{yeban-app --open <path>}; l'onglet Projets récents du sélectionneur de démarrage vous renvoie également au travail antérieur.
+  \item \textbf{Les actifs sont-ils à côté ?}: le projet fait référence aux matériaux de mise en commun par hachage de contenu. Si vous avez copié seulement la \texttt{.yeban} fichiers et matériaux référencés perdus, le projet s'ouvre mais ces pistes sont silencieuses — ce n'est pas "won't open".
+  \item \textbf{Exporter un paquet de diagnostic}: Diagnostic $\to$ Export Project Diagnostic Bundle produit un bundle de dépannage (pas de l'image audio). La joindre est bien plus utile qu'une description vague pour demander de l'aide.
+  \item \textbf{Erreurs d'enregistrement}: si l'application signale un code d'erreur ou une liste manquante, notez le texte original; ne remplacez pas "il ressemble au même problème que la dernière fois" par une mesure.
+\end{enumerate}
+
+\section{Performances et seuils de mémoire}
+
+\subsection{Connaître le seuil}
+
+La cible d'essai de l'application est lourde: mesurée sur une machine de 4 Go, \texttt{cargo test -p yeban-app}
+est tué par le noyau (rustc SIGKILL) à environ 35 minutes, ce qui ne donne aucun résultat;
+le même genre d'affirmations dans une caisse plus légère (\texttt{yeban-model}) compilés dans environ
+1m39s et courait dans environ 1s. Le seuil pratique de vérification côté app est au moins
+8 Go; en dessous, le travail côté app ne peut être que des changements statiques — ne pas prétendre tests ont été exécutés.
+
+\subsection{Un minimum de vérification lorsque les ressources sont limitées}
+
+Lorsque la mémoire est insuffisante, utilisez le plus petit ensemble que vous pouvez réellement compléter:
+\texttt{cargo fmt --check}, \texttt{cargo check --all-targets} et clippy pour la cible
+Une caisse. Enregistrer ce qui ne pouvait pas fonctionner honnêtement comme \texttt{not\_run} avec la raison, et laissez CI
+Relancez-le sur une machine plus grande. Pour la construction, utiliser
+\texttt{cargo build --profile release-small -p yeban-app}; sur une machine sans tête ajouter
+\texttt{--headless}.
+
+\subsection{Seul le verdict de la CI compte.}
+
+Un vert local n'est qu'une référence; le verdict final appartient à CI. Un verdict non lu
+compte comme en attente, jamais comme "passé". Aussi éviter de traiter un "succès" global comme preuve
+que les assertions de la cible ont effectivement été exécutées — confirmer le travail exécuté (durée non nulle)
+et son journal contient des lignes test-résultats.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch11-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+No sound & \texttt{troubleshoot-silence} \\
+Devices and drivers & \texttt{troubleshoot-devices} \\
+A project will not open & \texttt{troubleshoot-project-open} \\
+Performance and memory thresholds & \texttt{troubleshoot-performance} \\
+Minimum verification and CI verdict & \texttt{troubleshoot-verification} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Travaillez à travers le silence, l'appareil et l'échec ouvert du projet symptôme par symptôme, connaissez le seuil de 8 Go et l'ensemble de vérification minimum, et comprenez que le verdict de l'IC est définitif.
+
+\paragraph{Exercice pratique} Reproduisez "pas de son" : mutez une piste puis démuettez-la, contournez-la puis restaurez un effet, auditionnez après chaque étape et nommagez quelle étape du son restauré; puis exportez un paquet de diagnostic et confirmez qu'il s'agit d'un fichier diagnostique, et non de la pièce; enfin exécutez la vérification minimale définie dans un environnement à faible mémoire et enregistrez honnêtement les éléments irréductibles comme \texttt{not\_run}.

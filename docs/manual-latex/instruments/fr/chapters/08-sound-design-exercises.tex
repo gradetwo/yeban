@@ -1,0 +1,236 @@
+\chapter{Exercices de conception sonore}
+\label{chap:sound-design-exercises}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Traduction: Sans petits pas, vous ne pouvez pas atteindre mille li; sans petits ruisseaux, vous ne pouvez pas former une rivière ou une mer. Note : la conception sonore se développe à partir d'exercices de petite envergure répétés – changer un paramètre, écouter une fois.}
+
+Ce chapitre transforme les neuf paramètres des deux chapitres précédents en trois exercices avec des scènes émotionnelles : un pad, une lead et une basse. Chaque scène demande d'abord « qui écoute, à quelle distance sont-ils, y a-t-il danger ? », puis traduit ce jugement en neuf paramètres ; chaque exercice commence par le synthétiseur par défaut et ne change que les neuf paramètres, touchant pas d'EQ, de réverbération ou de compression, et en supposant qu'il n'y ait pas d'ADSR, de LFO, d'enveloppe filtrant, de glisse ou de sous-oscillateur. L'émotion n'est pas un effet ajouté à la fin; c'est une décision sur l'endroit où le son doit se tenir.
+
+Chacun des trois exercices a une coordination d'écoute : le choeur Juno enseigne au pad à être « mince mais large », le filtre d'échelle Minimoog enseigne au plomb à être « parse mais lourd », et la longue queue TR-808 enseigne à la basse à être « profonde, pas explosive ». Ils ne sont pas là pour vous de répliquer le matériel; ils donnent aux paramètres une référence auditive. Lorsque vous hésitez entre 1600 Hz et 2200 Hz, demandez d'abord à quelle largeur cette pièce doit être, puis tournez le bouton. L'enveloppe est toujours l'attaque fixe de 5 ms, 80 ms de désintégration, maintenir 0,7 et 50 ms de libération. Un "pad" est un timbre et un accord, pas un fade-in lent.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  engine/.style={draw, rounded corners=2pt, minimum width=52mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}
+]
+  \node[engine] (eng) {one poly synth\\nine parameters + fixed ADSR};
+  \node[recipe, above left=7mm and 18mm of eng] (pad) {Exercise 1 pad\\vocal + hollow};
+  \node[recipe, above=7mm of eng] (lead) {Exercise 2 lead\\hollow + glass};
+  \node[recipe, above right=7mm and 18mm of eng] (bass) {Exercise 3 bass\\hollow + organ};
+  \draw[arrow] (eng) -- (pad);
+  \draw[arrow] (eng) -- (lead);
+  \draw[arrow] (eng) -- (bass);
+\end{tikzpicture}
+\end{center}
+
+\section{Avant de commencer : neuf paramètres et une enveloppe fixe}
+
+Les neuf paramètres se divisent en trois groupes : filtre \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive}; oscillateur ondulatoire \texttt{osc1\_wave}, \texttt{osc2\_wave}; et niveau de branche/détune \texttt{osc1\_level}, \texttt{osc1\_detune\_cents}, \texttt{osc2\_level}, \texttt{osc2\_detune\_cents}. Les indices de la table des vagues sont fixes : 0 = creux, 1 = orgue, 2 = vocal, 3 = métallique, 4 = verre.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Role & Range & Default (unwritten) \\
+\hline
+\texttt{cutoff\_hz} & four-pole ladder low-pass corner & 20 Hz--0.45×sample rate & filter bypassed \\
+\texttt{resonance} & resonance around the corner & 0--1 & 0 \\
+\texttt{drive} & pre-filter drive/saturation & 0--1 & 0 \\
+\texttt{osc1\_wave} & first branch wavetable & 0--4 & 0 (hollow) \\
+\texttt{osc2\_wave} & second branch wavetable & 0--4 & 0 (hollow) \\
+\texttt{osc1\_level} & first branch level & 0--1 & 1.0 \\
+\texttt{osc1\_detune\_cents} & first branch detune & ±4800 cents & 0 \\
+\texttt{osc2\_level} & second branch level & 0--1 & 0 (off) \\
+\texttt{osc2\_detune\_cents} & second branch detune & ±4800 cents & 0 \\
+\hline
+\end{tabular}
+\caption{The exercises use only these nine parameters; there is no ADSR, LFO, filter envelope, glide or sub oscillator}
+\label{tab:exercise-params}
+\end{table}
+
+Chaque piste a au plus 16 voix sonores. Un accord à quatre notes peut être empilé quatre fois au plus; plus de 16 voix déclenchent le vol, pas l'épaississement automatique. Un niveau de branche de 0 contourne cette branche de façon exacte; \texttt{osc2\_level} non écrit est 0, et écrit 0 est également désactivé.
+
+\subsection{Comment écrire les paramètres}
+
+Ce sont des recettes de paramètres, pas un tutoriel pour neuf boutons. L'interface utilisateur actuelle n'expose que quelques lectures rapides; écrivez les neuf paramètres à travers le chemin périphérique (données de projet ou MCP \texttt{setParam} avec \texttt{lane} réglé sur \texttt{DeviceParam} et adresse par nom). Si un bouton n'est pas dans l'assurance-chômage, ne présumez pas qu'il est caché ailleurs; il peut ne pas avoir d'assurance-chômage du tout. Les noms de paramètres sont insensibles à la casse, les indices de table d'onde arrondis à l'entier le plus proche, et la coupure est serrée par l'appareil à 20 Hz--0.45×sample vitesse.
+
+\section{Exercise 1: La Chambre à 4h du matin. (Pad)}
+
+\begin{exercise}
+Objectif : pour « 4 heures du matin, une pièce avec seulement de la pluie à l'extérieur de la fenêtre », faire un grand lit qui soutient la tête sans se battre pour le milieu de gamme. Cette scène n'a pas besoin de luminosité; elle a besoin de l'épaisseur de « quelqu'un est encore dans la pièce ». Commencez par une nouvelle piste de synthé MIDI et le synthé par défaut; n'ajoutez pas encore EQ ou reverb.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Parameter & Value & Reason \\
+\hline
+\texttt{osc1\_wave} & 2 (vocal) & main colour with a vowel-like body \\
+\texttt{osc1\_level} & 0.82 & main branch, not quite full \\
+\texttt{osc1\_detune\_cents} & $-9$ & offset against the second branch \\
+\texttt{osc2\_wave} & 0 (hollow) & adds body without competing with the vowel \\
+\texttt{osc2\_level} & 0.58 & second branch at about seventy percent \\
+\texttt{osc2\_detune\_cents} & $+9$ & opposite offset from the first \\
+\texttt{cutoff\_hz} & 1600 & removes sibilance and air, keeps low-mids \\
+\texttt{resonance} & 0.22 & slight emphasis at the corner \\
+\texttt{drive} & 0.00 & keep it clean first \\
+\hline
+\end{tabular}
+\caption{Pad recipe}
+\label{tab:pad-recipe}
+\end{table}
+
+Étapes :
+
+\begin{enumerate}
+\item Créez une piste de synth MIDI nommée ``Pad'' et écrivez les neuf valeurs ci-dessus; jouez d'abord un seul C3.
+\item Jouer un accord de fermeture de trois ou quatre notes (par exemple C3--E3--G3) pour deux barres; écouter si les branches se mélangent. S'ils sonnent comme deux flûtes séparées, baissez \texttt{osc2\_level} à 0,50 ou rétrécissez les deux detunes à $\pm6$.
+\item Sweep \texttt{cutoff\_hz} de 1600 à 2200 et de retour à 1200, un changement à la fois; notez les limites « ouverture d'air » et « étouffé ». Un tapis est habituellement situé vers 1400-2000.
+\item Élever \texttt{osc2\_level} de 0,58 à 0,70, puis le baisser à 0,45; écouter le commerce entre l'épaisseur et la clarté. Au-dessus de 0,70, la fourchette médiane commence à frotter; ne continuez pas à l'ajouter.
+\item Enfin jouer quatre accords de quatre notes chacun ; confirmer que vous restez dans les 16 voix. Sinon, réduisez la taille de l'accord au lieu d'ajouter des pistes.
+\end{enumerate}
+
+Limites : l'attaque fixe de 5 ms ne peut pas produire un fade-in lent. Pour faire le pad ``entrez progressivement'', commencez ses notes plus tard dans l'arrangement ou utilisez l'automatisation du volume plus tard. Vocal est une table d'onde de synthèse, pas un choeur échantillonné; il n'y a pas de paroles, de voyelles ou de commandes de formants.
+
+\screenshot{synth-pad-recipe}{Recette de paramètres de nine pour l'exercice de pad}
+\end{exercise}
+
+\noindent\textbf{Vérification d'émotion.} Écoute les yeux fermés pendant dix secondes et demande : "Cette pièce est-elle vide ou est-ce que quelqu'un d'à côté ?" \texttt{osc2\_level} un peu; ne poussez pas le volume vers le haut.
+
+\section{Exercise 2: Monologue sur un appel téléphonique pluvieux (Lead)}
+
+Objectif : pour « une phrase prononcée dans un téléphone par une nuit pluvieuse », faire une avance monophonique qui coupe à travers le tampon, avec un bord vitreux mais sans devenir une cloche. Cette scène devrait se sentir proche, pas assez brillante pour faire mal. Commencez par une autre piste de synthé MIDI et le synthé par défaut.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Parameter & Value & Reason \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & stable main body \\
+\texttt{osc1\_level} & 0.88 & near full level \\
+\texttt{osc1\_detune\_cents} & $-3$ & slight offset \\
+\texttt{osc2\_wave} & 4 (glass) & edge only, not the body \\
+\texttt{osc2\_level} & 0.32 & about one third of the main branch \\
+\texttt{osc2\_detune\_cents} & $+7$ & pushes the glass branch right \\
+\texttt{cutoff\_hz} & 3000 & keeps articulation and brightness \\
+\texttt{resonance} & 0.18 & a little emphasis \\
+\texttt{drive} & 0.10 & adds harmonics without squashing dynamics \\
+\hline
+\end{tabular}
+\caption{Lead recipe}
+\label{tab:lead-recipe}
+\end{table}
+
+Étapes :
+
+\begin{enumerate}
+\item Créez une piste ``Lead'', écrivez le tableau ci-dessus, et jouez une ligne de note unique en C4--C6; ne empilez pas les accords.
+\item \texttt{osc2\_level} inférieur de 0,32 à 0,20, puis le porter à 0,45 ; 0,20 est plus près de creux pur, 0,45 commence à sonner comme une cloche de verre. Une plomberie est habituellement située à 0,28--0,38.
+\item Élever \texttt{drive} de 0,10 à 0,20, puis revenir à 0; écouter des harmoniques ajoutées sans un saut de niveau global important. Si elle est déjà percing, baissez \texttt{cutoff\_hz} avant d'ajouter plus de lecteur.
+\item \texttt{cutoff\_hz} inférieur de 3000 à 2000, puis le porter à 4200 ; notez les extrémités sombres et lumineuses. Une plomb se sépare de la plaquette le plus facilement vers 2600--3400.
+\item Jouer avec le pad : si le plomb est enterré, baisser le pad fader en premier ou garder le \texttt{osc1\_level} de plomb à 0,88 ; ne pas le résoudre en poussant la coupure de plomb à 6000.
+\end{enumerate}
+
+Limites: il n'y a pas de glisse/portamento et pas de ADSR réglable; legato ne glisse pas dans la note suivante. Pour les glissements de hauteur, écrivez une courbe de hauteur dans MIDI (un chapitre ultérieur), pas un bouton sur ce synthé.
+
+\screenshot{synth-lead-recipe}{Recette de paramètres de nine pour l'exercice de plomb}
+
+\noindent\textbf{Vérification d'émotion.} Jouer le plomb et le tampon ensemble, écouter les yeux fermés pendant dix secondes; si vous entendez "brillant" avant "personne", inférieur \texttt{cutoff\_hz} par 200-400 Hz. Ne transformez pas un monologue en émission avec le fader.
+
+\section{Exercise 3: Après les arrêts de la machine à tambour dans le sous-sol (Bass)}
+
+Objectif : pour « la machine à tambour vient de s'arrêter au sous-sol et l'air tremble toujours », faire un bas bas solide qui parle encore sur les petits haut-parleurs, sans un sous-oscillateur. Cette scène devrait être profonde, pas explosive. Commencez par une troisième piste de synthé MIDI et le synthé par défaut.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Parameter & Value & Reason \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & low-frequency body \\
+\texttt{osc1\_level} & 0.95 & near full \\
+\texttt{osc1\_detune\_cents} & $0$ & do not spread the low end \\
+\texttt{osc2\_wave} & 1 (organ) & adds low-mid substance \\
+\texttt{osc2\_level} & 0.30 & small amount, never over the fundamental \\
+\texttt{osc2\_detune\_cents} & $-5$ & slight thickness \\
+\texttt{cutoff\_hz} & 360 & removes upper harmonics \\
+\texttt{resonance} & 0.40 & emphasises the fundamental region \\
+\texttt{drive} & 0.28 & saturation, not a distortion pedal \\
+\hline
+\end{tabular}
+\caption{Bass recipe}
+\label{tab:bass-recipe}
+\end{table}
+
+Étapes :
+
+\begin{enumerate}
+\item Créez une piste ``Bass'', écrivez le tableau ci-dessus et jouez des notes simples dans C1--C3, une à la fois.
+\item Élever \texttt{cutoff\_hz} de 360 à 500, puis le baisser à 250; 500 ajoute des mids bas et parle mieux sur les petits haut-parleurs, 250 est plus pur sous-marin mais peut devenir rouble. La gamme habituelle est 300--450.
+\item Élever \texttt{resonance} de 0,40 à 0,55, puis le baisser à 0,25; la résonance met l'accent sur le coin et devient plus évidente sur les notes supérieures. Ne l'utilisez pas comme un contrôle de volume.
+\item Élever \texttt{drive} de 0,28 à 0,40, puis revenir à 0,15; écouter les harmoniques et l'étanchéité de l'extrémité basse. Si elle tourne boueux, moins \texttt{osc2\_level} d'abord, pas plus de lecteur.
+\item Jouer avec le pad et le plomb: la basse possède le bas de gamme; ne poussez pas son fader aussi fort que le plomb. Utilisez vos oreilles ; ce chapitre ne donne pas de valeur dB fixe.
+\end{enumerate}
+
+Limites : il n'y a pas de sous-oscillateur, de commutateur octave, de glisse ou d'enveloppe séparée; l'extrémité basse provient du passage bas 360 Hz et des deux niveaux de branche. Pour les basses plus complexes, utilisez l'arrangement MIDI et les effets ultérieurs; une recette ne couvre pas chaque basse.
+
+\screenshot{synth-bass-recipe}{Recette de paramètres de nine pour l'exercice de basse}
+
+\noindent\textbf{Vérification d'émotion.} Mute plomb et pad, laissez seulement la basse pendant dix secondes; si cela semble comme "une machine sous le plancher", plus bas \texttt{drive} d'abord, puis envisager de baisser \texttt{osc2\_level}- Oui. Cette scène veut "l'air tremble toujours", pas "le mur tremble".
+
+\section{Audition et contrôles de trois pistes}
+
+Mettez les trois scènes dans une section de huit barres : le pad joue de longs accords, le lead joue d'une phrase à deux barres, et la basse joue des racines. Demandez d'abord si les trois scènes se volent les projecteurs, puis vérifiez dans cet ordre :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.56\linewidth}@{}}
+\hline
+Symptom & Change first \\
+\hline
+Lead buried under pad & lower the pad fader first; then lower pad \texttt{osc2\_level} or \texttt{cutoff\_hz} \\
+Low end muddy & lower bass \texttt{osc2\_level} or \texttt{drive}; do not raise bass cutoff to 800 \\
+Pad sounds like two flutes & narrow both detunes or lower the second branch; do not add a third branch (there is none) \\
+Lead too piercing & lower \texttt{cutoff\_hz} or \texttt{drive}; do not look for an EQ that is not in this chapter \\
+Chords swallow notes & check whether simultaneous voices exceed 16; reduce the chord size \\
+\hline
+\end{tabular}
+\caption{Troubleshooting order for the three-track audition}
+\label{tab:exercise-troubleshooting}
+\end{table}
+
+Ce chapitre ne couvre pas les EQ, la réverbération, la compression, la poêle ou les bus; ceux-ci appartiennent au manuel de mélange. Ni ``pad'', ``lead'' et ``bass'', trois synthétiseurs différents : ils sont trois jeux de paramètres sur le même poly-synthét, changeant seulement les tables d'ondes, les niveaux, les paramètres de détune et de filtrage.
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Nine parameters before the exercises & \texttt{exercise-common-base} \\
+Pad exercise & \texttt{exercise-pad} \\
+Lead exercise & \texttt{exercise-lead} \\
+Bass exercise & \texttt{exercise-bass} \\
+Three-track audition and checks & \texttt{exercise-three-tracks} \\
+Troubleshooting order & \texttt{exercise-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Chapter 8 help-topic mapping}
+\label{tab:exercise-help-map}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton blog: trouvez des exercices de conception sonore et continuez la méthode à un paramètre à la fois.
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: remplir le jugement d'écoute derrière les enveloppes, les filtres et la dynamique dans la production réelle.
+\end{itemize}

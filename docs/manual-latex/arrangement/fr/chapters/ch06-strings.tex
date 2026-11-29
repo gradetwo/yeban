@@ -1,0 +1,216 @@
+\chapter{Strering Orchestration: Transformer cinq pièces en une seule section}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{"Book of Rites", "Record of Music"}{Sounds se répondent mutuellement et donnent lieu à des changements; lorsque le changement prend forme à motifs, il s'appelle musique. Cinq parties de cordes se répondent jusqu'à ce que la texture ait la forme. Les cordes sonnent bien non pas parce que le timbre est "classy", mais parce que cinq parties ont chacune un travail: un chante, un pad, un tient la basse, et les voix intérieures remplissent le milieu.}
+
+\section{La section chaîne de caractères est une équipe, pas un instrument}
+\label{sec:string-section}
+
+La section \term{string }{string-section} est composée de violon I, violon II, viola, violoncelle et double basse. Ils diffèrent en termes de registre, de couleur et de rôle; ne pas écrire les cinq titres comme « le même accord »:
+
+\begin{itemize}
+\item \textbf{Violin I} : le registre le plus élevé, qui porte généralement la voix principale ou la tête de liste; lorsque la mélodie est claire, c'est la ligne que l'auditeur entend en premier.
+\item \textbf{Violin II}: sous Violin I, en remplissant les voix intérieures, en doublant la tête par une octave inférieure, ou en jumelant l'alto dans une réponse.
+\item \textbf{Viola} : colle à moyenne fréquence qui relie les violons hauts et le violoncelle bas ; couleur plus foncée, adaptée à l'harmonie intérieure.
+\item \textbf{Cello}: peut tenir la basse ou chanter une mélodie; dans le registre du milieu, il est souvent «la deuxième mélodie».
+\item \textbf{Double basse}: pince la racine au bas et donne à la section un plancher; il n'est pas adapté aux lignes mélodiques rapides.
+\end{itemize}
+
+La première étape de l'orchestration à cordes n'est pas de choisir un patch, mais d'écrire un 5 rangs \textbf{role chart}: quelle partie chante le lead, qui tient la basse, qui remplit. Sans ce graphique, cinq pistes deviennent facilement cinq partitions de piano se battant l'une l'autre.
+
+\section{Inscription: mettre chaque partie dans sa zone de confort}
+\label{sec:string-ranges}
+
+Le tableau suivant donne des plages de travail prudentes, et non des limites absolues:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+Part & Working range & Orchestral use \\
+\midrule
+\endfirsthead
+\toprule
+Part & Working range & Orchestral use \\
+\midrule
+\endhead
+Violin I & G3--E7 & Lead, top voice; below G3 it loses brightness \\
+Violin II & G3--C7 & Inner voice, lead an octave lower, dialogue with viola \\
+Viola & C3--A6 & Mid-range connection, inner harmony; do not park it at the bottom \\
+Cello & C2--A5 & Bass, secondary melody, counter-line in the chorus \\
+Double bass & E1--G4 & Root and bass anchor; high notes only for short gestures \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+\caption{Travail des cinq parties de chaîne; les barres indiquent où chaque partie peut se tenir, pas une exigence pour remplir chaque note.}
+\label{fig:string-ranges}
+\end{figure}
+
+Plus large, ce n'est pas mieux. Ecrire Violon I sous G3 et la couleur tourne terne; écrire la contrebasse au-dessus de G4 et un geste court fonctionne, mais une longue ligne perd du soutien. Replacez chaque partie dans sa zone de confort avant de discuter d'harmonie.
+
+\section{Le squelette: plomb, basse, voix intérieures}
+\label{sec:string-skeleton}
+
+La première couche d'orchestration à cordes est trois choses :
+
+\begin{enumerate}
+\item \textbf{Lead}: généralement Violon I; dans le choeur, le violoncelle peut le prendre pour changer de couleur. Ne laissez pas les cinq parties chanter la même ligne.
+\item \textbf{Bass ancre}: violoncelle et contrebasse tiennent la racine; ajouter la contrebasse seulement quand plus de poids est nécessaire. Un doublement unison peut sembler maladroit; la basse peut jouer une octave plus basse ou seulement sur des battements forts.
+\item \textbf{Voix intérieures}: Violon II et alto remplissent les tons d'accord du milieu pour que le plomb et la basse ne se séparent pas.
+\end{enumerate}
+
+Un chœur de huit barres peut être affecté comme ceci:
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+Part & Chorus bars 1--4 & Chorus bars 5--8 \\
+\midrule
+\endfirsthead
+\toprule
+Part & Chorus bars 1--4 & Chorus bars 5--8 \\
+\midrule
+\endhead
+Violin I & Lead & Lead, final phrase an octave higher \\
+Violin II & Thirds/sixths below the lead & Swap inner roles with viola \\
+Viola & Chord third/fifth & Short answering phrase \\
+Cello & Root and bar-line landings & Root; rises once in the final phrase \\
+Double bass & Root on strong beats & Root on strong beats; no weak-beat upstaging \\
+\bottomrule
+\end{longtable}
+
+Cette table compte plus que « sont les accords justes » : elle décide si l'auditeur entend une mélodie avec un groupe derrière elle, ou cinq lignes se masquant l'une l'autre.
+
+\section{Space : large en bas, proche en haut}
+\label{sec:string-spacing}
+
+String \term{facturation}{voicing} diffère de la voix du clavier : lorsque cinq parties sonnent à la fois, un registre bas bondé trop près tourne boueux ; un registre élevé se propage trop large sons creux.
+
+\begin{itemize}
+\item \textbf{Wide low register}: laissez un cinquième ou plus entre le violoncelle et la contrebasse pour que les parties racine et supérieure ne se battent pas.
+\item \textbf{Fermer haut registre} : garder les intervalles entre Violin I, Violin II et alto dans un troisième, sixième ou quatrième ; éviter les grands sauts qui ouvrent les trous.
+\item \textbf{Voix intérieures product} : ne mettez pas une voix intérieure sur la même note et le même rythme que le lead ; laissez-la entrer lorsque le lead se repose.
+\item \textbf{évitez la voix } : Violon Je ne devrais pas tomber sous Violon II, et l'alto ne devrait pas rester longtemps sous le violoncelle ; traverser confond qui est qui.
+\item \textbf{Compte de pièces} : trois parties (lead, inner, bass) suffisent ; ouvrir les cinq seulement dans le chœur ou le climax et garder le verset clairsemé.
+\end{itemize}
+
+\term{Divisi}{divisi} est un dispositif spécifique à la chaîne de caractères : une section se divise en deux moitiés. Elle enrichit l'harmonie mais s'amincit chaque partie; si elle n'est pas sûre, écrivez trois parties d'abord, puis ouvrez les divisions localement dans le chœur.
+
+\section{Boutage et texture : faire parler les chaînes}
+\label{sec:string-bowing}
+
+Les mêmes notes avec différents \term{bowing}{bowing} ont des caractères complètement différents. Au moins, distinguer trois:
+
+\begin{itemize}
+\item \textbf{Legato}: les notes se connectent sans pause; conviennent aux pads, aux lignes lyriques et aux longues phrases de choeur. Longues legato a besoin de souffle; ne pas écrire huit barres comme une ligne ininterrompue.
+\item \textbf{Pizzicato}: court et granulaire, adapté aux passages légers ou à l'ajout de couleur dans la section rythmique. Ne l'écrivez pas trop densément ou il devient un second kit de tambour.
+\item \textbf{Notes staccato/courtes} : chaque note démarre et s'arrête indépendamment, adaptée aux passages avec entraînement ; laissez de l'espace entre de courtes notes ou elles sonnent comme un feu de mitrailleuse.
+\end{itemize}
+
+\term{Tutti}{tutti} et \term{Zchambre-like}{chamber-like} sont deux densités: tutti donne à chaque partie une voix, adaptée au chœur et au climax; chambre-like garde trois parties ou moins, adaptée au verset et au pont. Alterner les deux densités donne plus de forme que les "chaînes épaisses du début à la fin".
+
+La dynamique des cordes ne se dégage pas avec un fader. Formez le «crescendo--diminuendo» avec la longueur de la note, la densité et la voie de vitesse; ne laissez que le polissage final au mélange.
+
+\section{Réalisant en Yeban}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{Créer cinq pistes MIDI} : les nommer Violon I, Violon II, Violon, Cello et Double Bass. Ne mettez pas toutes les chaînes sur une piste où les pièces deviennent invisibles.
+\item \textbf{Load Instruments SFZZ}: utiliser Fichier $\rightarrow$ Charger la bibliothèque d'instruments SFZ... charger un patch de chaîne sur chaque piste; une partie par piste, pas cinq parties pressées dans un patch.
+\item \textbf{Write rang par rang dans le roll du piano}: appuyez sur P / F7, écrivez le violon que je mène d'abord, puis la basse violoncelle, puis les voix intérieures; changez une ligne à la fois.
+\item \textbf{Utilisez la voie de vitesse pour respirer}: sous le rouleau de piano, dessinez crescendo/diminuendo dans une longue legato et laissez un demi-breat aux extrémités de phrase; ne remplacez pas le phrasé par un fader de piste.
+\item \textbf{Utilisez la voie d'automatisation pour les modifications de section} : étendez la voie d'automatisation (A) dans la zone de disposition, soulevez les chaînes lorsque le refrain entre et les retire dans le verset ; les modifications de paramètres sont stockées dans le projet et appliquées à l'exportation.
+\item \textbf{Vérifier l'équilibre avec Solo/Mute} : solo Violin I et confirmer la tête se tient seule ; démuter les voix intérieures une par une et confirmer qu'elles ne la combattent pas ; enfin démuter la section rythmique et confirmer que les tambours ne enterrent pas les cordes.
+,\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{Five string MIDI tracks, piano roll et lane d'automatisation sur un écran: Violon I plomb, basse violoncelle et voix intérieures visiblement superposées}
+
+\section{ Erreurs et corrections communes}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+All five parts play the lead & Keep only Violin I singing; turn the others into inner voices, bass or answers. \\
+The low register is crowded & Separate cello and double bass by a fifth or more; let the bass hold only the root and strong beats. \\
+Every track writes a full chord & Strings are a section, not five pianos; assign lead, inner voices and bass. \\
+Violin I is written below G3 & Give the low notes to viola/cello; bring the violin back above G3. \\
+Tutti from verse to chorus & Use three parts in the verse and open five in the chorus; density must rise and fall. \\
+Legato without breath & Leave a phrase ending every four bars and shape long lines with the velocity lane. \\
+Inner voices share the lead's rhythm & Offset them by half a beat or use longer notes; enter only when the lead rests. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:string-exercise}
+
+\begin{exercise}
+Écrire un choeur de huit barres pour cinq parties de cordes :
+\begin{enumerate}
+\item Écrire seulement le violon I et la racine de violoncelle; confirmer la mélodie et la basse peuvent se tenir sur leur propre.
+\item Ajouter Violon II et alto, remplissant les troisième et cinquième accords; les voix intérieures ne doivent pas partager le rythme du plomb.
+\item Laissez la contrebasse jouer la racine seulement sur les forts beats; puis vérifiez pour la traversée de la voix et un registre bas encombré.
+\item Enfin ouvrir tutti dans les barres de chœur 5-8 tout en conservant trois parties dans les quatre premières barres; utiliser la voie de vitesse pour donner la longue respiration de legato.
+\end{enumerate}
+Une fois terminé, solo chaque partie : quelle partie peut être retirée sans changer la musique ? Cette partie est la redondante.
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item La section chaîne est une équipe de cinq rôles, et non pas un ``string patch''.
+\item Assigner les rôles d'abord : lead, bass ancre, voix intérieures ; puis discuter des accords.
+\item Mettre chaque partie dans son registre; large en bas, fermer en haut, pas de passage de voix.
+\item Utilisez trois parties dans le verset et cinq dans le choeur; alternez la densité tutti et la densité de chambre.
+\item Bowing décide du caractère : legato, pizzicato et notes courtes ont chacun un travail.
+\item Réalisez-le en Yeban avec cinq pistes MIDI, SFZ, la piste de vitesse et l'automatisation ; le mélange n'est que polissage final.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+\item \href{https://en.wikipedia.org/wiki/String_section}{Section de la chaîne}: Commencez par la configuration standard en cinq parties.
+\item Orchestration: Voir comment les pièces divisent le travail dans un ensemble.
+\item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{Tutoriel leader de la voix }: Vocations et tête vocale qui maintiennent les pièces connectées.
+\item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{De la sketch piano aux cordes}: La superposition vous pouvez faire même avec des bibliothèques d'échantillons libres.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+The string section is a team & \texttt{arrangement-string-section} \\
+Register & \texttt{arrangement-string-ranges} \\
+The skeleton & \texttt{arrangement-string-skeleton} \\
+Spacing & \texttt{arrangement-string-spacing} \\
+Bowing and texture & \texttt{arrangement-string-bowing} \\
+Realising it in Yeban & \texttt{arrangement-string-yeban} \\
+Common mistakes and fixes & \texttt{arrangement-string-mistakes} \\
+Exercise & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

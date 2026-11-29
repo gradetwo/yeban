@@ -1,0 +1,167 @@
+\chapter{Équalification (EQ)}
+\label{chap:eq}
+
+\classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)}{Traduction : Les huit tonalités peuvent s'harmoniser sans voler la place de l'autre, et les dieux et les gens sont mis en accord. Note: EQ forme les relations de fréquence relatives; il ne rend pas chaque piste lumineuse.}
+
+EQ n'est pas un bouton magique "make it better" ; il change le niveau relatif des gammes de fréquences. La coupe d'une présence de 300 Hz et de levage à 3 kHz peut transformer la même prise, mais ni le niveau, ni la poêle ne remplacent les performances correctes. Ce chapitre construit d'abord une carte de fréquence, puis explique ce que le QE à trois bandes d'Yeban peut et ne peut pas faire.
+
+Carte de fréquence et masquage de \section{AZZZ}
+
+L'audition humaine s'étend sur une période d'environ 20 Hz-20 kHz. Le mélange se divise habituellement en bandes, mais les divisions ne sont pas des frontières dures; les bandes adjacentes interagissent toujours:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, every node/.style={align=center}]
+  \foreach \i/\lab in {0/{20–60\\sub}, 1/{60–250\\bass}, 2/{250–500\\low-mid}, 3/{0.5–2k\\mid}, 4/{2–5k\\presence}, 5/{5–10k\\high}, 6/{10k+\\air}} {
+    \fill[black!12] (\i*2.2,0) rectangle ++(2.2,1.2);
+    \draw (\i*2.2,0) rectangle ++(2.2,1.2);
+    \node at (\i*2.2+1.1,0.6) {\lab};
+  }
+  \draw[-{Latex[length=2mm]}] (0,-0.35) -- (15.4,-0.35);
+  \node[anchor=east] at (15.4,-0.62) {frequency rises};
+\end{tikzpicture}
+\end{center}
+
+Les basses portent du poids et du fond; les basses-milies portent du corps; les moyennes portent de la mélodie et de la parole; la région de présence porte de la clarté; les hautes portent de l'air. Lorsque deux sources sont bruyantes dans la même bande, le masque se produit : l'oreille suit celle qui est plus forte, et l'autre peut « disparaître » même à un niveau sain. Le premier emploi d'EQ est de réduire cette concurrence, et non de donner à chaque piste une belle courbe.
+
+\section{Sous-traiter d'abord, ajouter ensuite}
+
+\begin{enumerate}
+\item \textbf{Trouver ce qui est excédentaire} : balayez en boostant une bande étroite, localisez l'endroit qui devient boueux ou dur, puis coupez à la place. La boost n'est qu'une sonde; la courbe finale coupe généralement plus qu'elle ne stimule.
+\item \textbf{Ajouter seulement ce qui manque} : après avoir soustrait, si le poids ou l'air manque encore, soulever doucement. Un coup de pouce soulève tout dans cette bande, y compris le bruit et la sibilance.
+\item \textbf{Retour à la liste complète des mix} : un son solo ne prouve pas qu'il fonctionne dans un contexte. Après chaque mouvement, vérifiez si d'autres éléments sont repoussés.
+\end{enumerate}
+
+Un balayage commun : pousser le gain moyen à +9–12 dB, déplacer le centre lentement, arrêter au point le plus inconfortable, retourner le gain à 0, et couper 2–4 dB là. Yeban n'a actuellement pas de bouton Q séparé; un EQ nouvellement inséré utilise le milieu de Q par défaut de 0,9, et les changements de courbe de glisser gagnent et la fréquence centrale seulement. Une sonde vraiment étroite n'est donc pas disponible sur ce rack; la sonde est plus large qu'un QE dédié, et le jugement devrait reposer sur l'ensemble du mélange plutôt que sur un numéro de fréquence.
+
+\section{Yeban est un groupe de trois bandes formant EQ}
+
+Cliquez sur « Insérer EQ » dans le rack de l'appareil pour ajouter un EQ à trois bandes à la chaîne de l'appareil de la piste actuelle. Il s'agit de trois biquads de la série RBJ : plateau bas, pic moyen, plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement identité; quand les trois sont de 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un approximatif.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Role & Range & Default \\
+\hline
+\texttt{eq\_low\_gain} & Low-shelf gain & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_low\_freq} & Low-shelf corner & 20–1000 Hz & 200 Hz \\
+\texttt{eq\_mid\_gain} & Mid-peak gain & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid\_freq} & Mid center & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_q} & Mid quality factor & 0.3–6 & 0.9 \\
+\texttt{eq\_high\_gain} & High-shelf gain & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_high\_freq} & High-shelf corner & 1000–16000 Hz & 4000 Hz \\
+\hline
+\end{tabular}
+\caption{Parameter contract of Yeban's three-band shaping EQ}
+\label{tab:eq-params}
+\end{table}
+
+Le graphique de réponse dans le rack de l'appareil est calculé à partir de paramètres réels, et non de décoration. L'axe horizontal est de 20 Hz–20 kHz logarithmique, l'axe vertical est de $\pm18$ dB, et la ligne centrale est de 0 dB. L'étiquette d'accessibilité du graphique indique toujours « réponse à la QE à 4 bandes », mais le contrat et la mise en oeuvre actuels sont trois bandes : une étagère basse, une étagère haute à moyenne crête. Il n'y a pas de quatrième bande et aucun quatrième point draggable.
+
+\screenshot{device-rack-eq-curve}{La piste actuelle a un EQ inséré; le rack de l'appareil montre la courbe de réponse, le curseur à faible gaine est visible et la courbe n'est pas plate.}
+
+\section{Dragage sur la courbe}
+
+Le graphique de réponse est également une surface de traînée. Un drag écrit deux paramètres à la fois : le gain de la bande et sa fréquence.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Horizontal position & Gain written & Frequency written \\
+\hline
+Left third ($x<0.333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
+Middle third ($0.333\le x<0.667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
+Right third ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
+\hline
+\end{tabular}
+\caption{Curve-drag destinations}
+\label{tab:eq-drag}
+\end{table}
+
+Verticalement, la ligne centrale est 0 dB et les extrémités sont $\pm18$ dB; le gain est arrondi à 0,1 dB. Horizontalement, la fréquence est $20\times10^{3x}$ Hz, puis serrée à la plage légale de cette bande. L'extrême gauche ne descend jamais en dessous de 20 Hz; le troisième bas s'arrête à 1000 Hz à la limite, le milieu à 8000 Hz, et le troisième haut à 16000 Hz. Le dragage de courbe fait \emph{not} changer \texttt{eq\_mid\_q}; Q reste à sa valeur par défaut ou quelle que soit la valeur que le fichier porte déjà.
+
+Le gain de faible surface a également un curseur séparé (\texttt{eq\_low\_gain}); il change seulement gain, pas la fréquence de coin. Pour l'accumulation quotidienne de bas de gamme, le curseur est plus direct; utilisez le tiers gauche de la courbe lorsque le coin doit également se déplacer. Le bus maître peut accueillir un EQ aussi et fournit le même curseur à faible gain; le traitement maître affecte l'ensemble du projet, donc terminer la piste d'affichage avant de la toucher.
+
+\section{Fix de bande commune}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Band & Common problem & Direction \\
+\hline
+20–60 Hz & Sub; too much sounds dull and eats headroom & High-pass or low-shelf cut; first confirm your monitoring can hear it \\
+60–250 Hz & Bass and kick foundation; buildup feels boomy & Gentle low-shelf cut, or separate the parts \\
+250–500 Hz & Low-mid "cardboard" & Narrow 2–3 dB cut; do not hollow out the body \\
+500 Hz–2 kHz & Melody and speech; too much sounds "telephone" & Check arrangement overlap first, then cut gently \\
+2–5 kHz & Presence; too much is harsh and sibilant & Gentle mid-peak cut; boost very sparingly \\
+5–10 kHz & Clarity and sibilance & Small high-shelf moves, with sibilance handling \\
+10 kHz+ & Air & Gentle high-shelf lift; noise rises too \\
+\hline
+\end{tabular}
+\caption{Common band problems and directions}
+\label{tab:eq-bands}
+\end{table}
+
+Ces chiffres sont des points de départ, et non des prescriptions. Ce qui importe, c'est de savoir si une source a encore besoin de beaucoup d'espace dans l'ensemble. Si deux pistes se masquent, résolvez-le avec la casserole, le niveau ou l'arrangement en premier; EQ n'est qu'un outil.
+
+\section{Boundaires et erreurs courantes}
+
+\begin{itemize}
+\item \textbf{Ne pas utiliser EQ pour fixer le clipping} : un boost change les pics ; le clipping appartient à la structure et à la dynamique de gain.
+\item \textbf{Ne pas augmenter les niveaux sur chaque piste} : la somme devient dure ; répartissez l'ascenseur haut de gamme à travers le mélange.
+\item \textbf{Ne mélangez pas avec vos yeux} : une courbe plate n'est pas automatiquement bonne, et une courbe incurvée n'est pas automatiquement mauvaise ; retournez au mélange complet.
+\item \textbf{EQ multiples : seule la première courbe est tracée} : le graphe de rack suit le premier périphérique de la chaîne qui porte les paramètres EQ. Un second QE est toujours en cours, mais il ne peut être tiré.
+\item \textbf{Master EQ est global} : le gain master à faible rayon d'action affecte l'ensemble du projet ; ne lui permet pas de résoudre un problème à une seule piste.
+\item \textbf{Aucun bouton Q dans l'UI}: le milieu Q existe dans le contrat de paramètre, mais le rack actuel n'a pas de contrôle Q séparé. Si une bande plus étroite ou plus large est nécessaire, cette UI ne peut pas le faire; ne faites pas semblant de faire des changements de courbe de dérive Q.
+\end{itemize}
+
+\section{Tip de la piste de référence et du mélangeur}
+
+\textbf{Piste de référence : Billie Eilish, ``mauvais gars''.} La sous-basse domine le plancher tandis qu'un chant murmuré se sent encore à pouces de l'oreille parce que les deux occupent des zones clairement séparées : le poids faible et le poids bas-mid appartient à la basse, tandis que l'intimité vocale passe haut dans le groupe de présence haute-mid.
+
+\begin{tipbox}
+\textbf{Dave Pensado approach} (source: \emph{Pensado's Place} ``Into The Lair'' series): Avant de stimuler le treble pour la luminosité, passer la sous-énergie inutile sur des pistes non basiques; très souvent un mélange sonne terne parce que l'accumulation de bas de gamme masque le milieu supérieur.\\
+\textbf{Dans Yeban}: Coupez les basses inutiles sur les voix, les guitares et les clés avec la sculpture 3 bandes EQ d'abord, puis réévaluer la clarté globale avant de stimuler les hauts.
+\end{tipbox}
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez une voix ou une basse. Poussez temporairement la sonde médiane vers $+9$ dB et trouvez le point le plus boueux entre 250--500 Hz; revenez à zéro, puis coupez 2-3 dB.
+\item Déplacez la sonde à 2-5 kHz et trouvez le point le plus dur; coupez 1-2 dB sans ajouter de boost élevé.
+\item Retourner au mélange complet et comparer ``bon en solo'' avec ``bon en contexte''' Si le mélange devient mince, la coupe sera de moitié. Enregistrez la courbe et la sensation finales.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+A frequency map and masking & \texttt{eq-frequency-map} \\
+Subtract first, add later & \texttt{eq-subtract-first} \\
+Yeban's three-band shaping EQ & \texttt{eq-three-band} \\
+Dragging on the curve & \texttt{eq-curve-drag} \\
+Common band fixes & \texttt{eq-common-bands} \\
+Boundaries and common mistakes & \texttt{eq-boundaries} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 3}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Apprendre: utilisez des diagrammes de fréquence et des exemples pour aiguiser le jugement de l'EQ, au lieu de traiter le "brighter" comme la réponse.
+\item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound: lire les revues EQ et Monitoring-Gear, et former la cartographie entre les bandes de fréquences et les impressions d'écoute.
+\end{itemize}

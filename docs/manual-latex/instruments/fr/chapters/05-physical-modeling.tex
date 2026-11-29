@@ -1,0 +1,131 @@
+\chapter{ Instruments de modélisation physique}
+\label{chap:physical-modeling}
+
+\classquote{臣以神遇而不以目视，官知止而神欲行。}{《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)}{Traduction: Je le rencontre avec l'esprit plutôt que de le regarder avec l'œil; les sens s'arrêtent et l'esprit bouge. Note : l'accordage du modèle physique fonctionne de la même manière — écoutez la résonance d'abord, puis lisez les chiffres.}
+
+La modélisation physique n'est pas « un instrument réel et le rejoue » ; elle utilise un ensemble de modes de résonance pour simuler la vibration d'un objet après avoir été frappé. Le point, le matériau, la taille et la position de frappe deviennent des paramètres calculables, de sorte qu'ils peuvent produire des variations continues qu'une bibliothèque d'échantillons ne peut énumérer. Yeban n'a actuellement que le noyau DSP de ce chemin, pas un instrument qui peut être placé sur une piste. Ce chapitre écrit donc « principe + état actuel », sans prétendre que les contrôles existent.
+
+\section{L'idée de base de la synthèse modale}
+
+Une frappe procure une excitation à large bande : une courte impulsion, un bruit éclatant ou un mélange. L'objet lui-même est un ensemble de résonateurs, chaque mode avec sa propre fréquence, amortissement et forme. L'excitation entre tous les modes à la fois, et la sortie est une somme pondérée par position de la prise en charge. Changer le point d'excitation change quels modes sont excités; changer le point de ramassage change quels modes sont entendus. C'est le sens physique de "grève ici, écoute là".
+
+Le \texttt{ModalVoice} de Yeban dérive le fondamental de la hauteur MIDI comme $f_0 = 440\cdot2^{(note-69)/12}$ et la force d'excitation de la vitesse; la cartographie se produit à la note-on, et le chemin par échantillon ne lit que les coefficients déjà calculés. Il n'a pas de lookahead, pas de lecture d'échantillon, et aucune dépendance à une bibliothèque d'échantillon externe.
+
+\section{Quatre modèles}
+
+La différence entre les quatre modèles est de \textbf{how partiels sont espacés}. Au même niveau fondamental, les harmoniques à cordes sont proches des multiples entiers, les particules de faisceau s'étendent plus loin à mesure qu'elles montent, la membrane suit une loi carrée bidimensionnelle, et la plaque suit une loi carrée bidimensionnelle. Les formules de Yeban sont ($f_0$ est le fondamental, $k$ et $n$ sont des indices de mode):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
+\hline
+Model & Frequency spacing & Key parameter \\
+\hline
+String & $f_k=f_0\,k\sqrt{1+B k^2}$ & Stiffness $B$, default 0.0005; $B=0$ is pure harmonic \\
+Beam & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & String$\leftrightarrow$beam mix $b$, default 0; $b=0$ soft string, $b=1$ beam \\
+Membrane & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Aspect ratio $a$, default 1; two-dimensional \\
+Plate & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Aspect ratio $a$, default 1; two-dimensional \\
+\hline
+\end{tabular}
+\caption{Frequency laws of the four modal models}
+\label{tab:modal-models}
+\end{table}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
+  \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {frequency ratio};
+  \foreach \x in {1,2,3,4,5,6,7} { \draw (\x,0.15) -- (\x,-0.15); \node[below] at (\x,-0.15) {\x}; }
+  \node[left] at (0,0.6) {String};
+  \foreach \x in {1,2,3,4,5} { \draw[very thick] (\x,0.45) -- (\x,0.75); }
+  \node[left] at (0,1.6) {Beam};
+  \foreach \x in {1,3.16,6.36} { \draw[very thick] (\x,1.45) -- (\x,1.75); }
+  \node[left] at (0,2.6) {Membrane};
+  \foreach \x in {1,1.58,2,2.23,2.55} { \draw[very thick] (\x,2.45) -- (\x,2.75); }
+  \node[left] at (0,3.6) {Plate};
+  \foreach \x in {1,2.5,4,5,6.5} { \draw[very thick] (\x,3.45) -- (\x,3.75); }
+\end{tikzpicture}
+\end{center}
+
+Les lignes verticales ne marquent que les premières positions partielles; l'amplitude n'est pas dessinée. Une plus grande rigidité de la corde $B$ tire des particules élevées vers le haut; le $b$ du faisceau se déplace en continu de l'harmonique entier à la loi carrée du faisceau; membrane et plaque sont deux dimensions et énumérer $(m,n)$, avec le rapport d'aspect changeant l'espacement entre les deux directions.
+
+\section{Paramètres partagés}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{damping} & Base damping ratio $\zeta_0$ & 0.0001–1 & 0.005 \\
+\texttt{damping\_slope} & Damping slope vs frequency ratio $\zeta_1$ & 0–10 & 0.02 \\
+\texttt{stiffness} & String stiffness $B$ & 0–1 & 0.0005 \\
+\texttt{mix} & Beam string$\leftrightarrow$beam mix $b$ & 0–1 & 0 \\
+\texttt{aspect} & 2D aspect ratio $a$ & $\ge0.01$ & 1 \\
+\texttt{excitation\_x} / \texttt{excitation\_y} & Excitation position (normalized) & 0–1 & 0.5 \\
+\texttt{pickup\_x} / \texttt{pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
+\texttt{coupling} & Two-resonator coupling $k$ & 0–0.2 & 0 \\
+\texttt{coupling\_ratio} & Second resonator pitch ratio & 0.25–4 & 1.0 \\
+\hline
+\end{tabular}
+\caption{Shared parameters of the modal resonator}
+\label{tab:modal-params}
+\end{table}
+
+L'amortissement répond à "la durée des anneaux" : un $\zeta_0$ plus grand se désintègre plus rapidement, et $\zeta_1$ rend la désintégration des partiels plus rapide que les plus faibles. Les positions d'excitation et de ramassage sont pondérées par la forme du mode : exactement sur un nœud supprime ce mode. C'est de la géométrie, pas un filtre. Les modèles bidimensionnels ont besoin de $x$ et $y$, car les lignes de nodales membrane et plaque sont bidimensionnelles.
+
+Le couplage à deux résonateurs est la capacité de deuxième étape : deux oscillateurs à ressorts se répartissent les fréquences normales. À $k=0$, il dégénère en un seul résonateur et le second est silencieux; à mesure que $k$ grandit, la division devient évidente. \texttt{coupling\_ratio} définit la hauteur du deuxième résonateur par rapport au fondamental; près de 1 signifie détune. Il s'agit d'un objet avec deux cavités couplées, et non de deux instruments indépendants empilés.
+
+\section{Excitation et voix}
+
+Yeban a deux excitations : \texttt{NoiseBurst} (un bruit déterministe de graines éclatant avec la désintégration par échantillon) et \texttt{Mallet} (une impulsion courte plus un passage bas à un pôle; \texttt{hardness} plus élevé est plus lumineux et plus court). La force d'excitation est cartographiée à partir de la vitesse et réglée à la note; le chemin par échantillon ne fait que le lisser. La graine de bruit est fixée, donc la même entrée rend bit-identically deux fois - utile pour les assertions, mais il ne varie pas au hasard sur chaque coup.
+
+Le plafond partiel est de 64. La configuration se remplit à partir de l'indice bas vers le haut et s'arrête lorsque la fréquence atteint le taux d'échantillonnage $0.495\times$, de sorte que le nombre actif est généralement inférieur à 64; les modèles bidimensionnels énumérent dans l'ordre déterministe $(1,1),(2,1),(2,2),(3,1),\dots$. Le plafond de gain-compensation de membrane est de 64 et les trois autres sont 32; c'est une pince de compensation pour les longues caries, pas seulement 32 partiels.
+
+\section{État actuel: noyau DSP seulement}
+
+Vérification avant rédaction: `yeban-dsp/src/modal.rs` a \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, couplage à deux résonateurs, et le plafond 64-partiel. Mais `yeban-app`, `yeban-engine`, `yeban-modèle` et `yeban-mcp` ne contiennent aucune référence à \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}. Cela signifie :
+
+\begin{itemize}
+\item il n'y a pas de "instrument de modélisation physique" ou de type source qui puisse être placé sur une piste;
+\item il n'y a pas de surface de paramètre GUI; l'interface utilisateur n'a pas de boutons d'amortissement/de serrage/d'inspection;
+\item il n'y a pas de préréglages d'usine et aucune identité d'instrument pour "enregistrer comme préréglage";
+\item les instruments utilisables restent le polysynthétiseur, échantillonneur SFZ et la machine à tambour; la modélisation physique n'est pas parmi eux.
+\end{itemize}
+
+Ce chapitre ne peut donc pas être un guide d'opération. L'entrée de l'instrument dans le rack de l'appareil n'a pas de catégorie de "modélisation physique"; si quelque chose de similaire apparaît, vérifiez si c'est une autre source d'abord, et ne tournez pas les commandes inexistantes selon ce tableau de paramètres.
+
+\screenshot{instrument-rack-synth-presets}{L'entrée de l'instrument de périphérique-rack est ouverte; seuls les préréglages de synths actuels et les sources SFZ sont listés, sans catégorie de modélisation physique ou panneau de paramètres.}
+
+\section{Quand il sera important}
+
+La valeur de la modélisation physique est « variation continue des paramètres » et « différences matérielles sous la même excitation » : rigidité de la chaîne, mélange de faisceaux, aspect membrane, position de la pick-up de la plaque peuvent tous produire des états intermédiaires qu'une bibliothèque d'échantillons ne peut énumérer. Il convient aux tons mécaniques soutenus, aux sons réalistes grincés/étrangés, et aux conceptions qui ont besoin « du même objet avec un matériau différent ».
+
+Mais la modélisation physique n'est pas "pas nécessaire d'enregistrement, tout est donc résolu" : le mauvais mode de comptage, d'amortissement ou d'excitation peut sonner comme du bruit métallique ou ne produire aucune queue ; elle ne peut pas remplacer le véritable détail enregistré d'une bibliothèque d'échantillons. Yeban n'a pas encore cette chaîne d'instruments, les utilisateurs devraient donc utiliser le synthé ou la SFZ pour faire du son. Les paramètres et les formules sont ici la référence de conception pour un câblage ultérieur, pas les commandes qui existent maintenant.
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+The basic idea of modal synthesis & \texttt{modal-basics} \\
+Four models & \texttt{modal-four-models} \\
+Shared parameters & \texttt{modal-shared-params} \\
+Excitation and voices & \texttt{modal-excitation-voices} \\
+Current state: DSP core only & \texttt{modal-current-status} \\
+When it will matter & \texttt{modal-use-cases} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 5}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://ccrma.stanford.edu/~jos/pasp/} — CCRMA Physical Audio Signal Processing: allez plus loin dans les maths et la mise en œuvre des modes, guides d'onde et résonateurs.
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: utiliser des exemples audibles pour comparer la modélisation physique avec la synthèse par échantillonnage.
+\end{itemize}
