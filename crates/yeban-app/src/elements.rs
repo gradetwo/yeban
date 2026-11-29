@@ -3608,6 +3608,22 @@ impl ElementRegistry {
         // ------------------------------------------------------ 插件与 ARA 面板（T-FIX-83）
         // 入口在既有设备机架的本地操作行（`lower_dock.slint`），面板住隐藏模态
         // `dialogs/plugin_panel.slint`；五个动作与 MCP 同语义、同错误原文。
+        // 底栏 EQ / 混响同住这一行；它们一直是直连 `insert-eq` / `insert-reverb`，
+        // 但没有可访问 id/role，UIA 只能看到一个 Text ⇒ T-FIX-922 补齐语义。
+        registry.add(
+            "dock-insert-eq-button",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "给当前聚焦轨道插入 EQ",
+            false,
+        );
+        registry.add(
+            "dock-insert-reverb-button",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "给当前聚焦轨道插入混响",
+            false,
+        );
         registry.add(
             "plugin-panel-open-button",
             ElementKind::Button,

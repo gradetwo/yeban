@@ -436,6 +436,10 @@ export component UnifiedLowerDock inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                             }
+                            accessible-role: button;
+                            accessible-id: "dock-insert-eq-button";
+                            accessible-label: @tr("为当前聚焦轨道插入参量均衡器 EQ");
+                            accessible-action-default => { root.execute-action("insert-eq"); }
                             dock-eq-btn := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 clicked => { root.execute-action("insert-eq"); }
@@ -492,6 +496,10 @@ export component UnifiedLowerDock inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                             }
+                            accessible-role: button;
+                            accessible-id: "dock-insert-reverb-button";
+                            accessible-label: @tr("为当前聚焦轨道插入空间混响 Reverb");
+                            accessible-action-default => { root.execute-action("insert-reverb"); }
                             dock-rev-btn := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 clicked => { root.execute-action("insert-reverb"); }
