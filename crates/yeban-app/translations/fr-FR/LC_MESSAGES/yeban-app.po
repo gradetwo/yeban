@@ -155,6 +155,12 @@ msgstr "Exporter l'audio (WAV)…"
 msgid "导出分轨 (Stems)..."
 msgstr "Exporter les stems…"
 
+msgid "导出 Ableton Live Set (.als)..."
+msgstr "Exporter un Live Set Ableton (.als)…"
+
+msgid "导出 Logic Pro 工程 (.logicx)..."
+msgstr "Exporter un projet Logic Pro (.logicx)…"
+
 msgid "导出 MIDI 文件..."
 msgstr "Exporter un fichier MIDI…"
 

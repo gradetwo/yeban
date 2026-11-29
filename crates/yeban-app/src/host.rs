@@ -15168,6 +15168,7 @@ fn save_first_through_the_existing_entry(ui: &MainWindow) -> Result<(), String> 
 ///    而不需要模拟原生文件对话框。
 ///
 /// 覆盖方式（每一条都独立）：`YEBAN_UI_EXPORT_WAV_PATH` / `YEBAN_UI_EXPORT_MIDI_PATH` /
+/// `YEBAN_UI_EXPORT_ALS_PATH` / `YEBAN_UI_EXPORT_LOGIC_DIR` /
 /// `YEBAN_UI_IMPORT_MIDI_PATH` / `YEBAN_UI_LOAD_SFZ_PATH` / `YEBAN_UI_RECORD_WAV_PATH`，
 /// 秒数用
 /// `YEBAN_UI_RECORD_SECONDS`（默认 8.0 —— 与 CLI 的 `--export-wav` 默认 8 秒同档）。
@@ -15211,6 +15212,11 @@ pub struct ModulePaths {
     pub export_wav: std::path::PathBuf,
     /// ⭐ `导出 MIDI` 的落盘路径（`SMF 1`；与 CLI 的 `--export-midi` 同一条落盘实现）。
     pub export_midi: std::path::PathBuf,
+    /// ⭐ T-FIX-1029：`导出 Ableton Live Set` 的落盘路径（实验特性 `.als`）。
+    pub export_als: std::path::PathBuf,
+    /// ⭐ T-FIX-1029：`导出 Logic Pro 工程` 的目标**目录**（实验特性 `.logicx`）；
+    /// 导出侧仍会强制补 `.logicx` 后缀，回执打印**实际**目录。
+    pub export_logic: std::path::PathBuf,
     /// `导入 MIDI` 的来源文件。
     pub import_midi: std::path::PathBuf,
     /// `装载 SFZ` 的来源文件。
@@ -15233,6 +15239,8 @@ impl Default for ModulePaths {
         Self {
             export_wav: std::path::PathBuf::from("ui-export.wav"),
             export_midi: std::path::PathBuf::from("ui-export.mid"),
+            export_als: std::path::PathBuf::from("ui-export.als"),
+            export_logic: std::path::PathBuf::from("ui-export.logicx"),
             import_midi: std::path::PathBuf::from("ui-import.mid"),
             load_sfz: std::path::PathBuf::from("ui-instrument.sfz"),
             record_wav: std::path::PathBuf::from("ui-record.wav"),
@@ -15435,9 +15443,21 @@ impl ModulePaths {
             "ui-export.mid",
             defaults.export_midi,
         );
+        let export_als = tiered_absolute(
+            "YEBAN_UI_EXPORT_ALS_PATH",
+            "ui-export.als",
+            defaults.export_als,
+        );
+        let export_logic = tiered_absolute(
+            "YEBAN_UI_EXPORT_LOGIC_DIR",
+            "ui-export.logicx",
+            defaults.export_logic,
+        );
         Self {
             export_wav,
             export_midi,
+            export_als,
+            export_logic,
             import_midi: tiered_absolute(
                 "YEBAN_UI_IMPORT_MIDI_PATH",
                 "ui-import.mid",
@@ -16087,6 +16107,10 @@ fn humanize_module_receipt(receipt: &str) -> String {
         // 另走 `report_stems_progress`（不经过 `humanize_module_receipt`）。
         "export-midi" => "导出 MIDI",
         "export-stems" => "导出分轨",
+        // ⭐ T-FIX-1029：两路实验性导出的 GUI 回执也必须有人话名，⛔ 不落
+        // 到「上一步操作完成 / 没做成」的兜底。
+        "export-als" => "导出 Ableton Live Set",
+        "export-logic" => "导出 Logic Pro 工程",
         "import-midi" => "导入 MIDI",
         // ⭐ T-FIX-353：导入音频此前不在表里 ⇒ 成功只显示「上一步操作完成」，
         // 用户看不出文件去了素材池（时间线零变化），会误判导入失败。
@@ -16251,6 +16275,104 @@ fn stems_export_receipt_fields(
         ));
     }
     fields
+}
+
+/// T-FIX-1029：把多条持久化警告压成一个引号字段，供 `durability_warning=` 复用。
+/// 警告原文可能带 `"` / 换行 —— 按字段转义成 `'` / 空格，⛔ 不让一条警告把整行回执
+/// 撕成两段。空表返回空串（调用方据此不写字段）。
+#[cfg(any(
+    feature = "experimental-als-export",
+    feature = "experimental-logic-export"
+))]
+fn join_durability_warnings(warnings: &[String]) -> String {
+    warnings
+        .iter()
+        .map(|warning| {
+            warning
+                .replace('"', "'")
+                .replace('\n', " ")
+                .trim()
+                .to_owned()
+        })
+        .filter(|warning| !warning.is_empty())
+        .collect::<Vec<_>>()
+        .join("；")
+}
+
+/// T-FIX-1029：ALS 导出成功回执字段（纯函数；判据见同名单元测试）。
+/// `durability_warning` 只在有警告时出现 —— 与 T-FIX-990 的 MIDI 同款引号字段。
+#[cfg(feature = "experimental-als-export")]
+fn als_export_receipt_fields(report: &crate::export_als::AlsExportReport) -> Vec<String> {
+    let mut fields = vec![
+        "outcome=ok".to_owned(),
+        format!("path={}", report.path.display()),
+        format!("bytes={}", report.bytes),
+        format!("tracks={}", report.mapped_tracks),
+        format!("clips={}", report.mapped_clips),
+        format!("notes={}", report.mapped_notes),
+        format!("losses={}", report.losses.len()),
+    ];
+    if let Some(warning) = report.durability_warning.as_deref() {
+        fields.push(format!(
+            "durability_warning=\"{}\"",
+            warning.replace('"', "'").replace('\n', " ")
+        ));
+    }
+    fields
+}
+
+/// T-FIX-1029：ALS 导出成功提示条（纯函数）。警告写在路径之前，理由同
+/// [`midi_export_success_line`]：省略号只裁尾，警告不能被裁掉。
+#[cfg(feature = "experimental-als-export")]
+fn als_export_success_line(report: &crate::export_als::AlsExportReport) -> String {
+    match report.durability_warning.as_deref() {
+        Some(warning) => format!(
+            "导出 Ableton Live Set 完成（持久化警告：{warning}）· {}",
+            report.path.display()
+        ),
+        None => format!("导出 Ableton Live Set 完成 · {}", report.path.display()),
+    }
+}
+
+/// T-FIX-1029：Logic 导出成功回执字段（纯函数）。
+/// Logic 的警告是**多条**（bundle 内多个文件各一条）⇒ `durability_warnings={n}`
+/// 给计数、`durability_warning` 给**全量**拼接原文；⛔ 不只取首条把其余静默丢掉。
+#[cfg(feature = "experimental-logic-export")]
+fn logic_export_receipt_fields(report: &crate::export_logic::LogicExportReport) -> Vec<String> {
+    let mut fields = vec![
+        "outcome=ok".to_owned(),
+        format!("path={}", report.directory.display()),
+        format!("files={}", report.files.len()),
+        format!("regions={}", report.mapped_regions),
+        format!("notes={}", report.mapped_notes),
+        format!("losses={}", report.losses.len()),
+    ];
+    if !report.durability_warnings.is_empty() {
+        fields.push(format!(
+            "durability_warnings={}",
+            report.durability_warnings.len()
+        ));
+        fields.push(format!(
+            "durability_warning=\"{}\"",
+            join_durability_warnings(&report.durability_warnings)
+        ));
+    }
+    fields
+}
+
+/// T-FIX-1029：Logic 导出成功提示条（纯函数）。多条警告全部进这一条；
+/// 有警告仍是成功（"已保存但持久化未确认"），⛔ 不说成失败。
+#[cfg(feature = "experimental-logic-export")]
+fn logic_export_success_line(report: &crate::export_logic::LogicExportReport) -> String {
+    if report.durability_warnings.is_empty() {
+        format!("导出 Logic Pro 工程 完成 · {}", report.directory.display())
+    } else {
+        format!(
+            "导出 Logic Pro 工程 完成（持久化警告：{}）· {}",
+            join_durability_warnings(&report.durability_warnings),
+            report.directory.display()
+        )
+    }
 }
 
 /// SFZ 解码读数的**汇总计数**（只从 `WavExportReport.sfz_decoded` 抄数，
@@ -21830,6 +21952,173 @@ pub fn wire_module_actions_with_shared(
                 report_export_success(&ui, line);
             }
             module_trace("export-midi", started, &receipt);
+        });
+    }
+
+    // ------------------------------------------------------------ 导出 Ableton Live Set（实验特性门控）
+    //
+    // ⭐ T-FIX-1029：入口**永远可见**（菜单项不经 `cfg` 藏起来），但两条构建的
+    // 行为分开：
+    // - 默认构建（feature 未编译）⇒ 点名 `experimental-als-export` 的失败回执；
+    // - feature 构建 ⇒ 走 CLI 同一份 `crate::export_als::export_project_to_file`。
+    // ⛔ 不把 feature 升成默认，⛔ 不静默消失/静默失败。
+    #[cfg(not(feature = "experimental-als-export"))]
+    {
+        let weak = ui.as_weak();
+        ui.on_export_als(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            report_module_failure(
+                &ui,
+                "export-als",
+                "feature-not-compiled",
+                "导出 Ableton Live Set 没有开始：当前构建未编译实验特性 `experimental-als-export`。请用 `cargo run -p yeban-app --features experimental-als-export` 重新构建后重试。",
+                Some("feature=experimental-als-export"),
+            );
+        });
+    }
+    #[cfg(feature = "experimental-als-export")]
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let paths = Rc::clone(&paths);
+        ui.on_export_als(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let Some(port) = port.as_ref() else {
+                let receipt = module_receipt(
+                    "export-als",
+                    &module_error_fields("no-undo-port", "没有撤销端口 ⇒ 拿不到当前工程的权威读数"),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("export-als", started, &receipt);
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                let receipt = module_receipt(
+                    "export-als",
+                    &module_error_fields(
+                        NO_ACTIVE_PROJECT_CODE,
+                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("export-als", started, &receipt);
+                return;
+            };
+            let target = paths.borrow().export_als.clone();
+            ensure_default_parent_dir(&target);
+            let (receipt, ok, success_line) =
+                match crate::export_als::export_project_to_file(&project, &target) {
+                    Ok(report) => {
+                        let success_line = als_export_success_line(&report);
+                        (
+                            module_receipt("export-als", &als_export_receipt_fields(&report)),
+                            true,
+                            Some(success_line),
+                        )
+                    }
+                    Err(error) => (
+                        module_receipt(
+                            "export-als",
+                            &module_error_fields("export-als", &error.to_string()),
+                        ),
+                        false,
+                        None,
+                    ),
+                };
+            apply_module_receipt(&ui, &receipt, ok);
+            if let Some(line) = &success_line {
+                report_export_success(&ui, line);
+            }
+            module_trace("export-als", started, &receipt);
+        });
+    }
+
+    // ------------------------------------------------------------ 导出 Logic Pro 工程（实验特性门控）
+    //
+    // ⭐ T-FIX-1029：与 ALS 同款。`.logicx` 的实际目标目录由导出侧
+    // `logic_bundle_directory` 补后缀；回执打印 report.directory（实际路径），
+    // ⛔ 不打印用户输入的原值。
+    #[cfg(not(feature = "experimental-logic-export"))]
+    {
+        let weak = ui.as_weak();
+        ui.on_export_logic(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            report_module_failure(
+                &ui,
+                "export-logic",
+                "feature-not-compiled",
+                "导出 Logic Pro 工程没有开始：当前构建未编译实验特性 `experimental-logic-export`。请用 `cargo run -p yeban-app --features experimental-logic-export` 重新构建后重试。",
+                Some("feature=experimental-logic-export"),
+            );
+        });
+    }
+    #[cfg(feature = "experimental-logic-export")]
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let paths = Rc::clone(&paths);
+        ui.on_export_logic(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let Some(port) = port.as_ref() else {
+                let receipt = module_receipt(
+                    "export-logic",
+                    &module_error_fields("no-undo-port", "没有撤销端口 ⇒ 拿不到当前工程的权威读数"),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("export-logic", started, &receipt);
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                let receipt = module_receipt(
+                    "export-logic",
+                    &module_error_fields(
+                        NO_ACTIVE_PROJECT_CODE,
+                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("export-logic", started, &receipt);
+                return;
+            };
+            let target = paths.borrow().export_logic.clone();
+            let (receipt, ok, success_line) =
+                match crate::export_logic::export_project_to_bundle(&project, &target) {
+                    Ok(report) => {
+                        let success_line = logic_export_success_line(&report);
+                        (
+                            module_receipt("export-logic", &logic_export_receipt_fields(&report)),
+                            true,
+                            Some(success_line),
+                        )
+                    }
+                    Err(error) => (
+                        module_receipt(
+                            "export-logic",
+                            &module_error_fields("export-logic", &error.to_string()),
+                        ),
+                        false,
+                        None,
+                    ),
+                };
+            apply_module_receipt(&ui, &receipt, ok);
+            if let Some(line) = &success_line {
+                report_export_success(&ui, line);
+            }
+            module_trace("export-logic", started, &receipt);
         });
     }
 
@@ -31843,6 +32132,90 @@ mod tests {
         );
     }
 
+    /// T-FIX-1029：ALS 导出有持久化警告时 —— 回执字段带引号原文，提示条把警告
+    /// 写在路径之前；警告仍是成功，⛔ 不说成失败。
+    #[cfg(feature = "experimental-als-export")]
+    #[test]
+    fn als_export_receipt_fields_and_success_line_carry_a_durability_warning() {
+        let warning = "文件已替换，但目录项未确认持久化（刷目录 `/tmp/als-out` 失败: 注入）";
+        let report = crate::export_als::AlsExportReport {
+            path: std::path::PathBuf::from("/tmp/als-out/song.als"),
+            bytes: 4096,
+            temp_name: "song.tmp-1".to_owned(),
+            durability_warning: Some(warning.to_owned()),
+            mapped_tracks: 3,
+            mapped_clips: 5,
+            mapped_notes: 17,
+            losses: Vec::new(),
+        };
+        let fields = super::als_export_receipt_fields(&report);
+        assert_eq!(fields[7], format!("durability_warning=\"{warning}\""));
+        assert_eq!(fields[1], "path=/tmp/als-out/song.als");
+        let line = super::als_export_success_line(&report);
+        assert!(line.contains("持久化警告"), "{line}");
+        assert!(line.contains(warning), "{line}");
+        assert!(!line.contains("失败"), "警告不是失败: {line}");
+        assert!(line.find("持久化警告").unwrap() < line.find("/tmp/als-out/song.als").unwrap());
+
+        let clean = crate::export_als::AlsExportReport {
+            durability_warning: None,
+            ..report
+        };
+        assert_eq!(
+            super::als_export_success_line(&clean),
+            "导出 Ableton Live Set 完成 · /tmp/als-out/song.als"
+        );
+        assert!(
+            !super::als_export_receipt_fields(&clean)
+                .iter()
+                .any(|field| field.starts_with("durability_warning="))
+        );
+    }
+
+    /// T-FIX-1029：Logic 的多条持久化警告必须**全部**进 `durability_warning` 字段
+    ///（不是只留首条），提示条同样带全量；无警告时逐字干净。
+    #[cfg(feature = "experimental-logic-export")]
+    #[test]
+    fn logic_export_receipt_fields_carry_all_durability_warnings() {
+        let first = "文件已替换，但目录项未确认持久化（刷目录 `/tmp/logic/Resources` 失败: 注入）";
+        let second = "文件已替换，但目录项未确认持久化（刷目录 `/tmp/logic` 失败: 注入）";
+        let report = crate::export_logic::LogicExportReport {
+            directory: std::path::PathBuf::from("/tmp/logic/Song.logicx"),
+            files: vec![("ProjectData".to_owned(), 1024)],
+            mapped_regions: 2,
+            mapped_notes: 9,
+            losses: Vec::new(),
+            durability_warnings: vec![first.to_owned(), second.to_owned()],
+        };
+        let fields = super::logic_export_receipt_fields(&report);
+        assert_eq!(fields[7], "durability_warnings=2", "{fields:?}");
+        let joined = format!("{first}；{second}");
+        assert_eq!(
+            fields[8],
+            format!("durability_warning=\"{joined}\""),
+            "两条警告都必须进字段: {fields:?}"
+        );
+        let line = super::logic_export_success_line(&report);
+        assert!(line.contains(first) && line.contains(second), "{line}");
+        assert!(!line.contains("失败"), "警告不是失败: {line}");
+        assert!(line.find("持久化警告").unwrap() < line.find("/tmp/logic/Song.logicx").unwrap());
+
+        let clean = crate::export_logic::LogicExportReport {
+            durability_warnings: Vec::new(),
+            ..report
+        };
+        assert_eq!(
+            super::logic_export_success_line(&clean),
+            "导出 Logic Pro 工程 完成 · /tmp/logic/Song.logicx"
+        );
+        let clean_fields = super::logic_export_receipt_fields(&clean);
+        assert!(
+            !clean_fields
+                .iter()
+                .any(|field| field.starts_with("durability_warning"))
+        );
+    }
+
     /// T-FIX-990：人话行（常驻回执）—— 带警告字段的成功回执必须缀警告全文；
     /// 干净回执逐字不变；失败臂即使带字段也不缀警告（警告不是失败原因）。
     #[test]
@@ -36171,6 +36544,10 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str) {
         // （见 `stems_output_dir` 与 `crate::export_stems::export_stems`）。旧的
         // 「打开 WAV 面板 + 提示请用 CLI」分支已删除——留着会让下一个人误判成"还没修"。
         "export-midi" => ui.invoke_export_midi(),
+        // ⭐ T-FIX-1029：两路实验性导出的菜单命令 → 宿主回调（feature 关闭时回调
+        // 本身给点名 feature 的失败回执，⛔ 不在菜单层静默丢弃）。
+        "export-als" => ui.invoke_export_als(),
+        "export-logic" => ui.invoke_export_logic(),
         "import-midi" => ui.invoke_import_midi(),
         "import-audio" => ui.invoke_import_audio(),
         "load-sfz" => ui.invoke_load_sfz(),

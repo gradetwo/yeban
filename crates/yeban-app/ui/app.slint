@@ -1150,6 +1150,8 @@ export component MainWindow inherits Window {
     callback eq-curve-drag(float, float);
     callback eq-curve-release();
     callback export-midi();
+    callback export-als();
+    callback export-logic();
     callback export-wav();
     callback help-manual-close();
     callback help-manual-select(int);
@@ -1392,6 +1394,10 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
+            // ⭐ T-FIX-1029：两路实验性导出 GUI 入口。菜单项**永远可见** ——
+            // feature 未编译时点击由宿主给出点名 feature 的错误回执，⛔ 不静默消失。
+            MenuItem { title: @tr("导出 Ableton Live Set (.als)..."); activated => { root.command-execute("export-als"); } }
+            MenuItem { title: @tr("导出 Logic Pro 工程 (.logicx)..."); activated => { root.command-execute("export-logic"); } }
             MenuSeparator {}
             MenuItem { title: @tr("导入 MIDI 文件..."); activated => { root.command-execute("import-midi"); } }
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }

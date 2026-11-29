@@ -155,6 +155,12 @@ msgstr "オーディオを書き出し (WAV)…"
 msgid "导出分轨 (Stems)..."
 msgstr "ステムを書き出し…"
 
+msgid "导出 Ableton Live Set (.als)..."
+msgstr "Ableton Live Set (.als)を書き出し…"
+
+msgid "导出 Logic Pro 工程 (.logicx)..."
+msgstr "Logic Proプロジェクト(.logicx)を書き出し…"
+
 msgid "导出 MIDI 文件..."
 msgstr "MIDIファイルを書き出し…"
 
