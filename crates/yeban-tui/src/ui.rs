@@ -318,6 +318,10 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
                 style = style.add_modifier(Modifier::UNDERLINED);
             }
             let (cell, cell_style) = match clip {
+                Some(clip) if app.clip_selection.contains(&clip.id) => (
+                    "▒".repeat(bar_cols),
+                    style.fg(theme::GOLD_BRIGHT).add_modifier(Modifier::BOLD),
+                ),
                 Some(clip) if clip.muted => ("░".repeat(bar_cols), style.fg(theme::INK2)),
                 Some(_) => ("▓".repeat(bar_cols), style.fg(color)),
                 None => (

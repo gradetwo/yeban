@@ -24,7 +24,7 @@ use yeban_app::engine_host::{EditMark, EngineHost, PublishOutcome};
 use yeban_app::export_wav::WavExportOptions;
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
 use yeban_app::import_midi::MidiImportOptions;
-use yeban_app::input::{Action, InputContext, MixerParam, Resolution, View};
+use yeban_app::input::{Action, InputContext, MixerParam, MsStep, Resolution, View};
 use yeban_app::record_device::InputSourceFactory;
 use yeban_app::record_landing::{RecordTarget, land_recording_at, resolve_record_target};
 use yeban_app::record_wav::{RecordOptions, RecordPlan, Recorder};
@@ -552,6 +552,29 @@ struct RecordSession {
     target: RecordTarget,
 }
 
+/// 键盘框选态（终端没有指针拖拽，`v` + 光标移动是同一“矩形框选”的形态适配）。
+///
+/// 锚点与游标各存一份（任意方向都对）；网格里 `track` 是轨行列、`tick` 是小节起点；
+/// 音符视图里 `tick` 是片段内相对 tick（按吸附网格步进）、`pitch` 是音高游标。
+/// 选中集只由 [`App::refresh_visual_selection`] 从锚点/游标重算，⛔ 不手工拼第二份。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct VisualSelection {
+    /// 框选是否作用于音符视图（`false` = 编曲区片段网格）。
+    notes: bool,
+    /// 锚点轨行下标。
+    anchor_track: usize,
+    /// 当前游标轨行下标（网格）。
+    track: usize,
+    /// 锚点 tick（网格 = 绝对小节起点；音符 = 片段内相对 tick）。
+    anchor_tick: u64,
+    /// 当前游标 tick。
+    tick: u64,
+    /// 锚点音高（音符视图）。
+    anchor_pitch: u8,
+    /// 当前游标音高（音符视图）。
+    pitch: u8,
+}
+
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -606,7 +629,16 @@ pub struct App {
     /// 改名目标（与 `rename` 同生同灭；`None` = 未在改名）。
     rename_target: Option<RenameTarget>,
     /// 进程内片段剪贴板（三期；与 GUI 同形状：池条目 + 源摆放快照）。
+    /// 单选读数（既有判据读它）；多选时它是 `clip_clipboard` 的首份镜像。
     pub clipboard: Option<(ClipPoolEntry, ClipPlacement)>,
+    /// 多选片段剪贴板（与 GUI `clipboard_copy_selected` 同形状：身份序逐份快照）。
+    pub clip_clipboard: Vec<(ClipPoolEntry, ClipPlacement)>,
+    /// 音符剪贴板（`Cmd/Ctrl+C/X` 在音符视图内走这条；粘贴用 GUI 同一 `note_paste_ops_for`）。
+    pub note_clipboard: Vec<MidiNote>,
+    /// 编曲区多选摆放的身份集（键盘框选 / 批量操作的唯一事实源）。
+    pub clip_selection: BTreeSet<EntityId>,
+    /// 键盘框选态；`None` = 未在框选。
+    visual: Option<VisualSelection>,
     /// 片段网格的列表视图（三期；`None` = 普通网格）。
     pub list_view: Option<ListView>,
     /// 音符视图的身份选区（T-FIX-801）：`Ctrl+A` 全选 / `Delete` 批量删除 /
@@ -1054,6 +1086,10 @@ impl App {
             rename: None,
             rename_target: None,
             clipboard: None,
+            clip_clipboard: Vec::new(),
+            note_clipboard: Vec::new(),
+            clip_selection: BTreeSet::new(),
+            visual: None,
             list_view: None,
             note_selection: BTreeSet::new(),
             session_search: Vec::new(),
@@ -1721,6 +1757,224 @@ impl App {
         );
     }
 
+    /// 按摆放身份在当前工程里查快照（轨 / 摆放 / 快照）；不存在返回 `None`。
+    fn clip_placement_by_id(&self, placement_id: EntityId) -> Option<(EntityId, ClipPlacement)> {
+        for (track_id, track) in &self.project.tracks {
+            if let Some(placement) = track.clips.get(&placement_id) {
+                return Some((*track_id, *placement));
+            }
+        }
+        None
+    }
+
+    /// 当前片段操作的**身份集**：多选集非空时用它（身份序），否则回落光标处片段。
+    /// 批量删除 / 平移 / 复制 / 剪切 / 静音 / 复制副本共用这一个读点。
+    #[must_use]
+    pub fn selected_clip_ids(&self) -> Vec<String> {
+        if !self.clip_selection.is_empty() {
+            let live: Vec<String> = self
+                .clip_selection
+                .iter()
+                .filter(|id| self.clip_placement_by_id(**id).is_some())
+                .map(|id| id.to_canonical_string())
+                .collect();
+            if !live.is_empty() {
+                return live;
+            }
+        }
+        self.clip_at_cursor()
+            .map(|(_, placement_id, _)| placement_id.to_canonical_string())
+            .into_iter()
+            .collect()
+    }
+
+    /// 清空编曲区多选集（光标移动 / 单击语义：一次新定位取代旧框选）。
+    fn clear_clip_selection(&mut self) {
+        self.clip_selection.clear();
+    }
+
+    /// 是否正在键盘框选。
+    #[must_use]
+    pub const fn is_visual_selecting(&self) -> bool {
+        self.visual.is_some()
+    }
+
+    /// `v` 的唯一落点：未框选 ⇒ 以当前光标为锚点起框；已在框选 ⇒ 收框并保留选区。
+    ///
+    /// 终端没有指针拖拽，“矩形框选”落成 `v` + `h/l/j/k` 移动游标：网格里横轴按小节、
+    /// 纵轴按轨行；音符视图里横轴按吸附网格、纵轴按音高。命中判定走共享纯函数
+    /// [`bridge::clip_rect_hits`] / [`bridge::note_rect_hits`]（与 GUI 橡皮筋同一“严格相交”口径）。
+    pub fn toggle_visual_selection(&mut self) {
+        if self.visual.is_some() {
+            let selected = if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                self.note_selection.len()
+            } else {
+                self.clip_selection.len()
+            };
+            self.visual = None;
+            self.log_line(format!("框选完成：{selected} 个对象"));
+            return;
+        }
+        if matches!(self.list_view, Some(ListView::Notes { .. })) {
+            let Some((_, _, note)) = self.selected_note() else {
+                self.log_line("音符视图内没有可框选的音符".to_owned());
+                return;
+            };
+            self.visual = Some(VisualSelection {
+                notes: true,
+                anchor_track: self.selected,
+                track: self.selected,
+                anchor_tick: note.start_tick,
+                tick: note.start_tick,
+                anchor_pitch: note.pitch,
+                pitch: note.pitch,
+            });
+            self.refresh_visual_selection();
+            self.log_line("框选中：h/l 按吸附网格移时间、j/k 移音高，v/Esc 收框".to_owned());
+            return;
+        }
+        if self.list_view.is_some() || self.focus != Pane::Grid || self.view != View::Arrangement {
+            self.log_line("框选只在编曲片段网格或音符视图内接入".to_owned());
+            return;
+        }
+        let tick = u64::try_from(self.cursor_bar)
+            .unwrap_or(0)
+            .saturating_mul(self.bar_ticks().max(1));
+        self.visual = Some(VisualSelection {
+            notes: false,
+            anchor_track: self.selected,
+            track: self.selected,
+            anchor_tick: tick,
+            tick,
+            anchor_pitch: 0,
+            pitch: 0,
+        });
+        self.refresh_visual_selection();
+        self.log_line("框选中：h/l 移小节、j/k 跨轨，v/Esc 收框".to_owned());
+    }
+
+    /// 取消框选并**清空**本次选中的对象（Esc 语义：不改工程、只撤掉这次框选）。
+    fn cancel_visual_selection(&mut self) {
+        let notes = self.visual.is_some_and(|visual| visual.notes);
+        self.visual = None;
+        if notes {
+            self.note_selection.clear();
+        } else {
+            self.clip_selection.clear();
+        }
+        self.log_line("已取消框选".to_owned());
+    }
+
+    /// 框选游标移动（`apply_motion` 在框选态的唯一落点；计数前缀已折算进 `count`）。
+    fn apply_visual_motion(&mut self, motion: ViMotion, count: i32) {
+        let Some(mut visual) = self.visual else {
+            return;
+        };
+        match motion {
+            ViMotion::TrackDown | ViMotion::TrackUp => {
+                let direction: i32 = if motion == ViMotion::TrackDown { 1 } else { -1 };
+                let delta = direction.saturating_mul(count);
+                if visual.notes {
+                    let next = (i32::from(visual.pitch) + delta).clamp(0, 127);
+                    visual.pitch = u8::try_from(next).unwrap_or(visual.pitch);
+                } else {
+                    let last = self.track_ids.len().saturating_sub(1);
+                    let next = (visual.track as i32 + delta).clamp(0, last as i32);
+                    visual.track = usize::try_from(next).unwrap_or(0);
+                }
+            }
+            ViMotion::BarRight | ViMotion::BarLeft => {
+                let direction = if motion == ViMotion::BarRight { 1 } else { -1 };
+                let step = if visual.notes {
+                    i64::try_from(yeban_app::host::ROLL_SNAP_GRID_TICKS).unwrap_or(240)
+                } else {
+                    i64::try_from(self.bar_ticks().max(1)).unwrap_or(3840)
+                };
+                let delta = step
+                    .saturating_mul(i64::from(direction))
+                    .saturating_mul(i64::from(count));
+                let next = i64::try_from(visual.tick)
+                    .unwrap_or(i64::MAX)
+                    .saturating_add(delta)
+                    .max(0);
+                visual.tick = u64::try_from(next).unwrap_or(0);
+            }
+            ViMotion::First | ViMotion::Last => {
+                if visual.notes {
+                    let notes = self.view_notes();
+                    visual.tick = if motion == ViMotion::First {
+                        notes.first().map_or(0, |note| note.start_tick)
+                    } else {
+                        notes.last().map_or(0, |note| note.start_tick)
+                    };
+                } else {
+                    visual.tick = if motion == ViMotion::First {
+                        0
+                    } else {
+                        u64::try_from(self.total_bars().saturating_sub(1))
+                            .unwrap_or(0)
+                            .saturating_mul(self.bar_ticks().max(1))
+                    };
+                    visual.track = if motion == ViMotion::First {
+                        0
+                    } else {
+                        self.track_ids.len().saturating_sub(1)
+                    };
+                }
+            }
+        }
+        self.visual = Some(visual);
+        self.refresh_visual_selection();
+    }
+
+    /// 从框选锚点/游标重算选中集（唯一写者）。
+    fn refresh_visual_selection(&mut self) {
+        let Some(visual) = self.visual else {
+            return;
+        };
+        if visual.notes {
+            let grid = yeban_app::host::ROLL_SNAP_GRID_TICKS.max(1);
+            let (tick_a, tick_b) = (
+                visual.anchor_tick.min(visual.tick),
+                visual.anchor_tick.max(visual.tick).saturating_add(grid),
+            );
+            let notes = self.view_notes();
+            let hits = bridge::note_rect_hits(
+                &notes,
+                (tick_a, tick_b),
+                (visual.anchor_pitch, visual.pitch),
+            );
+            self.note_selection = hits.into_iter().collect();
+            if let Some(index) = notes
+                .iter()
+                .position(|note| self.note_selection.contains(&note.id))
+                && let Some(ListView::Notes { anchor, .. }) = &mut self.list_view
+            {
+                *anchor = index;
+            }
+            self.cursor_bar =
+                usize::try_from(visual.tick / self.bar_ticks().max(1)).unwrap_or(usize::MAX);
+            return;
+        }
+        let bar_ticks = self.bar_ticks().max(1);
+        let (tick_a, tick_b) = (
+            visual.anchor_tick.min(visual.tick),
+            visual
+                .anchor_tick
+                .max(visual.tick)
+                .saturating_add(bar_ticks),
+        );
+        let hits = bridge::clip_rect_hits(
+            &self.project,
+            &self.track_ids,
+            (visual.anchor_track, visual.track),
+            (tick_a, tick_b),
+        );
+        self.clip_selection = hits.into_iter().filter_map(|id| id.parse().ok()).collect();
+        self.selected = visual.track.min(self.track_ids.len().saturating_sub(1));
+        self.cursor_bar = usize::try_from(visual.tick / bar_ticks).unwrap_or(usize::MAX);
+    }
+
     /// 光标处的片段摆放（选中轨上）：优先「包含光标 tick 的摆放」，其次
     /// 「起点 ≥ 光标 tick 的第一个摆放」；都没有返回 `None`。
     /// 返回 `(轨道, 摆放身份, 摆放快照)`。
@@ -1742,41 +1996,27 @@ impl App {
         Some((track_id, placement.id, *placement))
     }
 
-    /// 平移光标处片段 `bars` 小节（负数向左；片段网格焦点下的 `H`/`L`）。
-    /// 走 `Op::MoveClipPlacement`，可撤销；光标跟随片段新起点。
+    /// 平移当前片段身份集 `bars` 小节（负数向左；片段网格焦点下的 `H`/`L`）。
+    /// 多选时整组共用同一 tick 位移（op 构造走 `host::clip_move_ops_for_many`），
+    /// 一次提交 = 一步撤销；光标跟到最早那条的新起点。
     pub fn move_clip_at_cursor(&mut self, bars: i32) {
-        let Some((track_id, placement_id, placement)) = self.clip_at_cursor() else {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
             self.log_line("光标处无片段可移动".to_owned());
             return;
-        };
+        }
         let delta = i64::try_from(self.bar_ticks()).unwrap_or(i64::MAX) * i64::from(bars);
-        let new_start = i64::try_from(placement.start_tick)
-            .unwrap_or(i64::MAX)
-            .saturating_add(delta)
-            .max(0);
-        let new_start = u64::try_from(new_start).unwrap_or(0);
-        if new_start == placement.start_tick {
+        let ops = yeban_app::host::clip_move_ops_for_many(&self.project, &ids, delta);
+        if ops.is_empty() {
             self.log_line("片段已在最左，无变化".to_owned());
             return;
         }
-        self.commit_edit(
-            "tui: move clip placement",
-            vec![Op::MoveClipPlacement {
-                track_id,
-                placement_id,
-                old_start_tick: placement.start_tick,
-                new_start_tick: new_start,
-            }],
-            "移动片段",
-        );
-        if self
-            .project
-            .tracks
-            .get(&track_id)
-            .is_some_and(|track| track.clips.contains_key(&placement_id))
+        self.commit_edit("tui: move clip placement", ops, "移动片段");
+        if let Some(first) = ids.first().and_then(|id| id.parse::<EntityId>().ok())
+            && let Some((_, placement)) = self.clip_placement_by_id(first)
         {
-            self.cursor_bar =
-                usize::try_from(new_start / self.bar_ticks().max(1)).unwrap_or(usize::MAX);
+            self.cursor_bar = usize::try_from(placement.start_tick / self.bar_ticks().max(1))
+                .unwrap_or(usize::MAX);
         }
     }
 
@@ -1804,22 +2044,63 @@ impl App {
         }
     }
 
-    /// 删除光标处片段（片段网格焦点下 GUI `Delete`/`Backspace` 的落点）。
-    /// 走 `Op::RemoveClipPlacement`（只删摆放，片段池条目不动），可撤销。
+    /// 改当前片段身份集的时值（`Shift+←/→`，GUI `ResizeSelectionDuration` 在编曲区的
+    /// 落点）：一档 = 一个吸附网格，逐条夹到 `≥ 1` tick，走共享
+    /// `host::clip_duration_ops_for_many`；一次提交 = 一步撤销。
+    pub fn resize_selected_clips_by_grid(&mut self, direction: i8) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可改时值".to_owned());
+            return;
+        }
+        let grid = yeban_app::host::ROLL_SNAP_GRID_TICKS;
+        let delta = yeban_app::host::resize_duration_delta_for_with_grid(direction, grid);
+        let ops = yeban_app::host::clip_duration_ops_for_many(&self.project, &ids, delta);
+        if ops.is_empty() {
+            self.log_line("片段已在 1 tick 下限，无变化".to_owned());
+            return;
+        }
+        self.commit_edit("tui: resize clip duration", ops, "改片段时值");
+    }
+
+    /// 把当前音频片段身份集按毫秒微移（`Cmd/Ctrl+Shift+←/→` 与 `+Alt` 的落点）。
+    /// 毫秒→采样换算与夹紧都在共享 `host::clip_ms_nudge_ops_for_many`（与 GUI 同一条）。
+    pub fn nudge_selected_clips_ms(&mut self, step: MsStep, direction: i8) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无音频片段可微移".to_owned());
+            return;
+        }
+        let ops = yeban_app::host::clip_ms_nudge_ops_for_many(
+            &self.project,
+            &ids,
+            step.as_f32(),
+            direction,
+        );
+        if ops.is_empty() {
+            self.log_line("没有可微移的音频片段（MIDI 片段或已在边界）".to_owned());
+            return;
+        }
+        self.commit_edit("tui: nudge clip milliseconds", ops, "毫秒微移片段");
+    }
+
+    /// 多选一次删光、一步撤销；走 GUI 同一 `host::clip_delete_ops_for_many`（只删摆放，
+    /// 池条目不动）。删除后身份集清空（陈旧身份不再参与下一次按键）。
     pub fn delete_clip_at_cursor(&mut self) {
-        let Some((track_id, placement_id, placement)) = self.clip_at_cursor() else {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
             self.log_line("光标处无片段可删除".to_owned());
             return;
-        };
-        self.commit_edit(
-            "tui: remove clip placement",
-            vec![Op::RemoveClipPlacement {
-                track_id,
-                placement_id,
-                previous_placement: placement,
-            }],
-            "删除片段",
-        );
+        }
+        let ops = yeban_app::host::clip_delete_ops_for_many(&self.project, &ids);
+        if ops.is_empty() {
+            self.log_line("选中片段在工程里已不存在：无可删除对象".to_owned());
+            return;
+        }
+        let count = ids.len();
+        self.commit_edit("tui: remove clip placement", ops, "删除片段");
+        self.clip_selection.clear();
+        self.log_line(format!("已删除 {count} 个选中片段"));
     }
 
     // ------------------------------------------------------------------
@@ -1832,45 +2113,73 @@ impl App {
     /// 左半缩短、跨点音符截断续接、右半是新池条目 + 新摆放，一步撤销。
     /// 切分点不严格落在片段内部时组合为空，如实报不可切（先 `:seek` 到片段内）。
     pub fn split_clip_at_playhead(&mut self) {
-        let Some((_track_id, placement_id, _placement)) = self.clip_at_cursor() else {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
             self.log_line("光标处无片段可切分".to_owned());
             return;
-        };
+        }
         let playhead = self.transport().position_ticks;
-        let Some((ops, _right_id)) =
-            yeban_app::host::clip_split_ops_for(&self.project, &placement_id.to_string(), playhead)
-        else {
-            self.log_line("切分点不在片段内部：先 :seek 到片段内再切".to_owned());
+        let (ops, right_ids) =
+            yeban_app::host::clip_split_ops_for_many(&self.project, &ids, playhead);
+        if ops.is_empty() {
+            self.log_line(
+                "切分点不在片段内部（任何选中片段都不含播放头）：先 :seek 到片段内再切".to_owned(),
+            );
             return;
-        };
+        }
         self.commit_edit("tui: split clip at playhead", ops, "切分片段");
+        self.clip_selection = right_ids
+            .into_iter()
+            .filter_map(|id| id.parse().ok())
+            .collect();
     }
 
-    /// 复制光标处片段到进程内剪贴板（GUI `Ctrl+C` 的落点）。
-    /// 剪贴板形状与 GUI 同：池条目 + 源摆放各一份快照；本动作不改工程。
+    /// 复制当前片段身份集到进程内剪贴板（GUI `Ctrl+C` 的落点）。
+    /// 多选逐份存（身份序），`clipboard` 保留首份镜像（既有单选判据读它）。
     pub fn copy_clip_at_cursor(&mut self) {
-        let Some((_track_id, _placement_id, placement)) = self.clip_at_cursor() else {
+        let ids = self.selected_clip_ids();
+        let mut copied = Vec::new();
+        for ulid in &ids {
+            let Some(id) = ulid.parse::<EntityId>().ok() else {
+                continue;
+            };
+            let Some((_track_id, placement)) = self.clip_placement_by_id(id) else {
+                continue;
+            };
+            let Some(entry) = self.project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            copied.push((entry.clone(), placement));
+        }
+        if copied.is_empty() {
             self.log_line("光标处无片段可复制".to_owned());
             return;
-        };
-        let Some(entry) = self.project.clip_pool.get(&placement.clip_id) else {
-            return;
-        };
-        let name = entry.name.clone();
-        self.clipboard = Some((entry.clone(), placement));
-        self.log_line(format!("已复制片段「{name}」"));
+        }
+        let count = copied.len();
+        let name = copied[0].0.name.clone();
+        self.clipboard = copied.first().cloned();
+        self.clip_clipboard = copied;
+        self.log_line(if count == 1 {
+            format!("已复制片段「{name}」")
+        } else {
+            format!("已复制 {count} 个片段")
+        });
     }
 
     /// 把剪贴板粘贴到选中轨的光标处（GUI `Ctrl+V` 的落点）。
-    /// 组合逐项照 GUI 的 `clipboard_paste`：片段与每个音符换新身份，
-    /// `AddClip` + `AddClipPlacement` 一次提交、一步撤销。
-    /// 形态差异（审计已登记）：落点用小节光标（GUI 用播放头；
-    /// TUI 的 `:seek` 同步移动两者，光标即 TUI 的编辑点）；主总线不接收粘贴。
+    /// 多选：最早一份落在光标，其余按来源起点差顺延（组内相对位置不变），
+    /// 每份 `AddClip` + `AddClipPlacement` 由 GUI 同一 `host::clipboard_paste_ops_for_entry`
+    /// 构造，一次提交、一步撤销；选区迁到新摆放集。
     pub fn paste_clipboard(&mut self) {
-        let Some((entry, base)) = self.clipboard.clone() else {
+        let mut entries = if self.clip_clipboard.is_empty() {
+            self.clipboard.clone().into_iter().collect::<Vec<_>>()
+        } else {
+            self.clip_clipboard.clone()
+        };
+        if entries.is_empty() {
             self.log_line("剪贴板为空：先 Ctrl+C 复制片段".to_owned());
             return;
-        };
+        }
         let Some(track_id) = self.selected_track_id() else {
             return;
         };
@@ -1881,71 +2190,104 @@ impl App {
         if !self.project.tracks.contains_key(&track_id) {
             return;
         }
-        let new_clip_id = EntityId::new();
-        let content = match &entry.content {
-            ClipContent::Midi { notes } => {
-                let mut fresh = std::collections::BTreeMap::new();
-                for note in notes.values() {
-                    let mut copy = note.clone();
-                    copy.id = EntityId::new();
-                    fresh.insert(copy.id, copy);
-                }
-                ClipContent::Midi { notes: fresh }
-            }
-            ClipContent::Audio { asset, gain_db } => ClipContent::Audio {
-                asset: asset.clone(),
-                gain_db: *gain_db,
-            },
-        };
-        let new_entry = ClipPoolEntry {
-            id: new_clip_id,
-            name: entry.name.clone(),
-            content,
-        };
-        let start_tick = u64::try_from(self.cursor_bar).unwrap_or(0) * self.bar_ticks();
-        let placement = ClipPlacement {
-            id: EntityId::new(),
-            clip_id: new_clip_id,
-            start_tick,
-            duration_ticks: base.duration_ticks,
-            loop_config: base.loop_config,
-            muted: false,
-            offset_samples: base.offset_samples,
-            fade_in_ticks: None,
-            fade_out_ticks: None,
-            source_start_samples: None,
-        };
-        self.commit_edit(
-            "tui: paste clip",
-            vec![
-                Op::AddClip { clip: new_entry },
-                Op::AddClipPlacement {
-                    track_id,
-                    placement,
-                },
-            ],
-            "粘贴片段",
-        );
-    }
-
-    /// 剪切光标处片段（GUI `Ctrl+X` 的落点）= 复制 + 删摆放，**一次**提交：
-    /// 与 GUI 的 `clipboard_cut` 同形，撤销一次同时回滚两者。
-    /// 删摆放的 op 走 GUI 同一构造点 `clip_delete_ops_for`（只删摆放，
-    /// 池条目留下——粘贴靠剪贴板快照，不靠池条目）。
-    pub fn cut_clip_at_cursor(&mut self) {
-        let Some((_track_id, placement_id, placement)) = self.clip_at_cursor() else {
-            self.log_line("光标处无片段可剪切".to_owned());
-            return;
-        };
-        let Some(entry) = self.project.clip_pool.get(&placement.clip_id) else {
-            return;
-        };
-        self.clipboard = Some((entry.clone(), placement));
-        let ops = yeban_app::host::clip_delete_ops_for(&self.project, &placement_id.to_string());
+        entries.sort_by_key(|(_, placement)| placement.start_tick);
+        let first_start = entries.first().map_or(0, |(_, base)| base.start_tick);
+        let cursor_tick = u64::try_from(self.cursor_bar)
+            .unwrap_or(0)
+            .saturating_mul(self.bar_ticks().max(1));
+        let mut ops = Vec::new();
+        let mut new_ids = Vec::new();
+        for (entry, base) in &entries {
+            let start_tick =
+                cursor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
+            let (mut one, placement_id) =
+                yeban_app::host::clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+            new_ids.push(placement_id);
+            ops.append(&mut one);
+        }
         if ops.is_empty() {
             return;
         }
+        let count = new_ids.len();
+        self.commit_edit("tui: paste clip", ops, "粘贴片段");
+        self.clip_selection = new_ids.into_iter().collect();
+        if let Some(first) = self.clip_selection.iter().next().copied()
+            && let Some((_, placement)) = self.clip_placement_by_id(first)
+        {
+            self.clipboard = self
+                .project
+                .clip_pool
+                .get(&placement.clip_id)
+                .cloned()
+                .map(|entry| (entry, placement));
+        }
+        self.log_line(format!("已粘贴 {count} 个片段"));
+    }
+
+    /// 剪切当前片段身份集（GUI `Ctrl+X` 的落点）= 复制 + 一次删光摆放。
+    pub fn cut_clip_at_cursor(&mut self) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可剪切".to_owned());
+            return;
+        }
+        self.copy_clip_at_cursor();
+        if self.clip_clipboard.is_empty() {
+            return;
+        }
+        let ops = yeban_app::host::clip_delete_ops_for_many(&self.project, &ids);
+        if ops.is_empty() {
+            return;
+        }
+        let count = ids.len();
         self.commit_edit("tui: cut clip", ops, "剪切片段");
+        self.clip_selection.clear();
+        self.log_line(format!("已剪切 {count} 个片段"));
+    }
+
+    /// 复制当前片段身份集（`Ctrl+D`，GUI `duplicate_selected_clip_placement` 同口径）：
+    /// 每份新身份副本落在原摆放之后，一次提交、一步撤销；选区迁到副本。
+    pub fn duplicate_selected_clips(&mut self) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可复制副本".to_owned());
+            return;
+        }
+        let mut ops = Vec::new();
+        let mut new_ids = Vec::new();
+        for ulid in &ids {
+            if let Some((mut one, new_id)) =
+                yeban_app::host::duplicate_clip_placement_ops_for(&self.project, ulid)
+            {
+                ops.append(&mut one);
+                if let Ok(id) = new_id.parse() {
+                    new_ids.push(id);
+                }
+            }
+        }
+        if ops.is_empty() {
+            self.log_line("选中片段在工程里已不存在：无法复制副本".to_owned());
+            return;
+        }
+        let count = new_ids.len();
+        self.commit_edit("tui: duplicate clip placement", ops, "复制片段副本");
+        self.clip_selection = new_ids.into_iter().collect();
+        self.log_line(format!("已复制 {count} 个片段副本"));
+    }
+
+    /// 翻转当前片段身份集的静音（GUI `Ctrl+M` 的落点；多选各按现值翻，一步撤销）。
+    pub fn toggle_selected_clip_mute(&mut self) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可静音".to_owned());
+            return;
+        }
+        let ops = yeban_app::host::clip_mute_ops_for_many(&self.project, &ids);
+        if ops.is_empty() {
+            self.log_line("选中片段在工程里已不存在：无法静音".to_owned());
+            return;
+        }
+        self.commit_edit("tui: toggle clip mute", ops, "翻转片段静音");
     }
 
     /// 打开音符视图（对象 = 光标处片段；必须是 MIDI 片段）。
@@ -2294,6 +2636,117 @@ impl App {
         }
         self.select_note_at(0);
         self.log_line(format!("已删除 {removed} 个选中音符"));
+    }
+
+    /// 复制当前音符身份集（音符视图内 `Ctrl+C`；GUI `clipboard_copy_notes` 同口径：
+    /// 只按身份从 `clip_pool` 取音符，取不到就响亮回执）。
+    pub fn copy_selected_notes(&mut self) {
+        let ids = self.selected_note_ulids();
+        if ids.is_empty() {
+            self.log_line("音符视图内无选中音符".to_owned());
+            return;
+        }
+        let notes = yeban_app::host::note_clipboard_notes_for(&self.project, &ids);
+        if notes.is_empty() {
+            self.log_line("选区音符在工程里已不存在：无可复制对象".to_owned());
+            return;
+        }
+        let count = notes.len();
+        self.note_clipboard = notes;
+        self.log_line(format!("已复制 {count} 个音符"));
+    }
+
+    /// 粘贴音符剪贴板到当前音符视图片段的**光标 tick**（`Ctrl+V`）。
+    /// op 构造走 GUI 同一 `host::note_paste_ops_for`（组内相对节奏不变、新身份）；
+    /// 光标不在片段内 ⇒ 该函数回空，这里响亮说明、⛔ 不静默夹到边界。
+    pub fn paste_note_clipboard(&mut self) {
+        if self.note_clipboard.is_empty() {
+            self.log_line("音符剪贴板为空：先在音符视图内 Ctrl+C".to_owned());
+            return;
+        }
+        let Some(ListView::Notes { placement_id, .. }) = self.list_view else {
+            self.log_line("粘贴音符只在音符视图内接入（片段网格里按 n 打开）".to_owned());
+            return;
+        };
+        let playhead = u64::try_from(self.cursor_bar)
+            .unwrap_or(0)
+            .saturating_mul(self.bar_ticks().max(1));
+        let (ops, ids) = yeban_app::host::note_paste_ops_for(
+            &self.project,
+            &self.note_clipboard,
+            &placement_id.to_canonical_string(),
+            playhead,
+        );
+        if ops.is_empty() {
+            self.log_line("粘贴点不在当前片段内：先把光标移到片段内部".to_owned());
+            return;
+        }
+        let count = ids.len();
+        self.commit_edit("tui: paste notes", ops, "粘贴音符");
+        self.note_selection = ids.into_iter().collect();
+        let notes = self.view_notes();
+        if let Some(index) = notes
+            .iter()
+            .position(|note| self.note_selection.contains(&note.id))
+            && let Some(ListView::Notes { anchor, .. }) = &mut self.list_view
+        {
+            *anchor = index;
+        }
+        self.log_line(format!("已粘贴 {count} 个音符"));
+    }
+
+    /// 剪切当前音符身份集（`Ctrl+X`）= 复制到音符剪贴板 + 一次删光，一步撤销。
+    pub fn cut_selected_notes(&mut self) {
+        let ids = self.selected_note_ulids();
+        if ids.is_empty() {
+            self.log_line("音符视图内无选中音符".to_owned());
+            return;
+        }
+        let (notes, ops) = yeban_app::host::note_cut_payload_for(&self.project, &ids);
+        if notes.is_empty() || ops.is_empty() {
+            self.log_line("选区音符在工程里已不存在：无可剪切对象".to_owned());
+            return;
+        }
+        let count = notes.len();
+        self.note_clipboard = notes;
+        self.commit_edit("tui: cut notes", ops, "剪切音符");
+        self.note_selection.clear();
+        self.select_note_at(0);
+        self.log_line(format!("已剪切 {count} 个音符"));
+    }
+
+    /// 复制当前音符身份集（`Ctrl+D`；GUI `duplicate_ops_for` 同一构造：新身份、
+    /// 右移一个吸附网格、留在原片段，一次提交、一步撤销，选区迁到副本）。
+    pub fn duplicate_selected_notes(&mut self) {
+        let ids = self.selected_note_ulids();
+        if ids.is_empty() {
+            self.log_line("音符视图内无选中音符".to_owned());
+            return;
+        }
+        let grid = yeban_app::host::ROLL_SNAP_GRID_TICKS;
+        let ops = yeban_app::host::duplicate_ops_for(&self.project, &ids, grid);
+        if ops.is_empty() {
+            self.log_line("选区音符在工程里已不存在：无法复制副本".to_owned());
+            return;
+        }
+        let mut new_ids = Vec::new();
+        for op in &ops {
+            if let Op::AddNote { note, .. } = op {
+                new_ids.push(note.id);
+            }
+        }
+        let count = new_ids.len();
+        self.commit_edit("tui: duplicate notes", ops, "复制音符副本");
+        self.note_selection = new_ids.into_iter().collect();
+        let notes = self.view_notes();
+        if let Some(index) = notes
+            .iter()
+            .position(|note| self.note_selection.contains(&note.id))
+            && let Some(ListView::Notes { anchor, .. }) = &mut self.list_view
+        {
+            *anchor = index;
+        }
+        self.log_line(format!("已复制 {count} 个音符副本"));
     }
 
     /// 改选中音符的时值（音符视图内 `<`/`>`）：一步 = 一拍，
@@ -3989,6 +4442,10 @@ impl App {
         // Esc：列表视图开着时先关视图（三期），否则清计数与半成品序列
         // （GUI 解析对 Esc 是 PassThrough，落到这里）。
         if event.code == KeyCode::Esc {
+            if self.visual.is_some() {
+                self.cancel_visual_selection();
+                return;
+            }
             if self.list_view.is_some() {
                 self.close_list_view();
                 self.log_line("返回片段网格".to_owned());
@@ -4040,6 +4497,13 @@ impl App {
         }
         // 第二段：Vi 导航层（只吃无修饰/仅 Shift 的字符键）。
         if !modified && let KeyCode::Char(ch) = event.code {
+            // 键盘框选（终端无指针拖拽；`v` 在共享表里只与 `Ctrl+V` 绑定，
+            // 裸 `v` 是 PassThrough ⇒ 不覆盖任何 GUI 键义）。
+            if ch == 'v' {
+                self.vi.reset();
+                self.toggle_visual_selection();
+                return;
+            }
             // 音符视图内的编辑键（三期，TUI 自加；这些键在共享表里是
             // PassThrough 或未占，视图外不拦截、行为不变）：
             // `J`/`K` 移音高 ±1 半音、`a` 加音符、`<`/`>` 改时值 ∓/± 一拍。
@@ -4150,6 +4614,15 @@ impl App {
 
     fn apply_motion(&mut self, motion: ViMotion, count: usize) {
         let count = i32::try_from(count).unwrap_or(i32::MAX);
+        // 框选态：同样的 h/l/j/k 改的是矩形游标，不移动对象本身。
+        if self.visual.is_some() {
+            self.apply_visual_motion(motion, count);
+            return;
+        }
+        // 光标移动 = 一次新定位，旧的多选框选作废（与 GUI 单击替换选区同义）。
+        if self.list_view.is_none() {
+            self.clear_clip_selection();
+        }
         // 三期：列表视图开着时，Vi 动作按视图分流——j/k/gg/G 动视图内的
         // 选中下标；音符视图里 h/l 动选中音符的时间（一格 = 吸附网格
         // 240 tick，与 GUI 微移的 Grid 档同值）；池视图里 h/l 无动作。
@@ -4241,7 +4714,10 @@ impl App {
             Action::NudgeMixerChannel { param, direction } => {
                 self.nudge_mixer(param, i32::from(direction));
             }
-            Action::SelectTrackBy(delta) => self.move_selection(i32::from(delta)),
+            Action::SelectTrackBy(delta) => {
+                self.clear_clip_selection();
+                self.move_selection(i32::from(delta));
+            }
             // GUI `F5`/`F6`（与 `ui/switch_main_view` 同一对白名单值）：切主视图。
             Action::ShowView(view) => self.set_view(view),
             // GUI `Ctrl+Shift+A`（`ToggleAutomation`：泳道可见性开关）→ TUI 的
@@ -4291,27 +4767,48 @@ impl App {
                 }
             }
             Action::CopyClipboard => {
-                // GUI `Ctrl+C`（三期）：片段网格焦点下复制光标处片段。
-                if self.focus == Pane::Grid {
+                // GUI `Ctrl+C`：卷帘有音符选区 ⇒ 音符；否则编曲片段（与 GUI
+                // `clipboard_copy_from_context` 同一派发口径）。
+                if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                    self.copy_selected_notes();
+                } else if self.focus == Pane::Grid {
                     self.copy_clip_at_cursor();
                 } else {
                     self.log_line("复制片段只在片段网格焦点下接入（Tab 切焦点）".to_owned());
                 }
             }
             Action::PasteClipboard => {
-                // GUI `Ctrl+V`（三期）：粘贴到选中轨的光标处。
-                if self.focus == Pane::Grid {
+                if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                    self.paste_note_clipboard();
+                } else if self.focus == Pane::Grid {
                     self.paste_clipboard();
                 } else {
                     self.log_line("粘贴片段只在片段网格焦点下接入（Tab 切焦点）".to_owned());
                 }
             }
             Action::CutClipboard => {
-                // GUI `Ctrl+X`（三期）：剪切光标处片段（复制 + 删摆放，一步撤销）。
-                if self.focus == Pane::Grid {
+                if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                    self.cut_selected_notes();
+                } else if self.focus == Pane::Grid {
                     self.cut_clip_at_cursor();
                 } else {
                     self.log_line("剪切片段只在片段网格焦点下接入（Tab 切焦点）".to_owned());
+                }
+            }
+            Action::Duplicate => {
+                if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                    self.duplicate_selected_notes();
+                } else if self.focus == Pane::Grid {
+                    self.duplicate_selected_clips();
+                } else {
+                    self.log_line("复制副本只在片段网格或音符视图内接入".to_owned());
+                }
+            }
+            Action::ToggleClipMute => {
+                if self.focus == Pane::Grid && self.list_view.is_none() {
+                    self.toggle_selected_clip_mute();
+                } else {
+                    self.log_line("片段静音只在片段网格焦点下接入（Tab 切焦点）".to_owned());
                 }
             }
             Action::NudgeSelection { step, direction } => {
@@ -4328,9 +4825,22 @@ impl App {
                 }
             }
             Action::ResizeSelectionDuration { direction } => {
-                // Shift+←/→（UI-NOTE-005 项 3）：音符视图内改选中音符时值；
-                // 换算与 op 组装都走 GUI 的同一对纯函数（同一吸附网格）。
-                self.resize_selected_note_by_grid(direction);
+                // `Shift+←/→`（UI-NOTE-005 项 3）与 GUI 的 `D-UI-17` 同一条分派：
+                // 音符视图内改音符时值；编曲片段网格内改选中片段时值。
+                if matches!(self.list_view, Some(ListView::Notes { .. })) {
+                    self.resize_selected_note_by_grid(direction);
+                } else if self.focus == Pane::Grid && self.list_view.is_none() {
+                    self.resize_selected_clips_by_grid(direction);
+                } else {
+                    self.log_line("改时值只在音符视图或片段网格内接入".to_owned());
+                }
+            }
+            Action::NudgeClipMs { direction, step_ms } => {
+                if self.focus == Pane::Grid && self.list_view.is_none() {
+                    self.nudge_selected_clips_ms(step_ms, direction);
+                } else {
+                    self.log_line("毫秒微移只在片段网格内接入（Tab 切焦点）".to_owned());
+                }
             }
             Action::Undo => self.undo(1),
             Action::Redo => self.redo(1),

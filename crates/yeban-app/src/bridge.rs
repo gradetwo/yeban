@@ -8327,6 +8327,78 @@ pub fn record_automation_touch_ops(
     record_automation_points_ops(project, target, &[(tick, value)])
 }
 
+/// 矩形框选命中的**片段摆放**身份（共享核心，TUI / GUI 同口径的纯几何）。
+///
+/// 输入是 TUI 的显示行身份序 [`display_ids`]（调用方给出它自己的可见轨序，
+/// 主总线在不在都不影响判定）、闭区间 `track_range`（行下标）与半开 tick 区间
+/// `[start, end)`。命中 = 摆放的时间跨度与 tick 区间**严格相交**（边接触不算，
+/// 与 GUI 橡皮筋框选的 `bx0 < rx1 && rx0 < bx1` 同口径），且摆放所在轨在行区间内。
+///
+/// 返回摆放身份（ULID 文本），顺序 = 行序 → 轨道内 `clips` 的 `BTreeMap` 键序；
+/// 解析不到 / 越界的行被跳过（⛔ 不猜位置）。空矩形（`end <= start` 或行区间颠倒）
+/// 返回空。
+#[must_use]
+pub fn clip_rect_hits(
+    project: &YebanProjectV1,
+    display_ids: &[EntityId],
+    track_range: (usize, usize),
+    tick_range: (u64, u64),
+) -> Vec<String> {
+    let (row_a, row_b) = track_range;
+    let (tick_a, tick_b) = tick_range;
+    if tick_b <= tick_a || display_ids.is_empty() {
+        return Vec::new();
+    }
+    let last = display_ids.len().saturating_sub(1);
+    let lo = row_a.min(row_b).min(last);
+    let hi = row_a.max(row_b).min(last);
+    let mut hits = Vec::new();
+    for index in lo..=hi {
+        let Some(track) = display_ids.get(index).and_then(|id| project.tracks.get(id)) else {
+            continue;
+        };
+        for placement in track.clips.values() {
+            let start = placement.start_tick;
+            let end = start.saturating_add(placement.duration_ticks);
+            if start < tick_b && tick_a < end {
+                hits.push(placement.id.to_string());
+            }
+        }
+    }
+    hits
+}
+
+/// 矩形框选命中的**音符**身份（共享核心；输入是一组已排序音符）。
+///
+/// 命中 = 音符的 `[start_tick, start_tick + duration)` 与 tick 区间严格相交，
+/// 且音高落在闭区间 `pitch_range` 内（与 GUI 卷帘框选“矩形与音符矩形相交”同口径）。
+/// 返回顺序 = 输入顺序（调用方通常传 `(起点, 音高, 身份)` 排序后的视图音符）。
+#[must_use]
+pub fn note_rect_hits(
+    notes: &[MidiNote],
+    tick_range: (u64, u64),
+    pitch_range: (u8, u8),
+) -> Vec<EntityId> {
+    let (tick_a, tick_b) = tick_range;
+    let (pitch_a, pitch_b) = pitch_range;
+    if tick_b <= tick_a {
+        return Vec::new();
+    }
+    let pitch_lo = pitch_a.min(pitch_b);
+    let pitch_hi = pitch_a.max(pitch_b);
+    notes
+        .iter()
+        .filter(|note| {
+            let end = note.start_tick.saturating_add(note.duration_ticks);
+            note.start_tick < tick_b
+                && tick_a < end
+                && note.pitch >= pitch_lo
+                && note.pitch <= pitch_hi
+        })
+        .map(|note| note.id)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::str::FromStr as _;

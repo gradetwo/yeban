@@ -29581,6 +29581,61 @@ pub fn clip_delete_ops_for_many(
     ops
 }
 
+/// 选中集 ⇒ 待提交的 `Op::MoveClipPlacement` 批（多选平移的 op 构造点）。
+///
+/// 一组片段共用**同一个** tick 位移（⛔ 不逐条夹紧，逐条夹会把组内相对位置拉散）；
+/// 整组左移越界时先把位移收缩到“最早那条恰好落在 0”，因此组形状保持不变。
+/// 解析不到的身份贡献零条；位移为 0 或批为空 ⇒ 回空 `Vec`（调用方不提交）。
+#[must_use]
+pub fn clip_move_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let mut targets: Vec<(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::ClipPlacement,
+    )> = Vec::new();
+    let mut earliest = u64::MAX;
+    for ulid in ulids {
+        let Some((track_id, placement_id, placement)) = clip_placement_for(project, ulid) else {
+            continue;
+        };
+        earliest = earliest.min(placement.start_tick);
+        targets.push((track_id, placement_id, *placement));
+    }
+    if targets.is_empty() || delta_ticks == 0 {
+        return Vec::new();
+    }
+    let delta = if delta_ticks < 0 {
+        let floor = i64::try_from(earliest).unwrap_or(i64::MAX);
+        delta_ticks.max(-floor)
+    } else {
+        delta_ticks
+    };
+    if delta == 0 {
+        return Vec::new();
+    }
+    targets
+        .into_iter()
+        .filter_map(|(track_id, placement_id, placement)| {
+            let next = i64::try_from(placement.start_tick)
+                .unwrap_or(i64::MAX)
+                .saturating_add(delta);
+            let new_start_tick = u64::try_from(next).ok()?;
+            (new_start_tick != placement.start_tick).then_some(
+                yeban_model::ops::Op::MoveClipPlacement {
+                    track_id,
+                    placement_id,
+                    old_start_tick: placement.start_tick,
+                    new_start_tick,
+                },
+            )
+        })
+        .collect()
+}
+
 /// ⭐ T-FIX-767：卷帘**作用域**的纯函数展开（与 `roll_scope()` 同源）。
 ///
 /// `selected_clip_ulid` 为空 ⇒ 卷帘显示的是「全部音符」⇒ 展开工程里**所有**片段的
@@ -30332,7 +30387,7 @@ pub fn clipboard_cut_from_context(
 /// `fade_out_ticks` 逐字段继承剪贴板里的来源摆放 —— 旧实现写 `None` ⇒ 复制带淡化的
 /// 片段再粘贴，副本静默变成硬切。时长与原摆放相同 ⇒ 原值仍然合法。
 #[must_use]
-fn clipboard_paste_ops_for_entry(
+pub fn clipboard_paste_ops_for_entry(
     entry: &yeban_model::project::ClipPoolEntry,
     base: &yeban_model::project::ClipPlacement,
     track_id: yeban_model::EntityId,
@@ -31129,6 +31184,38 @@ pub fn clip_duration_ops_for(
         old_duration_ticks,
         new_duration_ticks,
     }]
+}
+
+/// 选中集 ⇒ 待提交的 `Op::SetClipPlacementDuration` 批（多选改时值的 op 构造点）。
+///
+/// 逐条复用 [`clip_duration_ops_for`]（⛔ 不另起第二个构造点）；每条按自己的现值
+/// 夹到 `≥ 1` tick，已在边界的那条贡献零条。批为空时调用方不提交。
+#[must_use]
+pub fn clip_duration_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_duration_ops_for(project, ulid, delta_ticks));
+    }
+    ops
+}
+
+/// 选中集 ⇒ 待提交的毫秒微移批（逐条复用 [`clip_ms_nudge_ops_for`]）。
+#[must_use]
+pub fn clip_ms_nudge_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    step_ms: f32,
+    direction: i8,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_ms_nudge_ops_for(project, ulid, step_ms, direction));
+    }
+    ops
 }
 
 /// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频

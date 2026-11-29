@@ -311,7 +311,8 @@ fn shift_arrows_resize_note_duration_through_the_shared_recipe() {
         last_log(&app)
     );
 
-    // 阴影：视图外按 Shift+←/→ 不得改任何音符。
+    // 阴影：视图外按 Shift+←/→ 不得改任何音符；与 GUI `D-UI-17` 同一条分派，
+    // 此刻落点是编曲片段时值（必须响亮说明，不假装按键没生效）。
     app.handle_key(key(KeyCode::Esc));
     assert!(app.list_view.is_none());
     let snapshot = app.project.clip_pool[&clip_id].clone();
@@ -321,7 +322,7 @@ fn shift_arrows_resize_note_duration_through_the_shared_recipe() {
         "视图外不得改音符"
     );
     assert!(
-        last_log(&app).contains("音符视图内"),
+        last_log(&app).contains("改片段时值"),
         "视图外必须如实说明落点：{}",
         last_log(&app)
     );
