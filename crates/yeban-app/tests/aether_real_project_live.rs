@@ -27,14 +27,6 @@ use yeban_ui_test_port::render::LivePort;
 
 const NOW_MS: u64 = 1_700_000_000_000;
 
-fn midi_clip_count(project: &YebanProjectV1) -> usize {
-    project
-        .clip_pool
-        .values()
-        .filter(|entry| matches!(entry.content, ClipContent::Midi { .. }))
-        .count()
-}
-
 fn midi_note_count(project: &YebanProjectV1) -> usize {
     project
         .clip_pool
