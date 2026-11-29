@@ -2694,8 +2694,8 @@ msgstr "横方向を拡大（= または Shift+Alt+ホイール） [= / Cmd/Ctrl
 msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "横方向を縮小（- または Shift+Alt+ホイール） [= / Cmd/Ctrl+=]"
 
-msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
-msgstr "スペース 再生／一時停止・Tab ビュー切替（キャンバスフォーカス時）・1–5 ツール・[ ] A/Bブラインドテスト · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgstr "スペース 再生／一時停止・Tab フォーカス移動（編曲ビュー）・F5/F6 ビュー切替・1–5 ツール・[ ] A/Bブラインドテスト · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 
 
 msgid "主控推子 (dB)"

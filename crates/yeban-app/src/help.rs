@@ -401,6 +401,20 @@ pub fn show_onboarding_if_first_launch(ui: &MainWindow) -> bool {
     true
 }
 
+/// 启动时的引导决策：**显式打开工程**（`--open <path>`）跳过首次启动引导。
+///
+/// `--open` 是明确要求“把这份工程作为当前工程”，不是第一次看应用；
+/// 再叠一张吞掉整窗指针的模态卡片，会让下方面板页签/轨道行都点不动，
+/// 与用户的直接意图相反。帮助菜单仍可随时重开引导（`help-onboarding`）。
+/// 普通（无 `--open`）启动保持既有首次启动语义。
+#[must_use]
+pub fn show_onboarding_for_launch(ui: &MainWindow, explicit_project: bool) -> bool {
+    if explicit_project {
+        return false;
+    }
+    show_onboarding_if_first_launch(ui)
+}
+
 /// 呈现导览的某一步：先按步导航界面，再写卡片读数。
 pub fn apply_onboarding_step(ui: &MainWindow, index: usize) {
     let steps = tour_steps();

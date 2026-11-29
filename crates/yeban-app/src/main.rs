@@ -1340,11 +1340,14 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
 
     // ⭐ T-FIX-796 / ARCH-SYS-001：定时草稿 + 启动期崩溃恢复提示 + 残留临时文件清理。
     // 放在退出保护之后：恢复出来的会话会以当时 head 重设保存点，不误报脏。
+    let opened_explicit_project = project_path.is_some();
     host::wire_autosave_and_recovery(&ui, &undo_port, project_path, 0);
 
     // 新手引导首次启动自动打开（line/onboarding-help）：只在真实装配里判，
     // 无头 / 测试装配不跑这一句；落盘状态说弹过或走完过就不再弹。
-    let _ = yeban_app::help::show_onboarding_if_first_launch(&ui);
+    // T-FIX-1881：`--open` 显式打开工程时跳过 —— 否则全屏模态遮罩会吞掉
+    // 下方面板页签/轨道行的点击，用户看到的就是「页签点了不切换」。
+    let _ = yeban_app::help::show_onboarding_for_launch(&ui, opened_explicit_project);
     let undo_display = undo_port.display();
     cli::emit(&[format!(
         "撤销: 可撤销 {} 步 · 已撤销 {} 步 · 分支 {} · 实现 = undo_session (与 MCP 的 yeban_undo 同一份源码)",

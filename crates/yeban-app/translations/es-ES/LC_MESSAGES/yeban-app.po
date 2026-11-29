@@ -2694,8 +2694,8 @@ msgstr "Aumentar zoom horizontal (= o Shift+Alt+rueda) [= / Cmd/Ctrl+=]"
 msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "Reducir zoom horizontal (- o Shift+Alt+rueda) [= / Cmd/Ctrl+=]"
 
-msgid "空格 播放/暂停 · Tab 切视图 (画布聚焦时) · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
-msgstr "Espacio reproducir / pausa · Tab cambia de vista (con el lienzo enfocado) · 1–5 herramientas · [ ] escucha ciega A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgstr "Espacio reproducir/pausa · Tab mueve el foco (vista de arreglo) · F5/F6 cambia de vista · 1–5 herramientas · [ ] escucha ciega A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
 
 
 msgid "主控推子 (dB)"
