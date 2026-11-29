@@ -1084,6 +1084,13 @@ export component UnifiedLowerDock inherits Rectangle {
                     for trk[tidx] in root.tracks : Rectangle {
                         width: 82px;
                         vertical-stretch: 1;
+                        // T-FIX-1115：实时混音台的通道条此前只有 `PAN` 子控件的语义，没有
+                        // 通道条自身的语义；注册表里的 `track-N-channel-strip` 在活树上查不到。
+                        // 这里补 groupbox 身份，让父包围盒可被控件树读回，声相控件也能证明
+                        // 自己落在可见通道条内（不是注册表里另一份同名死代码）。
+                        accessible-role: groupbox;
+                        accessible-id: "track-" + (trk.id - 1) + "-channel-strip";
+                        accessible-label: @tr("通道条 {}", trk.name);
                         // flat：选中不做"换一档灰"，而是和编曲轨道头同一套语言——
                         // 条面蘸一点 accent（bg-shell 混 14% accent），读作"这条被选中"，
                         // 又不会像 skin-inset 那样在通道条上砸出一块比邻居更暗的洞。
@@ -1473,14 +1480,27 @@ export component UnifiedLowerDock inherits Rectangle {
                                     drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                     drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
                                     drop-shadow-blur: Tokens.shadow-ctl-blur;
+                                    // T-FIX-1115：只写 "C"/"L50" 会被读成 M/S 旁的第三个状态灯，而不是声相。
+                                    // 通道条宽度只够 36px，故保留同尺寸的凹槽按钮，但把 **PAN** 二字放进
+                                    // 可见读数；拖拽/双击语义仍在下面的 `mix_pan_touch`。
+                                    accessible-role: slider;
+                                    accessible-id: "track-" + (trk.id - 1) + "-pan";
+                                    accessible-label: @tr("轨道 {} 声相 PAN {}", trk.name, trk.pan);
+                                    accessible-orientation: horizontal;
+                                    accessible-value-minimum: -100;
+                                    accessible-value-maximum: 100;
+                                    accessible-value-step: 1;
+                                    accessible-value: "PAN " + trk.pan;
+                                    accessible-action-default => { root.mixer-pan-reset(trk.id - 1); }
                                     Text {
-                                        text: trk.pan;
+                                        text: "PAN " + trk.pan;
                                         font-family: Tokens.font-mono;
-                                        font-size: 8.5px;
+                                        font-size: 8px;
                                         color: mix_pan_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
                                         font-weight: 400;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
+                                        overflow: elide;
                                     }
                                     Rectangle {
                                         x: 1px;

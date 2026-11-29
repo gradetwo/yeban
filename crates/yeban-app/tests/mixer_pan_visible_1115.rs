@@ -1,0 +1,106 @@
+//! T-FIX-1115：实时混音台通道条的声相读数必须带 **PAN** 字样、可被控件树读到，
+//! 并且它在可见通道条内；拖动后读数跟着变。
+//!
+//! 红对照（修复前）：`lower_dock.slint` 的声相按钮只写 `trk.pan`（`C` / `L50`），
+//! 在 `M` / `S` 旁边看起来像第三个状态灯，且没有 `track-N-pan` 的 accessible-id；
+//! 因此本文件第一条断言在基线必然报 `track-0-pan` 不在活树。
+
+use slint::ComponentHandle as _;
+use yeban_app::bridge::ViewState;
+use yeban_app::host;
+use yeban_app::scene::DemoScene;
+use yeban_model::samples::filled_project;
+use yeban_ui_test_port::Size;
+use yeban_ui_test_port::port::{Permission, PointerButton, UiTestPort as _};
+use yeban_ui_test_port::render::LivePort;
+
+const WINDOW: Size = Size::new(1440, 900);
+
+#[test]
+fn mixer_pan_is_labelled_visible_inside_the_strip_and_draggable() {
+    let project = filled_project();
+    let view = ViewState::from_project(&project).expect("演示工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+        host::build_main_window_with_console_tab(&view, &scene, 1)
+    })
+    .expect("Tier-1 平台 + 混音台窗口");
+
+    // `build_main_window_with_console_tab` 只写 `console-tab`；`Theme.active-dock-tab`
+    // 在更新 pass 里才同步。先渲染一帧，再抓活树。
+    port.window().capture().expect("渲染一帧");
+    port.refresh_tree(None).expect("抓混音台控件树");
+
+    let (strip, pan, initial_value) = {
+        let tree = port.tree();
+        let strip = tree
+            .find_by_id("track-0-channel-strip")
+            .expect("通道条必须有可读语义身份")
+            .bounds
+            .expect("通道条必须有几何");
+        let pan = tree
+            .find_by_id("track-0-pan")
+            .expect("声相控件必须在活树里，而不是只存在于另一个不渲染的组件")
+            .clone();
+        let bounds = pan.bounds.expect("声相控件必须有几何");
+        assert_eq!(pan.role.as_str(), "slider", "声相必须是 slider 语义");
+        assert!(
+            pan.label.contains("PAN"),
+            "声相语义标签必须带 PAN：{}",
+            pan.label
+        );
+        assert_eq!(
+            pan.value.as_deref(),
+            Some("PAN C"),
+            "默认居中时可见读数必须是 PAN C，而不是孤零零的 C"
+        );
+        assert!(bounds.width >= 36, "声相按钮宽度必须保留 36px");
+        assert!(bounds.height >= 16, "声相按钮高度必须保留 16px");
+        assert!(
+            bounds.x >= strip.x
+                && bounds.y >= strip.y
+                && bounds.x + bounds.width as i32 <= strip.x + strip.width as i32
+                && bounds.y + bounds.height as i32 <= strip.y + strip.height as i32,
+            "声相按钮必须落在可见通道条内: pan={bounds:?} strip={strip:?}"
+        );
+        (strip, bounds, pan.value)
+    };
+    assert!(initial_value.is_some());
+
+    // 可操作：从按钮左缘按下，向右拖满 36px（host 的 `MIXER_PAN_TRAVEL_PX` = 36px），
+    // 松手后应提交成右声相；读数必须变成 PAN R100。
+    let start_x = f64::from(pan.x) + 2.0;
+    let start_y = f64::from(pan.y) + f64::from(pan.height) / 2.0;
+    port.dispatch_pointer_down(
+        "track-0-pan",
+        2.0,
+        f64::from(pan.height) / 2.0,
+        PointerButton::Left,
+    )
+    .expect("按下声相按钮");
+    port.dispatch_pointer_move(start_x + 36.0, start_y)
+        .expect("向右拖满 36px");
+    port.dispatch_pointer_up(PointerButton::Left)
+        .expect("松手提交声相");
+    port.refresh_tree(None).expect("拖动后重抓控件树");
+
+    let after = port
+        .tree()
+        .find_by_id("track-0-pan")
+        .expect("拖动后声相控件仍在活树")
+        .value
+        .clone();
+    assert_eq!(
+        after.as_deref(),
+        Some("PAN R100"),
+        "拖满 36px 后必须提交到右声相，并继续显示 PAN 前缀"
+    );
+
+    // 通道条仍是原来的 82px 可见条，声相按钮没有被布局挤出。
+    let strip_after = port
+        .tree()
+        .find_by_id("track-0-channel-strip")
+        .and_then(|node| node.bounds)
+        .expect("通道条几何");
+    assert_eq!(strip_after.width, strip.width, "修复不得改变通道条宽度");
+}
