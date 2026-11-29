@@ -3238,35 +3238,34 @@ fn arrow_nudge_d_focus_a_real_window_key_event_moves_the_selection() {
 
     // ---- 控制臂 ①：同一个装配里，真 `WindowEvent` 对**已绑定**的键真的到达宿主 ----
     //
-    // `Tab`（画布聚焦）⇒ `Action::ToggleView` ⇒ `arrangement-view` 翻转。它把
+    // `x` ⇒ 控制台切到混音台（`console-tab` 翻转）。它把
     // "真事件源 → key-handler → key-action → apply_action"这条链在本装配里证明为**活的**；
     // 没有它，下面 `→` 的失败就无法排除"事件根本没送到"这一解释。
-    let arrangement_before = window.get_arrangement_view();
+    // （不用 `Tab`：T-FIX-1481 起编曲视图的 `Tab` 走原生焦点遍历到轨道头，不再切视图；
+    // `F5`/`F6` 不在 `KeyCode::parse` 的键名表里。）
+    let console_before = window.get_console_tab();
     let tab = plane.plane().try_line(&request_line(
         1,
         METHOD_DISPATCH_KEY_PRESS,
-        Some(json!({ "keyCode": "Tab" })),
+        Some(json!({ "keyCode": "x" })),
     ));
-    assert!(!tab.is_error(), "`Tab` 注入必须落到真实窗口: {tab:?}");
+    assert!(!tab.is_error(), "`x` 注入必须落到真实窗口: {tab:?}");
     assert_ne!(
-        window.get_arrangement_view(),
-        arrangement_before,
-        "真事件的 `Tab` 必须真的切了视图（否则本装配里的事件源链不活，下面的 `→` 说明不了焦点问题）"
+        window.get_console_tab(),
+        console_before,
+        "真事件的 `x` 必须真的切了控制台页签（否则本装配里的事件源链不活，下面的 `→` 说明不了焦点问题）"
     );
-    // 切回原视图（`Tab` 是切换；两次 ⇒ 复原），免得把视图态带进下面的读数。
+    // 切回原页签（`e` 直达编辑器），免得把页签态带进下面的读数。
     let tab_back = plane.plane().try_line(&request_line(
         2,
         METHOD_DISPATCH_KEY_PRESS,
-        Some(json!({ "keyCode": "Tab" })),
+        Some(json!({ "keyCode": "e" })),
     ));
-    assert!(
-        !tab_back.is_error(),
-        "第二次 `Tab` 注入必须成功: {tab_back:?}"
-    );
+    assert!(!tab_back.is_error(), "`e` 注入必须落到真实窗口: {tab_back:?}");
     assert_eq!(
-        window.get_arrangement_view(),
-        arrangement_before,
-        "两次 `Tab` 必须回到原视图"
+        window.get_console_tab(),
+        console_before,
+        "`e` 必须把控制台页签切回原位"
     );
 
     // ---- 控制臂 ②：未绑定的 `\u{f704}`（F1）必须一位不动 ----
