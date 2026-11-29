@@ -35742,23 +35742,29 @@ fn resolve_and_prepare_audition_target(
 ) -> Option<(yeban_model::EntityId, Option<&'static str>)> {
     let mut project = port.try_project()?;
     let selected = selected_track_id(ui);
-    if crate::bridge::display_track(&project, selected.as_deref()).is_none()
-        && let Ok(ops) =
-            crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi)
-    {
-        let created_id = ops.iter().find_map(|op| match op {
-            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
-            _ => None,
-        });
-        if port
-            .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
-            .is_ok()
-        {
-            if let Some(tid) = created_id {
-                ui.set_selected_track_id(tid.to_canonical_string().into());
+    if crate::bridge::display_track(&project, selected.as_deref()).is_none() {
+        // 普查 F5（T-FIX-632）：自动链前两级（建轨/装乐器）失败也要被看见——
+        // 双击空白网格后"什么都没发生"与模型拒绝不可区分（与 N3 回执同源取向）。
+        match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
+            Ok(ops) => {
+                let created_id = ops.iter().find_map(|op| match op {
+                    yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+                    _ => None,
+                });
+                if port
+                    .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
+                    .is_ok()
+                {
+                    if let Some(tid) = created_id {
+                        ui.set_selected_track_id(tid.to_canonical_string().into());
+                    }
+                    refresh_undo_window(ui, port, true);
+                    project = port.try_project()?;
+                } else {
+                    report_rejected(ui, "自动建轨");
+                }
             }
-            refresh_undo_window(ui, port, true);
-            project = port.try_project()?;
+            Err(_) => report_rejected(ui, "自动建轨"),
         }
     }
 
@@ -35767,13 +35773,16 @@ fn resolve_and_prepare_audition_target(
         if track.kind == yeban_model::project::TrackKind::Midi {
             if !track.mute {
                 let ops = ensure_track_instrument_ops(&project, track.id);
-                if !ops.is_empty()
-                    && port
+                if !ops.is_empty() {
+                    if port
                         .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
                         .is_ok()
-                {
-                    refresh_undo_window(ui, port, true);
-                    project = port.try_project()?;
+                    {
+                        refresh_undo_window(ui, port, true);
+                        project = port.try_project()?;
+                    } else {
+                        report_rejected(ui, "自动装乐器");
+                    }
                 }
             }
         } else {
@@ -35816,30 +35825,38 @@ fn resolve_and_prepare_audition_target(
                 });
             if let Some(candidate) = fallback_candidate {
                 let ops = ensure_track_instrument_ops(&project, candidate.id);
-                if !ops.is_empty()
-                    && port
+                if !ops.is_empty() {
+                    if port
                         .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
                         .is_ok()
-                {
-                    refresh_undo_window(ui, port, true);
-                    project = port.try_project()?;
-                }
-            } else if let Ok(ops) =
-                crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi)
-            {
-                let created_id = ops.iter().find_map(|op| match op {
-                    yeban_model::ops::Op::AddTrack { track } => Some(track.id),
-                    _ => None,
-                });
-                if port
-                    .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
-                    .is_ok()
-                {
-                    if let Some(tid) = created_id {
-                        ui.set_selected_track_id(tid.to_canonical_string().into());
+                    {
+                        refresh_undo_window(ui, port, true);
+                        project = port.try_project()?;
+                    } else {
+                        report_rejected(ui, "自动装乐器");
                     }
-                    refresh_undo_window(ui, port, true);
-                    project = port.try_project()?;
+                }
+            } else {
+                match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
+                    Ok(ops) => {
+                        let created_id = ops.iter().find_map(|op| match op {
+                            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+                            _ => None,
+                        });
+                        if port
+                            .commit_ops(now_ms(), "piano-roll: auto create midi track", ops)
+                            .is_ok()
+                        {
+                            if let Some(tid) = created_id {
+                                ui.set_selected_track_id(tid.to_canonical_string().into());
+                            }
+                            refresh_undo_window(ui, port, true);
+                            project = port.try_project()?;
+                        } else {
+                            report_rejected(ui, "自动建轨");
+                        }
+                    }
+                    Err(_) => report_rejected(ui, "自动建轨"),
                 }
             }
         }
