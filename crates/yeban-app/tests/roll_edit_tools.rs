@@ -4600,3 +4600,50 @@ fn crate_px_per_tick(view: &yeban_app::bridge::ViewState) -> f32 {
         })
         .expect("夹具里必须有可见音符（有宽度与时值）")
 }
+
+// ---- T-FIX-1083：近失 3px 不误清选区、真空白仍清 ----
+
+/// 容差内点击选中音符且不清选区；容差外的真空白点击仍然清空选区。
+/// 纯函数命中边界由 `bridge.rs` 的 `t1083_*` 判据钉住；这里证的是宿主
+/// `install_roll_click` 真派发一次指针后的选区后果。
+#[test]
+fn a_three_pixel_miss_keeps_selection_and_a_true_blank_clears_it() {
+    let (window, port, mut plane) = assemble();
+    use slint::Model as _;
+    let view = ViewState::from_project(&port.project()).expect("投影");
+    let bounds = element_bounds(&mut plane, 1, SCROLL_AREA);
+    let viewport_width = bounds["width"].as_f64().expect("width") as f32;
+    let viewport_height = bounds["height"].as_f64().expect("height") as f32;
+    let index = a_painted_note(&view, viewport_width, viewport_height, 0.0);
+    let note = &view.notes[index];
+    // 活窗口的 base pitch 可能与投影默认 60 不同 ⇒ 用同一纯函数按实际 base
+    // 重算 y，⛔ 不拿默认 base 的坐标去点活窗口。
+    let base = window.get_roll_base_pitch().clamp(0, 127) as u8;
+    let host_x = note.x + note.width / 2.0;
+    let host_y = yeban_app::bridge::pitch_lane_y_with_base(note.pitch, base) + 5.0;
+    let (painted_x, painted_y) = host_to_painted(host_x, host_y);
+    let miss_x = painted_x + note.width / 2.0 + 3.0;
+    let blank_x = painted_x + note.width / 2.0 + 40.0;
+    assert_eq!(window.get_selected_note_count(), 0, "起点不该已有选区");
+
+    click_in_roll_by_id_at(&mut plane, 10, painted_x, painted_y);
+    assert_eq!(
+        window.get_selected_note_count(),
+        1,
+        "音符中心点击必须选中 1 颗"
+    );
+
+    click_in_roll_by_id_at(&mut plane, 20, miss_x, painted_y);
+    assert_eq!(
+        window.get_selected_note_count(),
+        1,
+        "点偏 3px 仍须命中该音符，⛔ 不清选区"
+    );
+
+    click_in_roll_by_id_at(&mut plane, 30, blank_x, painted_y);
+    assert_eq!(
+        window.get_selected_note_count(),
+        0,
+        "容差外的真空白点击仍须清空选区"
+    );
+}

@@ -329,6 +329,17 @@ pub const PITCH_LANE_HEIGHT_PX: f32 = 14.0;
 /// 每个音符块都溢出 4px，界面上看起来"方块压在水平线上"）。
 pub const NOTE_INSET_Y_PX: f32 = 2.0;
 
+/// T-FIX-1083：卷帘音符的**最小命中容差**（只放大命中矩形，⛔ 不改绘制尺寸）。
+///
+/// 默认缩放 30 tick/px 下 120 tick 的音符只画 4px 宽，点偏 3px 就落到矩形外 ⇒
+/// 宿主把裸点击当空白、静默清掉选区。横向给 4px（覆盖"偏 3px"）；纵向只给 1px：
+/// `NOTE_INSET_Y_PX(2) + NOTE_BLOCK_HEIGHT_PX(10) + 2*1 = 14 == PITCH_LANE_HEIGHT_PX`，
+/// 正好铺满本行、不抢邻行命中。
+pub const NOTE_HIT_TOLERANCE_X_PX: f32 = 4.0;
+
+/// T-FIX-1083：纵向命中容差（ rationale 见 [`NOTE_HIT_TOLERANCE_X_PX`] 的文档）。
+pub const NOTE_HIT_TOLERANCE_Y_PX: f32 = 1.0;
+
 /// 卷帘左侧琴键列的宽度（逻辑像素）—— 与 `ui/console/piano_roll.slint` 里琴键列的
 /// `width: 56px` 及网格画布的 `x: 56px` 同一读数。
 pub const ROLL_KEY_COLUMN_WIDTH_PX: f32 = 56.0;
@@ -6223,7 +6234,16 @@ impl ViewState {
             } else {
                 pitch_lane_y_with_base(note.pitch, base_pitch)
             };
-            if x >= left && x <= right && y >= note_y && y <= note_y + note_height {
+            // T-FIX-1083：命中矩形按容差向四周张开 —— 只影响"点得到"，⛔ 不改
+            // `note.x/width/y` 与 `.slint` 的绘制尺寸；纵向容差 1px 使容差矩形
+            // 刚好铺满本行，不会跨到相邻音高抢命中。
+            let tol_x = NOTE_HIT_TOLERANCE_X_PX;
+            let tol_y = NOTE_HIT_TOLERANCE_Y_PX;
+            if x >= left - tol_x
+                && x <= right + tol_x
+                && y >= note_y - tol_y
+                && y <= note_y + note_height + tol_y
+            {
                 hit = Some(index);
             }
         }
@@ -12161,5 +12181,104 @@ mod tests {
             .expect("trap 预置必须存在");
         let error = drum_gen_ops(&project, &preset, &drum_params(), Some(&master)).unwrap_err();
         assert!(error.contains("主总线"), "错误应指明主总线: {error}");
+    }
+
+    // ---- T-FIX-1083：短音符的最小命中容差（红对照见回执）----
+
+    #[test]
+    fn t1083_short_note_hit_tolerance_covers_three_pixel_miss() {
+        use yeban_model::ClipContent;
+
+        let mut project = filled_project();
+        // 把一段 MIDI 音符改成 120 tick：默认 30 tick/px ⇒ 只画 4px 宽。
+        let mut shortened = false;
+        for entry in project.clip_pool.values_mut() {
+            if let ClipContent::Midi { notes } = &mut entry.content
+                && let Some(note) = notes.values_mut().next()
+            {
+                note.duration_ticks = 120;
+                shortened = true;
+                break;
+            }
+        }
+        assert!(shortened, "夹具必须有 MIDI 音符可改短");
+
+        let view = ViewState::from_project_with_zoom(&project, 30).expect("30 tick/px 投影");
+        let width = 1920.0_f32;
+        let height = 10.0_f32;
+        let note_index = view
+            .notes
+            .iter()
+            .enumerate()
+            .find(|(_, note)| (note.width - 4.0).abs() < 1e-3)
+            .map(|(index, _)| index)
+            .expect("120 tick / 30 tick-per-px 必须画成 4px");
+        let note = &view.notes[note_index];
+        let cy = note.y + height / 2.0;
+        let cx = note.x + note.width / 2.0;
+        assert_eq!(
+            view.hit_test_visible(0.0, width, cx, cy, height),
+            Some(note_index),
+            "音符中心必命中"
+        );
+
+        // 点偏 3px（已落在绘制矩形之外）仍须命中，⛔ 不清选区。
+        let right_miss = note.x + note.width + 3.0;
+        let left_miss = note.x - 3.0;
+        assert_eq!(
+            view.hit_test_visible(0.0, width, right_miss, cy, height),
+            Some(note_index),
+            "右偏 3px 必须命中"
+        );
+        assert_eq!(
+            view.hit_test_visible(0.0, width, left_miss, cy, height),
+            Some(note_index),
+            "左偏 3px 必须命中"
+        );
+
+        // 容差之外仍是真空白 ⇒ 不命中（宿主据此清选区）。
+        let true_blank = note.x + note.width + NOTE_HIT_TOLERANCE_X_PX + 2.0;
+        assert_eq!(
+            view.hit_test_visible(0.0, width, true_blank, cy, height),
+            None,
+            "容差外的空白必须不命中"
+        );
+        // 纵向：容差矩形铺满本行但不越到相邻音高。
+        assert_eq!(
+            view.hit_test_visible(
+                0.0,
+                width,
+                cx,
+                note.y + height + NOTE_HIT_TOLERANCE_Y_PX + 1.0,
+                height
+            ),
+            None,
+            "纵向容差之外不得抢相邻行命中"
+        );
+    }
+
+    #[test]
+    fn t1083_tolerance_does_not_change_art_geometry() {
+        // 容差只放大命中矩形，⛔ 不改音符绘制宽度（视觉尺寸不变是验收条件）。
+        let mut project = filled_project();
+        for entry in project.clip_pool.values_mut() {
+            if let yeban_model::ClipContent::Midi { notes } = &mut entry.content
+                && let Some(note) = notes.values_mut().next()
+            {
+                note.duration_ticks = 120;
+                break;
+            }
+        }
+        let view = ViewState::from_project_with_zoom(&project, 30).expect("投影");
+        let note = view
+            .notes
+            .iter()
+            .find(|note| (note.width - 4.0).abs() < 1e-3)
+            .expect("4px 音符");
+        assert!(
+            (note.width - 4.0).abs() < 1e-3,
+            "绘制宽度仍是 4px，未被容差改变"
+        );
+        const { assert!(NOTE_HIT_TOLERANCE_X_PX >= 3.0) };
     }
 }
