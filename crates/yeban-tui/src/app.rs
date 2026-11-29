@@ -600,6 +600,10 @@ pub struct App {
     /// 最近一次 `:sessions` 列出的已存工程路径（按显示顺序），供 `:sessions open <n>` 按序号打开。
     /// 不另存第二套状态源：来源只有 `yeban_app::settings::recent_projects`。
     session_search: Vec<PathBuf>,
+    /// 最近一次 `:template` 列出的模板（工厂 + 用户，按库顺序），
+    /// 供 `:template <序号>` / `:new <序号>` 复用；来源仍是
+    /// `yeban_app::templates::list_templates`，TUI 不另存模板清单。
+    template_search: Vec<yeban_app::templates::TemplateEntry>,
     /// 日志行（最新在尾；底栏显示最后一条）。
     pub log: Vec<String>,
     /// 有未保存修改。
@@ -716,6 +720,253 @@ impl App {
         Ok(app)
     }
 
+    /// 空白工程会话（`:new`）：空工程归档来自 GUI 新建工程的**同一生产函数**
+    /// [`yeban_app::host::new_project_archive`]，不手写第二份空夹具；`project_path`
+    /// 为 `None`，因此首次保存仍要用户给 `:w <path>`，不会偷偷覆盖任何文件。
+    fn blank_session() -> Result<Self, String> {
+        let archive = yeban_app::host::new_project_archive();
+        let project = archive.project.clone();
+        Self::assemble(project, Some(archive), None)
+    }
+
+    /// 从模板新建会话：模板就是 `.yeban` 工程文件，读回走唯一归档入口；但
+    /// **保存落点必须为空**（打开的是未命名副本，`project_path = None`），这样
+    /// 模板文件永远不会被后续 `:w` 回写。
+    fn template_session(path: &Path) -> Result<Self, String> {
+        let archive = yeban_app::open::open_project_archive_file(
+            path,
+            &yeban_app::open::ProjectOpenOptions::default(),
+        )
+        .map_err(|error| format!("打开模板失败：{error}"))?;
+        let project = archive.project.clone();
+        Self::assemble(project, Some(archive), None)
+    }
+
+    /// 列出 `:template` 的模板库（工厂 + 用户，顺序来自
+    /// [`yeban_app::templates::list_templates`]），并记下本次清单供序号复用。
+    fn load_template_choices(
+        &mut self,
+    ) -> Result<Vec<yeban_app::templates::TemplateEntry>, String> {
+        let roots = yeban_app::templates::TemplateRoots::production()?;
+        let listing = yeban_app::templates::list_templates(&roots);
+        for diagnostic in &listing.diagnostics {
+            self.log_line(format!("模板库警告：{diagnostic}"));
+        }
+        self.template_search = listing.entries.clone();
+        Ok(listing.entries)
+    }
+
+    fn template_list_lines(entries: &[yeban_app::templates::TemplateEntry]) -> Vec<String> {
+        if entries.is_empty() {
+            return vec!["模板库为空：用 :save-as-template <path> 先存一个模板".to_owned()];
+        }
+        let mut lines = Vec::with_capacity(entries.len() + 1);
+        lines.push(format!(
+            "模板（{} 条，:template <序号|路径> 新建）：",
+            entries.len()
+        ));
+        for (index, entry) in entries.iter().enumerate() {
+            lines.push(format!(
+                "  {}）[{}] {} / {} / {} — {}",
+                index + 1,
+                entry.source.group_label(),
+                entry.style,
+                entry.substyle,
+                entry.name,
+                entry.path.display()
+            ));
+        }
+        lines
+    }
+
+    /// 解析 `:template` / `:new <template>` 的参数：绝对/相对 `.yeban` 路径优先，
+    /// 其次 `:template` 最近清单的 1 起序号，再次精确模板名（同名多义则拒绝并点名）。
+    fn resolve_template_path(&mut self, argument: &str) -> Result<PathBuf, String> {
+        let path = Path::new(argument);
+        if path.is_file() {
+            return Ok(path.to_path_buf());
+        }
+        if let Ok(index) = argument.parse::<usize>() {
+            if self.template_search.is_empty() {
+                let _ = self.load_template_choices()?;
+            }
+            if index == 0 || index > self.template_search.len() {
+                return Err(format!(
+                    "模板序号 {index} 越界：先 :template 列出（1..={}）",
+                    self.template_search.len()
+                ));
+            }
+            return Ok(self.template_search[index - 1].path.clone());
+        }
+        let entries = self.load_template_choices()?;
+        let matches: Vec<&yeban_app::templates::TemplateEntry> = entries
+            .iter()
+            .filter(|entry| entry.name == argument || entry.path == path)
+            .collect();
+        match matches.as_slice() {
+            [entry] => Ok(entry.path.clone()),
+            [] => Err(format!(
+                "没有匹配的模板 `{argument}`：先 :template 列出，或给出模板 .yeban 路径"
+            )),
+            many => {
+                let choices: Vec<String> = many
+                    .iter()
+                    .map(|entry| format!("{}（{}）", entry.name, entry.path.display()))
+                    .collect();
+                Err(format!(
+                    "模板名 `{argument}` 有 {} 个同名项，请用 :template <序号> 指定：{}",
+                    many.len(),
+                    choices.join("；")
+                ))
+            }
+        }
+    }
+
+    /// 新建/换入模板前的脏保护：与 `:open!` 同一口径，`!` 才允许丢弃未保存修改。
+    fn template_replace_guard(&mut self, force: bool, command: &str) -> bool {
+        if !self.dirty || force {
+            return true;
+        }
+        self.log_line(format!(
+            "有未保存修改：先 :w 保存，或 {command}! 强制替换当前工程"
+        ));
+        false
+    }
+
+    fn start_blank(&mut self, force: bool) {
+        if !self.template_replace_guard(force, ":new") {
+            return;
+        }
+        match Self::blank_session() {
+            Ok(next) => {
+                *self = next;
+                self.log_line("已新建空白工程（未命名；用 :w <path> 保存）".to_owned());
+            }
+            Err(error) => self.log_line(format!("新建空白工程失败：{error}")),
+        }
+    }
+
+    fn open_template(&mut self, argument: &str, force: bool, command: &str) {
+        if !self.template_replace_guard(force, command) {
+            return;
+        }
+        match self.resolve_template_path(argument) {
+            Ok(path) => match Self::template_session(&path) {
+                Ok(next) => {
+                    *self = next;
+                    self.log_line(format!(
+                        "已从模板新建（未命名副本）：{}（用 :w <path> 保存到新工程）",
+                        path.display()
+                    ));
+                }
+                Err(error) => self.log_line(error),
+            },
+            Err(error) => self.log_line(error),
+        }
+    }
+
+    fn list_templates(&mut self) {
+        match self.load_template_choices() {
+            Ok(entries) => {
+                for line in Self::template_list_lines(&entries) {
+                    self.log_line(line);
+                }
+            }
+            Err(error) => self.log_line(format!("列模板失败：{error}")),
+        }
+    }
+
+    /// 把 `<path>` 解析为**用户模板根下的三级路径**（曲风/子曲风/名.yeban）。
+    /// 不新造模板目录规则：根、段校验、落点都交给 `yeban_app::templates`。
+    fn parse_user_template_path(
+        argument: &str,
+    ) -> Result<(PathBuf, String, String, String), String> {
+        let root = yeban_app::templates::user_template_root()?;
+        let raw = Path::new(argument);
+        let path = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else {
+            root.join(raw)
+        };
+        if !path.starts_with(&root) {
+            return Err(format!(
+                "另存模板路径必须在用户模板根 `{}` 下（收到 `{}`）",
+                root.display(),
+                path.display()
+            ));
+        }
+        let relative = path
+            .strip_prefix(&root)
+            .map_err(|_| "另存模板路径不在用户模板根下".to_owned())?;
+        let components: Vec<_> = relative.components().collect();
+        if components.len() != 3
+            || !components
+                .iter()
+                .all(|component| matches!(component, std::path::Component::Normal(_)))
+        {
+            return Err(format!(
+                "另存模板路径必须是 <曲风>/<子曲风>/<模板名>.yeban 三级（收到 `{}`）",
+                path.display()
+            ));
+        }
+        let style = components[0]
+            .as_os_str()
+            .to_str()
+            .ok_or_else(|| "曲风目录名不是 UTF-8".to_owned())?
+            .to_owned();
+        let substyle = components[1]
+            .as_os_str()
+            .to_str()
+            .ok_or_else(|| "子曲风目录名不是 UTF-8".to_owned())?
+            .to_owned();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("yeban") {
+            return Err("模板文件必须以 `.yeban` 结尾".to_owned());
+        }
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| "模板名不是 UTF-8".to_owned())?
+            .to_owned();
+        Ok((root, style, substyle, name))
+    }
+
+    /// `:save-as-template[!] <path>`：当前会话 → [`template_snapshot`] →
+    /// [`yeban_app::templates::save_template_archive`]（GUI 另存模板的同一生产落点）。
+    /// `!` 只控制“目标已存在是否覆盖”，不影响当前工程与 `dirty`。
+    fn save_as_template(&mut self, argument: &str, overwrite: bool) {
+        let (root, style, substyle, name) = match Self::parse_user_template_path(argument) {
+            Ok(parts) => parts,
+            Err(error) => {
+                self.log_line(format!("另存模板失败：{error}"));
+                return;
+            }
+        };
+        let archive = ProjectArchive {
+            project: self.port.project(),
+            history_dag: Vec::new(),
+            proposals: None,
+            assets: self.port.assets(),
+            embedded_presets: self.port.embedded_presets(),
+            load_notes: Vec::new(),
+        };
+        match yeban_app::templates::save_template_archive(
+            &root, &style, &substyle, &name, &archive, overwrite,
+        ) {
+            Ok(report) => self.log_line(format!(
+                "已另存为模板 {}（{} B，资产 {}，预制 {}，撤销 0）",
+                report.path.display(),
+                report.bytes,
+                report.assets,
+                report.presets
+            )),
+            Err(yeban_app::templates::SaveTemplateError::Exists(path)) => self.log_line(format!(
+                "同名模板已存在：`{}`；用 :save-as-template! <path> 覆盖",
+                path.display()
+            )),
+            Err(error) => self.log_line(format!("另存模板失败：{error}")),
+        }
+    }
+
     fn assemble(
         project: YebanProjectV1,
         archive: Option<ProjectArchive>,
@@ -790,6 +1041,7 @@ impl App {
             list_view: None,
             note_selection: BTreeSet::new(),
             session_search: Vec::new(),
+            template_search: Vec::new(),
             log: Vec::new(),
             dirty: false,
             master_peak: 0.0,
@@ -4202,6 +4454,32 @@ impl App {
         let verb = parts.next().unwrap_or("");
         let rest = parts.next().map(str::trim).unwrap_or("");
         match verb {
+            // 工程生命周期：`:new` 空白、`:new <template>` 从模板新建；
+            // `!` 才允许替换有未保存修改的当前会话（与 :open! 同一口径）。
+            "new" | "new!" => {
+                let force = verb == "new!";
+                if rest.is_empty() {
+                    self.start_blank(force);
+                } else {
+                    self.open_template(rest, force, ":new");
+                }
+            }
+            // `:new <template>` 的显式别名；不带参数时列出模板库。
+            "template" | "template!" => {
+                if rest.is_empty() {
+                    self.list_templates();
+                } else {
+                    self.open_template(rest, verb == "template!", ":template");
+                }
+            }
+            // 另存模板：`:save-as-template!` 才允许覆盖同名模板。
+            "save-as-template" | "save-as-template!" => {
+                if rest.is_empty() {
+                    self.log_line("用法：:save-as-template <曲风>/<子曲风>/<名>.yeban".to_owned());
+                } else {
+                    self.save_as_template(rest, verb == "save-as-template!");
+                }
+            }
             "q" => {
                 if self.guard_recording("退出") {
                     return;
@@ -5691,5 +5969,180 @@ mod tests {
         app.retry_deferred_publish();
         assert!(!app.publish_deferred, "延后标记应被清掉");
         assert!(!app.dirty, "保存后延迟发布成功不得把 dirty 置回 true");
+    }
+
+    #[test]
+    fn t_fix_1493_new_blank_saves_yeban_and_gui_open_reads_back() {
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
+        let path = std::env::temp_dir().join(format!(
+            "yeban-tui-t1493-new-{}-{}.yeban",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ));
+        let _cleanup = Cleanup(path.clone());
+
+        let mut app = App::with_demo().expect("demo app");
+        assert!(app.project.tracks.len() > 1, "演示工程应有多条轨");
+        app.execute_command("new");
+        assert!(
+            app.log.iter().any(|line| line.contains("已新建空白工程")),
+            "空白新建必须回执：{:?}",
+            app.log
+        );
+        assert!(app.project_path.is_none(), "空白新工程不得绑定保存路径");
+        assert_eq!(app.project.tracks.len(), 1, "空白工程只应有主总线");
+        assert_eq!(
+            app.project.tracks.values().next().map(|track| track.kind),
+            Some(TrackKind::Master)
+        );
+
+        app.execute_command(&format!("w {}", path.display()));
+        assert_eq!(
+            app.project_path.as_deref(),
+            Some(path.as_path()),
+            ":w <path> 后应把路径记到会话"
+        );
+        let opened = yeban_app::open::open_project_document_file(
+            &path,
+            &yeban_app::open::ProjectOpenOptions::default(),
+        )
+        .expect("GUI 打开路径应读回 TUI 新建的 .yeban");
+        assert_eq!(opened.archive.project.tracks.len(), 1);
+        assert_eq!(opened.archive.project.title, app.project.title);
+    }
+
+    #[test]
+    fn t_fix_1493_save_as_template_writes_three_level_and_guards_overwrite() {
+        let root = yeban_app::templates::user_template_root().expect("用户模板根");
+        let style = format!(
+            "t_fix_1493_{}_{}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        );
+        let name = format!("模板-{}", EntityId::new().to_canonical_string());
+        let style_dir = root.join(&style);
+        let path = style_dir.join("子曲风").join(format!("{name}.yeban"));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(style_dir);
+
+        let mut app =
+            App::with_project(yeban_model::samples::default_project()).expect("blank app");
+        let tracks = app.project.tracks.len();
+        app.execute_command(&format!("save-as-template {}", path.display()));
+        assert!(
+            app.log.iter().any(|line| line.contains("已另存为模板")),
+            "另存模板必须回执：{:?}",
+            app.log
+        );
+        assert!(path.is_file(), "模板应落在用户模板根的三级路径下");
+        let opened = yeban_app::open::open_project_document_file(
+            &path,
+            &yeban_app::open::ProjectOpenOptions::default(),
+        )
+        .expect("GUI 打开路径应读回模板");
+        assert_eq!(opened.archive.project.tracks.len(), tracks);
+        assert!(
+            opened.archive.history_dag.is_empty(),
+            "模板快照必须剥掉撤销历史"
+        );
+
+        let before = std::fs::read(&path).expect("读第一版模板");
+        app.execute_command(&format!("save-as-template {}", path.display()));
+        assert!(
+            app.log.iter().any(|line| line.contains("同名模板已存在")),
+            "未带 ! 的同名保存必须响亮拒绝：{:?}",
+            app.log
+        );
+        assert_eq!(std::fs::read(&path).expect("读未覆盖模板"), before);
+        app.execute_command(&format!("save-as-template! {}", path.display()));
+        assert!(
+            app.log
+                .iter()
+                .rev()
+                .any(|line| line.contains("已另存为模板")),
+            "带 ! 的同名保存应覆盖：{:?}",
+            app.log
+        );
+    }
+
+    #[test]
+    fn t_fix_1493_new_from_template_is_unnamed_and_dirty_guard_names_force() {
+        let root = yeban_app::templates::user_template_root().expect("用户模板根");
+        let style = format!(
+            "t_fix_1493_{}_{}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        );
+        let name = format!("模板-{}", EntityId::new().to_canonical_string());
+        let style_dir = root.join(&style);
+        let path = style_dir.join("子曲风").join(format!("{name}.yeban"));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(style_dir);
+
+        let mut writer =
+            App::with_project(yeban_model::samples::default_project()).expect("blank writer");
+        let tracks = writer.project.tracks.len();
+        writer.execute_command(&format!("save-as-template! {}", path.display()));
+        assert!(path.is_file(), "模板夹具应写出");
+
+        let mut app =
+            App::with_project(yeban_model::samples::default_project()).expect("blank app");
+        app.dirty = true;
+        let dirty_tracks = app.project.tracks.len();
+        app.execute_command(&format!("new {}", path.display()));
+        assert!(
+            app.log
+                .iter()
+                .any(|line| line.contains("有未保存修改") && line.contains(":new!")),
+            "脏工程替换必须点名 :new!：{:?}",
+            app.log
+        );
+        assert_eq!(
+            app.project.tracks.len(),
+            dirty_tracks,
+            "拒绝后当前工程一位不动"
+        );
+        assert!(app.dirty);
+
+        app.execute_command(&format!("new! {}", path.display()));
+        assert!(
+            app.log.iter().any(|line| line.contains("未命名副本")),
+            "从模板新建必须回执未命名副本：{:?}",
+            app.log
+        );
+        assert!(app.project_path.is_none(), "模板副本不得把保存落点指回模板");
+        assert!(!app.dirty, "换入模板副本后应是干净未命名工程");
+        assert_eq!(app.project.tracks.len(), tracks);
+
+        let mut lister =
+            App::with_project(yeban_model::samples::default_project()).expect("blank lister");
+        lister.execute_command("template");
+        assert!(
+            lister.log.iter().any(|line| line.contains(&name)),
+            ":template 应列出刚存的模板：{:?}",
+            lister.log
+        );
+        lister.execute_command(&format!("template {name}"));
+        assert!(
+            lister.log.iter().any(|line| line.contains("未命名副本")),
+            "按模板名新建应成功：{:?}",
+            lister.log
+        );
+        assert!(lister.project_path.is_none());
     }
 }

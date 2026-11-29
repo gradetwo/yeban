@@ -90,6 +90,9 @@ Vi 层。
 | 保存工程 | `Ctrl+S` | `Ctrl+S`（同）；另有 `:w [path]` 命令形态 | 已接 |
 | 另存为 | `Ctrl+Shift+S` | 同键 → 提示用 `:w <path>` | 形态适配 |
 | 打开工程 | `Ctrl+O` | 同键 → 提示用 `:open <path>` | 形态适配 |
+| 新建空白工程 | 文件菜单 → 新建空白工程 | `:new`（脏时拦）；`:new!` 强制 | 已接（T-FIX-1493；空归档走 `yeban_app::host::new_project_archive`） |
+| 从模板新建 | 文件菜单 → 从模板新建... | `:template` 列出；`:new <模板>` / `:template <序号\|路径>` 新建 | 已接（T-FIX-1493；打开为未命名副本，`project_path` 为空） |
+| 另存为模板 | 文件菜单 → 另存为模板... | `:save-as-template <曲风>/<子曲风>/<名>.yeban`；`!` 覆盖 | 已接（T-FIX-1493；`save_template_archive` 同一落点，模板根与三级校验不变） |
 | 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Shift+Z` | 同键；另加 Vi `u`（可带计数）/ `Ctrl+R`（二期 K3 改判） | 已接（走 `UndoPort`，与 GUI 同一撤销栈） |
 | 删除选区 | `Delete` / `Backspace` | 同键 → 轨道焦点下删选中轨；片段网格焦点下删光标处片段摆放；音符视图删身份选区（一次一步撤销）；主总线轨道拒绝 | 已接（T-FIX-799 删轨走 `bridge::track_delete_ops_on`，与 GUI `track-delete` 同源；T-FIX-801 音符批量删经撤销端口） |
 | 音符全选 | `Cmd/Ctrl+A` | `Ctrl+A`（仅音符视图当前片段；随后 `Delete` 批量删、方向键批量微移） | 已接（T-FIX-801） |
@@ -196,7 +199,8 @@ Vi 层新增（仅导航与模式，不占共享动作）：
 
 Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
 `rewind`、`seek <小节号（1 起）>`、`tempo <BPM>`、`export wav <path>`、`open[!] <path>`、
-`demo[!]`、`notes`、`pool`、`stems <目录>`、`diag [目录]`、
+`demo[!]`、`new [模板]` / `new! [模板]`、`template [序号\|路径\|名]` / `template! <模板>`、
+`save-as-template[!] <曲风>/<子曲风>/<名>.yeban`、`notes`、`pool`、`stems <目录>`、`diag [目录]`、
 `drum <风格> [小节] [复杂度] [强度] [摇摆] [种子] [fill|nofill]`、`device [on|off|status]`、
 `info` / `clock`、`a11y`。
 
@@ -254,7 +258,8 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
   `:pool` 视图里删（无引用才删得掉）。
 - 电平只显示主总线峰值（单条竖条）；逐轨电平、波形未画（Canvas 底栏已用
   盲文库点阵画位置进度 + 播放头 + 主总线电平）。
-- 创作面：建轨（`:track`）与建片段（`:clip`）已接；仍无新建工程、换乐器、
+- 创作面：新建空白工程 / 从模板新建 / 另存为模板（`:new`、`:template`、
+  `:save-as-template`）已接；建轨（`:track`）与建片段（`:clip`）已接；仍无换乐器、
   加设备/效果、录音、循环、节拍器。
 - 录音、节拍器、循环播放、AI 抽屉等 GUI 动作未接。
 - 实时播放默认走控制面墙钟（无音频设备输出）；`:device on` 可开真实设备腿（设备不可用时
