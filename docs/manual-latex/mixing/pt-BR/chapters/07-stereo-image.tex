@@ -1,0 +1,403 @@
+\chapter{Imagem Estéreo e Pan}
+\label{chap:stereo-image}
+
+\classquote{有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。}{《老子·第二章》 / Laozi, Chapter 2}{Tradução: Ser e não ser geram um ao outro; longo e curto definem um ao outro; alto e baixo apoiam-se um no outro; som e voz harmonizam-se; frente e trás seguem-se. Nota: o estéreo é relacional — esquerda só significa algo em relação à direita.}
+
+O pan responde ``onde este som fica, à esquerda ou à direita'', a largura
+estéreo responde ``a que distância ficam seus dois lados'', e a
+compatibilidade mono responde ``quanto resta depois que os canais esquerdo
+e direito são somados''. Muitas vezes as três são reduzidas a um só botão
+de ``imagem'', mas no Yeban elas vivem em camadas diferentes: pan da faixa
+na fonte, largura no estágio M/S do channel strip, estreitamento de baixas
+frequências no mono-maker do strip, e verificação de mono no caminho de
+monitoração da sala de controle. Este capítulo segue essas quatro camadas
+e marca os controles que não são oferecidos.
+
+\section{Três camadas distintas}
+
+O Yeban não tem um só controle global de imagem. Ele tem três famílias
+independentes de parâmetros:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.40\linewidth}@{}}
+\hline
+Camada & Parâmetro / entrada & Escopo e limite \\
+\hline
+Faixa & \texttt{TrackV3.pan}, a célula de pan de cada faixa do Mixer & $-1$--$+1$; cada faixa, bus e master tem o seu; pode ser automatizado como \texttt{TrackPan} \\
+Channel strip & \texttt{strip\_width}, \texttt{mono\_below\_hz}, \texttt{ms\_mid\_*} & Existe somente quando a faixa tem um channel strip; não é um botão de largura ao lado do fader \\
+Região SFZ & \texttt{pan}, \texttt{width}, \texttt{position} & Por região de sampler; somente no arquivo SFZ, sem editor na interface \\
+\hline
+\end{tabular}
+\caption{As três camadas de parâmetros de imagem no Yeban}
+\label{tab:stereo-layers}
+\end{table}
+
+O pan da faixa move a faixa inteira para a esquerda ou para a direita; a
+largura do channel strip espalha ou colapsa seus componentes
+esquerdo/direito; o pan de uma região SFZ posiciona uma fatia específica
+do instrumento amostrado. Eles podem ser combinados, mas um não pode fazer
+o trabalho do outro.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=7mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=22mm, minimum height=8mm, align=center, font=\scriptsize},
+  branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (src) {source: audio clip\\or SFZ region};
+  \node[box, right=of src] (tpan) {track pan\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {channel strip\\width/mid/mono};
+  \node[box, right=of strip] (bus) {bus and master\\their own pan};
+  \node[box, right=of bus] (mon) {control room\\MONO/SIDE/DIM};
+  \node[box, below=of mon] (out) {audio output\\export bypasses monitor};
+  \node[branch, below=of strip] (sfz) {SFZ region image\\pan→width→position};
+  \draw[arrow] (src) -- (tpan);
+  \draw[arrow] (tpan) -- (strip);
+  \draw[arrow] (strip) -- (bus);
+  \draw[arrow] (bus) -- (mon);
+  \draw[arrow] (mon) -- (out);
+  \draw[arrow, dashed] (sfz) -- (tpan);
+\end{tikzpicture}
+\end{center}
+
+\screenshot{mixer-pan-strip}{A faixa do Mixer tem uma faixa selecionada; a célula de pan mostra C ou L50/R50, e os valores de fader e pan estão visíveis.}
+
+\section{Pan da faixa e as quatro leis de pan}
+
+O pan da faixa é limitado a $-1$--$+1$: $-1$ é totalmente à esquerda, $0$
+é o centro, $+1$ é totalmente à direita. A interface converte o inteiro
+em milésimos em leituras como \texttt{C}, \texttt{L50} e \texttt{R50}: o
+centro mostra \texttt{C}, valores negativos mostram \texttt{L} mais uma
+porcentagem inteira, valores positivos mostram \texttt{R} mais uma
+porcentagem. A célula de pan da faixa do Mixer, o inspetor e o arranjo
+compartilham um só valor.
+
+O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
+\texttt{audio\_config.pan\_law} do projeto. O Yeban tem quatro leis:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.22\linewidth}p{0.20\linewidth}p{0.16\linewidth}@{}}
+\hline
+Nome serializado & Curva & Centro da curva (antes da regra de identidade) & Nível no centro \\
+\hline
+\texttt{Linear} & $L=1-p$, $R=p$, $p=(pan+1)/2$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$, $R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3.01$ dB \\
+\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$, $R=\sin^{\alpha}\theta$ & $(0.5957,0.5957)$ & $-4.50$ dB \\
+\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$, $R=\sin^2\theta$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\hline
+\end{tabular}
+\caption{As quatro leis de pan; $\theta=(pan+1)\pi/4$, $\alpha=0.45/\log_{10}2\approx1.4948677$}
+\label{tab:pan-laws}
+\end{table}
+
+O padrão é \texttt{ConstantPower\allowbreak Minus3dB}: a soma da energia
+esquerda e direita é exatamente um, então varrer o pan não colapsa a
+energia total. A lei linear mantém a soma das amplitudes em um e perde
+6 dB no centro; $-4,5$ dB e $-6$ dB são as outras duas curvas de potência
+constante. O campo do projeto aceita os quatro nomes serializados acima,
+mas a interface atual não tem seletor de lei de pan; altere
+\texttt{audio\_config.pan\_law} diretamente no JSON do projeto, e note
+que o MCP hoje não tem um escritor para ela.
+
+\subsection{Identidade no centro e o degrau de 3 dB}
+
+No centro exato, o Yeban não usa o centro da curva. Ele usa identidade:
+
+\begin{center}
+\texttt{centered\_pan\_gains(pan, law)}:\quad
+$\texttt{pan}=0$ or non-finite $\Rightarrow (1.0,1.0)$; otherwise \texttt{pan\_gains}.
+\end{center}
+
+Assim, uma faixa lendo \texttt{C} multiplica os dois lados por um, e a
+monitoração e a exportação concordam bit a bit. Assim que o pan sai do
+centro, ele cai na curva selecionada. Para a lei padrão de $-3$ dB,
+$\mathrm{pan}=\pm\epsilon$ dá cerca de $0,7071$ em cada lado, $3,01$ dB
+abaixo do centro; o degrau é de $6,02$ dB para a lei linear, cerca de
+$4,50$ dB para $-4,5$ dB, e $6,02$ dB para $-6$ dB. Este é o contrato
+existente do Yeban, não um erro de digitação: o centro precisa se alinhar
+com o caso offline de ``pan intocado'', e o preço é um degrau audível
+entre o centro exato e um pan não zero minúsculo.
+
+A leitura da interface arredonda para milésimos, então um pan não zero
+muito pequeno pode exibir \texttt{C} enquanto o processamento já segue a
+curva. Não infira ``identidade'' de um \texttt{C} exibido; para restaurar
+com exatidão, escreva o valor de volta para $0$.
+
+\subsection{Faixas, buses e automação}
+
+Faixas, buses auxiliares e o master carregam, cada um, um \texttt{pan}, e
+todos usam o mesmo \texttt{centered\_pan\_gains}. O pan do master não é
+um balanço de saída nem um ganho do master; ele move a mixagem inteira
+para a esquerda ou para a direita. Não o use para corrigir a posição de
+um instrumento.
+
+O pan pode ser escrito como uma faixa de automação \texttt{TrackPan}.
+Quando há automação, ela substitui o \texttt{pan} estático da faixa,
+suavizado por amostra com uma constante de tempo de 5 ms; o valor estático
+só é usado quando não há automação. Veja o capítulo de automação para
+desenho e leitura; este capítulo não o repete.
+
+\section{Largura: a escala M/S do channel strip}
+
+O Yeban não tem fader de largura por faixa nem parâmetro de faixa chamado
+\texttt{width}. A largura real mora no dispositivo channel strip como
+\texttt{strip\_width} (apelido \texttt{channel\_width}), faixa $0,0$--$2,0$,
+padrão $1,0$:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{strip\_width} & Escala de largura M/S; $1$ neutro, $0$ mono, $2$ dobrado & 0.0--2.0 & 1.0 \\
+\texttt{mono\_below\_hz} & Frequência de corte do mono-maker; $\le0$ desvia & 0--1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & Ganho de pico só no mid & $-60$--$24$ dB & 0 \\
+\texttt{ms\_mid\_freq\_hz} & Centro do pico de mid M/S & 100--12000 Hz & 2000 \\
+\hline
+\end{tabular}
+\caption{Parâmetros de largura e M/S do channel strip}
+\label{tab:strip-width-params}
+\end{table}
+
+O estágio de largura calcula:
+
+\begin{center}
+\texttt{mid = 0.5(L+R)};\quad \texttt{side = 0.5(L-R) * strip\_width};\quad
+\texttt{(L,R) = (mid+side, mid-side)}.
+\end{center}
+
+Em $1,0$, o estágio é pulado bit a bit: sem ida e volta M/S, porque em
+$f32$, $(m+s)+(m-s)$ não é garantido igual a $2m$. Em $0,0$, o side é
+multiplicado por zero, os dois canais mantêm apenas o mid, e a faixa
+inteira vira mono. Em $2,0$, o side é dobrado, a diferença esquerda/direita
+é exagerada e a imagem parece mais ampla, enquanto o centro e a relação de
+fase de baixas frequências não mudam. A largura nunca toca o mid, então o
+centro de um vocal ou de um bumbo não deriva para os lados.
+
+O estágio de largura fica dentro do channel strip: ganho de entrada →
+passa-altas → EQ → EQ dinâmico → filtro → compressor → \textbf{largura} →
+mid M/S → mono-maker → ganho de saída. Ele existe somente quando a faixa
+tem um channel strip; sem um, não há \texttt{strip\_width}. A interface
+não tem botão de largura; o cartão do dispositivo mostra parâmetros
+reconhecidos e apenas uma curva. Para mudar a largura, use o MCP
+\texttt{setParam} com \texttt{lane} definido como \texttt{DeviceParam} e
+enderece \texttt{strip\_width} pelo nome, ou edite os parâmetros do
+dispositivo no projeto. A versão atual \textbf{não oferece} um botão de
+largura em nível de faixa, uma faixa de automação dedicada chamada
+``width'', nem um medidor de largura; automatize a largura pela faixa
+\texttt{DeviceParam}.
+
+\screenshot{device-rack-strip-width}{Rack de dispositivos F9 com uma faixa de channel strip selecionada; o cartão mostra leituras de parâmetros reconhecidos e curvas, sem botão de largura.}
+
+\section{Estreitamento de baixas frequências: mono-maker}
+
+\texttt{mono\_below\_hz} é o estágio do channel strip para estreitar a
+energia de side de baixas frequências, faixa $0$--$1000$ Hz, padrão $0$
+(desviado). Seu contrato é:
+
+\begin{center}
+\texttt{mid} inalterado;\quad \texttt{side} por um passa-altas Butterworth
+de segunda ordem;\quad reconstruído para esquerdo/direito.
+\end{center}
+
+Não é uma divisão de parede de tijolos: com uma frequência de corte de
+$120$ Hz, o side em $60$ Hz fica cerca de $-12$ dB, em $30$ Hz cerca de
+$-24$ dB, e acima de $240$ Hz praticamente intocado. Ele prende os graves
+no centro; não torna tudo abaixo de $120$ Hz absolutamente mono. Para mono
+de banda total, defina \texttt{strip\_width} como $0$, e não o mono-maker.
+
+O mono-maker roda depois da largura: a largura escala todo o side
+(incluindo as baixas frequências), e depois o mono-maker remove o side de
+baixas frequências. Inverter a ordem deixa um resíduo diferente de baixas
+frequências. Ele também existe somente dentro de um channel strip.
+
+\section{Mid M/S: só o centro, os sides intocados}
+
+\texttt{ms\_mid\_gain\_db} é um EQ de pico aplicado apenas ao mid, faixa
+$-60$--$24$ dB, padrão $0$ (desviado); \texttt{ms\_mid\_freq\_hz} vai de
+$100$--$12000$ Hz, padrão $2000$ Hz, com um Q fixo de $0,9$. Não é o mid
+do EQ comum: \texttt{eq.mid\_*} é de banda total, então aumentar 3 kHz
+também aumenta os pratos e a cauda de reverb no side. O mid M/S aumenta
+apenas o centro, trazendo um vocal principal ou uma melodia para a frente
+sem clarear os sides. Em $0$ dB, o estágio é desviado e não faz nenhuma
+ida e volta M/S.
+
+Não é largura nem ferramenta de compatibilidade mono. Aumentar o mid não
+substitui o mono-maker; ele deixa o centro mais alto, e não faz o side de
+baixas frequências desaparecer.
+
+\section{A família de imagem da região SFZ}
+
+Uma região SFZ pode declarar três parâmetros de imagem, todos em
+porcentagem:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parâmetro SFZ & Significado & Faixa & Padrão \\
+\hline
+\texttt{pan} & Pan da região; posicionamento para samples mono, balanço para estéreo & $-100$--$100$ & 0 \\
+\texttt{width} & Largura estéreo; $100$ neutro, $0$ mono, negativo troca L/R & $-100$--$100$ & 100 \\
+\texttt{position} & Move a imagem inteira depois da largura & $-100$--$100$ & 0 \\
+\hline
+\end{tabular}
+\caption{Parâmetros de imagem da região SFZ}
+\label{tab:sfz-pan-family}
+\end{table}
+
+A ordem é \texttt{pan} → \texttt{width} → \texttt{position}.
+\texttt{width} e \texttt{position} aplicam-se apenas a samples estéreo;
+a voz de um sample mono não entra no caminho de canais divididos e os
+valores não são aplicados. A combinação padrão (\texttt{width=100},
+\texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
+trabalho de ponto flutuante. Os três são limitados a $-100$--$100$ no
+carregamento; valores fora da faixa levantam um aviso
+\texttt{ClampedStaticValue}.
+
+O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
+não tem editor de imagem de região SFZ; esses valores existem somente no
+arquivo SFZ. A versão atual \textbf{não oferece} um editor gráfico para
+\texttt{pan}/\texttt{width}/\texttt{position} de região.
+
+\section{Verificação de compatibilidade mono}
+
+A compatibilidade mono não é um plug-in; é um conjunto de chaves no
+caminho de monitoração da sala de controle. Pressione F4 para mostrar a
+sala de controle e os medidores de loudness. Seu lado direito tem
+\texttt{DIM}, \texttt{MONO} e \texttt{SIDE}; a faixa do master no dock
+inferior também tem um \texttt{MONO}, que é o mesmo booleano da sala de
+controle, e não um segundo estado.
+
+\screenshot{control-room-mono-side}{Sala de controle F4; os botões DIM/MONO/SIDE estão visíveis, com MONO ou SIDE aceso.}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.26\linewidth}p{0.22\linewidth}@{}}
+\hline
+Chave & Processamento & Uso & Limite \\
+\hline
+\texttt{MONO} & os dois canais viram $(L+R)/2$ & verificar cancelamento e afinamento de graves & só monitoração, não exportação \\
+\texttt{SIDE} & os dois canais viram $L-R$ & ouvir o sinal de diferença de reverb/fontes amplas & só monitoração, não exportação \\
+\texttt{DIM} & os dois canais multiplicam por $0.1$ ($-20$ dB) & baixar temporariamente o nível de monitoração & só monitoração, não exportação \\
+\hline
+\end{tabular}
+\caption{Chaves de monitoração da sala de controle}
+\label{tab:monitor-controls}
+\end{table}
+
+A ordem das três chaves é um contrato: \textbf{SIDE primeiro, depois MONO,
+depois DIM}. Portanto, \texttt{SIDE} e \texttt{MONO} juntos ainda produzem
+o sinal de diferença, e não silêncio; fazer MONO primeiro e SIDE depois
+subtrairia as duas cópias de $(L+R)/2$ e daria zero, o que o Yeban não faz.
+Com as três desligadas, o estágio é pulado por completo e não toca nenhuma
+amostra.
+
+Uma rotina de verificação:
+
+\begin{enumerate}
+  \item Monitore normalmente e anote onde o vocal, o bumbo e o baixo ficam
+        no centro.
+  \item Pressione \texttt{MONO}; ouça um vocal mais fino, um bumbo que
+        perde graves, ou um reverb que cresce de repente. Um instrumento que
+        quase desaparece em mono depende da diferença esquerda/direita.
+  \item Pressione \texttt{SIDE}; confirme que o sinal de diferença não
+        contém o centro seco que você quer manter. \texttt{SIDE}+\texttt{MONO}
+        juntos continuam sendo o sinal de diferença, e não silêncio.
+  \item Desligue \texttt{MONO}/\texttt{SIDE} e volte à monitoração normal;
+        use \texttt{DIM} se precisar de um nível de monitoração mais baixo.
+\end{enumerate}
+
+A versão atual \textbf{não oferece} análise automática de compatibilidade
+mono, medidor de correlação esquerda/direita, aviso de cancelamento de
+fase, nem medidor de diferença de dobra mono antes/depois. \texttt{MONO} é
+uma chave manual de monitoração, não um analisador; ele não vai dizer
+``esta faixa perdeu 3 dB em mono''. O caminho de exportação desvia dessas
+chaves, então não julgue o nível de exportação com \texttt{MONO} ligado.
+
+\section{Erros comuns}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.38\linewidth}p{0.52\linewidth}@{}}
+\hline
+Erro & Comportamento real \\
+\hline
+``Pan é largura'' & O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho \\
+``Centro significa 0 dB na curva'' & O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de $3,01$ dB para a lei padrão \\
+``Largura 0 é o mesmo que mono-maker em 120 Hz'' & Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem \\
+``Se um arquivo SFZ diz width, ele precisa ser audível'' & Aplica-se apenas a samples estéreo; samples mono o ignoram \\
+``MONO também deixa a exportação mono'' & As chaves de monitoração desviam da exportação \\
+``A largura do channel strip pode ser arrastada como um fader'' & Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto \\
+\hline
+\end{tabular}
+\caption{Erros comuns sobre pan e estéreo}
+\label{tab:stereo-mistakes}
+\end{table}
+
+\section{Faixa de referência e dica de engenheiro de mixagem}
+
+\textbf{Faixa de referência: Michael Jackson, ``Thriller''.} Bumbo, baixo
+e vocal principal ancoram o centro como aço, enquanto sintetizadores,
+guitarras rítmicas e harmonias de apoio se espalham amplas para os lados
+— o contraste com um centro sólido é o que faz os lados parecerem enormes.
+
+\begin{tipbox}
+\textbf{Abordagem de Bruce Swedien} (fonte: \emph{Make Mine Music} e
+entrevistas da \emph{Sound On Sound}): Deixar tudo amplo faz nada soar
+amplo; ancore os graves e os vocais principais firmemente no centro, para
+que contrastes seletivos com pan extremo realmente abram o campo estéreo.\\
+\textbf{No Yeban}: Ative o mono-maker nas faixas de graves, mantenha o
+vocal principal centralizado, faça pan amplo em guitarras dobradas ou
+harmonias, e verifique em mono.
+\end{tipbox}
+
+\section{Exercício}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Mova o pan de uma faixa de \texttt{C} para \texttt{L50}, e depois para \texttt{R50}; volte à mixagem completa depois de cada movimento e ouça o centro e os lados.
+  \item Escreva o pan de volta para um $0$ verdadeiro e confirme que a exibição lê \texttt{C}. Não infira processamento de identidade de uma exibição ``C''.
+  \item Verifique a faixa com MONO/SIDE da sala de controle; registre o que se perde em mono, e não use o nível de monitoração como o nível de exportação.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+Três camadas & \texttt{stereo-layers} \\
+Pan da faixa e quatro leis & \texttt{track-pan-laws} \\
+Identidade no centro e o degrau & \texttt{pan-center-identity} \\
+Largura e parâmetros M/S & \texttt{channel-strip-width} \\
+mono-maker & \texttt{mono-maker} \\
+Família de imagem da região SFZ & \texttt{sfz-pan-family} \\
+Verificação de compatibilidade mono & \texttt{mono-compatibility} \\
+Erros comuns & \texttt{stereo-mistakes} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 7}
+\label{tab:stereo-help-map}
+\end{table}
+
+\section*{Leitura complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: estude diagramas de pan, largura e compatibilidade mono, e preencha a relação esquerda–direita.
+\item \url{https://www.soundonsound.com/techniques} — Técnicas da Sound On Sound: compare decisões de pan em mixagens reais, e aprenda por que mais amplo não é automaticamente melhor.
+\end{itemize}

@@ -1,0 +1,208 @@
+\clearpage
+\chapter{Fundamentos da forma}
+
+\classquote{夫人之立言，因字而生句，积句而成章，积章而成篇。\\
+When people set words down, characters give rise to sentences, sentences gather into sections, and sections gather into a whole piece.}{The Literary Mind and the Carving of Dragons · Chapters and Sentences}{Caracteres formam frases, frases formam seções, seções formam um todo — a mesma escada que motivo, frase, seção, peça. A forma não é um modelo a preencher; é um plano para o que o ouvinte deve lembrar, esperar e finalmente receber.}
+
+\label{sec:form-basics}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Dividir uma música em seções funcionais em vez de descrevê-la apenas como ``algumas passagens contínuas''.
+  \item Organizar frases de quatro compassos em estruturas de oito compassos, dezesseis compassos ou da música inteira, com repetição, variação e contraste.
+  \item Reconhecer as formas AABA e verso--refrão, e explicar os pontos fortes e os riscos de cada uma.
+  \item Projetar uma transição que realmente pouse, e depois dispor a estrutura na área de arranjo do Yeban com cópia e colagem de clips e a faixa de seções.
+\end{itemize}
+
+\section{Forma: dividir o tempo em níveis memoráveis}
+
+A forma é a organização de uma peça ao longo do tempo. Ela não responde ``esta passagem é boa?'' Ela responde ``pelo que cada passagem é responsável, e por que a próxima começa aqui?'' O mesmo loop de acordes repetido três vezes como uma seção de oito compassos soa diferente do mesmo material arranjado como verso--refrão--verso--refrão. O material não mudou; sua posição e sua função, sim.
+
+A forma tem níveis. A menor unidade é o motivo, geralmente de um ou dois compassos. Vários motivos formam uma frase, muitas vezes de quatro ou oito compassos. Várias frases formam uma seção, muitas vezes de oito a trinta e dois compassos. Várias seções formam a música inteira. O capítulo anterior desenvolveu um motivo até virar uma frase; este capítulo coloca frases em seções e seções numa música.
+
+Os níveis não são definidos apenas pela contagem de compassos. Uma seção de oito compassos pode conter uma frase longa; uma seção de quatro compassos pode conter duas frases de dois compassos lado a lado. Para identificar uma seção, pergunte primeiro se ela tem sua própria abertura, desenvolvimento e fechamento, e depois se ela cumpre um papel diferente das vizinhas. Nomes como verso, refrão e ponte são nomes funcionais, não nomes de duração.
+
+\section{Repetição e variação: quatro ferramentas básicas}
+
+A música usa a repetição para construir um mapa e a variação para criar direção. Sem repetição, os ouvintes não conseguem lembrar; sem variação, eles se dispersam. Quatro ferramentas cobrem a maior parte da escrita pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+\toprule
+Ferramenta & Como funciona & Efeito e risco \\
+\midrule
+Repetição exata & A mesma frase ou seção retorna com altura, ritmo e harmonia praticamente inalterados & Constrói memória e confirma a estrutura; mais de duas passagens exatas podem travar \\
+Repetição variada & Mantenha o esqueleto; mude o final, o ritmo, o registro, o arranjo ou a letra & Familiar, mas em movimento; mudança demais perde a identidade de ``a mesma seção'' \\
+Sequência / transposição & Mova a ideia inteira para cima ou para baixo por graus da escala ou semitons & Cria direção e elevação; sequências sem fim viram uma escalada mecânica \\
+Contraste & Material novo, tonalidade, densidade rítmica, registro ou timbre & Marca um limite de seção e uma virada; contraste demais soa como outra música \\
+\bottomrule
+\end{tabular}
+
+Tabela 8-1: as quatro ferramentas básicas de organização. Decida o que uma seção deve tornar memorável, e depois onde repetir e onde variar.
+\end{center}
+
+Uma proporção útil é de dois para um: duas repetições reconhecíveis para uma mudança clara. O AABA enuncia A três vezes, mas o segundo e o terceiro A geralmente não são cópias literais. O verso--refrão repete o refrão, mas cada passagem pode mudar a letra, o arranjo ou o final. A repetição dá ao ouvido um mapa; a variação lhe dá uma placa de sinalização.
+
+\section{Forma comum um: AABA}
+
+O AABA é uma das formas curtas clássicas, muitas vezes uma música de trinta e dois compassos: quatro seções de oito compassos na ordem A--A--B--A. A apresenta o tema, o segundo A geralmente muda a letra ou o arranjo, B (a ponte) vira para uma nova direção, e o A final retorna para fechar.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i/\lab/\x/\a/\b in {0/A/0/1/8,1/A/3.3/9/16,2/B/6.6/17/24,3/A/9.9/25/32} {
+    \draw[rounded corners=2pt,fill=gray!12] (\x,0) rectangle ++(3.0,0.9);
+    \node at (\x+1.5,0.45) {\textbf{\lab}};
+    \node[below,font=\tiny] at (\x+1.5,-0.04) {bars \a--\b};
+  }
+  \draw[<->,gray] (0,1.05) -- (3.0,1.05) node[midway,above,font=\tiny]{state};
+  \draw[<->,gray] (3.3,1.05) -- (6.3,1.05) node[midway,above,font=\tiny]{confirm};
+  \draw[<->,gray] (6.6,1.05) -- (9.6,1.05) node[midway,above,font=\tiny]{depart};
+  \draw[<->,gray] (9.9,1.05) -- (12.9,1.05) node[midway,above,font=\tiny]{return};
+\end{tikzpicture}
+
+Figura 8-1: mapa AABA de trinta e dois compassos. Os quatro blocos de oito compassos apresentam, confirmam, afastam-se e retornam; B não precisa estar numa nova tonalidade, mas precisa ter uma direção diferente reconhecível.
+\end{minipage}
+\end{center}
+
+A força do AABA é a pouca carga de memória e um retorno limpo. O ouvinte só precisa reconhecer um A e ganha um fechamento familiar no fim. B oferece um afastamento controlado sem desmontar a música. O risco é a monotonia: se as três passagens de A usam a mesma letra, o mesmo arranjo e o mesmo ritmo, a última soa como enchimento; se B apenas continua os acordes de A, não há afastamento real.
+
+Para escrever um AABA, primeiro estabeleça a pergunta de quatro compassos de A e sua resposta de quatro compassos, e depois mude a nota final ou o ritmo da resposta uma vez para obter A'. B pode ir para a menor relativa, a subdominante, ou simplesmente mudar a densidade rítmica e o registro. O A final não precisa retornar literalmente; eleve a última frase, mude a instrumentação ou acrescente harmonia para que o retorno pese mais que a primeira enunciação.
+
+\section{Forma comum dois: verso--refrão}
+
+O verso--refrão é a forma padrão do pop, do rock e do folk modernos. Ele não depende de uma seção grande que se repete; ele alterna duas funções. O verso carrega a narrativa, a preparação e a energia mais baixa. O refrão carrega o título, o ponto alto emocional e o hook. Um pré-refrão muitas vezes sobe entre os dois, e uma ponte ou um trecho instrumental pode aparecer depois.
+
+Um esqueleto comum de oito partes é intro--verso 1--refrão 1--verso 2--refrão 2--ponte--refrão 3--outro. Cada verso muda a letra; cada refrão mantém a mesma linha central; a ponte abandona os hábitos harmônicos e rítmicos de ambos; o refrão final empurra a energia ao máximo e um outro curto a pousa.
+
+Verso e refrão diferem por mais que a posição da letra. Os versos geralmente ficam mais graves, usam um ritmo próximo da fala e mantêm o arranjo mais enxuto. Os refrãos ficam mais agudos, usam vogais abertas, preenchem a bateria e os graves, e pousam o título num tempo forte. O pré-refrão liga as duas pontas: ele muitas vezes encurta as frases, eleva a tensão harmônica, acrescenta uma linha ascendente ou acelera a bateria para que o refrão tenha um lançamento.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.22\linewidth}p{0.20\linewidth}}
+\toprule
+Forma & Pontos fortes & Riscos & Ideal para \\
+\midrule
+AABA & Pouca carga de memória, fechamento limpo, bom para peças curtas & Três passagens de A podem achatar; B pode virar apenas ``acordes diferentes'' & Standards de jazz, pop clássico, narrativas curtas \\
+Verso--refrão & Arco emocional claro; o refrão pode ser reforçado & Os versos podem virar salas de espera; a ponte pode ser redundante & Pop moderno, rock, folk, músicas curtas \\
+\bottomrule
+\end{tabular}
+
+Tabela 8-2: como o AABA e o verso--refrão dividem o trabalho. Nenhuma das formas é superior; elas colocam o peso em lugares diferentes.
+\end{center}
+
+Para escrever um verso--refrão, fixe primeiro o título do refrão e seu pouso harmônico, e depois escreva um verso que não compita com ele. Se o verso já usa o registro, a densidade e os acentos do refrão, o refrão não tem para onde subir. Se o refrão é apenas um verso mais rápido, não há uma verdadeira mudança de marcha. Um pré-refrão é opcional, mas quando verso e refrão estão muito distantes em registro ou ritmo, ele é a ponte mais barata.
+
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1.35cm,y=0.85cm,font=\scriptsize]
+  \draw[->,gray] (0,0) -- (7.6,0) node[right,font=\tiny]{section};
+  \draw[->,gray] (0,0) -- (0,4.2) node[above,font=\tiny]{energy};
+  \foreach \x/\lab in {0/In,1/V1,2/C1,3/V2,4/C2,5/Br,6/C3,7/Out} {
+    \draw[gray!30] (\x,0) -- (\x,3.8);
+    \node[below,font=\tiny,rotate=30,anchor=east] at (\x,0) {\lab};
+  }
+  \draw[very thick] plot coordinates {(0,0.8) (1,1.5) (2,3.2) (3,1.8) (4,3.4) (5,1.2) (6,4.0) (7,0.5)};
+  \foreach \x/\y in {0/0.8,1/1.5,2/3.2,3/1.8,4/3.4,5/1.2,6/4.0,7/0.5} {
+    \fill (\x,\y) circle (1.5pt);
+  }
+\end{tikzpicture}
+
+Figura 8-2: a curva de energia do verso--refrão. A ponte mergulha deliberadamente, o refrão final sobe mais alto, e o outro cai rápido; a curva mostra a energia relativa, não a altura ou o volume exatos.
+\end{minipage}
+\end{center}
+
+\section{Transições: dando à próxima seção uma razão para começar}
+
+A pior transição é um corte seco para algo que soa como outra música. Uma transição não precisa ser longa, mas precisa de um sinal audível: uma mudança de andamento, tensão harmônica, um fill de bateria, uma elevação de registro, uma passagem de motivo ou uma pausa clara. Quatro tipos cobrem a maior parte da escrita pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.38\linewidth}p{0.30\linewidth}}
+\toprule
+Transição & Como funciona & Cuidado com \\
+\midrule
+Corte seco & A seção anterior termina e a próxima começa direto num tempo forte & Bom para um refrão curto e contundente; abrupto demais se a tonalidade ou o registro saltar muito \\
+Fill de bateria & Acrescente caixa, tons ou batidas simples aceleradas nos últimos um ou dois tempos & A elevação mais geral; fill demais rouba o primeiro tempo do refrão \\
+Riser / queda & Use um riser, prato reverso, ruído ou glide de cordas para empurrar para cima ou para baixo & Alinhe a subida com o pouso do refrão; longo demais vira espera \\
+Acorde / motivo comum & Gire em torno de um acorde, motivo ou nota de melodia compartilhado pelas duas seções & O mais natural e o mais fácil de passar despercebido; plante-o um tempo antes \\
+\bottomrule
+\end{tabular}
+
+Tabela 8-3: quatro transições comuns de seção. Decida em qual tempo a próxima seção começa, e depois trabalhe de trás para frente até o comprimento da transição.
+\end{center}
+
+Uma lista prática: os dois últimos tempos da transição têm uma aceleração ou pausa clara? O primeiro acento da próxima seção cai onde o ouvinte espera? O motivo usado na transição é retomado pela próxima seção? Se as três respostas forem não, a transição provavelmente é só duas seções coladas.
+
+\section{Como fazer no Yeban}
+
+A área de arranjo do Yeban é boa para dispor a estrutura; ela não vai decidir a estrutura por você. Escreva as seções e os intervalos de compassos no papel primeiro, e depois coloque os clips no projeto.
+
+\begin{enumerate}
+  \item Escreva primeiro uma tabela de estrutura: por exemplo, A nos compassos 1--8, A' nos compassos 9--16, B nos compassos 17--24, A'' nos compassos 25--32. Coloque ao lado a função de cada seção (apresentar, confirmar, afastar-se, retornar).
+  \item Selecione um clip e pressione \texttt{Ctrl+C} para copiar, \texttt{Ctrl+V} para colar. A colagem cai na faixa selecionada, no playhead, e vários clips mantêm seu espaçamento relativo. \texttt{Ctrl+X} recorta.
+  \item Para repetir o clip selecionado imediatamente após ele mesmo, pressione \texttt{Ctrl+D}: sem nenhuma seleção de notas, ele duplica o clip de arranjo selecionado, coloca a cópia no fim do original e acrescenta `` (Copy)'' ao nome do clip. Se o Piano Roll ainda tiver uma seleção de notas, \texttt{Ctrl+D} duplica as notas, não o clip inteiro.
+  \item Use os cabeçalhos de faixa ou o Mixer para confirmar o papel de cada faixa (bateria, baixo, acordes, melodia). Os nomes de faixa e de clip são somente leitura na interface atual: o cabeçalho de faixa e o Mixer não têm campo de renomeação, e novos clips recebem nomes gerados como \texttt{Clip} e \texttt{Clip 2}. Para renomear, use o MCP \texttt{setTrackName} / \texttt{setClipName}; a entrada de renomeação na interface ainda não está disponível.
+  \item A faixa de seções acima do arranjo mostra as \texttt{sections} existentes (nome, cor, posição inicial/final); clicar num cartão de seção leva o playhead ao seu início. A interface atual não pode criar, arrastar ou renomear seções na faixa; os dados de seção devem vir do arquivo de projeto ou do MCP \texttt{setSection}.
+  \item Abra a visão geral da música e verifique se os limites das seções coincidem com os números dos compassos. Se a faixa estiver vazia, o projeto não tem \texttt{sections}; isso não é uma interface quebrada.
+\end{enumerate}
+
+\screenshot{arrangement-aaba-structure}{Estrutura de seções AABA na área de arranjo}{Estrutura de seções AABA na área de arranjo}
+
+\textbf{Nota de escopo:} O Yeban atualmente não tem análise automática de forma, detecção de seções, nomeação de seções nem o recurso ``gerar uma música inteira a partir de uma estrutura''. A faixa de seções apenas lê as \texttt{sections} existentes; ela não as infere a partir de áudio ou MIDI. A cópia de clip duplica a posição e as referências de clip, não a letra, o arranjo ou os acordes. O julgamento estrutural ainda vem dos seus ouvidos e do layout manual.
+
+\section{Forma e degraus de energia em músicas reais}
+
+\begin{itemize}
+  \item \textbf{The Weeknd, ``Blinding Lights''}: Abre com o hook de sintetizador, recua para o verso, sobe pelo pré-refrão e floresce no refrão — um arco pop moderno de manual.
+  \item \textbf{Adele, ``Rolling in the Deep''}: Começa com violão e palmas, e depois soma bumbo, piano, cordas e vocais de apoio seção por seção, de modo que a densidade do arranjo marca os limites da forma.
+  \item \textbf{Zhao Lei, ``Chengdu'' (成都)}: Fica contido no violão e na voz próxima no verso, antes de as cordas e as vozes do refrão erguerem o refrão.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escreva os intervalos de compassos de um AABA de trinta e dois compassos e diga qual é a função de B.
+  \par\noindent Resposta: A nos compassos 1--8, A' nos compassos 9--16, B nos compassos 17--24, A'' nos compassos 25--32. B afasta-se da direção principal e oferece contraste e uma virada; o A final retorna para fechar.
+  \item Onde você colocaria um pré-refrão entre um verso de oito compassos e um refrão de oito compassos, e o que ele precisa realizar?
+  \par\noindent Resposta: entre o fim do verso e o início do refrão, geralmente de quatro a oito compassos; ele deve encurtar as frases, elevar a tensão harmônica ou acelerar a bateria para ligar a energia mais baixa do verso ao ponto alto do refrão.
+  \item Qual é a diferença, para quem ouve, entre repetir uma frase de quatro compassos exatamente quatro vezes e transformá-la em AABA?
+  \par\noindent Resposta: quatro passagens exatas apenas confirmam e podem achatar; o AABA introduz B na terceira passagem, dando ao ouvido um afastamento controlado antes do retorno.
+  \item Projete uma transição de dois compassos do verso para o refrão: nomeie o sinal, o pouso e o risco.
+  \par\noindent Resposta: aberta. Uma resposta válida precisa de um sinal audível (fill de bateria, riser, acorde comum ou ponte de motivo), um primeiro tempo claro do refrão e um controle de risco (por exemplo, o riser não deve cobrir o primeiro tempo do refrão).
+  \item No Yeban, copie o clip dos compassos 1--4 para os compassos 5--8, e depois copie-o para outra faixa. Descreva a operação e seus pré-requisitos.
+  \par\noindent Resposta: selecione o clip, \texttt{Ctrl+C}, selecione a faixa de destino, coloque o playhead no compasso 5, \texttt{Ctrl+V}; para copiar para outra faixa, troque a faixa selecionada antes de colar. Para repeti-lo imediatamente após ele mesmo, \texttt{Ctrl+D} também funciona, mas limpe antes qualquer seleção de notas no Piano Roll.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.45\linewidth}p{0.18\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+Forma e níveis & \texttt{music-theory-form} & conceito \\
+Repetição e variação & \texttt{music-theory-repetition-variation} & Tabela 8-1 \\
+AABA & \texttt{music-theory-aaba} & Figura 8-1 \\
+Verso--refrão & \texttt{music-theory-verse-chorus} & Tabela 8-2 \\
+Transições & \texttt{music-theory-transition} & Tabela 8-3 \\
+Como fazer no Yeban & \texttt{music-theory-arrangement-structure} & clips e faixa de seções \\
+Exercícios & \texttt{music-theory-ch8-practice} & respostas no fim do capítulo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “The small binary.”} \url{https://openmusictheory.github.io/smallBinary.html} — usa a forma binária para mostrar repetição, contraste e retorno, o esqueleto estrutural mais simples.
+  \item \textbf{YouTube, “The Hidden Structure Behind Every Song You’ve Ever Heard.”} \url{https://www.youtube.com/watch?v=v8fXuLi9Rb4} — uma visão geral de dois minutos que liga notas, ritmo, melodia, harmonia e forma.
+\end{itemize}
+

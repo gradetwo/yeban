@@ -1,0 +1,134 @@
+% Guia do Usuário do Yeban — Capítulo 4: O Piano Roll (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH04.
+% Fontes: propriedades e menus do roll em app.slint, tour de help.rs, bridge.rs pitch lanes,
+% docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.
+
+\chapter{O Piano Roll}
+\label{ch:piano-roll}
+
+\classquote{凡音之起，由人心生也。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Tradução: “Toda música nasce no coração humano.” Antes de uma nota cair no Piano Roll, há uma emoção a expressar; técnica e regras servem ao que se ouve.}
+
+
+
+
+
+O Piano Roll é onde as notas MIDI são escritas: o tempo corre na horizontal, a altura
+na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocidade e
+quantizar, além dos limites atuais do arraste de notas.
+
+\section{Abrir e navegar na visualização}
+
+\subsection{Abrir o Piano Roll}
+
+Pressione P, ou alterne para o Piano Roll — a primeira aba do console inferior; F7 é a
+tecla direta dessa aba. Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
+mostra as notas desse clip.
+
+\subsection{Ler as duas dimensões}
+
+O eixo horizontal é o tempo (em ticks, convertido para compassos/tempos a partir da fórmula
+de compasso do projeto); o eixo vertical é a altura, organizada em pistas de altura do
+agudo para o grave, com rótulos de teclas à esquerda (por exemplo, C4, Eb5) como referências.
+Uma leitura no topo mostra a faixa de alturas visível no momento. Na parte inferior fica a
+pista de velocidade, onde a velocidade de cada nota aparece como uma barra vertical.
+
+\screenshot{ch04-roll-overview}{O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade}
+
+\subsection{Zoom e enquadramento}
+
+Cmd/Ctrl+Up/Down amplia as faixas verticalmente; Cmd/Ctrl+=/-- amplia a linha do tempo
+horizontalmente. O Piano Roll tem uma noção de ``enquadramento'': é possível enquadrar o
+clip atual, a faixa atual ou todo o conteúdo. Alturas fora da janela visível não são
+desenhadas — mude o enquadramento para vê-las.
+
+\section{Entrada, seleção e movimento de notas}
+
+\subsection{Desenhar notas}
+
+O tour de integração diz com clareza: \textbf{a tecla numérica 2 é a ferramenta de
+desenho}; clique no Piano Roll e uma nota cai ali. A posição de queda vem do clique: na
+horizontal, o tempo; na vertical, resolvida a partir da coordenada y em uma pista de altura.
+Depois de desenhada, arraste a nota para mudar o tempo ou a altura, ou arraste sua borda
+direita para mudar a duração.
+
+\subsection{Selecionar e arrastar}
+
+Clicar em uma nota a seleciona. Na versão atual, o arraste com o ponteiro atua apenas sobre
+a nota sob o ponteiro — mesmo que várias estejam selecionadas, arrastar uma deixa as outras
+onde estão. Assim, ``arrastar em grupo'' e ``alteração de duração em grupo'' ainda não
+funcionam; mova as notas uma de cada vez, ou aguarde até que o recurso chegue oficialmente.
+O Yeban não disfarça uma operação não implementada como sucesso.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Select clip};
+  \node[box, right=of a] (b) {Draw with key 2};
+  \node[box, right=of b] (c) {Drag pitch / length};
+  \node[box, right=of c] (d) {Quantize / humanize};
+  \node[box, right=of d] (e) {Audition};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Fluxo comum do Piano Roll: selecionar clip $\to$ desenhar $\to$ editar altura/duração $\to$ quantizar $\to$ ouvir}
+\label{fig:ch04-roll-flow}
+\end{figure}
+
+\section{Velocidade, quantização e ferramentas de escala}
+
+\subsection{Velocidade}
+
+Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
+velocidade. É possível editar a velocidade de uma nota diretamente ali; o Piano Roll mostra
+uma prévia do valor durante o arraste.
+
+\subsection{Quantizar e humanizar}
+
+Editar $\to$ Quantizar notas (Quantizar 1/16)... ajusta as notas selecionadas a uma grade de
+1/16; Editar $\to$ Humanizar notas... abre uma caixa de diálogo com configurações de jitter
+de tempo, jitter de velocidade, intensidade e semente para tornar resultados mecânicos mais
+naturais. Ambas afetam apenas a seleção atual.
+
+\screenshot{ch04-humanize-dialog}{A caixa de diálogo Humanizar mostrando as entradas de jitter de tempo, jitter de velocidade e intensidade}
+
+\subsection{Ferramentas de escala e acordes}
+
+A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; se
+existem ferramentas autônomas de geração de escalas/acordes depende da compilação que você
+usa — não presuma uma entrada que não esteja presente. Editar $\to$ Geração de bateria
+(Bateria)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
+
+\section{Edição por passos e auxílio de acordes}
+
+``Edição por passos'' aqui significa escrever notas um passo fixo de cada vez: coloque uma
+nota em cada célula-alvo com a ferramenta de desenho e depois use a quantização para arrumar
+o tempo. Não é um gerador de melodia de um clique.
+
+Para acordes, a abordagem disponível é desenhar várias alturas empilhadas no mesmo momento
+e conferir de ouvido; a geração automática de progressão de acordes está fora do escopo
+deste capítulo e não é descrita como disponível.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch04-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Abrir o Piano Roll / duas dimensões & \texttt{roll-open-view} \\
+Zoom e enquadramento & \texttt{roll-zoom-framing} \\
+Desenhar notas e seleção & \texttt{roll-note-entry} \\
+Selecionar e arrastar (limite de nota única) & \texttt{roll-note-drag} \\
+Pista de velocidade & \texttt{roll-velocity-lane} \\
+Quantizar e humanizar & \texttt{roll-quantize-humanize} \\
+Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arraste atualmente afeta uma única nota.
+
+\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma nota e confirme que as outras ficam paradas.

@@ -1,0 +1,216 @@
+\chapter{Orquestração de cordas: transforme cinco partes em uma seção}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{"Book of Rites", "Record of Music"}{Tradução: Os sons respondem uns aos outros e dão origem à mudança; quando a mudança toma forma padronizada, chama-se música. Cinco partes de cordas respondem umas às outras até que a textura ganhe forma. As cordas soam bem não porque o timbre seja ``clássico'', mas porque cinco partes têm cada uma uma função: uma canta, uma sustenta, uma segura o baixo, e as vozes internas preenchem o meio.}
+
+\section{A seção de cordas é uma equipe, não um instrumento}
+\label{sec:string-section}
+
+A \term{seção de cordas}{string-section} é formada por Violino I, Violino II, Viola, Violoncelo e Contrabaixo. Eles diferem em registro, cor e função; não escreva as cinco faixas como ``o mesmo acorde'':
+
+\begin{itemize}
+\item \textbf{Violino I}: o registro mais agudo, geralmente carregando o lead ou a voz superior; quando a melodia está clara, esta é a linha que o ouvinte ouve primeiro.
+\item \textbf{Violino II}: abaixo do Violino I, preenchendo vozes internas, dobrando o lead uma oitava abaixo ou dialogando com a viola em uma resposta.
+\item \textbf{Viola}: a cola de frequências médias que liga os violinos agudos ao violoncelo grave; de cor mais escura, adequada à harmonia interna.
+\item \textbf{Violoncelo}: pode segurar o baixo ou cantar uma melodia; no registro médio, muitas vezes é ``a segunda melodia''.
+\item \textbf{Contrabaixo}: fixa a fundamental embaixo e dá um piso à seção; não é adequado para linhas melódicas rápidas.
+\end{itemize}
+
+O primeiro passo na orquestração de cordas não é escolher um patch, mas escrever um \textbf{quadro de funções} de cinco linhas: qual parte canta o lead, qual segura o baixo, qual preenche. Sem esse quadro, cinco faixas viram facilmente cinco partituras de piano brigando entre si.
+
+\section{Registro: coloque cada parte em sua zona de conforto}
+\label{sec:string-ranges}
+
+A tabela a seguir traz faixas de trabalho conservadoras, não limites absolutos:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+Parte & Faixa de trabalho & Uso orquestral \\
+\midrule
+\endfirsthead
+\toprule
+Parte & Faixa de trabalho & Uso orquestral \\
+\midrule
+\endhead
+Violino I & G3--E7 & Lead, voz superior; abaixo de G3 perde brilho \\
+Violino II & G3--C7 & Voz interna, lead uma oitava abaixo, diálogo com a viola \\
+Viola & C3--A6 & Ligação de registro médio, harmonia interna; não a estacione embaixo \\
+Violoncelo & C2--A5 & Baixo, melodia secundária, contralinha no refrão \\
+Contrabaixo & E1--G4 & Fundamental e âncora de baixo; notas agudas só para gestos curtos \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+  \caption{Faixas de trabalho das cinco partes de cordas; as barras mostram onde cada parte pode ficar, não uma exigência de preencher cada nota.}
+  \label{fig:string-ranges}
+\end{figure}
+
+Mais amplo não é melhor. Escreva o Violino I abaixo de G3 e a cor fica opaca; escreva o contrabaixo acima de G4 e um gesto curto funciona, mas uma linha longa perde sustentação. Devolva cada parte à sua zona de conforto antes de discutir harmonia.
+
+\section{O esqueleto: lead, baixo, vozes internas}
+\label{sec:string-skeleton}
+
+A primeira camada da orquestração de cordas são três coisas:
+
+\begin{enumerate}
+\item \textbf{Lead}: geralmente o Violino I; no refrão, o violoncelo pode assumi-lo para uma mudança de cor. Não deixe as cinco partes cantarem a mesma linha.
+\item \textbf{Âncora de baixo}: violoncelo e contrabaixo seguram a fundamental; acrescente o contrabaixo só quando for preciso mais peso. Dobrar em uníssono pode soar desajeitado; o baixo pode tocar uma oitava abaixo ou só nos tempos fortes.
+\item \textbf{Vozes internas}: Violino II e viola preenchem as notas médias do acorde para que lead e baixo não se rompam.
+\end{enumerate}
+
+Um refrão de oito compassos pode ser atribuído assim:
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+Parte & Compassos 1--4 do refrão & Compassos 5--8 do refrão \\
+\midrule
+\endfirsthead
+\toprule
+Parte & Compassos 1--4 do refrão & Compassos 5--8 do refrão \\
+\midrule
+\endhead
+Violino I & Lead & Lead, frase final uma oitava acima \\
+Violino II & Terças/sextas abaixo do lead & Troca as funções internas com a viola \\
+Viola & Terça/quinta do acorde & Frase curta de resposta \\
+Violoncelo & Fundamental e pousos nas linhas de compasso & Fundamental; sobe uma vez na frase final \\
+Contrabaixo & Fundamental nos tempos fortes & Fundamental nos tempos fortes; sem roubar a cena nos tempos fracos \\
+\bottomrule
+\end{longtable}
+
+Esta tabela importa mais do que ``os acordes estão certos?'': ela decide se o ouvinte ouve uma melodia com uma banda atrás, ou cinco linhas se mascarando.
+
+\section{Espaçamento: amplo embaixo, fechado em cima}
+\label{sec:string-spacing}
+
+O \term{voicing}{voicing} de cordas difere do voicing de teclado: quando cinco partes soam ao mesmo tempo, um registro grave aglomerado demais vira lama; um registro agudo espalhado demais soa oco.
+
+\begin{itemize}
+\item \textbf{Registro grave amplo}: deixe uma quinta ou mais entre violoncelo e contrabaixo para que a fundamental e as partes superiores não briguem.
+\item \textbf{Registro agudo fechado}: mantenha os intervalos entre Violino I, Violino II e viola dentro de uma terça, sexta ou quarta; evite saltos grandes que abram buracos.
+\item \textbf{Vozes internas cedem}: não coloque uma voz interna na mesma nota e no mesmo ritmo do lead; deixe-a entrar quando o lead descansa.
+\item \textbf{Evite cruzamento de vozes}: o Violino I não deve cair abaixo do Violino II, e a viola não deve ficar abaixo do violoncelo por muito tempo; o cruzamento confunde quem é quem.
+\item \textbf{Contagem de partes}: três partes (lead, interna, baixo) bastam; abra as cinco só no refrão ou no clímax e mantenha o verso esparso.
+\end{itemize}
+
+O \term{divisi}{divisi} é um recurso próprio das cordas: uma seção se divide em duas metades. Ele enriquece a harmonia, mas afina cada parte; na dúvida, escreva primeiro três partes e depois abra o divisi localmente no refrão.
+
+\section{Arco e textura: faça as cordas falarem}
+\label{sec:string-bowing}
+
+As mesmas notas com \term{toque com arco}{bowing} diferente têm caracteres completamente diferentes. Ao menos distinga três:
+
+\begin{itemize}
+\item \textbf{Legato}: as notas se ligam sem interrupção; adequado para pads, linhas líricas e frases longas de refrão. Um legato longo precisa de respiração; não escreva oito compassos como uma linha ininterrupta.
+\item \textbf{Pizzicato}: curto e granulado, adequado para passagens leves ou para adicionar cor à seção rítmica. Não o escreva denso demais, ou ele vira uma segunda bateria.
+\item \textbf{Staccato/notas curtas}: cada nota começa e para de forma independente, adequado para passagens com impulso; deixe espaço entre as notas curtas ou elas soam como rajada de metralhadora.
+\end{itemize}
+
+O \term{tutti}{tutti} e o \term{camerístico}{chamber-like} são duas densidades: o tutti dá voz a cada parte, adequado para refrão e clímax; o camerístico mantém três partes ou menos, adequado para verso e ponte. Alternar as duas densidades dá mais forma do que ``cordas espessas do início ao fim''.
+
+A dinâmica das cordas não se puxa com um fader. Molde o ``crescendo--diminuendo'' com duração das notas, densidade e faixa de velocidade; deixe só o polimento final para a mixagem.
+
+\section{Realizando no Yeban}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{Crie cinco faixas MIDI}: nomeie-as Violino I, Violino II, Viola, Violoncelo e Contrabaixo. Não coloque todas as cordas em uma faixa, onde as partes ficam invisíveis.
+\item \textbf{Carregue instrumentos SFZ}: use Arquivo $\rightarrow$ Carregar biblioteca de instrumentos SFZ... para carregar um patch de cordas em cada faixa; uma parte por faixa, não cinco partes espremidas em um patch.
+\item \textbf{Escreva linha por linha no Piano Roll}: pressione P / F7, escreva primeiro o lead do Violino I, depois o baixo do violoncelo e então as vozes internas; mude uma linha de cada vez.
+\item \textbf{Use a faixa de velocidade para respirar}: abaixo do Piano Roll, desenhe crescendo/diminuendo nos legatos longos e deixe meio tempo nos fins de frase; não substitua o fraseado por um fader de faixa.
+\item \textbf{Use a faixa de automação para mudanças de seção}: expanda a faixa de automação (A) na área de arranjo, eleve as cordas quando o refrão entra e recue-as no verso; as mudanças de parâmetros são armazenadas no projeto e aplicadas na exportação.
+\item \textbf{Confira o equilíbrio com Solo/Mudo}: coloque o Violino I em solo e confirme que o lead se sustenta sozinho; tire as vozes internas do mudo uma por uma e confirme que não brigam com ele; por fim, tire a seção rítmica do mudo e confirme que a bateria não enterra as cordas.
+\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{Cinco faixas MIDI de cordas, Piano Roll e faixa de automação em uma só tela: lead do Violino I, baixo do violoncelo e vozes internas visivelmente em camadas}
+
+\section{Erros comuns e correções}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erro comum & Correção \\
+\midrule
+\endfirsthead
+\toprule
+Erro comum & Correção \\
+\midrule
+\endhead
+As cinco partes tocam o lead & Mantenha só o Violino I cantando; transforme as outras em vozes internas, baixo ou respostas. \\
+O registro grave está aglomerado & Separe violoncelo e contrabaixo por uma quinta ou mais; deixe o baixo segurar só a fundamental e os tempos fortes. \\
+Cada faixa escreve um acorde completo & As cordas são uma seção, não cinco pianos; atribua lead, vozes internas e baixo. \\
+O Violino I está escrito abaixo de G3 & Dê as notas graves à viola/ao violoncelo; traga o violino de volta acima de G3. \\
+Tutti do verso ao refrão & Use três partes no verso e abra cinco no refrão; a densidade precisa subir e cair. \\
+Legato sem respiração & Deixe um fim de frase a cada quatro compassos e molde as linhas longas com a faixa de velocidade. \\
+Vozes internas compartilham o ritmo do lead & Desloque-as meio tempo ou use notas mais longas; entre só quando o lead descansa. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercício}
+\label{sec:string-exercise}
+
+\begin{exercise}
+Escreva um refrão de oito compassos para cinco partes de cordas:
+\begin{enumerate}
+\item Escreva só o lead do Violino I e a fundamental do violoncelo; confirme que melodia e baixo se sustentam sozinhos.
+\item Adicione Violino II e viola, preenchendo a terça e a quinta do acorde; as vozes internas não devem compartilhar o ritmo do lead.
+\item Deixe o contrabaixo tocar a fundamental só nos tempos fortes; depois verifique cruzamento de vozes e registro grave aglomerado.
+\item Por fim, abra o tutti nos compassos 5--8 do refrão, mantendo três partes nos quatro primeiros compassos; use a faixa de velocidade para dar respiração ao legato longo.
+\end{enumerate}
+Ao terminar, coloque cada parte em solo: qual parte pode ser removida sem mudar a música? Essa parte é a redundante.
+\end{exercise}
+
+\section{Principais conclusões do capítulo}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item A seção de cordas é uma equipe de cinco funções, não um só ``patch de cordas''.
+\item Atribua as funções primeiro: lead, âncora de baixo, vozes internas; depois discuta os acordes.
+\item Coloque cada parte em seu registro; amplo embaixo, fechado em cima, sem cruzamento de vozes.
+\item Use três partes no verso e cinco no refrão; alterne as densidades tutti e camerística.
+\item O arco decide o caráter: legato, pizzicato e notas curtas têm cada um uma função.
+\item Realize no Yeban com cinco faixas MIDI, SFZ, faixa de velocidade e automação; a mixagem é só o polimento final.
+\end{itemize}
+
+\section{Leitura complementar}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/String_section}{String section}: Comece com a configuração padrão de cinco partes.
+  \item \href{https://en.wikipedia.org/wiki/Orchestration}{Orchestration}: Veja como as partes dividem o trabalho em um conjunto.
+  \item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{String voice-leading tutorial}: Voicings de acordes e condução de vozes que mantêm as partes ligadas.
+  \item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{From piano sketch to strings}: Camadas que você consegue fazer até com bibliotecas gratuitas de samples.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+A seção de cordas é uma equipe & \texttt{arrangement-string-section} \\
+Registro & \texttt{arrangement-string-ranges} \\
+O esqueleto & \texttt{arrangement-string-skeleton} \\
+Espaçamento & \texttt{arrangement-string-spacing} \\
+Arco e textura & \texttt{arrangement-string-bowing} \\
+Realizando no Yeban & \texttt{arrangement-string-yeban} \\
+Erros comuns e correções & \texttt{arrangement-string-mistakes} \\
+Exercício & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

@@ -1,0 +1,229 @@
+\clearpage
+\chapter{Escrita de melodia}
+
+\classquote{情发于声，声成文谓之音。\\
+Feeling issues forth in sound; when sound becomes patterned, it is called music.}{The Great Preface to the Mao Poems}{O sentimento primeiro se torna som; só quando o som se organiza em padrão ele se torna ``música''. Escrever melodia não é juntar algumas notas agradáveis: é dar forma a sons dispersos numa linha que outra pessoa consiga lembrar e respirar junto.}
+
+\label{sec:melody-writing}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Reconhecer um motivo numa melodia e distinguir um motivo de uma frase inteira.
+  \item Desenvolver um motivo numa frase de quatro compassos com repetição, sequência, inversão, retrógrado e aumento ou diminuição.
+  \item Escrever uma pergunta e resposta de quatro compassos: a pergunta termina na dominante ou numa nota que não é a tônica, e a resposta volta à tônica.
+  \item Colocar notas do acorde e notas de tensão com intenção e depois dispor a melodia no Piano Roll do Yeban.
+\end{itemize}
+
+\section{Motivo: a menor unidade memorável}
+
+Um motivo é uma ideia musical curta que pode ser lembrada e reutilizada, geralmente de duas a cinco notas ou um ritmo marcante. Não precisa ter um sentido completo, mas precisa ter um formato reconhecível: contorno, ritmo, acento ou registro, com pelo menos um deles se destacando.
+
+Tome C--D--E--G: o contorno sobe de grave--médio--agudo--mais agudo, e o ritmo pode ser longo--curto--curto--longo. Quando chega D--E--F--A, você ouve ``a mesma frase, um tom acima.'' Quando chega C--B--A--F, você ouve ``a direção se inverteu, mas o esqueleto continua lá.'' Esse é o poder de identificação de um motivo.
+
+Um motivo não é ``quaisquer quatro notas.'' Se não há contorno ou ritmo repetível, a frase seguinte não consegue reconhecê-lo. Ao escrever um motivo, pergunte o que você quer que seja lembrado: um salto, um ritmo ou um timbre. Proteja essa uma coisa; o resto pode mudar.
+
+\section{Frase e pergunta e resposta: como quatro compassos se sustentam}
+
+Uma frase é uma melodia que pode se sustentar como uma sentença; na escrita pop, ela tem muitas vezes quatro ou oito compassos. A forma mais comum de quatro compassos é dois compassos de pergunta e dois de resposta:
+
+\begin{itemize}
+  \item \textbf{Antecedente (pergunta)}: apresenta o motivo e termina na dominante, numa nota que não é a tônica ou numa nota aguda sem resolução, de modo que o ouvido fica esperando.
+  \item \textbf{Consequente (resposta)}: retoma o motivo e termina na tônica ou numa função de tônica, de modo que o ouvido pousa.
+\end{itemize}
+
+Uma pergunta não precisa soar como uma pergunta literal. Ela é simplesmente inconclusa: pode parar em G4 (dominante), E4 (terça) ou numa nota de tensão. A resposta não precisa repetir a pergunta exatamente; pode mudar o final, o ritmo ou o registro, desde que ``inacabado'' se torne ``acabado.''
+
+Uma abordagem comum é compartilhar os dois primeiros compassos do motivo e divergir apenas nos dois últimos. O ouvido primeiro reconhece ``lá está ele de novo'' e depois ouve ``desta vez ele pousa.'' Se pergunta e resposta são idênticas, geralmente é repetição, não um par de pergunta e resposta; se a resposta usa material inteiramente novo, pode soar como outra frase.
+
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[x=2.55cm,y=1.0cm,font=\scriptsize]
+  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{bar};
+  \foreach \x/\lab in {0/1,1/2,2/3,3/4} {
+    \draw[gray!45] (\x,-0.2) -- (\x,2.9);
+    \node[below,font=\tiny] at (\x,-0.2) {\lab};
+  }
+  \draw[very thick] (0,0.2) -- (1,1.1) -- (2,2.6) -- (3,1.4) -- (4,0.1);
+  \foreach \x/\y/\n in {0/0.2/C4,2/2.6/G4,4/0.1/C4} {
+    \fill (\x,\y) circle (1.7pt);
+    \node[above=1pt,font=\tiny,fill=white,inner sep=1pt] at (\x,\y) {\n};
+  }
+  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{question};
+  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{answer};
+\end{tikzpicture}
+
+Figura 7-2. Pontos de tensão e de pouso ao longo de quatro compassos. A pergunta sobe até G4 no compasso 2; a resposta volta a C4 no compasso 4. A curva mostra a tensão relativa, não a altura exata.
+\end{minipage}
+\end{center}
+
+\section{Repetição, sequência e variação: desenvolvendo o motivo}
+
+Um motivo cresce por mais do que repetição exata. Seis recursos são os mais úteis:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.26\linewidth}p{0.44\linewidth}}
+\toprule
+Recurso & O que fazer & Efeito \\
+\midrule
+Repetição & Tocá-lo novamente sem mudanças & ênfase, memorização \\
+Sequência & Movê-lo para outra altura, mantendo contorno e ritmo & movimento para frente, ``a mesma frase em outra voz'' \\
+Inversão & Espelhá-lo em torno de um eixo de altura & familiar, mas estranho; bom para uma virada \\
+Retrógrado & Tocá-lo de trás para frente, a partir da última nota & sensação de revisão ou de fechamento \\
+Aumento / diminuição & Dobrar ou reduzir pela metade todas as durações & o mesmo motivo mais lento ou mais rápido; o clima muda \\
+Ornamentação & Adicionar notas de passagem ou vizinhas entre notas estruturais & mais suave, mas sem enterrar o esqueleto \\
+\bottomrule
+\end{tabular}
+
+Tabela 7-1. Seis maneiras de variar um motivo. Use uma ou duas por vez; com muitas demais, o original se perde.
+\end{center}
+
+A sequência é o recurso mais fácil de usar em excesso: três ou quatro sequências ascendentes seguidas soam como uma escada, e os ouvintes se cansam depressa. Geralmente uma ou duas sequências bastam; a terceira deve mudar de direção, de ritmo ou simplesmente parar. A inversão e o retrógrado não devem ser usados apenas para soar ``avançado''; quanto mais se afastam do contorno original, mais o contexto ao redor precisa explicar a relação.
+
+\begin{center}
+\begin{minipage}{0.86\linewidth}
+\centering
+\begin{tikzpicture}[x=1.55cm,y=0.55cm,xshift=0.55cm,font=\scriptsize]
+  % original: C D E G
+  \foreach \x/\y/\n in {0/6/C,1/6.9/D,2/7.8/E,3/9.4/G} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
+  
+  % sequence: D E F A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  
+  % inversion: C B A F
+  \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[below=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,0) -- (1,-0.9) -- (2,-1.8) -- (3,-3.4);
+  \end{tikzpicture}
+
+Figura 7-1. Três contornos do mesmo motivo, de cima para baixo: original, sequência, inversão. O original sobe, a sequência desloca toda a forma para cima e a inversão reverte a direção; isto é um esboço de contorno, não notação em pauta.
+\end{minipage}
+\end{center}
+
+\section{Melodia e harmonia: quando pousar numa nota do acorde, quando usar uma nota de tensão}
+
+Uma melodia não é ``tocar todas as notas do acorde em ordem.'' Ela se move entre o estável e o instável: pouse nas notas do acorde nos tempos fortes, use notas de passagem e vizinhas nos tempos fracos para manter a linha suave e use notas de tensão para dar cor.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.42\linewidth}}
+\toprule
+Tipo & Exemplo sobre um acorde de C & Uso \\
+\midrule
+Nota do acorde & C, E, G & tempos fortes, finais de frase, pontos de pouso; estável \\
+Nota de passagem & D (entre C e E) & tempo fraco, move-se por graus até a próxima nota do acorde \\
+Nota vizinha & F (acima de E) & sai de E e volta a E; uma pequena onda \\
+Apojatura & F num tempo forte, resolvendo em E & prende o ouvido com tensão e depois assenta \\
+Nota de tensão & A (6), D (9), B (sétima maior) & cor e suspense; precisa de contexto para resolver ou se justificar \\
+\bottomrule
+\end{tabular}
+
+Tabela 7-2. Notas da melodia sobre uma tríade de dó maior. Uma nota de tensão não é uma ``nota errada'', mas precisa de resolução ou de apoio estilístico.
+\end{minipage}
+\end{center}
+
+A ordem mais segura é ``escrever a melodia primeiro, harmonizar depois.'' Se você fixar os acordes primeiro e preencher todas as notas do acorde, a melodia facilmente vira um exercício de arpejo. Na prática, cantarole quatro compassos primeiro e depois pergunte: em qual nota do acorde pousa o tempo forte? A frase termina na tônica ou na dominante? Se os tempos fortes continuam batendo em notas de tensão, mude a melodia ou os acordes; não finja que você não ouve isso.
+
+\textbf{Limite da faixa de acordes:} a faixa de acordes do Yeban é formada por cinco blocos fixos de dados de demonstração e não acompanha os acordes reais do projeto. Ela só pode servir como referência de i--VI--iv--V; não é ``a harmonia atual do projeto'' para se escrever uma melodia. Para harmonizar, escreva você mesmo os acordes no Piano Roll ou julgue de ouvido.
+
+\section{Motivo rítmico: mesmas alturas, ritmo diferente, outra frase}
+
+Um motivo rítmico é um ponto de memória independente da altura exata. Mude as quatro notas C--D--E--G de longo--curto--curto--longo para curto--curto--curto--longo e os ouvintes ouvirão duas frases musicais diferentes, mesmo com as alturas idênticas.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.30\linewidth}p{0.42\linewidth}}
+\toprule
+Ritmo & Em 4/4 & Efeito \\
+\midrule
+Regular & uma nota por tempo, ou uma por meio tempo & firme, para frente, bom para afirmação \\
+Pontuado & longo mais curto, ``longo--curto'' & saltitante, um pouco de swing \\
+Sincopado & acentos nos tempos fracos ou nos contratempos & impulso forte, comum no pop e no funk \\
+Tercina & três notas num tempo & fluente, denso; bom para transição ou ornamento \\
+\bottomrule
+\end{tabular}
+
+Tabela 7-3. Quatro motivos rítmicos básicos. Bata palmas marcando o pulso primeiro e depois escreva-o no Piano Roll.
+\end{center}
+
+Ao escrever um motivo rítmico, bata palmas ou fale os acentos primeiro e depois decida quais notas caem nos tempos fortes. A síncope não é ``mover uma nota meio tempo para depois ao acaso'': ela precisa de um pulso estável ao redor, ou simplesmente soa atrasada. As tercinas não devem durar muitos compassos; depois da densidade, volte ao ritmo regular para que o ouvido possa descansar.
+
+\section{Como fazer no Yeban}
+
+\begin{enumerate}
+  \item Crie um projeto 4/4, selecione uma faixa de instrumento MIDI e abra o Piano Roll (P/F7).
+  \item No compasso 1, escreva um motivo de quatro tempos: C4, D4, E4, G4, com ritmo longo--curto--curto--longo. Escreva primeiro só este compasso e pressione Space para ouvir o contorno.
+  \item Use Copiar Clip (Ctrl+C) e Colar Clip (Ctrl+V) para copiar o compasso 1 para o compasso 2; selecione as quatro notas do compasso 2 e mova cada uma duas linhas para cima para obter a sequência D--E--F--A.
+  \item Nos compassos 3--4, escreva a resposta: retome o motivo nos dois primeiros tempos e termine em C4. O segundo compasso da pergunta deve terminar em G4, não em C.
+  \item Ligue o metrônomo e repita em loop com Space ou Reprodução em Loop (C). Ouça repetidas vezes: no fim da pergunta, o ouvido ainda quer mais? No fim da resposta, ele realmente pousou?
+  \item Faça duas variações: primeiro mude só o ritmo (dobre a primeira nota) e depois mude só o contorno (transforme a subida numa inversão); mantenha as notas do acorde e a tônica final.
+\end{enumerate}
+
+\screenshot{piano-roll-four-bar-question-answer}{Pergunta e resposta de quatro compassos}{Pergunta e resposta de quatro compassos}
+
+\textbf{Nota de escopo:} o Yeban atualmente não tem geração automática de melodia, detecção de motivo, análise de frase nem julgamento de pergunta e resposta; tudo isso depende do seu ouvido e de edições manuais de notas. A faixa de acordes é formada por cinco blocos fixos de dados de demonstração e não acompanha os acordes do projeto; para harmonizar de verdade, escreva acordes ou uma faixa de áudio no Piano Roll. O aplicativo não vai decidir se uma nota é uma ``nota de tensão'' ou uma ``nota errada''; isso depende do contexto e do estilo.
+
+\section{Contorno melódico em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Ed Sheeran, ``Shape of You''}: Constrói todo o gancho a partir de um motivo compacto em pentatônica menor com pequenas voltas no fim das frases, tornando-o fácil de lembrar.
+  \item \textbf{The Weeknd, ``Blinding Lights''}: Mantém as linhas do verso próximas e por graus antes de saltar para cima no pico do refrão, para que voz e sintetizador liberem energia juntos.
+  \item \textbf{Jay Chou, ``Love Confession'' (告白气球)}: Combina figuras curtas de pergunta e resposta no verso com notas sustentadas mais longas no refrão, para um impulso leve e doce.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Usando C--D--E--G como original, escreva uma sequência um grau acima, uma inversão em torno de C e um retrógrado.
+  \par\noindent Resposta: sequência D--E--F--A; inversão C--B--A--F; retrógrado G--E--D--C.
+  \item Escreva uma pergunta e resposta de quatro compassos: a pergunta termina em G4 em dois compassos e a resposta volta a C4 em dois compassos. Explique por que você a fechou dessa maneira.
+  \par\noindent Resposta: não é única. Uma resposta válida termina a pergunta numa nota que não é a tônica e a resposta em C4, e a resposta responde audivelmente ao motivo.
+  \item Sobre uma tríade de dó maior, que papéis desempenham C, E, G, D, F, A e B?
+  \par\noindent Resposta: C/E/G são notas do acorde; D pode ser uma nota de passagem ou a nona; F pode ser uma nota vizinha, uma apojatura ou uma nota de tensão; A é uma tensão de sexta; B é uma tensão de sétima maior ou a sensível.
+  \item Com as mesmas quatro notas, o que tem mais chance de preservar a identidade do motivo: mudar só o ritmo ou mudar só a altura? Por quê?
+  \par\noindent Resposta: o ritmo geralmente é mais reconhecível; o contorno também importa, e mudar os dois ao mesmo tempo perde o original mais facilmente.
+  \item No Yeban, copie o motivo de quatro tempos do compasso 1 para o compasso 2 e transforme-o numa sequência. Que menu ou atalho você usou?
+  \par\noindent Resposta: Copiar Clip Ctrl+C e Colar Clip Ctrl+V; selecione as quatro notas do compasso 2 e mova-as duas linhas para cima.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.42\linewidth}p{0.20\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+Motivo & \texttt{music-theory-motive} & conceito \\
+Frase e pergunta e resposta & \texttt{music-theory-phrase} & forma de quatro compassos \\
+Repetição e sequência & \texttt{music-theory-sequence} & Tabela 7-1 \\
+Melodia e harmonia & \texttt{music-theory-melody-harmony} & Tabela 7-2 \\
+Motivo rítmico & \texttt{music-theory-rhythm-motive} & Tabela 7-3 \\
+Como fazer no Yeban & \texttt{music-theory-piano-roll-melody} & operação \\
+Exercícios & \texttt{music-theory-ch7-practice} & respostas no fim do capítulo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Embellishing tones.”} \url{https://openmusictheory.github.io/embellishingTones.html} — mostra notas de passagem, vizinhas e suspensões que dão respiro a uma melodia.
+  \item \textbf{YouTube, “How to Write a Song.”} \url{https://www.youtube.com/watch?v=c02NrTKWtTA} — percorre um processo completo de composição, do motivo e dos acordes à letra e à estrutura.
+\end{itemize}

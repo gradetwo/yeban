@@ -1,0 +1,208 @@
+\chapter{A camada harmônica: torne os acordes audíveis sem cobrir a melodia}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{"Book of Changes", "Appended Phrases I"}{Tradução: As coisas se reúnem por espécie; as criaturas se dividem por grupo. A harmonia classifica as alturas em grupos funcionais: tônica, dominante, subdominante. A camada harmônica não é melhor porque pressiona mais notas de acordes. Sua função é deixar o ouvinte ouvir o movimento harmônico enquanto deixa o meio para a melodia.}
+
+\section{O que a camada harmônica faz}
+\label{sec:harmony-job}
+
+A \term{camada harmônica}{harmony-layer} faz quatro coisas:
+
+\begin{enumerate}
+\item \textbf{Tornar audível o movimento dos acordes}: o ouvinte não precisa dos nomes dos acordes, mas precisa sentir que esta seção difere da anterior.
+\item \textbf{Dar suporte à melodia}: a nota do acorde em que o lead pousa decide se a frase parece estável, suspensa ou resolvida.
+\item \textbf{Controlar a textura}: um pad sustentado, um arpejo e um comping dão à mesma progressão de acordes três caracteres diferentes.
+\item \textbf{Preencher o espaço sem roubar registros}: deixe os graves para o baixo, o centro para o vocal e o topo para as cordas ou o lead.
+\end{enumerate}
+
+O erro mais comum da camada harmônica é querer tudo ao mesmo tempo: preencher os graves, colocar um acorde espesso no registro médio e adicionar um arpejo agudo. Todas as camadas estão presentes, mas o lead não tem onde ficar.
+
+\section{Ritmo harmônico: com que frequência o acorde muda}
+\label{sec:harmonic-rhythm}
+
+O \term{ritmo harmônico}{harmonic-rhythm} é a taxa de mudança de acordes. É mais fácil para o ouvinte senti-lo do que ``quais acordes foram usados''.
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+Taxa & Impressão & Uso e risco \\
+\midrule
+\endfirsthead
+\toprule
+Taxa & Impressão & Uso e risco \\
+\midrule
+\endhead
+Uma vez por compasso & Estável, amplo, narrativo & Verso, música lenta, pad; risco: as seções podem carecer de mudança. \\
+A cada dois tempos & Em movimento, mudança harmônica clara & Refrão pop, funk; risco: fica ocupado quando se soma densidade de bateria. \\
+A cada tempo ou sincopado & Impulso forte, cor densa & Dance, jazz, pop complexo; risco: o movimento dos acordes afoga a melodia. \\
+Irregular & Segue a letra ou a frase & Narrativo, folk; risco: sem padrão, o ouvinte perde a forma da seção. \\
+\bottomrule
+\end{longtable}
+
+Uma regra prática: \textbf{o ritmo harmônico do verso não deve ser mais denso que o do refrão.} O verso precisa deixar o ouvinte ouvir a história; o refrão é onde o movimento harmônico pode aumentar. Se o verso já muda de acorde a cada tempo, o refrão só pode contrastar adicionando mais partes, o que facilmente sobrecarrega.
+
+\section{Voicing: fechado, aberto, invertido}
+\label{sec:voicing}
+
+As mesmas quatro notas de um acorde soam muito diferentes dependendo de como são dispostas. Três termos primeiro:
+
+\begin{itemize}
+\item \textbf{\term{Voicing fechado}{close-voicing}}: as notas do acorde ficam próximas umas das outras, adequado para teclados de registro médio/agudo e arpejos; voicing fechado nos graves vira lama.
+\item \textbf{\term{Voicing aberto}{open-voicing}}: as notas do acorde são espalhadas, separando as camadas grave e média; adequado para pads e cordas.
+\item \textbf{\term{Inversão}{inversion}}: a fundamental é movida para fora da voz mais grave, usando a terça, a quinta ou a sétima como baixo; útil para uma condução de vozes mais suave, mas não inverta cada compasso só para soar ``avançado''.
+\end{itemize}
+
+Defina dois limites antes de escrever: a nota mais grave não deve descer abaixo do registro da fundamental do baixo, e a nota mais aguda não deve cobrir a nota mais aguda do lead. As notas internas do acorde são dispostas em torno desses dois limites.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {top voice};
+    \node[font=\scriptsize, anchor=west, text width=3.4cm] at (8.1,1.6) {Keep the top voice smooth;\\do not jump it every bar.};
+  \end{tikzpicture}
+  \caption{Condução de vozes em quatro acordes: cada coluna é um acorde, a linha grossa acompanha a voz superior. Uma voz superior suave deixa espaço para a cor nas vozes internas.}
+  \label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+Quando precisar de uma harmonia mais espessa, alargar o voicing costuma ser melhor do que adicionar outra oitava. Transformar um voicing fechado em um aberto geralmente é mais eficaz e tem menos chance de aglomerar o vocal.
+\end{tipbox}
+
+\section{Três texturas: pad, arpejo, comping}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+Textura & Escrita & Uso e risco \\
+\midrule
+\endfirsthead
+\toprule
+Textura & Escrita & Uso e risco \\
+\midrule
+\endhead
+Pad & Acordes sustentados ou lentos, geralmente 3--4 notas & Fundo harmônico para verso e refrão; risco: energia demais nos graves/médios e o vocal fica coberto. \\
+Arpejo & Notas do acorde tocadas em ordem, com ou sem padrão fixo & Eletrônica, pop, piano narrativo; risco: repetição mecânica, cada compasso totalmente arpejado. \\
+Comping & Acordes nos tempos-chave, espaço nos demais & Funk, pop, jazz; risco: brigar com a caixa ou o baixo pelo mesmo tempo. \\
+\bottomrule
+\end{longtable}
+
+As três texturas podem coexistir, mas uma precisa ser a principal: em uma seção há geralmente uma ``textura principal'', e as outras duas são complementos. A textura principal decide o caráter da seção; os complementos só adicionam cor.
+
+\section{Escrevendo um pad: três ou quatro notas bastam}
+\label{sec:pad}
+
+O objetivo de um pad é apoiar, não preencher. Regras de escrita:
+
+\begin{itemize}
+\item \textbf{Contagem de notas}: 3--4 notas bastam; mesmo um acorde de sétima não precisa das sete. Fundamental, terça e sétima (ou quinta) já afirmam a cor.
+\item \textbf{Registro}: uma faixa inicial comum é C3--C5; a nota mais grave não deve pressionar a fundamental do baixo, e a mais aguda não deve cobrir a nota mais aguda do lead.
+\item \textbf{Voz grave}: não empilhe a fundamental na base de cada acorde; deixe a fundamental para o baixo e use a terça, a quinta ou a sétima como voz mais grave do pad.
+\item \textbf{Voz superior}: mantenha-a se movendo suavemente; uma voz superior que salta a cada compasso soa como uma melodia.
+\item \textbf{Sustain}: não mantenha uma nota longa imóvel de cima a baixo; mude-a na mudança de acorde ou deixe uma respiração em um limite de seção.
+\end{itemize}
+
+\section{Escrevendo um arpejo: o padrão serve ao groove}
+\label{sec:arpeggio}
+
+Um arpejo não é ``o acorde dividido em notas isoladas e pronto''. Ele tem seu próprio caráter rítmico:
+
+\begin{itemize}
+\item \textbf{Defina a velocidade primeiro}: arpejos em semínimas, colcheias e semicolcheias são três densidades diferentes; use um mais lento no verso e um mais rápido no refrão.
+\item \textbf{Defina o padrão}: ascendente, descendente, vai e volta, ou saltando. Um padrão fixo é memorável, mas quatro compassos sem mudança viram mecânicos.
+\item \textbf{Deixe espaço}: deixe um tempo ou meio tempo a cada dois compassos para que bateria e baixo assumam; um arpejo completo cobre a seção rítmica.
+\item \textbf{Velocidade}: não dê a cada nota do arpejo a mesma velocidade; coloque acentos na fundamental/quinta ou nos tempos-chave para que o esqueleto harmônico seja audível.
+\end{itemize}
+
+\section{Realizando no Yeban}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{Observe a faixa de acordes.} A faixa de acordes e a faixa de automação podem ser expandidas abaixo da área de arranjo; use a faixa de acordes para conferir os pontos de mudança de acordes de cada seção antes de decidir onde pousam o pad, o arpejo ou o comping.
+\item \textbf{Escreva acordes no Piano Roll.} Selecione um clip MIDI e pressione P / F7 para abrir o Piano Roll; escreva primeiro o esqueleto de 3--4 notas e depois decida se adiciona notas de cor.
+\item \textbf{Mude o voicing depois de copiar.} Depois de copiar um clip de acordes com Ctrl+C / Ctrl+V, mude ao menos uma coisa: movimento da voz superior, inversão ou densidade da textura. Não copie o mesmo voicing para cada seção.
+\item \textbf{Mude o instrumento no rack de dispositivos.} Pads, arpejos e teclados podem usar sons diferentes; mude o instrumento/efeito no rack de dispositivos embaixo, em vez de empilhar três funções em uma faixa.
+\item \textbf{Confira os registros com Solo/Mudo.} Coloque o pad em solo e ouça se ele cobre o lead; coloque-o em mudo e ouça se o baixo e o comping ainda deixam a harmonia clara.
+\item \textbf{Observe o registro médio no Mixer.} Pressione X / F8 e compare o nível do pad com o do vocal/lead. Resolva com registro e voicing na etapa de arranjo; não o corte com EQ.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{Faixa de acordes, voicing de pad/arpejo no Piano Roll e níveis de médios no Mixer: veja o movimento da voz superior e quem está abrindo espaço}
+
+\section{Erros comuns e correções}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erro comum & Correção \\
+\midrule
+\endfirsthead
+\toprule
+Erro comum & Correção \\
+\midrule
+\endhead
+Cada acorde usa as sete notas & Escreva primeiro fundamental, terça e sétima (ou quinta); adicione notas de cor só conforme necessário. \\
+Os graves do pad pressionam o baixo & Eleve a nota mais grave do pad acima da fundamental do baixo; deixe a fundamental para o baixo. \\
+A voz superior do pad cobre o lead & Abaixe a voz superior para abaixo do lead, ou abra o voicing; não a coloque no registro do vocal. \\
+Um só ritmo harmônico para a música inteira & Verso esparso, refrão mais denso; mude por seção, não a cada tempo de cima a baixo. \\
+O arpejo repete um padrão por quatro compassos & Mude o padrão ou deixe espaço a cada dois compassos; padrões fixos são para seções que precisam de um hook. \\
+Cada inversão existe para soar ``avançado'' & As inversões servem à condução de vozes; um baixo que salta a cada compasso só soa instável. \\
+Usar EQ para corrigir o registro da camada harmônica & Mude primeiro voicing, registro e textura; o EQ é o acabamento final, não um substituto do arranjo. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercício}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+Pegue uma progressão de quatro compassos (por exemplo C--Am--F--G) e faça três versões de oito compassos:
+\begin{enumerate}
+\item \textbf{Versão pad}: um acorde por compasso, 3--4 notas por acorde; mantenha a voz superior suave e a nota mais grave acima do registro da fundamental do baixo.
+\item \textbf{Versão arpejo}: transforme a mesma progressão em arpejos de colcheias; deixe um tempo a cada dois compassos e coloque acentos na fundamental/quinta.
+\item \textbf{Versão comping}: dê acordes nos tempos-chave, deixe abertos os tempos da caixa e alinhe com o esqueleto de bateria/baixo do capítulo 3.
+\end{enumerate}
+Para cada versão, coloque o pad/arpejo em solo e verifique se ele cobre o lead; depois coloque-o em mudo e verifique se baixo e comping ainda deixam a harmonia clara.
+\end{exercise}
+
+\section{Principais conclusões do capítulo}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item A camada harmônica torna audível o movimento dos acordes, apoia a melodia, controla a textura e preenche o espaço sem roubar registros.
+\item Ritmo harmônico esparso no verso, mais denso no refrão; não use uma só taxa para a música inteira.
+\item O voicing vem antes de empilhar notas: voicings fechado, aberto e invertido servem à condução de vozes.
+\item Um pad precisa de só 3--4 notas; deixe a fundamental para o baixo e o topo para a melodia.
+\item Um arpejo precisa de velocidade, padrão, espaço e velocidade; não o copie mecanicamente.
+\item Resolva conflitos de registro com voicing na etapa de arranjo; o EQ é o acabamento final.
+\end{itemize}
+
+\section{Leitura complementar}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony}: Um amplo ponto de entrada na função harmônica.
+  \item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint}: Veja como linhas simultâneas mantêm sua independência.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Exercícios interativos de intervalos e acordes.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+O que a camada harmônica faz & \texttt{arrangement-harmony-job} \\
+Ritmo harmônico & \texttt{arrangement-harmonic-rhythm} \\
+Voicing: fechado, aberto, invertido & \texttt{arrangement-voicing} \\
+Três texturas & \texttt{arrangement-textures} \\
+Escrevendo um pad & \texttt{arrangement-pad} \\
+Escrevendo um arpejo & \texttt{arrangement-arpeggio} \\
+Realizando no Yeban & \texttt{arrangement-harmony-yeban} \\
+Erros comuns e correções & \texttt{arrangement-harmony-mistakes} \\
+Exercício & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

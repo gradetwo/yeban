@@ -1,0 +1,207 @@
+\chapter{Intervalos}
+
+\classquote{夫和实生物，同则不继。以他平他谓之和，故能丰长而物归之；若以同裨同，尽乃弃矣。\\
+Harmony brings things into being; sameness does not continue. To set one thing beside another and balance them is called harmony; thus things grow and come home. If one piles sameness on sameness, when it is exhausted, it is thrown away.}{Discourses of the States · Discourses of Zheng}{Duas alturas diferentes precisam se equilibrar antes que haja ``harmonia''; empilhar a mesma altura sobre si mesma logo se esgota. Um intervalo é exatamente essa distância entre ``outros'', e distâncias diferentes carregam tensão e resolução diferentes.}
+
+\label{sec:intervals}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Dados dois nomes de notas, dizer quantos semitons as separam e que intervalo elas formam (C4--E4 é uma terça maior).
+  \item Separar o ``número'' de um intervalo de sua ``qualidade'' e parar de confundir ``uma terça'' com ``três semitons''.
+  \item Avaliar intervalos comuns como consonantes ou dissonantes, e saber que o mesmo intervalo pode mudar de função com o contexto harmônico.
+  \item Medir a distância em fileiras de duas notas no Piano Roll do Yeban e usar transposição e reprodução para o treinamento auditivo de intervalos.
+\end{itemize}
+
+\section{Semitom: a unidade de distância dos intervalos}
+
+Um intervalo é a distância de altura entre duas notas. Sua unidade mais concreta é o semitom: no piano, teclas adjacentes (incluindo as pretas) estão a um semitom de distância; no Piano Roll, fileiras adjacentes estão a um semitom de distância. Um tom inteiro é dois semitons.
+
+A contagem de semitons por si só não basta. C4--E4 são quatro semitons, e C4--F\flatsym4 também são quatro semitons, mas o primeiro é uma terça maior e o segundo uma quarta diminuta; no temperamento igual eles soam iguais, mas sua grafia e seu significado harmônico diferem. Um nome completo de intervalo tem, portanto, duas partes:
+
+\begin{itemize}
+  \item \textbf{Quantidade}: conte da primeira nota até a segunda, incluindo ambas as extremidades. C--D é uma segunda, C--E uma terça, C--G uma quinta, C--C (uma oitava acima) uma oitava.
+  \item \textbf{Qualidade}: maior, menor, justa, aumentada ou diminuta; ela descreve a diferença de semitons dentro da mesma quantidade.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1.02cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,0) -- (12,0);
+  \foreach \i in {0,...,12} {\draw (\i,-0.1) -- (\i,0.1);}
+  \foreach \i/\n in {0/C4,2/D4,4/E4,5/F4,7/G4,9/A4,11/B4,12/C5} {
+    \node[above=3pt] at (\i,0) {\n};
+  }
+  \foreach \i in {0,2,...,12} {\node[below=2pt,font=\tiny,text=black!55] at (\i,0) {\i};}
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-0.35) -- (4,-0.35)
+    node[midway,below=4pt] {major third: 4};
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-1.05) -- (7,-1.05)
+    node[midway,below=4pt] {perfect fifth: 7};
+\end{tikzpicture}
+
+\small Figura 3-1. Uma régua de semitons de C4 a C5. Os números abaixo de cada segundo traço são contagens de semitons; a quantidade conta ambas as extremidades, a qualidade compara os semitons dentro da mesma quantidade.
+\end{center}
+
+\section{Contando a quantidade e fixando a qualidade}
+
+Inclua sempre a nota inicial ao contar a quantidade: de C a E é C(1), D(2), E(3), uma terça. Contar apenas as notas ``no meio'' dá uma a menos. A oitava funciona da mesma forma: de C4 a C5 há oito nomes de letras incluindo ambas as extremidades, então é uma oitava, não uma sétima.
+
+A qualidade usa a escala maior natural como referência. Em dó maior:
+
+\begin{itemize}
+  \item C--D, C--E, C--A, C--B são segunda maior, terça maior, sexta maior, sétima maior.
+  \item Abaixe um intervalo maior em um semitom e ele se torna menor: C--E\flatsym{} é uma terça menor, C--A\flatsym{} uma sexta menor.
+  \item Uníssono, quarta, quinta e oitava usam ``justa'': C--C é um uníssono justo, C--F uma quarta justa, C--G uma quinta justa, C--C (oitava) uma oitava justa.
+  \item Alargue um intervalo justo em um semitom para obter um aumentado, estreite-o em um semitom para obter um diminuto; as mesmas palavras se aplicam ao alargar/estreitar intervalos maiores/menores.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{llcl}
+\toprule
+Intervalo & Semitons & Exemplo a partir de C4 & Qualidade \\
+\midrule
+segunda menor & 1 & C4--D\flatsym4 & menor \\
+segunda maior & 2 & C4--D4 & maior \\
+terça menor & 3 & C4--E\flatsym4 & menor \\
+terça maior & 4 & C4--E4 & maior \\
+quarta justa & 5 & C4--F4 & justa \\
+quarta aumentada / quinta diminuta & 6 & C4--F\sharpsym4 / C4--G\flatsym4 & aum. / dim. (trítono) \\
+quinta justa & 7 & C4--G4 & justa \\
+sexta menor & 8 & C4--A\flatsym4 & menor \\
+sexta maior & 9 & C4--A4 & maior \\
+sétima menor & 10 & C4--B\flatsym4 & menor \\
+sétima maior & 11 & C4--B4 & maior \\
+oitava justa & 12 & C4--C5 & justa \\
+\bottomrule
+\end{tabular}
+
+Tabela 3-1. Os doze intervalos básicos dentro de uma oitava. O trítono de seis semitons tem duas grafias enarmônicas: quarta aumentada e quinta diminuta.
+\end{center}
+
+Intervalos maiores que uma oitava são compostos: uma nona é uma oitava mais uma segunda, uma décima é uma oitava mais uma terça. Pode-se dizer ``nona maior'' ou ``uma oitava mais uma segunda maior''; ambas descrevem a mesma relação de alturas.
+
+\section{Consonância e dissonância}
+
+Consonância e dissonância são categorias de escuta, não julgamentos morais. Uma convenção comum:
+
+\begin{itemize}
+  \item \textbf{Consonância perfeita}: uníssono justo, oitava, quinta; a quarta justa é tradicionalmente classificada como consonância perfeita, mas na escuta/orquestração moderna às vezes é ouvida como uma ``quarta tensa'', dependendo do contexto.
+  \item \textbf{Consonância imperfeita}: terças e sextas maiores/menores. Carregam mais cor que as consonâncias perfeitas, mas ainda se combinam com facilidade.
+  \item \textbf{Dissonância}: segundas, sétimas e o trítono. Criam tensão que geralmente pede resolução, ou é sustentada de propósito.
+\end{itemize}
+
+``Dissonante'' não significa ``ruim''. Pratos, guitarras distorcidas e trítonos de trilhas de cinema usam a dissonância como cor. O teste é saber se a tensão é resolvida depois e se ela serve à emoção da seção, e não apenas uma tabela de consulta.
+
+\section{Inversão e grafia enarmônica}
+
+Mover a nota inferior de um intervalo para cima da nota superior (ou vice-versa) é uma inversão. A quantidade se torna ``9 menos a quantidade original'', e a qualidade geralmente se inverte:
+
+\begin{itemize}
+  \item segunda maior $\leftrightarrow$ sétima menor; terça menor $\leftrightarrow$ sexta maior; terça maior $\leftrightarrow$ sexta menor; sétima maior $\leftrightarrow$ segunda menor.
+  \item quarta justa $\leftrightarrow$ quinta justa; oitava justa $\leftrightarrow$ uníssono justo; quarta aumentada $\leftrightarrow$ quinta diminuta.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,2.2) -- (0,1.0);
+  \draw[thick] (3,2.2) -- (3,1.0);
+  \node[above] at (0,2.2) {C4};
+  \node[above] at (3,2.2) {E4};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (0,1.0) -- (3,1.0)
+    node[midway,below=3pt] {major third (4 semitones)};
+
+  \draw[->,thick] (3.6,1.6) -- (4.35,1.6);
+  \node[below=1pt,font=\tiny] at (3.98,1.45) {up an octave};
+  \draw[thick] (5,2.2) -- (5,1.0);
+  \draw[thick] (9,2.2) -- (9,1.0);
+  \node[above] at (5,2.2) {E4};
+  \node[above] at (9,2.2) {C5};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (5,1.0) -- (9,1.0)
+    node[midway,below=3pt] {minor sixth (8 semitones)};
+\end{tikzpicture}
+
+\small Figura 3-2. C4--E4 (terça maior) se inverte em E4--C5 (sexta menor); quantidades 3 + 6 = 9, semitons 4 + 8 = 12.
+\end{figure}
+
+A grafia enarmônica é outra questão: a mesma tecla/altura escrita com nomes de notas diferentes. Dó\sharpsym{} e D\flatsym{} são enarmônicos; uma quarta aumentada C--F\sharpsym{} e uma quinta diminuta C--G\flatsym{} são intervalos enarmônicos. No temperamento igual, suas frequências coincidem, mas na notação, na função do acorde e na escrita melódica elas não são intercambiáveis: escrever F\sharpsym{} ou G\flatsym{} depende da nota para a qual ela deve resolver.
+
+\section{Ouvindo e cantando intervalos}
+
+Não comece o treinamento auditivo de intervalos decorando uma tabela; construa primeiro referências:
+
+\begin{enumerate}
+  \item Calibre com uma oitava conhecida: de C4 a C5 são doze semitons, o dobro da frequência.
+  \item Depois ouça uma quinta justa (sete semitons) e uma quarta justa (cinco); são os dois intervalos mais estáveis fora da oitava.
+  \item Uma terça maior (quatro semitons) e uma terça menor (três) diferem em um semitom, mas a diferença de cor é ``brilhante'' versus ``suave''; toque C--E e C--E\flatsym{} a partir da mesma fundamental.
+  \item Por fim, pratique a dissonância: segunda maior, sétima menor, trítono. Não se apresse em chamá-la de ``errada''; ouça primeiro se ela pede resolução.
+\end{enumerate}
+
+Ao cantar intervalos, vá da fundamental até o alvo com solfejo móvel ou fixo, mas comece sempre da mesma fundamental; inverta para o descendente. Intervalos melódicos (notas uma após a outra) são mais fáceis que intervalos harmônicos (notas juntas), então pratique primeiro os melódicos e depois os harmônicos.
+
+\section{Como fazer no Yeban}
+
+\begin{enumerate}
+  \item Abra o Piano Roll (\texttt{P}/\texttt{F7}) e escreva uma nota na fileira C4 e outra na fileira E4. Fileiras adjacentes são semitons, então a distância em fileiras é a contagem de semitons: de C4 a E4 são quatro fileiras.
+  \item Para um intervalo melódico, desloque as duas notas no tempo; para um intervalo harmônico, coloque-as na mesma batida. Pressione \texttt{Space} e julgue primeiro ``consonante/dissonante'' e depois confira a distância em fileiras com o nome do intervalo.
+  \item Selecione a nota superior e use \texttt{↓} ou \texttt{Shift+↓} para transpor. Cada semitom pode mudar a qualidade de maior para menor, ou de justa para aumentada/diminuta. Use isso para transformar C4--E4 em C4--E\flatsym4 (terça menor) e C4--F4 (quarta justa), e ouça.
+  \item Inverta: selecione o C4 inferior e pressione \texttt{Shift+↑} para elevá-lo uma oitava até C5; C4--E4 se torna E4--C5 (sexta menor), e a distância em fileiras passa de 4 para 8, confirmando que ``as quantidades somam 9''.
+  \item Para um treinamento auditivo mais fino, use A4 = 440 Hz como referência e compare o alvo com A4; não julgue de memória sem calibrar o andamento e a monitoração.
+\end{enumerate}
+
+\screenshot{piano-roll-interval-two-notes}{Duas notas e seu espaçamento de intervalo no Piano Roll}{Duas notas e seu espaçamento de intervalo no Piano Roll}
+
+\textbf{Nota de escopo:} o Yeban atualmente não oferece reconhecimento automático de intervalos nem pontuação de treinamento auditivo. O treinamento auditivo deste capítulo depende do ouvido mais a verificação da distância em fileiras, e não de um botão de análise que não existe. Se um for adicionado depois, esta seção apontará para ele.
+
+\section{Intervalos emocionais em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Judy Garland, ``Over the Rainbow''}: Abre com uma \textbf{oitava justa} ascendente em ``Some-where'', abrindo instantaneamente espaço vertical e anseio.
+  \item \textbf{John Williams, tema de ``Jaws''}: Alterna uma única \textbf{segunda menor} grave (um semitom) e a acelera, mostrando que o menor intervalo pode construir a tensão mais aguda.
+  \item \textbf{John Williams, tema principal de ``Star Wars''}: Lança uma \textbf{quinta justa} ascendente (C$\rightarrow$G) que projeta clareza heroica em duas notas.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Qual é a quantidade e quantos semitons tem C4--G4? Qual é a qualidade?\\
+  \emph{Resposta:} Uma quinta, sete semitons, quinta justa.
+  \item Quantos semitons separam C4--A4 e C4--A\flatsym4? O que são eles?\\
+  \emph{Resposta:} Um semitom; C4--A4 é uma sexta maior (9 semitons), C4--A\flatsym4 é uma sexta menor (8 semitons).
+  \item Em que uma terça maior se inverte, e como mudam os semitons?\\
+  \emph{Resposta:} Uma sexta menor; quatro semitons se tornam oito.
+  \item Por que uma quarta aumentada e uma quinta diminuta soam iguais, mas não podem ser trocadas livremente na notação?\\
+  \emph{Resposta:} No temperamento igual elas são enarmônicas (ambas com seis semitons), mas sua notação, função e direção de resolução diferem; trocá-las muda o significado harmônico.
+  \item No Yeban, escreva C4--E4 e ouça o intervalo harmônico; depois abaixe E4 para E\flatsym4 e ouça a diferença de cor entre terças maiores e menores.\\
+  \emph{Dica:} Alinhe com as fileiras C4 e E4 e confirme uma distância de quatro fileiras; depois de abaixar, a distância passa a ser três.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+\endhead
+Semitom e distância de intervalo & \texttt{music-theory-semitone-distance} & Figura 3-1 \\
+Quantidade e qualidade & \texttt{music-theory-interval-quantity-quality} & Tabela 3-1 \\
+Consonância e dissonância & \texttt{music-theory-consonance-dissonance} & conceito \\
+Inversão e grafia enarmônica & \texttt{music-theory-inversion-enharmonic} & Figura 3-2 \\
+Ouvindo e cantando intervalos & \texttt{music-theory-interval-ear-training} & método de prática \\
+Como fazer no Yeban & \texttt{music-theory-piano-roll-intervals} & procedimento \\
+Exercícios & \texttt{music-theory-ch3-practice} & respostas acima \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Intervals.”} \url{https://openmusictheory.github.io/intervals.html} — cobre tamanho, qualidade, inversão e consonância, as regras de cálculo por trás deste capítulo.
+  \item \textbf{YouTube, “Listening to intervals.”} \url{https://www.youtube.com/watch?v=VHQO_E17Yhk} — treina o ouvido com âncoras melódicas para que os intervalos se tornem distâncias audíveis.
+\end{itemize}

@@ -1,0 +1,156 @@
+\clearpage
+\chapter{Harmonia avançada: sétimas, condução de vozes e rearmonização}
+\label{chap:advanced-harmony}
+
+\classquote{声一无听，物一无文，味一无果，物一不讲。}{Guoyu, ``Discourses of Zhou'' (《国语·周语下》)}{``Um som isolado não merece ser ouvido; uma só cor não forma padrão.'' Acordes de sétima, condução de vozes e rearmonização transformam tríades simples em interação viva.}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Distinguir sétimas de dominante, maiores, menores, meio-diminutas e diminutas pela construção e pela função, em vez de tratar ``acorde de sétima'' como uma só cor.
+  \item Conferir a escrita a quatro vozes com notas comuns, movimento por graus e resolução, e apontar quintas/oitavas paralelas ou uma sétima sem resolução.
+  \item Usar inversões, drop-2, baixo pedal e rearmonização sequencial para fazer três versões de uma mesma melodia.
+  \item No Yeban, transformar um I--vi--IV--V de oito compassos em ii--V--I e numa versão com acordes emprestados, e depois comparar linha de baixo e tensão.
+\end{itemize}
+
+\section{As cinco qualidades dos acordes de sétima}
+
+Um acorde de sétima = tríade + sétima. Sua qualidade é fixada pelos intervalos da fundamental até a terça, a quinta e a sétima:
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Qualidade & Construção (semitons) & Símbolo & Posição típica \\
+\midrule
+Sétima de dominante & 4, 7, 10 & X7 & V7; I7/IV7 de blues \\
+Sétima maior & 4, 7, 11 & Xmaj7 & Imaj7, IVmaj7 \\
+Sétima menor & 3, 7, 10 & Xm7 & ii7, vi7, iii7 \\
+Meio-diminuta & 3, 6, 10 & Xm7\(\flat\)5 & viiø7, iiø7 (menor) \\
+Sétima diminuta & 3, 6, 9 & Xdim7 & tensão de passagem/simétrica, raramente uma tônica estável \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A célula funcional mais comum é ii7--V7--Imaj7: a sétima menor de ii7 contém a sexta da tônica, o trítono de V7 (3 e \(\flat\)7) aponta para I, e a sétima maior de Imaj7 fixa a chegada. Não trate o \(\flat\)7 de V7 como enfeite: ele precisa descer por graus até a terça de I, senão a chegada soa suspensa.
+
+\section{Condução de vozes: três regras duras e duas regras suaves}
+
+A escrita a quatro vozes (SATB ou quatro instrumentos) se lê primeiro na horizontal, depois na vertical. Regras duras:
+
+\begin{enumerate}
+  \item \textbf{Resolva a sétima}: a sétima de V7 desce por graus até a terça de I; a sétima de ii7 desce até a terça de V7.
+  \item \textbf{Resolva a sensível}: a terça de V7 (a sensível maior) sobe até a tônica de I; numa voz interna, pode descer para a quinta, mas nunca saltar.
+  \item \textbf{Nada de quintas/oitavas paralelas}: duas vozes que se movem em movimento semelhante de uma quinta/oitava justa para outra enfraquecem a independência das vozes.
+\end{enumerate}
+
+Regras suaves:
+
+\begin{itemize}
+  \item Prefira notas comuns, depois movimento por graus, depois saltos; após um salto, compense com um passo na direção oposta.
+  \item Deixe baixo e melodia se moverem em movimento contrário; evite saltos grandes simultâneos nas vozes externas.
+  \item Dobre primeiro fundamentais e quintas; evite dobrar a terça (sensível) e a sétima.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=2.3cm,y=0.55cm,font=\scriptsize]
+  \foreach \x/\ch/\n in {0/Cmaj7/{C E G B},1/Fmaj7/{F A C E},2/G7/{G B D F},3/Cmaj7/{C E G B}} {
+    \node at (\x,2.6) {\ch};
+    \foreach \i/\t in {0/C,1/E,2/G,3/B} { \node at (\x,1.6-\i*0.55) {\t}; }
+  }
+  \draw[->,gray] (0.22,1.05)--(0.78,1.05);
+  \draw[->,gray] (1.22,0.5)--(1.78,0.5);
+  \draw[->,gray] (2.22,1.05)--(2.78,1.05);
+\end{tikzpicture}
+\caption*{Figura 11-1: Notas comuns e passos em Cmaj7--Fmaj7--G7--Cmaj7. Mantenha as notas comuns quando possível e mova o resto pelo menor passo; o F de G7 desce para o E de Cmaj7, o B sobe para C.}
+\end{figure}
+
+\section{Inversões, drop-2 e a linha de baixo}
+
+Uma inversão muda o baixo (terça, quinta ou sétima), não a qualidade do acorde. Fixe primeiro a linha de baixo e depois escolha a inversão:
+
+\begin{itemize}
+  \item \textbf{Primeira inversão}: terça no baixo; útil para um baixo por graus (C--E--G--B).
+  \item \textbf{Segunda inversão}: quinta no baixo; comum como acorde de passagem ou sobre um pedal.
+  \item \textbf{Drop-2}: abaixe a segunda voz mais aguda em uma oitava para um voicing mais aberto de teclado/violão; verifique se não colide com o baixo.
+\end{itemize}
+
+Exemplo: C--F--G--C com baixo C--F--G--C dá saltos de quarta; C--F/A--G/B--C dá um C--A--B--C por graus, mas não estacione a segunda inversão de F/A por muito tempo.
+
+\section{Rearmonização: três maneiras com a mesma melodia}
+
+Rearmonização não é ``trocar tudo por acordes estranhos''; ela muda como a harmonia interpreta a melodia. Três dispositivos controláveis:
+
+\begin{enumerate}
+  \item \textbf{Substituição funcional}: I pode virar vi ou iii; IV pode virar ii; V pode virar viiø7 ou uma dominante substituta. O baixo e a melodia ainda precisam soar como a mesma função.
+  \item \textbf{Baixo pedal}: mantenha o baixo fixo e mude os acordes superiores, produzindo ``mesma fundamental, cores diferentes''; útil em intros e pontes.
+  \item \textbf{Rearmonização sequencial}: mova a mesma harmonia motívica para baixo/cima uma segunda ou terça, preservando as relações entre as vozes; após duas sequências, retorne, senão vira exercício.
+\end{enumerate}
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Original & Substituição & Som & Risco \\
+\midrule
+I--vi--IV--V & ii--V--I--vi & mais jazzístico, baixo descendente & a sétima de ii7 precisa resolver \\
+I--IV--V--I & I--IV--ii--V & mais suave, atrasa a tônica & conte a cadeia de sétimas ii--V \\
+I--V--vi--IV & I--V--vi--IV (tomar Fm emprestado) & mais escuro, contraste de pré-refrão & Fm precisa voltar para C \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+No Yeban: divida oito compassos ao meio, I--vi--IV--V e depois ii--V--I--V; coloque em solo o baixo de cada compasso. Se o baixo saltar mais que uma quarta, corrija com inversões antes de acrescentar cor.
+
+\section{Acordes de sétima e condução de vozes em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Joseph Kosma, ``Autumn Leaves''}: Liga acordes de sétima menor, sétima de dominante, sétima maior e meio-diminutos ao redor do círculo de quintas, de modo que as notas-guia (terças e sétimas) se movam por semitons ou tons inteiros.
+  \item \textbf{The Beatles, ``Yesterday''} (fá maior): Desce o baixo por graus de F$\rightarrow$E$\rightarrow$D por meio de uma dominante secundária (A7$\rightarrow$Dm), criando um movimento agridoce em dois compassos.
+  \item \textbf{David Tao, ``Regular Friends'' (普通朋友)}: Colorem o groove com voicings de sétima maior e de nona para dar ao R\&B Mandopop seu brilho suave e sem pressa.
+\end{itemize}
+
+\section{Exercícios}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escreva as quatro notas de V7 em dó maior e diga para onde resolvem a sétima e a terça.\\
+  \emph{Resposta:} G B D F; F desce para E, B sobe para C.
+  \item Por que a terça de V7 pode descer numa voz interna, enquanto a sensível numa voz externa geralmente sobe?\\
+  \emph{Resposta:} A sensível da voz externa tem a atração mais forte; uma voz interna pode descer para a quinta para evitar o cruzamento de vozes, mas ainda assim não pode saltar.
+  \item Escreva um baixo por graus para C--F--G--C e marque as inversões.\\
+  \emph{Exemplo:} C--F/A--G/B--C; F em primeira inversão, G em primeira inversão.
+  \item Mude I--vi--IV--V para ii--V--I--vi e nomeie cada sétima que precisa resolver.\\
+  \emph{Resposta:} a sétima de ii7 desce para a terça de V7; a sétima de V7 então desce para a terça de I.
+  \item Harmonize uma melodia de quatro compassos em dó maior sobre um pedal em C; escreva os acordes superiores.\\
+  \emph{Exemplo:} pedal em C, acordes superiores Cmaj7--Fmaj7/C--Dm7/C--G7/C.
+  \item No Yeban, monte oito compassos de I--vi--IV--V com baixo C--A--F--G e depois mude a primeira metade para ii--V--I--vi; compare os saltos do baixo e as resoluções das sétimas.\\
+  \emph{Exemplo:} o baixo original C--A--F--G tem saltos de terça/quarta; a reescrita C--D--C--A é mais por graus, mas a sétima de ii7 precisa descer para a terça de V7, não parar na barra do compasso.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+\endhead
+Qualidades dos acordes de sétima & \texttt{music-theory-seventh-chords} & Tabela 11-1 \\
+Regras de condução de vozes & \texttt{music-theory-voice-leading} & Figura 11-1 \\
+Inversões e linha de baixo & \texttt{music-theory-inversions-bass} & operação \\
+Três dispositivos de rearmonização & \texttt{music-theory-reharmonisation} & Tabela 11-2 \\
+Como fazer no Yeban & \texttt{music-theory-reharmonise-eight-bars} & operação \\
+Exercícios & \texttt{music-theory-ch11-practice} & respostas neste capítulo \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Leitura complementar}
+\addcontentsline{toc}{section}{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Wikipedia: Seventh chord}: \url{https://en.wikipedia.org/wiki/Seventh_chord}. Resume as cinco qualidades comuns de acordes de sétima e seus símbolos funcionais.
+  \item \textbf{Wikipedia: Voice leading}: \url{https://en.wikipedia.org/wiki/Voice_leading}. Explora a escrita suave de vozes, notas comuns e resolução de notas de tendência.
+\end{itemize}

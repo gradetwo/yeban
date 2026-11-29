@@ -1,0 +1,262 @@
+\chapter{Passo a passo: percorra o livro inteiro com duas músicas curtas}
+\label{ch:walkthrough}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{"Zhuangzi", "The Secret of Caring for Life"}{Tradução: Onde há espaço, uma lâmina sem espessura entra com folga de sobra. Um passo a passo encontra as lacunas: qual camada entra, qual se afasta. Arranjar não é usar cada capítulo uma vez; é deixar que todos tomem seu lugar em uma só música. Um passo a passo avança seção por seção, coloca cada camada e verifica se ela não usurpa o lugar de outra camada.}
+
+\section{O objetivo: duas músicas curtas, um fluxo de trabalho}
+\label{sec:walkthrough-goal}
+
+Este livro termina sem uma ``receita universal''. Em vez disso, usa duas \term{músicas curtas}{short-song} como \term{projetos de demonstração}{demo-project}: uma folk, uma pop. Nenhuma tem duração comercial; cada uma tem dezesseis compassos (verso de oito compassos + refrão de oito compassos), mas ambas seguem o mesmo fluxo de trabalho:
+
+\begin{enumerate}
+\item Escreva a tabela de seções e a curva de energia;
+\item Crie e nomeie as faixas; atribua as quatro funções de camada;
+\item Construa a seção rítmica e depois a camada de harmonia;
+\item Escreva a melodia principal/o vocal;
+\item Adicione camadas de cor (cordas, madeiras/metais, eletrônico);
+\item Percorra seção por seção e corrija a usurpação de lugar;
+\item Salve o projeto;
+\item Exporte WAV e stems e escreva um recibo de entrega.
+\end{enumerate}
+
+Nenhuma das demos é um projeto pré-instalado no repositório; ambas são montagens didáticas construídas pelos métodos deste livro. Você pode reconstruí-las no Yeban a partir das tabelas ou usá-las apenas como checklist.
+
+\section{Demo um: a música curta folk ``Window Side''}
+\label{sec:folk-demo}
+
+O princípio do folk é ``pouco, mas claro'': vocal principal, violão, baixo, bateria/percussão leve, pad de cordas. A tabela de seções de dezesseis compassos:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Compassos & Seção & Ação de arranjo \\
+\midrule
+\endfirsthead
+\toprule
+Compassos & Seção & Ação de arranjo \\
+\midrule
+\endhead
+1--8 & Verso & Violão + baixo + bateria leve; lead; cordas ficam de fora \\
+9--12 & Primeiro refrão & Adicione pad de cordas e bateria completa; lead continua centralizado \\
+13--16 & Segundo refrão & Adicione uma dobra/harmonia; cordas sustentam notas longas, sem contraponto \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Faixa & Tipo & Função e escrita \\
+\midrule
+\endfirsthead
+\toprule
+Faixa & Tipo & Função e escrita \\
+\midrule
+\endhead
+Vocal principal & Áudio & Narrativa; deixe um tempo livre no fim das frases, não preencha cada pausa \\
+Violão & Áudio & Esqueleto harmônico; apare os clips para deixar livres os finais de frase do vocal \\
+Baixo & MIDI/áudio & Fundamental; quase sempre repetição da mesma nota, poucos saltos \\
+Bateria/percussão & MIDI/áudio & Esqueleto leve; o verso mantém bumbo/caixa/pandeiro leve \\
+Pad de cordas & MIDI & Entra no refrão; notas longas, não o ritmo do vocal \\
+Dobra/harmonia & Áudio & Entra depois do compasso 13; terça grave, fora do registro do lead \\
+\bottomrule
+\end{longtable}
+
+A curva de energia do folk sobe suavemente; não transforme o refrão em música eletrônica de dança. O refrão é ``maior'' por causa do pad de cordas, da bateria mais cheia e de uma dobra, não por causa de mais faixas.
+
+\section{Demo dois: a música curta pop ``Night Run''}
+\label{sec:pop-demo}
+
+O princípio do pop é ``cada camada mais clara'', não ``cada camada com mais''. Dezesseis compassos:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Compassos & Seção & Ação de arranjo \\
+\midrule
+\endfirsthead
+\toprule
+Compassos & Seção & Ação de arranjo \\
+\midrule
+\endhead
+1--8 & Verso & Bateria + baixo + pad + lead; pluck só no fim das frases \\
+9--12 & Primeiro refrão & Adicione dobra, pluck contínuo, stab de metais no compasso 9 \\
+13--16 & Segundo refrão & Adicione harmonia e empilhe nos dois últimos compassos; os metais param depois do stab \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Faixa & Tipo & Função e escrita \\
+\midrule
+\endfirsthead
+\toprule
+Faixa & Tipo & Função e escrita \\
+\midrule
+\endhead
+Vocal principal & Áudio & A letra em primeiro lugar; suba no refrão, mas fique em um registro confortável \\
+Dobra & Áudio & A mesma melodia, segundo take; não uma cópia do lead \\
+Harmonia & Áudio & Uma terça abaixo do lead; só no refrão \\
+Bateria & MIDI & Esqueleto de quatro tempos; adicione densidade no refrão \\
+Baixo & MIDI & Fundamental; divida os graves com o sub \\
+Pad & MIDI & Base de médios; abra o cutoff no refrão \\
+Pluck & MIDI & Decoração aguda; fins de frase/pausas, não contínuo \\
+Metais & MIDI & Stab curto no compasso 9; saia depois de um tempo e meio \\
+\bottomrule
+\end{longtable}
+
+O refrão pop não é ``abrir todas as faixas''; é ``cada camada mais completa'': bateria mais cheia, baixo mais firme, pad mais brilhante, pluck mais claro, vocal mais espesso. A contagem de faixas pode ficar a mesma enquanto cada função fica mais definida.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, x=0.82cm, y=0.9cm]
+    \draw[->] (0,0) -- (16.7,0) node[right] {bars};
+    \draw[->] (0,0) -- (0,3.8) node[above] {energy};
+    \foreach \x/\lab in {0/1,2/3,4/5,6/7,8/9,10/11,12/13,14/15,16/16} {\draw[gray!25] (\x,0.1) -- (\x,3.5); \node[font=\scriptsize] at (\x,-0.30) {\lab};}
+    \draw[very thick, yebanblue] (0.0,1.4) -- (2.0,1.6) -- (4.0,1.7) -- (6.0,1.8) -- (8.0,2.7) -- (10.0,2.9) -- (12.0,3.0) -- (14.0,3.1) -- (16.0,3.2);
+    \draw[very thick, orange!80] (0.0,1.2) -- (2.0,1.3) -- (4.0,1.5) -- (6.0,1.6) -- (8.0,2.9) -- (10.0,3.1) -- (12.0,3.2) -- (14.0,3.4) -- (16.0,3.5);
+    \node[font=\scriptsize, yebanblue, anchor=west] at (16.2,3.2) {folk};
+    \node[font=\scriptsize, orange!80, anchor=west] at (16.2,3.5) {pop};
+    \node[font=\scriptsize] at (4.0,0.62) {verse};
+    \node[font=\scriptsize] at (12.0,0.62) {chorus};
+  \end{tikzpicture}
+  \caption{Curvas de energia das duas músicas curtas: o folk sobe suavemente, o pop sobe mais claramente do verso ao refrão; nenhuma é uma linha reta.}
+  \label{fig:walkthrough-energy}
+\end{figure}
+
+\section{Passo a passo em oito etapas}
+\label{sec:walkthrough-steps}
+
+\subsection*{Etapa 1: tabela de seções e curva de energia}
+Escreva primeiro duas tabelas: uma tabela de seções (compassos, seção, ação) e uma tabela de faixas (faixa, tipo, função). Sem elas, cada faixa adicionada vira ``adicionar primeiro, decidir depois''.
+
+\subsection*{Etapa 2: criar e nomear faixas}
+Use os cartões de função do capítulo 1: ritmo, harmonia, melodia, cor. Nomeie as faixas de modo que uma pessoa consiga lê-las (``Lead'', ``Bass'', ``Pad''), não ``Track 1'' e ``Track 2''.
+
+\subsection*{Etapa 3: seção rítmica}
+Construa primeiro bateria e baixo: a bateria define o tempo e o groove, o baixo define a fundamental. Coloque ambos em solo e confirme que o bumbo e a fundamental do baixo não brigam no mesmo tempo. A bateria folk fica leve; a bateria pop pode ser mais cheia, mas nenhuma deve preencher cada semicolcheia.
+
+\subsection*{Etapa 4: camada de harmonia}
+Adicione violão/teclado/pad: escreva primeiro o movimento dos acordes e depois escolha a textura. O folk usa fingerpicking/rasgueado; o pop usa uma base de pad. Não comece com cinco faixas de harmonia.
+
+\subsection*{Etapa 5: melodia principal e vocal}
+Escreva o lead ou grave o vocal: deixe a letra clara e os finais de frase abertos. O folk pode se apoiar no violão; o pop precisa de dobra/harmonia atrás do lead. Nunca deixe o acompanhamento cobrir o lead.
+
+\subsection*{Etapa 6: camadas de cor}
+Adicione cordas, madeiras/metais ou pluck eletrônico por seção: entre somente quando cor/energia forem necessárias e saiba sair. Ambas as músicas curtas usam uma ou duas cores, não todos os instrumentos do livro.
+
+\subsection*{Etapa 7: passo a passo seção por seção}
+Percorra a tabela de seções com Solo/Mudo: cada seção entra e sai? Só uma camada lidera os graves? A letra está clara? Há um fill/espaço na transição? Responda ao menos uma vez por seção; não toque a música inteira uma só vez.
+
+\subsection*{Etapa 8: salvar e entregar}
+Salve o projeto, exporte WAV e stems, escreva o recibo. Os problemas encontrados na etapa 7 voltam para a faixa correspondente; não os esmague com os faders.
+
+\section{Checklist do passo a passo}
+\label{sec:walkthrough-checklist}
+
+\begin{longtable}{p{0.36\textwidth}p{0.56\textwidth}}
+\toprule
+Verificação & Critério de aprovação \\
+\midrule
+\endfirsthead
+\toprule
+Verificação & Critério de aprovação \\
+\midrule
+\endhead
+Seções & Cada seção tem uma entrada/saída clara; nenhuma é idêntica do início ao fim \\
+Energia & O refrão é mais completo, não apenas mais alto \\
+Graves & Só um entre sub/baixo/bumbo lidera; os outros dois cedem \\
+Vocal principal & Cada palavra clara; respiração no fim das frases; sem cobertura da dobra/harmonia \\
+Harmonia & Movimento dos acordes claro; vozes internas não compartilham o ritmo do lead \\
+Cor & Cordas/madeiras/metais/eletrônico entram só quando necessário e podem sair \\
+Transições & Fill, espaço, transição harmônica ou corte seco entre seções, não troca aleatória \\
+Projeto & Nomes de faixas legíveis; clips não se perdem; salvar funciona \\
+Exportação & WAV tem taxa de amostragem/profundidade de bits/duração; recibo de stems informa as contagens de exportados/ignorados \\
+\bottomrule
+\end{longtable}
+
+\section{Salvar, exportar e entregar}
+\label{sec:walkthrough-delivery}
+
+\begin{enumerate}
+\item \textbf{Salvar o projeto}: use Arquivo $\rightarrow$ Salvar projeto (Ctrl+S) para gravar de volta no mesmo arquivo, ou Arquivo $\rightarrow$ Salvar como (Ctrl+Shift+S) para um novo nome. Salvar é uma \term{escrita atômica}{atomic-write}; um corte de energia no meio não deixa meio arquivo.
+\item \textbf{Histórico de versões}: use Editar $\rightarrow$ máquina do tempo de versão do arranjo para ver a cadeia de commits; clique em qualquer nó de versão para voltar a ele. Isso é o histórico de edição do projeto, não uma versão de mix.
+\item \textbf{Exportar WAV}: use Arquivo $\rightarrow$ Exportar áudio (WAV)... para definir caminho de saída, taxa de amostragem, profundidade de bits, duração e o limitador de bus. O recibo informa frames, true peak e o trabalho do limitador.
+\item \textbf{Exportar stems}: use Arquivo $\rightarrow$ Exportar stems... para exportar cada faixa separadamente; o recibo informa quantas foram exportadas, ignoradas e o diretório de saída.
+\item \textbf{Não confunda o pacote de diagnóstico}: Diagnóstico $\rightarrow$ Exportar pacote de relatório de diagnóstico do projeto serve para solução de problemas, não para áudio; não o entregue como um WAV.
+\item \textbf{Escreva o recibo de entrega}: registre arquivo do projeto, WAV, diretório de stems, taxa de amostragem/profundidade de bits, horário de exportação e itens ignorados. Sem recibo, ninguém consegue reproduzir a entrega.
+\end{enumerate}
+
+\screenshot{arrangement-walkthrough-folk}{O projeto folk de dezesseis compassos: lead, violão, baixo, bateria leve, pad de cordas e dobra, conferido seção por seção}
+
+\screenshot{arrangement-walkthrough-pop}{O projeto pop de dezesseis compassos: lead, dobra, harmonia, bateria, baixo, pad, pluck e metais; as camadas do refrão e o stab de metais do compasso 9 estão visíveis}
+
+\section{Erros comuns e correções}
+\label{sec:walkthrough-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erro comum & Correção \\
+\midrule
+\endfirsthead
+\toprule
+Erro comum & Correção \\
+\midrule
+\endhead
+Adicionar faixas antes de planejar as seções & Escreva primeiro a tabela de seções e a tabela de faixas; cada faixa precisa responder ``o que ela faz aqui?'' \\
+O refrão só é mais alto & Deixe cada camada mais completa: bateria, baixo, pad, vocal, cada um adiciona algo; não suba só os faders. \\
+As duas demos usam a mesma lista de faixas & Folk é pouco, mas claro; pop é cada camada mais clara. Mude a tabela de faixas por estilo, não copie. \\
+Camadas de cor tocam o tempo todo & A cor entra nas mudanças de seção/refrão e pode sair. \\
+O lead é coberto pela dobra/harmonia & Lead centralizado e mais alto; dobra com a mesma melodia, harmonia uma terça abaixo; empilhe só na passagem final. \\
+Clips não são conferidos antes de salvar & Percorra cada seção com Solo/Mudo antes de salvar; corrija clips mudos/perdidos na hora. \\
+Tratar o pacote de diagnóstico como entrega & WAV/stems são o trabalho; o pacote de diagnóstico serve só para solução de problemas. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercício}
+\label{sec:walkthrough-exercise}
+
+\begin{exercise}
+Escolha folk ou pop e construa dezesseis compassos no Yeban:
+\begin{enumerate}
+\item Escreva uma tabela de seções (verso de oito compassos + refrão de oito compassos) e uma tabela de faixas (no máximo oito faixas).
+\item Siga as oito etapas: ritmo $\rightarrow$ harmonia $\rightarrow$ lead/vocal $\rightarrow$ cor; coloque em solo após adicionar cada faixa.
+\item Marque cada item do checklist do passo a passo; corrija ao menos um problema de ``usurpação de lugar'' (graves, registro do lead ou uma camada de cor que nunca sai).
+\item Salve o projeto, exporte WAV e stems e escreva um recibo de entrega; guarde o arquivo do projeto, o WAV, o diretório de stems e o recibo em uma só pasta.
+\end{enumerate}
+Ao terminar, responda a uma pergunta: se você pudesse manter só cinco faixas, quais três você apagaria? Se conseguir responder com clareza, você entende o que cada camada faz.
+\end{exercise}
+
+\section{Principais conclusões do capítulo}
+\label{sec:walkthrough-takeaways}
+
+\begin{itemize}
+\item Um passo a passo não é ``ouvir de novo''; ele confere entradas, saídas e usurpação de lugar camada por camada, em confronto com a tabela de seções.
+\item Ambas as músicas curtas compartilham um fluxo de trabalho: tabela de seções $\rightarrow$ tabela de faixas $\rightarrow$ ritmo $\rightarrow$ harmonia $\rightarrow$ vocal $\rightarrow$ cor $\rightarrow$ verificação $\rightarrow$ entrega.
+\item Folk é pouco, mas claro; pop é cada camada mais clara. Estilos diferentes precisam de tabelas de faixas diferentes.
+\item O refrão é ``grande'' porque cada camada é mais completa, não porque os faders ou a contagem de faixas são maiores.
+\item Salvar é atômico; WAV e stems são duas entregas; o pacote de diagnóstico não é o trabalho.
+\item A entrega precisa incluir um recibo: projeto, WAV, stems, parâmetros e itens ignorados podem todos ser conferidos.
+\end{itemize}
+
+\section{Leitura complementar}
+\label{sec:10-walkthrough-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arranging}{Arranging}: Confira os termos anteriores em uma música inteira.
+  \item \href{https://en.wikipedia.org/wiki/Mixing_(music)}{Mixing (music)}: Separe os problemas da etapa de arranjo dos da etapa de mixagem.
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{A full orchestration walkthrough}: Veja o lead e as partes de apoio entrarem e recuarem seção por seção.
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{Producer's track-by-track breakdown}: Veja como um produtor avalia cada faixa em uma sessão real.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+O objetivo & \texttt{arrangement-walkthrough-goal} \\
+Demo um: folk & \texttt{arrangement-folk-demo} \\
+Demo dois: pop & \texttt{arrangement-pop-demo} \\
+Passo a passo em oito etapas & \texttt{arrangement-walkthrough-steps} \\
+Checklist do passo a passo & \texttt{arrangement-walkthrough-checklist} \\
+Salvar, exportar e entregar & \texttt{arrangement-walkthrough-delivery} \\
+Erros comuns e correções & \texttt{arrangement-walkthrough-mistakes} \\
+Exercício & \texttt{arrangement-walkthrough-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

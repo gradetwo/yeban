@@ -1,0 +1,127 @@
+% Guia do Usuário do Yeban — Capítulo 9: Atalhos e referência de comandos (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH09.
+% Fontes: cli.rs SHORTCUTS (a única tabela oficial), referência no aplicativo em help.rs,
+% regra de redação de docs/manual/README.md (nada de segunda tabela de teclas copiada à mão).
+
+\chapter{Atalhos e referência de comandos}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)}{Tradução: “Onde não há espessura para entrar no que tem fendas, há amplo espaço para a lâmina se mover.” Os atalhos tornam as ações frequentes fáceis; quando as mãos conhecem o caminho, a mente pode ficar com a música.}
+
+
+
+
+
+O Yeban tem uma única tabela oficial de política de atalhos: a mostrada em Ajuda $\to$
+Atalhos, que é a mesma tabela impressa por \texttt{yeban-app --print-shortcuts}.
+Este capítulo agrupa as teclas comuns por fluxo de trabalho como auxílio de memória; não é
+uma segunda tabela oficial — para a lista completa e o status de implementação, use a
+referência no aplicativo.
+
+\section{A tabela de política compartilhada com a ajuda no aplicativo}
+
+\subsection{Por que este capítulo não copia a tabela completa}
+
+A tabela de política evolui: ela marca linha por linha quais teclas estão implementadas e
+quais estão ``vinculadas, mas ainda não implementadas'' no host. Uma tabela copiada à mão
+fica desatualizada rápido e pode transformar ``não implementado'' em ``disponível''. Por
+isso, este capítulo faz apenas duas coisas: explica a notação canônica de teclas e destaca
+as operações de alta frequência por fluxo de trabalho.
+
+\subsection{Notação canônica e adaptação por plataforma}
+
+A tabela mantém a forma canônica multiplataforma \texttt{Cmd/Ctrl+}: no macOS ela é
+renderizada como \texttt{Cmd+}; nas demais plataformas, como \texttt{Ctrl+}. Assim,
+\texttt{Ctrl+S} no Windows e \texttt{Cmd+S} no macOS são a mesma vinculação canônica. Uma
+tecla marcada como ``(não implementado)'' está vinculada e resolve para uma ação, mas o host
+ainda não tem implementação e rejeita o pressionamento — a tecla não está quebrada.
+
+\section{Teclas comuns por fluxo de trabalho}
+
+As teclas abaixo vêm todas da tabela de política, agrupadas na ordem em que você tende a
+trabalhar.
+
+\subsection{Projetos e edição}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] Nova faixa de sintetizador MIDI.
+  \item[Cmd/Ctrl+O] Abrir projeto.
+  \item[Cmd/Ctrl+S] Salvar projeto; Cmd/Ctrl+Shift+S salvar como.
+  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z refazer.
+  \item[Tab] Troca de visualização (somente com foco no canvas); F5 visualização de Sessão, F6 visualização de Arranjo.
+\end{description}
+
+\subsection{Arranjar e editar clips}
+
+\begin{description}
+  \item[Espaço] Reproduzir/pausar; Shift+Espaço retomar a partir do cursor.
+  \item[Enter] Voltar ao início; C alternância de reprodução em ciclo.
+  \item[Cmd/Ctrl+T] Dividir o clip selecionado no playhead.
+  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar clips.
+  \item[Cmd/Ctrl+= / -] Aproximar/afastar o zoom da linha do tempo.
+  \item[Cmd/Ctrl+Up/Down] Afastar/aproximar o zoom das faixas verticalmente.
+\end{description}
+
+\subsection{Console inferior e painéis}
+
+\begin{description}
+  \item[P / F7] Piano Roll; X / F8 console do Mixer; F9 rack de dispositivos; F3 pilha de dispositivos do console.
+  \item[I] Alternar o inspetor esquerdo.
+  \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
+  \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos).
+  \item[E] Alternar visualização do editor.
+\end{description}
+
+\subsection{Gravação e outros}
+
+\begin{description}
+  \item[R] Gravação ligada/desligada.
+  \item[Cmd/Ctrl+Shift+H] Time Machine.
+  \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot.
+\end{description}
+
+\subsection{A exceção do IME}
+
+Na entrada de texto e no modo de composição do IME, todas as teclas, exceto F5/F6, são
+absorvidas pelo método de entrada e não disparam as ações acima — deliberadamente, para que
+digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
+no canvas'' versus ``entrada de texto + composição do IME''.
+
+\screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos mostrando forma canônica, teclas, ações e colunas de status de implementação}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {This chapter: by workflow};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{A fonte oficial é a única tabela de política por trás da referência no aplicativo e do \texttt{--print-shortcuts}; este capítulo é apenas um guia}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Tabela de política compartilhada / notação & \texttt{shortcuts-policy-table} \\
+Projetos e edição & \texttt{shortcuts-project-edit} \\
+Arranjar e clips & \texttt{shortcuts-arrange} \\
+Console e painéis & \texttt{shortcuts-panels} \\
+Gravação e outros & \texttt{shortcuts-record-misc} \\
+Exceção do IME & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Encontrar as teclas de alta frequência por fluxo de trabalho, entender a adaptação por plataforma do \texttt{Cmd/Ctrl+} e saber que a lista completa vive na referência no aplicativo, não neste capítulo.
+
+\paragraph{Exercício prático} Abra Ajuda $\to$ Atalhos e escolha três teclas deste capítulo que você usa com frequência, mas conhece menos; execute \texttt{yeban-app --print-shortcuts} e confirme que mostra as mesmas vinculações; por fim, usando apenas o teclado, faça ``abrir projeto $\to$ dividir um clip $\to$ salvar''.

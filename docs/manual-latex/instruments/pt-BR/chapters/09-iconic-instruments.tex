@@ -1,0 +1,769 @@
+\chapter{Um guia ilustrado para ouvir instrumentos icônicos}
+\label{chap:iconic-instruments}
+
+\classquote{凡音之起，由人心生也。人心之动，物使之然也。}{《史记·乐书》 / Records of the Grand Historian, "Book of Music" (Yue Shu)}{Tradução: O som nasce do coração humano, e o coração é movido pelas coisas. Nota: o ``sabor'' de um instrumento lendário vive tanto na máquina quanto na gravação, no arranjo e na experiência de quem escuta.}
+
+Este não é um catálogo de colecionador, e o nome de uma marca não é
+promessa de qualidade sonora. O capítulo responde apenas a três perguntas:
+de onde veio um instrumento, o que torna seu som reconhecível e onde ele
+pode chegar no Yeban. Os quatorze instrumentos vêm de três histórias --
+drum machines, sintetizadores e instrumentos elétricos. São referências de
+escuta, não uma lista de clones do Yeban e muito menos uma lista de compras
+que promete recriação instantânea.
+
+As notas históricas informam o fabricante, a década e obras publicamente
+verificáveis. As obras são citadas apenas por título e artista; nenhuma
+letra é reproduzida. Os limites do produto Yeban seguem o código atual:
+há um caminho de sampler SFZ, estilos de bateria gerados e seis presets
+de fábrica no polysynth. Não há conjunto licenciado de samples originais,
+nem knob de glide do 303, nem kit 707, nem kit Linn, nem chorus, nem
+alto-falante rotativo. Onde o Yeban consegue aproximar, o texto diz
+``aproximado''; onde não consegue, diz ``parte ausente''. ``Soa como''
+nunca é escrito como ``é''.
+
+\section{Quatro dimensões para escutar}
+\label{sec:iconic-listening}
+
+Não comece pelo ano. Escute pelas quatro dimensões abaixo e só depois
+volte à marca e ao modelo. O que você ouve é um som, não uma história.
+
+\begin{longtable}{p{0.16\linewidth}p{0.38\linewidth}p{0.36\linewidth}}
+\hline
+Dimensão & O que escutar & Exemplo típico \\
+\hline
+\endhead
+Envelope e transiente & Quão rápido é o ataque, quanto dura o decaimento
+e se a cauda cruza o próximo tempo & o bumbo 808 de cauda longa, um golpe
+Linn curto e limpo, a cauda em forma de sino de um Rhodes \\
+Espectro e ressonância & Onde está a fundamental, se os harmônicos
+são regulares ou enfatizados e se o filtro ``canta'' & a ressonância
+alta de um 303, o vidro de um DX7, os harmônicos de drawbar de um Hammond \\
+Tempo e movimento & Glide, swing, rotação, wow de fita & um slide de 303,
+shuffle da 909, rotação do Leslie, movimento de fita do Mellotron \\
+Papel no arranjo & Quem o instrumento substitui na banda: baixo, backbeat,
+pad, lead, solo & um 808 como baixo, uma 909 como base four-on-the-floor,
+um MPC como centro de amostragem e sequenciamento \\
+\hline
+\end{longtable}
+
+O papel no arranjo decide ``soa certo?'' antes de qualquer outra coisa.
+Coloque um bumbo 808 de cauda longa numa seção pop que precisa de um
+backbeat limpo e o papel estará errado, mesmo que o timbre seja perfeito.
+Peça a um Hammond que faça comping como um piano curto e percussivo e ele
+também soará errado. Defina o papel primeiro, depois o envelope e o
+espectro, e só então o movimento.
+
+A coluna ``No Yeban'' deste capítulo usa três graus:
+\textbf{utilizável diretamente} (um estilo ou preset de fábrica já carrega
+as principais características), \textbf{aproximado} (os dispositivos
+existentes cobrem parte do caráter e a parte ausente é nomeada) e
+\textbf{material próprio necessário} (o Yeban não inclui um sample
+licenciado, então o usuário precisa fornecer um SFZ ou um instrumento de
+terceiros). Os graus nunca são misturados em silêncio.
+
+\section{Drum machines e samplers}
+\label{sec:iconic-drum-machines}
+
+A drum machine começou como baterista substituto e virou compositora de
+bateria eletrônica. Os cinco modelos abaixo representam três rotas: puramente
+analógica (808), analógica mais samples digitais (909), só samples (707 e
+Linn) e sampler mais sequenciador (MPC). O status histórico não significa
+que o Yeban tenha um kit correspondente; cada entrada nomeia tanto o ponto
+de chegada quanto a lacuna.
+
+\subsection{TR-808: uma drum machine fracassada que virou baixo}
+\label{sec:iconic-808}
+
+A Roland lançou a TR-808 em 1980. Ela gerava os sons de bateria com
+circuitos analógicos, em vez de tocar samples. A ideia era substituir um
+baterista de verdade, mas ela soava eletrônica demais e vendeu mal; a
+produção terminou em 1983, após cerca de 12.000 unidades. O mercado de
+segunda mão depois a levou ao hip-hop, ao electro e ao house inicial.
+``Planet Rock'' (Afrika Bambaataa, 1982) e ``Sexual Healing'' (Marvin Gaye,
+1982) são exemplos antigos de seu uso em gravações populares.
+
+\textbf{Impressão de ouvido}: o bumbo não é um ``thump'' curto, mas um
+decaimento longo, parecido com um seno, com a altura caindo; a cauda pode
+cruzar para o próximo tempo. A caixa é carregada de ruído; o clap e a caixa
+não perseguem o realismo acústico. Congas e cowbell carregam um caráter
+audível de circuito analógico. O bumbo 808 funciona como baixo não porque
+seja apenas ``grave'', mas porque sua fundamental está na faixa do baixo
+e seu decaimento é longo o bastante para que a repetição o transforme
+numa linha de baixo.
+
+\textbf{No Yeban}: utilizável diretamente. Crie uma faixa MIDI, pressione
+F9 para abrir o rack de dispositivos e gere um estilo de bateria a partir
+de \texttt{Trap} (padrão 140 BPM) ou \texttt{Hip-Hop} (padrão 92 BPM).
+O estilo instala um kit sintético orientado ao 808. Mantenha o bumbo nos
+tempos 1/3 e a caixa nos tempos 2/4 na grade de passos e escreva a linha
+de sub no lane \texttt{bass808}. Para uma cauda de bumbo mais longa,
+altere \texttt{kick\_decay\_s} pelo \texttt{DeviceParam} do MCP; o cartão
+de dispositivo não tem knob por tambor, então não procure um controle
+``decaimento do bumbo 808'' na GUI.
+
+\textbf{Limites}: \texttt{bass808} é uma voz separada; o bumbo não vira
+baixo automaticamente. O bumbo fornece um pulso de baixa frequência e o
+\texttt{bass808} fornece uma linha de baixo sustentada. Quando ambos estão
+ativos, escolha um deles como portador de baixa frequência e faça o outro
+ceder, ou o grave vai brigar consigo mesmo.
+
+\subsection{TR-909: corpo analógico, metal digital}
+\label{sec:iconic-909}
+
+A Roland lançou a TR-909 em 1983 como sucessora da 808. Ela manteve os
+circuitos analógicos para o bumbo e os tons, mas usou samples digitais
+para os hi-hats e os pratos. Foi também a primeira drum machine da Roland
+com MIDI, e seu sequenciador oferecia flam e shuffle. Cerca de 10.000
+unidades foram fabricadas; também não foi um sucesso comercial, mas depois
+se tornou a espinha dorsal do house e do techno. ``Love Can’t Turn Around
+(1986), ``Strings of Life (1987) e ``The Whistle Song (1991) são
+referências comuns.
+
+\textbf{Impressão de ouvido}: o bumbo é mais curto e mais duro que o da
+808; a caixa tem um estalo claro; os hats e os pratos são metal sampleado,
+mais limpo e mais recortado que o metal analógico da 808. O contorno
+rítmico mais citado é um bumbo four-on-the-floor com hi-hat aberto no
+contratempo. O shuffle da 909 pertence ao sequenciador, não ao timbre
+em si.
+
+\textbf{No Yeban}: aproximado, com uma base utilizável. Escolha
+\texttt{House} (padrão 124 BPM), \texttt{Techno} (padrão 128 BPM) ou
+\texttt{EDM} (padrão 128 BPM) no gerador de estilos de bateria. O gerador
+instala uma base 909 ou uma variante 909. Na grade de passos, monte
+``bumbo four-on-the-floor + caixa ou clap nos tempos 2/4 + hi-hat aberto
+no contratempo''. O house quer um hi-hat aberto mais longo, o techno um
+bumbo mais curto e mais duro; use o \texttt{DeviceParam} do MCP para
+ajustar \texttt{hihat\_open\_decay\_s} e \texttt{kick\_decay\_s} nessas
+direções. A GUI não tem um seletor separado de ``kit 909''; a geração de
+estilo é o ponto de chegada.
+
+\textbf{Limites}: o shuffle da 909 não é exposto como um knob global. O
+swing da tabela de estilos e o micro-timing das notas podem aproximá-lo,
+mas não afirme que reproduzem a sensação do sequenciador da 909.
+
+\subsection{TR-707: oito bits, contratempos secos}
+\label{sec:iconic-707}
+
+A Roland lançou a TR-707 em 1985. Foi a primeira drum machine da Roland a
+usar sons sampleados em tudo, quase todos com resolução de 8 bits, com
+alguns detalhes de metal e de envelope em 6 bits. Não tinha controle de
+altura por voz, mas oferecia quatro ajustes globais de shuffle, um LCD e
+sincronização MIDI/DIN. Era comum no house inicial, especialmente no acid
+house; ``Acid Tracks'' (Phuture, 1987) e ``Can You Feel It?'' (Mr.
+Fingers, 1986) usaram a 707.
+
+\textbf{Impressão de ouvido}: o hi-hat fechado é curto, seco e levemente
+quantizado; a caixa e o rimshot não são encorpados, mas o contratempo é
+nítido. Não há nada do grave longo da 808 nem da grande cauda de prato
+da 909. Ela é boa para recortar o ritmo com precisão, não para carregar
+o grave sozinha.
+
+\textbf{No Yeban}: material próprio ou aproximação. O Yeban não tem kit
+707. A rota de fábrica mais próxima é o kit 909 gerado por \texttt{House}
+ou \texttt{Techno}, usando seus hi-hats fechados mais curtos e a caixa
+seca, e depois encurtando o decaimento do hi-hat aberto. Para manter a
+aspereza real de 8 bits, forneça um conjunto licenciado de samples 707
+como SFZ e carregue-o pela entrada ``Load SFZ'' do rack de dispositivos;
+o \texttt{Bit Crusher} pode adicionar quantização a um som existente,
+mas não consegue transformar uma 909 numa 707.
+
+\textbf{Limites}: a secura da 707 não é ``abaixar o volume''. Ela vem da
+profundidade de bits dos samples junto com o envelope. Silenciar um
+hi-hat aberto da 909 não produz um hi-hat fechado da 707.
+
+\subsection{LinnDrum: a era limpa das baterias sampleadas}
+\label{sec:iconic-linn}
+
+Roger Linn construiu a LM-1 em 1980, a primeira drum machine a reproduzir
+performances reais de bateria como samples digitais. A LinnDrum de 1982
+(LM-2) baixou o preço e se tornou um som comum no pop e no R\&B dos anos
+1980. Usava samples de cerca de 8 bits; a bateria é limpa e os golpes são
+precisos, um caminho diferente da longa cauda analógica da 808. O álbum
+\emph{Thriller}, de Michael Jackson, ``When Doves Cry'' e ``1999'', de
+Prince, são gravações da família Linn repetidamente citadas.
+
+\textbf{Impressão de ouvido}: o bumbo é curto e elástico; a caixa tem um
+golpe claro, sem sujeira; no geral, soa como um kit de verdade gravado
+numa máquina e limpo. Não tem nem o grave exagerado da 808 nem o ruído
+óbvio de quantização da 707. Serve para pop em andamento médio, R\&B e
+seções que precisam de backbeats precisos.
+
+\textbf{No Yeban}: aproximado. O Yeban não tem kit Linn. O estilo
+\texttt{Acoustic R\&B} ou \texttt{Acoustic Pop} pode fornecer um backbeat
+limpo e uma base de andamento médio, mas isso não é o caráter de sample
+de 8 bits de 1982. Para um resultado mais próximo, forneça um SFZ de
+samples Linn licenciado, carregue-o no sampler e siga a direção ``golpe
+curto, seco, pouco grave'' deste capítulo. Não force um kit 808 a fazer
+o trabalho; sua cauda longa entrega a substituição na hora.
+
+\textbf{Limites}: o ``limpo'' de um sample e o ``limpo'' de um
+sintetizador não são a mesma coisa. O estilo Acoustic do Yeban é outro
+kit; ele não deve ser chamado de clone da LinnDrum.
+
+\subsection{MPC: sampler, fatiador e sequenciador em um só}
+\label{sec:iconic-mpc}
+
+A Akai e Roger Linn lançaram o MPC60 em 1988: amostragem de 12 bits,
+dezesseis pads sensíveis à velocidade e um sequenciador embutido numa só
+caixa. Ele transformou ``samplear um break de bateria, fatiá-lo e
+rearranjá-lo nos pads'' num fluxo de trabalho diário e virou peça central
+da produção de hip-hop dos anos 1990. DJ Premier, Pete Rock e J Dilla
+estão entre os produtores associados à linha MPC; \emph{Ready to Die},
+\emph{The Blueprint} e \emph{Enter the Wu-Tang} são álbuns de referência
+comuns.
+
+\textbf{Impressão de ouvido}: não é um som de bateria, mas uma sensação:
+samples granulados, fatias cortadas nos transientes e uma performance com
+leve deslocamento para frente ou para trás. A velocidade dos pads e o
+micro-timing do sequenciador juntos fazem o groove. Tratar o MPC apenas
+como um pacote de sons joga fora metade do que ele é.
+
+\begin{sloppypar}
+\textbf{No Yeban}: material próprio necessário; o caminho de fatiamento
+existe. O Yeban não tem uma superfície de dezesseis pads, mas tem uma
+saída de fatiamento em lote: \texttt{yeban-app} \texttt{--slice-audio
+loop.wav} \texttt{--slice-out ./loop-slices} corta um loop de bateria
+nos onsets em arquivos \texttt{<stem>\_<nnn>.wav} e um arquivo
+\texttt{<stem>.sfz}. Carregue esse SFZ numa faixa de sampler pelo rack
+de dispositivos e rearranje-o com notas MIDI. A base rítmica pode usar
+\texttt{Acoustic Boom Bap} (padrão 90 BPM). Para o leve arrastar do MPC,
+empurre as notas de tempo fraco no Piano Roll ou use o campo
+\texttt{micro\_timing\_ticks} da nota; a GUI atual não tem um painel
+dedicado de swing do MPC.
+\end{sloppypar}
+
+\textbf{Limites}: fatiar é uma operação sobre arquivo de áudio, não uma
+performance de pads dentro do projeto. O Yeban não tem superfície de
+16 pads do MPC nem knob de ``swing do MPC''. O material de sample precisa
+ser licenciado; não fatie uma gravação comercial para publicá-la.
+
+\section{Sintetizadores}
+\label{sec:iconic-synths}
+
+Seis instrumentos representam esta linha: o 303 pelo minimalismo de ``uma
+linha mais um filtro''; o Minimoog pelo padrão analógico de três
+osciladores e filtro em escada; o DX7 pelo FM digital; o Juno pela
+polifonia DCO acessível; o Prophet pela polifonia programável; e o
+Mellotron pelo teclado de samples de fita. As tecnologias deles diferem,
+e os sons não podem substituir uns aos outros.
+
+\subsection{TB-303: projetada para baixistas, reescrita pela pista de dança}
+\label{sec:iconic-303}
+
+A Roland lançou a TB-303 em 1981 como um ``baixo computadorizado''
+portátil para guitarristas e músicos solo: uma onda serra ou quadrada
+num passa-baixas de 24 dB, com um sequenciador de passos embutido. Ela
+não convenceu seus usuários-alvo e foi descontinuada em 1984, após cerca
+de 10.000 unidades. Em meados do final dos anos 1980, produtores de
+Chicago usaram 303s de segunda mão para criar o som ``acid'' de alta
+ressonância; ``Acid Tracks'' (Phuture, 1987) costuma ser tratado como o
+ponto de partida do acid house.
+
+\textbf{Impressão de ouvido}: monofônico, estreito, serra ou quadrada
+nasal; empurre o cutoff e a ressonância ao extremo e a nota ``canta'',
+chegando até a auto-oscilar; o slide faz a altura viajar em vez de pular;
+o overdrive ou a distorção a deixa mais agressiva. Os três juntos são o
+acid, não apenas a palavra ``acid''.
+
+\textbf{No Yeban}: aproximado. Escolha \texttt{Sub Bass}
+(\texttt{synth:bass}); seu cutoff baixo, a ressonância mais alta e um
+pouco de drive dão a base de baixa frequência de um 303. Mas o PolySynth
+do Yeban tem ADSR fixo, nenhum controle clicável de glide e nenhum sweep
+dedicado de filtro 303. O modelo de projeto tem um campo \texttt{slide},
+mas a GUI atual não o expõe como um controle arrastável de glide; o glide
+de verdade exige escrita de dados/MCP ou um 303/VST3 externo. Não procure
+um knob de ``glide do 303'' na GUI.
+
+\textbf{Limites}: o Sub Bass não é um clone do 303. Falta a resposta do
+filtro 303 de 24 dB e o retrigger de envelope do accent. Abaixar o cutoff
+do Sub Bass dá ``escuro'', não o grito do acid.
+
+\subsection{Minimoog: portátil, três osciladores, passa-baixas em escada}
+\label{sec:iconic-minimoog}
+
+A Moog lançou o Minimoog em 1970, comprimindo o Moog modular do tamanho
+de uma sala num sintetizador monofônico portátil de três osciladores. Seu
+passa-baixas em escada e o mixer saturante viraram a referência do que um
+sintetizador analógico deveria soar. Cerca de 13.000 foram vendidos;
+Herbie Hancock, Stevie Wonder, Kraftwerk e Pink Floyd o usaram. O baixo
+de ``Chameleon''', ``Autobahn'' e ``Shine On You Crazy Diamond'' são
+referências comuns de escuta.
+
+\textbf{Impressão de ouvido}: três osciladores podem desafinar entre si
+e se empilhar num baixo ou lead encorpado; a ressonância do passa-baixas
+em escada não é tão aguda quanto a do 303, mas tem um canto mais redondo
+e um pouco de compressão; empurre o mixer e ele satura naturalmente. Seu
+baixo não é sub puro; tem ``carne'' de grave-médio.
+
+\textbf{No Yeban}: aproximado. Para baixo, use \texttt{Sub Bass}
+(\texttt{synth:bass}); para lead ou melodia de médio alcance, use
+\texttt{Hollow Lead} (\texttt{synth:hollow}), cujos dois ramos levemente
+desafinados simulam parte da espessura. O Yeban tem apenas dois ramos de
+oscilador, nenhum terceiro oscilador, nenhuma saturação separada de mixer
+e nenhum envelope de filtro ajustável. Não escreva ``três osciladores''
+como um parâmetro do Yeban.
+
+\textbf{Limites}: a encorpação do Minimoog vem de três osciladores
+interagindo com um filtro em escada; aumentar dois níveis de wavetable
+não vai produzi-la. Se precisar de um som mais espesso em três camadas,
+empilhe faixas, mas observe a relação de fase entre graves e médios.
+
+\subsection{DX7: vidro e sinos do FM digital}
+\label{sec:iconic-dx7}
+
+A Yamaha lançou o DX7 em 1983. Ele usava síntese FM digital com seis
+operadores e trinta e dois algoritmos e foi o primeiro sintetizador
+digital a chegar aos estúdios de gravação em grande número. Não tinha
+knobs tradicionais; a programação era por menus, mas seus sons de preset
+viraram uma linguagem comum do pop dos anos 1980. O Koto de ``When Doves
+Cry'', o Bass 1 de ``Take On Me'', ``Smooth Operator'' e ``Smooth
+Criminal'' são exemplos de DX7 comumente citados.
+
+\textbf{Impressão de ouvido}: vidro, metal, sinos e o ``ding'' de um
+piano elétrico; o som pode ser limpo ou cheio de conteúdo inarmônico
+complexo. Suas combinações de envelope e algoritmo produzem uma ``luz
+fria digital'' que os sintetizadores analógicos não conseguem. O preset
+E Piano 1 do DX7 chegou a deslocar parte do mercado do Rhodes.
+
+\textbf{No Yeban}: aproximado, e distinga o nome do motor. O
+\texttt{FM Bell} (\texttt{synth:metallic}) do Yeban tem FM no nome, mas
+o motor embutido é uma wavetable de dois osciladores num passa-baixas em
+escada, não um motor de operadores FM. Ele pode dar uma impressão de
+vidro/metal; não pode dar algoritmos DX7, razões de operador ou feedback.
+Se \texttt{TX81Z - FM Piano.sfz} estiver instalado, carregue-o numa faixa
+de sampler para uma aproximação de piano elétrico FM de quatro operadores;
+o TX81Z não é um DX7, mas pertence à mesma família FM. Para sinos, use
+\texttt{FM Bell}; para plucks curtos de vidro, use \texttt{Glass Pluck}
+(\texttt{synth:glass}).
+
+\textbf{Limites}: não trate a tabela de parâmetros do \texttt{FM Bell}
+como uma tabela de algoritmos DX7. O Yeban não tem operadores, razões,
+feedback nem seleção de algoritmo. ``FM Bell'' é apenas o nome de um
+preset de wavetable.
+
+\subsection{Juno: DCOs, um suboscilador e ``aquele chorus''}
+\label{sec:iconic-juno}
+
+A Roland lançou o Juno-60 em 1982 e o Juno-106 em 1984. Eles usavam
+osciladores controlados digitalmente (DCOs) para afinação estável, um
+suboscilador para engrossar o grave e um chorus embutido para alargar o
+som de um único oscilador. O Juno tornou os sintetizadores polifônicos
+acessíveis e virou uma voz comum no synth-pop e no house dos anos 1980;
+``Take On Me'', ``Time After Time'' e ``Can You Feel It?'' usaram a
+família Juno.
+
+\textbf{Impressão de ouvido}: a limpeza e a estabilidade dos DCOs, mais
+o grave do suboscilador, mais a largura e a suavidade do chorus. Os pads
+são ``largos sem empastar''; os plucks são ``brilhantes sem dureza''. O
+chorus não é decoração; é parte do esqueleto do timbre.
+
+\textbf{No Yeban}: aproximado, com o chorus ausente. Use \texttt{Choir
+Pad} (\texttt{synth:vocal}) para um pad largo e \texttt{Glass Pluck}
+(\texttt{synth:glass}) para plucks curtos. O Yeban não tem chorus,
+flanger ou phaser embutidos, então a largura do Juno só pode ser montada
+com empilhamento, detune, reverb e saturação de fita. Isso não é um clone
+de Juno. Para um chorus de verdade, use um VST3 de terceiros ou produção
+externa.
+
+\textbf{Limites}: o suboscilador do Juno não é um parâmetro ajustável do
+Yeban; a wavetable vocal do Choir Pad não é um chorus sampleado. Os dois
+podem corresponder em papel, não em circuito.
+
+\subsection{Prophet-5: o primeiro sintetizador polifônico programável}
+\label{sec:iconic-prophet}
+
+A Sequential Circuits lançou o Prophet-5 em 1978. Ele usava um
+microprocessador para armazenar patches e foi o primeiro sintetizador
+polifônico totalmente programável: cinco vozes, dois osciladores, um
+passa-baixas em escada/Curtis e Poly-Mod. Virou peça básica do pop e da
+música de cinema dos anos 1980; ``In the Air Tonight'', a faixa-título de
+\emph{Thriller}, ``Everything In Its Right Place'' e ``I Can't Go for
+That'' são referências comuns.
+
+\textbf{Impressão de ouvido}: polifonia de cinco vozes, osciladores
+quentes com mordida e presets armazenáveis. Os pads têm uma qualidade
+coral sem depender de um efeito; os leads têm espessura analógica; o
+baixo também pode afundar. O Poly-Mod deixa o filtro e os osciladores
+modularem uns aos outros para varreduras atípicas.
+
+\textbf{No Yeban}: aproximado. Use \texttt{Hollow Lead} para um lead,
+\texttt{Choir Pad} para um pad e \texttt{Warm Organ} para acordes
+sustentados. As dezesseis vozes do Yeban superam as cinco do Prophet,
+mas ele não tem Poly-Mod, nem envelope de filtro independente, nem
+oscillator sync. Não o chame de recriação do Prophet.
+
+\textbf{Limites}: mais polifonia não faz soar como um Prophet. O calor
+do Prophet vem de osciladores e filtros analógicos; as wavetables do
+Yeban só podem fornecer papel e espectro aproximado.
+
+\subsection{Mellotron: um ``teclado de amostragem'' feito de fita}
+\label{sec:iconic-mellotron}
+
+O Mellotron surgiu em Birmingham, na Inglaterra, em 1963. Cada tecla
+acionava uma fita magnética que tocava um instrumento pré-gravado; cada
+fita durava cerca de oito segundos, tocava enquanto segurada e rebobinava
+ao soltar. Não era um sampler digital moderno, mas um teclado de samples
+de fita mecânico. Nos anos 1960, os Beatles o usaram em ``Strawberry
+Fields Forever'', o King Crimson em \emph{In the Court of the Crimson
+King}, e ele depois virou uma máquina de rock progressivo para cordas,
+coro e flauta.
+
+\textbf{Impressão de ouvido}: cordas, coro e flauta carregam ruído de
+fita, leve wow e a irregularidade de ``uma fita por tecla''. Não é
+amostragem limpa; é reprodução gravada com traços mecânicos. O limite de
+oito segundos também significa que ele não consegue sustentar para
+sempre.
+
+\textbf{No Yeban}: material próprio ou aproximação. O Yeban não tem
+samples de fita Mellotron. O \texttt{Choir Pad} pode fazer uma base
+coral, e o \texttt{tape\_wow}/\texttt{tape\_flutter} do \texttt{Tape
+Saturation} pode adicionar oscilação de transporte a todo o sinal, mas
+isso não é fita Mellotron por tecla. Para um resultado mais próximo,
+forneça um SFZ licenciado de samples Mellotron. Não chame o Choir Pad
+de Mellotron.
+
+\textbf{Limites}: o wow/flutter do Tape Saturation modula todo o sinal,
+incluindo o som seco; não é fita Mellotron por tecla e não consegue
+produzir uma quebra de fita de oito segundos.
+
+\section{Instrumentos elétricos}
+\label{sec:iconic-electric}
+
+Os instrumentos elétricos não são ``um preset num sintetizador''. Seus
+mecanismos de som diferem: o Rhodes usa dentes de metal, o Wurlitzer usa
+palhetas de metal e o Hammond usa rodas fônicas e drawbars. O mecanismo
+decide o transiente e os harmônicos; o nome de uma wavetable não pode
+substituí-lo.
+
+\subsection{Rhodes: dentes, sinos e tremolo estéreo}
+\label{sec:iconic-rhodes}
+
+O projeto de Harold Rhodes entrou em produção como Fender Rhodes em 1965.
+Um martelo golpeia um dente de metal e um captador converte a vibração
+num sinal elétrico. O som é parecido com um sino e com um piano elétrico,
+com uma cauda longa e redonda; os modelos Suitcase adicionaram tremolo
+estéreo. \emph{In a Silent Way} e \emph{Bitches Brew}, de Miles Davis,
+``Riders on the Storm'', dos Doors, e ``You Are the Sunshine of My Life'',
+de Stevie Wonder, são referências clássicas.
+
+\textbf{Impressão de ouvido}: um ``ding'' em forma de sino no ataque,
+harmônicos metálicos nos médio-agudos e uma cauda mais longa que a do
+Wurlitzer, mas mais ``elétrica'' que a de um piano acústico. O tremolo
+estéreo faz os canais esquerdo e direito oscilarem levemente fora de fase.
+Serve para baladas em andamento médio, fusion e camadas de teclado que
+precisam de ``quente, mas elétrico''.
+
+\textbf{No Yeban}: aproximado. O \texttt{FM Bell}
+(\texttt{synth:metallic}) pode dar um ataque em forma de sino e uma cauda
+metálica, mas seu ADSR fixo e sua wavetable não são um dente. Se
+\texttt{TX81Z - FM Piano.sfz} estiver instalado, carregá-lo numa faixa de
+sampler chega mais perto de um piano elétrico FM. O Yeban não tem
+dispositivo de tremolo/tremolo estéreo nem sample específico de Rhodes;
+para um Rhodes de verdade, forneça um SFZ licenciado ou um instrumento
+de terceiros.
+
+\textbf{Limites}: abaixar o grave do FM Bell não o transforma num Rhodes.
+O conteúdo inarmônico do dente e a resposta do captador não podem ser
+totalmente reproduzidos por uma wavetable.
+
+\subsection{Wurlitzer: palhetas, mordida e latido}
+\label{sec:iconic-wurlitzer}
+
+O piano elétrico Wurlitzer foi produzido de 1954 a 1983. Usava palhetas
+de metal e soava mais duro e mais direto que o Rhodes; o 200A é o modelo
+de palco mais comum. ``What'd I Say'', de Ray Charles, ``Mercy, Mercy,
+Mercy'', de Joe Zawinul, ``The Logical Song'', do Supertramp, e ``You're
+My Best Friend'', do Queen, são referências comuns.
+
+\textbf{Impressão de ouvido}: um ataque mais mordente que o do Rhodes,
+médio mais forte e uma cauda mais curta. Tem um ``latido'' de palheta,
+especialmente no registro grave. Serve para soul, R\&B, rock e seções que
+precisam de um piano elétrico sem flutuação.
+
+\textbf{No Yeban}: aproximado ou material próprio. O Yeban não tem um
+modelo de palheta Wurlitzer. O \texttt{FM Bell} com cutoff mais baixo e
+um pouco de drive do \texttt{Tape Saturation} pode se aproximar da
+mordida, mas não há mecanismo de palheta nem Tremolo. Para manter a
+mordida do 200A, forneça um SFZ licenciado de samples Wurlitzer.
+
+\textbf{Limites}: ambos são pianos elétricos, mas um é dente e o outro é
+palheta. Clarear o sino de um Rhodes não produz o latido de um Wurlitzer.
+
+\subsection{Hammond: rodas fônicas, drawbars e Leslie}
+\label{sec:iconic-hammond}
+
+O Hammond B-3 foi produzido de 1955 a 1974. As rodas fônicas geram
+harmônicos quase senoidais, e nove drawbars os misturam em proporção. O
+alto-falante rotativo Leslie usa uma corneta giratória de duas
+velocidades para criar modulação Doppler e de amplitude. ``Green Onions''
+(Booker T. \& the M.G.'s, Hammond M-3), ``A Whiter Shade of Pale''
+(Procol Harum), ``Like a Rolling Stone'' (Bob Dylan) e ``I Want You
+(She's So Heavy)'' (The Beatles) são referências da família Hammond.
+
+\textbf{Impressão de ouvido}: as rodas fônicas dão uma pilha harmônica
+estável; os drawbars decidem qual harmônico é mais alto; o Leslie faz o
+som girar no espaço, devagar como uma respiração e rápido como uma
+varredura. Não há transiente de ataque de piano; pressione uma tecla e o
+tom de órgão sustenta.
+
+\begin{sloppypar}
+\textbf{No Yeban}: aproximado, com drawbars e Leslie ausentes. Use
+\texttt{Warm Organ} (\texttt{synth:organ}) para um timbre de órgão
+sustentado. Se \texttt{DrawbarOrganEmulation}\allowbreak\texttt{-20190712.sfz}
+estiver instalado, carregue-o numa faixa de sampler para um sample de
+órgão de drawbars mais próximo. O Yeban não tem controles de drawbar nem
+dispositivo de alto-falante rotativo; para um Leslie, use um VST3 de
+terceiros ou produção externa.
+\end{sloppypar}
+
+\textbf{Limites}: o Warm Organ é um preset de órgão de wavetable fixa,
+não um órgão de drawbars. Não tem controle de proporção de nove drawbars
+nem filtro giratório de Leslie.
+
+\section{Seis ``porquês''}
+\label{sec:iconic-why}
+
+Esta seção separa seis princípios que são fáceis de usar mal na produção.
+Não são curiosidades históricas; são os mecanismos que decidem por que um
+som pode ser usado de certa maneira.
+
+\subsection{Por que um bumbo 808 pode ser um baixo}
+\label{sec:iconic-why-808}
+
+O bumbo 808 não é um ``thump'' curto; é um pulso com a altura caindo
+que entra num decaimento longo. Sua fundamental costuma ficar na casa
+das dezenas de hertz, e o decaimento é longo o bastante para que a
+repetição forme uma linha contínua de baixa frequência. Essa linha é a
+linha de baixo. Um bumbo de drum machine é um evento rítmico, mas quando
+sua cauda cruza o próximo tempo, o evento vira um baixo sustentado.
+
+Para usar isso bem no Yeban, separe o portador de baixa frequência: ou
+deixe a cauda longa do bumbo ser o baixo e mantenha o \texttt{bass808}
+como decoração, ou deixe o \texttt{bass808} ser a linha sustentada e
+encurte o bumbo até virar um impacto. Com ambos totalmente abertos, o
+grave se mascara a si mesmo; soa mais lamacento, não mais espesso.
+Confira solando as faixas graves e ouvindo se a cauda do bumbo e o
+\texttt{bass808} brigam pelo mesmo pico.
+
+\subsection{Por que um glide 303 soa acid}
+\label{sec:iconic-why-303}
+
+Um glide 303 não é decoração: ele faz a altura viajar continuamente entre
+as notas. Ao mesmo tempo, um passa-baixas de alta ressonância empurra
+certos harmônicos para frente, então a mudança de altura vira ``o filtro
+cantando''. Com glide, ressonância e overdrive juntos, o timbre adquire
+uma qualidade ``acid'' instável e líquida; só glide ou só ressonância
+não basta.
+
+O Yeban não tem controle de glide do 303. O modelo de projeto tem um
+campo \texttt{slide}, mas a GUI atual não expõe um controle arrastável
+de glide. O Sub Bass pode fornecer uma base de baixa frequência, não o
+sweep de filtro do 303. Para estudar o princípio, primeiro escute uma
+referência procurando duas coisas: a altura deslizando e o pico
+ressonante se movendo junto com ela. Depois decida se um 303/VST3 externo
+vale a pena. Não force o Sub Bass a imitá-lo.
+
+\subsection{Por que fatiamento e swing podem se destruir}
+\label{sec:iconic-why-slicing}
+
+O fatiamento corta um arquivo de áudio nos transientes; o swing empurra
+os tempos pares ou os tempos fracos para depois. Ambos mudam o tempo,
+mas em camadas diferentes: o fatiamento muda os limites dentro do
+arquivo de áudio, o swing muda os instantes de disparo das notas. Fatie
+primeiro e aplique o swing depois: as fatias em si não se movem, só os
+disparos. Se o limite de uma fatia cai no meio da cauda de um tambor, o
+novo disparo após o swing corta a cauda e o resultado soa mais picotado,
+não mais groovy.
+
+A saída de fatiamento do Yeban é um processo em lote:
+\texttt{--slice-audio} gera um WAV por onset e um SFZ, e o sampler os
+toca a partir de notas MIDI. Swing ou micro-timing pertence à camada de
+disparo MIDI, não à expectativa de que as fatias se rearranjem sozinhas.
+Para preservar o groove de um loop de bateria, coloque os cortes entre
+os transientes; para rearranjar o groove, corte com precisão primeiro e
+depois mova os disparos no Piano Roll.
+
+\subsection{Por que o metal da 707 e da 909 soa diferente}
+\label{sec:iconic-why-707-909}
+
+O metal da 707 é todo sampleado, quase todo em 8 bits, então é seco,
+curto e levemente ruidoso por causa da quantização. O metal da 909 é
+sampleado em 6 bits, enquanto seu bumbo e seus tons continuam analógicos,
+então o metal é mais limpo e mais recortado, enquanto o bumbo é mais duro.
+A diferença não é ``qual é mais avançado''; é a profundidade de bits dos
+samples e a proporção entre analógico e digital.
+
+O Yeban não tem kit 707. Usar os hi-hats fechados curtos do kit 909 para
+aproximar a secura da 707 cobre apenas parte disso. Para praticar a
+distinção, pegue o mesmo padrão four-on-the-floor, silencie o hi-hat
+aberto da 909 e encurte o hi-hat fechado, depois compare com uma
+referência 707: o hi-hat fechado da 707 é mais curto e mais ``quadrado'',
+enquanto o metal da 909 tem mais cauda de prato.
+
+\subsection{Por que Rhodes e Wurlitzer são pianos elétricos, mas diferentes}
+\label{sec:iconic-why-rhodes-wurli}
+
+O Rhodes usa um dente de metal, então o ataque é em forma de sino, a
+cauda é longa e os harmônicos tendem ao metálico. O Wurlitzer usa uma
+palheta de metal, então o ataque morde, a cauda é mais curta e o médio é
+mais forte. Mecanismos diferentes significam transientes e harmônicos
+diferentes; isso não é algo que ``clarear'' ou ``adicionar um pouco de
+distorção'' consiga trocar.
+
+O Yeban não tem samples dedicados para nenhum dos dois. O FM Bell pode
+dar o ataque de sino do Rhodes, mas não o conteúdo inarmônico do dente;
+clarear o FM Bell não produz a mordida de palheta do Wurlitzer. Se
+precisar de um deles, prepare um sample licenciado desse instrumento;
+não use um preset de piano elétrico para se passar pelo outro.
+
+\subsection{Por que os drawbars e o Leslie do Hammond devem ser ouvidos separadamente}
+\label{sec:iconic-why-hammond}
+
+Os drawbars decidem ``quais harmônicos são mais altos'', uma mixagem no
+domínio da frequência; o Leslie decide ``como o som gira no espaço'',
+uma modulação de tempo/amplitude. Os dois são independentes: um Hammond
+sem Leslie continua sendo um Hammond; um ``órgão giratório'' sem drawbars
+é só um órgão de tubos giratório. O Warm Organ do Yeban dá apenas uma
+wavetable fixa de órgão, sem proporções de drawbar e sem Leslie. Ao ouvir
+referências, primeiro ouça a mixagem harmônica dos drawbars e depois a
+rotação lenta/rápida do Leslie separadamente; não os reduza a um só
+``sabor de órgão''.
+
+\section{Tabela de correspondência do Yeban}
+\label{sec:iconic-yeban-map}
+
+A tabela comprime os quatorze instrumentos numa só consulta.
+``Utilizável diretamente'' significa que um estilo ou preset de fábrica
+carrega as principais características; ``aproximado'' significa que só
+o papel e parte do espectro podem ser fornecidos; ``material próprio''
+significa que o Yeban não inclui um sample licenciado e o usuário precisa
+preparar um SFZ ou um instrumento de terceiros.
+
+\begin{longtable}{p{0.13\linewidth}p{0.07\linewidth}p{0.20\linewidth}p{0.31\linewidth}p{0.15\linewidth}}
+\hline
+Instrumento & Ano & Impressão de ouvido & No Yeban & Grau \\
+\hline
+\endhead
+TR-808 & 1980 & bumbo de cauda longa, caixa ruidosa, percussão analógica &
+\texttt{Trap}/\texttt{Hip-Hop} style + \texttt{bass808} & direto \\
+TR-909 & 1983 & bumbo duro, caixa estalada, metal sampleado &
+\texttt{House}/\texttt{Techno}/\texttt{EDM} style & aproximado \\
+TR-707 & 1985 & metal seco, curto, de 8 bits & hi-hats fechados curtos da
+909; ou SFZ 707 próprio & material próprio \\
+LinnDrum & 1982 & samples limpos, golpes curtos, sem cauda longa &
+\texttt{Acoustic R\&B}/\texttt{Acoustic Pop}; ou SFZ próprio & material
+próprio \\
+MPC & 1988 & samples granulados, fatiamento, micro-timing &
+\texttt{--slice-audio} $\to$ SFZ $\to$ sampler + \texttt{Boom Bap} &
+material próprio \\
+TB-303 & 1981 & mono, alta ressonância, glide & \texttt{Sub Bass}; sem
+glide/sweep na GUI & aproximado \\
+Minimoog & 1970 & três osciladores, baixo encorpado, passa-baixas em escada &
+\texttt{Sub Bass} / \texttt{Hollow Lead} & aproximado \\
+DX7 & 1983 & vidro, metal, piano elétrico FM & \texttt{FM Bell} /
+\texttt{Glass Pluck}; ou SFZ \texttt{TX81Z} & aproximado \\
+Juno & 1982 & DCO, suboscilador, chorus & \texttt{Choir Pad} /
+\texttt{Glass Pluck}; sem chorus & aproximado \\
+Prophet-5 & 1978 & cinco vozes, quente, Poly-Mod & \texttt{Hollow Lead} /
+\texttt{Choir Pad} / \texttt{Warm Organ} & aproximado \\
+Mellotron & 1963 & cordas/coro de fita, traços de transporte &
+\texttt{Choir Pad} + \texttt{Tape Saturation}; ou SFZ & material próprio \\
+Rhodes & 1965 & dente, sino, cauda longa & \texttt{FM Bell}; ou SFZ
+\texttt{TX81Z} & aproximado \\
+Wurlitzer & 1954 & palheta, mordida, cauda curta & \texttt{FM Bell} com
+cutoff baixo + drive; ou SFZ & aproximado \\
+Hammond & 1955 & harmônicos de drawbar, rotação do Leslie &
+\texttt{Warm Organ}; ou SFZ \texttt{DrawbarOrganEmulation} & aproximado \\
+\hline
+\end{longtable}
+
+\section{Exercícios de escuta}
+\label{sec:iconic-exercises}
+
+
+\begin{exercise}
+Os exercícios usam apenas trechos de bateria/teclado de discos de
+referência; não cante junto nem copie letras. Para cada um, escute a
+referência primeiro e depois faça um A/B no Yeban. Se não conseguir ouvir
+a diferença, volte às quatro dimensões; não a esconda aumentando o volume.
+
+\begin{enumerate}
+  \item \textbf{Bumbo 808 versus bumbo 909}: encontre uma cauda longa de
+        808 e um golpe curto de 909, dois compassos cada. No Yeban, gere
+        os estilos \texttt{Hip-Hop} e \texttt{House}, mantenha só o bumbo
+        e compare se a cauda cruza o tempo.
+  \item \textbf{Glide do 303}: escolha um trecho de ``Acid Tracks'' em
+        que a altura viaja continuamente. Toque as mesmas alturas no Sub
+        Bass sem glide e depois adicione \texttt{slide} (se estiver usando
+        dados externos); ouça a diferença entre ``pular'' e ``viajar''.
+  \item \textbf{Metal da 707 versus metal da 909}: silencie o hi-hat
+        aberto da 909, encurte o hi-hat fechado e compare com uma
+        referência 707. Note que o hi-hat fechado da 707 é mais curto e
+        mais seco, enquanto a cauda de prato da 909 é mais longa.
+  \item \textbf{Rhodes versus Wurlitzer}: na mesma música lenta, escute
+        o Rhodes em ``Riders on the Storm'' e o Wurlitzer em ``The
+        Logical Song''. No Yeban, use o FM Bell para os dois e mude só
+        cutoff e drive; sinta que ``sino'' e ``mordida de palheta'' não
+        são a mesma direção.
+  \item \textbf{Drawbars versus Leslie do Hammond}: escute os harmônicos
+        de órgão em ``Green Onions'' e depois um trecho de Hammond com
+        rotação do Leslie. No Yeban, use o Warm Organ para acordes
+        sustentados e admita que drawbars e rotação estão ausentes; não
+        use reverb como substituto do Leslie.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda deste capítulo}
+\label{sec:iconic-help-map}
+
+\begin{longtable}{p{0.42\linewidth}p{0.46\linewidth}}
+\hline
+Seção & Âncora de ajuda no app \\
+\hline
+\endhead
+Quatro dimensões para escutar & \texttt{iconic-listening} \\
+TR-808 & \texttt{iconic-drum-808} \\
+TR-909 & \texttt{iconic-drum-909} \\
+TR-707 & \texttt{iconic-drum-707} \\
+LinnDrum & \texttt{iconic-drum-linn} \\
+MPC & \texttt{iconic-drum-mpc} \\
+TB-303 & \texttt{iconic-synth-303} \\
+Minimoog & \texttt{iconic-synth-minimoog} \\
+DX7 & \texttt{iconic-synth-dx7} \\
+Juno & \texttt{iconic-synth-juno} \\
+Prophet-5 & \texttt{iconic-synth-prophet} \\
+Mellotron & \texttt{iconic-synth-mellotron} \\
+Rhodes & \texttt{iconic-electric-rhodes} \\
+Wurlitzer & \texttt{iconic-electric-wurlitzer} \\
+Hammond & \texttt{iconic-electric-hammond} \\
+Seis ``porquês'' & \texttt{iconic-why} \\
+Tabela de correspondência do Yeban & \texttt{iconic-yeban-map} \\
+Exercícios de escuta & \texttt{iconic-exercises} \\
+\hline
+\end{longtable}
+
+\section{Limites das fontes e leituras complementares}
+\label{sec:iconic-sources}
+
+Fabricante, ano, números de produção e atribuição de obras neste capítulo
+preferem páginas oficiais de história do fabricante, páginas de produto e
+verbetes enciclopédicos verificáveis. As descrições de timbre são juízos
+editoriais, não medições. Para leitura complementar, consulte as páginas
+oficiais de história da Roland sobre 808/909/303, a página de história do
+DX7 da Yamaha, a página do Prophet-5 da Sequential, o material sobre
+Mellotron da Streetly Electronics e o material de história de produto do
+Fender Rhodes, do Wurlitzer e do Hammond. As obras são citadas apenas pelo
+título; as letras não são reproduzidas. Se precisar de letras, trate os
+direitos autorais separadamente e não coloque letras neste manual.
+
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.roland.com/global/} — Site oficial da Roland: consulte o histórico do fabricante e o material de produto dos instrumentos icônicos 808, 909, 303 e outros.
+\item \url{https://www.sequential.com/} — Site oficial da Sequential: consulte a linhagem dos modelos Prophet e o histórico de design.
+\end{itemize}
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[font=\scriptsize,x=1cm,y=1cm,>=Stealth]
+\yebaniconicdraw
+\end{tikzpicture}
+\caption{Conceito de fluxo de sinal e layout de painel para 808 / 909 / 303 (não é uma réplica de produto)}
+\end{figure}

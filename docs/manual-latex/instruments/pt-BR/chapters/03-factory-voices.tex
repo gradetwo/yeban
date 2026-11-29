@@ -1,0 +1,238 @@
+\chapter{Vozes de Fábrica Integradas}
+\label{chap:factory-voices}
+
+\classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{Tradução: Ritual não é apenas jade e seda; música não é apenas sinos e tambores. Nota: o nome de um preset de fábrica é apenas um ponto de entrada — registro, envelope e posicionamento decidem seu trabalho na música.}
+
+O polysynth integrado do Yeban tem seis presets de fábrica. Eles compartilham um mecanismo: dois
+ramos de oscilador, um passa-baixas em escada de quatro polos e um ADSR fixo; a única
+diferença são os nove valores de parâmetro. Este capítulo percorre cada preset
+com seus parâmetros, uso típico e limites, para que o nome de um preset não seja confundido
+com um mecanismo de síntese separado.
+
+\section{A base comum dos seis presets}
+
+Todos os seis usam o prefixo \texttt{synth:} e são alcançados pela biblioteca de sons à esquerda
+e pelo rack de dispositivos inferior. O mesmo preset tem rótulos levemente diferentes na
+biblioteca à esquerda e no arranjo; use o ID do preset e o nome do mecanismo como fonte
+da verdade. \begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 30mm,
+  core/.style={draw, rounded corners=2pt, text width=54mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.6mm]}, semithick}
+]
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
+  \node[preset, above=8mm of engine] (o) {Warm Organ};
+  \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
+  \node[preset, below left=8mm and 20mm of engine] (f) {FM Bell};
+  \node[preset, below=8mm of engine] (g) {Glass Pluck};
+  \node[preset, below right=8mm and 20mm of engine] (s) {Sub Bass};
+  \foreach \p in {h,o,c,f,g,s} { \draw[arrow] (engine) -- (\p); }
+\end{tikzpicture}
+\end{center}
+
+Nenhum dos seis contém ADSR ajustável, LFO, matriz de modulação ou
+estágios de envelope separados. Há apenas nove parâmetros:
+
+\begin{itemize}
+  \item Filtro: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
+  \item Dois ramos de oscilador: \texttt{osc1\_wave}, \texttt{osc2\_wave},
+        \texttt{osc1\_level}, \texttt{osc1\_detune\_cents},
+        \texttt{osc2\_level}, \texttt{osc2\_detune\_cents}.
+\end{itemize}
+
+O índice da wavetable é fixo: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
+4 = glass. Um nível de ramo 0 desvia esse ramo com exatidão de bit; o detune está em
+cents, com intervalo de dispositivo de ±4800. O dispositivo limita o cutoff entre 20 Hz e
+0,45 vezes a taxa de amostragem; ressonância e drive vão de 0 a 1.
+
+\section{Tabelas de parâmetros dos seis presets}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{Parâmetros de filtro dos seis presets de fábrica}
+\label{tab:voice-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{Parâmetros de oscilador dos seis presets de fábrica; detune em cents}
+\label{tab:voice-osc}
+\end{table}
+
+\screenshot{factory-preset-picker}{A entrada de preset no rack de dispositivos inferior está aberta, os seis presets de sintetizador estão visíveis e a faixa atual é uma faixa de sintetizador MIDI.}
+
+\subsection{DX7 e Rhodes: as vozes de fábrica não surgiram do nada}
+
+Os seis presets não receberam seus nomes por acidente. Instrumentos e sintetizadores reais estão por trás
+deles; saber de onde vêm impede que um nome de preset seja confundido com uma especificação de mecanismo.
+
+\textbf{O Yamaha DX7 (1983)} usava síntese FM digital: seis operadores, trinta e dois algoritmos e razões
+de frequência mais feedback entre operadores para fazer vidro, sinos e piano elétrico. Seu preset E Piano 1
+levou o piano elétrico digital para grande parte da produção pop e tomou parte do mercado do Rhodes com ele.
+O FM Bell deste capítulo toma emprestada a associação com ``FM'', mas o mecanismo integrado do Yeban não é FM:
+é uma wavetable de dois osciladores mais um passa-baixas em escada de quatro polos, sem razão
+portadora/moduladora, profundidade de FM ou envelope de operador. O que você pode fazer é usar ramos
+metálicos/de vidro, um cutoff de 4200 Hz e um pouco de drive para criar uma impressão de ``vidro/sino'',
+não para fingir a tabela de algoritmos do DX7.
+
+\textbf{O Fender Rhodes (produzido em massa a partir de 1965)} usava lâminas e captadores eletromagnéticos
+para transformar um golpe em um transiente em forma de sino mais uma cauda longa. Seu apelo é o grão no
+ataque e a cauda, não as palavras ``piano elétrico''. O envelope deste capítulo é fixo em 5 ms / 80 ms / 0,7 / 50 ms,
+então não pode fazer a cauda do Rhodes; para se aproximar dela, use uma voz curta como Glass Pluck e dê a
+cauda ao arranjo, ao reverb ou a efeitos posteriores. Não finja que é um Rhodes amostrado.
+
+\textbf{O Hammond e o Warm Organ} seguem a mesma regra: os drawbars, a roda de tons e o alto-falante rotativo
+do Hammond são um sistema eletromecânico completo; o Warm Organ é uma wavetable de órgão mais detune, não um
+órgão de drawbar. Para uma voz Hammond real, use um sample licenciado ou um instrumento de terceiros.
+
+Os presets de fábrica são ``coordenadas de escuta'', não ``certificados de replicação histórica''. Pergunte
+primeiro quão grosso, brilhante e longo a cena precisa ser, depois escolha um preset e os parâmetros a mudar;
+o nome ajuda a encontrar uma direção, não faz o julgamento por você.
+
+\section{Hollow Lead}
+
+Hollow Lead é o padrão histórico: o primeiro ramo usa a tabela hollow com
+nível 0.90 e detune de −4 cents; o segundo ramo também usa hollow com nível 0.35
+e +5 cents; cutoff de 2400 Hz, ressonância de 0.20, drive 0.
+
+\textbf{Uso}: linhas de lead suaves e frases melódicas curtas, ou uma camada dentro de uma cama.
+Dois ramos da mesma tabela, levemente desafinados, soam mais grossos que um ramo só
+sem se transformar em outro instrumento.
+
+\textbf{Limites}: é uma voz de sintetizador, não uma cama de acordes completa; preencher a
+harmonia ainda exige várias faixas ou arranjo. Não tem ADSR ajustável;
+ataque, decaimento, sustentação e liberação são fixos em 5 ms / 80 ms / 0,7 / 50 ms.
+
+\section{Warm Organ}
+
+Warm Organ usa a tabela organ nos dois ramos: o primeiro com nível 0.80 e
+−5 cents; o segundo com nível 0.60 e +6 cents; cutoff de 1800 Hz, ressonância de 0.15,
+drive de 0.10.
+
+\textbf{Uso}: tons sustentados semelhantes a órgão, pads de acordes e passagens que precisam de uma
+altura estável. Ambos os ramos organ estão abertos e desafinados para dar espessura; o drive de 0.10
+adiciona um pouco de conteúdo harmônico sem mudar a sonoridade geral.
+
+\textbf{Limites}: não tem drawbars de órgão, alto-falante rotativo ou controle de tecla de percussão;
+``Organ'' descreve uma direção de timbre. Esses efeitos precisam de efeitos
+separados, não de um controle escondido neste preset.
+
+\section{Choir Pad}
+
+Choir Pad usa vocal no primeiro ramo com nível 0.85 e −8 cents; hollow no
+segundo com nível 0.55 e +8 cents; cutoff de 2200 Hz, ressonância de 0.25, drive 0.
+
+\textbf{Uso}: camas de cor vocal, seções ambientes e fundos harmônicos.
+A tabela vocal fornece a cor principal enquanto o ramo hollow adiciona corpo;
+o detune mais largo impede que os dois ramos se alinhem exatamente.
+
+\textbf{Limites}: vocal é uma wavetable de síntese, não um coro amostrado, e não há
+controle de formante, letra ou fonema. Os rótulos ``Vocal Lead / Choir Pad''
+descrevem um timbre, não um sintetizador de canto. Para vozes reais, use material
+de faixa de áudio.
+
+\section{FM Bell}
+
+FM Bell usa metallic no primeiro ramo com nível 0.85 e −3 cents; glass no
+segundo com nível 0.50 e +11 cents; cutoff de 4200 Hz, ressonância de 0.30, drive de 0.15.
+
+\textbf{Uso}: frases curtas brilhantes, metálicas, em forma de sino, e acentos. Duas tabelas
+altas, um cutoff alto e um pouco de drive produzem um transiente brilhante e duro.
+
+\textbf{Limites}: o ``FM'' no nome é apenas nome de preset; o sintetizador integrado
+do Yeban não é um mecanismo FM. É um sintetizador de wavetable de dois osciladores com um passa-baixas
+em escada de quatro polos, sem razão portadora/moduladora, profundidade de FM ou controles de envelope
+de operador. Não aplique aqui uma tabela de parâmetros de sintetizador FM.
+
+\section{Glass Pluck}
+
+Glass Pluck usa glass nos dois ramos: o primeiro com nível 0.85 e −4 cents; o
+segundo com nível 0.45 e +4 cents; cutoff de 3600 Hz, ressonância de 0.20, drive 0.
+
+\textbf{Uso}: sons dedilhados, vítreos, curtos e pontuais, e ornamentos brilhantes. O
+leve detune entre dois ramos da mesma tabela impede que o pluck soe fino.
+
+\textbf{Limites}: não tem decay de pluck separado, amortecimento de corda ou controle de envelope
+por nota; o envelope continua sendo o ADSR fixo. Para uma cauda mais curta ou mais longa,
+use arranjo, duração de nota ou efeitos posteriores; não há controle de decay de pluck
+neste preset.
+
+\section{Sub Bass}
+
+Sub Bass usa hollow no primeiro ramo com nível 0.95 e 0 cents; organ no
+segundo com nível 0.35 e −5 cents; cutoff de 420 Hz, ressonância de 0.35, drive de 0.25.
+
+\textbf{Uso}: fundação de extremidade grave, sub-baixo e seções que precisam de um fundo pesado.
+O passa-baixas de 420 Hz remove os agudos e deixa a extremidade grave; o ramo organ
+adiciona um pouco de corpo de médios-graves.
+
+\textbf{Limites}: não tem suboscilador separado, chave de oitava ou controle de glide;
+a extremidade grave vem do cutoff baixo e dos dois níveis de ramo. Para linhas de baixo mais
+complexas, resolva no arranjo MIDI e nos efeitos em vez de esperar que
+um preset cubra todo o projeto de baixo.
+
+\section{Seleção de presets e limites de salvamento}
+
+Os seis presets de fábrica são combinações de parâmetros do sintetizador integrado, não
+presets de instrumento na biblioteca do usuário. Uma faixa de sintetizador integrado não tem identidade
+de instrumento portátil e não pode ser salva como preset de instrumento por meio de ``Save
+current track as preset''. Para manter uma configuração de faixa inteira, use um instantâneo de faixa ou
+``Save as Template''. O Capítulo 1 cobriu este limite; este capítulo não o repete
+em detalhe.
+
+\section{Mapeamento de tópicos de ajuda deste capítulo}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+A base comum dos seis presets & \texttt{voice-common-base} \\
+Tabelas de parâmetros dos seis presets & \texttt{voice-parameter-tables} \\
+Hollow Lead & \texttt{voice-hollow-lead} \\
+Warm Organ & \texttt{voice-warm-organ} \\
+Choir Pad & \texttt{voice-choir-pad} \\
+FM Bell & \texttt{voice-fm-bell} \\
+Glass Pluck & \texttt{voice-glass-pluck} \\
+Sub Bass & \texttt{voice-sub-bass} \\
+Seleção de presets e limites de salvamento & \texttt{voice-preset-boundary} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 3}
+\end{table}
+
+\section*{Leitura Complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound reviews: leia avaliações de sintetizadores comparáveis e treine o mapeamento nome–timbre–uso.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: compare a produção sonora acústica e sintetizada, e não trate um nome de preset como garantia de qualidade.
+\end{itemize}
