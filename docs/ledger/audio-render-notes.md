@@ -140,6 +140,61 @@
 | 摆放语义 | `start_tick`（tick→帧）、`duration_ticks`、`muted`、片段 `gain_db`、音轨 `volume_db`/`pan`/`mute`/`solo`/`solo_safe`、`offset_samples`（±4800 采样，手动相位对齐）、`fade_in_ticks`/`fade_out_ticks`（T-FIX-374 等功率端点包络；同轨至少一条显式 fade 时，部分重叠自动等功率交叉淡化） | `loop_config` 的重复（登记 `clipLoopRepetition`，与 MIDI 同一条）；`fade_in_ticks + fade_out_ticks > duration_ticks`（模型校验拒绝）；包含式重叠不做 ducking（T-FIX-437 保留双方显式窗口，外层不因内层整段淡出） |
 | 延迟 | 音轨设备链的 `latency_samples` → PDC（与 MIDI 同表） | 资产自带的延迟字段（模型里不存在）；编码器延迟裁剪由本线做，`yeban-decode` 不做 |
 
+### 3.5 摆放 fade 与自动交叉淡化（T-FIX-374）
+
+本节只让接手者**直接查到 T-FIX-374 的落点与边界**：记录当前代码事实；
+T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭），⛔ 不改代码、不改行为。
+
+#### 3.5.1 落点：唯一一份规划 + 三个调用方
+
+| 角色 | 文件 : 符号 | 事实 |
+| :--- | :--- | :--- |
+| 窗口规划（唯一） | `crates/yeban-model/src/clip_fade.rs` → `plan_fade_windows` | 输入 `&[ClipFadeInterval]`，输出逐摆放 `Vec<ClipFadeWindow>`（**绝对帧**，不是相对 span 的帧数；循环展开后每一遍都能算出自己落在窗口哪一段） |
+| 包络曲线（唯一） | 同文件 → `ClipFadeWindow::gain_at(frame)` | 等功率 **`sqrt(t)` / `sqrt(1-t)`**，⛔ **不是** `sin/cos`；淡入 `t = (frame - in_start) / in_len`；淡出未收尾时 `t = (end - frame) / out_len` |
+| 收尾到静音（T-FIX-441） | 同文件 → `fade_out_closes_to_silence` | 显式淡出落在本摆放尾巴上 ⇒ `true`，用**闭区间**让末帧正好到 0（避免下一帧静音形成台阶）；自动交叉淡化的淡出为 `false`，末帧留 `sqrt(1/len)` 使两侧功率之和恒为 1 |
+| 离线 GUI 调用方 | `crates/yeban-app/src/audio_clip.rs` | import 同一 `plan_fade_windows`，按摆放身份把窗口贴回自己的 span |
+| 实时引擎调用方 | `crates/yeban-engine/src/audio_clip.rs` | 同上；另外把窗口起止与 span **同源**加 `offset_samples`，否则实时侧 fade 会比音频早 offset 帧 |
+| MCP 调用方 | `crates/yeban-mcp/src/domain/render.rs` | 同上（离线母带渲染） |
+
+三个调用方对 `explicit` 的判定完全一致：**任一 fade 字段为 `Some`**
+（`placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some()`）——
+包括 `Some(0)` 在 `explicit` 眼里也算“显式配置过”（尽管模型校验随后会拒绝零长度，见下）。
+
+#### 3.5.2 `ClipPlacement::validate` 的值域（`crates/yeban-model/src/project.rs`）
+
+| 输入 | 结果 |
+| :--- | :--- |
+| `duration_ticks == 0` | `ModelError::ZeroDuration` |
+| `offset_samples` 不在 ±`PHASE_ALIGN_MAX_ABS_SAMPLES`（±4800） | `ModelError::ClipOffsetOutOfRange` |
+| `fade_in_ticks == Some(0)` **或** `fade_out_ticks == Some(0)` | `ModelError::ClipFadeOutOfRange`（显式零长度不合法；`None` 缺省按 0 处理但合法） |
+| 单边 `fade_in_ticks > duration_ticks` 或 `fade_out_ticks > duration_ticks` | `ModelError::ClipFadeOutOfRange` |
+| `fade_in_ticks + fade_out_ticks > duration_ticks`（饱和加） | `ModelError::ClipFadeOutOfRange` |
+| MIDI 摆放带任一 fade | `ModelError::ClipFadeOnMidiPlacement`（T-FIX-443；响亮拒绝，⛔ 不是静默 no-op） |
+
+#### 3.5.3 自动交叉淡化的边界
+
+- **开关**：只有轨道上至少一条摆放 `explicit` 才启用；没有任何显式 fade 的旧工程
+  窗口全空 ⇒ 渲染逐字节不变（即使有重叠摆放）。
+- **部分重叠**才做：重叠区 `[max(start_i, start_j), min(end_i, end_j))` 同时并入前一条的
+  淡出窗口与后一条的淡入窗口（取并集，不缩短用户显式给的尾巴）。
+- **包含式重叠**（一条整段落在另一条里、且内层在外层尾部之前结束）**不做**这种并集：
+  两条各自保留显式窗口（来源 ISS-MWVZY8WH-444EA9）。若内层与外层**同尾结束**，仍按
+  并集做交叉淡化，否则内层消失时外层会硬切。
+- **T-FIX-437 已裁决并关闭**（见 §9 needs-2）：要压外层应另立独立 duck 包络票，
+  ⛔ 不能拿等功率交叉淡化窗口冒充；本线不做包含式 ducking。
+
+#### 3.5.4 已知缺口 / 历史缺口状态
+
+> 下列 ID 来自 T-FIX-374 时期；在活尖端 `33630ccc` 复核时它们**已不是当前缺口**，
+> tracker 的 open / all 查询也无这些 ID。按“当前代码事实”口径如实登记：
+
+| ID | 原缺口 | 当前状态（代码证据） |
+| :--- | :--- | :--- |
+| ISS-MWW0243H | 引擎 offset 未随 fade 窗口平移 | **已修复**：`yeban-engine/src/audio_clip.rs` 把 fade 窗口与 span 同源 `+ offset`，源码注释明确写“否则实时侧 fade 比音频早 offset 帧” |
+| ISS-MWW014H6 | MIDI / 乐器 fade 静默 no-op | **已修复**：T-FIX-439 / T-FIX-443 改为响亮拒绝（`ClipFadeOnMidiPlacement` / `placementFieldNotApplicable`）；判据 `a_midi_placement_cannot_carry_audio_fades_silently` 钉住 |
+| ISS-MWW0499F | T-FIX-374 测试缺口 | **当前有覆盖**：`crates/yeban-app/tests/audio_fade_render.rs` 3 条（头尾包络、重叠等功率、MIDI 带 fade 不得静默）；原 issue 已不在 tracker |
+| T-FIX-437 | 包含式重叠是否 duck | **已裁决关闭**：保留双方显式窗口、不做 ducking（§9 needs-2）；外层 duck 另立票 |
+
 ### 3.4 与 `ADR-0001` **D43**（1.0.0 之前没有历史包袱）的关系
 
 集成者通报 D43 之后，本线逐条自查（**结论：本线没有为"兼容"保留任何东西**）：
