@@ -9994,7 +9994,7 @@ fn audition_toggle_for(
             main,
             proposal,
             title,
-        } => (main, proposal, title),
+        } => (*main, *proposal, title),
         crate::proposals::AuditionBranchSource::Empty => {
             apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
             return false;
@@ -23118,7 +23118,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            clipboard_copy_from_context(&ui, &project)
+            clipboard_copy_from_context(ui, &project)
         }
         Action::PasteClipboard => {
             let Some(port) = undo else {
@@ -23127,7 +23127,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            clipboard_paste_from_context(&ui, port, &project)
+            clipboard_paste_from_context(ui, port, &project)
         }
         Action::CutClipboard => {
             let Some(port) = undo else {
@@ -23136,7 +23136,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            clipboard_cut_from_context(&ui, port, &project)
+            clipboard_cut_from_context(ui, port, &project)
         }
         // `Cmd/Ctrl+S`：保存**当前**工程（键位选择的三条事实见 [`Action::SaveProject`]）。
         //

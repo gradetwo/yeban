@@ -2288,9 +2288,8 @@ impl EngineHost {
             };
             runtime.attach_audition_branch(&branch.proposal_slot, retire);
             self.audition_branch = Some(branch);
-        } else {
+        } else if let Some(branch) = self.audition_branch.as_mut() {
             // 换提案：槽内容与句柄一起换（渲染侧读槽，比对读句柄，两者必须同源）。
-            let branch = self.audition_branch.as_mut().expect("刚判过 is_some");
             let proposal_snapshot = match EngineSnapshot::from_project(proposal, 2) {
                 Ok(snapshot) => std::sync::Arc::new(snapshot),
                 Err(error) => {

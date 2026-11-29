@@ -292,8 +292,8 @@ impl ProposalSource {
             };
             match authority.proposal_project_after(selected_id) {
                 Ok(Some(proposal)) => AuditionBranchSource::Ready {
-                    main,
-                    proposal,
+                    main: Box::new(main),
+                    proposal: Box::new(proposal),
                     title: row.title,
                 },
                 // "工程内容不变" ⇒ 没有可对比的第二分支，按空态如实说。
@@ -314,9 +314,9 @@ pub enum AuditionBranchSource {
     /// 主线（权威活跃工程）＋ 提案分支（干跑合并形态）＋ 提案标题（toast 用原文）。
     Ready {
         /// 主线工程（引擎主线槽发布的那一份）。
-        main: YebanProjectV1,
+        main: Box<YebanProjectV1>,
         /// 提案分支工程（干跑模拟的产物）。
-        proposal: YebanProjectV1,
+        proposal: Box<YebanProjectV1>,
         /// 提案标题原文（来自权威未合并清单）。
         title: String,
     },

@@ -465,16 +465,17 @@ fn assert_keys_fire_after_close(
     press(live, KeyCode::Character('p'));
     assert_eq!(ui.get_console_tab(), 0, "关窗后 p 须切回编辑器");
 
-    // = / -（从 60 出发：= → 45，- → 60）与 z（拟合值 ≠ 60）。
-    ui.set_roll_ticks_per_pixel(60);
+    // = / -（从 6 出发：= → 4，- → 6）与 z（拟合值 ≠ 6）。
+    // 起点钉在全曲 fit 上限之下（T-FIX-979 的 fit 钳位会截断超限往返）。
+    ui.set_roll_ticks_per_pixel(6);
     press(live, KeyCode::Character('='));
-    assert_eq!(ui.get_roll_ticks_per_pixel(), 45, "关窗后 = 须放大到 45");
+    assert_eq!(ui.get_roll_ticks_per_pixel(), 4, "关窗后 = 须放大到 4");
     press(live, KeyCode::Character('-'));
-    assert_eq!(ui.get_roll_ticks_per_pixel(), 60, "关窗后 - 须缩回 60");
+    assert_eq!(ui.get_roll_ticks_per_pixel(), 6, "关窗后 - 须缩回 6");
     press(live, KeyCode::Character('z'));
     assert_ne!(
         ui.get_roll_ticks_per_pixel(),
-        60,
+        6,
         "关窗后 z 须重算缩放（读数不哑）"
     );
 
@@ -485,13 +486,12 @@ fn assert_keys_fire_after_close(
     press(live, KeyCode::Character('\u{f709}'));
     assert!(ui.get_arrangement_view(), "关窗后 F6 须切回编排视图");
 
-    // [：今天静默无操作（`action_has_implementation` 挡在气泡臂之前，见文件头）——
-    // 断言气泡仍空，只钉"按键无副作用"这一端到端行为。
+    // [：T-FIX-259 已接 A/B 试听——无选中提案时弹空态气泡（响亮，不静默）。
     press(live, KeyCode::Character('['));
     assert_eq!(
         ui.get_toast_message().as_str(),
-        "",
-        "关窗后 [ 今天仍无气泡（未接线）"
+        yeban_app::host::AUDITION_TOAST_NO_PROPOSAL,
+        "关窗后 [ 须弹试听空态气泡"
     );
 
     // Return：走带归零。
