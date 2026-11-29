@@ -254,10 +254,17 @@ fn composition_gate_sits_after_the_shortcut_handoff() {
         "合成态判断必须排在 `trigger-shortcut` **之后**：它前面还有 F5/F6 这条\
          「全局无冲突备选快捷键」（`resolve_logical` 第 1 步就结算），抢先 return 会把它们连坐吞掉"
     );
-    // 收手必须是"已经交给宿主之后再收"，所以这两句之间只有注释与空行。
+    // 收手必须是"已经交给宿主之后再收"。两句之间只许一处具名例外：
+    // T-FIX-1481 的 F2 / Shift+F10 关键路径（宿主没消费就放行，结论仍由
+    // 宿主的 `trigger-shortcut` 给出，不架空合成态的门）。
     let window = &app[handoff..gate];
+    assert_eq!(
+        window.matches("return ").count(),
+        1,
+        "`trigger-shortcut` 与合成态判断之间只许 F2/Shift+F10 那一处 `return`"
+    );
     assert!(
-        !window.contains("return "),
-        "`trigger-shortcut` 与合成态判断之间⛔ 不许有别的 `return`（会把门架空）"
+        window.contains("return shortcut_handled ? accept : reject;"),
+        "那一处 `return` 必须是 F2/Shift+F10 的宿主结论转发"
     );
 }

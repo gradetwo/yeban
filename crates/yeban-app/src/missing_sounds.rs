@@ -478,8 +478,9 @@ pub fn collect(
             Ok(_) | Err(_) => Vec::new(),
         };
         match &resolved {
-            // SFZ 解得开且样本齐全 ⇒ 这条轨没缺口，既有行为是不报。
-            Ok(_) if missing_samples.is_empty() => continue,
+            // SFZ 在场且样本齐全 ⇒ 这条轨没缺口，既有行为是不报。
+            // SFZ 本身不在（`Ok` 只是绝对路径原样返回）⇒ 照旧报一条。
+            Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
             _ => {}
         }
         let (pack_id, pack_name) = catalog
