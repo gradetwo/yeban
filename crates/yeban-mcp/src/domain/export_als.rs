@@ -25,7 +25,7 @@ use serde_json::{Map, Value, json};
 
 use super::error::Fault;
 use super::store;
-use super::{Domain, Plan, render};
+use super::{Domain, Plan};
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
 
 /// 一次已生成、等待 `apply` 落盘的 ALS 导出。
@@ -105,7 +105,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         }
     };
 
-    record_wav::guard_output_path(&path, project_path)?;
+    super::record_wav::guard_output_path(&path, project_path)?;
 
     // 落点预检：目标是目录 / 父级不是目录 / 父级不存在 ⇒ 一个字节都不写。
     if path.exists() && path.is_dir() {

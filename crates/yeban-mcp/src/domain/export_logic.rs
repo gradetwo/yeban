@@ -37,7 +37,7 @@ use serde_json::{Map, Value, json};
 
 use super::error::Fault;
 use super::store;
-use super::{Domain, Plan, render};
+use super::{Domain, Plan};
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
 
 /// `.logicx` bundle 的扩展名（与 GUI 侧 `LOGIC_BUNDLE_EXTENSION` 同一取值）。
@@ -170,7 +170,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
     };
 
     let directory = logic_bundle_directory(&raw);
-    record_wav::guard_output_path(&directory, project_path)?;
+    super::record_wav::guard_output_path(&directory, project_path)?;
 
     // 落点预检：目录被普通文件挡住 / 父级不是目录 ⇒ 一个字节都不写。
     if directory.exists() && !directory.is_dir() {
@@ -240,7 +240,7 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
                     }),
                 ));
             }
-            record_wav::guard_output_path(&target, project_path)?;
+            super::record_wav::guard_output_path(&target, project_path)?;
             let existed_before = target.exists();
             files.push(LogicFile {
                 relative,
