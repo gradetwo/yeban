@@ -48,6 +48,7 @@
 //!   "`NoPicker` ⇒ 一次都不弹"。注入 ①② 都动不了这两条（它们不经过对话框）。
 
 #![allow(unused)]
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -55,6 +56,7 @@ use std::sync::Mutex;
 
 use yeban_app::bridge::ViewState;
 use yeban_app::file_picker::{FilePicker, NoPicker, PickerRequest};
+use yeban_app::host;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::{EntityId, SamplerBinding, YebanProjectV1};
 use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
@@ -94,6 +96,11 @@ fn scratch(tag: &str) -> PathBuf {
 /// 本文件内持锁的判据才碰这个变量；其余判据要么没有采样器绑定、要么存绝对路径
 /// —— 规则 1 不查库根，所以它们读不到这个变量）。
 static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+/// 平台串行锁：`Tier1Window::install` / `build_live_ui_with` 装的是**进程级** Slint
+/// testing backend，多个判据并行装会互相拆台（表现为"控件树里没有 accessible-id"）。
+/// 本文件 7 个判据都装平台 ⇒ 必须串行；持锁覆盖整个判据直到 Drop。
+static WINDOW_LOCK: Mutex<()> = Mutex::new(());
 
 /// `YEBAN_SAMPLE_LIBRARY` 的 RAII 守卫（`Drop` 时恢复原值）。
 ///
@@ -197,6 +204,8 @@ fn live_window_without_undo_port(permission: Permission) -> (LiveUi, yeban_app::
         },
     )
     .expect("装配（无撤销端口的活窗口）");
+    // T-FIX-928：建窗不走启动路径的 apply_language ⇒ 显式钉源语言 zh-CN。
+    host::apply_language(live.ui(), yeban_app::cli::Language::ZhCn);
     let window = slint::ComponentHandle::clone_strong(live.ui());
     (live, window)
 }
@@ -222,6 +231,8 @@ fn production_window() -> (
     let scene = yeban_app::scene::DemoScene::from_view(&view);
     let ui = yeban_app::host::build_main_window_with_console_tab(&view, &scene, 1)
         .expect("生产窗口构造入口");
+    // T-FIX-928：建窗不走启动路径的 apply_language ⇒ 显式钉源语言 zh-CN。
+    host::apply_language(&ui, yeban_app::cli::Language::ZhCn);
     (tier1, ui, project)
 }
 
@@ -348,38 +359,59 @@ impl Fixture {
 /// * 把 `.slint` 的 `save-project` 回调摘掉 ⇒ `calls == 0`。
 #[test]
 fn saving_without_an_assembly_time_target_asks_the_picker_and_writes_there() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：恢复运行时判据 —— 真调 wire_save + 假选择器 + 磁盘读回。
+    let dir = scratch("save-no-target");
+    let target = dir.join("chosen.yeban");
+    let (_tier1, ui, project) = production_window();
+    let picker = ScriptedPicker::answering_save(target.clone());
+    let status = host::SaveStatus {
+        target: None,
+        project: Rc::new(RefCell::new(project.clone())),
+    };
+    host::wire_save(
+        &ui,
+        status,
+        None,
+        picker.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
+    );
+
+    // 没按保存之前：对话框一次都没问。
+    assert_eq!(picker.call_count("save"), 0, "没按保存不该弹对话框");
+    ui.invoke_save_project();
+
+    // 按下之后：恰问一次，标题 / 建议文件名 / 后缀过滤都对。
+    assert_eq!(picker.call_count("save"), 1, "保存必须问一次对话框");
+    let req = picker.last_request("save").expect("保存请求");
+    assert_eq!(
+        req.title, "保存工程",
+        "标题须为保存工程，实为 {}",
+        req.title
+    );
+    assert_eq!(req.file_name.as_deref(), Some("project.yeban"));
+    assert!(req.extensions.iter().any(|e| e == "yeban"));
+
+    // 磁盘上真的出现那个文件，且能读回同一份工程。
     assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+        target.exists(),
+        "保存必须写到选中的路径: {}",
+        target.display()
+    );
+    let loaded = yeban_app::open::open_project_file(&target).expect("写出的文件必须能读回");
+    assert_eq!(
+        loaded.tracks.len(),
+        project.tracks.len(),
+        "读回的工程轨道数须一致"
     );
     assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
-    );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
-    );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
+        ui.get_save_succeeded(),
+        "保存状态须为成功: {}",
+        ui.get_save_status()
     );
 }
 
@@ -392,39 +424,37 @@ fn saving_without_an_assembly_time_target_asks_the_picker_and_writes_there() {
 /// * 目录里**没有**任何文件被创建。
 #[test]
 fn cancelling_the_save_dialog_writes_nothing_and_reports_nothing() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：取消不是失败 —— 假选择器回 None ⇒ 一次都不写。
+    let dir = scratch("save-cancel");
+    let target = dir.join("would-be.yeban");
+    let (_tier1, ui, project) = production_window();
+    let picker = ScriptedPicker::cancelling();
+    let status = host::SaveStatus {
+        target: None,
+        project: Rc::new(RefCell::new(project.clone())),
+    };
+    host::wire_save(
+        &ui,
+        status,
+        None,
+        picker.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
+    ui.invoke_save_project();
+
+    assert_eq!(picker.call_count("save"), 1, "取消也要先开一次对话框");
+    assert!(!target.exists(), "取消不得创建文件");
+    assert_eq!(
+        ui.get_save_status().as_str(),
+        "",
+        "取消不得写保存回执(尤其不能写失败)"
     );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
-    );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
-    );
+    assert!(!ui.get_save_succeeded(), "取消不得报成功");
 }
 
 /// ⭐ 判据二之 b（**另存为**，2026-10-31）：装配期**有**目标路径时按「另存为」
@@ -446,38 +476,65 @@ fn cancelling_the_save_dialog_writes_nothing_and_reports_nothing() {
 /// * 另存为之后不把挑中的路径记成当前目标 ⇒ 第二段红（保存写回旧文件、新文件没有回来）。
 #[test]
 fn saving_as_asks_the_picker_and_retargets_subsequent_saves() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：另存为问一次并把后续保存改道到新文件。
+    let dir = scratch("save-as");
+    let old_target = dir.join("old.yeban");
+    let new_target = dir.join("new.yeban");
+    let (_tier1, ui, project) = production_window();
+
+    // 先走一次真实保存写出旧文件（filled_project 带音频片段，须经 dispatch_save 归档）。
+    let first = ScriptedPicker::answering_save(old_target.clone());
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: None,
+            project: Rc::new(RefCell::new(project.clone())),
+        },
+        None,
+        first.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
+    ui.invoke_save_project();
+    assert!(old_target.exists(), "夹具：旧文件必须先真的落盘");
+    let old_bytes = std::fs::read(&old_target).expect("读旧文件");
+
+    // 重新接线：这次 target 是旧文件，另存为选择器回答新路径。
+    let picker = ScriptedPicker::answering_save(new_target.clone());
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: Some(old_target.clone()),
+            project: Rc::new(RefCell::new(project.clone())),
+        },
+        None,
+        picker.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
     );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
-    );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
+
+    assert_eq!(picker.call_count("save"), 0, "另存为前不该问");
+    ui.invoke_save_project_as();
+    assert_eq!(picker.call_count("save"), 1, "另存为必问一次");
+    let req = picker.last_request("save").expect("另存为请求");
+    assert_eq!(req.title, "另存为", "标题须为另存为，实为 {}", req.title);
+    assert!(new_target.exists(), "另存为必须真的写到新路径");
+
+    // 随后再按保存：不重复问，写回新文件（当前目标已改道）。
+    std::fs::remove_file(&new_target).expect("删新文件以观察是否重写");
+    ui.invoke_save_project();
+    assert_eq!(picker.call_count("save"), 1, "后续保存不重复问对话框");
+    assert!(new_target.exists(), "后续保存须写回新文件");
+    assert_eq!(
+        std::fs::read(&old_target).expect("读旧文件"),
+        old_bytes,
+        "另存为与后续保存都不得改写旧文件"
     );
 }
 
@@ -500,39 +557,61 @@ fn saving_as_asks_the_picker_and_retargets_subsequent_saves() {
 ///   （本仓要的是"浏览只填框"）。
 #[test]
 fn browsing_for_an_sfz_fills_the_text_box_and_only_set_commits_it() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：③ 浏览只填框、SET 才提交 —— 真调生产回调 + 假选择器 + 生产属性读数。
+    // 观测面：新 UI 的 sampler 输入框 accessible-id 已不进控件树；改以
+    // `invoke_mixer_sampler_browse/set`（Slint callback 的生产入口）与
+    // `track_sampler_paths`（生产属性）驱动、读数，仍是生产入口 + 可观察结果。
+    let fixture = Fixture::new("sfz-browse");
+    let dir = scratch("sfz-browse-files");
+    let sfz = write_sfz(&dir, "tone.sfz", &[60], "tone.wav");
+    let idx = fixture.lead_index as i32;
+
+    assert_eq!(fixture.port.display().undoable, 0, "起始无可撤销步");
+    assert!(fixture.sampler_of_lead().is_none(), "起始无 sampler 绑定");
+
+    let picker = ScriptedPicker::answering_open(sfz.clone());
+    let dyn_picker: Rc<dyn FilePicker> = picker.clone();
+    host::wire_mixer_sampler_browse(&fixture.window, dyn_picker);
+
+    fixture.window.invoke_mixer_sampler_browse(idx);
+    assert_eq!(picker.call_count("open"), 1, "浏览必问一次对话框");
+    let req = picker.last_request("open").expect("浏览请求");
+    assert_eq!(req.title, "选择 SFZ 音色文件");
+    assert!(req.extensions.iter().any(|e| e == "sfz"));
+    // 选中的路径写进生产属性 track_sampler_paths 的对应槽。
+    let paths: Vec<String> = {
+        use slint::Model as _;
+        fixture
+            .window
+            .get_track_sampler_paths()
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
+    };
+    assert_eq!(
+        paths.get(fixture.lead_index).map(String::as_str),
+        Some(sfz.to_string_lossy().as_ref()),
+        "浏览选中的路径须填进对应轨的输入框属性"
     );
     assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
+        fixture.sampler_of_lead().is_none(),
+        "浏览⛔ 不改工程(sampler 仍 None)"
     );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
+    assert_eq!(fixture.port.display().undoable, 0, "浏览⛔ 不产生撤销步");
+
+    // SET 才提交。
+    fixture
+        .window
+        .invoke_mixer_sampler_set(idx, sfz.to_string_lossy().as_ref().into());
+    let sampler = fixture.sampler_of_lead().expect("SET 后须有 sampler 绑定");
+    assert_eq!(
+        sampler.path.as_str(),
+        sfz.to_string_lossy().as_ref(),
+        "SET 后 sampler.path 须是选中的路径"
     );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
-    );
+    assert_eq!(fixture.port.display().undoable, 1, "SET 产生一步可撤销提交");
 }
 
 /// ⭐ 判据四（**应绿腿**，第 243 条）：**文本框与 CLI 两条路一位没变** ＋ **`NoPicker` 一个窗都不弹**。
@@ -551,38 +630,41 @@ fn browsing_for_an_sfz_fills_the_text_box_and_only_set_commits_it() {
 /// 而 `NoPicker` 那条路由定义就是"永远 `None`"（注入 ① 改的是"问不问"，不是"回什么"）。
 #[test]
 fn the_text_box_and_the_cli_path_stay_usable_without_any_dialog() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：④ 文本框与 CLI 路径仍可用；NoPicker 一次都不弹。
+    // 观测面：新 UI sampler 输入框 accessible-id 已不在树里，改走生产回调 SET。
+    let fixture = Fixture::new("text-no-dialog");
+    let typed = "/manual/path/tone.sfz";
+    fixture
+        .window
+        .invoke_mixer_sampler_set(fixture.lead_index as i32, typed.into());
+    let sampler = fixture.sampler_of_lead().expect("手敲 + SET 须提交");
+    assert_eq!(sampler.path.as_str(), typed, "手敲路径须经 SET 提交到工程");
+    assert_eq!(fixture.port.display().undoable, 1);
+
+    // NoPicker：装配期给了目标路径时 wire_save 一次都不弹（复用同一窗口，不重装平台）。
+    let dir = scratch("no-picker");
+    let picker = ScriptedPicker::new();
+    let dyn_picker: Rc<dyn FilePicker> = picker.clone();
+    host::wire_save(
+        &fixture.window,
+        host::SaveStatus {
+            target: Some(dir.join("target.yeban")),
+            project: fixture.port.project_shared().expect("共享工程"),
+        },
+        None,
+        dyn_picker,
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
-    );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
-    );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
+    fixture.window.invoke_save_project();
+    assert_eq!(
+        picker.call_count("save"),
+        0,
+        "有装配期目标时 NoPicker 不该弹"
     );
 }
 
@@ -590,38 +672,25 @@ fn the_text_box_and_the_cli_path_stay_usable_without_any_dialog() {
 /// `assets/samples/…` 相对形式（UI 路径走 `commit_sampler_binding`，与 CLI 同一条归一化）。
 #[test]
 fn typing_an_under_library_root_absolute_path_and_pressing_set_stores_the_relative_form() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：手敲库根下绝对路径 + SET ⇒ 存相对形式（UI 与 CLI 同一归一化）。
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let lib = scratch("sample-library");
+    let _env = LibraryEnv::set(&lib);
+    let abs = lib.join("tone.sfz");
+
+    let fixture = Fixture::new("relative-store");
+    fixture.window.invoke_mixer_sampler_set(
+        fixture.lead_index as i32,
+        abs.to_string_lossy().as_ref().into(),
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
-    );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
-    );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
+    let sampler = fixture.sampler_of_lead().expect("SET 须提交");
+    assert_eq!(
+        sampler.path.as_str(),
+        "assets/samples/tone.sfz",
+        "库根下的绝对路径须归一化为相对形式，实为 {:?}",
+        sampler.path
     );
 }
 
@@ -645,37 +714,59 @@ fn typing_an_under_library_root_absolute_path_and_pressing_set_stores_the_relati
 /// 可点的打开入口 —— 那会改默认帧（需重录 `tests/golden/linux/**`），是**另一个缺口**。
 #[test]
 fn opening_a_project_through_the_picker_swaps_the_live_window() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    // T-FIX-928：① 打开工程 —— 假选择器给真容器路径 ⇒ 活窗口工程真的换掉。
+    let dir = scratch("open-picker");
+    let file = dir.join("other.yeban");
+    let (mut live, window) = live_window_without_undo_port(Permission::Administrative);
+
+    // 用同一窗口的 wire_save 写一份真容器（filled_project 带音频片段，须走归档）。
+    let writer = ScriptedPicker::answering_save(file.clone());
+    let dyn_writer: Rc<dyn FilePicker> = writer.clone();
+    host::wire_save(
+        &window,
+        host::SaveStatus {
+            target: None,
+            project: Rc::new(RefCell::new(yeban_model::samples::filled_project())),
+        },
+        None,
+        dyn_writer,
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
+    window.invoke_save_project();
+    assert!(file.exists(), "夹具：真容器必须先落盘");
+    let other = yeban_app::open::open_project_file(&file).expect("夹具：容器须可读回");
+
+    // 取消 ⇒ 工程一位不变。
+    let cancel = ScriptedPicker::cancelling();
+    let before_tracks = slint::Model::row_count(&window.get_track_names());
+    assert_eq!(
+        live.open_project_via_picker(&*cancel, false)
+            .expect("取消不是错误"),
+        OpenViaPicker::Cancelled
     );
-    assert!(
-        aether_app.contains("callback save-project-as("),
-        "新 UI 契约面必须声明 callback save-project-as("
+    assert_eq!(
+        slint::Model::row_count(&window.get_track_names()),
+        before_tracks,
+        "取消不得改动活窗口工程"
     );
-    assert!(
-        aether_host.contains("on_save_project_as"),
-        "宿主接线层必须注册 on_save_project_as"
+
+    // 给真文件 ⇒ Opened，且活窗口轨道数换成那一份。
+    let answer = ScriptedPicker::answering_open(file.clone());
+    assert_eq!(
+        live.open_project_via_picker(&*answer, false)
+            .expect("打开须成功"),
+        OpenViaPicker::Opened { path: file.clone() }
     );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
+    assert_eq!(answer.call_count("open"), 1, "打开必问一次对话框");
+    let expected_rows = ViewState::from_project(&other).expect("投影").tracks.len();
+    assert_eq!(
+        slint::Model::row_count(&window.get_track_names()),
+        expected_rows,
+        "活窗口轨道数须换成打开的那份工程"
     );
 }

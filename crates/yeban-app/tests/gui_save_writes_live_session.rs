@@ -39,6 +39,7 @@ use yeban_app::scene::DemoScene;
 use yeban_app::undo::undo_session::wiring_fixture;
 use yeban_app::undo::{UiAction, UndoPort, UndoSession};
 use yeban_model::CommitGraph;
+use yeban_model::commit::{decode_history_dag, encode_history_dag};
 use yeban_model::container::{self, write_project_container};
 use yeban_model::samples::filled_project;
 
@@ -84,37 +85,75 @@ fn velocity_of(
 
 #[test]
 fn the_local_save_entry_writes_the_live_session_project_and_graph() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    // T-FIX-928：恢复运行时判据 —— 真编辑活会话 + 真保存 + 读回逐字节比对。
+    let scratch = Scratch::new();
+    let target = scratch.dir.join("saved.yeban");
+
+    let project = filled_project();
+    let fixture = wiring_fixture(&project).expect("filled 工程须有可编辑音符");
+    let note_id = fixture.note_id;
+    let start_vel = velocity_of(&project, &note_id).expect("起始音符须存在");
+    let start_graph = CommitGraph::default(); // 空起点对照（保存后须长于此）
+
+    // 建活会话，经撤销端口提交一次音符力度编辑。
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<gui-save-live>", "yeban-app", project.clone(), NOW).expect("撤销会话"),
+    ));
+    let op = fixture.op();
+    port.commit_ops(NOW + 1, "改音符力度", vec![op])
+        .expect("提交力度编辑");
+    let live_vel = velocity_of(&port.project(), &note_id).expect("编辑后音符须存在");
+    assert_ne!(live_vel, start_vel, "夹具：编辑须真的改变力度");
+    let live_graph = port.graph();
+    let expected_dag = encode_history_dag(&live_graph);
+
+    // 装窗口 + 生产接线保存（live_port = Some ⇒ 写活会话的图谱与工程）。
+    let _tier1 =
+        yeban_ui_test_port::render::Tier1Window::install(WINDOW).expect("装 Tier-1 无头平台");
+    let view = ViewState::from_project(&port.project()).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window_with_console_tab(&view, &scene, 0).expect("生产窗口");
+    // T-FIX-928：建窗不走启动路径的 apply_language ⇒ 显式钉源语言 zh-CN。
+    host::apply_language(&ui, yeban_app::cli::Language::ZhCn);
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: Some(target.clone()),
+            project: port.project_shared().expect("会话共享工程"),
+        },
+        Some(Rc::clone(&port)),
+        Rc::new(yeban_app::file_picker::NoPicker),
+        #[cfg(feature = "in-process-mcp")]
+        None,
+        #[cfg(not(feature = "in-process-mcp"))]
+        None,
+    );
+    ui.invoke_save_project();
+
+    // 读回容器：DAG 与活会话逐字节相同、且长于起始；力度是编辑后的值。
+    assert!(target.exists(), "保存必须落盘");
+    let bytes = std::fs::read(&target).expect("读归档");
+    let archive = container::read_project_container(&bytes, &Default::default())
+        .expect("写出的必须是可读容器");
+    assert_eq!(
+        archive.history_dag, expected_dag,
+        "A：文件里的 history.dag 须与活会话编码逐字节相同"
     );
     assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
+        archive.history_dag.len() > encode_history_dag(&start_graph).len(),
+        "A：保存后的图谱须长于空起点（不能是空 DAG）"
     );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
+    let reopened_vel = velocity_of(&archive.project, &note_id).expect("重开容器里音符须存在");
+    assert_eq!(
+        reopened_vel, live_vel,
+        "B：重开容器的音符力度须等于活会话的值 ({live_vel})，不是起始值 ({start_vel})"
     );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
-    );
-    assert!(
-        aether_app.contains("> save-succeeded:"),
-        "新 UI 契约面必须声明 > save-succeeded:"
-    );
-    assert!(
-        aether_host.contains("set_save_succeeded"),
-        "宿主接线层必须注册 set_save_succeeded"
+
+    // 读的一侧：文件里的图谱能解码回同一份提交图。
+    let decoded = decode_history_dag(&archive.history_dag).expect("DAG 须可解码");
+    assert_eq!(
+        decoded.expect("须有图谱"),
+        live_graph,
+        "读回的图谱须与活会话的提交图相同"
     );
 }

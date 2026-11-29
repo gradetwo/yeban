@@ -39,6 +39,8 @@ use yeban_app::mcp_mount::{InProcessMcp, SessionSource};
 use yeban_app::open::open_project_file;
 use yeban_app::save_action::{SaveOutcome, SaveRequest, dispatch_save};
 use yeban_app::scene::DemoScene;
+use yeban_mcp::domain::HostAction;
+use yeban_model::ops::{Op, OpOrigin};
 use yeban_ui_test_port::Size;
 use yeban_ui_test_port::render::{Tier1Window, report_line};
 
@@ -141,37 +143,87 @@ fn lane_element_ids(project: &yeban_model::YebanProjectV1) -> Vec<String> {
 /// 用的是产品二进制里那一个 `host::wire_save`。
 #[test]
 fn the_production_window_save_entry_writes_through_the_mounted_authority() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    // T-FIX-928：恢复运行时判据 —— 生产窗口 save 经控制面权威写盘。
+    let scratch = Scratch::new("authority-save");
+    let path = scratch.project("project.yeban");
+    let bytes_before = std::fs::read(&path).expect("夹具：容器须存在");
+
+    // 挂单一写者权威（SessionSource::WritableFile）。
+    let base = yeban_app::open::open_project_file(&path).expect("夹具：容器须可读");
+    let mount = InProcessMcp::start_for_project(
+        true,
+        base,
+        SessionSource::WritableFile(path.clone()),
+        yeban_model::samples::filled_project_assets(),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback key-action("),
-        "新 UI 契约面必须声明 callback key-action("
+    .expect("挂载须成功")
+    .expect("requested=true 须真的挂上");
+    let authority = mount.project_authority();
+
+    // 步 2：会话侧经权威编辑（改名），不重投影；revision +1。
+    let (track_id, old_name) = authority
+        .project()
+        .expect("权威须有工程")
+        .tracks
+        .iter()
+        .next()
+        .map(|(id, t)| (*id, t.name.clone()))
+        .expect("样本须有音轨");
+    let new_name = "T-FIX-928 via authority";
+    authority
+        .apply_host(HostAction::Commit {
+            now_ms: 1_700_000_000_000,
+            origin: OpOrigin::UserUi,
+            message: "T-FIX-928 rename via authority".to_owned(),
+            ops: vec![Op::SetTrackName {
+                track_id,
+                old_name,
+                new_name: new_name.to_owned(),
+            }],
+        })
+        .expect("权威编辑须成功");
+    let revision = authority.apply_revision();
+    assert!(revision >= 1, "权威编辑后 revision 须前进");
+
+    // 步 1+3：生产窗口 + 生产接线 wire_save(authority=Some) + save-project 回调。
+    let tier1 = Tier1Window::install(WINDOW).expect("装 Tier-1 无头平台");
+    let current = authority.project().expect("权威当前工程");
+    let view = ViewState::from_project(&current).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window(&view, &scene).expect("生产构造入口");
+    // T-FIX-928：建窗不走启动路径的 apply_language ⇒ 显式钉源语言 zh-CN。
+    host::apply_language(&ui, yeban_app::cli::Language::ZhCn);
+    assert_eq!(ui.get_save_status().as_str(), "", "按保存前状态文本应为空");
+    host::wire_save(
+        &ui,
+        host::SaveStatus {
+            target: Some(path.clone()),
+            project: std::rc::Rc::new(std::cell::RefCell::new(current)),
+        },
+        None,
+        std::rc::Rc::new(yeban_app::file_picker::NoPicker),
+        Some(authority.clone()),
+    );
+    ui.invoke_save_project();
+
+    // 承重步：文件字节真的换了、含权威当前那版的新名；状态文本点名权威；revision 不被保存改动。
+    let bytes_after = std::fs::read(&path).expect("保存须落盘");
+    assert_ne!(bytes_after, bytes_before, "保存须真的改变文件字节");
+    let saved = yeban_app::open::open_project_file(&path).expect("保存后须可读回");
+    assert_eq!(
+        saved.tracks[&track_id].name, new_name,
+        "保存写出的须是权威当前那一版（含会话侧编辑的新名）"
     );
     assert!(
-        aether_host.contains("on_key_action"),
-        "宿主接线层必须注册 on_key_action"
+        ui.get_save_status().contains("权威") || ui.get_save_status().contains("会话"),
+        "状态文本须点名经权威/会话写盘，实为 {}",
+        ui.get_save_status()
     );
-    assert!(
-        aether_app.contains("callback save-project("),
-        "新 UI 契约面必须声明 callback save-project("
+    assert_eq!(
+        authority.apply_revision(),
+        revision,
+        "保存不得改动权威修订号"
     );
-    assert!(
-        aether_host.contains("on_save_project"),
-        "宿主接线层必须注册 on_save_project"
-    );
-    assert!(
-        aether_app.contains("> save-status:"),
-        "新 UI 契约面必须声明 > save-status:"
-    );
-    assert!(
-        aether_host.contains("set_save_status"),
-        "宿主接线层必须注册 set_save_status"
-    );
+    drop(tier1);
+    drop(mount);
 }
