@@ -1,0 +1,788 @@
+{
+  "ai_drawer_key_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 1,
+    "shell_tests": 2
+  },
+  "arrangement_grid_density.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 4
+  },
+  "arrangement_section_seek.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 5,
+    "shell_tests": 2
+  },
+  "arrangement_track_context_menu.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 27,
+    "shell_tests": 1
+  },
+  "arrangement_vertical_scroll.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 4,
+    "runtime_signals": 4,
+    "shell_tests": 4
+  },
+  "assertion_bounds_audit.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "asset_pool_panel.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 4,
+    "runtime_signals": 5,
+    "shell_tests": 4
+  },
+  "automation_recording_and_controls.rs": {
+    "class": "shell_only",
+    "markers": 4,
+    "runtime_signals": 0,
+    "shell_tests": 4
+  },
+  "clip_drag.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "clip_ms_nudge.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 6,
+    "runtime_signals": 7,
+    "shell_tests": 6
+  },
+  "clip_mute_toggle.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 7,
+    "shell_tests": 9
+  },
+  "clip_selection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 4,
+    "shell_tests": 1
+  },
+  "compact_follows_window_width.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "console_maximize.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 8,
+    "shell_tests": 1
+  },
+  "console_tab_keys.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 1,
+    "shell_tests": 1
+  },
+  "count_in_toggle_cycle.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "d_ui_11_serve_header_gestures.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 11,
+    "shell_tests": 5
+  },
+  "d_ui_13_roll_hit_scope.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 5,
+    "shell_tests": 5
+  },
+  "d_ui_1_serve_write_surface.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 5,
+    "shell_tests": 3
+  },
+  "d_ui_21_modal_mask_swallows_clicks.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 7,
+    "shell_tests": 2
+  },
+  "d_ui_27_status_bar_tip_promises_are_bound.rs": {
+    "class": "shell_only",
+    "markers": 8,
+    "runtime_signals": 0,
+    "shell_tests": 8
+  },
+  "d_ui_28_export_length_seeds_from_audible_end.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 3,
+    "shell_tests": 1
+  },
+  "d_ui_29_metronome_writes_the_document.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 11,
+    "shell_tests": 5
+  },
+  "d_ui_30_serve_transport_is_wired.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 11,
+    "shell_tests": 8
+  },
+  "d_ui_31_serve_seek_is_wired.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 8,
+    "shell_tests": 8
+  },
+  "d_ui_32_serve_parks_every_new_engine.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 8,
+    "shell_tests": 8
+  },
+  "d_ui_3_chord_injection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 7,
+    "shell_tests": 3
+  },
+  "d_ui_8_serve_save_gesture.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 1,
+    "shell_tests": 2
+  },
+  "dead_ui_controls_repro.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 11,
+    "runtime_signals": 11,
+    "shell_tests": 11
+  },
+  "delete_selected_clip.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 10,
+    "shell_tests": 8
+  },
+  "device_bypass_identity.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 18,
+    "shell_tests": 8
+  },
+  "device_clip_creation.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 10,
+    "shell_tests": 8
+  },
+  "device_rack_narrow_window.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 7,
+    "shell_tests": 5
+  },
+  "device_rack_projection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 7,
+    "runtime_signals": 13,
+    "shell_tests": 7
+  },
+  "device_rack_two_segments.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 5,
+    "shell_tests": 3
+  },
+  "engine_error_banner.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 12,
+    "shell_tests": 3
+  },
+  "export_midi_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 5,
+    "shell_tests": 2
+  },
+  "export_wav_browse.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 1,
+    "shell_tests": 2
+  },
+  "fabricated_state_honesty.rs": {
+    "class": "shell_only",
+    "markers": 2,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "file_picker_dialogs.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 7,
+    "runtime_signals": 14,
+    "shell_tests": 7
+  },
+  "floating_tooltip.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 9,
+    "shell_tests": 1
+  },
+  "fps_gpu_path.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 1,
+    "shell_tests": 2
+  },
+  "gui_clipping_warning.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 6,
+    "shell_tests": 1
+  },
+  "gui_export_asset_pool.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 4,
+    "shell_tests": 1
+  },
+  "gui_export_limiter.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 4,
+    "shell_tests": 2
+  },
+  "gui_save_writes_live_session.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 3,
+    "shell_tests": 1
+  },
+  "help_save_failure_visible.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 9,
+    "shell_tests": 1
+  },
+  "import_audio_entry.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 12,
+    "shell_tests": 1
+  },
+  "import_midi_losses_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 4,
+    "runtime_signals": 11,
+    "shell_tests": 4
+  },
+  "in_process_mcp_lock.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 2,
+    "shell_tests": 5
+  },
+  "instrument_probe_async.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 9,
+    "shell_tests": 5
+  },
+  "live_ui_mcp.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 62,
+    "runtime_signals": 38,
+    "shell_tests": 62
+  },
+  "master_device_param_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 10,
+    "shell_tests": 5
+  },
+  "master_device_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 11,
+    "shell_tests": 5
+  },
+  "master_mute_solo.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 3,
+    "shell_tests": 1
+  },
+  "mcp_scene_launch.rs": {
+    "class": "shell_only",
+    "markers": 5,
+    "runtime_signals": 0,
+    "shell_tests": 5
+  },
+  "mixer_fader_double_click.rs": {
+    "class": "shell_only",
+    "markers": 4,
+    "runtime_signals": 0,
+    "shell_tests": 4
+  },
+  "mixer_horizontal_scroll.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 4,
+    "shell_tests": 5
+  },
+  "mixer_keyboard_nudge.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 9,
+    "shell_tests": 8
+  },
+  "mixer_keyboard_switch.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 9,
+    "shell_tests": 5
+  },
+  "mixer_toggle_labels.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 3,
+    "shell_tests": 2
+  },
+  "modal_guard_keytable.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 14,
+    "shell_tests": 1
+  },
+  "module_drawer_receipt.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 10,
+    "shell_tests": 1
+  },
+  "new_project_registration.rs": {
+    "class": "shell_only",
+    "markers": 2,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "new_project_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 8,
+    "shell_tests": 1
+  },
+  "nightfall_ui_wiring.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 7,
+    "runtime_signals": 3,
+    "shell_tests": 7
+  },
+  "onboarding_help.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 15,
+    "shell_tests": 2
+  },
+  "open_project_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 12,
+    "shell_tests": 1
+  },
+  "pane_no_overlap.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 17,
+    "runtime_signals": 7,
+    "shell_tests": 17
+  },
+  "perf_draw_budget.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 2,
+    "shell_tests": 3
+  },
+  "piano_roll_drag_scroll.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 1,
+    "shell_tests": 3
+  },
+  "piano_roll_humanize_quantize_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 6,
+    "runtime_signals": 14,
+    "shell_tests": 6
+  },
+  "playhead_follows_transport.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "plugin_state_refresh.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "production_meter_leg.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 3,
+    "shell_tests": 5
+  },
+  "production_reprojection.rs": {
+    "class": "shell_only",
+    "markers": 1,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "production_save_ui.rs": {
+    "class": "shell_only",
+    "markers": 1,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "project_templates.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 11,
+    "shell_tests": 1
+  },
+  "readout_accessible_values.rs": {
+    "class": "shell_only",
+    "markers": 2,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "record_device_wiring.rs": {
+    "class": "shell_only",
+    "markers": 14,
+    "runtime_signals": 0,
+    "shell_tests": 14
+  },
+  "record_key_ui.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 1,
+    "shell_tests": 1
+  },
+  "record_lands_in_pools.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 7,
+    "shell_tests": 5
+  },
+  "revert_button.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "rewind_sound.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 3,
+    "shell_tests": 5
+  },
+  "roll_edit_tools.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 23,
+    "runtime_signals": 42,
+    "shell_tests": 26
+  },
+  "roll_marquee_selection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 20,
+    "shell_tests": 1
+  },
+  "roll_scope.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 6,
+    "shell_tests": 1
+  },
+  "round10_action_feedback.rs": {
+    "class": "shell_only",
+    "markers": 7,
+    "runtime_signals": 0,
+    "shell_tests": 7
+  },
+  "round11_action_feedback.rs": {
+    "class": "shell_only",
+    "markers": 7,
+    "runtime_signals": 0,
+    "shell_tests": 7
+  },
+  "round5_ui_wiring.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 13,
+    "shell_tests": 4
+  },
+  "round6_addressable_roles.rs": {
+    "class": "shell_only",
+    "markers": 4,
+    "runtime_signals": 0,
+    "shell_tests": 4
+  },
+  "round7_interaction_feedback.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 1,
+    "shell_tests": 5
+  },
+  "round8_action_feedback.rs": {
+    "class": "shell_only",
+    "markers": 5,
+    "runtime_signals": 0,
+    "shell_tests": 5
+  },
+  "round9_action_feedback.rs": {
+    "class": "shell_only",
+    "markers": 6,
+    "runtime_signals": 0,
+    "shell_tests": 6
+  },
+  "sample_library.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 9,
+    "runtime_signals": 1,
+    "shell_tests": 9
+  },
+  "scene_color_swatch.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "section_color_swatch.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "send_strip_no_overlap.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 9,
+    "shell_tests": 2
+  },
+  "send_strip_projection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 10,
+    "shell_tests": 6
+  },
+  "sfz_ui_selector.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 4,
+    "runtime_signals": 11,
+    "shell_tests": 4
+  },
+  "sidebar_category.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "sidebar_item.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "sidebar_search.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "sidechain_dynamics_expansion.rs": {
+    "class": "shell_only",
+    "markers": 5,
+    "runtime_signals": 0,
+    "shell_tests": 5
+  },
+  "single_writer_session.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 5,
+    "runtime_signals": 1,
+    "shell_tests": 5
+  },
+  "song_overview_panel.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 27,
+    "runtime_signals": 29,
+    "shell_tests": 27
+  },
+  "splitter_drag.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 4,
+    "shell_tests": 1
+  },
+  "status_bar_accessible_values.rs": {
+    "class": "shell_only",
+    "markers": 2,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "status_bar_honesty.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
+  "tab_stacked_f3_binding.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "texture_selection.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 5
+  },
+  "theme_selection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 13,
+    "runtime_signals": 1,
+    "shell_tests": 13
+  },
+  "tool_matrix_wiring.rs": {
+    "class": "shell_only",
+    "markers": 4,
+    "runtime_signals": 0,
+    "shell_tests": 4
+  },
+  "track_instrument_switch.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 9,
+    "shell_tests": 3
+  },
+  "track_kinds_wiring.rs": {
+    "class": "shell_only",
+    "markers": 2,
+    "runtime_signals": 0,
+    "shell_tests": 3
+  },
+  "track_reorder_and_navigation.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 7,
+    "runtime_signals": 17,
+    "shell_tests": 7
+  },
+  "track_routing_crud.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 10,
+    "shell_tests": 8
+  },
+  "track_select_keyboard.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 4,
+    "runtime_signals": 7,
+    "shell_tests": 4
+  },
+  "track_selection.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 8,
+    "runtime_signals": 13,
+    "shell_tests": 8
+  },
+  "transport_play_glyph.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "transport_timecode_tick.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 3,
+    "shell_tests": 2
+  },
+  "ui_adr0057a_test_session.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 1,
+    "runtime_signals": 6,
+    "shell_tests": 1
+  },
+  "ui_bpm_field.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 3,
+    "shell_tests": 1
+  },
+  "ui_module_actions.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 3,
+    "shell_tests": 2
+  },
+  "ui_module_actions_async.rs": {
+    "class": "shell_only",
+    "markers": 1,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "ui_module_actions_no_port.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 2,
+    "runtime_signals": 3,
+    "shell_tests": 2
+  },
+  "undo_tree_close_button.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 4,
+    "shell_tests": 1
+  },
+  "undo_tree_honesty.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 3,
+    "runtime_signals": 1,
+    "shell_tests": 4
+  },
+  "undo_tree_navigation.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 5,
+    "shell_tests": 1
+  },
+  "velocity_bar_a11y_value.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "window_layout_state.rs": {
+    "class": "mixed_runtime_and_shell",
+    "markers": 0,
+    "runtime_signals": 4,
+    "shell_tests": 1
+  }
+}

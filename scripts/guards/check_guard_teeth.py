@@ -246,6 +246,22 @@ def mut_vocab_paired_delete(stage, bk):
     src.write_text(text[:head] + new_block + text[tail:], encoding="utf-8")
 
 
+def mut_ui_shell_sample(stage: Path, backups: dict) -> None:
+    """T-FIX-910：往暂存树注入一只空壳判据（行为名字 + 源码 contains），
+    要求 `check_ui_shell_criteria.py` 报红；不写这份规格，新守卫就没牙。"""
+    rel = "crates/yeban-app/tests/_guard_ui_shell_probe.rs"
+    p = stage / rel
+    _backup(stage, rel, backups)
+    p.write_text(
+        '#[test]\nfn click_really_writes_the_document() {\n'
+        '    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。\n'
+        '    let s = std::fs::read_to_string("ui/app.slint").unwrap();\n'
+        '    assert!(s.contains("save-project"));\n'
+        '}\n',
+        encoding="utf-8",
+    )
+
+
 #: 守卫文件 → 它的变异规格 [(规格名, 算子)]
 MUTANTS: dict[str, list[tuple[str, object]]] = {
     "check_legal_files_unchanged.py": [
@@ -267,6 +283,9 @@ MUTANTS: dict[str, list[tuple[str, object]]] = {
     "check_project_schema_vocabularies.py": [
         ("契约词表少一格", mut_vocab_contract_missing),
         ("两侧成对删同一格（考下界）", mut_vocab_paired_delete),
+    ],
+    "check_ui_shell_criteria.py": [
+        ("注入一只空壳判据", mut_ui_shell_sample),
     ],
 }
 
