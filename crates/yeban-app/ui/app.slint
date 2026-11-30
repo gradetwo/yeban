@@ -1784,108 +1784,140 @@ export component MainWindow inherits Window {
             }
             // [ADR-0074 R1] X / P 由 input.rs 解析表（ToggleMixer/ToggleEditor）唯一执行；
             // Tab / Ctrl+T / Ctrl+Alt+M 同理 —— ⛔ 界面层不再重复执行同一键（双层键路已收敛）。
-            if (event.text == "i" || event.text == "I") {
-                root.show-left-inspector = !root.show-left-inspector;
-                root.zone-toggle("browser");
-                return accept;
-            }
-            // 钢琴卷帘自己的 Q / H 标注：只在下部控制台正显示卷帘页签时生效。
-            // H 在卷帘外仍是架构热区透视开关（下面那条分支保持原语义）。
-            if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt
-                && root.show-lower-dock && Theme.active-dock-tab == "pianoroll") {
-                if (event.text == "q" || event.text == "Q") {
-                    root.open-quantize();
+            // T-FIX-2003218：宿主 `trigger-shortcut` 已消费（`shortcut_handled`）时，
+            // 界面层不再执行同键分支。此前 i / h / t / d / F3 / F4 / F7-F9 / Escape
+            // 各自还有一套界面层实现，导致同一键在宿主与界面各落一次（Cmd/Ctrl+Shift+H
+            // 既开时光机又翻热区，F7-F9 与解析器双落点，Escape 一次收多层）。
+            // 只在宿主没有消费时执行界面层兜底；修饰位门保证 Cmd+H / Cmd+F3 等
+            // 组合不被界面层当成裸键消费。
+            if (!shortcut_handled) {
+                if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt) {
+                    if (event.text == "i" || event.text == "I") {
+                        root.show-left-inspector = !root.show-left-inspector;
+                        root.zone-toggle("browser");
+                        return accept;
+                    }
+                    // 钢琴卷帘自己的 Q / H 标注：只在下部控制台正显示卷帘页签时生效。
+                    // H 在卷帘外仍是架构热区透视开关（下面那条分支保持原语义）。
+                    if (root.show-lower-dock && Theme.active-dock-tab == "pianoroll") {
+                        if (event.text == "q" || event.text == "Q") {
+                            root.open-quantize();
+                            return accept;
+                        }
+                        if (event.text == "h" || event.text == "H") {
+                            root.open-humanize();
+                            return accept;
+                        }
+                    }
+                    if (event.text == "h" || event.text == "H") {
+                        root.show-hotspots = !root.show-hotspots;
+                        return accept;
+                    }
+                    if (event.text == "t" || event.text == "T") {
+                        Theme.show-tooltips = !Theme.show-tooltips;
+                        return accept;
+                    }
+                    // F3 = 控制台「设备堆叠」标签直达，与 input.rs 的 SelectConsoleTab{3}
+                    // （--print-shortcuts 官方口径）一致。⛔ 不再是「混音控制台最大化」：
+                    // 命令面板 tab-stacked 的 shortcut 文案就是 F3（T-FIX-377），此前界面层
+                    // 这条臂与文案说的不是同一个动作；混音控制台最大化仍可走 Ctrl+Alt+M
+                    // （ToggleConsoleMaximize）与控制台最大化按钮。
+                    if (event.text == Key.F3) {
+                        root.show-lower-dock = true;
+                        root.apply-dock-tab("stacked");
+                        return accept;
+                    }
+                    // F7/F8/F9 = 控制台三个页签直达，与 input.rs 的
+                    // SelectConsoleTab{0/1/2}（--print-shortcuts 官方口径）一致。
+                    // F3 的「设备堆叠」在上一个分支，同款写法（T-FIX-377）。
+                    // ⛔ 不再一律打开「最大化后的钢琴卷帘」（控件体检 §2.2）。
+                    if (event.text == Key.F7) {
+                        root.show-lower-dock = true;
+                        root.apply-dock-tab("pianoroll");
+                        return accept;
+                    }
+                    if (event.text == Key.F8) {
+                        root.show-lower-dock = true;
+                        root.apply-dock-tab("mixer");
+                        return accept;
+                    }
+                    if (event.text == Key.F9) {
+                        root.show-lower-dock = true;
+                        root.apply-dock-tab("devices");
+                        return accept;
+                    }
+                    // [D] / [F4] 兑现页签 tooltip 承诺的绑定（控件体检 §2.3）：
+                    // 此前裸 d 与 F4 全仓无绑定，提示「承诺了做不到，比不写更伤」。
+                    if (event.text == "d" || event.text == "D") {
+                        root.show-lower-dock = true;
+                        root.apply-dock-tab("devices");
+                        return accept;
+                    }
+                    if (event.text == Key.F4) {
+                        root.show-control-room = !root.show-control-room;
+                        return accept;
+                    }
+                }
+                // 带 Ctrl/Meta/Alt 的 UI-only 键不是界面层裸键：放行给宿主/系统，
+                // ⛔ 不能用末尾的裸 accept 静默吞掉（Cmd+H 必须不被界面层消费）。
+                if ((event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
+                    && (event.text == "i" || event.text == "I"
+                        || event.text == "h" || event.text == "H"
+                        || event.text == "t" || event.text == "T"
+                        || event.text == "d" || event.text == "D"
+                        || event.text == Key.F3 || event.text == Key.F4
+                        || event.text == Key.F7 || event.text == Key.F8
+                        || event.text == Key.F9)) {
+                    return reject;
+                }
+                if (event.text == Key.Escape) {
+                    // T-FIX-208：退出三选框开着时 `Esc` = 取消退出（回到工程），
+                    // 优先级最高 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
+                    if (root.quit-confirm-open) {
+                        root.quit-cancel();
+                        return accept;
+                    }
+                    // T-FIX-927：新建三选框开着时 `Esc` = 取消新建（回到工程），
+                    // 优先级与退出三选框同级 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
+                    if (root.new-project-confirm-open) {
+                        root.new-project-cancel();
+                        return accept;
+                    }
+                    // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
+                    //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
+                    if (root.startup-chooser-open) {
+                        root.startup-cancel();
+                        return accept;
+                    }
+                    // T-FIX-916：宏面板（右侧抽屉）开着时 `Esc` 关它，与上面三选框同级
+                    // 的「最外层面板收尾」。只关面板 ⇒ 不改工程、不进撤销栈、不顺带
+                    // 取消正在进行的手势（那走 host.rs 的 Action::Cancel，第二次 Esc）。
+                    // 与 × 按钮写同一个 `macro-panel-open`，不另立真相源。
+                    if (root.macro-panel-open) {
+                        root.macro-panel-open = false;
+                        return accept;
+                    }
+                    // T-FIX-2003218：一次 Escape 只收一层。旧写法把模板选择器 / 另存为
+                    // 模板 / 命令面板 / 热区四个属性在同一次按键里一起写 false，等于
+                    // 一次 Esc 关多层；这里按「最外层优先」逐层早退，第二次 Esc 才收下一层。
+                    if (root.template-chooser-open) {
+                        root.template-chooser-open = false;
+                        return accept;
+                    }
+                    if (root.template-save-open) {
+                        root.template-save-open = false;
+                        return accept;
+                    }
+                    if (root.show-cmd-palette) {
+                        root.show-cmd-palette = false;
+                        return accept;
+                    }
+                    if (root.show-hotspots) {
+                        root.show-hotspots = false;
+                        return accept;
+                    }
                     return accept;
                 }
-                if (event.text == "h" || event.text == "H") {
-                    root.open-humanize();
-                    return accept;
-                }
-            }
-            if (event.text == "h" || event.text == "H") {
-                root.show-hotspots = !root.show-hotspots;
-                return accept;
-            }
-            if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt && (event.text == "t" || event.text == "T")) {
-                Theme.show-tooltips = !Theme.show-tooltips;
-                return accept;
-            }
-            // F3 = 控制台「设备堆叠」标签直达，与 input.rs 的 SelectConsoleTab{3}
-            // （--print-shortcuts 官方口径）一致。⛔ 不再是「混音控制台最大化」：
-            // 命令面板 tab-stacked 的 shortcut 文案就是 F3（T-FIX-377），此前界面层
-            // 这条臂与文案说的不是同一个动作；混音控制台最大化仍可走 Ctrl+Alt+M
-            // （ToggleConsoleMaximize）与控制台最大化按钮。
-            if (event.text == Key.F3) {
-                root.show-lower-dock = true;
-                root.apply-dock-tab("stacked");
-                return accept;
-            }
-            // F7/F8/F9 = 控制台三个页签直达，与 input.rs 的
-            // SelectConsoleTab{0/1/2}（--print-shortcuts 官方口径）一致。
-            // F3 的「设备堆叠」在上一个分支，同款写法（T-FIX-377）。
-            // ⛔ 不再一律打开「最大化后的钢琴卷帘」（控件体检 §2.2）。
-            if (event.text == Key.F7) {
-                root.show-lower-dock = true;
-                root.apply-dock-tab("pianoroll");
-                return accept;
-            }
-            if (event.text == Key.F8) {
-                root.show-lower-dock = true;
-                root.apply-dock-tab("mixer");
-                return accept;
-            }
-            if (event.text == Key.F9) {
-                root.show-lower-dock = true;
-                root.apply-dock-tab("devices");
-                return accept;
-            }
-            // [D] / [F4] 兑现页签 tooltip 承诺的绑定（控件体检 §2.3）：
-            // 此前裸 d 与 F4 全仓无绑定，提示「承诺了做不到，比不写更伤」。
-            if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt
-                    && (event.text == "d" || event.text == "D")) {
-                root.show-lower-dock = true;
-                root.apply-dock-tab("devices");
-                return accept;
-            }
-            if (event.text == Key.F4) {
-                root.show-control-room = !root.show-control-room;
-                return accept;
-            }
-            if (event.text == Key.Escape) {
-                // T-FIX-208：退出三选框开着时 `Esc` = 取消退出（回到工程），
-                // 优先级最高 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
-                if (root.quit-confirm-open) {
-                    root.quit-cancel();
-                    return accept;
-                }
-                // T-FIX-927：新建三选框开着时 `Esc` = 取消新建（回到工程），
-                // 优先级与退出三选框同级 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
-                if (root.new-project-confirm-open) {
-                    root.new-project-cancel();
-                    return accept;
-                }
-                // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
-                //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
-                if (root.startup-chooser-open) {
-                    root.startup-cancel();
-                    return accept;
-                }
-                // T-FIX-916：宏面板（右侧抽屉）开着时 `Esc` 关它，与上面三选框同级
-                // 的「最外层面板收尾」。只关面板 ⇒ 不改工程、不进撤销栈、不顺带
-                // 取消正在进行的手势（那走 host.rs 的 Action::Cancel，第二次 Esc）。
-                // 与 × 按钮写同一个 `macro-panel-open`，不另立真相源。
-                if (root.macro-panel-open) {
-                    root.macro-panel-open = false;
-                    return accept;
-                }
-                // 模板选择器没有自己的焦点陷阱 ⇒ 它的 `Esc` 在这里关
-                // （另存为模板对话框有自己的陷阱，先于本层处理 `Esc`；
-                // 这里对它只作兜底）。
-                root.template-chooser-open = false;
-                root.template-save-open = false;
-                root.show-cmd-palette = false;
-                root.show-hotspots = false;
-                return accept;
             }
             accept
         }
