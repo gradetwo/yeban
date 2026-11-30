@@ -1886,6 +1886,9 @@ export component MainWindow inherits Window {
                     root.edit-tool-selected(t);
                 }
                 toggle-play() => { root.toggle-play(); }
+                // T-FIX-1914：停止键在 TransportHeaderBar 上接到 MainWindow 的 stop
+                // （宿主 on_stop = Stop + SeekTicks(0)），⛔ 不能只转发 toggle-play。
+                stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
                 toggle-loop() => { root.transport-toggle-loop(); }

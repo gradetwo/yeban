@@ -685,6 +685,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback toggle-zone(string);
     callback select-tool(string);
     callback toggle-play();
+    // T-FIX-1914：停止键（"停止 (回到起始点)"）的唯一落点 —— 宿主 on_stop
+    // = Stop + SeekTicks(0)，播放/录音中按它必须停并回零，⛔ 只 pause 不算。
+    callback stop();
     callback toggle-rec();
     callback toggle-record();
     callback toggle-loop();
@@ -1037,11 +1040,9 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-stop-button";
                         accessible-label: @tr("停止 (回到起始点)");
-                        accessible-action-default => {
-                            if root.is-playing { root.toggle-play(); }
-                            else if root.is-recording { root.toggle-rec(); }
-                            else { root.rewind(); }
-                        }
+                        // T-FIX-1914：与标签/tooltip 一致 —— 任何状态下都走宿主
+                        // on_stop（停 + 回起点）；⛔ 不再用 toggle-play 只暂停。
+                        accessible-action-default => { root.stop(); }
                         // 权重分级（2026-11-19 实测）：停止的方符是 9×9 实心块，却用
                         // skin-text-strong（近白）常亮 —— 空转时它就是整条走带上最重
                         // 的一块，压过了绿三角的播放与红圆的录音（两级语义本来就该
@@ -1064,11 +1065,8 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                         btn_stop_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => {
-                                if root.is-playing { root.toggle-play(); }
-                                else if root.is-recording { root.toggle-rec(); }
-                                else { root.rewind(); }
-                            }
+                            // T-FIX-1914：真指针与 a11y 同一落点（停止并回起点）。
+                            clicked => { root.stop(); }
                         }
                         TooltipBubble { text: @tr("停止播放并复位 [Space]"); is-visible: btn_stop_touch.has-hover; }
                     }
