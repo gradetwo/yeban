@@ -955,7 +955,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 width: parent.width - 16px;
                                 alignment: space-between;
                                 Text {
-                                    text: root.device-bypassed[idx] ? "BYPASSED" : "ACTIVE";
+                                    text: root.device-bypassed[idx] ? @tr("已旁通") : @tr("已启用");
                                     font-family: Tokens.font-mono;
                                     font-size: 9px;
                                     font-weight: 400;

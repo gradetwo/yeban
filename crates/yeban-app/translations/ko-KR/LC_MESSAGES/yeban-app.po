@@ -2718,3 +2718,51 @@ msgstr "트랙 {} 팬 PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "예시 클립: 메인 보컬 1"
+
+msgid "区域"
+msgstr "영역"
+
+msgid "路由:"
+msgstr "라우팅:"
+
+msgid "通道条"
+msgstr "채널 스트립"
+
+msgid "推子前"
+msgstr "페이더 전"
+
+msgid "EQ 曲线"
+msgstr "EQ 곡선"
+
+msgid "已旁通"
+msgstr "바이패스됨"
+
+msgid "已启用"
+msgstr "활성"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "마디 / 박"
+
+msgid "调性 / 音阶"
+msgstr "조 / 스케일"
+
+msgid "缓冲区:"
+msgstr "버퍼:"
+
+msgid "积分:"
+msgstr "통합:"
+
+msgid "短期:"
+msgstr "단기:"
+
+msgid "真峰值:"
+msgstr "트루 피크:"
+
+msgid "主输出 · 32 位浮点"
+msgstr "마스터 아웃 · 32비트 플로트"
+
+msgid "+ MIDI 片段"
+msgstr "+ MIDI 클립"

@@ -16,8 +16,8 @@ import { Tokens, UiText } from "../tokens.slint";
 export component ToggleSwitch inherits Rectangle {
     /// 开关状态 (投影注入; 本控件不自持状态)。
     in property <bool> checked: false;
-    in property <string> on-text: "BYPASSED";
-    in property <string> off-text: "ACTIVE";
+    in property <string> on-text: @tr("已旁通");
+    in property <string> off-text: @tr("已启用");
     // 无障碍转发 (根即语义节点)。
     in property <string> a11y-id: "";
     in property <string> a11y-label: "";

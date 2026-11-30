@@ -2718,3 +2718,51 @@ msgstr "Piste {} panoramique PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "Clip d'exemple : Voix principale 1"
+
+msgid "区域"
+msgstr "Région"
+
+msgid "路由:"
+msgstr "Routage :"
+
+msgid "通道条"
+msgstr "Tranche de console"
+
+msgid "推子前"
+msgstr "Pré-fader"
+
+msgid "EQ 曲线"
+msgstr "Courbe EQ"
+
+msgid "已旁通"
+msgstr "Contourné"
+
+msgid "已启用"
+msgstr "Actif"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "Mesure / Temps"
+
+msgid "调性 / 音阶"
+msgstr "Tonalité / Gamme"
+
+msgid "缓冲区:"
+msgstr "Tampon :"
+
+msgid "积分:"
+msgstr "Intégré :"
+
+msgid "短期:"
+msgstr "Court terme :"
+
+msgid "真峰值:"
+msgstr "Vrai pic :"
+
+msgid "主输出 · 32 位浮点"
+msgstr "Sortie master · 32 bits flottant"
+
+msgid "+ MIDI 片段"
+msgstr "+ Clip MIDI"

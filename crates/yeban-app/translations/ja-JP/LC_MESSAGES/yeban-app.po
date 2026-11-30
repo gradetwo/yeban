@@ -2718,3 +2718,51 @@ msgstr "トラック {} パン PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "例クリップ：メインボーカル 1"
+
+msgid "区域"
+msgstr "領域"
+
+msgid "路由:"
+msgstr "ルーティング:"
+
+msgid "通道条"
+msgstr "チャンネルストリップ"
+
+msgid "推子前"
+msgstr "プリフェーダー"
+
+msgid "EQ 曲线"
+msgstr "EQ カーブ"
+
+msgid "已旁通"
+msgstr "バイパス中"
+
+msgid "已启用"
+msgstr "有効"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "小節 / 拍"
+
+msgid "调性 / 音阶"
+msgstr "調 / スケール"
+
+msgid "缓冲区:"
+msgstr "バッファ:"
+
+msgid "积分:"
+msgstr "積分:"
+
+msgid "短期:"
+msgstr "短期:"
+
+msgid "真峰值:"
+msgstr "トゥルーピーク:"
+
+msgid "主输出 · 32 位浮点"
+msgstr "マスターアウト · 32ビット浮動小数"
+
+msgid "+ MIDI 片段"
+msgstr "+ MIDI クリップ"

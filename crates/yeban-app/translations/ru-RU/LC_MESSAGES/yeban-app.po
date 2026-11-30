@@ -2718,3 +2718,51 @@ msgstr "Дорожка {} панорама PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "Пример клипа: Основной вокал 1"
+
+msgid "区域"
+msgstr "Область"
+
+msgid "路由:"
+msgstr "Маршрутизация:"
+
+msgid "通道条"
+msgstr "Канал"
+
+msgid "推子前"
+msgstr "До фейдера"
+
+msgid "EQ 曲线"
+msgstr "Кривая EQ"
+
+msgid "已旁通"
+msgstr "Обход"
+
+msgid "已启用"
+msgstr "Активно"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "Такт / Доля"
+
+msgid "调性 / 音阶"
+msgstr "Тональность / Гамма"
+
+msgid "缓冲区:"
+msgstr "Буфер:"
+
+msgid "积分:"
+msgstr "Интегральный:"
+
+msgid "短期:"
+msgstr "Краткосрочный:"
+
+msgid "真峰值:"
+msgstr "Истинный пик:"
+
+msgid "主输出 · 32 位浮点"
+msgstr "Мастер-выход · 32-бит с плавающей точкой"
+
+msgid "+ MIDI 片段"
+msgstr "+ MIDI-клип"

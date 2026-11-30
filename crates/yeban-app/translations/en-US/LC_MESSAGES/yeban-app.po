@@ -2718,3 +2718,51 @@ msgstr "Track {} pan PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "Example clip: Lead vocal 1"
+
+msgid "区域"
+msgstr "Region"
+
+msgid "路由:"
+msgstr "Routing:"
+
+msgid "通道条"
+msgstr "Channel Strip"
+
+msgid "推子前"
+msgstr "Pre-Fader"
+
+msgid "EQ 曲线"
+msgstr "EQ Curve"
+
+msgid "已旁通"
+msgstr "Bypassed"
+
+msgid "已启用"
+msgstr "Active"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "Bar / Beat"
+
+msgid "调性 / 音阶"
+msgstr "Key / Scale"
+
+msgid "缓冲区:"
+msgstr "Buffer:"
+
+msgid "积分:"
+msgstr "Integrated:"
+
+msgid "短期:"
+msgstr "Short-Term:"
+
+msgid "真峰值:"
+msgstr "True Peak:"
+
+msgid "主输出 · 32 位浮点"
+msgstr "Master Out · 32-bit Float"
+
+msgid "+ MIDI 片段"
+msgstr "+ MIDI Clip"

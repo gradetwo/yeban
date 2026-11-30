@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""活 .slint 面向用户的硬编码英文文案守卫（ISS-MX0ZAS4O-F5F077 / T-FIX-1500）。
+
+根因：i18n_coverage 判据 ① 只扫含 CJK 的未译字面量，纯英文 UI 文案不在扫描面。
+本守卫补上这一面：扫描 crates/yeban-app/ui/**/*.slint 里 `text:` / `title:`
+直接跟英文字符串字面量、且不是 @tr(...) 直接参数的写法，逐条点名文件:行号。
+
+合法保留项必须逐条写进 ALLOWLIST 并给出理由（专名、通用缩略、单位/数值标记）；
+不按"整类英文"静默豁免。判据带合成变异自检：把一处已修文案改回硬编码必须变红。
+
+用法: python3 scripts/guards/check_hardcoded_english_ui.py [ui_root]
+退出码 0 = 无残留；1 = 有点名残留。
+"""
+from __future__ import annotations
+import re
+import sys
+from pathlib import Path
+
+DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "crates/yeban-app/ui"
+
+# 逐条理由，只按解析后的值精确匹配；新增条目必须写明为何合法保留。
+ALLOWLIST: dict[str, str] = {
+    # 语言代码与自称名：设置菜单的语言选项，按定义不翻译（与 i18n_coverage 白名单同类）
+    "zh-CN": "语言代码/自称名", "en-US": "语言代码/自称名", "fr-FR": "语言代码/自称名",
+    "es-ES": "语言代码/自称名", "pt-BR": "语言代码/自称名", "ja-JP": "语言代码/自称名",
+    "ko-KR": "语言代码/自称名", "ru-RU": "语言代码/自称名", "de-DE": "语言代码/自称名",
+    "English": "语言自称名", "Deutsch": "语言自称名",
+    # 通用缩略、单位与面板固定标注：九语通用写法，翻译反而丢失行业可读性
+    "MIDI": "通用协议专名", "EQ": "通用缩略（equalizer）", "SFZ": "采样格式专名",
+    "Songmap": "功能专名，词表译文保留原文", "PAN": "通用缩略（pan）", "PAN ": "通用缩略（pan，带尾部排版空格）",
+    "dB": "单位符号", "dBFS": "单位符号", "dBTP": "单位符号",
+    "A/B": "功能缩写（A/B 对比）", "L/R": "声道缩写",
+    "BPM": "速度单位通用缩略", "DSP": "数字信号处理通用缩略", "ESC": "键名（Esc 键）",
+    "SET": "面板按钮通用缩略（设定）", "CLR": "面板按钮通用缩略（清除）",
+    "VEL": "力度通用缩略（velocity）", "DIM": "监听控制通用术语", "MONO": "声道模式通用术语",
+    "SIDE": "侧链通用术语", "EBU R128": "响度标准专名",
+    "BUS": "总线通用术语", "CH 0": "通道编号标注", "POS: ": "位置标注", "LOW: ": "低频标注",
+    "IN: 0.0dB": "输入增益数值标注", "TRIM: 0.0dB": "微调数值标注",
+    "BUS 1+2": "总线编号标注", "MASTER 2-BUS": "主总线专名", "midi": "MIDI 的小写写法，协议专名",
+    # 设备/效果器专名：按产品既定写法保留原文，词表译文同样保留
+    "Tape Saturator": "设备专名", "Bus Compressor": "设备专名", "Linear Phase EQ": "设备专名",
+    "TruePeak Limit": "设备专名", "Multiband Max": "设备专名", "Analytic Scope": "设备专名",
+    "BUS SUM": "总线求和标注专名",
+    # 视图名：与程序内导航常量同值，保留原文避免与逻辑比较失配
+    "Arrangement": "视图专名（与导航逻辑同值）", "Session": "视图专名（与导航逻辑同值）",
+    # 工具参数键名：OTCP/相位对齐对话框的参数名，不是面向用户的文案
+    "keyRoot": "OTCP 参数键名", "scale": "OTCP 参数键名", "mode": "OTCP 参数键名",
+    "tuningHz": "OTCP 参数键名", "maxLagMs": "相位对齐参数键名",
+}
+
+# 至少 3 个字母且整体为 ASCII 可见字符——纯符号/数字/单字母不算"面向用户英文文案"。
+MIN_LEN = 3
+ASCII_WORD = re.compile(r"^[A-Za-z][A-Za-z0-9 ·:/+._\-]*$")
+PROP_ASSIGN = re.compile(r'\b(text|title)\s*:\s*')
+
+
+def literals(line: str):
+    """返回该行所有非 @tr 参数的字符串字面量 (value, start_index)。"""
+    out = []
+    for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', line):
+        before = line[:m.start()]
+        # @tr("...") 的直接第一参数：左括号后仅空白
+        if re.search(r"@tr\(\s*$", before):
+            continue
+        out.append((m.group(1).replace('\\"', '"'), m.start()))
+    return out
+
+
+def violations(root: Path):
+    root = Path(root)
+    hits = []
+    for p in sorted(root.rglob("*.slint")):
+        for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith("//") or "@tr" in line:
+                continue
+            for value, pos in literals(line):
+                if not PROP_ASSIGN.search(line[:pos]):
+                    continue
+                if len(value) < MIN_LEN or not ASCII_WORD.match(value):
+                    continue
+                if value in ALLOWLIST:
+                    continue
+                hits.append((str(p), lineno, value))
+    return hits
+
+
+def self_test(root: Path) -> bool:
+    """合成变异：把一处已修文案改回硬编码，判据必须抓住。"""
+    sample = '                text: "BAR / BEAT";\n'
+    class P:  # minimal stand-in
+        pass
+    # 直接测字面量提取+赋值识别，不落盘
+    vals = literals(sample)
+    assert any(v == "BAR / BEAT" for v, _ in vals), "合成变异未被扫出"
+    fixed = '                text: @tr("小节 / 拍");\n'
+    assert not literals(fixed), "已修写法不应被扫出"
+    return True
+
+
+def main() -> int:
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_ROOT
+    if not root.is_dir():
+        print(f"missing ui root: {root}", file=sys.stderr)
+        return 2
+    assert self_test(root), "判据自身变异自检失败"
+    hits = violations(root)
+    if hits:
+        print(f"hardcoded English UI literals: {len(hits)}")
+        for f, ln, v in hits:
+            print(f"  {f}:{ln}: {v}")
+        return 1
+    print("hardcoded English UI literals: 0 (allowlist entries carry explicit reasons)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

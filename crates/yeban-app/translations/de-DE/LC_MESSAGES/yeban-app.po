@@ -2718,3 +2718,51 @@ msgstr "Spur {} Panorama PAN {}"
 
 msgid "示例片段：主唱人声 1"
 msgstr "Beispielclip: Hauptgesang 1"
+
+msgid "区域"
+msgstr "Bereich"
+
+msgid "路由:"
+msgstr "Routing:"
+
+msgid "通道条"
+msgstr "Kanalzug"
+
+msgid "推子前"
+msgstr "Pre-Fader"
+
+msgid "EQ 曲线"
+msgstr "EQ-Kurve"
+
+msgid "已旁通"
+msgstr "Umgehung"
+
+msgid "已启用"
+msgstr "Aktiv"
+
+msgid "Songmap A/B"
+msgstr "Songmap A/B"
+
+msgid "小节 / 拍"
+msgstr "Takt / Beat"
+
+msgid "调性 / 音阶"
+msgstr "Tonart / Tonleiter"
+
+msgid "缓冲区:"
+msgstr "Puffer:"
+
+msgid "积分:"
+msgstr "Integriert:"
+
+msgid "短期:"
+msgstr "Kurzzeit:"
+
+msgid "真峰值:"
+msgstr "True Peak:"
+
+msgid "主输出 · 32 位浮点"
+msgstr "Master Out · 32-Bit Float"
+
+msgid "+ MIDI 片段"
+msgstr "+ MIDI-Clip"

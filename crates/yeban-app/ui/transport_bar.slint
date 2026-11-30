@@ -1281,7 +1281,7 @@ export component TransportHeaderBar inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text {
-                                text: "BAR / BEAT";
+                                text: @tr("小节 / 拍");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
                                 letter-spacing: 0.4px;
@@ -1321,7 +1321,7 @@ export component TransportHeaderBar inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text {
-                                text: "TEMPO";
+                                text: @tr("速度");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
                                 letter-spacing: 0.4px;
@@ -1372,7 +1372,7 @@ export component TransportHeaderBar inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text {
-                                text: "KEY / SCALE";
+                                text: @tr("调性 / 音阶");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
                                 letter-spacing: 0.4px;
@@ -1457,7 +1457,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-action-default => { root.save-project(); }
 
                 Text {
-                    text: "SAVE";
+                    text: @tr("保存");
                     font-family: Tokens.font-mono;
                     font-size: 9px;
                     color: Theme.accent;
@@ -1546,7 +1546,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     spacing: 8px;
                                     alignment: start;
                                     Text {
-                                        text: "KEY / SCALE";
+                                        text: @tr("调性 / 音阶");
                                         font-family: Tokens.font-mono;
                                         font-size: 8.5px;
                                         letter-spacing: 0.4px;
@@ -1597,7 +1597,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     spacing: 8px;
                                     alignment: start;
                                     Text {
-                                        text: "BUFFER:";
+                                        text: @tr("缓冲区:");
                                         font-family: Tokens.font-mono;
                                         font-size: 9px;
                                         letter-spacing: 0.3px;
@@ -1712,7 +1712,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 4px;
                     alignment: center;
                     Text {
-                        text: "BUFFER:";
+                        text: @tr("缓冲区:");
                         font-family: Tokens.font-mono;
                         font-size: 9px;
                         letter-spacing: 0.3px;

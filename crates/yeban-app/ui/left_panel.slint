@@ -274,7 +274,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
             // ── 组 1：片段级参数（Region）────────────────────────────────────
             SectionHeader {
-                title: "REGION";
+                title: @tr("区域");
                 meta: root.has-region ? (root.region-count > 1 ? @tr("{} 个片段", root.region-count) : @tr("片段级")) : @tr("未选中");
                 open: root.show-group-region;
                 toggle => { root.show-group-region = !root.show-group-region; }
@@ -325,7 +325,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
             // ── 组 2：轨道级参数（Track）────────────────────────────────────
             SectionHeader {
-                title: "TRACK";
+                title: @tr("轨道");
                 meta: root.selected-track-name;
                 open: root.show-group-track;
                 toggle => { root.show-group-track = !root.show-group-track; }
@@ -447,7 +447,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             Text {
-                                text: "ROUTING:";
+                                text: @tr("路由:");
                                 font-family: Tokens.font-mono;
                                 font-size: 9px;
                                 letter-spacing: 0.4px;
@@ -548,7 +548,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
             // ── 组 3：通道条（Channel Strip）─────────────────────────────────
             SectionHeader {
-                title: "CHANNEL STRIP";
+                title: @tr("通道条");
                 meta: root.show-bus-strip ? @tr("含总线") : @tr("仅当前轨道");
                 open: root.show-group-channel;
                 toggle => { root.show-group-channel = !root.show-group-channel; }
@@ -623,7 +623,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     overflow: elide;
                                 }
                                 Text {
-                                    text: "PRE-FADER";
+                                    text: @tr("推子前");
                                     font-family: Tokens.font-mono;
                                     font-size: 8.5px;
                                     color: Tokens.skin-text-dim;
@@ -763,7 +763,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 padding-left: 5px;
                                 padding-top: 3px;
                                 Text {
-                                    text: "EQ CURVE";
+                                    text: @tr("EQ 曲线");
                                     font-family: Tokens.font-mono;
                                     font-size: 8.5px;
                                     letter-spacing: 0.4px;
