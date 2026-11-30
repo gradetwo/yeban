@@ -1,0 +1,226 @@
+\chapter{사운드 디자인 연습}
+\label{chap:sound-design-exercises}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{『순자·권학』 / Xunzi, "Encouraging Learning" (Quan Xue)}{번역: 반 걸음씩 쌓지 않으면 천 리에 이르지 못하고, 작은 개울을 모으지 않으면 강과 바다를 이루지 못한다. 참고: 사운드 디자인은 반복된 작은 연습에서 자란다 -- 파라미터 하나를 바꾸고 한 번 들어 보라.}
+
+이 장은 앞의 두 장에서 다룬 아홉 개의 파라미터를 세 가지 연습 문제로 바꾼다: 패드, 리드, 베이스. 각각은 기본 신시사이저에서 시작해 아홉 개의 파라미터만 바꾼다. EQ, 리버브, 컴프레션은 건드리지 않으며, ADSR, LFO, 필터 엔벨로프, 글라이드, 서브 오실레이터가 있다고 가정하지도 않는다. 엔벨로프는 언제나 고정된 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms다. 여기서 ``패드''는 음색이자 코드이며, 느린 페이드인이 아니다.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  engine/.style={draw, rounded corners=2pt, minimum width=52mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}
+]
+  \node[engine] (eng) {하나의 폴리 신스\\아홉 개 파라미터 + 고정 ADSR};
+  \node[recipe, above left=7mm and 18mm of eng] (pad) {연습 1 패드\\vocal + hollow};
+  \node[recipe, above=7mm of eng] (lead) {연습 2 리드\\hollow + glass};
+  \node[recipe, above right=7mm and 18mm of eng] (bass) {연습 3 베이스\\hollow + organ};
+  \draw[arrow] (eng) -- (pad);
+  \draw[arrow] (eng) -- (lead);
+  \draw[arrow] (eng) -- (bass);
+\end{tikzpicture}
+\end{center}
+
+\section{시작하기 전에: 아홉 개의 파라미터와 고정 엔벨로프}
+
+아홉 개의 파라미터는 세 그룹으로 나뉜다: 필터 \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive}; 오실레이터 웨이브테이블 \texttt{osc1\_wave}, \texttt{osc2\_wave}; 그리고 브랜치 레벨/디튠 \texttt{osc1\_level}, \texttt{osc1\_detune\_cents}, \texttt{osc2\_level}, \texttt{osc2\_detune\_cents}. 웨이브테이블 인덱스는 고정되어 있다: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 역할 & 범위 & 기본값 (미기재) \\
+\hline
+\texttt{cutoff\_hz} & 4극 래더 로우패스 코너 & 20 Hz--0.45×샘플레이트 & 필터 바이패스 \\
+\texttt{resonance} & 코너 주변의 레조넌스 & 0--1 & 0 \\
+\texttt{drive} & 필터 전 드라이브/새추레이션 & 0--1 & 0 \\
+\texttt{osc1\_wave} & 첫 번째 브랜치 웨이브테이블 & 0--4 & 0 (hollow) \\
+\texttt{osc2\_wave} & 두 번째 브랜치 웨이브테이블 & 0--4 & 0 (hollow) \\
+\texttt{osc1\_level} & 첫 번째 브랜치 레벨 & 0--1 & 1.0 \\
+\texttt{osc1\_detune\_cents} & 첫 번째 브랜치 디튠 & ±4800 센트 & 0 \\
+\texttt{osc2\_level} & 두 번째 브랜치 레벨 & 0--1 & 0 (꺼짐) \\
+\texttt{osc2\_detune\_cents} & 두 번째 브랜치 디튠 & ±4800 센트 & 0 \\
+\hline
+\end{tabular}
+\caption{연습에서는 이 아홉 개의 파라미터만 쓴다; ADSR, LFO, 필터 엔벨로프, 글라이드, 서브 오실레이터는 없다}
+\label{tab:exercise-params}
+\end{table}
+
+각 트랙은 최대 16개의 발음 보이스를 담는다. 네 음 코드는 최대 네 번까지 겹칠 수 있고, 16개를 넘으면 보이스 스틸링이 발생하지 자동으로 두꺼워지지 않는다. 브랜치 레벨 0은 그 브랜치를 비트 단위로 바이패스한다. \texttt{osc2\_level}을 쓰지 않으면 0이고, 0으로 쓰면 역시 꺼진다.
+
+\subsection{파라미터를 쓰는 법}
+
+이건 아홉 개 노브의 튜토리얼이 아니라 파라미터 레시피다. 현재 UI는 일부 빠른 읽기값만 노출한다; 아홉 개의 파라미터는 디바이스 파라미터 경로(프로젝트 데이터, 또는 MCP \texttt{setParam}에서 \texttt{lane}을 \texttt{DeviceParam}으로 하고 이름으로 지정)로 써라. 어떤 노브가 UI에 없다고 해서 다른 곳에 숨어 있다고 가정하지 말라; 아예 UI가 없을 수도 있다. 파라미터 이름은 대소문자를 구분하지 않고, 웨이브테이블 인덱스는 가장 가까운 정수로 반올림되며, 컷오프는 디바이스가 20 Hz--0.45×샘플레이트로 클램프한다.
+
+\section{연습 1: 패드}
+
+목표: 리드를 떠받치면서 중음역을 다투지 않는 넓은 바닥. 새 MIDI 신스 트랙과 기본 신스에서 시작하라; 아직 EQ나 리버브를 더하지 말라.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+파라미터 & 값 & 이유 \\
+\hline
+\texttt{osc1\_wave} & 2 (vocal) & 모음 같은 바디를 가진 주된 색채 \\
+\texttt{osc1\_level} & 0.82 & 주 브랜치, 꽉 차지는 않게 \\
+\texttt{osc1\_detune\_cents} & $-9$ & 두 번째 브랜치에 어긋나게 \\
+\texttt{osc2\_wave} & 0 (hollow) & 모음과 다투지 않고 바디를 더함 \\
+\texttt{osc2\_level} & 0.58 & 두 번째 브랜치를 약 70\%로 \\
+\texttt{osc2\_detune\_cents} & $+9$ & 첫 번째와 반대 방향으로 어긋나게 \\
+\texttt{cutoff\_hz} & 1600 & 치찰음과 공기를 없애고 저중역을 유지 \\
+\texttt{resonance} & 0.22 & 코너에서 살짝 강조 \\
+\texttt{drive} & 0.00 & 우선 깨끗하게 유지 \\
+\hline
+\end{tabular}
+\caption{패드 레시피}
+\label{tab:pad-recipe}
+\end{table}
+
+단계:
+
+\begin{enumerate}
+  \item ``Pad''라는 MIDI 신스 트랙을 만들고 위의 아홉 값을 써라; 먼저 C3 한 음을 연주하라.
+  \item 세 음 또는 네 음의 좁은 코드(예: C3--E3--G3)를 두 마디 연주하고, 브랜치들이 섞이는지 들어라. 두 개의 플루트처럼 들리면 \texttt{osc2\_level}을 0.50으로 낮추거나 디튠을 모두 $\pm6$으로 좁혀라.
+  \item \texttt{cutoff\_hz}를 1600에서 2200으로, 다시 1200으로 하나씩 바꿔 보라(스윕). ``공기가 열리는'' 지점과 ``답답한'' 지점을 기록하라. 패드는 보통 1400--2000 부근에 있다.
+  \item \texttt{osc2\_level}을 0.58에서 0.70으로 올렸다가 0.45로 내려라; 두께와 선명함 사이의 거래를 들어라. 0.70을 넘으면 중음역이 뭉개지기 시작하니 계속 더하지 말라.
+  \item 마지막으로 네 음씩 네 개의 코드를 연주하고 16 보이스 안에 있는지 확인하라. 넘으면 트랙을 더하지 말고 코드 크기를 줄여라.
+\end{enumerate}
+
+한계: 고정된 5 ms 어택으로는 느린 페이드인을 만들 수 없다. 패드를 ``서서히 들어오게'' 하려면 편곡에서 노트를 늦게 시작하거나, 나중에 볼륨 오토메이션을 써라. vocal은 합성 웨이브테이블이지 샘플 합창이 아니다; 가사, 모음, 포먼트 컨트롤은 없다.
+
+\screenshot{synth-pad-recipe}{패드 연습의 아홉 파라미터 레시피}
+
+\section{연습 2: 리드}
+
+목표: 패드를 뚫고 나오는 모노포닉 리드. 유리 같은 엣지가 있되 종처럼 울리지는 않게. 다른 MIDI 신스 트랙과 기본 신스에서 시작하라.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+파라미터 & 값 & 이유 \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & 안정적인 주 바디 \\
+\texttt{osc1\_level} & 0.88 & 거의 최대 레벨 \\
+\texttt{osc1\_detune\_cents} & $-3$ & 살짝 어긋나게 \\
+\texttt{osc2\_wave} & 4 (glass) & 엣지만, 바디는 아님 \\
+\texttt{osc2\_level} & 0.32 & 주 브랜치의 약 3분의 1 \\
+\texttt{osc2\_detune\_cents} & $+7$ & 글라이드 브랜치를 오른쪽으로 밀기 \\
+\texttt{cutoff\_hz} & 3000 & 조음과 밝기를 유지 \\
+\texttt{resonance} & 0.18 & 약간의 강조 \\
+\texttt{drive} & 0.10 & 다이내믹스를 누르지 않고 하모닉스를 더함 \\
+\hline
+\end{tabular}
+\caption{리드 레시피}
+\label{tab:lead-recipe}
+\end{table}
+
+단계:
+
+\begin{enumerate}
+  \item ``Lead'' 트랙을 만들고 위 표를 쓴 뒤, C4--C6에서 한 음씩 선율을 연주하라; 코드를 겹치지 말라.
+  \item \texttt{osc2\_level}을 0.32에서 0.20으로 낮췄다가 0.45로 올려라; 0.20은 순수 hollow에 가깝고 0.45는 유리 종처럼 들리기 시작한다. 리드는 보통 0.28--0.38에 있다.
+  \item \texttt{drive}를 0.10에서 0.20으로 올렸다가 0으로 돌려라; 전체 레벨이 크게 뛰지 않으면서 하모닉스가 더해지는지 들어라. 이미 날카롭다면 드라이브를 더하기 전에 \texttt{cutoff\_hz}를 낮춰라.
+  \item \texttt{cutoff\_hz}를 3000에서 2000으로 낮췄다가 4200으로 올려라; 어두운 쪽과 밝은 쪽 끝을 기록하라. 리드는 2600--3400 부근에서 패드와 가장 쉽게 분리된다.
+  \item 패드와 함께 연주하라: 리드가 묻히면 먼저 패드 페이더를 낮추거나 리드의 \texttt{osc1\_level}을 0.88로 유지하라. 리드 컷오프를 6000으로 밀어 해결하지 말라.
+\end{enumerate}
+
+한계: 글라이드/포르타멘토도, 조절 가능한 ADSR도 없다. 레가토가 다음 음으로 미끄러지지 않는다. 음정 글라이드는 MIDI로 피치 곡선을 써라(뒷장), 이 신스의 노브가 아니다.
+
+\screenshot{synth-lead-recipe}{리드 연습의 아홉 파라미터 레시피}
+
+\section{연습 3: 베이스}
+
+목표: 서브 오실레이터 없이도 작은 스피커에서 말이 통하는 탄탄한 저역. 세 번째 MIDI 신스 트랙과 기본 신스에서 시작하라.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+파라미터 & 값 & 이유 \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & 저주수 바디 \\
+\texttt{osc1\_level} & 0.95 & 거의 최대 \\
+\texttt{osc1\_detune\_cents} & $0$ & 저역을 벌리지 말 것 \\
+\texttt{osc2\_wave} & 1 (organ) & 저중역 실체를 더함 \\
+\texttt{osc2\_level} & 0.30 & 적은 양, 기본음을 절대 넘지 않게 \\
+\texttt{osc2\_detune\_cents} & $-5$ & 살짝 두께를 줌 \\
+\texttt{cutoff\_hz} & 360 & 상위 하모닉스를 제거 \\
+\texttt{resonance} & 0.40 & 기본음 영역을 강조 \\
+\texttt{drive} & 0.28 & 새추레이션, 왜곡 페달이 아님 \\
+\hline
+\end{tabular}
+\caption{베이스 레시피}
+\label{tab:bass-recipe}
+\end{table}
+
+단계:
+
+\begin{enumerate}
+  \item ``Bass'' 트랙을 만들고 위 표를 쓴 뒤, C1--C3에서 한 음씩 연주하라.
+  \item \texttt{cutoff\_hz}를 360에서 500으로 올렸다가 250으로 내려라; 500은 저중역을 더해 작은 스피커에서 더 잘 들리고, 250은 더 순수한 서브지만 울림이 될 수 있다. 보통 범위는 300--450이다.
+  \item \texttt{resonance}를 0.40에서 0.55로 올렸다가 0.25로 내려라; 레조넌스는 코너를 강조하며 높은 음에서 더 뚜렷해진다. 볼륨 조절로 쓰지 말라.
+  \item \texttt{drive}를 0.28에서 0.40으로 올렸다가 0.15로 돌려라; 하모닉스와 저역의 타이트함을 들어라. 흐려지면 드라이브를 더하지 말고 먼저 \texttt{osc2\_level}을 낮춰라.
+  \item 패드, 리드와 함께 연주하라: 저역은 베이스의 몫이니 리드만큼 페이더를 밀지 말라. 귀로 판단하라; 이 장은 고정된 dB 값을 주지 않는다.
+\end{enumerate}
+
+한계: 서브 오실레이터, 옥타브 스위치, 글라이드, 별도 엔벨로프가 없다; 저역은 360 Hz 로우패스와 두 브랜치 레벨에서 나온다. 더 복잡한 베이스는 MIDI 편곡과 이후의 이펙트를 써라; 하나의 레시피가 모든 베이스를 포괄하지는 않는다.
+
+\screenshot{synth-bass-recipe}{베이스 연습의 아홉 파라미터 레시피}
+
+\section{세 트랙 오디션과 점검}
+
+세 연습은 하나의 8마디 구간을 공유할 수 있다: 패드는 긴 코드를, 리드는 두 마디 구절을, 베이스는 뿌리음을 연주한다. 다음 순서로 점검하라:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.56\linewidth}@{}}
+\hline
+증상 & 먼저 바꿀 것 \\
+\hline
+리드가 패드에 묻힘 & 먼저 패드 페이더를 낮춤; 그다음 패드의 \texttt{osc2\_level} 또는 \texttt{cutoff\_hz}를 낮춤 \\
+저역이 흐림 & 베이스의 \texttt{osc2\_level} 또는 \texttt{drive}를 낮춤; 베이스 컷오프를 800으로 올리지 말 것 \\
+패드가 두 플루트처럼 들림 & 디튠을 모두 좁히거나 두 번째 브랜치를 낮춤; 세 번째 브랜치를 더하지 말 것(없음) \\
+리드가 너무 날카로움 & \texttt{cutoff\_hz} 또는 \texttt{drive}를 낮춤; 이 장에 없는 EQ를 찾지 말 것 \\
+코드가 음을 삼킴 & 동시 발음 보이스가 16을 넘는지 확인; 코드 크기를 줄임 \\
+\hline
+\end{tabular}
+\caption{세 트랙 오디션의 문제 해결 순서}
+\label{tab:exercise-troubleshooting}
+\end{table}
+
+이 장은 EQ, 리버브, 컴프레션, 팬, 버스를 다루지 않는다; 그것은 믹싱 매뉴얼의 몫이다. 또한 ``패드'', ``리드'', ``베이스''가 서로 다른 세 신시사이저가 아니다: 같은 폴리 신스 위의 세 파라미터 세트로, 웨이브테이블, 레벨, 디튠, 필터만 바꾼다.
+
+\section{도움말 주제 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+절 & 앱 내 도움말 앵커 \\
+\hline
+연습 전 아홉 개의 파라미터 & \texttt{exercise-common-base} \\
+패드 연습 & \texttt{exercise-pad} \\
+리드 연습 & \texttt{exercise-lead} \\
+베이스 연습 & \texttt{exercise-bass} \\
+세 트랙 오디션과 점검 & \texttt{exercise-three-tracks} \\
+문제 해결 순서 & \texttt{exercise-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{제8장 도움말 주제 매핑}
+\label{tab:exercise-help-map}
+\end{table}
+
+\section*{더 읽을거리}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton 블로그: 따라 할 수 있는 사운드 디자인 연습을 찾고, 한 번에 하나의 파라미터라는 방법을 이어가라.
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 실제 제작에서 엔벨로프, 필터, 다이내믹스 뒤에 있는 청각적 판단을 채워라.
+\end{itemize}
