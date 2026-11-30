@@ -1,0 +1,217 @@
+\chapter{Melodia e contraponto: torne uma frase memorável e depois deixe a segunda respondê-la}
+\label{ch:melody}
+
+\classquote{凡音之起，由人心生也。人心之动，物使之然也。}{"Book of Rites", "Record of Music"}{Tradução: Toda música começa no coração humano; quando o coração é movido pelas coisas, ela toma forma em som. Escreva primeiro a frase que você quer dizer; a melodia vem depois. Uma melodia não é melhor porque tem mais notas. Primeiro faça uma frase se sustentar, depois decida se a segunda repete, responde ou discute.}
+
+\section{O que uma melodia precisa fazer}
+\label{sec:melody-job}
+
+A camada melódica faz três coisas:
+
+\begin{enumerate}
+\item \textbf{Dar identidade}: o ouvinte precisa reconhecer ``esta é a frase dela'', não um exercício de escala substituível.
+\item \textbf{Dar direção}: uma frase precisa de um início, um pouso e uma respiração; ficar em um só registro perde a direção.
+\item \textbf{Dar emoção}: a mesma letra soa diferente quando a melodia pousa em maior ou menor, aguda ou grave, em frases longas ou curtas.
+\end{enumerate}
+
+Uma melodia não existe sozinha. Ela precisa pousar nas notas-alvo da harmonia, evitar os acentos da seção rítmica e deixar respiração nos limites das seções. Escreva a frase primeiro; escreva as notas depois.
+
+\section{Motivo: curto, memorável, mutável}
+\label{sec:motif}
+
+Um \term{motivo}{motif} é a unidade reconhecível mais curta de uma melodia, geralmente de 2--5 notas. Um bom motivo é:
+
+\begin{itemize}
+\item \textbf{Curto}: pode ser dito em dois tempos; mais longo e vira uma frase, difícil de repetir.
+\item \textbf{Característico}: um salto, uma síncope, um timbre ou uma velocidade especial o torna memorável.
+\item \textbf{Mutável}: pode virar uma frase nova por transposição, inversão, encurtamento, extensão ou mudança rítmica, em vez de ser copiado exatamente.
+\end{itemize}
+
+\begin{longtable}{p{0.20\textwidth}p{0.36\textwidth}p{0.36\textwidth}}
+\toprule
+Variação & Como & Risco \\
+\midrule
+\endfirsthead
+\toprule
+Variação & Como & Risco \\
+\midrule
+\endhead
+Repetição & Tocá-lo exatamente de novo & Reforça a memória; três vezes ou mais cansa. \\
+Transposição & Movê-lo para cima ou para baixo várias notas & Mantém o contorno, muda a cor; mover longe demais e ele sai da harmonia. \\
+Inversão & Inverter a direção para cima/para baixo & Cria uma ``resposta''; o ouvinte pode não reconhecer mais o original. \\
+Encurtar/estender & Cortar ou adicionar notas nas pontas & Muda o tom; cortar demais e o motivo perde a identidade. \\
+Mudança rítmica & Manter as alturas, mudar durações/acentos & Mesmo motivo, caráter novo; mudar demais e ele vira outro motivo. \\
+\bottomrule
+\end{longtable}
+
+Escolha um recurso ao escrever um motivo; não combine salto, síncope e ornamento de uma vez. Mais recursos tornam-no mais difícil de lembrar e mais difícil de variar.
+
+\section{Frase: antecedente, consequente, respiração}
+\label{sec:phrase}
+
+Uma \term{frase}{phrase} é uma unidade melódica com início e pouso, comumente de 4 ou 8 compassos. As músicas pop usam com mais frequência um par antecedente--consequente:
+
+\begin{itemize}
+\item \textbf{\term{Antecedente}{antecedent}}: propõe a pergunta e cria expectativa, terminando muitas vezes em uma nota instável ou em uma semicadência.
+\item \textbf{\term{Consequente}{consequent}}: responde à pergunta e resolve a expectativa, retornando muitas vezes à nota-alvo da tônica.
+\item \textbf{Respiração}: deixe de meio tempo a um tempo entre as frases; sem respiração, o ouvinte não consegue ouvir onde a frase termina.
+\end{itemize}
+
+Uma verificação prática: cante cada nota da melodia. Se você só consegue respirar depois de oito compassos, a frase é longa demais; se quebra a cada dois tempos, ela está fragmentada demais.
+
+\section{Contorno e notas-alvo}
+\label{sec:contour}
+
+O \term{contorno}{contour} é a forma melódica em altura: ascendente, descendente, em arco, em onda, em escada. Ele decide a intuição do ouvinte sobre para onde a frase está indo.
+
+\begin{itemize}
+\item \textbf{Defina o contorno antes de preencher as notas}: uma música inteira circulando um só registro parece plana; uma frase inteira correndo para cima não deixa espaço para o refrão.
+\item \textbf{Notas-alvo}: cada frase precisa de ao menos uma \term{nota-alvo}{target-note} na fundamental, terça, quinta ou sétima do acorde; a nota-alvo decide se a frase é estável, suspensa ou resolvida.
+\item \textbf{Gestão do registro}: mantenha o centro do verso mais grave e eleve-o no refrão; não gaste a nota mais aguda na primeira frase.
+\item \textbf{Saltos precisam de uma queda}: depois de um salto grande (cinco semitons ou mais), um movimento descendente por graus geralmente assenta a linha; não é uma regra absoluta, mas é confiável.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.2,0) node[right] {bars};
+    \draw[->] (0,0) -- (0,3.8) node[above] {register};
+    \draw[very thick, yebanblue] (0.4,1.2) -- (1.0,2.3) -- (1.8,1.8) -- (2.6,2.6) -- (3.4,2.0) -- (4.2,1.5) -- (5.2,1.3);
+    \draw[thick, gray!70, dashed] (0.4,1.4) -- (1.4,1.8) -- (2.4,1.5) -- (3.4,2.2) -- (4.4,1.7) -- (5.2,1.9);
+    \node[font=\scriptsize, align=center] at (0.7,0.5) {motif A};
+    \node[font=\scriptsize, align=center] at (2.2,0.5) {A'};
+    \node[font=\scriptsize, align=center] at (3.8,0.5) {contrast B};
+    \node[font=\scriptsize, align=center] at (5.0,0.5) {return};
+    \node[font=\scriptsize, anchor=west] at (6.0,2.4) {lead};
+    \node[font=\scriptsize, anchor=west] at (6.0,1.8) {counter-line (dashed)};
+  \end{tikzpicture}
+  \caption{Contorno motivo--variação--contraste--retorno; a contralinha tracejada muitas vezes se move na direção oposta, para que as duas linhas não subam e desçam juntas.}
+  \label{fig:melody-contour}
+\end{figure}
+
+\section{Ritmo: acentos, espaço e letra}
+\label{sec:melody-rhythm}
+
+O ritmo melódico não é ``preencher notas na grade''; é ``colocar o acento na sílaba que precisa dele'':
+
+\begin{itemize}
+\item \textbf{Acento da letra}: a sílaba tônica de uma palavra multissilábica cai em um tempo forte ou em uma nota longa; não coloque o acento em uma palavra funcional.
+\item \textbf{Síncope}: a síncope cria impulso, mas a síncope constante perde o pouso; cada frase precisa de um pouso claro em tempo forte.
+\item \textbf{Espaço}: deixe lacunas entre frases e seções; o silêncio faz parte do arranjo.
+\item \textbf{Contraste de densidade}: o verso pode ser esparso e o refrão denso; não use uma só densidade para a música inteira.
+\end{itemize}
+
+\section{Contraponto: como a segunda frase responde à primeira}
+\label{sec:counterpoint}
+
+O \term{contraponto}{counterpoint} é duas ou mais linhas melódicas movendo-se ao mesmo tempo, independentes e ainda assim coordenadas. O pop raramente usa contraponto estrito; três relações práticas importam:
+
+\begin{enumerate}
+\item \textbf{Contramelodia}: escreva uma linha independente acima ou abaixo do lead, em um registro diferente, sem travar ritmicamente; não copie o lead.
+\item \textbf{Pergunta e resposta}: depois da frase principal, outra voz responde com uma frase curta, geralmente de 1--2 compassos, sem roubar a identidade do lead.
+\item \textbf{Movimento contrário}: o lead sobe enquanto a contralinha desce, criando tensão; não mantenha as duas linhas se movendo do mesmo jeito para sempre.
+\end{enumerate}
+
+\begin{longtable}{p{0.22\textwidth}p{0.36\textwidth}p{0.34\textwidth}}
+\toprule
+Recurso & O que ele faz & Risco \\
+\midrule
+\endfirsthead
+\toprule
+Recurso & O que ele faz & Risco \\
+\midrule
+\endhead
+Contramelodia & Registro e ritmo diferentes, frase independente & Mesmo registro e ritmo do lead a transformam em uma melodia dobrada. \\
+Pergunta e resposta & Resposta de 1--2 compassos depois do lead & Uma resposta longa ou alta demais rouba a identidade do lead. \\
+Movimento contrário & As linhas se movem em direções opostas & Inverter por inverter torna a harmonia instável. \\
+\bottomrule
+\end{longtable}
+
+O essencial do contraponto é ``duas funções precisam ser audíveis'': o lead é o protagonista; a contralinha ou a resposta é o papel de apoio. Se ambas exigem o nível, o registro e a densidade do lead, o ouvinte ouve uma só linha empastada.
+
+\section{Realizando no Yeban}
+\label{sec:melody-yeban}
+
+\begin{enumerate}
+\item \textbf{Escreva uma só linha no Piano Roll primeiro.} Selecione um clip MIDI e pressione P / F7; escreva só o lead primeiro, não a contralinha ao mesmo tempo.
+\item \textbf{Copie o clip para variações.} Use Ctrl+C / Ctrl+V para copiar um clip de motivo e depois mude altura, ritmo ou duração; não reescreva o mesmo motivo à mão dentro de um clip.
+\item \textbf{Transponha e confira as notas-alvo.} Selecione as notas e transponha a frase inteira; confira se a nota-alvo de cada frase pousa na fundamental, terça, quinta ou sétima do acorde atual. Não levante a parte inteira uma oitava só para soar ``aguda''.
+\item \textbf{Use a faixa de velocidade.} Desenhe a velocidade abaixo do Piano Roll; separe os níveis de verso e refrão e deixe respiração dentro das frases.
+\item \textbf{Coloque a contralinha em sua própria faixa.} Não a empilhe dentro da faixa do lead; crie outra faixa MIDI, mantenha os registros separados e coloque ambas em solo para conferir a inteligibilidade.
+\item \textbf{Confira com Solo/Mudo.} Coloque o lead em solo e confirme que ele se sustenta sozinho; tire a contralinha do mudo e confirme que ela não cobre a frase principal; por fim, tire a seção rítmica do mudo e confirme que a bateria não come os acentos.
+\end{enumerate}
+
+\screenshot{arrangement-melody-counterpoint}{Lead e contralinha em duas faixas no Piano Roll, com a faixa de velocidade: veja registros separados, notas-alvo e respiração das frases}
+
+\section{Erros comuns e correções}
+\label{sec:melody-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erro comum & Correção \\
+\midrule
+\endfirsthead
+\toprule
+Erro comum & Correção \\
+\midrule
+\endhead
+Cada nota cai em um tempo forte & Deixe tempos fracos e síncopes participarem; mantenha um pouso claro por frase. \\
+Notas demais em uma frase & Corte até algo cantável; use espaço e notas longas para respirar. \\
+Nenhum motivo reconhecível & Escolha 2--5 notas com um recurso e depois desenvolva por repetição/variação. \\
+A contralinha copia o lead & Separe registro, ritmo e contorno; a contralinha precisa se sustentar como sua própria frase. \\
+As duas linhas sempre se movem do mesmo jeito & Use movimento contrário para tensão, mas sirva à harmonia em vez de inverter mecanicamente. \\
+O verso gasta a nota mais aguda & Guarde a nota aguda para o refrão; estabeleça a identidade primeiro no registro médio-grave. \\
+Usar transposição em vez de escrever melodia & A transposição muda a cor, não a frase; mude primeiro contorno e ritmo. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercício}
+\label{sec:melody-exercise}
+
+\begin{exercise}
+Escreva um lead de oito compassos e uma contralinha de quatro compassos:
+\begin{enumerate}
+\item Comece com um motivo de três notas que possa ser dito em dois tempos; depois escreva a variação A' (transponha ou mude o ritmo) e um B contrastante.
+\item Divida os oito compassos em um antecedente de quatro compassos e um consequente de quatro compassos. Termine o antecedente em uma nota instável, resolva o consequente na nota-alvo da tônica e deixe meio tempo de respiração entre eles.
+\item Coloque a contralinha em uma faixa separada: quando o lead sobe, a contralinha desce, e os registros ficam separados. Coloque as duas linhas em solo e confirme que são inteligíveis juntas.
+\end{enumerate}
+Por fim, use a faixa de velocidade para criar uma diferença de nível entre verso e refrão e anote qual frase tem a nota-alvo mais clara.
+\end{exercise}
+
+\section{Principais conclusões do capítulo}
+\label{sec:melody-takeaways}
+
+\begin{itemize}
+\item Uma melodia dá identidade, direção e emoção antes de se preocupar com notas.
+\item Um motivo precisa ser curto, memorável e mutável; varie um recurso de cada vez.
+\item As frases têm antecedente, consequente e respiração; as notas-alvo pousam nas notas do acorde.
+\item Defina o contorno antes de preencher as notas; depois de um salto, uma descida por graus geralmente assenta a linha.
+\item O contraponto precisa manter duas funções audíveis: separe registro e ritmo, e deixe a resposta mais curta que o lead.
+\item Resolva conflitos entre lead e contralinha na etapa de arranjo, não com volume.
+\end{itemize}
+
+\section{Leitura complementar}
+\label{sec:05-melody-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Melody}{Melody}: Revisite a melodia como uma linha de alturas e motivos.
+  \item \href{https://en.wikipedia.org/wiki/Songwriting}{Songwriting}: Veja como melodia e letra se encaixam.
+  \item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{Free music theory course}: Use exercícios de escalas e intervalos para apoiar a escrita melódica.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+O que uma melodia precisa fazer & \texttt{arrangement-melody-job} \\
+Motivo: curto, memorável, mutável & \texttt{arrangement-motif} \\
+Frase: antecedente, consequente, respiração & \texttt{arrangement-phrase} \\
+Contorno e notas-alvo & \texttt{arrangement-contour} \\
+Ritmo: acentos, espaço e letra & \texttt{arrangement-melody-rhythm} \\
+Contraponto & \texttt{arrangement-counterpoint} \\
+Realizando no Yeban & \texttt{arrangement-melody-yeban} \\
+Erros comuns e correções & \texttt{arrangement-melody-mistakes} \\
+Exercício & \texttt{arrangement-melody-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
