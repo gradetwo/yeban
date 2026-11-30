@@ -175,6 +175,11 @@ TABLE = REPO / "docs/ledger/feature-alignment.md"
 SCHEMA = REPO / "schemas/mcp-tools.schema.json"
 OPS_SCHEMA = REPO / "schemas/ops.schema.json"
 METHODS = REPO / "crates/yeban-ui-mcp/src/methods.rs"
+#: 工具数的**注册表侧**读数：`TOOL_COUNT` / `DOCUMENTED_TOOL_COUNT` / `EXTENSION_TOOL_COUNT`
+#: 三个常量在同一个文件里（`tools.rs`），schema 的 enum 是契约侧读数。两者必须相等 ——
+#: 此前只有 cargo 判据（`TOOLS.len() == TOOL_COUNT`）守注册表内部，**没有任何纯 Python 守卫**
+#: 把"注册表涨了、schema 没跟"或"文档手抄数没跟"这三方拉平（T-FIX-2083）。
+TOOLS_RS = REPO / "crates/yeban-mcp/src/tools.rs"
 CRATES = REPO / "crates"
 
 #: 四侧标记的允许取值（首词）。
@@ -470,6 +475,62 @@ def schema_tools() -> list[str]:
         document["definitions"]["ToolCall"]["properties"]["name"]["enum"]
     )
     return [name for name in enum if isinstance(name, str)]
+
+
+#: 注册表侧三个计数常量（`tools.rs`）。只认 `pub const X: usize = N;` 这一种写法。
+TOOL_COUNT_CONST_RE = re.compile(r"pub const TOOL_COUNT: usize = (\d+);")
+DOCUMENTED_TOOL_COUNT_CONST_RE = re.compile(r"pub const DOCUMENTED_TOOL_COUNT: usize = (\d+);")
+EXTENSION_TOOL_COUNT_CONST_RE = re.compile(r"pub const EXTENSION_TOOL_COUNT: usize = (\d+);")
+
+
+def registry_tool_counts() -> tuple[int, int, int] | None:
+    """`crates/yeban-mcp/src/tools.rs` 的三个常量：(总数, 规范十工具, 扩展)。
+
+    抽不到任何一个就返回 `None`（口径过期由调用方报红，不在这里 `SystemExit` ——
+    本守卫的主职不是解析 Rust）。"""
+    text = TOOLS_RS.read_text(encoding="utf-8")
+    counts = []
+    for pattern in (
+        TOOL_COUNT_CONST_RE,
+        DOCUMENTED_TOOL_COUNT_CONST_RE,
+        EXTENSION_TOOL_COUNT_CONST_RE,
+    ):
+        matched = pattern.search(text)
+        if matched is None:
+            return None
+        counts.append(int(matched.group(1)))
+    return counts[0], counts[1], counts[2]
+
+
+def tool_count_problems(schema_count: int) -> tuple[list[str], tuple[int, int, int] | None]:
+    """判据 8（T-FIX-2083）：工具数的三方读数必须相等且自洽。
+
+    三方：`tools.rs` 的 `TOOL_COUNT` / schema 的 `ToolCall.name.enum` 长度 / 活文档里
+    手抄的 `N 个 MCP 工具`（后者沿用判据 5 的 `DECLARED_TOOLS_RE` 对账）。
+    自洽：`DOCUMENTED_TOOL_COUNT + EXTENSION_TOOL_COUNT == TOOL_COUNT`。
+    任一方涨了而另一方没跟 ⇒ 本守卫变红（这正是"改工具数时守卫变红"的落点）。
+    """
+    problems: list[str] = []
+    counts = registry_tool_counts()
+    if counts is None:
+        problems.append(
+            "`crates/yeban-mcp/src/tools.rs` 里抽不到 `TOOL_COUNT` / `DOCUMENTED_TOOL_COUNT` / "
+            "`EXTENSION_TOOL_COUNT` 三个 `pub const … : usize = N;` —— 工具数守卫的解析口径已过期"
+        )
+        return problems, None
+    total, documented, extension = counts
+    if documented + extension != total:
+        problems.append(
+            f"`tools.rs` 的 `DOCUMENTED_TOOL_COUNT`({documented}) + `EXTENSION_TOOL_COUNT`"
+            f"({extension}) = {documented + extension}，与 `TOOL_COUNT`({total}) 不等"
+        )
+    if total != schema_count:
+        problems.append(
+            f"`tools.rs` 的 `TOOL_COUNT` 是 {total} 个工具，"
+            f"`schemas/mcp-tools.schema.json` 的 `ToolCall.name.enum` 是 {schema_count} 个 —— "
+            "注册表与契约不同步（涨工具数时必须同时改 schema，否则本守卫变红）"
+        )
+    return problems, counts
 
 
 def method_names() -> list[str]:
@@ -964,6 +1025,9 @@ def main() -> int:
 
     expected_tools = schema_tools()
     expected_methods = method_names()
+    # ---- 判据 8：工具数三方读数（T-FIX-2083）----------------------------------
+    tool_problems, registry_counts = tool_count_problems(len(expected_tools))
+    problems.extend(tool_problems)
     for name in sorted(expected_tools):
         if name not in table_tools:
             problems.append(
@@ -1112,6 +1176,12 @@ def main() -> int:
         + f"附录 {source_appendix} 处行号未判（不参与成败）；"
         + f"分表：{source_breakdown}）"
         + f"；手抄数字 {numbers_checked} 处现行读数对上（{numbers_historical} 处更正前的旧读数不判）"
+        + (
+            ""
+            if registry_counts is None
+            else f"；tool_count 三方对上（tools.rs {registry_counts[0]} = "
+            f"{registry_counts[1]}+{registry_counts[2]} = schema {len(expected_tools)}）"
+        )
         + f"；负存在断言命中 {negative_checked + negative_historical} 处"
         + f"（{negative_checked} 处现算，{negative_historical} 处历史/已更正不判）"
     )
