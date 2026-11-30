@@ -313,8 +313,8 @@ fn help_and_version_are_real_and_short_circuit() {
     );
     assert_eq!(
         version.stdout.trim(),
-        format!("yeban-app {}", env!("CARGO_PKG_VERSION")),
-        "--version 必须是 `yeban-app <版本号>`（与工作区清单同源）"
+        format!("yeban-app {}", yeban_model::project::DEFAULT_WRITER_VERSION),
+        "--version 必须显示与工程 writer_version 同一份构建标识（包版本 + build metadata）"
     );
 
     // 短路：`--help --bogus` 仍是 0 —— 未知开关不得抢在短路之前。
@@ -738,7 +738,9 @@ fn save_as_round_trips_and_is_deterministic_from_the_real_binary() {
 
     // 公开入口读回：工程等价 **且** 归档等价（历史 / 资产都没丢）。
     let read_back = yeban_app::open::open_project_file(&first).expect("读回");
-    assert_eq!(read_back, yeban_app::bridge::demo_project());
+    let mut expected = yeban_app::bridge::demo_project();
+    expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
+    assert_eq!(read_back, expected);
     let archive = yeban_app::open::open_project_archive_file(
         &first,
         &yeban_app::open::ProjectOpenOptions::default(),
@@ -894,6 +896,7 @@ fn save_as_without_open_says_it_saved_the_demo_project() {
     );
     let mut expected = yeban_app::bridge::demo_project_for_playback();
     expected.metadata.created_at_unix_ms = read_back.metadata.created_at_unix_ms;
+    expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
     assert_eq!(read_back, expected, "除创建时刻外必须逐字段等于演示工程");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -56,11 +56,11 @@ use crate::ops::{Op, OpOrigin, StampedOp};
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, AutomationValueDomain,
     AutomationWriteMode, BitDepth, BlockSize, ClipContent, ClipPlacement, ClipPoolEntry,
-    DEFAULT_RNG_SEED, DEFAULT_WRITER_VERSION, DeviceDefinition, DeviceKind, LaunchQuantization,
-    LoopConfig, MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw,
-    ParameterValue, ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind,
-    SCHEMA_VERSION, SampleRate, SceneV3, SectionV3, TimeSignature, TrackKind, TrackV3,
-    TransportConfig, YebanProjectV1,
+    DEFAULT_RNG_SEED, DeviceDefinition, DeviceKind, LaunchQuantization, LoopConfig,
+    MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw, ParameterValue,
+    ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION,
+    SampleRate, SceneV3, SectionV3, TimeSignature, TrackKind, TrackV3, TransportConfig,
+    YebanProjectV1,
 };
 
 /// 默认样本目录名（相对工作区 `target/`）。
@@ -80,6 +80,15 @@ pub const OPS_FILLED_FILE: &str = "ops.filled.json";
 
 /// 样本里统一使用的时间戳（2025-10-05T00:00:00Z 附近的一个整数毫秒值）。
 pub const SAMPLE_TIMESTAMP: u64 = 1_760_000_000_000;
+
+/// 规范样本使用**稳定的包版本**，不跟随构建标识。
+///
+/// `project.default.json` / `project.filled.json` 的逐字节 SHA 被
+/// `model_isolation` 冻结；若样本也写 `DEFAULT_WRITER_VERSION`，每换一个提交
+/// （构建短 SHA 变）都会把冻结哈希打红。样本是 schema 夹具，不是“本次构建写出的
+/// 工程”，因此这里保留 semver 基本形态；真实新建/导入工程仍用
+/// [`crate::project::DEFAULT_WRITER_VERSION`]。
+const SAMPLE_WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 样本导出失败。
 #[derive(Debug, thiserror::Error)]
@@ -164,6 +173,7 @@ pub(crate) fn midi_clip(id: EntityId) -> ClipPoolEntry {
 pub fn default_project() -> YebanProjectV1 {
     let master_id = fixture_id(1);
     let mut project = YebanProjectV1 {
+        writer_version: SAMPLE_WRITER_VERSION.to_owned(),
         license: Some("GPL-3.0-only".to_owned()),
         attribution: Some("Yeban project contributors".to_owned()),
         ..YebanProjectV1::default()
@@ -417,7 +427,7 @@ pub fn filled_project() -> YebanProjectV1 {
     YebanProjectV1 {
         schema_version: SCHEMA_VERSION,
         min_reader_version: MIN_READER_VERSION,
-        writer_version: DEFAULT_WRITER_VERSION.to_owned(),
+        writer_version: SAMPLE_WRITER_VERSION.to_owned(),
         id: fixture_id(999),
         title: "Yeban Model Core Sample".to_owned(),
         author: "Yeban project contributors".to_owned(),
@@ -1024,6 +1034,7 @@ pub fn demo_project() -> YebanProjectV1 {
         attribution: Some("Yeban project contributors".to_owned()),
         bpm: 120.0,
         id: demo_id("P0"),
+        writer_version: SAMPLE_WRITER_VERSION.to_owned(),
         tracks,
         master_bus_track_id: master_id,
         routing_graph: RoutingGraph { nodes, edges },
@@ -1408,7 +1419,7 @@ mod tests {
         assert_eq!(project.validate(), Ok(()));
         assert_eq!(project.check_readable(), Ok(()));
         assert_eq!(project.schema_version, SCHEMA_VERSION);
-        assert_eq!(project.writer_version, DEFAULT_WRITER_VERSION);
+        assert_eq!(project.writer_version, SAMPLE_WRITER_VERSION);
         assert_eq!(project.min_reader_version, MIN_READER_VERSION);
     }
 

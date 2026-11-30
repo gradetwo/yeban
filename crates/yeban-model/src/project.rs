@@ -76,8 +76,16 @@ pub const MIN_READER_VERSION: u32 = 1;
 /// 本读取器自身实现的 schema 版本（版本门的比较基准）。
 pub const READER_SCHEMA_VERSION: u32 = 1;
 
-/// 写入程序版本标记：直接取 crate 的语义版本（当前 `0.0.1`，见 ADR-0001 D3）。
-pub const DEFAULT_WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// 写入程序版本标记：workspace 语义版本 + **本次构建**的 build metadata。
+///
+/// 形如 `0.0.1+g<12 位提交短 SHA>`（`build.rs` 注入 `YEBAN_BUILD_VERSION`）。
+/// 只有包版本时所有构建写出的工程字节完全一样，无法诊断“这份工程由哪个版本写入”；
+/// 构建标识让同一秒内的不同构建也能区分（T-FIX-2002211）。
+/// 直接 `rustc` 编译探针没有 build script 时回退到包版本（schema 仍合法）。
+pub const DEFAULT_WRITER_VERSION: &str = match option_env!("YEBAN_BUILD_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// 速度下界（含）。
 pub const MIN_BPM: f64 = 20.0;
@@ -8536,5 +8544,26 @@ mod tests {
         assert_all_covers("BlockSize", &block_size_declared, &block_size_all);
         eprintln!("ALL-LIST SampleRate::ALL={sample_rate_all:?}");
         eprintln!("ALL-LIST BlockSize::ALL={block_size_all:?}");
+    }
+
+    /// 新工程写出的 `writer_version` 必须带**本次构建**的身份，而不是只重复
+    /// `Cargo.toml` 里那个恒定的 `0.0.1`。
+    #[test]
+    fn writer_version_carries_the_build_identity() {
+        let package_version = env!("CARGO_PKG_VERSION");
+        assert_ne!(
+            DEFAULT_WRITER_VERSION, package_version,
+            "writer_version 不能只等于 workspace 包版本 —— 否则所有构建写出的工程无法区分"
+        );
+        assert!(
+            DEFAULT_WRITER_VERSION.starts_with(&format!("{package_version}+")),
+            "构建标识必须是 `{package_version}+<build>` 的 semver build metadata 形态，实际是 {DEFAULT_WRITER_VERSION}"
+        );
+        assert_eq!(
+            YebanProjectV1::default().writer_version,
+            DEFAULT_WRITER_VERSION,
+            "默认工程必须把当前构建标识写进 writer_version"
+        );
+        eprintln!("WRITER-VERSION={DEFAULT_WRITER_VERSION}");
     }
 }

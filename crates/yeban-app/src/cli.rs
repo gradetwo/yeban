@@ -1103,16 +1103,17 @@ pub fn usage_text() -> String {
 
 /// 版本行（`--version` / `-V` 的原样输出）。
 ///
-/// 取值来自 `env!("CARGO_PKG_VERSION")` —— 由 Cargo 从 `Cargo.toml` 的
-/// `version.workspace = true`（唯一事实源是根 `Cargo.toml` 的 `[workspace.package]`）
-/// 注入，因此它**不可能**与清单漂移，也**不许**被写成字面量常量。
+/// 取值来自 `yeban-model` 的 [`yeban_model::project::DEFAULT_WRITER_VERSION`]：
+/// workspace 语义版本 + 本次构建的 build metadata（如 `0.0.1+g<短 SHA>`）。
+/// 它由 `yeban-model/build.rs` 从根清单版本与 git HEAD 生成，既不会与清单漂移，
+/// 也能区分不同构建 —— 工程里的 `writer_version` 与 `--version` 显示**同一个**值。
 /// 判据 `version_matches_the_workspace_manifest` 会去读根清单对账。
 ///
 /// 注：本机零 Slint 探针用 `rustc` 直接编译本文件，因此探针脚本显式导出
 /// `CARGO_PKG_VERSION`（从根 `Cargo.toml` 读出）—— 生产构建由 Cargo 注入，见 notes §4。
 #[must_use]
 pub fn version_text() -> String {
-    format!("yeban-app {}", env!("CARGO_PKG_VERSION"))
+    format!("yeban-app {}", yeban_model::project::DEFAULT_WRITER_VERSION)
 }
 
 // ---------------------------------------------------------------------------
@@ -8556,12 +8557,17 @@ mod tests {
 
     // ------------------------------------------------------------------
     // 判据 30: --version 与 Cargo.toml 的版本一致（**读清单对账**）
+    //           且带本次构建的 build metadata（T-FIX-2002211）
     // ------------------------------------------------------------------
 
     #[test]
     fn version_matches_the_workspace_manifest() {
         let printed = version_text();
-        assert_eq!(printed, format!("yeban-app {}", env!("CARGO_PKG_VERSION")));
+        assert_eq!(
+            printed,
+            format!("yeban-app {}", yeban_model::project::DEFAULT_WRITER_VERSION),
+            "版本行必须与工程 writer_version 共用同一份构建标识"
+        );
 
         // 直接读根 `Cargo.toml` 的 `[workspace.package] version` 再对一次 ——
         // 这条正是"把 --version 写死常量"会红掉的地方。
@@ -8575,7 +8581,24 @@ mod tests {
             env!("CARGO_PKG_VERSION"),
             "清单与 Cargo 注入的版本必须一致"
         );
-        assert_eq!(printed, format!("yeban-app {expected}"));
+        let prefix = format!("yeban-app {expected}+");
+        assert_ne!(
+            printed,
+            format!("yeban-app {expected}"),
+            "版本提示不能只写包版本 —— 那样所有构建的 --version 输出完全相同"
+        );
+        assert!(
+            printed.starts_with(&prefix),
+            "版本行必须以 `{prefix}<build>` 开头（包版本 + 构建标识），实际是 {printed}"
+        );
+        let build = printed.strip_prefix(&prefix).expect("前缀刚断言过");
+        assert!(!build.is_empty(), "构建标识不能为空");
+        assert!(
+            build
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_'),
+            "构建标识必须是单段 semver build metadata，实际是 {build}"
+        );
         assert!(printed.lines().count() == 1, "版本行必须是单行");
     }
 

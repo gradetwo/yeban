@@ -54,6 +54,7 @@
 //! 因此它在本机可以用 `rustc --edition 2024 --test` 真跑（见
 //! `docs/ledger/app-mixer-notes.md` §5）。
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write as _;
@@ -61,12 +62,27 @@ use std::path::{Path, PathBuf};
 
 use yeban_model::container::{ContainerError, ProjectArchive, write_project_container};
 use yeban_model::ids::{AssetHash, EntityId};
-use yeban_model::project::{ClipContent, YebanProjectV1};
+use yeban_model::project::{ClipContent, DEFAULT_WRITER_VERSION, YebanProjectV1};
 
 use crate::project_lock;
 
 /// 临时文件名里的固定中缀（`[ARCH-SEC-004]` 的 `.yeban.tmp-{ulid}` 形态）。
 pub const TEMP_INFIX: &str = ".tmp-";
+
+/// 写出前把工程的 `writer_version` 更新为**本次构建**的标识。
+///
+/// 新建工程在 `YebanProjectV1::default()` 里已经带构建标识；但规范样本
+/// （`project.default.json` 等）与从旧文件打开的工程仍可能写着 `0.0.1`。
+/// 保存动作本身才是“谁写了这个文件”的权威时刻 —— 因此两条 app 保存入口
+/// 在算容器字节前统一盖章。工程值已经等于当前标识时借用，不复制。
+fn stamped_for_write(project: &YebanProjectV1) -> Cow<'_, YebanProjectV1> {
+    if project.writer_version == DEFAULT_WRITER_VERSION {
+        return Cow::Borrowed(project);
+    }
+    let mut stamped = project.clone();
+    stamped.writer_version = DEFAULT_WRITER_VERSION.to_owned();
+    Cow::Owned(stamped)
+}
 
 /// 一次成功保存的读数（`ui/force_save` 的结构化回执就用它）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -353,7 +369,8 @@ pub fn save_project_file(
     // 第 0 步：先把**字节**全部算出来（容器写出失败时一个文件都还没碰）。
     // `history.dag` 以空字节写出：容器布局要求该条目存在，而提交图谱的权威内容属
     // `yeban-model::commit`（本切片没有提交可写，见模块文档的边界）。
-    let bytes = write_project_container(project, &[], &BTreeMap::new())?;
+    let stamped = stamped_for_write(project);
+    let bytes = write_project_container(stamped.as_ref(), &[], &BTreeMap::new())?;
     // 第 0.5 步：**取排他写建议锁并随本次写入持有**（`MUST-GATE-008`）。
     // 顺序是刻意的：字节先算完（容器被拒时一个文件都不碰，连锁文件都不建），
     // 锁在**任何**文件系统写入之前拿到 ⇒ 拿不到就一个字节都不写。
@@ -396,7 +413,8 @@ pub fn save_archive_file(
 /// 与 [`save_archive_file`] 同一条原子写，但**工程只借用**（T-FIX-457）。
 ///
 /// 调用方手里只有共享句柄（`Rc<RefCell<YebanProjectV1>>`）时用它：序列化只读
-/// 借用里的工程，⛔ 不再为"凑一个 `ProjectArchive`"整工程深拷贝一次。
+/// 借用里的工程，⛔ 不再为"凑一个 `ProjectArchive`"整工程深拷贝一次
+/// （仅当 `writer_version` 需更新为本次构建标识时，盖章路径才复制一次工程）。
 /// 写出的容器字节与 [`save_archive_file`] 逐字节相同（同一条
 /// `write_project_container_with_proposals_borrowed` 调用，同一把
 /// `.yeban.lock`，同一条 `write_file_atomically`）。
@@ -502,7 +520,8 @@ fn borrowed_assets_deduped(assets: &[(AssetHash, Vec<u8>)]) -> Vec<(&AssetHash, 
 ///
 /// 资产池**直接借用**输入切片（T-FIX-460）：[`borrowed_assets_deduped`] 只搬运引用，
 /// ⛔ 不复制资产字节；重复哈希按 `BTreeMap` 的语义去重（升序、最后一次出现的值胜出），
-/// 因此同一输入的写出字节与旧实现（重建 `BTreeMap`）逐字节相同。工程本身只借用，⛔ 不克隆。
+/// 因此同一输入的写出字节与旧实现（重建 `BTreeMap`）逐字节相同。工程通常只借用；
+/// 仅当 `writer_version` 需更新为本次构建标识时复制一次（见 [`stamped_for_write`]）。
 fn save_archive_parts_file_with(
     project: &YebanProjectV1,
     history_dag: &[u8],
@@ -521,7 +540,7 @@ fn save_archive_parts_file_with(
     // `history_dag` 一样只搬运字节、不解读 —— 打开时读到的段若在这里被
     // 丢掉，界面保存一次就会把 MCP 的未合并提案悄悄抹除。
     let bytes = yeban_model::container::write_project_container_with_proposals_borrowed(
-        project,
+        stamped_for_write(project).as_ref(),
         history_dag,
         &borrowed_assets,
         &borrowed_presets,
@@ -781,10 +800,35 @@ mod tests {
         project
     }
 
+    /// 让夹具的 `writer_version` 与保存入口盖章后的值一致，便于逐字段对账。
+    fn stamp_test_project(mut project: YebanProjectV1) -> YebanProjectV1 {
+        project.writer_version = DEFAULT_WRITER_VERSION.to_owned();
+        project
+    }
+
+    /// 保存入口必须把**本次构建**的标识盖进文件，即使输入是稳定样本（`0.0.1`）。
+    #[test]
+    fn save_stamps_the_current_build_identity_on_stable_samples() {
+        let project = demo_project_without_audio_clips();
+        assert_ne!(
+            project.writer_version, DEFAULT_WRITER_VERSION,
+            "前提：稳定样本本身只带包版本，否则本判据空转"
+        );
+
+        let dir = scratch_dir("writer-stamp");
+        let path = dir.join("stamped.yeban");
+        save_project_file(&project, &path).expect("保存稳定样本");
+        let read_back = open_project_file(&path).expect("读回");
+        assert_eq!(
+            read_back.writer_version, DEFAULT_WRITER_VERSION,
+            "保存动作必须写当前构建标识，不能把样本的 0.0.1 原样带出去"
+        );
+    }
+
     /// 判据 1：写出的文件**真的能被容器读回来**，且内容就是那个工程。
     #[test]
     fn a_saved_project_reads_back_as_the_same_project() {
-        let project = demo_project_without_audio_clips();
+        let project = stamp_test_project(demo_project_without_audio_clips());
         let dir = scratch_dir("roundtrip");
         let path = dir.join("demo.yeban");
 
@@ -884,7 +928,7 @@ mod tests {
 
         // 判据 6 的工程同样剥掉 Audio 片段：本判据要证明的是 history/资产池保真，
         // 资产池里只有判据自己放进去的那一项（与 clip 引用无关）。
-        let project = demo_project_without_audio_clips();
+        let project = stamp_test_project(demo_project_without_audio_clips());
         let asset = b"yeban-save-archive-asset".to_vec();
         let hash = AssetHash::of_bytes(&asset);
         let mut assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
@@ -1050,7 +1094,10 @@ mod tests {
         use yeban_model::container::write_project_container;
         use yeban_model::ids::AssetHash;
 
-        let project = demo_project();
+        let mut project = demo_project();
+        // 保存入口统一盖当前构建标识；对照侧必须用同一份工程字节，否则比的不是
+        // 资产形态而是 `writer_version`。
+        project.writer_version = DEFAULT_WRITER_VERSION.to_owned();
         let history_dag = b"commit-graph-bytes";
         let first = b"first-asset-bytes".to_vec();
         let second = b"second-asset-bytes".to_vec();
@@ -1309,7 +1356,7 @@ mod tests {
         let dir = scratch_dir("complete");
         let path = dir.join("kept.yeban");
         let archive = ProjectArchive {
-            project: demo_project(),
+            project: stamp_test_project(demo_project()),
             history_dag: b"tfix-329-history".to_vec(),
             proposals: Some(b"unmerged-proposals".to_vec()),
             assets: demo_project_assets(),
