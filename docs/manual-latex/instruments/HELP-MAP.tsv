@@ -1,4 +1,51 @@
 chapter	section	anchor
+01	三条信号路径	instrument-signal-flow
+01	轨道与乐器	track-instrument-routing
+01	六个工厂合成器预设	factory-synth-presets
+01	预设的保存与加载	preset-save-load
+02	信号链	synth-signal-chain
+02	九个可投影参数	synth-parameters
+02	六个工厂预设的参数	synth-factory-presets
+03	六个预设的共同底座	voice-common-base
+03	六个预设的参数总表	voice-parameter-tables
+03	Hollow Lead	voice-hollow-lead
+03	Warm Organ	voice-warm-organ
+03	Choir Pad	voice-choir-pad
+03	FM Bell	voice-fm-bell
+03	Glass Pluck	voice-glass-pluck
+03	Sub Bass	voice-sub-bass
+03	预设的选择与保存边界	voice-preset-boundary
+04	SFZ 是什么，不是什么	sfz-what-it-is
+04	三个入口，别走错	sfz-entry-points
+04	音区、根音与力度层	sfz-zones-velocity
+04	支持的文件与失败回退	sfz-file-fallback
+04	声库管理	sfz-library-management
+04	常见问题排查	sfz-troubleshooting
+05	模态合成的基本思路	modal-basics
+05	四种模型	modal-four-models
+05	共用的参数	modal-shared-params
+05	激励与声部	modal-excitation-voices
+05	夜半现状：只有 DSP 核心	modal-current-status
+05	什么时候会用到它	modal-use-cases
+06	两条音色路线	drum-families
+06	鼓音色是怎么合成的	drum-voice-synthesis
+06	步进音序	drum-step-sequencing
+06	鼓组预置与生成结果	drum-presets-generation
+06	界面怎么用	drum-dialog
+06	夜半没有的东西	drum-current-limits
+07	支持范围	plugin-formats
+07	入口与扫描	plugin-scan
+07	装载契约	plugin-load-contract
+07	执行：实时不弹，导出才弹	plugin-execution
+07	界面怎么用	plugin-workflow
+07	ARA 与插件乐器不是一回事	plugin-ara-boundary
+07	边界与风险	plugin-limits
+08	练习前的九个参数	exercise-common-base
+08	铺底练习	exercise-pad
+08	主音练习	exercise-lead
+08	贝斯练习	exercise-bass
+08	三轨合听与检查	exercise-three-tracks
+08	排查顺序	exercise-troubleshooting
 09	听传奇乐器的四个维度	iconic-listening
 09	TR-808	iconic-drum-808
 09	TR-909	iconic-drum-909
