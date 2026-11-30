@@ -1483,6 +1483,11 @@ pub enum Plan {
         save: Option<Box<Self>>,
         /// 被关闭的工程路径。
         path: PathBuf,
+        /// 关闭时有未保存编辑、但 `save_first=false` ⇒ 这些编辑会被丢弃。
+        ///
+        /// 在 `plan_close` 时以 [`Domain::is_dirty`] 快照（plan 与 apply 之间 domain 不变），
+        /// dryRun 与实际关闭都据此响亮报告，绝不静默丢弃用户工作。
+        discarded_dirty: bool,
     },
     /// `yeban_query_project`（只读；`apply` 是空操作）
     Query {
@@ -2384,6 +2389,7 @@ impl Plan {
                 save_first,
                 save,
                 path,
+                discarded_dirty,
             } => {
                 preview.insert("path".to_owned(), Value::from(path.display().to_string()));
                 preview.insert("saveFirst".to_owned(), Value::from(*save_first));
@@ -2392,6 +2398,21 @@ impl Plan {
                     "willReleaseLock".to_owned(),
                     Value::from(domain.active_path().is_some() && !domain.is_read_only()),
                 );
+                // dryRun 必须报告工程脏状态与将丢失的编辑（默认不能静默）。
+                preview.insert("isDirty".to_owned(), Value::from(domain.is_dirty()));
+                preview.insert(
+                    "willDiscardUnsavedEdits".to_owned(),
+                    Value::from(*discarded_dirty),
+                );
+                if *discarded_dirty {
+                    preview.insert(
+                        "warning".to_owned(),
+                        Value::from(
+                            "saveFirst:false 将丢弃未保存编辑（工程文档与/或未合并提案）；\
+                             如需保留请先以 saveFirst:true 关闭，或先调用 yeban_save_project。",
+                        ),
+                    );
+                }
             }
             // 诊断导出没有工程差异可预览；顶部的 `plan` 键已足够。
             Self::Diagnostics { .. } => {}
@@ -4178,10 +4199,14 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         None
     };
+    // saveFirst:false 且工程有未保存编辑 ⇒ 关闭会丢弃这些编辑。先在这里快照脏状态，
+    // dryRun 与实际关闭都据此响亮报告（默认不能静默：丢弃用户编辑不得无声发生）。
+    let discarded_dirty = !save_first && domain.is_dirty();
     Ok(Plan::Close {
         save_first,
         save,
         path: active.path.clone(),
+        discarded_dirty,
     })
 }
 
@@ -8704,7 +8729,8 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             save_first,
             save,
             path,
-        } => apply_close(domain, save_first, save, path),
+            discarded_dirty,
+        } => apply_close(domain, save_first, save, path, discarded_dirty),
         Plan::Query { data } => Ok(ToolResponse::success(data)),
         Plan::Propose {
             draft,
@@ -9595,6 +9621,7 @@ fn apply_close(
     save_first: bool,
     save: Option<Box<Plan>>,
     path: PathBuf,
+    discarded_dirty: bool,
 ) -> Result<ToolResponse, Fault> {
     let mut saved = false;
     if let Some(Plan::Save {
@@ -9662,6 +9689,15 @@ fn apply_close(
             // 关闭本身已成功；清理失败不掩盖 close，但必须在回执里响亮可见。
             data["tempCopyCleanupError"] = Value::from(error);
         }
+    }
+    // 默认不能静默：saveFirst:false 关闭脏工程丢弃了用户编辑，必须在回执里响亮警告。
+    // 只读工程没有可丢失的本地编辑（discarded_dirty 在 plan 时已排除只读路径）。
+    if discarded_dirty {
+        data["discardedUnsavedEdits"] = Value::from(true);
+        data["warning"] = Value::from(
+            "已关闭未保存的脏工程：saveFirst:false 丢弃了未保存编辑（工程文档与/或未合并提案）；\
+             这些改动无法从本次会话恢复。如需保留请改用 saveFirst:true 或先调用 yeban_save_project。",
+        );
     }
     Ok(ToolResponse::success(data))
 }
@@ -14501,6 +14537,104 @@ mod tests {
         )
         .expect("带内");
         assert_eq!(close_again["error"]["code"], "NO_ACTIVE_PROJECT");
+    }
+
+    // ---- T-FIX-2003010：saveFirst:false 丢弃未保存编辑必须响亮 ----
+
+    /// 用 set_macro 改活跃工程内存态，制造未保存改动。
+    fn make_dirty(domain: &mut Domain) {
+        assert!(!domain.is_dirty(), "刚打开的工程必须是干净的");
+        let track = fixture_track(domain);
+        execute(
+            domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.75,
+                }),
+            ),
+        )
+        .expect("set_macro 成功");
+        assert!(domain.is_dirty(), "set_macro 后必须有未保存改动");
+    }
+
+    #[test]
+    fn t3010_dry_run_reports_dirty_state_and_edits_that_would_be_discarded() {
+        let mut domain = domain();
+        make_dirty(&mut domain);
+        let preview = preview(
+            &domain,
+            &call(
+                "yeban_close_project",
+                serde_json::json!({"saveFirst": false}),
+            ),
+        )
+        .expect("dryRun 预览");
+        assert_eq!(
+            preview["isDirty"], true,
+            "dryRun 必须报告工程脏状态: {preview}"
+        );
+        assert_eq!(
+            preview["willDiscardUnsavedEdits"], true,
+            "dryRun 必须报告将丢失的未保存编辑: {preview}"
+        );
+        assert!(
+            preview["warning"]
+                .as_str()
+                .is_some_and(|w| w.contains("丢弃未保存编辑")),
+            "dryRun 必须带响亮警告: {preview}"
+        );
+    }
+
+    #[test]
+    fn t3010_close_dirty_without_saving_warns_loudly() {
+        let mut domain = domain();
+        make_dirty(&mut domain);
+        let closed = execute(
+            &mut domain,
+            &call(
+                "yeban_close_project",
+                serde_json::json!({"saveFirst": false}),
+            ),
+        )
+        .expect("关闭");
+        assert_eq!(closed["data"]["closed"], true);
+        assert_eq!(closed["data"]["saved"], false);
+        assert_eq!(
+            closed["data"]["discardedUnsavedEdits"], true,
+            "关闭脏工程且 saveFirst:false 必须标记丢弃: {closed}"
+        );
+        assert!(
+            closed["data"]["warning"]
+                .as_str()
+                .is_some_and(|w| w.contains("丢弃了未保存编辑")),
+            "关闭脏工程必须返回响亮警告: {closed}"
+        );
+    }
+
+    #[test]
+    fn t3010_close_clean_project_has_no_discard_warning() {
+        let mut domain = domain();
+        assert!(!domain.is_dirty());
+        let closed = execute(
+            &mut domain,
+            &call(
+                "yeban_close_project",
+                serde_json::json!({"saveFirst": false}),
+            ),
+        )
+        .expect("关闭");
+        assert_eq!(closed["data"]["saved"], false);
+        assert!(
+            closed["data"].get("discardedUnsavedEdits").is_none(),
+            "干净工程不应报丢弃: {closed}"
+        );
+        assert!(
+            closed["data"].get("warning").is_none(),
+            "干净工程不应警告: {closed}"
+        );
     }
 
     #[test]

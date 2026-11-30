@@ -990,7 +990,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-003",
         name: "yeban_close_project",
-        summary: "保存并释放当前工程与 `.yeban.lock`",
+        summary: "释放当前工程与 `.yeban.lock`；saveFirst:true（缺省）时先保存，\
+                  saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）",
         scope: Scope::AppSave,
         side_effect: SideEffect::ProjectState,
         params: &[param("saveFirst", "boolean", false, "关闭前先保存")],
