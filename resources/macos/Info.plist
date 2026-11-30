@@ -53,5 +53,48 @@
     -->
     <key>NSMicrophoneUsageDescription</key>
     <string>夜半需要访问麦克风以录制音频输入。</string>
+    <!--
+      .yeban 工程文件关联（ISS-MX22LYGZ-7CF5EE）：Finder 双击工程文件时
+      LaunchServices 据此把夜半登记为打开者，并以裸路径启动 CLI。
+    -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Yeban Project</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>yeban</string>
+            </array>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>dev.yeban.project</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>dev.yeban.project</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Yeban Project</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>yeban</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>
