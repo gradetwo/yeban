@@ -1,0 +1,191 @@
+\clearpage
+\chapter{Leitura e escrita de notação}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
+Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{Não há atalho para ler notação: aprenda as alturas e as durações de um compasso por dia, e a página aos poucos vira movimento em suas mãos. Primeiro a precisão, depois a velocidade; traduza a página para o Piano Roll antes de tentar ler à primeira vista.}
+
+\label{sec:reading-notation}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Ler a clave, a fórmula de compasso e a armadura de clave de uma pauta e dizer a altura de uma nota numa dada linha ou espaço.
+  \item Converter notas, pausas, pontos e ligaduras comuns em batidas e durações, em vez de adivinhar pela forma.
+  \item Reconhecer dinâmicas, andamento e marcas de expressão comuns e saber aproximadamente o que pedem a quem toca.
+  \item Traduzir uma partitura simples em nomes de notas, números MIDI e fileiras do Piano Roll, e então inseri-la no Yeban à mão.
+\end{itemize}
+
+\section{A pauta: linhas e espaços não são decoração}
+
+Uma pauta tem cinco linhas horizontais paralelas. Os intervalos entre elas se chamam espaços. De baixo para cima, as cinco linhas e os quatro espaços representam cada um um grau diatônico; linhas ou espaços vizinhos diferem por um passo natural, não por dois semitons fixos. A clave fixa a partir de qual altura esse conjunto de posições começa, de modo que a mesma linha significa uma nota completamente diferente nas claves de sol e de fá.
+
+A clave de sol é a mais comum. Suas cinco linhas, de baixo para cima, são E4, G4, B4, D5 e F5; seus quatro espaços são F4, A4, C5 e E5. Um recurso mnemônico simples é ``E G B D F'' de baixo para cima, com os espaços ``F A C E''. O dó central (C4) não fica dentro das cinco linhas; ele fica numa pequena linha suplementar abaixo da pauta em clave de sol. D4 fica no espaço acima do dó central, e E4 volta para a primeira linha.
+
+As cinco linhas da clave de fá, de baixo para cima, são G2, B2, D3, F3 e A3; seus quatro espaços são A2, C3, E3 e G3. O dó central fica na primeira linha suplementar acima da pauta em clave de fá. Uma grande pauta coloca as pautas de sol e de fá uma acima da outra, com o dó central entre elas; ao ler uma grande pauta, veja primeiro a qual pauta a nota pertence e depois use essa clave.
+
+\begin{center}
+\begin{minipage}{0.96\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
+  \draw[gray] (0,-1) -- (10,-1);
+  \node[left,font=\tiny] at (0,4) {fifth line};
+  \node[left,font=\tiny] at (0,0) {first line};
+  \node[left,font=\tiny] at (0,-1) {ledger};
+  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
+    \fill (\x,\y) ellipse (0.10 and 0.07);
+    \node[above=1pt,font=\tiny] at (\x,\y) {\n};
+  }
+\end{tikzpicture}
+
+Figura 9-1. Linhas e espaços da clave de sol, com o dó central em sua linha suplementar. Linhas/espaços adjacentes são um passo diatônico; E--F e B--C têm apenas um semitom de distância, enquanto os outros passos adjacentes têm dois semitons.
+\end{minipage}
+\end{center}
+
+Não leia contando cada linha a partir da primeira nota. Encontre primeiro os pontos de referência: o dó central, o E4 da primeira linha e o B4 da terceira linha na clave de sol; o dó central, o G2 da primeira linha e o D3 da terceira linha na clave de fá. Uma vez fixados os pontos de referência, as outras notas estão em linhas e espaços próximos, o que é bem mais rápido.
+
+\section{Notas, pausas e durações}
+
+A forma de uma nota mostra a duração, não a altura. Uma semibreve é um oval oco; uma mínima acrescenta uma haste; uma semínima é preenchida e tem haste; uma colcheia acrescenta um colchete; uma semicolcheia acrescenta dois colchetes. Mais colchetes significam um valor mais curto; cada colchete extra divide a duração pela metade.
+
+Em 4/4, uma semibreve dura quatro batidas, uma mínima duas, uma semínima uma, uma colcheia meia batida e uma semicolcheia um quarto de batida. Um ponto alonga a nota em metade do seu valor: uma mínima pontuada dura três batidas, uma semínima pontuada dura uma batida e meia. Uma ligadura une notas adjacentes da mesma altura num som mais longo, sem novo ataque; ligaduras que atravessam barras de compasso são as mais comuns.
+
+Uma pausa significa ``nenhum som aqui'', com durações correspondentes aos nomes das notas: pausa de semibreve, pausa de mínima, pausa de semínima, pausa de colcheia, pausa de semicolcheia. Uma pausa não é uma nota que falta; ela faz parte do ritmo. Música sem pausas soa sempre pressionada e sem espaço para respirar.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+    \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
+    \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+  }
+  \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
+  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+\end{tikzpicture}
+
+Figura 9-2. Comprimentos proporcionais de quatro valores comuns em 4/4. O comprimento segue a contagem de batidas, não o tamanho visual da cabeça da nota.
+\end{minipage}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.18\linewidth}p{0.16\linewidth}p{0.32\linewidth}}
+\toprule
+Nota & Batidas em 4/4 & Pausa & Observação \\
+\midrule
+Semibreve & 4 & Pausa de semibreve & A unidade básica de um compasso \\
+Mínima & 2 & Pausa de mínima & Duas mínimas preenchem um compasso \\
+Semínima & 1 & Pausa de semínima & A unidade de batida mais comum \\
+Colcheia & 0.5 & Pausa de colcheia & Duas colcheias equivalem a uma semínima \\
+Semicolcheia & 0.25 & Pausa de semicolcheia & Quatro semicolcheias equivalem a uma semínima \\
+Semínima pontuada & 1.5 & --- & Acrescenta metade; em geral vem junto com uma colcheia \\
+\bottomrule
+\end{tabular}
+
+Tabela 9-1. Notas e pausas comuns e seus valores em 4/4. Pontos e ligaduras mudam o comprimento sonoro; conte-os separadamente ao ler.
+\end{center}
+
+A fórmula de compasso fica no início da pauta: o número de cima é a quantidade de batidas por compasso, o número de baixo é a unidade de batida. 4/4 significa quatro batidas por compasso com a semínima como uma batida; 6/8 significa seis batidas por compasso com a colcheia como uma batida. A fórmula de compasso não é o andamento; o andamento vem do BPM ou de uma marcação de andamento. 120 BPM em 4/4 significa 120 semínimas por minuto; 120 BPM em 6/8 significa 120 colcheias por minuto.
+
+\section{Armaduras de clave, dinâmica e expressão}
+
+Uma armadura de clave fica ao lado da fórmula de compasso e usa sustenidos ou bemóis para dizer quais notas são elevadas ou abaixadas. Um sustenido é em geral F\sharpsym, correspondendo a sol maior ou mi menor; um bemol é em geral B\flatsym, correspondendo a fá maior ou ré menor. A armadura de clave só altera os graus marcados da escala; ela não eleva todas as notas da escala. A relação entre armaduras, escalas e modos é tratada no Capítulo 4.
+
+As marcas de dinâmica ficam abaixo das notas ou entre as pautas. $p$ (piano) é suave, $mp$ (mezzo-piano) meio suave, $mf$ (mezzo-forte) meio forte, $f$ (forte) é forte; uma forma $<$ é um crescendo e uma forma $>$ é um diminuendo, ambas mudando continuamente ao longo de uma passagem. A dinâmica é um nível relativo dentro da mesma peça, não um ajuste absoluto de volume; o mesmo $mf$ pode soar bem diferente numa passagem calma e numa passagem intensa.
+
+As marcas de expressão e articulação decidem como uma nota é tocada. Uma ligadura de frase significa uma passagem ligada; staccato significa curta e destacada; um acento significa que a nota deve se destacar; uma fermata significa segurar a nota ou a pausa. Elas não têm valores universais em milissegundos; quem toca as interpreta conforme o estilo. Ao ler, reconheça primeiro o sinal e depois traduza sua intenção em duração, velocidade e timbre.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.22\linewidth}p{0.46\linewidth}}
+\toprule
+Marca & Nome & Primeira coisa a fazer ao ler \\
+\midrule
+$p$ / $mf$ / $f$ & suave / meio forte / forte & Defina o nível de dinâmica da passagem; não salte de nota em nota \\
+$<$ / $>$ & crescendo / diminuendo & Mude continuamente ao longo da passagem, não só na última nota \\
+Ponto sobre a cabeça da nota & staccato & Encurte a nota e deixe um espaço \\
+Traço curto sobre a nota & tenuto & Segure a nota por inteiro, talvez um pouco mais \\
+Marca inclinada sobre a nota & acento & Reforce o ataque e o peso dessa nota \\
+Curva sobre várias notas & ligadura de frase & Toque legato; não reataque entre as notas \\
+Semicírculo sobre a nota & fermata & Segure a nota ou a pausa; a duração é decidida por quem toca ou rege \\
+\bottomrule
+\end{tabular}
+
+Tabela 9-2. Marcas comuns de dinâmica e expressão. Reconheça primeiro o símbolo e depois decida duração, velocidade e timbre; não decore só o nome.
+\end{center}
+
+\section{Por que existem o jianpu e a TAB}
+
+O jianpu usa 1--7 para os sete graus naturais da escala e 0 para uma pausa; um ponto acima ou abaixo do número eleva ou abaixa a oitava, e uma linha sob o número divide a duração pela metade. Ele é bom para o ensino de canto, música folclórica e partituras rápidas: os números correspondem diretamente ao solfejo, e a transposição é fácil de ver. Sua fraqueza é a falta de posições fixas de altura e de informação de vozes da pauta; inversões, harmonias densas e várias vozes são mais difíceis de ler do que na pauta.
+
+A TAB (tablatura de guitarra) usa cordas e trastes: seis linhas para seis cordas, com um número em cada linha indicando o traste. Ela é boa para violonistas e baixistas porque diz onde colocar o dedo, mas não dá diretamente nomes de notas, registro ou função harmônica, e instrumentos com afinações diferentes não podem compartilhar uma mesma TAB. A TAB não é uma pauta mais simples; é uma coordenada diferente de execução.
+
+Nenhuma das três substitui as outras: a pauta é melhor para altura fixa e várias vozes, o jianpu para solfejo e ensino, a TAB para o dedilhado específico de um instrumento. Ao escrever, você pode esboçar uma melodia em jianpu, conferir a harmonia na pauta e dar uma TAB ao violonista; no Yeban, todas elas acabam virando fileiras de altura e durações.
+
+\section{Traduzindo uma partitura para o Piano Roll}
+
+O Yeban atualmente não tem visualização de pauta embutida nem entrada utilizável de importação de MusicXML; a leitura ainda acontece no papel ou numa partitura externa, e depois você copia altura, duração e velocidade para o Piano Roll à mão. A ordem da tradução é:
+
+\begin{enumerate}
+  \item Leia primeiro a clave para fixar o que cada linha significa; depois a armadura de clave, para lembrar quais notas são elevadas ou abaixadas; depois a fórmula de compasso, para saber as batidas por compasso.
+  \item Transforme as posições das notas em nomes de notas e depois em números MIDI: C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71, C5 = 72.
+  \item Lembre-se de que linhas/espaços adjacentes da pauta são passos diatônicos, não semitons fixos. E--F e B--C têm um semitom, então ficam a uma fileira de distância no Piano Roll; C--D, D--E, F--G, G--A e A--B têm dois semitons, então ficam a duas fileiras de distância. Consulte o número MIDI pelo nome da nota; não multiplique a contagem de linhas por dois.
+  \item Converta as durações em batidas e depois em células da grade. Em 4/4 e 120 BPM, uma semínima é uma batida; se a grade do Piano Roll for baseada em semicolcheias, uma semínima ocupa quatro células. Pontos, ligaduras e sustenidos que atravessam o compasso precisam de comprimento extra; não julgue só pela forma da nota.
+  \item Converta a dinâmica em velocidade; escreva crescendo/diminuendo como uma mudança gradual ao longo de uma passagem; encurte as notas em staccato e deixe espaços; faça as notas ligadas se sobreporem ou ao menos se conectarem. O Piano Roll não lê marcas de notação, então tudo isso é manual.
+\end{enumerate}
+
+\screenshot{piano-roll-staff-mapping}{Nomes de notas da pauta mapeados para fileiras do Piano Roll}{Nomes de notas da pauta mapeados para fileiras do Piano Roll}
+
+\textbf{Nota de escopo:} o Yeban não tem exibição de pauta, jianpu ou TAB, nem reconhecimento automático de partituras, nem entrada de importação de MusicXML; o Piano Roll mostra apenas fileiras de altura, durações e velocidade, não claves, armaduras de clave, dinâmicas ou ligaduras. Você precisa fazer a tradução sozinho; o aplicativo não vai decidir se uma nota deve ser elevada pela armadura de clave, e não vai transformar staccato em notas curtas automaticamente.
+
+\section{Notação e Piano Roll em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Beethoven, ``Ode à Alegria''}: Usa cinco graus adjacentes da escala, o que a torna ideal para comparar lado a lado a notação numerada, os passos da pauta de cinco linhas e a altura do Piano Roll do Yeban.
+  \item \textbf{``Twinkle, Twinkle, Little Star''}: A tônica repetida da abertura e a quinta ascendente aparecem visualmente como um salto claro na pauta e um salto de 7 semitons no Piano Roll.
+  \item \textbf{Teresa Teng, ``The Moon Represents My Heart'' (月亮代表我的心)}: Ritmos pontuados e notas ligadas na pauta correspondem diretamente a barras de nota estendidas no Piano Roll do Yeban.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Na clave de sol, quais alturas estão na primeira linha, na terceira linha e no dó central? Dê os números MIDI.
+  \par\noindent Resposta: primeira linha E4 (64), terceira linha B4 (71), dó central C4 (60, na linha suplementar abaixo da pauta).
+  \item Em 4/4, quantas batidas têm uma mínima pontuada e uma semínima pontuada? Quantas semínimas pontuadas cabem num compasso?
+  \par\noindent Resposta: mínima pontuada, 3 batidas; semínima pontuada, 1,5 batida; duas semínimas pontuadas ocupam 3 batidas e uma semínima ocupa a batida restante, então três semínimas pontuadas (4,5 batidas) não cabem.
+  \item Uma armadura de clave com um sustenido corresponde em geral a quais duas tonalidades, e qual nota é elevada?
+  \par\noindent Resposta: sol maior ou mi menor; F é elevado a F\sharpsym.
+  \item Traduza C4--D4--E4--F4--G4 para números MIDI e diga quantas fileiras separam cada par no Piano Roll.
+  \par\noindent Resposta: 60, 62, 64, 65, 67; C--D duas fileiras, D--E duas fileiras, E--F uma fileira, F--G duas fileiras (contando fileiras de semitom).
+  \item No Yeban, copie um exemplo de quatro notas C4, E4, G4, C5 como semínimas e deixe a última nota mais suave. Descreva a ordem das operações.
+  \par\noindent Resposta: crie um projeto 4/4 e abra o Piano Roll; encontre as fileiras por C4=60, E4=64, G4=67, C5=72; escreva cada nota com uma batida; selecione a última nota e abaixe sua velocidade; reproduza para conferir altura e batidas.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+Pauta e claves & \texttt{music-theory-staff} & Figura 9-1 \\
+Notas e pausas & \texttt{music-theory-staff-note-values} & Tabela 9-1 \\
+Armadura de clave, dinâmica e expressão & \texttt{music-theory-dynamics} & Tabela 9-2 \\
+Jianpu e TAB & \texttt{music-theory-jianpu-tab} & conceito \\
+Da partitura ao Piano Roll & \texttt{music-theory-piano-roll-notation} & operação \\
+Exercícios & \texttt{music-theory-ch9-practice} & respostas no fim do capítulo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Basic notation.”} \url{https://openmusictheory.github.io/basicNotation.html} — uma revisão sistemática de pauta, claves, notas e pausas.
+  \item \textbf{YouTube, “How to Read Sheet Music from Scratch.”} \url{https://www.youtube.com/watch?v=6aj-mI_J3ww} — começa pela pauta e pela clave e demonstra a leitura de uma melodia simples.
+\end{itemize}
