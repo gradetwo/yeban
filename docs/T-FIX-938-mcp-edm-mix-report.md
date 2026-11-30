@@ -82,6 +82,8 @@
 | `work/edm16.yeban` | MCP 创建并保存的工程 |
 | `work/edm16.master.wav` | MCP 导出的 WAV |
 
+⚠ 交付口径更正（ISS-MX2EZ43J-A91AE5）：上表 `work/edm16.yeban` 与 `work/trace.jsonl` 是本地工作路径，未随 hub submission `sub-wb-dev-003-9e8fc1d9153ade81` 入库（其 refs 仅 0001 patch、RECEIPT.md、报告 md 与 `edm16.master.wav`）。此处仅作证据路径记录，不代表已交付原件。
+
 ## 9. 交付判断
 
-无代码修复补丁。3 个新缺口分别涉及混音设备落点规则、工具参数命名与构建工具链约束，均超出本单“顺手小修”的安全边界；已逐条立 issue，并以本报告 + 工程 + WAV + trace 作为完整实测证据交付。
+无代码修复补丁。3 个新缺口分别涉及混音设备落点规则、工具参数命名与构建工具链约束，均超出本单“顺手小修”的安全边界；已逐条立 issue，并以本报告 + WAV + 证据路径（§8 的本地 `work/` 路径）作为交付内容；工程与 trace 原件未入库，不计入交付物。
