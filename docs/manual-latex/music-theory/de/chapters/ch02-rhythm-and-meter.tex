@@ -1,0 +1,211 @@
+\chapter{Rhythmus und Metrum}
+
+\classquote{使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。\\
+Let its turns and straight lines, its richness and spareness, its high and low, its rhythm be enough to move the goodness in people’s hearts—and no more.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Kurve und Gerade, Fülle und Kargheit, Höhe und Tiefe: all das beschreibt die Gestalt einer Linie. Der Rhythmus wird daneben genannt, nicht als Schmuck, sondern als Gerüst der Zeit.}
+
+\label{sec:rhythm-and-meter}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Den Puls in einem Stück zählen und sagen, ob es 4/4, 3/4 oder 6/8 ist.
+  \item Notenwerte, Punkte, Haltebögen und Pausen lesen und „wie lange“ in Schläge und Sekunden umrechnen.
+  \item Einfache Synkopen und Backbeat hören und schreiben, statt jede Note auf die Eins zu setzen.
+  \item In Yeban Tempo, Taktart, Lineal, Quantisierung und Metronom auf ein stimmiges Raster stellen, bevor Sie Rhythmus schreiben.
+\end{itemize}
+
+\section{Puls, Schlag und Tempo}
+
+Musik hat zuerst einen Puls; wird dieser Puls in gleiche Abstände geordnet, entstehen Schläge. Werden Schläge gruppiert, entstehen Takte. Die Taktart sagt, wie viele Schläge ein Takt hat; das Tempo sagt, wie schnell ein Schlag läuft.
+
+Das Tempo wird in BPM (beats per minute) gemessen. Ist ein Schlag der Notenwert, den der Nenner der Taktart nennt, dann gilt:
+
+\begin{equation}
+  T_{\text{beat}} = \frac{60}{\mathrm{BPM}}\ \text{seconds},
+  \qquad
+  T_{\text{bar}} = N_{\text{beats}} \times T_{\text{beat}}.
+  \label{eq:beat-duration}
+\end{equation}
+
+Bei 120 BPM dauert ein Schlag 0,5 s; ein 4/4-Takt dauert 2 s, ein 3/4-Takt 1,5 s. Das Tempo ändert die Geschwindigkeit, nicht die Tonhöhe oder das Timbre: dieselbe Melodie doppelt so schnell wirkt drängend, ihre Notennamen bleiben aber gleich.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \node[anchor=west] at (-0.1,3.6) {\textbf{4/4} (vier Schläge pro Takt: stark--schwach--mittel--schwach)};
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,2) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,2) rectangle (1,2.65);
+  \fill[blue!16] (2,2) rectangle (3,2.65);
+  \fill[blue!28] (4,2) rectangle (5,2.65);
+  \fill[blue!16] (6,2) rectangle (7,2.65);
+  \node at (0.5,2.33) {stark};
+  \node at (2.5,2.33) {mittel};
+  \draw[thick] (4,1.9) -- (4,2.75) node[above] {\tiny Taktstrich};
+  \node[anchor=west] at (8.1,2.33) {zwei Takte};
+
+  \node[anchor=west] at (-0.1,1.2) {\textbf{3/4} (drei Schläge pro Takt: stark--schwach--schwach)};
+  \foreach \i in {0,...,5} {\draw[black!25] (\i,0) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,0) rectangle (1,0.65);
+  \fill[blue!16] (2,0) rectangle (3,0.65);
+  \fill[blue!28] (3,0) rectangle (4,0.65);
+  \node at (0.5,0.33) {stark};
+  \draw[thick] (3,-0.1) -- (3,0.75); \node[font=\tiny] at (3,-0.30) {Taktstrich};
+  \node[anchor=west] at (6.1,0.33) {zwei Takte};
+\end{tikzpicture}
+
+\small Abbildung 2-1. Schlaggruppen in 4/4 und 3/4. Die Schattierung markiert nur starke/schwache Positionen; sie bedeutet nicht, dass Sie in diesen Lautstärken spielen müssen.
+\end{center}
+
+\section{Taktart: Schläge pro Takt und Schlageinheit}
+
+Eine Taktart sieht aus wie ein Bruch, ist aber keine Rechnung:
+
+\begin{itemize}
+  \item \textbf{Zähler}: Anzahl der Schläge pro Takt.
+  \item \textbf{Nenner}: welcher Notenwert als ein Schlag zählt: 4 = Viertelnote, 8 = Achtelnote, 2 = Halbe Note.
+\end{itemize}
+
+4/4 bedeutet vier Schläge pro Takt mit der Viertelnote als Schlag; 3/4 bedeutet drei; 2/4 bedeutet zwei. 6/8 ist ein zusammengesetztes Metrum: sechs Achtelnoten pro Takt, in 3+3 gruppiert, mit Akzenten auf der ersten und vierten Achtel. Es wirkt wie „zwei Schläge, jeder mit drei Unterteilungen“.
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+\toprule
+Metrum & Schläge pro Takt & Schlageinheit & Typische Akzente \\
+\midrule
+4/4 & 4 & Viertelnote & 1 stark, 3 mittel, 2/4 schwach \\
+3/4 & 3 & Viertelnote & 1 stark, 2/3 schwach (Walzergefühl) \\
+2/4 & 2 & Viertelnote & 1 stark, 2 schwach (Marschgefühl) \\
+6/8 & 6 Achtelnoten & Achtelnote & 1 stark, 4 mittel, in 3+3 gruppiert \\
+\bottomrule
+\end{tabular}
+
+Tabelle 2-1. Vier Anfänger-Metren. Die „Schläge“ von 6/8 werden beim Hören oft als zwei Dreiergruppen gezählt.
+\end{center}
+
+4/4 und 2/2 (alla breve) sind verwandt, aber 2/2 hat zwei Schläge pro Takt mit der Halben Note als Schlag; es wirkt schneller und weiter. Notieren Sie das eine nicht als das andere.
+
+\section{Notenwerte: von der Ganzen bis zur Sechzehntel}
+
+Notenwerte halbieren sich Schritt für Schritt von der Ganzen Note:
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \y/\name/\beats/\sec/\w in {0/ganze Note/4/2.0/4, 1/halbe Note/2/1.0/2, 2/Viertelnote/1/0.5/1, 3/Achtelnote/0.5/0.25/0.5, 4/Sechzehntelnote/0.25/0.125/0.25} {
+    \draw[fill=blue!18,draw=blue!55!black] (0,\y*0.75) rectangle ++(\w,0.38);
+    \node[anchor=west] at (4.3,\y*0.75+0.19) {\name: \beats\ Schlag/Schläge, ca. \sec\ s bei 120 BPM};
+  }
+\end{tikzpicture}
+
+\small Abbildung 2-2. Relative Werte von Ganzer, Halber, Viertel-, Achtel- und Sechzehntelnote bei 120 BPM mit der Viertelnote als einem Schlag.
+\end{center}
+
+Ein Punkt fügt die Hälfte des ursprünglichen Werts hinzu: eine punktierte Viertel ist 1,5 Schläge, eine punktierte Halbe 3 Schläge. Ein Haltebogen verbindet benachbarte Noten gleicher Tonhöhe zu einem längeren Klang ohne neuen Anschlag; ein Bindebogen verbindet verschiedene Tonhöhen, um eine Phrase zu markieren, nicht um Dauern zu addieren. Sie sehen ähnlich aus, tun aber Verschiedenes.
+
+Eine Triole teilt den Raum von zwei Schlägen in drei gleiche Teile, jeder 2/3 eines Schlags; sie ist ein 3-gegen-2-Rhythmus, keine Änderung des Metrums. Anfänger sollten zuerst halbe, Viertel-, Achtel- und punktierte Werte beherrschen; Triolen kommen in Kapitel 7 wieder.
+
+\section{Pausen, schwache Positionen und Auftakte}
+
+Eine Pause ist „Zeit ohne Klang“, nicht „keine Musik“. Ganze, halbe, Viertel- und Achtelpausen dauern so lange wie ihre Notengegenstücke; sie zählen weiter zur Gesamtdauer des Takts. Lassen Sie sie nicht weg, nur weil sie still sind.
+
+Eine schwache Position ist eine Stelle innerhalb eines Schlags, die nicht den Hauptakzent erhält. Ein Auftakt ist eine Phrase, die auf einer schwachen Position beginnt und den ersten Takt unvollständig lässt. Ein Auftakt ist kein Fehler: Er lässt die Phrase „einen Schritt vor dem Landen“ machen, und Pop-Refrains nutzen ihn oft.
+
+Starke und schwache Positionen beurteilen Sie nach der Unterteilung, nicht nur nach der Schlagzahl: In 4/4 ist der erste Schlag stark, aber die zweite Achtel dieses Schlags ist schwach. Genau auf diese schwachen Positionen verschiebt die Synkope die Akzente.
+
+\section{Synkope und Backbeat}
+
+Die Synkope legt den Akzent auf einen schwachen Schlag oder eine schwache Position, sodass der Hörer fühlt: „Der Puls ist da, aber der Akzent liegt nicht auf der Eins.“ Zwei häufige Formen:
+
+\begin{itemize}
+  \item \textbf{Backbeat}: in 4/4 die Schläge 2 und 4 akzentuieren, während 1 und 3 leichter bleiben; Pop-Schlagzeug setzt die Snare oft dorthin.
+  \item \textbf{Schwachpositions-Synkope}: auf der zweiten Hälfte eines Schlags beginnen oder eine Note über die nächste Eins laufen lassen, was ein drängendes oder zurückgelehntes Gefühl erzeugt.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,1) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,4,6} {\fill[blue!45] (\i+0.1,1.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,1.95) {\textbf{Gerade}};
+
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,0) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,3,5,7} {\fill[red!45] (\i+0.1,0.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,0.80) {\textbf{Synchronisiert}};
+\end{tikzpicture}
+
+\small Abbildung 2-3. Gerade und synkopierte Version eines 4/4-Takts. Oben: Akzente auf den Achtelpositionen 1, 3, 5, 7; unten: Akzente wandern auf die schwachen Positionen 3, 6, 8. Die Zellen sind Achtelnoten; die Blöcke markieren Einsätze, nicht gleiche Dauern.
+\end{center}
+
+Synkope ist nicht „falsch spielen“. Der Test ist, ob der zugrunde liegende Puls nach dem Entfernen der Akzente weiter zählbar bleibt. Fühlen Hörer „der Beat ist da, der Akzent ist gewandert“, ist es Synkope; können sie gar nicht zählen, ist der Rhythmus schlicht nicht ausgerichtet.
+
+\section{Tempo, Groove und Stil}
+
+Dieselben Noten erzeugen bei verschiedenen Geschwindigkeiten einen anderen Groove. 4/4 bei 120 BPM wirkt gleichmäßig, 140 BPM drängend, 70 BPM schwer. Swing-Spiel macht Achtelnoten lang--kurz statt gleich; gerades Spiel hält sie gleichmäßig. Swing ist eine Aufführungs- und Arrangement-Behandlung, keine Änderung des Metrums: Die Partitur notiert weiterhin Achtelnoten, die Behandlung liegt in der Aufführung oder Verarbeitung.
+
+Ändern Sie Tempo, Metrum und Synkope nicht gleichzeitig. Ändern Sie jeweils eine Variable: erst gerade Achtel zählen, dann den Backbeat ergänzen und erst danach die Schwachpositions-Synkope versuchen, damit Ihr Ohr hört, woher jede Änderung kommt.
+
+\section{Wie man das in Yeban macht}
+
+\begin{enumerate}
+  \item Legen Sie beim Erstellen eines Projekts Tempo (BPM), Taktart und Samplerate in den Details der Startseite fest. Der Zähler der Taktart läuft von 1 bis 32; der Nenner bietet 1/2/4/8/16/32. Nachdem das Projekt existiert, zeichnet das Lineal Takte und Schlaglinien aus diesem Metrum.
+  \item Die Transportleiste zeigt ein BPM-Feld; eine Änderung aktualisiert sowohl Wiedergabegeschwindigkeit als auch Taktbreite. Beginnen Sie zwischen 90 und 120 BPM, wo Sie klar zählen können.
+  \item Das Menü hat einen „Metronom“-Schalter. Schalten Sie ihn ein und zählen Sie mit dem Klick: vier pro Takt in 4/4, drei in 3/4, zwei Dreiergruppen in 6/8. Folgen Sie zuerst dem Gehör, ohne auf den Bildschirm zu schauen.
+  \item Lesen Sie im Arrangement-Bereich das Lineal: senkrechte Linien sind Taktstriche, Zahlen sind Taktnummern; zoomen Sie hinein, um Schlaglinien und Unterteilungen zu sehen. Bevor Sie einen Clip schreiben, prüfen Sie, in welchem Takt er beginnt und endet.
+  \item Nutzen Sie im Piano-Roll das Zeichenwerkzeug (Zahlentaste \texttt{2}); das Raster rastet auf die aktuelle Quantisierung ein, damit schnelles Schreiben nicht verrutscht. Um handgespieltes Timing zu korrigieren, verwenden Sie „Edit $\rightarrow$ Quantize Notes (1/16).“
+  \item Drücken Sie \texttt{Space} und zählen Sie mit dem Transport. Landen Akzente immer wieder auf Offbeats, prüfen Sie zuerst, ob die Noten in der zweiten Hälfte jedes Schlags sitzen; geben Sie nicht dem Monitoring die Schuld.
+\end{enumerate}
+
+\screenshot{piano-roll-rhythm-grid}{Piano-Roll-Rhythmusraster und Taktart}{Piano-Roll-Rhythmusraster und Taktart}
+
+\textbf{Geltungsbereich:} Dieser Band behandelt Swing als Groove- und Schreibkonzept. Der Swing-Parameter im Drum-Generator von Yeban gehört zu den Bänden Instrumente/Arrangement und wird hier nicht ausgeführt. Metrum, BPM und Rasterbedienung bleiben wie in diesem Kapitel beschrieben.
+
+\section{Groove und Metrum in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Michael Jackson, „Billie Jean“} (4/4, ca.\ 117 BPM): Fast keine Drum-Fills; gleichmäßige Achtel-Hi-Hats und eine synkopierte Basslinie verankern den Groove so fest, dass das Pocket den ganzen Track trägt.
+  \item \textbf{Queen, „We Will Rock You“} (4/4): Zwei Stampfer und ein Klatscher verwandeln starke und schwache Schläge in sofortige Körpererinnerung und beweisen, dass eine minimale rhythmische Zelle einen ganzen Song tragen kann.
+  \item \textbf{Jay Chou, „Rice Field“ (稻香)} (4/4): Offbeat-Akustikgitarrenschläge paaren sich mit sprachähnlicher Gesangs-Synkope zu einer entspannten, sonnigen Vorwärtsbewegung.
+\end{itemize}
+
+\section{Übungen}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Wie lang ist ein 4/4-Takt bei 120 BPM? Bei 90 BPM?\\
+  \emph{Hinweis:} Ein Schlag ist 60/BPM Sekunden; 4/4 hat vier Schläge.\\
+  \emph{Antwort:} 2 s bei 120 BPM; \(4 \times 60/90 \approx 2.67\) s bei 90 BPM.
+  \item 3/4 und 6/8 klingen beide oft „in Dreiergruppen“. Wie unterscheiden sich ihre Schlagzahlen?\\
+  \emph{Antwort:} 3/4 hat drei Viertelnoten-Schläge pro Takt; 6/8 hat sechs Achtelnoten, in 3+3 gruppiert, mit Akzenten auf der ersten und vierten Achtel.
+  \item Wie viele Schläge hat eine punktierte Viertel? Eine punktierte Halbe?\\
+  \emph{Antwort:} 1,5 Schläge; 3 Schläge.
+  \item Wenn Sie ein gerades 4/4-Muster in einen Backbeat verwandeln, welche Schläge tragen den Akzent?\\
+  \emph{Antwort:} die Schläge 2 und 4 (der zweite und vierte Schlag jedes Takts).
+  \item Erstellen Sie in Yeban ein 4/4-Projekt bei 100 BPM, schalten Sie das Metronom ein und schreiben Sie zwei Takte Achtelnoten im Muster stark--schwach--stark--schwach; fügen Sie dann im zweiten Takt eine Note auf der zweiten Hälfte von Schlag 2 hinzu und hören Sie auf die Synkope.\\
+  \emph{Hinweis:} Richten Sie zuerst am Taktstrich aus und zählen Sie die acht halben Zellen jedes Schlags; raten Sie Positionen nicht durch Ziehen.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der Anwendung & Hinweis \\
+\midrule
+\endhead
+Puls, Schlag und Tempo & \texttt{music-theory-pulse-beat-tempo} & Konzept / Gleichung \eqref{eq:beat-duration} \\
+Taktart & \texttt{music-theory-time-signature} & Tabelle 2-1 \\
+Notenwerte & \texttt{music-theory-note-values} & Abbildung 2-2 \\
+Pausen, schwache Positionen, Auftakte & \texttt{music-theory-rests-weak-beats} & Konzept \\
+Synkope und Backbeat & \texttt{music-theory-syncopation-backbeat} & Abbildung 2-3 \\
+Tempo und Groove & \texttt{music-theory-groove-tempo} & Konzept \\
+Wie man das in Yeban macht & \texttt{music-theory-timeline-grid} & Ablauf \\
+Übungen & \texttt{music-theory-ch2-practice} & Antworten oben \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Meter.“} \url{https://openmusictheory.github.io/meter.html} — erklärt Puls, Gruppierung und Taktarten mit notierten Beispielen.
+  \item \textbf{YouTube, „Music Theory: Rhythm.“} \url{https://www.youtube.com/watch?v=57GvxD3XRyM} — animiert Puls, Schlag und Takt, sodass Sie das Raster hören, bevor Sie es benennen.
+\end{itemize}
