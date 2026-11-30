@@ -1,0 +1,229 @@
+\clearpage
+\chapter{Melodik schreiben}
+
+\classquote{情发于声，声成文谓之音。\\
+Das Gefühl tritt im Klang hervor; wird der Klang geformt, heißt er Musik.}{The Great Preface to the Mao Poems}{Zuerst wird aus dem Gefühl Klang; erst wenn der Klang zu einem Muster geordnet ist, wird er „Musik“. Melodik ist kein Bündel gefälliger Töne: Sie formt verstreuten Klang zu einer Linie, die ein anderer Mensch behalten und mitatmen kann.}
+
+\label{sec:melody-writing}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Ein Motiv in einer Melodie erkennen und ein Motiv von einer ganzen Phrase unterscheiden.
+  \item Ein Motiv mit Wiederholung, Sequenz, Umkehrung, Krebs und Augmentation oder Diminution zu einer viertaktigen Phrase ausbauen.
+  \item Einen viertaktigen Frage-und-Antwort-Satz schreiben: Die Frage endet auf der Dominante oder einem tonikafremden Ton, die Antwort kehrt zur Tonika zurück.
+  \item Akkordtöne und Spannungstöne bewusst setzen und die Melodie anschließend in Yebans Piano-Rolle auslegen.
+\end{itemize}
+
+\section{Motiv: die kleinste einprägsame Einheit}
+
+Ein Motiv ist ein kurzer musikalischer Gedanke, der behalten und wiederverwendet werden kann, meist zwei bis fünf Töne oder ein markanter Rhythmus. Es braucht keine vollständige Bedeutung, aber eine erkennbare Gestalt: Kontur, Rhythmus, Akzent oder Lage — mindestens eines davon muss herausstechen.
+
+Nehmen Sie C--D--E--G: Die Kontur steigt tief--mittel--hoch--höher, der Rhythmus könnte lang--kurz--kurz--lang sein. Erklingt D--E--F--A, hört man „derselbe Satz, nach oben versetzt“. Erklingt C--B--A--F, hört man „die Richtung ist umgedreht, aber das Skelett ist noch da“. Das ist die wiedererkennende Kraft eines Motivs.
+
+Ein Motiv ist nicht „irgendwelche vier Töne“. Ohne wiederholbare Kontur oder Rhythmik kann die nächste Phrase es nicht wiedererkennen. Fragen Sie sich beim Schreiben eines Motivs, was im Gedächtnis bleiben soll: ein Sprung, ein Rhythmus oder eine Klangfarbe. Schützen Sie genau dieses eine; der Rest darf sich ändern.
+
+\section{Phrase und Frage--Antwort: wie vier Takte zusammenhalten}
+
+Eine Phrase ist eine Melodie, die als Satz bestehen kann; im Pop sind es oft vier oder acht Takte. Die häufigste Viertaktform ist zwei Takte Frage und zwei Takte Antwort:
+
+\begin{itemize}
+  \item \textbf{Vordersatz (Frage)}: stellt das Motiv vor und endet auf der Dominante, einem tonikafremden Ton oder einem unaufgelösten hohen Ton, sodass das Ohr wartet.
+  \item \textbf{Nachsatz (Antwort)}: greift das Motiv auf und endet auf der Tonika oder einem Tonikafunktionston, sodass das Ohr landet.
+\end{itemize}
+
+Eine Frage muss nicht wie eine wörtliche Frage klingen. Sie ist schlicht offen: Sie kann auf G4 (Dominante), E4 (Terz) oder einem Spannungston stehen bleiben. Die Antwort muss die Frage nicht genau wiederholen; sie darf Schluss, Rhythmus oder Lage ändern, solange aus „unfertig“ ein „fertig“ wird.
+
+Ein üblicher Weg ist, die ersten zwei Takte des Motivs zu teilen und erst in den letzten zwei abzuweichen. Das Ohr erkennt zuerst „da ist es wieder“ und hört dann „diesmal landet es“. Sind Frage und Antwort identisch, ist das meist Wiederholung und kein Frage--Antwort-Paar; nutzt die Antwort völlig neues Material, kann sie wie ein anderer Satz klingen.
+
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[x=2.55cm,y=1.0cm,font=\scriptsize]
+  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{Takt};
+  \foreach \x/\lab in {0/1,1/2,2/3,3/4} {
+    \draw[gray!45] (\x,-0.2) -- (\x,2.9);
+    \node[below,font=\tiny] at (\x,-0.2) {\lab};
+  }
+  \draw[very thick] (0,0.2) -- (1,1.1) -- (2,2.6) -- (3,1.4) -- (4,0.1);
+  \foreach \x/\y/\n in {0/0.2/C4,2/2.6/G4,4/0.1/C4} {
+    \fill (\x,\y) circle (1.7pt);
+    \node[above=1pt,font=\tiny,fill=white,inner sep=1pt] at (\x,\y) {\n};
+  }
+  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{Frage};
+  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{Antwort};
+\end{tikzpicture}
+
+Abbildung 7-2. Spannung und Landepunkte über vier Takte. Die Frage steigt in Takt 2 auf G4; die Antwort kehrt in Takt 4 nach C4 zurück. Die Kurve zeigt relative Spannung, nicht die exakte Tonhöhe.
+\end{minipage}
+\end{center}
+
+\section{Wiederholung, Sequenz und Variante: das Motiv wachsen lassen}
+
+Ein Motiv wächst durch mehr als exakte Wiederholung. Sechs Mittel sind am nützlichsten:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.26\linewidth}p{0.44\linewidth}}
+\toprule
+Mittel & Was zu tun ist & Wirkung \\
+\midrule
+Wiederholung & unverändert erneut spielen & Betonung, Einprägsamkeit \\
+Sequenz & auf eine andere Tonhöhe versetzen, Kontur und Rhythmus behalten & Vorwärtsbewegung, „derselbe Satz in anderer Stimme“ \\
+Umkehrung & um eine Tonhöhenachse spiegeln & vertraut und fremd zugleich; gut für eine Wendung \\
+Krebs & vom letzten Ton rückwärts spielen & Gefühl von Rückblick oder Schluss \\
+Augmentation / Diminution & alle Dauern verdoppeln oder halbieren & dasselbe Motiv langsamer oder schneller; Stimmung ändert sich \\
+Ornamentik & Durchgangs- oder Wechselnoten zwischen Gerüsttöne setzen & glatter, aber das Skelett nicht verschütten \\
+\bottomrule
+\end{tabular}
+
+Tabelle 7-1. Sechs Arten, ein Motiv zu variieren. Nehmen Sie ein oder zwei zugleich; zu viele, und das Original geht verloren.
+\end{center}
+
+Die Sequenz lässt sich am leichtesten überstrapazieren: drei oder vier aufsteigende Sequenzen hintereinander klingen wie eine Treppe, und das Ohr ermüdet schnell. Meist genügen ein oder zwei Sequenzen; die dritte sollte die Richtung ändern, den Rhythmus wechseln oder einfach aufhören. Umkehrung und Krebs sollten nicht nur „fortgeschritten“ klingen sollen; je weiter sie sich von der ursprünglichen Kontur entfernen, desto mehr muss der umgebende Kontext die Beziehung erklären.
+
+\begin{center}
+\begin{minipage}{0.86\linewidth}
+\centering
+\begin{tikzpicture}[x=1.55cm,y=0.55cm,xshift=0.55cm,font=\scriptsize]
+  % original: C D E G
+  \foreach \x/\y/\n in {0/6/C,1/6.9/D,2/7.8/E,3/9.4/G} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
+  
+  % sequence: D E F A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  
+  % inversion: C B A F
+  \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[below=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,0) -- (1,-0.9) -- (2,-1.8) -- (3,-3.4);
+  \end{tikzpicture}
+
+Abbildung 7-1. Drei Konturen desselben Motivs, von oben nach unten: Original, Sequenz, Umkehrung. Das Original steigt, die Sequenz verschiebt die ganze Gestalt nach oben, die Umkehrung dreht die Richtung um; dies ist eine Konturskizze, keine Notenschrift.
+\end{minipage}
+\end{center}
+
+\section{Melodie und Harmonik: wann auf einen Akkordton landen, wann ein Spannungston}
+
+Eine Melodie ist nicht „alle Akkordtöne der Reihe nach spielen“. Sie bewegt sich zwischen stabil und instabil: Auf schweren Zählzeiten landen Akkordtöne, auf leichten halten Durchgangs- und Wechselnoten die Linie flüssig, und Spannungstöne bringen Farbe.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.42\linewidth}}
+\toprule
+Typ & Beispiel über einem C-Akkord & Verwendung \\
+\midrule
+Akkordton & C, E, G & schwere Zählzeiten, Phrasenenden, Landepunkte; stabil \\
+Durchgangston & D (zwischen C und E) & leichte Zählzeit, schreitet zum nächsten Akkordton \\
+Wechselnote & F (über E) & verlässt E und kehrt zu E zurück; eine kleine Welle \\
+Vorhalt & F auf schwerer Zählzeit, aufgelöst nach E & packt das Ohr mit Spannung und setzt sich dann \\
+Spannungston & A (6), D (9), B (große 7) & Farbe und Suspense; braucht Kontext zum Auflösen oder Rechtfertigen \\
+\bottomrule
+\end{tabular}
+
+Tabelle 7-2. Melodietöne gegen einen C-Dur-Dreiklang. Ein Spannungston ist kein „falscher Ton“, braucht aber Auflösung oder stilistische Stütze.
+\end{minipage}
+\end{center}
+
+Die sicherste Reihenfolge ist „erst die Melodie schreiben, dann harmonisieren“. Wer zuerst die Akkorde festlegt und jeden Akkordton füllt, bekommt leicht eine Arpeggio-Übung. In der Praxis summen Sie zuerst vier Takte und fragen dann: Auf welchem Akkordton landet die schwere Zählzeit? Endet die Phrase auf Tonika oder Dominante? Treffen die schweren Zählzeiten ständig Spannungstöne, ändern Sie die Melodie oder die Akkorde; tun Sie nicht so, als hörten Sie es nicht.
+
+\textbf{Grenze der Akkordspur:} Yebans Akkordspur ist feste Demo-Daten aus fünf Blöcken und folgt nicht den tatsächlichen Akkorden des Projekts. Sie dient nur als i--VI--iv--V-Referenz und ist nicht „die aktuelle Projektharmonik“ zum Setzen einer Melodie. Zum Harmonisieren schreiben Sie die Akkorde selbst in der Rolle oder urteilen nach Gehör.
+
+\section{Rhythmisches Motiv: gleiche Töne, anderer Rhythmus, anderer Satz}
+
+Ein rhythmisches Motiv ist ein Gedächtnispunkt unabhängig von der exakten Tonhöhe. Ändern Sie die vier Töne C--D--E--G von lang--kurz--kurz--lang zu kurz--kurz--kurz--lang, hören Zuhörer zwei verschiedene musikalische Sätze, obwohl die Tonhöhen identisch sind.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.30\linewidth}p{0.42\linewidth}}
+\toprule
+Rhythmus & Im 4/4-Takt & Wirkung \\
+\midrule
+Gleichmäßig & eine Note je Schlag oder je halbem Schlag & ruhig, vorwärts, gut für eine Aussage \\
+Punktiert & lang plus kurz, „lang--kurz“ & federnd, ein wenig Swing \\
+Synkopiert & Akzente auf leichten Zählzeiten oder Off-Beats & starker Schub, verbreitet in Pop und Funk \\
+Triolisch & drei Noten in einem Schlag & fließend, dicht; gut für Übergang oder Ornament \\
+\bottomrule
+\end{tabular}
+
+Tabelle 7-3. Vier grundlegende rhythmische Motive. Erst den Puls klatschen, dann in die Rolle schreiben.
+\end{center}
+
+Beim Schreiben eines rhythmischen Motivs klatschen oder sprechen Sie zuerst die Akzente und entscheiden dann, welche Noten auf schwere Zählzeiten fallen. Synkope ist nicht „eine Note zufällig einen halben Schlag später schieben“: Sie braucht einen stabilen Puls um sich herum, sonst klingt sie nur verspätet. Triolen sollten nicht über zu viele Takte laufen; nach der Dichte kehren Sie zum gleichmäßigen Rhythmus zurück, damit das Ohr sich ausruhen kann.
+
+\section{Wie es in Yeban geht}
+
+\begin{enumerate}
+  \item Ein 4/4-Projekt anlegen, eine MIDI-Instrumentenspur wählen und die Piano-Rolle öffnen (P/F7).
+  \item In Takt 1 ein viertaktiges Motiv schreiben: C4, D4, E4, G4, mit dem Rhythmus lang--kurz--kurz--lang. Zuerst nur diesen Takt schreiben und mit Leertaste die Kontur anhören.
+  \item Mit Clip kopieren (Strg+C) und Clip einfügen (Strg+V) Takt 1 nach Takt 2 kopieren; die vier Noten in Takt 2 auswählen und jede um zwei Zeilen nach oben verschieben, um die Sequenz D--E--F--A zu erhalten.
+  \item In den Takten 3--4 die Antwort schreiben: das Motiv in den ersten zwei Schlägen aufgreifen und auf C4 enden. Der zweite Takt der Frage sollte auf G4 enden, nicht auf C.
+  \item Das Metronom einschalten und mit Leertaste oder Schleife umschalten (C) loopen. Wiederholt hören: Will das Ohr am Ende der Frage noch mehr? Ist es am Ende der Antwort wirklich gelandet?
+  \item Zwei Varianten machen: zuerst nur den Rhythmus ändern (die erste Note verdoppeln), dann nur die Kontur (den Aufstieg zur Umkehrung machen); Akkordtöne und die abschließende Tonika behalten.
+\end{enumerate}
+
+\screenshot{piano-roll-four-bar-question-answer}{Viertaktige Frage und Antwort}{Viertaktige Frage und Antwort}
+
+\textbf{Umfangshinweis:} Yeban hat derzeit keine automatische Melodiegenerierung, Motiverkennung, Phrasenanalyse oder Frage-/Antwortbewertung; das hängt von Ihrem Gehör und manuellen Notenbearbeitungen ab. Die Akkordspur ist feste Demo-Daten aus fünf Blöcken und folgt nicht den Projektakkorden; um wirklich zu harmonisieren, schreiben Sie Akkorde oder eine Audiospur in die Rolle. Die App entscheidet nicht, ob eine Note ein „Spannungston“ oder ein „falscher Ton“ ist; das hängt von Kontext und Stil ab.
+
+\section{Melodische Kontur in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Ed Sheeran, „Shape of You“}: baut den ganzen Hook aus einem kompakten Motiv der Moll-Pentatonik mit winzigen Wendungen am Phrasenende und macht ihn so mühelos einprägsam.
+  \item \textbf{The Weeknd, „Blinding Lights“}: hält die Strophenlinien eng und schrittweise, bevor sie zum Chorus-Höhepunkt nach oben springt, sodass Stimme und Synth zusammen Energie freisetzen.
+  \item \textbf{Jay Chou, „Love Confession“ (告白气球)}: paart kurze Call-and-Response-Figuren der Strophen mit längeren gehaltenen Chorus-Noten für einen luftigen, süßen Auftrieb.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreiben Sie mit C--D--E--G als Original eine Sequenz eine Sekunde höher, eine Umkehrung um C und einen Krebs.
+  \par\noindent Antwort: Sequenz D--E--F--A; Umkehrung C--B--A--F; Krebs G--E--D--C.
+  \item Schreiben Sie eine viertaktige Frage und Antwort: Die Frage endet nach zwei Takten auf G4, die Antwort kehrt nach zwei Takten zu C4 zurück. Erklären Sie, warum Sie so geschlossen haben.
+  \par\noindent Antwort: nicht eindeutig. Eine gültige Antwort beendet die Frage auf einem tonikafremden Ton und die Antwort auf C4, und die Antwort reagiert hörbar auf das Motiv.
+  \item Welche Rollen spielen C, E, G, D, F, A und B über einem C-Dur-Dreiklang?
+  \par\noindent Antwort: C/E/G sind Akkordtöne; D kann Durchgangston oder 9. sein; F kann Wechselnote, Vorhalt oder Spannungston sein; A ist eine 6. als Spannung; B ist eine große 7 als Spannung oder Leitton.
+  \item Was erhält die Identität des Motivs bei denselben vier Tönen eher: nur den Rhythmus ändern oder nur die Tonhöhe? Warum?
+  \par\noindent Antwort: Der Rhythmus ist meist wiedererkennbarer; auch die Kontur zählt, und beides zugleich zu ändern verliert das Original am leichtesten.
+  \item Kopieren Sie in Yeban das viertaktige Motiv aus Takt 1 nach Takt 2 und machen Sie daraus eine Sequenz. Welches Menü oder welchen Shortcut haben Sie benutzt?
+  \par\noindent Antwort: Clip kopieren Strg+C und Clip einfügen Strg+V; die vier Noten in Takt 2 auswählen und um zwei Zeilen nach oben verschieben.
+\end{enumerate}
+\end{exercise}
+
+\section{Karte der Hilfethemen}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.42\linewidth}p{0.20\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der App & Hinweis \\
+\midrule
+Motiv & \texttt{music-theory-motive} & Konzept \\
+Phrase und Frage--Antwort & \texttt{music-theory-phrase} & Viertaktform \\
+Wiederholung und Sequenz & \texttt{music-theory-sequence} & Tabelle 7-1 \\
+Melodie und Harmonik & \texttt{music-theory-melody-harmony} & Tabelle 7-2 \\
+Rhythmisches Motiv & \texttt{music-theory-rhythm-motive} & Tabelle 7-3 \\
+So geht es in Yeban & \texttt{music-theory-piano-roll-melody} & Bedienung \\
+Übungen & \texttt{music-theory-ch7-practice} & Antworten am Kapitelende \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Weiterlesen}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Embellishing tones.“} \url{https://openmusictheory.github.io/embellishingTones.html} — zeigt Durchgangs-, Wechsel- und Vorhaltstöne, die einer Melodie Atem geben.
+  \item \textbf{YouTube, „How to Write a Song.“} \url{https://www.youtube.com/watch?v=c02NrTKWtTA} — führt einen vollständigen Songwriting-Prozess vom Motiv und den Akkorden bis zu Text und Form vor.
+\end{itemize}
