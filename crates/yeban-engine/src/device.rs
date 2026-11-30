@@ -789,8 +789,9 @@ pub struct DeviceInfo {
     pub supported: String,
     /// 默认配置探针失败时的**降级原因**；`None` = 默认配置正常。
     ///
-    /// ⭐ T-FIX-1910：不能因为 `default_input_config()` 读失败就把设备从
-    /// 输入清单里删掉 —— 能按名打开的 endpoint 仍要出现在面板上。此时
+    /// ⭐ T-FIX-1910 / T-FIX-2002226：不能因为 `default_input_config()` /
+    /// `default_output_config()` / WASAPI 混音格式读失败就把设备从清单里删掉
+    /// —— 能按名打开的 endpoint 仍要出现在面板上。此时
     /// `channels` / `sample_rate` / `sample_format` 优先取支持范围（仅用于
     /// 显示，打开设备仍走真实协商）；连支持范围都读不到则三格为 0，并把
     /// 原因写进本字段，调试输出/面板状态行必须原样/摘要带出。
@@ -798,24 +799,25 @@ pub struct DeviceInfo {
 }
 
 /// 把一台设备的受支持范围收成 [`DeviceInfo::supported`] 的文本。
-#[cfg(not(windows))]
-fn supported_text(ranges: Result<Vec<SupportedStreamConfigRange>, cpal::Error>) -> String {
+///
+/// 输入/输出两条腿共用；Windows 的输入腿仍是 cpal，故这里不能按平台裁掉。
+fn supported_text(ranges: &Result<Vec<SupportedStreamConfigRange>, cpal::Error>) -> String {
     match ranges {
-        Ok(ranges) if !ranges.is_empty() => describe(&ranges),
+        Ok(ranges) if !ranges.is_empty() => describe(ranges),
         Ok(_) => "none reported".to_owned(),
         Err(error) => format!("unavailable: {error}"),
     }
 }
 
-/// ⭐ T-FIX-1910：默认配置探针失败时的**显示用** fallback。
+/// 默认配置探针失败时的**显示用** fallback（输入/输出共用同一口径）。
 ///
-/// 从 `supported_input_configs()` 的第一条范围取通道数/格式；采样率优先
-/// 48 kHz（范围包含时），否则取范围下限。返回 `None` 表示连支持范围都
-/// 读不到 —— 调用方仍保留设备（name/id 条目），但三格记 0 并写降级原因。
+/// 从支持范围的第一条取通道数/格式；采样率优先 48 kHz（范围包含时），
+/// 否则取范围下限。返回 `None` 表示连支持范围都读不到 —— 调用方仍保留
+/// 设备（name/id 条目），但三格记 0 并写降级原因。
 ///
-/// ⚠ 这里只决定**面板/调试读数**；真正打开设备仍走 `default_input_config`
-/// / 支持范围协商，⛔ 不拿这份 fallback 当打开配置。
-fn fallback_input_config(
+/// ⚠ 这里只决定**面板/调试读数**；真正打开设备仍走默认配置 / 支持范围协商，
+/// ⛔ 不拿这份 fallback 当打开配置。
+fn fallback_display_config(
     ranges: &[SupportedStreamConfigRange],
 ) -> Option<(u16, u32, SampleFormat)> {
     let range = ranges.first()?;
@@ -831,6 +833,11 @@ fn fallback_input_config(
 }
 
 /// 枚举全部输出设备。无声卡时返回空 `Vec`（不是错误）。
+///
+/// ⭐ T-FIX-2002226：**不因单台设备的 `default_output_config()` 读取失败而丢弃
+/// 该设备**。与输入腿（T-FIX-1910）同口径：优先用支持范围填显示字段，连范围
+/// 都读不到也保留 name/id 条目，并把原因写进 [`DeviceInfo::degraded`]，由
+/// 面板状态行/调试输出响亮带出。
 ///
 /// # Errors
 ///
@@ -862,22 +869,18 @@ fn enumerate_output_devices_here() -> Result<Vec<DeviceInfo>, DeviceError> {
         .unwrap_or_default();
     let mut out = Vec::new();
     for device in host.output_devices()? {
-        let config = match device.default_output_config() {
-            Ok(config) => config,
-            // 单个设备读不到默认配置不应让整个枚举失败。
-            Err(_) => continue,
-        };
         let id = device.id().map(|id| id.to_string()).unwrap_or_default();
-        out.push(DeviceInfo {
-            name: device.to_string(),
-            is_default: !id.is_empty() && id == default_id,
-            supported: supported_text(device.supported_output_configs().map(|it| it.collect())),
+        let is_default = !id.is_empty() && id == default_id;
+        let ranges = device
+            .supported_output_configs()
+            .map(|it| it.collect::<Vec<_>>());
+        out.push(output_device_info(
+            device.to_string(),
             id,
-            channels: config.channels(),
-            sample_rate: config.sample_rate(),
-            sample_format: config.sample_format(),
-            degraded: None,
-        });
+            is_default,
+            ranges,
+            device.default_output_config(),
+        ));
     }
     Ok(out)
 }
@@ -901,24 +904,23 @@ pub fn enumerate_input_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
     on_audio_thread(enumerate_input_devices_here)
 }
 
-/// 把一台**输入**设备的枚举结果收成 [`DeviceInfo`]（⭐ T-FIX-1910）。
+/// 把一台设备的枚举结果收成 [`DeviceInfo`]（⭐ T-FIX-1910 / T-FIX-2002226）。
 ///
 /// 纯函数：设备句柄的读取（name/id/ranges/default）由调用方完成，这里只做
 /// **取舍**。`default_config` 失败**不返回 `None`** —— 设备条目仍以 name/id
-/// 保留，能读到支持范围就用 [`fallback_input_config`] 填显示值，读不到则
+/// 保留，能读到支持范围就用 [`fallback_display_config`] 填显示值，读不到则
 /// 三格记 0 并在 `degraded` 写明原因。调用方据此保证“探针失败 ≠ 从面板消失”。
-fn input_device_info(
+///
+/// `direction` 只用于降级文案（`输入` / `输出`），两条腿的取舍完全一致。
+fn device_info_with_fallback(
+    direction: &str,
     name: String,
     id: String,
     is_default: bool,
     ranges: Result<Vec<SupportedStreamConfigRange>, cpal::Error>,
     default_config: Result<cpal::SupportedStreamConfig, cpal::Error>,
 ) -> DeviceInfo {
-    let supported = match &ranges {
-        Ok(ranges) if !ranges.is_empty() => describe(ranges),
-        Ok(_) => "none reported".to_owned(),
-        Err(error) => format!("unavailable: {error}"),
-    };
+    let supported = supported_text(&ranges);
     let (channels, sample_rate, sample_format, degraded) = match default_config {
         Ok(config) => (
             config.channels(),
@@ -927,20 +929,19 @@ fn input_device_info(
             None,
         ),
         Err(error) => {
-            // ⭐ T-FIX-1910：默认配置探针失败 ≠ 设备不可用。能用
-            // `supported_input_configs` 取到范围就按范围填显示值；
-            // 连范围都读不到也保留 name/id 条目，并写降级原因。
+            // ⭐ 默认配置探针失败 ≠ 设备不可用。能用支持范围取到范围就
+            // 按范围填显示值；连范围都读不到也保留 name/id 条目，并写降级原因。
             match ranges
                 .as_ref()
                 .ok()
-                .and_then(|ranges| fallback_input_config(ranges.as_slice()))
+                .and_then(|ranges| fallback_display_config(ranges.as_slice()))
             {
                 Some((channels, sample_rate, sample_format)) => (
                     channels,
                     sample_rate,
                     sample_format,
                     Some(format!(
-                        "默认输入配置不可读：{error}；已按支持范围降级列出（仅用于显示，打开仍走设备协商）"
+                        "默认{direction}配置不可读：{error}；已按支持范围降级列出（仅用于显示，打开仍走设备协商）"
                     )),
                 ),
                 None => (
@@ -948,7 +949,7 @@ fn input_device_info(
                     0,
                     SampleFormat::F32,
                     Some(format!(
-                        "默认输入配置不可读：{error}；支持范围也不可读，仅按名称/ID 列出"
+                        "默认{direction}配置不可读：{error}；支持范围也不可读，仅按名称/ID 列出"
                     )),
                 ),
             }
@@ -964,6 +965,32 @@ fn input_device_info(
         supported,
         degraded,
     }
+}
+
+fn input_device_info(
+    name: String,
+    id: String,
+    is_default: bool,
+    ranges: Result<Vec<SupportedStreamConfigRange>, cpal::Error>,
+    default_config: Result<cpal::SupportedStreamConfig, cpal::Error>,
+) -> DeviceInfo {
+    device_info_with_fallback("输入", name, id, is_default, ranges, default_config)
+}
+
+/// [`enumerate_output_devices`] 的单台取舍（⭐ T-FIX-2002226），与输入腿同一条
+/// 纪律：默认输出配置读失败仍保留设备行，并写 `degraded` 让面板/调试输出可见。
+///
+/// Windows 输出走自研 WASAPI 腿（[`wasapi_output::enumerate_outputs`]），本包装
+/// 只服务非 Windows 的 cpal 枚举；测试仍跨平台覆盖这条纯取舍。
+#[cfg_attr(windows, allow(dead_code))]
+fn output_device_info(
+    name: String,
+    id: String,
+    is_default: bool,
+    ranges: Result<Vec<SupportedStreamConfigRange>, cpal::Error>,
+    default_config: Result<cpal::SupportedStreamConfig, cpal::Error>,
+) -> DeviceInfo {
+    device_info_with_fallback("输出", name, id, is_default, ranges, default_config)
 }
 
 /// [`enumerate_input_devices`] 的本体：只在后端线程上执行。
@@ -4181,7 +4208,7 @@ mod tests {
     /// 48 kHz 优先分支删掉 ⇒ 第二条断言红；把 `first()` 改 `last()` ⇒
     /// 第一条的通道数可能红（取决于范围顺序）。
     #[test]
-    fn fallback_input_config_uses_supported_range_without_touching_device() {
+    fn fallback_display_config_uses_supported_range_without_touching_device() {
         let ranges = [SupportedStreamConfigRange::new(
             2,
             44_100,
@@ -4190,7 +4217,7 @@ mod tests {
             SampleFormat::F32,
         )];
         assert_eq!(
-            fallback_input_config(&ranges),
+            fallback_display_config(&ranges),
             Some((2, 48_000, SampleFormat::F32))
         );
 
@@ -4202,10 +4229,10 @@ mod tests {
             SampleFormat::I16,
         )];
         assert_eq!(
-            fallback_input_config(&ranges),
+            fallback_display_config(&ranges),
             Some((1, 8_000, SampleFormat::I16))
         );
-        assert_eq!(fallback_input_config(&[]), None);
+        assert_eq!(fallback_display_config(&[]), None);
     }
 
     /// ⭐⭐ **判据（T-FIX-1910，设备不消失）**：默认输入配置探针失败时，
@@ -4260,7 +4287,90 @@ mod tests {
         assert!(degraded.contains("仅按名称/ID 列出"));
     }
 
+    /// ⭐⭐ **判据（T-FIX-2002226，输出设备不消失）**：默认输出配置探针失败时，
+    /// [`output_device_info`] 仍返回同一台设备的 name/id 条目（可进面板），并带
+    /// 降级原因；支持范围也读不到时仍保留 name/id，不返回 `None`。默认配置正常
+    /// 时 `degraded` 必须为 `None`（⛔ 不无病呻吟）。
+    ///
+    /// 反向腿：把 `Err(error)` 分支改回 `continue` / 返回 `None` ⇒ 本测试连
+    /// 构造机会都没有；把 `degraded` 改空 ⇒ 第二条断言红；把方向写死成“输入”
+    /// ⇒ 输出原因的 `默认输出配置不可读` 断言红。
+    #[test]
+    fn output_device_info_keeps_device_when_default_probe_fails() {
+        let probe_error = cpal::Error::with_message(
+            cpal::ErrorKind::DeviceNotAvailable,
+            "unit-test default_output_config failed",
+        );
+        let ranges = vec![SupportedStreamConfigRange::new(
+            2,
+            44_100,
+            48_000,
+            SupportedBufferSize::Range { min: 64, max: 1024 },
+            SampleFormat::F32,
+        )];
+        let info = output_device_info(
+            "USB Speakers".to_owned(),
+            "endpoint-usb-speakers".to_owned(),
+            false,
+            Ok(ranges),
+            Err(probe_error.clone()),
+        );
+        assert_eq!(info.name, "USB Speakers");
+        assert_eq!(info.id, "endpoint-usb-speakers");
+        assert_eq!(info.channels, 2, "探针失败时用支持范围填显示值");
+        assert_eq!(info.sample_rate, 48_000);
+        let degraded = info.degraded.expect("探针失败必须带降级原因");
+        assert!(degraded.contains("unit-test default_output_config failed"));
+        assert!(degraded.contains("默认输出配置不可读"));
+        assert!(degraded.contains("已按支持范围降级列出"));
+
+        // 连支持范围都读不到：仍保留 name/id 条目，三格记 0。
+        let info = output_device_info(
+            "Ghost Speakers".to_owned(),
+            "endpoint-ghost".to_owned(),
+            false,
+            Err(probe_error.clone()),
+            Err(probe_error),
+        );
+        assert_eq!(info.name, "Ghost Speakers");
+        assert_eq!(info.id, "endpoint-ghost");
+        assert_eq!(info.channels, 0);
+        assert_eq!(info.sample_rate, 0);
+        assert!(info.supported.contains("unavailable:"));
+        let degraded = info.degraded.expect("无支持范围也必须带降级原因");
+        assert!(degraded.contains("仅按名称/ID 列出"));
+    }
+
+    /// 默认输出配置正常时，枚举行直接采用设备读数且没有降级文案。
+    #[test]
+    fn output_device_info_uses_default_config_when_readable() {
+        let ranges = vec![SupportedStreamConfigRange::new(
+            2,
+            44_100,
+            48_000,
+            SupportedBufferSize::Unknown,
+            SampleFormat::F32,
+        )];
+        let info = output_device_info(
+            "Built-in Output".to_owned(),
+            "endpoint-builtin".to_owned(),
+            true,
+            Ok(ranges),
+            Ok(cpal::SupportedStreamConfig::new(
+                2,
+                48_000,
+                SupportedBufferSize::Unknown,
+                SampleFormat::F32,
+            )),
+        );
+        assert_eq!(info.channels, 2);
+        assert_eq!(info.sample_rate, 48_000);
+        assert!(info.is_default);
+        assert!(info.degraded.is_none());
+    }
+
     /// ⭐⭐ **判据（T-FIX-71，按名选设备的纯决策）**：精确相等才命中；
+    ///
     /// 前缀/子串/大小写差异一律不命中；重名取首个；空清单恒 `None`。
     ///
     /// 反向腿：把 [`pick_named_device_index`] 改成子串匹配 ⇒ 前缀那行红；

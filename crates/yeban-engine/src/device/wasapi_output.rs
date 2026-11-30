@@ -157,6 +157,13 @@ impl WasapiError {
     }
 }
 
+/// 面板/调试行直接可读的报错文本（含 HRESULT，便于对日志）。
+impl std::fmt::Display for WasapiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}（HRESULT 0x{:08X}）", self.message, self.code)
+    }
+}
+
 /// HRESULT ⇒ `cpal::ErrorKind`（读数与端点看护共用一份分类）。
 ///
 /// 映射口径：**会让这条流失去意义**的三类（设备变了 / 设备没了 / 流被作废）必须
@@ -318,11 +325,12 @@ fn supported_range(mix: &MixFormat) -> SupportedStreamConfigRange {
     )
 }
 
-/// 把一个设备读成 `(显示名, id, 混音格式)`。读不到混音格式 ⇒ `None`（该设备跳过）。
-fn describe_device(device: &IMMDevice) -> (String, Option<String>, Option<MixFormat>) {
+/// 把一个设备读成 `(显示名, id, 混音格式结果)`。混音格式读不到 ⇒ `Err`；
+/// 枚举侧据此保留设备行并写 `degraded`，⛔ 不再把设备从清单里丢掉。
+fn describe_device(device: &IMMDevice) -> (String, Option<String>, Result<MixFormat, WasapiError>) {
     let id = device_id(device).map(|id| format!("wasapi:{id}"));
     let name = friendly_name(device).unwrap_or_else(|| id.clone().unwrap_or_default());
-    let mix = act(device).and_then(|client| mix_format_of(&client)).ok();
+    let mix = act(device).and_then(|client| mix_format_of(&client));
     (name, id, mix)
 }
 
@@ -452,17 +460,35 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
     let mut out = Vec::with_capacity(devices.len());
     for device in &devices {
         let (name, id, mix) = describe_device(device);
-        let Some(mix) = mix else { continue };
+        let is_default = id.is_some() && id == default_id;
+        // ⭐ T-FIX-2002226：默认配置（这里的共享模式混音格式）读失败仍保留设备行；
+        // name/id 可进面板，`degraded` 让状态行/调试输出点名原因，⛔ 不静默 continue。
+        let (channels, sample_rate, supported, degraded) = match mix {
+            Ok(mix) => (
+                mix.channels,
+                mix.sample_rate,
+                describe(&[supported_range(&mix)]),
+                None,
+            ),
+            Err(error) => (
+                0,
+                0,
+                format!("unavailable: {error}"),
+                Some(format!(
+                    "默认输出配置不可读：{error}；支持范围也不可读，仅按名称/ID 列出"
+                )),
+            ),
+        };
         out.push(DeviceInfo {
             name,
-            is_default: id.is_some() && id == default_id,
+            is_default,
             id: id.unwrap_or_default(),
-            channels: mix.channels,
-            sample_rate: mix.sample_rate,
+            channels,
+            sample_rate,
             // 引擎侧恒按 f32 渲染；设备侧的落点见 `DeviceFormat`（T-FIX-409）。
             sample_format: SampleFormat::F32,
-            supported: describe(&[supported_range(&mix)]),
-            degraded: None,
+            supported,
+            degraded,
         });
     }
     Ok(out)
