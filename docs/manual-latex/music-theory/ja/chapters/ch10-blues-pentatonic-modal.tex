@@ -1,0 +1,171 @@
+\clearpage
+\chapter{ブルース、五音音階と旋法作曲}
+\label{chap:blues-pentatonic-modal}
+
+\classquote{音乐之所由来者远矣，生于度量，本于太一。\\
+音楽の由来するところは遠く、度量より生じ、太一に基づく。}{《吕氏春秋·仲夏纪·大乐》（L\"ushi Chunqiu, ``Great Music''）}{五音音階・ブルース・教会旋法はそれぞれ異なる伝統に由来しますが、いずれも音高の「度量」を直接的な感情へと変換しています。}
+
+\section*{この章でできるようになること}
+\begin{itemize}
+  \item メジャー／マイナーペンタトニックおよびブルーススケールを書き出し、なぜ「ブルーノート」が響きを泥臭く生き生きとさせるのかを説明できる。
+  \item 実用的な12小節ブルース進行を組み立て、I--IV--V がどの小節に来るかを把握できる。
+  \item ドリアン・リディアン・ミクソリディアン・フリジアンの特徴音を見分け、それと衝突しないコードの土台を選べる。
+  \item Yeban 上でペンタトニック／ブルースのリフと、機能的な V--I に頼らず成立する8小節のモーダル・ヴァンプを組める。
+\end{itemize}
+
+\section{五音音階は「長音階から2音抜いただけ」ではない}
+
+メジャーペンタトニックは音度 1, 2, 3, 5, 6 を取り、マイナーペンタトニックは 1, \(\flat\)3, 4, 5, \(\flat\)7 を取ります。半音衝突を起こしやすい音度（長調の 4 と 7、短調の 2 と 6 の周辺）を取り除いているため、速いパッセージでも和声とぶつかりにくくなります。その安定感は二つの事実に支えられています。隣り合う音が必ず半音2つ以上離れていること、そして5音をどの順に並べても鋭い半音隣接が生じないことです。
+
+しかし、五音音階は民謡のためだけのものではありません。厳格な音階というより「実用的な音高セット」として扱うと活用の幅が広がります。
+
+\begin{enumerate}
+  \item \textbf{旋律の骨格}：主フレーズをペンタトニックで書き、4 と 7 を経過音として後から加える。
+  \item \textbf{コードトーン・フィルター}：根音・第3音・第5音がすべてペンタトニック集合に属していれば、そのパッセージはより協和して聞こえる。
+  \item \textbf{リハーモナイズ}：同じペンタトニック旋律に異なるコードを当てられる。ただしコードの第3音が旋律と長い半音衝突を起こさないようにする。
+\end{enumerate}
+
+\section{ブルーススケールとブルーノート}
+
+マイナーブルーススケールは通常次のように書きます。
+
+\[
+\mathrm{1\ \flat3\ 4\ \flat5\ 5\ \flat7\ 1}
+\]
+
+マイナーペンタトニック（1, \(\flat\)3, 4, 5, \(\flat\)7）に \(\flat\)5 を挿入した形です。この \(\flat\)5 が典型的な「ブルーノート」で、長調・短調の安定した構成音ではなく、経過音・装飾音・緊張音として働きます。代表的なブルーノートは \(\flat\)3、\(\flat\)5、\(\flat\)7 の3音であり、耳が期待する 3、5、7 と擦れ合うことでブルース特有の泥臭さと生気を生み出します。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.1cm,y=0.5cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C/0,1/E$\flat$/3,2/F/5,3/G$\flat$/6,4/G/7,5/B$\flat$/10,6/C/12} {
+    \draw[gray] (\i,-0.4) -- (\i,\h);
+    \node[above=2pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 blue note};
+\end{tikzpicture}
+\caption*{図 10-1：C マイナーブルーススケール。\(\flat\)5 は 5 の直前に位置する最も目立つ緊張点であり、長い着地音ではなく経過音として使うのが基本である。}
+\end{figure}
+
+ブルーススケールはメジャーの I7 コードとも共存します。コードが C7（C E G B\(\flat\)）であるのに、旋律が E\(\flat\) や G\(\flat\) に触れるのは誤りではありません。ブルースでは内外の衝突そのものを色彩として扱います。破綻させずに使うためのルールは二つです。
+
+\begin{itemize}
+  \item ブルーノートは弱拍・短い音価・経過位置に置き、強拍やフレーズの終わりはコードトーン（根音、3、5、\(\flat\)7）へ戻す。
+  \item 1つのフレーズ内で3つのブルーノートすべてを着地点にしない。主役となる1音を選び、残りは装飾に留める。
+\end{itemize}
+
+\section{12小節ブルース：骨格と代理進行}
+
+基本的な12小節ブルース（1小節1コード）は次の通りです。
+
+\[
+\mathrm{I7\ I7\ I7\ I7\ \ IV7\ IV7\ I7\ I7\ \ V7\ IV7\ I7\ V7}
+\]
+
+I7、IV7、V7 はいずれも機能和声の I--IV--V の三和音ではなく、すべてドミナントセブンスの響きを持ちます。ブルースではすべてのコードに第7音を添えて解決の余韻を持たせることで、より開けた響きを作ります。代表的な代理進行は次の通りです。
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+小節 & 基本形 & 代表的な代理 \\
+\midrule
+9--12 & V7--IV7--I7--V7 & V7--IV7--I7--I7；またはターンアラウンド VI7--V7 \\
+5--8 & IV7--IV7--I7--I7 & IV7--IV7--I7--VI7（ターンアラウンドを早めに仕込む） \\
+全体 & すべてドミナント7th & 一部の I7 を i7 や I6 に替えて響きを和らげる \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Yeban での手順：12小節を作成し、上記の小節位置に C7・F7・G7 を配置します。旋律は C マイナーブルースで書き、強拍に C・E・G・B\(\flat\) を着地させ、E\(\flat\) や G\(\flat\) は弱拍に置きます。響きが散漫に感じたら、まず \(\flat\)5 を抜いて \(\flat\)3 と \(\flat\)7 だけに絞ってください。
+
+\section{旋法作曲：まず特徴音を見つけ、次にコードの土台を選ぶ}
+
+7つの教会旋法は単なる7つの音階名ではなく、「主音＋特徴音」という7種類の聴覚上の約束事です。最初に確認すべきは、どの音度が特徴音であり、主音とどんな音程を作るかという点です。
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+旋法 & 特徴音 & 主音からの響き & 作曲上のポイント \\
+\midrule
+ドリアン & 長六度 & 明るい短調 & 基本は i--IV；強い V7 は避ける \\
+リディアン & 増四度 & 浮遊感があり重心が軽い & I--II；V は控えめに \\
+ミクソリディアン & 短七度 & 開けたブルージーさ & I7--IV；V7 は任意 \\
+フリジアン & 短二度 & 緊張感があり異国的 & i--\(\flat\)II；短二度の連続は避ける \\
+エオリアン & 短六度 & 自然短音階の基盤 & 自然短音階と同じ形 \\
+ロクリアン & 短二度＋減五度 & 非常に不安定 & 主調には稀；局所的に使う \\
+イオニアン & 長七度 & 長調の基盤 & 長音階と同じ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+機能和声との決定的な違いはここにあります。機能和声は V--I によって「帰る場所」を固定しますが、旋法作曲では\textbf{持続する主音の土台}と繰り返される\textbf{特徴音}によって中心を保ちます。純粋な旋法パッセージで強い V7 を使うと耳が長調・短調へ引き戻されやすいため、解決しない i--IV、I--II、i--\(\flat\)VII といった循環進行が好まれます。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[->,thick] (0,0) circle (1.8);
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+    \node at (\a:3.0) {\m};
+    \node[gray] at (\a:1.45) {$\t$};
+  }
+  \node at (0,0) {characteristic};
+\end{tikzpicture}
+\caption*{図 10-2：旋法の身分証はその特徴音にある。主音からどの音程が異なるかを掴んでから、コードの土台を選ぶ。}
+\end{figure}
+
+\section{実際の楽曲におけるブルース、五音音階と旋法作曲}
+
+\begin{itemize}
+  \item \textbf{Chuck Berry「Johnny B. Goode」}：12小節の I--IV--V ブルースの枠組みにロックンロールのギターベンドを据え、短三度と長三度の緊張を推進力に変えています。
+  \item \textbf{周杰倫（Jay Chou）「青花瓷」（Blue and White Porcelain）}：現代的な機能和声のポップス進行の上に伸びやかな中国五音音階の旋律を描き、伝統的なフレージングと現代の温かさを融合させています。
+  \item \textbf{Miles Davis「So What」}：D ドリアン（Dm7）を16小節保ち、ブリッジで半音上の E$\flat$ ドリアンへ移るだけで、頻繁なコード進行なしに完結したムードを生み出せることを証明しています。
+\end{itemize}
+
+\section{練習問題}
+
+\begin{exercise}
+\begin{enumerate}
+  \item A マイナーブルースの7音を書き出し、3つのブルーノートに印を付けてください。\\
+  \emph{解答：}A C D E\(\flat\) E G A；ブルーノートは C、E\(\flat\)、G。
+  \item C ブルースで、なぜ C7 の E と旋律の E\(\flat\) が共存できるのですか？\\
+  \emph{解答：}E\(\flat\) はブルーノート／経過音であり、E はコードの第3音である。この衝突がブルースの色彩となり、E\(\flat\) を強拍に居座らせず拍位置と音価で制御することで成立する。
+  \item V7 を使わず、i と IV だけで4小節のドリアン・ヴァンプを書いてください。\\
+  \emph{解答例：}Dm7--G--Dm7--G。G は D ドリアンの IV であり、Dm7 に対して特徴音の B（長六度）が聞こえる。
+  \item C メジャーペンタトニックの旋律 C--D--E--G--A に対し、C・F・G の3コードを2通りの順序で当て、どちらが滑らかか述べてください。\\
+  \emph{解答：}C--F--G は A を F から離して保てる；G を前倒しすると A 周辺の半音摩擦が強まる。
+  \item 旋法パッセージで強い V7 を避けるのはなぜですか？\\
+  \emph{解答：}V7 の導音が中心を長調／短調の機能和声へ引き戻してしまい、主音の土台で保っていた浮遊的な中心感を壊すため。
+  \item Yeban で12小節を組み（1--4小節 C7、5--6小節 F7、7--8小節 C7、9--12小節 G7--F7--C7--G7）、C ブルースで2つのフレーズを書いてブルーノートの位置を示してください。\\
+  \emph{解答例：}4小節にわたるフレーズ1では弱拍の2拍目に E\(\flat\)、3拍目の経過音に G\(\flat\) を置く。フレーズ2は G（コードの第5音）に着地させ、ブルーノートを強拍に長く止めない。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応表}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+節 & アプリ内ヘルプアンカー & 備考 \\
+\midrule
+\endhead
+五音音階とブルーススケール & \texttt{music-theory-blues-scale} & 図 10-1 \\
+12小節ブルース & \texttt{music-theory-12-bar-blues} & 表 10-1 \\
+旋法の特徴音 & \texttt{music-theory-modal-character} & 表 10-2 \\
+旋法のコード土台 & \texttt{music-theory-modal-vamp} & 図 10-2 \\
+Yeban での実践手順 & \texttt{music-theory-blues-riff} & 操作 \\
+練習問題 & \texttt{music-theory-ch10-practice} & 本章内解答 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{参考文献・関連リンク}
+\addcontentsline{toc}{section}{参考文献・関連リンク}
+\begin{itemize}
+  \item \textbf{Wikipedia: Pentatonic scale}：\url{https://en.wikipedia.org/wiki/Pentatonic_scale}。世界の音楽伝統における五音音階の構造を広く解説している。
+  \item \textbf{Wikipedia: Twelve-bar blues}：\url{https://en.wikipedia.org/wiki/Twelve-bar_blues}。定番の12小節ブルースのコード変奏とターンアラウンドを網羅している。
+  \item \textbf{Wikipedia: Mode (music)}：\url{https://en.wikipedia.org/wiki/Mode_(music)}。7つの全音階旋法の特徴音と和声的色彩を比較している。
+\end{itemize}
