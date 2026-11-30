@@ -223,6 +223,71 @@ fn project_container_round_trips() {
     assert!(name.starts_with("assets/"));
 }
 
+/// 非默认 mute/solo/solo_safe 保存→回读往返（T-FIX-2003055，ISS-MX3C5K8X-93305F）：
+/// 既有 `project_container_round_trips` 只用全默认工程（mute/solo/solo_safe 全
+/// false），若日后有人给这三个字段误加 `#[serde(skip)]` / default 或改容器裁剪，
+/// 旧判据不会变红。本条用一条 mute=true 的轨与一条 solo=true 且
+/// solo_safe=true 的轨，断言往返后工程逐位相等，并显式断言三个非默认字段值。
+///
+/// 夹具说明：`samples::default_project()` 自带合法主总线（`validate()` 要求
+/// 非空工程必须有主总线且主总线在 `routing_graph.nodes` 里）；两条新增轨只改
+/// 三个混音开关，不碰 `samples::filled_project()`（其 Bass 轨按注释不得预置
+/// solo_safe，以免第一轨 S 试听语义被改写）。
+#[test]
+fn non_default_mute_solo_round_trips() {
+    let mut project = yeban_model::samples::default_project();
+    let muted_id = yeban_model::EntityId::new();
+    let solo_id = yeban_model::EntityId::new();
+    project.tracks.insert(
+        muted_id,
+        yeban_model::TrackV3 {
+            id: muted_id,
+            name: "Muted".to_owned(),
+            mute: true,
+            ..yeban_model::TrackV3::default()
+        },
+    );
+    project.tracks.insert(
+        solo_id,
+        yeban_model::TrackV3 {
+            id: solo_id,
+            name: "SoloSafe".to_owned(),
+            solo: true,
+            solo_safe: true,
+            ..yeban_model::TrackV3::default()
+        },
+    );
+
+    let bytes = write_project_container(&project, b"[]", &BTreeMap::new()).expect("写入必须成功");
+    let archive =
+        read_project_container(&bytes, &ContainerLimits::default()).expect("读回必须成功");
+    assert!(
+        archive.load_notes.is_empty(),
+        "合法工程装载不得留痕: {:?}",
+        archive.load_notes
+    );
+
+    assert_eq!(archive.project, project, "非默认混音开关往返后必须逐位守恒");
+
+    let muted = archive
+        .project
+        .tracks
+        .get(&muted_id)
+        .expect("静音轨必须读回");
+    assert!(muted.mute, "mute=true 必须保留");
+    assert!(!muted.solo, "静音轨的 solo 必须仍为 false");
+    assert!(!muted.solo_safe, "静音轨的 solo_safe 必须仍为 false");
+
+    let solo = archive
+        .project
+        .tracks
+        .get(&solo_id)
+        .expect("独奏轨必须读回");
+    assert!(!solo.mute, "独奏轨的 mute 必须仍为 false");
+    assert!(solo.solo, "solo=true 必须保留");
+    assert!(solo.solo_safe, "solo_safe=true 必须保留");
+}
+
 /// ⭐ 判据（[MODEL-AST-003] 装载强制）：文件里 `routing_graph.nodes`
 /// 未按字典序排列的工程，装载后必须有序、文档其余部分逐字守恒，且
 /// 装载留痕里必须有且只有一条指名记录（⛔ 不静默改序）。
