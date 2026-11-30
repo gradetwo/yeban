@@ -1,0 +1,124 @@
+% Yeban-Benutzerhandbuch — Kapitel 8: Export und Weitergabe (Deutsch)
+% Kapitelweise Lieferung für T-DOC-001; geschrieben vor der CH08-Aufgabe.
+% Quellen: app.slint Exportdialog-Eigenschaften, docs/manual/06-export.md,
+% export_stems.rs (Stem-Quittung und Manifest), README.md (CLI-Einstieg).
+
+\chapter{Export und Weitergabe}
+\label{ch:export-sharing}
+
+\classquote{既以为人己愈有，既以与人己愈多。}{Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)}{Übersetzung: „Je mehr man für andere tut, desto mehr hat man; je mehr man anderen gibt, desto mehr gewinnt man.“ Export und Weitergabe geben die Arbeit an andere weiter; je mehr man weitergibt, desto mehr gewinnt man.}
+
+
+
+
+
+Sobald ein Werk fertig ist, muss es Yeban verlassen: zum Abmischen anderswo, zum
+Mastering oder einfach als abspielbare Datei. Dieses Kapitel beschreibt, was jeder
+Exportweg erzeugt und wie das Ergebnis geprüft wird — das Wort „fertig“ allein
+bedeutet nicht, dass der Export korrekt war.
+
+\section{WAV-Export}
+
+\subsection{Den Gesamtmix exportieren}
+
+Datei $\to$ Audio exportieren (WAV)... mischt das gesamte Werk in eine WAV-Datei.
+Der Dialog bietet:
+
+\begin{itemize}
+  \item \textbf{Ausgabepfad}: mit Ctrl+O durchsuchen.
+  \item \textbf{Sample-Rate}: kann angegeben werden; Standard ist die des Projekts (angezeigt als \texttt{auto}).
+  \item \textbf{Bittiefe}: standardmäßig 24.
+  \item \textbf{Dauer}: in Sekunden.
+  \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
+\end{itemize}
+
+\screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter}
+
+\subsection{Die Exportquittung lesen}
+
+Die Exportquittung liefert gemessene Werte: Frame-Anzahl, True Peak und die
+Auslastung des Limiters sowie den Ausgabeort. Diese Zahlen stammen aus dem
+tatsächlichen Rendern, nicht aus dem Zurückkopieren der Eingabefelder; ob der
+Limiter aktiv war und ob Clipping auftrat, sollte aus der Quittung gelesen und
+nicht geraten werden.
+
+\section{Stem-Export}
+
+\subsection{Wann Stems verwenden}
+
+Datei $\to$ Stems exportieren... rendert jede Quellknoten-Spur in eine eigene WAV-
+Datei, zum Abmischen in einem anderen Programm oder zum Mastering. Der Master-Bus
+erzeugt keine Datei, wird aber in der Liste der übersprungenen Spuren genannt —
+das ist keine verworfene Spur.
+
+Der Export läuft in einem Hintergrundthread, damit die Oberfläche responsiv
+bleibt; nach Abschluss meldet die Statusmeldung, wie viele Stems geschrieben,
+wie viele übersprungen wurden und wohin. Jeder Stem ist eine 32-Bit-Float-WAV-Datei
+mit der Sample-Rate des Projekts und einem nummerierten Dateinamenpräfix; ein
+\texttt{stems-manifest.json}-Index im Ausgabeverzeichnis zeichnet Spur-Identität,
+Namen, Byteanzahl und Hash jeder Datei auf.
+
+\screenshot{ch08-stems-toast}{Die Abschlussmeldung des Stem-Exports mit Anzahl der geschriebenen und übersprungenen Stems sowie dem Ausgabeverzeichnis}
+
+\subsection{Die Quittung prüfen, nicht nur „fertig“}
+
+Die Stem-Quittung beginnt mit einer \texttt{exported-stems:}-Summenzeile, gefolgt
+von je einer Zeile pro Stem und pro übersprungener Spur. Neben der Anzahl
+übersprungener Spuren ist die Audio-Clip-Dimension zu prüfen: die Anzahl gerenderter und
+übersprungener Clips. Wurde in einem Stem jeder Audio-Clip übersprungen, sollte
+die Meldung zu einer Warnung herabgestuft werden, statt weiterhin nur „Stems
+fertig“ zu sagen. Wenn „fertig“ erscheint, ist ein Gegencheck der Clip-Anzahlen
+in der Quittung gute Praxis.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Route wählen};
+  \node[box, right=of a] (b) {Optionen setzen};
+  \node[box, right=of b] (c) {Im Hintergrund rendern};
+  \node[box, right=of c] (d) {Schreiben + Manifest};
+  \node[box, right=of d] (e) {Mit Quittung prüfen};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Exportablauf: Route wählen $\to$ Optionen setzen $\to$ rendern $\to$ schreiben $\to$ mit der Quittung prüfen}
+\label{fig:ch08-export-flow}
+\end{figure}
+
+Die CLI kann ebenfalls Stems exportieren: \texttt{yeban-app --open X.yeban --export-stems stems/};
+kein Fenster, keine MCP-Sitzung und dieselbe Quittungskonvention wie in der GUI.
+
+\section{Projektverpackung und Archivierung}
+
+Die \texttt{.yeban}-Datei ist selbst das Paket: Spuren, Clips, Noten, Geräteketten
+und die von ihnen verwendeten Materialien liegen alle in einem Container; das
+Speichern ist atomar (Kapitel 2). „Ein Projekt weitergeben“ bedeutet daher meist,
+diese Datei mit den referenzierten Assets zu übergeben; der Asset-Pool wird per
+Content-Hash adressiert, sodass das Projekt beim Öffnen anderswo nicht stumm wird.
+
+Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerdiagnosepaket,
+kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
+Projekt zu prüfen.
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch08-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Gesamtmix / Dialogoptionen & \texttt{export-wav-dialog} \\
+WAV-Quittung lesen & \texttt{export-wav-receipt} \\
+Wann Stems verwenden & \texttt{export-stems-purpose} \\
+Quittung prüfen, nicht nur „fertig“ & \texttt{export-stems-receipt} \\
+Projektverpackung und Archivierung & \texttt{export-project-archive} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Den richtigen Exportweg wählen, Dialogoptionen setzen, die Ausgabe mit der Quittung prüfen (einschließlich Clip-Anzahlen) und wissen, dass ein Diagnosepaket nicht das Werk ist.
+
+\paragraph{Übung} Exportieren Sie einen Gesamtmix als WAV mit aktiviertem Limiter und lesen Sie Frame-Anzahl und True Peak in der Quittung; exportieren Sie dann Stems, prüfen Sie Dateinamen und Byteanzahlen gegen \texttt{stems-manifest.json} und suchen Sie die gerenderten/übersprungenen Audio-Clip-Anzahlen in der Quittung; exportieren Sie schließlich dieselben Stems aus der CLI und vergleichen Sie die Audio-Samples beider Wege.
