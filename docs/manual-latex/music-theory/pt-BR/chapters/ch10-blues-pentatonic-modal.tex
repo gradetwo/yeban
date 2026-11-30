@@ -1,0 +1,170 @@
+\clearpage
+\chapter{Blues, pentatônica e escrita modal}
+\label{chap:blues-pentatonic-modal}
+
+\classquote{音乐之所由来者远矣，生于度量，本于太一。}{L\"ushi Chunqiu, ``Great Music'' (《吕氏春秋·仲夏纪·大乐》)}{``A música tem origens profundas; nasce da medida e tem sua raiz no Grande Um.'' Escalas pentatônicas, o blues e os modos eclesiásticos vêm de tradições diferentes, mas cada um deles transforma a medida das alturas em sentimento direto.}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Escrever as escalas pentatônicas maior/menor e de blues, e explicar por que as ``blue notes'' deixam o som sujo, mas vivo.
+  \item Montar uma progressão de blues de 12 compassos tocável e saber onde caem I--IV--V compasso a compasso.
+  \item Identificar a nota característica de Dórico, Lídio, Mixolídio e Frígio, e escolher uma base de acordes que não brigue com ela.
+  \item No Yeban, lançar um riff pentatônico/de blues e um vamp modal de oito compassos que se sustenta sem V--I funcional.
+\end{itemize}
+
+\section{A pentatônica não é ``uma escala maior com duas notas removidas''}
+
+A pentatônica maior toma os graus 1, 2, 3, 5, 6; a pentatônica menor toma 1, \(\flat\)3, 4, 5, \(\flat\)7. Ela remove os graus com maior probabilidade de criar choques de semitom (4 e 7 na maior; a vizinhança de 2 e 6 na menor), para que linhas rápidas não colidam com a harmonia. Sua estabilidade vem de dois fatos: as notas adjacentes estão a pelo menos dois semitons de distância, e qualquer ordenação das cinco notas fica livre de adjacência aguda de semitom.
+
+Mas a pentatônica não serve só para melodias folclóricas. Trate-a como um conjunto de alturas utilizável, não como uma escala rígida:
+
+\begin{enumerate}
+  \item \textbf{Esqueleto melódico}: escreva a frase principal em pentatônica e depois acrescente 4 e 7 como notas de passagem.
+  \item \textbf{Filtro de notas do acorde}: se tônica, terça e quinta pertencem todas ao conjunto pentatônico, a passagem é mais consonante.
+  \item \textbf{Rearmonização}: a mesma melodia pentatônica pode receber acordes diferentes, desde que a terça de um acorde não fique em longo conflito de semitom com a melodia.
+\end{enumerate}
+
+\section{A escala de blues e as blue notes}
+
+A escala de blues menor costuma ser escrita assim:
+
+\[
+\mathrm{1\ \flat3\ 4\ \flat5\ 5\ \flat7\ 1}
+\]
+
+Ela insere o \(\flat\)5 na pentatônica menor (1, \(\flat\)3, 4, 5, \(\flat\)7). Esse \(\flat\)5 é a clássica ``blue note'': não é um grau estável da maior nem da menor, mas uma nota de passagem, ornamental ou de tensão. As três blue notes comuns são \(\flat\)3, \(\flat\)5 e \(\flat\)7; elas roçam as ``esperadas'' 3, 5, 7, e esse atrito é a sujeira e a vida do blues.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.1cm,y=0.5cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C/0,1/E$\flat$/3,2/F/5,3/G$\flat$/6,4/G/7,5/B$\flat$/10,6/C/12} {
+    \draw[gray] (\i,-0.4) -- (\i,\h);
+    \node[above=2pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 blue note};
+\end{tikzpicture}
+\caption*{Figura 10-1: escala de blues de dó menor. O \(\flat\)5 fica logo antes do 5; é o ponto de tensão mais visível e pertence à passagem, não a um pouso longo.}
+\end{figure}
+
+A escala de blues pode coexistir com um acorde I7 maior: o acorde é C7 (C E G B\(\flat\)), enquanto a linha pode pousar em E\(\flat\) ou G\(\flat\). Isso não é um erro; o blues trata o conflito dentro/fora como cor. Duas regras mantêm o uso viável:
+
+\begin{itemize}
+  \item Coloque as blue notes nos tempos fracos, em durações curtas ou em posições de passagem; os tempos fortes e os finais de frase voltam às notas do acorde (tônica, terça, quinta, \(\flat\)7).
+  \item Não faça das três blue notes alvos numa mesma frase; escolha uma nota-símbolo e use as outras como ornamento.
+\end{itemize}
+
+\section{Blues de 12 compassos: esqueleto e substituições}
+
+O blues básico de 12 compassos, um compasso por posição:
+
+\[
+\mathrm{I7\ I7\ I7\ I7\ \ IV7\ IV7\ I7\ I7\ \ V7\ IV7\ I7\ V7}
+\]
+
+I7, IV7 e V7 são todos de sétima dominante em qualidade, não as tríades do I--IV--V funcional. O blues dá sétima a todos os acordes, para que cada um tenha uma sétima a resolver, o que deixa o som mais aberto. Substituições comuns:
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Compassos & Básico & Substituição comum \\
+\midrule
+9--12 & V7--IV7--I7--V7 & V7--IV7--I7--I7; ou um turnaround VI7--V7 \\
+5--8 & IV7--IV7--I7--I7 & IV7--IV7--I7--VI7 (prepara o turnaround mais cedo) \\
+Forma inteira & todas as sétimas dominantes & substitua alguns I7 por i7 ou I6 para suavizar \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+No Yeban: crie 12 compassos, coloque C7, F7 e G7 nas posições de compasso acima; escreva a melodia em blues de dó menor, pousando C, E, G, B\(\flat\) nos tempos fortes e colocando E\(\flat\)/G\(\flat\) nos tempos fracos. Se soar solto demais, remova primeiro o \(\flat\)5 e fique só com \(\flat\)3 e \(\flat\)7.
+
+\section{Escrita modal: encontre a nota característica, depois a base de acordes}
+
+Os sete modos eclesiásticos não são sete nomes de escala, mas sete contratos de escuta de ``tônica mais nota característica''. Pergunte primeiro: qual grau é a nota característica, e que intervalo ela forma com a tônica?
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Modo & Nota característica & Intervalo a partir da tônica & Nota de escrita \\
+\midrule
+Dórico & sexta maior & menor brilhante & geralmente i--IV; evite V7 forte \\
+Lídio & quarta aumentada & flutuante, menos ancorado & I--II; pouco V \\
+Mixolídio & sétima menor & aberto, com sabor de blues & I7--IV; V7 opcional \\
+Frígio & segunda menor & tenso, exótico & i--\(\flat\)II; evite cadeias de segundas menores \\
+Eólio & sexta menor & base da menor natural & mesma forma da menor natural \\
+Lócrio & segunda menor + quinta diminuta & muito instável & raramente tônica; uso local \\
+Jônio & sétima maior & base maior & igual à maior \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A diferença principal em relação à escrita funcional: a harmonia funcional fixa o ``lar'' com V--I; a escrita modal sustenta o centro com uma \textbf{base tônica sustentada} e a repetição da \textbf{nota característica}. Numa passagem puramente modal, um V7 forte tende a puxar o ouvido de volta para maior/menor, por isso são preferidos ciclos como i--IV, I--II ou i--\(\flat\)VII, que não resolvem.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[->,thick] (0,0) circle (1.8);
+  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat3, 347/Locrian/\flat5, 39/Ionian/7} {
+    \node at (\a:3.0) {\m};
+    \node[gray] at (\a:1.45) {$\t$};
+  }
+  \node at (0,0) {characteristic};
+\end{tikzpicture}
+\caption*{Figura 10-2: a identidade de um modo é sua nota característica. Aprenda qual intervalo difere da tônica e depois escolha a base de acordes.}
+\end{figure}
+
+\section{Blues, pentatônica e escrita modal em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Chuck Berry, ``Johnny B. Goode''}: Ancora os bends de guitarra do rock-and-roll no quadro de blues de 12 compassos I--IV--V, transformando a tensão entre terças menores e maiores em impulso cinético.
+  \item \textbf{Jay Chou, ``Blue and White Porcelain'' (青花瓷)}: Molda uma espaçosa melodia pentatônica chinesa sobre a harmonia pop funcional moderna, misturando o fraseado tradicional com o calor contemporâneo.
+  \item \textbf{Miles Davis, ``So What''}: Sustenta o dórico de ré (Dm7) por 16 compassos e sobe um semitom para o dórico de mi bemol na ponte, provando que um vamp modal cria um clima completo sem mudanças constantes de acorde.
+\end{itemize}
+
+\section{Exercícios}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escreva as sete notas do blues de lá menor e marque as três blue notes.\\
+  \emph{Resposta:} A C D E\(\flat\) E G A; blue notes C, E\(\flat\), G.
+  \item No blues de dó, por que o E do C7 e o E\(\flat\) da melodia podem coexistir?\\
+  \emph{Resposta:} E\(\flat\) é uma blue note / nota de passagem e E é a terça do acorde; o conflito é a cor do blues, controlada pela posição métrica e pela duração, e não por estacionar o E\(\flat\) num tempo forte.
+  \item Escreva um vamp dórico de quatro compassos usando apenas i e IV, sem V7.\\
+  \emph{Exemplo:} Dm7--G--Dm7--G; G é IV no dórico de ré, e a B característica (sexta maior) pode ser ouvida contra Dm7.
+  \item Harmonize a linha pentatônica de dó maior C--D--E--G--A com C, F e G em duas ordens; diga qual é mais suave.\\
+  \emph{Resposta:} C--F--G mantém o A mais longe de F; mover o G para mais cedo aumenta o atrito de semitom em torno de A.
+  \item Por que evitar um V7 forte numa passagem modal?\\
+  \emph{Resposta:} Sua sensível puxa o centro de volta para a harmonia funcional maior/menor e quebra o centro flutuante sustentado pela base tônica.
+  \item Monte 12 compassos no Yeban: compassos 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7; escreva duas frases em blues de dó e marque onde caem as blue notes.\\
+  \emph{Exemplo:} a frase 1, ao longo de quatro compassos, coloca o E\(\flat\) no tempo fraco 2 e o G\(\flat\) como nota de passagem no tempo 3; a frase 2 pousa em G (a quinta do acorde), sem jamais estacionar uma blue note num tempo forte.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+Escalas pentatônicas e de blues & \texttt{music-theory-blues-scale} & Figura 10-1 \\
+Blues de 12 compassos & \texttt{music-theory-12-bar-blues} & Tabela 10-1 \\
+Notas características modais & \texttt{music-theory-modal-character} & Tabela 10-2 \\
+Bases de acordes modais & \texttt{music-theory-modal-vamp} & Figura 10-2 \\
+Como fazer no Yeban & \texttt{music-theory-blues-riff} & operação \\
+Exercícios & \texttt{music-theory-ch10-practice} & respostas neste capítulo \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Leitura complementar}
+\addcontentsline{toc}{section}{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Wikipedia: Pentatonic scale}: \url{https://en.wikipedia.org/wiki/Pentatonic_scale}. Expande as estruturas pentatônicas nas tradições musicais do mundo.
+  \item \textbf{Wikipedia: Twelve-bar blues}: \url{https://en.wikipedia.org/wiki/Twelve-bar_blues}. Cobre as variações e turnarounds clássicos dos acordes do blues de 12 compassos.
+  \item \textbf{Wikipedia: Mode (music)}: \url{https://en.wikipedia.org/wiki/Mode_(music)}. Compara os graus característicos e a cor harmônica dos sete modos diatônicos.
+\end{itemize}
