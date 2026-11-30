@@ -12,16 +12,19 @@
 //!
 //! | # | 断言 | 证什么 |
 //! | :--- | :--- | :--- |
-//! | ① 文案说明已落盘 | 失败回执的 `reason` 含「{N} 条分轨已完整落盘」，N = **实测**盘上的 wav 数 | 回执不再把"只差 manifest"说成"整批失败" |
-//! | ② 给出续跑口径 | `reason` 含 `rewriteManifestOnly`（= 只补写 manifest） | 用户知道下一步只需写一个文件，⛔ 不必重跑渲染 |
-//! | ③ 分轨真的完整 | 每个 wav 都存在且 > 44 字节（RIFF 头 + 非空 data） | 文案不是空口安慰：字节确实在盘上 |
-//! | ④ 错误码仍是 IO_ERROR | `code == "IO_ERROR"` | 不因为"部分成功"就把失败伪装成成功 |
+//! | ① 目录形 manifest 在渲染前拒绝 | 失败回执 `code == "INVALID_PARAMETER_RANGE"` 且 `reason` 点名 manifest 落点是目录 | 落点预检（T-FIX-1023）一次做完，⛔ 不边渲边发现 |
+//! | ② 拒绝时一条分轨都不落盘 | 实测盘上 wav 数为 0 | 预检拒绝发生在渲染之前，不产生半批产物 |
+//! | ③ 成功路径无部分成功文案 | 对照腿的回执不含「已完整落盘」且 manifest 真写出 | 部分成功文案不是恒真 |
 //!
-//! ## 怎么造出"manifest 写失败"
+//! ⚠ T-FIX-501 的「已落盘 N 条 + rewriteManifestOnly」部分成功回执仍是
+//! `write_manifest` 写失败时的唯一出口（磁盘满等预检后失败走它）；其判据在
+//! `yeban-mcp` 的 stems 单测（`a_manifest_failure_with_landed_stems_says_they_are_already_on_disk`），
+//! 因为 CLI 导出路径的预检已使目录形 manifest 到不了写盘那一步。
 //!
-//! 把 `stems-manifest.json` **建成同名目录** —— `write_project_atomic` 必然失败，
-//! 跨平台且不依赖只读权限（判据常在 root 下跑，`chmod` 挡不住写入）。分轨落点
-//! 本身不受影响（manifest 不走"已存在即拒绝"的守卫）。
+//! ## 怎么造出"manifest 落点是目录"
+//!
+//! 把 `stems-manifest.json` **建成同名目录** —— 落点预检的统一门必然拒绝，
+//! 跨平台且不依赖只读权限（判据常在 root 下跑，`chmod` 挡不住写入）。
 
 #![cfg(feature = "in-process-mcp")]
 
@@ -56,13 +59,13 @@ fn landed_stems(dir: &Path) -> Vec<PathBuf> {
     wavs
 }
 
-/// ⭐ 主判据：manifest 失败的回执必须带「已落盘 N 条」与"只补写 manifest"的续跑口径。
+/// ⭐ 主判据：manifest 落点是目录时，落点预检在渲染前拒绝且一条分轨都不落盘。
 #[test]
-fn a_manifest_write_failure_says_the_stems_are_already_on_disk() {
+fn a_directory_manifest_target_is_refused_before_any_stem_lands() {
     let dir = scratch("partial");
     let out = dir.join("stems");
     std::fs::create_dir_all(&out).expect("建输出目录");
-    // 占住 manifest 落点（同名目录 ⇒ 原子写必失败）。
+    // 占住 manifest 落点（同名目录 ⇒ 落点预检必拒绝）。
     std::fs::create_dir(out.join("stems-manifest.json")).expect("占住 manifest 落点");
     assert!(
         !out.join("stems-manifest.json").is_file(),
@@ -81,48 +84,22 @@ fn a_manifest_write_failure_says_the_stems_are_already_on_disk() {
         panic!("必须是 ExportStems 失败档: {error:?}");
     };
 
-    // ③ 分轨实测：真的在盘上、真的有字节。
+    // ① 预检拒绝：错误码与文案点名目录形落点。
+    assert_eq!(
+        code, "INVALID_PARAMETER_RANGE",
+        "目录形 manifest 落点由预检拒绝，实测：{code}"
+    );
+    assert!(
+        reason.contains("stems-manifest.json"),
+        "回执必须点名被拒的 manifest 落点：{reason}"
+    );
+
+    // ② 拒绝发生在渲染之前：盘上一条分轨都没有。
     let landed = landed_stems(&out);
     assert!(
-        !landed.is_empty(),
-        "夹具前提：分轨必须已经落盘（否则测不到\"部分成功\"）"
-    );
-    for path in &landed {
-        let len = std::fs::metadata(path)
-            .unwrap_or_else(|error| panic!("读 {path:?} 失败: {error}"))
-            .len();
-        assert!(
-            len > 44,
-            "已落盘的分轨必须是非空 RIFF（{path:?} 只有 {len} 字节）"
-        );
-    }
-
-    // ④ 失败档位不变。
-    assert_eq!(
-        code, "IO_ERROR",
-        "manifest 写失败仍是 IO_ERROR，实测：{code}"
-    );
-
-    // ① 文案必须点名"已落盘 N 条"，N 与实测一致。
-    let expected = format!("{} 条分轨已完整落盘", landed.len());
-    assert!(
-        reason.contains(&expected),
-        "回执必须说明「{expected}」（实测盘上 {} 条 wav）；实际回执：{reason}",
+        landed.is_empty(),
+        "预检拒绝时不许有分轨落盘，实测 {} 条",
         landed.len()
-    );
-    assert!(
-        reason.contains("manifest"),
-        "回执必须点名缺的是 manifest：{reason}"
-    );
-
-    // ② 续跑口径：只补写 manifest，⛔ 不是重跑渲染。
-    assert!(
-        reason.contains("rewriteManifestOnly"),
-        "回执必须给出续跑口径 rewriteManifestOnly（只补写 manifest）：{reason}"
-    );
-    assert!(
-        !reason.contains("整批需重跑"),
-        "已落盘 N 条时⛔ 不许说整批需重跑：{reason}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);

@@ -1937,6 +1937,178 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+    /// ⭐ T-FIX-501：manifest 落盘失败、且分轨**已经落盘**时，回执必须说明
+    /// 「N 条分轨已完整落盘」并给出只补写 manifest 的续跑口径。
+    ///
+    /// MCP 导出路径的落点预检会在渲染前拒绝目录形 manifest（T-FIX-1023），
+    /// 因此这条部分成功口径在 `write_manifest` 这一层钉（它仍是写失败时的
+    /// 唯一回执出口：磁盘满等预检后失败同样走这里）。
+    #[test]
+    fn a_manifest_failure_with_landed_stems_says_they_are_already_on_disk() {
+        use std::str::FromStr;
+        fn landed_row(dir: &Path, file_name: &str, id: &str) -> StemRow {
+            let path = dir.join(file_name);
+            let bytes = vec![0_u8; 100];
+            std::fs::write(&path, &bytes).expect("写已落盘分轨");
+            StemRow {
+                track_id: EntityId::from_str(id).expect("合法 ULID"),
+                name: "Lead".to_owned(),
+                file_name: file_name.to_owned(),
+                path: path.clone(),
+                source_mute: false,
+                source_solo: false,
+                audio_clips_rendered: 0,
+                audio_clips_skipped: 0,
+                bytes_len: bytes.len(),
+                artifact: render::RenderArtifact {
+                    request: render::RenderRequest {
+                        format_index: 0,
+                        sample_rate: yeban_model::SampleRate::Hz48000,
+                        normalize: false,
+                        frames: None,
+                        duration_seconds_bits: None,
+                        target_lufs_bits: None,
+                        mastering_clipper_bits: None,
+                        path: Some(path.clone()),
+                        contributions: false,
+                        threads: None,
+                        sample_format: render::SampleFormat::Float32,
+                        sample_limits: crate::domain::sfz::SampleLimits::default(),
+                        start_tick: None,
+                        end_tick: None,
+                    },
+                    path,
+                    container: yeban_render::rf64::ContainerKind::Riff,
+                    sample_rate: 48_000,
+                    channels: 2,
+                    bit_depth: 32,
+                    frames: 0,
+                    blocks: 0,
+                    block_size: 0,
+                    header_bytes: 44,
+                    payload_bytes: 0,
+                    bytes,
+                    sha256: String::new(),
+                    master_digest: String::new(),
+                    longest_path_frames: 0,
+                    node_count: 0,
+                    source_nodes: Vec::new(),
+                    empty_source_nodes: Vec::new(),
+                    sources: Vec::new(),
+                    contributions: None,
+                    render_range: None,
+                    audio_clips: 0,
+                    audio_clips_unrendered: 0,
+                    notes_silenced: 0,
+                    notes_ratcheted: 0,
+                    ratchet_pulses: 0,
+                    rng_seed: 0,
+                    audio_assets: Vec::new(),
+                    peak_before: 0.0,
+                    peak_after: 0.0,
+                    clipped_samples: 0,
+                    true_peak_dbfs: None,
+                    headroom_db: None,
+                    warnings: Vec::new(),
+                    plugins_executed: Vec::new(),
+                    plugins_not_executed: Vec::new(),
+                    normalize_applied: false,
+                    normalize_true_peak_trim_db: None,
+                    normalize_note: None,
+                    loudness: render::LoudnessTarget {
+                        target_lufs: None,
+                        tolerance_lu: 0.5,
+                        measured_lufs: None,
+                        delta_lu: None,
+                        verdict: render::VERDICT_NO_TARGET,
+                        measurement_note: None,
+                        applied_gain_db: None,
+                        gain_bound: None,
+                        before_gain_lufs: None,
+                        true_peak_ceiling_dbtp: None,
+                        mastering_clipper: None,
+                        crest_reduction_db: None,
+                        reachable_lufs: None,
+                    },
+                    originator_reference: String::new(),
+                    origination_date: String::new(),
+                    origination_time: String::new(),
+                    coding_history: String::new(),
+                    project_digest: String::new(),
+                    rendered_at_unix_ms: 0,
+                    automation: render::AutomationReport {
+                        tracks: Vec::new(),
+                        lanes: 0,
+                        evaluable: 0,
+                        applied: 0,
+                        unsupported: 0,
+                    },
+                    sidechain_edges_summed_as_ordinary_audio: 0,
+                    sidechain_edges_in_routing_graph: 0,
+                    sidechain_edges_declared_without_key_input: 0,
+                    sidechain_lane_edges_evaluated: 0,
+                    lane_chains_declared: 0,
+                    lane_chains_unapplied: 0,
+                    unsupported: BTreeSet::new(),
+                    unsupported_counts: std::collections::BTreeMap::new(),
+                },
+                strip_warning: None,
+            }
+        }
+        let dir =
+            std::env::temp_dir().join(format!("yeban-manifest-fail-landed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        std::fs::create_dir(dir.join(STEMS_MANIFEST_FILE_NAME)).expect("占住 manifest 落点");
+        let batch = StemBatch {
+            request: StemRequest {
+                out_dir: dir.clone(),
+                track_ids: None,
+            },
+            stems: vec![
+                landed_row(&dir, "0001.Lead.wav", "01J8ZR00000000000000000001"),
+                landed_row(&dir, "0002.Bass.wav", "01J8ZR00000000000000000002"),
+            ],
+            skipped: Vec::new(),
+            renders: 3,
+            basis_frames: 48_000,
+            sample_rate: 48_000,
+            streamed: false,
+            durability_warnings: Vec::new(),
+        };
+        let fault = write_manifest(&batch).expect_err("manifest 落点是目录 ⇒ 必须失败");
+        match fault {
+            Fault::Domain {
+                code,
+                message,
+                data,
+            } => {
+                assert_eq!(code, ErrorCode::IoError, "manifest 写失败是 IO_ERROR");
+                assert!(
+                    message.contains("2 条分轨已完整落盘"),
+                    "回执必须说明已落盘条数（实测）: {message}"
+                );
+                assert!(
+                    message.contains("rewriteManifestOnly"),
+                    "回执必须给出只补写 manifest 的续跑口径: {message}"
+                );
+                assert!(
+                    !message.contains("整批需重跑"),
+                    "已落盘时不许说整批需重跑: {message}"
+                );
+                let data = data.expect("必须带结构化回执");
+                assert_eq!(data["errorKind"], json!("stemManifestWriteFailed"));
+                assert_eq!(
+                    data["completedStems"].as_array().map(Vec::len),
+                    Some(2),
+                    "completedStems 必须是实测的 2 条"
+                );
+                assert_eq!(data["resumeFrom"]["action"], json!("rewriteManifestOnly"));
+            }
+            other => panic!("必须是领域故障: {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     /// T-FIX-691：`durabilityWarnings` 是**条件键** —— 有警告时出现、无警告时一位都不加，
     /// 且响应与 manifest 两处同口径。
     #[test]
