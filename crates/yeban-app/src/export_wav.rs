@@ -605,6 +605,20 @@ impl WavExportReport {
         ))
     }
 
+    /// ⭐ T-FIX-1883：被跳过音频片段的**一行汇总**（条数 ＋ 原因），
+    /// CLI 与 GUI 回执共用同一份文案；无跳过 ⇒ `None`（既有输出逐字不变）。
+    #[must_use]
+    pub fn audio_clip_skip_summary(&self) -> Option<String> {
+        if self.audio_clips_skipped.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "跳过 {} 条音频片段；原因: {}",
+            self.audio_clips_skipped.len(),
+            self.audio_clips_skipped.join("；")
+        ))
+    }
+
     /// ⭐ 响度归一化提示行（恰好一行；没给开关 ⇒ `None`）。
     ///
     /// 格式：`loudness: target=<目标> LUFS achieved=<实测> LUFS gain=<增益> dB

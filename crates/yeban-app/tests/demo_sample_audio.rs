@@ -18,7 +18,7 @@
 //! | :--- | :--- |
 //! | [`every_builtin_sample_references_audio_with_metadata_and_bytes`] | 判据 3：三个内置样例逐条"引用 ⇒ 有元数据 ＋ 有字节"；缺失数必须为 0 |
 //! | [`the_default_sample_injects_one_asset_and_skips_none`] | 判据 1：产品路径 `EngineHost` 注入 1 个素材／2 条摆放／跳过 **0**；反向腿（不接字节来源）⇒ 跳过 **1**，原因逐字可读 |
-//! | [`the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays`] | 判据 2：`--export-wav` 的渲染路径（`render_project_f32_with_assets`）非静音 ＋ 峰值；反向腿：只在该音频摆放发声的窗口里，无资产池 ⇒ **逐位静音** |
+//! | [`the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays`] | 判据 2：`--export-wav` 的渲染路径（`render_project_f32_with_assets`）非静音 ＋ 峰值，909 鼓组的两条摆放 **rendered=2 / skipped=0**；反向腿：无资产池 ⇒ 两条都逐字跳过 |
 //!
 //! 全部无头：不建窗口、不需要桌面会话。
 
@@ -154,9 +154,9 @@ fn the_default_sample_injects_one_asset_and_skips_none() {
     );
 }
 
-/// 判据 2：`--export-wav` 的渲染路径非静音（非零样本 ＋ 峰值）；音频可闻性用控制臂
-/// （只清掉夹具自带的 solo/mute）在**只有该音频摆放发声的窗口**（3.05 s–3.45 s，
-/// MIDI 已在 2 s 结束）里证明，反向腿（无资产池）在该窗口逐位静音。
+/// 判据 2：`--export-wav` 的渲染路径非静音（非零样本 ＋ 峰值）；出厂样本默认
+/// **完整可听**（T-FIX-1883），909 鼓组两条摆放都必须进母带。音频可闻性用只留
+/// 音频摆放的控制臂在 3.05 s–3.45 s 窗口里证明；反向腿（无资产池）两条都跳过。
 #[test]
 fn the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays() {
     let project = Sample::Default.project();
@@ -178,27 +178,20 @@ fn the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays() {
     );
     assert!(nonzero > 0, "演示工程必须出声（非零样本 = {nonzero}）");
     assert!(peak > 0.05, "峰值必须可闻（实测 {peak}）");
-    // ⚠ 演示夹具自带 `solo`（0 号轨「鼓」）与 `mute`（5 号轨「打击」）—— 引擎与离线
-    // 导出都按 `track_is_audible` 门控（`yeban-engine` 的唯一口径）。音频摆放所在的
-    // 1/2 轨因此被 solo 静音；这不是"字节缺失"，跳过原因里会逐字写明。
-    for reason in &with_assets.audio_clips_skipped {
-        assert!(
-            reason.contains("mute/solo"),
-            "带资产池时唯一的跳过原因必须是夹具自带的 solo/mute 门控，实测: {reason}"
-        );
-    }
+    // ⭐ T-FIX-1883：出厂样本不带 solo/mute 门控 ⇒ 带资产池时两条 909 摆放
+    // 都必须进母带、**零跳过**（此前 solo 会把它们排除）。
+    assert_eq!(
+        with_assets.audio_clips_rendered, 2,
+        "出厂样本默认完整可听：两条 909 摆放都要渲染"
+    );
+    assert!(
+        with_assets.audio_clips_skipped.is_empty(),
+        "出厂样本默认路径不得跳过音频片段: {:?}",
+        with_assets.audio_clips_skipped
+    );
 
-    // ---- 控制臂：清掉夹具自带的 solo/mute ＋ 只留音频片段（⛔ 不改片段 / 哈希 / 摆放）----
-    //
-    // 目的：证明**字节真的能进母带**。演示工程 0 号轨是 `solo`（`live_ui_mcp.rs`
-    // 明确要求它保持 true）、5 号轨是 `mute` ⇒ 音频摆放所在的 1/2 轨会被引擎的
-    // `track_is_audible` 门控。控制臂只做两件事：清门控、移走 MIDI 片段/摆放；
-    // 片段本身、资产哈希、两条音频摆放一个字节不改。
+    // ---- 控制臂：只留音频片段（⛔ 不改片段 / 哈希 / 摆放；门控已不在出厂样本里）----
     let mut unblocked = project.clone();
-    for track in unblocked.tracks.values_mut() {
-        track.solo = false;
-        track.mute = false;
-    }
     let audio_clip_ids: std::collections::BTreeSet<_> = unblocked
         .clip_pool
         .iter()
@@ -219,7 +212,7 @@ fn the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays() {
         .expect("反向腿渲染（逐条跳过）");
     assert_eq!(
         audible.audio_clips_rendered, 2,
-        "solo 门控清掉后两条音频摆放都要进母带"
+        "只留音频摆放时两条都要进母带"
     );
     assert!(audible.audio_clips_skipped.is_empty());
     assert_eq!(missing.audio_clips_rendered, 0);
@@ -232,13 +225,57 @@ fn the_default_sample_export_path_is_audible_where_only_the_audio_clip_plays() {
     let (with_nonzero, with_peak) = window_stats(&audible.samples, 2, start, end);
     let (without_nonzero, without_peak) = window_stats(&missing.samples, 2, start, end);
     println!(
-        "[#142/2] 3.05–3.45 s 窗口（solo/mute 已清、只留音频）: 有资产池 非零={with_nonzero} \
+        "[#142/2] 3.05–3.45 s 窗口（只留音频）: 有资产池 非零={with_nonzero} \
          峰值={with_peak:.6}；无资产池 非零={without_nonzero} 峰值={without_peak:.6}"
     );
     assert!(with_nonzero > 0, "该窗口只有音频片段，必须发声");
     assert!(with_peak > 0.05);
     assert_eq!(without_nonzero, 0, "反向腿：没有字节 ⇒ 该窗口逐位静音");
     assert_eq!(without_peak, 0.0);
+}
+
+/// ⭐ T-FIX-1883 生产入口判据：`--project-sample default --export-wav` 必须渲染
+/// 909 鼓组两条摆放（rendered=2 / skipped=0），且正常路径不出现跳过汇总行。
+#[test]
+fn default_sample_export_renders_the_909_without_skips() {
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-demo-export-{}-{}",
+        std::process::id(),
+        yeban_model::EntityId::new()
+    ));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    let target = dir.join("demo.wav");
+    let options = yeban_app::cli::parse(&[
+        "--project-sample".to_owned(),
+        "default".to_owned(),
+        "--export-wav".to_owned(),
+        target.display().to_string(),
+        "--wav-seconds".to_owned(),
+        "4".to_owned(),
+        "--headless".to_owned(),
+    ])
+    .expect("解析默认样本导出");
+    let lines = yeban_app::cli::run_batch(&options).expect("默认样本导出必须成功");
+    let exported = lines
+        .iter()
+        .find(|line| line.starts_with("exported-wav:"))
+        .expect("必须有 exported-wav 行");
+    assert!(
+        exported.contains("audio-clips(rendered=2 skipped=0)"),
+        "909 鼓组两条摆放都必须渲染、零跳过: {exported}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("audio-clips-skipped:")),
+        "正常路径不得出现跳过汇总行: {lines:?}"
+    );
+    let bytes = std::fs::read(&target).expect("读导出产物");
+    assert!(
+        bytes.windows(2).any(|pair| pair[0] != 0 || pair[1] != 0),
+        "默认样本导出不能全静音"
+    );
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// 交错缓冲的 `(非零样本个数, abs() 峰值)`。

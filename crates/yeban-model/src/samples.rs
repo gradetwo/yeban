@@ -871,8 +871,11 @@ pub fn demo_project() -> YebanProjectV1 {
                 kind: track_kinds[slot],
                 volume_db: track_volumes[slot],
                 pan: 0.0,
-                mute: slot == 5,
-                solo: slot == 0,
+                // ⭐ T-FIX-1883：出厂演示工程**默认完整可听**（Wang 2026-11-18 口径：
+                // 打开即成品听感）。solo/mute 门控会静音 909 鼓组所在轨 ⇒ 默认 export
+                // 丢片段；需要门控行为的判据改用自建夹具，⛔ 不再把门控写进出厂样本。
+                mute: false,
+                solo: false,
                 solo_safe: false,
                 delay_samples: None,
                 invert_polarity: None,
@@ -1365,6 +1368,38 @@ mod tests {
             .iter()
             .map(|name| name.as_str().expect("enum 元素是字符串").to_owned())
             .collect()
+    }
+
+    /// ⭐ T-FIX-1883：出厂演示工程默认**不带 mute/solo 门控**（用户打开即完整听感），
+    /// 且 909 鼓组的音频摆放仍在（防"为了去门控把内容也删了"的假修复）。
+    #[test]
+    fn demo_project_has_no_factory_mute_or_solo_gate() {
+        let project = demo_project();
+        let gated: Vec<&str> = project
+            .tracks
+            .values()
+            .filter(|track| track.kind != TrackKind::Master && (track.mute || track.solo))
+            .map(|track| track.name.as_str())
+            .collect();
+        assert!(gated.is_empty(), "出厂样本不得带门控，实测: {gated:?}");
+        let audio_clips: usize = project
+            .clip_pool
+            .values()
+            .filter(|entry| matches!(entry.content, ClipContent::Audio { .. }))
+            .count();
+        assert_eq!(audio_clips, 1, "909 鼓组片段必须保留");
+        let audio_placements: usize = project
+            .tracks
+            .values()
+            .map(|track| {
+                track
+                    .clips
+                    .values()
+                    .filter(|placement| placement.clip_id == demo_id("K2"))
+                    .count()
+            })
+            .sum();
+        assert_eq!(audio_placements, 2, "两条 909 摆放都必须保留");
     }
 
     #[test]

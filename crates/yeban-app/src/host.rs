@@ -10418,6 +10418,16 @@ impl RecordControl {
             )),
             _ => None,
         };
+        // ⭐ T-FIX-1883：录音也把跳过的音频片段（条数＋原因）报给 UI，
+        // 不再只留在报告结构里。零跳过 ⇒ None（干净路径文案不变）。
+        let clip_skip_report = match &stopped {
+            Ok(report) if !report.audio_clips_skipped.is_empty() => Some(format!(
+                "录音完成，但有 {} 条音频片段被跳过：{}",
+                report.audio_clips_skipped.len(),
+                report.audio_clips_skipped.join("；")
+            )),
+            _ => None,
+        };
         let mut landing_report: Option<String> = None;
         let mut landed_in_project = false;
         match &stopped {
@@ -10482,6 +10492,7 @@ impl RecordControl {
                     .map(|error| error.to_string())
                     .or(empty_report)
                     .or(gap_report)
+                    .or(clip_skip_report)
                     .or(landing_report),
             );
         }
@@ -17648,6 +17659,12 @@ fn sfz_export_receipt_fields(counts: SfzExportCounts) -> Vec<String> {
     ]
 }
 
+/// T-FIX-1883：把任意自由文本放进单引号回执字段（`"` → `'`、换行 → 空格）。
+/// 空串返回空串，调用方据此不写字段。
+fn receipt_quoted_text(text: &str) -> String {
+    text.replace('"', "'").replace('\n', " ").trim().to_owned()
+}
+
 /// 缺样本/静音区域的**可见警告**（`None` = 不需要显示）。
 ///
 /// 与 `audio_clips_skipped` 的警告同形：只在非零时追加，绝不把“导出完成”
@@ -23285,11 +23302,14 @@ pub fn wire_module_actions_with_shared(
                                     report.suggested_trim_db,
                                 ));
                             }
-                            if !report.audio_clips_skipped.is_empty() {
-                                warnings.push(format!(
-                                    "⚠ 导出缺少音频素材：{} 个音频片段被跳过",
-                                    report.audio_clips_skipped.len()
+                            if let Some(summary) = report.audio_clip_skip_summary() {
+                                // ⭐ T-FIX-1883：回执**与可见提示**都给条数＋原因，
+                                // 不再只报一个计数（字段仍只在非空时出现）。
+                                fields.push(format!(
+                                    "audio_clips_skipped_reasons=\"{}\"",
+                                    receipt_quoted_text(&report.audio_clips_skipped.join("；"))
                                 ));
+                                warnings.push(format!("⚠ 导出缺少音频素材：{summary}"));
                             }
                             // T-FIX-503：缺样本/静音区域不是“导出完成”的静默附注。
                             // 与上面 audio_clips_skipped 的警告同形（非零才追加）。

@@ -734,7 +734,58 @@ fn a_three_channel_asset_is_skipped_loudly_and_counted() {
         "[export-audio/skipped-line] CLI 明细行：{}",
         skipped_lines[0]
     );
+    // ⭐ T-FIX-1883：除逐条明细外，必须有一行**汇总**（条数＋原因），不得只散打。
+    let summary = lines
+        .iter()
+        .find(|line| line.starts_with("audio-clips-skipped: "))
+        .expect("skipped 非空必须有一行汇总");
+    assert!(
+        summary.contains("跳过 1 条音频片段"),
+        "汇总必须明说条数: {summary}"
+    );
+    assert!(summary.contains(reason), "汇总必须带逐字原因: {summary}");
+    println!("[export-audio/skipped-summary] CLI 汇总行：{summary}");
 
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// ⭐ T-FIX-1883：`--record-wav` 结束时也必须给跳过片段的**汇总行**（条数＋原因），
+/// 不能只留在 `recorded-wav:` 的结构里。
+#[test]
+fn record_wav_summarizes_skipped_audio_clips() {
+    let dir = scratch("record-skip");
+    let bytes = b"record-skip-asset".to_vec();
+    let hash = AssetHash::of_bytes(&bytes);
+    let project = project_with_audio_clip(hash, CLIP_GAIN_DB);
+    let container = write_container(&dir, "record-skip.yeban", &project, &bytes);
+    let out = dir.join("record-skip.wav");
+    let options = cli::parse(&[
+        "--open".to_owned(),
+        container.display().to_string(),
+        "--record-wav".to_owned(),
+        out.display().to_string(),
+        "--record-seconds".to_owned(),
+        "1".to_owned(),
+        "--headless".to_owned(),
+    ])
+    .expect("解析录制调用");
+    let lines = run_batch(&options).expect("录制必须成功（片段跳过不致命）");
+    assert!(
+        lines.iter().any(|line| line.starts_with("recorded-wav:")),
+        "必须打印 recorded-wav 行: {lines:?}"
+    );
+    let summary = lines
+        .iter()
+        .find(|line| line.starts_with("audio-clips-skipped: "))
+        .unwrap_or_else(|| panic!("录制结束必须有跳过汇总行: {lines:?}"));
+    assert!(
+        summary.contains("跳过 1 条音频片段"),
+        "汇总必须明说条数: {summary}"
+    );
+    assert!(
+        summary.contains("原因:") && summary.contains("归档资产池里没有这份字节"),
+        "汇总必须带逐字原因: {summary}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

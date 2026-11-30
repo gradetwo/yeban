@@ -171,12 +171,6 @@ fn write_container(dir: &Path, name: &str, project: &YebanProjectV1) -> PathBuf 
 /// 摆到"第二条 MIDI 轨"上（身份升序；第一条留给导入的落点），摆放起点 **1920**（非零）。
 fn round_trip_fixture() -> (YebanProjectV1, EntityId, EntityId) {
     let mut project = demo_project();
-    // T-FIX-747：演示工程带一条 `solo=true` 的鼓轨；T-FIX-506 的可闻门会因此
-    // 把后面新增的第二条 MIDI 轨整条排除，导出的字节只剩 6 颗。判据要在**可闻**
-    // 的第二轨上验证往返，因此夹具先清掉 demo 的 solo（不改产品可闻规则）。
-    for track in project.tracks.values_mut() {
-        track.solo = false;
-    }
     project.time_signature = TimeSignature {
         numerator: 3,
         denominator: 4,
@@ -1736,13 +1730,8 @@ fn the_import_reports_every_aux_event_kind_as_read_and_dropped() {
     // ── ② 导入 + 重导出 ──
     let out = dir.join("out.mid");
     let saved = dir.join("out.yeban");
-    // T-FIX-747：`--project-sample default` 自带一条 `solo=true` 的鼓轨；T-FIX-506
-    // 的可闻门会把导入后拆分出的第二条 MIDI 轨排除（轨名从 3 变 2）。这条判据
-    // 量的是 aux 读取与拆分后果，所以用一个去掉 solo 的同源夹具，保持原期望。
-    let mut project = demo_project();
-    for track in project.tracks.values_mut() {
-        track.solo = false;
-    }
+    // T-FIX-1883 起出厂样本不带 solo/mute；本判据量 aux 读取与拆分后果。
+    let project = demo_project();
     let fixture = write_container(&dir, "no-solo.yeban", &project);
     let fixture_arg = fixture.to_str().expect("utf8");
     let run = invoke(&[
@@ -1979,10 +1968,11 @@ fn the_import_reports_every_aux_event_kind_as_read_and_dropped() {
 
 /// ⭐ T-FIX-750：solo 工程导入多轨 MIDI 时，拆分新建轨必须保持可闻。
 ///
-/// 控制臂：`--project-sample default` 自带的鼓轨 `solo=true`；导入一份 3 轨
+/// 控制臂：**自建**的 solo 工程（T-FIX-1883 起出厂样本不再带门控）：
+/// 在 `demo_project` 上显式把首条非主总线轨设 `solo=true`，导入一份 3 轨
 /// 5 音符文件后，若新拆轨不是 `solo_safe`，T-FIX-506 可闻门会把它整条排除，
 /// 导入报告仍说 `notes=5`，但重导出只剩 9 颗（工程 6 + 第一轨 3）。
-/// 本判据要求重导出 11 颗、3 条轨名，导入与导出计数一致，且不改变 solo 轨本身。
+/// 本判据要求重导出 11 颗、3 条轨名，导入与导出计数一致。
 #[test]
 fn solo_project_import_keeps_split_track_audible() {
     let dir = scratch_dir("solo-import");
@@ -1990,9 +1980,19 @@ fn solo_project_import_keeps_split_track_audible() {
     std::fs::write(&mid, all_aux_events_smf()).expect("写夹具");
     let out = dir.join("out.mid");
 
+    // 自建门控夹具：产品样本的默认可听完整性不被这条判据反向绑架。
+    let mut project = demo_project();
+    let solo_track = project
+        .tracks
+        .values_mut()
+        .find(|track| track.kind != TrackKind::Master)
+        .expect("演示工程必须有非主总线轨");
+    solo_track.solo = true;
+    let fixture = write_container(&dir, "solo-fixture.yeban", &project);
+
     let run = invoke(&[
-        "--project-sample",
-        "default",
+        "--open",
+        fixture.to_str().expect("utf8"),
         "--import-midi",
         mid.to_str().expect("utf8"),
         "--export-midi",

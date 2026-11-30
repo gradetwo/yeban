@@ -474,8 +474,8 @@ fn piano_roll_supports_2d_trackpad_vertical_pitch_and_horizontal_timeline_scroll
 
 #[test]
 fn piano_roll_auditions_and_inserts_notes_when_track_has_no_midi_clip_no_synth_or_is_audio() {
-    // 1. Startup demo_project(): Track 0 ("鼓", Midi) has solo=true; Track 1 ("贝斯") is Audio with no synth;
-    //    Track 3 ("主音") is Midi with 0 clips and 0 devices.
+    // 1. Startup demo_project(): T-FIX-1883 removes the factory solo/mute gate;
+    //    Track 1 ("贝斯") is Audio with no synth; Track 3 ("主音") is Midi with 0 clips/devices.
     let project = yeban_model::samples::demo_project();
     let view = ViewState::from_project(&project).expect("demo_project 投影成功");
     let scene = DemoScene::from_view(&view);

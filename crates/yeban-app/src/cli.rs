@@ -6951,6 +6951,10 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             duration_source.as_str(),
             project_end,
         ));
+        // ⭐ T-FIX-1883：录制结束也给跳过片段的汇总（条数＋原因），零跳过不出行。
+        if let Some(summary) = report.audio_clip_skip_summary() {
+            lines.push(format!("audio-clips-skipped: {summary}"));
+        }
     }
     if options.record_seconds.is_some() && options.record_wav.is_none() {
         return Err(CliError::Usage(
@@ -7629,6 +7633,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         //    CLI 从不读 ⇒ 生成后被丢弃，用户只看得到 `skipped=N` 的计数。
         //    ⛔ 一条跳过都没有时**一行都不多** ⇒ `--export-wav` 的既有 stdout 逐字不变
         //    （与上面削波／响度两行同一范式；不加新开关）。
+        // ⭐ T-FIX-1883：先给**一行汇总**（条数 ＋ 原因），再逐条保留原文明细；
+        //    用户不必在 stdout 的散行里自己数。无跳过 ⇒ 两段都不出（旧输出逐字不变）。
+        if let Some(summary) = report.audio_clip_skip_summary() {
+            lines.push(format!("audio-clips-skipped: {summary}"));
+        }
         for skipped in &report.audio_clips_skipped {
             lines.push(format!("audio-clip-skipped: {skipped}"));
         }

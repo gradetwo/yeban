@@ -103,6 +103,9 @@ pub struct RecordReport {
     pub bits: u16,
     /// 样本来源的**如实**文案（工程渲染／内存正弦；⛔ 不是声卡）。
     pub source: String,
+    /// ⭐ T-FIX-1883：工程渲染录音里被**如实跳过**的音频片段原因（空 = 零跳过）。
+    /// CLI/UI 汇总据此给条数＋原因，⛔ 不再只报一个计数。
+    pub audio_clips_skipped: Vec<String>,
     /// ⭐ 捕获开始的走带 tick（T-FIX-239）：调用方在起录时给的
     /// `起录播放头 + 预备拍 tick`；`None` = 调用方没给（直接用 `Recorder` 的
     /// 旧路，或 `--record-wav` 这类不走走带的入口）⇒ 落点方按停录播放头回落
@@ -214,6 +217,19 @@ impl InputGapMeter {
 }
 
 impl RecordReport {
+    /// ⭐ T-FIX-1883：跳过音频片段的单行汇总（条数＋原因）；零跳过 ⇒ `None`。
+    #[must_use]
+    pub fn audio_clip_skip_summary(&self) -> Option<String> {
+        if self.audio_clips_skipped.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "跳过 {} 条音频片段；原因: {}",
+            self.audio_clips_skipped.len(),
+            self.audio_clips_skipped.join("；")
+        ))
+    }
+
     /// 一行可读摘要（CLI 打印它）。
     #[must_use]
     pub fn summary(&self) -> String {
@@ -393,6 +409,7 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         source: SOURCE_LABEL.to_owned(),
         // ⭐ 测试音不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
+        audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
     })
 }
@@ -1018,6 +1035,7 @@ fn land_sink(
         bits: 24,
         source: session.source_label.to_owned(),
         start_tick: session.start_tick,
+        audio_clips_skipped: Vec::new(),
         gaps,
     })
 }
@@ -1101,6 +1119,7 @@ where
         source: "injected-frames".to_owned(),
         // ⭐ 注入帧不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
+        audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
     })
 }
@@ -1205,6 +1224,7 @@ pub fn record_project_under(
         project_dir,
     )
     .map_err(|error| RecordError::Render(error.to_string()))?;
+    let audio_clips_skipped = rendered.audio_clips_skipped.clone();
     let (samples, _frames, source_label, _digest) = (
         rendered.samples,
         rendered.frames,
@@ -1268,6 +1288,7 @@ pub fn record_project_under(
         source: source_label,
         // ⭐ 工程渲染录音不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
+        audio_clips_skipped,
         gaps: RecordGaps::default(),
     })
 }
@@ -1870,6 +1891,7 @@ mod tests {
                 bits: 24,
                 source: "test-slow-landing".to_owned(),
                 start_tick: None,
+                audio_clips_skipped: Vec::new(),
                 gaps: RecordGaps::default(),
             })
         });
