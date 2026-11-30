@@ -40,6 +40,9 @@ yeban-midi = { workspace = true }
 yeban-diagnostics = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
+# T-FIX-2002082：SVS 客户端的 https 通道复用树内 ureq+rustls（音源目录已引，
+# 不是新依赖，只是从传递依赖提为本 crate 直接依赖）。http 环回仍走 std::net。
+ureq.workspace = true
 # ⭐ T-FIX-470：锁文件的**身份校验**（fd 与路径是否同一个文件）。
 # 理由：锁文件用 unlink 释放 ⇒ 路径可能在我们拿到 fd 之后指向另一个 inode；
 # 只比路径不够，必须比设备 + inode（Windows 上是卷序列号 + 文件索引）。

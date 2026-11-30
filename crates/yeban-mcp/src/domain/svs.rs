@@ -32,12 +32,12 @@
 //! 16 MiB / 音频 512 MiB，超限 `serviceResponseTooLarge`），坏服务
 //! 不能用无界响应吃光本进程内存。
 //!
-//! ## 只支持 `http`（如实登记的边界）
+//! ## `https` / `http` 双通道（如实登记的边界）
 //!
-//! `std` 客户端没有 TLS：`https` 服务地址会在配置解析时就响亮拒绝
-//! （`IO_ERROR` + `reason: "httpsNotSupported"`），⛔ 不静默降级、不假装
-//! 连上。远端 tunnel 目前只能经本地 `http` 端点接入；TLS 支持是后续项
-//! （要么给服务加本地 http 出口，要么批一个 TLS 依赖），见 `NOTES.md`。
+//! `https` 走树内 `ureq`+`rustls`（与音源目录共用同一 TLS 依赖），API key
+//! 与乐谱因此可走 TLS；`http` 环回继续用最小 `std::net` 客户端。非环回
+//! `http`（来自环境变量）带 `serviceWarnings` 响亮告警（`insecureHttpService`），
+//! ⛔ 不静默降级、不把明文传输包装成安全调用。
 //!
 //! ## plan / apply 分工（与 `import_audio` 同款）
 //!
@@ -117,10 +117,28 @@ const MAX_AUDIO_RESPONSE_BYTES: u64 = 512 * 1024 * 1024;
 /// 解析后的服务配置（地址 + 可选 API key）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SvsConfig {
-    /// 去掉末尾 `/` 的 base URL（`http://host[:port][/prefix]`）。
+    /// 去掉末尾 `/` 的 base URL（`http(s)://host[:port][/prefix]`）。
     pub base_url: String,
     /// `YEBAN_SVS_API_KEY`（空串按未提供处理）。
     pub api_key: Option<String>,
+    /// 配置级告警（当前只有"非环回 http 明文传输"一条）；调用方必须原样上报。
+    pub warnings: Vec<Value>,
+}
+
+/// 非环回 `http` 的响亮告警（纯函数，便于独立钉住）；`https` 与环回均不告警。
+fn insecure_http_warning(scheme: &str, base_url: &str, host: &str) -> Option<Value> {
+    if scheme != "http" || is_loopback_host(host) {
+        return None;
+    }
+    Some(serde_json::json!({
+        "field": "service_url",
+        "reason": "insecureHttpService",
+        "severity": "warning",
+        "message": format!(
+            "SVS 服务 {base_url} 是非环回 http：API key 与乐谱将明文传输；\
+             请改用 https（tree-in ureq+rustls 已支持），不要把明文当安全调用"
+        ),
+    }))
 }
 
 /// 解析服务配置：实参 > 环境变量 > 缺省。
@@ -148,20 +166,17 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlNotHttp" }),
         )
     })?;
-    if scheme != "http" {
+    if scheme != "http" && scheme != "https" {
         return Err(Fault::domain_with_data(
-            ErrorCode::IoError,
-            format!(
-                "SVS 服务地址只支持 http（std 客户端无 TLS）：{base_url}；\
-                 请给服务配一个本地 http 端点，或等 TLS 依赖获批后再用 https"
-            ),
-            serde_json::json!({ "field": "service_url", "reason": "httpsNotSupported" }),
+            ErrorCode::InvalidParameterRange,
+            format!("`service_url` 只支持 http/https 地址: {base_url}"),
+            serde_json::json!({ "field": "service_url", "reason": "serviceUrlNotHttp" }),
         ));
     }
+    let target = parse_http_target(&base_url)?;
     if from_tool_arg {
         // 实参来源 ⇒ 只许环回。判定在建连接之前：被拒的地址根本不会
         // 收到带 API key 的请求（也不收到任何请求）。
-        let target = parse_http_target(&base_url)?;
         if !is_loopback_host(&target.host) {
             return Err(Fault::domain_with_data(
                 ErrorCode::InvalidParameterRange,
@@ -175,11 +190,19 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
             ));
         }
     }
+    let mut warnings = Vec::new();
+    if let Some(warning) = insecure_http_warning(scheme, &base_url, &target.host) {
+        warnings.push(warning);
+    }
     let api_key = match std::env::var(ENV_API_KEY) {
         Ok(key) if !key.is_empty() => Some(key),
         _ => None,
     };
-    Ok(SvsConfig { base_url, api_key })
+    Ok(SvsConfig {
+        base_url,
+        api_key,
+        warnings,
+    })
 }
 
 /// host 是否环回（`localhost` / 127.0.0.0/8 / `::1`）。
@@ -249,6 +272,8 @@ fn write_svs_temp_file(cache_path: &Path, wav: &[u8]) -> Result<(), Fault> {
 /// `http://host[:port][/prefix]` 的解析结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HttpTarget {
+    /// 是否 https（https 走 ureq+rustls，http 走 std::net）。
+    https: bool,
     /// `host` 或 `[ipv6]`（含括号，供 `TcpStream::connect` 直接用）。
     host: String,
     port: u16,
@@ -258,7 +283,7 @@ struct HttpTarget {
     host_header: String,
 }
 
-/// 解析 `http` 地址（`resolve_config` 已保证 scheme 为 `http`）。
+/// 解析 `http(s)` 地址（`resolve_config` 已保证 scheme 为 `http` 或 `https`）。
 ///
 /// # Errors
 ///
@@ -278,7 +303,9 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
             serde_json::json!({ "field": "service_url", "reason": "serviceUrlControlChars" }),
         ));
     }
-    let rest = base_url.strip_prefix("http://").unwrap_or(base_url);
+    let (scheme, rest) = base_url.split_once("://").unwrap_or(("http", base_url));
+    let https = scheme == "https";
+    let default_port = if https { 443 } else { 80 };
     let (authority, prefix) = match rest.split_once('/') {
         Some((authority, path)) => (authority, format!("/{path}")),
         None => (rest, String::new()),
@@ -294,7 +321,7 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
         // `[ipv6]` 或 `[ipv6]:port`。
         match bracketed.split_once("]:") {
             Some((inner, port_text)) => (format!("[{inner}]"), parse_port(port_text, base_url)?),
-            None => (authority.to_owned(), 80),
+            None => (authority.to_owned(), default_port),
         }
     } else {
         match authority.rsplit_once(':') {
@@ -309,15 +336,16 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
                 }
                 (host.to_owned(), parse_port(port_text, base_url)?)
             }
-            None => (authority.to_owned(), 80),
+            None => (authority.to_owned(), default_port),
         }
     };
-    let host_header = if port == 80 {
+    let host_header = if port == default_port {
         host.clone()
     } else {
         format!("{host}:{port}")
     };
     Ok(HttpTarget {
+        https,
         host,
         port,
         prefix: prefix.trim_end_matches('/').to_owned(),
@@ -529,6 +557,9 @@ impl SvsClient {
         timeout: Duration,
         max_response_bytes: u64,
     ) -> Result<HttpResponse, Fault> {
+        if self.target.https {
+            return self.request_https(method, path, body, timeout, max_response_bytes);
+        }
         let full_path = format!("{}{path}", self.target.prefix);
         let addr = format!("{}:{}", self.target.host, self.target.port);
         let mut resolved = addr
@@ -568,6 +599,94 @@ impl SvsClient {
             .map_err(|error| io_fault("发送 SVS 请求", &error))?;
         let raw = read_capped(&mut stream, max_response_bytes)?;
         parse_response(&raw)
+    }
+
+    /// https 请求：复用树内 `ureq`+`rustls`（与音源目录同一个 TLS 依赖）。
+    /// 响应体同样有字节上限，超限响亮拒绝；URI 只由已解析的 host/port/prefix 拼出。
+    fn request_https(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_response_bytes: u64,
+    ) -> Result<HttpResponse, Fault> {
+        let scheme = if self.target.https { "https" } else { "http" };
+        let url = format!(
+            "{scheme}://{}:{}{}{path}",
+            self.target.host, self.target.port, self.target.prefix
+        );
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_per_read(Some(timeout))
+            .timeout_global(Some(timeout))
+            .max_redirects(0)
+            .build()
+            .into();
+        // ureq 3 的 RequestBuilder 按有无 body 分型：POST 用 send(body)，GET 用 call()。
+        let authorization = self.api_key.as_ref().map(|key| format!("Bearer {key}"));
+        let mut response = match (method, body) {
+            ("POST", Some(body)) => {
+                let mut request = agent.post(&url).header("Content-Type", "application/json");
+                if let Some(value) = &authorization {
+                    request = request.header("Authorization", value);
+                }
+                request.send(body)
+            }
+            ("POST", None) => {
+                let mut request = agent.post(&url);
+                if let Some(value) = &authorization {
+                    request = request.header("Authorization", value);
+                }
+                request.send(&b""[..])
+            }
+            ("GET", None) => {
+                let mut request = agent.get(&url);
+                if let Some(value) = &authorization {
+                    request = request.header("Authorization", value);
+                }
+                request.call()
+            }
+            (other, _) => {
+                return Err(Fault::domain_with_data(
+                    ErrorCode::InvalidParameterRange,
+                    format!("SVS https 不支持的方法/载荷组合: {other}"),
+                    serde_json::json!({ "reason": "svsUnsupportedMethod" }),
+                ));
+            }
+        }
+        .map_err(|error| {
+            Fault::domain_with_data(
+                ErrorCode::IoError,
+                format!("SVS https 请求失败：{error}"),
+                serde_json::json!({ "reason": "serviceHttpsError" }),
+            )
+        })?;
+        let status = response.status().as_u16();
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(max_response_bytes)
+            .read_to_vec()
+            .map_err(|error| {
+                if error.to_string().to_lowercase().contains("limit") {
+                    Fault::domain_with_data(
+                        ErrorCode::IoError,
+                        format!("SVS 服务响应超过 {max_response_bytes} 字节上限，已拒绝读取"),
+                        serde_json::json!({ "reason": "serviceResponseTooLarge" }),
+                    )
+                } else {
+                    Fault::domain_with_data(
+                        ErrorCode::IoError,
+                        format!("读取 SVS https 响应失败：{error}"),
+                        serde_json::json!({ "reason": "serviceHttpsError" }),
+                    )
+                }
+            })?;
+        Ok(HttpResponse {
+            status,
+            body: bytes,
+        })
     }
 
     /// 2xx 响应体解析为 JSON；非 2xx ⇒ `serviceHttp`，坏 JSON ⇒ `serviceBadJson`。
@@ -1516,6 +1635,11 @@ fn status_state(status: &Value) -> Result<&str, Fault> {
 // plan 入口（由 `domain::plan` 路由；`apply` 在 `domain::apply_plan_model`）
 // ===========================================================================
 
+/// 配置级告警（非环回 http 明文传输）原样进工具回执，⛔ 不静默吞掉。
+fn service_warnings(config: &SvsConfig) -> Value {
+    Value::Array(config.warnings.clone())
+}
+
 /// `synthesize_singing` 的 plan：提交（`dryRun` 只校验不提交）。
 ///
 /// # Errors
@@ -1531,6 +1655,7 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             data: serde_json::json!({
                 "wouldSubmit": true,
                 "serviceUrl": config.base_url,
+                "serviceWarnings": service_warnings(&config),
                 "partsTotal": parts_total,
                 "takesTotal": takes_total,
                 "note": "dryRun：只校验参数，未向服务提交",
@@ -1569,6 +1694,7 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             "partsTotal": server_parts,
             "takesTotal": server_takes,
             "serviceUrl": client.base_url(),
+            "serviceWarnings": service_warnings(&config),
             "note": "提交成功只是任务已入队；用 svs_job 轮询完成情况",
         }),
     })
@@ -1584,12 +1710,12 @@ pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let args = parse_svs_job_args(call)?;
     let config = resolve_config(args.service_url.as_deref())?;
     let client = SvsClient::new(&config)?;
-    match args.want {
+    let mut plan = match args.want {
         SvsWant::Status => {
             let status = client.job_status(&args.job_id)?;
-            Ok(Plan::SvsJob {
+            Plan::SvsJob {
                 data: status_summary(&status)?,
-            })
+            }
         }
         SvsWant::Receipt => {
             let receipt = client.job_receipt(&args.job_id)?;
@@ -1597,15 +1723,28 @@ pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 .get("job_id")
                 .and_then(Value::as_str)
                 .unwrap_or(&args.job_id);
-            Ok(Plan::SvsJob {
+            Plan::SvsJob {
                 data: serde_json::json!({
                     "jobId": job_id,
                     "receipt": receipt,
                 }),
-            })
+            }
         }
-        SvsWant::Audio => plan_svs_audio(domain, call, &args, &client),
+        SvsWant::Audio => plan_svs_audio(domain, call, &args, &client)?,
+    };
+    if !config.warnings.is_empty() {
+        let warnings = service_warnings(&config);
+        match &mut plan {
+            Plan::SvsJob { data } | Plan::SvsSubmit { data } => {
+                data["serviceWarnings"] = warnings;
+            }
+            Plan::SvsAudio { report, .. } => {
+                report["serviceWarnings"] = warnings;
+            }
+            _ => {}
+        }
     }
+    Ok(plan)
 }
 
 /// `svs_job` `want=audio` 的 plan（取音频；`trackId` 给定时落轨）。
@@ -1924,9 +2063,36 @@ mod tests {
     }
 
     #[test]
-    fn https_is_rejected_loudly_at_config_time() {
-        let error = resolve_config(Some("https://example.com")).expect_err("https 必须被拒");
-        assert_eq!(error.domain_code(), Some(ErrorCode::IoError));
+    fn https_is_accepted_at_config_time() {
+        // 工具实参的环回限制仍然存在；https 只是多了 TLS 通道，不放宽来源规则。
+        let config = resolve_config(Some("https://127.0.0.1:8443")).expect("https 必须被接受");
+        assert_eq!(config.base_url, "https://127.0.0.1:8443");
+        assert!(config.warnings.is_empty(), "https 不应有明文告警");
+        assert!(
+            resolve_config(Some("https://example.com")).is_err(),
+            "远端仍不许经工具实参指定"
+        );
+    }
+
+    #[test]
+    fn https_target_defaults_to_443_and_marks_tls() {
+        let target = parse_http_target("https://example.com").expect("解析 https");
+        assert!(target.https);
+        assert_eq!(target.port, 443);
+        assert_eq!(target.host_header, "example.com");
+        let explicit = parse_http_target("https://example.com:8443/prefix").expect("解析 https");
+        assert_eq!(explicit.port, 8443);
+        assert_eq!(explicit.prefix, "/prefix");
+    }
+
+    #[test]
+    fn non_loopback_http_warning_is_loud_and_loopback_https_are_quiet() {
+        let warning = insecure_http_warning("http", "http://example.com", "example.com")
+            .expect("非环回 http 必须告警");
+        assert_eq!(warning["reason"], "insecureHttpService");
+        assert_eq!(warning["severity"], "warning");
+        assert!(insecure_http_warning("http", "http://127.0.0.1:8000", "127.0.0.1").is_none());
+        assert!(insecure_http_warning("https", "https://example.com", "example.com").is_none());
     }
 
     /// 取领域失败的结构化 `reason`（断言用）。
