@@ -1295,22 +1295,22 @@ pub fn prune_recent_projects(list: &[RecentProject]) -> Vec<RecentProject> {
 /// ⭐ 从最近清单**移除一条**（T-FIX-312）：读-改-写同一条默认路径，
 /// 保住 `language` / `layout` 等其它字段。路径按**规范化身份**匹配
 /// （与 [`touch_recent_project`] 的去重键同一条口径）。
-pub fn forget_recent_project(path: &std::path::Path) {
+pub fn forget_recent_project(path: &std::path::Path) -> Result<(), String> {
     let path = recent_project_identity(path);
-    if let Err(error) = update(|settings| {
+    update(|settings| {
         settings
             .recent_projects
             .retain(|entry| recent_project_identity(&entry.path) != path);
-    }) {
-        eprintln!("[yeban-app] 从最近清单移除写回失败（下次启动仍在）: {error}");
-    }
+    })
+    .map(|_| ())
+    .map_err(|error| format!("从最近清单移除写回失败（清单未变）: {error}"))
 }
 
 /// ⭐ **清空最近清单**（T-FIX-312）：写回空数组，⛔ 不再写回死路径。
-pub fn clear_recent_projects() {
-    if let Err(error) = update(|settings| settings.recent_projects.clear()) {
-        eprintln!("[yeban-app] 清空最近清单写回失败（下次启动仍在）: {error}");
-    }
+pub fn clear_recent_projects() -> Result<(), String> {
+    update(|settings| settings.recent_projects.clear())
+        .map(|_| ())
+        .map_err(|error| format!("清空最近清单写回失败（清单未变）: {error}"))
 }
 
 /// 把设置写到 `path`（调用方必须已经持有跨进程锁）。

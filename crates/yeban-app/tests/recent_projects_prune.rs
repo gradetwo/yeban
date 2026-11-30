@@ -134,13 +134,13 @@ fn dead_recent_entries_are_pruned_persisted_and_never_come_back() {
     // ---- ④ 单条移除 / 清空都写回空清单，不带死路径 ----
     settings.recent_projects = vec![entry(&alive, 2), entry(&fresh, 1)];
     yeban_app::settings::save(&settings).expect("夹具：两条活记录");
-    yeban_app::settings::forget_recent_project(&alive);
+    yeban_app::settings::forget_recent_project(&alive).expect("移除写回应成功");
     assert_eq!(
         yeban_app::settings::load_from(&settings_file).recent_projects,
         vec![entry(&fresh_canonical, 1)],
         "单条移除按路径逐字节匹配，别的字段与条目不受影响"
     );
-    yeban_app::settings::clear_recent_projects();
+    yeban_app::settings::clear_recent_projects().expect("清空写回应成功");
     assert!(
         yeban_app::settings::load_from(&settings_file)
             .recent_projects

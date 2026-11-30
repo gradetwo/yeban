@@ -15992,15 +15992,24 @@ pub fn wire_startup_chooser(
                     if !entry.exists {
                         // ⭐ T-FIX-312：失效条目不再只报错 —— 顺手从最近清单移除
                         // 并写回 settings.json，下次启动不再占一格。当前工程仍一位不动。
-                        crate::settings::forget_recent_project(&entry.path);
-                        fail(
-                            &ui,
-                            "recent-missing",
-                            &format!(
-                                "`{}` 已不存在，不能打开（当前工程一位没动）；已从最近清单移除",
-                                entry.path.display()
+                        match crate::settings::forget_recent_project(&entry.path) {
+                            Ok(()) => fail(
+                                &ui,
+                                "recent-missing",
+                                &format!(
+                                    "`{}` 已不存在，不能打开（当前工程一位没动）；已从最近清单移除",
+                                    entry.path.display()
+                                ),
                             ),
-                        );
+                            Err(reason) => fail(
+                                &ui,
+                                "recent-remove-failed",
+                                &format!(
+                                    "`{}` 已不存在，不能打开（当前工程一位没动）；从最近清单移除失败（清单未变）：{reason}",
+                                    entry.path.display()
+                                ),
+                            ),
+                        }
                         return;
                     }
                     let path = entry.path.clone();
@@ -40280,11 +40289,13 @@ pub fn wire_aether_actions(
                     // ⭐ T-FIX-312：最近工程清单的清空入口（命令面板 / 菜单
                     // 走 on_command_execute 的同一个分派点）。单条移除的另一条
                     // 路由"打开文件失败 ⇒ forget_recent_project"在启动选择器臂里。
-                    "recent-clear" => {
-                        crate::settings::clear_recent_projects();
-                        let notice = "最近工程清单已清空（settings.json 已写回）";
-                        update_toast(&ui, notice);
-                    }
+                    "recent-clear" => match crate::settings::clear_recent_projects() {
+                        Ok(()) => update_toast(&ui, "最近工程清单已清空（settings.json 已写回）"),
+                        Err(reason) => update_toast(
+                            &ui,
+                            &format!("最近工程清单清空失败（settings.json 未变）：{reason}"),
+                        ),
+                    },
                     // ⭐ T-FIX-487：按锚点打开帮助（`help-topic:<anchor>`），
                     // 落点是 `crate::help::open_help_topic`（注册表精确匹配，
                     // 表外锚点只报提示、不打开）。必须放在 `other` 臂之前。
