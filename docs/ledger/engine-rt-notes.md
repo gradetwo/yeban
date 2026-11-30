@@ -278,13 +278,14 @@ impl CompensationBank {
 
 1. **不能发声**：`process_quantum` 只做"事件出队 → 快照切换 → 清空输出块 → 电平上报"。
    测试里"输出全零"是**设计事实**，不是引擎正常的证据。
-2. **实时线程优先级 [ROAD-M2-001] 未实现**：cpal 0.18 的 `realtime` feature 只在
-   `wasapi`/`aaudio`/`pipewire`/`jack` 出现，macOS 与 Linux-ALSA 路径没有开关。
-   自研需要 `pthread_setschedparam`（新 `libc` 依赖）或 macOS `thread_policy_set`。
-   ⭐ **T-FIX-238 的边界**：本线只加了**观测**（相邻 `playback` 时间戳跳跃 ⇒
-   `EngineStats::xrun_count` / `max_gap_frames`，诊断行
-   `device::audio_callback_health_line`），**没有**引入 `libc` / 平台分支 / 优先级
-   提升 ⇒ 第 281 行的缺口仍在，N3 仍待裁决。
+2. **实时线程优先级 [ROAD-M2-001] 模块已实现，产品线程尚未接线**：
+   平台调度在 `src/rt_priority.rs`（Linux `sched_setscheduler` / macOS
+   `thread_policy_set(THREAD_TIME_CONSTRAINT_POLICY)`，`libc` 依赖经 T-FIX-93
+   裁决准许，结构化响亮失败；判据 `tests/rt_priority.rs` 4 条）。§5.2 的 N3 已关闭
+   （2026-11-24）。剩余缺口：cpal 0.18 自有回调线程无注入钩子，需宿主在自有线程
+   显式调用；`grep -rn "set_current_thread_realtime" crates/yeban-app` 目前 0 命中
+   ⇒ 产品线程尚无调用点。T-FIX-238 的观测（`xrun_count` / `max_gap_frames` /
+   `device::audio_callback_health_line`）只覆盖诊断，不等于设置优先级。
 3. **独占模式**：cpal 0.18 无 API。`RequireExclusive` 返回明确错误；`PreferExclusive`
    降级为共享并如实记录在 `NegotiatedConfig::share_mode`。
 4. **只支持 `f32`**：非 `f32` 明确报错，不做静默格式转换（会引入未验证的样本路径）。
