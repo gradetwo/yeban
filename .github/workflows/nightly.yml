@@ -48,11 +48,16 @@
 #  （--sort=name + --mtime=SOURCE_DATE_EPOCH，值 1759638400 与 release.yml /
 #   gates-manual.yml 是同一个仓库既有变量）、同一个包内布局（yeban-app、yeban-mcp、
 #   LICENSE、BUILD-INFO.txt）。改动打包路时两边要同步改，并说明理由。
-# **归档名稳定 ⇒ 无需清理旧包**：偃师版要删旧归档，是因为它的归档名里带 commit 短哈希；
-#   夜半归档名是 yeban-<工作区版本>-<目标>.tar.gz（版本在两次发版之间不变），
-#   新 Release 里只有本次 5 个归档＋5 个安装包（yeban-<版本>-<目标>.msi/.dmg/.deb，
-#   同样是"版本号＋固定模板"，无 commit 哈希无日期 —— 下一期 Homebrew cask / AUR
-#   yeban-bin / APT 仓库靠这个模板拼下载 URL）＋SHA256SUMS ⇒ Release 里永远只有最新一套包。
+# **归档名带 commit 短哈希 ⇒ 名字即内容**：夜半的**归档**（tar.gz）名是
+#   yeban-<工作区版本>-<目标>-g<7 位短哈希>.tar.gz —— 版本在两次发版之间不变，
+#   若名字里没有哈希，同名的资产内容会持续变化（ISS 审计 F6：下载下来的包无从判断
+#   是哪次 main）。短哈希由 $GITHUB_SHA 前 7 位取，与包内 BUILD-INFO.txt 的
+#   `source commit (short)` 逐字一致。
+#   ⚠ **安装包名刻意保持模板不变**（yeban-<版本>-<目标>.msi/.dmg/.deb）：下一期
+#   Homebrew cask / AUR yeban-bin / APT 仓库靠这个模板拼下载 URL，加哈希会让它们全断。
+#   安装包的身份由 SHA256SUMS + Release 说明里的 commit 承担（说明同时给全哈希与短哈希）。
+#   归档名变了也不需要清理旧包：publish job 是**先删后建**（`gh release delete nightly`），
+#   Release 里永远只有本次的一套包。
 # **冒烟**：解包后跑包里的 yeban-app --version，与工作区清单版本逐字比对
 #  （release.yml 的版本对账同款判据；yeban-mcp 没有 --version 开关，不拿它冒烟，
 #   只验它在包里存在且可执行）。
@@ -246,7 +251,10 @@ jobs:
           PY
           )"
           TARGET="${{ matrix.target }}"
-          NAME="yeban-${VERSION}-${TARGET}"
+          # 短哈希：$GITHUB_SHA 前 7 位（与 BUILD-INFO.txt 的 source commit 同源）。
+          # 归档名带它 ⇒ 「同名资产内容持续变化」被消灭；安装包名**不带**（外部仓库拼 URL，见文件头）。
+          SHORT_SHA="$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)"
+          NAME="yeban-${VERSION}-${TARGET}-g${SHORT_SHA}"
           mkdir -p dist
 
           mkdir -p "stage/$NAME"
@@ -272,6 +280,7 @@ jobs:
             printf '夜半 (Yeban) nightly %s\n' "$VERSION"
             printf 'target: %s\n' "$TARGET"
             printf 'source commit: %s\n' "${GITHUB_SHA}"
+            printf 'source commit (short): %s\n' "${SHORT_SHA}"
             printf 'rustc: %s\n' "$(rustc --version)"
             printf 'built at (SOURCE_DATE_EPOCH=%s): %s\n' "$SOURCE_DATE_EPOCH" "$(python3 -c 'import datetime, os; print(datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')"
             printf 'features: 默认档 —— in-process-mcp 已编译 (2026-11-12 裁决默认开, ADR-0072); experimental-als-export / experimental-logic-export 未编译\n'
@@ -398,7 +407,9 @@ jobs:
           print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])
           PY
           )"
-          NAME="yeban-${VERSION}-${{ matrix.target }}"
+          # stage 目录名必须与打包步逐字一致（打包步已带 -g<短哈希>）。
+          SHORT_SHA="$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)"
+          NAME="yeban-${VERSION}-${{ matrix.target }}-g${SHORT_SHA}"
           case "${{ matrix.target }}" in
             *-unknown-linux-gnu)
               YEBAN_PKG_INSTALL_TEST=1 bash scripts/dev/package-linux-deb.sh "stage/$NAME" "${{ matrix.target }}" dist
@@ -443,7 +454,8 @@ jobs:
   #
   # - 不用第三方 release action：`gh` + `GITHUB_TOKEN`（contents: write 只给这一个 job）。
   # - 顺序是"构建全绿 → 取回校验 → 更新 Release" ⇒ 中途红不会留下半份可见发行物。
-  # - 归档名稳定（yeban-<版本>-<目标>.tar.gz），同名 --clobber 即覆盖 ⇒ 不需要删旧包。
+  # - 归档名带 -g<短哈希>（yeban-<版本>-<目标>-g<7 位>.tar.gz）⇒ 名字即内容；
+  #   安装包名保持模板（外部仓库拼 URL），身份靠 SHA256SUMS + 本说明的 commit。
   # - 说明写 commit + 构建时间（UTC）：Release 页一眼能看出这是哪次 main 的包。
   # ---------------------------------------------------------------------------
   publish:
@@ -486,7 +498,7 @@ jobs:
             ( cd "$(dirname "$f")" && sha256sum -c ./*.sha256 )
           done
           NOTES="Rolling nightly build from main.
-          Commit: ${GITHUB_SHA}
+          Commit: ${GITHUB_SHA:0:7} (${GITHUB_SHA})
           Built at (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)
           Installers: Windows .msi, macOS .dmg, Linux .deb are included. All packages are unsigned (the macOS app is ad-hoc signed, not notarized), so your OS will ask you to allow them manually."
           # 删后重建（见文件头“删后重建”）：edit 不动 published_at，故先删再建；
