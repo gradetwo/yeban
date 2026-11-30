@@ -5,7 +5,8 @@
 //!
 //! 新行为（[`yeban_app::host::ModulePaths::from_env_for_project`] 的三档优先级）：
 //! env `YEBAN_UI_EXPORT_WAV_PATH` 已给 ⇒ 原样；否则工程有文件落点 ⇒
-//! 工程目录 + `ui-export.wav`（绝对路径）；否则 ⇒ 相对缺省（旧行为）。
+//! 工程目录 + `ui-export.wav`（绝对路径）；否则 ⇒ 文档目录 `Yeban/ui-export.wav`
+//! 的绝对路径；文档目录不可知时才退回相对名（T-FIX-1978）。
 //!
 //! 本文件只有一个 `#[test]`（与 `tests/ui_export_dialog.rs` 同款）：环境变量是
 //! 进程全局的，单测二进制里改它才不会干扰其它判据。
@@ -74,16 +75,33 @@ fn export_wav_default_prefers_env_then_project_dir_then_cwd() {
         "env 已设时工程目录缺省不许覆盖它"
     );
 
-    // ③ env 未设 + 新建未保存工程 ⇒ 相对缺省（旧行为，不拦接线）。
+    // ③ env 未设 + 新建未保存工程 ⇒ 文档目录 `Yeban/ui-export.wav` 的绝对路径，
+    //    ⛔ 不再是裸相对名（否则会落进程 cwd）。
     // SAFETY: 同上 —— 单 `#[test]` 的进程。
     unsafe {
         std::env::remove_var("YEBAN_UI_EXPORT_WAV_PATH");
     }
     let paths = ModulePaths::from_env_for_project(None);
+    assert!(
+        paths.export_wav.is_absolute(),
+        "无工程落点时缺省也必须是绝对路径: {}",
+        paths.export_wav.display()
+    );
     assert_eq!(
-        paths.export_wav,
-        std::path::PathBuf::from("ui-export.wav"),
-        "无工程落点时保持相对缺省"
+        paths.export_wav.file_name().and_then(|name| name.to_str()),
+        Some("ui-export.wav"),
+        "无工程落点仍应使用 ui-export.wav: {}",
+        paths.export_wav.display()
+    );
+    assert_eq!(
+        paths
+            .export_wav
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .and_then(|name| name.to_str()),
+        Some("Yeban"),
+        "无工程落点应落在文档目录 Yeban/ 下: {}",
+        paths.export_wav.display()
     );
 
     // 恢复调用方环境（本二进制单测，仍按规矩还原）。

@@ -95,6 +95,15 @@ fn export_dialog_seed_and_browse_fill_back_use_the_visible_form() {
         "默认导出路径显示不得带扩展长度前缀"
     );
 
+    // ①-b 旧版裸 `ui-export.wav`（会落进程 cwd）在播种时必须换成绝对缺省。
+    ui.set_export_wav_path("ui-export.wav".into());
+    host::seed_export_wav_path(&ui, Path::new("/home/studio/Yeban/ui-export.wav"));
+    assert_eq!(
+        ui.get_export_wav_path().as_str(),
+        "/home/studio/Yeban/ui-export.wav",
+        "旧版裸 ui-export.wav 不得继续按 cwd 相对路径使用"
+    );
+
     // ② 用户已填的普通路径不被默认值覆盖，也不被额外改写。
     ui.set_export_wav_path(r"D:\music\my-take.wav".into());
     host::seed_export_wav_path(&ui, Path::new(r"\\?\D:\elsewhere\ui-export.wav"));

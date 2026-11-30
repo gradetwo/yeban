@@ -15881,11 +15881,11 @@ fn save_first_through_the_existing_entry(ui: &MainWindow) -> Result<(), String> 
 /// `crate::import_midi::destination`）。⚠ 界面**没有**开关、**没有**轨道选择器；
 /// ⛔ CLI 自己的默认值一位不动（`--midi-in` 单给仍然是只读诊断）。
 ///
-/// 缺省值落在**当前工作目录**下（`ui-export.wav`，仅此一条仍是旧口径），⛔ **不**落到系统临时目录：后者的路径里带
-/// 随机分量，会让回执行不可复现，而"回执里的路径"正是判据要断言的东西。
-/// 其余四条（T-FIX-179 起）：无工程落点时缺省改走**文档目录 `Yeban/` 下的绝对路径**
-/// （见 [`ModulePaths::from_env_for_project`]），⛔ 不再落进程 cwd —— 从 Finder
-/// 双击 .app / 桌面快捷方式启动时 cwd 可能是 `/`、`C:\Windows\System32` 等不可写目录。
+/// 缺省值**绝不**落进程 cwd（T-FIX-1978）：有工程落点 ⇒ 工程目录 + `ui-export.wav`；
+/// 无工程落点 ⇒ **文档目录 `Yeban/ui-export.wav` 的绝对路径**；文档目录不可知时才退回
+/// 相对名。⛔ 不落系统临时目录：随机分量会让回执行不可复现。
+/// 从 Finder 双击 .app / 桌面快捷方式启动时 cwd 可能是 `/`、`C:\Windows\System32`
+/// 等不可写目录，落 cwd 会让用户不知道文件去了哪。
 ///
 /// ⚠ 边界（`[PATCH UI-WIRING-01]` 更正，如实登记）：本结构**只负责给缺省路径**，
 /// ⛔ 不认识文件对话框。`#86` 乙的 [`crate::file_picker::FilePicker`] 能力面早已存在，
@@ -16038,15 +16038,27 @@ pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
 /// 扩展前缀按 [`user_visible_path`] 还原，不覆盖用户真正填过的文件名/目录。
 pub fn seed_export_wav_path(ui: &MainWindow, default: &std::path::Path) {
     let current_path = ui.get_export_wav_path().to_string();
-    if current_path.trim().is_empty() {
+    let trimmed = current_path.trim();
+    // 旧版缺省是裸 `ui-export.wav`：它会被当成相对路径落进程 cwd。升级后首次打开
+    // 导出框时必须把这个遗留值替换成绝对缺省；用户自己填的其它相对/绝对路径仍不覆盖。
+    let legacy_cwd_default = is_legacy_export_wav_default(std::path::Path::new(trimmed));
+    if trimmed.is_empty() || legacy_cwd_default {
         let visible = user_visible_path(default);
         ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
     } else {
-        let visible = user_visible_path(std::path::Path::new(current_path.trim()));
-        if visible.to_string_lossy() != current_path.trim() {
+        let visible = user_visible_path(std::path::Path::new(trimmed));
+        if visible.to_string_lossy() != trimmed {
             ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
         }
     }
+}
+
+/// 旧版 `ModulePaths::default().export_wav` 的裸相对名；只用于升级时播种。
+fn is_legacy_export_wav_default(path: &std::path::Path) -> bool {
+    path.file_name() == Some(std::ffi::OsStr::new("ui-export.wav"))
+        && path
+            .parent()
+            .is_none_or(|parent| parent.as_os_str().is_empty())
 }
 
 impl ModulePaths {
@@ -16096,22 +16108,9 @@ impl ModulePaths {
         // 本函数只做"读环境变量 / 给缺省值"，超出 `MAX_SECONDS` 的值会让那条路
         // 如实返回 `InvalidSeconds`（⭐ 与 CLI 完全同一条判定）。
         let midi_in_seconds = seconds_from("YEBAN_UI_MIDI_IN_SECONDS", defaults.midi_in_seconds);
-        // ⭐ 三档优先级（审评 2026-10-31 P2-3 给 WAV 的那一份，T-FIX-167 给 MIDI 补齐）：
-        // env > 工程目录 > 相对缺省（见 `from_env_for_project` 的文档）。
-        let tiered =
-            |env_name: &str, file_name: &str, default: std::path::PathBuf| match read(env_name) {
-                Some(path) => path,
-                None => match project_dir {
-                    Some(dir) => {
-                        let base = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-                        base.join(file_name)
-                    }
-                    None => default,
-                },
-            };
-        // ⭐ T-FIX-179：其余四条与上面同款三档，只是第三档是**绝对**缺省
-        // （文档目录 `Yeban/<file_name>`），⛔ 不落进程 cwd；文档目录不可知时
-        // 才退回相对缺省（旧行为）。`export_wav` 不动（见上）。
+        // ⭐ 三档优先级（审评 2026-10-31 P2-3，T-FIX-167 给 MIDI 补齐）：
+        // env > 工程目录 > **文档目录 `Yeban/<file_name>` 绝对缺省**；
+        // 文档目录不可知时才退回相对名。⛔ 五条入口都不落进程 cwd（T-FIX-1978）。
         let tiered_absolute =
             |env_name: &str, file_name: &str, default: std::path::PathBuf| match read(env_name) {
                 Some(path) => path,
@@ -16125,7 +16124,7 @@ impl ModulePaths {
                         .unwrap_or(default),
                 },
             };
-        let export_wav = tiered(
+        let export_wav = tiered_absolute(
             "YEBAN_UI_EXPORT_WAV_PATH",
             "ui-export.wav",
             defaults.export_wav,
@@ -22648,12 +22647,13 @@ pub fn wire_module_actions_with_shared(
                 .borrow()
                 .clone()
                 .map(|(instrument, path)| (instrument, Some(path)));
-            // 输出路径：对话框为空 ⇒ 宿主缺省（`ModulePaths::export_wav`，
-            // 仍可被 `YEBAN_UI_EXPORT_WAV_PATH` 覆盖）。
+            // 输出路径：对话框为空、或仍是旧版裸 `ui-export.wav` ⇒ 宿主绝对缺省
+            // （`ModulePaths::export_wav`，仍可被 `YEBAN_UI_EXPORT_WAV_PATH` 覆盖）。
             let path_text = ui.get_export_wav_path();
             let target = {
                 let trimmed = path_text.trim();
-                if trimmed.is_empty() {
+                if trimmed.is_empty() || is_legacy_export_wav_default(std::path::Path::new(trimmed))
+                {
                     default_target.clone()
                 } else {
                     std::path::PathBuf::from(trimmed)
