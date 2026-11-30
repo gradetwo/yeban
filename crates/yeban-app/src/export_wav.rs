@@ -2681,4 +2681,38 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    /// ⭐ T-FIX-2003038（红对照）：`--sfz` 旁路缺样本时，导出报告必须带结构化读数，
+    /// GUI/CLI 才能追加 `sfz_missing` 与可见警告（修复前 `sfz_decoded` 为空 ⇒ 红）。
+    #[test]
+    fn bypass_export_with_missing_sample_reports_sfz_missing() {
+        let dir = std::env::temp_dir().join(format!("yeban-t3038-bypass-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let sfz_path = dir.join("missing.sfz");
+        std::fs::write(&sfz_path, "<region> sample=no-such-sample.wav key=60\n").expect("写 SFZ");
+        let instrument = yeban_engine::sfz_instrument::SfzInstrument::load(
+            "<region> sample=no-such-sample.wav key=60\n".to_owned(),
+            &yeban_sfz::parser::ParseLimits::default(),
+        )
+        .expect("装载");
+        let target = dir.join("out.wav");
+        let report = export_wav_with_sfz_file(
+            &yeban_model::samples::filled_project(),
+            &target,
+            WavExportOptions::default(),
+            Some((std::sync::Arc::new(instrument), Some(sfz_path))),
+        )
+        .expect("旁路缺样本仍须导出成功（回退正弦）");
+        assert!(
+            !report.sfz_decoded.is_empty(),
+            "旁路缺样本必须产出结构化读数（T-FIX-2003038）"
+        );
+        let (_, decoded) = &report.sfz_decoded[0];
+        assert_eq!(
+            decoded.missing_sample_paths,
+            vec!["no-such-sample.wav".to_owned()],
+            "缺失的 sample= 原文必须进报告"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

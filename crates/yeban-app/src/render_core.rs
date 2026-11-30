@@ -408,8 +408,10 @@ pub struct RenderProjectOutput {
     pub audio_clips_skipped: Vec<String>,
     /// ⭐ 控制侧 SFZ 解码读数（任务单 `#79`；键 = 轨）。
     ///
-    /// 空 = 本次渲染**没有**走模型 SFZ 链条（没有 `TrackV3.sampler`，或走了 `--sfz` 旁路 /
-    /// 最小音源）。有内容 = 每条 `PendingSfz` 都真的读了盘并摊平（缺样本也**如实登记**）。
+    /// 空 = 本次渲染**没有**可读的 SFZ 读数（没有 `TrackV3.sampler`，或走了**干净**的
+    /// `--sfz` 旁路 / 最小音源）。有内容 = 每条 `PendingSfz` 都真的读了盘并摊平
+    /// （缺样本也**如实登记**）；`--sfz` 旁路若有读不到的样本，T-FIX-2003038 起也会
+    /// 通过 `bypass_decode_report` 在此登记一条同形读数，供导出回执显示 `sfz_missing`。
     pub sfz_decoded: Vec<(EntityId, crate::sfz_load::SfzDecodeReport)>,
     /// ⭐ 任务单 `#302`：母线限制器**累计压过的帧数**（立体声联动按帧计；
     /// `limiter: false` 时恒为 `0`）。这是"on 态真的在工作"的机械读数。
@@ -1159,6 +1161,15 @@ pub fn render_project_f32_with_plans_under(
             }
             if table.missing.len() > SHOWN {
                 eprintln!("  …… 另有 {} 个，未列出", table.missing.len() - SHOWN);
+            }
+            // ⭐ T-FIX-2003038：stderr 只是一半 —— 同步产出结构化读数进 `sfz_decoded`，
+            // 让 `--sfz` 旁路的 GUI/CLI 导出回执也带 `sfz_missing` 与可见警告。
+            // 复用既有报告通道，⛔ 不新造第二套口径；干净旁路（missing 为空）一位不动。
+            if let Some(path) = sfz_path.as_ref() {
+                sfz_decoded.push((
+                    yeban_model::EntityId::default(),
+                    crate::sfz_load::bypass_decode_report(path, table, instrument.region_count()),
+                ));
             }
         }
         for track_id in sourced.clone() {

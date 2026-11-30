@@ -1497,6 +1497,68 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
     }
 }
 
+/// ⭐ T-FIX-2003038：`--sfz` **旁路**的缺样本读数编译成与模型链条同形的 `SfzDecodeReport`。
+///
+/// 旁路不走 `decode_sfz_plan`（没有 `TrackV3.sampler`），此前 `build_region_samples` 的
+/// 440 Hz 回退只打 stderr ⇒ GUI 导出回执无 `sfz_missing`、无警告，用户只听到错音色。
+/// 这里把共享表的 `missing` 结构化，**复用既有** `sfz_decoded` → `sfz_export_receipt_fields` /
+/// `sfz_export_warning` 通道，⛔ 不新造第二套 SFZ 口径。
+///
+/// 共享表只保留 `(sample= 原文, 读取错误文本)`，没有 `SampleReadFailure` 的结构化分类；
+/// 故这些条目统一按 `NotFound` 记账（它们确实是“读不到”），并在 `detail` 里保留原文理由。
+/// 不猜“格式不支持/沙箱拒绝”，那会把假读数带进回执。
+#[must_use]
+pub fn bypass_decode_report(
+    sfz_path: &Path,
+    table: &RegionSampleTable,
+    regions: usize,
+) -> SfzDecodeReport {
+    let mut referenced: Vec<String> = table
+        .samples
+        .keys()
+        .cloned()
+        .chain(table.missing.iter().map(|(raw, _)| raw.clone()))
+        .collect();
+    referenced.sort();
+    referenced.dedup();
+    let missing_paths: Vec<String> = table.missing.iter().map(|(raw, _)| raw.clone()).collect();
+    let reasons: Vec<UnreadableSample> = table
+        .missing
+        .iter()
+        .map(|(raw, why)| UnreadableSample {
+            path: raw.clone(),
+            reason: SampleReadFailure::NotFound,
+            detail: why.clone(),
+        })
+        .collect();
+    let unreadable: Vec<String> = reasons.iter().map(UnreadableSample::row).collect();
+    SfzDecodeReport {
+        path: sfz_path.to_path_buf(),
+        bytes: std::fs::metadata(sfz_path)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0),
+        regions,
+        referenced_sample_paths: referenced,
+        decoded_samples: table.samples.len(),
+        missing_sample_paths: missing_paths,
+        escaped_sample_paths: Vec::new(),
+        not_loaded_sample_paths: Vec::new(),
+        // 回退正弦仍在出声，不把这些区域记成“静音”；缺口由 missing/unreadable 表达。
+        silent_region_count: 0,
+        builtin_silent_region_count: 0,
+        unreadable_samples: unreadable,
+        unreadable_sample_reasons: reasons,
+        plan_bytes: 0,
+        notation: None,
+        notation_shift: 0,
+        notation_source: yeban_engine::sfz_instrument::NotationShiftSource::None,
+        declared_shifts: Vec::new(),
+        key_range: None,
+        unmatched_note_count: 0,
+        unmatched_note_pitches: Vec::new(),
+    }
+}
+
 /// 为一个音符挑**第一条**匹配区域的样本（旧入口的样本选择，保留给来源文案与判据对照）。
 #[must_use]
 pub fn region_sample_for(

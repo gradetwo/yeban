@@ -18099,8 +18099,9 @@ fn sfz_export_counts(decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)]) -
 
 /// GUI 导出回执里的 SFZ 字段：**只在走了模型 SFZ 链条时追加**。
 ///
-/// 空 `sfz_decoded`（没有 `TrackV3.sampler` / `--sfz` 旁路 / 最小音源）⇒ 返回空
+/// 空 `sfz_decoded`（没有 `TrackV3.sampler` / **干净** `--sfz` 旁路 / 最小音源）⇒ 返回空
 /// ⇒ 干净回执逐字不变（与 CLI 的 `sfz(...)` 段仅在有内容时出现同一口径）。
+/// T-FIX-2003038：`--sfz` 旁路有缺样本时也会产出同形读数 ⇒ 本函数照常补 `sfz_missing` 与警告。
 /// 字段必须放在 `clipping_note` **之前**：后者是既有契约的最后一条（`#229`/`#230`）。
 fn sfz_export_receipt_fields(counts: SfzExportCounts) -> Vec<String> {
     if counts.tracks == 0 {
