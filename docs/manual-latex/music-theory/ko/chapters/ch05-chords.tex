@@ -1,0 +1,234 @@
+\clearpage
+\chapter{화음}
+
+\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
+시는 뜻을 말하고, 노래는 말을 길게 늘이며, 소리는 노래를 따르고, 음률은 소리를 조화시킨다. 여덟 악기가 조화를 이루어 서로의 질서를 빼앗지 않으면 하늘과 사람이 평화롭다.}{《서경·순전》 / The Book of Documents · Canon of Shun}{시, 노래, 목소리, 음률은 서로에게서 펼쳐지며, 목표는 여덟 악기가 조화를 이루되 어느 하나도 다른 것의 자리를 빼앗지 않는 것이다. 화음도 같은 문제의 축소판이다. 서로 다른 여러 음이 동시에 울리되, 서로를 묻거나 싸우지 않아야 한다.}
+
+\label{sec:chords}
+
+\section*{이 장을 마치면 할 수 있는 것}
+\begin{itemize}
+  \item 세 음을 듣거나 보고 삼화음인지 판단하고, 근음, 3음, 5음을 말할 수 있다.
+  \item 장, 단, 감, 증 삼화음을 구별하고, 흔한 7화음과 그 반음 공식, 기호를 쓸 수 있다.
+  \item 전위와 슬래시 기호로 베이스를 바꾸고, 성부 진행을 더 부드럽게 만들 수 있다.
+  \item 예반의 피아노 롤에 화음을 쌓고, 근음이 어디에 있는지 듣고, 화음 레인이 무엇을 할 수 있고 무엇을 못 하는지 이해한다.
+\end{itemize}
+
+\section{화음: 셋 이상의 음이 하나의 기능 단위로}
+
+화음은 “아무 음이나 함께 울리는 것”이 아니다. 근음에서 정해진 음정으로 쌓은 음의 집합이다. 가장 흔한 것은 삼화음으로, 근음, 3음, 5음으로 이루어진다. 3음이 장/단을, 5음이 완전/감/증을 결정하고, 근음이 조성 안에서 화음의 기능을 결정한다.
+
+화음을 철자로 쓰려면 근음을 먼저 정하고 위로 반음을 세어 올라간다. C에서:
+
+\[
+\mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
+\]
+
+C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화음이다. 3음을 반음 낮추면 C--E\flatsym--G가 되어 단삼화음이 된다. 3음과 5음을 함께 바꾸면 그에 따라 화음 성질도 바뀐다.
+
+\section{네 가지 삼화음}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+\toprule
+유형 & 근음에서 반음 & C에서 & 소리 \\
+\midrule
+장삼화음 & 0, 4, 7 & C E G & 밝고 안정적 \\
+단삼화음 & 0, 3, 7 & C E\flatsym{} G & 부드럽고 안쪽으로 \\
+감삼화음 & 0, 3, 6 & C E\flatsym{} G\flatsym & 긴장되고 불안정 \\
+증삼화음 & 0, 4, 8 & C E G\sharpsym & 떠 있고 대칭적 \\
+\bottomrule
+\end{tabular}
+
+표 5-1. 네 가지 삼화음. 공식에서 0은 근음이고, 나머지 수는 근음 위 반음으로 잰 3음과 5음이다.
+\end{center}
+
+감삼화음은 3음과 5음을 모두 낮추고, 증삼화음은 5음을 높인다. 둘 다 안정된 협화 기반이 아니므로 보통 색채나 전환으로 쓰인다. 장삼화음과 단삼화음은 대부분의 팝, 록, 재즈, 영화 화성의 골격이다.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=2.8cm,y=0.55cm,font=\scriptsize]
+  \foreach \y in {0,3,4,7} {\draw[gray!45] (0,\y) -- (3.2,\y);}
+  \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
+    \node[left,font=\tiny] at (-0.08,\y) {\lab};
+  }
+  \foreach \x/\lab in {1.0/장삼화음,2.5/단삼화음} {
+    \draw[gray] (\x,-0.3) -- (\x,7.4);
+    \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
+  }
+  \foreach \y in {0,4,7} {\fill (1.0,\y) circle (2.2pt);}
+  \foreach \y in {0,3,7} {\fill (2.5,\y) circle (2.2pt);}
+\end{tikzpicture}
+
+\small 그림 5-1. C 장삼화음과 C 단삼화음. 행은 근음 위 반음 거리이고, 채운 점은 화음 구성음이다. 장삼화음은 +0/+4/+7, 단삼화음은 +0/+3/+7을 쓴다.
+\end{minipage}
+\end{center}
+
+\section{7화음: 3음을 하나 더 쌓기}
+
+7화음은 삼화음 위에 7음을 더한다. “삼화음에 아무 음이나 더한 것”이 아니다. 7음과 근음의 관계가 화음 성질을 결정한다. 흔한 다섯 유형:
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
+\toprule
+유형 & 반음 & C에서 & 기호 \\
+\midrule
+속7화음 & 0, 4, 7, 10 & C E G B\flatsym & C7 \\
+장7화음 & 0, 4, 7, 11 & C E G B & Cmaj7 \\
+단7화음 & 0, 3, 7, 10 & C E\flatsym{} G B\flatsym & Cm7 \\
+반감7화음 & 0, 3, 6, 10 & C E\flatsym{} G\flatsym{} B\flatsym & Cm7\flatsym5 \\
+감7화음 & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{} (이명동음 A) & Cdim7 \\
+\bottomrule
+\end{tabular}
+
+표 5-2. 흔한 7화음 다섯 가지. 속7화음의 7음은 장7화음의 7음보다 반음 낮다. C7과 Cmaj7의 직접적 차이다.
+\end{center}
+
+속7화음(0, 4, 7, 10)은 기능 화성에서 가장 흔한 긴장과 해결의 단위다. 3음은 으뜸음 쪽으로, 7음은 으뜸화음의 3음 쪽으로 가려 하므로 V7에서 I로 가면 자연스럽다. 장7화음은 7음을 11로 올려 더 밝고 매달린 느낌이 나고, 단7화음은 3음을 낮추며 단조와 재즈에서 흔하다. 반감7화음과 감7화음은 덜 안정적이다.
+
+\section{전위와 베이스}
+
+화음 구성음 중 어느 것이 가장 낮은 음인지를 바꾸는 것이 전위다. C 장삼화음의 경우:
+
+\begin{itemize}
+  \item 기본 위치: C--E--G, 베이스 C, 기호 \texttt{C}.
+  \item 제1전위: E--G--C, 베이스 E, 기호 \texttt{C/E}.
+  \item 제2전위: G--C--E, 베이스 G, 기호 \texttt{C/G}.
+\end{itemize}
+
+전위는 음 집합을 바꾸지 않고 베이스와 배열만 바꾼다. 실용적 가치는 더 부드러운 베이스 움직임이다. C에서 F로 갈 때 기본 위치 F--A--C는 베이스를 C에서 F로 점프시키고, F의 제1전위 A--C--F는 베이스를 C에서 A로 움직여 더 작은 도약이 된다. 편곡할 때 베이스가 순차로 움직여야 하는지 먼저 정한 뒤 기본 위치나 전위를 고른다.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1.25cm,y=0.38cm,font=\scriptsize]
+  \foreach \x in {0,4,8} {\draw[gray] (\x,-0.5) -- (\x,16.5);}
+  \foreach \y/\n in {0/C4,4/E4,7/G4} {
+    \draw[thick] (0,\y) -- (0.75,\y);
+    \node[left=2pt] at (0,\y) {\n};
+  }
+  \foreach \y/\n in {4/E4,7/G4,12/C5} {
+    \draw[thick] (4,\y) -- (4.75,\y);
+    \node[left=2pt] at (4,\y) {\n};
+  }
+  \foreach \y/\n in {7/G4,12/C5,16/E5} {
+    \draw[thick] (8,\y) -- (8.75,\y);
+    \node[left=2pt] at (8,\y) {\n};
+  }
+  \node[below=4pt,font=\tiny] at (0,-0.5) {베이스 C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {베이스 E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {베이스 G};
+  \node[above=6pt,font=\tiny] at (0,16.5) {C};
+  \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
+  \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
+\end{tikzpicture}
+
+\small 그림 5-2. 기본 위치, 제1전위, 제2전위의 C 장삼화음. 셋 모두 C, E, G를 포함하고, 가장 낮은 음이 C에서 E, G로 움직이며, 슬래시 기호가 베이스를 기록한다.
+\end{minipage}
+\end{center}
+
+\section{화음 기호: 문자에서 로마 숫자로}
+
+리드시트와 재즈 표기는 근음 문자에 성질 접미사를 붙인다. 흔한 형태:
+
+\begin{itemize}
+  \item \texttt{C} 장삼화음; \texttt{Cm} 단삼화음; \texttt{Cdim} 감삼화음; \texttt{Caug} 증삼화음.
+  \item \texttt{C7} 속7화음; \texttt{Cmaj7} 장7화음; \texttt{Cm7} 단7화음; \texttt{Cm7\flatsym5} 반감7화음; \texttt{Cdim7} 감7화음.
+  \item 슬래시 뒤의 문자는 베이스다. \texttt{C/E}나 \texttt{C/G}처럼 쓰며, 화음 성질이 아니라 전위를 바꾼다.
+  \item 9, 11, 13 확장은 성질 뒤에 붙인다. \texttt{Cm9}나 \texttt{Fm11}처럼 쓰며, 7음 위에 음을 더 쌓는다. 효과는 배열과 문맥에 달려 있다.
+\end{itemize}
+
+기능 분석은 로마 숫자를 쓴다. 장조에서는 I, ii, iii, IV, V, vi, vii°; 단조에서는 i, ii°, III, iv, v/V, VI, vii°다. C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이다. 로마 숫자는 화음이 으뜸, 속, 하속 중 무엇인지 한눈에 보여 주므로, 화음 이름만 외우는 것보다 유용하다.
+
+\section{흔한 진행과 성부 진행}
+
+먼저 연습할 세 진행:
+
+\begin{itemize}
+  \item \textbf{I–V–vi–IV}(C–G–Am–F): 팝에서 가장 흔한 루프 중 하나. 으뜸, 속, 하중음, 하속으로, 안정에서 밝음으로 갔다가 부드러움으로 돌아온다.
+  \item \textbf{ii–V–I}(Dm–G–C): 재즈와 기능 화성의 척추. ii가 준비하고, V가 긴장을 만들고, I이 해결한다. 단조에서는 흔히 ii°–V–i 또는 ii–V–i로 나타난다.
+  \item \textbf{i–VI–iv–V}(Cm–A\flatsym–Fm–G): 웅장한/팝적 단조 진행. 예반의 화음 레인 데모가 정확히 이 계열이다(Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
+\end{itemize}
+
+연결에는 두 규칙이 있다. 가능하면 공통음을 유지하고, 나머지는 실용적으로 가장 작은 거리로 움직인다. 이것이 성부 진행이다. C에서 Am로 갈 때 C의 E와 G는 Am의 E와 G에 그대로 남고 C가 A로 움직인다. C에서 F로 갈 때 공통음 C를 유지하고 E는 F로, G는 A로, 베이스 C는 F로 움직인다. 모든 성부를 한꺼번에 도약시키지 말 것.
+
+저음역은 주의가 필요하다. 근음과 5음을 낮게 두면 화성을 고정할 수 있지만, 3음까지 아주 낮게 두면 베이스가 흐려진다. 3음, 7음, 확장음은 중역과 고역에 더 잘 맞는다. 단일 주파수 한계는 없으며, 모니터링이 깨끗한지, 저역이 스스로와 싸우지 않는지로 판단한다.
+
+\section{예반에서 하는 방법}
+
+\begin{enumerate}
+  \item 편곡 영역에서 “화음 트랙 표시/숨기기” 메뉴 항목(또는 트랙 헤더 위의 화음 펼치기/접기 토글)을 쓴다. 전역 화음 레인이 나타난다.
+  \item 레인은 고정된 다섯 블록 데모다: \texttt{Cm9}(i9), \texttt{AbMaj7}(VI7), \texttt{Fm11}(iv11), \texttt{G7\sharpsym9}(V7\sharpsym9), \texttt{Cm11}(i11). 블록을 클릭하면 엔진에 NoteOn/Off를 보내 시청한다. 프로젝트 전체를 재생하지 않는다.
+  \item 직접 화음을 쓰려면 피아노 롤(\texttt{P}/\texttt{F7})을 열고, 같은 박에 근음, 3음, 5음을 각 반음 거리에 해당하는 행에 놓는다. C 장조라면 C4 행, E4 행(+4), G4 행(+7); C 단조라면 E4를 E\flatsym4(+3)로 바꾼다.
+  \item 제1전위는 가장 낮은 C4를 \texttt{Shift+↑}로 옥타브 올려 C5로 만든다. 음은 E4--G4--C5가 되고 베이스는 C에서 E로 움직인다. 제2전위는 E4를 다시 옥타브 올려 G4--C5--E5로 만든다.
+  \item \texttt{Space}를 눌러 먼저 베이스만 듣고, 그다음 3음과 5음을 듣는다. 기본 위치와 전위를 비교하려면 마디를 복사하고 가장 낮은 음만 바꾸며 나머지는 고정한다.
+  \item 진행을 쓸 때는 마디별로 작업한다. 1마디 C, 2마디 G, 3마디 Am, 4마디 F. 기본 위치로 시작하고, 그다음 F/A나 C/E를 시도해 베이스 라인이 더 부드러워지는지 듣는다.
+\end{enumerate}
+
+\screenshot{piano-roll-c-major-triad}{피아노 롤에 쌓은 C 장삼화음}{피아노 롤에 쌓은 C 장삼화음}
+
+\textbf{범위 주의:} 예반에는 현재 화음 인식, 화음 레인 편집, “이름으로 화음 철자 쓰기” 동작이 없다. 다섯 화음 레인 블록은 고정 데모 데이터이고, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 삼화음과 흔한 7화음(장/단/감/증, 속/장/단/반감/감7, sus)만 다룬다. \texttt{Cm9}, \texttt{Fm11}, \texttt{Cm11} 같은 라벨은 기본 삼화음으로, \texttt{G7\sharpsym9}은 속7화음으로 시청되므로 확장음이 자동으로 더해지지 않는다. 확장음을 들으려면 롤에 직접 음을 쌓는다. 라벨을 완전한 화음 데이터로 취급하지 말 것.
+
+\section{실제 곡에서의 화음 색채}
+
+\begin{itemize}
+  \item \textbf{Radiohead, “Creep”}(G 장조): G--B--C를 따라가다 차용된 단 하속(iv, \textbf{Cm})을 쓴다. 한 음을 반음 낮추는 것만으로 갈망이 반 초 안에 취약함으로 뒤집힌다.
+  \item \textbf{The Beatles, “Let It Be”}(C 장조): 네 기본 삼화음(C, G, Am, F)을 번갈아 쓰며, 장/단 대비만으로도 상징적인 코러스를 끌고 갈 수 있음을 보여 준다.
+  \item \textbf{Jay Chou, “Sunny Day”(晴天)}(G 장조): 단조 Em으로 열고 C--G--D로 밝아지며, 향수가 부드럽게 따뜻함으로 이어진다.
+\end{itemize}
+
+\section{연습}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item C 장삼화음의 세 음과 인접 반음 수를 쓰라. C--E--A는 왜 같은 화음이 아닌가?\\
+  \emph{답:} C E G; C--E는 4반음, E--G는 3반음이다. C--E--A는 A를 쓰는데, 그것은 삼화음의 5음이 아니라 6음이다.
+
+  \item A 단삼화음을 쓰라. 제1전위의 베이스는 무엇이고 어떻게 표기하는가?\\
+  \emph{답:} A C E; 제1전위 C E A, 베이스 C, 기호 Am/C.
+
+  \item C7과 Cmaj7은 몇 반음 차이고, 어느 음이 다른가?\\
+  \emph{답:} 1반음; C7은 7음이 B\flatsym(10), Cmaj7은 B(11)이다.
+
+  \item C 장조의 ii--V--I 세 화음과 로마 숫자를 쓰라. V에서 I로 갈 때 가장 유지하기 쉬운 음은 무엇인가?\\
+  \emph{답:} Dm--G--C; ii--V--I; G는 V의 근음이자 I의 5음이라 유지할 수 있다. V의 3음 B는 반음으로 C의 근음 C로, V의 5음 D는 온음으로 C의 3음 E로 간다.
+
+  \item 예반에서 C/E(E4--G4--C5)를 쌓아 기본 위치 C(C4--E4--G4)와 비교하라. 베이스는 어떻게 되는가?\\
+  \emph{힌트:} C4, E4, G4 행을 확인한다. C4를 \texttt{Shift+↑}로 옥타브 올려 C5로 만든다. 가장 낮은 음이 E4가 된다.\\
+  \emph{답:} 베이스가 C에서 E로 움직인다. 음 집합은 여전히 C, E, G다.
+\end{enumerate}
+\end{exercise}
+
+\section{도움말 항목 매핑}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+섹션 & 앱 내 도움말 앵커 & 비고 \\
+\midrule
+\endhead
+화음과 근음 & \texttt{music-theory-chord-root} & 개념 \\
+네 가지 삼화음 & \texttt{music-theory-triads} & 표 5-1 \\
+7화음 & \texttt{music-theory-sevenths} & 표 5-2 \\
+전위와 베이스 & \texttt{music-theory-chord-inversion} & 그림 5-2 \\
+화음 기호 & \texttt{music-theory-chord-symbols} & 표기 \\
+흔한 진행 & \texttt{music-theory-progressions} & 기능 \\
+성부 진행과 저역 & \texttt{music-theory-voice-leading} & 편곡 \\
+예반에서 하는 방법 & \texttt{music-theory-piano-roll-chords} & 절차 \\
+연습 & \texttt{music-theory-ch5-practice} & 위의 답 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{더 읽을거리}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Triads and seventh chords.”} \url{https://openmusictheory.github.io/triads.html} — 삼화음, 7화음, 전위, 이름 붙이기를 한곳에서 다룬다.
+  \item \textbf{YouTube, “What are the triads (chords) that appear in the major scale?”} \url{https://www.youtube.com/watch?v=E1ke56nbAeg} — 장음계 안의 일곱 삼화음을 쌓아 왜 서로 맞는지 보여 준다.
+\end{itemize}
