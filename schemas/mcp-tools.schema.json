@@ -2909,6 +2909,7 @@
                   "metadata",
                   "tracks",
                   "track_order",
+                  "take_groups",
                   "lyrics",
                   "sections",
                   "scenes",

@@ -872,7 +872,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "sample",
                 "string",
                 false,
-                "打开内置样本为**可写副本**: `default` (6 轨演示夹具), `filled` (丰富样本), `empty` (空工程 + 主总线); `demo` 是 `default` 的别名。与 `path` 同给 ⇒ 物化到该新路径; 不给 `path` ⇒ 物化到临时目录的唯一新文件 (回执 `path` 报明实际路径), 该临时副本在 `yeban_close_project` 时自动回收; 要保留请用 `yeban_save_project` 的 `path` 另存。未知名字 ⇒ `INVALID_PARAMETER_RANGE` 并回传 `available` 列表; 目标已存在 ⇒ `CONFLICT`, 绝不覆盖",
+                "打开内置样本为**可写副本**: `default` (6 轨演示夹具), `filled` (丰富样本), `empty` (空工程 + 主总线); `demo` 是 `default` 的别名。与 `path` 同给 ⇒ 物化到该新路径; 不给 `path` ⇒ 物化到临时目录的唯一新文件 (回执 `path` 报明实际路径), 该临时副本在 `yeban_close_project` 时自动回收; 要保留请用 `yeban_save_project` 另存。未知名字 ⇒ `INVALID_PARAMETER_RANGE` 并回传 `available` 列表; 目标已存在 ⇒ `CONFLICT`, 绝不覆盖",
             ),
             // `create` 与它的三个伙伴是本线新增的**可选**实参（缺省 = 逐字节等于旧行为）。
             //
@@ -1175,7 +1175,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-006",
         name: "yeban_edit_notes",
-        summary: "⭐ **本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main** (缺省响应 `data.pendingMerge:true`、`data.projectUnchanged:true`, 成功只代表提案已创建; 给 `autoMerge:true` 时本次调用内执行同一条合并实现, 响应改为 `pendingMerge:false` + `autoMerged:true` + `merge:{…}`)。⭐ 易错点: 效果器参数名拼错 (与已识别拼写编辑距离 ≤ 2) 在解析期 `INVALID_PARAMETER_RANGE` (`unknownEffectParam`, 带最近邻建议); 更远的未知名字会被接受但不生效, 逐条报在 `data.warnings[]`。`insertDevice` 装到无可发声内容的源轨上时 `warnings[]` 另报 `deviceOnSilentTrack` (不阻断)。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"`; 鼓机五个 `*_note` 键位只写一部分 ⇒ 解析期 `INVALID_PARAMETER_RANGE` (`incompleteDrumNoteMap`)。可与 `placement` 同给 (单次提案原子生成片段 + 摆放); `create:true` 时以 `clipId` 新建片段池条目；同轨第 2 台及之后通道条设备参数被遮挡时 `warnings[]` 报 `ignoredStripDevices`。⭐ `placement.add` 且 `autoMerge:true` 真的落地后，顶层 `createdPlacementId` 给出新建摆放身份（逐字等于 `willCreate.placements[0].id`），可直接继续 `placement.move` / `setClipPlacementFade`；未合并提案或 `dryRun` **不带**该字段（计划身份只读 `willCreate.placements[0].id`，不得当成已创建）。",
+        summary: "⭐ **本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main** (缺省 `data.pendingMerge:true`、`data.projectUnchanged:true`, 成功只代表提案已创建; `autoMerge:true` 时本次调用内合并, 响应改为 `pendingMerge:false` + `autoMerged:true` + `merge:{…}`)。⭐ 易错点: 效果器参数名拼错 (编辑距离 ≤ 2) 解析期 `INVALID_PARAMETER_RANGE` (`unknownEffectParam`, 带最近邻建议); 更远的未知名字接受但不生效, 逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时 `warnings[]` 另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"`; 鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE` (`incompleteDrumNoteMap`)。可与 `placement` 同给 (单次提案原子生成片段 + 摆放); `create:true` 以 `clipId` 新建片段池条目；同轨第 2 台起通道条参数被遮挡时报 `ignoredStripDevices`。⭐ `placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` = `willCreate.placements[0].id`, 可直接继续 `placement.move` / `setClipPlacementFade`; 未合并或 `dryRun` 不带该字段。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -1183,18 +1183,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "trackId",
                 "string",
                 false,
-                "音轨 EntityId (26 字符 ULID); **按 `ops[].kind` 条件必需**（T-FIX-652/T-FIX-708/T-FIX-828: 顶层与逐条寻址统一 —— 批内**每条**要么自带 `ops[].trackId`、要么是 `removeTrack` / `addTrack` / 路由级（`addRoutingNode` / `connectRouting` / `disconnectRouting` / `setRoutingGain` / `removeRoutingNode`，寻址全在 `nodeId` / `edgeId`）这类不需要顶层音轨的形态时, 顶层 `trackId` 可省略；`setParam` / `setTrackMute` / `setTrackSolo` / `setTrackPolarity` / `setTrackDelay` / `setTrackTune` / `insertDevice` / `removeDevice` 都可用 `ops[].trackId` 逐条点名, 省缺时回退顶层 `trackId`；`setTrackName` / `setTrackColor` 的 `ops[].trackId` 是必填（逐条点名是唯一写法，顶层 `trackId` 对它们可省）。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason: \"trackIdRequired\"`): 设备形态两处都缺时错误点名 `ops[i].trackId` 并给可修正的 hint; 其余形态点名顶层 `trackId`、`requiredByKinds` 与 `opIndex`。顶层与逐条同时给出且不一致时**以逐条值为准**（顶层不是额外必填, 也不是冲突源）",
+                "音轨 EntityId (26 字符 ULID); **按 `ops[].kind` 条件必需**: 批内每条自带 `ops[].trackId`、或为 `removeTrack`/`addTrack`/路由级形态 (寻址在 `nodeId`/`edgeId`) 时顶层可省略；`setParam`/`setTrackMute`/`setTrackSolo`/`setTrackPolarity`/`setTrackDelay`/`setTrackTune`/`insertDevice`/`removeDevice` 可用 `ops[].trackId` 逐条点名, 省缺回退顶层；`setTrackName`/`setTrackColor` 的 `ops[].trackId` 必填。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason: \"trackIdRequired\"`): 设备形态点名 `ops[i].trackId`; 其余点名顶层 `trackId`、`requiredByKinds` 与 `opIndex`。顶层与逐条不一致时以逐条为准",
             ),
             param(
                 "clipId",
                 "string",
                 false,
-                "片段 EntityId; ⭐ **按 `ops[].kind` 条件必需**: 只有**读**它的形态需要 —— 音符形态 (清单以 `domain::notes::ENVELOPE_CLIP_KINDS` 为准)、池级 `removeClip`, 以及 `placement` 在场 / `create:true` 时。其余形态 (音轨/设备/路由/段落/场景/资产/文档级) **不读**它: 省略即可, 给了也接受但忽略 (不查片段池)。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"clipIdRequired\"`, 带 `requiredByKinds`)。逐 kind 口径见 `ops.items` 各分支的 `x-envelope.clipId` 与分支描述。`create:true` 时它是**将要新建的**片段身份 (池里已有 ⇒ `CONFLICT`)；省略 (含显式 `null`) ⇒ 服务端按 (`trackId`, 音符内容) 确定性派生 (`domain::notes::mint_create_clip_id`)，新身份经回执 `willCreate.clipPoolEntries[].id` 回传；同请求 dryRun 预览与真调用同一身份。内容完全相同的再次创建会命中同一身份而 `CONFLICT` —— 要建内容相同的第二份请显式给 `clipId`",
+                "片段 EntityId; ⭐ **按 `ops[].kind` 条件必需**: 只有读它的形态需要 —— 音符形态 (清单以 `domain::notes::ENVELOPE_CLIP_KINDS` 为准)、池级 `removeClip`, 以及 `placement` 在场 / `create:true` 时。其余形态不读它: 省略即可, 给了也忽略。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"clipIdRequired\"`, 带 `requiredByKinds`)。逐 kind 口径见 `ops.items` 各分支的 `x-envelope.clipId`。`create:true` 时它是**将要新建的**片段身份 (池里已有 ⇒ `CONFLICT`)；省略 (含显式 `null`) ⇒ 服务端按 (`trackId`, 音符内容) 确定性派生, 新身份经 `willCreate.clipPoolEntries[].id` 回传。内容相同的再次创建命中同一身份而 `CONFLICT` —— 要建第二份请显式给 `clipId`",
             ),
             array_param(
                 "ops",
                 true,
-                "操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支 (与解析器逐臂对账); `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显；`create:true` 时仍只允许 `add`。⭐ 最小示例: `[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]`",
+                "操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支; `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显。⭐ 最小示例: `[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]`",
                 crate::op_schema::ops_items,
             ),
             // `create` / `clipName` 是**可选**实参（缺省 = 逐字节等于旧行为），
@@ -1212,7 +1212,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "create",
                 "boolean",
                 false,
-                "用 `clipId`（可省；省略时服务端确定性派生，见 `clipId` 参数）新建一条 MIDI 片段池条目 (缺省 false = 编辑已存在的片段)。`create:true` 时 `ops` 允许 `add`/`addNotes`/`addChord` (T-FIX-1392：批量加音展开为 per-note add，成为新片段的初始内容；空批仍响亮拒绝)、纯音轨元数据 `setTrackName` / `setTrackColor` 与**不依赖片段内容的音轨级** `setParam` (`TrackVolume`/`TrackPan`，值域与模型同口径；`DeviceParam` 依赖既有设备 ⇒ 仍拒绝) —— 三者编译成既有 Op 并与 `Op::AddClip` 同批原子施加; 池里已有该身份 ⇒ `CONFLICT`, 出现其他 `kind` ⇒ `INVALID_PARAMETER_RANGE` (含音符级/片段级/摆放级/设备级/自动化级与 `removeClip`); `setTrackName`/`setTrackColor` 指向不存在的轨 ⇒ 整批拒绝且不建片段。可与 `placement` 同给 —— 单次提案同时生成 `Op::AddClip` 与 `Op::AddClipPlacement`; 此时 `durationTicks` 缺省由新片段的全部音符推导。⭐ 示例（create:true 新建片段，两个音符）: `ops:[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}},{\"kind\":\"add\",\"note\":{\"startTick\":480,\"pitch\":64,\"durationTicks\":480}}]` —— 音符必须包在 `{kind:\"add\", note:{...}}` 里; 裸音符对象（只有 startTick/pitch/durationTicks、没有 kind）会被拒绝（`bareNoteNeedsAddWrapper`，错误文案会指名包装形态）",
+                "用 `clipId`（可省；省略时服务端确定性派生，见 `clipId` 参数）新建 MIDI 片段池条目 (缺省 false = 编辑已存在片段)。`create:true` 时 `ops` 允许 `add`/`addNotes`/`addChord` (批量加音展开为 per-note add；空批拒绝)、纯音轨元数据 `setTrackName`/`setTrackColor` 与不依赖片段内容的音轨级 `setParam` (`TrackVolume`/`TrackPan`；`DeviceParam` ⇒ 拒绝) —— 三者与 `Op::AddClip` 同批原子施加; 池里已有该身份 ⇒ `CONFLICT`, 其他 `kind` ⇒ `INVALID_PARAMETER_RANGE`; `setTrackName`/`setTrackColor` 指向不存在的轨 ⇒ 整批拒绝且不建片段。可与 `placement` 同给。⭐ 示例: `ops:[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` —— 音符必须包在 `{kind:\"add\", note:{...}}` 里; 裸音符对象会被拒绝（`bareNoteNeedsAddWrapper`）",
             ),
             param(
                 "clipName",
@@ -1234,7 +1234,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "placement",
                 "object",
                 false,
-                "摆放编辑，`kind` 缺省 `add`：`add` 把 `clipId` 摆到 `trackId`（`placement.trackId?` 与顶层不一致 ⇒ `INVALID_PARAMETER_RANGE`/`placementTrackIdMismatch`；省略用顶层）。键：`startTick?`(0)、`durationTicks?`(缺省片段长度，推不出必填)、`placementId?`(确定性派生)、`muted?`/`loopEnabled?`(false)、`loopStartTick?`/`loopEndTick?`、`fadeInTicks?`/`fadeOutTicks?`(仅音频，MIDI 拒绝，和≤`durationTicks`)；循环短于时长时展开。`move`={kind,placementId,startTick}；`remove`={kind,placementId}；`sourceStart`={kind,placementId,sourceStartSamples} 只改音频素材内起点；`resize`={kind,placementId,durationTicks} 改时长（0/淡化越界/不存在⇒拒绝且不变）。多余键⇒`INVALID_PARAMETER_RANGE`；move/remove 的 `clipId` 须等于引用片段（`placementClipMismatch`）；轨上无摆放⇒`ENTITY_NOT_FOUND`；与 `create:true` 同给只能 `add`。`add`+`autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`；未合并/dryRun 只读计划值。",
+                "摆放编辑，`kind` 缺省 `add`：`add` 把 `clipId` 摆到 `trackId`（`placement.trackId?` 与顶层不一致 ⇒ `INVALID_PARAMETER_RANGE`/`placementTrackIdMismatch`；省略用顶层）。键：`startTick?`(0)、`durationTicks?`(缺省片段长度，推不出必填)、`placementId?`(确定性派生)、`muted?`/`loopEnabled?`(false)、`loopStartTick?`/`loopEndTick?`、`fadeInTicks?`/`fadeOutTicks?`(仅音频，MIDI 拒绝，和≤`durationTicks`)。`move`={kind,placementId,startTick}；`remove`={kind,placementId}；`sourceStart`={kind,placementId,sourceStartSamples} 只改音频素材内起点；`resize`={kind,placementId,durationTicks} 改时长（0/淡化越界/不存在⇒拒绝且不变）。多余键⇒`INVALID_PARAMETER_RANGE`；move/remove 的 `clipId` 须等于引用片段（`placementClipMismatch`）；轨上无摆放⇒`ENTITY_NOT_FOUND`；与 `create:true` 同给只能 `add`。",
             ),
             // ⭐ 第八批实测：这一条**遮蔽**了公共那份（`ParamSpec` 同名两份、界不同：
             // 公共 `(None, Some(256))` vs 本条 `(None, None)`）⇒ `input_schema()` 合并前
@@ -1332,7 +1332,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-008",
         name: "yeban_render_master",
-        summary: "触发 `yeban-render` 离线导出广播级 WAV 并返回哈希与路径 (缺省多线程; `threads` 可指定线程数, 逐字节相同)。响应带实测读数: `data.clippedSamples` (会被 24-bit 量化器钳住的样本数) / `data.truePeakDbfs` (真峰值, 0 = 满量程, >0 = 过载) / `data.headroomDb` (= −truePeakDbfs)。⭐ 削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻却 `peak == 0.0` 的源另由一条 `code:\"silentSources\"` 点名; 鼓机键位没写全的设备另由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 是空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`; 削波只警告并给 `suggestedTrimDb` + 最响源修正路径。逐源峰值见 `data.sources[]` (源节点输出, ⛔ 不含插入链与路由边增益); `data.peak.before/after` 是归一化前/后的浮点母带峰值 (⛔ 不是写盘文件峰值)。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。⭐ `sampleRate` 可省略, 缺省 = 工程采样率 (原样导出不必写死)",
+        summary: "触发 `yeban-render` 离线导出广播级 WAV 并返回哈希与路径 (缺省多线程; `threads` 可指定, 逐字节相同)。响应带实测读数: `data.clippedSamples` (会被 24-bit 量化器钳住的样本数) / `data.truePeakDbfs` (真峰值, 0 = 满量程, >0 = 过载) / `data.headroomDb` (= −truePeakDbfs)。⭐ 削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`; `data.peak.before/after` 是归一化前/后的浮点母带峰值 (⛔ 不是写盘文件峰值)。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
 
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
@@ -1359,13 +1359,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "targetLufs",
                 "number",
                 false,
-                "响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP), 施加后按 ±0.5 LU 容差复测判定; 结果在 `data.loudness`。已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ `RENDER_FAILED` (带原因分类与诊断)。不给则只报实测读数。先降 crest 再补增益见 `masteringClipper`",
+                "响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP), 施加后按 ±0.5 LU 容差复测判定; 结果在 `data.loudness`。已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ `RENDER_FAILED`。不给则只报实测读数。先降 crest 再补增益见 `masteringClipper`",
             ),
             param(
                 "masteringClipper",
                 "object",
                 false,
-                "软削波段 (响度目标施加级的增能一级): 只与 `targetLufs` 同给时生效 (单独给 ⇒ `INVALID_PARAMETER_RANGE`)。流程 = clipper 先降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底 (与母带链/CLI 同一条伺服)。子键全可选, 缺省 = 器件缺省: `driveDb` [0, 24] 缺省 6 / `ceilingDb` [−6, 0] 缺省 −1 / `kneeDb` [0, 6] 缺省 3 / `mix` [0, 1] 缺省 1 (⚠ mix<1 时干声绕过削波器, `targetLufs` 可能物理上到不了 —— 可达上限见回执 `data.loudness.reachableIntegratedLufs`) / `oversample` 1|2|4|8 缺省 4。未知子键/非数字/越界 ⇒ `INVALID_PARAMETER_RANGE` 并点名子键",
+                "软削波段: 只与 `targetLufs` 同给时生效 (单独给 ⇒ `INVALID_PARAMETER_RANGE`)。流程 = clipper 先降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底。子键全可选: `driveDb` [0, 24] 缺省 6 / `ceilingDb` [−6, 0] 缺省 −1 / `kneeDb` [0, 6] 缺省 3 / `mix` [0, 1] 缺省 1 (⚠ mix<1 时干声绕过削波器, `targetLufs` 可能到不了 —— 可达上限见 `data.loudness.reachableIntegratedLufs`) / `oversample` 1|2|4|8 缺省 4。未知子键/非数字/越界 ⇒ `INVALID_PARAMETER_RANGE` 并点名子键",
             ),
             param(
                 "path",
@@ -1389,7 +1389,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "startTick",
                 "integer",
                 false,
-                "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补、与全程同段一致; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或超出工程总长 ⇒ `RENDER_FAILED` 且不落盘",
+                "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或超出工程总长 ⇒ `RENDER_FAILED`",
             ),
             param(
                 "endTick",
@@ -1401,7 +1401,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "contributions",
                 "boolean",
                 false,
-                "逐轨贡献读数: 缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节不变)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次未归一化母带逐样本差的 RMS/峰值; 无差异或渲染前已静音 ⇒ null), 口径见 `data.contributionsBasis`。⛔ 不改写盘字节; 成本 = 1 + 未静音轨数次额外渲染。与 `startTick`/`endTick` 同给 ⇒ `INVALID_PARAMETER_RANGE`",
+                "逐轨贡献读数: 缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节不变)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次未归一化母带逐样本差的 RMS/峰值; 无差异或渲染前已静音 ⇒ null)。成本 = 1 + 未静音轨数次额外渲染。与 `startTick`/`endTick` 同给 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
             param(
                 "threads",
@@ -1516,7 +1516,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-AUTOMATION",
         name: "yeban_edit_automation",
-        summary: "读某条自动化泳道的点与值 (唯一求值入口) 并写入一个点 (Op, 可逆)。⭐ 给 `point` 时**本调用直接提交**到当前文档 (`OpOrigin::McpEdit`): ⛔ 不创建提案、没有 `proposalId`、不需要 `yeban_merge_proposal`; 成功响应 `data.applied` 为 `true`。⭐ 遮蔽: 有自动化值时用自动化值, 静态值被遮蔽 (不叠加); 无自动化值时退回静态值。⚠ 序列化形状: 工程文件里泳道的 `points` 是「点 id → 点对象」的**对象映射** (⛔ 不是数组) 且是必需字段; 本工具的**读响应**则把点报成 `lane.points[]` 数组 —— 两种形状不要互相套用",
+        summary: "读某条自动化泳道的点与值 (唯一求值入口) 并写入一个点 (Op, 可逆)。⭐ 给 `point` 时**本调用直接提交**到当前文档 (`OpOrigin::McpEdit`): ⛔ 不创建提案、没有 `proposalId`、不需要 `yeban_merge_proposal`; 成功响应 `data.applied` 为 `true`。⭐ 遮蔽: 有自动化值时用自动化值, 静态值被遮蔽 (不叠加); 无自动化值时退回静态值。⚠ 序列化形状: 工程文件里泳道的 `points` 是「点 id → 点对象」的**对象映射** (⛔ 不是数组); 本工具的**读响应**则把点报成 `lane.points[]` 数组 —— 两种形状不要互相套用",
         scope: Scope::AppAdmin,
         // 按**最坏情况**声明：给了 `point` 就改工程状态。只读调用在响应里如实标
         // `readOnly: true`（不给 `point` 时一位都不改）。
@@ -1759,7 +1759,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-IMPORT-MIDI",
         name: "yeban_import_midi",
-        summary: "从磁盘读取 Standard MIDI File (.mid) 解析并导入进指定的空 MIDI 片段, 采纳单值头元数据并原子提交到撤销历史。响应 `data` 逐条回报采纳结果: `adoptedTempoBpm` / `adoptedTimeSignature` / `adoptedTempoMap` / `adoptedTimeSignatureMap` / `adoptedKeySignature` / `adoptedTrackName` / `adoptedTitle` / `adoptedCopyright`; 未采纳的一律为 `null`, 原因在 `data.losses.aux_events`。多轨拆分 (`splitTracks:true`) 时另报 `createdTracks`, 新建轨自动连 master (单位增益) 即可出声。歌词五桶 `data.lyricCounts`: `read` / `attached` / `dropped` (恒有 read == attached + dropped) + `nonUtf8` / `empty`",
+        summary: "从磁盘读取 Standard MIDI File (.mid) 解析并导入进指定的空 MIDI 片段, 采纳单值头元数据并原子提交到撤销历史。响应 `data` 逐条回报采纳结果: `adoptedTempoBpm` / `adoptedTimeSignature` / `adoptedTempoMap` / `adoptedTimeSignatureMap` / `adoptedKeySignature` / `adoptedTrackName` / `adoptedTitle` / `adoptedCopyright`; 未采纳的一律为 `null`, 原因在 `data.losses.aux_events`。多轨拆分 (`splitTracks:true`) 时另报 `createdTracks`, 新建轨自动连 master (单位增益)。歌词五桶 `data.lyricCounts`: `read` / `attached` / `dropped` (恒有 read == attached + dropped) + `nonUtf8` / `empty`",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -1805,7 +1805,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SFZ-LOAD",
         name: "yeban_load_sfz",
-        summary: "装载一份 SFZ v2 乐器 (走 yeban-sfz 的唯一解析实现) 并返回区域数与会话内 instrumentId。`data.silentRegionCount` 是引擎摊平口径的静音区域数 (缺样本 + 内建静音), `builtinSilentRegionCount` 是其中的 *silence 子集。⭐ 样本文件读不到时 status 仍是 success, 但 `data.warnings[]` 点名 `sfzSamplesUnreadable` —— 采样器轨没有正弦回退, 绑轨即整轨静音。⭐ 解析器的非致命降级/钳位 (未知 opcode、`pan=200` 这类装载期钳位、丢弃段等) 逐条进 `warnings[]`, `code=sfzParserWarning`, 带 `display`/`detail`/`hint`, 不因 `loaded:true` 被静默吞掉。⭐ CC 门控普查 `data.ccGateCensus`: 生效种子下不可发声的区域分计, 非 0 时 `warnings[]` 另点名 `sfzCcGatedSilence` (需注入 MidiCc 泳道校准)。⭐ 样本被预算上限跳过时 `data.sampleTruncation` 结构化记账 + `warnings[]` 点名 `sfzSampleBudgetTruncated`。可选 `initialCc` 并入同一种子表播种 (覆盖文件 `set_ccN`)。⭐ SFZ 规范的 23 个 `fil_type` 值全部可装载; 本仓尚未实现的 8 个类型在 `data.unsupportedFilterTypes[]` 点名, 这些区域滤波直通",
+        summary: "装载一份 SFZ v2 乐器 (走 yeban-sfz 的唯一解析实现) 并返回区域数与会话内 instrumentId。`data.silentRegionCount` 是引擎摊平口径的静音区域数 (缺样本 + 内建静音), `builtinSilentRegionCount` 是其中的 *silence 子集。⭐ 样本文件读不到时 status 仍是 success, 但 `data.warnings[]` 点名 `sfzSamplesUnreadable` —— 采样器轨没有正弦回退, 绑轨即整轨静音。⭐ 解析器的非致命降级/钳位 (未知 opcode、`pan=200` 这类装载期钳位、丢弃段等) 逐条进 `warnings[]`, `code=sfzParserWarning`, 带 `display`/`detail`/`hint`。⭐ CC 门控普查 `data.ccGateCensus`: 生效种子下不可发声的区域分计, 非 0 时 `warnings[]` 另点名 `sfzCcGatedSilence`。⭐ 样本被预算上限跳过时 `data.sampleTruncation` 结构化记账 + `warnings[]` 点名 `sfzSampleBudgetTruncated`。可选 `initialCc` 并入同一种子表播种 (覆盖文件 `set_ccN`)。⭐ SFZ 规范的 23 个 `fil_type` 值全部可装载; 未实现的 8 个类型在 `data.unsupportedFilterTypes[]` 点名, 这些区域滤波直通",
         scope: Scope::AppAdmin,
         // 只读工程、不落盘：装载只把"文本 + 元数据"放进会话态（`MODEL-ISO-001` 第 2 层），
         // 打开 / 关闭工程会整体重置它。`Op` 一位都不写 ⇒ 提交图谱不动。
@@ -1909,7 +1909,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "note",
                 "integer",
                 false,
-                "只在**活跃工程已排程的 MIDI 音符**里筛出这一个音高 (0..=127); 不给 = 不过滤。⛔ 它不是单音试听器: 工程里没有该音高的音符 ⇒ 仍写出合法 WAV 但全部为零帧, 回执会带 `notesEmpty.reason`。若工程里有排程音符、且窗口内的音符全部无声（只落在 `sample=*silence` 区域上、或全无区域命中），回执另带 `silentRender`（`reason` 为 `allNotesBuiltinSilence` / `allNotesSilent`，含排程与无声计数）；有任何音符用文件样本或正弦回退发声时不带该键",
+                "只在**活跃工程已排程的 MIDI 音符**里筛出这一个音高 (0..=127); 不给 = 不过滤。⛔ 它不是单音试听器: 工程里没有该音高的音符 ⇒ 仍写出合法 WAV 但全部为零帧, 回执会带 `notesEmpty.reason`。若窗口内的音符全部无声（只落在 `sample=*silence` 区域上、或全无区域命中），回执另带 `silentRender`（`reason` 为 `allNotesBuiltinSilence` / `allNotesSilent`）；有任何音符发声时不带该键",
             ),
         ],
         errors: &[
@@ -2025,7 +2025,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SCENE-LAUNCH",
         name: "yeban_launch_scene",
-        summary: "把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。⚠ 独立 stdio 进程形态不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:\"engineUnavailable\"`), ⛔ 不静默成功",
+        summary: "把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。⚠ 形态 B（独立 stdio 进程）不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:\"engineUnavailable\"`), ⛔ 不静默成功",
         scope: Scope::AppAdmin,
         // 最坏情况声明：它不改工程文档（`Plan::mutates_project = false`），但会改
         // 会话/引擎运行态 ⇒ `dryRun` 必须短路。标成 `ProjectState` 与
@@ -2049,7 +2049,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-EXPORT-STEMS",
         name: "yeban_export_stems",
-        summary: "一次调用把活跃工程的**每条源节点轨**弹成一个独立的 32-bit IEEE float WAV 分轨 (母带那条 24-bit 整数 + TPDF 路径不变)。实现 = 克隆工程 → 只留目标轨可闻 → 复用母带渲染器 ⇒ 代价是 **N + 1** 次整工程长度渲染。每条 stem: 无抖动、不重定目标响度、`normalize` 恒 false (保轨间电平关系)。文件名由轨名清洗生成, 同一工程两次导出逐字节同名。⭐ 试听状态 (mute/solo) **不参与**批次选取, 每条如实回报 `sourceMute`/`sourceSolo`。⚠ 目标文件已在盘上 ⇒ 整批拒绝 (`CONFLICT` + `conflictingPaths`), 不隐式改名不覆盖; 主总线不出文件 (在 `data.skippedTracks[]` 点名); 无通路/无内容的轨同样点名。⚠ 写盘中途失败是响亮的 `IO_ERROR` (带 `completedStems`/`failedTrackId`/`orphanedFiles`/`resumeFrom`)。某轨峰值超过 0 dBFS 时该轨回执带 `peakWarning` (float 文件不削波, 但转 24-bit 会硬削平)。成功时在 `outDir` 写 `stems-manifest.json` 供核对与续跑; `trackIds` 给空数组 ⇒ `INVALID_PARAMETER_RANGE` (省略才是全部)。`dryRun` 只给测量读数, 一个字节都不写；同轨多台通道条设备遮挡时该轨行条件带 `stripWarning` (`ignoredStripDevices`)。",
+        summary: "一次调用把活跃工程的**每条源节点轨**弹成一个独立的 32-bit IEEE float WAV 分轨 (母带那条 24-bit 整数 + TPDF 路径不变; 代价是 **N + 1** 次整工程长度渲染)。每条 stem: 无抖动、不重定目标响度、`normalize` 恒 false (保轨间电平关系)。文件名由轨名清洗生成, 同一工程两次导出逐字节同名。⭐ 试听状态 (mute/solo) **不参与**批次选取, 每条如实回报 `sourceMute`/`sourceSolo`。⚠ 目标文件已在盘上 ⇒ 整批拒绝 (`CONFLICT` + `conflictingPaths`), 不隐式改名不覆盖; 主总线不出文件 (在 `data.skippedTracks[]` 点名); 无通路/无内容的轨同样点名。⚠ 写盘中途失败是响亮的 `IO_ERROR` (带 `completedStems`/`failedTrackId`/`orphanedFiles`/`resumeFrom`)。某轨峰值超过 0 dBFS 时该轨回执带 `peakWarning`。成功时在 `outDir` 写 `stems-manifest.json`; `trackIds` 给空数组 ⇒ `INVALID_PARAMETER_RANGE` (省略才是全部)。`dryRun` 只给测量读数, 一个字节都不写；同轨多台通道条设备遮挡时该轨行条件带 `stripWarning` (`ignoredStripDevices`)。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -2078,7 +2078,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LIST-INSTRUMENTS",
         name: "yeban_list_instruments",
-        summary: "列出**本会话已装载**的 SFZ 乐器。响应 `data.instruments[]`: 每条给 `instrumentId` / `path` / `regions` / `silentRegionCount` / `builtinSilentRegionCount` / `sha256` / `sampleSource` 等装载读数; 空 registry ⇒ `instruments: []` + 一句 `note` (⛔ 不报错)。⚠ registry 是**会话运行态** (不落盘): 打开/关闭工程或重启进程后为空, `instrumentId` 只能当本会话句柄。装乐器走 `yeban_load_sfz`; 绑轨走 `yeban_edit_notes` 的 `insertDevice` (sampler)。⭐ 目录模式: 给 `directory` 时改扫磁盘目录 (⛔ 不查 registry、⛔ 不装载): 递归列出每件 `.sfz` 的区域数与样本在缺计数, 解析失败的条目带 `parseError` 点名, 根目录有 `manifest.json` 时附逐文件对账; 目录不存在 ⇒ `IO_ERROR`; 空目录 ⇒ `count: 0` + `note` (⛔ 不报错)。⭐ 装前发现面: includeEffectParams:true 或 effectGroup:<id> 时同一响应另给 effectParams[] (规范名/别名/单位/值域/缺省/分组/consumed) 与 effectGroups[] —— 一次调用拿全表, ⛔ 不用翻 schema 的 oneOf 标题",
+        summary: "列出**本会话已装载**的 SFZ 乐器。响应 `data.instruments[]`: 每条给 `instrumentId` / `path` / `regions` / `silentRegionCount` / `builtinSilentRegionCount` / `sha256` / `sampleSource` 等装载读数; 空 registry ⇒ `instruments: []` + 一句 `note` (⛔ 不报错)。⚠ registry 是**会话运行态** (不落盘): 打开/关闭工程或重启进程后为空, `instrumentId` 只能当本会话句柄。装乐器走 `yeban_load_sfz`; 绑轨走 `yeban_edit_notes` 的 `insertDevice` (sampler)。⭐ 目录模式: 给 `directory` 时改扫磁盘目录 (⛔ 不查 registry、⛔ 不装载): 递归列出每件 `.sfz` 的区域数与样本在缺计数, 解析失败的条目带 `parseError` 点名, 根目录有 `manifest.json` 时附逐文件对账; 目录不存在 ⇒ `IO_ERROR`; 空目录 ⇒ `count: 0` + `note`。⭐ 装前发现面: includeEffectParams:true 或 effectGroup:<id> 时同一响应另给 effectParams[] 与 effectGroups[]",
         scope: Scope::AppAdmin,
         // 只读：枚举 `domain.sfz_instruments` 或扫磁盘目录，不改工程、不装载、不落盘。
         side_effect: SideEffect::ReadOnly,
@@ -2096,7 +2096,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "includeEffectParams",
                 "boolean",
                 false,
-                "可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`；数据逐条取自 effect_params 模块的 EFFECT_GROUPS 常量（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE",
+                "可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE",
             ),
             param(
                 "effectGroup",
@@ -2135,7 +2135,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LOAD-PLUGIN",
         name: "yeban_load_plugin",
-        summary: "验证加载一个 VST3 插件并经提案路径把它挂到指定轨道上: 先用宿主打开 `pluginPath`、按 `pluginId` 指名类 (不给则按 `kind` 取首个同类)、做验证激活, 失败则整个调用失败、不写提案; 成功后以缺省提案挂一台外部设备 (追加到该轨 devices 末尾)。`kind` 缺省 `instrument` (挂 ExternalInstrument); `kind:\"effect\"` 挂 ExternalEffect。缺省建提案; `autoMerge` 为真时当场落 main, 与 `yeban_edit_notes` 同一条提案纪律。带绑定但加载失败的轨在渲染时响亮失败。测试桩 `stub:sine`/`stub:gain` 可用 (仅测试夹具)",
+        summary: "验证加载一个 VST3 插件并经提案路径把它挂到指定轨道上: 先用宿主打开 `pluginPath`、按 `pluginId` 指名类 (不给则按 `kind` 取首个同类)、做验证激活, 失败则整个调用失败、不写提案; 成功后以缺省提案挂一台外部设备 (追加到该轨 devices 末尾)。`kind` 缺省 `instrument` (挂 ExternalInstrument); `kind:\"effect\"` 挂 ExternalEffect。缺省建提案; `autoMerge` 为真时当场落 main。带绑定但加载失败的轨在渲染时响亮失败。测试桩 `stub:sine`/`stub:gain` 可用 (仅测试夹具)",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -2305,7 +2305,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SVS-SUBMIT",
         name: "synthesize_singing",
-        summary: "把乐谱提交到伶人 SVS 服务 (只提交、不含推理): `parts` 数组每项 `{label, score, voice_id, model?, variant?, takes?, seeds?, options?}`; `score = {bpm, language?, notes: [{lyric, midi, start_s, dur_s, tie?, phoneme?}]}`, `lyric` 为 `''` 或 `'<SP>'` 表示休止; `takes` 缺省 1 (1..=8)。返回 `{jobId, status, partsTotal, takesTotal, serviceUrl}`; 提交失败直接报 `IO_ERROR`, ⛔ 不返回空任务。配置: 服务地址 = 实参 `service_url` > 环境变量 `YEBAN_SVS_URL` > 缺省 `http://127.0.0.1:8000`; API key **只**从环境变量 `YEBAN_SVS_API_KEY` 读 (⛔ 不是工具参数、不进工程文件、不出现在响应里)。只支持 `http` (`https` 在配置解析时响亮拒绝)。`dryRun` 只校验参数、不提交。⚠ 工具名不带 `yeban_` 前缀 (跨线契约名)",
+        summary: "把乐谱提交到伶人 SVS 服务 (只提交、不含推理): `parts` 数组每项 `{label, score, voice_id, model?, variant?, takes?, seeds?, options?}`; `score = {bpm, language?, notes: [{lyric, midi, start_s, dur_s, tie?, phoneme?}]}`, `lyric` 为 `''` 或 `'<SP>'` 表示休止; `takes` 缺省 1 (1..=8)。返回 `{jobId, status, partsTotal, takesTotal, serviceUrl}`; 提交失败直接报 `IO_ERROR`, ⛔ 不返回空任务。配置: 服务地址 = 实参 `service_url` > 环境变量 `YEBAN_SVS_URL` > 缺省 `http://127.0.0.1:8000`; API key **只**从环境变量 `YEBAN_SVS_API_KEY` 读 (⛔ 不是工具参数、不进工程文件)。只支持 `http` (`https` 在配置解析时响亮拒绝)。`dryRun` 只校验参数、不提交。",
         scope: Scope::AppAdmin,
         // 外部副作用（服务端建任务）：不改工程、不落盘，但 `dryRun` 必须短路它。
         side_effect: SideEffect::External,
@@ -2328,7 +2328,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SVS-JOB",
         name: "svs_job",
-        summary: "查 SVS 任务状态、取音频与回执 (`want` 缺省 `status`)。`status`: 返回任务进度字段, `failed` 时 `error` 原文照带。`receipt`: 返回服务端回执全文。`audio`: 按 `part` + `take` 取一遍 wav (⛔ 不替用户混音); 取前先查状态: 任务失败 ⇒ `IO_ERROR` + 服务端 `error` 原文 (⛔ 不返回静音 wav), 未完成 ⇒ `IO_ERROR` (`jobNotCompleted`)。取回的 wav 写稳定暂存路径; 给了 `trackId` 就按放置语义落轨 (走 `yeban_import_audio` 同一机制: `license` 此时必填且须在白名单内, `gainDb` 缺省 0.0, `startTick` 缺省 0), 不给只返回暂存路径。放置语义: SoulX 按乐谱时钟贴轨 (回执实测偏差只作校验, 超 100 ms 进 `deviationWarnings`, ⛔ 不自动移位); VocalRender 按回执实测起点贴; 休止条目放置时忽略。取回的 wav 作为**普通音频片段**走现有音频片段机制。⚠ 工具名不带 `yeban_` 前缀 (跨线契约名)",
+        summary: "查 SVS 任务状态、取音频与回执 (`want` 缺省 `status`)。`status`: 返回任务进度字段, `failed` 时 `error` 原文照带。`receipt`: 返回服务端回执全文。`audio`: 按 `part` + `take` 取一遍 wav (⛔ 不替用户混音); 取前先查状态: 任务失败 ⇒ `IO_ERROR` + 服务端 `error` 原文 (⛔ 不返回静音 wav), 未完成 ⇒ `IO_ERROR` (`jobNotCompleted`)。取回的 wav 写稳定暂存路径; 给了 `trackId` 就按放置语义落轨 (走 `yeban_import_audio` 同一机制: `license` 此时必填且须在白名单内, `gainDb` 缺省 0.0, `startTick` 缺省 0), 不给只返回暂存路径。放置语义: SoulX 按乐谱时钟贴轨 (偏差超 100 ms 进 `deviationWarnings`, ⛔ 不自动移位); VocalRender 按回执实测起点贴; 休止条目放置时忽略。",
         scope: Scope::AppAdmin,
         // 按最坏情况：`want=audio` + `trackId` 时改工程（与 `yeban_edit_automation` 同款口径）。
         side_effect: SideEffect::ProjectState,
@@ -2424,7 +2424,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-APPLY-PRESET",
         name: "yeban_apply_preset",
-        summary: "把一份预制应用到指定音轨 (提案路径): 通道条与四件落成 `Preset: …` 设备 (确定性身份), 发送只改已有边的增益 (不增边、不删边、不建 Aux), 宏只调已有的宏位 (超出跳过并报告), 乐器绑定变化时写 `SetTrackSampler`, 最后写 `track.preset`。`categories` 缺省全开 (instrument/strip/effects/sends/macros), 未知类名 ⇒ `INVALID_PARAMETER_RANGE`。跳过的发送/宏写进提案描述。缺省建提案; `autoMerge` 为真时当场落 main, 与 `yeban_edit_notes` 同一条提案纪律。预制查不到 ⇒ `ENTITY_NOT_FOUND`。预制带 `cc` 段且本次含 instrument 类别时, 落地后按 `yeban_load_sfz` 同一条路登记乐器并播种初始 CC, 回执带 `initialCcSeeded`。`instrument` 类不能套到总线轨: AuxReturn/Master 轨收到含 instrument 的类别 ⇒ `INVALID_PARAMETER_RANGE`, ⛔ 不静默绑采样器",
+        summary: "把一份预制应用到指定音轨 (提案路径): 通道条与四件落成 `Preset: …` 设备 (确定性身份), 发送只改已有边的增益 (不增边、不删边、不建 Aux), 宏只调已有的宏位 (超出跳过并报告), 乐器绑定变化时写 `SetTrackSampler`, 最后写 `track.preset`。`categories` 缺省全开 (instrument/strip/effects/sends/macros), 未知类名 ⇒ `INVALID_PARAMETER_RANGE`。跳过的发送/宏写进提案描述。缺省建提案; `autoMerge` 为真时当场落 main。预制查不到 ⇒ `ENTITY_NOT_FOUND`。预制带 `cc` 段且本次含 instrument 类别时, 落地后登记乐器并播种初始 CC, 回执带 `initialCcSeeded`。`instrument` 类不能套到总线轨: AuxReturn/Master 轨收到含 instrument 的类别 ⇒ `INVALID_PARAMETER_RANGE`, ⛔ 不静默绑采样器",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -2567,7 +2567,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SONG-OVERVIEW",
         name: "get_song_overview",
-        summary: "返回整曲多层可视化总览图的小节级列式 JSON 与自动异常诊断摘要 (字段集见 outputSchema; 归一化指标保留 2 位小数, 响度与频段能量保留 1 位小数)。`resolution` 缺省 `\"bar\"` (一小节一行), 给 `\"beat\"` 则一拍一行; `profile` = 曲风预设 (缺省 `default`), `expected_levels` = 段落期望张力等级表; `format` 缺省 `\"json\"`, 给 `\"html\"` 返回单文件自包含 HTML 报告字符串 (同一份数)。共享缓存: 同一会话内同工程同参数的重复调用只算一次, JSON 响应带 `cacheHit`。只读: 不改工程、不落盘; 需要活跃工程与宿主注入的 provider (未注入 ⇒ `CONFLICT` + `providerUnavailable`, ⛔ 不返回空总览)。`scoreOnly:true` 只要谱面那一份: 跳过整曲渲染与音频面分析、不要求 provider。⚠ 工具名不带 `yeban_` 前缀 (跨线契约名)",
+        summary: "返回整曲多层可视化总览图的小节级列式 JSON 与自动异常诊断摘要 (字段集见 outputSchema; 归一化指标保留 2 位小数, 响度与频段能量保留 1 位小数)。`resolution` 缺省 `\"bar\"` (一小节一行), 给 `\"beat\"` 则一拍一行; `profile` = 曲风预设 (缺省 `default`), `expected_levels` = 段落期望张力等级表; `format` 缺省 `\"json\"`, 给 `\"html\"` 返回单文件自包含 HTML 报告字符串。共享缓存: 同一会话内同工程同参数的重复调用只算一次, JSON 响应带 `cacheHit`。只读: 不改工程、不落盘; 需要活跃工程与宿主注入的 provider (未注入 ⇒ `CONFLICT` + `providerUnavailable`, ⛔ 不返回空总览)。`scoreOnly:true` 只要谱面那一份: 跳过整曲渲染与音频面分析、不要求 provider。⚠ 工具名不带 `yeban_` 前缀",
         scope: Scope::AppAdmin,
         // 只读：取 provider 已算好的总览做映射，不改工程、不落盘。
         side_effect: SideEffect::ReadOnly,
@@ -2622,7 +2622,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-OTCP-CORRECT",
         name: "yeban_correct_pitch",
-        summary: "把一个音频片段提交给用户自备的 OpenTune API 分支构建做离线调性 snap (`ADR-0070`; 单 clip; 只改音高、不改时值)。提交后立即回 `{job_id, status:\"running\", server, notes_before, receipt_path}`, 校正在后台线程跑; 用 `yeban_correct_pitch_job` 轮询；轮询参数是 `job_id`（工具面也接受 camelCase 别名 `jobId`，两者同给且不同值会拒绝）。源音频须是单声道 (立体声 ⇒ `otcpStereoUnsupported`); 轨道已挂 OpenTune 外部效果绑定 ⇒ `otcpDoubleCorrection` (二选一, ⛔ 不双重校正)。`mode` 缺省 `snapNotes`, v1 只执行它 (其余给了即响亮拒绝)。`autoMerge` 缺省 false = 只出提案; `predictOnly` (缺省 false) = 真跑一遍只返回预测音符表, ⛔ 不导出、不交付。失败时 `RENDER_FAILED` 大声失败、什么都不写、⛔ 不回落干声",
+        summary: "把一个音频片段提交给用户自备的 OpenTune API 分支构建做离线调性 snap (`ADR-0070`; 单 clip; 只改音高、不改时值)。提交后立即回 `{job_id, status:\"running\", server, notes_before, receipt_path}`, 校正在后台线程跑; 用 `yeban_correct_pitch_job` 轮询（参数 `job_id`，也接受别名 `jobId`，两者同给且不同值会拒绝）。源音频须是单声道 (立体声 ⇒ `otcpStereoUnsupported`); 轨道已挂 OpenTune 外部效果绑定 ⇒ `otcpDoubleCorrection` (二选一, ⛔ 不双重校正)。`mode` 缺省 `snapNotes`, v1 只执行它 (其余给了即响亮拒绝)。`autoMerge` 缺省 false = 只出提案; `predictOnly` (缺省 false) = 真跑一遍只返回预测音符表, ⛔ 不导出、不交付。失败时 `RENDER_FAILED`、什么都不写、⛔ 不回落干声",
         scope: Scope::AppAdmin,
         // 外部副作用（启动 OpenTune 子进程建任务）：不改工程、不落盘，但 `dryRun` 必须短路它。
         side_effect: SideEffect::External,
@@ -2688,7 +2688,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-OTCP-JOB",
         name: "yeban_correct_pitch_job",
-        summary: "查音高校正任务状态; 成功后经提案换资产。`running`: 回 `{job_id, status, notes_before, receipt_path}`；轮询参数是 `job_id`（也接受 camelCase 别名 `jobId`，两者同给且不同值会拒绝，⛔ 不是只认 `jobId`）。`succeeded`: 回音符表与测量读数 (`measurement` / `asset` / `server`), 同时按提交时的 `autoMerge` 出提案 (false 只出提案, true 当场合并), 响应带 `proposal` 块。`failed`: 回 `{job_id, status, error:{code, detail, …}}`, `code` 是固定 `reason`; `RENDER_FAILED` 时什么都没写、源片段原样。任务收据住在控制根的任务目录下, 进程重启后仍可查",
+        summary: "查音高校正任务状态; 成功后经提案换资产。`running`: 回 `{job_id, status, notes_before, receipt_path}`；轮询参数是 `job_id`（也接受别名 `jobId`，两者同给且不同值会拒绝）。`succeeded`: 回音符表与测量读数 (`measurement` / `asset` / `server`), 同时按提交时的 `autoMerge` 出提案 (false 只出提案, true 当场合并), 响应带 `proposal` 块。`failed`: 回 `{job_id, status, error:{code, detail, …}}`, `code` 是固定 `reason`; `RENDER_FAILED` 时什么都没写、源片段原样。任务收据住在控制根的任务目录下, 进程重启后仍可查",
         scope: Scope::AppAdmin,
         // 按最坏情况：成功后交付走提案路径改工程（与 `svs_job` 同款口径）。
         side_effect: SideEffect::ProjectState,
@@ -2790,7 +2790,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-COMPARE-SNAPSHOT",
         name: "compare_song_snapshots",
-        summary: "返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 小数口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"snapshotMismatch\"`); 两版 `schema_version`/`band_definitions_hz` 不等 ⇒ 同码; 快照形状非法 ⇒ 同码 (`reason:\"invalidSnapshot\"`)。只读: 纯函数, 不要求活跃工程、不改工程、不落盘。⚠ 工具名不带 `yeban_` 前缀 (跨线契约名)",
+        summary: "返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 小数口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"snapshotMismatch\"`); 两版 `schema_version`/`band_definitions_hz` 不等 ⇒ 同码; 快照形状非法 ⇒ 同码 (`reason:\"invalidSnapshot\"`)。只读: 纯函数, 不要求活跃工程、不改工程、不落盘。",
         scope: Scope::AppAdmin,
         // 只读：对两份入参快照做纯算术，不改工程、不落盘。
         side_effect: SideEffect::ReadOnly,
@@ -2817,7 +2817,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-PHASE-ALIGN-AUTO",
         name: "yeban_auto_align_tracks",
-        summary: "自动相位对齐: 对两条源轨 solo 渲染后做归一化互相关, 测目标轨相对基准轨的延时 (`lagSamples`, 正 = 目标轨晚到), 再把补偿经提案路径写进已有的手动延时机制 (只延时先到的轨, 正延时, 无前视; 极性反转时同时翻目标轨 `invert_polarity`)。`apply` 缺省 true = 建提案; false = 只测量。置信度 |ρ| < 0.3 响亮拒绝应用 (`lowCorrelation`); 新延时超出 ±4800 采样响亮拒绝 (`compensationOutOfRange`), ⛔ 不部分应用。`autoMerge` 缺省 false; true 时交付当场合并。测量由宿主注入的 provider 提供 (未注入 ⇒ `CONFLICT` + `providerUnavailable`, ⛔ 不返回假测量)",
+        summary: "自动相位对齐: 对两条源轨 solo 渲染后做归一化互相关, 测目标轨相对基准轨的延时 (`lagSamples`, 正 = 目标轨晚到), 再把补偿经提案路径写进已有的手动延时机制 (只延时先到的轨, 正延时, 无前视; 极性反转时同时翻目标轨 `invert_polarity`)。`apply` 缺省 true = 建提案; false = 只测量。置信度 |ρ| < 0.3 响亮拒绝应用 (`lowCorrelation`); 新延时超出 ±4800 采样响亮拒绝 (`compensationOutOfRange`), ⛔ 不部分应用。`autoMerge` 缺省 false; true 时当场合并。测量由宿主注入的 provider 提供 (未注入 ⇒ `CONFLICT` + `providerUnavailable`)",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -2879,7 +2879,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-DRUM-GENERATE",
         name: "yeban_generate_drum_pattern",
-        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 16 预置 (trap/drill/phonk/lofi/boombap/afro-house/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop/kpop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)。回执带 `trackId` / `trackCreated` / `busTrackId` (带 bus 预置时) / `clipId` / `placementId`, 调用方无需按名字猜新建鼓轨",
+        summary: "鼓机一期: 按风格预置生成鼓型并落成目标轨上的 MIDI 片段 (提案路径, `autoMerge` 可一次调用落 main)。风格 = 出厂 16 预置 (trap/drill/phonk/lofi/boombap/afro-house/house/techno/edm/pop/rock/jazz/funk/rnb/hiphop/kpop); 三旋钮 complexity (密度/鬼音) / intensity (力度) / swingPermille (摇摆, 缺省取风格定值) + seed (同种子同参数逐字节可复现)。`trackId` 缺省 ⇒ 新建鼓轨; 目标轨尚无音源时按风格族装默认鼓组, 已有音源则沿用。ratchet/hat roll 在音符事件层展开。风格不存在 ⇒ `STYLE_NOT_FOUND` (回执带 `availableStyles`)。回执带 `trackId` / `trackCreated` / `busTrackId` (带 bus 预置时) / `clipId` / `placementId`",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -2966,7 +2966,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-EXPORT-LOGIC",
         name: "yeban_export_logic",
-        summary: "把活跃工程写成一个 Logic Pro `.logicx` bundle（目录）。映射/编码复用 `yeban-render::logic` 的共享实现（与 GUI `--export-logic` 同一份 ProjectData/bplist），本工具只做参数校验、`.logicx` 后缀补齐、逐文件原子落盘与回执。响应 `data` 含 `directory` / `files[]`（`path`+`bytes`）/ `fileCount` / `bytesTotal` / `mappedRegions` / `mappedNotes` / `losses[]`（`entity`+`reason`）/ `alternative` / `variant` / `durabilityWarnings[]`。`path` 缺 `.logicx` 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ `INVALID_PARAMETER_RANGE`，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 `completedFiles`/`failedFile`。⚠ 本构建必须启用 `experimental-logic-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
+        summary: "把活跃工程写成一个 Logic Pro `.logicx` bundle（目录）。映射/编码复用 `yeban-render::logic` 的共享实现，本工具只做参数校验、`.logicx` 后缀补齐、逐文件原子落盘与回执。响应 `data` 含 `directory` / `files[]`（`path`+`bytes`）/ `fileCount` / `bytesTotal` / `mappedRegions` / `mappedNotes` / `losses[]`（`entity`+`reason`）/ `alternative` / `variant` / `durabilityWarnings[]`。`path` 缺 `.logicx` 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ `INVALID_PARAMETER_RANGE`，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 `completedFiles`/`failedFile`。⚠ 本构建必须启用 `experimental-logic-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[param(
@@ -2986,7 +2986,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-EXPORT-ALS",
         name: "yeban_export_als",
-        summary: "把活跃工程写成一个 Ableton Live `.als` 文件（Gzip 压缩 XML）。映射/封装复用 `yeban-render::als` 的共享实现（与 GUI `--export-als` 同一份），本工具只做参数校验、落点护栏、原子落盘与回执。响应 `data` 含 `path` / `bytes` / `tempName` / `durabilityWarning`（无警告为 null）/ `mappedTracks` / `mappedClips` / `mappedNotes` / `losses[]`（`entity`+`reason`+`bouncedToAudio`）。`path` 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。⚠ 本构建必须启用 `experimental-als-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
+        summary: "把活跃工程写成一个 Ableton Live `.als` 文件（Gzip 压缩 XML）。映射/封装复用 `yeban-render::als` 的共享实现，本工具只做参数校验、落点护栏、原子落盘与回执。响应 `data` 含 `path` / `bytes` / `tempName` / `durabilityWarning`（无警告为 null）/ `mappedTracks` / `mappedClips` / `mappedNotes` / `losses[]`（`entity`+`reason`+`bouncedToAudio`）。`path` 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。⚠ 本构建必须启用 `experimental-als-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[param(

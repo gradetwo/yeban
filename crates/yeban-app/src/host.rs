@@ -11622,7 +11622,19 @@ pub fn ruler_seek_tick_on_grid(
     }
     let column = px.max(0.0) as u32;
     let tick = crate::bridge::px_to_tick(column, ticks_per_pixel.max(1)).unwrap_or(u64::MAX);
+    // 网格右缘（span）是终端边界：bar_ticks 只含小节起点，最后一格的右端不在表里。
+    // tick 到达/越过右缘 ⇒ 停在右缘；最后一格内在最后小节线与右缘之间取近者（平局取晚者）。
+    if tick >= span_ticks {
+        return Some(span_ticks);
+    }
     let snapped = yeban_model::bar_grid::snap_to_bar(bar_ticks, tick);
+    if let Some(&last) = bar_ticks.last()
+        && tick > last
+        && span_ticks > last
+        && span_ticks - tick <= tick - last
+    {
+        return Some(span_ticks);
+    }
     Some(snapped.min(span_ticks))
 }
 

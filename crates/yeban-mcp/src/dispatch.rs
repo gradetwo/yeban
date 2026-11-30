@@ -667,6 +667,11 @@ fn response_facts(value: &Value) -> Map<String, Value> {
             if facts.len() >= MAX_SUMMARY_FACTS {
                 break;
             }
+            // projectDigest 是 64 位十六进制摘要：摘要/structuredContent 里重复它
+            // 只烧字节，完整值仍在 data.projectDigest（BASELINE-006 预算）。
+            if key == "projectDigest" {
+                continue;
+            }
             if let Some(scalar) = scalar_fact(item) {
                 facts.insert(key.clone(), scalar);
             }

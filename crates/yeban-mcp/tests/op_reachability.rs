@@ -219,7 +219,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// `commit_clip_drag`），MCP 工具面**没有**构造点（换轨暂无 MCP 工具；
 /// `yeban_edit_notes` 的 `move` 形态只平移起点）。工具面要覆盖它需另加 MCP
 /// 工具（不在本支范围）。
-const KNOWN_UNREACHABLE: [(&str, &str); 3] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 4] = [
     (
         "MoveTrack",
         "仅由 yeban-app 宿主构造（包头拖拽 + MoveSelectedTrackBy）；MCP 工具面无构造点",
@@ -231,6 +231,10 @@ const KNOWN_UNREACHABLE: [(&str, &str); 3] = [
     (
         "SetClipPlacementFade",
         "仅由 yeban-app 宿主构造（剪辑切分时收窄淡出，host.rs 切分臂）；MCP 工具面无独立 fade kind（placement.add 的 fadeInTicks/fadeOutTicks 只在创建时写入）",
+    ),
+    (
+        "SetClipTakes",
+        "仅由 yeban-app 宿主构造（音频片段 take 组编辑，audio_clip.rs）；MCP 工具面无构造点",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在

@@ -473,6 +473,18 @@ fn save_preset_captures_initial_cc_and_apply_replays_it() {
     let text = std::fs::read_to_string(&files[0]).expect("读预制文件");
     let parsed: Value = serde_json::from_str(&text).expect("预制是 JSON");
     assert_eq!(parsed["cc"], json!({"7": 90}), "另存须捕获初始 CC: {text}");
+    // 工厂长笛样本不在仓内（CI 上 present=0）⇒ 新会话 apply 会被
+    // presetSamplesMissing 拒绝。把保存预制的乐器改指内建静音 SFZ，
+    // 本判据只验 CC 捕获/重播，不验工厂样本在场。
+    let silence_sfz = scratch.dir.join("silence.sfz");
+    std::fs::write(&silence_sfz, "<region> sample=*silence key=60\n").expect("写静音 SFZ");
+    let mut parsed = parsed;
+    parsed["instrument_sfz"] = Value::from(silence_sfz.display().to_string());
+    std::fs::write(
+        &files[0],
+        serde_json::to_string(&parsed).expect("序列化预制"),
+    )
+    .expect("改写预制");
 
     // ④ 新会话 apply：重播同一份种子。
     let mut fresh = dispatcher_with_project();

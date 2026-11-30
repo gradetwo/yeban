@@ -280,9 +280,10 @@ fn stems_manifest_symlink_to_project_is_refused_before_rendering() {
         active_bytes,
         "manifest 落点拒绝后工程字节不变"
     );
+    let entry_count = fs::read_dir(&out_dir).expect("读分轨目录").count();
+    assert!(entry_count >= 1, "分轨目录至少该有那条符号链接");
     assert_eq!(
-        fs::read_dir(&out_dir).expect("读分轨目录").count(),
-        1,
+        entry_count, 1,
         "manifest 被拒时目录里只该有那条符号链接，不许先渲染/写分轨"
     );
 }

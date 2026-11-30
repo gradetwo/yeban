@@ -1564,7 +1564,7 @@ fn propose_section() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_propose_section 成功响应的 data",
-            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。⚠ **两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"` ⇒ 这三键不用 `const`, `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。",
+            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。⚠ **两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。",
         ),
         &[
             "created",
@@ -1604,7 +1604,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`（本调用先写隔离提案分支）。`proposal` 为摘要；`includeOps:true` 时多 `ops`。⚠ 两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；这三键不用 const，`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，刻意不声明进 `properties`（纯音轨调用可不带）；`placement.add` 且 `autoMerge:true` 落地后顶层 `createdPlacementId` 逐字等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带，只读计划值。`insertedDeviceIds` 逐条回显本批实际分配的 deviceId（恒带，无插入时为空数组）。T-FIX-1155：`willCreate.noteCount` 显式给出本批音符总数（`create:true` 的音符编在 `AddClip` 里，不等于 `opCount`）；`willCreate.opCount` 统计的是**编译后模型 op 数**，不是提交的音符 op 数。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`（本调用先写隔离提案分支）。`proposal` 为摘要；`includeOps:true` 时多 `ops`。⚠ 两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。",
         ),
         &[
             "created",
@@ -1683,7 +1683,7 @@ fn set_macro() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_set_macro 成功响应的 data",
-            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态; `warnings[]` 宏调用通常为空数组。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键",
+            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键",
         ),
         &[
             "created",
@@ -1800,7 +1800,7 @@ fn reject_proposal() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_reject_proposal 成功响应的 data",
-            "只改记录、**绝不**删除。⚠ 两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。⚠ 已合并的提案走**失败**回执 (`Conflict`), 不进这份 schema。`commitModel` = `none` (拒绝不产生工程提交)",
+            "只改记录、**绝不**删除。⚠ 两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。⚠ 已合并的提案走**失败**回执 (`Conflict`)。`commitModel` = `none` (拒绝不产生工程提交)",
         ),
         &["rejected", "alreadyRejected", "proposal"],
         json!({
@@ -1896,7 +1896,7 @@ fn edit_automation() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_automation 成功响应的 data",
-            "只有一条成功形状, 但**多个键可取 `null`**: 键**始终在** (⛔ 不静默省略)。`readOnly:true` (没给 `point`) 时 `written` / `valuesAfter` / `projectDigestAfter` 都是 `null`; `residualReason:null` 配 `appliedInOfflineRender:false` = \"没有可求值点 / 读开关关闭\" (与\"有落点但没生效\"分开)。`dryRun` 预览与真做共用同一个拼装函数 ⇒ 不可能漂移。`offlineRenderError` 只在离线导出本身失败时非 `null`。`resolvedParamName` 是 `DeviceParam` 目标的落点规范名, 其余目标恒 `null`。`origin.kind` 恒 `\"McpEdit\"` (MCP 直接编辑不创建提案)。`applied` / `commitCount` 预览与真做都带; 形状差异看 `written` (真做是对象、预览是 `null`)",
+            "只有一条成功形状, 但**多个键可取 `null`**: 键**始终在** (⛔ 不静默省略)。`readOnly:true` (没给 `point`) 时 `written` / `valuesAfter` / `projectDigestAfter` 都是 `null`; `residualReason:null` 配 `appliedInOfflineRender:false` = \"没有可求值点 / 读开关关闭\"。`dryRun` 预览与真做共用同一个拼装函数。`offlineRenderError` 只在离线导出本身失败时非 `null`。`resolvedParamName` 是 `DeviceParam` 目标的落点规范名, 其余目标恒 `null`。`origin.kind` 恒 `\"McpEdit\"` (MCP 直接编辑不创建提案)。`applied` / `commitCount` 预览与真做都带; 形状差异看 `written` (真做是对象、预览是 `null`)",
         ),
         &[
             "trackId",
@@ -2052,7 +2052,7 @@ fn render_master() -> Value {
     let mut schema = finish(
         envelope(
             "yeban_render_master 成功响应的 data",
-            "全部字段都是实测值 (帧数 / 字节数 / SHA-256 / 块数 / 削波样本数 / 真峰值)。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null` (不编造 0)。`warnings[]` 是**结果质量**提示 (非阻断): 削波时恰好一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 都不出现时是**空数组**; ⛔ 它不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine` (与 `--export-wav` 同一个音色); 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` (侧链边不进音频子图; ⚠ 与 `unsupported.sidechainRouting` 不是一回事) / `sidechainEdgesInRoutingGraph` = 图里声明了几条 / `sidechainEdgesDeclaredWithoutKeyInput` = 声明了但没被求值的有几条。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。给 `contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是每次成功渲染都发的逐泳道读数",
+            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 是**结果质量**提示 (非阻断): 削波时恰好一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 都不出现时是**空数组**; ⛔ 它不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
         ),
         &[
             "rendered",

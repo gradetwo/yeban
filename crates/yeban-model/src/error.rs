@@ -12,7 +12,7 @@ use crate::ids::{AssetHash, EntityId};
 ///
 /// `EntityId` 的 `Debug` 会展开成 `EntityId(Ulid(...))`，不适合直接进用户报文；
 /// 这里统一走 `Display`（26 字符 Crockford Base32）。
-fn format_cycle_path(path: &[EntityId]) -> String {
+pub(crate) fn format_cycle_path(path: &[EntityId]) -> String {
     path.iter()
         .map(EntityId::to_canonical_string)
         .collect::<Vec<_>>()

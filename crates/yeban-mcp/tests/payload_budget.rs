@@ -172,11 +172,13 @@ fn sixteen_bar_section_round_trip_fits_the_baseline_006_json_budget() {
     //     实测读数（cargo 1.99.0 + 6611c454 尖端，2026-11-28）：
     //     request 196 B + response **3,406 B** = **3,602 B**（≤ 4,096）。
     //     逐字节以实测为准重钉（注释链既有纪律）。
+    // ⭐ 第十二栈：dispatch 摘要/structuredContent 跳过 `projectDigest`
+    // （完整值仍在 `data`）⇒ 响应实测 **3,754 B**（合计 3,950 ≤ 4,096）。
     assert_eq!(
         reading,
         RoundTripPayload {
             request: 196,
-            response: 3889
+            response: 3754
         },
         "BASELINE-006 的 16 小节缺省读数变了"
     );

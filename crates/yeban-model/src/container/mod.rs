@@ -49,7 +49,8 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::ids::AssetHash;
+use crate::error::ModelError;
+use crate::ids::{AssetHash, EntityId};
 use crate::project::YebanProjectV1;
 
 /// 工程文档在容器内的固定条目名（规范 §5.3 原文）。
@@ -548,6 +549,13 @@ pub enum ContainerError {
         /// `ModelError` 的原文。
         detail: String,
     },
+    /// 路由音频子图成环：保留 `validate()` 的类型化裁决，不压成字符串，
+    /// 供上层映射到契约错误码 `ROUTING_CYCLE_DETECTED`。
+    #[error("routing cycle detected: {}", crate::error::format_cycle_path(path))]
+    RoutingCycle {
+        /// 闭合环路径（首尾为同一节点）。
+        path: Vec<EntityId>,
+    },
     /// 容器里出现了 §5.3 未定义的条目。
     #[error("container has an unexpected entry `{name}`")]
     UnexpectedContainerEntry {
@@ -963,11 +971,12 @@ pub fn read_project_container(
     // 模型不变量门：`serde` 只保证 JSON 形状，`validate()` 才检查 BPM、拍号、
     // 路由图与悬空引用。桌面端 open/startup 直接透传本函数，若不在这里执行，
     // 非法工程会绕过所有 GUI/TUI/CLI 共用的容器入口进入运行态。
-    project
-        .validate()
-        .map_err(|error| ContainerError::SchemaRejected {
-            detail: error.to_string(),
-        })?;
+    project.validate().map_err(|error| match error {
+        ModelError::RoutingCycle { path } => ContainerError::RoutingCycle { path },
+        other => ContainerError::SchemaRejected {
+            detail: other.to_string(),
+        },
+    })?;
     Ok(ProjectArchive {
         project,
         history_dag: history_dag.ok_or(ContainerError::MissingHistoryDag)?,

@@ -40,7 +40,7 @@ use crate::tools::ErrorCode;
 /// （其值与单独选择 `sections` 逐字节同形，满足"每个选择器都取得到根键"的单元判据），
 /// 还输出一个独立顶层键 `sectionsTimeline`（按 `(start_tick, id)` 升序的段落数组）。
 /// `sections` 的原始键序是**身份序**（ULID 插入序，⛔ 不是时间序），调用方本来必须自己重排。
-pub const SELECTORS: [&str; 34] = [
+pub const SELECTORS: [&str; 35] = [
     "id",
     "title",
     "author",
@@ -61,6 +61,8 @@ pub const SELECTORS: [&str; 34] = [
     // UI 轨道交互线新增：`track_order` 是 schema 顶层键，须进白名单
     //（`view_selectors` 判据双向对账：schema 有而白名单无 ⇒ 静默漏字段）。
     "track_order",
+    // take 组表是 schema 顶层键，须进白名单（同上）。
+    "take_groups",
     // C3 歌词轨新增：`lyrics` 是 schema 顶层键，须进白名单（同上）。
     "lyrics",
     "sections",
@@ -92,7 +94,7 @@ pub const MAX_LIMIT: u64 = 1000;
 /// 把 [`SELECTORS`] 转成 JSON 数组（`json!` 的数组字面只覆盖到 32 项）。
 #[must_use]
 fn selectors_value() -> Value {
-    // `json!` 的数组字面实现只覆盖到 32 项；白名单已到 34 项，按迭代器构造。
+    // `json!` 的数组字面实现只覆盖到 32 项；白名单已到 35 项，按迭代器构造。
     Value::Array(
         SELECTORS
             .iter()

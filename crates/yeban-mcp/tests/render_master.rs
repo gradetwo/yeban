@@ -5904,8 +5904,8 @@ fn a_bound_sampler_changes_the_export_and_the_per_track_reading_says_so() {
             "{tag}: 不得有缺失样本: {label}"
         );
         assert!(
-            label.contains("unreadable(not_found=0,unsupported=0,other=0)"),
-            "{tag}: 读失败三档必须为 0: {label}"
+            label.contains("unreadable(not_found=0,unsupported=0,other=0,escape=0)"),
+            "{tag}: 读失败四档必须为 0: {label}"
         );
         assert_eq!(
             sampler["notesUsingFileSample"], 1,

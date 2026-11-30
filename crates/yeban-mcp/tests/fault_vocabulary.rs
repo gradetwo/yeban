@@ -683,11 +683,12 @@ pub const GOLDEN_REASONS: [&str; 346] = [
     "unknownSample",
     // ⭐ 批量合入 batch1（T-FIX-1424）：resize 时长为 0。
     "zeroPlacementDuration",
-    // ⭐ 批量合入 batch3/4：占位符拒绝、后槽位通道条参数、SFZ 独占组冲突、空参数值。
-    "ignoredStripParams",
+    // ⭐ 批量合入 batch3/4：占位符拒绝、SFZ 独占组冲突、空参数值。
     "laneChokeConflict",
     "parameterMustBeNonEmpty",
     "placeholderArgument",
+    // ⭐ T-FIX-1154：预制乐器样本全缺失/解析失败时拒绝套用。
+    "presetSamplesMissing",
 ];
 
 /// 本平台（64 位 `usize`）**不可达**的 `reason`，逐条给机械理由。
@@ -3725,20 +3726,6 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
     ),
     ("zeroPlacementDuration", &["reason", "field", "value"]),
     (
-        "ignoredStripParams",
-        &[
-            "reason",
-            "trackId",
-            "deviceId",
-            "slotIndex",
-            "ignoredParams",
-            "acceptedSlot",
-            "acceptedDevice",
-            "acceptedDeviceId",
-            "nextStep",
-        ],
-    ),
-    (
         "laneChokeConflict",
         &["reason", "presetId", "trackId", "detail", "hint"],
     ),
@@ -3749,6 +3736,22 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
     (
         "placeholderArgument",
         &["reason", "field", "placeholder", "hint"],
+    ),
+    (
+        "presetSamplesMissing",
+        &[
+            "reason",
+            "presetId",
+            "trackId",
+            "instrumentSfz",
+            "declaredSampleCount",
+            "presentSampleCount",
+            "missingSampleCount",
+            "missingSampleExamples",
+            "parseError",
+            "proposalCreated",
+            "nextStep",
+        ],
     ),
 ];
 
@@ -4218,13 +4221,16 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// 4 → 3）、规范行数 1322 → **1352**、生产区 `.rs` 文件 57 → **58**。
 /// 新摘要 `27e8fb1de65c930a411e68c202ebada5a84b9b04b67584ee3aca96b11e17e8cb`
 /// 由临时取数判据报出后照抄（⛔ 不手算）。
+/// ⚠ 第十二栈（main 修复）：登记 `presetSamplesMissing`（T-FIX-1154）、注销
+/// `ignoredStripParams`（后槽位通道条改走提案侧 blocking 警告）⇒ reason 数
+/// 348 不变、规范行数 1539 → **1541**。新摘要由本判据的 `left:` 报出值照抄。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "0051a94bc43c626238f8388249baa874ac536dfe4577975dbfe8f3943652caad";
+    "deba5e786b592334186d7c636f8cb8c89fb2486424b2c4c6f232ac14376eea75";
 
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
 pub const REASON_SURFACE_REASONS: usize = 348;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1539;
+pub const REASON_SURFACE_LINES: usize = 1541;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///

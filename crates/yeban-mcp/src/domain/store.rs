@@ -317,19 +317,34 @@ pub const fn container_rejection(error: &ContainerError) -> ContainerRejection {
         | E::ContainerSerialization { .. }
         // 版本门（T-FIX-86②）：比本读取器新的工程文档按"布局不可解读"归类，
         // 与 `InvalidProjectJson` 同一档 —— 都是"文件在，但这份内容本版本不认"。
-        | E::SchemaRejected { .. } => ContainerRejection::Layout,
+        | E::SchemaRejected { .. }
+        | E::RoutingCycle { .. } => ContainerRejection::Layout,
     }
 }
 
-/// [`ContainerError`] → 契约 [`Fault`]（**唯一**映射；出口一律 `IO_ERROR`）。
+/// [`ContainerError`] → 契约 [`Fault`]（**唯一**映射；容器内部问题出口 `IO_ERROR`）。
 ///
-/// 为什么一律 `IO_ERROR`：`ADR-0001 D25` 的联集是工具级错误码的唯一来源，
+/// 为什么容器内部问题一律 `IO_ERROR`：`ADR-0001 D25` 的联集是工具级错误码的唯一来源，
 /// 里面**没有**也不该有"Zip-Slip"/"解压炸弹"/"不支持的压缩法"这些**容器内部**的码。
 /// 把归档问题伪装成某个更"贴切"的领域码（例如 `PERMISSION_DENIED`）会让调用方
 /// 按领域语义重试一件永远不会成功的事。诊断信息走 `data`，不挤进 `code`。
+/// 例外：路由环是模型层的类型化领域裁决（契约里有 `ROUTING_CYCLE_DETECTED`），
+/// 保留其错误码与环路径，不压成容器内部问题。
 #[must_use]
 pub fn container_fault(path: &Path, error: &ContainerError) -> Fault {
     let rejection = container_rejection(error);
+    if let ContainerError::RoutingCycle { .. } = error {
+        return Fault::domain_with_data(
+            ErrorCode::RoutingCycleDetected,
+            format!("`{}` 的工程路由成环: {error}", path.display()),
+            serde_json::json!({
+                "specId": rejection.spec_id(),
+                "category": rejection.as_str(),
+                "containerError": format!("{error:?}"),
+                "path": path.display().to_string(),
+            }),
+        );
+    }
     Fault::domain_with_data(
         ErrorCode::IoError,
         format!(
