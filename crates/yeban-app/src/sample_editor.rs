@@ -170,6 +170,19 @@ pub struct SampleRow {
     pub reason: Option<String>,
 }
 
+/// SFZ 解析期警告摘要（T-FIX-2002427）：目录输入没有解析阶段 ⇒ `None`。
+///
+/// 数字与首条名字/行号都来自 `Instrument::warnings()` 的实测，不重新解析文本。
+#[derive(Debug)]
+pub struct SfzWarningSummary {
+    /// 解析期警告总条数（含未知 opcode 之外的告警）。
+    pub total: usize,
+    /// 未知 opcode 的条数。
+    pub unknown_opcodes: usize,
+    /// 首条未知 opcode 的（名字, 1-based 行号）；没有则 `None`。
+    pub first_unknown_opcode: Option<(String, usize)>,
+}
+
 /// 一次编辑的实测读数（回执行的**唯一**来源）。
 #[derive(Debug)]
 pub struct SampleEditReport {
@@ -193,6 +206,8 @@ pub struct SampleEditReport {
     pub report_only: bool,
     /// 逐采样行（与报告 JSON 同一份数据）。
     pub rows: Vec<SampleRow>,
+    /// SFZ 解析期警告摘要（仅 SFZ 输入；目录输入为 `None`）。
+    pub sfz_warnings: Option<SfzWarningSummary>,
 }
 
 impl SampleEditReport {
@@ -526,6 +541,27 @@ struct SfzPlan {
     source: PathBuf,
     /// 解析出的 region（文件顺序）。
     regions: Vec<SfzRegion>,
+    /// 解析期警告（T-FIX-2002427：此前整段被丢弃，未知 opcode 在该入口静默）。
+    warnings: Vec<yeban_sfz::Warning>,
+}
+
+/// 把 `Instrument::warnings()` 归约成可写进报告的摘要（⛔ 不重新解析文本）。
+fn summarize_sfz_warnings(warnings: &[yeban_sfz::Warning]) -> SfzWarningSummary {
+    let mut unknown_opcodes = 0;
+    let mut first_unknown_opcode = None;
+    for warning in warnings {
+        if let yeban_sfz::Warning::UnknownOpcode { line, name } = warning {
+            unknown_opcodes += 1;
+            if first_unknown_opcode.is_none() {
+                first_unknown_opcode = Some((name.clone(), *line));
+            }
+        }
+    }
+    SfzWarningSummary {
+        total: warnings.len(),
+        unknown_opcodes,
+        first_unknown_opcode,
+    }
 }
 
 /// 解析出的一个 region（只取本工具用的字段，其余 opcode 不重发，见模块文档）。
@@ -620,6 +656,7 @@ impl SfzPlan {
         Ok(Self {
             source: path.to_path_buf(),
             regions,
+            warnings: instrument.warnings().to_vec(),
         })
     }
 }
@@ -786,6 +823,10 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
             path: options.input.clone(),
         });
     }
+    // T-FIX-2002427：SFZ 解析期警告不再丢弃；未知 opcode 至少给出计数与首条名字/行号。
+    let sfz_warnings = plan
+        .as_ref()
+        .map(|plan| summarize_sfz_warnings(&plan.warnings));
     let report_path = options.out_dir.join("report.json");
     let report_json = serde_json::json!({
         "tool": "edit-samples",
@@ -795,6 +836,13 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
         "report_only": options.report_only,
         "samples": rows.len(),
         "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
+        "sfz_warnings": sfz_warnings.as_ref().map(|summary| serde_json::json!({
+            "total": summary.total,
+            "unknown_opcodes": summary.unknown_opcodes,
+            "first_unknown_opcode": summary.first_unknown_opcode.as_ref().map(|(name, line)| {
+                serde_json::json!({ "name": name, "line": line })
+            }),
+        })),
     });
     let mut text =
         serde_json::to_string_pretty(&report_json).map_err(|error| SampleEditError::Output {
@@ -833,6 +881,7 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
         target_rms_dbfs: options.target_rms_dbfs,
         report_only: options.report_only,
         rows,
+        sfz_warnings,
     })
 }
 
@@ -1022,6 +1071,57 @@ mod tests {
 
     /// ⭐ T-FIX-184：根外绝对路径**文件不存在**时，FIX 3 的“缺样本不致命”不得把它
     /// 洗进计划 —— 整份 SFZ 必须打不开（响亮），⛔ 不能带着逃逸路径 `Ok`。
+    /// T-FIX-2002427 红对照：SFZ 解析期警告必须进报告，未知 opcode 至少带名字与行号。
+    /// 修复前报告 JSON 没有 `sfz_warnings` 键 ⇒ 本判据红。
+    #[test]
+    fn unknown_opcode_warning_reaches_the_report_with_name_and_line() {
+        let dir = temp_dir("sfz-warning-report");
+        let wav = dir.join("a4.wav");
+        let format = yeban_render::rf64::PcmFormat::float(1, 48_000, 32);
+        let samples: Vec<f32> = (0..4800)
+            .map(|i| (2.0 * std::f64::consts::PI * 440.0 * i as f64 / 48_000.0).sin() as f32 * 0.5)
+            .collect();
+        yeban_render::wav::write_plain_wav(&wav, &format, &PcmBuffer::Float32(samples))
+            .expect("写夹具 WAV");
+        let sfz = dir.join("inst.sfz");
+        std::fs::write(
+            &sfz,
+            "foo_bar=1\n<region> sample=a4.wav pitch_keycenter=69 lokey=60 hikey=76 \
+             lovel=1 hivel=127\n",
+        )
+        .expect("写夹具 SFZ");
+        // 期望值从同一次解析的 warnings() 取，避免手写行号与解析器口径漂移。
+        let expected_line = SfzPlan::load(&sfz)
+            .expect("夹具 SFZ 必须可解析")
+            .warnings
+            .iter()
+            .find_map(|warning| match warning {
+                yeban_sfz::Warning::UnknownOpcode { line, name } if name == "foo_bar" => {
+                    Some(*line)
+                }
+                _ => None,
+            })
+            .expect("解析器必须把 foo_bar 记为 UnknownOpcode");
+        let out = temp_dir("sfz-warning-out");
+        let report = edit_samples(&SampleEditCliOptions {
+            input: sfz,
+            out_dir: out,
+            target_rms_dbfs: DEFAULT_TARGET_RMS_DBFS,
+            layers: LayerSet::none(),
+            no_tune: true,
+            report_only: true,
+        })
+        .expect("报告模式必须成功");
+        let text = std::fs::read_to_string(&report.report_path).expect("读报告");
+        assert!(text.contains("foo_bar"), "报告必须点名未知 opcode：{text}");
+        assert!(
+            text.contains(&format!("\"line\": {expected_line}")),
+            "报告必须给出 foo_bar 的解析行号 {expected_line}：{text}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&report.out_dir).ok();
+    }
+
     #[test]
     fn missing_absolute_sample_outside_root_fails_the_plan() {
         let dir = temp_dir("escape-abs-missing");
