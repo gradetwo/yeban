@@ -1,0 +1,236 @@
+\chapter{サウンドデザイン演習}
+\label{chap:sound-design-exercises}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{《荀子·劝学》／『荀子』勧学}{訳：半歩を積み重ねなければ千里の彼方には至れず、細流を集めなければ大河や大海にはなれない。注：サウンドデザインは小さな演習の積み重ねで育つ——1回に1つのパラメータだけを変え、1回聴いて判断する。}
+
+本章では、前2章で扱った9つのパラメータを、感情の情景を伴う3つの演習（パッド、リード、ベース）へと落とし込む。どの情景でもまず「誰が聴いているのか、どれほど近いのか、危険はあるか」を問い、その判断を9つのパラメータへと翻訳する。各演習はデフォルトのシンセサイザーから出発し、9つのパラメータのみを変更する。EQ、リバーブ、コンプレッサーには一切触れず、ADSR、LFO、フィルターエンベロープ、グライド、サブオシレーターの存在も前提としない。感情とは最後に足すエフェクトではなく、音がどの位置に立つべきかという最初の決断である。
+
+3つの演習にはそれぞれ聴覚上の座標がある。Juno のコーラスはパッドに「薄いが広い」ことを教え、Minimoog のラダーフィルターはリードに「少ないが重い」ことを教え、TR-808 の長いテールはベースに「深いが爆発的ではない」ことを教える。これらはハードウェアを模倣するためではなく、パラメータに聴覚的な参照点を与えるためのものである。1600 Hz と 2200 Hz のあいだで迷ったときは、まず「この部屋はどれくらい広くなければならないか」を考えてからノブを回そう。エンベロープは常に固定（アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms）である。ここで言う「パッド」とは音色と和音のことであり、ゆっくりとしたフェードインのことではない。
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  engine/.style={draw, rounded corners=2pt, minimum width=52mm, minimum height=10mm, align=center, font=\small, fill=black!4},
+  recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}
+]
+  \node[engine] (eng) {単一のポリシンセ\\9つのパラメータ + 固定 ADSR};
+  \node[recipe, above left=7mm and 18mm of eng] (pad) {演習 1 パッド\\vocal + hollow};
+  \node[recipe, above=7mm of eng] (lead) {演習 2 リード\\hollow + glass};
+  \node[recipe, above right=7mm and 18mm of eng] (bass) {演習 3 ベース\\hollow + organ};
+  \draw[arrow] (eng) -- (pad);
+  \draw[arrow] (eng) -- (lead);
+  \draw[arrow] (eng) -- (bass);
+\end{tikzpicture}
+\end{center}
+
+\section{始める前に：9つのパラメータと固定エンベロープ}
+
+9つのパラメータは3つのグループに分かれる。フィルターの \texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}、オシレーター・ウェーブテーブルの \texttt{osc1\_wave}、\texttt{osc2\_wave}、そして各ブランチのレベルとデチューンの \texttt{osc1\_level}、\texttt{osc1\_detune\_cents}、\texttt{osc2\_level}、\texttt{osc2\_detune\_cents} である。ウェーブテーブルのインデックスは固定されている（0 = hollow、1 = organ、2 = vocal、3 = metallic、4 = glass）。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 役割 & 範囲 & デフォルト（未指定時） \\
+\hline
+\texttt{cutoff\_hz} & 4ポール・ラダーローパスのコーナー周波数 & 20 Hz--0.45×サンプルレート & フィルターバイパス \\
+\texttt{resonance} & コーナー付近のレゾナンス & 0--1 & 0 \\
+\texttt{drive} & フィルター前段のドライブ／サチュレーション & 0--1 & 0 \\
+\texttt{osc1\_wave} & 第1ブランチのウェーブテーブル & 0--4 & 0 (hollow) \\
+\texttt{osc2\_wave} & 第2ブランチのウェーブテーブル & 0--4 & 0 (hollow) \\
+\texttt{osc1\_level} & 第1ブランチのレベル & 0--1 & 1.0 \\
+\texttt{osc1\_detune\_cents} & 第1ブランチのデチューン & ±4800 セント & 0 \\
+\texttt{osc2\_level} & 第2ブランチのレベル & 0--1 & 0（オフ） \\
+\texttt{osc2\_detune\_cents} & 第2ブランチのデチューン & ±4800 セント & 0 \\
+\hline
+\end{tabular}
+\caption{演習ではこの9つのパラメータのみを使用する（ADSR、LFO、フィルターエンベロープ、グライド、サブオシレーターはない）}
+\label{tab:exercise-params}
+\end{table}
+
+各トラックの最大同時発音数は 16 ボイスである。4音構成のコードであれば最大4つまで重ねられるが、16 ボイスを超えると自動的に厚みが増すのではなくボイススチール（奪取）が発生する。ブランチのレベルを 0 にすると、そのブランチはビット単位でバイパスされる。\texttt{osc2\_level} は未指定時は 0 であり、明示的に 0 を書き込んだ場合もオフになる。
+
+\subsection{パラメータの書き込み方}
+
+本章で示すのはパラメータのレシピであり、「9つのツマミ」の UI 操作チュートリアルではない。現在の UI は一部の簡易読取値しか露出していないため、9つのパラメータはデバイスパラメータ経路（プロジェクトデータ、または MCP の \texttt{setParam} で \texttt{lane} を \texttt{DeviceParam} に設定し名前で指定）から書き込む。UI 上にツマミが見当たらない場合、別の場所に隠れていると推測してはならない——そもそも UI が存在しない可能性がある。パラメータ名は大文字・小文字を区別せず、ウェーブテーブル番号は最も近い整数に丸められ、カットオフはデバイス側で 20 Hz--0.45×サンプルレートにクランプされる。
+
+\section{演習 1：午前4時の部屋（パッド）}
+
+\begin{exercise}
+目標：「午前4時、窓の外の雨音だけがある部屋」に向けて、中域を奪い合うことなくリードを下支えする広いベッド（背景音）を作る。この情景に必要なのは明るさではなく、「まだ誰かが部屋にいる」という厚みである。新規 MIDI シンセトラックとデフォルトシンセから始め、EQ やリバーブはまだ挿さないこと。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+パラメータ & 値 & 理由 \\
+\hline
+\texttt{osc1\_wave} & 2 (vocal) & 母音のような胴鳴りを持つメインカラー \\
+\texttt{osc1\_level} & 0.82 & メインブランチ（最大一歩手前に抑える） \\
+\texttt{osc1\_detune\_cents} & $-9$ & 第2ブランチとのピッチずらし \\
+\texttt{osc2\_wave} & 0 (hollow) & 母音感と競合せずにボディを補う \\
+\texttt{osc2\_level} & 0.58 & 第2ブランチ（メインの約7割） \\
+\texttt{osc2\_detune\_cents} & $+9$ & 第1ブランチと逆方向へのずらし \\
+\texttt{cutoff\_hz} & 1600 & 歯擦音と空気感を削り、中低域を残す \\
+\texttt{resonance} & 0.22 & コーナー周波数をわずかに強調 \\
+\texttt{drive} & 0.00 & まずはクリーンに保つ \\
+\hline
+\end{tabular}
+\caption{パッドのレシピ}
+\label{tab:pad-recipe}
+\end{table}
+
+手順：
+
+\begin{enumerate}
+  \item 「Pad」という名前の MIDI シンセトラックを作成し、上表の9つの値を書き込んで、まずは単音の C3 を鳴らす。
+  \item 3音または4音の密集和音（例：C3--E3--G3）を2小節鳴らし、2つのブランチが溶け合っているか聴く。「2本のフルートが別々に吹いている」ように聴こえる場合は、\texttt{osc2\_level} を 0.50 に下げるか、両方のデチューン幅を $\pm6$ に狭める。
+  \item \texttt{cutoff\_hz} を 1600 から 2200 まで上げ、次に 1200 まで下げる。1回に1つだけ変更し、「空気が開く」境界と「こもる」境界を記録する。パッドは通常 1400--2000 付近に落ち着く。
+  \item \texttt{osc2\_level} を 0.58 から 0.70 に上げ、次に 0.45 に下げて、厚みと明瞭度のトレードオフを聴く。0.70 を超えると中域が濁り始めるため、それ以上は足さない。
+  \item 最後に4音構成のコードを4つ重ねて鳴らし、16 ボイス以内に収まっていることを確認する。超える場合はトラックを増やすのではなく、コードの構成音数を減らす。
+\end{enumerate}
+
+境界：固定の 5 ms アタックではゆっくりとしたフェードインは作れない。パッドを「徐々に立ち上げる」には、アレンジ上でノートを遅らせて配置するか、後の工程でボリュームオートメーションを使う。Vocal は合成ウェーブテーブルであり、サンプル合唱音源ではないため、歌詞や母音、フォルマントのコントロールはない。
+
+\screenshot{synth-pad-recipe}{パッド演習の9パラメータレシピ}
+\end{exercise}
+
+\noindent\textbf{エモーションチェック。} 目を閉じて10秒間聴き、「この部屋は空っぽか、それとも隣に誰かいるか？」と自問しよう。もし「空っぽ」と感じたら、音量を上げるのではなく \texttt{osc2\_level} を少し下げる。
+
+\section{演習 2：雨の夜の電話越しのモノローグ（リード）}
+
+目標：「雨の夜に受話器へ向かって語られる一言」に向けて、ガラスのようなエッジを持ちながらもベル（鐘）にはならず、パッドを切り裂いて届くモノフォニック・リードを作る。この情景は耳が痛くなるほど明るいのではなく、距離が近く感じられなければならない。別の MIDI シンセトラックとデフォルトシンセから始める。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+パラメータ & 値 & 理由 \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & 安定したメインボディ \\
+\texttt{osc1\_level} & 0.88 & フルレベル近く \\
+\texttt{osc1\_detune\_cents} & $-3$ & わずかなピッチずらし \\
+\texttt{osc2\_wave} & 4 (glass) & ボディではなくエッジのみを付加 \\
+\texttt{osc2\_level} & 0.32 & メインブランチの約3分の1 \\
+\texttt{osc2\_detune\_cents} & $+7$ & ガラス成分をプラス側へずらす \\
+\texttt{cutoff\_hz} & 3000 & 発音の輪郭と明るさを保つ \\
+\texttt{resonance} & 0.18 & 控えめな強調 \\
+\texttt{drive} & 0.10 & ダイナミクスを潰さずに倍音を付加 \\
+\hline
+\end{tabular}
+\caption{リードのレシピ}
+\label{tab:lead-recipe}
+\end{table}
+
+手順：
+
+\begin{enumerate}
+  \item 「Lead」トラックを作成して上表を書き込み、C4--C6 の範囲で単音フレーズを鳴らす（和音は重ねない）。
+  \item \texttt{osc2\_level} を 0.32 から 0.20 に下げ、次に 0.45 に上げる。0.20 は純粋な hollow に近く、0.45 ではガラスのベルのように聴こえ始める。リードは通常 0.28--0.38 に収まる。
+  \item \texttt{drive} を 0.10 から 0.20 に上げ、次に 0 に戻す。全体の音量が大きく跳ね上がることなく倍音が増えるのを聴き取る。すでに耳に刺さる場合は、ドライブを足す前に \texttt{cutoff\_hz} を下げる。
+  \item \texttt{cutoff\_hz} を 3000 から 2000 に下げ、次に 4200 に上げて、暗い側と明るい側の両端を確認する。リードは 2600--3400 付近でパッドと最も分離しやすくなる。
+  \item パッドと同時に再生する。リードが埋もれる場合は、まずパッドのフェーダーを下げるか、リードの \texttt{osc1\_level} を 0.88 に保つ。リードのカットオフを 6000 まで開いて解決しようとしてはならない。
+\end{enumerate}
+
+境界：グライド／ポルタメントや可変 ADSR はないため、レガートで弾いても次の音へ滑らかにピッチが滑ることはない。ピッチグライドが必要な場合は、このシンセのノブではなく MIDI のピッチカーブ（後続の章で解説）として書き込む。
+
+\screenshot{synth-lead-recipe}{リード演習の9パラメータレシピ}
+
+\noindent\textbf{エモーションチェック。} リードとパッドを一緒に再生し、目を閉じて10秒間聴こう。「人」より先に「明るさ」が聴こえるなら、\texttt{cutoff\_hz} を 200--400 Hz 下げる。フェーダーを上げて独白を拡声放送に変えてはならない。
+
+\section{演習 3：地下室でドラムマシンが止まったあと（ベース）}
+
+目標：「地下室でドラムマシンが止まった直後、まだ空気が震えている」情景に向けて、サブオシレーターを使わずに小型スピーカーでも輪郭が聴き取れる引き締まった低域を作る。この情景は爆発的ではなく、深く沈み込む感触でなければならない。3本目の MIDI シンセトラックとデフォルトシンセから始める。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+パラメータ & 値 & 理由 \\
+\hline
+\texttt{osc1\_wave} & 0 (hollow) & 低域のメインボディ \\
+\texttt{osc1\_level} & 0.95 & ほぼフルレベル \\
+\texttt{osc1\_detune\_cents} & $0$ & 低域の位相を散らさない \\
+\texttt{osc2\_wave} & 1 (organ) & 中低域の実体感を補う \\
+\texttt{osc2\_level} & 0.30 & 基音を覆い隠さない少量にとどめる \\
+\texttt{osc2\_detune\_cents} & $-5$ & わずかな厚み付け \\
+\texttt{cutoff\_hz} & 360 & 高次倍音をカット \\
+\texttt{resonance} & 0.40 & 基音付近の帯域を強調 \\
+\texttt{drive} & 0.28 & ディストーションペダルではなくサチュレーション \\
+\hline
+\end{tabular}
+\caption{ベースのレシピ}
+\label{tab:bass-recipe}
+\end{table}
+
+手順：
+
+\begin{enumerate}
+  \item 「Bass」トラックを作成して上表を書き込み、C1--C3 の範囲で1音ずつ単音を鳴らす。
+  \item \texttt{cutoff\_hz} を 360 から 500 に上げ、次に 250 に下げる。500 では中低域が増えて小型スピーカーでも聴き取りやすくなり、250 ではより純粋なサブになるが地鳴り（ランブル）だけになりやすい。実用域は 300--450 である。
+  \item \texttt{resonance} を 0.40 から 0.55 に上げ、次に 0.25 に下げる。レゾナンスはコーナー周波数を強調し、高いノートほど目立ちやすくなる。音量ツマミ代わりに使ってはならない。
+  \item \texttt{drive} を 0.28 から 0.40 に上げ、次に 0.15 に戻し、倍音と低域の締まり具合を聴く。低域が濁る場合は、ドライブを足すのではなくまず \texttt{osc2\_level} を下げる。
+  \item パッドおよびリードと合わせて聴く。ベースは低域を受け持つパートであり、フェーダーをリードと同じ音量まで押し上げてはならない。具体的なレベルは耳で判断すること（本章では固定の dB 値は定めない）。
+\end{enumerate}
+
+境界：サブオシレーター、オクターブスイッチ、グライド、個別エンベロープはない。低域は 360 Hz のローパスと2つのブランチレベルから作られる。より複雑なベースが必要な場合は MIDI のアレンジと後段のエフェクトを組み合わせよう——1つのレシピですべてのベースを賄うことはできない。
+
+\screenshot{synth-bass-recipe}{ベース演習の9パラメータレシピ}
+
+\noindent\textbf{エモーションチェック。} リードとパッドをミュートし、10秒間ベースだけを聴こう。「床下で機械が唸っている」ように聴こえるなら、まず \texttt{drive} を下げ、次に \texttt{osc2\_level} を下げることを検討する。この情景が求めているのは「まだ空気が震えている」ことであって、「壁が揺れている」ことではない。
+
+\section{3トラックの合奏試聴とチェック}
+
+3つの情景を同じ8小節セクションに配置する。パッドは長いコード、リードは2小節のフレーズ、ベースはルート音を弾く。まず3つの情景が互いの主役を奪い合っていないかを問い、以下の順序で点検しよう。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.56\linewidth}@{}}
+\hline
+症状 & 最初に動かす箇所 \\
+\hline
+リードがパッドに埋もれる & まずパッドのフェーダーを下げる；次にパッドの \texttt{osc2\_level} または \texttt{cutoff\_hz} を下げる \\
+低域が濁る & ベースの \texttt{osc2\_level} または \texttt{drive} を下げる；ベースのカットオフを 800 まで上げてはならない \\
+パッドが2本のフルートに聴こえる & 両デチューン幅を狭めるか第2ブランチを下げる；第3ブランチを足そうとしない（存在しない） \\
+リードが耳に刺さる & \texttt{cutoff\_hz} または \texttt{drive} を下げる；本章にない EQ を探さない \\
+コードの音が欠ける & 同時発音数が 16 ボイスを超えていないか確認し、コードの構成音数を減らす \\
+\hline
+\end{tabular}
+\caption{3トラック合奏時のトラブルシューティング順序}
+\label{tab:exercise-troubleshooting}
+\end{table}
+
+本章では EQ、リバーブ、コンプレッサー、パン、バスは扱わない（それらはミキシングマニュアルの範囲である）。また「パッド」「リード」「ベース」は3台の異なるシンセサイザーではなく、同一のポリシンセにおける3組のパラメータ設定であり、変えているのはウェーブテーブル、レベル、デチューン、フィルタリングのみである。
+
+\section{ヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプアンカー \\
+\hline
+演習前の9つのパラメータ & \texttt{exercise-common-base} \\
+パッド演習 & \texttt{exercise-pad} \\
+リード演習 & \texttt{exercise-lead} \\
+ベース演習 & \texttt{exercise-bass} \\
+3トラックの合奏試聴とチェック & \texttt{exercise-three-tracks} \\
+トラブルシューティング順序 & \texttt{exercise-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{第8章のヘルプトピック対応表}
+\label{tab:exercise-help-map}
+\end{table}
+
+\section*{さらに学ぶために}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Ableton ブログ：手を動かしながら学べるサウンドデザイン演習を探し、「1回に1つのパラメータだけを変える」アプローチをさらに深める。
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound テクニック記事：実際の制作におけるエンベロープ、フィルター、ダイナミクスの聴覚的判断を補う。
+\end{itemize}
