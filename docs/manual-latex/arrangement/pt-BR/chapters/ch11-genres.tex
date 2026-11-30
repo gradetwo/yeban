@@ -1,0 +1,187 @@
+\chapter{Gênero e orquestração: oito maneiras do mundo real de escrever}
+\label{ch:genres}
+
+\classquote{易穷则变，变则通，通则久。}{"Book of Changes", "Appended Phrases II"}{Tradução: Quando um caminho se esgota, ele muda; a mudança faz fluir; fluindo, dura. Os gêneros se mantêm vivos emprestando e se transformando, não permanecendo puros. Um gênero não é um rótulo colado a um som. É um conjunto de escolhas: quais instrumentos, como as vozes dividem o trabalho e onde caem os acentos. Aprender um conjunto de escolhas é mais útil do que memorizar dez presets.}
+
+\section{Por que os gêneros ganham um capítulo próprio}
+\label{sec:genres-why}
+
+Os primeiros nove capítulos dividem o assunto por função e por família de instrumentos: ritmo, harmonia, melodia, cordas, madeiras e metais, eletrônica e vocais. É a maneira certa de construir conceitos, mas as músicas reais fazem todas essas escolhas ao mesmo tempo. A seção rítmica de uma música de rock determina como a guitarra é escrita; a camada de sub de uma faixa de EDM determina como o baixo e o bumbo abrem espaço um para o outro.
+
+Este volume coloca o conteúdo de gêneros no Capítulo 11 por três motivos:
+
+\begin{enumerate}
+\item \textbf{Sem repetição}: espalhar oito gêneros pelos dez primeiros capítulos repetiria a mesma discussão de ``instrumentação--groove--harmonia--forma'' em lugares diferentes, e o leitor não poderia compará-los lado a lado.
+\item \textbf{Consulta}: ao escrever rock, você não precisa ler primeiro as seções de jazz e EDM. Cada seção deste capítulo pode ser lida sozinha, como uma receita.
+\item \textbf{Não substitui o básico}: um gênero é um conjunto de escolhas, não uma regra. Leia primeiro os Capítulos 1--5 para os quatro papéis de camada, forma, groove, harmonia e melodia; este capítulo coloca essas escolhas em esqueletos estilísticos concretos.
+\end{enumerate}
+
+\section{Quatro réguas da orquestração}
+\label{sec:orchestration-rulers}
+
+Antes dos gêneros individuais, afie quatro ferramentas. Elas valem para todos os estilos e dão aos músicos uma linguagem comum para ``por que esta instrumentação''.
+
+\subsection{Extensão e transposição}
+\label{sec:range-transposition}
+
+\term{extensão}{range} é a nota mais grave à mais aguda que um instrumento ou voz pode produzir; \term{tessitura}{tessitura} é a parte dessa extensão em que ele se sente mais confortável e onde geralmente vive. Ao orquestrar, pergunte primeiro ``onde este papel deve ficar'' e depois ``este instrumento alcança lá''.
+
+\begin{longtable}{p{0.22\textwidth}p{0.30\textwidth}p{0.38\textwidth}}
+\toprule
+Instrumento/voz & Extensão escrita comum & Transposição e notas \\
+\midrule
+\endfirsthead
+\toprule
+Instrumento/voz & Extensão escrita comum & Transposição e notas \\
+\midrule
+\endhead
+Violino & G3--E7 & Não transpõe; registro agudo brilhante, fraco como pad grave longo \\
+Viola & C3--A6 & Não transpõe; meio encorpado, bom para vozes internas \\
+Violoncelo & C2--C6 & Não transpõe; pode ancorar o baixo ou cantar uma melodia \\
+Contrabaixo & E1--G4 & Soa uma oitava abaixo; muitas vezes escrito na altura soante \\
+Flauta & C4--C7 & Não transpõe; agudo penetrante, grave com ar \\
+Oboé & B-flat3--F6 & Não transpõe; focado, bom para linhas solo \\
+Clarinete (si bemol) & Escrito E3--C7 & Soa uma segunda maior abaixo; verifique se a biblioteca de samples usa altura escrita ou altura de concerto \\
+Fagote & B-flat1--F5 & Não transpõe; madeira grave, evite saltos agudos frequentes \\
+Trompete (si bemol) & Escrito F-sharp3--C6 & Soa uma segunda maior abaixo; poupe o registro agudo \\
+Trompa (fá) & Escrito C3--C6 & Soa uma quarta justa abaixo; geralmente escrita no registro médio-grave \\
+Trombone & E2--B-flat4 & Não transpõe; a espinha dorsal dos metais graves \\
+Vozes & Veja abaixo & Escolha por papel, não por extremos \\
+\bottomrule
+\end{longtable}
+
+Pontos de partida das vozes: soprano C4--A5, mezzo G3--E5, tenor C3--A4, baixo E2--E4. Em uma música real, faça das duas ou três notas mais confortáveis do cantor o ``lar''; no refrão, pegue uma terça ou uma quinta acima emprestada, mas não empurre a música inteira até o limite.
+
+\term{Transposição}{transposition} tem dois sentidos: transposição notada (clarinete em si bemol, trompete em si bemol, trompa em fá) e mover uma linha inteira por registro ou cor. O MIDI do Yeban soa na altura de concerto por padrão. Se você carregar uma biblioteca de samples construída na altura escrita, converta conforme a documentação dela; não digite a altura escrita direto no Piano Roll. O hábito seguro é ouvir a altura real no Piano Roll primeiro e só então decidir se transpõe.
+
+\subsection{Densidade de vozes e espaço}
+\label{sec:density-space}
+
+\term{Densidade de vozes}{voice-density} é quantas partes independentes estão dizendo coisas diferentes no mesmo momento; \term{espaço}{space} é a lacuna deliberada deixada sem escrever. São dois lados da mesma moeda: a densidade só é audível por causa do espaço, e o espaço só tem contraste por causa da densidade.
+
+Três regras práticas:
+
+\begin{itemize}
+\item Mantenha uma ou duas partes ``falantes'' por camada funcional de cada vez; o resto sustenta notas longas, repete ou sai.
+\item Os registros grave, médio e agudo precisam, cada um, de uma voz principal; não coloque o acento das três camadas no mesmo tempo.
+\item Um refrão não é ``todas as faixas entram''. É ``cada camada está mais completa do que no verso''. Guarde uma faixa para a ponte ou o outro; ela criará mais espaço do que preencher tudo de uma vez.
+\end{itemize}
+
+\subsection{Contraponto e pergunta-e-resposta}
+\label{sec:counterpoint-call}
+
+\term{Contraponto}{counterpoint} são duas ou mais linhas melódicas movendo-se ao mesmo tempo, cada uma independente e ainda assim coordenada. \term{Pergunta-e-resposta}{call-and-response} é uma frase perguntando e outra respondendo. Nenhum dos dois pertence só à música clássica: uma contramelodia pop, uma troca de jazz e um diálogo lead/baixo de EDM usam a mesma lógica de escuta.
+
+Faça três coisas antes de escrever contraponto:
+
+\begin{enumerate}
+\item \textbf{Separe os registros}: coloque o lead no registro médio-agudo e a contralinha mais abaixo; não deixe os dois brigarem na mesma faixa.
+\item \textbf{Separe os ritmos}: se o lead canta frases longas, responda com pontos curtos ou contratempos; não faça os dois caírem em cada tempo forte.
+\item \textbf{Separe as direções}: quando uma linha sobe, prefira a outra descendo ou sustentando; o movimento paralelo na mesma direção facilmente se borra em uma só linha.
+\end{enumerate}
+
+A pergunta-e-resposta é mais simples: a pergunta deixa um ``ponto de interrogação'' (uma pausa curta ou uma nota sem resolução), e a resposta o recolhe no mesmo registro ou uma oitava abaixo. A resposta não precisa ser longa; duas ou três notas muitas vezes bastam.
+
+\subsection{Tipos de textura}
+\label{sec:texture-types}
+
+\term{Textura}{texture} é como as partes se combinam em registro, densidade rítmica e timbre. Quatro tipos comuns:
+
+\begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
+\toprule
+Textura & Como soa & Uso típico \\
+\midrule
+\endfirsthead
+\toprule
+Textura & Como soa & Uso típico \\
+\midrule
+\endhead
+Homofonia & Uma melodia principal mais acompanhamento de acordes; hierarquia clara & Versos de pop, rock e folk \\
+Polifonia & Duas ou mais melodias movendo-se de forma independente & Trocas de jazz, contraponto de cordas, temas de filme em diálogo \\
+Textura estratificada & Graves, corpo, ar e ritmo ocupam, cada um, uma camada & EDM, trilha sonora de filme, refrões de pop \\
+Ostinato & Uma figura curta se repete; a variação vem do deslocamento ou do ornamento & Riffs de rock, ostinatos eletrônicos, loops de guofeng \\
+\bottomrule
+\end{longtable}
+
+\section{Oito gêneros}
+\label{sec:genres-eight}
+
+Cada seção segue a mesma ordem: instrumentação típica, ritmo e groove, harmonia e melodia, forma, recursos característicos e um esqueleto do Yeban. As contagens de faixas são pontos de partida didáticos, não leis; o que precisa se manter é a divisão por função.
+
+
+\section{Comparação lado a lado e exercício}
+\label{sec:genres-compare}
+
+Coloque os oito gêneros em uma tabela e as diferenças ficam mais claras:
+
+\begin{longtable}{p{0.13\textwidth}p{0.25\textwidth}p{0.25\textwidth}p{0.25\textwidth}}
+\toprule
+Gênero & Esqueleto de tempo & Foco em harmonia/melodia & Erro mais comum \\
+\midrule
+\endfirsthead
+\toprule
+Gênero & Esqueleto de tempo & Foco em harmonia/melodia & Erro mais comum \\
+\midrule
+\endhead
+Pop & Caixa nos tempos 2/4, bumbo nos tempos 1/3 & Hook claro, espaço nos fins de frase & Todas as faixas cheias no refrão \\
+Rock & Backbeat claro, guiado por riffs & Power chords, repetição curta & Guitarra e baixo nas mesmas notas \\
+EDM & Four-on-the-floor, blocos de oito compassos & Motivo em loop, impacto nos graves & Bumbo/sub/baixo brigando pelos graves \\
+Hip-hop & Pocket de boom-bap/trap & Loop de sample, hook curto & 808 e bumbo cheios ao mesmo tempo \\
+Jazz & Swing, walking bass & ii--V--I, comping & Swing escrito como colcheias retas \\
+Folk & Figura de fingerpicking, esparso & I--IV--V--vi, narrativa & Kit completo destrói a respiração \\
+Trilha sonora de filme & Guiada pela imagem, ostinato & Motivo temático, cor modal & Orquestra completa o tempo todo, sem espaço \\
+Guofeng & Médio, expansivo, com respirações & Pentatônica, ornamento & Rótulo de pentatônica, instrumentos folk empilhados \\
+\bottomrule
+\end{longtable}
+
+\begin{exercise}
+Escolha um gênero que você não conhece bem e construa oito compassos a partir do seu ``esqueleto do Yeban'':
+\begin{enumerate}
+\item Crie e nomeie as faixas e escreva primeiro os marcadores de seção; não saia caçando um preset.
+\item Escreva só a seção rítmica e a camada de harmonia; coloque o grupo em solo e confirme que os graves não estão brigando.
+\item Adicione a melodia/o vocal e uma camada de cor; coloque cada camada nova em mudo uma vez e confirme que ela realmente ajuda.
+\item Termine respondendo: qual faixa, se removida, pioraria a música? Se você não conseguir responder, essa faixa pode ser só um hábito.
+\end{enumerate}
+\end{exercise}
+
+\section{Principais conclusões do capítulo}
+\label{sec:genres-takeaways}
+
+\begin{itemize}
+\item Um gênero é uma combinação de instrumentação, groove, harmonia, forma e recursos característicos, não um rótulo de timbre.
+\item Extensão, transposição, densidade, espaço, contraponto e textura são as quatro réguas compartilhadas pelos oito estilos.
+\item Em todos os estilos, proteja a divisão por função antes de discutir a contagem de instrumentos; pouco e claro geralmente vence muito e empastado.
+\item Um esqueleto do Yeban segue a ordem ``criar faixas--escrever o esqueleto--adicionar camadas--checar em solo''; não comece empilhando presets.
+\item Os estilos podem tomar dispositivos emprestados, mas não devem tomar emprestada a assinatura de outro estilo. Antes de tomar emprestado, pergunte: ele ainda se reconhece?
+\end{itemize}
+
+\section{Leitura complementar}
+\label{sec:11-genres-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Music_genre}{Music genre}: Veja como os gêneros são classificados por instrumentos, textura e uso.
+  \item \href{https://en.wikipedia.org/wiki/Arrangement}{Arrangement}: Volte às escolhas em vez de memorizar presets.
+  \item \href{https://www.youtube.com/watch?v=M6WhsnWIhcM}{Defining a style through layers and profiles}: Como as camadas e os perfis de instrumentos se combinam em um estilo.
+  \item \href{https://www.youtube.com/watch?v=uO4_OuZHh1Q}{One kit, different genre grooves}: Compare como a escrita de bateria muda entre os gêneros.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+Por que os gêneros ganham um capítulo próprio & \texttt{arrangement-genres-why} \\
+Extensão e transposição & \texttt{arrangement-genres-range} \\
+Densidade de vozes e espaço & \texttt{arrangement-genres-density} \\
+Contraponto e pergunta-e-resposta & \texttt{arrangement-genres-counterpoint} \\
+Tipos de textura & \texttt{arrangement-genres-texture} \\
+Comparação lado a lado e exercício & \texttt{arrangement-genres-compare} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[font=\scriptsize,x=1cm,y=1cm,>=Stealth]
+\yebanflowdraw
+\end{tikzpicture}
+\caption{Visão geral dos gêneros: um esqueleto compartilhado, da divisão por frequências à energia das seções}
+\end{figure}
