@@ -4571,6 +4571,22 @@ pub fn instrument_install_ops_on(
     instrument_install_ops_on_probed(Some(track), path)
 }
 
+/// 把采样器路径换掉时，**保留**轨上已有的手动八度覆盖（阶段 2 的 (c) 层）。
+///
+/// 手动覆盖是轨级裁决，优先级 c > a > b；换乐器/换路径不得静默把它清成 `None`。
+/// `None` 与 `Some(0)` 语义不同（前者继续跑自动检测，后者明确不移位），因此必须
+/// 原样搬运 `Option`，⛔ 不能用 `unwrap_or(0)` 之类抹平。
+///
+/// 旧绑定不存在 ⇒ 新绑定没有可继承的覆盖（`None`）。需要主动重置覆盖的入口
+/// 必须自己构造 `Op` 并**响亮报告**，⛔ 不经过本函数偷偷清掉。
+#[must_use]
+pub fn sampler_binding_for_new_path(old: Option<&SamplerBinding>, path: String) -> SamplerBinding {
+    SamplerBinding {
+        note_octave_override: old.and_then(|old| old.note_octave_override),
+        path,
+    }
+}
+
 /// ⭐ 任务单 `#211`：**探针已经在别处跑过**时的 `Op` 构造（⛔ 不再读盘、⛔ 不再解码）。
 ///
 /// 为什么必须有这一层：后台线程跑完 [`probe_instrument_samples`] 之后，UI 线程要提交
@@ -4594,10 +4610,10 @@ pub fn instrument_install_ops_on_probed(
     // 库根下相对部分（经 [`crate::samples::normalize_sampler_path_for_storage`]，
     // 与 UI 提交同一条规则）；其余原样。比较仍对**存入值**做：文档里旧的绝对
     // 形式与归一化后的新值不等 ⇒ 仍提交一次（这次提交就是形式收敛本身）。
-    let new_sampler = Some(SamplerBinding {
-        note_octave_override: None,
-        path: crate::samples::normalize_sampler_path_for_storage(path),
-    });
+    let new_sampler = Some(sampler_binding_for_new_path(
+        track.sampler.as_ref(),
+        crate::samples::normalize_sampler_path_for_storage(path),
+    ));
     if track.sampler == new_sampler {
         return Ok(Vec::new());
     }
@@ -12992,5 +13008,39 @@ mod tests {
             "绘制宽度仍是 4px，未被容差改变"
         );
         const { assert!(NOTE_HIT_TOLERANCE_X_PX >= 3.0) };
+    }
+
+    /// T-FIX-2003014：换采样器路径不得清掉手动八度覆盖（c 优先于 a/b）。
+    #[test]
+    fn t2003014_install_on_new_path_keeps_manual_octave_override() {
+        let track = TrackV3 {
+            id: EntityId::new(),
+            sampler: Some(SamplerBinding {
+                path: "old.sfz".to_owned(),
+                note_octave_override: Some(0),
+            }),
+            ..TrackV3::default()
+        };
+        let ops = instrument_install_ops_on_probed(Some(&track), "new.sfz")
+            .expect("probed 入口不读盘，夹具路径必须能构造 Op");
+        assert_eq!(ops.len(), 1, "路径变了 ⇒ 恰好一条 SetTrackSampler");
+        let Op::SetTrackSampler { new_sampler, .. } = &ops[0] else {
+            panic!("必须是 SetTrackSampler: {ops:?}");
+        };
+        let binding = new_sampler.as_ref().expect("装乐器后必须有绑定");
+        assert_eq!(
+            binding.note_octave_override,
+            Some(0),
+            "换路径不得把手动覆盖清成 None（None 与 Some(0) 语义不同）"
+        );
+        assert_eq!(
+            binding.effective_octave_override(),
+            Some(0),
+            "手动覆盖在换路径后仍须生效"
+        );
+        assert_eq!(
+            binding.path,
+            crate::samples::normalize_sampler_path_for_storage("new.sfz")
+        );
     }
 }

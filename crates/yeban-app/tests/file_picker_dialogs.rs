@@ -770,3 +770,43 @@ fn opening_a_project_through_the_picker_swaps_the_live_window() {
         "活窗口轨道数须换成打开的那份工程"
     );
 }
+
+/// T-FIX-2003014：混音台 SET 换路径时，手动八度覆盖 (c) 必须保持生效。
+#[test]
+fn mixer_sampler_set_on_a_new_path_keeps_the_manual_octave_override() {
+    let _win = WINDOW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    let fixture = Fixture::new("octave-preserve");
+    let old_sampler = fixture.sampler_of_lead();
+    fixture
+        .port
+        .commit_ops(
+            NOW_MS,
+            "setup manual octave",
+            vec![yeban_model::Op::SetTrackSampler {
+                track_id: fixture.lead,
+                old_sampler,
+                new_sampler: Some(SamplerBinding {
+                    path: "old.sfz".to_owned(),
+                    note_octave_override: Some(0),
+                }),
+            }],
+        )
+        .expect("手动覆盖的起点必须能提交");
+
+    fixture
+        .window
+        .invoke_mixer_sampler_set(fixture.lead_index as i32, "new.sfz".into());
+    let sampler = fixture.sampler_of_lead().expect("SET 后须有绑定");
+    assert_eq!(sampler.path, "new.sfz");
+    assert_eq!(
+        sampler.note_octave_override,
+        Some(0),
+        "换路径不得清掉手动覆盖（None 与 Some(0) 语义不同）"
+    );
+    assert_eq!(
+        sampler.effective_octave_override(),
+        Some(0),
+        "手动覆盖在换路径后仍须生效"
+    );
+}

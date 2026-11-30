@@ -5409,18 +5409,12 @@ fn commit_sampler_binding(
         return false;
     };
     let new_sampler = new_path.map(|path| {
-        let normalized = crate::samples::normalize_sampler_path_for_storage(path);
-        // ⭐ 阶段 2：路径**没变**（只是重按了一次 SET）⇒ 八度覆盖保留；
-        //    换了乐器 ⇒ 覆盖是给旧乐器设的，**清回未设**（⛔ 不把 A 乐器的
-        //    八度裁决套到 B 乐器上）。
-        let note_octave_override = match &old_sampler {
-            Some(old) if old.path == normalized => old.note_octave_override,
-            _ => None,
-        };
-        yeban_model::SamplerBinding {
-            note_octave_override,
-            path: normalized,
-        }
+        // ⭐ 阶段 2：手动八度覆盖 (c) 是轨级裁决，优先级高于 (a)/(b)；
+        //    换路径不得把它清成 None（`Some(0)` 与 `None` 语义不同）。
+        crate::bridge::sampler_binding_for_new_path(
+            old_sampler.as_ref(),
+            crate::samples::normalize_sampler_path_for_storage(path),
+        )
     });
     // 值没变 ⇒ 不制造"什么也没改"的一步撤销历史（见本函数调用者的文档）。
     // 比较的是归一化后的新值与文档原值：文档里旧的绝对形式 ⇒ 仍提交一次
@@ -40115,10 +40109,14 @@ pub fn wire_aether_actions(
                 match crate::bridge::probe_instrument_samples(trimmed) {
                     crate::bridge::InstrumentSampleProbe::Installable { decoded_samples } => {
                         let stored = crate::samples::normalize_sampler_path_for_storage(trimmed);
+                        let new_sampler = crate::bridge::sampler_binding_for_new_path(
+                            track.sampler.as_ref(),
+                            stored,
+                        );
                         let op = yeban_model::Op::SetTrackSampler {
                             track_id: tid,
                             old_sampler: track.sampler.clone(),
-                            new_sampler: Some(yeban_model::SamplerBinding { note_octave_override: None, path: stored }),
+                            new_sampler: Some(new_sampler),
                         };
                         if aether_commit(&ui, &port, vec![op], "aether: 更换 SFZ 音色") {
                             let msg = format!(
@@ -41511,7 +41509,7 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
 //
 // ⛔ 本面板不下载、不写文件、不碰撤销树以外的东西；它只发动作，真正的提交
 // 仍走 [`commit_sampler_binding`]（与混音台 SET/Clear 同一条路，因此撤销/重做、
-// 陈旧载荷校验、八度覆盖清理一位不差）。
+// 陈旧载荷校验、八度覆盖保留一位不差）。
 
 /// 面板里的行（宿主持有：换掉一件就把那一行摘掉，列表越点越短）。
 type MissingRows = std::rc::Rc<std::cell::RefCell<Vec<crate::missing_sounds::MissingSound>>>;
