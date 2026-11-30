@@ -1,0 +1,212 @@
+\chapter{곡 구조: 섹션으로 주의를 관리하기}
+\label{ch:structure}
+
+\classquote{合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。}{Laozi, "Dao De Jing", ch. 64}{아름드리 나무도 싹에서 자라고, 아홉 층 누대도 한 삼태기의 흙에서 시작되며, 천 리 길도 발밑에서 시작된다. 곡 전체도 잘 다듬어진 한 마디에서 자란다. 구조는 곡을 블록으로 자르는 일이 아니다. 매 초 청자가 무엇을 듣고, 어느 초에 계속 듣고 싶어지는지를 결정한다.}
+
+\section{구조는 공식이 아니라 에너지 지도다}
+\label{sec:structure-map}
+
+작곡가들은 흔히 ``벌스는 얼마나 길어야 하나?''라거나 ``코러스는 반드시 반복해야 하나?''라고 묻는다. 그 질문은 작품 밖에서는 답이 없다. 구조가 실제로 해결하는 것은 세 가지다.
+
+\begin{enumerate}
+\item \textbf{방향}: 청자는 지금 어느 섹션에 있는가? 멜로디, 화성, 리듬이 일관된 신호를 주어야 한다.
+\item \textbf{기대}: 이 섹션이 끝나기 전에 청자는 무엇을 기대하는가? 다음 섹션이 그것을 내놓거나, 의도적으로 미뤄야 한다.
+\item \textbf{에너지}: 이 섹션은 앞 섹션보다 강한가 약한가? 얼마나, 무엇을 통해?
+\end{enumerate}
+
+이 세 가지를 가로축에 마디, 세로축에 에너지를 둔 그래프로 그리면 에너지 곡선이 된다. 그 곡선은 청중에게 보여 줄 그림이 아니라 편곡을 위한 시공 도면이다. 어느 섹션에 파트를 더해야 하고, 어디에 공간이 필요하고, 어디서 질감을 바꿔야 하는지를 알려 준다.
+
+\section{다섯 섹션의 일}
+\label{sec:section-functions}
+
+대중가요에서 가장 흔한 섹션은 인트로, 벌스, \term{프리코러스}{pre-chorus}, 코러스, \term{브리지}{bridge}, \term{아웃트로}{outro}다. 모두 반드시 등장할 필요는 없지만, 각각은 분명한 일을 가진다.
+
+\begin{longtable}{p{0.15\textwidth}p{0.27\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
+\toprule
+섹션 & 주된 일 & 에너지 위치 & 예반에서 놓이는 곳 \\
+\midrule
+\endfirsthead
+\toprule
+섹션 & 주된 일 & 에너지 위치 & 예반에서 놓이는 곳 \\
+\midrule
+\endhead
+인트로 & 음색, 템포, 분위기를 세운다. 코러스의 가장 좋은 수법을 아직 쓰지 않는다 & 낮음--중간 & 4--8마디, 한두 트랙으로 질감을 쌓는다 \\
+벌스 & 이야기를 전하고 정보를 준다. 화성과 리듬은 비교적 절제한다 & 낮음 & 8 또는 16마디, 멜로디는 중저음역, 악기는 공간을 남긴다 \\
+프리코러스 & 기대를 높이고 코러스를 준비한다 & 중간, 상승 & 2--8마디, 밀도와 화성적 긴장을 더하고 마지막 마디에 훅을 남긴다 \\
+코러스 & 가장 기억에 남는 문장과 가장 충만한 화성을 내놓는다 & 높음 & 8 또는 16마디, 가장 높은 리드, 가장 완전한 악기 구성 \\
+브리지 & 각도를 바꾸고 대비를 만든다. 잠시 내려갈 수 있다 & 낮음--중간, 그다음 상승 & 4--8마디, 코드나 그루브, 음색을 바꾼다. 두 번째 벌스를 쓰지 않는다 \\
+아웃트로 & 닫거나 페이드 아웃한다. 끝의 신호를 준다 & 중간--낮음 & 4--8마디, 레이어를 덜고 연장하며 인트로 모티프로 돌아간다 \\
+\bottomrule
+\end{longtable}
+
+짧은 곡은 프리코러스나 브리지를 생략할 수 있고, 댄스, 포크, 서사곡은 섹션 길이도 달라진다. ``팝송처럼 들리게'' 하려고 브리지를 억지로 넣지 않는다. 섹션은 일이 있어서 존재한다. 일이 없다면 넣지 않는다.
+
+\section{에너지를 곡선으로 그리기}
+\label{sec:energy-curve}
+
+아래는 팝 곡의 흔한 에너지 스케치다. 세로축은 절대 음량이 아니라 ``앞 섹션에 비해 이 섹션이 얼마나 충만한가''다. 가로축은 실제 마디 길이가 아니라 섹션 순서를 따른다.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right] {시간};
+    \draw[->, thick] (0,0) -- (0,4.2) node[above] {에너지};
+    \draw[very thick, yebanblue] (0.2,1.1) -- (1.2,1.1) -- (1.8,1.5) -- (3.2,1.5) -- (3.8,2.2) -- (5.2,3.3) -- (6.4,3.3) -- (7.0,1.7) -- (8.4,1.7) -- (9.0,3.4) -- (10.2,3.4) -- (10.8,2.0);
+    \node[font=\scriptsize, align=center] at (0.7,0.55) {인트로};
+    \node[font=\scriptsize, align=center] at (2.5,0.55) {벌스};
+    \node[font=\scriptsize, align=center] at (4.5,0.55) {프리};
+    \node[font=\scriptsize, align=center] at (5.8,0.55) {코러스};
+    \node[font=\scriptsize, align=center] at (7.7,0.55) {벌스 2};
+    \node[font=\scriptsize, align=center] at (9.6,0.55) {코러스 2};
+    \node[font=\scriptsize, align=center] at (10.8,0.55) {아웃트로};
+  \end{tikzpicture}
+  \caption{팝 에너지 스케치: 섹션마다 충만도가 다르다. 코러스만이 유일한 봉우리는 아니며, 브리지는 다시 올라가기 전에 의도적으로 내려갈 수 있다.}
+  \label{fig:energy-curve}
+\end{figure}
+
+곡선을 그릴 때 적어도 네 가지 값을 표시한다. 이 섹션이 쓰는 트랙 수, 리드의 음역, 리듬의 밀도, 화성의 단순함 혹은 복잡함. 네 가지 중 하나만 바꾸면 보통 에너지가 충분히 움직이지 않고, 네 가지를 한꺼번에 바꾸면 통제를 잃기 쉽다. 다음 절의 악기 예산은 ``네 가지 중 몇 개를 움직일지''를 정하는 방법이다.
+
+실용적인 합격선 하나: 흔한 팝/록 작법에서 코러스와 벌스의 RMS 차이가 약 1.5 dB 이상이면 에너지가 실제로 열렸는지 확인하는 거친 자체 점검이 된다. 모든 장르에 적용되는 법칙은 아니므로 참조 음반과 청취로 보정한다. 차이가 너무 작으면 먼저 파트나 밀도를 더한다. 마스터 페이더만 밀지 않는다.
+
+\section{악기 예산: 섹션마다 무엇을 더하고 빼는가}
+\label{sec:instrumentation-budget}
+
+\term{악기 예산}{instrumentation-budget}은 돈의 표가 아니라 섹션별로 채우는 표다. ``이 섹션에 무엇을 더해야 하나?''를 느낌에서 검사 가능한 선택으로 바꾼다.
+
+\begin{longtable}{p{0.16\textwidth}p{0.10\textwidth}p{0.10\textwidth}p{0.14\textwidth}p{0.13\textwidth}p{0.10\textwidth}p{0.12\textwidth}}
+\toprule
+섹션 & 드럼 & 베이스 & 화성/패드 & 리드 & 현악 & 퍼커션 \\
+\midrule
+\endfirsthead
+\toprule
+섹션 & 드럼 & 베이스 & 화성/패드 & 리드 & 현악 & 퍼커션 \\
+\midrule
+\endhead
+인트로 & 가볍게 & 선택 & 1레이어 & 모티프 & 선택 & 악센트 \\
+벌스 & 기본 & 기본 & 1레이어 & 보컬/리드 & 조금 & 조금 \\
+프리코러스 & 더 조밀 & 더 조밀 & 긴장 더 & 상승 & 서스테인 추가 & 필 추가 \\
+코러스 & 가득 & 가득 & 2--3레이어 & 가장 높게 & 가득 & 가득 \\
+브리지 & 그루브 변경 & 흐름 변경 & 코드 변경 & 역할 변경 & 뺄 수 있음 & 뺄 수 있음 \\
+아웃트로 & 감소 & 감소 & 연장 & 닫기 & 연장 & 닫기 \\
+\bottomrule
+\end{longtable}
+
+표를 채울 때 두 가지 규칙을 따른다.
+
+\begin{itemize}
+\item \textbf{이웃한 섹션은 적어도 두 항목에서 다르다.} 벌스에서 코러스로 드럼만 더 세게 밀면 여전히 같은 섹션처럼 들린다. 현악 서스테인을 더하고 베이스를 긴 음에서 8분음표로 옮기면 밀도와 질감이 함께 바뀐다.
+\item \textbf{더하기 전에 덜어낸다.} 브리지는 ``새 악기군을 또 넣는 것''이 아니다. 먼저 코러스의 절반을 덜어 귀에 다시 공간을 만들고, 브리지 후반부에서 되돌려 넣는다.
+\end{itemize}
+
+\begin{tipbox}
+예산은 종이에 있어도 된다. 중요한 것은 프로젝트의 Mute/Solo 상태가 그 예산과 맞는가다. 표에는 ``코러스에서 현악 추가''라고 썼는데 현악이 처음부터 끝까지 돌고 있다면, 그 표는 이미 무효다.
+\end{tipbox}
+
+\section{섹션을 잇는 네 가지 방법}
+\label{sec:transitions}
+
+섹션은 다음 섹션으로 그냥 잘라 붙인다고 완성되지 않는다. \term{전환}{transition}에는 네 가지 흔한 장치가 있고, 각각 조건이 다르다.
+
+\begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
+\toprule
+장치 & 방법 & 언제 쓰며, 위험은 무엇인가 \\
+\midrule
+\endfirsthead
+\toprule
+장치 & 방법 & 언제 쓰며, 위험은 무엇인가 \\
+\midrule
+\endhead
+하드 컷 & 필 없이 강한 박이나 마디선에서 섹션을 바꾼다 & 강한 대비, 분명한 그루브. 위험: 갑작스러움. 앞 섹션이 끝난 느낌이어야 한다 \\
+필 & 드럼/베이스/기타 한 마디로 귀를 다음 섹션으로 넘긴다 & 벌스에서 코러스로, 프리코러스 끝. 위험: 매번 필을 쓰면 피로해진다. 요긴한 전환에만 쓴다 \\
+화성적 전환 & 공통음, 도미넌트 코드, 조바꿈으로 섹션을 잇는다 & 큰 조성이나 화성 변화. 위험: 과설계. 청자는 ``영리함''만 듣는다 \\
+공간/리듬 브리지 & 반 박 멈추거나, 킥을 빼거나, 밴드를 조용히 만든 뒤 넘긴다 & 다음 섹션을 강조해야 할 때. 위험: 틈이 너무 길면 트랙이 끊긴 것처럼 들린다 \\
+\bottomrule
+\end{longtable}
+
+프리코러스는 따로 설계할 가치가 있다. 코러스만큼 충만할 필요는 없고, ``곧 온다''는 느낌을 주어야 한다. 흔한 방식은 마지막 두 마디에서 화성을 조밀하게 하고, 멜로디를 올리고, 상승 필을 넣고, 마지막 박을 열어 둔 뒤 모든 것이 코러스 첫 박에 내려앉게 하는 것이다.
+
+\section{예반에서 구현하기}
+\label{sec:structure-yeban}
+
+구조를 예반 프로젝트에 넣으려면 이 순서로 일한다.
+
+\begin{enumerate}
+\item \textbf{먼저 종이에 마디를 배치한다.} 4마디 또는 8마디 블록을 쓰고 각 섹션의 시작과 끝 마디를 적는다. 음을 쓰는 것으로 시작하지 않는다.
+\item \textbf{편곡 영역에서 클립을 정렬한다.} 편곡 영역 위의 마디 눈금과 \term{섹션 마커}{section-marker}가 마디 번호를 보여 준다. 각 섹션의 첫 클립을 목표 마디에 놓아 이후 복사가 밀리지 않게 한다.
+\item \textbf{Mute로 덜어낸다.} 예산대로 모든 레이어를 배치한 뒤, 각 섹션에서 나오면 안 되는 레이어를 뮤트하고 전체가 실제로 내려가는지 듣는다. 트랙을 아예 삭제하지 않는다. 삭제하면 A/B 비교가 어려워진다.
+\item \textbf{Solo로 주인공을 확인한다.} 코러스에서는 특히 리드와 보컬을 듣는다. 리드가 솔로로 서지 못하면 멜로디를 고친다. 현악으로 덮지 않는다.
+\item \textbf{개요 패널을 본다.} 예반의 전곡 개요 패널은 에너지와 구조 분포를 한눈에 보여 준다. 종이 곡선과 비교한다. 섹션 길이나 밀도가 틀렸다면 바로 드러난다.
+\item \textbf{복사한 뒤 악기 구성을 바꾼다.} 섹션 복사(Ctrl+C / Ctrl+V)는 음 배치를 해결할 뿐 ``이 섹션이 똑같아야 하는가''를 해결하지 않는다. 복사 후에는 악기 구성, 밀도, 음역 중 적어도 하나를 바꾼다.
+\end{enumerate}
+
+\screenshot{arrangement-song-structure-overview}{전곡 개요 패널 옆 편곡 영역의 마디 눈금/섹션 마커: 각 섹션의 경계와 에너지 분포를 본다}
+
+\section{흔한 실수와 수정}
+\label{sec:structure-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+흔한 실수 & 수정 \\
+\midrule
+\endfirsthead
+\toprule
+흔한 실수 & 수정 \\
+\midrule
+\endhead
+모든 섹션이 똑같이 가득 차 있다 & 예산을 써서 이웃 섹션이 파트 수, 밀도, 음역, 화성적 긴장 중 적어도 두 가지에서 달라지게 한다 \\
+코러스가 마스터 볼륨만 밀어 올린다 & 먼저 파트, 밀도, 벨로시티를 더한다. 마스터 페이더는 최종 균형용이지 구조적 대비용이 아니다 \\
+브리지가 두 번째 벌스가 된다 & 코드, 그루브, 음색을 바꾼다. 브리지의 일은 대비이지 반복이 아니다 \\
+프리코러스가 길어져 또 다른 벌스가 된다 & 2--4마디로 줄이고 마지막 마디에 훅을 남긴다. 그 일은 기대를 높이는 것이지 새 이야기를 하는 것이 아니다 \\
+인트로가 코러스의 악기를 다 써 버린다 & 인트로는 질감과 모티프를 세운다. 가장 충만한 화성은 코러스에 남긴다 \\
+모든 전환이 라이저나 효과음에 의존한다 & 먼저 하드 컷, 필, 화성적 전환, 공간을 쓴다. 효과는 양념이지 구조가 아니다 \\
+8마디 루프를 곡 전체에 복사한다 & 섹션마다 적어도 하나를 바꾼다. 개요 패널로 에너지 곡선이 평평한지 확인한다 \\
+\bottomrule
+\end{longtable}
+
+\section{연습}
+\label{sec:structure-exercise}
+
+\begin{exercise}
+잘 아는 3--5분 팝 곡을 골라 세 가지 과제를 한다.
+\begin{enumerate}
+\item 섹션과 마디를 세고 에너지 곡선을 그린다. 각 섹션의 리드 음역, 드럼 밀도, 화성 레이어 수를 표시한다.
+\item 예반에서 32마디 구조 골격을 만든다. 인트로 4, 벌스 8, 코러스 8, 벌스 8, 코러스 4. 드럼, 베이스, 패드, 리드만 쓰고 세부는 남겨 둔다.
+\item 악기 예산으로 벌스와 코러스를 A/B 한다. ``코러스에만 있어야 하는'' 레이어를 모두 뮤트한 뒤 하나씩 되돌린다. 어느 레이어가 대비를 가장 분명하게 만들고, 어느 레이어가 사실은 빠져도 되는지 적는다.
+\end{enumerate}
+\end{exercise}
+
+\section{이 장의 핵심}
+\label{sec:structure-takeaways}
+
+\begin{itemize}
+\item 구조는 에너지 지도다. 방향, 기대, 에너지.
+\item 모든 섹션에는 일이 있다. 일이 없는 섹션을 억지로 넣지 않는다.
+\item 에너지 곡선과 악기 예산으로 무엇을 더하고 뺄지 관리한다.
+\item 이웃 섹션은 적어도 두 항목에서 다르다. 더하기 전에 덜어낸다.
+\item 효과를 쌓기보다 전환 장치를 먼저 쓴다. 섹션을 복사한 뒤에는 악기 구성을 바꾼다.
+\end{itemize}
+
+\section{더 읽을거리}
+\label{sec:02-structure-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Musical_form}{Musical form}: 벌스, 코러스, 브리지가 관습적으로 어떻게 배치되는지 본다.
+  \item \href{https://en.wikipedia.org/wiki/Songwriting}{Songwriting}: 형식이 곡의 이야기를 어떻게 받치는지 본다.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: 케이던스와 프레이징을 복습한다.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+섹션 & 도움말 앵커 \\
+\midrule
+구조는 공식이 아니라 에너지 지도다 & \texttt{arrangement-structure-map} \\
+다섯 섹션의 일 & \texttt{arrangement-section-functions} \\
+에너지를 곡선으로 그리기 & \texttt{arrangement-energy-curve} \\
+악기 예산 & \texttt{arrangement-instrumentation-budget} \\
+섹션을 잇는 네 가지 방법 & \texttt{arrangement-transitions} \\
+예반에서 구현하기 & \texttt{arrangement-structure-yeban} \\
+흔한 실수와 수정 & \texttt{arrangement-structure-mistakes} \\
+연습 & \texttt{arrangement-structure-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
