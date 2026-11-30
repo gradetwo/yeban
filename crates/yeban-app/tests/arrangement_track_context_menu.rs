@@ -23,6 +23,7 @@ mod live;
 
 use live::{LiveControlPlane, build_live_ui_with};
 use serde_json::json;
+use slint::ComponentHandle;
 use slint::Model as _;
 use std::rc::Rc;
 use yeban_app::undo::{UndoPort, UndoSession};
@@ -166,7 +167,18 @@ fn right_click_header(
     let heights = window.get_track_heights();
     let y = ys.row_data(track_index).expect("行顶")
         + heights.row_data(track_index).expect("行高") / 2.0;
-    let x = 20.0;
+    // 左置时 x=20 落在轨道头；右置时轨道头在车道区右端，必须从
+    // `LANES` 宽度减轨道头宽再进 20px，否则右键落在时间线上，
+    // 只会关闭菜单、不会命中右置头（T-FIX-166 判据缺口）。
+    let on_right = window
+        .global::<yeban_app::ui::Theme<'_>>()
+        .get_track_headers_on_right();
+    let x = if on_right {
+        bounds["width"].as_f64().expect("width") - f64::from(window.get_track_headers_width())
+            + 20.0
+    } else {
+        20.0
+    };
     let absolute_x = bounds["x"].as_f64().expect("x") + x;
     let absolute_y = bounds["y"].as_f64().expect("y") + f64::from(y);
     move_to(plane, seq + 1, absolute_x, absolute_y);
@@ -972,4 +984,55 @@ fn capture_menu_open_evidence_when_requested() {
         png::encode_rgb8(&zoom),
     )
     .expect("写 3x 截图");
+}
+
+/// 判据④：`Theme.track-headers-on-right = true` 时，右置轨道头必须走同一套
+/// 选中 / 8 条目 / 真删轨链路。与判据①/② 共用 `right_click_header`，但落点
+/// 由左置的 20px 改算右置头的 `LANES.width - headers-width + 20`。
+#[test]
+fn right_side_headers_open_the_same_context_menu_and_delete_the_target() {
+    let (window, port, mut plane) = assemble();
+    let theme = window.global::<yeban_app::ui::Theme<'_>>();
+    theme.set_track_headers_on_right(true);
+    assert!(
+        theme.get_track_headers_on_right(),
+        "判据必须真的切到右置轨道头布局"
+    );
+    window.window().request_redraw();
+
+    let first_id = window.get_tracks().row_data(0).expect("首轨").id;
+    let second_id = window.get_tracks().row_data(1).expect("第二轨").id;
+    assert_ne!(first_id, second_id, "演示工程至少两条可选轨");
+    window.set_selected_track_index(first_id);
+    let before = port.project().tracks.len();
+
+    let (popup_x, popup_y) = right_click_header(&mut plane, 1, &window, 1);
+    assert_eq!(
+        window.get_selected_track_index(),
+        second_id,
+        "右置轨道头右键也必须先选中目标轨"
+    );
+    for (offset, id) in MENU_ITEMS.iter().enumerate() {
+        assert!(
+            tree_has(&mut plane, 10 + offset as i64, id),
+            "右置轨道头右键菜单必须含条目 `{id}`"
+        );
+    }
+
+    click_menu_item(
+        &mut plane,
+        20,
+        popup_x,
+        popup_y,
+        "arrangement-track-context-delete",
+    );
+    assert_eq!(
+        port.project().tracks.len(),
+        before - 1,
+        "右置轨道头点删除必须真的删掉一条轨"
+    );
+    assert!(
+        !tree_has(&mut plane, 30, "arrangement-track-context-delete"),
+        "右置轨道头点条目后菜单必须关闭"
+    );
 }
