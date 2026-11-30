@@ -1,7 +1,7 @@
 # yeban-tui — 夜半终端界面
 
 夜半的 TUI 版本：与 Slint GUI 共用同一份工程模型、引擎宿主、快捷键策略表与
-主题色值，只换呈现层（ratatui + crossterm，平铺布局，Vi 式模态导航）。
+主题令牌，只换呈现层（ratatui + crossterm，平铺布局，Vi 式模态导航）。
 
 ## 接缝路线（路线甲）
 
@@ -70,31 +70,34 @@ crate 自写宿主）会重复造引擎接线且被迫手抄键位表，未采�
 
 ## 主题映射（GUI tokens → TUI）
 
-取样自 `crates/yeban-app/ui/tokens.slint` 的 flat 主题「渔火（yeban）」
-（基线 6b9240c91），TUI 用 ratatui 真彩色（24-bit）逐值复用：
+取样口径（基线 `c2f84465`）：TUI 不抄单值色表，而是按**令牌名**读取
+`crates/yeban-app/ui/tokens.slint` 的表达式。取值随 `YebanTheme`
+（`brand` / `yeban` / `inkmoor` / `plume`，`tokens.slint:78`）与
+`texture-physical`（拟物 / 扁平）两档变化；同一令牌在不同主题×质感档位可以
+是不同色值或渐变 brush。例如 `Tokens.bg-void`（`tokens.slint:313`）在
+yeban 档拟物为 `#121314`、扁平为 `#22262a`，其它主题另有分支，故旧版
+「16 行单值表」（基线 `6b9240c91`）已失效，本文件不再复制色值常量。
 
-| GUI 令牌 | 色值 | TUI 用途 |
-| --- | --- | --- |
-| bg-void | `#0e1216` | 模式徽章底 |
-| bg-lane | `#11161c` | 轨道/车道偶数行底 |
-| bg-lane2 | `#0d1116` | 轨道/车道奇数行底 |
-| bg-panel | `#131a22` | 面板底 |
-| bg-head | `#161e28` | （预留：顶栏深底） |
-| bg-raised | `#1e2733` | 选中行底 |
-| line | `#212b36` | 面板边框（未聚焦） |
-| line-strong | `#2c3948` | 进度轨道线 |
-| ink-0 | `#d7dee1` | 主文字 |
-| ink-1 | `#8d99a5` | 次文字 |
-| ink-2 | `#5a6672` | 弱文字/空单元 |
-| gold-bright | `#e7dfc8` | 播放头/时间码/改名输入 |
-| gold / accent | `#c6a47c` | 聚焦边框/音量条 |
-| gold-deep | `#6d88a1` | 声相条/Normal 徽章 |
-| record-red | `#ac6e60` | 静音/未保存/Insert 徽章 |
-| playing | `#6e9488` | 播放字形/电平 |
-| selection | `#8e86a6` | （预留：选区） |
+需要具体色值时按下列行号查 `tokens.slint` 的当前表达式，不要在本文件缓存常量。
 
-轨道色：工程里轨道自带的 `color`（十六进制）经 `bridge::parse_hex_color`
-解析；未设色的轨道按序号从 GUI 轨道色板回退取值。
+| GUI 令牌（tokens.slint 行号） | TUI 用途 |
+| --- | --- |
+| `Tokens.bg-void`（:313） | 模式徽章底 |
+| `Tokens.bg-lane` / `Tokens.bg-lane2`（:398 / :399） | 轨道/车道偶数行底、奇数行底 |
+| `Tokens.bg-panel`（:315） | 面板底 |
+| `Tokens.bg-head`（:400） | 顶栏深底（预留） |
+| `Tokens.bg-raised`（:317） | 选中行底 |
+| `Tokens.line` / `Tokens.line-strong`（:491 / :492） | 面板边框、进度轨道线 |
+| `Tokens.ink-0` / `Tokens.ink-1` / `Tokens.ink-2`（:486 / :487 / :488） | 主 / 次 / 弱文字 |
+| `Tokens.gold-bright`（:420） | 播放头/时间码/改名输入 |
+| `Tokens.gold` / `Tokens.accent`（:421） | 聚焦边框/音量条 |
+| `Tokens.gold-deep`（:422） | 声相条/Normal 徽章 |
+| `Tokens.record-red`（:827） | 静音/未保存/Insert 徽章 |
+| `Tokens.playing`（:574） | 播放字形/电平 |
+| `Tokens.selection`（:575） | 选区（预留） |
+
+TUI 以 ratatui 真彩色（24-bit）逐令牌取值；解析渐变 brush 时取端点色，
+取不到令牌时响亮报错，不静默回退到写死的旧色值。
 
 ## 键位映射表（动作｜GUI 键｜TUI 键）
 

@@ -46,6 +46,8 @@ The five manuals (user guide, instruments and synthesizers, music theory, arrang
 | Arrangement and orchestration | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-arrangement-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-arrangement-en.pdf) |
 | Mixing | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-mixing-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-mixing-en.pdf) |
 
+Source-level entry points: the [21-crate index](crates/README.md) lists each crate with its entry test command; the terminal UI component doc is [crates/yeban-tui/README.md](crates/yeban-tui/README.md).
+
 Portable `.tar.gz` archives and `SHA256SUMS` are on the [nightly release page](https://github.com/gradetwo/yeban/releases/tag/nightly); all releases are listed under [Releases](https://github.com/gradetwo/yeban/releases).
 
 ## Screenshots
