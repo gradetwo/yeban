@@ -1934,6 +1934,11 @@ export component MainWindow inherits Window {
                 open-project() => { root.open-project(); }
                 // T-FIX-676：顶栏保存按钮复用 MainWindow 既有 save-project（同 Ctrl+S）。
                 save-project() => { root.save-project(); }
+                // ⭐ T-FIX-1162：顶栏导出三键转发到与原生菜单**同一个**命令分派点，
+                // ⛔ 不另写导出实现。
+                open-export-wav() => { root.command-execute("open-export-wav"); }
+                export-midi() => { root.command-execute("export-midi"); }
+                export-stems() => { root.command-execute("export-stems"); }
                 change-bpm(b) => { root.transport-set-bpm(b); }
                 // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
                 bpm-commit(text) => { root.bpm-commit(text); }

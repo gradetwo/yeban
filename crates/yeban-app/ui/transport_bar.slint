@@ -720,6 +720,12 @@ export component TransportHeaderBar inherits Rectangle {
     // T-FIX-676：顶栏保存入口 —— 复用 MainWindow 既有的 `save-project` 回调
     // （与 Ctrl+S / 应用菜单同一落点），⛔ 不新造保存路径。
     callback save-project();
+    // ⭐ T-FIX-1162：主工作区默认可见的导出入口。三条回调由 app.slint 原样
+    // 转发到 `root.command-execute("open-export-wav" | "export-midi" |
+    // "export-stems")` —— 与原生菜单项**同一条分派点**，⛔ 不另写导出实现。
+    callback open-export-wav();
+    callback export-midi();
+    callback export-stems();
 
     height: 48px;
     // 二期质感: 栏体走 §10 面板刷 (flat = Theme.header-bg 本身)。
@@ -1511,6 +1517,55 @@ export component TransportHeaderBar inherits Rectangle {
             spacing: 8px;
             alignment: end;
 
+            // ⭐ T-FIX-1162：导出三键（WAV / MIDI / Stems）常显在右岛，
+            // 与菜单项共用 `command-execute` 的同一个分派点（见 app.slint 的转发）。
+            // 三个 `accessible-id` 进 `elements.rs` 注册表；文案复用菜单已有的
+            // 三条 @tr msgid（⛔ 不新增词表条目，`i18n_coverage` 的精确集合不变）。
+            Rectangle {
+                width: 32px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "workspace-export-wav-button";
+                accessible-label: @tr("导出音频 (WAV)...");
+                accessible-action-default => { root.open-export-wav(); }
+                Text { text: "WAV"; font-family: Tokens.font-mono; font-size: 9px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                export_wav_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.open-export-wav(); } }
+                TooltipBubble { text: @tr("导出音频 (WAV)..."); is-visible: export_wav_touch.has-hover; }
+            }
+            Rectangle {
+                width: 32px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "workspace-export-midi-button";
+                accessible-label: @tr("导出 MIDI 文件...");
+                accessible-action-default => { root.export-midi(); }
+                Text { text: "MID"; font-family: Tokens.font-mono; font-size: 9px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                export_midi_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.export-midi(); } }
+                TooltipBubble { text: @tr("导出 MIDI 文件..."); is-visible: export_midi_touch.has-hover; }
+            }
+            Rectangle {
+                width: 32px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "workspace-export-stems-button";
+                accessible-label: @tr("导出分轨 (Stems)...");
+                accessible-action-default => { root.export-stems(); }
+                Text { text: "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.export-stems(); } }
+                TooltipBubble { text: @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
+            }
             // T-FIX-1158：主工作区默认面的「打开工程」入口（常显，不随 `overflow`
             // 离场）。旧入口住在 `MixerConsole`，而 `ConsoleTabs` 仍是 `if false`；
             // 本按钮在活顶栏右岛，默认面不切 Tab 就可见。落点复用 MainWindow 的

@@ -370,6 +370,31 @@ impl ElementRegistry {
             "保存工程 (Ctrl+S)",
             false,
         );
+        // ⭐ T-FIX-1162：主工作区默认帧的导出三键。与原生菜单共用
+        // `command-execute` 分派点；这里的 label 必须与 `transport_bar.slint`
+        // 的 `accessible-label` 逐字相同（运行时对账判据会比对）。
+        // msgid 复用菜单已有的三条 ⇒ 八语词表无需新增条目。
+        registry.add(
+            "workspace-export-wav-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "导出音频 (WAV)...",
+            false,
+        );
+        registry.add(
+            "workspace-export-midi-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "导出 MIDI 文件...",
+            false,
+        );
+        registry.add(
+            "workspace-export-stems-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "导出分轨 (Stems)...",
+            false,
+        );
         // ⭐ T-FIX-2001986：从 known-absent 升级为在场登记。活顶栏 TEMPO 单击进入
         // 编辑态，`bpm-input` 是真 TextInput（`text <=> bpm-draft`，回车交宿主提交）。
         registry.add(
