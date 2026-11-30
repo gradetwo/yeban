@@ -80,6 +80,8 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
     let (mut dispatcher, auth) = dispatcher();
     // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBFS @ -6.0 bus）；
     // T-FIX-1452：kpop 入列（实测见交付回执）。
+    // 鼓机第三批（T-FIX-2002037 / 返工 T-FIX-1449）：pluggnb 入列——电子合成鼓组，
+    // 总线余量 -6.5 dB（同 hiphop），4 小节 48 kHz 渲染的 truePeak/clipped 见交付回执。
     let styles = [
         "trap",
         "drill",
@@ -91,6 +93,7 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "hiphop",
         "afro-house",
         "kpop",
+        "pluggnb",
     ];
     for (index, style) in styles.iter().enumerate() {
         let project = scratch.join(&format!("{style}.yeban"));

@@ -264,10 +264,10 @@ fn unknown_style_is_style_not_found() {
     let available = result["error"]["data"]["availableStyles"]
         .as_array()
         .expect("availableStyles 数组");
-    // 改钉依据：出厂风格在本尖端为 17（afro-house/kpop/guofeng-pop），本单加
-    // city-pop 后为 18；FACTORY_SOURCES 在 drum_preset.rs 钉为 18 条。
-    // city-pop 沿用连字符文件名与 id；因官方鼓采样字节缺失按任务口径用电子鼓组替代。
-    assert_eq!(available.len(), 18);
+    // 改钉依据：出厂风格在本尖端为 18（含 city-pop），本单 T-FIX-2002037 加
+    // pluggnb 后为 19；FACTORY_SOURCES 在 drum_preset.rs 钉为 19 条。
+    // pluggnb 沿用连字符文件名与 id，手工创作的电子鼓组（无外部采样）。
+    assert_eq!(available.len(), 19);
 }
 
 #[test]
