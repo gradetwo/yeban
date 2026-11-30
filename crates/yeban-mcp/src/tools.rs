@@ -1993,7 +1993,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-MIDI-INPUT",
         name: "yeban_midi_input_probe",
-        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口 (只读; 未启用 `midi-input` 或无端口时如实报结构化不可用)",
+        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口 (只读; 官方 nightly/release 默认档不含 `midi-input`, 未启用或无端口时如实报结构化不可用; 录制能力需自行以 `--features midi-input` 构建)",
         scope: Scope::AppAdmin,
         // 只读：读硬件端口、不改工程、不落盘（`Plan::MidiInputProbe` 的 `apply` 原样回传）。
         side_effect: SideEffect::ReadOnly,
