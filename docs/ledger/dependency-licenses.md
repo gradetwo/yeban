@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `4f3f6b00b34bffcf`
+- `Cargo.lock` SHA-256（前 16 位）: `6a7a02473c9b86ca`
 - 外部依赖包数: **694**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -618,7 +618,7 @@
 | `unicode-xid` | `0.2.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `untrusted` | `0.9.0` | `ISC` | 传递 | — |
 | `unty` | `0.0.4` | `MIT OR Apache-2.0` | 传递 | — |
-| `ureq` | `3.5.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app` |
+| `ureq` | `3.5.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp` |
 | `ureq-proto` | `0.7.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `url` | `2.5.9` | `MIT OR Apache-2.0` | 传递 | — |
 | `usvg` | `0.48.1` | `Apache-2.0 OR MIT` | 传递 | — |
