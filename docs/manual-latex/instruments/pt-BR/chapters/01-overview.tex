@@ -1,0 +1,149 @@
+\chapter{Instrumentos e Faixas}
+\label{chap:instruments-overview}
+
+\classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{Tradução: Para fazer bem um trabalho, afie primeiro as ferramentas. Nota: aprenda como faixas, instrumentos e fontes sonoras se conectam antes de buscar outro preset.}
+
+Este capítulo explica como faixas, instrumentos e fontes sonoras se relacionam no Yeban,
+e como os presets de sintetizador de fábrica são nomeados e carregados. Descreve apenas
+comportamentos que existem no código atual e podem ser observados no aplicativo ou
+nos dados do projeto.
+
+\section{Três caminhos de sinal}
+
+As faixas do Yeban dividem-se em três grupos conforme a fonte sonora. Uma faixa de sintetizador MIDI
+produz som por meio de um instrumento. Uma faixa de áudio reproduz clips de áudio e não tem
+instrumento. Faixas de bus auxiliar e de master bus apenas somam, aplicam efeitos e
+faders; não hospedam instrumentos. Depois do instrumento, o sinal de uma faixa
+passa por seus efeitos de insert, fader e pan antes de chegar a um bus.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=10mm and 12mm,
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (track) {MIDI synth track};
+  \node[box, right=of track] (inst) {Instrument\\synth / SFZ / drums};
+  \node[box, right=of inst] (fx) {Insert effects\\EQ / Reverb / Compressor};
+  \node[bus, right=of fx] (bus) {Aux bus / Master};
+
+  \draw[arrow] (track) -- (inst);
+  \draw[arrow] (inst) -- (fx);
+  \draw[arrow] (fx) -- (bus);
+
+  \node[box, below=of track] (audio) {Audio track};
+  \node[box, right=of audio] (clip) {Audio clip};
+  \draw[arrow] (audio) -- (clip);
+  \draw[arrow] (clip) -| (bus);
+\end{tikzpicture}}
+\end{center}
+
+Uma faixa tem no máximo uma fonte sonora. Se uma faixa contiver, de alguma forma, drum machine,
+SFZ e configuração de polysynth ao mesmo tempo, o mecanismo despacha na ordem
+``drums first, then SFZ, then poly synth''; as fontes suprimidas não
+soam juntas. Isso é um veredicto do mecanismo, não uma chave na interface.
+
+\section{Faixas e instrumentos}
+
+Quando uma faixa de sintetizador MIDI é criada, o aplicativo instala o
+\term{Yeban PolySynth} padrão e garante que a faixa tenha uma rota para o master bus.
+Faixas de áudio, de bus auxiliar e de master bus nunca recebem um instrumento.
+
+Há dois pontos de entrada para trocar um instrumento:
+
+\begin{itemize}
+  \item O \term{device rack} inferior (F9): inspecione a cadeia de dispositivos da faixa atual
+        e substitua ou adicione instrumentos e efeitos.
+  \item A \term{sound library} à esquerda: navegue pelos presets de sintetizador de fábrica e
+        pelas bibliotecas de instrumentos SFZ; o preset selecionado passa a ser o instrumento
+        da faixa atual.
+\end{itemize}
+
+Trocar um preset grava os parâmetros de dispositivo desse preset no dispositivo
+de instrumento da faixa. Notas e clips existentes não se perdem quando o timbre muda.
+Se uma faixa não tiver instrumento utilizável, o aplicativo instala o sintetizador
+padrão antes da reprodução ou da edição.
+
+\screenshot{instrument-picker}{Entrada de instrumento e linha de preset no rack de dispositivos}
+
+\section{Seis presets de sintetizador de fábrica}
+
+Os presets de sintetizador de fábrica usam o prefixo \texttt{synth:}. A interface dá
+ao mesmo preset nomes de exibição diferentes em painéis diferentes: a biblioteca à esquerda
+usa uma descrição de timbre, enquanto o rack de dispositivos e o arranjo usam
+``tipo de instrumento + timbre''. O nome do mecanismo na tabela abaixo é o nome canônico
+usado nos dados do projeto e no lado do mecanismo; use-o ao escrever scripts,
+depurar um projeto ou comparar exportações.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ID do preset & Rótulo na biblioteca à esquerda & Rótulo no rack/arranjo & Nome do mecanismo \\
+\hline
+\texttt{synth:hollow} & Hollow Pad & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & Warm Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & Vocal Lead & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & Neuro Bass & Sub Bass & Sub Bass \\
+\hline
+\end{tabular}
+\caption{IDs, rótulos de interface e nomes de mecanismo dos seis presets de sintetizador de fábrica}
+\label{tab:factory-synth-presets}
+\end{table}
+
+Rótulos diferentes em painéis diferentes são redação histórica da interface, não timbres
+diferentes. Para determinar qual preset uma faixa realmente usa, inspecione os parâmetros
+do dispositivo ou o ID do preset nos dados do projeto, não o rótulo de um único painel.
+
+\section{Salvar e carregar presets}
+
+A entrada ``Native Preset Library'' no menu Arquivo lista presets embutidos
+de fábrica e presets da biblioteca do usuário. Ela pode aplicar um preset à faixa atual e
+salvar a faixa atual como preset. Os presets têm dois escopos:
+
+\begin{itemize}
+  \item \term{Instrument preset} (instrument): armazena a identidade do instrumento e
+        os parâmetros do instrumento; aplicá-lo a outra faixa substitui o instrumento.
+  \item \term{Track snapshot} (track): armazena a cadeia de dispositivos, sends, fader,
+        pan, mudo/solo e macros; não exige um instrumento portátil.
+\end{itemize}
+
+O botão da interface ``Save current track as preset'' usa o caminho do preset de
+instrumento. Ele exige que a faixa atual esteja vinculada a um instrumento SFZ
+registrado de fábrica. Faixas de sintetizador integrado e faixas de áudio não têm identidade
+de instrumento portátil e são rejeitadas com o motivo mostrado no painel de presets. Para manter
+toda a configuração de uma faixa de sintetizador integrado como modelo, use um instantâneo
+de faixa (\texttt{scope: "track"} nos dados do projeto) ou ``Save as Template'', não um
+preset de instrumento.
+
+Os seis presets de sintetizador de fábrica são combinações de parâmetros de timbres
+integrados, não presets de instrumento na biblioteca do usuário. Eles não aparecem no resultado
+de ``Save current track as preset'' e não dependem de arquivos da biblioteca do usuário.
+
+\section{Mapeamento de tópicos de ajuda deste capítulo}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+Três caminhos de sinal & \texttt{instrument-signal-flow} \\
+Faixas e instrumentos & \texttt{track-instrument-routing} \\
+Seis presets de sintetizador de fábrica & \texttt{factory-synth-presets} \\
+Salvar e carregar presets & \texttt{preset-save-load} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 1}
+\end{table}
+
+\section*{Leitura Complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: preencha os detalhes de engenharia por trás de síntese, amostragem e programação de bateria que este capítulo apenas apresenta.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: trabalhe de trás para a frente, da construção acústica e da produção sonora até as camadas faixa–instrumento–fonte.
+\end{itemize}
