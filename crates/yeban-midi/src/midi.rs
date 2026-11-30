@@ -835,6 +835,43 @@ fn deltas(ticks: impl Iterator<Item = u64>) -> Result<Vec<u32>, MidiError> {
     Ok(out)
 }
 
+/// ISS-MX3399TW-94C318：由轨名推 GM 音色号。只认明确的乐器关键词；
+/// 推不出时返回 `None` ⇒ 不写 Program Change（⛔ 不猜、旧字节逐位不变）。
+fn gm_program_from_name(name: &str) -> Option<u8> {
+    let lower = name.to_lowercase();
+    let table: [(&str, u8); 12] = [
+        ("piano", 0),
+        ("organ", 16),
+        ("guitar", 24),
+        ("bass", 32),
+        ("violin", 40),
+        ("strings", 48),
+        ("brass", 56),
+        ("sax", 64),
+        ("flute", 72),
+        ("synth", 80),
+        ("pad", 88),
+        ("drum", 0),
+    ];
+    table
+        .iter()
+        .find(|(keyword, _)| lower.contains(keyword))
+        .map(|(_, program)| *program)
+}
+
+fn lane_channel(events: &[RawEvent]) -> u8 {
+    events
+        .iter()
+        .find_map(|event| match event {
+            RawEvent::NoteOn { channel, .. }
+            | RawEvent::NoteOff { channel, .. }
+            | RawEvent::ControlChange { channel, .. }
+            | RawEvent::PitchBend { channel, .. } => Some(*channel),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
 impl MidiExport {
     /// 编码为 SMF 字节。
     ///
@@ -954,6 +991,24 @@ impl MidiExport {
                 lane.push(TrackEvent {
                     delta: u28::new(0),
                     kind: TrackEventKind::Meta(MetaMessage::TrackName(&names[index])),
+                });
+            }
+            // ⭐ ISS-MX3399TW-94C318：有明确乐器名时，在 tick 0 写 ProgramName
+            // meta（FF 08）与 GM Program Change（C0），先于该轨任何音符。
+            let name_text = String::from_utf8_lossy(&names[index]);
+            if let Some(program) = gm_program_from_name(&name_text) {
+                lane.push(TrackEvent {
+                    delta: u28::new(0),
+                    kind: TrackEventKind::Meta(MetaMessage::ProgramName(&names[index])),
+                });
+                lane.push(TrackEvent {
+                    delta: u28::new(0),
+                    kind: TrackEventKind::Midi {
+                        channel: u4::new(lane_channel(events)),
+                        message: MidiMessage::ProgramChange {
+                            program: u7::new(program),
+                        },
+                    },
                 });
             }
             for (event, delta) in events.iter().zip(&delta_list) {
@@ -4345,6 +4400,48 @@ mod tests {
             std::panic::catch_unwind(|| assert_every_midi_error_arm_is_covered(&duplicated))
                 .is_err(),
             "重复臂的坏表必须被拒"
+        );
+    }
+
+    /// ISS-MX3399TW-94C318：乐器名可判时写 C0 + FF 08；不可判时旧字节不变。
+    #[test]
+    fn program_change_follows_instrument_name() {
+        let export = |name: &str| MidiExport {
+            format: MidiFormat::Parallel,
+            ppq: 960,
+            tempos: Vec::new(),
+            tracks: vec![MidiExportTrack {
+                name: name.to_owned(),
+                channel: 0,
+                notes: vec![MidiNote {
+                    start_tick: 0,
+                    duration_ticks: 96,
+                    pitch: 60,
+                    velocity: 100,
+                    channel: None,
+                    ..MidiNote::default()
+                }],
+                control_changes: Vec::new(),
+                bend_range_semitones: 2,
+            }],
+            key_signature: None,
+            title: None,
+            copyright: None,
+        };
+        let named = export("Grand Piano").to_smf_bytes().expect("导出");
+        assert!(named.windows(2).any(|w| w == [0xC0, 0x00]), "必须写 C0 00");
+        assert!(
+            named.windows(14).any(|w| w == b"\xFF\x08\x0BGrand Piano"),
+            "必须写 ProgramName meta"
+        );
+        let plain = export("Track 1").to_smf_bytes().expect("导出");
+        assert!(
+            !plain.windows(2).any(|w| w == [0xC0, 0x00]),
+            "不可判时不得写 C0"
+        );
+        assert!(
+            !plain.windows(2).any(|w| w == [0xFF, 0x08]),
+            "不可判时不得写 FF 08"
         );
     }
 }
