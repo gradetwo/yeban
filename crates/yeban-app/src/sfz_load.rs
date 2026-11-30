@@ -2145,6 +2145,29 @@ pub fn decode_sfz_plan_with_override(
     engine_hz: f32,
     override_shift: Option<i32>,
 ) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
+    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true)
+}
+
+/// ⭐ T-FIX-2002093：解码管线的**唯一核心**，`keep_pcm` 决定解码出的 PCM 是否常驻。
+///
+/// * `keep_pcm = true`（实时演奏 / 渲染导出 / 原 `decode_sfz_plan` 全量路径）：
+///   逐份解码出的 [`InMemorySample`] **原样**进提供表 ⇒ 摊平表持有全部 PCM —— 行为与
+///   接线前逐字相同。
+/// * `keep_pcm = false`（乐器探测 / 预览场景，`probe_instrument_samples` 走这条）：
+///   每份仍**真解码一次**（`decoded_samples` / `missing` 口径逐字不变，因为解码成功/失败
+///   判定完全复用 [`decode_sample_classified`]），但解码出的 PCM **立即丢弃**，只在提供表
+///   留一份 `sample_hz` 相同、PCM 为空的轻量壳。峰值内存从「N 份 PCM 常驻」降为「一次只
+///   活一份 PCM」——这正是 Salamander 大库（4,466 份样本）冷启动 2.5 GiB 峰值的根因所在。
+///   空壳只进探测用的临时摊平表（⛔ 不交给引擎发声），所以不会让任何音源静音或错播。
+///
+/// ⚠ 两条路共用**同一份** `prepare_with_samples` ⇒ `silent_region_count` /
+/// `decoded_samples` / `missing_sample_paths` 的**计数口径逐字一致**，探测判定不变。
+fn decode_sfz_plan_core(
+    sfz_path: &Path,
+    engine_hz: f32,
+    override_shift: Option<i32>,
+    keep_pcm: bool,
+) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
     // ① ＋ ②：读盘与解析走 `--sfz` 装载的**同一个**函数（⛔ 不复制读文件/解析那两行）。
     let (load, instrument) = load_sfz_adapted(sfz_path, None, engine_hz, override_shift)?;
     // ③：引擎给的路径全集（排序 ＋ 去重 ⇒ 确定性顺序）。
@@ -2181,7 +2204,21 @@ pub fn decode_sfz_plan_with_override(
             }
         };
         match decode_sample_classified(&resolved) {
-            Ok((sample, _frames, _describe)) => provided.push((raw.clone(), sample)),
+            Ok((sample, _frames, _describe)) => {
+                // ⭐ T-FIX-2002093：探测路径丢弃 PCM（只保留解码成功这一事实与采样头），
+                // 使峰值常驻内存与样本数解耦；实时/渲染路径原样保留。
+                let stored = if keep_pcm {
+                    sample
+                } else {
+                    InMemorySample {
+                        pcm: std::sync::Arc::new(Vec::new()),
+                        channels: sample.channels,
+                        sample_hz: sample.sample_hz,
+                        loop_points: sample.loop_points,
+                    }
+                };
+                provided.push((raw.clone(), stored));
+            }
             // ⭐ 读不到 ⇒ **不放进提供表**（⇒ 引擎按缺样本处理），但把原因**如实登记**
             //    ＋ **可判别理由**（任务单 `#83`：文件不存在 / 格式不受支持 / 读不动）。
             Err(failure) => {
@@ -2251,6 +2288,26 @@ pub fn decode_sfz_plan_with_override(
         unmatched_note_pitches: Vec::new(),
     };
     Ok((plan, report))
+}
+
+/// ⭐ T-FIX-2002093：乐器探测 / 预览场景的**低内存**解码入口。
+///
+/// 与 [`decode_sfz_plan_with_override`] 走**同一条**解码与摊平管线（⛔ 不另写第二份），
+/// 唯一区别是解码出的 PCM 不常驻（见 [`decode_sfz_plan_core`] 的 `keep_pcm`）。因此：
+///
+/// * `decoded_samples` / `missing_sample_paths` / `silent_region_count` 与原探测**逐字一致**
+///   ⇒ `probe_instrument_samples` 的可装判定不变；
+/// * 峰值内存从 O(样本数 × 样本长度) 降为 O(单份样本的解码缓冲) —— 大库冷启动不再因
+///   「为判断能否安装而把整库 PCM 读进内存」产生 2.5 GiB 级峰值。
+///
+/// ⚠ 返回的 `SfzPlan` 只含空 PCM 壳，**仅供探测/计数**，⛔ 不得交给引擎发声
+///   （生产发声一律走 `decode_sfz_plan_with_override`）。
+pub fn decode_sfz_plan_probing(
+    sfz_path: &Path,
+    engine_hz: f32,
+) -> Result<SfzDecodeReport, SfzLoadError> {
+    let (_plan, report) = decode_sfz_plan_core(sfz_path, engine_hz, None, false)?;
+    Ok(report)
 }
 
 /// ⭐ **把快照里的待摊平项全部变成摊平表**（任务单 `#79` 的接线：`PendingSfz` ⇒ `with_sfz`）。

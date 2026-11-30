@@ -4132,7 +4132,10 @@ fn ipn_note_name(note: i32) -> String {
 ///
 /// 它做的事与 `#165` 的谓词**逐字节相同**（同一条 `resolve_sampler_path` ＋
 /// `decode_sfz_plan`），唯一区别是返回值带出了"缺几份 / 解出几份"这两个读数。
-/// ⚠ 它**读盘并解码全部样本**（库内最大一份 4,466 份）⇒ ⛔ 不许在 UI 线程 / 投影里调；
+/// ⚠ T-FIX-2002093：它仍**逐份真解码全部样本**（判定口径逐字不变），但走
+/// [`crate::sfz_load::decode_sfz_plan_probing`] 的**低内存**入口 —— 每份解码出的 PCM
+/// 立即丢弃，故峰值内存与「库里有多少份样本」解耦（大库 4,466 份样本不再把整库 PCM
+/// 常驻内存，冷启动 2.5 GiB 峰值由此消除）。⛔ 不许在 UI 线程 / 投影里调；
 /// 生产路径由 `host::wire_device_rack` 的**工作线程**调用（任务单 `#211`）。
 #[must_use]
 pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
@@ -4141,8 +4144,8 @@ pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
     else {
         return InstrumentSampleProbe::UnreadableSfz;
     };
-    match crate::sfz_load::decode_sfz_plan(&resolved, INSTRUMENT_PROBE_ENGINE_HZ) {
-        Ok((_plan, report)) => {
+    match crate::sfz_load::decode_sfz_plan_probing(&resolved, INSTRUMENT_PROBE_ENGINE_HZ) {
+        Ok(report) => {
             // ⭐ 任务单 `#217`：判据是"**真的有样本** ＋ **没有缺文件**"。
             // ⛔ 不再要求 `silent_region_count == 0`：内建静音 `sample=*silence` 会计入
             // `silent`（它是"不发声"的区域），但它**不是缺件** ⇒ 不该让一份正常乐器
