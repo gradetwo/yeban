@@ -1,0 +1,101 @@
+% Yeban ユーザーガイド — 第6章：オートメーションと変調（日本語）
+% T-DOC-001 章ごとの納品。CH06 タスクより先に執筆。
+% 情報源: yeban-model/src/project.rs の AutomationWriteMode、bridge.rs のオートメーションレーン、
+% cli.rs SHORTCUTS、yeban-dsp/src/oscillator.rs のグローバルLFO、docs/manual/05-mixer-effects.md。
+
+\chapter{オートメーションと変調}
+\label{ch:automation-modulation}
+
+\classquote{易穷则变，变则通，通则久。}{易経『係辞下』（『周易·係辞下』）}{訳：「行き詰まれば変わり、変われば通じ、通じれば長く続く。」オートメーションは パラメータを時間と共に変化させます。変化によって音は生き生きとします。}
+
+オートメーションは パラメータを時間と共に変化させます。曲線を描くか、再生中に自分の操作を記録します。この章では、レーンの表示、4つの書き込みモードの意味、そして現在のビルドにおける変調の実際の限界を扱います。
+
+\section{オートメーション曲線と書き込みモード}
+
+\subsection{レーンを表示する}
+
+アレンジエリアで A を押すか、「表示」のオートメーション切替（Cmd/Ctrl+Shift+A）でオートメーションレーンを表示します。マスター以外の各トラックは、対象パラメータごとに独自のレーンを持てます。レーンは頂点が時間順に結ばれた折れ線を保持します。その横軸はアレンジのタイムラインと揃っているため、クリップの位置と照らして曲線を直接読み取れます。
+
+\screenshot{ch06-automation-lanes}{アレンジエリアで展開されたオートメーションレーン。頂点を持つパラメータ曲線を表示}
+
+\subsection{曲線を描き、編集する}
+
+レーンの折れ線は頂点から成ります。頂点を追加すると、ある時点でのパラメータの値が与えられ、隣り合う頂点の間は補間されます。頂点をドラッグして時刻や値を変更でき、削除するとその間をまたいで曲線がつながり直します。曲線はプロジェクトと共に保存され、再生中にパラメータを駆動し、書き出し時にも適用されます。
+
+\subsection{4つの書き込みモード}
+
+Yeban のモデルは4つのオートメーション書き込みモードを定義しています。これを知っていれば、意図しない曲線を録ってしまうのを避けられます。
+
+\begin{description}
+  \item[オフ] 既定値。再生中は何も書き込まず、手動のパラメータ変更も曲線を変えません。
+  \item[書き込み] 再生中に パラメータが変更されると、明示的に停止するまで書き込みが続きます。
+  \item[タッチ] 実際にパラメータに触れている間だけ書き込み、離すと即座に停止します。一度だけの微調整に向きます。
+  \item[ラッチ] 触れた後、離しても書き込みが続き、明示的に停止するまで及びます。フェーダーの一連の動きを固定するのに向きます。
+\end{description}
+
+\begin{table}[htbp]
+\centering
+\caption{書き込みモードの比較}
+\label{tab:ch06-write-modes}
+\begin{tabular}{ll}
+\hline
+モード & 離した後 \\
+\hline
+オフ & 書き込みなし \\
+書き込み & 書き込みを継続（明示的に停止） \\
+タッチ & 即座に停止 \\
+ラッチ & 書き込みを継続（明示的に停止） \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Parameter のバインドと LFO}
+
+\subsection{Parameter をバインドする}
+
+オートメーションレーンは、特定のトラックの特定のパラメータにバインドされます。対象を選び、そのレーンに描きます。デバイスのパラメータ（インサートエフェクトのもの等）もオートメーション対象にできます。デバイスを挿入し、レーンの対象一覧からそのパラメータを選んでください。パラメータの変更とオートメーションの書き込みは1つのコミット経路を共有するため、取り消しで段階的に復元されます——プロジェクトが記録できていない曲線の変更が残ることはありません。
+
+\subsection{LFO の実際の限界}
+
+Yeban の DSP コアには\textbf{グローバル LFO}（低周波発振器）が実装されています。すべてのボイスで共有され、ブロック単位で評価され、波形を選べます。ただし注意深く述べます。それは\textbf{まだシンセサイザーの変調入力へ配線されていません}。GUI で LFO のつまみを回してもビブラートやフィルタースイープが得られると思わないでください。それらの変調経路はなお開発中です。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
+  \node[box] (a) {対象を選択};
+  \node[box, right=of a] (b) {書き込みモードを選択};
+  \node[box, right=of b] (c) {描画／記録};
+  \node[box, right=of c] (d) {再生がパラメータを駆動};
+  \node[box, below=of c] (e) {LFO：DSP 内にあり、シンセへ未配線};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
+  \draw[dashed,->] (c)--(e);
+\end{tikzpicture}
+\caption{オートメーションの流れと LFO の限界：実線＝利用可能な経路、破線＝未配線の変調}
+\label{fig:ch06-automation-flow}
+\end{figure}
+
+このため、この章ではビブラートやフィルタースイープを利用可能な機能として説明しません。GUI にそのコントロールが見つからないなら、まだ配線されていないということです。見落としたのではありません。
+
+\section{ヘルプトピックの対応}
+
+\begin{table}[htbp]
+\centering
+\caption{本章の各節 $\to$ アプリ内ヘルプのアンカー}
+\label{tab:ch06-help}
+\begin{tabular}{ll}
+\hline
+節 & ヘルプトピック \\
+\hline
+レーンの表示 & \texttt{automation-show-lanes} \\
+曲線の描画と編集 & \texttt{automation-edit-curve} \\
+書き込みモード & \texttt{automation-write-modes} \\
+Parameter のバインド & \texttt{automation-target-binding} \\
+LFO の限界 & \texttt{modulation-lfo-boundary} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{この章でできるようになること} オートメーション曲線を表示・編集し、オフ／書き込み／タッチ／ラッチを説明し、LFO が DSP コアに存在するもののシンセサイザーへはまだ配線されていないことを把握できます。
+
+\paragraph{実践課題} あるトラックでオートメーションレーンを展開し、音量パラメータを選び、タッチモードで再生中に音量を微調整して、触れた区間だけが書き込まれたことを確認します。オフに戻して頂点を手動でドラッグし、耳で比較します。最後に LFO のビブラートコントロールを探し、現在は提供されていないことを確認します。
