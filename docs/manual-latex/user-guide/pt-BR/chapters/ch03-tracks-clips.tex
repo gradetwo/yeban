@@ -1,0 +1,131 @@
+% Guia do Usuário do Yeban — Capítulo 3: Faixas e clips (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH03.
+% Fontes: menus de app.slint e callbacks de arrastar clips, cli.rs SHORTCUTS, docs/manual/01-overview.md.
+
+\chapter{Faixas e clips}
+\label{ch:tracks-clips}
+
+\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{Tradução: “As coisas se reúnem segundo sua natureza; os seres se dividem segundo seu grupo.” Faixas e clips encontram seu lugar por natureza; agrupar com clareza é o que torna a edição ordenada.}
+
+
+
+
+
+A área de arranjo é o espaço de trabalho principal do Yeban: faixas como linhas, clips
+dispostos na linha do tempo à direita. Este capítulo cobre a criação de faixas, a colocação
+de clips e como transformar um material no arranjo que você quer.
+
+\section{Tipos de faixa e o cabeçalho da faixa}
+
+\subsection{Três tipos de faixa}
+
+O menu Faixa oferece três entradas de criação:
+
+\begin{itemize}
+  \item \textbf{Nova faixa de sintetizador MIDI (Cmd/Ctrl+N)}: soa por meio de um sintetizador interno ou instrumento plug-in, guardando clips MIDI.
+  \item \textbf{Nova faixa de áudio}: guarda clips de áudio gravados ou importados.
+  \item \textbf{Nova faixa de bus auxiliar}: recebe sends de outras faixas para soma e processamento em grupo.
+\end{itemize}
+
+A entrada Excluir faixa selecionada remove a faixa selecionada.
+
+\subsection{O cabeçalho da faixa}
+
+Cada faixa tem à esquerda o cabeçalho: nome, chaves mudo/solo, volume e o botão Menu da
+faixa bem à frente (reunindo as operações daquela faixa). Mudo silencia a faixa; solo deixa
+ouvir apenas ela; ambos também podem ser operados no console do Mixer (Capítulo 7).
+
+\screenshot{ch03-track-header}{Close-up do cabeçalho de uma faixa rotulando o botão Menu da faixa, o nome, mudo/solo e o volume}
+
+\section{Criar, mover, copiar e dividir clips}
+
+\subsection{Criar um clip}
+
+Uma vez criado um clip em uma faixa, ele aparece na linha do tempo. Seu conteúdo depende
+do tipo de faixa: notas em uma faixa MIDI (escritas no Piano Roll, Capítulo 4), material
+de áudio em uma faixa de áudio. Um clip MIDI vazio tem por padrão quatro compassos, e sua
+duração em ticks deriva da fórmula de compasso do projeto; se a fórmula de compasso for
+inválida, o aplicativo informa ``invalid time signature, cannot compute clip length'' em
+vez de inventar uma duração.
+
+\subsection{Mover, redimensionar e recortar/copiar/colar}
+
+\begin{itemize}
+  \item \textbf{Mover}: arraste para reposicionar; arraste qualquer borda para redimensionar.
+  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar.
+  \item \textbf{Dividir}: selecione um clip e pressione Cmd/Ctrl+T para cortá-lo no playhead.
+\end{itemize}
+
+Arrastar mostra uma prévia do destino antes de soltar; é possível cancelar no meio do
+arraste sem deixar um estado pela metade.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Create};
+  \node[box, right=of a] (b) {Place / resize};
+  \node[box, right=of b] (c) {Copy to loop};
+  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of d] (e) {Write notes in roll};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Fluxo comum de clips: criar $\to$ colocar $\to$ copiar $\to$ dividir $\to$ escrever notas}
+\label{fig:ch03-clip-flow}
+\end{figure}
+
+\section{Esticar, mesclar e edição com multisseleção}
+
+Arrastar a borda de um clip muda apenas seu intervalo de tempo, não a altura nem o tempo
+relativo de suas notas (para áudio, muda o intervalo de reprodução). Para unir clips
+adjacentes em uma peça contínua, alinhe primeiro suas fronteiras e depois mescle; os dois
+clips se tornam um, e desfazer os restaura.
+
+Com vários clips selecionados, copiar, recortar e excluir aplicam-se a todo o grupo. Se
+apenas parte de um grupo estiver selecionada, a operação segue a seleção e não toca nos
+clips não selecionados.
+
+\screenshot{ch03-multi-select}{Três clips selecionados na área de arranjo com uma prévia de arraste em grupo}
+
+\section{Parâmetros de clip e a Matriz de Disparo de Clips}
+
+Selecionar um clip mostra sua identidade (nome, faixa proprietária) e parâmetros editáveis
+na área de parâmetros do inspetor/clip. Pressione Tab para abrir a \textbf{Matriz de Disparo
+de Clips} (visualização de Sessão): a interface se torna uma grade de clips; clique em uma
+célula para disparar aquele clip, o que serve para lançamentos ao vivo e arranjos
+improvisados. F5 também alterna para a visualização de Sessão; F6 retorna à visualização
+de Arranjo.
+
+\screenshot{ch03-clip-matrix}{A Matriz de Disparo de Clips com as células organizadas por faixa, uma célula disparando}
+
+\section{Arraste entre faixas e mudança de faixa}
+
+Na versão atual, arrastar um clip muda apenas sua posição horizontal dentro da mesma faixa.
+Mover um clip de uma faixa para outra ainda está em evolução (item de trabalho T-FIX-209).
+Portanto, não trate ``arrastar para outra faixa'' como disponível: para colocar material em
+outra faixa, copie/cole-o na faixa de destino e exclua o original até que o recurso chegue
+oficialmente. O Yeban não disfarça uma operação não implementada como sucesso.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch03-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Tipos de faixa / cabeçalho da faixa & \texttt{tracks-types-header} \\
+Criar clips & \texttt{clips-create} \\
+Mover, redimensionar, recortar/copiar/colar & \texttt{clips-move-resize} \\
+Mesclar e edição com multisseleção & \texttt{clips-merge-multiselect} \\
+Parâmetros de clip / matriz de disparo & \texttt{clips-launch-matrix} \\
+Arraste entre faixas e mudança de faixa & \texttt{clips-cross-track} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Criar os três tipos de faixa, dispor e cortar clips, disparar clips a partir da Matriz de Disparo e saber quais operações entre faixas ainda não estão disponíveis.
+
+\paragraph{Exercício prático} Crie uma faixa de sintetizador MIDI e uma faixa de áudio; crie um clip MIDI de quatro compassos, copie-o em um loop de dois compassos e divida-o no playhead com Cmd/Ctrl+T; pressione Tab para a visualização de Sessão e dispare uma célula; pressione F6 para voltar ao Arranjo e verifique se os clips ainda estão lá.
