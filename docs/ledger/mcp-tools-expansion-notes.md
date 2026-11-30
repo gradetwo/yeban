@@ -450,7 +450,7 @@ error[E0599]: no method named `to_value` found for reference `&ErrorObject`
 ```text
 ---- domain::import_audio::tests::same_identity_with_different_content_is_a_conflict stdout ----
 thread '…' panicked at crates/yeban-mcp/src/domain/import_audio.rs:771:10:
-规划: Domain { code: RenderFailed, message: "资产 ca978112… 解码失败: unrecognised or unsupported container format", … }
+规划: Domain { code: RenderFailed, message: "资产 ca978112… 解码失败: unrecognized or unsupported container format", … }
 
 ---- domain::tests::every_tool_has_a_plan_arm_and_no_not_implemented_report stdout ----
 thread '…' panicked at crates/yeban-mcp/src/domain/mod.rs:2349:13:

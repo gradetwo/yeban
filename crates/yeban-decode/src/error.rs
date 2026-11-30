@@ -24,7 +24,7 @@ pub enum DecodeError {
     Io(#[from] std::io::Error),
 
     /// 容器格式无法识别（symphonia 的探测器没有认领该流）。
-    #[error("unrecognised or unsupported container format")]
+    #[error("unrecognized or unsupported container format")]
     UnsupportedFormat,
 
     /// 流里没有可解码的音频轨道。
@@ -223,7 +223,7 @@ mod tests {
             (
                 "UnsupportedFormat",
                 DecodeError::UnsupportedFormat,
-                "unrecognised or unsupported container format".to_owned(),
+                "unrecognized or unsupported container format".to_owned(),
             ),
             (
                 "NoAudioTrack",

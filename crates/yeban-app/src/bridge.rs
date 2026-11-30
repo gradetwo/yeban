@@ -1863,6 +1863,10 @@ pub struct DeviceRowView {
     ///
     /// "未识别"= 引擎的 `insert.rs` 不认这个拼写 ⇒ 写进设备也**不会**生效
     /// （`effect_params` 的模块文档逐字写着这一点）。
+    ///
+    /// 字段名（连同 `recognised` / Slint 属性 `device-unrecognised`）是内部绑定标识，
+    /// 不是用户可见的英文错误文案（值是中文读数）。改名必须同时改 Slint 属性与
+    /// 无障碍 ID，属另一单的契约变更；本单只统一用户可见错误文案的拼写。
     pub unrecognised: String,
     /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；非 EQ / 非动态压缩器
     /// ⇒ 空串（界面保持显式占位，⛔ 不画常量曲线冒充）。

@@ -12711,15 +12711,15 @@ mod tests {
         assert!(crlf.contains('\r'), "CRLF 版本本来含 CR");
 
         // ⭐ 归一之后：`\r` 一个都不剩（这是归一的**可判**收益）。
-        let normalised = normalize_lf(&crlf);
-        assert!(!normalised.contains('\r'), "归一之后不得再有 CR 残留");
-        assert_eq!(normalised, lf, "归一之后必须与 LF 版本逐字节相同");
+        let normalized = normalize_lf(&crlf);
+        assert!(!normalized.contains('\r'), "归一之后不得再有 CR 残留");
+        assert_eq!(normalized, lf, "归一之后必须与 LF 版本逐字节相同");
 
         let anchor = "pub const fn name(&self) -> &'static str {";
         // ⭐ 归一 + 花括号配对 ⇒ **两种行尾给出同一段正文**。
-        let lf_normalised = normalize_lf(lf);
-        let from_lf = braced_body_after(&lf_normalised, anchor);
-        let from_crlf = braced_body_after(&normalised, anchor);
+        let lf_normalized = normalize_lf(lf);
+        let from_lf = braced_body_after(&lf_normalized, anchor);
+        let from_crlf = braced_body_after(&normalized, anchor);
         assert_eq!(from_lf, from_crlf, "归一之后两种行尾必须得到同一段正文");
         assert!(from_lf.contains("Self::A") && from_lf.contains("Self::B"));
 

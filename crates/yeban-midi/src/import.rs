@@ -1795,7 +1795,7 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
         MidiAuxEventKind::SmpteOffset => "the model has no SMPTE-offset field",
         MidiAuxEventKind::SequencerSpecific => "the model has no sequencer-specific carrier",
         MidiAuxEventKind::UnknownMeta => {
-            "unrecognised meta id: the model has no carrier and the parser does not guess \
+            "unrecognized meta id: the model has no carrier and the parser does not guess \
              its meaning"
         }
     }

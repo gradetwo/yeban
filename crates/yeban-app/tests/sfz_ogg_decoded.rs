@@ -1217,7 +1217,7 @@ fn a_44k_ogg_vorbis_is_read_at_its_own_rate() {
 /// `missing=[]`（两条都是"文件在、读不动"，只进 `unreadable` 两档）；
 /// ⭐ T-FIX-1137 后 kind 元组加 `escape=0` 且报告行加 `escaped=[]`（本夹具无逃逸）；
 /// `truncated.ogg` 的 `detail` 尾部 = `` `…/truncated.ogg`: io error: unexpected end of file ``；
-/// `fake.ogg` 的 `detail` 尾部 = `` `…/fake.ogg`: unrecognised or unsupported container format ``。
+/// `fake.ogg` 的 `detail` 尾部 = `` `…/fake.ogg`: unrecognized or unsupported container format ``。
 #[test]
 fn a_broken_ogg_is_classified_and_a_valid_ogg_in_the_same_batch_is_accepted() {
     let dir = scratch("ogg-reasons");

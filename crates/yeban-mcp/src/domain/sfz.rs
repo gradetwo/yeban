@@ -633,7 +633,7 @@ fn classify_failed_read(resolved: &Path, reason: &str) -> SampleDisposition {
     {
         return SampleDisposition::NotFound;
     }
-    if reason.contains("unrecognised or unsupported container format")
+    if reason.contains("unrecognized or unsupported container format")
         || reason.contains("codec not enabled in this build")
         || reason.contains("不支持的位深")
         || reason.contains("UnsupportedDepth")
