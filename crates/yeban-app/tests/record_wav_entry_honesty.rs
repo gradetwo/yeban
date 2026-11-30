@@ -1,10 +1,11 @@
 //! T-FIX-1977：录音入口诚实化判据。
 //!
 //! 红对照（实测）：
-//! ① 把菜单标题改回「实时录音至 WAV...」⇒ `entry_never_claims_real_time_recording` 红；
-//! ② 把完成人话改回「录音（测试音）」/去掉「非麦克风」⇒ `completion_names_test_tone_and_non_mic` 红；
-//! ③ 任一词表漏掉三条新 msgid ⇒ `all_eight_locales_carry_the_honest_copy` 红。
+//! ① 把菜单标题改回「实时录音至 WAV...」⇒ `declares_entry_never_claims_real_time_recording` 红；
+//! ② 把完成人话改回「录音（测试音）」/去掉「非麦克风」⇒ `declares_completion_names_test_tone_and_non_mic` 红；
+//! ③ 任一词表漏掉三条新 msgid ⇒ `contract_all_eight_locales_carry_the_honest_copy` 红。
 
+// @ui-declaration-guard: 入口文案诚实化是声明面判据（菜单/标签/词表原文），无运行时行为可观测。
 use std::path::Path;
 
 const APP: &str = include_str!("../ui/app.slint");
@@ -12,7 +13,7 @@ const MODULE_ACTIONS: &str = include_str!("../ui/module_actions.slint");
 const HOST: &str = include_str!("../src/host.rs");
 
 #[test]
-fn entry_never_claims_real_time_recording() {
+fn declares_entry_never_claims_real_time_recording() {
     assert!(
         !APP.contains("实时录音至 WAV"),
         "入口不得再以「实时录音」名义出现；音源是内存正弦，不是声卡"
@@ -32,7 +33,7 @@ fn entry_never_claims_real_time_recording() {
 }
 
 #[test]
-fn completion_names_test_tone_and_non_mic() {
+fn declares_completion_names_test_tone_and_non_mic() {
     assert!(
         HOST.contains("\"record-wav\" => \"生成测试音 WAV（非麦克风）\""),
         "完成回执的人话必须同时点名「测试音」与「非麦克风」"
@@ -44,7 +45,7 @@ fn completion_names_test_tone_and_non_mic() {
 }
 
 #[test]
-fn all_eight_locales_carry_the_honest_copy() {
+fn contract_all_eight_locales_carry_the_honest_copy() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     for locale in [
         "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",

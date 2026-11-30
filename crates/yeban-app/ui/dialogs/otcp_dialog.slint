@@ -23,8 +23,10 @@ component UiMonoRow inherits Text {
 component SmallButton inherits Rectangle {
     in property <string> text: "";
     in property <bool> accent: false;
+    in property <string> a11y-id: "";
     callback clicked();
     accessible-role: button;
+    accessible-id: root.a11y-id;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     width: 76px;
@@ -43,9 +45,6 @@ component SmallButton inherits Rectangle {
         vertical-alignment: center;
     }
     hit := TouchArea {
-        accessible-role: button;
-        accessible-label: root.text;
-        accessible-action-default => { root.clicked(); }
         clicked => { root.clicked(); }
     }
 }
@@ -294,22 +293,22 @@ export component OtcpDialog inherits Rectangle {
                     SmallButton {
                         text: @tr("提交校正");
                         accent: true;
-                        accessible-id: "otcp-submit-button";
+                        a11y-id: "otcp-submit-button";
                         clicked => { root.submit(); }
                     }
                     SmallButton {
                         text: @tr("查状态");
-                        accessible-id: "otcp-poll-button";
+                        a11y-id: "otcp-poll-button";
                         clicked => { root.poll(); }
                     }
                     SmallButton {
                         text: @tr("读音符表");
-                        accessible-id: "otcp-notes-button";
+                        a11y-id: "otcp-notes-button";
                         clicked => { root.notes(); }
                     }
                     SmallButton {
                         text: @tr("取交付");
-                        accessible-id: "otcp-deliver-button";
+                        a11y-id: "otcp-deliver-button";
                         clicked => { root.deliver(); }
                     }
                 }

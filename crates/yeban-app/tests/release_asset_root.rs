@@ -7,6 +7,7 @@
 //!
 //! 本文件只有一个 `#[test]`（env 是进程级状态，避免并行判据互相污染）。
 
+// @ui-declaration-guard: 发行横幅与打包接线是声明面判据，运行时路径解析由同文件另一判据覆盖。
 use std::fs;
 
 /// 仅做路径解析判据；清单内容只需是合法 JSON，不必是 8.7 MB 真表。
@@ -44,7 +45,7 @@ fn manifest_path_resolves_from_runtime_asset_root() {
 
 /// 横幅「去音源管理」与发行包打包的源码守卫（不碰 env，可并行）。
 #[test]
-fn release_banner_and_packaging_are_wired() {
+fn declares_release_banner_and_packaging_wiring() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let app = std::fs::read_to_string(root.join("ui/app.slint")).expect("app.slint");
     let host = std::fs::read_to_string(root.join("src/host.rs")).expect("host.rs");

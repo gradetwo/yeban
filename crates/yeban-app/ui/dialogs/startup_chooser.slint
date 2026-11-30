@@ -2263,6 +2263,11 @@ export component StartupChooserDialog inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.cancel-open(); }
+                }
             }
         }
 

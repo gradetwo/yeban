@@ -100,22 +100,24 @@ use yeban_model::{EntityId, PPQ, YebanProjectV1};
 const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     (
         "project.default.json",
-        "b5be4416ea61f8aef1c0c2f23bbb5bd01991ef350d451df01c22128e184f8bb3",
+        "83c2a5da9adca5857d9432304ea5bc3bc43eb5b192e7ad75aec8920cc1d35e74",
     ),
     (
         "project.filled.json",
-        "bad512a06197e282591f1165325a104644a2afb51ce6f663f44104f265861055",
+        "e1aaa4461aaa92f43d25833af7adc66e10983c80e6f711c3499c162e98dcbbb0",
     ),
 ];
 
 /// `YebanProjectV1` 的**顶层**键集合（`serde_json::to_value` 的键，已排序）。
-const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 21] = [
+const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 23] = [
     "assets",
+    "attribution",
     "audio_config",
     "author",
     "bpm",
     "clip_pool",
     "id",
+    "license",
     "master_bus_track_id",
     "metadata",
     "min_reader_version",
@@ -135,10 +137,10 @@ const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 21] = [
 
 /// 工程 JSON 的**递归键路径集合**（`a.b.*` 形式，已排序）的 SHA-256。
 const FROZEN_PROJECT_KEY_PATH_SHA256: &str =
-    "dc0dfe0cdbb50f8eac220197e22f9ef188f9291eedeb8699b6b7453f0bbc4fcf";
+    "e3590f623f427fa7c92b841dc2960c975d2d9a293f03046190af7619a86dc2f8";
 
 /// 上面那个集合的元素个数（防止"哈希对了但集合空了"这类退化）。
-const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 231;
+const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 233;
 
 /// 本机配置 JSON 的键集合（冻结：加字段即红）。
 const FROZEN_LOCAL_CONFIG_KEYS: [&str; 4] = [
@@ -2112,8 +2114,8 @@ fn session_writers_do_not_rewrite_the_payload_they_are_given() {
 fn history_dag_and_container_zip_bytes_are_frozen() {
     const DAG_SHA256: &str = "2e3089208b98451e1cd3f8c8194b0556a18c4eaa1a52dd150c2f1dbe4c64fdcf";
     const DAG_LEN: usize = 934;
-    const ZIP_SHA256: &str = "6a0110b416901b950e70f22ea0a7ad0a1072d3d68343b94269b4cdac854b83dc";
-    const ZIP_LEN: usize = 5716;
+    const ZIP_SHA256: &str = "6c4fdee2c57745f17f91c6384d96cb8db85172638e568e4acb6c27f9b77b5b93";
+    const ZIP_LEN: usize = 5784;
 
     let id1 = EntityId::from_str("01J8ZQ00000000000000000001").expect("id1");
     let id2 = EntityId::from_str("01J8ZQ00000000000000000002").expect("id2");

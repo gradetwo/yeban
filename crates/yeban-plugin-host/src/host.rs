@@ -926,15 +926,15 @@ mod tests {
             format!("a.{DYLIB_EXTENSION}"),
         );
 
-        let fallback_file = fallback_dir.join(&a_name);
+        let fallback_file = fallback_dir.join(a_name);
         std::fs::write(&fallback_file, b"stub").expect("写回退文件");
         // 首选目录尚无文件时，应回退到第二候选目录。
         let found = resolve_bundle_binary_in(&bundle, &["Contents/preferred", "Contents/fallback"]);
         assert_eq!(found.as_deref(), Some(fallback_file.as_path()));
 
         // 首选目录出现多个文件时，按字典序取第一个并优先于回退目录。
-        let pref_b = preferred_dir.join(&b_name);
-        let pref_a = preferred_dir.join(&a_name);
+        let pref_b = preferred_dir.join(b_name);
+        let pref_a = preferred_dir.join(a_name);
         std::fs::write(&pref_b, b"stub").expect("写首选 b");
         std::fs::write(&pref_a, b"stub").expect("写首选 a");
         let found = resolve_bundle_binary_in(&bundle, &["Contents/preferred", "Contents/fallback"]);

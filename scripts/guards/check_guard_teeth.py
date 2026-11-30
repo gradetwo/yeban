@@ -262,6 +262,12 @@ def mut_ui_shell_sample(stage: Path, backups: dict) -> None:
     )
 
 
+
+def mut_hardcoded_english_ui(stage, bk):
+    append_text(stage, "crates/yeban-app/ui/app.slint",
+                '\nText { text: "Teeth Probe Label"; }\n', bk)
+
+
 #: 守卫文件 → 它的变异规格 [(规格名, 算子)]
 MUTANTS: dict[str, list[tuple[str, object]]] = {
     "check_legal_files_unchanged.py": [
@@ -286,6 +292,9 @@ MUTANTS: dict[str, list[tuple[str, object]]] = {
     ],
     "check_ui_shell_criteria.py": [
         ("注入一只空壳判据", mut_ui_shell_sample),
+    ],
+    "check_hardcoded_english_ui.py": [
+        ("注入一处硬编码英文文案", mut_hardcoded_english_ui),
     ],
 }
 

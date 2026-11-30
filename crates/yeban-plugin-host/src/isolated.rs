@@ -304,7 +304,6 @@ mod shm {
         }
 
         /// 四片缓冲的可变视图：`in_l / in_r / out_l / out_r`。
-        /// Non-Unix platforms have no reachable shared-audio buffers.
         pub fn buffers(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32]) {
             let n = self.frames;
             // SAFETY: 四片互不重叠，长度均为 n，来自本结构体的 mmap 长度。
@@ -376,6 +375,7 @@ mod shm {
                 "当前平台未实现进程外隔离共享内存".to_owned(),
             ))
         }
+        /// Non-Unix shared audio has no buffers; creation already failed.
         pub fn buffers(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32]) {
             panic!("不可达：非 Unix 平台无法创建 SharedAudio")
         }

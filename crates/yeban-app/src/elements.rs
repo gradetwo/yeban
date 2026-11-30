@@ -245,6 +245,50 @@ impl ElementRegistry {
             "录音",
             false,
         );
+        // T-FIX-1909：录音预备拍剩余与缺口警告是动态文本，注册表只作静态语义登记。
+        registry.add(
+            "transport-record-count-in-status",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "预备拍剩余",
+            false,
+        );
+        registry.add(
+            "transport-record-gap-warning",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "录音缺口警告",
+            false,
+        );
+        // T-FIX-1915：窄档溢出层里的四行工作区入口与栏内 persona 按钮同一落点。
+        registry.add(
+            "transport-overflow-persona-default-row",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "默认工作区",
+            false,
+        );
+        registry.add(
+            "transport-overflow-persona-live-row",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "现场演出模式 (Clip 流)",
+            false,
+        );
+        registry.add(
+            "transport-overflow-persona-arrange-row",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "线性编曲模式 (时间轴流)",
+            false,
+        );
+        registry.add(
+            "transport-overflow-persona-mix-row",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "混音母带模式 (混音控制台流)",
+            false,
+        );
         // ⭐ T-FIX-177：REWIND 键（`transport_bar.slint` 的 `btn_rewind`）。
         // 与 stop/play/record 同款三件套，动作落到同一个 `root.rewind()`。
         registry.add(

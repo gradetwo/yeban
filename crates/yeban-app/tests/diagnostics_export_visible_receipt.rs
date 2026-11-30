@@ -7,6 +7,7 @@
 //! 3. 显式「含工程文档 JSON」时包内 `project/project.json` 真实存在，且字节就是当前工程；
 //! 4. 包内项目条目与用户选择一致（不信 flag，读 zip）。
 
+// @ui-declaration-guard: 菜单文案的隐私默认值是声明面判据，行为面由同文件真实窗口判据覆盖。
 use std::io::Read;
 use std::rc::Rc;
 
@@ -172,7 +173,7 @@ fn menu_export_shows_full_path_and_project_choice_is_real() {
 /// 菜单文案是“默认不含”的唯一入口说明：默认项必须写明不含工程，第二项必须写明含什么。
 /// 不只依赖运行时回调存在——用户先看到的是这两行字。
 #[test]
-fn diagnostics_menu_spells_out_the_privacy_default() {
+fn declares_diagnostics_menu_privacy_default() {
     let source = include_str!("../ui/app.slint");
     assert!(
         source.contains("导出工程诊断报告包（不含工程，默认）"),

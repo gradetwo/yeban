@@ -10,8 +10,10 @@ import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint"
 component PhaseButton inherits Rectangle {
     in property <string> text: "";
     in property <bool> accent: false;
+    in property <string> a11y-id: "";
     callback clicked();
     accessible-role: button;
+    accessible-id: root.a11y-id;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     width: 110px;
@@ -30,9 +32,6 @@ component PhaseButton inherits Rectangle {
         vertical-alignment: center;
     }
     hit := TouchArea {
-        accessible-role: button;
-        accessible-label: root.text;
-        accessible-action-default => { root.clicked(); }
         clicked => { root.clicked(); }
     }
 }
@@ -257,7 +256,7 @@ export component PhaseAlignDialog inherits Rectangle {
                     PhaseButton {
                         text: root.apply ? @tr("测量并应用") : @tr("只测量");
                         accent: root.apply;
-                        accessible-id: "phase-align-run-button";
+                        a11y-id: "phase-align-run-button";
                         clicked => { root.run(); }
                     }
                     Rectangle {
