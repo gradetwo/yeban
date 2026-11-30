@@ -2042,8 +2042,13 @@ pub fn plan_midi_import(
     parsed: &ParsedMidi,
     options: &MidiImportOptions,
 ) -> Result<MidiImportPlan, MidiImportError> {
-    if parsed.notes.is_empty() {
-        return Err(MidiImportError::Empty("解析出的音符数为 0".to_owned()));
+    // ⭐ T-FIX-2003160：纯 CC 文件（只有 CC 事件、无音符）此前被这里直接 `Empty` 拒绝
+    //   ⇒ 控制轨/踏板轨的 CC 完全进不了工程。修法：只有"既无音符、又无 CC"才拒绝；
+    //   纯 CC 文件的 CC 由下方 `plan_cc_lanes` 落进目标轨的自动化泳道（⛔ 不静默丢）。
+    if parsed.notes.is_empty() && parsed.control_changes.is_empty() {
+        return Err(MidiImportError::Empty(
+            "解析出的音符与 CC 事件数均为 0".to_owned(),
+        ));
     }
     let (dest_track_id, dest_clip_id) = destination(project, options)?;
 
@@ -2062,7 +2067,17 @@ pub fn plan_midi_import(
     let mut ops: Vec<Op> = Vec::with_capacity(parsed.notes.len() + note_tracks.len() * 5);
 
     let mut track_destinations: BTreeMap<usize, (EntityId, EntityId)> = BTreeMap::new();
-    let first_track = note_tracks[0];
+    // ⭐ T-FIX-2003160：纯 CC 文件 `note_tracks` 为空 —— 用 CC 事件里最小的 MTrk 下标当
+    //   首轨（⛔ 不再 `note_tracks[0]` 越界 panic）。它只为 `dest_imported_end` 的过滤与
+    //   `track_destinations` 的缺省条目服务；纯 CC 时前者为空集、后者让 CC 落目标轨。
+    let first_track = note_tracks.first().copied().unwrap_or_else(|| {
+        parsed
+            .control_changes
+            .iter()
+            .map(|cc| cc.track)
+            .min()
+            .unwrap_or(0)
+    });
     track_destinations.insert(first_track, (dest_track_id, dest_clip_id));
 
     // ⭐ T-FIX-354：先算目标摆放要不要撑长（⛔ 不是事后补救：扩展 op 必须与音符
@@ -2103,7 +2118,9 @@ pub fn plan_midi_import(
                 node: project.master_bus_track_id,
             });
         }
-        for &track_index in &note_tracks[1..] {
+        // ⭐ T-FIX-2003160：纯 CC 文件 `note_tracks` 为空 ⇒ `[1..]` 会越界 panic；
+        //   `iter().skip(1)` 对空切片安全（零次迭代），有音符轨时行为逐字不变。
+        for &track_index in note_tracks.iter().skip(1) {
             let new_track_id = derive_note_id();
             let new_clip_id = derive_note_id();
             let placement_id = derive_note_id();

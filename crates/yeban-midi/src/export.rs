@@ -312,14 +312,32 @@ fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool) -> 
 /// 与可闻门无关：mute 只影响是否产生 `MTrk`，不影响“它在工程里的固定号位”。
 #[must_use]
 fn track_carries_midi(project: &YebanProjectV1, track: &TrackV3) -> bool {
-    track.clips.values().any(
-        |placement| match project.clip_pool.get(&placement.clip_id) {
-            Some(entry) => entry.content.notes().is_some_and(|notes| !notes.is_empty()),
-            // 悬空引用不能静默归为“音频轨”：它必须进入 `track_notes` 并报
-            // `DanglingClip`，所以这里保守地按“可能携带 MIDI”计入槽位。
-            None => true,
-        },
-    )
+    let has_notes =
+        track.clips.values().any(
+            |placement| match project.clip_pool.get(&placement.clip_id) {
+                Some(entry) => entry.content.notes().is_some_and(|notes| !notes.is_empty()),
+                // 悬空引用不能静默归为“音频轨”：它必须进入 `track_notes` 并报
+                // `DanglingClip`，所以这里保守地按“可能携带 MIDI”计入槽位。
+                None => true,
+            },
+        );
+    // ⭐ T-FIX-2003160：CC-only 轨（无音符摆放、但有 `MidiCc` 泳道）同样**携带 MIDI** ——
+    //   它必须占一个通道槽位、并在导出时产生一条只含 CC 的 MTrk。⛔ 不静默吞掉它的 CC。
+    //   ⚠ 口径**只认 `MidiCc` 泳道**（真正的 MIDI CC 事件导入形成的泳道），⛔ 不把
+    //   音频轨的 `TrackVolume` / `TrackPan` 原生自动化误算成 MIDI 内容（那会让贝斯等
+    //   音频轨凭空多导出一条空 MTrk，见既有判据 `exported_cc_uses_the_tracks_note_channel…`）。
+    has_notes || track_has_midi_cc_lanes(track)
+}
+
+/// 这条轨是否携带**可导出的 MIDI CC 泳道**（`AutomationTarget::MidiCc`、`read_enabled`、
+/// 至少一个点）。只认 CC 泳道 —— 音量/声相泳道是模型原生自动化，⛔ 不是导入的 MIDI CC。
+#[must_use]
+fn track_has_midi_cc_lanes(track: &TrackV3) -> bool {
+    track.automation_lanes.values().any(|lane| {
+        matches!(lane.target, AutomationTarget::MidiCc { .. })
+            && lane.read_enabled
+            && !lane.points.is_empty()
+    })
 }
 
 /// 把一条轨道的全部摆放展开成**绝对 tick** 的音符列表。
@@ -601,7 +619,14 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
             continue;
         }
         let mut notes = track_notes(project, track.id, &track.clips)?;
-        if notes.is_empty() {
+        // ⭐ T-FIX-2003160：CC-only 轨（无音符、但自动化泳道带 CC 事件）此前在这里
+        //   被整条 `continue` 跳过 ⇒ `track_control_changes` 从不调用、它的 CC 静默丢失、
+        //   装载/导出回执也不报告。修法：只有"既无音符、又无可导出 CC"才跳过；CC-only
+        //   轨照常构造一条 `notes` 为空、`control_changes` 非空的导出轨。
+        //   ⚠ 通道：无音符可钉 ⇒ `channel` 取 `fallback_channel`（下方 `unwrap_or`），
+        //   与"无 channel 音符回退槽位通道"的既有口径一致。
+        //   ⚠ `track_carries_midi` 已把这类轨计入槽位，故这里的 `fallback_channel` 稳定。
+        if notes.is_empty() && !track_has_midi_cc_lanes(track) {
             continue;
         }
         // ⭐ 第五份报告 C-2：`slide` 折进弯音曲线（标准 `E0` 载体，见
