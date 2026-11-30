@@ -517,6 +517,9 @@ impl Host {
     fn load_stub(name: &str, want_kind: PluginKind) -> Result<Box<dyn PluginInstance>, HostError> {
         match (name, want_kind) {
             ("sine", PluginKind::Instrument) => Ok(Box::new(StubInstrument::new())),
+            ("save-state-fails", PluginKind::Instrument) => Ok(Box::new(
+                StubInstrument::new().with_save_state_error("判据注入：save_state 必败"),
+            )),
             ("gain", PluginKind::Effect) => Ok(Box::new(StubEffect::new())),
             ("sine", PluginKind::Effect) => Err(HostError::NotAnEffect(
                 "测试桩 `stub:sine` 是乐器，不是效果器".to_owned(),
@@ -525,7 +528,7 @@ impl Host {
                 "测试桩 `stub:gain` 是效果器，不是乐器".to_owned(),
             )),
             _ => Err(HostError::InvalidPluginPath(format!(
-                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`）"
+                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`／`stub:save-state-fails`）"
             ))),
         }
     }

@@ -747,8 +747,9 @@ pub fn load_device_with_jsfx(
 ///
 /// # Errors
 ///
-/// 路径门失败、`kind` 非法、宿主验证加载失败；加载失败返回
-/// `插件验证加载失败: {HostError}`，⛔ 不回退到任何默认插件。
+/// 路径门失败、`kind` 非法、宿主验证加载失败、`save_state` 抓取失败；加载失败返回
+/// `插件验证加载失败: {HostError}` 或 `插件状态抓取失败…`，⛔ 不回退到任何默认插件，
+/// ⛔ 也不把空状态写进工程（T-FIX-2003168）。
 pub fn load_device(
     path: &str,
     class: Option<&str>,
@@ -774,14 +775,17 @@ pub fn load_device(
     // ⭐ T-FIX-345：装载即抓一次插件自己的状态（处理器 + 控制器 blob），随设备
     // 绑定一起进工程。当前 GUI 还没有常驻插件编辑器 ⇒ 这里抓到的是**装载时刻**
     // 的状态；将来编辑器持有活实例后，保存工程前应再调用同一个 `save_state`。
-    // 抓取失败不让"装载"变成失败（插件本身可用），但**响亮**登记，⛔ 静默吞。
-    let state = match instance.save_state() {
-        Ok(state) => state.encode(),
-        Err(error) => {
-            eprintln!("[yeban-app] 插件状态抓取失败（工程将保存为空状态，重开回默认）: {error}");
-            Vec::new()
-        }
-    };
+    // ⭐ T-FIX-2003168：抓取失败**拒绝装载**，不把 `Vec::new()` 的空状态写进工程。
+    // stderr 在 GUI 里看不见；失败必须沿 `Result` 回到 `on_plugin_load` 的错误条，
+    // 否则用户会看到"已装载"、重开工程却回默认。
+    let state = instance
+        .save_state()
+        .map_err(|error| {
+            format!(
+                "插件状态抓取失败（{instance_name}，拒绝装载；否则工程会保存空状态、重开回默认）: {error}"
+            )
+        })?
+        .encode();
     Ok(DeviceDefinition {
         id: EntityId::new(),
         name: instance_name.clone(),

@@ -37,6 +37,8 @@ pub struct StubInstrument {
     voices: BTreeMap<i32, Voice>,
     /// 是否已激活。
     active: bool,
+    /// 判据注入：`Some` ⇒ `save_state` 必败（T-FIX-2003168）。
+    save_state_error: Option<String>,
 }
 
 impl StubInstrument {
@@ -48,7 +50,15 @@ impl StubInstrument {
             gain: 0.8,
             voices: BTreeMap::new(),
             active: false,
+            save_state_error: None,
         }
+    }
+
+    /// 判据注入：让 [`Self::save_state`] 固定返回这条错误（T-FIX-2003168）。
+    #[must_use]
+    pub fn with_save_state_error(mut self, error: impl Into<String>) -> Self {
+        self.save_state_error = Some(error.into());
+        self
     }
 
     /// 音高 → 频率（平均律，A4＝440 Hz）。
@@ -268,6 +278,9 @@ impl PluginInstance for StubInstrument {
     }
 
     fn save_state(&mut self) -> Result<PluginState, HostError> {
+        if let Some(error) = &self.save_state_error {
+            return Err(HostError::Other(error.clone()));
+        }
         Ok(PluginState {
             processor: self.gain.to_le_bytes().to_vec(),
             controller: Vec::new(),
