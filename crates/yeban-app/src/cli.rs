@@ -3093,6 +3093,14 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// macOS 文件关联入口：裸 `.yeban` 路径（双击工程文件时由 LaunchServices 传入）
+/// 折叠成 `--open`。只认已存在的工程文件；未知开关与非工程裸参数仍由 parse 报错。
+fn is_launchable_project_path(raw: &str) -> bool {
+    !raw.starts_with('-')
+        && raw.to_ascii_lowercase().ends_with(".yeban")
+        && Path::new(raw).is_file()
+}
+
 /// 解析 argv（**不含** `argv[0]`）。
 ///
 /// 规则（每条都有判据）：
@@ -3102,6 +3110,8 @@ impl std::error::Error for ParseError {}
 ///   `--opt --other` 会被判为**缺取值**（而不是把 `--other` 当成路径 —— 那是会静默
 ///   把工程写到奇怪地方的一类 bug）；
 /// - 位置参数（不以 `-` 开头）与未知开关一律 [`ParseError::UnknownArgument`]；
+///   唯一例外：以 `.yeban` 结尾且文件存在的裸位置参数（Finder 双击工程文件时
+///   LaunchServices 的传参形态）折算为 `--open`，其余仍照此报错；
 /// - `--open` / `--save-as` / `--export-elements` 各只能给一次（重复 = 目标不明确）；
 /// - `--project-sample` 重复给以最后一个为准（沿用旧行为）；
 /// - `--headless-idle` 与 `--idle-seconds` 必须**成对**，且不得与会写盘 / 导出的开关
@@ -3728,6 +3738,16 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 let value = take_value(TEXTURE_SWITCH, inline, args, &mut cursor)?;
                 options.texture = Texture::from_name(&value)
                     .ok_or_else(|| ParseError::UnknownTexture(value.clone()))?;
+            }
+            // macOS 文件关联：Finder 双击 .yeban 时 LaunchServices 以**裸路径**启动。
+            // 只接受"以 .yeban 结尾且文件确实存在"的裸参数并折算为 --open；
+            // 未知开关与非工程裸参数仍报 UnknownArgument（不静默放行）。
+            other if is_launchable_project_path(other) => {
+                if options.open.is_some() {
+                    return Err(ParseError::UnexpectedValue("--open"));
+                }
+                options.open = Some(PathBuf::from(other));
+                cursor += 1;
             }
             other => return Err(ParseError::UnknownArgument(other.to_owned())),
         }
@@ -9615,6 +9635,32 @@ mod tests {
     /// 把参数折成 `Vec<String>`（判据里反复用）。
     fn argv(raw: &[&str]) -> Vec<String> {
         raw.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    /// Finder 双击链：存在的裸 `.yeban` 路径折成 `--open`；不存在的工程路径、
+    /// 非 `.yeban` 裸参数与未知开关仍响亮报错（cli.rs:9046 口径不变）。
+    #[test]
+    fn bare_yeban_path_folds_into_open_and_other_bare_args_still_error() {
+        let dir = scratch_dir("bare-yeban-launch");
+        let project = dir.join("song.yeban");
+        std::fs::write(&project, b"fixture").expect("夹具：文件存在即可");
+        let folded = parse(&argv(&[project.to_str().expect("UTF-8 夹具路径")]))
+            .expect("裸 .yeban 路径应被接受");
+        assert_eq!(folded.open.as_deref(), Some(project.as_path()));
+
+        let missing = dir.join("missing.yeban");
+        assert!(matches!(
+            parse(&argv(&[missing.to_str().expect("UTF-8 夹具路径")])),
+            Err(ParseError::UnknownArgument(_))
+        ));
+        assert!(matches!(
+            parse(&argv(&["hello"])),
+            Err(ParseError::UnknownArgument(_))
+        ));
+        assert!(matches!(
+            parse(&argv(&["--bogus"])),
+            Err(ParseError::UnknownArgument(_))
+        ));
     }
 
     /// 单独解析一个动作开关；需要取值的开关补一个**探针值**。
