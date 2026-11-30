@@ -31057,6 +31057,108 @@ fn region_card_text(
     Some((name, format!("第 {start_bar} 小节 · {len_beats:.1} 拍")))
 }
 
+/// 片段淡值投影（T-FIX-2002201）：给检查器片段卡一个**显式 fade**读数，
+/// 并在有重叠但轨道上还没有任何显式 fade 时如实说“当前为硬叠加”。
+///
+/// 为什么是 `track` 级判断而不是“这一条有没有 fade”：`plan_fade_windows` 的启动门槛是
+/// **轨道上至少一条摆放显式配置 fade**，一旦成立整条轨的重叠都会走自动交叉淡化。
+/// 所以只读选中片段自己的 `fade_*` 会误报“硬叠加”。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RegionFadeView {
+    /// 只有音频片段才有可渲染的淡入淡出（MIDI 上不摆假开关）。
+    available: bool,
+    fade_in_ticks: Option<u64>,
+    fade_out_ticks: Option<u64>,
+    hard_overlap: bool,
+    hint: String,
+}
+
+/// 纯函数：选中摆放 ⇒ 片段卡 fade 读数与重叠提示。
+///
+/// 不写工程、不提交；身份失效 / 池条目缺失 ⇒ 返回“不可用”的空投影。
+#[must_use]
+fn region_fade_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionFadeView {
+    let empty = RegionFadeView {
+        available: false,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        hard_overlap: false,
+        hint: String::new(),
+    };
+    let Some((track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return empty;
+    };
+    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+        return empty;
+    };
+    if !matches!(
+        entry.content,
+        yeban_model::project::ClipContent::Audio { .. }
+    ) {
+        return empty;
+    }
+    let Some(track) = project.tracks.get(&track_id) else {
+        return empty;
+    };
+    // 与 `plan_fade_windows` 同一条门槛：轨道上任何一条摆放显式 fade ⇒ 自动 XF 已启用。
+    let track_has_explicit_fade = track
+        .clips
+        .values()
+        .any(|candidate| candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some());
+    let selected_end = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    let overlap = track
+        .clips
+        .values()
+        .filter(|candidate| candidate.id != placement.id && !candidate.muted)
+        .find_map(|candidate| {
+            let candidate_end = candidate
+                .start_tick
+                .saturating_add(candidate.duration_ticks);
+            let start = placement.start_tick.max(candidate.start_tick);
+            let end = selected_end.min(candidate_end);
+            (start < end).then_some((candidate, start, end))
+        });
+    let (hard_overlap, hint) = match overlap {
+        Some((candidate, start, end)) => {
+            let name = project
+                .clip_pool
+                .get(&candidate.clip_id)
+                .map(|other| other.name.clone())
+                .unwrap_or_default();
+            if track_has_explicit_fade {
+                (
+                    false,
+                    format!("与「{name}」重叠 {start}–{end} tick：自动交叉淡化已启用"),
+                )
+            } else {
+                (
+                    true,
+                    format!(
+                        "与「{name}」重叠 {start}–{end} tick：当前为硬叠加（轨道上还没有显式 fade）"
+                    ),
+                )
+            }
+        }
+        None => (false, String::new()),
+    };
+    RegionFadeView {
+        available: true,
+        fade_in_ticks: placement.fade_in_ticks,
+        fade_out_ticks: placement.fade_out_ticks,
+        hard_overlap,
+        hint,
+    }
+}
+
+/// 淡值读数：`None` 显示“无”，`Some(n)` 显示 `n tick`（⛔ 不把 0 当无）。
+#[must_use]
+fn region_fade_label(ticks: Option<u64>) -> String {
+    ticks.map_or_else(|| "无".to_owned(), |value| format!("{value} tick"))
+}
+
 /// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
 ///
 /// 只读：不写工程、不 commit。找不到身份 / 拍号非法就如实清空（见 [`clear_region_card`]）。
@@ -31065,10 +31167,16 @@ fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, plac
         clear_region_card(ui);
         return;
     };
+    let fade = region_fade_view(project, placement_ulid);
     ui.set_region_title(title.into());
     ui.set_region_detail(detail.into());
     ui.set_region_count(1);
     ui.set_has_region(true);
+    ui.set_region_fade_available(fade.available);
+    ui.set_region_fade_in_label(region_fade_label(fade.fade_in_ticks).into());
+    ui.set_region_fade_out_label(region_fade_label(fade.fade_out_ticks).into());
+    ui.set_region_hard_overlap(fade.hard_overlap);
+    ui.set_region_overlap_hint(fade.hint.into());
 }
 
 /// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
@@ -31080,6 +31188,11 @@ fn clear_region_card(ui: &MainWindow) {
     ui.set_region_title("".into());
     ui.set_region_detail("".into());
     ui.set_region_count(0);
+    ui.set_region_fade_available(false);
+    ui.set_region_fade_in_label("".into());
+    ui.set_region_fade_out_label("".into());
+    ui.set_region_hard_overlap(false);
+    ui.set_region_overlap_hint("".into());
 }
 
 /// 选中剪辑的身份 ⇒ 待提交的 `Op::RemoveClipPlacement`（剪辑删除的**唯一** op 构造点）。
@@ -32835,6 +32948,133 @@ pub fn clip_fade_ops_for_many(
         });
     }
     Ok(ops)
+}
+
+/// GUI fade 步进（tick）：1/4 拍 @ 480 PPQ。界面与宿主共用这一个常量。
+pub const CLIP_FADE_STEP_TICKS: u64 = 120;
+
+/// 选中摆放 + 一侧 + 步进 ⇒ 新的淡值（`None` = 清除）。
+///
+/// 夹紧规则与模型的前置条件同源：单侧 ≤ 时值，且 `fade_in + fade_out <= 时值`。
+/// 到上限时返回“当前值”（上层会得到空 op 批 ⇒ 不提交、不消费，也不假报成功）。
+fn clip_fade_step_ticks(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+    side: ClipFadeSide,
+    delta_ticks: i64,
+) -> Result<Option<u64>, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let (current, other) = match side {
+        ClipFadeSide::In => (
+            placement.fade_in_ticks.unwrap_or(0),
+            placement.fade_out_ticks.unwrap_or(0),
+        ),
+        ClipFadeSide::Out => (
+            placement.fade_out_ticks.unwrap_or(0),
+            placement.fade_in_ticks.unwrap_or(0),
+        ),
+    };
+    let requested = if delta_ticks < 0 {
+        current.saturating_sub(delta_ticks.unsigned_abs())
+    } else {
+        current.saturating_add(u64::try_from(delta_ticks).unwrap_or(u64::MAX))
+    };
+    let cap = placement.duration_ticks.saturating_sub(other);
+    let clamped = requested.min(cap);
+    Ok((clamped > 0).then_some(clamped))
+}
+
+/// 检查器片段卡 fade 的宿主接线（T-FIX-2002201）：步进 / 清除都只走
+/// [`clip_fade_ops_for_many`] 这一个 op 构造点，一次点击恰好一次 `commit_ops`。
+pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_clip_fade_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |side: SharedString, delta_ticks: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
+                return;
+            };
+            let side = match side.as_str() {
+                "in" => ClipFadeSide::In,
+                "out" => ClipFadeSide::Out,
+                other => {
+                    eprintln!("[yeban-app] fade 步进：未知侧 `{other}`（只认 in/out）");
+                    return;
+                }
+            };
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let ticks = match clip_fade_step_ticks(
+                &project,
+                selected.as_str(),
+                side,
+                i64::from(delta_ticks),
+            ) {
+                Ok(ticks) => ticks,
+                Err(reason) => {
+                    eprintln!("[yeban-app] fade 步进被拒绝：{reason}");
+                    report_rejected(&ui, "淡化片段");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            let ops = match clip_fade_ops_for_many(&project, &[selected], side, ticks) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] fade 步进被拒绝：{reason}");
+                    report_rejected(&ui, "淡化片段");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if !ops.is_empty() && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
+                report_rejected(&ui, "淡化片段");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+    ui.on_clip_fade_clear({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |side: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                eprintln!("[yeban-app] fade 清除：权威会话此刻没有活跃工程");
+                return;
+            };
+            let side = match side.as_str() {
+                "in" => ClipFadeSide::In,
+                "out" => ClipFadeSide::Out,
+                other => {
+                    eprintln!("[yeban-app] fade 清除：未知侧 `{other}`（只认 in/out）");
+                    return;
+                }
+            };
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let ops = match clip_fade_ops_for_many(&project, &[selected], side, None) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] fade 清除被拒绝：{reason}");
+                    report_rejected(&ui, "清除淡化");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if !ops.is_empty() && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
+                report_rejected(&ui, "清除淡化");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
 }
 
 /// 多选毫秒微移的**批构造**：逐条复用 [`clip_ms_nudge_ops_for`]，整批一次提交、一步撤销。
@@ -44475,6 +44715,233 @@ mod clip_fade_carry_tests {
         assert!(
             body.contains("fill_region_card("),
             "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
+        );
+    }
+
+    // -------------------------------------------------------------------
+    // T-FIX-2002201：GUI 显式 fade 入口 + 重叠区硬叠加提示
+    // -------------------------------------------------------------------
+
+    /// 夹具：`filled_project` 的第一条音频摆放（含它所在轨道身份）。
+    fn region_fade_audio_fixture() -> (yeban_model::YebanProjectV1, String, String) {
+        let project = yeban_model::samples::filled_project();
+        let (track_id, placement_id) = project
+            .tracks
+            .iter()
+            .find_map(|(track_id, track)| {
+                track.clips.values().find_map(|placement| {
+                    let entry = project.clip_pool.get(&placement.clip_id)?;
+                    matches!(
+                        entry.content,
+                        yeban_model::project::ClipContent::Audio { .. }
+                    )
+                    .then_some((*track_id, placement.id))
+                })
+            })
+            .expect("filled_project 必须有一条音频摆放");
+        (
+            project,
+            track_id.to_canonical_string(),
+            placement_id.to_canonical_string(),
+        )
+    }
+
+    /// 在选中音频摆放松紧不变的前提下，往同一轨叠一条从选中起点后 `offset_ticks`
+    /// 开始的音频摆放（正偏移必落在选中片段内）。
+    fn add_overlapping_audio_placement(
+        project: &mut yeban_model::YebanProjectV1,
+        track_ulid: &str,
+        selected_ulid: &str,
+        offset_ticks: u64,
+    ) {
+        let track_id: yeban_model::EntityId = track_ulid.parse().expect("轨道身份必须合法");
+        let selected_id: yeban_model::EntityId = selected_ulid.parse().expect("摆放身份必须合法");
+        let track = project.tracks.get(&track_id).expect("夹具轨道必须存在");
+        let selected = *track.clips.get(&selected_id).expect("夹具摆放必须存在");
+        let mut other = selected;
+        other.id = yeban_model::EntityId::new();
+        other.start_tick = selected.start_tick.saturating_add(offset_ticks);
+        other.fade_in_ticks = None;
+        other.fade_out_ticks = None;
+        other.muted = false;
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("夹具轨道必须存在")
+            .clips
+            .insert(other.id, other);
+    }
+
+    fn set_placement_fades(
+        project: &mut yeban_model::YebanProjectV1,
+        placement_ulid: &str,
+        fade_in: Option<u64>,
+        fade_out: Option<u64>,
+    ) {
+        let id: yeban_model::EntityId = placement_ulid.parse().expect("夹具身份必须合法");
+        for track in project.tracks.values_mut() {
+            if let Some(placement) = track.clips.get_mut(&id) {
+                placement.fade_in_ticks = fade_in;
+                placement.fade_out_ticks = fade_out;
+                return;
+            }
+        }
+        panic!("夹具身份 {placement_ulid} 不在工程里");
+    }
+
+    /// ① 修复本体：轨道上没有任何显式 fade 时，重叠必须报“当前为硬叠加”；
+    /// 任一条摆放设了 fade（哪怕不是选中这条）后，同一条轨的自动 XF 门槛成立，
+    /// 提示必须转成“自动交叉淡化已启用”。修前 `region_fade_view` 不存在（红）。
+    #[test]
+    fn region_fade_view_reports_hard_overlap_until_track_has_explicit_fade() {
+        let (mut project, track_ulid, selected_ulid) = region_fade_audio_fixture();
+        add_overlapping_audio_placement(
+            &mut project,
+            track_ulid.as_str(),
+            selected_ulid.as_str(),
+            120,
+        );
+
+        let before = super::region_fade_view(&project, selected_ulid.as_str());
+        assert!(before.available, "音频片段必须有 fade 写入口");
+        assert_eq!(before.fade_in_ticks, None);
+        assert_eq!(before.fade_out_ticks, None);
+        assert!(before.hard_overlap, "没有任何显式 fade 的重叠是硬叠加");
+        assert!(
+            before.hint.contains("当前为硬叠加"),
+            "重叠区必须明说硬叠加，实际：{}",
+            before.hint
+        );
+
+        set_placement_fades(&mut project, selected_ulid.as_str(), Some(120), None);
+        let after = super::region_fade_view(&project, selected_ulid.as_str());
+        assert!(!after.hard_overlap, "显式 fade 已出现，门槛不再挡住自动 XF");
+        assert_eq!(after.fade_in_ticks, Some(120));
+        assert!(
+            after.hint.contains("自动交叉淡化已启用"),
+            "设了 fade 之后必须如实说自动 XF 已启用，实际：{}",
+            after.hint
+        );
+    }
+
+    /// ② MIDI 上没有可渲染的 fade：如实 `available=false`，不摆假开关。
+    #[test]
+    fn region_fade_view_hides_controls_for_midi_clip() {
+        let (project, _track_ulid, selected_ulid) = region_fade_audio_fixture();
+        let midi = project
+            .tracks
+            .values()
+            .flat_map(|track| track.clips.values())
+            .find(|placement| {
+                project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .is_some_and(|entry| {
+                        matches!(
+                            entry.content,
+                            yeban_model::project::ClipContent::Midi { .. }
+                        )
+                    })
+            })
+            .expect("filled_project 必须有一条 MIDI 摆放")
+            .id
+            .to_canonical_string();
+        assert_ne!(midi, selected_ulid);
+        let view = super::region_fade_view(&project, midi.as_str());
+        assert!(
+            !view.available,
+            "MIDI 片段不参与渲染，片段卡不出现 fade 控件"
+        );
+    }
+
+    /// ③ 步进夹紧：单侧 ≤ 时值、且淡入 + 淡出 ≤ 时值；减到 0 = 清除（`None`），
+    /// 不是模型里非法的 `Some(0)`。
+    #[test]
+    fn clip_fade_step_clamps_and_clears() {
+        let (mut project, _track_ulid, selected_ulid) = region_fade_audio_fixture();
+        assert_eq!(
+            super::clip_fade_step_ticks(
+                &project,
+                selected_ulid.as_str(),
+                super::ClipFadeSide::In,
+                120
+            )
+            .expect("基线必须可读"),
+            Some(120)
+        );
+        set_placement_fades(&mut project, selected_ulid.as_str(), Some(120), Some(120));
+        set_region_card_placement(&mut project, selected_ulid.as_str(), 0, 240);
+        assert_eq!(
+            super::clip_fade_step_ticks(
+                &project,
+                selected_ulid.as_str(),
+                super::ClipFadeSide::In,
+                120
+            )
+            .expect("夹具必须可读"),
+            Some(120),
+            "时值已用完：淡入 + 淡出 = 240 时上限就是 120"
+        );
+        assert_eq!(
+            super::clip_fade_step_ticks(
+                &project,
+                selected_ulid.as_str(),
+                super::ClipFadeSide::In,
+                -120
+            )
+            .expect("夹具必须可读"),
+            None,
+            "减到 0 必须返回 None（清除），⛔ 不是 Some(0)"
+        );
+    }
+
+    /// ④ 交付形态不是“模型里有 API”：GUI 必须真有控件、真接线。
+    /// 修前这段在 base 上红（`clip-fade-step` / `wire_clip_fade` 均为 0 命中）。
+    #[test]
+    fn gui_region_card_exposes_and_wires_explicit_fade() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let left = std::fs::read_to_string(root.join("ui/left_panel.slint"))
+            .expect("left_panel.slint 必须可读");
+        assert!(
+            left.contains("callback region-fade-step(string, int)"),
+            "片段卡必须有 fade 步进回调"
+        );
+        assert!(
+            left.contains("root.region-fade-step(\"in\", 120)"),
+            "片段卡必须把淡入 + 按钮接到写入口"
+        );
+        assert!(
+            left.contains("region-overlap-hint"),
+            "片段卡必须把宿主投影的重叠提示显示出来"
+        );
+        let app = std::fs::read_to_string(root.join("ui/app.slint")).expect("app.slint 必须可读");
+        assert!(
+            app.contains("callback clip-fade-step(string, int)"),
+            "MainWindow 必须转发 fade 步进回调"
+        );
+        let host = std::fs::read_to_string(root.join("src/host.rs")).expect("host.rs 必须可读");
+        assert!(
+            host.contains("pub fn wire_clip_fade"),
+            "宿主必须提供 fade 接线函数"
+        );
+        assert!(
+            host.contains("ui.on_clip_fade_step"),
+            "宿主必须注册 fade 步进回调"
+        );
+        assert!(
+            host.contains("当前为硬叠加"),
+            "重叠提示必须出现“当前为硬叠加”原话"
+        );
+        let main = std::fs::read_to_string(root.join("src/main.rs")).expect("main.rs 必须可读");
+        assert!(
+            main.contains("host::wire_clip_fade(ui, undo)"),
+            "产品进程必须接上 fade 写入口"
+        );
+        let live = std::fs::read_to_string(root.join("src/live_surface.rs"))
+            .expect("live_surface 必须可读");
+        assert!(
+            live.contains("host::wire_clip_fade(&window, undo)"),
+            "无头装配必须与产品进程同链"
         );
     }
 }

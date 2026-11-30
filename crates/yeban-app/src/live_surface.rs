@@ -2577,6 +2577,10 @@ pub fn build_live_ui_with(
         // `host::wire_clip_drag`）调的是**同一个**函数 ⇒ 无头端口注入的拖动
         // 与用户手势走同一条链（拖动期只写草稿，松手 `commit_ops` 一次）。
         host::wire_clip_drag(&window, undo);
+        // ⭐ T-FIX-2002201：检查器片段卡的显式 fade 写入口 —— 与产品进程
+        // （`main.rs` 的 `wire_callbacks`）调的是**同一个** `host::wire_clip_fade`；
+        // 两条装配共用同一回调与同一 `Op` 提交链。
+        host::wire_clip_fade(&window, undo);
         // ⭐ 缺陷 `D-UI-11`（2026-11-01，用这条控制面创作第二首时撞上）：**轨道头的
         // 三条手势在本装配里没接线**。
         //

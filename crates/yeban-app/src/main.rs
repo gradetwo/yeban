@@ -1647,6 +1647,11 @@ fn wire_callbacks(
     // ⭐ `[UI-NOTE-001]` 剪辑选中态 ⇒ 卷帘作用域：与无头装配（`live_surface.rs`）调的是
     // **同一个** `host::wire_clip_scope`（选中是视图态，写属性 + 重注入，⛔ 不 `commit_ops`）。
     host::wire_clip_scope(ui, Rc::clone(&view), undo.clone());
+    // ⭐ T-FIX-2002201：检查器片段卡的显式 fade 写入口（⛔ 修前 GUI 没有这条线，
+    // `plan_fade_windows` 的“至少一条显式 fade”门槛永远不成立）。与无头装配同函数。
+    if let Some(undo) = undo.as_ref() {
+        host::wire_clip_fade(ui, undo);
+    }
     // ⭐ 点编曲标尺 ⇒ 走带定位：引擎 `Rc` 与 `wire_transport` **同一个**（点标尺与按
     // `Space` 回起点作用在同一条走带上），投影 `Rc` 与 `wire_clip_scope` / `wire_scene_launch`
     // **同一个**（网格右缘要从活投影读，换工程之后跟着换）。⛔ 不提交 `Op`。

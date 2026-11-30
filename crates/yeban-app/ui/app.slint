@@ -202,12 +202,21 @@ export component MainWindow inherits Window {
     property <int> safe-selected-idx: root.tracks.length > 0 ? Math.max(0, Math.min(root.tracks.length - 1, root.selected-track-index - 1)) : 0;
     in-out property <string> left-panel-tab: "inspector";
 
-    // 检查器「片段级（Region）」读数：由 host 在选中片段时投影（只读，不参与编辑）。
+    // 检查器「片段级（Region）」读数：由 host 在选中片段时投影。
     // 空串 + has-region=false = 如实"没有选中片段"，⛔ 不留上一条的陈旧名字。
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
     in-out property <string> region-detail: "";
     in-out property <int> region-count: 1;
+    // ⭐ T-FIX-2002201：显式 fade 入口 + 重叠区“硬叠加”提示。
+    // 修前片段卡只读，GUI 没有任何 fade 写入口 ⇒ `plan_fade_windows` 的
+    // “轨道上至少一条显式 fade”门槛永远不成立，交叉淡化只在 TUI/MCP 能触发。
+    // `region-fade-available=false`（MIDI / 无选中）时整块控件不出现，不留假开关。
+    in-out property <bool> region-fade-available: false;
+    in-out property <string> region-fade-in-label: "";
+    in-out property <string> region-fade-out-label: "";
+    in-out property <bool> region-hard-overlap: false;
+    in-out property <string> region-overlap-hint: "";
 
     // Dynamic Sizing with Min/Max Bounds (拖拽调整区域尺寸)
     in-out property <length> left-panel-width: 256px;   // [min: 200px, max: 380px]
@@ -1171,6 +1180,11 @@ export component MainWindow inherits Window {
     /// 与行区内容帧的 y，逻辑像素，未归一化）+ 是否加选（Shift）。
     /// 命中判定与选区写入全在宿主（`host::wire_clip_scope`）。
     callback clip-marquee-select(length, length, length, length, bool, bool);
+    /// ⭐ T-FIX-2002201：检查器片段卡的显式 fade 写入面。
+    /// `side` = `"in"` / `"out"`，`delta-ticks` 为本次步进（正负均可）；
+    /// 清除走独立回调，避免把 0 当“未设置”混进模型（模型里 0 不是合法淡值）。
+    callback clip-fade-step(string, int);
+    callback clip-fade-clear(string);
     callback close-audio-settings();
     callback close-drum-gen();
     callback close-export-wav();
@@ -2050,6 +2064,13 @@ export component MainWindow inherits Window {
                     region-title: root.region-title;
                     region-detail: root.region-detail;
                     region-count: root.region-count;
+                    region-fade-available: root.region-fade-available;
+                    region-fade-in-label: root.region-fade-in-label;
+                    region-fade-out-label: root.region-fade-out-label;
+                    region-hard-overlap: root.region-hard-overlap;
+                    region-overlap-hint: root.region-overlap-hint;
+                    region-fade-step(side, delta) => { root.clip-fade-step(side, delta); }
+                    region-fade-clear(side) => { root.clip-fade-clear(side); }
                     eq-curve-svg: root.eq-curve-svg;
                     comp-curve-svg: root.comp-curve-svg;
                     switch-tab(t) => { root.left-panel-tab = t; }

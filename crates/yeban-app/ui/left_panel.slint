@@ -65,6 +65,106 @@ component SectionHeader inherits Rectangle {
     }
 }
 
+// T-FIX-2002201：片段卡的 fade 一行（label · − · 读数 · + · 清除）。
+// 纯控件，不持事实：读数来自宿主投影，点击只上报意图（宿主统一走 `Op` 提交）。
+component RegionFadeRow inherits HorizontalLayout {
+    in property <string> label: "";
+    in property <string> value: "";
+    callback decrement();
+    callback increment();
+    callback clear();
+    height: 18px;
+    spacing: 4px;
+
+    Text {
+        text: root.label;
+        width: 26px;
+        font-family: Tokens.font-ui;
+        font-size: 9px;
+        color: Tokens.skin-text-dim;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        width: 18px;
+        height: 16px;
+        border-radius: 3px;
+        background: dec_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        Text {
+            text: "-";
+            font-family: Tokens.font-mono;
+            font-size: 10px;
+            color: Tokens.skin-text-body;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        dec_touch := TouchArea {
+            accessible-role: button;
+            accessible-label: root.label + " 减少";
+            accessible-action-default => { root.decrement(); }
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.decrement(); }
+        }
+    }
+    Text {
+        text: root.value;
+        horizontal-stretch: 1;
+        font-family: Tokens.font-mono;
+        font-size: 9px;
+        color: root.value == @tr("无") ? Tokens.skin-text-dim : Tokens.skin-text-strong;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Rectangle {
+        width: 18px;
+        height: 16px;
+        border-radius: 3px;
+        background: inc_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        Text {
+            text: "+";
+            font-family: Tokens.font-mono;
+            font-size: 10px;
+            color: Tokens.skin-text-body;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        inc_touch := TouchArea {
+            accessible-role: button;
+            accessible-label: root.label + " 增加";
+            accessible-action-default => { root.increment(); }
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.increment(); }
+        }
+    }
+    Rectangle {
+        width: 30px;
+        height: 16px;
+        border-radius: 3px;
+        background: clear_touch.has-hover ? Theme.accent.with-alpha(0.28) : transparent;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        Text {
+            text: @tr("清除");
+            font-family: Tokens.font-ui;
+            font-size: 8.5px;
+            color: Tokens.skin-text-dim;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        clear_touch := TouchArea {
+            accessible-role: button;
+            accessible-label: root.label + " 清除";
+            accessible-action-default => { root.clear(); }
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.clear(); }
+        }
+    }
+}
+
 export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <string> active-tab: "inspector"; // "inspector" | "browser"
     in-out property <int> selected-track-id: 3;
@@ -96,14 +196,20 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <[string]> bus-inserts: ["Tape Saturator", "Vintage Verb", @tr("+ 添加总线效果")];
     in-out property <bool> show-bus-strip: false; // 默认折叠总线通道条，收缩至专注单轨检查器
 
-    // ---- 片段级（Region）只读摘要 -------------------------------------------------
+    // ---- 片段级（Region）摘要 + 显式 fade ---------------------------------------
     // Logic 13 的检查器把参数按作用域分成三组，第一组就是"选中片段"。
-    // 这里只做**只读投影**：有选中片段时显示名字与位置，没有时说清楚是没有 ——
-    // 不摆一排不可用的旋钮（那正是信息过载的来源）。
+    // 名字 / 位置是**只读投影**；T-FIX-2002201 起这里多了唯一的 GUI fade 写入口 ——
+    // 修前 `plan_fade_windows` 的“轨道上至少一条显式 fade”门槛在 GUI 永远不成立，
+    // 重叠片段只能硬叠加。淡值以 tick 计，步进 / 清除都提交 `Op::SetClipPlacementFade`。
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
     in-out property <string> region-detail: "";
     in-out property <int> region-count: 1;
+    in property <bool> region-fade-available: false;
+    in property <string> region-fade-in-label: "";
+    in property <string> region-fade-out-label: "";
+    in property <bool> region-hard-overlap: false;
+    in property <string> region-overlap-hint: "";
 
     // 三组折叠状态（默认全开；折叠只影响本组，互不牵连）
     in-out property <bool> show-group-region: true;
@@ -148,6 +254,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <bool> show-instrument-menu: false;
 
     callback switch-tab(string);
+    // T-FIX-2002201：片段卡 fade 步进 / 清除（side = "in" | "out"）。
+    callback region-fade-step(string, int);
+    callback region-fade-clear(string);
     callback normalize-heights();
     callback fader-changed(float);
     callback bus-fader-changed(float);
@@ -321,6 +430,52 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         min-width: 0;
                         horizontal-stretch: 1;
                         overflow: elide;
+                    }
+                }
+            }
+            // ⭐ T-FIX-2002201：唯一 GUI 显式 fade 写入口（音频片段才有）。
+            // 修前这里什么都没有 ⇒ 自动交叉淡化的启动门槛（轨道上至少一条显式 fade）
+            // 在 GUI 永远不成立；重叠片段只能按硬叠加播。步进 120 tick（1/4 拍 @ 480 PPQ）。
+            if root.show-group-region && root.has-region && root.region-fade-available : Rectangle {
+                height: root.region-overlap-hint == "" ? 74px : 106px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: root.region-hard-overlap ? Tokens.warn-amber.with-alpha(0.75) : Theme.border-subtle;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 3px;
+                    Text {
+                        text: @tr("淡入淡出 · 步进 120 tick");
+                        font-family: Tokens.font-ui;
+                        font-size: 8.5px;
+                        color: Tokens.skin-text-dim;
+                        overflow: elide;
+                    }
+                    RegionFadeRow {
+                        label: @tr("淡入");
+                        value: root.region-fade-in-label;
+                        decrement => { root.region-fade-step("in", -120); }
+                        increment => { root.region-fade-step("in", 120); }
+                        clear => { root.region-fade-clear("in"); }
+                    }
+                    RegionFadeRow {
+                        label: @tr("淡出");
+                        value: root.region-fade-out-label;
+                        decrement => { root.region-fade-step("out", -120); }
+                        increment => { root.region-fade-step("out", 120); }
+                        clear => { root.region-fade-clear("out"); }
+                    }
+                    if root.region-overlap-hint != "" : Text {
+                        text: root.region-overlap-hint;
+                        font-family: Tokens.font-ui;
+                        font-size: 8.5px;
+                        color: root.region-hard-overlap ? Tokens.warn-amber : Tokens.skin-text-dim;
+                        wrap: word-wrap;
                     }
                 }
             }
