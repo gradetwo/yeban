@@ -429,11 +429,12 @@ pub enum Warning {
     /// ARIA 求值期饱和等价；旧口径是 `pan` 原样透传、求值期才钳位，
     /// `position` / `width` 则未建模而被忽略）。
     ///
-    /// ⚠ 分工：**只有声像族这三个静态 opcode** 走本变体；其它静态参数值
-    /// 越界维持现行明确 `Err`（如 `amp_veltrack=101` 仍
-    /// [`SfzError::FloatOutOfRange`]，⛔ 不经本变体放宽）；三个参数的
-    /// 调制深度走 [`Warning::ClampedModulationDepth`]；非数值 / 非有限的
-    /// 畸形取值维持现行 `InvalidFloat` / `NonFiniteFloat`（`pan` 本体）。
+    /// ⚠ 分工：**声像族三个静态 opcode（`pan` / `position` / `width`）与
+    /// `amplitude`** 走本变体；其它静态参数值越界维持现行明确 `Err`
+    /// （如 `amp_veltrack=101` 仍
+    /// [`SfzError::FloatOutOfRange`]，⛔ 不经本变体放宽）；声像族三个参数
+    /// 的调制深度走 [`Warning::ClampedModulationDepth`]；非数值 / 非有限的
+    /// 畸形取值维持现行 `InvalidFloat` / `NonFiniteFloat`。
     ///
     /// ⚠ **追加修订段（声像族建模补全片）—— 被修订的是本段旧文里
     /// 「`position` / `width` 尚无存储与求值语义」那一支**（⛔ 旧口径
@@ -449,7 +450,7 @@ pub enum Warning {
     ClampedStaticValue {
         /// 1-based 行号（归约该 region 的段头行，与调制钳位告警同口径）。
         line: usize,
-        /// opcode 名（原文：`pan` / `position` / `width`）。
+        /// opcode 名（原文：`pan` / `position` / `width` / `amplitude`）。
         opcode: String,
         /// 原静态值（文本形式）。
         value: String,

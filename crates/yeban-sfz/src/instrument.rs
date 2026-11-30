@@ -490,6 +490,15 @@ pub const EG_DEPTH_MAX_CENTS: i32 = 12000;
 /// 才落到本常量。
 pub const AMPEG_RELEASE_DEFAULT_SECONDS: f32 = 0.0;
 
+/// **`amplitude` 的规范值域下界**（%）。
+///
+/// 出处逐字 <https://sfzformat.com/opcodes/amplitude/> 的表行
+/// （`amplitude`｜ARIA｜float｜Default = 100｜**Range = 0 to 100**｜Unit = %）。
+pub const AMPLITUDE_MIN_PERCENT: f32 = 0.0;
+
+/// **`amplitude` 的规范值域上界**（%）。
+pub const AMPLITUDE_MAX_PERCENT: f32 = 100.0;
+
 /// ⭐ **`amplitude` 的规范缺省**（任务单 `#115`）：**100**（单位 %）。
 ///
 /// 出处逐字 <https://sfzformat.com/opcodes/amplitude/> 的表行
@@ -497,8 +506,9 @@ pub const AMPEG_RELEASE_DEFAULT_SECONDS: f32 = 0.0;
 ///
 /// 取 `100` 的效果：`amplitude_gain = amplitude / 100 == 1.0` ⇒ 最外层乘子恰 `1.0`
 /// ⇒ **没有 `amplitude` 的文件逐位不变**（IEEE：任何有限值 × `1.0` 恒等）。
-/// ⚠ **显式写出**时（含 `amplitude=0`）一律按 [`Region::amplitude`] 原样读入、⛔ 不钳位
-/// （规范自己记了 "some players … do not clamp"）。
+/// ⚠ **显式写出**时（含 `amplitude=0`）在装载期按规范域 `0..=100` 执法：
+/// 域内原样；越界有限值钳到端点并记 [`Warning::ClampedStaticValue`]
+/// （ISS-MX3395J4-C1D8B0）。非有限 / 不可解析仍走 `as_f32` 的明确 `Err`。
 pub const AMPLITUDE_DEFAULT_PERCENT: f32 = 100.0;
 
 /// `amp_random` 的取值下界（dB）。
@@ -1407,9 +1417,11 @@ pub struct Region<'a> {
     /// adjustment by ampeg... opcodes, along with adjustments to that by amplitude
     /// opcodes**」⇒ 本 crate 把它们**相乘**（`amplitude/100` 作为最外层线性乘子）。
     ///
-    /// ⚠ **不钳位**：同页正文自己记了 "some players such as Aria/Sforazando do not clamp
-    /// the range. Negative values invert the signal."，且 §2 的公式只给 `delta` 的域
-    /// ⇒ 本 crate 沿用`不发明夹取`的裁决（缺省 `100.0` ⇒ 乘子恰 `1.0` ⇒ 接线前逐位相同）。
+    /// ⚠ **装载期钳位**（ISS-MX3395J4-C1D8B0）：显式写出的有限值按规范域
+    /// `0..=100` 执法 —— 域内原样；`<0` 钳到 `0`（不再作为反相因子）、
+    /// `>100` 钳到 `100`（不再作为放大因子），并记
+    /// [`Warning::ClampedStaticValue`]。缺省 `100.0` ⇒ 乘子恰 `1.0` ⇒
+    /// 没有该 opcode 的文件逐位不变。非有限 / 不可解析仍是明确 `Err`。
     pub amplitude: f32,
     /// 声相（%，规范范围 -100..=100）。
     ///
@@ -3118,9 +3130,30 @@ fn clamp_effect_send(key: &str, value: f32, line: usize, warnings: &mut Vec<Warn
     clamped
 }
 
+/// `amplitude` 的装载期值域执法（ISS-MX3395J4-C1D8B0）：规范域
+/// `0..=100`；域内原样、越界有限值钳到端点并记
+/// [`Warning::ClampedStaticValue`]（与声像族 / 效果发送同一告警通道）。
+///
+/// ⚠ 本函数只执法**静态本体**；`amplitude_*ccN` 的调制深度仍走
+/// [`Warning::ClampedModulationDepth`]。负值不再作为反相因子落盘，
+/// `>100` 也不再作为放大因子落盘。
+fn clamp_static_amplitude(value: f32, line: usize, warnings: &mut Vec<Warning>) -> f32 {
+    if (AMPLITUDE_MIN_PERCENT..=AMPLITUDE_MAX_PERCENT).contains(&value) {
+        return value;
+    }
+    let clamped = value.clamp(AMPLITUDE_MIN_PERCENT, AMPLITUDE_MAX_PERCENT);
+    warnings.push(Warning::ClampedStaticValue {
+        line,
+        opcode: "amplitude".to_string(),
+        value: format!("{value}"),
+        clamped: format!("{clamped}"),
+    });
+    clamped
+}
+
 /// 归约一个 region。返回值第二元是归约期的非致命降级记录（调制深度
-/// 钳位 [`Warning::ClampedModulationDepth`] 与声像族静态值钳位
-/// [`Warning::ClampedStaticValue`]）：随结果带出，由调用方
+/// 钳位 [`Warning::ClampedModulationDepth`] 与声像族 / `amplitude`
+/// 静态值钳位 [`Warning::ClampedStaticValue`]）：随结果带出，由调用方
 /// （解析器）逐条过自己的告警通道（含上限与截断标记）。
 // ⚠ `clippy::too_many_arguments`：四个作用域表 + 消费登记 + 路径 + 移位
 // + 行号是互不相关的输入维度（消费登记是未知 opcode 告警的依据，由
@@ -3611,9 +3644,10 @@ pub(crate) fn build_region<'a>(
         None => 0.0,
     };
     // ⭐ 振幅（`amplitude`，线性 %；任务单 `#115`）—— 与 `volume`（dB）**分开**读。
-    // 缺省 ＝ 规范表行的 `100`（⛔ 不钳位：规范自己记了有些播放器不夹）。
+    // 缺省 ＝ 规范表行的 `100`；显式值按规范域 `0..=100` 在装载期钳位并告警
+    // （ISS-MX3395J4-C1D8B0；负值不再反相、>100 不再放大）。
     let amplitude = match scopes.get("amplitude") {
-        Some(value) => value.as_f32()?,
+        Some(value) => clamp_static_amplitude(value.as_f32()?, line, &mut warnings),
         None => AMPLITUDE_DEFAULT_PERCENT,
     };
     // ⭐ 声相（`pan`，%；规范范围 −100..=100，缺省 0）。

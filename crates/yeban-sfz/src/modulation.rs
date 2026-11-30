@@ -198,9 +198,11 @@
 //! * `amplitude` 缺省 ⇒ **100**（表行 Default 列逐字）⇒ `amplitude_gain == 1.0`
 //!   ⇒ 乘它**逐位不变**（IEEE：任何有限值 × `1.0` 恒等）⇒ **接线前后逐位相同**；
 //! * `probe == None` ⇒ 一项 CC 都不加（与 §3 的探针约定一致）；
-//! * ⛔ **不钳位**：规范自己记了"some players … do not clamp"，且 §2 的公式**只给
-//!   `delta` 的域**⇒ 本 crate 沿用裁决 3（⛔ 不发明夹取）。负值 ⇒ 反相
-//!   （规范逐字 "Negative values invert the signal"）。
+//! * ⚠ **静态 base 的域在装载期执法**（ISS-MX3395J4-C1D8B0）：显式
+//!   `amplitude` 的有限值按规范表行 `0 to 100` 钳到 `0..=100`，越界记
+//!   [`crate::Warning::ClampedStaticValue`]；负值不再作为反相因子落盘。
+//!   本节求和**结果**仍不另设钳位（规范只给了 `delta` 的域；调制和值
+//!   可越过 100，这是既有公式语义，不是静态 base 的越界）。
 //! * ⚠ **算子次序**：`amplitude_gain` 是**最外层**乘子（`total_gain × amplitude_gain`），
 //!   三条路（离线 ／ 摊平表 ／ 实时）**都**用这一个次序与**同一份**求值本体
 //!   （[`cc_value_with_baked`]）⇒ 逐位一致（判据 `S103`）。

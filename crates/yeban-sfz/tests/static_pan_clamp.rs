@@ -12,10 +12,11 @@
 //! 变化，本判据钉的是装载报告与存储值的口径，不是听感。
 //!
 //! ⚠ 边界：声像族**之外**的静态值维持严格报错（如 `amp_veltrack=101`
-//! 仍 `Err`）；三个参数的调制深度走 `ClampedModulationDepth`，不在
-//! 本判据；`position` / `width` 在本装载器尚无存储与求值语义，本判据
-//! 对它们钉的是**装载期值域执法**（越界数值告警、畸形写法维持忽略、
-//! ⛔ 不新增拒载）。
+//! 仍 `Err`）；`amplitude` 的静态域由 `tests/static_amplitude_clamp.rs`
+//! 单独钉（同为本变体的另一条静态钳位线）；三个参数的调制深度走
+//! `ClampedModulationDepth`，不在本判据；`position` / `width` 在本装载器
+//! 尚无存储与求值语义，本判据对它们钉的是**装载期值域执法**（越界数值
+//! 告警、畸形写法维持忽略、⛔ 不新增拒载）。
 //!
 //! ⭐ **追加修订段（声像族建模补全片，Wang 2026-11-18）—— 被修订的是
 //! 上一段里「`position` / `width` 尚无存储与求值语义、畸形写法维持
@@ -229,7 +230,8 @@ fn the_same_declaration_warns_once_across_regions() {
 
 #[test]
 fn strictness_outside_the_pan_family_is_unchanged() {
-    // 声像族之外的静态值越界维持明确 `Err` —— 即使同一份文件里有一条
+    // 声像族之外的严格口径未被误伤（`amplitude` 是独立的静态钳位线，
+    // 见 `tests/static_amplitude_clamp.rs`）—— 即使同一份文件里有一条
     // 已被钳位的声像值。
     let outcome = parse_text(
         "<region> sample=a.wav pan=200 amp_veltrack=101",
