@@ -131,6 +131,10 @@ Vi 层。
 | 片段右缘裁剪 / 延长 | `Shift+←/→`（吸附网格） | 同键；或 `:clipedit trim right <ticks>` / `:clipedit extend <ticks>` | 已接（T-FIX-1540；共享 `clip_duration_ops_for_many`，一步撤销，1 tick 下限响亮拒绝） |
 | 片段循环区间 | （GUI 无写模型手柄；走带「按选区设循环」只写视图态） | `:clipedit loop <start> <end>` / `on` / `off` | TUI 命令（T-FIX-1540；`SetClipPlacementLoop`，越界/无区间拒绝，一步撤销） |
 | 片段淡入 / 淡出 | （GUI 无写模型手柄） | `:clipedit fade in\|out <ticks\|off>` | TUI 命令（T-FIX-1540；`SetClipPlacementFade`，仅音频，in+out 和越界拒绝） |
+| 量化 | 人性化对话框「量化」臂（GUI 无键） | `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`（音符视图限已选音符，网格视图整段） | TUI 命令（T-FIX-2002051；`host::quantize_clip_ops_for_with_swing`，一步撤销；空展开分三态：无音符 / 强度 0 / 已在网格上） |
+| 人性化 | 人性化对话框（GUI 无键） | `:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]`（作用域同量化） | TUI 命令（T-FIX-2002051；`host::humanize_clip_ops_for`，一步撤销；两档抖动均为 0 时不提交） |
+| 相位对齐 | 相位对齐对话框（GUI 无键） | `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`（轨可用序号或轨名；缺省只测量） | TUI 命令（T-FIX-2002051；`phase_align_auto::measure_phase_alignment`，apply 才提交补偿） |
+| OTCP 校正 | OTCP 对话框（GUI 无键） | `:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440]`；`:otcp status <任务>` / `:otcp apply <任务>` | TUI 命令（T-FIX-2002051；`otcp::submit_correction` / `job_data` / `delivery_for_job`，异步任务；本机无 OpenTune 二进制时提交响亮报错） |
 | 播放头定位 | （GUI 点标尺） | `:seek <小节号（1 起）>` | TUI 命令 |
 | 工程速度 | （GUI 走带区 BPM 框） | `:tempo <BPM>` | TUI 命令（经撤销端口） |
 | 强制保存 | `ui/force_save`（GUI 保存按钮） | `:w!`（无路径响亮报错；有路径原子落盘） | 已接（T-FIX-81；与 `save_to` 同一落点） |

@@ -46,6 +46,10 @@
 //! | 轨道高度 | `Cmd/Ctrl+↓/↑`；轨头拖拽 | `Ctrl+↓/↑`（同，40..300）＋ `Alt+Shift+↑/↓` 每轨 ±16 px、`{`/`}` 全局 ±10%＋ `:height` / `:height%` | 已接（T-FIX-76/1491，`TrackHeightLayout`） |
 //! | 主视图 Session / Arrangement | `F5` / `F6` | 同键＋ `:view session\|arrangement` | 已接（T-FIX-76，同一个 `View` 枚举） |
 //! | 自动化泳道 | `Ctrl+Shift+A`（开关）+ 鼠标画点 | `Ctrl+Shift+A` 开关音量泳道、`P` 声相、`:auto`；视图内 `a`/`-`/`+`/`Delete` | 已接（T-FIX-76，唯一求值入口 + `Op::SetAutomationPoint`） |
+//! | 量化 | 人性化对话框「量化」臂（GUI 无键） | `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`（音符视图限已选音符，网格视图整段） | 已接（T-FIX-2002051，`host::quantize_clip_ops_for_with_swing`，一步撤销） |
+//! | 人性化 | 人性化对话框（GUI 无键） | `:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]`（作用域同量化） | 已接（T-FIX-2002051，`host::humanize_clip_ops_for`，一步撤销） |
+//! | 相位对齐 | 相位对齐对话框（GUI 无键） | `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`（轨可用序号或轨名；缺省只测量） | 已接（T-FIX-2002051，`phase_align_auto::measure_phase_alignment`，apply 才提交） |
+//! | OTCP 校正 | OTCP 对话框（GUI 无键） | `:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440]`；`:otcp status <任务>` / `:otcp apply <任务>` | 已接（T-FIX-2002051，`otcp::submit_correction` / `job_data` / `delivery_for_job`，异步任务） |
 //!
 //! # 冲突清单（按「共享动作从 GUI、导航从 Vi」解）
 //!

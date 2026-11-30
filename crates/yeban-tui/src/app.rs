@@ -1163,6 +1163,12 @@ impl App {
         // ⭐ 音频片段必须拿得到**字节**：TUI 独占终端时静默引擎诊断，由日志行统一播报。
         let asset_bytes: BTreeMap<AssetHash, Vec<u8>> = archive.assets.iter().cloned().collect();
         let port = Rc::new(UndoPort::new(session));
+        // T-FIX-2002051：打开工程 = 新会话 ⇒ 会话资产池跟着归档走（与 GUI 打开落点
+        // `main.rs` / `ui_mcp_serve.rs` 的 `replace_assets` 同一条；此前 TUI 只把
+        // 资产给了引擎的 `set_audio_asset_source`，端口池一直是空的 ⇒ 读端口池的
+        // `:phase-align` 与 `:otcp submit` 拿不到源音频字节，`:save-as-template`
+        // 也会丢资产）。
+        port.replace_assets(archive.assets.clone());
         let project = port.project();
         let mut host = EngineHost::new();
         host.set_quiet_diagnostics(true);
@@ -1755,6 +1761,531 @@ impl App {
                 "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off>"
                     .to_owned(),
             ),
+        }
+    }
+
+    // T-FIX-2002051：高级编辑动作 `:quantize` / `:humanize` / `:phase-align` / `:otcp`。
+    //
+    // 缺口（活尖端 a7302712 实测）：TUI 只有 `:clipedit` 一族与 `:drum` / `:stems`，
+    // 量化/人性化/OTCP/相位对齐四项在 TUI 动作表、命令表与 `dispatch_gui_action`
+    // 里全部缺席；GUI 侧四项都有对话框（`host::wire_humanize_dialog`、
+    // `otcp_gui::wire_otcp_dialog`、`phase_align_gui::wire_phase_align_dialog`），
+    // MCP 侧四项都有工具（`quantizeClip` / `humanizeClip` /
+    // `plan_correct_pitch(+job)` / `plan_auto_align_tracks`）。本节不另造展开逻辑，
+    // 只把四项接到 TUI 的 `:命令` 形态：量化/人性化走 `host::*_ops_for`（与 GUI
+    // 对话框同一批 op），相位对齐走 `phase_align_auto::measure_phase_alignment`（与
+    // MCP / GUI 同一测量），OTCP 走 `otcp::submit_correction` / `job_data` /
+    // `delivery_for_job`（与 MCP / GUI 同一任务目录与收据）。
+
+    /// 领域层 `Fault` 的人话文本（与 GUI `phase_align_gui::fault_text` 同一口径）。
+    fn domain_fault_text(fault: &yeban_mcp::domain::error::Fault) -> String {
+        match fault {
+            yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
+            yeban_mcp::domain::error::Fault::Impl { error } => format!("{error:?}"),
+        }
+    }
+
+    /// 高级编辑（量化/人性化）的作用域：音符视图里用该视图的片段 + 已选音符；
+    /// 片段网格里用光标处片段（整段）。
+    ///
+    /// 返回（摆放身份 ULID 串，池条目身份，选区）：ULID 串是**摆放**身份 ——
+    /// `host::quantize/humanize_*_ops_for` 经 `clip_placement_for` 按摆放寻址，
+    /// 传池条目身份会解析不到（GUI 的 `selected_clip_ulid` 同样是摆放身份）。
+    fn advanced_edit_scope(&self) -> Option<(String, EntityId, Option<BTreeSet<EntityId>>)> {
+        if let Some(ListView::Notes {
+            placement_id,
+            clip_id,
+            ..
+        }) = self.list_view
+        {
+            let selected = if self.note_selection.is_empty() {
+                None
+            } else {
+                Some(self.note_selection.clone())
+            };
+            return Some((placement_id.to_canonical_string(), clip_id, selected));
+        }
+        let (_, placement_id, placement) = self.clip_at_cursor()?;
+        Some((placement_id.to_canonical_string(), placement.clip_id, None))
+    }
+
+    /// 作用域内的音符数（空展开时区分“无音符”与“已在位”）；非 MIDI 片段返回 `None`。
+    fn scope_midi_note_count(
+        &self,
+        clip_id: EntityId,
+        selected: &Option<BTreeSet<EntityId>>,
+    ) -> Option<usize> {
+        let notes = self
+            .project
+            .clip_pool
+            .get(&clip_id)
+            .and_then(|entry| entry.content.notes())?;
+        Some(match selected {
+            Some(ids) if !ids.is_empty() => notes.keys().filter(|id| ids.contains(id)).count(),
+            _ => notes.len(),
+        })
+    }
+
+    /// `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`。
+    ///
+    /// 默认网格 240 tick = 960 PPQ 下的十六分音符（GUI 卷帘缺省网格同一值，
+    /// `host::roll_grid_ticks_for(4, Straight)`）；展开走
+    /// `host::quantize_clip_ops_for_with_swing`（与 GUI 人性化对话框的量化臂 /
+    /// MCP `quantizeClip` 同一批 `SetNoteTiming` + `SetNoteExpression`）。
+    /// 空展开按 T-FIX-1128 分三态：无音符 ⇒ 失败；强度 0 ⇒ 未改动；全在网格上 ⇒
+    /// 成功无变化（不提交空批次）。
+    fn command_quantize(&mut self, rest: &str) {
+        const USAGE: &str =
+            "用法：:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]";
+        let mut args = rest.split_whitespace();
+        let grid = match args.next() {
+            None => 240,
+            Some(text) => match text.parse::<u64>() {
+                Ok(grid) if grid > 0 => grid,
+                _ => {
+                    self.log_line(format!("网格须为 > 0 的整数 tick：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        let strength = match args.next() {
+            None => 100,
+            Some(text) => match text.parse::<u64>() {
+                Ok(strength) if strength <= 100 => strength,
+                _ => {
+                    self.log_line(format!("强度须为 0..=100 的整数：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        let swing = match args.next() {
+            None => 0,
+            Some(text) => match text.parse::<u64>() {
+                Ok(swing) if swing <= 100 => swing,
+                _ => {
+                    self.log_line(format!("摇摆须为 0..=100 的整数：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        if args.next().is_some() {
+            self.log_line(USAGE.to_owned());
+            return;
+        }
+        let Some((placement_ulid, clip_id, selected)) = self.advanced_edit_scope() else {
+            self.log_line("光标处无片段：先把光标移到片段上".to_owned());
+            return;
+        };
+        let Some(note_count) = self.scope_midi_note_count(clip_id, &selected) else {
+            self.log_line("选中的片段不是 MIDI 片段，量化只对 MIDI 片段生效".to_owned());
+            return;
+        };
+        if note_count == 0 {
+            self.log_line("选中的剪辑里没有音符".to_owned());
+            return;
+        }
+        let ops = match yeban_app::host::quantize_clip_ops_for_with_swing(
+            &self.project,
+            &placement_ulid,
+            grid,
+            u16::try_from(strength * 10).unwrap_or(u16::MAX),
+            u16::try_from(swing * 10).unwrap_or(u16::MAX),
+            selected.as_ref(),
+        ) {
+            Ok(ops) => ops,
+            Err(reason) => {
+                self.log_line(format!("量化失败：{reason}"));
+                return;
+            }
+        };
+        if ops.is_empty() {
+            if strength == 0 {
+                self.log_line("强度为 0，未改动".to_owned());
+            } else {
+                self.log_line("已在网格上，无需量化".to_owned());
+            }
+            return;
+        }
+        let changed = ops
+            .iter()
+            .filter(|op| matches!(op, Op::SetNoteTiming { .. }))
+            .count();
+        if self.commit_edit_result("tui: quantize", ops, "量化") {
+            self.log_line(format!(
+                "量化完成：{changed} 个音符已对齐到网格（网格 {grid} tick，强度 {strength}%，摇摆 {swing}%）"
+            ));
+        }
+    }
+
+    /// `:humanize [种子，默认工程 rng_seed] [时间抖动 tick，默认 10] [力度抖动，默认 10]`。
+    ///
+    /// 缺省值与 GUI 人性化对话框一致（时间 10 tick、力度 10、种子取工程 `rng_seed`）；
+    /// 展开走 `host::humanize_clip_ops_for`（与 GUI 对话框 / MCP `humanizeClip`
+    /// 同一批 `SetNoteExpression` + `ModifyNoteVelocity`，种子先按轨派生）。
+    /// 两档抖动均为 0 时不提交（`humanize_clip_ops_for` 本身不跳过无变化音符，
+    /// 直接提交会留一步空撤销）。
+    fn command_humanize(&mut self, rest: &str) {
+        const USAGE: &str = "用法：:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]";
+        let mut args = rest.split_whitespace();
+        let seed = match args.next() {
+            None => self.project.rng_seed,
+            Some(text) => match text.parse::<u64>() {
+                Ok(seed) => seed,
+                Err(_) => {
+                    self.log_line(format!("种子须为非负整数：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        let time_jitter = match args.next() {
+            None => 10,
+            Some(text) => match text.parse::<u64>() {
+                Ok(jitter) => jitter,
+                Err(_) => {
+                    self.log_line(format!("时间抖动须为非负整数 tick：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        let velocity_jitter = match args.next() {
+            None => 10,
+            Some(text) => match text.parse::<u64>() {
+                Ok(jitter) if jitter <= 127 => jitter,
+                _ => {
+                    self.log_line(format!("力度抖动须为 0..=127 的整数：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        if args.next().is_some() {
+            self.log_line(USAGE.to_owned());
+            return;
+        }
+        let Some((placement_ulid, clip_id, selected)) = self.advanced_edit_scope() else {
+            self.log_line("光标处无片段：先把光标移到片段上".to_owned());
+            return;
+        };
+        let Some(note_count) = self.scope_midi_note_count(clip_id, &selected) else {
+            self.log_line("选中的片段不是 MIDI 片段，人性化只对 MIDI 片段生效".to_owned());
+            return;
+        };
+        if note_count == 0 {
+            self.log_line("选中的剪辑里没有音符".to_owned());
+            return;
+        }
+        if time_jitter == 0 && velocity_jitter == 0 {
+            self.log_line("时间与力度抖动均为 0，未改动".to_owned());
+            return;
+        }
+        let ops = match yeban_app::host::humanize_clip_ops_for(
+            &self.project,
+            &placement_ulid,
+            seed,
+            time_jitter,
+            u8::try_from(velocity_jitter).unwrap_or(u8::MAX),
+            selected.as_ref(),
+        ) {
+            Ok(ops) => ops,
+            Err(reason) => {
+                self.log_line(format!("人性化失败：{reason}"));
+                return;
+            }
+        };
+        if self.commit_edit_result("tui: humanize", ops, "人性化") {
+            self.log_line(format!(
+                "人性化完成：{note_count} 个音符已抖动（种子 {seed}、时间 ±{time_jitter} tick、力度 ±{velocity_jitter}）"
+            ));
+        }
+    }
+
+    /// `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`。
+    ///
+    /// 轨可用轨道条里的 1 起序号或轨名精确匹配；缺省只测量（不提交），第 4 个参数
+    /// 写 `apply` 才提交补偿。测量走 `phase_align_auto::measure_phase_alignment`
+    ///（与 MCP `plan_auto_align_tracks` / GUI 相位对齐对话框同一测量与同一校验顺序：
+    /// `maxLagMs` → 两轨存在 → 两轨不同 → provider 测量 → 低相关门（仅 apply）→
+    /// 补偿窗）；provider 是 `RealPhaseAlignAutoProvider`（与总览 provider 共用会话
+    /// 上下文：工程目录 + 端口 CAS 池）。补偿以 `SetTrackDelay` / `SetTrackPolarity`
+    /// 经 `commit_edit` 一步提交。
+    fn command_phase_align(&mut self, rest: &str) {
+        const USAGE: &str = "用法：:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]（轨可用序号或轨名）";
+        let mut args = rest.split_whitespace();
+        let Some(reference_arg) = args.next() else {
+            self.log_line(USAGE.to_owned());
+            return;
+        };
+        let Some(target_arg) = args.next() else {
+            self.log_line(USAGE.to_owned());
+            return;
+        };
+        let max_lag_ms = match args.next() {
+            None => 50.0,
+            Some(text) => match text.parse::<f64>() {
+                Ok(value) => value,
+                Err(_) => {
+                    self.log_line(format!("最大延迟须为数字（毫秒）：{USAGE}"));
+                    return;
+                }
+            },
+        };
+        let apply = match args.next() {
+            None => false,
+            Some("apply") => true,
+            Some(_) => {
+                self.log_line(USAGE.to_owned());
+                return;
+            }
+        };
+        if args.next().is_some() {
+            self.log_line(USAGE.to_owned());
+            return;
+        }
+        let Some(reference) = self.resolve_track_arg(reference_arg) else {
+            self.log_line(format!("没有该轨道：{reference_arg}"));
+            return;
+        };
+        let Some(target) = self.resolve_track_arg(target_arg) else {
+            self.log_line(format!("没有该轨道：{target_arg}"));
+            return;
+        };
+        let assets: BTreeMap<AssetHash, Vec<u8>> = self.port.assets().into_iter().collect();
+        let project_dir = self
+            .project_path
+            .as_ref()
+            .and_then(|path| path.parent().map(|dir| dir.to_path_buf()));
+        let provider = yeban_mcp::phase_align_auto_provider::RealPhaseAlignAutoProvider::new(
+            yeban_mcp::song_overview_provider::ProviderContext::shared(
+                project_dir,
+                std::sync::Arc::new(assets),
+            ),
+        );
+        let outcome = match yeban_mcp::domain::phase_align_auto::measure_phase_alignment(
+            &self.project,
+            &provider,
+            reference,
+            target,
+            max_lag_ms,
+            apply,
+        ) {
+            Ok(outcome) => outcome,
+            Err(fault) => {
+                self.log_line(format!("相位对齐失败：{}", Self::domain_fault_text(&fault)));
+                return;
+            }
+        };
+        if !apply {
+            self.log_line(format!(
+                "相位测量：{}（加 apply 提交补偿）",
+                outcome.description
+            ));
+            return;
+        }
+        if outcome.ops.is_empty() {
+            self.log_line(format!("相位对齐：{}（无需补偿）", outcome.description));
+            return;
+        }
+        if self.commit_edit_result(&outcome.title, outcome.ops, "相位对齐") {
+            self.log_line(format!("相位对齐已提交：{}", outcome.description));
+        }
+    }
+
+    /// `:phase-align` 的轨参数：1 起序号（轨道条顺序）或轨名精确匹配。
+    fn resolve_track_arg(&self, arg: &str) -> Option<EntityId> {
+        if let Ok(index) = arg.parse::<usize>() {
+            if (1..=self.track_ids.len()).contains(&index) {
+                return Some(self.track_ids[index - 1]);
+            }
+            return None;
+        }
+        self.track_ids.iter().copied().find(|id| {
+            self.project
+                .tracks
+                .get(id)
+                .is_some_and(|track| track.name == arg)
+        })
+    }
+
+    /// `:otcp submit|status|apply …` 命令族。
+    ///
+    /// OTCP 是异步任务（外部 OpenTune 二进制在后台线程跑校正），TUI 不造第二套
+    /// 任务模型：提交 / 轮询 / 交付走 `otcp::submit_correction` / `job_data` /
+    /// `delivery_for_job`（与 MCP `plan_correct_pitch` / `yeban_correct_pitch_job` /
+    /// GUI OTCP 对话框同一任务目录、同一收据、同一校验：`keyRoot` / `scale` /
+    /// `mode` / `tuningHz` 先过 `otcp::validate_*`，再由 `submit_correction`
+    /// 做工程侧定位与双重校正检查）。提交默认 `auto_merge`（与 GUI 直接提交同口径，
+    /// 无提案审阅面）、`predict_only=false`、`note_ops` 为空。
+    /// 交付的 op（`SetAsset + SetClipAsset`）经 `commit_edit` 一步提交，成功后再
+    /// `mark_job_delivered`（与 GUI 直接交付同一顺序）。
+    fn command_otcp(&mut self, rest: &str) {
+        const USAGE: &str = "用法：:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440] | :otcp status <任务> | :otcp apply <任务>";
+        let mut parts = rest.splitn(2, char::is_whitespace);
+        match parts.next().unwrap_or("") {
+            "submit" => self.command_otcp_submit(parts.next().unwrap_or("").trim(), USAGE),
+            "status" => self.command_otcp_status(parts.next().unwrap_or("").trim(), USAGE),
+            "apply" => self.command_otcp_apply(parts.next().unwrap_or("").trim(), USAGE),
+            _ => self.log_line(USAGE.to_owned()),
+        }
+    }
+
+    fn command_otcp_submit(&mut self, args: &str, usage: &str) {
+        let mut tokens = args.split_whitespace();
+        let Some(key_root_text) = tokens.next() else {
+            self.log_line(usage.to_owned());
+            return;
+        };
+        let Some(scale) = tokens.next() else {
+            self.log_line(usage.to_owned());
+            return;
+        };
+        let mode = tokens.next().unwrap_or("snapNotes");
+        let tuning = match tokens.next() {
+            None => 440.0,
+            Some(text) => match text.parse::<f64>() {
+                Ok(value) => value,
+                Err(_) => {
+                    self.log_line(format!("标准音须为数字（Hz）：{usage}"));
+                    return;
+                }
+            },
+        };
+        if tokens.next().is_some() {
+            self.log_line(usage.to_owned());
+            return;
+        }
+        let key_root = match key_root_text.parse::<u64>() {
+            Ok(value) => match yeban_mcp::domain::otcp::validate_key_root(value) {
+                Ok(root) => root,
+                Err(fault) => {
+                    self.log_line(format!(
+                        "OTCP 提交失败：{}",
+                        Self::domain_fault_text(&fault)
+                    ));
+                    return;
+                }
+            },
+            Err(_) => {
+                self.log_line(format!("调根音须为 0..=11 的整数：{usage}"));
+                return;
+            }
+        };
+        let scale = match yeban_mcp::domain::otcp::validate_scale(scale) {
+            Ok(scale) => scale,
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 提交失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+                return;
+            }
+        };
+        let mode = match yeban_mcp::domain::otcp::validate_mode(mode) {
+            Ok(mode) => mode,
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 提交失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+                return;
+            }
+        };
+        let tuning_hz = match yeban_mcp::domain::otcp::validate_tuning_hz(tuning) {
+            Ok(tuning_hz) => tuning_hz,
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 提交失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+                return;
+            }
+        };
+        let Some((track_id, _, placement)) = self.clip_at_cursor() else {
+            self.log_line("光标处无片段：先把光标移到片段上".to_owned());
+            return;
+        };
+        let is_audio = self
+            .project
+            .clip_pool
+            .get(&placement.clip_id)
+            .is_some_and(|entry| matches!(entry.content, ClipContent::Audio { .. }));
+        if !is_audio {
+            self.log_line("光标处片段不是音频片段，OTCP 只对音频片段生效".to_owned());
+            return;
+        }
+        let outcome = match yeban_mcp::domain::otcp::submit_correction(
+            &self.project,
+            |hash| self.port.asset_bytes(hash),
+            track_id,
+            placement.clip_id,
+            key_root,
+            scale,
+            mode,
+            tuning_hz,
+            true,
+            false,
+            Vec::new(),
+        ) {
+            Ok(outcome) => outcome,
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 提交失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+                return;
+            }
+        };
+        self.log_line(format!(
+            "OTCP 已提交：任务 {} 运行中 · 用 :otcp status {} 轮询完成情况",
+            outcome.job_id, outcome.job_id
+        ));
+    }
+
+    fn command_otcp_status(&mut self, job_id: &str, usage: &str) {
+        let job_id = job_id.trim();
+        if job_id.is_empty() || job_id.contains(char::is_whitespace) {
+            self.log_line(usage.to_owned());
+            return;
+        }
+        match yeban_mcp::domain::otcp::job_data(job_id, Some(&self.project)) {
+            Ok(data) => {
+                let status = data
+                    .get("status")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("未知");
+                self.log_line(format!("OTCP 任务 {job_id}：{status} · {data}"));
+            }
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 查询失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+            }
+        }
+    }
+
+    fn command_otcp_apply(&mut self, job_id: &str, usage: &str) {
+        let job_id = job_id.trim();
+        if job_id.is_empty() || job_id.contains(char::is_whitespace) {
+            self.log_line(usage.to_owned());
+            return;
+        }
+        let parts = match yeban_mcp::domain::otcp::delivery_for_job(&self.project, job_id) {
+            Ok(parts) => parts,
+            Err(fault) => {
+                self.log_line(format!(
+                    "OTCP 交付失败：{}",
+                    Self::domain_fault_text(&fault)
+                ));
+                return;
+            }
+        };
+        if self.commit_edit_result(&parts.title, parts.ops, "OTCP 交付") {
+            match yeban_mcp::domain::otcp::mark_job_delivered(job_id, "tui-direct") {
+                Ok(()) => self.log_line(format!("OTCP 交付已提交：{}", parts.title)),
+                Err(fault) => self.log_line(format!(
+                    "OTCP 交付已提交，但标记交付失败：{}",
+                    Self::domain_fault_text(&fault)
+                )),
+            }
         }
     }
 
@@ -5938,6 +6469,12 @@ impl App {
             }
             "loop" => self.set_loop(rest),
             "clipedit" | "ce" => self.command_clip(rest),
+            // T-FIX-2002051：高级编辑动作（量化 / 人性化 / 相位对齐 / OTCP），
+            // 与 GUI 对话框 / MCP 工具共用同一批 host / domain 展开函数。
+            "quantize" => self.command_quantize(rest),
+            "humanize" => self.command_humanize(rest),
+            "phase-align" => self.command_phase_align(rest),
+            "otcp" => self.command_otcp(rest),
             "metronome" => self.set_metronome(rest),
             "count-in" => self.set_count_in(rest),
             "seek" => {
