@@ -851,10 +851,10 @@ struct ProjectHeaderProbe {
     /// 文档 schema 版本。
     schema_version: u32,
     /// 最低读取器版本。
-    #[serde(default)]
     min_reader_version: u32,
-    /// 写入程序版本标记（仅作诊断显示；老文件缺字段不应因此被拒）。
-    #[serde(default)]
+    /// 写入程序版本标记（仅作诊断显示）。
+    /// ⚠ ISS-MX332SYU-BE27DE：与 [`crate::project::YebanProjectV1`] 同口径
+    /// **必填** —— 探针宽容会让模板预检通过、真正打开却失败。
     writer_version: String,
 }
 
@@ -1027,4 +1027,27 @@ pub fn read_project_container(
         embedded_presets,
         load_notes,
     })
+}
+
+#[cfg(test)]
+mod header_probe_schema_tests {
+    /// ISS-MX332SYU-BE27DE：探针与完整解析共用同一份版本头必填表。
+    #[test]
+    fn header_probe_requires_the_same_version_keys_as_full_parse() {
+        let missing_min = br#"{"schema_version":1,"writer_version":"0.0.1"}"#;
+        let missing_writer = br#"{"schema_version":1,"min_reader_version":0}"#;
+        assert!(
+            serde_json::from_slice::<super::ProjectHeaderProbe>(missing_min).is_err(),
+            "缺 min_reader_version 必须被探针拒绝（与完整解析一致）"
+        );
+        assert!(
+            serde_json::from_slice::<super::ProjectHeaderProbe>(missing_writer).is_err(),
+            "缺 writer_version 必须被探针拒绝（与完整解析一致）"
+        );
+        let complete = br#"{"schema_version":1,"min_reader_version":0,"writer_version":"0.0.1"}"#;
+        assert!(
+            serde_json::from_slice::<super::ProjectHeaderProbe>(complete).is_ok(),
+            "完整版本头必须可解析"
+        );
+    }
 }
