@@ -43,7 +43,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use yeban_model::EntityId;
@@ -2679,6 +2679,12 @@ pub enum ParseError {
     /// 干跑不写盘，保存的会是**没改过**的工程 —— 静默的假交付。两个口径互相矛盾，
     /// 必须在解析时拒绝，⛔ 不猜"用户到底想要哪一个"。
     DryRunWithSaveAs,
+    /// `--export-midi` 与 `--save-as` 指向同一个输出（ISS-MX3391V3-E96320）。
+    ///
+    /// 批处理顺序是 **先 MIDI、后保存工程**：同路径时后者会把 `.mid` 换成
+    /// `.yeban` 容器（扩展名还骗人地留在 `.mid`），用户只拿到一份被覆盖的文件。
+    /// 这不是"哪一个优先"的口径问题，而是两个输出必须在**参数校验阶段**就不同。
+    ExportMidiSaveAsSamePath,
     /// 给了 `--inspect-logic`，但这次构建**没有**编译 [`LOGIC_INSPECT_FEATURE`]（`#143`）。
     ///
     /// 与 [`Self::LogicNotCompiled`] 同一条纪律：默认构建里 `yeban-render` 的
@@ -2971,6 +2977,11 @@ impl fmt::Display for ParseError {
                 "`{DRY_RUN_SWITCH}` 不写盘, 与 `--save-as` 同给时保存的会是**没改过**的工程 —— \
                  静默的假交付, 必须二选一"
             ),
+            Self::ExportMidiSaveAsSamePath => write!(
+                formatter,
+                "`--export-midi` 与 `--save-as` 指向同一路径 ⇒ 拒绝: 批处理先写 MIDI、\
+                 后写工程, 后者会覆盖前者; 两个输出路径必须不同"
+            ),
             Self::InspectLogicNotCompiled => write!(
                 formatter,
                 "`{LOGIC_INSPECT_SWITCH}` 需要本次构建带 `--features {LOGIC_INSPECT_FEATURE}` \
@@ -3109,6 +3120,73 @@ fn is_launchable_project_path(raw: &str) -> bool {
     !raw.starts_with('-')
         && raw.to_ascii_lowercase().ends_with(".yeban")
         && Path::new(raw).is_file()
+}
+
+/// 把路径变成绝对、消掉 `.` / `..` 的**词法**形式（不解析符号链接）。
+///
+/// 输出目标通常还不存在，不能只靠 `canonicalize`；这一步保证
+/// `out.mid`、`./out.mid`、`/abs/./out.mid` 这类同一目标的常见写法在参数
+/// 校验阶段就相等。
+fn absolute_lexical(path: &Path) -> PathBuf {
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                // 只消掉上一个**真实目录名**；`..` 本身不能再被消成上一层。
+                // 已经在根上时 `..` 仍是根；相对路径的 `..` 保留。
+                match normalized.components().next_back() {
+                    Some(Component::Normal(name)) if name != std::ffi::OsStr::new("..") => {
+                        normalized.pop();
+                    }
+                    _ if normalized.has_root() => {}
+                    _ => normalized.push(".."),
+                }
+            }
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                normalized.push(component.as_os_str());
+            }
+        }
+    }
+    normalized
+}
+
+/// 输出路径的**已存在部分**的真实身份：优先 `canonicalize(path)`；
+/// 目标还没写出来时，退而 `canonicalize(parent) + file_name`。
+fn canonical_output_target(path: &Path) -> Option<PathBuf> {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return Some(canonical);
+    }
+    let absolute = absolute_lexical(path);
+    let parent = absolute.parent()?;
+    let name = absolute.file_name()?;
+    std::fs::canonicalize(parent)
+        .ok()
+        .map(|canonical_parent| canonical_parent.join(name))
+}
+
+/// 两个输出是否指向同一目标（词法同路径，或已存在部分的真实路径相同）。
+fn same_output_target(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    if absolute_lexical(left) == absolute_lexical(right) {
+        return true;
+    }
+    matches!(
+        (
+            canonical_output_target(left),
+            canonical_output_target(right)
+        ),
+        (Some(left), Some(right)) if left == right
+    )
 }
 
 /// 解析 argv（**不含** `argv[0]`）。
@@ -3947,6 +4025,14 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     // `--dry-run` 与 `--save-as` 同给：保存的会是**没改过**的工程 —— 静默的假交付。
     if options.dry_run && options.save_as.is_some() {
         return Err(ParseError::DryRunWithSaveAs);
+    }
+    // `--export-midi` 与 `--save-as` 指向同一输出：批处理先写 MIDI、后写工程，
+    // 后写者会把 `.mid` 覆盖成 `.yeban` 容器（扩展名还留在 `.mid`）。两个输出
+    // 必须在**参数校验阶段**就不同，⛔ 不等到落盘后才发现（ISS-MX3391V3-E96320）。
+    if let (Some(midi), Some(save_as)) = (&options.export_midi, &options.save_as)
+        && same_output_target(midi, save_as)
+    {
+        return Err(ParseError::ExportMidiSaveAsSamePath);
     }
     // `--edit-samples` 的配对检查（与 `--overview-score-only` 同一条纪律）：
     // 输出目录必须给；修饰开关单独给 = 用法错误，⛔ 不静默忽略。
@@ -9534,6 +9620,82 @@ mod tests {
     // ------------------------------------------------------------------
     // 判据 40: 组合语义表（`--headless` / `--open` / `--save-as` 的每一种组合）
     // ------------------------------------------------------------------
+
+    #[test]
+    fn export_midi_and_save_as_same_target_is_a_usage_error_at_parse() {
+        let dir = scratch_dir("midi-save-same-path");
+        let same = dir.join("collide.mid");
+        let error = parse(&[
+            "--headless".to_owned(),
+            "--project-sample".to_owned(),
+            "default".to_owned(),
+            "--export-midi".to_owned(),
+            same.display().to_string(),
+            "--save-as".to_owned(),
+            same.display().to_string(),
+        ])
+        .expect_err("同路径必须在 parse 阶段拒绝");
+        assert_eq!(error, ParseError::ExportMidiSaveAsSamePath);
+        let text = error.to_string();
+        assert!(
+            text.contains("--export-midi") && text.contains("--save-as") && text.contains("不同"),
+            "错误文案必须点名两个输出并说明必须不同，实际: {text}"
+        );
+
+        // 同一个目标的词法变体也要被认出（`collide.mid` vs `./collide.mid`）。
+        let lexical_twin = dir.join(".").join("collide.mid");
+        let lexical_error = parse(&[
+            "--export-midi".to_owned(),
+            same.display().to_string(),
+            "--save-as".to_owned(),
+            lexical_twin.display().to_string(),
+        ])
+        .expect_err("词法同一目标必须拒绝");
+        assert_eq!(lexical_error, ParseError::ExportMidiSaveAsSamePath);
+
+        // `..` 归一：`sub/../collide.mid` 仍是同一个输出（`sub` 不必存在）。
+        let parent_twin = dir.join("sub").join("..").join("collide.mid");
+        let parent_error = parse(&[
+            "--export-midi".to_owned(),
+            same.display().to_string(),
+            "--save-as".to_owned(),
+            parent_twin.display().to_string(),
+        ])
+        .expect_err("`..` 同一目标必须拒绝");
+        assert_eq!(parent_error, ParseError::ExportMidiSaveAsSamePath);
+
+        // 父目录符号链接：目标尚未写出，靠 canonicalize(parent) 认出同一目标。
+        #[cfg(unix)]
+        {
+            let link = dir.join("linked-dir");
+            std::os::unix::fs::symlink(&dir, &link).expect("建目录符号链接");
+            let through_link = link.join("collide.mid");
+            let link_error = parse(&[
+                "--export-midi".to_owned(),
+                same.display().to_string(),
+                "--save-as".to_owned(),
+                through_link.display().to_string(),
+            ])
+            .expect_err("父目录符号链接同一目标必须拒绝");
+            assert_eq!(link_error, ParseError::ExportMidiSaveAsSamePath);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_midi_and_save_as_distinct_targets_parse() {
+        let dir = scratch_dir("midi-save-distinct");
+        let options = parse(&[
+            "--export-midi".to_owned(),
+            dir.join("out.mid").display().to_string(),
+            "--save-as".to_owned(),
+            dir.join("out.yeban").display().to_string(),
+        ])
+        .expect("两个不同路径必须通过参数校验");
+        assert_ne!(options.export_midi, options.save_as);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn combination_semantics_are_exactly_the_documented_table() {
