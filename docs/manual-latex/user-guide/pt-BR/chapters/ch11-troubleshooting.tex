@@ -1,0 +1,120 @@
+% Guia do Usuário do Yeban — Capítulo 11: Solução de problemas (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH11 (último capítulo do esboço).
+% Fontes: capítulos de docs/manual, disciplina de execução de AGENTS.md, limiar de memória do T-FIX-196,
+% entradas de dispositivo/diagnóstico em app.slint.
+
+\chapter{Solução de problemas}
+\label{ch:troubleshooting}
+
+\classquote{人谁无过？过而能改，善莫大焉。}{Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)}{Tradução: “Quem entre nós não tem falhas? Errar e ser capaz de mudar é o maior bem.” Os erros não são o fim: siga as pistas, corrija a causa, e o projeto segue em frente.}
+
+
+
+
+
+Este capítulo é organizado por sintoma: o que você vê, depois o que descartar. Cada seção
+vai da causa mais provável e mais fácil de verificar em direção aos níveis de projeto e
+dispositivo; mude uma coisa de cada vez e ouça após cada uma. Uma regra orientadora em tudo:
+o Yeban registra fatos importantes em recibos e na barra de status — não conclua a partir
+de ``parece bom''.
+
+\section{Sem som}
+
+Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após cada um:
+
+\begin{enumerate}
+  \item \textbf{Transporte e playhead}: a reprodução está de fato em andamento? Pressione Espaço e observe o playhead avançar; Shift+Espaço retoma a partir do cursor.
+  \item \textbf{Mudo / solo}: Mudo ou Solo estão ativados no cabeçalho da faixa ou no Mixer? Se outra faixa estiver com solo, a atual fica silenciosa por projeto.
+  \item \textbf{Fader e pan}: o fader da faixa ou o master fader estão todo para baixo? Mixagem $\to$ Redefinir master fader para 0dB restaura o master em um passo.
+  \item \textbf{Cadeia de dispositivos}: o instrumento carregou? Algum efeito está com bypass? Dispositivos com bypass não são o mesmo que dispositivos excluídos.
+  \item \textbf{Clip e fades}: há de fato um clip sob o playhead? Ele foi cortado até o silêncio, ou seus fade-in/fade-out estão engolindo tudo?
+  \item \textbf{Os materiais estão presentes?}: um sample embutido ausente é registrado como MissingSample e a faixa é ignorada (salvar continua funcionando). Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo usa um espaço reservado no diretório de saída, o que quebra samples mantidos apenas ao lado do arquivo do projeto.
+  \item \textbf{Sala de Controle}: o medidor do master bus mostra nível? Nível presente, mas nada ouvido aponta para o dispositivo de saída; nenhum nível aponta para o lado do projeto.
+\end{enumerate}
+
+\screenshot{ch11-silence-checklist}{A lista de verificação de silêncio conforme apresentada no painel de ajuda}
+
+\section{Dispositivos e drivers}
+
+\subsection{Dispositivo de entrada e nível}
+
+O painel de gravação tem seleção de dispositivo de entrada e um teste de entrada, então é
+possível confirmar que um sinal chega antes de gravar de fato. O caminho de gravação usa a
+taxa de amostragem do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima
+gravação usa o novo.
+
+\subsection{Saída e latência}
+
+Se o medidor do lado do projeto mostra nível, mas você não ouve nada, verifique o dispositivo
+de saída do sistema e a leitura do master bus da Sala de Controle. O Yeban busca determinismo
+de baixa latência e cuida da compensação interna de atraso de plug-ins; para trabalhos
+sensíveis à latência, verifique primeiro as configurações de buffer do dispositivo em vez de
+procurar chaves na interface.
+
+\subsection{Padrões seguros}
+
+Serviços de escuta de rede (MCP HTTP) vinculam somente o endereço de loopback
+\texttt{127.0.0.1}, nunca \texttt{0.0.0.0}; uma compilação padrão não escuta nada, a menos
+que você passe explicitamente \texttt{--enable-mcp-http} ou defina \texttt{YEBAN\_MCP\_HTTP=1}.
+Se o MCP ``não conecta'' e você sentir vontade de abrir a escuta, verifique primeiro aquela
+chave de tempo de execução — não mude o endereço de vinculação.
+
+\section{Um projeto não abre}
+
+\begin{enumerate}
+  \item \textbf{Verifique o arquivo}: \texttt{.yeban} é o único formato de projeto. Salvar é atômico, então uma queda de energia no meio da gravação geralmente deixa a versão completa anterior em vez de meio arquivo; tente um backup, se tiver um.
+  \item \textbf{Use a entrada certa}: Arquivo $\to$ Abrir / Restaurar projeto... ou \texttt{yeban-app --open <path>}; a aba Projetos recentes do seletor inicial também devolve você ao trabalho anterior.
+  \item \textbf{Os assets estão ao lado dele?}: o projeto referencia materiais do pool de assets por hash de conteúdo. Se você copiou apenas o arquivo \texttt{.yeban} e perdeu os materiais referenciados, o projeto abre, mas aquelas faixas ficam silenciosas — isso não é ``não abre''.
+  \item \textbf{Exporte um pacote de diagnóstico}: Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de problemas (não o áudio da obra). Anexá-lo é muito mais útil do que uma descrição vaga ao pedir ajuda.
+  \item \textbf{Registre os erros literalmente}: se o aplicativo informar um código de erro ou uma lista ausente, anote o texto original; não substitua ``parece o mesmo problema da última vez'' por uma medição.
+\end{enumerate}
+
+\section{Desempenho e limites de memória}
+
+\subsection{Conheça o limiar}
+
+O alvo de teste do aplicativo é pesado: medido em uma máquina de 4 GB, o \texttt{cargo test -p yeban-app}
+é encerrado pelo kernel (SIGKILL do rustc) em cerca de 35 minutos, sem produzir resultados; mover
+o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou em cerca de
+1m39s e executou em cerca de 1s. O limiar prático para verificação no lado do aplicativo é de
+pelo menos 8 GB; abaixo disso, o trabalho no lado do aplicativo só pode ser de alterações
+estáticas — não afirme que os testes foram executados.
+
+\subsection{Um conjunto mínimo de verificação quando os recursos são escassos}
+
+Quando a memória é insuficiente, use o menor conjunto que você realmente consegue concluir:
+\texttt{cargo fmt --check}, \texttt{cargo check --all-targets} e clippy para o crate-alvo.
+Registre o que não pôde ser executado honestamente como \texttt{not\_run} com o motivo, e deixe
+o CI executá-lo novamente em uma máquina maior. Para compilar, use
+\texttt{cargo build --profile release-small -p yeban-app}; em uma máquina headless, adicione
+\texttt{--headless}.
+
+\subsection{Somente o veredito do CI conta}
+
+Um verde local é apenas referência; o veredito final pertence ao CI. Um veredito não lido
+conta como pendente, nunca como ``aprovado''. Também evite tratar um ``success'' geral como
+prova de que as asserções-alvo realmente foram executadas — confirme que o job executou
+(duração diferente de zero) e que seu log contém linhas de resultado de teste.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch11-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Sem som & \texttt{troubleshoot-silence} \\
+Dispositivos e drivers & \texttt{troubleshoot-devices} \\
+Um projeto não abre & \texttt{troubleshoot-project-open} \\
+Desempenho e limites de memória & \texttt{troubleshoot-performance} \\
+Verificação mínima e veredito do CI & \texttt{troubleshoot-verification} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Percorrer falhas de silêncio, dispositivo e abertura de projeto sintoma por sintoma, conhecer o limiar de 8 GB e o conjunto mínimo de verificação, e entender que o veredito do CI é final.
+
+\paragraph{Exercício prático} Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o bypass de um efeito e depois restaure-o, ouvindo após cada passo e nomeando qual passo restaurou o som; depois exporte um pacote de diagnóstico e confirme que é um arquivo de diagnóstico, não a obra; por fim, execute o conjunto mínimo de verificação em um ambiente de pouca memória e registre os itens não executáveis honestamente como \texttt{not\_run}.
