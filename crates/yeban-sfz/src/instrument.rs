@@ -1458,9 +1458,11 @@ pub struct Region<'a> {
     /// （派生口径见 [`trigger_rand`]）⇒ 相邻区间 `[lorand, hirand)` 首尾相接时
     /// **恰好一个** region 命中 —— 这正是随机 round-robin 的标准写法。
     ///
-    /// ⚠ `lorand > hirand` **不报错**：与 `lovel > hivel`、`lokey > hikey`
-    /// 同一条既有口径（成对端点不做交叉校验），区间为空 ⇒ 本 region 永不
-    /// 被随机门选中。取值越界（不在 `0..=1`）则是响亮
+    /// ⚠ `lorand >= hirand` **不拒载**，但区间为空（`[lorand, hirand)` 连
+    /// 单点都不含）⇒ 本 region 永不被随机门选中。装载器会在回执里发
+    /// `EmptyRange` 告警，点名 region 序号与段头行号（ISS-MX3393QV-EAABC0）；
+    /// 与 `lovel > hivel`、`lokey > hikey` 的成对端点反向同一口径：⛔ 不把
+    /// 反向区间升级成 `Err`。取值越界（不在 `0..=1`）则是响亮
     /// [`SfzError::FloatOutOfRange`]（见 `read_rand_bound`，⛔ 不静默钳位）。
     pub lorand: f32,
     /// ⭐ **随机轮替上界**（`hirand`，缺省 [`HIRAND_DEFAULT`] ＝ 1）。
@@ -4536,9 +4538,11 @@ fn read_ampeg_sustain(
 /// [`SfzError::NonFiniteFloat`]；越界 `0..=1` ⇒ [`SfzError::FloatOutOfRange`]，
 /// ⛔ 不静默钳位 —— 与 `amp_veltrack` / `ampeg_*` 同一条口径）。
 ///
-/// ⚠ 只校验**各自**的取值域，⛔ 不做 `lorand <= hirand` 的交叉校验：
+/// ⚠ 只校验**各自**的取值域，⛔ 不在读取层做 `lorand <= hirand` 的交叉拒绝：
 /// 成对端点的既有口径（`lovel` / `hivel`、`lokey` / `hikey`、CC 门
-/// `lo` / `hi`）从不交叉报错，写反了就是空区间（见 [`Region::lorand`]）。
+/// `lo` / `hi`）不因写反而 `Err`。反向/相等的随机区间会在归约完成后由
+/// 装载器发 `EmptyRange` 告警（点名 region 与行号），区间仍为空
+/// （见 [`Region::lorand`]）；⛔ 不静默。
 fn read_rand_bound(
     scopes: &Scopes<'_, '_>,
     name: &'static str,

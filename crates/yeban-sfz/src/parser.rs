@@ -529,6 +529,24 @@ pub enum Warning {
         /// `type` 的原始取值；未给出为 `None`（规范 Type 栏是 N/A）。
         kind: Option<String>,
     },
+    /// ⭐ **成对端点的反向区间**：`lokey > hikey`、`lovel > hivel`，
+    /// 或半开随机区间 `lorand >= hirand`。装载**不拒载**，但区间为空、
+    /// region 永远不会被该维度的匹配选中；本告警点名 region 序号与段头
+    /// 行号（ISS-MX3393QV-EAABC0）。
+    ///
+    /// `lokey == hikey` / `lovel == hivel` 是**单点闭区间**，合法且不告警；
+    /// `lorand == hirand` 因 `[lorand, hirand)` 上界开，是空区间，告警。
+    /// 三个端点各自的取值域仍由读取层负责（越界 / 非有限是明确 `Err`），
+    /// 本变体只补成对端点的交叉事实。
+    EmptyRange {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// 1-based 序号，指向 [`Instrument::regions`]（只数**建成**的 region；
+        /// 无 `sample` 被丢弃的段不占号）。
+        region: usize,
+        /// 空的维度与两个端点，文本形式（如 `key range: lokey=127 > hikey=36`）。
+        detail: String,
+    },
 }
 
 impl core::fmt::Display for Warning {
@@ -601,6 +619,14 @@ impl core::fmt::Display for Warning {
                     "line {line}: `<effect>` bus `{bus}` declared but not processed (no DSP in this build)"
                 ),
             },
+            Self::EmptyRange {
+                line,
+                region,
+                detail,
+            } => write!(
+                f,
+                "line {line}: region {region} has empty {detail}; the region can never match"
+            ),
         }
     }
 }
@@ -1722,6 +1748,51 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 成对端点反向 ⇒ 空区间告警（ISS-MX3393QV-EAABC0）。
+    ///
+    /// * `lokey` / `hikey`、`lovel` / `hivel` 是闭区间：`lo > hi` 为空；
+    ///   `lo == hi` 是合法的单点区间。
+    /// * `lorand` / `hirand` 是半开区间 `[lo, hi)`：`lo >= hi` 为空。
+    ///
+    /// 逐 region 点名（含 `<global>` 继承后的每个 region）：同一反向声明
+    /// 若被多个 region 继承，它们各自都是空区间，不能只报一次而让其余
+    /// region 无声。每条 region 内按 key、velocity、random 的固定顺序报。
+    fn empty_range_warnings(
+        region: &Region<'_>,
+        line: usize,
+        region_number: usize,
+    ) -> Vec<Warning> {
+        let mut warnings = Vec::new();
+        if region.lokey > region.hikey {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!("key range: lokey={} > hikey={}", region.lokey, region.hikey),
+            });
+        }
+        if region.lovel > region.hivel {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!(
+                    "velocity range: lovel={} > hivel={}",
+                    region.lovel, region.hivel
+                ),
+            });
+        }
+        if region.lorand >= region.hirand {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!(
+                    "random range: lorand={} >= hirand={}",
+                    region.lorand, region.hirand
+                ),
+            });
+        }
+        warnings
+    }
+
     fn finalize_region(&mut self) -> Result<(), SfzError> {
         if self.scope != Scope::Region {
             return Ok(());
@@ -1769,9 +1840,19 @@ impl<'a> Parser<'a> {
             }
             self.warn(warning);
         }
+        let region_number = self.regions.len() + 1;
+        let empty_warnings = built
+            .as_ref()
+            .map(|region| Self::empty_range_warnings(region, line, region_number))
+            .unwrap_or_default();
         let built_region = built.is_some();
         match built {
-            Some(region) => self.regions.push(region),
+            Some(region) => {
+                self.regions.push(region);
+                for warning in empty_warnings {
+                    self.warn(warning);
+                }
+            }
             None => self.warn(Warning::RegionWithoutSample { line }),
         }
         // ⭐ 未知 opcode 扫尾：本条 region 归约后，四个作用域表里还没被
@@ -3690,7 +3771,7 @@ mod tests {
     ///
     /// R48：这张表**必须**与 `warning_arm` 的臂编号一一对应
     /// （由 `the_warning_golden_table_covers_every_arm_number` 守住）。
-    fn warning_display_cases() -> [(Warning, &'static str); 13] {
+    fn warning_display_cases() -> [(Warning, &'static str); 14] {
         [
             (
                 Warning::IgnoredHeader {
@@ -3777,6 +3858,14 @@ mod tests {
                 Warning::EffectSendWithoutBus { line: 18, bus: 2 },
                 "line 18: `effect2` send declared but bus `fx2` has no `<effect>` declaration — the send goes nowhere",
             ),
+            (
+                Warning::EmptyRange {
+                    line: 19,
+                    region: 2,
+                    detail: "velocity range: lovel=96 > hivel=64".to_string(),
+                },
+                "line 19: region 2 has empty velocity range: lovel=96 > hivel=64; the region can never match",
+            ),
         ]
     }
 
@@ -3785,7 +3874,7 @@ mod tests {
         // R46：`Warning` 此前**没有** `Display`（`Debug` 是唯一渲染通道），现在逐臂钉住文案。
         // 新增变体会让 `impl Display for Warning` 的**无通配符** match 编译失败。
         let cases = warning_display_cases();
-        assert_eq!(cases.len(), 13, "one case per variant");
+        assert_eq!(cases.len(), 14, "one case per variant");
         for (warning, expected) in cases {
             assert_eq!(format!("{warning}"), expected, "Display for {warning:?}");
         }
@@ -3812,6 +3901,7 @@ mod tests {
             Warning::UnknownOpcode { .. } => 10,
             Warning::EffectNotProcessed { .. } => 11,
             Warning::EffectSendWithoutBus { .. } => 12,
+            Warning::EmptyRange { .. } => 13,
         }
     }
 
