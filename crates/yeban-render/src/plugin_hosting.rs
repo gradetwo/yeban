@@ -26,6 +26,7 @@
 //! （“仅登记”，显式 `not executed`）。
 
 use yeban_model::{DeviceKind, PluginBinding, TrackV3};
+use yeban_plugin_host::isolated::{load_effect_isolated, load_isolated};
 use yeban_plugin_host::{Host, PluginInstance, PluginState};
 
 /// 一期插件块上限（`setupProcessing` 的块大小；调用方保证 ≥ 渲染计划的块大小，
@@ -168,8 +169,9 @@ pub fn load_hosted_instrument(
         .as_ref()
         .expect("hosted_instrument_index 只指向带绑定的设备");
     Host::validate_plugin_path(&binding.path).map_err(|error| format!("插件装载失败: {error}"))?;
-    let mut instance = Host::load(&binding.path, binding.class.as_deref())
-        .map_err(|error| format!("插件装载失败: {error}"))?;
+    // T-FIX-1545 phase 2：渲染期实例活在子进程；隔离不可用时响亮失败，⛔ 不回退进程内。
+    let mut instance = load_isolated(&binding.path, binding.class.as_deref())
+        .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
     restore_binding_state(instance.as_mut(), binding)?;
     Ok(instance)
 }
@@ -191,8 +193,9 @@ pub fn load_hosted_effect(
         .expect("hosted_effect_index 只指向带绑定的设备");
     Host::validate_plugin_path(&binding.path)
         .map_err(|error| format!("效果器装载失败: {error}"))?;
-    let mut instance = Host::load_effect(&binding.path, binding.class.as_deref())
-        .map_err(|error| format!("效果器装载失败: {error}"))?;
+    // T-FIX-1545 phase 2：效果器验证激活与渲染同在子进程。
+    let mut instance = load_effect_isolated(&binding.path, binding.class.as_deref())
+        .map_err(|error| format!("效果器装载失败（进程外隔离，未回退进程内）: {error}"))?;
     restore_binding_state(instance.as_mut(), binding)?;
     Ok(instance)
 }

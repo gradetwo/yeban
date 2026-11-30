@@ -51,6 +51,11 @@ pub enum HostError {
         /// 允许的上限（[`crate::ara::MAX_LOOP_ITERATIONS`]）。
         max: usize,
     },
+    /// 进程外隔离不可用（探针二进制缺失 / 平台不支持共享内存）。
+    /// ⛔ 调用方必须把本错误响亮上抛，不许静默回退进程内路径（phase 2 纪律）。
+    IsolationUnavailable(String),
+    /// 隔离子进程崩溃 / 超时被看门狗 kill：渲染期插件失效，拒绝回退进程内。
+    IsolationChildFailed(String),
     /// 其他宿主侧失败（含系统 I/O 文本）。
     Other(String),
 }
@@ -85,6 +90,14 @@ impl fmt::Display for HostError {
                 write!(f, "循环次数 {requested} 超过上限 {max}")
             }
             Self::StateCorrupt(detail) => write!(f, "插件状态容器损坏: {detail}"),
+            Self::IsolationUnavailable(detail) => write!(
+                f,
+                "插件进程外隔离不可用: {detail}（⛔ 不允许静默回退进程内）"
+            ),
+            Self::IsolationChildFailed(detail) => write!(
+                f,
+                "插件隔离进程崩溃 / 超时被终止: {detail}（插件失效，未回退进程内）"
+            ),
             Self::Other(detail) => write!(f, "{detail}"),
         }
     }

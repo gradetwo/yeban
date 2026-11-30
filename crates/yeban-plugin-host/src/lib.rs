@@ -40,6 +40,7 @@ pub mod ara;
 pub mod dylib;
 pub mod error;
 pub mod host;
+pub mod isolated;
 pub mod probe;
 pub mod stub;
 pub mod types;
