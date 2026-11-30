@@ -12563,8 +12563,29 @@ pub fn wire_save_with_engine(
         let target = match remembered.or_else(|| port.target.clone()) {
             Some(path) => Some(path),
             None => {
+                // T-FIX-1925 / ISS-MX21N79F-C3480C：未命名工程（装配期没有目标路径）
+                // 按保存时走「另存为」那一条：同一个对话框能力面、同一条落盘链，
+                // 但标题是「另存为」、选中的路径会记成当前目标，写完后标题/状态栏跟着更新。
+                // ⛔ 不在这里复制第二套对话框流程 —— 那会让「保存」与「另存为」漂移。
+                if !picker.can_prompt() {
+                    // 没有对话框不是"用户取消"：如实报错，⛔ 不静默无反应。
+                    apply_save_outcome(
+                        &ui,
+                        &crate::save_action::SaveOutcome::Failed {
+                            stage: crate::save_action::SaveStage::NoTarget,
+                            message: "这个工程还没有磁盘落点，而本装配没有可用的文件对话框；\
+                                      请在带对话框的窗口操作，或先用 `--save-as <path>` 指定落点"
+                                .to_owned(),
+                        },
+                    );
+                    return;
+                }
+                // ⚠ 不能在这里 `ui.invoke_save_project_as()`：Slint 的回调重入在
+                // `on_save_project` 体内是空操作（实测：对话框问了、文件没写、状态栏空）。
+                // 直接问**同一个** picker 能力面（标题与「另存为」一致），选中的路径
+                // 记进 `chosen`，随后仍走本闭包那唯一一条落盘链。
                 let picked = picker.choose_save(
-                    &crate::file_picker::PickerRequest::save("保存工程", "project.yeban")
+                    &crate::file_picker::PickerRequest::save("另存为", "project.yeban")
                         .with_extensions(["yeban"]),
                 );
                 match picked {
@@ -12847,6 +12868,15 @@ fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOutcome
     };
     ui.set_save_status(status.into());
     ui.set_save_succeeded(ok);
+    // T-FIX-1925：未命名工程另存为成功后，标题必须指向刚写出的文件，
+    // 不能继续显示装配期那份内存样本的名字。失败时一位不动。
+    if ok && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome {
+        let title = path.file_stem().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        ui.set_window_title(title.into());
+    }
 }
 
 /// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。

@@ -347,7 +347,7 @@ impl Fixture {
 /// # 判定量
 ///
 /// * 按下 `save-project` 之前：`calls == 0`（⛔ 没按就不该弹）；
-/// * 按下之后：`choose_save` 被调用**恰一次**，请求的 `title == "保存工程"`、
+/// * 按下之后：`choose_save` 被调用**恰一次**，请求的 `title == "另存为"`（T-FIX-1925：未命名工程按保存走另存为）、
 ///   `file_name == Some("project.yeban")`、`extensions == ["yeban"]`；
 /// * `save-status` 是**成功**文案（`save-succeeded == true`）；
 /// * **磁盘上真的出现**那个文件，且能被 `yeban_app::open::open_project_file` 读回。
@@ -389,8 +389,8 @@ fn saving_without_an_assembly_time_target_asks_the_picker_and_writes_there() {
     assert_eq!(picker.call_count("save"), 1, "保存必须问一次对话框");
     let req = picker.last_request("save").expect("保存请求");
     assert_eq!(
-        req.title, "保存工程",
-        "标题须为保存工程，实为 {}",
+        req.title, "另存为",
+        "未命名工程的保存必须走另存为，实为 {}",
         req.title
     );
     assert_eq!(req.file_name.as_deref(), Some("project.yeban"));
