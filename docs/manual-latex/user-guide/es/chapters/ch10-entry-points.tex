@@ -1,0 +1,144 @@
+% Yeban User Guide — Chapter 10: Terminal and Automation Entry Points (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH10 task.
+% Sources: README.md, docs/README.md, docs/tool-availability.md,
+% presence of crates/yeban-tui, cli.rs switches. Tool counts are never hand-copied.
+
+\chapter{Puntos de entrada de terminal y automatización}
+\label{ch:entry-points}
+
+\classquote{天下同归而殊涂，一致而百虑。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Traducción: “Todo bajo el cielo vuelve a un mismo fin aunque los caminos difieran; todo alcanza una misma meta aunque los pensamientos sean muchos.” La interfaz gráfica, la terminal y MCP son entradas distintas al mismo proyecto.}
+
+
+
+
+
+El mismo proyecto se puede operar a través de tres puntos de entrada: la interfaz
+gráfica de escritorio, una TUI de terminal y la CLI de línea de comandos, además de
+una superficie de herramientas MCP para agentes de IA. Comparten un mismo modelo de
+proyecto y un mismo backend, así que hacen el mismo trabajo con estilos de
+interacción distintos. Este capítulo dedica una sección a cada uno y dice cuándo usar
+cada cual.
+
+\section{TUI}
+
+Yeban ofrece un punto de entrada de interfaz de usuario de terminal (TUI), con el
+código fuente en \texttt{crates/yeban-tui}. Sirve para configuraciones sin escritorio
+gráfico, o para usuarios que prefieren trabajar en una terminal, sin abrir una
+ventana; los paneles y teclas que ofrece realmente los documenta la ayuda de ese
+propio punto de entrada, no copiados a mano aquí donde podrían quedar obsoletos.
+
+\begin{table}[htbp]
+\centering
+\caption{Para qué sirve cada punto de entrada}
+\label{tab:ch10-entry-compare}
+\begin{tabular}{ll}
+\hline
+Entrada & Ideal para \\
+\hline
+Interfaz gráfica de escritorio & Arreglar, notas y mezcla a diario, retroalimentación visual \\
+TUI & Entornos de terminal, sin escritorio gráfico, shells remotas \\
+CLI & Trabajo por lotes, scripts, exportación, CI \\
+MCP & Agentes de IA que editan y consultan mediante llamadas a herramientas \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{CLI}
+
+\subsection{Lee primero la ayuda}
+
+La lista completa de interruptores y los códigos de salida proceden de
+\texttt{yeban-app --help}; este capítulo es una guía, no un sustituto. Entradas
+habituales:
+
+\begin{description}
+  \item[\texttt{--open <path>}] Abrir un proyecto dado directamente (interfaz gráfica o por lotes).
+  \item[\texttt{--export-wav}] Exportar la mezcla completa; combínalo con \texttt{--loudness-target} y \texttt{--true-peak-ceiling} para masterizar. Un objetivo inalcanzable falla de forma ruidosa en lugar de degradarse en silencio.
+  \item[\texttt{--export-stems <dir>}] Exportar stems con el mismo backend que la herramienta MCP; los interruptores de selección de pista pueden limitarlo a pistas nombradas.
+  \item[\texttt{--apply-ops}] Confirmar un archivo de operaciones de edición como un solo lote.
+  \item[\texttt{--export-song-overview}] Exportar la vista general de toda la canción (energía/frecuencia/densidad/emoción con un resumen de anomalías).
+  \item[\texttt{--print-shortcuts}] Imprimir la tabla de política de atajos (la misma fuente que Ayuda $\to$ Atajos de la interfaz).
+  \item[\texttt{--headless}] Ejecutar en una máquina sin pantalla.
+\end{description}
+
+\subsection{Conoce las características condicionales}
+
+Algunos interruptores están condicionados por características de compilación. En una
+compilación por defecto, el \texttt{in-process-mcp} relacionado con MCP está
+activado — pero «compilado dentro» no es «escuchando»: en tiempo de ejecución
+todavía necesitas \texttt{--enable-mcp-http} o la variable de entorno
+\texttt{YEBAN\_MCP\_HTTP=1}. Con \texttt{--no-default-features}, llamar a un
+interruptor condicionado produce un error de uso que nombra la característica
+(código de salida 2), nunca una omisión silenciosa. Las exportaciones
+experimentales como \texttt{--export-als} y \texttt{--export-logic} están
+desactivadas por defecto y solo se compilan cuando se solicitan.
+
+\section{MCP}
+
+\subsection{Dos formas, un registro}
+
+MCP tiene dos formas que comparten un único registro \texttt{TOOLS} y la misma
+implementación de dominio:
+
+\begin{description}
+  \item[Forma A (forma de biblioteca)] Alojada en proceso por \texttt{yeban-app}, para un agente de IA que trabaja en un DAW en ejecución; el transporte es HTTP de loopback (\textbf{solo} \texttt{127.0.0.1}) o llamadas directas en proceso.
+  \item[Forma B (forma binaria)] Un binario independiente \texttt{yeban-mcp} sobre stdio para trabajo por lotes sin interfaz gráfica.
+\end{description}
+
+La escucha de red se vincula solo a la dirección de loopback, nunca a
+\texttt{0.0.0.0} — una línea roja de seguridad. El \texttt{mcp-http} propio de
+\texttt{yeban-mcp} nunca está en sus características por defecto; solo el host puede
+habilitarlo por reenvío.
+
+\screenshot{ch10-mcp-modes}{Las dos formas de MCP: montaje en la aplicación sobre HTTP de loopback, binario independiente sobre stdio}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {One TOOLS registry};
+  \node[box, below left=of a] (b) {Form A: in-app mount};
+  \node[box, below right=of a] (c) {Form B: standalone binary};
+  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio batch};
+  \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
+\end{tikzpicture}
+\caption{Ambas formas de MCP comparten un registro; la escucha de red se vincula solo a loopback}
+\label{fig:ch10-mcp-forms}
+\end{figure}
+
+\subsection{No te fíes de los recuentos de herramientas copiados a mano}
+
+El recuento de herramientas debe leerse en vivo de las tres constantes de
+\texttt{crates/yeban-mcp/src/tools.rs} y del enum de
+\texttt{schemas/mcp-tools.schema.json}: los números de la documentación se han
+quedado obsoletos repetidamente y los manuales antiguos no coinciden entre sí. Este
+capítulo no da deliberadamente ningún número concreto.
+
+Algunas herramientas dependen de un proveedor inyectado por el host (p.\ ej.\ un
+servicio externo de canto SVS). La forma B no tiene inyector, así que llamar a una
+herramienta así devuelve el contrato \texttt{providerUnavailable} en lugar de fingir
+éxito.
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch10-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+TUI & \texttt{entry-tui} \\
+CLI: ayuda / interruptores habituales & \texttt{entry-cli-switches} \\
+CLI: características condicionales & \texttt{entry-cli-features} \\
+MCP: dos formas & \texttt{entry-mcp-forms} \\
+MCP: recuentos de herramientas y proveedores & \texttt{entry-mcp-tools} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Elegir la entrada adecuada para cada situación, conocer los interruptores habituales de la CLI y las características condicionales, y explicar que ambas formas de MCP comparten un registro mientras la escucha de red se vincula solo a loopback.
+
+\paragraph{Ejercicio práctico} Usa \texttt{yeban-app --help} para encontrar el interruptor exacto de exportación de stems, exporta stems desde la interfaz gráfica y desde la CLI para el mismo proyecto y compara los recibos; ejecuta \texttt{yeban-app --print-shortcuts} y contrástalo con el panel de la interfaz; por último confirma que sin \texttt{--enable-mcp-http} el puerto HTTP de MCP no está escuchando.

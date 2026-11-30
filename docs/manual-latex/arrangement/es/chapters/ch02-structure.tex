@@ -1,0 +1,212 @@
+\chapter{Estructura de la canción: gestionar la atención por secciones}
+\label{ch:structure}
+
+\classquote{合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。}{Laozi, "Dao De Jing", ch. 64}{Traducción: «Un árbol que llena los brazos crece de un brote diminuto; una terraza de nueve pisos se levanta de un montón de tierra; un viaje de mil li empieza con un solo paso». Una canción entera crece a partir de un compás bien formado. La estructura no es cortar una canción en bloques. Decide qué escucha el oyente en cada segundo, y en qué segundo quiere seguir escuchando.}
+
+\section{La estructura no es una fórmula; es un mapa de energía}
+\label{sec:structure-map}
+
+Los compositores suelen preguntar «¿cuánto debe durar la estrofa?» o «¿tiene que repetirse el estribillo?». Esas preguntas no tienen respuesta fuera de la pieza. La estructura resuelve realmente tres cosas:
+
+\begin{enumerate}
+\item \textbf{Orientación}: ¿en qué sección está el oyente ahora? Melodía, armonía y ritmo deben dar una señal coherente.
+\item \textbf{Expectación}: ¿qué espera el oyente antes de que termine esta sección? La siguiente sección debería entregarlo, o retrasarlo deliberadamente.
+\item \textbf{Energía}: ¿es esta sección más fuerte o más débil que la anterior? ¿Cuánto, y por qué medios?
+\end{enumerate}
+
+Dibuja estas tres cosas en un gráfico con compases en el eje horizontal y energía en el vertical, y tendrás una curva de energía. La curva no es una imagen para el público; es un plano de construcción para el arreglo. Te dice qué sección necesita más partes, cuál necesita espacio y cuál necesita un cambio de textura.
+
+\section{El trabajo de cinco secciones}
+\label{sec:section-functions}
+
+Las secciones más habituales en la canción popular son intro, estrofa, \term{precoro}{precoro}, estribillo, \term{puente}{puente} y \term{outro}{outro}. No tienen que aparecer todas, pero cada una tiene un trabajo claro.
+
+\begin{longtable}{p{0.15\textwidth}p{0.27\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
+\toprule
+Sección & Trabajo principal & Posición de energía & Dónde se aplica en Yeban \\
+\midrule
+\endfirsthead
+\toprule
+Sección & Trabajo principal & Posición de energía & Dónde se aplica en Yeban \\
+\midrule
+\endhead
+Intro & Establecer timbre, tempo y ambiente; no gastar todavía los mejores trucos del estribillo & Baja a media & 4--8 compases; construye textura con una o dos pistas \\
+Estrofa & Contar la historia y dar información; mantener la armonía y el ritmo relativamente contenidos & Baja & 8 o 16 compases; melodía en un registro medio-bajo, espacio en la instrumentación \\
+Precoro & Elevar la expectación y preparar el estribillo & Media, en ascenso & 2--8 compases; añade densidad y tensión armónica, deja un gancho en el último compás \\
+Estribillo & Entregar la frase más memorable y la armonía más plena & Alta & 8 o 16 compases; voz principal más aguda, instrumentación más completa \\
+Puente & Cambiar el ángulo y crear contraste; puede bajar brevemente & Baja a media, luego se eleva & 4--8 compases; cambia acordes, groove o timbre; no escribas una segunda estrofa \\
+Outro & Cerrar o desvanecer; dar al oyente una señal de final & Media a baja & 4--8 compases; quita capas, extiende, vuelve al motivo de la intro \\
+\bottomrule
+\end{longtable}
+
+Una canción corta puede omitir el precoro o el puente; las canciones de baile, folk y narrativas también varían la duración de las secciones. No fuerces un puente solo para «sonar a canción pop». Una sección existe porque tiene un trabajo; si no tiene trabajo, no la añadas.
+
+\section{Dibujar la energía como una curva}
+\label{sec:energy-curve}
+
+Abajo hay un boceto habitual de energía para una canción pop. El eje vertical no es la sonoridad absoluta; es «cómo de llena está esta sección en relación con la anterior». El eje horizontal sigue el orden de las secciones, no la duración real en compases.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right] {time};
+    \draw[->, thick] (0,0) -- (0,4.2) node[above] {energy};
+    \draw[very thick, yebanblue] (0.2,1.1) -- (1.2,1.1) -- (1.8,1.5) -- (3.2,1.5) -- (3.8,2.2) -- (5.2,3.3) -- (6.4,3.3) -- (7.0,1.7) -- (8.4,1.7) -- (9.0,3.4) -- (10.2,3.4) -- (10.8,2.0);
+    \node[font=\scriptsize, align=center] at (0.7,0.55) {intro};
+    \node[font=\scriptsize, align=center] at (2.5,0.55) {verse};
+    \node[font=\scriptsize, align=center] at (4.5,0.55) {pre};
+    \node[font=\scriptsize, align=center] at (5.8,0.55) {chorus};
+    \node[font=\scriptsize, align=center] at (7.7,0.55) {verse 2};
+    \node[font=\scriptsize, align=center] at (9.6,0.55) {chorus 2};
+    \node[font=\scriptsize, align=center] at (10.8,0.55) {outro};
+  \end{tikzpicture}
+  \caption{Un boceto de energía pop: cada sección tiene una plenitud distinta. El estribillo no es el único pico; un puente puede bajar deliberadamente antes de elevarse de nuevo.}
+  \label{fig:energy-curve}
+\end{figure}
+
+Al dibujar la curva, marca al menos cuatro valores: cuántas pistas usa esta sección, el registro de la voz principal, cómo de denso es el ritmo y cómo de simple o compleja es la armonía. Cambiar solo uno de los cuatro no suele mover la energía lo suficiente; cambiar los cuatro a la vez es fácil perder el control. El presupuesto de instrumentación de la siguiente sección es cómo decides «cuántos de los cuatro mover».
+
+Una línea de aceptación práctica: en la escritura pop/rock habitual, una diferencia RMS entre estribillo y estrofa de unos 1,5 dB o más es una autocomprobación aproximada de que la energía realmente se abre. No es una ley para todos los géneros; calibra con discos de referencia y escucha. Si la diferencia es demasiado pequeña, añade primero partes o densidad; no empujes simplemente el fader maestro.
+
+\section{El presupuesto de instrumentación: qué añadir o quitar por sección}
+\label{sec:instrumentation-budget}
+
+Un \term{presupuesto de instrumentación}{presupuesto-de-instrumentacion} es una tabla que se rellena por sección, no una tabla de dinero. Convierte «¿qué debería añadir esta sección?» de una sensación en una elección comprobable.
+
+\begin{longtable}{p{0.16\textwidth}p{0.10\textwidth}p{0.10\textwidth}p{0.14\textwidth}p{0.13\textwidth}p{0.10\textwidth}p{0.12\textwidth}}
+\toprule
+Sección & Batería & Bajo & Armonía/pad & Voz principal & Cuerdas & Percusión \\
+\midrule
+\endfirsthead
+\toprule
+Sección & Batería & Bajo & Armonía/pad & Voz principal & Cuerdas & Percusión \\
+\midrule
+\endhead
+Intro & Ligera & Opcional & 1 capa & Motivo & Opcional & Acentos \\
+Estrofa & Básica & Básica & 1 capa & Voz principal & Poco & Poco \\
+Precoro & Más densa & Más densa & Más tensión & En ascenso & Añade sostenidos & Añade fill \\
+Estribillo & Completa & Completa & 2--3 capas & Más aguda & Completa & Completa \\
+Puente & Cambia el groove & Cambia el movimiento & Cambia acordes & Cambia de rol & Puede quitarse & Puede quitarse \\
+Outro & Reduce & Reduce & Extiende & Cierra & Extiende & Cierra \\
+\bottomrule
+\end{longtable}
+
+Sigue dos reglas al rellenar la tabla:
+
+\begin{itemize}
+\item \textbf{Las secciones vecinas difieren en al menos dos elementos.} Empujar la batería con más fuerza de la estrofa al estribillo sigue sonando a la misma sección; añade un sostenido de cuerdas y mueve el bajo de notas largas a corcheas, y cambiarán tanto la densidad como la textura.
+\item \textbf{Resta antes de añadir.} Un puente no es «añadir otro grupo nuevo de instrumentos». Quita primero la mitad del estribillo para que el oído vuelva a tener espacio; luego vuelve a añadir en la segunda mitad del puente.
+\end{itemize}
+
+\begin{tipbox}
+El presupuesto puede vivir en papel. Lo que importa es si los estados de Silencio/Solo del proyecto coinciden con él: si la tabla dice «añadir cuerdas en el estribillo» pero las cuerdas suenan de arriba abajo, la tabla ya no vale.
+\end{tipbox}
+
+\section{Cuatro formas de unir secciones}
+\label{sec:transitions}
+
+Las secciones no se terminan simplemente cortando a la siguiente. Una \term{transición}{transicion} tiene cuatro recursos habituales, cada uno con condiciones distintas:
+
+\begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
+\toprule
+Recurso & Cómo & Cuándo usarlo, y el riesgo \\
+\midrule
+\endfirsthead
+\toprule
+Recurso & Cómo & Cuándo usarlo, y el riesgo \\
+\midrule
+\endhead
+Corte duro & Cambiar de sección en un pulso fuerte o una línea de compás, sin fill & Contraste fuerte, groove claro; riesgo: brusquedad -- la sección anterior debe sentirse terminada \\
+Fill & Usar un compás de batería/bajo/guitarra para llevar el oído a la siguiente sección & De la estrofa al estribillo, final del precoro; riesgo: un fill cada vez cansa, guárdalo para las transiciones clave \\
+Transición armónica & Unir secciones con una nota común, un acorde de dominante o una modulación & Cambios grandes de tonalidad o de armonía; riesgo: exceso de diseño, el oyente solo escucha «qué listo» \\
+Espacio / puente rítmico & Parar medio pulso, quitar el kick, o dejar que la banda se calle antes del giro & Cuando hay que enfatizar la siguiente sección; riesgo: un hueco demasiado largo suena a pista rota \\
+\bottomrule
+\end{longtable}
+
+El precoro merece su propio diseño: no tiene que ser tan pleno como el estribillo; tiene que hacer sentir al oyente «ya viene». Un enfoque habitual es densificar la armonía en los dos últimos compases, elevar la melodía, añadir un fill ascendente, dejar abierto el último pulso, y dejar que todo aterrice en el primer pulso del estribillo.
+
+\section{Realizarlo en Yeban}
+\label{sec:structure-yeban}
+
+Para llevar la estructura a un proyecto de Yeban, trabaja en este orden:
+
+\begin{enumerate}
+\item \textbf{Traza primero los compases en papel.} Usa bloques de 4 u 8 compases y escribe el compás inicial y final de cada sección. No empieces escribiendo notas.
+\item \textbf{Alinea los clips en el área de arreglo.} La regla de compases y los \term{marcadores de sección}{marcador-de-seccion} sobre el área de arreglo muestran los números de compás; coloca el primer clip de cada sección en el compás objetivo para que las copias posteriores no se desvíen.
+\item \textbf{Usa Silencio para restar.} Coloca todas las capas según el presupuesto, luego silencia las capas que no deben aparecer en cada sección y escucha si el conjunto realmente baja. No elimines pistas sin más; la eliminación dificulta la comparación A/B.
+\item \textbf{Usa Solo para comprobar al protagonista.} En el estribillo, escucha especialmente la voz principal y la voz. Si la voz principal no se sostiene por sí sola cuando está en solo, arregla la melodía; no la tapes con cuerdas.
+\item \textbf{Vigila el panel de panorama.} El panel de panorama de toda la canción de Yeban muestra la distribución de energía y estructura en una vista; compáralo con la curva de papel. Una duración o densidad de sección incorrecta se vuelve evidente.
+\item \textbf{Cambia la instrumentación después de copiar.} Copiar una sección (Ctrl+C / Ctrl+V) resuelve la colocación de notas, no «debería esta sección ser idéntica». Después de copiar, cambia al menos una cosa: instrumentación, densidad o registro.
+\end{enumerate}
+
+\screenshot{arrangement-song-structure-overview}{Regla de compases/marcadores de sección en el área de arreglo junto al panel de panorama de toda la canción: mira los límites de cada sección y la distribución de energía}
+
+\section{Errores comunes y soluciones}
+\label{sec:structure-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Cada sección es igual de plena & Usa el presupuesto para que las secciones vecinas difieran en al menos dos de: número de partes, densidad, registro, tensión armónica. \\
+El estribillo solo empuja el volumen maestro & Añade primero partes, densidad y velocidad; el fader maestro es para el balance final, no para el contraste estructural. \\
+El puente se convierte en una segunda estrofa & Cambia acordes, groove o timbre; el trabajo del puente es el contraste, no la repetición. \\
+El precoro es largo y se convierte en otra estrofa & Recórtalo a 2--4 compases y deja un gancho en el último compás; su trabajo es elevar la expectación, no contar una historia nueva. \\
+La intro gasta toda la instrumentación del estribillo & La intro establece textura y motivo; guarda la armonía más plena para el estribillo. \\
+Cada transición depende de un riser o un efecto de sonido & Usa primero el corte duro, el fill, la transición armónica o el espacio; los efectos son condimento, no estructura. \\
+Copiar el loop de ocho compases por toda la canción & Cambia al menos una cosa por sección; usa el panel de panorama para comprobar si la curva de energía es una línea plana. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:structure-exercise}
+
+\begin{exercise}
+Elige una canción pop de 3--5 minutos que conozcas bien y completa tres tareas:
+\begin{enumerate}
+\item Cuenta sus secciones y compases, y luego dibuja una curva de energía. Marca el registro de la voz principal, la densidad de la batería y el número de capas armónicas de cada sección.
+\item Construye un esqueleto estructural de 32 compases en Yeban: intro 4, estrofa 8, estribillo 8, estrofa 8, estribillo 4. Usa solo batería, bajo, pad y voz principal; deja fuera el detalle.
+\item Usa el presupuesto de instrumentación para hacer A/B de la estrofa y el estribillo: silencia cada capa que «solo debería estar en el estribillo», y luego vuelve a añadirlas una a una. Anota qué capa hace más claro el contraste y qué capa podría eliminarse realmente.
+\end{enumerate}
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:structure-takeaways}
+
+\begin{itemize}
+\item La estructura es un mapa de energía: orientación, expectación y energía.
+\item Cada sección tiene un trabajo; no fuerces secciones que no tienen trabajo.
+\item Usa una curva de energía y un presupuesto de instrumentación para gestionar qué añadir y qué quitar.
+\item Las secciones vecinas difieren en al menos dos elementos; resta antes de añadir.
+\item Prefiere los recursos de transición a los efectos apilados; después de copiar una sección, cambia su instrumentación.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:02-structure-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Musical_form}{Musical form}: Mira cómo se disponen convencionalmente estrofa, estribillo y puente.
+  \item \href{https://en.wikipedia.org/wiki/Songwriting}{Songwriting}: Mira cómo la forma sirve a la historia que cuenta una canción.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Repasa cadencias y fraseo.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+La estructura no es una fórmula; es un mapa de energía & \texttt{arrangement-structure-map} \\
+El trabajo de cinco secciones & \texttt{arrangement-section-functions} \\
+Dibujar la energía como una curva & \texttt{arrangement-energy-curve} \\
+El presupuesto de instrumentación & \texttt{arrangement-instrumentation-budget} \\
+Cuatro formas de unir secciones & \texttt{arrangement-transitions} \\
+Realizarlo en Yeban & \texttt{arrangement-structure-yeban} \\
+Errores comunes y soluciones & \texttt{arrangement-structure-mistakes} \\
+Ejercicio & \texttt{arrangement-structure-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

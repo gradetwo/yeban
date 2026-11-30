@@ -1,0 +1,131 @@
+% Yeban User Guide — Chapter 6: Automation and Modulation (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH06 task.
+% Sources: yeban-model/src/project.rs AutomationWriteMode, bridge.rs automation lanes,
+% cli.rs SHORTCUTS, yeban-dsp/src/oscillator.rs global LFO, docs/manual/05-mixer-effects.md.
+
+\chapter{Automatización y modulación}
+\label{ch:automation-modulation}
+
+\classquote{易穷则变，变则通，通则久。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Traducción: “Cuando un camino se agota, cambia; con el cambio, fluye; con el flujo, perdura.” La automatización deja que los parámetros cambien con el tiempo; con el cambio, el sonido se mantiene vivo.}
+
+
+
+
+
+La automatización deja que los parámetros cambien con el tiempo: dibuja una curva o
+graba tus movimientos mientras reproduces. Este capítulo cubre cómo mostrar los
+carriles, qué significan los cuatro modos de escritura y el límite real de la
+modulación en la compilación actual.
+
+\section{Curvas de automatización y modos de escritura}
+
+\subsection{Mostrar los carriles}
+
+Pulsa A en el área de arreglo, o usa el interruptor de automatización de Vista
+(Cmd/Ctrl+Mayús+A) para mostrar los carriles de automatización. Cada pista que no
+sea maestra puede tener sus propios carriles, dispuestos por parámetro objetivo. Un
+carril contiene una polilínea cuyos vértices están conectados en orden temporal; su
+eje horizontal se alinea con la línea de tiempo del arreglo, así que puedes leer la
+curva directamente contra las posiciones de los clips.
+
+\screenshot{ch06-automation-lanes}{Carriles de automatización expandidos en el área de arreglo, mostrando una curva de parámetro con vértices}
+
+\subsection{Dibujar y editar la curva}
+
+La polilínea de un carril está hecha de vértices. Añadir uno da al parámetro un valor
+en un momento dado; los vértices vecinos se interpolan. Arrastra un vértice para
+cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
+del hueco. Las curvas se guardan con el proyecto, mueven los parámetros durante la
+reproducción y también surten efecto en la exportación.
+
+\subsection{Los cuatro modos de escritura}
+
+El modelo de Yeban define cuatro modos de escritura de automatización; conocerlos
+evita grabar curvas que no querías:
+
+\begin{description}
+  \item[Desactivado] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
+  \item[Escritura] Una vez cambiado el parámetro durante la reproducción, la escritura continúa hasta que la detienes explícitamente.
+  \item[Toque] Escribe solo mientras tocas físicamente el parámetro; al soltarlo se detiene de inmediato. Bueno para un único retoque correctivo.
+  \item[Retención] Una vez tocado, la escritura continúa incluso después de soltar, hasta detenerla explícitamente. Bueno para fijar todo un movimiento de fader.
+\end{description}
+
+\begin{table}[htbp]
+\centering
+\caption{Modos de escritura comparados}
+\label{tab:ch06-write-modes}
+\begin{tabular}{ll}
+\hline
+Modo & Después de soltar \\
+\hline
+Desactivado & No escribe \\
+Escritura & Sigue escribiendo (parada explícita) \\
+Toque & Se detiene de inmediato \\
+Retención & Sigue escribiendo (parada explícita) \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Vinculación de parámetros y LFO}
+
+\subsection{Vincular un parámetro}
+
+Un carril de automatización se vincula a un parámetro concreto en una pista
+concreta: elige el objetivo y luego dibuja en ese carril. Los parámetros de
+dispositivo (p.\ ej.\ en un efecto de inserción) también pueden ser objetivos de
+automatización; inserta el dispositivo y luego elige su parámetro en la lista de
+objetivos del carril. Los cambios de parámetro y las escrituras de automatización
+comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso
+— no obtendrás un cambio de curva que el proyecto no haya registrado.
+
+\subsection{El límite real del LFO}
+
+El núcleo DSP de Yeban sí implementa un \textbf{LFO global} (oscilador de baja
+frecuencia): uno compartido por todas las voces, evaluado por bloque, con formas de
+onda seleccionables. Pero tenlo muy en cuenta: \textbf{aún no está conectado a las
+entradas de modulación del sintetizador}. No esperes girar un mando de LFO en la
+interfaz y obtener vibrato o barrido de filtro; esas rutas de modulación siguen en
+evolución.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
+  \node[box] (a) {Pick target};
+  \node[box, right=of a] (b) {Pick write mode};
+  \node[box, right=of b] (c) {Draw / record};
+  \node[box, right=of c] (d) {Playback drives param};
+  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
+  \draw[dashed,->] (c)--(e);
+\end{tikzpicture}
+\caption{Flujo de automatización y el límite del LFO: sólido = ruta disponible, discontinuo = modulación aún no conectada}
+\label{fig:ch06-automation-flow}
+\end{figure}
+
+Por esa razón, este capítulo no describe el vibrato ni el barrido de filtro como
+funcionalidades disponibles. Si no encuentras el control en la interfaz, es que aún
+no está conectado — no es que se te haya pasado.
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch06-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Mostrar los carriles & \texttt{automation-show-lanes} \\
+Dibujar y editar la curva & \texttt{automation-edit-curve} \\
+Modos de escritura & \texttt{automation-write-modes} \\
+Vincular un parámetro & \texttt{automation-target-binding} \\
+Límite del LFO & \texttt{modulation-lfo-boundary} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Desactivado/Escritura/Toque/Retención, y saber que el LFO existe en el núcleo DSP pero aún no está conectado al sintetizador.
+
+\paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió ese segmento tocado; vuelve a Desactivado, arrastra un vértice a mano y compara de oído; por último busca un control de vibrato de LFO y confirma que actualmente no se ofrece.

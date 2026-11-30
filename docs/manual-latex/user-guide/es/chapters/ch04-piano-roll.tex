@@ -1,0 +1,137 @@
+% Yeban User Guide — Chapter 4: The Piano Roll (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH04 task.
+% Sources: app.slint roll properties and menus, help.rs tour, bridge.rs pitch lanes,
+% docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.
+
+\chapter{El Piano Roll}
+\label{ch:piano-roll}
+
+\classquote{凡音之起，由人心生也。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Traducción: “Toda la música empieza en el corazón humano.” Antes de que una nota caiga en el rollo hay una emoción que expresar; la técnica y las reglas sirven a lo que se oye.}
+
+
+
+
+
+El Piano Roll es donde se escriben las notas MIDI: el tiempo corre en horizontal y
+la altura en vertical. Este capítulo cubre cómo abrirlo, dibujar notas, editar la
+velocidad y cuantizar, además de los límites actuales del arrastre de notas.
+
+\section{Abrir y recorrer la vista}
+
+\subsection{Abrir el rollo}
+
+Pulsa P, o cambia al Piano Roll — la primera pestaña de la consola inferior; F7 es
+la tecla directa de esa pestaña. Selecciona un clip en una pista de sintetizador
+MIDI y el rollo muestra las notas de ese clip.
+
+\subsection{Leer las dos dimensiones}
+
+El eje horizontal es el tiempo (en ticks, convertidos a compases/pulsos a partir de
+la indicación de compás del proyecto); el eje vertical es la altura, dispuesta en
+carriles de altura de agudo a grave, con etiquetas de tecla a la izquierda (p.\
+ej.\ C4, Eb5) como referencia. Una lectura en la parte superior muestra el rango de
+alturas visible en ese momento. Abajo está el carril de velocidad, donde la velocidad
+de cada nota aparece como una barra vertical.
+
+\screenshot{ch04-roll-overview}{El Piano Roll completo, con la regla de tiempo, los carriles de altura con etiquetas de tecla y el carril de velocidad etiquetados}
+
+\subsection{Zoom y encuadre}
+
+Cmd/Ctrl+Arriba/Abajo acerca las pistas en vertical; Cmd/Ctrl+=/-- acerca la línea
+de tiempo en horizontal. El rollo tiene una noción de «encuadre»: puedes encuadrar
+el clip actual, la pista actual o todo el contenido. Las alturas fuera de la ventana
+visible no se dibujan — cambia el encuadre para verlas.
+
+\section{Entrada de notas, selección y movimiento}
+
+\subsection{Dibujar notas}
+
+La visita guiada lo dice claramente: \textbf{la tecla numérica 2 es la herramienta
+de dibujo}; haz clic en el rollo y una nota cae ahí. La posición de caída procede
+del clic: horizontal para el tiempo, vertical resuelta a partir de la coordenada y
+en un carril de altura. Una vez dibujada, arrastra la nota para cambiar el tiempo o
+la altura, o arrastra su borde derecho para cambiar la longitud.
+
+\subsection{Seleccionar y arrastrar}
+
+Hacer clic en una nota la selecciona. En la versión actual, el arrastre con el
+puntero actúa solo sobre la nota que está bajo el puntero — aunque haya varias
+seleccionadas, arrastrar una deja a las demás donde están. Así que el «arrastre en
+grupo» y el «cambio de duración en grupo» aún no funcionan; mueve las notas una a
+una, o espera hasta que la capacidad llegue oficialmente. Yeban no disfraza una
+operación no implementada de éxito.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Select clip};
+  \node[box, right=of a] (b) {Draw with key 2};
+  \node[box, right=of b] (c) {Drag pitch / length};
+  \node[box, right=of c] (d) {Quantize / humanize};
+  \node[box, right=of d] (e) {Audition};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Flujo habitual del rollo: seleccionar clip $\to$ dibujar $\to$ editar altura/longitud $\to$ cuantizar $\to$ escuchar}
+\label{fig:ch04-roll-flow}
+\end{figure}
+
+\section{Velocidad, cuantización y herramientas de escala}
+
+\subsection{Velocidad}
+
+En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altura es
+su velocidad. Puedes editar la velocidad de una nota directamente ahí; el rollo
+previsualiza el valor mientras arrastras.
+
+\subsection{Cuantizar y humanizar}
+
+Editar $\to$ Cuantizar notas (Cuantizar a 1/16)... ajusta las notas seleccionadas a
+una rejilla de 1/16; Editar $\to$ Humanizar notas... abre un diálogo con ajustes de
+variación temporal, variación de velocidad, intensidad y semilla para que los
+resultados mecánicos suenen más naturales. Ambas afectan solo a la selección actual.
+
+\screenshot{ch04-humanize-dialog}{El diálogo Humanizar mostrando las entradas de variación temporal, variación de velocidad e intensidad}
+
+\subsection{Herramientas de escala y acordes}
+
+La versión actual ofrece etiquetas de tecla en los carriles de altura como
+referencias de altura; si existen herramientas independientes de generación de
+escalas o acordes depende de la compilación que uses — no des por sentada una entrada
+que no esté presente. Editar $\to$ Generación de batería (Batería)... sí existe y
+puede generar un clip de batería a partir de estilo, complejidad y semilla.
+
+\section{Edición por pasos y ayuda con acordes}
+
+«Edición por pasos» significa aquí escribir notas un paso fijo cada vez: coloca una
+nota en cada celda objetivo con la herramienta de dibujo y luego usa la cuantización
+para ordenar el tiempo. No es un generador de melodías de un clic.
+
+Para los acordes, el enfoque disponible es dibujar varias alturas apiladas en el
+mismo momento y verificar de oído; la generación automática de progresiones de
+acordes queda fuera del alcance de este capítulo y no se describe como disponible.
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch04-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Abrir el rollo / dos dimensiones & \texttt{roll-open-view} \\
+Zoom y encuadre & \texttt{roll-zoom-framing} \\
+Dibujar notas y selección & \texttt{roll-note-entry} \\
+Seleccionar y arrastrar (límite de una nota) & \texttt{roll-note-drag} \\
+Carril de velocidad & \texttt{roll-velocity-lane} \\
+Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
+Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar que el arrastre afecta actualmente a una sola nota.
+
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una nota y confirma que las demás se quedan en su sitio.

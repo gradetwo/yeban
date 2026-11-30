@@ -1,0 +1,132 @@
+\chapter{Estructura de ganancia}
+\label{chap:gain-structure}
+
+\classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{Traducción: Sazónalo hasta el sabor justo: añade lo que falta y drena lo que sobra. Nota: la estructura de ganancia hace que cada etapa sea suficiente sin sobrecargarla.}
+
+La estructura de ganancia trata de lo grande que debe ser la señal en cada etapa. No es lo mismo que el fader: la ganancia fija el nivel que entra en la siguiente etapa, mientras que el fader fija lo fuerte que suena esta pista en relación con las demás. Primero una ganancia limpia; el fader solo tiene sentido después de eso.
+
+\section{Nivel, ganancia, fader}
+
+\begin{itemize}
+  \item \term{Nivel}: el tamaño de una señal en un momento dado, normalmente expresado en dBFS o dB.
+  \item \term{Ganancia}: amplificación o atenuación aplicada por un dispositivo. Subir la ganancia hace la señal más fuerte, y también hace más fuertes el ruido y la distorsión.
+  \item \term{Fader}: el control de volumen relativo de una tira de canal. Cambia la parte que esta pista aporta al bus, no «corrige la distorsión».
+\end{itemize}
+
+Tratar el fader como una tecla universal de volumen es el error de mezcla más común: cuando una pista suena demasiado baja, se sube el fader a +6 dB y se descubre que la cadena de dispositivos ya estaba recortando; cuando una pista suena demasiado alta, se baja el fader a −30 dB y se pierde toda la dinámica. El orden correcto es poner primero la cadena de dispositivos en un nivel sensato y luego usar el fader para el equilibrio relativo.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (source) {Source / clip};
+  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
+  \node[box, right=of devices] (fader) {Fader\\relative volume};
+  \node[box, right=of fader] (bus) {Bus\\summing};
+  \node[box, right=of bus] (master) {Master\\monitor / export};
+
+  \draw[arrow] (source) -- (devices);
+  \draw[arrow] (devices) -- (fader);
+  \draw[arrow] (fader) -- (bus);
+  \draw[arrow] (bus) -- (master);
+\end{tikzpicture}}
+\end{center}
+
+«Ganancia de la cadena de dispositivos» en el diagrama es el nivel de trabajo dentro de los dispositivos, no el fader del mezclador. Yeban actualmente no expone ningún mando editable de ganancia de entrada en la tira de canal; la ganancia dentro de la cadena de dispositivos proviene de los propios parámetros de cada efecto, tratados en los capítulos 3 y 4.
+
+\section{Lecturas en la tira de canal de Yeban}
+
+Cada tira de canal de la consola del mezclador (X / F8) tiene los siguientes controles y lecturas. Los rangos y valores predeterminados provienen de \texttt{TrackV3} y del código de mapeo del fader; la interfaz muestra una pantalla con pérdida de un decimal.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
+\hline
+Control/lectura & Rango y valor predeterminado & Comportamiento \\
+\hline
+Fader de pista \texttt{volume\_db} & −60,0 a +6,0 dB; predeterminado 0,0 dB & Recorrido lineal del fader; 0 dB se sitúa alrededor del 90,9 \% del recorrido; doble clic para restablecer a 0 dB \\
+Panorama \texttt{pan} & −1,0 a +1,0; predeterminado 0,0 & Arrastra a izquierda/derecha; doble clic para centrar \\
+Silencio / solo & Booleano; predeterminado falso & Herramientas de audición; no eliminan contenido \\
+Medidor de pista & Normalizado 0,0–1,0 & Proviene del \texttt{MeterFrame} del motor; por encima de 0,8 pasa al color de advertencia \\
+Medidores maestros & Izquierdo/derecho, cada uno 0,0–1,0 & Reflejan el fotograma maestro a 60 Hz \\
+Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se muestra en la sala de control; etiquetada como EBU R128 \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Se muestra cuando el mezclador está maximizado & Actualmente es una pantalla estática; no hay ninguna acción cableada de ganancia de entrada editable ni de inversión de polaridad \\
+\hline
+\end{tabular}
+\caption{Controles y lecturas de la tira de canal de Yeban}
+\label{tab:channel-strip-readings}
+\end{table}
+
+\screenshot{mixer-channel-strip}{La consola del mezclador está maximizada y una tira de canal está totalmente visible: nombre, IN/Ø, dB del fader, panorama y medidor.}
+
+La posición del fader y los dB no guardan una relación exponencial; el recorrido se mapea linealmente a −60,0 a +6,0 dB. Bajar el fader ligeramente desde 0 dB cambia los dB muy poco; solo cerca de la parte inferior del recorrido llega a −60 dB. Lee el número, no solo la altura de la tapa.
+
+El medidor de pista es un valor normalizado, no un número en dBFS. Úsalo para ver si hay señal y si va demasiado alta; lee el pico preciso y la sonoridad en la sala de control. Por encima de 0,8 el medidor cambia al color de advertencia, que significa «cerca del tope», no «ya está recortando». Si se mantiene en la zona de advertencia, corrígelo antes de exportar.
+
+\section{Tres principios de la estructura de ganancia}
+
+\begin{enumerate}
+  \item \term{Primero la ganancia, después el fader}: fija un nivel de trabajo sensato en la cadena de dispositivos y luego equilibra con el fader. Si la cadena ya recorta, bajar el fader solo hace más pequeña la forma de onda recortada; no la repara.
+  \item \term{Deja margen dinámico en cada etapa}: no empujes todo a 0 dBFS. Deja espacio para la dinámica, la suma en paralelo y el procesamiento de bus; durante la mezcla, el margen de pico suele importar más que «parecer más fuerte».
+  \item \term{Amplifica solo cuando sea necesario}: más fuerte no es automáticamente mejor. Cuando una pista necesita sonar más fuerte, comprueba primero el arreglo, el timbre y el equilibrio; un aumento ciego de ganancia eleva juntos el ruido, la distorsión y el enmascaramiento.
+\end{enumerate}
+
+«0 dBFS» es la escala completa digital, no un volumen estándar. El 0 dB del fader de Yeban es solo un punto de referencia del proyecto; no significa que la señal esté a 0 dBFS. El nivel real lo determinan juntos la fuente, la cadena de dispositivos y el fader.
+
+\section{Comprobación etapa por etapa}
+
+\begin{enumerate}
+  \item Pon en solo la pista actual y confirma que hay señal; el medidor no debe estar a cero. Si no hay señal, comprueba primero el clip, el estado de silencio/solo y el bypass de dispositivos; no toques el fader.
+  \item Comprueba si el medidor de pista se mantiene por encima de 0,8. Si es así, vuelve a la cadena de dispositivos e inspecciona primero la ganancia y los parámetros de efecto, y luego lleva el fader a una posición sensata.
+  \item Equilibra con los faders: empieza con el esqueleto de voz principal, batería y bajo, y luego coloca las demás pistas a su alrededor. No empujes todas las pistas de la primera a la última.
+  \item Comprueba el bus maestro y la sala de control: si el medidor maestro está clavado cerca del tope, si la sonoridad LUFS integrada/a corto plazo está en el mismo rango que la referencia, y si el pico en dBTP tiene margen.
+  \item Antes de exportar, comprueba una vez más el silencio/solo, la pista de referencia y los dispositivos en bypass. Cualquiera de ellos fuera de lugar puede hacer que la exportación difiera de lo que oíste en el proyecto.
+\end{enumerate}
+
+\section{Errores comunes}
+
+\begin{itemize}
+  \item \term{Usar el fader para corregir el recorte}: el fader solo puede cambiar el tamaño de una señal ya recortada; no puede restaurar la forma de onda.
+  \item \term{Subir todos los faders}: si todas las pistas suben +6 dB, el bus maestro solo recorta antes; el equilibrio relativo no requiere un aumento general.
+  \item \term{Confundir el volumen de monitorización con el volumen de mezcla}: DIM/MONO/SIDE solo cambian cómo monitorizas. El fader maestro es estado del proyecto; no los confundas.
+  \item \term{Tratar IN:0.0dB como un mando de ganancia de entrada}: actualmente es solo una lectura estática en el mezclador maximizado, sin ninguna acción editable. Para cambiar la ganancia de dispositivo, edita los parámetros de efecto correspondientes en la cadena de dispositivos.
+\end{itemize}
+
+\section{Ejercicio}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Elige una pista con variación de nivel. Ponla en solo y confirma que el medidor no está a cero; luego comprueba «ganancia de la cadena de dispositivos $\to$ fader $\to$ bus» en orden.
+  \item Baja el fader de 0 dB a $-12$ dB y luego restaura la misma sonoridad en la cadena de dispositivos; compara transitorios y piso de ruido.
+  \item Anota una sección en la que el medidor entre en la zona de advertencia de 0,8; comprueba primero la cadena de dispositivos y luego usa el fader para el equilibrio relativo. No corrijas el recorte con el fader.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda de este capítulo}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Nivel, ganancia, fader & \texttt{gain-level-fader} \\
+Lecturas en la tira de canal de Yeban & \texttt{gain-channel-strip} \\
+Tres principios de la estructura de ganancia & \texttt{gain-structure-principles} \\
+Comprobación etapa por etapa & \texttt{gain-check-workflow} \\
+Errores comunes & \texttt{gain-common-mistakes} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 2}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Técnicas de Sound On Sound: compara la práctica de ganancia, nivel y calibración de monitorización, y completa lo que significa «suficiente en cada etapa».
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: estudia los diagramas de nivel y rango dinámico, y observa por qué el margen dinámico se sitúa entre la sobrecarga y el piso de ruido.
+\end{itemize}

@@ -1,0 +1,240 @@
+\chapter{Panorama del arreglo: construye primero las capas}
+\label{ch:overview}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi, "Encouraging Learning"}{Traducción: «Sin pasos acumulados no se llega a mil li; sin pequeños arroyos reunidos no hay río ni mar». El arreglo también se construye capa a capa, una pequeña a la vez. Arreglar no es meter el mayor número de instrumentos en el mismo compás. Es dejar que cada capa diga lo correcto en el momento correcto.}
+
+\section{Qué arregla realmente el arreglo}
+\label{sec:what-is-arrangement}
+
+Una canción puede ser una guitarra y una voz, o cuarenta pistas. Ambas pueden estar bien arregladas. La diferencia no es el número de pistas, sino si las \textbf{capas funcionales} están claras. Este volumen usa cuatro \term{capas de arreglo}{capa-de-arreglo}:
+
+\begin{enumerate}
+\item \textbf{Capa rítmica}: batería, percusión y bajo, más la guitarra o el teclado rítmico que sostiene el groove. Responde a «¿cómo se mueve esta canción?».
+\item \textbf{Capa armónica}: pads, arpegios e instrumentos de acordes. Responde a «¿sobre qué suelo armónico se sostiene esta canción?».
+\item \textbf{Capa melódica}: voz principal, instrumento principal y contramelodía. Responde a «¿qué frase debe recordar el oyente?».
+\item \textbf{Capa de color y atmósfera}: pads de sintetizador, muestras, ambiente y efectos de sonido. Responde a «¿de qué color es esta canción?».
+\end{enumerate}
+
+Las cuatro capas son \textbf{funciones}, no una instrumentación fija. Un piano puede sostener a la vez la armonía y el ritmo; un pad de sintetizador puede aportar armonía y atmósfera. La prueba no es «¿qué instrumento es?» sino «¿a qué capa está sirviendo ahora mismo?».
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (color) at (0,4.05) {\textbf{Colour / atmosphere}: synth pads, samples, ambience, effects};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (melody) at (0,2.7) {\textbf{Melody}: lead vocal, lead instrument, counter-line, answering phrases};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (harmony) at (0,1.35) {\textbf{Harmony}: pads, arpeggios, chordal instruments};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (rhythm) at (0,0) {\textbf{Rhythm}: drums, percussion, bass, rhythm guitar/keyboard};
+    \draw[->, thick, yebanblue] (rhythm.north) -- (harmony.south);
+    \draw[->, thick, yebanblue] (harmony.north) -- (melody.south);
+    \draw[->, thick, yebanblue] (melody.north) -- (color.south);
+    \node[anchor=west, align=left, text width=4.2cm] at (4.8,1.6) {Bottom to top is not a\\ranking of importance.\\It is ``build the skeleton,\\then choose the colour''.};
+  \end{tikzpicture}
+  \caption{Las cuatro capas funcionales del arreglo. Se sostienen entre sí; no son una clasificación por número de pistas.}
+  \label{fig:four-layers}
+\end{figure}
+
+\section{La tarjeta de rol: tres casillas antes de escribir una parte}
+\label{sec:role-card}
+
+Antes de colocar la primera nota en el piano roll, escribe una \term{tarjeta de rol}{tarjeta-de-rol} de tres casillas para la parte. Si las tres casillas no están claras, ninguna cantidad de notas evitará que las partes choquen.
+
+\begin{longtable}{p{0.20\textwidth}p{0.36\textwidth}p{0.36\textwidth}}
+\toprule
+Casilla & Pregunta & Qué sale mal si es vaga \\
+\midrule
+\endfirsthead
+\toprule
+Casilla & Pregunta & Qué sale mal si es vaga \\
+\midrule
+\endhead
+Función & ¿Es una base de fundamentales, un groove, un relleno armónico, una voz principal, una contralínea o atmósfera? & Dos partes luchan por un mismo trabajo; el resultado es grueso pero embarullado. \\
+Registro & ¿Dónde están aproximadamente sus notas graves, centrales y agudas? & Todo se sienta en el registro medio y la voz desaparece. \\
+Carácter rítmico & ¿Base sostenida, corcheas regulares, síncopa, espacio o una frase libre? & Cada parte se mueve a la vez y el oyente pierde el punto de aterrizaje. \\
+\bottomrule
+\end{longtable}
+
+Parte de los registros de la tabla siguiente, y luego calibra con discos de referencia. Son \textbf{puntos de partida}, no prohibiciones:
+
+\begin{longtable}{p{0.24\textwidth}p{0.32\textwidth}p{0.36\textwidth}}
+\toprule
+Parte & Registro típico (notas MIDI) & Nota \\
+\midrule
+\endfirsthead
+\toprule
+Parte & Registro típico (notas MIDI) & Nota \\
+\midrule
+\endhead
+Bajo & Mi1--Sol2 (28--43) & Mayormente notas fundamentales; las excursiones frecuentes por encima de Do3 tienden a sonar melódicas y a robar protagonismo. \\
+Guitarra rítmica & Alrededor del rango fundamental Mi3--Si3 & Un riff de una sola nota suele sonar más pesado que los acordes completos; deja un poco de espacio cada cuatro compases. \\
+Teclado / pad & Do3--Do5 & Mantente fuera del registro más cómodo de la voz; deja el medio a la melodía. \\
+Voz principal & El registro cómodo de la voz o el instrumento principal de referencia & No subas toda la parte una octava por «potencia»; cambia primero la densidad y la instrumentación. \\
+Batería & Trabajos graves y de rango medio & El kick sostiene los graves, la caja sostiene el esqueleto de rango medio; la caja no es la voz principal del groove. \\
+\bottomrule
+\end{longtable}
+
+\begin{tipbox}
+La tarjeta no tiene que vivir en el archivo del proyecto. Basta el nombre de una pista o una nota en un clip vacío: «Bajo -- base de fundamentales -- Mi1/Sol2 -- mayormente corcheas, un pulso de espacio cada cuatro compases». Escribirlo es más fiable que apilar pistas a ojo.
+\end{tipbox}
+
+\section{Arreglar primero, mezclar después}
+\label{sec:arrangement-before-mixing}
+
+El arreglo y la mezcla resuelven problemas distintos:
+
+\begin{itemize}
+\item \textbf{Arreglo} decide qué sonidos existen, en qué registro, en qué momento y para qué función.
+\item \textbf{Mezcla} decide cómo esos sonidos comparten nivel, rango de frecuencias, espacio y dinámica.
+\end{itemize}
+
+El orden no se puede invertir. La razón práctica: si dos partes empiezan en el mismo registro, en el mismo pulso y haciendo el mismo trabajo, el ingeniero de mezcla solo podrá separarlas con EQ fuerte, compresión dura o alejando una de ellas. El resultado es fino, artificial y pierde la intención del arreglo. Resuelve el conflicto primero con registro, ritmo e instrumentación; luego la mezcla podrá añadir pulido en lugar de apagar un incendio.
+
+\begin{warnbox}
+Cuando algo suena embarullado, haz primero tres preguntas de arreglo: ¿están estas dos partes en el mismo registro? ¿Están haciendo lo mismo en el mismo pulso? ¿Podría simplemente eliminarse una de ellas? Solo después de descartarlas deberías recurrir a la EQ y la compresión.
+\end{warnbox}
+
+\section{Ver las cuatro capas en Yeban: la demo de seis pistas}
+\label{sec:yeban-demo}
+
+Yeban abre un proyecto de demostración por defecto. No es una captura de tutorial; es un \texttt{YebanProjectV1} real con seis pistas ordinarias y un bus maestro, lo que lo convierte en un buen lugar para ver cómo se separan las cuatro capas.
+
+\begin{longtable}{p{0.18\textwidth}p{0.18\textwidth}p{0.56\textwidth}}
+\toprule
+Pista & Tipo & Qué observar \\
+\midrule
+\endfirsthead
+\toprule
+Pista & Tipo & Qué observar \\
+\midrule
+\endhead
+Batería & MIDI & El esqueleto rítmico; la demo la deja en solo por defecto, lo que hace fácil escuchar primero el groove. \\
+Bajo & Audio & Movimiento de fundamentales y graves; junto con la batería decide cómo se mueve la canción. \\
+Pad & MIDI & El fondo armónico sostenido; comprueba si deja el registro medio a la voz. \\
+Voz principal & MIDI & La voz principal de la capa melódica; comprueba si comparte registro con el pad. \\
+Cuerdas & MIDI & Color y atmósfera, pero también capaces de sostener armonía o contrapunto; si engrosan o roban protagonismo depende de la escritura. \\
+Percusión & Audio & Color y detalle en la capa rítmica; silenciada por defecto, lo que la hace útil para A/B. \\
+Master & Salida maestra & El punto de suma de todas las pistas; no es una capa de arreglo, pero decide la impresión final. \\
+\bottomrule
+\end{longtable}
+
+Con la demo abierta, haz tres cosas:
+
+\begin{enumerate}
+\item Pulsa \textbf{Espacio} y escucha primero todo el conjunto. No pongas nada en solo de inmediato.
+\item En el área de arreglo, pon cada pista en solo por turnos y escucha qué trabajo hace; luego silénciala y escucha qué pierde el conjunto.
+\item Abre el piano roll (\textbf{P / F7}) y mira qué registros ocupan la batería, el pad y la voz principal; abre el mezclador (\textbf{X / F8}) y mira cuánto nivel ocupa cada parte.
+\end{enumerate}
+
+Esto no es escucha pasiva. Es desarmar una pieza terminada en capas funcionales. Solo cuando sabes desarmarla puedes construir la tuya.
+
+\screenshot{arrangement-demo-six-tracks}{Las seis pistas ordinarias y el bus maestro del proyecto de demostración: pon cada pista en solo y en silencio para observar las cuatro capas}
+
+\section{El método de tres pasadas: de un esqueleto de ocho compases a una sección completa}
+\label{sec:three-pass}
+
+No empieces en el compás uno rellenando todas las partes a la vez. Usa tres pasadas; cada pasada resuelve un problema.
+
+\subsection*{Primera pasada: esqueleto}
+Escribe primero la capa rítmica y las fundamentales armónicas. Como mínimo: colocación de kick y caja, un movimiento de fundamentales del bajo, y un pad o teclado que haga audibles los cambios de acorde. Todavía no escribas adornos de la voz principal ni atmósfera. El objetivo es: \textbf{tres o cuatro partes, un loop de ocho compases que se sostenga por sí solo.}
+
+\subsection*{Segunda pasada: protagonista}
+Escribe la melodía principal o la voz. Usa un solo sonido para que la frase quede clara; no apiles tres pistas a la vez. Cuando esté escrita, silencia el pad temporalmente y comprueba si la voz principal se sostiene sola; luego reactiva el pad y comprueba si bloquea el registro central de la voz principal.
+
+\subsection*{Tercera pasada: color}
+Solo ahora añade cuerdas, pads de sintetizador, detalle de percusión, contramelodías y frases de respuesta. Por cada capa añadida, responde: «¿qué hueco rellena? ¿Qué pierde el conjunto si la quito?». Si no puedes responder, todavía no la añadas.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass1) at (-4.7,0) {\textbf{Pass 1 -- skeleton}\\drums / bass / harmonic roots\\goal: eight bars stand up};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass2) at (0,0) {\textbf{Pass 2 -- protagonist}\\lead melody / vocal\\goal: one sentence is remembered};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass3) at (4.7,0) {\textbf{Pass 3 -- colour}\\strings / synths / percussion\\goal: every layer has a job};
+    \draw[->, thick, yebanblue] (pass1) -- (pass2);
+    \draw[->, thick, yebanblue] (pass2) -- (pass3);
+  \end{tikzpicture}
+  \caption{El método de tres pasadas: cada pasada añade una clase de función, para que puedas escuchar quién lucha con quién.}
+  \label{fig:three-pass}
+\end{figure}
+
+\section{La energía no es solo «una octava más arriba»}
+\label{sec:energy}
+
+El \term{estribillo}{estribillo} debe sentirse más fuerte que la \term{estrofa}{estrofa}, pero «más fuerte» no significa transponer cada instrumento una octava más arriba. Un orden más fiable es:
+
+\begin{enumerate}
+\item \textbf{Añadir partes}: la estrofa tiene batería, bajo y pad; el estribillo añade sostenidos de cuerdas, guitarra rítmica o una segunda voz.
+\item \textbf{Añadir densidad}: la batería de la estrofa toca solo acentos clave; el estribillo añade hi-hats cerrados de corcheas o semicorcheas, y el bajo pasa de notas largas a corcheas dirigidas.
+\item \textbf{Añadir velocidad}: deja respirar la interpretación o la programación; el estribillo se sitúa un nivel controlado por encima de la estrofa en lugar de que toda la canción comparta una sola velocidad.
+\item \textbf{Considerar el registro en último lugar}: subir una octava ilumina el sonido pero es lo que más fácilmente aglomera la voz; úsalo solo cuando los tres primeros movimientos no basten.
+\end{enumerate}
+
+Este es el orden de juicio que se repite en todo el volumen: \textbf{la función primero, el registro segundo, el timbre en último lugar.} La mezcla se encarga después del balance de frecuencias y del espacio.
+
+\section{Errores comunes y soluciones}
+\label{sec:overview-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Cada parte se sienta en el registro medio & Escribe un registro para cada parte; aleja el pad del centro vocal y devuelve el bajo a los graves. \\
+Más pistas deben significar «más lleno» & Elimina las capas sin función; cada capa debe responder a «¿qué falta sin ella?». \\
+Una sola velocidad plana para toda la canción & Deja espacio dinámico entre estrofa y estribillo; una diferencia de velocidad es más natural que una diferencia de altura. \\
+Copiar el loop de ocho compases de arriba abajo & Cambia al menos una cosa por sección -- instrumentación, densidad o registro -- y comprueba la curva de energía en los marcadores de sección. \\
+Usar EQ y compresión para ocultar conflictos de arreglo & Cambia primero el registro, el ritmo y el número de partes; la mezcla es para añadir pulido. \\
+El pad tapa la voz principal & Mueve el pad por debajo o por encima del registro central de la voz principal; reduce el número de voces del pad si hace falta. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:overview-exercise}
+
+\begin{exercise}
+Abre el proyecto de demostración de Yeban y completa tres tareas; escribe los resultados en una hoja de papel:
+\begin{enumerate}
+\item Pon cada pista en solo y en silencio, y luego escribe una tarjeta de rol de tres casillas para cada una de las seis pistas ordinarias (función, registro, carácter rítmico).
+\item Usando solo batería, bajo y pad, construye un loop de ocho compases; mantén el bajo mayormente en fundamentales y mantén el pad fuera del registro central de la voz.
+\item Escribe una voz principal de cuatro compases sobre el loop. Luego haz dos comparaciones: quita el pad una vez, y sube el pad una octava una vez. ¿Qué versión hace la voz principal más clara, y por qué?
+\end{enumerate}
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:overview-takeaways}
+
+\begin{itemize}
+\item Arregla por capa funcional: ritmo, armonía, melodía, color y atmósfera.
+\item Escribe una tarjeta de rol antes de cada parte: función, registro, carácter rítmico.
+\item Arregla primero y mezcla después; no dejes los conflictos de arreglo para la EQ y la compresión.
+\item Usa tres pasadas: esqueleto, protagonista, color; cada pasada resuelve un problema.
+\item Construye la energía primero con partes, densidad y velocidad; subir una octava es el último recurso.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:01-overview-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arrangement}{Arrangement}: Empieza separando el arreglo de la composición.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Lecciones gratuitas sobre intervalos y acordes.
+  \item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{Free music theory course}: Un curso desde cero que cubre ritmo y notación.
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{Orchestrating a melody in practice}: Mira cómo una melodía se convierte en un arreglo completo, capa a capa.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+Qué arregla realmente el arreglo & \texttt{arrangement-what-is-arrangement} \\
+La tarjeta de rol & \texttt{arrangement-role-card} \\
+Arreglar primero, mezclar después & \texttt{arrangement-before-mixing} \\
+Ver las cuatro capas en Yeban & \texttt{arrangement-yeban-demo} \\
+El método de tres pasadas & \texttt{arrangement-three-pass} \\
+La energía no es solo una octava más arriba & \texttt{arrangement-energy} \\
+Errores comunes y soluciones & \texttt{arrangement-common-mistakes} \\
+Ejercicio & \texttt{arrangement-overview-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

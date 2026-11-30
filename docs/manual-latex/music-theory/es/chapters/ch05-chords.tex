@@ -1,0 +1,234 @@
+\clearpage
+\chapter{Acordes}
+
+\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
+Poetry states the intent; song prolongs the words; the voice follows the song; the pitch-pipes harmonize the voice. When the eight instruments are in accord and none oversteps its order, gods and humans are at peace.}{The Book of Documents · Canon of Shun}{«La poesía, la canción, la voz y la altura se despliegan una a partir de otra, y la meta es que los ocho instrumentos estén en acuerdo sin que ninguno se apodere del lugar de otro. Un acorde es el mismo problema en miniatura: varias notas distintas suenan a la vez sin enterrarse ni luchar entre sí.»}
+
+\label{sec:chords}
+
+\section*{Qué podrás hacer después de este capítulo}
+\begin{itemize}
+  \item Oír o ver tres notas y decir si forman una tríada, nombrando la fundamental, la tercera y la quinta.
+  \item Distinguir tríadas mayores, menores, disminuidas y aumentadas, además de los acordes de séptima comunes, y escribir sus fórmulas de semitonos y sus símbolos.
+  \item Usar inversiones y símbolos con barra para cambiar el bajo y suavizar la conducción de voces.
+  \item Apilar acordes en el Piano Roll de Yeban, oír dónde está la fundamental y entender qué puede y qué no puede hacer el carril de acordes.
+\end{itemize}
+
+\section{Acordes: tres o más notas como una unidad funcional}
+
+Un acorde no es «cualquieras notas que suenan juntas». Es un conjunto de notas construidas desde una fundamental a intervalos fijos. La más común es la tríada: fundamental, tercera y quinta. La tercera decide mayor o menor, la quinta decide justa, disminuida o aumentada, y la fundamental decide la función del acorde en la tonalidad.
+
+Para deletrear un acorde, fija primero la fundamental y cuenta semitonos hacia arriba. Desde C:
+
+\[
+\mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
+\]
+
+C--E es una tercera mayor (cuatro semitonos), y E--G es una tercera menor (tres semitonos), así que C--E--G es una tríada mayor. Baja la tercera un semitono y C--E\flatsym--G se convierte en una tríada menor; cambia la tercera y la quinta juntas y la cualidad cambia con ellas.
+
+\section{Las cuatro tríadas}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+\toprule
+Tipo & Semitonos desde la fundamental & En do & Sonido \\
+\midrule
+Tríada mayor & 0, 4, 7 & C E G & brillante, estable \\
+Tríada menor & 0, 3, 7 & C E\flatsym{} G & suave, interior \\
+Tríada disminuida & 0, 3, 6 & C E\flatsym{} G\flatsym & tensa, inestable \\
+Tríada aumentada & 0, 4, 8 & C E G\sharpsym & flotante, simétrica \\
+\bottomrule
+\end{tabular}
+
+Tabla 5-1. Las cuatro tríadas. En la fórmula, 0 es la fundamental; los demás números son la tercera y la quinta medidas en semitonos por encima de ella.
+\end{center}
+
+La tríada disminuida baja tanto la tercera como la quinta; la tríada aumentada sube la quinta. Ninguna es una base consonante estable, así que suelen servir como color o transición. Las tríadas mayor y menor son el esqueleto de la mayor parte de la armonía pop, rock, jazz y de cine.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=2.8cm,y=0.55cm,font=\scriptsize]
+  \foreach \y in {0,3,4,7} {\draw[gray!45] (0,\y) -- (3.2,\y);}
+  \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
+    \node[left,font=\tiny] at (-0.08,\y) {\lab};
+  }
+  \foreach \x/\lab in {1.0/major triad,2.5/minor triad} {
+    \draw[gray] (\x,-0.3) -- (\x,7.4);
+    \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
+  }
+  \foreach \y in {0,4,7} {\fill (1.0,\y) circle (2.2pt);}
+  \foreach \y in {0,3,7} {\fill (2.5,\y) circle (2.2pt);}
+\end{tikzpicture}
+
+\small Figura 5-1. Tríadas de do mayor y do menor. Las filas son distancias en semitonos por encima de la fundamental; los puntos rellenos son notas del acorde. La tríada mayor usa +0/+4/+7, la menor +0/+3/+7.
+\end{minipage}
+\end{center}
+
+\section{Acordes de séptima: añadir otra tercera}
+
+Un acorde de séptima añade una séptima por encima de la tríada. No es «una tríada más cualquier nota»: la relación entre la séptima y la fundamental determina la cualidad del acorde. Los cinco tipos comunes:
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
+\toprule
+Tipo & Semitonos & En do & Símbolo \\
+\midrule
+Séptima de dominante & 0, 4, 7, 10 & C E G B\flatsym & C7 \\
+Séptima mayor & 0, 4, 7, 11 & C E G B & Cmaj7 \\
+Séptima menor & 0, 3, 7, 10 & C E\flatsym{} G B\flatsym & Cm7 \\
+Séptima semidisminuida & 0, 3, 6, 10 & C E\flatsym{} G\flatsym{} B\flatsym & Cm7\flatsym5 \\
+Séptima disminuida & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{} (enarmónico la) & Cdim7 \\
+\bottomrule
+\end{tabular}
+
+Tabla 5-2. Cinco acordes de séptima comunes. La séptima de la séptima de dominante está un semitono por debajo de la séptima mayor; esa es la diferencia directa entre C7 y Cmaj7.
+\end{center}
+
+La séptima de dominante (0, 4, 7, 10) es la unidad de tensión y resolución más común de la armonía funcional: su tercera tiende hacia la tónica y su séptima tiende hacia la tercera del acorde de tónica, así que de V7 a I suena natural. La séptima mayor sube la séptima a 11 y suena más brillante y más suspendida; la séptima menor baja la tercera y es común en tonalidades menores y en jazz; los acordes de séptima semidisminuida y disminuida son menos estables.
+
+\section{Inversiones y el bajo}
+
+Cambiar qué nota del acorde es la más grave es una inversión. Para do mayor:
+
+\begin{itemize}
+  \item Posición fundamental: C--E--G, bajo C, símbolo \texttt{C}.
+  \item Primera inversión: E--G--C, bajo E, símbolo \texttt{C/E}.
+  \item Segunda inversión: G--C--E, bajo G, símbolo \texttt{C/G}.
+\end{itemize}
+
+La inversión no cambia el conjunto de alturas, solo el bajo y la disposición. Su valor práctico es un movimiento de bajo más suave: al pasar de C a F, un F--A--C en posición fundamental salta el bajo de C a F; la primera inversión de F, A--C--F, mueve el bajo de C a A, un paso más pequeño. Al arreglar, decide si el bajo debe moverse por grados antes de elegir la posición fundamental o una inversión.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1.25cm,y=0.38cm,font=\scriptsize]
+  \foreach \x in {0,4,8} {\draw[gray] (\x,-0.5) -- (\x,16.5);}
+  \foreach \y/\n in {0/C4,4/E4,7/G4} {
+    \draw[thick] (0,\y) -- (0.75,\y);
+    \node[left=2pt] at (0,\y) {\n};
+  }
+  \foreach \y/\n in {4/E4,7/G4,12/C5} {
+    \draw[thick] (4,\y) -- (4.75,\y);
+    \node[left=2pt] at (4,\y) {\n};
+  }
+  \foreach \y/\n in {7/G4,12/C5,16/E5} {
+    \draw[thick] (8,\y) -- (8.75,\y);
+    \node[left=2pt] at (8,\y) {\n};
+  }
+  \node[below=4pt,font=\tiny] at (0,-0.5) {bass C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {bass E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {bass G};
+  \node[above=6pt,font=\tiny] at (0,16.5) {C};
+  \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
+  \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
+\end{tikzpicture}
+
+\small Figura 5-2. Do mayor en posición fundamental, primera inversión y segunda inversión. Las tres contienen C, E, G; la nota más grave se mueve de C a E a G, y el símbolo con barra registra el bajo.
+\end{minipage}
+\end{center}
+
+\section{Símbolos de acorde: de las letras a los números romanos}
+
+La notación de lead sheet y de jazz usa una letra de fundamental más un sufijo de cualidad. Formas comunes:
+
+\begin{itemize}
+  \item \texttt{C} tríada mayor; \texttt{Cm} tríada menor; \texttt{Cdim} disminuida; \texttt{Caug} aumentada.
+  \item \texttt{C7} séptima de dominante; \texttt{Cmaj7} séptima mayor; \texttt{Cm7} séptima menor; \texttt{Cm7\flatsym5} semidisminuida; \texttt{Cdim7} séptima disminuida.
+  \item La letra tras la barra es el bajo, como en \texttt{C/E} o \texttt{C/G}; cambia la inversión, no la cualidad del acorde.
+  \item Las extensiones 9, 11 y 13 siguen a la cualidad, como en \texttt{Cm9} o \texttt{Fm11}; apilan más notas por encima de la séptima, y su efecto depende de la disposición y del contexto.
+\end{itemize}
+
+El análisis funcional usa números romanos: en mayor, I, ii, iii, IV, V, vi, vii°; en menor, i, ii°, III, iv, v/V, VI, vii°. En do mayor: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Los números romanos muestran de un vistazo si un acorde es tónica, dominante o subdominante, lo que es más útil que memorizar solo los nombres de acordes.
+
+\section{Progresiones comunes y conducción de voces}
+
+Tres progresiones que conviene practicar primero:
+
+\begin{itemize}
+  \item \textbf{I–V–vi–IV} (C–G–Am–F): uno de los bucles más comunes del pop; tónica, dominante, submediante, subdominante, moviéndose de lo estable a lo brillante y de vuelta a lo suave.
+  \item \textbf{ii–V–I} (Dm–G–C): la columna vertebral del jazz y de la armonía funcional; ii prepara, V crea tensión, I resuelve. En menor aparece a menudo como ii°–V–i o ii–V–i.
+  \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): una progresión menor épica/pop; la demo del carril de acordes de Yeban es exactamente esta familia (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
+\end{itemize}
+
+Dos reglas gobiernan la conexión: mantener los tonos comunes cuando sea posible, y mover el resto por la distancia práctica más pequeña. Eso es la conducción de voces. Para pasar de C a Am, E y G pueden quedarse donde están mientras C se mueve a A. Para pasar de C a F, mantén la C común, mueve E a F y G a A, y mueve el bajo de C a F; no hagas saltar todas las voces a la vez.
+
+El registro grave necesita cuidado: la fundamental y la quinta graves pueden anclar la armonía, pero no pongas también la tercera muy grave, o el bajo se vuelve embarrado. Las terceras, séptimas y extensiones se asientan mejor en el registro medio y agudo. No hay un límite único de frecuencia; juzga por si la monitorización suena clara y si los graves no luchan entre sí.
+
+\section{Cómo hacerlo en Yeban}
+
+\begin{enumerate}
+  \item En el área de arreglo, usa el elemento de menú Mostrar / ocultar pista de acordes (o el interruptor de expandir/contraer acordes sobre las cabeceras de pista). Aparece un carril global de acordes.
+  \item El carril es una demo fija de cinco bloques: \texttt{Cm9} (i9), \texttt{AbMaj7} (VI7), \texttt{Fm11} (iv11), \texttt{G7\sharpsym9} (V7\sharpsym9) y \texttt{Cm11} (i11). Al hacer clic en un bloque se envían NoteOn/Off al motor para una audición; no reproduce todo el proyecto.
+  \item Para escribir tu propio acorde, abre el Piano Roll (\texttt{P}/\texttt{F7}) y coloca la fundamental, la tercera y la quinta en el mismo tiempo, en las filas correspondientes a sus distancias en semitonos. Para do mayor: fila C4, fila E4 (+4), fila G4 (+7); para do menor, sustituye E4 por E\flatsym4 (+3).
+  \item Para una primera inversión, sube la C4 más grave una octava con \texttt{Mayús+↑} a C5; las notas se convierten en E4--G4--C5, y el bajo se mueve de C a E. Para una segunda inversión, sube E4 de nuevo una octava para obtener G4--C5--E5.
+  \item Pulsa \texttt{Espacio}, escucha primero solo el bajo, luego la tercera y la quinta. Para comparar la posición fundamental con una inversión, copia el compás, cambia solo la nota más grave y mantén fijas las demás.
+  \item Al escribir una progresión, trabaja compás a compás: compás 1 C, compás 2 G, compás 3 Am, compás 4 F. Empieza en posición fundamental, luego prueba F/A o C/E y oye si la línea de bajo se vuelve más suave.
+\end{enumerate}
+
+\screenshot{piano-roll-c-major-triad}{Tríada de do mayor apilada en el Piano Roll}{Tríada de do mayor apilada en el Piano Roll}
+
+\textbf{Nota de alcance:} Yeban no tiene actualmente reconocimiento de acordes, edición del carril de acordes ni acción de «deletrear un acorde por su nombre». Los cinco bloques del carril de acordes son datos de demo fijos, y la audición envía NoteOn/Off al motor. El analizador de audición cubre solo tríadas y acordes de séptima comunes (mayor / menor / disminuida / aumentada, séptima de dominante / mayor / menor / semidisminuida / disminuida, y sus); etiquetas como \texttt{Cm9}, \texttt{Fm11} y \texttt{Cm11} se audicionan como la tríada básica, y \texttt{G7\sharpsym9} se audiciona como una séptima de dominante, así que las notas de extensión no se añaden automáticamente. Para oír una extensión, apila tú mismo las notas en el Piano Roll; no trates la etiqueta como datos completos del acorde.
+
+\section{Color de acorde en canciones reales}
+
+\begin{itemize}
+  \item \textbf{Radiohead, «Creep»} (sol mayor): Sigue G--B--C con un iv menor prestado (\textbf{Cm}); bajar una nota un semitono convierte el anhelo en vulnerabilidad en medio segundo.
+  \item \textbf{The Beatles, «Let It Be»} (do mayor): Alterna cuatro tríadas básicas (C, G, Am, F), mostrando cómo el contraste mayor–menor por sí solo sostiene un estribillo icónico.
+  \item \textbf{Jay Chou, «Sunny Day» (晴天)} (sol mayor): Abre en mi menor antes de iluminarse con C--G--D, dejando que la nostalgia conduzca suavemente hacia la calidez.
+\end{itemize}
+
+\section{Ejercicios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escribe las tres notas de do mayor y sus conteos de semitonos adyacentes; ¿por qué C--E--A no es el mismo acorde?\\
+  \emph{Respuesta:} C E G; C--E son cuatro semitonos, E--G son tres; C--E--A usa A, una sexta, no la quinta de una tríada.
+
+  \item Escribe la menor; ¿cuál es el bajo de su primera inversión, y cómo se escribe?\\
+  \emph{Respuesta:} A C E; primera inversión C E A, bajo C, símbolo Am/C.
+
+  \item ¿Cuántos semitonos separan C7 y Cmaj7, y qué nota difiere?\\
+  \emph{Respuesta:} Un semitono; C7 tiene B\flatsym{} (10) como séptima, Cmaj7 tiene B (11).
+
+  \item Escribe los tres acordes y los números romanos de ii--V--I en do mayor; ¿qué nota es más fácil de mantener de V a I?\\
+  \emph{Respuesta:} Dm--G--C; ii--V--I; G es la fundamental de V y la quinta de I, así que puede quedarse; la tercera de V, B, se mueve a la fundamental de I, C, por un semitono, y la quinta de V, D, se mueve a la tercera de I, E, por un tono entero.
+
+  \item En Yeban, apila C/E (E4--G4--C5) y compárala con do en posición fundamental (C4--E4--G4); ¿qué le pasa al bajo?\\
+  \emph{Pista:} Confirma las filas C4, E4 y G4; mueve C4 una octava hacia arriba con \texttt{Mayús+↑} a C5; la nota más grave se convierte en E4.\\
+  \emph{Respuesta:} El bajo se mueve de C a E; el conjunto de alturas sigue siendo C, E, G.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Sección & Ancla de ayuda en la app & Nota \\
+\midrule
+\endhead
+Acordes y fundamentales & \texttt{music-theory-chord-root} & concepto \\
+Las cuatro tríadas & \texttt{music-theory-triads} & Tabla 5-1 \\
+Acordes de séptima & \texttt{music-theory-sevenths} & Tabla 5-2 \\
+Inversiones y bajo & \texttt{music-theory-chord-inversion} & Figura 5-2 \\
+Símbolos de acorde & \texttt{music-theory-chord-symbols} & notación \\
+Progresiones comunes & \texttt{music-theory-progressions} & función \\
+Conducción de voces y graves & \texttt{music-theory-voice-leading} & arreglo \\
+Cómo hacerlo en Yeban & \texttt{music-theory-piano-roll-chords} & procedimiento \\
+Ejercicios & \texttt{music-theory-ch5-practice} & respuestas arriba \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Triads and seventh chords.”} \url{https://openmusictheory.github.io/triads.html} — trata tríadas, acordes de séptima, inversiones y nomenclatura en un solo lugar.
+  \item \textbf{YouTube, “What are the triads (chords) that appear in the major scale?”} \url{https://www.youtube.com/watch?v=E1ke56nbAeg} — apila las siete tríadas dentro de una escala mayor y muestra por qué encajan.
+\end{itemize}

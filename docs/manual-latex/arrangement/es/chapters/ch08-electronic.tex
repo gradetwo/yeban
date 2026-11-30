@@ -1,0 +1,211 @@
+\chapter{Electrónica y pop: construye textura con capas, no con patches}
+\label{ch:electronic}
+
+\classquote{大音希声，大象无形。}{Laozi, "Dao De Jing", ch. 41}{Traducción: «El mayor sonido parece tenue; la mayor imagen no tiene forma fija». En el arreglo electrónico, saber qué dejar fuera es el verdadero oficio. El sonido «caro» del arreglo electrónico rara vez viene de comprar más patches. Viene de que cada capa haga un trabajo: sub para el peso, cuerpo para la identidad, aire para el detalle, ritmo para el impulso.}
+
+\section{Un timbre electrónico es una pila, no un instrumento}
+\label{sec:electronic-layers}
+
+En la producción pop y electrónica, un «sonido de sintetizador» suele ser varias capas. Escribirlas por separado es más fácil de controlar que meter cada parámetro en un solo patch:
+
+\begin{itemize}
+\item \textbf{Subcapa}: se encarga de los graves y el peso, normalmente en la banda más baja; no necesita una melodía compleja, solo estabilidad, altura y nada de tambaleo.
+\item \textbf{Capa de cuerpo}: sostiene la identidad del timbre, como el pad amplio del estribillo o el lead/pluck; decide qué color recuerda el oyente.
+\item \textbf{Capa de aire}: se encarga del detalle de alta frecuencia y el brillo, como plucks agudos cortos, textura de ruido o destellos al final de las frases; no debe retumbar continuamente.
+\item \textbf{Capa rítmica}: se encarga de los transitorios y el impulso, como la batería electrónica, stabs cortos o huecos que implican sidechain; decide si la sección se mueve.
+\end{itemize}
+
+Estas cuatro son funciones, no cuatro pistas fijas. Un patch puede cubrir dos capas, pero no dejes que cinco patches repitan la misma capa; eso se convierte en «fuerte», no en «grueso».
+
+\section{Parámetros de sintetizador: ajusta solo lo que cambia el sonido}
+\label{sec:synth-params}
+
+Los paneles de sintetizador son largos; en la fase de arreglo, sostén primero cuatro parámetros:
+
+\begin{enumerate}
+\item \textbf{Envolvente}: el ataque decide si la nota empieza con un chasquido o un fundido; el decaimiento/la liberación deciden cuánto dura la cola. El ataque corto conviene a plucks/stabs, el ataque largo a pads.
+\item \textbf{Filtro}: el corte decide el brillo, la resonancia decide cómo de agudo es el pico. El cuerpo y el sub no deberían compartir el mismo corte o se difuminan en una sola línea.
+\item \textbf{Altura/oscilador}: sub y bajo una octava más grave, pad en el medio, pluck una octava más agudo; no empieces cada capa en la misma octava.
+\item \textbf{Modulación}: la modulación por LFO o por envolvente puede dar respiración a un pad y un ligero movimiento a un pluck; demasiada modulación se convierte en «tambaleo», no en «vida».
+\end{enumerate}
+
+Más parámetros no es mejor. Un pad con ataque lento, corte medio-grave y liberación larga ya sostiene un estribillo; girar cinco mandos al máximo suele dar un sonido sin punto focal.
+
+\section{Roles de frecuencia: graves, cuerpo y aire toman cada uno una banda}
+\label{sec:frequency-roles}
+
+La \term{división por bandas de frecuencia}{division-por-bandas-de-frecuencia} es la clave para mantener claro el arreglo electrónico:
+
+\begin{longtable}{p{0.18\textwidth}p{0.26\textwidth}p{0.42\textwidth}}
+\toprule
+Capa & Banda/registro & Enfoque de escritura \\
+\midrule
+\endfirsthead
+\toprule
+Capa & Banda/registro & Enfoque de escritura \\
+\midrule
+\endhead
+Sub & Banda más grave & Solo uno de sub y bajo manda; el otro cede o toca solo pulsos fuertes \\
+Cuerpo & Rango medio & Elige uno de pad/lead/pluck como identidad; no llenes el rango medio con tres a la vez \\
+Aire & Banda aguda & Frases cortas, finales de frase, decoración; los agudos continuos son ásperos y enmascaran las sibilancias vocales \\
+Ritmo & Transitorios en todo el espectro & La batería y los stabs aportan el «punto»; no llenes cada semicorchea \\
+\bottomrule
+\end{longtable}
+
+Los graves fallan con mayor frecuencia: sub, bajo y kick quieren todos la parte baja, y ninguno queda claro. La solución no es más compresión sino la división del arreglo: el kick es dueño del transitorio, el bajo es dueño de la fundamental, el sub añade peso solo en secciones de notas largas.
+
+\section{Estratificación de timbres: da a cada capa su propia forma temporal}
+\label{sec:timbre-layering}
+
+La \term{estratificación de timbres}{estratificacion-de-timbres} no es apilar dos presets; es dar a cada capa una forma temporal independiente:
+
+\begin{itemize}
+\item \textbf{Ataque corto + liberación corta}: plucks, stabs, batería electrónica; aportan el «punto».
+\item \textbf{Ataque largo + liberación larga}: pads y bases; aportan el «plano».
+\item \textbf{Ataque medio + liberación larga}: leads y bajos; aportan la «línea».
+\item \textbf{Ruido/frases cortas agudas}: aire; aporta el «brillo».
+\end{itemize}
+
+Cuando punto, plano, línea y brillo tienen cada uno un representante en una sección, el oído no se cansa. Si cada capa del estribillo es una nota larga, suena a algodón; si cada capa es un punto corto, suena a fuego de ametralladora.
+
+\section{Muestras y loops: material, no arreglo}
+\label{sec:sample-loop}
+
+Las muestras y los loops construyen textura rápido, pero no pueden hacer la estructura por ti:
+
+\begin{itemize}
+\item \textbf{Muestras}: importa audio al \term{banco de recursos}{banco-de-recursos} y colócalo en una pista de audio; comprueba primero la duración, la frecuencia de muestreo y la alineación de tempo, no el estiramiento como rescate.
+\item \textbf{Loops}: usa clips copiados (Ctrl+C / Ctrl+V) para construir secciones repetidas; copiar y editar un detalle es más fácil de controlar que hacer loop duro de un clip largo.
+\item \textbf{El material cede}: si un loop de muestras ya contiene batería/bajo, no apiles otra capa MIDI con la misma función; los graves y los transitorios lucharán.
+\item \textbf{Derechos de autor y fuente}: usa solo material que tengas derecho a usar; guarda la fuente en el proyecto y el recibo, y no trates «descargado de internet» como automáticamente utilizable.
+\end{itemize}
+
+La mayor trampa de los loops es «un loop de principio a fin». Trata el loop como un esqueleto rítmico y añade una o dos capas MIDI para la variación: cambia el pluck en el estribillo, quita la batería en el puente, deja el pad en el outro.
+
+\section{Capas electrónicas en una canción pop: guarda la estrofa, entrega el estribillo}
+\label{sec:pop-layers}
+
+La curva de energía más habitual en el arreglo pop electrónico es:
+
+\begin{enumerate}
+\item \textbf{Estrofa}: batería + bajo + un patch de cuerpo (pad o pluck) + voz; la capa de aire solo toca los finales de frase.
+\item \textbf{Precoro}: añade un pad ascendente o abre el filtro para crear «ya viene»; no abras todas las capas del estribillo antes de tiempo.
+\item \textbf{Estribillo}: las cuatro capas se abren, pero cada una sigue teniendo un trabajo; la voz principal y la voz ocupan registros distintos.
+\item \textbf{Puente}: quita la batería o los graves, deja pad/muestra, deja descansar el oído; luego vuelve a añadir las capas del estribillo una a una.
+\end{enumerate}
+
+\textbf{El estribillo no es «abrir cada pista»; es «hacer cada capa más clara».} Si el estribillo solo se vuelve más fuerte y más ajetreado, se siente ruidoso; si cada capa está en su lugar, el mismo número de pistas se siente pleno.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {bars};
+    \foreach \x in {1,...,8} {\draw[gray!30] (\x,0.1) -- (\x,3.8); \node[font=\scriptsize] at (\x,0.05) {\x};}
+    \fill[yebanblue!12] (0.2,0.2) rectangle (4.2,3.6);
+    \fill[yebanblue!18] (4.2,0.2) rectangle (8.2,3.6);
+    \node[font=\scriptsize] at (2.2,3.4) {verse};
+    \node[font=\scriptsize] at (6.2,3.4) {chorus};
+    \fill[gray!45] (0.2,2.95) rectangle (8.2,3.25);
+    \fill[yebanblue!55] (0.2,2.15) rectangle (4.2,2.55);
+    \fill[yebanblue!75] (4.2,2.15) rectangle (8.2,2.55);
+    \fill[orange!45] (0.2,1.35) rectangle (4.2,1.75);
+    \fill[orange!70] (4.2,1.35) rectangle (8.2,1.75);
+    \fill[green!35] (0.2,0.55) rectangle (4.2,0.95);
+    \fill[green!55] (4.2,0.55) rectangle (8.2,0.95);
+    \node[font=\scriptsize, anchor=west] at (8.4,3.1) {drums};
+    \node[font=\scriptsize, anchor=west] at (8.4,2.35) {body/pad};
+    \node[font=\scriptsize, anchor=west] at (8.4,1.55) {bass/sub};
+    \node[font=\scriptsize, anchor=west] at (8.4,0.75) {air/pluck};
+  \end{tikzpicture}
+  \caption{Energía de cuatro capas de la estrofa al estribillo: el estribillo no es una pista extra sino una versión más completa de cada capa; el aire persiste solo en el estribillo.}
+  \label{fig:electronic-layers}
+\end{figure}
+
+\section{Realizarlo en Yeban}
+\label{sec:electronic-yeban}
+
+\begin{enumerate}
+\item \textbf{Crea pistas de sintetizador MIDI}: usa Pista $\rightarrow$ + Nueva pista de sintetizador MIDI (Ctrl+N), y nómbralas sub, body, air y rhythm; una pista lleva una capa.
+\item \textbf{Ajusta los patches en el rack de dispositivos}: ajusta los parámetros del sintetizador en el rack de dispositivos inferior o en el inspector izquierdo; fija ataque/liberación y corte antes de tocar otros mandos.
+\item \textbf{Usa el carril de automatización para los cambios de sección}: expande el carril de automatización (A) en el área de arreglo y escribe el corte de filtro, el volumen y otros parámetros a lo largo del tiempo; abre el estribillo y recoge la estrofa sin montar un fader.
+\item \textbf{Importa muestras y loops}: usa Archivo $\rightarrow$ Importar archivo de audio... para llevar material al banco de recursos, y luego colócalo en una pista de audio; mantén separadas las pistas de muestras y MIDI para la audición Solo/Silencio.
+\item \textbf{Construye loops a partir de clips copiados}: selecciona un clip, Ctrl+C / Ctrl+V, y luego arrástralo a la siguiente sección; cambia un detalle después de copiar, no dupliques toda la sección de forma idéntica.
+\item \textbf{Usa el carril de velocidad para los transitorios}: da a la primera nota de un pluck/stab la velocidad completa y mantén el pad uniforme; no uses una sola curva de velocidad para cada capa.
+\item \textbf{Acepta con Solo/Silencio}: pon la capa grave en solo y confirma que sub/bajo/kick no luchan; pon el cuerpo en solo y confirma que no tapa la voz; luego reactiva todo y confirma que la capa de aire aparece solo al final de las frases.
+\end{enumerate}
+
+\screenshot{arrangement-electronic-layers}{Cuatro pistas MIDI (sub, body, air, rhythm) y una pista de muestras en una pantalla, con piano roll y carril de automatización mostrando las entradas de capas del estribillo}
+
+\section{Errores comunes y soluciones}
+\label{sec:electronic-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Cada sintetizador llena el registro medio & Divide sub/cuerpo/aire; mantén una identidad en la capa de cuerpo. \\
+Sub, bajo y kick luchan por la parte baja & El kick es dueño del transitorio, el bajo de la fundamental, el sub solo añade peso en notas largas. \\
+Cada capa tiene ataque/liberación largos & Añade plucks/stabs de ataque corto para el «punto»; plano y punto deben coexistir. \\
+El estribillo simplemente abre cada pista & Haz cada capa más plena y más clara, no más numerosa; el aire persiste solo en el estribillo. \\
+Un loop de muestras hace la estructura & Trata el loop como esqueleto y añade variación MIDI; no uses un loop para toda la canción. \\
+Cada capa comparte corte/envolvente & Da a cuerpo y sub cortes distintos; da a pad y pluck envolventes distintas. \\
+Los plucks/stabs densos tapan la voz & Mantén solo pulsos clave y finales de frase; no coloques un punto en cada semicorchea. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:electronic-exercise}
+
+\begin{exercise}
+Construye un estribillo pop electrónico de ocho compases:
+\begin{enumerate}
+\item Crea cuatro pistas: sub, pad de cuerpo, pluck de aire, batería electrónica; una capa por pista.
+\item Escribe la fundamental en la capa sub y un esqueleto de cuatro pulsos en la batería; confirma que kick y bajo no luchan por la parte baja en el mismo pulso.
+\item Da al pad de cuerpo un ataque/liberación largos y mantenlo en el registro medio; escribe el pluck de aire solo al final de las frases, nunca continuamente.
+\item Usa el carril de automatización para abrir el corte del pad en el compás 5; da forma a la velocidad del pluck como «primer pulso fuerte, después más débil».
+\end{enumerate}
+Por último, pon la voz en solo: ¿tapan las capas electrónicas la letra? Si quitar la capa de aire lo hace más claro, ya ha hecho su trabajo.
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:electronic-takeaways}
+
+\begin{itemize}
+\item Un timbre electrónico son cuatro funciones: sub, cuerpo, aire y ritmo, no cuatro presets.
+\item En la fase de arreglo ajusta solo envolvente, filtro, altura y modulación; los parámetros sirven a la música, no a un concurso de parámetros.
+\item Sub, cuerpo y aire toman cada uno una banda; divide sub/bajo/kick antes de hablar de compresión.
+\item La estratificación de timbres necesita punto, plano, línea y brillo; no todas notas largas ni todos puntos cortos.
+\item Las muestras y los loops son material; la estructura sigue siendo tuya, y un loop necesita variación encima.
+\item En Yeban, usa pistas de sintetizador, el rack de dispositivos, la automatización, el banco de recursos, los clips copiados y Solo/Silencio.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:08-electronic-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Electronic_music}{Electronic music}: Un repaso de las ramas principales y los métodos de producción.
+  \item \href{https://en.wikipedia.org/wiki/Timbre}{Timbre}: Comprende los trabajos tímbricos de sub, cuerpo, aire y ritmo.
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{18 tricks that make every sound come alive}: Un productor desglosa una mezcla electrónica pista a pista.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+Un timbre electrónico es una pila & \texttt{arrangement-electronic-layers} \\
+Parámetros de sintetizador & \texttt{arrangement-synth-params} \\
+Roles de frecuencia & \texttt{arrangement-frequency-roles} \\
+Estratificación de timbres & \texttt{arrangement-timbre-layering} \\
+Muestras y loops & \texttt{arrangement-sample-loop} \\
+Capas electrónicas en una canción pop & \texttt{arrangement-pop-layers} \\
+Realizarlo en Yeban & \texttt{arrangement-electronic-yeban} \\
+Errores comunes y soluciones & \texttt{arrangement-electronic-mistakes} \\
+Ejercicio & \texttt{arrangement-electronic-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

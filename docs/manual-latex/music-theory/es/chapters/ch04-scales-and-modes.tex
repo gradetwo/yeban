@@ -1,0 +1,252 @@
+\clearpage
+\chapter{Escalas y modos}
+
+\classquote{宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。\\
+Gong is the ruler, shang the minister, jue the people, zhi affairs, yu objects. When these five are not disordered, there are no harsh, unbalanced sounds.}{The Book of Rites · The Record of Music, “The Origin of Music”}{«Cada una de las cinco notas tiene un lugar y un papel; una vez alterado su orden, el sonido no se asienta bien. Un modo funciona igual: elige una tónica y luego ordena las demás notas a su alrededor. La metáfora política es antigua; lo que importa aquí es que una escala necesita relaciones internas estables.»}
+
+\label{sec:scales-and-modes}
+
+\section*{Qué podrás hacer después de este capítulo}
+\begin{itemize}
+  \item Escribir cualquier escala mayor con el patrón «tono entero–tono entero–semitono–tono entero–tono entero–tono entero–semitono», y nombrar los siete grados de la escala.
+  \item Distinguir la menor natural, armónica y melódica, y explicar qué hace subir el séptimo grado al sonido.
+  \item Leer armaduras y el círculo de quintas, y emparejar do mayor con la menor como tonalidades relativas.
+  \item Escribir la escala pentatónica y los siete modos comunes, y disponerlos por filas de semitonos en el Piano Roll de Yeban.
+\end{itemize}
+
+\section{Escalas: semitonos ordenados como jerarquía}
+
+Una escala es un conjunto de alturas ordenadas por altura dentro de una octava. No es solo una lista de nombres de nota: tiene un centro tonal. La \textbf{tónica} es el centro del sistema, y las demás notas adquieren su función por su distancia a ella. Cada posición es un \textbf{grado de la escala}, numerado 1--7; la octava nota vuelve a la tónica una octava más arriba.
+
+Los nombres comunes de los siete grados:
+
+\begin{center}
+\small
+\begin{tabular}{cl}
+\toprule
+Grado & Nombre \\
+\midrule
+1 & tónica \\
+2 & supertónica \\
+3 & mediante \\
+4 & subdominante \\
+5 & dominante \\
+6 & submediante \\
+7 & nota sensible (subtónica en menor natural) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La «forma» de una escala es el número de semitonos entre notas adyacentes. Dos semitonos forman un tono entero; un semitono sigue siendo un semitono. La mayor y la menor difieren sobre todo en este patrón y en dónde se sitúa la tónica.
+
+\section{La escala mayor}
+
+Empezando en C4 y avanzando «tono entero, tono entero, semitono, tono entero, tono entero, tono entero, semitono» se obtiene do mayor:
+
+\[
+\mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}
+\]
+
+En grados esto es \(1\ 2\ 3\ 4\ 5\ 6\ 7\ 8\), y los conteos de semitonos adyacentes son \(2,2,1,2,2,2,1\). La fórmula funciona desde cualquier tónica: empieza en D y recorre los mismos pasos para obtener re mayor; empieza en F para obtener fa mayor.
+
+Dos intervalos definen el sonido mayor: de la tónica a la mediante (1--3, cuatro semitonos, una tercera mayor) y de la tónica a la dominante (1--5, siete semitonos, una quinta justa). Estas distancias son estables y dejan claro el «hogar» y el «pilar». El séptimo grado está solo un semitono por debajo de la tónica, así que es la nota sensible: apunta a la tónica, y una melodía que se detiene en ella se siente inacabada.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.45cm,y=0.40cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/B4/11,7/C5/12} {
+    \draw[gray] (\i,-0.35) -- (\i,\h);
+    \node[above=3pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0) -- (1,2) -- (2,4) -- (3,5) -- (4,7) -- (5,9) -- (6,11) -- (7,12);
+  \foreach \i/\lab/\yy in {0/W/1.15,1/W/3.15,2/H/4.75,3/W/6.15,4/W/8.15,5/W/10.15,6/H/11.75} {
+    \node[font=\scriptsize,fill=white,inner sep=1.5pt,above=1pt] at (\i+0.5,\yy) {\lab};
+  }
+\end{tikzpicture}
+
+\small Figura 4-1. La escalera de do mayor. La altura de la línea quebrada es la distancia en semitonos de la altura sobre C4; W/H marca el paso de tono entero o de semitono entre vecinas. El último paso, B4--C5, es un semitono.
+\end{figure}
+
+\section{Escalas menores: natural, armónica, melódica}
+
+Una escala menor también tiene tónica y siete grados, pero la tercera y la sexta están un semitono más bajas que en la escala mayor con la misma tónica, lo que hace el sonido más oscuro y más interior. La más común es la menor natural: empezando en A3 y avanzando \(2,2,1,2,2,1,2\) se obtiene
+
+\[
+\mathrm{A3\ B3\ C4\ D4\ E4\ F4\ G4\ A4}.
+\]
+
+Su conjunto de notas es exactamente el de do mayor; solo la tónica se ha movido de C a A. Esta es una relación de tonalidades relativas: las mismas notas y la misma armadura, pero distinta tónica, función y sensación. En la menor natural el séptimo grado G está dos semitonos por debajo de A, así que no es una nota sensible; es una subtónica.
+
+La menor armónica sube el séptimo grado un semitono: la menor armónica es A B C D E F G\sharpsym{} A. Esto tiene dos efectos: de G\sharpsym{} a A hay un semitono, restaurando la nota sensible; y de F a G\sharpsym{} hay tres semitonos, produciendo la característica segunda aumentada. Ese intervalo suena tenso y se usa a menudo como firma melódica de la tonalidad menor.
+
+La menor melódica va más allá con la sexta y la séptima: al ascender, tanto F como G se suben (A B C D E F\sharpsym{} G\sharpsym{} A), lo que suaviza la melodía; al descender, la escala suele volver a los F y G naturales. Los manuales difieren en el descenso, pero «subir 6 y 7 al ascender, restaurar al descender» es la práctica común.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.40\linewidth}p{0.30\linewidth}}
+\toprule
+Tipo & Escala en la & Diferencia clave \\
+\midrule
+Menor natural & A B C D E F G & la séptima es subtónica; sin segunda aumentada \\
+Menor armónica & A B C D E F G\sharpsym & séptima subida; segunda aumentada F--G\sharpsym{} \\
+Menor melódica & ascendente A B C D E F\sharpsym{} G\sharpsym; descendente de vuelta a F, G & 6 y 7 subidos al ascender; a menudo restaurados al descender \\
+\bottomrule
+\end{tabular}
+
+Tabla 4-1. Las tres formas menores. En la práctica, la menor armónica es la más usada; la menor melódica aparece a menudo en líneas vocales y pasajes de transición.
+\end{center}
+
+\section{Armaduras y el círculo de quintas}
+
+Una armadura es el grupo de sostenidos o bemoles escritos tras la clave, para poder omitir las alteraciones repetidas de la escala. No crea un sistema de alturas distinto; registra qué grados de la escala están subidos o bajados.
+
+El orden de los sostenidos es fijo: F, C, G, D, A, E, B. El orden de los bemoles es fijo: B, E, A, D, G, C, F. Saber el orden importa más que memorizar cada tonalidad: tres sostenidos significan F\sharpsym, C\sharpsym, G\sharpsym; dos bemoles significan B\flatsym, E\flatsym.
+
+Ordena las tonalidades mayores comunes por «tónica una quinta justa más arriba» y obtienes una línea desenrollada del círculo de quintas:
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.78cm,y=1cm,font=\footnotesize]
+  \draw[->,thick] (-0.45,0) -- (8.55,0);
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c0) at (0,0) {C};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c1) at (1,0) {G};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c2) at (2,0) {D};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c3) at (3,0) {A};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c4) at (4,0) {E};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c5) at (5,0) {B};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c6) at (6,0) {F\sharpsym};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c7) at (7,0) {C\sharpsym};
+  \foreach \i/\sig in {0/0,1/1\sharpsym,2/2\sharpsym,3/3\sharpsym,4/4\sharpsym,5/5\sharpsym,6/6\sharpsym,7/7\sharpsym} {
+    \node[below=16pt,font=\scriptsize,text=black!60] at (\i,0) {\sig};
+  }
+  \foreach \i/\mn in {0/{Am},1/{Em},2/{Bm},3/{F\sharpsym m},4/{C\sharpsym m},5/{G\sharpsym m},6/{D\sharpsym m},7/{A\sharpsym m}} {
+    \node[below=30pt,font=\scriptsize] at (\i,0) {\mn};
+  }
+\end{tikzpicture}
+
+\small Figura 4-2. El círculo de quintas desenrollado. Cada paso a la derecha sube la tónica una quinta justa y añade un sostenido; debajo de cada círculo está la armadura y luego la menor relativa. Hacia la izquierda se añaden bemoles: fa mayor tiene un bemol, si bemol mayor dos, y así sucesivamente.
+\end{figure}
+
+Las tonalidades mayores y menores con la misma armadura son tonalidades relativas. Do mayor y la menor no tienen alteraciones; sol mayor y mi menor tienen un sostenido; fa mayor y re menor tienen un bemol. La tónica de la menor relativa está una tercera menor por debajo de la tónica mayor (o una sexta mayor por encima), por ejemplo la por debajo de do.
+
+No confundas esto con mayor y menor paralelas: do mayor y do menor comparten tónica pero tienen armaduras distintas, así que son paralelas; do mayor y la menor comparten armadura pero tienen tónicas distintas, así que son relativas.
+
+\section{La escala pentatónica}
+
+La escala pentatónica usa solo cinco grados y evita de forma natural algunos choques de semitono. La pentatónica mayor más común toma los grados 1, 2, 3, 5 y 6 de la escala mayor, omitiendo el 4 y el 7:
+
+\[
+\mathrm{C4\ D4\ E4\ G4\ A4}.
+\]
+
+En la tradición china, este es el sistema gong–shang–jue–zhi–yu, correspondiente a C, D, E, G, A; tomar A como yu da el modo yu de la con las mismas cinco alturas. La pentatónica menor toma 1, \(\flat\)3, 4, 5 y \(\flat\)7:
+
+\[
+\mathrm{A3\ C4\ D4\ E4\ G4}.
+\]
+
+La estabilidad de la escala pentatónica viene de no tener semitonos adyacentes: en la pentatónica mayor de do, cada par de notas vecinas está al menos a dos semitonos, así que las melodías rara vez chocan con un semitono agudo. Sirve para escribir rápidamente líneas de sabor folk, estribillos pop o riffs; cuando necesites una armonía más rica, vuelve a añadir el 4 y el 7 omitidos.
+
+\section{Modos comunes}
+
+Un modo puede entenderse como «la misma escala mayor con una tónica distinta». Usando las siete notas de do mayor y tomando C, D, E, F, G, A, B como tónica por turnos se obtienen siete modos. También puedes reconstruir cada modo desde su tónica con una fórmula de semitonos.
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.18\linewidth}p{0.34\linewidth}p{0.24\linewidth}p{0.15\linewidth}}
+\toprule
+Modo & Escala en do & Fórmula de semitonos & Carácter \\
+\midrule
+\endhead
+Jónico & C D E F G A B & 2,2,1,2,2,2,1 & la escala mayor \\
+Dórico & C D E\flatsym{} F G A B\flatsym & 2,1,2,2,2,1,2 & menor con sexta natural \\
+Frigio & C D\flatsym{} E\flatsym{} F G A\flatsym{} B\flatsym & 1,2,2,2,1,2,2 & segunda bemol; apertura pesada \\
+Lidio & C D E F\sharpsym{} G A B & 2,2,2,1,2,2,1 & cuarta sostenida; brillante, flotante \\
+Mixolidio & C D E F G A B\flatsym & 2,2,1,2,2,1,2 & mayor con séptima bemol \\
+Eólico & C D E\flatsym{} F G A\flatsym{} B\flatsym & 2,2,1,2,2,1,2 & menor natural \\
+Locrio & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1,2,2,2 & segunda y quinta bemol; el menos estable \\
+\bottomrule
+\end{longtable}
+
+Tabla 4-2. Los siete modos. La tabla los escribe todos en do para compararlos con facilidad; en la práctica, la tónica puede moverse y la fórmula se mantiene.
+\end{center}
+
+El sabor de un modo suele venir de una o dos notas características: el \(\sharp\)6 dórico (una sexta natural, subida respecto a la menor natural), el \(\flat\)2 frigio, el \(\sharp\)4 lidio, el \(\flat\)7 mixolidio y el \(\flat\)2 y \(\flat\)5 locrios. Al escribir una melodía, coloca la nota característica donde se pueda oír, o el modo no se establecerá; cambiar la tónica sin tocar la nota característica deja el sonido ambiguo.
+
+\section{Cómo hacerlo en Yeban}
+
+\begin{enumerate}
+  \item Abre el Piano Roll (\texttt{P}/\texttt{F7}). Las filas adyacentes son semitonos, así que puedes escribir una escala directamente por distancia en filas: para do mayor desde la fila C4, coloca notas en +0, +2, +4, +5, +7, +9, +11 y +12, obteniendo C4 D4 E4 F4 G4 A4 B4 C5.
+  \item Para la menor natural, empieza en la fila A3 y coloca +0, +2, +3, +5, +7, +8, +10, +12; para la menor armónica, sube el séptimo grado G a G\sharpsym{} (muévelo una fila hacia arriba), luego toca ambas versiones para comparar.
+  \item La lectura \texttt{KEY / SCALE} de la barra de transporte superior recorre solo tres preajustes (C Minor (natural minor), D Dorian, F Major (major)), y al hacer clic cambia los metadatos de armadura del proyecto. No colorea automáticamente las filas del Piano Roll por grado de escala, ni ofrece selección arbitraria de modos. Para este capítulo, confía en las notas que colocas en el Piano Roll en lugar de tratar esa lectura como una herramienta completa de escalas.
+  \item Para oír tonalidades relativas, usa el mismo conjunto de teclas blancas (C D E F G A B). En la primera versión empieza en C y pon el tiempo fuerte en C; en la segunda empieza en A y pon el tiempo fuerte en A. El material de alturas no ha cambiado, pero la tónica sí, así que la sensación cambia de mayor a menor.
+  \item Para la escala pentatónica, conserva solo C4, D4, E4, G4, A4 en la pentatónica mayor de do y elimina F4 y B4; para la pentatónica menor de la, conserva A3, C4, D4, E4, G4. Vuelve a añadir las notas omitidas cuando necesites una armonía más densa.
+  \item Usa A4 = 440 Hz como referencia para todos los juicios de altura; calibra el nivel de monitorización y la velocidad de reproducción antes de juzgar un modo de oído.
+\end{enumerate}
+
+\screenshot{piano-roll-scale-ladder}{Escalera de escala en el Piano Roll}{Escalera de escala en el Piano Roll}
+
+\textbf{Nota de alcance:} Yeban no tiene actualmente ningún panel dedicado que disponga una escala o etiquete los grados de escala de un modo elegido. La lectura \texttt{KEY / SCALE} superior tiene solo tres preajustes y no controla el coloreado del Piano Roll. Los pasos de este capítulo se apoyan en la colocación manual de notas más la comprobación de distancia en filas, no en un botón de generación de escalas que no existe.
+
+\section{Escalas y modos en canciones reales}
+
+\begin{itemize}
+  \item \textbf{The Beatles, «Let It Be»} (do mayor): Se mantiene firmemente dentro de la escala mayor natural con aterrizajes por grados conjuntos que anclan su ánimo reconfortante y estable.
+  \item \textbf{Billie Eilish, «bad guy»} (sol menor): Un riff de bajo menor y escueto con giros cromáticos crea una tensión pop moderna, juguetona y oscura, sin acordes densos.
+  \item \textbf{«Scarborough Fair»} (re dórico): Mantiene el sexto grado subido (B) dentro de un marco menor, produciendo un color arcaico y agridulce que no es ni simplemente triste ni brillante.
+\end{itemize}
+
+\section{Ejercicios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escribe los siete grados de do mayor y el número de semitonos entre grados adyacentes; ¿cuántos semitonos separan B4 y C5?\\
+  \emph{Respuesta:} C D E F G A B; \(2,2,1,2,2,2,1\); B4--C5 es un semitono.
+
+  \item Escribe las notas de la menor natural y su mayor relativa; subir la séptima da qué menor, y qué nota se sube?\\
+  \emph{Respuesta:} A B C D E F G; mayor relativa do mayor; subir G da la menor armónica.
+
+  \item Una armadura con tres sostenidos pertenece a qué pareja relativa, y cuáles son las dos tónicas?\\
+  \emph{Respuesta:} la mayor (A) y fa sostenido menor (F\sharpsym); los sostenidos son F\sharpsym, C\sharpsym, G\sharpsym.
+
+  \item ¿Qué notas pertenecen a la pentatónica mayor de do, y qué dos grados se omiten? ¿Y la pentatónica menor de la?\\
+  \emph{Respuesta:} C D E G A; se omiten los grados 4 (F) y 7 (B); la pentatónica menor de la es A C D E G.
+
+  \item En Yeban, escribe las siete notas del re dórico empezando en D4, y explica su relación con do mayor.\\
+  \emph{Pista:} El re dórico usa las notas de do mayor con D como tónica: D E F G A B C. En el Piano Roll, empieza en la fila D4 y coloca notas a +0, +2, +3, +5, +7, +9, +10 filas; la C final está en C5, diez semitonos por encima de D4.\\
+  \emph{Respuesta:} D E F G A B C; el conjunto de notas es el mismo que do mayor pero la tónica es D, y la sexta natural B es el marcador dórico.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Sección & Ancla de ayuda en la app & Nota \\
+\midrule
+\endhead
+Escalas y grados & \texttt{music-theory-scale-degrees} & concepto \\
+Escala mayor & \texttt{music-theory-major-scale} & Figura 4-1 \\
+Las tres formas menores & \texttt{music-theory-minor-scales} & Tabla 4-1 \\
+Armaduras y el círculo & \texttt{music-theory-key-signature-circle} & Figura 4-2 \\
+Tonalidades relativas & \texttt{music-theory-relative-keys} & concepto \\
+Escala pentatónica & \texttt{music-theory-pentatonic} & fórmula \\
+Modos comunes & \texttt{music-theory-modes} & Tabla 4-2 \\
+Cómo hacerlo en Yeban & \texttt{music-theory-piano-roll-scales} & procedimiento \\
+Ejercicios & \texttt{music-theory-ch4-practice} & respuestas arriba \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Scales and scale degrees.”} \url{https://openmusictheory.github.io/scales.html} — construye escalas a partir de grados y tónica, y luego conecta modos y armaduras.
+  \item \textbf{YouTube, “Modes and Scales” playlist.} \url{https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O} — usa canciones reales para comparar los siete modos por el sonido en lugar de patrones memorizados.
+\end{itemize}

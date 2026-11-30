@@ -1,0 +1,216 @@
+\chapter{Orquestación de cuerdas: convierte cinco partes en una sección}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{"Book of Rites", "Record of Music"}{Traducción: «Los sonidos se responden unos a otros y dan lugar al cambio; cuando el cambio toma forma pautada, se llama música». Cinco partes de cuerdas se responden entre sí hasta que la textura toma forma. Las cuerdas suenan bien no porque el timbre sea «elegante», sino porque cinco partes tienen cada una un trabajo: una canta, una sostiene el pad, una sostiene el bajo, y las voces interiores rellenan el medio.}
+
+\section{La sección de cuerdas es un equipo, no un instrumento}
+\label{sec:string-section}
+
+La \term{sección de cuerdas}{seccion-de-cuerdas} está formada por Violín I, Violín II, Viola, Violonchelo y Contrabajo. Difieren en registro, color y rol; no escribas las cinco pistas como «el mismo acorde»:
+
+\begin{itemize}
+\item \textbf{Violín I}: el registro más agudo, normalmente con la voz principal o la voz superior; cuando la melodía es clara, esta es la línea que el oyente escucha primero.
+\item \textbf{Violín II}: por debajo del Violín I, rellenando voces interiores, duplicando la voz principal una octava más grave, o emparejándose con la viola en una respuesta.
+\item \textbf{Viola}: el pegamento de frecuencias medias que conecta los violines agudos con el violonchelo grave; de color más oscuro, adecuada para la armonía interior.
+\item \textbf{Violonchelo}: puede sostener el bajo o cantar una melodía; en el registro medio es a menudo «la segunda melodía».
+\item \textbf{Contrabajo}: fija la fundamental en la parte baja y da un suelo a la sección; no es adecuado para líneas melódicas rápidas.
+\end{itemize}
+
+El primer paso en la orquestación de cuerdas no es elegir un patch sino escribir una \textbf{tabla de roles} de cinco filas: qué parte canta la voz principal, cuál sostiene el bajo, cuál rellena. Sin esa tabla, cinco pistas se convierten fácilmente en cinco partituras de piano luchando entre sí.
+
+\section{Registro: pon cada parte en su zona de confort}
+\label{sec:string-ranges}
+
+La siguiente tabla da rangos de trabajo conservadores, no límites absolutos:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+Parte & Rango de trabajo & Uso orquestal \\
+\midrule
+\endfirsthead
+\toprule
+Parte & Rango de trabajo & Uso orquestal \\
+\midrule
+\endhead
+Violín I & Sol3--Mi7 & Voz principal, voz superior; por debajo de Sol3 pierde brillo \\
+Violín II & Sol3--Do7 & Voz interior, voz principal una octava más grave, diálogo con la viola \\
+Viola & Do3--La6 & Conexión de rango medio, armonía interior; no la aparques en la parte baja \\
+Violonchelo & Do2--La5 & Bajo, melodía secundaria, contralínea en el estribillo \\
+Contrabajo & Mi1--Sol4 & Fundamental y ancla de bajo; notas agudas solo para gestos cortos \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+  \caption{Rangos de trabajo de las cinco partes de cuerdas; las barras muestran dónde puede sostenerse cada parte, no una obligación de rellenar cada nota.}
+  \label{fig:string-ranges}
+\end{figure}
+
+Más amplio no es mejor. Escribe el Violín I por debajo de Sol3 y el color se vuelve apagado; escribe el contrabajo por encima de Sol4 y un gesto corto funciona, pero una línea larga pierde apoyo. Devuelve cada parte a su zona de confort antes de hablar de armonía.
+
+\section{El esqueleto: voz principal, bajo, voces interiores}
+\label{sec:string-skeleton}
+
+La primera capa de la orquestación de cuerdas son tres cosas:
+
+\begin{enumerate}
+\item \textbf{Voz principal}: normalmente el Violín I; en el estribillo el violonchelo puede tomarla para un cambio de color. No dejes que las cinco partes canten la misma línea.
+\item \textbf{Ancla de bajo}: violonchelo y contrabajo sostienen la fundamental; añade el contrabajo solo cuando haga falta más peso. Duplicar al unísono puede sonar torpe; el bajo puede tocar una octava más grave o solo en los pulsos fuertes.
+\item \textbf{Voces interiores}: Violín II y viola rellenan las notas medias del acorde para que la voz principal y el bajo no se rompan.
+\end{enumerate}
+
+Un estribillo de ocho compases puede asignarse así:
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+Parte & Estribillo, compases 1--4 & Estribillo, compases 5--8 \\
+\midrule
+\endfirsthead
+\toprule
+Parte & Estribillo, compases 1--4 & Estribillo, compases 5--8 \\
+\midrule
+\endhead
+Violín I & Voz principal & Voz principal, frase final una octava más aguda \\
+Violín II & Terceras/sextas por debajo de la voz principal & Intercambia roles interiores con la viola \\
+Viola & Tercera/quinta del acorde & Frase corta de respuesta \\
+Violonchelo & Fundamental y aterrizajes en línea de compás & Fundamental; sube una vez en la frase final \\
+Contrabajo & Fundamental en pulsos fuertes & Fundamental en pulsos fuertes; sin protagonismo en pulsos débiles \\
+\bottomrule
+\end{longtable}
+
+Esta tabla importa más que «si los acordes están bien»: decide si el oyente escucha una melodía con una banda detrás, o cinco líneas enmascarándose unas a otras.
+
+\section{Espaciado: amplio abajo, cerrado arriba}
+\label{sec:string-spacing}
+
+La \term{disposición}{disposicion} de cuerdas difiere de la disposición de teclado: cuando suenan cinco partes a la vez, un registro grave demasiado apiñado se vuelve embarullado; un registro agudo demasiado separado suena hueco.
+
+\begin{itemize}
+\item \textbf{Registro grave amplio}: deja una quinta o más entre violonchelo y contrabajo para que la fundamental y las partes superiores no luchen.
+\item \textbf{Registro agudo cerrado}: mantén los intervalos entre Violín I, Violín II y viola dentro de una tercera, sexta o cuarta; evita saltos grandes que abran agujeros.
+\item \textbf{Las voces interiores ceden}: no pongas una voz interior en la misma nota y ritmo que la voz principal; deja que entre cuando la voz principal descanse.
+\item \textbf{Evita el cruce de voces}: el Violín I no debería caer por debajo del Violín II, y la viola no debería quedarse por debajo del violonchelo durante mucho tiempo; el cruce confunde quién es quién.
+\item \textbf{Número de partes}: tres partes (voz principal, interior, bajo) bastan; abre las cinco solo en el estribillo o el clímax y mantén la estrofa dispersa.
+\end{itemize}
+
+El \term{divisi}{divisi} es un recurso específico de cuerdas: una sección se divide en dos mitades. Enriquece la armonía pero adelgaza cada parte; si no estás seguro, escribe primero tres partes, y luego abre el divisi localmente en el estribillo.
+
+\section{Arco y textura: haz que las cuerdas hablen}
+\label{sec:string-bowing}
+
+Las mismas notas con distinto \term{golpe de arco}{golpe-de-arco} tienen caracteres completamente distintos. Distingue al menos tres:
+
+\begin{itemize}
+\item \textbf{Legato}: las notas se unen sin interrupción; adecuado para pads, líneas líricas y frases largas de estribillo. El legato largo necesita respiración; no escribas ocho compases como una sola línea ininterrumpida.
+\item \textbf{Pizzicato}: corto y granular, adecuado para pasajes ligeros o para añadir color a la sección rítmica. No lo escribas demasiado denso o se convertirá en una segunda batería.
+\item \textbf{Staccato/notas cortas}: cada nota empieza y termina por sí sola, adecuado para pasajes con impulso; deja espacio entre las notas cortas o sonarán como fuego de ametralladora.
+\end{itemize}
+
+El \term{tutti}{tutti} y lo \term{de cámara}{de-camara} son dos densidades: el tutti da voz a cada parte, adecuado para el estribillo y el clímax; lo de cámara mantiene tres partes o menos, adecuado para la estrofa y el puente. Alternar ambas densidades da más forma que «cuerdas gruesas de principio a fin».
+
+La dinámica de cuerdas no se saca con un fader. Da forma al «crescendo--diminuendo» con la duración de nota, la densidad y el carril de velocidad; deja solo el pulido final a la mezcla.
+
+\section{Realizarlo en Yeban}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{Crea cinco pistas MIDI}: nómbralas Violín I, Violín II, Viola, Violonchelo y Contrabajo. No pongas todas las cuerdas en una pista donde las partes se vuelvan invisibles.
+\item \textbf{Carga instrumentos SFZ}: usa Archivo $\rightarrow$ Cargar biblioteca de instrumentos SFZ... para cargar un patch de cuerdas en cada pista; una parte por pista, no cinco partes apretadas en un patch.
+\item \textbf{Escribe fila a fila en el piano roll}: pulsa P / F7, escribe primero la voz principal del Violín I, luego el bajo del violonchelo, luego las voces interiores; cambia una línea a la vez.
+\item \textbf{Usa el carril de velocidad para respirar}: bajo el piano roll, dibuja crescendo/diminuendo en el legato largo y deja medio pulso al final de las frases; no sustituyas el fraseo por un fader de pista.
+\item \textbf{Usa el carril de automatización para los cambios de sección}: expande el carril de automatización (A) en el área de arreglo, eleva las cuerdas cuando entre el estribillo y vuelve a bajarlas en la estrofa; los cambios de parámetro se guardan en el proyecto y se aplican al exportar.
+\item \textbf{Comprueba el balance con Solo/Silencio}: pon el Violín I en solo y confirma que la voz principal se sostiene sola; reactiva las voces interiores una a una y confirma que no luchan con ella; finalmente reactiva la sección rítmica y confirma que la batería no entierra las cuerdas.
+\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{Cinco pistas MIDI de cuerdas, piano roll y carril de automatización en una pantalla: voz principal de Violín I, bajo de violonchelo y voces interiores en capas visibles}
+
+\section{Errores comunes y soluciones}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Error común & Solución \\
+\midrule
+\endfirsthead
+\toprule
+Error común & Solución \\
+\midrule
+\endhead
+Las cinco partes tocan la voz principal & Mantén solo al Violín I cantando; convierte las demás en voces interiores, bajo o respuestas. \\
+El registro grave está apiñado & Separa violonchelo y contrabajo por una quinta o más; deja que el bajo sostenga solo la fundamental y los pulsos fuertes. \\
+Cada pista escribe un acorde completo & Las cuerdas son una sección, no cinco pianos; asigna voz principal, voces interiores y bajo. \\
+El Violín I está escrito por debajo de Sol3 & Da las notas graves a viola/violonchelo; devuelve el violín por encima de Sol3. \\
+Tutti de la estrofa al estribillo & Usa tres partes en la estrofa y abre cinco en el estribillo; la densidad debe subir y bajar. \\
+Legato sin respiración & Deja un final de frase cada cuatro compases y da forma a las líneas largas con el carril de velocidad. \\
+Las voces interiores comparten el ritmo de la voz principal & Desplázalas medio pulso o usa notas más largas; entra solo cuando la voz principal descanse. \\
+\bottomrule
+\end{longtable}
+
+\section{Ejercicio}
+\label{sec:string-exercise}
+
+\begin{exercise}
+Escribe un estribillo de ocho compases para cinco partes de cuerdas:
+\begin{enumerate}
+\item Escribe solo la voz principal del Violín I y la fundamental del violonchelo; confirma que la melodía y el bajo pueden sostenerse por sí solos.
+\item Añade Violín II y viola, rellenando la tercera y la quinta del acorde; las voces interiores no deben compartir el ritmo de la voz principal.
+\item Deja que el contrabajo toque la fundamental solo en los pulsos fuertes; luego comprueba el cruce de voces y un registro grave apiñado.
+\item Finalmente abre el tutti en los compases 5--8 del estribillo manteniendo tres partes en los cuatro primeros compases; usa el carril de velocidad para dar respiración al legato largo.
+\end{enumerate}
+Cuando termines, pon cada parte en solo: ¿qué parte puede eliminarse sin cambiar la música? Esa parte es la redundante.
+\end{exercise}
+
+\section{Conclusiones del capítulo}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item La sección de cuerdas es un equipo de cinco roles, no un «patch de cuerdas».
+\item Asigna primero los roles: voz principal, ancla de bajo, voces interiores; luego habla de acordes.
+\item Pon cada parte en su registro; amplio abajo, cerrado arriba, sin cruce de voces.
+\item Usa tres partes en la estrofa y cinco en el estribillo; alterna la densidad tutti y de cámara.
+\item El arco decide el carácter: legato, pizzicato y notas cortas tienen cada uno un trabajo.
+\item Realízalo en Yeban con cinco pistas MIDI, SFZ, el carril de velocidad y la automatización; la mezcla es solo el pulido final.
+\end{itemize}
+
+\section{Lecturas adicionales}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/String_section}{String section}: Empieza con la disposición estándar de cinco partes.
+  \item \href{https://en.wikipedia.org/wiki/Orchestration}{Orchestration}: Mira cómo se reparten el trabajo las partes en un conjunto.
+  \item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{String voice-leading tutorial}: Disposiciones de acordes y conducción de voces que mantienen las partes conectadas.
+  \item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{From piano sketch to strings}: Capas que puedes hacer incluso con bibliotecas de muestras gratuitas.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Sección & Ancla de ayuda \\
+\midrule
+La sección de cuerdas es un equipo & \texttt{arrangement-string-section} \\
+Registro & \texttt{arrangement-string-ranges} \\
+El esqueleto & \texttt{arrangement-string-skeleton} \\
+Espaciado & \texttt{arrangement-string-spacing} \\
+Arco y textura & \texttt{arrangement-string-bowing} \\
+Realizarlo en Yeban & \texttt{arrangement-string-yeban} \\
+Errores comunes y soluciones & \texttt{arrangement-string-mistakes} \\
+Ejercicio & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

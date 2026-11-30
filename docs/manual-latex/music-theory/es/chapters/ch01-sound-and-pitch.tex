@@ -1,0 +1,217 @@
+\chapter{El sonido y la altura}
+
+\classquote{凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{«El sonido no se inventa de la nada: el mundo toca el corazón, y el corazón responde. La altura es solo la cara más audible de esa respuesta; la frecuencia, la duración, la sonoridad y el timbre juntos forman la nota que oyes.»}
+
+\label{sec:sound-and-pitch}
+
+\section*{Qué podrás hacer después de este capítulo}
+\begin{itemize}
+  \item Dado un nombre de nota (C4, A4, F\sharpsym3), localizarlo en el teclado de un piano y en las filas de altura del Piano Roll de Yeban.
+  \item Convertir entre nombres de nota, frecuencias y números MIDI con la fórmula de frecuencia; conocer los puntos de referencia A4 = 440 Hz, do central = C4 y MIDI 60 = C4.
+  \item Explicar qué resuelve cada uno de estos conceptos —octava, semitono y temperamento igual de 12 tonos— sin confundir nombres de nota, solfeo y notación numerada.
+\end{itemize}
+
+\section{Cuatro dimensiones de un sonido}
+
+Lo que oímos como «una nota» tiene al menos cuatro dimensiones independientes. La teoría gobierna sobre todo las dos primeras; la grabación y la mezcla gobiernan sobre todo las dos últimas.
+
+\begin{description}[leftmargin=2.2em,style=nextline]
+  \item[Altura] Lo agudo o grave que parece un sonido; la determina su frecuencia fundamental. A mayor frecuencia, mayor altura. La unidad es el hercio (Hz), vibraciones por segundo.
+  \item[Duración] Cuánto dura una nota. La fijan el inicio y el final de la nota, y es la materia prima del ritmo y el metro.
+  \item[Sonoridad] Lo fuerte que parece; está relacionada con la amplitud, la distribución espectral y la monitorización. En Yeban se traduce en volumen, velocidad y faders.
+  \item[Timbre] Por qué un piano y un violín a la misma altura y sonoridad suenan distinto: proporciones armónicas y envolventes diferentes.
+\end{description}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[->] (0,0) -- (5.4,0) node[right] {\small time / ms};
+  \draw[->] (0,-1.35) -- (0,1.45) node[above] {\small amplitude};
+  \draw[thick,blue!65!black] plot[smooth,tension=1] coordinates {(0,0)(0.284,0.9)(0.568,0)(0.852,-0.9)(1.136,0)(1.42,0.9)(1.704,0)(1.988,-0.9)(2.272,0)};
+  \draw[thick,red!65!black,dashed] plot[smooth,tension=1] coordinates {(0,0)(0.568,0.9)(1.136,0)(1.704,-0.9)(2.272,0)(2.84,0.9)(3.408,0)(3.976,-0.9)(4.544,0)};
+  \node[blue!65!black,anchor=west] at (2.35,1.18) {\scriptsize 440 Hz (A4)};
+  \node[red!65!black,anchor=west] at (4.58,-0.95) {\scriptsize 220 Hz (A3)};
+  \draw[decorate,decoration={brace,amplitude=4pt},yshift=-2pt] (0,-1.35) -- (2.272,-1.35)
+    node[midway,below=4pt] {\scriptsize one period = 2.27 ms};
+\end{tikzpicture}
+
+\small Figura 1-1. Al reducir la frecuencia a la mitad, el periodo se duplica; 220 Hz y 440 Hz están a una octava de distancia. El eje vertical es la amplitud normalizada, no el nivel de presión sonora.
+\end{center}
+
+Pulsa a la vez una cuerda de 440 Hz y una de 220 Hz y oirás «la misma nota, solo más aguda y más grave», no dos sonidos sin relación. El oído agrupa las frecuencias en proporción 2:1 como la misma clase de altura, y por eso se repiten los nombres de nota.
+
+\section{Nombres de nota y el teclado del piano}
+
+Las siete teclas blancas de un piano forman un grupo, nombradas C, D, E, F, G, A, B en orden. Las teclas negras se sitúan entre las blancas y toman un nombre con sostenido (\sharpsym) o bemol (\flatsym): C\sharpsym{} y D\flatsym{} son dos nombres para la misma tecla, un par enarmónico.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \i/\n/\m in {0/C4/60,1/D4/62,2/E4/64,3/F4/65,4/G4/67,5/A4/69,6/B4/71} {
+    \draw[fill=white] (\i,0) rectangle ++(1.0,3.2);
+    \node at (\i+0.5,-0.32) {\n};
+    \node[font=\tiny,text=black!55] at (\i+0.5,-0.72) {\m};
+  }
+  \node[anchor=east,font=\tiny,text=black!55] at (-0.08,-0.72) {MIDI};
+  \foreach \x/\n in {0.72/C\sharpsym4,1.72/D\sharpsym4,3.72/F\sharpsym4,4.72/G\sharpsym4,5.72/A\sharpsym4} {
+    \fill[black!82] (\x,1.35) rectangle ++(0.56,1.85);
+    \node[white,font=\scriptsize,rotate=90] at (\x+0.28,2.05) {\n};
+  }
+  \node[anchor=west,font=\scriptsize] at (7.2,2.4) {White keys: C D E F G A B};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.8) {Black keys: five, named by \sharpsym/\flatsym};
+  \node[anchor=west,font=\scriptsize] at (7.2,1.2) {C4 = middle C (MIDI 60)};
+  \node[anchor=west,font=\scriptsize] at (7.2,0.6) {A4 = 440 Hz (MIDI 69)};
+\end{tikzpicture}
+
+\small Figura 1-2. Nombres de nota y números MIDI a lo largo de una octava. El Piano Roll de Yeban usa la misma convención C4 = 60 que este teclado.
+\end{center}
+
+La distancia entre dos teclas adyacentes, incluidas las negras, es un semitono. Dos semitonos forman un tono entero. De do al siguiente do hay ocho teclas blancas y doce semitonos: una octava. En un piano no hay tecla negra entre mi y fa ni entre si y do, así que esos pares ya están a un semitono de distancia; los demás pares de teclas blancas adyacentes están a un tono entero.
+
+\section{Notación científica de alturas y números MIDI}
+
+El mismo nombre de nota se repite en cada octava, así que hace falta un número para hacerlo único. La notación científica de alturas llama do central a C4, y luego C5, C6 hacia arriba y C3, C2 hacia abajo. El número sigue a la letra y no cambia con las alteraciones. Yeban y los archivos MIDI usan C4 para el do central; esto coincide con las etiquetas de tesitura del manual de la app.
+
+MIDI codifica la altura como un entero de 0 a 127, con el do central = 60 y la4 = 69. La conversión es:
+
+\begin{equation}
+  n = 69 + 12\log_2\!\left(\frac{f}{440}\right),
+  \qquad
+  f = 440 \times 2^{(n-69)/12}.
+  \label{eq:midi-frequency}
+\end{equation}
+
+Aquí \(n\) es el número MIDI y \(f\) la frecuencia en Hz. La ecuación \eqref{eq:midi-frequency} supone el temperamento igual de 12 tonos y hace invertibles la frecuencia y el número de altura. Sustituir \(n=60\) da unos 261,63 Hz para C4; C5 es 523,25 Hz, exactamente el doble.
+
+\section{Temperamento igual de doce tonos}
+
+Si una octava es exactamente 2:1, dividirla en doce semitonos iguales exige que cada semitono multiplique la frecuencia por:
+
+\begin{equation}
+  r = 2^{1/12} \approx 1.059463.
+  \label{eq:semitone-ratio}
+\end{equation}
+
+Un semitono por encima de A4 = 440 Hz es A\sharpsym4/B\flatsym4:
+
+\[
+  440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
+\]
+
+Este sistema es el temperamento igual de 12 tonos. Permite transportar libremente en cualquier tonalidad con una forma de teclado uniforme; el precio es que, salvo la octava, la mayoría de los intervalos se desvían ligeramente de las proporciones enteras simples de la afinación justa. El pop, el rock, el jazz y el sistema de alturas predeterminado de Yeban lo suponen.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Frecuencias de las teclas blancas en la octava del do central (temperamento igual, A4 = 440 Hz).}
+\begin{tabular}{lccccccc}
+\toprule
+Nota & C4 & D4 & E4 & F4 & G4 & A4 & B4 \\
+\midrule
+MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
+Frecuencia/Hz & 261.63 & 293.66 & 329.63 & 349.23 & 392.00 & 440.00 & 493.88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Nombres de nota, solfeo y notación numerada}
+
+Una altura puede nombrarse con cuatro sistemas comunes, cada uno para un trabajo distinto:
+
+\begin{itemize}
+  \item \textbf{Nombres de nota}: C, D, E, etc., son nombres fijos y no cambian con la tonalidad. Las etiquetas del Piano Roll de Yeban, los archivos MIDI y los símbolos de acorde los usan.
+  \item \textbf{Solfeo}: do, re, mi, fa, sol, la, si. En do fijo, C es siempre do; en do móvil, la tónica es do, así que la altura detrás de una sílaba cambia cuando cambia la tonalidad.
+  \item \textbf{Notación numerada}: 1–7 denotan los grados de la escala, con 1 como tónica. «1 = C» significa que C es la tónica. Sirve para la taquigrafía melódica rápida, pero es pobre para las inversiones exactas de acordes.
+  \item \textbf{Grados de la escala}: los números romanos I, II, III o arábigos denotan la posición en una escala; es el lenguaje habitual de la función armónica.
+\end{itemize}
+
+Quienes empiezan suelen confundir los nombres de nota con el solfeo: los nombres de nota son absolutos, el solfeo es relativo. Al ver C4, lo primero que debe venir a la mente es «do central, MIDI 60, 261,63 Hz», no un automático «do»: C se canta como do solo en do mayor con do fijo.
+
+\section{Cómo hacerlo en Yeban}
+
+\begin{enumerate}
+  \item Pulsa \texttt{P} o \texttt{F7} para abrir el Piano Roll; es la primera pestaña de la consola inferior.
+  \item El eje vertical está formado por filas de altura. La vista predeterminada muestra 16 filas (C4–E\flatsym5), y solo las anclas de do llevan etiqueta a la izquierda; desplázate hacia arriba o hacia abajo para octavas más agudas o más graves. Las alturas de fila y los nombres de nota proceden del mismo mapa de alturas, así que no hay un segundo sistema de coordenadas en el que una fila parezca C4 pero suene a otra cosa.
+  \begin{center}
+\begin{tikzpicture}[x=0.80cm,y=0.62cm]
+  \foreach \r/\n in {0/C4,1/D4,2/E4,3/F4,4/G4,5/A4,6/B4} {
+    \draw[black!20] (0,\r) rectangle (7.6,\r+1);
+    \node[left,font=\scriptsize] at (0,\r+0.5) {\n};
+  }
+  \foreach \x in {0.95,1.9,2.85,3.8,4.75,5.7,6.65} {
+    \draw[black!12] (\x,0) -- (\x,7);
+  }
+  \fill[blue!55!black] (1.0,0.12) rectangle (1.85,0.88);
+  \fill[blue!55!black] (1.95,1.12) rectangle (2.80,1.88);
+  \fill[blue!55!black] (2.90,2.12) rectangle (3.75,2.88);
+  \fill[blue!55!black] (3.85,4.12) rectangle (4.70,4.88);
+  \node[above,font=\scriptsize] at (0,7.1) {pitch ↑};
+  \node[below,font=\scriptsize] at (7.6,0) {time →};
+\end{tikzpicture}
+
+\small Figura 1-3. Filas de altura en el Piano Roll de Yeban. El tiempo corre en horizontal, la altura en vertical; aquí solo se dibujan C4--B4, mientras que la vista predeterminada muestra 16 filas (C4--E\flatsym5).
+\end{center}
+\item Selecciona un clip MIDI en el área de arreglo, elige la herramienta de dibujo (tecla numérica \texttt{2}) y haz clic en la fila C4 para escribir una nota C4; arrastra para alargarla.
+  \item Con una nota seleccionada, \texttt{↑}/\texttt{↓} transporta por un semitono y \texttt{Mayús+↑}/\texttt{Mayús+↓} por una octava entera. El nombre de nota y la frecuencia siguen la ecuación \eqref{eq:midi-frequency}.
+  \item Pulsa \texttt{Espacio} para reproducir. Compara con una referencia de A4 = 440 Hz: tu C4 debe estar nueve semitonos por debajo (60 frente a 69).
+\end{enumerate}
+
+
+
+\screenshot{piano-roll-pitch-labels}{Etiquetas de altura del Piano Roll frente al teclado del piano}{Etiquetas de altura del Piano Roll frente al teclado del piano}
+
+\textbf{Aún no disponible:} este volumen no describe analizadores de espectro ni detección automática de altura que Yeban no ofrece actualmente. Si una versión posterior los añade, esta sección enlazará con ellos en lugar de mostrar un botón que no existe.
+
+\section{Altura y registro en canciones reales}
+
+\begin{itemize}
+  \item \textbf{Queen, «Bohemian Rhapsody»}: La balada inicial se asienta en una zona cálida de registro medio de piano y voz antes de que la sección operística salte a agudos de falsete y graves corales profundos, usando solo la amplitud de registro para crear contraste teatral.
+  \item \textbf{Adele, «Someone Like You»} (la mayor): El arpegio de piano sostiene el suelo grave-medio mientras la voz se mantiene íntima en la estrofa y sube al registro medio-agudo en el estribillo, elevando la emoción solo mediante el centro de altura.
+  \item \textbf{Jay Chou, «Sunny Day» (晴天)} (sol mayor): Los armónicos limpios de guitarra acústica en trastes altos establecen un gancho brillante inmediato antes de que la voz entre en un registro medio conversacional y cercano.
+\end{itemize}
+
+\section{Ejercicios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Da el nombre de nota de los números MIDI 60, 64, 67 y 69.\\
+  \emph{Respuesta:} C4, E4, G4, A4.
+  \item Dado A4 = 440 Hz, halla las frecuencias de A3 y C5.\\
+  \emph{Pista:} A3 está una octava por debajo de A4, así que divide la frecuencia por la mitad; C5 está una octava por encima de C4, que es unos 261,63 Hz.\\
+  \emph{Respuesta:} A3 = 220 Hz; C5 $\approx$ 523,25 Hz.
+  \item ¿Cuántos semitonos hay de C4 a G4?\\
+  \emph{Respuesta:} Siete: C–C\sharpsym–D–D\sharpsym–E–F–F\sharpsym–G.
+  \item ¿Por qué no hay tecla negra entre mi y fa?\\
+  \emph{Respuesta:} En la escala natural, mi–fa ya es un semitono; las teclas negras solo rellenan los semitonos dentro de los tonos enteros.
+  \item En Yeban, escribe C4–D4–E4–G4–G4–F4–E4–D4, reproduce con \texttt{Espacio}, luego sube las dos últimas notas un semitono con \texttt{↑} y escucha el cambio.\\
+  \emph{Pista:} Alíneate primero con la fila C4 y haz clic celda a celda con la herramienta de dibujo; no adivines la altura arrastrando.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Sección & Ancla de ayuda en la app & Nota \\
+\midrule
+\endhead
+Cuatro dimensiones del sonido & \texttt{music-theory-sound-dimensions} & concepto \\
+Nombres de nota y teclado & \texttt{music-theory-note-names-keyboard} & Figura 1-2 \\
+Octava y semitono & \texttt{music-theory-octave-semitone} & Figura 1-2 \\
+Altura científica y MIDI & \texttt{music-theory-scientific-pitch-midi} & Ecuación \eqref{eq:midi-frequency} \\
+Temperamento igual & \texttt{music-theory-equal-temperament} & Tabla 1-1 \\
+Nombres de nota, solfeo, números & \texttt{music-theory-solfege-numbered-notation} & concepto \\
+Cómo hacerlo en Yeban & \texttt{music-theory-piano-roll-pitch} & procedimiento \\
+Ejercicios & \texttt{music-theory-ch1-practice} & respuestas arriba \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Pitches.”} \url{https://openmusictheory.github.io/pitches.html} — separa altura, clase de altura, frecuencia y octava, añadiendo la intuición física detrás de este capítulo.
+  \item \textbf{YouTube, “The Harmonic Series \textbar{} The Language of Sound.”} \url{https://www.youtube.com/watch?v=NBB47aLlj88} — muestra cómo se apilan los armónicos dentro de una nota, conectando la altura con el timbre.
+\end{itemize}

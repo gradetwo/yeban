@@ -1,0 +1,157 @@
+\chapter{Instrumentos y pistas}
+\label{chap:instruments-overview}
+
+\classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{Traducción: Para hacer bien un trabajo, afila primero tus herramientas. Nota: aprende cómo se conectan las pistas, los instrumentos y las fuentes de sonido antes de buscar otro preset.}
+
+Este capítulo explica cómo se relacionan las pistas, los instrumentos y las
+fuentes de sonido en Yeban, y cómo se nombran y se cargan los presets de
+sintetizador de fábrica. Describe solo comportamientos que existen en el código
+real y que pueden observarse en la aplicación o en los datos del proyecto.
+
+\section{Tres rutas de señal}
+
+Las pistas de Yeban se dividen en tres grupos según su fuente de sonido. Una
+pista de sintetizador MIDI produce sonido a través de un instrumento. Una pista
+de audio reproduce clips de audio y no tiene instrumento. Las pistas de bus
+auxiliar y de bus maestro solo transportan la suma, los efectos y los faders;
+no alojan instrumentos. Después del instrumento, la señal de una pista pasa por
+sus efectos de inserción, el fader y el panorama antes de llegar a un bus.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=10mm and 12mm,
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (track) {MIDI synth track};
+  \node[box, right=of track] (inst) {Instrument\\synth / SFZ / drums};
+  \node[box, right=of inst] (fx) {Insert effects\\EQ / Reverb / Compressor};
+  \node[bus, right=of fx] (bus) {Aux bus / Master};
+
+  \draw[arrow] (track) -- (inst);
+  \draw[arrow] (inst) -- (fx);
+  \draw[arrow] (fx) -- (bus);
+
+  \node[box, below=of track] (audio) {Audio track};
+  \node[box, right=of audio] (clip) {Audio clip};
+  \draw[arrow] (audio) -- (clip);
+  \draw[arrow] (clip) -| (bus);
+\end{tikzpicture}}
+\end{center}
+
+Una pista tiene como máximo una fuente de sonido. Si una pista contiene de algún
+modo a la vez configuración de caja de ritmos, SFZ y polisintetizador, el motor
+decide en el orden ``primero la batería, luego SFZ, luego el polisintetizador'';
+las fuentes suprimidas no suenan juntas. Esto es un veredicto del motor, no un
+interruptor de la interfaz.
+
+\section{Pistas e instrumentos}
+
+Cuando se crea una pista de sintetizador MIDI, la aplicación instala el
+\term{Yeban PolySynth} predeterminado y se asegura de que la pista tenga una ruta
+hacia el bus maestro. Las pistas de audio, de bus auxiliar y de bus maestro nunca
+reciben un instrumento.
+
+Hay dos puntos de entrada para cambiar un instrumento:
+
+\begin{itemize}
+  \item El \term{rack de dispositivos} inferior (F9): inspecciona la cadena de
+        dispositivos de la pista actual y sustituye o añade instrumentos y efectos.
+  \item La \term{biblioteca de sonidos} de la izquierda: explora los presets de
+        sintetizador de fábrica y las bibliotecas de instrumentos SFZ; el preset
+        seleccionado se convierte en el instrumento de la pista actual.
+\end{itemize}
+
+Cambiar un preset escribe los parámetros de dispositivo de ese preset en el
+dispositivo de instrumento de la pista. Las notas y los clips existentes no se
+pierden cuando cambia el timbre. Si una pista no tiene un instrumento utilizable,
+la aplicación instala el sinte predeterminado antes de la reproducción o la edición.
+
+\screenshot{instrument-picker}{Entrada de instrumento y fila de preset en el rack de dispositivos}
+
+\section{Seis presets de sintetizador de fábrica}
+
+Los presets de sintetizador de fábrica usan el prefijo \texttt{synth:}. La interfaz
+da al mismo preset distintos nombres visibles en distintos paneles: la biblioteca
+de la izquierda usa una descripción del timbre, mientras que el rack de dispositivos
+y el arreglo usan ``tipo de instrumento + timbre''. El nombre del motor de la tabla
+siguiente es el nombre canónico usado en los datos del proyecto y en el lado del
+motor; úsalo al escribir scripts, depurar un proyecto o comparar exportaciones.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+ID de preset & Etiqueta en la biblioteca izquierda & Etiqueta en rack/arreglo & Nombre del motor \\
+\hline
+\texttt{synth:hollow} & Hollow Pad & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & Warm Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & Vocal Lead & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & Neuro Bass & Sub Bass & Sub Bass \\
+\hline
+\end{tabular}
+\caption{ID, etiquetas de interfaz y nombres del motor de los seis presets de sinte de fábrica}
+\label{tab:factory-synth-presets}
+\end{table}
+
+Las distintas etiquetas en distintos paneles son redacción histórica de la interfaz,
+no timbres distintos. Para determinar qué preset usa realmente una pista, inspecciona
+los parámetros de dispositivo o el ID del preset en los datos del proyecto, no la
+etiqueta de un solo panel.
+
+\section{Guardar y cargar presets}
+
+La entrada ``Biblioteca nativa de presets'' del menú Archivo enumera los presets
+integrados de fábrica y los presets de la biblioteca del usuario. Puede aplicar un
+preset a la pista actual y guardar la pista actual como preset. Los presets tienen
+dos ámbitos:
+
+\begin{itemize}
+  \item \term{Preset de instrumento} (instrument): guarda la identidad del instrumento
+        y los parámetros del instrumento; aplicarlo a otra pista sustituye el instrumento.
+  \item \term{Instantánea de pista} (track): guarda la cadena de dispositivos, los envíos,
+        el fader, el panorama, el silencio/solo y las macros; no requiere un instrumento
+        portable.
+\end{itemize}
+
+El botón de la interfaz ``Guardar la pista actual como preset'' usa la ruta del
+preset de instrumento. Requiere que la pista actual esté vinculada a un instrumento
+SFZ registrado de fábrica. Las pistas de sinte integrado y las pistas de audio no
+tienen una identidad de instrumento portable y se rechazan con el motivo que se
+muestra en el panel de presets. Para conservar toda la configuración de una pista
+de sinte integrado como plantilla, usa una instantánea de pista
+(\texttt{scope: "track"} en los datos del proyecto) o ``Guardar como plantilla'',
+no un preset de instrumento.
+
+Los seis presets de sinte de fábrica son combinaciones de parámetros de timbres
+integrados, no presets de instrumento de la biblioteca del usuario. No aparecen en
+el resultado de ``Guardar la pista actual como preset'' y no dependen de archivos
+de la biblioteca del usuario.
+
+\section{Mapa de temas de ayuda de este capítulo}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Tres rutas de señal & \texttt{instrument-signal-flow} \\
+Pistas e instrumentos & \texttt{track-instrument-routing} \\
+Seis presets de sintetizador de fábrica & \texttt{factory-synth-presets} \\
+Guardar y cargar presets & \texttt{preset-save-load} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 1}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Técnicas de Sound On Sound: completa el detalle de ingeniería detrás de la síntesis, el muestreo y la programación de batería que este capítulo solo presenta.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Guía de instrumentos de Yamaha: trabaja hacia atrás desde la construcción acústica y la producción de sonido hasta las capas de pista–instrumento–fuente.
+\end{itemize}

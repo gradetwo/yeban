@@ -1,0 +1,207 @@
+\clearpage
+\chapter{Fundamentos de la forma}
+
+\classquote{夫人之立言，因字而生句，积句而成章，积章而成篇。\\
+When people set words down, characters give rise to sentences, sentences gather into sections, and sections gather into a whole piece.}{The Literary Mind and the Carving of Dragons · Chapters and Sentences}{«Los caracteres forman frases, las frases forman secciones, las secciones forman una pieza completa: la misma escalera que motivo, frase, sección, pieza. La forma no es una plantilla que rellenar; es un plan sobre lo que quien escucha debe recordar, esperar y recibir por fin.»}
+
+\label{sec:form-basics}
+
+\section*{Qué podrás hacer después de este capítulo}
+\begin{itemize}
+  \item Dividir una canción en secciones funcionales en lugar de describirla solo como «unos pocos pasajes continuos».
+  \item Organizar frases de cuatro compases en estructuras de ocho, dieciséis compases o de canción completa con repetición, variación y contraste.
+  \item Reconocer las formas AABA y estrofa–estribillo, y explicar las fortalezas y los riesgos de cada una.
+  \item Diseñar una transición que aterrice de verdad, y luego disponer la estructura en la vista de arreglo de Yeban con copia, pegado de clips y la banda de secciones.
+\end{itemize}
+
+\section{Forma: dividir el tiempo en niveles memorables}
+
+La forma es la organización de una pieza en el tiempo. No responde a «¿es bueno este pasaje?» Responde a «¿de qué es responsable cada pasaje, y por qué empieza aquí el siguiente?» El mismo bucle de acordes repetido tres veces como una sección de ocho compases suena distinto del mismo material ordenado como estrofa–estribillo–estrofa–estribillo. El material no cambió; su posición y su función sí.
+
+La forma tiene niveles. La unidad más pequeña es el motivo, normalmente uno o dos compases. Varios motivos forman una frase, a menudo de cuatro u ocho compases. Varias frases forman una sección, a menudo de ocho a treinta y dos compases. Varias secciones forman la canción completa. El capítulo anterior desarrolló un motivo hasta convertirlo en frase; este capítulo coloca las frases en secciones y las secciones en una canción.
+
+Los niveles no se definen solo por el número de compases. Una sección de ocho compases puede contener una frase larga; una sección de cuatro compases puede contener dos frases de dos compases una junto a otra. Para identificar una sección, pregunta primero si tiene su propia apertura, desarrollo y cierre, y luego si hace un trabajo distinto al de sus vecinas. Nombres como estrofa, estribillo y puente son nombres funcionales, no nombres de longitud.
+
+\section{Repetición y variación: cuatro herramientas básicas}
+
+La música usa la repetición para construir un mapa y la variación para crear dirección. Sin repetición, quien escucha no puede recordar; sin variación, se dispersa. Cuatro herramientas cubren la mayor parte de la escritura pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+\toprule
+Herramienta & Cómo funciona & Efecto y riesgo \\
+\midrule
+Repetición exacta & La misma frase o sección vuelve con altura, ritmo y armonía esencialmente sin cambios & Construye memoria y confirma la estructura; más de dos pasadas exactas pueden estancar \\
+Repetición variada & Mantener el esqueleto; cambiar el final, el ritmo, el registro, el arreglo o la letra & Familiar pero en movimiento; demasiado cambio pierde la identidad de «la misma sección» \\
+Secuencia / transposición & Desplazar toda la idea hacia arriba o hacia abajo por grados de escala o semitonos & Crea dirección y elevación; las secuencias sin fin se vuelven escalada mecánica \\
+Contraste & Material nuevo, tonalidad, densidad rítmica, registro o timbre & Marca un límite de sección y un giro; demasiado contraste suena a otra canción \\
+\bottomrule
+\end{tabular}
+
+Tabla 8-1: las cuatro herramientas organizativas básicas. Decide qué debe hacer memorable una sección, y luego dónde repetir y dónde variar.
+\end{center}
+
+Una proporción útil es dos a uno: dos repeticiones reconocibles por un cambio claro. AABA enuncia A tres veces, pero la segunda y la tercera A no suelen ser copias literales. La estrofa–estribillo repite el estribillo, pero cada pasada puede cambiar letra, arreglo o final. La repetición le da al oído un mapa; la variación le da una señal de camino.
+
+\section{Forma común uno: AABA}
+
+AABA es una de las formas cortas clásicas, a menudo una canción de treinta y dos compases: cuatro secciones de ocho compases en el orden A--A--B--A. A enuncia el tema, la segunda A suele cambiar letra o arreglo, B (el puente) gira en una dirección nueva, y la A final vuelve para cerrar.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i/\lab/\x/\a/\b in {0/A/0/1/8,1/A/3.3/9/16,2/B/6.6/17/24,3/A/9.9/25/32} {
+    \draw[rounded corners=2pt,fill=gray!12] (\x,0) rectangle ++(3.0,0.9);
+    \node at (\x+1.5,0.45) {\textbf{\lab}};
+    \node[below,font=\tiny] at (\x+1.5,-0.04) {bars \a--\b};
+  }
+  \draw[<->,gray] (0,1.05) -- (3.0,1.05) node[midway,above,font=\tiny]{state};
+  \draw[<->,gray] (3.3,1.05) -- (6.3,1.05) node[midway,above,font=\tiny]{confirm};
+  \draw[<->,gray] (6.6,1.05) -- (9.6,1.05) node[midway,above,font=\tiny]{depart};
+  \draw[<->,gray] (9.9,1.05) -- (12.9,1.05) node[midway,above,font=\tiny]{return};
+\end{tikzpicture}
+
+Figura 8-1: un mapa AABA de treinta y dos compases. Los cuatro bloques de ocho compases enuncian, confirman, se alejan y vuelven; B no tiene que estar en una tonalidad nueva, pero debe tener una dirección distinta reconocible.
+\end{minipage}
+\end{center}
+
+La fortaleza de AABA es una carga de memoria pequeña y un retorno limpio. Quien escucha solo necesita reconocer una A y obtiene un cierre familiar al final. B ofrece una salida controlada sin desmontar la canción. El riesgo es la monotonía: si las tres pasadas de A usan la misma letra, arreglo y ritmo, la última se siente como relleno; si B solo continúa los acordes de A, no hay una salida real.
+
+Para escribir AABA, fija primero la pregunta de cuatro compases y la respuesta de cuatro compases de A, luego cambia una vez la nota final o el ritmo de la respuesta para obtener A'. B puede moverse a la menor relativa, a la subdominante, o simplemente cambiar la densidad rítmica y el registro. La A final no tiene que volver literalmente; eleva la última frase, cambia la instrumentación o añade armonía para que el retorno pese más que la primera enunciación.
+
+\section{Forma común dos: estrofa–estribillo}
+
+La estrofa–estribillo es la forma predeterminada del pop, el rock y el folk modernos. No depende de que una gran sección se repita; alterna dos funciones. La estrofa lleva narración, preparación y menos energía. El estribillo lleva el título, el punto emocional álgido y el gancho. Un precoro suele ascender entre ambos, y un puente o un instrumental pueden aparecer después.
+
+Un esqueleto común de ocho partes es intro–estrofa 1–estribillo 1–estrofa 2–estribillo 2–puente–estribillo 3–outro. Cada estrofa cambia la letra; cada estribillo mantiene la misma línea central; el puente abandona los hábitos armónicos y rítmicos de ambos; el estribillo final empuja la energía al máximo y un outro corto la aterriza.
+
+La estrofa y el estribillo difieren en más que la posición de la letra. Las estrofas suelen situarse más graves, usar un ritmo casi hablado y mantener el arreglo más fino. Los estribillos se sitúan más agudos, usan vocales abiertas, llenan la batería y los graves, y aterrizan el título en un tiempo fuerte. El precoro conecta ambos extremos: a menudo acorta las frases, eleva la tensión armónica, añade una línea ascendente o acelera la batería para que el estribillo tenga un lanzamiento.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.22\linewidth}p{0.20\linewidth}}
+\toprule
+Forma & Fortalezas & Riesgos & Ideal para \\
+\midrule
+AABA & Carga de memoria pequeña, cierre limpio, buena para piezas cortas & Tres pasadas de A pueden aplanar; B puede convertirse en solo «acordes distintos» & Estándares de jazz, pop clásico, narraciones cortas \\
+Estrofa–estribillo & Arco emocional claro; el estribillo puede reforzarse & Las estrofas pueden convertirse en salas de espera; el puente puede ser redundante & Pop moderno, rock, folk, canciones de formato corto \\
+\bottomrule
+\end{tabular}
+
+Tabla 8-2: cómo AABA y estrofa–estribillo reparten el trabajo. Ninguna forma es superior; ponen el peso en lugares distintos.
+\end{center}
+
+Para escribir estrofa–estribillo, fija primero el título del estribillo y su aterrizaje armónico, y luego escribe una estrofa que no compita con él. Si la estrofa ya usa el registro, la densidad y los acentos del estribillo, el estribillo no tiene adónde subir. Si el estribillo es solo una estrofa más rápida, no tiene un cambio de marcha real. Un precoro es opcional, pero cuando la estrofa y el estribillo están muy separados en registro o ritmo, es el puente más barato.
+
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1.35cm,y=0.85cm,font=\scriptsize]
+  \draw[->,gray] (0,0) -- (7.6,0) node[right,font=\tiny]{section};
+  \draw[->,gray] (0,0) -- (0,4.2) node[above,font=\tiny]{energy};
+  \foreach \x/\lab in {0/In,1/V1,2/C1,3/V2,4/C2,5/Br,6/C3,7/Out} {
+    \draw[gray!30] (\x,0) -- (\x,3.8);
+    \node[below,font=\tiny,rotate=30,anchor=east] at (\x,0) {\lab};
+  }
+  \draw[very thick] plot coordinates {(0,0.8) (1,1.5) (2,3.2) (3,1.8) (4,3.4) (5,1.2) (6,4.0) (7,0.5)};
+  \foreach \x/\y in {0/0.8,1/1.5,2/3.2,3/1.8,4/3.4,5/1.2,6/4.0,7/0.5} {
+    \fill (\x,\y) circle (1.5pt);
+  }
+\end{tikzpicture}
+
+Figura 8-2: la curva de energía de la estrofa–estribillo. El puente baja deliberadamente, el estribillo final sube más alto, y el outro cae rápido; la curva muestra energía relativa, no altura ni volumen exactos.
+\end{minipage}
+\end{center}
+
+\section{Transiciones: dar a la siguiente sección una razón para empezar}
+
+La peor transición es un corte brusco hacia algo que suena a otra canción. Una transición no tiene que ser larga, pero necesita una señal audible: un cambio de tempo, tensión armónica, un fill de batería, una elevación de registro, un traspaso de motivo o un silencio claro. Cuatro tipos cubren la mayor parte de la escritura pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.38\linewidth}p{0.30\linewidth}}
+\toprule
+Transición & Cómo funciona & Cuidado con \\
+\midrule
+Corte brusco & La sección anterior termina y la siguiente empieza directamente en un tiempo fuerte & Bueno para un estribillo corto y contundente; demasiado abrupto si la tonalidad o el registro saltan lejos \\
+Fill de batería & Añadir caja, toms o redobles acelerados en los últimos uno o dos tiempos & La elevación más general; demasiado fill roba el primer tiempo del estribillo \\
+Riser / caída & Usar un riser, un platillo invertido, ruido o un glissando de cuerdas para empujar hacia arriba o hacia abajo & Alinear la subida con el aterrizaje del estribillo; demasiado largo se convierte en espera \\
+Acorde / motivo común & Pivotar sobre un acorde, motivo o nota melódica compartidos por ambas secciones & Lo más natural y lo más fácil de pasar por alto; plántalo un tiempo antes \\
+\bottomrule
+\end{tabular}
+
+Tabla 8-3: cuatro transiciones de sección comunes. Decide en qué tiempo empieza la siguiente sección y luego trabaja hacia atrás hasta la duración de la transición.
+\end{center}
+
+Una lista de comprobación práctica: ¿tienen los dos últimos tiempos de la transición una aceleración o pausa claras? ¿Aterriza el primer acento de la siguiente sección donde espera quien escucha? ¿La siguiente sección retoma el motivo usado en la transición? Si las tres respuestas son no, la transición probablemente sean solo dos secciones cortadas juntas.
+
+\section{Cómo hacerlo en Yeban}
+
+La vista de arreglo de Yeban es buena para disponer la estructura; no decidirá la estructura por ti. Escribe primero en papel las secciones y los rangos de compases, y luego coloca los clips en el proyecto.
+
+\begin{enumerate}
+  \item Escribe primero una tabla de estructura: por ejemplo A compases 1--8, A' compases 9--16, B compases 17--24, A'' compases 25--32. Pon junto a cada sección su función (enunciar, confirmar, alejarse, volver).
+  \item Selecciona un clip y pulsa \texttt{Ctrl+C} para copiar, \texttt{Ctrl+V} para pegar. El pegado aterriza en la pista seleccionada en el cabezal de reproducción, y varios clips mantienen su espaciado relativo. \texttt{Ctrl+X} corta.
+  \item Para repetir el clip seleccionado inmediatamente después de sí mismo, pulsa \texttt{Ctrl+D}: sin selección de notas, duplica el clip de arreglo seleccionado, coloca la copia al final del original y añade « (Copy)» al nombre del clip. Si el Piano Roll aún tiene una selección de notas, \texttt{Ctrl+D} duplica las notas en su lugar, no todo el clip.
+  \item Usa las cabeceras de pista o el Mezclador para confirmar el papel de cada pista (batería, bajo, acordes, melodía). Los nombres de pista y de clip son de solo lectura en la GUI actual: la cabecera de pista y el Mezclador no tienen campo de renombrado, y los clips nuevos reciben nombres generados como \texttt{Clip} y \texttt{Clip 2}. Para renombrar, usa MCP \texttt{setTrackName} / \texttt{setClipName}; la entrada de renombrado de la GUI aún no está disponible.
+  \item La banda de secciones sobre el arreglo muestra las \texttt{sections} existentes (nombre, color, posición de inicio/fin); al hacer clic en una tarjeta de sección, el cabezal de reproducción salta a su inicio. La GUI actual no puede crear, arrastrar ni renombrar secciones en la banda; los datos de sección deben venir del archivo de proyecto o de MCP \texttt{setSection}.
+  \item Abre la vista general de la canción y comprueba que los límites de sección se alinean con los números de compás. Si la banda está vacía, el proyecto no tiene \texttt{sections}; eso no es una UI rota.
+\end{enumerate}
+
+\screenshot{arrangement-aaba-structure}{Estructura de secciones AABA en la vista de arreglo}{Estructura de secciones AABA en la vista de arreglo}
+
+\textbf{Nota de alcance:} Yeban no tiene actualmente análisis automático de forma, detección de secciones, nombrado de secciones ni función de «generar una canción entera a partir de una estructura». La banda de secciones solo lee las \texttt{sections} existentes; no las infiere del audio ni del MIDI. La copia de clips duplica la colocación y las referencias de clip, no la letra, el arreglo ni los acordes. El juicio estructural sigue viniendo de tus oídos y de la disposición manual.
+
+\section{Forma de la canción y pasos de energía en canciones reales}
+
+\begin{itemize}
+  \item \textbf{The Weeknd, «Blinding Lights»}: Abre con el gancho de sintetizador, se desnuda para la estrofa, asciende por el precoro y florece en el estribillo: un arco pop moderno de manual.
+  \item \textbf{Adele, «Rolling in the Deep»}: Empieza con guitarra desnuda y palmas, y luego añade bombo, piano, cuerdas y coros sección a sección, de modo que la densidad del arreglo marca los límites de forma.
+  \item \textbf{Zhao Lei, «Chengdu» (成都)}: Se contiene con guitarra acústica y voz cercana en la estrofa antes de que las cuerdas y las voces del estribillo eleven el estribillo.
+\end{itemize}
+
+\section{Ejercicios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escribe los rangos de compases de un AABA de treinta y dos compases e indica la función de B.
+  \par\noindent Respuesta: A compases 1--8, A' compases 9--16, B compases 17--24, A'' compases 25--32. B se aleja de la dirección principal y aporta contraste y un giro; la A final vuelve para cerrar.
+  \item ¿Dónde pondrías un precoro entre una estrofa de ocho compases y un estribillo de ocho compases, y qué debe lograr?
+  \par\noindent Respuesta: entre el final de la estrofa y el inicio del estribillo, normalmente de cuatro a ocho compases; debe acortar las frases, elevar la tensión armónica o acelerar la batería para conectar la energía más baja de la estrofa con el punto álgido del estribillo.
+  \item ¿Qué diferencia hay al escuchar entre repetir una frase de cuatro compases exactamente cuatro veces y convertirla en AABA?
+  \par\noindent Respuesta: cuatro pasadas exactas solo confirman y pueden aplanar; AABA introduce B en la tercera pasada, dando al oído una salida controlada antes del retorno.
+  \item Diseña una transición de dos compases de la estrofa al estribillo: nombra la señal, el aterrizaje y el riesgo.
+  \par\noindent Respuesta: abierta. Una respuesta válida necesita una señal audible (fill de batería, riser, acorde común o puente de motivo), un primer tiempo de estribillo claro y un control de riesgo (por ejemplo, el riser no debe tapar el primer tiempo del estribillo).
+  \item En Yeban, copia el clip de los compases 1--4 a los compases 5--8, y luego cópialo a otra pista. Indica la operación y sus requisitos previos.
+  \par\noindent Respuesta: selecciona el clip, \texttt{Ctrl+C}, selecciona la pista de destino, pon el cabezal de reproducción en el compás 5, \texttt{Ctrl+V}; para copiar a otra pista, cambia la pista seleccionada antes de pegar. Para repetirlo inmediatamente después de sí mismo, \texttt{Ctrl+D} también funciona, pero limpia antes cualquier selección de notas en el Piano Roll.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.45\linewidth}p{0.18\linewidth}}
+\toprule
+Sección & Ancla de ayuda en la app & Nota \\
+\midrule
+Forma y niveles & \texttt{music-theory-form} & concepto \\
+Repetición y variación & \texttt{music-theory-repetition-variation} & Tabla 8-1 \\
+AABA & \texttt{music-theory-aaba} & Figura 8-1 \\
+Estrofa–estribillo & \texttt{music-theory-verse-chorus} & Tabla 8-2 \\
+Transiciones & \texttt{music-theory-transition} & Tabla 8-3 \\
+Cómo hacerlo en Yeban & \texttt{music-theory-arrangement-structure} & clips y banda de secciones \\
+Ejercicios & \texttt{music-theory-ch8-practice} & respuestas al final del capítulo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “The small binary.”} \url{https://openmusictheory.github.io/smallBinary.html} — usa la forma binaria pequeña para mostrar repetición, contraste y retorno, el esqueleto estructural más simple.
+  \item \textbf{YouTube, “The Hidden Structure Behind Every Song You’ve Ever Heard.”} \url{https://www.youtube.com/watch?v=v8fXuLi9Rb4} — un resumen de dos minutos que enlaza notas, ritmo, melodía, armonía y forma.
+\end{itemize}

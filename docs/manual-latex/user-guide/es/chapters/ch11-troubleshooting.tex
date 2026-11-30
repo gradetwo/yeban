@@ -1,0 +1,124 @@
+% Yeban User Guide — Chapter 11: Troubleshooting (Spanish)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH11 task (last outline chapter).
+% Sources: docs/manual chapters, AGENTS.md execution discipline, T-FIX-196 memory threshold,
+% app.slint device/diagnostic entries.
+
+\chapter{Solución de problemas}
+\label{ch:troubleshooting}
+
+\classquote{人谁无过？过而能改，善莫大焉。}{Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)}{Traducción: “¿Quién de nosotros no tiene faltas? Errar y poder cambiar es el mayor bien.” Los errores no son el final: sigue las pistas, corrige la causa y el proyecto sigue adelante.}
+
+
+
+
+
+Este capítulo está organizado por síntoma: lo que ves y luego qué descartar. Cada
+sección avanza desde la causa más probable y más fácil de comprobar hacia los niveles
+de proyecto y dispositivo; cambia una sola cosa cada vez y escucha después de cada
+una. Una regla guía en todo momento: Yeban registra los datos clave en recibos y en
+la barra de estado — no concluyas por «parece que está bien».
+
+\section{Sin sonido}
+
+Recorre estos pasos en orden, cambiando solo una cosa por paso y escuchando después
+de cada uno:
+
+\begin{enumerate}
+  \item \textbf{Transporte y cabezal de reproducción}: ¿la reproducción está realmente en marcha? Pulsa Espacio y observa cómo avanza el cabezal de reproducción; Mayús+Espacio reanuda desde el cursor.
+  \item \textbf{Silencio / solo}: ¿están activados Silencio o Solo en la cabecera de pista o en el mezclador? Si otra pista está en solo, la actual está en silencio por diseño.
+  \item \textbf{Fader y panorama}: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla $\to$ Restablecer el fader maestro a 0 dB restaura el maestro en un paso.
+  \item \textbf{Cadena de dispositivos}: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.
+  \item \textbf{Clip y fundidos}: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?
+  \item \textbf{¿Están los materiales?}: una muestra incrustada que falta se registra como MissingSample y la pista se omite (guardar sigue teniendo éxito). Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar usa un marcador de posición bajo el directorio de salida, lo que rompe las muestras guardadas solo junto al archivo del proyecto.
+  \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
+\end{enumerate}
+
+\screenshot{ch11-silence-checklist}{La lista de comprobación de silencio tal como se presenta en el panel de ayuda}
+
+\section{Dispositivos y controladores}
+
+\subsection{Dispositivo de entrada y nivel}
+
+El panel de grabación tiene selección de dispositivo de entrada y una prueba de
+entrada, así que puedes confirmar que llega una señal antes de grabar realmente. La
+ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto);
+después de cambiar de dispositivo, la siguiente grabación usa el nuevo.
+
+\subsection{Salida y latencia}
+
+Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el
+dispositivo de salida del sistema y la lectura del bus maestro de la sala de
+control. Yeban apunta a un determinismo de baja latencia y gestiona la compensación
+interna de retardo de plugins; para trabajo sensible a la latencia, comprueba primero
+los ajustes del búfer del dispositivo en lugar de buscar interruptores de interfaz.
+
+\subsection{Valores seguros por defecto}
+
+Los servicios de escucha de red (MCP HTTP) se vinculan solo a la dirección de
+loopback \texttt{127.0.0.1}, nunca a \texttt{0.0.0.0}; una compilación por defecto no
+escucha en absoluto a menos que pases explícitamente \texttt{--enable-mcp-http} o
+fijes \texttt{YEBAN\_MCP\_HTTP=1}. Si MCP «no conecta» y te tienta abrir la escucha,
+comprueba primero ese interruptor de tiempo de ejecución — no cambies la dirección
+de vinculación.
+
+\section{Un proyecto no se abre}
+
+\begin{enumerate}
+  \item \textbf{Comprueba el archivo}: \texttt{.yeban} es el único formato de proyecto. Guardar es atómico, así que un corte de corriente a mitad de escritura suele dejar la versión completa anterior en lugar de medio archivo; prueba una copia de seguridad si tienes una.
+  \item \textbf{Usa la entrada adecuada}: Archivo $\to$ Abrir / Restaurar proyecto..., o \texttt{yeban-app --open <path>}; la pestaña Proyectos recientes del selector de arranque también te devuelve a trabajos anteriores.
+  \item \textbf{¿Están los recursos junto a él?}: el proyecto referencia los materiales del banco de recursos por hash de contenido. Si copiaste solo el archivo \texttt{.yeban} y perdiste los materiales referenciados, el proyecto se abre pero esas pistas quedan en silencio — eso no es «no se abre».
+  \item \textbf{Exporta un paquete de diagnóstico}: Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda.
+  \item \textbf{Registra los errores al pie de la letra}: si la aplicación informa de un código de error o de una lista que falta, anota el texto original; no sustituyas una medición por «parece el mismo problema que la última vez».
+\end{enumerate}
+
+\section{Rendimiento y umbrales de memoria}
+
+\subsection{Conoce el umbral}
+
+El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 4 GB,
+\texttt{cargo test -p yeban-app} es eliminado por el kernel (SIGKILL de rustc) a
+aproximadamente los 35 minutos, sin dar resultados; mover el mismo tipo de
+afirmaciones a un crate más ligero (\texttt{yeban-model}) compiló en aproximadamente
+1m39s y se ejecutó en aproximadamente 1s. El umbral práctico para la verificación del
+lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de
+la aplicación solo puede ser cambios estáticos — no afirmes que se ejecutaron
+pruebas.
+
+\subsection{Un conjunto mínimo de verificación cuando los recursos son escasos}
+
+Cuando la memoria no basta, usa el conjunto más pequeño que puedas completar
+realmente: \texttt{cargo fmt --check}, \texttt{cargo check --all-targets} y clippy
+para el crate objetivo. Registra lo que no pudo ejecutarse honestamente como
+\texttt{not\_run} con el motivo, y deja que CI lo vuelva a ejecutar en una máquina
+más grande. Para compilar, usa \texttt{cargo build --profile release-small -p yeban-app}; en una máquina sin pantalla añade \texttt{--headless}.
+
+\subsection{Solo cuenta el veredicto de CI}
+
+Un verde local es solo una referencia; el veredicto final pertenece a CI. Un
+veredicto no leído cuenta como pendiente, nunca como «aprobado». Tampoco trates un
+«éxito» general como prueba de que las afirmaciones objetivo se ejecutaron realmente
+— confirma que el trabajo se ejecutó (duración distinta de cero) y que su registro
+contiene líneas de resultado de pruebas.
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\label{tab:ch11-help}
+\begin{tabular}{ll}
+\hline
+Sección & Tema de ayuda \\
+\hline
+Sin sonido & \texttt{troubleshoot-silence} \\
+Dispositivos y controladores & \texttt{troubleshoot-devices} \\
+Un proyecto no se abre & \texttt{troubleshoot-project-open} \\
+Rendimiento y umbrales de memoria & \texttt{troubleshoot-performance} \\
+Verificación mínima y veredicto de CI & \texttt{troubleshoot-verification} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Qué sabrás hacer} Recorrer síntoma a síntoma los fallos de silencio, dispositivo y apertura de proyecto, conocer el umbral de 8 GB y el conjunto mínimo de verificación, y entender que el veredicto de CI es definitivo.
+
+\paragraph{Ejercicio práctico} Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como \texttt{not\_run}.

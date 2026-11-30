@@ -1,0 +1,162 @@
+\chapter{Procesamiento de dinámica}
+\label{chap:dynamics}
+
+\classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, "Jin Xin I"}{Traducción: Lo que avanza con brusquedad también retrocede con rapidez. Nota: la compresión y el modelado de transitorios controlan los picos rápidos sin aplanar toda la interpretación.}
+
+El procesamiento de dinámica cambia no la frecuencia sino \textbf{cómo se comporta el nivel con el tiempo}. Hace que los picos fuertes retrocedan, acerca los detalles suaves, o mantiene fuera el sonido no deseado. La compresión, la limitación, la puerta y la expansión son cuatro objetivos distintos; tratar «fuerte» como el único objetivo suele aplanar una mezcla.
+
+\section{Cuatro dispositivos, cuatro objetivos}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Dispositivo & Qué hace & Uso típico \\
+\hline
+Compresor & Reduce la parte por encima del umbral según una relación; por debajo del umbral no se toca & Controlar la dinámica de voz/bajo; hacer que una pista se asiente con estabilidad en la mezcla \\
+Limitador & Fija los picos por debajo de un techo con una relación muy alta y un ataque muy rápido & Evitar excesos antes de la exportación, o proteger los dispositivos posteriores \\
+Puerta & Atenúa o silencia la parte por debajo del umbral & Eliminar el piso de ruido, las filtraciones y las colas no deseadas \\
+Expansor & Empuja la parte por debajo del umbral aún más abajo; la expansión ascendente la eleva & Restaurar el contraste, hacer que las secciones más suaves suenen más suaves; la expansión ascendente es más rara \\
+\hline
+\end{tabular}
+\caption{Los distintos objetivos de cuatro dispositivos de dinámica}
+\label{tab:dynamics-kinds}
+\end{table}
+
+La línea entre compresión y limitación no es el nombre sino \textbf{si el ataque deja pasar los transitorios}. Un compresor puede usar un ataque lento para que el primer transitorio se mantenga intacto y solo se comprima la parte sostenida; el ataque de un limitador debe ser lo bastante rápido para que el pico no cruce el techo. Una puerta no es un «compresor al revés»: actúa por debajo del umbral para eliminar contenido. Un expansor también actúa por debajo del umbral, pero su objetivo es ampliar la diferencia de nivel, no silenciar.
+
+\section{Parámetros del compresor}
+
+El dispositivo integrado de Yeban es un compresor de rodilla suave con detección anticipada (feed-forward). La cadena es: detección RMS enlazada en estéreo → curva estática de rodilla suave → ataque/liberación de ganancia independientes → multiplicación de vuelta a la entrada, y luego compensación. No tiene retardo de anticipación (lookahead) ni mira la salida, así que no hay bucle de realimentación.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, node distance=5mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, fill=black!5},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}]
+  \node[box] (in) {Input L/R};
+  \node[box, right=of in] (det) {Linked RMS\\detector};
+  \node[box, right=of det] (curve) {Soft-knee\\static curve};
+  \node[box, right=of curve] (ball) {Attack/release\\gain ballistics};
+  \node[box, right=of ball] (out) {Multiply back\\+ makeup};
+  \draw[arrow] (in) -- (det);
+  \draw[arrow] (det) -- (curve);
+  \draw[arrow] (curve) -- (ball);
+  \draw[arrow] (ball) -- (out);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parámetro & Significado & Rango & Valor predeterminado \\
+\hline
+\texttt{threshold\_db} & Dónde empieza la compresión & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & Relación de compresión & 1–1000 & 4:1 \\
+\texttt{knee\_db} & Anchura de la rodilla suave & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & Constante de tiempo de la ventana del detector RMS & 0,0001–10 s & 0,005 s \\
+\texttt{attack\_s} & Constante de tiempo cuando la ganancia baja & 0,0001–10 s & 0,01 s \\
+\texttt{release\_s} & Constante de tiempo para que la ganancia vuelva a 1,0 & 0,0001–10 s & 0,1 s \\
+\texttt{makeup\_db} & Ganancia de compensación tras la compresión & $-24$–$24$ dB & 0 dB \\
+\hline
+\end{tabular}
+\caption{Contrato de parámetros de dinámica de Yeban}
+\label{tab:comp-params}
+\end{table}
+
+Los tres valores de tiempo son \textbf{constantes de tiempo $\tau$}, no «tiempo de subida del 10 \% al 90 \%»: el 63,2 \% del camino hasta el estado estable es $\tau$, y estar a 1 dB del estado estable es aproximadamente $1,585\tau$. La ventana del detector responde a «con qué rapidez vemos el RMS actual»; el ataque y la liberación responden a «con qué rapidez sigue la ganancia». Fundirlos en un solo mando de ataque hace imposible conciliar las lecturas.
+
+La fórmula de rodilla suave interpola cuadráticamente dentro de $W/2$ por encima y por debajo del umbral: transparente por debajo de la rodilla, suave dentro, compresión por relación por encima. $W=0$ degenera en una rodilla dura con una esquina en el umbral. El sentido de una rodilla suave es evitar aplastar bruscamente el material que apenas cruza el umbral, no hacerlo sonar más fuerte.
+
+\section{Dónde vive realmente el compresor en Yeban}
+
+Haz clic en «Insertar compresor» en el rack de dispositivos para añadir el compresor integrado de rodilla suave a la pista actual. La lectura del compresor en el rack muestra el umbral, la relación y la GR; el botón que hay al lado recorre la relación: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si la relación actual no está en esa lista, el siguiente clic empieza en 2:1.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+Elemento de la interfaz & Comportamiento real & Límite \\
+\hline
+«Insertar compresor» & Inserta el grupo de dinámica con los valores predeterminados del contrato & Se pueden insertar varias unidades en una pista \\
+Lectura del compresor & Muestra el umbral/la relación del primer dispositivo con \texttt{ratio} & Recurre a valores de marcador cuando no se encuentra ninguno \\
+Botón de ciclo de relación & Cambia solo la \texttt{ratio} de ese dispositivo & Solo los cuatro valores 2/4/8/20 \\
+Lectura de GR & Siempre muestra 0,0 dB & No es un medidor de reducción de ganancia en vivo \\
+Curva del compresor & Dibuja una curva de transferencia de rodilla dura a partir del umbral + la relación & Ignora rodilla/\allowbreak detector/\allowbreak ataque/\allowbreak liberación; no es una medición de rodilla suave \\
+Mandos de umbral/\allowbreak rodilla/\allowbreak detector/\allowbreak ataque/\allowbreak liberación/\allowbreak compensación & El contrato tiene los parámetros & El rack actual no tiene controles independientes; no se pueden arrastrar \\
+\hline
+\end{tabular}
+\caption{Qué hacen realmente los elementos de la interfaz del compresor}
+\label{tab:comp-ui}
+\end{table}
+
+Las dos lecturas erróneas más fáciles son «GR 0,0 dB» y la «curva medida». La cadena de GR está fijada por la proyección y no significa que no haya reducción; la curva usa la fórmula de rodilla dura $y=T+(x-T)/R$, mientras que el dispositivo ejecuta la fórmula de rodilla suave de tres partes. Juzga si la compresión ocurre por el oído, los medidores y la dinámica general; no trates la curva como un medidor en vivo.
+
+\screenshot{device-rack-compressor}{La pista actual tiene un compresor insertado; el rack de dispositivos muestra la lectura del compresor y el botón de ciclo de relación, con la curva del compresor visible.}
+
+\section{Estado del limitador, la puerta y el expansor}
+
+El contrato de efectos de Yeban tiene un grupo limitador independiente: umbral de $-30$ a $0$ dB (predeterminado $-1$), techo de $-6$ a $0$ dB (predeterminado $-0,3$), liberación de 10 a 1000 ms (predeterminado 80), anticipación de 1 a 192 fotogramas. Pero los efectos integrados de un clic son solo EQ, reverberación y compresor; no hay ninguna entrada «Insertar limitador». La línea de la interfaz «Limitador: umbral -0,1 dBTP · estado normal (sin excesos)» es texto fijo, no una lectura de estado de un dispositivo limitador real.
+
+La puerta y el expansor no tienen un grupo de efectos integrado correspondiente ni entrada en el rack. Pueden explicarse como conceptos, pero no pueden operarse como funciones existentes en este rack. Si se necesitan estos procesos, usa una ruta fuera de los contratos integrados actuales o espera a una versión posterior; el manual no escribe «debería existir» como «existe ahora».
+
+\section{Orden de ajuste y errores comunes}
+
+\begin{enumerate}
+  \item \textbf{Corrige el nivel antes de comprimir}: si una pista salta por la interpretación, aplana primero las secciones con el fader o la automatización; la compresión se encarga de los picos y valles restantes.
+  \item \textbf{Fija el umbral contra la sección más fuerte}: debe situarse por debajo de los picos que necesitan control sin comprimir cada frase; un punto de partida común es una reducción de 3–6 dB en la parte más fuerte.
+  \item \textbf{Elige la relación según el objetivo}: 2:1–4:1 conviene a la dinámica de voz/bajo; 8:1 y más se siente más cerca de la limitación y puede sonar aplastado.
+  \item \textbf{No uses siempre el ataque más rápido}: demasiado rápido afeita los transitorios de batería o de cuerdas pulsadas; demasiado lento deja pasar los picos. 10 ms es un punto de partida común.
+  \item \textbf{No uses siempre la liberación más corta}: demasiado corta bombea; demasiado larga hace que la siguiente frase tarde en recuperarse. 100 ms es un punto de partida común, ajustado a la canción.
+  \item \textbf{La compensación no es un botón de sonoridad}: eleva todo y puede recortar el bus; comprueba los picos tras la compresión antes de añadir ganancia.
+\end{enumerate}
+
+Errores comunes: usar un compresor como limitador (el ataque lento deja pasar picos), usar un limitador como herramienta de sonoridad (más limitación significa más plano), usar una puerta para «arreglar» la interpretación (también corta colas y respiraciones), confiar en el GR fijo de 0,0 como «sin compresión», y leer el esquema de rodilla dura como una medición de rodilla suave. Yeban actualmente no tiene mandos independientes para estos parámetros; cuando se necesite un control fino, resuélvelo en los datos del proyecto o espera a controles posteriores, y no finjas que arrastrar la curva cambia la rodilla o el ataque.
+
+\section{Pista de referencia y consejo de ingeniero de mezcla}
+
+\textbf{Pista de referencia: The Weeknd, «Blinding Lights».} El bajo de sintetizador con impulso y la batería contundente nunca entierran la voz, porque una compresión vocal estable y un control cohesivo de los transitorios de batería mantienen cada elemento en su carril.
+
+\begin{tipbox}
+\textbf{Enfoque de Chris Lord-Alge (CLA)} (fuente: entrevistas «Secrets of the Mix Engineers» de \emph{Sound On Sound}): En lugar de obligar a un compresor a dar a la vez pegada y densidad en la batería, mantén el bus de batería seca natural y mezcla a gusto una pista auxiliar paralela muy comprimida.\\
+\textbf{En Yeban}: Envía la batería a una pista de retorno auxiliar con un compresor de Yeban de alta relación, y luego sube el fader del retorno despacio hasta que el kit se espese sin perder el chasquido del transitorio.
+\end{tipbox}
+
+\section{Ejercicio}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Pon un compresor en una pista con dinámica amplia. Con el umbral fijo, compara 2:1 y 8:1; anota los transitorios y las partes sostenidas.
+  \item Trata la lectura de GR como un marcador, no como prueba de «sin compresión»; juzga por el oído, los medidores y el movimiento general.
+  \item Haz una comparación A/B de «primero corrige el nivel y luego comprime»: aplana las secciones con el fader o la automatización y luego comprime; compara el bombeo y el detalle.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Cuatro dispositivos, cuatro objetivos & \texttt{dyn-four-kinds} \\
+Parámetros del compresor & \texttt{dyn-compressor-params} \\
+Dónde vive realmente el compresor en Yeban & \texttt{dyn-compressor-ui} \\
+Estado del limitador, la puerta y el expansor & \texttt{dyn-limiter-gate-status} \\
+Orden de ajuste y errores comunes & \texttt{dyn-workflow-mistakes} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 4}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: observa explicaciones visuales de la compresión, la limitación y el modelado de transitorios, y completa las relaciones temporales que hay detrás de los controles.
+\item \url{https://www.soundonsound.com/techniques} — Técnicas de Sound On Sound: usa casos de producción para separar «controlar los picos» de «aplanar la interpretación».
+\end{itemize}

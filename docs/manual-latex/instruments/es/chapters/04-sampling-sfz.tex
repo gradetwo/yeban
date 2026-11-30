@@ -1,0 +1,243 @@
+\chapter{Muestreo y SFZ}
+\label{chap:sampling-sfz}
+
+\classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Traducción: La trampa existe para el pez; una vez tienes el pez, puedes olvidar la trampa. Nota: los archivos SFZ y las muestras son la trampa; la intención musical es el pez. No dejes que la gestión de archivos eclipse el sonido.}
+
+Un sinte calcula el sonido; un instrumento muestreado reproduce grabaciones. El lado
+del muestreo de Yeban se construye alrededor de SFZ: un archivo de texto que describe
+qué rango de teclas, qué rango de velocidad, qué archivo de audio y cómo transponerlo.
+El audio permanece en el disco. Entender esa separación es lo que permite distinguir
+``sin sonido'' de un archivo que falta, una tecla sin cubrir o un punto de entrada
+equivocado.
+
+\section{Qué es SFZ y qué no es}
+
+SFZ es un archivo de texto con definiciones. No contiene PCM ni empaqueta toda una
+biblioteca de muestras dentro del proyecto; enumera regiones y rutas de muestras.
+Yeban analiza el SFZ, aplana la tabla de regiones hasta convertirla en un instrumento
+tocable y elige las regiones por nota y velocidad. El proyecto guarda solo la ruta
+del SFZ vinculado a una pista, así que el archivo del proyecto sigue siendo pequeño,
+pero cambiar de máquina, borrar una biblioteca o reubicar muestras puede romper esa
+ruta.
+
+Solo suena una fuente principal en una pista: el orden de decisión es \textbf{caja
+de ritmos > SFZ > polisintetizador}. Si una pista lleva a la vez una caja de ritmos,
+un SFZ y un sinte, gana la caja de ritmos y las otras dos se ignoran. Esa es la regla
+establecida de ``una fuente principal por pista'', no un error.
+
+\section{Tres puntos de entrada, tres destinos}
+
+Varios lugares de la interfaz dicen ``SFZ'' o ``biblioteca de muestras''; no hacen lo
+mismo:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+Punto de entrada & Acción real & ¿Vincula la pista actual? \\
+\hline
+Botón ``+ Cargar SFZ'' del rack de dispositivos / entrada de muestras de la biblioteca izquierda & Abre el gestor de instrumentos; al elegir un elemento lo carga en la pista actual & Sí, escribe el sampler de la pista \\
+``Cargar SFZ'' de la barra superior de módulos & Elige un SFZ como fuente de exportación/audición e informa de las regiones más una lectura de sonda & No, no cambia la vinculación de la pista \\
+``Cargar biblioteca de sonidos SFZ...'' del menú Archivo & La misma acción de módulo que la barra superior & No, la implementación actual no escribe la vinculación de la pista \\
+\hline
+\end{tabular}
+\caption{Qué hacen realmente los tres puntos de entrada SFZ}
+\label{tab:sfz-entry}
+\end{table}
+
+Para poner un instrumento en una pista, usa el botón de estado vacío del rack de
+dispositivos o la entrada de muestras de la biblioteca izquierda: selecciona un
+elemento y cárgalo en la pista actual; el proyecto confirma un \texttt{SetTrackSampler}.
+El ``Cargar SFZ'' superior es el atajo para ``usar esta fuente para la audición/exportación
+de todo el proyecto'': mantiene el instrumento en una ranura de memoria para la
+siguiente exportación y no sustituye la fuente de la pista actual. Si su ruta
+predeterminada no tiene archivo, abre el gestor de instrumentos en lugar de informar
+de un error en jerga.
+
+\section{Rangos de teclas, teclas raíz y capas de velocidad}
+
+Cada región SFZ responde al menos a cuatro preguntas: qué teclas cubre
+(\texttt{lokey}/\texttt{hikey}), qué velocidades cubre (\texttt{lovel}/\texttt{hivel}),
+dónde está su raíz (\texttt{pitch\_keycenter}, predeterminado 60) y qué archivo
+reproduce (\texttt{sample}). Una nota solo se dispara dentro de la región; cuando
+varias regiones cubren la misma tecla y velocidad, se apilan. Eso es lo que significa
+el muestreo por capas.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
+  \foreach \x in {0,1,2,3} { \draw (\x,0) -- (\x,3); }
+  \foreach \y in {0,1,2,3} { \draw (0,\y) -- (3,\y); }
+  \node at (1.5,3.45) {Key range: C2 -- C5};
+  \node[rotate=90] at (-0.7,1.5) {Velocity layer};
+  \node at (-0.35,2.5) {high};
+  \node at (-0.35,1.5) {mid};
+  \node at (-0.35,0.5) {low};
+  \fill[black!18] (0,0) rectangle (1,1);
+  \fill[black!10] (1,0) rectangle (2,1);
+  \fill[black!18] (2,0) rectangle (3,1);
+  \fill[black!10] (0,1) rectangle (1,2);
+  \fill[black!18] (1,1) rectangle (2,2);
+  \fill[black!10] (2,1) rectangle (3,2);
+  \fill[black!18] (0,2) rectangle (1,3);
+  \fill[black!10] (1,2) rectangle (2,3);
+  \fill[black!18] (2,2) rectangle (3,3);
+  \node at (0.5,0.5) {C2};
+  \node at (1.5,0.5) {C3};
+  \node at (2.5,0.5) {C4};
+\end{tikzpicture}
+\end{center}
+
+Cada celda es un grupo de ``rango de teclas × capa de velocidad''. Un SFZ real no tiene
+por qué llenar toda la tabla: si solo se escribe C3 a velocidad media, C4 no tiene
+sonido; si solo se escribe velocidad alta, un toque ligero no se dispara. Cuando
+``algunas teclas suenan y otras no'', comprueba la cobertura de las regiones antes de
+sospechar del motor.
+
+La tecla raíz determina la transposición. Si una muestra se grabó en C3 pero
+\texttt{pitch\_keycenter} dice 60 (C4), tocar C3 suena una octava grave. El informe
+de carga de Yeban realiza una adaptación de notación: cuando el archivo escribe
+nombres de teclas y la muestra no tiene raíz incrustada, la evidencia es insuficiente
+y no se produce ningún desplazamiento automático; el recibo advierte de que la octava
+puede estar mal. El modelo del proyecto admite \texttt{note\_octave\_override}, pero
+la interfaz actual no tiene un mando de octava separado, así que no esperes que un
+clic arregle todas las bibliotecas.
+
+La respuesta de velocidad procede de \texttt{amp\_veltrack} (predeterminado 100\%,
+rango $-100$–$100$) más una tabla opcional de puntos \texttt{amp\_velcurve\_N}; la
+sonoridad dependiente de la tecla procede de \texttt{amp\_keytrack} (predeterminado
+0 dB/tecla, rango $-96$–$12$). La mayoría de las bibliotecas no necesita cambiar
+ninguno de los dos; si toda una capa de velocidad suena demasiado alta o baja,
+inspecciona primero la biblioteca y luego considera cambiar el lado de Yeban.
+
+\subsection{MPC: el muestreo no es un paquete de sonidos}
+
+Akai y Roger Linn lanzaron la MPC60 en 1988: muestreo de 12 bits, dieciséis pads
+sensibles a la velocidad, un secuenciador integrado y swing. DJ Premier, Pete Rock
+y J Dilla usaron instrumentos de la serie MPC durante largas carreras; lo que cambió
+la música no fue ``puede muestrear'', sino que el muestreo, la interpretación y la
+secuenciación se convirtieron en un solo instrumento.
+
+La lección para SFZ es directa: una región no es ``un archivo de sonido'', es un
+disparador. Qué raíz y qué capa de velocidad use la muestra decide lo que oyes cuando
+golpeas ese pad; la sensación del pad procede de la interpretación y el ritmo, no
+del formato de archivo. El SFZ de Yeban solo gestiona la asignación de rango de
+teclas, raíz, velocidad y muestra; no gestiona el swing de MPC. Para un arrastre
+estilo MPC, resuélvelo en el ritmo MIDI/de la caja de ritmos (el capítulo 9 cubre
+\texttt{micro\_timing\_ticks}); no esperes que un cambio en una región SFZ lo
+proporcione.
+
+Así que al construir un instrumento muestreado, haz primero dos cosas: elige las
+capas de raíz y velocidad adecuadas para que cada pad ``se sienta como ese
+instrumento'' al pulsarlo; luego trata la interpretación (velocidad, ritmo, repetición)
+como parte del arreglo. Una ``sensación MPC'' no es un paquete de muestras; es selección
+de muestras más interpretación en los pads más ritmo.
+
+Límites: Yeban no tiene actualmente una pantalla MPC de dieciséis pads ni un mando
+de swing MPC. Este capítulo puede reproducir la asignación de muestras y las capas
+de velocidad; el ritmo y la interpretación en los pads pertenecen al lado MIDI/de la
+caja de ritmos. No uses una muestra en bucle para fingir que es ``interpretación MPC''.
+
+\section{Archivos admitidos y alternativas}
+
+Yeban distribuye las muestras por sufijo: \texttt{.wav}/\texttt{.wave} pasan por la
+decodificación WAV PCM/flotante; otros formatos comunes (FLAC, OGG, etc.) pasan por
+el decodificador general. Ambas vías conservan los canales, y las muestras con más
+de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mono.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
+\hline
+Situación & Comportamiento de Yeban \\
+\hline
+WAV mono/estéreo, FLAC, OGG, etc. & Decodifica normalmente; el estéreo conserva izquierda y derecha \\
+La frecuencia de muestreo difiere de la del proyecto & Sin remuestreo; conversión de velocidad de reproducción, la frecuencia original se conserva en el informe \\
+Muestra ausente o ilegible & Recurre a un seno en memoria de 440 Hz y enumera la ruta en ausentes; no es un éxito silencioso \\
+Más de dos canales & Rechaza esa muestra explícitamente \\
+\texttt{sample=*silence} & Pseudomuestra silenciosa integrada: la región existe y se dispara, pero no produce sonido \\
+\texttt{\#include} ausente o sin coincidencia & La carga continúa; cada problema va a include\_issues \\
+\hline
+\end{tabular}
+\caption{Cómo aciertan y fallan las lecturas de muestras}
+\label{tab:sfz-samples}
+\end{table}
+
+El seno alternativo es una señal de diagnóstico, no un timbre sustituto. Un seno limpio
+de 440 Hz significa que la muestra no se leyó; inspecciona la lista de ausentes y
+corrige la ruta o el archivo en lugar de recurrir a la EQ.
+
+El banco de voces SFZ de cada pista tiene 16 voces. Más allá, la política de robo
+existente sustituye las voces más antiguas y acumula un recuento de robos. Ese techo
+basta para arreglos ordinarios, pero los grandes conjuntos o las largas superposiciones
+de liberación deben esperar robo en lugar de polifonía infinita.
+
+\screenshot{sample-library-picker}{El gestor de instrumentos está abierto, los instrumentos instalados están enumerados, una entrada tiene una acción de cargar en la pista actual y la pista actual es MIDI.}
+
+\section{Gestión de la biblioteca de muestras}
+
+Yeban gestiona una única raíz de biblioteca de muestras fuera del directorio del
+proyecto. Cuando no hay ninguna biblioteca instalada, el botón de biblioteca de
+muestras del rack de dispositivos dice ``Descargar la biblioteca de muestras (unos
+9,4 GiB)''; una vez instalada, el mismo botón pasa a ser ``Verificar la biblioteca de
+muestras''. Las descargas solo se producen cuando el usuario hace clic, nunca en
+silencio en segundo plano.
+
+Un paquete se verifica por SHA-256 y tamaño antes de la instalación; una comprobación
+fallida no escribe nada y no deja ningún directorio a medio instalar. Borrar una
+biblioteca enumera las pistas que siguen vinculadas a ella y advierte de que perderán
+su fuente; el borrado es explícito, no una ``limpieza de caché''. Las rutas dentro de la
+biblioteca se guardan relativas a la raíz de la biblioteca como
+\texttt{assets/samples/...}, así que sobreviven a un cambio de máquina mientras la raíz
+esté en el mismo lugar. Las rutas absolutas fuera de la biblioteca no se migran y
+pueden romperse en otro lugar.
+
+\screenshot{sfz-load-report}{El recibo de carga está expandido y muestra el recuento de regiones, la fuente de la muestra y el recuento de tramas y la energía de la sonda; en caso de fallo, se ve una lista de ausentes o de includes.}
+
+\section{Solución de problemas}
+
+\begin{enumerate}
+  \item \textbf{Nada de sonido}: confirma primero que la pista está realmente vinculada
+        a un SFZ (no solo que se hizo clic en el ``Cargar SFZ'' superior), luego comprueba
+        la cobertura de las regiones y después si faltan muestras.
+  \item \textbf{Solo suenan algunas teclas}: comprueba \texttt{lokey}/\texttt{hikey}.
+        Las bibliotecas por capas no suelen escribir una región para cada semitono.
+  \item \textbf{Todo suena una octava grave/agudo}: comprueba \texttt{pitch\_keycenter}
+        y la notación de la biblioteca. No hay mando de octava en la interfaz actual;
+        usa primero la pista del recibo.
+  \item \textbf{La velocidad se siente mal}: comprueba \texttt{amp\_veltrack} y
+        \texttt{amp\_velcurve\_N}; no todas las bibliotecas asignan 0–127 de forma lineal.
+  \item \textbf{Silencio tras cambiar de ordenador}: comprueba si se movió la raíz de la
+        biblioteca y si el proyecto guarda una ruta relativa o una ruta absoluta fuera
+        de la biblioteca.
+  \item \textbf{Biblioteca instalada pero la lista está vacía}: haz clic en ``Verificar
+        la biblioteca de muestras'' y comprueba que la raíz sea escribible y que el
+        paquete esté completo; no interpretes una lista vacía como ``no hay instrumentos''.
+\end{enumerate}
+
+\section{Mapa de temas de ayuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Sección & Ancla de ayuda en la aplicación \\
+\hline
+Qué es SFZ y qué no es & \texttt{sfz-what-it-is} \\
+Tres puntos de entrada, tres destinos & \texttt{sfz-entry-points} \\
+Rangos de teclas, teclas raíz y capas de velocidad & \texttt{sfz-zones-velocity} \\
+Archivos admitidos y alternativas & \texttt{sfz-file-fallback} \\
+Gestión de la biblioteca de muestras & \texttt{sfz-library-management} \\
+Solución de problemas & \texttt{sfz-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Mapa de temas de ayuda del capítulo 4}
+\end{table}
+
+\section*{Lecturas recomendadas}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://sfzformat.com/opcodes/} — Referencia de opcodes SFZ: comprueba uno a uno el significado real de los campos de región, muestra, altura, velocidad y relacionados.
+\item \url{https://www.soundonsound.com/techniques/sampling} — Muestreo de Sound On Sound: completa la práctica de frecuencia de muestreo, puntos de bucle, capas de velocidad y muestreo multimicrófono.
+\end{itemize}
