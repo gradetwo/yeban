@@ -1,0 +1,21 @@
+\documentclass[11pt,openany]{book}
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{../../common/yeban-manual}
+\usetikzlibrary{decorations.pathreplacing}
+\renewcommand{\chaptername}{Kapitel}
+\renewcommand{\figurename}{Abb.}
+\renewcommand{\tablename}{Tabelle}
+\makeatletter
+\renewcommand{\yeban@ex@label}{Übung.}
+\renewcommand{\yeban@tip@label}{Tipp.}
+\renewcommand{\yeban@help@label}{Zuordnung der Hilfethemen.}
+\makeatother
+\tolerance=2000
+\emergencystretch=3em
+\usepackage{caption}
+\captionsetup{justification=raggedright,singlelinecheck=false}
+\begin{document}
+\input{chapters/ch09-vocals.tex}
+\end{document}
