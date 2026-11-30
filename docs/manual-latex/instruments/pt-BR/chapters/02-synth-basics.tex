@@ -1,0 +1,195 @@
+\chapter{Fundamentos de Sintetizadores}
+\label{chap:synth-basics}
+
+\classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Tradução: Nem rápido demais, nem devagar demais — a mão encontra e a mente acompanha. Nota: os parâmetros de um sintetizador não têm um único valor correto; equilibre o que você ouve com o que sente.}
+
+Este capítulo explica a cadeia de sinal do polysynth integrado, seus nove
+parâmetros projetáveis e os valores exatos dos seis presets de fábrica. Os
+nomes, intervalos e valores padrão dos parâmetros vêm do código de projeção de dispositivos
+do mecanismo; os valores são reproduzidos sem nenhum processamento além de arredondamento.
+
+\section{Cadeia de sinal}
+
+O sintetizador integrado usa um pool de vozes de tamanho fixo por faixa, com no máximo 16
+vozes soando. Cada voz tem dois ramos de oscilador, um filtro passa-baixas em escada
+de quatro polos e um envelope de amplitude. Ambos os ramos usam as mesmas cinco
+wavetables: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
+\texttt{metallic} e \texttt{glass}. Cada ramo tem seu próprio nível e detune;
+os ramos são misturados antes do passa-baixas e do envelope.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=9mm and 11mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=6mm, inner sep=0pt, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (osc1) {OSC 1\\wavetable + level + detune};
+  \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
+  \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
+  \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
+  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of env] (out) {Insert chain\\and bus};
+
+  \draw[arrow] (osc1) -- (mix);
+  \draw[arrow] (osc2) -- (mix);
+  \draw[arrow] (mix) -- (filter);
+  \draw[arrow] (filter) -- (env);
+  \draw[arrow] (env) -- (out);
+\end{tikzpicture}}
+\end{center}
+
+O filtro é um passa-baixas em escada de quatro polos. O dispositivo limita o cutoff entre
+20 Hz e 0,45 vezes a taxa de amostragem; ressonância e drive são valores de knob de 0 a 1.
+Com drive 0, o estágio de distorção é desviado com exatidão de bit; com 1, são +36 dB de
+pré-ganho, distribuídos uniformemente em dB entre os extremos. A saída é autocompensada, de modo
+que aumentar o drive muda os harmônicos em vez da sonoridade geral.
+
+O envelope de amplitude é um ADSR fixo: ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7
+e liberação de 50 ms. A interface atual não expõe knobs de ADSR ajustáveis, nem
+LFO, matriz de modulação ou controles separados de estágio de envelope. Não aplique aqui nomes
+de controles de outros sintetizadores. Se forem conectados depois, encontre primeiro
+a projeção de parâmetro correspondente no código e então amplie este capítulo.
+
+\section{Os nove parâmetros projetáveis}
+
+O sintetizador integrado lê os nomes de parâmetros da cadeia de dispositivos sem diferenciar
+maiúsculas de minúsculas. A tabela lista os nove parâmetros, seus intervalos válidos e valores padrão.
+``Ausente'' e ``escrito como 0'' são diferentes: um \texttt{osc2\_level} ausente significa que o segundo
+ramo está desligado, e um 0 explícito também significa desligado; um \texttt{cutoff\_hz}
+ausente desvia todo o filtro, enquanto um 0 explícito é limitado a 20 Hz pelo dispositivo.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parâmetro & Significado & Intervalo válido & Padrão quando ausente \\
+\hline
+\texttt{cutoff\_hz} (alias \texttt{cutoff}) & Corte do passa-baixas & 20 Hz--0,45×taxa de amostragem & Filtro desviado \\
+\texttt{resonance} (alias \texttt{res}) & Ressonância do passa-baixas & 0--1 & 0.0 \\
+\texttt{drive} & Drive/distorção do filtro & 0--1 & 0.0 \\
+\texttt{osc1\_wave} & Wavetable do primeiro ramo & 0--4 (arredondado) & 0 (hollow) \\
+\texttt{osc2\_wave} & Wavetable do segundo ramo & 0--4 (arredondado) & 0 (hollow) \\
+\texttt{osc1\_level} & Nível do primeiro ramo & 0--1 & 1.0 (cheio) \\
+\texttt{osc1\_detune\_cents} & Detune do primeiro ramo & ±4800 cents & 0.0 \\
+\texttt{osc2\_level} & Nível do segundo ramo & 0--1 & 0.0 (desligado) \\
+\texttt{osc2\_detune\_cents} & Detune do segundo ramo & ±4800 cents & 0.0 \\
+\hline
+\end{tabular}
+\caption{Os nove parâmetros do polysynth integrado}
+\label{tab:synth-params}
+\end{table}
+
+\screenshot{synth-device-params}{Os nove parâmetros do sintetizador e a leitura do cartão de dispositivo}
+
+O mapeamento de índices da wavetable é fixo: 0 = \texttt{hollow}, 1 = \texttt{organ},
+2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Valores não finitos ou
+negativos são tratados como 0; inteiros acima de 4 são limitados pelo dispositivo à
+última tabela, não convertidos em silêncio. Quando o nível de um ramo é 0, esse ramo
+não executa nenhum sample; isso é um desvio com exatidão de bit, não uma multiplicação por zero.
+
+\section{Valores de parâmetros dos seis presets de fábrica}
+
+As duas tabelas abaixo dão os nove parâmetros de cada preset. Não há
+coluna de ``envelope'' ou ``LFO'' porque os presets atuais não contêm tais
+parâmetros.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{Parâmetros de filtro dos presets de fábrica}
+\label{tab:preset-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{Parâmetros de oscilador dos presets de fábrica; o detune está em cents}
+\label{tab:preset-osc}
+\end{table}
+
+As tabelas \ref{tab:preset-filter} e \ref{tab:preset-osc} dão a cada preset seu
+caráter diretamente: Hollow Lead é um ramo hollow com nível de 90\% mais um segundo ramo
+de baixo nível da mesma tabela, adequado a um lead suave; Warm Organ abre os dois
+ramos organ e usa detune para dar espessura de órgão; Choir Pad usa vocal como
+ramo principal e hollow como ramo auxiliar, e seu caráter de pad vem
+da tabela vocal combinada com um cutoff mais baixo; FM Bell e Glass Pluck usam
+tabelas metálicas/de vidro com cutoff alto, o primeiro mais brilhante e o segundo
+mais curto; Sub Bass empurra o cutoff para 420 Hz e mantém apenas a extremidade grave.
+
+\subsection{Três sintetizadores marcantes: três caracteres da síntese subtrativa}
+
+Uma tabela de parâmetros diz o que existe agora; não diz por que tocar dessa forma. Três instrumentos
+da história da síntese subtrativa correspondem aos três movimentos deste capítulo: o Minimoog transforma
+``menos'' em peso, o Juno transforma ``fino'' em largura e o TB-303 transforma ``uma linha'' em groove.
+
+\textbf{O Minimoog (1970)} compactou o Moog modular do tamanho de uma sala em um instrumento portátil:
+três osciladores, um passa-baixas em escada e nenhum preset recuperável. Sua lição não é ``mais parâmetros
+é melhor'', mas ``cada ramo precisa de um trabalho''. Este capítulo tem apenas dois ramos, o que é
+exatamente o exercício: deixe o \texttt{osc1} estabelecer a linha e então use o nível e o detune do
+\texttt{osc2} para dar espessura; deixe a terceira camada para o arranjo em vez de forçá-la em um só patch.
+O Sub Bass do Yeban, com um passa-baixas de 420 Hz e um ramo organ, é outra forma de escrever ``menos''.
+
+\textbf{O Juno-60/Juno-106 (1982/1984)} usou DCOs e chorus para transformar ``fino'' em ``largo''.
+Seu chorus não adiciona um terceiro oscilador real; modula tempo e posicionamento estéreo. Este capítulo
+não tem efeito de chorus, então você só pode usar um pequeno detune entre dois ramos da mesma tabela,
+digamos $\pm5$ a $\pm9$ cents, e deixar o resto da largura para efeitos posteriores. Não afirme que isso
+equivale ao chorus do Juno; é uma aproximação com os parâmetros disponíveis, não uma réplica.
+
+\textbf{O TB-303 (1981)} foi projetado como instrumento de baixo de um único oscilador mais filtro para
+baixistas, mas a pista de dança o transformou em lead ácido. Ele nos lembra que ressonância e cutoff não
+são decoração: mudam a percepção de altura e o groove. Empurre o \texttt{resonance} de 0,2 para 0,5 e os
+harmônicos ao redor do cutoff são enfatizados, de modo que o centro de gravidade melódico se move; isso
+não é volume, e o \texttt{drive} não deve ser usado para compensar. O Yeban não tem controles de glide ou
+accent de 303; o que você pode praticar é o julgamento de ``uma linha mais um filtro''.
+
+A lição comum: deixe uma linha clara primeiro e depois acrescente a segunda; ouça fase e detune antes de
+falar de espessura. Parâmetros são mãos; ouvir é o ouvido. Não deixe um nome de preset ouvir por você.
+
+\section{Mapeamento de tópicos de ajuda deste capítulo}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+Cadeia de sinal & \texttt{synth-signal-chain} \\
+Nove parâmetros projetáveis & \texttt{synth-parameters} \\
+Valores de parâmetros dos seis presets de fábrica & \texttt{synth-factory-presets} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 2}
+\end{table}
+
+\section*{Leitura Complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: compare osciladores, filtros e envelopes com tutoriais práticos e exemplos reais de escuta.
+\item \url{https://www.ableton.com/en/blog/} — Ableton blog: leia análises de patches de sintetizador e fluxos de trabalho de produtores, e preencha o julgamento musical por trás dos parâmetros.
+\end{itemize}
