@@ -111,6 +111,11 @@ pub struct MidiExportReport {
     pub channels_reused: usize,
     /// T-FIX-505：单条通道上最多挂了几条导出轨（>1 即有回放灭音风险）。
     pub max_tracks_per_channel: usize,
+    /// T-FIX-2002193：本次导出是否**替换了已存在的目标文件**。
+    ///
+    /// `true` = 落盘前目标已存在、被新字节原子替换；`false` = 目标是新建的。
+    /// 调用方（CLI / GUI 回执）必须如实带出，绝不静默覆盖。
+    pub overwritten: bool,
 }
 
 /// T-FIX-505：按导出轨的通道号统计复用（纯函数，判据可在不带修法的树上先红）。

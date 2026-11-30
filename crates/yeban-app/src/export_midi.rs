@@ -20,6 +20,16 @@ pub enum MidiExportError {
     Export(yeban_midi::export::MidiExportError),
     /// 编码器拒绝。
     Encode(MidiError),
+    /// T-FIX-2002193：目标已存在，而调用方用的是**拒绝覆盖**策略。
+    ///
+    /// 与 `save_new_archive_file` 的 [`crate::save::SaveError::TargetExists`]、
+    /// `--export-stems` 的"目标已存在整批拒绝"同一条纪律：⛔ 不静默替换、
+    /// ⛔ 不备份改名、⛔ 不弹确认（批处理与 GUI 回执一致地响亮失败）。
+    /// 要覆盖必须走显式的 `overwrite=true` 入口（`export_project_to_file_with_policy`）。
+    TargetExists {
+        /// 已存在的目标路径。
+        path: PathBuf,
+    },
     /// 原子落盘失败（I/O）。
     Save(crate::save::SaveError),
 }
@@ -29,6 +39,11 @@ impl core::fmt::Display for MidiExportError {
         match self {
             Self::Export(e) => write!(f, "{e}"),
             Self::Encode(e) => write!(f, "{e}"),
+            Self::TargetExists { path } => write!(
+                f,
+                "目标文件已存在 `{}` ⇒ 拒绝静默覆盖（要覆盖请走显式 overwrite 入口）",
+                path.display()
+            ),
             Self::Save(e) => write!(f, "{e}"),
         }
     }
@@ -42,11 +57,28 @@ impl From<yeban_midi::export::MidiExportError> for MidiExportError {
     }
 }
 
-/// 把工程写成 `.mid` 文件（**语义与下移前完全一致**）。
-pub fn export_project_to_file(
+/// 把工程写成 `.mid` 文件（**覆盖策略由调用方显式指定**，T-FIX-2002193）。
+///
+/// `overwrite = false`：目标已存在 ⇒ 在任何字节写出之前返回
+/// [`MidiExportError::TargetExists`]（与 `save_new_archive_file` / `--export-stems`
+/// 同一条"不静默替换"纪律）。`overwrite = true`：原子替换已存在目标。
+/// 两种策略下回执都如实报 `overwritten`（是否替换了已有文件）。
+///
+/// 编码与落盘只有这一份实现；`export_project_to_file` 是 `overwrite=true` 的薄封装，
+/// 供需要无条件覆盖的既有调用点（耐久判据 / TUI / 内部测试）保持语义不变。
+pub fn export_project_to_file_with_policy(
     project: &YebanProjectV1,
     path: impl AsRef<Path>,
+    overwrite: bool,
 ) -> Result<MidiExportReport, MidiExportError> {
+    let path = path.as_ref();
+    // T-FIX-2002193：落盘前先看目标。拒绝策略下已存在 ⇒ 一个字节都不写。
+    let existed = path.exists();
+    if existed && !overwrite {
+        return Err(MidiExportError::TargetExists {
+            path: path.to_path_buf(),
+        });
+    }
     let export = export_from_project(project)?;
     let bytes = export.to_smf_bytes().map_err(MidiExportError::Encode)?;
     let saved = crate::save::write_file_atomically(&bytes, path).map_err(MidiExportError::Save)?;
@@ -67,7 +99,20 @@ pub fn export_project_to_file(
         format: export.format,
         channels_reused,
         max_tracks_per_channel,
+        overwritten: existed,
     })
+}
+
+/// 把工程写成 `.mid` 文件（**显式覆盖策略**：目标已存在时原子替换）。
+///
+/// 这是历史入口，语义与下移前完全一致（`overwrite=true`）。CLI `--export-midi`
+/// 与 GUI 导出按钮走 [`export_project_to_file_with_policy`] 的 `overwrite=false`，
+/// 不给用户原文件"静默替换"。需要无条件覆盖的内部调用点（耐久判据 / TUI）保留本入口。
+pub fn export_project_to_file(
+    project: &YebanProjectV1,
+    path: impl AsRef<Path>,
+) -> Result<MidiExportReport, MidiExportError> {
+    export_project_to_file_with_policy(project, path, true)
 }
 
 #[cfg(test)]
@@ -227,6 +272,72 @@ mod tests {
             "健康路径回执不得凭空多出警告: {:?}",
             report.durability_warning
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── T-FIX-2002193：MIDI 导出不得静默覆盖已存在文件 ──
+
+    /// 红对照：拒绝策略下，目标已存在 ⇒ 响亮拒绝，且**一个字节都不动**旧文件。
+    #[test]
+    fn refusing_policy_never_overwrites_an_existing_target() {
+        let dir = scratch_dir("refuse-exists");
+        let target = dir.join("keep.mid");
+        // 先放一个哨兵文件（不是合法 MIDI，但足以证明"没被覆盖"）。
+        std::fs::write(&target, b"SENTINEL-DO-NOT-TOUCH").expect("放哨兵");
+        let before = std::fs::read(&target).expect("读原文");
+
+        let error =
+            export_project_to_file_with_policy(&crate::bridge::demo_project(), &target, false)
+                .expect_err("目标已存在 + 拒绝策略 ⇒ 必须失败");
+        assert!(
+            matches!(error, MidiExportError::TargetExists { .. }),
+            "必须是精确的 TargetExists 裁决: {error}"
+        );
+        assert_eq!(
+            std::fs::read(&target).expect("旧文件必须还在"),
+            before,
+            "拒绝覆盖绝不能改动已有文件的一个字节"
+        );
+        // 不留半成品/临时文件。
+        let leftovers: Vec<String> = std::fs::read_dir(&dir)
+            .expect("列目录")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(crate::save::TEMP_INFIX))
+            .collect();
+        assert!(leftovers.is_empty(), "拒绝不得留下临时文件: {leftovers:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 显式覆盖策略：目标已存在 ⇒ 原子替换，回执 `overwritten=true`。
+    #[test]
+    fn overwrite_policy_reports_overwritten_true() {
+        let dir = scratch_dir("overwrite-exists");
+        let target = dir.join("again.mid");
+        let first = export_project_to_file(&crate::bridge::demo_project(), &target)
+            .expect("第一次导出（新建）必须成功");
+        assert!(!first.overwritten, "新建目标 overwritten 必须为 false");
+
+        let second =
+            export_project_to_file_with_policy(&crate::bridge::demo_project(), &target, true)
+                .expect("显式覆盖策略必须成功");
+        assert!(second.overwritten, "覆盖已存在目标 overwritten 必须为 true");
+        assert_eq!(
+            second.bytes,
+            std::fs::metadata(&target).expect("文件在").len() as usize
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 拒绝策略下新建目标：正常导出，`overwritten=false`。
+    #[test]
+    fn refusing_policy_allows_new_target() {
+        let dir = scratch_dir("refuse-new");
+        let target = dir.join("fresh.mid");
+        let report =
+            export_project_to_file_with_policy(&crate::bridge::demo_project(), &target, false)
+                .expect("新建目标即使拒绝策略也应成功");
+        assert!(!report.overwritten, "新建目标 overwritten 必须为 false");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -57,7 +57,7 @@ use crate::bridge::{BridgeError, ViewState};
 use crate::elements::ElementRegistry;
 use crate::export_als::AlsExportError;
 use crate::export_logic::LogicExportError;
-use crate::export_midi::{MidiExportError, MidiExportReport, export_project_to_file};
+use crate::export_midi::{MidiExportError, MidiExportReport, export_project_to_file_with_policy};
 use crate::input::{
     Action, InputContext, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey, Tool, View,
 };
@@ -2543,6 +2543,11 @@ pub enum ParseError {
     UnexpectedValue(&'static str),
     /// 只能给一次的开关给了两次。
     DuplicateOption(&'static str),
+    /// T-FIX-2002193：`--export-midi` 与 `--save-as` 指向同一文件。
+    ///
+    /// 导出先于保存跑，若二者同路径，MIDI 字节会被随后的工程保存静默互覆 ——
+    /// 响亮拒绝，⛔ 不静默接受（两种格式不可能共存于一个文件）。
+    MidiExportSavePathConflict(PathBuf),
     /// `--project-sample` 的取值不在允许集合里。
     UnknownSample(String),
     /// `--theme` 的取值不在允许集合里。
@@ -2829,6 +2834,11 @@ impl fmt::Display for ParseError {
             Self::DuplicateOption(option) => {
                 write!(formatter, "`{option}` 只能给一次 (给两次 = 目标不明确)")
             }
+            Self::MidiExportSavePathConflict(path) => write!(
+                formatter,
+                "`--export-midi` 与 `--save-as` 指向同一文件 `{}` ⇒ 拒绝（MIDI 字节会被工程保存静默互覆）",
+                path.display()
+            ),
             Self::UnknownSample(sample) => write!(
                 formatter,
                 "未知的工程样本 `{sample}` (可用: default|demo|filled|empty)"
@@ -6721,6 +6731,12 @@ fn apply_track_samplers(
     Ok((port.project(), lines))
 }
 
+/// T-FIX-2002193：路径比较用的轻量规范化 —— 能 canonicalize 就用（消掉 `./`/`..`/
+/// 符号链接），不存在或失败时退回原路径。同路径冲突检查只需"相等即拒"，这是最小实现。
+fn canonical_or_self(path: &std::path::Path) -> std::path::PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// 无窗口路径的执行：返回**它应当打印的每一行**（打印由 [`emit`] / [`finish`] 做）。
 ///
 /// 顺序是契约的一部分（本表与代码逐块对齐，⛔ 不写代码里没有的顺序）：
@@ -6816,6 +6832,19 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     #[cfg(not(feature = "experimental-logic-export"))]
     if options.export_logic.is_some() {
         return Err(CliError::LogicNotCompiled);
+    }
+    // T-FIX-2002193：`--export-midi` 与 `--save-as` 同路径 ⇒ 响亮拒绝。
+    // 二者都写同一个文件：导出先跑（写 MIDI 字节），保存后跑（写 `.yeban` 容器），
+    // 静默接受等于用户的 MIDI 导出被工程保存互覆而不自知。按 canonical 化比较
+    // 路径（不存在时用原路径），避免 `./x.mid` 与 `x.mid` 绕过检查。
+    if let (Some(midi), Some(save)) = (options.export_midi.as_ref(), options.save_as.as_ref()) {
+        let a = canonical_or_self(midi);
+        let b = canonical_or_self(save);
+        if a == b {
+            return Err(CliError::Usage(
+                ParseError::MidiExportSavePathConflict(midi.clone()).to_string(),
+            ));
+        }
     }
 
     let mut loaded = load_project(options)?;
@@ -7220,12 +7249,13 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.export_midi.as_ref() {
-        let report = export_project_to_file(&loaded.archive.project, path).map_err(|source| {
-            CliError::ExportMidi {
+        // T-FIX-2002193：CLI 用拒绝覆盖策略（与 `--export-stems` / `save_new_archive_file`
+        // 同一条"不静默替换"纪律）；要覆盖必须先移除目标或走显式覆盖入口。
+        let report = export_project_to_file_with_policy(&loaded.archive.project, path, false)
+            .map_err(|source| CliError::ExportMidi {
                 path: path.clone(),
                 source,
-            }
-        })?;
+            })?;
         lines.push(exported_midi_line(&report, &loaded));
         // T-FIX-691：MIDI 导出的持久化警告进回执（修前回执里没有它）。
         if let Some(warning) = report.durability_warning.as_deref() {
@@ -8060,7 +8090,7 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
     };
     format!(
         "exported-midi: path={} bytes={} ppq={} format={} tracks={} notes={} tempos={} \
-         channelsReused={} maxTracksPerChannel={} temp={} from={}",
+         channelsReused={} maxTracksPerChannel={} temp={} overwritten={} from={}",
         report.path.display(),
         report.bytes,
         report.ppq,
@@ -8071,6 +8101,8 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
         report.channels_reused,
         report.max_tracks_per_channel,
         report.temp_name,
+        // T-FIX-2002193：回执如实报是否替换了已存在文件（拒绝策略下恒 false）。
+        report.overwritten,
         loaded.source.save_origin(),
     )
 }
@@ -12456,5 +12488,84 @@ mod author_report_tests {
         assert_eq!(suffix, " durability_warning=\"目录项未确认持久化\"");
         let escaped = super::exported_wav_durability_suffix(Some("a\"b"));
         assert_eq!(escaped, " durability_warning=\"a\\\"b\"");
+    }
+
+    // ── T-FIX-2002193：--export-midi 与 --save-as 同路径冲突响亮拒绝 ──
+
+    fn tfix2002193_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-2002193-{tag}-{}-{}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        dir
+    }
+
+    /// 红对照：两个开关指向同一文件 ⇒ run_batch 在任何写盘前就拒绝（Usage）。
+    #[test]
+    fn export_midi_and_save_as_same_path_is_rejected() {
+        let dir = tfix2002193_dir("same");
+        let target = dir.join("song.mid");
+        let options = parse(&[
+            "--open".to_owned(),
+            dir.join("song.yeban").display().to_string(),
+            "--export-midi".to_owned(),
+            target.display().to_string(),
+            "--save-as".to_owned(),
+            target.display().to_string(),
+        ])
+        .expect("解析必须成功（冲突是运行期裁决，不是解析期）");
+        let error = run_batch(&options).expect_err("同路径必须拒绝");
+        assert_eq!(error.exit_code(), EXIT_USAGE, "同路径冲突是用法错: {error}");
+        assert!(
+            error.to_string().contains("同一文件"),
+            "必须报清是同一文件冲突: {error}"
+        );
+        assert!(!target.exists(), "拒绝前不得写出任何文件");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `./x.mid` 与 `x.mid` 也必须被认成同一路径（规范化后相等）。
+    #[test]
+    fn export_midi_and_save_as_normalized_same_path_is_rejected() {
+        let dir = tfix2002193_dir("normalized");
+        let direct = dir.join("song.mid");
+        let dotted = dir.join(".").join("song.mid");
+        let options = parse(&[
+            "--open".to_owned(),
+            dir.join("song.yeban").display().to_string(),
+            "--export-midi".to_owned(),
+            direct.display().to_string(),
+            "--save-as".to_owned(),
+            dotted.display().to_string(),
+        ])
+        .expect("解析必须成功");
+        let error = run_batch(&options).expect_err("规范化同路径必须拒绝");
+        assert_eq!(error.exit_code(), EXIT_USAGE, "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 反例：不同路径不得误拒（保证守卫不会拦正常组合）。
+    #[test]
+    fn export_midi_and_save_as_different_paths_are_allowed() {
+        let dir = tfix2002193_dir("distinct");
+        let options = parse(&[
+            "--open".to_owned(),
+            dir.join("song.yeban").display().to_string(),
+            "--export-midi".to_owned(),
+            dir.join("a.mid").display().to_string(),
+            "--save-as".to_owned(),
+            dir.join("b.yeban").display().to_string(),
+        ])
+        .expect("解析必须成功");
+        // 文件不存在 ⇒ load_project 失败（不是 Usage），证明同路径守卫没有误拒。
+        let error = run_batch(&options).expect_err("容器不存在 ⇒ 打开失败");
+        assert_ne!(
+            error.exit_code(),
+            EXIT_USAGE,
+            "不同路径不能被同路径守卫拦成 Usage: {error}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

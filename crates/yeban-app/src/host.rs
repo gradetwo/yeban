@@ -17730,6 +17730,8 @@ fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> 
         format!("tracks={}", report.tracks),
         format!("notes={}", report.notes),
         format!("tempos={}", report.tempos),
+        // T-FIX-2002193：回执如实报是否替换了已存在文件（拒绝策略下恒 false）。
+        format!("overwritten={}", report.overwritten),
     ];
     if let Some(warning) = report.durability_warning.as_deref() {
         fields.push(format!("durability_warning=\"{warning}\""));
@@ -23871,8 +23873,13 @@ pub fn wire_module_actions_with_shared(
             // 显式路径不动（目标目录不存在必须失败，见 T-FIX-167 臂 2）。
             let target = paths.borrow().export_midi.clone();
             ensure_default_parent_dir(&target);
+            // T-FIX-2002193：GUI 缺省目标固定 `ui-export.mid`，此前二次导出会静默
+            // 替换用户原文件。改用拒绝覆盖策略（与 CLI `--export-midi` 同一份），
+            // 已存在时响亮失败并由 `module_error_fields_with_next` 带出原因。
             let (receipt, ok, success_line) =
-                match crate::export_midi::export_project_to_file(&project, &target) {
+                match crate::export_midi::export_project_to_file_with_policy(
+                    &project, &target, false,
+                ) {
                     Ok(report) => {
                         // ⭐ `T-FIX-57`：与 `export-wav` 对齐 —— 成功同样给一条
                         // 带完整路径的可见提示条（此前只有状态栏一行，见
@@ -34412,6 +34419,7 @@ mod tests {
             format: yeban_midi::midi::MidiFormat::Parallel,
             channels_reused: 0,
             max_tracks_per_channel: 1,
+            overwritten: false,
         };
         assert_eq!(
             super::midi_export_receipt_fields(&report),
@@ -34424,6 +34432,8 @@ mod tests {
                 "tracks=2".to_owned(),
                 "notes=6".to_owned(),
                 "tempos=1".to_owned(),
+                // T-FIX-2002193：新增 overwritten=false（拒绝策略下不覆盖）。
+                "overwritten=false".to_owned(),
             ],
             "干净路径回执不得凭空多字段"
         );
@@ -34451,15 +34461,16 @@ mod tests {
             format: yeban_midi::midi::MidiFormat::Parallel,
             channels_reused: 0,
             max_tracks_per_channel: 1,
+            overwritten: false,
         };
         let fields = super::midi_export_receipt_fields(&report);
         assert_eq!(
             fields.len(),
-            9,
-            "有警告时回执是 8 条 + 1 条警告字段: {fields:?}"
+            10,
+            "有警告时回执是 9 条（含 overwritten）+ 1 条警告字段: {fields:?}"
         );
         assert_eq!(
-            fields[8],
+            fields[9],
             format!("durability_warning=\"{warning}\""),
             "警告字段必须带全文（引号值）: {fields:?}"
         );
