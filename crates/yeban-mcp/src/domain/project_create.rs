@@ -89,7 +89,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use yeban_model::project::{MAX_BPM, MIN_BPM};
 use yeban_model::{
     ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, MidiNote, Op, RoutingEdge,
@@ -185,18 +185,22 @@ pub struct CreatedProject {
     pub seed_track_ids: Vec<EntityId>,
 }
 
-/// 解析 `"N/D"` 形状的拍号文本（`arguments.timeSignature`，可选；缺省 = 模型默认 `4/4`）。
+/// 解析拍号实参（`arguments.timeSignature` / `ops[].timeSignature`，可选；
+/// 缺省 = 模型默认 `4/4`）。
 ///
-/// ## 为什么是文本而不是对象
+/// ## 写侧接受两种等价形状
 ///
-/// 模型把拍号序列化成 `{numerator, denominator}`，但实参面已经有一条"人写的文本"
-/// 先例（`yeban_propose_section` 的 `scale`），拍号同理：`"3/4"` 比一个两键对象更难写错，
-/// 且 `4/4` / `6/8` 正是乐手写拍号的方式。
+/// - `"N/D"` 文本（例 `"3/4"`、`"6/8"`）—— 乐手写法，比两键对象更难写错；
+/// - `{numerator, denominator}` 对象 —— **`yeban_query_project` 的回读形状**
+///   （模型把拍号序列化成对象），客户端可以把回读值原样写回。
+///
+/// 两种形状最终都落到同一个模型 [`TimeSignature`]，不存在第二份语义。
 ///
 /// ## 两类失败用两个码（形状 ≠ 取值）
 ///
-/// - **形状**错误（不是字符串 / 没有 `/` / 任一侧不是十进制整数（**不含**空白、
-///   符号或小数点））⇒ [`ErrorCode::InvalidParameterRange`]；
+/// - **形状**错误（其它 JSON 类型 / 没有 `/` / 任一侧不是十进制整数（**不含**
+///   空白、符号或小数点）/ 对象缺键或带未知键）⇒ [`ErrorCode::InvalidParameterRange`]，
+///   报文给出可照抄的两种示例；
 /// - **取值**越界 ⇒ [`ErrorCode::OutOfRange`]。判定它的**唯一**入口是模型层的
 ///   [`TimeSignature::validate`]（`code_for_model` 已把它映到 `OUT_OF_RANGE`）：
 ///   本层**不复制**那张"分子 `1..=32` / 分母 `{1,2,4,8,16,32}`"的表，
@@ -205,22 +209,76 @@ pub fn parse_time_signature(value: Option<&Value>) -> Result<TimeSignature, Faul
     let Some(value) = value else {
         return Ok(TimeSignature::default());
     };
-    let text = value
-        .as_str()
-        .ok_or_else(|| invalid("`timeSignature` 必须是 \"N/D\" 形状的字符串 (例: \"3/4\")"))?;
-    let (numerator, denominator) = text.split_once('/').ok_or_else(|| {
-        invalid(&format!(
-            "`timeSignature` 必须是 \"N/D\" 形状的字符串, 实际 `{text}`"
-        ))
-    })?;
-    let signature = TimeSignature {
-        numerator: time_signature_part(numerator, "分子")?,
-        denominator: time_signature_part(denominator, "分母")?,
+    let signature = match value {
+        Value::String(text) => parse_time_signature_text(text)?,
+        Value::Object(object) => parse_time_signature_object(object)?,
+        other => {
+            return Err(invalid(&format!(
+                "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}; 实际 `{other}`"
+            )));
+        }
     };
     signature
         .validate()
         .map_err(|error| super::error::from_model("拍号校验", &error))?;
     Ok(signature)
+}
+
+/// 解析 `"N/D"` 文本形状的拍号。
+fn parse_time_signature_text(text: &str) -> Result<TimeSignature, Fault> {
+    let (numerator, denominator) = text.split_once('/').ok_or_else(|| {
+        invalid(&format!(
+            "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}, 实际 `{text}`"
+        ))
+    })?;
+    Ok(TimeSignature {
+        numerator: time_signature_part(numerator, "分子")?,
+        denominator: time_signature_part(denominator, "分母")?,
+    })
+}
+
+/// 解析 `{numerator, denominator}` 对象形状的拍号（`yeban_query_project` 的回读形状）。
+fn parse_time_signature_object(object: &Map<String, Value>) -> Result<TimeSignature, Fault> {
+    const KEYS: [&str; 2] = ["numerator", "denominator"];
+    let unknown: Vec<&str> = object
+        .keys()
+        .filter(|key| !KEYS.contains(&key.as_str()))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid(&format!(
+            "`timeSignature` 对象只接受 numerator/denominator, 未知键: {unknown:?}; 例: {{\"numerator\":3,\"denominator\":4}}"
+        )));
+    }
+    Ok(TimeSignature {
+        numerator: time_signature_object_part(object, "numerator", "分子")?,
+        denominator: time_signature_object_part(object, "denominator", "分母")?,
+    })
+}
+
+/// 对象形状的一半：键必须存在且是装得进 `u8` 的非负整数。
+fn time_signature_object_part(
+    object: &Map<String, Value>,
+    key: &str,
+    label: &str,
+) -> Result<u8, Fault> {
+    let value = object.get(key).ok_or_else(|| {
+        invalid(&format!(
+            "`timeSignature` 对象缺少 {key} (例: {{\"numerator\":3,\"denominator\":4}})"
+        ))
+    })?;
+    let raw = value.as_u64().ok_or_else(|| {
+        invalid(&format!(
+            "`timeSignature` 对象的 {key} 必须是十进制整数 (例: {{\"numerator\":3,\"denominator\":4}}), 实际 `{value}`"
+        ))
+    })?;
+    u8::try_from(raw).map_err(|_| {
+        Fault::domain_with_data(
+            ErrorCode::OutOfRange,
+            format!("`timeSignature` 的{label}超出 8 位无符号整数范围: {raw}"),
+            serde_json::json!({ "component": label, "value": raw }),
+        )
+    })
 }
 
 /// 拍号的一半：十进制整数，且装得进 `u8`。
@@ -952,6 +1010,54 @@ mod tests {
         created.project.validate().expect("自校验");
     }
 
+    /// T-FIX-1732：写侧接受 `yeban_query_project` 回读的对象形状
+    /// `{numerator, denominator}`，它与 `"N/D"` 文本语义等价；建工程后的
+    /// 摘要（与 query 同一投影）必须回读同一个对象。
+    #[test]
+    fn time_signature_accepts_the_query_object_shape() {
+        let object = serde_json::json!({"numerator": 7, "denominator": 8});
+        let parsed = parse_time_signature(Some(&object)).expect("对象形状必须被接受");
+        assert_eq!(parsed.numerator, 7);
+        assert_eq!(parsed.denominator, 8);
+
+        let created = build(
+            &CreateConfig {
+                time_signature: parsed,
+                ..CreateConfig::default()
+            },
+            &path(),
+        )
+        .expect("建工程");
+        assert_eq!(
+            seed_summary(&created)["timeSignature"],
+            object,
+            "query 投影必须回读同一个对象形状"
+        );
+
+        // 缺键 / 非整数仍是形状错误，且报文必须给可照抄的对象示例。
+        for bad in [
+            serde_json::json!({"numerator": 3}),
+            serde_json::json!({"denominator": 4}),
+            serde_json::json!({"numerator": "3", "denominator": 4}),
+            serde_json::json!({"numerator": 1.5, "denominator": 4}),
+        ] {
+            let fault = parse_time_signature(Some(&bad))
+                .expect_err(&format!("对象形状错误必须被拒: {bad}"));
+            assert_eq!(
+                fault.domain_code(),
+                Some(ErrorCode::InvalidParameterRange),
+                "对象形状错误必须报 INVALID_PARAMETER_RANGE: {bad}"
+            );
+            let Fault::Domain { message, .. } = &fault else {
+                panic!("必须是领域失败: {fault:?}");
+            };
+            assert!(
+                message.contains("\"numerator\":3") || message.contains("\"numerator\": 3"),
+                "错误报文必须给可照抄的对象示例: {message}"
+            );
+        }
+    }
+
     /// 两类失败用两个码：**形状**错误 ⇒ `INVALID_PARAMETER_RANGE`，
     /// **取值**越界 ⇒ `OUT_OF_RANGE`（后者由模型层 `TimeSignature::validate` 判决）。
     #[test]
@@ -959,7 +1065,6 @@ mod tests {
         for bad in [
             serde_json::json!(3),
             serde_json::json!(null),
-            serde_json::json!({"numerator": 3, "denominator": 4}),
             serde_json::json!("3"),
             serde_json::json!("three/four"),
             serde_json::json!("3/4/5"),

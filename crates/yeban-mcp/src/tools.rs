@@ -521,6 +521,8 @@ impl ParamSpec {
             "number" => value.is_number(),
             "array" => value.is_array(),
             "object" => value.is_object(),
+            // T-FIX-1732：写侧同时接受 `"N/D"` 文本与 query 回读的对象形状。
+            "string|object" => value.is_string() || value.is_object(),
             _ => false,
         }
     }
@@ -933,11 +935,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // 因此模板层 (本工具) 是唯一的落点：接线之前，工具面建出来的工程恒为 `4/4`,
             // 也就是说 `propose_section` 的 `bars`、SMF 的拍号与界面时间码都按一个
             // 谁也设不了的值走。
-            param(
+            schema_param(
                 "timeSignature",
-                "string",
+                "string|object",
                 false,
-                "`create:true` 时的拍号, \"N/D\" 文本 (例 \"3/4\"、\"6/8\"; 缺省 4/4)。取值由模型层 `TimeSignature::validate` 判决: 分子 1..=32, 分母 ∈ {1,2,4,8,16,32}; 形状错误 ⇒ `INVALID_PARAMETER_RANGE`, 取值越界 ⇒ `OUT_OF_RANGE`。不给 `create` 时给它 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`)",
+                "`create:true` 时的拍号; **写侧接受两种等价形状**: \"N/D\" 文本 (例 \"3/4\"、\"6/8\") 或对象 {\"numerator\":3,\"denominator\":4} (即 `yeban_query_project` 的回读形状, 可原样写回); 缺省 4/4。**读侧**恒为对象 {\"numerator\":N,\"denominator\":D}。取值由模型层 `TimeSignature::validate` 判决: 分子 1..=32, 分母 ∈ {1,2,4,8,16,32}; 形状错误 (含对象缺键/未知键/非整数) ⇒ `INVALID_PARAMETER_RANGE` 并给可照抄示例; 取值越界 ⇒ `OUT_OF_RANGE`。不给 `create` 时给它 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`)",
+                ToolSpec::time_signature_schema,
             ),
             param(
                 "seed",
@@ -3264,6 +3267,46 @@ impl ToolSpec {
         })
     }
 
+    /// T-FIX-1732：`yeban_open_project` 的 `timeSignature` 值 schema
+    /// （两形 `anyOf`：`"N/D"` 文本 / `{numerator, denominator}` 对象）。
+    ///
+    /// 对象形就是 `yeban_query_project` 的回读形状 ⇒ 客户端可把回读值原样写回；
+    /// 文本形保留乐手写法与既有客户端兼容。`type` 必须是两形并集
+    /// （`["string","object"]`），否则读 schema 的客户端会把对象当非法。
+    #[must_use]
+    pub fn time_signature_schema() -> Value {
+        serde_json::json!({
+            "type": ["string", "object"],
+            "anyOf": [
+                {
+                    "type": "string",
+                    "pattern": "^[0-9]+/[0-9]+$",
+                    "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["numerator", "denominator"],
+                    "properties": {
+                        "numerator": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 32,
+                            "description": "分子 1..=32",
+                        },
+                        "denominator": {
+                            "type": "integer",
+                            "enum": [1, 2, 4, 8, 16, 32],
+                            "description": "分母 ∈ {1,2,4,8,16,32}",
+                        },
+                    },
+                    "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
+                },
+            ],
+            "description": "写侧接受 \"N/D\" 文本或 {numerator,denominator} 对象；读侧（yeban_query_project/回执）恒为对象",
+        })
+    }
+
     /// ⭐ T-FIX-956：`ticks` 的 items 约束与条数护栏。上界同 `point.tick`；
     /// `maxItems` 直接取运行时常量 `MAX_READ_TICKS`，⛔ 不手抄 256。
     #[must_use]
@@ -3685,6 +3728,44 @@ mod tests {
             !schema_required.iter().any(|value| value == "sampleRate"),
             "inputSchema.required 不应再含 sampleRate: {schema_required:?}"
         );
+    }
+
+    #[test]
+    fn time_signature_schema_advertises_both_write_shapes_and_accepts_them() {
+        let spec = tool("yeban_open_project").expect("open_project 已注册");
+        let schema = spec.input_schema();
+        let signature = &schema["properties"]["timeSignature"];
+        assert_eq!(
+            signature["type"],
+            serde_json::json!(["string", "object"]),
+            "schema.type 必须是两形并集: {signature}"
+        );
+        let branches = signature["anyOf"].as_array().expect("anyOf 两形");
+        assert!(
+            branches.iter().any(|branch| {
+                branch["type"] == "string" && branch["pattern"] == "^[0-9]+/[0-9]+$"
+            }),
+            "文本形必须广播 N/D pattern: {branches:?}"
+        );
+        assert!(
+            branches.iter().any(|branch| {
+                branch["type"] == "object"
+                    && branch["required"] == serde_json::json!(["numerator", "denominator"])
+                    && branch["additionalProperties"] == false
+            }),
+            "对象形必须广播 numerator/denominator 且拒绝未知键: {branches:?}"
+        );
+        assert!(
+            signature["description"]
+                .as_str()
+                .is_some_and(|text| text.contains("yeban_query_project")),
+            "描述必须点名回读来源: {signature}"
+        );
+
+        let param = spec.param("timeSignature").expect("参数仍在");
+        assert!(param.accepts(&serde_json::json!("3/4")));
+        assert!(param.accepts(&serde_json::json!({"numerator": 3, "denominator": 4})));
+        assert!(!param.accepts(&serde_json::json!(3)));
     }
 
     #[test]

@@ -2179,13 +2179,14 @@ pub const LYRIC_LINE_FIELDS: [&str; 2] = [LYRIC_LINE_START_TICK_FIELD, LYRIC_LIN
 /// [`SET_AUTHOR_KIND`] / [`SET_TITLE_KIND`] 同族）：不读不写音符，也不寻址音轨。
 pub const SET_TIME_SIGNATURE_KIND: &str = "setTimeSignature";
 
-/// 设置拍号形态的**新拍号**字段名（`ops[].timeSignature`，必填，`"N/D"` 文本）。
+/// 设置拍号形态的**新拍号**字段名（`ops[].timeSignature`，必填，`"N/D"` 文本或
+/// `{numerator, denominator}` 对象）。
 ///
 /// ⚠ **与 `yeban_open_project` 的 `create:true` 实参逐字同词** —— 直接引用
 /// [`TIME_SIGNATURE_PARAM`]（`"timeSignature"`），⛔ 本层不另起拼写
 /// （`ADR-0001` D48：同一个词必须同一个意思）。形状/取值也**复用**那一个解析器
-/// [`parse_time_signature`]（它只认 `N/D` 两半、每半按十进制整数解析）⇒
-/// 接受集合与 `create:true` **逐点相同**：形状错误 ⇒ `INVALID_PARAMETER_RANGE`，
+/// [`parse_time_signature`]（T-FIX-1732 起同时接受 `"N/D"` 文本与 query 回读对象）
+/// ⇒ 接受集合与 `create:true` **逐点相同**：形状错误 ⇒ `INVALID_PARAMETER_RANGE`，
 /// 取值越界 ⇒ `OUT_OF_RANGE`（判定取值的唯一入口是模型
 /// [`TimeSignature::validate`]）。
 pub const SET_TIME_SIGNATURE_FIELD: &str = TIME_SIGNATURE_PARAM;
@@ -2260,10 +2261,11 @@ pub const SET_TIME_SIGNATURE_POINT_KIND: &str = "setTimeSignaturePoint";
 /// 拍号映射点形态的**映射点位置**字段名（`ops[].tick`，必填，整数 ≥ 1）。
 pub const SET_TIME_SIGNATURE_POINT_TICK_FIELD: &str = "tick";
 
-/// 拍号映射点形态的**新拍号**字段名（`ops[].timeSignature`，必填，`"N/D"` 文本或 `null`）。
+/// 拍号映射点形态的**新拍号**字段名（`ops[].timeSignature`，必填，`"N/D"` 文本、
+/// `{numerator, denominator}` 对象或 `null`）。
 ///
 /// 与 [`SET_TIME_SIGNATURE_FIELD`] **同一个字面量**：`null` = **删除**该映射点，
-/// 文本 = 新增 / 修改；形状与取值**复用同一个解析器** [`parse_time_signature`]
+/// 文本/对象 = 新增 / 修改；形状与取值**复用同一个解析器** [`parse_time_signature`]
 /// （⛔ 本层不抄值域表）。
 pub const SET_TIME_SIGNATURE_POINT_TS_FIELD: &str = SET_TIME_SIGNATURE_FIELD;
 
@@ -3956,7 +3958,8 @@ pub enum NoteOp {
     /// （`project.time_signature`），⛔ 不信调用方声明。把旧值写进载荷是**未知键**，
     /// 由 [`reject_set_time_signature_fields`] 响亮拒绝。
     ///
-    /// ⚠ **值域不在本层**：形状（`"N/D"`）由 [`parse_time_signature`] 判，取值由它
+    /// ⚠ **值域不在本层**：形状（`"N/D"` 文本或 `{numerator, denominator}` 对象）由
+    /// [`parse_time_signature`] 判，取值由它
     /// 内部调用的模型 [`TimeSignature::validate`] 判 ⇒ ⛔ 本层不复制那张值域表
     /// （它只引用校验器，不重述分子/分母的合法集合）。
     SetTimeSignature {
@@ -6067,7 +6070,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             let value = object.get(SET_TIME_SIGNATURE_FIELD).ok_or_else(|| {
                 missing(
                     SET_TIME_SIGNATURE_FIELD,
-                    "\"N/D\" 形状的拍号文本 (例: \"3/4\"、\"6/8\")",
+                    "\"N/D\" 文本 (例: \"3/4\"、\"6/8\") 或对象 {\"numerator\":3,\"denominator\":4}",
                 )
             })?;
             Ok(NoteOp::SetTimeSignature {
@@ -6144,7 +6147,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 .ok_or_else(|| {
                     missing(
                         SET_TIME_SIGNATURE_POINT_TS_FIELD,
-                        "\"N/D\" 形状的拍号文本 (例: \"3/4\"、\"6/8\") 或 null（null = 删除该拍号映射点）",
+                        "\"N/D\" 文本 (例: \"3/4\"、\"6/8\") 或对象 {\"numerator\":3,\"denominator\":4}，或 null（null = 删除该拍号映射点）",
                     )
                 })?;
             let new_time_signature = if value.is_null() {
@@ -11787,7 +11790,7 @@ fn compile_inner(
                         serde_json::json!({
                             "reason": "timeSignaturePointNotFound",
                             "tick": tick,
-                            "hint": "映射点身份由 `yeban_query_project` 的 `timeSignatureMap` 报出; 新增用 \"N/D\" 文本, 删除用 null",
+                            "hint": "映射点身份由 `yeban_query_project` 的 `timeSignatureMap` 报出; 新增用 \"N/D\" 文本或 {\"numerator\":N,\"denominator\":D} 对象, 删除用 null",
                         }),
                     ));
                 }

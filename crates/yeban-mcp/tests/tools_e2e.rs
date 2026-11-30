@@ -4164,6 +4164,56 @@ fn create_with_a_three_four_signature_reaches_the_seed_the_arrangement_and_the_s
     );
 }
 
+/// T-FIX-1732：写侧接受 `yeban_query_project` 的回读对象形状
+/// `{numerator, denominator}`，建工程后 query 回读与写入语义一致（7/8）。
+///
+/// 红对照：改动前 `timeSignature` 只认 `"N/D"` 字符串 ⇒ 本判据在
+/// `yeban_open_project` 就报 `INVALID_PARAMETER_RANGE`（`-32602`）。
+#[test]
+fn create_accepts_the_query_object_shape_and_query_reads_it_back() {
+    let scratch = Scratch::new("create-object-ts");
+    let (mut dispatcher, auth) = dispatcher();
+    let path = scratch.join("seven-eight.yeban");
+    let created = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({
+            "path": path.display().to_string(),
+            "create": true,
+            "title": "Seven Eight",
+            "timeSignature": {"numerator": 7, "denominator": 8},
+        }),
+    );
+    assert_eq!(
+        created["status"], "success",
+        "对象形状必须被接受: {created}"
+    );
+    assert_eq!(
+        created["data"]["seed"]["timeSignature"],
+        json!({"numerator": 7, "denominator": 8}),
+        "create 响应必须回读对象形状: {created}"
+    );
+    assert_eq!(
+        created["data"]["seed"]["ticksPerBar"],
+        json!(3_360),
+        "7/8 一小节 = 7 × 480 = 3360 tick: {created}"
+    );
+
+    let queried = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({ "fields": ["time_signature"] }),
+    );
+    assert_eq!(queried["status"], "success", "{queried}");
+    assert_eq!(
+        queried["data"]["project"]["time_signature"],
+        json!({"numerator": 7, "denominator": 8}),
+        "query 回读必须与写入语义一致: {queried}"
+    );
+}
+
 /// **只对 `create: true` 有意义**的实参，在没有 `create` 时**响亮拒绝**，绝不静默丢弃。
 ///
 /// 为什么这条必须存在：四个键（`title` / `bpm` / `timeSignature` / `seed`）都是

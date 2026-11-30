@@ -87,7 +87,7 @@ enum BoundStatus {
 }
 
 /// 55 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
-const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
+const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
     ("idempotencyKey", BoundStatus::Length(None, Some(256))),
     ("name", BoundStatus::Length(Some(1), None)),
     ("license", BoundStatus::Length(Some(1), None)),
@@ -113,10 +113,8 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
     ("sample", BoundStatus::WordList),
     // 效果器分组 id：逐字取自 EFFECT_GROUPS 常量，未知分组响亮拒绝。
     ("effectGroup", BoundStatus::WordList),
-    (
-        "timeSignature",
-        BoundStatus::Parsed("N/D 形状（分子/分母各自有区间）"),
-    ),
+    // T-FIX-1732：`timeSignature` 已改为 `string|object` 双形（不再是纯 string），
+    // 形状/取值由 `project_create::parse_time_signature` 的单元判据覆盖，不进本表。
     (
         "path",
         BoundStatus::Unbounded(
