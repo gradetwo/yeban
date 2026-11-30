@@ -68,6 +68,9 @@ fn dead_recent_entries_are_pruned_persisted_and_never_come_back() {
 
     let alive = scratch.dir.join("alive.yeban");
     std::fs::write(&alive, b"original").expect("夹具：活条目有真文件");
+    // macOS 的 /var 指向 /private/var；settings 按契约 canonicalize 路径身份，
+    // 所以 load() 读回的期望值也必须归一化（ISS-MX22M3CB-E59E24）。
+    let alive_canonical = std::fs::canonicalize(&alive).unwrap_or_else(|_| alive.clone());
     let ghost = scratch.dir.join("deleted.yeban"); // 从不创建 ⇒ 已删除
     let moved = scratch.dir.join("moved.yeban"); // 模拟移动：旧路径失效
     let subdir = scratch.dir.join("a-directory"); // 目录不是工程文件
@@ -99,10 +102,10 @@ fn dead_recent_entries_are_pruned_persisted_and_never_come_back() {
         "load_from 是纯读，原始文件仍保有那 3 条"
     );
     let loaded = yeban_app::settings::load();
-    assert_eq!(loaded.recent_projects, vec![entry(&alive, 3)]);
+    assert_eq!(loaded.recent_projects, vec![entry(&alive_canonical, 3)]);
     assert_eq!(
         yeban_app::settings::load_from(&settings_file).recent_projects,
-        vec![entry(&alive, 3)],
+        vec![entry(&alive_canonical, 3)],
         "清理后的清单必须真的写回 settings.json ⇒ 下次启动不再复活死路径"
     );
 
@@ -115,9 +118,14 @@ fn dead_recent_entries_are_pruned_persisted_and_never_come_back() {
     assert_eq!(pruned.len(), RECENT_PROJECTS_MAX - 1);
     let fresh = scratch.dir.join("brand-new.yeban");
     std::fs::write(&fresh, b"new").expect("夹具：新工程文件在盘上");
+    let fresh_canonical = std::fs::canonicalize(&fresh).unwrap_or_else(|_| fresh.clone());
     let with_new = yeban_app::settings::touch_recent_project(&pruned, &fresh, 999);
     assert_eq!(with_new.len(), RECENT_PROJECTS_MAX);
-    assert_eq!(with_new[0], entry(&fresh, 999), "新打开的一条排最前");
+    assert_eq!(
+        with_new[0],
+        entry(&fresh_canonical, 999),
+        "新打开的一条排最前"
+    );
     assert!(
         !with_new.iter().any(|e| e.path == ghost),
         "死路径不能借 truncate 重新占位"
@@ -129,7 +137,7 @@ fn dead_recent_entries_are_pruned_persisted_and_never_come_back() {
     yeban_app::settings::forget_recent_project(&alive);
     assert_eq!(
         yeban_app::settings::load_from(&settings_file).recent_projects,
-        vec![entry(&fresh, 1)],
+        vec![entry(&fresh_canonical, 1)],
         "单条移除按路径逐字节匹配，别的字段与条目不受影响"
     );
     yeban_app::settings::clear_recent_projects();
