@@ -1771,6 +1771,7 @@ mod tests {
                             effect_sends: [0.0; 4],
                             pitch_eg: None,
                             sample: std::borrow::Cow::Borrowed("a.wav"),
+                            line: 1,
                             default_path: None,
                             lokey: 0,
                             hikey: 127,

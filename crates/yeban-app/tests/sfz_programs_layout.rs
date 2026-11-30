@@ -298,7 +298,7 @@ fn non_programs_layout_keeps_the_old_sandbox() {
 ///   （排序 ＋ 去重；`sample=` 原样字符串）；
 /// * `unreadable_escape_count == 3`、`unreadable_other_count == 0`
 ///   （⛔ 逃逸不再落 `other`）、`unreadable_not_found_count == 1`；
-/// * `missing_sample_paths == ["../Samples/missing.wav"]`
+/// * `missing_sample_paths == ["../Samples/missing.wav:4"]`（T-FIX-2003193 带 region 行）
 ///   （⛔ 逃逸不进 `missing` —— 那不是"文件不存在"）；
 /// * 摘要含 `escape=3` 与 `escaped=["../../outside.wav", "/abs.wav", "C:foo.wav"]`；
 /// * `Escape` 的文案点名"沙箱"；旧字符串视图仍逐条点名逃逸路径。
@@ -395,7 +395,7 @@ fn true_escapes_are_refused_loudly_by_name() {
     );
     assert_eq!(
         report.missing_sample_paths,
-        vec!["../Samples/missing.wav".to_owned()],
+        vec!["../Samples/missing.wav:4".to_owned()],
         "⛔ 逃逸不进 `missing`：{:?}",
         report.missing_sample_paths
     );

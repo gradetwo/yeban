@@ -416,8 +416,9 @@ fn an_absent_sampler_is_bit_identical_to_before_the_wiring() {
 ///
 /// # 判定量
 ///
-/// * 报告：`silent_region_count == 1`、`missing_sample_paths == ["missing.wav"]`、
-///   `decoded_samples == 1`、`unreadable_samples` 有 1 条且含 `missing.wav`；
+/// * 报告：`silent_region_count == 1`、`missing_sample_paths == ["missing.wav:2"]`
+///   （T-FIX-2003193 起带 region 段头行）、`decoded_samples == 1`、
+///   `unreadable_samples` 有 1 条且含 `missing.wav`；
 /// * 导出**非静音**（另一条区域照常发声 ⇒ 上一条不是"整条轨哑了"）；
 /// * ⭐ 反向腿（T-FIX-1125 改口径）：一份**所有**区域都指向缺失样本的 SFZ、
 ///   且排程音符打中了它的区域 ⇒ 导出**响亮拒绝**（`WavExportError::Sfz`，点名轨名
@@ -460,8 +461,8 @@ fn a_missing_sample_is_silent_and_counted_through_the_new_chain() {
     );
     assert_eq!(
         report.missing_sample_paths,
-        vec!["missing.wav".to_owned()],
-        "⭐ 缺样本路径必须用**引擎口径**报出（排序 ＋ 去重）"
+        vec!["missing.wav:2".to_owned()],
+        "⭐ 缺样本行必须报出 sample= 原样路径 + **region 段头行**（排序 ＋ 去重）"
     );
     assert_eq!(report.decoded_samples, 1, "只有 `present.wav` 进了提供表");
     assert_eq!(

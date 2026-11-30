@@ -1816,7 +1816,7 @@ pub struct SfzDecodeReport {
     pub referenced_sample_paths: Vec<String>,
     /// 真的解码成功、进了提供表的样本**份数**。
     pub decoded_samples: usize,
-    /// ⭐ **文件不存在**的样本路径（排序 ＋ 去重，元素是 `sample=` 原样字符串）。
+    /// ⭐ **文件不存在**的样本行（排序 ＋ 去重，元素是 `sample=原样:行号`）。
     ///
     /// ⭐ 第五份报告 A-2 起的新口径：修前本字段直接抄引擎摊平表的
     /// `missing_sample_paths`，把"文件不存在"与"解码失败"混成一桶（引擎只知道
@@ -1824,6 +1824,11 @@ pub struct SfzDecodeReport {
     /// [`SampleReadFailure::NotFound`] 的那些路径，与
     /// [`Self::unreadable_not_found_count`] 恒等。解码失败的路径只进
     /// [`Self::unreadable_sample_reasons`]，⛔ 不再进 `missing`。
+    ///
+    /// ⭐ T-FIX-2003193：每条 `sample=` 后追加它**首次出现**的 `<region>` 段头行号
+    /// （1 起算，来自 [`yeban_sfz::instrument::Region::line`]）⇒ 用户能直接跳到
+    /// 缺采样的那一行，而不必在几千行的库里 grep `sample=`。同一路径被多个 region
+    /// 引用时只报**最小行号**，条数仍等于缺文件路径数（计数口径不变）。
     pub missing_sample_paths: Vec<String>,
     /// ⭐ **沙箱拒绝**的样本路径（排序 ＋ 去重，元素是 `sample=` 原样字符串）。
     ///
@@ -2412,11 +2417,33 @@ fn decode_sfz_plan_core(
     // 路径；`referenced` 已排序去重 ⇒ 本表同序）。引擎摊平表的
     // `missing_sample_paths` 仍是"提供表里没有"的全集（静音判定靠它），
     // ⛔ 不再直接抄进报告的 `missing`。
-    let missing_sample_paths: Vec<String> = referenced_failures
+    // ⭐ T-FIX-2003193：每条路径补**首次出现的 region 段头行** ⇒ `path:line`。
+    // 同一路径多处缺失时取最小行号，条数仍等于缺文件路径数（不改变计数口径）。
+    let missing_raw: Vec<String> = referenced_failures
         .iter()
         .filter(|(_, reason)| *reason == SampleReadFailure::NotFound)
         .map(|(raw, _)| raw.clone())
         .collect();
+    let missing_sample_paths = if missing_raw.is_empty() {
+        Vec::new()
+    } else {
+        instrument
+            .with_instrument(|parsed| {
+                missing_raw
+                    .iter()
+                    .map(|raw| {
+                        parsed
+                            .regions()
+                            .iter()
+                            .filter(|region| region.sample.as_ref() == raw.as_str())
+                            .map(|region| region.line)
+                            .min()
+                            .map_or_else(|| raw.clone(), |line| format!("{raw}:{line}"))
+                    })
+                    .collect()
+            })
+            .map_err(|error| SfzLoadError::Parse(error.to_string()))?
+    };
     // ⭐ T-FIX-1137：`escaped` 只收**沙箱拒绝**（理由 = Escape 的原始路径；
     // 与 `unreadable_escape_count` 恒等）。逃逸 ⛔ 不进 `missing`（那不是
     // "文件不存在"），也 ⛔ 不再只落 `other`。
@@ -3099,6 +3126,41 @@ mod tests {
             "报告必须如实说明样本来源（⛔ 不是 wav 文件名）"
         );
         assert!(!report.wired_to_export, "今天必须如实说未接到导出");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-2003193：缺采样的报告行必须带 `sample=原样:region 段头行`。
+    ///
+    /// 夹具第 1 行是注释、两条 region 都在第 2 行引用同一个缺失路径：
+    /// 报告只报**首次出现**的最小行号，条数仍按路径去重（1 条）。
+    /// 红对照：修前 `missing` 里只有裸路径 `missing.wav`，无 `:2` ⇒ 本判据红。
+    #[test]
+    fn a_missing_sample_row_carries_the_region_header_line() {
+        let dir = temp_dir("missing-line");
+        let sfz = dir.join("missing-line.sfz");
+        std::fs::write(
+            &sfz,
+            "// comment\n<region> sample=missing.wav key=60\n<region> sample=missing.wav key=64\n",
+        )
+        .expect("写夹具 SFZ");
+        let (_plan, report) = decode_sfz_plan(&sfz, 48_000.0).expect("装载");
+        println!("[missing-line] {}", report.summary());
+        assert_eq!(
+            report.missing_sample_paths,
+            vec!["missing.wav:2".to_owned()],
+            "缺采样行必须是 path:line，且同一路径只报最小行: {report:?}"
+        );
+        assert_eq!(
+            report.unreadable_not_found_count(),
+            1,
+            "条数口径按路径，不因两条 region 翻倍"
+        );
+        assert_eq!(report.silent_region_count, 2, "两条 region 都缺样本 ⇒ 2");
+        assert!(
+            report.summary().contains("missing.wav:2"),
+            "摘要行必须直接给出 path:line: {}",
+            report.summary()
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

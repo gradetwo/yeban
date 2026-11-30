@@ -8108,6 +8108,7 @@ fn exported_wav_line(
             .iter()
             .map(|(_, entry)| entry.silent_region_count)
             .sum();
+        // ⭐ T-FIX-2003193：`missing` 每条是 `sample=原样:region 段头行`（可直接跳行）。
         let missing: Vec<&str> = report
             .sfz_decoded
             .iter()

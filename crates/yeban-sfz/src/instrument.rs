@@ -954,6 +954,12 @@ impl KeycenterSpelling {
 pub struct Region<'a> {
     /// `sample` opcode 的原始取值（未拼接 `default_path`）。
     pub sample: Cow<'a, str>,
+    /// 本 region 的 `<region>` 段头**行号**（1 起算；由解析器 `region_line` 传入）。
+    ///
+    /// 与同一文件里被跳过的 `#include`（[`crate::parser::IncludeIssue::line`]）和
+    /// 未知 opcode（[`crate::parser::Warning::UnknownOpcode`]）同一条行号口径。
+    /// ⛔ 不是 opcode 自身行号：同一 region 的多行 opcode 共用一个段头行。
+    pub line: usize,
     /// ⭐ region 的**效果发送量**（`effect1..4`，百分比 0..=100，原样；缺省 0）。
     ///
     /// 语义按 `ADR-0077` D2：这是**加性发送** —— 干声不扣，总线收 `干 × send%`。
@@ -3850,6 +3856,7 @@ pub(crate) fn build_region<'a>(
     Ok((
         Some(Region {
             sample,
+            line,
             effect_sends,
             default_path: default_path.filter(|path| !path.is_empty()),
             lokey,
@@ -5711,6 +5718,7 @@ mod tests {
             pitch_eg: None,
             effect_sends: [0.0; 4],
             sample: Cow::Borrowed("x.wav"),
+            line: 1,
             default_path: None,
             lokey: i32::from(note),
             hikey: i32::from(note),
@@ -5803,6 +5811,25 @@ mod tests {
             labels: Labels::default(),
             source_line: 1,
         }
+    }
+
+    /// T-FIX-2003193：每个 region 记住自己的 `<region>` 段头行号（1 起算）。
+    ///
+    /// 红对照：`Region` 没有 `line` 字段时本判据无法表达；补字段但不从解析器
+    /// `region_line` 传入时两条 region 会得到同一个缺省值 ⇒ 第二行断言失败。
+    #[test]
+    fn region_line_records_its_region_header_line() {
+        let instrument = parse_text(
+            "<region>sample=a.wav key=60\n<region>sample=b.wav key=64",
+            &Default::default(),
+        )
+        .expect("parses");
+        let lines: Vec<usize> = instrument
+            .regions()
+            .iter()
+            .map(|region| region.line)
+            .collect();
+        assert_eq!(lines, vec![1, 2], "两条 region 必须各自记住段头行");
     }
 
     #[test]

@@ -1886,7 +1886,8 @@ fn sfz_silent_track_refusal(
 
 /// ⭐ 模型 SFZ 链条的**读数文案**（进 `source_label` ⇒ ⛔ 缺样本不静默）。
 ///
-/// 形态：`sfz(tracks=1 regions=4 samples=1 silent=1 missing=["missing.wav"] not_loaded=[] escaped=[] unreadable(not_found=0,unsupported=0,other=0,escape=0))`。
+/// 形态：`sfz(tracks=1 regions=4 samples=1 silent=1 missing=["missing.wav:2"] not_loaded=[] escaped=[] unreadable(not_found=0,unsupported=0,other=0,escape=0))`。
+/// ⭐ T-FIX-2003193：`missing` 每条是 `sample=原样:region 段头行`，用户可直接跳到缺采样的 region。
 /// ⭐ `unreadable(...)` 是任务单 `#83` 加的可判别计数：**文件不存在**与**格式不受支持**
 /// （FLAC／OGG）分开报 —— 否则用户会把"格式不支持"读成"缺文件"。
 /// ⭐ 第五份报告 A-2：`missing` 只收**文件不存在**（与 `unreadable` 的
