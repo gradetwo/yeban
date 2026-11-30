@@ -8847,11 +8847,22 @@ mod tests {
         let read_back =
             crate::open::open_project_archive_file(&target, &ProjectOpenOptions::default())
                 .expect("保存出的文件必须能被公开入口读回");
-        assert_eq!(read_back.project, project);
-        let before =
+        // 保存入口按 T-FIX-2002211 统一把 `writer_version` 盖成本次构建标识；
+        // 其余字段必须逐字段相等。这里只给期望值补上这一处已声明的盖章，不放宽断言。
+        let mut expected = project.clone();
+        expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
+        assert_eq!(
+            read_back.project, expected,
+            "除 writer_version 盖章外必须逐字段保真"
+        );
+        let mut before =
             crate::open::open_project_archive_file(&source, &ProjectOpenOptions::default())
                 .expect("源容器");
-        assert_eq!(read_back, before, "另存为必须逐字段保真");
+        before.project.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
+        assert_eq!(
+            read_back, before,
+            "另存为必须逐字段保真（writer_version 盖章除外）"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -9348,10 +9359,12 @@ mod tests {
             "新建工程必须写入真实创建时刻（实得 0 ⇒ BWF 起源日期会退回 1970-01-01）"
         );
         let mut expected = crate::bridge::demo_project_for_playback();
+        // 保存入口统一盖当前构建标识（T-FIX-2002211）；期望值同步盖章，其余字段仍逐字段相等。
+        expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
         expected.metadata.created_at_unix_ms = read_back.metadata.created_at_unix_ms;
         assert_eq!(
             read_back, expected,
-            "除创建时刻外，存下来的必须逐字段等于演示工程"
+            "除创建时刻与 writer_version 盖章外，存下来的必须逐字段等于演示工程"
         );
 
         // `--project-sample filled` 换工程 ⇒ 换内容（同一条路径，没有第二个分支）。
@@ -9372,6 +9385,7 @@ mod tests {
             "`--project-sample filled --save-as` 同样是创建，必须写真实时刻"
         );
         let mut expected_filled = crate::bridge::filled_project_for_playback();
+        expected_filled.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
         expected_filled.metadata.created_at_unix_ms = filled_project.metadata.created_at_unix_ms;
         assert_eq!(filled_project, expected_filled);
         assert_ne!(filled_project, read_back);
@@ -9655,9 +9669,13 @@ mod tests {
             .expect("解析"),
         )
         .expect("容器必须能打开并另存");
+        // 同上：`--save-as` 会盖当前构建标识；其余字段必须逐字段相等。
+        let mut expected = project.clone();
+        expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
         assert_eq!(
             crate::open::open_project_file(&wrapped).expect("读回"),
-            project
+            expected,
+            "容器往返除 writer_version 盖章外必须逐字段保真"
         );
 
         let _ = std::fs::remove_dir_all(&dir);
