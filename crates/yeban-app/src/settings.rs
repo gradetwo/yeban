@@ -1598,6 +1598,31 @@ fn windows_locale_name() -> Option<String> {
     None
 }
 
+/// macOS 用户首选 UI 语言（与 Slint 首帧 sys-locale 同源）：`defaults read -g
+/// AppleLanguages` 返回形如 `(\n "zh-Hans-CN",\n "en-CN"\n)`，取第一项。
+/// 读不到时返回 None，由 POSIX 变量兜底。
+#[cfg(target_os = "macos")]
+fn macos_locale_name() -> Option<String> {
+    let out = std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text
+        .split([',', '\n', '"'])
+        .map(str::trim)
+        .find(|s| !s.is_empty())?;
+    Some(first.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn macos_locale_name() -> Option<String> {
+    None
+}
+
 /// 系统语言检测：Windows 先读当前用户的首选 UI 语言
 /// （`GetUserPreferredUILanguages`，与 Slint 的 `sys-locale` 同源；失败时
 /// 退 `GetUserDefaultLocaleName`），其它平台/Windows API 失败时再读进程
@@ -1610,7 +1635,8 @@ fn windows_locale_name() -> Option<String> {
 /// 显式覆盖。
 #[must_use]
 pub fn detect_system_language() -> Language {
-    detect_system_language_from(
+    detect_system_language_from_all(
+        macos_locale_name().as_deref(),
         windows_locale_name().as_deref(),
         std::env::var("LC_ALL").ok(),
         std::env::var("LC_MESSAGES").ok(),
@@ -1631,10 +1657,22 @@ pub fn detect_system_language_from(
     lc_messages: Option<String>,
     lang: Option<String>,
 ) -> Language {
-    if let Some(raw) = windows_locale
-        && !raw.trim().is_empty()
-    {
-        return detect_from_locale_string(raw);
+    detect_system_language_from_all(None, windows_locale, lc_all, lc_messages, lang)
+}
+
+/// 含 macOS AppleLanguages 的完整检测核：macOS 首选 UI 语言 ＞ Windows 用户 locale
+/// ＞ LC_ALL ＞ LC_MESSAGES ＞ LANG；全空或认不出落 zh-CN。
+fn detect_system_language_from_all(
+    macos_locale: Option<&str>,
+    windows_locale: Option<&str>,
+    lc_all: Option<String>,
+    lc_messages: Option<String>,
+    lang: Option<String>,
+) -> Language {
+    for raw in [macos_locale, windows_locale].into_iter().flatten() {
+        if !raw.trim().is_empty() {
+            return detect_from_locale_string(raw);
+        }
     }
     detect_from_env(lc_all, lc_messages, lang)
 }
@@ -1813,6 +1851,48 @@ mod tests {
         assert_eq!(
             detect_system_language_from(Some("zh-CN"), Some("en_US.UTF-8".to_owned()), None, None),
             ZhCn
+        );
+    }
+
+    /// macOS 首选 UI 语言（AppleLanguages）优先于 POSIX 环境变量与 Windows locale。
+    #[test]
+    fn macos_preferred_language_wins_over_posix_env() {
+        use Language::{EnUs, ZhCn};
+        assert_eq!(
+            detect_system_language_from_all(
+                Some("zh-Hans-CN"),
+                Some("en-US"),
+                Some("en_US.UTF-8".to_owned()),
+                None,
+                None,
+            ),
+            ZhCn
+        );
+        assert_eq!(
+            detect_system_language_from_all(
+                Some("en-CN"),
+                None,
+                Some("zh_CN.UTF-8".to_owned()),
+                None,
+                None,
+            ),
+            EnUs
+        );
+        // AppleLanguages 读不到时才回退环境变量。
+        assert_eq!(
+            detect_system_language_from_all(None, None, Some("en_US.UTF-8".to_owned()), None, None,),
+            EnUs
+        );
+    }
+
+    /// macOS 实机烟测：AppleLanguages 必须能读到非空首选语言。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_preferred_language_is_readable() {
+        let name = macos_locale_name().expect("AppleLanguages 必须可读");
+        assert!(
+            !name.trim().is_empty(),
+            "AppleLanguages 第一项不能为空: {name:?}"
         );
     }
 
