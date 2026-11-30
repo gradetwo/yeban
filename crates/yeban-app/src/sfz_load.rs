@@ -1273,6 +1273,77 @@ fn occurrences_of(notes: &[(u64, u64, u8, u8)]) -> Vec<u32> {
         .collect()
 }
 
+/// ⭐ 一条**缺样本**的完整诊断：`sample=` 原文 ＋ 解析后路径 ＋ 可判别理由 ＋ 读取器原文。
+///
+/// 这是救援面板逐条展示/复制的**唯一数据源**：理由在 [`build_region_samples`] 当场留下，
+/// ⛔ 不在面板层按字符串再猜一次。分类与 [`SfzDecodeReport::unreadable_*`] 同源
+/// （[`classify_resolve_error`] / [`UnreadableSample::reason`]），所以导出的
+/// `not_found / unsupported / escape / other` 四类计数与这里逐条一致。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingSample {
+    /// SFZ 里写的 `sample=` 原文（用户照它补文件/搜文件）。
+    pub sample: String,
+    /// 解析后的路径（逃逸/非法路径时保留原文；读取失败时是 [`UnreadableSample::path`]）。
+    pub path: String,
+    /// 可判别理由；⛔ 不退回成一句"读不到"。
+    pub reason: SampleReadFailure,
+    /// 读取器原文（含 path）；空 ⇒ 调用方必须显示"未知原因"（⛔ 不静默）。
+    pub detail: String,
+}
+
+impl MissingSample {
+    /// 展示用文件名（`sample=` 原文的文件名；没有文件名时退回原文）。
+    #[must_use]
+    pub fn display_name(&self) -> String {
+        let normalized = self.sample.replace('\\', "/");
+        Path::new(&normalized)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.sample.clone())
+    }
+
+    /// 与导出路径 `unreadable_kind(...)` 同名的四类标签。
+    #[must_use]
+    pub fn category(&self) -> &'static str {
+        match self.reason {
+            SampleReadFailure::NotFound => "not_found",
+            SampleReadFailure::UnsupportedFormat => "unsupported",
+            SampleReadFailure::Escape => "escape",
+            SampleReadFailure::Unreadable => "other",
+        }
+    }
+
+    /// 行内可见的中文理由（与 [`Self::category`] 一一对应）。
+    #[must_use]
+    pub fn reason_label(&self) -> &'static str {
+        match self.reason {
+            SampleReadFailure::NotFound => "文件不存在",
+            SampleReadFailure::UnsupportedFormat => "格式不受支持",
+            SampleReadFailure::Escape => "路径逃逸",
+            SampleReadFailure::Unreadable => "其他读取失败",
+        }
+    }
+
+    /// 复制/报告用的逐条原文：`path：reason [category] detail`。
+    ///
+    /// ⚠ `detail` 为空时**响亮**写"未知原因（上游未提供）"，⛔ 不留下一个空白字段。
+    #[must_use]
+    pub fn diagnostic_line(&self) -> String {
+        let detail = if self.detail.trim().is_empty() {
+            "未知原因（上游未提供）"
+        } else {
+            self.detail.as_str()
+        };
+        format!(
+            "{}：{} [{}] {}",
+            self.path,
+            self.reason_label(),
+            self.category(),
+            detail
+        )
+    }
+}
+
 /// ⭐ **region 级样本表**（任务 `#310`）：把这份 SFZ 里**所有** `sample=` 指向的文件
 /// 各读一次，键用 SFZ 里的**原样字符串**（与 `Region::sample_path()` 逐字相同）。
 ///
@@ -1310,6 +1381,8 @@ pub struct RegionSampleTable {
     pub describe: String,
     /// ⭐ **读不到的区域**：`(sfz 里写的 sample= 原文, 失败原因)`。
     pub missing: Vec<(String, String)>,
+    /// ⭐ 与 [`Self::missing`] **逐条同源**的结构化诊断（预留理由给救援面板）。
+    pub missing_reasons: Vec<MissingSample>,
 }
 
 /// ⭐ **把一个 `.sfz` 里所有区域的 `sample=` 解码成共享表**（任务 `#310`）。
@@ -1323,6 +1396,7 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
     let mut table: BTreeMap<String, InMemorySample> = BTreeMap::new();
     let mut describe = String::new();
     let mut missing: Vec<(String, String)> = Vec::new();
+    let mut missing_reasons: Vec<MissingSample> = Vec::new();
     let Ok(items) = instrument.with_instrument(|parsed| {
         parsed
             .regions()
@@ -1339,6 +1413,7 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
             samples: Arc::new(table),
             describe,
             missing,
+            missing_reasons,
         };
     };
     for (raw, silence) in items {
@@ -1365,22 +1440,45 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
             }
         } else {
             // ⭐ T-FIX-126：逃逸 ⇒ 与读不到走**同一个**回退分支（原因带 `escapes` 原文）。
-            let outcome = resolve_sample_path(sfz_path, Path::new(&raw))
-                .map_err(|error| error.to_string())
-                .and_then(|resolved| {
-                    read_sample_file(&resolved).map_err(|error| error.to_string())
-                });
-            match outcome {
-                Ok((in_memory, _, det)) => {
-                    line = det;
-                    in_memory
-                }
+            // ⭐ T-FIX-2002190：**原因不许在 rescue 层重新猜** —— 就在这里把
+            //    `path + reason + detail` 留进 `missing_reasons`。分类函数与
+            //    `decode_sfz_plan` 共用（`classify_resolve_error` / `decode_sample_classified`），
+            //    所以救援面板与导出的 not_found/unsupported/escape/other 同口径。
+            match resolve_sample_path(sfz_path, Path::new(&raw)) {
+                Ok(resolved) => match decode_sample_classified(&resolved) {
+                    Ok((in_memory, _, det)) => {
+                        line = det;
+                        in_memory
+                    }
+                    Err(failure) => {
+                        let detail = failure.message();
+                        line = format!("in-memory-sine(440Hz, 回退: {detail})");
+                        if !missing.iter().any(|(seen, _)| seen == &raw) {
+                            missing.push((raw.clone(), detail));
+                            missing_reasons.push(MissingSample {
+                                sample: raw.clone(),
+                                path: failure.path,
+                                reason: failure.reason,
+                                detail: failure.detail,
+                            });
+                        }
+                        InMemorySample::sine(440.0, 48_000.0, 48_000)
+                    }
+                },
                 Err(error) => {
-                    line = format!("in-memory-sine(440Hz, 回退: {error})");
+                    let detail = error.to_string();
+                    let reason = classify_resolve_error(sfz_path, &raw, &error);
+                    line = format!("in-memory-sine(440Hz, 回退: {detail})");
                     // ⭐ 任务 `#311`：**记下来**（⛔ 不再静默）—— 由调用方报给用户。
                     //    去重按 `raw` 做：同一个坏路径在 79 轨里只会记一条。
                     if !missing.iter().any(|(seen, _)| seen == &raw) {
-                        missing.push((raw.clone(), error.to_string()));
+                        missing.push((raw.clone(), detail.clone()));
+                        missing_reasons.push(MissingSample {
+                            sample: raw.clone(),
+                            path: raw.clone(),
+                            reason,
+                            detail,
+                        });
                     }
                     InMemorySample::sine(440.0, 48_000.0, 48_000)
                 }
@@ -1395,6 +1493,7 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
         samples: Arc::new(table),
         describe,
         missing,
+        missing_reasons,
     }
 }
 

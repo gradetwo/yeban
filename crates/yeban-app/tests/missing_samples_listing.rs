@@ -2,7 +2,7 @@
 //!
 //! | 判据 | 观测面 | 期望 |
 //! | :--- | :--- | :--- |
-//! | M1 | SFZ 在、部分 wav 不在 | `collect()` 报这一轨，`missing_samples` 逐条是 `sample=` 原文 |
+//! | M1 | SFZ 在、部分 wav 不在 | `collect()` 报这一轨，`missing_samples` 逐条带 `sample=` 原文 ＋ 理由 |
 //! | M2 | SFZ 本身不在 | 既有行为不变：照旧报一条，样本层为空 |
 //! | M3 | SFZ 在、样本齐全 | 既有行为不变：不报 |
 //! | M4 | `sample=*silence` | 内建伪样本不算缺，不报 |
@@ -104,10 +104,16 @@ fn m1_existing_sfz_reports_each_missing_wav() {
     );
     let rows = collect(&project_with(sfz), None);
     assert_eq!(rows.len(), 1, "SFZ 在但样本缺 ⇒ 必须报一条");
+    assert_eq!(rows[0].missing_samples.len(), 1, "只缺一件");
+    let sample = &rows[0].missing_samples[0];
     assert_eq!(
-        rows[0].missing_samples,
-        vec!["gone.wav".to_owned()],
+        sample.sample, "gone.wav",
         "记的必须是 SFZ 里的 sample= 原文（用户照它补/搜）"
+    );
+    assert_eq!(
+        sample.reason,
+        yeban_app::sfz_load::SampleReadFailure::NotFound,
+        "文件不在 ⇒ not_found；⛔ 不得在面板层丢掉理由"
     );
 }
 

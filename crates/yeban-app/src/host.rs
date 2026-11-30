@@ -21024,6 +21024,10 @@ enum MissingSoundsNotice {
     Swapped { swapped: Vec<String> },
     /// 已换上一件。
     SwappedOne { name: String },
+    /// 救援行「复制原因」成功：条数即缺样本条数（不是笼统 1 条）。
+    ReasonsCopied { count: usize },
+    /// 救援行「复制原因」失败：把平台/剪贴板错误原文交给用户（⛔ 不静默）。
+    ReasonsCopyFailed { reason: String },
 }
 
 impl MissingSoundsNotice {
@@ -21167,6 +21171,28 @@ impl MissingSoundsNotice {
                 KoKr => format!("“{name}”으로 교체되었습니다. 이 트랙은 지금 재생하면 소리가 납니다."),
                 RuRu => format!("«{name}» поставлен на эту дорожку; нажмите воспроизведение — звук уже будет."),
                 DeDe => format!("„{name}“ ist jetzt auf dieser Spur; drücken Sie Wiedergabe und Sie hören ihn."),
+            },
+            Self::ReasonsCopied { count } => match lang {
+                ZhCn => format!("已复制 {count} 条缺样本原因（含路径、理由和读取器原文）。"),
+                EnUs => format!("Copied {count} missing-sample reason(s), including path, reason and reader detail."),
+                FrFr => format!("{count} raison(s) de sample manquant copiée(s), avec chemin, raison et détail du lecteur."),
+                EsEs => format!("Se copiaron {count} motivo(s) de muestra faltante, con ruta, motivo y detalle del lector."),
+                PtBr => format!("{count} motivo(s) de sample ausente copiado(s), com caminho, motivo e detalhe do leitor."),
+                JaJp => format!("欠落サンプルの理由 {count} 件をコピーしました（パス・理由・リーダー原文を含む）。"),
+                KoKr => format!("누락 샘플 이유 {count}건을 복사했습니다(경로·이유·리더 원문 포함)."),
+                RuRu => format!("Скопировано причин отсутствующих сэмплов: {count} (путь, причина и текст читателя)."),
+                DeDe => format!("{count} Begründung(en) für fehlende Samples kopiert (Pfad, Grund und Reader-Text)."),
+            },
+            Self::ReasonsCopyFailed { reason } => match lang {
+                ZhCn => format!("复制原因失败：{reason}。可重试，或手动选中行内文本复制。"),
+                EnUs => format!("Couldn't copy the reasons: {reason}. Try again, or select the row text and copy it manually."),
+                FrFr => format!("Échec de la copie des raisons : {reason}. Réessayez ou sélectionnez le texte de la ligne pour le copier."),
+                EsEs => format!("No se pudieron copiar los motivos: {reason}. Reintenta o selecciona el texto de la fila para copiarlo."),
+                PtBr => format!("Falha ao copiar os motivos: {reason}. Tente de novo ou selecione o texto da linha para copiar."),
+                JaJp => format!("理由のコピーに失敗しました：{reason}。再試行するか、行内のテキストを選択してコピーしてください。"),
+                KoKr => format!("이유 복사 실패: {reason}. 다시 시도하거나 행의 텍스트를 선택해 복사하세요."),
+                RuRu => format!("Не удалось скопировать причины: {reason}. Повторите попытку или выделите текст строки и скопируйте вручную."),
+                DeDe => format!("Begründungen konnten nicht kopiert werden: {reason}. Erneut versuchen oder den Zeilentext markieren und manuell kopieren."),
             },
         }
     }
@@ -41283,6 +41309,7 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     let items = rows.borrow();
     let mut track_names = Vec::with_capacity(items.len());
     let mut details = Vec::with_capacity(items.len());
+    let mut reason_details = Vec::with_capacity(items.len());
     let mut hints = Vec::with_capacity(items.len());
     let mut can_download = Vec::with_capacity(items.len());
     let (mut s1_name, mut s1_path, mut s1_on, mut s1_id) =
@@ -41298,8 +41325,9 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     for item in items.iter() {
         track_names.push(SharedString::from(item.track_name.as_str()));
         // 只显示文件名主干：工程里那条路径是给开发看的，用户只认"哪一件"。
-        // ⭐ 缺样本时把具体的 wav 文件名也带出来（前 N 个），与报告行同源。
+        // ⭐ 缺样本的逐条原因走下一列 `reason_details`，与报告行同源。
         details.push(SharedString::from(missing_detail(item)));
+        reason_details.push(SharedString::from(missing_reason_detail(item)));
         let installed = item
             .suggestions
             .iter()
@@ -41341,6 +41369,7 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     ui.set_missing_row_count(i32::try_from(items.len()).unwrap_or(0));
     ui.set_missing_track_names(ModelRc::new(VecModel::from(track_names)));
     ui.set_missing_details(ModelRc::new(VecModel::from(details)));
+    ui.set_missing_reason_details(ModelRc::new(VecModel::from(reason_details)));
     ui.set_missing_hints(ModelRc::new(VecModel::from(hints)));
     ui.set_missing_can_download(ModelRc::new(VecModel::from(can_download)));
     ui.set_missing_s1_name(ModelRc::new(VecModel::from(s1_name)));
@@ -41369,38 +41398,59 @@ fn missing_file_label(path: &str) -> String {
     }
 }
 
-/// 救援行第二列：SFZ 名主干 +（若有）前几个缺失 wav 的文件名。
+/// 救援行标题里的"缺的那件"：只留 SFZ 名主干。
+///
+/// ⛔ 不在这里拼样本清单：逐条原因由 [`missing_reason_detail`] 走单独一行，
+/// 标题行保持短、不被一长串 wav 名挤掉轨道名。
+fn missing_detail(item: &crate::missing_sounds::MissingSound) -> String {
+    missing_file_label(&item.path)
+}
+
+/// 救援行第二条：每条缺失样本的**具体理由**（逐条，⛔ 不用"缺 N 件"替代）。
 ///
 /// 样本清单由 [`crate::missing_sounds::collect`] 按 `--sfz` 的同一条解析口径给出，
-/// 这里只做展示：⛔ 不拼路径、不二次判读文件在不在。
-const MISSING_SAMPLE_NAME_LIMIT: usize = 3;
-
-fn missing_detail(item: &crate::missing_sounds::MissingSound) -> String {
-    let mut text = missing_file_label(&item.path);
+/// 这里只做展示：⛔ 不拼路径、不二次判读文件在不在。超过面板一行的长度由
+/// 「复制原因」带走完整原文（含 path + reason + detail）。
+fn missing_reason_detail(item: &crate::missing_sounds::MissingSound) -> String {
     if item.missing_samples.is_empty() {
-        return text;
+        return String::new();
     }
-    let names: Vec<String> = item
+    let entries: Vec<String> = item
         .missing_samples
         .iter()
-        .take(MISSING_SAMPLE_NAME_LIMIT)
-        .map(|sample| {
-            let normalized = sample.replace('\\', "/");
-            std::path::Path::new(&normalized)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| sample.clone())
-        })
+        .map(|sample| format!("{}（{}）", sample.display_name(), sample.reason_label()))
         .collect();
-    text.push_str(&format!(
-        " · 缺 {} 件样本：{}",
+    format!(
+        "缺 {} 件样本：{}",
         item.missing_samples.len(),
-        names.join("、")
-    ));
-    if item.missing_samples.len() > MISSING_SAMPLE_NAME_LIMIT {
-        text.push_str(" …");
+        entries.join("、")
+    )
+}
+
+/// 救援行「复制原因」的完整原文：轨道、音源路径、每条缺样本的 `path + reason + detail`。
+///
+/// ⛔ 不复制"缺 N 件"的笼统计数：每一条都带自己的理由；理由缺失时由
+/// [`crate::sfz_load::MissingSample::diagnostic_line`] 写成"未知原因（上游未提供）"。
+fn missing_reasons_text(item: &crate::missing_sounds::MissingSound) -> String {
+    let mut text = format!("轨道：{}\n音源：{}\n", item.track_name, item.path);
+    if item.missing_samples.is_empty() {
+        text.push_str("缺样本：无（SFZ 本身缺失或未能解析，原因见上行音源路径）\n");
+        return text;
+    }
+    text.push_str(&format!("缺样本：{} 件\n", item.missing_samples.len()));
+    for sample in &item.missing_samples {
+        text.push_str(&sample.diagnostic_line());
+        text.push('\n');
     }
     text
+}
+
+/// 写系统剪贴板。失败**返回错误文本**，由调用方显示（⛔ 不静默）。
+fn copy_missing_reasons_to_clipboard(text: &str) -> Result<(), String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+    clipboard
+        .set_text(text.to_owned())
+        .map_err(|error| error.to_string())
 }
 
 /// 一行下面那句提示：说清"这条轨是哪种乐器、有几种走法"。
@@ -42243,6 +42293,44 @@ pub fn wire_missing_sounds_dialog(
             rows: Rc::clone(&rows),
             pending: Vec::new(),
         });
+    });
+
+    // ---- 复制这条救援行的逐条原因（到系统剪贴板；失败不静默）----------------
+    ui.on_missing_copy_reasons({
+        let weak = ui.as_weak();
+        let rows = Rc::clone(&rows);
+        move |index| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(row) = rows
+                .borrow()
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned()
+            else {
+                let text = MissingSoundsNotice::ReasonsCopyFailed {
+                    reason: "这条救援行已不存在".to_owned(),
+                }
+                .text_in(current_language());
+                report_notice(&ui, &text, true);
+                return;
+            };
+            let lang = current_language();
+            match copy_missing_reasons_to_clipboard(&missing_reasons_text(&row)) {
+                Ok(()) => {
+                    let text = MissingSoundsNotice::ReasonsCopied {
+                        count: row.missing_samples.len(),
+                    }
+                    .text_in(lang);
+                    report_notice(&ui, &text, false);
+                }
+                Err(reason) => {
+                    let text = MissingSoundsNotice::ReasonsCopyFailed { reason }.text_in(lang);
+                    report_notice(&ui, &text, true);
+                }
+            }
+        }
     });
 
     // ---- 换成同类（已装的候选）---------------------------------------------
@@ -43901,5 +43989,93 @@ mod clip_fade_carry_tests {
             body.contains("fill_region_card("),
             "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
         );
+    }
+}
+
+#[cfg(test)]
+mod missing_reason_copy_tests {
+    use super::{missing_reason_detail, missing_reasons_text};
+    use crate::missing_sounds::{Kind, MissingSound};
+    use crate::sfz_load::{MissingSample, SampleReadFailure};
+
+    fn sample(sample: &str, reason: SampleReadFailure, detail: &str) -> MissingSample {
+        MissingSample {
+            sample: sample.to_owned(),
+            path: format!("/samples/{sample}"),
+            reason,
+            detail: detail.to_owned(),
+        }
+    }
+
+    #[test]
+    fn copy_text_keeps_each_path_and_reason() {
+        let item = MissingSound {
+            track_index: 0,
+            track_name: "Reason 检查".to_owned(),
+            path: "assets/samples/reason.sfz".to_owned(),
+            missing_samples: vec![
+                sample("gone.wav", SampleReadFailure::NotFound, "gone.wav: 不存在"),
+                sample(
+                    "odd.xyz",
+                    SampleReadFailure::UnsupportedFormat,
+                    "odd.xyz: 不支持",
+                ),
+                sample("../escape.wav", SampleReadFailure::Escape, "escapes root"),
+                sample("broken.wav", SampleReadFailure::Unreadable, "坏帧"),
+            ],
+            pack_id: None,
+            pack_name: None,
+            kind: Kind::Other,
+            suggestions: Vec::new(),
+        };
+        let text = missing_reasons_text(&item);
+        assert!(text.contains("轨道：Reason 检查"), "{text}");
+        assert!(text.contains("音源：assets/samples/reason.sfz"), "{text}");
+        for (name, label, category) in [
+            ("gone.wav", "文件不存在", "not_found"),
+            ("odd.xyz", "格式不受支持", "unsupported"),
+            ("escape.wav", "路径逃逸", "escape"),
+            ("broken.wav", "其他读取失败", "other"),
+        ] {
+            assert!(
+                text.contains(name) && text.contains(label) && text.contains(category),
+                "复制原文缺 {name}/{label}/{category}：{text}"
+            );
+        }
+        assert_eq!(
+            text.lines().count(),
+            7,
+            "标题 2 行 + 计数 1 行 + 逐条 4 行：{text}"
+        );
+    }
+
+    #[test]
+    fn empty_reason_is_written_as_unknown_not_silent() {
+        let sample = sample("gone.wav", SampleReadFailure::NotFound, "");
+        let line = sample.diagnostic_line();
+        assert!(
+            line.contains("未知原因（上游未提供）"),
+            "理由为空必须响亮写成未知：{line}"
+        );
+    }
+
+    #[test]
+    fn row_line_shows_each_reason_not_only_a_count() {
+        let item = MissingSound {
+            track_index: 0,
+            track_name: "Reason 检查".to_owned(),
+            path: "assets/samples/reason.sfz".to_owned(),
+            missing_samples: vec![
+                sample("gone.wav", SampleReadFailure::NotFound, "不存在"),
+                sample("../escape.wav", SampleReadFailure::Escape, "逃逸"),
+            ],
+            pack_id: None,
+            pack_name: None,
+            kind: Kind::Other,
+            suggestions: Vec::new(),
+        };
+        let line = missing_reason_detail(&item);
+        assert!(line.contains("gone.wav（文件不存在）"), "{line}");
+        assert!(line.contains("escape.wav（路径逃逸）"), "{line}");
     }
 }

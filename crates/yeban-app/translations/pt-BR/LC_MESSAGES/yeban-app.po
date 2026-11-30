@@ -197,6 +197,9 @@ msgstr "Máquina do tempo do arranjo (Undo Tree)..."
 msgid "复制片段 (Ctrl+C)"
 msgstr "Copiar clip (Ctrl+C)"
 
+msgid "复制原因"
+msgstr "Copiar motivos"
+
 msgid "粘贴片段 (Ctrl+V)"
 msgstr "Colar clip (Ctrl+V)"
 

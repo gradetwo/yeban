@@ -16,7 +16,7 @@ use std::path::Path;
 
 use crate::builtin_sounds::{BuiltinSound, load_builtin_sounds};
 use crate::cli::Language;
-use crate::sfz_load::SfzRoots;
+use crate::sfz_load::{MissingSample, SampleReadFailure, SfzRoots};
 
 /// 一条轨缺的那件音源。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,11 +27,11 @@ pub struct MissingSound {
     pub track_name: String,
     /// 模型里写下的那条路径原文。
     pub path: String,
-    /// SFZ 解得开、但其中 `sample=` 指向的样本读不到的文件名（逐条原文）。
+    /// SFZ 解得开、但其中 `sample=` 指向的样本读不到（逐条原文 ＋ 路径 ＋ 理由）。
     ///
     /// ⚠ 空只表示"这一层没有缺口"：SFZ 解析失败时这里会放一条诊断，
     /// ⛔ 不允许静默当成"已装"（那样用户按播放仍然没声，却什么都看不到）。
-    pub missing_samples: Vec<String>,
+    pub missing_samples: Vec<MissingSample>,
     /// 能对上内置清单时：包 id（= 安装后的目录名，也是搜索框直接能筛到的词）。
     pub pack_id: Option<String>,
     /// 能对上内置清单时：显示名。
@@ -412,24 +412,41 @@ pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
 /// 每条轨最多给几个"换成这件"候选（用户在救援面板里一眼扫完的上限）。
 pub const SUGGESTION_LIMIT: usize = 3;
 
-/// 一份**解得开的** SFZ 里读不到的样本文件名（逐条 `sample=` 原文）。
+/// 一份**解得开的** SFZ 里读不到的样本（逐条 `sample=` 原文 ＋ 路径 ＋ 理由）。
 ///
 /// 与 `--sfz` / 报告行**同一条口径**：交给 [`crate::sfz_load::build_region_samples`]
-/// 的 `missing` —— `default_path` 前缀与"相对 SFZ 所在目录"的解析都在 `sfz_load`
-/// 里完成，本处⛔ 不另写一份。内建伪样本 `sample=*silence` 按既有裁决不算缺。
+/// 的 `missing_reasons` —— `default_path` 前缀、相对 SFZ 所在目录的解析、以及
+/// `not_found / unsupported / escape / other` 分类都在 `sfz_load` 里完成，
+/// 本处⛔ 不另写一份、⛔ 不用笼统计数替代逐条原因。内建伪样本 `sample=*silence`
+/// 按既有裁决不算缺。
 ///
 /// 解析失败**不**返回空：那是"文件在但读不懂"，静默当成"已装"正是本单要修的
 /// 体验缺口，响亮返回一条诊断给用户看。
-fn missing_samples_in(sfz_path: &Path) -> Vec<String> {
+fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
     let Ok((_, instrument)) = crate::sfz_load::load_sfz_with_instrument(sfz_path, None, 48_000.0)
     else {
-        return vec![format!("SFZ 解析失败: {}", sfz_path.display())];
+        return vec![MissingSample {
+            sample: format!("SFZ 解析失败: {}", sfz_path.display()),
+            path: sfz_path.display().to_string(),
+            reason: SampleReadFailure::Unreadable,
+            detail: "SFZ 解析失败（未进入样本解码）".to_owned(),
+        }];
     };
-    crate::sfz_load::build_region_samples(&instrument, sfz_path)
-        .missing
-        .into_iter()
-        .map(|(sample, _reason)| sample)
-        .collect()
+    let table = crate::sfz_load::build_region_samples(&instrument, sfz_path);
+    let mut samples = table.missing_reasons;
+    // ⚠ 防御性补齐：正常构建两者逐条同源；若某个上游只给了名字没给理由，
+    //   这里补一条 `other + 未知原因` —— ⛔ 不静默丢掉那条缺样本。
+    for (sample, reason) in table.missing {
+        if !samples.iter().any(|detail| detail.sample == sample) {
+            samples.push(MissingSample {
+                path: sample.clone(),
+                sample,
+                reason: SampleReadFailure::Unreadable,
+                detail: format!("未知原因（上游未提供）：{reason}"),
+            });
+        }
+    }
+    samples
 }
 
 /// 收集"绑了 SFZ 但本地解析不到"的轨道。

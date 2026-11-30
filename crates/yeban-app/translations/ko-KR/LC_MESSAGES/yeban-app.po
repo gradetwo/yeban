@@ -197,6 +197,9 @@ msgstr "편곡 버전 타임머신 (Undo Tree)..."
 msgid "复制片段 (Ctrl+C)"
 msgstr "클립 복사 (Ctrl+C)"
 
+msgid "复制原因"
+msgstr "이유 복사"
+
 msgid "粘贴片段 (Ctrl+V)"
 msgstr "클립 붙여넣기 (Ctrl+V)"
 

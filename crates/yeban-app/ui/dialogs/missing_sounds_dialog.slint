@@ -129,6 +129,8 @@ export component MissingSoundsDialog inherits Rectangle {
     // ---- 行数据（宿主写，等长平行数组）----------------------------------
     in property <[string]> track-names;
     in property <[string]> details;
+    // 逐条缺样本原因（`文件名（理由）`，与 `details` 等长；空 = 这一层没有缺样本）
+    in property <[string]> reason-details;
     in property <[string]> hints;
     in property <[bool]> can-download;
     in property <[string]> s1-name;
@@ -151,6 +153,8 @@ export component MissingSoundsDialog inherits Rectangle {
     callback open-pack(int, string, string);
     callback download-original(int);
     callback browse-library(int);
+    // 逐条缺样本原因复制到系统剪贴板（索引 = 救援行下标）。
+    callback copy-reasons(int);
 
     // 行数由宿主写入（⛔ 不用 `track-names.length` 推：布局期数组可能还没到，面板高度会抖）
     in property <int> row-count: 0;
@@ -318,23 +322,74 @@ export component MissingSoundsDialog inherits Rectangle {
                     border-width: 1px;
                     border-color: Tokens.line;
 
-                        // 轨名 · 缺的那件
+                        // 轨名 · 缺的那件（右侧留出「复制原因」按钮）
                         UiText {
                             x: Tokens.space-4;
-                            y: 10px;
-                            width: parent.width - 2 * Tokens.space-4;
-                            height: 18px;
+                            y: 8px;
+                            width: parent.width - 2 * Tokens.space-4 - 80px;
+                            height: 16px;
                             text: @tr("{} · 缺「{}」", root.track-names[i], root.details[i]);
                             color: Tokens.ink-0;
                             font-size: Tokens.font-size-md;
                             font-weight: 600;
+                            overflow: elide;
+                        }
+
+                        // 逐条原因复制：行内每条缺样本的 path + reason + detail 都进剪贴板。
+                        // 标题行只有一行、长清单必然截断 ⇒ 这是让用户拿到**完整**原因的入口。
+                        Rectangle {
+                            x: parent.width - Tokens.space-4 - 76px;
+                            y: 8px;
+                            width: 76px;
+                            height: 22px;
+                            background: Tokens.bg-void;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            property <string> row-suffix: "-" + i;
+                            accessible-role: button;
+                            accessible-id: "missing-sounds-copy-reasons" + self.row-suffix;
+                            accessible-label: @tr("复制原因");
+                            accessible-action-default => { root.copy-reasons(i); }
+
+                            UiText {
+                                x: 2px;
+                                y: 0;
+                                width: parent.width - 4px;
+                                height: parent.height;
+                                text: @tr("复制原因");
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => { root.copy-reasons(i); }
+                            }
+                        }
+
+                        // 逐条原因：每条缺样本自己的 path/reason 都从这一行露出；
+                        // 超出宽度由右侧「复制原因」带走完整原文。
+                        if root.reason-details[i] != "" : UiText {
+                            x: Tokens.space-4;
+                            y: 25px;
+                            width: parent.width - 2 * Tokens.space-4 - 80px;
+                            height: 14px;
+                            text: root.reason-details[i];
+                            color: Tokens.ink-1;
+                            font-size: Tokens.font-size-xs;
+                            overflow: elide;
                         }
 
                         UiText {
                             x: Tokens.space-4;
-                            y: 31px;
+                            y: 41px;
                             width: parent.width - 2 * Tokens.space-4;
-                            height: 18px;
+                            height: 14px;
                             text: root.hints[i];
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-xs;

@@ -197,6 +197,9 @@ msgstr "Arrangement Time Machine (Undo Tree)..."
 msgid "复制片段 (Ctrl+C)"
 msgstr "Copy Clip (Ctrl+C)"
 
+msgid "复制原因"
+msgstr "Copy Reasons"
+
 msgid "粘贴片段 (Ctrl+V)"
 msgstr "Paste Clip (Ctrl+V)"
 

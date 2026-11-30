@@ -781,6 +781,7 @@ export component MainWindow inherits Window {
     in-out property <string> missing-sounds-summary: "";
     in-out property <[string]> missing-track-names: [];
     in-out property <[string]> missing-details: [];
+    in-out property <[string]> missing-reason-details: [];
     in-out property <[string]> missing-hints: [];
     in-out property <[bool]> missing-can-download: [];
     in-out property <[string]> missing-s1-name: [];
@@ -1318,6 +1319,7 @@ export component MainWindow inherits Window {
     callback missing-swap-suggested(int, string, string);
     callback missing-download-original(int);
     callback missing-browse-library(int);
+    callback missing-copy-reasons(int);
     callback missing-close();
     // 候选还没装 ⇒ 去下载那一件（打开音源管理并按包 id 筛好）
     callback missing-open-pack(int, string, string);
@@ -3584,6 +3586,7 @@ export component MainWindow inherits Window {
             height: root.height;
             track-names: root.missing-track-names;
             details: root.missing-details;
+            reason-details: root.missing-reason-details;
             hints: root.missing-hints;
             can-download: root.missing-can-download;
             s1-name: root.missing-s1-name;
@@ -3604,6 +3607,7 @@ export component MainWindow inherits Window {
             open-pack(r, id, name) => { root.missing-open-pack(r, id, name); }
             download-original(row) => { root.missing-download-original(row); }
             browse-library(row) => { root.missing-browse-library(row); }
+            copy-reasons(row) => { root.missing-copy-reasons(row); }
         }
 
         // T-FIX-182：`if` 改为 `visible:` 门控（与 T-FIX-131 的五只同理）。

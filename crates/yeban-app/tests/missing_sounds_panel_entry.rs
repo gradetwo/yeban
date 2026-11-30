@@ -23,6 +23,7 @@ use yeban_app::help;
 use yeban_app::host;
 use yeban_app::missing_sounds::{Kind, MissingSound, Suggestion};
 use yeban_app::scene::DemoScene;
+use yeban_app::sfz_load::{MissingSample, SampleReadFailure};
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_ui_test_port::render::LivePort;
 use yeban_ui_test_port::{Permission, PointerButton, Size, UiTestPort as _};
@@ -186,5 +187,32 @@ fn a_candidate_download_still_opens_the_filtered_library() {
         ui.get_sound_library_search().to_string(),
         "test-pack",
         "音源管理必须仍按被点候选的包 id 筛好"
+    );
+}
+
+/// 逐条原因行的「复制原因」按钮：点得到，且成功/失败都留下可见回执（⛔ 不静默）。
+#[test]
+fn copy_reasons_button_reports_a_visible_result() {
+    let mut row = no_candidate_row();
+    row.missing_samples = vec![MissingSample {
+        sample: "gone.wav".to_owned(),
+        path: "/tmp/reason/gone.wav".to_owned(),
+        reason: SampleReadFailure::NotFound,
+        detail: "/tmp/reason/gone.wav: 文件不存在".to_owned(),
+    }];
+    let (mut live, _port) = live_window(row);
+    let reason = live
+        .ui()
+        .get_missing_reason_details()
+        .row_data(0)
+        .expect("必须有一行逐条原因")
+        .to_string();
+    assert_eq!(reason, "缺 1 件样本：gone.wav（文件不存在）");
+    click(&mut live, "missing-sounds-copy-reasons-0");
+    let ui = live.ui();
+    let toast = ui.get_toast_message().to_string();
+    assert!(
+        toast.contains("复制"),
+        "复制原因必须给出可见回执（成功或失败都可），实际：{toast:?}"
     );
 }

@@ -22,6 +22,8 @@ path = "src/main.rs"
 # `project_lock.rs`，它用 `same_file` 但 app 没有直接依赖 ⇒ `cargo check -p yeban-app`
 # 在 `same_file::` 处 E0433。补一条直接边（包已存在于 lock，不新增第三方包）。
 same-file.workspace = true
+# 救援面板「复制原因」写系统剪贴板；包已由 slint/winit 带入 lock，不新增第三方包。
+arboard = { workspace = true, default-features = false }
 yeban-midi = { workspace = true }
 # 鼓机生成（line/drum-machine-p1）：出厂风格预置 + 确定性生成与 MCP 工具同源。
 # 依赖方向: yeban-app -> yeban-theory（theory 只依赖 thiserror + libm，无 GUI）。
