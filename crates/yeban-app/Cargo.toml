@@ -413,6 +413,14 @@ experimental-logic-import = ["yeban-render/experimental-logic-import"]
 [dev-dependencies]
 yeban-ui-test-port = { workspace = true }
 
+# yeban-mcp: 测试目标直接使用它的领域 / 传输类型（`yeban_mcp::transport::http`
+# 等）。普通依赖段是 optional（仅 `in-process-mcp` 打开）；这条 dev 边让测试
+# 不再依赖默认 feature 才拿得到它，并与 `in-process-mcp` 转发的特性统一为
+# `mcp-http`（否则 `transport::http` 在依赖方的非 test 构建里不存在）。
+# 同一个包同时出现在 `[dependencies]`(optional) 与 `[dev-dependencies]` 是
+# Cargo 支持的写法；`cargo tree -e normal --no-default-features` 仍为 0。
+yeban-mcp = { workspace = true, features = ["mcp-http"] }
+
 # ⭐ 自引用 dev-dependency（T-FIX-303）：**只为测试目标**打开 `test-support`。
 # Cargo 支持包把自身列为 dev-dependency；它只参与 test/example/bench 目标的构建，
 # ⛔ 不进 `cargo build` / `--release` 的依赖图（核验：`cargo tree -p yeban-app -e normal`

@@ -1620,10 +1620,17 @@ fn wire_callbacks(
     // 刷新各再跑一次 —— 这里的刷新是换工程后的那一次（缓存命中，不重算）。
     // ⭐ Hub #711：OTCP / 相位对齐两框。相位 provider 需要工程目录 ⇒ 在
     // `engine` 被 `wire_song_overview` 消费前先取一份。
-    let phase_align_project_dir = engine.borrow().project_dir().map(|path| path.to_path_buf());
-    yeban_app::otcp_gui::wire_otcp_dialog(ui, undo.clone());
-    yeban_app::phase_align_gui::wire_phase_align_dialog(ui, undo.clone(), phase_align_project_dir);
-    yeban_app::song_overview::wire_song_overview(ui, Rc::clone(engine), Rc::clone(&view), undo);
+    #[cfg(feature = "in-process-mcp")]
+    {
+        let phase_align_project_dir = engine.borrow().project_dir().map(|path| path.to_path_buf());
+        yeban_app::otcp_gui::wire_otcp_dialog(ui, undo.clone());
+        yeban_app::phase_align_gui::wire_phase_align_dialog(
+            ui,
+            undo.clone(),
+            phase_align_project_dir,
+        );
+        yeban_app::song_overview::wire_song_overview(ui, Rc::clone(engine), Rc::clone(&view), undo);
+    }
     // T-FIX-429：总览首算已在 `wire_song_overview` 里投给后台线程（回调即返回）；
     // 这里不再同步调 `refresh_song_overview`，否则换工程装配会重新阻塞 UI 线程。
     // ⭐ 章节卡片点击 ⇒ 走带定位到段起点（`U-05`）：与上一行**同一对** `Rc`

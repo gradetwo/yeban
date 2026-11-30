@@ -12892,43 +12892,50 @@ pub fn wire_save_with_engine(
         // T-FIX-808：保存前按**当前工程 + 当前内嵌副本表**收集被引用 user 预制。
         // 与 MCP 保存同一条 `collect_embedded_presets`；缺副本 / 用户库没有 / 超限
         // 时一个字节都不写，直接把原文写进保存状态（不静默写出缺件工程）。
-        fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
-            match error {
-                yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
-                yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        let embedded_presets = {
+            fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
+                match error {
+                    yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
+                    yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
+                }
             }
-        }
-        let embedded_presets = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
-            let entries = live_port
-                .as_ref()
-                .map_or_else(Vec::new, |live| live.embedded_presets());
-            let embedded = if entries.is_empty() {
-                std::collections::BTreeMap::new()
-            } else {
-                yeban_mcp::domain::preset::parse_embedded_presets(&entries)
-                    .map_err(|error| preset_fault_text(&error))?
-            };
-            let project = live_port
-                .as_ref()
-                .and_then(|live| live.project_shared())
-                .unwrap_or_else(|| Rc::clone(&port.project));
-            let project = project.borrow();
-            yeban_mcp::domain::preset::collect_embedded_presets(&embedded, &project, true)
-                .map_err(|error| preset_fault_text(&error))
-        })();
-        let embedded_presets = match embedded_presets {
-            Ok(presets) => presets,
-            Err(message) => {
-                apply_save_outcome(
-                    &ui,
-                    &crate::save_action::SaveOutcome::Failed {
-                        stage: crate::save_action::SaveStage::EmbeddedPresets,
-                        message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
-                    },
-                );
-                return;
+            let collected = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
+                let entries = live_port
+                    .as_ref()
+                    .map_or_else(Vec::new, |live| live.embedded_presets());
+                let embedded = if entries.is_empty() {
+                    std::collections::BTreeMap::new()
+                } else {
+                    yeban_mcp::domain::preset::parse_embedded_presets(&entries)
+                        .map_err(|error| preset_fault_text(&error))?
+                };
+                let project = live_port
+                    .as_ref()
+                    .and_then(|live| live.project_shared())
+                    .unwrap_or_else(|| Rc::clone(&port.project));
+                let project = project.borrow();
+                yeban_mcp::domain::preset::collect_embedded_presets(&embedded, &project, true)
+                    .map_err(|error| preset_fault_text(&error))
+            })();
+            match collected {
+                Ok(presets) => presets,
+                Err(message) => {
+                    apply_save_outcome(
+                        &ui,
+                        &crate::save_action::SaveOutcome::Failed {
+                            stage: crate::save_action::SaveStage::EmbeddedPresets,
+                            message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
+                        },
+                    );
+                    return;
+                }
             }
         };
+        // 没有 `in-process-mcp` 依赖边时，内嵌预制校验代码不存在；保存仍按
+        // 既有路径写工程（`embedded_presets` 为空，不新增失败面）。
+        #[cfg(not(feature = "in-process-mcp"))]
+        let embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
         let request = match live {
             // ⭐ 活会话这一版：工程 ＋ 图谱 ＋ **资产池**（`#132` 补的第三层）。
             Some((project, graph, assets)) => {
@@ -17726,6 +17733,7 @@ fn midi_export_success_line(report: &crate::export_midi::MidiExportReport) -> St
 /// `durability_warnings={n}` 计数是既有字段（T-FIX-691）；有警告时再多一条
 /// `durability_warning="…"`（首条原文 —— 人话行与 `toast_message` 读同一份
 /// 首条，⛔ 不各取一份）；干净路径回执逐字不变。
+#[cfg(feature = "in-process-mcp")]
 fn stems_export_receipt_fields(
     report: &crate::export_stems::ExportStemsReport,
     dir: &std::path::Path,
@@ -21396,6 +21404,11 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
     ui.set_sound_pack_installed(booleans(&flags));
 }
 
+/// `--no-default-features` 下没有 `yeban-mcp` 依赖边，预制库的领域函数不可用；
+/// 保留同名接线入口（装配方 `main.rs` 无条件调用），面板不注册任何动作。
+#[cfg(not(feature = "in-process-mcp"))]
+pub fn wire_preset_library(_ui: &MainWindow, _port: Option<Rc<UndoPort>>) {}
+
 /// **原生预制库的 GUI 接线（T-FIX-77）**。
 ///
 /// 四个动作与 MCP 工具共用同一份构造：
@@ -21409,6 +21422,7 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
 ///
 /// 所有失败都不吞：`Fault` 的 Display 文本原样写进 `preset-error`，面板不关。
 /// 行模型的唯一写者是这里；界面不扫盘、不解析文件名。
+#[cfg(feature = "in-process-mcp")]
 pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     use std::collections::BTreeMap;
     use yeban_mcp::domain::preset;
@@ -33545,6 +33559,9 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         // 与状态栏的选区 / 音频配置两格（写点在 publish_status_bar，同样按
         // current_language() 取词）；切换时已显示的那几格不会自己重写，
         // 在这里按闭集逐个重标一次（认不出的形态保持原值，不猜）。
+        // 总览面板的曲风档名只在 `in-process-mcp` 构建里存在（领域函数
+        // `relabel_profile_display` 依赖 `yeban-mcp`）；其它构建没有该属性来源。
+        #[cfg(feature = "in-process-mcp")]
         if let Some(name) = crate::song_overview::relabel_profile_display(
             ui.get_song_overview_profile().as_str(),
             lang,
@@ -39835,9 +39852,11 @@ pub fn wire_aether_actions(
         // ⭐ T-FIX-167：分轨臂读真实工程目录（见下）；`engine` 是生产那同一个
         // `Rc<RefCell<EngineHost>>`（`engine_handle`），打开/另存为时已写下
         // `project_dir`，点击时现读 ⇒ 换工程之后不陈旧。
+        #[cfg(feature = "in-process-mcp")]
         let engine = Rc::clone(&engine);
         move |cmd| {
             if let Some(ui) = w.upgrade() {
+                #[cfg(feature = "in-process-mcp")]
                 let w = w.clone();
                 match cmd.as_str() {
                     // 剪贴板三键的**菜单入口**（T-FIX-972：与键盘同一派发函数）。
@@ -39863,6 +39882,7 @@ pub fn wire_aether_actions(
                     // 「用户可预期且不会被系统清理」的固定位置推导（`stems_output_dir`），
                     // 不再落在 `%TEMP%`（Windows 磁盘清理会连整份分轨一起删掉）。
                     // （GUI 目录选择器属后续切片，见 ADR-0076 B5。）
+                    #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
                         let out_dir = stems_output_dir();
                         let lang = current_language();
