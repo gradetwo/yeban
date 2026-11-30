@@ -7338,7 +7338,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 82] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 80] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         "app.slint :: TouchArea { :: root.toggle-ai-drawer();",
@@ -7425,8 +7425,6 @@ mod tests {
         "lower_dock.slint :: for trk[tidx] in root.tracks : Rectangle { :: root.select-track(trk.id);",
         "lower_dock.slint :: if root.dock-instrument-menu-open : TouchArea { :: root.dock-instrument-menu-open = false;",
         "lower_dock.slint :: insert1_touch := TouchArea { :: root.select-track(trk.id); root.dock-instrument-target-id = trk.id; root.dock-instrument-menu-open = !root.dock-instrument-menu-open;",
-        "lower_dock.slint :: m_touch := TouchArea { :: root.toggle-track-mute(trk.id);",
-        "lower_dock.slint :: s_touch := TouchArea { :: root.toggle-track-solo(trk.id);",
         "modals.slint :: TouchArea { :: root.toast-text = \"\"; root.show-toast = false;",
         "modals.slint :: close_hotspot_touch := TouchArea { :: root.close-overlay();",
         "modals.slint :: cmd_touch := TouchArea { :: root.execute-command(cmd.id); root.close-modal();",
