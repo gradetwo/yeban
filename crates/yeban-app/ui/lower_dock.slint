@@ -1,6 +1,7 @@
-import { Theme, TrackData, PianoStepRow, Tokens, TooltipBubble } from "tokens.slint";
+import { Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
+import { HFader } from "controls/fader.slint";
 
 export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked"
@@ -25,6 +26,21 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <[bool]> device-bypassed: [];
     in-out property <[string]> device-recognised: [];
     in-out property <string> device-track-label: "";
+    // 发送与轨路由（T-FIX-2002020 / 原 T-FIX-1116）：与 `ui/console/device_rack.slint`
+    // 的 DeviceRack **同一份**声明；投影由 `host::apply_view` 写，回调由
+    // `host::wire_send_strip` / `host::wire_track_strip` 接（app.slint 转发）。
+    in property <[string]> send-edge-ids: [];
+    in property <[float]> send-gain-dbs: [];
+    in property <float> send-gain-min-db: 0.0;
+    in property <float> send-gain-max-db: 0.0;
+    in property <bool> send-create-available: false;
+    in property <string> send-create-reason: "";
+    in property <string> routing-count-label: "";
+    in property <bool> routing-create-available: false;
+    in property <string> routing-master-label: "";
+    in property <bool> routing-delete-available: false;
+    in property <string> routing-delete-reason: "";
+
 
     // ⭐ 宏面板入口（审计 T-FIX-88 项 1）：条数来自宿主投影（`TrackV3::macros` 长度），
     // 打开状态由 `MainWindow` 持有（面板本体不在本组件里，本组件只画那一格按钮）。
@@ -44,6 +60,17 @@ export component UnifiedLowerDock inherits Rectangle {
 
     callback device-bypass-toggle(string);
     callback device-remove(string);
+    // 发送与轨路由（T-FIX-2002020）：与 DeviceRack 同一份回调声明，app.slint 转发。
+    callback send-gain-grab(string, float);
+    callback send-gain-drag(string, float);
+    callback send-gain-release(string);
+    callback send-create();
+    callback send-remove(string);
+    callback track-create-midi();
+    callback track-create-audio();
+    callback track-create-aux();
+    callback track-delete();
+
 
     // Wavetable device params
     in-out property <int> wt-pos-val: 64;
@@ -624,6 +651,501 @@ export component UnifiedLowerDock inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
+                // ------------------------------------------------------------ 发送与轨路由（T-FIX-1116）
+                //
+                // 旧发送条（`ui/console/device_rack.slint` 的 `send-strip`）的**逐位移植**：
+                // 那块面板只活在 `if false` 的 ConsoleTabs 里，永不进活控件树（根因）。
+                // 活机架是这里（devices/stacked 页），移植后：
+                //   · 内部相对几何 / 文案 / 回调 / accessible-id 与旧条带逐位相同；
+                //   · 面板宽固定 380，是 devices 页的**第一个**子项 ⇒ 设备卡再多也挤不走它；
+                //   · 高度由布局拉伸（常规约 270px，最大化 = 窗口高），`clip: true` 仍按旧条带裁剪
+                //     （n≥4 发送时与旧机架同款裁剪，不是回归）；
+                //   · 投影与宿主接线**零改动**：`apply_view` 的 `set_send_*` 与
+                //     `wire_send_strip` / `wire_track_strip` 本来就是活的。
+                // device_rack.slint 的旧条带保留（死代码，判据与注册表仍引用它），⛔ 不删。
+                dock_send_panel := Rectangle {
+                // T-FIX-1116：380 宽下面板内几何常量 —— 逐位等于 device_rack.slint
+                // 里 `first-side-width = 380` 时的算式值（`#159`/`#184`/`#185` 原值）；
+                // 面板宽固定 380 ⇒ 写成常量，⛔ 不在下坞里复刻那套随宽收窄的算式。
+                property <length> routing-button-width: 88px;
+                property <length> send-label-width: 220px;
+                property <length> send-count-x: 240px;
+                property <length> send-count-width: 128px;
+                property <length> send-create-y: 82px + 40px * root.send-destination-names.length
+                    + (root.send-destination-names.length == 0 ? 22px : 0px);
+                    // ⭐ `#184`：默认 380；窄面板让位（与 EQ 低架面板同一列、同一可见性）。
+                    width: 380px;
+                    // ⭐ `#185`：空态时这一块也要多 22px —— 按钮下移 22px（`send-create-y`）后，
+                    // 逐字原因那一行 (`send-create-y + 26`) 仍必须留在裁剪区里（`clip: true`）。
+                    // 有发送时逐位等于 `#159` 的 `126px + 40px × n`（⛔ 一格不动）。
+                    // 高度不再写死：纵向由 devices 页布局拉伸（常规约 270px，最大化 = 窗口高）；
+                    // 内部相对几何与旧条带逐位相同，`clip: true` 仍按旧条带裁剪。
+                    background: Tokens.panel-brush;
+                    border-radius: Tokens.radius-md;
+                    border-width: Tokens.texture-physical ? 0px : 1px;
+                    border-color: Tokens.line;
+                    clip: true;
+                    accessible-role: region;
+                    accessible-id: "send-strip";
+                    accessible-label: @tr("发送与轨路由");
+
+                    // ------------------------------------------------------------ 轨 / 路由段（⭐ `#160`）
+                    //
+                    // 三个建轨按钮 ＋ 一个删除按钮。身份 / 名称 / 路由边 / 批次全部由宿主
+                    // （`host::wire_track_strip`）从权威工程求；⛔ 本文件不拼任何身份、不提交。
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: 58px;
+                        background: transparent;
+                        accessible-role: region;
+                        accessible-id: "track-routing-panel";
+                        accessible-label: @tr("轨与路由");
+                    }
+
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 6px;
+                        width: 52px;
+                        height: 14px;
+                        text: @tr("轨 / 路由");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                    }
+
+                    // 轨数（含主总线）—— 逐字来自投影；建轨 / 删轨之后它会变。
+                    UiMonoText {
+                        x: 64px;
+                        y: 6px;
+                        width: 72px;
+                        height: 14px;
+                        text: root.routing-count-label;
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        accessible-role: text;
+                        accessible-id: "track-routing-count";
+                        accessible-label: root.routing-count-label;
+                    }
+
+                    // 主总线说明（"主总线：Master（不可删除）"）；没有主总线时这一格**就是**
+                    // 建轨不可用的逐字原因（同一个投影字段，⛔ 不是界面拼的第二份文案）。
+                    UiMonoText {
+                        x: 140px;
+                        y: 6px;
+                        width: parent.width - 148px;
+                        height: 14px;
+                        text: root.routing-master-label;
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                        accessible-role: text;
+                        accessible-id: "master-bus-label";
+                        accessible-label: root.routing-master-label;
+                    }
+
+                    // ---- 三个建轨按钮（可用性由 `routing-create-available` 单一决定）----
+                    Rectangle {
+                        // ⭐ `#184`：380 宽时 `8 / 100 / 192 / 284` 与 `#159` 逐格相同。
+                        x: Tokens.space-4;
+                        y: 22px;
+                        width: parent.routing-button-width;
+                        height: 20px;
+                        background: root.routing-create-available ? Tokens.gold-deep : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: root.routing-create-available ? Tokens.gold : Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "track-create-midi-button";
+                        accessible-label: @tr("新建 MIDI 轨");
+                        accessible-action-default => { root.track-create-midi(); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: "+ MIDI";
+                            color: root.routing-create-available ? Tokens.bg-void : Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            enabled: root.routing-create-available;
+                            clicked => {
+                                root.track-create-midi();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2);
+                        y: 22px;
+                        width: parent.routing-button-width;
+                        height: 20px;
+                        background: root.routing-create-available ? Tokens.gold-deep : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: root.routing-create-available ? Tokens.gold : Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "track-create-audio-button";
+                        accessible-label: @tr("新建音频轨");
+                        accessible-action-default => { root.track-create-audio(); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("+ 音频");
+                            color: root.routing-create-available ? Tokens.bg-void : Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            enabled: root.routing-create-available;
+                            clicked => {
+                                root.track-create-audio();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2) * 2;
+                        y: 22px;
+                        width: parent.routing-button-width;
+                        height: 20px;
+                        background: root.routing-create-available ? Tokens.gold-deep : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: root.routing-create-available ? Tokens.gold : Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "track-create-aux-button";
+                        accessible-label: @tr("新建辅助返回轨");
+                        accessible-action-default => { root.track-create-aux(); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("+ 辅助返回");
+                            color: root.routing-create-available ? Tokens.bg-void : Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            enabled: root.routing-create-available;
+                            clicked => {
+                                root.track-create-aux();
+                            }
+                        }
+                    }
+
+                    // ---- 删除展示轨（目标只认展示轨；主总线不是目标）----
+                    Rectangle {
+                        x: Tokens.space-4 + (parent.routing-button-width + Tokens.space-2) * 3;
+                        y: 22px;
+                        width: parent.routing-button-width;
+                        height: 20px;
+                        background: root.routing-delete-available ? Tokens.bg-shell : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: root.routing-delete-available ? Tokens.line-strong : Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "track-delete-button";
+                        accessible-label: @tr("删除展示轨");
+                        accessible-action-default => { root.track-delete(); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("删除展示轨");
+                            color: root.routing-delete-available ? Tokens.ink-0 : Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            enabled: root.routing-delete-available;
+                            clicked => {
+                                root.track-delete();
+                            }
+                        }
+                    }
+
+                    // 不可用时的**逐字**原因（只剩主总线 / 空工程）。
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 44px;
+                        width: parent.width - 16px;
+                        height: 12px;
+                        text: root.routing-delete-reason;
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                        visible: !root.routing-delete-available;
+                        accessible-role: text;
+                        accessible-id: "track-delete-reason";
+                        accessible-label: root.routing-delete-reason;
+                    }
+
+                    // 两段之间的分隔线。
+                    Rectangle {
+                        x: Tokens.space-4;
+                        y: 57px;
+                        width: parent.width - 16px;
+                        height: 1px;
+                        background: Tokens.line;
+                    }
+
+                    // ------------------------------------------------------------ 发送段（⭐ `#159`）
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 60px;
+                        // ⭐ `#184`：380 宽时仍是 220（`#159` 的原值）；窄面板与计数一起均分。
+                        width: parent.send-label-width;
+                        height: 16px;
+                        text: @tr("发送");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                    }
+
+                    UiMonoText {
+                        x: parent.send-count-x;
+                        y: 60px;
+                        width: parent.send-count-width;
+                        height: 16px;
+                        text: @tr("{} 条发送", root.send-destination-names.length);
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: right;
+                        accessible-role: text;
+                        accessible-id: "send-count";
+                        accessible-label: @tr("{} 条发送", root.send-destination-names.length);
+                    }
+
+                    // 空态：无发送时**不画**任何行，只写这一句（逐字，判据按它断言）。
+                    // ⭐ `#185`：它住 `80..100`，而「新建发送」在空态被 `send-create-y` 让到
+                    // `104..126` ⇒ 两者**上下分开**，⛔ 不再压在同一格（`#184` 的旧账）。
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 80px;
+                        width: parent.width - 16px;
+                        height: 20px;
+                        text: @tr("无发送");
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-sm;
+                        visible: root.send-destination-names.length == 0;
+                        accessible-role: text;
+                        accessible-id: "send-empty";
+                        accessible-label: @tr("无发送");
+                    }
+
+                    // ⭐ 条目数**就是**投影的发送数 —— 空数组 ⇒ 一行都不画。
+                    for send_destination[send_index] in root.send-destination-names : Rectangle {
+                        x: Tokens.space-4;
+                        y: 82px + 40px * send_index;
+                        width: parent.width - 16px;
+                        height: 36px;
+                        background: transparent;
+                        accessible-role: list-item;
+                        accessible-id: "send-" + send_index + "-row";
+                        accessible-label: @tr("发送 → {} · {}", send_destination, root.send-gain-labels[send_index]);
+                        accessible-item-index: send_index;
+                        accessible-item-count: root.send-destination-names.length;
+
+                        // 滑块位置（0.0–1.0）：值域退化（min == max）时给 0.5，绝不除以零。
+                        // **这是显示几何**，不是第二份范围表 —— 两个端点都是注入值。
+                        property <float> gain-fraction: root.send-gain-max-db > root.send-gain-min-db
+                            ? (root.send-gain-dbs[send_index] - root.send-gain-min-db) / (root.send-gain-max-db - root.send-gain-min-db)
+                            : 0.5;
+                        property <float> gain-fraction-clamped: self.gain-fraction < 0.0
+                            ? 0.0
+                            : (self.gain-fraction > 1.0 ? 1.0 : self.gain-fraction);
+                        // ⭐ `#184`：行宽 364 时仍是 300（`#159` 的原值）；窄面板收到 `行宽 − 44`
+                        //（= 删除键 20 ＋ 间距 16 ＋ 右沿 8），⛔ 不压住删除键。
+                        property <length> slider-width: max(0px, min(300px, self.width - 44px));
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width - 100px;
+                            height: 16px;
+                            text: "→ " + send_destination;
+                            color: Tokens.ink-0;
+                            font-size: Tokens.font-size-sm;
+                            overflow: elide;
+                        }
+
+                        UiMonoText {
+                            x: parent.width - 96px;
+                            y: 0;
+                            width: 96px;
+                            height: 16px;
+                            text: root.send-gain-labels[send_index];
+                            color: Tokens.gold;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: right;
+                            accessible-role: text;
+                            accessible-id: "send-" + send_index + "-gain-value";
+                            accessible-label: root.send-gain-labels[send_index];
+                        }
+
+                        // 滑块 (语义节点 + 导轨 + 滑块头 + 手势面): 一期起收进共享控件
+                        // `HFader` —— 相对几何逐位保留 (节点 16 高、手势面 20 高、
+                        // 头 12×12、行程扣减 12)。三条回调都在此包一层**路由边身份**
+                        // (`send-edge-ids[send_index]`, ⛔ 不是行下标)。
+                        HFader {
+                            x: 0;
+                            y: 20px;
+                            width: parent.slider-width;
+                            height: 16px;
+                            fraction: parent.gain-fraction-clamped;
+                            rail-y: 6px;
+                            thumb-y: 2px;
+                            thumb-width: 12px;
+                            thumb-height: 12px;
+                            thumb-travel-inset: 12px;
+                            node-height: 16px;
+                            hit-height: 20px;
+                            a11y-id: "send-" + send_index + "-gain-slider";
+                            a11y-label: @tr("发送 {} 增益", send_destination);
+                            a11y-min: root.send-gain-min-db;
+                            a11y-max: root.send-gain-max-db;
+                            a11y-step: 0.1;
+                            a11y-value: root.send-gain-labels[send_index];
+                            grabbed(f) => {
+                                root.send-gain-grab(root.send-edge-ids[send_index], f);
+                            }
+                            dragged(f) => {
+                                root.send-gain-drag(root.send-edge-ids[send_index], f);
+                            }
+                            released => {
+                                root.send-gain-release(root.send-edge-ids[send_index]);
+                            }
+                        }
+
+                        // ⭐ 删除这一条发送（任务单 `#160`）：携带**路由边身份**，⛔ 不是行下标。
+                        // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::DisconnectRouting`）。
+                        Rectangle {
+                            x: parent.width - 24px;
+                            y: 20px;
+                            width: 20px;
+                            height: 20px;
+                            background: Tokens.bg-void;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            accessible-role: button;
+                            accessible-id: "send-" + send_index + "-remove-button";
+                            accessible-label: @tr("删除发送 → {}", send_destination);
+                            accessible-action-default => {
+                                root.send-remove(root.send-edge-ids[send_index]);
+                            }
+
+                            UiText {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: "×";
+                                color: Tokens.ink-2;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.send-remove(root.send-edge-ids[send_index]);
+                                }
+                            }
+                        }
+                    }
+
+                    // ⭐ 新建发送：**一条**按钮 —— 目的地由宿主取身份序第一条 `AuxReturn` 轨，
+                    // 新边身份由宿主用 `EntityId::new()` 分配，⛔ 本文件不拼任何身份。
+                    // 没有 aux 轨时 `enabled: false` ＋ 下方逐字原因（⛔ 不静默）。
+                    Rectangle {
+                        x: Tokens.space-4;
+                        // ⭐ `#185`：有发送时 `82 + 40n`（`#159` 原式），空态再下移 22px。
+                        y: parent.send-create-y;
+                        width: 160px;
+                        height: 22px;
+                        background: root.send-create-available ? Tokens.gold-deep : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: root.send-create-available ? Tokens.gold : Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "send-create-button";
+                        accessible-label: @tr("新建发送");
+                        // `[UI-A11Y-003]` §7.3：无障碍动作与下面 `TouchArea.clicked` **逐字同一落点**。
+                        // 不可用时由 `TouchArea.enabled` 拦住指针；无障碍动作与点击落到**同一个**
+                        // `root.send-create()` —— 宿主对"没有 aux 轨"有自己的拒绝与逐字原因（⑤）。
+                        accessible-action-default => { root.send-create(); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("新建发送");
+                            color: root.send-create-available ? Tokens.bg-void : Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            enabled: root.send-create-available;
+                            clicked => {
+                                root.send-create();
+                            }
+                        }
+                    }
+
+                    // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。
+                    UiText {
+                        x: Tokens.space-4;
+                        // ⭐ `#185`：跟着按钮走 —— 有发送时仍是 `108 + 40n`（`#159` 原式），
+                        // 空态 `send-create-y = 104` ⇒ `130..144`，仍在 `height` 之内（⛔ 不被裁掉）。
+                        y: parent.send-create-y + 26px;
+                        width: parent.width - 16px;
+                        height: 14px;
+                        text: root.send-create-reason;
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                        visible: !root.send-create-available;
+                        accessible-role: text;
+                        accessible-id: "send-create-reason";
+                        accessible-label: root.send-create-reason;
+                    }
+                }
                 if root.device-names.length == 0 : Rectangle {
                     width: 340px;
                     // 一期质感: flat 分支保留旧值; physical 走 §10 壳面刷。

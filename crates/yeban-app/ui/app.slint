@@ -2577,6 +2577,18 @@ export component MainWindow inherits Window {
                 device-recognised: root.device-recognised;
                 device-curve-svgs: root.device-curve-svgs;
                 device-track-label: root.device-track-label;
+                // 发送与轨路由（T-FIX-2002020）：活机架读同一份投影；MainWindow 属性/回调本就存在。
+                send-edge-ids: root.send-edge-ids;
+                send-gain-dbs: root.send-gain-dbs;
+                send-gain-min-db: root.send-gain-min-db;
+                send-gain-max-db: root.send-gain-max-db;
+                send-create-available: root.send-create-available;
+                send-create-reason: root.send-create-reason;
+                routing-count-label: root.routing-count-label;
+                routing-create-available: root.routing-create-available;
+                routing-master-label: root.routing-master-label;
+                routing-delete-available: root.routing-delete-available;
+                routing-delete-reason: root.routing-delete-reason;
                 macro-count: root.macro-names.length;
                 macro-panel-open: root.macro-panel-open;
                 plugin-panel-open: root.plugin-panel-open;
@@ -2586,6 +2598,15 @@ export component MainWindow inherits Window {
 
                 device-bypass-toggle(id) => { root.device-bypass-toggle(id); }
                 device-remove(id) => { root.device-remove(id); }
+                send-gain-grab(edge-id, f) => { root.send-gain-grab(edge-id, f); }
+                send-gain-drag(edge-id, f) => { root.send-gain-drag(edge-id, f); }
+                send-gain-release(edge-id) => { root.send-gain-release(edge-id); }
+                send-create() => { root.send-create(); }
+                send-remove(edge-id) => { root.send-remove(edge-id); }
+                track-create-midi() => { root.track-create-midi(); }
+                track-create-audio() => { root.track-create-audio(); }
+                track-create-aux() => { root.track-create-aux(); }
+                track-delete() => { root.track-delete(); }
                 select-tab(t) => {
                     root.apply-dock-tab(t);
                 }
