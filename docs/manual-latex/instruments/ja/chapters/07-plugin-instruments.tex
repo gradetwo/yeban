@@ -1,0 +1,145 @@
+\chapter{プラグイン楽器}
+\label{chap:plugin-instruments}
+
+\classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》／『詩経』小雅・鶴鳴}{訳：他山の石も以て玉を攻（みが）くべし。注：サードパーティのプラグイン楽器は外部の音源を夜半に引き入れるが、まずはスキャン・ロード・オフライン書き出しの境界を正しく把握する必要がある。}
+
+プラグイン楽器はサードパーティの音源を Yeban（夜半）に取り込む仕組みである。ローカルの VST3 をスキャンし、インストゥルメントクラスを選択して現在の MIDI トラックにロードすると、プロジェクトに「外部楽器（ExternalInstrument）」デバイスが追加される。これは内蔵シンセサイザーや SFZ サンプラーとは同じ実装ではない。パラメータは Yeban のデバイスカード上には並ばず、リアルタイム再生でも実行されない。実際の発音はオフライン書き出しと全曲プレビューで行われる。本章はこの実際の経路に沿って解説し、「スキャンできる」ことを「リアルタイムで演奏できる」と誤記しない。
+
+\section{対応範囲}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.20\linewidth}p{0.25\linewidth}p{0.28\linewidth}@{}}
+\hline
+フォーマット & スキャン & ロード & 実行 \\
+\hline
+VST3 インストゥルメント & 対応 & 対応（\texttt{ExternalInstrument} として） & リアルタイムでは非実行；オフライン書き出し／全曲プレビューで先頭の1台を実行 \\
+VST3 エフェクト & 対応 & 対応（\texttt{ExternalEffect} として） & オフライン時：先頭の非バイパス・バインド済みエフェクトが優先（本章の範囲外） \\
+CLAP & 未提供 & 未提供 & ホスト文書には「VST3 先行、CLAP は後日」と記載；現時点で CLAP の入口はなし \\
+AU / Audio Unit & 未提供 & 未提供 & パネルには VST3 のみ表示 \\
+\hline
+\end{tabular}
+\caption{プラグインフォーマットと実行範囲}
+\label{tab:plugin-formats}
+\end{table}
+
+UI に表示されるのは VST3 のみである。スキャン、行ステータス、パス、対象トラック、ロードボタンはすべて「プラグイン & ARA」パネルにある。CLAP と AU は現在のパネルには存在しない。アーキテクチャ文書の CLAP ライセンス注記からフォーマット対応を推測してはならない。
+
+\section{入口とスキャン}
+
+入口は2つある。デバイスラックのローカル操作行にある「プラグイン」ボタンと、空のデバイスチェーンにある「+ プラグイン & ARA…」である。どちらも同じ「プラグイン & ARA」パネルを開く。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.30\linewidth}p{0.20\linewidth}p{0.24\linewidth}@{}}
+\hline
+コントロール & 役割 & 値 & 備考 \\
+\hline
+追加スキャンディレクトリ & デフォルト検索パスに追加 & 複数はセミコロン \texttt{;} で区切る & スキャンのみに影響；ロード時は別途パスゲートを通る \\
+スキャン & ローカル VST3 を読み取りクラスごとに1行表示 & — & 不良プラグインは赤い失敗行として残り、パネル全体は中断されない \\
+行 & 1クラスにつき1行 & クラス／\allowbreak ベンダー／\allowbreak 楽器またはエフェクト／\allowbreak ARA／\allowbreak 使用可能 & モジュールレベルの失敗ではクラス名が空になる \\
+現在のトラックにロード & 検証ロードを行いデバイス定義を書き込む & 「使用可能」行のみ選択可 & 失敗メッセージは結果行に表示；デフォルトへのフォールバックなし \\
+\hline
+\end{tabular}
+\caption{プラグインパネルのスキャンおよびロード用コントロール}
+\label{tab:plugin-panel-controls}
+\end{table}
+
+デフォルトの検索パスはプラットフォームごとに異なる。Linux は \texttt{\textasciitilde/.vst3} と \texttt{/usr/lib/vst3}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} と \texttt{/Library/Audio/Plug-Ins/VST3}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3} である。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリは黙ってスキップされる。
+
+注意：スキャン対象ディレクトリは自動的にロード許可ディレクトリになるわけではない。パスゲートが認識するルートは、環境変数 \texttt{YEBAN\_VST3\_PATHS} とプラットフォームのデフォルトルートを合わせた集合である。パネル内で入力した追加ディレクトリはスキャンにのみ参加し、そのルート集合には含まれない。追加ディレクトリで見つかったプラグインをロードするには、そのディレクトリを \texttt{YEBAN\_VST3\_PATHS} に追加してアプリケーションを再起動する必要がある。そうしないと「スキャンされたがロードが拒否される」ことになる。
+
+\section{ロード契約}
+
+ロードとは単に「ファイルパスをプロジェクトに書き込む」ことではなく、以下の3つのゲートを通過する。
+
+\begin{enumerate}
+  \item \textbf{形状（Shape）}：\texttt{.vst3} バンドルまたはプラットフォーム固有の動的ライブラリ拡張子のみを受け付ける。
+  \item \textbf{正規化（Canonicalization）}：パスが実在しなければならず、シンボリックリンクは正規化された形で検査され、ルート外への脱出は許されない。
+  \item \textbf{出自（Origin）}：正規化されたパスがプラグインルート（\texttt{YEBAN\_VST3\_PATHS}＋プラットフォームデフォルト）の配下に収まっていなければならない。
+\end{enumerate}
+
+これらを通過して初めて検証ロードが走る。ホストはモジュールを開き、指定クラス（クラス名未指定時は最初のインストゥルメントクラス）をアクティベートする。失敗した場合は元のエラーをそのまま返し、デフォルトのプラグインへフォールバックすることは決してない。成功すると、プロジェクトに \texttt{ExternalInstrument} デバイスが書き込まれる。
+
+- デバイス名 ＝ プラグインのインスタンス名；
+- \texttt{latency\_samples} ＝ プラグインが報告したレイテンシー（トラックの PDC に算入）；
+- \texttt{plugin} バインディング ＝ パス、クラス名、およびロード時に取得された状態スナップショット；
+- \texttt{params} は空 —— Yeban はプラグインパラメータを独自の DeviceParams にマッピングしない。
+
+状態スナップショットはロードした瞬間に取得され、プロセッサ状態とコントローラ blob がバインディングにエンコードされる。取得に失敗してもロード自体は失敗しないが、プロジェクトには空の状態が保存され、次回開いたときはプラグインのデフォルト状態に戻る。レンダリング時に破損した状態を復元しようとした場合は、黙ってデフォルトでレンダリングするのではなく、明示的にエラーで失敗する。
+
+\section{実行：リアルタイムでは鳴らず、書き出し時に鳴る}
+
+ここが本章で最も重要な境界である。\textbf{ロードは登録のみを行い、リアルタイム再生ではプラグインを実行しない。}リアルタイムエンジンにはロックフリーなプラグインインスタンスのライフサイクルがなく、トラック上の内蔵音源（ポリシンセ、ドラムマシン、または SFZ）を鳴らす。トラックに外部楽器だけがあり内蔵音源パラメータがない場合、リアルタイムモニターで鳴るのはデフォルトのポリシンセであり、プラグインの音ではない——ライブモニターの音でプラグインを判断してはならない。
+
+オフライン書き出しと全曲プレビューではプラグインが実行される。トラック上で最初の非バイパスかつバインド済みの外部楽器が、エンジン内蔵シンセやサンプラーバインディングに優先して採用される。2台目のバインド済みデバイスや未バインドのデバイスが黙って取って代わることはなく、レンダリングレシートに「2台目のバインド済みデバイス（先頭が優先）」または「未バインドのプラグイン」として記録される。バインド済みデバイスのロードに失敗した場合は、内蔵音源へフォールバックすることなくレンダリングが明示的に失敗する。
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {VST3 スキャン};
+  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {使用可能行\\楽器を選択};
+  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {パスゲート\\検証ロード};
+  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\バインド+遅延+状態};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {リアルタイム：非実行\\内蔵音源が発音};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {オフライン書き出し/全曲プレビュー\\先頭の1台が優先};
+  \draw[->] (scan) -- (row);
+  \draw[->] (row) -- (gate);
+  \draw[->] (gate) -- (dev);
+  \draw[->] (dev) -- (rt);
+  \draw[->] (dev) -- (off);
+\end{tikzpicture}
+\end{center}
+
+\section{パネルの使い方}
+
+\screenshot{plugin-panel-scan}{「プラグイン & ARA」パネルを開いた状態：左側の VST3 一覧にクラス、ベンダー、楽器／エフェクト、使用可能／失敗ステータス、およびパスが表示される。}
+
+\screenshot{plugin-panel-load}{パネルで使用可能な楽器行を選択した状態：下部に「対象トラック：<名前>」が表示され、「現在のトラックにロード」ボタンが有効になり、結果行に登録のみの旨が表示される。}
+
+\screenshot{device-rack-plugin-instrument}{デバイスラック内の現在トラックのデバイスカード：プラグイン楽器名とレイテンシー読取値が表示され、プラグインパラメータパネルは存在しない。}
+
+\section{ARA はプラグイン楽器ではない}
+
+パネルの右側は ARA セッション用である。プラグインのパスと wav をバインドし、セッションをクエリし、出力をレンダリングする。これはトラック内オーディオの解析／レンダリングを扱うものであり、「プラグインを楽器として MIDI トラックにマウントする」機能ではない。ARA セッションの上限は 64 件である。本章では ARA のバインドやレンダリング手順には立ち入らず、同じパネルを共有しているものの別の処理系統であることを示すにとどめる。
+
+\section{境界とリスク}
+
+\begin{itemize}
+  \item \textbf{リアルタイム実行はされない。} プラグインが動作するのはオフライン書き出し／全曲プレビュー時のみであり、リアルタイムモニターでは内蔵音源（場合によってはデフォルトのポリシンセ）が鳴る。
+  \item \textbf{常駐プラグインエディターはない。} パネルが行うのはスキャン、ロード、状態スナップショットのみである。プラグイン自身の GUI は表示されず、Yeban 側へのパラメータマッピングもないため、ロード後に「プラグイン画面を開いてツマミを回す」ことはできない。
+  \item \textbf{状態取得はロード時のみ。} ロード後にプラグイン内部の状態が変化しても自動では書き戻されない。再ロードするか、将来のエディター接続を待つ必要がある。
+  \item \textbf{プロセス間クラッシュ分離はない。} フェーズ1はインプロセス・ホストであり、アーキテクチャ上のプロセス分離／共有メモリ／ウォッチドッグはフェーズ2の計画である。スキャンやオフラインレンダリング中に不良プラグインがクラッシュするとアプリケーションプロセス自体に影響しうるため、サンドボックスと見なしてはならない。
+  \item \textbf{CLAP／AU は未提供。} 一覧に出るのは VST3 のみである。アーキテクチャのライセンス記述からフォーマット対応を推測しないこと。
+  \item \textbf{デバイスラックの「商用プラグインホスト [v2.0.0・未実装]」は旧プレースホルダーである。} これは将来のプロセス分離型商用ホストを指すものであり、現在の VST3 登録パネルのことではない。実際の入口は下部ドックの「プラグイン」ボタンまたは空チェーンの「+ プラグイン & ARA…」である。
+  \item \textbf{2台目の外部楽器は1台目を置き換えない。} 先頭の非バイパス・バインド済みデバイスが優先され、残りはレシートに記録される。暗黙の音源差し替えは行われない。
+  \item \textbf{追加スキャンディレクトリはロード許可ルートではない。} ロードするには、そのディレクトリが \texttt{YEBAN\_VST3\_PATHS} に含まれている必要がある。
+\end{itemize}
+
+\section{ヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプアンカー \\
+\hline
+対応範囲 & \texttt{plugin-formats} \\
+入口とスキャン & \texttt{plugin-scan} \\
+ロード契約 & \texttt{plugin-load-contract} \\
+実行：リアルタイムでは鳴らず、書き出し時に鳴る & \texttt{plugin-execution} \\
+パネルの使い方 & \texttt{plugin-workflow} \\
+ARA はプラグイン楽器ではない & \texttt{plugin-ara-boundary} \\
+境界とリスク & \texttt{plugin-limits} \\
+\hline
+\end{tabular}
+\caption{第7章のヘルプトピック対応表}
+\end{table}
+
+\section*{さらに学ぶために}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://github.com/gradetwo/yeban} — Yeban リポジトリ：README とソースコードから、プラグインのスキャン、ロード、オフラインレンダリングの実際の境界を確認する。
+\item \url{https://www.steinberg.net/cubase/} — Steinberg Cubase：VST3 ホストの視点から、プラグインフォーマット、スキャン、プロジェクト互換性を理解する。
+\end{itemize}
