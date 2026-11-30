@@ -1,0 +1,207 @@
+\chapter{Intervalle}
+
+\classquote{夫和实生物，同则不继。以他平他谓之和，故能丰长而物归之；若以同裨同，尽乃弃矣。\\
+Harmony brings things into being; sameness does not continue. To set one thing beside another and balance them is called harmony; thus things grow and come home. If one piles sameness on sameness, when it is exhausted, it is thrown away.}{Discourses of the States · Discourses of Zheng}{Zwei verschiedene Tonhöhen müssen sich gegenseitig ausgleichen, bevor „Harmonie“ entsteht; stapelt man denselben Ton auf sich selbst, ist er bald erschöpft. Ein Intervall ist genau dieser Abstand zwischen „anderem“, und verschiedene Abstände tragen unterschiedliche Spannung und Entspannung.}
+
+\label{sec:intervals}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Zu zwei Notennamen sagen, wie viele Halbtöne sie trennen und welches Intervall sie bilden (C4--E4 ist eine große Terz).
+  \item Die „Zahl“ eines Intervalls von seiner „Qualität“ trennen und aufhören, „eine Terz“ mit „drei Halbtönen“ zu verwechseln.
+  \item Häufige Intervalle als konsonant oder dissonant beurteilen und wissen, dass dasselbe Intervall mit dem harmonischen Kontext seine Funktion ändern kann.
+  \item Den Zeilenabstand zweier Noten im Klavierrolleneditor von Yeban messen und Transposition plus Wiedergabe für das Intervallhörtraining nutzen.
+\end{itemize}
+
+\section{Halbton: die Abstandseinheit der Intervalle}
+
+Ein Intervall ist der Tonhöhenabstand zwischen zwei Noten. Seine konkreteste Einheit ist der Halbton: Auf dem Klavier liegen benachbarte Tasten (auch die schwarzen) einen Halbton auseinander; im Klavierrolleneditor liegen benachbarte Zeilen einen Halbton auseinander. Ein Ganzton sind zwei Halbtöne.
+
+Die reine Halbtonzahl genügt nicht. C4--E4 sind vier Halbtöne, und C4--F\flatsym4 sind ebenfalls vier Halbtöne, doch das erste ist eine große Terz und das zweite eine verminderte Quarte; in gleichstufiger Stimmung klingen sie gleich, ihre Schreibweise und harmonische Bedeutung unterscheiden sich aber. Ein vollständiger Intervallname hat daher zwei Teile:
+
+\begin{itemize}
+  \item \textbf{Stufe}: von der ersten Note zur zweiten zählen, beide Enden eingeschlossen. C--D ist eine Sekunde, C--E eine Terz, C--G eine Quinte, C--C (eine Oktave höher) eine Oktave.
+  \item \textbf{Qualität}: groß, klein, rein, übermäßig oder vermindert; sie beschreibt den Halbtonunterschied innerhalb derselben Stufe.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1.02cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,0) -- (12,0);
+  \foreach \i in {0,...,12} {\draw (\i,-0.1) -- (\i,0.1);}
+  \foreach \i/\n in {0/C4,2/D4,4/E4,5/F4,7/G4,9/A4,11/B4,12/C5} {
+    \node[above=3pt] at (\i,0) {\n};
+  }
+  \foreach \i in {0,2,...,12} {\node[below=2pt,font=\tiny,text=black!55] at (\i,0) {\i};}
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-0.35) -- (4,-0.35)
+    node[midway,below=4pt] {große Terz: 4};
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-1.05) -- (7,-1.05)
+    node[midway,below=4pt] {reine Quinte: 7};
+\end{tikzpicture}
+
+\small Abbildung 3-1. Ein Halbtonlineal von C4 bis C5. Die Zahlen unter jedem zweiten Teilstrich sind Halbtonzahlen; die Stufe zählt beide Enden mit, die Qualität vergleicht Halbtöne innerhalb derselben Stufe.
+\end{center}
+
+\section{Die Stufe zählen und die Qualität festlegen}
+
+Beim Zählen der Stufe immer die Ausgangsnote mitzählen: C bis E ist C(1), D(2), E(3), also eine Terz. Zählt man nur die Noten „dazwischen“, kommt man um eins zu niedrig. Bei der Oktave ist es genauso: C4 bis C5 umfasst acht Notennamen einschließlich beider Enden, deshalb ist es eine Oktave und keine Septime.
+
+Die Qualität bezieht sich auf die natürliche Dur-Tonleiter als Referenz. In C-Dur:
+
+\begin{itemize}
+  \item C--D, C--E, C--A, C--B sind große Sekunde, große Terz, große Sexte, große Septime.
+  \item Senkt man ein großes Intervall um einen Halbton, wird es klein: C--E\flatsym{} ist eine kleine Terz, C--A\flatsym{} eine kleine Sexte.
+  \item Prime, Quarte, Quinte und Oktave verwenden „rein“: C--C ist eine reine Prime, C--F eine reine Quarte, C--G eine reine Quinte, C--C (Oktave) eine reine Oktave.
+  \item Erweitert man ein reines Intervall um einen Halbton, wird es übermäßig; verengt man es um einen Halbton, vermindert; dieselben Wörter gelten beim Erweitern bzw. Verengen großer und kleiner Intervalle.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{llcl}
+\toprule
+Intervall & Halbtöne & Beispiel von C4 & Qualität \\
+\midrule
+kleine Sekunde & 1 & C4--D\flatsym4 & klein \\
+große Sekunde & 2 & C4--D4 & groß \\
+kleine Terz & 3 & C4--E\flatsym4 & klein \\
+große Terz & 4 & C4--E4 & groß \\
+reine Quarte & 5 & C4--F4 & rein \\
+überm. Quarte / verm. Quinte & 6 & C4--F\sharpsym4 / C4--G\flatsym4 & überm. / verm. (Tritonus) \\
+reine Quinte & 7 & C4--G4 & rein \\
+kleine Sexte & 8 & C4--A\flatsym4 & klein \\
+große Sexte & 9 & C4--A4 & groß \\
+kleine Septime & 10 & C4--B\flatsym4 & klein \\
+große Septime & 11 & C4--B4 & groß \\
+reine Oktave & 12 & C4--C5 & rein \\
+\bottomrule
+\end{tabular}
+
+Tabelle 3-1. Die zwölf Grundintervalle innerhalb einer Oktave. Der Tritonus mit sechs Halbtönen hat zwei enharmonische Schreibweisen: übermäßige Quarte und verminderte Quinte.
+\end{center}
+
+Intervalle, die größer als eine Oktave sind, sind zusammengesetzt: Eine None ist eine Oktave plus eine Sekunde, eine Dezime eine Oktave plus eine Terz. Man kann „große None“ sagen oder „eine Oktave plus eine große Sekunde“; beide beschreiben dasselbe Tonhöhenverhältnis.
+
+\section{Konsonanz und Dissonanz}
+
+Konsonanz und Dissonanz sind Hörkategorien, keine moralischen Urteile. Eine übliche Konvention:
+
+\begin{itemize}
+  \item \textbf{Vollkommene Konsonanz}: reine Prime, Oktave, Quinte; die reine Quarte wird traditionell zur vollkommenen Konsonanz gezählt, im modernen Hören und in der Instrumentation wird sie je nach Kontext aber manchmal als „gespannte Quarte“ gehört.
+  \item \textbf{Unvollkommene Konsonanz}: große und kleine Terzen sowie Sexten. Sie tragen mehr Farbe als die vollkommenen Konsonanzen und verschmelzen dennoch leicht.
+  \item \textbf{Dissonanz}: Sekunden, Septimen und der Tritonus. Sie erzeugen Spannung, die meist nach Auflösung verlangt oder bewusst ausgehalten wird.
+\end{itemize}
+
+„Dissonant“ heißt nicht „schlecht“. Beckencrashs, verzerrte Gitarren und Tritoni im Filmmusikscore nutzen die Dissonanz als Farbe. Der Prüfstein ist, ob die Spannung später aufgelöst wird und ob sie der Stimmung des Abschnitts dient — nicht eine Nachschlagetabelle allein.
+
+\section{Umkehrung und enharmonische Schreibweise}
+
+Verschiebt man den unteren Ton eines Intervalls über den oberen (oder umgekehrt), entsteht eine Umkehrung. Die Stufe wird zu „9 minus ursprüngliche Stufe“, und die Qualität kippt meist:
+
+\begin{itemize}
+  \item große Sekunde $\leftrightarrow$ kleine Septime; kleine Terz $\leftrightarrow$ große Sexte; große Terz $\leftrightarrow$ kleine Sexte; große Septime $\leftrightarrow$ kleine Sekunde.
+  \item reine Quarte $\leftrightarrow$ reine Quinte; reine Oktave $\leftrightarrow$ reine Prime; übermäßige Quarte $\leftrightarrow$ verminderte Quinte.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,2.2) -- (0,1.0);
+  \draw[thick] (3,2.2) -- (3,1.0);
+  \node[above] at (0,2.2) {C4};
+  \node[above] at (3,2.2) {E4};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (0,1.0) -- (3,1.0)
+    node[midway,below=3pt] {große Terz (4 Halbtöne)};
+
+  \draw[->,thick] (3.6,1.6) -- (4.35,1.6);
+  \node[below=1pt,font=\tiny] at (3.98,1.45) {eine Oktave höher};
+  \draw[thick] (5,2.2) -- (5,1.0);
+  \draw[thick] (9,2.2) -- (9,1.0);
+  \node[above] at (5,2.2) {E4};
+  \node[above] at (9,2.2) {C5};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (5,1.0) -- (9,1.0)
+    node[midway,below=3pt] {kleine Sexte (8 Halbtöne)};
+\end{tikzpicture}
+
+\small Abbildung 3-2. C4--E4 (große Terz) kehrt sich zu E4--C5 (kleine Sexte) um; Stufen 3 + 6 = 9, Halbtöne 4 + 8 = 12.
+\end{figure}
+
+Die enharmonische Schreibweise ist etwas anderes: dieselbe Taste bzw. Tonhöhe mit anderen Notennamen geschrieben. C\sharpsym{} und D\flatsym{} sind enharmonisch; eine übermäßige Quarte C--F\sharpsym{} und eine verminderte Quinte C--G\flatsym{} sind enharmonische Intervalle. In gleichstufiger Stimmung stimmen ihre Frequenzen überein, in Notation, Akkordfunktion und Melodieführung sind sie aber nicht austauschbar: Ob man F\sharpsym{} oder G\flatsym{} schreibt, hängt von der Note ab, in die aufgelöst werden muss.
+
+\section{Intervalle hören und singen}
+
+Beginnen Sie das Intervallhörtraining nicht mit einer Tabelle zum Auswendiglernen; bauen Sie zuerst Referenzen auf:
+
+\begin{enumerate}
+  \item Mit einer vertrauten Oktave kalibrieren: C4 bis C5 sind zwölf Halbtöne, die doppelte Frequenz.
+  \item Dann eine reine Quinte (sieben Halbtöne) und eine reine Quarte (fünf) hören; das sind die beiden stabilsten Intervalle außerhalb der Oktave.
+  \item Eine große Terz (vier Halbtöne) und eine kleine Terz (drei) unterscheiden sich um einen Halbton, der Farbunterschied ist aber „hell“ gegen „weich“; C--E und C--E\flatsym{} vom selben Grundton spielen.
+  \item Zum Schluss Dissonanz üben: große Sekunde, kleine Septime, Tritonus. Nicht vorschnell „falsch“ nennen; zuerst hören, ob es nach Auflösung verlangt.
+\end{enumerate}
+
+Beim Singen von Intervallen geht man mit relativer oder absoluter Solmisation vom Grundton zum Zielton, aber immer vom selben Grundton aus; für absteigend umgekehrt. Melodische Intervalle (Töne nacheinander) sind leichter als harmonische (Töne gleichzeitig), also erst melodisch üben, dann harmonisch.
+
+\section{Wie es in Yeban geht}
+
+\begin{enumerate}
+  \item Den Klavierrolleneditor öffnen (\texttt{P}/\texttt{F7}) und eine Note auf der Zeile C4 schreiben, dann eine auf E4. Benachbarte Zeilen sind Halbtöne, der Zeilenabstand ist also die Halbtonzahl: C4 bis E4 sind vier Zeilen.
+  \item Für ein melodisches Intervall die beiden Noten zeitlich versetzen; für ein harmonisches Intervall auf denselben Schlag legen. \texttt{Space} drücken und zuerst „konsonant/dissonant“ beurteilen, dann den Zeilenabstand mit dem Intervallnamen abgleichen.
+  \item Die obere Note auswählen und mit \texttt{↓} oder \texttt{Shift+↓} transponieren. Jeder Halbton kann die Qualität von groß zu klein ändern oder von rein zu übermäßig/vermindert. Damit C4--E4 in C4--E\flatsym4 (kleine Terz) und C4--F4 (reine Quarte) verwandeln und hinhören.
+  \item Umkehren: das untere C4 auswählen und mit \texttt{Shift+↑} eine Oktave zum C5 anheben; aus C4--E4 wird E4--C5 (kleine Sexte), und der Zeilenabstand geht von 4 auf 8 — das bestätigt „Stufen ergeben zusammen 9“.
+  \item Für ein feineres Hörtraining A4 = 440 Hz als Referenz nehmen und den Zielton mit A4 vergleichen; nicht aus dem Gedächtnis urteilen, ohne Tempo und Monitoring zu kalibrieren.
+\end{enumerate}
+
+\screenshot{piano-roll-interval-two-notes}{Zwei Noten und ihr Intervallabstand im Klavierrolleneditor}{Zwei Noten und ihr Intervallabstand im Klavierrolleneditor}
+
+\textbf{Umfangshinweis:} Yeban bietet derzeit keine automatische Intervallererkennung und keine Bewertung des Hörtrainings. Das Hörtraining dieses Kapitels stützt sich auf das Ohr plus die Prüfung des Zeilenabstands, nicht auf einen Analyseknopf, den es nicht gibt. Wird später einer ergänzt, verweist dieser Abschnitt darauf.
+
+\section{Gefühlsintervalle in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Judy Garland, „Over the Rainbow“}: Beginnt mit einer aufsteigenden \textbf{reinen Oktave} auf „Some-where“ und öffnet sofort vertikalen Raum und Sehnsucht.
+  \item \textbf{John Williams, „Jaws“-Thema}: Wechselt eine einzelne \textbf{kleine Sekunde} (ein Halbton) in tiefer Lage und beschleunigt sie — der kleinste Abstand kann die schärfste Spannung aufbauen.
+  \item \textbf{John Williams, „Star Wars“-Hauptthema}: Startet mit einer aufsteigenden \textbf{reinen Quinte} (C$\rightarrow$G), die heldenhafte Klarheit in zwei Tönen entfaltet.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Welche Stufe und wie viele Halbtöne sind C4--G4? Welche Qualität?\\
+  \emph{Antwort:} Eine Quinte, sieben Halbtöne, reine Quinte.
+  \item Wie viele Halbtöne trennen C4--A4 und C4--A\flatsym4? Was sind sie?\\
+  \emph{Antwort:} Ein Halbton; C4--A4 ist eine große Sexte (9 Halbtöne), C4--A\flatsym4 eine kleine Sexte (8 Halbtöne).
+  \item Zu was kehrt sich eine große Terz um, und wie ändern sich die Halbtöne?\\
+  \emph{Antwort:} Zu einer kleinen Sexte; aus vier Halbtönen werden acht.
+  \item Warum klingen eine übermäßige Quarte und eine verminderte Quinte gleich, sind in der Notation aber nicht frei austauschbar?\\
+  \emph{Antwort:} In gleichstufiger Stimmung sind sie enharmonisch (beide sechs Halbtöne), ihre Notation, Funktion und Auflösungsrichtung unterscheiden sich jedoch; ein Tausch ändert die harmonische Bedeutung.
+  \item In Yeban C4--E4 schreiben und das harmonische Intervall hören; dann E4 zu E\flatsym4 senken und den Farbunterschied zwischen großer und kleiner Terz hören.\\
+  \emph{Hinweis:} An den Zeilen C4 und E4 ausrichten und einen Abstand von vier Zeilen bestätigen; nach dem Senken beträgt der Abstand drei.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfe-Themen}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der App & Hinweis \\
+\midrule
+\endhead
+Halbton und Intervallabstand & \texttt{music-theory-semitone-distance} & Abb. 3-1 \\
+Stufe und Qualität & \texttt{music-theory-interval-quantity-quality} & Tab. 3-1 \\
+Konsonanz und Dissonanz & \texttt{music-theory-consonance-dissonance} & Konzept \\
+Umkehrung und enharmonische Schreibweise & \texttt{music-theory-inversion-enharmonic} & Abb. 3-2 \\
+Intervalle hören und singen & \texttt{music-theory-interval-ear-training} & Übungsweg \\
+Wie es in Yeban geht & \texttt{music-theory-piano-roll-intervals} & Ablauf \\
+Übungen & \texttt{music-theory-ch3-practice} & Antworten oben \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Intervals.“} \url{https://openmusictheory.github.io/intervals.html} — behandelt Größe, Qualität, Umkehrung und Konsonanz, die Rechenregeln hinter diesem Kapitel.
+  \item \textbf{YouTube, „Listening to intervals.“} \url{https://www.youtube.com/watch?v=VHQO_E17Yhk} — trainiert das Ohr mit Melodieankern, damit Intervalle als hörbare Abstände erfahrbar werden.
+\end{itemize}
