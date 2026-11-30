@@ -26,6 +26,14 @@
 //!
 //! 真实快照载荷与"从最近快照恢复"是**未实现**能力（T-FIX-2003170 据实登记）。
 //!
+//! ## 历史上限（T-FIX-2002225）
+//!
+//! 图谱默认最多保留 [`DEFAULT_MAX_COMMITS`]（1024）个提交：每次写入超过上限时，
+//! 最老、且不被其它分支头钉住的提交被裁剪（见 [`CommitGraph::prune_to_limit`]）。
+//! 上限是**尽力目标**，不是硬不变式 —— 其它分支钉住大量旧历史时提交数可能仍高于上限，
+//! 但任一分支头永不悬空。`0` = 不设上限（旧行为）。
+//! 诊断读数见 [`CommitGraph::history_stats`]（提交数 / 分支数 / op 数 / 内存估计 / 已裁剪数）。
+//!
 //! ## 为什么提交身份由调用方提供
 //!
 //! 所有写入 API 都通过 [`CommitDraft`] 显式接收 `id`。这样图谱本身是**纯的**
@@ -34,7 +42,7 @@
 //! `CommitDraft` 同时把 8 个字段收成一个参数，避免超长参数列表
 //! （`clippy::too_many_arguments` 是 `clippy::all` 的一部分）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -54,6 +62,38 @@ thread_local! {
 ///
 /// 到达该间隔的提交只带一个 ops 摘要引用；没有快照载荷，也没有恢复快路径。
 pub const SNAPSHOT_INTERVAL: u64 = 256;
+
+/// 撤销历史的**默认上限** [ARCH-OPS-002]：图谱最多保留的提交数。
+///
+/// 1024 的取法：快照间隔是 256（[`SNAPSHOT_INTERVAL`]），1024 恰好保留 4 个快照点；
+/// 一次编辑提交 = 一步撤销，1024 步远超一轮连续编辑会回退的步数，
+/// 同时把单份图谱的提交集合封顶在千量级，长会话不再无界增长。
+/// `0` = 不设上限（见 [`CommitGraph::set_max_commits`]）。
+pub const DEFAULT_MAX_COMMITS: usize = 1024;
+
+/// `CommitGraph::max_commits` 的 serde 缺省值：旧的 `history.dag` 没有这个键时读作默认上限。
+const fn default_max_commits() -> usize {
+    DEFAULT_MAX_COMMITS
+}
+
+/// 撤销历史的规模读数（诊断用，见 [`CommitGraph::history_stats`]）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HistoryStats {
+    /// 提交总数。
+    pub commits: usize,
+    /// 分支总数（含匿名分支）。
+    pub branches: usize,
+    /// 全部提交携带的 op 总数。
+    pub ops: usize,
+    /// 图谱在内存里的**浅层估计字节数**：各集合与结构体的栈上尺寸，
+    /// 加 `String` / `Vec` 堆载荷的长度 —— 不含其余堆分配，
+    /// 用于看趋势，不作精确内存账本。
+    pub estimated_bytes: usize,
+    /// 当前上限（`0` = 不设上限）。
+    pub max_commits: usize,
+    /// 本图谱累计被裁剪的提交数。
+    pub pruned_total: usize,
+}
 
 /// 匿名分支名的前缀（`anon-<提交 ULID>`）。
 pub const ANONYMOUS_BRANCH_PREFIX: &str = "anon-";
@@ -369,7 +409,7 @@ pub enum CommitGraphError {
 /// 缺 `commits` / `branches` 会把"整条撤销历史"静默读成空图谱；缺 `depths`（深度缓存）
 /// 虽然可以重新推导，但缺键会让 [`CommitGraph::depth_of`] 退化成误导性的
 /// [`ModelError::CommitNotFound`] —— 要求显式写出才能得到**精确**的错误。
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CommitGraph {
     /// 提交集合，键为提交身份。
     pub commits: BTreeMap<EntityId, Commit>,
@@ -397,13 +437,35 @@ pub struct CommitGraph {
     ///
     /// **必需** [ADR-0001 D43]：本写入器总是写出它，缺键只意味着文件被截断。
     pub depths: BTreeMap<EntityId, u64>,
+    /// 撤销历史的上限：提交数超过它时，最老的提交在下一次写入时被裁剪
+    /// （见 [`CommitGraph::prune_to_limit`]）。`0` = 不设上限。
+    /// 旧的 `history.dag` 没有这个键时读作 [`DEFAULT_MAX_COMMITS`]。
+    #[serde(default = "default_max_commits")]
+    pub max_commits: usize,
+    /// 本图谱累计被裁剪的提交数（诊断用）。
+    #[serde(default)]
+    pub pruned_total: usize,
+}
+
+impl Default for CommitGraph {
+    /// 空图谱，带默认历史上限（与 [`CommitGraph::new`] 相同）。
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CommitGraph {
-    /// 空图谱。
+    /// 空图谱，带默认历史上限（[`DEFAULT_MAX_COMMITS`]）。
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            commits: BTreeMap::new(),
+            branches: BTreeMap::new(),
+            active_branch: None,
+            depths: BTreeMap::new(),
+            max_commits: DEFAULT_MAX_COMMITS,
+            pruned_total: 0,
+        }
     }
 
     /// 检查三个集合互相自洽（**不可信输入的边界**，见 [`CommitGraphError`]）
@@ -733,6 +795,7 @@ impl CommitGraph {
             },
         );
         self.depths.insert(id, depth);
+        self.prune_to_limit();
         id
     }
 
@@ -995,6 +1058,143 @@ impl CommitGraph {
     #[must_use]
     pub fn commit_count(&self) -> usize {
         self.commits.len()
+    }
+
+    /// 当前历史上限（`0` = 不设上限）。
+    #[must_use]
+    pub const fn max_commits(&self) -> usize {
+        self.max_commits
+    }
+
+    /// 本图谱累计被裁剪的提交数。
+    #[must_use]
+    pub const fn pruned_total(&self) -> usize {
+        self.pruned_total
+    }
+
+    /// 改上限并立即按新上限裁剪一次；返回本次裁剪的提交数。
+    ///
+    /// `0` = 不设上限（之后追加不再裁剪；已经裁剪的历史不恢复）。
+    pub fn set_max_commits(&mut self, max_commits: usize) -> usize {
+        self.max_commits = max_commits;
+        self.prune_to_limit()
+    }
+
+    /// 历史规模读数（诊断用）：提交数 / 分支数 / op 数 / 内存浅层估计 / 上限 / 已裁剪数。
+    #[must_use]
+    pub fn history_stats(&self) -> HistoryStats {
+        let mut estimated_bytes = std::mem::size_of_val(self);
+        let mut ops = 0_usize;
+        for (id, commit) in &self.commits {
+            estimated_bytes += std::mem::size_of_val(id);
+            estimated_bytes += std::mem::size_of_val(commit);
+            estimated_bytes += commit.branch_id.len();
+            estimated_bytes += commit.author.len();
+            estimated_bytes += commit.message.len();
+            estimated_bytes += commit.parents.len() * std::mem::size_of::<EntityId>();
+            estimated_bytes += commit.ops.iter().map(std::mem::size_of_val).sum::<usize>();
+            ops += commit.ops.len();
+        }
+        for (name, head) in &self.branches {
+            estimated_bytes += name.len() + std::mem::size_of_val(head);
+        }
+        estimated_bytes +=
+            self.depths.len() * (std::mem::size_of::<EntityId>() + std::mem::size_of::<u64>());
+        HistoryStats {
+            commits: self.commits.len(),
+            branches: self.branches.len(),
+            ops,
+            estimated_bytes,
+            max_commits: self.max_commits,
+            pruned_total: self.pruned_total,
+        }
+    }
+
+    /// 按当前上限裁剪最老提交；返回本次裁剪的提交数。
+    ///
+    /// 只裁**恰好被一个分支头钉住、且本身不是分支头**的提交：
+    /// 多个分支共享的祖先（派生点及其祖先）与每个分支的头提交都受保护，
+    /// 裁剪永不让任一分支头悬空、永不断开任一分支的祖先链。
+    /// 因此上限是**尽力目标**：其它分支钉住大量旧历史时，提交数可能仍高于上限；
+    /// 不被任何分支头钉住的孤岛提交同样可裁（写 API 不产生它，但不可信的
+    /// `history.dag` 可能带进来）。
+    ///
+    /// 裁剪后最老保留提交成为新根（父集合清空、深度重算为 1），其余保留提交的
+    /// 深度按旧深度排序单趟重算 —— 父提交的深度恒小于子提交，因此一趟足够，
+    /// [`CommitGraph::validate`] 的不变量全程成立。被裁提交的 op 随之消失：
+    /// 撤销深度缩到保留链的长度；游标（[`UndoCursor`]）若指向已裁提交会在
+    /// 下次使用时失效并回退到从头扫描，不会误撤。
+    ///
+    /// 快照点（深度 `1, 257, 513, …`）按**新深度**重新对齐：新根未必携带快照，
+    /// 但撤销只靠 op 逆操作回放，不依赖快照 —— 快照只影响"重建某提交的状态"，
+    /// 而被裁提交的状态本来就已不在历史里。
+    pub fn prune_to_limit(&mut self) -> usize {
+        let max = self.max_commits;
+        if max == 0 || self.commits.len() <= max {
+            return 0;
+        }
+        let excess = self.commits.len() - max;
+        // 每个提交被几个分支头"钉住"（完整父闭包计入合并边）。
+        let heads: Vec<EntityId> = self.branches.values().map(|branch| branch.head).collect();
+        let mut pinned_by: BTreeMap<EntityId, usize> = BTreeMap::new();
+        for head in &heads {
+            let mut stack = vec![*head];
+            let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+            while let Some(id) = stack.pop() {
+                if !seen.insert(id) {
+                    continue;
+                }
+                *pinned_by.entry(id).or_insert(0) += 1;
+                if let Some(commit) = self.commits.get(&id) {
+                    stack.extend(commit.parents.iter().copied());
+                }
+            }
+        }
+        let head_set: BTreeSet<EntityId> = heads.iter().copied().collect();
+        // 候选：至多被一个分支头钉住、且本身不是分支头的提交，按深度最老在前。
+        let mut candidates: Vec<(u64, EntityId)> = self
+            .commits
+            .keys()
+            .filter(|id| !head_set.contains(id) && pinned_by.get(id).copied().unwrap_or(0) <= 1)
+            .filter_map(|id| self.depths.get(id).map(|depth| (*depth, *id)))
+            .collect();
+        candidates.sort();
+        let to_prune: Vec<EntityId> = candidates
+            .into_iter()
+            .take(excess)
+            .map(|(_, id)| id)
+            .collect();
+        if to_prune.is_empty() {
+            return 0;
+        }
+        let pruned: BTreeSet<EntityId> = to_prune.iter().copied().collect();
+        for id in &to_prune {
+            self.commits.remove(id);
+            self.depths.remove(id);
+        }
+        // 保留提交去掉已裁的父边，再按旧深度升序单趟重算深度。
+        let mut order: Vec<(EntityId, u64)> = self
+            .depths
+            .iter()
+            .map(|(id, depth)| (*id, *depth))
+            .collect();
+        order.sort_by_key(|(_, depth)| *depth);
+        for (id, _) in order {
+            let Some(commit) = self.commits.get_mut(&id) else {
+                continue;
+            };
+            commit.parents.retain(|parent| !pruned.contains(parent));
+            let depth = commit
+                .parents
+                .iter()
+                .filter_map(|parent| self.depths.get(parent))
+                .max()
+                .map_or(1, |deepest| deepest + 1);
+            self.depths.insert(id, depth);
+        }
+        let removed = to_prune.len();
+        self.pruned_total += removed;
+        removed
     }
 }
 
@@ -2551,5 +2751,158 @@ mod tests {
             )
             .expect_err("已存在同名分支时不得覆盖");
         assert_eq!(err, ModelError::DuplicateEntityId { id: fork_id });
+    }
+
+    /// 在 `main` 上追加 `count` 次提交，每次带 1 条新增段落 op；返回分支头。
+    fn append_sections(graph: &mut CommitGraph, first: u128, count: usize) -> EntityId {
+        for index in 0..count {
+            let n = first + index as u128;
+            graph
+                .append(
+                    CommitDraft::new(fixture_id(100_000 + n), "main", "agent", "one op")
+                        .with_ops(vec![add_section_op(200_000 + n)]),
+                )
+                .expect("append");
+        }
+        graph.branch_head("main").expect("main").head
+    }
+
+    /// 默认上限 1024：超过上限的追加只保留最近的提交，最老提交被裁剪，图谱仍自洽。
+    #[test]
+    fn default_history_cap_prunes_oldest_commits() {
+        let mut graph = CommitGraph::new();
+        assert_eq!(graph.max_commits(), DEFAULT_MAX_COMMITS);
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        append_sections(&mut graph, 1, DEFAULT_MAX_COMMITS + 6);
+        assert_eq!(graph.commit_count(), DEFAULT_MAX_COMMITS);
+        assert_eq!(graph.pruned_total(), 7);
+        graph.validate().expect("裁剪后的图谱必须自洽");
+        let head = graph.branch_head("main").expect("main").head;
+        let chain = graph.ancestry(&head).expect("ancestry");
+        assert_eq!(chain.len(), DEFAULT_MAX_COMMITS);
+        // 最老保留提交成了新根：无父提交、深度 1。
+        let root = *chain.last().expect("root");
+        assert_eq!(
+            graph.commit(&root).expect("root").parents,
+            Vec::<EntityId>::new()
+        );
+        assert_eq!(graph.depth_of(&root).expect("depth"), 1);
+    }
+
+    /// `set_max_commits` 立即裁剪；0 = 不设上限。
+    #[test]
+    fn set_max_commits_prunes_immediately_and_zero_is_unbounded() {
+        let mut graph = CommitGraph::new();
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        append_sections(&mut graph, 1, 9);
+        assert_eq!(graph.commit_count(), 10);
+        assert_eq!(graph.set_max_commits(3), 7);
+        assert_eq!(graph.commit_count(), 3);
+        graph.validate().expect("裁剪后的图谱必须自洽");
+        assert_eq!(graph.set_max_commits(0), 0);
+        append_sections(&mut graph, 100, 5);
+        assert_eq!(graph.commit_count(), 8);
+    }
+
+    /// 裁剪绝不破坏其它分支的祖先链：被其它分支头钉住的提交受保护，上限只是尽力目标。
+    #[test]
+    fn pruning_never_breaks_other_branch_ancestry() {
+        let mut graph = CommitGraph::new();
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        let head10 = append_sections(&mut graph, 1, 10);
+        // 祖先链最新在前：第 3 次提交在下标 7。
+        let third = graph.ancestry(&head10).expect("ancestry")[7];
+        let (fork_name, _) = graph
+            .fork_anonymous(
+                &third,
+                CommitDraft::new(fixture_id(900_001), "ignored", "agent", "fork")
+                    .with_ops(vec![add_section_op(901_001)]),
+            )
+            .expect("fork");
+        // 12 提交、上限 4 ⇒ 超 8 条；但派生点及其祖先受保护、两分支头不受保护，
+        // 只能裁 #4..#9 共 6 条。
+        assert_eq!(graph.set_max_commits(4), 6);
+        assert_eq!(graph.commit_count(), 6);
+        graph.validate().expect("裁剪后的图谱必须自洽");
+        let fork_head = graph.branch_head(&fork_name).expect("fork branch").head;
+        let fork_chain = graph.ancestry(&fork_head).expect("fork ancestry");
+        assert!(fork_chain.contains(&third), "派生点必须保留");
+        assert_eq!(
+            graph.branch_head("main").expect("main").head,
+            head10,
+            "活跃分支头不得移动"
+        );
+    }
+
+    /// 诊断读数：节点数、分支数、op 数与内存估计。
+    #[test]
+    fn history_stats_reports_counts_and_estimate() {
+        let mut graph = CommitGraph::new();
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        append_sections(&mut graph, 1, 5);
+        let stats = graph.history_stats();
+        assert_eq!(stats.commits, 6);
+        assert_eq!(stats.branches, 1);
+        assert_eq!(stats.ops, 5);
+        assert!(stats.estimated_bytes > 0);
+        assert_eq!(stats.max_commits, DEFAULT_MAX_COMMITS);
+        assert_eq!(stats.pruned_total, 0);
+    }
+
+    /// 裁剪后撤销仍能回到保留根：对保留下来的 op 逐条逆操作，文档回到初始态。
+    #[test]
+    fn undo_reaches_retained_root_after_pruning() {
+        let mut graph = CommitGraph::new();
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        let head = append_sections(&mut graph, 1, 8);
+        assert_eq!(graph.set_max_commits(5), 4);
+        assert_eq!(
+            graph.branch_head("main").expect("main").head,
+            head,
+            "活跃分支头不得移动"
+        );
+        let mut doc = YebanProjectV1::default();
+        let initial = doc.clone();
+        forward(&mut doc, &graph, &head, 5);
+        assert_eq!(doc.sections.len(), 5);
+        let undone = graph.undo(&mut doc, &head, 5).expect("undo");
+        assert_eq!(undone, 5);
+        assert_eq!(doc, initial, "撤销保留的全部 op 必须回到初始文档");
+        assert_eq!(graph.ancestry(&head).expect("ancestry").len(), 5);
+    }
+
+    /// 上限与裁剪计数随 `history.dag` 往返；缺字段的旧文件读作默认上限。
+    #[test]
+    fn history_cap_survives_dag_round_trip_and_old_files_default() {
+        let mut graph = CommitGraph::new();
+        graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        append_sections(&mut graph, 1, 3);
+        graph.set_max_commits(2);
+        let bytes = encode_history_dag(&graph);
+        let decoded = decode_history_dag(&bytes).expect("decode").expect("some");
+        assert_eq!(decoded.max_commits(), 2);
+        assert_eq!(decoded.commit_count(), 2);
+        // 旧文件：删掉 `max_commits` / `pruned_total` 两个键，读作默认上限 1024 与 0。
+        let mut value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+        let obj = value.as_object_mut().expect("object");
+        obj.remove("max_commits");
+        obj.remove("pruned_total");
+        let legacy = decode_history_dag(&serde_json::to_vec(&value).expect("json"))
+            .expect("decode legacy")
+            .expect("some");
+        assert_eq!(legacy.max_commits(), DEFAULT_MAX_COMMITS);
+        assert_eq!(legacy.pruned_total(), 0);
     }
 }

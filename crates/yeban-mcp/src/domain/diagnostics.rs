@@ -110,6 +110,7 @@ pub fn apply(
                     pdc: domain.pdc_readings(),
                 },
                 domain.undo_state().undone(),
+                &domain.graph().history_stats(),
                 None,
                 engine_state::ReadingsCursor {
                     revision: domain.readings_revision(),

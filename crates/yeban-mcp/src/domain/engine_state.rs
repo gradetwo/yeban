@@ -10,6 +10,7 @@
 //! | `engine.sampleRate` | `project.audio_config.sample_rate`（[`YebanProjectV1::sample_rate`]） | 顶层刻意没有 `sample_rate` 冗余副本；设备层注释也点名"采样率唯一事实源是 `audio_config.sample_rate`" |
 //! | `session.playheadTicks` / `isPlaying` | [`yeban_model::SessionRuntimeState`]（第 2 层会话运行态，**不落盘**） | 走带位置进持久化文档就会让"同一工程 ⇒ 同一文档"失效 |
 //! | `session.undoCursor` | `crate::undo_session::UndoState::display` 的 `undoable`（= 从根算起**已应用**的 op 数；⭐ `#177` 与 `yeban_undo` 响应的 `before.undoable` **同一个**数） | 两个读数必须同源：`undone`（已撤销步数）曾是这里的旧口径，与 `undo` 响应差一个"还能撤几步" ⇒ 同一会话读出 `0` / `1` 两个数（坑⑪）。⚠ `SessionRuntimeState::undo_cursor`（模型层会话态的 `UndoCursor`）仍是"已撤销步数"，它**不是**本字段的来源 |
+//! | `session.historyOps` / `historyEstimatedBytes` / `historyMaxCommits` / `historyPrunedTotal` | `yeban_model::CommitGraph::history_stats`（T-FIX-2002225） | 与 `yeban_undo` 响应的同名四键**同一个**读数（都走 `UndoState::display` / `history_stats`）；`historyEstimatedBytes` 是浅层估计，只计图谱自身结构与字符串，不含引用到的实体数据 |
 //! | `track.devices[]` | `TrackV3::devices`（工程文档） | `DeviceDefinition::latency_samples` 是 PDC 的唯一来源（`ARCH-PDC-001`） |
 //! | `engine.bufferFrames` | 宿主**注入**的 [`EngineReadings`] 镜像 | 缓冲帧数住在 `yeban-engine` 的设备协商结果里；本 crate **不依赖** `yeban-engine`（零新增依赖），因此只能读宿主交进来的**只读快照** |
 //!
@@ -57,7 +58,7 @@
 use serde_json::{Map, Value};
 
 use yeban_model::{
-    DeviceKind, EntityId, RoutingKind, SessionRuntimeState, TrackV3, YebanProjectV1,
+    DeviceKind, EntityId, HistoryStats, RoutingKind, SessionRuntimeState, TrackV3, YebanProjectV1,
 };
 
 use super::error::Fault;
@@ -168,12 +169,16 @@ impl Default for EngineReadings {
 /// ⚠ 模型层 `SessionRuntimeState::undo_cursor` 仍是 `UndoCursor`（已撤销步数）——
 /// 本字段**不**从它读，两者语义不同（这是"改名不改口径"之外的诚实边界：
 /// 工具面的 `undoCursor` 回答"现在处在历史第几步"，模型字段回答"撤了几步"）。
+///
+/// `history` 是提交图谱的规模读数（T-FIX-2002225：`CommitGraph::history_stats`），
+/// 与 `yeban_undo` 响应的同名四键同一个来源。
 #[must_use]
 pub fn session_value(
     session: &SessionRuntimeState,
     undo_cursor: usize,
     numerator: u8,
     denominator: u8,
+    history: &HistoryStats,
 ) -> Value {
     let bar = session.playhead_bar_and_offset(numerator, denominator);
     serde_json::json!({
@@ -192,6 +197,11 @@ pub fn session_value(
         // `before.undoable` 逐值相同 —— 由 `Domain::plan_query_engine_state`
         // 用同一个 `undo_display().undoable` 传入。
         "undoCursor": undo_cursor,
+        // T-FIX-2002225：历史规模读数（与 `yeban_undo` 响应的同名四键同源）。
+        "historyOps": history.ops,
+        "historyEstimatedBytes": history.estimated_bytes,
+        "historyMaxCommits": history.max_commits,
+        "historyPrunedTotal": history.pruned_total,
     })
 }
 
@@ -505,6 +515,7 @@ pub fn snapshot(
     session: &SessionRuntimeState,
     host: HostReadings,
     undo_cursor: usize,
+    history: &HistoryStats,
     track_id: Option<EntityId>,
     readings: ReadingsCursor<'_>,
 ) -> Result<Value, Fault> {
@@ -523,6 +534,7 @@ pub fn snapshot(
             undo_cursor,
             project.time_signature.numerator,
             project.time_signature.denominator,
+            history,
         ),
     );
     let mut engine = engine_value(project, host.mirror, host.scene_launches_applied, host.pdc);
@@ -572,6 +584,10 @@ pub fn snapshot(
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
+            "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",
+            "historyEstimatedBytes": "yeban_model::CommitGraph::history_stats().estimated_bytes, shallow estimate (T-FIX-2002225)",
+            "historyMaxCommits": "yeban_model::CommitGraph::history_stats().max_commits, 0 = unbounded (T-FIX-2002225)",
+            "historyPrunedTotal": "yeban_model::CommitGraph::history_stats().pruned_total (T-FIX-2002225)",
             "readingsRevision": "host injected EngineReadings mirror (monotonic)",
             "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
         }),
@@ -672,13 +688,13 @@ mod tests {
     #[test]
     fn session_value_reports_transport_from_the_model_state() {
         let mut session = SessionRuntimeState::new();
-        let stopped = session_value(&session, 0, 4, 4);
+        let stopped = session_value(&session, 0, 4, 4, &HistoryStats::default());
         assert_eq!(stopped["isPlaying"], false);
         assert_eq!(stopped["transportState"], "stopped");
         assert_eq!(stopped["ticksPerBeat"], 960);
         session.seek_ticks(3840);
         session.play();
-        let playing = session_value(&session, 2, 4, 4);
+        let playing = session_value(&session, 2, 4, 4, &HistoryStats::default());
         assert_eq!(playing["playheadTicks"], 3840);
         assert_eq!(playing["transportState"], "playing");
         assert_eq!(playing["playheadBar"], 1);
@@ -699,6 +715,7 @@ mod tests {
                 pdc: None,
             },
             0,
+            &HistoryStats::default(),
             None,
             ReadingsCursor {
                 revision: 0,
@@ -723,6 +740,7 @@ mod tests {
                 pdc: None,
             },
             0,
+            &HistoryStats::default(),
             Some(ghost),
             ReadingsCursor {
                 revision: 0,

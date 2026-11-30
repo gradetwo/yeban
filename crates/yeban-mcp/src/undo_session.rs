@@ -328,6 +328,7 @@ impl UndoState {
     #[must_use]
     pub fn display(&self, graph: &CommitGraph) -> UndoDisplay {
         let head = self.head(graph).ok();
+        let stats = graph.history_stats();
         UndoDisplay {
             branch: self.branch.clone(),
             head,
@@ -337,6 +338,10 @@ impl UndoState {
             undoable: self.undoable(graph).unwrap_or(0),
             can_undo: self.can_undo(graph),
             can_redo: self.can_redo(),
+            history_ops: stats.ops,
+            history_estimated_bytes: stats.estimated_bytes,
+            history_max_commits: stats.max_commits,
+            history_pruned_total: stats.pruned_total,
         }
     }
 }
@@ -366,6 +371,15 @@ pub struct UndoDisplay {
     pub can_undo: bool,
     /// 现在按 `Cmd+Shift+Z` 是否有效。
     pub can_redo: bool,
+    /// 历史里全部提交的 op 总数（模型读数；诊断用）。
+    pub history_ops: usize,
+    /// 历史的内存浅层估计（字节；只计图谱自身结构与字符串，不含引用到的
+    /// 实体数据，诊断用 —— 见 [`yeban_model::HistoryStats`]）。
+    pub history_estimated_bytes: usize,
+    /// 历史上限（提交数；`0` = 不设上限；诊断用）。
+    pub history_max_commits: usize,
+    /// 本图谱累计被裁剪的提交数（诊断用）。
+    pub history_pruned_total: usize,
 }
 
 /// 一次撤销 / 重做的结果。

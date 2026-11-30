@@ -1028,11 +1028,15 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
         "cursorPersisted": false,
         "before": {
             "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
-            "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false
+            "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false,
+            "historyOps": 0, "historyEstimatedBytes": 0,
+            "historyMaxCommits": 1024, "historyPrunedTotal": 0
         },
         "after": {
             "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
-            "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false
+            "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false,
+            "historyOps": 1, "historyEstimatedBytes": 0,
+            "historyMaxCommits": 1024, "historyPrunedTotal": 0
         }
     });
     output_schema::validate_complete(&schema, &good).expect("合法响应必须通过");
@@ -1070,7 +1074,11 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
             "taskCount": 0,
             "pluginPids": [],
             "openWindowCount": 0,
-            "undoCursor": 0
+            "undoCursor": 0,
+            "historyOps": 0,
+            "historyEstimatedBytes": 0,
+            "historyMaxCommits": 1024,
+            "historyPrunedTotal": 0
         },
         "engine": {
             "sampleRate": 48_000,
@@ -1083,8 +1091,8 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
             "sceneLaunchesAppliedSource": "unavailable"
         },
         "track": null,
-        // ⭐ s35：`stateSources` 收成九键名册 ⇒ 这份夹具跟着写全
-        // （九个值逐字取自 `domain::engine_state::snapshot` 那段 `json!`）。
+        // ⭐ s35：`stateSources` 收成十三键名册 ⇒ 这份夹具跟着写全
+        // （十三个值逐字取自 `domain::engine_state::snapshot` 那段 `json!`）。
         "stateSources": {
             "playhead": "yeban_model::SessionRuntimeState",
             "sampleRate": "project.audio_config.sample_rate",
@@ -1094,7 +1102,11 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
             "sends": "project.routing_graph.edges where kind == SendToAux",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
             "readingsRevision": "host injected EngineReadings mirror (monotonic)",
-            "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)"
+            "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
+            "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",
+            "historyEstimatedBytes": "yeban_model::CommitGraph::history_stats().estimated_bytes, shallow estimate (T-FIX-2002225)",
+            "historyMaxCommits": "yeban_model::CommitGraph::history_stats().max_commits, 0 = unbounded (T-FIX-2002225)",
+            "historyPrunedTotal": "yeban_model::CommitGraph::history_stats().pruned_total (T-FIX-2002225)"
         }
     });
     output_schema::validate(&engine_schema, &without_sends).expect("sends 不是 required");

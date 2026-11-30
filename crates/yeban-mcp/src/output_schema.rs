@@ -432,6 +432,7 @@ fn proposal_detail_schema() -> Value {
 }
 
 /// 撤销 / 重做响应里的模型读数（[`crate::domain::undo_display_value`]）。
+/// `history*` 四键是可选附加读数（T-FIX-2002225）：旧消费者只读八个必填键，不受影响。
 fn undo_display_schema() -> Value {
     json!({
         "type": "object",
@@ -447,7 +448,11 @@ fn undo_display_schema() -> Value {
             "undone": {"type": "integer"},
             "undoable": {"type": "integer"},
             "canUndo": {"type": "boolean"},
-            "canRedo": {"type": "boolean"}
+            "canRedo": {"type": "boolean"},
+            "historyOps": {"type": "integer"},
+            "historyEstimatedBytes": {"type": "integer"},
+            "historyMaxCommits": {"type": "integer"},
+            "historyPrunedTotal": {"type": "integer"}
         }
     })
 }
@@ -790,8 +795,8 @@ fn query_track() -> Value {
     ])
 }
 
-/// s35：`data.stateSources` 九键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
-/// 拼装点唯一（`domain/engine_state.rs` 的 `snapshot` 里那份 `json!`）：九个值全是**字面字符串**
+/// s35：`data.stateSources` 十三键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
+/// 拼装点唯一（`domain/engine_state.rs` 的 `snapshot` 里那份 `json!`）：十三个值全是**字面字符串**
 /// （没有 `Option`、没有数字），逐条写明该读数从哪儿取。
 #[must_use]
 fn state_sources() -> Value {
@@ -806,6 +811,11 @@ fn state_sources() -> Value {
         ("undoCursor", source()),
         ("readingsRevision", source()),
         ("sceneLaunchesApplied", source()),
+        // T-FIX-2002225：历史规模读数的来源（与 `session.history*` 同源）。
+        ("historyOps", source()),
+        ("historyEstimatedBytes", source()),
+        ("historyMaxCommits", source()),
+        ("historyPrunedTotal", source()),
     ])
 }
 
@@ -2024,7 +2034,13 @@ fn query_engine_state() -> Value {
                     "undoCursor": {
                         "type": "integer",
                         "description": "撤销游标位置 = 从根算起**已应用**的 op 数 = 现在还能撤销的步数（与 `yeban_undo` 的 `before.undoable` 同一个数；`#177` 之前是'已撤销步数'，两个读数会差一个数）"
-                    }
+                    },
+                    // T-FIX-2002225：历史规模读数（与 `yeban_undo` 响应的同名四键同源；
+                    // `historyEstimatedBytes` 是浅层估计，见 `HistoryStats`）。
+                    "historyOps": {"type": "integer"},
+                    "historyEstimatedBytes": {"type": "integer"},
+                    "historyMaxCommits": {"type": "integer"},
+                    "historyPrunedTotal": {"type": "integer"}
                 }
             },
             "engine": {
@@ -2773,11 +2789,15 @@ mod tests {
             "cursorPersisted": false,
             "before": {
                 "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
-                "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false
+                "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false,
+                "historyOps": 0, "historyEstimatedBytes": 0,
+                "historyMaxCommits": 1024, "historyPrunedTotal": 0
             },
             "after": {
                 "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
-                "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false
+                "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false,
+                "historyOps": 1, "historyEstimatedBytes": 0,
+                "historyMaxCommits": 1024, "historyPrunedTotal": 0
             }
         });
         validate_complete(&schema, &good).expect("合法响应必须通过");
@@ -2819,7 +2839,11 @@ mod tests {
                 "taskCount": 0,
                 "pluginPids": [],
                 "openWindowCount": 0,
-                "undoCursor": 0
+                "undoCursor": 0,
+                "historyOps": 0,
+                "historyEstimatedBytes": 0,
+                "historyMaxCommits": 1024,
+                "historyPrunedTotal": 0
             },
             "engine": {
                 "sampleRate": 48_000,
@@ -2832,8 +2856,8 @@ mod tests {
                 "sceneLaunchesAppliedSource": "unavailable"
             },
             "track": null,
-            // s35：`stateSources` 从裸 `{"type":"object"}` 收成九键名册 ⇒ 这份夹具必须写全
-            // （九个值逐字取自 `domain::engine_state::snapshot` 里那段 `json!`）。
+            // s35：`stateSources` 从裸 `{"type":"object"}` 收成十三键名册 ⇒ 这份夹具必须写全
+            // （十三个值逐字取自 `domain::engine_state::snapshot` 里那段 `json!`）。
             "stateSources": {
                 "playhead": "yeban_model::SessionRuntimeState",
                 "sampleRate": "project.audio_config.sample_rate",
@@ -2843,7 +2867,11 @@ mod tests {
                 "sends": "project.routing_graph.edges where kind == SendToAux",
                 "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
                 "readingsRevision": "host injected EngineReadings mirror (monotonic)",
-                "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)"
+                "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
+                "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",
+                "historyEstimatedBytes": "yeban_model::CommitGraph::history_stats().estimated_bytes, shallow estimate (T-FIX-2002225)",
+                "historyMaxCommits": "yeban_model::CommitGraph::history_stats().max_commits, 0 = unbounded (T-FIX-2002225)",
+                "historyPrunedTotal": "yeban_model::CommitGraph::history_stats().pruned_total (T-FIX-2002225)"
             }
         });
         assert!(
@@ -4867,6 +4895,7 @@ mod tests {
                 pdc: None,
             },
             0,
+            &yeban_model::HistoryStats::default(),
             Some(track_id),
             ReadingsCursor {
                 revision: 0,
@@ -4972,9 +5001,9 @@ mod tests {
         }
     }
 
-    /// s35 判据五：`stateSources` 的九键**实测**等于生产者那段 `json!` 的键集，且九个值全为字符串。
+    /// s35 判据五：`stateSources` 的十三键**实测**等于生产者那段 `json!` 的键集，且十三个值全为字符串。
     #[test]
-    fn the_state_sources_roster_is_the_producers_nine_string_keys() {
+    fn the_state_sources_roster_is_the_producers_thirteen_string_keys() {
         use crate::domain::engine_state::{HostReadings, ReadingsCursor, snapshot};
         let project = yeban_model::samples::filled_project();
         let session = yeban_model::SessionRuntimeState::new();
@@ -4987,6 +5016,7 @@ mod tests {
                 pdc: None,
             },
             0,
+            &yeban_model::HistoryStats::default(),
             None,
             ReadingsCursor {
                 revision: 0,
@@ -4998,12 +5028,12 @@ mod tests {
         let schema = state_sources();
         assert_eq!(
             assert_same_key_set(&data["stateSources"], "stateSources", &schema),
-            9,
-            "生产者发九个来源键（`playhead` … `sceneLaunchesApplied`）"
+            13,
+            "生产者发十三个来源键（`playhead` … `historyPrunedTotal`）"
         );
         validate(&schema, &data["stateSources"])
             .unwrap_or_else(|violation| panic!("真实 `stateSources` 必须通过: {violation}"));
-        // 九个值全是字符串（没有一个数字/对象/可空）—— 这条决定了名册里⛔ 不出现 `null`。
+        // 十三个值全是字符串（没有一个数字/对象/可空）—— 这条决定了名册里⛔ 不出现 `null`。
         for (key, value) in data["stateSources"].as_object().expect("对象") {
             assert!(
                 value.is_string(),

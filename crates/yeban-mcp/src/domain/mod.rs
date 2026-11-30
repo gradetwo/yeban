@@ -6624,6 +6624,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             pdc: domain.pdc_readings(),
         },
         domain.undo_display().undoable,
+        &domain.graph().history_stats(),
         track_id,
         engine_state::ReadingsCursor {
             revision: domain.readings_revision(),
@@ -8914,6 +8915,10 @@ fn undo_display_value(display: &undo_session::UndoDisplay) -> Value {
         "undoable": display.undoable,
         "canUndo": display.can_undo,
         "canRedo": display.can_redo,
+        "historyOps": display.history_ops,
+        "historyEstimatedBytes": display.history_estimated_bytes,
+        "historyMaxCommits": display.history_max_commits,
+        "historyPrunedTotal": display.history_pruned_total,
     })
 }
 
