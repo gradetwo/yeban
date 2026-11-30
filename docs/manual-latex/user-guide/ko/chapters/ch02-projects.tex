@@ -1,0 +1,187 @@
+% Yeban User Guide — Chapter 2: Projects (Korean)
+% T-DOC-001 chapter-by-chapter delivery. Same structure as the Chinese chapter.
+% Sources: app.slint menus, host.rs project/template/chooser wiring,
+% startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.
+
+\chapter{프로젝트}
+\label{ch:projects}
+
+\classquote{九层之台，起于累土。}{Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)}{번역: “아홉 층 누대도 한 삼태기 흙에서 시작된다.” 프로젝트도 빈 컨테이너와 첫 트랙에서 시작됩니다. 먼저 틀을 세우고, 그다음 내용을 채우십시오.}
+
+
+
+
+
+이 장은 프로젝트의 생애 전체를 다룹니다. 프로젝트를 만들고, 열고, 저장하고,
+재사용하는 방법과 Yeban 특유의 “실행 취소가 곧 버전 관리” 모델을 설명합니다. 이 장을
+마치면 작업을 자신 있게 저장하고, 다시 찾고, 과거의 어떤 상태로도 돌아갈 수 있게
+됩니다.
+
+\section{만들기, 열기, 저장하기}
+
+\subsection{File 메뉴의 다섯 항목}
+
+File 메뉴에는 프로젝트와 관련된 항목이 다섯 개 있습니다:
+
+\begin{itemize}
+  \item \textbf{New Empty Project}: 마스터 버스만 있는 프로젝트.
+  \item \textbf{New from Template...}: 템플릿 선택기를 열어 공장 또는 사용자 템플릿에서 시작합니다.
+  \item \textbf{Open / Restore Project...}: 파일 대화 상자에서 \texttt{.yeban} 파일을 고릅니다.
+  \item \textbf{Save Project (Cmd/Ctrl+S)}: 현재 프로젝트를 파일에 다시 씁니다.
+  \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: 다른 이름이나 위치로 저장합니다.
+\end{itemize}
+
+명령줄에서 바로 열 수도 있습니다: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{File 메뉴를 펼친 모습. New Empty Project, New from Template, Open/Restore, Save, Save As를 표시}
+
+\subsection{시작 프로젝트 선택기}
+
+프로젝트를 지정하지 않고 실행하면 시작 프로젝트 선택기가 나타납니다. 이 선택기는
+진입점을 \textbf{Recent Projects}, \textbf{Demo Projects}, \textbf{Factory
+Templates}, \textbf{User Templates}로 묶고, ``New Project'' 탭에 빈 프로젝트
+항목을 둡니다. 데모는 작업물을 건드리지 않고 둘러볼 수 있게 하고, 최근 프로젝트는
+떠난 자리로 데려다줍니다.
+
+\screenshot{ch02-startup-chooser}{네 개 범주 탭과 ``New Project'' 탭이 있는 시작 프로젝트 선택기}
+
+\subsection{저장은 원자적입니다}
+
+저장은 원자적입니다. 내용을 먼저 임시 위치에 쓰고, 완전히 끝난 뒤에만 대상을
+교체합니다. 쓰는 도중 전원이 끊겨도 반쯤 쓰인 프로젝트가 남지 않습니다. 새 버전을
+얻거나 이전 버전을 얻을 뿐입니다.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.6cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {새로 만들기 / 템플릿};
+  \node[box, right=of a] (b) {프로젝트 편집};
+  \node[box, right=of b] (c) {저장(원자적)};
+  \node[box, below=of c] (d) {최근 / 다시 열기};
+  \node[box, below=of b] (e) {Time Machine으로 복귀};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (b) -- (e); \draw[->] (e) -- (b);
+\end{tikzpicture}
+\caption{프로젝트 생애: 새로 만들기/템플릿 $\to$ 편집 $\to$ 저장 $\to$ 다시 열기. 언제든 이전 버전으로 돌아갈 수 있습니다}
+\label{fig:ch02-lifecycle}
+\end{figure}
+
+\section{프로젝트 파일과 자산 풀}
+
+프로젝트는 \texttt{.yeban} 확장자를 쓰며 유일한 프로젝트 형식입니다. 하나의
+컨테이너가 트랙, 클립, 노트, 장치 체인과 프로젝트가 쓰는 재료(자산 풀에 내용
+해시로 주소를 붙여 보관)를 담습니다.
+
+자산 풀은 “프로젝트가 자기 재료를 들고 다닌다”는 뜻입니다. 프로젝트를 다른
+머신으로 복사해도 사용하는 오디오와 SFZ 샘플이 컨테이너와 함께 이동합니다. 스템
+내보내기와 Save As Template은 같은 출처에서 풀을 가져오며, CLI와 MCP 동작과
+일치합니다(8장 참고).
+
+\begin{table}[htbp]
+\centering
+\caption{프로젝트 안에서 각 요소가 사는 곳}
+\label{tab:ch02-container}
+\begin{tabular}{ll}
+\hline
+Content & Location in the project \\
+\hline
+트랙 / 클립 / 노트 & 편곡 데이터 \\
+장치 체인 & 각 트랙의 장치 순서 \\
+기록 DAG & 실행 취소 체인, 프로젝트와 함께 저장 \\
+사용한 재료 & 자산 풀, 내용 해시로 주소 지정 \\
+프로젝트 설정 & 템포 / 조 / 박자 / 샘플 레이트 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{템플릿: New from Template, Save As, 공장 디렉터리}
+
+\subsection{템플릿에서 새로 만들기}
+
+File $\to$ New from Template...는 템플릿 선택기를 엽니다. 두 종류를 나열합니다:
+\textbf{공장 템플릿}(앱과 함께 제공)과 \textbf{사용자 템플릿}(직접 저장한 것).
+하나를 고르면 그 골격으로 새 프로젝트가 만들어집니다. 목록이 길면 선택기는 항목을
+조용히 버리지 않고 숨겨진 행 수를 알려 줍니다.
+
+\subsection{템플릿으로 저장}
+
+File $\to$ Save As Template...는 대화 상자를 엽니다. 이름을 입력하고 확인하면
+사용자 템플릿 디렉터리에 씁니다. 같은 이름의 템플릿이 이미 있으면 앱은 그것을 곧바로
+덮어쓰지 않고 멈춰 확인을 요청합니다. 취소하면 아무것도 쓰지 않습니다. 사용자
+템플릿 디렉터리는 처음 쓸 때 만들어지며, 쓸 수 없으면 대화 상자가 조용히 실패하지
+않고 오류를 보여 줍니다.
+
+\screenshot{ch02-template-dialog}{Save As Template 대화 상자. 이름 입력란, 힌트 줄, 같은 이름 확인 상태를 표시}
+
+\section{최근 프로젝트와 복구}
+
+성공적으로 열 때마다 경로가 Recent Projects에 기록됩니다. 시작 선택기의 ``Recent
+Projects'' 탭에서 찾아 한 번의 클릭으로 열며, 목록에는 더 이상 필요 없는 기록을
+지우는 항목도 있습니다. 최근 프로젝트, 언어, 레이아웃은 하나의 로컬 설정 저장소를
+공유하므로 언어나 레이아웃을 바꿔도 최근 프로젝트가 밀려나지 않습니다.
+
+Open / Restore Project...는 복구에도 쓰입니다. 컨테이너 파일을 고르면 앱이 그 안에
+기록된 기록 DAG와 자산 풀에서 장면을 복원합니다.
+
+\section{프로젝트 설정: 샘플 레이트, 템포, 박자}
+
+시작 선택기의 ``New Project'' 탭에서 빈 프로젝트의 몇 가지 기본값을 정할 수 있고,
+이 값들은 새 프로젝트에 기록됩니다:
+
+\begin{itemize}
+  \item \textbf{템포(BPM)}: 허용 범위 20--999. 범위를 벗어나거나 잘못된 입력은 합법 영역으로 되돌립니다.
+  \item \textbf{조표}: 설정하지 않거나(정규 빈 프로젝트의 공장 상태), $-7$에서 $+7$까지의 올림/내림표를 쓸 수 있습니다.
+  \item \textbf{박자}: 분자 1--32, 분모는 1, 2, 4, 8, 16, 32만 가능합니다.
+  \item \textbf{샘플 레이트}: 프로젝트의 오디오 샘플 레이트(Hz).
+\end{itemize}
+
+이 값들은 이후 변환을 이끕니다. 마디 길이는 박자에서 나오고, 타임코드 격자는
+프로젝트 박자에서 나옵니다. 박자가 잘못되면 앱은 기본값을 조용히 대입하지 않고
+이유를 그대로 알립니다(예: ``invalid time signature, cannot compute clip length'').
+
+\screenshot{ch02-new-project-details}{New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시}
+
+\section{실행 취소가 곧 버전 관리: Time Machine}
+
+Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집이 커밋이고, 실행 취소/다시
+실행은 그 커밋 체인을 따라 이동할 뿐입니다.
+
+\begin{itemize}
+  \item \textbf{실행 취소}: Cmd/Ctrl+Z, \textbf{다시 실행}: Cmd/Ctrl+Shift+Z.
+  \item \textbf{Time Machine(Undo Tree)}: Edit $\to$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H로도 열립니다.
+\end{itemize}
+
+Time Machine은 전체 커밋 체인을 그래프로 그립니다. 아무 버전 노드나 클릭하면
+프로젝트가 그 상태로 돌아갑니다. 오래된 버전이 너무 많아 다 그릴 수 없으면 패널은
+모두 보인 척하지 않고 그리지 못한 개수를 알려 줍니다. 기록 DAG는 프로젝트와 함께
+저장되므로 다음에 열어도 그대로 있습니다.
+
+\screenshot{ch02-undo-tree}{과거 노드를 선택해 강조한 Undo Tree 그래프}
+
+\section{도움말 항목 매핑}
+
+\begin{table}[htbp]
+\centering
+\caption{이 장의 절 $\to$ 앱 내 도움말 앵커}
+\label{tab:ch02-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+File 메뉴의 다섯 항목 & \texttt{project-file-menu} \\
+시작 프로젝트 선택기 & \texttt{project-startup-chooser} \\
+저장은 원자적입니다 & \texttt{project-atomic-save} \\
+프로젝트 파일과 자산 풀 & \texttt{project-container-assets} \\
+템플릿에서 새로 만들기 & \texttt{project-template-new} \\
+템플릿으로 저장 & \texttt{project-template-save} \\
+최근 프로젝트와 복구 & \texttt{project-recent-recovery} \\
+프로젝트 설정 & \texttt{project-settings} \\
+실행 취소가 곧 버전 관리: Time Machine & \texttt{project-undo-tree} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{할 수 있게 되는 것} 프로젝트를 만들고, 열고, 저장하고, 재사용하며, Time Machine으로 어떤 과거 버전으로도 돌아가고, \texttt{.yeban} 컨테이너가 무엇을 담는지 설명할 수 있습니다.
+
+\paragraph{직접 해 보는 연습} 템플릿에서 프로젝트를 만들고 템포를 96 BPM, 박자를 3/4로 설정합니다. 저장한 뒤 템플릿으로도 저장합니다. 여러 번 편집하고 Cmd/Ctrl+Z로 실행 취소하며 Time Machine으로 가장 이른 버전까지 돌아갑니다. 마지막으로 종료한 뒤 시작 선택기의 Recent Projects에서 다시 열어 설정이 살아 있는지 확인합니다.
