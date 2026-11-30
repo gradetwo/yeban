@@ -764,7 +764,10 @@ pub fn usage_text() -> String {
                              (Apple 演示工程有版权); **只在** `--features {logic_import_feature}`
                              的构建里存在 —— 默认构建给这个开关 = 用法错误 (退出码 {usage})
   --print-shortcuts        打印快捷键策略表在本版本的判定结果 [UI-A11Y-001/002]
-  --debug                  调试输出 (T-FIX-70): 多打印一批 [debug] 诊断行
+  --debug                  调试输出 (T-FIX-70): 多打印一批 [debug] 诊断行; T-FIX-1882 起
+                           完整内部 `automation-engine:` 行也只在这一档（或 --log-file /
+                           调试汇点）出现；默认成功路径不给它，unapplied>0 时只给一句
+                           `automation:` 用户提示
                            (全部输出/输入设备枚举 / 设备协商每一步与最终结果 /
                            宿主打开结果 / 装载逐项明细 / 导出回执明细);
                            与主菜单「设置 → 调试输出」的已存开关、--log-file
@@ -6708,8 +6711,9 @@ fn apply_track_samplers(
 /// 3. `--dump-elements` 的元素行（先于握手行 —— 沿用旧行为）；
 /// 4. `--print-shortcuts` 的策略表 / `--print-theme` 的主题行；
 /// 5. 握手行 [`HEADLESS_HANDSHAKE`]（无窗口路径**一定**打印它）；
-/// 6. 来源行 / `project:` / `project-counts:` / **`automation-engine:`**
-///    （`#259`：实时引擎不执行的自动化泳道；需要投影时再加 `view-counts:`）；
+/// 6. 来源行 / `project:` / `project-counts:`；`automation-engine:` 只在
+///    `--debug` / `--log-file` / 调试汇点开启时出现（T-FIX-1882），默认档若有
+///    `unapplied>0` 只给一句 `automation:` 用户提示；需要投影时再加 `view-counts:`；
 /// 7. 边界声明行（`headless:` 开头，说清这一版无头**没有**验证什么）；
 /// 8. `--record-wav` 的 `recorded:`（`--track-sampler` 同给时在**副本**上先应用一次，
 ///    只喂给录音 —— 真身仍在第 11 步落点）；
@@ -6739,6 +6743,17 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
     if options.version {
         return Ok(vec![version_text()]);
+    }
+    // T-FIX-1882：`--midi-in` 的**真实根因**优先于任何参数组合校验。
+    // 默认档没有编 `midi-input`；用户把 `--record-seconds`/`--midi-in-*` 调对也仍然
+    // 跑不起来。若让后面的 `--record-seconds` 配对检查先报用法错，用户会先改
+    // 错方向。这里在进入所有组合守卫之前直接给结构化 `FeatureDisabled`，特性编进来
+    // 时这条 `cfg` 不存在，原参数校验顺序与文案完全不变。
+    #[cfg(not(feature = "midi-input"))]
+    if options.midi_in.is_some() {
+        return Err(CliError::MidiIn {
+            source: crate::midi_in::MidiInError::FeatureDisabled,
+        });
     }
     // ⭐ 任务单 `#287`：`--sampler-track` 的第二道守卫（`parse()` 已拒；这里兜住
     // 直接构造的 [`Options`] —— 字段是公开的，判据可以绕过解析器）。
@@ -6817,7 +6832,8 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     // 调试明细（T-FIX-70）：设备枚举 + 装载逐项明细，只在调试开启时进
     // 报告 —— 开关定案与 GUI 路径同源（`--debug` / `--log-file` / 汇点
     // 已由 `main` 按已存菜单开关初始化）。关闭时报告逐字不变。
-    if options.debug || options.log_file.is_some() || crate::debug_out::enabled() {
+    let debug_detail = options.debug || options.log_file.is_some() || crate::debug_out::enabled();
+    if debug_detail {
         let mut debug_lines = crate::debug_out::device_enumeration_lines();
         debug_lines.extend(project_debug_report(&loaded));
         // 本段随报告经 `cli::emit` 打到控制台；`--log-file` 的文件副本
@@ -6830,11 +6846,19 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     // 槽位 ⇒ 用户会以为它生效。数出来的口径与 `EngineHost::publish_automation` **同一条**
     // 函数（`unapplied_automation_lanes`），⛔ 不另数一份。
     //
-    // 位置：紧跟 `project-counts:` —— 它读的就是这一份工程；放在 `view-counts:` 之前，
-    // 因为 `--save-as` 这类不投影的命令也要看到它。
-    lines.push(crate::engine_host::automation_unapplied_line(
-        crate::engine_host::unapplied_automation_lanes(&loaded.archive.project),
-    ));
+    // T-FIX-1882：`automation-engine:` 是**内部诊断**（200+ 字术语），默认正常路径
+    // 不再刷屏；只有 `--debug` / `--log-file` / 汇点开启时才输出原行，字段口径不变。
+    // 默认档若有缺口，只给一句用户能读的提示（不含 key=value 明细）；缺口为 0 时
+    // 这一行完全消失，`--save-as` 的成功输出回到简洁形态。
+    let unapplied = crate::engine_host::unapplied_automation_lanes(&loaded.archive.project);
+    if debug_detail {
+        lines.push(crate::engine_host::automation_unapplied_line(unapplied));
+    } else if unapplied.total() > 0 {
+        lines.push(format!(
+            "automation: {} 条自动化泳道在当前监听中不生效；加 --debug 查看明细",
+            unapplied.total(),
+        ));
+    }
     if let Some(view) = view.as_ref() {
         lines.extend(view_report(view));
     }
@@ -10890,6 +10914,45 @@ mod tests {
             run_batch(&parse(&["--record-seconds".to_owned(), "3".to_owned()]).expect("解析"))
                 .expect_err("单独给 --record-seconds 必须报用法错误");
         assert_eq!(error.exit_code(), EXIT_USAGE);
+    }
+
+    /// T-FIX-1882：默认档未编 `midi-input` ⇒ 含 `--midi-in` 的调用**先报特性根因**，
+    /// 不能被 `--record-seconds` 单独给的配对错误遮蔽；错误文案必须说清怎么开。
+    #[cfg(not(feature = "midi-input"))]
+    #[test]
+    fn midi_feature_root_wins_over_record_seconds_pairing() {
+        let options =
+            parse(&argv(&["--midi-in", "0", "--record-seconds", "1"])).expect("参数语法本身成立");
+        let error = run_batch(&options).expect_err("默认档 --midi-in 必须失败");
+        assert!(
+            matches!(
+                error,
+                CliError::MidiIn {
+                    source: crate::midi_in::MidiInError::FeatureDisabled
+                }
+            ),
+            "首报必须是 FeatureDisabled，实际: {error}"
+        );
+        let text = error.to_string();
+        assert!(text.contains("本构建未启用"), "{text}");
+        assert!(text.contains("midi-input"), "{text}");
+        assert!(text.contains("--features midi-input"), "{text}");
+        assert!(
+            !text.contains("--record-seconds"),
+            "真实根因不得被参数配对错误遮蔽: {text}"
+        );
+        assert_eq!(error.exit_code(), EXIT_OPEN);
+    }
+
+    /// T-FIX-1882：特性编进来时，原有 `--record-seconds` 配对校验顺序/文案不变。
+    #[cfg(feature = "midi-input")]
+    #[test]
+    fn record_seconds_pairing_still_checked_when_midi_feature_is_compiled() {
+        let options =
+            parse(&argv(&["--midi-in", "0", "--record-seconds", "1"])).expect("参数语法本身成立");
+        let error = run_batch(&options).expect_err("缺 --record-wav 必须报用法错误");
+        assert_eq!(error.exit_code(), EXIT_USAGE);
+        assert!(error.to_string().contains("--record-wav"), "{error}");
     }
 
     /// `--record-wav` 的**拒绝不留半成品**：目标是目录 ⇒ 失败且不新增文件。

@@ -381,6 +381,8 @@ fn headless_cli_names_the_unapplied_send_gain_lane() {
         "--open".to_owned(),
         path.display().to_string(),
         "--headless".to_owned(),
+        // T-FIX-1882: 完整内部行只在调试层出现；默认档另有短提示。
+        "--debug".to_owned(),
     ])
     .expect("解析");
     let lines = cli::run_batch(&options).expect("无头批处理必须成功");
@@ -409,7 +411,78 @@ fn headless_cli_names_the_unapplied_send_gain_lane() {
     );
 }
 
-/// 诊断行的**形状**单独钉住：没有泳道时也照样打印（0 是读数，不是"没这一行"）。
+/// T-FIX-1882：默认路径（无 `--debug`）**不**输出 200+ 字内部行；缺口 >0 时只给
+/// 一句用户可读的短提示，且明确指向 `--debug` 取明细。
+#[test]
+fn headless_default_path_uses_a_plain_hint_without_the_internal_line() {
+    let scratch = Scratch::new("cli-default");
+    let mut project = demo_project();
+    let track = first_track(&project);
+    make_sidechain(&mut project, demo_id("R1"));
+    insert_send_lane(&mut project, track, demo_id("R1"), true);
+    project.validate().expect("夹具工程必须合法");
+
+    let assets: BTreeMap<_, _> = yeban_model::samples::demo_project_assets()
+        .into_iter()
+        .collect();
+    let archive = write_project_container(&project, b"", &assets).expect("写出容器");
+    let path = scratch.dir.join("send-gain-default.yeban");
+    std::fs::write(&path, &archive).expect("写容器文件");
+
+    let options = cli::parse(&[
+        "--open".to_owned(),
+        path.display().to_string(),
+        "--headless".to_owned(),
+    ])
+    .expect("解析");
+    let lines = cli::run_batch(&options).expect("无头批处理必须成功");
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("automation-engine:")),
+        "默认路径不得输出内部 automation-engine: 行:\n{}",
+        lines.join("\n")
+    );
+    let hint = lines
+        .iter()
+        .find(|line| line.starts_with("automation:"))
+        .unwrap_or_else(|| panic!("缺口 >0 时应给一句短提示:\n{}", lines.join("\n")));
+    assert!(hint.contains("1 条自动化泳道"), "{hint}");
+    assert!(hint.contains("加 --debug 查看明细"), "{hint}");
+    assert!(
+        !hint.contains("unapplied-lanes="),
+        "短提示不得夹带内部 key=value: {hint}"
+    );
+}
+
+/// T-FIX-1882 的原始场景：`--save-as` 成功时不再刷 `automation-engine:` 长行。
+#[test]
+fn save_as_normal_path_has_no_automation_diagnostics() {
+    let scratch = Scratch::new("save-no-noise");
+    let target = scratch.dir.join("demo.yeban");
+    let options =
+        cli::parse(&["--save-as".to_owned(), target.display().to_string()]).expect("解析");
+    let lines = cli::run_batch(&options).expect("保存演示工程必须成功");
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("automation-engine:")),
+        "正常成功路径不得出现内部行:\n{}",
+        lines.join("\n")
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("automation:")),
+        "演示工程没有缺口，连短提示也不该出现:\n{}",
+        lines.join("\n")
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with("saved:")),
+        "缺少 saved: 行"
+    );
+}
+
+/// 诊断行的**形状**单独钉住：0 也是读数，不是"没这一行"（函数本身始终返回；
+/// CLI 默认档是否打印它由 T-FIX-1882 的层级判据决定）。
 #[test]
 fn the_diagnostic_line_is_present_even_when_nothing_is_unapplied() {
     let line = automation_unapplied_line(Default::default());
