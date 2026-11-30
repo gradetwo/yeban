@@ -591,6 +591,14 @@ pub fn default_out_dir() -> PathBuf {
         || manifest_dir.join("..").join("..").join("target"),
         PathBuf::from,
     );
+    samples_dir_under(&target)
+}
+
+/// 把样本目录挂到给定的 Cargo target 目录下。
+///
+/// 单独抽出来是为了让判据能直接构造“自定义 `CARGO_TARGET_DIR` 名称”的路径，
+/// 而不必在测试进程里改写环境变量（并发测试下那样做既危险又不可靠）。
+fn samples_dir_under(target: &Path) -> PathBuf {
     target.join(SAMPLES_DIR_NAME)
 }
 
@@ -1022,11 +1030,22 @@ mod tests {
     fn the_sample_directory_name_is_the_cross_language_literal() {
         assert_eq!(SAMPLES_DIR_NAME, "schema-samples");
         let dir = default_out_dir();
-        assert!(
-            dir.ends_with("schema-samples"),
-            "缺省输出目录必须以字面值结尾: {}",
+        assert_eq!(
+            dir.file_name().and_then(|name| name.to_str()),
+            Some("schema-samples"),
+            "缺省输出目录的最后一级必须是跨语言字面值: {}",
             dir.display()
         );
-        assert!(dir.ends_with("target/schema-samples") || dir.ends_with("target\\schema-samples"));
+        assert!(dir.is_absolute());
+        // 自定义 `CARGO_TARGET_DIR` 的目录名不叫 `target` 时，最后一级仍是
+        // `schema-samples`；父目录名不参与判定（⛔ 不再假设 `<x>/target/schema-samples`）。
+        let custom = samples_dir_under(Path::new("/tmp/custom-build-dir"));
+        assert_eq!(
+            custom.file_name().and_then(|name| name.to_str()),
+            Some("schema-samples"),
+            "自定义 target 目录下的最后一级也必须是字面值: {}",
+            custom.display()
+        );
+        assert_eq!(custom.parent(), Some(Path::new("/tmp/custom-build-dir")));
     }
 }
