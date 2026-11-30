@@ -31,11 +31,11 @@
 | [app-i18n-notes.md](./app-i18n-notes.md) | 九语 i18n 的设计与实施记录：语言清单、单一词表按中文原文精确匹配、运行时切换与持久化优先级、顶栏开关 |
 | [SFZ_SAMPLE_ACQUISITION.md](./SFZ_SAMPLE_ACQUISITION.md) | SFZ 采样**外取**一步到位：登记式素材清单（`repo` + `pin` / `archive.url` + `sha256`）怎么拉、怎么校验、门禁怎么判 |
 | [skeuo-bitwig-palette-20261117.md](./skeuo-bitwig-palette-20261117.md) | 拟物主题对 Bitwig 色板的采样、映射、对比度复核与透叠清点记录（`line/ui-skeuo-palette`） |
-| [../skills/yeban-dev-workflow/SKILL.md](./skills/yeban-dev-workflow/SKILL.md) | 十条用血换来的规则（测量优先、判据必须先能变红、绝不管道化门禁……） |
-| [../skills/song-arrangement/SKILL.md](./skills/song-arrangement/SKILL.md) | 编曲方法论：先定角色、再定音区、最后写音符；改风格走参考学习法，写完用数据验收 |
-| [../skills/instrumentation-craft/SKILL.md](./skills/instrumentation-craft/SKILL.md) | 配器与音源选型方法论：选库先审计、SFZ 入库先清洗、接引擎先小样验证 |
-| [../skills/mix-mastering/SKILL.md](./skills/mix-mastering/SKILL.md) | 混音与母带方法论：增益结构、EQ 让位、效果器用法，导出后量化验收与故障排查 |
-| [../skills/sound-design/SKILL.md](./skills/sound-design/SKILL.md) | 声音设计与音色塑造方法论：漂移与拍频、自发重复、参数耦合、分层解剖、可复现随机、空间与宽度、噪声用法，听感验收 |
+| [./skills/yeban-dev-workflow/SKILL.md](./skills/yeban-dev-workflow/SKILL.md) | 十条用血换来的规则（测量优先、判据必须先能变红、绝不管道化门禁……） |
+| [./skills/song-arrangement/SKILL.md](./skills/song-arrangement/SKILL.md) | 编曲方法论：先定角色、再定音区、最后写音符；改风格走参考学习法，写完用数据验收 |
+| [./skills/instrumentation-craft/SKILL.md](./skills/instrumentation-craft/SKILL.md) | 配器与音源选型方法论：选库先审计、SFZ 入库先清洗、接引擎先小样验证 |
+| [./skills/mix-mastering/SKILL.md](./skills/mix-mastering/SKILL.md) | 混音与母带方法论：增益结构、EQ 让位、效果器用法，导出后量化验收与故障排查 |
+| [./skills/sound-design/SKILL.md](./skills/sound-design/SKILL.md) | 声音设计与音色塑造方法论：漂移与拍频、自发重复、参数耦合、分层解剖、可复现随机、空间与宽度、噪声用法，听感验收 |
 
 ## 4. 判例与账本 —— 规范有缺口或冲突时我们怎么裁的
 
