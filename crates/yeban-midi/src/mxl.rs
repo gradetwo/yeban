@@ -110,7 +110,9 @@
 //! 判据 `mxl_container_fuzz_never_panics` 对本目录的 **5** 个 `.mxl` 夹具与 1 个判据自造的容器
 //! 做**截断 / 翻转 / 插入**（三种变形都做；跑的次数由那条判据自己数出来并打印）。
 
-use crate::musicxml::{MusicXmlError, MusicXmlScore, parse_musicxml};
+use crate::musicxml::{
+    MusicXmlError, MusicXmlImportReport, MusicXmlScore, parse_musicxml_with_report,
+};
 
 mod inflate;
 
@@ -318,12 +320,35 @@ pub fn parse_mxl(bytes: &[u8]) -> Result<MusicXmlScore, MxlError> {
     parse_mxl_with_limits(bytes, &MxlLimits::default())
 }
 
+/// 解析 `.mxl` 字节，并一并返回 MusicXML **导入回执**（跳过元素 + 影响小节）。
+///
+/// # Errors
+///
+/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
+pub fn parse_mxl_with_report(
+    bytes: &[u8],
+) -> Result<(MusicXmlScore, MusicXmlImportReport), MxlError> {
+    parse_mxl_with_limits_and_report(bytes, &MxlLimits::default())
+}
+
 /// 与 [`parse_mxl`] 相同，但由调用方给定上界（判据用它证明上界真的会开火）。
 ///
 /// # Errors
 ///
 /// 见 [`MxlError`]。任意字节输入都**不**会 panic。
 pub fn parse_mxl_with_limits(bytes: &[u8], limits: &MxlLimits) -> Result<MusicXmlScore, MxlError> {
+    parse_mxl_with_limits_and_report(bytes, limits).map(|(score, _report)| score)
+}
+
+/// 与 [`parse_mxl_with_limits`] 相同，但保留导入回执。
+///
+/// # Errors
+///
+/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
+pub fn parse_mxl_with_limits_and_report(
+    bytes: &[u8],
+    limits: &MxlLimits,
+) -> Result<(MusicXmlScore, MusicXmlImportReport), MxlError> {
     let entries = central_directory(bytes, limits)?;
     let container = find_entry(&entries, CONTAINER_NAME).ok_or(MxlError::NoContainer)?;
     let container_xml = read_entry(bytes, &container, limits)?;
@@ -331,7 +356,7 @@ pub fn parse_mxl_with_limits(bytes: &[u8], limits: &MxlLimits) -> Result<MusicXm
     let root = find_entry(&entries, path.as_bytes())
         .ok_or_else(|| MxlError::MissingRootFile { path: path.clone() })?;
     let payload = read_entry(bytes, &root, limits)?;
-    Ok(parse_musicxml(&payload)?)
+    Ok(parse_musicxml_with_report(&payload)?)
 }
 
 /// 中央目录里的全部条目，按它们在目录里的顺序。

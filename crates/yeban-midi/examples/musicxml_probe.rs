@@ -22,15 +22,19 @@
 //! - `ticks`：全部音符的最小起始 tick 与最大结束 tick（单位：**tick**，960 PPQ）；
 //! - `digest`：FNV-1a 64 位摘要，输入是**按输出顺序**的 `(key, start_tick, duration_ticks)`
 //!   —— 用来和另一份独立实现（本票的 Python 参考模型）对比；
-//! - `ignored` / `unsupported`：登记的**元素名条目数**。
+//! - `ignored` / `unsupported`：登记的**元素名条目数**；
+//! - `skipped`：导入回执的短句（元素名 × 次数 + 影响小节），见
+//!   `parse_musicxml_with_report` / `parse_mxl_with_report`。
 //!
 //! 另外对每个文件的字节做**截断 / 翻转 / 插入**探针，最后一行报告
 //! `fuzz runs=<n> panics=0`。⚠️ 这是探针，不是穷尽证明：它只说明"这些变形没 panic"。
 
 use std::path::{Path, PathBuf};
 
-use yeban_midi::musicxml::{MusicXmlScore, parse_musicxml};
-use yeban_midi::mxl::parse_mxl;
+use yeban_midi::musicxml::{
+    MusicXmlImportReport, MusicXmlScore, parse_musicxml, parse_musicxml_with_report,
+};
+use yeban_midi::mxl::{parse_mxl, parse_mxl_with_report};
 
 /// FNV-1a 64：与 Python 参考模型用**同一常数**，便于逐文件对账。
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -81,13 +85,13 @@ fn main() {
         // `.mxl` 是 ZIP 容器（`PK\x03\x04`）⇒ 走容器层；其余按纯文本走文本层。
         // 两条路都只读，且都不 panic（见各自的模块文档）。
         let is_zip = bytes.starts_with(b"PK\x03\x04");
-        let parsed = if is_zip {
-            parse_mxl(&bytes).map_err(|error| error.to_string())
+        let parsed: Result<(MusicXmlScore, MusicXmlImportReport), String> = if is_zip {
+            parse_mxl_with_report(&bytes).map_err(|error| error.to_string())
         } else {
-            parse_musicxml(&bytes).map_err(|error| error.to_string())
+            parse_musicxml_with_report(&bytes).map_err(|error| error.to_string())
         };
         match parsed {
-            Ok(score) => {
+            Ok((score, report)) => {
                 let parts: Vec<String> = score
                     .parts
                     .iter()
@@ -99,7 +103,7 @@ fn main() {
                 };
                 println!(
                     "{}: OK container={} bytes={} divisions={} notes={} ticks={}..{} digest={:016x} \
-                     ignored_names={} unsupported={:?} parts=[{}]",
+                     ignored_names={} unsupported={:?} skipped=[{}] parts=[{}]",
                     label(path),
                     if is_zip { "mxl" } else { "text" },
                     bytes.len(),
@@ -110,6 +114,7 @@ fn main() {
                     digest(&score),
                     score.ignored_elements.len(),
                     score.unsupported_elements,
+                    report.summary(),
                     parts.join(", ")
                 );
             }

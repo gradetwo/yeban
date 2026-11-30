@@ -113,7 +113,7 @@
 //! 本模块**不**生成 `EntityId`（`EntityId::new()` 是 ULID = 时间 + 随机 ⇒ 不可确定），
 //! 也**不**构造 `yeban_model::MidiNote`；落到 `MidiExport` 需要的身份由集成者分配。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::midi::{DEFAULT_PPQ, MidiTempo};
 
@@ -224,6 +224,169 @@ impl MusicXmlScore {
             });
         }
         range
+    }
+}
+
+/// 一条“被跳过元素”影响到的具体小节。
+///
+/// `part_id` / `part_name` 来自 `<part id="…">` 与 `part-list/score-part/part-name`；
+/// `number` 优先取 `<measure number="…">` 的属性，缺省时用该 part 内的 1 起序号。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MusicXmlMeasureRef {
+    /// `<part>` 的 `id` 属性（缺失 ⇒ 空字符串）。
+    pub part_id: String,
+    /// `part-list` 登记的名称（未登记 ⇒ 空字符串）。
+    pub part_name: String,
+    /// 小节号（`<measure number="…">`，缺省为 part 内序号）。
+    pub number: String,
+}
+
+/// 一个被跳过的元素名、出现次数与影响小节。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MusicXmlSkippedElement {
+    /// 元素名（不含命名空间前缀）。
+    pub name: String,
+    /// 出现次数（与 [`MusicXmlScore::ignored_elements`] /
+    /// [`MusicXmlScore::unsupported_elements`] 的计数一致）。
+    pub count: u64,
+    /// 影响小节；空表 = 该元素出现在任何 `<measure>` 之外（全局/谱头）。
+    pub measures: Vec<MusicXmlMeasureRef>,
+}
+
+/// 一次只读导入的**可展示回执**：这份谱跳过了什么、分别影响哪些小节。
+///
+/// 由 [`parse_musicxml_with_report`] 返回；[`parse_musicxml`] 保持原签名不变。
+/// `ignored` 对应白名单之外的元素，`unsupported` 对应已知但本 MVP 未实现的元素
+/// （`forward` / `grace` / `unpitched` / `transpose`）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MusicXmlImportReport {
+    /// 白名单之外、被容错跳过的元素。
+    pub ignored: Vec<MusicXmlSkippedElement>,
+    /// 已知但本 MVP 未实现的元素。
+    pub unsupported: Vec<MusicXmlSkippedElement>,
+}
+
+impl MusicXmlImportReport {
+    /// 是否没有任何跳过项。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.ignored.is_empty() && self.unsupported.is_empty()
+    }
+
+    /// 被跳过的**元素名类数**（`ignored` + `unsupported`）。
+    #[must_use]
+    pub fn skipped_element_count(&self) -> usize {
+        self.ignored.len() + self.unsupported.len()
+    }
+
+    /// 被跳过的**出现次数**总和。
+    #[must_use]
+    pub fn skipped_occurrences(&self) -> u64 {
+        self.ignored
+            .iter()
+            .chain(self.unsupported.iter())
+            .map(|element| element.count)
+            .sum()
+    }
+
+    /// 面向用户的短句（GUI/CLI 回执用）：`跳过 2 类/3 次：print×1（P1 第2小节）；…`。
+    ///
+    /// 每个元素最多列 4 个影响位置，其余以 `等 N 处` 收尾；完整清单见 [`Self::detail`]。
+    #[must_use]
+    pub fn summary(&self) -> String {
+        if self.is_empty() {
+            return "未跳过任何元素".to_owned();
+        }
+        let mut parts = Vec::new();
+        for element in self.ignored.iter() {
+            parts.push(format_skipped(element, "忽略"));
+        }
+        for element in self.unsupported.iter() {
+            parts.push(format_skipped(element, "未支持"));
+        }
+        format!(
+            "跳过 {} 类/{} 次：{}",
+            self.skipped_element_count(),
+            self.skipped_occurrences(),
+            parts.join("；")
+        )
+    }
+
+    /// 完整明细（CLI 日志/回执字段用），不截断影响位置。
+    #[must_use]
+    pub fn detail(&self) -> String {
+        let mut parts = Vec::new();
+        for element in self.ignored.iter() {
+            parts.push(format_skipped_full(element, "ignored"));
+        }
+        for element in self.unsupported.iter() {
+            parts.push(format_skipped_full(element, "unsupported"));
+        }
+        if parts.is_empty() {
+            "skipped=none".to_owned()
+        } else {
+            parts.join("; ")
+        }
+    }
+}
+
+/// 把“元素名 ⇒ 次数”和“元素名 ⇒ 影响小节”合成按名字排序的回执条目。
+fn collect_skipped(
+    counts: &BTreeMap<String, u64>,
+    sites: &BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
+) -> Vec<MusicXmlSkippedElement> {
+    counts
+        .iter()
+        .map(|(name, count)| MusicXmlSkippedElement {
+            name: name.clone(),
+            count: *count,
+            measures: sites
+                .get(name)
+                .map(|set| set.iter().cloned().collect())
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// 一条跳过元素的短格式（最多 4 个位置）。
+fn format_skipped(element: &MusicXmlSkippedElement, kind: &str) -> String {
+    let mut places: Vec<String> = element.measures.iter().map(format_measure).collect();
+    places.dedup();
+    let total = places.len();
+    let scope = if total == 0 {
+        "全局".to_owned()
+    } else if total > 4 {
+        format!("{} 等 {total} 处", places[..4].join("、"))
+    } else {
+        places.join("、")
+    };
+    format!("{kind} {}×{}（{scope}）", element.name, element.count)
+}
+
+/// 一条跳过元素的完整格式。
+fn format_skipped_full(element: &MusicXmlSkippedElement, kind: &str) -> String {
+    let places = if element.measures.is_empty() {
+        "全局".to_owned()
+    } else {
+        element
+            .measures
+            .iter()
+            .map(format_measure)
+            .collect::<Vec<_>>()
+            .join("、")
+    };
+    format!("{kind} {}×{}（{places}）", element.name, element.count)
+}
+
+/// `P1/Piano 第2小节`；名称缺失时只写 id。
+fn format_measure(measure: &MusicXmlMeasureRef) -> String {
+    if measure.part_name.is_empty() {
+        format!("{} 第{}小节", measure.part_id, measure.number)
+    } else {
+        format!(
+            "{}/{} 第{}小节",
+            measure.part_id, measure.part_name, measure.number
+        )
     }
 }
 
@@ -349,6 +512,19 @@ impl std::error::Error for MusicXmlError {}
 ///
 /// 见 [`MusicXmlError`]。任意字节输入都**不**会 panic。
 pub fn parse_musicxml(bytes: &[u8]) -> Result<MusicXmlScore, MusicXmlError> {
+    parse_musicxml_with_report(bytes).map(|(score, _report)| score)
+}
+
+/// 解析 `.musicxml` 字节，并一并返回**导入回执**（跳过元素 + 影响小节）。
+///
+/// 与 [`parse_musicxml`] 共用同一个解析器与同一份计数；只是不丢弃“跳过位置”。
+///
+/// # Errors
+///
+/// 见 [`MusicXmlError`]。任意字节输入都**不**会 panic。
+pub fn parse_musicxml_with_report(
+    bytes: &[u8],
+) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
     let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
         offset: error.valid_up_to(),
     })?;
@@ -646,6 +822,16 @@ struct Parser<'a> {
     beat_type: Option<u32>,
     ignored: BTreeMap<String, u64>,
     unsupported: BTreeMap<String, u64>,
+    /// 当前 `<part>` 的 id / 名称（用于把跳过位置记到具体小节）。
+    current_part_id: String,
+    current_part_name: String,
+    /// 当前 part 内的小节序号（`<measure>` 缺 `number` 时用它）。
+    measure_seq: u32,
+    /// 当前打开的 `<measure>`；`None` = 不在小节内（谱头/全局元素）。
+    current_measure: Option<MusicXmlMeasureRef>,
+    /// 元素名 ⇒ 影响小节（去重、有序）。
+    ignored_sites: BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
+    unsupported_sites: BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
 }
 
 impl<'a> Parser<'a> {
@@ -672,10 +858,16 @@ impl<'a> Parser<'a> {
             beat_type: None,
             ignored: BTreeMap::new(),
             unsupported: BTreeMap::new(),
+            current_part_id: String::new(),
+            current_part_name: String::new(),
+            measure_seq: 0,
+            current_measure: None,
+            ignored_sites: BTreeMap::new(),
+            unsupported_sites: BTreeMap::new(),
         }
     }
 
-    fn run(mut self) -> Result<MusicXmlScore, MusicXmlError> {
+    fn run(mut self) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
         let mut saw_element = false;
         while let Some(event) = self.tokenizer.next()? {
             match event {
@@ -744,14 +936,21 @@ impl<'a> Parser<'a> {
                 tempo.denominator_pow2,
             )
         });
-        Ok(MusicXmlScore {
-            divisions: self.divisions,
-            ppq: DEFAULT_PPQ,
-            tempos: self.tempos,
-            parts: self.parts,
-            ignored_elements: self.ignored,
-            unsupported_elements: self.unsupported,
-        })
+        let report = MusicXmlImportReport {
+            ignored: collect_skipped(&self.ignored, &self.ignored_sites),
+            unsupported: collect_skipped(&self.unsupported, &self.unsupported_sites),
+        };
+        Ok((
+            MusicXmlScore {
+                divisions: self.divisions,
+                ppq: DEFAULT_PPQ,
+                tempos: self.tempos,
+                parts: self.parts,
+                ignored_elements: self.ignored,
+                unsupported_elements: self.unsupported,
+            },
+            report,
+        ))
     }
 
     /// 起始标签（或自闭合标签）的语义。
@@ -762,12 +961,27 @@ impl<'a> Parser<'a> {
                 let id = attr_value(attrs, "id").unwrap_or_default().to_owned();
                 let part_name = self.part_names.get(&id).cloned().unwrap_or_default();
                 self.parts.push(MusicXmlPart {
-                    id,
-                    name: part_name,
+                    id: id.clone(),
+                    name: part_name.clone(),
                     notes: Vec::new(),
                 });
+                self.current_part_id = id;
+                self.current_part_name = part_name;
+                self.measure_seq = 0;
+                self.current_measure = None;
                 self.cursor = 0;
                 self.last_note_start = 0;
+            }
+            "measure" => {
+                self.measure_seq = self.measure_seq.saturating_add(1);
+                let number = attr_value(attrs, "number")
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| self.measure_seq.to_string());
+                self.current_measure = Some(MusicXmlMeasureRef {
+                    part_id: self.current_part_id.clone(),
+                    part_name: self.current_part_name.clone(),
+                    number,
+                });
             }
             "score-part" => {
                 self.in_score_part = true;
@@ -848,6 +1062,14 @@ impl<'a> Parser<'a> {
     /// 结束标签的语义（文本已经攒在 `pending` 里）。
     fn on_end(&mut self, name: &str) -> Result<(), MusicXmlError> {
         match name {
+            "measure" => self.current_measure = None,
+            "part" => {
+                self.in_part = false;
+                self.current_part_id.clear();
+                self.current_part_name.clear();
+                self.measure_seq = 0;
+                self.current_measure = None;
+            }
             "divisions" => {
                 let value = self.parse_u32("divisions")?;
                 if value == 0 {
@@ -956,7 +1178,6 @@ impl<'a> Parser<'a> {
                 self.beats = None;
                 self.beat_type = None;
             }
-            "part" => self.in_part = false,
             "score-part" => {
                 self.in_score_part = false;
                 self.current_score_part = None;
@@ -972,6 +1193,7 @@ impl<'a> Parser<'a> {
                 } else if self.in_part
                     && let Some(part) = self.parts.last_mut()
                 {
+                    self.current_part_name = text.clone();
                     part.name = text;
                 }
             }
@@ -1075,21 +1297,25 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// 登记一个白名单之外的元素。
+    /// 登记一个白名单之外的元素，并记下它影响的小节。
     fn count_ignored(&mut self, name: &str) {
-        if let Some(count) = self.ignored.get_mut(name) {
-            *count += 1;
-        } else {
-            self.ignored.insert(name.to_owned(), 1);
+        *self.ignored.entry(name.to_owned()).or_insert(0) += 1;
+        if let Some(measure) = self.current_measure.clone() {
+            self.ignored_sites
+                .entry(name.to_owned())
+                .or_default()
+                .insert(measure);
         }
     }
 
-    /// 登记一个"已知但未实现"的元素。
+    /// 登记一个"已知但未实现"的元素，并记下它影响的小节。
     fn count_unsupported(&mut self, name: &str) {
-        if let Some(count) = self.unsupported.get_mut(name) {
-            *count += 1;
-        } else {
-            self.unsupported.insert(name.to_owned(), 1);
+        *self.unsupported.entry(name.to_owned()).or_insert(0) += 1;
+        if let Some(measure) = self.current_measure.clone() {
+            self.unsupported_sites
+                .entry(name.to_owned())
+                .or_default()
+                .insert(measure);
         }
     }
 
@@ -1268,6 +1494,62 @@ mod tests {
 
     fn score(xml: &str) -> MusicXmlScore {
         parse_musicxml(xml.as_bytes()).expect("解析应当成功")
+    }
+
+    #[test]
+    fn report_links_skipped_elements_to_measure_numbers() {
+        let xml = r#"<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note></measure><measure number="2"><print/><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note></measure></part></score-partwise>"#;
+        let (score, report) = parse_musicxml_with_report(xml.as_bytes()).expect("解析应当成功");
+        assert_eq!(score.ignored_elements.get("print"), Some(&1));
+        let print = report
+            .ignored
+            .iter()
+            .find(|element| element.name == "print")
+            .expect("print 必须在回执里");
+        assert_eq!(print.count, 1);
+        assert_eq!(print.measures.len(), 1);
+        assert_eq!(print.measures[0].part_id, "P1");
+        assert_eq!(print.measures[0].part_name, "Piano");
+        assert_eq!(print.measures[0].number, "2");
+        assert!(report.summary().contains("print×1"), "{}", report.summary());
+        assert!(report.summary().contains("第2小节"), "{}", report.summary());
+        assert!(report.detail().contains("ignored print×1"));
+    }
+
+    #[test]
+    fn report_keeps_global_skips_and_deduplicates_repeats_in_one_measure() {
+        let xml = r#"<score-partwise><work><work-title>X</work-title></work><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><notations><slur type="start"/><slur type="stop"/></notations></note></measure></part></score-partwise>"#;
+        let (_score, report) = parse_musicxml_with_report(xml.as_bytes()).expect("解析应当成功");
+        let work = report
+            .ignored
+            .iter()
+            .find(|element| element.name == "work")
+            .expect("work 必须在回执里");
+        assert!(work.measures.is_empty(), "谱头元素没有小节");
+        assert!(report.summary().contains("全局"), "{}", report.summary());
+        let slur = report
+            .ignored
+            .iter()
+            .find(|element| element.name == "slur")
+            .expect("slur 必须在回执里");
+        assert_eq!(slur.count, 2);
+        assert_eq!(slur.measures.len(), 1, "同一小节重复出现只记一个位置");
+        assert_eq!(slur.measures[0].number, "1");
+    }
+
+    #[test]
+    fn report_lists_unsupported_elements_with_measure_and_marks_them() {
+        let xml = r#"<score-partwise><part id="P1"><measure number="7"><attributes><divisions>1</divisions></attributes><forward><duration>1</duration></forward></measure></part></score-partwise>"#;
+        let (_score, report) = parse_musicxml_with_report(xml.as_bytes()).expect("解析应当成功");
+        let forward = report
+            .unsupported
+            .iter()
+            .find(|element| element.name == "forward")
+            .expect("forward 必须在 unsupported 里");
+        assert_eq!(forward.count, 1);
+        assert_eq!(forward.measures[0].number, "7");
+        assert!(report.summary().contains("未支持 forward×1"));
+        assert!(report.detail().contains("unsupported forward×1"));
     }
 
     #[test]

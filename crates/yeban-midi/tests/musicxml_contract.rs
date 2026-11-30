@@ -89,8 +89,11 @@ use std::collections::BTreeMap;
 use yeban_midi::midi::{DEFAULT_PPQ, MidiTempo};
 use yeban_midi::musicxml::{
     DEFAULT_VELOCITY, MAX_DEPTH, MusicXmlError, MusicXmlNote, MusicXmlScore, parse_musicxml,
+    parse_musicxml_with_report,
 };
-use yeban_midi::mxl::{MxlError, MxlLimits, parse_mxl, parse_mxl_with_limits};
+use yeban_midi::mxl::{
+    MxlError, MxlLimits, parse_mxl, parse_mxl_with_limits, parse_mxl_with_report,
+};
 use yeban_model::container::{ContainerError, ContainerLimits, read_container};
 
 /// 自造夹具：覆盖六项要求（单声部 / 和弦 / 延音 / backup 多声部 / divisions≠1 / 速度）。
@@ -145,6 +148,35 @@ const FIXTURES: &[(&str, &[u8])] = &[
 
 fn parse(name: &str, bytes: &[u8]) -> MusicXmlScore {
     parse_musicxml(bytes).unwrap_or_else(|error| panic!("{name} 解析失败: {error}"))
+}
+
+#[test]
+fn tolerance_fixture_report_names_every_skipped_tag_and_measure() {
+    let (score, report) = parse_musicxml_with_report(HANDMADE_TOLERANCE)
+        .expect("handmade_tolerance.musicxml 解析应当成功");
+    assert_eq!(score.ignored_elements.len(), report.ignored.len());
+    assert!(report.unsupported.is_empty());
+    for required in [
+        "print",
+        "system-layout",
+        "system-margins",
+        "left-margin",
+        "slur",
+    ] {
+        let element = report
+            .ignored
+            .iter()
+            .find(|element| element.name == required)
+            .unwrap_or_else(|| panic!("{required} 必须在回执里"));
+        assert!(element.count >= 1, "{required} 至少要出现一次");
+        assert_eq!(element.measures.len(), 1, "{required} 应在且仅在第 1 小节");
+        assert_eq!(element.measures[0].part_id, "A");
+        assert_eq!(element.measures[0].part_name, "Handmade & tolerance — 夜半");
+        assert_eq!(element.measures[0].number, "1");
+    }
+    assert!(report.summary().contains("print×1"), "{}", report.summary());
+    assert!(report.summary().contains("第1小节"), "{}", report.summary());
+    assert!(report.detail().contains("system-margins×1"));
 }
 
 fn crlf_count(bytes: &[u8]) -> usize {
@@ -1028,6 +1060,19 @@ fn append_eocd_comment(zip: &mut Vec<u8>, comment: &[u8]) {
 fn first_deflate_block(body: &[u8]) -> (u8, u8) {
     let byte = body.first().copied().unwrap_or(0);
     (byte & 1, (byte >> 1) & 0b11)
+}
+
+#[test]
+fn mxl_report_api_returns_the_same_receipt_as_the_text_layer() {
+    let (text_score, text_report) =
+        parse_musicxml_with_report(HANDMADE_MVP).expect("纯文本夹具必须可读");
+    let (mxl_score, mxl_report) =
+        parse_mxl_with_report(HANDMADE_MXL).expect("dynamic Huffman 容器必须可读");
+    assert_eq!(
+        mxl_score, text_score,
+        "容器导入与纯文本解析必须是同一个 score"
+    );
+    assert_eq!(mxl_report, text_report, "容器层必须原样透传文本层回执");
 }
 
 #[test]
