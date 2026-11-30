@@ -137,7 +137,7 @@ const MINIMAL_SFZ: &str = "<region> sample=tone.wav lokey=0 hikey=127 pitch_keyc
 /// 回执的字段名闭集（唯一的一份：名字在这里，切分就按这里）。
 ///
 /// 加一个字段就加一行 —— 漏加不会静默：那个字段取不到值，判据会失败并打印整条回执。
-const RECEIPT_KEYS: [&str; 38] = [
+const RECEIPT_KEYS: [&str; 42] = [
     "action",
     "outcome",
     "error",
@@ -156,6 +156,11 @@ const RECEIPT_KEYS: [&str; 38] = [
     "bits",
     "bytes",
     "regions",
+    // ⭐ T-FIX-2002189：GUI load-sfz 的样本核对字段。
+    "samples_checked",
+    "samples_missing",
+    "samples_missing_first",
+    "samples_fallback",
     "sample_source",
     "source",
     "wired_to_export",

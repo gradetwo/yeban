@@ -17616,12 +17616,35 @@ fn humanize_module_receipt(receipt: &str) -> String {
         (true, Some(warning)) => format!("（持久化警告：{warning}）"),
         _ => String::new(),
     };
+    // T-FIX-2002189：`load-sfz` 成功但样本没核对/有缺样本时，人话行也必须
+    // 把这件事说出来；⛔ 不能只在下一条 toast 里说，让回执行看起来像"样本齐全"。
+    let sample_clause = if ok && action == "load-sfz" {
+        if field("samples_checked").as_deref() == Some("no") {
+            "（样本未核对：samples_checked=no）".to_owned()
+        } else {
+            let missing = field("samples_missing")
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            if missing == 0 {
+                String::new()
+            } else {
+                let first = field("samples_missing_first").unwrap_or_default();
+                if first.is_empty() {
+                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦）")
+                } else {
+                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦：{first}）")
+                }
+            }
+        }
+    } else {
+        String::new()
+    };
     let verdict = if ok { "完成" } else { "没做成" };
     if action_zh.is_empty() {
         // ⭐ T-FIX-167：不认识的 action 也不能把失败原因吞掉 —— 成功维持现状，
         // 失败必须带出 message（有 message 才缀，否则仍是旧的那一句）。
         return if ok {
-            format!("上一步操作完成{durability_clause}")
+            format!("上一步操作完成{durability_clause}{sample_clause}")
         } else if message.is_empty() {
             format!("上一步操作没做成{next_clause}")
         } else {
@@ -17629,9 +17652,9 @@ fn humanize_module_receipt(receipt: &str) -> String {
         };
     }
     if message.is_empty() {
-        format!("{action_zh} {verdict}{durability_clause}{next_clause}")
+        format!("{action_zh} {verdict}{durability_clause}{sample_clause}{next_clause}")
     } else {
-        format!("{action_zh} {verdict}{durability_clause} · {message}{next_clause}")
+        format!("{action_zh} {verdict}{durability_clause}{sample_clause} · {message}{next_clause}")
     }
 }
 
@@ -17941,6 +17964,85 @@ fn sfz_export_receipt_fields(counts: SfzExportCounts) -> Vec<String> {
 /// 空串返回空串，调用方据此不写字段。
 fn receipt_quoted_text(text: &str) -> String {
     text.replace('"', "'").replace('\n', " ").trim().to_owned()
+}
+
+/// 装载回执里最多点名几个缺样本文件（其余只报总数，避免回执行被文件名撑爆）。
+const LOAD_SFZ_MISSING_NAMES_SHOWN: usize = 5;
+
+/// GUI `load-sfz` 成功时的**样本核对**字段（T-FIX-2002189）。
+///
+/// 修复前成功臂只调 `load_sfz_with_instrument`（解析/校验），不调
+/// `build_region_samples`，于是 `outcome=ok` 会让用户以为样本齐全，缺样本要等
+/// 导出/救援面板才暴露。这里在装载当刻解码所有 `sample=`，把缺样本计数与前几条
+/// 文件名写进回执；`samples_checked=no` 对应"解码表为空、确实没核对成"的边界。
+///
+/// 口径说明：本函数只报 `RegionSampleTable::missing` 的总数与其原始 `sample=`
+/// 文件名，不另造 `decodedSamples`/`escaped`/`unreadable` 分桶 —— 导出路径的
+/// 三分类在 `SfzDecodeReport`；本入口只回答"装载当刻有没有读不到的样本"。
+fn sfz_load_sample_health_fields(
+    table: &crate::sfz_load::RegionSampleTable,
+    regions: usize,
+) -> Vec<String> {
+    // `build_region_samples` 对每个 region 的 `sample=` 都会落一个键（内建静音也落），
+    // 所以"regions > 0 但表为空"只可能是 `with_instrument` 失败 ⇒ 不能谎报已核对。
+    if regions > 0 && table.samples.is_empty() {
+        return vec!["samples_checked=no".to_owned()];
+    }
+    let mut fields = vec![
+        "samples_checked=yes".to_owned(),
+        format!("samples_missing={}", table.missing.len()),
+    ];
+    if !table.missing.is_empty() {
+        let names = table
+            .missing
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(|(raw, _)| raw.as_str())
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "samples_missing_first=\"{}\"",
+            receipt_quoted_text(&names)
+        ));
+        // 缺样本时 `build_region_samples` 如实回退 440 Hz 正弦；把这一事实也写进回执。
+        fields.push("samples_fallback=440hz-sine".to_owned());
+    }
+    fields
+}
+
+/// GUI `load-sfz` 成功时的**可见警告**（T-FIX-2002189）。
+///
+/// 只在"缺样本"或"样本表为空、未核对"时返回 `Some`；干净 SFZ 返回 `None`，
+/// 成功提示逐字保持旧行为。文案带计数与前几条文件名，接在装载成功之后立刻显示。
+fn sfz_load_sample_warning(
+    table: &crate::sfz_load::RegionSampleTable,
+    regions: usize,
+) -> Option<String> {
+    if regions > 0 && table.samples.is_empty() {
+        return Some("⚠ 装载成功但样本表为空，未能核对采样（samples_checked=no）".to_owned());
+    }
+    if table.missing.is_empty() {
+        return None;
+    }
+    let names = table
+        .missing
+        .iter()
+        .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+        .map(|(raw, _)| raw.as_str())
+        .collect::<Vec<_>>()
+        .join("；");
+    let more = if table.missing.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+        format!(
+            "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+            table.missing.len()
+        )
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "⚠ 装载成功但 {} 个采样读不到，已回退 440 Hz 正弦（音色会不对）：{names}{more}",
+        table.missing.len()
+    ))
 }
 
 /// 缺样本/静音区域的**可见警告**（`None` = 不需要显示）。
@@ -24132,12 +24234,22 @@ pub fn wire_module_actions_with_shared(
                 module_trace("load-sfz", started, &receipt);
                 return;
             }
-            let (receipt, ok) = match crate::sfz_load::load_sfz_with_instrument(
+            let (receipt, ok, sample_warning) = match crate::sfz_load::load_sfz_with_instrument(
                 &source,
                 Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
                 48_000.0,
             ) {
                 Ok((report, instrument)) => {
+                    // T-FIX-2002189：装载成功 ≠ 样本齐全。这里在装载当刻解码所有
+                    // `sample=`，把缺样本计数/前几条文件名写进回执；缺样本时另有
+                    // `report_notice` 可见警告。⛔ 不能只写 `sample_source` 让用户
+                    // 误以为样本已经齐全。
+                    let sample_table =
+                        crate::sfz_load::build_region_samples(&instrument, &report.path);
+                    let sample_fields =
+                        sfz_load_sample_health_fields(&sample_table, report.regions);
+                    let sample_warning =
+                        sfz_load_sample_warning(&sample_table, report.regions);
                     // 记住这份乐器：之后的"导出 WAV"用它发声（与 CLI 的同一语义）。
                     *loaded_sfz.borrow_mut() =
                         Some((std::sync::Arc::new(instrument), report.path.clone()));
@@ -24163,8 +24275,9 @@ pub fn wire_module_actions_with_shared(
                     // ⭐ T-FIX-485：解析告警必须进回执（未知 opcode 名字/行号、截断事实），
                     // 否则"哪些 opcode 被忽略"只存在于内存里 ⇒ 默认静默。
                     let mut fields = fields;
+                    fields.extend(sample_fields);
                     fields.extend(report.warnings.receipt_fields());
-                    (module_receipt("load-sfz", &fields), true)
+                    (module_receipt("load-sfz", &fields), true, sample_warning)
                 }
                 Err(error) => (
                     module_receipt(
@@ -24172,8 +24285,14 @@ pub fn wire_module_actions_with_shared(
                         &module_error_fields("sfz-load", &error.to_string()),
                     ),
                     false,
+                    None,
                 ),
             };
+            // 缺样本/未核对时先挂可见警告，再写结构化回执：`apply_module_receipt`
+            // 不会清掉 toast ⇒ 用户同时看到"装载完成"回执与"缺样本"警告。
+            if let Some(warning) = sample_warning.as_deref() {
+                report_notice(&ui, warning, true);
+            }
             apply_module_receipt(&ui, &receipt, ok);
             module_trace("load-sfz", started, &receipt);
         });
@@ -35837,6 +35956,70 @@ mod tests {
         let empty = super::sfz_export_counts(&[]);
         assert!(super::sfz_export_receipt_fields(empty).is_empty());
         assert!(super::sfz_export_warning(empty).is_none());
+    }
+
+    /// T-FIX-2002189：GUI `load-sfz` 的成功回执必须把装载当刻的样本核对结果
+    /// 写出来；缺样本为 0 时保持干净成功，缺样本非 0 时带计数/文件名与可见警告。
+    #[test]
+    fn gui_load_sfz_receipt_names_missing_samples_and_warns() {
+        use crate::sfz_load::RegionSampleTable;
+
+        let clean = RegionSampleTable::default();
+        assert_eq!(
+            super::sfz_load_sample_health_fields(&clean, 0),
+            vec![
+                "samples_checked=yes".to_owned(),
+                "samples_missing=0".to_owned()
+            ],
+            "干净 SFZ 也必须显式写 samples_checked=yes 与 0 缺样本"
+        );
+        assert!(
+            super::sfz_load_sample_warning(&clean, 0).is_none(),
+            "干净 SFZ 不产生可见警告"
+        );
+
+        let missing = RegionSampleTable {
+            samples: std::sync::Arc::new(std::collections::BTreeMap::from([(
+                "kick.wav".to_owned(),
+                yeban_engine::sfz_instrument::InMemorySample::sine(440.0, 48_000.0, 1),
+            )])),
+            missing: vec![
+                ("kick.wav".to_owned(), "not found".to_owned()),
+                ("snare.wav".to_owned(), "unsupported format".to_owned()),
+            ],
+            ..RegionSampleTable::default()
+        };
+        let fields = super::sfz_load_sample_health_fields(&missing, 2);
+        assert!(fields.contains(&"samples_checked=yes".to_owned()));
+        assert!(fields.contains(&"samples_missing=2".to_owned()));
+        assert!(
+            fields
+                .iter()
+                .any(|field| field == "samples_missing_first=\"kick.wav;snare.wav\""),
+            "缺样本回执必须点名前几条文件名: {fields:?}"
+        );
+        assert!(
+            fields.contains(&"samples_fallback=440hz-sine".to_owned()),
+            "回退正弦必须如实进回执: {fields:?}"
+        );
+        let warning = super::sfz_load_sample_warning(&missing, 2).expect("缺样本必须产生可见警告");
+        assert!(
+            warning.contains("2 个采样"),
+            "警告必须带缺样本数: {warning}"
+        );
+        assert!(warning.contains("kick.wav"), "警告必须带文件名: {warning}");
+
+        // 解析成功但解码表为空（`with_instrument` 失败）⇒ 不能谎报已核对。
+        let unchecked = RegionSampleTable::default();
+        assert_eq!(
+            super::sfz_load_sample_health_fields(&unchecked, 3),
+            vec!["samples_checked=no".to_owned()]
+        );
+        let warning = super::sfz_load_sample_warning(&unchecked, 3).expect("未核对必须可见告警");
+        assert!(
+            warning.contains("samples_checked=no"),
+            "警告必须说明未核对: {warning}"
+        );
     }
 }
 
