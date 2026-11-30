@@ -51,6 +51,7 @@
 pub mod undo_session;
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use yeban_model::{AssetHash, CommitGraph, EntityId, Op, OpOrigin, YebanProjectV1};
@@ -345,6 +346,13 @@ enum UndoBackend {
     Authority(ProjectAuthorityHandle),
 }
 
+/// 界面动作日志的固定容量。
+///
+/// 动作日志是**诊断遥测**，不是撤销历史：撤销历史由 `UndoSession` 的图谱承载。
+/// 这里只保留最近 [`ACTION_LOG_CAPACITY`] 条，超出后从队首丢弃最旧的记录，
+/// 使长会话（反复开关时光机、切工具等 DisplayOnly 动作）不会无限吃内存。
+pub const ACTION_LOG_CAPACITY: usize = 512;
+
 /// 界面 → 会话的**唯一**入口。
 ///
 /// 为什么用 `RefCell` / `Cell` 而不是 `&mut self`：Slint 的回调是 `Fn`
@@ -354,7 +362,8 @@ enum UndoBackend {
 #[derive(Debug)]
 pub struct UndoPort {
     session: RefCell<UndoBackend>,
-    actions: RefCell<Vec<UiActionRecord>>,
+    /// 最近 [`ACTION_LOG_CAPACITY`] 条界面动作（`VecDeque` 充当环形缓冲）。
+    actions: RefCell<VecDeque<UiActionRecord>>,
     open: Cell<bool>,
     /// **最近一次提交的来源标记**（`OpOrigin`）。
     ///
@@ -409,7 +418,7 @@ impl UndoPort {
     pub fn new(session: UndoSession) -> Self {
         Self {
             session: RefCell::new(UndoBackend::Local(Box::new(session))),
-            actions: RefCell::new(Vec::new()),
+            actions: RefCell::new(VecDeque::with_capacity(ACTION_LOG_CAPACITY)),
             open: Cell::new(false),
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
@@ -432,7 +441,7 @@ impl UndoPort {
     pub fn from_authority(authority: ProjectAuthorityHandle) -> Self {
         Self {
             session: RefCell::new(UndoBackend::Authority(authority)),
-            actions: RefCell::new(Vec::new()),
+            actions: RefCell::new(VecDeque::with_capacity(ACTION_LOG_CAPACITY)),
             open: Cell::new(false),
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
@@ -639,7 +648,7 @@ impl UndoPort {
         *backend = UndoBackend::Local(Box::new(session));
         drop(backend);
         // 会话运行态（**不是**工程内容）：新会话 = 空日志、无来源标记、时光机回到关闭。
-        self.actions.borrow_mut().clear();
+        self.clear_actions();
         *self.last_origin.borrow_mut() = None;
         self.open.set(false);
         // ⭐ 资产池跟着**新工程**走（任务单 `#132`）：`assets` 来自新打开的那份归档
@@ -756,16 +765,27 @@ impl UndoPort {
         self.last_diagnostics_export.borrow().clone()
     }
 
-    /// 动作日志（按发生顺序）。
+    /// 动作日志（按发生顺序，最多 [`ACTION_LOG_CAPACITY`] 条）。
+    ///
+    /// # 复杂度
+    ///
+    /// O(n) 拷贝：`RefCell` 不能把内部借用交给调用方，因此这里显式复制整份
+    /// 有界日志（上限见 [`ACTION_LOG_CAPACITY`]）。调用方必须接受这次拷贝；
+    /// 诊断/测试读取不应假定它是零成本。
     #[must_use]
     pub fn records(&self) -> Vec<UiActionRecord> {
-        self.actions.borrow().clone()
+        self.actions.borrow().iter().cloned().collect()
+    }
+
+    /// 显式清空动作日志（会话运行态；不影响撤销历史/工程）。
+    pub fn clear_actions(&self) {
+        self.actions.borrow_mut().clear();
     }
 
     /// 最近一次动作。
     #[must_use]
     pub fn last_record(&self) -> Option<UiActionRecord> {
-        self.actions.borrow().last().cloned()
+        self.actions.borrow().back().cloned()
     }
 
     /// 未来的**编辑入口**（本线只接线撤销；编辑侧见台账的未实现项）。
@@ -952,7 +972,11 @@ impl UndoPort {
             let display = self.display();
             (display.undone, display.undoable, display.commit_count)
         };
-        self.actions.borrow_mut().push(UiActionRecord {
+        let mut actions = self.actions.borrow_mut();
+        if actions.len() == ACTION_LOG_CAPACITY {
+            actions.pop_front();
+        }
+        actions.push_back(UiActionRecord {
             action: action.name(),
             outcome: outcome.clone(),
             fingerprint_before: before_fingerprint,
@@ -964,6 +988,7 @@ impl UndoPort {
             commits_after,
             undo_tree_open: self.open.get(),
         });
+        drop(actions);
         outcome
     }
 
@@ -1311,6 +1336,55 @@ mod tests {
         assert_eq!(port.fingerprint().expect("指纹"), before, "工程一位不动");
         assert!(!port.last_record().expect("日志").changed_project());
         assert_eq!(port.records().len(), 4, "四次动作四条记录");
+    }
+
+    /// 动作日志必须是固定容量：长会话的 DisplayOnly 动作不会无限增长，
+    /// 且裁剪不碰撤销历史。
+    #[test]
+    fn the_ui_action_log_is_a_bounded_ring() {
+        let port = port();
+        let op = fixture_op(&port);
+        port.commit_ops(NOW + 1, "动作日志容量夹具", vec![op])
+            .expect("提交");
+
+        for _ in 0..(ACTION_LOG_CAPACITY + 64) {
+            assert_eq!(
+                port.perform(UiAction::ToggleUndoTree),
+                ActionOutcome::DisplayOnly
+            );
+        }
+        let records = port.records();
+        assert_eq!(
+            records.len(),
+            ACTION_LOG_CAPACITY,
+            "动作日志不得超过固定容量"
+        );
+        assert!(
+            records
+                .iter()
+                .all(|record| record.action == "toggle-undo-tree"),
+            "裁剪必须从最旧一端丢，保留下来的应是最近的动作"
+        );
+        assert_eq!(
+            port.last_record().expect("最近动作").action,
+            "toggle-undo-tree"
+        );
+
+        // 日志裁剪不得动撤销历史：撤销仍然真的回退那次提交。
+        let outcome = port.perform(UiAction::Undo);
+        assert!(
+            matches!(outcome, ActionOutcome::Changed { steps: 1, .. }),
+            "动作日志裁剪后撤销语义必须不变: {outcome:?}"
+        );
+        assert_eq!(port.display().undoable, 0);
+        assert_eq!(
+            port.records().len(),
+            ACTION_LOG_CAPACITY,
+            "撤销只追加一条，仍在上限内"
+        );
+
+        port.clear_actions();
+        assert!(port.records().is_empty(), "显式清空入口必须可用");
     }
 
     /// 判据 ⑨：多步撤销（时光机节点）一次真的回退多步。
