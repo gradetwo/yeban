@@ -823,8 +823,12 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 // 只挂在生产 16 ms 定时器上（⛔ 不进 `ProductionLoop::tick`）：tick 是
                 // 确定性的（只由显式泵送推进，既有判据据此钉"没有推量子 ⇒ 位置不变"）；
                 // 墙钟泵送是生产才有的真实时间驱动。设备腿恒返回 0（音频时钟负责，
-                // 绝不双泵）；停住时返回 0 且不清不欠。返回值刻意忽略（泵送是尽力而为
-                // 的推进，不是命令）。
+                // 绝不双泵）；停住时返回 0 并丢掉墙钟锚点（暂停期间不欠量）。
+                // 返回值刻意忽略（泵送是尽力而为的推进，不是命令）。
+                // ⚠ 停止态本回调有 40 ms 重活闸门、会**提前 return**（见本闭包开头），
+                // 因此"停住清锚点"不能只靠这一跳：走带命令落地时会自己重建锚点
+                // （`EngineHost::reanchor_wall_clock_after_transport`，
+                // `ISS-MX3GKUZ7-72E1F2`）。
                 production.engine_handle().borrow_mut().pump_wall_clock();
                 // ⭐ `#290`：**MCP 场景启动**的唯一搬运点（与界面按钮同一个 60Hz 节拍、
                 // 同一个 `EngineHost::queue_scene_launch`）。取走即清空；再回注生效计数。

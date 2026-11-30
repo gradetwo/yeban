@@ -3149,6 +3149,9 @@ impl EngineHost {
             // 收尾推一个量子（既有形态）：让本次已写进去的命令在返回前应用。
             self.pump(1);
             pumped += 1;
+            // ⭐ `ISS-MX3GKUZ7-72E1F2`：命令已在本线程落地 ⇒ 墙钟基准在此重建。
+            // 落在**推量子之后**：本量子已经推过，锚点若取在推之前会把这一段算两次。
+            self.reanchor_wall_clock_after_transport();
         }
         // ⭐ `T-FIX-240`：**仍未进环的尾巴**交给 pending 队列，等后续 `pump`（控制腿）
         // 或 `heartbeat`（设备腿，⛔ 不推量子）腾出空间后补写；超过上限的部分或
@@ -3462,11 +3465,62 @@ impl EngineHost {
     /// 本函数**不新建线程、不新建定时器**：复用既有的 16 ms 心跳节拍。
     pub fn pump_wall_clock(&mut self) -> u64 {
         let now = std::time::Instant::now();
-        let last = self.wall_clock_pump_last.replace(now);
-        let Some(last) = last else {
+        // ⭐ `ISS-MX3GKUZ7-72E1F2`：**门要在立锚之前**。旧实现先 `replace(now)` 立锚、
+        // 再在 [`Self::pump_wall_clock_for`] 的门里清锚点 ⇒"启动后第一个停止心跳"
+        // 会留下一个锚点（第二次才被清）；若 Play 落在这两跳之间，第一个播放心跳
+        // 会把**停止期间**的墙钟算进播放，位置凭空前进。
+        if !self.wall_clock_is_pumpable() {
+            self.reset_wall_clock_anchor();
+            return 0; // 停住 / 设备腿：不立锚、不泵（暂停期间不欠量）。
+        }
+        let Some(last) = self.wall_clock_pump_last.replace(now) else {
             return 0; // 锚点刚立：这一跳只记时，不泵。
         };
         self.pump_wall_clock_for(now.duration_since(last))
+    }
+
+    /// 墙钟泵送的前提：**控制驱动**（`runtime` 在手里）且走带**播放中**。
+    ///
+    /// 抽成一处是为了让 [`Self::pump_wall_clock`] 的立锚前门、
+    /// [`Self::pump_wall_clock_for`] 的门、以及
+    /// [`Self::reanchor_wall_clock_after_transport`] 的判定**共用同一条口径**：
+    /// ⛔ 不许任何一处另写一套"算不算在跑"的判断。
+    fn wall_clock_is_pumpable(&self) -> bool {
+        self.runtime.is_some() && self.transport().state.is_running()
+    }
+
+    /// 丢掉墙钟锚点与余帧（停住 / 设备腿 / 换代）。
+    fn reset_wall_clock_anchor(&mut self) {
+        self.wall_clock_pump_last = None;
+        self.wall_clock_pump_debt_frames = 0.0;
+    }
+
+    /// ⭐ `ISS-MX3GKUZ7-72E1F2`：**一批走带命令之后重建墙钟基准**。
+    ///
+    /// ## 为什么必须在命令落地点上做
+    ///
+    /// 控制驱动里一条命令改变了"位置 ⇄ 墙钟"的对应关系：`SeekTicks` 把位置直接搬到
+    /// 目标、`pump(1)` 又在同一量子内推进 128 帧（[`Self::send_transport`] 文档登记的
+    /// 已知代价）。旧锚点是**命令之前**的时刻、旧余帧是命令之前的零头 —— 两者都已
+    /// 失去意义。不重建，下一跳 [`Self::pump_wall_clock`] 会按"旧锚点 → 现在"的完整
+    /// elapsed 再泵一遍，把命令之前那段墙钟**二次计入**：
+    ///
+    /// * 播放中 Seek 到 0（锚点后 8 ms 发令、16 ms 心跳）：应得 384 帧，实得 896 帧
+    ///   ⇒ 超出 512 帧 ≈ 10.7 ms（65 BPM ≈ 11.1 tick，120 BPM ≈ 20.5 tick）；
+    /// * 4 ms 快速暂停再恢复：暂停区间被补进恢复后的第一次泵送 ⇒ 多 192 帧。
+    ///
+    /// ## 口径
+    ///
+    /// * 播放中：锚点 = **现在**、余帧清零 ⇒ 从命令落地点开始计，长期速率不变；
+    /// * 停住 / 设备腿：清空锚点（"暂停期间不欠量"），下一次 Play 由
+    ///   [`Self::pump_wall_clock`] 重新立锚。
+    fn reanchor_wall_clock_after_transport(&mut self) {
+        self.wall_clock_pump_debt_frames = 0.0;
+        if self.wall_clock_is_pumpable() {
+            self.wall_clock_pump_last = Some(std::time::Instant::now());
+        } else {
+            self.reset_wall_clock_anchor();
+        }
     }
 
     /// 可注入时长的泵送核（判据入口；生产只走 [`Self::pump_wall_clock`]）。
@@ -3474,9 +3528,8 @@ impl EngineHost {
     /// 门：控制驱动 + 播放中才泵；其余形态清掉锚点与余帧、返回 0（暂停期间不欠量）。
     /// 采样率取快照自己的 `sample_rate()`；没有快照 ⇒ 0（⛔ 不猜采样率）。
     fn pump_wall_clock_for(&mut self, elapsed: std::time::Duration) -> u64 {
-        if self.runtime.is_none() || !self.transport().state.is_running() {
-            self.wall_clock_pump_last = None;
-            self.wall_clock_pump_debt_frames = 0.0;
+        if !self.wall_clock_is_pumpable() {
+            self.reset_wall_clock_anchor();
             return 0;
         }
         let Some(sample_rate) = self.slot.as_ref().map(|slot| slot.current().sample_rate()) else {
