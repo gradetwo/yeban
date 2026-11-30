@@ -1083,7 +1083,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "voiceSubdivisions",
                 "object",
                 false,
-                "按声部名给值的切分覆盖表： `{\"Bass\": 8, \"Soprano\": 1}`。本参数必须是对象；全声部同一切分请用 `voiceSubdivision`（整数 1..=16），勿把整数写进本键。单位与 `voiceSubdivision` 一致 (每个和弦跨度切成几条, 1..=16)。组合规则: 列出的声部用表里的值, **没列出的沿用 `voiceSubdivision`** (缺省 1)。键必须是该风格预设的和声声部名 (含 `\"Drums\"`/`\"Melody\"` 在内的非声部名 ⇒ `INVALID_PARAMETER_RANGE` 带 `part`+`allowedParts`, ⛔ 静默忽略); 非整数/越界同码。空对象 `{}` 合法 = 无覆盖。只允许与 `materialSource:\"theory\"` 同给",
+                "按声部名给值的切分覆盖表 [ADR-0035]： `{\"Bass\": 8, \"Soprano\": 1}`。本参数必须是对象；全声部同一切分请用 `voiceSubdivision`（整数 1..=16），勿把整数写进本键。单位与 `voiceSubdivision` 一致 (每个和弦跨度切成几条, 1..=16)。组合规则: 列出的声部用表里的值, **没列出的沿用 `voiceSubdivision`** (缺省 1)。键必须是该风格预设的和声声部名 (含 `\"Drums\"`/`\"Melody\"` 在内的非声部名 ⇒ `INVALID_PARAMETER_RANGE` 带 `part`+`allowedParts`, ⛔ 静默忽略); 非整数/越界同码。空对象 `{}` 合法 = 无覆盖。只允许与 `materialSource:\"theory\"` 同给",
             ),
             param(
                 "onsetsPerBar",
@@ -1137,7 +1137,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "harmonyMaxVoiceJump",
                 "integer",
                 false,
-                "和声声部相邻和弦间的跳进上界：单位 = 半音距离（同声部前后音高差）。取值 0..=127; 缺省不给 = 不覆盖 theory 出厂值 (3/4 声部同为 12)。消费点: 仅和声生成路径 (`voice_leading::realize`, 3 与 4 声部都接线), 只要求与 `materialSource:\"theory\"` 同给。越界 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`range`)。`0` 合法 (和弦不动); 某上界在该进行里可不可行随进行移动, 由 `yeban-theory` 判定并原样转发 (带 `theoryStep`), ⛔ 静默放宽。⛔ 不筛和弦、⛔ 不改时值: 只有和声声部音高变。与 `melodyMaxLeap` 是两个键 (那个管旋律线相邻两音)",
+                "和声声部相邻和弦间的跳进上界 [ADR-0040]：单位 = 半音距离（同声部前后音高差）。取值 0..=127; 缺省不给 = 不覆盖 theory 出厂值 (3/4 声部同为 12)。消费点: 仅和声生成路径 (`voice_leading::realize`, 3 与 4 声部都接线), 只要求与 `materialSource:\"theory\"` 同给。越界 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`range`)。`0` 合法 (和弦不动); 某上界在该进行里可不可行随进行移动, 由 `yeban-theory` 判定并原样转发 (带 `theoryStep`), ⛔ 静默放宽。⛔ 不筛和弦、⛔ 不改时值: 只有和声声部音高变。与 `melodyMaxLeap` 是两个键 (那个管旋律线相邻两音)",
             ),
             param(
                 "swingPermille",
@@ -1149,7 +1149,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "drumBackbeat",
                 "integer",
                 false,
-                "鼓的军鼓落点：单位 = 拍序号（第 0 基；打在能被它整除的拍起点上； `1` = 每一拍都打, ⛔ 不是\"不打军鼓\"; 3/4 上 `2` = 第 0、2 拍)。取值 1..=该流派拍号的拍数 (上界随拍号移动 ⇒ 契约里不写 `maximum`/`default`)。缺省不给 = 不覆盖 theory 的派生值。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); 越界由本层先拒 (带 `field`+`value`+`range`)。本键会加/筛击点 (与 `swingPermille` 只推 tick 不同)。该落点在此拍号下产不产得出鼓点由 `yeban-theory` 判定并原样转发 (带 `theoryStep`)",
+                "鼓的军鼓落点 [ADR-0043]：单位 = 拍序号（第 0 基；打在能被它整除的拍起点上； `1` = 每一拍都打, ⛔ 不是\"不打军鼓\"; 3/4 上 `2` = 第 0、2 拍)。取值 1..=该流派拍号的拍数 (上界随拍号移动 ⇒ 契约里不写 `maximum`/`default`)。缺省不给 = 不覆盖 theory 的派生值。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); 越界由本层先拒 (带 `field`+`value`+`range`)。本键会加/筛击点 (与 `swingPermille` 只推 tick 不同)。该落点在此拍号下产不产得出鼓点由 `yeban-theory` 判定并原样转发 (带 `theoryStep`)",
             ),
             param(
                 "drumStyle",
@@ -1160,7 +1160,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "beatGrouping",
                 false,
-                "鼓网格的拍内分组：单位 = 拍数序列，逐项 = 该组拍数（非 tick、非 \"每小节打几下\"); item = 正整数。缺省不给 = 不覆盖拍号自身的度量层级 ⇒ 契约里不写 `default`。合法形状随拍号移动: 逐项 >= 1 且总和 == 该拍号的拍数 (4/4 ⇒ `[4]`/`[2,2]`/`[1,1,1,1]`), 唯一判者是 theory 的 `BeatGrouping::new` ⇒ 契约里不写 `maximum`; 不合法 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`beatsPerBar`), ⛔ 夹紧、⛔ 静默降级。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给。本键改分派与重量 (组起点决定底鼓与吊镲落点、重音档跟着变), ⛔ 不改网格",
+                "鼓网格的拍内分组 [ADR-0046]：单位 = 拍数序列，逐项 = 该组拍数（非 tick、非 \"每小节打几下\"); item = 正整数。缺省不给 = 不覆盖拍号自身的度量层级 ⇒ 契约里不写 `default`。合法形状随拍号移动: 逐项 >= 1 且总和 == 该拍号的拍数 (4/4 ⇒ `[4]`/`[2,2]`/`[1,1,1,1]`), 唯一判者是 theory 的 `BeatGrouping::new` ⇒ 契约里不写 `maximum`; 不合法 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`beatsPerBar`), ⛔ 夹紧、⛔ 静默降级。消费点: 仅鼓轨, 要求与 `includeDrums:true` 同给。本键改分派与重量 (组起点决定底鼓与吊镲落点、重音档跟着变), ⛔ 不改网格",
                 crate::tools::beat_grouping_items,
             ),
             array_param(

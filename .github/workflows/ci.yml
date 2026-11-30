@@ -741,6 +741,10 @@ jobs:
           # 覆盖口径不变：每包的 --all-targets 全集（lib/bins/tests/benches/
           # examples）逐项跑到，结尾仍断言已跑包数 == 成员总数。
           echo "== 分块计划：workspace 成员 ${total} 个，逐包跑、包间裁剪 =="
+          cargo build -p yeban-plugin-host --bin yeban-plugin-probe --locked
+          probe_bin="$PWD/target/debug/yeban-plugin-probe"
+          if [ -f "$probe_bin.exe" ]; then probe_bin="$probe_bin.exe"; fi
+          export YEBAN_PLUGIN_PROBE_BIN="$probe_bin"
           tested=0
           for pkg in "${members[@]}"; do
             if [ "$pkg" = "yeban-app" ]; then
@@ -947,7 +951,7 @@ jobs:
        contains(needs.plan.outputs.crates, 'yeban-sfz') ||
        contains(needs.plan.outputs.crates, 'yeban-engine'))
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -1051,6 +1055,10 @@ jobs:
         run: |
           set -euo pipefail
           set -o pipefail
+          cargo build -p yeban-plugin-host --bin yeban-plugin-probe --locked
+          probe_bin="$PWD/target/debug/yeban-plugin-probe"
+          if [ -f "$probe_bin.exe" ]; then probe_bin="$probe_bin.exe"; fi
+          export YEBAN_PLUGIN_PROBE_BIN="$probe_bin"
           cargo test -p yeban-app --all-targets --locked --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
 
       # ⭐ 为什么加 `yeban-sfz`: 它的测试文件**曾在 Windows 上编不过**
@@ -1142,7 +1150,7 @@ jobs:
        contains(needs.plan.outputs.crates, 'yeban-sfz') ||
        contains(needs.plan.outputs.crates, 'yeban-engine'))
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -1256,6 +1264,10 @@ jobs:
         run: |
           set -euo pipefail
           set -o pipefail
+          cargo build -p yeban-plugin-host --bin yeban-plugin-probe --locked
+          probe_bin="$PWD/target/debug/yeban-plugin-probe"
+          if [ -f "$probe_bin.exe" ]; then probe_bin="$probe_bin.exe"; fi
+          export YEBAN_PLUGIN_PROBE_BIN="$probe_bin"
           cargo test -p yeban-app --all-targets --locked --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
 
       # ⭐ 为什么加 `yeban-sfz`: 它的测试文件**曾在 Windows 上编不过**

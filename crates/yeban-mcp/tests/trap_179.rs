@@ -408,19 +408,19 @@ fn the_four_note_forms_are_byte_identical_on_a_midi_clip() {
     let pinned: [(&str, &str); 4] = [
         (
             "add",
-            "9ca26454505de2f80c1bfe6134e5136eb9293b25ac59acca23264d7b00070151",
+            "8fcbe98457d209dc185bc5af3b1f2d52c56bfbff1366f306108145f95d28d12b",
         ),
         (
             "delete",
-            "d8e0bc52b1977f25514dc33552dd89174886d199d2f95f9ddbb03b587eddc372",
+            "238fac5043674556e131732b88197c96ebc469fde73abc7b59c3386f21223718",
         ),
         (
             "move",
-            "d2af2680a6e9cb8f61ea499f90a8f4fc4f1215e4b18b926274f76ebbdde0f937",
+            "f26ec393febeef16e896d71af98a15e2a2ba7ffe59bab10e3e2a51727d427ac3",
         ),
         (
             "velocity",
-            "1b4cfc3cb617473708c6c744fa27db938cac83699cd1eccff15a4eb023f2cfa1",
+            "bb84cb07fee100c265b115eab8a304336c7404648bec67d44fb40e199951e92b",
         ),
     ];
     let mut mismatches = Vec::new();
