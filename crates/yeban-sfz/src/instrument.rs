@@ -2646,6 +2646,13 @@ impl<'a> Instrument<'a> {
         &self.warnings
     }
 
+    /// ⚠ **语义边界（ISS-MX333DGQ-8747A3）**：本 API 返回**第一条**匹配的
+    /// region（单选查询），⛔ **不是**"唯一发声的 region"。SFZ 的播放语义是
+    /// **all（叠加）**：一次触发下**所有**匹配 region 都发声并相加
+    /// （见 `yeban-engine/src/sfz_instrument.rs` 模块头"多匹配语义 = all"）。
+    /// 不要把这里返回的"首条"当成整条音符的发声结论；要看实际排程请用
+    /// [`Instrument::playback_for`] 或 [`Instrument::regions`]。
+    ///
     /// 选择该音符 / 力度应该演奏的 region（note-on 事件，轮替序号为 0）。
     ///
     /// 等价于 `region_for_with(RegionQuery::new(note, velocity))`。
@@ -2656,7 +2663,10 @@ impl<'a> Instrument<'a> {
         self.region_for_with(RegionQuery::new(note, velocity))
     }
 
-    /// 带完整上下文（轮替序号 / 通道 / keyswitch / CC）确定性地选择 region。
+    /// 带完整上下文（轮替序号 / 通道 / keyswitch / CC）确定性地选择**第一条**匹配 region。
+    ///
+    /// ⚠ 同 [`Instrument::region_for`]：这是**单选**查询，回放是 all 叠加；
+    /// ⛔ 不可把"首条"解读为"唯一发声"（ISS-MX333DGQ-8747A3）。
     ///
     /// 轮替算法（**不使用不可复现的随机数**，满足 [ARCH-DET-001]）：
     /// 1. 由查询的触发身份派生本次触发的随机数（[`trigger_rand`]，同次触发
