@@ -8,6 +8,7 @@
 //! 本判据是纯文本守卫（零编译、任何机器可跑）：红对照 = 把根那行的
 //! `default-features = false` 删掉，`cargo +1.93.0 metadata --no-deps` 当场失败。
 
+// declaration-guard: manifest 文本守卫（旧 cargo 可解析性是声明面判据，红对照见文件头）。
 use std::path::PathBuf;
 
 fn workspace_root() -> PathBuf {

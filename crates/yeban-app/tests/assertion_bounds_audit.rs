@@ -59,6 +59,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("record_count_in_sounds.rs"),
     ),
     (
+        "tests/device_rack_send_visible.rs",
+        include_str!("device_rack_send_visible.rs"),
+    ),
+    (
         "src/mcp_mount/embedded_digest.rs",
         include_str!("../src/mcp_mount/embedded_digest.rs"),
     ),

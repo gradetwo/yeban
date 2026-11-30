@@ -404,6 +404,12 @@ fn a_send_row_is_visible_and_removable() {
         .iter()
         .next()
         .expect("投影必须有一条发送边身份");
+    let edges_before = port
+        .try_project()
+        .expect("删除前工程必须可读")
+        .routing_graph
+        .edges
+        .len();
     let commits_before = port.display().commit_count;
     live.ui().invoke_send_remove(edge_id);
     assert_eq!(
@@ -412,6 +418,11 @@ fn a_send_row_is_visible_and_removable() {
         "点一次删除发送必须恰好一次提交"
     );
     let after = port.try_project().expect("提交后工程必须可读");
+    assert_eq!(
+        after.routing_graph.edges.len(),
+        edges_before - 1,
+        "删除发送必须恰好移除一条边（其余边不得被连带删除）"
+    );
     assert!(
         after
             .routing_graph

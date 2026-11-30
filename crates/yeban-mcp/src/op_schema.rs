@@ -71,7 +71,7 @@ fn op(kind: &str, description: &str, required: &[&str], properties: Value, close
 /// vec!`），拆出来让每份 `json!` 的展开深度回到浅层。
 fn sampler_binding_schema() -> Value {
     json!({
-        // ⭐ 顶层 `type` 必须与 anyOf 三形并集一致（字符串 / 对象 / null）：
+        // 顶层 `type` 必须与 anyOf 三形并集一致（字符串 / 对象 / null）：
         // 2026-11-19 八度线只留了 anyOf，`type` 键缺失 ⇒ 读 schema 的客户端
         // 拿到 Null，新头 CI render_master 判据（`["string", "null", "object"]`）红。
         "type": ["string", "null", "object"],
@@ -213,7 +213,7 @@ fn note_object() -> Value {
             },
             "probability": {
                 "type": "number",
-                // ⚠ 这一对**刻意保留整数拼法**（`0` / `1`）：改成 f32 常量会让
+                // 这一对**刻意保留整数拼法**（`0` / `1`）：改成 f32 常量会让
                 // `tools/list` 的字节从 `0`/`1` 变成 `0.0`/`1.0`。区间由判据
                 // `expressive_schema_bounds_reconcile_with_the_model` 做**数值**对账。
                 "minimum": 0,
@@ -255,7 +255,7 @@ fn note_object() -> Value {
 fn device_object() -> Value {
     json!({
         "type": "object",
-        "description": "设备定义。`kind` 必须是 `InternalEffect` 且 `bypassed:false` 才会武装引擎内置效果器; `params` 的已识别名字见 items (名字大小写不敏感)。⚠ 拼错的 `name` (与已识别拼写编辑距离 ≤ 2) 会被**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownEffectParam`, 带最近邻建议); 更远的未识别名字仍会被存储但**不生效**, 并在 `warnings[]` 与 `inserts[].unrecognisedParams` 里出现",
+        "description": "设备定义。`kind` 必须是 `InternalEffect` 且 `bypassed:false` 才会武装引擎内置效果器; `params` 的已识别名字见 items (名字大小写不敏感)。拼错的 `name` (与已识别拼写编辑距离 ≤ 2) 会被**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownEffectParam`, 带最近邻建议); 更远的未识别名字仍会被存储但**不生效**, 并在 `warnings[]` 与 `inserts[].unrecognisedParams` 里出现",
         "required": [
             "name",
             "kind",
@@ -282,7 +282,7 @@ fn device_object() -> Value {
             },
             "params": {
                 "type": "array",
-                "description": "效果器参数。每个元素 {name, value, unit?}；`name` 的已识别拼写、单位、值域与缺省值见 items（0 个元素 = 不武装）。⚠ 拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
+                "description": "效果器参数。每个元素 {name, value, unit?}；`name` 的已识别拼写、单位、值域与缺省值见 items（0 个元素 = 不武装）。拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
                 "items": {
                     "oneOf": effect_params::param_schema_branches(),
                 },
@@ -514,7 +514,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setNoteExpression",
-                "整体替换一个已有音符的三个表现力字段（触发概率 / 连击 / 微时序）。⚠ 三个键**全部必填**（缺键 ⛔ 不等于 `null`）：`null` = 清空 = 模型的 `None`（必然触发 / 等价于 1 / 无偏移）。三个旧值由服务端从**当前文档**读取（⛔ 不信调用方），操作对象上的多余键被响亮拒绝",
+                "整体替换一个已有音符的三个表现力字段（触发概率 / 连击 / 微时序）。三个键**全部必填**（缺键 ⛔ 不等于 `null`）：`null` = 清空 = 模型的 `None`（必然触发 / 等价于 1 / 无偏移）。三个旧值由服务端从**当前文档**读取（⛔ 不信调用方），操作对象上的多余键被响亮拒绝",
                 &[
                     "kind",
                     "noteId",
@@ -548,7 +548,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setNotePitchShape",
-                "整体替换一个已有音符的**音高形状** (弯音曲线 ＋ 滑音)。⚠ 载荷**只带新值**: `newPitchBendCurve` 与 `newSlide` **全部必填**; 旧值由服务端从当前文档读, 写 `oldPitchBendCurve` / `oldSlide` 进来是**未知键**、响亮拒绝。弯音\"无\"只有空数组一种拼法 (`newPitchBendCurve: []`, ⛔ 无 `null`), 滑音用 `newSlide: null` 清空; 两者同时存在时**相加**。多余键被响亮拒绝",
+                "整体替换一个已有音符的**音高形状** (弯音曲线 ＋ 滑音)。载荷**只带新值**: `newPitchBendCurve` 与 `newSlide` **全部必填**; 旧值由服务端从当前文档读, 写 `oldPitchBendCurve` / `oldSlide` 进来是**未知键**、响亮拒绝。弯音\"无\"只有空数组一种拼法 (`newPitchBendCurve: []`, ⛔ 无 `null`), 滑音用 `newSlide: null` 清空; 两者同时存在时**相加**。多余键被响亮拒绝",
                 &[
                     "kind",
                     "noteId",
@@ -570,7 +570,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPitchBendPoint",
-                "增删改一个音符的**单个**弯音点: `cents` 是整数 ⇒ 在 `tick` 处插入或改值; `cents` 是 `null` ⇒ 删除该 tick 的点 (本来没有 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`)。`tick` 是**绝对** tick, `cents` ∈ ±1200。⚠ 载荷**只带新值**: 旧值由服务端从当前文档读, 写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线用 `setNotePitchShape`。多余键被响亮拒绝",
+                "增删改一个音符的**单个**弯音点: `cents` 是整数 ⇒ 在 `tick` 处插入或改值; `cents` 是 `null` ⇒ 删除该 tick 的点 (本来没有 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`)。`tick` 是**绝对** tick, `cents` ∈ ±1200。载荷**只带新值**: 旧值由服务端从当前文档读, 写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线用 `setNotePitchShape`。多余键被响亮拒绝",
                 &["kind", "noteId", "tick", "cents"],
                 json!({
                     "kind": kind("setPitchBendPoint"),
@@ -676,7 +676,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "velocityShapeClip",
-                "整片段力度塑形: 把顶层 `clipId` 那条 MIDI 片段里**每个**音符的力度按声部/角色映进目标带 (舒适区 `comfortMin`–`comfortMax` 缺省 65–95; 重音 `accentMin` 起, 缺省 101; 幽灵音 `ghostMin`–`ghostMax` 缺省 35–50)。声部按同 `start_tick` 和弦组内音高排位: 最低音 = bass、最高音 = melody、中间 = 内声部、单音 = melody; 重音 = 力度已 ≥ `accentMin` 或旋律音落在拍点; 幽灵音 = 力度 ≤ `ghostMax` (拍点上的幽灵音仍是幽灵音)。`strengthPermille` 缺省 1000 = 全额; `jitter` 是带内 seed 抖动 (缺省 ±3)。有效种子按轨派生: 同 (`seed`, 轨) ⇒ 永远同一份塑形; 一步撤销。五端点必须满足完整次序链 `1 ≤ ghostMin ≤ ghostMax ≤ comfortMin ≤ comfortMax < accentMin ≤ 127`, 不满足 ⇒ `INVALID_PARAMETER_RANGE`",
+                "整片段力度塑形: 把顶层 `clipId` 那条 MIDI 片段里**每个**音符的力度按声部/角色映进目标带 (舒适区 `comfortMin`–`comfortMax` 缺省 65–95; 重音 `accentMin` 起, 缺省 101; 幽灵音 `ghostMin`–`ghostMax` 缺省 35–50)。声部按同 tick 和弦组内音高排位（最低 bass、最高 melody、单音 melody）；重音 = 力度 ≥ `accentMin` 或旋律音在拍点；幽灵音 = 力度 ≤ `ghostMax`。`strengthPermille` 缺省 1000 = 全额; `jitter` 是带内 seed 抖动 (缺省 ±3)。有效种子按轨派生: 同 (`seed`, 轨) ⇒ 永远同一份塑形; 一步撤销。五端点必须满足完整次序链 `1 ≤ ghostMin ≤ ghostMax ≤ comfortMin ≤ comfortMax < accentMin ≤ 127`, 不满足 ⇒ `INVALID_PARAMETER_RANGE`",
                 &["kind", "seed"],
                 json!({
                     "kind": kind("velocityShapeClip"),
@@ -984,7 +984,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackSampler",
-                "给一条音轨绑定采样器定义文件（`null` = 解绑）。⚠ 这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源）",
+                "给一条音轨绑定采样器定义文件（`null` = 解绑）。这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源）",
                 &["kind", "trackId", "sampler"],
                 json!({
                     "kind": kind("setTrackSampler"),
@@ -1413,7 +1413,7 @@ pub fn ops_items() -> Value {
             ),
         ],
         "description": format!(
-            "逐 kind 的 op 形状（`OP_KINDS` 全集，共 {} 个）。要写 EQ / 混响 / 卷积混响见 `insertDevice` 分支的 `device.params.items`；要建发送见 `connectRouting` 的 `edgeKind:\"SendToAux\"`。⭐ 顶层 `clipId` 的逐 kind 口径见根上的 `x-envelope` 与每个分支的 `x-envelope.clipId`。",
+            "逐 kind 的 op 形状（`OP_KINDS` 全集，共 {} 个）。要写 EQ / 混响 / 卷积混响见 `insertDevice` 分支的 `device.params.items`；要建发送见 `connectRouting` 的 `edgeKind:\"SendToAux\"`。顶层 `clipId` 的逐 kind 口径见根上的 `x-envelope` 与每个分支的 `x-envelope.clipId`。",
             OP_KINDS.len(),
         ),
     });
@@ -1421,7 +1421,7 @@ pub fn ops_items() -> Value {
     items
 }
 
-/// ⭐ `#177` 坑④：把"顶层 `clipId` 在**这个** kind 上是否必需"逐分支广播出去。
+/// `#177` 坑④：把"顶层 `clipId` 在**这个** kind 上是否必需"逐分支广播出去。
 ///
 /// 真相只有一份（[`crate::domain::notes::ENVELOPE_CLIP_KINDS`]，由
 /// `NoteOp::reads_envelope_clip` 派生）；本函数只负责把它**写成可读的形状**：
@@ -1430,7 +1430,7 @@ pub fn ops_items() -> Value {
 /// - 每个分支多一个 `x-envelope.clipId`（机器读：`"required"` / `"ignored"`）；
 /// - 根上多一个 `x-envelope`（两个 kind 清单 + 两条"不在 `ops` 里"的附加条件）。
 ///
-/// ⚠ 用 `x-` 前缀：JSON Schema 允许未知关键字（它们是注解）。分支里**无法**表达
+/// 用 `x-` 前缀：JSON Schema 允许未知关键字（它们是注解）。分支里**无法**表达
 /// "顶层实参"——这正是本票选"顶层条件必需 ＋ 运行期校验"而不是 `if/then` 的原因
 /// （`if/then` 的 `if` 只能看 `ops`，而 `required` 在顶层 ⇒ 两者不在同一层）。
 fn publish_envelope_clip(items: &mut Value) {
@@ -1449,9 +1449,9 @@ fn publish_envelope_clip(items: &mut Value) {
             };
             let required = ENVELOPE_CLIP_KINDS.contains(&kind.as_str());
             let note = if required {
-                "⭐ 顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）"
+                "顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）"
             } else {
-                "⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）"
+                "顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）"
             };
             let Value::Object(map) = branch else {
                 continue;

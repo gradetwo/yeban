@@ -48,7 +48,7 @@
 //!
 //! 证据：判据 `tests/trap_175.rs::a_misspelled_effect_param_is_refused_with_the_nearest_name`。
 //!
-//! ⚠ **刻意不认**的两个名字（引擎同样不认，见 `insert.rs` 的模块文档）：
+//! **刻意不认**的两个名字（引擎同样不认，见 `insert.rs` 的模块文档）：
 //! `reverb_mix`、`reverb_width`。本表里也不许出现它们。
 
 use serde_json::{Value, json};
@@ -270,7 +270,7 @@ const FILTER: EffectGroup = EffectGroup {
             min: 20.0,
             max: 20_000.0,
             default: 20_000.0,
-            doc: "低通截止频率（⚠ 没有 `filter_cutoff_hz` 这个别名，引擎刻意不认）",
+            doc: "低通截止频率（没有 `filter_cutoff_hz` 这个别名，引擎刻意不认）",
         },
         EffectParam {
             name: "resonance",
@@ -289,10 +289,10 @@ const FILTER: EffectGroup = EffectGroup {
             max: 1.0,
             default: 0.0,
             doc: "驱动量（0..=1 的旋钮，**等 dB** 映射到 0..=+36 dB 预增益）。`0` 是逐位旁通；\
-                  输出按 0.25 参考幅度自补偿 ⇒ 只换谐波、不换音量。⚠ 修前只有 0..=+5.1 dB\
+                  输出按 0.25 参考幅度自补偿 ⇒ 只换谐波、不换音量。修前只有 0..=+5.1 dB\
                   （`1.0 + 旋钮 · 0.8`）⇒ 在 −12 dBFS 的声部上谐波比约 −31 dB，听感是\"旋钮没反应\"。\
                   本旋钮是**合成器与通道条唯一的失真级**：要\"后级失真\"就把 `cutoff_hz` 开大再拧它。\
-                  ⚠ **仅非采样器轨道生效**：本组参数由合成器投影 `ToneParams::from_devices` 读取，\
+                  **仅非采样器轨道生效**：本组参数由合成器投影 `ToneParams::from_devices` 读取，\
                   采样器轨不读这条滤波驱动；采样器轨要饱和请用链级 `tape_drive`",
         },
     ],
@@ -428,7 +428,7 @@ const DYN_EQ: EffectGroup = EffectGroup {
 const REVERB: EffectGroup = EffectGroup {
     id: "reverb",
     title: "混响（Freeverb）",
-    summary: "插入式 Freeverb；湿路参数叫 `reverb_wet`（⚠ 引擎刻意不认 `reverb_mix` / `reverb_width`）",
+    summary: "插入式 Freeverb；湿路参数叫 `reverb_wet`（引擎刻意不认 `reverb_mix` / `reverb_width`）",
     params: &[
         EffectParam {
             name: "reverb_size",
@@ -653,7 +653,7 @@ const DELAY: EffectGroup = EffectGroup {
 const TAPE: EffectGroup = EffectGroup {
     id: "tape",
     title: "磁带饱和",
-    summary: "链级磁带饱和（`pade_tanh`＋2x 过采样＋湿路低通），位置在通道条之后、Freeverb 之前；链级 ⇒ 覆盖采样器轨（⚠ 通道条的 `drive` 是滤波器驱动，不作用于采样器轨）。级建成条件：`tape_drive > 0` 且 `tape_mix > 0`（任一缺省 ⇒ 不建器件，不另设 enabled 开关）。过采样往返延迟 31 采样，进器件的 `latency_samples`（PDC 唯一事实源）。",
+    summary: "链级磁带饱和（`pade_tanh`＋2x 过采样＋湿路低通），位置在通道条之后、Freeverb 之前；链级 ⇒ 覆盖采样器轨（通道条的 `drive` 是滤波器驱动，不作用于采样器轨）。级建成条件：`tape_drive > 0` 且 `tape_mix > 0`（任一缺省 ⇒ 不建器件，不另设 enabled 开关）。过采样往返延迟 31 采样，进器件的 `latency_samples`（PDC 唯一事实源）。",
     params: &[
         EffectParam {
             name: "tape_drive",
@@ -699,7 +699,7 @@ const TAPE: EffectGroup = EffectGroup {
             max: 0.5,
             default: 0.0,
             doc: "曲线不对称量（0 = 对称 ⇒ 纯奇次谐波；> 0 产生偶次谐波，磁带「暖」的来源）。\
-                  ⚠ 只在级建成时生效（`tape_drive > 0` 且 `tape_mix > 0`）；\
+                  只在级建成时生效（`tape_drive > 0` 且 `tape_mix > 0`）；\
                   小信号增益会略降（−1 dB 量级），用 `tape_trim_db` 补",
         },
         EffectParam {
@@ -764,7 +764,7 @@ const TAPE: EffectGroup = EffectGroup {
 ///   抓"样本没超但重建波形超了"的那一类峰；
 /// - **天花板**（`limiter_ceiling_db`）：软膝渐近到它 ⇒ 输出峰值**严格**不超过它；
 ///   它**可以低于阈值**，此时稳态峰值上限就是它（增益按 `min(阈值, 天花板)` 压峰，
-///   阈值仍是压限的起始点）。⚠ 旧实现里这一格是反的：稳态峰值被钉在阈值上、
+///   阈值仍是压限的起始点）。旧实现里这一格是反的：稳态峰值被钉在阈值上、
 ///   天花板只兜过冲，且净化层会静默把 ≤ 阈值的天花板抬到阈值之上（P0-1，已修）；
 /// - **释放**（`limiter_release_ms`）：增益从 0 回到 1 所需时间。
 ///
@@ -943,7 +943,7 @@ const CRUSHER: EffectGroup = EffectGroup {
     id: "crusher",
     title: "比特碾碎",
     summary: "先量化（bits）再采样保持降采样（down）的老采样器质感；aa 在分频前后各混一级单极点低通压混叠。\
-              插入链位置在磁带饱和之后、软削波器之前。⚠ 缺省 16 bit / 1 / 0 不是逐位恒等（量化步长真实改低位）。",
+              插入链位置在磁带饱和之后、软削波器之前。缺省 16 bit / 1 / 0 不是逐位恒等（量化步长真实改低位）。",
     params: &[
         EffectParam {
             name: "crush_bits",

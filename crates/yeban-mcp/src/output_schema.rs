@@ -23,26 +23,26 @@
 //! [`validate_complete`] 额外核"声明的每个字段名都出现"）。覆盖面就是 [`COVERED_TOOLS`]
 //! 那一份清单（⛔ 别在别处抄它的长度）。
 //!
-//! ⚠ 一个已知的**两种成功形状**：`yeban_merge_proposal` 在"这份提案已经合并过"
+//! 一个已知的**两种成功形状**：`yeban_merge_proposal` 在"这份提案已经合并过"
 //! 时返回一条**更短**的记录（只有 `merged` / `alreadyMerged` / `appliedOps` /
 //! `persisted` / `nextStep` / `proposal`，没有 `commit` / `baseCommitMoved` / `projectDigest`）。
 //! 因此那份 schema 的 `required` 只列**两种形状都有**的字段，并在 `description`
 //! 里逐字说明缺的是哪几个 —— 写成"理想形状"会让幂等合并的那次响应**违反自己的 schema**。
 //!
-//! ⭐ 同一条"两种形状"的口径**不适用于** `data.merge`（s33 现读）：那三个提案类工具的
+//! 同一条"两种形状"的口径**不适用于** `data.merge`（s33 现读）：那三个提案类工具的
 //! `merge` 槽里装的是 `apply_merge` 对**本次调用刚创建、状态恒为 `Open`** 那条提案的输出，
 //! 幂等臂在那条路径上不可达 ⇒ 那一槽的九键**全为恒发**。两份 schema 共用同一份
 //! `properties`（[`merge_shape_properties`]），差别只在 `required` 与 `commitModel`
 //! （派发器只注入**外层** `data`）。
 //!
-//! ⚠ 第二种**按参数分支**的形状（`ADR-0020`）：`yeban_render_master` 的
+//! 第二种**按参数分支**的形状（`ADR-0020`）：`yeban_render_master` 的
 //! `contributions` 缺省 `false` ⇒ 响应里**没有** `contributions` / `contributionsBasis`；
 //! 打开时才出现。这两键同样只进 `properties`、不进 `required`，而
 //! [`validate_complete`] 的"全字段"反校必须用 `contributions: true` 的那次响应
 //! （`tests/props_176.rs` 与 `tests/render_master.rs` 各有一处）。
 //! ⛔ 缺省形状用 [`validate`]（它只核 `required` 与已出现字段的类型）。
 //!
-//! ⭐ `ADR-0032`（缺口 `G17`）：**凡 [`COVERED_TOOLS`] 列出的 schema 都声明 `commitModel`** —— 它是每条
+//! `ADR-0032`（缺口 `G17`）：**凡 [`COVERED_TOOLS`] 列出的 schema 都声明 `commitModel`** —— 它是每条
 //! 成功回执都存在的自述键，由 [`with_commit_model`] 在 `finish` 之外**统一**挂上
 //! （`properties` + `required` 一起）。真实响应同样由 `apply_inner` 统一注入，
 //! 因此"声明的"与"发的"仍是同一件事，⛔ 不是理想形状。
@@ -55,15 +55,15 @@
 //!    `["number","null"]` 这类联合类型按"任一匹配"处理）；
 //! 4. 已声明且出现的字段，其 `const` 与取值**逐值相等**；
 //! 5. 已声明且出现的字段，其 `enum` 含该取值；
-//! 6. ⭐ **逐层递归**（s29 起）：对象字段再核一遍 2–5，数组的每个元素按 `items` 再核一遍，
+//! 6. **逐层递归**（s29 起）：对象字段再核一遍 2–5，数组的每个元素按 `items` 再核一遍，
 //!    路径带下标（`$.warnings[0].code`）。
 //!
-//! ⚠ 第 4、5 条是 `MCP-TOOL-005` 的 edit_automation／redo／reject_proposal 批**补上**的：在此之前 `const` 与 `enum` **只声明不核对**，
+//! 第 4、5 条是 `MCP-TOOL-005` 的 edit_automation／redo／reject_proposal 批**补上**的：在此之前 `const` 与 `enum` **只声明不核对**，
 //! 于是 `edit_notes` 那份把 `pendingMerge` 写成 `const true` 的 schema 与它自己 `autoMerge: true`
 //! 的真实响应（该键为 `false`）**互相矛盾却全绿**。反面判据 `the_validator_can_go_red_and_the_schema_is_not_idealised`
 //! 现在把这两类矛盾都钉成"能变红"。
 //!
-//! ⚠ 第 6 条是 **s28 第二片**补的，病根与上一条同型且更大：校验器原来**只在顶层跑一次**，
+//! 第 6 条是 **s28 第二片**补的，病根与上一条同型且更大：校验器原来**只在顶层跑一次**，
 //! 于是 `warnings` 里声明的 `items.code.enum` 从不核对 ⇒ 名册可以随便改而全绿（台账 §22.16）。
 //! "声明了但从不核对"的键就是装饰，装饰越多越容易把矛盾藏进 CI 的绿灯里。
 //!
@@ -82,7 +82,7 @@ pub const VALIDATES: &str = "result.data";
 /// 顺序 = 注册表顺序里的出现顺序（现读 `tools.rs` 里 `name:` 那几行的行号）；判据要求
 /// 这份清单与真实广播面**双向一致**（每个列出的工具都有 schema；每个有 schema 的工具都在清单里）。
 ///
-/// ⚠ 这是**唯一**一份覆盖面清单：模块文档、判据与 `commitModel` 的说明都引用它，
+/// 这是**唯一**一份覆盖面清单：模块文档、判据与 `commitModel` 的说明都引用它，
 /// ⛔ 不在别处再抄一遍数量（"工具数手抄值会陈旧"这条教训在本仓库两周内被证明过两次）。
 pub const COVERED_TOOLS: [&str; 10] = [
     "yeban_propose_section",
@@ -164,7 +164,7 @@ pub fn validate(schema: &Value, data: &Value) -> Result<(), Violation> {
 
 /// 已声明字段的逐层核对：`required` 的缺席 ＋ `properties` 的递归 ＋ 数组的 `items` 递归。
 ///
-/// ⚠ 本函数于 s29 之前**只在顶层跑一次**（`properties` 的每个值只过 [`check_declared`]，只看类型）。
+/// 本函数于 s29 之前**只在顶层跑一次**（`properties` 的每个值只过 [`check_declared`]，只看类型）。
 /// 那时的病根与 `const`/`enum` 那一条同型：`warnings` 声明了 `items`，而 `items` 里的
 /// `code.enum` **从不核对** ⇒ 广播出去的形状与真实响应互相矛盾却全绿（台账 §22.16）。
 /// 现在声明面与可执行面重新变成同一件事：本模块用到的关键字 = `type` / `required` / `const` /
@@ -253,7 +253,7 @@ pub fn declared_fields(schema: &Value) -> Vec<String> {
 
 /// 一处声明对一份取值的核对：`type` ＋ `const` ＋ `enum`。
 ///
-/// ⚠ 后两者于 `MCP-TOOL-005` 的 edit_automation／redo／reject_proposal 批**才真的核对**。病根是实测过的：`edit_notes`
+/// 后两者于 `MCP-TOOL-005` 的 edit_automation／redo／reject_proposal 批**才真的核对**。病根是实测过的：`edit_notes`
 /// 曾把 `pendingMerge` 写成 `const true`，而校验器只核 `type` ⇒ 那份 schema 与
 /// `autoMerge: true` 的真实响应**互相矛盾却全绿**（"声明了但从不核对"的键就是
 /// 装饰，装饰越多越容易把矛盾藏进 CI 的绿灯里）。
@@ -370,7 +370,7 @@ fn commit_model_schema() -> Value {
 /// 2. 这个键在实现里只有**一个**来源（`domain::commit_model_of` → `apply_inner` 的注入），
 ///    每份 schema 里它是同一句话 ⇒ 逐处手抄等于把本票要治的"易错"搬进生产代码。
 ///
-/// ⚠ 覆盖面 = [`COVERED_TOOLS`] 列出的那些工具。**没有**被列出的工具（含 `list_proposals`
+/// 覆盖面 = [`COVERED_TOOLS`] 列出的那些工具。**没有**被列出的工具（含 `list_proposals`
 /// 等）的响应同样带这个键（注入点在
 /// 唯一出口上），只是**尚未**声明 `outputSchema` —— 把声明面扩大到注册表里的**每一个**工具
 /// 不是本票的范围（`list_proposals` 与 `launch_scene` 另有"必须不广播"的判据钉着）。
@@ -452,7 +452,7 @@ fn undo_display_schema() -> Value {
     })
 }
 
-/// ⭐ `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
+/// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
 /// `schemas/mcp-tools.schema.json` 的 `definitions.WarningCode.enum`（机械对账 =
 /// `scripts/guards/check_warning_codes.py`：实现侧构造点与该名册必须**集合相等**）；
 /// 这里的子集由**调用链现读**得来（台账 §22.16）：`proposal_warnings`（`domain/mod.rs`，=
@@ -463,7 +463,7 @@ fn undo_display_schema() -> Value {
 /// `ignoredStripDevices` 由提案侧与母带侧**共用** —— 同一判定、同一形状，母带那枚
 /// 登记不变；`sampler_binding_warnings` 同批也挂进 `warnings[]`，但它用的是 `kind`
 /// 不是 `code`，⛔ 不进这个名册）。
-/// ⚠ 名册里不广播的 SFZ 四枚（`sfzSamplesUnreadable` / `sfzCcGatedSilence` /
+/// 名册里不广播的 SFZ 四枚（`sfzSamplesUnreadable` / `sfzCcGatedSilence` /
 /// `sfzSampleBudgetTruncated` / `sfzParserWarning`）⛔ 不在任何子集里
 /// —— 它们只出自 `yeban_load_sfz` 的响应构造器（`domain/sfz.rs` 的 `samples_warning` /
 /// `budget_truncation_warning` / `cc_gate_warning`，经 `all_warnings` 装配），
@@ -477,7 +477,7 @@ const PROPOSAL_WARNING_CODES: [&str; 4] = [
     "unrecognisedInstrumentParam",
 ];
 
-/// ⭐ `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
+/// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// `silent_sources_warning` + `ignored_strip_devices_warning` +
 /// `incomplete_drum_note_map_warning` + `unrouted_tracks_warning` +
 /// `master_fader_warning` + `normalize_true_peak_unverified_warning` 只在
@@ -570,7 +570,7 @@ fn render_warning_items() -> Value {
     })
 }
 
-/// ⭐ s30：把一份**逐键名册**装成对象 schema —— ⛔ 不要用一个大 `json!` 字面量写名册。
+/// s30：把一份**逐键名册**装成对象 schema —— ⛔ 不要用一个大 `json!` 字面量写名册。
 ///
 /// 这条不是风格，是实测换来的（run `41236805286`，2026-11-01）：`sources[]` 那份
 /// "15 键 **含**内层 `sampler` 22 键"的字面量直接
@@ -614,9 +614,9 @@ fn nullable_roster(entries: &[(&str, Value)]) -> Value {
     roster_typed(&["object", "null"], entries)
 }
 
-/// ⭐ s30：`yeban_edit_automation` 的 `data.lane.points[]` 逐条形状。
+/// s30：`yeban_edit_automation` 的 `data.lane.points[]` 逐条形状。
 /// 拼装点唯一（`domain/automation.rs` 里 `lane.insert("points", …)` 那段 `json!`，四键**恒发**）。
-/// ⚠ `value` 声明成 `["number","null"]` 是诚实话而非保守：`AutomationPoint.value` 是 `f32`，
+/// `value` 声明成 `["number","null"]` 是诚实话而非保守：`AutomationPoint.value` 是 `f32`，
 /// 而 `serde_json` 把 `NaN`/`Infinity` **静默写成 `null`**（`json_f32` 的文档明说同一件事）。
 /// `curve` 的词表⛔ **不是这里手抄的**：唯一名册是 [`crate::domain::extension_pure::CURVE_NAMES`]
 /// （`automation.rs` 那句"⛔ 不复制第二套"同样适用于 schema 侧），它与模型 `CurveType` 的双射
@@ -639,12 +639,12 @@ fn automation_point_items() -> Value {
     ])
 }
 
-/// ⭐ s30：`yeban_query_engine_state` 的 `data.sends[]` 逐条形状。
+/// s30：`yeban_query_engine_state` 的 `data.sends[]` 逐条形状。
 /// 拼装点唯一（`domain/engine_state.rs` 的 `send_edges_value`，八字段**恒发**）。
 /// 三处可空都有来源：`gainDb` = `RoutingEdge.gain_db: Option<f32>`（`null` = 单位增益，
 /// 与 `0.0` **可区分**，这是这条契约的意义所在）；两个 `*Name` = 节点查不到音轨时
 /// `map_or(Value::Null, …)` ⇒ 显示名缺席是常态（目标是 bus/master 时按 id 走）。
-/// ⭐ s35：`kind` 由裸 `string` 收紧成 **`const`** —— 依据是生产者自己那行过滤器
+/// s35：`kind` 由裸 `string` 收紧成 **`const`** —— 依据是生产者自己那行过滤器
 /// （`.filter(|edge| edge.kind == RoutingKind::SendToAux)`）：这里**只发发送边**，
 /// 所以四条路由词表里有三条永远不会出现。词⛔ 不手抄：值直接由 `serde_json::to_value(RoutingKind::SendToAux)`
 /// 取（与线协议同一份 serde 名）。等式由判据
@@ -680,12 +680,12 @@ fn device_kind_enum() -> Value {
     })
 }
 
-/// ⭐ s35：`data.track.devices[].params[]` 七键（此前整条 `track` 是一处裸 `["object","null"]`）。
+/// s35：`data.track.devices[].params[]` 七键（此前整条 `track` 是一处裸 `["object","null"]`）。
 /// 拼装点唯一（`domain/engine_state.rs` 的 `device_chain_value` 里那段 `json!`，七键**恒发**）。
 /// 三处可空各有来源：`unit` = 模型 `ParameterValue.unit: Option<String>`（`None` = "无量纲/未标注"，
 /// 是一等状态）；`canonicalName` / `effect` = `recognised.map(…)` ⇒ **未识别的参数这两键恒为 `null`**，
 /// 那是 `recognised:false` 的机械后果，不是缺件。
-/// ⚠ `value` 声明成可空与 `lane.points[].value` 同一个理由：`f32` 的 `NaN`/`±Inf` 被 `serde_json`
+/// `value` 声明成可空与 `lane.points[].value` 同一个理由：`f32` 的 `NaN`/`±Inf` 被 `serde_json`
 /// **静默写成 `null`**；模型的 `ParameterValue::validate` 拒绝非有限值，所以 `null` 只可能来自
 /// 没过校验的路径 —— 如实登记，不假装它是"不可能"。
 #[must_use]
@@ -701,7 +701,7 @@ fn engine_param_items() -> Value {
     ])
 }
 
-/// ⭐ s35：`data.track.devices[]` 十二键（逐台设备一行）。
+/// s35：`data.track.devices[]` 十二键（逐台设备一行）。
 /// 拼装点唯一（同上 `device_chain_value` 的 `devices.push(json!({...}))`，十二键**恒发**）。
 /// `paramCount` = `params.len()`、`active` = `!bypassed && kind == InternalEffect`（引擎武装规则）、
 /// `effects` = 该设备参数命中的**效果器组 id**（`&'static str`，去重保序 ⇒ 数组，元素是字符串）。
@@ -729,8 +729,8 @@ fn engine_device_items() -> Value {
     ])
 }
 
-/// ⭐ s35：`data.track.inserts[]` 九键（每格一行，与 `devices[]` **同源同序**——同一个循环体里 push）。
-/// ⚠ 这条名册的意义在于它与 `devices[]` **不是一回事**：`inserts` 给的是**名字**
+/// s35：`data.track.inserts[]` 九键（每格一行，与 `devices[]` **同源同序**——同一个循环体里 push）。
+/// 这条名册的意义在于它与 `devices[]` **不是一回事**：`inserts` 给的是**名字**
 /// （`recognisedParams` / `unrecognisedParams` 两个字符串数组），`devices` 给的是**值**
 /// （`params[]` 逐条带 `value` / `unit`）；两处的 `deviceKind` 与 `kind` 是同一个 serde 名。
 #[must_use]
@@ -757,7 +757,7 @@ fn engine_insert_items() -> Value {
     ])
 }
 
-/// ⭐ s35：`yeban_query_engine_state` 的 `data.track` —— 八键（此前是一整处裸 `["object","null"]`）。
+/// s35：`yeban_query_engine_state` 的 `data.track` —— 八键（此前是一整处裸 `["object","null"]`）。
 /// 生产者两处拼装：`device_chain_value(track)` 的七键 + `snapshot` 里 `fields.insert("sends", …)`
 /// 追加的第八键（**只在点名音轨时**这条路径才被走到，缺省调用整个 `track` 是 `null`）。
 /// `sends[]` 复用 [`send_edge_items`]（同一个 `send_edges_value`，与顶层 `data.sends[]` 逐字节同形）。
@@ -790,7 +790,7 @@ fn query_track() -> Value {
     ])
 }
 
-/// ⭐ s35：`data.stateSources` 九键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
+/// s35：`data.stateSources` 九键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
 /// 拼装点唯一（`domain/engine_state.rs` 的 `snapshot` 里那份 `json!`）：九个值全是**字面字符串**
 /// （没有 `Option`、没有数字），逐条写明该读数从哪儿取。
 #[must_use]
@@ -809,7 +809,7 @@ fn state_sources() -> Value {
     ])
 }
 
-/// ⭐ T-FIX-1085：`data.sources[].sampler.ccGateCensus` 的逐键形状。
+/// T-FIX-1085：`data.sources[].sampler.ccGateCensus` 的逐键形状。
 /// 唯一拼装点是 `domain::sfz::CcGateCensus::to_value`（装载回执与渲染报告共用同一份）。
 #[must_use]
 fn cc_gate_census_items() -> Value {
@@ -826,12 +826,12 @@ fn cc_gate_census_items() -> Value {
     })
 }
 
-/// ⭐ s30：`data.sources[].sampler` 那一层（22 键，可空对象）。
+/// s30：`data.sources[].sampler` 那一层（22 键，可空对象）。
 /// 拼装点唯一（`domain/render.rs` 的 `SamplerReport::to_value`）；22 键⛔ **一个都可空不了**
 /// （字段表里没有一个 `Option`：`String`/`usize`/`u64`/`bool`/`Vec<String>`）。
-/// ⭐ 第五份报告 A-2 加 `notLoadedSamplePaths` 与 `unreadable` 两键：
+/// 第五份报告 A-2 加 `notLoadedSamplePaths` 与 `unreadable` 两键：
 /// `missingSamplePaths` 自此只收**文件不存在**，未加载与读不动各有其位。
-/// ⭐ T-FIX-1085 加 `ccGateCensus`：按需装载会把初值下 CC 门控关着的区域判为
+/// T-FIX-1085 加 `ccGateCensus`：按需装载会把初值下 CC 门控关着的区域判为
 /// "不装样本"，没有这份普查就无法把 CC 门控静音与缺样本区分开。
 #[must_use]
 fn sampler_items() -> Value {
@@ -885,7 +885,7 @@ fn sampler_items() -> Value {
     ])
 }
 
-/// ⭐ s30：`yeban_render_master` 的 `data.sources[]` 逐条形状（15 键），其内
+/// s30：`yeban_render_master` 的 `data.sources[]` 逐条形状（15 键），其内
 /// `sampler` 那一层由 [`sampler_items`]（22 键）给出 —— 两层的唯一拼装点都是
 /// `domain/render.rs` 的 `to_value`。
 ///
@@ -912,7 +912,7 @@ fn source_items() -> Value {
     ])
 }
 
-// ⭐ s31：以下名册填的是 `yeban_render_master` 响应里**十一处裸声明槽** —— 十处
+// s31：以下名册填的是 `yeban_render_master` 响应里**十一处裸声明槽** —— 十处
 // `{"type":"object"}` 属性槽（`request` / `probability` / `ratchet` / `audio` / `peak` /
 // `normalize` / `loudness` / `bwf` / `midiSource` / `contributionsBasis`）加一处
 // **连 `items` 都没有**的 `{"type":"array"}`（`contributions`，比裸对象更弱：元素形状完全未声明）。
@@ -920,16 +920,16 @@ fn source_items() -> Value {
 // ⛔ 不写"理想形状"。两处刻意留弱（`unsupportedCounts` 的开键映射、`ops` 的 56 变体标签联合）
 // 由各自的判据点名，理由写在 [`render_master`] 末尾。
 //
-// ⚠ `const` 只用在工作量小的**字面量布尔/整数旗标**上（`wired: true` 那类）：它们变假就是
+// `const` 只用在工作量小的**字面量布尔/整数旗标**上（`wired: true` 那类）：它们变假就是
 // 契约变了，值得让判据红。散文键（`method` / `semantics` / `note`）只声明 `type` —— 改一个
 // 逗号不该强迫改 schema，而把文案钉成 `const` 换来的是"改措辞时必红"，不是"说谎时必红"。
 
-/// ⭐ s31：`data.request` —— 本次请求的回显（18 键，全部**恒发**）。
+/// s31：`data.request` —— 本次请求的回显（18 键，全部**恒发**）。
 /// 拼装点唯一（`domain/render.rs` 的 `RenderRequest::to_value`）。
-/// ⚠ `null` 在这里是**语义**而非缺席：`frames: null` = "没给显式帧数、按工程末端推导"，
+/// `null` 在这里是**语义**而非缺席：`frames: null` = "没给显式帧数、按工程末端推导"，
 /// 与 `data.frames`（实际长度）不是同一个含义（`#252`）；`startTick` / `endTick`
 /// 的 `null` = "该端没给、取缺省（起点 0 / 终点全程末端）"。
-/// ⚠ 既有不一致（登记在案，不在本线范围）：`to_value` 还恒发 `sampleLimits`，
+/// 既有不一致（登记在案，不在本线范围）：`to_value` 还恒发 `sampleLimits`，
 /// 本名册未收录它 —— 校验器不查多余键 ⇒ 不影响校验，但名册与回显并不严格同集。
 #[must_use]
 fn render_request_roster() -> Value {
@@ -955,10 +955,10 @@ fn render_request_roster() -> Value {
     ])
 }
 
-/// ⭐ `data.renderRange` —— 部分渲染的已解析区间（10 键，**条件出现**：
+/// `data.renderRange` —— 部分渲染的已解析区间（10 键，**条件出现**：
 /// 只在请求给了 `startTick` / `endTick` 时；缺省整块不出现 ⇒ 不进 `required`）。
 /// 拼装点唯一（`domain/render.rs` 的 `RenderRange::to_value`）。
-/// ⭐ 第五份报告 B-1 加 `coldStart` 键（真区间渲染的起点语义声明；
+/// 第五份报告 B-1 加 `coldStart` 键（真区间渲染的起点语义声明；
 /// 跨点追补落地后该键写明追补与残余冷启动，键名沿用不改）。
 #[must_use]
 fn render_range_roster() -> Value {
@@ -976,7 +976,7 @@ fn render_range_roster() -> Value {
     ])
 }
 
-/// ⭐ **空轨点名**（`data.emptySources`，3 键）—— 拼装点唯一
+/// **空轨点名**（`data.emptySources`，3 键）—— 拼装点唯一
 /// （`domain/render.rs` 的 `RenderArtifact::details`）。
 ///
 /// 它是 `sourceNodes` / `sources[]` 剔除空轨后的**补偿读数**：被剔掉的轨在这里
@@ -993,7 +993,7 @@ fn empty_sources_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.probability`（5 键）—— 概率触发的实测读数。
+/// s31：`data.probability`（5 键）—— 概率触发的实测读数。
 /// 拼装点唯一（`domain/render.rs` 里 `map.insert("probability", …)` 那段 `json!`）。
 #[must_use]
 fn probability_roster() -> Value {
@@ -1006,7 +1006,7 @@ fn probability_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.ratchet`（8 键）。拼装点同上（`map.insert("ratchet", …)`）。
+/// s31：`data.ratchet`（8 键）。拼装点同上（`map.insert("ratchet", …)`）。
 #[must_use]
 fn ratchet_roster() -> Value {
     roster(&[
@@ -1021,7 +1021,7 @@ fn ratchet_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.audio`（9 键）。拼装点唯一（`map.insert("audio", …)`）。
+/// s31：`data.audio`（9 键）。拼装点唯一（`map.insert("audio", …)`）。
 #[must_use]
 fn audio_roster() -> Value {
     roster(&[
@@ -1040,7 +1040,7 @@ fn audio_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.audio.resampler`（3 键，全字符串）。
+/// s31：`data.audio.resampler`（3 键，全字符串）。
 #[must_use]
 fn resampler_roster() -> Value {
     roster(&[
@@ -1050,7 +1050,7 @@ fn resampler_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.audio.bitExactness`（2 键，全字符串）—— D32 的"承诺到哪一层"。
+/// s31：`data.audio.bitExactness`（2 键，全字符串）—— D32 的"承诺到哪一层"。
 #[must_use]
 fn bit_exactness_roster() -> Value {
     roster(&[
@@ -1059,7 +1059,7 @@ fn bit_exactness_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.audio.assets[]` 逐条形状（17 键，**恒发**；字段表里只有两个 `Option`）。
+/// s31：`data.audio.assets[]` 逐条形状（17 键，**恒发**；字段表里只有两个 `Option`）。
 /// 拼装点唯一（`domain/render.rs` 的 `AudioAssetReport::to_value`）。
 #[must_use]
 fn audio_asset_items() -> Value {
@@ -1084,8 +1084,8 @@ fn audio_asset_items() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.peak`（8 键）。拼装点唯一（`map.insert("peak", …)`）。
-/// ⚠ `before`/`after`/`target` 都是 `f32` ⇒ 声明 `["number","null"]`：`serde_json` 把
+/// s31：`data.peak`（8 键）。拼装点唯一（`map.insert("peak", …)`）。
+/// `before`/`after`/`target` 都是 `f32` ⇒ 声明 `["number","null"]`：`serde_json` 把
 /// `NaN`/`Infinity` **静默写成 `null`**（同一口径见 [`automation_point_items`] 的 `value`）。
 #[must_use]
 fn peak_roster() -> Value {
@@ -1104,7 +1104,7 @@ fn peak_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.normalize`（5 键）。拼装点唯一（`map.insert("normalize", …)`）。
+/// s31：`data.normalize`（5 键）。拼装点唯一（`map.insert("normalize", …)`）。
 #[must_use]
 fn normalize_roster() -> Value {
     roster(&[
@@ -1116,7 +1116,7 @@ fn normalize_roster() -> Value {
     ])
 }
 
-/// ⭐ C-1 遗留：`masteringClipper` 回显对象（5 键，全数字）。
+/// C-1 遗留：`masteringClipper` 回显对象（5 键，全数字）。
 /// 拼装点唯一（`domain/render.rs` 的 `mastering_clipper_value`）。
 /// 请求回显（`data.request.masteringClipper`）与响度块
 /// （`data.loudness.masteringClipper`）共用同一形状、同一名册；两处都**可空**
@@ -1132,7 +1132,7 @@ fn mastering_clipper_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.loudness`（17 键）。拼装点唯一（`LoudnessTarget::to_value`）。
+/// s31：`data.loudness`（17 键）。拼装点唯一（`LoudnessTarget::to_value`）。
 /// ⛔ **不要**把 `LoudnessTarget::failure()` 的那 13 个键并进来：那是带内错误
 /// `RENDER_FAILED` 的载荷（错误面），与本条（响应面）是同一结构体的**两个 `json!` 站点**。
 /// `verdict` 与 `gainBound` 的词表⛔ 不手抄：直接引用
@@ -1172,7 +1172,7 @@ fn loudness_roster() -> Value {
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
         ("masteringClipper", mastering_clipper_roster()),
         ("crestReductionDb", json!({"type": ["number", "null"]})),
-        // ⭐ T-FIX-49：当前参数下的可达响度上限，与目标越过上限时的诊断块。
+        // T-FIX-49：当前参数下的可达响度上限，与目标越过上限时的诊断块。
         (
             "reachableIntegratedLufs",
             json!({"type": ["number", "null"]}),
@@ -1188,7 +1188,7 @@ fn loudness_roster() -> Value {
     ])
 }
 
-/// ⭐ T-FIX-49：`data.loudness.reachability`（8 键，**可空**）。
+/// T-FIX-49：`data.loudness.reachability`（8 键，**可空**）。
 ///
 /// `null` 的三种情形都**不是**问题：没给目标、可达上限算不出、目标在上限之内。
 /// 非空时逐键给出目标、可达上限、差距、原因分类
@@ -1220,8 +1220,8 @@ fn reachability_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.bwf`（6 键，全字符串）。拼装点唯一（`map.insert("bwf", …)`）。
-/// ⚠ 里面的 `loudness` 是 `bext` v2 的**哨兵句**、不是 LUFS 读数 —— 它与顶层 `data.loudness`
+/// s31：`data.bwf`（6 键，全字符串）。拼装点唯一（`map.insert("bwf", …)`）。
+/// 里面的 `loudness` 是 `bext` v2 的**哨兵句**、不是 LUFS 读数 —— 它与顶层 `data.loudness`
 /// 撞名而含义无关，所以这一槽**故意**不给 `data.loudness` 的名册复用。
 #[must_use]
 fn bwf_roster() -> Value {
@@ -1235,7 +1235,7 @@ fn bwf_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.midiSource`（7 键）。拼装点唯一（`map.insert("midiSource", …)`，`#251`/`#268`）。
+/// s31：`data.midiSource`（7 键）。拼装点唯一（`map.insert("midiSource", …)`，`#251`/`#268`）。
 /// 这一槽一直是 `properties.insert` **单独挂**的（`serde_json` 宏的递归上限，见 [`render_master`]）；
 /// 名册装进自己的函数后深度与键数无关，但⛔ 不动那块字面量的写法。
 #[must_use]
@@ -1251,9 +1251,9 @@ fn midi_source_roster() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.contributions[]` 逐条形状（5 键，**恒发**）。
+/// s31：`data.contributions[]` 逐条形状（5 键，**恒发**）。
 /// 拼装点唯一（`domain/render.rs` 的 `TrackContribution::to_value`）。
-/// ⚠ 两个差值是 `Option<f64>`：`null` 的字面意思是"这条轨没留下任何 24-bit 级变化"
+/// 两个差值是 `Option<f64>`：`null` 的字面意思是"这条轨没留下任何 24-bit 级变化"
 /// **或**"渲染前它已经 mute"（口径全文在 [`contributions_basis_roster`] 的 `nullMeans` 里）。
 #[must_use]
 fn contribution_items() -> Value {
@@ -1266,8 +1266,8 @@ fn contribution_items() -> Value {
     ])
 }
 
-/// ⭐ s31：`data.contributionsBasis`（8 键）。拼装点唯一（`ADR-0020` 那段 `if let Some(rows)`）。
-/// ⚠ 整块**可选**（缺省时不出现）⇒ 它⛔ 不进 [`render_master`] 的 `required`；
+/// s31：`data.contributionsBasis`（8 键）。拼装点唯一（`ADR-0020` 那段 `if let Some(rows)`）。
+/// 整块**可选**（缺省时不出现）⇒ 它⛔ 不进 [`render_master`] 的 `required`；
 /// 但一旦存在，这 8 个键**全发** ⇒ 名册里的 `required` 是实打实的。
 #[must_use]
 fn contributions_basis_roster() -> Value {
@@ -1283,7 +1283,7 @@ fn contributions_basis_roster() -> Value {
     ])
 }
 
-/// ⭐ s32：`data.automation`（14 键）—— 音量自动化的**逐泳道读数**。
+/// s32：`data.automation`（14 键）—— 音量自动化的**逐泳道读数**。
 ///
 /// 为什么它是本票而不是又一次"顺手填一格"：s31 把 11 处**裸对象槽**填完之后，
 /// 静态对账（生产者 `details()` 的键集 ↔ schema 的 `properties`）剩下的**唯一一处**
@@ -1336,7 +1336,7 @@ fn automation_roster() -> Value {
     ])
 }
 
-/// ⭐ s32：`data.automation.granularity`（3 键）。`blockSize` 是定长整数 ⇒ 指到
+/// s32：`data.automation.granularity`（3 键）。`blockSize` 是定长整数 ⇒ 指到
 /// `yeban_render::render::L1_BLOCK_SIZE` 本身（⛔ 不写第二份 128）。
 #[must_use]
 fn automation_granularity_roster() -> Value {
@@ -1353,7 +1353,7 @@ fn automation_granularity_roster() -> Value {
     ])
 }
 
-/// ⭐ s32：`data.automation.domainTransfer`（3 键）—— 全三条都是口径散文 ⇒ 只声明类型。
+/// s32：`data.automation.domainTransfer`（3 键）—— 全三条都是口径散文 ⇒ 只声明类型。
 #[must_use]
 fn automation_domain_transfer_roster() -> Value {
     roster(&[
@@ -1363,7 +1363,7 @@ fn automation_domain_transfer_roster() -> Value {
     ])
 }
 
-/// ⭐ s32：`data.automation.tracks[]`（3 键）。拼装点 = `AutomationTrackReport::to_value`；
+/// s32：`data.automation.tracks[]`（3 键）。拼装点 = `AutomationTrackReport::to_value`；
 /// `node` 是 `EntityId` 的规范串、`track` 是轨名（可空串，⛔ 不是 `null`）。
 #[must_use]
 fn automation_track_items() -> Value {
@@ -1377,7 +1377,7 @@ fn automation_track_items() -> Value {
     ])
 }
 
-/// ⭐ s32：`data.automation.tracks[].lanes[]`（15 键）。
+/// s32：`data.automation.tracks[].lanes[]`（15 键）。
 /// 拼装点 = `AutomationLaneReport::to_value`，八个键**为 `null` 是常态**：
 /// 空泳道 ⇒ `firstTick`/`lastTick`/`firstValue`/`lastValue` 四个 `null`；
 /// 非 `DeviceParam` 目标 ⇒ `resolvedDeviceId`/`resolvedParamName`/`unresolved` 三个 `null`
@@ -1419,18 +1419,18 @@ fn automation_lane_items() -> Value {
     ])
 }
 
-/// ⭐ s34：`data.willCreate` 的**一份**名册，喂三个提案类工具（六条清单逐键声明）。
+/// s34：`data.willCreate` 的**一份**名册，喂三个提案类工具（六条清单逐键声明）。
 ///
 /// 为什么必须一份：这一槽的生产者是**同一个函数** `domain::section_build::summarize_ops`
 /// —— `domain/mod.rs` 里 `dryRun` 预览（`preview.insert("willCreate", …)`）与
 /// `apply_propose` 回执（`let will_create = …`）两处都调它，注释明写"因此不可能漂移"
 /// ⇒ 三处广播的键集合是同一份代码的输出，⛔ 三份手抄。
 ///
-/// ⚠ 八个键**全进** `required`：`summarize_ops` 的返回是逐字 `json!({...八键})` 字面量，
+/// 八个键**全进** `required`：`summarize_ops` 的返回是逐字 `json!({...八键})` 字面量，
 /// 六条清单恒发。宏调用（`yeban_set_macro`）展开的是别的 op 变体 ⇒ 清单是**空数组**、
 /// 键仍在场 ⇒ 把六条写成"可缺省"就是假话，也会让防掏空失去读数。
 ///
-/// ⚠ 两处词表的不同处理：`tracks[].kind` 的 `enum` **引用**唯一名册
+/// 两处词表的不同处理：`tracks[].kind` 的 `enum` **引用**唯一名册
 /// `domain::notes::TRACK_KINDS`（等式由常驻判据 `track_kinds_match_the_model_variant_names`
 /// 钉住）；`routingEdges[].kind` ⛔ 不上 `enum` —— 那份封闭词表登记在
 /// `schemas/project.schema.json`，`op_schema.rs` 的输入侧已另有一份，这里再抄就是**第三份手抄**。
@@ -1500,7 +1500,7 @@ fn will_create_track_items() -> Value {
 }
 
 /// `willCreate.clipPoolEntries[]`（3 键）。拼装点 = `summarize_ops` 的 `Op::AddClip` 臂；
-/// ⚠ `notes` 是**音符条数**（`clip.content.notes().map_or(0, BTreeMap::len)`），
+/// `notes` 是**音符条数**（`clip.content.notes().map_or(0, BTreeMap::len)`），
 /// 不是音符数组 —— 名字容易读成后者，所以类型在这里必须写实。
 #[must_use]
 fn will_create_clip_items() -> Value {
@@ -1564,7 +1564,7 @@ fn propose_section() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_propose_section 成功响应的 data",
-            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。⚠ **两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。",
+            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。**两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。",
         ),
         &[
             "created",
@@ -1604,7 +1604,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`（本调用先写隔离提案分支）。`proposal` 为摘要；`includeOps:true` 时多 `ops`。⚠ 两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。",
         ),
         &[
             "created",
@@ -1714,14 +1714,14 @@ fn set_macro() -> Value {
     ))
 }
 
-/// ⭐ s33：`data.merge` 那一槽与 [`merge_proposal`] 的**同一份**形状体（键集合逐字同源）。
+/// s33：`data.merge` 那一槽与 [`merge_proposal`] 的**同一份**形状体（键集合逐字同源）。
 ///
 /// 为什么必须一份而不是两份手抄：autoMerge 分支把 `apply_merge` 的成功 `data` **原样**
 /// 塞进三个提案类工具的 `data.merge`（`domain/mod.rs` 里
 /// `object.insert("merge", merged_data)`）⇒ 四处的键集合是同一份代码的输出，
 /// 这正是 [ADR-0029] D2 那句"同一把锁内背靠背、不可能漂移"在 schema 侧的落点。
 ///
-/// ⚠ 这份体**只写类型、不写 `const`**，是刻意的：同一份体要同时喂两种形状的外层
+/// 这份体**只写类型、不写 `const`**，是刻意的：同一份体要同时喂两种形状的外层
 /// `yeban_merge_proposal`（那里 `merged` 恒 `true`、`alreadyMerged` 两种取值都出现），
 /// 把恒值写进共有体就会让其中一处变成假话 ⇒ 恒值轴留给各自的外层。
 #[must_use]
@@ -1764,7 +1764,7 @@ fn merge_shape_properties() -> Value {
     })
 }
 
-/// ⭐ s33：三个提案类工具里 `data.merge` 那一槽（此前是**三处**裸 `{"type":"object"}`）。
+/// s33：三个提案类工具里 `data.merge` 那一槽（此前是**三处**裸 `{"type":"object"}`）。
 ///
 /// `required` 与外层 [`merge_proposal`] **不同**，且这是现读的真话：`data.merge` 只有
 /// **一种**形状 —— 拼装点合并的是**刚刚创建、状态恒为 `Open`** 的那条提案
@@ -1799,7 +1799,7 @@ fn merge_proposal() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_merge_proposal 成功响应的 data",
-            "正常合并: `commit` 是**多父合并提交**, `baseCommitMoved` 说明基线是否移动过。⚠ `persisted` 是落盘真话: `false` 时 `nextStep` 给出可执行的 `yeban_save_project` 调用；`true` 时 `nextStep:null`。**merge 只改活跃工程内存态，不能把 `merged:true` 当成文件已更新**。⚠ 幂等合并 (`alreadyMerged:true`) 返回**更短**的形状: 只有 `merged` / `alreadyMerged` / `appliedOps` / `persisted` / `nextStep` / `proposal` ⇒ `commit` / `baseCommitMoved` / `projectDigest` 不在 `required` 里",
+            "正常合并: `commit` 是**多父合并提交**, `baseCommitMoved` 说明基线是否移动过。`persisted` 是落盘真话: `false` 时 `nextStep` 给出可执行的 `yeban_save_project` 调用；`true` 时 `nextStep:null`。**merge 只改活跃工程内存态，不能把 `merged:true` 当成文件已更新**。幂等合并 (`alreadyMerged:true`) 返回**更短**的形状: 只有 `merged` / `alreadyMerged` / `appliedOps` / `persisted` / `nextStep` / `proposal` ⇒ `commit` / `baseCommitMoved` / `projectDigest` 不在 `required` 里",
         ),
         &[
             "merged",
@@ -1818,7 +1818,7 @@ fn reject_proposal() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_reject_proposal 成功响应的 data",
-            "只改记录、**绝不**删除。⚠ 两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。⚠ 已合并的提案走**失败**回执 (`Conflict`)。`commitModel` = `none` (拒绝不产生工程提交)",
+            "只改记录、**绝不**删除。两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。已合并的提案走**失败**回执 (`Conflict`)。`commitModel` = `none` (拒绝不产生工程提交)",
         ),
         &["rejected", "alreadyRejected", "proposal"],
         json!({
@@ -1831,14 +1831,14 @@ fn reject_proposal() -> Value {
     ))
 }
 
-/// ⭐ s35：`yeban_edit_automation` 的 `data.target` —— 五个变体的载荷（此前是一处裸 `["object","null"]`）。
+/// s35：`yeban_edit_automation` 的 `data.target` —— 五个变体的载荷（此前是一处裸 `["object","null"]`）。
 ///
 /// 生产者唯一（`domain/automation.rs` 的 `AutomationEdit::data()` ⇒ `serde_json::to_value(self.target)`），
 /// 而 `yeban_model::AutomationTarget` 上**没有任何 serde 属性** ⇒ **外部标签**：载荷恒为
 /// `{"<变体名>": {…}}`，内键**逐字是 snake_case 字段名**；`EntityId` 的手写 `Serialize` 发字符串，
 /// 三个 `*_index` 是 `usize` ⇒ 整数。
 ///
-/// ⚠ "恰好一键"与"不许出现第六个变体名"**写不进机器判据**：校验器只实现六种关键字
+/// "恰好一键"与"不许出现第六个变体名"**写不进机器判据**：校验器只实现六种关键字
 /// （`type`/`required`/`const`/`enum`/`properties`/`items`，缺 `min/maxProperties` 与 `propertyNames`，
 /// 见 §22.22 路线甲）⇒ 外层如实留弱（**不写** `required`），内层逐变体钉 `required`。
 /// 变体名的单一来源是 [`crate::domain::render::TARGET_VALUES`]，等式由判据
@@ -1853,13 +1853,13 @@ fn automation_target_variants() -> Value {
         "SendGain": roster(&[("track_id", id()), ("edge_id", id())]),
         "DeviceParam": roster(&[("track_id", id()), ("slot_index", index()), ("param_index", index())]),
         "Macro": roster(&[("track_id", id()), ("macro_index", index())]),
-        // ⭐ `#341`：MIDI CC（`controller` 是 0..=127 的整数）。
+        // `#341`：MIDI CC（`controller` 是 0..=127 的整数）。
         "MidiCc": roster(&[("track_id", id()), ("controller", index())])
     })
 }
 
-/// ⭐ s35：`AutomationReading::to_value` 的六键（拼装点唯一，六键**恒发**）。
-/// ⚠ `automationValue` 声明成可空是真话不是保守：生产者
+/// s35：`AutomationReading::to_value` 的六键（拼装点唯一，六键**恒发**）。
+/// `automationValue` 声明成可空是真话不是保守：生产者
 /// `self.automation_value.map_or(Value::Null, Value::from)` —— `Option<f32>` 的 `None`
 /// 含义是"这条 lane 在该 tick 没有求值出自动化值"（与 `0.0` **可区分**，这就是这条契约的意义）。
 /// 一份名册喂**两处**裸 array：`data.read.values[]` 与 `data.valuesAfter`。
@@ -1875,8 +1875,8 @@ fn automation_reading_items() -> Value {
     ])
 }
 
-/// ⭐ s35：`yeban_edit_automation` 的 `data.written` 七键（此前是裸 `["object","null"]`；
-/// 非空时七键恒发）。⚠ `curve` 上 `enum` 的词表⛔ 不是这里手抄的：
+/// s35：`yeban_edit_automation` 的 `data.written` 七键（此前是裸 `["object","null"]`；
+/// 非空时七键恒发）。`curve` 上 `enum` 的词表⛔ 不是这里手抄的：
 /// 唯一名册是 [`crate::domain::extension_pure::CURVE_NAMES`]（与 `lane.points[]` 同一份）。
 /// `oldValue` 可空 = "这条 lane 此前没有该 tick 的点"。
 #[must_use]
@@ -1898,7 +1898,7 @@ fn automation_written() -> Value {
     ])
 }
 
-/// ⭐ s35：`data.lane.domain` 的两键（此前是裸 `["object","null"]`）。
+/// s35：`data.lane.domain` 的两键（此前是裸 `["object","null"]`）。
 /// 生产者 `self.domain.map_or(Value::Null, |(min, max)| json!({"min", "max"}))`
 /// ⇒ `null` = 这条 lane 没有声明定义域（常态），非空时**两键恒发**。
 #[must_use]
@@ -2019,7 +2019,7 @@ fn query_engine_state() -> Value {
                     "taskCount": {"type": "integer"},
                     "pluginPids": {"type": "array", "items": {"type": "integer"}},
                     "openWindowCount": {"type": "integer"},
-                    // ⭐ `#177` 坑⑪：口径 = 可撤销步数（= 从根算起已应用的 op 数），
+                    // `#177` 坑⑪：口径 = 可撤销步数（= 从根算起已应用的 op 数），
                     // 与 `yeban_undo` 响应的 `before.undoable` **逐值相同**。
                     "undoCursor": {
                         "type": "integer",
@@ -2064,13 +2064,13 @@ fn query_engine_state() -> Value {
 
 /// `yeban_render_master` 的成功响应 `data`（全部是**实测**数字）。
 fn render_master() -> Value {
-    // ⭐ `#251`/`#268`：`midiSource` 在 `finish` 之后单独插入 —— 这份 `json!` 的键数已经贴着
+    // `#251`/`#268`：`midiSource` 在 `finish` 之后单独插入 —— 这份 `json!` 的键数已经贴着
     // `serde_json` 宏的递归上限（默认 128），再往字面量里加一个键就会
     // `recursion limit reached`。单独插入与写在字面量里是**同一份** schema。
     let mut schema = finish(
         envelope(
             "yeban_render_master 成功响应的 data",
-            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 是**结果质量**提示 (非阻断): 削波时恰好一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 都不出现时是**空数组**; ⛔ 它不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
+            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
         ),
         &[
             "rendered",
@@ -2162,7 +2162,7 @@ fn render_master() -> Value {
             "dither": {"type": "string"},
             "bwf": bwf_roster(),
             "unsupported": {"type": "array", "items": {"type": "string"}},
-            // ⭐ s31：这**一处**如实留弱 —— `unsupportedCounts` 是开键映射
+            // s31：这**一处**如实留弱 —— `unsupportedCounts` 是开键映射
             // （`BTreeMap<&'static str, u64>` 直译成对象），键集是 `KNOWN_UNSUPPORTED_KEYS`
             // 的**子集**且可以为空 ⇒ 校验器的六个关键字里没有能表达"键名来自这张表"的
             // （`propertyNames` / `additionalProperties` 都不支持）。判据
@@ -2192,14 +2192,14 @@ fn render_master() -> Value {
             }),
         );
         properties.insert("midiSource".to_owned(), midi_source_roster());
-        // ⭐ **空轨点名**（本支）：与 `midiSource` 同一条理由单独插入 —— 这份字面量的
+        // **空轨点名**（本支）：与 `midiSource` 同一条理由单独插入 —— 这份字面量的
         // 键数贴着 `serde_json` 宏的递归上限，往字面量里加一个键就 `recursion limit
         // reached`（实测）。放在这里与写在字面量里是**同一份** schema。
         properties.insert("emptySources".to_owned(), empty_sources_roster());
-        // ⭐ s32：`data.automation` 此前**完全没有条目**（既不在 `required` 也不在 `properties`），
+        // s32：`data.automation` 此前**完全没有条目**（既不在 `required` 也不在 `properties`），
         // 而它是每次成功渲染都发的一整块逐泳道读数 ⇒ 这一槽是新补的，不是"把裸对象填紧"。
         properties.insert("automation".to_owned(), automation_roster());
-        // ⭐ `#315`：两个侧链读数同样是**单独插入**（同一处递归上限），
+        // `#315`：两个侧链读数同样是**单独插入**（同一处递归上限），
         // 与 Required 里的两条一一对应。
         properties.insert(
             "sidechainEdgesSummedAsOrdinaryAudio".to_owned(),
@@ -2213,11 +2213,11 @@ fn render_master() -> Value {
             "sidechainEdgesDeclaredWithoutKeyInput".to_owned(),
             json!({"type": "integer"}),
         );
-        // ⭐ 逐件处理线期 2：逐件链两个读数同样是**单独插入**（同一处
+        // 逐件处理线期 2：逐件链两个读数同样是**单独插入**（同一处
         // 递归上限），与 Required 里的两条一一对应。
         properties.insert("laneChainsDeclared".to_owned(), json!({"type": "integer"}));
         properties.insert("laneChainsUnapplied".to_owned(), json!({"type": "integer"}));
-        // ⭐ `ADR-0020`：可选键 ⇒ ⛔ 不进 `required`（缺省时它们不存在）。
+        // `ADR-0020`：可选键 ⇒ ⛔ 不进 `required`（缺省时它们不存在）。
         properties.insert(
             "contributions".to_owned(),
             json!({"type": "array", "items": contribution_items()}),
@@ -2226,7 +2226,7 @@ fn render_master() -> Value {
             "contributionsBasis".to_owned(),
             contributions_basis_roster(),
         );
-        // ⭐ 部分渲染：同样是条件键（只在请求给了 `startTick` / `endTick` 时
+        // 部分渲染：同样是条件键（只在请求给了 `startTick` / `endTick` 时
         //    出现）⇒ ⛔ 不进 `required`。
         properties.insert("renderRange".to_owned(), render_range_roster());
     }
@@ -2248,7 +2248,7 @@ fn redo() -> Value {
     steps_receipt(
         "redone",
         "yeban_redo",
-        "键集与 `yeban_undo` 逐字镜像, 只有第一个键名是 `redone`。⚠ `undoneTotal` 在重做回执里也叫 `undoneTotal` (schema 照抄真实键名, ⛔ 顺手改名)。`cursorPersisted` 恒为 `false` (游标是会话运行态)",
+        "键集与 `yeban_undo` 逐字镜像, 只有第一个键名是 `redone`。`undoneTotal` 在重做回执里也叫 `undoneTotal` (schema 照抄真实键名, ⛔ 顺手改名)。`cursorPersisted` 恒为 `false` (游标是会话运行态)",
     )
 }
 
@@ -2302,7 +2302,7 @@ fn steps_receipt(verb_key: &str, tool_name: &str, description: &str) -> Value {
 // 只做"取 provider 数据 → 按 §8.2 量化取整 → 序列化"，形状本身由这里的 struct
 // 定死 —— "发出去的 JSON 长什么样"只有这一处能改。
 //
-// ⚠ `for_tool("get_song_overview")` 仍返回 `None`（**不广播** `outputSchema`）：
+// `for_tool("get_song_overview")` 仍返回 `None`（**不广播** `outputSchema`）：
 // 扩展工具的既有口径（`yeban_list_proposals` 的判据钉着"`None` 不是空对象"）
 // 是"没写 schema 的工具不广播"。本工具的 `data` 形状由这里的 struct + 新测试
 // `tests/song_overview.rs` 的逐字段反校钉住，而不是由广播面钉住；
@@ -2760,7 +2760,7 @@ mod tests {
     fn the_validator_actually_rejects_broken_responses() {
         let schema = undo();
         let good = json!({
-            // ⭐ `ADR-0032`：`commitModel` 进了 required ⇒ 手写夹具必须带上，
+            // `ADR-0032`：`commitModel` 进了 required ⇒ 手写夹具必须带上，
             // 且取值与 `undo` 的真实自述一致（`direct`）。
             "commitModel": "direct",
             "undone": true,
@@ -2803,7 +2803,7 @@ mod tests {
 
         // ④ 声明的字段缺席（`validate_complete` 的那一条）：
         //    `yeban_query_engine_state.sends` 只在点名音轨时出现 ⇒ 不在 required 里。
-        //    ⚠ `session` / `engine` 必须**写全**（照 `domain::engine_state` 的
+        //    `session` / `engine` 必须**写全**（照 `domain::engine_state` 的
         //    `session_value` / `engine_value` 现读）：s29 起校验器递归进嵌套对象，
         //    旧的 `{}` 占位在"只看顶层"时代是安全的，现在是**假夹具**（run `41228291334` 就红在这里）。
         let engine_schema = query_engine_state();
@@ -2832,7 +2832,7 @@ mod tests {
                 "sceneLaunchesAppliedSource": "unavailable"
             },
             "track": null,
-            // ⭐ s35：`stateSources` 从裸 `{"type":"object"}` 收成九键名册 ⇒ 这份夹具必须写全
+            // s35：`stateSources` 从裸 `{"type":"object"}` 收成九键名册 ⇒ 这份夹具必须写全
             // （九个值逐字取自 `domain::engine_state::snapshot` 里那段 `json!`）。
             "stateSources": {
                 "playhead": "yeban_model::SessionRuntimeState",
@@ -2865,7 +2865,7 @@ mod tests {
     ///
     /// 在此之前的校验器只核到"它是 object"，于是 `items` 里声明的 `code.enum`、逐键 `type`、
     /// 该层的 `required` **全是装饰**（台账 §22.16 的现读：`warnings` 声明了 `items` 而 `items`
-    /// 里的东西一次都没被核对）。⚠ 这条判据必须用**真实广播 schema** 的节点：
+    /// 里的东西一次都没被核对）。这条判据必须用**真实广播 schema** 的节点：
     /// 手造一份 schema 的话，即使校验器仍然不递归，它也照样绿 —— 那正是"假验证"。
     #[test]
     fn the_recursion_reaches_inside_array_items_and_indexes_the_path() {
@@ -3040,7 +3040,7 @@ mod tests {
             "广播侧发明了契约外的 code: {invented:?}"
         );
 
-        // ⭐ `sfzSamplesUnreadable`、`sfzCcGatedSilence`、`sfzSampleBudgetTruncated`、
+        // `sfzSamplesUnreadable`、`sfzCcGatedSilence`、`sfzSampleBudgetTruncated`、
         // `sfzParserWarning` 与 `peakAboveFullScale`
         // **故意**不在任何子集里：前四枚只出自 SFZ 装载一族扩展工具，而扩展工具
         // 不广播 outputSchema；后者只出自 `yeban_export_stems` 的逐轨
@@ -3067,7 +3067,7 @@ mod tests {
         check_declared_field(&schema, warnings, "$.warnings")
     }
 
-    /// ⭐ s30 判据一（接线）：三处**曾经是裸 `{"type":"object"}`** 的槽位，广播出去的 `items`
+    /// s30 判据一（接线）：三处**曾经是裸 `{"type":"object"}`** 的槽位，广播出去的 `items`
     /// 必须**逐字等于**各自的名册函数；第四处 `proposal_detail.ops` 则**必须保持弱声明**
     /// （台账 §22.20/§22.22：那一处缺的不是勇气，是 `Op` 的逐变体载荷名册 ——
     /// 外部标签枚举的元素**键名本身随变体变**，写并集就是假广播）。
@@ -3134,7 +3134,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s30 判据二（牙齿）：三份名册**真的会拒**——少键／错型／越词表／嵌套空占位都要红，
+    /// s30 判据二（牙齿）：三份名册**真的会拒**——少键／错型／越词表／嵌套空占位都要红，
     /// 而**可空那三处**（`value`／`gainDb`／`sampler` 与两个 `*Name`）给 `null` 必须放行。
     /// 每条都带**路径断言**：`Violation.path` 指的是哪个键，才算"点名"而不是"整体红"。
     #[test]
@@ -3230,7 +3230,7 @@ mod tests {
             "$.gainDb"
         );
 
-        // ⑤ ⭐ 递归到**第三层**：`sampler` 给空对象 ⇒ 红在 sampler 内部，⛔ 不是红在 `$.sampler`。
+        // ⑤ 递归到**第三层**：`sampler` 给空对象 ⇒ 红在 sampler 内部，⛔ 不是红在 `$.sampler`。
         let mut shallow = source.clone();
         shallow["sampler"] = json!({});
         let violation = validate(&source_items(), &shallow)
@@ -3276,7 +3276,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s30 判据三（防漂移）：`curve` 的词表**不是手抄**——拿生产者函数
+    /// s30 判据三（防漂移）：`curve` 的词表**不是手抄**——拿生产者函数
     /// `domain::automation::curve_name` 逐变体对账；模型侧那套名字与纯层的对齐另有
     /// 常驻判据 `every_name_table_agrees_with_the_model_enum`，本条补的是 **schema ↔ 生产者** 这一环。
     #[test]
@@ -3292,7 +3292,7 @@ mod tests {
         .collect();
         let mut produced = emitted;
         produced.sort_unstable();
-        // ⚠ 先落成 `let` 绑定：`automation_point_items()` 返回的 `Value` 若留在表达式里，
+        // 先落成 `let` 绑定：`automation_point_items()` 返回的 `Value` 若留在表达式里，
         // 下面借它的 `["enum"]` 数组就撞上 E0716（临时值在语句末释放，run `41237535235` 实测）。
         let items = automation_point_items();
         let mut published: Vec<&str> = items["properties"]["curve"]["enum"]
@@ -3308,14 +3308,14 @@ mod tests {
         );
     }
 
-    /// ⭐ s31 判据一（接线 + 防掏空）：`yeban_render_master` 的**十一处**曾经裸声明的槽位，
+    /// s31 判据一（接线 + 防掏空）：`yeban_render_master` 的**十一处**曾经裸声明的槽位，
     /// 广播出去的必须**逐字等于**各自的名册函数，且每处的键数与拼装点现读数**一字不差**。
     ///
     /// 十一处 = 十处 `{"type":"object"}` 属性槽 ＋ `contributions`（它原来**连 `items` 都没有**，
     /// 比裸对象更弱）。每处两个数（`required` 与 `properties` 的长度）写死在这里：
     /// 谁把名册删短就红，⛔ 不会退化成"schema 里有这个键"这种空话。
     /// 内层再数三个（`audio.resampler` 3／`audio.bitExactness` 2／`audio.assets[]` 17）——
-    /// ⚠ 这三个数是本轮**自己数**的（台账 §22.30 那条教训：抄来的计数错过两次）。
+    /// 这三个数是本轮**自己数**的（台账 §22.30 那条教训：抄来的计数错过两次）。
     #[test]
     fn the_eleven_render_master_slots_delegate_to_their_rosters() {
         let schema = render_master();
@@ -3370,7 +3370,7 @@ mod tests {
             );
         }
 
-        // 内层三处（同样写死现读数）。⚠ 先 `let` 绑定再借：见 `run 41237535235` 的 E0716。
+        // 内层三处（同样写死现读数）。先 `let` 绑定再借：见 `run 41237535235` 的 E0716。
         let audio = audio_roster();
         for (inner, keys) in [("resampler", 3usize), ("bitExactness", 2usize)] {
             let node = audio["properties"][inner].clone();
@@ -3395,7 +3395,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s31 判据二（牙齿）：十一份名册**真的会拒**。少键、错型、越词表、旗标翻假都要红在
+    /// s31 判据二（牙齿）：十一份名册**真的会拒**。少键、错型、越词表、旗标翻假都要红在
     /// **那个键的路径**上；而 `null` 是真实形态的（`request.path`、`loudness.measuredIntegratedLufs`、
     /// `normalize.note`、`contributions[].deltaRmsDbfs`）必须**放行** —— 拒绝真实形态就是假广播。
     /// 第三层也要红在第三层（`audio.resampler.method`），这是 s29 那条递归在本批的复用。
@@ -3435,7 +3435,7 @@ mod tests {
             "deltaLu": -0.1, "verdict": "pass", "measured": true, "measurementNote": null,
             "appliedGainDb": 0.1, "gainBound": "loudnessTarget", "beforeGainLufs": -14.2,
             "truePeakCeilingDbtp": -1.0, "masteringClipper": null, "crestReductionDb": 0.0,
-            // ⭐ T-FIX-49：这两键恒发（目标不可达时 `reachability` 非空）。
+            // T-FIX-49：这两键恒发（目标不可达时 `reachability` 非空）。
             "reachableIntegratedLufs": -13.0,
             "reachability": {
                 "targetLufs": -8.0, "reachableIntegratedLufs": -10.93, "shortfallDb": 2.93,
@@ -3674,7 +3674,7 @@ mod tests {
         validate(&peak_roster(), &nulls).expect("非有限 f32 序列化成 null ⇒ 必须放行");
     }
 
-    /// ⭐ s31 判据三（同源）：广播的 `verdict` 词表必须**逐字等于**实现侧的唯一名册
+    /// s31 判据三（同源）：广播的 `verdict` 词表必须**逐字等于**实现侧的唯一名册
     /// `domain::render::VERDICT_VALUES` —— 与 `commitModel` 引用 [`crate::domain::COMMIT_MODEL_VALUES`]
     /// 同一条理由：⛔ 不在 schema 侧手抄第二份清单。
     #[test]
@@ -3695,7 +3695,7 @@ mod tests {
         assert!(!published.is_empty(), "verdict 词表不得为空");
     }
 
-    /// ⭐ 同上（`gainBound` 版）：广播的词表必须逐字等于实现侧的
+    /// 同上（`gainBound` 版）：广播的词表必须逐字等于实现侧的
     /// [`crate::domain::render::BOUND_VALUES`] 再加一个 `null`（没给目标时
     /// 没有施加级 ⇒ 该键是 `null`，词表必须如实收它）。
     #[test]
@@ -3717,7 +3717,7 @@ mod tests {
         assert!(published.len() > 1, "gainBound 词表不得只有 null");
     }
 
-    /// ⭐ s31 判据四（把"为什么不做"钉成读数）：`unsupportedCounts` **保持弱声明**。
+    /// s31 判据四（把"为什么不做"钉成读数）：`unsupportedCounts` **保持弱声明**。
     ///
     /// 它是 `BTreeMap<&'static str, u64>` 的直译：键集是 `KNOWN_UNSUPPORTED_KEYS` 的**子集**、
     /// 而且**可以为空**（一次干净的渲染就是 `{}`）。校验器现读的六个关键字
@@ -3747,7 +3747,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s32 判据一：`data.automation` 从**完全没有条目**变成 14 键名册，且逐层都有形状。
+    /// s32 判据一：`data.automation` 从**完全没有条目**变成 14 键名册，且逐层都有形状。
     ///
     /// 与 s31 那批的差别写在 `automation_roster` 的文档里：别的槽是"裸对象填紧"，
     /// 这一处是**补一条从未广播的键**。⛔ 只断言"非空"是不够的 —— 本票要的是
@@ -3825,7 +3825,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s32 判据二：名册必须**接得住真实形状**、**接不住破损形状**，且八个 `null` 是常态。
+    /// s32 判据二：名册必须**接得住真实形状**、**接不住破损形状**，且八个 `null` 是常态。
     #[test]
     fn the_automation_roster_rejects_broken_values_and_accepts_the_null_shape() {
         let schema = render_master();
@@ -4002,7 +4002,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s32 判据三（同源）：两张词表必须**逐字等于**实现侧的名册，
+    /// s32 判据三（同源）：两张词表必须**逐字等于**实现侧的名册，
     /// `appliedDeviceParamNames` 的白名单必须**非空且含真实名字**（⛔ 空数组冒充"支持了"）。
     #[test]
     fn the_automation_word_tables_are_the_producers_rosters() {
@@ -4036,7 +4036,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s33 判据一（接线 + 单一来源）：三个提案类工具的 `data.merge` 广播的**就是**
+    /// s33 判据一（接线 + 单一来源）：三个提案类工具的 `data.merge` 广播的**就是**
     /// [`merge_shape_roster`]，而这份名册的 `properties` 与外层 [`merge_proposal`] 逐字同源
     /// —— 差的只有 `commitModel` 一键（派发器只把它注入**外层** `data`）。
     ///
@@ -4129,7 +4129,7 @@ mod tests {
         assert_eq!(violation.path, path, "`{label}` 必须红在点名的路径上");
     }
 
-    /// ⭐ s33 判据二（牙齿）：`data.merge` 名册**真的会拒** —— 少键／错型／嵌套错型都要红在
+    /// s33 判据二（牙齿）：`data.merge` 名册**真的会拒** —— 少键／错型／嵌套错型都要红在
     /// 点名它的路径上；同时钉住"这一槽**只有长形状**"那句现读的话：把 `apply_merge` 的
     /// **幂等短形状**喂进这一槽必须红（短形状只可能出现在外层，见名册文档里的可达性推理）。
     ///
@@ -4270,10 +4270,10 @@ mod tests {
         );
     }
 
-    /// ⭐ s34 判据一（接线 + 防掏空）：三个提案类工具广播的 `data.willCreate` 必须**逐字等于**
+    /// s34 判据一（接线 + 防掏空）：三个提案类工具广播的 `data.willCreate` 必须**逐字等于**
     /// 同一份 `will_create_roster()`，顶层九键与六条清单的元素键数**逐个点名**。
     ///
-    /// ⚠ 本票真正的增量在 `yeban_set_macro`：它在 s34 之前只声明了 `opCount`/`opKinds` **两键**
+    /// 本票真正的增量在 `yeban_set_macro`：它在 s34 之前只声明了 `opCount`/`opKinds` **两键**
     /// （六条清单连键名都没有），而生产者同样发出那六条**空数组** ⇒ 那里的旧声明是"少说"的谎约。
     #[test]
     fn the_three_will_create_slots_share_one_roster_and_pin_all_eight_keys() {
@@ -4359,7 +4359,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s34 判据二（防漂移，真生产者）：拿 `section_build::plan` 的**真实 op 批次**过一遍
+    /// s34 判据二（防漂移，真生产者）：拿 `section_build::plan` 的**真实 op 批次**过一遍
     /// `summarize_ops`，把产出的 `willCreate` 喂进三个广播槽，并逐层做**键集等式**。
     ///
     /// 为什么必须有这一条：`willCreate` 的键集合是生产者字面量的读数，⛔ 靠手抄数字守不住
@@ -4393,7 +4393,7 @@ mod tests {
         }
 
         // ② 顶层键集等式：产出的八键 == 声明的 required 八键。
-        // ⚠ 先落成 `let` 绑定（s30 那枚 E0716 的教训：借临时值的数组会撞语句末释放）。
+        // 先落成 `let` 绑定（s30 那枚 E0716 的教训：借临时值的数组会撞语句末释放）。
         let roster = will_create_roster();
         assert_eq!(
             assert_same_key_set(&summary, "willCreate", &roster),
@@ -4430,7 +4430,7 @@ mod tests {
         }
     }
 
-    /// ⭐ s34 判据三（牙齿）：名册**真的会拒** —— 少键／错型／越词表／退回 s34 之前的形态，
+    /// s34 判据三（牙齿）：名册**真的会拒** —— 少键／错型／越词表／退回 s34 之前的形态，
     /// 每条都要红并**点名路径**；而宏调用那种"六条清单全空但八键在场"与 `gainDb: null` 必须放行。
     #[test]
     fn the_will_create_roster_rejects_broken_elements_and_accepts_the_empty_lists() {
@@ -4536,7 +4536,7 @@ mod tests {
         );
     }
 
-    /// ⭐ s35 判据一：`data.target` 的五个变体名**必须逐字等于**生产者词表，
+    /// s35 判据一：`data.target` 的五个变体名**必须逐字等于**生产者词表，
     /// 且每个变体的内层 `required` 与 `properties` **同源**（键数相等 = 不会"声明了却漏进 required"）。
     #[test]
     fn the_target_variant_names_are_the_producers_word_table() {
@@ -4546,7 +4546,7 @@ mod tests {
             .expect("变体名册必须是对象（`json!` 的字面量形状）");
 
         // ① 同集：与 `domain::render::TARGET_VALUES` 逐字一致（⛔ 第三份手抄）。
-        // ⚠ 这里⛔ 不比顺序：`serde_json::Map` 在本仓没开 `preserve_order`（现读根 `Cargo.toml`
+        // 这里⛔ 不比顺序：`serde_json::Map` 在本仓没开 `preserve_order`（现读根 `Cargo.toml`
         // 的 `serde_json = { version = "1.0.151" }` 无 features）⇒ 它是 `BTreeMap`，
         // 键**恒按字母序**读出。顺序由②里的 `required`（按 `entries` 装入序生成）承载。
         let mut declared: Vec<&str> = object.keys().map(String::as_str).collect();
@@ -4617,7 +4617,7 @@ mod tests {
         }
     }
 
-    /// ⭐ s35 判据二：`edit_automation` 的五处槽**真的委托**给名册（防掏空下界），
+    /// s35 判据二：`edit_automation` 的五处槽**真的委托**给名册（防掏空下界），
     /// 且没有一处留回"裸 `{"type": …}`"。
     #[test]
     fn the_five_edit_automation_slots_delegate_to_their_rosters() {
@@ -4682,7 +4682,7 @@ mod tests {
         }
     }
 
-    /// ⭐ s35 判据三：破损值必红在**点名的路径**上、可空形状必放行；并如实钉住一条"留弱"读数。
+    /// s35 判据三：破损值必红在**点名的路径**上、可空形状必放行；并如实钉住一条"留弱"读数。
     #[test]
     fn the_edit_automation_rosters_reject_broken_values_and_accept_the_nullable_ones() {
         let rejects = |label: &str, schema: &Value, broken: &Value, path: &str| {
@@ -4760,7 +4760,7 @@ mod tests {
         );
 
         // ③ `lane.domain`：整槽 `null` 放行；只有 `min` ⇒ 红在 `$.max`。
-        // ⚠ 可空性必须**嵌在一格里**测：[`validate`] 的入口恒要求顶层是对象
+        // 可空性必须**嵌在一格里**测：[`validate`] 的入口恒要求顶层是对象
         // （它的口径是"校验 `result.data`"，见模块头），直接喂 `Value::Null` 测到的是那条入口约束，
         // ⛔ 不是这份名册的可空声明。
         let host = json!({
@@ -4803,7 +4803,7 @@ mod tests {
             &json!({"SendGain": {"track_id": "00000000000000000000000007"}}),
             "$.SendGain.edge_id",
         );
-        // ⚠ **如实钉住"留弱"这条读数**（与 `the_unsupported_counts_slot_stays_weak_on_purpose` 同一口径）：
+        // **如实钉住"留弱"这条读数**（与 `the_unsupported_counts_slot_stays_weak_on_purpose` 同一口径）：
         // 校验器没有 `min/maxProperties` 与 `propertyNames`（§22.22 路线甲）⇒ "恰好一键"与
         // "不许出现第六个变体名"在这一槽上**不可机械断言**，空对象在这一槽上过得了。
         assert!(
@@ -4814,7 +4814,7 @@ mod tests {
 
     /// 把"生产者的键集"与"schema 的 `required` 键集"当**两个读数**比对（同集才算声明到位）。
     ///
-    /// ⚠ 比的是集合不是顺序：`serde_json::Map` 在本仓没开 `preserve_order` ⇒ 键恒按字母序读出，
+    /// 比的是集合不是顺序：`serde_json::Map` 在本仓没开 `preserve_order` ⇒ 键恒按字母序读出，
     /// 顺序没有任何契约含义（`required` 数组里的顺序只是我声明的字段序，供人读）。
     #[track_caller]
     fn assert_same_key_set(produced: &Value, roster_name: &str, schema: &Value) -> usize {
@@ -4840,7 +4840,7 @@ mod tests {
         keys.len()
     }
 
-    /// ⭐ s35 判据四（牙齿）：`yeban_query_engine_state` 的 `data.track` **整条**名册
+    /// s35 判据四（牙齿）：`yeban_query_engine_state` 的 `data.track` **整条**名册
     /// 由**真生产者**验一遍 —— 取 `filled_project()` 里第一条带设备的音轨，调
     /// `domain::engine_state::snapshot` 拿真实 `data.track`，逐层比对键集并整体校验。
     ///
@@ -4972,7 +4972,7 @@ mod tests {
         }
     }
 
-    /// ⭐ s35 判据五：`stateSources` 的九键**实测**等于生产者那段 `json!` 的键集，且九个值全为字符串。
+    /// s35 判据五：`stateSources` 的九键**实测**等于生产者那段 `json!` 的键集，且九个值全为字符串。
     #[test]
     fn the_state_sources_roster_is_the_producers_nine_string_keys() {
         use crate::domain::engine_state::{HostReadings, ReadingsCursor, snapshot};
@@ -5012,7 +5012,7 @@ mod tests {
         }
     }
 
-    /// ⭐ s35 判据六：`sends[].kind` 收成 `const` 的依据是**生产者的过滤器恒等**，不是措辞。
+    /// s35 判据六：`sends[].kind` 收成 `const` 的依据是**生产者的过滤器恒等**，不是措辞。
     ///
     /// 取 `filled_project()` 里**全部**发送边（该夹具同时含 `TrackToBus` / `SendToAux` 等边，
     /// 所以"只发 SendToAux"是非空读数而非空集自证），逐条要求 `kind` 等于 schema 的 `const`，

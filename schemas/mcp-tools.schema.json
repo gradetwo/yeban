@@ -2818,7 +2818,7 @@
             },
             "timeSignature": {
               "description": "`create:true` 时的拍号, \"N/D\" 文本 (例 \"3/4\"、\"6/8\"; 缺省 4/4)。取值由模型层 `TimeSignature::validate` 判决: 分子 1..=32, 分母 ∈ {1,2,4,8,16,32}; 形状错误 ⇒ `INVALID_PARAMETER_RANGE`, 取值越界 ⇒ `OUT_OF_RANGE`。种子摆放的时值与 `yeban_propose_section` 的 `bars` 都按这个拍号算; 不给 `create` 时给它是 `INVALID_PARAMETER_RANGE` (`createOnlyParameter`)",
-              "type": "string"
+              "type": ["string", "object"]
             },
             "title": {
               "description": "`create:true` 时的工程标题 (缺省 `Untitled`)",

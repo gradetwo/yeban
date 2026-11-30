@@ -8,38 +8,37 @@
 // @ui-declaration-guard: 入口文案诚实化是声明面判据（菜单/标签/词表原文），无运行时行为可观测。
 use std::path::Path;
 
-const APP: &str = include_str!("../ui/app.slint");
-const MODULE_ACTIONS: &str = include_str!("../ui/module_actions.slint");
-const HOST: &str = include_str!("../src/host.rs");
-
 #[test]
 fn declares_entry_never_claims_real_time_recording() {
+    let app = include_str!("../ui/app.slint");
+    let module_actions = include_str!("../ui/module_actions.slint");
     assert!(
-        !APP.contains("实时录音至 WAV"),
+        !app.contains("实时录音至 WAV"),
         "入口不得再以「实时录音」名义出现；音源是内存正弦，不是声卡"
     );
     assert!(
-        APP.contains("生成测试音 WAV..."),
+        app.contains("生成测试音 WAV..."),
         "菜单必须直接说明这是测试音 WAV"
     );
     assert!(
-        MODULE_ACTIONS.contains("生成测试音 WAV（440Hz 内存正弦，不使用麦克风）"),
+        module_actions.contains("生成测试音 WAV（440Hz 内存正弦，不使用麦克风）"),
         "模块入口的 accessible-label 必须写明音源与非麦克风"
     );
     assert!(
-        MODULE_ACTIONS.contains("text: @tr(\"生成测试音 WAV\")"),
+        module_actions.contains("text: @tr(\"生成测试音 WAV\")"),
         "模块按钮的可见文案必须是「生成测试音 WAV」，⛔ 不再冒充录音"
     );
 }
 
 #[test]
 fn declares_completion_names_test_tone_and_non_mic() {
+    let host = include_str!("../src/host.rs");
     assert!(
-        HOST.contains("\"record-wav\" => \"生成测试音 WAV（非麦克风）\""),
+        host.contains("\"record-wav\" => \"生成测试音 WAV（非麦克风）\""),
         "完成回执的人话必须同时点名「测试音」与「非麦克风」"
     );
     assert!(
-        !HOST.contains("\"record-wav\" => \"录音（测试音）\""),
+        !host.contains("\"record-wav\" => \"录音（测试音）\""),
         "旧的「录音（测试音）」完成人话不得保留"
     );
 }

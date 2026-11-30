@@ -686,8 +686,19 @@ fn extension_argument_constraints_match_the_registry() {
         for param in spec.all_params() {
             for name in std::iter::once(param.name).chain(param.aliases.iter().copied()) {
                 let property = &declared[name];
+                // JSON Schema 的联合类型写数组形（`["string","object"]`），
+                // 注册表写 `string|object` —— 归一化后再比（两边说的是同一集合）。
+                let declared_type = match &property["type"] {
+                    Value::Array(items) => items
+                        .iter()
+                        .map(|item| item.as_str().expect("type 数组元素必须是字符串"))
+                        .collect::<Vec<_>>()
+                        .join("|"),
+                    Value::String(text) => text.clone(),
+                    other => panic!("`{name}` 的 type 必须是字符串或字符串数组: {other}"),
+                };
                 assert_eq!(
-                    property["type"],
+                    declared_type,
                     param.json_type,
                     "`{spec_name}.{name}` 的 JSON 类型必须与注册表一致",
                     spec_name = spec.name

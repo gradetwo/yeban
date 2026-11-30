@@ -2064,7 +2064,9 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // { "allNotesSilent" }`）⇒ 可解析 `let` 2 → 3、键站点 397 → 398、总出现
 // 411 → 412（恒等式仍闭合：398 = 字面 377 ＋ 可解析 3 ＋ 运行时 14 ＋ 传播 4；
 // 412 = 398 ＋ 参数名 12 ＋ 未分类登记 2）。
-const REASON_OCCURRENCES_TOTAL: usize = 412;
+// ⭐ 2026-11-30 CI 修复（main 普查）：`read_required_u64_at_least_one` 新增字面站点
+// ⇒ 字面 377 → 378、键站点 398 → 399、总出现 412 → 413（399 = 378 ＋ 3 ＋ 14 ＋ 4）。
+const REASON_OCCURRENCES_TOTAL: usize = 413;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2077,8 +2079,8 @@ const REASON_OCCURRENCES_TOTAL: usize = 412;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 398;
-const REASON_LITERAL_SITES_TOTAL: usize = 377;
+const REASON_KEY_SITES_TOTAL: usize = 399;
+const REASON_LITERAL_SITES_TOTAL: usize = 378;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 14;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
@@ -2530,7 +2532,10 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
         ],
     ),
     // ⭐ MCP-TOOL-003：三条新字面站点的载荷形状（键按**源码顺序**）。
-    ("tempoMapZeroTick", &["reason", "tick"]),
+    (
+        "tempoMapZeroTick",
+        &["field", "reason", "tick", "expected", "received"],
+    ),
     ("tempoPointNotFound", &["reason", "tick", "hint"]),
     ("timeSignaturePointNotFound", &["reason", "tick", "hint"]),
     ("clipAlreadyExists", &["clipId", "hint", "reason"]),
@@ -3314,7 +3319,7 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
     ("valueMustBeString", &["field", "reason", "received"]),
     (
         "valueMustBeUnsignedInteger",
-        &["field", "reason", "received"],
+        &["field", "reason", "expected", "received"],
     ),
     ("writeModeMustBeString", &["allowed", "field", "reason"]),
     ("valueOutOfRange", &["field", "max", "reason", "received"]),
@@ -4227,12 +4232,12 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// `ignoredStripParams`（后槽位通道条改走提案侧 blocking 警告）⇒ reason 数
 /// 348 不变、规范行数 1539 → **1541**。新摘要由本判据的 `left:` 报出值照抄。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "deba5e786b592334186d7c636f8cb8c89fb2486424b2c4c6f232ac14376eea75";
+    "c3863ec437ce04ef53f227869dcadc6def071d7dbc1db857902030a2daf38e08";
 
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
 pub const REASON_SURFACE_REASONS: usize = 348;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1541;
+pub const REASON_SURFACE_LINES: usize = 1546;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
