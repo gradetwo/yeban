@@ -13173,7 +13173,17 @@ pub fn wire_save_with_engine(
             // 写到一个用户没选过的路径上。
             crate::autosave::set_current_target(Some(path.clone()));
             // T-FIX-739：正常保存成功 ⇒ 旁挂恢复文件失效并删除（⛔ 让下次启动误报）。
-            crate::recovery::note_saved(path);
+            // T-FIX-2003141：删除失败不能只 eprintln；工程已经保存成功，但必须在
+            // 提示条/模块回执行里说清楚“旧恢复副本还在、下次启动会提示过期”。
+            if let Err(message) = crate::recovery::note_saved(path) {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
+                    ),
+                    true,
+                );
+            }
             // ⭐ T-FIX-1478：落盘成功 ⇒ 记进「最近打开」（另存为的新路径与普通
             //    保存的同路径都刷新时间戳、排首位）。只在 `Saved` 臂里做：失败 /
             //    取消绝不到这里 —— 没有落盘就没有可记的工程。路径取自回执

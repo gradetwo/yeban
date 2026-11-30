@@ -1388,8 +1388,14 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             host::save_window_layout(&ui);
             // T-FIX-739：正常退出 ⇒ 旁挂恢复文件失效并删除（崩溃路径不会走到这里，
             // 所以那份快照仍会在下次启动被检测到）。
-            if let Some(path) = &options.open {
-                yeban_app::recovery::discard(path);
+            // T-FIX-2003141：退出时事件循环已结束，窗口不再可见；清理失败仍不能吞，
+            // 至少经 CLI 出口说出来，并把现场留给下次启动的 Stale 检测继续报告。
+            if let Some(path) = &options.open
+                && let Err(message) = yeban_app::recovery::discard(path)
+            {
+                cli::emit(&[format!(
+                    "恢复副本清理失败：{message}。下次启动会显示过期提示；请手动删除它或检查目录权限。"
+                )]);
             }
             Ok(Vec::new())
         }

@@ -7,6 +7,7 @@ const MAIN: &str = include_str!("../src/main.rs");
 const APP: &str = include_str!("../ui/app.slint");
 const LIB: &str = include_str!("../src/lib.rs");
 const SAVE: &str = include_str!("../src/save.rs");
+const RECOVERY: &str = include_str!("../src/recovery.rs");
 
 #[test]
 fn pure_layer_covers_interval_draft_sweep_quarantine() {
@@ -88,6 +89,34 @@ fn startup_detection_and_loud_disposition() {
     assert!(
         HOST.contains("crate::dirty_guard::mark_saved(port.display().head)"),
         "恢复后必须重设保存点，避免误报脏"
+    );
+}
+
+#[test]
+fn sidecar_cleanup_failure_is_visible_not_swallowed() {
+    assert!(
+        RECOVERY.contains("pub enum RecoveryState"),
+        "恢复模块的检测结果必须是可区分枚举"
+    );
+    assert!(
+        RECOVERY.contains("Stale"),
+        "过期旁挂文件清理失败必须有独立状态，不能混成 None"
+    );
+    assert!(
+        HOST.contains("if let Err(message) = crate::recovery::note_saved(path)"),
+        "保存成功后必须检查旁挂清理结果"
+    );
+    assert!(
+        HOST.contains("工程已保存，但{message}"),
+        "清理失败必须写成人话，不能只 eprintln"
+    );
+    assert!(
+        HOST.contains("下次启动会显示恢复副本过期提示"),
+        "清理失败必须告诉用户下次启动会看到什么"
+    );
+    assert!(
+        MAIN.contains("let Err(message) = yeban_app::recovery::discard(path)"),
+        "正常退出路径也不能忽略旁挂清理结果"
     );
 }
 

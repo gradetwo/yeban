@@ -58,6 +58,15 @@ pub enum RecoveryState {
         /// 为什么读不出（给用户看的完整原因）。
         reason: String,
     },
+    /// 主文件已更新，旁挂文件已过期；清理失败时保留现场并报告“过期且清理失败”。
+    ///
+    /// 这一档**绝不**给 `--open` 恢复入口：它不是可恢复副本，只是没删掉的旧快照。
+    Stale {
+        /// 已过期但未删掉的旁挂文件。
+        sidecar: PathBuf,
+        /// 清理失败的原因。
+        reason: String,
+    },
 }
 
 /// 主文件对应的旁挂文件路径（`foo.yeban` → `foo.yeban.recover`）。
@@ -107,16 +116,25 @@ pub fn detect(target: &Path) -> RecoveryState {
         && main_time >= sidecar_time
     {
         // 主文件不比旁挂旧 ⇒ 正常保存/外部替换已经发生，旁挂失效。
-        let _ = std::fs::remove_file(&sidecar);
-        return RecoveryState::None;
+        // 删除失败不能吞成 None：那会留下一个下次启动还要处理的旧快照，
+        // 而且用户完全不知道它为什么还在。这里显式返回 Stale，提示里不给恢复入口。
+        return match std::fs::remove_file(&sidecar) {
+            Ok(()) => RecoveryState::None,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => RecoveryState::None,
+            Err(error) => RecoveryState::Stale {
+                reason: format!("主文件已更新，恢复副本已过期，但删除失败：{error}"),
+                sidecar,
+            },
+        };
     }
     RecoveryState::Available { sidecar }
 }
 
 /// 启动时可读的恢复提示；没有旁挂文件时返回 `None`。
 ///
-/// 提示里同时给**恢复入口**（`--open <recover>`）与"原文件未被改写"这一事实，
-/// 避免用户以为启动已经自动恢复了。
+/// `Available` 给**恢复入口**（`--open <recover>`）与"原文件未被改写"这一事实；
+/// `Invalid` / `Stale` 只报告现场与原因，⛔ 不给恢复入口，避免把坏文件或过期快照
+/// 说成可恢复。
 #[must_use]
 pub fn startup_notice(target: &Path) -> Option<String> {
     match detect(target) {
@@ -128,6 +146,10 @@ pub fn startup_notice(target: &Path) -> Option<String> {
         )),
         RecoveryState::Invalid { sidecar, reason } => Some(format!(
             "检测到恢复文件但无法读取：{}（{reason}） · 已保留现场，未自动删除；请手工检查或删除它。",
+            sidecar.display()
+        )),
+        RecoveryState::Stale { sidecar, reason } => Some(format!(
+            "检测到已过期的恢复副本但清理失败：{}（{reason}） · 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
             sidecar.display()
         )),
     }
@@ -151,18 +173,17 @@ pub fn write_snapshot(
 }
 
 /// 删除旁挂文件（正常保存/正常退出）。不存在不算错。
-pub fn discard(target: &Path) {
+///
+/// # Errors
+///
+/// 删除失败返回给用户看的原因；调用方必须把它写进可见区（保存后的提示条）或在
+/// 下次启动由 [`detect`] 的 [`RecoveryState::Stale`] 继续报告。⛔ 不能吞成 stderr。
+pub fn discard(target: &Path) -> Result<(), String> {
     let sidecar = sidecar_path(target);
     match std::fs::remove_file(&sidecar) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            // 清理失败必须响亮：留下的旧快照会在下次启动误报。
-            eprintln!(
-                "yeban-app: 正常保存后未能删除恢复文件 {}（{error}）；下次启动可能仍提示恢复",
-                sidecar.display()
-            );
-        }
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("无法删除恢复副本 {}（{error}）", sidecar.display())),
     }
 }
 
@@ -174,9 +195,13 @@ thread_local! {
 }
 
 /// 任何一次**成功保存**后调用：让自动保存下一跳重取基线，并删除旁挂文件。
-pub fn note_saved(target: &Path) {
+///
+/// # Errors
+///
+/// 删除失败时返回原因；宿主必须把它写进提示条，不能只 eprintln。
+pub fn note_saved(target: &Path) -> Result<(), String> {
     SAVE_GENERATION.with(|generation| generation.set(generation.get() + 1));
-    discard(target);
+    discard(target)
 }
 
 /// 启动自动保存：固定间隔检查活工程指纹，变了才写旁挂文件。
