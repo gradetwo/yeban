@@ -1,0 +1,119 @@
+% Guia do Usuário do Yeban — Capítulo 8: Exportação e compartilhamento (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH08.
+% Fontes: propriedades da caixa de diálogo de exportação em app.slint, docs/manual/06-export.md,
+% export_stems.rs (recibo e manifesto de stems), README.md (entrada da CLI).
+
+\chapter{Exportação e compartilhamento}
+\label{ch:export-sharing}
+
+\classquote{既以为人己愈有，既以与人己愈多。}{Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)}{Tradução: “Quanto mais se dá aos outros, mais se tem; quanto mais se compartilha, mais se ganha.” Exportação e compartilhamento entregam o trabalho a outros; quanto mais você compartilha, mais ganha.}
+
+
+
+
+
+Uma vez terminada, uma peça precisa sair do Yeban: para mixar em outro lugar, para
+masterizar ou simplesmente como um arquivo reproduzível. Este capítulo cobre o que cada
+rota de exportação produz e como verificar o resultado — a palavra ``concluído'' por si só
+não significa que exportou certo.
+
+\section{Exportação WAV}
+
+\subsection{Exportar a mixagem completa}
+
+Arquivo $\to$ Exportar áudio (WAV)... mistura a peça inteira em um arquivo WAV. A caixa de
+diálogo oferece:
+
+\begin{itemize}
+  \item \textbf{Caminho de saída}: navegue com Ctrl+O.
+  \item \textbf{Taxa de amostragem}: pode ser especificada; o padrão é a do projeto (exibida como \texttt{auto}).
+  \item \textbf{Profundidade de bits}: 24 por padrão.
+  \item \textbf{Duração}: em segundos.
+  \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
+\end{itemize}
+
+\screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração e chave do limitador}
+
+\subsection{Ler o recibo de exportação}
+
+O recibo de exportação traz leituras medidas: contagem de frames, true peak e o trabalho
+do limitador, além do local de saída. Esses números vêm da renderização real, não de copiar
+de volta os campos de entrada; se o limitador estava ligado e se houve clipping deve ser
+lido no recibo, não adivinhado.
+
+\section{Exportação de stems}
+
+\subsection{Quando usar stems}
+
+Arquivo $\to$ Exportar stems... renderiza cada faixa de nó de origem em seu próprio WAV,
+para mixar em outro programa ou para masterizar. O master bus não produz arquivo, mas é
+nomeado na lista de ignorados — isso não é uma faixa descartada.
+
+A exportação roda em uma thread em segundo plano para que a interface continue responsiva;
+quando termina, a mensagem de status informa quantos stems foram gravados, quantos
+ignorados e onde. Cada stem é um WAV Float de 32 bits na taxa de amostragem do projeto, com
+um prefixo numérico no nome do arquivo; um índice \texttt{stems-manifest.json} no diretório
+de saída registra a identidade da faixa, o nome, a contagem de bytes e o hash de cada arquivo.
+
+\screenshot{ch08-stems-toast}{A mensagem de conclusão da exportação de stems mostrando a contagem de gravados, a contagem de ignorados e o diretório de saída}
+
+\subsection{Confira o recibo, não apenas ``concluído''}
+
+O recibo de stems começa com uma linha de resumo \texttt{exported-stems:}, seguida de uma
+linha por stem e por faixa ignorada. Além da contagem ``ignorado'' no nível da faixa,
+observe a dimensão dos \textbf{clips de áudio}: contagens de clips renderizados/ignorados.
+Se todos os clips de áudio de um stem foram ignorados, a mensagem deve ser rebaixada para
+um aviso em vez de continuar dizendo apenas ``stems complete''. Quando você vir
+``complete'', conferir as contagens de clips no recibo é um bom hábito.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Pick route};
+  \node[box, right=of a] (b) {Set options};
+  \node[box, right=of b] (c) {Render in background};
+  \node[box, right=of c] (d) {Write + manifest};
+  \node[box, right=of d] (e) {Verify via receipt};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Fluxo de exportação: escolher rota $\to$ definir opções $\to$ renderizar $\to$ gravar $\to$ verificar com o recibo}
+\label{fig:ch08-export-flow}
+\end{figure}
+
+A CLI também pode exportar stems: \texttt{yeban-app --open X.yeban --export-stems stems/};
+sem janela, sem sessão MCP, e com a mesma convenção de recibo da GUI.
+
+\section{Empacotamento e arquivamento de projetos}
+
+O arquivo \texttt{.yeban} é ele mesmo o pacote: faixas, clips, notas, cadeias de dispositivos
+e os materiais que eles usam vivem em um contêiner, e salvar é atômico (Capítulo 2).
+Assim, ``compartilhar um projeto'' geralmente significa entregar aquele arquivo com os
+assets que ele referencia; o pool de assets é endereçado por hash de conteúdo, então abri-lo
+em outro lugar não o deixa silencioso.
+
+Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de
+problemas, não o áudio da obra; anexe-o ao pedir que alguém examine um projeto quebrado.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch08-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Mixagem completa / opções da caixa de diálogo & \texttt{export-wav-dialog} \\
+Ler o recibo WAV & \texttt{export-wav-receipt} \\
+Quando usar stems & \texttt{export-stems-purpose} \\
+Confira o recibo, não apenas ``complete'' & \texttt{export-stems-receipt} \\
+Empacotamento e arquivamento de projetos & \texttt{export-project-archive} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Escolher a rota de exportação certa, definir as opções da caixa de diálogo, verificar a saída com o recibo (incluindo as contagens de clips) e saber que um pacote de diagnóstico não é a obra.
+
+\paragraph{Exercício prático} Exporte um WAV da mixagem completa com o limitador ligado e leia a contagem de frames e o true peak no recibo; depois exporte os stems, confira os nomes de arquivo e as contagens de bytes com o \texttt{stems-manifest.json} e encontre as contagens de clips de áudio renderizados/ignorados no recibo; por fim, exporte os stems do mesmo projeto pela CLI e compare as amostras de áudio das duas rotas.
