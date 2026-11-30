@@ -1385,8 +1385,16 @@ fn is_text_element(name: &str) -> bool {
 }
 
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。
+///
+/// `key` / `clef` 在 T-FIX-2002219 从"未知标签"提上来了：它们不是垃圾标签，
+/// 而是**有乐理后果**的未实现项——调号不参与升降会让读谱差半音，谱号决定
+/// 音高映射的参照。落在 `ignored` 里与 `<print>` 这类排版标签同档，等于把
+/// "这份谱可能被读错了"降级成"这份谱有点脏"。
 fn is_unsupported_element(name: &str) -> bool {
-    matches!(name, "forward" | "grace" | "unpitched" | "transpose")
+    matches!(
+        name,
+        "forward" | "grace" | "unpitched" | "transpose" | "key" | "clef"
+    )
 }
 
 /// 白名单：本 MVP 会**按其位置决定行为**的元素。
@@ -1946,10 +1954,43 @@ mod tests {
             assert_eq!(parsed.note_count(), 1, "fifths={fifths} 不改变音符数");
             assert_eq!(parsed.parts[0].notes[0].start_tick, 0);
             assert_eq!(parsed.parts[0].notes[0].key, 60, "调号不移调 (⛔ 不猜)");
-            assert_eq!(parsed.ignored_elements.get("key"), Some(&1));
+            assert_eq!(
+                parsed.unsupported_elements.get("key"),
+                Some(&1),
+                "调号是「已知未实现」而非垃圾标签 ⇒ 必须进 unsupported"
+            );
+            assert_eq!(
+                parsed.ignored_elements.get("key"),
+                None,
+                "⛔ 不许再与排版标签同档落在 ignored"
+            );
             assert_eq!(parsed.ignored_elements.get("fifths"), Some(&1));
             assert!(parsed.tempos.is_empty(), "调号不是 tempo map 记录");
         }
+    }
+
+    /// 谱号同属「已知未实现」：`<clef>` 不许再与排版标签同档。
+    ///
+    /// 红对照（T-FIX-2002219 修复前）：`unsupported_elements` 里没有 `clef`、
+    /// 它在 `ignored_elements` 里与 `<sign>`/`<line>` 同级 ⇒ 第一条断言即红。
+    #[test]
+    fn clef_is_reported_as_unsupported_not_as_junk() {
+        let python_text = "<score-partwise><part id=\"P1\"><measure>\
+             <attributes><divisions>1</divisions>\
+             <clef><sign>G</sign><line>2</line></clef></attributes>\
+             <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>\
+             </measure></part></score-partwise>";
+        let parsed = score(python_text);
+        assert_eq!(
+            parsed.unsupported_elements.get("clef"),
+            Some(&1),
+            "谱号必须有乐理后果地报出来，而不是当成排版垃圾"
+        );
+        assert_eq!(parsed.ignored_elements.get("clef"), None, "⛔ 不许双重登记");
+        assert_eq!(parsed.ignored_elements.get("sign"), Some(&1));
+        assert_eq!(parsed.ignored_elements.get("line"), Some(&1));
+        assert_eq!(parsed.note_count(), 1);
+        assert_eq!(parsed.parts[0].notes[0].key, 60, "谱号不改音高 (⛔ 不猜)");
     }
 
     /// `pitch_to_key` 的两端：127 是最高可表达音高（G9），128 与 -1 都越界。
