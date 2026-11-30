@@ -1321,6 +1321,205 @@ pub fn apply(
     Ok(crate::tools::ToolResponse::success(data))
 }
 
+// ===================== 多泳道自动化总览（只读，T-FIX-2002004） =====================
+
+/// 一行自动化总览（只读）：一个泳道的**定位入口**与读数快照。
+///
+/// 只读：本结构不含任何"改"的路径。`target` 与 `yeban_edit_automation` 的 `lane`
+/// 实参是**同一寻址口径**（`AutomationTarget`），因此拿到这一行就能直接定位到那条
+/// 泳道（GUI/TUI 打开对应泳道视图，Agent 拿去调读/写工具）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct AutomationOverviewRow {
+    /// 泳道所属音轨。
+    pub track_id: EntityId,
+    /// 泳道目标（唯一寻址）。
+    pub target: AutomationTarget,
+    /// 人读名：`<轨名> · <参数>`。
+    pub label: String,
+    /// 点数。
+    pub point_count: usize,
+    /// 有效取值域 `(min, max)`（泳道覆盖优先，否则目标固有值域）。
+    pub domain: Option<(f32, f32)>,
+    /// 采样点值的实际最小（没有点时为 `None`）。
+    pub value_min: Option<f32>,
+    /// 采样点值的实际最大（没有点时为 `None`）。
+    pub value_max: Option<f32>,
+    /// 查询 tick 上**唯一求值入口**的返回值；`None` = 本泳道无可用自动化值
+    /// （泳道被关掉，或没有点）⇒ 下游应退回静态值。
+    pub current_value: Option<f32>,
+    /// 读开关。
+    pub read_enabled: bool,
+    /// 写模式名（`off` / `write` / `touch` / `latch`）。
+    pub write_mode: &'static str,
+}
+
+impl AutomationOverviewRow {
+    /// JSON 形态（键名与 MCP 回执同风格：camelCase）。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("trackId".to_owned(), Value::from(self.track_id.to_string()));
+        map.insert("label".to_owned(), Value::from(self.label.clone()));
+        map.insert("pointCount".to_owned(), Value::from(self.point_count));
+        map.insert(
+            "domain".to_owned(),
+            self.domain.map_or(
+                Value::Null,
+                |(min, max)| serde_json::json!({ "min": min, "max": max }),
+            ),
+        );
+        map.insert(
+            "valueMin".to_owned(),
+            self.value_min.map_or(Value::Null, Value::from),
+        );
+        map.insert(
+            "valueMax".to_owned(),
+            self.value_max.map_or(Value::Null, Value::from),
+        );
+        map.insert(
+            "currentValue".to_owned(),
+            self.current_value.map_or(Value::Null, Value::from),
+        );
+        map.insert("readEnabled".to_owned(), Value::from(self.read_enabled));
+        map.insert("writeMode".to_owned(), Value::from(self.write_mode));
+        map.insert("lane".to_owned(), lane_handle(&self.target));
+        Value::Object(map)
+    }
+}
+
+/// 泳道的机器可读寻址形态（六类同一形状）—— 供"定位到对应泳道"。
+fn lane_handle(target: &AutomationTarget) -> Value {
+    match *target {
+        AutomationTarget::TrackVolume { track_id } => serde_json::json!({
+            "kind": "trackVolume", "trackId": track_id.to_string()
+        }),
+        AutomationTarget::TrackPan { track_id } => serde_json::json!({
+            "kind": "trackPan", "trackId": track_id.to_string()
+        }),
+        AutomationTarget::SendGain { track_id, edge_id } => serde_json::json!({
+            "kind": "sendGain", "trackId": track_id.to_string(), "edgeId": edge_id.to_string()
+        }),
+        AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        } => serde_json::json!({
+            "kind": "deviceParam", "trackId": track_id.to_string(),
+            "slotIndex": slot_index, "paramIndex": param_index
+        }),
+        AutomationTarget::Macro {
+            track_id,
+            macro_index,
+        } => serde_json::json!({
+            "kind": "macro", "trackId": track_id.to_string(), "macroIndex": macro_index
+        }),
+        AutomationTarget::MidiCc {
+            track_id,
+            controller,
+        } => serde_json::json!({
+            "kind": "midiCc", "trackId": track_id.to_string(), "controller": controller
+        }),
+    }
+}
+
+/// 参数的人读名（不含轨名）。
+fn target_parameter_label(target: &AutomationTarget) -> String {
+    match *target {
+        AutomationTarget::TrackVolume { .. } => "音量".to_owned(),
+        AutomationTarget::TrackPan { .. } => "声相".to_owned(),
+        AutomationTarget::SendGain { edge_id, .. } => {
+            let mut short = edge_id.to_string();
+            short.truncate(8);
+            format!("发送增益 {short}")
+        }
+        AutomationTarget::DeviceParam {
+            slot_index,
+            param_index,
+            ..
+        } => format!("设备 {slot_index} 参数 {param_index}"),
+        AutomationTarget::Macro { macro_index, .. } => format!("宏 {macro_index}"),
+        AutomationTarget::MidiCc { controller, .. } => format!("MIDI CC {controller}"),
+    }
+}
+
+/// 写模式名（`off` / `write` / `touch` / `latch`）。
+fn write_mode_name(mode: yeban_model::AutomationWriteMode) -> &'static str {
+    use yeban_model::AutomationWriteMode as Mode;
+    match mode {
+        Mode::Off => "off",
+        Mode::Write => "write",
+        Mode::Touch => "touch",
+        Mode::Latch => "latch",
+    }
+}
+
+/// **多泳道自动化总览**（只读）：按 `(轨身份, 目标)` 的文档顺序列出**全部**泳道。
+///
+/// 与"选中轨上的泳道"不同，这里**不按选中轨过滤**：它是"这个工程里都有哪些自动化"
+/// 的全景，正是"一眼看清各泳道状态"的入口（`ISS-MX1GU1DO-DBA3C7`）。
+///
+/// 排序：遍历 `project.tracks` 与 `track.automation_lanes` 的 `BTreeMap` 序 ⇒ 输出
+/// 与文档顺序一致、可复现（不依赖哈希序）。
+///
+/// # Errors
+///
+/// `current_value` 走 [`YebanProjectV1::automation_value_at`]（唯一求值入口）；
+/// 该入口的目标对账失败时把模型错误原样上抛（⛔ 不吞成 `None` —— "读不到"和
+/// "没有自动化值"是两件事）。
+pub fn automation_overview(
+    project: &YebanProjectV1,
+    tick: u64,
+) -> Result<Vec<AutomationOverviewRow>, Fault> {
+    let mut rows = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for (target, lane) in &track.automation_lanes {
+            let mut value_min: Option<f32> = None;
+            let mut value_max: Option<f32> = None;
+            for point in lane.points.values() {
+                value_min = Some(value_min.map_or(point.value, |min| min.min(point.value)));
+                value_max = Some(value_max.map_or(point.value, |max| max.max(point.value)));
+            }
+            let current_value = project
+                .automation_value_at(target, tick)
+                .map_err(|error| error::from_model("自动化求值", &error))?;
+            let domain = lane
+                .effective_domain()
+                .map(|domain| (domain.min(), domain.max()));
+            rows.push(AutomationOverviewRow {
+                track_id: *track_id,
+                target: *target,
+                label: format!("{} · {}", track.name, target_parameter_label(target)),
+                point_count: lane.points.len(),
+                domain,
+                value_min,
+                value_max,
+                current_value,
+                read_enabled: lane.read_enabled,
+                write_mode: write_mode_name(lane.write_mode),
+            });
+        }
+    }
+    Ok(rows)
+}
+
+/// 总览的 JSON 形态：`{ tick, count, empty, rows }`。
+///
+/// `empty: true` + 空 `rows` 是**一等结果**（"这个工程没有自动化"），不是错误；
+/// 调用方据此显示空状态。
+///
+/// # Errors
+///
+/// 同 [`automation_overview`]。
+pub fn automation_overview_value(project: &YebanProjectV1, tick: u64) -> Result<Value, Fault> {
+    let rows = automation_overview(project, tick)?;
+    Ok(serde_json::json!({
+        "tick": tick,
+        "count": rows.len(),
+        "empty": rows.is_empty(),
+        "rows": rows.iter().map(AutomationOverviewRow::to_value).collect::<Vec<_>>(),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2120,5 +2319,185 @@ mod write_snapshot_tests {
         .expect("只读规划");
         assert!(read.is_read_only());
         assert_eq!(read.points.len(), 2, "只读调用返回当前泳道状态");
+    }
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+    use yeban_model::AutomationWriteMode;
+    use yeban_model::samples::demo_project;
+
+    fn point(tick: u64, value: f32) -> AutomationPoint {
+        AutomationPoint {
+            id: EntityId::new(),
+            tick,
+            value,
+            curve: CurveType::Linear,
+        }
+    }
+
+    fn lane(
+        target: AutomationTarget,
+        points: &[(u64, f32)],
+        read_enabled: bool,
+        mode: AutomationWriteMode,
+    ) -> AutomationLane {
+        let mut map = std::collections::BTreeMap::new();
+        for &(tick, value) in points {
+            let built = point(tick, value);
+            let id = built.id;
+            assert!(map.insert(id, built).is_none());
+        }
+        AutomationLane {
+            target,
+            points: map,
+            read_enabled,
+            write_mode: mode,
+            domain: None,
+        }
+    }
+
+    /// 多泳道：跨"多条泳道 + 多轨"都在总览里，且点数/极值/求值与文档一致。
+    #[test]
+    fn overview_lists_every_lane_across_tracks() {
+        let mut project = demo_project();
+        for track in project.tracks.values_mut() {
+            track.automation_lanes.clear(); // 归零基线：样本工程自带泳道
+        }
+        let track_ids: Vec<EntityId> = project.tracks.keys().copied().take(2).collect();
+        assert_eq!(track_ids.len(), 2, "样本工程至少两条轨");
+        for track_id in &track_ids {
+            let track = project.tracks.get_mut(track_id).expect("轨存在");
+            assert!(
+                track
+                    .automation_lanes
+                    .insert(
+                        AutomationTarget::TrackVolume {
+                            track_id: *track_id
+                        },
+                        lane(
+                            AutomationTarget::TrackVolume {
+                                track_id: *track_id
+                            },
+                            &[(0, -6.0), (480, 0.0), (960, -12.0)],
+                            true,
+                            AutomationWriteMode::Write
+                        )
+                    )
+                    .is_none()
+            );
+            assert!(
+                track
+                    .automation_lanes
+                    .insert(
+                        AutomationTarget::TrackPan {
+                            track_id: *track_id
+                        },
+                        lane(
+                            AutomationTarget::TrackPan {
+                                track_id: *track_id
+                            },
+                            &[(0, -1.0), (960, 1.0)],
+                            true,
+                            AutomationWriteMode::Touch
+                        )
+                    )
+                    .is_none()
+            );
+        }
+        let rows = automation_overview(&project, 480).expect("总览可用");
+        assert_eq!(rows.len(), 4, "两轨 × 两条泳道");
+        // 文档序：同一轨内 TrackVolume < TrackPan（枚举声明序）
+        assert_eq!(
+            rows[0].target,
+            AutomationTarget::TrackVolume {
+                track_id: track_ids[0]
+            }
+        );
+        assert_eq!(
+            rows[1].target,
+            AutomationTarget::TrackPan {
+                track_id: track_ids[0]
+            }
+        );
+        assert_eq!(rows[0].point_count, 3);
+        assert_eq!(rows[1].point_count, 2);
+        assert_eq!(rows[0].value_min, Some(-12.0));
+        assert_eq!(rows[0].value_max, Some(0.0));
+        assert_eq!(rows[0].write_mode, "write");
+        assert_eq!(rows[1].write_mode, "touch");
+        let expected = project
+            .automation_value_at(
+                &AutomationTarget::TrackVolume {
+                    track_id: track_ids[0],
+                },
+                480,
+            )
+            .expect("求值可用");
+        assert_eq!(
+            rows[0].current_value, expected,
+            "总览的当前值必须来自唯一求值入口"
+        );
+        assert_eq!(rows[0].current_value, Some(0.0));
+        let label = &rows[0].label;
+        assert!(
+            label.contains('·') && label.contains("音量"),
+            "人读名含轨名与参数: {label}"
+        );
+        // 定位入口：JSON 的 lane 与目标同口径
+        let value = rows[0].to_value();
+        assert_eq!(value["lane"]["kind"], "trackVolume");
+        assert_eq!(
+            value["lane"]["trackId"].as_str(),
+            Some(track_ids[0].to_string().as_str())
+        );
+        assert_eq!(value["pointCount"], 3);
+        assert_eq!(value["readEnabled"], true);
+    }
+
+    /// 读开关：关掉后"有画点"也不给自动化值（退回静态值），而总览仍列出该泳道。
+    #[test]
+    fn overview_reports_read_disabled_lane_without_value() {
+        let mut project = demo_project();
+        for track in project.tracks.values_mut() {
+            track.automation_lanes.clear(); // 归零基线
+        }
+        let track_id = *project.tracks.keys().next().expect("有轨");
+        let target = AutomationTarget::TrackVolume { track_id };
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("轨存在")
+            .automation_lanes
+            .insert(
+                target,
+                lane(
+                    target,
+                    &[(0, -6.0), (960, 3.0)],
+                    false,
+                    AutomationWriteMode::Off,
+                ),
+            );
+        let rows = automation_overview(&project, 480).expect("总览可用");
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].read_enabled);
+        assert_eq!(rows[0].write_mode, "off");
+        assert_eq!(rows[0].current_value, None, "读关闭 ⇒ 无自动化值");
+        assert_eq!(rows[0].point_count, 2, "但点还在，总览照样列出");
+    }
+
+    /// 空工程：`empty=true` + 空 rows 是一等结果，不是错误。
+    #[test]
+    fn overview_empty_project_is_a_first_class_result() {
+        let mut project = demo_project();
+        for track in project.tracks.values_mut() {
+            track.automation_lanes.clear();
+        }
+        let value = automation_overview_value(&project, 0).expect("总览可用");
+        assert_eq!(value["empty"], true);
+        assert_eq!(value["count"], 0);
+        assert_eq!(value["rows"].as_array().map(Vec::len), Some(0));
+        assert_eq!(value["tick"], 0);
     }
 }
