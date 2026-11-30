@@ -2570,7 +2570,10 @@ impl App {
             direction,
         );
         if ops.is_empty() {
-            self.log_line("没有可微移的音频片段（MIDI 片段或已在边界）".to_owned());
+            self.log_line(
+                "毫秒微移只作用于音频片段；当前光标处没有可微移的片段（MIDI 片段或已在边界）"
+                    .to_owned(),
+            );
             return;
         }
         self.commit_edit("tui: nudge clip milliseconds", ops, "毫秒微移片段");
@@ -5248,6 +5251,16 @@ impl App {
             // GUI `Cmd/Ctrl+N` = 新建 MIDI 合成器轨；TUI 与 `:track midi` 同一
             // `bridge::track_create_ops` 配方（建完自动选中）。
             Action::NewTrack => self.create_track_from_kind(NewTrackKind::Midi, "MIDI"),
+            // F2：对选中轨进入内联改名（与 GUI 的轨目标一致，⛔ 不用片段网格的
+            // 裸 `i` 语义顶替）。即使焦点在片段网格，F2 也仍然改轨。
+            Action::BeginTrackRename => self.begin_track_rename(),
+            // Shift+F10：TUI 没有轨道右键菜单；响亮给出可用替代，⛔ 不静默吞键。
+            Action::OpenTrackContextMenu => {
+                self.log_line(
+                    "TUI 无轨道右键菜单：用 :track delete 删除、:track midi/audio/aux 新建、F2 改名"
+                        .to_owned(),
+                );
+            }
             // GUI `Cmd/Ctrl+Shift+↑/↓` = 选中轨在显示顺序里上/下移一格；TUI 与
             // `J`/`K`、`:move` 同一条 `Op::MoveTrack` 路径（相对位移）。
             Action::MoveSelectedTrackBy(direction) => {
@@ -5391,6 +5404,51 @@ impl App {
             }
             Action::Undo => self.undo(1),
             Action::Redo => self.redo(1),
+            // 以下动作在 GUI 是面板/工具/提案专用，TUI 没有对应可视对象。
+            // 逐条响亮说明替代路径，⛔ 不假装已接（也⛔ 不加假开关）。
+            Action::SelectConsoleTab { index } => {
+                self.log_line(format!(
+                    "TUI 无控制台标签页（GUI 第 {index} 页）；用 Tab 在片段/轨道/检查器间切焦点"
+                ));
+            }
+            Action::ToggleConsoleMaximize => {
+                self.log_line("TUI 无底部控制台最大化；调终端窗口高度即可".to_owned());
+            }
+            Action::ToggleBrowser => {
+                self.log_line(
+                    "TUI 无统一浏览器（音色/采样/效果链）；采样用 :import-audio，片段池用 :pool"
+                        .to_owned(),
+                );
+            }
+            Action::TogglePencilTool | Action::SelectTool(_) => {
+                self.log_line(
+                    "TUI 没有箭头/铅笔工具系统：片段用 H/L 平移、Delete 删除、n 开音符视图"
+                        .to_owned(),
+                );
+            }
+            Action::OpenTimeMachine => {
+                self.log_line(
+                    "TUI 无 DAG 时光机；用 Ctrl+Z / Ctrl+R（或 :undo / :redo）逐笔回滚".to_owned(),
+                );
+            }
+            Action::FocusSidebarSearch => {
+                self.log_line("TUI 无侧栏搜索框；用 :pool 浏览片段池、:track 管理轨道".to_owned());
+            }
+            Action::ZoomToSelection | Action::ZoomToFit => {
+                self.log_line(
+                    "TUI 无选区/全曲适配缩放；用 + / - 调每屏小节列宽（2..=8）".to_owned(),
+                );
+            }
+            Action::ToggleAiDrawer | Action::AcceptAiSuggestion => {
+                self.log_line("TUI 无 AI 提案抽屉；提案审阅与采纳只在 GUI".to_owned());
+            }
+            Action::AuditionMain | Action::AuditionProposal => {
+                self.log_line("TUI 无 AI 提案 A/B 盲听；主线/提案试听只在 GUI".to_owned());
+            }
+            Action::Cancel => {
+                // 普通模式的 Esc 已在 `handle_normal_key` 收尾；这里只兜住没有手势的放行。
+                self.log_line("TUI 无进行中的拖拽/弹窗可取消".to_owned());
+            }
             Action::DeleteSelection => {
                 // GUI 画布的 `Delete`/`Backspace`：删「当前选中的对象」，
                 // 对象随视图定（三期）——音符视图删选中音符、池视图删选中
@@ -5411,15 +5469,27 @@ impl App {
                     },
                 }
             }
-            other => {
-                self.log_line(format!("GUI 动作 {other:?} 未在 TUI v1 实现"));
-            }
         }
     }
 
     // ------------------------------------------------------------------
     // Insert（改名）
     // ------------------------------------------------------------------
+
+    /// 对选中的**轨道**进入内联改名（F2 与轨道焦点 `i` 的共同落点）。
+    /// 目标身份只取 `selected_track_id`，与 `:track rename` 的提交校验同一份选中态。
+    fn begin_track_rename(&mut self) {
+        let Some(id) = self.selected_track_id() else {
+            self.log_line("还没有可改名的轨道：先用 :track midi 新建一条".to_owned());
+            return;
+        };
+        if let Some(track) = self.project.tracks.get(&id) {
+            self.rename = Some(track.name.clone());
+            self.rename_target = Some(RenameTarget::Track(id));
+            self.mode = Mode::Insert;
+            self.log_line("改名中：Ctrl+U 清空 · Enter 提交 · Esc 取消".to_owned());
+        }
+    }
 
     fn begin_rename(&mut self) {
         if self.focus == Pane::Grid {
@@ -5438,15 +5508,7 @@ impl App {
             self.log_line("改名中：Ctrl+U 清空 · Enter 提交 · Esc 取消".to_owned());
             return;
         }
-        let Some(id) = self.selected_track_id() else {
-            return;
-        };
-        if let Some(track) = self.project.tracks.get(&id) {
-            self.rename = Some(track.name.clone());
-            self.rename_target = Some(RenameTarget::Track(id));
-            self.mode = Mode::Insert;
-            self.log_line("改名中：Ctrl+U 清空 · Enter 提交 · Esc 取消".to_owned());
-        }
+        self.begin_track_rename();
     }
 
     fn handle_insert_key(&mut self, event: KeyEvent) {

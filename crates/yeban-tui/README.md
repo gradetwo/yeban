@@ -137,6 +137,8 @@ Vi 层。
 | 重载音频引擎 | `ui/reload_engine`（GUI 控制面动作） | `:reload` / `:reload-engine` | 已接（T-FIX-81；`EngineHost::reload`，回执带代数/版本/轨数） |
 | 新建轨道 | `Ctrl+N`（GUI 轨头「+」同源） | `Ctrl+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491；与 `:track midi` 共用 `bridge::track_create_ops`，建完自动选中） |
 | 删除轨道 | 轨头/菜单 `track-delete` | 轨道焦点 `Delete` / `Backspace`；或 `:track delete` | 已接（T-FIX-799；与 GUI 同一 `bridge::track_delete_ops_on`，主总线响亮拒绝，整批一步撤销） |
+| 轨道改名 | `F2` | `F2`（选中轨进 Insert；片段网格的 `i` 仍改片段名） | 已接（T-FIX-1470；既有 `Op::SetTrackName` 提交面） |
+| 轨道右键菜单 | `Shift+F10` | 同键 → 日志说明 `:track delete` / `:track midi\|audio\|aux` / `F2` | TUI 无菜单对象：响亮说明替代路径，不假装弹出菜单 |
 | 新建片段 | （GUI 网格双击空位） | `:clip`（选中轨 + 小节光标处，4 小节） | TUI 命令（经撤销端口） |
 | 选中轨静音 | `M` | `M`（同） | 已接 |
 | 选中轨独奏 | `S` | `S`（同） | 已接 |
