@@ -1,0 +1,116 @@
+% Guia do Usuário do Yeban — Capítulo 7: Visão geral do Mixer (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH07.
+% Fontes: callbacks e menus de mixer/send/control-room em app.slint,
+% docs/manual/05-mixer-effects.md, cli.rs SHORTCUTS.
+
+\chapter{Visão geral do Mixer}
+\label{ch:mixer-overview}
+
+\classquote{八音克谐，无相夺伦。}{Book of Documents, “Canon of Shun” (《尚书·舜典》)}{Tradução: “Que os oito sons se harmonizem, sem que um usurpe o lugar do outro.” A mixagem permite que as faixas coexistam sem se mascararem; o todo importa mais que qualquer som isolado.}
+
+
+
+
+
+Este capítulo acompanha um sinal de uma faixa até o master bus: o que um channel strip
+guarda, em que ordem os inserts atuam, como os sends e os buses são conectados e onde
+observar a monitoração do master e o loudness. Os parâmetros individuais de efeitos estão
+fora do escopo.
+
+\section{Channel strips e cadeias de inserts}
+
+\subsection{Abrir o console do Mixer}
+
+Pressione X, ou alterne para o console do Mixer no dock inferior (F8 também é uma tecla
+direta). Cada faixa tem um channel strip: seu fader de volume no topo, pan, mudo/solo e a
+entrada para a cadeia de dispositivos daquela faixa. Todas as faixas acabam somando no
+master bus.
+
+Mixagem $\to$ Redefinir master fader para 0dB zera o master fader em um passo — isso é um
+atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra
+os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
+Mixer, então mudanças em qualquer um dos lugares concordam.
+
+\screenshot{ch07-mixer-console}{O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus}
+
+\subsection{Cadeia de dispositivos: instrumentos primeiro, efeitos depois}
+
+Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem
+é a ordem do fluxo de sinal. A aba inferior Rack de dispositivos (F9) permite
+adicionar/remover dispositivos e alternar o bypass; o bypass é por dispositivo e não é o
+mesmo que excluir um dispositivo.
+
+O menu Faixa pode inserir três dispositivos comuns diretamente na faixa atual: EQ
+paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço) e Compressor
+dinâmico (domar a dinâmica, trazer um som para frente). Os parâmetros de dispositivo podem
+ser automatizados: expanda uma pista de automação na área de arranjo (A) e as mudanças de
+parâmetro ao longo do tempo são registradas com o projeto e aplicadas na exportação
+(Capítulo 6).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
+  \node[box] (a) {Source / instrument};
+  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of b] (c) {Insert 2};
+  \node[box, right=of c] (d) {Volume / pan};
+  \node[box, right=of d] (e) {Master bus};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Ordem do sinal: instrumento $\to$ inserts (ordem da cadeia) $\to$ fader/pan $\to$ master bus}
+\label{fig:ch07-signal-flow}
+\end{figure}
+
+\section{Sends, buses e a Sala de Controle}
+
+\subsection{Sends e buses auxiliares}
+
+Um send encaminha uma cópia do sinal de um caminho para outro caminho; uma faixa de bus
+auxiliar (Faixa $\to$ Nova faixa de bus auxiliar) recebe esses sends para soma ou
+processamento em grupo. Os sends podem ser criados e removidos pela interface e seu ganho
+ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
+vez de falhar silenciosamente.
+
+\screenshot{ch07-sends}{A área de sends em um channel strip mostrando os buses de destino, o ganho e as entradas de criar/remover}
+
+\subsection{Sala de Controle}
+
+Mixagem $\to$ Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de
+monitoração do master: nível do master bus e leituras de loudness, permitindo definir o
+volume geral sem tocar em nenhum fader de faixa. Ela é distinta do console inferior do
+Mixer: a primeira governa ``o que você ouve no geral''; o segundo, ``como cada faixa está
+equilibrada''.
+
+\screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
+
+\section{Divisão de trabalho com o manual de mixagem}
+
+Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um
+sinal flui e como os sends e os buses são conectados. Os parâmetros, faixas e usos típicos de
+cada efeito pertencem ao manual separado de Mixagem e Efeitos, que os documenta com base nos
+nomes reais de parâmetros no código. Os dois concordam na abordagem: este capítulo diz
+``onde''; aquele volume diz ``como ajustar''.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch07-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Abrir o Mixer / channel strip & \texttt{mixer-channel-strip} \\
+Ordem da cadeia de inserts & \texttt{mixer-insert-chain} \\
+Sends e buses auxiliares & \texttt{mixer-sends-buses} \\
+Sala de Controle & \texttt{mixer-control-room} \\
+Divisão com o manual de mixagem & \texttt{mixer-manual-division} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.
+
+\paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0dB e confirme que os faders das faixas não se moveram.
