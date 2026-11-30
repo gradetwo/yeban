@@ -5823,7 +5823,7 @@ impl PreparedRegion {
     /// （理由见字段文档：`Option<PitchEg>` 内联会撑破实时内存门槛）。
     #[must_use]
     pub fn pitch_eg(&self, plan: &PreparedSfz) -> Option<PitchEg> {
-        plan.pitch_egs.get(usize::from(self.pitch_eg)).copied()
+        plan.pitch_egs.get(usize::from(self.pitch_eg)).cloned()
     }
 
     /// ⭐ 该区域的**生效循环模式**（原样，除 `trigger=release` 家族被覆写成 `one_shot`）。
@@ -7905,9 +7905,9 @@ fn flatten_regions(
             // ⭐ portamento：透明/缺省 ⇒ `u16::MAX`（`pitch_eg()` 返回 `None`）。
             // 索引上界：区域数 ≤ 65536，而 `u16::MAX` 是哨兵 ⇒ 最多 65535 条表项；
             // 越界（>= 65535 条不同的 pitch eg，语料里不存在）按"无滑音"退休，⛔ 不 panic。
-            let pitch_eg_index = match region.pitch_eg {
+            let pitch_eg_index = match &region.pitch_eg {
                 Some(eg) if !eg.is_transparent() && pitch_egs.len() < usize::from(u16::MAX) => {
-                    pitch_egs.push(eg);
+                    pitch_egs.push(eg.clone());
                     u16::try_from(pitch_egs.len() - 1).unwrap_or(u16::MAX)
                 }
                 _ => u16::MAX,
@@ -10176,7 +10176,7 @@ impl SfzVoicePool {
 /// ⭐ **逐块路径的四个区域读数**（[`SfzVoicePool::slot_readings`] 的产物）。
 ///
 /// 全部是**每块一次**求得的量（⛔ 不进逐样本路径、⛔ 不含逐声部状态）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct SlotReadings {
     /// 有效循环窗口（[`PreparedRegion::loop_window`] 的归约结果）。
     loop_window: Option<LoopWindow>,
@@ -10237,7 +10237,7 @@ struct SlotReadings {
 ///
 /// 它只活在**栈上**（[`SlotReadings`] 的字段）⇒ ⛔ 不进 `SfzVoice` 之外的结构体。
 /// 求值口径与 `yeban-sfz` 的离线路径**同一份**（[`PitchEg::cents_at`]）。
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct PitchTrack {
     /// 该区域的 pitch 包络（已按 `egN_pitch_oncc140|141` 定好来源）。
     eg: PitchEg,
@@ -12059,13 +12059,19 @@ impl SfzVoicePool {
             region
                 .pitch_eg(plan)
                 .filter(|eg| !eg.is_transparent())
-                .map(|eg| PitchTrack {
-                    eg,
-                    key_delta: match eg.source {
+                .map(|mut eg| {
+                    // ⭐ `egN_time1_onccY`：触发时按当前 CC 求一次有效 `time1`，
+                    // 之后逐样本只读这份快照（⛔ 不在逐样本路径重复求值）。
+                    eg.time1 = eg.time1_at(cc);
+                    let key_delta = match eg.source {
                         PitchEgSource::KeyDeltaAbsolute => f32::from(self.porta_delta).abs(),
                         PitchEgSource::KeyDelta => f32::from(self.porta_delta),
-                    },
-                    frames: self.porta_frame,
+                    };
+                    PitchTrack {
+                        eg,
+                        key_delta,
+                        frames: self.porta_frame,
+                    }
                 })
         } else {
             None

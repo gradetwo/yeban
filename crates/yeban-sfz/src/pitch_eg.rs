@@ -47,9 +47,16 @@
 //! | `egN_time0` | float | ⛔ 忽略 | delay 段；portamento 的实例里恒 `0` |
 //! | `egN_level2` / `egN_time2` | float | ⛔ 忽略 | 第二段；到 `level1` 即保持 |
 //! | `egN_sustain` | 规范表无描述 | ⛔ 忽略 | 见下面的"已知偏差" |
-//! | `egN_timeX_onccY` | float | ⛔ 忽略 | 用 CC 改变滑音时长；本模块只认**静态** `time1` |
+//! | `egN_time1_onccY` | float | ✅ 读 | 用 CC 改变 `time1`；按 `time1 + Σ(delta × CC/127)` 在触发期求有效值 |
 //! | `egN_*_curveccY` | integer | ⛔ 忽略 | 段曲线；本模块只做线性 |
+//!
 //! | `egN_pitch_oncc<其它 CC>` | — | ⛔ 忽略 | 非 140/141 的 CC 不是半音语义 |
+//!
+//! ⭐ **ARIA 两位编号**：`eg6_*` 与 `eg06_*` 是同一编号的两种拼写；本模块逐字段
+//! 先按作用域链查找，再在同一作用域内优先规范拼写。`eg06_*` 的静态字段与
+//! `eg06_pitch_oncc140|141`、`eg06_time1_onccY` 都会被消费登记，⛔ 不再进
+//! `Warning::UnknownOpcode`。`eg06_time0` / `eg06_sustain` 等未建模字段仍会
+//! 以 unknown 告警暴露（不静默）。
 //!
 //! ## `egN_time1` 的语义凭什么这么读
 //!
@@ -86,6 +93,7 @@
 
 use crate::error::SfzError;
 use crate::parser::Warning;
+use std::sync::Arc;
 
 /// portamento 用哪一路 key-delta 输入。
 ///
@@ -99,6 +107,19 @@ pub enum PitchEgSource {
     KeyDeltaAbsolute,
 }
 
+/// 一条 `egN_time1_onccY` 调制项：有效 `time1` ＝
+/// `time1 + Σ(seconds_per_full_scale × CC_Y/127)`。
+///
+/// 与 [`PitchEg`] 一起放在同一个 `Arc` 里；`PitchEg::clone` 是常数时间，
+/// 不会在触发期分配（实时路径安全）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PitchEgTimeCc {
+    /// 调制源 CC 号（0..=127）。
+    pub cc: u8,
+    /// CC=127 时叠加的秒数；负值可缩短。
+    pub seconds_per_full_scale: f32,
+}
+
 /// 一条 **pitch 专用**的 flex envelope（`egN_*` 的最小子集）。
 ///
 /// 求值只有两步：先把时间换成包络电平（[`Self::level_at`]），再乘以
@@ -106,7 +127,7 @@ pub enum PitchEgSource {
 ///
 /// ⚠ 电平是**归一化值**（`-1..1`），不是百分比 —— 依据是规范表的 Range
 /// （`egN_levelX`：`-1 to 1`）与生态实例（`eg06_level0=-1`）双重一致。
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PitchEg {
     /// `egN_level0`：包络**起点**电平（`-1..1`）。
     pub level0: f32,
@@ -118,6 +139,8 @@ pub struct PitchEg {
     pub depth: f32,
     /// 用哪一路 key-delta。
     pub source: PitchEgSource,
+    /// `egN_time1_onccY` 归约表（空/`None` ＝ 只认静态 `time1`）。
+    time1_ccs: Option<Arc<Vec<PitchEgTimeCc>>>,
 }
 
 impl PitchEg {
@@ -146,7 +169,33 @@ impl PitchEg {
             time1,
             depth,
             source,
+            time1_ccs: None,
         }
+    }
+
+    /// 挂上 `egN_time1_onccY` 归约表（`None`/空 ⇒ 只认静态 `time1`）。
+    #[must_use]
+    fn with_time1_ccs(mut self, ccs: Vec<PitchEgTimeCc>) -> Self {
+        if !ccs.is_empty() {
+            self.time1_ccs = Some(Arc::new(ccs));
+        }
+        self
+    }
+
+    /// **按当前 CC 求有效 `time1`**（秒）：`time1 + Σ(delta × CC/127)`，夹到
+    /// `0..=MAX_TIME_SECONDS`。`cc == None` ⇒ 只认静态 `time1`（⛔ 不猜 CC 状态）。
+    #[must_use]
+    pub fn time1_at(&self, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
+        let mut seconds = self.time1;
+        if let Some(probe) = cc
+            && let Some(mods) = &self.time1_ccs
+        {
+            for modulation in mods.iter() {
+                seconds +=
+                    modulation.seconds_per_full_scale * f32::from(probe(modulation.cc)) / 127.0;
+            }
+        }
+        seconds.clamp(0.0, Self::MAX_TIME_SECONDS)
     }
 
     /// **包络电平**：自触发起 `seconds` 秒时的输出（`-1..1`）。
@@ -212,52 +261,116 @@ pub(crate) fn read_pitch_eg<'a>(
     warnings: &mut Vec<Warning>,
 ) -> Result<Option<PitchEg>, SfzError> {
     for index in 1..=PitchEg::MAX_INDEX {
-        let name140 = format!("eg{index}_pitch_oncc140");
-        let name141 = format!("eg{index}_pitch_oncc141");
+        // ⭐ **ARIA 的两位编号**：`eg06_*` 与 `eg6_*` 是同一个编号的两种拼写。
+        // 逐字段先按作用域链（region → group → master → global）找，再在**同一
+        // 作用域内**优先无前导零的规范拼写；两者都不在 ⇒ 该字段缺省。
+        // `scope_value_any` 会把两个拼写都登记为「认得」，因此不再进 unknown 清单。
+        let names140 = eg_spellings(index, "pitch_oncc140");
+        let names141 = eg_spellings(index, "pitch_oncc141");
         // `140` 与 `141` 同时写 ⇒ 取 `140`（有符号），`141` 忽略。⛔ 不叠加、⛔ 不报错：
         // 两路是**同一件事的两种符号口径**，叠加会得到两倍深度。
-        let (source, opcode) = match (scope_value(scopes, &name140), scope_value(scopes, &name141))
-        {
-            (Some(_), _) => (PitchEgSource::KeyDelta, name140),
-            (None, Some(_)) => (PitchEgSource::KeyDeltaAbsolute, name141),
-            (None, None) => continue,
+        let (source, depth_value, opcode) = match scope_value_any(scopes, &names140) {
+            Some((value, name)) => (PitchEgSource::KeyDelta, value, name),
+            None => match scope_value_any(scopes, &names141) {
+                Some((value, name)) => (PitchEgSource::KeyDeltaAbsolute, value, name),
+                None => continue,
+            },
         };
-        let depth = read_depth(scopes, &opcode, warnings)?;
-        let level0 = read_f32(scopes, &format!("eg{index}_level0"), -1.0, 1.0)?.unwrap_or(0.0);
-        let level1 = read_f32(scopes, &format!("eg{index}_level1"), -1.0, 1.0)?.unwrap_or(0.0);
-        let time1 = read_f32(
+        let depth = read_depth_value(depth_value, opcode, scopes.line, warnings)?;
+        let level0 =
+            read_f32_any(scopes, &eg_spellings(index, "level0"), -1.0, 1.0)?.unwrap_or(0.0);
+        let level1 =
+            read_f32_any(scopes, &eg_spellings(index, "level1"), -1.0, 1.0)?.unwrap_or(0.0);
+        let time1 = read_f32_any(
             scopes,
-            &format!("eg{index}_time1"),
+            &eg_spellings(index, "time1"),
             0.0,
             PitchEg::MAX_TIME_SECONDS,
         )?
         .unwrap_or(0.0);
-        return Ok(Some(PitchEg::new(level0, level1, time1, depth, source)));
+        let time1_ccs = read_time1_ccs(scopes, index)?;
+        return Ok(Some(
+            PitchEg::new(level0, level1, time1, depth, source).with_time1_ccs(time1_ccs),
+        ));
     }
     Ok(None)
 }
 
-/// 读 `egN_pitch_oncc140|141` 的**深度**（调制量，音分）：缺失 ⇒ 0；
-/// 不是浮点 ⇒ [`SfzError::InvalidFloat`]（与 [`read_f32`] 同款）；
-/// 非有限 ⇒ [`SfzError::FloatOutOfRange`]（本模块既有口径，逐字未变）；
-/// 有限但越过 ±9600 ⇒ **钳位 ＋ [`Warning::ClampedModulationDepth`]**
-/// （Wang 2026-11-18 裁决，见 [`read_pitch_eg`] 的追加修订段）。
-fn read_depth(
+/// 归约 `egN_time1_onccY`（两种拼写）：按 CC 号升序，同一 CC 高作用域/后写胜出。
+///
+/// 生成 0..=127 的 256 个候选名并逐个查找是有意的：名字是动态的，扫描
+/// `Scope` 表会把**其它** `eg` 编号的字段也卷进来；这里只认本编号的 `time1_oncc`。
+fn read_time1_ccs(
     scopes: &crate::instrument::Scopes<'_, '_>,
+    index: u8,
+) -> Result<Vec<PitchEgTimeCc>, SfzError> {
+    let mut ccs = Vec::new();
+    for cc in 0..=127u8 {
+        let names = eg_spellings(index, &format!("time1_oncc{cc}"));
+        if let Some(seconds) = read_f32_any(
+            scopes,
+            &names,
+            -PitchEg::MAX_TIME_SECONDS,
+            PitchEg::MAX_TIME_SECONDS,
+        )? && seconds != 0.0
+        {
+            ccs.push(PitchEgTimeCc {
+                cc,
+                seconds_per_full_scale: seconds,
+            });
+        }
+    }
+    Ok(ccs)
+}
+
+/// 同一个 `eg` 编号的两种 ARIA 拼写：`eg6_*`（规范）与 `eg06_*`（两位补零）。
+fn eg_spellings(index: u8, suffix: &str) -> [String; 2] {
+    [
+        format!("eg{index}_{suffix}"),
+        format!("eg0{index}_{suffix}"),
+    ]
+}
+
+/// 在 `region → group → master → global` 里查一个**动态名** opcode 的原始取值。
+///
+/// ⚠ 与 [`crate::instrument::Scopes::get`] 的唯一差别是名字不必是 `&'static str`
+/// （`egN_*` 的 `N` 是变量）⇒ 只借原始 `&Cow<str>`，不构造 `OpcodeValue`。
+fn scope_value_any<'m, 'a, 'n>(
+    scopes: &'m crate::instrument::Scopes<'_, 'a>,
+    names: &'n [String; 2],
+) -> Option<(&'m std::borrow::Cow<'a, str>, &'n str)> {
+    // 两个拼写都登记「认得」：`eg06_*` 不能因为走了别名分支就掉进 unknown 清单。
+    for name in names {
+        scopes.note_consumed(name);
+    }
+    for map in [scopes.region, scopes.group, scopes.master, scopes.global] {
+        for name in names {
+            if let Some(value) = map.get(name.as_str()) {
+                return Some((value, name.as_str()));
+            }
+        }
+    }
+    None
+}
+
+/// 读 `egN_pitch_oncc140|141` 的**深度**（已解析原文）：非有限 ⇒
+/// [`SfzError::FloatOutOfRange`]；有限但越过 ±9600 ⇒ **钳位 ＋
+/// [`Warning::ClampedModulationDepth`]**（Wang 2026-11-18 裁决，见
+/// [`read_pitch_eg`] 的追加修订段）。
+fn read_depth_value(
+    value: &str,
     opcode: &str,
+    line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<f32, SfzError> {
-    let Some(value) = scope_value(scopes, opcode) else {
-        return Ok(0.0);
-    };
     let parsed = value.parse::<f32>().map_err(|_| SfzError::InvalidFloat {
-        line: scopes.line,
+        line,
         opcode: opcode.to_string(),
         value: value.to_string(),
     })?;
     if !parsed.is_finite() {
         return Err(SfzError::FloatOutOfRange {
-            line: scopes.line,
+            line,
             opcode: opcode.to_string(),
             value: parsed,
             min: -9600.0,
@@ -269,7 +382,7 @@ fn read_depth(
     }
     let clamped = parsed.clamp(-9600.0, 9600.0);
     warnings.push(Warning::ClampedModulationDepth {
-        line: scopes.line,
+        line,
         opcode: opcode.to_string(),
         value: format!("{parsed}"),
         clamped: format!("{clamped}"),
@@ -277,30 +390,14 @@ fn read_depth(
     Ok(clamped)
 }
 
-/// 在 `region → group → master → global` 里查一个**动态名** opcode 的原始取值。
-///
-/// ⚠ 与 [`crate::instrument::Scopes::get`] 的唯一差别是名字不必是 `&'static str`
-/// （`egN_*` 的 `N` 是变量）⇒ 只借原始 `&Cow<str>`，不构造 `OpcodeValue`。
-fn scope_value<'m, 'a>(
-    scopes: &'m crate::instrument::Scopes<'_, 'a>,
-    name: &str,
-) -> Option<&'m std::borrow::Cow<'a, str>> {
-    // 消费登记与 `Scopes::get` 同口径（未知 opcode 告警的依据）：
-    // 本模块绕开 `get` 是因为名字是动态拼的，但「认得」这件事必须登记。
-    scopes.note_consumed(name);
-    [scopes.region, scopes.group, scopes.master, scopes.global]
-        .into_iter()
-        .find_map(|map| map.get(name))
-}
-
-/// 读一个浮点 opcode（`None` ＝ 四个作用域都没写）。
-fn read_f32(
+/// 读一个浮点 opcode（`None` ＝ 两个拼写、四个作用域都没写）。
+fn read_f32_any(
     scopes: &crate::instrument::Scopes<'_, '_>,
-    name: &str,
+    names: &[String; 2],
     min: f32,
     max: f32,
 ) -> Result<Option<f32>, SfzError> {
-    let Some(value) = scope_value(scopes, name) else {
+    let Some((value, name)) = scope_value_any(scopes, names) else {
         return Ok(None);
     };
     let parsed = value.parse::<f32>().map_err(|_| SfzError::InvalidFloat {
