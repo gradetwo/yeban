@@ -1971,6 +1971,23 @@ impl LiveUi {
         self.surface.engine.borrow().transport().position_ticks
     }
 
+    /// ⭐ 音频读路径累计发出的**节拍器咔哒**数（`EngineStats::metronome_clicks`）。
+    ///
+    /// `T-FIX-558` 用它判"开了真的响、关了真的不响"：只读界面属性
+    /// `metronome-on` 证明不了快照里有没有节拍器计划，必须数到渲染出来的咔哒。
+    ///
+    /// 没有引擎 ⇒ `None`（不猜）。
+    // ⚠ `#[allow(dead_code)]`：同款近例见 `engine_metronome_enabled` 上方那条。
+    #[allow(dead_code)]
+    #[must_use]
+    pub fn engine_metronome_clicks(&self) -> Option<u64> {
+        self.surface
+            .engine
+            .borrow()
+            .engine_stats()
+            .map(|stats| stats.metronome_clicks)
+    }
+
     /// ⭐ 装配**那一格活投影**里的「当前场景」名（没有启动过场景 ⇒ `None`）。
     ///
     /// `D-UI-31` 用它证一件光看界面属性看不出来的事：[`crate::host::wire_scene_launch`]
