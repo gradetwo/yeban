@@ -1,0 +1,116 @@
+% Yeban-Benutzerhandbuch — Kapitel 11: Fehlerbehebung (Deutsch)
+% T-DOC-001 kapitelweise Lieferung, vor der CH11-Aufgabe geschrieben (letztes Gliederungskapitel).
+% Quellen: docs/manual-Kapitel, AGENTS.md Ausführungsdisziplin, T-FIX-196 Speicherschwelle,
+% app.slint Geräte-/Diagnoseeinträge.
+
+\chapter{Fehlerbehebung}
+\label{ch:troubleshooting}
+
+\classquote{人谁无过？过而能改，善莫大焉。}{Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)}{Übersetzung: „Wer unter uns hat keine Fehler? Irren und sich ändern können ist das größte Gut.“ Fehler sind nicht das Ende: Folgen Sie den Hinweisen, beheben Sie die Ursache, und das Projekt kommt weiter.}
+
+
+
+
+
+Dieses Kapitel ist nach Symptom geordnet: was Sie sehen, dann was auszuschließen ist. Jeder Abschnitt
+geht von der wahrscheinlichsten und am leichtesten prüfbaren Ursache zu Projekt- und Geräteebenen;
+ändern Sie jeweils eine Sache und hören Sie danach hin. Eine durchgehende Regel: Yeban
+zeichnet Schlüsselfakten in Abrechnungen und der Statusleiste auf — schließen Sie nicht aus „es sieht gut aus“.
+
+\section{Kein Ton}
+
+Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine Sache und hören Sie danach hin:
+
+\begin{enumerate}
+  \item \textbf{Transport und Playhead}: Läuft die Wiedergabe tatsächlich? Drücken Sie Space und beobachten Sie, ob der Playhead vorrückt; Shift+Space setzt ab dem Cursor fort.
+  \item \textbf{Stumm / Solo}: Sind Stumm oder Solo am Spurkopf oder im Mixer aktiv? Wenn eine andere Spur solo geschaltet ist, ist die aktuelle absichtlich stumm.
+  \item \textbf{Fader und Pan}: Steht der Spurfader oder Master-Fader ganz unten? Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.
+  \item \textbf{Gerätekette}: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte sind nicht dasselbe wie gelöschte.
+  \item \textbf{Clip und Fades}: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?
+  \item \textbf{Materialien vorhanden?}: Ein fehlendes eingebettetes Sample wird als MissingSample aufgezeichnet, und die Spur wird übersprungen (Speichern gelingt dennoch). Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt einen Platzhalter unter dem Ausgabeverzeichnis, was Samples bricht, die nur neben der Projektdatei liegen.
+  \item \textbf{Control Room}: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.
+\end{enumerate}
+
+\screenshot{ch11-silence-checklist}{Die Stille-Checkliste, wie sie im Hilfe-Panel dargestellt wird}
+
+\section{Geräte und Treiber}
+
+\subsection{Eingangsgerät und Pegel}
+
+Das Aufnahmefenster hat eine Eingangsgerät-Auswahl und einen Eingangstest, sodass Sie bestätigen können,
+dass ein Signal ankommt, bevor Sie tatsächlich aufnehmen. Der Aufnahmepfad verwendet die Sample-Rate des Projekts
+(standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste Aufnahme das neue Gerät.
+
+\subsection{Ausgang und Latenz}
+
+Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät
+und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
+Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer
+Arbeit prüfen Sie zuerst die Gerätepuffereinstellungen, statt nach Interface-Schaltern zu suchen.
+
+\subsection{Sichere Standardwerte}
+
+Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse \texttt{127.0.0.1},
+niemals \texttt{0.0.0.0}; ein Standard-Build lauscht überhaupt nicht, außer Sie übergeben ausdrücklich
+\texttt{--enable-mcp-http} oder setzen \texttt{YEBAN\_MCP\_HTTP=1}. Wenn MCP „keine Verbindung“ bekommt und
+Sie versucht sind, das Lauschen zu öffnen, prüfen Sie zuerst diesen Laufzeitschalter — ändern Sie nicht
+die Bind-Adresse.
+
+\section{Ein Projekt lässt sich nicht öffnen}
+
+\begin{enumerate}
+  \item \textbf{Die Datei prüfen}: \texttt{.yeban} ist das einzige Projektformat. Speichern ist atomar, daher hinterlässt ein Stromausfall mitten im Schreiben meist die vorherige vollständige Version statt einer halben Datei; versuchen Sie eine Sicherung, falls vorhanden.
+  \item \textbf{Den richtigen Einstieg nutzen}: Datei $\to$ Projekt öffnen / wiederherstellen..., oder \texttt{yeban-app --open <path>}; der Tab „Zuletzt geöffnet“ der Startauswahl bringt Sie ebenfalls zur früheren Arbeit zurück.
+  \item \textbf{Sind die Assets daneben?}: Das Projekt referenziert Asset-Pool-Materialien über den Inhalts-Hash. Wenn Sie nur die \texttt{.yeban}-Datei kopiert und referenzierte Materialien verloren haben, öffnet sich das Projekt, aber diese Spuren sind stumm — das ist nicht „lässt sich nicht öffnen“.
+  \item \textbf{Ein Diagnosepaket exportieren}: Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerbehebungspaket (kein Kunst-Audio). Es beizufügen ist viel nützlicher als eine vage Beschreibung, wenn Sie um Hilfe bitten.
+  \item \textbf{Fehler wörtlich festhalten}: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“.
+\end{enumerate}
+
+\section{Leistungs- und Speicherschwellen}
+
+\subsection{Die Schwelle kennen}
+
+Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird \texttt{cargo test -p yeban-app}
+vom Kernel beendet (rustc SIGKILL) nach etwa 35 Minuten ohne Ergebnis; dieselbe Art von
+Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte in etwa
+1m39s und lief in etwa 1s. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
+8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen.
+
+\subsection{Ein minimaler Verifikationssatz bei knappen Ressourcen}
+
+Wenn der Speicher nicht reicht, nutzen Sie den kleinsten Satz, den Sie tatsächlich abschließen können:
+\texttt{cargo fmt --check}, \texttt{cargo check --all-targets} und clippy für die Ziel-
+Crate. Halten Sie ehrlich fest, was nicht laufen konnte, als \texttt{not\_run} mit dem Grund, und lassen Sie CI
+es auf einem größeren Rechner erneut ausführen. Zum Bauen nutzen Sie
+\texttt{cargo build --profile release-small -p yeban-app}; auf einem Headless-Rechner ergänzen Sie
+\texttt{--headless}.
+
+\subsection{Nur das CI-Urteil zählt}
+
+Ein lokales Grün ist nur eine Referenz; das endgültige Urteil gehört der CI. Ein ungelesenes Urteil
+zählt als ausstehend, niemals als „bestanden“. Vermeiden Sie auch, ein Gesamt-„success“ als Beweis dafür zu nehmen,
+dass die Zielassertions tatsächlich liefen — bestätigen Sie, dass der Job ausgeführt wurde (Dauer ungleich null)
+und sein Log Testresultat-Zeilen enthält.
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch11-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Kein Ton & \texttt{troubleshoot-silence} \\
+Geräte und Treiber & \texttt{troubleshoot-devices} \\
+Ein Projekt lässt sich nicht öffnen & \texttt{troubleshoot-project-open} \\
+Leistungs- und Speicherschwellen & \texttt{troubleshoot-performance} \\
+Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.
+
+\paragraph{Praktische Übung} Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als \texttt{not\_run} fest.
