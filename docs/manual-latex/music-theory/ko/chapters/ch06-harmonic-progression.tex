@@ -1,0 +1,245 @@
+\clearpage
+\chapter{화음 진행과 기능}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
+음악은 천지의 조화이며, 예는 천지의 질서다. 조화 때문에 만물이 변화하고, 질서 때문에 만물이 구별된다.}{The Book of Rites · The Record of Music, “Discourse on Music”}{진행에는 '조화'와 '질서'가 모두 필요하다. 화음은 긴장을 해결해야 하고, 동시에 예측 가능한 기능적 경로를 따라야 한다. 조화만 있으면 흐르고, 질서만 있으면 굳는다. 카덴자는 한 악구가 온전한 마침표를 얻는 방식이다.}
+
+\label{sec:harmonic-progression}
+
+\section*{이 장을 마치면 할 수 있는 일}
+\begin{itemize}
+  \item 화음을 주음 기능·속음 기능·지배 기능으로 분류하고, 화음이 어디로 "가려" 하는지 말할 수 있다.
+  \item 완전·변격·반·기만 카덴자를 알아보고, 한 악구가 실제로 끝나는지 귀로 판단할 수 있다.
+  \item 차용 화음과 부속 지배 화음으로 색채를 더하고, 그것들이 왜 해결을 필요로 하는지 알 수 있다.
+  \item 피벗 화음으로 전조한 뒤, 진행을 Yeban에 배치해 저음선과 기능 경로를 들을 수 있다.
+\end{itemize}
+
+\section{기능 화음: 세 가지 역할, 세 가지 라벨이 아니다}
+
+기능은 화음의 성격이 아니다. 그것은 주음에 대한 화음의 위치와 그에 따르는 끌어당김이이다. 주음 화음을 '집'으로 여기면, 나머지 화음이 "집을 떠나고, 긴장을 쌓고, 돌아오는" 일을 나눠 맡는다.
+
+\begin{itemize}
+  \item \textbf{주음 기능 T}: I이 가장 안정적이고, vi와 iii도 임시 휴지점을 받칠 수 있다. 안정성은 그 순서로 낮아진다.
+  \item \textbf{속음 기능 S}: IV와 ii는 귀를 주음에서 멀리 밀어내고 지배 화음을 준비한다.
+  \item \textbf{지배 기능 D}: V와 vii$^\circ$는 도달음이나 트라이톤을 포함해 자연스럽게 주음으로 해결된다.
+\end{itemize}
+
+다장조에서 흔한 화음들은 이렇게 묶인다:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+기능 & 역할 & 다장조의 흔한 화음 & 경향 \\
+\midrule
+T & 주음 & I (C), vi (Am), iii (Em) & 안정, 휴지 \\
+S & 속음 & IV (F), ii (Dm) & 주음에서 떠나 지배를 준비 \\
+D & 지배 & V (G), vii$^\circ$ (Bdim) & 긴장, 해결을 기다림 \\
+\bottomrule
+\end{tabular}
+
+표 6-1. 세 가지 기능과 다장조의 흔한 화음. iii은 논쟁의 여지가 있으며, 약한 주음이나 주음에서 지배로 가는 전이 역할을 자주 한다.
+\end{center}
+
+고전적인 기능 경로는 \textbf{T → S → D → T}이다. C--F--G--C는 I--IV--V--I로, C가 주음을 세우고 F가 중심을 밀어내며 G가 C로 끌어당기고 C가 닫는다. 이 경로가 법칙은 아니다. S를 건너뛰거나 주음 영역 안에서 I 대신 vi를 쓸 수 있다. 그러나 G--F--C처럼 D를 다시 S로 되돌리는 것은 그 효과가 의도된 게 아니라면 거꾸로 가는 듯 들린다.
+
+기능은 음계 단계와 같지 않다. 로마숫자는 조 안에서 근음의 위치만 표시하고, 기능은 그 단계가 맥락에서 지닌 밀어내림을 설명한다. 같은 Am이 다장조에서는 vi(주음 대체)이지만 사장조에서는 ii(속음)이다. 조가 없으면 기능은 무의미하다.
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ 주음};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ 속음};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ 지배};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{준비} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{밀어냄} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{해결} (T);
+  \node[font=\tiny] at (0,-2.0) {안정 → 떠남 → 긴장 → 집};
+\end{tikzpicture}
+
+그림 6-1. 기능 순환. T가 중심을 세우고, S가 밀어내며, D가 T로 끌어당긴다.
+\end{minipage}
+\end{center}
+
+\section{카덴자: 악구 끝의 문장 부호}
+
+카덴자는 악구 끝의 화음 공식이다. 단순히 "마지막 두 화음"이 아니라, 귀에 문장이 끝났는지, 끝나지 않았는지, 혹은 의도적으로 열어 두었는지를 알려 준다. 흔한 카덴자 네 가지:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+유형 & 다장조 예시 & 소리와 쓰임 \\
+\midrule
+완전 & C--G--C (I--V--I) & 가장 분명한 종결; 지배가 주음으로 돌아옴 \\
+변격 & C--F--C (I--IV--I) & 부드럽고 넓음, '아멘' 종결처럼 \\
+반 & C--Dm--G (I--ii--V) & 지배에서 멈춤; 악구가 계속됨 \\
+기만 & C--G--Am (I--V--vi) & vi가 I 대신 와서 종결을 지연 \\
+\bottomrule
+\end{tabular}
+
+표 6-2. 흔한 카덴자 네 가지. 완전·변격 카덴자는 전위되거나 선율이 주음 위에 있지 않으면 불완전할 수 있다.
+\end{center}
+
+완전 카덴자는 V--I, 곧 지배가 곧바로 주음으로 돌아오는 것이다. V와 I이 모두 제1전위이고 선율이 주음에 닿으면 완전 카덴자이며, 전위가 있거나 선율이 3음·5음에 있으면 덜 완결된 느낌이 된다. 변격 카덴자는 IV--I로, 도달음의 끌어당김이 없어 더 부드럽고 찬송가처럼 들린다. 반 카덴자는 V에서 멈추는데 쉼표와 같다. 기만 카덴자는 vi를 I 대신 써서 V의 긴장을 일부 풀지만 정작 집에 닿지는 않는다. 한 구절이 악구 하나를 더 필요로 할 때 자주 쓰인다.
+
+먼저 저음선을 들어라. V--I은 G→C로 움직여 가장 강한 복귀이고, IV--I은 F→C로 더 온화한 버전이며, V--vi는 G→A로 한 단계 올라가 닿지 않는다. 선율이 주음·3음·5음 중 어디에 있는지도 카덴자의 종결감을 바꾼다.
+
+\section{차용 화음: 나란한 단조에서 가져온 색채}
+
+차용 화음은 같은 주음의 다른 조에서 온다. 다장조는 다단조에서 빌려올 수 있다:
+
+\begin{itemize}
+  \item \textbf{Fm (iv)}: IV의 3음을 낮추면 더 어두운 속음이 된다. C--Fm--C는 C--F--C보다 무겁다.
+  \item \textbf{Ab (VI)}: 묵직한 하중음으로, C나 Fm 뒤에 놓이고 G나 C로 해결되는 경우가 많다.
+  \item \textbf{Bb (bVII)}: 록과 포크에서 흔한 '플랫 세븐'으로, 곧바로 C로 돌아가 넓은 bVII--I 상승감을 줄 수 있다.
+  \item \textbf{Cm (i)}: 잠시 주음을 단조로 만들어 같은 근음에서 장단 색채를 바꾼다.
+\end{itemize}
+
+핵심은 돌아오는 것이다. Fm은 여전히 속음 영역에 속하고, Ab와 Bb는 보통 색채와 전이 역할을 한다. 해결 없이 차용 화음을 계속 쌓으면 조가 무너진다.
+
+\section{부속 지배 화음: 목표를 위한 임시 지배}
+
+부속 지배 화음은 다른 화음의 지배 화음으로, V/X라 쓰고 "X의 지배"로 읽는다. X를 잠시 지역적 주음으로 대하고 X의 도달음으로 국소적 긴장을 만든다:
+
+\begin{itemize}
+  \item \textbf{D7 = V/V}: D7(D--F\sharpsym--A--C)은 G로 해결된다. F\sharpsym는 G의 도달음이고 C는 G의 7음이며, 함께 반드시 해결되어야 하는 트라이톤을 이룬다.
+  \item \textbf{A7 = V/ii}: A7(A--C\sharpsym--E--G)은 Dm으로 해결되고, C\sharpsym는 D로 상승한다.
+  \item \textbf{E7 = V/vi}: E7(E--G\sharpsym--B--D)은 Am으로 해결되고, G\sharpsym는 A로 상승한다.
+\end{itemize}
+
+차용 화음과 부속 지배 화음은 모두 변화음을 도입하지만 출처가 다르다. 차용은 같은 주음의 다른 조를 보고, 부속 지배는 목표 화음의 지배를 본다. 다장조의 같은 Ab는 보통 차용 VI로 들리고, 같은 D7은 다장조에서는 V/V이지만 음악이 사장조로 전조하면 V7이 된다. 무엇으로 해결되는지에 따라 이름 붙여라.
+
+\section{전조: 중심 옮기기}
+
+전조는 화음 색채의 변화가 아니라 들리는 주음의 변화다. 가장 쉬운 길은 피벗 화음, 곧 두 조에 모두 존재하는 화음으로, 옛 조에서 먼저 들리고 새 조에서 이어지는 것이다.
+
+다장조에서 사장조로:
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+  \item C는 다장조의 I로, 옛 주음을 세운다.
+  \item Am은 다장조의 vi이자 사장조의 ii로, 피벗 화음이며 옛 조에서는 여전히 주음 대체로 들린다.
+  \item D7은 다장조의 V/V이자 사장조의 V7으로, G의 도달음 F\sharpsym를 끌어내며 중심이 G 쪽으로 기울기 시작한다.
+  \item G는 사장조의 I로, 새 주음이 자리 잡는다.
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {다장조};
+  \node at (8.1,-1.0) {사장조};
+  \node[font=\tiny] at (2.7,0.8) {피벗};
+  \node[font=\tiny] at (5.4,0.8) {새 지배};
+\end{tikzpicture}
+
+그림 6-2. C→G 전조 경로. Am은 두 조에서 모두 기능하고, D7이 G의 도달음을 끌어내며 G가 새 주음이 된다.
+\end{minipage}
+\end{center}
+
+전조가 성공했는지는 결국 귀의 문제다. 새 주음이 실제로 자리 잡았는지, 선율이 새 음계에 안착했는지, 음악이 새 조로 이어지는지가 기준이다. D7 하나만으로는 부속 지배 색채에 그치는 경우가 많고, 새 조 화음 여러 개가 새 주음 없이 놓이면 막연함에 불과할 수 있다. 작법에서는 먼저 피벗 화음을 쓰고, 그다음 새 조의 지배-주음으로 확인하라.
+
+\section{흔한 진행: 기능을 루프로 만든 것}
+
+기능을 루프로 만들면 흔한 진행이 된다. 먼저 익힐 네 가지:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}}
+\toprule
+진행 & 다·단장조 & 기능 경로 & 흔한 쓰임 \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & 팝과 록 루프 \\
+ii--V--I & Dm--G--C & S--D--T & 재즈 종결, 팝 엔딩 \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & 단조, Yeban 화음 레인 \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & 1950년대 팝 \\
+\bottomrule
+\end{tabular}
+
+표 6-3. 흔한 진행 네 가지. 기능 경로는 귀의 경향을 말하며, 글자 그대로 지켜야 하는 규칙이 아니다.
+\end{center}
+
+I--V--vi--IV 루프는 '주음, 지배, 주음 대체, 속음'에서 온다. vi가 I의 안정성을 부드럽게 하고, IV가 중심을 다시 들어 올리며, I로 돌아오는 것이 해결이면서 동시에 계속 감이다. ii--V--I은 재즈 종결로, ii는 속음, V는 지배, I은 주음이며, 트라이어드를 7화음으로 바꾸면(Dm7--G7--Cmaj7) 더 매끄러워진다. i--VI--iv--V는 단조 버전으로, VI과 iv 모두 속음 색채를 지니고 V는 화음 단조의 장3화음으로 도달음을 공급한다. I--vi--IV--V는 vi를 앞세워 더 이른 '거짓 종결'을 만든다.
+
+성부 진행에서는 공통음을 유지하고 나머지를 최소 거리로 움직여라. 저음은 단계적으로 움직이거나 4도·5도로 진행할 수 있다. '고급' 화음을 쫓아 모든 성부가 한꺼번에 도약하게 하지 마라. 기능 경로가 흐려진다.
+
+\section{Yeban에서 하는 법}
+
+\begin{enumerate}
+  \item 편곡 영역의 화음 레인 메뉴 항목(명령 \texttt{toggle-chord-lane})이나 트랙 헤더 위의 펼침/접기 토글을 연다. 전역 화음 레인이 나타난다.
+  \item 레인은 고정된 5블록 데모다: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9}, \texttt{Cm11}이며, 기능 라벨은 i9, VI7, iv11, V7\sharpsym9, i11이다. 블록이나 시연 버튼을 클릭하면 그 화음에 대해서만 엔진에 NoteOn/Off를 보낸다. 프로젝트 전체를 재생하지는 않는다.
+  \item 먼저 순서를 들어라. i--VI--iv--V--i로, 이 장의 단조 루프와 정확히 같다. 그것이 데모이며 프로젝트에 실제로 적힌 화음을 따르는 게 아님을 기억하라.
+  \item 자신의 진행을 쓰려면 피아노 롤(P/F7)을 열고 같은 박에 화음음을 쌓아라. 다장조의 ii--V--I이라면: Dm은 D4, F4, A4에, G는 G4, B4, D5에, C는 C4, E4, G4에 놓는다.
+  \item Space를 눌러 먼저 저음을, 그다음 3음과 5음을 들어라. 같은 마디를 복사하고 마지막 두 화음만 바꾸면 완전 종결과 기만 종결을 비교할 수 있다.
+  \item 저역만 들으려면 트랙 헤더의 Solo [S]를 눌러 패드나 베이스 트랙만 남겨라. 저음이 흐릿한지 판단한다. 모든 낮은 음을 같은 옥타브에 몰아넣지 마라.
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{피아노 롤에 배치된 ii–V–I 진행}{피아노 롤에 배치된 ii–V–I 진행}
+
+\textbf{범위 알림:} Yeban에는 현재 자동 기능 분석, 카덴자 감지, 전조 감지도 없고 화음 레인 편집이나 '이름으로 화음 쓰기' 동작도 없다. 다섯 화음 레인 블록은 편집 가능한 프로젝트 화음이 아니라 고정된 데모 데이터다. 시연 파서는 기본 트라이어드와 흔한 7화음만 다루므로, \texttt{Cm9}, \texttt{Fm11}, \texttt{Cm11}은 실제로 단3화음으로 울리고 \texttt{G7\sharpsym9}는 실제로 G 장3화음으로 울린다. 9/11/\sharpsym{}9 확장은 자동으로 더해지지 않는다. 전체 확장을 듣려면 롤에서 직접 음을 쌓아라. 여기서의 모든 분석과 전조 판단은 귀와 종이로 하며, 앱이 대신해 주지 않는다.
+
+\section{실제 곡의 화음 진행}
+
+\begin{itemize}
+  \item \textbf{Adele, "Someone Like You"}(A장조): 후렴이 \textbf{I--V--vi--IV}(A--E--F$\sharp$m--D)을 순환하며, 네 마디 안에서 안정·상승·아림·해소의 균형을 이룬다.
+  \item \textbf{Bart Howard, "Fly Me to the Moon"}: 하행 5도 진행(\textbf{vi--ii--V--I})을 사슬처럼 이어, 각 화음이 중력처럼 자연스럽게 다음으로 떨어진다.
+  \item \textbf{Jay Chou, "Common Jasmin Orange" (七里香)}: \textbf{IV--V--iii--vi} 움직임으로 카덴자의 끊김을 부드럽게 하고, 중국어 팝 후렴이 매끄럽게 흐르도록 한다.
+\end{itemize}
+
+\section{연습 문제}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item 다장조의 I, ii, IV, V, vi를 기능별로 분류하라.
+  \par\noindent 정답: I=T, ii=S, IV=S, V=D, vi=T (약한 주음).
+  \item 각 카덴자의 이름을 말하라: C--G--C; C--F--C; C--Dm--G; C--G--Am.
+  \par\noindent 정답: 완전, 변격, 반, 기만.
+  \item 사장조에서 ii--V--I을 트라이어드로 적어라.
+  \par\noindent 정답: Am--D--G.
+  \item 다장조의 Fm, Ab, Bb는 어디에서 왔고 각각 어떤 색채를 더하는가?
+  \par\noindent 정답: 다단조에서 iv, VI, bVII로 차용. Fm은 속음을 어둡게 하고, Ab는 무게를 더하며, Bb는 넓힌 뒤 곧바로 C로 돌아갈 수 있다.
+  \item C--Am--D7--G에서 피벗 화음은 무엇이며 어느 조로 이어지는가?
+  \par\noindent 정답: Am (다장조의 vi, 사장조의 ii); 사장조로 이어지며 D7이 G의 V7이 된다.
+  \item Yeban의 화음 레인에서 Cm9, AbMaj7, Fm11, G7\sharpsym9, Cm11을 순서대로 클릭하라. 기능 경로를 적고, G7\sharpsym9가 왜 \sharpsym{}9 소리를 내지 않는지 설명하라.
+  \par\noindent 정답: i--VI--iv--V--i; 시연 파서가 기본 트라이어드/7화음에서 멈추므로 \texttt{G7\sharpsym9}는 실제로 G 장3화음으로 울리고 확장이 자동으로 더해지지 않는다(5장 범위 알림 및 issue \texttt{ISS-MWW4F0LZ-C8939F} 참조).
+\end{enumerate}
+\end{exercise}
+
+\section{도움말 항목 지도}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.22\linewidth}p{0.54\linewidth}p{0.16\linewidth}}
+\toprule
+절 & 앱 내 도움말 앵커 & 비고 \\
+\midrule
+기능 화음 & \texttt{music-theory-harmonic-function} & 개념 \\
+카덴자 & \texttt{music-theory-cadences} & 표 6-2 \\
+차용과 부속 & \texttt{music-theory-borrowed-secondary} & 색채 / 해결 \\
+전조 & \texttt{music-theory-modulation} & 그림 6-2 \\
+흔한 진행 & \texttt{music-theory-functional-progressions} & 표 6-3 \\
+저음과 성부 배치 & \texttt{music-theory-bass-voicing} & 편곡 \\
+Yeban에서 하는 법 & \texttt{music-theory-piano-roll-progressions} & 조작 \\
+연습 문제 & \texttt{music-theory-ch6-practice} & 장 끝 정답 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{더 읽을거리}
+\begin{itemize}
+  \item \textbf{Open Music Theory, "Harmonic functions."} \url{https://openmusictheory.github.io/harmonicFunctions.html} — 주음·지배·속음 기능을 움직임의 방향으로 설명한다.
+  \item \textbf{YouTube, "Functional Harmony."} \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — 주음에서 지배를 거쳐 집으로 돌아오는 기능 지도를 따라가며, 카덴자 연습과 함께 보면 유용하다.
+\end{itemize}
