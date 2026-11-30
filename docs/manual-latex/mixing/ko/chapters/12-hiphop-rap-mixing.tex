@@ -1,0 +1,116 @@
+\chapter{힙합과 랩 믹싱}
+\label{chap:hiphop-rap-mixing}
+
+\classquote{鼓舞而节之，以尽其意。}{Huainanzi, ``Originating in the Way'' (《淮南子·原道训》) / \emph{Huainanzi}, ``Yuan Dao Xun''}{역: 북을 쳐 고무하되 절도로 다스려 뜻을 온전히 펴게 한다. 힙합의 타격감은 촘촘한 오케스트레이션이 아니라 드럼, 808 서브, 보컬이 각자 자기 공간을 지휘하게 하는 데서 나온다.}
+
+\section{힙합과 랩에 별도 장이 필요한 이유}
+
+밀도 높은 팝이나 록 편곡에서는 믹싱이 몰려든 악기를 덜어내는 일인 경우가 많다. 반면 현대 힙합과 랩(붐뱁, 트랩, 멜로딕 랩)은 성긴 요소에 기댄다. 리드 보컬의 전달, 킥과 808 저역, 스네어/하이햇의 스냅, 한두 개의 멜로디 루프. 캔버스가 비어 있기 때문에 \textbf{저역 충돌 하나, 뿌연 보컬 프레이즈 하나, 날카로운 치찰음 하나가 즉시 드러난다}. 이 장은 랩 믹싱의 네 기둥, 곧 킥/808 분리, 앞에 세운 보컬, 애드리브의 깊이, 소프트 클리핑 라우드니스를 예반의 구체적인 단계로 옮긴다.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.55cm, every node/.style={font=\small}]
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center] (sub) {서브 30--90 Hz\\모노 808 중심};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of sub] (kick) {중저역 60--150 Hz\\킥 트랜지언트 펀치};
+  \node[draw,rounded corners,fill=yebanwarnbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of kick] (vox) {중고역 1--5 kHz\\건조하게 앞에 세운 리드 보컬};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=5.4cm,minimum height=0.85cm,align=center,below=0.65cm of kick] (adlib) {사이드와 깊이: 대역 제한 애드리브 + 핑퐁 딜레이 / 짧은 리버브};
+  \draw[->,thick,yebanblue] (kick.west) -- node[above,font=\scriptsize]{덕킹 / 카빙} (sub.east);
+  \draw[->,thick,yebanblue] (vox.south) -- (adlib.north east);
+\end{tikzpicture}
+\caption{힙합과 랩 믹스의 핵심 주파수 및 깊이 배치}
+\label{fig:hiphop-mix-map}
+\end{figure}
+
+\section{킥과 808을 분리하는 두 가지 주류 방식}
+
+랩 믹싱에서 가장 흔한 실패는 킥과 808이 50--90 Hz에서 충돌하게 두는 것이다. 미터는 빨갛게 밀리는데 소리는 비어 있다. 스튜디오 실무에서는 두 가지 접근이 우세하다.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{p{0.20\textwidth}p{0.25\textwidth}p{0.24\textwidth}p{0.23\textwidth}}
+\toprule
+접근 & 장점 & 대가 & 업계 선호 \\
+\midrule
+\textbf{방식 A: 킥으로 808 사이드체인 덕킹} & 킥이 칠 때만 808을 3--5 dB 덕킹해 트랜지언트 펀치를 그대로 지킨다 & 릴리스가 지나치게 느리면 펌핑이 뚜렷해진다 & 현대 트랩과 클럽 랩의 기본 \\
+\textbf{방식 B: 대역 카빙 + 엔벨로프 오프셋} & 킥에 60--100 Hz 펀치, 808에 35--65 Hz 바닥을 주거나 808 어택을 살짝 밀어 준다 & 위상 점검과 음마다의 세심한 튜닝이 필요하다 & 붐뱁과 지속 서브 그루브에서 선호 \\
+\bottomrule
+\end{tabular}
+\caption{킥과 808 저역 분리 방식 비교}
+\end{table}
+
+\textbf{예반에서의 단계}:
+\begin{enumerate}
+  \item 808 채널 스트립에서 120 Hz 아래 \textbf{모노 메이커}를 켜 서브 에너지가 중앙에서 위상 일관성을 유지하게 한다.
+  \item 방식 A라면 808에 예반 컴프레서를 걸고 빠른 어택(2--5 ms)과 짧은 릴리스(40--80 ms)로 킥 트랜지언트가 지나간 뒤 808 테일이 피어나게 한다.
+  \item 808이 휴대폰 스피커에서도 전달되게 하려면 약한 \textbf{테이프 새추레이션}이나 \textbf{소프트 클리핑}으로 150--400 Hz 배음을 만들고, 3밴드 조형 EQ로 탁함을 덜어낸다.
+\end{enumerate}
+
+\section{앞에 세운 랩 보컬과 애드리브 공간}
+
+랩 리드 보컬은 리버브에 잠기지 않으면서 명료하고 리드미컬하며 청자 가까이 있어야 한다.
+\begin{enumerate}
+  \item \textbf{정리와 조형}: 예반 3밴드 EQ로 80--100 Hz 아래 럼블을 하이패스하고, 상자 같은 소리면 250--350 Hz 부근을 2--3 dB 줄이며, 5--8 kHz의 날카로운 치찰음을 다스린다.
+  \item \textbf{타이트한 다이내믹스}: 예반 컴프레서에 빠른 어택(5--15 ms)과 민첩한 릴리스(50--100 ms)를 걸어 4--6 dB 감쇠를 목표로 하면 빠른 음절이 앞자리에 고정된다.
+  \item \textbf{애드리브 대비}: 리드 보컬은 중앙에 두고 대부분 건조하게 유지한다. 애드리브는 좌우로 팬하고 대역을 좁히며 예반의 \textbf{핑퐁 딜레이}나 \textbf{Freeverb}로 보내 넓은 콜 앤드 리스폰스 깊이를 만든다.
+\end{enumerate}
+
+\section{버스 소프트 클리핑과 라우드니스 전달}
+
+날카로운 힙합 드럼 트랜지언트는 그대로 두면 리미터를 크게 펌핑시킨다. 예반 마스터 버스에서 최종 라우드니스 확인 전에 가벼운 \textbf{소프트 클리핑}(튀는 피크 1--2 dB 다듬기)을 두면 펀치를 지키면서 내보내기 라우드니스를 경쟁력 있게, 모노에서도 안전하게 유지한다.
+
+\section{기준 트랙과 믹싱 엔지니어 팁}
+
+\begin{itemize}
+  \item \textbf{Kendrick Lamar, ``HUMBLE.''}: 보컬을 건조하게 정중앙에 두고 앰비언스를 최소화해 자음마다 강하게 꽂히게 하면서, 킥 타격과 저역 감쇠 사이에 깨끗한 공기를 남긴다.
+  \item \textbf{Travis Scott, ``SICKO MODE''}: 극적인 비트 전환 내내 808을 모노에 단단히 고정하고, 필터를 건 애드리브를 리드미컬한 딜레이로 넓게 던진다.
+  \item \textbf{Dr.\ Dre, ``Still D.R.E.''}: 또렷한 스네어 스냅과 촘촘하게 제어된 저역은 성긴 웨스트코스트 프로덕션이 어수선함이 아니라 균형으로 거대한 명료함을 얻는 방법을 보여 준다.
+\end{itemize}
+
+\begin{tipbox}
+\textbf{MixedByAli(Derek Ali) 접근} (출처: \emph{Sound On Sound} 및 \emph{Mix With The Masters} 인터뷰): 보컬과 드럼을 먼저 레코드의 척추로 세우고, 그다음 비트에서 보컬 주변의 공간을 깎는다. 랩 보컬이 묻힌 느낌이 들면 보컬 페이더를 그냥 올리기 전에 200--400 Hz와 2--4 kHz의 마스킹을 먼저 살핀다.\\
+\textbf{예반에서}: 리드 보컬 + 킥 + 808을 먼저 솔로로 균형 잡고, 그다음 멜로디 레이어를 언뮤트해 3밴드 EQ로 충돌 대역을 깎는다.
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Alex Tumay 접근} (출처: \emph{Pensado's Place} 및 \emph{Tape Op} 인터뷰): 트랩 808의 40 Hz 기음 에너지에만 기대지 않는다. 그러면 작은 스피커에서 베이스가 사라진다. 약한 배음 새추레이션이 상부 베이스의 정의를 끌어올리고, 필터와 딜레이를 건 애드리브가 건조한 리드를 액자처럼 감싼다.\\
+\textbf{예반에서}: 808 트랙에 부드러운 테이프 새추레이션을 더하고, 애드리브 트랙은 전용 핑퐁 딜레이 보조 버스로 보낸다.
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Jaycen Joshua 접근} (출처: \emph{Pensado's Place} 및 \emph{Mix With The Masters} 인터뷰): 경쟁력 있는 현대 힙합 라우드니스는 최종 리미팅 전에 좁은 드럼 피크를 소프트 클리핑으로 부드럽게 깎는 데 기댄다. 그래야 킥이 스냅을 유지하면서 믹스 전체가 펌핑하지 않는다.\\
+\textbf{예반에서}: 드럼이나 마스터 버스의 소프트 클리퍼로 고립된 피크를 1--2 dB 다듬고, 내보내기 라우드니스와 모노 호환성을 확인한다.
+\end{tipbox}
+
+\section{연습}
+
+\begin{exercise}
+예반에서 8마디 힙합 루프(90--140 BPM)를 킥, 스네어, 하이햇, 808, 리드 랩 보컬, 애드리브 트랙으로 만든다.
+\begin{enumerate}
+  \item 808에 120 Hz 아래 모노 메이커를 켜고 사이드체인 덕킹과 대역 카빙을 A/B 한다.
+  \item 리드 보컬을 하이패스하고 컴프레션(4--6 dB GR)으로 앞자리 포켓을 만든다. 애드리브는 팬하고 핑퐁 딜레이로 보낸다.
+  \item 모노 호환성을 확인해 킥, 808, 리드가 단단히 서는지 검증한 뒤 WAV로 내보내 들어 본다.
+\end{enumerate}
+\end{exercise}
+
+\section*{더 읽을거리}
+\addcontentsline{toc}{section}{더 읽을거리}
+\begin{itemize}
+  \item \textbf{Wikipedia: Roland TR-808}: \url{https://en.wikipedia.org/wiki/Roland_TR-808}. 808 베이스 음색과 힙합에서의 기초적 역할 배경.
+  \item \textbf{Wikipedia: Audio mixing (recorded music)}: \url{https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)}. 멀티트랙 신호 흐름과 버스 처리 개요.
+  \item \textbf{Wikipedia: Dynamic range compression}: \url{https://en.wikipedia.org/wiki/Dynamic_range_compression}. 드럼과 보컬 트랜지언트에서 어택, 릴리스, 사이드체인 동작을 설명한다.
+\end{itemize}
+
+\section{도움말 주제 매핑}
+
+\begin{helpmapping}
+\begin{tabular}{ll}
+\toprule
+섹션 & 도움말 앵커 \\
+\midrule
+킥과 808을 분리하는 두 가지 주류 방식 & \texttt{mixing-hiphop-808-kick} \\
+앞에 세운 랩 보컬과 애드리브 공간 & \texttt{mixing-hiphop-vocal-adlib} \\
+버스 소프트 클리핑과 라우드니스 전달 & \texttt{mixing-hiphop-clipping-loudness} \\
+\bottomrule
+\end{tabular}
+\end{helpmapping}
+
