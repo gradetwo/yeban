@@ -60,7 +60,7 @@ the bind address.
 
 \begin{enumerate}
   \item \textbf{Check the file}: \texttt{.yeban} is the only project format. Saving is atomic, so a power cut mid-write usually leaves the previous complete version rather than half a file; try a backup if you have one.
-  \item \textbf{Use the right entry}: File $\to$ Open / Restore Project..., or \texttt{yeban-app --open <path>}; the startup chooser's Recent Projects tab also returns you to prior work.
+  \item \textbf{Use the right entry}: File $\to$ Open / Restore Project..., or \texttt{yeban-app --open <path>}; the startup chooser's \textbf{Recent} entry also returns you to prior work — it is a navigation category in the chooser's left rail, not a tab.
   \item \textbf{Are the assets alongside it?}: the project references asset-pool materials by content hash. If you copied only the \texttt{.yeban} file and lost referenced materials, the project opens but those tracks are silent — that is not "won't open".
   \item \textbf{Export a diagnostic bundle}: Diagnostics $\to$ Export Project Diagnostic Bundle produces a troubleshooting bundle (not artwork audio). Attaching it is far more useful than a vague description when asking for help.
   \item \textbf{Record errors verbatim}: if the app reports an error code or a missing list, note the original text; do not substitute "it looks like the same problem as last time" for a measurement.
@@ -70,11 +70,12 @@ the bind address.
 
 \subsection{Know the threshold}
 
-The app test target is heavy: measured on a 4 GB machine, \texttt{cargo test -p yeban-app}
-is killed by the kernel (rustc SIGKILL) at roughly 35 minutes, yielding no results; moving
-the same kind of assertions into a lighter crate (\texttt{yeban-model}) compiled in about
-1m39s and ran in about 1s. The practical threshold for app-side verification is at least
-8 GB; below it, app-side work can only be static changes — do not claim tests were run.
+The app test target is heavy: on an 8\,GB machine, building and testing
+\texttt{yeban-app} has been observed to run out of memory (recorded in
+\texttt{docs/ledger/T-FIX-940-piano-roll-ui-sim.md}), so practical app-side verification
+needs at least 8\,GB; below it, app-side work can only be static changes — do not claim
+tests were run. Wall-clock and peak-memory figures vary with the machine and the toolchain
+version, so this chapter deliberately does not pin any other numbers.
 
 \subsection{A minimum verification set when resources are tight}
 
