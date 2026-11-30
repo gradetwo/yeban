@@ -43,6 +43,9 @@ component SmallButton inherits Rectangle {
         vertical-alignment: center;
     }
     hit := TouchArea {
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => { root.clicked(); }
         clicked => { root.clicked(); }
     }
 }
