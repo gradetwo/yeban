@@ -1,0 +1,287 @@
+\clearpage
+\chapter{Akkorde}
+
+\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
+Dichtung drückt den Willen aus; Gesang verlängert die Worte; die Stimme folgt dem Gesang; die Tonpfeifen stimmen die Stimme. Wenn die acht Instrumente im Einklang sind und keines seine Ordnung überschreitet, sind Götter und Menschen in Frieden.}{The Book of Documents · Canon of Shun}{Dichtung, Gesang, Stimme und Tonpfeifen entfalten sich auseinander, und das Ziel ist, dass die acht Instrumente im Einklang sind, ohne dass eines den Platz eines anderen einnimmt. Ein Akkord ist dasselbe Problem im Kleinen: mehrere verschiedene Noten klingen gleichzeitig, ohne einander zu begraben oder zu bekämpfen.}
+
+\label{sec:chords}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Drei Noten hören oder sehen und sagen, ob sie einen Dreiklang bilden, dabei Grundton, Terz und Quinte benennen.
+  \item Dur-, Moll-, verminderte und übermäßige Dreiklänge sowie die gängigen Septakkorde unterscheiden und ihre Halbtonformeln und Symbole schreiben.
+  \item Umkehrungen und Slash-Symbole nutzen, um den Bass zu ändern und die Stimmführung geschmeidiger zu machen.
+  \item Akkorde in Yebans Piano-Rolle schichten, hören, wo der Grundton liegt, und verstehen, was die Akkordspur kann und was nicht.
+\end{itemize}
+
+\section{Akkorde: drei oder mehr Noten als eine funktionale Einheit}
+
+Ein Akkord ist nicht „irgendeine Gruppe gleichzeitig klingender Noten“. Er ist eine
+Gruppe von Noten, die von einem Grundton aus in festen Intervallen aufgebaut ist.
+Am gebräuchlichsten ist der Dreiklang: Grundton, Terz und Quinte. Die Terz
+entscheidet über Dur oder Moll, die Quinte über rein, vermindert oder übermäßig,
+und der Grundton über die Funktion des Akkords in der Tonart.
+
+Um einen Akkord auszuschreiben, legen Sie zuerst den Grundton fest und zählen
+Halbtöne nach oben. Von C aus:
+
+\[
+\mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
+\]
+
+C--E ist eine große Terz (vier Halbtöne), E--G eine kleine Terz (drei Halbtöne);
+also ist C--E--G ein Dur-Dreiklang. Senken Sie die Terz um einen Halbton, wird
+C--E\flatsym--G ein Moll-Dreiklang; ändern Sie Terz und Quinte gemeinsam, ändert
+sich die Akkordqualität mit ihnen.
+
+\section{Die vier Dreiklänge}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+\toprule
+Typ & Halbtöne vom Grundton & Auf C & Klang \\
+\midrule
+Dur-Dreiklang & 0, 4, 7 & C E G & hell, stabil \\
+Moll-Dreiklang & 0, 3, 7 & C E\flatsym{} G & weich, nach innen \\
+Verminderter Dreiklang & 0, 3, 6 & C E\flatsym{} G\flatsym & gespannt, instabil \\
+Übermäßiger Dreiklang & 0, 4, 8 & C E G\sharpsym & schwebend, symmetrisch \\
+\bottomrule
+\end{tabular}
+
+Tabelle 5-1. Die vier Dreiklänge. In der Formel ist 0 der Grundton; die anderen
+Zahlen sind die Terz und die Quinte, in Halbtönen über ihm gemessen.
+\end{center}
+
+Der verminderte Dreiklang senkt Terz und Quinte; der übermäßige Dreiklang hebt
+die Quinte. Keiner von beiden ist eine stabile konsonante Basis; sie dienen daher
+meist als Farbgebung oder Übergang. Dur- und Moll-Dreiklänge sind das Gerüst der
+meisten Pop-, Rock-, Jazz- und Filmharmonien.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=2.8cm,y=0.55cm,font=\scriptsize]
+  \foreach \y in {0,3,4,7} {\draw[gray!45] (0,\y) -- (3.2,\y);}
+  \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
+    \node[left,font=\tiny] at (-0.08,\y) {\lab};
+  }
+  \foreach \x/\lab in {1.0/Dur-Dreiklang,2.5/Moll-Dreiklang} {
+    \draw[gray] (\x,-0.3) -- (\x,7.4);
+    \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
+  }
+  \foreach \y in {0,4,7} {\fill (1.0,\y) circle (2.2pt);}
+  \foreach \y in {0,3,7} {\fill (2.5,\y) circle (2.2pt);}
+\end{tikzpicture}
+
+\small Abbildung 5-1. C-Dur- und C-Moll-Dreiklang. Die Zeilen sind
+Halbtonabstände über dem Grundton; gefüllte Punkte sind Akkordtöne. Der
+Dur-Dreiklang nutzt +0/+4/+7, der Moll-Dreiklang +0/+3/+7.
+\end{minipage}
+\end{center}
+
+\section{Septakkorde: eine weitere Terz}
+
+Ein Septakkord fügt dem Dreiklang eine Septime hinzu. Er ist nicht „ein Dreiklang
+plus irgendeine Note“: Das Verhältnis zwischen Septime und Grundton bestimmt die
+Akkordqualität. Die fünf gängigen Typen:
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
+\toprule
+Typ & Halbtöne & Auf C & Symbol \\
+\midrule
+Dominantseptakkord & 0, 4, 7, 10 & C E G B\flatsym & C7 \\
+Großer Septakkord & 0, 4, 7, 11 & C E G B & Cmaj7 \\
+Kleiner Septakkord & 0, 3, 7, 10 & C E\flatsym{} G B\flatsym & Cm7 \\
+Halbverminderter Septakkord & 0, 3, 6, 10 & C E\flatsym{} G\flatsym{} B\flatsym & Cm7\flatsym5 \\
+Verminderter Septakkord & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{} (enharmonisch A) & Cdim7 \\
+\bottomrule
+\end{tabular}
+
+Tabelle 5-2. Fünf gängige Septakkorde. Die Septime des Dominantseptakkords liegt
+einen Halbton tiefer als die des großen Septakkords; das ist der unmittelbare
+Unterschied zwischen C7 und Cmaj7.
+\end{center}
+
+Der Dominantseptakkord (0, 4, 7, 10) ist die gebräuchlichste Spannungs- und
+Auflösungseinheit der Funktionsharmonik: Seine Terz strebt zur Tonika, seine
+Septime zur Terz des Tonika-Akkords; deshalb klingt V7 nach I natürlich. Der
+große Septakkord hebt die Septime auf 11 und klingt heller und stärker
+schwebend; der kleine Septakkord senkt die Terz und ist in Moll-Tonarten und im
+Jazz verbreitet; halbverminderte und verminderte Septakkorde sind weniger stabil.
+
+\section{Umkehrungen und der Bass}
+
+Eine Umkehrung ändert, welcher Akkordton der tiefste ist. Für C-Dur:
+
+\begin{itemize}
+  \item Grundstellung: C--E--G, Bass C, Symbol \texttt{C}.
+  \item Erste Umkehrung: E--G--C, Bass E, Symbol \texttt{C/E}.
+  \item Zweite Umkehrung: G--C--E, Bass G, Symbol \texttt{C/G}.
+\end{itemize}
+
+Eine Umkehrung ändert nicht den Tonvorrat, sondern nur den Bass und das Voicing.
+Ihr praktischer Wert ist eine geschmeidigere Bassbewegung: Beim Wechsel von C
+nach F springt ein F--A--C in Grundstellung im Bass von C nach F; die erste
+Umkehrung von F, A--C--F, bewegt den Bass von C nach A, einen kleineren Schritt.
+Entscheiden Sie beim Arrangieren zuerst, ob der Bass schrittweise wandern soll,
+bevor Sie Grundstellung oder Umkehrung wählen.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1.25cm,y=0.38cm,font=\scriptsize]
+  \foreach \x in {0,4,8} {\draw[gray] (\x,-0.5) -- (\x,16.5);}
+  \foreach \y/\n in {0/C4,4/E4,7/G4} {
+    \draw[thick] (0,\y) -- (0.75,\y);
+    \node[left=2pt] at (0,\y) {\n};
+  }
+  \foreach \y/\n in {4/E4,7/G4,12/C5} {
+    \draw[thick] (4,\y) -- (4.75,\y);
+    \node[left=2pt] at (4,\y) {\n};
+  }
+  \foreach \y/\n in {7/G4,12/C5,16/E5} {
+    \draw[thick] (8,\y) -- (8.75,\y);
+    \node[left=2pt] at (8,\y) {\n};
+  }
+  \node[below=4pt,font=\tiny] at (0,-0.5) {Bass C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {Bass E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {Bass G};
+  \node[above=6pt,font=\tiny] at (0,16.5) {C};
+  \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
+  \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
+\end{tikzpicture}
+
+\small Abbildung 5-2. C-Dur in Grundstellung, in erster und zweiter Umkehrung. Alle
+drei enthalten C, E, G; der tiefste Ton wandert von C über E nach G, und das
+Slash-Symbol hält den Bass fest.
+\end{minipage}
+\end{center}
+
+\section{Akkordsymbole: von Buchstaben zu römischen Ziffern}
+
+Lead-Sheet- und Jazz-Notation verwenden einen Grundton-Buchstaben plus ein
+Qualitätssuffix. Gängige Formen:
+
+\begin{itemize}
+  \item \texttt{C} Dur-Dreiklang; \texttt{Cm} Moll-Dreiklang; \texttt{Cdim} vermindert; \texttt{Caug} übermäßig.
+  \item \texttt{C7} Dominantseptakkord; \texttt{Cmaj7} großer Septakkord; \texttt{Cm7} kleiner Septakkord; \texttt{Cm7\flatsym5} halbvermindert; \texttt{Cdim7} verminderter Septakkord.
+  \item Der Buchstabe nach einem Slash ist der Bass, wie in \texttt{C/E} oder \texttt{C/G}; er ändert die Umkehrung, nicht die Akkordqualität.
+  \item Erweiterungen 9, 11 und 13 folgen der Qualität, wie in \texttt{Cm9} oder \texttt{Fm11}; sie schichten weitere Noten über der Septime, und ihre Wirkung hängt von Voicing und Kontext ab.
+\end{itemize}
+
+Die Funktionsanalyse verwendet römische Ziffern: in Dur I, ii, iii, IV, V, vi,
+vii°; in Moll i, ii°, III, iv, v/V, VI, vii°. In C-Dur: I = C, ii = Dm, iii = Em,
+IV = F, V = G, vi = Am, vii° = Bdim. Römische Ziffern zeigen auf einen Blick, ob
+ein Akkord Tonika, Dominante oder Subdominante ist; das ist nützlicher, als nur
+Akkordnamen auswendig zu lernen.
+
+\section{Gebräuchliche Akkordfolgen und Stimmführung}
+
+Drei Akkordfolgen, die sich zuerst zu üben lohnen:
+
+\begin{itemize}
+  \item \textbf{I–V–vi–IV} (C–G–Am–F): eine der gebräuchlichsten Pop-Schleifen; Tonika, Dominante, Submediante, Subdominante, von stabil über hell und wieder zurück zu weich.
+  \item \textbf{ii–V–I} (Dm–G–C): das Rückgrat von Jazz und Funktionsharmonik; ii bereitet vor, V erzeugt Spannung, I löst auf. In Moll erscheint sie oft als ii°–V–i oder ii–V–i.
+  \item \textbf{i–VI–iv–V} (Cm–A\flatsym{}–Fm–G): eine epische/populäre Moll-Folge; Yebans Akkordspur-Demo ist genau diese Familie (Cm9, A\flatsym{} Maj7, Fm11, G7\sharpsym9, Cm11).
+\end{itemize}
+
+Zwei Regeln bestimmen die Verbindung: gemeinsame Töne möglichst halten und die
+übrigen um den kleinsten praktikablen Abstand bewegen. Das ist Stimmführung. Beim Übergang von C
+nach Am können E und G von C auf E und G von Am bleiben, während C nach A wandert.
+Beim Übergang von C nach F halten Sie das gemeinsame C, bewegen E nach F und G nach A und den
+Bass von C nach F; lassen Sie nicht alle Stimmen gleichzeitig springen.
+
+Die tiefe Lage verlangt Sorgfalt: Ein tiefer Grundton und eine tiefe Quinte können die Harmonie
+verankern, aber legen Sie nicht auch die Terz sehr tief, sonst wird der Bass
+matschig. Terzen, Septimen und Erweiterungen sitzen besser in der mittleren und
+hohen Lage. Es gibt keine einzelne Frequenzgrenze; beurteilen Sie nach Gehör, ob
+die Abhöre klar klingt und der Bassbereich nicht mit sich selbst kämpft.
+
+\section{So gelingt es in Yeban}
+
+\begin{enumerate}
+  \item Im Arrangement-Bereich den Menüpunkt „Akkordspur ein-/ausblenden“ verwenden (oder den Schalter zum Ausklappen/Einklappen der Akkorde über den Spurköpfen). Eine globale Akkordspur erscheint.
+  \item Die Spur ist eine feste Demo mit fünf Blöcken: \texttt{Cm9} (i9), \texttt{AbMaj7} (VI7), \texttt{Fm11} (iv11), \texttt{G7\sharpsym9} (V7\sharpsym9) und \texttt{Cm11} (i11). Ein Klick auf einen Block sendet NoteOn/Off an die Engine zum Anhören; er spielt nicht das ganze Projekt ab.
+  \item Um einen eigenen Akkord zu schreiben, öffnen Sie die Piano-Rolle (\texttt{P}/\texttt{F7}) und setzen Grundton, Terz und Quinte auf denselben Schlag in die Zeilen, die ihren Halbtonabständen entsprechen. Für C-Dur: C4-Zeile, E4-Zeile (+4), G4-Zeile (+7); für C-Moll ersetzen Sie E4 durch E\flatsym4 (+3).
+  \item Für die erste Umkehrung heben Sie das tiefste C4 mit \texttt{Shift+↑} um eine Oktave nach C5; die Noten werden E4--G4--C5, und der Bass wandert von C nach E. Für die zweite Umkehrung heben Sie E4 noch einmal um eine Oktave, um G4--C5--E5 zu erhalten.
+  \item Drücken Sie \texttt{Space}, hören Sie zuerst nur den Bass, dann Terz und Quinte. Um Grundstellung und Umkehrung zu vergleichen, kopieren Sie den Takt, ändern nur den tiefsten Ton und lassen die übrigen fest.
+  \item Beim Schreiben einer Akkordfolge arbeiten Sie Takt für Takt: Takt 1 C, Takt 2 G, Takt 3 Am, Takt 4 F. Beginnen Sie in Grundstellung, probieren Sie dann F/A oder C/E und hören Sie, ob die Basslinie geschmeidiger wird.
+\end{enumerate}
+
+\screenshot{piano-roll-c-major-triad}{In der Piano-Rolle geschichteter C-Dur-Dreiklang}{In der Piano-Rolle geschichteter C-Dur-Dreiklang}
+
+\textbf{Hinweis zum Umfang:} Yeban hat derzeit keine Akkorderkennung, keine
+Bearbeitung der Akkordspur und keine Aktion „einen Akkord nach Namen
+ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten; das Anhören
+sendet NoteOn/Off an die Engine. Der Anhör-Parser deckt nur Dreiklänge und gängige
+Septakkorde ab (Dur / Moll / vermindert / übermäßig, Dominant- / großer / kleiner
+/ halbverminderter / verminderter Septakkord sowie sus); Bezeichnungen wie
+\texttt{Cm9}, \texttt{Fm11} und \texttt{Cm11} werden als Basisdreiklang angehört,
+\texttt{G7\sharpsym9} als Dominantseptakkord; die Erweiterungstöne werden also
+nicht automatisch hinzugefügt. Um eine Erweiterung zu hören, schichten Sie die
+Noten selbst in der Piano-Rolle; behandeln Sie die Bezeichnung nicht als
+vollständige Akkorddaten.
+
+\section{Akkordfarbe in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Radiohead, „Creep“} (G-Dur): folgt G–B–C mit einer entlehnten kleinen iv (Cm); ein um einen Halbton abgesenkter Ton verwandelt Sehnsucht in Sekundenbruchteilen in Verletzlichkeit.
+  \item \textbf{The Beatles, „Let It Be“} (C-Dur): wechselt zwischen vier Grunddreiklängen (C, G, Am, F) und zeigt, wie allein der Kontrast von Dur und Moll einen ikonischen Refrain trägt.
+  \item \textbf{Jay Chou, „Sunny Day“ (晴天)} (G-Dur): beginnt auf dem Moll-Akkord Em und hellt sich dann über C–G–D auf; so führt Nostalgie sanft in Wärme.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreiben Sie die drei Noten von C-Dur und ihre benachbarten Halbtonabstände; warum ist C–E–A nicht derselbe Akkord?\\
+  \emph{Antwort:} C E G; C–E sind vier Halbtöne, E–G drei; C–E–A verwendet A, eine Sexte, nicht die Quinte eines Dreiklangs.
+
+  \item Schreiben Sie A-Moll; was ist der Bass seiner ersten Umkehrung, und wie wird sie notiert?\\
+  \emph{Antwort:} A C E; erste Umkehrung C E A, Bass C, Symbol Am/C.
+
+  \item Wie viele Halbtöne trennen C7 und Cmaj7, und welche Note unterscheidet sich?\\
+  \emph{Antwort:} Ein Halbton; C7 hat B\flatsym{} (10) als Septime, Cmaj7 hat B (11).
+
+  \item Schreiben Sie die drei Akkorde und römischen Ziffern von ii–V–I in C-Dur; welche Note lässt sich von V nach I am leichtesten halten?\\
+  \emph{Antwort:} Dm–G–C; ii–V–I; G ist der Grundton von V und die Quinte von I, kann also bleiben; die Terz B von V wandert um einen Halbton zum Grundton C von I, die Quinte D von V wandert um einen Ganzton zur Terz E von I.
+
+  \item Schichten Sie in Yeban C/E (E4–G4–C5) und vergleichen Sie es mit C in Grundstellung (C4–E4–G4); was passiert mit dem Bass?\\
+  \emph{Hinweis:} Bestätigen Sie die Zeilen C4, E4 und G4; heben Sie C4 mit \texttt{Shift+↑} um eine Oktave nach C5; der tiefste Ton wird E4.\\
+  \emph{Antwort:} Der Bass wandert von C nach E; der Tonvorrat bleibt C, E, G.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Abschnitt & Hilfeanker in der App & Hinweis \\
+\midrule
+\endhead
+Akkorde und Grundtöne & \texttt{music-theory-chord-root} & Konzept \\
+Die vier Dreiklänge & \texttt{music-theory-triads} & Tabelle 5-1 \\
+Septakkorde & \texttt{music-theory-sevenths} & Tabelle 5-2 \\
+Umkehrungen und Bass & \texttt{music-theory-chord-inversion} & Abbildung 5-2 \\
+Akkordsymbole & \texttt{music-theory-chord-symbols} & Notation \\
+Gebräuchliche Akkordfolgen & \texttt{music-theory-progressions} & Funktion \\
+Stimmführung und tiefe Lage & \texttt{music-theory-voice-leading} & Arrangement \\
+So gelingt es in Yeban & \texttt{music-theory-piano-roll-chords} & Vorgehen \\
+Übungen & \texttt{music-theory-ch5-practice} & Antworten oben \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Dreiklänge und Septakkorde“}. \url{https://openmusictheory.github.io/triads.html} — behandelt Dreiklänge, Septakkorde, Umkehrungen und Benennung an einem Ort.
+  \item \textbf{YouTube, „Welche Dreiklänge (Akkorde) kommen in der Dur-Tonleiter vor?“} \url{https://www.youtube.com/watch?v=E1ke56nbAeg} — schichtet die sieben Dreiklänge innerhalb einer Dur-Tonleiter und zeigt, warum sie zusammenpassen.
+\end{itemize}
