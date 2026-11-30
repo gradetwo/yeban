@@ -63,10 +63,11 @@ export component TemplateChooserDialog inherits Rectangle {
 
     // ---------------------------------------------------------------- 弹窗面板
     Rectangle {
-        x: (root.width - 640px) / 2;
-        y: (root.height - 520px) / 2;
-        width: 640px;
-        height: 520px;
+        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
+        width: Math.max(Tokens.modal-inset, Math.min(640px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
+        x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+        y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
         background: Tokens.bg-panel;
         border-radius: Tokens.radius-lg;
         border-width: 1px;

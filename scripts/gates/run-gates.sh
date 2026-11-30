@@ -88,6 +88,12 @@ gate_docs() {
   run "handoff-snapshot" python3 scripts/gates/check_handoff_snapshot.py
   run "diagnostics-single-impl" python3 scripts/gates/check_diagnostics_single_implementation.py
   run "viewport-bounds-wiring" python3 scripts/gates/check_viewport_bounds_wiring.py
+  # 模态外壳几何（T-FIX-2003214 / `ISS-MX3GLABJ-64E710`）: 15 个固定尺寸面板的
+  # `x = (root.width - 设计宽) / 2` 在小工作区下会算成负数, 标题与右上 ✕ 被 root 的
+  # `clip: true` 裁掉 —— 而**没有任何既有判据能看见它**: 无头平台 `scale_factor` 恒 1.0,
+  # 断点判据只测 800–1920 的**逻辑**宽, 1920@200% 的等效逻辑宽 960 不在射程内。
+  # 本判据零编译: 只读 `.slint` 文本 + 对收缩公式做 avail∈[32,4000] 的穷举越界证明。
+  run "modal-shell-geometry" python3 scripts/gates/check_modal_shell_geometry.py
   # Linux Tier-1 golden 清单（`crates/yeban-app/tests/golden/linux/MANIFEST.txt`）: 表里那 5 行
   # `filename / sha256 / bytes` 是**手工抄写**的, 仓库里没有任何生成器写它 ⇒ 抄错不会让任何
   # Rust 测试变红（`assert_matches_golden` 只读 PNG, 从不读 MANIFEST）。这条判据拿表逐行核对

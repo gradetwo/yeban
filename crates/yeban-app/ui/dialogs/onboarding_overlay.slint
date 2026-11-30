@@ -44,14 +44,16 @@ export component OnboardingOverlay inherits Rectangle {
     }
 
     card := Rectangle {
-        width: 480px;
-        height: 236px;
+        // 高 DPI（T-FIX-2003214）：设计尺寸是上限 —— 窗口窄于 480 时先收缩，
+        // 否则下面的 A6 夹取只能把左上角顶到 8px，右侧出口按钮仍被裁掉。
+        width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(236px, root.height - Tokens.modal-inset * 2));
         // 落位夹取（A6）：zone 公式只给预算值，实际坐标再夹进浮层可视区
-        // （四边留 8px，下限 8px 防负值）——窗口矮于组件 min-height 时
+        // （四边留 Tokens.modal-inset，下限同值防负值）——窗口矮于组件 min-height 时
         // 预算值会越界（zone 2 在层高 < 636px 时为负、zone 1 在层高
         // < 316px 时溢底），无夹取时卡片被窗口边缘裁掉、出口按钮点不到。
-        x: Math.max(8px, Math.min(root.card-zone == 3 ? 340px : (root.width - self.width) / 2, root.width - self.width - 8px));
-        y: Math.max(8px, Math.min(root.card-zone == 1 ? 72px : (root.card-zone == 2 ? root.height - self.height - 400px : (root.height - self.height) / 2), root.height - self.height - 8px));
+        x: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 3 ? 340px : (root.width - self.width) / 2, root.width - self.width - Tokens.modal-inset));
+        y: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 1 ? 72px : (root.card-zone == 2 ? root.height - self.height - 400px : (root.height - self.height) / 2), root.height - self.height - Tokens.modal-inset));
         background: Tokens.bg-panel;
         border-radius: Tokens.radius-lg;
         border-width: 1px;

@@ -30,8 +30,11 @@ export component CommandPaletteModal inherits Rectangle {
                 alignment: center;
 
                 Rectangle {
-                    width: 560px;
-                    height: 400px;
+                    // 高 DPI（T-FIX-2003214）：设计尺寸是上限。本外壳由两层
+                    // `alignment: center` 的布局居中，比父级小时自然居中，
+                    // 因此只需收缩、不需要夹 x/y。
+                    width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
+                    height: Math.max(Tokens.modal-inset, Math.min(400px, root.height - Tokens.modal-inset * 2));
                     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel-alt;
                     border-radius: 8px;
                     border-width: 1px;
