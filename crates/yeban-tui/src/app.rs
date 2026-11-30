@@ -33,14 +33,17 @@ use yeban_engine::meter::{MeterCollector, MeterFrame};
 use yeban_engine::ring::TransportCommand;
 use yeban_engine::transport::{TransportReading, TransportState};
 use yeban_model::AssetHash;
+use yeban_model::builtin_instrument::{
+    BUILTIN_INSTRUMENT_NAME, BUILTIN_INSTRUMENT_PARAMS, builtin_instrument_device,
+};
 use yeban_model::container::ProjectArchive;
 use yeban_model::ids::EntityId;
 use yeban_model::music::CurveType;
 use yeban_model::music::MidiNote;
 use yeban_model::ops::Op;
 use yeban_model::project::{
-    AutomationPoint, AutomationTarget, ClipContent, ClipPlacement, ClipPoolEntry, MAX_BPM, MIN_BPM,
-    TrackKind, YebanProjectV1,
+    AutomationPoint, AutomationTarget, ClipContent, ClipPlacement, ClipPoolEntry, DeviceDefinition,
+    DeviceKind, MAX_BPM, MIN_BPM, TrackKind, YebanProjectV1,
 };
 
 use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
@@ -482,6 +485,194 @@ pub enum ListView {
         /// 选中点的下标。
         selected: usize,
     },
+    /// 统一浏览器（T-FIX-2002052）：音色 / 设备 / 效果三区合在一张单列清单里，
+    /// `selected` 是整张清单的行下标（含分区标题行）。行快照见 [`App::browser_rows`]。
+    Browser {
+        /// 选中行的下标（含分区标题行）。
+        selected: usize,
+    },
+}
+
+/// 浏览器的一行（T-FIX-2002052）。
+///
+/// 与 `pool_rows()` 同一条快照纪律：每次按键/渲染都从当前工程与打开时拍的
+/// 音色快照现算，⛔ 不缓存行本身；`Timbre` 的 SFZ 路径只在打开浏览器那一刻
+/// 扫盘解析一次（见 [`App::open_browser_view`]）。
+#[derive(Debug, Clone)]
+pub enum BrowserRow {
+    /// 分区标题行（不可应用；`Enter` 只报一句提示）。
+    Section(&'static str),
+    /// 音色行：可换到选中轨的乐器。
+    Timbre(BrowserTimbre),
+    /// 设备行：选中轨设备链里的一台设备（`Delete` 删它）。
+    Device {
+        /// 设备身份（`Op::RemoveDevice` 寻址用，⛔ 不是行下标）。
+        id: EntityId,
+        /// 显示名。
+        name: String,
+        /// 设备种类（显示用）。
+        kind: DeviceKind,
+        /// 是否旁通（显示用）。
+        bypassed: bool,
+    },
+    /// 效果行：可装到选中轨链尾的一台内置效果器。
+    Effect(bridge::BuiltinEffect),
+}
+
+/// 浏览器「音色」区的一条（T-FIX-2002052）。
+#[derive(Debug, Clone)]
+pub struct BrowserTimbre {
+    /// 显示名（内置合成器 / 已安装包名）。
+    pub label: String,
+    /// 第二列说明（分类 / 大小 / 状态）。
+    pub detail: String,
+    /// 装载方式。
+    pub kind: TimbreKind,
+}
+
+/// 音色行的装载方式（T-FIX-2002052）。
+#[derive(Debug, Clone)]
+pub enum TimbreKind {
+    /// 内置合成器（9 参数默认乐器）。
+    Synth,
+    /// 已安装音色包的 SFZ（绝对路径；装载走 `bridge::instrument_install_ops_on`，
+    /// 含 `#165` 无采样探针）。
+    Sfz(PathBuf),
+    /// 找得到包、定位不到 SFZ：列出来、但 `Enter` 响亮拒绝。
+    Unavailable(String),
+}
+
+/// 设备种类的 TUI 显示名（与 GUI 设备架同一口径）。
+#[must_use]
+pub fn device_kind_label(kind: DeviceKind) -> &'static str {
+    match kind {
+        DeviceKind::InternalInstrument => "乐器",
+        DeviceKind::InternalEffect => "效果",
+        DeviceKind::ExternalInstrument => "插件乐器",
+        DeviceKind::ExternalEffect => "插件效果",
+    }
+}
+
+/// 一台设备是不是**未改动过的默认内置合成器**（T-FIX-2002052）。
+///
+/// 口径与 T-FIX-2002026 的 `is_default_instrument_device` 同一条（种类
+/// `InternalInstrument`、名逐字 `内置合成器`、9 参数逐项名/值/单位全等；身份、
+/// 延迟、旁通不参与判定）—— 但那单的补丁尚未合入 main，这里不依赖它，
+/// 判定就地写一份；若那单合入后两者应合一（见回执诚实缺口）。
+#[must_use]
+pub fn is_default_synth_device(device: &DeviceDefinition) -> bool {
+    if device.kind != DeviceKind::InternalInstrument || device.name != BUILTIN_INSTRUMENT_NAME {
+        return false;
+    }
+    if device.params.len() != BUILTIN_INSTRUMENT_PARAMS.len() {
+        return false;
+    }
+    device
+        .params
+        .iter()
+        .zip(BUILTIN_INSTRUMENT_PARAMS)
+        .all(|(param, (name, value, unit))| {
+            param.name == name && param.value == value && param.unit.as_deref() == unit
+        })
+}
+
+/// 拍浏览器「音色」区的快照（T-FIX-2002052）：首行恒为内置合成器，其后是
+/// 已安装音色包（`scan_installed`，生产根）。
+///
+/// 返回 `(rows, warning)`：`warning` 是音源清单读失败时的可见提醒 ——
+/// 清单读不到时包行仍按目录扫描兜底，⛔ 不把"清单坏了"读成"没有音源"。
+fn snapshot_browser_timbres() -> (Vec<BrowserTimbre>, Option<String>) {
+    let mut rows = vec![BrowserTimbre {
+        label: BUILTIN_INSTRUMENT_NAME.to_owned(),
+        detail: "默认 9 参数合成器".to_owned(),
+        kind: TimbreKind::Synth,
+    }];
+    let roots = yeban_app::sound_library::SoundRoots::production();
+    let installed = yeban_app::sound_library::scan_installed(&roots);
+    let (catalog, warning) = match yeban_app::builtin_sounds::load_builtin_sounds() {
+        Ok(catalog) => (catalog, None),
+        Err(reason) => (
+            Vec::new(),
+            Some(format!(
+                "音源清单读不到（{reason}），已安装包按目录扫描兜底"
+            )),
+        ),
+    };
+    for lib in installed {
+        let sfz = resolve_pack_sfz(&lib, &catalog);
+        let detail = format!("已安装 · {}", format_bytes(lib.size_bytes));
+        rows.push(BrowserTimbre {
+            label: lib.name.clone(),
+            detail,
+            kind: match sfz {
+                Some(path) => TimbreKind::Sfz(path),
+                None => TimbreKind::Unavailable("未找到 SFZ 文件".to_owned()),
+            },
+        });
+    }
+    (rows, warning)
+}
+
+/// 把一个已安装包解析到它的主 SFZ 文件（T-FIX-2002052）。
+///
+/// 1）登记表是权威：包 `id` 就是安装目录名，`sfz` 是包内相对路径；
+/// 2）兜底：用户库不在登记表里，直接在包目录（及下一层）找 `.sfz`。
+/// 只做存在性判断，⛔ 不解析、不解码 —— 有没有采样由装载时的
+/// `instrument_install_ops_on` 探针裁决（#165）。
+fn resolve_pack_sfz(
+    lib: &yeban_app::sound_library::InstalledLibrary,
+    catalog: &[yeban_app::builtin_sounds::BuiltinSound],
+) -> Option<PathBuf> {
+    if let Some(dir_name) = lib.location.file_name().and_then(|name| name.to_str())
+        && let Some(pack) = catalog.iter().find(|pack| pack.id == dir_name)
+    {
+        let candidate = lib.location.join(&pack.sfz);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    first_sfz_in(&lib.location)
+}
+
+/// 在 `dir` 下找第一个 `.sfz`：先直属文件（按名排序），再下一层子目录
+/// （按目录名、文件名排序）。
+fn first_sfz_in(dir: &Path) -> Option<PathBuf> {
+    let mut direct = Vec::new();
+    let mut nested = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return None;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "sfz") && path.is_file() {
+            direct.push(path);
+        } else if path.is_dir()
+            && let Ok(sub) = std::fs::read_dir(&path)
+        {
+            for sub_entry in sub.flatten() {
+                let sub_path = sub_entry.path();
+                if sub_path.extension().is_some_and(|ext| ext == "sfz") && sub_path.is_file() {
+                    nested.push(sub_path);
+                }
+            }
+        }
+    }
+    direct.sort();
+    nested.sort();
+    direct.into_iter().chain(nested).next()
+}
+
+/// 字节数的人话写法（浏览器第二列用）。
+fn format_bytes(bytes: u64) -> String {
+    const MB: u64 = 1024 * 1024;
+    const KB: u64 = 1024;
+    if bytes >= MB {
+        format!("{:.1} MB", bytes as f64 / MB as f64)
+    } else if bytes >= KB {
+        format!("{:.1} KB", bytes as f64 / KB as f64)
+    } else {
+        format!("{bytes} B")
+    }
 }
 
 /// 自动化视图能打开的泳道种类（批 5：`AutomationTarget` 的**全部六个**变体）。
@@ -761,6 +952,10 @@ pub struct App {
     clip_move_target: Option<ClipMoveTarget>,
     /// 片段网格的列表视图（三期；`None` = 普通网格）。
     pub list_view: Option<ListView>,
+    /// 浏览器「音色」区在打开那一刻拍的快照（T-FIX-2002052）：`scan_installed`
+    /// 会递归走盘（T-FIX-434 的病灶），只许打开时扫一次，⛔ 不许每行每键重扫；
+    /// 关视图时清空（见 [`App::close_list_view`]）。
+    browser_timbres: Vec<BrowserTimbre>,
     /// 音符视图的身份选区（T-FIX-801）：`Ctrl+A` 全选 / `Delete` 批量删除 /
     /// 批量微移的共同事实源。只含当前音符视图对象片段里的音符身份。
     pub note_selection: BTreeSet<EntityId>,
@@ -1218,6 +1413,7 @@ impl App {
             visual: None,
             clip_move_target: None,
             list_view: None,
+            browser_timbres: Vec::new(),
             note_selection: BTreeSet::new(),
             session_search: Vec::new(),
             template_search: Vec::new(),
@@ -3378,7 +3574,261 @@ impl App {
     /// 关掉列表视图，回到普通片段网格（`Esc` 的视图内落点）。
     pub fn close_list_view(&mut self) {
         self.list_view = None;
+        self.browser_timbres.clear();
         self.note_selection.clear();
+    }
+
+    /// 打开统一浏览器（T-FIX-2002052，`:browse` 的落点）。
+    ///
+    /// 音色快照只在这里拍一次：`scan_installed` 递归走盘（T-FIX-434 的病灶），
+    /// 打开时扫一次、行里只留结果，⛔ 不在渲染/按键里重扫。没有选中轨时响亮
+    /// 拒绝，不开空视图。
+    pub fn open_browser_view(&mut self) {
+        let Some(track_id) = self.selected_track_id() else {
+            self.log_line("浏览器打不开：没有选中轨".to_owned());
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&track_id) else {
+            self.log_line("浏览器打不开：选中轨不在工程里".to_owned());
+            return;
+        };
+        // 先把轨名拷出来：下面的 log_line 要 &mut self，⛔ 不能让 track 的借用跨过去。
+        let track_name = track.name.clone();
+        let (timbres, warning) = snapshot_browser_timbres();
+        if let Some(warning) = warning {
+            self.log_line(warning);
+        }
+        self.browser_timbres = timbres;
+        self.list_view = Some(ListView::Browser { selected: 0 });
+        self.log_line(format!(
+            "浏览器：选中轨「{track_name}」· j/k 移动 · Enter 应用/装载 · Delete 删设备 · Esc 返回"
+        ));
+    }
+
+    /// 浏览器整张清单的行快照（T-FIX-2002052）：音色区（打开时拍的快照）＋
+    /// 设备区（选中轨设备链现算）＋效果区（三台内置效果器，静态）。
+    ///
+    /// 没有选中轨时返回空（打开时已拦过，这里是防御）。
+    #[must_use]
+    pub fn browser_rows(&self) -> Vec<BrowserRow> {
+        let Some(track_id) = self.selected_track_id() else {
+            return Vec::new();
+        };
+        let Some(track) = self.project.tracks.get(&track_id) else {
+            return Vec::new();
+        };
+        let mut rows = Vec::new();
+        rows.push(BrowserRow::Section("音色"));
+        rows.extend(self.browser_timbres.iter().cloned().map(BrowserRow::Timbre));
+        rows.push(BrowserRow::Section("设备"));
+        for device in &track.devices {
+            rows.push(BrowserRow::Device {
+                id: device.id,
+                name: device.name.clone(),
+                kind: device.kind,
+                bypassed: device.bypassed,
+            });
+        }
+        rows.push(BrowserRow::Section("效果"));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Eq));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Reverb));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Compressor));
+        rows
+    }
+
+    /// 浏览器内 `Enter`：按选中行的种类应用（T-FIX-2002052）。
+    ///
+    /// 空操作一律响亮拒绝或报无需改动，⛔ 不静默提交、不制造"什么也没改"的
+    /// 一步撤销历史。
+    pub fn browser_apply_selected(&mut self) {
+        let Some(ListView::Browser { selected }) = self.list_view else {
+            return;
+        };
+        let Some(row) = self.browser_rows().get(selected).cloned() else {
+            self.log_line("浏览器：没有选中的行".to_owned());
+            return;
+        };
+        match row {
+            BrowserRow::Section(name) => {
+                self.log_line(format!("「{name}」是分区标题：j/k 移到条目后按 Enter 应用"));
+            }
+            BrowserRow::Timbre(timbre) => self.browser_apply_timbre(timbre),
+            BrowserRow::Device { id, name, .. } => {
+                let Some(track_id) = self.selected_track_id() else {
+                    return;
+                };
+                let params = self
+                    .project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|track| track.devices.iter().find(|device| device.id == id))
+                    .map_or(0, |device| device.params.len());
+                self.log_line(format!(
+                    "设备「{name}」（{params} 个参数）：Delete 删除，效果从「效果」区装"
+                ));
+            }
+            BrowserRow::Effect(effect) => {
+                let Some(track_id) = self.selected_track_id() else {
+                    return;
+                };
+                let Some(track) = self.project.tracks.get(&track_id) else {
+                    return;
+                };
+                match bridge::device_insert_ops_on(Some(track), effect) {
+                    Ok(ops) => {
+                        let label = effect.display_name();
+                        self.commit_edit(
+                            "tui: insert builtin effect from browser",
+                            ops,
+                            &format!("已装效果「{label}」到选中轨链尾"),
+                        );
+                    }
+                    Err(reason) => {
+                        self.log_line(format!("装效果被拒绝：{reason}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// 浏览器「音色」行的应用（T-FIX-2002052）。
+    fn browser_apply_timbre(&mut self, timbre: BrowserTimbre) {
+        let Some(track_id) = self.selected_track_id() else {
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&track_id) else {
+            return;
+        };
+        // 总线轨没有自己的乐器（与 MCP `build_apply_ops` 的 instrument 类
+        // 拒绝同一口径）；效果仍可装（走「效果」区，与 GUI 主总线设备腿同理）。
+        if matches!(track.kind, TrackKind::AuxReturn | TrackKind::Master) {
+            self.log_line(format!(
+                "「{}」是 {:?} 轨，没有自己的乐器，换乐器不适用；效果仍可从「效果」区装",
+                track.name, track.kind
+            ));
+            return;
+        }
+        match timbre.kind {
+            TimbreKind::Synth => self.browser_assign_synth(track_id),
+            TimbreKind::Sfz(path) => {
+                let path_text = path.to_string_lossy().into_owned();
+                match bridge::instrument_install_ops_on(Some(track), &path_text) {
+                    Ok(ops) if ops.is_empty() => {
+                        self.log_line(format!("已是「{}」，无需改动", timbre.label));
+                    }
+                    Ok(ops) => {
+                        self.commit_edit(
+                            "tui: assign instrument from browser",
+                            ops,
+                            &format!("已换乐器为「{}」", timbre.label),
+                        );
+                    }
+                    Err(reason) => {
+                        self.log_line(format!("换乐器被拒绝：{reason}"));
+                    }
+                }
+            }
+            TimbreKind::Unavailable(reason) => {
+                self.log_line(format!("无法装载「{}」：{reason}", timbre.label));
+            }
+        }
+    }
+
+    /// 把选中轨的乐器换成内置合成器（T-FIX-2002052）。
+    ///
+    /// 语义与引擎的裁决一致（`鼓机 ＞ SFZ ＞ 复音`，模型允许采样器绑定与
+    /// 设备并存）：只动乐器本身 —— 有采样器绑定时先解绑（`SetTrackSampler`
+    /// 到 `None`），没有乐器设备时在 0 号槽插一台默认合成器；已有默认
+    /// 合成器且无绑定时报"无需改动"。已有**非默认**乐器设备时响亮拒绝，
+    /// ⛔ 不静默拆掉用户调过的乐器（先在「设备」区按 `Delete` 删掉它再换）。
+    fn browser_assign_synth(&mut self, track_id: EntityId) {
+        let Some(track) = self.project.tracks.get(&track_id) else {
+            return;
+        };
+        if track.sampler.is_none()
+            && track
+                .devices
+                .iter()
+                .filter(|device| device.kind == DeviceKind::InternalInstrument)
+                .count()
+                == 1
+            && track.devices.iter().any(is_default_synth_device)
+        {
+            self.log_line("已是内置合成器，无需改动".to_owned());
+            return;
+        }
+        if let Some(device) = track.devices.iter().find(|device| {
+            device.kind == DeviceKind::InternalInstrument && !is_default_synth_device(device)
+        }) {
+            let name = device.name.clone();
+            self.log_line(format!(
+                "该轨已有乐器「{name}」，先在「设备」区按 Delete 删掉它再换内置合成器"
+            ));
+            return;
+        }
+        let mut ops = Vec::new();
+        if let Some(old_sampler) = track.sampler.clone() {
+            ops.push(Op::SetTrackSampler {
+                track_id,
+                old_sampler: Some(old_sampler),
+                new_sampler: None,
+            });
+        }
+        if !track
+            .devices
+            .iter()
+            .any(|device| device.kind == DeviceKind::InternalInstrument)
+        {
+            ops.push(Op::InsertDevice {
+                track_id,
+                slot_index: 0,
+                device: builtin_instrument_device(EntityId::new()),
+            });
+        }
+        if ops.is_empty() {
+            self.log_line("已是内置合成器，无需改动".to_owned());
+            return;
+        }
+        self.commit_edit(
+            "tui: assign builtin synth from browser",
+            ops,
+            "已换乐器为内置合成器",
+        );
+    }
+
+    /// 浏览器内 `Delete`：只删「设备」区的行（T-FIX-2002052）。
+    ///
+    /// 走 GUI 同一条删设备腿 `device_remove_ops_on`（按设备身份寻址，
+    /// `previous_device` 供撤销复原），一步可撤销。
+    pub fn delete_selected_browser_device(&mut self) {
+        let Some(ListView::Browser { selected }) = self.list_view else {
+            return;
+        };
+        let Some(BrowserRow::Device { id, name, .. }) = self.browser_rows().get(selected).cloned()
+        else {
+            self.log_line(
+                "删除只对「设备」区的行有效（音色从「音色」区换，效果从「效果」区装）".to_owned(),
+            );
+            return;
+        };
+        let Some(track_id) = self.selected_track_id() else {
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&track_id) else {
+            return;
+        };
+        match bridge::device_remove_ops_on(Some(track), id) {
+            Ok(ops) => {
+                self.commit_edit(
+                    "tui: remove device from browser",
+                    ops,
+                    &format!("已删设备「{name}」"),
+                );
+            }
+            Err(reason) => {
+                self.log_line(format!("删设备被拒绝：{reason}"));
+            }
+        }
     }
 
     /// 音符视图的对象片段的音符快照（按 (起点, 音高, 身份) 排序）。
@@ -3428,6 +3878,7 @@ impl App {
             Some(ListView::Automation { selected, .. }) => {
                 (self.automation_points().len(), selected)
             }
+            Some(ListView::Browser { selected }) => (self.browser_rows().len(), selected),
             None => return,
         };
         let next = if len == 0 {
@@ -3442,7 +3893,9 @@ impl App {
         };
         match &mut self.list_view {
             Some(ListView::Notes { anchor, .. }) => *anchor = next,
-            Some(ListView::Pool { selected }) | Some(ListView::Automation { selected, .. }) => {
+            Some(ListView::Pool { selected })
+            | Some(ListView::Automation { selected, .. })
+            | Some(ListView::Browser { selected }) => {
                 *selected = next;
             }
             None => {}
@@ -3462,6 +3915,7 @@ impl App {
             Some(ListView::Notes { .. }) => self.view_notes().len(),
             Some(ListView::Pool { .. }) => self.pool_rows().len(),
             Some(ListView::Automation { .. }) => self.automation_points().len(),
+            Some(ListView::Browser { .. }) => self.browser_rows().len(),
             None => return,
         };
         let next = if last { len.saturating_sub(1) } else { 0 };
@@ -3472,7 +3926,9 @@ impl App {
         };
         match &mut self.list_view {
             Some(ListView::Notes { anchor, .. }) => *anchor = next,
-            Some(ListView::Pool { selected }) | Some(ListView::Automation { selected, .. }) => {
+            Some(ListView::Pool { selected })
+            | Some(ListView::Automation { selected, .. })
+            | Some(ListView::Browser { selected }) => {
                 *selected = next;
             }
             None => {}
@@ -5526,6 +5982,13 @@ impl App {
             self.vi.reset();
             return;
         }
+        // 浏览器视图内 `Enter` 应用选中行（T-FIX-2002052）：与 `Esc` 关视图
+        // 同一拦截点（GUI 解析之前），视图内 `Enter` 没有别的含义。
+        if matches!(self.list_view, Some(ListView::Browser { .. })) && event.code == KeyCode::Enter
+        {
+            self.browser_apply_selected();
+            return;
+        }
         let modified = event.modifiers.contains(KeyModifiers::CONTROL)
             || event.modifiers.contains(KeyModifiers::ALT);
         // 冲突 K1 的解：无修饰数字归 Vi 计数前缀，先于 GUI 解析
@@ -5989,6 +6452,7 @@ impl App {
                     Some(ListView::Notes { .. }) => self.delete_selected_note(),
                     Some(ListView::Pool { .. }) => self.delete_selected_pool_entry(),
                     Some(ListView::Automation { .. }) => self.remove_automation_point_at_cursor(),
+                    Some(ListView::Browser { .. }) => self.delete_selected_browser_device(),
                     None => match self.focus {
                         Pane::Grid => self.delete_clip_at_cursor(),
                         Pane::Tracks => self.delete_selected_track(),
@@ -6510,6 +6974,10 @@ impl App {
             "pool" => {
                 // :pool —— 打开片段池视图（删条目在视图内 Delete）。
                 self.open_pool_view();
+            }
+            "browse" => {
+                // :browse —— 打开统一浏览器（音色 / 设备 / 效果三区合一）。
+                self.open_browser_view();
             }
             "view" => {
                 // :view session|arrangement —— 与 F5/F6 同一落点（View 白名单同一个）。

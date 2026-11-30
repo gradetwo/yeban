@@ -15,7 +15,7 @@ use yeban_app::input::View;
 use yeban_engine::transport::TransportState;
 use yeban_model::project::{SceneV3, TrackV3};
 
-use crate::app::{App, ListView, track_kind_label};
+use crate::app::{App, BrowserRow, ListView, device_kind_label, track_kind_label};
 use crate::keymap::{Mode, Pane};
 use crate::theme;
 
@@ -208,6 +208,7 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         Some(ListView::Notes { .. }) => "片段 · 音符",
         Some(ListView::Pool { .. }) => "片段 · 池",
         Some(ListView::Automation { .. }) => "片段 · 自动化",
+        Some(ListView::Browser { .. }) => "片段 · 浏览器",
         None => "片段",
     };
     let block = pane_block(title, focused);
@@ -227,6 +228,10 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         }
         Some(ListView::Automation { .. }) => {
             draw_automation_list(frame, inner, app);
+            return;
+        }
+        Some(ListView::Browser { .. }) => {
+            draw_browser_list(frame, inner, app);
             return;
         }
         None => {}
@@ -449,6 +454,90 @@ fn draw_pool_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
             theme::INK1
         });
         if is_selected {
+            style = style.bg(theme::BG_RAISED).add_modifier(Modifier::BOLD);
+        }
+        items.push(ListItem::new(Line::from(Span::styled(text, style))));
+    }
+    let list = List::new(items);
+    let mut state = ListState::default();
+    state.select(Some(selected + 1));
+    frame.render_stateful_widget(list, area, &mut state);
+}
+
+/// 统一浏览器列表（T-FIX-2002052）：音色 / 设备 / 效果三区合在一张单列清单里。
+///
+/// 行文本只读 `browser_rows()` 的快照；`Enter` 应用、`Delete` 删设备的行为
+/// 在 `App` 侧（见 `browser_apply_selected` / `delete_selected_browser_device`）。
+fn draw_browser_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let Some(ListView::Browser { selected }) = app.list_view else {
+        return;
+    };
+    let rows = app.browser_rows();
+    let track_name = app.selected_track_name().unwrap_or("—");
+    let mut items: Vec<ListItem<'_>> = Vec::with_capacity(rows.len() + 1);
+    items.push(ListItem::new(Line::from(Span::styled(
+        format!("  选中轨「{track_name}」· 共 {} 行", rows.len()),
+        Style::default().fg(theme::INK2),
+    ))));
+    for (index, row) in rows.iter().enumerate() {
+        let is_selected = index == selected;
+        let cursor = if is_selected { "▸" } else { " " };
+        let (text, is_header) = match row {
+            BrowserRow::Section(name) => (name.to_string(), true),
+            BrowserRow::Timbre(timbre) => {
+                let mark = match &timbre.kind {
+                    crate::app::TimbreKind::Synth => "换乐器",
+                    crate::app::TimbreKind::Sfz(_) => "换乐器",
+                    crate::app::TimbreKind::Unavailable(_) => "不可用",
+                };
+                (
+                    format!(
+                        "{}{}  {}  {}",
+                        cursor,
+                        pad_to(&truncate_to(&timbre.label, 20), 20),
+                        pad_to(&truncate_to(&timbre.detail, 16), 16),
+                        mark
+                    ),
+                    false,
+                )
+            }
+            BrowserRow::Device {
+                name,
+                kind,
+                bypassed,
+                ..
+            } => (
+                format!(
+                    "{}{}  {}  {}",
+                    cursor,
+                    pad_to(&truncate_to(name, 20), 20),
+                    device_kind_label(*kind),
+                    if *bypassed { "旁通" } else { "启用" }
+                ),
+                false,
+            ),
+            BrowserRow::Effect(effect) => (
+                format!(
+                    "{}{}  {}  装到链尾",
+                    cursor,
+                    pad_to(effect.display_name(), 20),
+                    effect.group_id()
+                ),
+                false,
+            ),
+        };
+        let mut style = if is_header {
+            Style::default()
+                .fg(theme::INK2)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(if is_selected {
+                theme::INK0
+            } else {
+                theme::INK1
+            })
+        };
+        if is_selected && !is_header {
             style = style.bg(theme::BG_RAISED).add_modifier(Modifier::BOLD);
         }
         items.push(ListItem::new(Line::from(Span::styled(text, style))));
@@ -897,6 +986,9 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 Some(ListView::Pool { .. }) => format!(
                     "-- 片段池 -- j/k 选 · Del 删条目（被引用会被模型拒绝） · Esc 返回{count}"
                 ),
+                Some(ListView::Browser { .. }) => {
+                    format!("-- 浏览器 -- j/k 选 · Enter 应用/装载 · Del 删设备 · Esc 返回{count}")
+                }
                 Some(ListView::Automation { .. }) => format!(
                     "-- 自动化 -- j/k 选点（光标跟随） · a 设点 · -/+ 改值 · Del 删点 · Esc 返回{count}"
                 ),

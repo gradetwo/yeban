@@ -168,6 +168,7 @@ Vi 层。
 | 片段改名 | （GUI 未接；MCP 有 `setClipName`） | 片段网格焦点 `i` → Insert 改名（`Op::SetClipName`） | TUI 新增（三期） |
 | 音符编辑 | 钢琴卷帘（GUI） | 片段网格焦点 `n` / `:notes` 开音符视图（Esc 关） | 已接（三期；视图内键位见下） |
 | 片段池管理 | （GUI 无池管理面；MCP 有 `removeClip`） | `:pool` 开池视图（Esc 关），视图内 `Delete` 删条目 | TUI 新增（三期；被引用时模型以 `ClipInUse` 拒绝） |
+| 统一浏览器 | 音色库对话框（`open-sound-library`）＋预制库＋设备架（GUI 三处） | `:browse` 开浏览器视图（Esc 关）：音色/设备/效果三区合一，视图内 `j/k` 选、`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052；音色走 `bridge::instrument_install_ops_on`（含 #165 无采样探针），设备删走 `device_remove_ops_on`，效果装走 `device_insert_ops_on`；总线轨不换乐器） |
 | 音符时值（键盘） | `Shift+←/→`（一个吸附网格） | 同键（音符视图内）→ 同一对纯函数 `resize_duration_delta_for` / `resize_duration_ops_for` | 已接（T-FIX-86⑤；`Op::SetNoteTiming` 保身份，1 tick 下限） |
 | 工程信息面 | （GUI 无单独信息面） | `:info` / `:clock`（契约 / 960 PPQ / 身份 / 规模四行） | TUI 新增（T-FIX-86①②） |
 | 语义清单 | `ui/tree` 的角色/标签/序 | `:a11y`（`role=… id=… index=… label=…`） | TUI 新增（T-FIX-86③；终端无 OS 无障碍树，清单是可核的语义面） |
@@ -241,6 +242,9 @@ Vi 层新增（仅导航与模式，不占共享动作）：
 片段池视图内：`j`/`k`/`gg`/`G` 选条目，`Delete` 删选中条目
 （`Op::RemoveClip`；有摆放引用时模型拒绝、日志如实报），`Esc` 返回。
 
+浏览器视图内：`j`/`k`/`gg`/`G` 选行，`Enter` 应用选中行（音色行换乐器、
+效果行装到选中轨链尾），`Delete` 删「设备」区的选中设备，`Esc` 返回。
+
 Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
 `rewind`、`seek <小节号（1 起）>`、`tempo <BPM>`、`export wav <path>`、`measure` / `loudness`、`open[!] <path>`、
 `demo[!]`、`new [模板]` / `new! [模板]`、`template [序号\|路径\|名]` / `template! <模板>`、
@@ -303,8 +307,8 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
 - 电平只显示主总线峰值（单条竖条）；逐轨电平、波形未画（Canvas 底栏已用
   盲文库点阵画位置进度 + 播放头 + 主总线电平）。
 - 创作面：新建空白工程 / 从模板新建 / 另存为模板（`:new`、`:template`、
-  `:save-as-template`）已接；建轨（`:track`）与建片段（`:clip`）已接；仍无换乐器、
-  加设备/效果；录音、循环、节拍器已接（见键位表）。
+  `:save-as-template`）已接；建轨（`:track`）与建片段（`:clip`）已接；换乐器、
+  加设备/效果已接（`:browse` 统一浏览器，T-FIX-2002052；音色/设备/效果三区合一）；录音、循环、节拍器已接（见键位表）。
 - AI 抽屉等 GUI 动作未接。
 - 实时播放默认走控制面墙钟（无音频设备输出）；`:device on` 可开真实设备腿，音频线程
   改由设备时钟驱动并实时输出（设备不可用时响亮报错并留在墙钟泵送），`:device off`

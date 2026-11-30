@@ -41,6 +41,7 @@
 //! | 音符选择/移动 | 卷帘选区 + 方向键微移 | 视图内 `j/k` 选、`h/l` 移时、`J/K` 移高、方向键同 GUI 微移 | 已接（三期，走 `nudge_delta_for`） |
 //! | 音符增/删/时值/力度 | 卷帘工具 | 视图内 `a` 加、`Delete` 删、`<`/`>` 时值、`-`/`+` 力度 | TUI 新增（三期，视图层） |
 //! | 片段池视图 | （GUI 无池管理面，MCP 有） | `:pool` 开、Esc 关；视图内 `Delete` 删条目 | TUI 新增（三期，视图层） |
+//! | 统一浏览器 | 音色库对话框 + 预制库 + 设备架（GUI 三处） | `:browse` 开、Esc 关；音色/设备/效果三区合一，`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052，视图层；音色走 `bridge::instrument_install_ops_on`，设备走 `device_remove_ops_on`，效果走 `device_insert_ops_on`） |
 //! | 新建轨道 | `Cmd/Ctrl+N` | `Ctrl+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491，`bridge::track_create_ops`） |
 //! | 移轨（显示顺序） | `Cmd/Ctrl+Shift+↑/↓`；轨头拖拽 | `Ctrl+Shift+↑/↓`（同）＋ `J`/`K`（计数 = 格数）＋ `:move <位置>` | 已接（T-FIX-76/1491，`Op::MoveTrack`） |
 //! | 轨道高度 | `Cmd/Ctrl+↓/↑`；轨头拖拽 | `Ctrl+↓/↑`（同，40..300）＋ `Alt+Shift+↑/↓` 每轨 ±16 px、`{`/`}` 全局 ±10%＋ `:height` / `:height%` | 已接（T-FIX-76/1491，`TrackHeightLayout`） |
