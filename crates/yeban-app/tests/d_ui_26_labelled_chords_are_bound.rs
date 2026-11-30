@@ -628,7 +628,7 @@ fn resolve_on_canvas(chord: &Chord) -> Vec<(&'static str, Resolution)> {
 /// 期望动作逐条现读 `src/input.rs` 的键表（第 3 步 `command()` 分支、第 5 步 `shift` 分支），
 /// ⛔ 靠文案猜。次数按**两个承诺源**合并算：`elements.rs` 的登记名与 `.slint` 的 label 各一份。
 const PINNED_PROMISES: &[(&str, usize, Action)] = &[
-    ("Cmd/Ctrl + Alt + N", 1, Action::ToggleMetronome),
+    ("Cmd/Ctrl + Alt + N", 2, Action::ToggleMetronome),
     ("Alt+S", 1, Action::SelectConsoleTab { index: 3 }),
     ("Cmd/Ctrl + Alt + A", 1, Action::ToggleAiDrawer),
     ("Cmd+Z", 3, Action::Undo),
@@ -942,10 +942,17 @@ fn the_promise_is_scored_against_the_canvas_context_only() {
             alt: chord.alt,
             meta: false,
         };
+        // 例外（T-FIX-1505）：`Cmd/Ctrl+Shift+S` 在文本焦点下单独放行到 SaveProjectAs，
+        // 否则搜索框聚焦时另存为永远打不开；其余和弦仍整体 PassThrough。
+        let expected = if chord.printed == "Ctrl+Shift+S" {
+            Resolution::Action(Action::SaveProjectAs)
+        } else {
+            Resolution::PassThrough
+        };
         assert_eq!(
             context.resolve_logical(chord.key, modifiers),
-            Resolution::PassThrough,
-            "`{}` 在文本域里竟然被 DAW 吞掉了 —— 这与 `ADR-0068` 登记的现状不符",
+            expected,
+            "`{}` 在文本域里的解析与登记口径不符（除 SaveProjectAs 例外外应整体放行）",
             chord.printed
         );
     }
