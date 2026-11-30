@@ -1,0 +1,246 @@
+\clearpage
+\chapter{Harmonische Progression und Funktion}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
+Musik ist die Harmonie von Himmel und Erde; der Ritus ist die Ordnung von Himmel und Erde. Durch die Harmonie wandeln sich alle Dinge; durch die Ordnung unterscheiden sich alle Dinge.}{The Book of Rites · The Record of Music, “Discourse on Music”}{Eine Akkordfolge braucht sowohl „Harmonie“ als auch „Ordnung“: Akkorde müssen Spannung auflösen und zugleich einem vorhersehbaren funktionalen Weg folgen. Harmonie allein driftet; Ordnung allein erstarrt. Eine Kadenz ist der Punkt, an dem ein musikalischer Satz seinen Schlusspunkt erhält.}
+
+\label{sec:harmonic-progression}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Akkorde den Funktionen Tonika, Subdominante und Dominante zuordnen und sagen, wohin ein Akkord „gehen will“.
+  \item Authentische, plagale, halbe und Trugkadenzen erkennen und hören, ob eine Phrase wirklich schließt.
+  \item Mit entlehnten Akkorden und Zwischendominanten Farbe hinzufügen und verstehen, warum sie eine Auflösung brauchen.
+  \item Mit einem Pivot-Akkord modulieren, die Akkordfolge dann in Yeban anlegen und ihren Bass und funktionalen Weg hören.
+\end{itemize}
+
+\section{Funktionsharmonik: drei Rollen, nicht drei Etiketten}
+
+Funktion ist nicht die Persönlichkeit eines Akkords. Sie ist die Position des Akkords relativ zur Tonika und der Zug, der damit einhergeht. Behandeln Sie den Tonika-Akkord als Zuhause; die übrigen Akkorde teilen sich die Arbeit „das Zuhause verlassen, Spannung aufbauen und zurückkehren“:
+
+\begin{itemize}
+  \item \textbf{Tonikafunktion T}: I ist am stabilsten; vi und iii können ebenfalls einen vorübergehenden Ruhepunkt stützen, in dieser Reihenfolge mit geringerer Stabilität.
+  \item \textbf{Subdominantfunktion S}: IV und ii drängen das Ohr von der Tonika weg und bereiten die Dominante vor.
+  \item \textbf{Dominantfunktion D}: V und vii$^\circ$ enthalten den Leitton oder einen Tritonus und lösen sich natürlich zur Tonika auf.
+\end{itemize}
+
+In C-Dur gruppieren sich die gängigen Akkorde so:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+Funktion & Rolle & Gängige Akkorde in C-Dur & Tendenz \\
+\midrule
+T & Tonika & I (C), vi (Am), iii (Em) & stabil, ruhend \\
+S & Subdominante & IV (F), ii (Dm) & verlässt die Tonika, bereitet die Dominante vor \\
+D & Dominante & V (G), vii$^\circ$ (Bdim) & gespannt, wartet auf Auflösung \\
+\bottomrule
+\end{tabular}
+
+Tabelle 6-1. Die drei Funktionen und ihre gängigen Akkorde in C-Dur. iii ist umstritten; oft wirkt es als schwache Tonika oder als Übergang von der Tonika zur Dominante.
+\end{center}
+
+Der klassische funktionale Weg ist \textbf{T → S → D → T}. C--F--G--C ist I--IV--V--I: C etabliert die Tonika, F schiebt das Zentrum weg, G zieht zurück zu C, und C schließt. Der Weg ist kein Gesetz: Sie können S überspringen oder vi innerhalb des Tonikabereichs für I einsetzen. Aber D zwangsweise wieder in S zu führen, etwa G--F--C, klingt wie ein Rückwärtsgang, sofern dieser Effekt nicht beabsichtigt ist.
+
+Funktion ist nicht dasselbe wie eine Skalenstufe. Eine römische Ziffer markiert nur die Position des Grundtons in der Tonart; die Funktion beschreibt den Zug, den diese Stufe im Kontext trägt. Dasselbe Am ist in C-Dur vi (ein Tonika-Ersatz), in G-Dur aber ii (Subdominante). Funktion ohne Tonart ist bedeutungslos.
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ Tonika};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ Subdominante};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ Dominante};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{vorbereiten} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{drängen} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{auflösen} (T);
+  \node[font=\tiny] at (0,-2.0) {stabil → verlassen → Spannung → nach Hause};
+\end{tikzpicture}
+
+Abbildung 6-1. Der Funktionszyklus. T etabliert das Zentrum, S drängt weg, und D zieht zurück zu T.
+\end{minipage}
+\end{center}
+
+\section{Kadenzen: Interpunktion am Ende einer Phrase}
+
+Eine Kadenz ist eine harmonische Formel am Ende einer Phrase. Sie ist nicht bloß „irgendein letztes Akkordpaar“; sie sagt dem Ohr, ob der Satz abgeschlossen, unvollständig oder absichtlich offen gelassen ist. Vier gängige Kadenzen:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+Typ & Beispiel in C-Dur & Klang und Verwendung \\
+\midrule
+Authentisch & C--G--C (I--V--I) & klarster Schluss; die Dominante kehrt zur Tonika zurück \\
+Plagal & C--F--C (I--IV--I) & weich, breit, wie ein „Amen“-Schluss \\
+Halb & C--Dm--G (I--ii--V) & bleibt auf der Dominante stehen; die Phrase geht weiter \\
+Trug & C--G--Am (I--V--vi) & vi ersetzt I und verzögert den Schluss \\
+\bottomrule
+\end{tabular}
+
+Tabelle 6-2. Vier gängige Kadenzen. Authentische und plagale Kadenzen können unvollkommen sein, wenn sie in Umkehrung stehen oder die Melodie nicht auf der Tonika liegt.
+\end{center}
+
+Eine authentische Kadenz ist V--I: Die Dominante kehrt direkt zur Tonika zurück. Wenn V und I beide in Grundstellung stehen und die Melodie auf der Tonika landet, ist es eine vollkommene authentische Kadenz; eine Umkehrung oder eine Melodie auf der Terz oder Quinte macht sie weniger vollständig. Eine plagale Kadenz ist IV--I; sie hat keinen Leittonzug und klingt deshalb weicher und hymnischer. Eine Halbkadenz endet auf V, wie ein Komma. Eine Trugkadenz setzt vi für I ein und löst einen Teil der Spannung von V, ohne wirklich nach Hause zu kommen; sie ist häufig, wenn ein Abschnitt noch eine Phrase braucht.
+
+Hören Sie zuerst den Bass: V--I bewegt sich von G nach C und ist die stärkste Rückkehr; IV--I bewegt sich von F nach C, eine sanftere Variante; V--vi bewegt sich von G nach A, einen Schritt aufwärts, landet also nicht. Ob die Melodie auf der Tonika, der Terz oder der Quinte sitzt, verändert ebenfalls, wie endgültig die Kadenz wirkt.
+
+\section{Entlehnte Akkorde: Farbe aus der parallelen Molltonart}
+
+Ein entlehnter Akkord stammt aus dem parallelen Modus auf derselben Tonika. C-Dur kann aus C-Moll entlehnen:
+
+\begin{itemize}
+  \item \textbf{Fm (iv)}: Senken Sie die Terz von IV, und Sie erhalten eine dunklere Subdominante; C--Fm--C ist schwerer als C--F--C.
+  \item \textbf{Ab (VI)}: eine gewichtige tiefe Mediante, oft nach C oder Fm gesetzt und zurück zu G oder C aufgelöst.
+  \item \textbf{Bb (bVII)}: die in Rock und Folk verbreitete „flache Sieben“; sie kann direkt zurück zu C führen, für einen breiten bVII--I-Auftrieb.
+  \item \textbf{Cm (i)}: macht die Tonika kurzzeitig moll und schaltet die Dur/Moll-Farbe auf demselben Grundton um.
+\end{itemize}
+
+Entscheidend ist die Rückkehr. Fm gehört weiterhin zum Subdominantenbereich; Ab und Bb wirken meist als Farbe und Übergang. Stapeln Sie keine Kette entlehnter Akkorde ohne Auflösung, sonst zerfällt die Tonart.
+
+\section{Zwischendominanten: eine vorübergehende Dominante für ein Ziel}
+
+Eine Zwischendominante ist die Dominante eines anderen Akkords, geschrieben V/X und gelesen als „die Dominante von X“. Sie behandelt X vorübergehend als lokale Tonika und nutzt den Leitton von X, um lokale Spannung zu erzeugen:
+
+\begin{itemize}
+  \item \textbf{D7 = V/V}: D7 (D--F\sharpsym--A--C) löst sich zu G auf. F\sharpsym ist der Leitton von G und C ist dessen Septime; zusammen bilden sie einen Tritonus, der aufgelöst werden muss.
+  \item \textbf{A7 = V/ii}: A7 (A--C\sharpsym--E--G) löst sich zu Dm auf; C\sharpsym steigt zu D.
+  \item \textbf{E7 = V/vi}: E7 (E--G\sharpsym--B--D) löst sich zu Am auf; G\sharpsym steigt zu A.
+\end{itemize}
+
+Entlehnte Akkorde und Zwischendominanten führen beide chromatische Töne ein, aber ihre Quellen unterscheiden sich: Entlehnung blickt auf einen anderen Modus auf derselben Tonika; eine Zwischendominante blickt auf die Dominante eines Zielakkords. Dasselbe Ab in C-Dur wird meist als entlehnte VI gehört; dasselbe D7 kann in C V/V sein oder V7 werden, wenn die Musik nach G moduliert. Benennen Sie ihn nach dem, wozu er sich auflöst.
+
+\section{Modulation: das Zentrum verschieben}
+
+Modulation ist keine Änderung der Akkordfarbe; sie ist eine Änderung der gehörten Tonika. Der einfachste Weg ist ein Pivot-Akkord: ein Akkord, der in beiden Tonarten vorkommt, zuerst in der alten Tonart gehört und dann in der neuen fortgeführt wird.
+
+Von C-Dur nach G-Dur:
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+  \item C = I in C-Dur; er etabliert die alte Tonika.
+  \item Am = vi in C-Dur und ii in G-Dur; er ist der Pivot und in der alten Tonart noch als Tonika-Ersatz hörbar.
+  \item D7 = V/V in C-Dur und V7 in G-Dur; er bringt den Leitton F\sharpsym von G hervor, und das Zentrum beginnt, sich nach G zu neigen.
+  \item G = I in G-Dur; die neue Tonika steht.
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {C-Dur};
+  \node at (8.1,-1.0) {G-Dur};
+  \node[font=\tiny] at (2.7,0.8) {Pivot};
+  \node[font=\tiny] at (5.4,0.8) {neue Dominante};
+\end{tikzpicture}
+
+Abbildung 6-2. Der Modulationsweg C→G. Am funktioniert in beiden Tonarten, D7 bringt den Leitton von G hervor, und G wird zur neuen Tonika.
+\end{minipage}
+\end{center}
+
+Ob eine Modulation gelingt, ist letztlich eine Hörfrage: Ist die neue Tonika tatsächlich etabliert, fügt sich die Melodie in die neue Skala ein, und setzt sich die Musik in der neuen Tonart fort? Ein einzelnes D7 bedeutet oft nur eine Zwischendominantenfarbe; mehrere Akkorde der neuen Tonart ohne neue Tonika sind vielleicht nicht mehr als Unschärfe. Setzen Sie beim Schreiben zuerst einen Pivot und bestätigen Sie dann mit der Dominante-Tonika-Verbindung der neuen Tonart.
+
+\section{Gebräuchliche Akkordfolgen: Funktionen als Schleifen}
+
+Verwandeln Sie Funktionen in eine Schleife, erhalten Sie eine gebräuchliche Akkordfolge. Vier zum Einüben:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.20\linewidth}p{0.22\linewidth}p{0.32\linewidth}}
+\toprule
+Akkordfolge & In C-Dur/Moll & Funktionaler Weg & Verwendung \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & Pop- und Rock-Schleife \\
+ii--V--I & Dm--G--C & S--D--T & Jazz-Schluss, Pop-Ende \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & Moll, Yebans Akkordspur \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & Pop der 1950er \\
+\bottomrule
+\end{tabular}
+
+Tabelle 6-3. Vier gebräuchliche Akkordfolgen. Der funktionale Weg beschreibt eine Hörerwartung, keine wörtlich zu befolgende Regel.
+\end{center}
+
+Die Schleife I--V--vi--IV entsteht aus „Tonika, Dominante, Tonika-Ersatz, Subdominante“: vi mildert die Stabilität von I, IV hebt das Zentrum erneut an, und die Rückkehr zu I löst auf und hält den Fluss zugleich in Gang. ii--V--I ist der Jazz-Schluss: ii ist Subdominante, V ist Dominante, I ist Tonika; verwandelt man die Dreiklänge in Septakkorde (Dm7--G7--Cmaj7), wird die Folge geschmeidiger. i--VI--iv--V ist die Moll-Version; VI und iv tragen beide Subdominantenfarbe, und V nutzt den Dur-Dreiklang der harmonischen Molltonart, um den Leitton zu liefern. I--vi--IV--V zieht vi nach vorn für einen früheren „falschen Schluss“.
+
+Für die Stimmführung halten Sie gemeinsame Töne und bewegen die übrigen um den kleinsten Abstand; der Bass darf schrittweise oder in Quarten und Quinten wandern. Lassen Sie nicht alle Stimmen gleichzeitig springen, nur um „fortgeschrittene“ Akkorde zu erreichen; das verwischt den funktionalen Weg.
+
+\section{So gelingt es in Yeban}
+
+\begin{enumerate}
+  \item Öffnen Sie im Arrangement-Bereich den Menüpunkt „Akkordspur ein-/ausblenden“ (Befehl \texttt{toggle-chord-lane}) oder den Ausklapp-/Einklapp-Schalter über den Spurköpfen. Eine globale Akkordspur erscheint.
+  \item Die Spur ist eine feste Demo mit fünf Blöcken: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} und \texttt{Cm11}, mit den Funktionsbezeichnungen i9, VI7, iv11, V7\sharpsym9 und i11. Ein Klick auf einen Block oder seine Anhör-Schaltfläche sendet NoteOn/Off nur für diesen Akkord an die Engine; das gesamte Projekt wird nicht abgespielt.
+  \item Hören Sie zuerst die Reihenfolge: i--VI--iv--V--i, genau die Moll-Schleife dieses Kapitels. Denken Sie daran, dass es eine Demo ist und nicht den im Projekt tatsächlich geschriebenen Akkorden folgt.
+  \item Um eine eigene Akkordfolge zu schreiben, öffnen Sie die Piano-Rolle (P/F7) und schichten Sie Akkordtöne auf denselben Schlag. Für ii--V--I in C-Dur: Dm auf D4, F4, A4; G auf G4, B4, D5; C auf C4, E4, G4.
+  \item Drücken Sie Space und hören Sie zuerst den Bass, dann die Terz und die Quinte. Kopieren Sie denselben Takt und ändern Sie nur die letzten beiden Akkorde, um einen authentischen Schluss mit einer Trugkadenz zu vergleichen.
+  \item Um nur das tiefe Ende zu hören, nutzen Sie Solo [S] im Spurkopf und lassen Sie nur die Pad- oder Bassspur aktiv; beurteilen Sie, ob der Bass matschig klingt. Legen Sie nicht alle tiefen Töne in dieselbe Oktave.
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{ii–V–I-Akkordfolge in der Piano-Rolle}{ii–V–I-Akkordfolge in der Piano-Rolle}
+
+\textbf{Hinweis zum Umfang:} Yeban hat derzeit keine automatische Funktionsanalyse, keine Kadenz- oder Modulationserkennung und keine Bearbeitung der Akkordspur oder Aktion „einen Akkord nach Namen ausschreiben“. Die fünf Blöcke der Akkordspur sind feste Demo-Daten, keine bearbeitbaren Projektakkorde. Der Anhör-Parser deckt nur einfache Dreiklänge und gängige Septakkorde ab: \texttt{Cm9}, \texttt{Fm11} und \texttt{Cm11} klingen tatsächlich als Moll-Dreiklänge, und \texttt{G7\sharpsym9} klingt tatsächlich als G-Dur-Dreiklang; 9/11/\sharpsym{}9-Erweiterungen werden nicht automatisch hinzugefügt. Um vollständige Erweiterungen zu hören, schichten Sie die Noten selbst in der Rolle. Alle Analysen und Modulationsentscheidungen fallen hier nach Gehör und auf dem Papier; die App nimmt sie Ihnen nicht ab.
+
+\section{Akkordfolgen in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Adele, „Someone Like You“} (A-Dur): Der Refrain durchläuft \textbf{I--V--vi--IV} (A--E--F$\sharp$m--D) und balanciert in vier Takten Stabilität, Auftrieb, Schmerz und Loslassen.
+  \item \textbf{Bart Howard, „Fly Me to the Moon“}: verkettet eine absteigende Quintfolge (\textbf{vi--ii--V--I}), sodass jeder Akkord wie von selbst in den nächsten fällt.
+  \item \textbf{Jay Chou, „Common Jasmin Orange“ (七里香)}: setzt eine \textbf{IV--V--iii--vi}-Bewegung ein, um kadenzielle Schlusspunkte zu mildern und den Mandopop-Refrain fließend zu halten.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Ordnen Sie I, ii, IV, V und vi in C-Dur nach Funktion zu.
+  \par\noindent Antwort: I=T, ii=S, IV=S, V=D, vi=T (schwache Tonika).
+  \item Benennen Sie jede Kadenz: C--G--C; C--F--C; C--Dm--G; C--G--Am.
+  \par\noindent Antwort: authentisch, plagal, Halbkadenz, Trugkadenz.
+  \item Schreiben Sie ii--V--I als Dreiklänge in G-Dur.
+  \par\noindent Antwort: Am--D--G.
+  \item Woher kommen Fm, Ab und Bb in C-Dur, und welche Farbe bringt jeder?
+  \par\noindent Antwort: aus C-Moll entlehnt als iv, VI und bVII; Fm verdunkelt die Subdominante, Ab fügt Gewicht hinzu, Bb weitet und kann direkt zu C zurückkehren.
+  \item Welcher Akkord ist der Pivot in C--Am--D7--G, und zu welcher Tonart führt er?
+  \par\noindent Antwort: Am (vi in C und ii in G); er führt nach G-Dur, mit D7 als V7 von G.
+  \item Klicken Sie in Yebans Akkordspur der Reihe nach Cm9, AbMaj7, Fm11, G7\sharpsym9 und Cm11. Schreiben Sie den funktionalen Weg und erklären Sie, warum G7\sharpsym9 seine \sharpsym{}9 nicht erklingen lässt.
+  \par\noindent Antwort: i--VI--iv--V--i; der Anhör-Parser endet bei einfachen Dreiklängen/Septakkorden, daher klingt \texttt{G7\sharpsym9} tatsächlich als G-Dur-Dreiklang, und die Erweiterung wird nicht automatisch hinzugefügt (siehe Hinweis zum Umfang in Kapitel 5 und Issue \texttt{ISS-MWW4F0LZ-C8939F}).
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.22\linewidth}p{0.53\linewidth}p{0.19\linewidth}}
+\toprule
+Abschnitt & Hilfeanker in der App & Hinweis \\
+\midrule
+Funktionsharmonik & \texttt{music-theory-harmonic-function} & Konzept \\
+Kadenzen & \texttt{music-theory-cadences} & Tabelle 6-2 \\
+Entlehnte / Zwischendominanten & \texttt{music-theory-borrowed-secondary} & Farbe / Auflösung \\
+Modulation & \texttt{music-theory-modulation} & Abbildung 6-2 \\
+Gebräuchliche Akkordfolgen & \texttt{music-theory-functional-progressions} & Tabelle 6-3 \\
+Bass und Voicing & \texttt{music-theory-bass-voicing} & Arrangement \\
+So gelingt es in Yeban & \texttt{music-theory-piano-roll-progressions} & Vorgehen \\
+Übungen & \texttt{music-theory-ch6-practice} & Antworten am Ende \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Harmonic functions“}. \url{https://openmusictheory.github.io/harmonicFunctions.html} — erklärt Tonika-, Dominanten- und Subdominantenfunktionen als Richtungen der Bewegung.
+  \item \textbf{YouTube, „Functional Harmony“}. \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — führt eine Funktionskarte von der Tonika zur Dominante und wieder nach Hause; nützlich neben der Kadenzübung.
+\end{itemize}
