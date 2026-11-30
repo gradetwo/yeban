@@ -1612,12 +1612,13 @@ export component TransportHeaderBar inherits Rectangle {
 
                 // 弹出层（`PopupWindow`，与卷帘右键菜单同款）：默认不显示、
                 // 不占命中、不进默认帧；点层外任意处自动关。x 右对齐钮右沿，
-                // y 落在栏下 6px。层内行高 34px × 3 + 上下垫 8px = 118px。
+                // y 落在栏下 6px。层内行高 34px × 7 + 上下垫 8px = 246px
+                // （原 KEY/SCALE、BUFFER、DSP 三行 + T-FIX-1915 工作区四行）。
                 overflow-popup := PopupWindow {
                     x: parent.width - self.width;
                     y: parent.height + 6px;
                     width: 232px;
-                    height: 118px;
+                    height: 246px;
                     close-policy: close-on-click-outside;
 
                     Rectangle {
@@ -1780,6 +1781,70 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                 }
                             }
+
+                            // T-FIX-1915：工作区四入口在窄档（< 1880）收进溢出层，
+                            // 与 Group H 的四枚 persona 按钮共用 root.select-persona
+                            // 同一落点；文案复用栏内既有 @tr，不新增词条。
+                            Rectangle {
+                                height: 34px;
+                                accessible-role: button;
+                                accessible-id: "transport-overflow-persona-default-row";
+                                accessible-label: @tr("默认工作区");
+                                accessible-action-default => { root.select-persona(PersonaMode.YebanDefault); overflow-popup.close(); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    Text { text: @tr("默认工作区"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
+                                }
+                                persona_default_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.select-persona(PersonaMode.YebanDefault); overflow-popup.close(); }
+                                }
+                            }
+                            Rectangle {
+                                height: 34px;
+                                accessible-role: button;
+                                accessible-id: "transport-overflow-persona-live-row";
+                                accessible-label: @tr("现场演出模式 (Clip 流)");
+                                accessible-action-default => { root.select-persona(PersonaMode.AbletonLive); overflow-popup.close(); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    Text { text: @tr("现场演出模式 (Clip 流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
+                                }
+                                persona_live_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.select-persona(PersonaMode.AbletonLive); overflow-popup.close(); }
+                                }
+                            }
+                            Rectangle {
+                                height: 34px;
+                                accessible-role: button;
+                                accessible-id: "transport-overflow-persona-arrange-row";
+                                accessible-label: @tr("线性编曲模式 (时间轴流)");
+                                accessible-action-default => { root.select-persona(PersonaMode.LogicPro); overflow-popup.close(); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    Text { text: @tr("线性编曲模式 (时间轴流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
+                                }
+                                persona_arrange_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.select-persona(PersonaMode.LogicPro); overflow-popup.close(); }
+                                }
+                            }
+                            Rectangle {
+                                height: 34px;
+                                accessible-role: button;
+                                accessible-id: "transport-overflow-persona-mix-row";
+                                accessible-label: @tr("混音母带模式 (混音控制台流)");
+                                accessible-action-default => { root.select-persona(PersonaMode.CubasePro); overflow-popup.close(); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    Text { text: @tr("混音母带模式 (混音控制台流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
+                                }
+                                persona_mix_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.select-persona(PersonaMode.CubasePro); overflow-popup.close(); }
+                                }
+                            }
                         }
                     }
                 }
@@ -1898,6 +1963,10 @@ export component TransportHeaderBar inherits Rectangle {
 
             // Group H: Workspace Persona Switcher (默认 / 演出 / 编曲 / 混音)
             Rectangle {
+                // T-FIX-1915：窄档（< 1880）整组离场——1280 宽实测四枚按钮
+                // 被推到 x=1377..1495，完全在窗口外且无可点面。收进 Group F0
+                // 的 ⋯ 溢出层（层内四行与这里同落点），宽档仍完整可见。
+                visible: !root.overflow;
                 // 二期质感: 组板走 §10 外壳刷 (flat = 现行字面 Tokens.bg-lane2)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
