@@ -975,6 +975,10 @@ export component MainWindow inherits Window {
     in-out property <int> song-overview-total-bars: 0;
     in-out property <int> startup-category: 0;
     in-out property <bool> startup-chooser-open: false;
+    // T-ISS：启动器「打开工程」后台加载三格（读盘/解码/核对期间可见、可取消）。
+    in-out property <bool> startup-open-loading: false;
+    in-out property <float> startup-open-progress: 0.0;
+    in-out property <string> startup-open-status: "";
     // T-FIX-1480：启动选择器焦点读数（0 确认 / 1..5 分类 / 6 打开 / 7 取消 / 8 ✕ / -1 无）。
     // 从对话框的 FocusScope.has-focus 推导，宿主与判据只读。
     out property <int> startup-focused-control: startup-chooser-dialog.focused-control;
@@ -1255,6 +1259,10 @@ export component MainWindow inherits Window {
     callback cancel-open-project();
     callback open-project-drain-requested();
     callback open-project-progress-requested();
+    // T-ISS：启动器三条打开路径（最近 / 模板 / 文件选择器）复用同一套后台加载。
+    callback startup-open-progress-requested();
+    callback startup-open-drain-requested();
+    callback cancel-startup-open();
     callback open-quantize();
     callback open-otcp();
     callback close-otcp();
@@ -3442,6 +3450,9 @@ export component MainWindow inherits Window {
             demo-download-state: root.startup-demo-download-state;
             demo-download-progress: root.startup-demo-download-progress;
             demo-download-title: root.startup-demo-download-title;
+            open-loading: root.startup-open-loading;
+            open-progress: root.startup-open-progress;
+            open-status: root.startup-open-status;
             hidden-rows: root.startup-hidden-rows;
             search-text <=> root.startup-search-text;
             key-label: root.startup-key-label;
@@ -3455,6 +3466,7 @@ export component MainWindow inherits Window {
             demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }
             demo-cancel-download(i) => { root.startup-demo-cancel-download(i); }
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }
+            cancel-open => { root.cancel-startup-open(); }
             entry-activated(i) => { root.startup-entry-activated(i); }
             search-changed(q) => { root.startup-search-changed(q); }
             new-project => { root.startup-new-project(); }

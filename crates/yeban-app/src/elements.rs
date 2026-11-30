@@ -3487,6 +3487,21 @@ impl ElementRegistry {
             "演示工程下载进度（进度文本与值）",
             false,
         );
+        // T-ISS：启动器自己的「打开工程」后台加载条（进度 + 取消）。
+        registry.add(
+            "startup-open-progress-bar",
+            ElementKind::ProgressIndicator,
+            "dialogs/startup_chooser.slint",
+            "打开工程进度（读盘 / 解码 / 核对）",
+            false,
+        );
+        registry.add(
+            "startup-open-cancel-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "取消打开工程",
+            false,
+        );
         registry.add(
             "startup-demo-download-button",
             ElementKind::Button,

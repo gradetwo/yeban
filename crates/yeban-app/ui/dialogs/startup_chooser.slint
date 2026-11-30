@@ -93,12 +93,18 @@ export component StartupChooserDialog inherits Rectangle {
     callback demo-download-drain-requested();
     // ⭐ T-FIX-1097：选中任何演示行都上抛，宿主据此立刻刷新下载条三格。
     callback demo-selection-changed(int);
+    // T-ISS：启动器「打开工程」的取消入口（Esc/✕/页脚取消在宿主里改走这里）。
+    callback cancel-open();
 
     // 选中的官方 demo 下载面板（T-FIX-951）：三格由宿主按当前行写入，
     // 不在这里对模型做运行时下标读取（Slint 的模型索引不由本文件假设）。
     in property <int> demo-download-state: 0;
     in property <string> demo-download-progress: "";
     in property <string> demo-download-title: "";
+    // T-ISS：启动器自己的「打开工程」后台加载三格（与主控制台 loading 同源）。
+    in property <bool> open-loading: false;
+    in property <float> open-progress: 0.0;
+    in property <string> open-status: "";
 
     // ---- 键盘焦点（T-FIX-1480）------------------------------------------
     // 焦点读数从九个 FocusScope 的 has-focus 推导，⛔ 不是第三份“我以为焦点在哪”的写态。
@@ -2182,6 +2188,80 @@ export component StartupChooserDialog inherits Rectangle {
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
+                }
+            }
+        }
+
+        // T-ISS：后台打开工程的可见进度 / 取消。放在页脚上方、盖在列表尾部，
+        // 使启动遮罩打开时也能看到读盘进度，而不是只有控制台里那条不可见的行。
+        Rectangle {
+            visible: root.open-loading;
+            x: Tokens.space-6;
+            y: parent.height - 104px;
+            width: parent.width - 48px;
+            height: 44px;
+            background: Tokens.bg-raised;
+            border-radius: Tokens.radius-md;
+            border-width: 1px;
+            border-color: Tokens.line;
+
+            accessible-role: text;
+            accessible-id: "startup-open-progress-bar";
+            accessible-label: root.open-status;
+            accessible-value: root.open-status;
+
+            UiText {
+                x: 12px;
+                y: 4px;
+                width: parent.width - 120px;
+                height: 18px;
+                text: root.open-status;
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-sm;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: 12px;
+                y: 27px;
+                width: parent.width - 120px;
+                height: 6px;
+                background: Tokens.bg-lane2;
+                border-radius: 3px;
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: max(2px, parent.width * Math.min(1.0, Math.max(0.0, root.open-progress)));
+                    height: parent.height;
+                    background: Tokens.accent;
+                    border-radius: 3px;
+                }
+            }
+
+            Rectangle {
+                x: parent.width - 92px;
+                y: 10px;
+                width: 80px;
+                height: 24px;
+                background: Tokens.bg-lane2;
+                border-radius: Tokens.radius-sm;
+
+                accessible-role: button;
+                accessible-id: "startup-open-cancel-button";
+                accessible-label: @tr("取消");
+                accessible-action-default => { root.cancel-open(); }
+
+                UiText {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
         }

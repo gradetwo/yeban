@@ -303,6 +303,9 @@ fn startup_chooser_live_window_flow() {
 
     let scratch = Scratch::new();
     let roots = scratch.roots();
+    // 用户模板根不存在会额外产生一条“模板根不存在”诊断；本判据只钉
+    // 非 UTF-8 文件名的扫描警告，故先把用户根建出来，避免诊断行数漂移。
+    std::fs::create_dir_all(&roots.user).expect("建用户模板根");
 
     // ---- 夹具：磁盘工程 B、工厂模板 T、失效的最近条目 -------------------
     let project_b_path = scratch.join("工程B.yeban");
@@ -440,7 +443,7 @@ fn startup_chooser_live_window_flow() {
         std::fs::write(roots.factory.join("流行").join("抒情").join(bad), b"bad")
             .expect("写非 UTF-8 模板名");
     }
-    host::wire_startup_chooser(
+    let startup_load = host::wire_startup_chooser(
         ui,
         {
             let owned: Rc<ScriptedPicker> = Rc::clone(&chooser_picker);
@@ -465,19 +468,22 @@ fn startup_chooser_live_window_flow() {
         "副文字必须带路径（相对时间按真实时钟算，不钉字面值），实际 {}",
         recent_row.detail
     );
-    ui.invoke_startup_entry_activated(0);
+    // 本段只核对最近行的可见性；「点击最近工程起后台加载」由
+    // `startup_chooser_background_load.rs` 的专用判据覆盖。
     assert!(
         ui.get_startup_chooser_open(),
-        "点条目只选中，不直接关选择器"
+        "仅核对最近行不得把选择器关掉"
     );
     assert_eq!(
         undo.fingerprint().as_deref(),
         Some(placeholder_fingerprint.as_str()),
-        "单击条目只选中，当前工程一位不动"
+        "未触发打开前当前工程必须一位不动"
     );
 
     // ---- 2. 打开已有工程…：B 打开且排进最近第一位 ------------------------
     ui.invoke_startup_open_existing();
+    assert!(startup_load.wait(), "文件选择器打开必须在后台线程跑完");
+    assert!(startup_load.apply(ui), "文件选择器结果必须能排空");
     assert!(!ui.get_startup_chooser_open(), "打开成功后选择器必须关");
     assert!(
         ui.get_module_status_succeeded(),
@@ -551,6 +557,8 @@ fn startup_chooser_live_window_flow() {
         .map(|row| row.entry_index)
         .expect("必须有模板条目行");
     ui.invoke_startup_entry_activated(entry_index);
+    assert!(startup_load.wait(), "模板打开必须在后台线程跑完");
+    assert!(startup_load.apply(ui), "模板打开结果必须能排空");
     assert!(!ui.get_startup_chooser_open(), "模板打开后选择器必须关");
     assert_eq!(undo.project().title, "模板甲", "会话必须换成模板副本");
     assert_eq!(

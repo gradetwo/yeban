@@ -140,7 +140,7 @@ fn startup_open_existing_closes_the_chooser_when_the_engine_fails_after_the_ui_s
         factory: scratch.dir.join("factory"),
         user: scratch.dir.join("user"),
     };
-    host::wire_startup_chooser(
+    let startup_load = host::wire_startup_chooser(
         &ui,
         picker,
         titled,
@@ -150,6 +150,8 @@ fn startup_open_existing_closes_the_chooser_when_the_engine_fails_after_the_ui_s
     );
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_open_existing();
+    assert!(startup_load.wait(), "选择器打开必须在后台线程跑完");
+    assert!(startup_load.apply(&ui), "选择器结果必须能排空");
 
     // 前提：界面/端口真的已经换到缺音源工程（引擎换代在 SFZ 摊平处失败）。
     let loaded_sampler = port
@@ -222,7 +224,7 @@ fn startup_open_existing_cancel_keeps_the_chooser_and_the_project_untouched() {
         factory: scratch.dir.join("factory"),
         user: scratch.dir.join("user"),
     };
-    host::wire_startup_chooser(
+    let startup_load = host::wire_startup_chooser(
         &ui,
         picker,
         titled,
@@ -232,6 +234,11 @@ fn startup_open_existing_cancel_keeps_the_chooser_and_the_project_untouched() {
     );
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_open_existing();
+    assert!(
+        !startup_load.wait(),
+        "取消必须立即返回（根本没有工作线程可等）"
+    );
+    assert!(!startup_load.apply(&ui), "取消路径不应产生排空结果");
     assert!(
         ui.get_startup_chooser_open(),
         "文件对话框取消不是打开成功 ⇒ 选择器必须留着"
@@ -279,7 +286,7 @@ fn startup_open_existing_bad_file_keeps_the_chooser_and_reports_failure() {
         factory: scratch.dir.join("factory"),
         user: scratch.dir.join("user"),
     };
-    host::wire_startup_chooser(
+    let startup_load = host::wire_startup_chooser(
         &ui,
         picker,
         titled,
@@ -289,6 +296,8 @@ fn startup_open_existing_bad_file_keeps_the_chooser_and_reports_failure() {
     );
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_open_existing();
+    assert!(startup_load.wait(), "选择器打开必须在后台线程跑完");
+    assert!(startup_load.apply(&ui), "选择器结果必须能排空");
     assert!(
         ui.get_startup_chooser_open(),
         "界面未换的打开失败必须留在选择器里"

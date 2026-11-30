@@ -305,7 +305,7 @@ fn startup_chooser_open_existing_closes_and_shows_rescue_on_engine_failure() {
         factory: scratch.dir.join("factory"),
         user: scratch.dir.join("user"),
     };
-    host::wire_startup_chooser(
+    let startup_load = host::wire_startup_chooser(
         &ui,
         picker,
         titled,
@@ -315,6 +315,8 @@ fn startup_chooser_open_existing_closes_and_shows_rescue_on_engine_failure() {
     );
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_open_existing();
+    assert!(startup_load.wait(), "选择器打开必须在后台线程跑完");
+    assert!(startup_load.apply(&ui), "选择器结果必须能排空");
 
     assert_eq!(
         port.try_project()

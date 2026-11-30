@@ -13695,6 +13695,268 @@ pub fn apply_pending_open_project(
     true
 }
 
+/// 启动选择器三条打开路径的**去向**：决定成功后用哪个换入入口、写哪条回执。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StartupOpenVia {
+    /// 「最近工程」：命名工程，成功后记最近清单。
+    Recent,
+    /// 「工程模板 / 我的模板」：未命名副本，不回写模板、不记最近。
+    Template,
+    /// 「打开已有工程…」文件选择器：命名工程，成功后记最近清单。
+    File,
+}
+
+impl StartupOpenVia {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::Template => "template",
+            Self::File => "file",
+        }
+    }
+
+    fn error_code(self) -> &'static str {
+        match self {
+            Self::Recent => "open-recent",
+            Self::Template => "open-template",
+            Self::File => "open-file",
+        }
+    }
+
+    /// 命名工程（会记最近清单、走 `titled` 的换入路径）。
+    fn is_titled(self) -> bool {
+        matches!(self, Self::Recent | Self::File)
+    }
+}
+
+/// 一次启动器后台打开的身份：去向 + 原路径（原字节，⛔ 不 lossy） + 开始时刻。
+struct StartupOpenRequest {
+    via: StartupOpenVia,
+    path: std::path::PathBuf,
+    started: std::time::Instant,
+}
+
+/// 启动选择器的**后台打开状态**（T-FIX-428 同一套 `OpenProjectLoadState`）。
+///
+/// 生产路径：对话框条目 / 文件选择器 ⇒ 工作线程读盘 / 解码 / 核对 ⇒ 排空时
+/// 在 UI 线程一次换入。判据拿 [`StartupOpenLoad`] 做确定性 join + apply。
+#[derive(Clone)]
+pub struct StartupOpenLoad {
+    state: OpenProjectLoadState,
+    pending: Rc<RefCell<Option<StartupOpenRequest>>>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+}
+
+impl StartupOpenLoad {
+    /// 等当前工作线程真的结束（判据用；生产路径不调用）。
+    pub fn wait(&self) -> bool {
+        wait_for_pending_open_project(&self.state)
+    }
+
+    /// 这一刻有没有加载在飞。
+    pub fn is_in_flight(&self) -> bool {
+        self.state.is_in_flight()
+    }
+
+    /// 进度快照（判据断言读盘线程不是 UI 线程）。
+    pub fn progress(&self) -> OpenProjectLoadProgress {
+        self.state.progress()
+    }
+
+    /// 在 UI 线程落一次已交回的结果（判据用；生产路径由排空回调调同一段）。
+    pub fn apply(&self, ui: &MainWindow) -> bool {
+        apply_startup_open_result(ui, &self.state, &self.pending, &self.titled, &self.untitled)
+    }
+}
+
+/// 把启动器后台加载的进度写进启动选择器自己的三格（对话框盖住主界面时也可见）。
+fn apply_startup_open_progress(ui: &MainWindow, state: &OpenProjectLoadState) {
+    let progress = state.progress();
+    ui.set_startup_open_loading(true);
+    ui.set_startup_open_progress(progress.fraction);
+    ui.set_startup_open_status(
+        format!(
+            "{} {:.0}%",
+            open_load_phase_label(progress.phase),
+            progress.fraction * 100.0
+        )
+        .into(),
+    );
+}
+
+/// 起一次启动器后台打开：单飞检查 ⇒ 写下三格中间态 ⇒ 工作线程读盘 / 解码 / 核对。
+fn begin_startup_open(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    pending: &Rc<RefCell<Option<StartupOpenRequest>>>,
+    via: StartupOpenVia,
+    path: std::path::PathBuf,
+) -> bool {
+    if !state.begin(path.clone(), false) {
+        report_module_failure(
+            ui,
+            "startup-chooser",
+            "busy",
+            "已有工程正在打开（不并发、不排队），请等它完成或取消。",
+            None,
+        );
+        return false;
+    }
+    *pending.borrow_mut() = Some(StartupOpenRequest {
+        via,
+        path: path.clone(),
+        started: std::time::Instant::now(),
+    });
+    ui.set_startup_open_loading(true);
+    ui.set_startup_open_progress(0.0);
+    ui.set_startup_open_status("正在读取工程文件… 0%".into());
+    let worker_state = state.clone();
+    let worker_weak = ui.as_weak();
+    let options = crate::open::ProjectOpenOptions {
+        strict_missing_assets: true,
+        strict_preset_references: true,
+        ..Default::default()
+    };
+    let handle = std::thread::spawn(move || {
+        let mut on_phase =
+            |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
+                worker_state.set_progress(phase, fraction, file_bytes);
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_startup_open_progress_requested();
+                });
+            };
+        let loaded = crate::open::open_project_document_file_stepwise(
+            &path,
+            &options,
+            worker_state.cancel_flag(),
+            &mut on_phase,
+        );
+        let outcome = if worker_state.cancel_requested() {
+            OpenProjectLoadOutcome::Cancelled
+        } else {
+            match loaded {
+                Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                Err(error) => OpenProjectLoadOutcome::Failed(format!(
+                    "打开 `{}` 失败（当前工程一位没动）: {error}",
+                    path.display()
+                )),
+            }
+        };
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_startup_open_drain_requested();
+        });
+    });
+    state.set_worker(handle);
+    true
+}
+
+/// 落一次启动器后台打开的结果（生产排空与判据共用这一段）。
+fn apply_startup_open_result(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    pending: &Rc<RefCell<Option<StartupOpenRequest>>>,
+    titled: &Rc<dyn OpenProjectRuntime>,
+    untitled: &Rc<PortOpenProject>,
+) -> bool {
+    let Some(outcome) = state.slot.lock().ok().and_then(|mut slot| slot.take()) else {
+        return false;
+    };
+    let Some(request) = pending.borrow_mut().take() else {
+        return false;
+    };
+    ui.set_startup_open_loading(false);
+    ui.set_startup_open_progress(0.0);
+    ui.set_startup_open_status(String::new().into());
+    let path = request.path;
+    let display = path.display().to_string();
+    let fail = |ui: &MainWindow, message: &str, via: StartupOpenVia| {
+        let ui_swapped = open_project_error_left_ui_swapped(message);
+        if ui_swapped {
+            close_startup_chooser(ui);
+            if via.is_titled() {
+                crate::settings::record_recent_project(&path, yeban_model::project::now_unix_ms());
+            }
+            apply_engine_error(ui, EnginePublishOutcome::Failed(message));
+            ui.set_toast_message(
+                format!(
+                    "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
+                )
+                .into(),
+            );
+            ui.set_toast_is_error(true);
+            ui.set_show_floating_toast(true);
+        }
+        let receipt = module_receipt(
+            "startup-chooser",
+            &module_error_fields(via.error_code(), message),
+        );
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("startup-chooser", request.started, &receipt);
+        if ui_swapped {
+            report_pending_settings_warnings(ui);
+        }
+    };
+    match outcome {
+        OpenProjectLoadOutcome::Loaded(document) => {
+            let archive = document.archive;
+            let label = display.clone();
+            let result = match request.via {
+                StartupOpenVia::Template => {
+                    untitled.open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                }
+                StartupOpenVia::Recent | StartupOpenVia::File => {
+                    titled.open_archive(ui, &label, archive, path.parent(), Some(&path))
+                }
+            };
+            match result {
+                Ok(()) => {
+                    if request.via.is_titled() {
+                        crate::settings::record_recent_project(
+                            &path,
+                            yeban_model::project::now_unix_ms(),
+                        );
+                    }
+                    close_startup_chooser(ui);
+                    let receipt = module_receipt(
+                        "startup-chooser",
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!("via={}", request.via.label()),
+                            format!("path={display}"),
+                            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                        ],
+                    );
+                    apply_module_receipt(ui, &receipt, true);
+                    module_trace("startup-chooser", request.started, &receipt);
+                    if request.via.is_titled() {
+                        report_pending_settings_warnings(ui);
+                    }
+                }
+                Err(message) => fail(ui, &message, request.via),
+            }
+        }
+        OpenProjectLoadOutcome::Failed(message) => fail(ui, &message, request.via),
+        OpenProjectLoadOutcome::Cancelled => {
+            let receipt = module_receipt(
+                "startup-chooser",
+                &[
+                    "outcome=cancelled".to_owned(),
+                    format!("via={}", request.via.label()),
+                    format!("path={display}"),
+                    "error=cancelled".to_owned(),
+                    "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
+                ],
+            );
+            apply_module_receipt(ui, &receipt, false);
+            module_trace("startup-chooser", request.started, &receipt);
+        }
+    }
+    true
+}
+
 /// ⭐ **运行期「打开工程」的唯一接线**：`.slint` 的 `open-project` 回调 ⇒ 对话框 ⇒
 /// **后台线程**读盘 / 解码 / 核对 ⇒ UI 线程一次换入（T-FIX-428）。
 ///
@@ -14413,7 +14675,6 @@ pub fn wire_project_templates(
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类 / 重开不清空（与左栏搜索同口径）。
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
-
     // ---- 从模板新建：扫描两个根 ⇒ 分组行模型 ⇒ 打开选择器 ----------------
     {
         let weak = ui.as_weak();
@@ -14961,7 +15222,48 @@ pub fn wire_startup_chooser(
     untitled: Rc<PortOpenProject>,
     roots: crate::templates::TemplateRoots,
     initial_details: crate::startup_chooser::NewProjectDetails,
-) {
+) -> StartupOpenLoad {
+    // ⭐ 本单：三条「打开工程」路径共用 T-FIX-428 的后台加载状态。
+    let open_load = OpenProjectLoadState::default();
+    let open_pending: Rc<RefCell<Option<StartupOpenRequest>>> = Rc::new(RefCell::new(None));
+    {
+        let weak = ui.as_weak();
+        let state_progress = open_load.clone();
+        ui.on_startup_open_progress_requested(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            apply_startup_open_progress(&ui, &state_progress);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_drain = open_load.clone();
+        let pending_drain = Rc::clone(&open_pending);
+        let titled_drain = Rc::clone(&titled);
+        let untitled_drain = Rc::clone(&untitled);
+        ui.on_startup_open_drain_requested(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            apply_startup_open_result(
+                &ui,
+                &state_drain,
+                &pending_drain,
+                &titled_drain,
+                &untitled_drain,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_cancel = open_load.clone();
+        ui.on_cancel_startup_open(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            state_cancel.request_cancel();
+            if state_cancel.is_in_flight() {
+                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+            }
+        });
+    }
+    let load_for_cancel = open_load.clone();
+
     // 汇集一次；块内失败（目录读不了 / 超过列表上限 / 坏容器）已经结构化
     // 留在 `blocked_demos` 里 ⇒ 这里再写一条**计数回执**，让"演示工程为空"
     // 和"演示读不了"在日志/回执面上也分得开（界面面见演示分类的置灰行）。
@@ -15228,13 +15530,15 @@ pub fn wire_startup_chooser(
     }
 
     // ---- 条目打开（双击 / 「打开」按钮共用这一跳） --------------------
-    // 本闭包 move 走 titled / untitled 本体；后面两个闭包各用一份
-    // 提前克隆（Rc 克隆只加计数，不复制运行时）。
+    // 条目闭包 move 走 `untitled` 本体（demo 走未命名副本）；新建闭包与
+    // 返回给判据的句柄各用一份提前克隆（Rc 克隆只加计数，不复制运行时）。
     let untitled_for_new = Rc::clone(&untitled);
-    let titled_for_existing = Rc::clone(&titled);
+    let untitled_for_return = Rc::clone(&untitled);
     {
         let weak = ui.as_weak();
         let data_open = Rc::clone(&data);
+        let open_load_entry = open_load.clone();
+        let open_pending_entry = Rc::clone(&open_pending);
         ui.on_startup_entry_activated(move |index| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -15295,19 +15599,16 @@ pub fn wire_startup_chooser(
                         return;
                     }
                     let path = entry.path.clone();
-                    match titled.open_runtime(&ui, &path) {
-                        Ok(()) => {
-                            crate::settings::record_recent_project(
-                                &path,
-                                yeban_model::project::now_unix_ms(),
-                            );
-                            done(&ui, "recent", format!("path={}", path.display()));
-                            // 最近清单写回失败 ⇒ 错误级常驻提示（T-FIX-299），
-                            // 放在回执之后（`done` 已写回执）。
-                            report_pending_settings_warnings(&ui);
-                        }
-                        Err(message) => fail(&ui, "open-recent", &message),
-                    }
+                    let open_load_recent = open_load_entry.clone();
+                    let open_pending_recent = Rc::clone(&open_pending_entry);
+                    // T-ISS：读盘 / 解码 / 核对移进工作线程；排空时在 UI 线程换入。
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_recent,
+                        &open_pending_recent,
+                        StartupOpenVia::Recent,
+                        path,
+                    ) {}
                 }
                 STARTUP_CATEGORY_DEMOS => {
                     let demo = data_open.borrow().demos.get(idx).cloned();
@@ -15383,10 +15684,17 @@ pub fn wire_startup_chooser(
                         return;
                     };
                     let path = entry.path.clone();
-                    match untitled.open_runtime(&ui, &path) {
-                        Ok(()) => done(&ui, "template", format!("path={}", path.display())),
-                        Err(message) => fail(&ui, "open-template", &message),
-                    }
+                    let open_load_template = open_load_entry.clone();
+                    let open_pending_template = Rc::clone(&open_pending_entry);
+                    // T-ISS：模板与最近工程共用同一个后台加载状态；成功后排空
+                    // 走 `untitled` 的未命名副本路径（不记最近、不回写源文件）。
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_template,
+                        &open_pending_template,
+                        StartupOpenVia::Template,
+                        path,
+                    ) {}
                 }
                 _ => {
                     fail(
@@ -15491,13 +15799,13 @@ pub fn wire_startup_chooser(
     // ---- 打开已有工程…（文件选择器） ----------------------------------
     {
         let weak = ui.as_weak();
-        let titled = titled_for_existing;
+        let open_load_file = open_load.clone();
+        let open_pending_file = Rc::clone(&open_pending);
         ui.on_startup_open_existing(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            let started = std::time::Instant::now();
             let picked = picker.choose_open(
                 &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
             );
@@ -15505,57 +15813,15 @@ pub fn wire_startup_chooser(
                 // 取消：留在选择器里，什么都不做（与 wire_open_project 同口径）。
                 return;
             };
-            match titled.open_runtime(&ui, &path) {
-                Ok(()) => {
-                    crate::settings::record_recent_project(
-                        &path,
-                        yeban_model::project::now_unix_ms(),
-                    );
-                    ui.set_startup_chooser_open(false);
-                    let receipt = module_receipt(
-                        "startup-chooser",
-                        &[
-                            "outcome=ok".to_owned(),
-                            "via=file".to_owned(),
-                            format!("path={}", path.display()),
-                            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                        ],
-                    );
-                    apply_module_receipt(&ui, &receipt, true);
-                    module_trace("startup-chooser", started, &receipt);
-                    // 最近清单写回失败 ⇒ 错误级常驻提示（T-FIX-299），
-                    // 放在回执之后。
-                    report_pending_settings_warnings(&ui);
-                }
-                Err(message) => {
-                    let ui_swapped = open_project_error_left_ui_swapped(&message);
-                    if ui_swapped {
-                        // 界面已经是新工程了 ⇒ 选择器不能继续盖在上面。错误仍如实
-                        // 回执，但同时要点亮引擎横幅 + 给恢复路径（T-FIX-917）。
-                        close_startup_chooser(&ui);
-                        crate::settings::record_recent_project(
-                            &path,
-                            yeban_model::project::now_unix_ms(),
-                        );
-                        apply_engine_error(&ui, EnginePublishOutcome::Failed(&message));
-                        let text = format!(
-                            "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
-                        );
-                        ui.set_toast_message(text.into());
-                        ui.set_toast_is_error(true);
-                        ui.set_show_floating_toast(true);
-                    }
-                    let receipt = module_receipt(
-                        "startup-chooser",
-                        &module_error_fields("open-file", &message),
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
-                    module_trace("startup-chooser", started, &receipt);
-                    if ui_swapped {
-                        report_pending_settings_warnings(&ui);
-                    }
-                }
-            }
+            // T-ISS：文件选择器同样不占 UI 线程；排空走 `titled` 的
+            // `via=file` 回执与最近清单。
+            if !begin_startup_open(
+                &ui,
+                &open_load_file,
+                &open_pending_file,
+                StartupOpenVia::File,
+                path,
+            ) {}
         });
     }
 
@@ -15606,11 +15872,25 @@ pub fn wire_startup_chooser(
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
+            // 装载中按 Esc / ✕ / 页脚「取消」：先取消后台读盘/解码，
+            // 原工程一位不动；等排空写 `outcome=cancelled` 后再由用户决定是否关。
+            if load_for_cancel.is_in_flight() {
+                load_for_cancel.request_cancel();
+                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+                return;
+            }
             // Esc / ✕ / 页脚「取消」同一跳。选择器只是启动遮罩，背后已有占位
             // 工程（`main.rs` 装配底座）⇒ 关闭后主界面可用，⛔ 不能把
             // "取消选择"误当成"退出应用"（ISS-MX0NEF73-D56EC7）。
             close_startup_chooser(&ui);
         });
+    }
+
+    StartupOpenLoad {
+        state: open_load,
+        pending: open_pending,
+        titled,
+        untitled: untitled_for_return,
     }
 }
 
