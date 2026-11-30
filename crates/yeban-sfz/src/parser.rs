@@ -547,6 +547,19 @@ pub enum Warning {
         /// 空的维度与两个端点，文本形式（如 `key range: lokey=127 > hikey=36`）。
         detail: String,
     },
+    /// ⭐ **第二级滤波调制没有可作用的滤波器**（T-FIX-2003217）：region 写了
+    /// `cutoff2_ccN` / `cutoff2_curveccN` / `resonance2_ccN` 一类调制，却没有
+    /// 静态 `cutoff2` ⇒ 第二级按既有语义 **bypass**，这些调制没有任何作用。
+    ///
+    /// 本条不是"未知 opcode"，而是**已知调制无处施加**：必须响亮登记，
+    /// ⛔ 不能让作者以为第二级被调制了。每个 region 只报第一条这样的
+    /// opcode（按作用域归约后的首个调制目标），避免同一 region 刷屏。
+    ModulationWithoutSecondFilter {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// 首个无宿主的调制 opcode 名（原文）。
+        opcode: String,
+    },
 }
 
 impl core::fmt::Display for Warning {
@@ -626,6 +639,10 @@ impl core::fmt::Display for Warning {
             } => write!(
                 f,
                 "line {line}: region {region} has empty {detail}; the region can never match"
+            ),
+            Self::ModulationWithoutSecondFilter { line, opcode } => write!(
+                f,
+                "line {line}: `{opcode}` has no effect because `cutoff2` is absent — the second filter is bypassed"
             ),
         }
     }
@@ -3771,7 +3788,7 @@ mod tests {
     ///
     /// R48：这张表**必须**与 `warning_arm` 的臂编号一一对应
     /// （由 `the_warning_golden_table_covers_every_arm_number` 守住）。
-    fn warning_display_cases() -> [(Warning, &'static str); 14] {
+    fn warning_display_cases() -> [(Warning, &'static str); 15] {
         [
             (
                 Warning::IgnoredHeader {
@@ -3866,6 +3883,13 @@ mod tests {
                 },
                 "line 19: region 2 has empty velocity range: lovel=96 > hivel=64; the region can never match",
             ),
+            (
+                Warning::ModulationWithoutSecondFilter {
+                    line: 20,
+                    opcode: "cutoff2_cc112".to_string(),
+                },
+                "line 20: `cutoff2_cc112` has no effect because `cutoff2` is absent — the second filter is bypassed",
+            ),
         ]
     }
 
@@ -3874,7 +3898,7 @@ mod tests {
         // R46：`Warning` 此前**没有** `Display`（`Debug` 是唯一渲染通道），现在逐臂钉住文案。
         // 新增变体会让 `impl Display for Warning` 的**无通配符** match 编译失败。
         let cases = warning_display_cases();
-        assert_eq!(cases.len(), 14, "one case per variant");
+        assert_eq!(cases.len(), 15, "one case per variant");
         for (warning, expected) in cases {
             assert_eq!(format!("{warning}"), expected, "Display for {warning:?}");
         }
@@ -3902,6 +3926,7 @@ mod tests {
             Warning::EffectNotProcessed { .. } => 11,
             Warning::EffectSendWithoutBus { .. } => 12,
             Warning::EmptyRange { .. } => 13,
+            Warning::ModulationWithoutSecondFilter { .. } => 14,
         }
     }
 

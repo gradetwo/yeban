@@ -4717,6 +4717,10 @@ fn read_cc_mods(
 ) -> Result<Vec<CcMod>, SfzError> {
     // 键 = (目标, CC 号)；值 = (delta 及其钳位记录, curve 下标)。两个分量各自独立合并。
     let mut table: BTreeMap<(ModTarget, u8), CcModSlot> = BTreeMap::new();
+    // ⭐ T-FIX-2003217：第二级调制没有静态 `cutoff2` ⇒ bypass，必须响亮登记
+    // （不能让作者以为 `cutoff2_cc112` 生效了）。只记首个无宿主的 opcode。
+    let has_cutoff2 = scopes.get("cutoff2").is_some();
+    let mut first_mod_without_filter2: Option<String> = None;
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in map {
             let name = name.as_ref();
@@ -4724,6 +4728,13 @@ fn read_cc_mods(
                 continue;
             };
             scopes.note_consumed(name);
+            if first_mod_without_filter2.is_none()
+                && !has_cutoff2
+                && form == ModulationForm::Delta
+                && matches!(target, ModTarget::Cutoff2 | ModTarget::Resonance2)
+            {
+                first_mod_without_filter2 = Some(name.to_string());
+            }
             // ⭐ 力度形态（任务单 `#106`）**不属这张表**：它载的是**力度**调制量、
             // ⛔ 不是 CC（名字里连下标都没有），也⛔ 不走 `_curveccN` 那支曲线
             // ⇒ 由 `read_ampeg_vel2_mods` 单独归约。⚠ 必须在这里就分道，
@@ -4762,6 +4773,14 @@ fn read_cc_mods(
             delta,
             curve: curve.unwrap_or(0),
         });
+    }
+    if !has_cutoff2
+        && mods
+            .iter()
+            .any(|m| matches!(m.target, ModTarget::Cutoff2 | ModTarget::Resonance2))
+        && let Some(opcode) = first_mod_without_filter2
+    {
+        warnings.push(Warning::ModulationWithoutSecondFilter { line, opcode });
     }
     if mods.len() > AMPEG_MOD_CAP {
         return Err(SfzError::TooManyAmpegModulations {

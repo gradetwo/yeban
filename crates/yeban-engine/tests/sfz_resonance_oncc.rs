@@ -155,8 +155,8 @@ fn the_resonance_family_lands_in_the_modulation_table() {
     );
     assert_eq!(
         count("<region> sample=a.wav key=60 pitch_keycenter=60 cutoff=1000 resonance2_oncc1=-20\n"),
-        0,
-        "⚠ `resonance2_*`（第二滤波器）不归本族 —— 兄弟单 T-FIX-279 的地盘"
+        1,
+        "⚠ `resonance2_*` 归第二级目标 `Resonance2`（T-FIX-2003217），⛔ 不是本族 `Resonance`"
     );
 }
 

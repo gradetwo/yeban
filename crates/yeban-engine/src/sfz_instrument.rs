@@ -3232,6 +3232,13 @@ impl SfzInstrument {
                         }
                         None => 0.0,
                     },
+                    Filter2Modulation::from_raw_region(
+                        region,
+                        baked.as_deref().unwrap_or(&[]),
+                        note,
+                        velocity,
+                        cc,
+                    ),
                     None,
                     out,
                 );
@@ -3239,6 +3246,116 @@ impl SfzInstrument {
             }
             written
         })
+    }
+}
+
+/// ⭐⭐ T-FIX-2003217：第二级滤波的**逐块 CC 调制包**。
+///
+/// `active == false` ⇒ [`Self::apply`] 一项算术都不做（与接线前逐位相同）。
+/// `active == true` 时每块按 `base ± delta` 重调一次第二级滤波器；CC 是块级常量，
+/// 逐样本路径不重复算系数（与第一级 `retune` 的节流同一纪律）。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Filter2Modulation {
+    base_hz: f32,
+    base_resonance_db: f32,
+    cutoff_delta_hz: f32,
+    resonance_delta_db: f32,
+    active: bool,
+}
+
+impl Filter2Modulation {
+    const NONE: Self = Self {
+        base_hz: 0.0,
+        base_resonance_db: 0.0,
+        cutoff_delta_hz: 0.0,
+        resonance_delta_db: 0.0,
+        active: false,
+    };
+
+    fn from_region(
+        region: &PreparedRegion,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> Self {
+        let Some(base_hz) = region.base_cutoff2_hz(note, velocity) else {
+            // cutoff2 缺失 ⇒ 第二级 bypass；解析层已发 Warning，这里明确不生效。
+            return Self::NONE;
+        };
+        let Some(probe) = cc else {
+            return Self::NONE;
+        };
+        let mods = region.cc_modulations();
+        if !mods
+            .iter()
+            .any(|m| matches!(m.target, ModTarget::Cutoff2 | ModTarget::Resonance2))
+        {
+            return Self::NONE;
+        }
+        Self {
+            base_hz,
+            base_resonance_db: region.resonance2,
+            cutoff_delta_hz: yeban_sfz::modulation::cutoff2_hz_with_baked(
+                base_hz,
+                mods,
+                Some(probe),
+            ) - base_hz,
+            resonance_delta_db: yeban_sfz::modulation::cc_value_with_baked(
+                region.resonance2,
+                ModTarget::Resonance2,
+                mods,
+                probe,
+            )
+            .0 - region.resonance2,
+            active: true,
+        }
+    }
+
+    fn from_raw_region(
+        region: &yeban_sfz::Region<'_>,
+        baked: &[BakedCcMod],
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> Self {
+        let Some(base_hz) = region.filter_cutoff2(note, velocity) else {
+            return Self::NONE;
+        };
+        let Some(probe) = cc else {
+            return Self::NONE;
+        };
+        if !baked
+            .iter()
+            .any(|m| matches!(m.target, ModTarget::Cutoff2 | ModTarget::Resonance2))
+        {
+            return Self::NONE;
+        }
+        Self {
+            base_hz,
+            base_resonance_db: region.resonance2,
+            cutoff_delta_hz: yeban_sfz::modulation::cutoff2_hz_with_baked(
+                base_hz,
+                baked,
+                Some(probe),
+            ) - base_hz,
+            resonance_delta_db: yeban_sfz::modulation::cc_value_with_baked(
+                region.resonance2,
+                ModTarget::Resonance2,
+                baked,
+                probe,
+            )
+            .0 - region.resonance2,
+            active: true,
+        }
+    }
+
+    fn apply(self, filter: &mut VoiceFilter) {
+        if !self.active || self.base_hz <= 0.0 {
+            return;
+        }
+        let cutoff = (self.base_hz + self.cutoff_delta_hz).max(0.0);
+        let resonance = self.base_resonance_db + self.resonance_delta_db;
+        filter.retune(cutoff, resonance);
     }
 }
 
@@ -5548,6 +5665,61 @@ impl PreparedRegion {
         yeban_sfz::modulation::cutoff_hz_with_baked(base, self.cc_modulations(), Some(probe)) - base
     }
 
+    /// T-FIX-2003217：第二级静态有效截止（与 [`Self::voice_filter2`] 同一份折算）。
+    #[must_use]
+    pub fn base_cutoff2_hz(&self, note: u8, velocity: u8) -> Option<f32> {
+        yeban_sfz::playback::filter_cutoff2_hz(
+            self.cutoff2,
+            self.fil2_keytrack,
+            self.fil2_keycenter,
+            self.fil2_veltrack,
+            note,
+            velocity,
+        )
+    }
+
+    /// T-FIX-2003217：`cutoff2` 的逐块 CC 增量（Hz）。无静态第二级 ⇒ `0.0`。
+    #[must_use]
+    pub fn cutoff2_cc_delta_hz(
+        &self,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> f32 {
+        let Some(base) = self.base_cutoff2_hz(note, velocity) else {
+            return 0.0;
+        };
+        let Some(probe) = cc else {
+            return 0.0;
+        };
+        yeban_sfz::modulation::cutoff2_hz_with_baked(base, self.cc_modulations(), Some(probe))
+            - base
+    }
+
+    /// T-FIX-2003217：`resonance2` 的逐块 CC 增量（dB）。无静态第二级 ⇒ `0.0`。
+    #[must_use]
+    pub fn resonance2_cc_delta_db(
+        &self,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> f32 {
+        if self.base_cutoff2_hz(note, velocity).is_none() {
+            return 0.0;
+        }
+        let Some(probe) = cc else {
+            return 0.0;
+        };
+        let base = self.resonance2;
+        yeban_sfz::modulation::cc_value_with_baked(
+            base,
+            ModTarget::Resonance2,
+            self.cc_modulations(),
+            probe,
+        )
+        .0 - base
+    }
+
     /// ⭐⭐ **`resonance` 调制的逐块增量**（T-FIX-280）：`Σ delta × curve(cc)`，单位 dB。
     ///
     /// * `cc == None` ⇒ **恰 `0.0`**（消费方的 `+ 0.0` 在 binary32 下逐位不变，
@@ -7293,6 +7465,23 @@ impl PreparedSfz {
             .map_or(0.0, |region| region.resonance_cc_delta_db(cc))
     }
 
+    /// ⭐ T-FIX-2003217：按区域下标取第二级滤波的 CC 调制包；越界/无第二级 ⇒
+    /// [`Filter2Modulation::NONE`]（本块一项运算都不加）。
+    #[must_use]
+    pub(crate) fn region_filter2_modulation(
+        &self,
+        index: usize,
+        note: u8,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> Filter2Modulation {
+        self.regions()
+            .get(index)
+            .map_or(Filter2Modulation::NONE, |region| {
+                Filter2Modulation::from_region(region, note, velocity, cc)
+            })
+    }
+
     /// ⭐ **本块有效的区域声相**（stage 3）：静态 `pan` ＋ `pan_onccN` 的逐块调制，
     /// 钳 `±100` 百分比。`cc == None` ⇒ 与 [`Self::region_pan`] 逐位相同。
     #[must_use]
@@ -7709,6 +7898,7 @@ impl PreparedSfz {
                 region.cutoff_cc_delta_hz(note, velocity, cc),
                 // ⭐ T-FIX-280：`resonance_onccN` 的增量（`cc == None` ⇒ 0.0）。
                 region.resonance_cc_delta_db(cc),
+                Filter2Modulation::from_region(region, note, velocity, cc),
                 None,
                 out,
             );
@@ -9096,11 +9286,16 @@ pub(crate) fn mix_span_into<'a>(
     // ⭐ T-FIX-280：`resonance_onccN` 的块级增量（dB）。`0.0` ⇒ 调谐块的行为与接线前
     // **逐位相同**（不强制进块、`res_target` 不多加一项）。
     resonance_delta_db: f32,
+    // ⭐ T-FIX-2003217：第二级滤波的 CC 调制包。`active == false` ⇒ 一项运算都不加
+    // （与接线前逐位相同）；`active == true` ⇒ 本块开头按 `base ± delta` 重调一次。
+    filter2_mod: Filter2Modulation,
     // ⭐ 效果总线目标（`ADR-0077` D5）：`None` ⇒ 逐样本路径一项运算都不加
     // （与接线前逐位相同）；`Some` ⇒ 每帧把本声部干声按各 send 再加进总线。
     mut bus: Option<&mut BusSend<'_>>,
     out: &mut [f32],
 ) -> usize {
+    // ⭐ 第二级 CC 调制是块级常量 ⇒ 循环外重调一次；`inactive` 时逐位不动。
+    filter2_mod.apply(filter2);
     // ⭐ 窗口预换算成 `f32`（逐样本路径⛔ 不做 `u32 → f32` 转换、⛔ 不读结构体）。
     let loop_bounds = loop_window.map(|window| (window.start as f32, window.len() as f32));
     // ⭐ 接缝淡化帧数钳到窗口长（T-FIX-282；循环外一次，逐样本只读一个 `u32`）。
@@ -11695,6 +11890,12 @@ impl SfzVoicePool {
                 ),
                 // ⭐ T-FIX-280：`resonance_onccN` 的增量（`cc == None` ⇒ 0.0）。
                 plan.region_resonance_cc_delta_db(usize::from(voice.region_index), cc),
+                plan.region_filter2_modulation(
+                    usize::from(voice.region_index),
+                    voice.note(),
+                    voice.velocity(),
+                    cc,
+                ),
                 None,
                 &mut out[..limit],
             );
@@ -11911,6 +12112,12 @@ impl SfzVoicePool {
             ),
             // ⭐ T-FIX-280：`resonance_onccN` 的增量（`cc == None` ⇒ 0.0）。
             plan.region_resonance_cc_delta_db(usize::from(voice.region_index), cc),
+            plan.region_filter2_modulation(
+                usize::from(voice.region_index),
+                voice.note(),
+                voice.velocity(),
+                cc,
+            ),
             bus.as_mut(),
             &mut out[offset..remaining],
         );

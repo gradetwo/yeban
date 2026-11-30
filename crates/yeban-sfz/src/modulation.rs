@@ -1071,6 +1071,19 @@ pub enum ModTarget {
     ///
     /// ⚠ **加在末尾**（下标 30）⇒ 既有三十个目标的下标一个都不动（求和序逐位不变）。
     Resonance,
+    /// ⭐⭐ **第二级 `cutoff2` 族**（T-FIX-2003217）：第二级滤波截止的 CC 调制量，
+    /// 单位 **Hz**，delta 域与第一级 `cutoff` 同域（±24000）。
+    ///
+    /// ⚠ 只由 `cutoff2<suffix>` 四族到达（`cutoff2ccN` / `cutoff2_ccN` /
+    /// `cutoff2_onccN` / `cutoff2_curveccN`）；裸 `cutoff2=` 是静态基准，
+    /// ⛔ 不是本族。**加在末尾**（下标 31）⇒ 既有三十一个目标的下标一个都不动。
+    Cutoff2,
+    /// ⭐⭐ **第二级 `resonance2` 族**（T-FIX-2003217）：第二级滤波谐振的 CC
+    /// 调制量，单位 **dB**，delta 域与第一级 `resonance` 同域（±40）。
+    ///
+    /// ⚠ 只由 `resonance2<suffix>` 四族到达；裸 `resonance2=` 是静态基准。
+    /// **加在末尾**（下标 32）⇒ 既有目标的下标一个都不动。
+    Resonance2,
 }
 
 impl ModTarget {
@@ -1101,10 +1114,14 @@ impl ModTarget {
     /// ⭐ ⭐ **追加修订段（T-FIX-280）—— 被修订的是上面那个总数那一支**
     /// （⛔ 原文一字未删，口径同台账第 278 条）：尾加 [`Self::Resonance`] ⇒ 总数变 **31**。
     /// ⭐ **被修订的只是条目数**：既有三十个目标的下标（相对序与绝对序）逐位不变。
-    pub const COUNT: usize = 31;
+    ///
+    /// ⭐ ⭐ **追加修订段（T-FIX-2003217）—— 被修订的是上面那个总数那一支**
+    /// （⛔ 原文一字未删）：尾加第二级滤波目标 [`Self::Cutoff2`]／[`Self::Resonance2`]
+    /// ⇒ 总数变 **33**。⭐ 既有三十一个目标的下标（相对序与绝对序）逐位不变。
+    pub const COUNT: usize = 33;
 
-    /// 全部三十一个目标（声明序；判据与遍历用）。
-    pub const ALL: [Self; 31] = [
+    /// 全部三十三个目标（声明序；判据与遍历用）。
+    pub const ALL: [Self; 33] = [
         Self::Ampeg(AmpegParam::Attack),
         Self::Ampeg(AmpegParam::Hold),
         Self::Ampeg(AmpegParam::Decay),
@@ -1146,9 +1163,12 @@ impl ModTarget {
         Self::Pitcheg(EgParam::Depth),
         // ⭐⭐ T-FIX-280 的新增目标（⛔ 加在末尾 ⇒ 既有三十个下标一个都不动）。
         Self::Resonance,
+        // ⭐⭐ T-FIX-2003217 的第二级滤波目标（⛔ 加在末尾 ⇒ 既有三十一个下标一个都不动）。
+        Self::Cutoff2,
+        Self::Resonance2,
     ];
 
-    /// 在 [`Self::ALL`] 里的下标（`0..=30`）；**这个序就是求和序**。
+    /// 在 [`Self::ALL`] 里的下标（`0..=32`）；**这个序就是求和序**。
     #[must_use]
     pub const fn index(self) -> usize {
         match self {
@@ -1165,6 +1185,9 @@ impl ModTarget {
             Self::Fileg(param) => AmpegParam::COUNT + 7 + param.index(),
             Self::Pitcheg(param) => AmpegParam::COUNT + 15 + param.index(),
             Self::Resonance => AmpegParam::COUNT + 23,
+            // T-FIX-2003217：第二级滤波两目标尾加。
+            Self::Cutoff2 => AmpegParam::COUNT + 24,
+            Self::Resonance2 => AmpegParam::COUNT + 25,
         }
     }
 
@@ -1209,6 +1232,8 @@ impl ModTarget {
                 EgParam::Depth => "pitcheg_depth",
             },
             Self::Resonance => "resonance",
+            Self::Cutoff2 => "cutoff2",
+            Self::Resonance2 => "resonance2",
         }
     }
 
@@ -1226,7 +1251,9 @@ impl ModTarget {
             | Self::Width
             | Self::Fileg(_)
             | Self::Pitcheg(_)
-            | Self::Resonance => None,
+            | Self::Resonance
+            | Self::Cutoff2
+            | Self::Resonance2 => None,
         }
     }
 
@@ -1270,6 +1297,9 @@ impl ModTarget {
             Self::Fileg(param) | Self::Pitcheg(param) => param.mod_unit(),
             // T-FIX-280：`resonance` 页 Modulation 表 Unit ＝ dB（与 `volume` 同一类别）。
             Self::Resonance => ModUnit::Decibels,
+            // T-FIX-2003217：`cutoff2` 与 `cutoff` 同单位（Hz）、`resonance2` 与 `resonance` 同单位（dB）。
+            Self::Cutoff2 => ModUnit::Hertz,
+            Self::Resonance2 => ModUnit::Decibels,
         }
     }
 
@@ -1366,6 +1396,12 @@ impl ModTarget {
             // 与静态 `resonance=` 的 `0..=40` **不是同一个域** —— delta 是**增量**，
             // 负值合法（把谐振往下拉）。静态那一侧的钳制在 `VoiceFilter::configured`。
             Self::Resonance => (
+                MIN_RESONANCE_MODULATION_DELTA,
+                MAX_RESONANCE_MODULATION_DELTA,
+            ),
+            // T-FIX-2003217：第二级与第一级同域（`cutoff2` ±24000 Hz、`resonance2` ±40 dB）。
+            Self::Cutoff2 => (MIN_CUTOFF_MODULATION_DELTA, MAX_CUTOFF_MODULATION_DELTA),
+            Self::Resonance2 => (
                 MIN_RESONANCE_MODULATION_DELTA,
                 MAX_RESONANCE_MODULATION_DELTA,
             ),
@@ -1612,6 +1648,22 @@ pub fn cutoff_hz_with_baked(
     hz.max(0.0)
 }
 
+/// ⭐⭐ **第二级 `cutoff2` 调制的唯一求值**（T-FIX-2003217）：与
+/// [`cutoff_hz_with_baked`] 同一个形状，只把目标换成 [`ModTarget::Cutoff2`]。
+/// `probe == None` ⇒ 原样返回基准（逐位不变）；结果下界钳到 `0`。
+#[must_use]
+pub fn cutoff2_hz_with_baked(
+    base_hz: f32,
+    mods: &[BakedCcMod],
+    probe: Option<&dyn Fn(u8) -> u8>,
+) -> f32 {
+    let Some(probe) = probe else {
+        return base_hz;
+    };
+    let (hz, _unresolved) = cc_value_with_baked(base_hz, ModTarget::Cutoff2, mods, probe);
+    hz.max(0.0)
+}
+
 /// ⭐⭐ `tune` 调制的**唯一换算**（任务单 `#116`）：音分增量 → 音高比乘子。
 ///
 /// ```text
@@ -1851,6 +1903,40 @@ pub fn parse_modulation_name(name: &str) -> Option<(ModTarget, ModulationForm, &
         }
         return Some((ModTarget::Width, form, digits));
     }
+    // ⭐⭐ `cutoff2` 族（T-FIX-2003217）：第二级滤波；必须在 `cutoff` 支**之前**处理，
+    // 否则 `cutoff2_cc112` 的尾串 `2_cc112` 会落进 `cutoff` 支后失败返回 `None`。
+    if let Some(tail) = name.strip_prefix("cutoff2") {
+        let (form, digits) = if let Some(digits) = tail.strip_prefix("_curvecc") {
+            (ModulationForm::Curve, digits)
+        } else if let Some(digits) = tail.strip_prefix("_oncc") {
+            (ModulationForm::Delta, digits)
+        } else if let Some(digits) = tail.strip_prefix("_cc") {
+            (ModulationForm::Delta, digits)
+        } else {
+            (ModulationForm::Delta, tail.strip_prefix("cc")?)
+        };
+        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        return Some((ModTarget::Cutoff2, form, digits));
+    }
+    // ⭐⭐ `resonance2` 族（T-FIX-2003217）：第二级滤波；必须在 `resonance` 支**之前**
+    // 处理，否则会被下面的数字 guard 直接放弃。
+    if let Some(tail) = name.strip_prefix("resonance2") {
+        let (form, digits) = if let Some(digits) = tail.strip_prefix("_curvecc") {
+            (ModulationForm::Curve, digits)
+        } else if let Some(digits) = tail.strip_prefix("_oncc") {
+            (ModulationForm::Delta, digits)
+        } else if let Some(digits) = tail.strip_prefix("_cc") {
+            (ModulationForm::Delta, digits)
+        } else {
+            (ModulationForm::Delta, tail.strip_prefix("cc")?)
+        };
+        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        return Some((ModTarget::Resonance2, form, digits));
+    }
     // ⭐⭐ `cutoff` 族（本片 stage 5）：与 `pan`／`amplitude` **同款**的四后缀识别
     // （⛔ 不另开一套）。⚠ 检查顺序同上面：`_curvecc` 在 `_cc` 之前、`_oncc` 在 `cc` 之前。
     // ⚠ 裸 `cutoff=`（**静态基准**）被 `strip_prefix("cc")?` 挡掉 ⇒ 不是本族目标；
@@ -1874,8 +1960,8 @@ pub fn parse_modulation_name(name: &str) -> Option<(ModTarget, ModulationForm, &
     // 识别（⛔ 不另开一套）。裸 `resonance=`（静态基准）被 `strip_prefix("cc")?` 挡掉 ⇒
     // 不是本族目标；`resonance_smoothccN`／`resonance_stepccN` 落不进四后缀 ⇒
     // 仍按未知 opcode 响亮告警（本单不静默吞，见回执 §2）。
-    // ⚠ **`resonance2_*` 不归本族**（第二滤波器，兄弟单 T-FIX-279）：前缀后紧跟数字 ⇒
-    // 这里直接放弃，行为与接线前一致（未知 opcode）；279 合入时须在**本段之前**插它自己的支。
+    // ⚠ **`resonance2_*` 已由上面的 `resonance2` 支先行认领**（第二滤波器，
+    // T-FIX-2003217）；本支只剩第一级与其它 `resonanceN`（仍按数字 guard 放弃）。
     if let Some(tail) = name.strip_prefix("resonance") {
         if tail.starts_with(|ch: char| ch.is_ascii_digit()) {
             return None;
@@ -3114,11 +3200,11 @@ mod tests {
         // `COUNT - 4` 改钉 `COUNT - 20`、`Cutoff` 由 `COUNT - 3` 改钉
         // `COUNT - 19`、`Position` 由 `COUNT - 2` 改钉 `COUNT - 18`、`Width`
         // 由 `COUNT - 1` 改钉 `COUNT - 17`；两族的边界见本段末尾的新断言。
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 23], ModTarget::Tune);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 25], ModTarget::Tune);
         // ⭐ 本片（stage 3）：`Pan` 加在 `Volume` **之后** ⇒ "末尾"移到 `Pan`，
         // `Volume` 退到 `COUNT − 2`；既有十个目标的下标**一个都没动**。
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 22], ModTarget::Volume);
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 21], ModTarget::Pan);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 24], ModTarget::Volume);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 23], ModTarget::Pan);
         // ⭐ 本片（stage 5）：`Cutoff` 加在 `Pan` **之后** ⇒ "末尾"移到 `Cutoff`；
         // 既有十一个目标的下标**一个都没动**。
         //
@@ -3132,28 +3218,32 @@ mod tests {
         // 改钉 `COUNT - 6`、`Volume` 由 `COUNT - 3` 改钉 `COUNT - 5`、
         // `Pan` 由 `COUNT - 2` 改钉 `COUNT - 4`、本条 `Cutoff` 由
         // `COUNT - 1` 改钉 `COUNT - 3`。
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 20], ModTarget::Cutoff);
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 19], ModTarget::Position);
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 18], ModTarget::Width);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 22], ModTarget::Cutoff);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 21], ModTarget::Position);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 20], ModTarget::Width);
         // ⭐⭐ T-FIX-281A：两族的边界 —— `Fileg` 占 `COUNT - 17..=COUNT - 10`、
         // `Pitcheg` 占 `COUNT - 9..=COUNT - 2`（其后是 T-FIX-280 的 `Resonance`）。
         assert_eq!(
-            ModTarget::ALL[ModTarget::COUNT - 17],
+            ModTarget::ALL[ModTarget::COUNT - 19],
             ModTarget::Fileg(EgParam::Delay)
         );
         assert_eq!(
-            ModTarget::ALL[ModTarget::COUNT - 10],
+            ModTarget::ALL[ModTarget::COUNT - 12],
             ModTarget::Fileg(EgParam::Depth)
         );
         assert_eq!(
-            ModTarget::ALL[ModTarget::COUNT - 9],
+            ModTarget::ALL[ModTarget::COUNT - 11],
             ModTarget::Pitcheg(EgParam::Delay)
         );
         assert_eq!(
-            ModTarget::ALL[ModTarget::COUNT - 2],
+            ModTarget::ALL[ModTarget::COUNT - 4],
             ModTarget::Pitcheg(EgParam::Depth)
         );
-        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 1], ModTarget::Resonance);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 3], ModTarget::Resonance);
+        // ⭐⭐ T-FIX-2003217：尾加 `Cutoff2`／`Resonance2` ⇒ 上面所有"从末尾数"
+        // 的相对钉再后移两位（绝对 `index()` 断言不变）。
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 2], ModTarget::Cutoff2);
+        assert_eq!(ModTarget::ALL[ModTarget::COUNT - 1], ModTarget::Resonance2);
         assert_eq!(ModTarget::Tune.index(), AmpegParam::COUNT + 1);
         assert_eq!(ModTarget::Volume.index(), AmpegParam::COUNT + 2);
         assert_eq!(ModTarget::Pan.index(), AmpegParam::COUNT + 3);
