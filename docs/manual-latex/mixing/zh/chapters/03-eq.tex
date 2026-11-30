@@ -109,6 +109,30 @@
 
 这些数字是起点，不是处方。真正要听的是“这个音源在整体里是否还需要占这么多空间”。如果两轨在同一段互相掩蔽，优先用声像、电平、编曲错位解决；EQ 只是其中一件工具。
 
+
+\section{决策对比：EQ 与压缩的先后}
+
+同一段人声，先 EQ 还是先压缩，听感与操作都不同。没有唯一正确顺序，只有“当前主要矛盾先由谁解决”。先判断你要修的是掩蔽还是动态，再做 A/B。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+先做修正式 EQ，再压缩 & 先削掉掩蔽与共振，压缩器看到的信号更干净；阈值判断更准。 & 先损失一部分能量；压缩后仍可能出现新的峰，需要复听。 & 常见于流行混音：先做减法 EQ，再控动态；依据是校正与动态控制分阶段的工作流。 & 设备机架先装 EQ，再装 Compressor；以当前链的实际顺序复核。 \\
+先压缩，再做音色 EQ & 先把峰值控住，后面的提升不会不断触发压缩。 & 压缩会改变频谱平衡，后置 EQ 容易补偿过度。 & 常见于总线、密集素材：先控动态再塑形；依据是母带与总线处理常把压缩放在塑形前。 & 先装 Compressor，再装 EQ；若机架不能重排，换一条复制轨验证。 \\
+修正式与音色 EQ 分两台 & 一台只修问题，一台只做音色；判断与回退都清楚。 & 需要两台 EQ、更多参数与更长的检查链。 & 常见于专业混音：corrective EQ 与 tone EQ 分阶段；依据是 EQ 教学与实操的通行分法。 & 同轨可装多台 EQ；第二台只动音色，不再承担修峰。 \\
+\bottomrule
+\end{tabular}
+\caption{EQ 与压缩的先后（三种落点）}
+\label{tab:mix-eq-order}
+\end{table}
+
+\noindent\textbf{取舍结论：}先解决主要矛盾，再决定第二台设备；不要用一条曲线同时承担校正、塑形和控峰。
+
 \section{边界与常见错误}
 
 \begin{itemize}

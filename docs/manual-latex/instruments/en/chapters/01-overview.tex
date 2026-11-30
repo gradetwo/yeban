@@ -124,6 +124,30 @@ The six factory synth presets are parameter combinations of built-in timbres,
 not instrument presets in the user library. They do not appear in the result of
 ``Save current track as preset'', and they do not depend on user-library files.
 
+
+\section{Decision comparison: sampling, synthesis and physical modelling}
+
+These are not old-versus-new replacements but three answers to “where does the sound come from”: a recording, a parameter system, or a vibration rule. Decide whether you need realism, design freedom, or continuous expression.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Sampled instrument & Keeps the timbre and performance detail of a real instrument; easiest route to a realistic sound. & Fixed material, large files; limited shaping beyond zones and velocity, and editing is bounded by the recording. & Common in pop, film and game work that needs acoustic realism; basis is sampling’s dominance for realistic timbre. & Audio track or SFZ instrument; load by zone, root and velocity layer. \\
+Synthesizer & Timbre can be designed from scratch and automated; small footprint and wide variation. & Not naturally realistic; demands sound-design judgement and easily becomes preset stacking. & Common in electronic, pop and original sound design; basis is the synth as the main design tool. & Built-in poly synth and factory presets; adjust in the device rack and parameter pages. \\
+Physical modelling & Pitch, articulation and resonance can vary continuously; expressive and compact. & Hard to design and less immediately realistic; fewer reference timbres. & Common in specialised virtual instruments and niche sounds; basis is physical modelling’s role in expressive instruments. & This volume explains the listening and parameter logic; no built-in modelling engine is claimed. \\
+\bottomrule
+\end{tabular}
+\caption{Sampling, synthesis and physical modelling}
+\label{tab:inst-three-paths-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} sampling for realism, synthesis for original design, modelling for continuous expression; real projects mix them rather than asking one path to do everything.
+
 \section{Help-topic mapping for this chapter}
 
 \begin{table}[htbp]

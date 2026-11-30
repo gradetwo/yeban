@@ -109,6 +109,30 @@ Band & Common problem & Direction \\
 
 These numbers are starting points, not prescriptions. What matters is whether a source still needs that much space in the whole. If two tracks mask each other, solve it with pan, level, or arrangement first; EQ is only one tool.
 
+
+\section{Decision comparison: EQ before or after compression}
+
+On the same vocal, EQ-first and compression-first sound and behave differently. There is no single correct order, only which problem is solved first. Decide whether masking or dynamics is the main issue, then A/B.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Corrective EQ, then compression & Remove masking and resonances first; the compressor sees a cleaner signal and its threshold judgement is more reliable. & Some energy is lost before dynamics; new peaks can still appear after compression and need another listen. & Common in pop mixing: subtractive EQ before dynamics; basis is the widespread split between correction and dynamic control. & Rack: install EQ first, then Compressor; verify the actual chain order. \\
+Compression, then tone EQ & Peaks are controlled before boosts, so later EQ moves do not keep retriggering the compressor. & Compression changes the spectral balance; a later EQ can over-compensate. & Common on buses and dense material: control dynamics before shaping; basis is bus/mastering practice. & Install Compressor first, then EQ; if the rack cannot reorder, verify on a duplicated track. \\
+Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and rollback stay clear. & Two EQs, more parameters, and a longer inspection chain. & Common in professional mixing: corrective and tone EQ as separate stages; basis is standard EQ teaching and practice. & Multiple EQs on one track; the second handles tone only, not peak repair. \\
+\bottomrule
+\end{tabular}
+\caption{EQ and compression order (three placements)}
+\label{tab:mix-eq-order-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} solve the main problem first, then choose the second device; do not make one curve do correction, shaping and peak control at once.
+
 \section{Boundaries and common mistakes}
 
 \begin{itemize}

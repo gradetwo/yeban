@@ -154,6 +154,30 @@ Parameter & Meaning & Range & Default \\
 
 \screenshot{send-aux-reverb}{The source track's send strip shows a "Send → Aux" row and gain slider; the aux return track has a Reverb installed.}
 
+
+\section{Decision comparison: insert versus send space}
+
+Reverb and delay can live inside a track or on a shared return. The first buys independence, the second buys coherence. Ask whether this track needs its own room or the same room as a group.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Insert space & Independent per track, direct wet/dry; good when one lead vocal or snare needs its own room. & Every track needs its own reverb; spaces diverge and later gain changes also change the wet signal. & Common for track-specific character; basis is insert effects as per-track treatment. & Select a track, install Reverb, set wet inside the track insert chain. \\
+Send space & Many tracks share one return; coherent space at lower cost, with per-track send gain. & Return settings are shared, so one track cannot have a different room; adds routing and gain checks. & Common for drum kits, backing-vocal groups and instrument sections; basis is send/aux-return practice. & Create an Aux Return, install Reverb on it, then add a Send from source tracks. \\
+Insert plus send & Lead can have a private space while drums and backing vocals share another; most flexible layering. & Most complex routing; wet signal is easy to double-count; check every send and insert against the return. & Common in dense productions: inserts for key tracks, sends for groups; basis is commercial mixing layout. & Use both entries: define the shared space first, then add a private space for key tracks. \\
+\bottomrule
+\end{tabular}
+\caption{Insert versus send space}
+\label{tab:mix-insert-send-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} inserts for single-track character, sends for group coherence; if a space uses both, reconcile the wet paths.
+
 \section{Common mistakes}
 
 \begin{itemize}

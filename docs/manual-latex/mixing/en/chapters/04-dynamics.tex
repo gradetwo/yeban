@@ -103,6 +103,30 @@ Yeban's effect contract has a separate limiter group: threshold $-30$–$0$ dB (
 
 Gate and expander have no corresponding built-in effect group and no rack entry. They can be explained as concepts, but they cannot be operated as existing features on this rack. If these processes are needed, use a path outside the current built-in contracts or wait for a later version; the manual does not write "should exist" as "exists now".
 
+
+\section{Decision comparison: serial versus parallel compression}
+
+Compression is not only “how much”. With the same settings, serial and parallel do different jobs: serial changes the whole signal’s dynamics, while parallel keeps the original and adds a dense layer. Decide whether you need peak control or transient preservation.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Single serial compressor & Few settings, predictable behaviour; good for stabilising overall dynamics first. & Can flatten transients and detail; heavy settings pump. & Common for basic vocal and rhythm control; basis is serial compression as the standard primary controller. & One Compressor on the track; start with threshold and ratio only. \\
+Multiple serial stages & Each stage does a little; the sum is smoother, and peaks and sustain can be handled separately. & Parameters interact and are harder to debug; a long chain accumulates latency and colour. & Common on buses and masters: several gentle stages instead of one heavy stage; basis is progressive bus dynamics. & Multiple Compressors on one track; give each stage one job. \\
+Parallel compression & Keeps transients and detail while adding density; useful on vocals and drums. & Needs a duplicated track or auxiliary return for the dry/wet blend; check phase, level and latency. & Common in modern pop and rock vocal/drum processing; basis is standard parallel-compression practice. & Duplicate a track or use an auxiliary return for the blend; there is no dedicated parallel-compression button. \\
+\bottomrule
+\end{tabular}
+\caption{Serial and parallel compression}
+\label{tab:mix-serial-parallel-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} serial for stability, parallel to preserve transients; when using both, set the serial foundation first, then add parallel density.
+
 \section{Setup order and common mistakes}
 
 \begin{enumerate}

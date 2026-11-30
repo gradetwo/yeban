@@ -154,6 +154,30 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 
 \screenshot{send-aux-reverb}{源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。}
 
+
+\section{决策对比：插入式空间与发送式空间}
+
+混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+插入式空间 & 每条轨独立控制，湿干比直接；适合主唱、军鼓等“这条轨就要这个空间”。 & 每轨各占一台混响；多条轨空间不统一，改增益会连带改湿声。 & 常见于单轨特色空间；依据是插入式效果作为轨道专属处理的通行做法。 & 选轨后点“装混响”，在轨的插入链里设 wet。 \\
+发送式空间 & 多条轨共用一台返回，空间统一、成本低；发送增益可逐轨调。 & 返回参数共享，单轨不能要不同房间；要多一层路由与增益检查。 & 常见于鼓组、和声组和整段乐器；依据是发送—辅助返回的共享空间实践。 & “+ 辅助返回”建返回轨，在返回轨装混响，源轨“新建发送”。 \\
+插入 + 发送混合 & 主唱可有独立空间，鼓组与伴唱共享另一空间；层次最灵活。 & 路由最复杂，容易重复计算湿声；需要逐轨核对发送与插入。 & 常见于密集制作：关键轨插入、群体轨发送；依据是商业混音的混合空间布局。 & 两种入口同时用；先定共享空间，再给关键轨补独立空间。 \\
+\bottomrule
+\end{tabular}
+\caption{插入式与发送式空间}
+\label{tab:mix-insert-send}
+\end{table}
+
+\noindent\textbf{取舍结论：}单轨特色用插入，群体统一用发送；同一空间不要既插入又发送却不对账。
+
 \section{常见误区}
 
 \begin{itemize}

@@ -135,6 +135,78 @@ GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存�
 「诊断 $\to$ 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。
 
+
+\section{决策对比：整轨 WAV、Stems 与工程归档}
+
+同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+整轨 WAV & 一份文件就能听、能发；交付与试听最直接。 & 不能分轨修改；母带/混音接手时要从头处理。 & 常见于最终交付与试听；依据是 WAV mixdown 的交付地位。 & “文件 → 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。 \\
+分轨 Stems & 每条源节点轨单独一份；混音、母带与协作方能改。 & 文件多、体积大；要核对 manifest 与跳过计数。 & 常见于混音/母带交接；依据是 stems 的协作流程。 & “文件 → 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。 \\
+工程归档 & 保留工程、路由与设备状态；可回改、可复查。 & 体积最大、版本敏感；对方需要同版本夜半。 & 常见于制作归档与交接；依据是 project archive 的可恢复性。 & “文件 → 保存工程/打包” ；连同素材与版本说明一起交付。 \\
+\bottomrule
+\end{tabular}
+\caption{整轨、Stems 与工程归档}
+\label{tab:ug-export-three}
+\end{table}
+
+\noindent\textbf{取舍结论：}试听/发行交 WAV，混音/母带交 Stems，回改/归档交工程；不要只发一份 WAV 却要求对方“帮我改一轨”。
+
+
+\section{决策对比：只交音频、工程加音频、再加 manifest}
+
+“交付”不只是把文件发出去，还要决定对方能否复现。只交音频最轻，工程加音频可改，再加 manifest 才能审计。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+只交渲染音频 & 最小、最通用；任何设备都能听。 & 丢失可编辑性；对方只能从成品反推。 & 常见于发行与客户审听；依据是 rendered-audio delivery 的通用性。 & 导出 WAV/Stems；附一份回执与版本号。 \\
+工程 + 音频 & 既能听又能改；适合制作交接与归档。 & 体积大、版本依赖；要写清素材路径与插件。 & 常见于制作公司与协作项目；依据是 session-plus-audio 的交接实践。 & 保存工程并导出 WAV/Stems；打包素材与说明。 \\
+工程 + 音频 + manifest & 可审计、可复现；适合长期归档与多人协作。 & 维护成本最高；manifest 与文件必须同步更新。 & 常见于专业归档与交付；依据是 deliverable manifest 的审计价值。 & 工程、音频、stems-manifest.json 与版本说明同包交付。 \\
+\bottomrule
+\end{tabular}
+\caption{只交音频、工程加音频、再加 manifest}
+\label{tab:ug-delivery-depth}
+\end{table}
+
+\noindent\textbf{取舍结论：}客户审听只交音频；制作交接交工程加音频；长期归档再加 manifest 与版本说明。
+
+
+\section{决策对比：MIDI、Logic 与 ALS}
+
+跨 DAW 交付先决定“交音符”还是“交工程”。MIDI 最通用但会丢音频与设备；Logic/ALS 保留工程，却把对方锁进对应 DAW 与版本。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；演奏细节会丢。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 → 导出 MIDI”；核对轨道映射与鼓点。 \\
+Logic 工程 & 保留 Logic 的编曲与插件状态；Apple 生态协作方便。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
+ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
+\bottomrule
+\end{tabular}
+\caption{MIDI、Logic 与 ALS}
+\label{tab:ug-interchange}
+\end{table}
+
+\noindent\textbf{取舍结论：}只要音符与鼓点就交 MIDI；要保留编曲与设备才交 Logic/ALS。两者都是实验特性，先确认对方的 DAW 与版本。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]

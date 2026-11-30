@@ -106,6 +106,30 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 
 \screenshot{sample-library-picker}{音源管理面板打开，已安装音源列表可见，某条目旁有载入当前轨的入口，当前轨为 MIDI 轨。}
 
+
+\section{决策对比：one-shot、循环采样与多麦克风}
+
+采样不是“越大越真”。单次采样买的是冲击，循环采样买的是延续，多麦克风买的是空间选择。先问这段声音需要多长、要不要换奏法、要不要在混音里选房间。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+单次采样 one-shot & 短、直接、冲；鼓击、音效与短句最容易保持原貌。 & 不能持续延长；音高与力度变化有限，重复使用会听出同一段。 & 常见于鼓组、打击与效果音；依据是 one-shot 在节奏制作中的基础地位。 & 音频片段或单区 SFZ；按根音与力度播放。 \\
+循环多采样 & 可延续、可按音区与力度分层；适合钢琴、弦乐等持续乐器。 & 文件多、映射复杂；循环点与音区边界出错会破音。 & 常见于采样乐器与音源库；依据是多采样映射的通行做法。 & SFZ 音区/根音/力度层；先核对循环与边界。 \\
+多麦克风采样 & 可在混音里选房间感与深度；影视与管弦乐常用。 & 体积最大、装载最重；相位与麦克风平衡需要额外判断。 & 常见于管弦乐与高端音源库；依据是多麦克风采样的制作实践。 & 是否可用取决于库与 SFZ 映射；没有映射就不要假装能切麦克风。 \\
+\bottomrule
+\end{tabular}
+\caption{one-shot、循环采样与多麦克风}
+\label{tab:inst-sample-paths}
+\end{table}
+
+\noindent\textbf{取舍结论：}短音用 one-shot，持续音用循环多采样，影视/管弦才考虑多麦克风；不要为一段鼓击装整套管弦库。
+
 \section{声库管理}
 
 夜半的采样库根目录由程序统一管理，不在工程目录里。设备机架的采样库按钮在未安装时显示“下载采样库（约 9.4 GiB）”；已安装时同一按钮变成“校验采样库”。下载只在用户点击时发生，不会在后台偷偷拉取。

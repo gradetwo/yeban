@@ -108,6 +108,30 @@
 工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预制；
 它们不出现在“另存当前轨为预制”的结果里，也不依赖用户库文件。
 
+
+\section{决策对比：采样、合成与物理建模}
+
+三者不是新旧替代，而是三种“声音从哪来”的答案。采样借真实录音，合成从参数生成，物理建模从振动规则生成。先决定你要的是写实、可设计，还是连续表达。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+采样乐器 & 直接保留真实乐器的音色与演奏细节；听感最容易“像”。 & 素材固定、体积大；音区与力度之外的可塑性有限，编辑受录音限制。 & 常见于需要真实原声的流行、影视与游戏制作；依据是采样在写实音色中的主导地位。 & 音频轨或 SFZ 采样乐器；按音区、根音、力度层装载。 \\
+合成器 & 音色可从头设计，参数可自动化；体积小、变化空间大。 & 不天然写实；需要声音设计判断，容易做成“预设堆叠”。 & 常见于电子、流行与原创音色；依据是合成器作为声音设计主工具的地位。 & 内置复音合成器与工厂预设；在设备机架与参数页调。 \\
+物理建模 & 音高、奏法与共鸣关系可连续变化，表达细腻且体积小。 & 设计难、音色不如采样直观；可参考的经典音色少。 & 常见于专业虚拟乐器与特例音色；依据是物理建模在表达性乐器上的定位。 & 本册讲听感与参数逻辑；当前不宣称内置建模引擎。 \\
+\bottomrule
+\end{tabular}
+\caption{采样、合成与物理建模}
+\label{tab:inst-three-paths}
+\end{table}
+
+\noindent\textbf{取舍结论：}写实优先采样，原创优先合成，连续表达优先建模；真实工程里常常混用，不要让一种路径承担所有音色。
+
 \section{本章与帮助主题的映射}
 
 \begin{table}[htbp]

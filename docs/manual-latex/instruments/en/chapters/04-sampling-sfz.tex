@@ -106,6 +106,30 @@ Each track's SFZ voice pool holds 16 voices. Beyond that, the existing steal pol
 
 \screenshot{sample-library-picker}{The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI.}
 
+
+\section{Decision comparison: one-shot, looped multisample and multi-mic}
+
+Sampling is not “bigger is more realistic”. One-shot buys impact, looped multisampling buys sustain, multi-mic buys spatial choice. Ask how long the sound must last, whether articulation changes, and whether the mix needs a room choice.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+One-shot & Short, direct and punchy; drum hits, effects and short phrases keep their identity. & Cannot sustain; limited pitch and velocity variation, and repetition is audible. & Common for drums, percussion and effects; basis is the one-shot’s foundational role in rhythm production. & Audio clip or single-zone SFZ; play by root and velocity. \\
+Looped multisample & Sustains and spans zones and velocity layers; suited to piano, strings and held instruments. & Many files and complex mapping; a bad loop point or zone edge breaks the sound. & Common in sampled instruments and libraries; basis is standard multisample mapping. & SFZ zones, roots and velocity layers; verify loops and boundaries first. \\
+Multi-mic sample & Choose room and depth in the mix; common in film and orchestral work. & Largest files and heaviest loading; phase and mic balance need extra judgement. & Common in orchestral and high-end libraries; basis is multi-mic sampling practice. & Availability depends on the library and SFZ mapping; do not claim mic switching without mapping. \\
+\bottomrule
+\end{tabular}
+\caption{One-shot, looped multisample and multi-mic}
+\label{tab:inst-sample-paths-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} one-shots for short hits, looped multisamples for sustained instruments, multi-mic only for film/orchestral work; do not load an orchestral library for one drum hit.
+
 \section{Sample-library management}
 
 Yeban manages a single sample-library root outside the project directory. When no library is installed, the device-rack sample-library button reads "Download sample library (about 9.4 GiB)"; once installed, the same button becomes "Verify sample library". Downloads happen only when the user clicks, never silently in the background.

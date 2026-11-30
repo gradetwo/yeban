@@ -103,6 +103,30 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 门限器和扩展器目前没有对应的内置效果器组，也没有机架入口。它们可以在概念层讲，但不能在本机架上当现有功能操作。若需要这些处理，只能用现有压缩器/限制器契约之外的路径，或等后续版本接线；手册不把“应该会有”写成“现在就有”。
 
+
+\section{决策对比：串行压缩与并行压缩}
+
+压缩不是只有“压多少”。同一组参数，串行与并行的目标不同：串行改的是整条信号的动态，并行保留原信号、只叠一层密度。先明确要控峰还是保瞬态。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
+\midrule
+单台串行压缩 & 设置少、行为可预测；适合先把整体动态拉稳。 & 容易把瞬态和细节一起压平；重压时泵感明显。 & 常见于人声与节奏轨的基础控制；依据是串行压缩作为主控制器的通行做法。 & 当前轨装一台 Compressor，先只动阈值与比率。 \\
+多台串行压缩 & 每台只做一点，累积更平滑；峰值与持续段可以分开处理。 & 参数互相影响，排查困难；链过长会累积延迟与染色。 & 常见于总线与母带：多级轻压代替一级重压；依据是总线处理的渐进式动态控制。 & 同轨装多台 Compressor，逐台只承担一个目标。 \\
+并行压缩 & 保留瞬态与细节，同时给整体增加密度；适合人声、鼓组。 & 需要复制轨或辅助返回做干湿混合；相位、电平与延迟要核对。 & 常见于现代流行与摇滚的人声/鼓处理；依据是并行压缩的通行实践。 & 复制轨或走辅助返回做干湿混合；当前没有专用并行压缩按钮。 \\
+\bottomrule
+\end{tabular}
+\caption{串行与并行压缩}
+\label{tab:mix-serial-parallel}
+\end{table}
+
+\noindent\textbf{取舍结论：}需要稳定就串行，需要保留瞬态就并行；两者都用时，先串行定基础，再并行补密度。
+
 \section{设置顺序与常见误区}
 
 \begin{enumerate}

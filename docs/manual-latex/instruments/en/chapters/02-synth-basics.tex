@@ -154,6 +154,30 @@ A parameter table tells you what is there now; it does not tell you why to play 
 
 The common lesson: make one line clear first, then add the second; listen to phase and detune before talking about thickness. Parameters are hands; listening is the ear. Do not let a preset name listen for you.
 
+
+\section{Decision comparison: subtractive, FM and wavetable}
+
+A synth is not only “turn a knob”. The synthesis path determines which harmonics and motion are available. Decide whether you need classic, metallic, or evolving digital texture.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Subtractive & Intuitive structure: oscillator, filter, envelope; easy to adjust and teach. & The filter bounds the timbre; complex harmonics require layering. & Common in classic synths and pop/electronic sound; basis is subtractive synthesis as the foundational path. & The built-in Yeban synth follows this path; six factory presets share one engine. \\
+FM & A few operators produce metallic, bell-like and complex sidebands efficiently. & Parameter relationships are unintuitive; one ratio change alters the character, and precise targeting is hard. & Common in electric pianos, bells and digital timbres; basis is FM’s standard place in digital synthesis. & No FM engine is built in; use it as selection knowledge and substitute samples or another source. \\
+Wavetable & Scans different waveforms over time for evolving digital textures. & Depends on the wavetable assets; poor design becomes a sweep effect. & Common in modern electronic and game audio; basis is wavetable’s role in dynamic digital timbre. & No wavetable engine is built in; use samples or an external plug-in when needed. \\
+\bottomrule
+\end{tabular}
+\caption{Subtractive, FM and wavetable}
+\label{tab:inst-synth-paths-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} Yeban currently centres on the subtractive path; FM and wavetable are selection knowledge, not built-in engines.
+
 \section{Help-topic mapping for this chapter}
 
 \begin{table}[htbp]

@@ -154,6 +154,78 @@ not turn it silent.
 Diagnostics $\to$ Export Project Diagnostic Bundle produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.
 
+
+\section{Decision comparison: full-mix WAV, stems and project archive}
+
+One work has three exits: something to listen to, something to revise, and something that restores the session. Ask what the recipient will do next, then choose the exit.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Full-mix WAV & One file to listen to and send; most direct for delivery and reference. & No per-track revision; a mixer/mastering engineer must start over. & Common for final delivery and reference; basis is the WAV mixdown’s delivery role. & File → Export Audio (WAV); verify frames, true peak and output path. \\
+Stems & One file per source-node track; mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File → Export Stems; read the receipt and stems-manifest.json. \\
+Project archive & Keeps the session, routing and device state; revisable and auditable. & Largest and version-sensitive; the recipient needs the same Yeban version. & Common for production archive and handoff; basis is the project archive’s recoverability. & File → Save/Archive Project; deliver with assets and a version note. \\
+\bottomrule
+\end{tabular}
+\caption{Full mix, stems and project archive}
+\label{tab:ug-export-three-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} WAV for listening/release, stems for mixing/mastering, project archive for revision/archive; do not send one WAV and ask someone to “fix one track”.
+
+
+\section{Decision comparison: audio only, project plus audio, or add a manifest}
+
+Delivery is not just sending files; it decides whether the recipient can reproduce the work. Audio only is lightest, project plus audio is revisable, and a manifest makes it auditable.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+Rendered audio only & Smallest and most universal; any device can listen. & Loses editability; the recipient can only reverse-engineer the result. & Common for release and client review; basis is the universality of rendered-audio delivery. & Export WAV/stems; include a receipt and version number. \\
+Project plus audio & Listenable and editable; suited to production handoff and archive. & Large and version-dependent; document asset paths and plug-ins. & Common in production companies and collaborations; basis is session-plus-audio handoff. & Save the project and export WAV/stems; package assets and notes. \\
+Project plus audio plus manifest & Auditable and reproducible; suited to long-term archive and multi-person work. & Highest maintenance; manifest and files must stay in sync. & Common in professional archive and delivery; basis is the audit value of a deliverable manifest. & Deliver project, audio, stems-manifest.json and version note as one package. \\
+\bottomrule
+\end{tabular}
+\caption{Audio only, project plus audio, with manifest}
+\label{tab:ug-delivery-depth-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} audio only for client listening, project plus audio for production handoff, add a manifest and version note for long-term archive.
+
+
+\section{Decision comparison: MIDI, Logic and ALS}
+
+Cross-DAW delivery first decides whether to send notes or a session. MIDI is universal but loses audio and devices; Logic/ALS keep the session but lock the recipient into that DAW and version.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
+\midrule
+MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; performance detail is lost. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File → Export MIDI; verify track mapping and drum notes. \\
+Logic project & Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
+ALS & Keeps Ableton Live session and devices; convenient for electronic collaboration. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
+\bottomrule
+\end{tabular}
+\caption{MIDI, Logic and ALS}
+\label{tab:ug-interchange-en}
+\end{table}
+
+\noindent\textbf{Takeaway:} MIDI when only notes and drums matter, Logic/ALS when arranging and devices must survive. Both are experimental: confirm the recipient’s DAW and version first.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]
