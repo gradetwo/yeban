@@ -41,3 +41,34 @@
 ### 明确不做（非缺口）
 - VST3 / 插件宿主不接 TUI（票面明令）；也不往 TUI 加插件宿主。
 - ui/tree、截图、事件注入等测试端口协议面不属于“编曲编辑对齐”，仍按台账 PENDING 行保留。
+
+
+## T-FIX-1540 落地与审计更正（2026-11-30，main `c2f84465e0c4f94a4e8d4e93caa6e7fd507ab359`）
+
+**审计更正**：TUI-EDIT-GAP-003 的“GUI 的边缘拖拽、循环区、淡入淡出手柄”在活尖端
+**没有对应的写模型命中区**，逐条证据：
+
+- `crates/yeban-app/ui/arrangement.slint:2585-2668`：片段体只有一个整块拖动面
+  `clip-<ulid>-body`，`clip-touch` 只接 `clip-drag-grab/move/release/cancel`；没有左右缘
+  命中区，也没有淡入淡出手柄。
+- `crates/yeban-app/ui/arrangement.slint:922`：`cycle-range-band` 只在
+  `is-looping && cycle-end-px > cycle-start-px` 时画一条视图带，没有拖拽回调。
+- `crates/yeban-app/ui/transport_bar.slint:1149` 的「按选区设循环」落到
+  `host.rs:11325` 的 `apply_loop_range_from_selection`，只写
+  `cycle_start_ticks/cycle_end_ticks/cycle_enabled`（`host.rs:11350-11352`）—— 是**走带视图态**，
+  不是 `ClipPlacement::loop_config`。
+- 全 UI 目录 `grep fade` 只命中推子（fader），没有片段淡入手柄/可视化。
+- GUI 真正写模型的片段几何只有 `D-UI-17` 的 `Shift+←/→` 时值；`host.rs` 的 `clip_duration_ops_for` 共享时长构造点注释明确写着“拖动裁剪右缘是另一票（要新加命中区，会动默认帧）”。
+
+**因此本单只落模型层真实存在的操作，不补假 GUI 开关**：
+
+| 操作 | 模型 op | TUI 入口 | 判据 |
+| :--- | :--- | :--- | :--- |
+| 右缘裁剪 / 延长 | `SetClipPlacementDuration` | `:clipedit trim right <ticks>` / `:clipedit extend <ticks>` | `tui_clip_handles.rs`：改模型 + 一步撤销 + 1 tick 下限拒绝 |
+| 片段 loop | `SetClipPlacementLoop` | `:clipedit loop <start> <end>` / `on` / `off` | 同上：区间写入、关闭保留区间、越界/无区间拒绝、一步撤销 |
+| 片段 fade | `SetClipPlacementFade` | `:clipedit fade in\|out <ticks\|off>` | 同上：只写一侧、in+out 和越界拒绝、MIDI 拒绝、一步撤销 |
+
+左缘裁剪**未落**：`MoveClipPlacement` 只写 `start_tick`，`source_start_samples` 只有
+`AddClipPlacement` 载荷能写，MIDI 音符也没有“整体左移并裁掉”的原子 set；因此
+`:clipedit trim left` 响亮拒绝，不造半截命令。GUI 侧的可编辑循环区仍受
+`docs/adr/ADR-0060-loop-repeat-ui-representation.md` 的 `Proposed` 约束（本单不改 GUI 表示）。

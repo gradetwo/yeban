@@ -124,6 +124,9 @@ Vi 层。
 | 键盘框选 | （GUI 鼠标橡皮筋，无键） | 编曲片段网格 / 音符视图内 `v` 起框，`h/l/j/k` 移游标（计数前缀 = 格数/半音），`v` 或 `Esc` 收框；网格 = 小节 × 轨行矩形，卷帘 = 吸附网格 × 音高矩形，命中走与 GUI 同一`严格相交`口径的共享纯函数 | TUI 新增（T-FIX-1473；终端无指针的形态适配） |
 | 片段平移 | （GUI 鼠标拖动，无键） | 片段网格焦点下 `H` / `L` 按小节平移（计数 = 小节数）；多选时整组共用同一位移 | TUI 新增（经撤销端口；T-FIX-1473 批量） |
 | 片段复制副本 | `Cmd/Ctrl+D` | 同键 → 编曲区选中片段集 / 音符视图选中音符集各复制一份（新身份，一次撤销） | 已接（T-FIX-1473；GUI 同一批 op 构造） |
+| 片段右缘裁剪 / 延长 | `Shift+←/→`（吸附网格） | 同键；或 `:clipedit trim right <ticks>` / `:clipedit extend <ticks>` | 已接（T-FIX-1540；共享 `clip_duration_ops_for_many`，一步撤销，1 tick 下限响亮拒绝） |
+| 片段循环区间 | （GUI 无写模型手柄；走带「按选区设循环」只写视图态） | `:clipedit loop <start> <end>` / `on` / `off` | TUI 命令（T-FIX-1540；`SetClipPlacementLoop`，越界/无区间拒绝，一步撤销） |
+| 片段淡入 / 淡出 | （GUI 无写模型手柄） | `:clipedit fade in\|out <ticks\|off>` | TUI 命令（T-FIX-1540；`SetClipPlacementFade`，仅音频，in+out 和越界拒绝） |
 | 播放头定位 | （GUI 点标尺） | `:seek <小节号（1 起）>` | TUI 命令 |
 | 工程速度 | （GUI 走带区 BPM 框） | `:tempo <BPM>` | TUI 命令（经撤销端口） |
 | 强制保存 | `ui/force_save`（GUI 保存按钮） | `:w!`（无路径响亮报错；有路径原子落盘） | 已接（T-FIX-81；与 `save_to` 同一落点） |

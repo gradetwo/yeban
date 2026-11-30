@@ -1576,6 +1576,197 @@ impl App {
         }
     }
 
+    /// `:clipedit`（别名 `:ce`）命令族：终端里对**真实写模型**的片段手柄做等价操作。
+    ///
+    /// 审计结论（T-FIX-1540）：当前 main 的 GUI 编曲区只有片段整体拖动/框选
+    /// （`arrangement.slint` 的 `clip-*-body`），**没有** trim / fade / loop 命中区；
+    /// `cycle-range-band` 是视图带。GUI 侧唯一写模型的是右缘时值（`D-UI-17` 的
+    /// `Shift+←/→`），所以这里只承诺模型层真有的操作：
+    /// - 右缘时值 → `SetClipPlacementDuration`（共享 `clip_duration_ops_for_many`）；
+    /// - loop → `SetClipPlacementLoop`（共享 `clip_loop_ops_for_many`）；
+    /// - fade → `SetClipPlacementFade`（共享 `clip_fade_ops_for_many`，仅音频）。
+    ///
+    /// 左缘裁剪没有原子模型 op（`MoveClipPlacement` 只写 start，`source_start_samples`
+    /// 与 MIDI 音符都没有 set 变体），因此**响亮拒绝**，不造“看起来能裁”的假命令。
+    fn command_clip(&mut self, rest: &str) {
+        let args: Vec<&str> = rest.split_whitespace().collect();
+        let Some(kind) = args.first().copied() else {
+            self.log_line(
+                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off>"
+                    .to_owned(),
+            );
+            return;
+        };
+        match kind {
+            "trim" => {
+                let mut tail = &args[1..];
+                if tail.first() == Some(&"left") {
+                    self.log_line(
+                        "片段左缘裁剪未落：模型没有“改起点 + 素材内起点/音符”的原子 op，GUI 也没有左缘命中区；不加假命令"
+                            .to_owned(),
+                    );
+                    return;
+                }
+                if tail.first() == Some(&"right") {
+                    tail = &tail[1..];
+                }
+                match tail {
+                    [ticks] => match ticks.parse::<u64>() {
+                        Ok(0) => self.log_line("trim 的 tick 必须 > 0".to_owned()),
+                        Ok(ticks) => match i64::try_from(ticks) {
+                            Ok(ticks) => self.apply_clip_duration_delta(-ticks, "右缘裁剪"),
+                            Err(_) => {
+                                self.log_line("trim 的 tick 超出 i64 可表示范围，拒绝".to_owned());
+                            }
+                        },
+                        Err(_) => {
+                            self.log_line("用法：:clipedit trim right <ticks>（ticks > 0）".to_owned());
+                        }
+                    },
+                    _ => self.log_line("用法：:clipedit trim right <ticks>（ticks > 0）".to_owned()),
+                }
+            }
+            "extend" => match &args[1..] {
+                [ticks] => match ticks.parse::<u64>() {
+                    Ok(0) => self.log_line("extend 的 tick 必须 > 0".to_owned()),
+                    Ok(ticks) => match i64::try_from(ticks) {
+                        Ok(ticks) => self.apply_clip_duration_delta(ticks, "右缘延长"),
+                        Err(_) => {
+                            self.log_line("extend 的 tick 超出 i64 可表示范围，拒绝".to_owned());
+                        }
+                    },
+                    Err(_) => self.log_line("用法：:clipedit extend <ticks>（ticks > 0）".to_owned()),
+                },
+                _ => self.log_line("用法：:clipedit extend <ticks>（ticks > 0）".to_owned()),
+            },
+            "loop" => {
+                let edit = match &args[1..] {
+                    ["off"] => yeban_app::host::ClipLoopEdit::Off,
+                    ["on"] => yeban_app::host::ClipLoopEdit::On,
+                    [start, end] => match (start.parse::<u64>(), end.parse::<u64>()) {
+                        (Ok(start_tick), Ok(end_tick)) => {
+                            yeban_app::host::ClipLoopEdit::Range {
+                                start_tick,
+                                end_tick,
+                            }
+                        }
+                        _ => {
+                            self.log_line(
+                                "用法：:clipedit loop <start> <end>（摆放相对 tick）| on | off"
+                                    .to_owned(),
+                            );
+                            return;
+                        }
+                    },
+                    _ => {
+                        self.log_line(
+                            "用法：:clipedit loop <start> <end>（摆放相对 tick）| on | off".to_owned(),
+                        );
+                        return;
+                    }
+                };
+                let ids = self.selected_clip_ids();
+                match yeban_app::host::clip_loop_ops_for_many(&self.project, &ids, edit) {
+                    Ok(ops) if ops.is_empty() => {
+                        self.log_line("片段循环配置没有变化，未提交".to_owned());
+                    }
+                    Ok(ops) => {
+                        self.commit_edit("tui: set clip loop", ops, "片段循环");
+                    }
+                    Err(reason) => self.log_line(format!("片段循环被拒绝：{reason}")),
+                }
+            }
+            "fade" => {
+                let (side, value) = match &args[1..] {
+                    [side, value] => (*side, *value),
+                    _ => {
+                        self.log_line("用法：:clipedit fade in|out <ticks|off>".to_owned());
+                        return;
+                    }
+                };
+                let side = match side {
+                    "in" => yeban_app::host::ClipFadeSide::In,
+                    "out" => yeban_app::host::ClipFadeSide::Out,
+                    _ => {
+                        self.log_line("用法：:clipedit fade in|out <ticks|off>".to_owned());
+                        return;
+                    }
+                };
+                let ticks = if value == "off" {
+                    None
+                } else {
+                    match value.parse::<u64>() {
+                        Ok(ticks) if ticks > 0 => Some(ticks),
+                        _ => {
+                            self.log_line(
+                                "淡值时值必须 > 0；清除用 `off`：:clipedit fade in|out <ticks|off>"
+                                    .to_owned(),
+                            );
+                            return;
+                        }
+                    }
+                };
+                let ids = self.selected_clip_ids();
+                match yeban_app::host::clip_fade_ops_for_many(&self.project, &ids, side, ticks) {
+                    Ok(ops) if ops.is_empty() => {
+                        self.log_line("片段淡值没有变化，未提交".to_owned());
+                    }
+                    Ok(ops) => {
+                        self.commit_edit("tui: set clip fade", ops, "片段淡入淡出");
+                    }
+                    Err(reason) => self.log_line(format!("片段淡值被拒绝：{reason}")),
+                }
+            }
+            _ => self.log_line(
+                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off>"
+                    .to_owned(),
+            ),
+        }
+    }
+
+    /// `:clipedit trim/extend` 的唯一落点：先逐条算新时值，任何一条会掉到 0 就整批拒绝；
+    /// 通过后仍走共享 `clip_duration_ops_for_many`（op 构造点不复制）。
+    fn apply_clip_duration_delta(&mut self, delta: i64, what: &str) {
+        let ids = self.selected_clip_ids();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可改时值".to_owned());
+            return;
+        }
+        for ulid in &ids {
+            let Ok(placement_id) = ulid.parse::<EntityId>() else {
+                self.log_line(format!("片段身份非法：{ulid}"));
+                return;
+            };
+            let Some((_, placement)) = self.clip_placement_by_id(placement_id) else {
+                self.log_line(format!("片段 `{ulid}` 不存在"));
+                return;
+            };
+            if delta < 0 {
+                let step = delta.unsigned_abs();
+                if step >= placement.duration_ticks {
+                    self.log_line(format!(
+                        "片段 `{ulid}` 时值 {} tick，{what} {step} 后会低于 1 tick；至少留 1 tick",
+                        placement.duration_ticks
+                    ));
+                    return;
+                }
+            } else if placement
+                .duration_ticks
+                .checked_add(delta.unsigned_abs())
+                .is_none()
+            {
+                self.log_line(format!("片段 `{ulid}` 时值越界，{what}被拒绝"));
+                return;
+            }
+        }
+        let ops = yeban_app::host::clip_duration_ops_for_many(&self.project, &ids, delta);
+        if ops.is_empty() {
+            self.log_line("片段时值没有变化，未提交".to_owned());
+            return;
+        }
+        self.commit_edit("tui: resize clip duration", ops, what);
+    }
+
     /// `:loop [on|off|toggle]` 与 GUI `ToggleCycle` 的唯一落点（同一段日志/状态）。
     fn set_loop(&mut self, arg: &str) {
         let next = match arg {
@@ -5300,6 +5491,7 @@ impl App {
                 self.log_line("播放".to_owned());
             }
             "loop" => self.set_loop(rest),
+            "clipedit" | "ce" => self.command_clip(rest),
             "metronome" => self.set_metronome(rest),
             "count-in" => self.set_count_in(rest),
             "seek" => {

@@ -31304,6 +31304,174 @@ pub fn clip_duration_ops_for_many(
     ops
 }
 
+/// 片段循环配置的三种编辑意图（`:clipedit loop` 与未来 GUI loop 手柄共用）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLoopEdit {
+    /// 关闭循环；起止区间原样保留，便于再次打开。
+    Off,
+    /// 用现有区间重新打开；现有区间必须已经在 `1..=duration` 内。
+    On,
+    /// 设置摆放相对区间并打开循环。
+    Range {
+        /// 循环起点（摆放相对 tick）。
+        start_tick: u64,
+        /// 循环终点（摆放相对 tick，必须 > 起点且 <= 摆放时值）。
+        end_tick: u64,
+    },
+}
+
+/// 选中片段集 ⇒ 待提交的 `Op::SetClipPlacementLoop` 批（循环编辑的唯一 op 构造点）。
+///
+/// 全部校验在提交前做完：任何一条不存在、区间非法、或 `end_tick` 超出摆放时值，
+/// 整批返回 `Err`，⛔ 不提交半批。区间是**摆放相对** tick（与 `LoopConfig` 同口径）。
+/// 所有条目算完都没变 ⇒ 空批（调用方不提交、不消费，也不假报成功）。
+pub fn clip_loop_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    edit: ClipLoopEdit,
+) -> Result<Vec<yeban_model::ops::Op>, String> {
+    if ulids.is_empty() {
+        return Err("没有选中片段".to_owned());
+    }
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        let (track_id, placement_id, placement) =
+            clip_placement_for(project, ulid).ok_or_else(|| format!("片段 `{ulid}` 不存在"))?;
+        let old = placement.loop_config;
+        let new = match edit {
+            ClipLoopEdit::Off => yeban_model::project::LoopConfig {
+                enabled: false,
+                ..old
+            },
+            ClipLoopEdit::On => {
+                if old.start_tick >= old.end_tick {
+                    return Err(format!(
+                        "片段 `{ulid}` 还没有合法循环区间（{}..{}）；先 :clipedit loop <start> <end>",
+                        old.start_tick, old.end_tick
+                    ));
+                }
+                if old.end_tick > placement.duration_ticks {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间 {}..{} 超出摆放时值 {} tick",
+                        old.start_tick, old.end_tick, placement.duration_ticks
+                    ));
+                }
+                yeban_model::project::LoopConfig {
+                    enabled: true,
+                    ..old
+                }
+            }
+            ClipLoopEdit::Range {
+                start_tick,
+                end_tick,
+            } => {
+                if start_tick >= end_tick {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间非法：start {start_tick} 必须小于 end {end_tick}"
+                    ));
+                }
+                if end_tick > placement.duration_ticks {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间 {}..{} 超出摆放时值 {} tick",
+                        start_tick, end_tick, placement.duration_ticks
+                    ));
+                }
+                yeban_model::project::LoopConfig {
+                    enabled: true,
+                    start_tick,
+                    end_tick,
+                }
+            }
+        };
+        if new == old {
+            continue;
+        }
+        // 与 SetClipPlacementLoop 的前置条件同一条 `LoopConfig::validate`。
+        if let Err(error) = new.validate() {
+            return Err(format!("片段 `{ulid}` 的循环配置被模型拒绝：{error}"));
+        }
+        ops.push(yeban_model::ops::Op::SetClipPlacementLoop {
+            track_id,
+            placement_id,
+            old_loop_config: old,
+            new_loop_config: new,
+        });
+    }
+    Ok(ops)
+}
+
+/// 片段淡入/淡出的一侧。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipFadeSide {
+    /// 淡入。
+    In,
+    /// 淡出。
+    Out,
+}
+
+/// 选中片段集 ⇒ 待提交的 `Op::SetClipPlacementFade` 批（淡值编辑的唯一 op 构造点）。
+///
+/// `ticks = None` 表示清除该侧；`Some(0)` 被明确拒绝（模型里 0 不是合法淡值）。
+/// 只接受**音频片段**：MIDI 的 `fade_*` 字段不参与渲染，静默写进去等于假开关。
+/// 任一条越界（单侧 > 时值，或淡入 + 淡出 > 时值）⇒ 整批 `Err`，不提交半批。
+pub fn clip_fade_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    side: ClipFadeSide,
+    ticks: Option<u64>,
+) -> Result<Vec<yeban_model::ops::Op>, String> {
+    if ulids.is_empty() {
+        return Err("没有选中片段".to_owned());
+    }
+    if ticks == Some(0) {
+        return Err("淡值时值必须 > 0；清除淡入淡出请用 `off`".to_owned());
+    }
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        let (track_id, placement_id, placement) =
+            clip_placement_for(project, ulid).ok_or_else(|| format!("片段 `{ulid}` 不存在"))?;
+        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+            return Err(format!("片段 `{ulid}` 指向的池条目不存在"));
+        };
+        if !matches!(
+            entry.content,
+            yeban_model::project::ClipContent::Audio { .. }
+        ) {
+            return Err(format!(
+                "片段 `{ulid}` 是 MIDI 片段：淡入淡出只对音频片段渲染，MIDI 上不加假开关"
+            ));
+        }
+        let (new_in, new_out) = match side {
+            ClipFadeSide::In => (ticks, placement.fade_out_ticks),
+            ClipFadeSide::Out => (placement.fade_in_ticks, ticks),
+        };
+        let fade_in = new_in.unwrap_or(0);
+        let fade_out = new_out.unwrap_or(0);
+        if fade_in > placement.duration_ticks
+            || fade_out > placement.duration_ticks
+            || fade_in.saturating_add(fade_out) > placement.duration_ticks
+        {
+            return Err(format!(
+                "片段 `{ulid}` 的淡化越界：in {fade_in} + out {fade_out} = {} tick > 时值 {} tick",
+                fade_in.saturating_add(fade_out),
+                placement.duration_ticks
+            ));
+        }
+        if new_in == placement.fade_in_ticks && new_out == placement.fade_out_ticks {
+            continue;
+        }
+        ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+            track_id,
+            placement_id,
+            old_fade_in_ticks: placement.fade_in_ticks,
+            old_fade_out_ticks: placement.fade_out_ticks,
+            new_fade_in_ticks: new_in,
+            new_fade_out_ticks: new_out,
+        });
+    }
+    Ok(ops)
+}
+
 /// 多选毫秒微移的**批构造**：逐条复用 [`clip_ms_nudge_ops_for`]，整批一次提交、一步撤销。
 #[must_use]
 pub fn clip_ms_nudge_ops_for_many(
