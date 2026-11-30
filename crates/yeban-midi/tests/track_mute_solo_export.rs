@@ -126,7 +126,7 @@ fn muted_track_exports_no_notes() {
     );
 }
 
-/// 判据：任一轨道独奏时，只导独奏轨（被独奏压住的轨不导出；通道号重排）。
+/// 判据：任一轨道独奏时，只导独奏轨（被独奏压住的轨不导出；它保留自己的槽位）。
 #[test]
 fn solo_track_exports_only_the_solo_track() {
     let (mut project, _, second_id) = two_midi_track_project();
@@ -135,12 +135,16 @@ fn solo_track_exports_only_the_solo_track() {
     assert_eq!(export.tracks.len(), 1, "非独奏轨不产生 MTrk");
     assert_eq!(export.tracks[0].name, "铺底");
     assert_eq!(
-        export.tracks[0].channel, 0,
-        "独奏轨是唯一导出的轨，通道号为 0"
+        export.tracks[0].channel, 1,
+        "独奏轨是第二条 MIDI 轨，保留槽位 1（⛔ 不因前轨道被压住而前移到 0）"
     );
     let bytes = export.to_smf_bytes().expect("编码");
-    assert_eq!(notes_on_channel(&bytes, 0), 6, "通道 0 只有独奏轨的音符");
-    assert_eq!(notes_on_channel(&bytes, 1), 0, "被独奏压住的轨不得发声");
+    assert_eq!(
+        notes_on_channel(&bytes, 0),
+        0,
+        "槽位 0 被静默轨保留，不得有音符"
+    );
+    assert_eq!(notes_on_channel(&bytes, 1), 6, "通道 1 只有独奏轨的音符");
 }
 
 /// 判据：`mute` 优先于 `solo`（同轨又静音又独奏 ⇒ 不导出）。
@@ -154,8 +158,12 @@ fn mute_beats_solo_on_the_same_track() {
     assert_eq!(export.tracks.len(), 1, "又静音又独奏的轨不产生 MTrk");
     assert_eq!(export.tracks[0].name, "铺底");
     let bytes = export.to_smf_bytes().expect("编码");
-    assert_eq!(notes_on_channel(&bytes, 0), 6, "通道 0 只有独奏轨的音符");
-    assert_eq!(notes_on_channel(&bytes, 1), 0, "静音轨的音符不得复活");
+    assert_eq!(
+        notes_on_channel(&bytes, 0),
+        0,
+        "槽位 0 被静音轨保留，不得有音符"
+    );
+    assert_eq!(notes_on_channel(&bytes, 1), 6, "通道 1 只有独奏轨的音符");
 }
 
 /// 独奏安全臂（**非**红对照：在不带修法的树上也是绿）：`solo_safe` 的轨

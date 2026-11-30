@@ -17,10 +17,10 @@
 //! | 输出格式 | 恒为 **SMF 1**（[`MidiFormat::Parallel`]）：第 0 条 `MTrk` 是 conductor（tempo map） |
 //! | `project.bpm` + `project.time_signature` (+ `tempo_map` / `time_signature_map`) | conductor 轨上的 `Tempo` + `TimeSignature` 元事件（tick 0 基准及后续变更点） |
 //! | 每条**非主总线**轨道（`tracks` 的 `BTreeMap` 身份升序） | 一条 `MTrk`（`TrackName` = `TrackV3::name`；空名不写 meta） |
-//! | 该轨道的通道号 | 按**被导出的顺序**取 `i % 16`（第 0 条 → 通道 0，第 1 条 → 通道 1 …） |
+//! | 该轨道的通道号 | 按该轨在**携带 MIDI 的工程轨序**（`tracks` 身份升序，排除主总线；纯音频/空轨不占号）中的固定槽位取 `slot % 16`；不导出的 MIDI 轨保留槽位，后面的轨道不前移（T-FIX-2002214） |
 //! | 主总线轨道（`master_bus_track_id`） | **不导出**（它是声学出口，不是内容轨；与 `bridge` 的投影口径一致） |
-//! | 一条音符都没有的轨道 | **不导出**（不产生空 `MTrk`） |
-//! | 轨级静音 / 独奏（`TrackV3::mute` / `TrackV3::solo` / `TrackV3::solo_safe`） | ⭐ T-FIX-506：**可闻门** `!mute && (!any_solo \|\| solo \|\| solo_safe)`，其中 `any_solo` = 任一轨道 `solo == true`（全工程扫，含主总线，与引擎的扫描口径一致）；**不可闻的轨道整条不导出**（不产生 `MTrk`，不占通道号）—— 与引擎 `track_is_audible`（yeban-engine 的 `synth.rs`，`track_gain_scale` 的单一来源）同口径；静音在工程里是可听语义的一部分，与摆放级 `muted` 同款裁决（`mute` 优先于 `solo`；`solo_safe` 的轨道不被其它轨的 `solo` 静音） |
+//! | 一条音符都没有的轨道 | **不导出**（不产生空 `MTrk`），也不占 MIDI 通道槽位 |
+//! | 轨级静音 / 独奏（`TrackV3::mute` / `TrackV3::solo` / `TrackV3::solo_safe`） | ⭐ T-FIX-506：**可闻门** `!mute && (!any_solo \|\| solo \|\| solo_safe)`，其中 `any_solo` = 任一轨道 `solo == true`（全工程扫，含主总线，与引擎的扫描口径一致）；**不可闻的轨道整条不导出**（不产生 `MTrk`），但保留工程轨序里的通道槽位（T-FIX-2002214，mute 前移问题由此修复）—— 与引擎 `track_is_audible`（yeban-engine 的 `synth.rs`，`track_gain_scale` 的单一来源）同口径；静音在工程里是可听语义的一部分，与摆放级 `muted` 同款裁决（`mute` 优先于 `solo`；`solo_safe` 的轨道不被其它轨的 `solo` 静音） |
 //! | 音频片段（`ClipContent::Audio`） | **不导出**（音频→MIDI 不在本切片；见 notes 的未实现项） |
 //!
 //! ### 音符 → 事件
@@ -76,10 +76,11 @@ use yeban_model::{AutomationTarget, EntityId, PPQ, TrackV3};
 
 /// SMF 的通道号是 4 bit ⇒ 一个文件最多 16 个可区分的通道。
 ///
-/// 超过 16 条被导出的轨道时按 `i % 16` 复用通道（T-FIX-505：复用不再是"只靠
+/// 超过 16 条工程轨槽位时按 `slot % 16` 复用通道（T-FIX-505：复用不再是"只靠
 /// `tracks=` 暗示"—— 报告显式带 `channels_reused` / `max_tracks_per_channel`，
 /// `exported-midi:` 行同名字段如实披露；字节层面不丢弃，但 SMF 同通道同音高
 /// 重叠音符在标准播放器里可能互相灭音，故必须让用户看见）。
+/// T-FIX-2002214：槽位来自**工程轨序**（排除主总线），不随 mute/solo 漂移。
 pub const MIDI_CHANNEL_COUNT: u8 = 16;
 
 /// 一次 `--export-midi` 成功后的读数（报告行由 [`crate::cli`] 据此拼出）。
@@ -302,6 +303,23 @@ fn tempo_map(project: &YebanProjectV1) -> Result<Vec<MidiTempo>, MidiExportError
 #[must_use]
 fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool) -> bool {
     !mute && (!any_solo || solo || solo_safe)
+}
+
+/// 这条轨道是否**携带 MIDI 内容**（任一摆放指向非空 MIDI 片段）。
+///
+/// T-FIX-2002214 的通道槽位只在这类轨道之间编号：纯音频轨 / 空轨不占 MIDI 通道，
+/// 但一条**有 MIDI** 的轨即使因 mute/solo 不导出，也必须保留自己的槽位。
+/// 与可闻门无关：mute 只影响是否产生 `MTrk`，不影响“它在工程里的固定号位”。
+#[must_use]
+fn track_carries_midi(project: &YebanProjectV1, track: &TrackV3) -> bool {
+    track.clips.values().any(
+        |placement| match project.clip_pool.get(&placement.clip_id) {
+            Some(entry) => entry.content.notes().is_some_and(|notes| !notes.is_empty()),
+            // 悬空引用不能静默归为“音频轨”：它必须进入 `track_notes` 并报
+            // `DanglingClip`，所以这里保守地按“可能携带 MIDI”计入槽位。
+            None => true,
+        },
+    )
 }
 
 /// 把一条轨道的全部摆放展开成**绝对 tick** 的音符列表。
@@ -560,11 +578,23 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
     let any_solo = project.tracks.values().any(|track| track.solo);
 
     let mut tracks: Vec<MidiExportTrack> = Vec::new();
+    let mut midi_slot = 0usize;
+    // ⭐ T-FIX-2002214：通道号按**携带 MIDI 的工程轨序槽位**分配，而不是按
+    // “已导出轨数”。纯音频轨 / 空轨不占 MIDI 通道；但有 MIDI 的轨即使因
+    // mute / solo / 静音摆放而不产生 `MTrk`，也**保留**自己的号位 —— 前置轨
+    // 被 mute 时后面的轨道不会整体前移，跨次导出可复现。
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
         }
-        // ⭐ T-FIX-506：不可闻的轨道整条跳过（不产生 `MTrk`，不占通道号），且
+        if !track_carries_midi(project, track) {
+            continue;
+        }
+        let slot = midi_slot;
+        midi_slot += 1;
+        let fallback_channel = u8::try_from(slot % usize::from(MIDI_CHANNEL_COUNT))
+            .expect("slot < MIDI_CHANNEL_COUNT <= u8::MAX");
+        // ⭐ T-FIX-506：不可闻的轨道整条跳过（不产生 `MTrk`，但保留上面的槽位），且
         // 在 `track_notes` 之前跳过 —— 与摆放级 `muted` 的跳过口径一致（静音
         // 摆放的悬空片段引用也不上报，见判据 `a_muted_placement_with_a_dangling_clip_is_skipped_not_reported`）。
         if !track_is_audible(track.mute, track.solo, track.solo_safe, any_solo) {
@@ -604,11 +634,9 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         // 音符各自保留，CC 只能落一个通道——导入侧按“同目标首通道胜出”计数，
         // 其余通道的 CC 计入 `ControlChange` 损失，不再报 0 丢失。
         //
-        // ⛔ 不改变“无 channel 音符”的旧行为：它们原本回退到轨道序号通道；
-        // 这里先把它们钉成该序号，再让导出轨通道取音符通道，避免把 None 音符
+        // ⛔ 不改变“无 channel 音符”的旧行为：它们原本回退到轨道槽位通道；
+        // 这里先把它们钉成该槽位，再让导出轨通道取音符通道，避免把 None 音符
         // 一起抬到 ch9（T-FIX-924 的回归判据 `note_channels_are_preserved…`）。
-        let fallback_channel = u8::try_from(tracks.len() % usize::from(MIDI_CHANNEL_COUNT))
-            .expect("lane < MIDI_CHANNEL_COUNT <= u8::MAX");
         for note in &mut notes {
             if note.channel.is_none() {
                 note.channel = Some(fallback_channel);
@@ -1375,6 +1403,84 @@ mod tests {
             (0..9).collect::<Vec<u8>>(),
             "通道 = 导出顺序 % 16 ⇒ 0,1,…,8"
         );
+    }
+
+    /// 判据 (T-FIX-2002214): 前一条轨被 mute/solo 跳过时，后面轨道的通道号
+    /// **不得前移** —— 通道按工程轨序的固定槽位分配，被跳过轨保留号位。
+    #[test]
+    fn muting_an_earlier_track_does_not_shift_later_channel_numbers() {
+        let mut project = YebanProjectV1::default();
+        // 去掉默认工程自带的非主总线空轨：本判据只想看自己插入的三条 MIDI 轨，
+        // 免得空轨占槽位把 0/1/2 的期望值搅浑。
+        let master_bus_track_id = project.master_bus_track_id;
+        project
+            .tracks
+            .retain(|_, track| track.id == master_bus_track_id);
+        let clip_id = EntityId::new();
+        let note_id = EntityId::new();
+        let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
+        notes.insert(note_id, MidiNote::new(note_id, 0, 60, 480));
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::project::ClipPoolEntry {
+                id: clip_id,
+                name: "Shared".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        for index in 0..3u8 {
+            let track_id = EntityId::new();
+            let placement_id = EntityId::new();
+            let mut track = TrackV3 {
+                id: track_id,
+                name: format!("T{index}"),
+                ..TrackV3::default()
+            };
+            track.clips.insert(
+                placement_id,
+                ClipPlacement {
+                    id: placement_id,
+                    clip_id,
+                    start_tick: 0,
+                    duration_ticks: 960,
+                    ..ClipPlacement::default()
+                },
+            );
+            project.insert_track(track).expect("插入音轨");
+        }
+
+        let before: BTreeMap<String, u8> = export_from_project(&project)
+            .expect("三轨投影")
+            .tracks
+            .iter()
+            .map(|track| (track.name.clone(), track.channel))
+            .collect();
+        assert_eq!(before.len(), 3);
+        let mut channels: Vec<u8> = before.values().copied().collect();
+        channels.sort_unstable();
+        assert_eq!(
+            channels,
+            vec![0, 1, 2],
+            "三条轨占满 0/1/2 三个槽位（名字与身份序的对应不固定）"
+        );
+
+        let first = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .map(|track| track.id)
+            .expect("至少一条非主总线轨");
+        project.tracks.get_mut(&first).expect("轨在").mute = true;
+
+        let after = export_from_project(&project).expect("静音后仍可投影");
+        assert_eq!(after.tracks.len(), 2, "被 mute 的轨整条不导出");
+        for track in &after.tracks {
+            assert_eq!(
+                track.channel, before[&track.name],
+                "轨道 `{}` 的通道号不能因为前面一条轨被 mute 而前移",
+                track.name
+            );
+        }
     }
 
     /// 判据 (类别⑦ 累加溢出): 摆放起点与片段内起点在 `u64` 上界附近相加时**饱和**，
