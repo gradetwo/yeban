@@ -5680,7 +5680,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 74] = [
+const SHORTCUTS: [ShortcutRow; 75] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -5943,11 +5943,20 @@ const SHORTCUTS: [ShortcutRow; 74] = [
     // 端口不在场的那一刻不消费（`live_surface` 的无会话装配正是这一形，判据 ⑨ 钉着）。
     // （修前 `N` 那一支要的是"引擎上下文"，而那份工程是装配期冻结的 ⇒ 拨一次开关会把
     // 播放侧退回旧文档；见 `docs/ledger/app-zimmer-ui-notes.md` §50。）
+    // T-FIX-1482 / T-FIX-2002043：`Cmd/Ctrl+N` = 新建空白工程（与文件菜单一致），
+    // 新建 MIDI 轨同族移到 `Cmd/Ctrl+Shift+N`。
     ShortcutRow {
-        label: "Cmd/Ctrl+N → 新建 MIDI 合成器轨",
-        action: Action::NewTrack,
+        label: "Cmd/Ctrl+N → 新建空白工程",
+        action: Action::NewProject,
         key: PhysicalKey::KeyN,
         modifiers: Modifiers::meta(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "Cmd/Ctrl+Shift+N → 新建 MIDI 合成器轨",
+        action: Action::NewTrack,
+        key: PhysicalKey::KeyN,
+        modifiers: Modifiers::meta_shift(),
         implemented: true,
     },
     ShortcutRow {

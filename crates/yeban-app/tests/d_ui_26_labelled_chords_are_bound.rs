@@ -638,7 +638,10 @@ const PINNED_PROMISES: &[(&str, usize, Action)] = &[
     ("Ctrl+Alt+M", 1, Action::ToggleConsoleMaximize),
     ("Ctrl+Alt+N", 5, Action::ToggleMetronome),
     ("Ctrl+C", 2, Action::CopyClipboard),
-    ("Ctrl+N", 2, Action::NewTrack),
+    // T-FIX-1482 / T-FIX-2002043：Ctrl+N = 新建空白工程（文件菜单 1 处），
+    // 新建 MIDI 轨同族移到 Ctrl+Shift+N（菜单 + 命令面板 2 处）。
+    ("Ctrl+N", 1, Action::NewProject),
+    ("Ctrl+Shift+N", 2, Action::NewTrack),
     ("Ctrl+S", 4, Action::SaveProject),
     ("Ctrl+Shift+S", 1, Action::SaveProjectAs),
     ("Ctrl+Shift+Z", 1, Action::Redo),

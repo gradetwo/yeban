@@ -1283,12 +1283,21 @@ pub enum Action {
     /// 补齐了这一行；⛔ 表的条数仍然只看 `cli.rs` 里 `SHORTCUTS` 的类型标注与判据 B11b
     /// 的 `rows.len()`，这里不复述数字）。
     AuditionProposal,
-    /// `Cmd/Ctrl+N`: 新建 MIDI 合成器轨（**界面决定**）。
+    /// `Cmd/Ctrl+N`: 新建空白工程（T-FIX-1482 / T-FIX-2002043）。
+    ///
+    /// 落点是 [`crate::host`] 的 `apply_action` ⇒ `ui.invoke_new_project()` ⇒
+    /// `wire_new_project` 的同一条实现（含未保存改动的三选保护）。⛔ 本状态机
+    /// 不碰工程内容/保存状态。
+    ///
+    /// 此前这一格被 [`Self::NewTrack`] 占用，而「新建空白工程」没有快捷键：
+    /// 用户按通用"新建"直觉键却误加了一条 MIDI 轨（ISS-MX0NEM6Z-AEEC4A）。
+    /// 现在 `Cmd/Ctrl+N` 归新建工程；新建 MIDI 轨移到 `Cmd/Ctrl+Shift+N`。
+    NewProject,
+    /// `Cmd/Ctrl+Shift+N`: 新建 MIDI 合成器轨（**界面决定**）。
     ///
     /// ⚠ Logic Pro 的 New Track 是 `Option+Cmd+N`，但本仓该格已是
-    /// [`Self::ToggleMetronome`]（节拍器，10+ 文件/2 个专测依赖）⇒ 暂用
-    /// `Cmd/Ctrl+N`（"新建"的通用直觉，该格此前空闲）。严格对齐 Logic 需把
-    /// 节拍器改 `K`（另立一票）。
+    /// [`Self::ToggleMetronome`]（节拍器，10+ 文件/2 个专测依赖）⇒ 用
+    /// `Cmd/Ctrl+Shift+N` 与 `Cmd/Ctrl+N`（新建工程）同族、不冲突。
     NewTrack,
     /// `F2`: 对**当前焦点轨道头 / 选中轨**进入内联重命名（T-FIX-1481，界面决定）。
     ///
@@ -1512,9 +1521,11 @@ impl InputContext {
                     param: MixerParam::Pan,
                     direction: -1,
                 }),
-                // 新建 MIDI 轨（界面决定）：`n` 在 Cmd/Ctrl 组此前只有 `+Alt`（节拍器）
-                // 一条 ⇒ `Cmd/Ctrl+N` 这格空闲。Logic 的 Option+Cmd+N 在本仓被节拍器占用。
-                (Key::Character('n'), false, false) => Resolution::Action(Action::NewTrack),
+                // T-FIX-1482 / T-FIX-2002043：`Cmd/Ctrl+N` = 新建空白工程（通用"新建"
+                // 直觉，与文件菜单标签一致）；新建 MIDI 轨同族移到 `Cmd/Ctrl+Shift+N`。
+                // 节拍器仍在 `Cmd/Ctrl+Alt+N`，Logic 的 Option+Cmd+N 不变。
+                (Key::Character('n'), false, false) => Resolution::Action(Action::NewProject),
+                (Key::Character('n'), true, false) => Resolution::Action(Action::NewTrack),
                 // ADR-0074 D2（Wang 2026-11-16 确认，Logic Pro R1）：解析表为唯一事实源，
                 // Ctrl+T = 在播放头处切分选中的剪辑（Logic Cmd+T）；新建轨道已有 Cmd/Ctrl+N。
                 (Key::Character('t'), false, false) => Resolution::Action(Action::SplitAtPlayhead),
@@ -1711,13 +1722,14 @@ mod tests {
 
     use Action::{
         AcceptAiSuggestion, AuditionMain, AuditionProposal, Cancel, DeleteSelection, Duplicate,
-        FocusSidebarSearch, GoToBeginning, MoveSelectedTrackBy, NudgeClipMs, NudgeMixerChannel,
-        NudgeSelection, OpenCommandPalette, OpenProject, OpenTimeMachine, PlayPause, Redo,
-        ResizeSelectionDuration, ResumeFromCursor, SaveProject, SaveProjectAs, SelectConsoleTab,
-        SelectTool, SelectTrackBy, ShowView, SplitAtPlayhead, ToggleAiDrawer, ToggleAutomation,
-        ToggleClipMute, ToggleConsoleMaximize, ToggleCycle, ToggleEditor, ToggleMixer,
-        TogglePencilTool, ToggleRecord, ToggleTrackMute, ToggleTrackSolo, ToggleView, Undo,
-        VerticalZoomIn, VerticalZoomOut, ZoomIn, ZoomOut, ZoomToFit, ZoomToSelection,
+        FocusSidebarSearch, GoToBeginning, MoveSelectedTrackBy, NewProject, NewTrack, NudgeClipMs,
+        NudgeMixerChannel, NudgeSelection, OpenCommandPalette, OpenProject, OpenTimeMachine,
+        PlayPause, Redo, ResizeSelectionDuration, ResumeFromCursor, SaveProject, SaveProjectAs,
+        SelectConsoleTab, SelectTool, SelectTrackBy, ShowView, SplitAtPlayhead, ToggleAiDrawer,
+        ToggleAutomation, ToggleClipMute, ToggleConsoleMaximize, ToggleCycle, ToggleEditor,
+        ToggleMetronome, ToggleMixer, TogglePencilTool, ToggleRecord, ToggleTrackMute,
+        ToggleTrackSolo, ToggleView, Undo, VerticalZoomIn, VerticalZoomOut, ZoomIn, ZoomOut,
+        ZoomToFit, ZoomToSelection,
     };
     use Focus::{MainCanvas, Other, TextInput};
     use MixerParam::{Pan, Volume};
@@ -1994,16 +2006,38 @@ mod tests {
         assert_eq!(canvas().resolve(KeyK, Modifiers::none()), PassThrough);
         assert_eq!(canvas().resolve(KeyK, Modifiers::alt()), PassThrough);
         assert_eq!(canvas().resolve(KeyK, Modifiers::shift()), PassThrough);
+    /// 判据（T-FIX-1482 / T-FIX-2002043）：`Cmd/Ctrl+N` = 新建空白工程，
+    /// `Cmd/Ctrl+Shift+N` = 新建 MIDI 轨；两条入口物理码/逻辑键同解、
+    /// `Cmd`（meta）侧同解，未点名的 `Alt`/`Cmd+Alt` 变体仍放行。
+    #[test]
+    fn ctrl_n_opens_a_new_project_and_shift_n_adds_a_track() {
+        assert_eq!(canvas().resolve(KeyN, Modifiers::ctrl()), Act(NewProject));
+        assert_eq!(
+            canvas().resolve_logical(LKey::Character('n'), Modifiers::ctrl()),
+            Act(NewProject)
+        );
+        assert_eq!(canvas().resolve(KeyN, Modifiers::meta()), Act(NewProject));
+
         let ctrl_shift = Modifiers {
             shift: true,
             ..Modifiers::ctrl()
         };
         assert_eq!(canvas().resolve(KeyK, ctrl_shift), PassThrough);
+        assert_eq!(canvas().resolve(KeyN, ctrl_shift), Act(NewTrack));
+        assert_eq!(
+            canvas().resolve_logical(LKey::Character('n'), ctrl_shift),
+            Act(NewTrack)
+        );
+
+        // 邻居一位不动：裸 N / Alt+N 放行；Cmd/Ctrl+Alt+N 仍是节拍器（既有binding）。
+        assert_eq!(canvas().resolve(KeyN, Modifiers::none()), PassThrough);
+        assert_eq!(canvas().resolve(KeyN, Modifiers::alt()), PassThrough);
         let ctrl_alt = Modifiers {
             alt: true,
             ..Modifiers::ctrl()
         };
         assert_eq!(canvas().resolve(KeyK, ctrl_alt), PassThrough);
+        assert_eq!(canvas().resolve(KeyN, ctrl_alt), Act(ToggleMetronome));
     }
 
     /// 判据：`Cmd/Ctrl+Alt+A` = 展开 / 收起 AI 抽屉（键盘入口，界面决定）。

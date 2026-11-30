@@ -39,22 +39,29 @@ fn ctrl_t_resolves_to_split_not_track_add() {
     );
 }
 
-/// ② `Cmd/Ctrl+N` 新建 MIDI 轨有解析表绑定 + 宿主落点 + 快捷键表登记。
+/// ② T-FIX-1482 / T-FIX-2002043：`Cmd/Ctrl+N` = 新建空白工程，
+/// `Cmd/Ctrl+Shift+N` = 新建 MIDI 轨；两者都有解析表绑定 + 宿主落点 + 快捷键表登记。
 #[test]
-fn cmd_n_is_wired_to_new_track_end_to_end() {
+fn cmd_n_is_wired_to_new_project_and_shift_n_to_new_track() {
     assert!(
         INPUT.contains(
-            "(Key::Character('n'), false, false) => Resolution::Action(Action::NewTrack)"
+            "(Key::Character('n'), false, false) => Resolution::Action(Action::NewProject)"
         ),
-        "Cmd/Ctrl+N 必须解析成 Action::NewTrack（该格此前空闲）"
+        "Cmd/Ctrl+N 必须解析成 Action::NewProject（与文件菜单「新建空白工程」一致）"
     );
     assert!(
-        HOST.contains("Action::NewTrack =>"),
-        "apply_action 必须有 Action::NewTrack 臂，否则键被消费却什么都不做"
+        INPUT
+            .contains("(Key::Character('n'), true, false) => Resolution::Action(Action::NewTrack)"),
+        "Cmd/Ctrl+Shift+N 必须解析成 Action::NewTrack（新建轨的同族入口）"
     );
     assert!(
-        CLI.contains("Cmd/Ctrl+N → 新建 MIDI 合成器轨"),
-        "SHORTCUTS 主表必须登记 Cmd/Ctrl+N（--print-shortcuts 的官方口径）"
+        HOST.contains("Action::NewProject =>") && HOST.contains("Action::NewTrack =>"),
+        "apply_action 必须同时有 NewProject / NewTrack 臂，否则键被消费却什么都不做"
+    );
+    assert!(
+        CLI.contains("Cmd/Ctrl+N → 新建空白工程")
+            && CLI.contains("Cmd/Ctrl+Shift+N → 新建 MIDI 合成器轨"),
+        "SHORTCUTS 主表必须登记两条新键位（--print-shortcuts 的官方口径）"
     );
 }
 
@@ -97,12 +104,16 @@ fn misleading_ctrl_t_comment_is_gone() {
     );
 }
 
-/// ⑤ 菜单如实标注新建轨的键位（Cmd/Ctrl+N）。
+/// ⑤ 菜单如实标注两条键位：新建空白工程 (Ctrl+N) / 新建 MIDI 轨 (Ctrl+Shift+N)。
 #[test]
-fn new_track_menu_labels_the_shortcut() {
+fn new_project_and_new_track_menu_labels_the_shortcuts() {
     assert!(
-        APP.contains("新建 MIDI 合成器轨 (Cmd/Ctrl+N)"),
-        "菜单项必须标注 Cmd/Ctrl+N，否则用户不知道新建轨的键盘入口"
+        APP.contains("新建空白工程 (Ctrl+N)"),
+        "文件菜单必须标注 Ctrl+N，否则用户不知道新建空白工程的键盘入口"
+    );
+    assert!(
+        APP.contains("新建 MIDI 合成器轨 (Ctrl+Shift+N)"),
+        "菜单项必须标注 Ctrl+Shift+N，否则用户不知道新建轨的键盘入口"
     );
 }
 

@@ -28175,6 +28175,14 @@ fn apply_action(
         }
         // Cmd/Ctrl+N：新建 MIDI 合成器轨（界面决定；与菜单 `track-add-midi` 走
         // 同一个界面回调 `invoke_track_create_midi` ⇒ 同一条 Op 链，⛔ 不另造一条）。
+        // `Cmd/Ctrl+N`：新建空白工程（T-FIX-1482 / T-FIX-2002043）。
+        // 落点只能是界面回调：`wire_new_project` 注册的 `on_new_project` 是文件菜单
+        // 「新建空白工程」的同一条实现（含未保存改动的三选保护）。⛔ 不在宿主里
+        // 另造第二份新建逻辑；⛔ 不绕过 dirty 守卫。
+        Action::NewProject => {
+            ui.invoke_new_project();
+            true
+        }
         Action::NewTrack => {
             ui.invoke_track_create_midi();
             true
