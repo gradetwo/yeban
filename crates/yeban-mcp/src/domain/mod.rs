@@ -3393,13 +3393,10 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// 为什么 `0` 不给"等价于 1"的宽容：Agent 传 0 时最可能的意思是"我不想改任何东西"，
 /// 而"一次 Cmd+Z 至少撤一步"是界面侧的语义。含糊地替它决定一步，不如明确拒绝。
 fn parse_steps(call: &ToolCall) -> Result<usize, Fault> {
-    let raw = arg_u64(call, "steps")?.unwrap_or(1);
-    if raw == 0 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`steps` 必须 ≥ 1（缺省 = 1）",
-        ));
-    }
+    // 下界 1 的读者必须点名真实区间：`0` 与负数同一条文案，且 `data.expected`
+    // 与 schema 的上限同源（T-FIX-1824 / T-FIX-1107 同类残留）。
+    let expected = format!("1..={}", crate::undo_session::MAX_STEPS);
+    let raw = arg_u64_in(&call.arguments, "steps", 1, &expected)?.unwrap_or(1);
     usize::try_from(raw).map_err(|_| {
         Fault::domain(
             ErrorCode::InvalidParameterRange,
@@ -7484,13 +7481,10 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "`tempoBpm` 须为有限正数",
         ));
     }
-    let loop_iterations = arg_u64(call, "loopIterations")?.unwrap_or(1);
-    if loop_iterations == 0 {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            "`loopIterations` 须 ≥ 1",
-        ));
-    }
+    // 与 `parse_steps` 同一条下界 1 口径：0 / 负数都点名 1..=4096，不写“非负整数”。
+    let loop_expected = format!("1..={}", yeban_plugin_host::ara::MAX_LOOP_ITERATIONS);
+    let loop_iterations =
+        arg_u64_in(&call.arguments, "loopIterations", 1, &loop_expected)?.unwrap_or(1);
     let loop_iterations = usize::try_from(loop_iterations).map_err(|_| {
         Fault::domain(
             ErrorCode::InvalidParameterRange,
@@ -10900,6 +10894,93 @@ mod tests {
         domain.set_now_ms(1_760_000_000_000);
         assert_eq!(domain.now_ms(), 1_760_000_000_000);
         assert_eq!(domain.now_ms(), 1_760_000_000_000, "注入值必须稳定");
+    }
+
+    /// **T-FIX-1824**：`steps` 的 0 与负数必须同一条下界 1 文案，并点名 1..=10000。
+    ///
+    /// 直接构造 `ToolCall` 绕开 schema：这里钉的是领域读取器，不是 `minimum:1`
+    /// 的 schema 前置门。`steps` 是 `yeban_undo` / `yeban_redo` 共用的同一个读者。
+    #[test]
+    fn steps_zero_and_negative_state_the_same_lower_bound_copy() {
+        let direct = |name: &str, steps: Option<i64>| {
+            let mut arguments = Map::new();
+            if let Some(steps) = steps {
+                arguments.insert("steps".to_owned(), Value::from(steps));
+            }
+            ToolCall {
+                tool: crate::tools::tool(name).expect("工具已注册"),
+                arguments,
+            }
+        };
+        for name in ["yeban_undo", "yeban_redo"] {
+            for bad in [0_i64, -1] {
+                let fault = parse_steps(&direct(name, Some(bad))).expect_err("0 与负数都必须被拒");
+                let Fault::Domain {
+                    code,
+                    message,
+                    data,
+                    ..
+                } = &fault
+                else {
+                    panic!("必须是领域失败: {fault:?}");
+                };
+                assert_eq!(*code, ErrorCode::InvalidParameterRange);
+                assert!(
+                    message.starts_with("`steps` 必须是 1..=10000 的整数, 实际收到"),
+                    "0 与负数必须共用同一条下界文案: {message}"
+                );
+                assert!(!message.contains("非负整数"), "不得暗示 0 合法: {message}");
+                let data = data.as_ref().expect("必须带结构化 expected");
+                assert_eq!(data["expected"], "1..=10000");
+                assert_eq!(data["received"], bad);
+            }
+            assert_eq!(parse_steps(&direct(name, Some(1))).expect("合法值"), 1);
+            assert_eq!(parse_steps(&direct(name, None)).expect("缺省"), 1);
+        }
+    }
+
+    /// **T-FIX-1824**：`loopIterations` 的 0 / 负数也点名 1..=4096，不写“非负整数”。
+    ///
+    /// 直接构造 `ToolCall` 绕开 schema 的 `maximum:4096`：这里钉 plan 里的读取器。
+    #[test]
+    fn loop_iterations_zero_and_negative_name_the_real_range() {
+        let direct = |iterations: i64| {
+            let mut arguments = Map::new();
+            arguments.insert(
+                "pluginPath".to_owned(),
+                Value::String("/nonexistent/plugin.vst3".to_owned()),
+            );
+            arguments.insert(
+                "wavPath".to_owned(),
+                Value::String("/nonexistent/cap.wav".to_owned()),
+            );
+            arguments.insert("loopIterations".to_owned(), Value::from(iterations));
+            ToolCall {
+                tool: crate::tools::tool("yeban_ara_bind").expect("yeban_ara_bind 已注册"),
+                arguments,
+            }
+        };
+        for bad in [0_i64, -1] {
+            let fault = plan(&Domain::new(), &direct(bad)).expect_err("0 与负数都必须被拒");
+            let Fault::Domain {
+                code,
+                message,
+                data,
+                ..
+            } = &fault
+            else {
+                panic!("必须是领域失败: {fault:?}");
+            };
+            assert_eq!(*code, ErrorCode::InvalidParameterRange);
+            assert!(
+                message.contains("`loopIterations` 必须是 1..=4096 的整数")
+                    && !message.contains("非负整数"),
+                "必须点名真实区间且不得暗示 0 合法: {message}"
+            );
+            let data = data.as_ref().expect("必须带结构化 expected");
+            assert_eq!(data["expected"], "1..=4096");
+            assert_eq!(data["received"], bad);
+        }
     }
 
     /// **T-FIX-1107**：下界为 1 的整数实参，文案与 `expected` 必须写真实区间。

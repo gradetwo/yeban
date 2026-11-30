@@ -6093,20 +6093,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         }
         SET_TEMPO_POINT_KIND => {
             reject_set_tempo_point_fields(object)?;
-            let tick = read_required_u64(object, SET_TEMPO_POINT_TICK_FIELD)?;
-            if tick == 0 {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "`{SET_TEMPO_POINT_TICK_FIELD}` 必须 ≥ 1: tick 0 的时间点是**工程速度本身**, \
-                         由 `{SET_TEMPO_KIND}` 形态写（模型对 `tempo_map[0]` 报 `TempoMapZeroTick`）"
-                    ),
-                    serde_json::json!({
-                        "reason": "tempoMapZeroTick",
-                        "tick": tick,
-                    }),
-                ));
-            }
+            let tick = read_required_u64_at_least_one(object, SET_TEMPO_POINT_TICK_FIELD)?;
             let new_bpm = match object.get(SET_TEMPO_POINT_BPM_FIELD) {
                 // ⚠ **缺键 ≠ 删除**：`null` 是"删除该映射点"的唯一拼法 ⇒ 缺键响亮拒绝
                 // （与 `setTempo` 缺 `bpm` 同口径）。
@@ -6151,20 +6138,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         }
         SET_TIME_SIGNATURE_POINT_KIND => {
             reject_set_time_signature_point_fields(object)?;
-            let tick = read_required_u64(object, SET_TIME_SIGNATURE_POINT_TICK_FIELD)?;
-            if tick == 0 {
-                return Err(Fault::domain_with_data(
-                    ErrorCode::InvalidParameterRange,
-                    format!(
-                        "`{SET_TIME_SIGNATURE_POINT_TICK_FIELD}` 必须 ≥ 1: tick 0 的拍号是**工程拍号本身**, \
-                         由 `{SET_TIME_SIGNATURE_KIND}` 形态写（模型对 `time_signature_map[0]` 报 `TempoMapZeroTick`）"
-                    ),
-                    serde_json::json!({
-                        "reason": "tempoMapZeroTick",
-                        "tick": tick,
-                    }),
-                ));
-            }
+            let tick = read_required_u64_at_least_one(object, SET_TIME_SIGNATURE_POINT_TICK_FIELD)?;
             let value = object
                 .get(SET_TIME_SIGNATURE_POINT_TS_FIELD)
                 .ok_or_else(|| {
@@ -8916,6 +8890,53 @@ fn read_required_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fa
             }),
         )
     })
+}
+
+/// 读一个**必填**、下界为 1 的整数（`tick` 类的映射点用）。
+///
+/// 与 [`read_required_u64`] 的区别只在**下界文案**：0 与负数都必须说“必须是 ≥ 1 的
+/// 整数”，⛔ 不能再写“非负整数”把 0 说成合法（T-FIX-1824 / T-FIX-1107 同类残留）。
+/// tick 0 仍保留既有 `tempoMapZeroTick` reason；负数/非整数保留
+/// `valueMustBeUnsignedInteger`，两者共用同一条模板，只有 `received` 不同。
+fn read_required_u64_at_least_one(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
+    const EXPECTED: &str = "≥ 1";
+    let raw = object
+        .get(field)
+        .ok_or_else(|| missing(field, "≥ 1 的整数"))?;
+    match raw.as_u64() {
+        Some(number) if number >= 1 => Ok(number),
+        Some(0) => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 0"),
+            serde_json::json!({
+                "field": field,
+                "reason": "tempoMapZeroTick",
+                "tick": 0,
+                "expected": EXPECTED,
+                "received": 0,
+            }),
+        )),
+        Some(number) => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 {number}"),
+            serde_json::json!({
+                "field": field,
+                "reason": "valueMustBeUnsignedInteger",
+                "expected": EXPECTED,
+                "received": number,
+            }),
+        )),
+        None => Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{field}` 必须是 {EXPECTED} 的整数, 实际收到 {raw}"),
+            serde_json::json!({
+                "field": field,
+                "reason": "valueMustBeUnsignedInteger",
+                "expected": EXPECTED,
+                "received": raw,
+            }),
+        )),
+    }
 }
 
 fn read_required_u8(object: &Map<String, Value>, field: &str) -> Result<u8, Fault> {
@@ -29616,5 +29637,59 @@ mod tests {
             compile(&project, &track, &clip_id, &ops_front).is_ok(),
             "插到首槽成为来源设备必须放行"
         );
+    }
+
+    /// **T-FIX-1824**：两个映射点 `tick` 的 0 / 负数共用“必须是 ≥ 1 的整数”文案。
+    ///
+    /// 0 保留 `tempoMapZeroTick`，负数保留 `valueMustBeUnsignedInteger`；
+    /// 两者都必须带 `data.expected`，且不得再出现“非负整数”。
+    #[test]
+    fn point_ticks_zero_and_negative_name_the_positive_lower_bound() {
+        for (kind, value_key, value) in [
+            (
+                SET_TEMPO_POINT_KIND,
+                SET_TEMPO_POINT_BPM_FIELD,
+                serde_json::json!(120.0),
+            ),
+            (
+                SET_TIME_SIGNATURE_POINT_KIND,
+                SET_TIME_SIGNATURE_POINT_TS_FIELD,
+                serde_json::json!("3/4"),
+            ),
+        ] {
+            for bad in [0_i64, -1] {
+                let mut op = serde_json::json!({"kind": kind, "tick": bad});
+                op[value_key] = value.clone();
+                let fault = parse_ops(&serde_json::json!([op])).expect_err("0 与负数都必须被拒");
+                let Fault::Domain {
+                    code,
+                    message,
+                    data,
+                    ..
+                } = &fault
+                else {
+                    panic!("必须是领域失败: {fault:?}");
+                };
+                assert_eq!(*code, ErrorCode::InvalidParameterRange);
+                assert!(
+                    message.starts_with("`tick` 必须是 ≥ 1 的整数, 实际收到"),
+                    "0 与负数必须共用同一条下界文案: {message}"
+                );
+                assert!(!message.contains("非负整数"), "不得暗示 0 合法: {message}");
+                let data = data.as_ref().expect("必须带结构化 expected");
+                assert_eq!(data["expected"], "≥ 1");
+                assert_eq!(data["received"], bad);
+                if bad == 0 {
+                    assert_eq!(data["reason"], "tempoMapZeroTick");
+                    assert_eq!(data["tick"], 0);
+                } else {
+                    assert_eq!(data["reason"], "valueMustBeUnsignedInteger");
+                }
+            }
+            // tick 1 必须照常通过（不是把整个形态收紧）。
+            let mut good = serde_json::json!({"kind": kind, "tick": 1});
+            good[value_key] = value;
+            parse_ops(&serde_json::json!([good])).expect("tick 1 必须合法");
+        }
     }
 }
