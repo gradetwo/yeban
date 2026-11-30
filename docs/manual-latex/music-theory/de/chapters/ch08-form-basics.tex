@@ -1,0 +1,207 @@
+\clearpage
+\chapter{Formgrundlagen}
+
+\classquote{夫人之立言，因字而生句，积句而成章，积章而成篇。\\
+Wenn Menschen Worte festhalten, entstehen aus Zeichen Sätze, sammeln sich Sätze zu Abschnitten und Abschnitte zu einem ganzen Werk.}{The Literary Mind and the Carving of Dragons · Chapters and Sentences}{Zeichen ergeben Sätze, Sätze ergeben Abschnitte, Abschnitte ergeben ein Ganzes — dieselbe Leiter wie Motiv, Phrase, Abschnitt, Stück. Form ist keine Vorlage zum Ausfüllen, sondern ein Plan dafür, was der Hörer behalten, erwarten und schließlich bekommen soll.}
+
+\label{sec:form-basics}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Einen Song in funktionale Abschnitte zerlegen, statt ihn nur als „ein paar durchlaufende Passagen“ zu beschreiben.
+  \item Viertaktige Phrasen mit Wiederholung, Variante und Kontrast zu achttaktigen, sechzehntaktigen oder ganzen Songstrukturen ordnen.
+  \item AABA und Strophe--Refrain erkennen und die Stärken und Risiken beider erklären.
+  \item Einen Übergang entwerfen, der wirklich landet, und die Struktur anschließend in Yebans Arrangement-Ansicht mit Clip-Kopieren, Einfügen und der Abschnittsleiste auslegen.
+\end{itemize}
+
+\section{Form: die Zeit in erinnerbare Ebenen teilen}
+
+Form ist die Organisation eines Stücks über die Zeit. Sie beantwortet nicht „ist diese Passage gut?“, sondern „wofür ist jede Passage zuständig, und warum beginnt die nächste hier?“. Dieselbe Akkordschleife, dreimal als achttaktiger Abschnitt wiederholt, klingt anders als dasselbe Material als Strophe--Refrain--Strophe--Refrain. Das Material hat sich nicht geändert; seine Position und Funktion schon.
+
+Form hat Ebenen. Die kleinste Einheit ist das Motiv, meist ein oder zwei Takte. Mehrere Motive ergeben eine Phrase, oft vier oder acht Takte. Mehrere Phrasen ergeben einen Abschnitt, oft acht bis zweiunddreißig Takte. Mehrere Abschnitte ergeben den ganzen Song. Das vorige Kapitel hat ein Motiv zur Phrase wachsen lassen; dieses Kapitel setzt Phrasen zu Abschnitten und Abschnitte zu einem Song zusammen.
+
+Die Ebenen sind nicht allein durch Taktzahlen definiert. Ein achttaktiger Abschnitt kann eine lange Phrase enthalten; ein viertaktiger Abschnitt zwei zweitaktige Phrasen nebeneinander. Um einen Abschnitt zu erkennen, fragen Sie zuerst, ob er eigenen Anfang, Entwicklung und Schluss hat, und dann, ob er eine andere Aufgabe erfüllt als seine Nachbarn. Namen wie Strophe, Refrain und Bridge sind Funktionsnamen, keine Längennamen.
+
+\section{Wiederholung und Variante: vier Grundwerkzeuge}
+
+Musik nutzt Wiederholung, um eine Karte zu bauen, und Variante, um Richtung zu erzeugen. Ohne Wiederholung kann der Hörer sich nichts merken; ohne Variante driftet er. Vier Werkzeuge decken den Großteil des Pop-Schreibens ab.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+\toprule
+Werkzeug & Wie es wirkt & Wirkung und Risiko \\
+\midrule
+Exakte Wiederholung & dieselbe Phrase oder derselbe Abschnitt kehrt mit im Wesentlichen unveränderter Tonhöhe, Rhythmik und Harmonik zurück & baut Gedächtnis und bestätigt die Struktur; mehr als zwei exakte Durchläufe können stocken \\
+Variierte Wiederholung & Gerüst behalten; Schluss, Rhythmus, Lage, Arrangement oder Text ändern & vertraut und doch in Bewegung; zu viel Änderung verliert die Identität „desselben Abschnitts“ \\
+Sequenz / Transposition & den ganzen Gedanken um Skalenschritte oder Halbtöne nach oben oder unten versetzen & erzeugt Richtung und Auftrieb; endlose Sequenzen werden mechanisches Klettern \\
+Kontrast & neues Material, neue Tonart, rhythmische Dichte, Lage oder Klangfarbe & markiert Abschnittsgrenze und Wendung; zu viel Kontrast klingt wie ein anderer Song \\
+\bottomrule
+\end{tabular}
+
+Tabelle 8-1: die vier grundlegenden Ordnungswerkzeuge. Entscheiden Sie, was ein Abschnitt einprägsam machen soll, und dann, wo wiederholt und wo variiert wird.
+\end{center}
+
+Ein brauchbares Verhältnis ist zwei zu eins: zwei erkennbare Wiederholungen auf eine klare Änderung. AABA stellt A dreimal auf, aber der zweite und dritte A sind meist keine wörtlichen Kopien. Strophe--Refrain wiederholt den Refrain, doch jeder Durchlauf darf Text, Arrangement oder Schluss ändern. Wiederholung gibt dem Ohr eine Karte; Variante gibt ihm ein Wegzeichen.
+
+\section{Übliche Form eins: AABA}
+
+AABA ist eine der klassischen Kurzformen, oft ein Zweiunddreißigtakt-Song: vier achttaktige Abschnitte in der Reihenfolge A--A--B--A. A stellt das Thema vor, das zweite A ändert meist Text oder Arrangement, B (die Bridge) wendet in eine neue Richtung, und das letzte A kehrt zurück und schließt.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i/\lab/\x/\a/\b in {0/A/0/1/8,1/A/3.3/9/16,2/B/6.6/17/24,3/A/9.9/25/32} {
+    \draw[rounded corners=2pt,fill=gray!12] (\x,0) rectangle ++(3.0,0.9);
+    \node at (\x+1.5,0.45) {\textbf{\lab}};
+    \node[below,font=\tiny] at (\x+1.5,-0.04) {Takte \a--\b};
+  }
+  \draw[<->,gray] (0,1.05) -- (3.0,1.05) node[midway,above,font=\tiny]{vorstellen};
+  \draw[<->,gray] (3.3,1.05) -- (6.3,1.05) node[midway,above,font=\tiny]{bestätigen};
+  \draw[<->,gray] (6.6,1.05) -- (9.6,1.05) node[midway,above,font=\tiny]{ausbrechen};
+  \draw[<->,gray] (9.9,1.05) -- (12.9,1.05) node[midway,above,font=\tiny]{zurückkehren};
+\end{tikzpicture}
+
+Abbildung 8-1: eine Zweiunddreißigtakt-AABA-Karte. Die vier Achttaktblöcke stellen vor, bestätigen, brechen aus und kehren zurück; B muss keine neue Tonart sein, aber eine erkennbar andere Richtung haben.
+\end{minipage}
+\end{center}
+
+AABAs Stärke ist die kleine Gedächtnislast und die saubere Rückkehr. Der Hörer muss nur ein A erkennen und bekommt am Ende einen vertrauten Schluss. B bietet einen kontrollierten Ausbruch, ohne den Song zu zerlegen. Das Risiko ist Flachheit: Nutzen alle drei A-Durchläufe denselben Text, dasselbe Arrangement und denselben Rhythmus, wirkt das letzte wie Füllmaterial; führt B nur die Akkorde von A fort, gibt es keinen echten Ausbruch.
+
+Um AABA zu schreiben, legen Sie zuerst A's viertaktige Frage und viertaktige Antwort fest und ändern dann einmal den Schlusston oder Rhythmus der Antwort, um A' zu erhalten. B kann in die Mollparallele oder Subdominante gehen oder einfach rhythmische Dichte und Lage ändern. Das letzte A muss nicht wörtlich zurückkehren; heben Sie die letzte Phrase, ändern Sie die Instrumentierung oder legen Sie Harmonik dazu, damit die Rückkehr mehr wiegt als die erste Aussage.
+
+\section{Übliche Form zwei: Strophe--Refrain}
+
+Strophe--Refrain ist die Standardform von modernem Pop, Rock und Folk. Sie hängt nicht an einem großen wiederholten Abschnitt; sie wechselt zwei Funktionen ab. Die Strophe trägt Erzählung, Aufbau und niedrigere Energie. Der Refrain trägt den Titel, den emotionalen Höhepunkt und den Hook. Ein Pre-Chorus steigt oft dazwischen an, und später kann eine Bridge oder ein Instrumental auftauchen.
+
+Ein übliches Achtteile-Gerüst ist Intro--Strophe 1--Refrain 1--Strophe 2--Refrain 2--Bridge--Refrain 3--Outro. Jede Strophe ändert den Text; jeder Refrain behält die gleiche Kernzeile; die Bridge verlässt die harmonischen und rhythmischen Gewohnheiten beider; der letzte Refrain schiebt die Energie am höchsten und ein kurzes Outro landet sie.
+
+Strophe und Refrain unterscheiden sich durch mehr als die Textposition. Strophen liegen meist tiefer, nutzen sprachähnlichen Rhythmus und halten das Arrangement dünner. Refrains liegen höher, nutzen offene Vokale, füllen Drums und Tiefen und landen den Titel auf einer schweren Zählzeit. Der Pre-Chorus verbindet beide Enden: Er verkürzt oft Phrasen, erhöht die harmonische Spannung, legt eine steigende Linie dazu oder beschleunigt die Drums, damit der Refrain einen Start hat.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.22\linewidth}p{0.20\linewidth}}
+\toprule
+Form & Stärken & Risiken & Geeignet für \\
+\midrule
+AABA & kleine Gedächtnislast, sauberer Schluss, gut für kurze Stücke & drei A-Durchläufe können flach werden; B kann zu bloß „anderen Akkorden“ werden & Jazzstandards, klassischer Pop, kurze Erzählungen \\
+Strophe--Refrain & klarer emotionaler Bogen; der Refrain lässt sich verstärken & Strophen können zu Wartesälen werden; die Bridge kann überflüssig sein & moderner Pop, Rock, Folk, Kurzform-Songs \\
+\bottomrule
+\end{tabular}
+
+Tabelle 8-2: wie AABA und Strophe--Refrain die Arbeit aufteilen. Keine Form ist überlegen; sie legen das Gewicht an verschiedene Stellen.
+\end{center}
+
+Um Strophe--Refrain zu schreiben, legen Sie zuerst den Refraintitel und seine harmonische Landung fest und schreiben dann eine Strophe, die nicht mit ihm konkurriert. Nutzt die Strophe bereits Lage, Dichte und Akzente des Refrains, hat der Refrain keinen Raum zum Steigen. Ist der Refrain nur eine schnellere Strophe, gibt es keinen echten Gangwechsel. Ein Pre-Chorus ist optional, aber wenn Strophe und Refrain in Lage oder Rhythmus weit auseinanderliegen, ist er die billigste Brücke.
+
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1.35cm,y=0.85cm,font=\scriptsize]
+  \draw[->,gray] (0,0) -- (7.6,0) node[right,font=\tiny]{Abschnitt};
+  \draw[->,gray] (0,0) -- (0,4.2) node[above,font=\tiny]{Energie};
+  \foreach \x/\lab in {0/In,1/V1,2/C1,3/V2,4/C2,5/Br,6/C3,7/Out} {
+    \draw[gray!30] (\x,0) -- (\x,3.8);
+    \node[below,font=\tiny,rotate=30,anchor=east] at (\x,0) {\lab};
+  }
+  \draw[very thick] plot coordinates {(0,0.8) (1,1.5) (2,3.2) (3,1.8) (4,3.4) (5,1.2) (6,4.0) (7,0.5)};
+  \foreach \x/\y in {0/0.8,1/1.5,2/3.2,3/1.8,4/3.4,5/1.2,6/4.0,7/0.5} {
+    \fill (\x,\y) circle (1.5pt);
+  }
+\end{tikzpicture}
+
+Abbildung 8-2: die Energiekurve von Strophe--Refrain. Die Bridge senkt sich bewusst, der letzte Refrain steigt am höchsten, das Outro fällt schnell; die Kurve zeigt relative Energie, nicht exakte Tonhöhe oder Lautstärke.
+\end{minipage}
+\end{center}
+
+\section{Übergänge: dem nächsten Abschnitt einen Grund zum Starten geben}
+
+Der schlechteste Übergang ist ein harter Schnitt in etwas, das wie ein anderer Song klingt. Ein Übergang muss nicht lang sein, aber ein hörbares Signal haben: eine Tempowechsel, harmonische Spannung, ein Drum-Fill, ein Lagenhub, eine Motivübergabe oder eine klare Pause. Vier Typen decken den Großteil des Pop-Schreibens ab.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.38\linewidth}p{0.30\linewidth}}
+\toprule
+Übergang & Wie er wirkt & Worauf achten \\
+\midrule
+Harter Schnitt & der vorige Abschnitt endet, der nächste beginnt direkt auf einer schweren Zählzeit & gut für einen kurzen, kraftvollen Refrain; zu abrupt, wenn Tonart oder Lage weit springen \\
+Drum-Fill & in den letzten ein oder zwei Schlägen Snare, Toms oder beschleunigende Einzelschläge ergänzen & der allgemeinste Auftrieb; zu viel Fill stiehlt dem Refrain die Eins \\
+Riser / Fall & Riser, Reverse-Becken, Rauschen oder Streicherglissando nach oben oder unten schieben & den Anstieg auf die Refrainlandung ausrichten; zu lang wird es Warten \\
+Gemeinsamer Akkord / Motiv & auf einem Akkord, Motiv oder Melodieton drehen, den beide Abschnitte teilen & am natürlichsten und am leichtesten zu übersehen; einen Schlag früher setzen \\
+\bottomrule
+\end{tabular}
+
+Tabelle 8-3: vier übliche Abschnittsübergänge. Entscheiden Sie, auf welchem Schlag der nächste Abschnitt beginnt, und arbeiten Sie dann rückwärts zur Länge des Übergangs.
+\end{center}
+
+Eine praktische Checkliste: Haben die letzten zwei Schläge des Übergangs eine klare Beschleunigung oder Pause? Landet der erste Akzent des nächsten Abschnitts dort, wo der Hörer ihn erwartet? Wird das im Übergang genutzte Motiv vom nächsten Abschnitt aufgegriffen? Sind alle drei Antworten nein, sind es wahrscheinlich nur zwei aneinandergeschnittene Abschnitte.
+
+\section{Wie es in Yeban geht}
+
+Yebans Arrangement-Ansicht eignet sich zum Auslegen der Struktur; sie entscheidet die Struktur nicht für Sie. Schreiben Sie die Abschnitte und Taktbereiche zuerst auf Papier und legen Sie dann Clips im Projekt ab.
+
+\begin{enumerate}
+  \item Zuerst eine Strukturtabelle schreiben: zum Beispiel A Takte 1--8, A' Takte 9--16, B Takte 17--24, A'' Takte 25--32. Notieren Sie daneben die Funktion jedes Abschnitts (vorstellen, bestätigen, ausbrechen, zurückkehren).
+  \item Einen Clip auswählen und \texttt{Ctrl+C} zum Kopieren, \texttt{Ctrl+V} zum Einfügen drücken. Einfügen landet auf der ausgewählten Spur am Abspielkopf, und mehrere Clips behalten ihren relativen Abstand. \texttt{Ctrl+X} schneidet aus.
+  \item Um den ausgewählten Clip direkt hinter sich zu wiederholen, \texttt{Ctrl+D} drücken: ohne Notenauswahl dupliziert es den ausgewählten Arrangement-Clip, setzt die Kopie ans Ende des Originals und hängt „ (Copy)“ an den Clipnamen. Hat die Piano-Rolle noch eine Notenauswahl, dupliziert \texttt{Ctrl+D} stattdessen die Noten, nicht den ganzen Clip.
+  \item Über die Spurköpfe oder den Mixer die Rolle jeder Spur prüfen (Drums, Bass, Akkorde, Melodie). Spur- und Clipnamen sind in der aktuellen GUI schreibgeschützt: Spurkopf und Mixer haben kein Umbenennungsfeld, und neue Clips erhalten generierte Namen wie \texttt{Clip} und \texttt{Clip 2}. Zum Umbenennen MCP \texttt{setTrackName} / \texttt{setClipName} verwenden; der GUI-Eintrag zum Umbenennen ist noch nicht verfügbar.
+  \item Die Abschnittsleiste über dem Arrangement zeigt vorhandene \texttt{sections} (Name, Farbe, Start-/Endposition); ein Klick auf eine Abschnittskarte setzt den Abspielkopf an ihren Anfang. Die aktuelle GUI kann Abschnitte auf der Leiste nicht erstellen, ziehen oder umbenennen; Abschnittsdaten müssen aus der Projektdatei oder über MCP \texttt{setSection} kommen.
+  \item Die Songübersicht öffnen und prüfen, ob die Abschnittsgrenzen mit den Taktzahlen übereinstimmen. Ist die Leiste leer, hat das Projekt keine \texttt{sections}; das ist keine kaputte UI.
+\end{enumerate}
+
+\screenshot{arrangement-aaba-structure}{AABA-Abschnittsstruktur in der Arrangement-Ansicht}{AABA-Abschnittsstruktur in der Arrangement-Ansicht}
+
+\textbf{Umfangshinweis:} Yeban hat derzeit keine automatische Formanalyse, Abschnittserkennung, Abschnittsbenennung oder Funktion „aus einer Struktur einen ganzen Song erzeugen“. Die Abschnittsleiste liest nur vorhandene \texttt{sections}; sie leitet sie nicht aus Audio oder MIDI ab. Clip-Kopieren dupliziert Platzierung und Clip-Referenzen, nicht Text, Arrangement oder Akkorde. Strukturelles Urteil kommt weiterhin aus Ihrem Gehör und manueller Auslegung.
+
+\section{Songform und Energiestufen in echten Songs}
+
+\begin{itemize}
+  \item \textbf{The Weeknd, „Blinding Lights“}: beginnt mit dem Synth-Hook, zieht sich für die Strophe zurück, steigt durch den Pre-Chorus und blüht im Refrain auf — ein Lehrbuchbogen des modernen Pop.
+  \item \textbf{Adele, „Rolling in the Deep“}: startet mit nackter Gitarre und Klatschen und fügt Abschnitt für Abschnitt Kick, Klavier, Streicher und Backing-Vocals hinzu, sodass die Arrangementdichte die Formgrenzen markiert.
+  \item \textbf{Zhao Lei, „Chengdu“ (成都)}: hält sich in der Strophe auf Akustikgitarre und nahen Gesang zurück, bevor Streicher und Refrainstimmen den Kehrreim heben.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreiben Sie die Taktbereiche eines Zweiunddreißigtakt-AABA und nennen Sie die Funktion von B.
+  \par\noindent Antwort: A Takte 1--8, A' Takte 9--16, B Takte 17--24, A'' Takte 25--32. B verlässt die Hauptrichtung und liefert Kontrast und Wendung; das letzte A kehrt zurück und schließt.
+  \item Wo würden Sie einen Pre-Chorus zwischen einer achttaktigen Strophe und einem achttaktigen Refrain setzen, und was muss er leisten?
+  \par\noindent Antwort: zwischen dem Ende der Strophe und dem Anfang des Refrains, meist vier bis acht Takte; er sollte Phrasen verkürzen, harmonische Spannung erhöhen oder die Drums beschleunigen, um die niedrigere Energie der Strophe mit dem Höhepunkt des Refrains zu verbinden.
+  \item Worin unterscheidet sich das Hören, wenn eine viertaktige Phrase exakt viermal wiederholt wird, gegenüber einer Umwandlung in AABA?
+  \par\noindent Antwort: vier exakte Durchläufe bestätigen nur und können flach werden; AABA führt im dritten Durchlauf B ein und gibt dem Ohr einen kontrollierten Ausbruch vor der Rückkehr.
+  \item Entwerfen Sie einen zweitaktigen Übergang von der Strophe zum Refrain: nennen Sie Signal, Landung und Risiko.
+  \par\noindent Antwort: offen. Eine gültige Antwort braucht ein hörbares Signal (Drum-Fill, Riser, gemeinsamer Akkord oder Motivbrücke), eine klare Refrain-Eins und eine Risikokontrolle (zum Beispiel darf der Riser die Refrain-Eins nicht verdecken).
+  \item Kopieren Sie in Yeban den Clip aus Takt 1--4 nach Takt 5--8 und dann auf eine andere Spur. Nennen Sie die Bedienung und ihre Voraussetzungen.
+  \par\noindent Antwort: Clip auswählen, \texttt{Ctrl+C}, Zielspur wählen, Abspielkopf auf Takt 5 setzen, \texttt{Ctrl+V}; zum Kopieren auf eine andere Spur vor dem Einfügen die ausgewählte Spur wechseln. Zum direkten Wiederholen hinter sich funktioniert auch \texttt{Ctrl+D}, aber vorher eine eventuelle Notenauswahl in der Piano-Rolle aufheben.
+\end{enumerate}
+\end{exercise}
+
+\section{Karte der Hilfethemen}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.45\linewidth}p{0.18\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der App & Hinweis \\
+\midrule
+Form und Ebenen & \texttt{music-theory-form} & Konzept \\
+Wiederholung und Variante & \texttt{music-theory-repetition-variation} & Tabelle 8-1 \\
+AABA & \texttt{music-theory-aaba} & Abbildung 8-1 \\
+Strophe--Refrain & \texttt{music-theory-verse-chorus} & Tabelle 8-2 \\
+Übergänge & \texttt{music-theory-transition} & Tabelle 8-3 \\
+So geht es in Yeban & \texttt{music-theory-arrangement-structure} & Clips und Abschnittsleiste \\
+Übungen & \texttt{music-theory-ch8-practice} & Antworten am Kapitelende \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Weiterlesen}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „The small binary.“} \url{https://openmusictheory.github.io/smallBinary.html} — nutzt die zweiteilige Form, um Wiederholung, Kontrast und Rückkehr zu zeigen, das einfachste Strukturskelett.
+  \item \textbf{YouTube, „The Hidden Structure Behind Every Song You’ve Ever Heard.“} \url{https://www.youtube.com/watch?v=v8fXuLi9Rb4} — ein zweiminütiger Überblick, der Noten, Rhythmus, Melodie, Harmonik und Form verbindet.
+\end{itemize}
