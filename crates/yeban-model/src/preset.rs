@@ -12,7 +12,7 @@
 //! JSON 加投影（构造期纯函数），应用时不触发采样解码。
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -494,23 +494,87 @@ enum HomePlatform {
     Windows,
 }
 
-/// 用户预制库默认位置：用户主目录下预制库，抄 Logic
-/// `~/Music/Audio Music Apps/Patches/`（设计稿 §7 已定夺）。
+/// 用户库目录的平台口径（ISS-MX1ZU9N5-0E7A7E）：macOS 保留 Logic 布局；
+/// Linux 走 XDG 数据目录；Windows 走平台惯例（APPDATA）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // 三平台变体在 cfg 分支与单测中各自使用
+enum LibraryPlatform {
+    MacOs,
+    Linux,
+    Windows,
+}
+
+fn library_platform() -> LibraryPlatform {
+    #[cfg(target_os = "macos")]
+    return LibraryPlatform::MacOs;
+    #[cfg(target_os = "windows")]
+    return LibraryPlatform::Windows;
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    return LibraryPlatform::Linux;
+}
+
+/// 纯函数：按平台解析用户库**根**（不读进程环境，三平台判据可直接注入）。
+/// XDG_DATA_HOME / APPDATA 只有绝对路径才采信，否则回落到主目录下的规范位置。
+fn resolve_library_root(
+    platform: LibraryPlatform,
+    home: &Path,
+    xdg_data_home: Option<&str>,
+    appdata: Option<&str>,
+) -> PathBuf {
+    match platform {
+        LibraryPlatform::MacOs => home.join("Music").join("Audio Music Apps"),
+        LibraryPlatform::Linux => {
+            let base = xdg_data_home
+                .filter(|value| Path::new(value).is_absolute())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".local").join("share"));
+            base.join("yeban")
+        }
+        LibraryPlatform::Windows => {
+            let base = appdata
+                .filter(|value| Path::new(value).is_absolute())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join("AppData").join("Roaming"));
+            base.join("yeban")
+        }
+    }
+}
+
+fn user_library_root() -> Result<PathBuf, String> {
+    let home = user_home_dir()?;
+    let platform = library_platform();
+    let xdg = non_empty_env("XDG_DATA_HOME");
+    let appdata = non_empty_env("APPDATA");
+    Ok(resolve_library_root(
+        platform,
+        &home,
+        xdg.as_deref(),
+        appdata.as_deref(),
+    ))
+}
+
+fn library_subdir(platform: LibraryPlatform, presets: bool) -> &'static str {
+    match (platform, presets) {
+        (LibraryPlatform::MacOs, true) => "Patches",
+        (LibraryPlatform::MacOs, false) => "Project Templates",
+        (LibraryPlatform::Linux | LibraryPlatform::Windows, true) => "presets",
+        (LibraryPlatform::Linux | LibraryPlatform::Windows, false) => "templates",
+    }
+}
+
+/// 用户预制库默认位置（ISS-MX1ZU9N5-0E7A7E）：macOS 保留 Logic
+/// `~/Music/Audio Music Apps/Patches/`；Linux 用 XDG（缺省
+/// `~/.local/share/yeban/presets`）；Windows 用 `%APPDATA%/yeban/presets`。
 ///
 /// # Errors
 ///
 /// 主目录不可解析（见 [`user_home_dir`]）。
 pub fn user_preset_library_dir() -> Result<PathBuf, String> {
-    Ok(user_home_dir()?
-        .join("Music")
-        .join("Audio Music Apps")
-        .join("Patches"))
+    Ok(user_library_root()?.join(library_subdir(library_platform(), true)))
 }
 
-/// 用户工程模板库默认位置：与 [`user_preset_library_dir`] **同源**（同一个
-/// `~/Music/Audio Music Apps/` 父目录），抄 Logic 的
-/// `~/Music/Audio Music Apps/Project Templates/`（Logic 把用户模板放在
-/// `Audio Music Apps` 下与 `Patches` 并列的 `Project Templates` 文件夹）。
+/// 用户工程模板库默认位置：与 [`user_preset_library_dir`] **同源同规则**
+/// （macOS 的 `Project Templates`，Linux/Windows 的 `templates`）。
 ///
 /// 模板不是新格式：存进这个目录的 `.yeban` 工程文件就是模板；目录内部按
 /// 「曲风 / 子曲风 / 模板名」三级组织（Wang 2026-11-17 定案）。目录的创建与
@@ -521,10 +585,21 @@ pub fn user_preset_library_dir() -> Result<PathBuf, String> {
 ///
 /// 主目录不可解析（见 [`user_home_dir`]）。
 pub fn user_template_library_dir() -> Result<PathBuf, String> {
+    Ok(user_library_root()?.join(library_subdir(library_platform(), false)))
+}
+
+/// 兼容口径：旧版本在**所有平台**都把用户预制放进 Logic 布局的
+/// `~/Music/Audio Music Apps/Patches/`。升级后仍须能列出这些旧预制
+/// （双读，见 `yeban_mcp::domain::preset::user_library_presets`），⛔ 不得静默消失。
+///
+/// # Errors
+///
+/// 主目录不可解析（见 [`user_home_dir`]）。
+pub fn legacy_user_preset_library_dir() -> Result<PathBuf, String> {
     Ok(user_home_dir()?
         .join("Music")
         .join("Audio Music Apps")
-        .join("Project Templates"))
+        .join("Patches"))
 }
 
 /// 用户预制标识 `user:<ulid>` → 工程包内嵌条目名 `presets/user/<ulid>.json`。
@@ -763,7 +838,61 @@ pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
 
 #[cfg(test)]
 mod home_dir_tests {
-    use super::{HomePlatform, resolve_home_dir};
+    use std::path::Path;
+
+    use super::{
+        HomePlatform, LibraryPlatform, library_subdir, resolve_home_dir, resolve_library_root,
+    };
+
+    /// 三平台用户库根判据（ISS-MX1ZU9N5-0E7A7E）：cfg 分支逐个断言。
+    #[test]
+    fn library_root_is_platform_specific() {
+        let home = Path::new("/home/tester");
+        assert_eq!(
+            resolve_library_root(LibraryPlatform::MacOs, home, None, None),
+            Path::new("/home/tester/Music/Audio Music Apps")
+        );
+        assert_eq!(
+            resolve_library_root(LibraryPlatform::Linux, home, None, None),
+            Path::new("/home/tester/.local/share/yeban")
+        );
+        assert_eq!(
+            resolve_library_root(LibraryPlatform::Linux, home, Some("/mnt/xdg"), None),
+            Path::new("/mnt/xdg/yeban")
+        );
+        // 非绝对 XDG/APPDATA 不采信，拒绝退化为相对路径。
+        assert_eq!(
+            resolve_library_root(LibraryPlatform::Linux, home, Some("relative"), None),
+            Path::new("/home/tester/.local/share/yeban")
+        );
+        assert_eq!(
+            resolve_library_root(LibraryPlatform::Windows, home, None, None),
+            Path::new("/home/tester/AppData/Roaming/yeban")
+        );
+        assert_eq!(
+            resolve_library_root(
+                LibraryPlatform::Windows,
+                home,
+                None,
+                Some("/custom/appdata")
+            ),
+            Path::new("/custom/appdata/yeban")
+        );
+    }
+
+    /// 预制/模板子目录按平台分流，且与库根同源。
+    #[test]
+    fn library_subdirs_follow_platform() {
+        assert_eq!(library_subdir(LibraryPlatform::MacOs, true), "Patches");
+        assert_eq!(
+            library_subdir(LibraryPlatform::MacOs, false),
+            "Project Templates"
+        );
+        assert_eq!(library_subdir(LibraryPlatform::Linux, true), "presets");
+        assert_eq!(library_subdir(LibraryPlatform::Linux, false), "templates");
+        assert_eq!(library_subdir(LibraryPlatform::Windows, true), "presets");
+        assert_eq!(library_subdir(LibraryPlatform::Windows, false), "templates");
+    }
     use std::path::PathBuf;
 
     #[cfg(windows)]

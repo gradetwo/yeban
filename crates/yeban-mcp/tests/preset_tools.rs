@@ -147,7 +147,21 @@ impl Drop for HomeGuard {
 }
 
 fn user_library_dir(home: &Path) -> PathBuf {
-    home.join("Music").join("Audio Music Apps").join("Patches")
+    // ISS-MX1ZU9N5-0E7A7E：判据随平台走，与 yeban_model 的口径同源。
+    #[cfg(target_os = "macos")]
+    return home.join("Music").join("Audio Music Apps").join("Patches");
+    #[cfg(target_os = "windows")]
+    return home
+        .join("AppData")
+        .join("Roaming")
+        .join("yeban")
+        .join("presets");
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    return home
+        .join(".local")
+        .join("share")
+        .join("yeban")
+        .join("presets");
 }
 
 fn dispatcher_with_project() -> Dispatcher {
@@ -1407,4 +1421,48 @@ fn instrument_preset_on_aux_return_is_rejected_without_mutation() {
     );
     let after = track_snapshot(&dispatcher, "Aux Reverb");
     assert_eq!(before, after, "拒绝不得污染 AuxReturn 轨");
+}
+
+/// ISS-MX1ZU9N5-0E7A7E：用户库目录按平台给路径，回执带 exists 标志。
+#[test]
+fn list_presets_reports_platform_user_library_dir_and_exists() {
+    let mut dispatcher = dispatcher_with_project();
+    let data = call(
+        &mut dispatcher,
+        "yeban_list_presets",
+        serde_json::json!({"kind": "user"}),
+    );
+    let dir = data["userLibraryDir"]
+        .as_str()
+        .expect("userLibraryDir 必须是字符串");
+    assert!(
+        data["exists"].is_boolean(),
+        "回执必须带 exists 标志: {data}"
+    );
+    assert_eq!(
+        data["exists"].as_bool(),
+        Some(Path::new(dir).exists()),
+        "exists 必须如实反映目录存在性"
+    );
+    #[cfg(target_os = "linux")]
+    {
+        assert!(
+            dir.ends_with("/yeban/presets"),
+            "Linux 用户库应为 XDG/缺省 ~/.local/share/yeban/presets，实际 {dir}"
+        );
+        assert!(
+            !dir.contains("Audio Music Apps"),
+            "Linux 不得返回 macOS Logic 布局: {dir}"
+        );
+    }
+    #[cfg(target_os = "macos")]
+    assert!(
+        dir.ends_with("Audio Music Apps/Patches"),
+        "macOS 必须保留 Logic 布局: {dir}"
+    );
+    #[cfg(target_os = "windows")]
+    assert!(
+        dir.ends_with(r"yeban\presets") || dir.ends_with("yeban/presets"),
+        "Windows 应给平台惯例目录: {dir}"
+    );
 }

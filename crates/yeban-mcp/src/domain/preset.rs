@@ -23,8 +23,8 @@ use serde_json::{Map, Value};
 use yeban_model::preset::{
     PRESET_MAX_BYTES, Preset, PresetScope, PresetSend, TrackPresetSnapshot,
     default_preset_id_for_instrument, embedded_entry_name, instrument_sfz_path,
-    preset_id_from_embedded_entry, slug_for_sfz_path, strip_param_pairs, user_preset_library_dir,
-    validate_preset_id,
+    legacy_user_preset_library_dir, preset_id_from_embedded_entry, slug_for_sfz_path,
+    strip_param_pairs, user_preset_library_dir, validate_preset_id,
 };
 use yeban_model::{
     DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue, RoutingKind,
@@ -203,29 +203,55 @@ pub fn auto_load_default_presets(
 /// 用户主目录不可解析（不得退化成 cwd 相对路径）。
 pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
     let file = id.strip_prefix("user:").unwrap_or(id);
-    user_preset_library_dir()
-        .map(|dir| dir.join(format!("{file}.json")))
-        .map_err(|message| Fault::domain(ErrorCode::IoError, message))
+    let name = format!("{file}.json");
+    let current = user_preset_library_dir()
+        .map(|dir| dir.join(&name))
+        .map_err(|message| Fault::domain(ErrorCode::IoError, message))?;
+    // 兼容：旧版本把用户预制写在 Logic 布局目录；存在时仍按 id 可读。
+    if current.exists() {
+        return Ok(current);
+    }
+    let legacy = legacy_user_preset_library_dir()
+        .map(|dir| dir.join(&name))
+        .map_err(|message| Fault::domain(ErrorCode::IoError, message))?;
+    if legacy.exists() {
+        return Ok(legacy);
+    }
+    Ok(current)
 }
 
 /// 读用户预制库里的全部预制（解析失败的逐条记进 `skipped`，不让一条坏文件
 /// 拦住整个列表；列表本身不是写操作）。
 #[must_use]
 pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
-    let dir = match user_preset_library_dir() {
-        Ok(dir) => dir,
+    let mut dirs = Vec::new();
+    match user_preset_library_dir() {
+        Ok(dir) => dirs.push(dir),
         Err(message) => return (Vec::new(), vec![message]),
-    };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return (Vec::new(), Vec::new());
-    };
+    }
+    // 兼容口径：旧 Logic 布局目录若存在也一并列出；两处同 id 时以新目录优先，
+    // ⛔ 不让升级后旧预制静默消失（ISS-MX1ZU9N5-0E7A7E）。
+    if let Ok(legacy) = legacy_user_preset_library_dir()
+        && legacy.exists()
+        && !dirs.contains(&legacy)
+    {
+        dirs.push(legacy);
+    }
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        paths.extend(
+            entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "json")),
+        );
+    }
+    paths.sort();
+    paths.dedup();
     let mut presets = Vec::new();
     let mut skipped = Vec::new();
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        .collect();
-    paths.sort();
     for path in paths {
         match super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
             .map_err(|_| ())
@@ -487,14 +513,25 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
         }
     }
     let user_library_dir = match user_preset_library_dir() {
-        Ok(dir) => dir.display().to_string(),
-        Err(message) => format!("无法定位用户预制库: {message}"),
+        Ok(dir) => dir,
+        Err(message) => {
+            return serde_json::json!({
+                "presets": rows,
+                "count": rows.len(),
+                "skipped": skipped,
+                "userLibraryDir": format!("无法定位用户预制库: {message}"),
+                "exists": false,
+            });
+        }
     };
+    let user_library_dir_exists = user_library_dir.exists();
+    let user_library_dir = user_library_dir.display().to_string();
     serde_json::json!({
         "presets": rows,
         "count": rows.len(),
         "skipped": skipped,
         "userLibraryDir": user_library_dir,
+        "exists": user_library_dir_exists,
     })
 }
 
