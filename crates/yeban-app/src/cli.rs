@@ -57,7 +57,10 @@ use crate::bridge::{BridgeError, ViewState};
 use crate::elements::ElementRegistry;
 use crate::export_als::AlsExportError;
 use crate::export_logic::LogicExportError;
-use crate::export_midi::{MidiExportError, MidiExportReport, export_project_to_file_with_policy};
+use crate::export_midi::{
+    MidiExportError, MidiExportReport, cc_distribution_text, cc_skips_text,
+    export_project_to_file_with_policy,
+};
 use crate::input::{
     Action, InputContext, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey, Tool, View,
 };
@@ -8188,7 +8191,9 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
     };
     format!(
         "exported-midi: path={} bytes={} ppq={} format={} tracks={} notes={} tempos={} \
-         channelsReused={} maxTracksPerChannel={} temp={} overwritten={} from={}",
+         channelsReused={} maxTracksPerChannel={} temp={} overwritten={} \
+         controlChanges={} controlChangesByController={} controlChangesSkipped={} \
+         controlChangesSkippedByReason={} from={}",
         report.path.display(),
         report.bytes,
         report.ppq,
@@ -8201,6 +8206,11 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
         report.temp_name,
         // T-FIX-2002193：回执如实报是否替换了已存在文件（拒绝策略下恒 false）。
         report.overwritten,
+        // ⭐ T-FIX-2003159：CC 实际条数 / 按控制器号分布 / 跳过条数及原因（默认不能静默）。
+        report.control_changes,
+        cc_distribution_text(&report.control_changes_by_controller),
+        report.control_changes_skipped,
+        cc_skips_text(&report.control_changes_skipped_by_reason),
         loaded.source.save_origin(),
     )
 }

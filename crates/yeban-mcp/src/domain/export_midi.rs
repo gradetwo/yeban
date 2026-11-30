@@ -54,11 +54,14 @@
 //!   ⭐ 第五份报告 C-2 起 `slide` 不在此列：它由 `yeban-midi` 的映射层按
 //!   引擎求值口径折成标准 pitch bend 写出（见该 crate 的映射表）。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use yeban_midi::export::{MidiExportError, export_from_project};
+use yeban_midi::export::{
+    ControlChangeSkipReason, MidiExportError, control_change_skips, export_from_project,
+};
 use yeban_midi::midi::MidiFormat;
 use yeban_model::AssetHash;
 use yeban_model::project::YebanProjectV1;
@@ -102,6 +105,16 @@ pub struct MidiExportArtifact {
     pub lyrics: usize,
     /// ⭐ `#312`：带 `phonemes` 的音符数（SMF 无载体 ⇒ 进 `unsupported` 的 `phonemes`）。
     pub phoneme_notes: u64,
+    /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
+    /// 与 `MidiExport::control_change_count` 同源；⛔ 不是"想写几条"）。
+    pub control_changes: usize,
+    /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
+    pub control_changes_by_controller: BTreeMap<u8, usize>,
+    /// ⭐ T-FIX-2003159：因门控 / 读通 / 内容缺失被跳过的 CC 点条数。
+    pub control_changes_skipped: usize,
+    /// ⭐ T-FIX-2003159：跳过的 CC 点按原因的分布（键 = `ControlChangeSkipReason::label`
+    /// 的短名；只含条数 > 0 的原因）。
+    pub control_changes_skipped_by_reason: BTreeMap<ControlChangeSkipReason, usize>,
     /// 字节的 SHA-256（与容器 CAS 的 `AssetHash` 同一口径，调用方可直接做完整性核对）。
     pub sha256: String,
     /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读 base64 契约（字节内联回传）；
@@ -120,6 +133,11 @@ impl MidiExportArtifact {
     /// 因此"预览说的"与"真做的"逐字段相同 —— 这是 `tests/extension_tools.rs` 的 ② 号口径。
     #[must_use]
     pub fn data(&self) -> Value {
+        // ⭐ T-FIX-2003159：跳过原因对象先在宏外算好（`json!` 里不接受块表达式作值）。
+        let mut skipped_by_reason = serde_json::Map::new();
+        for (reason, count) in &self.control_changes_skipped_by_reason {
+            skipped_by_reason.insert(reason.label().to_owned(), Value::from(*count));
+        }
         let mut data = json!({
             // 读数（与 `yeban_midi::export::MidiExportReport` 同名的三个计数口径一致）。
             "format": format_name(self.format),
@@ -130,6 +148,14 @@ impl MidiExportArtifact {
             "tempos": self.tempos,
             // ⭐ `#312`：歌词是**真的写进文件**的读数（不是"想写几条"）。
             "lyrics": self.lyrics,
+            // ⭐ T-FIX-2003159：CC 读数（与 app CLI 的 `exported-midi:` 行 /
+            // GUI 回执同源：泳道 CC + RPN 弯音范围 CC 的实际条数、按控制器号
+            // 的分布、跳过条数及原因；零 CC 时分布与原因都是空对象，不是缺失键）。
+            "controlChanges": self.control_changes,
+            "controlChangesByController": serde_json::to_value(&self.control_changes_by_controller)
+                .expect("控制器号分布必须能序列化"),
+            "controlChangesSkipped": self.control_changes_skipped,
+            "controlChangesSkippedByReason": Value::Object(skipped_by_reason),
             // 载荷：字节长度 + base64 正文 + SHA-256（调用方三样都要，缺一都要再问一次）。
             "bytes": self.bytes.len(),
             "encoding": BASE64_ENCODING,
@@ -185,6 +211,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let bytes = export.to_smf_bytes().map_err(|error| {
         Fault::domain(ErrorCode::RenderFailed, format!("SMF 编码被拒绝: {error}"))
     })?;
+    // ⭐ T-FIX-2003159：跳过汇总与映射层同源（同一份 export / 同一组门函数）。
+    let skips = control_change_skips(project).map_err(|error| map_export_error(&error))?;
     Ok(MidiExportArtifact {
         ppq: export.ppq,
         format: export.format,
@@ -194,6 +222,10 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         // ⭐ `#312`：两个读数都从**共享映射**取（⛔ 本层不重数"什么算一条歌词"）。
         lyrics: export.lyric_events(),
         phoneme_notes: export.notes_with_phonemes(),
+        control_changes: export.control_change_count(),
+        control_changes_by_controller: export.control_change_distribution(),
+        control_changes_skipped: skips.total,
+        control_changes_skipped_by_reason: skips.by_reason,
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
         bytes,
         // 本层只负责"编字节"；落盘目标由 plan_export_midi 依实参设置。
@@ -467,6 +499,45 @@ mod tests {
         assert_eq!(data["lyrics"], 4);
         assert_eq!(data["unsupported"], json!([]));
         assert_eq!(data["unsupportedCounts"], json!({}));
+    }
+
+    /// ⭐ T-FIX-2003159：CC 读数与 app CLI / GUI 回执同源 —— 演示工程写出 3 条
+    /// CC（T1 音量泳道 3 点，全是 CC 7）；T2（音频轨）的声相泳道 3 点因无 MIDI
+    /// 内容被跳过。`data()` 的四个键与回读字节逐条对账（不是只对总数）。
+    #[test]
+    fn the_artifact_reports_the_control_changes_it_actually_wrote() {
+        let artifact = plan(&yeban_model::samples::demo_project()).expect("演示工程必须可导出");
+        assert_eq!(artifact.control_changes, 3, "演示工程写出 3 条 CC 7");
+        assert_eq!(
+            artifact.control_changes_by_controller,
+            BTreeMap::from([(7u8, 3usize)]),
+            "分布只有 CC 7 × 3"
+        );
+        assert_eq!(
+            artifact.control_changes_skipped, 3,
+            "跳过 T2 声相泳道的 3 点"
+        );
+        assert_eq!(
+            artifact.control_changes_skipped_by_reason,
+            BTreeMap::from([(ControlChangeSkipReason::NoMidiContent, 3usize)]),
+            "跳过原因只有无 MIDI 内容"
+        );
+        let data = artifact.data();
+        assert_eq!(data["controlChanges"], 3);
+        assert_eq!(data["controlChangesByController"], json!({ "7": 3 }));
+        assert_eq!(data["controlChangesSkipped"], 3);
+        assert_eq!(
+            data["controlChangesSkippedByReason"],
+            json!({ "noMidiContent": 3 })
+        );
+        // 回读字节里的 CC 事件也是 3 条 CC 7（与产物自报的读数逐条对上）。
+        let parsed = parse_smf(&artifact.bytes).expect("回读");
+        assert_eq!(parsed.control_changes.len(), artifact.control_changes);
+        assert!(
+            parsed.control_changes.iter().all(|cc| cc.controller == 7),
+            "回读的 CC 全是 CC 7: {:?}",
+            parsed.control_changes
+        );
     }
 
     /// ⭐ `#312`：带 `phonemes` 的音符进 `unsupported`（`phonemes`）与

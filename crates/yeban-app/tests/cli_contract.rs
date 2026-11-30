@@ -1780,6 +1780,29 @@ fn export_midi_writes_a_parseable_deterministic_smf_from_the_real_binary() {
         Some("1"),
         "exported-midi: 必须披露单通道最大轨数: {exported}"
     );
+    // ⭐ T-FIX-2003159：CC 读数必须与回执同源 —— 演示工程写出 3 条 CC（T1 音量泳道
+    // 3 点，全是 CC 7）；T2（音频轨）的声相泳道 3 点因无 MIDI 内容被跳过
+    //（`noMidiContent:3`；设备参数泳道不是 CC，不计入跳过）。
+    assert_eq!(
+        field(exported, "controlChanges").as_deref(),
+        Some("3"),
+        "exported-midi: 必须披露实际导出的 CC 条数: {exported}"
+    );
+    assert_eq!(
+        field(exported, "controlChangesByController").as_deref(),
+        Some("7:3"),
+        "exported-midi: 必须披露按控制器号的 CC 分布: {exported}"
+    );
+    assert_eq!(
+        field(exported, "controlChangesSkipped").as_deref(),
+        Some("3"),
+        "exported-midi: 必须披露被跳过的 CC 条数: {exported}"
+    );
+    assert_eq!(
+        field(exported, "controlChangesSkippedByReason").as_deref(),
+        Some("noMidiContent:3"),
+        "exported-midi: 必须披露 CC 跳过原因: {exported}"
+    );
     assert!(
         exported.contains(yeban_app::save::TEMP_INFIX),
         "必须用临时文件（原子落盘）: {exported}"

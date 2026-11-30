@@ -18038,7 +18038,8 @@ fn clipping_warning_line(clipped_samples: u64, suggested_trim_db: f32) -> String
 ///
 /// 持久化警告只在有警告时多一条 `durability_warning="…"`（与 `clipping_note`
 /// 同款引号值，内容 = CLI 同一条 `committed=true durability=warning` 的原文）；
-/// 干净路径回执逐字不变（`export_menu_repro_167` 的臂 1 仍认这 8 条）。
+/// 干净路径回执逐字不变（`export_menu_repro_167` 的臂 1 仍认这 12 条，不含 outcome）。
+/// ⭐ T-FIX-2003159：另加 4 条 CC 读数（条数 / 分布 / 跳过数 / 跳过原因）。
 fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> Vec<String> {
     let mut fields = vec![
         "outcome=ok".to_owned(),
@@ -18055,6 +18056,18 @@ fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> 
         format!("tracks={}", report.tracks),
         format!("notes={}", report.notes),
         format!("tempos={}", report.tempos),
+        // ⭐ T-FIX-2003159：CC 实际条数 / 按控制器号分布 / 跳过条数及原因（默认不能静默；
+        // 写法与 CLI 行共用 `export_midi::{cc_distribution_text, cc_skips_text}`）。
+        format!("controlChanges={}", report.control_changes),
+        format!(
+            "controlChangesByController={}",
+            crate::export_midi::cc_distribution_text(&report.control_changes_by_controller)
+        ),
+        format!("controlChangesSkipped={}", report.control_changes_skipped),
+        format!(
+            "controlChangesSkippedByReason={}",
+            crate::export_midi::cc_skips_text(&report.control_changes_skipped_by_reason)
+        ),
         // T-FIX-2002193：回执如实报是否替换了已存在文件（拒绝策略下恒 false）。
         format!("overwritten={}", report.overwritten),
     ];
@@ -35077,7 +35090,8 @@ mod tests {
         );
     }
 
-    /// T-FIX-990：MIDI 导出成功回执的干净臂 —— 无警告时字段逐字等于旧的 8 条。
+    /// T-FIX-990：MIDI 导出成功回执的干净臂 —— 无警告时字段逐字等于旧的 12 条
+    ///（不含 outcome）。⭐ T-FIX-2003159：零 CC 时四条读数写 `0` / `-` / `0` / `-`。
     #[test]
     fn midi_export_receipt_fields_clean_are_byte_identical() {
         let report = crate::export_midi::MidiExportReport {
@@ -35092,6 +35106,10 @@ mod tests {
             format: yeban_midi::midi::MidiFormat::Parallel,
             channels_reused: 0,
             max_tracks_per_channel: 1,
+            control_changes: 0,
+            control_changes_by_controller: std::collections::BTreeMap::new(),
+            control_changes_skipped: 0,
+            control_changes_skipped_by_reason: std::collections::BTreeMap::new(),
             overwritten: false,
         };
         assert_eq!(
@@ -35105,6 +35123,11 @@ mod tests {
                 "tracks=2".to_owned(),
                 "notes=6".to_owned(),
                 "tempos=1".to_owned(),
+                // ⭐ T-FIX-2003159：CC 读数（零 CC 时写 0 / - / 0 / -，不留空值）。
+                "controlChanges=0".to_owned(),
+                "controlChangesByController=-".to_owned(),
+                "controlChangesSkipped=0".to_owned(),
+                "controlChangesSkippedByReason=-".to_owned(),
                 // T-FIX-2002193：新增 overwritten=false（拒绝策略下不覆盖）。
                 "overwritten=false".to_owned(),
             ],
@@ -35134,18 +35157,45 @@ mod tests {
             format: yeban_midi::midi::MidiFormat::Parallel,
             channels_reused: 0,
             max_tracks_per_channel: 1,
+            // ⭐ T-FIX-2003159：带 CC 读数（4 条写出：CC 7 ×2 + CC 10 ×1 + CC 74 ×1；
+            // 3 条跳过，全是读通关闭）。
+            control_changes: 4,
+            control_changes_by_controller: std::collections::BTreeMap::from([
+                (7u8, 2usize),
+                (10, 1),
+                (74, 1),
+            ]),
+            control_changes_skipped: 3,
+            control_changes_skipped_by_reason: std::collections::BTreeMap::from([(
+                yeban_midi::export::ControlChangeSkipReason::ReadDisabled,
+                3usize,
+            )]),
             overwritten: false,
         };
         let fields = super::midi_export_receipt_fields(&report);
         assert_eq!(
             fields.len(),
-            10,
-            "有警告时回执是 9 条（含 overwritten）+ 1 条警告字段: {fields:?}"
+            14,
+            "有警告时回执是 13 条（含 overwritten 与 4 条 CC 读数）+ 1 条警告字段: {fields:?}"
         );
         assert_eq!(
-            fields[9],
+            fields[13],
             format!("durability_warning=\"{warning}\""),
             "警告字段必须带全文（引号值）: {fields:?}"
+        );
+        // ⭐ T-FIX-2003159：CC 读数在警告之前（字段顺序固定，警告永远是最后一条）。
+        assert_eq!(fields[8], "controlChanges=4", "CC 条数: {fields:?}");
+        assert_eq!(
+            fields[9], "controlChangesByController=7:2,10:1,74:1",
+            "CC 分布按控制器号升序: {fields:?}"
+        );
+        assert_eq!(
+            fields[10], "controlChangesSkipped=3",
+            "CC 跳过条数: {fields:?}"
+        );
+        assert_eq!(
+            fields[11], "controlChangesSkippedByReason=readDisabled:3",
+            "CC 跳过原因: {fields:?}"
         );
         let line = super::midi_export_success_line(&report);
         assert!(

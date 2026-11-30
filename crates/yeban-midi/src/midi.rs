@@ -58,6 +58,7 @@
 //!   ([`MidiError::UnsupportedTimecode`])。
 //! - 回读是**严格**的: 未闭合的音符与未匹配的 `NoteOff` 都是错误, 而不是被忽略。
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use midly::num::{u4, u7, u15, u24, u28};
@@ -1154,6 +1155,57 @@ impl MidiExport {
             .filter(|note| !note.phonemes.is_empty())
             .count();
         u64::try_from(count).unwrap_or(u64::MAX)
+    }
+
+    /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（与
+    /// [`Self::control_change_distribution`] 同源，两者不可能漂移）。
+    ///
+    /// 计数 = 泳道 CC（各轨 `control_changes` 之和）+ 弯音范围 RPN 序列：
+    /// 与 [`track_events`] 同口径，`bend_range_semitones > 2` 的轨上、有弯音音符的
+    /// 每个通道在 tick 0 写四条 CC（101/100/6/38）。RPN 计入是**有意**的：
+    /// 它们是文件里真实存在的 CC 事件，回读（`parse_smf`）数到的就是这个数；
+    /// 不计入会让"回执条数"与"文件里条数"对不上。泳道 CC 与 RPN 在分布里按控制
+    /// 器号分开可见（RPN 只出现在 101/100/6/38 四格）。
+    #[must_use]
+    pub fn control_change_count(&self) -> usize {
+        self.control_change_distribution().values().sum()
+    }
+
+    /// ⭐ T-FIX-2003159：实际写进 SMF 的 CC 事件**按控制器号分布**
+    ///（`BTreeMap` 升序；与 [`Self::control_change_count`] 同源）。
+    ///
+    /// 与编码器共用同一判定（见 [`track_events`]）：泳道 CC 直接按
+    /// `control_changes` 的控制器号计；弯音范围 RPN 只在
+    /// `bend_range_semitones > 2` 且本轨有弯音音符的通道上出现，每通道四条
+    ///（101/100/6/38）。判据拿 `parse_smf` 回读的 `control_changes` 逐控制器
+    /// 号对账，编码器口径漂移时先红。
+    #[must_use]
+    pub fn control_change_distribution(&self) -> BTreeMap<u8, usize> {
+        let mut by_controller: BTreeMap<u8, usize> = BTreeMap::new();
+        for track in &self.tracks {
+            for cc in &track.control_changes {
+                *by_controller.entry(cc.controller).or_insert(0) += 1;
+            }
+            // 弯音范围 RPN：与 `track_events` 的 `BendRange` 投放同口径 ——
+            // 范围 > 2 时，有弯音音符的每个通道（音符自带通道，未给则落本轨通道）
+            // 在 tick 0 写一条 RPN 序列（展开后四条 CC）。
+            let range_semitones = track.bend_range_semitones.clamp(2, 24);
+            if range_semitones > 2 {
+                let mut channels: Vec<u8> = Vec::new();
+                for note in &track.notes {
+                    if !note.pitch_bend_curve.is_empty() {
+                        let channel = note.channel.unwrap_or(track.channel);
+                        if !channels.contains(&channel) {
+                            channels.push(channel);
+                        }
+                    }
+                }
+                for controller in [101_u8, 100, 6, 38] {
+                    *by_controller.entry(controller).or_insert(0) += channels.len();
+                }
+            }
+        }
+        by_controller
     }
 }
 

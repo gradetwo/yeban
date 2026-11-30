@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)] // 宽集合：缺失由编译器点名，多余由本行放行（账本第 339-341 轮）
 use crate::save::{SaveError, write_file_atomically};
-pub use yeban_midi::export::{MidiExportReport, export_from_project};
+pub use yeban_midi::export::{ControlChangeSkipReason, MidiExportReport, export_from_project};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -85,6 +85,8 @@ pub fn export_project_to_file_with_policy(
     // T-FIX-505：通道复用必须与导出通道分配同源（同一份 export.tracks）。
     let (channels_reused, max_tracks_per_channel) =
         yeban_midi::export::channel_reuse_report(&export.tracks);
+    // ⭐ T-FIX-2003159：CC 读数与跳过汇总与映射层同源（同一份 export / 同一组门函数）。
+    let skips = yeban_midi::export::control_change_skips(project)?;
     Ok(MidiExportReport {
         path: saved.path,
         bytes: saved.bytes,
@@ -99,8 +101,38 @@ pub fn export_project_to_file_with_policy(
         format: export.format,
         channels_reused,
         max_tracks_per_channel,
+        control_changes: export.control_change_count(),
+        control_changes_by_controller: export.control_change_distribution(),
+        control_changes_skipped: skips.total,
+        control_changes_skipped_by_reason: skips.by_reason,
         overwritten: existed,
     })
+}
+
+/// ⭐ T-FIX-2003159：CC 分布的回执写法：`7:2,10:1`（控制器号升序）；空表写 `-`
+///（"零 CC"本身是事实，⛔ 不留空值让人猜）。CLI 行与 GUI 回执共用同一份写法。
+pub(crate) fn cc_distribution_text(by_controller: &BTreeMap<u8, usize>) -> String {
+    if by_controller.is_empty() {
+        return "-".to_owned();
+    }
+    by_controller
+        .iter()
+        .map(|(controller, count)| format!("{controller}:{count}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// ⭐ T-FIX-2003159：CC 跳过原因的回执写法：`readDisabled:2,inaudible:1`
+///（原因短名见 `ControlChangeSkipReason::label`）；空表写 `-`。
+pub(crate) fn cc_skips_text(by_reason: &BTreeMap<ControlChangeSkipReason, usize>) -> String {
+    if by_reason.is_empty() {
+        return "-".to_owned();
+    }
+    by_reason
+        .iter()
+        .map(|(reason, count)| format!("{}:{count}", reason.label()))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// 把工程写成 `.mid` 文件（**显式覆盖策略**：目标已存在时原子替换）。
@@ -338,6 +370,47 @@ mod tests {
             export_project_to_file_with_policy(&crate::bridge::demo_project(), &target, false)
                 .expect("新建目标即使拒绝策略也应成功");
         assert!(!report.overwritten, "新建目标 overwritten 必须为 false");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── T-FIX-2003159：MIDI 导出回执的 CC 读数 ──
+
+    /// 报告级判据：演示工程整条链路（映射 → 编码 → 落盘）的 CC 读数。
+    ///
+    /// 演示工程写出 3 条 CC（T1 音量泳道 3 点，全是 CC 7）；T2（音频轨）的声相
+    /// 泳道 3 点因无 MIDI 内容被跳过（`noMidiContent: 3`；设备参数泳道的 3 点
+    /// 不是 CC，不计入跳过）。与 `yeban-midi` 层的同名判据、CLI `exported-midi:`
+    /// 行的 B12 断言是同一组数字的三处对账。
+    #[test]
+    fn demo_project_report_carries_control_change_readings() {
+        let dir = scratch_dir("cc-report");
+        let target = dir.join("cc.mid");
+        let report =
+            export_project_to_file(&crate::bridge::demo_project(), &target).expect("导出必须成功");
+        assert_eq!(report.control_changes, 3, "演示工程写出 3 条 CC 7");
+        assert_eq!(
+            report.control_changes_by_controller,
+            std::collections::BTreeMap::from([(7u8, 3usize)]),
+            "分布只有 CC 7 × 3"
+        );
+        assert_eq!(report.control_changes_skipped, 3, "跳过 T2 声相泳道的 3 点");
+        assert_eq!(
+            report.control_changes_skipped_by_reason,
+            std::collections::BTreeMap::from([(
+                yeban_midi::export::ControlChangeSkipReason::NoMidiContent,
+                3usize
+            )]),
+            "跳过原因只有无 MIDI 内容"
+        );
+        // 回执数字与落盘字节对账：回读字节里的 CC 事件也是 3 条 CC 7。
+        let bytes = std::fs::read(&target).expect("文件在");
+        let parsed = yeban_midi::midi::parse_smf(&bytes).expect("回读");
+        assert_eq!(parsed.control_changes.len(), report.control_changes);
+        assert!(
+            parsed.control_changes.iter().all(|cc| cc.controller == 7),
+            "回读的 CC 全是 CC 7: {:?}",
+            parsed.control_changes
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

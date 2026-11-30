@@ -112,6 +112,19 @@ pub struct MidiExportReport {
     pub channels_reused: usize,
     /// T-FIX-505：单条通道上最多挂了几条导出轨（>1 即有回放灭音风险）。
     pub max_tracks_per_channel: usize,
+    /// ⭐ T-FIX-2003159：实际写进 SMF 的 CC 事件条数（泳道 CC + 弯音范围 RPN
+    /// 四条 CC；与 [`crate::midi::MidiExport::control_change_count`] 同源，
+    /// 回读 `parse_smf` 数到的就是这个数）。
+    pub control_changes: usize,
+    /// ⭐ T-FIX-2003159：实际写出的 CC 按控制器号分布（`BTreeMap` 升序；
+    /// RPN 只出现在 101/100/6/38 四格）。空表 = 本次导出零 CC。
+    pub control_changes_by_controller: BTreeMap<u8, usize>,
+    /// ⭐ T-FIX-2003159：被跳过的 CC 自动化点总数（本可写成 CC、却因门控未写出；
+    /// 原因见 [`Self::control_changes_skipped_by_reason`]）。
+    pub control_changes_skipped: usize,
+    /// ⭐ T-FIX-2003159：跳过按原因分（只含条数 > 0 的原因；与
+    /// [`ControlChangeSkipReason::label`] 同口径）。
+    pub control_changes_skipped_by_reason: BTreeMap<ControlChangeSkipReason, usize>,
     /// T-FIX-2002193：本次导出是否**替换了已存在的目标文件**。
     ///
     /// `true` = 落盘前目标已存在、被新字节原子替换；`false` = 目标是新建的。
@@ -542,6 +555,167 @@ pub fn cc_lane_value(value: f32) -> u8 {
     libm::roundf(value).clamp(0.0, 127.0) as u8
 }
 
+/// ⭐ T-FIX-2003159：一条 CC 自动化点被导出**跳过**的原因。
+///
+/// 与 [`MidiExportReport::control_changes_skipped_by_reason`]、MCP
+/// `data.controlChangesSkippedByReason` 共用同一口径；`label()` 是各回执面
+/// （CLI / GUI / MCP JSON）的稳定短名。分桶互不重叠：一条轨道的点只按
+/// [`export_from_project`] 里**第一个命中**的门归因（主总线 → 无 MIDI 内容 →
+/// 不可闻 → 零可闻音符 → 读通关闭），不双记；守恒式
+/// `可写 CC 点总数 == 写出的泳道 CC + 跳过的点数` 由判据钉住。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ControlChangeSkipReason {
+    /// 主总线轨道（声学出口，不是内容轨；与映射表同口径）。
+    MasterBus,
+    /// 轨道不携带任何 MIDI 音符（纯音频轨 / 空轨，不占 MIDI 通道）。
+    NoMidiContent,
+    /// 轨级可闻门关闭（`mute` / 被别的 `solo` 排除；与 T-FIX-506 同口径）。
+    Inaudible,
+    /// 轨道有 MIDI 摆放、但展开后零音符（全部摆放被静音）。
+    NoAudibleNotes,
+    /// 泳道 `read_enabled = false`（自动化读通关闭，引擎里不参与混音）。
+    ReadDisabled,
+}
+
+impl ControlChangeSkipReason {
+    /// 各回执面的稳定短名（camelCase，与导入侧 `read` / `dropped` 的
+    /// `<kind>-read=N <kind>-dropped=N` 同一命名习惯）。
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::MasterBus => "masterBus",
+            Self::NoMidiContent => "noMidiContent",
+            Self::Inaudible => "inaudible",
+            Self::NoAudibleNotes => "noAudibleNotes",
+            Self::ReadDisabled => "readDisabled",
+        }
+    }
+}
+
+/// ⭐ T-FIX-2003159：一次 MIDI 导出的 CC 跳过汇总。
+///
+/// `total` 是各原因条数之和；`by_reason` 只含条数 > 0 的原因（空原因不占位，
+/// 与 MCP `unsupportedCounts` "只有真的才登记"同款纪律）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ControlChangeSkipSummary {
+    /// 被跳过的 CC 自动化点总数。
+    pub total: usize,
+    /// 按 [`ControlChangeSkipReason`] 分的原因条数（`BTreeMap` 升序，确定顺序）。
+    pub by_reason: BTreeMap<ControlChangeSkipReason, usize>,
+}
+
+impl ControlChangeSkipSummary {
+    /// 记 `count` 条指定原因的跳过（0 条不占位）。
+    fn add(&mut self, reason: ControlChangeSkipReason, count: usize) {
+        if count == 0 {
+            return;
+        }
+        *self.by_reason.entry(reason).or_insert(0) += count;
+        self.total += count;
+    }
+}
+
+/// ⭐ ADR-0015 D3/D4：泳道目标 ⇒ SMF 控制器号（`None` = 在 SMF 里没有对应的
+/// 控制器号 ⇒ 不是一条 CC，⛔ 不计入"跳过的 CC"）。
+///
+/// 与 [`track_control_changes`] 共用这一处映射：发送增益 / 设备参数 / 宏的点
+/// 从来不是 CC 事件（映射表原文明言"不写"），把它们算进跳过会凭空夸大损失。
+#[must_use]
+fn cc_lane_controller(target: AutomationTarget) -> Option<u8> {
+    match target {
+        AutomationTarget::TrackVolume { .. } => Some(crate::import::CC_CHANNEL_VOLUME),
+        AutomationTarget::TrackPan { .. } => Some(crate::import::CC_PAN),
+        // ⭐ ADR-0015 D4：`MidiCc` 泳道原样写回同号控制器（CC 7 / CC 10
+        // 不走这里 —— 它们只活在音量/声相泳道里，⛔ 不双写）。
+        AutomationTarget::MidiCc { controller, .. } => Some(controller),
+        // 其余目标（发送增益 / 设备参数 / 宏）在 SMF 里没有对应的控制器号 ⇒ 不写。
+        _ => None,
+    }
+}
+
+/// ⭐ ADR-0015 D3/D4：一条音轨上**可写成 CC** 的自动化点总数（不论读通开闭）。
+///
+/// 只数能映射到控制器号的泳道（音量 / 声相 / `MidiCc`）；发送增益 / 设备参数 /
+/// 宏的点不是 CC，⛔ 不计。守恒式的一边：`可写 CC 点总数 == 写出的泳道 CC +
+/// 跳过的点数`。
+#[must_use]
+fn cc_able_point_count(track: &TrackV3) -> usize {
+    track
+        .automation_lanes
+        .values()
+        .filter(|lane| cc_lane_controller(lane.target).is_some())
+        .map(|lane| lane.points.len())
+        .sum()
+}
+
+/// ⭐ ADR-0015 D3/D4：一条音轨上读通关闭的 CC 泳道点数（本可写成 CC、却因
+/// `read_enabled = false` 未写出）。
+#[must_use]
+fn read_disabled_cc_point_count(track: &TrackV3) -> usize {
+    track
+        .automation_lanes
+        .values()
+        .filter(|lane| !lane.read_enabled && cc_lane_controller(lane.target).is_some())
+        .map(|lane| lane.points.len())
+        .sum()
+}
+
+/// ⭐ T-FIX-2003159：一次 MIDI 导出的 CC 跳过汇总（只读核查，不碰磁盘）。
+///
+/// 与 [`export_from_project`] **共用同一组门函数**（`track_carries_midi` /
+/// `track_is_audible` / `track_notes`）与**同一门顺序**（主总线 → 无 MIDI 内容 →
+/// 不可闻 → 零可闻音符 → 读通关闭），因此"跳过的点"与"写出的 CC"不可能因两处
+/// 各自实现而漂移；守恒式 `可写 CC 点总数 == 写出的泳道 CC + 跳过的点数` 由判据
+/// 在字节层钉住。
+///
+/// # Errors
+///
+/// [`MidiExportError::DanglingClip`]：摆放引用的片段不在 `clip_pool` 里（与
+/// `export_from_project` 同一失败点；先成功导出过的工程到这里不会再失败）。
+pub fn control_change_skips(
+    project: &YebanProjectV1,
+) -> Result<ControlChangeSkipSummary, MidiExportError> {
+    let any_solo = project.tracks.values().any(|track| track.solo);
+    let mut summary = ControlChangeSkipSummary::default();
+    for track in project.tracks.values() {
+        if track.id == project.master_bus_track_id {
+            summary.add(
+                ControlChangeSkipReason::MasterBus,
+                cc_able_point_count(track),
+            );
+            continue;
+        }
+        if !track_carries_midi(project, track) {
+            summary.add(
+                ControlChangeSkipReason::NoMidiContent,
+                cc_able_point_count(track),
+            );
+            continue;
+        }
+        if !track_is_audible(track.mute, track.solo, track.solo_safe, any_solo) {
+            summary.add(
+                ControlChangeSkipReason::Inaudible,
+                cc_able_point_count(track),
+            );
+            continue;
+        }
+        let notes = track_notes(project, track.id, &track.clips)?;
+        if notes.is_empty() {
+            summary.add(
+                ControlChangeSkipReason::NoAudibleNotes,
+                cc_able_point_count(track),
+            );
+            continue;
+        }
+        // 可导出轨：只有读通关闭的泳道点被跳过。
+        summary.add(
+            ControlChangeSkipReason::ReadDisabled,
+            read_disabled_cc_point_count(track),
+        );
+    }
+    Ok(summary)
+}
+
 /// ⭐ ADR-0015 D3/D4：一条音轨的 `TrackVolume` / `TrackPan` / `MidiCc` 泳道 ⇒ 待写出的 CC 事件。
 ///
 /// 逐点写出（一个采样点一条 CC），tick 原样取点的位置 —— 工程时钟与 SMF 分度在此
@@ -557,15 +731,14 @@ fn track_control_changes(track: &TrackV3) -> Vec<ExportControlChange> {
         .values()
         .filter(|lane| lane.read_enabled)
         .flat_map(|lane| {
-            let (controller, convert): (u8, fn(f32) -> u8) = match lane.target {
-                AutomationTarget::TrackVolume { .. } => {
-                    (crate::import::CC_CHANNEL_VOLUME, decibels_to_cc7)
-                }
-                AutomationTarget::TrackPan { .. } => (crate::import::CC_PAN, pan_to_cc10),
-                // ⭐ ADR-0015 D4：`MidiCc` 泳道原样写回同号控制器（CC 7 / CC 10
-                // 不走这里 —— 它们只活在音量/声相泳道里，⛔ 不双写）。
-                AutomationTarget::MidiCc { controller, .. } => (controller, cc_lane_value),
-                // 其余目标（发送增益 / 设备参数 / 宏）在 SMF 里没有对应的控制器号 ⇒ 不写。
+            let Some(controller) = cc_lane_controller(lane.target) else {
+                return Vec::new();
+            };
+            let convert: fn(f32) -> u8 = match lane.target {
+                AutomationTarget::TrackVolume { .. } => decibels_to_cc7,
+                AutomationTarget::TrackPan { .. } => pan_to_cc10,
+                AutomationTarget::MidiCc { .. } => cc_lane_value,
+                // `cc_lane_controller` 已把其余目标滤掉，到这里不会再命中。
                 _ => return Vec::new(),
             };
             lane.points
@@ -2735,6 +2908,326 @@ mod tests {
             Vec::new(),
             "关掉读通的自动化在引擎里不参与混音 ⇒ 不许假装生效写成 CC"
         );
+    }
+
+    /// ⭐ T-FIX-2003159：CC 计数与分布与回读的 SMF 字节逐控制器号对账。
+    ///
+    /// 夹具：演示工程全部既有泳道先清零（夹具自带 T1 音量 3 点 / T2 声相 3 点，
+    /// 不清零期望值会跟着夹具漂移），第一条轨挂 2 点音量（CC 7）+ 1 点声相
+    /// （CC 10）+ 1 点 `MidiCc` 74。写出的 CC = 4 条，分布 `{7: 2, 10: 1, 74: 1}`；
+    /// `parse_smf` 回读的 `control_changes` 逐控制器号必须与之一致（不是只对总数）。
+    #[test]
+    fn control_change_count_and_distribution_match_the_parsed_smf() {
+        let mut project = yeban_model::samples::demo_project();
+        for track in project.tracks.values_mut() {
+            track.mute = false;
+            track.solo = false;
+            track.solo_safe = false;
+            track.automation_lanes.clear();
+        }
+        let first_id = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .map(|track| track.id)
+            .expect("演示夹具必有非主总线轨道");
+        let first = project.tracks.get_mut(&first_id).expect("轨道在");
+        first.automation_lanes.insert(
+            AutomationTarget::TrackVolume { track_id: first_id },
+            lane(
+                AutomationTarget::TrackVolume { track_id: first_id },
+                true,
+                &[(0, -6.0), (960, 0.0)],
+            ),
+        );
+        first.automation_lanes.insert(
+            AutomationTarget::TrackPan { track_id: first_id },
+            lane(
+                AutomationTarget::TrackPan { track_id: first_id },
+                true,
+                &[(480, 1.0)],
+            ),
+        );
+        first.automation_lanes.insert(
+            AutomationTarget::MidiCc {
+                track_id: first_id,
+                controller: 74,
+            },
+            lane(
+                AutomationTarget::MidiCc {
+                    track_id: first_id,
+                    controller: 74,
+                },
+                true,
+                &[(240, 64.0)],
+            ),
+        );
+
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(
+            export.control_change_count(),
+            4,
+            "2 条 CC 7 + 1 条 CC 10 + 1 条 CC 74"
+        );
+        let mut expected: BTreeMap<u8, usize> = BTreeMap::new();
+        expected.insert(crate::import::CC_CHANNEL_VOLUME, 2);
+        expected.insert(crate::import::CC_PAN, 1);
+        expected.insert(74, 1);
+        assert_eq!(
+            export.control_change_distribution(),
+            expected,
+            "分布按控制器号分"
+        );
+
+        // 独立事实源：回读字节里的 CC 事件逐控制器号数出来，必须与回执一致。
+        let bytes = export.to_smf_bytes().expect("编码");
+        let parsed = parse_smf(&bytes).expect("回读");
+        let mut parsed_by_controller: BTreeMap<u8, usize> = BTreeMap::new();
+        for cc in &parsed.control_changes {
+            *parsed_by_controller.entry(cc.controller).or_insert(0) += 1;
+        }
+        assert_eq!(
+            parsed.control_changes.len(),
+            export.control_change_count(),
+            "回读的 CC 总条数必须与回执一致"
+        );
+        assert_eq!(
+            parsed_by_controller, expected,
+            "回读的 CC 分布必须与回执逐控制器号一致"
+        );
+    }
+
+    /// ⭐ T-FIX-2003159：弯音范围 RPN 四条 CC 计入"实际写出的 CC"。
+    ///
+    /// 夹具：滑音 60 → 72（12 半音）⇒ 弯音范围抬到 12 ⇒ 编码器在该通道 tick 0
+    /// 写 RPN（101/100/6/38）。回执必须数到这 4 条，且分布里 101/100/6/38 各 1 条；
+    /// 回读的 CC 逐控制器号与之一致。RPN 不计入会让"回执条数"与"文件里条数"对不上。
+    #[test]
+    fn bend_range_rpn_sequences_count_as_written_control_changes() {
+        let project = project_with_slide(60, 72, 480, 480, yeban_model::music::CurveType::Linear);
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(
+            export.tracks[0].bend_range_semitones, 12,
+            "12 半音滑音 ⇒ 弯音范围抬到 12"
+        );
+        assert_eq!(export.control_change_count(), 4, "RPN 四条 CC");
+        let mut expected: BTreeMap<u8, usize> = BTreeMap::new();
+        for controller in [101_u8, 100, 6, 38] {
+            expected.insert(controller, 1);
+        }
+        assert_eq!(
+            export.control_change_distribution(),
+            expected,
+            "RPN 只出现在 101/100/6/38 四格"
+        );
+
+        let bytes = export.to_smf_bytes().expect("编码");
+        let parsed = parse_smf(&bytes).expect("回读");
+        assert_eq!(parsed.control_changes.len(), 4, "文件里真的有 4 条 RPN CC");
+        let mut parsed_by_controller: BTreeMap<u8, usize> = BTreeMap::new();
+        for cc in &parsed.control_changes {
+            *parsed_by_controller.entry(cc.controller).or_insert(0) += 1;
+        }
+        assert_eq!(parsed_by_controller, expected, "回读分布与回执一致");
+    }
+
+    /// ⭐ T-FIX-2003159：五种跳过原因各归其位 + 守恒式。
+    ///
+    /// 夹具（演示工程，全部既有泳道先清零、全部开关先清零）：
+    /// - 主总线挂 2 点音量 ⇒ `masterBus: 2`；
+    /// - "鼓"可闻：2 点音量（读通）+ 3 点声相（读通关闭）⇒ 写出 2 条 CC 7，
+    ///   `readDisabled: 3`；
+    /// - "铺底"复用"鼓"的 MIDI 片段后静音 + 2 点音量 ⇒ `inaudible: 2`
+    ///   （有 MIDI 内容的轨才走到可闻门；无 MIDI 内容的轨先归 `noMidiContent`）；
+    /// - 新空轨（无摆放）+ 1 点音量 ⇒ `noMidiContent: 1`；
+    /// - 新轨复用"鼓"片段但摆放全静音 + 1 点音量 ⇒ `noAudibleNotes: 1`。
+    ///
+    /// 跳过总数 9；守恒：可写 CC 点 11 = 写出 2 + 跳过 9。
+    #[test]
+    fn control_change_skips_attribute_every_reason_and_conserve() {
+        let mut project = yeban_model::samples::demo_project();
+        for track in project.tracks.values_mut() {
+            track.mute = false;
+            track.solo = false;
+            track.solo_safe = false;
+            track.automation_lanes.clear();
+        }
+        let first_id = project
+            .tracks
+            .values()
+            .find(|track| track.name == "鼓")
+            .map(|track| track.id)
+            .expect("演示夹具必有\"鼓\"轨");
+        let pad_id = project
+            .tracks
+            .values()
+            .find(|track| track.name == "铺底")
+            .map(|track| track.id)
+            .expect("演示夹具必有\"铺底\"轨");
+
+        // 主总线：2 点音量（主总线不是内容轨，整条跳过）。
+        let master_id = project.master_bus_track_id;
+        project
+            .tracks
+            .get_mut(&master_id)
+            .expect("主总线在")
+            .automation_lanes
+            .insert(
+                AutomationTarget::TrackVolume {
+                    track_id: master_id,
+                },
+                lane(
+                    AutomationTarget::TrackVolume {
+                        track_id: master_id,
+                    },
+                    true,
+                    &[(0, -6.0), (960, 0.0)],
+                ),
+            );
+
+        // "鼓"可闻：音量 2 点读通写出，声相 3 点读通关闭跳过。
+        let first = project.tracks.get_mut(&first_id).expect("轨道在");
+        first.automation_lanes.insert(
+            AutomationTarget::TrackVolume { track_id: first_id },
+            lane(
+                AutomationTarget::TrackVolume { track_id: first_id },
+                true,
+                &[(0, -6.0), (960, 0.0)],
+            ),
+        );
+        first.automation_lanes.insert(
+            AutomationTarget::TrackPan { track_id: first_id },
+            lane(
+                AutomationTarget::TrackPan { track_id: first_id },
+                false,
+                &[(0, 0.0), (480, 0.5), (960, 1.0)],
+            ),
+        );
+
+        // "铺底"先复用"鼓"的 MIDI 片段（否则它无 MIDI 内容、先归 noMidiContent），
+        // 再静音 + 2 点音量 ⇒ 不可闻。
+        let placement = *project.tracks[&first_id]
+            .clips
+            .values()
+            .next()
+            .expect("第一条轨必有摆放");
+        let pad_placement_id = EntityId::new();
+        project
+            .tracks
+            .get_mut(&pad_id)
+            .expect("轨道在")
+            .clips
+            .insert(
+                pad_placement_id,
+                ClipPlacement {
+                    id: pad_placement_id,
+                    clip_id: placement.clip_id,
+                    start_tick: placement.start_tick,
+                    duration_ticks: placement.duration_ticks,
+                    muted: false,
+                    ..ClipPlacement::default()
+                },
+            );
+        let second = project.tracks.get_mut(&pad_id).expect("轨道在");
+        second.mute = true;
+        second.automation_lanes.insert(
+            AutomationTarget::TrackVolume { track_id: pad_id },
+            lane(
+                AutomationTarget::TrackVolume { track_id: pad_id },
+                true,
+                &[(0, -6.0), (960, 0.0)],
+            ),
+        );
+
+        // 新空轨（无摆放）+ 1 点音量 ⇒ 无 MIDI 内容。
+        let empty_id = EntityId::new();
+        let mut empty_track = TrackV3 {
+            id: empty_id,
+            name: "空轨".to_owned(),
+            ..TrackV3::default()
+        };
+        empty_track.automation_lanes.insert(
+            AutomationTarget::TrackVolume { track_id: empty_id },
+            lane(
+                AutomationTarget::TrackVolume { track_id: empty_id },
+                true,
+                &[(0, -6.0)],
+            ),
+        );
+        project.tracks.insert(empty_id, empty_track);
+
+        // 新轨复用"鼓"片段、摆放全静音 + 1 点音量 ⇒ 零可闻音符。
+        let muted_id = EntityId::new();
+        let mut muted_track = TrackV3 {
+            id: muted_id,
+            name: "全静音摆放".to_owned(),
+            ..TrackV3::default()
+        };
+        let muted_placement_id = EntityId::new();
+        muted_track.clips.insert(
+            muted_placement_id,
+            ClipPlacement {
+                id: muted_placement_id,
+                clip_id: placement.clip_id,
+                start_tick: placement.start_tick,
+                duration_ticks: placement.duration_ticks,
+                muted: true,
+                ..ClipPlacement::default()
+            },
+        );
+        muted_track.automation_lanes.insert(
+            AutomationTarget::TrackVolume { track_id: muted_id },
+            lane(
+                AutomationTarget::TrackVolume { track_id: muted_id },
+                true,
+                &[(0, -6.0)],
+            ),
+        );
+        project.tracks.insert(muted_id, muted_track);
+
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(export.tracks.len(), 1, "只有\"鼓\"一条轨导出");
+        assert_eq!(export.control_change_count(), 2, "只写出\"鼓\"的 2 条 CC 7");
+
+        let skips = control_change_skips(&project).expect("跳过汇总");
+        assert_eq!(skips.total, 9, "2 + 1 + 2 + 1 + 3");
+        let mut expected: BTreeMap<ControlChangeSkipReason, usize> = BTreeMap::new();
+        expected.insert(ControlChangeSkipReason::MasterBus, 2);
+        expected.insert(ControlChangeSkipReason::NoMidiContent, 1);
+        expected.insert(ControlChangeSkipReason::Inaudible, 2);
+        expected.insert(ControlChangeSkipReason::NoAudibleNotes, 1);
+        expected.insert(ControlChangeSkipReason::ReadDisabled, 3);
+        assert_eq!(skips.by_reason, expected, "五种原因各归其位");
+
+        // 守恒式：可写 CC 点 11（主总线 2 + "鼓" 5 + "铺底" 2 + 空轨 1 + 全静音轨 1）
+        // == 写出的泳道 CC 2 + 跳过的 9。发送增益 / 设备参数泳道的点不是 CC，
+        // ⛔ 不进这条守恒式（本夹具没有这类泳道）。
+        let written_lane_ccs: usize = export
+            .tracks
+            .iter()
+            .map(|track| track.control_changes.len())
+            .sum();
+        assert_eq!(written_lane_ccs, 2);
+        assert_eq!(
+            written_lane_ccs + skips.total,
+            11,
+            "可写 CC 点总数 == 写出 + 跳过（分桶不重叠、不漏）"
+        );
+    }
+
+    /// ⭐ T-FIX-2003159：零 CC 的工程 —— 计数 0、分布空、跳过 0（不凭空多字段）。
+    ///
+    /// 夹具用无泳道的滑音工程（60 → 62，弯音范围 2 ⇒ 不写 RPN），不是演示工程
+    /// （演示工程自带 T1 音量 3 点 / T2 声相 3 点，CC 数不是 0）。
+    #[test]
+    fn project_without_lanes_reports_zero_control_changes() {
+        let project = project_with_slide(60, 62, 480, 480, yeban_model::music::CurveType::Linear);
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(export.control_change_count(), 0);
+        assert!(export.control_change_distribution().is_empty());
+        let skips = control_change_skips(&project).expect("跳过汇总");
+        assert_eq!(skips.total, 0);
+        assert!(skips.by_reason.is_empty());
     }
 
     /// ⭐ ADR-0015 D3 往返：`MidiExportTrack` 的 CC 表 ⇒ SMF 字节 ⇒ 回读，控制器号/值/
