@@ -2581,6 +2581,7 @@ pub fn build_live_ui_with(
         // 三条手势在本装配里没接线**。
         //
         // `--enable-ui-mcp-http` 在 `main.rs` 的 `main()` 里提前分流进 `ui_mcp_serve::run`，
+        host::wire_automation_lane_add_point(&window, undo);
         // ⛔ 永远不执行 `run_gui` 的那一段接线（`host::wire_track_select` /
         // `wire_track_height_drag` / `wire_undo` 都在那一段里）。Slint 的回调没注册
         // handler 就是空操作 ⇒ 在这条执行面上：

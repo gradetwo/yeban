@@ -2682,6 +2682,8 @@ msgstr "Restaurer le brouillon"
 msgid "放弃草稿并隔离"
 msgstr "Abandonner et isoler le brouillon"
 
+msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线"
+msgstr "Clic : modifier/ajouter un point d'automation · Maj+clic : ajouter un point · Ctrl+clic : changer de courbe"
 # T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
 msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
 msgstr "Zoomer horizontalement (= ou Shift+Alt+molette) [= / Cmd/Ctrl+=]"

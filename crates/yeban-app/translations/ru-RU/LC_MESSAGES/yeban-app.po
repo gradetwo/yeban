@@ -2682,6 +2682,8 @@ msgstr "Восстановить черновик"
 msgid "放弃草稿并隔离"
 msgstr "Отменить черновик и изолировать"
 
+msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线"
+msgstr "Щелчок: изменить/добавить точку автоматизации · Shift+щелчок: добавить точку · Ctrl+щелчок: сменить кривую"
 # T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
 msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
 msgstr "Увеличить масштаб по горизонтали (= или Shift+Alt+колесо) [= / Cmd/Ctrl+=]"

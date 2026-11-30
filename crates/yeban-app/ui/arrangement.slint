@@ -190,6 +190,9 @@ export component ArrangementViewport inherits Rectangle {
     callback automation-lane-click(length, length);
     // T-FIX-715：Ctrl/⌘ + 单击命中既有点时循环曲线形状；无修饰键仍走增/改点。
     callback automation-lane-cycle-curve(length, length);
+    // T-FIX-1438：Shift+单击 = 明确新增（宿主 `wire_automation_lane_add_point`），
+    // 容差内也新建点，既有点值不动；普通单击命中既有点时宿主写改值回执提示。
+    callback automation-lane-add-point(length, length);
     // T-FIX-1436：Alt + 单击命中既有点时删除该点；无点/未选中响亮拒绝，不静默误删。
     callback automation-lane-delete(length, length);
     // T-FIX-1437：既有点拖动的命中查询与松手提交（一次手势一次提交）。
@@ -2273,7 +2276,7 @@ export component ArrangementViewport inherits Rectangle {
                                 // 两面都写它（本面写它只为供橡皮筋与另一面报选区）；本面自己的
                                 // 单击/拖拽判决只认本面落下的按下——不依赖另一面的写时序。
                                 // 共享 marquee-* 只写不读（供橡皮筋与另一面报选区）。
-                                TouchArea {
+                                lane-touch := TouchArea {
                                     x: 0px;
                                     y: 0px;
                                     width: parent.width;
@@ -2375,6 +2378,10 @@ export component ArrangementViewport inherits Rectangle {
                                                 // 未越阈值 = 单击：自动化点编辑（T-FIX-714 语义不变）。
                                                 // ⭐ T-FIX-715：Ctrl 单击只切曲线，不改 tick/value。
                                                 // ⭐ T-FIX-1436：Alt 单击删既有点；Alt 优先于 Ctrl，避免同时按时误切曲线。
+                                                // ⭐ T-FIX-1438：Shift+单击 = 明确新增（容差内也新建
+                                                // 点，既有点值不动）；Shift 在本面表「加」
+                                                // （marquee-additive 同款），Ctrl 已占曲线切换，
+                                                // 故不再另占修饰键；Ctrl+Shift 仍走曲线切换。
                                                 root.select-track(trk.id);
                                                 if event.modifiers.alt {
                                                     root.automation-lane-delete(
@@ -2382,6 +2389,10 @@ export component ArrangementViewport inherits Rectangle {
                                                         root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                                 } else if event.modifiers.control {
                                                     root.automation-lane-cycle-curve(
+                                                        self.mouse-x,
+                                                        root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                } else if event.modifiers.shift {
+                                                    root.automation-lane-add-point(
                                                         self.mouse-x,
                                                         root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                                 } else {
@@ -2412,6 +2423,13 @@ export component ArrangementViewport inherits Rectangle {
                                             root.marquee-active = false;
                                         }
                                     }
+                                }
+                                // T-FIX-1438：泳道手势常驻提示——单击改值/新增、
+                                // Shift+单击明确新增、Ctrl+单击切换曲线。悬停才现。
+                                TooltipBubble {
+                                    text: @tr("单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线");
+                                    is-visible: lane-touch.has-hover;
+                                    tip-offset-y: 22px;
                                 }
                             }
                             // Timeline Clips for this track

@@ -2502,6 +2502,17 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                 height_px,
             );
             if !ops.is_empty() {
+                // ⭐ T-FIX-1438：命中分支是「原位改值」——提交成功后必须留一条
+                // 可见回执（状态栏 + 浮动 toast），写明 tick 与旧值→新值；
+                // 容差内单击改值从此不再静默。新增分支（old_point 为空）不提示。
+                let modified = match ops.first() {
+                    Some(yeban_model::Op::SetAutomationPoint {
+                        old_point: Some(old),
+                        new_point,
+                        ..
+                    }) => Some((new_point.tick, old.value, new_point.value)),
+                    _ => None,
+                };
                 if port
                     .commit_ops_with_origin(
                         now_ms(),
@@ -2512,6 +2523,82 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                     .is_err()
                 {
                     report_rejected(&ui, "自动化点编辑");
+                } else if let Some((tick, old_value, new_value)) = modified {
+                    report_notice(
+                        &ui,
+                        &format!(
+                            "已修改自动化点（tick={tick}，值 {old_value:.2} → {new_value:.2}）"
+                        ),
+                        false,
+                    );
+                }
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+}
+
+/// 连接自动化车道「Shift+单击新增点」(T-FIX-1438 / ISS-MX0GK216-F9EEDA)。
+///
+/// 与普通单击的区别只有一个：落点是 `automation_lane_add_point_ops`——
+/// 容差内也**新建**点，既有点值不动。普通单击仍走
+/// `wire_automation_lane_click`（命中 ⇒ 改值 + 改值回执提示）。
+/// 泳道匹配、坐标口径（`band_y - 42px` ⇒ 局部 y）与提交口径与单击接线一致。
+pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_add_point({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |click_x, click_y| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_automation_visible() {
+                return;
+            }
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
+                return;
+            };
+            // 找到包含 click_y 的泳道
+            // Flickable 内容区内，各泳道带顶沿是 band_y - 42.0 (rows-top)
+            let mut matched_lane = None;
+            for (idx, lane) in view.automation_lanes.iter().enumerate() {
+                let lane_top = lane.band_y - 42.0;
+                let lane_bottom = lane_top + lane.band_height;
+                if click_y >= lane_top && click_y < lane_bottom {
+                    let local_y = click_y - lane_top;
+                    matched_lane = Some((idx, local_y, lane.band_height));
+                    break;
+                }
+            }
+            let Some((lane_idx, local_y, height_px)) = matched_lane else {
+                return;
+            };
+            let scroll_x = ui.get_roll_scroll_x();
+            let ops = crate::bridge::automation_lane_add_point_ops(
+                &project,
+                lane_idx,
+                click_x,
+                local_y,
+                scroll_x,
+                view.ticks_per_pixel,
+                height_px,
+            );
+            if !ops.is_empty() {
+                if port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "add automation point",
+                        ops,
+                    )
+                    .is_err()
+                {
+                    report_rejected(&ui, "自动化点新增");
                 }
                 refresh_undo_window(&ui, &port, true);
             }
@@ -39380,6 +39467,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_track_rename(ui, port);
     wire_track_arm(ui);
     wire_automation_lane_click(ui, port);
+    wire_automation_lane_add_point(ui, port);
     wire_automation_lane_drag(ui, port);
     wire_automation_lane_cycle_curve(ui, port);
     wire_automation_lane_delete(ui, port);

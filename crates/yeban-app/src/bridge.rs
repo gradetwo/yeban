@@ -8444,6 +8444,10 @@ pub fn delete_automation_point_ops(
 ///
 /// 坐标经由 `px_to_tick` 与 `AutomationAxis::value_at_y` 双向还原。
 /// 若点击位置靠近既有点 (8 像素容差对应 ticks)，则原位修改该点的值；否则创建新点。
+///
+/// T-FIX-1438：命中分支的改值不再静默——宿主提交成功后写改值回执提示
+/// （状态栏 + 浮动 toast，写明 tick 与旧值→新值）；容差内想**新增**点
+/// 请走 `automation_lane_add_point_ops`（Shift+单击的落点）。
 #[must_use]
 pub fn automation_lane_click_ops(
     project: &YebanProjectV1,
@@ -8500,6 +8504,62 @@ pub fn automation_lane_click_ops(
     }
 
     // 新增点
+    let point_id = EntityId::new();
+    let new_point = AutomationPoint {
+        id: point_id,
+        tick,
+        value,
+        curve: yeban_model::CurveType::Linear,
+    };
+    vec![Op::SetAutomationPoint {
+        target,
+        point_id,
+        old_point: None,
+        new_point,
+    }]
+}
+
+/// 只新增自动化点（T-FIX-1438 / ISS-MX0GK216-F9EEDA）。
+///
+/// Shift+单击的落点：**无条件新建**一个点——即使点击位置落在既有点 8px
+/// 容差内也不改既有点值。`automation_lane_click_ops` 的命中分支是「容差内
+/// 原位改值」，用户本想在旁边加个点却把调好的值静默覆盖了；本函数是与之
+/// 成对的「明确新增选径」：普通单击仍走 `automation_lane_click_ops`
+/// （命中 ⇒ 改值，宿主另写改值回执提示；未命中 ⇒ 新增）。
+///
+/// 其余口径与 `automation_lane_click_ops` 逐字一致：同 tick 换算
+/// （`px_to_tick`，同一滚动/缩放口径）、同纵轴值换算
+/// （`AutomationAxis::value_at_y`）、同 `Linear` 新曲线；空 Vec 表
+/// 「没算出 op」（投影失败 / 泳道越界），由宿主按既有口径处理。
+pub fn automation_lane_add_point_ops(
+    project: &YebanProjectV1,
+    lane_index: usize,
+    click_x_px: f32,
+    click_y_px: f32,
+    scroll_x_px: f32,
+    ticks_per_pixel: u64,
+    height_px: f32,
+) -> Vec<Op> {
+    let Ok(view) = ViewState::from_project(project) else {
+        return Vec::new();
+    };
+    if lane_index >= view.automation_lanes.len() {
+        return Vec::new();
+    }
+    let lane_view = &view.automation_lanes[lane_index];
+    let target = lane_view.target;
+
+    let abs_x = (click_x_px + scroll_x_px).max(0.0);
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+
+    let axis = crate::automation::AutomationAxis::new(
+        lane_view.domain_min,
+        lane_view.domain_max,
+        height_px.max(1.0),
+    );
+    let value = axis.value_at_y(click_y_px);
+
+    // 只新增：容差内也不查既有点，既有点值纹丝不动。
     let point_id = EntityId::new();
     let new_point = AutomationPoint {
         id: point_id,
