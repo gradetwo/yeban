@@ -138,18 +138,20 @@
 \NewDocumentCommand{\term}{m g}{#1\IfValueTF{#2}{\index{#2}}{\index{#1}}}
 
 % Classical epigraph at the top right of the chapter opening:
-% right-aligned block (kai/large original, small source under it),
-% then a clear blank gap. The gloss is a left-aligned body lead-in,
-% not part of the epigraph block.
-% \classquote{original}{source}{gloss}; source and gloss may be
-% empty (chapter mottos use the same block).
-\newcommand{\classquote}[3]{%
+% right-aligned block (kai/large original, small source under it,
+% then an optional small italic translation inside the same block),
+% followed by a clear blank gap. The gloss is a left-aligned body
+% lead-in, not part of the epigraph block.
+% \classquote{original}{source}{gloss}[translation]; source, gloss and
+% translation may be empty (chapter mottos use the same block).
+\NewDocumentCommand{\classquote}{m m m o}{%
   \par\vspace{6pt}%
   \begin{flushright}%
-    \begin{minipage}{0.70\textwidth}\raggedleft
+    \begin{minipage}{0.76\textwidth}\raggedleft
       \@ifpackageloaded{ctex}{{\kaishu\Large #1}}{{\Large #1}}\par
       \def\yeban@cq@src{#2}\ifx\yeban@cq@src\empty\else
         \vspace{3pt}{\small\color{yebangrey}—— #2}\par\fi
+      \IfValueT{#4}{\vspace{3pt}{\small\itshape #4}\par}%
     \end{minipage}%
   \end{flushright}%
   \vspace{1.2cm}%

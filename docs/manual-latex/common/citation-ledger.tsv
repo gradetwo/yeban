@@ -1,0 +1,63 @@
+volume	chapter	quote_zh	source_zh	source_en	translation_en	status
+arrangement	ch01-overview	积土成山，风雨兴焉；积水成渊，蛟龙生焉。	《荀子·劝学》	Xunzi, "Encouraging Learning"	Pile earth into a mountain, and wind and rain arise; gather water into a deep pool, and dragons are born.	new-or-replaced
+arrangement	ch02-structure	总文理，统首尾，定与夺，合涯际。	《文心雕龙·附会》	The Literary Mind and the Carving of Dragons, "Joining and Uniting"	Gather the threads of the text, unite beginning and end, decide what to keep and cut, and join the edges.	new-or-replaced
+arrangement	ch03-rhythm	八音克谐，无相夺伦，神人以和。	《尚书·舜典》	"Book of Documents", "Canon of Shun"	When the eight sounds harmonise and do not usurp one another's place, gods and humans are at peace.	verified
+arrangement	ch04-harmony	方以类聚，物以群分。	《周易·系辞上》	"Book of Changes", "Appended Phrases I"	Things gather by kind; creatures divide by group.	verified
+arrangement	ch05-melody	凡音之起，由人心生也。人心之动，物使之然也。	《礼记·乐记》	"Book of Rites", "Record of Music"	All music begins in the human heart; when the heart is moved by things, it takes form in sound.	verified
+arrangement	ch06-strings	声相应，故生变；变成方，谓之音。	《礼记·乐记》	"Book of Rites", "Record of Music"	Sounds answer one another and give rise to change; when change takes patterned form, it is called music.	verified
+arrangement	ch07-winds-brass	抚节悲歌，声振林木，响遏行云。	《列子·汤问》	"Liezi", "Questions of Tang"	He beat the rhythm and sang a sorrowful song; the sound shook the forest and stayed the clouds.	verified
+arrangement	ch08-electronic	大音希声，大象无形。	《道德经·第四十一章》	Laozi, "Dao De Jing", ch. 41	The greatest sound seems faint; the greatest image has no fixed form.	verified
+arrangement	ch09-vocals	诗者，志之所之也。在心为志，发言为诗。	《毛诗序》	"Mao Commentary on the Book of Songs", preface	Poetry is where the intent goes: in the heart it is intent; spoken aloud, it becomes poetry.	verified
+arrangement	ch10-walkthrough	依乎天理，批大郤，导大窾。	《庄子·养生主》	Zhuangzi, "The Secret of Caring for Life"	Follow the natural grain, open the great gaps, and guide through the great hollows.	new-or-replaced
+arrangement	ch11-genres	参伍以变，错综其数。	《周易·系辞上》	The Book of Changes, "Appended Phrases I"	Mix and interweave to create change; arrange and cross the numbers.	new-or-replaced
+arrangement	ch12-edm	乐者，音之所由生也；其本在人心之感于物也。	《礼记·乐记》	《礼记·乐记》	Music is born from sound, but its root is a heart moved by the world --- dance music makes the body nod before the mind understands.	verified
+arrangement	ch12-film	情动于中而形于言，言之不足，故嗟叹之；嗟叹之不足，故咏歌之。	《毛诗序》	The Great Preface to the Mao Poems	Emotion stirs within and takes form in words; when words are not enough, one sighs; when sighs are not enough, one sings.	new-or-replaced
+arrangement	ch12-folk	心之忧矣，我歌且谣。	《诗经·魏风·园有桃》	Book of Songs, ``Peach Trees in the Garden''	My heart is grieved; I sing and I hum.	verified
+arrangement	ch12-guofeng	声应相保曰和，细大不逾曰平。	《国语·周语下》	Discourses of the States, "Discourses of Zhou II"	Sounds that answer and support one another are called harmonious; when small and large do not overstep, it is called balanced.	new-or-replaced
+arrangement	ch12-hiphop	同声相应，同气相求。	《周易·乾·文言》	The Book of Changes, "Wenyan of Qian"	Like sounds answer one another; like breaths seek one another.	new-or-replaced
+arrangement	ch12-jazz	大乐必易，大礼必简。	《礼记·乐记》	《礼记·乐记》	Great music is grounded in simplicity; great ritual rests on restraint.	verified
+arrangement	ch12-pop	情见而义立，乐终而德尊。	《礼记·乐记》	The Book of Rites, "Record of Music"	When feeling becomes visible, meaning stands; when the music ends, virtue is honoured.	new-or-replaced
+arrangement	ch12-rock	审一以定和，比物以饰节，节奏合以成文。	《礼记·乐记》	《礼记·乐记》	Music first fixes one tone to establish harmony, then uses different instruments to ornament the beat; rhythm joined together becomes the pattern.	verified
+instruments	01-overview	工欲善其事，必先利其器。	《论语·卫灵公》	《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)	To do a job well, sharpen your tools first.	new-or-replaced
+instruments	02-synth-basics	不徐不疾，得之于手而应于心。	《庄子·天道》	《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)	Neither too fast nor too slow — the hand finds it and the mind follows.	verified
+instruments	03-factory-voices	礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？	《论语·阳货》	《论语·阳货》 / The Analects, Book XVII (Yang Huo)	Ritual is not just jade and silk; music is not just bells and drums.	verified
+instruments	04-sampling-sfz	荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。	《庄子·外物》	《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)	The trap exists for the fish; once you have the fish, you can forget the trap.	verified
+instruments	05-physical-modeling	臣以神遇而不以目视，官知止而神欲行。	《庄子·养生主》	《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)	I meet it with the spirit rather than look at it with the eye; the senses stop and the spirit moves.	verified
+instruments	06-drum-machine	鼓无当于五声，五声弗得不和。	《礼记·学记》	《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)	The drum has no place among the five tones, yet without it the five tones cannot be in harmony.	verified
+instruments	07-plugin-instruments	它山之石，可以攻玉。	《诗经·小雅·鹤鸣》	《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"	Stones from another hill can polish jade.	verified
+instruments	08-sound-design-exercises	操千曲而后晓声，观千剑而后识器。	《文心雕龙·知音》	The Literary Mind and the Carving of Dragons, "Knowing Tone"	Only after playing a thousand tunes does one understand sound; only after seeing a thousand swords does one recognize a weapon.	new-or-replaced
+instruments	09-iconic-instruments	金石丝竹，乐之器也。	《礼记·乐记》	The Book of Rites, "Record of Music"	Metal, stone, silk and bamboo are the vessels of music.	new-or-replaced
+mixing	01-overview	五色相宣，八音协畅。	《文心雕龙·情采》	The Literary Mind and the Carving of Dragons, "Emotion and Colour"	The five colours bring out one another; the eight sounds flow in accord.	new-or-replaced
+mixing	02-gain-structure	齐之以味，济其不及，以泄其过。	《左传·昭公二十年》	《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20	Season it to the right taste: add what is lacking and drain off what is excessive.	verified
+mixing	03-eq	若以水济水，谁能食之？若琴瑟之专壹，谁能听之？	《左传·昭公二十年》	Zuo Zhuan, Duke Zhao, Year 20	If you season water with water, who can eat it? If a zither and lute play only one note, who can listen?	new-or-replaced
+mixing	04-dynamics	其进锐者其退速。	《孟子·尽心上》	《孟子·尽心上》 / Mencius, "Jin Xin I"	What advances sharply also retreats quickly.	verified
+mixing	05-space-effects	乐者，天地之和也；礼者，天地之序也。	《礼记·乐记》	《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)	Music is the harmony of heaven and earth; ritual is the order of heaven and earth.	verified
+mixing	06-modulation-coloration	木直中绳，輮以为轮，其曲中规。	《荀子·劝学》	《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)	Straight wood shaped against the line becomes a wheel, and its curve matches the compass.	verified
+mixing	07-stereo-image	有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。	《老子·第二章》	《老子·第二章》 / Laozi, Chapter 2	Being and non-being generate each other; long and short define each other; high and low lean on each other; sound and voice harmonize; front and back follow.	verified
+mixing	08-automation	穷则变，变则通，通则久。	《周易·系辞下》	《周易·系辞下》 / The Book of Changes, "Xi Ci II"	When it is exhausted, it changes; having changed, it passes through; having passed through, it lasts.	verified
+mixing	09-bus-mastering	治大国若烹小鲜。	《老子·第六十章》	《老子·第六十章》 / Laozi, Chapter 60	Ruling a large state is like cooking a small fish.	verified
+mixing	10-from-rough-mix-to-finished	道虽迩，不行不至；事虽小，不为不成。	《荀子·修身》	《荀子·修身》 / Xunzi, "Self-Cultivation" (Xiu Shen)	Though the road is near, without walking you do not arrive; though the task is small, without doing it you do not complete it.	verified
+mixing	11-advanced-workflow	井蛙不可以语于海者，拘于虚也；夏虫不可以语于冰者，笃于时也。	《庄子·秋水》	《庄子·秋水》 / Zhuangzi, "Autumn Floods" (Qiu Shui)	A well frog cannot discuss the sea, limited by its hollow; a summer insect cannot discuss ice, bound by its season.	verified
+music-theory	ch01-sound-and-pitch	大乐与天地同和，大礼与天地同节。	《礼记·乐记》	The Book of Rites, "Record of Music"	Great music is in harmony with heaven and earth; great ritual is in rhythm with heaven and earth.	verified
+music-theory	ch02-rhythm-and-meter	使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。	《礼记·乐记·乐本》	The Book of Rites · The Record of Music, “The Origin of Music”	Let its turns and straight lines, its richness and spareness, its high and low, its rhythm be enough to move the goodness in people’s hearts—and no more.	verified
+music-theory	ch03-intervals	夫和实生物，同则不继。以他平他谓之和，故能丰长而物归之；若以同裨同，尽乃弃矣。	《国语·郑语》	Discourses of the States · Discourses of Zheng	Harmony brings things into being; sameness does not continue. To set one thing beside another and balance them is called harmony; thus things grow and come home. If one piles sameness on sameness, when it is exhausted, it is thrown away.	verified
+music-theory	ch04-scales-and-modes	宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。	《礼记·乐记·乐本》	The Book of Rites · The Record of Music, “The Origin of Music”	Gong is the ruler, shang the minister, jue the people, zhi affairs, yu objects. When these five are not disordered, there are no harsh, unbalanced sounds.	verified
+music-theory	ch05-chords	乐从和，和从平。	《国语·周语下》	Discourses of the States, "Discourses of Zhou II"	Music follows harmony; harmony follows balance.	new-or-replaced
+music-theory	ch06-harmonic-progression	声以和乐，律以平声。	《国语·周语下》	Discourses of the States, "Discourses of Zhou II"	Sounds harmonise the music; pitch-pipes balance the sounds.	new-or-replaced
+music-theory	ch07-melody-writing	情发于声，声成文谓之音。	《毛诗序》	The Great Preface to the Mao Poems	Feeling issues forth in sound; when sound becomes patterned, it is called music.	verified
+music-theory	ch08-form-basics	夫人之立言，因字而生句，积句而成章，积章而成篇。	《文心雕龙·章句》	The Literary Mind and the Carving of Dragons · Chapters and Sentences	When people set words down, characters give rise to sentences, sentences gather into sections, and sections gather into a whole piece.	verified
+music-theory	ch09-reading-notation	读书百遍，而义自见。	《三国志·魏志·王肃传》	Records of the Three Kingdoms, "Biography of Wang Su"	Read a book a hundred times, and its meaning becomes clear of itself.	new-or-replaced
+user-guide	ch01-quickstart	不积跬步，无以至千里。	《荀子·劝学》	Xunzi, “Encouraging Learning” (《荀子·劝学》)	“Without accumulating small steps, one cannot reach a thousand li.”	verified
+user-guide	ch02-projects	九层之台，起于累土。	《道德经·第六十四章》	Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)	“A nine-story terrace begins with a basket of earth.”	verified
+user-guide	ch03-tracks-clips	壹引其纲，万目皆张。	《吕氏春秋·用民》	Lüshi Chunqiu, "Using the People"	Pull one main cord, and ten thousand mesh openings open.	new-or-replaced
+user-guide	ch04-piano-roll	声依永，律和声。	《尚书·舜典》	The Book of Documents, "Canon of Shun"	The voice follows sustained utterance; the pitch-pipes tune the voice.	new-or-replaced
+user-guide	ch05-recording-audio	感于物而动，故形于声。	《礼记·乐记》	Book of Rites, “Record of Music” (《礼记·乐记》)	“Moved by things, the heart takes form in sound.”	verified
+user-guide	ch06-automation-modulation	明者因时而变，知者随事而制。	《盐铁论·论儒》	Discourses on Salt and Iron, "On the Confucians"	The wise change with the times; the knowledgeable shape their rules to the matter.	new-or-replaced
+user-guide	ch07-mixer-overview	声不过五，五声之变，不可胜听也。	《孙子兵法·势篇》	The Art of War, "Energy"	Sounds are only five, yet the changes of the five sounds are inexhaustible to hear.	new-or-replaced
+user-guide	ch08-export-sharing	既以为人己愈有，既以与人己愈多。	《道德经·第八十一章》	Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)	“The more one gives to others, the more one has; the more one shares, the more one gains.”	verified
+user-guide	ch09-shortcuts	以无厚入有间，恢恢乎其于游刃必有余地矣。	《庄子·养生主》	Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)	“Where there is no thickness to enter what has gaps, there is ample room for the blade to move.”	verified
+user-guide	ch10-entry-points	天下同归而殊涂，一致而百虑。	《周易·系辞下》	Book of Changes, “Appended Judgments II” (《周易·系辞下》)	“All beneath heaven returns to one end though the roads differ; all reaches one goal though thoughts are many.”	verified
+user-guide	ch11-troubleshooting	人谁无过？过而能改，善莫大焉。	《左传·宣公二年》	Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)	“Who among us has no faults? To err and be able to change is the greatest good.”	verified
+music-theory	ch10-blues-pentatonic-modal					pending:T-FIX-1038
+music-theory	ch11-advanced-harmony					pending:T-FIX-1038
+music-theory	ch12-rhythm-phrase-form					pending:T-FIX-1038

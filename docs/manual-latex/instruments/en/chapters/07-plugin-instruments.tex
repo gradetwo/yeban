@@ -1,7 +1,7 @@
 \chapter{Plugin Instruments}
 \label{chap:plugin-instruments}
 
-\classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Translation: Stones from another hill can polish jade. Note: third-party plugin instruments bring outside sound sources in — but first understand the boundaries of scanning, loading, and offline rendering.}
+\classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{third-party plugin instruments bring outside sound sources in — but first understand the boundaries of scanning, loading, and offline rendering.}[Stones from another hill can polish jade.]
 
 A plugin instrument brings a third-party sound source into Yeban: you scan local VST3s, choose an instrument class, load it onto the current MIDI track, and the project gains an "external instrument" device. It is not the same implementation as the built-in synth or SFZ sampler: its parameters are not on Yeban's device card, and real-time playback does not execute it; actual sound happens in offline export and full-song preview. This chapter follows that real path and does not turn "it can scan" into "it can play live".
 
