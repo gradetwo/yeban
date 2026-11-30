@@ -3401,8 +3401,58 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
     // 的片段池条目（不是一条条 `Op::AddNote`），只靠 clipPoolEntries[].notes
     // 间接读太深 ⇒ 顶层给一个确定读数；`opCount` 仍是**编译后模型 op 数**。
     let mut note_count: usize = 0;
+    summarize_into(
+        ops,
+        &mut sections,
+        &mut tracks,
+        &mut clip_pool_entries,
+        &mut placements,
+        &mut routing_nodes,
+        &mut routing_edges,
+        &mut note_count,
+    );
+    // T-FIX-1737：`opKinds` 反映**真实操作种类**。多个 `addTrack` 被编译成
+    // `Op::Batch` 包装（顶层只剩 Batch），⛔ 只报 Batch 会让调用方看不出建了什么。
+    let mut kinds: Vec<Value> = Vec::new();
+    collect_kinds(ops, &mut kinds);
+    json!({
+        "opCount": ops.len(),
+        "opKinds": kinds,
+        "noteCount": note_count,
+        "sections": sections,
+        "tracks": tracks,
+        "clipPoolEntries": clip_pool_entries,
+        "placements": placements,
+        "routingNodes": routing_nodes,
+        "routingEdges": routing_edges,
+    })
+}
+
+/// T-FIX-1737：`Op::Batch` 拆包后逐条汇总，使提案内新建轨身份回到 `willCreate.tracks`。
+#[allow(clippy::too_many_arguments)]
+fn summarize_into(
+    ops: &[Op],
+    sections: &mut Vec<Value>,
+    tracks: &mut Vec<Value>,
+    clip_pool_entries: &mut Vec<Value>,
+    placements: &mut Vec<Value>,
+    routing_nodes: &mut Vec<Value>,
+    routing_edges: &mut Vec<Value>,
+    note_count: &mut usize,
+) {
     for op in ops {
         match op {
+            // 递归拆包：Batch 本身不是"要建的东西"，里面的 op 才是。
+            Op::Batch { ops: inner, .. } => summarize_into(
+                inner,
+                sections,
+                tracks,
+                clip_pool_entries,
+                placements,
+                routing_nodes,
+                routing_edges,
+                note_count,
+            ),
             Op::SetSection { new_section, .. } => {
                 sections.push(json!({
                     "id": new_section.id.to_canonical_string(),
@@ -3423,7 +3473,7 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
             }
             Op::AddClip { clip } => {
                 let notes = clip.content.notes().map_or(0, BTreeMap::len);
-                note_count += notes;
+                *note_count += notes;
                 clip_pool_entries.push(json!({
                     "id": clip.id.to_canonical_string(),
                     "name": clip.name,
@@ -3457,23 +3507,21 @@ pub fn summarize_ops(ops: &[Op]) -> Value {
             }
             Op::AddNote { .. } => {
                 // 非 create 路径的逐音符 op 也计入同一读数。
-                note_count += 1;
+                *note_count += 1;
             }
             _ => {}
         }
     }
-    let kinds: Vec<Value> = ops.iter().map(|op| Value::from(op.name())).collect();
-    json!({
-        "opCount": ops.len(),
-        "opKinds": kinds,
-        "noteCount": note_count,
-        "sections": sections,
-        "tracks": tracks,
-        "clipPoolEntries": clip_pool_entries,
-        "placements": placements,
-        "routingNodes": routing_nodes,
-        "routingEdges": routing_edges,
-    })
+}
+
+/// T-FIX-1737：`opKinds` 的拆包版——Batch 用内部 op 的 kind 代替。
+fn collect_kinds(ops: &[Op], out: &mut Vec<Value>) {
+    for op in ops {
+        match op {
+            Op::Batch { ops: inner, .. } => collect_kinds(inner, out),
+            other => out.push(Value::from(other.name())),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -992,6 +992,44 @@ fn next_step_for_domain_inner(
             "action": "把 `ops` 里的未知 `kind` 换成 accepted 中的一个；模板给的是最小可执行 add，其他 kind 按 schema 补齐"
         });
     }
+    // T-FIX-1737：实体找不到时，先看是否存在**未合并提案**——新建的轨/片段只活在
+    // `ai/proposal-*` 分支，按通用"先读当前工程"重试必然再撞同一堵墙。此时 nextStep
+    // 必须直接指向 `yeban_merge_proposal`，并把 proposalId 列成可执行实参。
+    if code == "ENTITY_NOT_FOUND" {
+        let open = domain.open_proposals();
+        if !open.is_empty() {
+            let ids: Vec<String> = open
+                .iter()
+                .map(|proposal| proposal.id.to_canonical_string())
+                .collect();
+            let mut arguments = Map::new();
+            arguments.insert("proposalId".to_owned(), Value::from(ids[0].clone()));
+            let mut next = json!({
+                "tool": "yeban_merge_proposal",
+                "arguments": arguments,
+                "action": format!(
+                    "该实体只存在于未合并提案（编排分支 `ai/proposal-*`），不在当前工程；先按 proposalId 合并再重试。未合并提案: {}",
+                    ids.join(", ")
+                ),
+            });
+            if let Some(object) = next.as_object_mut() {
+                object.insert(
+                    "proposalIds".to_owned(),
+                    Value::from(
+                        open.iter()
+                            .map(|proposal| {
+                                json!({
+                                    "proposalId": proposal.id.to_canonical_string(),
+                                    "title": proposal.title,
+                                })
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                );
+            }
+            return next;
+        }
+    }
     match code {
         "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "ENTITY_NOT_FOUND" => json!({
             "tool": "yeban_query_project",
