@@ -14303,6 +14303,11 @@ pub fn new_project_archive_with_clock(
     clock: impl FnOnce() -> u64,
 ) -> yeban_model::container::ProjectArchive {
     let mut project = yeban_model::samples::default_project();
+    // T-FIX-1923：`default_project()` 是纯样本（schema 判据要求逐字节稳定，
+    // id 出厂为 nil），但**新建出来的工程**必须自带唯一持久身份。ULID 在这里
+    // 分配一次，之后随容器保存 / 重开原样带回；两次新建不得撞 id。
+    // ⛔ 不改 `default_project()` 本身，那会破坏纯样本的稳定性契约。
+    project.id = yeban_model::EntityId::new();
     project.record_creation_time(clock());
     yeban_model::container::ProjectArchive {
         project,
