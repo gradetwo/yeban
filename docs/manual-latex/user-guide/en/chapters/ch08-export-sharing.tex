@@ -67,7 +67,7 @@ in the receipt is a good habit.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Pick route};
   \node[box, right=of a] (b) {Set options};
@@ -75,13 +75,73 @@ in the receipt is a good habit.
   \node[box, right=of c] (d) {Write + manifest};
   \node[box, right=of d] (e) {Verify via receipt};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
-\end{tikzpicture}
-\caption{Export flow: pick route $\to$ set options $\to$ render $\to$ write $\to$ verify with the receipt}
+\end{tikzpicture}}
+\caption{Export flow: route $\to$ options $\to$ render $\to$ write $\to$ verify}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 The CLI can export stems too: \texttt{yeban-app --open X.yeban --export-stems stems/};
 no window, no MCP session, and the same receipt convention as the GUI.
+
+\section{MIDI, Logic and ALS: exchanging with other DAWs}
+
+\subsection{MIDI: standard SMF in and out}
+
+File $\to$ Export MIDI File... writes the current project as a Standard MIDI File
+(SMF 1): a conductor track carries tempo and time signature at tick 0, every track
+with MIDI gets one MTrk, channels start at 0 in export order, and the PPQ matches
+the project (960). Constructs beyond notes are not guaranteed to fit into SMF; keep
+using the \texttt{.yeban} container when you need the whole project.
+
+This GUI entry has no file picker and follows the module-path convention: a saved
+project writes into its project directory; an unsaved project writes to
+\texttt{Yeban/} under the documents directory, with the file name
+\texttt{ui-export.mid}. Override it with
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. For an arbitrary path use the CLI
+\texttt{--export-midi <path>}; without \texttt{--open} the CLI exports the demo
+project.
+
+On import, File $\to$ Import MIDI File... reads the same module path (default
+\texttt{ui-import.mid}, overridable with
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) and puts every note into \textbf{one}
+target clip: the selected MIDI clip first, otherwise the first non-master track
+and its first placement. It does not split by channel or by file track. Import is
+an undoable edit and the UI shows a loss summary. To name the source file
+directly, use
+\texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+
+\subsection{Experimental Logic and ALS export}
+
+Both routes exist only in the CLI and behind non-default features. A default build
+treats the switch as a usage error (exit code 2), and the message names the feature
+to enable. Both print the mapping-loss table line by line to stdout; do not stop at
+"export complete".
+
+\begin{itemize}
+  \item \texttt{--export-logic <dir>}: writes a Logic Pro project bundle
+        (\texttt{.logicx} is a directory). A missing \texttt{.logicx} suffix is
+        added automatically; an existing one is not doubled. The output passed a
+        three-track human acceptance on Logic Pro 12.2, but do not extrapolate to
+        any project, version or plugin content.
+  \item \texttt{--export-als <path>}: writes a Gzip-compressed LiveSet XML
+        (\texttt{.als}). The output is "Ableton-style"; the repository has no
+        reference \texttt{.als}, so it is not claimed to open in Live 11/12.
+  \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: imports a Logic
+        project as \texttt{.yeban}; the destination must be explicit. Regions
+        without a placement event are rotated provisionally and the loss table
+        lists them; do not treat those as exact placement.
+\end{itemize}
+
+To use these experimental features, rebuild as described in the repository
+build notes. The three non-default feature names are:
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+For everyday exchange prefer MIDI and \texttt{.yeban}; do not treat an
+experimental export as a stable format.
+
 
 \section{Project Packaging and Archiving}
 
@@ -109,10 +169,19 @@ Read the WAV receipt & \texttt{export-wav-receipt} \\
 When to use stems & \texttt{export-stems-purpose} \\
 Check the receipt, not just ``complete'' & \texttt{export-stems-receipt} \\
 Project packaging and archiving & \texttt{export-project-archive} \\
+MIDI: standard SMF in and out & \texttt{export-midi-import} \\
+Experimental Logic and ALS export & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{What you will be able to do} Pick the right export route, set dialog options, verify output with the receipt (including clip counts), and know that a diagnostic bundle is not the piece.
 
-\paragraph{Hands-on exercise} Export a full-mix WAV with the limiter on and read the frame count and true peak in the receipt; then export stems, check file names and byte counts against \texttt{stems-manifest.json}, and find the rendered/skipped audio-clip counts in the receipt; finally export stems for the same project from the CLI and compare the audio samples from both routes.
+\begin{exercise}
+Export a full-mix WAV with the limiter on and read the frame count and true peak in the receipt; then export stems, check file names and byte counts against \texttt{stems-manifest.json}, and find the rendered/skipped audio-clip counts in the receipt; finally export stems for the same project from the CLI and compare the audio samples from both routes.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: background on delivery, mastering and format conversion that fills in the pre-export check order.
+\end{itemize}

@@ -97,6 +97,33 @@ standalone scale/chord generation tools exist depends on the build you use — d
 assume an entry that is not present. Edit $\to$ Drum Generation (Drums)... does exist
 and can generate a drum clip from style, complexity and seed.
 
+\subsection{Drum generation: quick start and troubleshooting}
+
+Edit $\to$ Drum Generation (Drums)... opens the drum dialog. The target-track line
+names the destination: if the displayed track is a MIDI track, the pattern lands
+there; otherwise a new drum track is created, so a drum clip is never forced onto
+an audio track or the master bus.
+
+There are five inputs and one switch: style (choose one), complexity (0--100),
+intensity (0--100), swing (500--700‰), bars (1--16), base seed (defaults to the
+project seed), and last-bar fill. Choosing a style seeds its fixed swing value into
+the swing field. The same seed and the same parameters produce a byte-identical
+clip on a second run.
+
+Generation is committed as an undoable edit. If the target track already has a
+sound source (sampler or device chain), your kit is not replaced; existing
+same-family effects or automation lanes are also left alone, because user settings
+win.
+
+\paragraph{Drum troubleshooting} An out-of-range value does not close the dialog;
+the error line names the offending field. Without an undo session the dialog
+reports "no undo session, cannot generate". If there is no sound after generation,
+use the no-sound checklist in Chapter 11: check mute, whether the instrument is
+really loaded, whether the sample library is complete, and whether the master bus
+is pulled down. To try another feel, change the seed or parameters and generate
+again; you do not need to delete the clip by hand.
+
+
 \section{Step Editing and Chord Assistance}
 
 "Step editing" here means writing notes one fixed step at a time: place a note in each
@@ -124,10 +151,18 @@ Select and drag (single-note limit) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
+Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain that dragging currently affects a single note.
 
-\paragraph{Hands-on exercise} Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally drag one note and confirm the others stay put.
+\begin{exercise}
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally drag one note and confirm the others stay put.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://www.apple.com/logic-pro/}——Logic Pro official page: compare how piano-roll, quantize and drum editing are organized, adding product context for MIDI editing.
+\end{itemize}

@@ -38,7 +38,7 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
   \node[box] (a) {Pick input};
   \node[box, right=of a] (b) {Arm + monitor};
@@ -46,8 +46,8 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
   \node[box, right=of c] (d) {Bytes to asset pool};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
-\end{tikzpicture}
-\caption{Recording path: pick input $\to$ arm/monitor $\to$ record/stop $\to$ asset pool $\to$ timeline clip}
+\end{tikzpicture}}
+\caption{Recording path: input $\to$ monitor $\to$ record $\to$ assets $\to$ timeline}
 \label{fig:ch05-record-flow}
 \end{figure}
 
@@ -111,4 +111,11 @@ Asset pool and audio assets & \texttt{audio-asset-pool} \\
 
 \paragraph{What you will be able to do} Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.
 
-\paragraph{Hands-on exercise} Create an audio track and put the playhead at 001.01.000; record two bars with Record WAV in Real Time... and stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
+\begin{exercise}
+Create an audio track and put the playhead at 001.01.000; record two bars with Record WAV in Real Time... and stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/}——Audacity manual: introductory material on recording, trimming, fades and audio formats that fills in the basics of audio editing.
+\end{itemize}

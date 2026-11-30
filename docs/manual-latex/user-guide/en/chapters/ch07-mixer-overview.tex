@@ -45,7 +45,7 @@ time changes are recorded with the project and applied on export (Chapter 6).
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+\begin{tikzpicture}[node distance=0.8cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
   \node[box] (a) {Source / instrument};
   \node[box, right=of a] (b) {Insert 1};
@@ -107,4 +107,11 @@ Division with the mixing manual & \texttt{mixer-manual-division} \\
 
 \paragraph{What you will be able to do} Find channel strips and the device chain, explain a signal's order, create an aux bus with a send, and know where master monitoring lives.
 
-\paragraph{Hands-on exercise} Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux bus track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0dB and confirm the track faders did not move.
+\begin{exercise}
+Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux bus track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0dB and confirm the track faders did not move.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://www.waves.com/learn}——Waves Learn: mixing-bus, send and channel-strip concepts that add a decision framework beyond the console.
+\end{itemize}

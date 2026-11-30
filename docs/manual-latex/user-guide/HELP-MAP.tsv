@@ -1,0 +1,74 @@
+chapter	section	anchor
+01	安装与首次启动	getting-started-install
+01	首次启动与新手引导	getting-started-onboarding
+01	菜单栏与走带栏	interface-transport
+01	中部：编曲区	interface-arrangement
+01	左侧：检查器与音色库	interface-inspector-library
+01	底部控制台与边缘	interface-console
+01	新建，或先用演示工程	project-new-demo
+01	建轨、放片段、播放	project-first-arrange
+01	保存与导出	project-save-export
+02	文件菜单里的五个入口	project-file-menu
+02	启动工程选择器	project-startup-chooser
+02	保存是原子的	project-atomic-save
+02	工程文件与资产池	project-container-assets
+02	从模板新建	project-template-new
+02	另存为模板	project-template-save
+02	最近工程与恢复	project-recent-recovery
+02	工程设置	project-settings
+02	撤销即版本：时光机	project-undo-tree
+03	三种轨道 / 轨道头	tracks-types-header
+03	创建片段	clips-create
+03	移动、拉伸与剪贴	clips-move-resize
+03	拉伸、合并与多选编辑	clips-merge-multiselect
+03	片段参数与 Clip 激发矩阵	clips-launch-matrix
+03	跨轨拖动与换轨	clips-cross-track
+03	插件与 ARA：扫描、装载、绑定	plugins-ara-panel
+03	SFZ 与采样库管理	sfz-sample-library
+04	打开卷帘 / 两个维度	roll-open-view
+04	缩放与取景	roll-zoom-framing
+04	画音符与选择	roll-note-entry
+04	选择与拖动（单音符边界）	roll-note-drag
+04	力度泳道	roll-velocity-lane
+04	量化与人性化	roll-quantize-humanize
+04	音阶与和弦工具 / 步进编辑	roll-scale-step
+04	鼓机快速上手与排障	drum-generation
+05	打开录音面板 / 输入监测	record-panel-input
+05	录音落地	record-landing
+05	导入与摆放	audio-import-place
+05	裁剪与淡化	audio-trim-fade
+05	不要被「完成」提示误导	audio-receipt-honesty
+05	素材池与音频资产管理	audio-asset-pool
+06	显示泳道	automation-show-lanes
+06	画曲线与改顶点	automation-edit-curve
+06	四种写入模式	automation-write-modes
+06	参数绑定	automation-target-binding
+06	LFO 的真实边界	modulation-lfo-boundary
+07	打开混音控制台 / 通道条	mixer-channel-strip
+07	设备链：乐器在前效果在后	mixer-insert-chain
+07	发送与辅助总线	mixer-sends-buses
+07	监听控制室	mixer-control-room
+07	与混音手册的分工	mixer-manual-division
+08	导出整轨混音 / 对话框参数	export-wav-dialog
+08	读懂导出回执	export-wav-receipt
+08	什么时候用分轨	export-stems-purpose
+08	核对回执，别只看「完成」	export-stems-receipt
+08	工程打包与归档	export-project-archive
+08	MIDI：标准 SMF 的进出	export-midi-import
+08	实验性的 Logic 与 ALS 导出	export-logic-als
+09	与应用内速查同源 / 规范写法	shortcuts-policy-table
+09	工程与编辑	shortcuts-project-edit
+09	编排与编辑片段	shortcuts-arrange
+09	底部控制台与面板	shortcuts-panels
+09	录音与其他	shortcuts-record-misc
+09	输入法的例外	shortcuts-ime-exception
+10	TUI	entry-tui
+10	CLI：先看帮助 / 常用开关	entry-cli-switches
+10	CLI：feature 门控	entry-cli-features
+10	MCP：两种形态	entry-mcp-forms
+10	MCP：工具数量与 provider	entry-mcp-tools
+11	无声	troubleshoot-silence
+11	设备与驱动	troubleshoot-devices
+11	工程打不开	troubleshoot-project-open
+11	性能与内存门槛	troubleshoot-performance
+11	最小验证集与 CI 判决	troubleshoot-verification

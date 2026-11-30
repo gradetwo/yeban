@@ -62,7 +62,7 @@ leaving a half-finished state.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+\begin{tikzpicture}[node distance=0.7cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Create};
   \node[box, right=of a] (b) {Place / resize};
@@ -71,7 +71,7 @@ leaving a half-finished state.
   \node[box, right=of d] (e) {Write notes in roll};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Common clip flow: create $\to$ place $\to$ copy $\to$ split $\to$ write notes}
+\caption{Clip flow: create $\to$ place $\to$ split $\to$ notes}
 \label{fig:ch03-clip-flow}
 \end{figure}
 
@@ -107,6 +107,65 @@ place material on another track, copy/paste it onto the target track and delete 
 original until the capability officially lands. Yeban does not disguise an
 unimplemented operation as a success.
 
+\section{Plugins, SFZ and the Sample Library}
+
+\subsection{VST3 and ARA: scan, load, bind}
+
+The plugin entry lives in the mixer's device rack: the Plugins button on the local
+action row, or "+ Plugins and ARA..." on an empty device chain. The Plugin and ARA
+panel puts VST3 on the left and ARA on the right:
+
+\begin{enumerate}
+  \item \textbf{Scan}: enter one or more directories in Extra scan directories
+        (separate them with semicolons) and click Scan. The app also reads the
+        standard VST3 locations; a broken module does not abort the whole scan but
+        stays in the list as a red Failed row with its reason.
+  \item \textbf{Load}: select a Usable row and click Load to current track. Loading
+        performs a validation load; the original error appears in the red error row
+        and no other default plugin is substituted.
+  \item \textbf{Real-time limit}: the panel states: "Registration only: real-time
+        playback does not execute this plugin; offline export and full-song preview
+        execute the first loaded plugin." Do not read "loaded" as "already
+        processing your live performance".
+  \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
+        (BPM), loop count and optional mute, then click Bind. Select a session and
+        click Query to see analysis status, regions, head/tail and note count. Set
+        an output path and block size, then Render to WAV; progress and results stay
+        in the panel.
+\end{enumerate}
+
+In this version the VST3 scan and load entry exists only in the GUI Plugin and ARA
+panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
+at once; unbind one before adding more.
+
+\subsection{SFZ and sample-library management}
+
+Settings $\to$ Sound Library Manager... separates installed content from downloads:
+
+\begin{itemize}
+  \item \textbf{Download}: the download area shows version, size and description.
+        Downloads report progress, failures can be retried, and installation happens
+        only after verification. An installed item can be sent to the current track
+        with one click.
+  \item \textbf{Delete}: built-in libraries show a Built-in badge and cannot be
+        deleted; deletable user libraries use a two-step confirmation.
+  \item \textbf{SFZ Doctor}: unofficial libraries prompt for a check. After you
+        confirm, SFZ Doctor inspects and attempts automatic repair; a declined check
+        is remembered and is not prompted again.
+\end{itemize}
+
+A single SFZ has two more entries: File $\to$ Load SFZ Instrument... loads one SFZ,
+reports the region count and probes one note; the mixer channel strip's SFZ path
+field binds with SET and unbinds with CLR. The menu entry reads the module path
+(default \texttt{ui-instrument.sfz} in the project directory, overridable with
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}); to pick an arbitrary file, the mixer path
+field and its browse button are more direct.
+
+If samples referenced by an SFZ are missing, those regions render silent instead of
+making the project unopenable. Check that samples were copied with the instrument,
+then run SFZ Doctor.
+
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]
@@ -123,10 +182,19 @@ Move, resize, cut/copy/paste & \texttt{clips-move-resize} \\
 Merge and multi-select editing & \texttt{clips-merge-multiselect} \\
 Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
+Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\
+SFZ and sample-library management & \texttt{sfz-sample-library} \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{What you will be able to do} Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and know which cross-track operations are not yet available.
 
-\paragraph{Hands-on exercise} Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.
+\begin{exercise}
+Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ opcode reference: look up regions, loops and filter parameters when writing a custom sampled instrument.
+\end{itemize}

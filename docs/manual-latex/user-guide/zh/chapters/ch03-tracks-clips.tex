@@ -98,6 +98,53 @@ F6 回到 Arrangement（线性编曲）视图。
 已提供的功能：需要放到另一轨时，用复制 / 粘贴到目标轨再删除原片段的稳妥做法，
 直到该能力正式提供。夜半不会把未实现的操作伪装成成功。
 
+\section{插件、SFZ 与采样库}
+
+\subsection{VST3 与 ARA：扫描、装载、绑定}
+
+插件入口在混音控制台的设备机架：本地操作行的「插件」按钮，或空设备链上的
+「+ 插件与 ARA…」。打开「插件与 ARA」面板后，左侧是 VST3，右侧是 ARA：
+
+\begin{enumerate}
+  \item \textbf{扫描}：在「额外扫描目录」填入一个或多个目录（多个用分号分隔），
+        点「扫描」。应用同时读取本机标准 VST3 位置；坏模块不会中断整次扫描，
+        而是以红色「失败」行留在列表里，并给出失败原因。
+  \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
+        加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。
+  \item \textbf{实时播放的限制}：面板会明示「仅登记：实时播放不执行该插件；
+        离线导出与整曲预览执行首台已装载的插件」。不要把「装载成功」理解成
+        实时演奏已经经过该插件。
+  \item \textbf{ARA}：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
+        需要时勾选静音，点「绑定」；选中会话可「查询」分析状态、区域与
+        头尾/音符数；填输出路径与块大小后「渲染」成 WAV，进度与结果都在面板里。
+\end{enumerate}
+
+本版 VST3 的扫描与装载入口只在 GUI 的「插件与 ARA」面板，命令行没有对应的
+插件开关。ARA 会话最多同时保留 64 条，超过要先解绑。
+
+\subsection{SFZ 与采样库管理}
+
+「设置 $\to$ 音源管理...」打开音源管理器，已安装与可下载分开列出：
+
+\begin{itemize}
+  \item \textbf{下载}：可下载区显示版本、大小与说明；下载有进度，失败可重试，
+        校验通过后才安装。已安装项可一键「用到当前轨」。
+  \item \textbf{删除}：内置库只显示「内置」标记，不能删除；可删除的用户库走
+        两步确认，不会点一下就没了。
+  \item \textbf{SFZ Doctor}：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
+        检查并尝试自动修复，拒绝体检的记录会保留，之后不再反复提示。
+\end{itemize}
+
+单个 SFZ 还有两条入口：「文件 $\to$ 装载 SFZ 音色库...」会装载一份 SFZ，
+报告区域数并探测一个音符；混音台通道条的 SFZ 路径框可填路径后 SET 绑定，
+或用 CLR 解绑。前一条菜单入口读模块路径（默认工程目录下的
+\texttt{ui-instrument.sfz}，可用 \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} 覆盖）；
+要挑任意文件，走混音台的路径框与浏览按钮更直接。
+
+SFZ 引用的样本缺失时，对应区域按静音渲染，不会让整个工程打不开；先查
+样本是否随音色一起拷贝，再用 SFZ Doctor 体检。
+
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]
@@ -114,10 +161,19 @@ F6 回到 Arrangement（线性编曲）视图。
 拉伸、合并与多选编辑 & \texttt{clips-merge-multiselect} \\
 片段参数与 Clip 激发矩阵 & \texttt{clips-launch-matrix} \\
 跨轨拖动与换轨 & \texttt{clips-cross-track} \\
+插件与 ARA：扫描、装载、绑定 & \texttt{plugins-ara-panel} \\
+SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{本章学完能做什么} 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并知道哪些跨轨操作当前不可用。
 
-\paragraph{动手练习} 新建一条 MIDI 合成器轨和一条音频轨；建一个 4 小节的 MIDI 片段，复制成两小节循环，用 Cmd/Ctrl+T 在播放头切一刀；按 Tab 进 Session 视图点格子触发；最后按 F6 回到编曲视图核对片段还在。
+\begin{exercise}
+新建一条 MIDI 合成器轨和一条音频轨；建一个 4 小节的 MIDI 片段，复制成两小节循环，用 Cmd/Ctrl+T 在播放头切一刀；按 Tab 进 Session 视图点格子触发；最后按 F6 回到编曲视图核对片段还在。
+\end{exercise}
+
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/}——SFZ 格式的 opcode 参考：写自定义采样乐器时查区域、循环与滤波参数的实际含义。
+\end{itemize}

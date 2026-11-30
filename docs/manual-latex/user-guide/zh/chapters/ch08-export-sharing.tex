@@ -61,7 +61,7 @@
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.8cm}]
   \node[box] (a) {选出口};
   \node[box, right=of a] (b) {设参数};
@@ -69,13 +69,62 @@
   \node[box, right=of c] (d) {落盘 + manifest};
   \node[box, right=of d] (e) {读回执核对};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
-\end{tikzpicture}
-\caption{导出流程：选出口 $\to$ 设参数 $\to$ 渲染 $\to$ 落盘 $\to$ 读回执核对}
+\end{tikzpicture}}
+\caption{导出流程：选出口 $\to$ 设参数 $\to$ 渲染 $\to$ 落盘 $\to$ 核对}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 命令行同样可以导出分轨：\texttt{yeban-app --open X.yeban --export-stems stems/}；
 不开窗口、不建 MCP 会话，回执口径与 GUI 一致。
+
+\section{MIDI、Logic 与 ALS：与别的 DAW 交换}
+
+\subsection{MIDI：标准 SMF 的进出}
+
+「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF 1）：
+conductor 轨在 tick 0 写速度与拍号，每条含 MIDI 的轨道一条 MTrk，通道按
+导出顺序从 0 开始，PPQ 与工程一致（960）。音符以外的构造不保证都能装进
+SMF；需要完整工程时继续用 \texttt{.yeban} 容器。
+
+GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存工程优先写工程目录，
+未保存工程写文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}；
+可用 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 覆盖。要指定任意路径，走命令行
+\texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
+
+导入侧，「文件 $\to$ 导入 MIDI 文件...」读同一套模块路径（默认
+\texttt{ui-import.mid}，可用 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} 覆盖），
+把全部音符导入\textbf{同一个}目标片段：优先当前选中的 MIDI 片段，否则取
+第一条非主轨及其第一个摆放；不按通道、不按文件里的轨道拆分。导入是可撤销
+编辑，界面会显示丢失摘要。要直接指定来源文件，用
+\texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
+
+\subsection{实验性的 Logic 与 ALS 导出}
+
+这两条都只有命令行出口，且都在非默认特性后面；默认构建里给开关会被当作
+用法错误（退出码 2），错误信息会点名要启用的特性。它们都会把映射损失表
+逐条打到 stdout，不要只看「导出完成」。
+
+\begin{itemize}
+  \item \texttt{--export-logic <dir>}：写出 Logic Pro 工程 bundle
+        （\texttt{.logicx} 是一个目录）。路径缺 \texttt{.logicx} 后缀会自动补；
+        已有后缀不重复加。产物在 Logic Pro 12.2 上做过 3 轨人工验收，但不要
+        外推到任意工程、任意版本或任意插件内容。
+  \item \texttt{--export-als <path>}：写出 Gzip 压缩的 LiveSet XML
+        （\texttt{.als}）。产物是「Ableton 风格」，仓库内没有参考 \texttt{.als}，
+        因此不声称能被 Live 11/12 打开。
+  \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：把 Logic 工程
+        导入成 \texttt{.yeban}，必须显式给落点。没有摆放事件的区域会按
+        provisional 轮转，损失表会列出；不要把这类区域当成精确定位。
+\end{itemize}
+
+需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+日常交换优先用 MIDI 与 \texttt{.yeban}，别把实验导出当成稳定格式。
+
 
 \section{工程打包与归档}
 
@@ -101,10 +150,19 @@
 什么时候用分轨 & \texttt{export-stems-purpose} \\
 核对回执，别只看「完成」 & \texttt{export-stems-receipt} \\
 工程打包与归档 & \texttt{export-project-archive} \\
+MIDI：标准 SMF 的进出 & \texttt{export-midi-import} \\
+实验性的 Logic 与 ALS 导出 & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{本章学完能做什么} 按用途选对导出方式，设置对话框参数，导出后用回执（含片段计数）核对产物，并知道诊断包不是作品。
 
-\paragraph{动手练习} 先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 \texttt{stems-manifest.json} 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。
+\begin{exercise}
+先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 \texttt{stems-manifest.json} 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。
+\end{exercise}
+
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：交付、母带与格式转换的背景阅读，补足导出前的检查顺序。
+\end{itemize}

@@ -97,8 +97,8 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 
 \subsection{工具数量别信文档里的手抄值}
 
-工具数以 \texttt{crates/yeban-mcp/src/tools.rs} 的三个常量与
-\texttt{schemas/mcp-tools.schema.json} 的 enum 现读为准：文档里的数字曾多次过期，
+工具数以 \path{crates/yeban-mcp/src/tools.rs} 的三个常量与
+\path{schemas/mcp-tools.schema.json} 的 enum 现读为准：文档里的数字曾多次过期，
 历史手册里写的值互相矛盾。本章刻意不写具体数字。
 
 部分工具依赖宿主注入的 provider（例如外部 SVS singing 服务）；在形态 B 里没有
@@ -125,4 +125,11 @@ MCP：工具数量与 provider & \texttt{entry-mcp-tools} \\
 
 \paragraph{本章学完能做什么} 按场景选对入口，知道 CLI 的常用开关与 feature 门控，并说清 MCP 两形态共用注册表、网络只绑环回地址。
 
-\paragraph{动手练习} 用 \texttt{yeban-app --help} 找出导出分轨的确切开关，对同一工程分别用 GUI 与 CLI 导出一次分轨并对照回执；运行 \texttt{yeban-app --print-shortcuts} 与 GUI 速查面板对照；最后确认不带 \texttt{--enable-mcp-http} 时 MCP HTTP 端口没有在监听。
+\begin{exercise}
+用 \texttt{yeban-app --help} 找出导出分轨的确切开关，对同一工程分别用 GUI 与 CLI 导出一次分轨并对照回执；运行 \texttt{yeban-app --print-shortcuts} 与 GUI 速查面板对照；最后确认不带 \texttt{--enable-mcp-http} 时 MCP HTTP 端口没有在监听。
+\end{exercise}
+
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://clig.dev/}——Command Line Interface Guidelines：命令行接口的通用设计原则，补足 CLI 开关、退出码与帮助文本的阅读方法。
+\end{itemize}

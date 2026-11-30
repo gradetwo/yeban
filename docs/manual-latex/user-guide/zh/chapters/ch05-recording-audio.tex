@@ -34,7 +34,7 @@
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
   \node[box] (a) {选输入设备};
   \node[box, right=of a] (b) {Arm + 试听电平};
@@ -42,8 +42,8 @@
   \node[box, right=of c] (d) {字节进资产池};
   \node[box, right=of d] (e) {片段上时间轴};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
-\end{tikzpicture}
-\caption{录音落地链路：选设备 $\to$ 就绪监测 $\to$ 录音/停录 $\to$ 资产池 $\to$ 时间轴片段}
+\end{tikzpicture}}
+\caption{录音链路：设备 $\to$ 监测 $\to$ 录/停 $\to$ 资产池 $\to$ 时间轴}
 \label{fig:ch05-record-flow}
 \end{figure}
 
@@ -104,4 +104,11 @@
 
 \paragraph{本章学完能做什么} 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。
 
-\paragraph{动手练习} 新建一条音频轨，把播放头放到 001.01.000；用「实时录音至 WAV...」录两小节并停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。
+\begin{exercise}
+新建一条音频轨，把播放头放到 001.01.000；用「实时录音至 WAV...」录两小节并停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。
+\end{exercise}
+
+\section*{延伸阅读}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/}——Audacity 手册：录音、裁剪、淡入淡出与音频格式的入门说明，补足音频编辑的基础操作。
+\end{itemize}
