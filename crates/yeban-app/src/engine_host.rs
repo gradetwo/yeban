@@ -1119,6 +1119,13 @@ pub struct EngineHost {
     /// `reload` / `open_device` 换代时把旧值拷进新运行时的那一份（见
     /// [`Self::sync_monitor_controls`]），⛔ 不静默归零。
     monitor_controls: std::sync::Arc<MonitorControls>,
+    /// ⭐ **频段独奏的 desired 值**（Songmap follow-ons (a)；T-FIX-2003136）：
+    /// 与 [`Self::monitor_controls`] 同一条交接纪律，方向同样是 UI → 引擎。
+    ///
+    /// `set_band_solo` 只有在请求**真的送达**（`Direct` / `QueuedToDevice`）时才更新
+    /// 这里；`NoEngine` / `EventQueueFull` 不假装成功。`reload` 与 `open_device_on`
+    /// 造好新运行时后把这里重新 apply，避免"滤波器回到未激活、UI 仍显示独奏"。
+    desired_band_solo: Option<u8>,
     /// ⭐ **stage 25**：`EngineStats` 的跨线程只读镜像（与运行时里那一份是**同一个**
     /// `Arc`，在 `fresh_runtime` 里克隆出来、**在运行时被 move 走之前**）。
     ///
@@ -1773,6 +1780,7 @@ impl EngineHost {
         // ⭐ T-FIX-190：换代之前把监听开关拷进新运行时（之后它就归控制线程 /
         // 设备回调所有，宿主再也拿不到 `&mut`）。
         self.sync_monitor_controls(&runtime);
+        self.restore_band_solo(&mut runtime);
 
         // 第 4 步：装机（旧的一代在这里整体被替换；它持有的快照由 `SnapshotReader`
         // 的退役队列回收 —— 本线程内不会有积压，因此 `drain` 一次即可）。
@@ -1923,6 +1931,7 @@ impl EngineHost {
         // ⭐ T-FIX-190：交给设备回调之前把监听开关拷进新运行时（之后宿主再也
         // 拿不到 `&mut EngineRuntime`，开关只能走这份 `Arc`）。
         self.sync_monitor_controls(&runtime);
+        self.restore_band_solo(&mut runtime);
 
         // 3) 开设备（失败 ⇒ 手里那一代一位不动）：把已装箱的运行时直接移入回调，
         // 避免在调用栈上按值搬运整份 EngineRuntime。
@@ -3025,6 +3034,15 @@ impl EngineHost {
         self.monitor_controls = controls;
     }
 
+    /// 把宿主记住的频段独奏 desired 值重新 apply 到新运行时（T-FIX-2003136）。
+    ///
+    /// 必须在运行时被 move 走之前调：`reload` 与 `open_device_on` 都会造一份新的
+    /// `EngineRuntime`，它的 `band_solo` 构造期未激活；不在这里交接，滤波器会被
+    /// 静默清空而界面仍显示独奏。与 `monitor_controls` 同一条"换代不静默归零"纪律。
+    fn restore_band_solo(&self, runtime: &mut EngineRuntime) {
+        runtime.set_band_solo(self.desired_band_solo);
+    }
+
     /// 是否有一代活着的引擎（走带命令只有在这种情况下才发得出去）。
     ///
     /// ⚠ 设备腿活跃时 `runtime` 是 `None`（它在 cpal 回调线程上），因此这里的判据
@@ -3312,19 +3330,24 @@ impl EngineHost {
     /// 该频段，`None` 关闭（直通）。返回值如实报告落点（[`BandSoloDisposition`]）：
     /// 没有引擎 / 环满都不假装成功。调用方（总览面板）只在送达时才翻 UI 的独奏态。
     pub fn set_band_solo(&mut self, band: Option<u8>) -> BandSoloDisposition {
-        if let Some(runtime) = self.runtime.as_deref_mut() {
+        let disposition = if let Some(runtime) = self.runtime.as_deref_mut() {
             runtime.set_band_solo(band);
-            return BandSoloDisposition::Direct;
-        }
-        let Some(sender) = self.events.as_mut() else {
-            return BandSoloDisposition::NoEngine;
-        };
-        let written = sender.publish(&[EngineEvent::BandSolo { band }]);
-        if written == 1 {
-            BandSoloDisposition::QueuedToDevice
+            BandSoloDisposition::Direct
+        } else if let Some(sender) = self.events.as_mut() {
+            let written = sender.publish(&[EngineEvent::BandSolo { band }]);
+            if written == 1 {
+                BandSoloDisposition::QueuedToDevice
+            } else {
+                BandSoloDisposition::EventQueueFull
+            }
         } else {
-            BandSoloDisposition::EventQueueFull
+            BandSoloDisposition::NoEngine
+        };
+        // 只有真的送达才记住 desired：环满/无引擎时 UI 也不会翻独奏态，二者同真值。
+        if disposition.is_delivered() {
+            self.desired_band_solo = band;
         }
+        disposition
     }
 
     /// 频段独奏（Songmap follow-ons (a)）：引擎侧当前独奏的频段。
