@@ -1,0 +1,132 @@
+\chapter{Aussteuerung (Gain Structure)}
+\label{chap:gain-structure}
+
+\classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{Übersetzung: Mit Geschmack ausgleichen: ergänzen, was fehlt, und abfließen lassen, was zu viel ist. Anmerkung: Gain Staging macht jede Stufe ausreichend, ohne sie zu überlasten.}
+
+Aussteuerung (Gain Structure) betrifft die Frage, wie groß das Signal auf jeder Stufe sein soll. Sie ist nicht dasselbe wie der Fader: Der Gain legt den Pegel fest, der in die nächste Stufe eintritt, während der Fader festlegt, wie laut diese Spur im Verhältnis zu den anderen ist. Sauberer Gain kommt zuerst; der Fader ergibt erst danach Sinn.
+
+\section{Pegel, Gain, Fader}
+
+\begin{itemize}
+  \item \term{Pegel}{Level}: die Größe eines Signals in einem gegebenen Moment, meist in dBFS oder dB angegeben.
+  \item \term{Gain}{Gain}: die Verstärkung oder Abschwächung, die ein Gerät anwendet. Gain aufzudrehen macht das Signal stärker und zugleich Rauschen und Verzerrung lauter.
+  \item \term{Fader}{Fader}: die relative Lautstärkesteuerung eines Kanals. Er ändert den Anteil dieser Spur am Bus, nicht „repariert er Verzerrung“.
+\end{itemize}
+
+Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste Mischfehler: Ist eine Spur zu leise, schiebt man den Fader auf +6 dB und entdeckt, dass die Gerätekette längst übersteuert war; ist eine Spur zu laut, zieht man den Fader auf −30 dB und verliert die gesamte Dynamik. Die richtige Reihenfolge ist, die Gerätekette zuerst auf einen sinnvollen Pegel zu bringen und den Fader dann für die relative Balance zu nutzen.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (source) {Quelle / Clip};
+  \node[box, right=of source] (devices) {Gain der Gerätekette\\EQ / Dynamik / Raum};
+  \node[box, right=of devices] (fader) {Fader\\relative Lautstärke};
+  \node[box, right=of fader] (bus) {Bus\\Summierung};
+  \node[box, right=of bus] (master) {Master\\Abhöre / Export};
+
+  \draw[arrow] (source) -- (devices);
+  \draw[arrow] (devices) -- (fader);
+  \draw[arrow] (fader) -- (bus);
+  \draw[arrow] (bus) -- (master);
+\end{tikzpicture}}
+\end{center}
+
+„Gain der Gerätekette“ im Diagramm ist der Arbeitspegel innerhalb der Geräte, nicht der Mischpult-Fader. Yeban bietet derzeit keinen editierbaren Eingangsgain-Regler am Kanalzug; der Gain innerhalb der Gerätekette kommt aus den Parametern der jeweiligen Effekte, behandelt in Kapitel 3 und 4.
+
+\section{Anzeigen am Kanalzug in Yeban}
+
+Jeder Kanalzug in der Mischpult-Konsole (X / F8) hat die folgenden Regler und Anzeigen. Bereiche und Vorgaben stammen aus \texttt{TrackV3} und dem Fader-Mapping-Code; die Oberfläche zeigt eine verlustbehaftete Anzeige mit einer Nachkommastelle.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
+\hline
+Regler/Anzeige & Bereich und Vorgabe & Verhalten \\
+\hline
+Spur-Fader \texttt{volume\_db} & −60.0 bis +6.0 dB; Vorgabe 0.0 dB & linearer Faderweg; 0 dB liegt bei etwa 90,9\,\% des Wegs; Doppelklick setzt auf 0 dB zurück \\
+Pan \texttt{pan} & −1.0 bis +1.0; Vorgabe 0.0 & links/rechts ziehen; Doppelklick zentriert \\
+Stumm / Solo & boolesch; Vorgabe false & Abhörwerkzeuge; sie löschen keine Inhalte \\
+Spur-Meter & normalisiert 0.0–1.0 & kommt aus dem Engine-\texttt{MeterFrame}; über 0.8 wechselt es in die Warnfarbe \\
+Master-Meter & links/rechts, je 0.0–1.0 & mit 60 Hz aus dem Master-Frame gespiegelt \\
+Abhörlautheit & integriert/kurzzeitig LUFS, Peak dBTP & im Control Room angezeigt; als EBU R128 gekennzeichnet \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & sichtbar, wenn der Mixer maximiert ist & derzeit eine statische Anzeige; kein editierbarer Eingangsgain und keine Polaritätsumkehr verdrahtet \\
+\hline
+\end{tabular}
+\caption{Regler und Anzeigen am Yeban-Kanalzug}
+\label{tab:channel-strip-readings}
+\end{table}
+
+\screenshot{mixer-channel-strip}{Die Mischpult-Konsole ist maximiert und ein Kanalzug vollständig sichtbar: Name, IN/Ø, Fader-dB, Pan und Meter.}
+
+Faderposition und dB stehen nicht in exponentieller Beziehung; der Weg bildet linear auf −60.0 bis +6.0 dB ab. Bewegt man den Fader von 0 dB leicht nach unten, ändert sich der dB-Wert nur sehr wenig; erst nahe dem unteren Ende des Wegs werden −60 dB erreicht. Lesen Sie die Zahl, nicht nur die Kappenhöhe.
+
+Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room. Über 0.8 wechselt das Meter in die Warnfarbe, was „nahe am oberen Rand“ bedeutet, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
+
+\section{Drei Prinzipien der Aussteuerung}
+
+\begin{enumerate}
+  \item \term{Erst Gain, dann Fader}: einen sinnvollen Arbeitspegel in der Gerätekette setzen und dann mit dem Fader balancieren. Übersteuert die Kette bereits, macht ein tieferer Fader die übersteuerte Wellenform nur kleiner; er repariert sie nicht.
+  \item \term{Auf jeder Stufe Headroom lassen}: nicht alles auf 0 dBFS schieben. Platz für Dynamik, parallele Summierung und Bus-Bearbeitung lassen; beim Mischen ist Spitzen-Headroom meist wichtiger als „lauter aussehen“.
+  \item \term{Nur verstärken, wenn nötig}: lauter ist nicht automatisch besser. Muss eine Spur lauter werden, prüfen Sie zuerst Arrangement, Klangfarbe und Balance; blindes Gain-Anheben verstärkt Rauschen, Verzerrung und Maskierung gemeinsam.
+\end{enumerate}
+
+„0 dBFS“ ist digitale Vollaussteuerung, keine Standardlautstärke. Yebans Fader-0 dB ist nur ein Projektbezugspunkt; er bedeutet nicht, dass das Signal bei 0 dBFS liegt. Der tatsächliche Pegel ergibt sich aus Quelle, Gerätekette und Fader zusammen.
+
+\section{Prüfung Stufe für Stufe}
+
+\begin{enumerate}
+  \item Die aktuelle Spur solo schalten und bestätigen, dass Signal vorhanden ist; das Meter sollte nicht bei null stehen. Gibt es kein Signal, zuerst Clip, Stumm-/Solo-Zustand und Geräte-Bypass prüfen; nicht zum Fader greifen.
+  \item Prüfen, ob das Spur-Meter über 0.8 bleibt. Ist das der Fall, zuerst in die Gerätekette zurückgehen und Gain sowie Effektparameter prüfen, dann den Fader auf eine sinnvolle Position bringen.
+  \item Mit Fadern balancieren: mit dem Skelett aus Lead-Gesang, Drums und Bass beginnen und die anderen Spuren darum legen. Nicht jede Spur von der ersten bis zur letzten hochschieben.
+  \item Master-Bus und Control Room prüfen: ob das Master-Meter nahe am oberen Rand klebt, ob integriert/kurzzeitig LUFS im gleichen Bereich wie die Referenz liegt und ob der Peak dBTP Headroom hat.
+  \item Vor dem Export noch einmal Stumm/Solo, die Referenzspur und umgangene Geräte prüfen. Eines davon an falscher Stelle kann den Export anders machen als das, was Sie im Projekt gehört haben.
+\end{enumerate}
+
+\section{Häufige Fehler}
+
+\begin{itemize}
+  \item \term{Übersteuerung mit dem Fader reparieren}: der Fader kann nur die Größe eines bereits übersteuerten Signals ändern; er kann die Wellenform nicht wiederherstellen.
+  \item \term{Alle Fader hochschieben}: gehen alle Spuren auf +6 dB, übersteuert der Master-Bus nur früher; relative Balance braucht keine Gesamtanhebung.
+  \item \term{Abhörlautstärke mit Mixlautstärke verwechseln}: DIM/MONO/SIDE ändern nur, wie Sie abhören. Der Master-Fader ist Projektzustand; verwechseln Sie beides nicht.
+  \item \term{IN:0.0dB als Eingangsgain-Regler behandeln}: es ist derzeit nur eine statische Anzeige im maximierten Mixer, ohne editierbare Aktion. Um den Geräte-Gain zu ändern, bearbeiten Sie die relevanten Effektparameter in der Gerätekette.
+\end{itemize}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Eine Spur mit Pegelvariation wählen. Solo schalten und bestätigen, dass das Meter nicht bei null steht; dann „Gain der Gerätekette $\to$ Fader $\to$ Bus“ der Reihe nach prüfen.
+  \item Den Fader von 0 dB auf $-12$ dB ziehen und dieselbe Lautheit dann in der Gerätekette wiederherstellen; Transienten und Rauschabstand vergleichen.
+  \item Einen Abschnitt notieren, in dem das Meter in die 0.8-Warnzone gerät; zuerst die Gerätekette prüfen, dann den Fader für die relative Balance nutzen. Übersteuerung nicht mit dem Fader reparieren.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen für dieses Kapitel}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Pegel, Gain, Fader & \texttt{gain-level-fader} \\
+Anzeigen am Yeban-Kanalzug & \texttt{gain-channel-strip} \\
+Drei Prinzipien der Aussteuerung & \texttt{gain-structure-principles} \\
+Prüfung Stufe für Stufe & \texttt{gain-check-workflow} \\
+Häufige Fehler & \texttt{gain-common-mistakes} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 2}
+\end{table}
+
+\section*{Weiterlesen}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: Praxis zu Gain, Pegel und Abhörkalibrierung vergleichen und ergänzen, was „auf jeder Stufe ausreichend“ heißt.
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: Pegel- und Dynamikumfangsdiagramme studieren und sehen, warum Headroom zwischen Überlast und Rauschabstand liegt.
+\end{itemize}
