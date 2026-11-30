@@ -1,0 +1,191 @@
+% Guia do Usuário do Yeban — Capítulo 2: Projetos (português)
+% Entrega capítulo por capítulo do T-DOC-001. Mesma estrutura do capítulo em chinês.
+% Fontes: menus de app.slint, fiação de projeto/modelo/seletor em host.rs,
+% startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.
+
+\chapter{Projetos}
+\label{ch:projects}
+
+\classquote{九层之台，起于累土。}{Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)}{Tradução: “Um terraço de nove andares começa com um cesto de terra.” Um projeto começa como um contêiner vazio com sua primeira faixa: monte a estrutura primeiro, depois acrescente conteúdo.}
+
+
+
+
+
+Este capítulo cobre todo o ciclo de vida do projeto: como criar, abrir, salvar e reutilizar
+um projeto, além do modelo distintivo do Yeban, em que ``desfazer é versionar''. Ao final,
+você deverá ser capaz de salvar o trabalho com confiança, encontrá-lo novamente e retornar
+a qualquer estado passado.
+
+\section{Criar, abrir e salvar}
+
+\subsection{Cinco entradas no menu Arquivo}
+
+O menu Arquivo tem cinco itens relacionados a projetos:
+
+\begin{itemize}
+  \item \textbf{Novo projeto vazio}: um projeto apenas com o master bus.
+  \item \textbf{Novo a partir de modelo...}: abre o seletor de modelos para começar a partir de um modelo de fábrica ou do usuário.
+  \item \textbf{Abrir / Restaurar projeto...}: escolha um arquivo \texttt{.yeban} na caixa de diálogo de arquivos.
+  \item \textbf{Salvar projeto (Cmd/Ctrl+S)}: grava o projeto atual de volta em seu arquivo.
+  \item \textbf{Salvar como (Cmd/Ctrl+Shift+S)}: salva com outro nome ou local.
+\end{itemize}
+
+Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto vazio, Novo a partir de modelo, Abrir/Restaurar, Salvar e Salvar como}
+
+\subsection{O seletor de projeto inicial}
+
+Quando você executa sem especificar um projeto, aparece o seletor de projeto inicial.
+Ele agrupa os pontos de entrada em \textbf{Projetos recentes}, \textbf{Projetos de
+demonstração}, \textbf{Modelos de fábrica}, \textbf{Modelos do usuário} e uma entrada de
+projeto vazio deixada na aba ``Novo projeto''. Uma demonstração permite explorar sem tocar
+no seu trabalho; um projeto recente devolve você a onde parou.
+
+\screenshot{ch02-startup-chooser}{O seletor de projeto inicial com suas quatro abas de categorias e a aba ``Novo projeto''}
+
+\subsection{Salvar é atômico}
+
+Salvar é atômico: o conteúdo é gravado primeiro em um local temporário e só substitui o
+destino quando está completo. Uma queda de energia no meio da gravação não pode deixar um
+projeto escrito pela metade — você fica com a versão nova ou com a anterior.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.6cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {New / from template};
+  \node[box, right=of a] (b) {Edit project};
+  \node[box, right=of b] (c) {Save (atomic)};
+  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of b] (e) {Return via Time Machine};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (b) -- (e); \draw[->] (e) -- (b);
+\end{tikzpicture}
+\caption{Ciclo de vida do projeto: novo/a partir de modelo $\to$ editar $\to$ salvar $\to$ reabrir; é possível retornar a uma versão mais antiga a qualquer momento}
+\label{fig:ch02-lifecycle}
+\end{figure}
+
+\section{Arquivos de projeto e o pool de assets}
+
+Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto. Um
+contêiner guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto
+usa (mantidos no pool de assets, endereçados por hash de conteúdo).
+
+O pool de assets significa que ``o projeto traz seus próprios materiais'': copie um projeto
+para outra máquina e o áudio e os samples SFZ que ele usa viajam com o contêiner.
+A exportação de stems e o Salvar como modelo usam o pool da mesma fonte, seguindo
+o comportamento da CLI e do MCP (ver Capítulo 8).
+
+\begin{table}[htbp]
+\centering
+\caption{Onde as coisas ficam dentro de um projeto}
+\label{tab:ch02-container}
+\begin{tabular}{ll}
+\hline
+Conteúdo & Local no projeto \\
+\hline
+Faixas / clips / notas & Dados de arranjo \\
+Cadeias de dispositivos & A sequência de dispositivos de cada faixa \\
+DAG de histórico & A cadeia de desfazer, salva com o projeto \\
+Materiais usados & Pool de assets, endereçado por hash de conteúdo \\
+Configurações do projeto & Andamento / tonalidade / fórmula de compasso / taxa de amostragem \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Modelos: novo a partir de modelo, salvar como, diretório de fábrica}
+
+\subsection{Novo a partir de modelo}
+
+Arquivo $\to$ Novo a partir de modelo... abre o seletor de modelos, listando dois tipos:
+\textbf{modelos de fábrica} (fornecidos com o aplicativo) e \textbf{modelos do usuário} (os
+que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. Quando a lista
+é longa, o seletor informa o número de linhas ocultas em vez de descartar entradas
+silenciosamente.
+
+\subsection{Salvar como modelo}
+
+Arquivo $\to$ Salvar como modelo... abre uma caixa de diálogo: digite um nome e confirme para
+gravar no diretório de modelos do usuário. Se já existir um modelo com esse nome, o
+aplicativo não o sobrescreve diretamente — ele para e pede confirmação; cancelar não grava
+nada. O diretório de modelos do usuário é criado no primeiro uso; se estiver indisponível, a
+caixa de diálogo mostra o erro em vez de falhar silenciosamente.
+
+\screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando o campo de nome, a linha de dica e o estado de confirmação de mesmo nome}
+
+\section{Projetos recentes e recuperação}
+
+Cada abertura bem-sucedida registra o caminho em Projetos recentes. Você o encontra na
+aba ``Projetos recentes'' do seletor inicial e o abre com um clique; a lista também oferece
+uma entrada de remoção para registros de que você não precisa mais. Projetos recentes, idioma
+e layout compartilham um único armazenamento local de configurações, então mudar o idioma ou
+o layout não expulsa os projetos recentes.
+
+Abrir / Restaurar projeto... também serve para recuperação: depois de selecionar um arquivo
+contêiner, o aplicativo restaura a cena a partir da DAG de histórico e do pool de assets
+registrados nele.
+
+\section{Configurações do projeto: taxa de amostragem, andamento, fórmula de compasso}
+
+Na aba ``Novo projeto'' do seletor inicial, você pode definir alguns conceitos básicos para o
+projeto vazio; eles são gravados no novo projeto:
+
+\begin{itemize}
+  \item \textbf{Andamento (BPM)}: faixa aceita de 20--999; entradas fora da faixa ou inválidas são trazidas de volta ao domínio legal.
+  \item \textbf{Armadura de clave}: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de $-7$ a $+7$.
+  \item \textbf{Fórmula de compasso}: numerador 1--32; denominador apenas 1, 2, 4, 8, 16 ou 32.
+  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto (Hz).
+\end{itemize}
+
+Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso, e a
+grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
+inválida, o aplicativo informa o motivo literalmente (por exemplo, ``invalid time signature, cannot compute
+clip length'') em vez de substituir silenciosamente por um padrão.
+
+\screenshot{ch02-new-project-details}{A aba Novo projeto mostrando as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem}
+
+\section{Desfazer é versionar: a Time Machine}
+
+O Yeban não tem um recurso separado de ``histórico de versões'': cada edição é um commit, e
+desfazer/refazer apenas se movem ao longo dessa cadeia de commits.
+
+\begin{itemize}
+  \item \textbf{Desfazer}: Cmd/Ctrl+Z; \textbf{Refazer}: Cmd/Ctrl+Shift+Z.
+  \item \textbf{Time Machine (Árvore de desfazer)}: Editar $\to$ Time Machine (Árvore de desfazer)...; Cmd/Ctrl+Shift+H também a abre.
+\end{itemize}
+
+A Time Machine desenha toda a cadeia de commits como um grafo: clique em qualquer nó de
+versão para retornar o projeto àquele estado. Se houver versões mais antigas demais para
+caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A
+DAG de histórico é salva com o projeto, então continua lá na próxima vez que você o abrir.
+
+\screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch02-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Cinco entradas no menu Arquivo & \texttt{project-file-menu} \\
+Seletor de projeto inicial & \texttt{project-startup-chooser} \\
+Salvar é atômico & \texttt{project-atomic-save} \\
+Arquivos de projeto e pool de assets & \texttt{project-container-assets} \\
+Novo a partir de modelo & \texttt{project-template-new} \\
+Salvar como modelo & \texttt{project-template-save} \\
+Projetos recentes e recuperação & \texttt{project-recent-recovery} \\
+Configurações do projeto & \texttt{project-settings} \\
+Desfazer é versionar: Time Machine & \texttt{project-undo-tree} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Criar, abrir, salvar e reutilizar um projeto, retornar a qualquer versão histórica com a Time Machine e explicar o que um contêiner \texttt{.yeban} guarda.
+
+\paragraph{Exercício prático} Crie um projeto a partir de um modelo, defina o andamento para 96 BPM e a fórmula de compasso para 3/4; salve-o e depois salve-o como modelo; faça várias edições, desfaça com Cmd/Ctrl+Z e volte à versão mais antiga com a Time Machine; por fim, saia, reabra a partir de Projetos recentes no seletor inicial e verifique se as configurações sobreviveram.
