@@ -1,0 +1,132 @@
+\chapter{物理モデリング楽器}
+\label{chap:physical-modeling}
+
+\classquote{臣以神遇而不以目视，官知止而神欲行。\\
+私は目で見て判断するのではなく心で向き合い、感覚器官の働きが止まって精神が動くままに従う。}{《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)}{物理モデリングの調整も同じです――まず共鳴の響きを耳で聴き、それから数値を確認します。}
+
+物理モデリングは「実楽器を録音して再生する」方式ではなく、複数の共鳴モードを用いて物体が打撃された後の振動をシミュレーションする手法です。音高・材質・大きさ・打撃位置がすべて計算可能なパラメータになるため、サンプルライブラリでは網羅しきれない連続的な変化を生み出せます。ただし現在の Yeban にはこの経路の DSP コアのみが存在し、トラックに配置できる楽器としては組み込まれていません。したがって本章では、存在しない操作系をあるかのように書かず、「原理＋現状」を記述します。
+
+\section{モーダル合成の基本的な考え方}
+
+打撃は広帯域の励振（短いインパルス、ノイズバースト、またはその混合）を与えます。物体そのものは一連の共鳴器（レゾネーター）として表され、各モードが固有の周波数・減衰・振動形状を持ちます。励振はすべてのモードに同時に入り、出力はピックアップ位置に応じた重み付き和になります。励振位置を変えると励起されるモードが変わり、ピックアップ位置を変えると聴こえるモードが変わります。これが「ここを叩き、そこで聴く」という物理的な意味です。
+
+Yeban の \texttt{ModalVoice} は MIDI ノート番号から基本周波数を $f_0 = 440\cdot2^{(note-69)/12}$ で算出し、ベロシティから励振強度を割り当てます。マッピングはノートオン時に行われ、サンプル単位の処理経路では計算済みの係数を読み取るだけです。ルックアヘッドもサンプル再生もなく、外部サンプルライブラリへの依存もありません。
+
+\section{4つのモデル}
+
+4つのモデルの違いは、\textbf{倍音（パーシャル）の間隔の取り方}にあります。同じ基本周波数でも、弦（String）の倍音は整数倍に近く、棒（Beam）の倍音は高次になるほど間隔が広がり、膜（Membrane）は2次元の平方根則に、板（Plate）は2次元の二乗則に従います。Yeban の計算式は次の通りです（$f_0$ は基本周波数、$k$ と $n$ はモード番号）：
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
+\hline
+モデル & 周波数間隔 & 主なパラメータ \\
+\hline
+弦（String） & $f_k=f_0\,k\sqrt{1+B k^2}$ & 剛性 $B$、初期値 0.0005；$B=0$ で純粋な整数倍音 \\
+棒（Beam） & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & 弦$\leftrightarrow$棒ミックス $b$、初期値 0；$b=0$ は柔らかい弦、$b=1$ は棒 \\
+膜（Membrane） & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & アスペクト比 $a$、初期値 1；2次元 \\
+板（Plate） & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & アスペクト比 $a$、初期値 1；2次元 \\
+\hline
+\end{tabular}
+\caption{4つのモーダルモデルの周波数則}
+\label{tab:modal-models}
+\end{table}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
+  \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {frequency ratio};
+  \foreach \x in {1,2,3,4,5,6,7} { \draw (\x,0.15) -- (\x,-0.15); \node[below] at (\x,-0.15) {\x}; }
+  \node[left] at (0,0.6) {String};
+  \foreach \x in {1,2,3,4,5} { \draw[very thick] (\x,0.45) -- (\x,0.75); }
+  \node[left] at (0,1.6) {Beam};
+  \foreach \x in {1,3.16,6.36} { \draw[very thick] (\x,1.45) -- (\x,1.75); }
+  \node[left] at (0,2.6) {Membrane};
+  \foreach \x in {1,1.58,2,2.23,2.55} { \draw[very thick] (\x,2.45) -- (\x,2.75); }
+  \node[left] at (0,3.6) {Plate};
+  \foreach \x in {1,2.5,4,5,6.5} { \draw[very thick] (\x,3.45) -- (\x,3.75); }
+\end{tikzpicture}
+\end{center}
+
+縦線は低次の数個の倍音位置のみを示しており、振幅は描いていません。弦の剛性 $B$ を大きくすると高次倍音が上へ引っ張られます。棒の $b$ は整数的な倍音から棒の二乗則へ連続的に移行します。膜と板は2次元で $(m,n)$ を列挙し、アスペクト比によって2方向の間隔が変化します。
+
+\section{共通パラメータ}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{damping} & 基本減衰比 $\zeta_0$ & 0.0001–1 & 0.005 \\
+\texttt{damping\_slope} & 周波数比に対する減衰傾き $\zeta_1$ & 0–10 & 0.02 \\
+\texttt{stiffness} & 弦の剛性 $B$ & 0–1 & 0.0005 \\
+\texttt{mix} & 棒モデルの弦$\leftrightarrow$棒ミックス $b$ & 0–1 & 0 \\
+\texttt{aspect} & 2次元アスペクト比 $a$ & $\ge0.01$ & 1 \\
+\texttt{excitation\_x} / \texttt{excitation\_y} & 励振位置（正規化） & 0–1 & 0.5 \\
+\texttt{pickup\_x} / \texttt{pickup\_y} & ピックアップ位置（正規化） & 0–1 & 0.5 \\
+\texttt{coupling} & 2共鳴器結合係数 $k$ & 0–0.2 & 0 \\
+\texttt{coupling\_ratio} & 第2共鳴器の音高比 & 0.25–4 & 1.0 \\
+\hline
+\end{tabular}
+\caption{モーダル共鳴器の共通パラメータ}
+\label{tab:modal-params}
+\end{table}
+
+減衰（damping）は「どれだけ長く響くか」を決めます。$\zeta_0$ が大きいほど速く減衰し、$\zeta_1$ は高次倍音を低次倍音より速く減衰させます。励振位置とピックアップ位置はモード形状で重み付けされ、ちょうど節（ノード）の上にあると該当モードが抑えられます。これはフィルターではなく幾何学的な効果です。2次元モデルでは膜や板の節線が2次元になるため、$x$ と $y$ の両方が必要です。
+
+2共鳴器結合（two-resonator coupling）は第2段階の機能で、ばね結合された2つの振動子が固有周波数を分裂させます。$k=0$ では単一共鳴器に退化して第2共鳴器は無音になり、$k$ が増えるにつれて周波数分裂が明瞭になります。\texttt{coupling\_ratio} は基本周波数に対する第2共鳴器の音高比を設定し、1 に近いとデチューン効果になります。これは独立した2つの楽器を重ねるのではなく、「結合した2つの空洞を持つ1つの物体」を表すための機能です。
+
+\section{励振とボイス}
+
+Yeban には2種類の励振があります。\texttt{NoiseBurst}（サンプルごとに減衰する固定シードのノイズバースト）と \texttt{Mallet}（短いインパルス＋1次ローパス；\texttt{hardness} が高いほど明るく短くなる）です。励振強度はベロシティからマッピングされてノートオン時に設定され、サンプル単位の処理では平滑化だけを行います。ノイズシードが固定されているため、同じ入力は2回レンダリングしてもビット一致します。アサーション検証には便利ですが、叩くたびにランダムに揺らぐことはありません。
+
+倍音数の上限は 64 です。構成時は低次番号から順に埋め、周波数がサンプリングレートの $0.495\times$ に達した時点で停止するため、実際に有効な数は通常 64 未満になります。2次元モデルでは $(1,1),(2,1),(2,2),(3,1),\dots$ という決定論的順序で列挙します。ゲイン補償の上限は膜が 64、他の3モデルが 32 ですが、これは長い減衰に対する補償クランプであり、「32倍音しかない」という意味ではありません。
+
+\section{現状：DSP コアのみ実装済み}
+
+執筆前のコード確認では、`yeban-dsp/src/modal.rs` に \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、2共鳴器結合、および 64 倍音上限が実装されています。しかし `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` のいずれにも \texttt{yeban\_dsp::modal} や \texttt{ModalModel} への参照はありません。これは次を意味します。
+
+\begin{itemize}
+  \item トラックに配置できる「物理モデリング楽器」デバイスや音源種別は存在しない。
+  \item GUI のパラメータ画面はなく、UI に damping / stiffness / aspect のノブも存在しない。
+  \item ファクトリープリセットも、「プリセットとして保存」用の楽器識別子も存在しない。
+  \item 実用できる楽器は引き続きポリシンセ、SFZ サンプラー、ドラムマシンであり、物理モデリングは含まれない。
+\end{itemize}
+
+したがって本章は操作手順書にはできません。デバイスラックの楽器入口には「物理モデリング」カテゴリが存在しません。似た項目が見えた場合はまず別の音源ではないか確認し、上記のパラメータ表を見ながら存在しないツマミを探さないようにしてください。
+
+\screenshot{instrument-rack-synth-presets}{デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。}
+
+\section{いつ力を発揮するか}
+
+物理モデリングの価値は「連続的なパラメータ変化」と「同じ励振に対する材質の違い」にあります。弦の剛性、棒のミックス、膜のアスペクト比、板のピックアップ位置はいずれも、サンプルライブラリでは列挙できない中間状態を生み出せます。機械的な持続音、リアルな撥弦・打撃音、あるいは「同じ物体で材質だけ変える」ような音作りに適しています。
+
+一方で、物理モデリングは「録音不要ですべて解決する」万能策ではありません。モード数・減衰・励振位置を誤ると金属的なノイズになったり余韻が消えたりしますし、実録サンプルライブラリが持つ細部の生々しさを完全に置き換えることもできません。現在の Yeban にはこの楽器チェーンがまだ接続されていないため、実際の音作りには引き続きシンセまたは SFZ を使用してください。本章のパラメータと数式は将来の接続に向けた設計参照であり、いま操作できるコントロールではありません。
+
+\section{ヘルプトピック対応表}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプアンカー \\
+\hline
+モーダル合成の基本的な考え方 & \texttt{modal-basics} \\
+4つのモデル & \texttt{modal-four-models} \\
+共通パラメータ & \texttt{modal-shared-params} \\
+励振とボイス & \texttt{modal-excitation-voices} \\
+現状：DSP コアのみ実装済み & \texttt{modal-current-status} \\
+いつ力を発揮するか & \texttt{modal-use-cases} \\
+\hline
+\end{tabular}
+\caption{第5章 ヘルプトピック対応表}
+\end{table}
+
+\section*{参考文献・関連リンク}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://ccrma.stanford.edu/~jos/pasp/} — CCRMA Physical Audio Signal Processing：モード、ウェーブガイド、共鳴器の数理と実装をさらに深く学べる。
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques：聴覚的な実例を通じて物理モデリングとサンプルベース合成を比較している。
+\end{itemize}
