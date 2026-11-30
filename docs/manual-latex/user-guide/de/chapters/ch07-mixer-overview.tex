@@ -1,0 +1,115 @@
+% Yeban-Benutzerhandbuch — Kapitel 7: Mischpult-Übersicht (deutsch)
+% Einzellieferung Kapitel für Kapitel im Rahmen von T-DOC-001, geschrieben vor der Aufgabe CH07.
+% Quellen: Mixer-/Send-/Kontrollraum-Callbacks und -Menüs in app.slint,
+% docs/manual/05-mixer-effects.md, cli.rs SHORTCUTS.
+
+\chapter{Mischpult-Übersicht}
+\label{ch:mixer-overview}
+
+\classquote{八音克谐，无相夺伦。}{Book of Documents, “Canon of Shun” (《尚书·舜典》)}{„Die acht Klänge sollen harmonieren, ohne dass einer den Platz eines anderen an sich reißt." Beim Mischen koexistieren Spuren, ohne sich gegenseitig zu maskieren; das Ganze zählt mehr als jeder einzelne Klang.}
+
+
+
+
+
+Dieses Kapitel folgt einem Signal von einer Spur bis zum Master-Bus: was ein Kanalzug
+enthält, in welcher Reihenfolge Inserts wirken, wie Sends und Busse verdrahtet sind und wo
+man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher.
+
+\section{Kanalzüge und Insert-Ketten}
+
+\subsection{Das Mischpult öffnen}
+
+Drücken Sie X oder wechseln Sie im unteren Dock zum Mischpult (F8 ist ebenfalls eine
+Direkttaste). Jede Spur hat einen Kanalzug: oben ihren Lautstärke-Fader, Panorama,
+Stumm/Solo und den Einstieg in die Gerätekette dieser Spur. Alle Spuren summieren sich
+schließlich im Master-Bus.
+
+Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
+auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spur-Fader. Der
+linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
+derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
+
+\screenshot{ch07-mixer-console}{Das Mischpult in voller Ansicht, mit Beschriftung von Kanalzügen, Fadern, Stumm/Solo und dem Master-Bus}
+
+\subsection{Gerätekette: erst Instrumente, dann Effekte}
+
+Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Reihenfolge ist
+die Signalfluss-Reihenfolge. Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
+Geräte hinzuzufügen und zu entfernen und Bypass umzuschalten; Bypass gilt pro Gerät und
+ist nicht dasselbe wie das Löschen eines Geräts.
+
+Das Spurmenü kann drei gängige Geräte direkt in die aktuelle Spur einfügen:
+Parametrischer EQ (Frequenzformung), Reverb (ein Gefühl von Raum) und Kompressor
+(Dynamik zähmen, einen Klang nach vorn bringen). Geräteparameter lassen sich
+automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich (A) auf, und
+Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
+angewendet (Kapitel 6).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
+  \node[box] (a) {Source / instrument};
+  \node[box, right=of a] (b) {Insert 1};
+  \node[box, right=of b] (c) {Insert 2};
+  \node[box, right=of c] (d) {Volume / pan};
+  \node[box, right=of d] (e) {Master bus};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Signalreihenfolge: Instrument $\to$ Inserts (Kettenreihenfolge) $\to$ Fader/Panorama $\to$ Master-Bus}
+\label{fig:ch07-signal-flow}
+\end{figure}
+
+\section{Sends, Busse und der Kontrollraum}
+
+\subsection{Sends und Aux-Busse}
+
+Ein Send leitet eine Kopie des Signals eines Pfads an einen anderen Pfad; eine
+Aux-Bus-Spur (Spur $\to$ Neue Aux-Bus-Spur) empfängt diese Sends zum Summieren oder
+zur Gruppenbearbeitung. Sends lassen sich über die Oberfläche erstellen und entfernen
+und ihr Gain anpassen; wenn die Bedingungen für das Erstellen nicht erfüllt sind, nennt
+die Oberfläche den Grund, statt still zu scheitern.
+
+\screenshot{ch07-sends}{Der Send-Bereich auf einem Kanalzug mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
+
+\subsection{Kontrollraum}
+
+Mix $\to$ Kontrollraum ein-/ausblenden (Tastenkürzel F4) öffnet einen separaten
+Master-Abhörbereich: Master-Bus-Pegel und Lautheitswerte, mit denen Sie die
+Gesamtlautstärke einstellen können, ohne einen Spur-Fader zu berühren. Er unterscheidet
+sich vom unteren Mischpult: Ersteres bestimmt „was Sie insgesamt hören", Letzteres „wie
+jede Spur ausbalanciert ist".
+
+\screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
+
+\section{Arbeitsteilung mit dem Misch-Handbuch}
+
+Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein
+Signal fließt und wie Sends und Busse verdrahtet sind. Parameter, Bereiche und typische
+Verwendungen jedes Effekts gehören in das separate Handbuch für Mischung und Effekte,
+das sie anhand der echten Parameternamen im Code dokumentiert. Beide stimmen in der
+Herangehensweise überein: Dieses Kapitel sagt „wo", jener Band sagt „wie man einstellt".
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen-Anker in der Anwendung}
+\label{tab:ch07-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Mischpult öffnen / Kanalzug & \texttt{mixer-channel-strip} \\
+Reihenfolge der Insert-Kette & \texttt{mixer-insert-chain} \\
+Sends und Aux-Busse & \texttt{mixer-sends-buses} \\
+Kontrollraum & \texttt{mixer-control-room} \\
+Arbeitsteilung mit dem Misch-Handbuch & \texttt{mixer-manual-division} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Kanalzüge und die Gerätekette finden, die Reihenfolge eines Signals erklären, einen Aux-Bus mit einem Send erstellen und wissen, wo die Master-Abhöre liegt.
+
+\paragraph{Praktische Übung} Drücken Sie X, um das Mischpult zu öffnen, fügen Sie auf einer Spur einen Parametrischen EQ ein und schalten Sie ihn einmal über das Geräte-Rack auf Bypass und wieder zurück; erstellen Sie eine Aux-Bus-Spur, fügen Sie einen Send von der ursprünglichen Spur hinzu und senken Sie seinen Gain; drücken Sie F4 für den Kontrollraum und lesen Sie den Master-Bus-Pegel ab; setzen Sie schließlich den Master-Fader auf 0 dB zurück und prüfen Sie, ob die Spur-Fader sich nicht bewegt haben.
