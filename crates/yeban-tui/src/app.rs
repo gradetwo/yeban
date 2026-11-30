@@ -6778,6 +6778,8 @@ mod tests {
 
         let mut writer = App::with_demo().expect("demo app");
         writer.save_to(&saved).expect("save demo as temp project");
+        // macOS 上 temp_dir() 是 /var 符号链接；最近清单按 canonicalize 后的路径记身份。
+        let saved_canonical = std::fs::canonicalize(&saved).unwrap_or_else(|_| saved.clone());
 
         let mut app = App::open_file(&saved).expect("open temp project");
         assert_eq!(app.project_path.as_deref(), Some(saved.as_path()));
@@ -6787,7 +6789,7 @@ mod tests {
             settings
                 .recent_projects
                 .first()
-                .is_some_and(|entry| entry.path == saved),
+                .is_some_and(|entry| entry.path == saved_canonical),
             "recent_projects first must be the opened project, got {:?}",
             settings.recent_projects
         );
@@ -6820,6 +6822,11 @@ mod tests {
             writer.save_to(path).expect("save demo as saved session");
             yeban_app::settings::record_recent_project(path, 1);
         }
+        // macOS 上 temp_dir() 是 /var 符号链接；最近清单按 canonicalize 后的路径记身份。
+        let open_alpha_canonical =
+            std::fs::canonicalize(&open_alpha).unwrap_or_else(|_| open_alpha.clone());
+        let open_session_canonical =
+            std::fs::canonicalize(&open_session).unwrap_or_else(|_| open_session.clone());
 
         let mut app = App::with_demo().expect("demo app");
         app.execute_command("sessions open alpha");
@@ -6828,7 +6835,7 @@ mod tests {
             "non-numeric open arg must fall back to query, got {:?}",
             app.log
         );
-        assert_eq!(app.session_search, vec![open_alpha.clone()]);
+        assert_eq!(app.session_search, vec![open_alpha_canonical.clone()]);
 
         let mut app = App::with_demo().expect("demo app");
         app.execute_command("sessions open session");
@@ -6837,7 +6844,7 @@ mod tests {
             "open-prefixed name search must not report a serial error, got {:?}",
             app.log
         );
-        assert_eq!(app.session_search, vec![open_session.clone()]);
+        assert_eq!(app.session_search, vec![open_session_canonical.clone()]);
 
         // `open! ` 后是非数字同样回落查询，不报序号错。
         let mut app = App::with_demo().expect("demo app");
