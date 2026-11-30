@@ -600,6 +600,31 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                         "音频设备采样率 {device_rate} Hz 与工程 {want_rate} Hz 不一致 · 播放将静音；\
                          请换用支持 {want_rate} Hz 的输出设备，或把工程采样率改为 {device_rate} Hz"
                     ),
+                    // ⭐ ISS-MX332WJQ-6484E9：点名设备不在场时必须回显**设备名**
+                    // 与**可用清单**，⛔ 不再套用"没有可用设备"的通用文案（那会把
+                    // 用户引去查声卡，而真正原因只是这台被拔/改名/驱动未就绪）。
+                    yeban_app::engine_host::EngineHostError::Device(
+                        yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable { name },
+                    ) => {
+                        let available = yeban_engine::device::enumerate_output_devices()
+                            .map(|devices| {
+                                devices
+                                    .iter()
+                                    .map(|device| device.name.clone())
+                                    .collect::<Vec<_>>()
+                                    .join("、")
+                            })
+                            .unwrap_or_default();
+                        let available = if available.is_empty() {
+                            "（枚举失败或当前无输出设备）".to_owned()
+                        } else {
+                            available
+                        };
+                        format!(
+                            "点名输出设备「{name}」不在场 · 播放将静音；可用输出设备：{available}；\
+                             请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
+                        )
+                    }
                     _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
                 };
                 ui.set_toast_message(text.into());
