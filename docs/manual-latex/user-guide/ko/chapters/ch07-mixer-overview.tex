@@ -1,0 +1,111 @@
+% Yeban User Guide — Chapter 7: Mixer Overview (Korean)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH07 task.
+% Sources: app.slint mixer/send/control-room callbacks and menus,
+% docs/manual/05-mixer-effects.md, cli.rs SHORTCUTS.
+
+\chapter{믹서 개요}
+\label{ch:mixer-overview}
+
+\classquote{八音克谐，无相夺伦。}{Book of Documents, “Canon of Shun” (《尚书·舜典》)}{번역: “여덟 소리가 조화를 이루어 서로의 자리를 빼앗지 않게 하라.” 믹싱은 트랙들이 서로를 가리지 않고 공존하게 합니다. 개별 소리보다 전체가 중요합니다.}
+
+
+
+
+
+이 장은 트랙에서 마스터 버스까지 신호를 따라갑니다. 채널 스트립이 무엇을 담는지,
+인서트가 어떤 순서로 작동하는지, 센드와 버스가 어떻게 연결되는지, 마스터 모니터링과
+라우드니스를 어디서 보는지 다룹니다. 개별 효과 파라미터는 범위 밖입니다.
+
+\section{채널 스트립과 인서트 체인}
+
+\subsection{믹서 콘솔 열기}
+
+X를 누르거나 하단 독에서 믹서 콘솔로 전환합니다(F8도 직접 키입니다). 각 트랙에는
+채널 스트립이 하나씩 있습니다. 맨 위에 볼륨 페이더, 이어서 팬, 음소거/솔로, 그
+트랙의 장치 체인으로 들어가는 입구가 있습니다. 모든 트랙은 결국 마스터 버스로
+합쳐집니다.
+
+Mix $\to$ Reset Master Fader to 0dB는 마스터 페이더를 한 번에 0dB로 되돌립니다.
+마스터 버스용 지름길이며 어떤 트랙 페이더도 건드리지 않습니다. 왼쪽 인스펙터(I)는
+선택한 트랙의 같은 채널 스트립 정보를 보여 줍니다. 믹서와 같은 상태이므로 어느
+쪽에서 바꿔도 서로 일치합니다.
+
+\screenshot{ch07-mixer-console}{믹서 콘솔 전체. 채널 스트립, 페이더, 음소거/솔로, 마스터 버스를 표시}
+
+\subsection{장치 체인: 악기가 먼저, 효과가 다음}
+
+각 트랙에는 장치 체인이 있습니다. 악기가 먼저, 효과가 다음이며 그 순서가 곧 신호
+흐름 순서입니다. 하단 Device Rack 탭(F9)에서 장치를 추가/제거하고 바이패스를
+전환합니다. 바이패스는 장치별이며 장치 삭제와 다릅니다.
+
+Track 메뉴에서는 세 가지 흔한 장치를 현재 트랙에 바로 삽입할 수 있습니다:
+Parametric EQ(주파수 형태 다듬기), Spatial Reverb(공간감), Dynamic
+Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 파라미터는 자동화할 수
+있습니다. 편곡 영역에서 자동화 레인을 펼치고(A) 파라미터의 시간에 따른 변화를
+기록하면 프로젝트와 함께 저장되고 내보내기에 적용됩니다(6장).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.1cm, minimum height=0.8cm}]
+  \node[box] (a) {소스 / 악기};
+  \node[box, right=of a] (b) {인서트 1};
+  \node[box, right=of b] (c) {인서트 2};
+  \node[box, right=of c] (d) {볼륨 / 팬};
+  \node[box, right=of d] (e) {마스터 버스};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{신호 순서: 악기 $\to$ 인서트(체인 순서) $\to$ 페이더/팬 $\to$ 마스터 버스}
+\label{fig:ch07-signal-flow}
+\end{figure}
+
+\section{센드, 버스, Control Room}
+
+\subsection{센드와 보조 버스}
+
+센드는 한 경로의 신호 사본을 다른 경로로 보냅니다. 보조 버스 트랙(Track $\to$ New
+Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다. 센드는 인터페이스에서
+만들고 지우며 게인을 조정할 수 있습니다. 생성 조건이 맞지 않으면 인터페이스는 조용히
+실패하지 않고 이유를 밝힙니다.
+
+\screenshot{ch07-sends}{채널 스트립의 센드 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시}
+
+\subsection{Control Room}
+
+Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터링 영역을
+엽니다. 마스터 버스 레벨과 라우드니스 수치를 보여 주며, 어떤 트랙 페이더도 건드리지
+않고 전체 볼륨을 정할 수 있습니다. 하단 믹서 콘솔과 다릅니다. 전자는 “전체적으로
+무엇이 들리는가”, 후자는 “각 트랙이 어떻게 균형 잡히는가”를 맡습니다.
+
+\screenshot{ch07-control-room}{마스터 버스 레벨과 라우드니스 수치를 보여 주는 Control Room 패널}
+
+\section{믹싱 매뉴얼과의 역할 분담}
+
+이 장은 개요일 뿐입니다. 컨트롤이 어디 있는지, 신호가 대략 어떻게 흐르는지, 센드와
+버스가 어떻게 연결되는지를 다룹니다. 각 효과의 파라미터, 값 범위, 전형적인 용도는
+별도의 《믹싱과 효과》 매뉴얼에 있으며, 그 책은 코드의 실제 파라미터 이름에 맞춰
+설명합니다. 두 책은 접근이 같습니다. 이 장은 “어디”를, 그 책은 “어떻게 조정하는가”를
+말합니다.
+
+\section{도움말 항목 매핑}
+
+\begin{table}[htbp]
+\centering
+\caption{이 장의 절 $\to$ 앱 내 도움말 앵커}
+\label{tab:ch07-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+믹서 열기 / 채널 스트립 & \texttt{mixer-channel-strip} \\
+인서트 체인 순서 & \texttt{mixer-insert-chain} \\
+센드와 보조 버스 & \texttt{mixer-sends-buses} \\
+Control Room & \texttt{mixer-control-room} \\
+믹싱 매뉴얼과의 분담 & \texttt{mixer-manual-division} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{할 수 있게 되는 것} 채널 스트립과 장치 체인을 찾고, 신호 순서를 설명하고, 센드로 보조 버스를 만들고, 마스터 모니터링이 어디 있는지 알게 됩니다.
+
+\paragraph{직접 해 보는 연습} X로 믹서를 열고 한 트랙에 Parametric EQ를 삽입한 뒤 장치 랙에서 한 번 바이패스/복원합니다. 보조 버스 트랙을 만들고 원래 트랙에서 센드를 추가해 게인을 낮춥니다. F4로 Control Room을 열어 마스터 버스 레벨을 읽습니다. 마지막으로 마스터 페이더를 0dB로 되돌리고 트랙 페이더가 움직이지 않았는지 확인합니다.
