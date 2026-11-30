@@ -1,0 +1,170 @@
+\clearpage
+\chapter{Blues, Pentatonik und modales Schreiben}
+\label{chap:blues-pentatonic-modal}
+
+\classquote{音乐之所由来者远矣，生于度量，本于太一。}{L\"ushi Chunqiu, ``Great Music'' (《吕氏春秋·仲夏纪·大乐》)}{Übersetzung: „Musik hat tiefe Ursprünge; sie entsteht aus dem Maß und ist im Großen Einen verwurzelt.“ Pentatonik, Blues und Kirchentonarten stammen aus unterschiedlichen Traditionen, doch jede verwandelt Tonmaß in unmittelbares Gefühl.}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Dur-/Moll-Pentatonik und Blues-Tonleitern schreiben und erklären, warum „Blue Notes“ den Klang schmutzig, aber lebendig machen.
+  \item Eine spielbare zwölftaktige Bluesfolge bauen und wissen, wo I--IV--V Takt für Takt liegen.
+  \item Den Charakterton von Dorisch, Lydisch, Mixolydisch und Phrygisch erkennen und ein Akkordfundament wählen, das nicht gegen ihn arbeitet.
+  \item In Yeban ein pentatonisches/bluesiges Riff und einen achtaktigen modalen Vamp anlegen, der ohne funktionale V--I auskommt.
+\end{itemize}
+
+\section{Pentatonik ist nicht „eine Dur-Tonleiter ohne zwei Töne“}
+
+Dur-Pentatonik nimmt die Stufen 1, 2, 3, 5, 6; Moll-Pentatonik nimmt 1, \(\flat\)3, 4, 5, \(\flat\)7. Sie entfernt die Stufen, die am ehesten Halbtonkollisionen erzeugen (4 und 7 in Dur; die Umgebung von 2 und 6 in Moll), damit schnelle Linien nicht mit der Harmonik kollidieren. Ihre Stabilität beruht auf zwei Tatsachen: Benachbarte Töne liegen mindestens zwei Halbtöne auseinander, und jede Reihenfolge der fünf Töne bleibt frei von scharfer Halbtonnachbarschaft.
+
+Aber Pentatonik ist nicht nur für Folkloremelodien da. Behandeln Sie sie als brauchbaren Tonvorrat, nicht als strenge Tonleiter:
+
+\begin{enumerate}
+  \item \textbf{Melodisches Gerüst}: Schreiben Sie die Hauptphrase pentatonisch und fügen Sie dann 4 und 7 als Durchgangstöne hinzu.
+  \item \textbf{Akkordton-Filter}: Wenn Grundton, Terz und Quinte alle zum pentatonischen Tonvorrat gehören, ist die Passage konsonanter.
+  \item \textbf{Umharmonisierung}: Dieselbe pentatonische Melodie kann verschiedene Akkorde tragen, solange eine Akkordterz nicht lange in Halbtonkonflikt mit der Melodie steht.
+\end{enumerate}
+
+\section{Blues-Tonleiter und Blue Notes}
+
+Die Moll-Blues-Tonleiter wird üblicherweise so geschrieben:
+
+\[
+\mathrm{1\ \flat3\ 4\ \flat5\ 5\ \flat7\ 1}
+\]
+
+Sie fügt \(\flat\)5 in die Moll-Pentatonik ein (1, \(\flat\)3, 4, 5, \(\flat\)7). Diese \(\flat\)5 ist die klassische „Blue Note“: Sie ist keine stabile Stufe von Dur oder Moll, sondern ein Durchgangs-, Zier- oder Spannungston. Die drei gebräuchlichen Blue Notes sind \(\flat\)3, \(\flat\)5 und \(\flat\)7; sie reiben sich an den „erwarteten“ 3, 5 und 7, und diese Reibung ist der Schmutz und das Leben des Blues.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.1cm,y=0.5cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C/0,1/E$\flat$/3,2/F/5,3/G$\flat$/6,4/G/7,5/B$\flat$/10,6/C/12} {
+    \draw[gray] (\i,-0.4) -- (\i,\h);
+    \node[above=2pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 Blue Note};
+\end{tikzpicture}
+\caption*{Abbildung 10-1: C-Moll-Blues-Tonleiter. Die \(\flat\)5 liegt direkt vor der 5; sie ist der sichtbarste Spannungspunkt und gehört in den Durchgang, nicht als langer Zielpunkt.}
+\end{figure}
+
+Die Blues-Tonleiter kann mit einem Dur-I7-Akkord koexistieren: Der Akkord ist C7 (C E G B\(\flat\)), während die Linie auf E\(\flat\) oder G\(\flat\) landen darf. Das ist kein Fehler; der Blues behandelt den Inside-Outside-Konflikt als Farbe. Zwei Regeln halten ihn brauchbar:
+
+\begin{itemize}
+  \item Setzen Sie Blue Notes auf schwache Zählzeiten, kurze Dauern oder Durchgangspositionen; starke Zählzeiten und Phrasenenden kehren zu Akkordtönen zurück (Grundton, 3, 5, \(\flat\)7).
+  \item Machen Sie nicht alle drei Blue Notes in einer Phrase zu Zielen; wählen Sie einen Signarton und nutzen Sie die anderen als Zier.
+\end{itemize}
+
+\section{Zwölftaktiger Blues: Gerüst und Substitutionen}
+
+Der grundlegende zwölftaktige Blues, ein Takt pro Position:
+
+\[
+\mathrm{I7\ I7\ I7\ I7\ \ IV7\ IV7\ I7\ I7\ \ V7\ IV7\ I7\ V7}
+\]
+
+I7, IV7 und V7 sind alle Dominantseptakkorde, nicht die Dreiklänge des funktionalen I--IV--V. Der Blues macht jeden Akkord zum Septakkord, damit jeder eine Septime zum Auflösen hat; das öffnet den Klang. Gängige Substitutionen:
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Takte & Grundform & Gängige Substitution \\
+\midrule
+9--12 & V7--IV7--I7--V7 & V7--IV7--I7--I7; oder ein Turnaround VI7--V7 \\
+5--8 & IV7--IV7--I7--I7 & IV7--IV7--I7--VI7 (den Turnaround früh vorbereiten) \\
+Gesamtform & alle Dominantseptakkorde & einige I7 durch i7 oder I6 ersetzen, um weicher zu machen \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In Yeban: 12 Takte anlegen, C7, F7 und G7 an den oben genannten Taktpositionen setzen; die Melodie in C-Moll-Blues schreiben, auf starken Zählzeiten C, E, G, B\(\flat\) landen und E\(\flat\)/G\(\flat\) auf schwache Zählzeiten legen. Wenn es zu locker klingt, nehmen Sie zuerst \(\flat\)5 heraus und behalten Sie nur \(\flat\)3 und \(\flat\)7.
+
+\section{Modales Schreiben: zuerst den Charakterton finden, dann das Akkordfundament}
+
+Die sieben Kirchentonarten sind keine sieben Tonleiternamen, sondern sieben Hörverträge aus „Tonika plus Charakterton“. Fragen Sie zuerst: Welche Stufe ist der Charakterton, und welches Intervall bildet er mit der Tonika?
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{0.19\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.31\linewidth}}
+\toprule
+Kirchentonart & Charakterton & Intervall zur Tonika & Schreibhinweis \\
+\midrule
+Dorisch & große Sexte & helles Moll & meist i--IV; starken V7 meiden \\
+Lydisch & übermäßige Quarte & schwebend, weniger verankert & I--II; wenig V \\
+Mixolydisch & kleine Septime & offen, bluesig & I7--IV; V7 optional \\
+Phrygisch & kleine Sekunde & gespannt, exotisch & i--\(\flat\)II; Ketten kleiner Sekunden meiden \\
+Äolisch & kleine Sexte & Basis der natürlichen Molltonart & gleiche Gestalt wie natürliches Moll \\
+Lokrisch & kleine Sekunde + verminderte Quinte & sehr instabil & selten Tonika; lokal einsetzen \\
+Ionisch & große Septime & Basis von Dur & gleich wie Dur \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Der entscheidende Unterschied zum funktionalen Schreiben: Funktionsharmonik fixiert „das Zuhause“ mit V--I; modales Schreiben hält das Zentrum mit einem gehaltenen Tonika-Fundament und einem wiederholten Charakterton. In einer rein modalen Passage zieht ein starker V7 das Ohr eher zurück nach Dur/Moll; deshalb sind Zyklen wie i--IV, I--II oder i--\(\flat\)VII vorzuziehen, weil sie nicht auflösen.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[->,thick] (0,0) circle (1.8);
+  \foreach \a/\m/\t in {90/Dorisch/6, 141/Lydisch/\sharp4, 193/Mixolydisch/\flat7, 244/Phrygisch/\flat2, 296/Äolisch/\flat3, 347/Lokrisch/\flat5, 39/Ionisch/7} {
+    \node at (\a:3.0) {\m};
+    \node[gray] at (\a:1.45) {$\t$};
+  }
+  \node at (0,0) {Charakterton};
+\end{tikzpicture}
+\caption*{Abbildung 10-2: Der Ausweis einer Kirchentonart ist ihr Charakterton. Lernen Sie, welches Intervall sich von der Tonika unterscheidet, und wählen Sie dann das Akkordfundament.}
+\end{figure}
+
+\section{Blues, Pentatonik und modales Schreiben in echten Songs}
+
+\begin{itemize}
+  \item \textbf{Chuck Berry, „Johnny B. Goode“}: verankert Rock-and-Roll-Gitarrenbends im zwölftaktigen I--IV--V-Blues-Gerüst und verwandelt die Spannung zwischen kleiner und großer Terz in kinetischen Antrieb.
+  \item \textbf{Jay Chou, „Blue and White Porcelain“ (青花瓷)}: formt eine weiträumige chinesische pentatonische Melodie über moderner funktionaler Pop-Harmonik und verbindet traditionelle Phrasierung mit zeitgenössischer Wärme.
+  \item \textbf{Miles Davis, „So What“}: hält 16 Takte lang D-Dorisch (Dm7) und verschiebt für die Bridge um einen Halbton nach E\(\flat\)-Dorisch; das beweist, dass ein modaler Vamp ohne ständige Akkordwechsel eine vollständige Stimmung erzeugen kann.
+\end{itemize}
+
+\section{Übungen}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreiben Sie die sieben Töne von A-Moll-Blues und markieren Sie die drei Blue Notes.\\
+  \emph{Antwort:} A C D E\(\flat\) E G A; Blue Notes C, E\(\flat\), G.
+  \item Warum können in C-Blues das E von C7 und das E\(\flat\) der Melodie nebeneinander bestehen?\\
+  \emph{Antwort:} E\(\flat\) ist ein Blue-/Durchgangston und E die Akkordterz; der Konflikt ist Blues-Farbe, gesteuert durch metrische Position und Dauer, nicht dadurch, dass E\(\flat\) auf einer starken Zählzeit geparkt wird.
+  \item Schreiben Sie einen viertaktigen Dorisch-Vamp nur mit i und IV, ohne V7.\\
+  \emph{Beispiel:} Dm7--G--Dm7--G; G ist IV in D-Dorisch, und das charakteristische B (große Sexte) ist gegen Dm7 hörbar.
+  \item Harmonisieren Sie die C-Dur-pentatonische Linie C--D--E--G--A mit C, F und G in zwei Reihenfolgen; sagen Sie, welche geschmeidiger ist.\\
+  \emph{Antwort:} C--F--G hält A weiter von F entfernt; ein früheres G erhöht die Halbtonreibung um A.
+  \item Warum vermeidet man in einer modalen Passage einen starken V7?\\
+  \emph{Antwort:} Sein Leitton zieht das Zentrum zurück in die funktionale Dur-/Moll-Harmonik und bricht das schwebende Zentrum, das vom Tonika-Fundament gehalten wird.
+  \item Bauen Sie in Yeban 12 Takte: Takte 1--4 C7, 5--6 F7, 7--8 C7, 9--12 G7--F7--C7--G7; schreiben Sie zwei Phrasen in C-Blues und markieren Sie, wo die Blue Notes liegen.\\
+  \emph{Beispiel:} Phrase 1 über vier Takte setzt E\(\flat\) auf die schwache Zählzeit 2 und G\(\flat\) als Durchgangston auf Zählzeit 3; Phrase 2 landet auf G (der Akkordquinte) und parkt nie eine Blue Note auf einer starken Zählzeit.
+\end{enumerate}
+\end{exercise}
+\section{Zuordnung der Hilfethemen}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.30\linewidth}p{0.42\linewidth}p{0.22\linewidth}}
+\toprule
+Abschnitt & Hilfeanker in der App & Hinweis \\
+\midrule
+\endhead
+Pentatonik und Blues-Tonleitern & \texttt{music-theory-blues-scale} & Abbildung 10-1 \\
+Zwölftaktiger Blues & \texttt{music-theory-12-bar-blues} & Tabelle 10-1 \\
+Modale Charaktertöne & \texttt{music-theory-modal-character} & Tabelle 10-2 \\
+Modale Akkordfundamente & \texttt{music-theory-modal-vamp} & Abbildung 10-2 \\
+So gelingt es in Yeban & \texttt{music-theory-blues-riff} & Vorgehen \\
+Übungen & \texttt{music-theory-ch10-practice} & Antworten im Kapitel \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\addcontentsline{toc}{section}{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Wikipedia: Pentatonic scale}: \url{https://en.wikipedia.org/wiki/Pentatonic_scale}. Erklärt pentatonische Strukturen in verschiedenen Musikkulturen.
+  \item \textbf{Wikipedia: Twelve-bar blues}: \url{https://en.wikipedia.org/wiki/Twelve-bar_blues}. Behandelt klassische zwölftaktige Blues-Akkordvarianten und Turnarounds.
+  \item \textbf{Wikipedia: Mode (music)}: \url{https://en.wikipedia.org/wiki/Mode_(music)}. Vergleicht die charakteristischen Skalenstufen und die harmonische Farbe der sieben diatonischen Kirchentonarten.
+\end{itemize}
