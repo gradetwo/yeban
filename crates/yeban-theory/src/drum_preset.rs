@@ -4480,6 +4480,45 @@ mod tests {
         );
     }
 
+    /// T-FIX-2002188：FORMAT.md 的工厂预设计数与 `drum_styles/*.json` 实数
+    /// 必须逐字一致，防止新增风格后文档数字再次腐烂。文档里的 lane-chains
+    /// 分子必须等于实际带 `lane_chains` 的风格数，不能只改分母。
+    #[test]
+    fn format_doc_factory_counts_match_the_style_directory() {
+        let presets = factory_drum_styles().expect("factory presets parse");
+        let total = presets.len();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("drum_styles");
+        let on_disk = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("读 drum_styles 目录失败 {}: {e}", dir.display()))
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+            .count();
+        assert_eq!(
+            total, on_disk,
+            "工厂预设计数必须等于 drum_styles/*.json 文件数"
+        );
+        let with_lane_chains = presets.iter().filter(|p| !p.lane_chains.is_empty()).count();
+        let doc = include_str!("../drum_styles/FORMAT.md");
+
+        let all_carry_one = format!("All {total} factory presets carry one");
+        assert_eq!(
+            doc.matches(&all_carry_one).count(),
+            2,
+            "FORMAT.md 的 fx 与 bus 两行都必须写实际的 {total} 个工厂预设"
+        );
+        let lane_summary =
+            format!("lane chains now ship in {with_lane_chains} of the {total} factory presets");
+        assert!(
+            doc.contains(&lane_summary),
+            "FORMAT.md 的 lane-chains 计数必须是实际 {with_lane_chains}/{total}"
+        );
+        assert!(
+            !doc.contains("All 18 factory presets")
+                && !doc.contains("15 of the 18 factory presets"),
+            "FORMAT.md 不得残留 18/15 旧计数"
+        );
+    }
+
     #[test]
     fn parses_minimal_preset() {
         let preset = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
