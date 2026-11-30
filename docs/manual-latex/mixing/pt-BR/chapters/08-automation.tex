@@ -1,0 +1,560 @@
+\chapter{Mixagem com Automação}
+\label{chap:automation}
+
+\classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Tradução: Quando se esgota, muda; tendo mudado, atravessa; tendo atravessado, perdura. Nota: a automação muda faders e parâmetros ao longo do tempo da música; não é uma chave estática.}
+
+A mixagem estática responde ``onde o fader deve ficar na música inteira?''
+A automação responde ``onde ele deve ficar no compasso 5?'' No Yeban, a
+automação não é uma chave dentro de um plug-in. É um conjunto de curvas
+ligado a cada faixa: cada ponto guarda um tick e um valor, e a reprodução
+ou a exportação avalia a curva por um só ponto de entrada do modelo. O
+valor resultante substitui o valor estático do alvo; não é somado a ele.
+Este capítulo documenta apenas os alvos, faixas, flags de leitura/escrita
+e pontos de entrada de edição que existem no tip ao vivo. As peças que
+faltam estão listadas no fim.
+
+\section{As camadas da automação}
+
+Uma faixa de automação é definida por três coisas: um alvo, pontos e o
+estado de leitura/escrita. O alvo responde ``o que é controlado'', os
+pontos respondem ``quando e quanto'', e o estado de leitura/escrita
+responde ``a reprodução deve usá-la, e a gravação deve escrevê-la''.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.25\linewidth}p{0.19\linewidth}p{0.27\linewidth}@{}}
+\hline
+Variante de alvo & Endereçamento & Unidade e faixa nominal de exibição & Valor usado sem automação \\
+\hline
+\texttt{TrackVolume} & ID da faixa & dB, $-60$--$+12$ & \texttt{volume\_db} estático \\
+\texttt{TrackPan} & ID da faixa & bipolar, $-1$--$+1$ & \texttt{pan} estático \\
+\texttt{SendGain} & ID da faixa + ID da aresta de roteamento & dB, $-60$--$+12$ & \texttt{gain\_db} da aresta; ausente = unidade 0 dB \\
+\texttt{DeviceParam} & ID da faixa + slot de dispositivo + índice de parâmetro & unidade nativa do parâmetro; o modelo não declara faixa & valor atual do parâmetro do dispositivo \\
+\texttt{Macro} & ID da faixa + índice de macro & normalizado, $0$--$1$ & posição atual da macro \\
+\texttt{MidiCc} & ID da faixa + número do controlador & valor bruto de 7 bits, $0$--$127$ & padrão do controlador 0 \\
+\hline
+\end{tabular}
+\caption{Os seis alvos de automação no Yeban; este capítulo foca nos quatro primeiros}
+\label{tab:automation-targets}
+\end{table}
+
+``Faixa nominal de exibição'' é apenas o eixo vertical padrão. Não é um
+limite de escrita: o modelo só exige valores finitos nos pontos, e uma
+curva pode ficar fora da faixa exibida enquanto a interface limita apenas
+a posição em pixels. Não leia $-60$--$+12$ como ``valores fora dessa faixa
+são rejeitados''.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=9mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (sec) at (0,0) {Song sections\\editor's time map};
+  \node[box] (pts) at (4.0,0) {Lane points\\tick + value + curve};
+  \node[box] (eval) at (8.4,0) {Model evaluation\\one entry point};
+  \node[box] (live) at (6.2,-2.0) {Live monitoring\\volume/pan; some sends};
+  \node[box] (off) at (10.3,-2.0) {Offline export\\all evaluable targets};
+  \draw[arrow] (sec) -- (pts);
+  \draw[arrow] (pts) -- (eval);
+  \draw[arrow] (eval) -- (live);
+  \draw[arrow] (eval) -- (off);
+\end{tikzpicture}
+\end{center}
+
+Uma seção da música não é um contêiner de automação. O Yeban tem uma
+entidade de seção, mas as faixas de automação só conhecem ticks em uma
+faixa. Mover, copiar ou editar uma seção não move as curvas. Para escrever
+``mais leve no verso, levantado no refrão'', coloque você mesmo os pontos
+nas posições dos compassos.
+
+\section{Como as faixas são exibidas}
+
+Na vista de arranjo, uma faixa pode ter várias faixas de automação.
+Várias faixas em uma faixa dividem a linha da faixa em bandas iguais, em
+uma ordem fixa de alvos; um alvo recebe uma banda, e as bandas não se
+sobrepõem. As faixas são visíveis por padrão. \texttt{Cmd/\allowbreak
+Ctrl+Shift+A} ou \emph{Exibir $\rightarrow$ Mostrar/Ocultar Faixas de
+Automação} as alterna. O rótulo do menu diz ``(A)'', mas a ligação real
+inclui \texttt{Shift}; pressionar apenas \texttt{A} não a alterna.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.60\linewidth}@{}}
+\hline
+Elemento da interface & Fato \\
+\hline
+Rótulo da faixa & volume mostra ``Volume'', pan mostra ``Pan'', send mostra ``Send <ID da aresta de roteamento>'', parâmetro de dispositivo mostra o nome do parâmetro, macro mostra o nome da macro, MIDI CC mostra ``CC <número>'' \\
+Emblema de leitura/escrita & leitura desativada mostra ``Leitura desativada''; um modo de escrita diferente de \texttt{Off} mostra ``$\bullet$ Escrita/Toque/Retenção''; os dois podem aparecer juntos \\
+Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
+Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
+Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
+\hline
+\end{tabular}
+\caption{Como as faixas de automação são exibidas}
+\label{tab:automation-display}
+\end{table}
+
+\screenshot{automation-lane-overview}{Vista de arranjo com várias faixas de automação visíveis, incluindo bandas de volume, pan e parâmetro de dispositivo com emblemas de leitura/escrita}
+
+Clicar em uma banda de faixa adiciona ou edita um ponto naquela posição:
+a posição horizontal vira um tick, a posição vertical vira um valor na
+faixa efetiva de exibição da faixa, e um ponto novo usa linear por padrão.
+Se um ponto existente estiver a até 8 pixels do clique, seu valor é
+atualizado e sua curva e identidade originais são preservadas; um segundo
+ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
+editar pontos em uma faixa existente. Não pode criar uma faixa, arrastar
+um ponto, excluir um ponto, nem mudar a forma de uma curva.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.24\linewidth}p{0.46\linewidth}@{}}
+\hline
+Ação & Ponto de entrada & Limite \\
+\hline
+Mostrar/ocultar & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; menu Exibir & visível por padrão; sem filtro ``somente a faixa selecionada'' \\
+Adicionar/editar ponto & clique dentro de uma banda de faixa & somente faixas existentes; até 8 px conta como o mesmo ponto; ponto novo é linear \\
+Excluir ponto & sem entrada na interface & use o MCP \texttt{removeAutomationPoint} \\
+Mudar curva & sem entrada na interface & escreva a \texttt{curve} do ponto pelo MCP, ou edite o JSON do projeto \\
+Criar faixa & sem entrada na interface & escreva o primeiro ponto (MCP \texttt{yeban\_edit\_automation}) ou edite o JSON do projeto \\
+Flags de leitura/escrita & sem entrada na interface & os emblemas são só exibição; mude os atributos pelo MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+\hline
+\end{tabular}
+\caption{Pontos de entrada de edição na interface para pontos de automação}
+\label{tab:automation-edit-entry}
+\end{table}
+
+\screenshot{automation-point-edit}{Um ponto adicionado clicando dentro de uma banda de faixa, com sua curva e emblema de leitura/escrita visíveis}
+
+\section{Pontos, curvas e avaliação}
+
+O Yeban usa um relógio inteiro de 960 PPQ, e não samples ou segundos em
+ponto flutuante. Conversões comuns:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Duração & ticks & Posição em 4/4 \\
+\hline
+Semínima (um tempo) & 960 & um compasso = quatro tempos = 3{,}840 ticks \\
+Semicolcheia & 240 & um compasso = dezesseis semicolcheias \\
+Um compasso & 3{,}840 & oito compassos = 30{,}720 ticks \\
+\hline
+\end{tabular}
+\caption{Conversões de ticks para pontos de automação}
+\label{tab:automation-ticks}
+\end{table}
+
+Entre dois pontos adjacentes, o valor é interpolado usando a curva do
+ponto à esquerda. Uma curva só muda a forma em direção ao próximo ponto;
+não muda os valores dos extremos. As quatro curvas atingem os dois
+extremos com exatidão e não ultrapassam:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Nome serializado & Peso normalizado $u(t)$ & Sensação/uso \\
+\hline
+\texttt{Linear} & $t$ & fader em velocidade constante; o mais comum \\
+\texttt{Exponential} & $t^2$ & devagar e depois rápido; ``levantar no fim'' \\
+\texttt{Logarithmic} & $t(2-t)$ & rápido e depois devagar; ``chegar ao valor, e depois segurar'' \\
+\texttt{SCurve} & $t^2(3-2t)$ & devagar nas duas pontas, rápido no meio; passagens de seção \\
+\hline
+\end{tabular}
+\caption{Curvas de automação; $t$ é a posição normalizada entre dois pontos adjacentes}
+\label{tab:automation-curves}
+\end{table}
+
+Regras de fronteira:
+
+\begin{itemize}
+  \item Antes do primeiro ponto, o primeiro valor é mantido; depois do
+        último ponto, o último valor é mantido. Não há extrapolação.
+  \item Uma faixa vazia não tem valor de automação; a reprodução e a
+        exportação recorrem ao valor estático.
+  \item Se vários pontos compartilharem um tick, vence o ponto com o maior
+        ID de ponto. A interface atualiza um ponto existente, então a
+        edição normal não cria duplicatas em um tick.
+  \item Um valor fora da faixa de exibição é mantido pelo modelo; a
+        interface limita apenas a posição em pixels. Não infira ``o valor
+        foi limitado'' de uma curva que toca o topo da banda.
+\end{itemize}
+
+\section{Chave de leitura e modos de escrita}
+
+Cada faixa tem dois estados independentes: \texttt{readEnabled} e
+\texttt{writeMode}. A leitura é ligada por padrão. Desligá-la faz o ponto
+de entrada de avaliação devolver ``sem valor de automação''; a reprodução
+e a exportação recorrem ao valor estático. A curva permanece, mas não se
+aplica mais. A escrita usa \texttt{Off} por padrão. Não é um botão de
+gravação; é uma porta guardada no documento.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
+\hline
+Modo de escrita & Significado projetado & Implementação atual \\
+\hline
+\texttt{Off} & não gravar & porta fechada; nenhum gesto escreve um ponto \\
+\texttt{Write} & escrever sempre que o parâmetro mudar durante a reprodução & só escreve um ponto ao soltar um gesto de volume/pan/ganho de graves do EQ; sem ``escrever enquanto toca'' \\
+\texttt{Touch} & escrever somente enquanto o controle é tocado; parar ao soltar & mesmo caminho de soltura que \texttt{Write}; sem ramificação extra \\
+\texttt{Latch} & continuar escrevendo até uma parada explícita & mesmo caminho de soltura que \texttt{Write}; sem ``reter até parar'' \\
+\hline
+\end{tabular}
+\caption{Significado projetado dos quatro modos de escrita e a implementação atual; os três modos diferentes de \texttt{Off} ainda não estão separados}
+\label{tab:automation-write-modes}
+\end{table}
+
+Hoje a interface pinta o estado de leitura/escrita apenas como um emblema.
+Não há chave, armação de gravação nem seletor de modo. Para mudar
+\texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,
+use o MCP \texttt{yeban\_edit\_notes} com \texttt{kind: "set\allowbreak
+Automation\allowbreak Lane"} em \texttt{ops}; para remover a faixa inteira,
+use \texttt{remove: true} na mesma forma. Uma faixa não pode ser criada
+vazia: o modelo se recusa a persistir a forma implícita ``sem pontos,
+leitura ligada, Off, sem override''. Escreva o primeiro ponto por
+\texttt{yeban\_edit\_automation}; a faixa aparece com o ponto, e depois
+seus atributos podem ser mudados.
+
+\subsection{A gravação realmente escreve um ponto}
+
+A gravação de automação acontece somente durante a reprodução e somente ao
+soltar o gesto. Exatamente três gestos hoje escrevem um ponto:
+
+\begin{enumerate}
+  \item o fader da faixa no Mixer (\texttt{TrackVolume});
+  \item o controle de pan da faixa no Mixer (\texttt{TrackPan});
+  \item o ganho de prateleira de graves do EQ no rack de dispositivos
+        (\texttt{DeviceParam}, somente o parâmetro de ganho de graves do EQ).
+\end{enumerate}
+
+Ao soltar, o tick atual do playhead é capturado e um ponto é escrito.
+Valores intermediários durante o arraste não formam uma curva.
+Pressionar-e-soltar sem movimento, arrastar de volta ao valor original,
+reprodução parada, uma faixa ausente e \texttt{writeMode: Off} não escrevem
+nada. Controles deslizantes de ganho de send, macros e MIDI CC não têm
+caminho automático de gravação. O controle deslizante de ganho de send
+muda o ganho da aresta de roteamento; não escreve um ponto
+\texttt{SendGain}.
+
+Portanto, na build atual, o significado prático de um modo de escrita é
+``esta faixa permite que um ponto seja escrito ao soltar'', e não quatro
+comportamentos distintos de gravação. Para uma curva contínua, coloque
+pontos clicando ou escreva-os em lote pelo MCP.
+
+\section{Escrevendo os quatro alvos principais}
+
+\subsection{Volume}
+
+Os valores de \texttt{TrackVolume} são dB absolutos, e não um deslocamento
+a partir do fader. Quando há automação, o \texttt{volume\_db} estático é
+substituído pela curva; somente sem automação o valor estático é usado. Se
+a música inteira deve ficar perto de $-6$ dB, escreva $-6$ na curva
+também; não escreva $0$ esperando que ele se some ao fader.
+
+Uso por seção: abaixe no verso, restaure no refrão, faça fade no outro.
+Exemplo ao longo de oito compassos em 4/4 (30{,}720 ticks):
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Compasso & Valor & Intenção \\
+\hline
+0 & 1 & $-18$ dB & intro começa bem baixa \\
+7{,}680 & 3 & $-6$ dB & verso entra \\
+15{,}360 & 5 & $0$ dB & refrão com o fader cheio \\
+23{,}040 & 7 & $0$ dB & segura \\
+30{,}720 & 9 (fim) & $-12$ dB & outro recua \\
+\hline
+\end{tabular}
+\caption{Exemplo de automação de volume; os valores são dB absolutos}
+\label{tab:automation-volume-recipe}
+\end{table}
+
+\subsection{Pan}
+
+Os valores de \texttt{TrackPan} são posições absolutas de $-1$ a $+1$.
+Eles usam a lei de pan e a regra de ``identidade no centro'' do Capítulo 7:
+em $0$, os dois canais são multiplicados por 1; assim que o valor sai do
+centro, ele cai na lei selecionada. A lei padrão de $-3$ dB tem um degrau
+de 3,01 dB entre o centro e o menor valor diferente de zero. Automatizar
+de $0$ em direção a $0,6$, portanto, produz esse degrau quando a curva sai
+do centro; não o use para um espalhamento contínuo a partir do meio. Para
+evitar o degrau, fique no centro durante a seção ou comece de um valor
+diferente de zero e nunca cruze $0$.
+
+Exemplo: mantenha o centro no verso, espalhe o material estéreo para
+$\pm0,6$ no refrão, volte ao centro no outro:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Compasso & Valor & Intenção \\
+\hline
+0 & 1 & $0$ & intro centralizada \\
+7{,}680 & 3 & $0$ & verso ainda centralizado \\
+15{,}360 & 5 & $+0.6$ & refrão espalha para a direita \\
+23{,}040 & 7 & $+0.6$ & segura \\
+30{,}720 & 9 (fim) & $0$ & volta ao centro \\
+\hline
+\end{tabular}
+\caption{Exemplo de automação de pan; espalha no refrão, volta ao centro no outro}
+\label{tab:automation-pan-recipe}
+\end{table}
+
+Se a fonte é mono, a automação de pan só muda a distribuição
+esquerda/direita; não cria informação estéreo nova. A largura continua
+pertencendo ao estágio M/S do channel strip (Capítulo 7).
+
+\subsection{Sends}
+
+\texttt{SendGain} endereça uma aresta de roteamento, e não ``o send número
+três''. A linha de send na interface não mostra o ID da aresta; o rótulo
+da faixa mostra ``Send <ID da aresta>''. Leia o \texttt{edgeId} de uma
+consulta ao projeto ou do JSON do projeto. O valor é o ganho absoluto da
+aresta em dB, e não um deslocamento a partir do send estático. Quando o
+\texttt{gain\_db} da aresta é \texttt{None}, o valor estático é unidade
+0 dB. Se o send estático é $-6$ dB, o primeiro ponto da curva também deve
+ser $-6$; caso contrário, ativar a automação salta o send para 0 dB.
+
+Exemplo: segure $-6$ dB no verso, faça um impulso curto de $+3$ dB no
+primeiro tempo do refrão, e depois volte para $-6$:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Compasso & Valor & Intenção \\
+\hline
+0 & 1 & $-6$ dB & iguala o send estático \\
+15{,}360 & 5 & $-6$ dB & início do refrão ainda segurado \\
+17{,}280 & 5.5 & $-3$ dB & impulso curto \\
+19{,}200 & 6 & $-6$ dB & de volta ao send estático \\
+30{,}720 & 9 (fim) & $-6$ dB & segura \\
+\hline
+\end{tabular}
+\caption{Exemplo de automação de ganho de send; os valores são dB absolutos}
+\label{tab:automation-send-recipe}
+\end{table}
+
+O controle deslizante de ganho de send não escreve um ponto
+\texttt{SendGain}; a curva acima precisa ser colocada clicando em uma
+faixa ou pelo MCP. O resultado ao vivo depende de a aresta realmente
+carregar áudio. Arestas com aterrissagem ao vivo se aplicam na monitoração;
+arestas ausentes, só de sidechain, originadas de um bus, ou originadas de
+uma faixa não renderizável se aplicam somente na exportação offline.
+
+\subsection{Efeitos}
+
+\texttt{DeviceParam} endereça ``o parâmetro no slot de dispositivo N,
+índice de parâmetro M''. Os valores estão na unidade nativa do parâmetro;
+o modelo não declara faixa genérica. O eixo vertical usa um
+\texttt{domain} explícito da faixa ou se adapta ao mínimo e ao máximo da
+curva. Na interface, somente o ganho de prateleira de graves do EQ tem
+uma entrada arrastável de automação de parâmetro; outros parâmetros de
+dispositivo só podem ser escritos pelo MCP.
+
+Exemplo: ganho de prateleira de graves do EQ (faixa de parâmetro
+$-18$--$+18$ dB, padrão 0 dB) levemente cortado no verso, levemente
+aumentado no refrão:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Tick & Compasso & Valor & Intenção \\
+\hline
+0 & 1 & $-2$ dB & verso levemente mais fino \\
+15{,}360 & 5 & $-2$ dB & segurado antes do refrão \\
+17{,}280 & 5.5 & $+3$ dB & levanta a prateleira de graves no refrão \\
+23{,}040 & 7 & $+3$ dB & segura \\
+30{,}720 & 9 (fim) & $-2$ dB & volta ao valor do verso \\
+\hline
+\end{tabular}
+\caption{Exemplo de automação de ganho de prateleira de graves do EQ; os valores estão no dB nativo do parâmetro}
+\label{tab:automation-device-recipe}
+\end{table}
+
+\screenshot{automation-device-param}{Ganho de prateleira de graves do EQ no rack de dispositivos e a faixa de parâmetro de dispositivo correspondente; ambos usam o mesmo índice de slot}
+
+Uma faixa de parâmetro de dispositivo guarda um índice de slot, e não a
+identidade de um dispositivo. Inserir ou excluir um dispositivo antes do
+alvo faz o mesmo slot apontar para o parâmetro de outro dispositivo com o
+mesmo índice. O Yeban não tem endereçamento estável por
+\texttt{device\_id} para esta faixa. Depois de mudar a cadeia de
+dispositivos, verifique novamente o ponto de aterrissagem da faixa.
+
+\section{Projetando curvas por seção da música}
+
+Traduza ``seção'' em uma faixa de ticks, e depois decida qual alvo carrega
+cada mudança. Não empilhe tudo no volume:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.18\linewidth}p{0.24\linewidth}p{0.30\linewidth}@{}}
+\hline
+Seção & Faixa de ticks & Alvo principal & Forma \\
+\hline
+Intro & 0--7{,}680 & volume & $-18$ a $-6$, linear ou curva em S \\
+Verso & 7{,}680--15{,}360 & volume, pan & volume $-6$; pan fica centralizado \\
+Refrão & 15{,}360--23{,}040 & volume, send, efeito & volume 0; impulso curto de send; pequeno levantamento de prateleira de graves do EQ \\
+Outro & 23{,}040--30{,}720 & volume, pan & volume de volta para $-12$; pan de volta ao centro \\
+\hline
+\end{tabular}
+\caption{Alocação de automação para um plano de seção de oito compassos}
+\label{tab:automation-section-plan}
+\end{table}
+
+Fluxo de trabalho:
+
+\begin{enumerate}
+  \item Defina primeiro os valores estáticos: fader, pan, quantidade de
+        send e parâmetro de dispositivo são a linha de base ``sem
+        automação''.
+  \item Para criar uma faixa, escreva o primeiro ponto pelo MCP para que a
+        faixa exista; depois defina leitura/escrita e o domínio de exibição
+        com \texttt{set\allowbreak Automation\allowbreak Lane}.
+  \item Na vista de arranjo, use \texttt{Cmd/\allowbreak Ctrl+Shift+A}
+        para confirmar que a faixa está visível; clique pontos, ou escreva
+        um lote pelo MCP.
+  \item Para gravar, confirme que o \texttt{writeMode} da faixa não é
+        \texttt{Off}, inicie a reprodução, arraste o fader/pan/prateleira
+        de graves do EQ, e solte para escrever um ponto.
+  \item Leia de volta por \texttt{yeban\_edit\_automation} com
+        \texttt{ticks}; verifique se \texttt{source} é \texttt{automation}
+        ou \texttt{static}.
+  \item Antes de exportar, confirme que a chave de leitura está ligada; uma
+        faixa desligada não se aplica na exportação tampouco.
+\end{enumerate}
+
+A monitoração ao vivo e a exportação offline não têm os mesmos pontos de
+aterrissagem. Mantenha-os separados:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Alvo & Monitoração ao vivo & Exportação offline \\
+\hline
+\texttt{TrackVolume} & se aplica & se aplica \\
+\texttt{TrackPan} & se aplica & se aplica \\
+\texttt{SendGain} & se aplica quando a aresta carrega áudio & se aplica; uma aresta sem aterrissagem ao vivo se aplica somente na exportação \\
+\texttt{DeviceParam} & somente \texttt{output\_gain\_db} na fonte do channel strip se aplica & parâmetros escalares da cadeia de inserts se aplicam; nomes desconhecidos não \\
+\texttt{Macro} & não se aplica & não se aplica \\
+\texttt{MidiCc} & não se aplica & se aplica \\
+\hline
+\end{tabular}
+\caption{Onde a automação aterrissa na monitoração e na exportação}
+\label{tab:automation-apply}
+\end{table}
+
+Isso significa que ``eu girei a prateleira de graves do EQ enquanto
+monitorava e gravei um ponto'' não significa ``eu ouvi a mudança do EQ''.
+A prateleira de graves do EQ é um \texttt{DeviceParam}; o caminho ao vivo
+não tem slot para ela. O ponto é escrito no projeto, mas a monitoração não
+o executa; a exportação executa. Não julgue esta curva só pela monitoração;
+renderize pelo menos uma vez para verificá-la.
+
+\section{Ainda não oferecido, e limites}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.36\linewidth}p{0.54\linewidth}@{}}
+\hline
+Pedido & Estado atual no Yeban \\
+\hline
+Criar/excluir faixas na interface & somente escrevendo um ponto ou editando o projeto; sem menu ``adicionar alvo de automação'' \\
+Arrastar pontos, selecionar por retângulo, excluir em lote & nenhum; o clique só adiciona/edita um ponto \\
+Mudar a curva do ponto & nenhum; o clique preserva a curva, pontos novos são lineares \\
+Chaves de leitura/escrita e seletor de modo & nenhum; os emblemas são somente leitura, os atributos mudam pelo MCP \\
+Separação \texttt{Write}/\texttt{Touch}/\texttt{Latch} & nenhuma; os três modos diferentes de \texttt{Off} escrevem um ponto ao soltar \\
+Gravação contínua de fader & nenhuma; uma soltura escreve um ponto \\
+Gravação por controle de ganho de send & nenhuma; o controle só muda o ganho estático de roteamento \\
+Gravação de Macro/MIDI CC & nenhuma \\
+Contêiner de automação em nível de seção & nenhum; as curvas vivem no eixo de ticks da faixa e não se movem com as seções \\
+Visualização de faixas do master bus & o arranjo não desenha faixas do master bus \\
+Identidade estável de parâmetro de dispositivo & nenhuma; as faixas guardam índices de slot e podem derivar quando a cadeia muda \\
+Afinamento/simplificação de pontos & nenhum; cada ponto guardado é mantido \\
+\hline
+\end{tabular}
+\caption{Limites atuais da mixagem com automação}
+\label{tab:automation-gaps}
+\end{table}
+
+\section{Faixa de referência e dica de engenheiro de mixagem}
+
+\textbf{Faixa de referência: Adele, ``Rolling in the Deep''.} Grande parte
+do impulso dramático da música vem da automação de nível e ambiência
+seção por seção: recuar o acompanhamento para a narrativa íntima do verso,
+e depois conduzir o vocal e a energia do conjunto para cima no refrão.
+
+\begin{tipbox}
+\textbf{Abordagem de Andrew Scheps} (fonte: entrevistas da \emph{Sound On
+Sound} e do \emph{Mix With The Masters}): Não achate a dinâmica musical
+com compressão estática excessiva; deixe a compressão domar os picos, e
+depois escreva automação de volume para moldar frases e o levantamento do
+refrão.\\
+\textbf{No Yeban}: Abra as faixas de automação de volume do vocal
+principal e do acompanhamento, adicione um levantamento de refrão de +0,5
+a +1,5 dB no vocal, e conduza os sends de efeito nos finais de frases
+importantes.
+\end{tipbox}
+
+\section{Exercício}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Desenhe quatro compassos de automação de volume: compasso 1 estático, subida no compasso 2, queda no compasso 3, compasso 4 estático. Confirme que a curva e o som concordam na reprodução.
+  \item Compare um fader estático com automação na mesma seção; registre se a automação realmente muda o nível ou apenas a exibição.
+  \item Verifique a chave de leitura/escrita: grave um ponto, pare, e confirme que movimentos manuais posteriores do fader não escreveram pontos novos.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+As camadas da automação & \texttt{automation-layers} \\
+Como as faixas são exibidas & \texttt{automation-lanes} \\
+Pontos, curvas e avaliação & \texttt{automation-points-curves} \\
+Chave de leitura e modos de escrita & \texttt{automation-read-write} \\
+A gravação escreve um ponto & \texttt{automation-record-one-point} \\
+Automação de volume & \texttt{automation-volume} \\
+Automação de pan & \texttt{automation-pan} \\
+Automação de sends & \texttt{automation-send} \\
+Automação de efeitos & \texttt{automation-device-param} \\
+Projeto por seção e aterrissagem & \texttt{automation-section-plan} \\
+Limites atuais & \texttt{automation-gaps} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 8}
+\label{tab:automation-help-map}
+\end{table}
+
+\section*{Leitura complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.ableton.com/en/blog/} — Blog da Ableton: veja faixas de automação e casos de mudança de seção, e preencha o julgamento de quando mover e até onde.
+\item \url{https://github.com/gradetwo/yeban} — Repositório do Yeban: confira a fonte para os limites reais de alvos, faixas e flags de leitura/escrita da automação.
+\end{itemize}
