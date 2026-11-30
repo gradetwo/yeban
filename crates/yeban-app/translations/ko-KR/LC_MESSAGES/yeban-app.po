@@ -176,8 +176,8 @@ msgstr "오디오 파일 가져오기..."
 msgid "装载 SFZ 音色库..."
 msgstr "SFZ 라이브러리 불러오기..."
 
-msgid "实时录音至 WAV..."
-msgstr "WAV로 실시간 녹음..."
+msgid "生成测试音 WAV..."
+msgstr "테스트 톤 WAV 생성..."
 
 msgid "退出 Yeban"
 msgstr "Yeban 종료"
@@ -1474,11 +1474,11 @@ msgstr "SFZ 악기 불러오기 (영역 수 보고 및 노트 하나 프로브)"
 msgid "装载 SFZ"
 msgstr "SFZ 불러오기"
 
-msgid "录音（把控制侧测试音录成 24-bit WAV）"
-msgstr "녹음 (컨트롤 측 테스트 톤을 24-bit WAV로 녹음)"
+msgid "生成测试音 WAV（440Hz 内存正弦，不使用麦克风）"
+msgstr "테스트 톤 WAV 생성(메모리 내 440Hz 사인파, 마이크 미사용)"
 
-msgid "录音（测试音）"
-msgstr "녹음 (테스트 톤)"
+msgid "生成测试音 WAV"
+msgstr "테스트 톤 WAV 생성"
 
 msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
 msgstr "하드웨어 MIDI 입력 (물리 포트 이벤트를 수집하고 매칭된 노트를 첫 번째 비마스터 트랙에 기록)"

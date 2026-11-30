@@ -176,8 +176,8 @@ msgstr "Audiodatei importieren..."
 msgid "装载 SFZ 音色库..."
 msgstr "SFZ-Bibliothek laden..."
 
-msgid "实时录音至 WAV..."
-msgstr "In Echtzeit als WAV aufnehmen..."
+msgid "生成测试音 WAV..."
+msgstr "Testton-WAV erzeugen..."
 
 msgid "退出 Yeban"
 msgstr "Yeban beenden"
@@ -1474,11 +1474,11 @@ msgstr "SFZ-Instrument laden (meldet die Regionsanzahl und spielt eine Note an)"
 msgid "装载 SFZ"
 msgstr "SFZ laden"
 
-msgid "录音（把控制侧测试音录成 24-bit WAV）"
-msgstr "Aufnehmen (nimmt den Testton der Steuerungsseite als 24-Bit-WAV auf)"
+msgid "生成测试音 WAV（440Hz 内存正弦，不使用麦克风）"
+msgstr "Testton-WAV erzeugen (440-Hz-Sinus im Speicher, kein Mikrofon)"
 
-msgid "录音（测试音）"
-msgstr "Aufnehmen (Testton)"
+msgid "生成测试音 WAV"
+msgstr "Testton-WAV erzeugen"
 
 msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
 msgstr "Hardware-MIDI-Eingang (erfasst Ereignisse des physischen Ports und schreibt die gepaarten Noten auf die erste Nicht-Master-Spur)"

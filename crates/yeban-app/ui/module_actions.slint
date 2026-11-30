@@ -212,7 +212,7 @@ export component ModuleActions inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "module-record-wav-button";
-        accessible-label: @tr("录音（把控制侧测试音录成 24-bit WAV）");
+        accessible-label: @tr("生成测试音 WAV（440Hz 内存正弦，不使用麦克风）");
         accessible-action-default => { root.record-wav(); }
 
         UiText {
@@ -220,7 +220,7 @@ export component ModuleActions inherits Rectangle {
             y: 0;
             width: parent.width - 12px;
             height: parent.height;
-            text: @tr("录音（测试音）");
+            text: @tr("生成测试音 WAV");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
         }

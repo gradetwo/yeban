@@ -176,8 +176,8 @@ msgstr "オーディオファイルを読み込み…"
 msgid "装载 SFZ 音色库..."
 msgstr "SFZライブラリを読み込み…"
 
-msgid "实时录音至 WAV..."
-msgstr "WAVへリアルタイム録音…"
+msgid "生成测试音 WAV..."
+msgstr "テスト音WAVを生成..."
 
 msgid "退出 Yeban"
 msgstr "Yebanを終了"
@@ -1474,11 +1474,11 @@ msgstr "SFZ楽器の読み込み（リージョン数を報告し、1ノート�
 msgid "装载 SFZ"
 msgstr "SFZを読み込み"
 
-msgid "录音（把控制侧测试音录成 24-bit WAV）"
-msgstr "録音（制御側テスト音を24-bit WAVへ録音）"
+msgid "生成测试音 WAV（440Hz 内存正弦，不使用麦克风）"
+msgstr "テスト音WAVを生成（メモリ内440Hz正弦波、マイク不使用）"
 
-msgid "录音（测试音）"
-msgstr "録音（テスト音）"
+msgid "生成测试音 WAV"
+msgstr "テスト音WAVを生成"
 
 msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
 msgstr "ハードウェアMIDI入力（物理ポートのイベントを収集し、ペアになったノートを最初の非マスタートラックへ書き込む）"

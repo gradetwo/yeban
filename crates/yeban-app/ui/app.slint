@@ -1413,7 +1413,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }
             MenuSeparator {}
-            MenuItem { title: @tr("实时录音至 WAV..."); activated => { root.command-execute("record-wav"); } }
+            MenuItem { title: @tr("生成测试音 WAV..."); activated => { root.command-execute("record-wav"); } }
             MenuSeparator {}
             // ⭐ 退出（此前「文件」菜单没有退出项，关窗口是唯一出路）。
             // Windows 上 Alt+F4 仍在；这条给的是**菜单里能看见**的出口。

@@ -16896,7 +16896,7 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "open-project" => "打开工程",
         "load-sfz" => "装载音源",
         "audition" => "试听",
-        "record-wav" => "录音（测试音）",
+        "record-wav" => "生成测试音 WAV（非麦克风）",
         "midi-in" => "硬件 MIDI 输入",
         _ => "",
     };

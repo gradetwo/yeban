@@ -52,7 +52,7 @@
 | 导出 WAV | `module-export-wav-button` | button | `export_wav::export_wav_with_sfz_file` |
 | 导入 MIDI | `module-import-midi-button` | button | `import_midi::import_midi_file`（经 `UndoPort`） |
 | 装载 SFZ | `module-load-sfz-button` | button | `sfz_load::load_sfz_with_instrument` |
-| 录音（测试音） | `module-record-wav-button` | button | `record_wav::record_test_tone` |
+| 生成测试音 WAV | `module-record-wav-button` | button | `record_wav::record_test_tone` |
 | 回执行 | `module-last-status` | text（动态区） | 宿主写 `MainWindow.module-status` |
 
 **新增入口数 = 4**（按钮）；新增语义 ID = **6**。
