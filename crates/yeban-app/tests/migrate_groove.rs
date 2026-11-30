@@ -164,9 +164,10 @@ fn fixture() -> String {
     .to_owned()
 }
 
-/// 判据 1+2+3：迁移成功、旧读数 == 新读数、旧文件未被改、新容器可被 `--open` 打开。
+/// 判据 1+2+3（**合成夹具路径，单独命名**）：迁移成功、旧读数 == 新读数、
+/// 旧文件未被改、新容器可被 `--open` 打开。此用例不冒充真实旧工程覆盖。
 #[test]
-fn migration_keeps_the_counts_and_never_touches_the_old_file() {
+fn synthetic_migration_keeps_the_counts_and_never_touches_the_old_file() {
     let dir = scratch_dir("roundtrip");
     let old = dir.join("old.groove");
     let new = dir.join("new.yeban");
@@ -373,21 +374,32 @@ fn unrelated_switches_are_rejected_instead_of_ignored() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// 本机那份唯一的真旧工程（`HD-64` 点名的 19,111 字节夹具）：8 轨 / 59 音符。
-/// 其它机器没有它 ⇒ skip（不是失败）。
+/// 真旧工程迁移判据：只由 `YEBAN_REAL_GROOVE` 显式注入可再分发的旧工程。
+///
+/// 仓库内没有这份 19,111 字节 / 8 轨 / 59 音符的资产，因此本用例默认 ignore；
+/// 设置 `YEBAN_REAL_GROOVE=<path>` 后显式 `--ignored` 运行。CI 的合成迁移覆盖
+/// 由 `synthetic_migration_...` 单独承担，不冒充真实旧工程。
 #[test]
-fn the_real_legacy_project_migrates_when_present() {
-    let old = Path::new("/Users/crow/Downloads/假如时光能够倒流.groove");
-    if !old.exists() {
-        eprintln!("skip: 本机没有真旧工程 {old:?}");
-        return;
-    }
+#[ignore = "需要 YEBAN_REAL_GROOVE 指向可再分发的真实旧 .groove 工程"]
+fn the_real_legacy_project_migrates_when_env_is_set() {
+    let old = std::env::var_os("YEBAN_REAL_GROOVE").unwrap_or_else(|| {
+        panic!(
+            "缺少 YEBAN_REAL_GROOVE：请指向可再分发的真实旧 .groove 工程；\
+             本用例被显式运行时不允许静默跳过"
+        )
+    });
+    let old = PathBuf::from(old);
+    assert!(
+        old.is_file(),
+        "YEBAN_REAL_GROOVE 必须指向存在的旧工程：{}",
+        old.display()
+    );
     let dir = scratch_dir("real");
     let new = dir.join("real.yeban");
-    let before = sha256(old);
+    let before = sha256(&old);
     let run = invoke_paths(&[
         PathBuf::from("--migrate-groove"),
-        old.to_path_buf(),
+        old.clone(),
         PathBuf::from("--save-as"),
         new.clone(),
     ]);
@@ -401,7 +413,7 @@ fn the_real_legacy_project_migrates_when_present() {
     );
     assert_eq!(field(counts, "migrated-tracks-all").as_deref(), Some("9"));
     assert_eq!(field(counts, "migrated-notes").as_deref(), Some("59"));
-    assert_eq!(sha256(old), before, "旧文件 sha256 必须不变");
+    assert_eq!(sha256(&old), before, "旧文件 sha256 必须不变");
 
     let opened = invoke_paths(&[PathBuf::from("--headless"), PathBuf::from("--open"), new]);
     assert_eq!(opened.code, 0, "stderr={}", opened.stderr);
