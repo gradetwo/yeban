@@ -1,0 +1,131 @@
+\chapter{楽器とトラック}
+\label{chap:instruments-overview}
+
+\classquote{工欲善其事，必先利其器。}{《论语·卫灵公》}{仕事をうまくこなすには、まず道具を研ぐこと。次のプリセットに手を伸ばす前に、トラック・楽器・音源のつながりを理解しておこう。}
+
+本章では、夜半の中でトラック・楽器・音源がどのように関係しているか、また工場出荷時のシンセサイザープリセットがどのように命名され、どのように読み込まれるかを説明する。ここで扱うのは、稼働中のコードに実在し、アプリの画面またはプロジェクトデータから実際に観察できる挙動だけである。
+
+\section{三つの信号経路}
+
+夜半のトラックは音源によって三種類に分かれる。MIDI シンセトラックは一つの楽器で音を出す。オーディオトラックはオーディオクリップを再生し、楽器を持たない。AUX バストラックとマスターバストラックは合流・エフェクト・フェーダーだけを担い、楽器は載らない。楽器を通過した信号は、そのトラックのインサートエフェクト、フェーダー、パンを通ってからバスへ届く。
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=10mm and 12mm,
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (track) {MIDI synth track};
+  \node[box, right=of track] (inst) {Instrument\\synth / SFZ / drums};
+  \node[box, right=of inst] (fx) {Insert effects\\EQ / Reverb / Compressor};
+  \node[bus, right=of fx] (bus) {Aux bus / Master};
+
+  \draw[arrow] (track) -- (inst);
+  \draw[arrow] (inst) -- (fx);
+  \draw[arrow] (fx) -- (bus);
+
+  \node[box, below=of track] (audio) {Audio track};
+  \node[box, right=of audio] (clip) {Audio clip};
+  \draw[arrow] (audio) -- (clip);
+  \draw[arrow] (clip) -| (bus);
+\end{tikzpicture}}
+\end{center}
+
+一つのトラックが持てる音源は最大で一つである。何らかの理由で同じトラックにドラムマシン、SFZ、ポリシンセの設定が同時に存在する場合、エンジンは「ドラムマシン優先、次に SFZ、最後にポリシンセ」の順で処理する。押し下げられた音源が同時に鳴ることはない。これはエンジン側の既存の裁定であり、画面上のスイッチではない。
+
+\section{トラックと楽器}
+
+MIDI シンセトラックを作成すると、アプリは既定の
+\term{Yeban PolySynth} を導入し、そのトラックがマスターバスへのルートを持つことを保証する。
+オーディオトラック、AUX トラック、マスターバストラックに楽器が入ることはない。
+
+楽器を切り替える入口は二つある：
+
+\begin{itemize}
+  \item 下部の \term{デバイスラック}（F9）：現在のトラックのデバイスチェーンを確認し、
+        楽器やエフェクトを差し替えたり追加したりする。
+  \item 左側の \term{サウンドライブラリ}：工場出荷のシンセサイザープリセットと
+        SFZ 楽器ライブラリを閲覧する。選択したプリセットが現在のトラックの楽器になる。
+\end{itemize}
+
+プリセットを切り替えると、そのプリセットのデバイスパラメータがトラックの楽器デバイスに書き込まれる。音色が変わっても、既存のノートとクリップは失われない。トラックに使える楽器がない場合、アプリは再生や編集の前に既定のシンセを導入する。
+
+\screenshot{instrument-picker}{デバイスラックにおける楽器の入口とプリセット行}
+
+\section{六つの工場出荷シンセプリセット}
+
+工場出荷のシンセサイザープリセットは \texttt{synth:} 接頭辞を使う。画面では、
+同じプリセットがパネルによって異なる表示名になる。左のライブラリは音色を表す名前を使い、
+デバイスラックとアレンジ画面は「楽器の種類＋音色」を使う。下表のエンジン名が、
+プロジェクトデータとエンジン側で使われる正規名である。スクリプトを書くとき、
+プロジェクトをデバッグするとき、書き出しを比較するときは、この名前を使うこと。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+プリセット ID & 左ライブラリの表示名 & ラック／アレンジ画面の表示名 & エンジン名 \\
+\hline
+\texttt{synth:hollow} & Hollow Pad & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & Warm Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & Vocal Lead & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & Neuro Bass & Sub Bass & Sub Bass \\
+\hline
+\end{tabular}
+\caption{六つの工場出荷シンセプリセットの ID・画面表示名・エンジン名}
+\label{tab:factory-synth-presets}
+\end{table}
+
+パネルごとに表示名が違うのは過去の UI 表記の名残であり、音色が違うわけではない。あるトラックが実際にどのプリセットを使っているかは、どれか一つのパネルの表示名ではなく、デバイスパラメータ、またはプロジェクトデータ内のプリセット ID で判断する。
+
+\section{プリセットの保存と読み込み}
+
+ファイルメニューの「ネイティブプリセット」項目には、工場出荷時に組み込まれたプリセットと
+ユーザーライブラリのプリセットが並ぶ。現在のトラックにプリセットを適用でき、
+現在のトラックをプリセットとして保存することもできる。プリセットの適用範囲は二つある：
+
+\begin{itemize}
+  \item \term{楽器プリセット}（instrument）：楽器の同一性と
+        楽器パラメータを保存する。他のトラックに適用すると、そのトラックの楽器が置き換わる。
+  \item \term{トラックスナップショット}（track）：デバイスチェーン、センド、フェーダー、
+        パン、ミュート／ソロ、マクロを保存する。可搬な楽器を必要としない。
+\end{itemize}
+
+画面のボタン「現在のトラックをプリセットとして保存」は楽器プリセットの経路を使う。
+そのため、現在のトラックが工場登録済みの SFZ 楽器に紐づいている必要がある。
+内蔵シンセのトラックとオーディオトラックは可搬な楽器の同一性を持たないため、
+プリセットパネルに理由が表示されて拒否される。内蔵シンセトラックの設定全体を
+テンプレートとして残したい場合は、楽器プリセットではなく、トラックスナップショット
+（プロジェクトデータでは \texttt{scope: "track"}）か「テンプレートとして保存」を使う。
+
+六つの工場出荷シンセプリセットは、内蔵音色のパラメータの組み合わせであり、
+ユーザーライブラリの楽器プリセットではない。「現在のトラックをプリセットとして保存」の
+結果には現れず、ユーザーライブラリのファイルにも依存しない。
+
+\section{本章のヘルプトピック対応}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプのアンカー \\
+\hline
+三つの信号経路 & \texttt{instrument-signal-flow} \\
+トラックと楽器 & \texttt{track-instrument-routing} \\
+六つの工場出荷シンセプリセット & \texttt{factory-synth-presets} \\
+プリセットの保存と読み込み & \texttt{preset-save-load} \\
+\hline
+\end{tabular}
+\caption{第1章のヘルプトピック対応}
+\end{table}
+
+\section*{さらに読む}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound の技術記事：本章で触れたシンセシス、サンプリング、ドラムプログラミングの背景にある工学的な細部を補える。
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — ヤマハの楽器ガイド：アコースティック楽器の構造と発音の仕組みから逆算して、トラック・楽器・音源の階層を理解できる。
+\end{itemize}
