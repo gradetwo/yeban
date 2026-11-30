@@ -143,6 +143,7 @@ pub mod import_audio;
 #[cfg(feature = "experimental-logic-import")]
 pub mod import_logic;
 pub mod import_midi;
+pub mod import_musicxml;
 pub mod input;
 pub mod lessons;
 pub mod lyrics_export;
