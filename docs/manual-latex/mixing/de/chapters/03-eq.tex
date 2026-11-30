@@ -1,0 +1,167 @@
+\chapter{Entzerrung (EQ)}
+\label{chap:eq}
+
+\classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, „Canon of Shun“ (Shun Dian)}{Übersetzung: Die acht Töne können harmonieren, ohne einander den Platz zu stehlen, und Götter und Menschen kommen in Einklang. Hinweis: EQ formt relative Frequenzverhältnisse; er macht nicht jede Spur hell.}
+
+EQ ist kein magischer „klingt besser“-Regler; er verändert den relativen Pegel von Frequenzbereichen. Eine Anhebung bei 300 Hz auszudünnen und Präsenz bei 3 kHz anzuheben kann dieselbe Aufnahme verwandeln, aber keines von beiden ersetzt korrekten Pegel, Panorama oder die Darbietung. Dieses Kapitel baut zuerst eine Frequenzkarte auf und erklärt dann, was der dreiteilige Formungs-EQ von Yeban kann und was nicht.
+
+\section{Eine Frequenzkarte und Maskierung}
+
+Das menschliche Hören reicht ungefähr von 20 Hz bis 20 kHz. Beim Mixen teilt man diesen Bereich meist in Bänder, doch die Grenzen sind keine harten Kanten; benachbarte Bänder wirken immer aufeinander:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, every node/.style={align=center}]
+  \foreach \i/\lab in {0/{20–60\\Sub}, 1/{60–250\\Bass}, 2/{250–500\\Tiefmitten}, 3/{0.5–2k\\Mitten}, 4/{2–5k\\Präsenz}, 5/{5–10k\\Höhen}, 6/{10k+\\Luft}} {
+    \fill[black!12] (\i*2.2,0) rectangle ++(2.2,1.2);
+    \draw (\i*2.2,0) rectangle ++(2.2,1.2);
+    \node at (\i*2.2+1.1,0.6) {\lab};
+  }
+  \draw[-{Latex[length=2mm]}] (0,-0.35) -- (15.4,-0.35);
+  \node[anchor=east] at (15.4,-0.62) {Frequenz steigt};
+\end{tikzpicture}
+\end{center}
+
+Tiefen tragen Gewicht und Fundament; Tiefmitten tragen Körper; Mitten tragen Melodie und Sprache; der Präsenzbereich trägt Klarheit; Höhen tragen Luft. Sind zwei Quellen im selben Band laut, entsteht Maskierung: Das Ohr folgt der lauteren, und die andere kann „verschwinden“, selbst bei gesundem Pegel. Die erste Aufgabe des EQ ist, diesen Wettbewerb zu verringern, nicht jeder Spur eine hübsche Kurve zu geben.
+
+\section{Erst wegnehmen, später anheben}
+
+\begin{enumerate}
+  \item \textbf{Finden, was zu viel ist}: eine schmale Kerbe versuchsweise anheben, die Stelle suchen, die matschig oder hart klingt, dann absenken statt anheben. Die Anhebung ist nur eine Sonde; die endgültige Kurve senkt meist mehr ab, als sie anhebt.
+  \item \textbf{Nur ergänzen, was fehlt}: nach dem Absenken, wenn Gewicht oder Luft noch fehlt, behutsam anheben. Eine Anhebung verstärkt alles in diesem Band, auch Rauschen und Sibilanten.
+  \item \textbf{Zurück in den vollen Mix}: Eine Spur solo gut klingen zu lassen beweist nicht, dass sie im Kontext funktioniert. Nach jedem Eingriff prüfen, ob andere Elemente weggedrückt werden.
+\end{enumerate}
+
+Ein üblicher Sweep: die Mittenverstärkung auf +9–12 dB schieben, die Mittenfrequenz langsam bewegen, an der unangenehmsten Stelle anhalten, die Verstärkung auf 0 zurücknehmen und dort 2–4 dB absenken. Yeban hat derzeit keinen eigenen Q-Regler; ein neu eingefügter EQ nutzt den Standardwert für die Mitten-Q von 0,9, und Kurvenziehen ändert nur Verstärkung und Mittenfrequenz. Eine wirklich schmale Sonde ist in diesem Rack also nicht verfügbar; die Sonde ist breiter als bei einem dedizierten EQ, und man sollte nach dem ganzen Mix urteilen statt nach einer einzelnen Frequenzzahl.
+
+\section{Der dreiteilige Formungs-EQ von Yeban}
+
+Klicken Sie im Geräterack auf „EQ einfügen“, um einen dreiteiligen Formungs-EQ in die Gerätekette der aktuellen Spur zu legen. Es sind drei RBJ-Biquads in Reihe: Low-Shelf, Mid-Peak, High-Shelf. Bei 0 dB Verstärkung ist ein Band mathematisch die Identität; stehen alle drei auf 0 dB, ist der ganze EQ ein echter Bypass, kein ungefährer.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.26\linewidth}p{0.22\linewidth}p{0.14\linewidth}@{}}
+\hline
+Parameter & Rolle & Bereich & Standard \\
+\hline
+\texttt{eq\_low\_gain} & Verstärkung des Low-Shelf & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_low\_freq} & Eckfrequenz des Low-Shelf & 20–1000 Hz & 200 Hz \\
+\texttt{eq\_mid\_gain} & Verstärkung des Mid-Peak & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid\_freq} & Mittenfrequenz & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_q} & Güte der Mitten & 0.3–6 & 0.9 \\
+\texttt{eq\_high\_gain} & Verstärkung des High-Shelf & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_high\_freq} & Eckfrequenz des High-Shelf & 1000–16000 Hz & 4000 Hz \\
+\hline
+\end{tabular}
+\caption{Parametervertrag des dreiteiligen Formungs-EQ von Yeban}
+\label{tab:eq-params}
+\end{table}
+
+Das Frequenzgang-Diagramm im Geräterack wird aus echten Parametern berechnet, es ist keine Dekoration. Die waagerechte Achse ist 20 Hz–20 kHz logarithmisch, die senkrechte $\pm18$ dB, die Mittellinie 0 dB. Das Barrierefreiheits-Label des Diagramms spricht noch von „4-band EQ response“, aber Vertrag und Implementierung sind drei Bänder: Low-Shelf, ein Mid-Peak, High-Shelf. Es gibt kein viertes Band und keinen vierten ziehbaren Punkt.
+
+\screenshot{device-rack-eq-curve}{Auf der aktuellen Spur ist ein EQ eingefügt; das Geräterack zeigt die Frequenzgangkurve, der Low-Gain-Schieber ist sichtbar und die Kurve ist nicht flach.}
+
+\section{Ziehen auf der Kurve}
+
+Das Frequenzgang-Diagramm ist auch eine Ziehfläche. Ein Zug schreibt zwei Parameter gleichzeitig: die Verstärkung des Bands und seine Frequenz.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.30\linewidth}p{0.30\linewidth}@{}}
+\hline
+Waagerechte Position & Geschriebene Verstärkung & Geschriebene Frequenz \\
+\hline
+Linkes Drittel ($x<0.333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
+Mittleres Drittel ($0.333\le x<0.667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
+Rechtes Drittel ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
+\hline
+\end{tabular}
+\caption{Ziele des Kurvenziehens}
+\label{tab:eq-drag}
+\end{table}
+
+Senkrecht ist die Mittellinie 0 dB und die Enden sind $\pm18$ dB; die Verstärkung wird auf 0,1 dB gerundet. Waagerecht ist die Frequenz $20\times10^{3x}$ Hz, danach auf den zulässigen Bereich des Bands begrenzt. Ganz links geht es nie unter 20 Hz; das linke Drittel endet an der Grenze bei 1000 Hz, das mittlere bei 8000 Hz, das rechte bei 16000 Hz. Kurvenziehen ändert \emph{nicht} \texttt{eq\_mid\_q}; Q bleibt beim Standardwert oder bei dem Wert, den die Datei bereits trägt.
+
+Die Low-Shelf-Verstärkung hat zusätzlich einen eigenen Schieber (\texttt{eq\_low\_gain}); er ändert nur die Verstärkung, nicht die Eckfrequenz. Für alltäglichen Tiefmittenauftrieb ist der Schieber direkter; das linke Drittel der Kurve nutzt man, wenn auch die Eckfrequenz wandern soll. Auch der Master-Bus kann einen EQ tragen und bietet denselben Low-Gain-Schieber; Master-Bearbeitung wirkt auf das ganze Projekt, also die Anzeige-Spur fertigstellen, bevor man ihn anfasst.
+
+\section{Häufige Bandkorrekturen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Band & Häufiges Problem & Richtung \\
+\hline
+20–60 Hz & Sub; zu viel klingt dumpf und frisst Headroom & Hochpass oder Low-Shelf-Absenkung; zuerst prüfen, ob das Monitoring das überhaupt hörbar macht \\
+60–250 Hz & Fundament von Bass und Kick; Auftrieb wirkt dröhnend & Behutsame Low-Shelf-Absenkung oder die Anteile trennen \\
+250–500 Hz & Tiefmitten-„Pappe“ & Schmale Absenkung um 2–3 dB; den Körper nicht aushöhlen \\
+500 Hz–2 kHz & Melodie und Sprache; zu viel klingt „Telefon“ & Zuerst Überlappung im Arrangement prüfen, dann behutsam absenken \\
+2–5 kHz & Präsenz; zu viel ist hart und zischelig & Behutsame Mid-Peak-Absenkung; Anheben nur sehr sparsam \\
+5–10 kHz & Klarheit und Sibilanz & Kleine High-Shelf-Bewegungen, mit Sibilanzbehandlung \\
+10 kHz+ & Luft & Behutsame High-Shelf-Anhebung; Rauschen steigt mit \\
+\hline
+\end{tabular}
+\caption{Häufige Bandprobleme und Richtungen}
+\label{tab:eq-bands}
+\end{table}
+
+Diese Zahlen sind Ausgangspunkte, keine Vorschriften. Entscheidend ist, ob eine Quelle im Ganzen noch so viel Platz braucht. Maskieren sich zwei Spuren gegenseitig, löst man das zuerst mit Panorama, Pegel oder Arrangement; der EQ ist nur ein Werkzeug.
+
+\section{Grenzen und häufige Fehler}
+
+\begin{itemize}
+  \item \textbf{EQ nicht zum Reparieren von Clipping benutzen}: Eine Anhebung verändert Spitzen; Clipping gehört zur Pegelstruktur und zur Dynamik.
+  \item \textbf{Nicht auf jeder Spur Höhen anheben}: Die Summe wird hart; Höhenauftrieb über den Mix verteilen.
+  \item \textbf{Nicht mit den Augen mischen}: Eine flache Kurve ist nicht automatisch gut, eine gekrümmte nicht automatisch falsch; zurück in den vollen Mix.
+  \item \textbf{Mehrere EQs: nur die erste Kurve wird gezeichnet}: Das Rack-Diagramm folgt dem ersten Gerät in der Kette, das EQ-Parameter trägt. Ein zweiter EQ bearbeitet weiter, wird aber möglicherweise nicht gezeichnet.
+  \item \textbf{Master-EQ ist global}: Die Low-Shelf-Verstärkung des Masters wirkt auf das ganze Projekt; sie nicht benutzen, um ein Problem einer einzelnen Spur zu lösen.
+  \item \textbf{Kein Q-Regler in der UI}: Mitten-Q existiert im Parametervertrag, aber das aktuelle Rack hat keinen eigenen Q-Regler. Braucht man ein schmaleres oder breiteres Band, kann diese UI es nicht; nicht so tun, als ändere Kurvenziehen Q.
+\end{itemize}
+
+\section{Referenztitel und Tipp eines Mixing-Engineers}
+
+\textbf{Referenztitel: Billie Eilish, „bad guy“.} Der Sub-Bass beherrscht das Fundament, während eine geflüsterte Stimme noch zentimeternah am Ohr wirkt, weil beide klar getrennte Zonen besetzen: Tiefen- und Tiefmittengewicht gehören dem Bass, die hochgepasste Stimmenintimität lebt im Präsenzband der oberen Mitten.
+
+\begin{tipbox}
+\textbf{Ansatz von Dave Pensado} (Quelle: \emph{Pensado's Place}, Reihe „Into The Lair“): Bevor man Höhen für Helligkeit anhebt, auf Nicht-Bass-Spuren unnötige Sub-Energie hochpassen; sehr oft klingt ein Mix dumpf, weil Tiefmittenauftrieb die oberen Mitten maskiert.\\
+\textbf{In Yeban}: Zuerst mit dem dreiteiligen Formungs-EQ unnötige Tiefen bei Stimme, Gitarren und Keys absenken und dann die Gesamtklarheit neu beurteilen, bevor Höhen angehoben werden.
+\end{tipbox}
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Eine Stimme oder einen Bass wählen. Die Mitten-Sonde vorübergehend auf $+9$ dB schieben und die matschigste Stelle zwischen 250--500 Hz finden; auf null zurück, dann 2--3 dB absenken.
+  \item Die Sonde auf 2--5 kHz verschieben und die härteste Stelle finden; 1--2 dB absenken, ohne eine Höhenanhebung hinzuzufügen.
+  \item Zurück in den vollen Mix und „solo gut“ mit „im Kontext gut“ vergleichen. Wird der Mix dünn, die Absenkung halbieren. Endkurve und Höreindruck notieren.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfe-Themen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Eine Frequenzkarte und Maskierung & \texttt{eq-frequency-map} \\
+Erst wegnehmen, später anheben & \texttt{eq-subtract-first} \\
+Der dreiteilige Formungs-EQ von Yeban & \texttt{eq-three-band} \\
+Ziehen auf der Kurve & \texttt{eq-curve-drag} \\
+Häufige Bandkorrekturen & \texttt{eq-common-bands} \\
+Grenzen und häufige Fehler & \texttt{eq-boundaries} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfe-Themen für Kapitel 3}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: mit Frequenzdiagrammen und Beispielen das EQ-Urteil schärfen, statt „heller“ als Antwort zu behandeln.
+\item \url{https://www.soundonsound.com/reviews} — Rezensionen von Sound On Sound: Tests von EQ- und Monitoring-Geräten lesen und die Zuordnung zwischen Frequenzbändern und Höreindruck trainieren.
+\end{itemize}
