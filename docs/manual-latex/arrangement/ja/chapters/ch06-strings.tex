@@ -1,0 +1,216 @@
+\chapter{ストリングス編曲：5 声部を 1 つのセクションへまとめる}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{《礼记·乐记》}{日本語訳：「音が互いに響き合うことで変化が生じ、変化が秩序ある形を成して初めて『音（音楽）』となる。」5 つの弦楽声部が応答し合って初めて織体に形が生まれる。ストリングスが美しく響くのは音色が「高級」だからではなく、5 声部それぞれに明確な仕事があるからだ——1 つが歌い、1 つが支え、1 つが低音を固定し、内声が中央を満たす。}
+
+\section{ストリングスセクションは 1 つの楽器ではなくチームである}
+\label{sec:string-section}
+
+\term{ストリングスセクション}{string-section}は第 1 ヴァイオリン、第 2 ヴァイオリン、ヴィオラ、チェロ、コントラバスから成る。音域・色彩・役割が異なるため、5 トラックすべてに「同じ和音」を書いてはならない。
+
+\begin{itemize}
+\item \textbf{第 1 ヴァイオリン}：最高音域。通常は主旋律またはトップボイスを担い、旋律が明快なとき聴き手が最初に聴き取る線になる。
+\item \textbf{第 2 ヴァイオリン}：第 1 ヴァイオリンの下で内声を埋め、主旋律を 1 オクターブ下で重ね、あるいはヴィオラと組んで応答する。
+\item \textbf{ヴィオラ}：高域のヴァイオリンと低域のチェロをつなぐ中域の接着剤。やや暗めの音色で内声和声に適する。
+\item \textbf{チェロ}：低音を支えることも旋律を歌うこともでき、中音域では「第 2 のメロディ」になることが多い。
+\item \textbf{コントラバス}：最下部で根音を固定しセクションに床を与える。速い旋律線には向かない。
+\end{itemize}
+
+ストリングス編曲の第一歩は音色選びではなく 5 行の\textbf{役割表}を書くことである：どの声部が主旋律を歌い、どれが低音を支え、どれが内声を埋めるか。この表がないと、5 トラックはすぐに互いに殴り合う 5 枚のピアノ譜になってしまう。
+
+\section{音域：各声部を無理のない帯域に置く}
+\label{sec:string-ranges}
+
+下表は絶対的な限界ではなく、実用上の安全な標準音域を示す。
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+声部 & 実用音域 & 管弦楽上の用途 \\
+\midrule
+\endfirsthead
+\toprule
+声部 & 実用音域 & 管弦楽上の用途 \\
+\midrule
+\endhead
+第 1 ヴァイオリン & G3--E7 & 主旋律、トップボイス；G3 未満では輝きを失う \\
+第 2 ヴァイオリン & G3--C7 & 内声、1 オクターブ下の主旋律、ヴィオラとの対話 \\
+ヴィオラ & C3--A6 & 中域の連結、内声和声；低域端に常駐させない \\
+チェロ & C2--A5 & 低音、副旋律、コーラスでの対旋律 \\
+コントラバス & E1--G4 & 根音とベースアンカー；高音は短い動きのみ \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+  \caption{弦楽 5 声部の実用音域。帯は各声部が立てる範囲を示しており、すべての音を埋め尽くす必要はない。}
+  \label{fig:string-ranges}
+\end{figure}
+
+広いほど良いわけではない。第 1 ヴァイオリンを G3 より下に書くと響きがくすみ、コントラバスを G4 より上に書くと短い動きは成立しても長い線では支えを失う。和声を議論する前に、まず各声部を自分の得意音域へ戻すこと。
+
+\section{骨格：主旋律、低音、内声}
+\label{sec:string-skeleton}
+
+ストリングス編曲の第 1 層は次の 3 要素から成る。
+
+\begin{enumerate}
+\item \textbf{主旋律}：通常は第 1 ヴァイオリン。コーラスで色彩を変えるためにチェロへ渡すこともある。5 声部すべてに同じ線を歌わせない。
+\item \textbf{ベースアンカー}：チェロとコントラバスで根音を支え、さらなる重量感が必要なときだけコントラバスを加える。同度ユニゾンは重苦しくなりやすいため、バスは 1 オクターブ下または強拍のみに置く。
+\item \textbf{内声}：第 2 ヴァイオリンとヴィオラが中間のコードトーンを埋め、主旋律と低音が分断されないようにつなぐ。
+\end{enumerate}
+
+8 小節のコーラスは例えば次のように分担できる。
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+声部 & コーラス 1--4 小節 & コーラス 5--8 小節 \\
+\midrule
+\endfirsthead
+\toprule
+声部 & コーラス 1--4 小節 & コーラス 5--8 小節 \\
+\midrule
+\endhead
+第 1 ヴァイオリン & 主旋律 & 主旋律（最終フレーズのみ 1 オクターブ上） \\
+第 2 ヴァイオリン & 主旋律の 3 度／6 度下 & ヴィオラと内声の役割を交代 \\
+ヴィオラ & コードの第 3／第 5 音 & 短い応答フレーズ \\
+チェロ & 根音と小節頭の着地 & 根音；最終フレーズで一度上昇 \\
+コントラバス & 強拍の根音 & 強拍の根音；弱拍で前に出ない \\
+\bottomrule
+\end{longtable}
+
+この役割表は「コードが合っているか」以上に重要である。聴き手に「伴奏を従えた 1 本の旋律」と聴こえるか、「互いに覆い合う 5 本の線」と聴こえるかを決めるからだ。
+
+\section{配置間隔：下は広く、上は密に}
+\label{sec:string-spacing}
+
+弦楽の\term{ボイシング}{voicing}は鍵盤楽器とは異なる。5 声部が同時に鳴るとき、低域が詰まりすぎると濁り、高域が離れすぎると中抜けする。
+
+\begin{itemize}
+\item \textbf{低域は広く}：チェロとコントラバスの間は 5 度以上空け、根音と上声部が衝突しないようにする。
+\item \textbf{高域は密に}：第 1・第 2 ヴァイオリンとヴィオラの間隔は 3 度・6 度・4 度程度に保ち、空洞を作る大跳躍を避ける。
+\item \textbf{内声は譲る}：内声を主旋律と同じ音・同じリズムに置かず、主旋律が休む隙間に差し込む。
+\item \textbf{声部交差を避ける}：第 1 ヴァイオリンが第 2 ヴァイオリンより下へ落ちたり、ヴィオラがチェロより下に長く留まったりすると誰が誰かわからなくなる。
+\item \textbf{声部数の制御}：基本は 3 声部（主旋律・内声・低音）で十分。全 5 声部を開くのはコーラスやクライマックスにとどめ、ヴァースは疎に保つ。
+\end{itemize}
+
+\term{ディヴィジ}{divisi}は弦楽特有の手法で、1 パートを 2 群に分ける。和声は豊かになるが各声部の厚みは薄れるため、迷ったらまず 3 声部で書き、コーラスの要所だけ局所的にディヴィジを開く。
+
+\section{ボウイングと織体：弦を語らせる}
+\label{sec:string-bowing}
+
+同じ音符でも\term{ボウイング}{bowing}が違えば性格は一変する。最低でも次の 3 種を区別しよう。
+
+\begin{itemize}
+\item \textbf{レガート}：音を途切れさせずにつなぐ奏法。パッド、抒情的な旋律、長いコーラスフレーズに適する。長いレガートにも息継ぎが必要であり、8 小節を切れ目なく 1 本に繋がない。
+\item \textbf{ピッツィカート}：短く粒立ちがあり、軽快な箇所やリズム隊への色彩追加に適する。詰め込みすぎると第 2 のドラムセットになってしまう。
+\item \textbf{スタッカート／短音}：1 音ずつ独立して発音・停止し、推進力のある箇所に向く。短音同士に隙間を残さないと機関銃のように聴こえる。
+\end{itemize}
+
+\term{トゥッティ}{tutti}と\term{室内楽的}{chamber-like}は 2 種類の密度である。トゥッティは全声部に役割を与えコーラスや頂点に適し、室内楽的書法は 3 声部以下に抑えてヴァースやブリッジに適する。「頭から終わりまで厚い弦」より、2 つの密度を交互に使うほうがはるかに造形が立つ。
+
+弦の抑揚はフェーダーで引き出すものではない。「クレッシェンド—ディミヌエンド」は音価・密度・ベロシティレーンで形づくり、ミキシングには最終研磨だけを任せる。
+
+\section{Yeban 上で実現する手順}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{5 本の MIDI トラックを作る}：Violin I、Violin II、Viola、Cello、Double Bass と命名する。1 トラックに全弦をまとめて声部を見えなくしない。
+\item \textbf{SFZ 音源を読み込む}：ファイル $\rightarrow$ SFZサウンドライブラリを読み込む… から各トラックに弦音色を割り当てる。1 声部 1 トラックとし、1 音色に 5 声部を詰め込まない。
+\item \textbf{ピアノロールで 1 声部ずつ書く}：P / F7 を押し、まず第 1 ヴァイオリンの主旋律、次にチェロの低音、そのあと内声を書き、一度に 1 ラインずつ修正する。
+\item \textbf{ベロシティレーンで息継ぎを作る}：ピアノロール下部で長いレガートにクレッシェンド／ディミヌエンドを描き、フレーズ末に半拍の余白を残す。トラックフェーダーでフレージングを代用しない。
+\item \textbf{オートメーションレーンでセクション変化を作る}：編曲エリアでオートメーションレーン（A）を展開し、コーラス頭で弦を持ち上げヴァースで引く。パラメーター変化はプロジェクトへ保存され書き出し時に反映される。
+\item \textbf{ソロ／ミュートでバランスを点検する}：第 1 ヴァイオリンをソロにして主旋律が自立するか確認し、内声を 1 つずつ戻して衝突しないか確かめ、最後にリズム隊を戻してドラムが弦を埋めていないか確認する。
+\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{1 画面に並ぶ 5 本の弦楽 MIDI トラック、ピアノロール、オートメーションレーン：第 1 ヴァイオリン主旋律、チェロ低音、内声の階層が視覚的にわかる}
+
+\section{よくある失敗と修正法}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endfirsthead
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endhead
+5 声部すべてが主旋律を弾く & 歌うのは第 1 ヴァイオリンだけにとどめ、他は内声・低音・応答へ回す。 \\
+低域が詰まりすぎる & チェロとコントラバスを 5 度以上離し、バスは根音と強拍だけに絞る。 \\
+全トラックにフルコードを書く & 弦は 5 台のピアノではなく 1 つのセクション。主旋律・内声・低音を分担する。 \\
+第 1 ヴァイオリンを G3 未満に書く & 低い音はヴィオラ／チェロへ渡し、ヴァイオリンを G3 以上へ戻す。 \\
+ヴァースからコーラスまでずっとトゥッティ & ヴァースは 3 声部、コーラスで 5 声部を開き、密度に起伏を作る。 \\
+息継ぎのないレガート & 4 小節ごとにフレーズの切れ目を置き、ベロシティレーンで長い線を造形する。 \\
+内声が主旋律と同じリズムで動く & 半拍ずらすか長い音価を用い、主旋律が休む箇所で入る。 \\
+\bottomrule
+\end{longtable}
+
+\section{演習}
+\label{sec:string-exercise}
+
+\begin{exercise}
+5 声部ストリングスで 8 小節のコーラスを書くこと。
+\begin{enumerate}
+\item まず第 1 ヴァイオリンの主旋律とチェロの根音だけを書き、旋律と低音だけで成立するか確認する。
+\item 第 2 ヴァイオリンとヴィオラを加え、コードの第 3・第 5 音を埋める。内声は主旋律と同じリズムにしない。
+\item コントラバスには強拍の根音だけを弾かせ、声部交差と低域の過密がないか点検する。
+\item 最後に前半 4 小節は 3 声部のまま保ち、5--8 小節でトゥッティを開く。ベロシティレーンで長いレガートに息継ぎを与える。
+\end{enumerate}
+完成後、各声部をソロにして確認する：外しても音楽が変わらない声部はどれか？それが冗長なパートである。
+\end{exercise}
+
+\section{本章のまとめ}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item ストリングスセクションは 1 つの「ストリングス音色」ではなく 5 つの役割から成るチームである。
+\item まず主旋律・ベースアンカー・内声の役割を決め、それから和音を論じる。
+\item 各声部を得意音域に置き、下は広く上は密に、声部交差を避ける。
+\item ヴァースは 3 声部、コーラスは 5 声部とし、トゥッティと室内楽的密度を交互に使う。
+\item ボウイングが性格を決める：レガート・ピッツィカート・短音それぞれに仕事がある。
+\item Yeban では 5 本の MIDI トラック、SFZ、ベロシティレーン、オートメーションで実現し、ミキシングは最終研磨にとどめる。
+\end{itemize}
+
+\section{さらに学ぶために}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/String_section}{String section}：標準的な 5 声部編成から確認する。
+  \item \href{https://en.wikipedia.org/wiki/Orchestration}{Orchestration}：アンサンブル内で各声部がどう分業するかを学ぶ。
+  \item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{ストリングス・ボイスリーディング入門}：声部同士を滑らかにつなぐコード配置と声部進行。
+  \item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{ピアノスケッチからストリングスへ}：無料サンプルライブラリでも実践できるレイヤー手法。
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+節 & ヘルプアンカー \\
+\midrule
+ストリングスセクションはチームである & \texttt{arrangement-string-section} \\
+音域 & \texttt{arrangement-string-ranges} \\
+骨格 & \texttt{arrangement-string-skeleton} \\
+配置間隔 & \texttt{arrangement-string-spacing} \\
+ボウイングと織体 & \texttt{arrangement-string-bowing} \\
+Yeban 上で実現する手順 & \texttt{arrangement-string-yeban} \\
+よくある失敗と修正法 & \texttt{arrangement-string-mistakes} \\
+演習 & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
