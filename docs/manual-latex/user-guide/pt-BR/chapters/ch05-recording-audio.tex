@@ -1,0 +1,114 @@
+% Guia do Usuário do Yeban — Capítulo 5: Gravação e edição de áudio (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH05.
+% Fontes: menus/callbacks de app.slint, fiação de gravação em host.rs, record_landing.rs,
+% docs/manual/03-tracks-clips.md, cli.rs SHORTCUTS.
+
+\chapter{Gravação e edição de áudio}
+\label{ch:recording-audio}
+
+\classquote{感于物而动，故形于声。}{Book of Rites, “Record of Music” (《礼记·乐记》)}{Tradução: “Movido pelas coisas, o coração toma forma em som.” A gravação transforma um momento de comoção em som editável; edição e processamento servem para mantê-lo fiel.}
+
+
+
+
+
+Este capítulo cobre como trazer som de fora para dentro de um projeto: gravar, importar,
+colocar clips de áudio em faixas e fazer cortes e fades básicos. O material gravado e
+importado vai para o pool de assets do projeto e viaja com ele.
+
+\section{Fluxo de gravação e monitoração de entrada}
+
+\subsection{Abrir o painel de gravação}
+
+Arquivo $\to$ Gravar WAV em tempo real... abre o painel de gravação. Ele tem uma chave
+Arm, seleção de dispositivo de entrada e um teste de entrada; o caminho de gravação usa a
+taxa de amostragem do projeto (48 kHz por padrão). As teclas de transporte levam a gravação
+em conta: parar encerra a gravação em vez de continuar silenciosamente.
+
+\screenshot{ch05-record-panel}{O painel de gravação com a chave Arm, a seleção de dispositivo de entrada e a monitoração de nível}
+
+\subsection{Onde as gravações vão parar}
+
+Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
+reais decodificados (frames, taxa de amostragem, canais, profundidade de bits) e, quando a
+fiação está completa, uma operação de ``adição de clip'' é confirmada no projeto — assim a
+gravação aparece na linha do tempo, não apenas como um WAV no disco. Se a montagem atual
+não conecta a face de gravação ao projeto, o aplicativo apenas grava no disco e não finge
+que uma confirmação aconteceu; isso é comportamento existente de headless/diagnóstico.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Pick input};
+  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of b] (c) {Record / stop};
+  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of d] (e) {Clip on timeline};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Caminho da gravação: escolher entrada $\to$ armar/monitorar $\to$ gravar/parar $\to$ pool de assets $\to$ clip na linha do tempo}
+\label{fig:ch05-record-flow}
+\end{figure}
+
+\section{Corte, fade-in/fade-out e crossfade de clips de áudio}
+
+\subsection{Importar e colocar}
+
+Arquivo $\to$ Importar arquivo de áudio... lê áudio para dentro do projeto; Faixa $\to$
+Colocar o áudio importado mais recente na faixa de áudio atual o coloca na linha do tempo
+da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
+confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
+
+\subsection{Cortar e aplicar fade}
+
+Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
+tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um
+fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade
+na sobreposição de dois clips adjacentes remove uma emenda abrupta.
+
+Os pontos de entrada exatos dessas operações (área de parâmetros do clip, menu de contexto
+ou menu Editar) dependem da compilação que você usa; não presuma um controle que não esteja
+presente. Os fades mudam apenas o envelope de ganho, nunca os bytes originais no pool de assets.
+
+\screenshot{ch05-audio-clip-edges}{Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas}
+
+\subsection{Não se deixe enganar por uma mensagem de ``concluído''}
+
+A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos os clips de
+áudio de um stem foram ignorados, o recibo deve informar a contagem de clips ignorados e
+rebaixar a mensagem em vez de continuar dizendo apenas ``stems complete''. Mesmo quando você
+vir ``complete'', conferir as contagens no recibo é um bom hábito.
+
+\section{O pool de assets e a gestão de assets de áudio}
+
+Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por
+hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquivo
+\texttt{.yeban} e os sons que ele usa viajam com o contêiner, então abri-lo em outra
+máquina não o deixa silencioso.
+
+\screenshot{ch05-asset-pool}{O painel do pool de assets listando os assets de áudio de um projeto e os hashes de conteúdo}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch05-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Painel de gravação / monitoração de entrada & \texttt{record-panel-input} \\
+Onde as gravações vão parar & \texttt{record-landing} \\
+Importar e colocar & \texttt{audio-import-place} \\
+Cortar e aplicar fade & \texttt{audio-trim-fade} \\
+Não se deixe enganar por ``complete'' & \texttt{audio-receipt-honesty} \\
+Pool de assets e assets de áudio & \texttt{audio-asset-pool} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Gravar e colocar um clip na faixa pretendida, importar e cortar áudio, adicionar fades e verificar uma exportação com o recibo.
+
+\paragraph{Exercício prático} Crie uma faixa de áudio e coloque o playhead em 001.01.000; grave dois compassos com Gravar WAV em tempo real... e pare, verificando se o clip aparece na linha do tempo; corte o silêncio inicial e adicione um fade-out; importe outro arquivo e coloque-o em uma segunda faixa com Colocar o áudio importado mais recente...; por fim, exporte os stems e compare as contagens de clips no recibo.
