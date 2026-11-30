@@ -346,8 +346,6 @@ msgstr "Diagnostics"
 msgid "执行 AI 声学检查与诊断"
 msgstr "Run AI Acoustic Check & Diagnostics"
 
-msgid "导出工程诊断报告包 (D56)"
-msgstr "Export Project Diagnostics Bundle (D56)"
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Toggle Hover Tips (T)"
@@ -2766,3 +2764,15 @@ msgstr "Master Out · 32-bit Float"
 
 msgid "+ MIDI 片段"
 msgstr "+ MIDI Clip"
+
+msgid "导出工程诊断报告包（不含工程，默认）"
+msgstr "Export Project Diagnostics Bundle (without project, default)"
+
+msgid "导出工程诊断报告包（含工程文档 JSON）"
+msgstr "Export Project Diagnostics Bundle (with project document JSON)"
+
+msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
+msgstr "Recording gaps: {} segments, {} ms total (max {} ms, {}%)"
+
+msgid "预备拍剩余 {} 秒"
+msgstr "Count-in remaining: {}s"

@@ -1031,6 +1031,10 @@ jobs:
         run: |
           set -euo pipefail
           set -o pipefail
+          cargo build -p yeban-plugin-host --bin yeban-plugin-probe --locked
+          probe_bin="$PWD/target/debug/yeban-plugin-probe"
+          if [ -f "$probe_bin.exe" ]; then probe_bin="$probe_bin.exe"; fi
+          export YEBAN_PLUGIN_PROBE_BIN="$probe_bin"
           cargo test -p yeban-render --all-targets --locked --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
 
       # ⭐ 为什么加 `yeban-decode`: 扩腿顺序的第 2 步（台账 R474）。
@@ -1240,6 +1244,10 @@ jobs:
         run: |
           set -euo pipefail
           set -o pipefail
+          cargo build -p yeban-plugin-host --bin yeban-plugin-probe --locked
+          probe_bin="$PWD/target/debug/yeban-plugin-probe"
+          if [ -f "$probe_bin.exe" ]; then probe_bin="$probe_bin.exe"; fi
+          export YEBAN_PLUGIN_PROBE_BIN="$probe_bin"
           cargo test -p yeban-render --all-targets --locked --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/gate.log"
 
       # ⭐ 为什么加 `yeban-decode`: 扩腿顺序的第 2 步（台账 R474）。

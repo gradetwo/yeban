@@ -346,8 +346,6 @@ msgstr "Diagnóstico"
 msgid "执行 AI 声学检查与诊断"
 msgstr "Executar verificação e diagnóstico acústico por IA"
 
-msgid "导出工程诊断报告包 (D56)"
-msgstr "Exportar pacote de diagnóstico do projeto (D56)"
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Ativar/desativar dicas flutuantes (T)"
@@ -2766,3 +2764,15 @@ msgstr "Saída master · 32 bits ponto flutuante"
 
 msgid "+ MIDI 片段"
 msgstr "+ Clipe MIDI"
+
+msgid "导出工程诊断报告包（不含工程，默认）"
+msgstr "Exportar pacote de diagnóstico do projeto (sem projeto, padrão)"
+
+msgid "导出工程诊断报告包（含工程文档 JSON）"
+msgstr "Exportar pacote de diagnóstico do projeto (com JSON do projeto)"
+
+msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
+msgstr "Falhas de gravação: {} trechos, {} ms no total (máx. {} ms, {}%)"
+
+msgid "预备拍剩余 {} 秒"
+msgstr "Contagem restante: {} s"

@@ -346,8 +346,6 @@ msgstr "Diagnostic"
 msgid "执行 AI 声学检查与诊断"
 msgstr "Lancer le contrôle acoustique IA"
 
-msgid "导出工程诊断报告包 (D56)"
-msgstr "Exporter le pack de diagnostic du projet (D56)"
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Activer / désactiver les info-bulles (T)"
@@ -2766,3 +2764,15 @@ msgstr "Sortie master · 32 bits flottant"
 
 msgid "+ MIDI 片段"
 msgstr "+ Clip MIDI"
+
+msgid "导出工程诊断报告包（不含工程，默认）"
+msgstr "Exporter le pack de diagnostic du projet (sans projet, par défaut)"
+
+msgid "导出工程诊断报告包（含工程文档 JSON）"
+msgstr "Exporter le pack de diagnostic du projet (avec JSON du projet)"
+
+msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
+msgstr "Silences d'enregistrement : {} segments, {} ms au total (max {} ms, {} %)"
+
+msgid "预备拍剩余 {} 秒"
+msgstr "Décompte restant : {} s"
