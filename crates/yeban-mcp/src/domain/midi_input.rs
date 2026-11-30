@@ -16,7 +16,10 @@
 //!
 //! 1. **工具集固定，能力可不可用**：`midi-input` **默认关**（`Cargo.toml` 的
 //!    `default = []`）⇒ 未启用时本工具**仍在注册表里**，但**执行**回**结构化不可用**
-//!    （`CONFLICT` ＋ `data.reason = "midiInputFeatureDisabled"`）。
+//!    （`CONFLICT` ＋ `data.reason = "midiInputFeatureDisabled"` ＋
+//!    `data.errorKind = "buildFeatureRequired"`）。`errorKind` 让调用方**在字段面**
+//!    就能把"构建缺 feature"与"硬件未连接"的普通 CONFLICT 区分开，⛔ 不再靠
+//!    解析人话 / 反复重试来猜（T-FIX-1980）。
 //! 2. **无端口 ⇒ 结构化不可用，⛔ 不是"收到 0 条事件"**：枚举回空表时回
 //!    `CONFLICT` ＋ `data.reason = "midiInputNoPorts"` ⇒ 调用方**区分得出**
 //!    "这台机器没有 MIDI 输入"与"有端口但这段窗口里静默"（后者才是 `events: 0`）。
@@ -446,13 +449,18 @@ fn resolve_port_index(
 ///
 /// # Errors
 ///
-/// 恒为 `CONFLICT` ＋ `data.reason = "midiInputFeatureDisabled"`。
+/// 恒为 `CONFLICT` ＋ `data.reason = "midiInputFeatureDisabled"` ＋
+/// `data.errorKind = "buildFeatureRequired"`。
+///
+/// `errorKind` 是**构建前提**与**硬件冲突**的分界：前者客户端重试无用（要换构建），
+/// 后者可能重插设备后重试。两者就此在字段面可区分（T-FIX-1980）。
 #[cfg(not(feature = "midi-input"))]
 pub fn plan(_request: &ProbeRequest) -> Result<ProbeReport, Fault> {
     Err(unavailable(
         "本构建未启用 `midi-input` feature ⇒ 没有物理 MIDI 输入后端".to_owned(),
         json!({
             "reason": "midiInputFeatureDisabled",
+            "errorKind": "buildFeatureRequired",
             "feature": "midi-input",
             "hint": "以 `--features midi-input` 构建 (`default` 不含它: release 默认不拖入平台后端)",
             "port": Value::Null,

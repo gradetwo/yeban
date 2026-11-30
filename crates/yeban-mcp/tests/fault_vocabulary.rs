@@ -2700,9 +2700,11 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
     ),
     ("midiInputConnectFailed", &["port", "reason"]),
     ("midiInputEmptyPortName", &["field", "hint", "reason"]),
+    // T-FIX-1980：加 `errorKind: buildFeatureRequired` 把"构建缺 feature"与
+    // 硬件冲突在字段面区分开（⛔ 仍是契约 CONFLICT 码，不发明新码）。
     (
         "midiInputFeatureDisabled",
-        &["feature", "hint", "port", "reason"],
+        &["errorKind", "feature", "hint", "port", "reason"],
     ),
     ("midiInputHostUnavailable", &["port", "reason"]),
     ("midiInputNoPorts", &["ports", "reason"]),

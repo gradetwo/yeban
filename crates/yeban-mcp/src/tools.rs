@@ -226,6 +226,17 @@ pub const SPEC_ID_PREFIX: &str = "MCP-TOOL-";
 pub const STDIO_SESSION_SCOPE_NOTE: &str =
     "⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project";
 
+/// `yeban_midi_input_probe` 的**构建前提标注**（T-FIX-1980）。
+///
+/// `midi-input` 默认关（ADR-0006 D5 既有裁决，本单不推翻）⇒ 工具仍在注册表里，
+/// 但未编译时**执行**会报结构化不可用。把这条前提写进 `tools/list` 描述，让客户端
+/// **在调用前**就知道当前构建未必可用，而不是撞到错误才发现、进而误判成硬件冲突
+/// 反复重试。语义不变（不改默认关裁决），只补可发现性。
+///
+/// 与 [`STDIO_SESSION_SCOPE_NOTE`] 同范式：判据以本常量为唯一事实源，防止
+/// tools.rs 的 summary 与 `schemas/mcp-tools.schema.json` 的 description 漂移。
+pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "⚠ buildFeatureRequired: midi-input —— 本构建默认不启用该 feature; 未编译时调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突";
+
 /// 契约里的错误码 [MCP-TOOL-001..010]。
 ///
 /// # 契约缺口与它的裁决（ADR-0001 D25）
@@ -3176,9 +3187,17 @@ impl ToolSpec {
     pub fn descriptor(&self) -> Value {
         let mut map = Map::new();
         map.insert("name".to_owned(), Value::from(self.name));
+        // T-FIX-1980：构建前提类工具在 tools/list 阶段就广播前置条件，客户端调用前
+        // 即可知道当前构建未必可用（⛔ 不等撞到错误才发现、误判成硬件冲突反复重试）。
+        // 事实源是常量，判据按常量核对，summary 与 schema description 两处同步。
+        let build_note = if self.spec_id == "MCP-TOOL-EXT-MIDI-INPUT" {
+            format!("\n\n{}", MIDI_INPUT_BUILD_FEATURE_NOTE)
+        } else {
+            String::new()
+        };
         let description = format!(
-            "{}\n\n成功含 content/structuredContent/data/status; 失败给错误码。",
-            self.summary
+            "{}{}\n\n成功含 content/structuredContent/data/status; 失败给错误码。",
+            self.summary, build_note
         );
         map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());

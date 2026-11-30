@@ -43,7 +43,7 @@ use yeban_mcp::domain::midi_input::{
     ProbeReport, UNSUPPORTED_MESSAGES_CALIBER, probe_payload,
 };
 use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet};
-use yeban_mcp::tools::{self, ErrorCode, SideEffect, TOOL_COUNT};
+use yeban_mcp::tools::{self, ErrorCode, MIDI_INPUT_BUILD_FEATURE_NOTE, SideEffect, TOOL_COUNT};
 use yeban_mcp::undo_session::{production_region, read_rust_sources};
 
 /// 无工程的**新分发器**：本工具不要求活跃工程（硬件探测与工程状态无关）。
@@ -173,6 +173,13 @@ fn without_hardware_the_probe_reports_a_structured_unavailability_and_never_a_fa
         assert_eq!(
             response["error"]["data"]["feature"], "midi-input",
             "必须点名是哪个 feature"
+        );
+        // T-FIX-1980：构建缺 feature 必须在**字段面**与硬件冲突可区分——
+        // `errorKind = buildFeatureRequired`，调用方据此知道"重试无用、要换构建"，
+        // ⛔ 不再把构建前提当成普通硬件 CONFLICT 反复重试。
+        assert_eq!(
+            response["error"]["data"]["errorKind"], "buildFeatureRequired",
+            "未编译必须以独立 errorKind 标记构建前提（与硬件冲突可区分）: {response}"
         );
     }
     // ⛔ 核心否定断言：不可用**不得**被伪装成"收到 0 条事件"的成功响应。
@@ -713,4 +720,82 @@ fn the_payload_is_built_in_exactly_one_place() {
         2,
         "扫描器必须能数出第二处（否则上面的 `== 1` 是恒真的空判据）"
     );
+}
+
+// ---------------------------------------------------------------------------
+// T-FIX-1980：构建前提可发现性 + 未编译错误形状（默认档两档分档）
+// ---------------------------------------------------------------------------
+
+/// 判据 ⑦（T-FIX-1980①）：`tools/list` 描述必须在**调用前**就广播构建前提
+/// `buildFeatureRequired`，客户端不必撞到错误才发现、误判成硬件冲突反复重试。
+/// 事实源 = `tools::MIDI_INPUT_BUILD_FEATURE_NOTE`（与 schema description 同源）。
+#[test]
+fn tools_list_discloses_the_midi_input_build_feature_before_calling() {
+    let descriptor = tools::tool("yeban_midi_input_probe")
+        .expect("工具必须注册")
+        .descriptor();
+    let description = descriptor["description"]
+        .as_str()
+        .expect("description 必须是字符串");
+    for marker in ["buildFeatureRequired", "midi-input", "errorKind"] {
+        assert!(
+            description.contains(marker),
+            "tools/list 描述必须含构建前提标注 `{marker}`: {description}"
+        );
+    }
+    assert!(
+        description.contains(MIDI_INPUT_BUILD_FEATURE_NOTE),
+        "tools/list 描述必须逐字含共享常量（事实源）: {description}"
+    );
+}
+
+/// 判据 ⑧（T-FIX-1980②③）：`schemas/mcp-tools.schema.json` 的登记描述也带同一标注，
+/// 且未编译档的错误形状把"构建缺 feature"与"硬件冲突"在字段面区分开。
+#[test]
+fn build_feature_prerequisite_is_documented_and_distinguishable_from_hardware() {
+    // ① 登记 schema 的描述与 tools/list 同源（⛔ 只改一处会漂移）。
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../schemas/mcp-tools.schema.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()));
+    let schema: Value = serde_json::from_str(&text).expect("schema 必须是合法 JSON");
+    let registered = schema["definitions"]["ExtensionToolArguments"]["$defs"]
+        ["yeban_midi_input_probe"]["description"]
+        .as_str()
+        .expect("登记 schema 必须有描述");
+    assert!(
+        registered.contains("buildFeatureRequired"),
+        "schema description 必须含 buildFeatureRequired: {registered}"
+    );
+    assert!(
+        registered.contains(MIDI_INPUT_BUILD_FEATURE_NOTE),
+        "schema description 必须逐字含共享常量: {registered}"
+    );
+
+    // ② 默认档：错误形状有独立 errorKind = buildFeatureRequired（与硬件冲突可区分）。
+    //    契约码仍是 CONFLICT（⛔ 不发明新码），靠字段而非人话区分。
+    if !cfg!(feature = "midi-input") {
+        let response = call(&mut dispatcher(), json!({}));
+        assert_eq!(response["error"]["code"], "CONFLICT");
+        assert_eq!(
+            response["error"]["data"]["reason"],
+            "midiInputFeatureDisabled"
+        );
+        assert_eq!(
+            response["error"]["data"]["errorKind"],
+            "buildFeatureRequired"
+        );
+        assert_eq!(response["error"]["data"]["feature"], "midi-input");
+        // 硬件冲突的 reason 不得出现在这里（字段面已分流）。
+        for hardware in [
+            "midiInputNoPorts",
+            "midiInputHostUnavailable",
+            "midiInputConnectFailed",
+        ] {
+            assert_ne!(
+                response["error"]["data"]["reason"], hardware,
+                "构建前提错误不得冒充硬件冲突 `{hardware}`"
+            );
+        }
+    }
 }
