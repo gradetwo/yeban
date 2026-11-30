@@ -1,0 +1,145 @@
+\chapter{플러그인 악기}
+\label{chap:plugin-instruments}
+
+\classquote{它山之石，可以攻玉。}{『시경·소아·학명』 / The Book of Songs, "Minor Odes, He Ming"}{번역: 다른 산의 돌로 옥을 갈 수 있다. 참고: 서드파티 플러그인 악기는 외부 음원을 들여오지만 — 먼저 스캔, 로드, 오프라인 렌더링의 경계를 이해하라.}
+
+플러그인 악기는 서드파티 음원을 Yeban으로 들여온다: 로컬 VST3를 스캔하고, 악기 클래스를 고르고, 현재 MIDI 트랙에 로드하면 프로젝트에 ``외부 악기'' 디바이스가 생긴다. 이는 내장 신시사이저나 SFZ 샘플러와 같은 구현이 아니다: 파라미터는 Yeban의 디바이스 카드에 없고, 실시간 재생은 이것을 실행하지 않는다. 실제 소리는 오프라인 익스포트와 전곡 미리보기에서 난다. 이 장은 그 실제 경로를 따르며, ``스캔할 수 있다''를 ``실시간으로 연주할 수 있다''로 바꾸지 않는다.
+
+\section{지원 범위}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.20\linewidth}p{0.25\linewidth}p{0.28\linewidth}@{}}
+\hline
+포맷 & 스캔 & 로드 & 실행 \\
+\hline
+VST3 악기 & 예 & 예, \texttt{ExternalInstrument}로서 & 실시간 아님; 오프라인 익스포트/전곡 미리보기가 첫 번째를 실행 \\
+VST3 효과 & 예 & 예, \texttt{ExternalEffect}로서 & 오프라인: 바이패스되지 않은 첫 번째 바인딩 효과가 선택 (이 장의 범위 아님) \\
+CLAP & 미제공 & 미제공 & 호스트 문서에 ``VST3 우선, CLAP은 이후''라 했으나 현재 CLAP 항목 없음 \\
+AU / Audio Unit & 미제공 & 미제공 & 패널은 VST3만 나열한다 \\
+\hline
+\end{tabular}
+\caption{플러그인 포맷과 실행 범위}
+\label{tab:plugin-formats}
+\end{table}
+
+UI는 VST3만 나열한다: 스캔, 행 상태, 경로, 대상 트랙, 로드 버튼이 모두 ``플러그인 및 ARA'' 패널에 있다. CLAP과 AU는 현재 패널에 없으므로, 아키텍처 문서의 CLAP 라이선스 메모로부터 포맷 지원을 추론하지 말라.
+
+\section{진입점과 스캔}
+
+진입점은 두 가지다: 디바이스 랙의 로컬 동작 줄에 있는 ``플러그인'' 버튼과, 빈 디바이스 체인의 ``+ 플러그인 및 ARA...''. 둘 다 같은 ``플러그인 및 ARA'' 패널을 연다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.30\linewidth}p{0.20\linewidth}p{0.24\linewidth}@{}}
+\hline
+컨트롤 & 목적 & 값 & 비고 \\
+\hline
+추가 스캔 디렉터리 & 기본 검색 경로에 추가 & 여러 개, \texttt{;}로 구분 & 스캔에만 영향; 로드는 여전히 경로 게이트를 거침 \\
+스캔 & 로컬 VST3를 읽어 클래스마다 한 줄 & — & 불량 플러그인은 빨간 실패 행으로 남으며 패널이 중단되지 않음 \\
+행 & 한 줄에 한 클래스 & 클래스/\allowbreak 공급자/\allowbreak 악기 또는 효과/\allowbreak ARA/\allowbreak 사용 가능 & 모듈 수준 실패는 클래스 이름이 비어 있음 \\
+현재 트랙에 로드 & 검증 로드 후 디바이스 정의 기록 & 사용 가능한 행만 & 실패 텍스트는 결과 줄로; 기본 대체 없음 \\
+\hline
+\end{tabular}
+\caption{플러그인 패널의 스캔 및 로드 컨트롤}
+\label{tab:plugin-panel-controls}
+\end{table}
+
+기본 검색 경로는 플랫폼별이다: Linux는 \texttt{\textasciitilde/.vst3}와 \texttt{/usr/lib/vst3}를 쓰고, macOS는 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}와 \texttt{/Library/Audio/Plug-Ins/VST3}를, Windows는 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리는 조용히 건너뛴다.
+
+주의: 스캔 디렉터리가 곧 로드 가능한 디렉터리는 아니다. 경로 게이트는 \texttt{YEBAN\_VST3\_PATHS} 환경 변수와 플랫폼 기본값에서 루트를 인식한다; 패널에 직접 입력한 추가 디렉터리는 스캔에만 참여하며 그 루트 집합에는 들어가지 않는다. 추가 디렉터리에서 찾은 플러그인을 로드하려면 그 디렉터리를 \texttt{YEBAN\_VST3\_PATHS}에 넣고 재시작하라. 그렇지 않으면 ``스캔됐으나 로드 거부됨''을 보게 된다.
+
+\section{로드 계약}
+
+로드는 ``파일 경로를 프로젝트에 넣는 것''이 아니다. 세 개의 게이트를 통과한다:
+
+\begin{enumerate}
+  \item \textbf{형태}: \texttt{.vst3} 번들 또는 플랫폼 동적 라이브러리 확장자만 허용.
+  \item \textbf{정규화}: 경로가 존재해야 하며, 심볼릭 링크는 정규 형태로 검사되어 빠져나갈 수 없다.
+  \item \textbf{출처}: 정규 경로가 플러그인 루트(\texttt{YEBAN\_VST3\_PATHS} plus 플랫폼 기본값) 아래에 있어야 한다.
+\end{enumerate}
+
+그 다음에야 검증 로드가 실행된다: 호스트가 모듈을 열고 클래스를 활성화하며(클래스 이름이 없으면 첫 번째 악기 클래스), 실패 시 원래 오류를 그대로 반환한다 — 절대 기본 플러그인으로 대체하지 않는다. 성공하면 프로젝트에 \texttt{ExternalInstrument} 디바이스가 생긴다:
+
+- 디바이스 이름 = 플러그인 인스턴스 이름;
+- \texttt{latency\_samples} = 플러그인이 보고한 지연으로, 트랙 PDC에 포함된다;
+- \texttt{plugin} 바인딩 = 경로, 클래스 이름, 로드 시점에 찍은 상태 스냅샷;
+- \texttt{params}는 비어 있음 — Yeban은 플러그인 파라미터를 자기 DeviceParams로 매핑하지 않는다.
+
+상태 스냅샷은 로드 시점에 캡처된다: 프로세서 상태와 컨트롤러 blob이 바인딩에 인코딩된다. 캡처 실패가 로드 자체를 실패시키지는 않지만, 프로젝트는 빈 상태를 저장하고 플러그인 기본값으로 다시 열린다. 렌더링 중 상태가 손상되면 기본값을 조용히 렌더링하는 대신 크게 실패한다.
+
+\section{실행: 실시간이 아니라 익스포트만}
+
+이는 이 장에서 가장 중요한 경계다: \textbf{로드는 등록만 할 뿐, 실시간 재생은 플러그인을 실행하지 않는다}. 실시간 엔진에는 락프리(lock-free) 플러그인 인스턴스 수명 주기가 없다; 그것은 트랙의 내장 소스(폴리 신스, 드럼 머신, SFZ)를 연주한다. 트랙에 외부 악기만 있고 내장 소스 파라미터가 없다면, 실시간 모니터링은 플러그인이 아니라 기본 폴리 신스를 연주한다 — 실시간 모니터링으로 플러그인을 판단하지 말라.
+
+오프라인 익스포트와 전곡 미리보기는 실제로 플러그인을 실행한다: 트랙에서 바이패스되지 않고 바인딩된 첫 번째 외부 악기가 엔진 신스와 샘플러 바인딩보다 우선한다; 두 번째 바인딩 디바이스와 바인딩되지 않은 디바이스는 조용히 넘겨받지 않으며, 렌더 영수증에 ``두 번째 바인딩 디바이스, 첫 번째가 선택됨'' 또는 ``바인딩되지 않은 플러그인''으로 기록된다. 바인딩된 디바이스가 로드에 실패하면 내장 소스로 대체하지 않고 렌더링이 크게 실패한다.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {VST3 스캔};
+  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {사용 가능한 행\\악기 선택};
+  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {경로 게이트\\검증 로드};
+  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\바인딩 + 지연 + 상태};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {실시간: 실행 안 됨\\내장 소스가 연주};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {오프라인 익스포트/전곡 미리보기\\첫 번째가 선택됨};
+  \draw[->] (scan) -- (row);
+  \draw[->] (row) -- (gate);
+  \draw[->] (gate) -- (dev);
+  \draw[->] (dev) -- (rt);
+  \draw[->] (dev) -- (off);
+\end{tikzpicture}
+\end{center}
+
+\section{패널 사용}
+
+\screenshot{plugin-panel-scan}{``플러그인 및 ARA'' 패널이 열려 있다; 왼쪽 VST3 목록이 클래스, 공급자, 악기/효과, 사용 가능/실패 상태, 경로를 보여준다.}
+
+\screenshot{plugin-panel-load}{패널에서 사용 가능한 악기 행이 선택돼 있다; 아래에 ``대상 트랙: <name>''이 보이고 로드 버튼이 활성화돼 있으며, 결과 줄에 ``등록만 됨'' 메모가 나온다.}
+
+\screenshot{device-rack-plugin-instrument}{디바이스 랙에서 현재 트랙의 디바이스 카드가 플러그인 악기 이름과 지연 읽기값을 보여준다; 플러그인 파라미터 패널은 없다.}
+
+\section{ARA는 플러그인 악기가 아니다}
+
+패널 오른쪽은 ARA 세션이다: 플러그인 경로 + wav를 바인딩하고, 세션을 조회하고, 출력을 렌더링한다. 이는 트랙 내 오디오 분석/렌더링을 다루며, ``플러그인을 MIDI 트랙의 악기로 장착''하는 것이 아니다. ARA 세션은 64개로 제한된다; 이 장은 ARA 바인딩/렌더링 단계를 다루지 않고, 패널을 공유하지만 같은 체인이 아니라는 점만 적는다.
+
+\section{경계와 위험}
+
+\begin{itemize}
+  \item \textbf{실시간 실행 없음.} 플러그인은 오프라인 익스포트/전곡 미리보기에서만 실행된다; 실시간 모니터링은 내장 소스를 연주하며, 기본 폴리 신스일 수 있다.
+  \item \textbf{상주 플러그인 에디터 없음.} 패널은 스캔, 로드, 상태 스냅샷만 한다; 플러그인 자체 GUI는 나타나지 않고 Yeban에는 파라미터 매핑이 없다. 로드 후 ``플러그인을 열어 손보는'' 것은 불가능하다.
+  \item \textbf{상태는 로드 시점에만 캡처.} 로드 이후 플러그인 내부 변경은 자동으로 다시 기록되지 않는다; 다시 로드하거나 이후 에디터를 기다려라.
+  \item \textbf{교차 프로세스 충격 격리 없음.} 1단계는 인프로세스 호스트다; 아키텍처의 교차 프로세스 격리/공유 메모리/워치독은 2단계다. 스캔/오프라인 렌더링 중 불량 플러그인이 애플리케이션 프로세스에 영향을 줄 수 있다; 샌드박스로 취급하지 말라.
+  \item \textbf{CLAP/AU 미제공.} VST3만 나열된다; 아키텍처 라이선스 메모로부터 포맷 지원을 추론하지 말라.
+  \item \textbf{디바이스 랙의 ``상업용 플러그인 호스트 [v2.0.0 · 미구현]''은 오래된 자리표시자다.} 이는 미래의 격리된 상업용 호스트를 가리키는 것이지 현재 VST3 등록 패널이 아니다; 실제 진입점은 하단 독의 ``플러그인'' 버튼과 빈 체인의 ``+ 플러그인 및 ARA...''다.
+  \item \textbf{두 번째 외부 악기가 첫 번째를 대체하지 않는다.} 바이패스되지 않고 바인딩된 첫 번째가 선택되며, 나머지는 영수증에 기록되고 조용히 소스가 바뀌지 않는다.
+  \item \textbf{추가 스캔 디렉터리는 로드 루트가 아니다.} 로드하려면 디렉터리가 \texttt{YEBAN\_VST3\_PATHS}에 있어야 한다.
+\end{itemize}
+
+\section{도움말 주제 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+절 & 앱 내 도움말 앵커 \\
+\hline
+지원 범위 & \texttt{plugin-formats} \\
+진입점과 스캔 & \texttt{plugin-scan} \\
+로드 계약 & \texttt{plugin-load-contract} \\
+실행: 실시간이 아니라 익스포트만 & \texttt{plugin-execution} \\
+패널 사용 & \texttt{plugin-workflow} \\
+ARA는 플러그인 악기가 아니다 & \texttt{plugin-ara-boundary} \\
+경계와 위험 & \texttt{plugin-limits} \\
+\hline
+\end{tabular}
+\caption{제7장 도움말 주제 매핑}
+\end{table}
+
+\section*{추가 읽을거리}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://github.com/gradetwo/yeban} — Yeban 저장소: README와 소스에서 플러그인 스캔, 로드, 오프라인 렌더링의 실제 경계를 확인하라.
+\item \url{https://www.steinberg.net/cubase/} — Steinberg Cubase: VST3 호스트 측에서 플러그인 포맷, 스캔, 프로젝트 호환성을 이해하라.
+\end{itemize}
