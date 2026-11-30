@@ -1,0 +1,253 @@
+\clearpage
+\chapter{Tonleitern und Modi}
+
+\classquote{宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。\\
+Gong ist der Herrscher, Shang der Minister, Jue das Volk, Zhi die Angelegenheiten, Yu die Dinge. Wenn diese fünf nicht in Unordnung geraten, gibt es keine rauen, unausgeglichenen Töne.}{Das Buch der Riten · Das Kapitel über die Musik, „Der Ursprung der Musik“}{Jeder der fünf Töne hat einen Ort und eine Rolle; sobald ihre Ordnung gestört wird, sitzt der Klang nicht mehr. Ein Modus funktioniert genauso: Wähle eine Tonika und ordne die übrigen Töne um sie herum. Die politische Metapher ist alt; worauf es hier ankommt, ist, dass eine Tonleiter stabile innere Beziehungen braucht.}
+
+\label{sec:scales-and-modes}
+
+\section*{Was du nach diesem Kapitel kannst}
+\begin{itemize}
+  \item Jede Dur-Tonleiter mit dem Muster „Ganz--Ganz--Halb--Ganz--Ganz--Ganz--Halb“ schreiben und alle sieben Tonleiterstufen benennen.
+  \item Natürliches, harmonisches und melodisches Moll unterscheiden und erklären, was die Erhöhung der siebten Stufe am Klang ändert.
+  \item Vorzeichen und den Quintenzirkel lesen und C-Dur mit a-Moll als Paralleltonarten verbinden.
+  \item Die pentatonische Tonleiter und die sieben gängigen Modi aufschreiben und sie in Yebans Piano-Rolle in Tonhöhenzeilen anordnen.
+\end{itemize}
+
+\section{Tonleitern: Halbtöne als Hierarchie}
+
+Eine Tonleiter ist eine Menge von Tonhöhen, die innerhalb einer Oktave nach Höhe geordnet sind. Sie ist nicht nur eine Liste von Notennamen: Sie hat ein tonales Zentrum. Die \textbf{Tonika} ist das Zentrum des Systems, und die übrigen Töne erhalten ihre Funktion aus ihrem Abstand zu ihr. Jede Position ist eine \textbf{Tonleiterstufe}, nummeriert 1--7; der achte Ton kehrt eine Oktave höher zur Tonika zurück.
+
+Die gebräuchlichen Namen der sieben Stufen:
+
+\begin{center}
+\small
+\begin{tabular}{cl}
+\toprule
+Stufe & Name \\
+\midrule
+1 & Tonika \\
+2 & Supertonika \\
+3 & Mediante \\
+4 & Subdominante \\
+5 & Dominante \\
+6 & Submediante \\
+7 & Leitton (Subtonika im natürlichen Moll) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Die „Gestalt“ einer Tonleiter ist die Zahl der Halbtöne zwischen benachbarten Tönen. Zwei Halbtöne ergeben einen Ganzton; ein Halbton bleibt ein Halbton. Dur und Moll unterscheiden sich vor allem in diesem Muster und darin, wo die Tonika sitzt.
+
+\section{Die Dur-Tonleiter}
+
+Beginnt man auf C4 und geht „Ganz, Ganz, Halb, Ganz, Ganz, Ganz, Halb“, erhält man C-Dur:
+
+\[
+\mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}
+\]
+
+In Stufen ist das \(1\ 2\ 3\ 4\ 5\ 6\ 7\ 8\), und die benachbarten Halbtonzahlen sind \(2,2,1,2,2,2,1\). Die Formel funktioniert von jeder Tonika aus: Beginne auf D und gehe dieselben Schritte, um D-Dur zu erhalten; beginne auf F für F-Dur.
+
+Zwei Intervalle definieren den Dur-Klang: Tonika zur Mediante (1--3, vier Halbtöne, eine große Terz) und Tonika zur Dominante (1--5, sieben Halbtöne, eine reine Quinte). Diese Abstände sind stabil und machen das „Zuhause“ und die „Säule“ deutlich. Die siebte Stufe liegt nur einen Halbton unter der Tonika, ist also der Leitton: Er zeigt zur Tonika, und eine Melodie, die auf ihm stehen bleibt, wirkt unvollendet.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.45cm,y=0.40cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/B4/11,7/C5/12} {
+    \draw[gray] (\i,-0.35) -- (\i,\h);
+    \node[above=3pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0) -- (1,2) -- (2,4) -- (3,5) -- (4,7) -- (5,9) -- (6,11) -- (7,12);
+  \foreach \i/\lab/\yy in {0/W/1.15,1/W/3.15,2/H/4.75,3/W/6.15,4/W/8.15,5/W/10.15,6/H/11.75} {
+    \node[font=\scriptsize,fill=white,inner sep=1.5pt,above=1pt] at (\i+0.5,\yy) {\lab};
+  }
+\end{tikzpicture}
+
+\small Abbildung 4-1. Die C-Dur-Leiter. Die Höhe der gebrochenen Linie ist der Halbtonabstand des Tons über C4; W/H markiert den Ganzton- oder Halbtonschritt zwischen Nachbarn. Der letzte Schritt, B4--C5, ist ein Halbton.
+\end{figure}
+
+\section{Moll-Tonleitern: natürlich, harmonisch, melodisch}
+
+Eine Moll-Tonleiter hat ebenfalls eine Tonika und sieben Stufen, aber die dritte und die sechste liegen einen Halbton tiefer als in der Dur-Tonleiter mit derselben Tonika, was den Klang dunkler und nach innen gerichteter macht. Am gebräuchlichsten ist das natürliche a-Moll: Beginnt man auf A3 und geht \(2,2,1,2,2,1,2\), erhält man
+
+\[
+\mathrm{A3\ B3\ C4\ D4\ E4\ F4\ G4\ A4}.
+\]
+
+Ihr Tonvorrat ist genau der von C-Dur; nur die Tonika hat sich von C nach A verschoben. Das ist eine Paralleltonarten-Beziehung: dieselben Töne und dasselbe Vorzeichen, aber eine andere Tonika, Funktion und Wirkung. Im natürlichen a-Moll liegt die siebte Stufe G zwei Halbtöne unter A, ist also kein Leitton; sie ist eine Subtonika.
+
+Das harmonische Moll erhöht die siebte Stufe um einen Halbton: Das harmonische a-Moll ist A B C D E F G\sharpsym{} A. Das hat zwei Folgen: G\sharpsym{} zu A wird ein Halbton und stellt den Leitton wieder her; und F zu G\sharpsym{} wird drei Halbtöne, was die charakteristische übermäßige Sekunde erzeugt. Dieses Intervall klingt spannungsreich und wird oft als melodische Signatur in Moll verwendet.
+
+Das melodische Moll geht noch weiter und erhöht die sechste und die siebte Stufe: aufsteigend werden sowohl F als auch G erhöht (A B C D E F\sharpsym{} G\sharpsym{} A), was die Melodie glättet; absteigend kehrt die Tonleiter üblicherweise zum natürlichen F und G zurück. Lehrbücher unterscheiden sich beim Abstieg, aber „aufsteigend 6 und 7 erhöhen, absteigend wieder zurücknehmen“ ist die gängige Praxis.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.40\linewidth}p{0.30\linewidth}}
+\toprule
+Typ & Tonleiter auf A & Tonartunterschied \\
+\midrule
+Natürliches Moll & A B C D E F G & siebte Stufe ist Subtonika; keine übermäßige Sekunde \\
+Harmonisches Moll & A B C D E F G\sharpsym & erhöhte siebte Stufe; F--G\sharpsym{} übermäßige Sekunde \\
+Melodisches Moll & aufsteigend A B C D E F\sharpsym{} G\sharpsym; absteigend zurück zu F, G & 6 und 7 aufsteigend erhöht; absteigend oft zurückgenommen \\
+\bottomrule
+\end{tabular}
+
+Tabelle 4-1. Die drei Moll-Formen. In der Praxis wird das harmonische Moll am häufigsten verwendet; das melodische Moll erscheint oft in Gesangslinien und Übergangspassagen.
+\end{center}
+
+\section{Vorzeichen und der Quintenzirkel}
+
+Ein Vorzeichen ist die Gruppe von Kreuzen oder Bs, die nach dem Notenschlüssel geschrieben wird, damit wiederholte Vorzeichen in der Tonleiter weggelassen werden können. Es erzeugt kein anderes Tonsystem; es hält fest, welche Stufen der Tonleiter erhöht oder erniedrigt sind.
+
+Die Reihenfolge der Kreuze ist fest: F, C, G, D, A, E, B. Die Reihenfolge der Bs ist fest: B, E, A, D, G, C, F. Die Reihenfolge zu kennen ist wichtiger, als sich jede Tonart einzeln zu merken: drei Kreuze bedeuten F\sharpsym, C\sharpsym, G\sharpsym; zwei Bs bedeuten B\flatsym, E\flatsym.
+
+Ordnet man die gängigen Dur-Tonarten nach „Tonika eine reine Quinte aufwärts“, erhält man eine aufgerollte Linie des Quintenzirkels:
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.78cm,y=1cm,font=\footnotesize]
+  \draw[->,thick] (-0.45,0) -- (8.55,0);
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c0) at (0,0) {C};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c1) at (1,0) {G};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c2) at (2,0) {D};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c3) at (3,0) {A};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c4) at (4,0) {E};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c5) at (5,0) {B};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c6) at (6,0) {F\sharpsym};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c7) at (7,0) {C\sharpsym};
+  \foreach \i/\sig in {0/0,1/1\sharpsym,2/2\sharpsym,3/3\sharpsym,4/4\sharpsym,5/5\sharpsym,6/6\sharpsym,7/7\sharpsym} {
+    \node[below=16pt,font=\scriptsize,text=black!60] at (\i,0) {\sig};
+  }
+  \foreach \i/\mn in {0/{Am},1/{Em},2/{Bm},3/{F\sharpsym m},4/{C\sharpsym m},5/{G\sharpsym m},6/{D\sharpsym m},7/{A\sharpsym m}} {
+    \node[below=30pt,font=\scriptsize] at (\i,0) {\mn};
+  }
+\end{tikzpicture}
+
+\small Abbildung 4-2. Der aufgerollte Quintenzirkel. Jeder Schritt nach rechts erhöht die Tonika um eine reine Quinte und fügt ein Kreuz hinzu; unter jedem Kreis steht das Vorzeichen, darunter die Paralleltonart in Moll. Nach links kommen Bs hinzu: F-Dur hat ein B, B\flatsym{}-Dur zwei und so weiter.
+\end{figure}
+
+Dur- und Moll-Tonarten mit demselben Vorzeichen sind Paralleltonarten. C-Dur und a-Moll haben beide keine Vorzeichen; G-Dur und e-Moll haben beide ein Kreuz; F-Dur und d-Moll haben beide ein B. Die Tonika der Moll-Paralleltonart liegt eine kleine Terz unter der Dur-Tonika (oder eine große Sexte über ihr), zum Beispiel A unter C.
+
+Verwechsle das nicht mit gleichnamigen Dur- und Moll-Tonarten: C-Dur und c-Moll teilen die Tonika, haben aber unterschiedliche Vorzeichen, sind also gleichnamig; C-Dur und a-Moll teilen das Vorzeichen, haben aber unterschiedliche Toniken, sind also parallel.
+
+\section{Die pentatonische Tonleiter}
+
+Die pentatonische Tonleiter verwendet nur fünf Stufen und vermeidet von Natur aus einige Halbtonkollisionen. Die gebräuchlichste Dur-Pentatonik nimmt die Stufen 1, 2, 3, 5 und 6 der Dur-Tonleiter und lässt 4 und 7 aus:
+
+\[
+\mathrm{C4\ D4\ E4\ G4\ A4}.
+\]
+
+In der chinesischen Tradition entspricht das dem Gong--Shang--Jue--Zhi--Yu-System, also C, D, E, G, A; nimmt man A als Yu, erhält man den A-Yu-Modus mit denselben fünf Tonhöhen. Die Moll-Pentatonik nimmt 1, \(\flat\)3, 4, 5 und \(\flat\)7:
+
+\[
+\mathrm{A3\ C4\ D4\ E4\ G4}.
+\]
+
+Die Stabilität der pentatonischen Tonleiter kommt daher, dass sie keine benachbarten Halbtöne hat: In der C-Dur-Pentatonik liegt jedes benachbarte Paar mindestens zwei Halbtöne auseinander, sodass Melodien selten in eine scharfe Halbtonkollision geraten. Sie eignet sich zum schnellen Schreiben folkloristisch gefärbter Linien, Pop-Refrains oder Riffs; wenn du reichere Harmonie brauchst, füge die ausgelassenen 4 und 7 wieder hinzu.
+
+\section{Gängige Modi}
+
+Ein Modus lässt sich als „dieselbe Dur-Tonleiter mit einer anderen Tonika“ verstehen. Nimmt man die sieben Töne von C-Dur und setzt nacheinander C, D, E, F, G, A, B als Tonika, erhält man sieben Modi. Man kann jeden Modus auch von seiner Tonika aus mit einer Halbtonformel neu aufbauen.
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.18\linewidth}p{0.34\linewidth}p{0.24\linewidth}p{0.15\linewidth}}
+\toprule
+Modus & Tonleiter auf C & Halbtonformel & Charakter \\
+\midrule
+\endhead
+Ionisch & C D E F G A B & 2,2,1,2,2,2,1 & die Dur-Tonleiter \\
+Dorisch & C D E\flatsym{} F G A B\flatsym & 2,1,2,2,2,1,2 & Moll mit natürlicher Sexte \\
+Phrygisch & C D\flatsym{} E\flatsym{} F G A\flatsym{} B\flatsym & 1,2,2,2,1,2,2 & erniedrigte Sekunde; schwerer Anfang \\
+Lydisch & C D E F\sharpsym{} G A B & 2,2,2,1,2,2,1 & erhöhte Quarte; hell, schwebend \\
+Mixolydisch & C D E F G A B\flatsym & 2,2,1,2,2,1,2 & Dur mit erniedrigter Septime \\
+Äolisch & C D E\flatsym{} F G A\flatsym{} B\flatsym & 2,2,1,2,2,1,2 & natürliches Moll \\
+Lokrisch & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1,2,2,2 & erniedrigte Sekunde und erniedrigte Quinte; am wenigsten stabil \\
+\bottomrule
+\end{longtable}
+
+Tabelle 4-2. Die sieben Modi. Die Tabelle schreibt sie alle auf C für einen leichten Vergleich; in der Praxis kann die Tonika wandern, während die Formel gleich bleibt.
+\end{center}
+
+Der Charakter eines Modus kommt meist von ein oder zwei charakteristischen Tönen: Dorischs \(\sharp\)6 (eine natürliche Sexte, relativ zum natürlichen Moll erhöht), Phrygischs \(\flat\)2, Lydischs \(\sharp\)4, Mixolydischs \(\flat\)7 und Lokrischs \(\flat\)2 und \(\flat\)5. Wenn du eine Melodie schreibst, setze den charakteristischen Ton dorthin, wo man ihn hören kann, sonst etabliert sich der Modus nicht; änderst du die Tonika, ohne den charakteristischen Ton zu berühren, bleibt der Klang mehrdeutig.
+
+\section{Wie man es in Yeban macht}
+
+\begin{enumerate}
+  \item Öffne die Piano-Rolle (\texttt{P}/\texttt{F7}). Benachbarte Zeilen sind Halbtöne, du kannst eine Tonleiter also direkt über den Zeilenabstand schreiben: für C-Dur ab der C4-Zeile setzt du Noten auf +0, +2, +4, +5, +7, +9, +11 und +12, was C4 D4 E4 F4 G4 A4 B4 C5 ergibt.
+  \item Für das natürliche a-Moll beginne auf der A3-Zeile und setze +0, +2, +3, +5, +7, +8, +10, +12; für das harmonische a-Moll erhöhe die siebte Stufe G zu G\sharpsym{} (verschiebe sie eine Zeile nach oben) und spiele dann beide Versionen zum Vergleich.
+  \item Die Anzeige \texttt{KEY / SCALE} („Projekttonart / Tonleiter“) in der oberen Transportleiste schaltet nur durch drei Presets (C-Moll (natürliches Moll), D-Dorisch (Dorisch), F-Dur (Dur)); ein Klick darauf ändert die Tonart-Metadaten des Projekts. Sie färbt die Piano-Rollen-Zeilen nicht automatisch nach Tonleiterstufe und bietet keine freie Modusauswahl. Für dieses Kapitel vertraue den Noten, die du in die Rolle setzt, statt diese Anzeige als vollständiges Tonleiterwerkzeug zu behandeln.
+  \item Um Paralleltonarten zu hören, verwende denselben Satz weißer Tasten (C D E F G A B). In der ersten Version beginnst du auf C und legst die starke Zählzeit auf C; in der zweiten beginnst du auf A und legst die starke Zählzeit auf A. Das Tonmaterial hat sich nicht geändert, aber die Tonika schon, daher verschiebt sich die Wirkung von Dur nach Moll.
+  \item Für die pentatonische Tonleiter behalte in der C-Dur-Pentatonik nur C4, D4, E4, G4, A4 und lösche F4 und B4; für die A-Moll-Pentatonik behalte A3, C4, D4, E4, G4. Füge die ausgelassenen Noten wieder hinzu, wenn du dichtere Harmonie brauchst.
+  \item Verwende A4 = 440 Hz als Referenz für alle Tonhöhenurteile; kalibriere Abhörpegel und Wiedergabegeschwindigkeit, bevor du einen Modus nach Gehör beurteilst.
+\end{enumerate}
+
+\screenshot{piano-roll-scale-ladder}{Tonleiterstufen in der Piano-Rolle}{Tonleiterstufen in der Piano-Rolle}
+
+\textbf{Hinweis zum Umfang:} Yeban hat derzeit kein eigenes Panel, das eine Tonleiter auslegt oder Tonleiterstufen für einen gewählten Modus beschriftet. Die Anzeige \texttt{KEY / SCALE} („Projekttonart / Tonleiter“) oben hat nur drei Presets und steuert die Färbung der Piano-Rolle nicht. Die Schritte in diesem Kapitel beruhen auf manueller Noteneingabe plus Zeilenabstandsprüfung, nicht auf einer Tonleiter-Generator-Schaltfläche, die es nicht gibt.
+
+\section{Tonleitern und Modi in echten Songs}
+
+\begin{itemize}
+  \item \textbf{The Beatles, „Let It Be“} (C-Dur): bleibt geradlinig innerhalb der natürlichen Dur-Tonleiter, mit schrittweisen Landungen, die die tröstliche, ruhige Stimmung verankern.
+  \item \textbf{Billie Eilish, „bad guy“} (g-Moll): ein sparsames Moll-Bassriff mit chromatischen Wendungen erzeugt verspielte, dunkle moderne Pop-Spannung ohne dichte Akkorde.
+  \item \textbf{„Scarborough Fair“} (d-Dorisch): behält die erhöhte sechste Stufe (B) in einem Moll-Rahmen und ergibt eine archaische, bittersüße Farbe, die weder einfach traurig noch hell ist.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Schreibe die sieben Stufen von C-Dur und die Halbtonzahl zwischen benachbarten Stufen; wie viele Halbtöne trennen B4 und C5?\\
+  \emph{Antwort:} C D E F G A B; \(2,2,1,2,2,2,1\); B4--C5 ist ein Halbton.
+
+  \item Schreibe die Töne des natürlichen a-Moll und seiner parallelen Dur-Tonart; welche Moll-Tonart ergibt sich durch Erhöhen der siebten Stufe, und welche Note wird erhöht?\\
+  \emph{Antwort:} A B C D E F G; parallele Dur-Tonart C-Dur; die Erhöhung von G ergibt das harmonische a-Moll.
+
+  \item Ein Vorzeichen mit drei Kreuzen gehört zu welchem Parallelpaar, und welche sind die beiden Toniken?\\
+  \emph{Antwort:} A-Dur (A) und F\sharpsym{}-Moll (F\sharpsym); die Kreuze sind F\sharpsym, C\sharpsym, G\sharpsym.
+
+  \item Welche Noten gehören zur C-Dur-Pentatonik, und welche zwei Stufen werden ausgelassen? Und bei der A-Moll-Pentatonik?\\
+  \emph{Antwort:} C D E G A; die Stufen 4 (F) und 7 (B) werden ausgelassen; die A-Moll-Pentatonik ist A C D E G.
+
+  \item Schreibe in Yeban die sieben Noten von D-Dorisch ab D4 und erkläre die Beziehung zu C-Dur.\\
+  \emph{Hinweis:} D-Dorisch verwendet die Noten von C-Dur mit D als Tonika: D E F G A B C. Beginne in der Rolle auf der D4-Zeile und setze Noten auf den Zeilen +0, +2, +3, +5, +7, +9, +10; das abschließende C liegt auf C5, zehn Halbtöne über D4.\\
+  \emph{Antwort:} D E F G A B C; der Tonvorrat ist derselbe wie in C-Dur, aber die Tonika ist D, und die natürliche Sexte B ist der Dorisch-Marker.
+\end{enumerate}
+\end{exercise}
+
+\section{Hilfe-Themenzuordnung}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Abschnitt & Hilfe-Anker in der App & Hinweis \\
+\midrule
+\endhead
+Tonleitern und Stufen & \texttt{music-theory-scale-degrees} & Konzept \\
+Dur-Tonleiter & \texttt{music-theory-major-scale} & Abbildung 4-1 \\
+Die drei Moll-Formen & \texttt{music-theory-minor-scales} & Tabelle 4-1 \\
+Vorzeichen und der Quintenzirkel & \texttt{music-theory-key-signature-circle} & Abbildung 4-2 \\
+Paralleltonarten & \texttt{music-theory-relative-keys} & Konzept \\
+Pentatonische Tonleiter & \texttt{music-theory-pentatonic} & Formel \\
+Gängige Modi & \texttt{music-theory-modes} & Tabelle 4-2 \\
+Wie man es in Yeban macht & \texttt{music-theory-piano-roll-scales} & Ablauf \\
+Übungen & \texttt{music-theory-ch4-practice} & Antworten oben \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, „Scales and scale degrees.“} \url{https://openmusictheory.github.io/scales.html} — baut Tonleitern aus Tonleiterstufen und Tonika auf und verbindet dann Modi und Vorzeichen.
+  \item \textbf{YouTube, „Modes and Scales“-Playlist.} \url{https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O} — vergleicht die sieben Modi an echten Songs nach Klang statt nach auswendig gelernten Mustern.
+\end{itemize}
+
