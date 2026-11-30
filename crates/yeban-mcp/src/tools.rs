@@ -444,6 +444,10 @@ pub enum SideEffect {
     ReadOnly,
     /// 改变内存中的权威工程状态（Ops Log / 提案分支 / 宏）。
     ProjectState,
+    /// ⭐ T-FIX-2003007：改变**会话态** registry（SFZ 乐器 / ARA 绑定），
+    /// 不改工程、不落盘、不进提交图谱，但确实是状态变更 ⇒ `dryRun` 必须短路。
+    /// 此前把这类工具标成 ReadOnly 会让 `dryRun` 误以为真调用与预览等价。
+    SessionState,
     /// 写盘：工程文件、CAS 资产或渲染产物。
     Disk,
     /// 外部副作用：不改工程、不落盘，但在外部服务侧产生状态
@@ -458,6 +462,7 @@ impl SideEffect {
         match self {
             Self::ReadOnly => "read-only",
             Self::ProjectState => "project-state",
+            Self::SessionState => "session-state",
             Self::Disk => "disk",
             Self::External => "external",
         }
@@ -1742,7 +1747,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_export_diagnostics",
         summary: "把调试信息与相关文件采集并导出成 zip 诊断包 (人工触发, 供复现排查)",
         scope: Scope::AppAdmin,
-        side_effect: SideEffect::ReadOnly,
+        // ⭐ T-FIX-2003007：明确会写盘（zip 诊断包落盘）⇒ Disk，此前误标 ReadOnly。
+        side_effect: SideEffect::Disk,
         params: &[param(
             "outDir",
             "string",
@@ -1832,9 +1838,9 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_load_sfz",
         summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音），`builtinSilentRegionCount` 为其 *silence 子集。样本文件读不到时 status 仍是 success, 但 `data.warnings[]` 点名 `sfzSamplesUnreadable` —— 采样器轨没有正弦回退, 绑轨即整轨静音。解析器非致命降级/钳位逐条进 `warnings[]`（`sfzParserWarning`，带 display/detail/hint）。CC 门控普查 `data.ccGateCensus` 非 0 时 `warnings[]` 点名 `sfzCcGatedSilence`。样本被预算跳过时 `data.sampleTruncation` 记账 + `sfzSampleBudgetTruncated`。可选 `initialCc` 并入同一种子表播种 (覆盖文件 `set_ccN`)。23 个 `fil_type` 全部可装载；未实现的 8 个在 `data.unsupportedFilterTypes[]` 点名（区域滤波直通）",
         scope: Scope::AppAdmin,
-        // 只读工程、不落盘：装载只把"文本 + 元数据"放进会话态（`MODEL-ISO-001` 第 2 层），
-        // 打开 / 关闭工程会整体重置它。`Op` 一位都不写 ⇒ 提交图谱不动。
-        side_effect: SideEffect::ReadOnly,
+        // ⭐ T-FIX-2003007：装载改变会话态 registry（SFZ 乐器登记），不是纯只读。
+        // 不改工程、不落盘、不进提交图谱，但 `dryRun` 必须短路这次登记 ⇒ SessionState。
+        side_effect: SideEffect::SessionState,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_load_sfz` 逐字段一致
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
@@ -2006,9 +2012,10 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-MIDI-INPUT",
         name: "yeban_midi_input_probe",
-        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口 (只读; 官方 nightly/release 默认档不含 `midi-input`, 未启用或无端口时如实报结构化不可用; 录制能力需自行以 `--features midi-input` 构建)",
+        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口 (只读; 官方 nightly/release 默认档不含 `midi-input`, 未启用或无端口时如实报结构化不可用; 录制能力需自行以 `--features midi-input` 构建)。边界: 端口只在事件窗口内持有, 返回前关闭; 不注册进会话 registry、不改工程、不落盘",
         scope: Scope::AppAdmin,
-        // 只读：读硬件端口、不改工程、不落盘（`Plan::MidiInputProbe` 的 `apply` 原样回传）。
+        // ⭐ T-FIX-2003007：边界补明 —— 端口是窗口内临时资源, 返回前关闭, 不构成
+        // 会话态 registry 变更/写盘 ⇒ 仍为 ReadOnly。若将来改为常驻订阅须升级分类。
         side_effect: SideEffect::ReadOnly,
         params: &[
             // 与 `schemas/mcp-tools.schema.json` 的 name enum 同名登记一致（契约只冻结工具名）。
@@ -2137,9 +2144,10 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SCAN-PLUGINS",
         name: "yeban_scan_plugins",
-        summary: "枚举本机可用的 VST3 插件: 扫描 `YEBAN_VST3_PATHS` 给出的目录与平台标准路径, 另加 `paths` 给出的额外目录; 每个候选都尝试打开、枚举类、逐个实例化探针, 失败逐个记原因、不中断扫描、不进可用列表。响应 `data.plugins[]` 每条给 path / className / classId / kind / usable / error (失败时)。只读: 不改工程、不落盘。扫描只证明插件能打开、能实例化、能通过验证激活, 不证明它在真实工程里出声",
+        summary: "枚举本机可用的 VST3 插件: 扫描 `YEBAN_VST3_PATHS` 给出的目录与平台标准路径, 另加 `paths` 给出的额外目录; 每个候选都尝试打开、枚举类、逐个实例化探针, 失败逐个记原因、不中断扫描、不进可用列表。响应 `data.plugins[]` 每条给 path / className / classId / kind / usable / error (失败时)。边界: 插件实例仅作一次性探针, 返回前释放、不登记进会话 registry; 不改工程、不落盘。扫描只证明插件能打开、能实例化、能通过验证激活, 不证明它在真实工程里出声",
         scope: Scope::AppAdmin,
-        // 只读枚举：Host::scan 只读目录、打开库、实例化探针，不写工程、不落盘。
+        // ⭐ T-FIX-2003007：边界补明 —— 实例化是探针用临时资源, 返回前释放, 不进
+        // 会话 registry、不写工程、不落盘 ⇒ 仍为 ReadOnly。若改为常驻实例须升级分类。
         side_effect: SideEffect::ReadOnly,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_scan_plugins` 逐字段一致
@@ -2216,8 +2224,9 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_ara_bind",
         summary: "把一段音频 wav 绑定到 ARA 插件 (ARA2 宿主原型): plan 只做实参校验 + wav 解码, apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘 (会话运行态; 打开/关闭工程整体重置); sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类; tempoBpm 缺省 120; loopIterations 缺省 1; muted 缺省 false。MIDI 轨不能挂 ARA (构造期响亮失败, 须先渲染成音频)",
         scope: Scope::AppAdmin,
-        // 只动会话态 registry（与 load_sfz 同款口径）：不改工程、不落盘。
-        side_effect: SideEffect::ReadOnly,
+        // ⭐ T-FIX-2003007：绑定改变会话态 registry（ARA 实例登记）⇒ SessionState。
+        // 不改工程、不落盘，但 `dryRun` 必须短路这次登记。
+        side_effect: SideEffect::SessionState,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_bind` 逐字段一致
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
@@ -2314,8 +2323,9 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_ara_unbind",
         summary: "解绑并释放一个已绑定的 ARA 会话: 从会话 registry 移除该 sessionId, 插件实例的资源随之释放。只动会话态, 不改工程、不落盘; 解绑后该 id 立即失效。会话数达上限时用本工具回收旧会话即可继续绑定。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`",
         scope: Scope::AppAdmin,
-        // 只动会话态 registry（与 ara_bind 同款）：不改工程、不落盘。
-        side_effect: SideEffect::ReadOnly,
+        // ⭐ T-FIX-2003007：解绑改变会话态 registry（释放 ARA 实例）⇒ SessionState。
+        // 不改工程、不落盘，但 `dryRun` 必须短路这次释放。
+        side_effect: SideEffect::SessionState,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_unbind` 逐字段一致。
             param(
@@ -4140,28 +4150,22 @@ mod tests {
             vec![
                 "yeban_query_project",
                 "yeban_query_engine_state",
-                "yeban_export_diagnostics",
+                // T-FIX-2003007：`yeban_export_diagnostics` 会写 zip 诊断包 ⇒ Disk；
+                // `yeban_load_sfz` 改变会话态 registry ⇒ SessionState（见下方单独断言）。
                 // T-FIX-1131 / D47 修订：`yeban_export_midi` 接受可选 `path` 落盘，
                 // 按最坏情况分类为 Disk，不再是纯只读（见下方单独断言）。
-                // 本线的 SFZ 装载：只把"文本 + 元数据"放进**会话态** registry，
-                // 不改工程、不落盘、不进提交图谱 ⇒ 显式分类为 read-only。
-                "yeban_load_sfz",
-                // 物理 MIDI 输入探针：只读硬件端口的事件窗口；连活跃工程都不要求。
+                // 物理 MIDI 输入探针：只读硬件端口的事件窗口；端口返回前关闭，
+                // 不注册会话 registry、不改工程、不落盘 ⇒ 仍为 read-only。
                 "yeban_midi_input_probe",
                 // #176：未合并提案清单 —— 只读 `domain.proposals`，不动工程、不动提案记录。
                 "yeban_list_proposals",
                 // 审计 `N13`：会话 SFZ registry 枚举 —— 只读 `domain.sfz_instruments`。
                 "yeban_list_instruments",
-                // 插件扫描：只枚举路径并逐个实例化探针，不改工程、不落盘 ⇒ 读-only。
+                // 插件扫描：实例仅作探针、返回前释放，不进会话 registry、
+                // 不改工程、不落盘 ⇒ 仍为 read-only（T-FIX-2003007 补明边界）。
                 "yeban_scan_plugins",
-                // ARA 绑定：只动**会话态** registry（与 load_sfz 同款口径），
-                // 打开插件是 apply 的事，但既不改工程也不落盘 ⇒ 读-only。
-                "yeban_ara_bind",
                 // ARA 查询：纯只读（读会话 registry 与插件内容查询）。
                 "yeban_ara_query",
-                // ARA 解绑：只释放会话态 registry 里的插件实例（与 bind 同款口径），
-                // 不改工程、不落盘 ⇒ 读-only。
-                "yeban_ara_unbind",
                 // 原生预制清单：只读发行表 + 用户库，不改工程、不落盘 ⇒ 读-only。
                 "yeban_list_presets",
                 // 整曲总览：只取 provider 已算好的总览做映射，不改工程、不落盘 ⇒ 只读。
@@ -4201,6 +4205,35 @@ mod tests {
         );
         assert!(SideEffect::Disk.is_side_effecting());
         assert_eq!(SideEffect::ReadOnly.as_str(), "read-only");
+        // T-FIX-2003007：会话态是新的一类副作用，dryRun 必须短路。
+        assert_eq!(SideEffect::SessionState.as_str(), "session-state");
+        assert!(SideEffect::SessionState.is_side_effecting());
+    }
+
+    /// ⭐ T-FIX-2003007（红对照）：会写盘/改会话态的工具不得标 ReadOnly。
+    /// 修复前四条都是 ReadOnly ⇒ 本判据红；修复后全绿。
+    #[test]
+    fn mislabeled_tools_are_not_read_only() {
+        assert_eq!(
+            tool("yeban_export_diagnostics").expect("存在").side_effect,
+            SideEffect::Disk,
+            "诊断包写 zip ⇒ 不得是只读"
+        );
+        for name in ["yeban_load_sfz", "yeban_ara_bind", "yeban_ara_unbind"] {
+            assert_eq!(
+                tool(name).expect("存在").side_effect,
+                SideEffect::SessionState,
+                "{name} 改变会话态 registry ⇒ 不得是只读（dryRun 必须短路）"
+            );
+        }
+        // 边界含糊的两条补明后仍是只读：端口/探针实例在返回前释放。
+        for name in ["yeban_midi_input_probe", "yeban_scan_plugins"] {
+            assert_eq!(
+                tool(name).expect("存在").side_effect,
+                SideEffect::ReadOnly,
+                "{name} 的临时资源返回前释放 ⇒ 只读"
+            );
+        }
     }
 
     #[test]
