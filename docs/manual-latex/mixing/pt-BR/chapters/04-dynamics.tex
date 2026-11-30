@@ -1,0 +1,235 @@
+\chapter{Processamento de Dinâmica}
+\label{chap:dynamics}
+
+\classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, "Jin Xin I"}{Tradução: O que avança com ímpeto também recua com rapidez. Nota: a compressão e a modelagem de transientes controlam picos rápidos sem achatar toda a performance.}
+
+O processamento de dinâmica muda não a frequência, mas \textbf{como o
+nível se comporta ao longo do tempo}. Ele faz picos altos recuarem,
+aproxima detalhes baixos, ou mantém sons indesejados fora. Compressão,
+limitação, gate e expansão são quatro objetivos diferentes; tratar
+``alto'' como o único objetivo geralmente achata a mixagem.
+
+\section{Quatro dispositivos, quatro objetivos}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Dispositivo & O que ele faz & Uso típico \\
+\hline
+Compressor & Reduz a parte acima do limiar por uma taxa; abaixo do limiar fica intocado & Controlar a dinâmica de vocal/baixo; fazer uma faixa se assentar com estabilidade na mixagem \\
+Limitador & Prende os picos abaixo de um teto com uma taxa muito alta e um ataque muito rápido & Evitar overs antes da exportação, ou proteger dispositivos a jusante \\
+Gate & Atenua ou silencia a parte abaixo do limiar & Remover piso de ruído, vazamento, caudas indesejadas \\
+Expansor & Empurra a parte abaixo do limiar ainda mais para baixo; a expansão ascendente a levanta & Restaurar contraste, deixar seções mais baixas mais baixas; a expansão ascendente é mais rara \\
+\hline
+\end{tabular}
+\caption{Os diferentes objetivos de quatro dispositivos de dinâmica}
+\label{tab:dynamics-kinds}
+\end{table}
+
+A linha entre compressão e limitação não é o nome, mas \textbf{se o
+ataque deixa os transientes passarem}. Um compressor pode usar um ataque
+lento para que o primeiro transiente fique intacto e só a parte sustentada
+seja comprimida; o ataque de um limitador precisa ser rápido o bastante
+para que o pico não cruze o teto. Um gate não é um ``compressor reverso'':
+ele atua abaixo do limiar para remover conteúdo. Um expansor também atua
+abaixo do limiar, mas seu objetivo é ampliar a diferença de nível, não
+silenciar.
+
+\section{Parâmetros do compressor}
+
+O dispositivo embutido do Yeban é um compressor feed-forward de joelho
+suave. A cadeia é: detecção RMS ligada em estéreo → curva estática de
+joelho suave → ataque/liberação de ganho independentes → multiplicação de
+volta na entrada, e depois compensação. Ele não tem atraso de lookahead e
+não olha para a saída, então não há malha de realimentação.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, node distance=5mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, fill=black!5},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}]
+  \node[box] (in) {Input L/R};
+  \node[box, right=of in] (det) {Linked RMS\\detector};
+  \node[box, right=of det] (curve) {Soft-knee\\static curve};
+  \node[box, right=of curve] (ball) {Attack/release\\gain ballistics};
+  \node[box, right=of ball] (out) {Multiply back\\+ makeup};
+  \draw[arrow] (in) -- (det);
+  \draw[arrow] (det) -- (curve);
+  \draw[arrow] (curve) -- (ball);
+  \draw[arrow] (ball) -- (out);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{threshold\_db} & Onde a compressão começa & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & Taxa de compressão & 1–1000 & 4:1 \\
+\texttt{knee\_db} & Largura do joelho suave & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & Constante de tempo da janela do detector RMS & 0.0001–10 s & 0.005 s \\
+\texttt{attack\_s} & Constante de tempo quando o ganho desce & 0.0001–10 s & 0.01 s \\
+\texttt{release\_s} & Constante de tempo para o ganho voltar a 1.0 & 0.0001–10 s & 0.1 s \\
+\texttt{makeup\_db} & Ganho de compensação pós-compressão & $-24$–$24$ dB & 0 dB \\
+\hline
+\end{tabular}
+\caption{Contrato de parâmetros de dinâmica do Yeban}
+\label{tab:comp-params}
+\end{table}
+
+Os três valores de tempo são \textbf{constantes de tempo $\tau$}, e não
+``tempo de subida de 10\%–90\%'': 63,2\% do caminho até o estado estável é
+$\tau$, e 1 dB do estado estável é cerca de $1,585\tau$. A janela do
+detector responde ``com que rapidez vemos o RMS atual''; ataque/liberação
+respondem ``com que rapidez o ganho acompanha''. Fundi-los em um só botão
+de ataque torna as leituras impossíveis de reconciliar.
+
+A fórmula do joelho suave interpola quadraticamente dentro de $W/2$ acima
+e abaixo do limiar: transparente abaixo do joelho, suave por dentro,
+compressão por taxa acima. $W=0$ degenera em um joelho duro com um canto
+no limiar. O sentido do joelho suave é evitar esmagar abruptamente o
+material que apenas cruza o limiar, não deixá-lo mais alto.
+
+\section{Onde o compressor realmente fica no Yeban}
+
+Clique em "Inserir Compressor" no rack de dispositivos para adicionar o
+compressor embutido de joelho suave à faixa atual. A leitura do compressor
+no rack mostra limiar, taxa e GR; o botão ao lado alterna a taxa:
+\textbf{2:1 → 4:1 → 8:1 → 20:1}. Se a taxa atual não estiver nessa lista,
+o próximo clique começa em 2:1.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+Elemento da interface & Comportamento real & Limite \\
+\hline
+"Inserir Compressor" & Insere o grupo de dinâmica com os padrões do contrato & Várias unidades podem ser inseridas em uma faixa \\
+Leitura do compressor & Mostra limiar/taxa do primeiro dispositivo com \texttt{ratio} & Recorre a valores de espaço reservado quando nenhum é encontrado \\
+Botão de ciclo de taxa & Muda apenas o \texttt{ratio} daquele dispositivo & Apenas os quatro valores 2/4/8/20 \\
+Leitura de GR & Sempre mostra 0.0 dB & Não é um medidor de redução de ganho ao vivo \\
+Curva do compressor & Desenha uma curva de transferência de joelho duro a partir de limiar + taxa & Ignora joelho/\allowbreak detector/\allowbreak ataque/\allowbreak liberação; não é uma medição de joelho suave \\
+Botões de limiar/\allowbreak joelho/\allowbreak detector/\allowbreak ataque/\allowbreak liberação/\allowbreak compensação & O contrato tem os parâmetros & O rack atual não tem controles separados; não podem ser arrastados \\
+\hline
+\end{tabular}
+\caption{O que os elementos da interface do compressor realmente fazem}
+\label{tab:comp-ui}
+\end{table}
+
+As duas leituras erradas mais fáceis são ``GR 0.0 dB'' e a ``curva
+medida''. A string de GR é fixa pela projeção e não significa que não há
+redução; a curva usa a fórmula de joelho duro $y=T+(x-T)/R$, enquanto o
+dispositivo executa a fórmula de joelho suave em três partes. Julgue se a
+compressão acontece pelo ouvido, pelos medidores e pela dinâmica geral;
+não trate a curva como um medidor ao vivo.
+
+\screenshot{device-rack-compressor}{A faixa atual tem um Compressor inserido; o rack de dispositivos mostra a leitura do compressor e o botão de ciclo de Taxa, com a curva do compressor visível.}
+
+\section{Estado do limitador, do gate e do expansor}
+
+O contrato de efeitos do Yeban tem um grupo separado de limitador:
+limiar $-30$–$0$ dB (padrão $-1$), teto $-6$–$0$ dB (padrão $-0.3$),
+liberação 10–1000 ms (padrão 80), lookahead 1–192 quadros. Mas os efeitos
+embutidos de um clique são apenas EQ, Reverb e Compressor; não há entrada
+"Inserir Limitador". A linha da interface "Limiter: threshold -0.1 dBTP ·
+status normal (no overs)" é um texto fixo, não uma leitura de estado de
+um dispositivo limitador real.
+
+Gate e expansor não têm grupo de efeito embutido correspondente nem
+entrada no rack. Podem ser explicados como conceitos, mas não podem ser
+operados como recursos existentes neste rack. Se esses processos forem
+necessários, use um caminho fora dos contratos embutidos atuais ou aguarde
+uma versão posterior; o manual não escreve ``deveria existir'' como
+``existe agora''.
+
+\section{Ordem de ajuste e erros comuns}
+
+\begin{enumerate}
+  \item \textbf{Corrija o nível antes da compressão}: se uma faixa salta
+        por causa da performance, achate as seções com fader/automação
+        primeiro; a compressão cuida dos picos e vales restantes.
+  \item \textbf{Defina o limiar contra a seção mais alta}: ele deve ficar
+        abaixo dos picos que precisam de controle, sem comprimir cada frase;
+        um ponto de partida comum é uma redução de 3–6 dB na parte mais alta.
+  \item \textbf{Escolha a taxa pelo objetivo}: 2:1–4:1 serve à dinâmica de
+        vocal/baixo; 8:1 e acima se aproxima mais da limitação e pode soar
+        esmagado.
+  \item \textbf{Não use sempre o ataque mais rápido}: rápido demais raspa
+        os transientes de bateria/dedilhado; lento demais deixa os picos
+        passarem. 10 ms é um ponto de partida comum.
+  \item \textbf{Não use sempre a liberação mais curta}: curta demais
+        bombeia; longa demais faz a próxima frase demorar a se recuperar.
+        100 ms é um ponto de partida comum, ajustado à música.
+  \item \textbf{A compensação não é um botão de loudness}: ela eleva tudo
+        e pode clipar o bus; verifique os picos pós-compressão antes de
+        adicionar ganho.
+\end{enumerate}
+
+Erros comuns: usar um compressor como limitador (ataque lento deixa os
+picos vazarem), usar um limitador como ferramenta de loudness (mais
+limitação significa mais plano), usar um gate para ``corrigir'' a
+performance (ele corta caudas e respirações também), confiar no GR 0.0
+fixo como ``sem compressão'', e ler o esquema de joelho duro como uma
+medição de joelho suave. Hoje o Yeban não tem botões separados para esses
+parâmetros; quando for preciso controle fino, resolva nos dados do projeto
+ou aguarde controles posteriores, e não finja que arrastar a curva muda o
+joelho ou o ataque.
+
+\section{Faixa de referência e dica de engenheiro de mixagem}
+
+\textbf{Faixa de referência: The Weeknd, ``Blinding Lights''.} O baixo de
+sintetizador pulsante e a bateria incisiva nunca soterram o vocal, porque
+a compressão vocal estável e o controle coeso dos transientes da bateria
+mantêm cada elemento em sua faixa.
+
+\begin{tipbox}
+\textbf{Abordagem de Chris Lord-Alge (CLA)} (fonte: entrevistas
+``Secrets of the Mix Engineers'' da \emph{Sound On Sound}): Em vez de
+forçar um só compressor a entregar punch e densidade na bateria, mantenha
+o bus de bateria seco natural e misture uma faixa auxiliar paralela
+fortemente comprimida até o ponto certo.\\
+\textbf{No Yeban}: Envie sua bateria para uma faixa de retorno auxiliar
+com um compressor do Yeban de alta taxa, e depois suba o fader do retorno
+devagar até o kit engrossar sem perder o estalo do transiente.
+\end{tipbox}
+
+\section{Exercício}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Coloque um compressor em uma faixa de dinâmica ampla. Com o limiar fixo, compare 2:1 e 8:1; anote transientes e partes sustentadas.
+  \item Trate a leitura de GR como um espaço reservado, não como prova de ``sem compressão''; julgue pelo ouvido, pelos medidores e pelo movimento geral.
+  \item Faça um A/B de ``corrija o nível primeiro, depois comprima'': achate as seções com fader/automação, depois comprima; compare bombeamento e detalhe.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+Quatro dispositivos, quatro objetivos & \texttt{dyn-four-kinds} \\
+Parâmetros do compressor & \texttt{dyn-compressor-params} \\
+Onde o compressor realmente fica no Yeban & \texttt{dyn-compressor-ui} \\
+Estado do limitador, do gate e do expansor & \texttt{dyn-limiter-gate-status} \\
+Ordem de ajuste e erros comuns & \texttt{dyn-workflow-mistakes} \\
+\hline
+\end{tabular}
+\caption{Mapeamento de tópicos de ajuda do Capítulo 4}
+\end{table}
+
+\section*{Leitura complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: veja explicações visuais de compressão, limitação e modelagem de transientes, e preencha as relações de tempo por trás dos controles.
+\item \url{https://www.soundonsound.com/techniques} — Técnicas da Sound On Sound: use casos de produção para separar ``controlar picos'' de ``achatar a performance''.
+\end{itemize}
