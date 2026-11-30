@@ -1,0 +1,151 @@
+\clearpage
+\chapter{Ritmo, frase e forma: avançado}
+\label{chap:rhythm-phrase-form}
+
+\classquote{异音相从谓之和，同声相应谓之韵。}{Wenxin Diaolong, ``Sound and Rhythm'' (《文心雕龙·声律》)}{``Tons diferentes que se seguem fazem harmonia; sons iguais que se respondem fazem cadência.'' O equilíbrio da frase, a variação do motivo e o compasso composto dão à forma o seu fôlego.}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Distinguir 6/8 de 3/4 de ouvido e anotar uma hemíola (três contra dois) sem corromper o compasso.
+  \item Dividir uma passagem de oito compassos em motivo--desenvolvimento--frase--cadência e marcar o pico da frase e o tempo de fechamento.
+  \item Rotular uma estrutura de 16 compassos como verso/refrão/ponte e explicar o trabalho rítmico de cada seção, não apenas o seu nome.
+  \item No Yeban, fazer quatro variações de um motivo (sequência, inversão, aumento, fragmentação) e montar oito compassos.
+\end{itemize}
+
+\section{6/8 não são ``seis tempos de semínima por compasso''}
+
+3/4 tem três tempos iguais; 6/8 é um compasso composto de duas batidas grandes, cada uma com três colcheias. Ao ouvido, 3/4 parece uma valsa, 6/8 uma barcarola balançante. Decida onde fica a ``batida grande'' antes de escrever:
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Compasso & Batida grande & Subdivisão & Uso típico \\
+\midrule
+3/4 & três tempos de semínima & mínimas/semínimas por tempo & valsa, marcha de três tempos \\
+6/8 & duas batidas grandes (três colcheias cada) & três colcheias por batida grande & barcarola, refrão lírico, swing \\
+12/8 & quatro batidas grandes (três colcheias cada) & blues lento, gospel & sensação ternária por tempo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Uma hemíola ouve temporariamente ``dois grupos de três'' como ``três grupos de dois'' (ou o inverso). Em 6/8, dividir cada batida grande ao meio cria uma ilusão de 3/4; em 3/4, esticar dois grupos em três cada cria uma ilusão de 6/8. Coloque uma hemíola perto do fim de uma frase para sugerir uma mudança de seção que se aproxima.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
+  \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
+  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
+  \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {large beat 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {large beat 2};
+  \node[gray] at (1.5,-0.4) {three eighths};
+  \node[gray] at (7.5,-0.4) {three eighths};
+\end{tikzpicture}
+\caption*{Figura 12-1: As duas batidas grandes do 6/8. Cada uma contém três colcheias; não trate as seis colcheias como seis tempos independentes.}
+\end{figure}
+
+\section{Groove: acentos, síncope e três contra dois}
+
+Groove não é o nome de um padrão; é a combinação de ciclo de acentos, timbre e duração. Três regras práticas:
+
+\begin{enumerate}
+  \item \textbf{Mova o acento}: empurre um acento de tempo forte para mais cedo ou mais tarde em meio tempo para criar síncope; deixe uma nota de pouso no tempo seguinte, ou a linha se perde.
+  \item \textbf{Três contra dois}: em 4/4, deixe uma voz correr em tercinas e outra em colcheias, produzindo 3:2; ambas precisam de um período estável, não de aleatoriedade.
+  \item \textbf{Deixe espaço}: depois de uma síncope contínua, deixe meio tempo vazio para que o ouvido possa se realinhar; sincopar cada tempo faz a seção perder a direção.
+\end{enumerate}
+
+Esboce primeiro um ``mapa de acentos'': marque forte, fraco, semiforte e fraco em cada compasso, depois compare os acentos melódicos com os acentos da bateria. Se cada acento cai no mesmo tempo, o groove fica plano; se cada tempo é sincopado, ele se dispersa.
+
+\section{Frase: motivo, pico e cadência}
+
+Uma frase é uma unidade melódica que consegue respirar sozinha, geralmente de dois a quatro compassos. Analise três coisas:
+
+\begin{itemize}
+  \item \textbf{Motivo}: a figura reconhecível mais curta, geralmente de duas a cinco notas;
+  \item \textbf{Pico da frase}: o tempo de maior tensão ou de informação mais densa, muitas vezes o topo de uma sequência;
+  \item \textbf{Cadência}: como ela se fecha: semicadência (em V), autêntica (V--I), plagal (IV--I), deceptiva (V--vi).
+\end{itemize}
+
+Quatro maneiras básicas de desenvolver um motivo:
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Recurso & Operação & Efeito sonoro \\
+\midrule
+Sequência & mover a figura inteira para cima/baixo & impulso, previsibilidade \\
+Inversão & inverter a direção dos intervalos & familiar, mas estranho \\
+Aumento & alongar as durações & ênfase, fechamento \\
+Fragmentação & pegar só metade do motivo & aceleração, tensão \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Forma: o trabalho de uma seção, não o seu rótulo}
+
+Uma estrutura comum de 16 compassos pode ser AABA, verso--refrão ou intro--verso--refrão--ponte--outro. O rótulo importa menos que o trabalho rítmico/harmônico de cada seção:
+
+\begin{itemize}
+  \item \textbf{Verso}: narrativa, tensão mais baixa, ritmo mais estável, muitas vezes I--vi--IV--V ou um loop;
+  \item \textbf{Refrão}: o hook, ritmo mais denso ou mais agudo, a harmonia muitas vezes retorna a I, cadência forte no fim;
+  \item \textbf{Ponte}: contraste, o ritmo pode desacelerar ou acelerar, a harmonia muitas vezes toma emprestado ou modula;
+  \item \textbf{Transição}: use hemíola, síncope ou uma sequência ascendente para levar o ouvido até a próxima seção.
+\end{itemize}
+
+Oito compassos podem se dividir como ``2+2+4'': dois compassos estabelecem o motivo, dois compassos o sequenciam/invertem, quatro compassos entregam o pico e a cadência. Se os oito compassos compartilham um mesmo padrão rítmico, soa como um loop; se o compasso muda a cada dois compassos, soa como um exercício.
+
+\section{Compasso composto e arquitetura da frase em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Metallica, ``Nothing Else Matters''} (6/8): Dois tempos amplos de semínima pontuada divididos em três dão ao arpejo um pulso balançante e íntimo que ainda assim cresce até virar um hino.
+  \item \textbf{Queen, ``We Are the Champions''} (6/8): Constrói uma tensão contida sobre um verso balançante em 6/8 antes de abrir o refrão numa liberação coral completa sobre o mesmo pulso composto.
+  \item \textbf{Jay Chou, ``Common Jasmin Orange'' (七里香)}: Liga motivos curtos de resposta ao longo do verso, quebra o ritmo da frase na ponte e resolve com clareza de volta ao refrão.
+\end{itemize}
+
+\section{Exercícios}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 6/8 e 3/4 contêm seis colcheias; por que soam diferentes?\\
+  \emph{Resposta:} 6/8 as agrupa em duas batidas grandes de três colcheias; 3/4 tem três tempos iguais de semínima; o ciclo de acentos difere.
+  \item Escreva um ritmo 4/4 de dois compassos cujo segundo compasso sugira 3/4 por meio de hemíola.\\
+  \emph{Exemplo:} compasso 1 com quatro tempos uniformes; compasso 2 agrupa as colcheias como 3+3+2.
+  \item Aplique sequência, inversão e aumento ao motivo de quatro notas ``1 2 3 5''.\\
+  \emph{Exemplo:} sequência 2 3 4 6; inversão 1 7 6 4 (eixo 1); aumento 1 1 2 2 3 3 5 5 (durações dobradas).
+  \item Analise uma passagem de oito compassos e marque o seu pico e o tipo de cadência.\\
+  \emph{Resposta:} o pico geralmente é o topo da sequência ou a nota mais aguda; leia o baixo e os acordes dos dois últimos compassos: V--I autêntica, V--vi deceptiva.
+  \item Por que deixar espaço depois de uma síncope contínua?\\
+  \emph{Resposta:} para que o ouvinte possa se realinhar ao tempo; uma síncope sem pouso perde a direção.
+  \item No Yeban, faça sequência, inversão, aumento e fragmentação de ``1 2 3 5'' e monte oito compassos; pelo menos uma variação deve mudar o compasso ou acrescentar uma hemíola.\\
+  \emph{Exemplo:} compassos 1--2 original, 3--4 sequência, 5--6 inversão, 7--8 aumento mais fragmentação; o compasso 8 fecha com uma hemíola 3+3+2.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+\endhead
+6/8 e hemíola & \texttt{music-theory-compound-meter} & Figura 12-1 \\
+Acentos e 3:2 & \texttt{music-theory-groove-hemiola} & Regras \\
+Frase e motivo & \texttt{music-theory-phrase-motif} & Tabela 12-1 \\
+Trabalhos das seções & \texttt{music-theory-section-function} & Estrutura \\
+Como fazer no Yeban & \texttt{music-theory-motif-variations} & Operação \\
+Exercícios & \texttt{music-theory-ch12-practice} & Respostas neste capítulo \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Leitura complementar}
+\addcontentsline{toc}{section}{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Wikipedia: Duple and quadruple meter}: \url{https://en.wikipedia.org/wiki/Duple_and_quadruple_meter}. Contrasta agrupamentos de tempos simples e compostos, como 6/8 versus 3/4.
+  \item \textbf{Wikipedia: Phrase (music)}: \url{https://en.wikipedia.org/wiki/Phrase_(music)}. Explica como motivos, frases e cadências se montam em formas maiores de música.
+\end{itemize}
