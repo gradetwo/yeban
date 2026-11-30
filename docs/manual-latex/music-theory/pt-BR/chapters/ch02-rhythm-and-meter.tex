@@ -1,0 +1,212 @@
+\chapter{Ritmo e compasso}
+
+\classquote{使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。\\
+Let its turns and straight lines, its richness and spareness, its high and low, its rhythm be enough to move the goodness in people’s hearts—and no more.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Curvas versus retas, riqueza versus escassez, agudo versus grave: tudo isso descreve o formato de uma linha. O ritmo é nomeado ao lado deles, não como decoração, mas como o esqueleto do tempo.}
+
+\label{sec:rhythm-and-meter}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Contar o pulso de uma música e dizer se ela está em 4/4, 3/4 ou 6/8.
+  \item Ler valores das notas, pontos, ligaduras e pausas, e converter ``quanto tempo'' em batidas e segundos.
+  \item Ouvir e escrever síncope e backbeat básicos, em vez de colocar cada nota no tempo forte.
+  \item No Yeban, ajustar andamento, fórmula de compasso, régua, quantização e metrônomo numa única grade consistente antes de escrever o ritmo.
+\end{itemize}
+
+\section{Pulso, batida e andamento}
+
+A música primeiro tem um pulso; organizar esse pulso em intervalos iguais dá batidas. Agrupar batidas dá compassos. A fórmula de compasso diz quantas batidas há por compasso; o andamento diz a velocidade de uma batida.
+
+O andamento é medido em BPM (batidas por minuto). Se uma batida é o valor de nota indicado pelo denominador da fórmula de compasso, então:
+
+\begin{equation}
+  T_{\text{beat}} = \frac{60}{\mathrm{BPM}}\ \text{seconds},
+  \qquad
+  T_{\text{bar}} = N_{\text{beats}} \times T_{\text{beat}}.
+  \label{eq:beat-duration}
+\end{equation}
+
+A 120 BPM, uma batida dura 0,5 s; um compasso 4/4 dura 2 s e um compasso 3/4 dura 1,5 s. O andamento muda a velocidade, não a altura nem o timbre: a mesma melodia duas vezes mais rápida parece urgente, mas seus nomes de notas não mudam.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \node[anchor=west] at (-0.1,3.6) {\textbf{4/4} (four beats per bar: strong--weak--medium--weak)};
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,2) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,2) rectangle (1,2.65);
+  \fill[blue!16] (2,2) rectangle (3,2.65);
+  \fill[blue!28] (4,2) rectangle (5,2.65);
+  \fill[blue!16] (6,2) rectangle (7,2.65);
+  \node at (0.5,2.33) {strong};
+  \node at (2.5,2.33) {medium};
+  \draw[thick] (4,1.9) -- (4,2.75) node[above] {\tiny bar line};
+  \node[anchor=west] at (8.1,2.33) {two bars};
+
+  \node[anchor=west] at (-0.1,1.2) {\textbf{3/4} (three beats per bar: strong--weak--weak)};
+  \foreach \i in {0,...,5} {\draw[black!25] (\i,0) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,0) rectangle (1,0.65);
+  \fill[blue!16] (2,0) rectangle (3,0.65);
+  \fill[blue!28] (3,0) rectangle (4,0.65);
+  \node at (0.5,0.33) {strong};
+  \draw[thick] (3,-0.1) -- (3,0.75); \node[font=\tiny] at (3,-0.30) {bar line};
+  \node[anchor=west] at (6.1,0.33) {two bars};
+\end{tikzpicture}
+
+\small Figura 2-1. Grupos de batidas em 4/4 e 3/4. O sombreado marca apenas as posições fortes/fracas; não significa que você deva tocar nesses volumes.
+\end{center}
+
+\section{Fórmula de compasso: batidas por compasso e a unidade de batida}
+
+Uma fórmula de compasso parece uma fração, mas não é aritmética:
+
+\begin{itemize}
+  \item \textbf{Numerador}: número de batidas por compasso.
+  \item \textbf{Denominador}: qual valor de nota conta como uma batida: 4 = semínima, 8 = colcheia, 2 = mínima.
+\end{itemize}
+
+4/4 significa quatro batidas por compasso com a semínima como batida; 3/4 significa três; 2/4 significa duas. 6/8 é um compasso composto: seis colcheias por compasso, agrupadas 3+3, com acentos na primeira e na quarta colcheias. Parece ``duas batidas, cada uma com três subdivisões''.
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+\toprule
+Compasso & Batidas por compasso & Unidade de batida & Acentos típicos \\
+\midrule
+4/4 & 4 & semínima & 1 forte, 3 médio, 2/4 fracos \\
+3/4 & 3 & semínima & 1 forte, 2/3 fracos (sensação de valsa) \\
+2/4 & 2 & semínima & 1 forte, 2 fraco (sensação de marcha) \\
+6/8 & 6 colcheias & colcheia & 1 forte, 4 médio, agrupadas 3+3 \\
+\bottomrule
+\end{tabular}
+
+Tabela 2-1. Quatro compassos para iniciantes. As ``batidas'' de 6/8 costumam ser contadas na escuta como dois grupos de três.
+\end{center}
+
+4/4 e 2/2 (alla breve) são parentes, mas 2/2 tem duas batidas por compasso com a mínima como batida; parece mais rápido e mais amplo. Não anote um como o outro.
+
+\section{Valores das notas: da semibreve à semicolcheia}
+
+Os valores das notas se dividem pela metade passo a passo a partir da semibreve:
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \y/\name/\beats/\sec/\w in {0/whole note/4/2.0/4, 1/half note/2/1.0/2, 2/quarter note/1/0.5/1, 3/eighth note/0.5/0.25/0.5, 4/sixteenth note/0.25/0.125/0.25} {
+    \draw[fill=blue!18,draw=blue!55!black] (0,\y*0.75) rectangle ++(\w,0.38);
+    \node[anchor=west] at (4.3,\y*0.75+0.19) {\name: \beats\ beat(s), about \sec\ s at 120 BPM};
+  }
+\end{tikzpicture}
+
+\small Figura 2-2. Valores relativos das notas semibreve, mínima, semínima, colcheia e semicolcheia a 120 BPM, com a semínima como uma batida.
+\end{center}
+
+Um ponto acrescenta metade do valor original: uma semínima pontuada é 1,5 batida, uma mínima pontuada é 3 batidas. Uma ligadura une notas adjacentes da mesma altura num som mais longo, sem novo ataque; um legato liga alturas diferentes para marcar uma frase, em vez de somar durações. Eles parecem semelhantes, mas fazem trabalhos diferentes.
+
+Uma tercina divide o espaço de duas batidas em três partes iguais, cada uma com 2/3 de batida; é um ritmo de 3-contra-2, não uma mudança de compasso. Iniciantes devem dominar primeiro os valores de mínima, semínima, colcheia e pontuados; as tercinas voltam no Capítulo 7.
+
+\section{Pausas, posições fracas e anacruses}
+
+Uma pausa é ``tempo sem som'', e não ``sem música''. Pausas de semibreve, mínima, semínima e colcheia duram o mesmo que suas notas correspondentes; elas ainda contam para a duração total do compasso. Não as elimine só porque são silenciosas.
+
+Uma posição fraca é um ponto dentro de uma batida que não recebe o acento principal. Uma anacruse é uma frase que começa numa posição fraca e deixa o primeiro compasso incompleto. Uma anacruse não é um erro: ela permite que a frase ``dê um passo antes de pousar'', e refrãos pop costumam usá-la.
+
+Julgue as posições fortes e fracas pela subdivisão, não apenas pelo número da batida: em 4/4, a primeira batida é forte, mas a segunda colcheia dessa batida é fraca. A síncope desloca os acentos exatamente para essas posições fracas.
+
+\section{Síncope e backbeat}
+
+A síncope coloca o acento numa batida fraca ou numa posição fraca, de modo que o ouvinte sente ``o pulso está lá, mas o acento não está no tempo forte''. Duas formas comuns:
+
+\begin{itemize}
+  \item \textbf{Backbeat}: em 4/4, acentue as batidas 2 e 4, enquanto 1 e 3 ficam mais leves; a bateria pop costuma colocar a caixa ali.
+  \item \textbf{Síncope de posição fraca}: comece na segunda metade de uma batida, ou deixe uma nota atravessar o próximo tempo forte, criando uma sensação de empurrar ou de atraso.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,1) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,4,6} {\fill[blue!45] (\i+0.1,1.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,1.95) {\textbf{Straight}};
+
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,0) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,3,5,7} {\fill[red!45] (\i+0.1,0.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,0.80) {\textbf{Syncopated}};
+\end{tikzpicture}
+
+\small Figura 2-3. Versões direta e sincopada de um compasso 4/4. Em cima: acentos nas posições de colcheia 1, 3, 5, 7; embaixo: os acentos se deslocam para as posições fracas 3, 6, 8. As células são colcheias; os blocos marcam ataques, não durações iguais.
+\end{center}
+
+Síncope não é ``tocar errado''. O teste é saber se o pulso subjacente continua contável depois de remover os acentos. Se os ouvintes sentirem ``a batida está lá, o acento mudou de lugar'', é síncope; se não conseguirem contar nada, o ritmo está simplesmente desalinhado.
+
+\section{Andamento, groove e estilo}
+
+As mesmas notas em velocidades diferentes criam um groove diferente. 4/4 a 120 BPM parece estável, a 140 BPM parece urgente, a 70 BPM parece pesado. A execução com swing torna as colcheias longa–curta em vez de iguais; a execução direta as mantém uniformes. O swing é um tratamento de execução/arranjo, não uma mudança de compasso: a partitura continua anotando colcheias, e o tratamento vive na execução ou no processamento.
+
+Não mude andamento, compasso e síncope ao mesmo tempo. Mude uma variável de cada vez: conte primeiro as colcheias diretas, acrescente o backbeat em segundo lugar e só então tente a síncope de posição fraca, para que seu ouvido saiba de onde vem cada mudança.
+
+\section{Como fazer no Yeban}
+
+\begin{enumerate}
+  \item Ao criar um projeto, ajuste andamento (BPM), fórmula de compasso e taxa de amostragem nos detalhes da página inicial. O numerador da fórmula de compasso vai de 1 a 32; o denominador oferece 1/2/4/8/16/32. Depois que o projeto existe, a régua desenha compassos e linhas de batida a partir desse compasso.
+  \item O Transporte mostra um campo de BPM; mudá-lo atualiza tanto a velocidade de reprodução quanto a largura dos compassos. Comece entre 90 e 120 BPM, onde dá para contar com clareza.
+  \item O menu tem um botão de ``metrônomo''. Ligue-o e conte com o clique: quatro por compasso em 4/4, três em 3/4, dois grupos de três em 6/8. Primeiro acompanhe de ouvido, sem olhar para a tela.
+  \item Na área de arranjo, leia a régua: as linhas verticais são barras de compasso e os números são números de compasso; aproxime o zoom para ver as linhas de batida e as subdivisões. Antes de escrever um clip, confirme em qual compasso ele começa e termina.
+  \item No Piano Roll, use a ferramenta de desenho (tecla numérica \texttt{2}); a grade se ajusta à quantização atual, então a escrita rápida não sai do lugar. Para corrigir o timing tocado à mão, use ``Editar $\rightarrow$ Quantizar Notas (1/16)''.
+  \item Pressione \texttt{Space} e conte com o Transporte. Se os acentos continuarem caindo nos contratempos, verifique primeiro se as notas estão na segunda metade de cada batida; não culpe a monitoração antes disso.
+\end{enumerate}
+
+\screenshot{piano-roll-rhythm-grid}{Grade rítmica do Piano Roll e fórmula de compasso}{Grade rítmica do Piano Roll e fórmula de compasso}
+
+\textbf{Nota de escopo:} este volume trata o swing como conceito de groove e de escrita. O parâmetro de swing no gerador de bateria do Yeban pertence aos volumes de instrumentos/arranjo e não é desenvolvido aqui. Compasso, BPM e operações de grade seguem como descrito neste capítulo.
+
+\section{Groove e compasso em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Michael Jackson, ``Billie Jean''} (4/4, ca.\ 117 BPM): Quase nenhum fill de bateria; chimbais constantes em colcheias e uma linha de baixo sincopada travam o groove com tanta firmeza que o pocket carrega a faixa inteira.
+  \item \textbf{Queen, ``We Will Rock You''} (4/4): Dois pisões e uma palma transformam batidas fortes e fracas em memória corporal instantânea, provando que uma célula rítmica mínima pode impulsionar uma música inteira.
+  \item \textbf{Jay Chou, ``Rice Field'' (稻香)} (4/4): Rasgueados de violão fora do tempo se combinam com a síncope vocal parecida com fala para criar um movimento relaxado e ensolarado para a frente.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Quanto dura um compasso 4/4 a 120 BPM? E a 90 BPM?\\
+  \emph{Dica:} uma batida dura 60/BPM segundos; 4/4 tem quatro batidas.\\
+  \emph{Resposta:} 2 s a 120 BPM; \(4 \times 60/90 \approx 2,67\) s a 90 BPM.
+  \item 3/4 e 6/8 costumam soar ``em grupos de três''. Como difere a contagem de batidas deles?\\
+  \emph{Resposta:} 3/4 tem três batidas de semínima por compasso; 6/8 tem seis colcheias agrupadas 3+3, com acentos na primeira e na quarta colcheias.
+  \item Quantas batidas tem uma semínima pontuada? E uma mínima pontuada?\\
+  \emph{Resposta:} 1,5 batida; 3 batidas.
+  \item Se você transformar um padrão 4/4 direto em backbeat, quais batidas carregam o acento?\\
+  \emph{Resposta:} as batidas 2 e 4 (a segunda e a quarta batidas de cada compasso).
+  \item No Yeban, crie um projeto 4/4 a 100 BPM, ligue o metrônomo e escreva dois compassos de colcheias com padrão forte–fraco–forte–fraco; depois acrescente uma nota na segunda metade da batida 2 no segundo compasso e ouça a síncope.\\
+  \emph{Dica:} Alinhe primeiro com a barra de compasso e conte as oito semicélulas de cada batida; não adivinhe as posições arrastando.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+\endhead
+Pulso, batida e andamento & \texttt{music-theory-pulse-beat-tempo} & conceito / Equação \eqref{eq:beat-duration} \\
+Fórmula de compasso & \texttt{music-theory-time-signature} & Tabela 2-1 \\
+Valores das notas & \texttt{music-theory-note-values} & Figura 2-2 \\
+Pausas, posições fracas, anacruses & \texttt{music-theory-rests-weak-beats} & conceito \\
+Síncope e backbeat & \texttt{music-theory-syncopation-backbeat} & Figura 2-3 \\
+Andamento e groove & \texttt{music-theory-groove-tempo} & conceito \\
+Como fazer no Yeban & \texttt{music-theory-timeline-grid} & procedimento \\
+Exercícios & \texttt{music-theory-ch2-practice} & respostas acima \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Meter.”} \url{https://openmusictheory.github.io/meter.html} — explica pulso, agrupamento e fórmulas de compasso com exemplos anotados.
+  \item \textbf{YouTube, “Music Theory: Rhythm.”} \url{https://www.youtube.com/watch?v=57GvxD3XRyM} — anima pulso, batida e compasso para que você ouça a grade antes de nomeá-la.
+\end{itemize}
