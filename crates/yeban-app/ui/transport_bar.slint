@@ -1102,6 +1102,10 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-play-button";
                         accessible-label: @tr("播放 / 暂停 (Space)");
+                        // T-FIX-2003167：屏读器必须听到开/关态；视觉已有字形/底色。
+                        accessible-value: root.is-playing
+                            ? @tr("播放中")
+                            : @tr("已暂停");
                         accessible-action-default => { root.toggle-play(); }
                         // 扁平档：未播放 = 透明（只有绿三角），悬停才浮出淡绿底；拟物档
                         // 保留常亮软触面。播放态两档都用同色实心底（状态必须一眼可见）。
@@ -1134,6 +1138,10 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-record-button";
                         accessible-label: @tr("录音");
+                        // T-FIX-2003167：录音键同样把臂/未臂状态暴露给屏读器。
+                        accessible-value: root.is-recording
+                            ? @tr("录音中")
+                            : @tr("未录音");
                         accessible-action-default => { root.toggle-record(); }
                         // 同播放键：扁平档空转透明，只有红圆；悬停浮出淡红底。
                         background: root.is-recording

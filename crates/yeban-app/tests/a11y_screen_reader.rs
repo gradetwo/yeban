@@ -643,6 +643,39 @@ fn the_value_and_checked_channels_track_the_live_state() {
     report_line(&format!(
         "a11y channels: timecode={timecode} playhead={playhead} （一致）"
     ));
+
+    // ---- 子判据 ③c：走带播放/录音键的 value 必须暴露开/关状态 ----
+    let play_off = tree
+        .find_by_id("transport-play-button")
+        .and_then(|node| node.value.clone())
+        .expect("走带播放键必须有 accessible-value（读屏要念播放/暂停状态）");
+    assert_eq!(play_off, "已暂停", "装配态未播放 ⇒ 播放键应读“已暂停”");
+    let record_off = tree
+        .find_by_id("transport-record-button")
+        .and_then(|node| node.value.clone())
+        .expect("走带录音键必须有 accessible-value（读屏要念录音开关状态）");
+    assert_eq!(record_off, "未录音", "装配态未录音 ⇒ 录音键应读“未录音”");
+
+    port.ui().set_is_playing(true);
+    port.ui().set_is_recording(true);
+    let tree = port.refresh_tree(None).expect("状态切换后必须能重抓控件树");
+    assert_eq!(
+        tree.find_by_id("transport-play-button")
+            .and_then(|node| node.value.clone())
+            .as_deref(),
+        Some("播放中"),
+        "播放态 ⇒ 播放键的读屏值必须变成“播放中”"
+    );
+    assert_eq!(
+        tree.find_by_id("transport-record-button")
+            .and_then(|node| node.value.clone())
+            .as_deref(),
+        Some("录音中"),
+        "录音态 ⇒ 录音键的读屏值必须变成“录音中”"
+    );
+    port.ui().set_is_playing(false);
+    port.ui().set_is_recording(false);
+    report_line("a11y channels: 播放/录音键 value 跟随 is-playing/is-recording 开关");
 }
 
 /// `ddd.dd.ddd`：三小节数字点两位拍点三位 ticks（`transport-timecode` 的唯一读法）。
