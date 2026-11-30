@@ -889,9 +889,9 @@ fn read_licence_whitelist_from(manifest: &std::path::Path) -> Result<Vec<String>
 
 /// 仓库根：由 `CARGO_MANIFEST_DIR` 反推（与 `undo_session::production_source_roots` 同法）。
 fn repo_root() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
+    // T-FIX-1979：发行包无源码树 ⇒ 运行时按可执行文件/安装资源目录解析，
+    // ⛔ 不把编译期构建机路径放进清单定位与错误信息。
+    crate::domain::sample_roots::runtime_asset_root()
 }
 
 /// 白名单不可用（读不到／结构不对）⇒ **结构化拒绝**（⛔ 绝不放行）。

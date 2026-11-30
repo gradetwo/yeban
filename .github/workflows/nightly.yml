@@ -255,6 +255,16 @@ jobs:
           # GPLv3 再分发：许可原文随包。缺了它宁可不发（LICENSE 是红线 1 保护文件，只读不动）。
           install -m 0644 LICENSE "stage/$NAME/LICENSE"
 
+          # T-FIX-1979：发行包形态（无源码树）必须自带内置音源清单与许可白名单，
+          # 否则「音源管理」读不到清单、MCP `yeban_import_audio` 因白名单不可用全拒。
+          # 清单里的 `repo`/`pin`/`sfz` 指向按需下载的采样包，⛔ 不需要把 assets 整棵树打进包。
+          mkdir -p "stage/$NAME/assets/samples"
+          install -m 0644 assets/samples/manifest.json "stage/$NAME/assets/samples/manifest.json"
+          test -s "stage/$NAME/assets/samples/manifest.json" || {
+            echo "✗ 发行包缺 assets/samples/manifest.json（音源管理与导入白名单会失效）"
+            exit 1
+          }
+
           # 随包证据：让"这个包凭什么可发"在包里可读，而不是只存在于 CI 日志里。
           # ⚠ nightly 不是 release：这里不写 MUST-GATE-009 的证明（那是 release.yml 的职责），
           #   只写"默认档构建"这一事实 + 两个二进制的哈希；要 009 证明就去看对应版本的 release。

@@ -131,6 +131,39 @@ pub(crate) fn library_root() -> PathBuf {
     )
 }
 
+/// ⭐ T-FIX-1979：发行包里没有源码树 ⇒ ⛔ 不能用编译期 `CARGO_MANIFEST_DIR` 当仓库根。
+/// 按序试：显式环境变量 → 可执行文件同目录 → 安装资源目录 → 安装前缀 → cwd →
+/// 编译期源码根（**仅当它真有清单时**，开发期兼容；发行包里它不存在 ⇒ 绝不出现在错误信息里）。
+/// 一个都没找到时返回相对根 `.`，让错误信息只给出 `./assets/samples/manifest.json` 而不是构建机绝对路径。
+pub(crate) fn runtime_asset_root() -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(root) = std::env::var("YEBAN_ASSETS_ROOT")
+        && !root.is_empty()
+    {
+        candidates.push(PathBuf::from(root));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.to_path_buf());
+        candidates.push(dir.join("Resources"));
+        candidates.push(dir.join("resources"));
+        candidates.push(dir.join(".."));
+        candidates.push(dir.join("../.."));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd);
+    }
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    for candidate in candidates {
+        let path = candidate.join("assets/samples/manifest.json");
+        if path.is_file() {
+            return candidate.canonicalize().unwrap_or(candidate);
+        }
+    }
+    // 没找到也⛔ 不把构建机绝对路径交给调用方（错误里只出现相对路径）。
+    PathBuf::from(".")
+}
 /// ⭐ **仓库根目录**（`CARGO_MANIFEST_DIR/../..`）—— 内置 SFZ 清单相对路径的契约根。
 ///
 /// 逐条照 `yeban-app/src/sfz_load.rs:984` 的 `repo_root()`：
@@ -139,11 +172,7 @@ pub(crate) fn library_root() -> PathBuf {
 /// `crates/yeban-app/../..` 是**同一个**仓库根。
 pub(crate) fn repo_root() -> &'static Path {
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    ROOT.get_or_init(|| {
-        let raw = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        raw.canonicalize().unwrap_or(raw)
-    })
-    .as_path()
+    ROOT.get_or_init(runtime_asset_root).as_path()
 }
 
 #[cfg(test)]
