@@ -1,0 +1,248 @@
+\chapter*{Como este volume está organizado}
+\addcontentsline{toc}{chapter}{Como este volume está organizado}
+\label{ch:plan}
+
+\section*{O que este volume resolve}
+\addcontentsline{toc}{section}{O que este volume resolve}
+
+\emph{\term{Arranjo e Orquestração}{arrangement}} responde a uma pergunta prática: \textbf{dada uma melodia, uma progressão de acordes ou um groove de bateria, como transformá-los em uma peça completa, em camadas, que possa ser realizada no Yeban?} Trata-se do que escrever, para qual voz e em qual camada. Não se trata de polir som gravado; isso pertence ao volume de mixagem e masterização.
+
+O volume pressupõe que você saiba criar um projeto, adicionar faixas, posicionar clips e abrir o Piano Roll no Yeban. Caso contrário, leia primeiro os capítulos do Guia do Usuário sobre projetos, faixas e clips, e sobre o Piano Roll.
+
+\section*{Mapa dos dezenove capítulos}
+\addcontentsline{toc}{section}{Mapa dos dezenove capítulos}
+
+\begin{longtable}{p{0.07\textwidth}p{0.28\textwidth}p{0.32\textwidth}p{0.25\textwidth}}
+\toprule
+Cap. & Tema & Depois de estudar & Onde isso aparece no Yeban \\
+\midrule
+\endfirsthead
+\toprule
+Cap. & Tema & Depois de estudar & Onde isso aparece no Yeban \\
+\midrule
+\endhead
+1 & Visão geral do arranjo & Usar um cartão de função de quatro camadas para ouvir o que falta em uma música & Demo de seis faixas, solo/mudo, Piano Roll \\
+2 & Estrutura da música & Desenhar a curva de energia de verso, refrão e ponte & Marcadores de seção, área de arranjo, painel de visão geral \\
+3 & Seção rítmica & Fazer bateria, baixo e comping compartilharem o groove & Faixas de áudio e MIDI, velocidade, quantizar \\
+4 & Camada harmônica & Escrever pads, arpejos e instrumentos de acordes sem empastar & Faixa de acordes, Piano Roll, rack de dispositivos \\
+5 & Melodia e contraponto & Escrever um lead, uma contralinha e frases de resposta & Cópias de clips MIDI, transposição, faixa de velocidade \\
+6 & Orquestração de cordas & Dividir uma seção de cordas em vozes sensatas & Faixas de cordas, instrumentos SFZ, automação \\
+7 & Madeiras e metais & Escolher registros e combinações sem cobrir o vocal & Camadas em várias faixas, pan, faders \\
+8 & Arranjo eletrônico e pop & Construir textura com camadas de sintetizador, samples e loops & Parâmetros de sintetizador, pool de assets, loops de clips \\
+9 & Arranjo vocal & Arranjar lead, harmonia e vocais empilhados & Várias faixas vocais, alinhamento de clips, exportação de stems \\
+10 & Passo a passo & Levar um exemplo folk e um exemplo pop do início ao fim & Salvar projeto, exportação WAV, exportação de stems \\
+11 & Visão geral dos gêneros & Comparar oito gêneros do mundo real com quatro critérios antes de mergulhar nos capítulos 12--19 & Marcadores de faixa/seção, Piano Roll, automação, Solo/Mudo \\
+12 & Pop & Moldar um esqueleto pop de oito compassos em torno de hooks, contraste e espaço vocal & Vocal de áudio, drum machine, Piano Roll, automação \\
+13 & Rock & Impulsionar a dinâmica baixo-alto com camadas de guitarra distorcida e um núcleo rítmico travado & Camadas de guitarra/baixo, velocidade da bateria, equilíbrio de faders \\
+14 & Música eletrônica de dança & Alocar camadas por banda de frequência e construir um arco de tensão até o drop & Cutoff do filtro do sintetizador, ducking com pumping, automação de seção \\
+15 & Hip-hop & Abrir espaço para o 808, a bateria e o vocal de rap dentro de um loop apertado & Sub 808, rulos de hi-hat, fatias de sample, faixa vocal \\
+16 & Jazz & Escrever a sensação de swing e a interação conversacional entre seção rítmica e lead & Voicings de sétima/estendidos, timing de swing, passagens de solo \\
+17 & Folk & Sustentar a narrativa com violão e camadas de cor contidas & Violão, percussão leve, dinâmica vocal intimista \\
+18 & Trilha sonora de filme & Servir à narrativa da imagem com leitmotivs, pontos de sincronização e crescendos dinâmicos & Camadas de cordas/metais, marcadores, automação ampla \\
+19 & Guofeng & Combinar o espaço respiratório pentatônico e instrumentos tradicionais com groove moderno & Vozes SFZ tradicionais, linhas pentatônicas, ritmo moderno \\
+\bottomrule
+\end{longtable}
+
+\section*{Três trilhas de aprendizagem}
+\addcontentsline{toc}{section}{Três trilhas de aprendizagem}
+
+\begin{itemize}
+\item \textbf{Do zero}: leia os capítulos 1--5 em ordem e faça ao menos um exercício de oito compassos por capítulo; termine com o passo a passo do capítulo 10, depois leia o capítulo 11 e escolha um gênero independente dos capítulos 12--19 para construir seu esqueleto de oito compassos.
+\item \textbf{Produtor}: comece com os capítulos 2, 3, 4, 8, 10 e 11; consulte os capítulos 6 e 7 quando surgir uma parte de cordas ou de metais.
+\item \textbf{Orquestrador}: leia os capítulos 1, 2, 4, 6, 7, 9 e 11 com atenção; use os capítulos 3 e 5 como apoio para ritmo e melodia.
+\end{itemize}
+
+\section*{Convenções de redação e revisão}
+\addcontentsline{toc}{section}{Convenções de redação e revisão}
+
+\begin{itemize}
+\item Um termo é apresentado como ``chinês (inglês)'' na primeira ocorrência e indexado ao final. Os termos novos deste volume estão listados na tabela de termos abaixo.
+\item As capturas de tela da interface usam o marcador \verb|\screenshot{name}{caption}|. Os nomes são em minúsculas e hifenizados; a gestão captura e preenche as imagens a partir da lista de recibos.
+\item As figuras conceituais, os diagramas de fluxo e os exemplos de notação são desenhados em TikZ e distribuídos com o código-fonte. O texto de uma figura explica relações; ele nunca finge ser uma captura de tela real.
+\item Cada capítulo termina com uma tabela de mapeamento de tópicos de ajuda, da seção ao âncora de ajuda no aplicativo. Os âncoras são em minúsculas e hifenizados para embutir na ajuda do aplicativo.
+\item As afirmações sobre o produto limitam-se a itens que existem na ponta atual (live tip) e no manual atual do aplicativo. Recursos não implementados ou planejados são omitidos ou marcados explicitamente como ``ainda não disponível''.
+\end{itemize}
+
+\section*{Glossário deste volume}
+\addcontentsline{toc}{section}{Glossário deste volume}
+
+Esta tabela lista os termos especializados usados neste volume e seu significado aqui. As entradas foram incorporadas ao glossário compartilhado (\texttt{common/glossary-en.tex}); duplicatas e conflitos ignorados durante a incorporação estão registrados em \texttt{GLOSSARY-MERGE.md}.
+
+\begin{longtable}{p{0.24\textwidth}p{0.24\textwidth}p{0.44\textwidth}}
+\toprule
+Chinês & Inglês & Significado neste volume \\
+\midrule
+\endfirsthead
+\toprule
+Chinês & Inglês & Significado neste volume \\
+\midrule
+\endhead
+编曲层次 & arrangement layer & Uma das quatro camadas funcionais: ritmo, harmonia, melodia, cor/atmosfera; não é uma contagem fixa de faixas. \\
+角色卡 & role card & Três perguntas respondidas antes de escrever uma parte: função, registro, caráter rítmico. \\
+能量曲线 & energy curve & Um gráfico compasso a compasso de loudness, densidade e contagem de instrumentos ao longo das seções. \\
+织体 & texture & Como as vozes se combinam em registro, densidade rítmica e timbre. \\
+声部避让 & voice avoidance & Manter duas partes sem competir no mesmo registro e no mesmo tempo. \\
+节奏组 & rhythm section & Bateria, baixo e instrumentos de comping responsáveis pelo groove e pelo movimento das fundamentais. \\
+铺底 & pad bed & Acordes sustentados ou de movimento lento que sustentam o fundo harmônico. \\
+琶音 & arpeggio & Um acorde tocado como uma sequência de notas isoladas, em vez de um bloco. \\
+对位 & counterpoint & Duas ou mais linhas melódicas que se movem de forma independente e ainda assim se encaixam. \\
+呼应句 & call-and-response & Uma frase curta de resposta após uma frase principal, geralmente em outra voz. \\
+弦乐组 & string section & Primeiros e segundos violinos, viola, violoncelo e contrabaixo como um grupo dividido. \\
+木管组 & woodwind section & Flauta, oboé, clarinete, fagote e madeiras relacionadas como um grupo. \\
+铜管组 & brass section & Trompete, trompa, trombone, tuba e metais relacionados como um grupo. \\
+叠唱 & vocal stacking & Gravar a mesma letra várias vezes para obter um som vocal mais espesso. \\
+走查 & walkthrough & Uma revisão seção por seção de uma peça completa em confronto com o projeto Yeban. \\
+Verse & verse & A seção que conta a história e dá informações; geralmente de energia mais baixa. \\
+Chorus & chorus & A seção mais memorável, com a harmonia e a instrumentação mais completas. \\
+Pre-chorus & pre-chorus & A elevação entre verso e refrão; sua função é criar expectativa. \\
+Bridge & bridge & Uma seção intermediária contrastante, muitas vezes mudando acordes, groove ou timbre; não é um segundo verso. \\
+Outro & outro & A seção de encerramento ou de fade-out. \\
+Section marker & section marker & Uma marca na régua do arranjo que mostra o início e o fim de uma seção. \\
+Instrumentation budget & instrumentation budget & Uma tabela por seção do que cada camada adiciona ou remove, controlando energia e contraste. \\
+Transition & transition & Um recurso que une duas seções: corte seco, fill, transição harmônica ou espaço. \\
+Hard cut & hard cut & Mudar de seção diretamente em uma linha de compasso ou tempo forte, sem fill. \\
+Fill & fill & Um gesto de um compasso de bateria, baixo ou guitarra que conduz o ouvido para a próxima seção. \\
+Groove & groove & O caráter rítmico criado por acentos, espaço e impulso. \\
+Anchor & anchor & A voz ou o posicionamento que fixa o tempo e a fundamental, geralmente bumbo e fundamentais do baixo. \\
+Backbeat & backbeat & O acento da caixa nos tempos 2 e 4 ou em outros tempos fracos. \\
+Half-time & half-time & Uma sensação de bateria que estica o tempo percebido por um fator de aproximadamente dois. \\
+Four-on-the-floor & four-on-the-floor & Um esqueleto de dança com um bumbo em cada tempo. \\
+Root & root & A nota fundamental de um acorde; o baixo deve torná-la audível primeiro. \\
+Same-note repetition rate & same-note repetition rate & A proporção de notas em uma parte de baixo ou de groove que repetem a mesma altura. \\
+Leap & leap & Um salto de intervalo grande entre notas adjacentes; neste volume, cinco semitons ou mais. \\
+Comping & comping & Escrita rítmica de guitarra/teclado que dá acordes nos tempos-chave e deixa espaço nos demais. \\
+Quantize grid & quantize grid & A grade de tempo à qual as notas se alinham; alinhe o esqueleto, humanize os ornamentos. \\
+Harmony layer & harmony layer & A camada funcional que carrega o movimento dos acordes, a textura e o suporte harmônico. \\
+Harmonic rhythm & harmonic rhythm & A taxa de mudança de acordes, p.\,ex.\ uma vez por compasso ou a cada dois tempos. \\
+Voice leading & voice leading & Como as vozes individuais se movem entre acordes adjacentes; a suavidade em primeiro lugar. \\
+Close voicing & close voicing & Um acorde com suas notas agrupadas, adequado para registros médio/agudo. \\
+Open voicing & open voicing & Um acorde com suas notas espalhadas, adequado para pads e cordas. \\
+Inversion & inversion & Mover a fundamental para fora da voz mais grave, usando a terça, a quinta ou a sétima como baixo. \\
+Top voice & top voice & A voz mais aguda de um voicing de acorde, muitas vezes usada como linha melódica. \\
+Chord lane & chord lane & A faixa abaixo da área de arranjo que mostra e alinha as mudanças de acordes. \\
+Tension & tension & Instabilidade não resolvida em um acorde, muitas vezes vinda de sétimas/nonas ou de resolução adiada. \\
+Pedal & pedal & Manter uma nota ao longo das mudanças de acordes para criar conexão ou suspense. \\
+Motif & motif & A unidade melódica reconhecível mais curta, geralmente de 2--5 notas. \\
+Phrase & phrase & Uma unidade melódica com início e pouso, comumente de 4 ou 8 compassos. \\
+Antecedent & antecedent & A primeira metade de um par de frases, que propõe a pergunta e cria expectativa. \\
+Consequent & consequent & A segunda metade, que responde ao antecedente e resolve a expectativa. \\
+Contour & contour & A forma melódica em altura: ascendente, descendente, em arco etc. \\
+Target note & target note & A nota do acorde em que uma frase pousa, decidindo estabilidade, suspensão ou resolução. \\
+Counter-melody & counter-melody & Uma linha melódica independente que corre junto com o lead em outro registro ou ritmo. \\
+Variation & variation & Desenvolver um motivo por transposição, mudança rítmica ou direção, mantendo sua identidade. \\
+Breath & breath & A pausa entre frases que torna audível o limite da sentença. \\
+Stress & stress & A sílaba ou o tempo enfatizado em uma letra ou melodia. \\
+String orchestration & string orchestration & Escrever a seção de cordas como cinco partes com funções e registros claros. \\
+Divisi & divisi & Dividir uma seção de cordas em duas metades para enriquecer a harmonia. \\
+Bowing & bowing & Legato, pizzicato, notas curtas e outros estilos de arco que decidem o caráter da frase. \\
+Legato & legato & Notas ligadas sem interrupção; adequado para pads e linhas longas. \\
+Pizzicato & pizzicato & Escrita de cordas curta e granulada, adequada para passagens leves. \\
+Tutti & tutti & A densidade das cinco partes de cordas soando juntas. \\
+Chamber-like & chamber-like & Escrita de cordas esparsa, com três partes ou menos. \\
+Bass anchor & bass anchor & A fundamental e o pouso em tempo forte sustentados por violoncelo/contrabaixo. \\
+Voice crossing & voice crossing & Uma parte mais grave que se move acima de uma mais aguda, embaralhando as funções. \\
+Voicing & voicing & A distribuição e o espaçamento das notas do acorde entre as partes. \\
+Woodwind orchestration & woodwind orchestration & Escrever flauta, oboé, clarinete e fagote como linhas separadas. \\
+Brass orchestration & brass orchestration & Sobrepor trompete, trompa, trombone e tuba com acentos. \\
+Timbral colour & timbral colour & O brilho, o calor e a tendência emocional que um timbre traz. \\
+Projection & projection & A força com que um instrumento se destaca em volume igual; não é o mesmo que o tamanho do fader. \\
+Brass stab & brass stab & Um acorde curto de metais em uma mudança de seção ou no downbeat do refrão. \\
+Family grouping & family grouping & Agrupar madeiras com madeiras, ou metais com metais. \\
+Mixed grouping & mixed grouping & Usar madeiras e metais juntos para contraste. \\
+Doubling & doubling & Fazer outro instrumento repetir um lead/uma parte, geralmente em um novo registro ou intervalo. \\
+Woodwind duet & woodwind duet & Duas madeiras tocando cada uma uma linha independente. \\
+Brass choir & brass choir & Um bloco de metais arranjado em agudo--médio--médio-grave--grave. \\
+Electronic timbre layer & electronic timbre layer & Dividir um som eletrônico em funções de sub, corpo, ar e ritmo. \\
+Sub layer & sub layer & A camada de sintetizador que carrega a banda mais grave e o peso. \\
+Body layer & body layer & A camada de sintetizador de médios que carrega a identidade do timbre. \\
+Air layer & air layer & A camada que cuida dos detalhes agudos, do brilho e da decoração de fim de frase. \\
+Timbre layering & timbre layering & Dar a cada camada um envelope e uma forma temporal independentes. \\
+Frequency-band division & frequency-band division & Atribuir graves, corpo, ar e ritmo a bandas separadas para não se mascararem. \\
+Envelope & envelope & Ataque/decaimento/liberação e parâmetros relacionados que moldam o início e a cauda da nota. \\
+Filter & filter & Um dispositivo que usa cutoff/ressonância para controlar brilho e picos. \\
+Asset pool & asset pool & Onde o material de áudio importado é armazenado antes de ser colocado em uma faixa de áudio. \\
+Sample & sample & Material gravado existente, importado e colocado em uma faixa de áudio. \\
+Vocal arrangement & vocal arrangement & Atribuir lead, dobra, harmonia, empilhamento e ad-lib a funções. \\
+Lead vocal & lead vocal & A camada vocal que canta a letra principal, carregando narrativa e emoção. \\
+Double & double & Cantar a mesma letra novamente e sobrepô-la ao lead. \\
+Vocal harmony & vocal harmony & Uma segunda linha melódica vocal uma terça/sexta abaixo do lead. \\
+Ad-lib & ad-lib & Uma resposta curta, um grito ou uma respiração ao final de uma frase principal. \\
+Vocal layer & vocal layer & Uma camada funcional dentro de um arranjo vocal. \\
+Stack layer count & stack layer count & O número de camadas empilhadas da mesma letra, geralmente de três a cinco. \\
+Lyric intelligibility & lyric intelligibility & Se cada palavra está clara; o primeiro critério do arranjo vocal. \\
+Lead-centered & lead-centered & Colocar o lead no centro e espalhar as outras camadas para os lados. \\
+Stem export & stem export & Exportar cada faixa como um WAV separado. \\
+Short song & short song & Uma demo didática de cerca de dezesseis compassos, não um tamanho comercial. \\
+Demo project & demo project & Um projeto didático construído pelos métodos deste livro, não um projeto pré-instalado do repositório. \\
+Walkthrough checklist & walkthrough checklist & Uma verificação seção por seção de entradas, energia, graves, lead, cor e entrega. \\
+Track chart & track chart & Uma tabela que lista faixa, tipo e função atribuída. \\
+Section chart & section chart & Uma tabela que lista compassos, seções e ações de arranjo. \\
+Export receipt & export receipt & O relatório após a exportação WAV/stems, com frames, true peak, contagens e itens ignorados. \\
+Atomic write & atomic write & Salvamento que nunca deixa meio projeto, mesmo que falte energia no meio. \\
+Version time machine & version time machine & Um painel que desenha a cadeia de commits do projeto e retorna a qualquer versão. \\
+Bus limiter & bus limiter & Uma chave de exportação WAV que limita o pico do master bus para evitar clipping. \\
+Diagnostic report bundle & diagnostic report bundle & Um pacote de solução de problemas, não um entregável de áudio. \\
+曲风 & genre & Um conjunto de escolhas de instrumentação, groove, harmonia e forma, não um rótulo de timbre. \\
+编制 & instrumentation & Quais instrumentos/vozes uma peça usa e como dividem o trabalho. \\
+律动型 & groove pattern & O esqueleto de tempo repetido de bateria, baixo e comping. \\
+循环动机 & riff & Uma figura instrumental curta e repetida que vira um ponto de memória. \\
+钩子 & hook & A frase, o timbre ou o ritmo curto mais memorável. \\
+主调织体 & homophony & Uma melodia principal com acompanhamento de acordes; hierarquia clara. \\
+复调织体 & polyphony & Duas ou mais melodias independentes movendo-se ao mesmo tempo. \\
+织体分层 & stratified texture & Graves, corpo, ar e ritmo ocupam cada um sua própria camada. \\
+声部密度 & voice density & Quantas partes independentes estão dizendo coisas diferentes ao mesmo tempo. \\
+音域 & range & Da nota mais grave à mais aguda que um instrumento ou voz pode produzir. \\
+移调 & transposition & Converter altura escrita em altura soante, ou mover uma linha inteira. \\
+适奏音区 & tessitura & A parte mais confortável e mais usada do registro de um instrumento ou voz. \\
+留白 & space & Uma lacuna deliberada que torna audíveis a densidade e o contraste. \\
+固定音型 & ostinato & Uma figura curta repetida, variada por deslocamento, ornamento ou timbre. \\
+升压段 & build-up & A elevação antes do drop de EDM. \\
+电子落点 & drop & A seção em que os graves e o corpo do EDM retornam juntos. \\
+侧链 & sidechain & Compressão acionada pelo bumbo que abaixa brevemente os graves do pad/baixo. \\
+摇摆 & swing & Sensação de colcheias longa--curta criada pelo atraso da segunda metade. \\
+行走贝斯 & walking bass & Uma nota por tempo, ligando fundamentais com notas de passagem. \\
+强和弦 & power chord & Fundamental mais quinta, comum na guitarra de rock. \\
+蓝调音 & blue note & Terça/sétima abaixada e dobrada, com cor de blues. \\
+影视配乐 & film score & Música instrumental organizada por imagem, narrativa, motivos e orquestração. \\
+国风 & guofeng & Um estilo marcado por escalas pentatônicas, timbres chineses, ornamento e respiração. \\
+情绪曲线 & emotional curve & Um mapa seção por seção da intensidade emocional e dos pontos de liberação. \\
+耳糖 & ear candy & Um pequeno timbre ou frase que não carrega a narrativa principal, mas deixa uma seção mais saborosa. \\
+流行 & pop & Um tipo de música cujo alcance se centra em hook, groove, contraste e payoff. \\
+托普线 & topline & A melodia principal no topo de uma música, geralmente carregada pelo vocal principal. \\
+失真吉他 & distorted guitar & Um timbre de guitarra que usa distorção/overdrive para engrossar harmônicos e dar mordida nos médio-graves. \\
+静响对比 & quiet-loud dynamics & Contraste de seções criado por densidade, distorção e força: segurar, depois soltar. \\
+吉他墙 & guitar wall & Várias guitarras distorcidas empilhadas em um fundo de acordes amplo e espesso, muitas vezes no refrão. \\
+摇滚 & rock & Um tipo de música impulsionado por riff, backbeat, distorção e liberação. \\
+电子舞曲 & electronic dance music & Um gênero de dança construído sobre four-on-the-floor, divisão por bandas de frequência e o arco antecipação-liberação do drop. \\
+泵感 & pumping & A sensação de respiração criada quando outras camadas abaixam a cada bumbo e retornam depois. \\
+截止频率 & cutoff frequency & O ponto acima do qual um filtro atenua; elevá-lo deixa o som mais brilhante. \\
+重复中的微变 & variation within repetition & Escrever um motivo curto que retorna com apenas um pequeno detalhe mudado. \\
+爵士 & jazz & Um estilo instrumental construído sobre swing, walking bass e diálogo improvisado. \\
+调式 & modal & Uma abordagem harmônica que organiza melodia e improvisação em torno de modos, em vez de acordes funcionais densos. \\
+即兴 & improvisation & Tocar e desenvolver melodia no momento, sobre acordes ou um modo. \\
+爵士主题 & head & Um tema de jazz curto e memorável que serve de material para solos. \\
+主题动机 & leitmotif & Um motivo musical curto ligado a um personagem ou sentimento, repetido com mudanças de tonalidade ou de instrumento. \\
+同步点 & sync point & Um momento específico da imagem em que a trilha escreve um acento ou uma pausa para travar com o quadro. \\
+米老鼠式配乐 & mickey mousing & Trilha que marca cada ação visível, tão apertada que soa infantil. \\
+临时配乐 & temp track & Música existente colocada sob um corte temporariamente para testar timing e sensação. \\
+\bottomrule
+\end{longtable}
+
+\section*{O que este volume não promete}
+\addcontentsline{toc}{section}{O que este volume não promete}
+
+Este volume não substitui a mixagem, a masterização nem os manuais de plug-ins. Ele não afirma que uma única instrumentação funciona para cada música, e não apresenta ``arranjo profissional'' como uma única receita correta. Cada registro, frequência e número de velocidade é um \textbf{ponto de partida}, não uma lei. Use-o para remover erros óbvios e depois julgue com os ouvidos e com gravações de referência.
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+Como este volume está organizado & \texttt{arrangement-plan} \\
+Mapa dos dezenove capítulos & \texttt{arrangement-chapter-map} \\
+Três trilhas de aprendizagem & \texttt{arrangement-learning-paths} \\
+Convenções de redação e revisão & \texttt{arrangement-conventions} \\
+Novos termos neste volume & \texttt{arrangement-glossary} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
