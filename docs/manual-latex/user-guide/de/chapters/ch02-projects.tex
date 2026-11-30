@@ -1,0 +1,189 @@
+% Yeban-Benutzerhandbuch — Kapitel 2: Projekte (Deutsch)
+% T-DOC-001 kapitelweise Lieferung. Gleiche Struktur wie das chinesische Kapitel.
+% Quellen: app.slint-Menüs, host.rs Projekt-/Vorlagen-/Auswahl-Verdrahtung,
+% startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.
+
+\chapter{Projekte}
+\label{ch:projects}
+
+\classquote{九层之台，起于累土。}{Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)}{Übersetzung: „Eine neunstöckige Terrasse beginnt mit einem Korb Erde.“ Ein Projekt beginnt als leerer Container mit seiner ersten Spur: zuerst den Rahmen setzen, dann Inhalte hinzufügen.}
+
+
+
+
+
+Dieses Kapitel behandelt den gesamten Projektlebenszyklus: wie man ein Projekt erstellt, öffnet, speichert und wiederverwendet,
+dazu Yebans besonderes Modell „Rückgängig ist Versionierung“. Am Ende sollten Sie Arbeit
+zuversichtlich speichern, wiederfinden und zu jedem früheren Zustand zurückkehren können.
+
+\section{Erstellen, Öffnen und Speichern}
+
+\subsection{Fünf Einträge im Datei-Menü}
+
+Das Datei-Menü enthält fünf projektbezogene Einträge:
+
+\begin{itemize}
+  \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
+  \item \textbf{Neu aus Vorlage...}: öffnet die Vorlagenauswahl, um mit einer Werks- oder Benutzervorlage zu beginnen.
+  \item \textbf{Projekt öffnen / wiederherstellen...}: eine \texttt{.yeban}-Datei im Dateidialog auswählen.
+  \item \textbf{Projekt speichern (Cmd/Strg+S)}: das aktuelle Projekt in seine Datei zurückschreiben.
+  \item \textbf{Speichern unter (Cmd/Strg+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
+\end{itemize}
+
+Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern und Speichern unter}
+
+\subsection{Die Start-Projektauswahl}
+
+Wenn Sie ohne angegebenes Projekt starten, erscheint die Start-Projektauswahl.
+Sie gruppiert Einstiegspunkte in \textbf{Zuletzt geöffnete Projekte}, \textbf{Demo-Projekte},
+\textbf{Projektvorlagen}, \textbf{Meine Vorlagen} und einen Eintrag für ein leeres Projekt
+im Tab „Neues Projekt“. Eine Demo lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
+ein zuletzt geöffnetes Projekt bringt Sie dorthin zurück, wo Sie aufgehört haben.
+
+\screenshot{ch02-startup-chooser}{Die Start-Projektauswahl mit ihren vier Kategorie-Tabs und dem Tab „Neues Projekt“}
+
+\subsection{Speichern ist atomar}
+
+Speichern ist atomar: Der Inhalt wird zuerst an einen temporären Ort geschrieben und ersetzt
+das Ziel erst, wenn er vollständig ist. Ein Stromausfall mitten im Schreiben kann kein halb geschriebenes
+Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorherige.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.6cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {New / from template};
+  \node[box, right=of a] (b) {Edit project};
+  \node[box, right=of b] (c) {Save (atomic)};
+  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of b] (e) {Return via Time Machine};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (b) -- (e); \draw[->] (e) -- (b);
+\end{tikzpicture}
+\caption{Projektlebenszyklus: neu/aus Vorlage $\to$ bearbeiten $\to$ speichern $\to$ wieder öffnen; Sie können jederzeit zu einer älteren Version zurückkehren}
+\label{fig:ch02-lifecycle}
+\end{figure}
+
+\section{Projektdateien und der Asset-Pool}
+
+Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein
+Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
+Materialien (im Asset-Pool, adressiert über den Inhalts-Hash).
+
+Der Asset-Pool bedeutet „das Projekt bringt seine Materialien mit“: Kopieren Sie ein Projekt auf
+einen anderen Rechner, und die verwendeten Audios und SFZ-Samples reisen mit dem Container.
+Stem-Export und „Als Vorlage speichern“ beziehen den Pool aus derselben Quelle und entsprechen
+dem CLI- und MCP-Verhalten (siehe Kapitel 8).
+
+\begin{table}[htbp]
+\centering
+\caption{Wo was in einem Projekt liegt}
+\label{tab:ch02-container}
+\begin{tabular}{ll}
+\hline
+Inhalt & Ort im Projekt \\
+\hline
+Spuren / Clips / Noten & Arrangement-Daten \\
+Geräteketten & Die Gerätefolge jeder Spur \\
+History-DAG & Die Rückgängig-Kette, mit dem Projekt gespeichert \\
+Verwendete Materialien & Asset-Pool, adressiert über den Inhalts-Hash \\
+Projekteinstellungen & Tempo / Tonart / Taktart / Sample-Rate \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Vorlagen: Neu aus Vorlage, Als Vorlage speichern, Werksverzeichnis}
+
+\subsection{Neu aus Vorlage}
+
+Datei $\to$ Neu aus Vorlage... öffnet die Vorlagenauswahl mit zwei Arten:
+\textbf{Projektvorlagen} (mit der App geliefert) und \textbf{Meine Vorlagen} (von Ihnen
+gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett. Wenn die Liste
+lang ist, meldet die Auswahl die Anzahl der ausgeblendeten Zeilen, statt Einträge stillschweigend
+zu verwerfen.
+
+\subsection{Als Vorlage speichern}
+
+Datei $\to$ Als Vorlage speichern... öffnet einen Dialog: Namen eingeben, dann bestätigen, um
+in das Benutzervorlagenverzeichnis zu schreiben. Wenn eine Vorlage mit diesem Namen bereits existiert,
+überschreibt die App sie nicht direkt — sie hält an und fragt nach Bestätigung; Abbrechen
+schreibt nichts. Das Benutzervorlagenverzeichnis wird beim ersten Gebrauch angelegt; ist es
+nicht verfügbar, zeigt der Dialog den Fehler, statt still zu scheitern.
+
+\screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit Namensfeld, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
+
+\section{Zuletzt geöffnete Projekte und Wiederherstellung}
+
+Jedes erfolgreiche Öffnen zeichnet den Pfad unter „Zuletzt geöffnete Projekte“ auf. Sie finden ihn
+im Tab „Zuletzt geöffnet“ der Startauswahl und öffnen ihn mit einem Klick; die Liste
+bietet auch einen Eintrag zum Entfernen nicht mehr benötigter Aufzeichnungen. Zuletzt geöffnete Projekte,
+Sprache und Layout teilen sich einen lokalen Einstellungsspeicher, sodass ein Sprach- oder Layoutwechsel die zuletzt
+geöffneten Projekte nicht verdrängt.
+
+Projekt öffnen / wiederherstellen... dient auch der Wiederherstellung: Nach Auswahl einer Containerdatei
+stellt die App die Szene aus dem darin aufgezeichneten History-DAG und Asset-Pool wieder her.
+
+\section{Projekteinstellungen: Sample-Rate, Tempo, Taktart}
+
+Im Tab „Neues Projekt“ der Startauswahl können Sie einige Grundlagen für das
+leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
+
+\begin{itemize}
+  \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden in den zulässigen Bereich zurückgeführt.
+  \item \textbf{Tonart (Vorzeichen)}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
+  \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
+  \item \textbf{Sample-Rate}: die Audio-Sample-Rate des Projekts (Hz).
+\end{itemize}
+
+Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart, und das
+Timecode-Raster aus der Taktart des Projekts. Bei ungültiger Taktart
+meldet die App den Grund wörtlich (z. B. „ungültige Taktart, Clip-Länge nicht berechenbar“), statt still
+einen Standardwert einzusetzen.
+
+\screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
+
+\section{Rückgängig ist Versionierung: die Zeitmaschine}
+
+Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ein Commit, und Rückgängig/
+Wiederholen bewegen sich nur entlang dieser Commit-Kette.
+
+\begin{itemize}
+  \item \textbf{Rückgängig}: Cmd/Strg+Z; \textbf{Wiederholen}: Cmd/Strg+Shift+Z.
+  \item \textbf{Zeitmaschine (Undo-Baum)}: Bearbeiten $\to$ Zeitmaschine (Undo-Baum)...; Cmd/Strg+Shift+H öffnet sie ebenfalls.
+\end{itemize}
+
+Die Zeitmaschine zeichnet die gesamte Commit-Kette als Graphen: Klicken Sie auf einen Versionsknoten,
+um das Projekt in diesen Zustand zurückzuversetzen. Wenn zu viele ältere Versionen nicht passen,
+meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Der
+History-DAG wird mit dem Projekt gespeichert und ist beim nächsten Öffnen weiterhin vorhanden.
+
+\screenshot{ch02-undo-tree}{Der Undo-Tree-Graph mit einem ausgewählten und hervorgehobenen historischen Knoten}
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch02-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+Fünf Einträge im Datei-Menü & \texttt{project-file-menu} \\
+Start-Projektauswahl & \texttt{project-startup-chooser} \\
+Speichern ist atomar & \texttt{project-atomic-save} \\
+Projektdateien und Asset-Pool & \texttt{project-container-assets} \\
+Neu aus Vorlage & \texttt{project-template-new} \\
+Als Vorlage speichern & \texttt{project-template-save} \\
+Zuletzt geöffnete Projekte und Wiederherstellung & \texttt{project-recent-recovery} \\
+Projekteinstellungen & \texttt{project-settings} \\
+Rückgängig ist Versionierung: die Zeitmaschine & \texttt{project-undo-tree} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Ein Projekt erstellen, öffnen, speichern und wiederverwenden, mit der Zeitmaschine zu jeder historischen Version zurückkehren und erklären, was ein \texttt{.yeban}-Container enthält.
+
+\paragraph{Praktische Übung} Erstellen Sie ein Projekt aus einer Vorlage, setzen Sie Tempo auf 96 BPM und Taktart auf 3/4; speichern Sie es und dann als Vorlage; machen Sie mehrere Bearbeitungen, nehmen Sie mit Cmd/Strg+Z zurück und springen Sie mit der Zeitmaschine zur frühesten Version; beenden Sie schließlich die App, öffnen Sie das Projekt über „Zuletzt geöffnet“ in der Startauswahl und prüfen Sie, ob die Einstellungen erhalten geblieben sind.
