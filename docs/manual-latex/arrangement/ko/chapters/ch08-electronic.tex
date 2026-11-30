@@ -1,0 +1,211 @@
+\chapter{일렉트로닉과 팝: 패치가 아니라 레이어로 텍스처 구축하기}
+\label{ch:electronic}
+
+\classquote{大音希声，大象无形。}{《老子·道德经》第四十一章}{한국어 번역: “가장 큰 소리는 희미하게 들리고, 가장 큰 형상은 정해진 모양이 없다.” 일렉트로닉 편곡의 진짜 실력은 무엇을 뺄지 아는 데 있다. 일렉트로닉 편곡의 ``고급스러운'' 사운드는 비싼 패치를 더 사는 데서 나오지 않는다. 각 층이 하나의 역할에 집중할 때 나온다—서브는 무게감, 바디는 정체성, 에어는 디테일, 리듬은 추진력.}
+
+\section{전자 음색은 하나의 악기가 아니라 적층 구조다}
+\label{sec:electronic-layers}
+
+팝과 일렉트로닉 프로덕션에서 하나의 ``신스 사운드''는 흔히 여러 레이어로 이루어진다. 한 패치에 모든 파라미터를 우겨 넣기보다 층을 나누어 쓰는 편이 훨씬 다루기 쉽다.
+
+\begin{itemize}
+\item \textbf{서브 층(Sub layer)}: 저역과 무게감을 담당하며 보통 최저 대역에 놓는다. 복잡한 멜로디는 필요 없고 안정성, 정확한 음정, 흔들림 없음만 지키면 된다.
+\item \textbf{바디 층(Body layer)}: 음색의 정체성을 담당한다(후렴의 넓은 패드나 리드/플럭 등). 청자가 기억할 색채를 결정한다.
+\item \textbf{에어 층(Air layer)}: 고역의 디테일과 윤기를 담당한다(높은 짧은 플럭, 노이즈 텍스처, 프레이즈 끝의 반짝임 등). 끊임없이 울려서는 안 된다.
+\item \textbf{리듬 층(Rhythm layer)}: 트랜지언트와 추진력을 담당한다(전자 드럼, 짧은 스탭, 사이드체인을 암시하는 여백 등). 섹션이 앞으로 나아가는지 결정한다.
+\end{itemize}
+
+이 넷은 고정된 4트랙이 아니라 기능이다. 하나의 패치가 두 층을 겸할 수는 있지만, 다섯 패치가 같은 층을 중복하게 해서는 안 된다—그것은 ``두꺼움''이 아니라 그냥 ``시끄러움''이다.
+
+\section{신스 파라미터: 소리가 실제로 바뀌는 항목만 조절하기}
+\label{sec:synth-params}
+
+신스 패널은 길지만 편곡 단계에서는 먼저 네 가지 파라미터만 잡으면 된다.
+
+\begin{enumerate}
+\item \textbf{엔벨로프(Envelope)}: Attack은 음이 톡 터지며 시작할지 스며들지 결정하고, Decay/Release는 여운의 길이를 결정한다. 짧은 어택은 플럭/스탭에, 긴 어택은 패드에 어울린다.
+\item \textbf{필터(Filter)}: Cutoff는 밝기를, Resonance는 피크의 날카로움을 결정한다. 바디와 서브가 같은 컷오프를 공유하면 한 덩어리로 뭉개진다.
+\item \textbf{피치/오실레이터}: 서브와 베이스는 한 옥타브 아래, 패드는 중앙, 플럭은 한 옥타브 위. 모든 층을 같은 옥타브에서 시작하지 않는다.
+\item \textbf{모듈레이션}: LFO나 엔벨로프 변조는 패드에 호흡을, 플럭에 미세한 움직임을 준다. 과하면 ``생명감''이 아니라 ``흔들림''이 된다.
+\end{enumerate}
+
+파라미터가 많다고 좋은 것이 아니다. 느린 어택, 중저역 컷오프, 긴 릴리즈만 갖춘 패드로도 후렴은 충분히 받칠 수 있다. 노브 다섯 개를 끝까지 돌리면 보통 초점 없는 소리가 나온다.
+
+\section{주파수 역할: 저역, 바디, 에어가 각자의 대역을 맡는다}
+\label{sec:frequency-roles}
+
+\term{주파수 대역 분할}{frequency-band-division}은 일렉트로닉 편곡을 선명하게 유지하는 핵심이다.
+
+\begin{longtable}{p{0.18\textwidth}p{0.26\textwidth}p{0.42\textwidth}}
+\toprule
+레이어 & 대역/음역 & 작성 초점 \\
+\midrule
+\endfirsthead
+\toprule
+레이어 & 대역/음역 & 작성 초점 \\
+\midrule
+\endhead
+서브 & 최저 대역 & 서브와 베이스 중 하나만 주역을 맡고 다른 쪽은 양보하거나 강박만 연주 \\
+바디 & 중역 & 패드/리드/플럭 중 하나를 정체성으로 선택; 셋을 동시에 중역에 채우지 않음 \\
+에어 & 고역 & 짧은 프레이즈, 프레이즈 끝, 장식; 연속 고역은 귀를 찌르고 보컬 치찰음을 덮음 \\
+리듬 & 전 대역 트랜지언트 & 드럼과 스탭이 ``점''을 제공; 모든 16분음표를 채우지 않음 \\
+\bottomrule
+\end{longtable}
+
+가장 흔히 무너지는 곳은 저역이다. 서브, 베이스, 킥이 모두 바닥을 차지하려 들면 어느 하나도 또렷하지 않다. 해법은 컴프레서 추가가 아니라 편곡 분업이다—킥이 트랜지언트를, 베이스가 근음을 맡고, 서브는 긴 음 구간에서만 무게를 보탠다.
+
+\section{음색 레이어링: 각 층에 고유한 시간 형태를 부여하기}
+\label{sec:timbre-layering}
+
+\term{음색 레이어링}{timbre-layering}은 프리셋 두 개를 포개는 것이 아니라 각 층에 독립된 시간 형태를 주는 것이다.
+
+\begin{itemize}
+\item \textbf{짧은 어택 + 짧은 릴리즈}: 플럭, 스탭, 전자 드럼—``점''을 담당한다.
+\item \textbf{긴 어택 + 긴 릴리즈}: 패드와 배경층—``면''을 담당한다.
+\item \textbf{중간 어택 + 긴 릴리즈}: 리드와 베이스—``선''을 담당한다.
+\item \textbf{노이즈/고역 짧은 프레이즈}: 에어—``윤기''를 담당한다.
+\end{itemize}
+
+한 섹션에 점, 면, 선, 윤기의 대표가 하나씩 있으면 귀가 피로하지 않다. 후렴의 모든 층이 긴 음이면 솜처럼 뭉개지고, 모든 층이 짧은 점이면 기관총처럼 들린다.
+
+\section{샘플과 루프: 재료일 뿐 편곡이 아니다}
+\label{sec:sample-loop}
+
+샘플과 루프는 빠르게 텍스처를 만들어 주지만 구조까지 대신 써 주지는 않는다.
+
+\begin{itemize}
+\item \textbf{샘플}: 오디오를 \term{에셋 풀}{asset pool}로 가져와 오디오 트랙에 배치한다. 스트레치로 구제하기 전에 먼저 길이, 샘플레이트, 템포 일치를 확인한다.
+\item \textbf{루프}: 클립 복사(Ctrl+C / Ctrl+V)로 반복 섹션을 구축한다. 긴 클립 하나를 고정 루프시키는 것보다 복사해서 세부 한 곳을 바꾸는 편이 제어하기 쉽다.
+\item \textbf{재료 양보}: 샘플 루프에 이미 드럼/베이스가 들어 있다면 같은 기능의 MIDI 층을 포개지 않는다. 저역과 트랜지언트가 충돌한다.
+\item \textbf{저작권과 출처}: 사용 권리가 있는 재료만 쓰고 프로젝트와 영수증에 출처를 남긴다. ``인터넷에서 내려받은 것''을 자동으로 사용 가능하다고 여기지 않는다.
+\end{itemize}
+
+가장 큰 루프 함정은 ``처음부터 끝까지 루프 하나''다. 루프를 리듬 뼈대로 삼고 변화를 줄 MIDI 층 한두 개를 더하라. 후렴에서 플럭을 바꾸고, 브리지에서 드럼을 빼고, 아웃트로에 패드만 남기는 식이다.
+
+\section{팝 송의 전자 레이어: 벌스에서 아끼고 후렴에서 열기}
+\label{sec:pop-layers}
+
+팝 일렉트로닉 편곡에서 가장 보편적인 에너지 곡선은 다음과 같다.
+
+\begin{enumerate}
+\item \textbf{벌스}: 드럼 + 베이스 + 바디 패치 하나(패드 또는 플럭) + 보컬. 에어 층은 프레이즈 끝에만 살짝 닿는다.
+\item \textbf{프리코러스}: 상승 패드를 더하거나 필터를 열어 ``곧 온다''는 기대를 만든다. 후렴 전 층을 미리 다 열지 않는다.
+\item \textbf{후렴}: 네 층 모두 열되 각 층은 여전히 자기 역할만 한다. 리드와 보컬은 서로 다른 음역을 차지한다.
+\item \textbf{브리지}: 드럼이나 저역을 빼고 패드/샘플만 남겨 귀를 쉬게 한 뒤, 후렴 층을 하나씩 되돌린다.
+\end{enumerate}
+
+\textbf{후렴은 ``모든 트랙을 열기''가 아니라 ``각 층을 더 또렷하게 만들기''다.} 후렴이 단순히 크고 복잡해지기만 하면 시끄럽게 느껴지지만, 각 층이 제자리에 앉으면 같은 트랙 수로도 풍성하게 들린다.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {bars};
+    \foreach \x in {1,...,8} {\draw[gray!30] (\x,0.1) -- (\x,3.8); \node[font=\scriptsize] at (\x,0.05) {\x};}
+    \fill[yebanblue!12] (0.2,0.2) rectangle (4.2,3.6);
+    \fill[yebanblue!18] (4.2,0.2) rectangle (8.2,3.6);
+    \node[font=\scriptsize] at (2.2,3.4) {verse};
+    \node[font=\scriptsize] at (6.2,3.4) {chorus};
+    \fill[gray!45] (0.2,2.95) rectangle (8.2,3.25);
+    \fill[yebanblue!55] (0.2,2.15) rectangle (4.2,2.55);
+    \fill[yebanblue!75] (4.2,2.15) rectangle (8.2,2.55);
+    \fill[orange!45] (0.2,1.35) rectangle (4.2,1.75);
+    \fill[orange!70] (4.2,1.35) rectangle (8.2,1.75);
+    \fill[green!35] (0.2,0.55) rectangle (4.2,0.95);
+    \fill[green!55] (4.2,0.55) rectangle (8.2,0.95);
+    \node[font=\scriptsize, anchor=west] at (8.4,3.1) {drums};
+    \node[font=\scriptsize, anchor=west] at (8.4,2.35) {body/pad};
+    \node[font=\scriptsize, anchor=west] at (8.4,1.55) {bass/sub};
+    \node[font=\scriptsize, anchor=west] at (8.4,0.75) {air/pluck};
+  \end{tikzpicture}
+  \caption{벌스에서 후렴까지의 4층 에너지: 후렴은 트랙을 더하는 것이 아니라 각 층을 더 완전한 형태로 펼치는 것이다. 에어는 후렴에서만 지속된다.}
+  \label{fig:electronic-layers}
+\end{figure}
+
+\section{Yeban에서 구현하기}
+\label{sec:electronic-yeban}
+
+\begin{enumerate}
+\item \textbf{MIDI 신스 트랙 만들기}: 트랙 $\rightarrow$ + 새 MIDI 신스 트랙(Ctrl+N)으로 sub, body, air, rhythm 트랙을 만든다. 한 트랙이 한 층을 맡는다.
+\item \textbf{디바이스 랙에서 패치 다듬기}: 하단 디바이스 랙이나 왼쪽 인스펙터에서 신스 파라미터를 조절한다. 다른 노브를 만지기 전에 먼저 어택/릴리즈와 컷오프를 잡는다.
+\item \textbf{오토메이션 레인으로 섹션 변화 만들기}: 편곡 영역에서 오토메이션 레인(A)을 펼쳐 필터 컷오프, 볼륨 등의 시간 변화를 그린다. 페이더를 손으로 타지 않고 후렴을 열고 벌스를 줄인다.
+\item \textbf{샘플과 루프 가져오기}: 파일 $\rightarrow$ 오디오 파일 가져오기... 로 재료를 에셋 풀에 넣은 뒤 오디오 트랙에 배치한다. 솔로/뮤트 청취를 위해 샘플과 MIDI 트랙을 분리한다.
+\item \textbf{클립 복사로 루프 구축하기}: 클립을 선택해 Ctrl+C / Ctrl+V 한 뒤 다음 섹션으로 드래그한다. 복사 후 세부 한 곳을 바꾸고 전체 섹션을 똑같이 복제하지 않는다.
+\item \textbf{벨로시티 레인으로 트랜지언트 만들기}: 플럭/스탭의 첫 음에 강한 벨로시티를 주고 패드는 고르게 유지한다. 모든 층에 같은 벨로시티 곡선을 쓰지 않는다.
+\item \textbf{솔로/뮤트로 검수하기}: 저역 층을 솔로로 들어 서브/베이스/킥이 싸우지 않는지 확인하고, 바디를 솔로로 들어 보컬을 덮지 않는지 확인한 뒤, 전체를 열어 에어 층이 프레이즈 끝에만 나타나는지 점검한다.
+\end{enumerate}
+
+\screenshot{arrangement-electronic-layers}{한 화면에 놓인 4개의 MIDI 트랙(sub, body, air, rhythm)과 1개의 샘플 트랙, 후렴 레이어 진입을 보여 주는 피아노 롤과 오토메이션 레인}
+
+\section{흔한 실수와 해결책}
+\label{sec:electronic-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+흔한 실수 & 해결책 \\
+\midrule
+\endfirsthead
+\toprule
+흔한 실수 & 해결책 \\
+\midrule
+\endhead
+모든 신스가 중역을 채움 & 서브/바디/에어를 나누고 바디 층에는 하나의 정체성만 둔다. \\
+서브·베이스·킥이 바닥을 두고 다툼 & 킥이 트랜지언트, 베이스가 근음, 서브는 긴 음에서만 무게를 보탠다. \\
+모든 층이 긴 어택/릴리즈 & 짧은 어택의 플럭/스탭으로 ``점''을 더해 면과 점이 공존하게 한다. \\
+후렴에서 무조건 모든 트랙을 염 & 본수를 늘리지 말고 각 층을 더 풍성하고 선명하게 만든다. 에어 지속은 후렴만. \\
+샘플 루프에 구조를 맡김 & 루프는 뼈대로 삼고 MIDI 변화를 더한다. 곡 전체를 한 루프로 밀지 않는다. \\
+모든 층이 같은 컷오프/엔벨로프 공유 & 바디와 서브의 컷오프를 나누고 패드와 플럭의 엔벨로프를 나눈다. \\
+빽빽한 플럭/스탭이 보컬을 덮음 & 핵심 박과 프레이즈 끝만 남기고 모든 16분음표에 점을 찍지 않는다. \\
+\bottomrule
+\end{longtable}
+
+\section{연습 과제}
+\label{sec:electronic-exercise}
+
+\begin{exercise}
+8마디 일렉트로닉 팝 후렴을 구축하라.
+\begin{enumerate}
+\item 네 트랙(sub, body pad, air pluck, electronic drums)을 만든다. 트랙당 한 층이다.
+\item sub 층에 근음, 드럼에 4박 뼈대를 쓰고 같은 박에서 킥과 베이스가 저역을 두고 다투지 않는지 확인한다.
+\item body pad에 긴 어택/릴리즈를 주어 중역에 두고, air pluck은 연속시키지 말고 프레이즈 끝에만 쓴다.
+\item 오토메이션 레인으로 5마디에서 패드의 컷오프를 열고, 플럭 벨로시티를 ``첫 박 강하게, 뒤는 약하게'' 다듬는다.
+\end{enumerate}
+마지막으로 보컬을 솔로로 들어 보라. 전자 레이어가 가사를 덮고 있는가? 에어 층을 뺐을 때 가사가 더 또렷해진다면 이미 역할을 넘어선 것이다.
+\end{exercise}
+
+\section{이 장의 핵심 요약}
+\label{sec:electronic-takeaways}
+
+\begin{itemize}
+\item 전자 음색은 네 개의 프리셋이 아니라 서브, 바디, 에어, 리듬의 네 기능이다.
+\item 편곡 단계에서는 엔벨로프, 필터, 피치, 모듈레이션만 조절한다. 파라미터는 과시가 아니라 음악에 봉사한다.
+\item 서브, 바디, 에어가 각자의 대역을 맡는다. 컴프레서를 논하기 전에 서브/베이스/킥을 분업시킨다.
+\item 음색 레이어링에는 점, 면, 선, 윤기가 모두 필요하며, 전부 긴 음이거나 전부 짧은 점이어서는 안 된다.
+\item 샘플과 루프는 재료일 뿐 구조는 직접 써야 하며, 루프 위에는 변화가 필요하다.
+\item Yeban에서는 신스 트랙, 디바이스 랙, 오토메이션, 에셋 풀, 클립 복사, 솔로/뮤트를 활용한다.
+\end{itemize}
+
+\section{더 읽을거리}
+\label{sec:08-electronic-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Electronic_music}{Electronic music}: 주요 갈래와 프로덕션 방식을 개관한다.
+  \item \href{https://en.wikipedia.org/wiki/Timbre}{Timbre}: 서브, 바디, 에어, 리듬의 음색적 역할을 이해한다.
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{모든 소리를 살아나게 하는 18가지 비법}: 프로듀서가 일렉트로닉 믹스를 트랙별로 분해 해설하는 영상.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+절 & 도움말 앵커 \\
+\midrule
+전자 음색은 적층 구조다 & \texttt{arrangement-electronic-layers} \\
+신스 파라미터 & \texttt{arrangement-synth-params} \\
+주파수 역할 & \texttt{arrangement-frequency-roles} \\
+음색 레이어링 & \texttt{arrangement-timbre-layering} \\
+샘플과 루프 & \texttt{arrangement-sample-loop} \\
+팝 송의 전자 레이어 & \texttt{arrangement-pop-layers} \\
+Yeban에서 구현하기 & \texttt{arrangement-electronic-yeban} \\
+흔한 실수와 해결책 & \texttt{arrangement-electronic-mistakes} \\
+연습 과제 & \texttt{arrangement-electronic-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
