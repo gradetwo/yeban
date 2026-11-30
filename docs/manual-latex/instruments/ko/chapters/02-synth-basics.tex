@@ -1,0 +1,169 @@
+\chapter{신시사이저 기초}
+\label{chap:synth-basics}
+
+\classquote{不徐不疾，得之于手而应于心。}{『장자·천도』 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{번역: 너무 빠르지도 느리지도 않다 — 손이 찾고 마음이 따른다. 참고: 신시사이저 파라미터에는 단 하나의 정답이 없다. 들리는 것과 느껴지는 것의 균형을 찾아라.}
+
+이 장은 내장 폴리 신시사이저의 신호 체인, 아홉 개의 투영 가능한 파라미터, 그리고 여섯 개의 팩토리 프리셋의 정확한 값을 설명한다.
+파라미터 이름, 범위, 기본값은 엔진의 디바이스 투영 코드에서 가져왔으며,
+값은 반올림 외의 어떤 처리도 없이 그대로 재현했다.
+
+\section{신호 체인}
+
+내장 신시사이저는 트랙마다 하나의 고정 크기 보이스 풀을 사용하며, 최대 16개의 발음 보이스를 담는다.
+각 보이스에는 두 개의 오실레이터 브랜치, 4극 래더 로우패스 필터, 그리고 앰플리튜드 엔벨로프가 있다. 두 브랜치는 모두 같은 다섯 개의
+웨이브테이블에서 값을 가져온다: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
+\texttt{metallic}, \texttt{glass}. 각 브랜치는 자기 자신의 레벨과 디튠을 가지며,
+브랜치들은 로우패스와 엔벨로프 전에 혼합된다.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=9mm and 11mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, font=\small},
+  sum/.style={draw, circle, minimum size=6mm, inner sep=0pt, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (osc1) {OSC 1\\웨이브테이블 + 레벨 + 디튠};
+  \node[box, below=of osc1] (osc2) {OSC 2\\웨이브테이블 + 레벨 + 디튠};
+  \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
+  \node[box, right=of mix] (filter) {4극\\래더 로우패스};
+  \node[box, right=of filter] (env) {앰플리튜드 엔벨로프\\고정 ADSR};
+  \node[box, right=of env] (out) {인서트 체인\\및 버스};
+
+  \draw[arrow] (osc1) -- (mix);
+  \draw[arrow] (osc2) -- (mix);
+  \draw[arrow] (mix) -- (filter);
+  \draw[arrow] (filter) -- (env);
+  \draw[arrow] (env) -- (out);
+\end{tikzpicture}}
+\end{center}
+
+필터는 4극 래더 로우패스다. 디바이스는 컷오프를 20 Hz에서 샘플레이트의 0.45배 사이로 제한하며,
+레조넌스와 드라이브는 0에서 1 사이의 노브 값이다. 드라이브가 0이면 왜곡 스테이지는 비트 단위로 바이패스되고,
+1이면 +36 dB의 프리게인이며, 중간은 dB 단위로 균등하게 분포한다. 출력은 자기 보상되므로,
+드라이브를 올리면 전체 음량이 아니라 하모닉스가 바뀐다.
+
+앰플리튜드 엔벨로프는 고정된 ADSR이다: 어택 5 ms, 디케이 80 ms, 서스테인 0.7,
+릴리즈 50 ms. 현재 인터페이스는 조절 가능한 ADSR 노브를 제공하지 않으며, LFO, 모듈레이션 매트릭스,
+또는 별도의 엔벨로프 단계 컨트롤도 없다. 다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
+나중에 연결된다면 코드에서 먼저 해당 파라미터 투영을 찾은 뒤, 이 장을 확장하라.
+
+\section{아홉 개의 투영 가능한 파라미터}
+
+내장 신시사이저는 디바이스 체인의 파라미터 이름을 대소문자 구분 없이 읽는다.
+표는 아홉 개의 파라미터, 유효 범위, 기본값을 보여준다. ``없음''과 ``0으로 씀''은 다르다:
+\texttt{osc2\_level}이 없으면 두 번째 브랜치가 꺼진 것이고, 명시적으로 0이어도 꺼진 것이다.
+\texttt{cutoff\_hz}가 없으면 필터 전체가 바이패스되고, 명시적 0은 디바이스에 의해 20 Hz로 제한된다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 의미 & 유효 범위 & 없을 때의 기본값 \\
+\hline
+\texttt{cutoff\_hz} (별칭 \texttt{cutoff}) & 로우패스 컷오프 & 20 Hz--0.45×샘플레이트 & 필터 바이패스 \\
+\texttt{resonance} (별칭 \texttt{res}) & 로우패스 레조넌스 & 0--1 & 0.0 \\
+\texttt{drive} & 필터 드라이브/왜곡 & 0--1 & 0.0 \\
+\texttt{osc1\_wave} & 첫 번째 브랜치 웨이브테이블 & 0--4 (반올림 후 정수) & 0 (hollow) \\
+\texttt{osc2\_wave} & 두 번째 브랜치 웨이브테이블 & 0--4 (반올림 후 정수) & 0 (hollow) \\
+\texttt{osc1\_level} & 첫 번째 브랜치 레벨 & 0--1 & 1.0 (최대) \\
+\texttt{osc1\_detune\_cents} & 첫 번째 브랜치 디튠 & ±4800 센트 & 0.0 \\
+\texttt{osc2\_level} & 두 번째 브랜치 레벨 & 0--1 & 0.0 (꺼짐) \\
+\texttt{osc2\_detune\_cents} & 두 번째 브랜치 디튠 & ±4800 센트 & 0.0 \\
+\hline
+\end{tabular}
+\caption{내장 폴리 신시사이저의 아홉 개 파라미터}
+\label{tab:synth-params}
+\end{table}
+
+\screenshot{synth-device-params}{신시사이저 아홉 파라미터와 디바이스 카드 읽개값}
+
+웨이브테이블 인덱스 매핑은 고정되어 있다: 0 = \texttt{hollow}, 1 = \texttt{organ},
+2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. 비유한수나 음수는 0으로 처리되고,
+4보다 큰 정수는 디바이스에 의해 마지막 테이블로 제한되며 무음이 되지 않는다. 브랜치 레벨이 0이면,
+그 브랜치는 샘플을 전혀 실행하지 않는다. 이는 레벨을 0으로 곱하는 것이 아니라 비트 단위의 바이패스다.
+
+\section{여섯 개 팩토리 프리셋의 파라미터 값}
+
+아래 두 표는 각 프리셋의 아홉 파라미터를 모두 보여준다. 현재 프리셋에는 그런 파라미터가 없으므로
+``엔벨로프''나 ``LFO'' 열은 없다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+프리셋 & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
+\hline
+Hollow Lead & 2400 & 0.20 & 0.00 \\
+Warm Organ & 1800 & 0.15 & 0.10 \\
+Choir Pad & 2200 & 0.25 & 0.00 \\
+FM Bell & 4200 & 0.30 & 0.15 \\
+Glass Pluck & 3600 & 0.20 & 0.00 \\
+Sub Bass & 420 & 0.35 & 0.25 \\
+\hline
+\end{tabular}
+\caption{팩토리 프리셋의 필터 파라미터}
+\label{tab:preset-filter}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+프리셋 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+\hline
+Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
+Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
+Choir Pad & 2 & 0 & 0.85 & $-8$ & 0.55 & $+8$ \\
+FM Bell & 3 & 4 & 0.85 & $-3$ & 0.50 & $+11$ \\
+Glass Pluck & 4 & 4 & 0.85 & $-4$ & 0.45 & $+4$ \\
+Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
+\hline
+\end{tabular}
+\caption{팩토리 프리셋의 오실레이터 파라미터; 디튠 단위는 센트다}
+\label{tab:preset-osc}
+\end{table}
+
+표 \ref{tab:preset-filter}와 표 \ref{tab:preset-osc}에서 각 프리셋의 성격을 바로 읽을 수 있다:
+Hollow Lead는 90\% 레벨의 hollow 브랜치에 같은 테이블의 낮은 레벨 두 번째 브랜치를 더한 것으로, 부드러운 리드에 적합하다.
+Warm Organ은 두 organ 브랜치를 모두 열고 디튠으로 오르간식 두께를 만든다. Choir Pad는 vocal을 주 브랜치로,
+hollow를 보조 브랜치로 쓰며, 그 패드 느낌은 vocal 테이블과 낮은 컷오프의 조합에서 온다;
+FM Bell과 Glass Pluck은 모두 높은 컷오프에서 metallic/glass 테이블을 쓰는데, 전자는 더 밝고 후자는 더 짧다;
+Sub Bass는 컷오프를 420 Hz로 낮추고 저역만 남긴다.
+
+\subsection{세 대의 상징적인 신시사이저: 감산 합성의 세 가지 성격}
+
+파라미터 표는 ``지금 무엇이 있는가''를 알려줄 뿐, ``왜 그렇게 연주하는가''를 알려주지 않는다. 감산 합성의 역사에 있는 세 대의 악기가 이 장의 세 가지 동작에 대응한다: Minimoog는 ``적음''을 무게로, Juno는 ``얇음''을 폭으로, TB-303은 ``한 줄''을 그루브로 바꾼다.
+
+\textbf{Minimoog (1970)}는 방 하나를 차지하던 모듈러 Moog를 휴대 가능한 악기에 담았다: 세 개의 오실레이터, 래더 로우패스, 그리고 기억 가능한 프리셋이 없었다. 그것의 교훈은 ``파라미터가 많을수록 좋다''가 아니라 ``모든 브랜치에 역할이 있어야 한다''다. 이 장에는 브랜치가 두 개뿐인데, 이것이 바로 연습이다: 먼저 \texttt{osc1}로 선을 세우고, \texttt{osc2}의 레벨과 디튠으로 두께를 더하라; 세 번째 층은 하나의 패치에 억지로 넣지 말고 편곡에 맡겨라. 420 Hz 로우패스와 한 개의 organ 브랜치를 쓴 Yeban의 Sub Bass는 ``적음''의 또 다른 표현이다.
+
+\textbf{Juno-60/Juno-106 (1982/1984)}은 DCO와 코러스로 ``얇음''을 ``넓음''으로 바꿨다. 그 코러스는 실제 세 번째 오실레이터를 추가하는 것이 아니라, 시간과 스테레오 위치를 변조한다. 이 장에는 코러스 효과가 없으므로, 같은 테이블의 두 브랜치 사이에 작은 디튠—예를 들어 $\pm5$에서 $\pm9$ 센트—만 줄 수 있고, 나머지 폭은 이후의 효과에 맡겨라. 이것이 Juno의 코러스와 같다고 주장하지 말라. 그것은 가용 파라미터로 만든 근사이며 복제가 아니다.
+
+\textbf{TB-303 (1981)}은 베이시스트를 위한 단일 오실레이터＋필터 베이스 악기로 설계되었지만, 댄스플로어에서 그것이 acid 리드로 변했다. 그것은 우리에게 레조넌스와 컷오프가 장식이 아니라 음정 인식과 그루브를 바꾼다고 상기시킨다. \texttt{resonance}를 0.2에서 0.5로 밀면 컷오프 주변의 하모닉스가 강조되어 멜로디의 중심이 이동한다; 그것은 음량이 아니며 \texttt{drive}로 보상해서는 안 된다. Yeban에는 303의 글라이드나 accent 컨트롤이 없다; 연습할 수 있는 것은 ``한 줄 ＋ 하나의 필터''에 대한 판단이다.
+
+세 대의 공통점: 먼저 한 줄을 분명히 하고, 그다음 두 번째를 더하라; 두께를 말하기 전에 위상과 디튠을 들어라. 파라미터는 손이고, 듣는 것이 귀다. 프리셋 이름이 대신 듣게 두지 말라.
+
+\section{이 장의 도움말 주제 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+절 & 앱 내 도움말 앵커 \\
+\hline
+신호 체인 & \texttt{synth-signal-chain} \\
+아홉 개의 투영 가능한 파라미터 & \texttt{synth-parameters} \\
+여섯 개 팩토리 프리셋의 파라미터 값 & \texttt{synth-factory-presets} \\
+\hline
+\end{tabular}
+\caption{제2장 도움말 주제 매핑}
+\end{table}
+
+\section*{추가 읽을거리}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 오실레이터, 필터, 엔벨로프를 실제 튜토리얼과 생생한 청취 예제로 비교하라.
+\item \url{https://www.ableton.com/en/blog/} — Ableton 블로그: 신시사이저 패치 분해와 프로듀서 워크플로를 읽고, 파라미터 뒤의 음악적 판단을 보완하라.
+\end{itemize}
