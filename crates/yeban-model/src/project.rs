@@ -4695,6 +4695,12 @@ mod tests {
         "src/error.rs::ModelError::MacroValueOutOfRange.value",
         "src/error.rs::ModelError::MacroDepthOutOfRange.value",
         "src/error.rs::ModelError::TrackTuneOutOfRange.value",
+        // T-FIX-2002199：`clip_fade` 的内部归一化多项式系数。它们不持久化、
+        // 不进入工程文档，只由规划器从有限帧/非零淡化长度派生；登记是让
+        // “源码里的 f32/f64 字段必须被看见”这条机械判据继续覆盖内部类型。
+        "src/clip_fade.rs::GainSquaredPoly::c0",
+        "src/clip_fade.rs::GainSquaredPoly::c1",
+        "src/clip_fade.rs::GainSquaredPoly::c2",
         // 持久化实体与 Op 载荷
         "src/music.rs::MidiNote::probability",
         "src/ops.rs::Op::SetRoutingGain.old_gain_db",
@@ -4927,6 +4933,21 @@ mod tests {
             "src/time_math.rs::TempoMap::base_bpm",
             "投影自 `YebanProjectV1::bpm`；非有限或 <= 0 时正反向换算都返回 None",
             probe_tempo_map_base_bpm,
+        ),
+        (
+            "src/clip_fade.rs::GainSquaredPoly::c0",
+            "内部派生系数（非持久化）：由有限 u64 帧/非零淡化长度构造；`scale_at` 对非有限/非正和兜底为 1.0",
+            probe_clip_fade_coefficients,
+        ),
+        (
+            "src/clip_fade.rs::GainSquaredPoly::c1",
+            "内部派生系数（非持久化）：由有限 u64 帧/非零淡化长度构造；`scale_at` 对非有限/非正和兜底为 1.0",
+            probe_clip_fade_coefficients,
+        ),
+        (
+            "src/clip_fade.rs::GainSquaredPoly::c2",
+            "内部派生系数（非持久化）：由有限 u64 帧/非零淡化长度构造；`scale_at` 对非有限/非正和兜底为 1.0",
+            probe_clip_fade_coefficients,
         ),
     ];
 
@@ -7053,6 +7074,10 @@ mod tests {
         for (key, verdict, probe) in NUMERIC_FIELD_POLICY {
             probe().unwrap_or_else(|reason| panic!("{key} 的判定「{verdict}」不成立: {reason}"));
         }
+    }
+
+    fn probe_clip_fade_coefficients() -> Result<(), String> {
+        crate::clip_fade::normalization_numeric_policy_probe()
     }
 
     /// `#311a`：弯音曲线的形状规则必须**在入口上**生效，而不只是单测里。

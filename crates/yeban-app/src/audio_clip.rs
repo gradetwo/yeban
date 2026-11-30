@@ -472,7 +472,7 @@ pub(crate) fn resolve_track_clips(
         .iter()
         .zip(fade_windows.iter())
         .filter(|(_, window)| !window.is_empty())
-        .map(|((id, _), window)| (*id, Arc::new(*window)))
+        .map(|((id, _), window)| (*id, Arc::new(window.clone())))
         .collect();
     // 每个资产 → 它在这条轨道上的摆放区间（BTreeMap 的哈希序 = 确定的叠加顺序）。
     let mut per_asset: BTreeMap<AssetHash, (Arc<DecodedAsset>, Vec<ClipSpan>)> = BTreeMap::new();

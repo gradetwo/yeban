@@ -485,7 +485,7 @@ pub fn project_audio_clips_with_tempo(
             .iter()
             .zip(fade_windows.iter())
             .filter(|(_, window)| !window.is_empty())
-            .map(|((id, _), window)| (*id, Arc::new(*window)))
+            .map(|((id, _), window)| (*id, Arc::new(window.clone())))
             .collect();
         let mut spans: Vec<AudioClipSpan> = Vec::new();
         let mut placements = 0usize;

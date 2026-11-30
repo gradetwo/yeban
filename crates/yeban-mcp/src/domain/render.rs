@@ -6701,7 +6701,7 @@ fn build_source(
         .iter()
         .zip(fade_windows.iter())
         .filter(|(_, window)| !window.is_empty())
-        .map(|((id, _), window)| (*id, Arc::new(*window)))
+        .map(|((id, _), window)| (*id, Arc::new(window.clone())))
         .collect();
     let mut per_asset: BTreeMap<AssetHash, (Arc<PreparedAsset>, Vec<ClipSpan>)> = BTreeMap::new();
     let mut clips_unrendered = 0u64;

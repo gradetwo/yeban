@@ -23,13 +23,25 @@
 //! 相同。**重叠自动交叉淡化**也只在轨道上至少有一个摆放显式配置了 fade 时
 //! 才启用（见 [`plan_fade_windows`] 的 `enabled` 判定）：没有任何 fade 字段的
 //! 旧工程即使有重叠摆放，也仍然走旧的硬叠加，⛔ 不被新语义偷偷改写。
+//!
+//! ## 三重及以上重叠的归一化（T-FIX-2002199）
+//!
+//! 两两并集只保证**两条**素材的功率和等于 1。三条同时进入交叉淡化区时，
+//! 三个 `sqrt` 因子的平方和会超过 1（本模块的夹具峰值约 1.0816，+0.68 dB）。
+//! 规划器会在 `plan_fade_windows` 末尾检测重叠深度：任一段有三条及以上
+//! 同时活跃时，为整条轨道生成一份 [`ClipFadeNormalization`]，每个窗口的
+//! `gain_at` 都乘以同一个 `1/sqrt(sum(g_i^2))`。归一化因子按重叠段用
+//! 二次多项式求值（`sum(g_i^2)` 在每段内是 0/1/2 次），不做逐帧表，
+//! 也不改变两条重叠的旧路径。
+
+use std::sync::Arc;
 
 /// 一条摆放的**绝对帧**淡入淡出窗口。
 ///
 /// 窗口用绝对帧而不是"相对本 span 的帧数"：循环展开后同一摆放会拆成多个
 /// span，绝对帧让每个 span 都能算出自己落在窗口的哪一段，不会每个循环片
 /// 都从 0 重新淡入。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ClipFadeWindow {
     /// 淡入起点（含）。
     pub fade_in_start: u64,
@@ -44,6 +56,10 @@ pub struct ClipFadeWindow {
     /// 淡出（后面还有另一条素材顶着）为 `false`，末帧仍留 `sqrt(1/len)` 以
     /// 保持两侧功率之和为 1。
     pub fade_out_closes_to_silence: bool,
+    /// 三条及以上同时交叉淡化时的共享归一化表；两条重叠时为 `None`。
+    ///
+    /// 字段私有：外部只通过 [`Self::gain_at`] 消费，避免各渲染器各自再乘一次。
+    normalization: Option<Arc<ClipFadeNormalization>>,
 }
 
 impl ClipFadeWindow {
@@ -56,8 +72,18 @@ impl ClipFadeWindow {
     /// 某一**绝对帧**上的等功率增益（0..=1）。
     ///
     /// 两个窗口在同一点重叠时相乘（显式 fade 与自动交叉淡化可以叠加）。
+    /// 三条及以上同时重叠时，再乘规划器挂上的共享归一化因子。
     #[must_use]
     pub fn gain_at(&self, frame: u64) -> f32 {
+        let raw = self.raw_gain_at(frame);
+        match &self.normalization {
+            Some(normalization) => raw * normalization.scale_at(frame),
+            None => raw,
+        }
+    }
+
+    /// 未归一化的等功率增益；`gain_at` 的唯一曲线实现。
+    fn raw_gain_at(&self, frame: u64) -> f32 {
         let mut gain = 1.0_f32;
         let in_len = self.fade_in_end.saturating_sub(self.fade_in_start);
         if in_len > 0 && frame >= self.fade_in_start && frame < self.fade_in_end {
@@ -103,6 +129,196 @@ pub struct ClipFadeInterval {
     pub explicit: bool,
 }
 
+/// 增益平方的多项式（`c0 + c1*f + c2*f²`）。
+///
+/// 一个窗口的平方增益最多是两个线性淡化的乘积，所以二次就够；不用逐帧表。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct GainSquaredPoly {
+    c0: f64,
+    c1: f64,
+    c2: f64,
+}
+
+impl GainSquaredPoly {
+    const ZERO: Self = Self {
+        c0: 0.0,
+        c1: 0.0,
+        c2: 0.0,
+    };
+    const ONE: Self = Self {
+        c0: 1.0,
+        c1: 0.0,
+        c2: 0.0,
+    };
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            c0: self.c0 + other.c0,
+            c1: self.c1 + other.c1,
+            c2: self.c2 + other.c2,
+        }
+    }
+
+    fn mul(self, other: Self) -> Self {
+        Self {
+            c0: self.c0 * other.c0,
+            c1: self.c0 * other.c1 + self.c1 * other.c0,
+            c2: self.c1 * other.c1,
+        }
+    }
+
+    fn at(self, frame: u64) -> f64 {
+        let f = frame as f64;
+        self.c0 + self.c1 * f + self.c2 * f * f
+    }
+}
+
+/// 一段重叠区间内所有**同时活跃**窗口的 `sum(gain²)` 多项式。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct NormSegment {
+    start: u64,
+    end: u64,
+    sum_squared: GainSquaredPoly,
+}
+
+/// 三重及以上重叠的共享归一化表。
+///
+/// `scale_at(frame) = 1 / sqrt(sum(g_i²))`，所有窗口乘同一个因子，因而
+/// `sum((g_i * scale)²) = 1`。两条重叠时不会生成这张表，旧路径逐字节不变。
+#[derive(Clone, Debug, PartialEq)]
+struct ClipFadeNormalization {
+    segments: Vec<NormSegment>,
+}
+
+impl ClipFadeNormalization {
+    /// 只在任一段有三条及以上同时活跃时返回 `Some`。
+    fn new(intervals: &[ClipFadeInterval], windows: &[ClipFadeWindow]) -> Option<Self> {
+        let mut boundaries = Vec::with_capacity(intervals.len() * 2 + windows.len() * 4);
+        for interval in intervals {
+            boundaries.push(interval.start);
+            boundaries.push(interval.end);
+        }
+        for window in windows {
+            if window.fade_in_end > window.fade_in_start {
+                boundaries.push(window.fade_in_start);
+                boundaries.push(window.fade_in_end);
+            }
+            if window.fade_out_end > window.fade_out_start {
+                boundaries.push(window.fade_out_start);
+                boundaries.push(window.fade_out_end);
+            }
+        }
+        boundaries.sort_unstable();
+        boundaries.dedup();
+        let mut segments = Vec::new();
+        let mut has_three = false;
+        for pair in boundaries.windows(2) {
+            let start = pair[0];
+            let end = pair[1];
+            if start >= end {
+                continue;
+            }
+            let mut count = 0usize;
+            let mut sum_squared = GainSquaredPoly::ZERO;
+            for (interval, window) in intervals.iter().zip(windows) {
+                if interval.start <= start && start < interval.end {
+                    count += 1;
+                    sum_squared = sum_squared.add(raw_gain_squared_poly(window, start));
+                }
+            }
+            if count >= 3 {
+                has_three = true;
+            }
+            if count > 0 {
+                segments.push(NormSegment {
+                    start,
+                    end,
+                    sum_squared,
+                });
+            }
+        }
+        if has_three {
+            Some(Self { segments })
+        } else {
+            None
+        }
+    }
+
+    fn scale_at(&self, frame: u64) -> f32 {
+        let index = self
+            .segments
+            .partition_point(|segment| segment.start <= frame);
+        if index == 0 {
+            return 1.0;
+        }
+        let segment = &self.segments[index - 1];
+        if frame >= segment.end {
+            return 1.0;
+        }
+        let sum_squared = segment.sum_squared.at(frame);
+        if sum_squared.is_finite() && sum_squared > 0.0 {
+            (1.0 / sum_squared.sqrt()) as f32
+        } else {
+            1.0
+        }
+    }
+}
+
+/// 一个窗口在 `frame` 处的**平方增益**多项式。
+///
+/// 与 [`ClipFadeWindow::raw_gain_at`] 同一条曲线：平方后 `sqrt` 消失，
+/// 淡入/淡出各自是线性，两个同时活跃时相乘成二次。
+fn raw_gain_squared_poly(window: &ClipFadeWindow, frame: u64) -> GainSquaredPoly {
+    let in_len = window.fade_in_end.saturating_sub(window.fade_in_start);
+    let in_active = in_len > 0 && frame >= window.fade_in_start && frame < window.fade_in_end;
+    let in_poly = if in_active {
+        let len = in_len as f64;
+        GainSquaredPoly {
+            c0: -(window.fade_in_start as f64) / len,
+            c1: 1.0 / len,
+            c2: 0.0,
+        }
+    } else {
+        GainSquaredPoly::ONE
+    };
+
+    let out_len = window.fade_out_end.saturating_sub(window.fade_out_start);
+    let out_active = out_len > 0 && frame >= window.fade_out_start && frame < window.fade_out_end;
+    let out_poly = if !out_active {
+        GainSquaredPoly::ONE
+    } else if window.fade_out_closes_to_silence {
+        let last = window.fade_out_end.saturating_sub(1);
+        let span = out_len.saturating_sub(1);
+        if span == 0 {
+            GainSquaredPoly::ZERO
+        } else {
+            let span = span as f64;
+            GainSquaredPoly {
+                c0: last as f64 / span,
+                c1: -1.0 / span,
+                c2: 0.0,
+            }
+        }
+    } else {
+        let len = out_len as f64;
+        GainSquaredPoly {
+            c0: window.fade_out_end as f64 / len,
+            c1: -1.0 / len,
+            c2: 0.0,
+        }
+    };
+
+    if in_active && out_active {
+        in_poly.mul(out_poly)
+    } else if in_active {
+        in_poly
+    } else if out_active {
+        out_poly
+    } else {
+        GainSquaredPoly::ONE
+    }
+}
+
 /// 由摆放的帧区间生成逐摆放的 fade 窗口。
 ///
 /// 规则（唯一一份）：
@@ -136,6 +352,7 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> 
                 fade_out_start,
                 fade_out_end: interval.end,
                 fade_out_closes_to_silence: interval.fade_out_frames > 0,
+                normalization: None,
             }
         })
         .collect();
@@ -176,7 +393,30 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> 
             windows[j].fade_in_end = windows[j].fade_in_end.max(overlap_end);
         }
     }
+    if let Some(normalization) = ClipFadeNormalization::new(intervals, &windows) {
+        let normalization = Arc::new(normalization);
+        for window in &mut windows {
+            window.normalization = Some(Arc::clone(&normalization));
+        }
+    }
     windows
+}
+
+/// T-FIX-2002199 的内部派生系数探针：只验证多项式系数在极端帧上保持有限。
+///
+/// 这些字段不是持久化模型数据，不参与工程文档；登记到 `NUMERIC_FIELD_INVENTORY`
+/// 是为了让"新增数值字段必须登记"的机械判据继续覆盖它们。
+#[cfg(test)]
+pub(crate) fn normalization_numeric_policy_probe() -> Result<(), String> {
+    let poly = GainSquaredPoly {
+        c0: -1_000_000.0,
+        c1: 0.001,
+        c2: 0.0,
+    };
+    if !poly.at(0).is_finite() || !poly.at(u64::MAX).is_finite() {
+        return Err("GainSquaredPoly 的系数在极端帧上必须保持有限".to_owned());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -203,6 +443,7 @@ mod tests {
             // 本夹具覆盖的是 100 帧等功率**交叉淡化**口径（不是收尾到静音）：
             // 中点仍应为 1/√2，末帧仍应与后一条凑成功率 1。
             fade_out_closes_to_silence: false,
+            normalization: None,
         };
         assert!((window.gain_at(0) - 0.0).abs() < 1e-6);
         assert!((window.gain_at(50) - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
@@ -222,6 +463,7 @@ mod tests {
             fade_out_start: 0,
             fade_out_end: 25,
             fade_out_closes_to_silence: true,
+            normalization: None,
         };
         assert_eq!(window.gain_at(0), 1.0, "首帧仍是满增益");
         assert_eq!(window.gain_at(24), 0.0, "末帧必须正好落到 0");
@@ -248,6 +490,7 @@ mod tests {
             fade_out_start: 0,
             fade_out_end: 1,
             fade_out_closes_to_silence: true,
+            normalization: None,
         };
         assert_eq!(window.gain_at(0), 0.0);
     }
@@ -278,6 +521,7 @@ mod tests {
             fade_out_start: 100,
             fade_out_end: 200,
             fade_out_closes_to_silence: false,
+            normalization: None,
         };
         assert!(
             (window.gain_at(199) - 0.1).abs() < 1e-6,
@@ -285,6 +529,7 @@ mod tests {
         );
         let terminal = ClipFadeWindow {
             fade_out_closes_to_silence: true,
+            normalization: None,
             ..window
         };
         assert_eq!(terminal.gain_at(199), 0.0, "收尾窗口末帧必须 0");
@@ -311,6 +556,7 @@ mod tests {
                 fade_out_end: 960,
                 // 自动交叉淡化：后一条顶上，末帧不能归零（否则功率和掉档）。
                 fade_out_closes_to_silence: false,
+                normalization: None,
             }
         );
         assert_eq!(
@@ -321,6 +567,7 @@ mod tests {
                 fade_out_start: 1440,
                 fade_out_end: 1440,
                 fade_out_closes_to_silence: false,
+                normalization: None,
             }
         );
     }
@@ -373,6 +620,7 @@ mod tests {
                 fade_out_end: 1000,
                 // 外层没有显式 fade-out（空窗口）；这里的标记不表达任何收尾语义。
                 fade_out_closes_to_silence: false,
+                normalization: None,
             }
         );
         assert_eq!(windows[1].fade_in_start, 100);
@@ -408,6 +656,66 @@ mod tests {
         assert_eq!(forward[1], reversed[0]);
         assert_eq!(forward[1].fade_in_end, 10);
         assert_eq!(forward[1].fade_out_start, 190);
+    }
+
+    /// T-FIX-2002199：三条部分重叠时，逐帧等功率和必须恒为 1。
+    /// 旧规划器按两两并集扩展窗口，三窗口的 sqrt 增益相乘在中间区会到 ~1.08。
+    #[test]
+    fn triple_partial_overlap_keeps_equal_power_sum_one() {
+        let mut a = interval(0, 1000, 0, 0);
+        a.explicit = true;
+        let intervals = [a, interval(300, 1300, 0, 0), interval(600, 1600, 0, 0)];
+        let windows = plan_fade_windows(&intervals);
+        let mut judged = 0_usize;
+        for frame in 0..1600u64 {
+            let sum = intervals
+                .iter()
+                .zip(&windows)
+                .filter(|(interval, _)| interval.start <= frame && frame < interval.end)
+                .map(|(_, window)| {
+                    let gain = window.gain_at(frame);
+                    gain * gain
+                })
+                .sum::<f32>();
+            assert!(
+                (sum - 1.0).abs() < 1e-4,
+                "frame {frame}: 三条重叠的等功率和应为 1，实测 {sum}"
+            );
+            judged += 1;
+        }
+        assert!(judged >= 1600, "逐帧判据不能空转");
+    }
+
+    /// T-FIX-2002199：四层重叠也必须归一化；分区按所有边界切分，不假定最多三层。
+    #[test]
+    fn four_partial_overlaps_keep_equal_power_sum_one() {
+        let mut a = interval(0, 1000, 0, 0);
+        a.explicit = true;
+        let intervals = [
+            a,
+            interval(200, 1200, 0, 0),
+            interval(400, 1400, 0, 0),
+            interval(600, 1600, 0, 0),
+        ];
+        let windows = plan_fade_windows(&intervals);
+        let mut judged = 0_usize;
+        for frame in 0..1600u64 {
+            let sum = intervals
+                .iter()
+                .zip(&windows)
+                .filter(|(interval, _)| interval.start <= frame && frame < interval.end)
+                .map(|(_, window)| {
+                    let gain = window.gain_at(frame);
+                    gain * gain
+                })
+                .sum::<f32>();
+            assert!(
+                (sum - 1.0).abs() < 1e-4,
+                "frame {frame}: 四层重叠的等功率和应为 1，实测 {sum}"
+            );
+            judged += 1;
+        }
+        assert!(judged >= 1600, "逐帧判据不能空转");
     }
 
     #[test]
