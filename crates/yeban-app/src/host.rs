@@ -30465,24 +30465,46 @@ fn clip_placement_for<'p>(
     })
 }
 
-/// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
+/// 选中片段 → 检查器「片段级」组文案（名字 / 起始小节 / 长度）。
 ///
-/// 只读：不写工程、不 commit。找不到身份就如实清空（见 [`clear_region_card`]）。
-fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
-    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
-    else {
-        clear_region_card(ui);
-        return;
-    };
+/// 纯函数：拍号换算走 [`crate::bridge::TimecodeGrid`]（模型层
+/// `SessionRuntimeState::ticks_per_bar` 唯一权威），一拍 = 一个分母音符，
+/// 与时间码显示同一口径。返回 `(标题, 详情)`，详情格式
+/// `第 {start_bar} 小节 · {len_beats:.1} 拍`。
+///
+/// 拍号非法（模型层拒绝）时返回 `None` ⇒ 调用方如实清空，⛔ 不按 4/4 编一个
+/// 看起来对的假读数（与 [`crate::bridge::timecode_for_ticks`] 同款退路；
+/// 旧实现把 `3840`/`960` 刻死在这里，3/4、6/8 下小节与拍数全是错的）。
+#[must_use]
+fn region_card_text(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Option<(String, String)> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)?;
+    let grid = crate::bridge::TimecodeGrid::from_time_signature(
+        project.time_signature.numerator,
+        project.time_signature.denominator,
+    )?;
     let name = project
         .clip_pool
         .get(&placement.clip_id)
         .map(|entry| entry.name.clone())
         .unwrap_or_default();
-    let start_bar = placement.start_tick / 3840 + 1;
-    let len_beats = placement.duration_ticks as f32 / 960.0;
-    ui.set_region_title(name.into());
-    ui.set_region_detail(format!("第 {start_bar} 小节 · {len_beats:.1} 拍").into());
+    let start_bar = placement.start_tick / grid.ticks_per_bar() + 1;
+    let len_beats = placement.duration_ticks as f32 / grid.ticks_per_beat() as f32;
+    Some((name, format!("第 {start_bar} 小节 · {len_beats:.1} 拍")))
+}
+
+/// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
+///
+/// 只读：不写工程、不 commit。找不到身份 / 拍号非法就如实清空（见 [`clear_region_card`]）。
+fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
+    let Some((title, detail)) = region_card_text(project, placement_ulid) else {
+        clear_region_card(ui);
+        return;
+    };
+    ui.set_region_title(title.into());
+    ui.set_region_detail(detail.into());
     ui.set_region_count(1);
     ui.set_has_region(true);
 }
@@ -33383,6 +33405,13 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
+    // ⭐ T-FIX-1489：工程变了 ⇒ 选中片段的检查器读数跟着变。`fill_region_card`
+    // 此前只在选中回调（`on_clip_select`）里调一次，延长 / 撤销 / 重做之后
+    // 旧读数会一直留着；这里是提交后统一重投影的漏斗，顺手把当前选中片段的
+    // 卡片按新工程重填。找不到身份（空选中 / 陈旧身份）时 `fill_region_card`
+    // 如实清空 —— 与删除 / 剪切那两处的显式清空同一条路。写入点住在这里而
+    // 不是 `apply_view`（见本函数头：`apply_view` 的属性写入点预算是 93）。
+    fill_region_card(ui, &project, ui.get_selected_clip_ulid().as_str());
     // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
     // `apply_view` 不清理选区，故在这里（单一写者）**按现存身份修剪**选区：
     // 身份还在的保留（连续 Shift+←/→ 调时值不该第一下就丢选区），
@@ -43496,6 +43525,198 @@ mod clip_fade_carry_tests {
         assert!(
             body.contains("导出 WAV 完成{durability_clause}"),
             "WAV 成功人话行必须带持久化警告子句"
+        );
+    }
+
+    // -------------------------------------------------------------------
+    // T-FIX-1489：检查器「片段级」组文案（纯函数 `region_card_text`）
+    // -------------------------------------------------------------------
+
+    /// 夹具：`filled_project` 里起点为 0 的那条摆放（主音轨 MIDI 片段，
+    /// 4/4、起点 0、时长 3840 tick）＋它的身份文本。
+    fn region_card_fixture() -> (yeban_model::YebanProjectV1, String) {
+        let project = yeban_model::samples::filled_project();
+        let ulid = project
+            .tracks
+            .values()
+            .flat_map(|track| track.clips.values())
+            .find(|placement| placement.start_tick == 0)
+            .expect("filled_project 必须有一条起点为 0 的摆放")
+            .id
+            .to_canonical_string();
+        (project, ulid)
+    }
+
+    /// 按身份改一条摆放的起点 / 时长（纯函数判据的写入口）。
+    fn set_region_card_placement(
+        project: &mut yeban_model::YebanProjectV1,
+        ulid: &str,
+        start_tick: u64,
+        duration_ticks: u64,
+    ) {
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份必须合法");
+        for track in project.tracks.values_mut() {
+            if let Some(placement) = track.clips.get_mut(&id) {
+                placement.start_tick = start_tick;
+                placement.duration_ticks = duration_ticks;
+                return;
+            }
+        }
+        panic!("夹具身份 {ulid} 不在工程里");
+    }
+
+    /// ① 简报原数：4/4 下延长 15360 → 19200 tick，卡片必须从 16.0 拍跟到 20.0 拍
+    /// （19200 / 3840 = 5 小节长，起点仍在第 1 小节）；标题是片段池里的名字。
+    #[test]
+    fn region_card_text_follows_clip_extension() {
+        let (mut project, ulid) = region_card_fixture();
+        let detail = |project: &yeban_model::YebanProjectV1| {
+            super::region_card_text(project, ulid.as_str())
+                .expect("夹具摆放必须能投影")
+                .1
+        };
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 4.0 拍",
+            "夹具基线：3840 tick = 4.0 拍"
+        );
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 15_360);
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 16.0 拍",
+            "延长前：15360 tick = 16.0 拍"
+        );
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 19_200);
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 20.0 拍",
+            "简报原数：19200 tick = 20.0 拍（5 小节长）"
+        );
+        let (title, _) =
+            super::region_card_text(&project, ulid.as_str()).expect("夹具摆放必须能投影");
+        assert_eq!(title, "Clip", "标题是片段池里的名字");
+    }
+
+    /// ② 拍号换算：同一段 2880 tick 在 3/4 里是 3.0 拍、在 6/8 里是 6.0 拍
+    /// （一拍 = 一个分母音符，与 `TimecodeGrid` 同口径）；起点跨小节时小节号跟着走；
+    /// 2/2 下 3840 tick 只有 2.0 拍（旧实现写死 960 会报 4.0 拍）。
+    #[test]
+    fn region_card_text_converts_with_time_signature() {
+        use yeban_model::project::TimeSignature;
+        let (mut project, ulid) = region_card_fixture();
+        let detail = |project: &yeban_model::YebanProjectV1| {
+            super::region_card_text(project, ulid.as_str())
+                .expect("夹具摆放必须能投影")
+                .1
+        };
+        project.time_signature = TimeSignature {
+            numerator: 3,
+            denominator: 4,
+        };
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 2880);
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 3.0 拍",
+            "3/4：一小节 2880 tick"
+        );
+        set_region_card_placement(&mut project, ulid.as_str(), 2880, 2880);
+        assert_eq!(detail(&project), "第 2 小节 · 3.0 拍", "起点跨小节");
+        project.time_signature = TimeSignature {
+            numerator: 6,
+            denominator: 8,
+        };
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 2880);
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 6.0 拍",
+            "6/8：一拍是八分音符（480 tick），不是四分音符"
+        );
+        set_region_card_placement(&mut project, ulid.as_str(), 2880, 2880);
+        assert_eq!(detail(&project), "第 2 小节 · 6.0 拍", "6/8 起点跨小节");
+        project.time_signature = TimeSignature {
+            numerator: 2,
+            denominator: 2,
+        };
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 3840);
+        assert_eq!(
+            detail(&project),
+            "第 1 小节 · 2.0 拍",
+            "2/2：3840 tick 只有 2.0 拍（旧实现写死 960 会报 4.0）"
+        );
+    }
+
+    /// ③ 拍号非法 ⇒ 如实返回 `None`（调用方清空），⛔ 不按 4/4 编假读数。
+    #[test]
+    fn region_card_text_refuses_invalid_time_signature() {
+        use yeban_model::project::TimeSignature;
+        let (mut project, ulid) = region_card_fixture();
+        project.time_signature = TimeSignature {
+            numerator: 3,
+            denominator: 0,
+        };
+        assert!(
+            super::region_card_text(&project, ulid.as_str()).is_none(),
+            "拍号分母为 0 ⇒ 无 4/4 退路，如实 None"
+        );
+    }
+
+    /// ④ 陈旧身份 ⇒ 找不到摆放，如实 `None`（调用方清空）。
+    #[test]
+    fn region_card_text_missing_placement_is_none() {
+        let (project, _) = region_card_fixture();
+        assert!(
+            super::region_card_text(&project, "does-not-exist").is_none(),
+            "找不到身份 ⇒ None，调用方清空卡片"
+        );
+    }
+
+    /// ⑤ 源码纪律：`region_card_text` 函数体里不许再出现写死的 `3840` / `960`，
+    /// 也不许把换算留在 `fill_region_card` 之外（都必须走 `TimecodeGrid`）。
+    #[test]
+    fn region_card_text_has_no_hardcoded_bar_or_beat_ticks() {
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+        )
+        .expect("host.rs 必须可读");
+        let body = src
+            .split("fn region_card_text(")
+            .nth(1)
+            .expect("region_card_text 必须存在")
+            .split("\nfn fill_region_card(")
+            .next()
+            .expect("region_card_text 必须在 fill_region_card 之前结束");
+        assert!(
+            !body.contains("3840"),
+            "region_card_text 里不许出现写死的 3840（一小节 tick）"
+        );
+        assert!(
+            !body.contains("960"),
+            "region_card_text 里不许出现写死的 960（一拍 tick）"
+        );
+        assert!(
+            body.contains("TimecodeGrid") || body.contains("ticks_per_bar"),
+            "region_card_text 必须走 TimecodeGrid 按时号换算"
+        );
+    }
+
+    /// ⑥ 接线纪律：提交后的统一重投影漏斗 `refresh_undo_window` 必须重填片段卡片，
+    /// 否则延长 / 撤销 / 重做之后读数还会停在选中那一刻（T-FIX-1489 的缺陷本体）。
+    #[test]
+    fn refresh_undo_window_refills_region_card() {
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+        )
+        .expect("host.rs 必须可读");
+        let body = src
+            .split("fn refresh_undo_window(")
+            .nth(1)
+            .expect("refresh_undo_window 必须存在")
+            .split("\nfn ")
+            .next()
+            .expect("refresh_undo_window 函数体必须能截取");
+        assert!(
+            body.contains("fill_region_card("),
+            "refresh_undo_window 必须调用 fill_region_card 重填片段卡片"
         );
     }
 }
