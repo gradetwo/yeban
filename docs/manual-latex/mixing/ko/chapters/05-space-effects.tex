@@ -1,0 +1,215 @@
+\chapter{공간 효과}
+\label{chap:space-effects}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{번역: 음악은 하늘과 땅의 조화요, 예는 하늘과 땅의 질서이다. 주: 리버브와 딜레이는 소리에 공간을 부여하고, 그 공간에 질서를 부여한다.}
+
+공간 효과는 “이 소리가 어떤 공간에 있는가”라는 질문에 답합니다. 리버브는 방, 플레이트, 홀, 스프링의 테일을 더하고, 딜레이는 셀 수 있는 에코를 더합니다. 둘 다 트랙의 인서트 체인 안에 둘 수도 있고, 여러 트랙이 공유하는 센드/AUX 리턴 공간으로 만들 수도 있습니다. 현재 Yeban에서 원클릭으로 실제 설치할 수 있는 리버브는 Freeverb 하나입니다. 컨볼루션 리버브와 핑퐁 딜레이는 완전한 파라미터 계약을 갖고 있지만 UI에 수동 설치 버튼이 없습니다. 이 장은 “원리 + 현재 상태”를 기준으로 쓰며, 계약 속 파라미터를 실제로 없는 노브처럼 설명하지 않습니다.
+
+\section{리버브를 읽는 네 가지 기준}
+
+리버브는 “길수록 좋은” 테일이 아닙니다. 리버브는 세 요소가 겹쳐진 것입니다. 직접음 뒤에 오는 초기 반사, 이어서 밀도가 높아지는 후기 잔향, 그리고 테일에서 고주파가 저주파보다 먼저 죽는 댐핑입니다. 프리딜레이는 웨트 신호 전체를 뒤로 밀어 직접음이 먼저 자리를 잡게 합니다. 디케이 시간은 테일이 얼마나 길게 남는지를 정하고, 댐핑은 테일이 얼마나 어두운지를 정합니다. 웨트/드라이는 원음과 공간이 각각 얼마를 차지하는지를 정합니다.
+
+이 네 기준은 서로 얽혀 있습니다. 프리딜레이가 너무 길면 테일이 원음에서 떨어져 나가고, 디케이가 너무 길면 밀집한 구간이 뭉개집니다. 댐핑이 너무 작으면 테일이 금속처럼 울리고, 웨트가 너무 크면 음원이 벽 뒤로 물러납니다. 공간 효과를 조정하는 일은 네 값을 모두 키우는 일이 아니라, 먼저 “공간이 얼마나 큰가”를 정하고 다음으로 “원음이 청자에게서 얼마나 떨어져 있는가”를 정하는 일입니다.
+
+\section{인서트와 센드}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
+  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
+  \draw[->] (src) -- (ins);
+  \draw[->] (ins) -- (bus);
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
+  \draw[->] (src2) -- (send);
+  \draw[->] (send) -- (aux);
+  \draw[->] (aux) -- (bus2);
+  \path (src2.south) ++(0,-5mm) coordinate (d1);
+  \path (bus2.south) ++(0,-5mm) coordinate (d2);
+  \draw[->, dashed] (src2.south) -- (d1) -- node[below] {dry} (d2) -- (bus2.south);
+\end{tikzpicture}
+\end{center}
+
+인서트 방식은 효과를 트랙의 인서트 체인에 바로 넣습니다. 트랙 전체가 그 효과를 지나가며, 웨트/드라이 비율은 이펙트 자체의 웨트 컨트롤이 정합니다. “이 트랙에는 이 공간이 필요하다”에 맞는 방식이며, 보컬, 스네어, 기타에 적합합니다. 비용은 트랙마다 리버브를 하나씩 차지한다는 점이고, 효과가 인서트 체인 안에 있으므로 나중에 트랙 게인을 바꾸면 웨트 신호도 함께 바뀝니다.
+
+센드 방식은 원음 신호의 복사본을 AUX 리턴 트랙으로 보내고, 그 리턴 트랙에 리버브를 둡니다. 리턴은 다시 버스로 보냅니다. 여러 트랙이 하나의 리턴을 공유할 수 있으며, 센드 게인은 “각 트랙이 얼마나 보내는가”입니다. 드럼 키트, 백 보컬 그룹, 하나의 공간을 공유하는 악기 그룹에 적합합니다. 비용은 리턴의 리버브를 공유한다는 점이라, 한 트랙만 다른 방을 요구할 수는 없습니다.
+
+Yeban은 두 경로를 모두 제공합니다. 선택한 트랙에서 “리버브 불러오기”를 할 수 있고, 마스터 버스에서도 “리버브 불러오기”를 할 수 있습니다. 센드 스트립에서는 “새 센드”를 만들 수 있으며, 목적지는 프로젝트의 첫 번째 AUX 리턴 트랙이고 센드 게인 범위는 -60…+12 dB입니다. 디바이스 랙의 “+ AUX 리턴”으로 리턴 트랙을 만들 수 있습니다. 센드는 리턴에 들어간 뒤 리턴 트랙 자체의 인서트 체인을 다시 지나갑니다. 그래서 리턴에 무엇을 설치했든, 보내진 신호는 그 효과를 거칩니다.
+
+\section{Yeban이 실제로 제공하는 세 가지 공간 디바이스}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.15\linewidth}p{0.30\linewidth}p{0.39\linewidth}@{}}
+\hline
+디바이스 & DSP & UI 도달 경로 \\
+\hline
+Freeverb & 채널당 8개 콤브 + 4개 올패스, 모노 입력 합산, 스테레오 웨트 폭 & 선택한 트랙에서 “리버브 불러오기” 원클릭; 마스터 버스에도 “리버브 불러오기”. 파라미터는 읽기 전용, 노브 없음 \\
+컨볼루션 리버브 & 디케이 시간과 시드로 IR을 합성한 뒤 컨볼루션; 외부 IR 파일을 불러오지 않음 & “컨볼루션 불러오기” 버튼 없음; 프로젝트/MCP 범용 디바이스 삽입으로만 가능; 디바이스 카드에는 인식된 파라미터가 표시됨 \\
+핑퐁 딜레이 & 좌우 교대 에코, 피드백 상한 0.95, 컨볼루션 뒤 체인 끝 & 수동 “딜레이 불러오기” 버튼 없음; 팩토리 드럼 스타일이 자동으로 하나 추가하거나 MCP로 추가할 수 있음 \\
+\hline
+\end{tabular}
+\caption{공간 디바이스와 실제 진입점}
+\label{tab:space-devices}
+\end{table}
+
+인서트 체인 순서는 고정입니다. 채널 스트립 → 테이프 새추레이션 → Freeverb → 컨볼루션 리버브 → 핑퐁 딜레이 순입니다. 즉 딜레이는 항상 리버브 뒤에 오고, 리버브와 컨볼루션은 모두 채널 스트립과 테이프를 거친 신호를 받습니다. 이 순서는 제안이 아니라 디바이스가 실제로 투영되는 순서입니다.
+
+\section{Freeverb 파라미터}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{reverb\_size} & 디케이 길이(레거시 정규화 컨트롤) & 0–1 & 0.45 \\
+\texttt{reverb\_kind} & 0 룸 / 1 플레이트 / 2 홀 / 3 스프링 & 0–3 & 0 \\
+\texttt{reverb\_decay\_s} & T60 리버브 시간(초); 0 = 미설정, size 사용 & 0–10 & 0 \\
+\texttt{reverb\_damp} & 테일의 고주파 댐핑 & 0–1 & 0.35 \\
+\texttt{reverb\_wet} & 웨트 경로 레벨; 드라이 = 1 - wet & 0–1 & 0.25 \\
+\texttt{reverb\_predelay} & 웨트 경로 프리딜레이(초) & 0–0.1 & 0.012 \\
+\hline
+\end{tabular}
+\caption{Freeverb 파라미터 계약(인서트)}
+\label{tab:reverb-params}
+\end{table}
+
+\texttt{reverb\_size}와 \texttt{reverb\_decay\_s}는 서로 더해지지 않습니다. \texttt{decay\_s > 0}이면 피드백은 T60 캘리브레이션으로 정해지고 \texttt{size}는 참여하지 않습니다. \texttt{decay\_s = 0}일 때만 레거시 \texttt{size} 공식이 적용됩니다. 리버브 시간을 초 단위로 정하려면 양수 \texttt{decay\_s}를 쓰고, \texttt{size}로 “모자란 시간을 채우지” 마십시오.
+
+\texttt{reverb\_kind}는 딜레이 라인 배치와 올패스 피드백을 바꿉니다. 룸, 플레이트, 홀, 스프링은 같은 Freeverb 토폴로지를 공유하며, 스프링은 물리 스프링 모델이 아니라 파라미터 세트 근사입니다. 타입을 바꾸면 딜레이 라인이 다시 배치되어 밀도와 색이 달라지지만, 다른 알고리즘이 되지는 않습니다.
+
+\texttt{reverb\_damp}는 테일의 고주파에만 영향을 줍니다. 값이 클수록 테일이 더 어둡고 짧아지며, 직접음은 건드리지 않습니다. \texttt{reverb\_predelay}는 웨트 경로만 지연시키고 드라이 신호는 그대로 둡니다. 0.012초는 기본 12 ms이고, 0.1초는 100 ms입니다. \texttt{reverb\_wet}은 웨트 레벨이며, DSP는 드라이를 1 - wet으로 계산합니다. 독립적인 드라이/웨트 컨트롤이 아닙니다.
+
+경고: 이름 함정이 있습니다. \texttt{reverb\_mix}와 \texttt{reverb\_width}는 엔진이 \textbf{의도적으로 인식하지 않는} 표기입니다. 드라이/웨트에는 \texttt{reverb\_wet}(또는 별칭 \texttt{reverb\_wet\_mix})을 쓰고, 폭은 계약에 노출되지 않습니다(내부 기본값 0.8). 따라서 \texttt{reverb\_width}를 노브처럼 쓸 수 없습니다. 잘못된 이름은 디바이스 카드의 “인식되지 않는 파라미터” 목록에 나타나며 소리는 바뀌지 않습니다.
+
+\section{컨볼루션 리버브 파라미터}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{conv\_predelay\_s} & 웨트 경로 프리딜레이(초) & 0–0.1 & 0 \\
+\texttt{conv\_dry} & 드라이 레벨(선형) & 0–1 & 1 \\
+\texttt{conv\_wet} & 웨트 레벨(선형) & 0–1 & 0.25 \\
+\texttt{conv\_ir\_gain\_db} & IR 게인(dB) & -60–24 & 0 \\
+\texttt{conv\_ir\_decay\_s} & 합성 IR의 지수 디케이 상수(초) & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & 합성 IR의 난수 시드 & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0 = L/R 동일 IR; 0이 아니면 독립 IR & 0/1 & 0 \\
+\hline
+\end{tabular}
+\caption{컨볼루션 리버브 파라미터 계약(인서트)}
+\label{tab:conv-params}
+\end{table}
+
+컨볼루션 IR은 외부 파일이 아닙니다. 엔진이 \texttt{conv\_ir\_decay\_s}와 \texttt{conv\_ir\_seed}로 IR을 합성합니다. 디케이는 T60이 아니라 지수 시간 상수입니다. 시드를 바꾸면 방 크기가 아니라 IR의 무작위 디테일이 바뀝니다. \texttt{conv\_ir\_stereo}는 생성 시점에 고정됩니다. 0이면 두 채널이 같은 IR을 쓰고, 0이 아니면 오른쪽 채널이 시드에 황금비 상수를 더한 두 번째 IR을 씁니다. 자동화할 수 없으며, 이 값을 바꾸면 디바이스가 재생성됩니다.
+
+UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 파라미터 표는 현재 프로젝트/MCP 쓰기와 향후 배선을 위한 것이지, 사용자가 디바이스 카드에서 노브를 돌리는 용도가 아닙니다. 카드는 이미 존재하는 컨볼루션 디바이스와 그 인식된 파라미터를 보여줄 수 있지만, 없던 디바이스를 만들지는 않습니다.
+
+\section{핑퐁 딜레이 파라미터}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{delay\_time\_s} & 딜레이 시간(초) & 0.001–2 & 0.3 \\
+\texttt{delay\_feedback} & 피드백 양 & 0–0.95 & 0.3 \\
+\texttt{delay\_mix} & 웨트 레벨; 0 = 스테이지 미생성 & 0–1 & 0 \\
+\texttt{delay\_damp} & 피드백 루프 안의 고주파 댐핑 & 0–1 & 0 \\
+\texttt{delay\_ping\_pong} & 핑퐁 스위치(0이 아니면 참) & 0/1 & 1 \\
+\texttt{delay\_sync\_enabled} & 템포 싱크 스위치 & 0/1 & 0 \\
+\texttt{delay\_sync\_num} & 싱크 분자(비트) & 1–16 & 3 \\
+\texttt{delay\_sync\_den} & 싱크 분모(비트) & 1–16 & 8 \\
+\texttt{delay\_sync\_dotted} & 도트 스위치(시간 ×1.5) & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{핑퐁 딜레이 파라미터 계약(인서트, 체인 끝)}
+\label{tab:delay-params}
+\end{table}
+
+\texttt{delay\_mix = 0}은 스테이지가 생성되지 않았다는 뜻입니다. 기본값이 꺼져 있다는 것이지 바이패스가 아닙니다. \texttt{delay\_sync\_enabled = 1}이면 딜레이 시간은 투영 시점에 프로젝트 템포로 변환되고 \texttt{delay\_time\_s}는 직접 적용되지 않으며, 결과는 2.0초로 클램프됩니다. \texttt{delay\_sync\_dotted = 1}은 시간을 ×1.5로 곱하므로 “3/8 도트”는 3/8 비트가 아니라 3/8 × 1.5 비트입니다.
+
+\section{Yeban에서 공간 설정하기}
+
+\begin{enumerate}
+  \item 먼저 인서트로 할지 센드로 할지 정하십시오. 한 트랙에 자기만의 공간이 필요하면 트랙을 선택하고 “리버브 불러오기”를 클릭합니다. 드럼 키트나 보컬 그룹처럼 공간을 공유하려면 “+ AUX 리턴”을 클릭하고 리턴에 리버브를 설치한 뒤, 소스 트랙에서 “새 센드”를 클릭합니다.
+  \item 인서트 방식이면 원음과 테일의 균형을 맞추기 위해 \texttt{reverb\_wet}을 먼저 설정하십시오. 센드 방식이면 센드 게인을 먼저 설정한 뒤 리턴의 리버브 웨트를 조정합니다. “웨트/드라이”가 서로 다른 위치에 있으니, 한쪽 숫자를 다른 쪽에 그대로 적용하지 마십시오.
+  \item \texttt{reverb\_predelay}를 설정하십시오. 짧은 프리딜레이는 테일을 가까이 붙이고, 긴 프리딜레이는 원음이 먼저 말하게 합니다. 이 값은 웨트 경로만 지연하며 트랙 전체를 움직이지 않습니다.
+  \item 시간을 초 단위로 원하면 \texttt{reverb\_decay\_s}를 우선 사용하십시오. \texttt{reverb\_size}는 빠른 청감 확인용으로만 쓰고, 두 값을 더할 수 있는 것처럼 취급하지 마십시오.
+  \item 마지막으로 \texttt{reverb\_damp}를 조정하십시오. 테일이 밝고 단단하면 댐핑을 올리고, 어둡고 짧으면 댐핑을 낮춥니다. 밝기를 더하려고 웨트를 쓰지 마십시오.
+\end{enumerate}
+
+\screenshot{device-rack-reverb-installed}{디바이스 랙에서 한 트랙을 선택하면 디바이스 카드에 Reverb와 인식된 파라미터 값이 표시됩니다. 아래 센드 스트립에는 리버브 노브가 없습니다.}
+
+\screenshot{send-aux-reverb}{소스 트랙의 센드 스트립에 “센드 → Aux” 행과 게인 슬라이더가 보이고, AUX 리턴 트랙에는 Reverb가 설치되어 있습니다.}
+
+\section{자주 하는 실수}
+
+\begin{itemize}
+  \item \textbf{\texttt{reverb\_mix}를 파라미터 이름으로 쓰는 것.} 엔진이 인식하지 않으며, 올바른 표기는 \texttt{reverb\_wet}입니다. 잘못된 이름은 오류를 내지 않고 “인식되지 않는 파라미터”에만 들어가며 소리는 바뀌지 않습니다.
+  \item \textbf{\texttt{reverb\_size}와 \texttt{reverb\_decay\_s}를 동시에 당기는 것.} 두 값은 더해지지 않습니다. \texttt{decay\_s > 0}이면 \texttt{size}는 참여하지 않습니다. 초 단위에는 \texttt{decay\_s}를, 빠른 청감 확인에는 \texttt{size}를 쓰십시오.
+  \item \textbf{프리딜레이를 트랙 전체의 오프셋으로 오해하는 것.} 프리딜레이는 웨트 경로만 지연합니다. 드라이 신호는 움직이지 않고 트랙이 늦게 도착하지도 않습니다.
+  \item \textbf{\texttt{reverb\_wet}을 드라이/웨트 비율로 오해하는 것.} 이 값은 웨트 레벨이며, 드라이는 자동으로 1 - wet입니다. 웨트가 커지면 드라이는 줄어듭니다.
+  \item \textbf{모든 트랙에 리버브를 설치한 뒤 공간이 일관되지 않다고 불평하는 것.} 인서트 방식은 트랙별 공간을 위한 것입니다. 공유 공간에는 AUX 리턴 하나와 여러 센드를 쓰십시오.
+  \item \textbf{컨볼루션 리버브를 “IR 파일 불러오기”로 오해하는 것.} Yeban의 컨볼루션 IR은 디케이 시간과 시드로 합성되며, 외부 IR 가져오기 진입점이 없습니다.
+  \item \textbf{\texttt{delay\_mix = 0}을 바이패스로 오해하는 것.} 이것은 스테이지가 생성되지 않았다는 뜻입니다. 디바이스는 카드에 남아 있을 수 있지만 체인 안에 있지는 않습니다.
+\end{itemize}
+
+\section{참고 트랙과 믹싱 엔지니어의 팁}
+
+\textbf{참고 트랙: 아델, “Hello”.} 벌스의 친밀하고 절제된 공간감이 코러스에서 거대한 홀 테일로 확장되며, 모든 가사를 또렷하게 유지하면서 감정의 규모를 키웁니다.
+
+\begin{tipbox}
+\textbf{Manny Marroquin / Serban Ghenea 방식} (출처: \emph{Sound On Sound} 인터뷰): 탁한 리버브는 웨트 레벨 하나만으로 생기지 않습니다. 리버브 테일 안의 저역 축적과 날카로운 고역에서 생깁니다. 리버브 리턴을 필터링하면(고전적인 “애비 로드” 리버브 EQ 커브) 공간이 깨끗하게 유지됩니다.\\
+\textbf{Yeban에서}: 보컬을 Freeverb 또는 컨볼루션 리버브가 도는 전용 AUX 트랙으로 보낸 뒤, 그 리턴에 Yeban의 3밴드 EQ를 삽입해 저역과 거친 고역을 다듬으십시오.
+\end{tipbox}
+
+\section{연습}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item 보컬을 하나 고르고 같은 공간을 인서트 리버브로 한 번, AUX 리턴 센드로 한 번 만들어 보십시오. 드라이 신호는 그대로 두고 웨트 신호가 어떻게 섞이는지 비교하십시오.
+  \item 프로젝트/MCP 쓰기 경로를 쓸 수 있을 때 \texttt{reverb\_predelay}를 0에서 0.03초로 바꾸고 직접음과 테일의 분리감을 들어 보십시오. 디바이스 카드에 노브가 있는 척하지 마십시오.
+  \item 밀집한 구간에서 \texttt{reverb\_decay\_s}를 줄이거나 \texttt{reverb\_wet}을 낮추고 “공간이 작아진 것”과 “그냥 조용해진 것”을 비교하십시오.
+\end{enumerate}
+\end{exercise}
+
+\section{도움말 항목 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+절 & 앱 내 도움말 앵커 \\
+\hline
+리버브를 읽는 네 가지 기준 & \texttt{space-reverb-basics} \\
+인서트와 센드 & \texttt{space-insert-vs-send} \\
+Yeban이 실제로 제공하는 세 가지 공간 디바이스 & \texttt{space-devices-status} \\
+Freeverb 파라미터 & \texttt{space-reverb-params} \\
+컨볼루션 리버브 파라미터 & \texttt{space-convolution-params} \\
+핑퐁 딜레이 파라미터 & \texttt{space-delay-params} \\
+Yeban에서 공간 설정하기 & \texttt{space-workflow} \\
+자주 하는 실수 & \texttt{space-mistakes} \\
+\hline
+\end{tabular}
+\caption{제5장의 도움말 항목 매핑}
+\end{table}
+
+\section*{더 읽을거리}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound 리뷰: 리버브, 딜레이, 공간 디바이스 리뷰를 읽고 방의 느낌과 테일 길이 사이의 절충을 채우십시오.
+\item \url{https://www.ableton.com/en/blog/} — Ableton 블로그: 프로듀서들이 트랙마다 리버브 하나를 쓰는 것을 넘어 센드-리턴 체인으로 공유 공간을 만드는 방식을 보십시오.
+\end{itemize}
