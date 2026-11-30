@@ -1,0 +1,227 @@
+\chapter{Модуляция и окраска}
+\label{chap:modulation-coloration}
+
+\classquote{木直中绳，輮以为轮，其曲中规。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Прямое дерево, выгнутое по шнуру, становится колесом, и его изгиб соответствует циркулю. Модуляция и окраска намеренно переформируют время, фазу, высоту или гармоники.}
+
+«Модуляция» заставляет время, фазу или высоту медленно двигаться; «окраска» добавляет гармоники и фактуру через нелинейность, квантование или фильтрацию. Двое часто появляются вместе, но они не одно и то же: chorus — модулированная задержка, distortion/saturation — статическая нелинейность, bit crushing — ошибка квантования. В Yeban сейчас нет встроенного chorus, flanger или phaser и нет отдельной педали дисторшна; есть tape saturation, soft clipping, bit crushing плюс соседние устройства вроде transient shaping, sample delay и источника шума. Эта глава пишет «принцип + текущее состояние» и не превращает название категории в существующее устройство.
+
+\section{Три принципа}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.40\linewidth}@{}}
+\hline
+Тип & Метод & Звук \\
+\hline
+Модулированная задержка & LFO меняет длину короткой линии задержки; короче/медленнее читается как chorus, больше feedback/быстрее — как flanger & Ширина, мягкость или гребенчатое движение \\
+Статическая нелинейность & Подать сигнал в tanh, мягкое колено или жёсткий клиппинг, чтобы создать новые гармоники & Насыщение, компрессия, более жёсткий край; нечётные гармоники читаются «жёстко», чётные — «тепло» \\
+Квантование/\allowbreak downsampling & Уменьшить битовую глубиность или эффективную частоту дискретизации & Зерно, ступени, «грязь» старого сэмплера \\
+\hline
+\end{tabular}
+\caption{Три принципа модуляции и окраски}
+\label{tab:mod-coloration-principles}
+\end{table}
+
+Chorus, flanger и phaser все принадлежат первому типу; они различаются только длиной задержки, скоростью LFO, feedback и dry/wet. В Yeban ни одного из этих трёх нет. Distortion, overdrive и amp simulation принадлежат второму типу; в Yeban нет отдельной педали дисторшна или симуляции кабинета — soft clipping и tape saturation два реальных члена этого семейства. Bit crushing принадлежит третьему типу и существует. Писать «chorus — вид модулированной задержки» точнее, чем «chorus — вид реверберации».
+
+\section{Встроенная цепочка окраски Yeban}
+
+Порядок вставок офлайн/полного рендера песни:
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+  \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {sample delay};
+  \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {noise};
+  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
+  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
+  \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {tape};
+  \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {crusher};
+  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
+  \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {reverb/conv/delay};
+  \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {limiter};
+  \draw[->] (sd) -- (ns);
+  \draw[->] (ns) -- (cs);
+  \draw[->] (cs) -- (tr);
+  \draw[->] (tr) -- (tp);
+  \draw[->] (tp) -- (cr);
+  \draw[->] (cr) -- (cl);
+  \draw[->] (cl) -- (rv);
+  \draw[->] (rv) -- (lm);
+\end{tikzpicture}
+\end{center}
+
+Это офлайн-цепочка рендера, а не реального времени: `insert.rs` движка реального времени сейчас соединяет только часть ступеней — channel strip, tape, sample delay, reverb/convolution/delay — тогда как transient, crusher, clipper и noise существуют только в офлайн/полном рендере песни. Иначе говоря, «что вы слышите в реальном времени» и «что вы экспортируете» могут быть не одной окраской; не используйте мониторинг реального времени, чтобы судить экспортируемый тембр.
+
+\section{Tape saturation}
+
+Tape saturation — единственное встроенное устройство насыщения Yeban. Это устройство уровня цепочки: оно строится только когда `tape\_drive > 0` и `tape\_mix > 0`; если любое из них ноль, оно не строится, и отдельного переключателя включения нет.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{tape\_drive} & Drive насыщения $g=1+9d$ & 0–1 & 0 \\
+\texttt{tape\_mix} & Dry/wet; 0 = сухой пропуск & 0–1 & 0 \\
+\texttt{tape\_trim\_db} & Выходной trim & −24–24 dB & 0 \\
+\texttt{tape\_hf\_hz} & Однополюсный low-pass мокрого пути; $\geq$20000 обходит & 2000–20000 Hz & 20000 \\
+\texttt{tape\_asym} & Асимметрия кривой; 0 = только нечётные, >0 добавляет чётные & 0–0.5 & 0 \\
+\texttt{tape\_wow\_rate\_hz} & Скорость wow транспорта & 0.05–2 Hz & 0.5 \\
+\texttt{tape\_wow\_depth\_ms} & Глубина wow; 0 = без модуляции & 0–8 ms & 0 \\
+\texttt{tape\_flutter\_rate\_hz} & Скорость flutter транспорта & 2–15 Hz & 6 \\
+\texttt{tape\_flutter\_depth\_ms} & Глубина flutter; 0 = без модуляции & 0–2 ms & 0 \\
+\texttt{tape\_seed} & Seed модуляции (целая часть) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Параметры tape saturation}
+\label{tab:tape-params}
+\end{table}
+
+Кривая — `pade\_tanh(g·x)/g`; усиление малого сигнала около 1. `tape\_trim\_db` компенсирует потерю уровня после насыщения, а не «больше drive». `tape\_hf\_hz` низкочастотно фильтрует только мокрый путь; 20 kHz обходит этот low-pass и не меняет drive.
+
+`tape\_asym > 0` производит чётные гармоники, источник «теплоты», но только когда ступень построена; усиление малого сигнала падает примерно на 1 dB, поэтому используйте trim. `tape\_wow` / `tape\_flutter` — wow и flutter транспорта: они модулируют весь сигнал (включая сухой), а не модулированную задержку только мокрого пути в стиле chorus. Их фаза и дрейф — чистые функции `(seed, frame)`, поэтому один seed рендерится бит в бит одинаково. Ступень tape имеет 31 сэмпл задержки оверсэмплингового оборота, сообщаемой в устройство и включённой в PDC.
+
+Предупреждение: в канальной полосе тоже есть `filter\_drive`; это drive фильтра, не tape saturation, и он не применяется к трекам сэмплера. Чтобы насытить трек сэмплера, используйте ступень tape; не считайте `filter\_drive` «насыщением сэмплера».
+
+\section{Soft clipping и bit crushing}
+
+Soft clipper — статическая нелинейность: линейный ниже колена, асимптотический к потолку выше. Это не педаль дисторшна; у него нет регулировки тона и симуляции кабинета, только drive, ceiling, knee, dry/wet и оверсэмплинг. Он сидит после tape и перед реверберацией; в мастер-цепочке он средняя ступень «tape → clipper → limiter».
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{clipper\_drive\_db} & Входной drive; сколько пикового фактора клиппируется & 0–24 dB & 6 \\
+\texttt{clipper\_ceiling\_db} & Асимптотический потолок; полный wet никогда его не превышает & −6–0 dB & −1 \\
+\texttt{clipper\_knee\_db} & Ширина мягкого колена; 0 почти жёстко, 6 мягче всего & 0–6 dB & 3 \\
+\texttt{clipper\_mix} & Параллельный dry/wet; 1 = полный wet & 0–1 & 1 \\
+\texttt{clipper\_oversample} & Оверсэмплинг (только 1/2/4/8) & 1–8× & 4 \\
+\hline
+\end{tabular}
+\caption{Параметры soft clipper}
+\label{tab:clipper-params}
+\end{table}
+
+Bit crushing — «квантуй, затем sample-and-hold downsampling»: `crush\_bits` — битовая глубина, `crush\_down` — делитель удержания, `crush\_aa` смешивает однополюсный low-pass до и после делителя, чтобы подавить алиасинг. Он сидит после tape и перед clipper; это ступень средней деградации, не модуляция.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{crush\_bits} & Битовая глубина; 16 почти прозрачно, 8 классика, 4 почти квадрат & 4–16 bit & 16 \\
+\texttt{crush\_down} & Делитель sample-and-hold; эффективная частота делится на него & 1–64× & 1 \\
+\texttt{crush\_aa} & Величина anti-alias; 0 сырой алиасинг, 1 двухступенчатый low-pass & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Параметры bit crusher}
+\label{tab:crusher-params}
+\end{table}
+
+Предупреждение: значения crusher по умолчанию 16 bit / 1 / 0 не бит-прозрачны: квантование действительно меняет младшие биты. Как только устройство проецируется, оно меняет выход; не считайте его «прозрачным по умолчанию».
+
+\section{Соседние устройства, которые не являются модуляцией}
+
+- \textbf{Transient shaping}: разница быстрой/медленной огибающей; `transient\_attack` / `transient\_sustain` каждая −1–1, 0 — тождество; сидит после channel strip и перед tape. Это динамическое формирование, не модуляция.
+- \textbf{Sample delay}: чистая задержка, без feedback; `sample\_delay\_samples` 0–48000, `sample\_delay\_invert` переворот полярности; это ручное выравнивание фазы, не chorus.
+- \textbf{Noise source}: аддитивный источник в голове цепочки, шипение + треск, воспроизводимый по seed; это lofi «шум среды», не модуляция.
+- \textbf{Filter drive}: `filter\_drive` канальной полосы, drive перед фильтром; применяется только к не-сэмплерным трекам и является частью ступени фильтра.
+
+Ни у одного из них нет ручной кнопки «install»; они записываются проектом/MCP или устанавливаются автоматически фабричными барабанными стилями на генерируемых треках. Карточка устройства может показать существующее устройство и его распознанные параметры, но ручек для вращения нет.
+
+\section{Встроенные устройства, которых в Yeban нет}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
+\hline
+Устройство & Встроено? & Альтернатива/граница \\
+\hline
+Chorus & Не предоставлено & Нужна модулированная линия задержки; только сторонний VST3-эффект или внешнее производство \\
+Flanger & Не предоставлено & То же; короткая задержка + feedback + LFO \\
+Phaser & Не предоставлено & Нужен каскад all-pass; такого DSP в Yeban нет \\
+Педаль distortion/overdrive & Не предоставлено & Только tape saturation и soft clipping; не модель педали/кабинета \\
+Amp simulation & Не предоставлено & Без кабинета, без модели микрофона \\
+Vibrato & Не предоставлено как отдельный эффект & Модуляция высоты/задержки не входит во встроенные группы эффектов \\
+\hline
+\end{tabular}
+\caption{Пробелы во встроенных устройствах модуляции/окраски}
+\label{tab:modulation-gaps}
+\end{table}
+
+Сторонние VST3-эффекты — другой путь: панель плагинов умеет сканировать и загружать эффекты, а офлайн-рендер исполняет первый несобойденный привязанный эффект. Они не «встроенные эффекты Yeban» и не исполняются в реальном воспроизведении; эта глава не считает сторонние плагины встроенными.
+
+\section{Как использовать и слушать}
+
+\begin{enumerate}
+  \item Сначала решите, нужно ли «движение времени» или «гармоническое изменение». Для chorus/\allowbreak flanger/\allowbreak phaser в Yeban нет встроенного; для saturation/clipping/grain используйте tape/clipper/crusher.
+  \item Для tape установите `tape\_mix`, пока не услышите смесь, затем толкайте `tape\_drive`; используйте `tape\_trim\_db`, чтобы восстановить уровень, а не фейдер.
+  \item Для «тепло» добавьте `tape\_asym`; для «жёстко» оставьте 0. Для ярче поднимите `tape\_hf\_hz`; для темнее опустите.
+  \item Для clipper сначала установите `clipper\_ceiling\_db`, затем толкайте `clipper\_drive\_db`; больший `clipper\_knee\_db` мягче, меньший `clipper\_mix` сохраняет транзиенты.
+  \item Для crusher начните с `crush\_bits=8`, `crush\_down=2`; `crush\_aa=0` грязнее всего, 1 глаже всего. Не выкручивайте все три сразу.
+  \item Ни у одной из этих ступеней нет ручного входа; если карточка устройства его не показывает, не предполагайте «в меню есть другая». Генерируйте барабанным стилем или пишите через MCP, затем слушайте.
+\end{enumerate}
+
+\screenshot{device-rack-tape}{Карточка устройства сгенерированного трека в стойке устройств показывает tape saturation и распознанные показания параметров; ручек drive/mix нет.}
+
+\screenshot{device-rack-clipper-crusher}{Стойка устройств показывает карточки soft clipper и bit crusher; параметры только для чтения.}
+
+\section{Частые ошибки}
+
+\begin{itemize}
+  \item \textbf{Считать chorus встроенным эффектом Yeban.} Встроенного chorus, flanger или phaser нет; только сторонние VST3-эффекты или внешнее производство.
+  \item \textbf{Считать soft clipping педалью дисторшна.} У него нет регулировки тона и модели кабинета; это только клиппинг с мягким коленом.
+  \item \textbf{Считать \texttt{filter\_drive} канальной полосы насыщением сэмплера.} Он не применяется к трекам сэмплера; для насыщения сэмплера используйте tape.
+  \item \textbf{Считать tape wow/flutter chorus.} Он модулирует весь сигнал (включая сухой), а не модулированную задержку только мокрого пути.
+  \item \textbf{Считать значения crusher по умолчанию прозрачными.} 16 bit / 1 / 0 всё равно меняет младшие биты; если устройство проецируется, выход меняется.
+  \item \textbf{Судить окраску по мониторингу реального времени.} Движок реального времени соединяет только часть ступеней; итоговый тембр transient/crusher/clipper/noise определяется офлайн-экспортом.
+  \item \textbf{Считать сторонние VST3-эффекты встроенными.} Это путь плагинов, исполняется офлайн, первый побеждает; не тот же вход, что встроенные устройства.
+\end{itemize}
+
+\section{Упражнение}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Выберите барабаны или бас. Двигайте \texttt{tape\_drive} от 0 к 0.3, затем \texttt{tape\_mix} от 0 к 0.5; используйте \texttt{tape\_trim\_db}, чтобы восстановить уровень.
+  \item A/B на одном уровне мониторинга: сначала транзиенты, затем низ, затем шум/шипящие. Пишите ``изменилось/не изменилось'' по пунктам; не пишите просто ``теплее''.
+  \item Помните, что цепочка реального времени и офлайн-цепочка экспорта не полностью одинаковы; не судите окраску экспорта по мониторингу реального времени.
+\end{enumerate}
+\end{exercise}
+
+\section{Сопоставление тем справки}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Раздел & Якорь справки в приложении \\
+\hline
+Три принципа & \texttt{mod-three-principles} \\
+Встроенная цепочка окраски Yeban & \texttt{mod-coloration-chain} \\
+Tape saturation & \texttt{mod-tape} \\
+Soft clipping и bit crushing & \texttt{mod-clipper-crusher} \\
+Соседние устройства, не модуляция & \texttt{mod-adjacent-devices} \\
+Встроенные устройства, которых нет & \texttt{mod-gaps} \\
+Как использовать и слушать & \texttt{mod-workflow} \\
+Частые ошибки & \texttt{mod-mistakes} \\
+\hline
+\end{tabular}
+\caption{Сопоставление тем справки для главы 6}
+\end{table}
+
+\section*{Дальнейшее чтение}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — техники Sound On Sound: сравнивайте слышимые результаты и границы параметров модуляции, насыщения и эффектов дисторшна.
+\item \url{https://www.native-instruments.com/en/} — официальный сайт Native Instruments: просматривайте эффекты и инструменты звукового дизайна и дополняйте карту типов устройств модуляции.
+\end{itemize}
