@@ -135,6 +135,48 @@ pub struct RecordGaps {
     pub expected_frames: u64,
 }
 
+/// ⭐ **T-FIX-1909：录音中的实时状态快照**。
+///
+/// 停录报告 [`RecordReport::gaps`] 只在 `stop` 后才有；录音中的 UI 需要同一套
+/// 缺口读数与预备拍进度。该快照由工作线程持续发布，**只读**，⛔ 不改变录音/
+/// 停录路径，⛔ 不伪造帧、⛔ 不重连设备。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RecordLiveStatus {
+    /// 本次会话的预备拍总帧数（0 = 没有预备拍）。
+    pub count_in_total_frames: u64,
+    /// 预备拍还剩多少帧（正式录音开始后恒为 0）。
+    pub count_in_remaining_frames: u64,
+    /// 是否已经越过预备拍、进入正式录音。
+    pub recording_started: bool,
+    /// 与停录报告同口径的实时缺口读数（预备拍期间为空）。
+    pub gaps: RecordGaps,
+}
+
+impl RecordLiveStatus {
+    /// 预备拍剩余是否应当显示：正式录音开始后立即清除。
+    #[must_use]
+    pub fn count_in_visible(&self) -> bool {
+        !self.recording_started && self.count_in_remaining_frames > 0
+    }
+
+    /// 录音中达到既有 [`RecordGaps::is_loud`] 阈值时的预警读数。
+    ///
+    /// 阈值以下（或尚未进入正式录音）⇒ `None`，避免无缺口/微小抖动误报。
+    #[must_use]
+    pub fn gap_warning(&self) -> Option<RecordGaps> {
+        (self.recording_started && self.gaps.is_loud()).then_some(self.gaps)
+    }
+
+    /// 预备拍剩余秒数（按会话采样率折算）。
+    #[must_use]
+    pub fn count_in_remaining_seconds(&self, sample_rate: u32) -> f64 {
+        if sample_rate == 0 {
+            return 0.0;
+        }
+        self.count_in_remaining_frames as f64 / f64::from(sample_rate)
+    }
+}
+
 impl RecordGaps {
     /// 缺口帧占应得帧的百分比（`0.0` = 没有可对照区间）。
     #[must_use]
@@ -203,6 +245,11 @@ impl InputGapMeter {
             }
         }
         self.last = Some((at, pulled));
+    }
+
+    /// 当前累计缺口的只读快照（live 发布用；`finish` 才按缺失帧重算总毫秒）。
+    fn snapshot(&self) -> RecordGaps {
+        self.gaps
     }
 
     fn finish(mut self) -> RecordGaps {
@@ -658,6 +705,12 @@ struct RecorderSession {
     /// `起录播放头 + 预备拍 tick`；`None` = 调用方没给（旧路）⇒ 停录时原样
     /// 带回报告，落点方按停录播放头回落（旧口径）。
     start_tick: Option<u64>,
+    /// ⭐ T-FIX-1909：本次会话的预备拍总帧数（UI 据此算剩余，⛔ 不靠猜）。
+    count_in_frames: u64,
+    /// ⭐ T-FIX-1909：工作线程是否已越过预备拍；UI 据此立即切换状态。
+    recording_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// ⭐ T-FIX-1909：工作线程持续发布的实时缺口快照（与停录报告同口径）。
+    live_gaps: std::sync::Arc<std::sync::Mutex<RecordGaps>>,
 }
 
 impl Recorder {
@@ -686,6 +739,33 @@ impl Recorder {
     #[must_use]
     pub fn input_failure(&self) -> Option<RecordError> {
         self.input_failure.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    /// ⭐ **T-FIX-1909：录音中的实时状态**（预备拍剩余 ＋ 实时缺口）。
+    ///
+    /// `None` = 没有会话（没在录）；有会话时即使仍在预备拍也返回快照。
+    /// 这是 UI 轮询的唯一 live 出口：停录报告仍以 [`RecordReport::gaps`] 为准。
+    #[must_use]
+    pub fn live_status(&self) -> Option<RecordLiveStatus> {
+        let session = self.session.as_ref()?;
+        let pulled = self.last_pulled.load(std::sync::atomic::Ordering::Relaxed);
+        let recording_started = session
+            .recording_started
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let gaps = session
+            .live_gaps
+            .lock()
+            .map_or_else(|_| RecordGaps::default(), |gaps| *gaps);
+        Some(RecordLiveStatus {
+            count_in_total_frames: session.count_in_frames,
+            count_in_remaining_frames: if recording_started {
+                0
+            } else {
+                session.count_in_frames.saturating_sub(pulled)
+            },
+            recording_started,
+            gaps,
+        })
     }
 
     /// ⭐ **经工厂缝起录**（任务单 `#88`）：源**只能**由
@@ -765,6 +845,13 @@ impl Recorder {
         let pulled = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pulled_worker = std::sync::Arc::clone(&pulled);
         self.last_pulled = std::sync::Arc::clone(&pulled);
+        // ⭐ T-FIX-1909：预备拍是否走完 + 实时缺口快照。工作线程写，UI 只读；
+        // 锁只在后台录音线程 / UI 轮询里出现，⛔ 不进入音频回调。
+        let recording_started =
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(count_in_frames == 0));
+        let recording_started_worker = std::sync::Arc::clone(&recording_started);
+        let live_gaps = std::sync::Arc::new(std::sync::Mutex::new(RecordGaps::default()));
+        let live_gaps_worker = std::sync::Arc::clone(&live_gaps);
         // ⭐ **两条生产路共用的帧级计数器**（推入 / 丢弃）：工作线程那一半从**源**推。
         let pushed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pushed_worker = std::sync::Arc::clone(&pushed);
@@ -809,8 +896,12 @@ impl Recorder {
                             .unwrap_or(frames)
                             .min(frames);
                         recording = true;
+                        recording_started_worker.store(true, std::sync::atomic::Ordering::Relaxed);
                         // ⛔ 预备拍不是缺口：计量基准从**开始录**的这一刻起算。
                         gap_meter = InputGapMeter::new(sample_rate);
+                        if let Ok(mut live) = live_gaps_worker.lock() {
+                            *live = RecordGaps::default();
+                        }
                     }
                     if recording && let Ok(mut sender) = sender.lock() {
                         let frames_to_push = frames.saturating_sub(block_offset);
@@ -830,6 +921,10 @@ impl Recorder {
                         );
                         // T-FIX-758：以**正块**为对照点，按墙钟应得帧 vs 实际拉帧计缺口。
                         gap_meter.observe(std::time::Instant::now(), pulled_so_far);
+                        // T-FIX-1909：把实时读数发布给 UI（与停录报告同一累计器）。
+                        if let Ok(mut live) = live_gaps_worker.lock() {
+                            *live = gap_meter.snapshot();
+                        }
                     }
                 } else {
                     let since = *zero_since.get_or_insert_with(std::time::Instant::now);
@@ -858,7 +953,11 @@ impl Recorder {
                     Ok(_) => {}
                 }
             }
-            (drain.into_inner(), gap_meter.finish())
+            let final_gaps = gap_meter.finish();
+            if let Ok(mut live) = live_gaps_worker.lock() {
+                *live = final_gaps;
+            }
+            (drain.into_inner(), final_gaps)
         });
         self.session = Some(RecorderSession {
             sender,
@@ -871,6 +970,9 @@ impl Recorder {
             source_label,
             // ⭐ 起录时给的捕获起点 tick（T-FIX-239）：停录时原样带回报告。
             start_tick,
+            count_in_frames,
+            recording_started,
+            live_gaps,
         });
         Ok(())
     }
@@ -1508,6 +1610,189 @@ mod tests {
             ..quiet
         };
         assert!(!exactly_one_percent.is_loud(), "恰好 1% 按“>1%”口径不响亮");
+    }
+
+    /// ⭐ **T-FIX-1909 判据**：live 快照的预备拍剩余随拉帧单调递减，
+    /// 正式录音开始后立即不可见；缺口只有跨过既有 `is_loud` 阈值才预警。
+    #[test]
+    fn live_status_clears_count_in_and_warns_only_when_gap_is_loud() {
+        let before = RecordLiveStatus {
+            count_in_total_frames: 96_000,
+            count_in_remaining_frames: 96_000,
+            recording_started: false,
+            gaps: RecordGaps::default(),
+        };
+        assert!(before.count_in_visible(), "预备拍期间必须显示剩余");
+        assert!(
+            before.gap_warning().is_none(),
+            "预备拍期间 / 无缺口不得预警"
+        );
+        assert_eq!(before.count_in_remaining_seconds(48_000), 2.0);
+
+        let middle = RecordLiveStatus {
+            count_in_remaining_frames: 48_000,
+            ..before
+        };
+        assert!(middle.count_in_visible(), "预备拍未走完仍须显示");
+        assert!(
+            middle.count_in_remaining_frames <= before.count_in_remaining_frames,
+            "剩余帧必须单调递减"
+        );
+        assert_eq!(middle.count_in_remaining_seconds(48_000), 1.0);
+
+        let after = RecordLiveStatus {
+            count_in_remaining_frames: 0,
+            recording_started: true,
+            ..before
+        };
+        assert!(!after.count_in_visible(), "正式录音开始后必须清除预备拍");
+        assert_eq!(after.count_in_remaining_seconds(48_000), 0.0);
+
+        let quiet = RecordLiveStatus {
+            recording_started: true,
+            gaps: RecordGaps {
+                count: 2,
+                total_ms: 10,
+                max_ms: 10,
+                missing_frames: 480,
+                expected_frames: 48_000,
+            },
+            ..after
+        };
+        assert!(
+            quiet.gap_warning().is_none(),
+            "正好 1% / 单次 10ms 不得触发预警"
+        );
+
+        let loud = RecordLiveStatus {
+            gaps: RecordGaps {
+                max_ms: 101,
+                ..quiet.gaps
+            },
+            ..quiet
+        };
+        assert_eq!(
+            loud.gap_warning().map(|gaps| gaps.max_ms),
+            Some(101),
+            "单次 >100ms 必须在录音中给出预警快照"
+        );
+        let cumulative = RecordLiveStatus {
+            gaps: RecordGaps {
+                missing_frames: 481,
+                ..quiet.gaps
+            },
+            ..quiet
+        };
+        assert!(
+            cumulative.gap_warning().is_some(),
+            "累计 >1% 必须在录音中给出预警快照"
+        );
+    }
+
+    /// ⭐ **T-FIX-1909 判据（集成）**：停录前就能从 `Recorder::live_status()`
+    /// 读到响亮缺口；停录后的 `RecordReport.gaps` 仍保留同一份读数，WAV 仍落盘。
+    #[test]
+    fn live_gap_status_is_visible_before_stop_and_report_is_preserved() {
+        let dir = temp_dir("live-gaps");
+        let path = dir.join("gappy.wav");
+        let options = RecordOptions {
+            seconds: 0.3,
+            sample_rate: 48_000,
+            channels: 2,
+            capacity_frames: 48_000,
+            ..RecordOptions::default()
+        };
+        let mut recorder = Recorder::new();
+        recorder
+            .start(
+                &path,
+                &options,
+                Box::new(OneFrameEvery {
+                    channels: 2,
+                    next_at: std::time::Instant::now(),
+                }),
+                0,
+                None,
+            )
+            .expect("起录");
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(250);
+        let mut live = None;
+        while std::time::Instant::now() < deadline {
+            live = recorder.live_status();
+            if live
+                .as_ref()
+                .is_some_and(|status| status.gap_warning().is_some())
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let live = live.expect("录音中必须有 live 快照");
+        assert!(live.recording_started, "无预备拍时一开始就是正式录音");
+        assert_eq!(live.count_in_remaining_frames, 0);
+        assert!(!live.count_in_visible(), "正式录音不得显示预备拍");
+        assert!(live.gaps.is_loud(), "停录前必须已经跨过响亮阈值");
+        assert!(live.gap_warning().is_some(), "停录前必须能读出预警");
+        assert!(live.gaps.count > 0 && live.gaps.expected_frames > 0);
+
+        let report = recorder.stop().expect("间歇断流不得判成 InputLost");
+        assert!(report.frames > 0, "设备仍在回帧，WAV 必须有内容");
+        assert!(report.gaps.is_loud(), "停录报告必须保留同一缺口读数");
+        assert!(path.exists(), "缺口不得阻止 WAV 落盘");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ **T-FIX-1909 判据（集成）**：预备拍期间 live 快照给出剩余帧，
+    /// 随拉取推进单调减少；⛔ 不推入任何录音帧。
+    #[test]
+    fn live_status_publishes_a_monotonic_count_in_remaining() {
+        let dir = temp_dir("live-count-in");
+        let path = dir.join("take.wav");
+        let options = RecordOptions {
+            seconds: 0.05,
+            sample_rate: 48_000,
+            channels: 2,
+            capacity_frames: 480_000,
+            drain_batch: 256,
+            ..RecordOptions::default()
+        };
+        let mut recorder = Recorder::new();
+        recorder
+            .start(
+                &path,
+                &options,
+                Box::new(RampSource {
+                    channels: 2,
+                    step: 0.0001,
+                    produced: 0,
+                }),
+                48_000 * 600,
+                None,
+            )
+            .expect("起录");
+        let first = recorder.live_status().expect("预备拍中也要有 live 快照");
+        assert!(!first.recording_started, "预备拍尚未走完");
+        assert!(first.count_in_visible(), "预备拍必须可显示");
+        assert_eq!(first.count_in_total_frames, 48_000 * 600);
+        assert!(first.count_in_remaining_frames > 0);
+
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let later = recorder.live_status().expect("预备拍中仍要有 live 快照");
+        assert!(!later.recording_started);
+        assert!(
+            later.count_in_remaining_frames <= first.count_in_remaining_frames,
+            "预备拍剩余必须单调递减: {} -> {}",
+            first.count_in_remaining_frames,
+            later.count_in_remaining_frames
+        );
+        assert!(
+            later.count_in_remaining_frames > 0,
+            "10 分钟预备拍不会在 80ms 内走完"
+        );
+        let report = recorder.stop().expect("停录");
+        assert_eq!(report.pushed, 0, "预备拍期间不得推入录音帧");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// 判据 a：录出的 WAV **可被 `read_plain_wav` 读回**，帧数与推入数一致（无丢弃），样本非静音。

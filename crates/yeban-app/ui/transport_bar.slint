@@ -636,6 +636,14 @@ export component TransportHeaderBar inherits Rectangle {
     in-out property <string> active-tool: "pointer"; // pointer, range, split, draw
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
+    // ⭐ T-FIX-1909：录音中的 live 状态（宿主写入；本栏只读展示）。
+    in property <bool> record-count-in-visible: false;
+    in property <string> record-count-in-seconds: "";
+    in property <bool> record-gap-warning-visible: false;
+    in property <int> record-gap-count: 0;
+    in property <int> record-gap-total-ms: 0;
+    in property <int> record-gap-max-ms: 0;
+    in property <string> record-gap-ratio: "";
     in-out property <bool> is-looping: true;
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
@@ -1135,6 +1143,50 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                         }
                         TooltipBubble { text: @tr("录音准备 / 穿插录音 [R]"); is-visible: btn_rec_touch.has-hover; }
+                    }
+
+                    // ⭐ T-FIX-1909：预备拍剩余（⛔ 不再只靠红色录音键让用户猜）。
+                    if root.record-count-in-visible : Rectangle {
+                        height: 24px;
+                        width: count_in_status_label.width + 16px;
+                        border-radius: 3px;
+                        background: Tokens.bg-lane2;
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.55);
+                        accessible-role: text;
+                        accessible-id: "transport-record-count-in-status";
+                        accessible-label: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
+                        count_in_status_label := Text {
+                            x: 8px;
+                            y: 0;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
+                            color: Theme.accent;
+                            font-size: 11px;
+                        }
+                    }
+
+                    // ⭐ T-FIX-1909：录音中跨过响亮阈值 ⇒ 立即显示缺口读数；⛔ 不擅自停录。
+                    if root.record-gap-warning-visible : Rectangle {
+                        height: 24px;
+                        width: gap_warning_label.width + 16px;
+                        border-radius: 3px;
+                        background: Tokens.record-red.with-alpha(0.18);
+                        border-width: 1px;
+                        border-color: Tokens.record-red;
+                        accessible-role: text;
+                        accessible-id: "transport-record-gap-warning";
+                        accessible-label: @tr("录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）", root.record-gap-count, root.record-gap-total-ms, root.record-gap-max-ms, root.record-gap-ratio);
+                        gap_warning_label := Text {
+                            x: 8px;
+                            y: 0;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: @tr("录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）", root.record-gap-count, root.record-gap-total-ms, root.record-gap-max-ms, root.record-gap-ratio);
+                            color: Tokens.skin-text-strong;
+                            font-size: 11px;
+                        }
                     }
 
                     // 5. Loop / Cycle Toggle Button (↻)

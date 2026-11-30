@@ -10093,6 +10093,12 @@ struct RecordControl {
     /// 一旦工作线程判定“输入源连续 0 帧”，立刻走同一条 `stop_if_recording`
     /// （⛔ 不让用户手动按停止才发现录音已经断了）。
     input_watchdog: std::cell::RefCell<Option<slint::Timer>>,
+    /// ⭐ **T-FIX-1909**：100 ms live 状态轮询。录音中读
+    /// [`Recorder::live_status`](crate::record_wav::Recorder::live_status)，
+    /// 把预备拍剩余与缺口预警写进界面；⛔ 只读，不改变录音/停录路径。
+    live_timer: slint::Timer,
+    /// live 状态当前是否已经写进界面（空闲时不重复刷 7 个属性）。
+    live_ui_active: std::cell::Cell<bool>,
 }
 
 impl RecordControl {
@@ -10111,6 +10117,57 @@ impl RecordControl {
         } else {
             false
         }
+    }
+
+    /// ⭐ **T-FIX-1909**：读一次 live 快照并写进界面。⛔ 只读，绝不在这里停录。
+    fn refresh_record_live_status(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let live = match self.recorder.try_borrow() {
+            Ok(recorder) => recorder.live_status(),
+            Err(_) => return,
+        };
+        let Some(live) = live else {
+            if self.live_ui_active.replace(false) {
+                self.clear_record_live_status(&ui);
+            }
+            return;
+        };
+        self.live_ui_active.set(true);
+        let count_in_visible = live.count_in_visible();
+        ui.set_record_count_in_visible(count_in_visible);
+        if count_in_visible {
+            let seconds = live.count_in_remaining_seconds(self.plan.options.sample_rate);
+            ui.set_record_count_in_seconds(format!("{seconds:.1}").into());
+        } else {
+            ui.set_record_count_in_seconds("".into());
+        }
+        if let Some(gaps) = live.gap_warning() {
+            ui.set_record_gap_warning_visible(true);
+            ui.set_record_gap_count(i32::try_from(gaps.count).unwrap_or(i32::MAX));
+            ui.set_record_gap_total_ms(i32::try_from(gaps.total_ms).unwrap_or(i32::MAX));
+            ui.set_record_gap_max_ms(i32::try_from(gaps.max_ms).unwrap_or(i32::MAX));
+            ui.set_record_gap_ratio(format!("{:.2}", gaps.ratio_percent()).into());
+        } else {
+            ui.set_record_gap_warning_visible(false);
+            ui.set_record_gap_count(0);
+            ui.set_record_gap_total_ms(0);
+            ui.set_record_gap_max_ms(0);
+            ui.set_record_gap_ratio("".into());
+        }
+    }
+
+    /// ⭐ **T-FIX-1909**：停录/起录失败时清掉 live 状态，⛔ 不让上一段的读数留在屏幕上。
+    fn clear_record_live_status(&self, ui: &MainWindow) {
+        self.live_ui_active.set(false);
+        ui.set_record_count_in_visible(false);
+        ui.set_record_count_in_seconds("".into());
+        ui.set_record_gap_warning_visible(false);
+        ui.set_record_gap_count(0);
+        ui.set_record_gap_total_ms(0);
+        ui.set_record_gap_max_ms(0);
+        ui.set_record_gap_ratio("".into());
     }
 
     /// 录音中 ⇒ 停录并**启动后台落盘**；没在录 ⇒ 什么都不做。返回是否真的结束了一条 take。
@@ -10159,6 +10216,7 @@ impl RecordControl {
                 if let Some(ui) = self.ui.upgrade() {
                     // 录音已经停了（引擎不再吃输入），但落盘在后台：先如实告诉用户。
                     ui.set_recording(false);
+                    self.clear_record_live_status(&ui);
                     if pending_count == 1 {
                         report_notice(&ui, "正在保存录音…", false);
                     } else {
@@ -10485,6 +10543,7 @@ impl RecordControl {
                 refresh_undo_window(&ui, port, true);
             }
             ui.set_recording(false);
+            self.clear_record_live_status(&ui);
             self.outcome.report(
                 &ui,
                 stopped
@@ -10562,6 +10621,11 @@ impl RecordControl {
         }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_recording(started.is_ok());
+            if started.is_ok() {
+                self.refresh_record_live_status();
+            } else {
+                self.clear_record_live_status(&ui);
+            }
             self.outcome
                 .report(&ui, started.err().map(|error| error.to_string()));
         }
@@ -10634,6 +10698,8 @@ fn install_record_control(
         poll_timer: slint::Timer::default(),
         self_weak: std::cell::RefCell::new(std::rc::Weak::new()),
         input_watchdog: std::cell::RefCell::new(None),
+        live_timer: slint::Timer::default(),
+        live_ui_active: std::cell::Cell::new(false),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
     // ⭐ T-FIX-508：UI 线程上的 500 ms 输入看门狗。回调只持 `Weak`，不把
@@ -10651,6 +10717,18 @@ fn install_record_control(
         },
     );
     *control.input_watchdog.borrow_mut() = Some(watchdog);
+    // ⭐ T-FIX-1909：100 ms live 状态轮询（预备拍倒计时 / 缺口预警）。
+    // 空闲时 `live_status()` 为 `None`，只清一次界面，不产生录音副作用。
+    let weak_live_control = Rc::downgrade(&control);
+    control.live_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(100),
+        move || {
+            if let Some(control) = weak_live_control.upgrade() {
+                control.refresh_record_live_status();
+            }
+        },
+    );
     let toggle = Rc::clone(&control);
     ui.on_toggle_record(move || toggle.toggle());
     (recorder, control)

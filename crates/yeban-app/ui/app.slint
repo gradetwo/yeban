@@ -247,6 +247,15 @@ export component MainWindow inherits Window {
     in-out property <string> active-tool-name: "pointer";
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
+    // ⭐ T-FIX-1909：录音中的 live 状态（预备拍剩余 / 缺口预警）。
+    // 宿主轮询 `Recorder::live_status()` 后写入；⛔ Slint 侧不自己算录音状态。
+    in-out property <bool> record-count-in-visible: false;
+    in-out property <string> record-count-in-seconds: "";
+    in-out property <bool> record-gap-warning-visible: false;
+    in-out property <int> record-gap-count: 0;
+    in-out property <int> record-gap-total-ms: 0;
+    in-out property <int> record-gap-max-ms: 0;
+    in-out property <string> record-gap-ratio: "";
     // ⭐ T-FIX-754：预备拍档位（0 / 1 / 2 小节）。模型支持 2 小节，旧界面只认 0/1；
     // 菜单标题由这一个属性驱动，⛔ 不在 Slint 里再写一份“下一个值”的算法。
     in-out property <int> count-in-bars: 0;
@@ -1869,6 +1878,13 @@ export component MainWindow inherits Window {
                 active-tool: root.active-tool-name;
                 is-playing: root.is-playing;
                 is-recording: root.is-recording;
+                record-count-in-visible: root.record-count-in-visible;
+                record-count-in-seconds: root.record-count-in-seconds;
+                record-gap-warning-visible: root.record-gap-warning-visible;
+                record-gap-count: root.record-gap-count;
+                record-gap-total-ms: root.record-gap-total-ms;
+                record-gap-max-ms: root.record-gap-max-ms;
+                record-gap-ratio: root.record-gap-ratio;
                 is-looping: root.is-looping;
                 // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
