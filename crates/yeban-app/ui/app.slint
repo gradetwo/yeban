@@ -1186,6 +1186,8 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-975：自动化泳道命中片段的查询（内容帧 x + 行空间 y → 片段 ULID）。
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
+    // ⭐ ISS-MX334N2G-6D50B5：淡入/淡出手柄直接上抛宿主。
+    callback clip-fade-step(string, string);
     /// 框选收尾（line/blank-drag-selection）：矩形四边（**时间轴像素帧**的 x
     /// 与行区内容帧的 y，逻辑像素，未归一化）+ 是否加选（Shift）。
     /// 命中判定与选区写入全在宿主（`host::wire_clip_scope`）。
@@ -2358,6 +2360,7 @@ export component MainWindow inherits Window {
                     arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
                     // ⭐ T-FIX-234：片段手势（拖动 / 双击 / 空白新建）与两个草稿属性。
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
+                    clip-fade-step(ulid, side) => { root.clip-fade-step(ulid, side); }
                     clip-create() => { root.clip-create(); }
                     clip-double-click(clip-ulid) => { root.clip-double-click(clip-ulid); }
                     clip-drag-grab(clip-ulid, local-x, local-y) => { return root.clip-drag-grab(clip-ulid, local-x, local-y); }

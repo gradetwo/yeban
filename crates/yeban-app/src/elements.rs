@@ -432,6 +432,9 @@ impl ElementRegistry {
         );
         registry.add(
             "transport-clip-matrix-button",
+            // ⭐ ISS-MX334N2G-6D50B5：音频片段的最小 fade 手柄。
+            "clip-fade-in-handle",
+            "clip-fade-out-handle",
             ElementKind::Button,
             "transport_bar.slint",
             "Clip 激发矩阵",

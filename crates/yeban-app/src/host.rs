@@ -40818,6 +40818,44 @@ pub fn wire_meter_over_clear(ui: &MainWindow) {
 /// 重命名 / ARM / 自动化车道 / 混音台 / 设备机架 / 发送条 / 宏 / BPM / 轨路由 /
 /// 建片段。模块入口、对话框、文件选择器与音频设置另有工程目录 / 引擎 / 生产循环
 /// 依赖，不在本函数内（它们仍按启动期装配，见 `main.rs` 的注释）。
+/// ISS-MX334N2G-6D50B5：GUI 淡入/淡出手柄的唯一落点。单击一步 = 24 ticks；
+/// 值合法性 / 音频片段限制 / 越界全走 [`clip_fade_ops_for_many`]，⛔ 不另造判据。
+pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_clip_fade_step({
+        let port = Rc::clone(port);
+        move |ulid, side| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_rejected(&ui, "片段淡入淡出");
+                return;
+            };
+            let side = match side.as_str() {
+                "in" => ClipFadeSide::In,
+                "out" => ClipFadeSide::Out,
+                _ => {
+                    report_rejected(&ui, "片段淡入淡出");
+                    return;
+                }
+            };
+            let ops = match clip_fade_ops_for_many(&project, &[ulid.to_string()], side, Some(24)) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 片段淡入淡出被拒绝：{reason}");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
+                report_rejected(&ui, "片段淡入淡出");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
 pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_roll_edit(ui, port);
     wire_clip_drag(ui, port);
@@ -40841,6 +40879,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_bpm_commit(ui, port);
     wire_track_strip(ui, port);
     wire_clip_create(ui, port);
+    wire_clip_fade(ui, port);
     wire_meter_over_clear(ui);
 }
 

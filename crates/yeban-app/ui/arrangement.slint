@@ -482,6 +482,8 @@ export component ArrangementViewport inherits Rectangle {
     callback mixer-pan-reset(int);
     callback execute-action(string);
     callback clip-select(string);
+    // ⭐ ISS-MX334N2G-6D50B5：音频片段淡入/淡出手柄（单击 = 一步，复用宿主 clip_fade_ops_for_many）。
+    callback clip-fade-step(string, string);
     // ⭐ T-FIX-232：活视图的轨道头手势（从死文件 `workspace/arrangement_view.slint` 搬进活视图）。
     // 与 `clip-drag-*` 同一条分工：界面只报**下标 + 指针坐标**，位移换算 / 夹紧 / 提交全在宿主
     // （`host::wire_track_height_drag` / `host::wire_track_reorder`）。
@@ -2528,6 +2530,26 @@ export component ArrangementViewport inherits Rectangle {
                                         if blk.is_audio : Rectangle {
                                             height: Math.max(22px, parent.height - 26px);
                                             clip: true;
+
+                                            // ⭐ ISS-MX334N2G-6D50B5：最小 fade 手柄（仅音频片段）。
+                                            Rectangle {
+                                                x: 0; y: 0; width: 8px; height: parent.height;
+                                                background: Tokens.gold-bright;
+                                                accessible-role: button;
+                                                accessible-id: "clip-fade-in-handle";
+                                                accessible-label: @tr("淡入一步");
+                                                accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
+                                                TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "in"); } }
+                                            }
+                                            Rectangle {
+                                                x: parent.width - 8px; y: 0; width: 8px; height: parent.height;
+                                                background: Tokens.gold-bright;
+                                                accessible-role: button;
+                                                accessible-id: "clip-fade-out-handle";
+                                                accessible-label: @tr("淡出一步");
+                                                accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
+                                                TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "out"); } }
+                                            }
 
                                             // 0dB Centerline（基准线，不是编造的包络；十版：
                                             // 色由 blk.guide-color 给——与峰值柱同出投影层
