@@ -1,0 +1,340 @@
+\chapter{Vom Roughmix zum fertigen Song: Ein kompletter Song-Durchlauf}
+\label{chap:rough-to-finished}
+
+\classquote{道虽迩，不行不至；事虽小，不为不成。}{《荀子·修身》 / Xunzi, "Self-Cultivation" (Xiu Shen)}{Übersetzung: „Ist der Weg auch nah, ohne zu gehen kommt man nicht an; ist die Aufgabe auch klein, ohne sie zu tun wird sie nicht vollendet.“ Hinweis: Vom Roughmix zum fertigen Song ist eine Abfolge kleiner, realer Schritte.}
+
+Dieses Kapitel erklärt Geräte nicht mehr einzeln, sondern führt einen ganzen Song von Anfang bis Ende durch. Das Beispiel ist ein 3:50-Projekt mit Drums, Bass, zwei Gitarren, Lead-Gesang, Backing Vocals und Streichern, arrangiert als Intro, Strophe 1, Refrain 1, Strophe 2, Refrain 2, Bridge, letzter Refrain und Outro. Die Zahlen unten sind erfahrene Startpunkte, keine eingebauten Yeban-Presets. Jeder Schritt sagt, was zu ändern ist, wie weit es zu ändern ist und was wahr sein muss, bevor der Schritt abgeschlossen ist.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (prep) at (0,0) {1 Vorbereitung\\und Referenz};
+  \node[box] (rough) at (3.4,0) {2 Rough-\\Balance};
+  \node[box] (gain) at (6.8,0) {3 Gain-\\Staging};
+  \node[box] (eq) at (10.2,0) {4 EQ\\zuerst Low Shelf};
+  \node[box] (dyn) at (10.2,-1.8) {5 Dynamik\\und Raum};
+  \node[box] (auto) at (6.8,-1.8) {6 Automatisierung\\Abschnittskurven};
+  \node[box] (bus) at (3.4,-1.8) {7 Bus\\gemeinsame Arbeit};
+  \node[box] (out) at (0,-1.8) {8 Export\\prüfen und messen};
+  \draw[arrow] (prep) -- (rough);
+  \draw[arrow] (rough) -- (gain);
+  \draw[arrow] (gain) -- (eq);
+  \draw[arrow] (eq) -- (dyn);
+  \draw[arrow] (dyn) -- (auto);
+  \draw[arrow] (auto) -- (bus);
+  \draw[arrow] (bus) -- (out);
+\end{tikzpicture}
+\end{center}
+
+Die acht Schritte sind keine acht isolierten Buttons; sie bilden eine Kette mit einem Rückweg. Wenn ein Schritt nicht richtig klingt, kehren Sie zum vorherigen Schritt zurück, statt ihn auf dem Master-Bus zu erzwingen. Die Abschnittstabelle liefert die Checkpoints für das Beispiel; ein echter Song kann die Zeitangaben ändern, aber jeder Abschnitt braucht weiterhin einen Satz, der sagt, was er im Vergleich zum vorherigen Abschnitt hinzufügen oder entfernen soll.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\hline
+Abschnitt & Zeit & Ziel für diesen Abschnitt & Hauptaktion \\
+\hline
+Intro & 0:00--0:35 & Puls etablieren, Headroom halten & Rough-Balance, keine Bus-Bearbeitung \\
+Strophe 1 & 0:35--1:10 & Gesangswörter klar; Drums und Bass kämpfen nicht & Fader, Low Shelf, Gesangskompression \\
+Refrain 1 & 1:10--1:45 & Einen Schritt über der Strophe, nicht durch Fader-Gewalt & Gesangsautomatisierung, Raum, Bus-Glue \\
+Strophe 2 & 1:45--2:20 & Neue Textur, keine Kopie von Strophe 1 & Gitarren-Delay oder eine andere Spur, Gesangsdynamik \\
+Refrain 2 & 2:20--2:55 & Größer als Refrain 1, mehr Schichten & Backing Vocals, Double, Aux-Return \\
+Bridge & 2:55--3:15 & Absenken, den Gesang freilegen & Drums treten zurück, Gesang hoch, kürzerer Hall \\
+Letzter Refrain & 3:15--3:35 & Lautester Punkt, trotzdem nicht matschig & Alle Spuren drin, Bus-Limiter fängt Spitzen \\
+Outro & 3:35--3:50 & Sauberer Ausklang, kein abrupter Schnitt & Hall-Ausklang, Lautstärke-Fade \\
+\hline
+\end{tabular}
+\caption{Abschnittsziele für den Beispielsong}
+\label{tab:walk-sections}
+\end{table}
+
+\section{Vorbereitung und die Referenzspur}
+
+Speichern Sie das Projekt einmal und prüfen Sie dann die Abtastrate in den Audioeinstellungen. Der Exportdialog steht standardmäßig auf \texttt{auto}, was dem Projekt folgt; ändern Sie die Abtastrate nicht erst beim Export. Für eine Referenzspur verwenden Sie „Datei $\rightarrow$ Audiodatei importieren ...“. Der GUI-Import von Yeban akzeptiert nur WAV, AIF und AIFF; andere Formate müssen über den MCP-Import laufen. Ein Dateiauswahldialog, der eine FLAC ignoriert, ist kein kaputtes Projekt.
+
+Wählen Sie nach dem Import eine Audiospur und verwenden Sie „Spur $\rightarrow$ Neuestes importiertes Audio auf die aktuelle Audiospur legen“. Es gibt keinen separaten Spurtyp „Referenzspur“ und keinen automatischen Loudness-Abgleich: Die Referenz ist eine gewöhnliche Audiospur und läuft weiterhin durch den Master-Bus. Für A/B verwenden Sie Solo/Stumm und bypassen die Geräte dieser Spur. Behaupten Sie nicht, es gäbe einen „Referenz-Bus, der den Master umgeht“; Yeban hat keinen solchen Eintrag.
+
+Nutzen Sie die Referenz, um die Richtung festzulegen, nicht die Zahlen: Hören Sie auf die Dichte im Tiefton, den Platz des Lead-Gesangs im Mix und darauf, wie weit der Refrain anhebt. Kehren Sie dann zu Ihrem eigenen Projekt zurück und treffen Sie relative Entscheidungen. Kopieren Sie nicht die LUFS der Referenz als Ziel, und lassen Sie die Referenzspur nicht im finalen Export.
+
+\section{Rough-Balance und Gain-Staging}
+
+Schalten Sie zuerst Drums, Bass und Lead-Gesang solo; alles andere wird stummgeschaltet. Starten Sie die Fader bei etwa $-12$ dB und halten Sie den Master bei $0$ dB. Stellen Sie die Spitzenbeziehung zwischen diesen drei Gruppen ein, bevor Sie Gitarren und Streicher hinzufügen. Schieben Sie nicht jeden Fader von Anfang an auf $0$ dB: Eine Faderposition ist keine „richtige Antwort“, sondern nur eine Pegelregelung.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\hline
+Bedienelement & Yeban-Bereich & Verwendung \\
+\hline
+Spur-Fader & $-60$ bis $+6$ dB & Rough-Balance bei $-12$ dB starten; nicht zum Reparieren von Clipping in der Quelle verwenden \\
+Panorama & $-1$ bis $+1$ & Standard $0$; das rhythmische Skelett zentriert halten, Gitarren und Backing Vocals leicht versetzen \\
+Send-Gain & $-60$ bis $+12$ dB & Absoluter dB-Wert; $0$ dB ist Unity, nicht „Prozent“ \\
+Master-Fader & $-60$ bis $+6$ dB & Beim Mischen auf $0$ lassen; Anheben führt mehr Pegel in die Master-Inserts und den Export-Limiter \\
+Spur-Pegelanzeige & Spitze und RMS in dBFS & Startpunkte: Kick etwa $-6$, Bass etwa $-9$, Lead-Gesang etwa $-6$, Gitarren etwa $-12$; keine automatischen Ziele \\
+Master-Pegelanzeige & Spitze/RMS in dBFS; LUFS aus RMS abgeleitet & Master-Spitze beim Mischen etwa $-6$ bis $-3$ dBFS halten und Platz für Bus-Arbeit lassen \\
+\hline
+\end{tabular}
+\caption{Bedienelemente und Startpunkte für die Rough-Balance}
+\label{tab:walk-controls}
+\end{table}
+
+Gain-Staging heißt nicht „jede Spur gleich laut machen“. Der Kanalzug hat getrennte Eingangs- und Ausgangsverstärkung, beide $-60$ bis $+24$ dB; heute hat keine davon einen GUI-Slider, sie werden über MCP oder das Projekt-JSON geschrieben. Der sichtbare Fader ist eine weitere Pegelregelung. Ein Fader herunterzuziehen repariert kein Clipping in der Quelle, und ihn hochzuziehen gibt der Gerätekette keinen zusätzlichen Headroom. Schauen Sie zuerst auf die Spur-Spitzenpegelanzeige und entscheiden Sie dann, ob Sie die Quelle ersetzen, die Kanalzug-Verstärkung ändern oder den Fader bewegen.
+
+In einem 24-Bit-Projekt müssen Sie nicht jede Spur auf $0$ dBFS treiben. Lassen Sie Kick, Bass und Lead-Gesang etwa im Bereich $-9$ bis $-3$ dBFS spitzen und lassen Sie vor der Bus-Bearbeitung etwa $-6$ dB auf dem Master. Dann treffen EQ-Anhebungen, Kompressor-Makeup und Reverb-Wet-Pegel weniger wahrscheinlich sofort das Ceiling. Das sind Startpunkte, keine automatische Normalisierung; Yeban entscheidet nicht für Sie, was „laut genug“ ist.
+
+Der Hörtest für die Rough-Balance: In Strophe 1 ist jedes Wort des Lead-Gesangs verständlich, ohne ein Textblatt zu lesen; wenn Kick und Bass zusammen spielen, verschmiert der Bass-Tiefton nicht den Durchschlag der Kick; wenn Refrain 1 kommt, hebt sich der ganze Mix klar eine Stufe, aber die Master-Spitze steht nicht bei $0$. Wenn das scheitert, kehren Sie zu Fadern und Panorama zurück, bevor Sie EQ hinzufügen.
+
+\screenshot{walkthrough-console}{Mischpult mit mindestens sechs Spuren; Fader, Panorama, Spur-Pegelanzeigen und Master-Pegelanzeige in einer Ansicht}
+
+\section{EQ, Dynamik und Raum}
+
+Die erste EQ-Regel lautet „erst absenken, dann anheben“. Das EQ-Gerät von Yeban hat drei Bänder: Low Shelf, Mid Peak und High Shelf. Die Bereiche sind Low-Shelf-Gain $-18$ bis $+18$ dB und Low-Shelf-Eckfrequenz $20$ bis $1000$ Hz; Mid-Gain $-18$ bis $+18$ dB, Mittenfrequenz $200$ bis $8000$ Hz und $Q$ $0.3$ bis $6$; High-Shelf-Gain $-18$ bis $+18$ dB und Eckfrequenz $1000$ bis $16000$ Hz. Die Standardwerte sind alle $0$ dB, mit Low Shelf bei $200$ Hz, Mid bei $1000$ Hz mit $Q=0.9$ und High Shelf bei $4000$ Hz.
+
+Die GUI zeigt jedoch nur einen Low-Shelf-Gain-Slider. Nach dem Einfügen eines EQ lässt sich im Geräte-Rack \texttt{eq\_low\_gain} ziehen; die Low-Shelf-Eckfrequenz bleibt beim Standard $200$ Hz. Mid, High, Frequenz und $Q$ haben keine GUI-Bedienelemente und müssen über MCP oder das Projekt-JSON geschrieben werden. Lesen Sie „EQ einfügen“ nicht als „alle vier Bänder sind in der GUI einstellbar“; es gibt keine vier Regler und keine Frequenzanzeige.
+
+Also muss der rein GUI-basierte EQ-Durchgang schmal bleiben: Verwenden Sie $1$ bis $3$ dB Low-Shelf-Gain und beurteilen Sie, ob der Tiefton klarer oder nur matschiger wird. Wenn das Ziel der Bass-Tiefton bei $80$ bis $120$ Hz ist, ist das $200$-Hz-Shelf der GUI nicht dieselbe Bewegung; ändern Sie entweder \texttt{eq\_low\_freq} über MCP oder akzeptieren Sie, dass diese GUI-Version das nicht kann. Für enge Probleme wie Härte, Zischlaute oder Nasalität beginnen Sie mit einem $1$ bis $2$ dB Mid-Peak-Cut und $Q=0.9$; verwenden Sie kein breites Low Shelf, um sie zu erschlagen.
+
+\screenshot{walkthrough-eq-low}{EQ-Panel im Geräte-Rack, das nur den Low-Shelf-Gain-Slider zeigt; Frequenz- und Mid/High-Bänder sind nicht sichtbar}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}@{}}
+\hline
+Gerät & Schlüsselparameter und Bereiche & Standardwerte & GUI-Reichweite \\
+\hline
+EQ & Low Gain $-18$ bis $+18$ dB, Low Corner $20$ bis $1000$ Hz; Mid Gain $-18$ bis $+18$ dB, Centre $200$ bis $8000$ Hz, $Q$ $0.3$ bis $6$; High Gain $-18$ bis $+18$ dB, Corner $1000$ bis $16000$ Hz & Alle Gains $0$; Low $200$ Hz; Mid $1000$ Hz, $Q=0.9$; High $4000$ Hz & Nur Low-Shelf-Gain; Frequenz, Mid und High über MCP/JSON \\
+Kompressor & Schwelle $-120$ bis $+24$ dBFS, Verhältnis $1$ bis $1000$, Knee $0$ bis $24$ dB, Detektor $0.0001$ bis $10$ s, Attack $0.0001$ bis $10$ s, Release $0.0001$ bis $10$ s, Makeup $-24$ bis $+24$ dB & Schwelle $-12$, Verhältnis $4$, Knee $6$ dB, Detektor $5$ ms, Attack $10$ ms, Release $100$ ms, Makeup $0$ & Spurmenü kann einfügen; Geräte-Rack zyklisiert nur Verhältnis $2/4/8/20$; andere Parameter über MCP/JSON \\
+\hline
+\end{tabular}
+\caption{Parametercheck für EQ und Kompressor}
+\label{tab:walk-eq-comp}
+\end{table}
+
+Der Standard des Kompressors ist Schwelle $-12$ dBFS, Verhältnis $4:1$, Knee $6$ dB, Detektor $5$ ms, Attack $10$ ms, Release $100$ ms und Makeup $0$ dB. Die GUI kann nur zwei Dinge: einen aus dem Spurmenü einfügen oder in die Kompressor-Zeile im Geräte-Rack klicken, um das Verhältnis durch $2/4/8/20$ zu zyklisieren. Es gibt keine Slider für Schwelle, Attack, Release oder Makeup. Die Zeile zeigt „Kompressor: Schwelle ... Verhältnis ... GR 0.0 dB“, aber diese $GR$ ist ein fester String, kein live anzeigendes Gain-Reduction-Meter; verwenden Sie sie nicht, um zu entscheiden, wie viel Kompression stattfindet. Stellen Sie Schwelle und Zeitkonstanten über MCP ein; für das Hören bypassen Sie A/B und beurteilen Sie, ob Transienten überleben und Silben klar bleiben.
+
+Der Hörtest für Kompression ist nicht „eine größere GR-Zahl ist besser“. Nach der Gesangskompression sind die Konsonanten weiterhin klar, lange Noten pumpen nicht, und der Atem zwischen Phrasen wird nicht flachgedrückt. Nach der Basskompression pumpt der Tiefton nicht, aber Spitzen treffen nicht mehr den Master. Nach der Bus-Kompression klebt der ganze Song zusammen, statt dass jeder Abschnitt auf dieselbe Lautheit plattgedrückt wird. Ohne echtes GR-Meter jagen Sie keiner Zahl hinterher.
+
+Raumverarbeitung teilt sich in Insert und Send. Ein Insert-Reverb sitzt auf einer Spur und bearbeitet Dry und Wet; ein Send-Reverb sitzt auf einem Aux-Return, und die Quellspur sendet nur eine Kopie ihres Signals dorthin. Yebans Reverb steht standardmäßig auf Typ Room, \texttt{reverb\_size} $0.45$, \texttt{reverb\_damp} $0.35$, \texttt{reverb\_wet} $0.25$ und einem Pre-Delay von $12$ ms. \texttt{reverb\_wet} ist der Wet/Dry-Mix: $0.25$ bedeutet etwa ein Viertel Wet und drei Viertel Dry.
+
+Das ist die Falle beim geteilten Reverb. Setzen Sie ein Standard-\texttt{reverb\_wet} von $0.25$ auf einen Aux-Return, schickt der Return $75\%$ des Dry-Signals zusätzlich zum Dry-Signal der Quellspur zurück in den Master: doppeltes Dry. Ein geteiltes Reverb braucht \texttt{reverb\_wet} nahe $1.0$, damit der Dry-Pfad nahe $0$ liegt. Dieser Parameter hat heute keinen GUI-Slider und muss über MCP/JSON laufen. Das „Reverb einfügen“ der GUI passt für ein Insert auf einer Spur, nicht für einen geteilten Return mit seinem Standardwert.
+
+\screenshot{walkthrough-compressor}{Kompressor-Zeile mit Schwelle, Verhältnis und dem GR-String; der GR-String ist kein live anzeigendes Meter}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}@{}}
+\hline
+Gerät & Schlüsselparameter und Bereiche & Standardwerte & GUI-Reichweite \\
+\hline
+Reverb & Size $0$ bis $1$, Kind $0$ bis $3$ (Room/Plate/Hall/Spring), T60 $0$ bis $10$ s, Damping $0$ bis $1$, Wet-Mix $0$ bis $1$, Pre-Delay $0$ bis $0.1$ s & Room, Size $0.45$, Damping $0.35$, Wet $0.25$, Pre-Delay $12$ ms & Einfügen und Bypassen; Parameter über MCP/JSON \\
+Delay & Time $0.001$ bis $2$ s, Feedback $0$ bis $0.95$, Wet $0$ bis $1$, Damping $0$ bis $1$, Ping-Pong $0/1$, Sync $0/1$, Zähler/Nenner $1$ bis $16$, Dotted $0/1$ & Time $0.3$ s, Feedback $0.3$, Wet $0$, Ping-Pong $1$, Sync aus & Kein GUI-Einstieg zum Einfügen; falls bereits im Projekt, nur Bypass; Parameter über MCP/JSON \\
+Limiter & Schwelle $-30$ bis $0$ dB, Ceiling $-6$ bis $0$ dB, Release $10$ bis $1000$ ms, Lookahead $1$ bis $192$ Frames, True Peak $0/1$ & Schwelle $-1$, Ceiling $-0.3$, Release $80$ ms, Lookahead $48$, True Peak an & Kein GUI-Einstieg zum Einfügen; Parameter über MCP/JSON \\
+\hline
+\end{tabular}
+\caption{Parametercheck für Raum, Delay und Limiter}
+\label{tab:walk-space-limiter}
+\end{table}
+
+Stapeln Sie Gesangs- und Gitarrenraum nicht auf derselben Spur: Verwenden Sie einen kurzen Hall für den Gesang und ein Delay für die Gitarre; wenn beides nass ist, wird der Refrain zu Brei. Für Mono-Kompatibilität drücken Sie F4, um den Control Room zu öffnen, schalten MONO ein und hören Sie auf verlorenen Tiefton oder Backing Vocals; schalten Sie dann SIDE ein, um nur die Differenz zu hören. Diese Schalter ändern nur das Monitoring, nicht den Export. Wenn Bass oder Lead-Gesang in MONO kollabieren, kehren Sie zu Panorama und Breite zurück, statt einen Master-EQ zu erzwingen.
+
+\section{Automatisierung}
+
+Automatisierung soll Unterschiede zwischen Abschnitten festhalten, nicht jeden Beat zeichnen. Die Automatisierungsziele von Yeban sind Lautstärke, Panorama, Send-Gain, Geräteparameter, Makros und MIDI-CC. Heute kann die GUI nur eine vorhandene Spur anklicken, um Punkte hinzuzufügen oder zu bearbeiten; sie kann keine Spur erzeugen oder löschen, keinen Punkt ziehen, keine Kurve ändern und keinen Read/Write-Modus umschalten. Wenn keine Spur existiert, erzeugen Sie sie zuerst über MCP oder das Projekt-JSON; klicken Sie nicht weiter auf ein leeres Arrangement und erwarten Sie, dass eine Spur erscheint.
+
+Die nominelle vertikale Achse der Lautstärkespur ist $-60$ bis $+12$ dB, während der sichtbare Fader selbst $-60$ bis $+6$ dB reicht. Das sind nicht dieselben Bereiche. Verwenden Sie $+1$ bis $+3$ dB für normale Abschnittsanhebungen; schreiben Sie nicht $+12$ in die Automatisierung und fragen Sie dann, warum der Klang falsch ist. Stellen Sie den statischen Fader der Spur zuerst nahe am Ziel ein und prüfen Sie dann, ob die Automatisierungspunkte absolute dB sind. Read ist standardmäßig aktiv; schalten Sie es aus, fallen Wiedergabe und Export auf den statischen Wert zurück.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\hline
+Ziel & Abschnitt & Wert & Grund \\
+\hline
+Lead-Gesang & Refrain 1 & $+1.5$ dB & Den Refrain anheben, ohne den ganzen Spur-Fader zu erzwingen \\
+Lead-Gesang & Bridge & $-3$ dB & Zurücknehmen und Gitarre/Streicher freilegen \\
+Lead-Gesang & Letzter Refrain & $+2$ dB & Lautester Punkt, trotzdem Master-Headroom lassen \\
+Gitarre & Strophe 2 & $-2$ dB & Textur ändern, nicht gegen Strophe 1 kämpfen \\
+Reverb-Send & Refrain 1 & $-6$ dB & Tail hinzufügen, ohne mehr Dry-Signal zu senden \\
+Reverb-Send & Bridge & $-12$ dB & Den Raum verkürzen und den Gesang freilegen \\
+\hline
+\end{tabular}
+\caption{Automatisierungspunkte für den Beispielsong}
+\label{tab:walk-automation}
+\end{table}
+
+Schreiben Sie zwei bis vier Punkte pro Abschnitt, an Abschnittsgrenzen und emotionalen Wendepunkten; schreiben Sie nicht jeden Takt einen Punkt, sonst wird die Kurve zu Rauschen. Punkte interpolieren mit exakten Endpunkten; ein Klick innerhalb von $8$ Pixeln auf einen vorhandenen Punkt bearbeitet ihn, statt ein Duplikat zu erzeugen. Der Hörtest lautet „Sie hören die Automatisierung nicht wandern“: Der Gesang sollte vom Vers zum Refrain natürlich wachsen, nicht als hätte jemand an einem Fader gezogen.
+
+\screenshot{walkthrough-automation}{Arrangement-Ansicht mit einer Lautstärke-Automatisierungsspur und Abschnittspunkten; Gesangsspur und Refrain-Grenze sichtbar}
+
+\section{Bus und Export}
+
+Trennen Sie in der Bus-Phase die beiden Beine: Ein Aux-Return übernimmt die gemeinsame Bearbeitung für eine Gruppe, und der Master-Bus übernimmt den letzten Durchgang für den ganzen Song. Erzeugen Sie einen Aux-Return mit „Spur $\rightarrow$ + Neue Aux-Bus-Spur“ und richten Sie die Send-Edges der Gruppe darauf. Ein Send-Edge trägt nur Gain, ohne Pre/Post-Schalter; gehen Sie nicht von der Send-Punkt-Konvention einer anderen DAW aus.
+
+Das GUI-Geräte-Rack des Master-Bus bietet nur EQ- und Reverb-Buttons; es gibt keinen Master-Kompressor-Button. Für Bus-Glue wählen Sie einen Aux-Return, fügen aus dem Spurmenü einen Kompressor ein und schicken die Drum-Gruppe oder die ganze Gruppe hinein. Der Low-Shelf-Slider des Master-EQ ändert ebenfalls nur den Low-Shelf-Gain; Frequenz und Mid/High-Bänder laufen über MCP. Halten Sie den Master-Fader bei $0$ dB; Anheben führt mehr Pegel in die Inserts und den Export-Limiter, also verwenden Sie ihn nicht, um den Limiter zu „kompensieren“.
+
+Beim Export gibt es zwei Limiter, und sie müssen getrennt bleiben. Der Limiter in der Gerätekette ist ein gewöhnlicher Insert: Schwelle standardmäßig $-1$ dBFS, Ceiling $-0.3$ dBFS, Release $80$ ms, Lookahead $48$ Frames, True-Peak-Erkennung an. Heute hat die GUI keinen Button, um ihn einzufügen, und seine Parameter laufen über MCP/JSON. Der „Bus-Limiter“ im Exportdialog ist ein anderer Limiter mit festen Parametern: Schwelle $0.9$ (etwa $-0.92$ dBFS), Ceiling $0.95$ (etwa $-0.45$ dBFS), Lookahead $33$ Frames, True-Peak-Erkennung aus. Er ist standardmäßig aus, ist ein Boolean pro Export, wird nicht ins Projekt geschrieben und landet nicht im Undo-Stack.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.45\linewidth}@{}}
+\hline
+Bedienelement & Standard & Hinweise \\
+\hline
+Ausgabepfad & Leer = Host-Standard & Eintippen oder „Durchsuchen…“; Feld füllen exportiert nicht \\
+Abtastrate & \texttt{auto} & Folgt dem Projekt; Hz nur eingeben, wenn wirklich nötig \\
+Bittiefe & \texttt{24} & 16/24 Ganzzahl nutzt TPDF-Dither; 32f Float läuft ohne Dither durch \\
+Dauer & Hörbares Projektende & Leeren fällt auf 8 Sekunden zurück; das ist nicht „ausgewählter Clip“ \\
+Bus-Limiter & Aus & Nur dieser Export; feste Parameter, keine Loudness-Normalisierung \\
+\hline
+\end{tabular}
+\caption{Die realen Bedienelemente im WAV-Exportdialog}
+\label{tab:walk-export-controls}
+\end{table}
+
+\screenshot{walkthrough-export}{WAV-Exportdialog mit den fünf Bedienelementen und der Messzeile nach dem Export in einer Ansicht}
+
+Nach dem Export schreibt der Dialog „Gemessen · True Peak ... dBFS · integrierte Lautheit ... LUFS · LRA ... LU“. Alle drei Werte stammen aus derselben Master-Messung; wenn ein Wert nicht gemessen werden kann, steht dort „nicht gemessen“, und Sie dürfen ihn nicht als $0$ lesen. True Peak nutzt $16$-faches Oversampling, die integrierte Lautheit ist gated, und LRA ist der Bereich der Kurzzeit-Lautheit. Sie sind nicht die LUFS der Control-Room-Master-Pegelanzeige („geglätteter RMS minus $0.691$ dB“). Für ein Streaming-Ziel von $-14$ LUFS oder EBU R128 $-23$ LUFS hat die GUI kein Lautheitsziel-Feld; verwenden Sie den CLI/MCP-Pfad. Beide Presets haben ein $-1$ dBTP-Ceiling, verwenden eine Toleranz von $0.5$ LU und akzeptieren nur $44.1/48/88.2/96$ kHz; andere Abtastraten scheitern, statt still auf $48$ kHz zurückzufallen.
+
+\section{Check vor dem Export}
+
+Gehen Sie die folgende Liste vor dem Export durch. Kein Schritt verlangt, den ganzen Song erneut zu hören, aber jeder braucht einen Grund, warum er bestehen kann.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.05\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\hline
+ & Check & Bestehensbedingung \\
+\hline
+1 & Projekt gespeichert & Einmal speichern; der Export speichert das Projekt nicht für Sie \\
+2 & Solo/Stumm & Alle Solos aus; Referenzspur und tote Spuren stumm \\
+3 & Master-Bus & Fader auf $0$ dB; kein unbeabsichtigtes Gerät in der Insert-Kette aktiv \\
+4 & Headroom & Master-Spitze vor dem Export etwa $-6$ bis $-3$ dBFS; nicht bei $0$ festgenagelt \\
+5 & Format & Abtastrate entspricht dem Projekt; 24 Bit für Auslieferung, 32f für Zwischenstände \\
+6 & Dauer & Standard ist das hörbare Projektende; Leeren ergibt 8 Sekunden, also nicht versehentlich leeren \\
+7 & Limiter & Nur als Sicherheitsnetz; wenn an, feste Parameter beachten \\
+8 & Messung & True Peak, integrierte Lautheit und LRA lesen; „nicht gemessen“ ist nicht 0 \\
+\hline
+\end{tabular}
+\caption{Checkliste vor dem Export}
+\label{tab:walk-export-check}
+\end{table}
+
+Wenn der Export „Master hat N Samples geclippt, empfohlene Absenkung X dB“ meldet, senken Sie den Master oder die Quelle um diese Empfehlung und exportieren Sie erneut; zwingen Sie ihn nicht mit dem Export-Limiter herunter. Der Export-Limiter garantiert nur seinen eigenen Ceiling-Bereich, nicht „absolut kein Clipping“. Das $16$-fache True-Peak-Meter hat weiterhin eine inhärente Unterlesung. Lassen Sie etwa $1$ dB Reserve für die Auslieferung und sitzen Sie nicht auf $0$.
+
+\section{Häufige Fehlinterpretationen und Grenzen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.54\linewidth}@{}}
+\hline
+Häufige Fehlinterpretation & Was tatsächlich gilt \\
+\hline
+„Der Fader ist Gain-Staging“ & Der Fader ist eine Pegelregelung; der Kanalzug hat getrennte Eingangs-/Ausgangsverstärkung, und eine geclippte Quelle lässt sich nicht durch Herunterziehen des Faders reparieren \\
+„Der Master-LUFS ist die integrierte Auslieferungslautheit“ & Der Master-LUFS ist geglätteter RMS minus $0.691$ dB, nicht gated integrierte Lautheit \\
+„Kompressor GR 0.0 dB heißt keine Kompression“ & Dieser GR ist ein fester String, kein live anzeigendes Gain-Reduction-Meter; Bypass-A/B verwenden \\
+„Limiter-Zeile $-0.1$ dBTP ist der echte Limiter“ & Diese Zeile ist ein statischer Platzhalter und erscheint auch ohne Limiter; nicht als Messung lesen \\
+„EQ ist ein Regler“ & Die GUI zeigt nur Low-Shelf-Gain; Frequenz, Mid und High laufen über MCP/JSON \\
+„Insert-Reverb heißt, Size und Wet sind einstellbar“ & Die GUI fügt nur ein und bypassst; Parameter laufen über MCP/JSON \\
+„Der Standard-Reverb für geteilte Nutzung ist in Ordnung“ & Standard-Wet $0.25$ schickt $75\%$ Dry erneut, was doppeltes Dry erzeugt; ein geteilter Return braucht Wet nahe $1.0$ \\
+„Sends haben Pre/Post“ & Ein Send-Edge trägt nur Gain; es gibt keinen Pre/Post-Schalter \\
+„Die GUI kann Automatisierungsspuren erzeugen“ & Sie kann nur vorhandene Spuren anklicken; Erzeugen/Löschen, Punkteziehen und Kurven laufen über MCP/JSON \\
+„Der Export-Limiter ist Loudness-Normalisierung“ & Er ist ein Sicherheitsnetz mit festen Parametern; Loudness-Ziele gibt es nur in CLI/MCP \\
+„True Peak garantiert kein Clipping“ & $16$-faches True Peak liest inhärent zu niedrig; Reserve lassen, nicht als mathematische Garantie behandeln \\
+\hline
+\end{tabular}
+\caption{Häufige Fehlinterpretationen im Rough-to-Finished-Durchlauf}
+\label{tab:walk-pitfalls}
+\end{table}
+
+Diese Tabelle ist auch die Grenze des Kapitels: Yeban hat kein automatisches Mastering, keinen automatischen Loudness-Abgleich, keine Pegelangleichung an die Referenzspur, kein Send-Pre/Post, keine Auswahl von Dither-Modus/Noise-Shaping und keinen Ein-Knopf-Master-Kompressor. Dokumentieren Sie eine fehlende Fähigkeit nicht als „kommt später“, und übertragen Sie keine Einträge aus einer anderen DAW auf Yeban. Die Bus-Reihenfolge aus Kapitel 9 gilt weiterhin: Der Master-Fader liegt vor der Insert-Kette, der Export-Limiter danach. Dieses Kapitel fügt nur den Durchlauf hinzu, keinen zweiten Signalpfad.
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Nehmen Sie einen 8-Takt-Song vom Roughmix bis zum fertigen Mix. Ändern Sie pro Schritt eine Variable und schreiben Sie „Empfindung--Beleg--Änderung--erneut hören“ in die Projektnotiz.
+  \item Machen Sie mindestens einen Vergleich „Export mit Limiter aus als Basis, dann mit Limiter an“; beurteilen Sie die Lautheit nicht anhand von Platzhalterwerten im Control Room.
+  \item Hören Sie vor der Auslieferung unter normal, DIM, MONO und SIDE; notieren Sie ungelöste Probleme, statt sie stillschweigend zu überspringen.
+\end{enumerate}
+\end{exercise}
+
+\section{Begriffe, Screenshots und Hilfe-Zuordnung}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\hline
+Deutsch & Englisch & Deutsch & Englisch \\
+\hline
+Roughmix & rough mix & statische Balance & static balance \\
+Gain-Staging & gain staging & Referenzspur & reference track \\
+Low Shelf & low shelf & Mid-Peak & mid peak \\
+High Shelf & high shelf & Soft Knee & soft knee \\
+Detektorfenster & detector window & Makeup-Gain & makeup gain \\
+Aux-Return & auxiliary return & Send-Edge & send edge \\
+Export-Limiter & export limiter & gated integrierte Lautheit & gated integrated loudness \\
+True Peak & true peak & Loudness Range (LRA) & loudness range (LRA) \\
+Dither & dither & Master-Bus & master bus \\
+\hline
+\end{tabular}
+\caption{Neue Begriffe in diesem Kapitel}
+\label{tab:walk-terms}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}@{}}
+\hline
+Shot-Name & UI-Zustand & Schritte \\
+\hline
+\texttt{walkthrough-console} & Mischpult mit mindestens sechs Spuren; Fader, Panorama, Spur-Pegelanzeigen und Master-Pegelanzeige in einer Ansicht & X oder F8 drücken, Strophe 1 abspielen, aufnehmen \\
+\texttt{walkthrough-eq-low} & EQ-Panel im Geräte-Rack, das nur den Low-Shelf-Gain-Slider zeigt & Gesangsspur wählen, EQ einfügen, Low-Shelf-Gain ziehen, aufnehmen \\
+\texttt{walkthrough-\allowbreak compressor} & Kompressor-Zeile mit Schwelle, Verhältnis und dem GR-String & Kompressor aus dem Spurmenü einfügen, Zeile anklicken, um das Verhältnis zu durchlaufen, aufnehmen \\
+\texttt{walkthrough-\allowbreak automation} & Lautstärke-Automatisierungsspur im Arrangement mit Abschnittspunkten; Gesangsspur und Refrain-Grenze sichtbar & A drücken, Spur anklicken, um Punkte hinzuzufügen oder zu bearbeiten, aufnehmen \\
+\texttt{walkthrough-export} & WAV-Exportdialog mit fünf Bedienelementen und der Messzeile nach dem Export & Dateimenü, WAV exportieren, einmal exportieren, aufnehmen \\
+\hline
+\end{tabular}
+\caption{Screenshot-Liste für dieses Kapitel}
+\label{tab:walk-screens}
+\end{table}
+
+\clearpage
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfeanker in der App \\
+\hline
+Vorbereitung und Referenz & \texttt{walkthrough-prep} \\
+Rough-Balance und Gain-Staging & \texttt{walkthrough-balance-gain} \\
+EQ, Dynamik und Raum & \texttt{walkthrough-processing} \\
+Automatisierung & \texttt{walkthrough-\allowbreak automation} \\
+Bus und Export & \texttt{walkthrough-bus-export} \\
+Check vor dem Export & \texttt{walkthrough-export-check} \\
+Häufige Fehlinterpretationen und Grenzen & \texttt{walkthrough-boundaries} \\
+\hline
+\end{tabular}
+\caption{Hilfethemen-Zuordnung für Kapitel 10}
+\label{tab:walk-help}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\raggedright
+\item \url{https://www.soundonsound.com/techniques} — Sound-On-Sound-Techniken: Abschnitts-, Bus- und Auslieferungschecks über einen kompletten Mix-Workflow füllen.
+\item \url{https://github.com/gradetwo/yeban} — Yeban-Repository: README und Quellcode für die realen Einträge zu Export, Messzeilen und Master-Bus-Limiter prüfen.
+\end{itemize}
