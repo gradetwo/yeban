@@ -773,6 +773,11 @@ export component ArrangementViewport inherits Rectangle {
                                 background: section-index < root.section-colors.length ? root.section-colors[section-index] : Theme.accent;
                                 border-width: 1px;
                                 border-color: Tokens.divider-row;
+                                accessible-role: list-item;
+                                accessible-id: "section-" + section-index + "-card";
+                                accessible-label: @tr("章节 {}", section-name);
+                                accessible-item-index: section-index;
+                                accessible-item-count: root.section-names.length;
                                 Text {
                                     x: 6px;
                                     width: parent.width - 12px;

@@ -1401,6 +1401,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                         drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
                                         drop-shadow-blur: Tokens.shadow-ctl-blur;
+                                        accessible-role: button;
+                                        accessible-id: "track-" + (trk.id - 1) + "-mixer-mute-button";
+                                        accessible-label: @tr("轨道 {} 静音", trk.name);
+                                        accessible-checkable: true;
+                                        accessible-checked: trk.muted;
+                                        accessible-action-default => { root.toggle-track-mute(trk.id); }
                                         Text {
                                             text: "M";
                                             font-family: Tokens.font-mono;
@@ -1442,6 +1448,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                         drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
                                         drop-shadow-blur: Tokens.shadow-ctl-blur;
+                                        accessible-role: button;
+                                        accessible-id: "track-" + (trk.id - 1) + "-mixer-solo-button";
+                                        accessible-label: @tr("轨道 {} 独奏", trk.name);
+                                        accessible-checkable: true;
+                                        accessible-checked: trk.soloed;
+                                        accessible-action-default => { root.toggle-track-solo(trk.id); }
                                         Text {
                                             text: "S";
                                             font-family: Tokens.font-mono;

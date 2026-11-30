@@ -935,7 +935,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     assert_eq!(port.display().undoable, 1, "② 一次拖动 = 恰一步");
     assert_eq!(
         read_property(&mut plane, 315, "track-1-pan", "value"),
-        json!("R50"),
+        json!("PAN R50"),
         "② `ui/property` 的 `value` 必须把声相读回来（本切片之前它读不到）"
     );
     for index in [0_usize, 2, 3] {
