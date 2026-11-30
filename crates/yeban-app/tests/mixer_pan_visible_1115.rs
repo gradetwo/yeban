@@ -17,13 +17,29 @@ const WINDOW: Size = Size::new(1440, 900);
 
 #[test]
 fn mixer_pan_is_labelled_visible_inside_the_strip_and_draggable() {
-    let project = filled_project();
+    let mut project = filled_project();
+    // filled_project 的首轨声相为 -0.25；本判据量的是居中读数，先显式居中。
+    for track in project.tracks.values_mut() {
+        track.pan = 0.0;
+    }
     let view = ViewState::from_project(&project).expect("演示工程必须能投影");
     let scene = DemoScene::from_view(&view);
     let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
         host::build_main_window_with_console_tab(&view, &scene, 1)
     })
     .expect("Tier-1 平台 + 混音台窗口");
+    // 声相拖动走生产接线（wire_mixer_edit 需要撤销端口）；只 build 不接线时
+    // grab/drag/release 回调无人注册，拖动必然无反应。
+    let undo = std::rc::Rc::new(yeban_app::undo::UndoPort::new(
+        yeban_app::undo::UndoSession::open(
+            "<mixer-pan-1115>",
+            "yeban-app",
+            project.clone(),
+            1_700_000_000_000,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    host::wire_mixer_edit(port.ui(), &undo);
 
     // `build_main_window_with_console_tab` 只写 `console-tab`；`Theme.active-dock-tab`
     // 在更新 pass 里才同步。先渲染一帧，再抓活树。

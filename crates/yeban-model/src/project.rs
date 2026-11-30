@@ -4571,7 +4571,20 @@ mod tests {
     /// 本判据随之改为直接读契约文件并断言**零分歧** —— 契约再漂移就立刻变红。
     #[test]
     fn implementation_matches_the_schema_type_table_exactly() {
-        let mut project = YebanProjectV1::default();
+        let mut project = YebanProjectV1 {
+            license: Some("GPL-3.0-only".to_owned()),
+            attribution: Some("Yeban project contributors".to_owned()),
+            embedded_samples: std::collections::BTreeMap::from([(
+                "assets/samples/kit/001.sfz".to_owned(),
+                "0".repeat(64),
+            )]),
+            track_order: vec![fixture_id(2)],
+            lyrics: vec![crate::lyrics::LyricLine {
+                start_tick: 0,
+                text: "x".to_owned(),
+            }],
+            ..YebanProjectV1::default()
+        };
         // `embedded_samples`、`track_order`、`lyrics`、`license`、`attribution` 是顶层
         // 仅有的五个 `skip_serializing_if` 字段（空表/None 不写出 —— 与 `sampler: None`
         // 同一条 discipline，旧工程逐字节不动）⇒ 默认工程的序列化里没有它们；类型对账
@@ -4579,16 +4592,6 @@ mod tests {
         // `embedded_samples` 的值是 64 位小写十六进制（与契约的 pattern 同一条），键是
         // 渲染根相对路径（与保存侧的落点同一条）；`track_order` 的值是一条 ULID（与契约
         // 的 pattern 同一条）。本判据只量 JSON 类型，⛔ 不量文档合法性（默认工程本就没有轨道）。
-        project.license = Some("GPL-3.0-only".to_owned());
-        project.attribution = Some("Yeban project contributors".to_owned());
-        project
-            .embedded_samples
-            .insert("assets/samples/kit/001.sfz".to_owned(), "0".repeat(64));
-        project.track_order = vec![fixture_id(2)];
-        project.lyrics = vec![crate::lyrics::LyricLine {
-            start_tick: 0,
-            text: "x".to_owned(),
-        }];
         project.take_groups.insert(
             fixture_id(50),
             TakeGroup {

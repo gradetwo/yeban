@@ -304,6 +304,7 @@ mod shm {
         }
 
         /// 四片缓冲的可变视图：`in_l / in_r / out_l / out_r`。
+        /// Non-Unix platforms have no reachable shared-audio buffers.
         pub fn buffers(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32]) {
             let n = self.frames;
             // SAFETY: 四片互不重叠，长度均为 n，来自本结构体的 mmap 长度。
@@ -359,14 +360,17 @@ mod shm {
 #[cfg(not(unix))]
 mod shm {
     use super::*;
+    /// Non-Unix shared-audio placeholder: creation always fails loudly.
     pub struct SharedAudio;
     impl SharedAudio {
+        /// Non-Unix platforms cannot create isolated shared audio.
         pub fn create(_frames: usize) -> Result<Self, HostError> {
             Err(HostError::IsolationUnavailable(
                 "当前平台未实现进程外隔离共享内存（phase 2 仅 Unix 落地）；⛔ 不回退进程内"
                     .to_owned(),
             ))
         }
+        /// Non-Unix platforms cannot open shared audio segments.
         pub fn open(_name: &str, _frames: usize) -> Result<Self, HostError> {
             Err(HostError::IsolationUnavailable(
                 "当前平台未实现进程外隔离共享内存".to_owned(),
@@ -388,6 +392,7 @@ mod shm {
 
 pub use shm::SharedAudio;
 
+#[cfg(unix)]
 static NEXT_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// 进程外 VST3 实例：真插件活在子进程，本结构体只是协议代理。

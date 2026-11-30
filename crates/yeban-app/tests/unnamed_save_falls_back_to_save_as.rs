@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use yeban_app::bridge::ViewState;
-use yeban_app::file_picker::FilePicker;
 use yeban_app::host;
 use yeban_app::input::InputContext;
 use yeban_model::YebanProjectV1;
