@@ -16193,6 +16193,13 @@ pub fn wire_startup_chooser(
             // Esc / ✕ / 页脚「取消」同一跳。选择器只是启动遮罩，背后已有占位
             // 工程（`main.rs` 装配底座）⇒ 关闭后主界面可用，⛔ 不能把
             // "取消选择"误当成"退出应用"（ISS-MX0NEF73-D56EC7）。
+            // T-FIX-1920：取消是**中性用户决定**，不是上一条操作失败。启动器
+            // 遮挡期间主界面仍可能留着上一条失败回执（如详情校验），若不清掉，
+            // 用户关掉选择器后会看到「上一步操作没做成」这种误报。结构化回执
+            // 与人话行一起清空，状态标回 neutral（非失败）。
+            ui.set_module_status("".into());
+            ui.set_module_status_text("".into());
+            ui.set_module_status_succeeded(true);
             close_startup_chooser(&ui);
         });
     }
@@ -17491,6 +17498,12 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "midi-in" => "硬件 MIDI 输入",
         _ => "",
     };
+    // T-FIX-1920：`outcome=cancelled` 是用户主动取消（⛔ 不是失败），人话行必须
+    // 中性；此前它落进通用失败句「上一步操作没做成」，启动器里取消 demo 下载
+    // 尤其刺眼。结构化回执 `module-status` 保持原样，只翻译这一层改中性。
+    if field("outcome").as_deref() == Some("cancelled") {
+        return "已取消（未做改动）".to_owned();
+    }
     let ok = field("outcome").as_deref() == Some("ok");
     let message = field("message").unwrap_or_default();
     // 失败回执的下一步只在失败时显示（成功回执没有 `next` 字段，逐字不变）。
@@ -34562,6 +34575,13 @@ mod tests {
         assert_eq!(
             humanize_module_receipt("module:action=nonsense:outcome=ok"),
             "上一步操作完成"
+        );
+        // T-FIX-1920：取消是中性状态，⛔ 不许翻译成「上一步操作没做成」。
+        assert_eq!(
+            humanize_module_receipt(
+                "module:action=startup-chooser:outcome=cancelled:demo-download=cancel-requested"
+            ),
+            "已取消（未做改动）"
         );
         // ⭐ T-FIX-167：`export-midi` 必须进对照表（成功有人话、失败带原因），
         // 不认识的 action 失败时也不许再把 message 吞掉。

@@ -769,6 +769,26 @@ fn startup_chooser_live_window_flow() {
         ui.get_shortcut_layer_focused(),
         "关闭选择器后焦点必须回到主界面快捷键层"
     );
+    // T-FIX-1920：取消是中性用户决定。4b 刚留下过失败回执，取消后不得再显示
+    // 「上一步操作没做成」，且背后已加载的演示工程必须可直接播放。
+    let neutral = ui.get_module_status_text().to_string();
+    assert!(
+        !neutral.contains("没做成") && !neutral.contains("没有创建"),
+        "取消选择器后状态栏必须中性，实际「{neutral}」"
+    );
+    assert!(
+        ui.get_module_status_succeeded(),
+        "取消是中性状态，状态标不得留在失败位"
+    );
+    // 本测试只装配启动选择器；`key-action` / `wire_transport` 由 main.rs 另接，
+    // 所以这里只证明取消后面板让位、主界面播放入口在场可达（demo 可直接播放）。
+    {
+        use yeban_ui_test_port::inspect::find_by_accessible_id;
+        assert!(
+            find_by_accessible_id(ui, "transport-play-button").is_some(),
+            "取消选择器后顶栏播放入口必须可达（新用户 demo 路径）"
+        );
+    }
 
     // Enter：重新打开后，焦点在确认按钮，直接 Enter 必须创建工程。
     host::open_startup_chooser(ui);
