@@ -1,0 +1,210 @@
+\chapter{리듬과 박자}
+\classquote{使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。\\
+그 굽음과 곧음, 풍성함과 소박함, 높음과 낮음, 그 리듬이 사람 마음의 선함을 움직이기에 충분하면 된다.}{『예기·악기』 "악본"}{굽음 대 곧음, 풍성함 대 소박함, 높음 대 낮음은 모두 한 선의 모양을 말한다. 리듬은 그와 나란히 이름 붙여졌다 — 장식이 아니라 시간의 골격으로서.}
+
+\label{sec:rhythm-and-meter}
+
+\section*{이 장을 읽고 나면 할 수 있는 것}
+\begin{itemize}
+  \item 음악의 맥박을 세고 그것이 4/4인지, 3/4인지, 6/8인지 말할 수 있다.
+  \item 음표의 길이, 점, 이음줄, 쉼표를 읽고 ``얼마나 오래''를 박과 초로 바꿀 수 있다.
+  \item 기본적인 싱코페이션과 백비트를 듣고 쓸 수 있다 — 모든 음을 다운비트에 놓지 않아도 된다.
+  \item Yeban에서 리듬을 쓰기 전에 템포, 박자표, 눈금자, 퀀타이즈, 메트로놈을 하나의 일관된 그리드로 맞출 수 있다.
+\end{itemize}
+
+\section{맥박, 박, 템포}
+
+음악에는 먼저 맥박이 있다. 그 맥박을 같은 간격으로 조직하면 박이 된다. 박을 묶으면 마디가 된다. 박자표는 한 마디에 몇 박이 있는지를 알려주고, 템포는 한 박이 얼마나 빠르게 지나가는지를 알려준다.
+
+템포는 BPM(beats per minute, 분당 박 수)으로 잰다. 한 박이 박자표 분모가 가리키는 음표의 길이라면:
+
+\begin{equation}
+  T_{\text{beat}} = \frac{60}{\mathrm{BPM}}\ \text{seconds},
+  \qquad
+  T_{\text{bar}} = N_{\text{beats}} \times T_{\text{beat}}.
+  \label{eq:beat-duration}
+\end{equation}
+
+120 BPM에서 한 박은 0.5초다. 4/4 한 마디는 2초, 3/4 한 마디는 1.5초다. 템포는 속도를 바꿀 뿐 음정이나 음색은 바꾸지 않는다: 같은 선율을 두 배로 빠르게 연주하면 급해 보이지만, 음이름은 그대로다.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \node[anchor=west] at (-0.1,3.6) {\textbf{4/4} (한 마디 네 박: 강—약—중간—약)};
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,2) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,2) rectangle (1,2.65);
+  \fill[blue!16] (2,2) rectangle (3,2.65);
+  \fill[blue!28] (4,2) rectangle (5,2.65);
+  \fill[blue!16] (6,2) rectangle (7,2.65);
+  \node at (0.5,2.33) {강};
+  \node at (2.5,2.33) {중간};
+  \draw[thick] (4,1.9) -- (4,2.75) node[above] {\tiny 마디선};
+  \node[anchor=west] at (8.1,2.33) {두 마디};
+
+  \node[anchor=west] at (-0.1,1.2) {\textbf{3/4} (한 마디 세 박: 강—약—약)};
+  \foreach \i in {0,...,5} {\draw[black!25] (\i,0) rectangle ++(1,0.65);}
+  \fill[blue!28] (0,0) rectangle (1,0.65);
+  \fill[blue!16] (2,0) rectangle (3,0.65);
+  \fill[blue!28] (3,0) rectangle (4,0.65);
+  \node at (0.5,0.33) {강};
+  \draw[thick] (3,-0.1) -- (3,0.75); \node[font=\tiny] at (3,-0.30) {마디선};
+  \node[anchor=west] at (6.1,0.33) {두 마디};
+\end{tikzpicture}
+
+\small 그림 2-1. 4/4과 3/4의 박 묶음. 음영은 강/약 위치만 표시한 것으로, 반드시 그 음량으로 연주하라는 뜻은 아니다.
+\end{center}
+
+\section{박자표: 한 마디의 박 수와 박 단위}
+
+박자표는 분수처럼 보이지만 산술이 아니다:
+
+\begin{itemize}
+  \item \textbf{분자}: 한 마디의 박 수.
+  \item \textbf{분모}: 어떤 음표가 한 박인지 — 4 = 4분음표, 8 = 8분음표, 2 = 2분음표.
+\end{itemize}
+
+4/4은 한 마디 네 박에 4분음표가 한 박이다. 3/4은 세 박, 2/4는 두 박이다. 6/8은 복합박자로, 한 마디 여섯 개의 8분음표를 3+3으로 묶고 첫째와 넷째 8분음표에 악센트를 둔다. ``두 박, 각각 세 개의 세분''처럼 느껴진다.
+
+\begin{center}
+\small
+\begin{tabular}{llll}
+\toprule
+박자 & 한 마디 박 수 & 박 단위 & 전형적인 악센트 \\
+\midrule
+4/4 & 4 & 4분음표 & 1 강, 3 중간, 2/4 약 \\
+3/4 & 3 & 4분음표 & 1 강, 2/3 약 (왈츠 느낌) \\
+2/4 & 2 & 4분음표 & 1 강, 2 약 (행진곡 느낌) \\
+6/8 & 8분음표 여섯 개 & 8분음표 & 1 강, 4 중간, 3+3으로 묶음 \\
+\bottomrule
+\end{tabular}
+
+표 2-1. 네 가지 입문 박자. 6/8의 ``박''은 들을 때 세 개씩 두 묶음으로 세는 경우가 많다.
+\end{center}
+
+4/4과 2/2(컷 타임)은 사촌이지만, 2/2은 한 마디 두 박에 2분음표가 한 박이다. 더 빠르고 넓게 느껴진다. 하나를 다른 것으로 표기하지 말라.
+
+\section{음표의 길이: 온음표에서 16분음표까지}
+
+음표의 길이는 온음표부터 단계적으로 절반이 된다:
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \y/\name/\beats/\sec/\w in {0/whole note/4/2.0/4, 1/half note/2/1.0/2, 2/quarter note/1/0.5/1, 3/eighth note/0.5/0.25/0.5, 4/sixteenth note/0.25/0.125/0.25} {
+    \draw[fill=blue!18,draw=blue!55!black] (0,\y*0.75) rectangle ++(\w,0.38);
+    \node[anchor=west] at (4.3,\y*0.75+0.19) {\name: \beats\ 박, 120 BPM에서 약 \sec\ 초};
+  }
+\end{tikzpicture}
+
+\small 그림 2-2. 120 BPM에서 4분음표를 한 박으로 했을 때 온음표, 2분음표, 4분음표, 8분음표, 16분음표의 상대적 길이.
+\end{center}
+
+점은 원래 길이의 절반을 더한다: 점 4분음표는 1.5박, 점 2분음표는 3박이다. 이음줄(tie)은 같은 음정의 이웃한 음표를 다시 때지 않고 하나의 긴 소리로 잇는다. 슬러(slur)는 서로 다른 음정을 연결해 한 프레이즈를 표시하며 길이를 더하지는 않는다. 생김새는 비슷하지만 하는 일이 다르다.
+
+트리플렛은 두 박의 공간을 세 등분으로 나누어 각각 2/3박이 되게 한다. 이는 3대2 리듬이지 박자 변경이 아니다. 초심자는 먼저 2분음표, 4분음표, 8분음표와 점 음표를 익혀라. 트리플렛은 제7장에서 다시 나온다.
+
+\section{쉼표, 약한 위치, 픽업}
+
+쉼표는 ``소리가 없는 시간''이지 ``음악이 아님''이 아니다. 온음표, 2분, 4분, 8분 쉼표는 각각 그에 대응하는 음표만큼 지속하며, 여전히 마디의 총 길이에 포함된다. 조용하다고 해서 생략하지 말라.
+
+약한 위치는 한 박 안에서 주된 악센트를 받지 않는 자리다. 아나크루시스(픽업)는 약한 위치에서 시작해 첫 마디를 불완전하게 남기는 프레이즈다. 픽업은 오류가 아니다 — 프레이즈가 ``착지 전에 한 걸음 내딛는'' 것을 가능케 하며, 팝 코러스에서 자주 쓰인다.
+
+강약은 박 번호만이 아니라 세분으로 판단하라. 4/4에서 첫 박은 강하지만, 그 박의 두 번째 8분 위치는 약하다. 싱코페이션은 바로 이 약한 위치로 악센트를 옮긴다.
+
+\section{싱코페이션과 백비트}
+
+싱코페이션은 악센트를 약한 박이나 약한 위치에 두어, 듣는 이가 ``맥박은 있는데 악센트가 다운비트에 있지 않다''고 느끼게 한다. 두 가지 흔한 형태:
+
+\begin{itemize}
+  \item \textbf{백비트}: 4/4에서 2박과 4박에 악센트를 두고 1박과 3박은 가볍게 둔다. 팝 드럼은 거기에 스네어를 놓는다.
+  \item \textbf{약한 위치 싱코페이션}: 한 박의 뒤절반에서 시작하거나, 음이 다음 다운비트를 가로지르게 해 앞으로 밀리는 듯하거나 느긋한 느낌을 만든다.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,1) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,4,6} {\fill[blue!45] (\i+0.1,1.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,1.95) {\textbf{스트레이트}};
+
+  \foreach \i in {0,...,7} {\draw[black!25] (\i,0) rectangle ++(1,0.6);}
+  \foreach \i in {0,2,3,5,7} {\fill[red!45] (\i+0.1,0.08) rectangle ++(0.8,0.44);}
+  \node[anchor=west] at (0,0.80) {\textbf{싱코페이티드}};
+\end{tikzpicture}
+
+\small 그림 2-3. 한 4/4 마디의 스트레이트 버전과 싱코페이티드 버전. 위: 8분 위치 1, 3, 5, 7에 악센트. 아래: 악센트가 약한 위치 3, 6, 8로 옮겨감. 칸은 8분음표이며, 블록은 음의 시작을 표시한 것으로 같은 길이를 뜻하지는 않는다.
+\end{center}
+
+싱코페이션은 ``잘못 연주하는 것''이 아니다. 판별법은 악센트를 없앤 뒤에도 밑에 깔린 맥박을 셀 수 있느냐이다. 듣는 이가 ``박은 있는데 악센트가 옮겨갔다''고 느끼면 싱코페이션이고, 아예 셀 수 없다면 그저 리듬이 어긋난 것이다.
+
+\section{템포, 그루브, 스타일}
+
+같은 음을 다른 속도로 연주하면 다른 그루브가 생긴다. 120 BPM의 4/4는 안정적이고, 140 BPM은 급하며, 70 BPM은 무겁다. 스윙 연주는 8분음표를 길—짧게 만들어 균등하지 않게 하고, 스트레이트 연주는 고르게 유지한다. 스윙은 연주/편곡 처리이지 박자 변경이 아니다: 악보에는 여전히 8분음표로 표기되고, 처리는 연주나 가공에 담긴다.
+
+템포, 박자, 싱코페이션을 동시에 바꾸지 말라. 한 번에 한 변수만 바꿔라. 먼저 스트레이트 8분음표를 세고, 다음에 백비트를 더하고, 그 다음에야 약한 위치 싱코페이션을 시도하라. 그래야 귀가 각 변화가 어디서 왔는지 구분할 수 있다.
+
+\section{Yeban에서 하는 법}
+
+\begin{enumerate}
+  \item 프로젝트를 만들 때 시작 화면의 상세 설정에서 템포(BPM), 박자표, 샘플레이트를 정한다. 박자표 분자는 1에서 32까지 단계적으로 올라가고, 분모는 1/2/4/8/16/32를 제공한다. 프로젝트가 생긴 뒤에는 눈금자가 그 박자에 맞춰 마디선과 박선을 그린다.
+  \item 수송 표시줄에 BPM 칸이 있다. 바꾸면 재생 속도와 마디 폭이 함께 갱신된다. 또렷하게 셀 수 있는 90~120 BPM 사이에서 시작하라.
+  \item 메뉴에 ``메트로놈'' 토글이 있다. 켜고 클릭 소리와 함께 세라: 4/4은 한 마디에 네 번, 3/4은 세 번, 6/8은 세 개씩 두 묶음. 처음엔 화면을 보지 말고 귀로 따라가라.
+  \item 편곡 영역에서 눈금자를 읽어라. 세로선은 마디선이고 숫자는 마디 번호다. 확대하면 박선과 세분이 보인다. 클립을 쓰기 전에 어느 마디에서 시작하고 끝나는지 확인하라.
+  \item 피아노롤에서 드로우 도구(숫자 키 \texttt{2})를 쓴다. 그리드는 현재 퀀타이즈에 스냅되므로 빠르게 써도 어긋나지 않는다. 손연주 타이밍을 고치려면 ``편집 $\rightarrow$ 노트 퀀타이즈 (1/16)''를 써라.
+  \item \texttt{Space}를 누르고 수송 표시줄과 함께 세라. 악센트가 계속 오프비트에 떨어지면 먼저 음표가 각 박의 뒤절반에 놓였는지 확인하라. 모니터링부터 탓하지 말라.
+\end{enumerate}
+
+\screenshot{piano-roll-rhythm-grid}{피아노롤 리듬 그리드와 박자표}{피아노롤 리듬 그리드와 박자표}
+
+\textbf{범위 참고:} 이 권은 스윙을 그루브이자 쓰기의 개념으로 다룬다. Yeban 드럼 생성기의 스윙 파라미터는 악기/편곡 권에 속하며 여기서는 확장하지 않는다. 박자, BPM, 그리드 조작은 이 장에 서술된 대로 유지된다.
+
+\section{실제 노래의 그루브와 박자}
+
+\begin{itemize}
+  \item \textbf{Michael Jackson, ``Billie Jean''} (4/4, 약 117 BPM): 드럼 필이 거의 없고, 일정한 8분 하이햇과 싱코페이티드 베이스 라인이 그루브를 단단히 고정해 포켓 하나가 곡 전체를 이끈다.
+  \item \textbf{Queen, ``We Will Rock You''} (4/4): 두 번의 발구르기와 한 번의 박수가 강박과 약박을 즉각적인 몸의 기억으로 새기며, 극미한 리듬 세포만으로도 한 곡 전체를 움직일 수 있음을 보여준다.
+  \item \textbf{周杰倫(Jay Chou), ``稻香''} (4/4): 오프비트 어쿠스틱 기타 스트로크가 말하듯한 보컬 싱코페이션과 짝을 이뤄, 느긋하고 햇살 가득한 전진감을 만든다.
+\end{itemize}
+
+\section{연습 문제}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 120 BPM에서 4/4 한 마디는 몇 초인가? 90 BPM에서는?\\
+  \emph{힌트:} 한 박은 60/BPM 초이고, 4/4은 네 박이다.\\
+  \emph{정답:} 120 BPM에서 2초; 90 BPM에서 \(4 \times 60/90 \approx 2.67\)초다.
+  \item 3/4과 6/8은 모두 ``세 개씩''처럼 들리는 경우가 많다. 박 수는 어떻게 다른가?\\
+  \emph{정답:} 3/4은 한 마디에 4분음표 세 박이고, 6/8은 8분음표 여섯 개를 3+3으로 묶어 첫째와 넷째 8분음표에 악센트를 둔다.
+  \item 점 4분음표는 몇 박인가? 점 2분음표는?\\
+  \emph{정답:} 1.5박; 3박.
+  \item 스트레이트 4/4 패턴을 백비트로 바꾸면 어떤 박에 악센트가 오는가?\\
+  \emph{정답:} 2박과 4박(각 마디의 둘째와 넷째 박).
+  \item Yeban에서 100 BPM의 4/4 프로젝트를 만들고 메트로놈을 켠 뒤, 강—약—강—약 패턴의 8분음표 두 마디를 써라. 그다음 두 번째 마디의 2박 뒤절반에 음 하나를 더하고 싱코페이션을 들어라.\\
+  \emph{힌트:} 먼저 마디선에 맞추고 각 박의 여덟 개 반칸을 세라. 끌어다 놓아 위치를 짐작하지 말라.
+\end{enumerate}
+\end{exercise}
+
+\section{도움말 주제 지도}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+절 & 앱 내 도움말 앵커 & 비고 \\
+\midrule
+\endhead
+맥박, 박, 템포 & \texttt{music-theory-pulse-beat-tempo} & 개념 / 수식 \eqref{eq:beat-duration} \\
+박자표 & \texttt{music-theory-time-signature} & 표 2-1 \\
+음표의 길이 & \texttt{music-theory-note-values} & 그림 2-2 \\
+쉼표, 약한 위치, 픽업 & \texttt{music-theory-rests-weak-beats} & 개념 \\
+싱코페이션과 백비트 & \texttt{music-theory-syncopation-backbeat} & 그림 2-3 \\
+템포와 그루브 & \texttt{music-theory-groove-tempo} & 개념 \\
+Yeban에서 하는 법 & \texttt{music-theory-timeline-grid} & 절차 \\
+연습 문제 & \texttt{music-theory-ch2-practice} & 위에 정답 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{추가 읽을거리}
+\begin{itemize}
+  \item \textbf{Open Music Theory, "Meter."} \url{https://openmusictheory.github.io/meter.html} — 악보 예제로 맥박, 묶음, 박자표를 설명한다.
+  \item \textbf{YouTube, "Music Theory: Rhythm."} \url{https://www.youtube.com/watch?v=57GvxD3XRyM} — 맥박, 박, 마디를 애니메이션으로 보여주어 이름 붙이기 전에 그리드를 귀로 익힐 수 있게 한다.
+\end{itemize}
