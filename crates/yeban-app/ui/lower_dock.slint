@@ -87,7 +87,8 @@ export component UnifiedLowerDock inherits Rectangle {
 
     // Compressor device params
     in-out property <float> comp-gr-fraction: 0.34;
-    in-out property <string> comp-gr-text: "-4.2 dB";
+    // ⛔ 无数据源且本文件内无人显示（`set_comp_gr_text` 全仓 0 处）⇒ 不给编造读数兜底。
+    in-out property <string> comp-gr-text: "—";
 
     // Traditional Piano Roll State & Notes
     in-out property <int> roll-tool: 1; // 1: Select, 2: Pencil, 3: Split, 4: Erase

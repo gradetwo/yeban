@@ -3,7 +3,8 @@ import { Theme, Tokens, TooltipBubble } from "tokens.slint";
 export component ControlRoomMeters inherits Rectangle {
     in-out property <string> lufs-integrated: "-9.4 LUFS";
     in-out property <string> lufs-short: "-8.8 LUFS";
-    in-out property <string> lufs-peak: "-0.3 dBTP";
+    // ⛔ 无数据源：`set_lufs_peak` 全仓 0 处写者 ⇒ 不给编造读数兜底（T-FIX-2002xxx ui-fake-readout）。
+    in-out property <string> lufs-peak: "—";
     in-out property <string> active-monitor: "main"; // "main" | "alt"
     in-out property <bool> is-dim: false;
     in-out property <bool> is-mono: false;
