@@ -27128,8 +27128,8 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
             if target > display.undone + display.undoable {
                 return;
             }
-            // ⚠ 模型侧 `plan_undo` 会把步数 clamp 到 ≥ 1（`UndoMany(0)` **会撤销一步**）
-            // ⇒ "已经停在目标版本上"必须在这里跳过，而不是把 0 交给端口。
+            // 端口侧 `UndoMany(0)` 已是空操作；这里仍直接跳过"已停在目标版本上"，
+            // 省掉一次端口调用（两条路都不改变工程）。
             if target == display.undone {
                 return;
             }

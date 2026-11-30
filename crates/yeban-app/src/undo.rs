@@ -120,9 +120,9 @@ pub enum UiAction {
     Redo,
     /// 多步撤销（时光机点击某个节点：回到那个版本）。
     ///
-    /// ⚠ 模型侧的 `plan_undo` 会把步数 **clamp 到 ≥ 1**（`undo_session.rs`）⇒
-    /// `UndoMany(0)` 会**撤销一步**而不是"什么都不做"。调用方必须自己跳过
-    /// "已经在目标版本上"的情形（`host::wire_undo` 的节点点击就是这么做的）。
+    /// `UndoMany(0)` 是**空操作**（`ActionOutcome::DisplayOnly`）：工程与撤销游标
+    /// 一位不动，模型侧 `plan_undo` 的 `clamp(1, MAX_STEPS)` 不会被执行到。
+    /// 调用方仍可直接跳过"已经在目标版本上"的情形以省一次端口调用。
     UndoMany(usize),
     /// 多步重做（时光机点击**比当前撤销位置更新**的节点时走到这里）。
     RedoMany(usize),
@@ -968,6 +968,10 @@ impl UndoPort {
     }
 
     fn undo_steps(&self, steps: usize) -> ActionOutcome {
+        // 0 步是显式 no-op（边界语义）：绝不落到模型侧的 clamp(1, ..) 上。
+        if steps == 0 {
+            return ActionOutcome::DisplayOnly;
+        }
         let mut backend = self.session.borrow_mut();
         match &mut *backend {
             UndoBackend::Local(session) => match session.undo_steps(steps) {
@@ -989,6 +993,10 @@ impl UndoPort {
     }
 
     fn redo_steps(&self, steps: usize) -> ActionOutcome {
+        // 与 undo_steps(0) 对称：0 步不碰工程与游标。
+        if steps == 0 {
+            return ActionOutcome::DisplayOnly;
+        }
         let mut backend = self.session.borrow_mut();
         match &mut *backend {
             UndoBackend::Local(session) => match session.redo_steps(steps) {
@@ -1546,5 +1554,50 @@ mod tests {
         let cursor = UndoCursor::new();
         assert_eq!(cursor.undone(), 0);
         let _ = OpOrigin::UserUi;
+    }
+    /// T-FIX-2002226：`UndoMany(0)` 必须是空操作，不能撤掉一步。
+    #[test]
+    fn undo_many_zero_steps_is_a_noop() {
+        let port = port();
+        for step in 0..3_u8 {
+            let op = {
+                let fixture = undo_session::wiring_fixture(&port.project()).expect("夹具");
+                let current = port
+                    .project()
+                    .clip_pool
+                    .get(&fixture.clip_id)
+                    .and_then(|entry| entry.content.notes())
+                    .and_then(|notes| notes.get(&fixture.note_id))
+                    .expect("音符")
+                    .velocity;
+                Op::ModifyNoteVelocity {
+                    track_id: fixture.track_id,
+                    clip_id: fixture.clip_id,
+                    note_id: fixture.note_id,
+                    old_vel: current,
+                    new_vel: 30 + step,
+                }
+            };
+            port.commit_ops(NOW + u64::from(step) + 1, "判据夹具", vec![op])
+                .expect("提交");
+        }
+        let before = port.display();
+        let before_fingerprint = port.fingerprint().expect("指纹");
+        assert_eq!(before.undoable, 3);
+        let outcome = port.perform(UiAction::UndoMany(0));
+        assert_eq!(outcome, ActionOutcome::DisplayOnly, "0 步不得撤销");
+        let after = port.display();
+        assert_eq!(after.undone, before.undone, "撤销游标不动");
+        assert_eq!(after.undoable, before.undoable, "可撤销步数不变");
+        assert_eq!(
+            port.fingerprint().expect("指纹"),
+            before_fingerprint,
+            "工程逐字不变"
+        );
+        assert_eq!(
+            port.perform(UiAction::RedoMany(0)),
+            ActionOutcome::DisplayOnly
+        );
+        assert_eq!(port.display().undone, before.undone);
     }
 }
