@@ -3395,7 +3395,22 @@ pub fn drum_gen_ops(
             })
             .collect()
     });
-    if !has_instrument {
+    // 新建 MIDI 轨只有默认合成器时：默认合成器是建轨自动装的占位音源，
+    // 不是用户选的乐器 —— 先移走它，再装鼓组（同一批次、一次撤销）。
+    let replacing_default_synth = target
+        .and_then(yeban_model::builtin_instrument::default_synth_slot)
+        .is_some();
+    if !has_instrument || replacing_default_synth {
+        if replacing_default_synth {
+            let track = target.expect("既有轨才有默认合成器可替");
+            let slot =
+                yeban_model::builtin_instrument::default_synth_slot(track).expect("默认合成器槽位");
+            ops.push(Op::RemoveDevice {
+                track_id,
+                slot_index: slot,
+                previous_device: track.devices[slot].clone(),
+            });
+        }
         match yeban_theory::kit_setup(preset) {
             yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } => {
                 ops.push(Op::SetTrackSampler {
@@ -3408,6 +3423,11 @@ pub fn drum_gen_ops(
                         note_octave_override: None,
                     }),
                 });
+                if replacing_default_synth {
+                    // 原声族不加器件：默认合成器的参数名表随移除一并去掉，
+                    // 否则自动化落点会多算一个已不存在的槽位。
+                    device_param_names.remove(0);
+                }
             }
             yeban_theory::DrumKitSetup::SynthDevice {
                 device_name,
@@ -3434,8 +3454,14 @@ pub fn drum_gen_ops(
                         plugin: None,
                     },
                 });
-                device_param_names
-                    .push(device_params.iter().map(|(name, _)| name.clone()).collect());
+                let kit_param_names: Vec<String> =
+                    device_params.iter().map(|(name, _)| name.clone()).collect();
+                if replacing_default_synth {
+                    // 鼓组落回 0 号槽：替换默认合成器的参数名表，不追加。
+                    device_param_names[0] = kit_param_names;
+                } else {
+                    device_param_names.push(kit_param_names);
+                }
             }
         }
     }
@@ -3445,6 +3471,10 @@ pub fn drum_gen_ops(
             drum_fx_families_present(&track.devices)
         });
         let mut slot_index = target.map_or(0, |track| track.devices.len());
+        if replacing_default_synth {
+            // 默认合成器已从链上移走：效果层从移除后的链尾起算。
+            slot_index -= 1;
+        }
         if kit_added_device {
             slot_index += 1;
         }
@@ -12286,6 +12316,132 @@ mod tests {
         assert_eq!(edge.source_node, edge.destination_node, "同轨边");
         assert_eq!(edge.source_lane, Some(36));
         assert_eq!(edge.dest_lane, Some(35));
+    }
+
+    /// T-FIX-2002026（返工 T-FIX-1141）：新建 MIDI 轨自带的默认合成器不得挡住鼓组。
+    ///
+    /// 用户点 "+ MIDI" 建轨 ⇒ `track_create_ops` 给新轨挂一台默认内置合成器
+    /// （`builtin_instrument_device`）；再对该轨跑鼓机生成时，鼓组必须装上 ——
+    /// 默认合成器只是占位，用户没选过它；留着它，鼓型音符会经复音合成器出声，
+    /// 而不是鼓机。
+    #[test]
+    fn drum_gen_ops_new_midi_track_default_synth_gets_drum_kit() {
+        let mut project = filled_project();
+        // "+ MIDI" 建轨：新轨带一台默认内置合成器。
+        let create_ops = track_create_ops(&project, NewTrackKind::Midi).expect("建 MIDI 轨");
+        let mut new_track = None;
+        let mut default_device = None;
+        for op in &create_ops {
+            match op {
+                Op::AddTrack { track } => new_track = Some(track.clone()),
+                Op::InsertDevice { device, .. } => default_device = Some(device.clone()),
+                _ => {}
+            }
+        }
+        let mut new_track = new_track.expect("建轨批次必须含 AddTrack");
+        let default_device = default_device.expect("新建 MIDI 轨必须带默认合成器");
+        assert_eq!(
+            default_device.name,
+            yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME,
+            "新建 MIDI 轨的默认音源必须是内置合成器"
+        );
+        new_track.devices.push(default_device);
+        let track_id = new_track.id;
+        project.tracks.insert(track_id, new_track);
+        let target = project.tracks.get(&track_id).unwrap();
+        let preset = yeban_theory::factory_drum_style("trap")
+            .unwrap()
+            .expect("trap 预置必须存在");
+        let ops =
+            drum_gen_ops(&project, &preset, &drum_params(), Some(target)).expect("既有轨批次");
+        // 默认合成器必须被移走（不得与鼓组并存），鼓组必须装上。
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::RemoveDevice { previous_device, .. }
+                    if previous_device.name
+                        == yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME
+            )),
+            "默认合成器必须被移走，不得与鼓组并存: {ops:?}"
+        );
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::InsertDevice { device, .. }
+                    if device.kind == DeviceKind::InternalInstrument
+                        && device.params.iter().any(|p| p.name == "kick_note")
+            )),
+            "新建 MIDI 轨必须装上鼓组（合成鼓机）: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn drum_gen_ops_new_midi_track_default_synth_gets_sfz_kit() {
+        let mut project = filled_project();
+        // "+ MIDI" 建轨：新轨带一台默认内置合成器。
+        let create_ops = track_create_ops(&project, NewTrackKind::Midi).expect("建 MIDI 轨");
+        let mut new_track = None;
+        let mut default_device = None;
+        for op in &create_ops {
+            match op {
+                Op::AddTrack { track } => new_track = Some(track.clone()),
+                Op::InsertDevice { device, .. } => default_device = Some(device.clone()),
+                _ => {}
+            }
+        }
+        let mut new_track = new_track.expect("建轨批次必须含 AddTrack");
+        let default_device = default_device.expect("新建 MIDI 轨必须带默认合成器");
+        new_track.devices.push(default_device);
+        let track_id = new_track.id;
+        project.tracks.insert(track_id, new_track);
+        let target = project.tracks.get(&track_id).unwrap();
+        let preset = yeban_theory::factory_drum_style("rock")
+            .unwrap()
+            .expect("rock 预置必须存在");
+        let ops =
+            drum_gen_ops(&project, &preset, &drum_params(), Some(target)).expect("既有轨批次");
+        // 默认合成器必须被移走，SFZ 鼓组绑上；原声族不占器件槽，
+        // 效果层必须从移除后的 0 号槽起算。
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::RemoveDevice { previous_device, .. }
+                    if previous_device.name
+                        == yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME
+            )),
+            "默认合成器必须被移走，不得与鼓组并存: {ops:?}"
+        );
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::SetTrackSampler { new_sampler, .. }
+                    if new_sampler
+                        .as_ref()
+                        .is_some_and(|s| s.path == yeban_theory::ACOUSTIC_KIT_SFZ_PATH)
+            )),
+            "新建 MIDI 轨必须绑 SFZ 鼓组: {ops:?}"
+        );
+        assert!(
+            !ops.iter().any(|op| matches!(
+                op,
+                Op::InsertDevice { device, .. }
+                    if device.kind == DeviceKind::InternalInstrument
+            )),
+            "原声族不得插入合成鼓机: {ops:?}"
+        );
+        let first_fx = ops.iter().find_map(|op| match op {
+            Op::InsertDevice {
+                slot_index, device, ..
+            } if device.kind == DeviceKind::InternalEffect => {
+                Some((*slot_index, device.name.clone()))
+            }
+            _ => None,
+        });
+        assert_eq!(
+            first_fx,
+            Some((0, "Channel Strip".to_owned())),
+            "效果层必须从移除后的 0 号槽起算: {ops:?}"
+        );
     }
 
     #[test]

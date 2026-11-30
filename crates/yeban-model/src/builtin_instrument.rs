@@ -126,6 +126,45 @@ pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
     }
 }
 
+/// 这台设备是不是新建 MIDI 轨自带的默认合成器（[`builtin_instrument_device`] 的逐字形状）？
+///
+/// 判定只认**形状**：种类 `InternalInstrument`、名逐字是 [`BUILTIN_INSTRUMENT_NAME`]、
+/// 参数逐项等于 [`BUILTIN_INSTRUMENT_PARAMS`]（名 / 值 / 单位逐项比对）。
+/// 身份、延迟、旁通不参与判定 —— 旁通的默认合成器仍然是"没人选过的占位"，
+/// 鼓机生成同样可以把它换掉；用户改过名或改过任一参数值 ⇒ 不是默认合成器
+/// （用户动过手的东西不得被生成静默替换）。
+///
+/// 调用方：鼓机生成（app `bridge::drum_gen_ops` 与 MCP
+/// `yeban_generate_drum_pattern`，同一配方）—— 目标轨只有默认合成器时，
+/// 鼓组必须装上、默认合成器必须移走，否则鼓型音符会经复音合成器出声。
+#[must_use]
+pub fn is_default_instrument_device(device: &DeviceDefinition) -> bool {
+    device.kind == DeviceKind::InternalInstrument
+        && device.name == BUILTIN_INSTRUMENT_NAME
+        && device.params.len() == BUILTIN_INSTRUMENT_PARAMS.len()
+        && device
+            .params
+            .iter()
+            .zip(BUILTIN_INSTRUMENT_PARAMS.iter())
+            .all(|(param, (name, value, unit))| {
+                param.name == *name && param.value == *value && param.unit.as_deref() == *unit
+            })
+}
+
+/// 这条轨是不是"只有默认合成器"的新建 MIDI 轨：无采样器绑定，且设备链恰好
+/// 一台默认合成器。返回该设备的槽位下标（有且仅一台时恒为 0）。
+///
+/// 采样器绑定恒算用户音源（[`is_default_instrument_device`] 不覆盖它）；
+/// 两台以上设备 ⇒ 不再是"刚建出来的轨"，默认合成器之外的东西可能是用户
+/// 的效果 / 乐器，不得按"新建轨"处理。
+#[must_use]
+pub fn default_synth_slot(track: &crate::project::TrackV3) -> Option<usize> {
+    if track.sampler.is_some() || track.devices.len() != 1 {
+        return None;
+    }
+    is_default_instrument_device(&track.devices[0]).then_some(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +229,95 @@ mod tests {
                 .iter()
                 .any(|param| is_synth_source_param(&param.name)),
             "默认乐器必须至少带一个音源识别键"
+        );
+    }
+
+    /// T-FIX-2002026：默认合成器的形状判定 —— 逐字是、改一处就不是。
+    #[test]
+    fn is_default_instrument_device_matches_only_the_exact_default_shape() {
+        let default = builtin_instrument_device(EntityId::new());
+        assert!(
+            is_default_instrument_device(&default),
+            "刚构造的默认合成器必须被认出"
+        );
+        // 旁通不参与判定：旁通的默认合成器仍然是没人选过的占位。
+        let mut bypassed = default.clone();
+        bypassed.bypassed = true;
+        assert!(
+            is_default_instrument_device(&bypassed),
+            "旁通不改变'默认合成器'的身份"
+        );
+        // 改名 ⇒ 不是。
+        let mut renamed = default.clone();
+        renamed.name = "Yeban PolySynth".to_owned();
+        assert!(
+            !is_default_instrument_device(&renamed),
+            "改名后的合成器是用户选过的东西，不得被生成替换"
+        );
+        // 改任一参数值 ⇒ 不是。
+        let mut retuned = default.clone();
+        retuned.params[0].value = 800.0;
+        assert!(
+            !is_default_instrument_device(&retuned),
+            "改过参数值的合成器是用户动过手的东西，不得被生成替换"
+        );
+        // 少一个参数 ⇒ 不是。
+        let mut shortened = default.clone();
+        shortened.params.pop();
+        assert!(
+            !is_default_instrument_device(&shortened),
+            "参数表不全 ⇒ 不是默认合成器"
+        );
+        // 种类不对 ⇒ 不是。
+        let mut effect = default.clone();
+        effect.kind = DeviceKind::InternalEffect;
+        assert!(
+            !is_default_instrument_device(&effect),
+            "效果器种类的同名设备不是默认合成器"
+        );
+    }
+
+    /// T-FIX-2002026：只有"恰好一台默认合成器、无采样器"的轨才算新建 MIDI 轨。
+    #[test]
+    fn default_synth_slot_only_for_a_track_with_just_the_default_synth() {
+        use crate::project::{SamplerBinding, TrackKind, TrackV3};
+
+        let mut track = TrackV3 {
+            id: EntityId::new(),
+            name: "MIDI 1".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        assert_eq!(
+            default_synth_slot(&track),
+            None,
+            "空设备链不是'只有默认合成器'"
+        );
+        track
+            .devices
+            .push(builtin_instrument_device(EntityId::new()));
+        assert_eq!(
+            default_synth_slot(&track),
+            Some(0),
+            "恰好一台默认合成器 ⇒ 槽位 0"
+        );
+        track.sampler = Some(SamplerBinding {
+            path: "assets/samples/kit.sfz".to_owned(),
+            note_octave_override: None,
+        });
+        assert_eq!(
+            default_synth_slot(&track),
+            None,
+            "绑了采样器 ⇒ 用户音源优先，不算新建轨"
+        );
+        track.sampler = None;
+        track
+            .devices
+            .push(builtin_instrument_device(EntityId::new()));
+        assert_eq!(
+            default_synth_slot(&track),
+            None,
+            "两台设备 ⇒ 不再是刚建出来的轨"
         );
     }
 }

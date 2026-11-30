@@ -13,6 +13,8 @@
 //! | ⑨ | edm 自动化段落成混响湿电平泳道（点列逐项 + 求值对账） | `edm_generation_lands_reverb_wet_automation_lane` |
 //! | ⑩ | 自动化点随 `startTick` 平移且身份确定性派生 | `edm_automation_points_shift_with_start_tick_and_stay_deterministic` |
 //! | ⑪ | 无自动化段的风格不写泳道 | `style_without_automation_lands_no_lane` |
+//! | ⑫ | 既有轨只有默认合成器 ⇒ 移走它再装鼓组 | `existing_track_with_default_synth_gets_drum_kit` |
+//! | ⑬ | 既有轨只有默认合成器 + 原声族 ⇒ 移走它再绑 SFZ 鼓组 | `existing_track_with_default_synth_gets_sfz_kit` |
 
 use std::path::PathBuf;
 use std::str::FromStr as _;
@@ -20,6 +22,7 @@ use std::str::FromStr as _;
 use serde_json::{Value, json};
 use yeban_mcp::dispatch::Dispatcher;
 use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet};
+use yeban_model::builtin_instrument::{BUILTIN_INSTRUMENT_NAME, builtin_instrument_device};
 use yeban_model::samples::filled_project;
 use yeban_model::{ClipContent, EntityId, YebanProjectV1};
 
@@ -291,6 +294,90 @@ fn existing_track_with_instrument_keeps_kit() {
     assert!(lead.sampler.is_none());
     assert!(
         lead.clips
+            .values()
+            .any(|p| project.clip_pool.contains_key(&p.clip_id))
+    );
+}
+
+#[test]
+fn existing_track_with_default_synth_gets_drum_kit() {
+    // 新建 MIDI 轨的形态：空轨 + 一台默认内置合成器（建轨自动装的占位
+    // 音源，不是用户选的乐器）。⑥ 的 LEAD 轨装的是 "Yeban PolySynth"
+    //（2 参），不是默认合成器，必须继续走"沿用现有鼓组"分支。
+    let mut fixture = filled_project();
+    let bass_id = EntityId::from_str(BASS).expect("ULID");
+    fixture
+        .tracks
+        .get_mut(&bass_id)
+        .expect("bass 轨")
+        .devices
+        .push(builtin_instrument_device(EntityId::new()));
+    let mut dispatcher = dispatcher_with_project(fixture);
+    let result = generate(
+        &mut dispatcher,
+        json!({ "style": "trap", "trackId": BASS, "autoMerge": true }),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    let project = project(&dispatcher);
+    let bass = project.tracks.get(&bass_id).expect("bass 轨");
+    // 默认合成器被移走、鼓组落回 0 号槽；其后是 trap 的效果层。
+    assert!(
+        bass.devices
+            .iter()
+            .all(|device| device.name != BUILTIN_INSTRUMENT_NAME),
+        "默认合成器必须被移走，不得与鼓组并存: {bass:?}"
+    );
+    assert_eq!(bass.devices[0].name, "Yeban Drum Kit (Synth)");
+    assert!(
+        bass.devices[0]
+            .params
+            .iter()
+            .any(|param| param.name == "kick_note"),
+        "0 号槽必须是合成鼓机: {bass:?}"
+    );
+    assert_eq!(bass.devices[1].name, "Channel Strip");
+    assert!(bass.sampler.is_none());
+    assert!(
+        bass.clips
+            .values()
+            .any(|p| project.clip_pool.contains_key(&p.clip_id))
+    );
+}
+
+#[test]
+fn existing_track_with_default_synth_gets_sfz_kit() {
+    // 原声族镜像：默认合成器移走、绑 SFZ 采样器；效果层从移除后的
+    // 0 号槽起算（通道条 + 磁带 + 混响，与 ⑥ 的 rock 效果层同序）。
+    let mut fixture = filled_project();
+    let bass_id = EntityId::from_str(BASS).expect("ULID");
+    fixture
+        .tracks
+        .get_mut(&bass_id)
+        .expect("bass 轨")
+        .devices
+        .push(builtin_instrument_device(EntityId::new()));
+    let mut dispatcher = dispatcher_with_project(fixture);
+    let result = generate(
+        &mut dispatcher,
+        json!({ "style": "rock", "trackId": BASS, "autoMerge": true }),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    let project = project(&dispatcher);
+    let bass = project.tracks.get(&bass_id).expect("bass 轨");
+    assert!(
+        bass.devices
+            .iter()
+            .all(|device| device.name != BUILTIN_INSTRUMENT_NAME),
+        "默认合成器必须被移走，不得与鼓组并存: {bass:?}"
+    );
+    let sampler = bass.sampler.as_ref().expect("原声族必须绑 SFZ 采样器");
+    assert_eq!(sampler.path, yeban_theory::ACOUSTIC_KIT_SFZ_PATH);
+    assert_eq!(bass.devices.len(), 3, "效果层 3 件: {bass:?}");
+    assert_eq!(bass.devices[0].name, "Channel Strip");
+    assert_eq!(bass.devices[1].name, "Tape Saturation");
+    assert_eq!(bass.devices[2].name, "Reverb");
+    assert!(
+        bass.clips
             .values()
             .any(|p| project.clip_pool.contains_key(&p.clip_id))
     );

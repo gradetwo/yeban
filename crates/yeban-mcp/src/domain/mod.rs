@@ -5597,13 +5597,29 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 .collect()
         });
 
-    // 默认鼓组：轨上尚无音源时才装。
+    // 默认鼓组：轨上尚无音源时才装。新建 MIDI 轨只有默认合成器时例外：
+    // 默认合成器是建轨自动装的占位音源，不是用户选的乐器 —— 先移走它，
+    // 再装鼓组（同一批次、一次撤销）。
     let has_instrument = existing_track
         .as_ref()
         .is_some_and(|track| track.sampler.is_some() || !track.devices.is_empty());
+    let replacing_default_synth = existing_track
+        .as_ref()
+        .and_then(yeban_model::builtin_instrument::default_synth_slot)
+        .is_some();
     let mut kit_note = "轨上已有音源，沿用现有鼓组".to_owned();
     let mut kit_added_device = false;
-    if !has_instrument {
+    if !has_instrument || replacing_default_synth {
+        if replacing_default_synth {
+            let track = existing_track.as_ref().expect("既有轨才有默认合成器可替");
+            let slot =
+                yeban_model::builtin_instrument::default_synth_slot(track).expect("默认合成器槽位");
+            ops.push(Op::RemoveDevice {
+                track_id,
+                slot_index: slot,
+                previous_device: track.devices[slot].clone(),
+            });
+        }
         match yeban_theory::kit_setup(&preset) {
             yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } => {
                 ops.push(Op::SetTrackSampler {
@@ -5616,7 +5632,16 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                         note_octave_override: None,
                     }),
                 });
-                kit_note = format!("装默认鼓组：SFZ 采样（{sfz_path}）");
+                if replacing_default_synth {
+                    // 原声族不加器件：默认合成器的参数名表随移除一并去掉，
+                    // 否则自动化落点会多算一个已不存在的槽位。
+                    device_param_names.remove(0);
+                }
+                kit_note = if replacing_default_synth {
+                    format!("替换默认合成器，装默认鼓组：SFZ 采样（{sfz_path}）")
+                } else {
+                    format!("装默认鼓组：SFZ 采样（{sfz_path}）")
+                };
             }
             yeban_theory::DrumKitSetup::SynthDevice {
                 device_name,
@@ -5643,8 +5668,19 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                         plugin: None,
                     },
                 });
-                device_param_names.push(params.iter().map(|(name, _)| name.clone()).collect());
-                kit_note = "装默认鼓组：合成鼓机（电子件）".to_owned();
+                let kit_param_names: Vec<String> =
+                    params.iter().map(|(name, _)| name.clone()).collect();
+                if replacing_default_synth {
+                    // 鼓组落回 0 号槽：替换默认合成器的参数名表，不追加。
+                    device_param_names[0] = kit_param_names;
+                } else {
+                    device_param_names.push(kit_param_names);
+                }
+                kit_note = if replacing_default_synth {
+                    "替换默认合成器，装默认鼓组：合成鼓机（电子件）".to_owned()
+                } else {
+                    "装默认鼓组：合成鼓机（电子件）".to_owned()
+                };
             }
         }
     }
@@ -5677,6 +5713,10 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         let mut slot_index = existing_track
             .as_ref()
             .map_or(0, |track| track.devices.len());
+        if replacing_default_synth {
+            // 默认合成器已从链上移走：效果层从移除后的链尾起算。
+            slot_index -= 1;
+        }
         if kit_added_device {
             slot_index += 1;
         }
