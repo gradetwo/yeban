@@ -40,16 +40,28 @@
 //! | 段以 `.` 或空格结尾 | [`ContainerError::TrailingDotOrSpaceSegment`] | Windows 会剥离 ⇒ `".. "` → `..` |
 //! | 段是 Windows 设备名（`CON`/`NUL`/`COM1`…） | [`ContainerError::WindowsReservedName`] | 写设备而非文件 |
 //! | 大小写变体重名 | [`ContainerError::DuplicateEntryName`] | APFS/NTFS 上互相覆盖 |
+//! | 含任何非 ASCII 字符 | [`ContainerError::NonAsciiEntryName`] | NFC/NFD 等价码位与 Windows 上标别名（`COM¹` ≡ `COM1`）在 APFS/NTFS 上折叠 |
 //!
-//! # 明确**不**做的事（见 `docs/ledger/container-notes.md` §未实现项）
+//! # 为什么**拒绝**非 ASCII 名字（审计 F10，2026-11-30）
+//!
+//! APFS 以 NFD 存名字、NTFS 另有上标数字别名（`COM¹` ≡ `COM1`、`LPT²` ≡ `LPT2`）⇒
+//! 两个**不同字节**的条目名可以在目标文件系统上折叠成同一个文件，实现"覆盖写"。
+//! 要真正判定"两个名字是否等价"，需要完整的 Unicode 规范化表（`unicode-normalization`
+//! 的 NFC/NFD 表 + 大小写折叠表），而本 crate 有**零依赖**目标。
+//!
+//! 因此这里不做**部分**规范化（半张表比不做更危险：它会让"已覆盖"成为假话），而是
+//! **拒绝一切非 ASCII 字符**：`.yeban` 的条目形状由写入器决定，只有
+//! `project.json` / `history.dag` / `assets/<64 hex>` 三种，**全部是 ASCII**。
+//! 于是"落在本函数射程内的名字"里，唯一的等价折叠是 ASCII 大小写折叠，
+//! 而它已由 [`ContainerError::DuplicateEntryName`] 在写入与读取两处响亮拒绝。
+//!
+//! 代价（如实登记）：读不了第三方的、带 Unicode 文件名的 `.yeban`；这是**有意**的取舍，
+//! 而不是漏判 —— 拒绝比静默覆盖安全。
+//!
+//! # 明确**不**做的事
 //!
 //! - 不做百分号解码：`..%2f` 是**字面文件名**，不是路径。ZIP 规范没有百分号解码这一步，
 //!   任何"先解码再判定"的读者才会中招。本函数把它当普通名字接受（判据钉住这一点）。
-//! - 不做 Unicode 规范化（NFC/NFD）与全角字符映射：`．` (U+FF0E) 不是 `.`，它是**字面字符**。
-//!   我们没有引入 `unicode-normalization`（零依赖目标），因此把"两个不同码位在 APFS 上折叠成
-//!   同一个文件"记为 `pending`（见笔记），而不是假装已覆盖。
-//! - 不处理 Windows 上标数字别名（`COM¹` ≡ `COM1`）：`.yeban` 写入器只产出 ASCII 名字，
-//!   这条留作 `pending`。
 
 use super::ContainerError;
 
@@ -71,7 +83,7 @@ const WINDOWS_RESERVED_NAMES: [&str; 22] = [
 /// 返回的 `String` 保证：
 /// 1. 非空、长度 ≤ [`MAX_ENTRY_NAME_BYTES`]；
 /// 2. 只含 `/` 作为分隔符，且不含空段、`.` 段、`..` 段；
-/// 3. 不以 `/` 开头（相对路径），不含 `\`、`:`、NUL 或任何控制字符；
+/// 3. 不以 `/` 开头（相对路径），不含 `\`、`:`、NUL 或任何控制字符，且**全是 ASCII**；
 /// 4. 每个段都不以 `.` / 空格结尾，且不是 Windows 保留设备名。
 ///
 /// 当前实现对**被接受**的输入返回与输入逐字节相同的字符串（见模块文档"接受 == 原样"）。
@@ -117,6 +129,15 @@ pub fn normalize_entry_name(raw: &str) -> Result<String, ContainerError> {
     if raw.chars().any(char::is_control) {
         return Err(ContainerError::ControlCharInEntryName {
             name: raw.to_owned(),
+        });
+    }
+    // 审计 F10：非 ASCII 名字一律拒绝（理由见模块文档"为什么拒绝非 ASCII 名字"）。
+    // 这条必须在分段判定**之前**：`．` (U+FF0E) 之类全角字符不是分隔符，但它在 APFS/NTFS
+    // 上的等价类不可枚举 ⇒ 早拒绝，免得后面每条规则都要各自考虑 Unicode。
+    if let Some(ch) = raw.chars().find(|c| !c.is_ascii()) {
+        return Err(ContainerError::NonAsciiEntryName {
+            name: raw.to_owned(),
+            ch,
         });
     }
 
@@ -347,6 +368,51 @@ mod tests {
         accept("CONSOLE.txt");
         accept("COM10");
         accept("nullable");
+    }
+
+    /// 审计 F10：非 ASCII 名字一律拒绝 —— NFC/NFD 等价码位与 Windows 上标别名都在这里被拦。
+    ///
+    /// 判据写成**对照**：同一视觉名字的两种码位序列（`é` 单码位 vs `e`+U+0301）都红，
+    /// 而对应的纯 ASCII 名字仍绿 ⇒ 证明拒绝的是"非 ASCII"，不是"名字里有 `e`"。
+    #[test]
+    fn rejects_non_ascii_names_that_could_fold_on_apfs_or_ntfs() {
+        // NFC 单码位（é = U+00E9）与 NFD 分解（e + U+0301）—— 在 APFS 上是同一个文件。
+        for name in ["caf\u{e9}.txt", "cafe\u{301}.txt", "assets/caf\u{e9}"] {
+            assert!(
+                matches!(
+                    normalize_entry_name(name),
+                    Err(ContainerError::NonAsciiEntryName { .. })
+                ),
+                "应当按非 ASCII 拒绝: {name:?}"
+            );
+        }
+        // Windows 上标数字别名：COM¹ / LPT² 在 NTFS 上等价于 COM1 / LPT2。
+        for name in ["COM\u{b9}", "LPT\u{b2}", "json/na\u{ef}ve.json"] {
+            assert!(
+                matches!(
+                    normalize_entry_name(name),
+                    Err(ContainerError::NonAsciiEntryName { .. })
+                ),
+                "应当按非 ASCII 拒绝: {name:?}"
+            );
+        }
+        // 全角句点 `．` 不是分隔符，但同样落在拒绝射程内（早于分段判定）。
+        assert!(matches!(
+            normalize_entry_name("a\u{ff0e}b"),
+            Err(ContainerError::NonAsciiEntryName { .. })
+        ));
+        // 对照：纯 ASCII 的等价形状必须照常放行（否则判据成了"什么都拒绝"的假绿）。
+        accept("cafe.txt");
+        accept("assets/cafe");
+        accept("COM10");
+        // 错误里要带上"第一个非 ASCII 字符"，否则调用方无从修名。
+        match normalize_entry_name("caf\u{e9}.txt") {
+            Err(ContainerError::NonAsciiEntryName { name, ch }) => {
+                assert_eq!(name, "caf\u{e9}.txt");
+                assert_eq!(ch, '\u{e9}');
+            }
+            other => panic!("期望 NonAsciiEntryName，实得 {other:?}"),
+        }
     }
 
     #[test]

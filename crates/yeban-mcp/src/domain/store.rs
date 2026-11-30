@@ -273,6 +273,7 @@ pub const fn container_rejection(error: &ContainerError) -> ContainerRejection {
         | E::ControlCharInEntryName { .. }
         | E::TrailingDotOrSpaceSegment { .. }
         | E::WindowsReservedName { .. }
+        | E::NonAsciiEntryName { .. }
         | E::DuplicateEntryName { .. }
         | E::SymlinkEntryUnsupported { .. } => ContainerRejection::PathTraversal,
 

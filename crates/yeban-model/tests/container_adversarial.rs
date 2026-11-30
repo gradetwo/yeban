@@ -250,13 +250,23 @@ fn percent_encoded_dotdot_is_a_literal_name_not_a_path() {
     assert_eq!(archive.get("..%2f").expect("条目必须存在").data, b"literal");
 }
 
-/// Unicode 全角句点 `．`(U+FF0E) **不是** `.`：它是字面字符，必须原样接受。
+/// 审计 F10：非 ASCII 条目名一律**拒绝**（含全角句点 `．` U+FF0E）。
+///
+/// 旧判据断言"全角 `．` 是字面字符、必须原样接受"——那是在**没有**规范化能力时的
+/// 选择。F10 之后取舍反转：`．` 与 `.`、`é` 与 `e\u{301}`、`COM¹` 与 `COM1`
+/// 在 APFS/NTFS 上的等价类无法用零依赖枚举 ⇒ 拒绝整类非 ASCII，而不是接受后静默覆盖。
+/// 拒绝发生在**分段判定之前**，所以 `．．/x` 报的是非 ASCII，不是"含 `.` 段"。
 #[test]
-fn unicode_fullwidth_dot_is_a_literal_name_not_a_segment() {
+fn non_ascii_names_are_rejected_before_segment_rules() {
     let name = "\u{FF0E}\u{FF0E}/x";
-    let bytes = container(&[(name, b"wide")]);
-    let archive = read_container(&bytes, &small_limits()).expect("全角字符名必须被接受");
-    assert_eq!(archive.get(name).expect("条目必须存在").data, b"wide");
+    let owned = vec![ContainerEntry::new(name, b"wide".to_vec())];
+    match write_container(&owned) {
+        Err(ContainerError::NonAsciiEntryName { name: got, ch }) => {
+            assert_eq!(got, name);
+            assert_eq!(ch, '\u{FF0E}');
+        }
+        other => panic!("期望 NonAsciiEntryName，实得 {other:?}"),
+    }
 }
 
 /// 大小写折叠后重名（APFS/NTFS 上会互相覆盖）必须拒绝。

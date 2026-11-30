@@ -305,6 +305,18 @@ pub enum ContainerError {
         /// 被拒绝的原始名字。
         name: String,
     },
+    /// 条目名含非 ASCII 字符（审计 F10）。
+    ///
+    /// NFC/NFD 等价码位与 Windows 上标数字别名（`COM¹` ≡ `COM1`）在 APFS/NTFS 上会
+    /// 折叠成同一个文件；判定等价需要完整 Unicode 归一化表，本 crate 零依赖 ⇒
+    /// 直接拒绝一切非 ASCII 名字（`.yeban` 的条目形状全是 ASCII，见 `normalize_entry_name`）。
+    #[error("entry name `{name}` contains the non-ASCII character {ch:?}; names must be ASCII")]
+    NonAsciiEntryName {
+        /// 被拒绝的原始名字。
+        name: String,
+        /// 第一个非 ASCII 字符。
+        ch: char,
+    },
     /// 条目名与另一条目重复（大小写折叠后）。会互相覆盖的归档一律拒绝。
     #[error("entry name `{name}` appears more than once (case-insensitive)")]
     DuplicateEntryName {

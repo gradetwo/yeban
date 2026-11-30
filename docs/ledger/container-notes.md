@@ -164,11 +164,17 @@ $ sed -n '195,508p' crates/yeban-model/src/container/mod.rs | grep -cE '^    [A-
 | 段尾是 `.` 或空格 | `TrailingDotOrSpaceSegment` | **Windows 会剥掉它们** ⇒ `".. "` 等价于 `..` |
 | Windows 设备名（`NUL`/`COM1`…） | `WindowsReservedName` | 写的是设备不是文件 |
 | 大小写折叠重名 | `DuplicateEntryName` | APFS/NTFS 上互相覆盖 |
+| 含非 ASCII 字符 | `NonAsciiEntryName` | NFC/NFD 等价码位与 `COM¹`≡`COM1` 在 APFS/NTFS 上折叠（审计 F10） |
 | Unix 符号链接条目 | `SymlinkEntryUnsupported` | 规范点名的"跨卷符号链接" |
 
-**不做的事**：不对名字做百分号解码（ZIP 没有这一步，`..%2f` 是**字面文件名**，由判据正面钉住）、
-不做 Unicode NFC/NFD 规范化（全角 `．` 是字面字符，由判据正面钉住）。
-这两条是**有意的**：任何"先解码/先规范化再判定"的读者才会引入绕过。
+**不做的事**：不对名字做百分号解码（ZIP 没有这一步，`..%2f` 是**字面文件名**，由判据正面钉住）。
+
+**不做规范化、改为拒绝**（审计 F10，2026-11-30）：名字含任何非 ASCII 字符即拒绝
+（`NonAsciiEntryName`）。原来记的"全角 `．` 是字面字符、原样接受"已**反转** ——
+零依赖下无法枚举 APFS/NTFS 的等价类（NFC/NFD、上标数字别名），"接受但不规范化"
+等于给出一条静默覆盖通道。`.yeban` 的条目形状全是 ASCII（`project.json` /
+`history.dag` / `assets/<64 hex>`），因此拒绝非 ASCII 不损本仓产物，
+代价是读不了第三方带 Unicode 文件名的容器（如实登记，不是漏判）。
 
 ### 3.2 `MUST-GATE-007` 解压炸弹
 
@@ -374,12 +380,11 @@ $ bash scripts/gates/run-gates.sh crate yeban-model   →  门禁通过 (mode=cr
 
 **pending（记录了但没做，不假装已覆盖）**：
 
-1. **Unicode 规范化折叠**：`docs/YEBAN_…` 未要求，本实现也不做 NFC/NFD 归一。
-   在 APFS（HFS+ 遗留）上，"两个不同码位"可能折叠成同一个文件名 ⇒ 理论上存在"重名覆盖"通道，
-   与大小写折叠同族。补它需要 `unicode-normalization`（违反零依赖目标）或一份自研表。
-   **登记为 pending，由集成者裁决**。
-2. **Windows 上标数字设备名别名**（`COM¹` ≡ `COM1`）：`.yeban` 写入器只产出 ASCII 名字，
-   读取侧的设备名检查不覆盖上标别名。**pending**。
+1. ~~**Unicode 规范化折叠**~~ / 2. ~~**Windows 上标数字设备名别名**~~ —— **已由拒绝取代**
+   （审计 F10，2026-11-30）：两者是同一个根因（等价类不可枚举），解法是拒绝一切非 ASCII 条目名
+   （`NonAsciiEntryName`），判据 `container::path::tests::rejects_non_ascii_names_that_could_fold_on_apfs_or_ntfs`
+   （NFC/NFD 与 `COM¹`/`LPT²` 成对红，纯 ASCII 对照绿）+ `tests/container_adversarial.rs::non_ascii_names_are_rejected_before_segment_rules`。
+   仍留 pending 的只有"支持第三方 Unicode 名字"这一**能力**诉求（要它就得引 Unicode 表，需人类裁决）。
 3. **压缩后大小的"实际"读数**：`stored` 下实际字节数 == 数据区长度 == `compressed_size`，
    因此在当前子集里"实际体积"闸门与"stored 尺寸一致"闸门对谎报声明**有部分重叠**（§5 D）。
    真正的独立价值要等 deflate 落地。**pending（deflate 落地时必须补）**。
