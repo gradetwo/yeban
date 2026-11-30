@@ -1,0 +1,137 @@
+% Yeban-Benutzerhandbuch — Kapitel 10: Terminal- und Automatisierungs-Einstiegspunkte (Deutsch)
+% T-DOC-001 kapitelweise Lieferung, vor der CH10-Aufgabe geschrieben.
+% Quellen: README.md, docs/README.md, docs/tool-availability.md,
+% Vorhandensein von crates/yeban-tui, cli.rs-Schalter. Werkzeugzahlen werden nie handschriftlich kopiert.
+
+\chapter{Terminal- und Automatisierungs-Einstiegspunkte}
+\label{ch:entry-points}
+
+\classquote{天下同归而殊涂，一致而百虑。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Übersetzung: „Alles unter dem Himmel kehrt zu einem Ziel zurück, obwohl die Wege verschieden sind; alles erreicht ein Ziel, obwohl die Gedanken viele sind.“ GUI, Terminal und MCP sind verschiedene Einstiege in dasselbe Projekt.}
+
+
+
+
+
+Dasselbe Projekt lässt sich über drei Einstiegspunkte bedienen: die Desktop-GUI, eine
+Terminal-TUI und die Kommandozeilen-CLI, dazu eine MCP-Werkzeugfläche für KI-Agenten. Sie
+teilen ein Projektmodell und ein Backend, erledigen also dieselbe Arbeit mit unterschiedlichen
+Interaktionsstilen. Dieses Kapitel gibt jedem einen Abschnitt und sagt, wann welcher passt.
+
+\section{TUI}
+
+Yeban bietet einen Terminal-Benutzeroberflächen-Einstieg (TUI) mit Quellcode in
+\texttt{crates/yeban-tui}. Er dient Umgebungen ohne grafischen Desktop oder Nutzern, die
+lieber im Terminal arbeiten, ohne ein Fenster zu öffnen; die tatsächlich angebotenen
+Panels und Tasten sind in der eigenen Hilfe dieses Einstiegs dokumentiert, nicht hier handschriftlich kopiert, wo sie
+veralten könnten.
+
+\begin{table}[htbp]
+\centering
+\caption{Wofür welcher Einstieg passt}
+\label{tab:ch10-entry-compare}
+\begin{tabular}{ll}
+\hline
+Einstieg & Am besten für \\
+\hline
+Desktop-GUI & Alltägliches Arrangieren, Noten, Mischen, visuelles Feedback \\
+TUI & Terminal-Umgebungen, kein grafischer Desktop, entfernte Shells \\
+CLI & Batch-Arbeit, Skripte, Export, CI \\
+MCP & KI-Agenten, die über Werkzeugaufrufe bearbeiten und abfragen \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{CLI}
+
+\subsection{Zuerst die Hilfe lesen}
+
+Die vollständige Schalterliste und Exit-Codes stammen aus \texttt{yeban-app --help}; dieses
+Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
+
+\begin{description}
+  \item[\texttt{--open <path>}] Ein angegebenes Projekt direkt öffnen (GUI oder Batch).
+  \item[\texttt{--export-wav}] Den vollen Mix exportieren; für Mastering mit \texttt{--loudness-target} und \texttt{--true-peak-ceiling} kombinieren. Ein unerreichbares Ziel scheitert laut, statt still herabzustufen.
+  \item[\texttt{--export-stems <dir>}] Stems mit demselben Backend wie das MCP-Werkzeug exportieren; Spur-Auswahlschalter können ihn auf benannte Spuren begrenzen.
+  \item[\texttt{--apply-ops}] Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
+  \item[\texttt{--export-song-overview}] Die Übersicht des ganzen Songs exportieren (Energie/Frequenz/Dichte/Emotion mit einer Anomaliezusammenfassung).
+  \item[\texttt{--print-shortcuts}] Die Richtlinientabelle der Kurzbefehle ausgeben (dieselbe Quelle wie Hilfe $\to$ Kurzbefehle in der GUI).
+  \item[\texttt{--headless}] Auf einem Rechner ohne Display laufen.
+\end{description}
+
+\subsection{Die Feature-Gates kennen}
+
+Einige Schalter sind durch Build-Features geschützt. In einem Standard-Build ist das MCP-bezogene
+\texttt{in-process-mcp} an — aber „eingebaut“ ist nicht „lauschend“: Zur Laufzeit brauchen Sie
+weiterhin \texttt{--enable-mcp-http} oder die Umgebungsvariable
+\texttt{YEBAN\_MCP\_HTTP=1}. Mit \texttt{--no-default-features} liefert der Aufruf eines geschützten
+Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein stilles Ignorieren.
+Experimentelle Exporte wie \texttt{--export-als} und \texttt{--export-logic} sind standardmäßig aus
+und kompilieren nur auf Anfrage.
+
+\section{MCP}
+
+\subsection{Zwei Formen, eine Registry}
+
+MCP hat zwei Formen, die eine einzige \texttt{TOOLS}-Registry und dieselbe Domänen-
+Implementierung teilen:
+
+\begin{description}
+  \item[Form A (Bibliotheksform)] Im Prozess von \texttt{yeban-app} gehostet, für einen KI-Agenten, der an einer laufenden DAW arbeitet; Transport ist Loopback-HTTP (\textbf{nur} \texttt{127.0.0.1}) oder direkte In-Process-Aufrufe.
+  \item[Form B (Binärform)] Ein eigenständiges \texttt{yeban-mcp}-Binary über stdio für Batch-Arbeit ohne GUI.
+\end{description}
+
+Netzwerk-Lauschen bindet nur die Loopback-Adresse, niemals \texttt{0.0.0.0} — eine Sicherheits-
+rote Linie. Das eigene \texttt{mcp-http} von \texttt{yeban-mcp} ist nie in seinen Standard-Features;
+nur der Host kann es weiterleitend aktivieren.
+
+\screenshot{ch10-mcp-modes}{Die beiden MCP-Formen: In-App-Mount über Loopback-HTTP, eigenständiges Binary über stdio}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {One TOOLS registry};
+  \node[box, below left=of a] (b) {Form A: in-app mount};
+  \node[box, below right=of a] (c) {Form B: standalone binary};
+  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio batch};
+  \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
+\end{tikzpicture}
+\caption{Beide MCP-Formen teilen eine Registry; Netzwerk-Lauschen bindet nur Loopback}
+\label{fig:ch10-mcp-forms}
+\end{figure}
+
+\subsection{Handschriftlich kopierten Werkzeugzahlen nicht vertrauen}
+
+Die Werkzeugzahl muss live aus den drei Konstanten in
+\texttt{crates/yeban-mcp/src/tools.rs} und dem Enum in
+\texttt{schemas/mcp-tools.schema.json} gelesen werden: Zahlen in der Dokumentation sind wiederholt
+veraltet, und alte Handbücher widersprechen einander. Dieses Kapitel nennt absichtlich
+keine konkrete Zahl.
+
+Einige Werkzeuge hängen von einem vom Host injizierten Provider ab (z. B.\ einem externen SVS-Gesangs-
+dienst). Form B hat keinen Injector, daher liefert der Aufruf eines solchen Werkzeugs den
+\texttt{providerUnavailable}-Vertrag, statt Erfolg vorzutäuschen.
+
+\section{Zuordnung zu Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\label{tab:ch10-help}
+\begin{tabular}{ll}
+\hline
+Abschnitt & Hilfethema \\
+\hline
+TUI & \texttt{entry-tui} \\
+CLI: Hilfe / häufige Schalter & \texttt{entry-cli-switches} \\
+CLI: Feature-Gates & \texttt{entry-cli-features} \\
+MCP: zwei Formen & \texttt{entry-mcp-forms} \\
+MCP: Werkzeugzahlen und Provider & \texttt{entry-mcp-tools} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Was Sie danach können} Den richtigen Einstieg für die Situation wählen, häufige CLI-Schalter und Feature-Gates kennen und erklären, dass beide MCP-Formen eine Registry teilen, während Netzwerk-Lauschen nur Loopback bindet.
+
+\paragraph{Praktische Übung} Finden Sie mit \texttt{yeban-app --help} den genauen Stem-Export-Schalter, exportieren Sie Stems für dasselbe Projekt aus GUI und CLI und vergleichen Sie die Abrechnungen; führen Sie \texttt{yeban-app --print-shortcuts} gegen das GUI-Panel aus; bestätigen Sie schließlich, dass ohne \texttt{--enable-mcp-http} der MCP-HTTP-Port nicht lauscht.
