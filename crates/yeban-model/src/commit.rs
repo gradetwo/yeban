@@ -3,7 +3,7 @@
 //! 本模块把"编曲时光机"落成可判定的数据结构：
 //!
 //! - [`Commit`] — 一次提交：父提交集合、分支、作者、消息、时间、`rng_seed`、
-//!   该提交捕获的操作日志，以及可选的**全量快照**引用。
+//!   该提交捕获的操作日志，以及**快照点占位引用**（不是快照载荷）。
 //! - [`CommitGraph`] — 提交与分支的唯一事实源，全部集合都是 `BTreeMap`
 //!   [MODEL-AST-003]。
 //! - [`CommitGraph::undo`] — **跨 Commit 边界**的连续撤销：ops 用尽就自动回溯父提交，
@@ -16,11 +16,15 @@
 //!   [`CommitGraph::ancestry`] 与撤销链的主干方向不变，被并进来的一侧留在
 //!   [`Commit::parents`] 里，DAG 关系由本图谱自己承担。
 //!
-//! ## 快照策略
+//! ## 快照点：只有占位引用，没有载荷
 //!
-//! 每 [`SNAPSHOT_INTERVAL`]（256）次提交保存一次全量快照，其余提交只存紧凑操作日志。
-//! 快照点定义为深度 `1, 257, 513, …`：根提交必须有快照，
-//! 否则"撤销到根"没有可回放的全量基线。
+//! 每 [`SNAPSHOT_INTERVAL`]（256）次提交会在深度 `1, 257, 513, …` 写一个
+//! [`Commit::snapshot_ref`]。**它不是全量快照**：没有快照字节、没有容器
+//! `snapshots/*` 条目、没有恢复消费者；该值是提交内 ops 的确定性占位摘要。
+//! 深撤销仍沿 `first_parent` 逐条重放 ops。`SNAPSHOT_INTERVAL` **不是历史裁剪
+//! 机制**，不能当作内存上限或恢复加速的替代。
+//!
+//! 真实快照载荷与"从最近快照恢复"是**未实现**能力（T-FIX-2003170 据实登记）。
 //!
 //! ## 为什么提交身份由调用方提供
 //!
@@ -46,7 +50,9 @@ thread_local! {
     static COMMIT_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// 每多少次提交保存一次全量快照 [ARCH-OPS-002, ROAD-M1-003]。
+/// 快照点占位引用的间隔（**不是**全量快照，**不是**历史裁剪）。
+///
+/// 到达该间隔的提交只带一个 ops 摘要引用；没有快照载荷，也没有恢复快路径。
 pub const SNAPSHOT_INTERVAL: u64 = 256;
 
 /// 匿名分支名的前缀（`anon-<提交 ULID>`）。
@@ -54,7 +60,8 @@ pub const ANONYMOUS_BRANCH_PREFIX: &str = "anon-";
 
 /// 判定某个**深度**（根提交深度为 1）是否到达快照点 [ROAD-M1-003]。
 ///
-/// 快照点为 `1, 257, 513, …`，即相邻快照间隔恒为 [`SNAPSHOT_INTERVAL`]。
+/// 快照点为 `1, 257, 513, …`；这里只判定**占位引用**的写入位置，
+/// 不表示该处存在可恢复的全量快照。
 #[must_use]
 pub const fn snapshot_due_at_depth(depth: u64) -> bool {
     depth >= 1 && (depth - 1).is_multiple_of(SNAPSHOT_INTERVAL)
@@ -79,19 +86,21 @@ pub struct Commit {
     pub rng_seed: u64,
     /// 本次提交捕获的操作日志。
     pub ops: Vec<StampedOp>,
-    /// 全量快照引用；`None` 表示"相对父提交重放 ops 即可复原"
-    /// [ARCH-OPS-002 的每 256 次提交一个快照策略]。
+    /// 快照点**占位引用**；`None` 表示非快照点。
+    ///
+    /// 这是提交 ops 的确定性摘要，**不是**全量工程状态，也没有对应容器载荷。
+    /// 深撤销不得把它当作可恢复基线；当前实现始终沿父链逐条重放 ops。
     pub snapshot_ref: Option<ContentHash>,
 }
 
 impl Commit {
-    /// 本提交（位于给定深度时）是否应当携带全量快照。
+    /// 本提交（位于给定深度时）是否应当携带快照点占位引用。
     #[must_use]
     pub const fn snapshot_due(&self, depth: u64) -> bool {
         snapshot_due_at_depth(depth)
     }
 
-    /// 是否真的携带了全量快照。
+    /// 是否携带快照点占位引用（**不**代表有全量快照载荷）。
     #[must_use]
     pub const fn has_snapshot(&self) -> bool {
         self.snapshot_ref.is_some()
@@ -140,7 +149,9 @@ pub struct CommitDraft {
     pub rng_seed: u64,
     /// 本次提交捕获的操作日志。
     pub ops: Vec<StampedOp>,
-    /// 调用方提供的全量快照引用（仅在快照点被采用）。
+    /// 调用方提供的**不透明**快照点引用（仅在快照点被采用）。
+    ///
+    /// 模型层不校验它对应任何快照载荷；落盘/恢复的真实快照是未实现能力。
     pub snapshot_ref: Option<ContentHash>,
 }
 
@@ -186,7 +197,7 @@ impl CommitDraft {
         self
     }
 
-    /// 设置快照引用（仅在快照点会被采用）。
+    /// 设置快照点占位引用（仅在快照点会被采用；不代表有载荷）。
     #[must_use]
     pub fn with_snapshot(mut self, snapshot_ref: ContentHash) -> Self {
         self.snapshot_ref = Some(snapshot_ref);
@@ -291,6 +302,20 @@ pub enum CommitGraphError {
         /// 深度缓存里多出来的键。
         commit: EntityId,
     },
+    /// 快照点占位引用与提交深度不一致：快照点缺失，或非快照点携带引用。
+    #[error(
+        "commit `{commit}` at depth {depth} has snapshot_ref={has_ref}, but snapshot_due_at_depth={due}"
+    )]
+    SnapshotRefInconsistent {
+        /// 提交身份。
+        commit: EntityId,
+        /// 声明深度。
+        depth: u64,
+        /// 是否携带占位引用。
+        has_ref: bool,
+        /// 该深度是否应为快照点。
+        due: bool,
+    },
     /// 声明的深度与由父提交推导出的深度不一致。
     #[error("commit `{commit}` declares depth {declared} but its parents imply {derived}")]
     DepthInconsistent {
@@ -393,7 +418,9 @@ impl CommitGraph {
     ///    [`ModelError::CommitNotFound`]）；
     /// 4. 每个提交声明的深度 = `max(父提交声明的深度) + 1`（根提交恒为 1）。
     ///    沿父边声明深度**严格递减**，因此这一条本身就排除了环；
-    /// 5. 每个分支头的 `head` 在 `commits` 里，且 `branches` 的键等于该分支的 `name`。
+    /// 5. 每个分支头的 `head` 在 `commits` 里，且 `branches` 的键等于该分支的 `name`；
+    /// 6. 快照点占位引用只出现在快照深度：`snapshot_ref.is_some()` 必须等于
+    ///    [`snapshot_due_at_depth`] 对该提交深度（`depths` 声明值）的判定。
     ///
     /// 遍历是单趟、迭代、无递归、不分配的：`O(提交数 + 父边数)`。
     /// **不**要求每个提交都能从某个分支头到达（孤岛提交合法：写入 API 不产生它，
@@ -457,6 +484,20 @@ impl CommitGraph {
                 return Err(CommitGraphError::DepthOrphan { commit: *key });
             }
         }
+        // 快照点占位引用必须与深度网格一致：先完成全部深度校验，再查这一层，
+        // 避免被污染的深度缓存把诊断改写成快照错误。
+        for (key, commit) in &self.commits {
+            let depth = self.depths[key];
+            let snapshot_due = snapshot_due_at_depth(depth);
+            if commit.snapshot_ref.is_some() != snapshot_due {
+                return Err(CommitGraphError::SnapshotRefInconsistent {
+                    commit: *key,
+                    depth,
+                    has_ref: commit.snapshot_ref.is_some(),
+                    due: snapshot_due,
+                });
+            }
+        }
         for (name, head) in &self.branches {
             if name != &head.name {
                 return Err(CommitGraphError::BranchKeyMismatch {
@@ -484,7 +525,7 @@ impl CommitGraph {
     /// 创建根提交并建立命名分支 [ARCH-OPS-002]。
     ///
     /// 根提交深度恒为 1，因此**必然**是快照点：`snapshot_ref` 取草稿里的值，
-    /// 缺省时按本提交的 ops 计算一个确定性内容摘要。
+    /// 缺省时按本提交的 ops 计算一个确定性**占位摘要**（不是全量状态）。
     ///
     /// # Errors
     ///
@@ -514,8 +555,8 @@ impl CommitGraph {
     /// 在当前分支头上追加一次提交 [ARCH-OPS-002]。
     ///
     /// 深度 = 父深度 + 1；当 [`snapshot_due_at_depth`] 为真时 `snapshot_ref`
-    /// 取草稿里的值（缺省则按本提交 ops 计算确定性摘要），否则一律为 `None`
-    /// （"其余时间重放 ops"）。
+    /// 取草稿里的值（缺省则按本提交 ops 计算确定性**占位摘要**），否则一律为
+    /// `None`。所有提交（含快照点）仍靠重放 ops 恢复。
     ///
     /// # Errors
     ///
@@ -576,7 +617,7 @@ impl CommitGraph {
     /// `main` 的祖先链上不会出现被合并那一侧的提交，撤销仍然是
     /// "一次回退整套被合并的操作"。
     ///
-    /// 深度 = 所有父的最大深度 + 1（DAG 的**因果序号**）；快照策略与
+    /// 深度 = 所有父的最大深度 + 1（DAG 的**因果序号**）；快照点占位引用规则与
     /// [`CommitGraph::append`] 相同。
     ///
     /// # Errors
@@ -656,7 +697,7 @@ impl CommitGraph {
         Ok((branch_name, id))
     }
 
-    /// 四个写提交的 API 共用的下半段：按快照策略构造 [`Commit`]，写入
+    /// 四个写提交的 API 共用的下半段：按快照点写入**占位引用**构造 [`Commit`]，写入
     /// `commits` 与 `depths` 两个集合，返回提交身份。
     ///
     /// 上半段（校验身份/分支、算父集合与深度、更新分支头）各调用点不同，
@@ -1071,8 +1112,8 @@ pub fn decode_history_dag(raw: &[u8]) -> Result<Option<CommitGraph>, HistoryDagE
 
 /// 按 ops 计算确定性内容摘要（缺省快照引用）。
 ///
-/// 真实的全量快照哈希由存储引擎在落盘时计算（`ARCH-OPS-002`）；
-/// 这里给出一个**确定性**的模型层替身，使快照策略本身可被测试与断言。
+/// **没有**真实全量快照哈希：这里只是提交 ops 的确定性占位摘要；
+/// 不要把它当成可恢复的工程状态，也不存在对应的容器载荷。
 ///
 /// 哈希输入是**规范 JSON**，不是 `Debug` 文本：字段名按键字典序排列、数组保持
 /// 逻辑顺序、枚举以外层标签形式写出变体名、数值由 `serde_json` 的稳定格式输出。
@@ -1286,6 +1327,42 @@ mod tests {
             linear * 4 < quadratic_baseline,
             "新路径查找量必须显著低于旧路径：linear={linear}, baseline={quadratic_baseline}"
         );
+    }
+
+    #[test]
+    fn validate_requires_snapshot_refs_exactly_at_snapshot_depths() {
+        let mut graph = CommitGraph::new();
+        let root = graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "root"))
+            .expect("genesis");
+        let child = graph
+            .append(CommitDraft::new(fixture_id(2), "main", "agent", "child"))
+            .expect("append");
+
+        // 非快照点携带引用：validate 必须拒绝。
+        let mut wrong = graph.clone();
+        wrong.commits.get_mut(&child).expect("child").snapshot_ref =
+            Some(ContentHash::of_bytes(b"bogus"));
+        assert!(matches!(
+            wrong.validate(),
+            Err(CommitGraphError::SnapshotRefInconsistent {
+                depth: 2,
+                due: false,
+                ..
+            })
+        ));
+
+        // 快照点缺失引用：validate 也必须拒绝。
+        let mut missing = graph;
+        missing.commits.get_mut(&root).expect("root").snapshot_ref = None;
+        assert!(matches!(
+            missing.validate(),
+            Err(CommitGraphError::SnapshotRefInconsistent {
+                depth: 1,
+                due: true,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2086,6 +2163,14 @@ mod tests {
         }
         for (id, depth) in depths {
             graph.depths.insert(id, depth);
+            let due = snapshot_due_at_depth(depth);
+            if let Some(commit) = graph.commits.get_mut(&id) {
+                if due && commit.snapshot_ref.is_none() {
+                    commit.snapshot_ref = Some(default_snapshot_hash(&commit.ops));
+                } else if !due {
+                    commit.snapshot_ref = None;
+                }
+            }
         }
         graph.branches.insert(
             "main".to_owned(),
@@ -2142,7 +2227,7 @@ mod tests {
             deep.commit(&fixture_id(257))
                 .expect("depth 257")
                 .has_snapshot(),
-            "深度 257 的提交必须带全量快照"
+            "深度 257 的提交必须带快照点占位引用"
         );
         deep.validate().expect("258 条提交的链");
     }

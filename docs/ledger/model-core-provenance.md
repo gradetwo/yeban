@@ -23,7 +23,7 @@
 | `crates/yeban-model/src/music.rs` | `MidiNote` 全字段 + 全部范围校验 + `triggers()` 确定性概率触发 + `SlideConfig` / `CurveType` | `MODEL-AST-005`、`ARCH-DET-001` |
 | `crates/yeban-model/src/project.rs` | `YebanProjectV1` 及全部子类型、版本门 `check_readable()`、`validate()`、`RoutingGraph`（内存 BTreeMap ↔ JSON 数组）、样本导出 | `MODEL-AST-002/003/004/007`、`MODEL-ISO-001`、`ROAD-M1-001/002`、`RSK-16` |
 | `crates/yeban-model/src/ops.rs` | `OpOrigin`、`StampedOp`、`Op` 全 23 变体、`precondition`/`apply`/`invert`/`apply_inverse`、`Batch` 原子性、`proptest` 状态守恒 | `ARCH-OPS-001`、`ROAD-M1-003/006`、`MUST-GATE-010`、`TEST-SPEC-001` |
-| `crates/yeban-model/src/commit.rs` | `Commit`、`CommitGraph`、`CommitDraft`、`UndoCursor`、每 256 提交快照策略、匿名分支分叉、跨 Commit 边界连续撤销 | `ARCH-OPS-002`、`ROAD-M1-003` |
+| `crates/yeban-model/src/commit.rs` | `Commit`、`CommitGraph`、`CommitDraft`、`UndoCursor`、每 256 提交快照点占位、匿名分支分叉、跨 Commit 边界连续撤销 | `ARCH-OPS-002`、`ROAD-M1-003` |
 | `crates/yeban-model/src/error.rs` | 补齐范围/存在性/逆操作类错误变体 | `AGENTS.md` §3 DoD 3 |
 | `crates/yeban-model/src/ids.rs` | 新增 `AssetHash` / `ContentHash` 的 `Display`（`thiserror` 的 `{key}` 插值需要它） | `MODEL-AST-007` |
 | `crates/yeban-model/src/samples.rs` | **规范样本的唯一实现**：`default_project` / `filled_project` / `default_stamped_op` / `filled_stamped_op` + `export_all`（写前先做 Rust 侧结构校验） | `TEST-SPEC-005`、`MUST-GATE-010` |

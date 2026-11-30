@@ -576,7 +576,7 @@ pub struct Commit {
     pub created_at: u64,
     pub rng_seed: u64,
     pub ops: Vec<StampedOp>,
-    pub snapshot_ref: Option<ContentHash>, // 每 256 次提交保存全量快照，其余时间重放 ops
+    pub snapshot_ref: Option<ContentHash>, // 每 256 次提交的快照点占位引用；没有载荷，深撤销仍重放 ops
 }
 ```
 

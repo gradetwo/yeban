@@ -186,7 +186,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 3. **[ROAD-M1-003] 落地操作日志与非线性撤销树**：
    - 实现包含 `OpOrigin` 来源跟踪的强类型领域操作（`Op::AddNote`、`Op::ConnectRouting`、`Op::SetParam` 等），每个操作内聚反向回退逻辑；
    - 构建匿名分叉撤销树（Undo Tree）与命名分支（`MusicalBranch`），撤销状态下进行新编辑自动派生历史分支，历史永不丢失；
-   - 每 256 次提交自动归档全量快照，快照间以紧凑操作日志存储。
+   - 每 256 次提交预留快照点引用占位；**真实全量快照载荷、容器 `snapshots/*` 条目与恢复消费者尚未实现**（T-FIX-2003170）。`SNAPSHOT_INTERVAL` 不是历史裁剪机制，不能替代历史上限。
 4. **[ROAD-M1-004] 安全存储引擎与原子替换机制**：
    - 落地标准 `.yeban` 本地 ZIP 归档容器与内容寻址池（CAS）；
    - **安全强化**：严格实现 Zip-Slip 路径规范化校验与解压炸弹（Decompression Bomb）体积/比率上限拦截；
