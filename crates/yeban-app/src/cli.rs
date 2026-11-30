@@ -7890,6 +7890,14 @@ struct WavDurationInfo {
 ///
 /// `ppq=` 是**从导出结果读回来的**事实（不是本文件里第二个 960 字面量）：
 /// 判据把这一行与文件头的大端字段逐字段对账。
+/// T-FIX-1880：WAV 落盘的持久化警告在 CLI 行里只有一个引号字段；
+/// `None` ⇒ 空串（干净路径逐字不变）。
+fn exported_wav_durability_suffix(warning: Option<&str>) -> String {
+    warning.map_or_else(String::new, |value| {
+        format!(" durability_warning=\"{}\"", value.replace('"', "\\\""))
+    })
+}
+
 fn exported_wav_line(
     report: &crate::export_wav::WavExportReport,
     loaded: &Loaded,
@@ -7974,9 +7982,10 @@ fn exported_wav_line(
     let project_end = duration
         .project_end_seconds
         .map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
+    let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-         source={}{sfz}{silent} secondsSource={} projectEndSeconds={} from={}",
+         source={}{sfz}{silent} secondsSource={} projectEndSeconds={} from={}{durability}",
         report.path.display(),
         report.bytes,
         report.frames,
@@ -12319,5 +12328,15 @@ mod author_report_tests {
                 "规格 `{spec}` 的报错必须点名子键 `{needle}`，实际: {error}"
             );
         }
+    }
+
+    /// T-FIX-1880：WAV 持久化警告进 CLI 行；干净路径一字不加。
+    #[test]
+    fn exported_wav_line_carries_durability_warning_only_when_present() {
+        assert_eq!(super::exported_wav_durability_suffix(None), "");
+        let suffix = super::exported_wav_durability_suffix(Some("目录项未确认持久化"));
+        assert_eq!(suffix, " durability_warning=\"目录项未确认持久化\"");
+        let escaped = super::exported_wav_durability_suffix(Some("a\"b"));
+        assert_eq!(escaped, " durability_warning=\"a\\\"b\"");
     }
 }

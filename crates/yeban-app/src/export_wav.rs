@@ -90,7 +90,7 @@ use yeban_render::mastering::{
 use yeban_render::engine_source::EngineTrackSource;
 use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput};
 use yeban_render::rng::DeterministicDitherRng;
-use yeban_render::wav::{format_of, write_plain_wav};
+use yeban_render::wav::{format_of, write_plain_wav_with_durability};
 
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 ///
@@ -391,6 +391,10 @@ pub struct WavExportReport {
     /// "峰值 ≤ 阈值"：后者在**从未越阈值**的夹具上永真（假绿，`yeban-dsp/src/limiter.rs`
     /// 的 `reduction_count` 文档自己就警告过这一点）。
     pub limiter_reductions: u64,
+    /// ⭐ T-FIX-1880：WAV 落盘"已替换但目录项未确认持久化"的警告
+    /// （与 T-FIX-990 的 MIDI / 分轨回执同款字段）。`Durable` ⇒ `None`，
+    /// ⛔ 不把持久化警告伪装成写入失败。
+    pub durability_warning: Option<String>,
     /// ⭐ 响度归一化报告（`--loudness-target` / `--true-peak-ceiling` 给了才有）。
     ///
     /// `None` = 没给开关 ⇒ 本次导出与今天逐字节相同，[`Self::summary`] 也不多一行。
@@ -1400,7 +1404,7 @@ pub fn export_wav_with_sfz_file_and_assets_under(
                 suggested_source_trim_db: peak_dbfs.map(suggested_trim_db),
             })
         });
-    let (bytes, bits) = write_interleaved_wav(
+    let (bytes, bits, durability_warning) = write_interleaved_wav_with_durability(
         path,
         &samples,
         u16::try_from(options.channels).unwrap_or(u16::MAX),
@@ -1432,6 +1436,7 @@ pub fn export_wav_with_sfz_file_and_assets_under(
         trim_basis,
         loudest_source,
         limiter_reductions: rendered.limiter_reductions,
+        durability_warning,
         loudness: loudness_report,
         plugins_executed: rendered.plugins_executed,
         plugins_not_executed: rendered.plugins_not_executed,
@@ -1465,16 +1470,42 @@ pub fn write_interleaved_wav(
     seed: u64,
     bit_depth: BitDepth,
 ) -> Result<(u64, u16), WavExportError> {
+    let (bytes, bits, _durability_warning) = write_interleaved_wav_with_durability(
+        path,
+        samples,
+        channels,
+        sample_rate,
+        seed,
+        bit_depth,
+    )?;
+    Ok((bytes, bits))
+}
+
+/// T-FIX-1880：与 [`write_interleaved_wav`] 同一份量化/落盘实现，但把
+/// `WavDurability::Warning`（rename 成功、目录刷盘失败）带出来给导出回执。
+/// ⛔ 不复制第二份量化器；⚠ 警告不是写入失败，文件已替换。
+pub fn write_interleaved_wav_with_durability(
+    path: &Path,
+    samples: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    seed: u64,
+    bit_depth: BitDepth,
+) -> Result<(u64, u16, Option<String>), WavExportError> {
     let mut rng =
         DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
     let buffer = quantize(samples, bit_depth, &mut rng);
     let format = format_of(&buffer, channels.max(1), sample_rate);
-    write_plain_wav(path, &format, &buffer)
+    let durability = write_plain_wav_with_durability(path, &format, &buffer)
         .map_err(|error| WavExportError::Write(error.to_string()))?;
     let bytes = std::fs::metadata(path)
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
-    Ok((bytes, format.bits_per_sample))
+    Ok((
+        bytes,
+        format.bits_per_sample,
+        durability.warning().map(str::to_owned),
+    ))
 }
 
 #[cfg(test)]
@@ -2596,6 +2627,43 @@ mod tests {
 
         println!(
             "[wav-pan] midi-left: L={left_peak} R={right_peak}; midi(-0.5): L={midi_l} R={midi_r} ratio={midi_ratio}; clip(-0.5): L={clip_l} R={clip_r} ratio={clip_ratio}; expected={expected}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-1880：新的带持久化读数落盘函数在干净路径返回 `None`，
+    /// 且与旧 `write_interleaved_wav` 写出的字节逐字节相同。
+    #[test]
+    fn wav_write_with_durability_matches_the_legacy_path_when_clean() {
+        let samples: Vec<f32> = (0..512).map(|i| (i as f32 / 512.0) - 0.5).collect();
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-1880-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |value| value.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).expect("临时目录");
+        let legacy = dir.join("legacy.wav");
+        let durable = dir.join("durable.wav");
+        let (legacy_bytes, legacy_bits) =
+            write_interleaved_wav(&legacy, &samples, 1, 48_000, 42, BitDepth::Int16)
+                .expect("旧路径必须成功");
+        let (bytes, bits, warning) = write_interleaved_wav_with_durability(
+            &durable,
+            &samples,
+            1,
+            48_000,
+            42,
+            BitDepth::Int16,
+        )
+        .expect("新路径必须成功");
+        assert_eq!(warning, None, "干净路径不得凭空报持久化警告");
+        assert_eq!((bytes, bits), (legacy_bytes, legacy_bits));
+        assert_eq!(
+            std::fs::read(&legacy).expect("旧文件"),
+            std::fs::read(&durable).expect("新文件"),
+            "两条路径必须逐字节相同"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

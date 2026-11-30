@@ -22844,6 +22844,15 @@ pub fn wire_module_actions_with_shared(
                             if report.render_empty {
                                 fields.push("silent_export=true".to_owned());
                             }
+                            // T-FIX-1880：WAV 的持久化警告与 T-FIX-990 的 MIDI/分轨
+                            // 同款字段；只在 Warning 时多一条，干净路径逐字不变。
+                            // 放在 clipping_note 之前，保持削波长文案仍是最后一条。
+                            if let Some(warning) = report.durability_warning.as_deref() {
+                                fields.push(format!(
+                                    "durability_warning=\"{}\"",
+                                    warning.replace('"', "\\\"")
+                                ));
+                            }
                             if let Some(note) = report.clipping_note() {
                                 fields.push(format!("clipping_note=\"{note}\""));
                             }
@@ -22881,11 +22890,21 @@ pub fn wire_module_actions_with_shared(
                             if let Some(note) = report.source_coexistence_notes.first() {
                                 warnings.push(format!("⚠ {note}"));
                             }
+                            // T-FIX-1880：警告必须响亮可见 —— 进结构化字段、进
+                            // 可见警示行、也进成功人话行；但它仍是"导出完成"，
+                            // ⛔ 不说成写入失败。
+                            if let Some(durability) = report.durability_warning.as_deref() {
+                                warnings.push(format!("⚠ 持久化警告：{durability}"));
+                            }
                             let warning = warnings.join(" ");
+                            let durability_clause = report.durability_warning.as_deref().map_or_else(
+                                String::new,
+                                |value| format!("（持久化警告：{value}）"),
+                            );
                             let success_line = if report.render_empty {
-                                format!("导出 WAV 完成（全静音） · {landed}")
+                                format!("导出 WAV 完成（全静音）{durability_clause} · {landed}")
                             } else {
-                                format!("导出 WAV 完成 · {landed}")
+                                format!("导出 WAV 完成{durability_clause} · {landed}")
                             };
                             let measurement = export_measurement_line(
                                 report.true_peak_dbfs,
@@ -42539,6 +42558,32 @@ mod clip_fade_carry_tests {
         assert!(
             body[reset_at..early_at].contains("reproject_track_heights"),
             "纵向复位后必须重投影"
+        );
+    }
+
+    /// T-FIX-1880：on_export_wav 成功臂必须把 WAV 持久化警告送出结构化回执、
+    /// 可见警示行与人话行（⛔ 不能只进字段后静默）。
+    #[test]
+    fn wav_export_success_receipt_surfaces_durability_warning() {
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+        )
+        .expect("读 host.rs 源码");
+        let start = source
+            .find("ui.on_export_wav")
+            .expect("必须存在 on_export_wav 接线");
+        let body = &source[start..];
+        assert!(
+            body.contains("durability_warning=\\\"{}\\\""),
+            "WAV 成功回执必须有 durability_warning 字段"
+        );
+        assert!(
+            body.contains("⚠ 持久化警告：{durability}"),
+            "WAV 成功必须带可见警示行"
+        );
+        assert!(
+            body.contains("导出 WAV 完成{durability_clause}"),
+            "WAV 成功人话行必须带持久化警告子句"
         );
     }
 }
