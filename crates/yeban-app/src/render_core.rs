@@ -105,7 +105,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use yeban_model::{AssetHash, EntityId, RoutingKind, YebanProjectV1};
 use yeban_render::automation::{
@@ -278,6 +278,32 @@ impl AudioSource for AutomationPan {
 ///
 /// 判据：`reporting_readings_does_not_change_a_single_byte` 用**加读数之前**的整文件
 /// `sha256` 常量钉住（实测于 `main` @ `95bdfec3`）。
+/// 取消闸：包在每条已装配的源外面，块边界检查一次取消令牌。
+///
+/// ⛔ 只用于离线导出；置位后本源返回 [`RenderError::Cancelled`]，`execute`
+/// 在下一块边界收手，已渲染的部分**不落盘**（`export_wav` 只在完整返回后才写）。
+struct CancelSource {
+    inner: Box<dyn AudioSource>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl AudioSource for CancelSource {
+    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
+        self.inner.seek_to(frame)
+    }
+
+    fn attach_lane_keys(&mut self, routes: &[LaneKeyRoute]) -> bool {
+        self.inner.attach_lane_keys(routes)
+    }
+
+    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(RenderError::Cancelled);
+        }
+        self.inner.render_block(context, out)
+    }
+}
+
 struct PeakTap {
     /// 真正的音源（引擎乐器 / SFZ / 最小音源 ＋ 音频片段）。
     inner: Box<dyn AudioSource>,
@@ -572,6 +598,33 @@ pub fn render_project_f32_with_assets_under(
     )
 }
 
+/// 与 [`render_project_f32_with_assets_under`] 相同，但带一个**取消令牌**：
+/// 渲染块边界检查置位后立即返回 [`WavExportError::Cancelled`]，⛔ 不写半成品。
+///
+/// 生产入口只给 WAV 导出 worker 用；录音、MCP 与 CLI 仍走上面那条无取消入口。
+pub(crate) fn render_project_f32_with_assets_under_cancellable(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<RenderProjectOutput, WavExportError> {
+    render_project_f32_with_plans_under_impl(
+        project,
+        options,
+        sfz,
+        assets,
+        BTreeMap::new(),
+        project_dir,
+        0,
+        cancel,
+    )
+}
+
 /// 与 [`render_project_f32_with_assets`] 相同，但可**额外注入已摊平的 SFZ 表**（任务单 `#79`）。
 ///
 /// ## 两个来源，同一个注入点
@@ -650,6 +703,35 @@ pub fn render_project_f32_with_plans_under(
     project_dir: Option<&Path>,
     // ⭐ B-1（app 侧补齐）：区间渲染起点（绝对帧）；语义见函数文档。
     start_frame: u64,
+) -> Result<RenderProjectOutput, WavExportError> {
+    render_project_f32_with_plans_under_impl(
+        project,
+        options,
+        sfz,
+        assets,
+        plans,
+        project_dir,
+        start_frame,
+        None,
+    )
+}
+
+// 内部唯一实现：比公开入口多一个取消令牌；参数都是已装配好的输入，拆结构体
+// 只会把公开入口的签名一起改掉，得不偿失。
+#[allow(clippy::too_many_arguments)]
+fn render_project_f32_with_plans_under_impl(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(AssetHash, Vec<u8>)],
+    plans: BTreeMap<EntityId, yeban_engine::sfz_instrument::SfzPlan>,
+    project_dir: Option<&Path>,
+    // ⭐ B-1（app 侧补齐）：区间渲染起点（绝对帧）；语义见函数文档。
+    start_frame: u64,
+    cancel: Option<Arc<AtomicBool>>,
 ) -> Result<RenderProjectOutput, WavExportError> {
     // ⭐ `#168`：唯一的解析上下文（工程目录 ⇒ 仓库根 ⇒ cwd）。
     let sfz_roots = match project_dir {
@@ -1492,19 +1574,39 @@ pub fn render_project_f32_with_plans_under(
     for (track_id, source) in std::mem::take(&mut sources) {
         let bits = Arc::new(AtomicU32::new(0));
         peak_bits.insert(track_id, Arc::clone(&bits));
-        tapped.insert(
-            track_id,
-            Box::new(PeakTap {
-                inner: source,
-                peak_bits: bits,
+        let tapped_source: Box<dyn AudioSource> = Box::new(PeakTap {
+            inner: source,
+            peak_bits: bits,
+        });
+        let tapped_source: Box<dyn AudioSource> = match &cancel {
+            Some(cancel) => Box::new(CancelSource {
+                inner: tapped_source,
+                cancel: Arc::clone(cancel),
             }),
-        );
+            None => tapped_source,
+        };
+        tapped.insert(track_id, tapped_source);
+    }
+
+    if cancel
+        .as_ref()
+        .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+    {
+        return Err(WavExportError::Cancelled);
     }
 
     // ---- 3. 执行（全部在内存里）----
-    let mut output = plan
-        .execute(tapped)
-        .map_err(|error| WavExportError::Render(error.to_string()))?;
+    let mut output = plan.execute(tapped).map_err(|error| match error {
+        RenderError::Cancelled => WavExportError::Cancelled,
+        other => WavExportError::Render(other.to_string()),
+    })?;
+
+    if cancel
+        .as_ref()
+        .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+    {
+        return Err(WavExportError::Cancelled);
+    }
 
     // ---- 3b. ⭐ 主总线的 `TrackPan` 自动化（推子之后、归一化之前）----
     //

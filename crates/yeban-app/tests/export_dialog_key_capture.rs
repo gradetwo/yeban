@@ -337,8 +337,8 @@ const FIELD_IDS: [&str; 4] = [
 /// 读的是**自己的源码**（`env!("CARGO_MANIFEST_DIR")`），手法取自
 /// `tests/d_ui_11_serve_header_gestures.rs`。四条各钉一件事：
 /// * 焦点读数是**推导**（从四格 `has-focus` 算出）⇒ 全仓没有任何一处**写**它；
-/// * 轮转只定义一次 ⇒ 弹窗文件里 `.focus()` 的调用点恒为 9（首格 1 + 表 8）；
-/// * 模态内只有**一个**焦点作用域（`export-trap`）⇒ ⛔ 没有第二个键盘入口；
+/// * 轮转只定义一次 ⇒ 弹窗文件里 `.focus()` 的调用点恒为 11（首格 1 + 表 8 + 关闭确认层 2）；
+/// * 键盘入口只有 `export-trap` 与关闭确认层的两枚 `FocusScope` ⇒ ⛔ 没有额外全局入口；
 /// * 没有新增可寻址控件 ⇒ `accessible-id:` 恒为 12 ⇒ 默认帧、5 张金帧、运行时树的寻址面
 ///   一位不改（`T-FIX-57` 起该钉值有意改为 11：新增可见「浏览…」按钮一枚，注册表与
 ///   `DIALOG_IDS` 同提交跟上；实测行加入后改为 12；本条纪律的本意「新增必须同提交登记」不变。）
@@ -352,8 +352,8 @@ fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     let code = code_only(&dialog);
     assert_eq!(
         code.matches(".focus()").count(),
-        9,
-        "轮转只定义一次：.focus() 调用点恒 9（首格 1 + 表 8）"
+        11,
+        "轮转只定义一次：.focus() 调用点恒 11（首格 1 + 表 8 + 关闭确认层 2）"
     );
     assert_eq!(
         code.matches("accessible-id:").count(),
@@ -362,8 +362,8 @@ fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     );
     assert_eq!(
         code.matches("FocusScope {").count(),
-        5,
-        "模态内只有一个焦点作用域 export-trap + 四格按钮容器"
+        7,
+        "FocusScope 恒 7（export-trap + 四格按钮容器 + 关闭确认层 2）"
     );
     // 焦点读数是推导：全仓没有任何一处写它们。
     let app = std::fs::read_to_string(

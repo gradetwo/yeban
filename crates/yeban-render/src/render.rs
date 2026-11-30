@@ -393,6 +393,8 @@ pub enum RenderError {
         /// 源给的说明。
         message: String,
     },
+    /// 调用方在渲染过程中置了取消令牌；输出是不完整的，⛔ 不得落盘。
+    Cancelled,
     /// 有插入链要处理, 但渲染声道数不是 2（本切片的混响/卷积只接立体声）。
     ///
     /// EQ 本身逐声道线性、任意声道数都能算, 但 Freeverb 与卷积混响的器件入口是
@@ -417,6 +419,7 @@ impl core::fmt::Display for RenderError {
             }
             Self::ThreadPool(message) => write!(f, "线程池构建失败: {message}"),
             Self::Source { node, message } => write!(f, "样本源 {node} 失败: {message}"),
+            Self::Cancelled => f.write_str("渲染已取消"),
             Self::UnsupportedInsertChannels(channels) => write!(
                 f,
                 "有插入链要处理, 但声道数是 {channels}（本切片只支持立体声）"

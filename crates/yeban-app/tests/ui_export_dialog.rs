@@ -104,6 +104,8 @@ fn build() -> live::LiveUi {
 /// 经真宿主回调打开导出弹窗（播种秒数 + 取焦）。
 fn open_dialog(ui: &yeban_app::ui::MainWindow) {
     ui.invoke_open_export_wav();
+    // 同一测试目标里的活窗口共享进程级在途态；开窗判据按「空闲」语义准备。
+    ui.set_export_wav_exporting(false);
     assert!(ui.get_export_wav_open(), "宿主入口必须打开导出弹窗");
     assert_eq!(
         ui.get_export_wav_focused_control(),
@@ -112,6 +114,12 @@ fn open_dialog(ui: &yeban_app::ui::MainWindow) {
     );
     assert_eq!(ui.get_export_wav_focused_field(), 0, "打开落路径框");
     assert!(!ui.get_shortcut_layer_focused(), "打开后快捷键层失去焦点");
+}
+
+/// Tier-1 无事件循环 proxy：worker 终局回写投递失败，判据替它落下 UI 的导出中态。
+fn settle_export(ui: &yeban_app::ui::MainWindow) {
+    assert!(host::wait_for_pending_export(), "导出 worker 必须可 join");
+    ui.set_export_wav_exporting(false);
 }
 
 fn press(live: &mut live::LiveUi, key: KeyCode) {
@@ -529,6 +537,7 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     );
     std::thread::sleep(Duration::from_secs(2));
     assert!(!out_bad.exists(), "非法选项 ⇒ 不落盘");
+    settle_export(&ui);
     press(&mut live, KeyCode::Escape);
     assert!(!ui.get_export_wav_open(), "Esc ⇒ 弹窗关");
     report_line("ui-export-dialog: options/invalid/limiter ok");
@@ -580,6 +589,7 @@ fn typing_into_the_path_field_moves_the_export_target() {
         landed.sample_rate / 2,
         "时长 0.5s ⇒ 帧数 = 采样率 / 2（缺省采样率下）"
     );
+    settle_export(&ui);
     press(&mut live, KeyCode::Escape);
     assert!(!ui.get_export_wav_open(), "Esc ⇒ 弹窗关");
     report_line("ui-export-dialog: typing-moves-target ok");

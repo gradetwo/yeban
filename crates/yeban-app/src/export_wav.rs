@@ -922,6 +922,8 @@ pub enum WavExportError {
     /// 静音够不到目标、采样率无 K 计权系数、非立体声、或归一化后仍偏离目标
     /// 超过容差。⛔ 不悄悄交付偏离目标的文件，⛔ 不留半成品。
     Loudness(String),
+    /// 调用方在渲染／量化／落盘前取消了导出；目标文件**一位不动**。
+    Cancelled,
     /// ⭐ **插件装载／激活失败**（T-FIX-338）：路径门、宿主加载、状态恢复、
     /// 激活任一步失败。⛔ 不静默回退到引擎音色或干声；报文自带
     /// “插件装载失败／效果器装载失败／插件激活失败／插件状态损坏……”前缀，
@@ -940,6 +942,7 @@ impl core::fmt::Display for WavExportError {
             Self::Sfz(reason) => write!(formatter, "SFZ 解码失败: {reason}"),
             Self::Loudness(reason) => write!(formatter, "响度归一化失败: {reason}"),
             Self::Plugin(reason) => write!(formatter, "{reason}"),
+            Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
         }
     }
 }
@@ -1241,6 +1244,10 @@ pub(crate) fn track_notes_in_frames(
     notes
 }
 
+fn wav_export_cancelled(cancel: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>) -> bool {
+    cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// 把工程离线渲染成 WAV（**先全量渲染与量化，最后一步才落盘**）。
 ///
 /// # Errors
@@ -1338,19 +1345,75 @@ pub fn export_wav_with_sfz_file_and_assets_under(
     assets: &[(yeban_model::AssetHash, Vec<u8>)],
     project_dir: Option<&Path>,
 ) -> Result<WavExportReport, WavExportError> {
+    export_wav_with_sfz_file_and_assets_under_impl(
+        project,
+        path,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        None,
+    )
+}
+
+/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同，但带取消令牌：
+/// 渲染块边界、量化前和落盘前各检查一次；取消 ⇒ [`WavExportError::Cancelled`]，
+/// 目标路径**一位不动**（渲染只写内存，量化/落盘尚未开始）。
+pub fn export_wav_with_sfz_file_and_assets_under_cancellable(
+    project: &YebanProjectV1,
+    path: &Path,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavExportReport, WavExportError> {
+    export_wav_with_sfz_file_and_assets_under_impl(
+        project,
+        path,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        cancel,
+    )
+}
+
+fn export_wav_with_sfz_file_and_assets_under_impl(
+    project: &YebanProjectV1,
+    path: &Path,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavExportReport, WavExportError> {
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
     // ⭐ **一条真源**：导出与录音都走 `render_core::render_project_f32_*_under`
     // （慢路径校验 → 计划编译 → 音源装配 → 执行 → digest 全在那里）。
     // ⭐ `#170`：录制那一侧与这里**同一个** `project_dir` 语义（工程文件的父目录）。
-    let rendered = crate::render_core::render_project_f32_with_assets_under(
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
+    let rendered = crate::render_core::render_project_f32_with_assets_under_cancellable(
         project,
         options,
         sfz,
         assets,
         project_dir,
+        cancel.clone(),
     )?;
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     let (mut samples, frames, source_label, mut digest) = (
         rendered.samples,
         rendered.frames,
@@ -1372,6 +1435,9 @@ pub fn export_wav_with_sfz_file_and_assets_under(
             &preset,
         )?),
     };
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     // 本函数只负责**报告**：量化 ＋ 一次落盘走 [`write_interleaved_wav`]（唯一实现）。
     // ⭐ `#226`：削波读数（**只读**：在抖动／量化**之前**的浮点母带上量，⛔ 不改一个样本）。
     //    口径与 MCP 的 `data.clippedSamples` / `truePeakDbfs` / `headroomDb` 逐条相同
@@ -1411,6 +1477,9 @@ pub fn export_wav_with_sfz_file_and_assets_under(
                 suggested_source_trim_db: peak_dbfs.map(suggested_trim_db),
             })
         });
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     let (bytes, bits, durability_warning) = write_interleaved_wav_with_durability(
         path,
         &samples,

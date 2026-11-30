@@ -50,10 +50,10 @@
 //!    ——「模态持键盘」对按钮格同样成立。
 //!
 //! ⑩ 出处纪律（第三条 `#[test]`，⛔ 不开窗口）：八格的「序号 → 控件」表**只有一份**
-//!    （`.focus()` 调用点恒 9 = 首格 1 + 表 8）、三格按钮的键盘落点与它们的
-//!    `TouchArea` / 无障碍动作**是同一条回调**（`root.run()` 出现 7 处：四框 `accepted`
-//!    各 1 + 导出格三路各 1，全指向同一条 `callback run()`；`root.close()` 4 处：
-//!    trap 的 `Esc` 分支 + 关闭格三路；`root.limiter = !root.limiter` 3 处：开关三路）、
+//!    （`.focus()` 调用点恒 11 = 首格 1 + 表 8 + 关闭确认层 2）、三格按钮的键盘落点与
+//!    它们的 `TouchArea` / 无障碍动作**是同一条回调**（`root.run()` 出现 7 处：四框
+//!    `accepted` 各 1 + 导出格三路各 1；`root.close()` 7 处：request-close 分流 1 +
+//!    确认层两键的键鼠/无障碍各 2；`root.limiter = !root.limiter` 3 处：开关三路）、
 //!    ⛔ 不新增可寻址控件（`accessible-id:` 恒 12：11 格控件 + 实测行
 //!    `export-wav-measurement` ⇒ 默认帧与 `tests/golden/linux/` 的 5 张基准一位不改）、
 //!    两个焦点读数都仍是**推导**。
@@ -117,6 +117,10 @@ use yeban_ui_test_port::render::report_line;
 /// 会话打开时刻（与 `tests/export_menu_repro_167.rs` 同一个夹具常量）。
 const NOW_MS: u64 = 1_700_000_000_000;
 
+/// 同一测试目标里的活窗口共享宿主的 `WAV_EXPORT_IN_FLIGHT` 静态；并行跑时
+/// 「导出测试」会让「关闭测试」看到 exporting=true 而弹确认层。串行化三条判据。
+static TEST_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// 八格的语义顺序（⛔ 不是新的状态，只是给判据一个可读的名字）。
 /// ⭐ `T-FIX-57`：可见「浏览…」钮插在路径框之后（第 1 格），其后全体顺延 ——
 /// 与 `export_wav_dialog.slint` 的 `focused-control` 推导逐格同序。
@@ -169,6 +173,8 @@ fn build() -> live::LiveUi {
 /// 经真宿主回调打开导出弹窗：播种秒数 + 取焦（⛔ 不是直接 `set_export_wav_open(true)`，
 /// 那条绕过了宿主入口，秒数 stays 空，`focus-first-field` 也不跑）。
 fn open_dialog(ui: &yeban_app::ui::MainWindow) {
+    // 上一臂若刚导完，worker 可能还在清在途标志；join 后再开，避免测试互相污染。
+    let _ = yeban_app::host::wait_for_pending_export();
     ui.invoke_open_export_wav();
     assert!(ui.get_export_wav_open(), "宿主入口必须打开导出弹窗");
     assert_eq!(
@@ -290,6 +296,7 @@ fn wait_for_wav(path: &Path, timeout: Duration) -> WavInfo {
 
 #[test]
 fn tab_reaches_all_eight_slots_and_keyboard_fires_the_three_hand_drawn_controls() {
+    let _guard = TEST_GUARD.lock().unwrap_or_else(|error| error.into_inner());
     let mut live = build();
     let ui = live.ui().clone_strong();
 
@@ -403,6 +410,7 @@ fn tab_reaches_all_eight_slots_and_keyboard_fires_the_three_hand_drawn_controls(
 
 #[test]
 fn return_on_run_exports_a_real_wav_and_seconds_accepted_re_runs_shorter() {
+    let _guard = TEST_GUARD.lock().unwrap_or_else(|error| error.into_inner());
     let scratch = Scratch::new("run");
     let out1 = scratch.0.join("first.wav");
     let out2 = scratch.0.join("short.wav");
@@ -481,6 +489,15 @@ fn return_on_run_exports_a_real_wav_and_seconds_accepted_re_runs_shorter() {
         second.frames
     ));
 
+    // Tier-1 无事件循环 proxy：worker 的终局回写投递失败，只能由判据替它把
+    // UI 的导出中态落下（生产路径由 `upgrade_in_event_loop` 写回）。不落的话
+    // ✕ 会正确地弹「取消还是继续后台」，而不是这里要测的「空闲时直接关」。
+    assert!(
+        yeban_app::host::wait_for_pending_export(),
+        "第二次导出 worker 必须可 join"
+    );
+    ui.set_export_wav_exporting(false);
+
     // ⑥ Tab 到 ✕，Return 关闭。
     for (control, field) in [(LIMITER, -1), (RUN, -1), (CLOSE, -1)] {
         tab_once(&mut live, &ui, control, field);
@@ -500,6 +517,7 @@ fn return_on_run_exports_a_real_wav_and_seconds_accepted_re_runs_shorter() {
 /// 数原文会把解释当成实现。同一条教训实测于 run `41516839490`（`search_focus_key.rs` ⑤）。
 #[test]
 fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable() {
+    let _guard = TEST_GUARD.lock().unwrap_or_else(|error| error.into_inner());
     let dialog = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/dialogs/export_wav_dialog.slint"),
     )
@@ -508,8 +526,8 @@ fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable()
     // 轮转表只有一份：首格 1 + 表 8。
     assert_eq!(
         code.matches(".focus()").count(),
-        9,
-        "轮转表只有一份：.focus() 调用点恒 9（首格 1 + 表 8）"
+        11,
+        "轮转表只有一份：.focus() 调用点恒 11（首格 1 + 表 8 + 关闭确认层 2）"
     );
     // 可寻址控件：11 格控件 + 实测行 export-wav-measurement。
     assert_eq!(
@@ -520,8 +538,8 @@ fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable()
     // 模态内只有一个键盘入口 export-trap + 四格按钮容器。
     assert_eq!(
         code.matches("FocusScope {").count(),
-        5,
-        "FocusScope 恒 5（trap 1 + 四格按钮容器）"
+        7,
+        "FocusScope 恒 7（trap 1 + 四格按钮容器 + 关闭确认层 2）"
     );
     // 三格按钮的键盘 / 鼠标 / 无障碍三路是同一条回调（各出现恰好这么多次）。
     assert_eq!(
@@ -531,8 +549,8 @@ fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable()
     );
     assert_eq!(
         code.matches("root.close()").count(),
-        4,
-        "关闭落点只有 root.close()，共 4 处（trap 的 Esc 分支 + 关闭格三路）"
+        7,
+        "关闭落点只有 root.close()，共 7 处（request-close 分流 1 + 确认层两键各 2）"
     );
     assert_eq!(
         code.matches("root.limiter = !root.limiter").count(),

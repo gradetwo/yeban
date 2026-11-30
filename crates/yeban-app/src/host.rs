@@ -18544,6 +18544,29 @@ static PENDING_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()
 static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// 当前 WAV 导出 worker 的取消令牌。与 `WAV_EXPORT_IN_FLIGHT` 同生共死：
+/// spawn 前装、终局回写清。`cancel_wav_export` 只置位，不取走 Arc。
+static WAV_EXPORT_CANCEL: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> =
+    std::sync::Mutex::new(None);
+
+/// 取消在途 WAV 导出；返回 `true` = 确实有一个在途 worker 已收到取消。
+pub fn cancel_wav_export() -> bool {
+    let Ok(slot) = WAV_EXPORT_CANCEL.lock() else {
+        return false;
+    };
+    let Some(cancel) = slot.as_ref() else {
+        return false;
+    };
+    cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    true
+}
+
+/// 退出前取消并**等待** WAV worker 收手（join 返回后它不会再写盘）。
+pub fn cancel_and_wait_wav_export() {
+    let _ = cancel_wav_export();
+    let _ = wait_for_pending_export();
+}
+
 /// WAV 导出是否正在进行（判据用：终局后必须是 `false`，否则第二次点击会被拒绝）。
 #[must_use]
 pub fn wav_export_in_flight() -> bool {
@@ -23739,6 +23762,7 @@ pub fn wire_module_actions_with_shared(
                 }
             }
             ui.set_export_wav_measurement("实测 · 尚未导出（导出后显示真峰值与 LUFS）".into());
+            ui.set_export_wav_exporting(wav_export_in_flight());
             ui.set_export_wav_open(true);
             // `D-UI-19`（`[UI-A11Y-003]` §7.3 第 1 条）：遮罩盖住整帧 ⇒ 键盘也必须进来。
             // 在这一处同步取焦（⛔ 不用 `.slint` 的 `changed` 处理器：它要等事件循环
@@ -23763,6 +23787,27 @@ pub fn wire_module_actions_with_shared(
             ui.set_export_wav_open(false);
             if was_open {
                 ui.invoke_focus_shortcut_layer();
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_cancel_export_wav(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if cancel_wav_export() {
+                // 终局回写会覆盖这条；只表达「已收到取消」，⛔ 不提前说文件已停止。
+                ui.set_module_status_text("正在取消 WAV 导出…".into());
+                ui.set_module_status_succeeded(true);
+            } else {
+                // 竞态：worker 刚结束、终局回写还没到。清 UI 态并如实告知，不报错误。
+                ui.set_export_wav_exporting(false);
+                ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
+                ui.set_toast_is_error(false);
+                ui.set_show_floating_toast(true);
             }
         });
     }
@@ -23903,19 +23948,32 @@ pub fn wire_module_actions_with_shared(
                 return;
             }
             report_wav_progress(&ui, &target);
+            ui.set_export_wav_exporting(true);
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+                *slot = Some(std::sync::Arc::clone(&cancel));
+            }
+            let worker_cancel = std::sync::Arc::clone(&cancel);
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
-                let result = crate::export_wav::export_wav_with_sfz_file_and_assets(
+                let result = crate::export_wav::export_wav_with_sfz_file_and_assets_under_cancellable(
                     &project,
                     &target,
                     wav_options,
                     sfz,
                     &assets,
+                    None,
+                    Some(worker_cancel),
                 );
                 let scheduled = weak2.upgrade_in_event_loop(move |ui| {
                     // T-FIX-1163：终局回写一到就清在途标志（第二次点击从此不再被拒）。
+                    // T-FIX-2003175：同时清取消令牌与 UI 的「导出中」态。
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    ui.set_export_wav_exporting(false);
+                    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+                        *slot = None;
+                    }
                     let (receipt, ok, clipping_warning, success_line, measurement) = match result {
                         Ok(report) => {
                             // ⭐ `T-FIX-57`：落地路径先单独取一份 —— 成功提示条要
@@ -24098,6 +24156,23 @@ pub fn wire_module_actions_with_shared(
                                 measurement,
                             )
                         }
+                        Err(crate::export_wav::WavExportError::Cancelled) => {
+                            let receipt = module_receipt(
+                                "export-wav",
+                                &[
+                                    "outcome=cancelled".to_owned(),
+                                    format!("path={}", target.display()),
+                                ],
+                            );
+                            // 取消不是失败：中性终止回执 + 信息级提示，⛔ 不报「写出失败」。
+                            (
+                                receipt,
+                                true,
+                                String::new(),
+                                Some("WAV 导出已取消（未写入目标文件）".to_owned()),
+                                String::new(),
+                            )
+                        }
                         Err(error) => {
                             let reason = error.to_string();
                             (
@@ -24136,6 +24211,9 @@ pub fn wire_module_actions_with_shared(
                 // 在 worker 侧兜底清标志，⛔ 不把界面永久钉在"正在进行中"。
                 if scheduled.is_err() {
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+                        *slot = None;
+                    }
                 }
             });
             // ⭐ T-FIX-469：存句柄（判据 join 用）；并发导出时后者覆盖前者，与
@@ -40651,6 +40729,8 @@ pub fn wire_aether_actions(
                         if crate::dirty_guard::current_is_dirty(port.display().head) {
                             ui.set_quit_confirm_open(true);
                         } else {
+                            // T-FIX-2003175：退出前取消并等待 WAV worker；join 返回后它不会再写盘。
+                            cancel_and_wait_wav_export();
                             // `hide()` 返回 `Result`：退出路径上藏不住窗口不算致命，
                             // 但也不能 `.unwrap()`（窗口已被系统收走时会 panic）。
                             let _ = ui.window().hide();
@@ -43816,6 +43896,8 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
 
     // 真正退出：沿用 app-quit 的唯一出口（hide + quit_event_loop）。
     let quit_now = move || {
+        // T-FIX-2003175：所有「真正退出」出口都先取消并等待 WAV worker。
+        cancel_and_wait_wav_export();
         let _ = slint::quit_event_loop();
     };
 
@@ -43886,6 +43968,8 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return slint::CloseRequestResponse::KeepWindowShown;
                 }
             }
+            // T-FIX-2003175：干净关窗也是退出 ⇒ 先取消并等待 WAV worker。
+            cancel_and_wait_wav_export();
             slint::CloseRequestResponse::HideWindow
         });
     }
