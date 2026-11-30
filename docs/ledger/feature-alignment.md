@@ -35,11 +35,11 @@
 - 系统+GUI+TUI（MCP无）：5 行
 - 系统+MCP+TUI（GUI无）：3 行
 - 系统+GUI（MCP、TUI无）：2 行
-- 系统+MCP（GUI、TUI无）：13 行
+- 系统+MCP（GUI、TUI无）：14 行
 - 系统+TUI（GUI、MCP无）：1 行
-- 仅系统：9 行
-- 仅计划（系统也未实现）：5 行
-- 前端独有（系统没有）：4 行
+- 仅系统：12 行
+- 仅计划（系统也未实现）：2 行
+- 前端独有（系统没有）：3 行
 - **合计：99 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
@@ -214,7 +214,7 @@
 | 功能 | 系统（实现/计划 + 证据） | GUI 暴露（有/无 + 载体） | MCP 暴露（有/无 + 工具·参数） | TUI 暴露（有/无 + 载体） | 缺口：原因 / 计划 / 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | CLAP / VST3 插件宿主与崩溃看门狗 | 无｜`crates/yeban-plugin-host/src/lib.rs` 是 12 行纯文档占位（`pub fn` / `pub struct` 命中 0） | 部分｜`crates/yeban-app/ui/console/device_rack.slint` 的 `device-plugin-host-placeholder-card`（占位卡，不是真宿主） | 无｜无工具 | 无｜同 153，未到期 | 原因：`[v2.0.0]` 范围（`crates/yeban-plugin-host/src/lib.rs` 的 crate 文档自带 `[v2.0.0]` 标记）；计划：v2.0.0 插件宿主线；状态：未到期 |
-| 外部软件联动（如 iZotope RX）与 `notify` 热重载（≤500ms） | 无｜`crates/yeban-services/src/lib.rs` 是 10 行纯文档占位（`pub fn` / `pub struct` 命中 0）；`ARCH-EXT-*` 无代码 | 无｜无 | 无｜无 | 无｜未到期 | 原因：完全未实现；计划：v1.1.0 按 Wang 2026-11-29 裁决**不实现**。后续顺序：①热重载提示（仅资产/采样/SFZ/预置目录，变化只提示、用户确认后重载）②通用外部编辑器交接（不做 RX 专属进程或窗口发现）；状态：未到期（v1.1.0 不实现；后续线待排期） |
+| 外部软件联动（如 iZotope RX）与 `notify` 热重载（≤500ms） | 部分｜`crates/yeban-services/src/lib.rs`（**286 行**，不是 10 行占位）：`:98` 逐字 `pub struct FileWatcher {`（只盯 `WatchKind::{Assets, Samples, Sfz, Presets}` 四类目录的轮询检测，`:118` 逐字 `pub fn poll(&mut self) -> Vec<FileChange>`）、`:184` 逐字 `pub struct ReloadPrompt {`（`:198` 逐字 `pub fn message(&self) -> String`，文案明写「需要用户确认后才重载；本程序不会自动重载工程或采样字节，也不会替换 Take」）；crate 文档与 `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:457` 同口径「仅『热重载提示』已落地」；`ARCH-EXT-*` 里的 RX 联动、自动重载执行、MLS Ping 校准仍未实现 | 无｜`crates/yeban-app` **没有依赖** `yeban-services`（`grep -rn "yeban-services" crates/*/Cargo.toml` 只命中它自身与根清单 `Cargo.toml:176`）⇒ 无提示横幅、无「重载 / 忽略」确认按钮 | 无｜规范十工具与扩展工具都没有热重载/外部文件变化面（`grep -rn "FileWatcher\|ReloadPrompt" crates/yeban-mcp/src` 命中 0） | 无｜`crates/yeban-tui` 同样未依赖 `yeban-services`（同上 `grep` 读数），无变化提示 | 原因：旧登记「10 行纯文档占位、`pub fn` / `pub struct` 命中 0、完全未实现」已被实测推翻（286 行、两个 `pub struct`、`poll` 与 `message` 都在）；**仍成立的真实缺口**：① 只提示、不重载 —— crate 不持有工程状态，没有触发重载的接口；② 三个前端都没有消费者（依赖图未接）；③ RX 联动 / 自动重载 / MLS Ping 校准未实现；计划：①把 `FileWatcher::poll` 接到宿主心跳、`ReloadPrompt` 接到一条确认后走既有换工程/重扫路径的提示（属代码单，另立项）；②按 v1.1.0 裁决不实现（Wang 2026-11-29）；状态：PENDING（2026-12-01 按尖端 `8193be5cf` 实测重写） |
 | MLS Ping 声学脉冲延迟校准 | 无｜`crates/yeban-services/src/lib.rs` 只有文档占位；`grep -rn -i "mls\|ping" docs/ledger/audio-latency-notes.md` 命中 0 | 无｜无 | 无｜无 | 无｜未到期 | 原因：完全未实现（与 `BASELINE-005` 的"机器就绪、门禁仍 PENDING"是两件事）；计划：v1.1.0 **不实现**；后续排序最后，须有真实声卡、扬声器与麦克风验收；状态：未到期（v1.1.0 不实现；后续线待排期） |
 | ASIO 可选特性与反向 VST3 打包（`yeban-vst`） | 无｜`grep -rn -i asio crates/*/Cargo.toml Cargo.toml` 命中 0（`docs/ledger/phase-status.md` §1 `ROAD-M-1-004`）；`crates/yeban-vst/src/lib.rs` 是 11 行占位且 `[dependencies]` 为空（`ROAD-M-1-003`） | 无｜无 | 无｜无 | 无｜人类决策中 | 原因：法务确认未做（`HD-34`），且没有 `asio` 特性可标 `unverified`；反向打包属 `[v2.0.0]`；计划：人类法务签字 + v2.0.0；状态：人类决策中 ⚠ **2026-10-22 就地更正（读数）**：`grep -rn -i asio crates/*/Cargo.toml Cargo.toml` 实测 **1** 命中（`crates/yeban-midi-io/Cargo.toml:18` 的注释「`asio`/`experimental-*` 同族处理」），**不是 0**。**结论与读数分开**：结论「`asio` 未定义、不引入」**仍成立**（唯一命中是说明性注释，不是特性声明）；而「命中 0」为假。 |
 | 待合并提案列表 | 已实现｜`crates/yeban-mcp/src/domain/mod.rs` 的 `Domain.proposals: BTreeMap<EntityId, Proposal>`（内存记录，`Plan::ListProposals` 只读回传；`src/output_schema.rs` 给五个主力工具发布 `outputSchema`） | 无｜无提案列表面板 | 有｜`yeban_list_proposals`（可选 `kind`；出参 `proposals[]` / `openCount` / `totalCount` / `mergeTool`） | 无｜无提案列表 | 原因：`#174` 验收发现提案不跨进程且无法列出 ⇒ 进程崩溃后成孤儿；计划：本工具让同一进程内可发现与可恢复，⛔ 不承诺跨进程恢复（记录不进 `project.json`）；状态：待接线 |
