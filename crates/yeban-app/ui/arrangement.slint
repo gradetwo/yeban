@@ -3477,20 +3477,22 @@ export component ArrangementViewport inherits Rectangle {
             // ③ 比例与位移全部用容器高，不再引用 flickable.height。
             // 纯视觉条、无文案，不影响 9 个语种词表与拟物化分支。
             arr_scroll_bar := Rectangle {
+                accessible-role: slider;
+                accessible-id: "arr-vscroll-bar";
                 visible: arr_scroll_bar.thumb-h < arr_lanes_container.height - 3px;
-                // 命中面 10px（视觉槽仍是右侧 4px，x=6px）：拖动不必去戳 4px 的细线。
-                x: arr_lanes_container.width - 13px;
+                // 命中面 12px；视觉槽 6px ⇒ 1080 展开底栏时不再是一条几乎看不见的 4px 暗线。
+                x: arr_lanes_container.width - 14px;
                 y: 3px;
-                width: 10px;
+                width: 12px;
                 height: arr_lanes_container.height - 6px;
                 background: transparent;
 
                 Rectangle {
                     x: 6px;
-                    width: 4px;
+                    width: 6px;
                     height: arr_scroll_bar.height;
-                    border-radius: 2px;
-                    background: #2b3140;
+                    border-radius: 3px;
+                    background: #3a4658;
                 }
 
                 // 滑块高 = 可视高 × (可视高 / 内容高)，下限 28px；上限压到轨槽高，
@@ -3512,17 +3514,17 @@ export component ArrangementViewport inherits Rectangle {
                     accessible-role: slider;
                     accessible-id: "arr-scroll-thumb";
                     x: 6px;
-                    width: 4px;
+                    width: 6px;
                     height: arr_scroll_bar.thumb-h;
                     y: Math.min(
                         arr_scroll_bar.height - arr_scroll_bar.thumb-h,
                         Math.max(0px, (-arr_tracks_flickable.content-y) * (arr_lanes_container.height / max(1px, arr_tracks_flickable.content-height)))
                     );
-                    border-radius: 2px;
-                    background: #404c5f;
+                    border-radius: 3px;
+                    background: #7285a3;
                 }
 
-                // ⭐ T-FIX-860：纯视觉条 → 可拖。命中区比 4px 视觉宽（10px，向左扩 3px），
+                // ⭐ T-FIX-860：纯视觉条 → 可拖。命中面 12px、视觉槽 6px（向左留 6px 命中余量），
                 // fraction 口径与 handle-arr-scroll 的纵向分支同一款：
                 // content-y = -fraction × (content-height − viewport-height)，夹在 [-max, 0]。
                 TouchArea {

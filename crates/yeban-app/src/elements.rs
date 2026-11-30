@@ -897,6 +897,44 @@ impl ElementRegistry {
             false,
         );
 
+        // ⭐ T-FIX-1922：左栏 Channel Strip / INSERTS 的可见滚动容器（1080 展开底栏时
+        // 内容高于视口，必须能滚到 INSERTS 与下方推子）。
+        registry.add(
+            "inspector-scroll",
+            ElementKind::List,
+            "left_panel.slint",
+            "左栏检查器滚动区",
+            false,
+        );
+        registry.add(
+            "inspector-scroll-bar",
+            ElementKind::Slider,
+            "left_panel.slint",
+            "左栏检查器滚动条轨道",
+            false,
+        );
+        registry.add(
+            "inspector-scroll-thumb",
+            ElementKind::Slider,
+            "left_panel.slint",
+            "左栏检查器滚动条滑块",
+            false,
+        );
+        registry.add(
+            "inspector-scroll-groove",
+            ElementKind::Slider,
+            "left_panel.slint",
+            "左栏检查器滚动条拖动面",
+            false,
+        );
+        registry.add(
+            "inspector-inserts",
+            ElementKind::List,
+            "left_panel.slint",
+            "当前通道 INSERTS 插槽区",
+            false,
+        );
+
         // ------------------------------------------------------------ Arrangement View
         registry.add(
             "workspace-arrangement-canvas",
@@ -937,6 +975,15 @@ impl ElementRegistry {
             ElementKind::Slider,
             "arrangement.slint",
             "编曲区横向滚动条拖动面",
+            false,
+        );
+        // ⭐ T-FIX-1922：纵向滚动条轨道本身也登记（可见槽从 4px 加宽到 6px），
+        // 判据可在 1080 展开底栏时直接量它的宽度。
+        registry.add(
+            "arr-vscroll-bar",
+            ElementKind::Slider,
+            "arrangement.slint",
+            "编曲区纵向滚动条轨道",
             false,
         );
         registry.add(

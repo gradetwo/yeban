@@ -259,7 +259,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             clip: true;
 
             insp_flick := Flickable {
-            width: insp_host.width;
+                accessible-role: list;
+                accessible-id: "inspector-scroll";
+                width: insp_host.width;
             height: insp_host.height;
             content-width: self.width;
             content-height: Math.max(self.height, insp_body.preferred-height);
@@ -608,6 +610,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
                         // Section 2: Inserts / Effect Slots (Top-to-bottom signal flow)
                         VerticalLayout {
+                            accessible-role: list;
+                            accessible-id: "inspector-inserts";
                             spacing: 4px;
                             HorizontalLayout {
                                 alignment: space-between;
@@ -1336,30 +1340,76 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             // ⚠ 判据必须是 `insp_body.preferred-height`（真内容高），⛔ 不能用 `content-height`：
             //   后者写成 `Math.max(self.height, …)`，恒 >= 视口高，判据会恒真。
             insp_sb := Rectangle {
+                accessible-role: slider;
+                accessible-id: "inspector-scroll-bar";
                 visible: insp_body.preferred-height > insp_flick.height + 1px;
-                x: insp_host.width - 11px;
+                x: insp_host.width - 14px;
                 y: 4px;
-                width: 4px;
+                width: 12px;
                 height: insp_host.height - 8px;
-                border-radius: 2px;
-                background: #2b3140;
+                background: transparent;
+
+                // 视觉槽 6px ＋ 命中面 12px：1080 展开底栏时不是一条几乎看不见的 4px 暗线。
+                Rectangle {
+                    x: 6px;
+                    width: 6px;
+                    height: insp_sb.height;
+                    border-radius: 3px;
+                    background: #3a4658;
+                }
 
                 property <length> thumb-h: Math.min(
                     insp_sb.height,
                     Math.max(
+                        28px,
                         (insp_sb.height * insp_sb.height) / max(1px, insp_body.preferred-height)
                     )
                 );
+                property <float> drag-frac: 0.0;
+                property <length> drag-y: 0px;
                 Rectangle {
-                    width: insp_sb.width;
+                    accessible-role: slider;
+                    accessible-id: "inspector-scroll-thumb";
+                    x: 6px;
+                    width: 6px;
                     height: insp_sb.thumb-h;
                     // 滚动位移取反：`content-y`（旧名 `viewport-y`）向下滚为负值。
                     y: Math.min(
                         insp_sb.height - insp_sb.thumb-h,
-                        Math.max(0px, (0px - insp_flick.content-y) * (insp_sb.height / max(1px, insp_body.preferred-height)))
+                        Math.max(0px,
+                            (0px - insp_flick.content-y)
+                                / max(1px, insp_body.preferred-height - insp_flick.height)
+                                * (insp_sb.height - insp_sb.thumb-h))
                     );
-                    border-radius: 2px;
-                    background: #404c5f;
+                    border-radius: 3px;
+                    background: #7285a3;
+                }
+
+                insp_scroll_touch := TouchArea {
+                    accessible-role: slider;
+                    accessible-id: "inspector-scroll-groove";
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: MouseCursor.pointer;
+                    pointer-event(event) => {
+                        if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                            insp_sb.drag-frac = Math.min(1.0, Math.max(0.0,
+                                (0px - insp_flick.content-y)
+                                    / Math.max(1px, insp_body.preferred-height - insp_flick.height)));
+                            insp_sb.drag-y = self.mouse-y;
+                            return EventResult.accept;
+                        }
+                        EventResult.reject
+                    }
+                    moved => {
+                        if self.pressed {
+                            let usable = Math.max(1px, insp_sb.height - insp_sb.thumb-h);
+                            let fraction = Math.min(1.0, Math.max(0.0,
+                                insp_sb.drag-frac + (self.mouse-y - insp_sb.drag-y) / usable));
+                            insp_flick.content-y = -fraction
+                                * Math.max(0px, insp_body.preferred-height - insp_flick.height);
+                        }
+                    }
                 }
             }
         }
