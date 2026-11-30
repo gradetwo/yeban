@@ -220,6 +220,23 @@ impl DemoDownloadState {
     }
 }
 
+/// ⭐ T-FIX-2003006：一键试听的推荐条目。
+///
+/// 优先级：用户已选中且有效 ⇒ 第一首官方 demo（`download.is_some()`）⇒ 第一首本地 demo。
+/// 纯函数，宿主与判据共用同一份选择口径。
+#[must_use]
+pub fn recommended_demo_index(entries: &[DemoEntry], requested: Option<usize>) -> Option<usize> {
+    if let Some(index) = requested
+        && entries.get(index).is_some()
+    {
+        return Some(index);
+    }
+    entries
+        .iter()
+        .position(|entry| entry.download.is_some())
+        .or_else(|| entries.iter().position(|entry| entry.download.is_none()))
+}
+
 /// 演示封面的三态（T-FIX-541）：没有封面文件 / 有且解码成功 / 有但解码失败。
 ///
 /// 两态（`Option<PathBuf>`）只能表达"有没有文件"，不能表达"解没解开" ——
@@ -1787,6 +1804,24 @@ fn days_ago_label(lang: Language, n: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// T-FIX-2003006：一键试听优先用选中的，其次官方 demo，最后本地 demo。
+    #[test]
+    fn quick_play_prefers_selection_then_official_then_local() {
+        let spec = &crate::demo_download::DEMOS[0];
+        let official = super::pending_official_demo_entry(spec);
+        let mut local = official.clone();
+        local.download = None;
+        let entries = vec![local.clone(), official.clone()];
+        assert_eq!(super::recommended_demo_index(&entries, Some(0)), Some(0));
+        assert_eq!(super::recommended_demo_index(&entries, None), Some(1));
+        assert_eq!(
+            super::recommended_demo_index(&[local.clone()], None),
+            Some(0)
+        );
+        assert_eq!(super::recommended_demo_index(&[], None), None);
+        assert_eq!(super::recommended_demo_index(&entries, Some(99)), Some(1));
+    }
+
     /// T-FIX-168：小节数必须按拍号**分母**换算（6/8 末端 6×PPQ ⇒ 2 小节）。
     #[test]
     fn demo_span_counts_bars_with_the_time_signature_denominator() {

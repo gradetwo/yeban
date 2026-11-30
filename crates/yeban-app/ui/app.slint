@@ -1381,6 +1381,8 @@ export component MainWindow inherits Window {
     callback startup-demo-download(int);
     callback startup-demo-cancel-download(int);
     callback startup-demo-download-drain-requested();
+    // ⭐ T-FIX-2003006：一键试听（宿主自选 demo → 自动下载 → 自动打开并播放）。
+    callback startup-demo-quick-play(int);
     callback startup-cycle-key(int);
     callback startup-entry-activated(int);
     callback startup-new-project();
@@ -3461,6 +3463,7 @@ export component MainWindow inherits Window {
             rate-index <=> root.startup-rate-index;
             category-selected(c) => { root.startup-category-selected(c); }
             demo-download(i) => { root.startup-demo-download(i); }
+            demo-quick-play(i) => { root.startup-demo-quick-play(i); }
             demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }
             demo-cancel-download(i) => { root.startup-demo-cancel-download(i); }
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }

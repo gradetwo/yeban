@@ -3640,6 +3640,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "startup-demo-quick-play-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "一键试听演示工程",
+            false,
+        );
+        registry.add(
             "startup-demo-download-button",
             ElementKind::Button,
             "dialogs/startup_chooser.slint",

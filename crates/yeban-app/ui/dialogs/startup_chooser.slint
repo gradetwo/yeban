@@ -91,6 +91,9 @@ export component StartupChooserDialog inherits Rectangle {
     callback demo-download(int);
     callback demo-cancel-download(int);
     callback demo-download-drain-requested();
+    // ⭐ T-FIX-2003006：一键试听 —— 宿主自选一首 demo，缺则自动下载、下载完自动打开并播放。
+    // 参数 = 建议的演示条目 entry-index（-1 = 宿主自己挑）；下载/打开状态沿用下面三格与 open-* 三格。
+    callback demo-quick-play(int);
     // ⭐ T-FIX-1097：选中任何演示行都上抛，宿主据此立刻刷新下载条三格。
     callback demo-selection-changed(int);
     // T-ISS：启动器「打开工程」的取消入口（Esc/✕/页脚取消在宿主里改走这里）。
@@ -2321,6 +2324,34 @@ export component StartupChooserDialog inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 clicked => { root.open-existing(); }
+            }
+        }
+
+        // ⭐ T-FIX-2003006：一键试听（新用户 1–2 次点击直达完整播放）。
+        // 宿主自选一首 demo：缺则自动下载（下面下载条全程显示下什么/多大/进度/成败），
+        // 下载完自动打开并起播；open-* 三格显示"正在打开 demo…"的持续状态。
+        Rectangle {
+            visible: root.category == 2;
+            x: 24px;
+            y: parent.height - 140px;
+            width: 232px;
+            height: 38px;
+            background: Tokens.accent;
+            border-radius: Tokens.radius-md;
+            accessible-role: button;
+            accessible-id: "startup-demo-quick-play-button";
+            accessible-label: @tr("一键试听 demo");
+            accessible-action-default => { root.demo-quick-play(root.selected-entry); }
+            UiText {
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                text: @tr("▶ 一键试听 demo");
+                color: Tokens.ink-0; font-size: Tokens.font-size-md;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            TouchArea {
+                width: parent.width; height: parent.height;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.demo-quick-play(root.selected-entry); }
             }
         }
 
