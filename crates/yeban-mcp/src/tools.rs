@@ -972,6 +972,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_query_project",
         summary: concat!(
             "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
+            "；顶层 `historyCommits` 是工程级提交数，与 `commitModel`（只描述本次调用）分工不同",
             " ⚠ stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,

@@ -155,9 +155,14 @@ fn commit_model_is_self_described_per_category() {
     );
     assert_eq!(auto_merged["pendingMerge"], json!(false), "{auto_merged}");
 
-    // ③ 只读查询 ⇒ `none`。
+    // ③ 只读查询 ⇒ `none`；但同一回执必须另给**工程级**提交历史，
+    // 否则客户端会把 `none` 误读成"工程没有提交"（T-FIX-1976）。
     let query = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
     assert_eq!(query[COMMIT_MODEL_KEY], json!("none"), "{query}");
+    let query_history = query["historyCommits"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("query 必须带工程级 historyCommits: {query}"));
+    assert!(query_history >= 1, "新工程至少有一条根提交: {query}");
 
     // ④ `merge` 本身就是"合并这一步" ⇒ `direct`（⛔ 不是回到 `proposal` 语义）。
     let proposal_id = proposal["proposal"]["proposalId"]
@@ -188,6 +193,33 @@ fn commit_model_is_self_described_per_category() {
         automation[COMMIT_MODEL_KEY],
         json!("direct"),
         "直接提交类工具必须自述 direct: {automation}"
+    );
+
+    // ⑤-b 编辑之后紧接 query：`commitModel` 仍是"本次调用"的 `none`，
+    // 但 `historyCommits` 必须随工程提交历史前进 —— 两者不再互相冒充。
+    let after_edit = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    assert_eq!(after_edit[COMMIT_MODEL_KEY], json!("none"), "{after_edit}");
+    let after_history = after_edit["historyCommits"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("query 必须带工程级 historyCommits: {after_edit}"));
+    assert!(
+        after_history > query_history,
+        "直接编辑后工程级提交数必须前进: before={query_history} after={after_history}"
+    );
+
+    // ⑤-c save 的 `commitModel: none` 与 `historyCommits` 并排出现时，
+    // 前者只表示"本次调用不产生提交"，后者是工程级读数；二者口径必须一致。
+    let saved = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_save_project",
+        json!({"force": true}),
+    );
+    assert_eq!(saved[COMMIT_MODEL_KEY], json!("none"), "{saved}");
+    assert_eq!(
+        saved["historyCommits"].as_u64(),
+        Some(after_history),
+        "save 与 query 的工程级提交数必须同口径: {saved}"
     );
 
     // ⑥ 撤销移动的是工程头，没有"下一步去合并" ⇒ `direct`。

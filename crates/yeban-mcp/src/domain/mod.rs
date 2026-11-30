@@ -4189,7 +4189,15 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let query = view::parse(&call.arguments)?;
-    let data = view::data(project, &query)?;
+    let history_commits = domain.commit_count();
+    let mut data = view::data(project, &query)?;
+    // T-FIX-1976：`commitModel` 只描述**本次调用**（查询从不提交 ⇒ `none`），
+    // 工程是否有提交历史必须另有工程级读数。此前 query 没有这个读数，客户端只能
+    // 把 `commitModel: "none"` 误读成"工程没有提交"，从而与 edit/merge 的 `direct`
+    // 回执互相矛盾。`historyCommits` 与 `yeban_save_project` 同名字段同口径。
+    if let Some(map) = data.as_object_mut() {
+        map.insert("historyCommits".to_owned(), Value::from(history_commits));
+    }
     Ok(Plan::Query { data })
 }
 
