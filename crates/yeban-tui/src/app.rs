@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use yeban_app::bridge::{self, NewTrackKind};
 use yeban_app::engine_host::{EditMark, EngineHost, PublishOutcome};
-use yeban_app::export_wav::WavExportOptions;
+use yeban_app::export_wav::{WavExportOptions, WavMeasurement, measure_master_samples};
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
 use yeban_app::import_midi::MidiImportOptions;
 use yeban_app::input::{Action, InputContext, MixerParam, MsStep, Resolution, View};
@@ -56,6 +56,103 @@ pub struct ExportReceipt {
     pub sample_rate: u32,
     /// 位深（bits per sample）。
     pub bits: u16,
+    /// 写盘前浮点母带的只读测量；`None` = 采样率不受 BS.1770 支持或没有完整帧。
+    ///
+    /// 测量发生在 [`App::export_wav`] 的渲染之后、量化写盘之前，读的就是这次导出的
+    /// 同一份样本；⛔ 不修改样本、⛔ 不施加增益或限幅。
+    pub measurement: Option<WavMeasurement>,
+}
+
+impl ExportReceipt {
+    /// 底栏那条可读的实测行（真峰值 / 积分响度 / LRA ＋ 口径与不可测原因）。
+    #[must_use]
+    pub fn measurement_line(&self) -> String {
+        measurement_line(self.sample_rate, 2, self.frames, self.measurement)
+    }
+}
+
+/// 显示层使用的真峰值参考上限（dBTP）。
+///
+/// ⚠ **只作显示判读**：不进入 [`WavExportOptions`]、不改变增益、不触发限幅。
+/// 任务裁决的原文是“默认真峰值上限参考 -1.0 dBTP 只作显示判读，不自动改声”。
+pub const PLATFORM_TRUE_PEAK_REFERENCE_DBTP: f32 = -1.0;
+
+/// 把一次测量渲染成 TUI 底栏可读的一行。
+///
+/// 口径与 [`WavMeasurement`] 一致：16× 真峰值、BS.1770 积分响度（400 ms 门限块）、
+/// 3 s 短时 LRA；`channels` 只影响显示，测量本身由
+/// [`measure_master_samples`] 按左/右声道合成。`None` 的读数会写明原因（全静音、
+/// 短于窗口、采样率不受支持），⛔ 不写成 `0`。
+#[must_use]
+pub fn measurement_line(
+    sample_rate: u32,
+    channels: usize,
+    frames: u64,
+    measurement: Option<WavMeasurement>,
+) -> String {
+    let rate_khz = f64::from(sample_rate) / 1000.0;
+    let seconds = if sample_rate == 0 {
+        0.0
+    } else {
+        frames as f64 / f64::from(sample_rate)
+    };
+    let Some(measured) = measurement else {
+        let reason = if frames == 0 {
+            "无完整帧"
+        } else {
+            "采样率不在 BS.1770 K 加权支持集（44.1/48/88.2/96/192 kHz）"
+        };
+        return format!("实测 · 不可测：{reason} · 口径 {rate_khz:.1} kHz/{channels}ch");
+    };
+    let true_peak = measured.true_peak_dbtp.map_or_else(
+        || {
+            if frames == 0 {
+                "不可测（无音频）".to_owned()
+            } else {
+                "不可测（全静音）".to_owned()
+            }
+        },
+        |peak| {
+            let delta = peak - PLATFORM_TRUE_PEAK_REFERENCE_DBTP;
+            let judge = if delta > 0.0 {
+                format!("超参考 {delta:.2} dB")
+            } else if delta < 0.0 {
+                format!("低于参考 {:.2} dB", -delta)
+            } else {
+                "正好等于参考".to_owned()
+            };
+            format!(
+                "{peak:+.2} dBTP（参考上限 {PLATFORM_TRUE_PEAK_REFERENCE_DBTP:.1} dBTP，\
+                 {judge}；仅判读）"
+            )
+        },
+    );
+    let integrated = measured.integrated_lufs.map_or_else(
+        || {
+            if seconds < 0.4 {
+                "不可测（短于 400 ms 积分窗）".to_owned()
+            } else if measured.true_peak_dbtp.is_none() {
+                "不可测（全静音）".to_owned()
+            } else {
+                "不可测（未过绝对门限）".to_owned()
+            }
+        },
+        |lufs| format!("{lufs:+.1} LUFS"),
+    );
+    let lra = measured.loudness_range_lu.map_or_else(
+        || {
+            if seconds < 3.0 {
+                "不可测（短于 3 s）".to_owned()
+            } else {
+                "不可测（无过门限短时值）".to_owned()
+            }
+        },
+        |lu| format!("{lu:.1} LU"),
+    );
+    format!(
+        "实测 · 真峰值 {true_peak} · 积分 {integrated} · LRA {lra} · \
+         口径 {rate_khz:.1} kHz/{channels}ch · 积分窗 400 ms/LRA 3 s"
+    )
 }
 
 /// 一条语义行（T-FIX-86③）：角色 / 标签 / 序，**与 GUI 同一套角色词**。
@@ -4099,20 +4196,8 @@ impl App {
         Ok(report)
     }
 
-    /// 离线导出 WAV（生产渲染路径：引擎乐器，非最小音源）。
-    ///
-    /// # Errors
-    /// 渲染或写盘失败时返回错误文本。
-    pub fn export_wav(&mut self, path: &Path) -> Result<ExportReceipt, String> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-            && !parent.is_dir()
-        {
-            return Err(format!(
-                "写 WAV 失败：目录不存在 `{}`（先创建目录，或换一个已存在的路径）",
-                parent.display()
-            ));
-        }
+    /// 计算这次导出的渲染参数（与 `:export wav` 共用；`measure` 也走这一份）。
+    fn export_render_options(&self) -> (u32, WavExportOptions) {
         let sample_rate = sample_rate_hz(self.project.audio_config.sample_rate);
         let seconds = self.project_len_ticks() as f64 / self.ticks_per_beat().max(1) as f64 * 60.0
             / self.project.bpm.max(1.0);
@@ -4123,6 +4208,21 @@ impl App {
             channels: 2,
             ..Default::default()
         };
+        (sample_rate, options)
+    }
+
+    /// 渲染当前工程（不写盘）。`:export wav` 与 `:measure` 共用同一条生产渲染路径。
+    fn render_for_export(
+        &self,
+    ) -> Result<
+        (
+            u32,
+            WavExportOptions,
+            yeban_app::render_core::RenderProjectOutput,
+        ),
+        String,
+    > {
+        let (sample_rate, options) = self.export_render_options();
         let assets: Vec<(yeban_model::ids::AssetHash, Vec<u8>)> = self
             .archive
             .as_ref()
@@ -4141,6 +4241,42 @@ impl App {
             project_dir.as_deref(),
         )
         .map_err(|error| format!("渲染失败：{error}"))?;
+        Ok((sample_rate, options, output))
+    }
+
+    /// 只读测量当前工程（`:measure` 的落点）：渲染后测真峰值 / 积分响度 / LRA，
+    /// ⛔ 不写任何文件、⛔ 不修改工程、⛔ 不施加增益或限幅。
+    ///
+    /// # Errors
+    ///
+    /// 渲染失败时返回原因；单个数测不出不是错误，会由 [`measurement_line`] 写明。
+    pub fn measure_current_project(&mut self) -> Result<Option<WavMeasurement>, String> {
+        let (sample_rate, _options, output) = self.render_for_export()?;
+        let measurement = measure_master_samples(&output.samples, 2, sample_rate);
+        self.log_line(measurement_line(sample_rate, 2, output.frames, measurement));
+        Ok(measurement)
+    }
+
+    /// 离线导出 WAV（生产渲染路径：引擎乐器，非最小音源）。
+    ///
+    /// 写盘前对**同一份浮点母带**做只读测量（16× 真峰值 / BS.1770 积分响度 /
+    /// 3 s LRA），结果进 [`ExportReceipt::measurement`] 并在底栏显示；
+    /// 测量不改变样本，也不触发任何响度归一或限幅。
+    ///
+    /// # Errors
+    /// 渲染或写盘失败时返回错误文本。
+    pub fn export_wav(&mut self, path: &Path) -> Result<ExportReceipt, String> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.is_dir()
+        {
+            return Err(format!(
+                "写 WAV 失败：目录不存在 `{}`（先创建目录，或换一个已存在的路径）",
+                parent.display()
+            ));
+        }
+        let (sample_rate, options, output) = self.render_for_export()?;
+        let measurement = measure_master_samples(&output.samples, 2, sample_rate);
         let (bytes, bits) = yeban_app::export_wav::write_interleaved_wav(
             path,
             &output.samples,
@@ -4155,6 +4291,7 @@ impl App {
             frames: output.frames,
             sample_rate,
             bits,
+            measurement,
         };
         self.last_export = Some(receipt);
         self.log_line(format!(
@@ -4163,6 +4300,7 @@ impl App {
             receipt.bytes,
             receipt.frames as f64 / f64::from(receipt.sample_rate)
         ));
+        self.log_line(receipt.measurement_line());
         Ok(receipt)
     }
 
@@ -5245,6 +5383,15 @@ impl App {
             "auto" => {
                 // :auto —— 六类目标的泳道清单 / 打开 / 新建（见 `command_automation`）。
                 self.command_automation(rest);
+            }
+            "measure" | "loudness" => {
+                // :measure / :loudness —— 只读测量当前工程：真峰值 / 积分响度 / LRA。
+                // 与 `:export wav` 共用同一条渲染路径，但⛔ 不写盘、⛔ 不修改工程。
+                if !rest.trim().is_empty() {
+                    self.log_line("用法：:measure（不带参数）".to_owned());
+                } else if let Err(error) = self.measure_current_project() {
+                    self.log_line(error);
+                }
             }
             "export" => {
                 // 形态：export wav <path> / export midi <path> / export <path>（默认 wav）。

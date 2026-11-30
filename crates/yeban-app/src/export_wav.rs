@@ -787,6 +787,79 @@ fn sample_peak(samples: &[f32]) -> f32 {
     peak
 }
 
+/// 一次只读母带测量的三个可显示读数。
+///
+/// 所有 `Option` 的 `None` 都表示**测不出**，⛔ 不是 `0`：
+/// - 全静音 ⇒ 真峰值与积分响度都测不出；
+/// - 短于 400 ms ⇒ 积分响度测不出；
+/// - 短于 3 s ⇒ LRA 测不出。
+///
+/// 口径由 [`measure_master_samples`] 写明（16× 真峰值、BS.1770 积分响度）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WavMeasurement {
+    /// 真峰值（dBTP；16× 多相过采样）。
+    pub true_peak_dbtp: Option<f32>,
+    /// 门限积分响度（LUFS；BS.1770，400 ms 门限块）。
+    pub integrated_lufs: Option<f32>,
+    /// 响度范围（LU；3 s 短时窗口，−20 LU 相对门限）。
+    pub loudness_range_lu: Option<f32>,
+}
+
+/// 对交错 `f32` 样本做**只读**母带测量。
+///
+/// 这是 GUI / CLI / TUI 显示真峰值与 LUFS 的同一个入口：内部直接调用
+/// [`yeban_render::mastering::measure_master`]（母带口径 **16×** 真峰值），
+/// ⛔ 不复制测量公式、⛔ 不修改 `samples`、⛔ 不施加任何增益或限幅。
+///
+/// # 口径
+///
+/// - **采样率**：`measure_master` 只接受 44.1 / 48 / 88.2 / 96 / 192 kHz
+///   （BS.1770 K 加权系数集）；其它采样率返回 `None`，⛔ 不静默按 48 kHz 算。
+/// - **声道**：`channels == 1` ⇒ 同一路喂左右两个检测器；`channels >= 2` ⇒
+///   左 = 声道 0、右 = 声道 1（与 MCP 的 `MASTER_CHANNELS` 口径一致）。
+/// - **积分窗口**：BS.1770 门限积分（400 ms 块；短于 400 ms 或全静音 ⇒ `None`）。
+/// - **LRA**：3 s 短时窗口、1 s 步进、−20 LU 相对门限（短于 3 s 或没有过门限值 ⇒ `None`）。
+/// - **真峰值**：16× 多相过采样；全零信号 ⇒ `None`，⛔ 不编造 `0 dBTP`。
+///
+/// 返回 `None` 仅表示**整条测量链不可用**（采样率不受支持或没有完整帧）；
+/// 单个数测不出时返回 `WavMeasurement` 里对应的 `None`，以便调用方区分“格式不支持”
+/// 与“信号太短/太静”。
+#[must_use]
+pub fn measure_master_samples(
+    samples: &[f32],
+    channels: usize,
+    sample_rate: u32,
+) -> Option<WavMeasurement> {
+    let channels = channels.max(1);
+    let frames = samples.len() / channels;
+    if frames == 0 {
+        return None;
+    }
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    for frame in 0..frames {
+        let base = frame * channels;
+        left.push(samples[base]);
+        right.push(if channels >= 2 {
+            samples[base + 1]
+        } else {
+            samples[base]
+        });
+    }
+    let master = yeban_render::mastering::measure_master(sample_rate, &left, &right)?;
+    Some(WavMeasurement {
+        true_peak_dbtp: master
+            .true_peak_dbtp
+            .is_finite()
+            .then_some(master.true_peak_dbtp),
+        integrated_lufs: master
+            .integrated_lufs
+            .is_finite()
+            .then_some(master.integrated_lufs),
+        loudness_range_lu: master.loudness_range_lu.filter(|value| value.is_finite()),
+    })
+}
+
 /// 真峰值（dBFS）：与 MCP **同一个**测量实现（`yeban-render::mastering::measure_master`，
 /// 母带口径 **16×** 多相过采样）。
 ///
@@ -799,32 +872,16 @@ fn measure_master_metrics(
     channels: usize,
     sample_rate: u32,
 ) -> (Option<f32>, Option<f32>, Option<f32>) {
-    let channels = channels.max(1);
-    let frames = samples.len() / channels;
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    for frame in 0..frames {
-        let base = frame * channels;
-        left.push(samples[base]);
-        right.push(if channels >= 2 {
-            samples[base + 1]
-        } else {
-            samples[base]
-        });
-    }
-    let Some(master) = yeban_render::mastering::measure_master(sample_rate, &left, &right) else {
-        return (None, None, None);
-    };
-    let true_peak = master
-        .true_peak_dbtp
-        .is_finite()
-        .then_some(master.true_peak_dbtp);
-    let integrated = master
-        .integrated_lufs
-        .is_finite()
-        .then_some(master.integrated_lufs);
-    let loudness_range = master.loudness_range_lu.filter(|value| value.is_finite());
-    (true_peak, integrated, loudness_range)
+    measure_master_samples(samples, channels, sample_rate).map_or(
+        (None, None, None),
+        |measurement| {
+            (
+                measurement.true_peak_dbtp,
+                measurement.integrated_lufs,
+                measurement.loudness_range_lu,
+            )
+        },
+    )
 }
 
 /// 导出失败的原因。
@@ -1467,6 +1524,73 @@ mod tests {
         // 非有限值不制造正数（那是提增益）。
         assert_eq!(suggested_trim_db(f32::INFINITY), 0.0);
         assert_eq!(suggested_trim_db(f32::NEG_INFINITY), 0.0);
+    }
+
+    /// 已知 997 Hz / −20 dBFS 立体声正弦：真峰值、积分响度、LRA 都落在容差内，
+    /// 且测量前后**样本逐位不变**（只读路径的机械判据）。
+    #[test]
+    fn read_only_measurement_matches_a_known_calibration_tone() {
+        let frames = 48_000_u32 * 8;
+        let mut samples = Vec::with_capacity(frames as usize * 2);
+        for frame in 0..frames {
+            let value = (std::f32::consts::TAU * 997.0 * frame as f32 / 48_000.0).sin() * 0.1;
+            samples.push(value);
+            samples.push(value);
+        }
+        let untouched = samples.clone();
+        let measured = measure_master_samples(&samples, 2, 48_000).expect("48 kHz 必须可测");
+
+        let peak = measured.true_peak_dbtp.expect("非静音必须测得出真峰值");
+        assert!(
+            (peak + 20.0).abs() < 0.1,
+            "997 Hz / −20 dBFS 的真峰值应约为 −20 dBTP，实际 {peak}"
+        );
+        let integrated = measured.integrated_lufs.expect("8 s 必须测得出积分响度");
+        assert!(
+            (integrated + 20.0).abs() < 0.05,
+            "BS.1770 标定点应约为 −20 LUFS，实际 {integrated}"
+        );
+        let lra = measured.loudness_range_lu.expect("8 s 必须有 LRA");
+        assert!(lra < 1.0, "稳态正弦的 LRA 应很小，实际 {lra}");
+        assert_eq!(samples, untouched, "测量路径不得改动任何一个样本");
+    }
+
+    /// 静音 / 短片段 / 满量程脉冲：各自不可测的量返回 `None`，⛔ 不编造 0。
+    #[test]
+    fn unmeasurable_measurements_are_none_not_zero() {
+        let silent = vec![0.0_f32; 48_000 * 2];
+        let measured = measure_master_samples(&silent, 2, 48_000).expect("48 kHz 全静音仍可走链路");
+        assert_eq!(measured.true_peak_dbtp, None, "全静音没有真峰值");
+        assert_eq!(measured.integrated_lufs, None, "全静音没有积分响度");
+        assert_eq!(measured.loudness_range_lu, None, "全静音没有 LRA");
+
+        // 0.1 s：短于 400 ms 积分窗与 3 s LRA 窗，但真峰值仍可测。
+        let short_frames = 4_800_u32;
+        let mut short = Vec::with_capacity(short_frames as usize * 2);
+        for frame in 0..short_frames {
+            let value = (std::f32::consts::TAU * 997.0 * frame as f32 / 48_000.0).sin() * 0.2;
+            short.push(value);
+            short.push(value);
+        }
+        let measured = measure_master_samples(&short, 2, 48_000).expect("48 kHz 短片段");
+        assert!(measured.true_peak_dbtp.is_some(), "短片段仍有真峰值");
+        assert_eq!(measured.integrated_lufs, None, "短于 400 ms 没有积分响度");
+        assert_eq!(measured.loudness_range_lu, None, "短于 3 s 没有 LRA");
+
+        // 单样本满量程脉冲：真峰值 0 dBTP，积分响度仍不可测（太短）。
+        let mut impulse = vec![0.0_f32; 3_000];
+        impulse[0] = 1.0;
+        impulse[1] = 1.0;
+        let measured = measure_master_samples(&impulse, 2, 48_000).expect("48 kHz 脉冲");
+        let peak = measured.true_peak_dbtp.expect("满量程脉冲必须测得出真峰值");
+        assert!(
+            (peak - 0.0).abs() < 0.05,
+            "满量程脉冲应约为 0 dBTP，实际 {peak}"
+        );
+        assert_eq!(measured.integrated_lufs, None);
+
+        // 不受支持的采样率 ⇒ 整条测量链不可用，⛔ 不按 48 kHz 静默代算。
+        assert_eq!(measure_master_samples(&silent, 2, 22_050), None);
     }
 
     /// ⭐ `#226`：`clippedSamples` 的口径 = `|sample| > 1.0`（**严格大于**），

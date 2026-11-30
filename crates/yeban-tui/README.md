@@ -13,6 +13,7 @@
 | 保存工程 | `yeban_app::save::{save_project_file, save_archive_file}` |
 | 引擎宿主 | `yeban_app::engine_host::EngineHost`（建图、走带、墙钟泵送、电平收集） |
 | 导出 WAV | `yeban_app::render_core::render_project_f32_with_assets_under` + `yeban_app::export_wav::write_interleaved_wav` |
+| 导出测量 | `yeban_app::export_wav::measure_master_samples`（内部走 `yeban_render::mastering::measure_master`；`:export wav` 后与 `:measure` 共用，⛔ 不写盘、⛔ 不改样本） |
 | 导入音频 | `yeban_app::import_audio::import_audio_file`（与 GUI `wire_import_audio`、MCP `yeban_import_audio` 同一份后端；字节进会话资产池与内存归档） |
 | 导入 MIDI | `yeban_app::import_midi::import_midi_file`（与 GUI 导入按钮同一个函数；目标 = 选中轨 / 光标处 MIDI 片段） |
 | 导出 MIDI | `yeban_app::export_midi::export_project_to_file`（与 GUI 导出按钮、CLI `--export-midi` 同一个落盘函数） |
@@ -44,6 +45,27 @@ crate 自写宿主）会重复造引擎接线且被迫手抄键位表，未采�
 │ 日志行（最后一条回执）                                          │
 │ 命令行（: 模式）/ 状态行（-- NORMAL -- 焦点 · 选中轨 · 计数）     │
 └──────────────────────────────────────────────────────────────┘
+```
+
+## 导出测量（只读）
+
+`:export wav <path>` 在**写盘前**对这次导出的同一份浮点母带做一次只读测量，并在底栏
+日志行显示；`:measure`（别名 `:loudness`）只渲染与测量，不写任何文件。两者共用
+`yeban_app::export_wav::measure_master_samples`，最终落到
+`yeban_render::mastering::measure_master`，⛔ 不复制公式、⛔ 不修改样本。
+
+| 读数 | 口径 |
+| --- | --- |
+| 真峰值 | 16× 多相过采样，单位 dBTP；立体声按左/右声道分别检测后取较大者；单声道同一路喂两个检测器。全静音 ⇒ `不可测`，⛔ 不写 0 |
+| 积分响度 | BS.1770 门限积分，单位 LUFS；400 ms 门限块；短于 400 ms 或全静音 ⇒ `不可测` |
+| LRA | 3 s 短时窗口、1 s 步进、−20 LU 相对门限，单位 LU；短于 3 s 或无过门限值 ⇒ `不可测` |
+| 采样率 | 仅 44.1 / 48 / 88.2 / 96 / 192 kHz（K 加权系数集）；其它采样率整条测量显示 `不可测`，⛔ 不按 48 kHz 代算 |
+
+真峰值参考上限固定为 **−1.0 dBTP**，只用于显示判读（“超参考 / 低于参考”），
+⛔ 不进入 `WavExportOptions`、⛔ 不自动改增益、⛔ 不触发限幅。底栏示例：
+
+```text
+实测 · 真峰值 -1.23 dBTP（参考上限 -1.0 dBTP，低于参考 0.23 dB；仅判读） · 积分 -14.0 LUFS · LRA 6.0 LU · 口径 48.0 kHz/2ch · 积分窗 400 ms/LRA 3 s
 ```
 
 ## 主题映射（GUI tokens → TUI）
@@ -119,6 +141,7 @@ Vi 层。
 | 编辑器/卷帘开关 | `E` / `P` | 同键 → 焦点跳片段网格 | 形态适配 |
 | 时间轴缩放 | `Ctrl+=` / `Ctrl+-` | 同（经 GUI 解析器）→ 每小节列宽 2–8 | 已接 |
 | 导出 WAV | （GUI 走菜单，无键） | `:export wav <path>` | TUI 命令 |
+| 只读测量 | GUI 导出对话框实测行 | `:measure` / `:loudness`（不带参数） | 已接；渲染后显示真峰值 / 积分响度 / LRA，⛔ 不写盘、⛔ 不改样本 |
 | 导入音频 | 素材池「导入音频」 | `:import audio <path>` | 已接（T-FIX-802；只进素材池、不自动摆放；格式面与 GUI 同一条 `import_audio`，只吃 PCM/float WAV） |
 | 导入 MIDI | 菜单「导入 MIDI」 | `:import midi <path>` | 已接（T-FIX-802；目标 = 选中轨 / 光标处 MIDI 片段，与 GUI 同口径） |
 | 导出 MIDI | 菜单「导出 MIDI」 | `:export midi <path>` | 已接（T-FIX-802；与 CLI `--export-midi` 同一落盘函数） |
@@ -206,7 +229,7 @@ Vi 层新增（仅导航与模式，不占共享动作）：
 （`Op::RemoveClip`；有摆放引用时模型拒绝、日志如实报），`Esc` 返回。
 
 Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
-`rewind`、`seek <小节号（1 起）>`、`tempo <BPM>`、`export wav <path>`、`open[!] <path>`、
+`rewind`、`seek <小节号（1 起）>`、`tempo <BPM>`、`export wav <path>`、`measure` / `loudness`、`open[!] <path>`、
 `demo[!]`、`new [模板]` / `new! [模板]`、`template [序号\|路径\|名]` / `template! <模板>`、
 `save-as-template[!] <曲风>/<子曲风>/<名>.yeban`、`notes`、`pool`、`stems <目录>`、`diag [目录]`、
 `drum <风格> [小节] [复杂度] [强度] [摇摆] [种子] [fill|nofill]`、`device [on|off|status]`、
