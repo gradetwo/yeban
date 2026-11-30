@@ -364,10 +364,9 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     let recent = settings
         .recent_projects
         .iter()
-        // ⭐ T-FIX-312：死行不进选择器。设置层 `load()` 会在启动时 prune ＋
-        // 写回；这里再 filter 一次是第二道闸（防止调用方直接传未经 load 的
-        // Settings，或文件在两次读之间被删/移动）。
-        .filter(|entry: &&RecentProject| entry.path.is_file())
+        // ⭐ ISS-MX334H5B-5CD4FB：失效条目**保留**为 exists=false 的行，
+        // 让 UI 的置灰分支、原因文案与点击移除可达（⛔ 不再静默消失）。
+        // 写盘 prune 仍由设置层负责；这里只如实报存在性。
         .map(|entry: &RecentProject| RecentEntry {
             name: entry
                 .path
@@ -2550,6 +2549,28 @@ mod tests {
                 .any(|row| row.label == "轨道数" && row.value == "3"),
             "文件 demo 的详情必须仍按真实轨道数出行，实际 {:?}",
             rows[0].detail_rows
+        );
+    }
+
+    /// ISS-MX334H5B-5CD4FB：失效最近工程必须作为 exists=false 的行保留，
+    /// 供置灰与点击移除使用（红对照：恢复 filter 后此判据红）。
+    #[test]
+    fn gather_keeps_missing_recent_projects_as_disabled_rows() {
+        let mut settings = crate::settings::Settings::default();
+        settings
+            .recent_projects
+            .push(crate::settings::RecentProject {
+                path: std::path::PathBuf::from("/definitely/missing/yeban-project-2204.yeban"),
+                opened_at_unix_ms: 1_760_000_000_000,
+            });
+        let roots = crate::templates::TemplateRoots {
+            factory: std::path::PathBuf::from("/missing-factory-root"),
+            user: std::path::PathBuf::from("/missing-user-root"),
+        };
+        let data = super::gather(&settings, &roots);
+        assert!(
+            data.recent.iter().any(|entry| !entry.exists),
+            "失效条目必须保留为 exists=false 的行"
         );
     }
 }
