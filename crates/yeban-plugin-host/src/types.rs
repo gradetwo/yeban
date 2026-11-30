@@ -244,6 +244,9 @@ pub struct PluginClass {
     pub name: String,
     /// 类别（`PClassInfo.category`，恒为 `"Audio Module Class"` 的插件类）。
     pub category: String,
+    /// 是否是控制器／兼容类（T-FIX-819）：这类只能以 `IEditController` 或兼容
+    /// 入口使用，不能以 `IComponent` 实例化，**不是失败**；统计时单列“跳过”。
+    pub non_component: bool,
     /// 粗分类（实例化探针的结论；模块级枚举失败时为 `Unknown`）。
     pub kind: PluginKind,
     /// 该类实例化／探针失败的原因（`None`＝探针通过）。

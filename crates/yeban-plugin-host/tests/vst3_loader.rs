@@ -531,6 +531,17 @@ fn scan_lists_usable_plugins_and_isolates_bad_files() {
     // 控制器类不作组件探针：单列说明，不记 createInstance 失败，模块仍可用。
     let controller = &loose_entry.classes[3];
     assert_eq!(controller.name, "TestSineController");
+    assert!(
+        controller.non_component,
+        "T-FIX-819：控制器类必须带 non_component 标记"
+    );
+    assert!(
+        !loose_entry.classes[..3]
+            .iter()
+            .chain(loose_entry.classes[4..].iter())
+            .any(|class| class.non_component),
+        "普通乐器/效果器类不得被标成控制器"
+    );
     assert_eq!(controller.kind, PluginKind::Unknown);
     assert_eq!(
         controller.error.as_deref(),

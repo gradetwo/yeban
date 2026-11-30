@@ -198,10 +198,13 @@ fn decode(output: &str) -> ProbeScanResult {
                 };
                 let err = parts.next().map(unesc).filter(|s| s != "-");
                 let id = crate::types::tuid_from_hex(id_hex);
+                // T-FIX-819：探针子进程按 category 重算 non_component（wire 协议不变）。
+                let non_component = crate::vst3::is_non_component_class(&category);
                 classes.push(PluginClass {
                     id,
                     name,
                     category,
+                    non_component,
                     kind,
                     error: err,
                 });

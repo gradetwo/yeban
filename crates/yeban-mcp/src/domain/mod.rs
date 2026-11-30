@@ -7304,6 +7304,7 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
                 "classId": "",
                 "kind": "unknown",
                 "usable": false,
+                "skipped": false,
                 "error": descriptor.error,
                 "ara": ara_factory_json(&descriptor),
             }));
@@ -7321,6 +7322,7 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
                     PluginKind::Unknown => "unknown",
                 },
                 "usable": class.error.is_none(),
+                "skipped": class.non_component,
                 "error": class.error,
                 "ara": ara_factory_json(&descriptor),
             }));
@@ -7330,6 +7332,12 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
         .iter()
         .filter(|row| row["usable"].as_bool().unwrap_or(false))
         .count();
+    // T-FIX-819：控制器／兼容类不是失败；失败总数只算真正不能实例化的处理器。
+    let skipped_count = plugins
+        .iter()
+        .filter(|row| row["skipped"].as_bool().unwrap_or(false))
+        .count();
+    let failed_count = plugins.len().saturating_sub(usable_count + skipped_count);
     let scan_roots: Vec<String> = scan_scope
         .roots
         .iter()
@@ -7346,6 +7354,8 @@ fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
             "plugins": plugins,
             "count": plugins.len(),
             "usableCount": usable_count,
+            "skippedCount": skipped_count,
+            "failedCount": failed_count,
             // T-FIX-817：0 行时不能只回 0/0/0；把扫描根与实际遍历范围
             // 一起回传（`hint` 只在 0 候选时非 null）。
             "scanScope": {

@@ -2670,12 +2670,14 @@ pub(crate) fn inspect_loaded_module(
     }
     let mut classes = Vec::new();
     for (cid, name, category) in raw {
+        let non_component = is_non_component_class(&category);
         // 控制器／兼容类不作组件探针（见 `is_non_component_class`）：单列说明，不记失败。
-        if is_non_component_class(&category) {
+        if non_component {
             classes.push(PluginClass {
                 id: cid,
                 name,
                 category,
+                non_component: true,
                 kind: PluginKind::Unknown,
                 error: Some("控制器／兼容类：不作组件实例化（VST3 正常现象）".to_owned()),
             });
@@ -2686,6 +2688,7 @@ pub(crate) fn inspect_loaded_module(
                 id: cid,
                 name,
                 category,
+                non_component: false,
                 kind: instance.kind(),
                 error: None,
             }),
@@ -2693,6 +2696,7 @@ pub(crate) fn inspect_loaded_module(
                 id: cid,
                 name,
                 category,
+                non_component: false,
                 kind: PluginKind::Unknown,
                 error: Some(error.to_string()),
             }),

@@ -142,6 +142,8 @@ pub struct PluginRow {
     pub kind: String,
     /// 该类探针是否可用。
     pub usable: bool,
+    /// 控制器／兼容类（T-FIX-819）：不是失败，统计单列“跳过”。
+    pub skipped: bool,
     /// 失败原因原文；可用时为 `None`。
     pub error: Option<String>,
     /// 模块是否带 ARA factory。
@@ -177,8 +179,23 @@ impl PluginRow {
         if !self.vendor.is_empty() {
             parts.push(self.vendor.clone());
         }
+        // T-FIX-819：控制器／兼容类单列一类（九语闭表，与 instrument/effect 同制式）。
+        let kind_key = if self.skipped {
+            "skipped"
+        } else {
+            self.kind.as_str()
+        };
         parts.push(
-            match (self.kind.as_str(), lang) {
+            match (kind_key, lang) {
+                ("skipped", ZhCn) => "控制器／兼容类",
+                ("skipped", EnUs) => "Controller/Compat class",
+                ("skipped", FrFr) => "Classe contrôleur/compatibilité",
+                ("skipped", EsEs) => "Clase controlador/compatibilidad",
+                ("skipped", PtBr) => "Classe controlador/compatibilidade",
+                ("skipped", JaJp) => "コントローラー／互換クラス",
+                ("skipped", KoKr) => "컨트롤러／호환 클래스",
+                ("skipped", RuRu) => "Класс контроллера/совместимости",
+                ("skipped", DeDe) => "Controller-/Kompatibilitätsklasse",
                 ("instrument", ZhCn) => "乐器",
                 ("instrument", EnUs) => "Instrument",
                 ("instrument", FrFr) => "Instrument",
@@ -240,6 +257,32 @@ impl PluginRow {
             }
             .to_owned();
         }
+        // T-FIX-819：控制器／兼容类不是失败，状态前缀本地化为“跳过”。
+        if self.skipped {
+            let reason = self.error.as_deref().unwrap_or(match lang {
+                ZhCn => "控制器／兼容类（VST3 正常现象）",
+                EnUs => "Controller/compat class (normal for VST3)",
+                FrFr => "Classe contrôleur/compatibilité (cas normal pour VST3)",
+                EsEs => "Clase controlador/compatibilidad (normal en VST3)",
+                PtBr => "Classe controlador/compatibilidade (normal no VST3)",
+                JaJp => "コントローラー／互換クラス（VST3 では正常）",
+                KoKr => "컨트롤러／호환 클래스(VST3에서는 정상)",
+                RuRu => "Класс контроллера/совместимости (норма для VST3)",
+                DeDe => "Controller-/Kompatibilitätsklasse (bei VST3 normal)",
+            });
+            let prefix = match lang {
+                ZhCn => "跳过",
+                EnUs => "Skipped",
+                FrFr => "Ignoré",
+                EsEs => "Omitido",
+                PtBr => "Ignorado",
+                JaJp => "スキップ",
+                KoKr => "건너뜀",
+                RuRu => "Пропущено",
+                DeDe => "Übersprungen",
+            };
+            return format!("{prefix}: {reason}");
+        }
         let reason = self.error.as_deref().unwrap_or(match lang {
             ZhCn => "没有失败原因（探针未给出）",
             EnUs => "No failure reason (probe did not provide one)",
@@ -273,10 +316,51 @@ pub struct ScanReport {
     pub rows: Vec<PluginRow>,
     /// 可用行数。
     pub usable: usize,
-    /// 失败行数。
+    /// 失败行数（不含控制器／兼容类跳过）。
     pub failed: usize,
+    /// 控制器／兼容类跳过行数（T-FIX-819）。
+    pub skipped: usize,
     /// 扫描覆盖范围（T-FIX-817）：0 行时用它给出“扫了哪里”的响亮提示。
     pub scope: ScanScope,
+}
+
+impl ScanReport {
+    /// 从逐类行生成汇总；`failed` 只算真正不能实例化的处理器，
+    /// 控制器／兼容类单列 [`Self::skipped`]（T-FIX-819）。
+    #[must_use]
+    pub fn from_rows(rows: Vec<PluginRow>, scope: ScanScope) -> Self {
+        let usable = rows.iter().filter(|row| row.usable).count();
+        let skipped = rows.iter().filter(|row| row.skipped).count();
+        let failed = rows.len().saturating_sub(usable + skipped);
+        Self {
+            rows,
+            usable,
+            failed,
+            skipped,
+            scope,
+        }
+    }
+
+    /// 面板扫描状态行：总数、可用、失败与跳过口径一句话说清。
+    #[must_use]
+    pub fn status_text(&self) -> String {
+        if self.skipped == 0 {
+            format!(
+                "扫描 {} 个类：{} 可用，{} 失败",
+                self.rows.len(),
+                self.usable,
+                self.failed
+            )
+        } else {
+            format!(
+                "扫描 {} 个类：{} 可用，{} 失败，{} 跳过（控制器／兼容类）",
+                self.rows.len(),
+                self.usable,
+                self.failed,
+                self.skipped
+            )
+        }
+    }
 }
 
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
@@ -310,6 +394,7 @@ fn scan_paths(paths: &[PathBuf]) -> ScanReport {
                 class_id: String::new(),
                 kind: "unknown".to_owned(),
                 usable: false,
+                skipped: false,
                 error: descriptor.error,
                 ara: descriptor.ara.is_some(),
             });
@@ -328,19 +413,13 @@ fn scan_paths(paths: &[PathBuf]) -> ScanReport {
                 }
                 .to_owned(),
                 usable: class.error.is_none(),
+                skipped: class.non_component,
                 error: class.error,
                 ara: descriptor.ara.is_some(),
             });
         }
     }
-    let usable = rows.iter().filter(|row| row.usable).count();
-    let failed = rows.len() - usable;
-    ScanReport {
-        rows,
-        usable,
-        failed,
-        scope,
-    }
+    ScanReport::from_rows(rows, scope)
 }
 
 /// 插件路径准入门：与 MCP `guard_plugin_path` 同一条 [`Host::validate_plugin_path`]。
@@ -1107,6 +1186,55 @@ mod tests {
     }
 
     #[test]
+    fn scan_summary_keeps_skipped_non_component_classes_out_of_failures() {
+        let mut rows = Vec::new();
+        for index in 0..12 {
+            rows.push(PluginRow {
+                path: format!("/plugins/processor-{index}.vst3"),
+                vendor: "Vendor".to_owned(),
+                class_name: format!("Processor{index}"),
+                class_id: format!("{index:016x}"),
+                kind: "unknown".to_owned(),
+                usable: false,
+                skipped: false,
+                error: Some(format!("createInstance failed #{index}")),
+                ara: false,
+            });
+        }
+        for index in 0..12 {
+            rows.push(PluginRow {
+                path: format!("/plugins/controller-{index}.vst3"),
+                vendor: "Vendor".to_owned(),
+                class_name: format!("Controller{index}"),
+                class_id: format!("{:016x}", index + 100),
+                kind: "unknown".to_owned(),
+                usable: false,
+                skipped: true,
+                error: Some("控制器／兼容类：不作组件实例化（VST3 正常现象）".to_owned()),
+                ara: false,
+            });
+        }
+        let report = ScanReport::from_rows(rows, ScanScope::default());
+        assert_eq!(report.usable, 0);
+        assert_eq!(report.failed, 12, "失败只能算 12 个处理器");
+        assert_eq!(report.skipped, 12, "另 12 个控制器/兼容类必须单列跳过");
+        assert_eq!(
+            report.status_text(),
+            "扫描 24 个类：0 可用，12 失败，12 跳过（控制器／兼容类）"
+        );
+        assert!(
+            report.rows[12].state().starts_with("跳过:"),
+            "控制器行不得再显示失败: {}",
+            report.rows[12].state()
+        );
+        assert!(
+            !report.rows[12].state().starts_with("失败:"),
+            "控制器行不得计成失败: {}",
+            report.rows[12].state()
+        );
+    }
+
+    #[test]
     fn plugin_texts_have_nine_language_paths_and_rows_localize() {
         use crate::cli::Language::{self, EnUs, ZhCn};
         let row = PluginRow {
@@ -1116,6 +1244,7 @@ mod tests {
             class_id: "0".repeat(32),
             kind: "instrument".to_owned(),
             usable: true,
+            skipped: false,
             error: None,
             ara: true,
         };

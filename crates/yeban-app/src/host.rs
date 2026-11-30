@@ -42233,6 +42233,8 @@ fn plugin_set_rows(
     let first_usable = report.rows.iter().position(|row| row.usable);
     let row_count = report.rows.len();
     let zero_hint = report.scope.zero_result_hint();
+    // T-FIX-819：跳过（控制器／兼容类）单列，不混进失败数；须在 rows 移动前取。
+    let status = report.status_text();
     state.rows = report.rows;
     state.selected = first_usable;
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
@@ -42240,10 +42242,6 @@ fn plugin_set_rows(
         current_language(),
     ))));
     ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
-    let status = format!(
-        "扫描 {row_count} 个类：{} 可用，{} 失败",
-        report.usable, report.failed
-    );
     // T-FIX-817：0 行不能只显示“0/0/0”；把扫描根、遍历目录数与递归口径
     // 接到同一行状态里（HUD 能看到“扫了哪里”，而不是误以为机器没有插件）。
     let status = match zero_hint {
