@@ -28,6 +28,7 @@
 | [tool-availability.md](./tool-availability.md) | MCP 工具可用性：形态 A／B 的差异、`yeban-app` 的 feature 门控表、两个依赖宿主 provider 的工具与 `providerUnavailable` 契约、CLI 导出开关与 MCP 工具的对应表 |
 | [cli-reference.md](./cli-reference.md) | **CLI 非导出族**开关的参考：采样切片（`--slice-audio` 族）、样本编辑（`--edit-samples` 族）、旧工程迁移、整曲概览口径、渲染线程、分轨选轨；含退出码与组合规则 |
 | [UX-错误与提醒设计原则.md](./UX-错误与提醒设计原则.md) | 所有面向用户的报错 / 警告 / 提醒 / 状态行的**评审依据**：报错本身不产生价值，让用户点一下把问题解决掉才产生价值；新增一条提示时逐条对照（含「静默失败不许存在」「给动作、不给指令」） |
+| [DEAD-SLINT-FILES.md](./DEAD-SLINT-FILES.md) | 已死 `.slint` 文件清单与替换表：照着文档改 UI 前先查这里，避免改到不渲染的文件；含活树对应文件与陈旧引用口径 |
 | [app-i18n-notes.md](./app-i18n-notes.md) | 九语 i18n 的设计与实施记录：语言清单、单一词表按中文原文精确匹配、运行时切换与持久化优先级、顶栏开关 |
 | [SFZ_SAMPLE_ACQUISITION.md](./SFZ_SAMPLE_ACQUISITION.md) | SFZ 采样**外取**一步到位：登记式素材清单（`repo` + `pin` / `archive.url` + `sha256`）怎么拉、怎么校验、门禁怎么判 |
 | [skeuo-bitwig-palette-20261117.md](./skeuo-bitwig-palette-20261117.md) | 拟物主题对 Bitwig 色板的采样、映射、对比度复核与透叠清点记录（`line/ui-skeuo-palette`） |
@@ -36,6 +37,8 @@
 | [./skills/instrumentation-craft/SKILL.md](./skills/instrumentation-craft/SKILL.md) | 配器与音源选型方法论：选库先审计、SFZ 入库先清洗、接引擎先小样验证 |
 | [./skills/mix-mastering/SKILL.md](./skills/mix-mastering/SKILL.md) | 混音与母带方法论：增益结构、EQ 让位、效果器用法，导出后量化验收与故障排查 |
 | [./skills/sound-design/SKILL.md](./skills/sound-design/SKILL.md) | 声音设计与音色塑造方法论：漂移与拍频、自发重复、参数耦合、分层解剖、可复现随机、空间与宽度、噪声用法，听感验收 |
+
+> 归属说明：`manual/` 是应用内用户手册的源文（章节清单见 [manual/README.md](./manual/README.md)），按用户文档维护；`research/` 是外部格式/竞品研究材料，按参考研究归档。两者都不属于上面“操作手册”的流程约束，也不参与 Normative 效力裁决。
 
 ## 4. 判例与账本 —— 规范有缺口或冲突时我们怎么裁的
 
