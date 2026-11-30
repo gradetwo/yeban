@@ -351,6 +351,18 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
                         f"{rel(manifest_path)}: 条目 {item.get('id')} 标了 commercial_usable=false "
                         "却仍被登记为可分发素材"
                     )
+        # T-FIX-2001991：模板清单里的 `.yeban` 工程是**可分发载体**，不能只靠
+        # 模板正文的 note 承诺；每个 `.yeban` item 必须有非空 license。
+        # 结构上 schema 已把 license 列为 required；这一条把"类别 x 扩展名"的
+        # 契约也钉在现有 manifest 门禁里，未来新增模板时不会因清单重建而漏掉。
+        if doc.get("category") == "templates":
+            for item in items:
+                relative_path = str(item.get("relative_path", ""))
+                if relative_path.lower().endswith(".yeban") and not item.get("license"):
+                    problems.append(
+                        f"{rel(manifest_path)}: 模板条目 {item.get('id')} 是 .yeban 工程，"
+                        "但未登记 license —— 模板许可必须随清单走，不能只写在正文 note 里"
+                    )
         checked = 0
         optional_missing = 0
         for item in items:

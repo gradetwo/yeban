@@ -963,6 +963,8 @@ fn build_project(
         id: project_id,
         title: data.bundle.clone(),
         author: String::new(),
+        license: None,
+        attribution: None,
         bpm: data.bpm,
         tempo_map: data
             .tempo_changes

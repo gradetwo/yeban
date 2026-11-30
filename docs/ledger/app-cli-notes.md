@@ -102,7 +102,7 @@
 ```text
 headless ok
 opened: path=… bytes=… format=yeban-container                   (或 project-source: sample=…)
-project: id=… bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban Project Contributors"
+project: id=… bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban project contributors"
 project-counts: tracks-all=7 master-track=1 scenes=4 sections=4 clips-pool=2 midi-notes=6 assets-indexed=1 asset-blobs=1 history-bytes=0
 automation-engine: unapplied-lanes=… send-gain=… device-param=… macro=… midi-cc=… note="…"
 view-counts: tracks=6 master=1 clips=3 notes=6 sections=4 scenes=4 elements=947 dynamic-regions=17
@@ -132,7 +132,7 @@ run `37242779089` 的 `rust (yeban-app)` job 里有一行原始日志
 > `assets-indexed=1` / `asset-blobs=1`、`--save-as` 104238 字节 / `assets=1`、
 > `--export-elements` 947 行 / 135463 字节、zip 内 `project.json` 7756 字节。
 > 旧读数（211 / 6149 / 28221 / 5929）来自更早的演示工程，已失效。
-> 另：`project:` 行现带 `author="Yeban Project Contributors"`；无头输出里还有
+> 另：`project:` 行现带 `author="Yeban project contributors"`；无头输出里还有
 > `automation-engine:` 行（§2.4 模板与下文实测原样收录）。
 
 ```text
@@ -143,7 +143,7 @@ exit=0
 $ yeban-app --headless
 headless ok
 project-source: sample=default (内置演示工程; 未给 --open ⇒ 未读任何文件)
-project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban Project Contributors"
+project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban project contributors"
 project-counts: tracks-all=7 master-track=1 scenes=4 sections=4 clips-pool=2 midi-notes=6 assets-indexed=1 asset-blobs=1 history-bytes=0
 automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在监听里没有落点（离线导出/MCP 只在存在 Macro 泳道时按映射级联），MIDI CC 在监听里没有落点（离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
 view-counts: tracks=6 master=1 clips=3 notes=6 sections=4 scenes=4 elements=947 dynamic-regions=17
@@ -158,7 +158,7 @@ exit=0
 $ yeban-app --open /tmp/demo.yeban --headless  # 再打开它（字节数一致 ⇒ 真的读了那个文件）
 headless ok
 opened: path=/tmp/demo.yeban bytes=104238 format=yeban-container
-project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban Project Contributors"
+project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban project contributors"
 project-counts: tracks-all=7 master-track=1 scenes=4 sections=4 clips-pool=2 midi-notes=6 assets-indexed=1 asset-blobs=1 history-bytes=0
 automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在监听里没有落点（离线导出/MCP 只在存在 Macro 泳道时按映射级联），MIDI CC 在监听里没有落点（离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
 view-counts: tracks=6 master=1 clips=3 notes=6 sections=4 scenes=4 elements=947 dynamic-regions=17

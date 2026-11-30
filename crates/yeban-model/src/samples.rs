@@ -163,7 +163,11 @@ pub(crate) fn midi_clip(id: EntityId) -> ClipPoolEntry {
 #[must_use]
 pub fn default_project() -> YebanProjectV1 {
     let master_id = fixture_id(1);
-    let mut project = YebanProjectV1::default();
+    let mut project = YebanProjectV1 {
+        license: Some("GPL-3.0-only".to_owned()),
+        attribution: Some("Yeban project contributors".to_owned()),
+        ..YebanProjectV1::default()
+    };
     project.tracks.insert(master_id, master_track(master_id));
     project.master_bus_track_id = master_id;
     // 主总线必须够得着（`validate()` 要求它出现在 `routing_graph.nodes` 里）。
@@ -416,7 +420,9 @@ pub fn filled_project() -> YebanProjectV1 {
         writer_version: DEFAULT_WRITER_VERSION.to_owned(),
         id: fixture_id(999),
         title: "Yeban Model Core Sample".to_owned(),
-        author: "Yeban Project Contributors".to_owned(),
+        author: "Yeban project contributors".to_owned(),
+        license: Some("GPL-3.0-only".to_owned()),
+        attribution: Some("Yeban project contributors".to_owned()),
         bpm: 128.0,
         tempo_map: BTreeMap::from([(7680, 132.0)]),
         time_signature: TimeSignature {
@@ -1010,7 +1016,9 @@ pub fn demo_project() -> YebanProjectV1 {
 
     YebanProjectV1 {
         title: "夜半 Yeban".to_owned(),
-        author: "Yeban Project Contributors".to_owned(),
+        author: "Yeban project contributors".to_owned(),
+        license: Some("GPL-3.0-only".to_owned()),
+        attribution: Some("Yeban project contributors".to_owned()),
         bpm: 120.0,
         id: demo_id("P0"),
         tracks,

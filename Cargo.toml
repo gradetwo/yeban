@@ -26,7 +26,7 @@ rust-version = "1.92"
 license = "GPL-3.0-only"
 repository = "https://github.com/gradetwo/yeban"
 homepage = "https://yeban.wangda.today"
-authors = ["Yeban Project Contributors"]
+authors = ["Yeban project contributors"]
 publish = false
 
 # ---------------------------------------------------------------------------

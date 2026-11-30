@@ -2401,7 +2401,9 @@ pub struct AssetMetadata {
 /// 顶层每一个键都**必需**：本写入器总是写出全部顶层键，因此"缺键"不可能来自本写入器
 /// —— 它只可能来自被截断或异源的文件，必须**响亮失败**而不是被默认值悄悄补全。
 /// 唯一例外是 [`YebanProjectV1::author`]（自由文本注记，空串即"未署名"，
-/// 是**语义**默认而非兼容）。
+/// 是**语义**默认而非兼容），以及工程级 [`YebanProjectV1::license`] /
+/// [`YebanProjectV1::attribution`]（可选、缺省不写出；旧工程读取后按 `None` 载入，
+/// 重新序列化时逐字节不变）。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct YebanProjectV1 {
     /// 文档 schema 版本（本写入器产出 [`SCHEMA_VERSION`] = 1）。
@@ -2420,6 +2422,18 @@ pub struct YebanProjectV1 {
     /// "未署名"的确定编码, 不参与任何工程行为。
     #[serde(default)]
     pub author: String,
+    /// 工程级许可证（可选；例如 `GPL-3.0-only`）。
+    ///
+    /// `None` = 旧工程/未声明；缺省不写出，保证旧工程重新序列化逐字节不变。
+    /// ⚠ 这是**工程/模板**级许可，不是 `AssetMetadata.license`（资产级）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// 工程级署名（可选；清单 author 的 sentence case 形式）。
+    ///
+    /// 与 [`Self::author`] 的区别：`author` 是旧字段/自由文本注记；本字段用于
+    /// 工程或模板的**许可归属**，缺省不写出，旧工程字节不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
     /// 速度 20.0..=999.0（顶层唯一权威）。
     pub bpm: f64,
     /// 速度变化映射（tick > 0）。
@@ -2554,6 +2568,8 @@ impl Default for YebanProjectV1 {
             id: EntityId::default(),
             title: "Untitled".to_owned(),
             author: String::new(),
+            license: None,
+            attribution: None,
             bpm: DEFAULT_BPM,
             tempo_map: BTreeMap::new(),
             time_signature: TimeSignature::default(),
@@ -3218,6 +3234,36 @@ mod tests {
     // 样本夹具的唯一事实源在 `crate::samples`（同一个 `filled_project` 也被
     // `examples/export_schema_samples.rs` 使用，避免"测试一套、导出另一套"）。
     use crate::samples::{filled_project, fixture_id, master_track, midi_clip, midi_track};
+
+    #[test]
+    fn project_license_and_attribution_are_optional_and_old_documents_stay_byte_identical() {
+        // 新样本必须带工程级许可与统一署名。
+        for sample in [
+            crate::samples::default_project(),
+            crate::samples::filled_project(),
+            crate::samples::demo_project(),
+        ] {
+            assert_eq!(sample.license.as_deref(), Some("GPL-3.0-only"));
+            assert_eq!(
+                sample.attribution.as_deref(),
+                Some("Yeban project contributors")
+            );
+        }
+
+        // 旧工程（无两个顶层键）必须按 None 载入，且重新序列化时**不写出**这两个键。
+        let mut legacy = crate::samples::filled_project();
+        legacy.license = None;
+        legacy.attribution = None;
+        let legacy_text = serde_json::to_string(&legacy).expect("旧工程文本");
+        let parsed: YebanProjectV1 = serde_json::from_str(&legacy_text).expect("旧工程必须能载入");
+        assert_eq!(parsed.license, None);
+        assert_eq!(parsed.attribution, None);
+        assert_eq!(
+            serde_json::to_string(&parsed).expect("重新序列化"),
+            legacy_text,
+            "旧工程缺省两个字段时，序列化必须逐字节不变"
+        );
+    }
 
     #[test]
     fn asset_metadata_media_length_is_optional_and_backward_compatible() {
@@ -4526,13 +4572,15 @@ mod tests {
     #[test]
     fn implementation_matches_the_schema_type_table_exactly() {
         let mut project = YebanProjectV1::default();
-        // `embedded_samples`、`track_order`、`lyrics` 是顶层仅有的三个 `skip_serializing_if`
-        // 字段（空表不写出 —— 与 `sampler: None` 同一条 discipline，旧工程逐字节不动）
-        // ⇒ 默认工程的序列化里没有它们；类型对账须用一份带条目的工程，否则本判据会
-        // 把"有意省略"误报成"契约要求但实现未序列化"。`embedded_samples` 的值是 64 位
-        // 小写十六进制（与契约的 pattern 同一条），键是渲染根相对路径（与保存侧的落点
-        // 同一条）；`track_order` 的值是一条 ULID（与契约的 pattern 同一条）。
-        // 本判据只量 JSON 类型，⛔ 不量文档合法性（默认工程本就没有轨道）。
+        // `embedded_samples`、`track_order`、`lyrics`、`license`、`attribution` 是顶层
+        // 仅有的五个 `skip_serializing_if` 字段（空表/None 不写出 —— 与 `sampler: None`
+        // 同一条 discipline，旧工程逐字节不动）⇒ 默认工程的序列化里没有它们；类型对账
+        // 须用一份带条目的工程，否则本判据会把"有意省略"误报成"契约要求但实现未序列化"。
+        // `embedded_samples` 的值是 64 位小写十六进制（与契约的 pattern 同一条），键是
+        // 渲染根相对路径（与保存侧的落点同一条）；`track_order` 的值是一条 ULID（与契约
+        // 的 pattern 同一条）。本判据只量 JSON 类型，⛔ 不量文档合法性（默认工程本就没有轨道）。
+        project.license = Some("GPL-3.0-only".to_owned());
+        project.attribution = Some("Yeban project contributors".to_owned());
         project
             .embedded_samples
             .insert("assets/samples/kit/001.sfz".to_owned(), "0".repeat(64));

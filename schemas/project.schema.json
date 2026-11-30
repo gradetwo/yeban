@@ -72,6 +72,16 @@
     "author": {
       "type": "string"
     },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "description": "工程/模板级许可证（SPDX 标识，例如 GPL-3.0-only）；可选，旧工程缺省时按 None 载入且不写出。"
+    },
+    "attribution": {
+      "type": "string",
+      "minLength": 1,
+      "description": "工程/模板级署名（例如 Yeban project contributors）；可选，与 author 字段分开承载许可归属。"
+    },
     "bpm": {
       "type": "number",
       "minimum": 20.0,
