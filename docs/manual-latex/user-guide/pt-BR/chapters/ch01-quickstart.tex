@@ -1,0 +1,199 @@
+% Guia do Usuário do Yeban — Capítulo 1 (português)
+% Primeiro pacote T-DOC-001. Contraparte seção por seção do capítulo de exemplo em chinês.
+% Fontes: README.md, docs/manual/01-overview.md, 02-projects.md,
+% crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.
+
+\chapter{Primeiros passos}
+\label{ch:quickstart}
+
+\classquote{不积跬步，无以至千里。}{Xunzi, “Encouraging Learning” (《荀子·劝学》)}{Tradução: “Sem acumular pequenos passos, não se chega a mil li.” Este capítulo leva você da instalação à sua primeira exportação, um passo de cada vez: primeiro faça soar, depois refine.}
+
+
+
+
+
+O Yeban é uma estação de trabalho de áudio digital (DAW) de código aberto: um mecanismo de
+áudio em tempo real de baixa latência, em Rust puro, com uma GUI nativa em Slint e uma
+superfície completa de ferramentas MCP. Uma pessoa no desktop e um agente de IA podem
+trabalhar no mesmo projeto lado a lado. Este capítulo leva você da instalação à sua
+primeira exportação, usando apenas recursos que realmente existem.
+
+\section{Instalação e primeira execução}
+
+\subsection{Escolha um método de instalação}
+
+A rota mais fácil são os instaladores nightly na tabela de Download do \texttt{README.md}
+(eles acompanham o \texttt{main} e não são assinados): um MSI para Windows x86\_64, imagens DMG
+para macOS (Apple Silicon e Intel) e pacotes DEB para Linux (x86\_64 e arm64).
+Arquivos portáteis \texttt{.tar.gz} e \texttt{SHA256SUMS} estão na página da versão nightly.
+
+\paragraph{Compilar a partir do código-fonte} requer Rust 1.99.0 (fixado por
+\texttt{rust-toolchain.toml}; o \texttt{rustup} o instala automaticamente), um compilador
+C++ e \texttt{libclang} (o \texttt{yeban-dsp} gera bindings com o bindgen).
+No Ubuntu/Debian:
+
+\begin{verbatim}
+sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app
+\end{verbatim}
+
+Execute com \texttt{cargo run --release -p yeban-app}; adicione \texttt{-- --headless} em
+uma máquina sem monitor. Em uma máquina com pouca memória, compile com
+\texttt{cargo build --profile release-small -p yeban-app}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Installer / build};
+  \node[box, right=of a] (b) {First launch};
+  \node[box, right=of b] (c) {Onboarding tour};
+  \node[box, right=of c] (d) {Track + clip};
+  \node[box, right=of d] (e) {Audition};
+  \node[box, right=of e] (f) {Export WAV};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\caption{O caminho prático: instalar $\to$ executar $\to$ tour $\to$ arranjar $\to$ ouvir $\to$ exportar}
+\label{fig:ch01-flow}
+\end{figure}
+
+\subsection{Primeira execução e o tour de integração}
+
+Na primeira execução, o aplicativo abre automaticamente o tour de integração (somente quando
+o estado persistido indica que deve: ele não reabre depois de dispensado com ``não mostrar
+novamente'' ou concluído). O tour percorre a página de boas-vindas, a barra de transporte,
+a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
+biblioteca de sons. Cada passo navega a interface até a área que descreve. Para vê-lo
+novamente, use Ajuda $\to$ Tour de integração.
+
+\screenshot{ch01-onboarding-tour}{O cartão de integração na primeira execução, parado no passo da ``barra de transporte''}
+
+\section{Visão geral da interface}
+
+\subsection{Barra de menus e barra de transporte}
+
+A barra de menus tem oito grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,
+Diagnóstico e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
+voltar para \texttt{001.01.000}, alternância de ciclo (C), metrônomo e contagem de entrada,
+além da exibição de andamento (BPM) e da entrada de toque. À direita fica o seletor de
+espaço de trabalho: Visão geral, Lançamento ao vivo, Arranjo linear e Mixer Console,
+mapeados para as teclas numéricas 1--4.
+
+\screenshot{ch01-main-window}{A janela principal com o projeto de demonstração interno aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior}
+
+\subsection{Centro: a área de arranjo}
+
+Cada faixa é uma linha: a parte esquerda é o cabeçalho da faixa (nome, mudo/solo, volume), e
+os clips ficam na linha do tempo à direita. Os clips podem ser arrastados, redimensionados
+pelas bordas, copiados (Cmd/Ctrl+C / Cmd/Ctrl+V), recortados (Cmd/Ctrl+X) e excluídos. Acima
+ficam a régua de compassos e os marcadores de seção; abaixo é possível expandir a faixa de
+acordes e as pistas de automação. Pressione Tab para abrir a Matriz de Disparo de Clips
+(visualização de Sessão) e disparar clips a partir de sua grade.
+
+\subsection{Esquerda: inspetor e biblioteca de sons}
+
+O painel superior esquerdo é o inspetor de canal, mostrando o channel strip da faixa
+selecionada e os parâmetros de dispositivo; I o alterna. O painel inferior esquerdo é a
+biblioteca de sons, onde você navega por presets e bibliotecas SFZ. O primeiro botão na linha
+de ferramentas do cabeçalho da faixa é o Menu da faixa, que reúne todas as operações dessa faixa.
+
+\subsection{Console inferior e bordas}
+
+Três abas inferiores: Piano Roll (P / F7), console do Mixer (X / F8) e rack de dispositivos
+(F9); F3 maximiza/restaura o console. À direita é possível abrir a Sala de Controle (F4),
+mostrando a monitoração do master e as leituras de loudness. A barra de status na parte
+inferior mostra informações da seleção, reconhecimento de acordes em tempo real, dicas de
+atalhos e o status do dispositivo de áudio; abaixo dela fica o painel de visão geral da
+música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna.
+
+\begin{table}[htbp]
+\centering
+\caption{Teclas usadas neste capítulo (rótulos canônicos; Cmd+ no macOS, Ctrl+ nas demais plataformas)}
+\label{tab:ch01-keys}
+\begin{tabular}{ll}
+\hline
+Tecla & Ação \\
+\hline
+Espaço & Reproduzir / pausar \\
+Shift+Espaço & Retomar a partir do cursor \\
+C & Alternância de reprodução em ciclo \\
+Enter & Voltar ao início \\
+Tab / F5 & Troca de visualização / visualização de Sessão \\
+F6 & Visualização de Arranjo \\
+P / F7 & Piano Roll \\
+X / F8 & Console do Mixer \\
+F9 & Rack de dispositivos \\
+I & Alternar o inspetor esquerdo \\
+Cmd/Ctrl+S & Salvar projeto \\
+Cmd/Ctrl+Shift+S & Salvar como \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & Desfazer / refazer \\
+Cmd/Ctrl+T & Dividir o clip selecionado no playhead \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Seu primeiro projeto}
+
+\subsection{Comece vazio, ou conheça a demonstração primeiro}
+
+Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto: um
+contêiner guarda faixas, clips, notas, cadeias de dispositivos e os assets que eles usam.
+
+Arquivo $\to$ Novo projeto vazio oferece um projeto apenas com o master bus. Se você
+executar sem especificar um projeto, o aplicativo abre um projeto de demonstração (bateria,
+baixo, pad, lead, cordas, percussão) para você explorar primeiro; ele não é o seu arquivo de
+trabalho, então editá-lo não pode fazer você perder nada seu.
+
+\subsection{Crie uma faixa, coloque um clip, reproduza}
+
+Em um projeto vazio, crie uma faixa de áudio a partir do Menu da faixa; escolha um preset ou
+instrumento SFZ na biblioteca de sons e coloque um clip de áudio na linha do tempo. Pressione
+Espaço para reproduzir — o transporte mostra a posição e o andamento. Para repetir uma
+passagem em loop, pressione C e selecione um intervalo. Se um clip cair no lugar errado,
+arraste-o ou arraste sua borda para redimensionar; para dividi-lo no playhead, selecione-o
+e pressione Cmd/Ctrl+T.
+
+\screenshot{ch01-first-clip}{Um clip colocado na faixa 1 de um projeto vazio, com o playhead no meio do clip}
+
+\subsection{Salvar e exportar}
+
+Arquivo $\to$ Salvar projeto (Cmd/Ctrl+S) grava de volta no arquivo original;
+Arquivo $\to$ Salvar como (Cmd/Ctrl+Shift+S) muda o nome ou o local. Salvar é atômico,
+então uma queda de energia no meio da gravação não pode deixar um arquivo escrito pela metade.
+
+A exportação WAV da mixagem completa fica no menu Arquivo. A exportação de stems renderiza
+cada faixa de nó de origem em um WAV Float de 32 bits em um diretório de saída fixo, e produz
+um índice \texttt{stems-manifest.json} mais um recibo de exportação de uma linha. O master bus
+não produz arquivo, mas é nomeado na lista de ignorados — isso não é uma faixa descartada.
+
+\screenshot{ch01-export-dialog}{A caixa de diálogo de exportação e o recibo/mensagem resultante}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch01-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+Instalação e primeira execução & \texttt{getting-started-install} \\
+Tour de integração & \texttt{getting-started-onboarding} \\
+Barra de menus e barra de transporte & \texttt{interface-transport} \\
+Área de arranjo & \texttt{interface-arrangement} \\
+Inspetor e biblioteca de sons & \texttt{interface-inspector-library} \\
+Console inferior e bordas & \texttt{interface-console} \\
+Novo projeto / projeto de demonstração & \texttt{project-new-demo} \\
+Faixa, clip e reprodução & \texttt{project-first-arrange} \\
+Salvar e exportar & \texttt{project-save-export} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Completar todo o fluxo — instalar, executar, criar uma faixa, colocar um clip, reproduzir e exportar — e nomear as cinco áreas principais da interface.
+
+\paragraph{Exercício prático} Crie um projeto vazio, coloque um clip de áudio de demonstração na faixa 1; pressione Espaço para reproduzir e C para repetir dois compassos em loop; salve com Cmd/Ctrl+S; exporte um WAV da mixagem completa e um conjunto de stems; por fim, reabra via Arquivo $\to$ Abrir / Restaurar e verifique se o clip ainda está lá.
