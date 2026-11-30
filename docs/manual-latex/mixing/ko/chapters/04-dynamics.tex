@@ -1,0 +1,162 @@
+\chapter{다이내믹 프로세싱}
+\label{chap:dynamics}
+
+\classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, "Jin Xin I"}{급하게 나아간 것은 급하게 물러난다. 참고: 컴프레션과 트랜션트 셰이핑은 전체 연주를 뭉개지 않고 빠른 피크를 제어한다.}
+
+다이내믹 프로세싱은 주파수가 아니라 \textbf{레벨이 시간에 따라 어떻게 움직이는가}를 바꾼다. 큰 피크를 뒤로 물리거나, 조용한 디테일을 가까이 가져오거나, 원치 않는 소리를 걸러낸다. 컴프레션, 리미팅, 게이팅, 익스팬딩은 서로 다른 네 가지 목표이며, "크게 만드는 것"만을 목표로 삼으면 믹스가 대개 납작해진다.
+
+\section{네 가지 기기, 네 가지 목표}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+기기 & 하는 일 & 일반적인 쓰임 \\
+\hline
+컴프레서 & 스레시홀드 이상 부분을 비율에 따라 줄이고, 스레시홀드 아래는 그대로 둔다 & 보컬/베이스의 다이내믹을 제어하고, 트랙이 믹스 안에서 안정적으로 자리 잡게 한다 \\
+리미터 & 매우 높은 비율과 매우 빠른 어택으로 피크를 실링 아래에 고정한다 & 내보내기 전 오버를 막거나, 이후 단의 기기를 보호한다 \\
+게이트 & 스레시홀드 아래 부분을 감쇠하거나 뮤트한다 & 노이즈 플로어, 블리드, 원치 않는 꼬리를 제거한다 \\
+익스팬더 & 스레시홀드 아래 부분을 더 낮춘다; 업워드 익스팬션은 반대로 높인다 & 대비를 되살리고 조용한 구간을 더 조용하게 만든다; 업워드 익스팬션은 드물다 \\
+\hline
+\end{tabular}
+\caption{네 가지 다이내믹 기기의 서로 다른 목표}
+\label{tab:dynamics-kinds}
+\end{table}
+
+컴프레션과 리미팅을 가르는 것은 이름이 아니라 \textbf{어택이 트랜션트를 통과시키는가}다. 컴프레서는 어택을 느리게 하여 첫 트랜션트를 그대로 두고 지속 부분만 압축할 수 있다. 리미터의 어택은 피크가 실링을 넘지 않도록 충분히 빨라야 한다. 게이트는 "역방향 컴프레서"가 아니다. 게이트는 스레시홀드 아래에서 내용을 제거한다. 익스팬더 역시 스레시홀드 아래에서 작동하지만, 그 목표는 음소거가 아니라 레벨 차이를 벌리는 것이다.
+
+\section{컴프레서 파라미터}
+
+Yeban의 내장 기기는 피드포워드 소프트 니 컴프레서다. 체인은 다음과 같다: 스테레오 링크 RMS 검출 → 소프트 니 정적 곡선 → 독립적인 게인 어택/릴리스 → 입력에 다시 곱한 뒤 메이크업. 룩어헤드 지연이 없고 출력을 보지 않으므로 피드백 루프가 없다.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, node distance=5mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, fill=black!5},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}]
+  \node[box] (in) {Input L/R};
+  \node[box, right=of in] (det) {Linked RMS\\detector};
+  \node[box, right=of det] (curve) {Soft-knee\\static curve};
+  \node[box, right=of curve] (ball) {Attack/release\\gain ballistics};
+  \node[box, right=of ball] (out) {Multiply back\\+ makeup};
+  \draw[arrow] (in) -- (det);
+  \draw[arrow] (det) -- (curve);
+  \draw[arrow] (curve) -- (ball);
+  \draw[arrow] (ball) -- (out);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{threshold\_db} & 컴프레션이 시작되는 지점 & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & 압축 비율 & 1–1000 & 4:1 \\
+\texttt{knee\_db} & 소프트 니 폭 & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & RMS 디텍터 윈도우의 시정수 & 0.0001–10 s & 0.005 s \\
+\texttt{attack\_s} & 게인이 내려갈 때의 시정수 & 0.0001–10 s & 0.01 s \\
+\texttt{release\_s} & 게인이 1.0으로 돌아올 때의 시정수 & 0.0001–10 s & 0.1 s \\
+\texttt{makeup\_db} & 컴프레션 후 메이크업 게인 & $-24$–$24$ dB & 0 dB \\
+\hline
+\end{tabular}
+\caption{Yeban의 다이내믹 파라미터 계약}
+\label{tab:comp-params}
+\end{table}
+
+세 가지 시간 값은 모두 \textbf{시정수 $\tau$}이며 "10\%–90\% 상승 시간"이 아니다. 정상 상태까지의 63.2\% 지점이 $\tau$이고, 정상 상태에서 1 dB 남은 지점은 대략 $1.585\tau$다. 디텍터 윈도우는 "현재 RMS를 얼마나 빨리 보는가"에 답하고, 어택/릴리스는 "게인이 얼마나 빨리 따라가는가"에 답한다. 이 셋을 하나의 어택 노브로 합치면 수치를 서로 맞출 수 없다.
+
+소프트 니 공식은 스레시홀드 위아래 $W/2$ 안에서 2차식으로 보간한다: 니 아래에서는 투명하고, 안에서는 매끄럽게, 위에서는 비율에 따라 압축된다. $W=0$은 스레시홀드에서 꺾이는 하드 니로 퇴화한다. 소프트 니의 목적은 막 스레시홀드를 넘는 재료를 갑자기 짓누르지 않는 것이지, 그것을 더 크게 만드는 것이 아니다.
+
+\section{Yeban에서 컴프레서는 실제로 어디에 있는가}
+
+기기 랙에서 "컴프레서 삽입"을 누르면 현재 트랙에 내장 소프트 니 컴프레서가 추가된다. 랙의 컴프레서 표시에는 스레시홀드, 레이시오, GR이 나타나고, 옆 버튼으로 레이시오를 순환시킨다: \textbf{2:1 → 4:1 → 8:1 → 20:1}. 현재 레이시오가 이 목록에 없으면 다음 클릭은 2:1부터 시작한다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+UI 요소 & 실제 동작 & 경계 \\
+\hline
+"컴프레서 삽입" & 다이내믹 그룹을 계약 기본값으로 삽입한다 & 한 트랙에 여러 개를 삽입할 수 있다 \\
+컴프레서 표시 & \texttt{ratio}를 가진 첫 기기의 스레시홀드/레이시오를 표시한다 & 찾지 못하면 자리표시자 값으로 대체된다 \\
+레이시오 순환 버튼 & 해당 기기의 \texttt{ratio}만 바꾼다 & 2/4/8/20 네 값만 가능하다 \\
+GR 표시 & 항상 0.0 dB를 표시한다 & 실시간 게인 감소 미터가 아니다 \\
+컴프레서 곡선 & 스레시홀드 + 레이시오로 하드 니 전달 곡선을 그린다 & 니/\allowbreak 디텍터/\allowbreak 어택/\allowbreak 릴리스를 무시한다; 소프트 니 측정이 아니다 \\
+스레시홀드/\allowbreak 니/\allowbreak 디텍터/\allowbreak 어택/\allowbreak 릴리스/\allowbreak 메이크업 노브 & 계약에 파라미터는 존재한다 & 현재 랙에는 별도 조작부가 없어 드래그할 수 없다 \\
+\hline
+\end{tabular}
+\caption{컴프레서 UI 요소의 실제 동작}
+\label{tab:comp-ui}
+\end{table}
+
+가장 흔한 오해 두 가지는 "GR 0.0 dB"와 "측정된 곡선"이다. GR 문자열은 프로젝션에서 고정된 값이며 감소가 없다는 뜻이 아니다. 곡선은 하드 니 공식 $y=T+(x-T)/R$을 사용하지만, 기기는 세 구간으로 나뉜 소프트 니 공식으로 동작한다. 컴프레션이 일어나는지는 귀와 미터, 전체 다이내믹으로 판단해야 한다. 곡선을 실시간 미터로 취급하지 말자.
+
+\screenshot{device-rack-compressor}{현재 트랙에 컴프레서가 삽입되어 있다. 기기 랙에 컴프레서 표시와 레이시오 순환 버튼이 보이고 컴프레서 곡선이 표시된다.}
+
+\section{리미터, 게이트, 익스팬더의 상태}
+
+Yeban의 이펙트 계약에는 별도의 리미터 그룹이 있다: 스레시홀드 $-30$–$0$ dB (기본값 $-1$), 실링 $-6$–$0$ dB (기본값 $-0.3$), 릴리스 10–1000 ms (기본값 80), 룩어헤드 1–192 프레임. 그러나 원클릭 내장 이펙트는 EQ, 리버브, 컴프레서뿐이며 "리미터 삽입" 항목은 없다. UI 문구 "리미터: 스레시홀드 -0.1 dBTP · 상태 정상 (오버 없음)"은 실제 리미터 기기에서 읽은 상태가 아니라 고정 문구다.
+
+게이트와 익스팬더에는 대응하는 내장 이펙트 그룹도, 랙 항목도 없다. 개념으로는 설명할 수 있지만 현재 랙의 기존 기능으로 조작할 수는 없다. 이런 프로세싱이 필요하다면 현재 내장 계약 밖의 경로를 쓰거나 이후 버전을 기다려야 한다. 설명서는 "있어야 한다"를 "지금 있다"고 쓰지 않는다.
+
+\section{설정 순서와 흔한 실수}
+
+\begin{enumerate}
+  \item \textbf{컴프레션 전에 레벨을 먼저 바로잡는다}: 트랙이 연주 때문에 튄다면 먼저 페이더/자동화로 구간을 평탄하게 만들고, 남은 피크와 딥을 컴프레션이 처리하게 한다.
+  \item \textbf{가장 큰 구간에 맞춰 스레시홀드를 잡는다}: 제어가 필요한 피크 아래에 두되 모든 프레이즈를 압축하지 않아야 한다. 일반적인 출발점은 가장 큰 부분에서 3–6 dB 감소다.
+  \item \textbf{목표에 따라 비율을 고른다}: 2:1–4:1은 보컬/베이스의 다이내믹에 어울리고, 8:1 이상은 리미팅에 가까워지며 눌린 소리가 날 수 있다.
+  \item \textbf{항상 가장 빠른 어택을 쓰지 않는다}: 너무 빠르면 드럼/현악 주법의 트랜션트를 깎아먹고, 너무 느리면 피크가 새어 나간다. 10 ms가 흔한 출발점이다.
+  \item \textbf{항상 가장 짧은 릴리스를 쓰지 않는다}: 너무 짧으면 펌핑이 생기고, 너무 길면 다음 프레이즈가 회복되지 않는다. 100 ms가 흔한 출발점이며 곡에 맞춰 조절한다.
+  \item \textbf{메이크업은 볼륨 버튼이 아니다}: 메이크업은 모든 것을 함께 올리므로 버스를 클리핑할 수 있다. 게인을 더하기 전에 컴프레션 후 피크를 확인한다.
+\end{enumerate}
+
+흔한 실수는 컴프레서를 리미터처럼 쓰는 것(느린 어택으로 피크가 샌다), 리미터를 볼륨 도구로 쓰는 것(리미팅이 강할수록 더 납작해진다), 게이트로 연주를 "고치려" 하는 것(꼬리와 숨소리까지 잘려 나간다), 고정된 GR 0.0을 "컴프레션 없음"으로 믿는 것, 하드 니 개략도를 소프트 니 측정값으로 읽는 것 등이다. Yeban에는 현재 이 파라미터들의 별도 노브가 없다. 세밀한 조정이 필요하면 프로젝트 데이터에서 해결하거나 이후 조작부를 기다려야 하며, 곡선을 드래그하는 것이 니나 어택을 바꾼다고 가장하지 말자.
+
+\section{레퍼런스 트랙과 믹싱 엔지니어 팁}
+
+\textbf{레퍼런스 트랙: The Weeknd, ``Blinding Lights''.} 꾸준한 보컬 컴프레션과 응집된 드럼 트랜션트 컨트롤이 받쳐 주기 때문에, 구동하는 신스 베이스와 펀치 있는 드럼이 보컬을 묻지 않는다. 각 요소가 자기 자리를 지킨다.
+
+\begin{tipbox}
+\textbf{Chris Lord-Alge (CLA) 방식} (출처: \emph{Sound On Sound}의 ``Secrets of the Mix Engineers'' 인터뷰): 드럼에 하나의 컴프레서로 펀치와 밀도를 동시에 요구하지 말고, 드럼 버스는 자연스럽게 두고 강하게 압축한 병렬 보조 트랙을 취향껏 섞어라.\\
+\textbf{Yeban에서는}: 드럼을 높은 비율의 Yeban 컴프레서가 걸린 리턴 트랙으로 보낸 뒤, 리턴 페이더를 천천히 올려 트랜션트의 탄력을 잃지 않으면서 드럼이 두꺼워지는 지점을 찾아라.
+\end{tipbox}
+
+\section{연습}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item 다이내믹 폭이 넓은 트랙에 컴프레서를 넣는다. 스레시홀드를 고정한 채 2:1과 8:1을 비교하고, 트랜션트와 지속 부분을 살핀다.
+  \item GR 수치를 자리표시자로 보고 ``컴프레션 없음''의 증거로 삼지 않는다. 귀와 미터, 전체 움직임으로 판단한다.
+  \item ``먼저 레벨을 맞춘 뒤 압축한다'' A/B를 해 본다. 페이더/자동화로 구간을 평탄하게 만든 다음 압축하고, 펌핑과 디테일을 비교한다.
+\end{enumerate}
+\end{exercise}
+
+\section{도움말 항목 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+절 & 앱 내 도움말 앵커 \\
+\hline
+네 가지 기기, 네 가지 목표 & \texttt{dyn-four-kinds} \\
+컴프레서 파라미터 & \texttt{dyn-compressor-params} \\
+Yeban에서 컴프레서는 실제로 어디에 있는가 & \texttt{dyn-compressor-ui} \\
+리미터, 게이트, 익스팬더의 상태 & \texttt{dyn-limiter-gate-status} \\
+설정 순서와 흔한 실수 & \texttt{dyn-workflow-mistakes} \\
+\hline
+\end{tabular}
+\caption{제4장 도움말 항목 매핑}
+\end{table}
+
+\section*{더 읽어볼 자료}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: 컴프레션, 리미팅, 트랜션트 셰이핑의 시각적 설명을 확인하고, 조작부 뒤에 놓인 시간 관계를 채워 보자.
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 제작 사례를 통해 "피크 제어"와 "연주를 납작하게 만드는 것"을 구분하자.
+\end{itemize}
