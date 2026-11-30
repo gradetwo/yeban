@@ -1,0 +1,197 @@
+\chapter{Fortgeschrittenes Mixing-Labor}
+\label{chap:advanced-lab}
+
+\classquote{井蛙不可以语于海者，拘于虚也；夏虫不可以语于冰者，笃于时也。}{《庄子·秋水》 / Zhuangzi, "Autumn Floods" (Qiu Shui)}{Übersetzung: „Ein Brunnenfrosch kann nicht über das Meer sprechen – er ist an seine Höhle gebunden; ein Sommerinsekt kann nicht über Eis sprechen – es ist an seine Jahreszeit gebunden.“ Hinweis: Fortgeschrittene Experimente verlassen bewusst den vertrauten Parameterbereich und die gewohnten Hörgewohnheiten.}
+
+Kapitel 1--10 behandeln Yebans Signalpfad, Parameterverträge und Grundurteile. Dieses Kapitel wiederholt sie nicht. Es verwandelt gängige fortgeschrittene Techniken in Experimente, die Sie in Yeban ausführen können: Jeder Abschnitt sagt, welches Hörproblem er löst, was dieser Build kann und nicht kann, und nennt einen wiederholbaren Gehörbildungs-/Bedienungsschritt. Techniken ohne Einstiegspunkt sind als Grenzen markiert; wir leihen keine Buttons aus einer generischen DAW und tun nicht so, als gäbe es sie in Yeban.
+
+\section{Pegelbudget und Plattform-Lautheit}
+
+Ein \term{Pegelbudget} ist eine im Voraus geplante Zuteilung von Spitzenpegel über die ganze Kette: Quelle, Gerätekette, Bus und Export bekommen jeweils etwas Headroom. Es ist nicht dasselbe wie „den Fader hochschieben, bis es laut klingt“. Ein sicherer Startpunkt ist: Spitzen einzelner Spuren unter $-6$ dBFS halten und vor einem Limiter etwa 6 dB Headroom auf dem Master lassen; wenn Sie mehr Lautheit brauchen, prüfen Sie zuerst Arrangementdichte und Dynamik, bevor Sie jede Stufe auf Vollaussteuerung festnageln.
+
+\term{Plattform-Lautheitsnormalisierung} ist die Art, wie Streaming-Dienste verschiedene Werke auf eine ähnliche Wiedergabelautheit bringen. Sie bedeutet nicht, dass jeder Song auf einen LUFS-Wert gebracht werden muss: Die Plattform regelt auf ihr eigenes Ziel, und ein überkomprimierter Mix kann nach der Normalisierung Dynamik verlieren. Sie dürfen ein Auslieferungsziel wählen, aber „die Plattform normalisiert es“ heißt nicht „der Master darf jede Grenze überschreiten“.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\hline
+Referenz & Typischer Wert & Hinweis \\
+\hline
+Streaming Stereo & etwa $-14$ LUFS & üblicher Plattformbereich; nicht überall identisch \\
+Podcast/Dialog & etwa $-16$ LUFS & Verständlichkeit zuerst; kein Musik-Standard \\
+EBU R128 & $-23$ LUFS & Broadcast-Auslieferung, kein Streaming-Standard \\
+True-Peak-Ceiling & $-1$ dBTP & Reserve für Codierung und Resampling \\
+Unbegrenzter Headroom & etwa 6 dB & Reserve für Limiter und spätere Bearbeitung \\
+\hline
+\end{tabular}
+\caption{Gebräuchliche Lautheitsreferenzen; Zielzahlen sind technische Entscheidungen, keine verbindlichen Spezifikationen}
+\label{tab:advanced-loudness-targets}
+\end{table}
+
+Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist geglätteter RMS minus $0.691$ dB, nicht BS.1770-gated integrierte Lautheit; die Zellen für integrierte LUFS und dBTP im Control Room haben in diesem Build keinen Runtime-Schreiber; die einzige auslieferbare Messung ist die Messzeile nach dem Export. Um beim Export $-14$ LUFS oder ein $-1$ dBTP-Ceiling anzustreben, verwenden Sie die Lautheitsnormalisierung/True-Peak-Ceiling über CLI/MCP; der GUI-Exportdialog hat keine solchen Eingaben. Schreiben Sie nicht „beobachten Sie den Control Room, bis er $-14$ anzeigt“ als Operation.
+
+\subsection{Experiment 1: Messen, bevor Sie entscheiden}
+
+\begin{enumerate}
+  \item Wählen Sie einen 8--12 Sekunden langen Refrain. Lassen Sie jeden Fader unberührt und exportieren Sie eine WAV mit ausgeschaltetem Bus-Limiter.
+  \item Lesen Sie True Peak, integrierte Lautheit und LRA nach dem Export. Schreiben Sie die drei Zahlen auf; raten Sie nicht nach Gehör „etwa $-14$“.
+  \item Exportieren Sie erneut mit eingeschaltetem Bus-Limiter und vergleichen Sie True Peak und LRA. Wenn LRA deutlich schrumpft, während die integrierte Lautheit nur leicht steigt, reduziert der Limiter Dynamik, statt Lautheit hinzuzufügen.
+  \item Senken Sie im Projekt die drei lautesten Spuren um 1--2 dB und wiederholen Sie den Vorgang. Notieren Sie, ob True Peak fällt und ob sich der Mix lockerer anfühlt. Halten Sie den Unterschied zwischen „Quelle absenken“ und „Master hochschieben“ fest.
+\end{enumerate}
+
+\section{Sweeps, dynamischer EQ und Multiband-Denken}
+
+Ein \term{Frequenz-Sweep} hebt vorübergehend ein schmales Band stark an und bewegt dann die Mittenfrequenz langsam, damit Sie finden, „wo es am meisten weh tut“. Er ist nur eine Sonde: Nach dem Lokalisieren des Problems setzen Sie die Anhebung auf null zurück und verwenden eine kleine Absenkung. Der dreiteilige EQ von Yeban hat keinen separaten Q-Regler; das Ziehen der Kurve ändert nur Gain und Mittenfrequenz, daher ist die Sonde breiter als ein dedizierter EQ. Beurteilen Sie nach dem ganzen Mix, nicht nach einer einzelnen Frequenzzahl.
+
+\term{Dynamischer EQ} ändert den Gain eines Bands nur, wenn dieses Band eine Schwelle überschreitet. Der Unterschied zum statischen EQ ist nicht die Kurvenform, sondern der Auslöser: Ein statischer EQ senkt immer ab; ein dynamischer EQ senkt nur bei Bedarf ab. Der Kanalzug von Yeban enthält eine dynamische EQ-Stufe (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), hinter dem EQ und vor dem Filter; die Gerätekarte hat derzeit keine separaten Regler für diese fünf Felder, sie werden über den MCP-\texttt{DeviceParam}-Kanal geschrieben, nicht durch Ziehen der Dreiband-Kurve. Der formende Dreiband-EQ ist ein statisches Biquad; der dynamische EQ ist eine weitere Stufe. Verwechseln Sie sie nicht.
+
+\term{Multiband-Kompression} teilt das Spektrum in Bänder, komprimiert jedes unabhängig und summiert sie. Sie kann Tieftonspitzen reduzieren, ohne die Höhen anzufassen, fügt aber Crossover-Phase und Bandinteraktion hinzu. Yeban hat derzeit kein Multiband-Kompressor-Gerät; das Rack hat einen Einband-Kompressor. Um „nur den Tiefton“ zu testen, machen Sie den Tiefton zuerst mit einem statischen EQ akzeptabel, verwenden dann den Einband-Kompressor für die Gesamtkontrolle oder routen den Tiefton auf eine separate Aux-Spur, wenn das Projekt eine Aufteilung erlaubt; nennen Sie einen Einband-Kompressor nicht „multiband“.
+
+\subsection{Experiment 2: Sweep für Matsch und Härte}
+
+\begin{enumerate}
+  \item Wählen Sie Gesang oder Bass, schalten Sie die Spur solo und fügen Sie den Dreiband-EQ ein. Schieben Sie den Mid-Gain vorübergehend auf $+9$ dB.
+  \item Bewegen Sie sich langsam von 200 Hz nach 2 kHz und halten Sie beim „boxigsten/matschigsten“ Punkt an. Setzen Sie den Gain auf null zurück und senken Sie dann um 2--3 dB ab.
+  \item Bewegen Sie die Sonde auf 2--6 kHz und finden Sie den härtesten/zischlautesten Punkt. Kehren Sie auf null zurück und senken Sie um 1--2 dB ab. Heben Sie die Höhen nicht gleichzeitig an, um „Helligkeit wiederherzustellen“.
+  \item Kehren Sie zum vollen Mix zurück und vergleichen Sie „im Solo gut“ mit „im Kontext gut“. Wenn der Mix dünn wird, halbieren Sie die Absenkung.
+\end{enumerate}
+
+\section{Sidechain, Gate und Parallelkompression}
+
+\term{Sidechain-Kompression} nutzt den Pegel einer Spur, um die Kompression einer anderen auszulösen. Eine klassische Verwendung ist die Kick, die den Bass auslöst, sodass der Tiefton bei jeder Kick kurz duckt, oder der Gesang, der die Musik-Bus auslöst, damit die Begleitung Platz macht. Yebans Geräte-Rack hat ein Panel „Dynamik-, Sidechain- \& Transient-Steuerung“. Seine erste Zeile, „Sidechain-Quelle“, zyklisiert beim Klicken durch „Keine“ und die anderen Spuren; eine Quelle erzeugt eine \texttt{Sidechain}-Kante, und der Detektor des Kanalzug-Kompressors kann den Key lesen, wenn einer vorhanden ist. Das Panel hat keinen separaten Sidechain-Threshold/Depth-Regler; außer der Key-Quellenwahl folgen die Parameter dem Kompressor-Vertrag. Sagen Sie nicht „es gibt kein Sidechain“ und nennen Sie einen gewöhnlichen Threshold-Regler nicht „Sidechain Depth“.
+
+\term{Gate} schließt oder dämpft ein Signal unter der Schwelle stark, um Rauschen, Übersprechen und unerwünschte Ausklänge zu entfernen; ein \term{Expander} senkt das Signal unter der Schwelle weiter ab, um den Pegelkontrast zu erhöhen, nicht um es stummzuschalten. Beide wirken unter der Schwelle, also entgegengesetzt zu einem Kompressor. Yebans DSP enthält eine separate \texttt{gate.rs} mit Gate-/Expander-/Ducker-Modi, aber sie ist nicht in die Gerätekette verdrahtet und hat in diesem Build keinen Rack- oder Panel-Einstieg. Sie können sie nicht durch Erhöhen des Kompressor-Verhältnisses ersetzen: Ein Kompressor schließt das Signal während der Stille nicht.
+
+\term{Parallelkompression} kombiniert ein Dry-Signal mit einer stark komprimierten Kopie, sodass Transienten und Details überleben, während sustainete Anteile dichter werden. Yeban kann das annähern: Erzeugen Sie eine Aux-Return-Spur, fügen Sie einen Kompressor auf dem Return ein, senden Sie die Quelle hinein und lassen Sie den Return zum Master führen, während der Dry-Pfad auf der Originalspur bleibt. Sends und Returns werden in Kapitel 5 behandelt; Kompressorparameter in Kapitel 4. Das ist kein Plug-in-Schalter „parallel“, sondern die Summierung zweier Signalpfade; der Return-Kompressor bearbeitet jede Spur, die dorthin gesendet wird.
+
+\subsection{Experiment 3: Parallelkompression über einen Send}
+
+\begin{enumerate}
+  \item Wählen Sie eine Drum- oder Gesangsspur und erzeugen Sie eine Aux-Return-Spur. Fügen Sie einen Kompressor auf dem Return ein.
+  \item Senken Sie die Schwelle des Return-Kompressors und stellen Sie das Verhältnis auf 4:1--8:1, sodass der Return deutlich dichter klingt. Lassen Sie den Return-Fader zunächst unberührt.
+  \item Starten Sie den Send der Quelle bei $-20$ dB und erhöhen Sie ihn, bis Sie Dichte hören, ohne das Dry-Signal zu verdecken; normalerweise ist nur ein kleiner Betrag nötig.
+  \item Bypassen Sie den Return-Kompressor und vergleichen Sie Dry- und Parallel-Ergebnis. Wenn der einzige Unterschied „lauter“ ist, senken Sie den Return-Fader und entscheiden Sie, ob die Textur wirklich besser geworden ist.
+\end{enumerate}
+
+\section{Delay, Haas und Breite}
+
+\term{Pre-Delay} schiebt das Wet-Signal relativ zum Dry nach hinten, sodass sich der Direktschall etablieren kann, bevor der Raum beginnt. Zu kurz, und Dry und Ausklang verschmelzen; zu lang, und die Quelle scheint vom Raum abgelöst. Yebans Freeverb hat einen \texttt{reverb\_predelay}-Parameter, aber die Gerätekarte hat derzeit keinen Regler dafür; er wird über Projekt/MCP geschrieben, nicht in der UI gezogen.
+
+\term{Haas-Delay} kopiert einen Klang mit 1--35 ms Verzögerung auf die andere Seite und macht die frühere Kopie zur wahrgenommenen Quelle. Es wird oft mit „Verbreiterung“ verwechselt, aber in Mono wird daraus Kammfilterung; eine echte Breitenkontrolle muss zu MONO zurückkehren. Yeban hat derzeit kein separates Haas-Delay-Gerät und keine UI-Aktion „auf die andere Seite kopieren und verzögern“; nennen Sie Track-Panorama oder Reverb nicht „Haas“.
+
+Breite in Yeban ist kein Regler neben dem Fader. Sie ist \texttt{strip\_width} des Kanalzugs (M/S-Skalierung); \texttt{mono\_below\_hz} verengt die Tieftonseite. Beide existieren nur, wenn ein Kanalzug vorhanden ist, und die aktuelle Gerätekarte hat keinen Width/Mono-Maker-Regler: Schreiben Sie \texttt{strip\_width} / \texttt{mono\_below\_hz} über den MCP-\texttt{DeviceParam}-Kanal oder bearbeiten Sie die Geräteparameter im Projekt. Prüfen Sie Mono-Kompatibilität im MONO/SIDE-Monitoring des Control Room: Ein unverzichtbarer Anteil, der in MONO verschwindet, zeigt Links-/Rechts-Auslöschung; ein zentrierter Dry-Anteil, der in SIDE verschwindet, zeigt, dass die Mitten vom Differenzsignal aufgezehrt werden. Monitoring-Schalter gehen nicht in den Export ein.
+
+\subsection{Experiment 4: Breiter ist nicht immer besser}
+
+\begin{enumerate}
+  \item Wählen Sie eine Spur mit Stereobreite (Pad, Harmony oder Drums). Prüfen Sie zuerst mit MONO/SIDE, ob ihre aktuelle Breite in Mono kollabiert; schreiben Sie das Ergebnis auf.
+  \item Wenn MCP verfügbar ist, schreiben Sie \texttt{strip\_width} des Kanalzugs von 1.0 auf 1.4 und dann auf 0.6; kehren Sie nach jeder Änderung zum vollen Mix zurück und wiederholen Sie die MONO-Prüfung. Wenn MCP nicht verfügbar ist, tun Sie nicht so, als gäbe es einen Width-Regler auf der Gerätekarte; machen Sie stattdessen Schritt 3.
+  \item Öffnen Sie MONO im Control Room und vergleichen Sie die Mono-Ergebnisse verschiedener vorhandener Materialien; notieren Sie, welches am wenigsten verliert.
+  \item Öffnen Sie SIDE und hören Sie, was im Differenzsignal bleibt. Wenn der zentrierte Gesang/Bass in SIDE noch laut ist, ist sein Mittenanteil übermäßig; kehren Sie zu MONO zurück und bestätigen Sie es.
+  \item Verwenden Sie den MONO-Monitoring-Pegel nicht als Exportpegel; MONO/SIDE sind nur Prüfschalter.
+\end{enumerate}
+
+\section{Klangfärbung, parallele Sättigung und Monitoring-Umgebung}
+
+\term{Harmonische Verzerrung} sind ganzzahlige Vielfache von Frequenzen, die durch einen nichtlinearen Prozess entstehen; \term{Sättigung} ist eine Nichtlinearität, die nahe der Vollaussteuerung natürlich komprimiert und Obertöne erzeugt, ohne vollständig zu clippen. Yebans Tape-Sättigung ist ein Gerät auf Kettenebene: Sie wird nur aufgebaut, wenn \texttt{tape\_drive} und \texttt{tape\_mix} beide größer als null sind; sie sitzt in Serie, nicht als reiner Wet-Paralleleffekt.
+
+Yeban hat derzeit kein separates Routing für parallele Sättigung: Sie können keine „nur Wet“-Tape-Kopie über einen Aux-Return senden und die Tape-Stufe in der Gerätekarte nicht in unabhängige Dry-/Wet-Signalpfade aufteilen. Um parallele Sättigung anzunähern, legen Sie dasselbe Material auf eine andere Spur (wenn das Projekt das Duplizieren einer Spur unterstützt), färben die Kopie anders und balancieren beide; das fügt eine echte Spur hinzu und darf das Originalarrangement oder den Export nicht brechen. Lesen Sie \texttt{tape\_mix} nicht als „parallele Sättigung“: Es ist das Dry/Wet-Verhältnis innerhalb der Kette, und der Ausgang bleibt eine Kette.
+
+\term{Referenz-Monitoring} ist nicht „im Hintergrund einen schönen Song laufen lassen“. Es ist eine feste Referenzspur, ein fester Monitoring-Pegel und eine feste Prüfreihenfolge, damit Sie die Abweichungen Ihres eigenen Mixes unter denselben Bedingungen hören. In Yeban legen Sie die Referenz auf eine eigene Audiospur, bypassen die Effekte dieser Spur und verwenden sie nur für A/B; sie geht nicht in den Export ein. Prüfen Sie mindestens drei Bedingungen: normaler Pegel, DIM-abgesenkter Pegel und MONO/SIDE für Mono- und Differenzsignale.
+
+\subsection{Experiment 5: Klangfärbung A/B und Referenz-Monitoring}
+
+\begin{enumerate}
+  \item Wählen Sie Drums oder Bass. Stellen Sie Tape-Drive \texttt{tape\_drive} von 0 auf 0.25 und dann \texttt{tape\_mix} von 0 auf 0.5; verwenden Sie \texttt{tape\_trim\_db}, um den Gesamtpegel wieder auf das Niveau vor dem A/B zu bringen.
+  \item A/B beim gleichen Monitoring-Pegel: Hören Sie zuerst auf Transientenaufweichung, dann auf Tieftondichte, dann kehren Sie zum vollen Mix zurück und entscheiden Sie, ob er nur lauter ist.
+  \item Importieren Sie eine Referenzspur auf eine eigene Audiospur und bypassen Sie ihre Effekte. Vergleichen Sie beim gleichen Monitoring-Pegel und in derselben MONO/SIDE-Reihenfolge; beurteilen Sie Ihren Pegel nicht anhand der Lautheit der Referenz.
+  \item Schreiben Sie drei Notizen: Transienten, Tiefton, Rauschen/Zischlaute. Wenn sich eine Kategorie nicht geändert hat, schreiben Sie „keine Änderung“; erfinden Sie keine Empfindung, um die Seite zu füllen.
+\end{enumerate}
+
+\section{Fehlersuche: Matsch, Härte, Phase und Tieftonkonflikt}
+
+Fortgeschrittene Technik beantwortet letztlich „was ist falsch, und welche Ebene ändere ich zuerst?“. Diese vier Probleme haben eine Prüfreihenfolge, die Sie in Yeban nachvollziehen können; beginnen Sie nicht damit, EQ oder Kompression hinzuzufügen.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.41\linewidth}@{}}
+\hline
+Symptom & Zuerst prüfen & Übliche Korrektur \\
+\hline
+Matsch & Ansammlung bei 250--500 Hz über mehrere Spuren; zu viel Tiefton; langer Hall-Ausklang & zuerst schmale Absenkungen; Bass/Kick zeitlich versetzen; \texttt{reverb\_decay\_s} verkürzen oder Wet senken \\
+Härte & Zischlaute/Becken-Stacking bei 2--5 kHz; globale High-Shelf-Anhebung & zuerst 1--3 dB in den Mitten absenken; prüfen, ob jede Spur die Höhen anhebt; Kanalzug-Dynamic-EQ nur über \texttt{deq\_*} (MCP) \\
+Phasenauslöschung & ein Anteil verschwindet in MONO; SIDE ungewöhnlich stark; Delay/Polaritätsumkehr & \texttt{sample\_delay\_invert} und parallele Pfade prüfen; MONO/SIDE erneut aufrufen; nicht mit Breite überdecken \\
+Tieftonkonflikt & Kick und Bass überlappen in Grundton/Hüllkurve; Mono-Maker-Einstellung & zuerst Arrangement und Panorama anpassen; kleine Low-Shelf-Absenkung; Kick und Bass in Frequenz oder Zeit zurücktreten lassen \\
+\hline
+\end{tabular}
+\caption{Prüfreihenfolge für vier häufige Probleme}
+\label{tab:advanced-troubleshooting}
+\end{table}
+
+\term{Phasenauslöschung} bedeutet, dass zwei Kopien desselben Signals sich bei einer Frequenz wegen Polarität oder Verzögerung zu einem kleineren Ergebnis addieren. Es klingt nicht immer „kaputt“: Manchmal wird ein Instrument einfach dünn. Prüfen Sie nicht nur die Wellenform; verwenden Sie MONO/SIDE, Polaritätsumkehr und Delay-Parameter und stellen Sie fest, ob das Problem in einem parallelen Pfad oder innerhalb einer Spur liegt.
+
+\term{Tieftonmaskierung} bedeutet, dass das Ohr bei starker Tieftonenergie gleichzeitige Mitten-/Höhendetails schlechter hört. Ein Tiefton-„Kampf“ wird oft nicht allein durch EQ gelöst: Prüfen Sie das Timing von Kick/Bass, ob ihre Attacks kollidieren, ob beide in die Mitte gepannt sind, und wählen Sie erst dann eine Absenkung oder ein Zurücktreten.
+
+\subsection{Experiment 6: Probleme mit MONO/SIDE lokalisieren}
+
+\begin{enumerate}
+  \item Wählen Sie einen 8-taktigen Abschnitt mit Drums, Bass und Gesang. Hören Sie zuerst in normalem Stereo und notieren Sie die genaue Stelle, an der Matsch, Härte oder ein verschwindender Anteil auftritt.
+  \item Öffnen Sie MONO, schalten Sie Drums, Bass und Gesang einzeln solo und stellen Sie fest, welche Anteile in Mono am meisten verlieren. Beurteilen Sie die Breite nicht, während Sie in MONO sind.
+  \item Öffnen Sie SIDE und prüfen Sie, ob zentrierte Dry-Anteile, die bleiben sollten, im Differenzsignal ungewöhnlich stark sind. Wenn ja, kehren Sie zu MONO zurück und untersuchen Sie Panorama und Breite dieser Spur.
+  \item Machen Sie eine 1--2 dB Low-Shelf-Absenkung oder eine 1--2 dB Mid-Absenkung auf der verdächtigen Spur und kehren Sie dann zum vollen Mix zurück; ändern Sie jeweils nur eine Variable.
+\end{enumerate}
+
+\section{Übungen}
+
+
+\begin{exercise}
+Jedes Experiment ändert eine Variable und kehrt zum vollen Mix zurück. Schreiben Sie das Ergebnis in eine Projektnotiz; verlassen Sie sich nicht auf Erinnerung.
+
+\begin{enumerate}
+  \item Notieren Sie True Peak, integrierte Lautheit und LRA aus einem unbegrenzten WAV-Export; notieren Sie auch einen begrenzten Export und erklären Sie den Unterschied.
+  \item Finden Sie mit dem Dreiband-EQ-Sweep eine Ansammlung bei 250--500 Hz und eine Härte bei 2--5 kHz, senken Sie jede um 1--3 dB ab und erklären Sie, warum nicht angehoben wird.
+  \item Verwenden Sie einen Aux-Return und einen Kompressor für einen Parallelkompressions-Durchgang; vergleichen Sie Dry, Parallel und „nur lauter“; notieren Sie den Send-Gain.
+  \item Wählen Sie eine Spur mit Breite und vergleichen Sie \texttt{strip\_width}=0.6/1.0/1.4 unter MONO (über MCP, falls verfügbar); verwenden Sie den MONO-Monitoring-Pegel niemals als Exportpegel.
+  \item Machen Sie ein Tape-Sättigungs-A/B und stellen Sie den Pegel mit \texttt{tape\_trim\_db} wieder her; notieren Sie Transienten, Tiefton und Rauschen.
+  \item Prüfen Sie denselben Mix mit Referenzspur, normalem Pegel, DIM und MONO/SIDE; listen Sie mindestens zwei Abweichungen auf.
+  \item Schreiben Sie je eine Prüfreihenfolge für Matsch, Härte, Phasenauslöschung und Tieftonkonflikt; ändern Sie pro Schritt nur eine Variable.
+  \item Verwandeln Sie die sieben Punkte oben in einen 8-taktigen Remix-Bericht: Schreiben Sie für jede Entscheidung „Empfindung--Beleg--Änderung--erneut hören“, nicht nur „klingt besser“.
+\end{enumerate}
+\end{exercise}
+
+\clearpage
+\section{Hilfethemen-Zuordnung}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfeanker in der App \\
+\hline
+Pegelbudget und Plattform-Lautheit & \texttt{mixing-level-budget} \\
+Sweeps, dynamischer EQ und Multiband-Denken & \texttt{mixing-eq-advanced} \\
+Sidechain, Gate und Parallelkompression & \texttt{mixing-dynamics-advanced} \\
+Delay, Haas und Breite & \texttt{mixing-space-advanced} \\
+Klangfärbung, parallele Sättigung und Monitoring & \texttt{mixing-coloration-advanced} \\
+Fehlersuche: Matsch, Härte, Phase und Tieftonkonflikt & \texttt{mixing-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Hilfethemen-Zuordnung für Kapitel 11}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\raggedright
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound Reviews: Lesen Sie Rezensionen fortgeschrittener Werkzeuge und experimenteller Workflows und entscheiden Sie, ob ein Experiment einen Versuch wert ist.
+\item \url{https://www.freesound.org/} — Freesound: Finden Sie Material, das Sie legal für Experimente anhören dürfen, und üben Sie, dasselbe Problem durch einen anderen Klang zu hören.
+\end{itemize}
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[font=\scriptsize,x=1cm,y=1cm,>=Stealth]
+\yebanflowdraw
+\end{tikzpicture}
+\caption{Signalweg des fortgeschrittenen Labors: Quelle, Gerät, Bus und Master-Ausgang}
+\end{figure}
