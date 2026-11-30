@@ -1,0 +1,207 @@
+\chapter{音程}
+
+\classquote{夫和实生物，同则不继。以他平他谓之和，故能丰长而物归之；若以同裨同，尽乃弃矣。\\
+和は実に物を生ずるも、同は則ち継がず。他を以て他を平らかにする、之を和と謂う。故に能く豊長して物之に帰す。若し同を以て同を裨（おぎな）えば、尽きなば乃ち棄てられん。}{『国語』鄭語（《国语·郑语》）}{異なる2つの音高が互いに均衡を保ってこそ「和（ハーモニー）」が生まれる。同じ音高を同じ音高に重ねるだけではやがて尽きてしまう。音程とはまさにその「他者どうしの距離」であり、距離の違いが異なる緊張と弛緩をもたらす。}
+
+\label{sec:intervals}
+
+\section*{本章を終えるとできるようになること}
+\begin{itemize}
+  \item 2つの音名が与えられたとき、その間に半音がいくつあり、何という音程を成すかを言える（例：C4--E4 は長3度）。
+  \item 音程の「度数」と「性質」を区別し、「3度」と「3半音」を混同しなくなる。
+  \item 主要な音程が協和音程か不協和音程かを判断でき、同じ音程でも和声の文脈によって機能が変わることを理解できる。
+  \item Yeban（夜半）のピアノロール上で2つのノートの行距離を測り、移調と再生を使って音程の聴音トレーニングができる。
+\end{itemize}
+
+\section{半音：音程の距離単位}
+
+音程（インターバル）とは、2つの音のあいだのピッチ（音高）の距離である。その最も具体的な単位が半音（セミトーン）である。ピアノでは隣り合う鍵盤どうし（黒鍵を含む）が1半音、ピアノロールでは隣り合う行どうしが1半音にあたる。全音は2半音である。
+
+しかし半音数だけでは十分ではない。C4--E4 は4半音であり、C4--F\flatsym4 も同じく4半音だが、前者は長3度、後者は減4度と呼ばれる。十二平均律では同じ高さに聴こえるが、記譜上の綴りと和声的な意味が異なる。そのため完全な音程名は次の2つの要素から構成される。
+
+\begin{itemize}
+  \item \textbf{度数（Quantity）}：最初の音から2番目の音まで、両端を含めて数えた数。C--D は2度、C--E は3度、C--G は5度、C--C（1オクターブ上）は8度（オクターブ）である。
+  \item \textbf{性質（Quality）}：長（メジャー）、短（マイナー）、完全（パーフェクト）、増（オーグメント）、減（ディミニッシュ）のいずれかであり、同じ度数内での半音数の違いを表す。
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[x=1.02cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,0) -- (12,0);
+  \foreach \i in {0,...,12} {\draw (\i,-0.1) -- (\i,0.1);}
+  \foreach \i/\n in {0/C4,2/D4,4/E4,5/F4,7/G4,9/A4,11/B4,12/C5} {
+    \node[above=3pt] at (\i,0) {\n};
+  }
+  \foreach \i in {0,2,...,12} {\node[below=2pt,font=\tiny,text=black!55] at (\i,0) {\i};}
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-0.35) -- (4,-0.35)
+    node[midway,below=4pt] {長3度：4半音};
+  \draw[decorate,decoration={brace,amplitude=3pt}] (0,-1.05) -- (7,-1.05)
+    node[midway,below=4pt] {完全5度：7半音};
+\end{tikzpicture}
+
+\small 図 3-1：C4 から C5 までの半音ルーラー。目盛りの下に1つおきに記された数字は半音数を示す。度数は両端を含めて数え、性質は同じ度数内での半音数を比較する。
+\end{center}
+
+\section{度数の数え方と性質の決め方}
+
+度数を数えるときは必ず開始音を含める。C から E は C(1)、D(2)、E(3) で3度である。「間にある音」だけを数えると1度少なくなってしまう。オクターブも同様であり、C4 から C5 は両端を含めて8つの音名にまたがるため、7度ではなく8度（オクターブ）である。
+
+性質は自然長音階（ナチュラルメジャースケール）を基準とする。C メジャーで考えると次のようになる。
+
+\begin{itemize}
+  \item C--D、C--E、C--A、C--B はそれぞれ長2度、長3度、長6度、長7度である。
+  \item 長音程を1半音狭めると短音程になる。C--E\flatsym{} は短3度、C--A\flatsym{} は短6度である。
+  \item 1度、4度、5度、8度には「完全」を用いる。C--C は完全1度（ユニゾン）、C--F は完全4度、C--G は完全5度、C--C（オクターブ）は完全8度である。
+  \item 完全音程を1半音広げると「増」、1半音狭めると「減」になる。長音程／短音程をさらに1半音広げたり狭めたりした場合も同じ名称を用いる。
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{llcl}
+\toprule
+音程 & 半音数 & 例（C4 から） & 性質 \\
+\midrule
+短2度 & 1 & C4--D\flatsym4 & 短 \\
+長2度 & 2 & C4--D4 & 長 \\
+短3度 & 3 & C4--E\flatsym4 & 短 \\
+長3度 & 4 & C4--E4 & 長 \\
+完全4度 & 5 & C4--F4 & 完全 \\
+増4度／減5度 & 6 & C4--F\sharpsym4 / C4--G\flatsym4 & 増／減（トライトーン） \\
+完全5度 & 7 & C4--G4 & 完全 \\
+短6度 & 8 & C4--A\flatsym4 & 短 \\
+長6度 & 9 & C4--A4 & 長 \\
+短7度 & 10 & C4--B\flatsym4 & 短 \\
+長7度 & 11 & C4--B4 & 長 \\
+完全8度 & 12 & C4--C5 & 完全 \\
+\bottomrule
+\end{tabular}
+
+表 3-1：1オクターブ内の12の基本音程。6半音のトライトーン（三全音）には増4度と減5度の2つの異名同音表記がある。
+\end{center}
+
+1オクターブを超える音程は複音程（コンパウンド・インターバル）と呼ばれる。9度は1オクターブ＋2度、10度は1オクターブ＋3度である。「長9度」と言っても「1オクターブと長2度」と言っても、どちらも同じピッチ関係を指す。
+
+\section{協和音程と不協和音程}
+
+協和（コンソナンス）と不協和（ディソナンス）は聴感上の分類であり、善悪の評価ではない。一般的な分類は以下のとおりである。
+
+\begin{itemize}
+  \item \textbf{完全協和音程}：完全1度、完全8度、完全5度。完全4度は伝統的な和声学では完全協和音程に分類されるが、現代の聴感やオーケストレーションでは文脈によって「緊張感を持った4度」として聴かれることもある。
+  \item \textbf{不完全協和音程}：長3度／短3度、長6度／短6度。完全協和音程よりも色彩感が豊かでありながら、心地よく溶け合う。
+  \item \textbf{不協和音程}：2度、7度、およびトライトーン。緊張感を生み出し、通常は解決を求めるか、あるいは意図的にその緊張を持続させるために用いられる。
+\end{itemize}
+
+「不協和」とは「汚い音」という意味ではない。シンバルのクラッシュ、ディストーションギター、映画音楽におけるトライトーンはいずれも不協和を色彩として活用している。判断基準はその緊張が後続の音で解決されるか、そしてセクションの感情に貢献しているかであり、単なる分類表ではない。
+
+\section{転回と異名同音}
+
+音程の下の音を上の音よりさらに1オクターブ上へ移す（または上の音を下へ移す）ことを転回（インバージョン）と呼ぶ。転回後の度数は「9 − 元の度数」となり、性質は原則として反転する。
+
+\begin{itemize}
+  \item 長2度 $\leftrightarrow$ 短7度；短3度 $\leftrightarrow$ 長6度；長3度 $\leftrightarrow$ 短6度；長7度 $\leftrightarrow$ 短2度。
+  \item 完全4度 $\leftrightarrow$ 完全5度；完全8度 $\leftrightarrow$ 完全1度；増4度 $\leftrightarrow$ 減5度。
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \draw[thick] (0,2.2) -- (0,1.0);
+  \draw[thick] (3,2.2) -- (3,1.0);
+  \node[above] at (0,2.2) {C4};
+  \node[above] at (3,2.2) {E4};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (0,1.0) -- (3,1.0)
+    node[midway,below=3pt] {長3度（4半音）};
+
+  \draw[->,thick] (3.6,1.6) -- (4.35,1.6);
+  \node[below=1pt,font=\tiny] at (3.98,1.45) {1オクターブ上へ};
+  \draw[thick] (5,2.2) -- (5,1.0);
+  \draw[thick] (9,2.2) -- (9,1.0);
+  \node[above] at (5,2.2) {E4};
+  \node[above] at (9,2.2) {C5};
+  \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (5,1.0) -- (9,1.0)
+    node[midway,below=3pt] {短6度（8半音）};
+\end{tikzpicture}
+
+\small 図 3-2：C4--E4（長3度）を転回すると E4--C5（短6度）になる。度数は 3 + 6 = 9、半音数は 4 + 8 = 12。
+\end{figure}
+
+異名同音（エンハーモニック）はこれとは別の概念であり、同じ鍵盤／ピッチを異なる音名で記すことを指す。C\sharpsym{} と D\flatsym{} は異名同音であり、増4度 C--F\sharpsym{} と減5度 C--G\flatsym{} は異名同音音程である。十二平均律では周波数が一致するが、記譜、コード機能、メロディ作曲においては自由に交換できない。F\sharpsym{} と書くか G\flatsym{} と書くかは、次にどの音へ解決すべきかによって決まる。
+
+\section{音程を聴き取り、歌う}
+
+音程のイヤートレーニングを表の暗記から始めてはならない。まずは耳の中に基準を作ろう。
+
+\begin{enumerate}
+  \item 馴染みのあるオクターブで耳を校正する（C4 から C5 は 12 半音、周波数はちょうど2倍）。
+  \item 次に完全5度（7半音）と完全4度（5半音）を聴く。オクターブ以外で最も安定した2つの音程である。
+  \item 長3度（4半音）と短3度（3半音）は1半音しか違わないが、「明るい」か「柔らかい」かという明確な色彩差がある。同じルート音から C--E と C--E\flatsym{} を弾き比べよう。
+  \item 最後に不協和音程（長2度、短7度、トライトーン）を練習する。「間違った音」と決めつけず、まず解決を求めている響きかどうかを聴き取ろう。
+\end{enumerate}
+
+音程を歌うときは、移動ドでも固定ドでも構わないので、必ず同じルート音からターゲット音へ向かって上行で歌う（下行はその逆）。旋律音程（2つの音が順番に鳴る）は和声音程（同時に鳴る）よりも聴き分けやすいため、まずは旋律音程から練習し、その後に和声音程へ進もう。
+
+\section{Yeban での実践手順}
+
+\begin{enumerate}
+  \item ピアノロール（\texttt{P}／\texttt{F7}）を開き、C4 の行にノートを1つ、E4 の行にもう1つ書き込む。隣り合う行は1半音なので、行の距離がそのまま半音数になる（C4 から E4 は4行分）。
+  \item 旋律音程として聴くなら2つのノートのタイミングをずらし、和声音程として聴くなら同じ拍に揃える。\texttt{Space} を押して再生し、まず耳で「協和／不協和」を判断してから、行距離と音程名を照合する。
+  \item 上のノートを選択し、\texttt{↓} または \texttt{Shift+↓} で移調する。1半音動かすたびに、性質が長から短へ、あるいは完全から増／減へと変化する。この操作で C4--E4 を C4--E\flatsym4（短3度）や C4--F4（完全4度）に変えて響きを聴き比べよう。
+  \item 転回を行う。下の C4 を選択して \texttt{Shift+↑} を押し、1オクターブ上の C5 へ上げる。C4--E4 が E4--C5（短6度）に変わり、行距離が 4 から 8 へと変化して「度数の和が 9（半音数の和が 12）」になることが確認できる。
+  \item より精密な聴音を行う際は、A4 = 440 Hz を基準音としてターゲット音と比較する。テンポやモニター環境を整えずに記憶だけで判断しないこと。
+\end{enumerate}
+
+\screenshot{piano-roll-interval-two-notes}{ピアノロール上の2つのノートと音程の行間隔}{ピアノロール上の2つのノートと音程の行間隔}
+
+\textbf{スコープに関する注記：} Yeban には現時点で自動音程認識やイヤートレーニング採点機能は搭載されていない。本章のトレーニングは耳とピアノロールの行距離確認によって行うものであり、存在しない解析ボタンを前提とはしていない。将来追加された場合は本節からリンクする。
+
+\section{名曲に見る音程の感情表現}
+
+\begin{itemize}
+  \item \textbf{Judy Garland「Over the Rainbow」}：冒頭の「Some-where」が上行の\textbf{完全8度（オクターブ）}で跳躍し、一瞬にして垂直方向の広がりと憧れを開く。
+  \item \textbf{John Williams『ジョーズ（Jaws）』テーマ}：低音域の単一の\textbf{短2度}（1半音）を交互に反復しながら加速し、最小の音程が最も鋭い緊張感を築けることを示している。
+  \item \textbf{John Williams『スター・ウォーズ（Star Wars）』メインテーマ}：上行の\textbf{完全5度}（C$\rightarrow$G）で幕を開け、わずか2音で英雄的な明快さを打ち立てる。
+\end{itemize}
+
+\section{演習問題}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item C4--G4 は何度で、何半音か？ またその性質を含めた音程名は何か？\\
+  \emph{解答：} 5度、7半音、完全5度。
+  \item C4--A4 と C4--A\flatsym4 は何半音離れているか？ またそれぞれの音程名は何か？\\
+  \emph{解答：} 1半音差。C4--A4 は長6度（9半音）、C4--A\flatsym4 は短6度（8半音）。
+  \item 長3度を転回すると何音程になり、半音数はどう変化するか？\\
+  \emph{解答：} 短6度になり、4半音が8半音に変わる。
+  \item 増4度と減5度は同じ音に聴こえるのに、記譜上で自由に入れ替えられないのはなぜか？\\
+  \emph{解答：} 十二平均律では異名同音（どちらも6半音）だが、記譜上の度数、和声機能、解決方向が異なるため、入れ替えると和声的な意味が変わってしまうから。
+  \item Yeban で C4--E4 を書き込んで和声音程を聴き、次に E4 を E\flatsym4 に下げて長3度と短3度の色彩の違いを聴き比べよ。\\
+  \emph{ヒント：} C4 と E4 の行に合わせて4行分の距離があることを確認し、1半音下げたあと距離が3行分になることを確認する。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応表}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.33\linewidth}p{0.44\linewidth}p{0.17\linewidth}}
+\toprule
+節 & アプリ内ヘルプアンカー & 備考 \\
+\midrule
+\endhead
+半音と音程の距離 & \texttt{music-theory-semitone-distance} & 図 3-1 \\
+度数と性質 & \texttt{music-theory-interval-quantity-quality} & 表 3-1 \\
+協和音程と不協和音程 & \texttt{music-theory-consonance-dissonance} & 概念 \\
+転回と異名同音 & \texttt{music-theory-inversion-enharmonic} & 図 3-2 \\
+音程を聴き取り、歌う & \texttt{music-theory-interval-ear-training} & 練習方法 \\
+Yeban での実践手順 & \texttt{music-theory-piano-roll-intervals} & 手順 \\
+演習問題 & \texttt{music-theory-ch3-practice} & 上記に解答 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{さらに学ぶために}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Intervals.”} \url{https://openmusictheory.github.io/intervals.html} — 度数、性質、転回、協和度を体系的に扱い、本章の計算規則を補完する。
+  \item \textbf{YouTube, “Listening to intervals.”} \url{https://www.youtube.com/watch?v=VHQO_E17Yhk} — メロディのアンカーを使って耳を鍛え、音程を聴き分けられる距離へと変える。
+\end{itemize}
