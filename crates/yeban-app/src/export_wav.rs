@@ -1003,6 +1003,7 @@ impl NoteToneSource {
         sample_rate: u32,
     ) -> Self {
         let mut notes = Vec::new();
+        let tempo = project.tempo();
         if let Some(track) = project.tracks.get(&track_id) {
             for placement in track.clips.values() {
                 let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
@@ -1012,25 +1013,17 @@ impl NoteToneSource {
                     continue;
                 };
                 for note in map.values() {
-                    // ⭐ `#222`：tick ⇒ 帧**必须看 `bpm`**（旧口径按"960 tick = 1 秒"
-                    //    换算 ⇒ 只有 `bpm == 60` 才与引擎／MCP 同解）。
+                    // ⭐ `#222` + T-FIX-1441：tick ⇒ 帧走 `TempoMap::frames_at_tick`
+                    // （空表与 `ticks_to_frames` 逐位相同，非空表按变速点分段积分）。
                     let start_tick = placement.start_tick.saturating_add(note.start_tick);
                     let end_tick = start_tick.saturating_add(note.duration_ticks.max(1));
-                    let start = yeban_model::time_math::ticks_to_frames(
-                        start_tick,
-                        project.bpm,
-                        yeban_model::PPQ,
-                        sample_rate,
-                    )
-                    .unwrap_or(0);
-                    let end = yeban_model::time_math::ticks_to_frames(
-                        end_tick,
-                        project.bpm,
-                        yeban_model::PPQ,
-                        sample_rate,
-                    )
-                    .unwrap_or(0)
-                    .max(start.saturating_add(1));
+                    let start = tempo
+                        .frames_at_tick(start_tick, yeban_model::PPQ, sample_rate)
+                        .unwrap_or(0);
+                    let end = tempo
+                        .frames_at_tick(end_tick, yeban_model::PPQ, sample_rate)
+                        .unwrap_or(0)
+                        .max(start.saturating_add(1));
                     // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，起点夹到 0，
                     // 时值不变（与 `micro_timing_ticks` 的"夹起点、保时值"同一条口径）。
                     let (start, end) =
@@ -2301,6 +2294,13 @@ mod tests {
             track_notes_in_frames(&project, track_id, 48_000),
             vec![(36_000, 6_000, 60, 100)],
             "tick 1920 起点跨 120→240 必须是 36000 帧，旧回退路径会得 48000"
+        );
+        let tone = NoteToneSource::from_track(&project, track_id, 48_000);
+        assert_eq!(tone.notes.len(), 1);
+        assert_eq!(
+            (tone.notes[0].0, tone.notes[0].1),
+            (36_000, 42_000),
+            "WAV 回退音源 NoteToneSource::from_track 也必须走 tempo_map 分段积分"
         );
     }
 
