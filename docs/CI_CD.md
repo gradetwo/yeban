@@ -10,7 +10,7 @@
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
 | `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，条件同 windows/macos 的 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny |
-| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁） | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`determinism`、`pending` |
+| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`determinism`、`pending` |
 | `.github/workflows/nightly.yml` | **自动**：`push` 到 `main`（`paths-ignore: **/*.md`）；另加 `workflow_dispatch` | 每日打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
 | `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ draft Release，publish 由负责人手动 |
 | `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers |
@@ -32,6 +32,8 @@
 #   gate = bench          基准目标编译 + 运行（若有）
 #   gate = determinism    L1/L2 对账 —— 目前 PENDING，会输出阻断项说明
 ```
+
+定时档无需人手派发：`gates-manual.yml` 配了 `schedule`（`cron: '17 3 * * *'`），每天 03:17 UTC 自动触发一次；该触发**只跑 `inventory` 档**（`if: inputs.gate == 'inventory' || github.event_name == 'schedule'`），用来把「记得派发门禁清单」变成机器的事。`all-features` / `bench` / `determinism` 等重档仍需人手在 `workflow_dispatch` 里选择，`schedule` 不会跑到它们。
 
 ---
 
