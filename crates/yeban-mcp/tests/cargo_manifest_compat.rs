@@ -1,3 +1,4 @@
+// declaration-guard: 纯文本 Cargo.toml 契约守卫（零编译），按 T-FIX-1984 登记。
 //! T-FIX-1113：workspace manifest 必须在旧 cargo（1.93）下可解析。
 //!
 //! 根 `workspace.dependencies.objc2-app-kit` 必须显式 `default-features = false`，

@@ -38,37 +38,40 @@ use yeban_ui_test_port::port::Permission;
 
 #[test]
 fn the_master_mute_and_solo_buttons_commit_one_op_each() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> master-mute:"),
-        "新 UI 契约面必须声明 > master-mute:"
-    );
-    assert!(
-        aether_host.contains("set_master_mute"),
-        "宿主接线层必须注册 set_master_mute"
-    );
-    assert!(
-        aether_app.contains("> master-solo:"),
-        "新 UI 契约面必须声明 > master-solo:"
-    );
-    assert!(
-        aether_host.contains("set_master_solo"),
-        "宿主接线层必须注册 set_master_solo"
-    );
-    assert!(
-        aether_app.contains("callback mixer-master-mute-toggle("),
-        "新 UI 契约面必须声明 callback mixer-master-mute-toggle("
-    );
-    assert!(
-        aether_host.contains("on_mixer_master_mute_toggle"),
-        "宿主接线层必须注册 on_mixer_master_mute_toggle"
-    );
+    use yeban_app::host::{MixerSwitch, toggle_track_switch_ops_for};
+    use yeban_model::ops::Op;
+
+    let project = yeban_model::samples::filled_project();
+    let id = project
+        .tracks
+        .keys()
+        .find(|id| **id != project.master_bus_track_id)
+        .expect("填充工程必须有非主总线轨");
+    let id_text = id.to_canonical_string();
+    // 一次开关 = 恰好一条 op，翻的是选中轨自己的字段。
+    for (switch, is_mute) in [(MixerSwitch::Mute, true), (MixerSwitch::Solo, false)] {
+        let ops = toggle_track_switch_ops_for(&project, &id_text, switch);
+        assert_eq!(ops.len(), 1, "一次拨动必须恰好一条 op");
+        match &ops[0] {
+            Op::SetTrackMute {
+                track_id,
+                old_mute,
+                new_mute,
+            } if is_mute => {
+                assert_eq!(*track_id, *id);
+                assert_eq!(*new_mute, !*old_mute);
+            }
+            Op::SetTrackSolo {
+                track_id,
+                old_solo,
+                new_solo,
+            } if !is_mute => {
+                assert_eq!(*track_id, *id);
+                assert_eq!(*new_solo, !*old_solo);
+            }
+            other => panic!("op 形状错误: {other:?}"),
+        }
+    }
+    // 身份解析不出 / 不在工程 ⇒ 空批（⛔ 不误动第一条轨）。
+    assert!(toggle_track_switch_ops_for(&project, "not-a-ulid", MixerSwitch::Mute).is_empty());
 }

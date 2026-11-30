@@ -106,37 +106,25 @@ fn assert_nonempty_file(path: &Path) {
 
 #[test]
 fn the_export_length_field_seeds_from_the_audible_end_of_the_project() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    use yeban_app::bridge::ViewState;
+    use yeban_app::export_wav::project_audible_end_seconds;
+
+    let project = yeban_model::samples::filled_project();
+    let end_tick = ViewState::from_project(&project)
+        .expect("夹具必须能投影")
+        .audible_end_tick();
+    assert!(end_tick > 0, "填充工程必须有可闻末端");
+    let seconds = project_audible_end_seconds(&project).expect("有音符的工程必须推导出秒数");
+    assert!(seconds.is_finite() && seconds > 0.0, "秒数必须有限且为正");
+    // 与同一口径逐位对账：end_tick / PPQ / bpm 的手算值（48 kHz 恒定速度）。
+    let expected = (end_tick as f64 / 960.0) * 60.0 / project.bpm;
     assert!(
-        aether_app.contains("callback close-export-wav("),
-        "新 UI 契约面必须声明 callback close-export-wav("
+        (seconds - expected).abs() < 1e-9,
+        "推导秒数 {seconds} 必须等于手算 {expected}（同一末端 tick、同一 PPQ）"
     );
-    assert!(
-        aether_host.contains("on_close_export_wav"),
-        "宿主接线层必须注册 on_close_export_wav"
-    );
-    assert!(
-        aether_app.contains("callback export-wav("),
-        "新 UI 契约面必须声明 callback export-wav("
-    );
-    assert!(
-        aether_host.contains("on_export_wav"),
-        "宿主接线层必须注册 on_export_wav"
-    );
-    assert!(
-        aether_app.contains("> export-wav-open:"),
-        "新 UI 契约面必须声明 > export-wav-open:"
-    );
-    assert!(
-        aether_host.contains("set_export_wav_open"),
-        "宿主接线层必须注册 set_export_wav_open"
+    // 空工程无末端 ⇒ 不播种（响亮 None，⛔ 不写 0）。
+    assert_eq!(
+        project_audible_end_seconds(&yeban_model::samples::default_project()),
+        None
     );
 }

@@ -43,29 +43,30 @@ const F9: &str = "\u{f70c}";
 
 #[test]
 fn f7_f8_f9_reach_the_three_console_tabs() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> console-tab:"),
-        "新 UI 契约面必须声明 > console-tab:"
-    );
-    assert!(
-        aether_host.contains("set_console_tab"),
-        "宿主接线层必须注册 set_console_tab"
-    );
-    assert!(
-        aether_app.contains("callback key-action("),
-        "新 UI 契约面必须声明 callback key-action("
-    );
-    assert!(
-        aether_host.contains("on_key_action"),
-        "宿主接线层必须注册 on_key_action"
-    );
+    use yeban_app::input::{Action, InputContext, LogicalKey, Modifiers, Resolution};
+
+    let mut ctx = InputContext::new();
+    // F3/F7/F8/F9 的 Slint 私有区文本（app.slint / input.rs 同一套词表）。
+    for (key_text, index) in [
+        ("\u{f706}", 3u8), // F3
+        ("\u{f70a}", 0u8), // F7
+        ("\u{f70b}", 1u8), // F8
+        ("\u{f70c}", 2u8), // F9
+    ] {
+        let key = LogicalKey::from_text(key_text).expect("功能键必须能被词表还原");
+        assert_eq!(
+            ctx.resolve_logical(key, Modifiers::none()),
+            Resolution::Action(Action::SelectConsoleTab { index }),
+            "{key_text:?} 必须解析成控制台下标 {index}"
+        );
+    }
+    // 带修饰的变体仍交给焦点系统 / 输入法（⛔ 不吞键）—— 红对照见本文件头变异表。
+    let f8 = LogicalKey::from_text("\u{f70b}").expect("F8 文本");
+    for mods in [Modifiers::ctrl(), Modifiers::alt(), Modifiers::shift()] {
+        assert_eq!(
+            ctx.resolve_logical(f8, mods),
+            Resolution::PassThrough,
+            "带修饰的 F8 必须放行"
+        );
+    }
 }
