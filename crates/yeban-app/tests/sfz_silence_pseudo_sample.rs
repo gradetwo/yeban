@@ -161,7 +161,11 @@ fn the_sfz_probe_and_region_sample_report_silence_not_a_sine_fallback() {
     assert_eq!(probe.energy, 0.0, "`*silence` 区域：探测能量 0");
     assert!(!probe.is_audible(), "`is_audible()` 必须为 false");
 
-    let (sample, source) = region_sample_for(&instrument, &path, 60, 100).expect("匹配到静音区域");
+    // T-FIX-2192：region_sample_for 现在返回 Result<Option<..>, String>，两层 separately
+    // 展开 —— 解析失败与"没匹配到区域"都要显式失败，不许再静默吞成 None。
+    let (sample, source) = region_sample_for(&instrument, &path, 60, 100)
+        .expect("乐器文本解析不得失败")
+        .expect("匹配到静音区域");
     println!(
         "[app/silence/region_sample] source={source} pcm_len={} sample_hz={}",
         sample.pcm.len(),

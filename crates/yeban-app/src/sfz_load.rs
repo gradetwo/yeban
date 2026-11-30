@@ -1560,15 +1560,28 @@ pub fn bypass_decode_report(
 }
 
 /// 为一个音符挑**第一条**匹配区域的样本（旧入口的样本选择，保留给来源文案与判据对照）。
-#[must_use]
+///
+/// # 返回语义（T-FIX-2192）
+///
+/// - `Err(reason)`：乐器文本**重新解析失败**（`with_instrument` 透出的 [`SfzError`]，
+///   带原因）。修前这里被 `.ok().flatten()?` 吞成 `None`，与"没选中任何区域"混为一谈，
+///   调用方无法区分失败；公开 API 不得保留这条静默吞错路径。
+/// - `Ok(None)`：没有匹配该音符/力度的 region（正常空结果，保持旧入口的 `None` 语义）。
+/// - `Ok(Some((sample, source)))`：匹配到区域 —— 文件样本、内建静音（`*silence`）或
+///   读不到时带原因的回退正弦（后两者的原因照旧写进 `source` 文案）。
+///
+/// 返回 `Result` 本身已带 `#[must_use]`，故此处不再重复标注（clippy `double_must_use`）。
 pub fn region_sample_for(
     instrument: &SfzInstrument,
     sfz_path: &Path,
     note: u8,
     velocity: u8,
-) -> Option<(InMemorySample, String)> {
+) -> Result<Option<(InMemorySample, String)>, String> {
     // `Some(path)` ＝ 该 region 要读文件；`None` ＝ 该 region 是内建静音 `*silence`。
-    let sample = instrument
+    //
+    // ⭐ T-FIX-2192：解析失败不再被 `.ok()` 吞成 `None` —— `.map_err` 透出带原因的
+    // `Err`，调用方能区分「乐器文本解析失败」与「没有匹配的 region / 内建静音」。
+    let maybe_sample = instrument
         .with_instrument(|parsed| {
             parsed
                 .regions()
@@ -1582,12 +1595,18 @@ pub fn region_sample_for(
                     }
                 })
         })
-        .ok()
-        .flatten()?;
-    let Some(sample) = sample else {
+        .map_err(|error| format!("SFZ 乐器文本解析失败: {error}"))?;
+    // `maybe_sample`: Option<Option<String>>
+    //   None          = 没有匹配的 region（正常空结果）
+    //   Some(None)    = 匹配到内建静音 `*silence`
+    //   Some(Some(p)) = 匹配到要读文件的 region
+    let Some(sample_opt) = maybe_sample else {
+        return Ok(None);
+    };
+    let Some(sample) = sample_opt else {
         // ⭐ `#217`：内建静音 —— 空 PCM ＋ 明说来源。⛔ 不走 `read_sample_file`
         // （那会记一次"解码尝试"并把它登记成 `NotFound`），⛔ 不回退正弦。
-        return Some((
+        return Ok(Some((
             InMemorySample {
                 pcm: Arc::new(Vec::new()),
                 channels: 1,
@@ -1595,7 +1614,7 @@ pub fn region_sample_for(
                 loop_points: None,
             },
             BUILTIN_SILENCE_SOURCE.to_owned(),
-        ));
+        )));
     };
     let raw = Path::new(&sample);
     // ⭐ T-FIX-126：解析错与读错并成**同一条** Err 文案（回退正弦仍然响亮）。
@@ -1603,11 +1622,14 @@ pub fn region_sample_for(
         .map_err(|error| error.to_string())
         .and_then(|resolved| read_sample_file(&resolved).map_err(|error| error.to_string()));
     match outcome {
-        Ok((in_memory, _frames, describe)) => Some((in_memory, describe)),
+        Ok((in_memory, _frames, describe)) => Ok(Some((in_memory, describe))),
         Err(error) => {
             // 如实回退：读不到 ⇒ 内存正弦，并把原因写进来源文案（⛔ 不假装读到了文件）。
             let in_memory = InMemorySample::sine(440.0, 48_000.0, 48_000);
-            Some((in_memory, format!("in-memory-sine(440Hz, 回退: {error})")))
+            Ok(Some((
+                in_memory,
+                format!("in-memory-sine(440Hz, 回退: {error})"),
+            )))
         }
     }
 }
@@ -2756,10 +2778,19 @@ impl SfzTrackSource {
         //    诊断不丢：`decode_sfz_plan` 那条路本来就有 `missing_sample_paths`。
         drop(built.missing);
         // ⚠ `per_note` 只服务来源文案：从表里查，⛔ 不再逐音符重复读盘。
+        // T-FIX-2192：`region_sample_for` 现在透出解析错误（`Err(reason)`）；这里不静默
+        // 丢掉它 —— 把原因写进回退正弦的来源文案（响亮、逐字可查），与函数内"读不到"
+        // 那条回退同口径。
         source.per_note = notes
             .iter()
             .map(|(_, _, pitch, velocity)| {
-                region_sample_for(&instrument, sfz_path, *pitch, *velocity)
+                match region_sample_for(&instrument, sfz_path, *pitch, *velocity) {
+                    Ok(entry) => entry,
+                    Err(reason) => Some((
+                        InMemorySample::sine(440.0, 48_000.0, 48_000),
+                        format!("in-memory-sine(440Hz, 回退: {reason})"),
+                    )),
+                }
             })
             .collect();
         source
