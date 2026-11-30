@@ -30,6 +30,9 @@ component CandidateButton inherits Rectangle {
     in property <string> pack-id: "";
     in property <string> path: "";
     in property <bool> installed: true;
+    // 删行重基后的待恢复焦点槽位（对话框写）：与本钮槽位相符时把真实焦点
+    // 取回来 —— 只改读数不取焦，焦点会落在已被重建的行元素之外，Tab 轮转随之错位。
+    in property <int> pending-focus-slot: -1;
 
     callback swap(int, string, string);
     callback open-pack(int, string, string);
@@ -84,6 +87,20 @@ component CandidateButton inherits Rectangle {
             } else {
                 reject
             }
+        }
+    }
+
+    changed pending-focus-slot => {
+        if (root.pending-focus-slot == 100 + root.row-index * 10 + root.slot) {
+            candidate-focus.focus();
+        }
+    }
+
+    // 行数组重建后本钮可能是重基之后才创建的：创建时待恢复槽位已是目标值，
+    // `changed` 不会再响，创建即取焦补上这一路。
+    init => {
+        if (root.pending-focus-slot == 100 + root.row-index * 10 + root.slot) {
+            candidate-focus.focus();
         }
     }
 
@@ -338,12 +355,13 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s1-id[i];
                                 path: root.s1-path[i];
                                 installed: root.s1-installed[i];
+                                pending-focus-slot: root.pending-focus-slot;
                                 // 换上 ⇒ 这一行随即从列表消失（宿主删行）：焦点若还在本行
                                 // 任一格上，先挪到 ✕（静态锚点），不留死焦点（T-FIX-217 同款，
                                 // 这里按**行**守 —— 鼠标点同行另一格时焦点也在本行）。
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
-                                cell-focus-gained(s) => { root.focused-row-slot = s; root.scroll-row-into-view(i); }
+                                cell-focus-gained(s) => { root.focused-row-slot = s; root.pending-focus-slot = -1; root.scroll-row-into-view(i); }
                                 cell-focus-lost(s) => { if (root.focused-row-slot == s) { root.focused-row-slot = -1; } }
                             }
 
@@ -354,9 +372,10 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s2-id[i];
                                 path: root.s2-path[i];
                                 installed: root.s2-installed[i];
+                                pending-focus-slot: root.pending-focus-slot;
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
-                                cell-focus-gained(s) => { root.focused-row-slot = s; root.scroll-row-into-view(i); }
+                                cell-focus-gained(s) => { root.focused-row-slot = s; root.pending-focus-slot = -1; root.scroll-row-into-view(i); }
                                 cell-focus-lost(s) => { if (root.focused-row-slot == s) { root.focused-row-slot = -1; } }
                             }
 
@@ -367,9 +386,10 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s3-id[i];
                                 path: root.s3-path[i];
                                 installed: root.s3-installed[i];
+                                pending-focus-slot: root.pending-focus-slot;
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
-                                cell-focus-gained(s) => { root.focused-row-slot = s; root.scroll-row-into-view(i); }
+                                cell-focus-gained(s) => { root.focused-row-slot = s; root.pending-focus-slot = -1; root.scroll-row-into-view(i); }
                                 cell-focus-lost(s) => { if (root.focused-row-slot == s) { root.focused-row-slot = -1; } }
                             }
 
@@ -557,6 +577,9 @@ export component MissingSoundsDialog inherits Rectangle {
     /// `focus-lost` 只在值仍是自己时清掉 —— 先失后得 / 先得后失两种顺序都
     /// 安全；`-1` = 焦点不在任何行按钮上。
     in-out property <int> focused-row-slot: -1;
+    /// 删行重基后的待恢复焦点槽位：候选钮与之相符时取回真实焦点（见
+    /// `CandidateButton` 的 `changed pending-focus-slot`）；取焦成功后清回 -1。
+    in-out property <int> pending-focus-slot: -1;
     /// 槽位表（与树序 = Tab 序一致；行按钮的槽位见各行 `focus-gained`）：
     /// `0` ✕ 关闭 / `1` 「先不管」/ `100+i*10+{1,2,3}` 行 i 的候选（槽 1–3）/
     /// `100+i*10+4` 行 i 的「下载原音源」/ `100+i*10+5` 行 i 的「去音源管理」/
@@ -620,6 +643,15 @@ export component MissingSoundsDialog inherits Rectangle {
     /// 仍是旧值）。
     public function rebase-focused-row-slot(slot: int) {
         root.focused-row-slot = slot;
+        // 行数组已重建、原焦点元素随之消失：只写读数会让真实焦点落在模态
+        // 之外，之后的 Tab 先在背景控件里走一圈才回行内。候选格（1–3）由
+        // 待恢复槽位取回真实焦点；下载 / 去音源管理格（4 / 5）的 FocusScope
+        // 在重复元素内、无从按槽位取焦，退到静态锚点 ✕（读数仍是重基槽位，
+        // Tab 从 ✕ 起按槽位序走行内格子，轮转不乱）。
+        root.pending-focus-slot = slot;
+        if (slot >= 100 && slot - 100 - ((slot - 100) / 10) * 10 >= 4) {
+            root.focus-first-control();
+        }
     }
 }
 
