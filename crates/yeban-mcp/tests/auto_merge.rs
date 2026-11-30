@@ -370,7 +370,7 @@ fn the_broadcast_merge_slot_validates_the_real_auto_merge_receipt() {
                 .as_array()
                 .expect("`data.merge` 的 required 必须是数组")
                 .len(),
-            7,
+            9,
             "`{name}` 广播的 merge 槽必须逐键声明（此前那是裸对象声明）"
         );
         slot
@@ -380,7 +380,7 @@ fn the_broadcast_merge_slot_validates_the_real_auto_merge_receipt() {
     assert_eq!(slots[0], slots[1], "三个工具的 merge 槽必须同源");
     assert_eq!(slots[1], slots[2], "三个工具的 merge 槽必须同源");
 
-    // ② 真实回执必须过自己广播的那一份（⚠ 用 `validate_complete`：七键都得在）。
+    // ② 真实回执必须过自己广播的那一份（⚠ 用 `validate_complete`：九键都得在）。
     output_schema::validate_complete(&slots[0], &data["merge"]).unwrap_or_else(|violation| {
         panic!(
             "真实 `data.merge` 违反广播的槽: {violation}\n{}",

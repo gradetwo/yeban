@@ -1442,7 +1442,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-009",
         name: "yeban_merge_proposal",
-        summary: "将审查通过的 AI 提案分支以原子 `Op::Batch` 合并至主分支并广播重绘",
+        summary: "将审查通过的 AI 提案分支以原子 `Op::Batch` 合并至主分支并广播重绘；**合并只改活跃工程内存态，不等于落盘**——回执的 `persisted` 给出真话，`false` 时必须按 `nextStep` 调用 `yeban_save_project` 再结束会话",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

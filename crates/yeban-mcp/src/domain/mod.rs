@@ -10650,6 +10650,26 @@ fn draft_unwired(detail: &Value) -> Vec<&'static str> {
     }
 }
 
+/// 合并回执的落盘状态：`persisted` 与可执行的 `nextStep`。
+///
+/// 合并只改**活跃工程的内存态**（工程文档 + 提案记录），不调用保存。
+/// 因此回执必须把“是否已经落盘”单独说出来，不能在语义上把 `merged:true`
+/// 当成文件已更新：调用方若在 merge 后直接结束 MCP 进程，未保存的合并会丢失。
+/// `is_dirty` 的既有口径包含提案段摘要，正好覆盖“只合并提案也会脏”的情况。
+fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
+    let persisted = !domain.is_dirty();
+    let next_step = if persisted {
+        Value::Null
+    } else {
+        serde_json::json!({
+            "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+            "tool": "yeban_save_project",
+            "arguments": {},
+        })
+    };
+    (persisted, next_step)
+}
+
 /// `yeban_merge_proposal` 的施加。
 fn apply_merge(
     domain: &mut Domain,
@@ -10659,10 +10679,13 @@ fn apply_merge(
 ) -> Result<ToolResponse, Fault> {
     // 幂等: 已合并的提案再合并一次, 返回**同一条**合并提交, 不重复施加。
     if snapshot.status == ProposalStatus::Merged {
+        let (persisted, next_step) = merge_persistence_receipt(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
             "appliedOps": 0,
+            "persisted": persisted,
+            "nextStep": next_step,
             "proposal": snapshot.summary(),
         })));
     }
@@ -10772,11 +10795,14 @@ fn apply_merge(
         .proposal(&proposal_id)
         .map(Proposal::detail)
         .unwrap_or(Value::Null);
+    let (persisted, next_step) = merge_persistence_receipt(domain);
     Ok(ToolResponse::success(serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
         "appliedOps": snapshot.ops.len(),
         "baseCommitMoved": base_moved,
+        "persisted": persisted,
+        "nextStep": next_step,
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
@@ -13178,6 +13204,18 @@ mod tests {
         .expect("合并");
         assert_eq!(merged["data"]["merged"], true);
         assert_eq!(merged["data"]["alreadyMerged"], false);
+        assert_eq!(
+            merged["data"]["persisted"], false,
+            "合并只改内存态 ⇒ 未 save 前必须报 persisted:false"
+        );
+        assert_eq!(
+            merged["data"]["nextStep"]["tool"], "yeban_save_project",
+            "未落盘时必须给出可执行的保存下一步"
+        );
+        assert_eq!(
+            merged["data"]["nextStep"]["arguments"],
+            serde_json::json!({})
+        );
         assert_eq!(domain.commit_count(), 3, "根提交 + 提案提交 + 合并提交");
 
         // 幂等: 再合并一次不重复施加。
@@ -13191,6 +13229,11 @@ mod tests {
         .expect("再合并");
         assert_eq!(again["data"]["alreadyMerged"], true);
         assert_eq!(again["data"]["appliedOps"], 0);
+        assert_eq!(
+            again["data"]["persisted"], false,
+            "幂等回执同样要诚实报未落盘（此刻仍未 save）"
+        );
+        assert_eq!(again["data"]["nextStep"]["tool"], "yeban_save_project");
         assert_eq!(domain.commit_count(), 3, "不得新增提交");
 
         // 已合并的提案不能再拒绝。
@@ -13203,6 +13246,84 @@ mod tests {
         )
         .expect("带内");
         assert_eq!(rejected["error"]["code"], "CONFLICT");
+    }
+
+    /// 判据：merge 回执的 `persisted`/`nextStep` 必须随真实落盘翻转。
+    ///
+    /// 旧回执只报 `merged` ⇒ 调用方会误以为文件已更新；这里把
+    /// “merge 后未 save = false + 可执行 nextStep；save 后再 merge = true + null”
+    /// 钉在同一个真实 Domain 上，而不是只检查字段是否存在。
+    #[test]
+    fn merge_receipt_reports_persisted_after_save() {
+        let mut domain = domain_with_assets();
+        let track = fixture_track(&domain);
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "macroIndex": 0,
+                    "value": 0.25,
+                }),
+            ),
+        )
+        .expect("创建提案");
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+
+        let merged = execute(
+            &mut domain,
+            &call(
+                "yeban_merge_proposal",
+                serde_json::json!({"proposalId": proposal_id, "commitMessage": "落盘判据"}),
+            ),
+        )
+        .expect("合并");
+        assert_eq!(merged["data"]["persisted"], false);
+        assert_eq!(merged["data"]["nextStep"]["tool"], "yeban_save_project");
+
+        // 另存到独立临时目录（父目录先建好；不能复用 `unique_path()` 的缺失父目录，
+        // 那条路径被“父目录缺失必须报错”的判据共用）。
+        let scratch = std::env::temp_dir().join(format!(
+            "yeban-mcp-merge-persisted-{}-{}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&scratch).expect("建临时目录");
+        let save_path = scratch.join("after-merge.yeban");
+        let saved = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({
+                    "path": save_path.display().to_string(),
+                    "force": true,
+                }),
+            ),
+        )
+        .expect("落盘");
+        assert_eq!(saved["status"], "success", "{saved}");
+
+        let again = execute(
+            &mut domain,
+            &call(
+                "yeban_merge_proposal",
+                serde_json::json!({"proposalId": proposal_id, "commitMessage": "落盘判据"}),
+            ),
+        )
+        .expect("再合并");
+        assert_eq!(again["data"]["alreadyMerged"], true);
+        assert_eq!(
+            again["data"]["persisted"], true,
+            "save 之后幂等回执必须报已落盘"
+        );
+        assert!(
+            again["data"]["nextStep"].is_null(),
+            "已落盘时 nextStep 必须为 null: {again}"
+        );
     }
 
     /// 判据：合并提案写出的是一条**多父合并提交**，且"提案基于哪个提交"是图谱里的一条父边。

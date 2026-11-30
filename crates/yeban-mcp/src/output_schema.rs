@@ -25,13 +25,13 @@
 //!
 //! ⚠ 一个已知的**两种成功形状**：`yeban_merge_proposal` 在"这份提案已经合并过"
 //! 时返回一条**更短**的记录（只有 `merged` / `alreadyMerged` / `appliedOps` /
-//! `proposal`，没有 `commit` / `baseCommitMoved` / `projectDigest`）。
+//! `persisted` / `nextStep` / `proposal`，没有 `commit` / `baseCommitMoved` / `projectDigest`）。
 //! 因此那份 schema 的 `required` 只列**两种形状都有**的字段，并在 `description`
 //! 里逐字说明缺的是哪几个 —— 写成"理想形状"会让幂等合并的那次响应**违反自己的 schema**。
 //!
 //! ⭐ 同一条"两种形状"的口径**不适用于** `data.merge`（s33 现读）：那三个提案类工具的
 //! `merge` 槽里装的是 `apply_merge` 对**本次调用刚创建、状态恒为 `Open`** 那条提案的输出，
-//! 幂等臂在那条路径上不可达 ⇒ 那一槽的七键**全为恒发**。两份 schema 共用同一份
+//! 幂等臂在那条路径上不可达 ⇒ 那一槽的九键**全为恒发**。两份 schema 共用同一份
 //! `properties`（[`merge_shape_properties`]），差别只在 `required` 与 `commitModel`
 //! （派发器只注入**外层** `data`）。
 //!
@@ -1731,6 +1731,15 @@ fn merge_shape_properties() -> Value {
         "alreadyMerged": {"type": "boolean"},
         "appliedOps": {"type": "integer"},
         "baseCommitMoved": {"type": "boolean"},
+        "persisted": {
+            "type": "boolean",
+            "description": "合并后的活跃工程是否已落盘。`false` 表示只改了内存态，必须按 `nextStep` 调 `yeban_save_project`；`true` 表示当前没有未保存改动"
+        },
+        "nextStep": nullable_roster(&[
+            ("action", json!({"type": "string"})),
+            ("tool", json!({"type": "string", "const": "yeban_save_project"})),
+            ("arguments", json!({"type": "object"})),
+        ]),
         // 生产者是 `map_or(Value::Null, |json| digest_of(…))`（`domain::apply_merge`）⇒
         // `null` 在类型上是可达的，声明成可空是真话而非保守。
         "projectDigest": {"type": ["string", "null"]},
@@ -1761,7 +1770,7 @@ fn merge_shape_properties() -> Value {
 /// **一种**形状 —— 拼装点合并的是**刚刚创建、状态恒为 `Open`** 的那条提案
 /// （`domain::apply_propose` 里 `proposal_id` 就地生成后立刻 `apply_merge`），
 /// 于是 `apply_merge` 的幂等臂（`ProposalStatus::Merged`）与拒绝臂在这条路径上不可达
-/// ⇒ 七个键全为恒发。外层保留四条 `required` 是因为**那里**两种形状都会出现。
+/// ⇒ 九个键全为恒发。外层保留六条 `required` 是因为**那里**两种形状都会出现。
 ///
 /// ⛔ 这里**没有** `commitModel`：派发器只把 `commitModel` 注入**外层** `data`
 /// （`crate::tools` 的注入点），`data.merge` 是 `apply_merge` 未经注入的原始 `data`。
@@ -1769,12 +1778,14 @@ fn merge_shape_properties() -> Value {
 fn merge_shape_roster() -> Value {
     json!({
         "type": "object",
-        "description": "`autoMerge:true` 时**才出现**的那一键 (缺省形状里没有 `autoMerged` / `merge` 两键), 逐字等于 `yeban_merge_proposal` 成功响应的 `data` (除 `commitModel`)。这一槽只有一种形状: 合并的是本次刚创建的提案, 幂等短形状不可达 ⇒ 七个键恒发",
+        "description": "`autoMerge:true` 时**才出现**的那一键 (缺省形状里没有 `autoMerged` / `merge` 两键), 逐字等于 `yeban_merge_proposal` 成功响应的 `data` (除 `commitModel`)。这一槽只有一种形状: 合并的是本次刚创建的提案, 幂等短形状不可达 ⇒ 九个键恒发",
         "required": [
             "merged",
             "alreadyMerged",
             "appliedOps",
             "baseCommitMoved",
+            "persisted",
+            "nextStep",
             "projectDigest",
             "commit",
             "proposal"
@@ -1788,9 +1799,16 @@ fn merge_proposal() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_merge_proposal 成功响应的 data",
-            "正常合并: `commit` 是**多父合并提交**, `baseCommitMoved` 说明基线是否移动过。⚠ 幂等合并 (`alreadyMerged:true`) 返回**更短**的形状: 只有 `merged` / `alreadyMerged` / `appliedOps` / `proposal` ⇒ `commit` / `baseCommitMoved` / `projectDigest` 不在 `required` 里",
+            "正常合并: `commit` 是**多父合并提交**, `baseCommitMoved` 说明基线是否移动过。⚠ `persisted` 是落盘真话: `false` 时 `nextStep` 给出可执行的 `yeban_save_project` 调用；`true` 时 `nextStep:null`。**merge 只改活跃工程内存态，不能把 `merged:true` 当成文件已更新**。⚠ 幂等合并 (`alreadyMerged:true`) 返回**更短**的形状: 只有 `merged` / `alreadyMerged` / `appliedOps` / `persisted` / `nextStep` / `proposal` ⇒ `commit` / `baseCommitMoved` / `projectDigest` 不在 `required` 里",
         ),
-        &["merged", "alreadyMerged", "appliedOps", "proposal"],
+        &[
+            "merged",
+            "alreadyMerged",
+            "appliedOps",
+            "persisted",
+            "nextStep",
+            "proposal",
+        ],
         merge_shape_properties(),
     ))
 }
@@ -4022,7 +4040,7 @@ mod tests {
     /// [`merge_shape_roster`]，而这份名册的 `properties` 与外层 [`merge_proposal`] 逐字同源
     /// —— 差的只有 `commitModel` 一键（派发器只把它注入**外层** `data`）。
     ///
-    /// `7`／`7`／`8` 三个数是 `domain::apply_merge` 长形状的现读键数，写死在这里当
+    /// `9`／`9`／`8` 三个数是 `domain::apply_merge` 长形状的现读键数，写死在这里当
     /// **防掏空下界**：谁把名册删短，这条就红，⛔ 不会只剩"schema 里有 merge 这个键"这种空话。
     #[test]
     fn the_three_merge_slots_share_one_roster_and_omit_commit_model() {
@@ -4057,7 +4075,7 @@ mod tests {
                 .as_array()
                 .expect("required 必须是数组")
                 .len(),
-            7,
+            9,
             "`data.merge` 的恒发键数（现读 `apply_merge` 的长形状字面量）"
         );
         assert_eq!(
@@ -4065,7 +4083,7 @@ mod tests {
                 .as_object()
                 .expect("properties 必须是对象")
                 .len(),
-            7,
+            9,
             "`data.merge` 的声明键数必须与 required 同数（这一槽只有一种形状 ⇒ 一个都不能少）"
         );
         assert_eq!(
@@ -4140,6 +4158,12 @@ mod tests {
             "alreadyMerged": false,
             "appliedOps": 1,
             "baseCommitMoved": false,
+            "persisted": false,
+            "nextStep": {
+                "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+                "tool": "yeban_save_project",
+                "arguments": {}
+            },
             "projectDigest": "sha256:abc",
             "commit": {
                 "id": "01COMMIT",
@@ -4164,6 +4188,22 @@ mod tests {
         nullable_digest["projectDigest"] = Value::Null;
         validate(&slot, &nullable_digest)
             .unwrap_or_else(|violation| panic!("projectDigest 给 null 必须放行: {violation}"));
+
+        // 落盘后 `nextStep` 为 null；`persisted:true` 时这条也必须过。
+        let mut persisted_true = fresh.clone();
+        persisted_true["persisted"] = Value::Bool(true);
+        persisted_true["nextStep"] = Value::Null;
+        validate(&slot, &persisted_true).unwrap_or_else(|violation| {
+            panic!("persisted:true + nextStep:null 必须放行: {violation}")
+        });
+
+        // 红对照：旧回执没有 `persisted` ⇒ 必须红在点名它的路径上。
+        let mut no_persisted = fresh.clone();
+        no_persisted
+            .as_object_mut()
+            .expect("对象")
+            .remove("persisted");
+        merge_slot_rejects("旧回执缺 persisted", &no_persisted, "$.persisted");
 
         // ② 幂等**短形状**在这一槽里必须红（它是外层的另一种形状，不是这一槽的）。
         let short = json!({
