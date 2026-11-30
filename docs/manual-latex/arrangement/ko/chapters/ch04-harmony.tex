@@ -1,0 +1,208 @@
+\chapter{화성 레이어: 멜로디를 덮지 않으면서 화음을 들리게 하기}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{사물은 종류끼리 모이고, 무리는 갈래끼리 나뉜다.}{《역경·계사전상》 / "Book of Changes", "Appended Phrases I"}{화성은 음을 기능군, 즉 으뜸, 속, 하속으로 나눈다. 화성 레이어는 화음음을 더 많이 눌러야 더 좋아지는 것이 아니다. 듣는 이가 화성 운동을 듣게 하고, 중앙은 멜로디에 남겨 두는 것이 임무다.}
+
+\section{화성 레이어가 하는 일}
+\label{sec:harmony-job}
+
+\term{화성 레이어}{harmony-layer}는 네 가지를 한다.
+
+\begin{enumerate}
+\item \textbf{화음 운동을 들리게 한다}: 듣는 이가 화음 이름을 알 필요는 없지만, 이 섹션이 지난 섹션과 다르다는 것은 느껴야 한다.
+\item \textbf{멜로디에 지지대를 준다}: 리드가 어느 화음 구성음에 착지하는지가 프레이즈를 안정, 매달림, 해결로 느끼게 한다.
+\item \textbf{텍스처를 제어한다}: 지속 패드, 아르페지오, 컴핑은 같은 화성 진행에 세 가지 다른 성격을 준다.
+\item \textbf{음역을 빼앗지 않고 공간을 채운다}: 저역은 베이스에, 중앙은 보컬에, 위는 현악이나 리드에 남긴다.
+\end{enumerate}
+
+화성 레이어의 가장 흔한 실수는 모든 것을 한꺼번에 원하는 것이다. 저역을 채우고, 중역에 두꺼운 화음을 넣고, 높은 아르페지오를 더한다. 모든 레이어가 있지만 리드가 설 자리가 없다.
+
+\section{화성 리듬: 화음이 얼마나 자주 바뀌는가}
+\label{sec:harmonic-rhythm}
+
+\term{화성 리듬}{harmonic-rhythm}은 화음 변화의 속도다. “어떤 화음을 썼는가”보다 듣는 이가 느끼기 쉽다.
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+속도 & 인상 & 용도와 위험 \\
+\midrule
+\endfirsthead
+\toprule
+속도 & 인상 & 용도와 위험 \\
+\midrule
+\endhead
+마디당 한 번 & 안정, 넓음, 서사적 & 벌스, 느린 곡, 패드; 위험: 섹션 변화가 부족할 수 있다. \\
+두 박마다 & 움직임, 명확한 화성 변화 & 팝 코러스, 펑크; 위험: 드럼 밀도가 더해지면 바빠진다. \\
+매 박 또는 싱커페이션 & 강한 추진, 빽빽한 색채 & 댄스, 재즈, 복잡한 팝; 위험: 화음 운동이 멜로디를 묻는다. \\
+불규칙 & 가사나 프레이즈를 따른다 & 서사, 포크; 위험: 패턴이 없어 섹션 형태를 잃는다. \\
+\bottomrule
+\end{longtable}
+
+실용 규칙: \textbf{벌스의 화성 리듬은 코러스보다 빽빽하지 않아야 한다.} 벌스는 듣는 이가 이야기를 듣게 해야 하고, 코러스에서 화성 운동을 늘릴 수 있다. 벌스가 이미 매 박 화음을 바꾸면 코러스는 파트를 더 추가하는 것으로만 대비할 수 있고, 쉽게 과부하된다.
+
+\section{보이싱: 밀집, 개방, 전위}
+\label{sec:voicing}
+
+같은 네 화음 구성음도 배열에 따라 매우 다르게 들린다. 먼저 세 용어:
+
+\begin{itemize}
+\item \textbf{\term{밀집 배열}{close-voicing}}: 화음 구성음이 가까이 모인다. 중/고역 키보드와 아르페지오에 적합하다. 저역의 밀집 배열은 흐려진다.
+\item \textbf{\term{개방 배열}{open-voicing}}: 화음 구성음이 넓게 퍼진다. 저역과 중역 레이어를 분리한다. 패드와 현악에 적합하다.
+\item \textbf{\term{전위}{inversion}}: 근음을 가장 낮은 성부에서 떼고 3음, 5음, 7음을 베이스로 쓴다. 더 부드러운 성부 진행에 유용하지만, “고급스러워” 보이려고 매 마디 전위하지 말 것.
+\end{itemize}
+
+쓰기 전에 두 경계를 정한다. 가장 낮은 음은 베이스 근음 음역 아래로 내려가지 않아야 하고, 가장 높은 음은 리드의 최고음을 덮지 않아야 한다. 안쪽 화음 구성음은 이 두 경계 사이에 배열한다.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {최상성부};
+    \node[font=\scriptsize, anchor=west, text width=3.4cm] at (8.1,1.6) {최상성부를 부드럽게 유지하고,\\매 마디 도약시키지 말 것.};
+  \end{tikzpicture}
+  \caption{네 화음에 걸친 성부 진행: 각 열은 화음이고, 굵은 선은 최상성부를 따라간다. 최상성부가 부드러우면 안쪽 성부에 색채를 위한 공간이 남는다.}
+  \label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+더 두꺼운 화성이 필요할 때는 옥타브를 하나 더 넣기보다 보이싱을 넓히는 편이 나을 때가 많다. 밀집 배열을 개방 배열로 바꾸는 것이 보통 더 효과적이고 보컬을 덜 조인다.
+\end{tipbox}
+
+\section{세 가지 텍스처: 패드, 아르페지오, 컴핑}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+텍스처 & 작성 & 용도와 위험 \\
+\midrule
+\endfirsthead
+\toprule
+텍스처 & 작성 & 용도와 위험 \\
+\midrule
+\endhead
+패드 & 지속 또는 느린 화음, 보통 3--4음 & 벌스와 코러스의 화성 배경; 위험: 저/중역 에너지가 과해 보컬을 덮는다. \\
+아르페지오 & 화음 구성음을 순서대로 연주, 고정 패턴 여부는 선택 & 전자음, 팝, 서사적 피아노; 위험: 기계적 반복, 매 마디 전부 아르페지오. \\
+컴핑 & 핵심 박에 화음, 다른 곳은 공간 & 펑크, 팝, 재즈; 위험: 같은 박에서 스네어나 베이스와 싸운다. \\
+\bottomrule
+\end{longtable}
+
+세 텍스처는 공존할 수 있지만 하나가 주가 되어야 한다. 한 섹션에는 보통 하나의 “주 텍스처”가 있고 나머지 둘은 보조다. 주 텍스처가 섹션 성격을 결정하고, 보조는 색채만 더한다.
+
+\section{패드 쓰기: 세 네 음이면 충분하다}
+\label{sec:pad}
+
+패드의 목표는 채우는 것이 아니라 받치는 것이다. 작성 규칙:
+
+\begin{itemize}
+\item \textbf{음 수}: 3--4음이면 충분하다. 7화음도 일곱 음을 다 넣을 필요가 없다. 근음, 3음, 7음(또는 5음)이 이미 색채를 말한다.
+\item \textbf{음역}: 흔한 시작 음역은 C3--C5다. 가장 낮은 음이 베이스 근음으로 눌러들지 않고, 가장 높은 음이 리드의 최고음을 덮지 않아야 한다.
+\item \textbf{낮은 성부}: 매 화음의 맨 아래에 근음을 쌓지 말고, 근음은 베이스에 맡기며 3음, 5음, 7음을 패드의 가장 낮은 성부로 쓴다.
+\item \textbf{최상성부}: 부드럽게 움직인다. 매 마디 도약하는 최상성부는 멜로디처럼 들린다.
+\item \textbf{지속}: 처음부터 끝까지 한 긴 음을 움직이지 않고 두지 말고, 화음 변화에서 바꾸거나 섹션 경계에서 숨을 남긴다.
+\end{itemize}
+
+\section{아르페지오 쓰기: 패턴이 그루브를 섬긴다}
+\label{sec:arpeggio}
+
+아르페지오는 “화음을 단음으로 쪼개면 끝”이 아니다. 자체 리듬 성격이 있다.
+
+\begin{itemize}
+\item \textbf{속도를 먼저 정한다}: 4분, 8분, 16분 아르페지오는 세 가지 밀도다. 벌스는 느린 것, 코러스는 빠른 것을 쓴다.
+\item \textbf{패턴을 정한다}: 상행, 하행, 왕복, 도약. 고정 패턴은 기억에 남지만 네 마디 동안 변화가 없으면 기계적이 된다.
+\item \textbf{공간을 남긴다}: 두 마디마다 한 박이나 반 박을 비워 드럼과 베이스가 이어받게 한다. 꽉 찬 아르페지오는 리듬 섹션을 덮는다.
+\item \textbf{벨로시티}: 모든 아르페지오 음에 같은 벨로시티를 주지 말고, 근음/5음이나 핵심 박에 액센트를 두어 화성 골격이 들리게 한다.
+\end{itemize}
+
+\section{예반에서 구현하기}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{화음 레인을 본다.} 편곡 영역 아래에서 화음 레인과 오토메이션 레인을 펼칠 수 있다. 화음 레인으로 각 섹션의 화음 변화 지점을 확인한 뒤 패드, 아르페지오, 컴핑이 어디에 놓일지 정한다.
+\item \textbf{피아노 롤에 화음을 쓴다.} MIDI 클립을 고르고 P / F7로 피아노 롤을 연다. 3--4음 골격을 먼저 쓰고, 그다음 색채음을 더할지 정한다.
+\item \textbf{복사 후 보이싱을 바꾼다.} Ctrl+C / Ctrl+V로 화음 클립을 복사한 뒤 최소 한 가지를 바꾼다. 최상성부 움직임, 전위, 텍스처 밀도 중 하나. 같은 보이싱을 모든 섹션에 복사하지 말 것.
+\item \textbf{디바이스 랙에서 악기를 바꾼다.} 패드, 아르페지오, 키보드는 서로 다른 사운드를 쓸 수 있다. 한 트랙에 세 역할을 쌓지 말고 하단 디바이스 랙에서 악기/이펙트를 바꾼다.
+\item \textbf{솔로/뮤트로 음역을 확인한다.} 패드를 솔로로 들어 리드를 덮는지 듣고, 뮤트해 베이스와 컴핑만으로도 화성이 명확한지 듣는다.
+\item \textbf{믹서에서 중역을 본다.} X / F8로 패드 레벨을 보컬/리드와 비교한다. 편곡 단계에서 음역과 보이싱으로 풀고, EQ로 갈라내지 말 것.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{화음 레인, 피아노 롤의 패드/아르페지오 보이싱, 믹서 중역 레벨: 최상성부 움직임과 누가 자리를 비워 주는지 본다}
+
+\section{흔한 실수와 수정}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+흔한 실수 & 수정 \\
+\midrule
+\endfirsthead
+\toprule
+흔한 실수 & 수정 \\
+\midrule
+\endhead
+모든 화음이 일곱 음을 다 쓴다 & 근음, 3음, 7음(또는 5음)을 먼저 쓰고 색채음은 필요할 때만 더한다. \\
+패드의 저역이 베이스로 눌러든다 & 패드의 가장 낮은 음을 베이스 근음 위로 올린다. 근음은 베이스에 맡긴다. \\
+패드의 최상성부가 리드를 덮는다 & 최상성부를 리드 아래로 내리거나 보이싱을 연다. 보컬 음역에 두지 말 것. \\
+곡 전체에 한 가지 화성 리듬 & 벌스는 성기게, 코러스는 빽빽하게. 처음부터 끝까지 매 박 바꾸지 말고 섹션별로 바꾼다. \\
+아르페지오가 네 마디 동안 한 패턴을 반복한다 & 두 마디마다 패턴을 바꾸거나 공간을 남긴다. 고정 패턴은 훅이 필요한 섹션에 쓴다. \\
+모든 전위가 “고급스러워” 보이려고 있다 & 전위는 성부 진행을 섬긴다. 매 마디 도약하는 베이스는 불안정하게만 들린다. \\
+EQ로 화성 레이어의 음역을 고친다 & 보이싱, 음역, 텍스처를 먼저 바꾼다. EQ는 마지막 다듬질이지 편곡 대체가 아니다. \\
+\bottomrule
+\end{longtable}
+
+\section{연습}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+네 마디 진행(예: C--Am--F--G)을 잡고 8마디 세 버전을 만든다.
+\begin{enumerate}
+\item \textbf{패드 버전}: 마디당 한 화음, 화음당 3--4음. 최상성부를 부드럽게 유지하고 가장 낮은 음을 베이스 근음 음역 위에 둔다.
+\item \textbf{아르페지오 버전}: 같은 진행을 8분음표 아르페지오로 바꾼다. 두 마디마다 한 박을 비우고 근음/5음에 액센트를 둔다.
+\item \textbf{컴핑 버전}: 핵심 박에 화음을 주고 스네어 박은 열어 두며, 3장의 드럼/베이스 골격과 정렬한다.
+\end{enumerate}
+각 버전에서 패드/아르페지오를 솔로로 들어 리드를 덮는지 확인하고, 뮤트해 베이스와 컴핑만으로도 화성이 명확한지 확인한다.
+\end{exercise}
+
+\section{이 장의 요점}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item 화성 레이어는 화음 운동을 들리게 하고, 멜로디를 받치며, 텍스처를 제어하고, 음역을 빼앗지 않고 공간을 채운다.
+\item 벌스는 화성 리듬이 성기고 코러스는 빽빽하다. 곡 전체에 한 속도를 쓰지 말 것.
+\item 음을 쌓기 전에 보이싱이 있다. 밀집, 개방, 전위 보이싱은 성부 진행을 섬긴다.
+\item 패드는 3--4음이면 충분하다. 근음은 베이스에, 위는 멜로디에 남긴다.
+\item 아르페지오에는 속도, 패턴, 공간, 벨로시티가 필요하다. 기계적으로 복사하지 말 것.
+\item 음역 충돌은 편곡 단계에서 보이싱으로 푼다. EQ는 마지막 다듬질이다.
+\end{itemize}
+
+\section{더 읽을거리}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony}: 화성 기능으로 들어가는 넓은 입구.
+  \item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint}: 동시에 흐르는 라인이 독립성을 어떻게 지키는지 본다.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: 음정과 화음을 위한 대화형 연습.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+섹션 & 도움말 앵커 \\
+\midrule
+화성 레이어가 하는 일 & \texttt{arrangement-harmony-job} \\
+화성 리듬 & \texttt{arrangement-harmonic-rhythm} \\
+보이싱: 밀집, 개방, 전위 & \texttt{arrangement-voicing} \\
+세 가지 텍스처 & \texttt{arrangement-textures} \\
+패드 쓰기 & \texttt{arrangement-pad} \\
+아르페지오 쓰기 & \texttt{arrangement-arpeggio} \\
+예반에서 구현하기 & \texttt{arrangement-harmony-yeban} \\
+흔한 실수와 수정 & \texttt{arrangement-harmony-mistakes} \\
+연습 & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
