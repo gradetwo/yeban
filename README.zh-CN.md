@@ -56,7 +56,7 @@
 
 ## 状态与平台支持
 
-夜半在积极开发中。引擎确定性地渲染音频；主窗口启动时用的仍是演示工程；尚无 MPE。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。
+夜半在积极开发中。引擎确定性地渲染音频；未指定 `--open` 时，主窗口先打开启动工程选择器（新建、最近、演示、模板）；尚无 MPE。启动与工程流程见 [工程管理](docs/manual/02-projects.md)。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。
 
 macOS、Linux 与 Windows 均有完整测试。UI 层面还在完善。
 

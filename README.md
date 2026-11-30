@@ -69,7 +69,7 @@ The current interface, running the built-in demo project (drums, bass, pad, lead
 
 ## Status and platform support
 
-Yeban is in active development. The engine renders audio deterministically; the app still starts with a demo project, and there is no MPE yet. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).
+Yeban is in active development. The engine renders audio deterministically; when launched without `--open`, the app opens the startup project chooser (new, recent, demo, or template), and there is no MPE yet. See [Projects](docs/manual/02-projects.md) for the startup and project workflow. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).
 
 macOS, Linux and Windows are all fully tested. The UI layer is still being refined.
 
