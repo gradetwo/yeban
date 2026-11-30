@@ -6,6 +6,37 @@
 //!
 //! 规范锚点：设计稿 `~/workspace/yeban-songmap-design.md` §3–§6、§8.2。
 
+//! ## 三条 timing probe：怎么跑、最近一次实测（T-FIX-2002008 补记）
+//!
+//! 三条 `*_timing_probe` 是设计稿 §9.1「4 分钟全曲 < 30 ms（realfft 口径）」的量测探针。
+//! 它们是 `#[ignore]`（不进常规套件），因此**必须有一条明确的复跑命令 + 阈值断言**，
+//! 否则设计目标等于没有回归保护。二者都在本文件与脚本里：
+//!
+//! * 复跑：`scripts/gates/check_song_overview_timing.sh`（release 档，逐条
+//!   `--exact --ignored --nocapture --test-threads=1`，日志与 summary 落
+//!   `target/song-overview-timing/<时间戳>/`）。
+//! * 阈值：`TIMING_BUDGET_MS = 30`（设计目标本身）。探针跑完 best 后由
+//!   `assert_within_timing_budget` 判定，**超了当场 panic**，不静默记录；
+//!   慢机器上临时放宽只走 `SONG_OVERVIEW_BUDGET_MS`，生效预算会打进 `TIMING-GATE` 行。
+//!
+//! 最近一次实测（2026-11-30，doubao-dev-003，`crates/yeban-dsp` 单独 release 构建）：
+//!
+//! | probe | best | 预算 | 判定 |
+//! | --- | --- | --- | --- |
+//! | `four_minute_timing_probe` | 220.594 ms | 30 ms | **超 7.4×** |
+//! | `dense_song_timing_probe` | 220.103 ms | 30 ms | **超 7.3×** |
+//! | `dense_song_with_stems_timing_probe` | 754.453 ms | 30 ms | **超 25.2×** |
+//!
+//! 同日另一轮独立复跑（同机同命令）为 217.756 / 222.182 / 775.348 ms，轮间波动 <3%，
+//! 说明这三个数字是稳定的机器量级，不是单次抖动。
+//!
+//! 机器：INTEL XEON PLATINUM 8582C @2.6 GHz、2 vCPU、3.9 GiB（单核有 avx512f/avx2/fma），
+//! rustc 1.99.0，release profile（含 debuginfo，未开 LTO）。**结论：在本机上三条都
+//! 没能达到 30 ms 的设计目标**，量级差 7×–26×，不是噪声可解释的差距。是否属于
+//! "本机规格不足"还是"实现从未达到过该目标"，需要在同口径的参考机上复跑
+//! （同一脚本、同一 `--release`、同一 `--test-threads=1`）才能定论 —— 在那之前，
+//! 门禁按设计目标保持 FAIL，不把阈值调宽来换绿。
+
 use yeban_dsp::song_overview::{
     AnalysisOptions, AnomalyType, AudioInput, BAND_DB_FLOOR, ClashSeverity, NO_ENVELOPE,
     NO_LOUDNESS_READING_LUFS, NoteEvent, ScoreInput, SectionMarker, StemBandCache, StemInput,
@@ -634,13 +665,53 @@ fn analyze_is_deterministic() {
     assert_eq!(first, second, "同一输入两次分析须逐位相等");
 }
 
+/// 三个 timing probe 的耗时预算（设计稿 §9.1：4 分钟全曲 < 30 ms，realfft 口径）。
+///
+/// 探针跑出 `best` 之后**必须**拿它跟这个预算比：超了当场 panic（响亮失败），
+/// 不做"只打印不判定"的记录。机器噪声大时可用 `SONG_OVERVIEW_BUDGET_MS` 临时放宽，
+/// 但生效预算会打进日志（`TIMING-GATE` 行），不会静默变宽。
+const TIMING_BUDGET_MS: u128 = 30;
+
+/// 读生效预算：默认 [`TIMING_BUDGET_MS`]；`SONG_OVERVIEW_BUDGET_MS` 可覆盖
+/// （只用于慢机器上区分"实现退化"与"机器慢"，CI 不设该变量）。
+fn timing_budget_ms() -> u128 {
+    match std::env::var("SONG_OVERVIEW_BUDGET_MS") {
+        Ok(raw) => raw
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("SONG_OVERVIEW_BUDGET_MS 不是整数毫秒: {raw:?}")),
+        Err(_) => TIMING_BUDGET_MS,
+    }
+}
+
+/// 超预算就响亮失败：panic 文案带实测值、预算与来源，脚本/日志可直接定位。
+#[track_caller]
+fn assert_within_timing_budget(probe: &str, best: std::time::Duration) {
+    let budget = timing_budget_ms();
+    let source = if std::env::var_os("SONG_OVERVIEW_BUDGET_MS").is_some() {
+        "SONG_OVERVIEW_BUDGET_MS"
+    } else {
+        "TIMING_BUDGET_MS"
+    };
+    eprintln!(
+        "TIMING-GATE {probe}: best={best:?} ({:.3} ms) budget={budget} ms from {source}",
+        best.as_secs_f64() * 1000.0
+    );
+    assert!(
+        best.as_millis() <= budget,
+        "{probe} 超出耗时预算：best={best:?} > {budget} ms（预算来源 {source}）。\
+         这是设计稿 §9.1 的回归门禁，不是噪声断言；若确认是机器慢，用 \
+         SONG_OVERVIEW_BUDGET_MS 显式放宽并在回执里写明机器规格。"
+    );
+}
+
 /// 4 分钟全曲纯计算耗时实测（`#[ignore]`：只在 release 档手动跑，不进常规套件）。
 ///
 /// 目标 < 30 ms（设计稿 §9.1，realfft 口径）。实测见下：FFT 已换 realfft；
 /// 剩余耗时主要在逐帧频段映射、LUFS 双二阶滤波与交错声道拆分（均为线性成本，
 /// 非二次）。整曲哈希缓存使该耗时每版歌曲只付一次。
 #[test]
-#[ignore]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (target <30 ms)"]
 fn four_minute_timing_probe() {
     use std::time::Instant;
     let samples = sine_stereo(0.1, 997.0, 48_000.0, 48_000 * 240);
@@ -664,6 +735,7 @@ fn four_minute_timing_probe() {
         elapsed.as_millis() < 10_000,
         "4 分钟分析耗时应 < 10 s，实际 {elapsed:?}"
     );
+    assert_within_timing_budget("four_minute", elapsed);
 }
 
 /// 真实歌曲规模夹具（(c) 30 ms 量测口径）：120 小节、4/4、120 BPM、8 轨、
@@ -731,7 +803,7 @@ fn dense_song_fixture() -> (ScoreInput, Vec<f32>) {
 /// (c) 量测探针：真实规模稠密谱面 + 4 分钟多分量音频，无分轨。
 /// 跑 3 次取最小值（去掉首跑缓存/分页噪声）。`#[ignore]`，release 档手动跑。
 #[test]
-#[ignore]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (target <30 ms)"]
 fn dense_song_timing_probe() {
     use std::time::Instant;
     let (score, samples) = dense_song_fixture();
@@ -753,13 +825,13 @@ fn dense_song_timing_probe() {
         eprintln!("dense run {run}: {elapsed:?}");
         best = best.min(elapsed);
     }
-    eprintln!("dense best: {best:?}");
+    assert_within_timing_budget("dense", best);
 }
 
 /// (c) 量测探针：真实规模 + 6 条分轨（分轨频率打架路径全开）。
 /// 每条分轨为 4 分钟单频正弦（110–660 Hz 各一），增益 0.08。
 #[test]
-#[ignore]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (target <30 ms)"]
 fn dense_song_with_stems_timing_probe() {
     use std::time::Instant;
     let (score, samples) = dense_song_fixture();
@@ -799,7 +871,7 @@ fn dense_song_with_stems_timing_probe() {
         eprintln!("dense+stems run {run}: {elapsed:?}");
         best = best.min(elapsed);
     }
-    eprintln!("dense+stems best: {best:?}");
+    assert_within_timing_budget("dense+stems", best);
 }
 
 // ===========================================================================
