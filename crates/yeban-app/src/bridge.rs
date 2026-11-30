@@ -3158,10 +3158,28 @@ pub fn clip_create_ops_on(
 /// 否则（音频 / 辅助 / 主总线 / 无轨）返回 `None` ⇒ [`drum_gen_ops`] 新建鼓轨。
 #[must_use]
 pub fn drum_gen_target<'a>(
-    project: &YebanProjectV1,
+    project: &'a YebanProjectV1,
     display: Option<&'a TrackV3>,
 ) -> Option<&'a TrackV3> {
-    display.filter(|track| track.kind == TrackKind::Midi && track.id != project.master_bus_track_id)
+    let display = display?;
+    if display.kind == TrackKind::Midi && display.id != project.master_bus_track_id {
+        return Some(display);
+    }
+    // 展示轨是鼓总线（AuxReturn）时，真实落点是喂进这条总线的 MIDI 鼓轨：
+    // 鼓机新建轨时总线先于鼓轨落表，身份序回落会先撞上总线，只按 MIDI
+    // 过滤会误判「新建」，下一次 Generate 又建一条鼓轨。
+    if display.kind == TrackKind::AuxReturn {
+        return project
+            .routing_graph
+            .edges
+            .values()
+            .filter(|edge| edge.destination_node == display.id)
+            .filter_map(|edge| project.tracks.get(&edge.source_node))
+            .find(|track| {
+                track.kind == TrackKind::Midi && track.id != project.master_bus_track_id
+            });
+    }
+    None
 }
 
 /// 鼓机生成的 `Op` 批次构造（与 MCP 工具 `yeban_generate_drum_pattern` 同一

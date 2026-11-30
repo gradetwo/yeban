@@ -1123,14 +1123,23 @@ fn publish_drum_gen_target_from_view(ui: &MainWindow, view: &ViewState) {
         return;
     }
     let selected = selected_track_id(ui);
-    let target = match selected
+    // 展示轨与 display_track 同口径：选中非主总线轨优先，否则回落身份序
+    // 第一条非主总线轨（视图轨表已排除主总线）。
+    let display = selected
         .as_deref()
         .and_then(|id| view.tracks.iter().find(|track| track.id == id))
-    {
-        // 选中轨存在：它就是 display_track 的结果；非 MIDI ⇒ 下一次 Generate 新建。
-        Some(track) => Some(track).filter(|track| track.kind == "midi"),
-        // 选中轨缺失（未选 / 被删 / 换工程）：回落身份序第一条非主总线轨，再按 MIDI 过滤。
-        None => view.tracks.first().filter(|track| track.kind == "midi"),
+        .filter(|track| track.kind != "master")
+        .or_else(|| view.tracks.iter().find(|track| track.kind != "master"));
+    // 落点与 bridge::drum_gen_target 同口径：MIDI 展示轨即落点；展示轨是
+    // 鼓总线（aux-return）时落点是喂进它的 MIDI 鼓轨（视图的 bus_name 是
+    // 路由目标的投影名）；其余（音频轨等）⇒ 下一次 Generate 新建。
+    let target = match display {
+        Some(track) if track.kind == "midi" => Some(track),
+        Some(bus) if bus.kind == "aux-return" => view
+            .tracks
+            .iter()
+            .find(|track| track.kind == "midi" && track.bus_name == bus.name),
+        _ => None,
     };
     ui.set_drum_gen_target_label(
         drum_gen_target_text(target.map(|track| track.name.as_str())).into(),
