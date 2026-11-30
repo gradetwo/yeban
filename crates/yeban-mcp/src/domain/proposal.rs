@@ -253,7 +253,16 @@ impl ProposalRow {
 ///
 /// T-FIX-419：`"plugin"`（`yeban_load_plugin` 的提案类别）与
 /// `plan_list_proposals` 的 `KINDS` 同步补入，插件提案保存后重开才能恢复。
-const PROPOSAL_KINDS: [&str; 4] = ["section", "notes", "macro", "plugin"];
+///
+/// T-FIX-1148：`"preset"`（`yeban_apply_preset` / `yeban_preset_bypass` 的提案
+/// 类别）补入。此前生产者写 `"preset"`、恢复白名单却没有它 ⇒ 带未决预设提案的
+/// 工程保存后**打不开**（`restore_proposals` 按"不认识的类别"响亮拒绝），
+/// 这正是"preset proposal kind must survive save/reopen"的缺陷。
+///
+/// ⚠ 这张表与 `restore_proposals` 的 `match`、`plan_list_proposals` 的
+/// `KINDS` 必须**三处同时**包含同一个类别：只改表不改 match 时表里的类别
+/// 照样被拒（本缺陷的同型陷阱）。
+const PROPOSAL_KINDS: [&str; 5] = ["section", "notes", "macro", "plugin", "preset"];
 
 /// 容器提案段的模式版本。读到不认识的版本 ⇒ 响亮拒绝打开，
 /// ⛔ 不猜测性恢复（猜错一条未决提案比拒绝打开更糟）。
@@ -377,6 +386,8 @@ pub fn restore_proposals(bytes: &[u8]) -> Result<BTreeMap<EntityId, Proposal>, S
             "section" => "section",
             "notes" => "notes",
             "macro" => "macro",
+            "plugin" => "plugin",
+            "preset" => "preset",
             other => {
                 return Err(format!(
                     "`proposals.json` 里有不认识的提案类别 `{other}`（规范值: {}）",
@@ -589,5 +600,28 @@ mod tests {
         }))
         .expect("json");
         assert!(restore_proposals(&resolved).is_err());
+    }
+
+    /// T-FIX-1148：**每一种**规范类别经 `proposals_segment` → `restore_proposals`
+    /// 往返之后 `kind` 逐字不变。这条判据专门盯"生产者写了一个类别、恢复白名单
+    /// 却没有它"的同型陷阱（preset / plugin 都曾只在一侧）。
+    #[test]
+    fn every_proposal_kind_survives_save_and_reopen() {
+        for kind in PROPOSAL_KINDS {
+            let mut proposal = sample_proposal();
+            proposal.kind = kind;
+            proposal.status = ProposalStatus::Open;
+            proposal.merge_commit = None;
+            proposal.resolved_at = None;
+            proposal.resolution = None;
+            let map = BTreeMap::from([(proposal.id, proposal.clone())]);
+            let segment = proposals_segment(&map).expect("序列化").expect("非空段");
+            let restored = restore_proposals(&segment)
+                .unwrap_or_else(|error| panic!("类别 {kind} 的提案必须能恢复，实际: {error}"));
+            assert_eq!(
+                restored[&proposal.id].kind, kind,
+                "类别 {kind} 必须在保存 → 重开后逐字存活"
+            );
+        }
     }
 }

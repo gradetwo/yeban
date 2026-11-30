@@ -6660,7 +6660,9 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     // T-FIX-419：`yeban_load_plugin` 以 `autoMerge:false` 创建的提案 kind 是
     // `"plugin"`，必须能被它自己的过滤入口按 kind 列出。此表与
     // `proposal::PROPOSAL_KINDS`（恢复校验表）是同一份规范词表，改一处必须同步另一处。
-    const KINDS: [&str; 4] = ["section", "notes", "macro", "plugin"];
+    // T-FIX-1148：`preset` 必须与 `proposal::PROPOSAL_KINDS` 同步 —— 否则
+    // `yeban_list_proposals` 过滤预设提案会报"不认识的类别"。
+    const KINDS: [&str; 5] = ["section", "notes", "macro", "plugin", "preset"];
     let wanted = match arg_str(call, "kind") {
         Some(kind) => {
             if !KINDS.contains(&kind) {
