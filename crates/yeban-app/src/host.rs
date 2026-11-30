@@ -32781,6 +32781,10 @@ fn status_selection_range(start: &str, end: &str, lang: crate::cli::Language) ->
 /// 时间区间退为次要信息：`{前缀} {count} · {起点} – {终点}`。
 /// 数字本身无需九语词表；`relabel_status_selection` 现有的「前缀 + 含 ` – ` 的尾部」
 /// 形态识别天然覆盖这一串（语言切换时只换前缀，数字与时间码原样保留）。
+///
+/// T-FIX-1084 后生产路径改走更完整的 [`status_selection_notes_full`]（颗数 + 音高 +
+/// 轨名），本函数仅保留为其形态基准（T-FIX-974 单测钉住它），故 `#[cfg(test)]`。
+#[cfg(test)]
 fn status_selection_notes_range(
     count: i32,
     start: &str,
@@ -32789,6 +32793,42 @@ fn status_selection_notes_range(
 ) -> String {
     let prefix = status_selection_prefix_for(lang);
     format!("{prefix} {count} · {start} – {end}")
+}
+
+/// ⭐ T-FIX-1084：音符选区状态栏的**完整**形态 —— 在 T-FIX-974 的颗数之上补
+/// 音高（或音高范围）与所在轨名，让用户不必打开钢琴卷帘就知道选了什么。
+///
+/// 形态：`{前缀} {颗数}·{音高}[–{音高}]·{轨名} {起点} – {终点}`。
+/// 所有新增段都是**语言无关**的（数字 / MIDI 音高 / 轨名专有名词 / 时间码），
+/// 切换语言时只换九语前缀，整段 rest 原样保留 —— 与 `relabel_status_selection`
+/// 的「前缀 + 含 ` – ` 的尾部」形态识别天然兼容。` – ` 分隔符保留在末尾。
+///
+/// 轨名可能很长（220px 格宽）：多轨用 `/` 连接并截到 `MAX_TRACK_SEGMENT_CHARS`，
+/// 保证整串不会挤掉时间码。
+fn status_selection_notes_full(
+    summary: &crate::bridge::SelectionSummary,
+    start: &str,
+    end: &str,
+    lang: crate::cli::Language,
+) -> String {
+    const MAX_TRACK_SEGMENT_CHARS: usize = 16;
+    let prefix = status_selection_prefix_for(lang);
+    let pitch = if summary.min_pitch == summary.max_pitch {
+        format!("{}", summary.min_pitch)
+    } else {
+        format!("{}–{}", summary.min_pitch, summary.max_pitch)
+    };
+    let tracks = summary.track_names.join("/");
+    let tracks = if tracks.chars().count() > MAX_TRACK_SEGMENT_CHARS {
+        let truncated: String = tracks.chars().take(MAX_TRACK_SEGMENT_CHARS).collect();
+        format!("{truncated}…")
+    } else {
+        tracks
+    };
+    format!(
+        "{prefix} {}·{pitch}·{tracks} {start} – {end}",
+        summary.count
+    )
 }
 
 /// 已显示的「选区信息」格文本 → `lang` 下的文本（语言切换时重标用，
@@ -32908,15 +32948,18 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     let lang = current_language();
     // ⭐ T-FIX-974：音符级选区是选区唯一事实源 `selected-ulids` 的另一面；
     // 有音符被选中时第一段写真实计数（单选 1、Ctrl+A 全选 6），时间码退为次要信息。
-    // 计数为 0 时保持既有纯区间形态（片段选区），空选区仍是「选区 无」。
-    let note_count = ui.get_selected_note_count();
-    let selection = match view.selection_tick_span(&selected) {
-        Some((start_tick, end_tick)) => {
+    // ⭐ T-FIX-1084：颗数之外再补音高（或音高范围）与轨名，全部由
+    // `selection_summary` 从同一份投影一次算齐（无第二张表 / 第二次工程遍历）。
+    // 摘要为 None（空选区 / 选中身份不在工程里）时保持「选区 无」；
+    // 摘要存在但 count=0（理论不可能，防御）时退回纯区间形态。
+    let summary = view.selection_summary(&selected);
+    let selection = match summary {
+        Some(ref summary) => {
             let grid = view.timecode_grid();
-            let start = crate::bridge::timecode_for_ticks(grid, start_tick);
-            let end = crate::bridge::timecode_for_ticks(grid, end_tick);
-            if note_count > 0 {
-                status_selection_notes_range(note_count, &start, &end, lang)
+            let start = crate::bridge::timecode_for_ticks(grid, summary.start_tick);
+            let end = crate::bridge::timecode_for_ticks(grid, summary.end_tick);
+            if summary.count > 0 {
+                status_selection_notes_full(summary, &start, &end, lang)
             } else {
                 status_selection_range(&start, &end, lang)
             }
@@ -34433,6 +34476,58 @@ mod tests {
         // 认不出的形态（别的写者的瞬时状态消息 / 无读数占位）⇒ None，不猜。
         assert_eq!(relabel_status_selection("轨道 #3 声像: 左", EnUs), None);
         assert_eq!(relabel_status_selection("—", EnUs), None);
+    }
+
+    /// ⭐ T-FIX-1084：`status_selection_notes_full` 必须在颗数之外把音高（或音高范围）
+    /// 与轨名都拼进状态栏，且保持「九语前缀 + 语言无关 rest + ` – ` 时间码」形态，
+    /// 使语言切换只换前缀。
+    #[test]
+    fn status_bar_full_selection_shows_count_pitch_and_track() {
+        use super::{relabel_status_selection, status_selection_notes_full};
+        use crate::bridge::SelectionSummary;
+        use crate::cli::Language::{EnUs, ZhCn};
+
+        let single = SelectionSummary {
+            count: 1,
+            min_pitch: 60,
+            max_pitch: 60,
+            track_names: vec!["Lead".to_owned()],
+            start_tick: 0,
+            end_tick: 480,
+        };
+        let full = status_selection_notes_full(&single, "001.01.000", "001.02.000", ZhCn);
+        assert_eq!(full, "选区 1·60·Lead 001.01.000 – 001.02.000");
+        assert!(full.contains("60"), "单音必须显示音高");
+        assert!(full.contains("Lead"), "必须显示轨名");
+
+        let multi = SelectionSummary {
+            count: 3,
+            min_pitch: 60,
+            max_pitch: 67,
+            track_names: vec!["Bass".to_owned(), "Lead".to_owned()],
+            start_tick: 0,
+            end_tick: 960,
+        };
+        let full = status_selection_notes_full(&multi, "001.01.000", "001.03.000", EnUs);
+        assert_eq!(full, "Selection 3·60–67·Bass/Lead 001.01.000 – 001.03.000");
+        // 语言切换只换前缀：整段 rest（颗数/音高/轨名/时间码）逐字保留。
+        assert_eq!(
+            relabel_status_selection(&full, ZhCn).as_deref(),
+            Some("选区 3·60–67·Bass/Lead 001.01.000 – 001.03.000")
+        );
+
+        // 超长轨名截断，但时间码段绝不被挤掉。
+        let long = SelectionSummary {
+            count: 1,
+            min_pitch: 72,
+            max_pitch: 72,
+            track_names: vec!["这是一个非常非常长的轨道名字超过十六个字符了".to_owned()],
+            start_tick: 0,
+            end_tick: 480,
+        };
+        let full = status_selection_notes_full(&long, "001.01.000", "001.02.000", ZhCn);
+        assert!(full.contains("001.01.000 – 001.02.000"), "时间码必须完整");
+        assert!(full.contains('…'), "超长轨名必须截断标记");
     }
 
     /// 九语 i18n 收尾：设备格后缀重标拿**全部**采样率 × 位深组合的真实投影串

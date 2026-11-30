@@ -1687,6 +1687,26 @@ pub struct TrackView {
     pub row_height_px: u32,
 }
 
+/// 卷帘选区摘要（T-FIX-1084）：状态栏「选区信息」格的一次性数据源。
+///
+/// 全部字段由 [`ViewState::selection_summary`] 从投影自己的 `notes` / `clips` 聚合，
+/// 宿主只负责格式化，不做第二次工程遍历。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionSummary {
+    /// 选中音符颗数（> 0）。
+    pub count: u32,
+    /// 选中音符的最小 MIDI 音高（0..=127）。
+    pub min_pitch: u8,
+    /// 选中音符的最大 MIDI 音高（0..=127，`>= min_pitch`）。
+    pub max_pitch: u8,
+    /// 选中音符所在剪辑的轨名，去重按名字排序（可能为空：选中音符的 clip 不在投影里）。
+    pub track_names: Vec<String>,
+    /// tick 并集起点。
+    pub start_tick: u64,
+    /// tick 并集终点（>= start_tick）。
+    pub end_tick: u64,
+}
+
 /// 视图里的一个 MIDI 音符（`MidiNote` + 它落在哪个片段池条目上 + 投影算出的位置）。
 ///
 /// **位置是投影算出来的**（不是界面数出来的）：`x` 来自 `start_tick` 经 [`tick_to_px`]
@@ -6442,6 +6462,61 @@ impl ViewState {
     #[must_use]
     pub fn note_widths(&self) -> Vec<f32> {
         self.notes.iter().map(|note| note.width).collect()
+    }
+
+    /// 卷帘选区的完整摘要：颗数 / 音高范围 / 所在轨名 / tick 并集。
+    ///
+    /// T-FIX-1084：状态栏「选区信息」格此前只有 tick 区间（[`Self::selection_tick_span`]），
+    /// 用户看不到选了几颗、音高、在哪条轨。本摘要把四项**一次算齐**，且全部走投影自己的
+    /// `notes` / `clips`（与 [`NoteView::id`] / [`ClipView::clip_id`] 同一口径）：
+    /// 没有任何一张"第二张 ulid → 坐标 / 轨名"表，宿主只需格式化。
+    ///
+    /// 返回 `None` 与 [`Self::selection_tick_span`] 同口径：选区为空，或选中的身份一个都不在
+    /// 工程里 ⇒ 没有可作用的对象。
+    #[must_use]
+    pub fn selection_summary(&self, selected_ulids: &[String]) -> Option<SelectionSummary> {
+        let mut count: usize = 0;
+        let mut min_pitch: u8 = u8::MAX;
+        let mut max_pitch: u8 = 0;
+        let mut span: Option<(u64, u64)> = None;
+        let mut clip_ids: BTreeSet<&str> = BTreeSet::new();
+
+        for id in selected_ulids {
+            for note in &self.notes {
+                if &note.id != id {
+                    continue;
+                }
+                count += 1;
+                min_pitch = min_pitch.min(note.pitch);
+                max_pitch = max_pitch.max(note.pitch);
+                span = Some(match span {
+                    None => (note.start_tick, note.end_tick),
+                    Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
+                });
+                clip_ids.insert(note.clip_id.as_str());
+                break;
+            }
+        }
+
+        let (start_tick, end_tick) = span?;
+        // 轨名：选中音符所在剪辑的轨名，去重并按名字排序（稳定、与顺序无关）。
+        let mut track_names: Vec<String> = self
+            .clips
+            .iter()
+            .filter(|clip| clip_ids.contains(clip.clip_id.as_str()))
+            .map(|clip| clip.track_name.clone())
+            .collect();
+        track_names.sort();
+        track_names.dedup();
+
+        Some(SelectionSummary {
+            count: count as u32,
+            min_pitch,
+            max_pitch,
+            track_names,
+            start_tick,
+            end_tick,
+        })
     }
 
     /// 选区（`MainWindow` 的 `selected-ulids`）在**这份投影里**解析出的 tick 跨度。
