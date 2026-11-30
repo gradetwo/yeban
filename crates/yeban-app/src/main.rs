@@ -138,7 +138,7 @@ fn main() -> ExitCode {
                     match yeban_app::import_logic::run(&input, &output) {
                         Ok(lines) => cli::finish(Ok(lines)),
                         Err(error) => {
-                            eprintln!("yeban-app: {error}");
+                            eprintln!("yeban-app: {error} · 下一步：{}", error.next_action());
                             ExitCode::from(error.exit_code())
                         }
                     }

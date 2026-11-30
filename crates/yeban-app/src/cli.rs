@@ -5088,12 +5088,18 @@ impl fmt::Display for CliError {
             Self::ImportMidi { path, source } => {
                 write!(
                     formatter,
-                    "从 `{}` 导入 MIDI 失败: {source}",
-                    path.display()
+                    "从 `{}` 导入 MIDI 失败: {source} · 下一步：{}",
+                    path.display(),
+                    source.next_action()
                 )
             }
             Self::ImportAudio { path, source } => {
-                write!(formatter, "从 `{}` 导入音频失败: {source}", path.display())
+                write!(
+                    formatter,
+                    "从 `{}` 导入音频失败: {source} · 下一步：{}",
+                    path.display(),
+                    source.next_action()
+                )
             }
             Self::ExportMidi { path, source } => {
                 write!(

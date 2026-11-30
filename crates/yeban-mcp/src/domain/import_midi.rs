@@ -96,21 +96,33 @@ pub struct MidiImport {
 }
 
 fn map_import_error(err: MidiImportError) -> Fault {
+    let next = err.next_action();
     match err {
-        MidiImportError::Parse(detail) => Fault::domain(
+        MidiImportError::Read(detail) => Fault::domain_with_data(
+            ErrorCode::IoError,
+            format!("MIDI 文件读取失败: {detail}"),
+            json!({ "next": next }),
+        ),
+        MidiImportError::Parse(detail) => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!("MIDI 解析失败: {detail}"),
+            json!({ "next": next }),
         ),
-        MidiImportError::NoDestination(detail) => {
-            Fault::domain(ErrorCode::TrackNotFound, format!("目标未找到: {detail}"))
-        }
-        MidiImportError::Empty(detail) => Fault::domain(
+        MidiImportError::NoDestination(detail) => Fault::domain_with_data(
+            ErrorCode::TrackNotFound,
+            format!("没有可导入的 MIDI 目标: {detail}"),
+            json!({ "next": next }),
+        ),
+        MidiImportError::Empty(detail) => Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!("MIDI 文件为空: {detail}"),
+            json!({ "next": next }),
         ),
-        MidiImportError::Refused(detail) => {
-            Fault::domain(ErrorCode::Conflict, format!("提交被拒绝: {detail}"))
-        }
+        MidiImportError::Refused(detail) => Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!("导入被拒绝: {detail}"),
+            json!({ "next": next }),
+        ),
     }
 }
 
@@ -648,4 +660,28 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
     }
     Ok(ToolResponse::success(payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_failure_is_an_io_error_with_a_next_step() {
+        let fault = map_import_error(MidiImportError::Read(
+            "`/tmp/missing.mid`: No such file or directory".to_owned(),
+        ));
+        assert_eq!(fault.domain_code(), Some(ErrorCode::IoError));
+        let response = fault
+            .to_tool_response()
+            .expect("领域失败必须有 ToolResponse");
+        assert_eq!(response["status"], "error");
+        assert_eq!(response["error"]["code"], ErrorCode::IoError.as_str());
+        assert!(
+            response["error"]["data"]["next"]
+                .as_str()
+                .is_some_and(|next| next.contains("路径") && next.contains("权限")),
+            "{response}"
+        );
+    }
 }

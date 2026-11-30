@@ -244,7 +244,7 @@ fn auto_track_for_empty_destination(
 ///
 /// # Errors
 ///
-/// 读文件失败（映射为 [`MidiImportError::Parse`]）＋ [`import_midi_bytes`] 的全部失败。
+/// 读文件失败（映射为 [`MidiImportError::Read`]）＋ [`import_midi_bytes`] 的全部失败。
 pub fn import_midi_file(
     port: &UndoPort,
     project: &YebanProjectV1,
@@ -252,9 +252,8 @@ pub fn import_midi_file(
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
-    let bytes = std::fs::read(path).map_err(|error| {
-        MidiImportError::Parse(format!("读 `{}` 失败: {error}", path.display()))
-    })?;
+    let bytes = std::fs::read(path)
+        .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
     let mut report = import_midi_bytes(port, project, &bytes, options, now_ms)?;
     report.path = Some(path.to_path_buf());
     Ok(report)

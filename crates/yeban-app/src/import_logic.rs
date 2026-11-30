@@ -229,13 +229,13 @@ impl fmt::Display for ImportLogicError {
         match self {
             Self::NotABundle { path } => write!(
                 formatter,
-                "`{}` 既不是 `.logicx` bundle（缺 Resources/ProjectInformation.plist），\
-                 也不是包含 `.logicx` 的目录",
+                "`{}` 既不是 .logicx 工程包（缺少 Resources/ProjectInformation.plist），\
+                 也不是包含 .logicx 工程的目录",
                 path.display()
             ),
             Self::NoBundles { path } => write!(
                 formatter,
-                "`{}` 存在，但里面没有一个 `.logicx` bundle（⛔ 不静默跳过）",
+                "`{}` 存在，但里面没有 .logicx 工程包",
                 path.display()
             ),
             Self::ReadDemo { bundle, detail } => {
@@ -251,7 +251,7 @@ impl fmt::Display for ImportLogicError {
             ),
             Self::NoTracks { bundle } => write!(
                 formatter,
-                "`{}` 里没有一条 `karT`（payload[0] == 1）轨道 ⇒ 没有可分配区域的落点",
+                "`{}` 里没有可放置音频区域的软件乐器轨道",
                 bundle.display()
             ),
             Self::InvalidProject { detail } => {
@@ -279,6 +279,24 @@ impl std::error::Error for ImportLogicError {
 }
 
 impl ImportLogicError {
+    /// 面向用户/Agent 的可执行下一步；与原因分开，供 CLI/GUI/TUI 统一追加。
+    #[must_use]
+    pub const fn next_action(&self) -> &'static str {
+        match self {
+            Self::NotABundle { .. } => "请选择一个 .logicx 工程包，或包含 .logicx 工程的文件夹",
+            Self::NoBundles { .. } => "请选择包含 .logicx 工程的文件夹，或直接选择 .logicx 工程包",
+            Self::ReadDemo { .. } => {
+                "检查工程包是否完整（Resources/ProjectInformation.plist 是否存在），然后重试"
+            }
+            Self::UnsupportedSampleRate { .. } => {
+                "把工程采样率改为 44100/48000/88200/96000/192000 Hz 后重试"
+            }
+            Self::NoTracks { .. } => "先在 Logic 里添加一条软件乐器轨道并保存，再重新导入",
+            Self::InvalidProject { .. } => "检查工程内容是否完整，或换一个工程后再试",
+            Self::Save { .. } => "检查目标目录是否存在且可写，然后重试",
+        }
+    }
+
     /// 进程退出码（与 [`crate::cli::CliError`] 同一张码表，⛔ 不发明新码）。
     ///
     /// * 落盘失败 ⇒ [`crate::cli::EXIT_SAVE`]（4）；
@@ -1029,6 +1047,7 @@ fn build_project(
         routing_graph: RoutingGraph { nodes, edges },
         scenes: BTreeMap::new(),
         clip_pool,
+        take_groups: BTreeMap::new(),
         assets: project_assets,
         embedded_samples: BTreeMap::new(),
         lyrics: Vec::new(),
@@ -1193,6 +1212,29 @@ fn notes_count(clip_pool: &BTreeMap<EntityId, ClipPoolEntry>, clip_id: EntityId)
 mod tests {
     use super::*;
     use yeban_render::logic_read::ImportRegion;
+
+    /// 判据：用户可见原因不得夹带内部记号/内部字段名，失败必须带下一步。
+    #[test]
+    fn logic_import_error_text_is_user_facing_and_has_next_action() {
+        let errors = [
+            ImportLogicError::NoBundles {
+                path: "/tmp/empty".into(),
+            },
+            ImportLogicError::NoTracks {
+                bundle: "/tmp/demo.logicx".into(),
+            },
+        ];
+        for error in errors {
+            let text = error.to_string();
+            for forbidden in ["⛔", "⇒", "karT", "payload[0]", "yeban_close_project"] {
+                assert!(
+                    !text.contains(forbidden),
+                    "内部术语外露 `{forbidden}`：{text}"
+                );
+            }
+            assert!(!error.next_action().is_empty(), "失败必须带下一步：{text}");
+        }
+    }
 
     /// 造一份只用于映射判据的**合成**读数（⛔ 不含任何 demo 字节）。
     fn synthetic(tracks: usize, regions: Vec<ImportRegion>) -> LogicImport {

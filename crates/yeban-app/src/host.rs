@@ -16613,9 +16613,10 @@ pub fn wire_import_audio(
         let Some(project) = port.try_project() else {
             let receipt = module_receipt(
                 "import-audio",
-                &module_error_fields(
+                &module_error_fields_with_next(
                     "no-project",
-                    "权威会话此刻没有活跃工程 ⇒ 拒绝导入（⛔ 不静默吞掉）",
+                    "当前没有打开的工程，无法导入音频。",
+                    "请先打开或新建一个工程，再重新导入",
                 ),
             );
             apply_module_receipt(&ui, &receipt, false);
@@ -16669,7 +16670,11 @@ pub fn wire_import_audio(
             Err(error) => (
                 module_receipt(
                     "import-audio",
-                    &module_error_fields("import-audio", &error.to_string()),
+                    &module_error_fields_with_next(
+                        "import-audio",
+                        &error.to_string(),
+                        error.next_action(),
+                    ),
                 ),
                 false,
             ),
@@ -24259,9 +24264,10 @@ pub fn wire_module_actions_with_shared(
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
                     "import-midi",
-                    &module_error_fields(
+                    &module_error_fields_with_next(
                         "no-undo-port",
-                        "没有撤销会话 ⇒ 拒绝导入（编辑必须可撤销，⛔ 不静默吞掉）",
+                        "当前工程未处于可编辑状态，无法导入 MIDI。",
+                        "请重新打开工程后再试",
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -24273,9 +24279,10 @@ pub fn wire_module_actions_with_shared(
             let Some(project) = port.try_project() else {
                 let receipt = module_receipt(
                     "import-midi",
-                    &module_error_fields(
+                    &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
-                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可写入的工程",
+                        "当前工程已被关闭，无法导入 MIDI。",
+                        "请先打开或新建一个工程，再重新导入",
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -24377,7 +24384,11 @@ pub fn wire_module_actions_with_shared(
                 Err(error) => (
                     module_receipt(
                         "import-midi",
-                        &module_error_fields("import-midi", &error.to_string()),
+                        &module_error_fields_with_next(
+                            "import-midi",
+                            &error.to_string(),
+                            error.next_action(),
+                        ),
                     ),
                     false,
                     String::new(),

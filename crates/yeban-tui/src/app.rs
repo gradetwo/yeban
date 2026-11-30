@@ -5477,7 +5477,7 @@ impl App {
             &AudioImportOptions::default(),
             now_ms(),
         )
-        .map_err(|error| format!("导入音频失败：{error}"))?;
+        .map_err(|error| format!("导入音频失败：{error} · 下一步：{}", error.next_action()))?;
         let asset_registered = self
             .port
             .insert_asset(report.asset.clone(), report.bytes.clone());
@@ -5541,7 +5541,7 @@ impl App {
             &options,
             now_ms(),
         )
-        .map_err(|error| format!("导入 MIDI 失败：{error}"))?;
+        .map_err(|error| format!("导入 MIDI 失败：{error} · 下一步：{}", error.next_action()))?;
         self.dirty = true;
         self.sync_from_port();
         self.publish_snapshot("导入 MIDI");

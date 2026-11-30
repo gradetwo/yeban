@@ -239,20 +239,20 @@ impl core::fmt::Display for AudioImportError {
             Self::NotAFile { path } => write!(formatter, "`{}` 不是普通文件", path.display()),
             Self::TooLarge { path, bytes, max } => write!(
                 formatter,
-                "`{}` 有 {bytes} 字节, 超过单文件上限 {max} 字节 (拒绝读取, ⛔ 不截断)",
+                "`{}` 有 {bytes} 字节, 超过单文件上限 {max} 字节",
                 path.display()
             ),
             Self::NoFileName { path } => write!(
                 formatter,
-                "`{}` 推不出片段名 (没有文件名或 stem 为空)",
+                "`{}` 没有可用的文件名，无法生成片段名",
                 path.display()
             ),
             Self::Decode { path, reason } => write!(
                 formatter,
-                "解码 `{}` 失败 (本入口只吃 PCM/float WAV): {reason}",
+                "解码 `{}` 失败（只支持 PCM 或 float 格式的 WAV）: {reason}",
                 path.display()
             ),
-            Self::Refused(reason) => write!(formatter, "提交被拒: {reason}"),
+            Self::Refused(reason) => write!(formatter, "工程拒绝了这次导入: {reason}"),
         }
     }
 }
@@ -266,6 +266,21 @@ impl std::error::Error for AudioImportError {
             | Self::NoFileName { .. }
             | Self::Decode { .. }
             | Self::Refused(_) => None,
+        }
+    }
+}
+
+impl AudioImportError {
+    /// 面向用户/Agent 的可执行下一步；与原因分开，供 CLI/GUI/TUI 统一追加。
+    #[must_use]
+    pub const fn next_action(&self) -> &'static str {
+        match self {
+            Self::Read { .. } => "检查文件路径是否正确、文件是否存在以及是否有读取权限，然后重试",
+            Self::NotAFile { .. } => "请选择一个 WAV 文件，而不是文件夹或其他类型",
+            Self::TooLarge { .. } => "换一个更小的 WAV 文件，或先在音频软件里裁剪、压缩后再导入",
+            Self::NoFileName { .. } => "把文件改成带有效文件名的 .wav 后重试",
+            Self::Decode { .. } => "把音频转换为 PCM 或 float 格式的 WAV 后再导入",
+            Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
     }
 }
@@ -551,6 +566,36 @@ mod tests {
                 }),
             "被拒 ⇒ 池子里一份这份字节的条目都不许留下"
         );
+    }
+
+    /// 判据：用户可见原因不得夹带内部记号，失败必须带下一步。
+    #[test]
+    fn import_error_text_is_user_facing_and_has_next_action() {
+        let dir = scratch_dir("public-error-text");
+        let errors = [
+            AudioImportError::NotAFile { path: dir.clone() },
+            AudioImportError::TooLarge {
+                path: dir.join("big.wav"),
+                bytes: 300_000_000,
+                max: 256 * 1024 * 1024,
+            },
+            AudioImportError::NoFileName {
+                path: dir.join("no-stem"),
+            },
+            AudioImportError::Decode {
+                path: dir.join("fake.wav"),
+                reason: "not PCM".to_owned(),
+            },
+        ];
+        for error in errors {
+            let text = error.to_string();
+            assert!(!text.contains('⛔'), "内部记号外露：{text}");
+            assert!(!text.contains('⇒'), "内部记号外露：{text}");
+            assert!(
+                !error.next_action().is_empty(),
+                "每个失败都必须有下一步：{text}"
+            );
+        }
     }
 
     /// 判据（**超上限先拒绝，⛔ 不读、⛔ 不截断**）：闸门看的是 `metadata.len()`，

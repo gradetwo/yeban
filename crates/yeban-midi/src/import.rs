@@ -591,6 +591,8 @@ pub struct MidiImportPlan {
 /// 导入失败的原因。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MidiImportError {
+    /// 文件读取失败（不存在 / 无权限 / I/O 错误）；⛔ 不是 SMF 解析失败。
+    Read(String),
     /// SMF 解析失败（非法字节 / 截断 / 不支持的特性）。
     Parse(String),
     /// 工程里没有可落音符的目标（没有非 master 的音轨，或该音轨没有摆放）。
@@ -604,10 +606,25 @@ pub enum MidiImportError {
 impl core::fmt::Display for MidiImportError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::Read(reason) => write!(formatter, "无法读取 MIDI 文件 {reason}"),
             Self::Parse(reason) => write!(formatter, "解析 MIDI 失败: {reason}"),
             Self::NoDestination(reason) => write!(formatter, "没有可导入的目标: {reason}"),
             Self::Empty(reason) => write!(formatter, "文件里没有音符: {reason}"),
-            Self::Refused(reason) => write!(formatter, "提交被拒绝: {reason}"),
+            Self::Refused(reason) => write!(formatter, "工程拒绝导入: {reason}"),
+        }
+    }
+}
+
+impl MidiImportError {
+    /// 面向用户/Agent 的可执行下一步；与原因分开，供 CLI/GUI/TUI 统一追加。
+    #[must_use]
+    pub const fn next_action(&self) -> &'static str {
+        match self {
+            Self::Read(_) => "检查文件路径是否正确、文件是否存在以及是否有读取权限，然后重试",
+            Self::Parse(_) => "确认文件是标准 .mid/.midi；如仍失败，请从源软件重新导出后再试",
+            Self::NoDestination(_) => "先新建或选择一条可放置 MIDI 的音轨或片段，再重新导入",
+            Self::Empty(_) => "换一个包含音符的 MIDI 文件后再试",
+            Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
     }
 }
