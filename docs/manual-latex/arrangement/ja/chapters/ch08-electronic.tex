@@ -1,0 +1,211 @@
+\chapter{エレクトロニック＆ポップ：プリセットではなくレイヤーで織体を組む}
+\label{ch:electronic}
+
+\classquote{大音希声，大象无形。}{《老子·道德经》第四十一章}{日本語訳：「最も大きな音はかすかに聴こえ、最も大きな象（かたち）は定まった形を持たない。」エレクトロニック編曲における本当の技とは、何を引くかを知ることにある。エレクトロニック編曲の「リッチな響き」は高価なプリセットを増やすことからではなく、各層が 1 つの仕事に徹することから生まれる——サブは重量感、ボディは正体、エアーは細部、リズムは推進力。}
+
+\section{電子音色は 1 つの楽器ではなく積層体である}
+\label{sec:electronic-layers}
+
+ポップやエレクトロニック制作では、1 つの「シンセ音色」が複数レイヤーから成ることが多い。1 つのプリセットに全パラメーターを詰め込むより、層ごとに分けて書くほうがはるかに制御しやすい。
+
+\begin{itemize}
+\item \textbf{サブ層}：低域と重量感を担う。通常は最低帯域に置き、複雑な旋律は不要で、安定・正確な音程・揺れのなさだけを求める。
+\item \textbf{ボディ層}：音色の正体を担う。コーラスの広いパッドやリード／プラックなど、聴き手が記憶する色彩を決める。
+\item \textbf{エアー層}：高域の細部と艶を担う。高い短いプラック、ノイズテクスチャ、フレーズ末尾の煌めきなどであり、絶えず鳴り続けてはならない。
+\item \textbf{リズム層}：トランジェントと推進力を担う。エレクトロニックドラム、短いスタブ、サイドチェインを示唆する隙間など、セクションが動くかどうかを決める。
+\end{itemize}
+
+この 4 つは機能であり、固定の 4 トラックではない。1 音色が 2 層を兼ねることはあるが、5 つの音色で同じ層を重複させてはならない——それは「厚み」ではなく単なる「うるささ」になる。
+
+\section{シンセパラメーター：音が変わる項目だけを触る}
+\label{sec:synth-params}
+
+シンセのパネルは長いが、編曲段階で押さえるべきパラメーターはまず 4 つでよい。
+
+\begin{enumerate}
+\item \textbf{エンベロープ}：Attack は音が鋭く立ち上がるか滲むかを決め、Decay／Release は余韻の長さを決める。短いアタックはプラック／スタブに、長いアタックはパッドに向く。
+\item \textbf{フィルター}：Cutoff は明るさを、Resonance はピークの鋭さを決める。ボディとサブが同じカットオフを共有すると 1 本の線に溶けて濁る。
+\item \textbf{ピッチ／オシレーター}：サブとベースは 1 オクターブ下、パッドは中央、プラックは 1 オクターブ上。すべての層を同じオクターブから始めない。
+\item \textbf{モジュレーション}：LFO やエンベロープ変調はパッドに呼吸、プラックに微細な動きを与える。かけすぎると「生命感」ではなく「揺れすぎ」になる。
+\end{enumerate}
+
+パラメーターが多いほど良いわけではない。遅いアタック、中低めのカットオフ、長いリリースを備えたパッドだけでもコーラスは支えられる。5 つのノブを最大まで回すと、焦点のない音になりやすい。
+
+\section{帯域の役割：低域・ボディ・エアーが各自の帯域を取る}
+\label{sec:frequency-roles}
+
+\term{帯域分割}{frequency-band-division}は、エレクトロニック編曲を明瞭に保つ鍵である。
+
+\begin{longtable}{p{0.18\textwidth}p{0.26\textwidth}p{0.42\textwidth}}
+\toprule
+レイヤー & 帯域／音域 & 記述の重点 \\
+\midrule
+\endfirsthead
+\toprule
+レイヤー & 帯域／音域 & 記述の重点 \\
+\midrule
+\endhead
+サブ & 最低帯域 & サブとベースのどちらか一方だけを主役にし、もう一方は譲るか強拍のみ弾く \\
+ボディ & 中域 & パッド／リード／プラックから 1 つを正体として選ぶ；3 つ同時に中域を埋めない \\
+エアー & 高域 & 短いフレーズ、フレーズ末尾、装飾；連続する高域は耳障りでボーカルの歯擦音を覆う \\
+リズム & 全帯域のトランジェント & ドラムとスタブが「点」を作る；16 分音符すべてを埋めない \\
+\bottomrule
+\end{longtable}
+
+最も破綻しやすいのは低域である：サブ、ベース、キックが全員で底を取り合い、どれもはっきり聴こえなくなる。解決策はコンプを増やすことではなく編曲上の分業だ——キックがトランジェント、ベースが根音、サブはロングトーン区間でのみ重量感を足す。
+
+\section{音色レイヤリング：各層に固有の時間形状を与える}
+\label{sec:timbre-layering}
+
+\term{音色レイヤリング}{timbre-layering}とは 2 つのプリセットを重ねることではなく、各層に独立した時間形状を与えることである。
+
+\begin{itemize}
+\item \textbf{短アタック＋短リリース}：プラック、スタブ、電子ドラム。「点」を担う。
+\item \textbf{長アタック＋長リリース}：パッドや下敷き。「面」を担う。
+\item \textbf{中アタック＋長リリース}：リードとベース。「線」を担う。
+\item \textbf{ノイズ／高域の短フレーズ}：エアー。「艶」を担う。
+\end{itemize}
+
+1 つのセクションに点・面・線・艶の代表がそれぞれ 1 つずつあると、耳は疲れない。コーラスの全層がロングトーンだと綿のようにぼやけ、全層が短い点だと機関銃のように聴こえる。
+
+\section{サンプルとループ：素材であって編曲ではない}
+\label{sec:sample-loop}
+
+サンプルとループは素早く織体を作れるが、構成まで代わりには作ってくれない。
+
+\begin{itemize}
+\item \textbf{サンプル}：オーディオを\term{アセットプール}{asset pool}へ読み込みオーディオトラックに配置する。救済策としてストレッチをかける前に、まず長さ・サンプルレート・テンポの一致を確認する。
+\item \textbf{ループ}：クリップの複製（Ctrl+C / Ctrl+V）で反復セクションを組む。長い 1 クリップを固定ループするより、複製して細部を 1 か所変えるほうが制御しやすい。
+\item \textbf{素材の譲り合い}：サンプルループにすでにドラム／ベースが含まれているなら、同じ機能の MIDI 層を重ねない。低域とトランジェントが衝突する。
+\item \textbf{権利と出典}：使用許諾のある素材のみを使い、プロジェクトとレシートに出典を残す。「ネットから落とした」ものを自動的に使用可能とみなさない。
+\end{itemize}
+
+最大のループの罠は「最初から最後まで同じ 1 ループ」である。ループはリズムの骨格として扱い、変化のために 1〜2 本の MIDI 層を足す：コーラスでプラックを変え、ブリッジでドラムを抜き、アウトロにパッドを残す。
+
+\section{ポップスの電子レイヤー：ヴァースで抑え、コーラスで与える}
+\label{sec:pop-layers}
+
+ポップ・エレクトロニック編曲で最も一般的なエネルギー曲線は次の通りである。
+
+\begin{enumerate}
+\item \textbf{ヴァース}：ドラム＋ベース＋ボディ音色 1 つ（パッドまたはプラック）＋ボーカル。エアー層はフレーズ末尾に触れるだけ。
+\item \textbf{プリコーラス}：上昇するパッドを足すかフィルターを開いて「もうすぐ来る」感じを作る。コーラスの全層を先出ししない。
+\item \textbf{コーラス}：4 層すべてを開くが各層は依然として 1 役割に徹する。リードとボーカルは別音域に置く。
+\item \textbf{ブリッジ}：ドラムまたは低域を抜き、パッド／サンプルを残して耳を休ませ、その後コーラス層を 1 つずつ戻す。
+\end{enumerate}
+
+\textbf{コーラスは「全トラックを開く」ことではなく「各層をより明快にする」ことである。}コーラスがただ大きく賑やかになるだけでは騒がしく聴こえるが、各層が定位置に収まれば同じトラック数でも充実して響く。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {bars};
+    \foreach \x in {1,...,8} {\draw[gray!30] (\x,0.1) -- (\x,3.8); \node[font=\scriptsize] at (\x,0.05) {\x};}
+    \fill[yebanblue!12] (0.2,0.2) rectangle (4.2,3.6);
+    \fill[yebanblue!18] (4.2,0.2) rectangle (8.2,3.6);
+    \node[font=\scriptsize] at (2.2,3.4) {verse};
+    \node[font=\scriptsize] at (6.2,3.4) {chorus};
+    \fill[gray!45] (0.2,2.95) rectangle (8.2,3.25);
+    \fill[yebanblue!55] (0.2,2.15) rectangle (4.2,2.55);
+    \fill[yebanblue!75] (4.2,2.15) rectangle (8.2,2.55);
+    \fill[orange!45] (0.2,1.35) rectangle (4.2,1.75);
+    \fill[orange!70] (4.2,1.35) rectangle (8.2,1.75);
+    \fill[green!35] (0.2,0.55) rectangle (4.2,0.95);
+    \fill[green!55] (4.2,0.55) rectangle (8.2,0.95);
+    \node[font=\scriptsize, anchor=west] at (8.4,3.1) {drums};
+    \node[font=\scriptsize, anchor=west] at (8.4,2.35) {body/pad};
+    \node[font=\scriptsize, anchor=west] at (8.4,1.55) {bass/sub};
+    \node[font=\scriptsize, anchor=west] at (8.4,0.75) {air/pluck};
+  \end{tikzpicture}
+  \caption{ヴァースからコーラスへの 4 層エネルギー推移：コーラスはトラックを増やすのではなく各層をより完全な形へ広げる。エアーが持続するのはコーラスのみ。}
+  \label{fig:electronic-layers}
+\end{figure}
+
+\section{Yeban 上で実現する手順}
+\label{sec:electronic-yeban}
+
+\begin{enumerate}
+\item \textbf{MIDI シンセトラックを作る}：トラック $\rightarrow$ + 新規 MIDI シンセトラック（Ctrl+N）から sub、body、air、rhythm と命名する。1 トラック 1 レイヤーを守る。
+\item \textbf{デバイスラックで音色を調整する}：下部デバイスラックまたは左インスペクターでシンセパラメーターを調整する。他のノブに触る前にまずアタック／リリースとカットオフを固める。
+\item \textbf{オートメーションレーンでセクション変化を作る}：編曲エリアでオートメーションレーン（A）を展開し、フィルターカットオフや音量の時間変化を描く。フェーダーを手動操作せずにコーラスを開きヴァースを引く。
+\item \textbf{サンプルとループを読み込む}：ファイル $\rightarrow$ オーディオファイルを読み込み… で素材をアセットプールへ取り込み、オーディオトラックへ配置する。ソロ／ミュート確認のためサンプルと MIDI トラックは分ける。
+\item \textbf{クリップ複製でループを組む}：クリップを選んで Ctrl+C / Ctrl+V し次セクションへドラッグする。複製後に 1 か所細部を変え、全セクションを完全コピーしない。
+\item \textbf{ベロシティレーンでトランジェントを作る}：プラック／スタブの 1 音目に強いベロシティを与え、パッドは均等に保つ。全層に同じベロシティ曲線を使わない。
+\item \textbf{ソロ／ミュートで検収する}：低域層をソロにしてサブ／ベース／キックが衝突しないか確認し、ボディをソロにしてボーカルを覆わないか確かめ、最後に全層を戻してエアーがフレーズ末尾にだけ現れることを確認する。
+\end{enumerate}
+
+\screenshot{arrangement-electronic-layers}{1 画面に並ぶ 4 本の MIDI トラック（sub、body、air、rhythm）と 1 本のサンプルトラック、およびコーラスのレイヤー進入を示すピアノロールとオートメーションレーン}
+
+\section{よくある失敗と修正法}
+\label{sec:electronic-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endfirsthead
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endhead
+すべてのシンセが中域を埋める & サブ／ボディ／エアーに分割し、ボディ層の正体は 1 つに絞る。 \\
+サブ・ベース・キックが底を取り合う & キックがトランジェント、ベースが根音、サブはロングトーンでのみ重量感を足す。 \\
+全層が長いアタック／リリース & 短アタックのプラック／スタブで「点」を足し、面と点を共存させる。 \\
+コーラスで闇雲に全トラックを開く & 本数を増やすのではなく各層を充実・明瞭にし、エアーの持続はコーラスに絞る。 \\
+サンプルループに構成を丸投げする & ループは骨格とし MIDI で変化を加える。曲全体を 1 ループで通さない。 \\
+全層が同じカットオフ／エンベロープを共有 & ボディとサブでカットオフを分け、パッドとプラックでエンベロープを分ける。 \\
+密なプラック／スタブがボーカルを覆う & 要所の拍とフレーズ末尾だけに残し、16 分すべてに点を置かない。 \\
+\bottomrule
+\end{longtable}
+
+\section{演習}
+\label{sec:electronic-exercise}
+
+\begin{exercise}
+8 小節のエレクトロニック・ポップのコーラスを構築すること。
+\begin{enumerate}
+\item 4 トラックを作成する：sub、body pad、air pluck、electronic drums。1 トラック 1 レイヤーとする。
+\item sub 層に根音、ドラムに 4 拍骨格を書き、同じ拍でキックとベースが低域を取り合わないか確認する。
+\item body pad に長いアタック／リリースを与えて中域に置き、air pluck は連続させずフレーズ末尾のみに書く。
+\item オートメーションレーンで 5 小節目にパッドのカットオフを開き、プラックのベロシティを「頭拍強く、後続は弱く」と整形する。
+\end{enumerate}
+最後にボーカルをソロにして確認する：電子レイヤーが歌詞を覆っていないか？エアー層を外すと明瞭になるなら、すでに仕事を果たしている証拠である。
+\end{exercise}
+
+\section{本章のまとめ}
+\label{sec:electronic-takeaways}
+
+\begin{itemize}
+\item 電子音色は 4 つのプリセットではなく、サブ・ボディ・エアー・リズムの 4 機能である。
+\item 編曲段階で触るのはエンベロープ・フィルター・ピッチ・モジュレーションに絞り、パラメーター競争ではなく音楽に仕える。
+\item サブ・ボディ・エアーが各自の帯域を取り、コンプを語る前にサブ／ベース／キックを分業させる。
+\item 音色レイヤリングには点・面・線・艶が必要であり、すべてロングトーンにもすべて短点にもしない。
+\item サンプルとループは素材であり、構成は自分で書く。ループの上には必ず変化を乗せる。
+\item Yeban ではシンセトラック、デバイスラック、オートメーション、アセットプール、クリップ複製、ソロ／ミュートを活用する。
+\end{itemize}
+
+\section{さらに学ぶために}
+\label{sec:08-electronic-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Electronic_music}{Electronic music}：主要な系譜と制作手法を概観する。
+  \item \href{https://en.wikipedia.org/wiki/Timbre}{Timbre}：サブ・ボディ・エアー・リズムの音色上の役割を理解する。
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{音を生き生きさせる 18 のテクニック}：プロデューサーが電子ミックスをトラックごとに分解解説する動画。
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+節 & ヘルプアンカー \\
+\midrule
+電子音色は積層体である & \texttt{arrangement-electronic-layers} \\
+シンセパラメーター & \texttt{arrangement-synth-params} \\
+帯域の役割 & \texttt{arrangement-frequency-roles} \\
+音色レイヤリング & \texttt{arrangement-timbre-layering} \\
+サンプルとループ & \texttt{arrangement-sample-loop} \\
+ポップスの電子レイヤー & \texttt{arrangement-pop-layers} \\
+Yeban 上で実現する手順 & \texttt{arrangement-electronic-yeban} \\
+よくある失敗と修正法 & \texttt{arrangement-electronic-mistakes} \\
+演習 & \texttt{arrangement-electronic-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
