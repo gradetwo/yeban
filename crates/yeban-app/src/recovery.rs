@@ -181,13 +181,15 @@ pub fn note_saved(target: &Path) {
 
 /// 启动自动保存：固定间隔检查活工程指纹，变了才写旁挂文件。
 ///
-/// 目标路径优先取「另存为」记住的路径，其次取装配期目标；两者都没有（未命名工程）
-/// 时跳过。录音中跳过。写失败把原因留在 `save-status`，⛔ 不静默。
+/// ⭐ T-FIX-2003156：目标路径取自**共享的当前工程落点**
+/// （[`crate::autosave::current_target`]），由「装配 / 打开成功 / 保存成功（含另存为）」
+/// 三处一起更新。修前这里收的是装配期的 `chosen` + `startup_target` 快照：
+/// 「另存为」会跟，菜单「打开工程」**不跟** ⇒ 打开 B 之后仍把 B 的内容写进 A 的
+/// `.recover`。没有落点（未命名工程 / 刚从草稿恢复的会话）时跳过，⛔ 不猜路径。
+/// 录音中跳过。写失败把原因留在 `save-status`，⛔ 不静默。
 pub fn start_autosave(
     ui: &crate::ui::MainWindow,
     live_port: Option<Rc<UndoPort>>,
-    chosen_target: Rc<RefCell<Option<PathBuf>>>,
-    startup_target: Option<PathBuf>,
     project_fallback: Rc<RefCell<YebanProjectV1>>,
 ) {
     let weak = ui.as_weak();
@@ -210,11 +212,8 @@ pub fn start_autosave(
             if crate::host::recording_in_progress() {
                 return;
             }
-            let target = chosen_target
-                .borrow()
-                .clone()
-                .or_else(|| startup_target.clone());
-            let Some(target) = target else {
+            // ⭐ T-FIX-2003156：每一跳都现读落点（不是在装配期钉死的那一份）。
+            let Some(target) = crate::autosave::current_target() else {
                 return;
             };
             let generation = SAVE_GENERATION.with(Cell::get);

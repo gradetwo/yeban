@@ -2834,38 +2834,23 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 // ===========================================================================
-/// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
+thread_local! {
+    /// 恢复入口当前列出的草稿（`on_recovery_accept` 按序号取它）。
+    ///
+    /// ⭐ T-FIX-2003156：从 `wire_autosave_and_recovery` 的函数内提到模块级 ——
+    /// 打开另一个工程时要按**新**目录重扫并重填这张表（[`retarget_autosave_target`]），
+    /// 函数内 `thread_local!` 在重扫路径上够不着。
+    static RECOVERY_PATHS: std::cell::RefCell<Vec<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 扫描 `project_path` 所在目录并按结果更新恢复面板（草稿清单 / 告警 / 提示语）。
 ///
-/// 纯逻辑（间隔/路径/扫描/分类/隔离）住在 [`crate::autosave`]，写盘复用
-/// [`crate::save`] 的原子落盘原语；草稿与正式工程扩展名不同，绝不覆盖正式文件。
-pub fn wire_autosave_and_recovery(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project_path: Option<std::path::PathBuf>,
-    quanta: u64,
-) {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    thread_local! {
-        static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-        static RECOVERY_PATHS: RefCell<Vec<std::path::PathBuf>> = const { RefCell::new(Vec::new()) };
-    }
-
-    let Some(project_path) = project_path else {
-        // 无活跃工程 ⇒ 没有自动保存落点；这是明确裁决并留痕，不静默。
-        let receipt = module_receipt(
-            "autosave",
-            &[
-                "outcome=skipped".to_owned(),
-                "reason=no-active-project".to_owned(),
-            ],
-        );
-        apply_module_receipt(ui, &receipt, true);
-        return;
-    };
-
-    // ---- 启动期扫描：完整草稿给恢复入口，残缺/临时文件显式告警并处置 ----
+/// 返回可恢复草稿清单（= 写进 [`RECOVERY_PATHS`] 的那一份）。
+///
+/// 装配期与**运行期换工程**共用这一份实现：⛔ 不写第二套扫描，否则"打开新工程后
+/// 恢复面板仍列旧目录草稿"这类缺口会以另一副面孔回来（T-FIX-2003156）。
+fn publish_recovery_scan(ui: &MainWindow, project_path: &std::path::Path) -> Vec<std::path::PathBuf> {
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
     // T-FIX-2003153：扫描必须带**当前工程**（同目录可能还躺着别的 `.yeban` 工程）。
     let report = crate::autosave::sweep(dir, &project_path);
@@ -2938,6 +2923,90 @@ pub fn wire_autosave_and_recovery(
         foreign_note
     )));
     ui.set_recovery_prompt_open(!complete.is_empty() || !notices.is_empty());
+    complete
+}
+
+/// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
+///
+/// 调用点只有两处（都在本文件）：「打开工程」成功之后
+/// （[`PortOpenProject::open_archive_runtime`]）、保存/另存为成功之后
+/// （[`wire_save_with_engine`] 的 `Saved` 臂）。
+///
+/// ## 从**草稿**里恢复出来的会话：特意**没有**落点
+///
+/// 用户从恢复面板打开 `<A>.yeban.autosave` 时，`source_path` 就是草稿本身。
+/// 若把草稿当落点，下一跳会写出 `<A>.yeban.autosave.yeban.autosave`（套娃），
+/// 而且它既不是 A 的草稿也不是任何工程的草稿。⇒ 草稿来源一律
+/// `set_current_target(None)`（自动保存暂停），并在状态栏**响亮说明**；
+/// 用户按一次「保存」/「另存为」选好落点之后自动保存自己就恢复了。
+pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
+    if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+        crate::autosave::set_current_target(None);
+        let receipt = module_receipt(
+            "autosave",
+            &[
+                "outcome=paused".to_owned(),
+                "reason=recovered-session-has-no-target".to_owned(),
+                format!("source={}", path.display()),
+            ],
+        );
+        apply_module_receipt(ui, &receipt, true);
+        ui.set_module_status(slint::SharedString::from(
+            "当前会话是从草稿恢复的，还没有磁盘落点：自动保存已暂停，请先「保存」或「另存为」",
+        ));
+        ui.set_module_status_succeeded(true);
+        // 草稿所在目录里的候选**不清**：用户可能还要恢复同目录的另一份。
+        return;
+    }
+    crate::autosave::set_current_target(Some(path.to_path_buf()));
+    let complete = publish_recovery_scan(ui, path);
+    eprintln!(
+        "AUTOSAVE-TARGET action=retarget path={} drafts={}",
+        path.display(),
+        complete.len()
+    );
+}
+
+// ===========================================================================
+/// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
+///
+/// 纯逻辑（间隔/路径/扫描/分类/隔离）住在 [`crate::autosave`]，写盘复用
+/// [`crate::save`] 的原子落盘原语；草稿与正式工程扩展名不同，绝不覆盖正式文件。
+pub fn wire_autosave_and_recovery(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project_path: Option<std::path::PathBuf>,
+    quanta: u64,
+) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    thread_local! {
+        static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    }
+
+    let Some(project_path) = project_path else {
+        // ⭐ T-FIX-2003156：无活跃工程 ⇒ **清掉**共享落点，否则同一进程里上一次装配
+        // 留下的路径会让自动保存继续往一个已经不存在的会话上写。
+        crate::autosave::set_current_target(None);
+        // 无活跃工程 ⇒ 没有自动保存落点；这是明确裁决并留痕，不静默。
+        let receipt = module_receipt(
+            "autosave",
+            &[
+                "outcome=skipped".to_owned(),
+                "reason=no-active-project".to_owned(),
+            ],
+        );
+        apply_module_receipt(ui, &receipt, true);
+        return;
+    };
+
+    // ---- 启动期扫描：完整草稿给恢复入口，残缺/临时文件显式告警并处置 ----
+    // ⭐ T-FIX-2003156：落点**立刻登记**成共享状态（下面两套定时器都读它），
+    // 扫描本身抽成 [`publish_recovery_scan`] —— 打开另一个工程时要按新目录**重扫**，
+    // ⛔ 不能只扫装配期那一个目录（旧目录的草稿会被当成当前工程的恢复候选）。
+    crate::autosave::set_current_target(Some(project_path.clone()));
+    publish_recovery_scan(ui, &project_path);
 
     {
         let weak = ui.as_weak();
@@ -3059,13 +3128,17 @@ pub fn wire_autosave_and_recovery(
     // ---- 后台定时草稿写出（UI 线程定时器，不阻塞实时音频线程）----
     let weak = ui.as_weak();
     let port = Rc::clone(port);
-    let draft_path = crate::autosave::draft_path(&project_path);
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(crate::autosave::interval_secs()),
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            // ⭐ T-FIX-2003156：草稿落点**每一跳现读**（打开/另存为之后会换）。
+            // 没有落点 ⇒ 跳过（⛔ 不回落到装配期那个旧路径 —— 那正是串写的来源）。
+            let Some(draft_path) = crate::autosave::current_draft_path() else {
+                return;
+            };
             let Some(project) = port.try_project() else {
                 return;
             };
@@ -12887,10 +12960,11 @@ pub fn wire_save_with_engine(
     // 必须在第一个闭包**搬走**它们之前克隆出来（`Rc` 语义：共享同一份状态）。
     let picker_save_as = std::rc::Rc::clone(&picker);
     let chosen_save_as = std::rc::Rc::clone(&chosen);
-    // T-FIX-739：自动保存要的三个句柄在闭包搬走前先克隆（目标路径随「另存为」走）。
+    // T-FIX-739：自动保存要的句柄在闭包搬走前先克隆。
+    // ⭐ T-FIX-2003156：落点不再是这里的 `chosen`/`target` 快照 —— 它住在
+    // `autosave::CURRENT_TARGET`，由「打开成功 / 保存成功 / 另存为」一起更新
+    // （打开 B 之后 20 s 旁挂不再把 B 写进 A 的 `.recover`）。
     let recovery_live = live_port.clone();
-    let recovery_chosen = std::rc::Rc::clone(&chosen);
-    let recovery_target = port.target.clone();
     let recovery_project = std::rc::Rc::clone(&port.project);
     let weak = ui.as_weak();
     ui.on_save_project(move || {
@@ -13092,6 +13166,12 @@ pub fn wire_save_with_engine(
         // 失败 / 取消绝不动它 —— 否则"存失败却被当成已存"会把未保存改动静默丢掉。
         // 头从活端口现读（与保存读的是同一个会话）；没有活端口时记 None（空基线）。
         if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+            // ⭐ T-FIX-2003156：**落点取回执里的真实路径**（连同后缀补全与原子写的
+            // 结果），于是「另存为到新文件」之后两套自动保存立刻跟到新文件 ——
+            // 修前 60 s 草稿仍写旧路径，与跟了 `chosen` 的 20 s 旁挂**分裂成两个落点**。
+            // 只在 `Saved` 臂里做：失败 / 取消没有"新工程文件"，挪落点会让自动保存
+            // 写到一个用户没选过的路径上。
+            crate::autosave::set_current_target(Some(path.clone()));
             // T-FIX-739：正常保存成功 ⇒ 旁挂恢复文件失效并删除（⛔ 让下次启动误报）。
             crate::recovery::note_saved(path);
             // ⭐ T-FIX-1478：落盘成功 ⇒ 记进「最近打开」（另存为的新路径与普通
@@ -13147,13 +13227,7 @@ pub fn wire_save_with_engine(
     }
 
     // T-FIX-739：装配自动保存（固定间隔，工程指纹变了才写旁挂）。窗口销毁后回调自行退出。
-    crate::recovery::start_autosave(
-        ui,
-        recovery_live,
-        recovery_chosen,
-        recovery_target,
-        recovery_project,
-    );
+    crate::recovery::start_autosave(ui, recovery_live, recovery_project);
 }
 
 /// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。
@@ -13803,6 +13877,15 @@ impl PortOpenProject {
             ui.set_toast_is_error(true);
             ui.set_show_floating_toast(true);
             return Err(message);
+        }
+        // ⭐ T-FIX-2003156：工程换成功 ⇒ **自动保存的落点与恢复面板一起换**。
+        // 修前两套自动保存的落点都在装配期钉死（`main.rs` 只接一次
+        // `wire_autosave_and_recovery`）：打开 B 之后 60 s 草稿仍写 A 的
+        // `.yeban.autosave`、20 s 旁挂仍写 A 的 `.recover` —— A 下次启动的
+        // 「可恢复草稿」其实是 B 的内容（数据串写）。文件型打开给出真实路径；
+        // 内置 demo / 未命名新建没有磁盘落点（`source_path` 为 `None`）⇒ 不动。
+        if let Some(path) = source_path {
+            retarget_autosave_target(ui, path);
         }
         Ok(())
     }

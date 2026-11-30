@@ -29,9 +29,18 @@ fn writes_draft_through_existing_atomic_primitive() {
         HOST.contains("crate::save::save_archive_file(&archive, &draft_path)"),
         "草稿必须复用手动保存的原子落盘原语"
     );
+    // ⭐ T-FIX-2003156：这一条**改过**。它原本钉的是
+    // `crate::autosave::draft_path(&project_path)` —— 也就是"在定时器外把草稿路径
+    // 算死成装配期那个工程"的写法，而那个写法正是本单要修的缺陷（打开 B 之后
+    // 仍写 A 的草稿）。现在钉的是"草稿路径每一跳从共享落点派生"。
     assert!(
-        HOST.contains("crate::autosave::draft_path(&project_path)"),
-        "草稿路径必须从正式工程派生且不同扩展名"
+        HOST.contains("let Some(draft_path) = crate::autosave::current_draft_path() else {"),
+        "草稿路径必须每一跳从当前落点派生（⛔ 不许在定时器外算死）"
+    );
+    assert!(
+        AUTOSAVE.contains("pub fn current_draft_path()")
+            && AUTOSAVE.contains("current_target().map(|path| draft_path(&path))"),
+        "纯逻辑层必须提供「落点 ⇒ 草稿路径」的唯一推导"
     );
     assert!(
         SAVE.contains("pub fn save_archive_file("),

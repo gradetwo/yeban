@@ -46,6 +46,42 @@ pub fn interval_secs() -> u64 {
     }
 }
 
+thread_local! {
+    /// ⭐ T-FIX-2003156：**当前工程的磁盘落点**（唯一一份）。
+    ///
+    /// 修前两套自动保存的落点都在装配期固定：`.yeban.autosave` 永远写启动时的
+    /// `project_path`，`.recover` 只跟随「另存为」的 `chosen`。同一窗口打开另一个工程
+    /// 之后，定时器把**新工程内容写进旧工程的草稿**（A 下次启动的恢复候选其实是 B）。
+    /// ⇒ 落点必须是一个**可更新**的共享状态，由「打开」「保存」「另存为」三处一起更新。
+    ///
+    /// `None` ＝ 当前会话没有磁盘落点（未命名工程 / 刚从草稿恢复出的会话）⇒ 两套自动
+    /// 保存都**跳过**，并在界面上说清原因（⛔ 不写到一个猜出来的路径）。
+    static CURRENT_TARGET: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 更新当前工程落点（`None` ＝ 没有落点 ⇒ 自动保存暂停）。
+///
+/// 调用点（缺一个就会重新长出"串写旧工程"的缺口）：
+/// 装配（`host::wire_autosave_and_recovery`）、打开工程成功
+/// （`host::PortOpenProject::open_archive_runtime`）、保存/另存为成功
+/// （`host::wire_save_with_engine` 的 `Saved` 臂）。
+pub fn set_current_target(target: Option<PathBuf>) {
+    CURRENT_TARGET.with(|slot| *slot.borrow_mut() = target);
+}
+
+/// 读当前工程落点。
+#[must_use]
+pub fn current_target() -> Option<PathBuf> {
+    CURRENT_TARGET.with(|slot| slot.borrow().clone())
+}
+
+/// 当前工程的草稿落点（无落点 ⇒ `None`，调用方必须**跳过写入**而不是猜路径）。
+#[must_use]
+pub fn current_draft_path() -> Option<PathBuf> {
+    current_target().map(|path| draft_path(&path))
+}
+
 /// 由正式工程路径推导草稿路径（同目录、不同扩展名）。
 #[must_use]
 pub fn draft_path(project_path: &Path) -> PathBuf {
