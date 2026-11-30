@@ -56,6 +56,14 @@ export component DrumGenDialog inherits Rectangle {
     // T-FIX-1140：两列铺开全部出厂风格（⛔ 不删、不改成联网入口），
     // 固定面板内一眼可见、无需滚动；键盘/无障碍/点击共用这一入口。
     function pick-style(i: int) {
+        // T-FIX-2002235：清单加载时已预检 sfz_path，缺失的风格不可选；
+        // 点击只在错误行给出原因，⛔ 不进入生成/播放才失败。
+
+        if (i >= 0 && i < root.rows.length && !root.rows[i].available) {
+            root.error = root.rows[i].unavailable-reason;
+            return;
+        }
+        root.error = "";
         root.style-picked(i);
     }
 
@@ -203,9 +211,13 @@ export component DrumGenDialog inherits Rectangle {
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: row.style-index == root.style-index ? Tokens.gold : Tokens.gold-deep;
+                // T-FIX-2002235：预检不通过的风格整行置灰（含子控件），但保留
+                // accessible-id 与说明文字，便于读屏用户听到"为什么不可用"。
+                opacity: row.available ? 1 : 0.45;
                 accessible-role: button;
                 accessible-id: "drum-gen-style-" + row.style-index;
-                accessible-label: row.label;
+                accessible-label: row.available ? row.label : row.label + "（不可用：" + row.unavailable-reason + "）";
+                accessible-enabled: row.available;
                 accessible-action-default => { root.pick-style(row.style-index); }
 
                 UiText {
@@ -214,7 +226,7 @@ export component DrumGenDialog inherits Rectangle {
                     width: parent.width - 24px;
                     height: 16px;
                     text: row.label;
-                    color: row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1;
+                    color: !row.available ? Tokens.ink-2 : (row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1);
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
                 }

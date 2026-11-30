@@ -1642,6 +1642,10 @@ export struct DrumStyleRow {
     style-index: int,
     label: string,
     detail: string,
+    // T-FIX-2002235：风格清单加载时预检 sfz_path；false ⇒ 置灰、不可选。
+    available: bool,
+    // 不可用原因（人话，含缺失的 SFZ 路径）；可用时为空串。
+    unavailable-reason: string,
 }
 
 // 插件与 ARA 面板（T-FIX-83）的插件扫描行。`class-id` 保留给同类多实例的

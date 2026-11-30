@@ -4068,6 +4068,91 @@ pub fn factory_drum_style(id: &str) -> Result<Option<DrumStylePreset>, DrumPrese
 }
 
 // ---------------------------------------------------------------------------
+// 出厂风格 SFZ 文本存在性预检（ISS-MX332FYL-368796）
+// ---------------------------------------------------------------------------
+
+/// 一份风格在给定仓库根下的 SFZ 文本存在性结论。
+///
+/// 出厂风格清单加载时用它把"引用了不存在的 SFZ"的风格标成不可用并给出原因，
+/// ⛔ 不再等到生成/播放才失败。只判 SFZ **文本**存在（`is_file`）；样本字节
+/// 是否齐备仍由 app 侧的 `sfz_samples_present` 负责，本层不解码、不读内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DrumStyleSfzStatus {
+    /// 电子族：走 DSP 合成，不依赖外部 SFZ 文本。
+    NotApplicable,
+    /// SFZ 文本存在（可用）。
+    Present {
+        /// 实际用到的仓库相对路径（显式 `sfz_path` 或原声族默认组）。
+        path: String,
+    },
+    /// SFZ 文本在仓库根下不存在（不可用）。
+    Missing {
+        /// 实际用到的仓库相对路径。
+        path: String,
+    },
+}
+
+impl DrumStyleSfzStatus {
+    /// 该风格此刻是否可装载。
+    #[must_use]
+    pub const fn is_available(&self) -> bool {
+        !matches!(self, Self::Missing { .. })
+    }
+
+    /// 不可用原因（人话，可直接给 UI 置灰提示）；可用时为 `None`。
+    #[must_use]
+    pub fn reason(&self) -> Option<String> {
+        match self {
+            Self::NotApplicable | Self::Present { .. } => None,
+            Self::Missing { path } => {
+                Some(format!("SFZ 鼓组文件不存在：{path}（请补齐采样库后重试）"))
+            }
+        }
+    }
+}
+
+/// 预检单份风格的 SFZ 文本是否存在于 `repo_root` 下。
+///
+/// 原声族的有效路径与 [`kit_setup`] 同源（显式 `sfz_path` 缺省时取
+/// [`ACOUSTIC_KIT_SFZ_PATH`]），⛔ 不在这里另抄一份默认值；电子族恒为
+/// [`DrumStyleSfzStatus::NotApplicable`]（不触发任何文件系统访问）。
+#[must_use]
+pub fn drum_style_sfz_status(
+    style: &DrumStylePreset,
+    repo_root: &std::path::Path,
+) -> DrumStyleSfzStatus {
+    let DrumKitSetup::AcousticSfz { sfz_path } = kit_setup(style) else {
+        return DrumStyleSfzStatus::NotApplicable;
+    };
+    if repo_root.join(&sfz_path).is_file() {
+        DrumStyleSfzStatus::Present { path: sfz_path }
+    } else {
+        DrumStyleSfzStatus::Missing { path: sfz_path }
+    }
+}
+
+/// 一次预检全部出厂风格，顺序 = [`factory_drum_style_ids`]（UI 列表顺序）。
+#[must_use]
+pub fn factory_drum_style_sfz_status(repo_root: &std::path::Path) -> Vec<DrumStyleSfzStatus> {
+    factory_drum_style_ids()
+        .iter()
+        .map(|id| {
+            // 出厂文本由判据钉住恒可解析；失败时按"不可用"处理并带原因，
+            // ⛔ 不静默当作可用。
+            match factory_drum_style(id) {
+                Ok(Some(style)) => drum_style_sfz_status(&style, repo_root),
+                Ok(None) => DrumStyleSfzStatus::Missing {
+                    path: format!("<factory style {id} not found>"),
+                },
+                Err(error) => DrumStyleSfzStatus::Missing {
+                    path: format!("<factory style {id} unparsable: {error}>"),
+                },
+            }
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
 // 严格子集 JSON 解析（对象/数组/字符串/数字/布尔/null）
 // ---------------------------------------------------------------------------
 
@@ -6614,5 +6699,84 @@ mod tests {
             }
             other => panic!("deep JSON must fail with Parse error, got: {other:?}"),
         }
+    }
+
+    /// T-FIX-2002235 / ISS-MX332FYL-368796 (GREEN): SFZ 文本缺失的风格必须被
+    /// 预检标成不可用并给出含路径的原因；文件补齐后同一判据转可用。
+    /// RED on the unpatched code (no precheck existed at all).
+    #[test]
+    fn drum_style_sfz_status_detects_missing_and_present_files() {
+        let acoustic_json = MINIMAL.replace(
+            "\"kit_family\": \"electronic\"",
+            "\"kit_family\": \"acoustic\", \
+                 \"sfz_path\": \"assets/samples/virtuosity-drums/Programs/07-room-mic.sfz\"",
+        );
+        let acoustic = DrumStylePreset::from_json(&acoustic_json).expect("acoustic probe parses");
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let tmp =
+            std::env::temp_dir().join(format!("yeban-t2235-probe-{}-{nonce}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("assets/samples/virtuosity-drums/Programs"))
+            .expect("create probe root");
+
+        // 文件缺失 ⇒ 不可用，原因带路径。
+        let missing = drum_style_sfz_status(&acoustic, &tmp);
+        assert!(!missing.is_available(), "missing SFZ must be unavailable");
+        let reason = missing.reason().expect("missing must carry a reason");
+        assert!(
+            reason.contains("07-room-mic.sfz"),
+            "reason must name the missing path: {reason}"
+        );
+
+        // 文件补齐 ⇒ 同一探针转可用。
+        std::fs::write(
+            tmp.join("assets/samples/virtuosity-drums/Programs/07-room-mic.sfz"),
+            "// probe\n",
+        )
+        .expect("write probe sfz");
+        let present = drum_style_sfz_status(&acoustic, &tmp);
+        assert!(present.is_available(), "present SFZ must be available");
+        assert_eq!(present.reason(), None);
+        assert_eq!(
+            present,
+            super::DrumStyleSfzStatus::Present {
+                path: "assets/samples/virtuosity-drums/Programs/07-room-mic.sfz".to_owned()
+            }
+        );
+
+        // 电子族不碰文件系统，恒可用。
+        let electronic = DrumStylePreset::from_json(MINIMAL).expect("electronic probe parses");
+        let no_root = std::path::Path::new("/definitely/not/a/real/root");
+        assert_eq!(
+            drum_style_sfz_status(&electronic, no_root),
+            super::DrumStyleSfzStatus::NotApplicable
+        );
+        assert!(drum_style_sfz_status(&electronic, no_root).is_available());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// 出厂清单预检顺序与 `factory_drum_style_ids` 一一对应，长度相等。
+    #[test]
+    fn factory_drum_style_sfz_status_covers_every_style_in_order() {
+        let root = std::path::Path::new("/definitely/not/a/real/root");
+        let statuses = factory_drum_style_sfz_status(root);
+        let ids = factory_drum_style_ids();
+        assert_eq!(statuses.len(), ids.len(), "每个出厂风格都要有预检结论");
+        // 该根下所有原声族都应判为不可用；电子族仍可用 —— 预检不静默放行。
+        let unavailable = statuses.iter().filter(|s| !s.is_available()).count();
+        assert!(
+            unavailable >= 6,
+            "六个原声风格在空根下必须不可用，实测 {unavailable}"
+        );
+        assert!(
+            statuses
+                .iter()
+                .all(|s| s.is_available() || s.reason().is_some())
+        );
     }
 }

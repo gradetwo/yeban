@@ -22467,28 +22467,53 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
+        // T-FIX-2002235 / ISS-MX332FYL-368796：清单加载时一次性预检 sfz_path
+        // 是否存在（仓库根唯一来源 = `sfz_load::repo_root`），缺失的风格置灰并带
+        // 原因，⛔ 不再等到生成/播放才失败。只做 `is_file` 轻探测，不解码样本
+        // （样本齐备仍由 `sfz_samples_present` 在装载时判）。
+        let statuses = yeban_theory::factory_drum_style_sfz_status(crate::sfz_load::repo_root());
         let rows: Vec<crate::ui::DrumStyleRow> = styles
             .iter()
             .enumerate()
-            .map(|(index, preset)| crate::ui::DrumStyleRow {
-                style_index: index as i32,
-                label: preset.name_zh.clone().into(),
-                detail: format!(
-                    "{} BPM · {}",
-                    preset.bpm_default,
-                    match preset.kit_family {
-                        yeban_theory::KitFamily::Acoustic => "原声采样",
-                        yeban_theory::KitFamily::Electronic => "电子合成",
-                    }
-                )
-                .into(),
+            .map(|(index, preset)| {
+                let (available, reason) = match statuses.get(index) {
+                    Some(status) => (status.is_available(), status.reason().unwrap_or_default()),
+                    None => (false, "风格预检结论缺失，禁止选择".to_owned()),
+                };
+                let family = match preset.kit_family {
+                    yeban_theory::KitFamily::Acoustic => "原声采样",
+                    yeban_theory::KitFamily::Electronic => "电子合成",
+                };
+                let detail = if available {
+                    format!("{} BPM · {family}", preset.bpm_default)
+                } else {
+                    format!("{} BPM · {family} · {reason}", preset.bpm_default)
+                };
+                crate::ui::DrumStyleRow {
+                    style_index: index as i32,
+                    label: preset.name_zh.clone().into(),
+                    detail: detail.into(),
+                    available,
+                    unavailable_reason: reason.into(),
+                }
             })
             .collect();
         ui.set_drum_gen_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
         let style_index = ui.get_drum_gen_style_index();
-        let style_index = if style_index < 0 || style_index as usize >= styles.len() {
-            ui.set_drum_gen_style_index(0);
-            0
+        let style_index = if style_index < 0
+            || style_index as usize >= styles.len()
+            || !statuses
+                .get(style_index as usize)
+                .is_some_and(yeban_theory::DrumStyleSfzStatus::is_available)
+        {
+            // T-FIX-2002235：上次选中的风格若预检不通过，退到第一个可用风格，
+            // ⛔ 不让它带着缺失 SFZ 进入生成/播放。
+            let fallback = statuses
+                .iter()
+                .position(|status| status.is_available())
+                .unwrap_or(0);
+            ui.set_drum_gen_style_index(fallback as i32);
+            fallback
         } else {
             style_index as usize
         };
