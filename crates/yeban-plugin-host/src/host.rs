@@ -919,14 +919,14 @@ mod tests {
         std::fs::create_dir_all(&preferred_dir).expect("建首选目录");
 
         #[cfg(target_os = "windows")]
-        let (b_name, a_name) = ("b.vst3", "a.vst3");
+        let (b_name, a_name) = ("b.vst3".to_string(), "a.vst3".to_string());
         #[cfg(not(target_os = "windows"))]
         let (b_name, a_name) = (
             format!("b.{DYLIB_EXTENSION}"),
             format!("a.{DYLIB_EXTENSION}"),
         );
 
-        let fallback_file = fallback_dir.join(a_name);
+        let fallback_file = fallback_dir.join(a_name.as_str());
         std::fs::write(&fallback_file, b"stub").expect("写回退文件");
         // 首选目录尚无文件时，应回退到第二候选目录。
         let found = resolve_bundle_binary_in(&bundle, &["Contents/preferred", "Contents/fallback"]);
