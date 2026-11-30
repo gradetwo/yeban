@@ -12,6 +12,20 @@
 //! ```
 //!
 //! ⚠ 包约 100 MB，因此两条都不进常驻 CI。
+//!
+//! ## 发布前门禁（责任点：发布负责人）
+//!
+//! 发布流水线产出 `release zip` 后，必须显式设置 `YEBAN_TEST_RELEASE_ZIP` 并跑：
+//!
+//! ```text
+//! YEBAN_TEST_RELEASE_ZIP=<release.zip> \
+//!   cargo test --release -p yeban-app --test builtin_install_live -- \
+//!   --ignored --nocapture
+//! ```
+//!
+//! 缺该变量时 `installs_a_local_release_zip_without_flattening` 会 panic，
+//! 不再以“跳过”冒充通过。该用例验证 `archive.sha256` 硬校验、发布包布局与
+//! 非扁平化安装；没有跑过它不得声称发布包已验证。
 
 use std::path::Path;
 
@@ -94,10 +108,12 @@ fn installs_emily_from_its_release_zip() {
 #[test]
 #[ignore = "需要先手工下载发布包并给出 YEBAN_TEST_RELEASE_ZIP"]
 fn installs_a_local_release_zip_without_flattening() {
-    let Ok(zip) = std::env::var("YEBAN_TEST_RELEASE_ZIP") else {
-        eprintln!("跳过：未给 YEBAN_TEST_RELEASE_ZIP");
-        return;
-    };
+    let zip = std::env::var("YEBAN_TEST_RELEASE_ZIP").unwrap_or_else(|_| {
+        panic!(
+            "缺少 YEBAN_TEST_RELEASE_ZIP：本用例是发布前门禁，必须先由发布流水线\
+             产出 release zip 并显式设置该变量；不得把未验证的发布包当成通过"
+        )
+    });
     let sound = emily();
     assert!(
         !sound.release_zip.is_empty(),
