@@ -18,5 +18,22 @@ crates/yeban-midi/tests/fixtures/*.musicxml text eol=lf
 crates/yeban-midi/tests/fixtures/*.mxl -text
 crates/yeban-midi/tests/fixtures/*.mid -text
 
+# Logic Pro donor 夹具是**逐字节**判据: `logic.rs` 用 `include_bytes!` 把它们
+# 原样读入并做字节级比对（CRC/尺寸/内容）,Windows 的 `core.autocrlf=true`
+# 会把 LF 检出成 CRLF ⇒ 判据失配。必须逐条钉 `-text`。
+# 刻意**逐文件**写规则、不用目录通配: 同目录下还有 PROVENANCE.md /
+# README.md / LICENSE 等文本文件,通配会误伤它们。
+crates/yeban-render/assets/logic-donor-owner/furelise-1track/ProjectData -text
+crates/yeban-render/assets/logic-donor-owner/furelise-1track/export.mid -text
+crates/yeban-render/assets/logic-donor-owner/furelise-2tracks/ProjectData -text
+crates/yeban-render/assets/logic-donor-owner/furelise-2tracks/export.mid -text
+crates/yeban-render/assets/logic-donor-owner/track3-3tracks/MetaData.plist -text
+crates/yeban-render/assets/logic-donor-owner/track3-3tracks/ProjectData -text
+crates/yeban-render/assets/logic-donor-owner/track3-3tracks/ProjectInformation.plist -text
+crates/yeban-render/assets/logic-donor-owner/track3-3tracks/export.mid -text
+crates/yeban-render/assets/logic-donor/Alternatives/000/MetaData.plist -text
+crates/yeban-render/assets/logic-donor/Alternatives/000/ProjectData -text
+crates/yeban-render/assets/logic-donor/Resources/ProjectInformation.plist -text
+
 # ⚠ 刻意**不**加 `* text=auto` 之类的全仓规则: 那会改**所有**文本文件在 Windows
 # 工作树里的检出字节 ⇒ 爆炸半径远超收益、且本机（macOS）无法验证（台账 R471 的原判断）。
