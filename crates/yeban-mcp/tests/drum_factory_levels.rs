@@ -94,6 +94,7 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "afro-house",
         "kpop",
         "pluggnb",
+        "amapiano",
     ];
     for (index, style) in styles.iter().enumerate() {
         let project = scratch.join(&format!("{style}.yeban"));
