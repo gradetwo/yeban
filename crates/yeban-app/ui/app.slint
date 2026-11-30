@@ -1118,6 +1118,9 @@ export component MainWindow inherits Window {
     callback automation-lane-click(length, length);
     callback automation-lane-cycle-curve(length, length);
     callback automation-lane-delete(length, length);
+    // T-FIX-1437：既有点拖动（命中查询 + 松手一次性提交）。
+    callback automation-lane-drag-hit(length, length) -> bool;
+    callback automation-lane-drag-release(length, length, length, length);
     callback back-to-arrangement();
     callback bpm-commit(string);
     callback browse-export-wav-path();
@@ -2196,6 +2199,8 @@ export component MainWindow inherits Window {
                     automation-lane-click(x, y) => { root.automation-lane-click(x, y); }
                     automation-lane-cycle-curve(x, y) => { root.automation-lane-cycle-curve(x, y); }
                     automation-lane-delete(x, y) => { root.automation-lane-delete(x, y); }
+                    automation-lane-drag-hit(x, y) => { return root.automation-lane-drag-hit(x, y); }
+                    automation-lane-drag-release(gx, gy, dx, dy) => { root.automation-lane-drag-release(gx, gy, dx, dy); }
                     toggle-mute(t-id) => { root.track-toggle-mute(t-id); }
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }

@@ -8197,6 +8197,97 @@ fn nearest_point_in_tolerance(
         })
 }
 
+/// 命中自动化泳道上的一个**既有点**（T-FIX-1437）：tick 与 value 双容差，
+/// 各 8 像素（与 `automation_lane_click_ops` 的 tick 容差同源）。
+///
+/// 命中才返回 `(目标, 原始点)` 供拖动；未命中返回 `None`，宿主据此保持
+/// 原有片段拖动 / 框选手势，⛔ 不抢手势、不静默忽略。
+#[must_use]
+pub fn automation_lane_drag_hit(
+    project: &YebanProjectV1,
+    lane_index: usize,
+    x_px: f32,
+    y_px: f32,
+    scroll_x_px: f32,
+    ticks_per_pixel: u64,
+    height_px: f32,
+) -> Option<(AutomationTarget, AutomationPoint)> {
+    let view = ViewState::from_project(project).ok()?;
+    let lane_view = view.automation_lanes.get(lane_index)?;
+    let target = lane_view.target;
+    let track = project.tracks.get(&target.track_id())?;
+    let lane = track.automation_lanes.get(&target)?;
+    let abs_x = (x_px + scroll_x_px).max(0.0);
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
+    let existing = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks)?;
+    let axis = crate::automation::AutomationAxis::new(
+        lane_view.domain_min,
+        lane_view.domain_max,
+        height_px.max(1.0),
+    );
+    if (axis.y_offset(existing.value) - y_px).abs() > 8.0 {
+        return None;
+    }
+    Some((target, *existing))
+}
+
+/// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
+///
+/// `grab_*` 为按下落点（用于复核命中的是哪一个原始点），`drop_*` 为松手落点；
+/// 两者都按同一滚动/像素口径换算。原始点取自当前工程，拖动期间不改工程，
+/// 因此提交恰好一次、撤销逐字复原。未命中既有点 ⇒ 空 Vec（不提交）。
+#[must_use]
+pub fn automation_lane_drag_ops(
+    project: &YebanProjectV1,
+    lane_index: usize,
+    grab: (f32, f32),
+    drop: (f32, f32),
+    scroll_x_px: f32,
+    ticks_per_pixel: u64,
+    height_px: f32,
+) -> Vec<Op> {
+    let Some((target, old)) = automation_lane_drag_hit(
+        project,
+        lane_index,
+        grab.0,
+        grab.1,
+        scroll_x_px,
+        ticks_per_pixel,
+        height_px,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(view) = ViewState::from_project(project) else {
+        return Vec::new();
+    };
+    let Some(lane_view) = view.automation_lanes.get(lane_index) else {
+        return Vec::new();
+    };
+    let abs_x = (drop.0 + scroll_x_px).max(0.0);
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
+    let axis = crate::automation::AutomationAxis::new(
+        lane_view.domain_min,
+        lane_view.domain_max,
+        height_px.max(1.0),
+    );
+    let value = axis.value_at_y(drop.1);
+    if tick == old.tick && (value - old.value).abs() < f32::EPSILON {
+        return Vec::new();
+    }
+    vec![Op::SetAutomationPoint {
+        target,
+        point_id: old.id,
+        old_point: Some(old),
+        new_point: AutomationPoint {
+            id: old.id,
+            tick,
+            value,
+            curve: old.curve,
+        },
+    }]
+}
+
 /// 删除自动化泳道上**一个**既有点（T-FIX-1436 / ISS-MX0GK0ON-A65904）。
 ///
 /// 命中规则与 [`automation_lane_click_ops`] / [`cycle_automation_curve_ops`] 同一口径：

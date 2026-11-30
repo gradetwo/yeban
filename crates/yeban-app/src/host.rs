@@ -2519,6 +2519,101 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 由内容帧 y 找到所在泳道，返回 `(泳道序号, 带内局部 y, 带高)`。
+/// 与 `wire_automation_lane_click` 的命中口径逐字一致（`band_y - 42px` 是 rows-top）。
+fn automation_lane_at(view: &crate::bridge::ViewState, y: f32) -> Option<(usize, f32, f32)> {
+    for (idx, lane) in view.automation_lanes.iter().enumerate() {
+        let top = lane.band_y - 42.0;
+        if y >= top && y < top + lane.band_height {
+            return Some((idx, y - top, lane.band_height));
+        }
+    }
+    None
+}
+
+/// 连接自动化泳道**既有点拖动**（T-FIX-1437）：一次手势一次提交、可撤销。
+///
+/// `drag-hit` 只回答“按下点是否命中既有点”，命中才把手势转给点拖动；未命中
+/// 保持原来的片段拖动 / 框选。`drag-release` 才真正提交一条 `SetAutomationPoint`
+/// （用拖前的原始点作 `old_point`），因此撤销逐字复原。
+pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_drag_hit({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |x, y| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            if !ui.get_automation_visible() {
+                return false;
+            }
+            let Some(project) = port.try_project() else {
+                return false;
+            };
+            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
+                return false;
+            };
+            let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
+                return false;
+            };
+            crate::bridge::automation_lane_drag_hit(
+                &project,
+                lane_idx,
+                x,
+                local_y,
+                ui.get_roll_scroll_x(),
+                view.ticks_per_pixel,
+                height,
+            )
+            .is_some()
+        }
+    });
+    ui.on_automation_lane_drag_release({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |grab_x, grab_y, drop_x, drop_y| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
+                return;
+            };
+            let Some((lane_idx, grab_local_y, height)) = automation_lane_at(&view, grab_y) else {
+                return;
+            };
+            // 松手点的 y 已在内容帧；拖前点的 y 需换回同一带内局部坐标。
+            let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
+            let ops = crate::bridge::automation_lane_drag_ops(
+                &project,
+                lane_idx,
+                (grab_x, grab_local_y),
+                (drop_x, drop_local_y),
+                ui.get_roll_scroll_x(),
+                view.ticks_per_pixel,
+                height,
+            );
+            if !ops.is_empty()
+                && port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "drag automation point",
+                        ops,
+                    )
+                    .is_err()
+            {
+                report_rejected(&ui, "自动化点拖动");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
 /// 连接自动化车道「修饰键单击切换曲线」(T-FIX-715)。
 ///
 /// 只改既有点 `curve`，tick/value 不变；命中不到既有点时响亮拒绝，不静默忽略。
@@ -38855,6 +38950,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_track_rename(ui, port);
     wire_track_arm(ui);
     wire_automation_lane_click(ui, port);
+    wire_automation_lane_drag(ui, port);
     wire_automation_lane_cycle_curve(ui, port);
     wire_automation_lane_delete(ui, port);
     wire_mixer_edit(ui, port);

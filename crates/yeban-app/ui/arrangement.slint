@@ -192,6 +192,9 @@ export component ArrangementViewport inherits Rectangle {
     callback automation-lane-cycle-curve(length, length);
     // T-FIX-1436：Alt + 单击命中既有点时删除该点；无点/未选中响亮拒绝，不静默误删。
     callback automation-lane-delete(length, length);
+    // T-FIX-1437：既有点拖动的命中查询与松手提交（一次手势一次提交）。
+    callback automation-lane-drag-hit(length, length) -> bool;
+    callback automation-lane-drag-release(length, length, length, length);
 
     // 框选草稿（界面本地瞬态，⛔ 不进宿主 / 不进撤销栈）：坐标是 **Flickable
     // 内容帧**（与 `track-ys` 同帧）；`marquee-active` = 已越过 4px 阈值。
@@ -2280,6 +2283,9 @@ export component ArrangementViewport inherits Rectangle {
                                     // T-FIX-975：1 = 泳道自身手势（单击 / 框选），2 = 已转交片段拖动。
                                     property <int> gesture-mode: 0;
                                     property <string> drag-clip-ulid: "";
+                                    // T-FIX-1437：3 = 自动化既有点拖动，记下按下的内容帧坐标。
+                                    property <length> drag-point-grab-x: 0px;
+                                    property <length> drag-point-grab-y: 0px;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                             // 泳道画在片段之上 ⇒ 落在片段上的按下先到这里。
@@ -2291,6 +2297,15 @@ export component ArrangementViewport inherits Rectangle {
                                             if hit != "" && root.clip-drag-grab(hit, self.mouse-x + root.timeline-origin-x, row-y) {
                                                 self.drag-clip-ulid = hit;
                                                 self.gesture-mode = 2;
+                                                self.gesture-pressed = true;
+                                                self.gesture-active = false;
+                                            } else if root.automation-lane-drag-hit(
+                                                self.mouse-x,
+                                                root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) {
+                                                // T-FIX-1437：命中既有点才转交点拖动；未命中保持原框选。
+                                                self.drag-point-grab-x = self.mouse-x;
+                                                self.drag-point-grab-y = root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y;
+                                                self.gesture-mode = 3;
                                                 self.gesture-pressed = true;
                                                 self.gesture-active = false;
                                             } else {
@@ -2307,7 +2322,9 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-active = false;
                                             }
                                         } else if event.kind == PointerEventKind.move && self.gesture-pressed {
-                                            if self.gesture-mode == 2 {
+                                            if self.gesture-mode == 3 {
+                                                // T-FIX-1437：拖动期不提交、不改工程；落点留给松手一次性提交。
+                                            } else if self.gesture-mode == 2 {
                                                 root.clip-drag-move(
                                                     self.drag-clip-ulid,
                                                     self.mouse-x + root.timeline-origin-x,
@@ -2329,7 +2346,14 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                         } else if event.kind == PointerEventKind.up {
-                                            if self.gesture-mode == 2 {
+                                            if self.gesture-mode == 3 {
+                                                // T-FIX-1437：一次手势一条 SetAutomationPoint，撤销逐字复原。
+                                                root.automation-lane-drag-release(
+                                                    self.drag-point-grab-x,
+                                                    self.drag-point-grab-y,
+                                                    self.mouse-x,
+                                                    root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                            } else if self.gesture-mode == 2 {
                                                 root.clip-drag-release(
                                                     self.drag-clip-ulid,
                                                     self.mouse-x + root.timeline-origin-x,
@@ -2377,6 +2401,9 @@ export component ArrangementViewport inherits Rectangle {
                                                 root.clip-drag-cancel();
                                                 self.drag-clip-ulid = "";
                                             }
+                                            // T-FIX-1437：点拖动中途取消 ⇒ 不提交。
+                                            self.drag-point-grab-x = 0px;
+                                            self.drag-point-grab-y = 0px;
                                             self.gesture-mode = 0;
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
