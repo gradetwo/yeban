@@ -363,9 +363,142 @@ impl ScanReport {
     }
 }
 
+// ── T-FIX-2002208：classId 去重 + 失败台账持久化 ──────────────────────────
+
+/// 同一 `class_id` 的多行按此规则塌成一行（纯函数，红对照可先红）。
+///
+/// 背景（T-FIX-2002141 审计）：同一个 classId 常因**多路径 / 符号链接**在扫描里
+/// 出现多行 ⇒ 面板重复、且坏插件的一行被好插件的同 id 行掩盖。规则：
+/// * `class_id` 为空（模块级失败，没有身份）⇒ 每行按 `path` 各自保留，⛔ 不去重
+///   （不同坏文件不能互相吞掉）；
+/// * 同 id 且**有可用行** ⇒ 只留第一条可用行（可用的那个才是真相；其余路径是同一类）；
+/// * 同 id 全失败 ⇒ 只留第一条，但把 `crash_count`（同类失败出现次数）累加进
+///   `error` 文本（⛔ 不静默丢"坏了几次"这个读数）；
+/// * 保留首次出现的顺序（稳定去重，界面行不跳位）。
+#[must_use]
+pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
+    use std::collections::HashMap;
+    let mut out: Vec<PluginRow> = Vec::new();
+    // class_id → (out 下标, 该类累计失败行数)
+    let mut seen: HashMap<String, (usize, usize)> = HashMap::new();
+    for row in rows {
+        if row.class_id.is_empty() {
+            // 模块级失败无身份 ⇒ 各自保留（按 path 区分）。
+            out.push(row);
+            continue;
+        }
+        if let Some(&(index, failures)) = seen.get(&row.class_id) {
+            if row.usable && !out[index].usable {
+                // 后来出现了可用副本 ⇒ 用可用的替换原失败行（可用是真相）。
+                // class_id 先取出来（row 随后被 move），failures 不重置：曾经失败过几次是事实。
+                let id = row.class_id.clone();
+                out[index] = row;
+                seen.insert(id, (index, failures));
+            } else if !row.usable {
+                // 同 id 又失败一次 ⇒ 累加计数，并写进行状态（⛔ 不静默）。
+                let next = failures.saturating_add(1);
+                seen.insert(row.class_id.clone(), (index, next));
+                let base = out[index]
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| "未知失败".to_owned());
+                out[index].error = Some(format!("{base}（同类失败累计 {next} 次）"));
+            }
+            // 后来是可用行、当前也已可用 ⇒ 完全重复，丢弃。
+            continue;
+        }
+        let failures = usize::from(!row.usable);
+        seen.insert(row.class_id.clone(), (out.len(), failures));
+        out.push(row);
+    }
+    out
+}
+
+/// 一个 classId 的持久化失败记录（T-FIX-2002208）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PluginFailureRecord {
+    /// 最近一次扫描的结果文本（`"usable"` / 失败原文 / `"skipped"`）。
+    pub last_result: String,
+    /// 连续失败次数（成功一次归零）。
+    pub crash_count: u32,
+}
+
+/// 插件失败台账：按 classId 记 `last_result` / `crash_count`，落盘 JSON。
+///
+/// 面板关闭后不再丢失败记录：下一次扫描仍是全量 dlopen（崩溃隔离的子进程里，
+/// ⛔ 不在本单改扫描策略），但**结果**进台账并可查，重复 classId 由
+/// [`dedup_rows_by_class_id`] 收敛成一行。
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PluginFailureLedger {
+    /// classId（十六进制）→ 失败记录。
+    #[serde(default)]
+    pub records: std::collections::BTreeMap<String, PluginFailureRecord>,
+}
+
+impl PluginFailureLedger {
+    /// 从 JSON 文件读台账；文件不存在 / 损坏 ⇒ 空台账（⛔ 不崩溃、不静默丢别的字段）。
+    #[must_use]
+    pub fn load(path: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Self::default();
+        };
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    /// 把台账原子写回 JSON 文件（复用唯一落盘实现）。
+    ///
+    /// # Errors
+    /// 序列化 / 落盘失败原样返回。
+    pub fn save(&self, path: &Path) -> Result<(), crate::save::SaveError> {
+        let text =
+            serde_json::to_string_pretty(self).map_err(|error| crate::save::SaveError::Io {
+                path: path.to_path_buf(),
+                action: "序列化插件失败台账",
+                source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+            })?;
+        write_file_atomically(text.as_bytes(), path).map(|_| ())
+    }
+
+    /// 用一次扫描结果更新台账：失败 `crash_count+1`，成功归零。
+    /// 返回更新后的台账（不可变风格，便于判据直接比对）。
+    #[must_use]
+    pub fn updated_from(mut self, rows: &[PluginRow]) -> Self {
+        for row in rows {
+            if row.class_id.is_empty() {
+                continue;
+            }
+            let entry = self.records.entry(row.class_id.clone()).or_default();
+            let result = if row.usable {
+                "usable".to_owned()
+            } else if row.skipped {
+                "skipped".to_owned()
+            } else {
+                row.error.clone().unwrap_or_else(|| "失败".to_owned())
+            };
+            entry.crash_count = if row.usable || row.skipped {
+                0
+            } else {
+                entry.crash_count.saturating_add(1)
+            };
+            entry.last_result = result;
+        }
+        self
+    }
+}
+
+/// 插件失败台账路径：`settings.json` 同目录的 `plugin-failures.json`。
+/// 独立于设置文件本身 ⇒ 台账读写失败不污染语言 / 设备等设置。
+#[must_use]
+pub fn failure_ledger_path() -> PathBuf {
+    crate::settings::settings_path().with_file_name("plugin-failures.json")
+}
+
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
 ///
 /// 不存在的目录静默跳过（与 [`Host::scan`] / MCP `yeban_scan_plugins` 同口径）。
+///
+/// T-FIX-2002208：产出先按 classId 去重，再把失败结果写入台账（best-effort：
+/// 台账落盘失败只写控制面日志，⛔ 不影响扫描结果本身）。
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
     let mut paths = Host::default_search_paths();
@@ -375,7 +508,18 @@ pub fn scan(extra_paths: &str) -> ScanReport {
             paths.push(PathBuf::from(trimmed));
         }
     }
-    scan_paths(&paths)
+    let report = scan_paths(&paths);
+    // T-FIX-2002208：先按 classId 去重（重复路径/符号链接塌成一行），
+    // 再把失败结果写进台账（best-effort：落盘失败只记日志，不影响扫描结果）。
+    let deduped_rows = dedup_rows_by_class_id(report.rows.clone());
+    let ledger_path = failure_ledger_path();
+    let updated = PluginFailureLedger::load(&ledger_path).updated_from(&deduped_rows);
+    if let Err(error) = updated.save(&ledger_path) {
+        eprintln!("PLUGIN-FAILURE-LEDGER state=save-failed error={error}");
+    }
+    // 计数必须从去重后的行重算（⛔ 不沿用 scan_paths 的旧计数，否则重复项
+    // 塌掉后 status_text 仍报旧总数 —— 那是"报告与界面不一致"的假绿）。
+    ScanReport::from_rows(deduped_rows, report.scope)
 }
 
 /// 扫描**给定路径集合**，不叠加 [`Host::default_search_paths`]。
@@ -1141,6 +1285,102 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("临时目录");
         dir
+    }
+
+    fn row(class_id: &str, path: &str, usable: bool, error: Option<&str>) -> PluginRow {
+        PluginRow {
+            path: path.to_owned(),
+            vendor: String::new(),
+            class_name: format!("Class-{class_id}"),
+            class_id: class_id.to_owned(),
+            kind: "effect".to_owned(),
+            usable,
+            skipped: false,
+            error: error.map(str::to_owned),
+            ara: false,
+        }
+    }
+
+    /// T-FIX-2002208 红对照：同 classId 多路径/符号链接 ⇒ 塌成一行。
+    #[test]
+    fn dedup_collapses_same_class_id_from_multiple_paths() {
+        let rows = vec![
+            row("ABCD", "/a/plugin.vst3", false, Some("dlopen 失败")),
+            row("ABCD", "/link/plugin.vst3", false, Some("dlopen 失败")),
+            row("EF01", "/b/other.vst3", true, None),
+        ];
+        let deduped = dedup_rows_by_class_id(rows);
+        assert_eq!(deduped.len(), 2, "两个 classId ⇒ 两行（重复路径塌掉）");
+        assert_eq!(deduped[0].class_id, "ABCD");
+        assert!(
+            deduped[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("累计 2 次")),
+            "同类失败次数必须可见，⛔ 不静默: {:?}",
+            deduped[0].error
+        );
+        assert_eq!(deduped[1].class_id, "EF01");
+    }
+
+    /// 同 classId 中出现一个可用副本 ⇒ 保留可用的（可用是真相）。
+    #[test]
+    fn dedup_prefers_a_usable_copy_over_failed_ones() {
+        let rows = vec![
+            row("ABCD", "/a/plugin.vst3", false, Some("坏")),
+            row("ABCD", "/b/plugin.vst3", true, None),
+        ];
+        let deduped = dedup_rows_by_class_id(rows);
+        assert_eq!(deduped.len(), 1);
+        assert!(deduped[0].usable, "可用副本必须胜出");
+        assert_eq!(deduped[0].path, "/b/plugin.vst3");
+    }
+
+    /// 模块级失败（class_id 空）⛔ 不去重：不同坏文件不能互相吞。
+    #[test]
+    fn dedup_keeps_module_level_failures_without_class_id() {
+        let rows = vec![
+            row("", "/a/broken1.vst3", false, Some("坏1")),
+            row("", "/b/broken2.vst3", false, Some("坏2")),
+        ];
+        assert_eq!(dedup_rows_by_class_id(rows).len(), 2);
+    }
+
+    /// 台账：失败 crash_count+1、成功归零，且能原子落盘再读回。
+    #[test]
+    fn failure_ledger_persists_last_result_and_crash_count() {
+        let dir = temp_dir("ledger");
+        let path = dir.join("plugin-failures.json");
+        let rows = vec![
+            row("ABCD", "/a", false, Some("dlopen 失败")),
+            row("EF01", "/b", true, None),
+        ];
+        let ledger = PluginFailureLedger::load(&path).updated_from(&rows);
+        assert_eq!(ledger.records["ABCD"].crash_count, 1);
+        assert_eq!(ledger.records["ABCD"].last_result, "dlopen 失败");
+        assert_eq!(ledger.records["EF01"].crash_count, 0);
+        assert_eq!(ledger.records["EF01"].last_result, "usable");
+        ledger.save(&path).expect("台账落盘必须成功");
+
+        // 再失败一次 ⇒ 次数递增；面板关闭重开（重新 load）也不丢。
+        let reloaded = PluginFailureLedger::load(&path);
+        assert_eq!(
+            reloaded.records["ABCD"].crash_count, 1,
+            "重开面板不得丢失败记录"
+        );
+        let twice = reloaded.updated_from(&rows);
+        assert_eq!(twice.records["ABCD"].crash_count, 2, "再次失败必须累加");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 损坏的台账文件不崩溃、回空台账（⛔ 不静默丢其它设置）。
+    #[test]
+    fn corrupted_ledger_falls_back_to_empty() {
+        let dir = temp_dir("ledger-bad");
+        let path = dir.join("plugin-failures.json");
+        std::fs::write(&path, b"not json").expect("写坏文件");
+        assert!(PluginFailureLedger::load(&path).records.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
