@@ -26966,6 +26966,14 @@ fn apply_action(
             ui.set_console_tab(0);
             true
         }
+        // `Cmd/Ctrl+K`：命令面板的键盘入口（T-FIX-1164 / T-FIX-2002032）。
+        // 落点只能是界面回调：`on_open_cmd_palette` 是工具栏那颗按钮的同一条实现
+        // （写 `show-cmd-palette`，由 `CommandPaletteModal` 消费）。⛔ 不在宿主里
+        // 另造第二份面板状态；⛔ 不假装成功（回调在本地弱句柄失效时自身不写）。
+        Action::OpenCommandPalette => {
+            ui.invoke_open_cmd_palette();
+            true
+        }
         // Logic Pro 13 工作流：B 打开**统一浏览器**（音色 / 采样 / 预设 / 效果链 / 位置 一个入口）。
         // 我们的裸 `b` 已经是铅笔工具（`Action::TogglePencilTool`）⇒ 键盘走
         // `Cmd/Ctrl+Shift+B`，语义与 Logic 的 B 等价，且不覆盖既有键。

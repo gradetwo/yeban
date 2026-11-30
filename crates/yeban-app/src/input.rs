@@ -247,6 +247,8 @@ pub enum PhysicalKey {
     KeyA,
     /// `F` —— 与 `Cmd/Ctrl` 组合把**键盘焦点交给左栏搜索框**（D-UI-18，界面决定）。
     KeyF,
+    /// `K` —— 与 `Cmd/Ctrl` 组合打开命令面板（T-FIX-1164 / T-FIX-2002032，界面决定）。
+    KeyK,
     /// `X` —— 混音台视图切换（Logic Pro 对齐）。
     KeyX,
     /// `E` —— 编辑器视图切换（Logic Pro 对齐）。
@@ -315,6 +317,7 @@ impl PhysicalKey {
             Self::KeyR => LogicalKey::Character('r'),
             Self::KeyA => LogicalKey::Character('a'),
             Self::KeyF => LogicalKey::Character('f'),
+            Self::KeyK => LogicalKey::Character('k'),
             Self::KeyX => LogicalKey::Character('x'),
             Self::KeyE => LogicalKey::Character('e'),
             Self::KeyP => LogicalKey::Character('p'),
@@ -830,6 +833,16 @@ pub enum Action {
     Redo,
     /// `Cmd/Ctrl+Shift+H`: 呼出全屏 DAG 时光机。
     OpenTimeMachine,
+    /// `Cmd/Ctrl+K`: 打开命令面板（T-FIX-1164 / T-FIX-2002032）。
+    ///
+    /// 落点是 [`crate::host`] 的 `apply_action` ⇒ `ui.invoke_open_cmd_palette()` ⇒
+    /// `host` 里 `on_open_cmd_palette` 的唯一实现（写 `show-cmd-palette`，由
+    /// `CommandPaletteModal` 消费）。⛔ 本状态机不碰面板状态。
+    ///
+    /// 界面此前在 `transport_bar.slint` 印了 `Ctrl+K`，但键位一直没接：
+    /// T-FIX-373 只把文案向键表对齐，键本身仍缺（ISS-MWUYCB68-2CA3E1 第 1 项）。
+    /// `Shift` / `Alt` 变体未被点名 ⇒ 如实放行，不发明邻近语义。
+    OpenCommandPalette,
     /// `Cmd/Ctrl+D`: 原位智能复制。
     Duplicate,
     /// `Cmd/Ctrl+C`: 复制选中片段到进程内剪贴板（ADR-0076 B3）。
@@ -1366,6 +1379,12 @@ impl InputContext {
                 (Key::Character('z'), false, false) => Resolution::Action(Action::Undo),
                 (Key::Character('z'), true, false) => Resolution::Action(Action::Redo),
                 (Key::Character('h'), true, false) => Resolution::Action(Action::OpenTimeMachine),
+                // T-FIX-1164 / T-FIX-2002032：命令面板的键盘入口。
+                // `k` 在 `command()` 分支里此前一格都没有（Shift/Alt 变体也未点名）
+                // ⇒ 只占 `Cmd/Ctrl+K` 这一格，邻居一位不动。
+                (Key::Character('k'), false, false) => {
+                    Resolution::Action(Action::OpenCommandPalette)
+                }
                 (Key::Character('d'), false, false) => Resolution::Action(Action::Duplicate),
                 // 标准剪贴板三键（ADR-0076 B3）：文本焦点下由第 2 步整体放行 ⇒
                 // 文本框里的 Cmd/Ctrl+C/V/X 仍是系统文本剪贴板，不劫持。
@@ -1631,19 +1650,19 @@ mod tests {
     use Action::{
         AcceptAiSuggestion, AuditionMain, AuditionProposal, Cancel, DeleteSelection, Duplicate,
         FocusSidebarSearch, GoToBeginning, MoveSelectedTrackBy, NudgeClipMs, NudgeMixerChannel,
-        NudgeSelection, OpenProject, OpenTimeMachine, PlayPause, Redo, ResizeSelectionDuration,
-        ResumeFromCursor, SaveProject, SaveProjectAs, SelectConsoleTab, SelectTool, SelectTrackBy,
-        ShowView, SplitAtPlayhead, ToggleAiDrawer, ToggleAutomation, ToggleClipMute,
-        ToggleConsoleMaximize, ToggleCycle, ToggleEditor, ToggleMixer, TogglePencilTool,
-        ToggleRecord, ToggleTrackMute, ToggleTrackSolo, ToggleView, Undo, VerticalZoomIn,
-        VerticalZoomOut, ZoomIn, ZoomOut, ZoomToFit, ZoomToSelection,
+        NudgeSelection, OpenCommandPalette, OpenProject, OpenTimeMachine, PlayPause, Redo,
+        ResizeSelectionDuration, ResumeFromCursor, SaveProject, SaveProjectAs, SelectConsoleTab,
+        SelectTool, SelectTrackBy, ShowView, SplitAtPlayhead, ToggleAiDrawer, ToggleAutomation,
+        ToggleClipMute, ToggleConsoleMaximize, ToggleCycle, ToggleEditor, ToggleMixer,
+        TogglePencilTool, ToggleRecord, ToggleTrackMute, ToggleTrackSolo, ToggleView, Undo,
+        VerticalZoomIn, VerticalZoomOut, ZoomIn, ZoomOut, ZoomToFit, ZoomToSelection,
     };
     use Focus::{MainCanvas, Other, TextInput};
     use MixerParam::{Pan, Volume};
     use PhysicalKey::{
         Backspace, BracketLeft, BracketRight, Delete, Digit, DownArrow, Enter, Equal, Escape, F3,
-        F5, F6, F7, F8, F9, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyH, KeyM, KeyN, KeyO, KeyP, KeyR,
-        KeyS, KeyT, KeyX, KeyZ, LeftArrow, Minus, RightArrow, Space, Tab, UpArrow,
+        F5, F6, F7, F8, F9, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyH, KeyK, KeyM, KeyN, KeyO, KeyP,
+        KeyR, KeyS, KeyT, KeyX, KeyZ, LeftArrow, Minus, RightArrow, Space, Tab, UpArrow,
     };
     use Resolution::{Action as Act, ConsumedByIme, PassThrough};
 
@@ -1889,6 +1908,40 @@ mod tests {
             canvas().resolve(KeyB, Modifiers::none()),
             Act(TogglePencilTool)
         );
+    }
+
+    /// 判据：`Cmd/Ctrl+K` = 打开命令面板（T-FIX-1164 / T-FIX-2002032）。
+    ///
+    /// 钉四件事：① 物理码与逻辑键两条入口同解；② `Cmd`（meta）侧同解；
+    /// ③ 邻居键一位不动 —— 裸 `K` / `Shift+K` / `Alt+K` / `Cmd+Shift+K` 仍放行；
+    /// ④ 文本域焦点整体放行（命令面板入口不劫持正在输入的文本）。
+    #[test]
+    fn ctrl_k_opens_the_command_palette_and_does_not_disturb_its_neighbours() {
+        assert_eq!(
+            canvas().resolve(KeyK, Modifiers::ctrl()),
+            Act(OpenCommandPalette)
+        );
+        assert_eq!(
+            canvas().resolve_logical(LKey::Character('k'), Modifiers::ctrl()),
+            Act(OpenCommandPalette)
+        );
+        let meta = Modifiers::meta();
+        assert_eq!(canvas().resolve(KeyK, meta), Act(OpenCommandPalette));
+
+        // 规范没点名的修饰组合一律放行。
+        assert_eq!(canvas().resolve(KeyK, Modifiers::none()), PassThrough);
+        assert_eq!(canvas().resolve(KeyK, Modifiers::alt()), PassThrough);
+        assert_eq!(canvas().resolve(KeyK, Modifiers::shift()), PassThrough);
+        let ctrl_shift = Modifiers {
+            shift: true,
+            ..Modifiers::ctrl()
+        };
+        assert_eq!(canvas().resolve(KeyK, ctrl_shift), PassThrough);
+        let ctrl_alt = Modifiers {
+            alt: true,
+            ..Modifiers::ctrl()
+        };
+        assert_eq!(canvas().resolve(KeyK, ctrl_alt), PassThrough);
     }
 
     /// 判据：`Cmd/Ctrl+Alt+A` = 展开 / 收起 AI 抽屉（键盘入口，界面决定）。

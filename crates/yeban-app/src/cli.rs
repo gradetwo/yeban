@@ -5675,7 +5675,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 70] = [
+const SHORTCUTS: [ShortcutRow; 71] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -5869,6 +5869,14 @@ const SHORTCUTS: [ShortcutRow; 70] = [
         action: Action::OpenTimeMachine,
         key: PhysicalKey::KeyH,
         modifiers: Modifiers::ctrl_shift(),
+        implemented: true,
+    },
+    // T-FIX-1164 / T-FIX-2002032：工具栏印了 Ctrl+K，键位此前一直没接。
+    ShortcutRow {
+        label: "Cmd/Ctrl+K → 打开命令面板",
+        action: Action::OpenCommandPalette,
+        key: PhysicalKey::KeyK,
+        modifiers: Modifiers::ctrl(),
         implemented: true,
     },
     ShortcutRow {
