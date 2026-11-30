@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use yeban_app::bridge::{self, NewTrackKind};
+use yeban_app::bridge::{self, BuiltinEffect, NewTrackKind};
 use yeban_app::engine_host::{EditMark, EngineHost, PublishOutcome};
 use yeban_app::export_wav::{WavExportOptions, WavMeasurement, measure_master_samples};
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
@@ -5530,6 +5530,171 @@ impl App {
     // Command（`:` 命令行）
     // ------------------------------------------------------------------
 
+    /// TUI 设备选择形态的目录：可插入的设备种类/预制（T-FIX-1530）。
+    ///
+    /// 预制名与载荷**全部**复用 GUI 的 `yeban_app::bridge`（`BuiltinEffect` 的
+    /// `display_name` 与 `builtin_effect_device`），⛔ 不在这里另造设备模型或第二份
+    /// 参数表。键（key）是 `:rack add <键>` 的对外拼写；内置乐器单列一项。
+    fn rack_catalog() -> Vec<(&'static str, &'static str)> {
+        let mut entries = vec![
+            ("instrument", bridge::BUILTIN_INSTRUMENT_NAME),
+            ("eq", BuiltinEffect::Eq.display_name()),
+            ("reverb", BuiltinEffect::Reverb.display_name()),
+            ("compressor", BuiltinEffect::Compressor.display_name()),
+        ];
+        // BuiltinEffect 将来若增补变体，目录也跟着长；这里只做去重保序。
+        entries.dedup_by_key(|(key, _)| *key);
+        entries
+    }
+
+    /// 把 `:rack add` 的键解析成一台完整的 `DeviceDefinition`（复用 GUI 预制载荷）。
+    /// 未知名 ⇒ `None`（调用方响亮拒绝、不写）。
+    fn rack_preset_device(key: &str) -> Option<yeban_model::project::DeviceDefinition> {
+        match key {
+            "instrument" => Some(bridge::builtin_instrument_device()),
+            "eq" => bridge::builtin_effect_device(BuiltinEffect::Eq),
+            "reverb" => bridge::builtin_effect_device(BuiltinEffect::Reverb),
+            "compressor" => bridge::builtin_effect_device(BuiltinEffect::Compressor),
+            _ => None,
+        }
+    }
+
+    /// `:rack` 命令族：设备选择形态 + 增删入口（T-FIX-1530）。
+    ///
+    /// - `:rack` / `:rack list`：列可插入预制目录 + 选中轨当前设备链；
+    /// - `:rack add <键> [槽位]`：选中轨插入一台预制设备（默认追加链尾）；
+    /// - `:rack remove <槽位>`：删除选中轨该槽位的设备（按身份读回、撤销可逆）。
+    ///
+    /// 未知设备名 / 越界槽位 / 无选中轨一律响亮拒绝，且**不写**（不提交任何 op）。
+    /// 载荷走 `Op::InsertDevice` / `RemoveDevice`，经 `commit_edit` 同一个撤销端口，
+    /// 模型的 `DeviceSlotOutOfRange` / `validate` / `DuplicateEntityId` 前置校验仍生效。
+    fn execute_rack_command(&mut self, rest: &str) {
+        let sub = rest.trim();
+        if sub.is_empty() || sub == "list" {
+            // 底栏只显示最后一条 log（`ui.rs` 取 `app.log.last()`）⇒ 目录压成单行，
+            // 保证 `:rack` 一次就能在底栏读到全部可插入预制（选择形态必须可查）。
+            let catalog = Self::rack_catalog()
+                .iter()
+                .map(|(key, display)| format!("{key}={display}"))
+                .collect::<Vec<_>>()
+                .join(" / ");
+            let chain = match self.selected_track_id() {
+                Some(id) => {
+                    let devices = &self.project.tracks[&id].devices;
+                    if devices.is_empty() {
+                        "当前轨设备链空".to_owned()
+                    } else {
+                        devices
+                            .iter()
+                            .enumerate()
+                            .map(|(slot, device)| format!("{slot}:{}", device.name))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                }
+                None => "无选中轨".to_owned(),
+            };
+            self.log_line(format!(
+                "设备目录(:rack add <键> [槽位]) {catalog}｜当前链 {chain}"
+            ));
+            return;
+        }
+
+        let mut tokens = sub.split_whitespace();
+        let verb = tokens.next().unwrap_or("");
+        match verb {
+            "add" => {
+                let key = tokens.next().unwrap_or("").to_lowercase();
+                let slot_token = tokens.next();
+                if tokens.next().is_some() {
+                    self.log_line("用法：:rack add <键> [槽位]".to_owned());
+                    return;
+                }
+                let Some(track_id) = self.selected_track_id() else {
+                    self.log_line(":rack add 失败：没有选中轨，未写入".to_owned());
+                    return;
+                };
+                let Some(device) = Self::rack_preset_device(&key) else {
+                    let known = Self::rack_catalog()
+                        .iter()
+                        .map(|(k, _)| *k)
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    self.log_line(format!(
+                        ":rack add 失败：未知设备名 `{key}`（可选：{known}），未写入"
+                    ));
+                    return;
+                };
+                let len = self.project.tracks[&track_id].devices.len();
+                let slot_index = match slot_token {
+                    None => len,
+                    Some(token) => match token.parse::<usize>() {
+                        Ok(slot) if slot <= len => slot,
+                        _ => {
+                            self.log_line(format!(
+                                ":rack add 失败：槽位 `{token}` 越界（合法 0..={len}），未写入"
+                            ));
+                            return;
+                        }
+                    },
+                };
+                self.commit_edit(
+                    "tui: rack add device",
+                    vec![Op::InsertDevice {
+                        track_id,
+                        slot_index,
+                        device: device.clone(),
+                    }],
+                    &format!("插入设备 `{}`", device.name),
+                );
+            }
+            "remove" => {
+                let slot_token = tokens.next().unwrap_or("");
+                if tokens.next().is_some() {
+                    self.log_line("用法：:rack remove <槽位>".to_owned());
+                    return;
+                }
+                let Some(track_id) = self.selected_track_id() else {
+                    self.log_line(":rack remove 失败：没有选中轨，未写入".to_owned());
+                    return;
+                };
+                let slot_index = match slot_token.parse::<usize>() {
+                    Ok(slot) => slot,
+                    Err(_) => {
+                        self.log_line(format!(
+                            ":rack remove 失败：槽位 `{slot_token}` 不是非负整数，未写入"
+                        ));
+                        return;
+                    }
+                };
+                let previous = self.project.tracks[&track_id]
+                    .devices
+                    .get(slot_index)
+                    .cloned();
+                let Some(previous_device) = previous else {
+                    let len = self.project.tracks[&track_id].devices.len();
+                    self.log_line(format!(
+                        ":rack remove 失败：槽位 {slot_index} 越界（当前 {len} 台），未写入"
+                    ));
+                    return;
+                };
+                let removed_name = previous_device.name.clone();
+                self.commit_edit(
+                    "tui: rack remove device",
+                    vec![Op::RemoveDevice {
+                        track_id,
+                        slot_index,
+                        previous_device,
+                    }],
+                    &format!("删除设备 `{removed_name}`"),
+                );
+            }
+            other => self.log_line(format!(
+                "用法：:rack [list] | :rack add <键> [槽位] | :rack remove <槽位>（收到 `{other}`）"
+            )),
+        }
+    }
+
     /// 按名字过滤「最近打开工程」（saved sessions 在磁盘上的落点是本机配置的
     /// `recent_projects`，显示名从路径派生，⛔ 不在这里另存一份会漂移的名字）。
     /// 空 query 列出全部；大小写不敏感匹配文件名（不含扩展名）。
@@ -5611,6 +5776,7 @@ impl App {
         let verb = parts.next().unwrap_or("");
         let rest = parts.next().map(str::trim).unwrap_or("");
         match verb {
+            "rack" => self.execute_rack_command(rest),
             // 工程生命周期：`:new` 空白、`:new <template>` 从模板新建；
             // `!` 才允许替换有未保存修改的当前会话（与 :open! 同一口径）。
             "new" | "new!" => {
