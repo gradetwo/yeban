@@ -1,0 +1,245 @@
+\clearpage
+\chapter{Progressão harmônica e função}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
+Music is the harmony of heaven and earth; ritual is the order of heaven and earth. Because of harmony, all things are transformed; because of order, all things are distinguished.}{The Book of Rites · The Record of Music, “Discourse on Music”}{Uma progressão precisa tanto de ``harmonia'' quanto de ``ordem'': os acordes devem resolver a tensão e também seguir um caminho funcional previsível. Só harmonia deriva; só ordem enrijece. Uma cadência é como uma frase musical ganha seu ponto final.}
+
+\label{sec:harmonic-progression}
+
+\section*{O que você poderá fazer após este capítulo}
+\begin{itemize}
+  \item Classificar acordes por função tônica, subdominante e dominante, e dizer para onde um acorde ``quer'' ir.
+  \item Reconhecer cadências autênticas, plagais, semicadências e deceptivas, e ouvir se uma frase realmente se fecha.
+  \item Acrescentar cor com acordes emprestados e dominantes secundárias, e saber por que eles precisam de resolução.
+  \item Modular com um acorde pivô e depois dispor a progressão no Yeban e ouvir seu baixo e seu caminho funcional.
+\end{itemize}
+
+\section{Harmonia funcional: três papéis, não três rótulos}
+
+A função não é a personalidade de um acorde. É a posição do acorde em relação à tônica e a atração que vem com ela. Trate o acorde da tônica como lar; os outros acordes dividem o trabalho de ``sair de casa, construir tensão e voltar'':
+
+\begin{itemize}
+  \item \textbf{Função tônica T}: I é o mais estável; vi e iii também podem sustentar um ponto de repouso temporário, com estabilidade decrescente nessa ordem.
+  \item \textbf{Função subdominante S}: IV e ii afastam o ouvido da tônica e preparam a dominante.
+  \item \textbf{Função dominante D}: V e vii$^\circ$ contêm a sensível ou um trítono e resolvem naturalmente de volta à tônica.
+\end{itemize}
+
+Em dó maior, os acordes comuns se agrupam assim:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+Função & Papel & Acordes comuns em dó maior & Tendência \\
+\midrule
+T & tônica & I (C), vi (Am), iii (Em) & estável, repouso \\
+S & subdominante & IV (F), ii (Dm) & sai da tônica, prepara a dominante \\
+D & dominante & V (G), vii$^\circ$ (Bdim) & tenso, espera resolução \\
+\bottomrule
+\end{tabular}
+
+Tabela 6-1. As três funções e seus acordes comuns em dó maior. O iii é disputado; muitas vezes atua como tônica fraca ou transição tônica–dominante.
+\end{center}
+
+O caminho funcional clássico é \textbf{T → S → D → T}. C--F--G--C é I--IV--V--I: C estabelece a tônica, F afasta o centro, G puxa de volta para C e C fecha. O caminho não é uma lei: pode-se pular S ou substituir I por vi dentro da área tônica. Mas forçar D de volta para S, como G--F--C, soa como andar para trás, a menos que esse efeito seja intencional.
+
+Função não é o mesmo que grau da escala. Um algarismo romano apenas marca a posição da fundamental na tonalidade; a função descreve o impulso que esse grau carrega no contexto. O mesmo Am é vi (substituto da tônica) em dó maior, mas ii (subdominante) em sol maior. Função sem tonalidade não significa nada.
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ tonic};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominant};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominant};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{prepare} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{push} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolve} (T);
+  \node[font=\tiny] at (0,-2.0) {stable → leave → tension → home};
+\end{tikzpicture}
+
+Figura 6-1. O ciclo funcional. T estabelece o centro, S afasta e D puxa de volta para T.
+\end{minipage}
+\end{center}
+
+\section{Cadências: pontuação no fim da frase}
+
+Uma cadência é uma fórmula harmônica no fim de uma frase. Não é apenas ``quaisquer dois últimos acordes''; ela diz ao ouvido se a frase está terminada, inacabada ou deliberadamente deixada em aberto. Quatro cadências comuns:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+Tipo & Exemplo em dó maior & Som e uso \\
+\midrule
+Autêntica & C--G--C (I--V--I) & fechamento mais claro; a dominante retorna à tônica \\
+Plagal & C--F--C (I--IV--I) & suave, ampla, como um final de ``amém'' \\
+Semicadência & C--Dm--G (I--ii--V) & para na dominante; a frase continua \\
+Deceptiva & C--G--Am (I--V--vi) & vi substitui I e adia o fechamento \\
+\bottomrule
+\end{tabular}
+
+Tabela 6-2. Quatro cadências comuns. Cadências autênticas e plagais podem ser imperfeitas quando invertidas ou quando a melodia não está na tônica.
+\end{center}
+
+Uma cadência autêntica é V--I: a dominante retorna diretamente à tônica. Quando V e I estão ambos em posição fundamental e a melodia pousa na tônica, é uma cadência autêntica perfeita; uma inversão ou uma melodia na terça ou na quinta a torna menos completa. Uma cadência plagal é IV--I; não tem a atração da sensível, então soa mais suave e mais semelhante a um hino. Uma semicadência para em V, como uma vírgula. Uma cadência deceptiva substitui I por vi, liberando parte da tensão de V sem realmente voltar para casa; é comum quando uma seção precisa de mais uma frase.
+
+Ouça primeiro o baixo: V--I move G→C e é o retorno mais forte; IV--I move F→C, uma versão mais suave; V--vi move G→A, um passo acima, então não pousa. Se a melodia está na tônica, na terça ou na quinta também muda o quanto a cadência parece final.
+
+\section{Acordes emprestados: cor da menor paralela}
+
+Um acorde emprestado vem do modo paralelo sobre a mesma tônica. Dó maior pode tomar emprestado de dó menor:
+
+\begin{itemize}
+  \item \textbf{Fm (iv)}: abaixe a terça de IV e obtenha uma subdominante mais escura; C--Fm--C é mais pesado que C--F--C.
+  \item \textbf{Ab (VI)}: uma mediante inferior pesada, muitas vezes colocada após C ou Fm e resolvida de volta para G ou C.
+  \item \textbf{Bb (bVII)}: o ``sétimo bemol'' comum no rock e no folk; pode voltar direto para C, num amplo bVII--I.
+  \item \textbf{Cm (i)}: torne brevemente a tônica menor, trocando a cor maior/menor sobre a mesma fundamental.
+\end{itemize}
+
+A chave é voltar. Fm ainda pertence à área subdominante; Ab e Bb geralmente funcionam como cor e transição. Não empilhe uma sequência de acordes emprestados sem resolução, ou a tonalidade vai desmoronar.
+
+\section{Dominantes secundárias: uma dominante temporária para um alvo}
+
+Uma dominante secundária é a dominante de outro acorde, escrita V/X e lida ``a dominante de X''. Ela trata X temporariamente como uma tônica local e usa a sensível de X para criar tensão local:
+
+\begin{itemize}
+  \item \textbf{D7 = V/V}: D7 (D--F\sharpsym--A--C) resolve para G. F\sharpsym é a sensível de G e C é a sétima de G; juntas, formam um trítono que deve resolver.
+  \item \textbf{A7 = V/ii}: A7 (A--C\sharpsym--E--G) resolve para Dm; C\sharpsym sobe para D.
+  \item \textbf{E7 = V/vi}: E7 (E--G\sharpsym--B--D) resolve para Am; G\sharpsym sobe para A.
+\end{itemize}
+
+Acordes emprestados e dominantes secundárias introduzem notas cromáticas, mas suas fontes diferem: o empréstimo olha para outro modo sobre a mesma tônica; uma dominante secundária olha para a dominante de um acorde-alvo. O mesmo Ab em dó maior geralmente é ouvido como um VI emprestado; o mesmo D7 pode ser V/V em dó ou se tornar V7 quando a música modula para sol. Nomeie-o pelo que ele resolve.
+
+\section{Modulação: mudando o centro}
+
+Modulação não é uma mudança de cor de acorde; é uma mudança da tônica ouvida. O caminho mais fácil é um acorde pivô: um acorde que existe nas duas tonalidades, ouvido primeiro na tonalidade antiga e depois continuado na nova.
+
+De dó maior para sol maior:
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+  \item C = I em dó maior, estabelecendo a tônica antiga.
+  \item Am = vi em dó maior e ii em sol maior; é o pivô, ainda audível como substituto da tônica na tonalidade antiga.
+  \item D7 = V/V em dó maior e V7 em sol maior; traz a sensível de sol, F\sharpsym, e o centro começa a se inclinar para sol.
+  \item G = I em sol maior; a nova tônica se impõe.
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {C major};
+  \node at (8.1,-1.0) {G major};
+  \node[font=\tiny] at (2.7,0.8) {pivot};
+  \node[font=\tiny] at (5.4,0.8) {new dominant};
+\end{tikzpicture}
+
+Figura 6-2. O caminho de modulação C→G. Am funciona nas duas tonalidades, D7 traz a sensível de sol e G se torna a nova tônica.
+\end{minipage}
+\end{center}
+
+Se uma modulação funciona é, por fim, uma questão auditiva: a nova tônica foi realmente estabelecida? A melodia se assenta na nova escala? A música continua na nova tonalidade? Um D7 isolado muitas vezes significa apenas uma cor de dominante secundária; vários acordes da nova tonalidade sem uma nova tônica podem ser apenas vagueza. Ao escrever, use primeiro um pivô e depois confirme com a dominante-para-tônica da nova tonalidade.
+
+\section{Progressões comuns: funções como loops}
+
+Transforme funções num loop e obtém-se uma progressão comum. Quatro para aprender primeiro:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}}
+\toprule
+Progressão & Em dó maior/menor & Caminho funcional & Uso comum \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & loop de pop e rock \\
+ii--V--I & Dm--G--C & S--D--T & fechamento de jazz, final de pop \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & menor, faixa de acordes do Yeban \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & pop dos anos 1950 \\
+\bottomrule
+\end{tabular}
+
+Tabela 6-3. Quatro progressões comuns. O caminho funcional descreve tendência auditiva, não uma regra a seguir ao pé da letra.
+\end{center}
+
+O loop de I--V--vi--IV vem de ``tônica, dominante, substituto da tônica, subdominante'': vi suaviza a estabilidade de I, IV eleva o centro novamente, e o retorno a I resolve e continua ao mesmo tempo. ii--V--I é o fechamento do jazz: ii é subdominante, V é dominante, I é tônica; transformar as tríades em sétimas (Dm7--G7--Cmaj7) torna tudo mais suave. i--VI--iv--V é a versão menor; VI e iv carregam cor subdominante, e V usa a tríade maior da menor harmônica para fornecer a sensível. I--vi--IV--V traz vi para a frente, para um ``falso fechamento'' mais cedo.
+
+Para a condução de vozes, mantenha as notas comuns e mova o resto pela menor distância; o baixo pode andar por graus ou por quartas e quintas. Não faça todas as vozes saltarem ao mesmo tempo em busca de acordes ``avançados''; isso borra o caminho funcional.
+
+\section{Como fazer no Yeban}
+
+\begin{enumerate}
+  \item Abra o item de menu da faixa de acordes na área de arranjo (comando \texttt{toggle-chord-lane}) ou o botão de expandir/recolher acima dos cabeçalhos de faixa. Aparece uma faixa global de acordes.
+  \item A faixa é uma demonstração fixa de cinco blocos: \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} e \texttt{Cm11}, com rótulos funcionais i9, VI7, iv11, V7\sharpsym9 e i11. Clicar num bloco ou em seu botão de audição envia NoteOn/Off ao motor apenas para aquele acorde; não toca o projeto inteiro.
+  \item Ouça primeiro a ordem: i--VI--iv--V--i, exatamente o loop menor deste capítulo. Lembre-se de que é uma demonstração e não segue os acordes realmente escritos no projeto.
+  \item Para escrever sua própria progressão, abra o Piano Roll (P/F7) e empilhe as notas do acorde na mesma batida. Para ii--V--I em dó maior: Dm em D4, F4, A4; G em G4, B4, D5; C em C4, E4, G4.
+  \item Pressione Space e ouça primeiro o baixo, depois a terça e a quinta. Copie o mesmo compasso e mude apenas os dois últimos acordes para comparar um fechamento autêntico com um deceptivo.
+  \item Para ouvir só o grave, use o Solo [S] no cabeçalho da faixa e mantenha apenas a faixa de pad ou de baixo; julgue se o baixo está lamacento. Não coloque todas as notas graves na mesma oitava.
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{Progressão ii–V–I disposta no Piano Roll}{Progressão ii–V–I disposta no Piano Roll}
+
+\textbf{Nota de escopo:} o Yeban atualmente não tem análise funcional automática, detecção de cadência ou de modulação, nem edição de faixa de acordes ou ação de ``soletrar um acorde pelo nome''. Os cinco blocos da faixa de acordes são dados fixos de demonstração, não acordes editáveis do projeto. O analisador de audição cobre apenas tríades básicas e acordes de sétima comuns: \texttt{Cm9}, \texttt{Fm11} e \texttt{Cm11} soam de fato como tríades menores, e \texttt{G7\sharpsym9} soa de fato como uma tríade maior de sol; as extensões 9/11/\sharpsym{}9 não são somadas automaticamente. Para ouvir as extensões completas, empilhe você mesmo as notas no Piano Roll. Toda a análise e as decisões de modulação aqui são de ouvido e no papel; o aplicativo não as faz por você.
+
+\section{Progressões de acordes em músicas reais}
+
+\begin{itemize}
+  \item \textbf{Adele, ``Someone Like You''} (lá maior): O chorus percorre \textbf{I--V--vi--IV} (A--E--F$\sharp$m--D), equilibrando estabilidade, elevação, dor e liberação em quatro compassos.
+  \item \textbf{Bart Howard, ``Fly Me to the Moon''}: Encadeia uma sequência descendente de quintas (\textbf{vi--ii--V--I}) de modo que cada acorde caia naturalmente no seguinte, como a gravidade.
+  \item \textbf{Jay Chou, ``Common Jasmin Orange'' (七里香)}: Usa o movimento \textbf{IV--V--iii--vi} para suavizar as paradas cadenciais e manter o chorus de Mandopop fluindo sem esforço.
+\end{itemize}
+
+\section{Exercícios}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Classifique I, ii, IV, V e vi em dó maior por função.
+  \par\noindent Resposta: I=T, ii=S, IV=S, V=D, vi=T (tônica fraca).
+  \item Nomeie cada cadência: C--G--C; C--F--C; C--Dm--G; C--G--Am.
+  \par\noindent Resposta: autêntica, plagal, semicadência, deceptiva.
+  \item Escreva ii--V--I como tríades em sol maior.
+  \par\noindent Resposta: Am--D--G.
+  \item De onde vêm Fm, Ab e Bb em dó maior, e que cor cada um acrescenta?
+  \par\noindent Resposta: emprestados de dó menor como iv, VI e bVII; Fm escurece a subdominante, Ab acrescenta peso, Bb amplia e pode voltar direto para C.
+  \item Qual acorde é o pivô em C--Am--D7--G, e para qual tonalidade ele conduz?
+  \par\noindent Resposta: Am (vi em dó e ii em sol); conduz a sol maior, com D7 como V7 de sol.
+  \item Na faixa de acordes do Yeban, clique em Cm9, AbMaj7, Fm11, G7\sharpsym9 e Cm11, em ordem. Escreva o caminho funcional e explique por que G7\sharpsym9 não soa seu \sharpsym{}9.
+  \par\noindent Resposta: i--VI--iv--V--i; o analisador de audição para nas tríades/sétimas básicas, então \texttt{G7\sharpsym9} soa de fato como uma tríade maior de sol e a extensão não é somada automaticamente (veja a nota de escopo no Capítulo 5 e o issue \texttt{ISS-MWW4F0LZ-C8939F}).
+\end{enumerate}
+\end{exercise}
+
+\section{Mapa de tópicos de ajuda}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.22\linewidth}p{0.54\linewidth}p{0.16\linewidth}}
+\toprule
+Seção & Âncora de ajuda no aplicativo & Nota \\
+\midrule
+Harmonia funcional & \texttt{music-theory-harmonic-function} & conceito \\
+Cadências & \texttt{music-theory-cadences} & Tabela 6-2 \\
+Emprestados e secundárias & \texttt{music-theory-borrowed-secondary} & cor / resolução \\
+Modulação & \texttt{music-theory-modulation} & Figura 6-2 \\
+Progressões comuns & \texttt{music-theory-functional-progressions} & Tabela 6-3 \\
+Baixo e voicing & \texttt{music-theory-bass-voicing} & arranjo \\
+Como fazer no Yeban & \texttt{music-theory-piano-roll-progressions} & operação \\
+Exercícios & \texttt{music-theory-ch6-practice} & respostas no fim do capítulo \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Leitura complementar}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Harmonic functions.”} \url{https://openmusictheory.github.io/harmonicFunctions.html} — explica as funções tônica, dominante e subdominante como direções de movimento.
+  \item \textbf{YouTube, “Functional Harmony.”} \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — percorre um mapa de funções da tônica à dominante e de volta para casa, útil junto com a prática de cadências.
+\end{itemize}
