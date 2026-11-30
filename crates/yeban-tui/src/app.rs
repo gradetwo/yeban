@@ -672,6 +672,27 @@ struct VisualSelection {
     pitch: u8,
 }
 
+/// 跨轨移动的两段式手势（T-FIX-1539）：`w` 进入后，`j/k` 把**选中轨高亮**
+/// 移到目标行，`Enter` 一次性提交，`Esc` 还原高亮且不改工程。
+///
+/// `ids` 在进入时冻结：光标/目标轨移动期间不再重新解析“当前片段”，
+/// 否则无多选时会因为高亮换轨而丢掉源片段。组内相对行由提交时的
+/// `origin_row` 与目标行之差整体平移。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ClipMoveTarget {
+    ids: Vec<EntityId>,
+    origin_row: usize,
+}
+
+/// 跨轨类型口径：MIDI 片段只进 MIDI 轨；音频片段可进 Audio / AuxReturn。
+/// Master 不在此表内（目标行越出显示轨范围时先被拒绝）。
+fn clip_content_fits_track(content: &ClipContent, kind: TrackKind) -> bool {
+    match content {
+        ClipContent::Midi { .. } => kind == TrackKind::Midi,
+        ClipContent::Audio { .. } => matches!(kind, TrackKind::Audio | TrackKind::AuxReturn),
+    }
+}
+
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -736,6 +757,8 @@ pub struct App {
     pub clip_selection: BTreeSet<EntityId>,
     /// 键盘框选态；`None` = 未在框选。
     visual: Option<VisualSelection>,
+    /// 跨轨移动两段式手势；`None` = 不在移动模式。
+    clip_move_target: Option<ClipMoveTarget>,
     /// 片段网格的列表视图（三期；`None` = 普通网格）。
     pub list_view: Option<ListView>,
     /// 音符视图的身份选区（T-FIX-801）：`Ctrl+A` 全选 / `Delete` 批量删除 /
@@ -1187,6 +1210,7 @@ impl App {
             note_clipboard: Vec::new(),
             clip_selection: BTreeSet::new(),
             visual: None,
+            clip_move_target: None,
             list_view: None,
             note_selection: BTreeSet::new(),
             session_search: Vec::new(),
@@ -1563,6 +1587,12 @@ impl App {
     /// `message` 是提交信息（英文，进 `history.dag`）；`what` 是状态行的人话
     /// （中文）。提交被拒（模型校验不过）时工程一位不动、如实记日志。
     fn commit_edit(&mut self, message: &str, ops: Vec<Op>, what: &str) {
+        let _ = self.commit_edit_result(message, ops, what);
+    }
+
+    /// [`commit_edit`] 的可判定版本：需要知道提交是否被模型拒绝的调用点
+    /// （跨轨移动要在拒绝时把目标轨高亮还原）用这个，⛔ 不把拒绝吞成成功。
+    fn commit_edit_result(&mut self, message: &str, ops: Vec<Op>, what: &str) -> bool {
         match self.port.commit_ops(now_ms(), message, ops) {
             Ok(_) => {
                 // T-FIX-244：模型/撤销图已经变更 ⇒ 立即置脏，与引擎发布结局无关。
@@ -1571,8 +1601,12 @@ impl App {
                 self.dirty = true;
                 self.sync_from_port();
                 self.publish_snapshot(what);
+                true
             }
-            Err(refusal) => self.log_line(format!("{what} 被拒绝：{refusal}")),
+            Err(refusal) => {
+                self.log_line(format!("{what} 被拒绝：{refusal}"));
+                false
+            }
         }
     }
 
@@ -2308,7 +2342,177 @@ impl App {
         }
     }
 
-    /// 删除选中轨（轨道焦点下 GUI `Delete`/`Backspace` 与 `:track delete` 的共同落点）。
+    /// 是否正在两段式跨轨移动（供底栏切换提示）。
+    #[must_use]
+    pub const fn is_clip_move_targeting(&self) -> bool {
+        self.clip_move_target.is_some()
+    }
+
+    /// 进入跨轨移动两段式手势（T-FIX-1539）：冻结当前片段身份集，目标轨初值
+    /// 就是当前高亮轨；随后 `j/k` 只移动高亮，`Enter` 才提交。
+    pub fn begin_clip_move_to_track(&mut self) {
+        if self.clip_move_target.is_some() {
+            self.log_line("已在跨轨移动模式：j/k 选目标轨，Enter 确认，Esc 取消".to_owned());
+            return;
+        }
+        let ids: Vec<EntityId> = self
+            .selected_clip_ids()
+            .iter()
+            .filter_map(|id| id.parse::<EntityId>().ok())
+            .collect();
+        if ids.is_empty() {
+            self.log_line("光标处无片段可跨轨移动".to_owned());
+            return;
+        }
+        let origin_row = self.selected;
+        let target = self
+            .track_ids
+            .get(origin_row)
+            .and_then(|id| self.project.tracks.get(id))
+            .map_or_else(|| "未知轨".to_owned(), |track| track.name.clone());
+        // 框选态在进入时结束：移动模式只消费已经算好的身份集，不再让
+        // j/k 同时改框选游标；Esc 退出移动模式也不会把框选重新打开。
+        self.visual = None;
+        self.clip_move_target = Some(ClipMoveTarget { ids, origin_row });
+        self.log_line(format!(
+            "跨轨移动：目标轨「{target}」；j/k 换目标轨，Enter 确认，Esc 取消"
+        ));
+    }
+
+    /// 跨轨移动模式内只认三个键；其它键不静默吞，明确回执当前模式。
+    fn handle_clip_move_key(&mut self, event: KeyEvent) {
+        match event.code {
+            KeyCode::Esc => {
+                if let Some(session) = self.clip_move_target.take() {
+                    self.selected = session.origin_row;
+                }
+                self.log_line("已取消跨轨移动（工程未改动）".to_owned());
+            }
+            KeyCode::Enter => self.commit_clip_move_to_track(),
+            KeyCode::Char('j') => self.nudge_clip_move_target(1),
+            KeyCode::Char('k') => self.nudge_clip_move_target(-1),
+            _ => self.log_line(
+                "跨轨移动模式：只认 j/k（换目标轨）、Enter（确认）、Esc（取消）".to_owned(),
+            ),
+        }
+    }
+
+    fn nudge_clip_move_target(&mut self, delta: i32) {
+        if self.track_ids.is_empty() {
+            return;
+        }
+        let last = self.track_ids.len() - 1;
+        let next = (i32::try_from(self.selected).unwrap_or(i32::MAX) + delta)
+            .clamp(0, i32::try_from(last).unwrap_or(i32::MAX));
+        self.selected = usize::try_from(next).unwrap_or(0);
+        let target = self
+            .track_ids
+            .get(self.selected)
+            .and_then(|id| self.project.tracks.get(id));
+        if let Some(track) = target
+            && track.kind == TrackKind::Master
+        {
+            self.log_line("目标轨是主总线（Master）：不能作为跨轨目标".to_owned());
+        } else if let Some(track) = target {
+            self.log_line(format!("跨轨目标：轨「{}」", track.name));
+        }
+    }
+
+    /// 提交跨轨移动：组内所有成员共用 `目标行 − 进入时行` 的行位移。
+    ///
+    /// 拒绝口径：目标/任一成员越出显示轨范围（含主总线）、任一成员片段类型
+    /// 与目标轨不符、源摆放已消失、提交被模型拒绝。拒绝时工程不动，高亮还原。
+    fn commit_clip_move_to_track(&mut self) {
+        let Some(session) = self.clip_move_target.take() else {
+            return;
+        };
+        let target_row = self.selected;
+        let display_ids = self.project.display_track_ids();
+        let Some(target_track) = display_ids.get(target_row).copied() else {
+            self.reject_clip_move(session, "目标轨是主总线（Master）或不在显示轨范围内");
+            return;
+        };
+        let delta = i64::try_from(target_row).unwrap_or(i64::MAX)
+            - i64::try_from(session.origin_row).unwrap_or(i64::MAX);
+        if delta == 0 {
+            self.reject_clip_move(session, "目标轨与进入时的高亮轨相同");
+            return;
+        }
+        let target_name = self
+            .project
+            .tracks
+            .get(&target_track)
+            .map_or_else(|| "未知轨".to_owned(), |track| track.name.clone());
+        let ids = session.ids.clone();
+        let mut ops = Vec::new();
+        for placement_id in &ids {
+            let Some((from_track, placement)) = self.clip_placement_by_id(*placement_id) else {
+                self.reject_clip_move(session, "有片段在工程里已不存在");
+                return;
+            };
+            let Some(from_row) = self.track_ids.iter().position(|id| *id == from_track) else {
+                self.reject_clip_move(session, "有片段所在的轨不在显示轨范围内");
+                return;
+            };
+            let target_index = i128::from(from_row as i64) + i128::from(delta);
+            let Ok(target_index) = usize::try_from(target_index) else {
+                self.reject_clip_move(session, "组内有成员会越出轨道范围");
+                return;
+            };
+            let Some(to_track) = display_ids.get(target_index).copied() else {
+                self.reject_clip_move(session, "组内有成员会越出轨道范围");
+                return;
+            };
+            let Some(pool_entry) = self.project.clip_pool.get(&placement.clip_id) else {
+                self.reject_clip_move(session, "有片段的片段池条目不存在");
+                return;
+            };
+            let Some(to_track_data) = self.project.tracks.get(&to_track) else {
+                self.reject_clip_move(session, "目标轨在工程里不存在");
+                return;
+            };
+            if !clip_content_fits_track(&pool_entry.content, to_track_data.kind) {
+                self.reject_clip_move(
+                    session,
+                    &format!(
+                        "片段类型与目标轨「{}」类型不符（{}）",
+                        to_track_data.name,
+                        track_kind_label(to_track_data.kind)
+                    ),
+                );
+                return;
+            }
+            if from_track == to_track {
+                continue;
+            }
+            ops.push(Op::MoveClipPlacementToTrack {
+                from_track,
+                to_track,
+                placement_id: *placement_id,
+                old_start_tick: placement.start_tick,
+                new_start_tick: placement.start_tick,
+            });
+        }
+        if ops.is_empty() {
+            self.reject_clip_move(session, "目标行与原行相同，未产生跨轨位移");
+            return;
+        }
+        if !self.commit_edit_result("tui: move clip placement to track", ops, "跨轨移动片段")
+        {
+            self.selected = session.origin_row;
+            return;
+        }
+        self.log_line(format!(
+            "已跨轨移动 {} 个片段到「{target_name}」",
+            session.ids.len()
+        ));
+    }
+
+    fn reject_clip_move(&mut self, session: ClipMoveTarget, reason: &str) {
+        self.selected = session.origin_row;
+        self.log_line(format!("跨轨移动被拒绝：{reason}（工程与高亮已保持原状）"));
+    }
+
     ///
     /// 配方与 GUI 的 `track-delete` 回调同源：`bridge::track_delete_ops_on`
     /// 先断开所有引用该轨的边、再取走路由节点、最后取走音轨，整批一步撤销。
@@ -4768,6 +4972,12 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, event: KeyEvent) {
+        // 跨轨移动是两段式模态：进入后只认 j/k（换目标轨高亮）、Enter（提交）、
+        // Esc（取消）。⛔ 不让 h/l/j/k 的常规语义偷走目标轨选择。
+        if self.clip_move_target.is_some() {
+            self.handle_clip_move_key(event);
+            return;
+        }
         // Esc：列表视图开着时先关视图（三期），否则清计数与半成品序列
         // （GUI 解析对 Esc 是 PassThrough，落到这里）。
         if event.code == KeyCode::Esc {
@@ -4924,6 +5134,14 @@ impl App {
                 } else {
                     self.move_clip_at_cursor(count);
                 }
+                return;
+            }
+            // 跨轨移动（T-FIX-1539）：`w` 进入两段式目标轨手势。裸 `w` 在共享表
+            // 与 Vi 的 h/l/j/k 导航层都未占，与 `H`/`L` 同一焦点口径；`m` 已被
+            // 共享表的片段静音占用，⛔ 不抢。
+            if self.focus == Pane::Grid && self.list_view.is_none() && ch == 'w' {
+                self.vi.reset();
+                self.begin_clip_move_to_track();
                 return;
             }
             match self.vi.feed_char(ch) {

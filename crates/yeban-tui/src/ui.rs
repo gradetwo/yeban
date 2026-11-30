@@ -900,11 +900,14 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 Some(ListView::Automation { .. }) => format!(
                     "-- 自动化 -- j/k 选点（光标跟随） · a 设点 · -/+ 改值 · Del 删点 · Esc 返回{count}"
                 ),
+                None if app.is_clip_move_targeting() => {
+                    format!("-- 跨轨移动 -- j/k 选目标轨 · Enter 确认 · Esc 取消{count}")
+                }
                 None if app.view == View::Session => {
                     format!("-- SESSION -- j/k 选场景 · F6 回编曲 · Space 播放 · : 命令{count}")
                 }
                 None => format!(
-                    "-- NORMAL -- 焦点 {} ·{}{} · Space 播放 · M 静音 · S 独奏 · : 命令 · i 改名 · n 音符",
+                    "-- NORMAL -- 焦点 {} ·{}{} · Space 播放 · M 静音 · S 独奏 · : 命令 · i 改名 · n 音符 · w 跨轨",
                     app.focus.label(),
                     app.selected_track_name().unwrap_or_default(),
                     count
