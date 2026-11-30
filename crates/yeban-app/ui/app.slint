@@ -1531,7 +1531,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("归零至 001.01.000"); activated => { root.command-execute("transport-rewind"); } }
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
-            MenuItem { title: @tr("节拍器开关"); activated => { root.command-execute("transport-metronome"); } }
+            MenuItem { title: @tr("节拍器开关 (Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍开关：关 (Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍开关：1 小节 (Ctrl+Alt+D)") : @tr("预备拍开关：2 小节 (Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
         }
         Menu {

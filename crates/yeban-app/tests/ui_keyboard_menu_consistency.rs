@@ -15,6 +15,8 @@
 const APP: &str = include_str!("../ui/app.slint");
 const HOST: &str = include_str!("../src/host.rs");
 const CLI: &str = include_str!("../src/cli.rs");
+const INPUT: &str = include_str!("../src/input.rs");
+const HELP: &str = include_str!("../src/help.rs");
 const LOWER_DOCK: &str = include_str!("../ui/lower_dock.slint");
 const TRANSPORT_BAR: &str = include_str!("../ui/transport_bar.slint");
 
@@ -95,6 +97,38 @@ fn menu_labels_use_platform_neutral_ctrl_prefix() {
             "菜单项仍有 Mac 混排写法：{line}"
         );
     }
+}
+
+/// **判据 ④b**：走带菜单的「节拍器开关」显示已实现的 `Ctrl+Alt+N` 提示。
+///
+/// 同位「预备拍开关」早已带提示；策略表、解析器、帮助速查三处也都已有
+/// `Cmd/Ctrl+Alt+N`。菜单文案使用平台中立 `Ctrl+`（与判据 ④ 同口径），
+/// 不再回退成无提示的裸标题。
+#[test]
+fn metronome_menu_shows_its_ctrl_alt_n_hint() {
+    let app = code_lines(APP);
+    let line = app
+        .lines()
+        .find(|line| line.contains("节拍器开关"))
+        .expect("走带菜单必须有「节拍器开关」");
+    assert!(
+        line.contains("@tr(\"节拍器开关 (Ctrl+Alt+N)\")"),
+        "节拍器菜单项必须显示 Ctrl+Alt+N：{line}"
+    );
+    assert!(
+        CLI.contains("Cmd/Ctrl+Alt+N → 节拍器开关"),
+        "策略表必须仍登记 Cmd/Ctrl+Alt+N"
+    );
+    assert!(
+        INPUT.contains(
+            "(Key::Character('n'), false, true) => Resolution::Action(Action::ToggleMetronome)"
+        ),
+        "解析器必须仍把 Cmd/Ctrl+Alt+N 解析成 ToggleMetronome"
+    );
+    assert!(
+        HELP.contains("crate::cli::shortcut_rows()"),
+        "帮助速查必须仍从策略表现算，不能另手抄一份键位表"
+    );
 }
 
 /// **判据 ⑤**：`--print-shortcuts` 如实列出界面直达键（控件体检 §2.4）。
