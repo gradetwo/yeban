@@ -3242,6 +3242,27 @@ impl ElementRegistry {
             );
         }
         registry.add(
+            "drum-gen-complexity-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "复杂度大旋钮（0..=100，与 drum-gen-complexity-input 双向同步）",
+            false,
+        );
+        registry.add(
+            "drum-gen-intensity-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "强度大旋钮（0..=100，与 drum-gen-intensity-input 双向同步）",
+            false,
+        );
+        registry.add(
+            "drum-gen-swing-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "摇摆大旋钮（500..=700，与 drum-gen-swing-input 双向同步）",
+            false,
+        );
+        registry.add(
             "drum-gen-complexity-input",
             ElementKind::TextInput,
             "dialogs/drum_gen_dialog.slint",

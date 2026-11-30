@@ -1,0 +1,108 @@
+//! T-FIX-2002076：鼓机生成对话框大旋钮（`drum-gen-complexity-knob` /
+//! `drum-gen-intensity-knob` / `drum-gen-swing-knob`）实机指针拖动与文本框双向同步，
+//! 并驱动真实鼓机生成提交。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use yeban_app::bridge::ViewState;
+use yeban_app::host;
+use yeban_app::scene::DemoScene;
+use yeban_app::undo::{UndoPort, UndoSession};
+use yeban_model::samples::filled_project;
+use yeban_ui_test_port::render::LivePort;
+use yeban_ui_test_port::{Permission, PointerButton, Size, UiTestPort as _};
+
+const WINDOW: Size = Size::new(1440, 900);
+const NOW_MS: u64 = 1_700_000_000_000;
+
+#[test]
+fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
+    let project = filled_project();
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open("<drum-gen-knobs>", "yeban-app", project.clone(), NOW_MS)
+            .expect("撤销会话必须能打开"),
+    ));
+    let view = ViewState::from_project(&project).expect("filled_project 必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let view = Rc::new(RefCell::new(view));
+    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+        host::build_main_window(&view.borrow(), &scene)
+    })
+    .expect("Tier-1 活窗口构造必须成功");
+    host::wire_drum_gen_dialog(port.ui(), Some(Rc::clone(&undo)));
+    port.ui().invoke_open_drum_gen();
+    assert!(port.ui().get_drum_gen_open(), "鼓机弹窗必须打开");
+
+    port.refresh_tree(None).expect("刷新控件树");
+    let mut knob_centers = Vec::new();
+    for (knob_id, input_id) in [
+        ("drum-gen-complexity-knob", "drum-gen-complexity-input"),
+        ("drum-gen-intensity-knob", "drum-gen-intensity-input"),
+        ("drum-gen-swing-knob", "drum-gen-swing-input"),
+    ] {
+        let knob = port
+            .tree()
+            .find_by_id(knob_id)
+            .unwrap_or_else(|| panic!("缺少大旋钮 {knob_id}"))
+            .bounds
+            .expect("大旋钮必须有几何");
+        let input = port
+            .tree()
+            .find_by_id(input_id)
+            .unwrap_or_else(|| panic!("缺少输入框 {input_id}"))
+            .bounds
+            .expect("输入框必须有几何");
+        assert!(
+            knob.width >= 44 && knob.height >= 44,
+            "{knob_id} 尺寸过小: {knob:?}"
+        );
+        assert!(
+            knob.x + (knob.width as i32) <= input.x,
+            "{knob_id} ({knob:?}) 不得与 {input_id} ({input:?}) 重叠"
+        );
+        knob_centers.push((
+            knob_id,
+            knob.x as f64 + (knob.width as f64) / 2.0,
+            knob.y as f64 + (knob.height as f64) / 2.0,
+        ));
+    }
+
+    // 真实垂直向上拖动 30px（Knob 满量程 120px ⇒ +25% 量程）：
+    // complexity: 50 → 75；intensity: 80 → 100（上限钳制）；swing: 500 → 550。
+    for (knob_id, cx, cy) in knob_centers {
+        port.dispatch_pointer_down(knob_id, 22.0, 22.0, PointerButton::Left)
+            .expect("按下旋钮");
+        port.dispatch_pointer_move(cx, cy - 30.0).expect("拖动旋钮");
+        port.dispatch_pointer_up(PointerButton::Left)
+            .expect("释放旋钮");
+    }
+
+    assert_eq!(port.ui().get_drum_gen_complexity().as_str(), "75");
+    assert_eq!(port.ui().get_drum_gen_intensity().as_str(), "100");
+    let swing_val: u32 = port
+        .ui()
+        .get_drum_gen_swing()
+        .as_str()
+        .parse()
+        .expect("摇摆值必须是整数");
+    assert!(
+        (500..=700).contains(&swing_val) && swing_val > 500,
+        "向上拖动摇摆旋钮后应增大且落在 500..=700，实际 {swing_val}"
+    );
+
+    let before_undoable = undo.display().undoable;
+    port.dispatch_pointer_down("drum-gen-apply-button", 10.0, 10.0, PointerButton::Left)
+        .expect("按下生成按钮");
+    port.dispatch_pointer_up(PointerButton::Left)
+        .expect("释放生成按钮");
+    assert!(
+        !port.ui().get_drum_gen_open(),
+        "经大旋钮调参后点击生成应提交并关闭弹窗"
+    );
+    assert_eq!(
+        undo.display().undoable,
+        before_undoable + 1,
+        "生成后撤销栈必须增加新提交"
+    );
+}

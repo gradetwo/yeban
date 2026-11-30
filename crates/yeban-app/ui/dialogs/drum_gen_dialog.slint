@@ -26,6 +26,7 @@
 // 可经无障碍动作触发，不进 Tab 环）。
 
 import { Tokens, UiText, UiTitleText, DrumStyleRow, ImeAwareTextInput } from "../tokens.slint";
+import { Knob } from "../controls/knob.slint";
 
 export component DrumGenDialog inherits Rectangle {
     // ---- 宿主写的风格行（出厂预置投影；顺序 = 预置登记顺序）--------------
@@ -236,7 +237,7 @@ export component DrumGenDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 参数列
+            // ------------------------------------------------------------ 参数列（大旋钮 + 数值框双向同步）
             UiText {
                 x: 300px;
                 y: 48px;
@@ -247,10 +248,24 @@ export component DrumGenDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-complexity-input := ImeAwareTextInput {
+            drum-gen-complexity-knob := Knob {
                 x: 300px;
-                y: 68px;
-                width: 160px;
+                y: 66px;
+                width: 44px;
+                height: 44px;
+                minimum: 0.0;
+                maximum: 100.0;
+                value: root.complexity.is-float() ? root.complexity.to-float() : 50.0;
+                a11y-id: "drum-gen-complexity-knob";
+                a11y-label: @tr("复杂度（0–100）");
+                a11y-value: root.complexity;
+                changed(v) => { root.complexity = Math.round(v); }
+            }
+
+            drum-gen-complexity-input := ImeAwareTextInput {
+                x: 352px;
+                y: 76px;
+                width: 108px;
                 height: 24px;
                 text <=> root.complexity;
                 single-line: true;
@@ -276,10 +291,24 @@ export component DrumGenDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-intensity-input := ImeAwareTextInput {
+            drum-gen-intensity-knob := Knob {
                 x: 476px;
-                y: 68px;
-                width: 160px;
+                y: 66px;
+                width: 44px;
+                height: 44px;
+                minimum: 0.0;
+                maximum: 100.0;
+                value: root.intensity.is-float() ? root.intensity.to-float() : 80.0;
+                a11y-id: "drum-gen-intensity-knob";
+                a11y-label: @tr("强度（0–100）");
+                a11y-value: root.intensity;
+                changed(v) => { root.intensity = Math.round(v); }
+            }
+
+            drum-gen-intensity-input := ImeAwareTextInput {
+                x: 528px;
+                y: 76px;
+                width: 108px;
                 height: 24px;
                 text <=> root.intensity;
                 single-line: true;
@@ -297,7 +326,7 @@ export component DrumGenDialog inherits Rectangle {
 
             UiText {
                 x: 300px;
-                y: 108px;
+                y: 120px;
                 width: 160px;
                 height: 16px;
                 text: @tr("摇摆（‰，500–700）");
@@ -305,10 +334,24 @@ export component DrumGenDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-swing-input := ImeAwareTextInput {
+            drum-gen-swing-knob := Knob {
                 x: 300px;
-                y: 128px;
-                width: 160px;
+                y: 138px;
+                width: 44px;
+                height: 44px;
+                minimum: 500.0;
+                maximum: 700.0;
+                value: root.swing.is-float() ? root.swing.to-float() : 500.0;
+                a11y-id: "drum-gen-swing-knob";
+                a11y-label: @tr("摇摆（‰，500–700）");
+                a11y-value: root.swing;
+                changed(v) => { root.swing = Math.round(v); }
+            }
+
+            drum-gen-swing-input := ImeAwareTextInput {
+                x: 352px;
+                y: 148px;
+                width: 108px;
                 height: 24px;
                 text <=> root.swing;
                 single-line: true;
@@ -326,7 +369,7 @@ export component DrumGenDialog inherits Rectangle {
 
             UiText {
                 x: 476px;
-                y: 108px;
+                y: 120px;
                 width: 160px;
                 height: 16px;
                 text: @tr("小节数（1–16）");
@@ -336,7 +379,7 @@ export component DrumGenDialog inherits Rectangle {
 
             drum-gen-bars-input := ImeAwareTextInput {
                 x: 476px;
-                y: 128px;
+                y: 148px;
                 width: 160px;
                 height: 24px;
                 text <=> root.bars;
@@ -355,7 +398,7 @@ export component DrumGenDialog inherits Rectangle {
 
             UiText {
                 x: 300px;
-                y: 168px;
+                y: 192px;
                 width: 336px;
                 height: 16px;
                 text: @tr("基础种子（缺省工程种子）");
@@ -365,7 +408,7 @@ export component DrumGenDialog inherits Rectangle {
 
             drum-gen-seed-input := ImeAwareTextInput {
                 x: 300px;
-                y: 188px;
+                y: 212px;
                 width: 336px;
                 height: 24px;
                 text <=> root.seed;
@@ -384,7 +427,7 @@ export component DrumGenDialog inherits Rectangle {
 
             UiText {
                 x: 300px;
-                y: 224px;
+                y: 242px;
                 width: 336px;
                 height: 16px;
                 accessible-role: text;
@@ -399,7 +442,7 @@ export component DrumGenDialog inherits Rectangle {
             // 末小节填充开关
             Rectangle {
                 x: 300px;
-                y: 252px;
+                y: 266px;
                 width: 160px;
                 height: 32px;
                 background: Tokens.bg-raised;
