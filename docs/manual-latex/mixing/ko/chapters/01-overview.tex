@@ -1,0 +1,119 @@
+\chapter{믹싱 개요}
+\label{chap:mixing-overview}
+
+\classquote{审一以定和，比物以饰节，节奏合以成文。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{역: 하나의 음을 정해 조화를 세우고, 사물을 배열해 박을 꾸미며, 리듬과 템포가 합쳐져 형식을 이룬다. 주: 믹스에는 장식보다 먼저 기준음과 위계가 필요하다.}
+
+믹싱은 모든 트랙을 더 크게 만드는 일이 아니다. 매 순간 청자가 무엇을 들어야 하는지를 들리게 하는 일이다. 리드 보컬, 그루브, 저역, 공간이 각자의 자리에 있게 한다. 이 장은 예반의 신호 경로, 모니터링 진입점, 실용적인 믹싱 순서를 다룬다. 개별 파라미터와 이펙트는 뒤에서 다룬다.
+
+\section{믹싱의 목표}
+
+믹스는 동시에 세 가지를 만족해야 한다.
+
+\begin{itemize}
+  \item \term{명료도}: 리드 보컬과 주 멜로디가 선명하게 남고 드럼, 베이스, 리버브에 묻히지 않는다.
+  \item \term{균형}: 저역, 중역, 고역 어디에도 눈에 띄는 구멍이나 쌓임이 없고, 곡 전체가 한 트랙에 기대어 서지 않는다.
+  \item \term{제어}: 작은 소리에서 큰 소리까지 여유가 있고, 내보낸 파일이 다른 재생 기기에서 클리핑하거나 무너지지 않는다.
+\end{itemize}
+
+``소리가 좋다''는 미학적 판단이다. ``명료하고, 균형 있고, 제어된다''는 하나씩 검사할 수 있는 공학적 목표다. 후자를 먼저 만족시킨 뒤 스타일을 논한다.
+
+\section{예반의 신호 경로}
+
+예반에서 각 트랙은 자기 장치 체인을 지나고, 자기 페이더와 팬을 지나, 보조 버스나 마스터 버스로 들어간다. 마스터 버스는 최종 신호를 컨트롤 룸으로 보낸다. 장치 체인의 순서가 곧 신호 흐름의 순서다. 악기가 먼저, 이펙트가 그 뒤다.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (tracks) {트랙 장치 체인\\악기 / 이펙트};
+  \node[box, right=of tracks] (strip) {채널 스트립\\페이더 + 팬};
+  \node[bus, right=of strip] (aux) {AUX 버스\\공유 이펙트};
+  \node[bus, right=of aux] (master) {마스터 버스};
+  \node[box, right=of master] (room) {컨트롤 룸\\레벨 / 라우드니스};
+
+  \draw[arrow] (tracks) -- (strip);
+  \draw[arrow] (strip) -- (aux);
+  \draw[arrow] (aux) -- (master);
+  \draw[arrow] (master) -- (room);
+\end{tikzpicture}
+\end{center}
+
+믹서 콘솔(X / F8)은 각 트랙을 채널 스트립으로 보여 준다. 페이더, 팬, 뮤트/솔로, 그리고 그 트랙 장치 체인의 입구다. 왼쪽 인스펙터(I)는 같은 트랙의 채널 스트립 세부를 보여 준다. 믹서와 같은 상태이므로 한쪽을 바꾸면 다른 쪽에도 나타난다. 모든 트랙은 마지막에 마스터 버스로 합쳐진다.
+
+\section{모니터링: 미터를 믿고, 그다음 귀를 믿는다}
+
+컨트롤 룸(F4, 또는 믹싱 $\rightarrow$ 컨트롤 룸 표시/숨기기)은 별도의 마스터 모니터링 영역이다. 마스터 버스의 통합 라우드니스, 단기 라우드니스, 피크 값을 보여 주고, DIM($-20$ dB), MONO, SIDE($S=L-R$) 청취 스위치를 제공한다. 이 스위치는 모니터링 방식만 바꾸며 어떤 트랙 페이더도 움직이지 않는다. 마스터 페이더는 여전히 프로젝트 상태이고, 그 변경은 저장된다.
+
+\screenshot{mixer-console}{믹서 콘솔이 열려 있고 최소 세 개 트랙의 채널 스트립과 마스터 페이더 및 미터가 보인다.}
+
+\screenshot{control-room}{컨트롤 룸이 펼쳐져 있고 통합/단기 LUFS와 피크 dBTP 값이 보인다.}
+
+모니터링 환경 자체가 사람을 속일 수 있다. 헤드폰 믹싱은 저역을 너무 무겁게 만들기 쉽고, 거실 스피커 믹싱은 고역을 너무 밝게 만들기 쉽다. 최소 두 번 확인한다. 평소 모니터에서 한 번, 다른 헤드폰이나 다른 음량에서 한 번. 두 곳 모두에서 서는 균형이 실제일 가능성이 크다.
+
+\section{기준 트랙}
+
+기준 트랙은 멜로디를 베끼기 위한 것이 아니다. 이 곡이 얼마나 크고, 밝고, 넓어야 하는지를 보정한다. 실용적인 절차:
+
+\begin{enumerate}
+  \item 파일 $\rightarrow$ 오디오 파일 가져오기...로 기준 트랙을 미디어 풀에 가져온다.
+  \item 별도 오디오 트랙에 놓는다. 자기 소재와 같은 트랙에 겹쳐 놓지 않는다.
+  \item 그 기준 트랙의 이펙트를 우회해 원본 상태에 최대한 가깝게 재생한다.
+  \item 컨트롤 룸에서 기준의 통합 라우드니스와 피크를 읽고 크기를 적는다. 프로젝트로 돌아와 같은 것끼리(코러스 대 코러스) 비교하고, 곡 전체를 한 섹션과 비교하지 않는다.
+\end{enumerate}
+
+기준은 A/B 판단에만 쓴다. 최종 내보내기에 들어가면 안 된다. 내보내기 전에 기준 트랙을 뮤트하거나 제거해 곡과 함께 렌더링되지 않게 한다.
+
+\section{실용적인 믹싱 순서}
+
+아래 순서는 강제가 아니지만, 리버브를 먼저 넣고 나서 모든 레벨이 틀렸음을 발견하는 재작업을 피하게 해 준다.
+
+\begin{enumerate}
+  \item \term{거친 균형}: 모든 트랙 페이더를 합리적인 시작점에 두고 클리핑이나 왜곡이 없게 한다. 각 트랙을 솔로로 확인해 우발적인 뮤트, 솔로, 빠진 클립이 없는지 본다.
+  \item \term{게인 구조}: 각 트랙이 자기 장치 체인 안에서 합리적인 작업 레벨을 갖게 하고, 상대 균형은 페이더로 잡는다. 페이더는 ``누가 더 큰가''를 정하지 ``누가 왜곡을 고치는가''를 정하지 않는다.
+  \item \term{EQ}: 음색을 쫓기 전에 마스킹과 공진을 고친다. 보통 저역 충돌과 중역 마스킹을 먼저 다루고, 고역 미세 조정은 마지막에 남긴다.
+  \item \term{다이내믹스}: 필요에 따라 컴프레션, 리미팅, 게이팅을 더한다. 이펙트를 고르기 전에 어떤 문제를 푸는지 묻는다. 쓸 수 있어서 넣지 않는다.
+  \item \term{공간}: 여러 트랙이 하나의 공간을 공유하도록 보조 버스의 공유 리버브와 딜레이를 우선한다. 인서트 방식 공간은 가깝고 국소적인 효과에만 쓴다.
+  \item \term{오토메이션}: 볼륨, 팬, 센드, 이펙트 파라미터의 섹션 간 변화를 오토메이션으로 쓴다. 섹션 경계에서 갑작스러운 수동 변경을 하지 않는다.
+  \item \term{버스와 마무리}: 컨트롤 룸에서 라우드니스와 피크를 확인하고, 버스 처리와 내보내기 전 점검을 한 뒤, 프로젝트 안의 미터만이 아니라 내보낸 파일을 들어 본다.
+\end{enumerate}
+
+각 단계는 한 종류의 문제를 해결한다. 어떤 단계가 상황을 나쁘게 만들면 다른 방법을 시도할지 결정하기 전에 되돌린다. 해결되지 않은 단계 위에 이펙트를 더 쌓지 않는다.
+
+\section{연습}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item 8마디 구간을 잡고 ``거친 균형 $\to$ 게인 구조 $\to$ EQ $\to$ 다이내믹스 $\to$ 공간 $\to$ 오토메이션 $\to$ 버스 마무리'' 순서를 실행하며 단계마다 결정 하나를 기록한다.
+  \item 같은 기준 트랙을 컨트롤 룸에서 일반, DIM, MONO, SIDE로 들으며 차이를 최소 세 가지 적는다. 기준의 음량으로 자기 레벨을 판단하지 않는다.
+  \item 일곱 단계 순서를 프로젝트 노트에 적는다. 건너뛴 단계가 있으면 이유를 쓴다. 비워 두지 않는다.
+\end{enumerate}
+\end{exercise}
+
+\section{이 장의 도움말 주제 매핑}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+섹션 & 앱 내 도움말 앵커 \\
+\hline
+믹싱의 목표 & \texttt{mixing-goals} \\
+예반의 신호 경로 & \texttt{mixing-signal-flow} \\
+모니터링: 미터를 믿고, 그다음 귀를 믿는다 & \texttt{mixing-monitoring} \\
+기준 트랙 & \texttt{mixing-reference-track} \\
+실용적인 믹싱 순서 & \texttt{mixing-workflow} \\
+\hline
+\end{tabular}
+\caption{제1장 도움말 주제 매핑}
+\end{table}
+
+\section*{더 읽을거리}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 믹싱, 마스터링, 모니터링 뒤의 개요 판단을 채운다.
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: 주파수와 다이내믹스의 시각 예를 통해 컨트롤을 만지기 전에 문제를 듣는 습관을 만든다.
+\end{itemize}
