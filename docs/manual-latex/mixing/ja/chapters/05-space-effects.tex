@@ -1,0 +1,215 @@
+\chapter{空間エフェクト}
+\label{chap:space-effects}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{日本語訳: 楽は天地の和であり、礼は天地の秩序である。注: リバーブとディレイは音を空間に置き、その空間に秩序を与える。}
+
+空間エフェクトは「この音はどんな部屋にあるのか」に答える。リバーブは部屋、プレート、ホール、スプリングの残響を加え、ディレイは数えられるエコーを加える。どちらもトラックのインサートチェーン内に置くことも、共有のセンド／AUXリターン空間として置くこともできる。現在の Yeban にはワンクリックのリバーブがちょうど一つ、Freeverb がある。コンボリューションリバーブとピンポンディレイには完全なパラメータ仕様があるが、UI に手動インストールボタンはない。この章は「原理＋現状」を書き、仕様上のパラメータを実在しないつまみに変えない。
+
+\section{リバーブの四つの読み方}
+
+リバーブは、ただ可能な限り長い残響であればよいものではない。三つの期間が積み重なる。直接音の後の初期反射、その後に続く密な後期残響、そして高域が低域より先に消えるダンピングである。プリディレイはウェット信号全体を後ろへずらし、直接音が先に立場を確立できるようにする。ディケイ時間は残響の長さを、ダンピングは暗さを、ウェット／ドライは音源と空間の比率を決める。
+
+これらの値は互いに影響する。プリディレイが長すぎると残響が音源から離れ、ディケイが長すぎると密な箇所がぼやけ、ダンピングが少なすぎると残響が金属のように鳴り、ウェットが多すぎると音源が壁の後ろへ退く。空間エフェクトの調整は四つを全部上げることではなく、まず空間の大きさを選び、次に音源が聴き手からどれだけ離れているかを選ぶことである。
+
+\section{インサートとセンド}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {音源};
+  \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → リバーブ → コンボ → ディレイ};
+  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {バス};
+  \draw[->] (src) -- (ins);
+  \draw[->] (ins) -- (bus);
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {音源};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {センドゲイン};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {AUXリターン\\リバーブ};
+  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {バス};
+  \draw[->] (src2) -- (send);
+  \draw[->] (send) -- (aux);
+  \draw[->] (aux) -- (bus2);
+  \path (src2.south) ++(0,-5mm) coordinate (d1);
+  \path (bus2.south) ++(0,-5mm) coordinate (d2);
+  \draw[->, dashed] (src2.south) -- (d1) -- node[below] {ドライ} (d2) -- (bus2.south);
+\end{tikzpicture}
+\end{center}
+
+インサート方式はエフェクトをトラックのインサートチェーンへ直接置く。トラック全体がそこを通り、ウェット／ドライのバランスはエフェクト自身のウェット操作で決まる。「このトラックにはこの空間が必要」という場合、たとえばボーカル、スネア、ギターに向く。代償はトラックごとに一つのリバーブを持つことであり、エフェクトがインサートチェーン内にあるため、後からトラックゲインを変えるとウェット信号も変わる。
+
+センド方式は音源信号のコピーを AUXリターントラックへ送り、そこにリバーブを置く。リターンはバスへ送られる。複数のトラックが一つのリターンを共有でき、センドゲインは「各トラックがどれだけ送るか」を決める。ドラムキット、バッキングボーカルのグループ、楽器グループ全体が一つの空間を共有する場合に向く。代償はリターンのリバーブが共有されることであり、一つのトラックだけ別の部屋を要求できない。
+
+Yeban は両方の経路を公開している。選択したトラックで「install reverb」ができ、マスターバスでも「install reverb」ができる。センドストリップで「create send」ができ、送り先はプロジェクト内の最初の AUXリターン、センドゲインは −60〜+12 dB である。デバイスラックの「+ Aux Return」はリターントラックを作る。センドはリターンへ入り、その後リターン自身のインサートチェーンを通る。リターンにインストールされたものが、そこへ送られたすべてを処理する。
+
+\section{Yeban が実際に提供する三つの空間デバイス}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.15\linewidth}p{0.30\linewidth}p{0.39\linewidth}@{}}
+\hline
+デバイス & DSP & UI からの到達性 \\
+\hline
+Freeverb & チャンネルごとに8コム＋4オールパス、モノラル入力を合算、ステレオのウェット幅 & 選択トラックで「install reverb」をワンクリック。マスターバスにも「install reverb」がある。パラメータは読み取り専用で、つまみはない \\
+コンボリューションリバーブ & ディケイ時間とシードから IR を合成して畳み込む。外部 IR ファイルは読み込まない & 「install convolution」ボタンはない。プロジェクト／MCP の汎用デバイス挿入でのみ可能。デバイスカードは認識したパラメータを表示する \\
+ピンポンディレイ & 左右交互のエコー、フィードバック上限 0.95、チェーン末尾はコンボリューションの後 & 手動の「install delay」ボタンはない。ファクトリのドラムスタイルが自動で追加するか、MCP 経由 \\
+\hline
+\end{tabular}
+\caption{空間デバイスと実際の入口}
+\label{tab:space-devices}
+\end{table}
+
+インサートチェーンの順序は固定である。チャンネルストリップ → テープサチュレーション → Freeverb → コンボリューションリバーブ → ピンポンディレイ。ディレイは常にリバーブの後ろであり、リバーブとコンボリューションはどちらもチャンネルストリップとテープの後の信号を受け取る。この順序は提案ではなく、実際のデバイス投影順である。
+
+\section{Freeverb のパラメータ}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{reverb\_size} & ディケイ長（旧来の正規化操作値） & 0〜1 & 0.45 \\
+\texttt{reverb\_kind} & 0 ルーム／1 プレート／2 ホール／3 スプリング & 0〜3 & 0 \\
+\texttt{reverb\_decay\_s} & T60 リバーブ時間（秒）。0 は未設定で size を使用 & 0〜10 & 0 \\
+\texttt{reverb\_damp} & 残響内の高域ダンピング & 0〜1 & 0.35 \\
+\texttt{reverb\_wet} & ウェット経路のレベル。ドライ＝1−ウェット & 0〜1 & 0.25 \\
+\texttt{reverb\_predelay} & ウェット経路のプリディレイ（秒） & 0〜0.1 & 0.012 \\
+\hline
+\end{tabular}
+\caption{Freeverb のパラメータ仕様（インサート）}
+\label{tab:reverb-params}
+\end{table}
+
+\texttt{reverb\_size} と \texttt{reverb\_decay\_s} は加算されない。\texttt{decay\_s > 0} のとき、フィードバックは T60 の校正で決まり、\texttt{size} は関与しない。旧来の \texttt{size} 式が適用されるのは \texttt{decay\_s = 0} のときだけである。リバーブ時間を秒で設定するなら、正の \texttt{decay\_s} を書き、\texttt{size} で「足し足し」しない。
+
+\texttt{reverb\_kind} はディレイラインの配置とオールパスフィードバックを変える。ルーム、プレート、ホール、スプリングは同じ Freeverb トポロジーを共有し、スプリングはパラメータセットによる近似であって物理的なスプリングモデルではない。種類を変えるとディレイラインが再配置され、密度と色が変わるが、別のアルゴリズムにはならない。
+
+\texttt{reverb\_damp} は残響の高域だけに作用する。値が大きいほど残響は暗く短くなり、直接音には触れない。\texttt{reverb\_predelay} はウェット経路だけを遅らせ、ドライ音はその場に留まる。0.012 秒は既定の 12 ms、0.1 秒は 100 ms である。\texttt{reverb\_wet} はウェットレベルであり、DSP はドライを 1−ウェットとして扱う。独立したドライ／ウェット操作ではない。
+
+警告: 命名の罠。\texttt{reverb\_mix} と \texttt{reverb\_width} は、エンジンが\textbf{意図的に認識しない}綴りである。ウェット／ドライには \texttt{reverb\_wet}（別名 \texttt{reverb\_wet\_mix}）を使う。幅は仕様で公開されておらず（内部既定値 0.8）、\texttt{reverb\_width} をつまみとして使えない。誤った名前はデバイスカードの「未認識パラメータ」一覧に現れ、音は変わらない。
+
+\section{コンボリューションリバーブのパラメータ}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{conv\_predelay\_s} & ウェット経路のプリディレイ（秒） & 0〜0.1 & 0 \\
+\texttt{conv\_dry} & ドライレベル（リニア） & 0〜1 & 1 \\
+\texttt{conv\_wet} & ウェットレベル（リニア） & 0〜1 & 0.25 \\
+\texttt{conv\_ir\_gain\_db} & IR ゲイン（dB） & −60〜24 & 0 \\
+\texttt{conv\_ir\_decay\_s} & 合成 IR の指数ディケイ時定数（秒） & 0.005〜5 & 0.35 \\
+\texttt{conv\_ir\_seed} & 合成 IR の乱数シード & $0$〜$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0＝左右同一 IR、非ゼロ＝独立 IR & 0/1 & 0 \\
+\hline
+\end{tabular}
+\caption{コンボリューションリバーブのパラメータ仕様（インサート）}
+\label{tab:conv-params}
+\end{table}
+
+コンボリューションの IR は外部ファイルではない。エンジンが \texttt{conv\_ir\_decay\_s} と \texttt{conv\_ir\_seed} から合成する。ディケイは指数の時定数であり、T60 ではない。シードを変えると IR 内のランダムな細部が変わり、部屋の大きさは変わらない。\texttt{conv\_ir\_stereo} は構築時に焼き込まれる。0 は両チャンネルが同じ IR を使い、非ゼロは右チャンネルがシード＋黄金比定数から導かれた第二の IR を使う。オートメーション可能ではなく、変更するとデバイスを再構築する。
+
+UI に「install convolution」ボタンはないため、このパラメータ表は現在、プロジェクト／MCP からの書き込みと将来の配線のためのものであり、ユーザーがデバイスカード上でつまみを回すためのものではない。カードは既存のコンボリューションリバーブと認識済みパラメータを表示できるが、何もないところから作成はしない。
+
+\section{ピンポンディレイのパラメータ}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{delay\_time\_s} & ディレイ時間（秒） & 0.001〜2 & 0.3 \\
+\texttt{delay\_feedback} & フィードバック量 & 0〜0.95 & 0.3 \\
+\texttt{delay\_mix} & ウェットレベル。0 は段を構築しない & 0〜1 & 0 \\
+\texttt{delay\_damp} & フィードバックループ内の高域ダンピング & 0〜1 & 0 \\
+\texttt{delay\_ping\_pong} & ピンポン切替（非ゼロ＝真） & 0/1 & 1 \\
+\texttt{delay\_sync\_enabled} & テンポ同期切替 & 0/1 & 0 \\
+\texttt{delay\_sync\_num} & 同期の分子（拍） & 1〜16 & 3 \\
+\texttt{delay\_sync\_den} & 同期の分母（拍） & 1〜16 & 8 \\
+\texttt{delay\_sync\_dotted} & 付点切替（時間 ×1.5） & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{ピンポンディレイのパラメータ仕様（インサート、チェーン末尾）}
+\label{tab:delay-params}
+\end{table}
+
+\texttt{delay\_mix = 0} は段が構築されないことを意味し、「既定でオフ」であってバイパスではない。\texttt{delay\_sync\_enabled = 1} のとき、ディレイ時間は投影時にプロジェクトテンポから換算され、\texttt{delay\_time\_s} は直接適用されない。結果は 2.0 秒にクランプされる。\texttt{delay\_sync\_dotted = 1} は時間を 1.5 倍するので、「3/8 付点」は 3/8 × 1.5 拍であり、3/8 拍ではない。
+
+\section{Yeban で空間を設定する}
+
+\begin{enumerate}
+  \item まずインサートかセンドかを決める。一つのトラックに固有の空間なら、そのトラックを選び「install reverb」をクリックする。ドラムキットやボーカルグループで空間を共有するなら、「+ Aux Return」をクリックし、リターンにリバーブをインストールし、元のトラックで「create send」をクリックする。
+  \item インサート方式では、まず \texttt{reverb\_wet} を設定して音源と残響のバランスを取る。センド方式では、まずセンドゲインを設定し、その後リターンのリバーブウェットを設定する。「ウェット／ドライ」は別の場所にあり、一方の数値をもう一方に当てはめない。
+  \item \texttt{reverb\_predelay} を設定する。短いプリディレイは残響を近く保ち、長いプリディレイは音源を先に語らせる。ウェット経路だけを遅らせ、トラック全体を動かすことはない。
+  \item 秒単位の時間が欲しいときは \texttt{reverb\_decay\_s} を優先する。\texttt{reverb\_size} は素早い試聴にだけ使う。両者を加算可能として扱わない。
+  \item 最後に \texttt{reverb\_damp} で仕上げる。残響が明るく硬ければダンピングを上げ、鈍く短ければ下げる。明るさを足すためにウェットを使わない。
+\end{enumerate}
+
+\screenshot{device-rack-reverb-installed}{デバイスラックでトラックが選択され、デバイスカードにリバーブと認識済みパラメータの表示がある。下のセンドストリップにリバーブのつまみはない。}
+
+\screenshot{send-aux-reverb}{元トラックのセンドストリップに「Send → Aux」行とゲインスライダーがあり、AUXリターントラックにはリバーブがインストールされている。}
+
+\section{よくある誤り}
+
+\begin{itemize}
+  \item \textbf{\texttt{reverb\_mix} をパラメータ名として使う。} エンジンは認識しない。正しい綴りは \texttt{reverb\_wet} である。誤った名前はエラーにならず、「未認識パラメータ」に入り、音は変わらない。
+  \item \textbf{\texttt{reverb\_size} と \texttt{reverb\_decay\_s} の両方を引く。} 加算されない。\texttt{decay\_s > 0} のとき \texttt{size} は関与しない。秒には \texttt{decay\_s}、素早い試聴には \texttt{size} を使う。
+  \item \textbf{プリディレイをトラック全体のオフセットと見なす。} ウェット経路だけを遅らせ、ドライ音は動かず、トラックが遅れて到着することもない。
+  \item \textbf{\texttt{reverb\_wet} をドライ／ウェット比と見なす。} これはウェットレベルであり、ドライは自動的に 1−ウェットである。ウェットが増えるほどドライは減る。
+  \item \textbf{全トラックにリバーブを挿してから、空間が不揃いだと不満を言う。} インサート方式はトラックごとの空間向けであり、共有空間には一つの AUXリターンとセンドを使う。
+  \item \textbf{コンボリューションリバーブを「IR ファイルを読み込む」ものと見なす。} Yeban のコンボリューション IR はディケイ時間とシードから合成され、外部 IR の読み込み入口はない。
+  \item \textbf{\texttt{delay\_mix = 0} をバイパスと見なす。} 段が構築されていないという意味である。デバイスがカード上に残っていても、チェーンには入っていない。
+\end{itemize}
+
+\section{リファレンストラックとミキシングエンジニアのヒント}
+
+\textbf{リファレンストラック: Adele「Hello」。} ヴァースの親密で抑制された環境音が、コーラスで巨大なホールの残響へ変わり、歌詞の明瞭さを保ちながら感情のスケールを広げる。
+
+\begin{tipbox}
+\textbf{Manny Marroquin／Serban Ghenea のアプローチ}（出典: \emph{Sound On Sound} インタビュー）: 濁ったリバーブはウェットレベルだけから来ることは少ない。リバーブ残響内の低域の盛り上がりと耳に刺さる高域から来る。リバーブリターンをフィルタリングする（古典的な「Abbey Road」リバーブ EQ カーブ）ことで、空間をきれいに保つ。\\
+\textbf{Yeban では}: ボーカルを Freeverb またはコンボリューションリバーブを動かす専用のアシストトラックへ送り、そのリターンに Yeban の3バンド EQ を挿して低域と硬い高域を削る。
+\end{tipbox}
+
+\section{演習}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item ボーカルを選び、同じ空間を一度はインサートリバーブで、一度は AUXリターンのセンド経由で作る。ドライ信号は変えずに、ウェット信号の混ざり方を比較する。
+  \item プロジェクト／MCP の書き込み経路が使えるとき、\texttt{reverb\_predelay} を 0 から 0.03 秒へ変え、直接音と残響の分離を聴く。デバイスカードにつまみがあるふりをしない。
+  \item 密な区間で \texttt{reverb\_decay\_s} を短くするか \texttt{reverb\_wet} を下げ、「空間が小さい」と「ただ静か」を比較する。
+\end{enumerate}
+\end{exercise}
+
+\section{ヘルプトピック対応}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+節 & アプリ内ヘルプのアンカー \\
+\hline
+リバーブの四つの読み方 & \texttt{space-reverb-basics} \\
+インサートとセンド & \texttt{space-insert-vs-send} \\
+Yeban が実際に提供する三つの空間デバイス & \texttt{space-devices-status} \\
+Freeverb のパラメータ & \texttt{space-reverb-params} \\
+コンボリューションリバーブのパラメータ & \texttt{space-convolution-params} \\
+ピンポンディレイのパラメータ & \texttt{space-delay-params} \\
+Yeban で空間を設定する & \texttt{space-workflow} \\
+よくある誤り & \texttt{space-mistakes} \\
+\hline
+\end{tabular}
+\caption{第5章のヘルプトピック対応}
+\end{table}
+
+\section*{参考資料}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound のレビュー。リバーブ、ディレイ、空間デバイスのレビューを読み、部屋の感触と残響長のトレードオフを補足する。
+\item \url{https://www.ableton.com/en/blog/} — Ableton ブログ。プロデューサーがセンド／リターンチェーンで共有空間を作る方法を、トラックごとに一つのリバーブを置く以上の視点で見る。
+\end{itemize}
