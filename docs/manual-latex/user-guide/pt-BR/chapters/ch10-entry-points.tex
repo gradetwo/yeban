@@ -1,0 +1,138 @@
+% Guia do Usuário do Yeban — Capítulo 10: Terminal e pontos de entrada de automação (português)
+% Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH10.
+% Fontes: README.md, docs/README.md, docs/tool-availability.md,
+% presença de crates/yeban-tui, chaves de cli.rs. As contagens de ferramentas nunca são copiadas à mão.
+
+\chapter{Terminal e pontos de entrada de automação}
+\label{ch:entry-points}
+
+\classquote{天下同归而殊涂，一致而百虑。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Tradução: “Tudo sob o céu retorna a um só fim, embora os caminhos difiram; tudo alcança um só objetivo, embora os pensamentos sejam muitos.” A GUI, o terminal e o MCP são entradas diferentes para o mesmo projeto.}
+
+
+
+
+
+O mesmo projeto pode ser operado por três pontos de entrada: a GUI de desktop, uma TUI de
+terminal e a CLI de linha de comando, além de uma superfície de ferramentas MCP para agentes
+de IA. Eles compartilham um modelo de projeto e um backend, então fazem o mesmo trabalho com
+estilos de interação diferentes. Este capítulo dedica uma seção a cada um e diz quando usar
+cada qual.
+
+\section{TUI}
+
+O Yeban oferece um ponto de entrada de interface de usuário de terminal (TUI), com
+código-fonte em \texttt{crates/yeban-tui}. Ele serve a configurações sem desktop gráfico ou
+a usuários que preferem trabalhar no terminal, sem abrir uma janela; os painéis e as teclas
+que ele realmente oferece são documentados pela própria ajuda desse ponto de entrada, não
+copiados à mão aqui, onde poderiam ficar desatualizados.
+
+\begin{table}[htbp]
+\centering
+\caption{Para que serve cada ponto de entrada}
+\label{tab:ch10-entry-compare}
+\begin{tabular}{ll}
+\hline
+Ponto de entrada & Ideal para \\
+\hline
+GUI de desktop & Arranjos do dia a dia, notas, mixagem, feedback visual \\
+TUI & Ambientes de terminal, sem desktop gráfico, shells remotos \\
+CLI & Trabalho em lote, scripts, exportação, CI \\
+MCP & Agentes de IA editando e consultando por chamadas de ferramentas \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{CLI}
+
+\subsection{Leia a ajuda primeiro}
+
+A lista completa de chaves e os códigos de saída vêm de \texttt{yeban-app --help}; este
+capítulo é um guia, não um substituto. Entradas comuns:
+
+\begin{description}
+  \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote).
+  \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo inalcançável falha ruidosamente em vez de degradar silenciosamente.
+  \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa podem limitá-lo a faixas nomeadas.
+  \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
+  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (energia/frequência/densidade/emoção com um resumo de anomalias).
+  \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (a mesma fonte da Ajuda $\to$ Atalhos da GUI).
+  \item[\texttt{--headless}] Executar em uma máquina sem monitor.
+\end{description}
+
+\subsection{Conheça os recursos condicionais}
+
+Algumas chaves são controladas por recursos de compilação. Em uma compilação padrão, o
+\texttt{in-process-mcp} relacionado ao MCP está ligado — mas ``compilado junto'' não é
+``escutando'': em tempo de execução, ainda é preciso passar \texttt{--enable-mcp-http} ou a
+variável de ambiente \texttt{YEBAN\_MCP\_HTTP=1}. Com \texttt{--no-default-features}, chamar
+uma chave controlada produz um erro de uso nomeando o recurso (código de saída 2), nunca uma
+ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
+\texttt{--export-logic} estão desligadas por padrão e só compilam quando solicitadas.
+
+\section{MCP}
+
+\subsection{Duas formas, um registro}
+
+O MCP tem duas formas que compartilham um único registro \texttt{TOOLS} e a mesma
+implementação de domínio:
+
+\begin{description}
+  \item[Forma A (forma de biblioteca)] Hospedada em processo pelo \texttt{yeban-app}, para um agente de IA trabalhando em uma DAW em execução; o transporte é HTTP de loopback (\textbf{somente} \texttt{127.0.0.1}) ou chamadas diretas em processo.
+  \item[Forma B (forma binária)] Um binário autônomo \texttt{yeban-mcp} sobre stdio para trabalho em lote sem GUI.
+\end{description}
+
+A escuta de rede vincula somente o endereço de loopback, nunca \texttt{0.0.0.0} — uma linha
+vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca está em seus
+recursos padrão; somente o host pode habilitá-lo por encaminhamento.
+
+\screenshot{ch10-mcp-modes}{As duas formas do MCP: montagem no aplicativo por HTTP de loopback, binário autônomo por stdio}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {One TOOLS registry};
+  \node[box, below left=of a] (b) {Form A: in-app mount};
+  \node[box, below right=of a] (c) {Form B: standalone binary};
+  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio batch};
+  \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
+\end{tikzpicture}
+\caption{Ambas as formas do MCP compartilham um registro; a escuta de rede vincula somente o loopback}
+\label{fig:ch10-mcp-forms}
+\end{figure}
+
+\subsection{Não confie em contagens de ferramentas copiadas à mão}
+
+A contagem de ferramentas deve ser lida ao vivo a partir das três constantes em
+\texttt{crates/yeban-mcp/src/tools.rs} e do enum em
+\texttt{schemas/mcp-tools.schema.json}: os números na documentação ficaram desatualizados
+repetidamente, e manuais antigos discordam entre si. Este capítulo deliberadamente não
+fornece nenhum número concreto.
+
+Algumas ferramentas dependem de um provedor injetado pelo host (por exemplo, um serviço
+externo de canto SVS). A Forma B não tem injetor, então chamar uma ferramenta dessas retorna
+o contrato \texttt{providerUnavailable} em vez de fingir sucesso.
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\label{tab:ch10-help}
+\begin{tabular}{ll}
+\hline
+Seção & Tópico de ajuda \\
+\hline
+TUI & \texttt{entry-tui} \\
+CLI: ajuda / chaves comuns & \texttt{entry-cli-switches} \\
+CLI: recursos condicionais & \texttt{entry-cli-features} \\
+MCP: duas formas & \texttt{entry-mcp-forms} \\
+MCP: contagens de ferramentas e provedores & \texttt{entry-mcp-tools} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{O que você será capaz de fazer} Escolher o ponto de entrada certo para a situação, conhecer as chaves comuns da CLI e os recursos condicionais, e explicar que ambas as formas do MCP compartilham um registro, enquanto a escuta de rede vincula somente o loopback.
+
+\paragraph{Exercício prático} Use \texttt{yeban-app --help} para encontrar a chave exata de exportação de stems, exporte os stems pela GUI e pela CLI para o mesmo projeto e compare os recibos; execute \texttt{yeban-app --print-shortcuts} e compare com o painel da GUI; por fim, confirme que sem \texttt{--enable-mcp-http} a porta HTTP do MCP não está escutando.
