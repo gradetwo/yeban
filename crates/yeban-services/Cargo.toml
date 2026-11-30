@@ -1,6 +1,6 @@
 [package]
 name = "yeban-services"
-description = "[v1.1.0 规划；当前零实现] 外部协同服务（RX 联动、热重载、MLS 校准均未实现）"
+description = "[v1.1.0] 外部协同服务：仅实现文件变化热重载提示（需用户确认，不自动重载）；RX 联动、MLS 校准未实现"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
