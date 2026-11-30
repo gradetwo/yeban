@@ -9,10 +9,11 @@
   - 版本不写死: `__YEBAN_VERSION__` 占位符由打包脚本替换成根 Cargo.toml 的
     [workspace.package] version (MSI 的 ProductVersion 不能带预发布后缀,
     脚本会先剥掉 `-suffix` 再替换)。
-  - UpgradeCode 与两个组件 GUID 是**产品身份**, 一旦发布不许再改:
+  - UpgradeCode 与各组件 GUID 是**产品身份**, 一旦发布不许再改:
     改 UpgradeCode = 系统把新版当成另一个产品, 升级变并存安装。
   - 源文件目录不写死: `$(var.SourceDir)` 由打包脚本用 `-d SourceDir=<stage 目录>`
-    传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe / LICENSE)。
+    传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe / LICENSE /
+    BUILD-INFO.txt)。
   - 元数据 (Name / Manufacturer) 刻意只用 ASCII: MSI 的 codepage 处理对 CJK
     名字没有仓库内实证, 不拿发布物冒险; 中文名留给快捷方式之外的展示面。
 -->
@@ -29,6 +30,11 @@
           <File Id="fil.YebanApp" Source="$(var.SourceDir)\yeban-app.exe" KeyPath="yes" />
           <File Id="fil.YebanMcp" Source="$(var.SourceDir)\yeban-mcp.exe" />
           <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
+        </Component>
+        <!-- 构建元数据独立成组件: 升级时新组件必定安装, 不会因旧组件已存在而
+             漏掉 BUILD-INFO.txt。内容与 tar.gz 里的同一份 stage 文件逐字一致。 -->
+        <Component Id="cmp.BuildInfo" Guid="{85888491-D7DC-5E4A-BE6B-569C0C2B2881}">
+          <File Id="fil.BuildInfo" Source="$(var.SourceDir)\BUILD-INFO.txt" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
@@ -47,6 +53,7 @@
 
     <Feature Id="fea.Main" Title="Yeban" Level="1">
       <ComponentRef Id="cmp.MainExecutables" />
+      <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.StartMenuShortcut" />
     </Feature>
   </Package>

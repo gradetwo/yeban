@@ -10,6 +10,8 @@
 
   约定同 yeban.wxs: 版本占位 `__YEBAN_VERSION__` 由脚本替换; 源目录经
   candle 的 `-d SourceDir=<stage 目录>` 传入; 元数据只用 ASCII (codepage 无实证)。
+  stage 目录与 tar.gz 同一份: yeban-app.exe / yeban-mcp.exe / LICENSE /
+  BUILD-INFO.txt。
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="Yeban" Language="1033" Version="__YEBAN_VERSION__"
@@ -26,6 +28,10 @@
             <File Id="fil.YebanApp" Source="$(var.SourceDir)\yeban-app.exe" KeyPath="yes" />
             <File Id="fil.YebanMcp" Source="$(var.SourceDir)\yeban-mcp.exe" />
             <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
+          </Component>
+          <!-- 与 v4 版同一组件 GUID; 独立组件保证升级安装也会落 BUILD-INFO.txt。 -->
+          <Component Id="cmp.BuildInfo" Guid="{85888491-D7DC-5E4A-BE6B-569C0C2B2881}">
+            <File Id="fil.BuildInfo" Source="$(var.SourceDir)\BUILD-INFO.txt" KeyPath="yes" />
           </Component>
         </Directory>
       </Directory>
@@ -44,6 +50,7 @@
 
     <Feature Id="fea.Main" Title="Yeban" Level="1">
       <ComponentRef Id="cmp.MainExecutables" />
+      <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.StartMenuShortcut" />
     </Feature>
   </Product>

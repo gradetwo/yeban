@@ -279,6 +279,9 @@ jobs:
             printf 'sha256(yeban-app): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-app${{ matrix.exe }}','rb').read()).hexdigest())")"
             printf 'sha256(yeban-mcp): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-mcp${{ matrix.exe }}','rb').read()).hexdigest())")"
           } > "stage/$NAME/BUILD-INFO.txt"
+          # MSI/DEB/DMG 都消费同一份 stage；BUILD-INFO 缺了不许静默打包，直接让本腿红。
+          test -s "stage/$NAME/BUILD-INFO.txt" \
+            || { echo "::error::stage/$NAME/BUILD-INFO.txt 未生成或为空 ⇒ 构建元数据缺失"; exit 1; }
 
           # 哈希与打包一律用 python3 + tar 的跨平台写法：macOS 没有 GNU sha256sum
           # 与 GNU timeout；macOS 与 Windows Git Bash 的 tar 都是 BSD 系，不认
@@ -382,7 +385,7 @@ jobs:
           #   DEB：dpkg-deb 结构断言 + 实装（dpkg -i → --version 对账 → 卸载）；
           #   DMG：hdiutil verify + 挂载断言 + codesign --verify（原生腿另跑 --version；
           #        x86_64 交叉腿在 arm64 runner 上只验结构与签名，YEBAN_PKG_SKIP_RUN=1）；
-          #   MSI：msiexec /a 管理安装解包断言 + --version 对账。
+          #   MSI：msiexec /a 管理安装解包断言 + --version 对账 + BUILD-INFO.txt 同源校验。
           # 任一脚本红 ⇒ 本腿红 ⇒ publish 不跑（needs: build），不发半套。
           VERSION="$(python3 - <<'PY'
           try:

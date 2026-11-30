@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 把 workflow 已生成的 stage 目录 (yeban-app.exe / yeban-mcp.exe / LICENSE,
-# 与 tar.gz 同一份) 打成 Windows .msi 安装包 (WiX Toolset v4+)。
+# 把 workflow 已生成的 stage 目录 (yeban-app.exe / yeban-mcp.exe / LICENSE /
+# BUILD-INFO.txt, 与 tar.gz 同一份) 打成 Windows .msi 安装包 (WiX Toolset v4+).
 #
 # 用法 (在 windows runner 的 Git Bash 里跑):
 #   bash scripts/dev/package-windows-msi.sh <stage目录> <target> <输出目录>
@@ -10,8 +10,10 @@
 #   yeban-<工作区版本>-x86_64-pc-windows-msvc.msi (+ 同名 .sha256 侧车)
 #
 # 安装行为 (源文件 resources/windows/yeban.wxs, 产品身份 GUID 写死在那里):
-#   装两 exe + LICENSE 到 Program Files\Yeban、开始菜单快捷方式、注册卸载项、
-#   MajorUpgrade 就地升级。perMachine, 需要管理员权限安装 —— 桌面 DAW 的常态。
+#   装两 exe + LICENSE + BUILD-INFO.txt 到 Program Files\Yeban、开始菜单快捷方式、
+#   注册卸载项、MajorUpgrade 就地升级。perMachine, 需要管理员权限安装 ——
+#   桌面 DAW 的常态。BUILD-INFO.txt 与 Linux 包字段一致 (commit / rustc /
+#   features / sha256), 用于确认 nightly 构建来源。
 #
 # 工具来源 (仓库纪律: 只用发行版工具, 不下随机二进制):
 #   PATH 里有现成的就用; 没有就 `choco install wixtoolset -y` (Chocolatey 是
@@ -30,8 +32,9 @@
 # 自验 (脚本内, 失败即非零退出):
 #   msiexec /a 管理安装 (只解包不注册) 到临时目录 —— 经 PowerShell
 #   Start-Process -Wait 调用 (msiexec 本体不等完成, 裸调会假绿) ——
-#   断言 yeban-app.exe / yeban-mcp.exe 落地, 再跑解出的 yeban-app.exe
-#   --version 与清单版本逐字对账。
+#   断言 yeban-app.exe / yeban-mcp.exe / BUILD-INFO.txt 落地, 再跑解出的
+#   yeban-app.exe --version 与清单版本逐字对账; BUILD-INFO.txt 必须与 stage
+#   源文件逐字相同 (即与 Linux tar.gz 里的构建元数据同源)。
 #
 # 退出码: 0 = 成功; 非 0 = 任一环节失败。
 set -euo pipefail
@@ -93,6 +96,28 @@ exit $p.ExitCode
 PS1
 }
 
+validate_build_info() {
+  local f="$1"
+  [[ -s "$f" ]] || die "BUILD-INFO.txt 为空: $f"
+  local key
+  for key in 'target:' 'source commit:' 'rustc:' 'features:' 'built at' \
+             'sha256(yeban-app):' 'sha256(yeban-mcp):'; do
+    grep -Fq -- "$key" "$f" \
+      || die "BUILD-INFO.txt 缺字段 '$key': $f"
+  done
+}
+
+assert_same_bytes() {
+  python3 - "$1" "$2" <<'PY'
+import pathlib, sys
+left = pathlib.Path(sys.argv[1])
+right = pathlib.Path(sys.argv[2])
+if left.read_bytes() != right.read_bytes():
+    print(f"[pkg-msi][fail] 文件内容不一致: {left} != {right}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+}
+
 if [[ "${1:-}" == "--dump-admin-install-ps1" ]]; then
   out_ps1="${2:?用法: package-windows-msi.sh --dump-admin-install-ps1 <path>}"
   write_admin_install_ps1 "$out_ps1"
@@ -113,9 +138,10 @@ target="${2:?用法: package-windows-msi.sh <stage目录> <target> <输出目录
 out_dir="${3:?用法: package-windows-msi.sh <stage目录> <target> <输出目录>}"
 
 validate_target "$target"
-for f in yeban-app.exe yeban-mcp.exe LICENSE; do
+for f in yeban-app.exe yeban-mcp.exe LICENSE BUILD-INFO.txt; do
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
+validate_build_info "$stage_dir/BUILD-INFO.txt"
 
 version="$(read_version)"
 [[ -n "$version" ]] || die "版本解析为空"
@@ -212,6 +238,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass \
   || die "msiexec /a 管理安装失败 (退出码见上)"
 [[ -f "$admin_dir/Yeban/yeban-app.exe" ]] || die "管理安装后 yeban-app.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-mcp.exe" ]] || die "管理安装后 yeban-mcp.exe 没落地: $admin_dir/Yeban"
+[[ -f "$admin_dir/Yeban/BUILD-INFO.txt" ]] || die "管理安装后 BUILD-INFO.txt 没落地: $admin_dir/Yeban"
+assert_same_bytes "$stage_abs/BUILD-INFO.txt" "$admin_dir/Yeban/BUILD-INFO.txt" \
+  || die "MSI 内 BUILD-INFO.txt 与 stage 不一致 (构建元数据被改写或缺失)"
 got="$("$admin_dir/Yeban/yeban-app.exe" --version)"
 echo "msi --version: $got"
 [[ "$got" == "yeban-app $version" ]] \
