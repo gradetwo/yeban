@@ -67,6 +67,12 @@ const BACKFILLED_ASSET_LICENSE: &str = "unknown";
 /// 有了这条，`open_project_file` 就不必把任意大的文件读进内存再让容器去拒绝。
 pub const MAX_PROJECT_FILE_BYTES: u64 = 1 << 32;
 
+/// 版本过新时给用户的下载 / 检查更新入口（T-FIX-2002212）。
+///
+/// 桌面端没有内置自更新器；把官方发布页写进错误文案，用户至少有一个可复制 /
+/// 可点击的确定入口，而不是只看到英文 schema 裁决。
+pub const UPGRADE_URL: &str = "https://github.com/gradetwo/yeban/releases";
+
 /// 打开一个 `.yeban` 文件时的可注入上限。
 ///
 /// 为什么把上限做成结构体而不是常量：判据要在**几十字节**的数据上触发"文件过大 / 炸弹"，
@@ -191,6 +197,21 @@ impl OpenError {
             | Self::PresetReference { .. } => None,
         }
     }
+
+    /// 是不是"工程由更新版本写入"：返回 `(工程要求, 本程序支持)`。
+    ///
+    /// 调用方要放升级按钮 / 发通知时按类型判断，⛔ 不匹配中英文错误串。
+    #[must_use]
+    pub const fn version_too_new(&self) -> Option<(u32, u32)> {
+        match self.container() {
+            Some(ContainerError::VersionTooNew {
+                required,
+                supported,
+                ..
+            }) => Some((*required, *supported)),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for OpenError {
@@ -214,6 +235,16 @@ impl fmt::Display for OpenError {
                 referenced_by.join(", ")
             ),
             Self::PresetReference { detail } => write!(formatter, "预制引用校验失败: {detail}"),
+            Self::Container(ContainerError::VersionTooNew {
+                required,
+                supported,
+                ..
+            }) => write!(
+                formatter,
+                "这个工程由更新版本的 Yeban 写入（工程版本 {required}，当前程序支持到 {supported}）。\
+                 请升级 Yeban 后重新打开；下载/检查更新: {UPGRADE_URL}。\
+                 本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。"
+            ),
             Self::Container(error) => write!(formatter, "容器被拒绝: {error}"),
             Self::NotAYebanContainer { path, container } => write!(
                 formatter,

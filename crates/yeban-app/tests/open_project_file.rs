@@ -29,6 +29,7 @@ use yeban_app::open::{
 };
 use yeban_model::container::{ContainerError, ContainerLimits, write_project_container};
 use yeban_model::ids::AssetHash;
+use yeban_model::project::READER_SCHEMA_VERSION;
 use yeban_model::samples::filled_project;
 
 /// 判据 23: 磁盘上的真 `.yeban` 能被公开入口打开，工程 / 历史 / 资产全保真。
@@ -121,6 +122,47 @@ fn public_entry_refuses_broken_and_oversized_files() {
         open_project_archive_file(&full, &bomb),
         Err(OpenError::Container(ContainerError::EntryTooLarge { .. }))
     ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 打开**更新版本**写出的工程：错误必须是给用户看的升级提示，
+/// 不能只剩一句"容器被拒绝" + 英文 schema 报错。
+#[test]
+fn newer_project_reports_an_actionable_upgrade_prompt() {
+    let mut project = filled_project();
+    project.schema_version = READER_SCHEMA_VERSION + 1;
+    let bytes =
+        write_project_container(&project, b"newer-history", &BTreeMap::new()).expect("写出容器");
+
+    let dir = std::env::temp_dir().join(format!("yeban-open-newer-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    let path = dir.join("newer.yeban");
+    std::fs::write(&path, &bytes).expect("写临时容器");
+
+    let error = open_project_file(&path).expect_err("更新版本工程必须被拒绝");
+    assert_eq!(
+        error.version_too_new(),
+        Some((READER_SCHEMA_VERSION + 1, READER_SCHEMA_VERSION)),
+        "上层必须能按类型拿到两侧版本，才能放升级按钮/通知"
+    );
+    let text = error.to_string();
+    assert!(
+        !text.contains("容器被拒绝"),
+        "不能把版本过新折叠成通用容器拒绝；实际: {text}"
+    );
+    assert!(
+        text.contains("请升级 Yeban"),
+        "必须明确告诉用户升级 Yeban；实际: {text}"
+    );
+    assert!(
+        text.contains("https://github.com/gradetwo/yeban/releases"),
+        "必须给出可操作的下载/更新入口；实际: {text}"
+    );
+    assert!(
+        text.contains("未修改"),
+        "必须说明旧版本没有改写这个文件；实际: {text}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

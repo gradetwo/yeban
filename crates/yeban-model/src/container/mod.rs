@@ -561,6 +561,21 @@ pub enum ContainerError {
         /// `ModelError` 的原文。
         detail: String,
     },
+    /// 工程由**更新版本**的 Yeban 写入：文档要求 `required`，本构建只支持到
+    /// `supported`。这是 [`Self::SchemaRejected`] 里**可操作**的一档 ——
+    /// 用户该做的是升级程序，而不是把文件当成坏文件（T-FIX-2002212）。
+    ///
+    /// 单独成变体而不是继续塞进 `SchemaRejected`：上层要能**按类型**给出
+    /// "请升级 Yeban / 下载更新 / 文件未被修改" 的提示，而不是靠匹配英文串。
+    #[error("project requires Yeban {required}, this build supports {supported}: {detail}")]
+    VersionTooNew {
+        /// 文档要求的最低 Yeban 版本（schema 版本或 min_reader_version）。
+        required: u32,
+        /// 本读取器/构建支持的最高版本。
+        supported: u32,
+        /// `ModelError` / 版本头探针的原文，供诊断保留精确依据。
+        detail: String,
+    },
     /// 路由音频子图成环：保留 `validate()` 的类型化裁决，不压成字符串，
     /// 供上层映射到契约错误码 `ROUTING_CYCLE_DETECTED`。
     #[error("routing cycle detected: {}", crate::error::format_cycle_path(path))]
@@ -850,7 +865,7 @@ struct ProjectHeaderProbe {
 /// 是不是当前读取器能打开的工程容器」，不需要把整包资产解码进内存（整包
 /// 解码的性能问题属于 T-FIX-290）。判定口径与 [`read_project_container`]
 /// 的版本门一致：`schema_version` 或 `min_reader_version` 高于
-/// [`crate::project::READER_SCHEMA_VERSION`] ⇒ [`ContainerError::SchemaRejected`]。
+/// [`crate::project::READER_SCHEMA_VERSION`] ⇒ [`ContainerError::VersionTooNew`]。
 ///
 /// # Errors
 ///
@@ -868,7 +883,9 @@ pub fn read_project_document_header(
         }
     })?;
     if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
-        return Err(ContainerError::SchemaRejected {
+        return Err(ContainerError::VersionTooNew {
+            required: probe.schema_version,
+            supported: crate::project::READER_SCHEMA_VERSION,
             detail: format!(
                 "文档 schema_version={} 高于当前读取器支持的 {}",
                 probe.schema_version,
@@ -877,7 +894,9 @@ pub fn read_project_document_header(
         });
     }
     if probe.min_reader_version > crate::project::READER_SCHEMA_VERSION {
-        return Err(ContainerError::SchemaRejected {
+        return Err(ContainerError::VersionTooNew {
+            required: probe.min_reader_version,
+            supported: crate::project::READER_SCHEMA_VERSION,
             detail: format!(
                 "文档要求最低读取器版本 {}，当前读取器 {}",
                 probe.min_reader_version,
@@ -906,6 +925,7 @@ pub fn read_project_document_header(
 /// - 资产名不是规范 SHA-256（[`ContainerError::InvalidAssetName`]）或内容哈希不符
 ///   （[`ContainerError::AssetHashMismatch`]）；
 /// - `project.json` 反序列化失败（[`ContainerError::InvalidProjectJson`]）；
+/// - 工程由更新版本写入，本读取器版本门拒绝（[`ContainerError::VersionTooNew`]）；
 /// - `project.json` 通过反序列化但违反模型不变量（非法 BPM、拍号、路由环、
 ///   悬空引用等，[`ContainerError::SchemaRejected`]）；
 /// - 内嵌预制条目名非法或超过 64 KiB（[`ContainerError::ContainerSerialization`]）；
@@ -975,11 +995,21 @@ pub fn read_project_container(
     })?;
     // 版本门 [ROAD-M1-001]：比本读取器新的文档必须**拒绝**（错误原文带两侧版本）。
     // 放在反序列化之后、返回之前：此处是 GUI / TUI / CLI 打开容器的**唯一**入口。
-    project
-        .check_readable()
-        .map_err(|error| ContainerError::SchemaRejected {
+    project.check_readable().map_err(|error| match error {
+        ModelError::SchemaVersionTooNew { found, supported } => ContainerError::VersionTooNew {
+            required: found,
+            supported,
             detail: error.to_string(),
-        })?;
+        },
+        ModelError::ReaderTooOld { required, actual } => ContainerError::VersionTooNew {
+            required,
+            supported: actual,
+            detail: error.to_string(),
+        },
+        other => ContainerError::SchemaRejected {
+            detail: other.to_string(),
+        },
+    })?;
     // 模型不变量门：`serde` 只保证 JSON 形状，`validate()` 才检查 BPM、拍号、
     // 路由图与悬空引用。桌面端 open/startup 直接透传本函数，若不在这里执行，
     // 非法工程会绕过所有 GUI/TUI/CLI 共用的容器入口进入运行态。

@@ -14,10 +14,11 @@ use proptest::prelude::*;
 use yeban_model::container::{
     ASSETS_DIR, ContainerEntry, ContainerError, ContainerLimits, HISTORY_DAG_NAME,
     PROJECT_JSON_NAME, PROPOSALS_JSON_NAME, ProjectArchive, asset_entry_name, read_container,
-    read_project_container, write_container, write_project_container,
+    read_project_container, read_project_document_header, write_container, write_project_container,
     write_project_container_borrowed, write_project_container_with_presets_borrowed,
     write_project_container_with_proposals_borrowed,
 };
+use yeban_model::project::READER_SCHEMA_VERSION;
 use yeban_model::{AssetHash, YebanProjectV1};
 
 /// 确定性的伪随机字节（splitmix64）：不引入任何依赖，也不依赖系统随机源。
@@ -545,6 +546,68 @@ fn invalid_project_bpm_is_rejected_at_container_boundary() {
         }
         other => panic!("非法 BPM 必须在容器入口被 SchemaRejected 拒绝，实际：{other:?}"),
     }
+}
+
+/// 更新版本的工程必须拿到**专用**的版本过新裁决，而不是泛化 `SchemaRejected`。
+/// 读全文入口与只读版本头预检必须给出同一个类型化原因（T-FIX-2002212）。
+#[test]
+fn newer_schema_version_gets_the_dedicated_version_error() {
+    let project = YebanProjectV1 {
+        schema_version: READER_SCHEMA_VERSION + 1,
+        ..YebanProjectV1::default()
+    };
+    let bytes = write_project_container(&project, b"[]", &BTreeMap::new()).expect("写出容器");
+
+    match read_project_container(&bytes, &ContainerLimits::default()) {
+        Err(ContainerError::VersionTooNew {
+            required,
+            supported,
+            detail,
+        }) => {
+            assert_eq!(required, READER_SCHEMA_VERSION + 1);
+            assert_eq!(supported, READER_SCHEMA_VERSION);
+            assert!(
+                detail.contains("schema_version"),
+                "诊断必须保留原始版本错误，实际：{detail}"
+            );
+        }
+        other => panic!("更新版本工程必须报 VersionTooNew，实际：{other:?}"),
+    }
+
+    match read_project_document_header(&bytes, &ContainerLimits::default()) {
+        Err(ContainerError::VersionTooNew {
+            required,
+            supported,
+            ..
+        }) => {
+            assert_eq!(required, READER_SCHEMA_VERSION + 1);
+            assert_eq!(supported, READER_SCHEMA_VERSION);
+        }
+        other => panic!("版本头预检必须报 VersionTooNew，实际：{other:?}"),
+    }
+}
+
+/// `min_reader_version` 高于本读取器，同样必须报版本过新（而不是泛化拒绝）。
+#[test]
+fn newer_min_reader_version_gets_the_dedicated_version_error() {
+    let project = YebanProjectV1 {
+        min_reader_version: READER_SCHEMA_VERSION + 1,
+        ..YebanProjectV1::default()
+    };
+    let bytes = write_project_container(&project, b"[]", &BTreeMap::new()).expect("写出容器");
+
+    assert_eq!(
+        read_project_container(&bytes, &ContainerLimits::default()),
+        Err(ContainerError::VersionTooNew {
+            required: READER_SCHEMA_VERSION + 1,
+            supported: READER_SCHEMA_VERSION,
+            detail: format!(
+                "document requires reader >= {}, this reader is {}",
+                READER_SCHEMA_VERSION + 1,
+                READER_SCHEMA_VERSION
+            ),
+        })
+    );
 }
 
 /// 拍号分子为 0 同样属于模型不变量违例，必须走同一个容器入口拒绝面。
