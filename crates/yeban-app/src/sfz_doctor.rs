@@ -119,6 +119,37 @@ impl DoctorRefusal {
     }
 }
 
+/// 行级持久结果徽标文案（九语，随当前语言取）。
+///
+/// 只有 `Done`（体检完成）与 `Declined`（用户跳过）有可回看的持久结果；
+/// `Official` / `Needed` / `Corrupt` 一律空串，让界面据此**不画徽标** ——
+/// 不能把"待检 / 记录损坏"混写成"已检查"（T-FIX-1046）。
+#[must_use]
+pub fn doctor_result_label_in(state: DoctorState, lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match (state, lang) {
+        (DoctorState::Done, ZhCn) => "已检查",
+        (DoctorState::Done, EnUs) => "Checked",
+        (DoctorState::Done, FrFr) => "Vérifié",
+        (DoctorState::Done, EsEs) => "Verificado",
+        (DoctorState::Done, PtBr) => "Verificado",
+        (DoctorState::Done, JaJp) => "チェック済み",
+        (DoctorState::Done, KoKr) => "검사 완료",
+        (DoctorState::Done, RuRu) => "Проверено",
+        (DoctorState::Done, DeDe) => "Geprüft",
+        (DoctorState::Declined, ZhCn) => "已跳过",
+        (DoctorState::Declined, EnUs) => "Skipped",
+        (DoctorState::Declined, FrFr) => "Ignoré",
+        (DoctorState::Declined, EsEs) => "Omitido",
+        (DoctorState::Declined, PtBr) => "Ignorado",
+        (DoctorState::Declined, JaJp) => "スキップ",
+        (DoctorState::Declined, KoKr) => "건너뜀",
+        (DoctorState::Declined, RuRu) => "Пропущено",
+        (DoctorState::Declined, DeDe) => "Übersprungen",
+        _ => "",
+    }
+}
+
 /// 执行层硬守卫：只有 `Needed` / `Corrupt` 才允许进入修复。
 ///
 /// 官方库（内置 / 带包标记）**永不**修复；已检查过（`Done`）或用户拒绝过

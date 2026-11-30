@@ -747,6 +747,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> sound-installed-sizes: [];
     in-out property <[bool]> sound-installed-deletable: [];
     in-out property <[bool]> sound-installed-doctor-needed: [];
+    // T-FIX-1046：每行 SFZ Doctor 的持久结果（已检查 / 已跳过）；空 = 该行不画徽标。
+    in-out property <[string]> sound-installed-doctor-result: [];
     // 正在体检的那一件（T-FIX-628：宿主写，空 = 没有体检在跑；该行出「取消检查」钮）。
     in-out property <string> sound-doctor-checking-id: "";
     // T-FIX-1044：取消请求已被接收的等待态（宿主只在**第一次**取消时置位）。
@@ -3617,6 +3619,7 @@ export component MainWindow inherits Window {
             installed-sizes: root.sound-installed-sizes;
             installed-deletable: root.sound-installed-deletable;
             installed-doctor-needed: root.sound-installed-doctor-needed;
+            installed-doctor-result: root.sound-installed-doctor-result;
             doctor-checking-id: root.sound-doctor-checking-id;
             doctor-cancelling: root.sound-doctor-cancelling;
             catalog-state: root.sound-catalog-state;

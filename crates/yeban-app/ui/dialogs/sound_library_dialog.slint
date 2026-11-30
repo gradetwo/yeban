@@ -39,6 +39,10 @@ export component SoundLibraryDialog inherits Rectangle {
     in property <[bool]> installed-deletable;
     // ---- SFZ Doctor 待检（宿主写：非官方库且未表态的那几行，与 installed-* 平行）----
     in property <[bool]> installed-doctor-needed;
+    // ---- SFZ Doctor 行级持久结果（宿主写，与 installed-* 平行）：
+    //      Done → 已检查 / Declined → 已跳过；其余为空 ⇒ 不画徽标。
+    //      T-FIX-1046：结果留在行上，关面板再开仍可回看（不再只靠底部状态行）。
+    in property <[string]> installed-doctor-result;
     // ---- 可下载（宿主写，平行数组 + 三态）--------------------------------
     in property <int> catalog-state: 0;
     in property <[string]> pack-ids;
@@ -497,6 +501,35 @@ export component SoundLibraryDialog inherits Rectangle {
                                 height: parent.height;
                                 clicked => { if (root.focused-row-slot == 100 + i * 10 + 2) { root.focus-first-control(); } root.confirm-delete-id = ""; }
                             }
+                        }
+                    }
+
+                    // SFZ Doctor 行级持久结果徽标（T-FIX-1046）：
+                    // 体检完 / 跳过的那一行常驻显示上次结果，关面板再开仍可回看。
+                    // 占「体检」钮同一格（那两种状态下 doctor-needed 为 false，槽位空闲）。
+                    if root.installed-doctor-result[i] != "" && root.doctor-confirm-id != root.installed-ids[i] && root.confirm-delete-id != root.installed-ids[i] && root.doctor-checking-id != root.installed-ids[i] : Rectangle {
+                        x: root.list-w - 186px;
+                        y: 8px;
+                        width: 74px;
+                        height: 28px;
+                        background: Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.gold-deep;
+                        accessible-role: text;
+                        accessible-id: "sound-library-doctor-result" + i;
+                        accessible-label: root.installed-doctor-result[i];
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: root.installed-doctor-result[i];
+                            color: Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            overflow: elide;
                         }
                     }
 

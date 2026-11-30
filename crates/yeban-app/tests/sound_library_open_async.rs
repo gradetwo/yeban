@@ -29,6 +29,7 @@ fn snapshot(name: &str) -> SoundInstalledSnapshot {
         sizes: vec!["1.0 KiB".into()],
         deletable: vec![true],
         doctor_needed: vec![false],
+        doctor_result: vec!["已检查".into()],
         corrupt_names: Vec::new(),
         quarantine_failed: Vec::new(),
     }

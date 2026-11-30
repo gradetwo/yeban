@@ -501,3 +501,75 @@ fn closing_the_sound_library_panel_cancels_an_in_flight_doctor() {
         "变异后判据必须红在取消调用上，实际缺 {missing:?}"
     );
 }
+
+// ---- T-FIX-1046：行级持久结果（sfz-doctor-result）--------------------------
+//
+// 原缺陷：体检完只在底部状态行显示结果，关面板即清零，行上没有任何「已检查」
+// 痕迹，用户无法回看。修复把结果做成与 installed-* 平行的持久数组写进行，
+// 关面板再开仍由磁盘上的 `.sfz-doctor.json` 重算出同一枚徽标。
+
+/// 纯函数判据：Done / Declined 才有持久徽标；其余状态恒空（不得把待检/坏记录
+/// 混写成已检查）；九语各有译文且不为空。
+#[test]
+fn doctor_result_label_is_persistent_only_for_done_and_declined_in_all_languages() {
+    use yeban_app::cli::Language;
+
+    for lang in Language::ALL {
+        let done = yeban_app::sfz_doctor::doctor_result_label_in(DoctorState::Done, lang);
+        let declined = yeban_app::sfz_doctor::doctor_result_label_in(DoctorState::Declined, lang);
+        assert!(!done.is_empty(), "Done 在 {lang:?} 必须有徽标文案");
+        assert!(!declined.is_empty(), "Declined 在 {lang:?} 必须有徽标文案");
+        assert_ne!(done, declined, "已检查 / 已跳过在 {lang:?} 不得同文");
+        for silent in [
+            DoctorState::Official,
+            DoctorState::Needed,
+            DoctorState::Corrupt,
+        ] {
+            let label = yeban_app::sfz_doctor::doctor_result_label_in(silent, lang);
+            assert!(
+                label.is_empty(),
+                "{silent:?} 在 {lang:?} 必须无徽标（不能冒充已检查），实得 {label:?}"
+            );
+        }
+    }
+    assert_eq!(
+        yeban_app::sfz_doctor::doctor_result_label_in(DoctorState::Done, Language::ZhCn),
+        "已检查"
+    );
+}
+
+/// 接线判据：对话框声明 `installed-doctor-result` 并在行上画 `sfz-doctor-result`
+/// 徽标；宿主快照带 `doctor_result` 并写 `set_sound_installed_doctor_result`；
+/// 扫描处由 `doctor_result_label_in` 逐行算出。任一线被删即红。
+#[test]
+fn dialog_and_host_wire_row_level_doctor_result() {
+    for needle in [
+        "in property <[string]> installed-doctor-result;",
+        "\"sound-library-doctor-result\"",
+        "root.installed-doctor-result[i]",
+    ] {
+        assert!(
+            DIALOG.contains(needle),
+            "对话框缺少 {needle}（行级持久结果徽标没接上）"
+        );
+    }
+    for needle in [
+        "pub doctor_result: Vec<String>",
+        "doctor_result_label_in(state, current_language())",
+        "ui.set_sound_installed_doctor_result(strings(&snapshot.doctor_result))",
+    ] {
+        assert!(
+            HOST.contains(needle),
+            "宿主缺少 {needle}（行级结果没进快照/没写界面）"
+        );
+    }
+    for needle in [
+        "in-out property <[string]> sound-installed-doctor-result: [];",
+        "installed-doctor-result: root.sound-installed-doctor-result;",
+    ] {
+        assert!(
+            APP.contains(needle),
+            "MainWindow 缺少 {needle}（对话框属性没接到宿主可写的面）"
+        );
+    }
+}

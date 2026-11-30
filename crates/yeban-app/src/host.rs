@@ -18532,6 +18532,9 @@ pub struct SoundInstalledSnapshot {
     pub deletable: Vec<bool>,
     /// 每行是否仍提示体检（`Needed | Corrupt`）。
     pub doctor_needed: Vec<bool>,
+    /// 每行 SFZ Doctor 的**持久结果**文案（`Done` → 已检查 / `Declined` → 已跳过；
+    /// 其余为空 ⇒ UI 不画徽标）。T-FIX-1046：结果留在行上，关面板再开仍可回看。
+    pub doctor_result: Vec<String>,
     /// 坏记录且隔离备份成功的库名（用于"已备份"提示）。
     pub corrupt_names: Vec<String>,
     /// 坏记录但隔离失败的库名（必须走红色状态，⛔ 不静默）。
@@ -18819,6 +18822,11 @@ fn scan_sound_installed_snapshot(
             state,
             crate::sfz_doctor::DoctorState::Needed | crate::sfz_doctor::DoctorState::Corrupt
         ));
+        // T-FIX-1046：行级持久结果 —— 体检完 / 跳过的那一行常驻显示上次结果，
+        // 关面板再开仍可回看；待检 / 坏记录 / 官方库为空（不画徽标）。
+        snapshot
+            .doctor_result
+            .push(crate::sfz_doctor::doctor_result_label_in(state, current_language()).to_owned());
         if state == crate::sfz_doctor::DoctorState::Corrupt {
             if crate::sfz_doctor::quarantine_corrupt_record(&library.location).is_some() {
                 snapshot.corrupt_names.push(library.name.clone());
@@ -18852,6 +18860,7 @@ fn publish_sound_installed_snapshot(ui: &MainWindow, snapshot: &SoundInstalledSn
     ui.set_sound_installed_sizes(strings(&snapshot.sizes));
     ui.set_sound_installed_deletable(booleans(&snapshot.deletable));
     ui.set_sound_installed_doctor_needed(booleans(&snapshot.doctor_needed));
+    ui.set_sound_installed_doctor_result(strings(&snapshot.doctor_result));
 }
 
 /// SFZ Doctor 体检流程的状态行文案闭集（T-FIX-454，形态同

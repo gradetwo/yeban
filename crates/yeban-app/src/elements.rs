@@ -5071,6 +5071,12 @@ mod tests {
         // 静态注册表不持插件数据 ⇒ 干净启动 0 行；扫描到插件或绑定会话后同一模板即实例化。
         ("plugin-row-", ""),
         ("ara-session-row-", ""),
+        // T-FIX-1046：SFZ Doctor 行级持久结果徽标。模板是**单段**
+        // （`"sound-library-doctor-result" + i`）。注册表由**工程投影**实例化，而
+        // 只读记录 `.sfz-doctor.json` 住在库目录里、不在 `ViewState` 里 ⇒
+        // 干净夹具今天 0 个成员；用户体检 / 跳过之后同一模板实例化，徽标有
+        // `accessible-id` 与 `accessible-label`（结果文案），不是漏登记。
+        ("sound-library-doctor-result", ""),
     ];
 
     /// 这个模板是不是在 [`EMPTY_DYNAMIC_TEMPLATES_ALLOWED`] 里登记过。
