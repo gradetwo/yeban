@@ -17964,6 +17964,26 @@ fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    // ⭐ T-FIX-2003194：`includeIssues` 不能只躺在结构化回执里；人话行也要
+    // 说出“有 include 被跳过”以及前几条 `line:path`，否则用户仍只看到
+    // “装载音源 完成”、不知道整片音区为什么消失。
+    let include_clause = if ok && action == "load-sfz" {
+        let skipped = field("includeIssues")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        if skipped == 0 {
+            String::new()
+        } else {
+            let first = field("includeIssueList").unwrap_or_default();
+            if first.is_empty() || first == "-" {
+                format!("（{skipped} 个 #include 被跳过）")
+            } else {
+                format!("（{skipped} 个 #include 被跳过：{first}）")
+            }
+        }
+    } else {
+        String::new()
+    };
     let verdict = if ok { "完成" } else { "没做成" };
     if action_zh.is_empty() {
         // ⭐ T-FIX-167：不认识的 action 也不能把失败原因吞掉 —— 成功维持现状，
@@ -17977,9 +17997,13 @@ fn humanize_module_receipt(receipt: &str) -> String {
         };
     }
     if message.is_empty() {
-        format!("{action_zh} {verdict}{durability_clause}{sample_clause}{next_clause}")
+        format!(
+            "{action_zh} {verdict}{durability_clause}{sample_clause}{include_clause}{next_clause}"
+        )
     } else {
-        format!("{action_zh} {verdict}{durability_clause}{sample_clause} · {message}{next_clause}")
+        format!(
+            "{action_zh} {verdict}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+        )
     }
 }
 
@@ -18309,6 +18333,45 @@ fn receipt_quoted_text(text: &str) -> String {
 
 /// 装载回执里最多点名几个缺样本文件（其余只报总数，避免回执行被文件名撑爆）。
 const LOAD_SFZ_MISSING_NAMES_SHOWN: usize = 5;
+
+/// 装载回执里最多点名几条被跳过的 `#include`（其余靠总数/截断字段交代）。
+const LOAD_SFZ_INCLUDE_ISSUES_SHOWN: usize = 8;
+
+/// GUI `load-sfz` 成功时的 `#include` 容错记录（T-FIX-2003194）。
+///
+/// [`crate::sfz_load::SfzLoadReport::include_issues`] 是加载器**唯一**一份“哪些
+/// include 被跳过”的事实；GUI 之前一个字段都没写，用户只看到 `regions` 变小，
+/// 却没有解释。字段形态对齐 `warnings*`：总数、前若干条 `line:path`、截断与
+/// kept/dropped；干净装载也显式写 `includeIssues=0`，而不是把字段藏掉。
+fn sfz_load_include_issue_fields(issues: &[yeban_sfz::parser::IncludeIssue]) -> Vec<String> {
+    let total = issues.len();
+    let shown = total.min(LOAD_SFZ_INCLUDE_ISSUES_SHOWN);
+    let preview = if shown == 0 {
+        "-".to_owned()
+    } else {
+        let text = issues
+            .iter()
+            .take(shown)
+            .map(|issue| format!("{}:{}", issue.line, issue.path))
+            .collect::<Vec<_>>()
+            .join(";");
+        // `#include` 的路径可能带冒号；引号让 `humanize_module_receipt` 的
+        // `field()` 能读到完整值，而不是在 `line:` 的冒号处截断。
+        format!("\"{}\"", receipt_quoted_text(&text))
+    };
+    vec![
+        format!("includeIssues={total}"),
+        format!("includeIssueList={preview}"),
+        format!(
+            "includeIssuesTruncated={}",
+            if total > shown { "yes" } else { "no" }
+        ),
+        format!(
+            "includeIssuesKept={shown} includeIssuesDropped={}",
+            total - shown
+        ),
+    ]
+}
 
 /// GUI `load-sfz` 成功时的**样本核对**字段（T-FIX-2002189）。
 ///
@@ -24733,6 +24796,9 @@ pub fn wire_module_actions_with_shared(
                     let mut fields = fields;
                     fields.extend(sample_fields);
                     fields.extend(report.warnings.receipt_fields());
+                    // ⭐ T-FIX-2003194：`include_issues` 必须进 GUI 回执；否则缺一个
+                    // include 让整片音区消失时，用户只看到 `regions` 变小。
+                    fields.extend(sfz_load_include_issue_fields(&report.include_issues));
                     (module_receipt("load-sfz", &fields), true, sample_warning)
                 }
                 Err(error) => (
@@ -36810,6 +36876,82 @@ mod tests {
         assert!(
             warning.contains("samples_checked=no"),
             "警告必须说明未核对: {warning}"
+        );
+    }
+
+    /// T-FIX-2003194：GUI `load-sfz` 回执必须把被跳过的 `#include` 的
+    /// 行号/路径写出来；多于预览上限时如实写截断与 kept/dropped。
+    #[test]
+    fn gui_load_sfz_receipt_names_skipped_includes_with_line_and_path() {
+        use yeban_sfz::parser::{IncludeIssue, IncludeIssueKind};
+
+        assert_eq!(
+            super::sfz_load_include_issue_fields(&[]),
+            vec![
+                "includeIssues=0".to_owned(),
+                "includeIssueList=-".to_owned(),
+                "includeIssuesTruncated=no".to_owned(),
+                "includeIssuesKept=0 includeIssuesDropped=0".to_owned(),
+            ],
+            "干净装载也必须显式写 0 条，而不是把字段藏掉"
+        );
+
+        let issues = (0..9)
+            .map(|index| IncludeIssue {
+                line: 12 + index,
+                path: format!("missing-{index}.sfz"),
+                kind: IncludeIssueKind::NotFound,
+            })
+            .collect::<Vec<_>>();
+        let fields = super::sfz_load_include_issue_fields(&issues);
+        assert_eq!(fields[0], "includeIssues=9");
+        let preview = (0..8)
+            .map(|index| format!("{}:missing-{index}.sfz", 12 + index))
+            .collect::<Vec<_>>()
+            .join(";");
+        assert_eq!(fields[1], format!("includeIssueList=\"{preview}\""));
+        assert_eq!(fields[2], "includeIssuesTruncated=yes");
+        assert_eq!(
+            fields[3], "includeIssuesKept=8 includeIssuesDropped=1",
+            "预览上限之外的条目只能计入 dropped，不能静默消失"
+        );
+        assert!(
+            !fields[1].contains("missing-8.sfz"),
+            "第 9 条不应挤进前 8 条预览: {fields:?}"
+        );
+
+        let receipt = super::module_receipt(
+            "load-sfz",
+            &[
+                "outcome=ok".to_owned(),
+                "path=/tmp/x.sfz".to_owned(),
+                "samples_checked=yes".to_owned(),
+                "samples_missing=0".to_owned(),
+                "includeIssues=1".to_owned(),
+                "includeIssueList=\"12:missing.sfz\"".to_owned(),
+            ],
+        );
+        let human = super::humanize_module_receipt(&receipt);
+        assert!(
+            human.contains("1 个 #include 被跳过"),
+            "人话行必须说出 include 被跳过: {human}"
+        );
+        assert!(
+            human.contains("12:missing.sfz"),
+            "人话行必须带 line:path: {human}"
+        );
+
+        let clean = super::module_receipt(
+            "load-sfz",
+            &[
+                "outcome=ok".to_owned(),
+                "includeIssues=0".to_owned(),
+                "includeIssueList=-".to_owned(),
+            ],
+        );
+        assert!(
+            !super::humanize_module_receipt(&clean).contains("#include"),
+            "0 条时人话行不得凭空出现 include 警告"
         );
     }
 }
