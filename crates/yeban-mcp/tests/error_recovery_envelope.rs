@@ -628,6 +628,33 @@ fn invalid_render_format_exposes_supported_formats_and_corrected_step() {
 }
 
 #[test]
+fn missing_render_format_gets_first_legal_enum_value_not_a_placeholder() {
+    let scratch = Scratch::new();
+    let (mut dispatcher, auth) = dispatcher();
+    let _ = open(&scratch, &mut dispatcher, &auth);
+    let path = scratch.dir.join("missing-format.wav");
+    let (status, outcome) = call_raw(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master",
+        json!({"path": path.display().to_string()}),
+    );
+    assert_eq!(status, 400, "缺必填 format 必须拒绝");
+    let error = outcome.expect_err("缺必填必须拒绝");
+    let data = error.data.as_ref().expect("必须带 data");
+    assert_envelope(data, "missingParam");
+    let format = data["nextStep"]["arguments"]["format"]
+        .as_str()
+        .unwrap_or_else(|| panic!("nextStep 必须补 format: {data}"));
+    assert_eq!(format, "wav", "必须给首个合法枚举值: {data}");
+    assert!(
+        !yeban_mcp::recovery::is_placeholder(format),
+        "⭐ 不得再给 <replace>: {data}"
+    );
+    assert_next_step_runs(&mut dispatcher, &auth, data);
+}
+
+#[test]
 fn unknown_ops_kind_exposes_supported_kinds_and_corrected_step() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();

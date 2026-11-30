@@ -829,6 +829,17 @@ pub fn style_preset_enum() -> Vec<String> {
         .collect()
 }
 
+/// `yeban_render_master.format` 的完整合法值集合 —— **直接**取自
+/// `domain::render::FORMATS`（领域层唯一事实源），供 `tools/list` 的 `enum`
+/// 与缺参 `nextStep` 的首个合法值共用。
+#[must_use]
+pub fn render_master_formats() -> Vec<String> {
+    crate::domain::render::FORMATS
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect()
+}
+
 /// `beatGrouping` 的 item schema（`ADR-0046` D5）：逐项 = 该组的拍数，正整数。
 ///
 /// ⛔ 写 `maximum`、⛔ 写数组级 `maxItems`：两者的上界都是**该拍号的拍数**
@@ -1349,11 +1360,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
-            param(
+            enum_param(
                 "format",
-                "string",
                 true,
-                "输出容器/编码 (wav / rf64 / bw64)",
+                "⭐ **必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64`；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
+                render_master_formats,
             ),
             param(
                 "sampleRate",
