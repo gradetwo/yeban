@@ -1,0 +1,245 @@
+% Yeban Instrumente und Synthesizer — Kapitel 4: Sampling und SFZ (Deutsch)
+% Kapitelweise Lieferung für T-DOC-001; geschrieben vor der CH04-Aufgabe.
+% Quellen: SFZ-Regions-/Sampler-Code, Instrumentenverwaltung, README.md (CLI-Einstieg).
+
+\chapter{Sampling und SFZ}
+\label{chap:sampling-sfz}
+
+\classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Übersetzung: Die Reuse ist für den Fisch da; hat man den Fisch, kann man die Reuse vergessen. Die Schlinge ist für den Hasen da; hat man den Hasen, kann man die Schlinge vergessen. Die Worte sind für den Sinn da; hat man den Sinn, kann man die Worte vergessen. Hinweis: SFZ-Dateien und Samples sind die Reuse; die musikalische Absicht ist der Fisch. Der Klang darf nicht hinter der Dateiverwaltung zurückstehen.}
+
+Ein Synth berechnet Klang; ein gesampeltes Instrument spielt Aufnahmen ab. Yebans
+Sampling-Seite ist um SFZ herum gebaut: eine Textdatei, die beschreibt, welcher
+Tastenbereich, welche Anschlagstärke, welche Audiodatei und wie transponiert wird.
+Die Audiodaten bleiben auf der Festplatte. Wer diese Trennung versteht, kann
+„kein Klang“ von einer fehlenden Datei, einer nicht abgedeckten Taste oder dem
+falschen Einstiegspunkt unterscheiden.
+
+\section{Was SFZ ist – und was es nicht ist}
+
+SFZ ist eine Textdefinitionsdatei. Sie enthält kein PCM und packt auch keine ganze
+Sample-Bibliothek ins Projekt; sie listet Regionen und Sample-Pfade auf. Yeban
+parst die SFZ, flacht die Regionstabelle zu einem spielbaren Instrument ab und
+wählt Regionen nach Note und Anschlagstärke aus. Das Projekt speichert nur den
+Pfad der an eine Spur gebundenen SFZ; dadurch bleibt die Projektdatei klein, aber
+ein Rechnerwechsel, das Löschen einer Bibliothek oder ein verschobenes Sample
+kann diesen Pfad brechen.
+
+Auf einer Spur klingt nur eine Hauptklangquelle: Die Reihenfolge lautet
+\textbf{Drum Machine > SFZ > Poly-Synth}. Trägt eine Spur gleichzeitig eine Drum
+Machine, eine SFZ und einen Synth, gewinnt die Drum Machine, und die anderen
+beiden werden ignoriert. Das ist die etablierte Regel „eine Hauptklangquelle pro
+Spur“, kein Fehler.
+
+\section{Drei Einstiegspunkte, drei Ziele}
+
+Mehrere Stellen der Benutzeroberfläche sagen „SFZ“ oder „Sample-Bibliothek“; sie tun nicht
+dasselbe:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+Einstiegspunkt & Tatsächliche Aktion & Bindet die aktuelle Spur? \\
+\hline
+Geräte-Rack „+ SFZ laden“ / Sample-Eintrag in der linken Sound-Bibliothek & Öffnet den Sound-Library-Manager; ein gewähltes Element wird auf die aktuelle Spur geladen & Ja, schreibt den Spur-Sampler \\
+Obere Modulleiste „SFZ laden“ & Wählt eine SFZ als Export-/Vorschauquelle und meldet Regionen sowie eine Prüfmessung & Nein, ändert die Spur-Bindung nicht \\
+Datei-Menü „SFZ-Bibliothek laden...“ & Dieselbe Modulaktion wie die obere Leiste & Nein, die aktuelle Implementierung schreibt keine Spur-Bindung \\
+\hline
+\end{tabular}
+\caption{Was die drei SFZ-Einstiegspunkte tatsächlich tun}
+\label{tab:sfz-entry}
+\end{table}
+
+Um ein Instrument auf eine Spur zu legen, nutzen Sie die Schaltfläche im Leerzustand
+des Geräte-Racks oder den Sample-Eintrag in der linken Sound-Bibliothek: ein
+Element auswählen und auf die aktuelle Spur laden; das Projekt schreibt dabei ein
+\texttt{SetTrackSampler}. Das obere „SFZ laden“ ist der Bypass für „diese Quelle
+für Vorschau/Export des ganzen Projekts verwenden“: Es hält das Instrument in
+einem Speicherslot für den nächsten Export und ersetzt nicht die Klangquelle der
+aktuellen Spur. Liegt im Standardpfad keine Datei, öffnet es den
+Sound-Library-Manager, statt eine kryptische Fehlermeldung auszugeben.
+
+\section{Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen}
+
+Jede SFZ-Region beantwortet mindestens vier Fragen: Welche Tasten deckt sie ab
+(\texttt{lokey}/\texttt{hikey}), welche Anschlagstärken deckt sie ab
+(\texttt{lovel}/\texttt{hivel}), wo liegt ihr Root-Key
+(\texttt{pitch\_keycenter}, Standard 60), und welche Datei spielt sie
+(\texttt{sample}). Eine Note wird nur innerhalb der Region ausgelöst; wenn
+mehrere Regionen dieselbe Taste und Anschlagstärke abdecken, werden sie
+geschichtet. Das ist mit Layer-Sampling gemeint.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
+  \foreach \x in {0,1,2,3} { \draw (\x,0) -- (\x,3); }
+  \foreach \y in {0,1,2,3} { \draw (0,\y) -- (3,\y); }
+  \node at (1.5,3.45) {Tastenbereich: C2 -- C5};
+  \node[rotate=90] at (-0.7,1.5) {Anschlagstärke};
+  \node at (-0.35,2.5) {hoch};
+  \node at (-0.35,1.5) {mittel};
+  \node at (-0.35,0.5) {niedrig};
+  \fill[black!18] (0,0) rectangle (1,1);
+  \fill[black!10] (1,0) rectangle (2,1);
+  \fill[black!18] (2,0) rectangle (3,1);
+  \fill[black!10] (0,1) rectangle (1,2);
+  \fill[black!18] (1,1) rectangle (2,2);
+  \fill[black!10] (2,1) rectangle (3,2);
+  \fill[black!18] (0,2) rectangle (1,3);
+  \fill[black!10] (1,2) rectangle (2,3);
+  \fill[black!18] (2,2) rectangle (3,3);
+  \node at (0.5,0.5) {C2};
+  \node at (1.5,0.5) {C3};
+  \node at (2.5,0.5) {C4};
+\end{tikzpicture}
+\end{center}
+
+Jede Zelle ist eine Gruppe „Tastenbereich × Anschlagstärke-Ebene“. Eine echte SFZ
+muss nicht die ganze Tabelle füllen: Ist nur C3 bei mittlerer Anschlagstärke
+geschrieben, klingt C4 nicht; ist nur die hohe Anschlagstärke geschrieben, löst
+ein leichter Anschlag nichts aus. Wenn „manche Tasten klingen, andere nicht“,
+prüfen Sie zuerst die Regionsabdeckung, bevor Sie die Engine verdächtigen.
+
+Der Root-Key bestimmt die Transposition. Wurde ein Sample bei C3 aufgenommen, aber
+\texttt{pitch\_keycenter} sagt 60 (C4), klingt C3 eine ganze Oktave zu tief. Der
+Ladebericht von Yeban führt eine Notationsanpassung durch: Wenn die Datei
+Tastennamen schreibt und das Sample keinen eingebetteten Root-Key hat, sind die
+Belege unzureichend und es findet keine automatische Verschiebung statt; die
+Quittung warnt, dass die Oktave falsch sein kann. Das Projektmodell unterstützt
+\texttt{note\_octave\_override}, aber die aktuelle Oberfläche hat keinen eigenen
+Oktavregler; erwarten Sie also nicht, dass ein Klick jede Bibliothek repariert.
+
+Die Reaktion auf Anschlagstärke kommt von \texttt{amp\_veltrack} (Standard 100\,\%,
+Bereich $-100$–$100$) plus einer optionalen Punktetabelle
+\texttt{amp\_velcurve\_N}; die tastenabhängige Lautstärke kommt von
+\texttt{amp\_keytrack} (Standard 0 dB/Taste, Bereich $-96$–$12$). Die meisten
+Bibliotheken brauchen keine der beiden Änderungen; wenn eine ganze
+Anschlagstärke-Ebene zu laut oder zu leise ist, prüfen Sie zuerst die Bibliothek
+und erwägen Sie erst dann eine Änderung auf der Yeban-Seite.
+
+\subsection{MPC: Sampling ist kein Sound-Paket}
+
+Akai und Roger Linn brachten 1988 den MPC60 heraus: 12-Bit-Sampling, sechzehn
+anschlagdynamische Pads, eingebauter Sequenzer und Swing. DJ Premier, Pete Rock
+und J Dilla nutzten über lange Karrieren Instrumente der MPC-Serie; was die Musik
+veränderte, war nicht „er kann samplen“, sondern dass Sampling, Performance und
+Sequencing zu einem Instrument wurden.
+
+Die Lehre für SFZ ist direkt: Eine Region ist nicht „eine Klangdatei“, sondern ein
+Trigger. Welcher Root-Key und welche Anschlagstärke-Ebene das Sample nutzt,
+entscheidet, was Sie hören, wenn Sie das Pad drücken; das Spielgefühl des Pads
+kommt aus Performance und Timing, nicht aus dem Dateiformat. Yebans SFZ behandelt
+nur die Zuordnung von Tastenbereich, Root-Key, Anschlagstärke und Sample;
+MPC-Swing behandelt es nicht. Für einen MPC-artigen Timing-Drag ist das
+MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt
+\texttt{micro\_timing\_ticks}); erwarten Sie nicht, dass eine Änderung an einer
+SFZ-Region das liefert.
+
+Wählen Sie beim Bau eines gesampelten Instruments zuerst zwei Dinge richtig: den
+passenden Root-Key und die Anschlagstärke-Ebenen, damit sich jedes Pad beim
+Drücken „wie dieses Instrument“ anfühlt; dann behandeln Sie Performance
+(Anschlagstärke, Timing, Wiederholung) als Teil des Arrangements. Ein
+„MPC-Gefühl“ ist kein Sample-Paket; es ist Sample-Auswahl plus Pad-Performance
+plus Timing.
+
+Grenzen: Yeban hat derzeit keine MPC-Oberfläche mit sechzehn Pads und keinen
+MPC-Swing-Regler. Dieses Kapitel kann Sample-Zuordnung und Anschlagstärke-Ebenen
+nachbilden; Timing und Pad-Performance gehören zur MIDI-/Drum-Machine-Seite.
+Verwenden Sie kein gelooptes Sample, um eine „MPC-Performance“ vorzutäuschen.
+
+\section{Unterstützte Dateien und Fallbacks}
+
+Yeban leitet Samples anhand der Endung weiter: \texttt{.wav}/\texttt{.wave}
+laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (FLAC, OGG
+usw.) laufen durch den allgemeinen Decoder. Beide Pfade erhalten die Kanäle;
+Samples mit mehr als zwei Kanälen werden ausdrücklich abgelehnt, statt still auf
+Mono heruntergemischt zu werden.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
+\hline
+Situation & Verhalten von Yeban \\
+\hline
+Mono-/Stereo-WAV, FLAC, OGG usw. & Wird normal dekodiert; Stereo behält links und rechts \\
+Sample-Rate weicht vom Projekt ab & Kein Resampling; Umrechnung über die Abspielrate, ursprüngliche Rate bleibt im Bericht erhalten \\
+Sample fehlt oder ist unlesbar & Fällt auf einen 440-Hz-Sinus im Speicher zurück und listet den Pfad unter „fehlend“; kein stiller Erfolg \\
+Mehr als zwei Kanäle & Lehnt dieses Sample ausdrücklich ab \\
+\texttt{sample=*silence} & Eingebautes stilles Pseudo-Sample: Die Region existiert und wird ausgelöst, erzeugt aber keinen Klang \\
+\texttt{\#include} fehlt oder passt nicht & Das Laden läuft weiter; jedes Problem landet in include\_issues \\
+\hline
+\end{tabular}
+\caption{Wie das Lesen von Samples gelingt und scheitert}
+\label{tab:sfz-samples}
+\end{table}
+
+Der Fallback-Sinus ist ein Diagnosesignal, kein Ersatzklang. Ein sauberer
+440-Hz-Sinus bedeutet, dass das Sample nicht gelesen wurde; prüfen Sie die
+Liste der fehlenden Samples und korrigieren Sie Pfad oder Datei, statt am EQ zu drehen.
+
+Der SFZ-Stimmenpool jeder Spur fasst 16 Stimmen. Darüber hinaus ersetzt die
+bestehende Steal-Policy ältere Stimmen und zählt die Steals mit. Diese Obergrenze
+reicht für übliche Arrangements; bei großen Ensembles oder langen
+Release-Überlappungen ist mit Voice-Stealing zu rechnen, nicht mit unendlicher
+Polyphonie.
+
+\screenshot{sample-library-picker}{Der Sound-Library-Manager ist geöffnet, installierte Instrumente sind gelistet, ein Eintrag bietet eine Aktion zum Laden auf die aktuelle Spur, und die aktuelle Spur ist MIDI.}
+
+\section{Verwaltung der Sample-Bibliothek}
+
+Yeban verwaltet einen einzigen Root der Sample-Bibliothek außerhalb des
+Projektverzeichnisses. Wenn keine Bibliothek installiert ist, zeigt die
+Schaltfläche der Sample-Bibliothek im Geräte-Rack „Sample-Bibliothek herunterladen
+(ca. 9,4 GiB)“; nach der Installation wird dieselbe Schaltfläche zu
+„Sample-Bibliothek prüfen“. Downloads starten nur auf Klick des Nutzers, nie
+still im Hintergrund.
+
+Ein Paket wird vor der Installation per SHA-256 und Größe geprüft; eine
+fehlgeschlagene Prüfung schreibt nichts und hinterlässt kein halb installiertes
+Verzeichnis. Beim Löschen einer Bibliothek werden die noch daran gebundenen
+Spuren aufgelistet und es wird gewarnt, dass sie ihre Klangquelle verlieren; das
+Löschen ist ausdrücklich, keine „Cache-Bereinigung“. Pfade innerhalb der
+Bibliothek werden relativ zum Bibliotheks-Root als
+\texttt{assets/samples/...} gespeichert; sie überstehen einen Rechnerwechsel,
+solange der Root am selben Ort liegt. Absolute Pfade außerhalb der Bibliothek
+werden nicht migriert und können anderswo brechen.
+
+\screenshot{sfz-load-report}{Die Ladequittung ist aufgeklappt und zeigt die Regionsanzahl, die Sample-Quelle sowie Frame-Anzahl und Energie der Prüfnote; bei einem Fehler ist eine Liste fehlender Samples oder Include-Dateien sichtbar.}
+
+\section{Fehlerbehebung}
+
+\begin{enumerate}
+  \item \textbf{Gar kein Klang}: Prüfen Sie zuerst, ob die Spur tatsächlich an ein SFZ gebunden ist (nicht nur, ob oben „SFZ laden“ geklickt wurde), dann die Regionsabdeckung, dann fehlende Samples.
+  \item \textbf{Nur einige Tasten klingen}: Prüfen Sie \texttt{lokey}/\texttt{hikey}. Geschichtete Bibliotheken schreiben meist keine Region für jeden Halbton.
+  \item \textbf{Alles klingt eine Oktave zu tief/hoch}: Prüfen Sie \texttt{pitch\_keycenter} und die Notation der Bibliothek. In der aktuellen Oberfläche gibt es keinen Oktavregler; folgen Sie zuerst dem Hinweis in der Quittung.
+  \item \textbf{Anschlagstärke fühlt sich falsch an}: Prüfen Sie \texttt{amp\_veltrack} und \texttt{amp\_velcurve\_N}; nicht jede Bibliothek bildet 0–127 linear ab.
+  \item \textbf{Nach Rechnerwechsel stumm}: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek speichert.
+  \item \textbf{Bibliothek installiert, Liste leer}: Klicken Sie „Sample-Bibliothek prüfen“ und prüfen Sie, ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als „keine Instrumente“.
+\end{enumerate}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Abschnitt & Hilfeanker in der App \\
+\hline
+Was SFZ ist – und was es nicht ist & \texttt{sfz-what-it-is} \\
+Drei Einstiegspunkte, drei Ziele & \texttt{sfz-entry-points} \\
+Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen & \texttt{sfz-zones-velocity} \\
+Unterstützte Dateien und Fallbacks & \texttt{sfz-file-fallback} \\
+Verwaltung der Sample-Bibliothek & \texttt{sfz-library-management} \\
+Fehlerbehebung & \texttt{sfz-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 4}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://sfzformat.com/opcodes/} — SFZ-Opcode-Referenz: Prüfen Sie die tatsächliche Bedeutung von Region, Sample, Pitch, Anschlagstärke und verwandten Feldern einzeln.
+\item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound Sampling: Vertiefen Sie Sample-Rate, Loop-Punkte, Anschlagstärke-Ebenen und Multi-Mikrofon-Sampling in der Praxis.
+\end{itemize}
