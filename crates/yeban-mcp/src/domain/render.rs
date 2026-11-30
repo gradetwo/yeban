@@ -3377,9 +3377,10 @@ pub struct RenderArtifact {
     pub longest_path_frames: u32,
     /// 渲染计划里的节点数（剪枝后）。
     pub node_count: usize,
-    /// 源节点（**建了源**的那些：至少有一个片段摆放或绑了采样器）。
+    /// 源节点（**建了源**的那些：至少有一个可发声摆放，或绑了采样器/外部乐器）。
     pub source_nodes: Vec<EntityId>,
-    /// ⭐ **空轨**：图里是源节点、但没有片段也没有采样器的轨。
+    /// ⭐ **空轨**：图里是源节点、但没有任何可发声内容（没有摆放、或 MIDI 摆放
+    /// 全是空片段）且没有采样器/外部乐器的轨。
     ///
     /// 它们确定输出 0，因此**不建源**（[`SilentSource`] 除外，那只是为了让
     /// `RenderPlan::execute` 的"有源或有入边"判据成立）、**不进 `sources[]`**。
@@ -4108,7 +4109,7 @@ pub fn build(
                 && project
                     .tracks
                     .get(node)
-                    .is_some_and(|track| track.clips.is_empty() && track.sampler.is_none())
+                    .is_some_and(|track| !track_has_audible_content(project, track))
         });
     // ⭐ `#315` / `#337`：三个侧链读数（"声明了 N 条、求和了 M 条、没有键输入路径 K 条"）。
     // **纯读**，⛔ 不碰一个样本。
@@ -4392,6 +4393,18 @@ pub fn build(
             ));
         }
     }
+    // T-FIX-2003177：空 MIDI 片段虽不建源，但它的摆放仍决定母带长度（修前
+    // `build_source` 的 `report.end_tick` 就取自同一批摆放）。不补这一段，
+    // 只有空 MIDI 的工程会从「一段静音」退化成 0 帧 RENDER_FAILED，母带字节
+    // 也随之改变。口径与 `build_source` 一致：只看未静音摆放的 `start+duration`。
+    end_tick = end_tick.max(
+        empty_source_nodes
+            .iter()
+            .filter_map(|node| project.tracks.get(node))
+            .filter_map(audible_end_tick)
+            .max()
+            .unwrap_or(0),
+    );
     // ⭐ 空轨：注册 **0 字节**静音源（不建引擎、不建 SFZ 表、也不进 `sources[]` 回执）。
     // 直接进 `registry` 而不是 `pending` —— 静音源没有可夹的片段区间、也没有值得
     // 探针测量的峰值，走 `pending` 只会多一次 `clamp_to` 与一个恒为 0 的 `PeakTap`。
@@ -4414,7 +4427,7 @@ pub fn build(
     //    手动相位对齐：正向片段偏移会把尾巴推出母带末端，7b 步夹住就静默截尾 ⇒
     //    缺省帧数补**源节点轨上未静音摆放里最大的正偏移**（`None` ⇒ 0；无偏移的
     //    工程 ⇒ 加 0 ⇒ 逐位不变；显式 `frames` 优先，不动）。
-    let max_clip_offset = source_nodes
+    let max_clip_offset = all_source_nodes
         .iter()
         .filter_map(|node| project.tracks.get(node))
         .flat_map(|track| track.clips.values())
@@ -5417,6 +5430,33 @@ pub(super) struct ProbeSubgraph {
     pub(super) bus_source_nodes: Vec<EntityId>,
     /// 保留子图里的全部边（`RenderPlan::edge_ids()`）。
     pub(super) rendered_edges: Vec<EntityId>,
+}
+
+/// 本轨是否还有任何**可发声内容**（用于 `emptySources`，T-FIX-2003177）。
+///
+/// 旧的 `track.clips.is_empty()` 只看摆放表的条目数：一条 `notes: {}` 的 MIDI
+/// 摆放会让空轨逃过空源判定、仍走 `build_source` 并在 `sources[]` 留下 `notes:0`
+/// 噪声行。这里按“实际可发声”判：没有采样器/外部乐器、且每个摆放的内容都没有
+/// 会响的音符；音频摆放仍算内容，缺失片段与坏插件绑定仍交给 `build_source` 响亮失败。
+fn track_has_audible_content(project: &YebanProjectV1, track: &TrackV3) -> bool {
+    // 采样器绑定本身可能发声（空 MIDI 也能由采样器出噪声）；外部乐器的坏绑定
+    // 仍必须由 `build_source` 响亮失败，不能因为「没有音符」被当成空轨放过。
+    if track.sampler.is_some()
+        || yeban_render::plugin_hosting::hosted_instrument_index(track).is_some()
+    {
+        return true;
+    }
+    track.clips.values().any(|placement| {
+        match project.clip_pool.get(&placement.clip_id) {
+            // 缺失片段是工程结构失效：留给 `build_source` 报 RENDER_FAILED，
+            // ⛔ 不在这里静默降级成空轨。
+            None => true,
+            Some(entry) => match &entry.content {
+                ClipContent::Midi { notes } => !notes.is_empty(),
+                ClipContent::Audio { .. } => true,
+            },
+        }
+    })
 }
 
 /// 编译一次探针计划并取出三个落点视图。

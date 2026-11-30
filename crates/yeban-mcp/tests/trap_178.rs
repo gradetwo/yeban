@@ -646,6 +646,56 @@ fn an_empty_note_clip_is_silent_too_with_its_own_reading() {
     );
 }
 
+/// T-FIX-2003177：只有一个 `notes: {}` MIDI 摆放的轨，在 `yeban_render_master`
+/// 里必须按空源点名（`emptySources.trackIds`），不得再走 `build_source` 并在
+/// `sources[]` 留下 `notes:0` 的噪声行；母带输出与修前逐位相同。
+#[test]
+fn an_empty_note_clip_track_is_named_in_empty_sources() {
+    let scratch = Scratch::new("t2003177-empty-midi");
+    let fixture = fixture(true);
+    let (mut dispatcher, auth) = dispatcher(&fixture.project);
+
+    let master_path = scratch.join("master.wav");
+    let rendered = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master",
+        json!({
+            "format": "wav",
+            "sampleRate": 48_000,
+            "path": master_path.display().to_string(),
+        }),
+    );
+    assert_eq!(rendered["status"], "success", "{rendered}");
+
+    let bytes = fs::read(&master_path).expect("母带必须落盘");
+    eprintln!(
+        "T-FIX-2003177 master_sha256={}",
+        yeban_model::AssetHash::of_bytes(&bytes).as_str()
+    );
+
+    let sources = rendered["data"]["sources"]
+        .as_array()
+        .expect("sources 必须是数组");
+    assert!(
+        !sources.iter().any(|source| source["track"] == "Track 2"),
+        "空 MIDI 片段轨不得出现在 sources[]: {sources:?}"
+    );
+    let lead = sources
+        .iter()
+        .find(|source| source["track"] == "Track 1")
+        .expect("1 个音符的轨必须仍有 source 行");
+    assert_eq!(lead["notes"], 1, "反向对照的 notes 必须仍是 1: {lead:?}");
+
+    let empty_sources = &rendered["data"]["emptySources"];
+    assert_eq!(empty_sources["count"], 1, "{empty_sources}");
+    assert_eq!(
+        empty_sources["trackIds"],
+        json!([fixture.empty.to_canonical_string()]),
+        "空 MIDI 片段轨必须按身份点名: {empty_sources}"
+    );
+}
+
 /// 判据 ⑤：同一工程里，装设备时警告的那条轨在 `yeban_render_master` 的
 /// 收据里被点名（两处读数对照）。
 ///
