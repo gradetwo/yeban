@@ -109,8 +109,11 @@ artifact `golden-linux`）：
   ⚠ **仍未做**：`rfd` 目录选择器（本节草案里写的那个）；现落点是**推导**的，不是用户选的。
 
 ### B6 多选框选（**已落地，2026-11-19 复核**）
-- 产品裁决以**阈值**形式落地：空白拖拽**未越过 4 px** 仍是滚动；越过 4 px 才起框（`marquee-active`）。
-  既有交互语义未被改变，因此不需要再单独裁决「滚动还是框选」。
+- 产品裁决以**阈值**形式落地（**2026-11-30 勘误**）：空白车道的拖拽**不做拖拽滚动**（Wang 2026-11-18
+  裁决「框选优先于拖拽滚动」，`ui/arrangement.slint` 的车道 `Flickable` 因此 `interactive: false`；
+  滚动只走滚轮 / Shift+滚轮 / 滚动条）。指针**未越过 4 px** 就抬起时**按点击处理**（选轨 +
+  时间尺定位），越过 4 px 才起框（`marquee-active`）——旧文本写作「未越过 4 px 仍是滚动」，
+  与代码（以及裁决）不符，已按实现事实改正。
 - 已实现：框选矩形（`ui/arrangement.slint` 的 `marquee-x0/y0/x1/y1` + `marquee-active`）、
   命中测试（`host.rs` 的纯函数 `pub fn clip_marquee_hits`，几何取行几何帧）、多选状态
   （`ui.on_clip_marquee_select` → `selected-clip-ulids`，与 `timeline-block-selected` 是同一份状态的两个投影）。
