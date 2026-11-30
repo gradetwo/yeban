@@ -5,8 +5,9 @@
 //! 的可观测副作用 —— ⛔ 不是只读源码文本、⛔ 不是 toast、⛔ 不是空绿。
 //!
 //! 逐项读数以 `[matrix NN/33]` 打到 stdout, 因此"33 个都真跑过、都真改了状态"
-//! 在日志里可数。真实 `.yeban` 交付件可经 `YEBAN_REAL_PROJECT` 注入(默认用
-//! `samples::filled_project()`, 两条路径都跑完整 33 项)。
+//! 在日志里可数。真实 `.yeban` 交付件可经 `YEBAN_REAL_PROJECT` 注入；
+//! 未设置时使用 `samples::filled_project()`，并在 `[aether-project-source]`
+//! 明确打印 `synthetic`，不得冒充真工程覆盖。
 //!
 //! 装配顺序与 `main.rs::run_gui` 一致: 先接旧回调(转发目标), 最后
 //! [`yeban_app::host::wire_aether_actions`] 用 `on_*` 覆盖语义接管新回调。
@@ -19,7 +20,6 @@ use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::host::ProductionLoop;
 use yeban_app::input::InputContext;
-use yeban_app::open::open_project_file;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::YebanProjectV1;
@@ -27,14 +27,9 @@ use yeban_ui_test_port::Size;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::LivePort;
 
-const NOW_MS: u64 = 1_700_000_000_000;
+mod aether_project_support;
 
-fn project_under_test() -> YebanProjectV1 {
-    match std::env::var("YEBAN_REAL_PROJECT") {
-        Ok(path) => open_project_file(path).expect("真实 .yeban 容器必须能打开"),
-        Err(_) => yeban_model::samples::filled_project(),
-    }
-}
+const NOW_MS: u64 = 1_700_000_000_000;
 
 fn note_ids(project: &YebanProjectV1) -> Vec<yeban_model::EntityId> {
     let mut ids = Vec::new();
@@ -68,7 +63,12 @@ fn device_param_value(project: &YebanProjectV1) -> Option<f32> {
 /// 33 个回调 → 真实副作用。逐项 `invoke_` + 断言 + 读数。
 #[test]
 fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
-    let project = project_under_test();
+    let loaded = aether_project_support::load("aether_callback_matrix");
+    assert!(
+        loaded.source.starts_with("real ") || loaded.source.starts_with("synthetic "),
+        "工程来源必须被明确标注"
+    );
+    let project = loaded.project;
     let view = ViewState::from_project(&project).expect("工程必须能投影");
     let scene = DemoScene::from_view(&view);
     let undo = Rc::new(UndoPort::new(

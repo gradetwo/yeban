@@ -1,12 +1,11 @@
 //! 真实 `.yeban` 工程在**活窗口**里的导入 / 编辑 / 混音端到端判据。
 //!
-//! 交付件 `/home/crow/work/qoder/夜半霓虹_v5_母带交付.zip` 内的 `.yeban`
-//! （17 轨 / 2867 音符 / 10 段落 / 6336 语义元素）经环境变量 `YEBAN_REAL_PROJECT`
-//! 注入：`YEBAN_REAL_PROJECT=<path> cargo test -p yeban-app --test aether_real_project_live`。
+//! 真实 `.yeban` 容器经 `YEBAN_REAL_PROJECT=<path>` 注入；设置后必须走
+//! `open_project_file` 打开，并断言工程非空。
 //!
-//! CI 上没有这件 120MB 资产 ⇒ 退回 `samples::filled_project()`（必要时补一个 MIDI
-//! 片段）走**完全相同的链路**。⛔ 这不是跳过：两种输入下每一条断言都真跑、真改工程、
-//! 真读回 UI 属性；区别只在工程规模。
+//! CI 未设置该变量时退回 `samples::filled_project()`，并由
+//! `[aether-project-source]` 打印 `synthetic`。两种输入走同一条编辑链路，
+//! 但替身结果不得写成真实工程覆盖。
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -16,7 +15,6 @@ use slint::{ComponentHandle, Model};
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::host::ProductionLoop;
-use yeban_app::open::open_project_file;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig};
@@ -26,6 +24,8 @@ use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::LivePort;
 
 const NOW_MS: u64 = 1_700_000_000_000;
+
+mod aether_project_support;
 
 fn midi_note_count(project: &YebanProjectV1) -> usize {
     project
@@ -38,11 +38,9 @@ fn midi_note_count(project: &YebanProjectV1) -> usize {
         .sum()
 }
 
-fn project_under_test() -> YebanProjectV1 {
-    let mut project = match std::env::var("YEBAN_REAL_PROJECT") {
-        Ok(path) => open_project_file(path).expect("真实 .yeban 容器必须能打开"),
-        Err(_) => yeban_model::samples::filled_project(),
-    };
+fn project_under_test() -> (YebanProjectV1, String) {
+    let loaded = aether_project_support::load("aether_real_project_live");
+    let mut project = loaded.project;
     // 编辑判据需要 MIDI 片段作为落点；作用域切换判据（T-FIX-765）需要
     // **两个带音符且有摆放**的片段。真工程自带，等价夹具只有一条 MIDI
     // 摆放 ⇒ 在第一条有摆放的轨上补第二条（片段 + 摆放 + 一颗音符）。
@@ -93,7 +91,7 @@ fn project_under_test() -> YebanProjectV1 {
             },
         );
     }
-    project
+    (project, loaded.source)
 }
 
 /// 生产装配的同一条路径：`build_main_window` + `src/main.rs` 的完整 `wire_*` 清单
@@ -164,7 +162,11 @@ fn assemble_for_commit_rejection() -> (
     Rc<UndoPort>,
     ProductionLoop,
 ) {
-    let project = project_under_test();
+    let (project, source) = project_under_test();
+    assert!(
+        source.starts_with("real ") || source.starts_with("synthetic "),
+        "工程来源必须被明确标注"
+    );
     let view = ViewState::from_project(&project).expect("工程必须能投影");
     let scene = DemoScene::from_view(&view);
     let undo = Rc::new(UndoPort::new(
@@ -315,7 +317,11 @@ fn a_refused_note_create_uses_unified_error_receipt_in_roll() {
 /// 会在“缩减装配”下静默无效，全绿也证明不了产品接线没断。
 #[test]
 fn real_project_import_edit_and_mix_in_a_live_window() {
-    let project = project_under_test();
+    let (project, source) = project_under_test();
+    assert!(
+        source.starts_with("real ") || source.starts_with("synthetic "),
+        "工程来源必须被明确标注"
+    );
     let view = ViewState::from_project(&project).expect("工程必须能投影");
     let scene = DemoScene::from_view(&view);
     let undo = Rc::new(UndoPort::new(
