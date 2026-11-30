@@ -378,9 +378,9 @@ pub use instrument::{
     FilterType, HIRAND_DEFAULT, Instrument, KeycenterSpelling, LORAND_DEFAULT, LoopMode,
     NotePolyphony, OFF_CURVE_DEFAULT, OFF_SHAPE_DEFAULT, OFF_TIME_DEFAULT_SECONDS, OffMode,
     PAN_FAMILY_MAX, PAN_FAMILY_MIN, PITCH_BEND_CENTER, PITCH_KEYTRACK_DEFAULT, PlayDirection,
-    RESONANCE_DEFAULT_DB, RESONANCE_MAX_DB, RESONANCE_MIN_DB, RT_DECAY_MAX_DB, Region, RegionQuery,
-    SampleEnd, Trigger, TriggerEvent, amp_random_gain, offset_random_shift, rt_decay_gain,
-    trigger_rand,
+    Polyphony, RESONANCE_DEFAULT_DB, RESONANCE_MAX_DB, RESONANCE_MIN_DB, RT_DECAY_MAX_DB, Region,
+    RegionQuery, SampleEnd, Trigger, TriggerEvent, amp_random_gain, offset_random_shift,
+    rt_decay_gain, trigger_rand,
 };
 pub use label::{Labels, MAX_CC_LABEL_INDEX, parse_cc_label_name};
 pub use lfo::{GenericLfo, LfoCcMod, LfoWave, V1Lfo};

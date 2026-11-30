@@ -849,6 +849,58 @@ impl Default for NotePolyphony {
     }
 }
 
+/// SFZ v2 的 `polyphony`：**同一 polyphony group**（[`Region::group`]，缺省 0）内、
+/// **跨所有音高**的同时发声数上限。与 [`NotePolyphony`] 的分工见下。
+///
+/// # 规范出处与语义
+///
+/// - <https://sfzformat.com/opcodes/polyphony/>：Type = integer、Default = N/A、Range = N/A。
+///   逐字："Polyphony voice limit. This can be applied to all regions under a header such as
+///   `global` or `group` or to regions which have the same `group` opcode value set." ⇒ 检查的
+///   **键是 group**（与 [`NotePolyphony`] 相同），但限制**不分音高**：该 group 内所有在场声部
+///   一起计入上限（而 [`NotePolyphony`] 只数同一音高）。
+/// - 规范还定义三个特殊文本值 `legato_high` / `legato_last` / `legato_low`（上限 1 ＋ 选择
+///   策略）。**本 crate 明确不支持这三个文本值**：遇到即由 `as_int` 抛 `InvalidInteger`，
+///   ⛔ 不静默当 0/1 处理、⛔ 不静默忽略（见 [`read_polyphony`]）。登记语料里 `polyphony`
+///   只有整数 `1/3/4/5/6`，无一例文本值。
+///
+/// # 与 [`NotePolyphony`] 的区别（⛔ 不是别名）
+///
+/// | opcode | 键 | 计数的声部 | 让位语义 |
+/// | --- | --- | --- | --- |
+/// | `polyphony`（本类型） | `group` | 该 group **所有音高** | 硬上限：在场数降到 `limit` 以下，无力度资格限制 |
+/// | `note_polyphony` | `group` × 音高 | 该 group **同一音高** | hint：`note_selfmask` 限制谁可被结束 |
+///
+/// 两者可同时生效（规范："It's also possible to use both in combination."），各算各的、
+/// ⛔ 不互相覆盖。
+///
+/// # `limit = 0` 的读法
+///
+/// 与 [`NotePolyphony`] 同口径：`0` 读成**不限制**（与「未给出」同义）。登记语料里没有
+/// `polyphony=0`，但保持同族 opcode 的一致性。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Polyphony {
+    /// `polyphony` 的最大同时发声数（原样取值）；`0` 表示不限制。
+    pub limit: u32,
+}
+
+impl Polyphony {
+    /// 不限制（`polyphony` 缺省，或显式 `polyphony=0`）。
+    pub const UNLIMITED: Self = Self { limit: 0 };
+
+    /// 是否不限制同时发声数（`limit == 0`）。
+    #[must_use]
+    pub const fn is_unlimited(self) -> bool {
+        self.limit == 0
+    }
+}
+
+impl Default for Polyphony {
+    fn default() -> Self {
+        Self::UNLIMITED
+    }
+}
+
 /// 一个 MIDI CC 门控：`loccN` / `hiccN` 归约成 `[lo, hi]` 闭区间。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CcGate {
@@ -1487,6 +1539,13 @@ pub struct Region<'a> {
     ///
     /// 判定函数是 [`crate::voice_pool::VoicePool::apply_note_polyphony`]。
     pub note_polyphony: NotePolyphony,
+    /// `polyphony`（SFZ v2）：**同一 polyphony group**（[`Region::group`]，缺省 0）内、
+    /// 跨所有音高的同时发声数上限（缺省 [`Polyphony::UNLIMITED`]）。
+    ///
+    /// 与 [`Region::note_polyphony`] 的分工（⛔ 不是别名、可同时生效）、规范出处、
+    /// 特殊文本值的处理与 `limit=0` 的读法都写在 [`Polyphony`] 的文档里。
+    /// 判定函数是 [`crate::voice_pool::VoicePool::apply_polyphony`]。
+    pub polyphony: Polyphony,
     /// keyswitch 期望值（`sw_last`）。
     pub sw_last: Option<u8>,
     /// `sw_default`：`sw_last` 的**开机缺省值**（「power-on default」）。
@@ -3721,6 +3780,10 @@ pub(crate) fn build_region<'a>(
     // ---- 同音复音限制（`note_polyphony` / `note_selfmask`，SFZ v2 Voice Lifecycle） ----
     let note_polyphony = read_note_polyphony(&scopes)?;
 
+    // ---- group 级跨音高复音上限（`polyphony`，SFZ v2；T-FIX-2003149） ----
+    // ⛔ 与 `note_polyphony` 分工不同（后者只数同一音高），两者可同时生效。
+    let polyphony = read_polyphony(&scopes)?;
+
     // ---- keyswitch ----
     // 写出的 keyswitch 键与键映射同样吃 `<control>` 移位（见 [`shifted_keyswitch`]）；
     // 缺省的 `sw_lokey=0` / `sw_hikey=127` 不移位（同 `build_region` 的缺省口径）。
@@ -3868,6 +3931,7 @@ pub(crate) fn build_region<'a>(
             group,
             off_by,
             note_polyphony,
+            polyphony,
             sw_last,
             sw_default,
             sw_lokey,
@@ -4319,6 +4383,17 @@ fn read_note_polyphony(scopes: &Scopes<'_, '_>) -> Result<NotePolyphony, SfzErro
         None => true,
     };
     Ok(NotePolyphony { limit, self_mask })
+}
+
+/// 读取 `polyphony`（SFZ v2 的 group 级跨音高复音上限），归约成 [`Polyphony`]。
+///
+/// 取值域与 [`read_note_polyphony`] 同口径：规范 Range 列为空 ⇒ 取存储类型全域
+/// `0..=u32::MAX`；`0` 读成不限制。规范定义的三个文本值 `legato_high/last/low`
+/// ⛔ 不支持：`as_int` 会对它们抛 `InvalidInteger`，响亮报错而非静默忽略
+/// （登记语料里 `polyphony` 只有整数 `1/3/4/5/6`）。
+fn read_polyphony(scopes: &Scopes<'_, '_>) -> Result<Polyphony, SfzError> {
+    let limit = read_u32(scopes, "polyphony", None, 0)?;
+    Ok(Polyphony { limit })
 }
 
 fn read_u8(
@@ -5715,6 +5790,7 @@ mod tests {
             group: 0,
             off_by: 0,
             note_polyphony: NotePolyphony::UNLIMITED,
+            polyphony: Polyphony::UNLIMITED,
             sw_last: None,
             sw_default: None,
             sw_lokey: 0,

@@ -2003,8 +2003,8 @@ use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection, Region,
-    RegionQuery, Trigger, is_builtin_silence_sample,
+    CcGate, FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection, Polyphony,
+    Region, RegionQuery, Trigger, is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
 // ⭐ 任务单 `#104`：CC 调制（`ccN` / `_ccN` / `_onccN` / `_curveccN`）；
@@ -5101,6 +5101,13 @@ pub struct PreparedRegion {
     /// —— "The note polyphony is checked within a polyphony group, set by the `group` or
     /// `polyphony_group` opcodes."。
     note_polyphony: NotePolyphony,
+    /// ⭐ **group 级跨音高复音上限**（`polyphony`，SFZ v2；T-FIX-2003149）。
+    ///
+    /// 与 [`Self::note_polyphony`] 的分工（⛔ 不是别名、可同时生效）：本字段按
+    /// **group**（[`Self::group`]，缺省 0）数**所有音高**的在场声部，是硬上限。
+    /// 解析与域在 `yeban-sfz` 里完成（[`Polyphony`]），本片只搬运 ＋ 在触发期施加
+    /// （[`SfzVoicePool::apply_polyphony`]）。
+    polyphony: Polyphony,
     /// ⭐ **轮替序号**（`seq_position`，缺省 1）。
     ///
     /// 解析与取值域在 `yeban-sfz` 里**早已落地**（[`Region::seq_position`]，与
@@ -5932,6 +5939,15 @@ impl PreparedRegion {
     #[must_use]
     pub const fn note_polyphony(&self) -> NotePolyphony {
         self.note_polyphony
+    }
+
+    /// ⭐ 本区域的 **group 级跨音高复音上限**（`polyphony`，原样；T-FIX-2003149）。
+    ///
+    /// 判定函数是 [`SfzVoicePool::apply_polyphony`]（触发期一次 ≤ [`SFZ_VOICES_PER_TRACK`]
+    /// 槽的线性扫描）。只读副本 ⇒ 判据可直接回读"摊平表**真的**带上了这份读数"。
+    #[must_use]
+    pub const fn polyphony(&self) -> Polyphony {
+        self.polyphony
     }
 
     /// ⭐ 本区域的**播放方向**（`direction`，原样；缺省 [`PlayDirection::Forward`]）。
@@ -8044,6 +8060,9 @@ fn flatten_regions(
                 // `limit = 0` ⇒ 不限制、`self_mask` 缺省 `on`）⇒ 本片只**搬运**，
                 // ⛔ 不新增解析、⛔ 不改 `yeban-sfz` 的既有判定规则。
                 note_polyphony: region.note_polyphony,
+                // ⭐ group 级跨音高复音上限（`polyphony`，T-FIX-2003149）：解析/域在
+                // `yeban-sfz` 里完成（`Polyphony`），本片只搬运 ⛔ 不新增解析。
+                polyphony: region.polyphony,
                 // ⭐ 播放方向（任务单 `#113`）：解析层早已裁决好的 `Copy` 读数**原样**
                 // 搬进摊平表（`Region::direction`：`forward` 缺省 / `reverse`；
                 // 白名单在 `yeban-sfz` 的 `PlayDirection::OPTIONS`）。
@@ -10800,6 +10819,10 @@ impl SfzVoicePool {
                 region.group(),
                 region.note_polyphony(),
             );
+            // ⭐ `polyphony`（T-FIX-2003149）：与上一句**分工不同**——按 group 数**所有
+            // 音高**的在场声部（⛔ 不是同音高），是硬上限。同样在**新声部入池之前**施加
+            // ⇒ 新声部天然不可能被自己这次触发掐掉。两者可同时生效、各算各的。
+            self.enforce_polyphony(plan, region.group(), region.polyphony());
             match self.voices.iter().position(|voice| !voice.active) {
                 Some(index) => {
                     self.order_counter = self.order_counter.wrapping_add(1);
@@ -11090,6 +11113,70 @@ impl SfzVoicePool {
                 || self.voice_group(plan, index) != Some(group)
                 || !policy.masks(voice.velocity(), velocity)
             {
+                continue;
+            }
+            let key = (voice.velocity(), self.order[index], index);
+            if best.is_none_or(|current| key < current) {
+                best = Some(key);
+            }
+        }
+        best.map(|(_, _, index)| index)
+    }
+
+    /// ⭐ **`polyphony` 施加**（T-FIX-2003149；SFZ v2 的 group 级跨音高复音硬上限）。
+    ///
+    /// 在建**自己**的声部之前调用：把同一 polyphony group（`group`，缺省 0）内**所有音高**
+    /// 的在场声部数降到 `policy.limit` 以下。语义与 [`Polyphony`] 的文档一致：
+    ///
+    /// * 键是 **group**（不是 `group × 音高`）—— 与 [`Self::enforce_note_polyphony`] 的
+    ///   核心区别：本函数**不**按音高过滤，该 group 的每一个在场声部都计入上限；
+    /// * **硬上限**：只要在场数 ≥ `limit` 就结束一个有资格的在场声部，直到在场数 < `limit`
+    ///   （⛔ 与 `note_polyphony` 的 hint 语义不同 —— 规范对 `polyphony` 没有
+    ///   "A new note will always play" 那条但书，它用于"limiting resource use"）；
+    /// * 让位顺序与 `note_polyphony` 同款：`(力度, 触发序号, 槽位下标)` 的最小者
+    ///   （[ARCH-DET-001] 的确定性），⛔ 不做力度资格过滤（规范未给 `polyphony` 定义
+    ///   `note_selfmask` 那套）；
+    /// * `limit == 0`（[`Polyphony::is_unlimited`]）⇒ 直接返回，无副作用。
+    ///
+    /// 掐掉用的是**既有**的 [`SfzVoice::silence`] 硬停原语（与 `off_by` 的 `fast` 分支、
+    /// `enforce_note_polyphony` 同一句）：⛔ 不新造包络/淡化路径、⛔ 不记窃取/丢弃、
+    /// ⛔ 不动同槽的 `pending`（挂起者照常接管；`fade` 归零理由同 `stop_off_by_victims`）。
+    ///
+    /// 分配纪律：一次 ≤ [`SFZ_VOICES_PER_TRACK`] 槽的线性扫描（**触发期**一次，⛔ 不进
+    /// 逐样本路径），零分配、零锁、零 I/O。
+    fn enforce_polyphony(&mut self, plan: &PreparedSfz, group: u32, policy: Polyphony) {
+        if policy.is_unlimited() {
+            return;
+        }
+        let limit = policy.limit as usize;
+        let mut standing = self.standing_in_group(plan, group);
+        while standing >= limit {
+            let Some(victim) = self.polyphony_victim(plan, group) else {
+                break;
+            };
+            self.voices[victim].silence();
+            self.fade[victim] = FadeRamp::NONE;
+            standing -= 1;
+        }
+    }
+
+    /// 同一 polyphony group 的**在场声部数**（只数 `active`、⛔ 不分音高、⛔ 不含 `retiring`
+    /// —— 与 `note_polyphony_victim` 同口径：被硬停者当场不再 active）。零分配。
+    fn standing_in_group(&self, plan: &PreparedSfz, group: u32) -> usize {
+        (0..SFZ_VOICES_PER_TRACK)
+            .filter(|index| {
+                self.voices[*index].is_active() && self.voice_group(plan, *index) == Some(group)
+            })
+            .count()
+    }
+
+    /// `polyphony` 的让位对象：同一 group 的在场声部里，排序键
+    /// `(力度, 触发序号, 槽位下标)` 最小者（无力度资格过滤）。零分配。
+    fn polyphony_victim(&self, plan: &PreparedSfz, group: u32) -> Option<usize> {
+        let mut best: Option<(u8, u64, usize)> = None;
+        for index in 0..SFZ_VOICES_PER_TRACK {
+            let voice = self.voices[index];
+            if !voice.is_active() || self.voice_group(plan, index) != Some(group) {
                 continue;
             }
             let key = (voice.velocity(), self.order[index], index);

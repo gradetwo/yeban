@@ -73,8 +73,8 @@
 //! 跨架构逐位一致性 (ARCH-DET-002) 未验证，与 `StealFade` 登记在同一条 pending 上。
 
 use crate::instrument::{
-    FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection, Region, RegionQuery,
-    SampleEnd, Trigger,
+    FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection, Polyphony, Region,
+    RegionQuery, SampleEnd, Trigger,
 };
 
 /// 采样率回退值 (Hz)：输入采样率非有限或非正时使用，与
@@ -391,6 +391,13 @@ pub struct PlaybackSpec {
     /// 判定函数是 [`crate::voice_pool::VoicePool::apply_note_polyphony`]；语义与
     /// 规范出处见 [`NotePolyphony`]。
     pub note_polyphony: NotePolyphony,
+    /// 同一 polyphony group（[`PlaybackSpec::group`]）内、**跨所有音高**的同时发声数上限
+    /// （`polyphony`，缺省 [`Polyphony::UNLIMITED`]；T-FIX-2003149）。
+    ///
+    /// ⛔ 与 [`PlaybackSpec::note_polyphony`] 分工不同（后者只数同一音高），可同时生效。
+    /// 判定函数是 [`crate::voice_pool::VoicePool::apply_polyphony`]；语义与规范出处见
+    /// [`Polyphony`]。
+    pub polyphony: Polyphony,
     /// ⭐ region 的**效果发送量**（`effect1..4`，百分比 `0..=100`，原样）。
     ///
     /// 语义见 `ADR-0077` D2：**加性**发送（干声不扣，总线收 `干 × send%`）；
@@ -925,6 +932,7 @@ impl<'a> Region<'a> {
             group: self.group,
             off_by: self.off_by,
             note_polyphony: self.note_polyphony,
+            polyphony: self.polyphony,
             source_line: self.source_line,
         }
     }
@@ -1843,6 +1851,7 @@ mod tests {
                             group: 0,
                             off_by: 0,
                             note_polyphony: NotePolyphony::UNLIMITED,
+                            polyphony: Polyphony::UNLIMITED,
                             sw_last: None,
                             sw_default: None,
                             sw_lokey: 0,
