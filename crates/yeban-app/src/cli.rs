@@ -2081,6 +2081,10 @@ pub struct Options {
     /// `--headless` 是"一个 Slint 对象都不构造"的路径（见 `main.rs` 的模块文档），
     /// 那里**没有**可写的 `ThemeState`，所以它接受这个开关但不生效。
     pub theme: Theme,
+    /// `--theme` 是否在命令行里显式给过（与 `theme` 配对；解析时由
+    /// `--theme` 分支置位，默认 `false`）。启动优先级用它区分
+    /// “CLI 临时覆盖”与“只是默认值”，后者不得压过已存设置。
+    pub theme_given: bool,
     /// 界面语言（`--lang <语言>`，取值见 [`Language::accepted_names`]：
     /// 九语规范名与语言段简写）。
     ///
@@ -3814,6 +3818,7 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 let value = take_value(THEME_SWITCH, inline, args, &mut cursor)?;
                 options.theme = Theme::from_name(&value)
                     .ok_or_else(|| ParseError::UnknownTheme(value.clone()))?;
+                options.theme_given = true;
             }
             LANG_SWITCH => {
                 let value = take_value(LANG_SWITCH, inline, args, &mut cursor)?;

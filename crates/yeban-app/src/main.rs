@@ -324,12 +324,16 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // 主题（`--theme`）：**唯一**的写入口是 `host::apply_theme`，与 `apply_view` 同款
     // 单向注入。放在 `run()` 之前 —— 窗口一旦进了事件循环，任何"换主题"就只是重绘。
     //
-    // 默认值 `Theme::default()` = `Theme::Yeban`（CLI `--theme default`，yeban 调色板）
-    // 与 `ui/tokens.slint` 里 `ThemeState.theme` 的初值**同一个**（初值也是 `YebanTheme.yeban`，
-    // 由 `tests/theme_selection.rs` 的 `the_default_theme_is_the_slint_initial_value` 钉住），
-    // 因此不给 `--theme` 时这一步是幂等的。**默认外观因此与 2026-10-07 之前不同**：
-    // 5 张 Linux 基准要按手动档 `gates-manual.yml gate=goldens` 重录 + 人工复核（`HD-56`）。
-    host::apply_theme(&ui, options.theme);
+    // 启动优先级：显式 `--theme`（`theme_given`）＞ 已存菜单选择 ＞
+    // `Theme::default()`（= `Theme::Yeban`）。默认值与 `ThemeState.theme`
+    // 的 Slint 初值同一个，因此三档都缺省时幂等；`--theme` 只是临时覆盖，
+    // 与 `--lang` 同款不写回设置。
+    let stored_theme = yeban_app::settings::load().theme;
+    let startup_theme = yeban_app::settings::resolve_startup_theme(
+        options.theme_given.then_some(options.theme),
+        stored_theme,
+    );
+    host::apply_theme(&ui, startup_theme);
     // 质感（`--texture`）：与主题同一个写入口纪律（`host::apply_texture`），
     // 同样在 `run()` 之前。默认 `flat` 与 Slint 初值相同 ⇒ 不给开关时幂等。
     host::apply_texture(&ui, options.texture);

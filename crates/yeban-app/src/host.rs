@@ -33997,6 +33997,16 @@ pub fn apply_theme(ui: &MainWindow, theme: crate::cli::Theme) {
     });
 }
 
+/// 应用主题并写回设置（主菜单「设置 → 主题」的唯一落点）。
+///
+/// 与 [`apply_language_and_save`] 同款：`apply_theme` 是唯一注入点，
+/// 写回失败只记待发警告（主题已在本会话生效，下次启动再存）。
+pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
+    apply_theme(ui, theme);
+    crate::settings::save_theme(theme);
+    report_pending_settings_warnings(ui);
+}
+
 /// 界面语言（`--lang` / 主菜单「设置 → 语言」）的
 /// **唯一**写入口，与 [`apply_theme`] 同款单向注入（设计见
 /// `docs/app-i18n-notes.md`）。
@@ -34417,6 +34427,19 @@ pub fn build_main_window_with_console_tab(
                 return;
             };
             apply_texture(&ui, texture);
+        }
+    });
+    // 主题选择（主菜单「设置 → 主题」）：显式选择立即应用并写回设置；
+    // 非法值响亮拒绝，不静默吞掉（与语言/质感同挂这一处）。
+    ui.on_select_theme({
+        let weak = ui.as_weak();
+        move |name| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(theme) = crate::cli::Theme::from_name(name.as_str()) else {
+                report_notice(&ui, &format!("未知主题：{name}"), true);
+                return;
+            };
+            apply_theme_and_save(&ui, theme);
         }
     });
     // 调试输出（主菜单「设置 → 调试输出」，T-FIX-70）：宿主翻转调试汇点

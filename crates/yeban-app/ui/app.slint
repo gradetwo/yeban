@@ -414,6 +414,9 @@ export component MainWindow inherits Window {
     // 由启动路径按 --texture 注入（负责人 2026-11-17 口径：切换入口
     // 统一进主菜单，走带栏质感开关已撤销）。
     callback select-texture(string);
+    // 配色主题（八支）：由主菜单「设置 → 主题」触发，宿主
+    // host::apply_theme_and_save 是唯一落点（应用 + 写回设置）。
+    callback select-theme(string);
     callback revert-to-last-commit();
     callback open-cmd-palette();
     callback open-musical-pr();
@@ -1600,6 +1603,17 @@ export component MainWindow inherits Window {
                 title: @tr("质感");
                 MenuItem { title: (Tokens.texture == TextureMode.flat ? "✓ " : "") + @tr("扁平"); activated => { root.select-texture("flat"); } }
                 MenuItem { title: (Tokens.texture == TextureMode.physical ? "✓ " : "") + @tr("实体"); activated => { root.select-texture("physical"); } }
+            }
+            Menu {
+                title: @tr("主题");
+                MenuItem { title: (ThemeState.theme == YebanTheme.yeban ? "✓ " : "") + @tr("默认"); activated => { root.select-theme("default"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.brand ? "✓ " : "") + @tr("品牌"); activated => { root.select-theme("brand"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.inkmoor ? "✓ " : "") + @tr("墨泊"); activated => { root.select-theme("inkmoor"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.plume ? "✓ " : "") + @tr("孤烟"); activated => { root.select-theme("plume"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.material ? "✓ " : "") + "Material"; activated => { root.select-theme("material"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.fluent ? "✓ " : "") + "Fluent"; activated => { root.select-theme("fluent"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.cupertino ? "✓ " : "") + "Cupertino"; activated => { root.select-theme("cupertino"); } }
+                MenuItem { title: (ThemeState.theme == YebanTheme.native ? "✓ " : "") + @tr("原生"); activated => { root.select-theme("native"); } }
             }
             MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }

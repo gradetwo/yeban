@@ -53,7 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::cli::Language;
+use crate::cli::{Language, Theme};
 use crate::help_state::HelpState;
 
 /// 设置文件在配置目录下的相对路径（目录名 + 文件名）。
@@ -176,12 +176,14 @@ pub enum SettingsWarning {
     },
 }
 
-/// `record_save_failure` 的事项闭集（七个事项；语言有显式选择与
+/// `record_save_failure` 的事项闭集（八个事项；语言有显式选择与
 /// 首次自动检测两个入口，共用同一事项）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveFailureSubject {
     /// 界面语言（显式选择或首次自动检测）。
     Language,
+    /// 主题选择（主菜单「设置 → 主题」显式选择）。
+    Theme,
     /// 最近工程清单（`record_recent_project`）。
     RecentProjects,
     /// 调试输出开关（`save_debug_output`）。
@@ -256,6 +258,17 @@ impl SaveFailureSubject {
                 KoKr => "팔로우 모드",
                 RuRu => "Режим следования",
                 DeDe => "Folgen-Modus",
+            },
+            Self::Theme => match lang {
+                ZhCn => "主题选择",
+                EnUs => "Theme choice",
+                FrFr => "Choix du thème",
+                EsEs => "Selección de tema",
+                PtBr => "Seleção de tema",
+                JaJp => "テーマ選択",
+                KoKr => "테마 선택",
+                RuRu => "Выбор темы",
+                DeDe => "Themenauswahl",
             },
             Self::WindowLayout => match lang {
                 ZhCn => "窗口布局",
@@ -549,6 +562,8 @@ fn backup_corrupt_settings_file(path: &std::path::Path) -> Option<std::path::Pat
 pub struct Settings {
     /// 用户显式选过的语言；`None` = 从未存过（首次启动走自动检测）。
     pub language: Option<Language>,
+    /// 用户显式选过的主题；`None` = 从未存过（启动用 `Theme::default()`）。
+    pub theme: Option<Theme>,
     /// 已存的窗口布局；`None` = 从未存过（启动时不恢复，界面保持
     /// .slint 初值 —— 含 persona 派生的面板显隐初值，不被强行覆盖）。
     pub layout: Option<WindowLayout>,
@@ -805,6 +820,10 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("language")
             .and_then(|name| name.as_str())
             .and_then(Language::from_name),
+        theme: value
+            .get("theme")
+            .and_then(|name| name.as_str())
+            .and_then(Theme::from_name),
         layout: parse_layout(&value),
         recent_projects: parse_recent_projects(&value),
         help: parse_help_state(&value),
@@ -1323,6 +1342,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(lang.name().to_owned()),
         );
     }
+    if let Some(theme) = settings.theme {
+        object.insert(
+            "theme".to_owned(),
+            serde_json::Value::String(theme.name().to_owned()),
+        );
+    }
     if let Some(layout) = &settings.layout {
         object.insert("layout".to_owned(), layout_to_json(layout));
     }
@@ -1482,6 +1507,22 @@ pub fn resolve_startup_language(
         return lang;
     }
     detected
+}
+
+/// 启动主题决策（纯函数，单测钉死）：
+/// `--theme`（显式给过才有值）＞ 已存选择 ＞ [`Theme::default()`]。
+/// CLI 只做临时覆盖，不写回设置（与 `--lang` 同款口径）。
+#[must_use]
+pub fn resolve_startup_theme(cli: Option<Theme>, stored: Option<Theme>) -> Theme {
+    cli.or(stored).unwrap_or_default()
+}
+
+/// 存下主题选择：读出现有设置（保住其余键），再改 `theme` 写回。
+/// 写失败记一条待发警告，不让一次切换变失败（主题已在本会话生效）。
+pub fn save_theme(theme: Theme) {
+    if let Err(error) = update(|settings| settings.theme = Some(theme)) {
+        record_save_failure(SaveFailureSubject::Theme, &error);
+    }
 }
 
 /// 从一条 locale 字面值（如 `fr_FR.UTF-8`、`pt-BR`、`C`）映射到九语：
@@ -1963,6 +2004,19 @@ mod tests {
 
     /// 显式 `--lang` 与已存选择都优先于检测，且都不允许被检测值覆盖。
     #[test]
+    fn theme_resolution_prefers_cli_then_stored_then_default() {
+        assert_eq!(
+            resolve_startup_theme(Some(Theme::InkMoor), Some(Theme::Brand)),
+            Theme::InkMoor
+        );
+        assert_eq!(
+            resolve_startup_theme(None, Some(Theme::Plume)),
+            Theme::Plume
+        );
+        assert_eq!(resolve_startup_theme(None, None), Theme::default());
+    }
+
+    #[test]
     fn explicit_or_stored_choice_is_not_overwritten_by_detection() {
         let dir = test_dir("autodetect-no-overwrite");
         let path = dir.join("settings.json");
@@ -2000,6 +2054,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let settings = Settings {
             language: Some(Language::FrFr),
+            theme: Some(Theme::Plume),
             layout: None,
             recent_projects: Vec::new(),
             help: HelpState::default(),
@@ -2014,6 +2069,10 @@ mod tests {
         assert!(
             text.contains("\"language\": \"fr-FR\""),
             "文件须存 fr-FR: {text}"
+        );
+        assert!(
+            text.contains("\"theme\": \"plume\""),
+            "文件须存 theme: {text}"
         );
         assert_eq!(load_from(&path), settings);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2487,6 +2546,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let settings = Settings {
             language: Some(Language::JaJp),
+            theme: None,
             layout: Some(distinctive_layout()),
             recent_projects: Vec::new(),
             help: HelpState::default(),
@@ -2729,6 +2789,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let initial = Settings {
             language: Some(Language::FrFr),
+            theme: None,
             layout: Some(distinctive_layout()),
             recent_projects: Vec::new(),
             help: distinctive_help(),
