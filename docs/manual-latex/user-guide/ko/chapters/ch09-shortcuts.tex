@@ -1,0 +1,107 @@
+% Yeban 사용자 가이드 — 제9장: 단축키 및 명령 레퍼런스 (한국어)
+% T-FIX-1306: docs/manual-latex/user-guide/en/chapters/ch09-shortcuts.tex 에서 번역.
+% 출처: cli.rs SHORTCUTS (단일 권위 테이블), help.rs 앱 내 레퍼런스,
+% docs/manual/README.md 작성 규칙 (수기로 복사한 두 번째 키 테이블 금지).
+
+\chapter{단축키 및 명령 레퍼런스}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{《庄子·养生主》}{한국어 번역: “두께 없는 칼날로 틈이 있는 곳에 들어가니, 넓고도 여유로워 칼날을 놀리기에 반드시 남는 자리가 있다.” 단축키는 자주 쓰는 동작을 막힘없이 이어 준다. 손이 길을 익히면 마음은 온전히 음악에 머물 수 있다.}
+
+Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 $\to$ 단축키에 표시되는 표가 그것이며, \texttt{yeban-app --print-shortcuts}가 출력하는 표와 완전히 동일하다. 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.
+
+\section{앱 내부 도움말과 공유되는 정책 표}
+
+\subsection{이 장에서 전체 표를 복사하지 않는 이유}
+
+정책 표는 계속 진화하며, 어떤 키가 구현되었고 어떤 키가 호스트에서 ``바인딩되었으나 아직 미구현''인지 행마다 표시한다. 수기로 복사한 표는 금방 낡아 ``미구현'' 항목을 ``사용 가능''으로 오해하게 만들 수 있다. 따라서 이 장은 두 가지만 수행한다. 표준 키 표기법을 설명하고, 작업 흐름별 고빈도 동작을 추려 소개하는 것이다.
+
+\subsection{표준 표기법과 플랫폼별 치환}
+
+이 표는 크로스 플랫폼 표준 표기인 \texttt{Cmd/Ctrl+}를 유지한다. macOS에서는 \texttt{Cmd+}로, 그 외 플랫폼에서는 \texttt{Ctrl+}로 표시된다. 즉 Windows의 \texttt{Ctrl+S}와 macOS의 \texttt{Cmd+S}는 동일한 표준 바인딩이다. ``(not implemented)''로 표시된 키는 바인딩되어 동작으로 해석되지만 호스트에 아직 구현이 없어 입력을 거부하는 상태이며, 키 자체가 고장 난 것이 아니다.
+
+\section{작업 흐름별 주요 단축키}
+
+아래 키들은 모두 정책 표에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다.
+
+\subsection{프로젝트 및 편집}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] 새 MIDI 신스 트랙을 만든다.
+  \item[Cmd/Ctrl+O] 프로젝트를 연다.
+  \item[Cmd/Ctrl+S] 프로젝트를 저장한다. Cmd/Ctrl+Shift+S는 다른 이름으로 저장이다.
+  \item[Cmd/Ctrl+Z] 실행 취소(Undo). Cmd/Ctrl+Shift+Z는 다시 실행(Redo)이다.
+  \item[Tab] 뷰를 전환한다(캔버스 포커스일 때만). F5는 세션 뷰, F6은 편곡 뷰다.
+\end{description}
+
+\subsection{편곡 및 클립 편집}
+
+\begin{description}
+  \item[Space] 재생/일시정지. Shift+Space는 커서 위치부터 이어서 재생한다.
+  \item[Enter] 시작 지점으로 돌아간다. C는 구간 반복(Cycle) 재생을 전환한다.
+  \item[Cmd/Ctrl+T] 선택한 클립을 재생 헤드 위치에서 분할한다.
+  \item[Cmd/Ctrl+C / V / X] 클립을 복사 / 붙여넣기 / 잘라내기 한다.
+  \item[Cmd/Ctrl+= / -] 타임라인을 가로로 확대/축소한다.
+  \item[Cmd/Ctrl+Up/Down] 트랙을 세로로 축소/확대한다.
+\end{description}
+
+\subsection{하단 콘솔 및 패널}
+
+\begin{description}
+  \item[P / F7] 피아노 롤, X / F8 믹서 콘솔, F9 디바이스 랙, F3 콘솔 디바이스 스택을 전환한다.
+  \item[I] 왼쪽 인스펙터를 표시하거나 숨긴다.
+  \item[Cmd/Ctrl+Shift+A] 오토메이션 레인을 표시한다.
+  \item[Cmd/Ctrl+Shift+B] 통합 브라우저(사운드/샘플/프리셋/이펙트)를 연다.
+  \item[E] 에디터 뷰를 전환한다.
+\end{description}
+
+\subsection{녹음 및 기타}
+
+\begin{description}
+  \item[R] 녹음을 켜거나 끈다.
+  \item[Cmd/Ctrl+Shift+H] 타임머신(Time Machine)을 연다.
+  \item[Esc] 명령 팔레트 / 핫스팟 오버레이를 닫는다.
+\end{description}
+
+\subsection{IME 입력 예외}
+
+텍스트 입력 및 IME 조합 모드에서는 F5/F6을 제외한 모든 키가 입력기에 의해 소비되며 위의 동작을 실행하지 않는다. 이는 글자를 입력할 때 단축키가 오작동하지 않도록 의도된 설계다. 정책 표에는 ``캔버스 포커스''와 ``텍스트 입력 + IME 조합''을 구분해 설명하는 별도 열이 있다.
+
+\screenshot{ch09-shortcuts-panel}{표준 표기, 키, 동작 및 구현 상태 열을 보여 주는 도움말 $\to$ 단축키 패널}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {This chapter: by workflow};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{권위 있는 단일 원본은 앱 내 레퍼런스와 \texttt{--print-shortcuts} 뒤에 있는 정책 표 하나뿐이며, 이 장은 안내서일 뿐이다}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{도움말 토픽 매핑}
+
+\begin{table}[htbp]
+\centering
+\caption{이 장의 각 절 $\to$ 앱 내부 도움말 앵커}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+절 & 도움말 토픽 \\
+\hline
+공유 정책 표 / 표기법 & \texttt{shortcuts-policy-table} \\
+프로젝트 및 편집 & \texttt{shortcuts-project-edit} \\
+편곡 및 클립 & \texttt{shortcuts-arrange} \\
+콘솔 및 패널 & \texttt{shortcuts-panels} \\
+녹음 및 기타 & \texttt{shortcuts-record-misc} \\
+IME 입력 예외 & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{할 수 있게 되는 것} 작업 흐름별로 고빈도 단축키를 찾고, \texttt{Cmd/Ctrl+} 플랫폼 치환 규칙을 이해하며, 전체 목록은 이 장이 아니라 앱 내부 레퍼런스에 있음을 파악한다.
+
+\paragraph{실습 과제} 도움말 $\to$ 단축키를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. \texttt{yeban-app --print-shortcuts}를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 ``프로젝트 열기 $\to$ 클립 분할 $\to$ 저장''을 수행해 보라.
