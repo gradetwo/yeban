@@ -1,0 +1,240 @@
+\chapter{編曲の全体像：まずレイヤーを築く}
+\label{ch:overview}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{《荀子·劝学》}{日本語訳：「半歩の積み重ねがなければ千里には至れず、細流が集まらなければ江海は成らない。」編曲も同じで、小さなレイヤーを一つずつ積み上げて形づくるものである。編曲とは同じ小節にできるだけ多くの楽器を詰め込むことではなく、各レイヤーに適切な瞬間に適切な言葉を語らせることだ。}
+
+\section{編曲とは実際に何を整理するのか}
+\label{sec:what-is-arrangement}
+
+曲はギター 1 本と歌だけでも、40 トラックあっても、どちらも良い編曲になり得る。違いはトラック数ではなく、\textbf{機能レイヤー}が明快かどうかにある。本書では\term{編曲レイヤー}{arrangement-layer}を次の 4 層に分ける。
+
+\begin{enumerate}
+\item \textbf{リズム層}：ドラム、パーカッション、ベース、およびグルーヴを運ぶリズムギターやキーボード。「この曲はどう動くのか？」に答える。
+\item \textbf{ハーモニー層}：パッド、アルペジオ、コード楽器。「この曲はどんな和声の地盤に立っているのか？」に答える。
+\item \textbf{メロディ層}：リードボーカル、リード楽器、カウンターメロディ。「聴き手にどのフレーズを覚えてほしいのか？」に答える。
+\item \textbf{色彩・雰囲気層}：シンセパッド、サンプル、アンビエンス、効果音。「この曲はどんな色彩を帯びているのか？」に答える。
+\end{enumerate}
+
+この 4 層は\textbf{機能}であり、固定の編成ではない。1 台のピアノがハーモニーとリズムを同時に担うこともあれば、1 つのシンセパッドがハーモニーと雰囲気を兼ねることもある。問うべきは「何の楽器か？」ではなく「いまどの層に仕えているか？」である。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (color) at (0,4.05) {\textbf{Colour / atmosphere}: synth pads, samples, ambience, effects};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (melody) at (0,2.7) {\textbf{Melody}: lead vocal, lead instrument, counter-line, answering phrases};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (harmony) at (0,1.35) {\textbf{Harmony}: pads, arpeggios, chordal instruments};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (rhythm) at (0,0) {\textbf{Rhythm}: drums, percussion, bass, rhythm guitar/keyboard};
+    \draw[->, thick, yebanblue] (rhythm.north) -- (harmony.south);
+    \draw[->, thick, yebanblue] (harmony.north) -- (melody.south);
+    \draw[->, thick, yebanblue] (melody.north) -- (color.south);
+    \node[anchor=west, align=left, text width=4.2cm] at (4.8,1.6) {Bottom to top is not a\\ranking of importance.\\It is ``build the skeleton,\\then choose the colour''.};
+  \end{tikzpicture}
+  \caption{編曲の 4 つの機能レイヤー。互いに支え合う関係であり、トラック数の序列ではない。}
+  \label{fig:four-layers}
+\end{figure}
+
+\section{役割カード：パートを書く前の 3 マス}
+\label{sec:role-card}
+
+ピアノロールに最初の音符を置く前に、そのパートの 3 マスの\term{役割カード}{role-card}を書いておく。この 3 マスが曖昧なままでは、どれだけ音符を書き足してもパート同士の衝突は避けられない。
+
+\begin{longtable}{p{0.20\textwidth}p{0.36\textwidth}p{0.36\textwidth}}
+\toprule
+マス & 問い & 曖昧なときに起こること \\
+\midrule
+\endfirsthead
+\toprule
+マス & 問い & 曖昧なときに起こること \\
+\midrule
+\endhead
+機能 & ルートの土台か、グルーヴか、和声の充填か、リードか、対旋律か、雰囲気か？ & 2 つのパートが 1 つの仕事を奪い合い、厚いのに濁る。 \\
+音域 & 最低音・中心音・最高音はおおよそどこか？ & すべてが中域に集まり、ボーカルが埋もれる。 \\
+リズム特性 & 持続パッドか、均等な 8 分か、シンコペーションか、余白か、自由フレーズか？ & 全パートが同時に動き、聴き手が着地点を見失う。 \\
+\bottomrule
+\end{longtable}
+
+音域は下の表を出発点とし、リファレンス音源と照らし合わせて調整する。これらは\textbf{出発点}であり禁止事項ではない。
+
+\begin{longtable}{p{0.24\textwidth}p{0.32\textwidth}p{0.36\textwidth}}
+\toprule
+パート & 代表的な音域（MIDI ノート） & 注記 \\
+\midrule
+\endfirsthead
+\toprule
+パート & 代表的な音域（MIDI ノート） & 注記 \\
+\midrule
+\endhead
+ベース & E1--G2（28--43） & ルート音中心。C3 より上へ頻繁に出ると旋律的に聴こえ主役を奪いやすい。 \\
+リズムギター & E3--B3 付近の基音域 & フルコードより単音リフのほうが重く響くことも多い。4 小節ごとに少し余白を残す。 \\
+キーボード／パッド & C3--C5 & ボーカルが最も歌いやすい音域を避け、中央をメロディに譲る。 \\
+リード & 基準となるボーカルまたはリード楽器の適奏音域 & 「迫力」のためだけに全体を 1 オクターブ上げない。まず密度と編成を変える。 \\
+ドラム & 低域と中域の分担 & キックが低域を、スネアが中域の骨格を担う。スネアはグルーヴの主旋律ではない。 \\
+\bottomrule
+\end{longtable}
+
+\begin{tipbox}
+カードはプロジェクトファイル内に保存する必要はない。トラック名や空クリップのメモで十分だ：「ベース -- ルート土台 -- E1/G2 -- 8 分中心、4 小節ごとに 1 拍休む」。感覚でトラックを積み上げるより書き出すほうがはるかに確実である。
+\end{tipbox}
+
+\section{先に編曲、あとからミキシング}
+\label{sec:arrangement-before-mixing}
+
+編曲とミキシングは異なる課題を解く。
+
+\begin{itemize}
+\item \textbf{編曲}は、どの音が、どの音域で、どの瞬間に、どの機能のために存在するかを決める。
+\item \textbf{ミキシング}は、それらの音が音量・帯域・空間・ダイナミクスをどう分け合うかを決める。
+\end{itemize}
+
+順序を逆にしてはならない。理由は実務的だ。2 つのパートが同じ音域・同じ拍・同じ役割で始まってしまうと、ミキシングエンジニアは極端な EQ や強いコンプレッション、あるいは片方を遠くへ押しやることでしか分離できない。結果として細く不自然になり、編曲の意図も失われる。まず音域・リズム・編成で衝突を解いておけば、ミキシングは消火活動ではなく仕上げの研磨に集中できる。
+
+\begin{warnbox}
+音が濁って聴こえたら、まず編曲の 3 つの問いを立てること：この 2 パートは同じ音域にいないか？同じ拍で同じ動きをしていないか？片方を丸ごと外せないか？これらを除外してから初めて EQ とコンプレッサーに手を伸ばすべきだ。
+\end{warnbox}
+
+\section{Yeban で 4 レイヤーを見る：6 トラックのデモ}
+\label{sec:yeban-demo}
+
+Yeban は既定でデモプロジェクトを開く。これは教材用の静止画ではなく、6 本の通常トラックと 1 本のマスターバスを備えた実物の \texttt{YebanProjectV1} であり、4 レイヤーの分離を観察するのにうってつけだ。
+
+\begin{longtable}{p{0.18\textwidth}p{0.18\textwidth}p{0.56\textwidth}}
+\toprule
+トラック & 種別 & 観察ポイント \\
+\midrule
+\endfirsthead
+\toprule
+トラック & 種別 & 観察ポイント \\
+\midrule
+\endhead
+Drums & MIDI & リズムの骨格。デモでは既定でソロになっており、まずグルーヴを聴き取りやすい。 \\
+Bass & Audio & ルートの動きと低域。ドラムと合わせて曲の推進力を決める。 \\
+Pad & MIDI & 持続する和声背景。ボーカル用に中域を空けているか確認する。 \\
+Lead & MIDI & メロディ層の主役。パッドと音域が被っていないか確認する。 \\
+Strings & MIDI & 色彩と雰囲気だが、和声や対旋律も担える。厚みを足すか主役を奪うかは書法次第。 \\
+Percussion & Audio & リズム層の色彩と細部。既定でミュートされており A/B 比較に便利。 \\
+Master & マスター出力 & 全トラックの合流点。編曲レイヤーではないが最終印象を決める。 \\
+\bottomrule
+\end{longtable}
+
+デモを開いたら次の 3 つを実行しよう。
+
+\begin{enumerate}
+\item \textbf{Space} を押してまず全体を聴く。いきなりソロにしない。
+\item 編曲エリアで各トラックを順にソロにして担当する仕事を聴き、次にミュートして全体から何が失われるかを聴く。
+\item ピアノロール（\textbf{P / F7}）を開いてドラム・パッド・リードが占める音域を確認し、ミキサー（\textbf{X / F8}）で各パートの音量配分を見る。
+\end{enumerate}
+
+これは受け身の試聴ではない。完成曲を機能レイヤーへ分解する作業である。分解できて初めて自分の曲を組み立てられる。
+
+\screenshot{arrangement-demo-six-tracks}{デモプロジェクトの 6 本の通常トラックとマスターバス：各トラックをソロ／ミュートして 4 レイヤーを観察する}
+
+\section{3 パス法：8 小節の骨格から完全なセクションへ}
+\label{sec:three-pass}
+
+1 小節目から全パートを一度に埋めようとしてはならない。3 回のパスに分け、1 パスごとに 1 つの課題を解決する。
+
+\subsection*{第 1 パス：骨格}
+まずリズム層と和声のルートを書く。最低限、キックとスネアの配置、ベースのルート進行、コード変化が聴き取れるパッドまたはキーボードがあればよい。リードの装飾や雰囲気はまだ書かない。目標は\textbf{3〜4 パートで自立する 8 小節ループ}である。
+
+\subsection*{第 2 パス：主役}
+リードメロディまたはボーカルを書く。1 つの音色でフレーズをはっきりさせ、いきなり 3 トラック重ねない。書き終えたら一時的にパッドをミュートしてリード単体で成立するか確認し、再びパッドを戻してリードの中心音域を塞いでいないか確認する。
+
+\subsection*{第 3 パス：色彩}
+ここで初めてストリングス、シンセパッド、パーカッションの細部、カウンターメロディ、応答フレーズを足す。追加する各層について「どの隙間を埋めるのか？外したら全体から何が欠けるのか？」に答えること。答えられないならまだ足さない。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass1) at (-4.7,0) {\textbf{Pass 1 -- skeleton}\\drums / bass / harmonic roots\\goal: eight bars stand up};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass2) at (0,0) {\textbf{Pass 2 -- protagonist}\\lead melody / vocal\\goal: one sentence is remembered};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass3) at (4.7,0) {\textbf{Pass 3 -- colour}\\strings / synths / percussion\\goal: every layer has a job};
+    \draw[->, thick, yebanblue] (pass1) -- (pass2);
+    \draw[->, thick, yebanblue] (pass2) -- (pass3);
+  \end{tikzpicture}
+  \caption{3 パス法：1 パスごとに 1 種類の機能だけを追加するため、誰が誰と衝突しているかを聴き分けやすい。}
+  \label{fig:three-pass}
+\end{figure}
+
+\section{エネルギーは「1 オクターブ上げ」だけではない}
+\label{sec:energy}
+
+\term{コーラス（サビ）}{chorus}は\term{ヴァース（A メロ）}{verse}より強く感じられる必要があるが、「強くする」とは全楽器を 1 オクターブ上げることではない。より確実な順序は次の通りである。
+
+\begin{enumerate}
+\item \textbf{パートを足す}：ヴァースはドラム・ベース・パッドのみ、コーラスでストリングス持続音やリズムギター、第 2 ボーカルを加える。
+\item \textbf{密度を上げる}：ヴァースのドラムは要所のアクセントのみ、コーラスで 8 分／16 分クローズハイハットを足し、ベースもロングトーンから方向性のある 8 分へ移す。
+\item \textbf{ベロシティを上げる}：演奏や打ち込みに呼吸を持たせ、曲全体を均一なベロシティにせず、コーラスをヴァースより制御された 1 段階上に置く。
+\item \textbf{音域は最後に検討する}：オクターブ上げは明るくなる反面ボーカルを最も圧迫しやすい。最初の 3 手で足りないときにのみ使う。
+\end{enumerate}
+
+本書全体を通じて繰り返す判断順序は\textbf{機能第一、音域第二、音色最後}である。帯域バランスと空間処理はそのあとにミキシングが担う。
+
+\section{よくある失敗と修正法}
+\label{sec:overview-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endfirsthead
+\toprule
+よくある失敗 & 修正法 \\
+\midrule
+\endhead
+全パートが中域に居座る & 各パートの音域を明記し、パッドをボーカル中心から外し、ベースを低域へ戻す。 \\
+トラックを増やせば「厚くなる」と思う & 機能のない層を外す。すべての層は「外すと何が足りないか」に答えられなければならない。 \\
+曲全体が平坦な単一ベロシティ & ヴァースとコーラスの間にダイナミクスの余地を作る。音高差よりベロシティ差のほうが自然。 \\
+8 小節ループを頭から終わりまで複製 & セクションごとに編成・密度・音域の少なくとも 1 つを変え、セクションマーカーでエネルギー曲線を確認する。 \\
+EQ とコンプで編曲の衝突を隠す & 先に音域・リズム・パート数を直す。ミキシングは仕上げの研磨である。 \\
+パッドがリードを覆い隠す & パッドをリード中心音域の上下に退避させ、必要ならパッドの声部数を減らす。 \\
+\bottomrule
+\end{longtable}
+
+\section{演習}
+\label{sec:overview-exercise}
+
+\begin{exercise}
+Yeban のデモプロジェクトを開いて次の 3 課題に取り組み、結果を 1 枚の紙に書き出すこと。
+\begin{enumerate}
+\item 各トラックをソロ／ミュートし、6 本の通常トラックそれぞれに 3 マスの役割カード（機能、音域、リズム特性）を書く。
+\item ドラム・ベース・パッドだけを使って 8 小節ループを作る。ベースはルート中心に保ち、パッドはボーカルの中心音域を避ける。
+\item そのループの上に 4 小節のリードを書く。次に 2 通りの比較を行う：パッドを外した場合と、パッドを 1 オクターブ上げた場合。どちらがリードをより明瞭にするか、またその理由は何か。
+\end{enumerate}
+\end{exercise}
+
+\section{本章のまとめ}
+\label{sec:overview-takeaways}
+
+\begin{itemize}
+\item リズム・ハーモニー・メロディ・色彩／雰囲気の機能レイヤーで編曲する。
+\item どのパートも書く前に役割カード（機能・音域・リズム特性）を作る。
+\item 先に編曲し、あとからミキシングする。編曲の衝突を EQ やコンプへ先送りしない。
+\item 骨格・主役・色彩の 3 パス法を使い、1 パスごとに 1 課題を解く。
+\item エネルギーはまずパート数・密度・ベロシティで作り、オクターブ上げは最後の手段とする。
+\end{itemize}
+
+\section{さらに学ぶために}
+\label{sec:01-overview-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arrangement}{Arrangement}：まず編曲と作曲の違いを切り分けるところから始める。
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}：音程とコードに関する無料レッスン。
+  \item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{無料音楽理論講座}：リズムと記譜法をゼロから扱う講座。
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{実践メロディ・オーケストレーション}：1 本の旋律がレイヤーごとに完全な編曲へ育つ過程を見る。
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+節 & ヘルプアンカー \\
+\midrule
+編曲とは実際に何を整理するのか & \texttt{arrangement-what-is-arrangement} \\
+役割カード & \texttt{arrangement-role-card} \\
+先に編曲、あとからミキシング & \texttt{arrangement-before-mixing} \\
+Yeban で 4 レイヤーを見る & \texttt{arrangement-yeban-demo} \\
+3 パス法 & \texttt{arrangement-three-pass} \\
+エネルギーは「1 オクターブ上げ」だけではない & \texttt{arrangement-energy} \\
+よくある失敗と修正法 & \texttt{arrangement-common-mistakes} \\
+演習 & \texttt{arrangement-overview-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
