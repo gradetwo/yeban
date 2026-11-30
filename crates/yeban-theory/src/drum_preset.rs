@@ -2571,6 +2571,8 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         // guofeng-pop（T-FIX-1451）：电子替代鼓组，总线余量取 -6.0 dB；
         // 4 小节 48 kHz 渲染的 truePeak 由回执登记（无外部采样依赖）。
         "guofeng-pop" => -6.0,
+        // city-pop（T-FIX-1456 返工）：电子替代鼓组，总线余量同 -6.0 dB（无外部采样依赖）。
+        "city-pop" => -6.0,
         "techno" => -6.0,
         "edm" => -6.5,
         "hiphop" => -6.5,
@@ -3583,6 +3585,43 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             }
             params
         }
+        // city-pop（T-FIX-1456 返工）：官方鼓采样字节缺失 ⇒ 电子替代鼓组。
+        // 以 house 表为底改 11 个音色参数，满足「电子族整音色不得复制」判据。
+        "city-pop" => {
+            let mut params = synth_style_params("house");
+            for (name, value) in &mut params {
+                match *name {
+                    "kick_tune_hz" => *value = 53.0,
+                    "kick_glide_hz" => *value = 148.0,
+                    "kick_glide_s" => *value = 0.024,
+                    "kick_attack_s" => *value = 0.0006,
+                    "kick_decay_s" => *value = 0.34,
+                    "snare_tone_hz" => *value = 198.0,
+                    "snare_tone_decay_s" => *value = 0.094,
+                    "snare_noise_highpass_hz" => *value = 1920.0,
+                    "hihat_base_hz" => *value = 336.0,
+                    "hihat_closed_decay_s" => *value = 0.043,
+                    "hihat_level" => *value = 0.68,
+                    "clap_highpass_hz" => *value = 1870.0,
+                    "clap_bursts" => *value = 4.0,
+                    "tom_tune_hz" => *value = 94.0,
+                    "tom_decay_s" => *value = 0.37,
+                    "rim_tone_hz" => *value = 1830.0,
+                    "rim_decay_s" => *value = 0.049,
+                    "cowbell_freq_a_hz" => *value = 548.0,
+                    "cowbell_decay_s" => *value = 0.23,
+                    "crash_base_hz" => *value = 410.0,
+                    "crash_decay_s" => *value = 1.32,
+                    "ride_base_hz" => *value = 486.0,
+                    "shaker_highpass_hz" => *value = 5400.0,
+                    "shaker_decay_s" => *value = 0.083,
+                    "bass808_tune_hz" => *value = 43.0,
+                    "bass808_drive" => *value = 0.24,
+                    _ => {}
+                }
+            }
+            params
+        }
         _ => vec![
             ("kick_tune_hz", 50.0),
             ("kick_glide_hz", 160.0),
@@ -3861,7 +3900,7 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
-const FACTORY_SOURCES: [(&str, &str); 17] = [
+const FACTORY_SOURCES: [(&str, &str); 18] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -3880,6 +3919,8 @@ const FACTORY_SOURCES: [(&str, &str); 17] = [
     ("rock", include_str!("../drum_styles/rock.json")),
     ("jazz", include_str!("../drum_styles/jazz.json")),
     ("funk", include_str!("../drum_styles/funk.json")),
+    // city-pop（T-FIX-1456 返工）：第 18 个出厂风格；官方鼓采样字节缺失，按任务口径用电子鼓组。
+    ("city-pop", include_str!("../drum_styles/city-pop.json")),
     ("rnb", include_str!("../drum_styles/rnb.json")),
     ("hiphop", include_str!("../drum_styles/hiphop.json")),
 ];
@@ -4695,7 +4736,7 @@ mod tests {
             }
         }
         assert_eq!(
-            electronic, 11,
+            electronic, 12,
             "电子族出厂风格数（鼓机第二批加 afro-house，T-FIX-1452 加 kpop，T-FIX-1451 加 guofeng-pop）"
         );
     }
@@ -4703,7 +4744,7 @@ mod tests {
     #[test]
     fn factory_styles_parse_and_only_hiphop_carries_layers() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 17);
+        assert_eq!(styles.len(), 18);
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
             for lane in style.lanes.iter().chain(style.fill_lanes.iter().flatten()) {
@@ -4799,7 +4840,7 @@ mod tests {
     #[test]
     fn factory_styles_all_carry_individually_tuned_fx() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 17);
+        assert_eq!(styles.len(), 18);
         let mut signatures = std::collections::BTreeSet::new();
         for style in &styles {
             let fx = style
@@ -4817,14 +4858,16 @@ mod tests {
         );
     }
 
-    /// P1/P2 落点钉：17 风格的混响类型与混响时间逐条按分配表钉死，
+    /// P1/P2 落点钉：表内 17 风格的混响类型与混响时间逐条按分配表钉死，
     /// Room/Plate/Hall/Spring 四档都有归属；且生成路径真写出
     /// `reverb_kind`/`reverb_decay_s` 两个器件参数、不再写 `reverb_size`。
     #[test]
     fn factory_styles_pin_their_reverb_kind_and_decay() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        let expected: [(&str, DrumReverbKind, f32); 16] = [
+        let expected: [(&str, DrumReverbKind, f32); 17] = [
             ("boombap", DrumReverbKind::Room, 0.9),
+            // city-pop：plate 短亮尾，配切分放克底。
+            ("city-pop", DrumReverbKind::Plate, 0.85),
             ("drill", DrumReverbKind::Room, 0.7),
             ("edm", DrumReverbKind::Hall, 1.4),
             ("funk", DrumReverbKind::Room, 0.5),
@@ -4880,7 +4923,7 @@ mod tests {
     #[test]
     fn every_factory_preset_hit_has_a_voice() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 17);
+        assert_eq!(styles.len(), 18);
         for style in &styles {
             let uncovered = uncovered_pattern_keys(style);
             assert!(
@@ -4959,8 +5002,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            11,
-            "电子族应为 11 个风格（鼓机第二批加 afro-house，T-FIX-1452 加 kpop，T-FIX-1451 加 guofeng-pop）"
+            12,
+            "电子族应为 12 个风格（含 afro-house/kpop/guofeng-pop/city-pop）"
         );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
@@ -5011,8 +5054,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            11,
-            "电子族应为 11 个风格（鼓机第二批加 afro-house，T-FIX-1452 加 kpop，T-FIX-1451 加 guofeng-pop）"
+            12,
+            "电子族应为 12 个风格（含 afro-house/kpop/guofeng-pop/city-pop）"
         );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",
@@ -5764,6 +5807,7 @@ mod tests {
                     | "rock"
                     | "boombap"
                     | "funk"
+                    | "city-pop"
                     | "jazz"
                     | "rnb"
                     | "guofeng-pop"
@@ -6079,10 +6123,10 @@ mod tests {
         let plain = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
         assert!(plain.automation.is_empty(), "无 automation 段 = 空表");
 
-        // 出厂 17 风格全部可解析（鼓机第二批 T-FIX-1447 加 afro-house，T-FIX-1452 加 kpop，T-FIX-1451 加 guofeng-pop）；
-        // 只有 edm 写了自动化段，其余 16 份空表（生成逐位不变的格式侧钉子）。
+        // 出厂 18 风格全部可解析（鼓机第三批 T-FIX-1456 加 city-pop；此前 afro-house/kpop/guofeng-pop 已入表）（鼓机第二批 T-FIX-1447 加 afro-house，T-FIX-1452 加 kpop，T-FIX-1451 加 guofeng-pop）；
+        // 只有 edm 写了自动化段，其余 17 份空表（生成逐位不变的格式侧钉子）。
         let styles = factory_drum_styles().expect("factory styles parse");
-        assert_eq!(styles.len(), 17);
+        assert_eq!(styles.len(), 18);
         for preset in &styles {
             if preset.id == "edm" {
                 assert_eq!(preset.automation.len(), 1, "edm 带一段自动化");

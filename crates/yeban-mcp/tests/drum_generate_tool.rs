@@ -264,10 +264,10 @@ fn unknown_style_is_style_not_found() {
     let available = result["error"]["data"]["availableStyles"]
         .as_array()
         .expect("availableStyles 数组");
-    // 改钉依据（鼓机第二批 T-FIX-1447 / 1452 / 1451）：出厂风格由 14 扩到
-    // 15（afro-house），再扩到 16（kpop），再扩到 17（guofeng-pop，管理侧裁决 A
-    // 采用连字符文件名与 id；因缺采样改用电子鼓组）；FACTORY_SOURCES 在 drum_preset.rs 钉为 17 条。
-    assert_eq!(available.len(), 17);
+    // 改钉依据：出厂风格在本尖端为 17（afro-house/kpop/guofeng-pop），本单加
+    // city-pop 后为 18；FACTORY_SOURCES 在 drum_preset.rs 钉为 18 条。
+    // city-pop 沿用连字符文件名与 id；因官方鼓采样字节缺失按任务口径用电子鼓组替代。
+    assert_eq!(available.len(), 18);
 }
 
 #[test]
