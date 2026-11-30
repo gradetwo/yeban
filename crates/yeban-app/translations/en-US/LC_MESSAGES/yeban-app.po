@@ -54,8 +54,8 @@ msgstr "Toggle Loop Playback [C]"
 msgid "当前时间码: 小节.拍.分拍"
 msgstr "Current Timecode: Bar.Beat.Tick"
 
-msgid "工程主速度: 点击循环切换 (124/128/140 BPM)"
-msgstr "Project Tempo: Click to Cycle (124/128/140 BPM)"
+msgid "工程主速度: 点击编辑输入 (20-999, 支持小数)"
+msgstr "Project Tempo: Click to edit (20-999, decimals supported)"
 
 msgid "C Minor (自然小调)"
 msgstr "C Minor (Natural Minor)"

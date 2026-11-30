@@ -220,9 +220,10 @@ impl ElementRegistry {
         //   * `transport-view-arrangement-button` / `transport-view-session-button` /
         //     `transport-view-toggle-button`：顶栏的 persona 键**不是**这三个视图开关
         //     （语义不同，⛔ 不硬套），视图切换今天只在命令层；
-        //   * `transport-bpm-field`：活控件是"点击循环 124/128/140"的**只读读数**，
-        //     登记写的是 `ElementKind::TextInput` —— 类型对不上，硬套会把一个不可输入的
-        //     读数标成输入框（屏读器会尝试编辑）。要改口径或真接输入，那是**另一票**的能力裁决。
+        //   * `transport-bpm-field`：T-FIX-2001986 已从 known-absent 升级为真实登记 ——
+        //     活顶栏的 TEMPO 读数现在单击进入编辑态（`bpm-input` 真 TextInput，回车走
+        //     `bpm-commit` → 宿主 `wire_bpm_commit` 提交 Op::SetTempo），因此类型对得上；
+        //     循环预设 124/128/140 不再占用点击（输入它们天然可达）。
         registry.add(
             "transport-play-button",
             ElementKind::Button,
@@ -325,11 +326,14 @@ impl ElementRegistry {
             "保存工程 (Ctrl+S)",
             false,
         );
-        registry.add_known_absent(
+        // ⭐ T-FIX-2001986：从 known-absent 升级为在场登记。活顶栏 TEMPO 单击进入
+        // 编辑态，`bpm-input` 是真 TextInput（`text <=> bpm-draft`，回车交宿主提交）。
+        registry.add(
             "transport-bpm-field",
             ElementKind::TextInput,
+            "transport_bar.slint",
             "速度 BPM",
-            "活顶栏的 BPM 只是只读读数（点击循环 124/128/140），不是 TextInput",
+            false,
         );
         registry.add(
             "transport-timecode",
@@ -406,11 +410,13 @@ impl ElementRegistry {
             "画笔工具: 绘制音符与自动化 [2 / B]",
             false,
         );
+        // ⭐ T-FIX-2001986：按钮语义从"点击循环"改为"点击编辑输入"。循环预设不再是
+        // 按钮的点击行为（输入 124/128/140 天然可达），标签/tooltip 明确区分编辑。
         registry.add(
             "transport-bpm-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "工程主速度: 点击循环切换 (124/128/140 BPM)",
+            "工程主速度: 点击编辑输入 (20-999, 支持小数)",
             false,
         );
         registry.add(

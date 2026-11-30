@@ -647,7 +647,26 @@ export component TransportHeaderBar inherits Rectangle {
     in property <string> cycle-range-readout: "—";
     in-out property <int> bpm-val: 124;
     in-out property <string> bpm-display: "124.00";
+    // ⭐ T-FIX-2001986：顶栏 BPM 编辑态。唯一写者 = 本组件（点击读数置 true，
+    // 回车提交 / Esc / 失焦置 false）；⛔ 不是工程数据，只是鼠标编辑门。
+    in-out property <bool> bpm-editing: false;
+    // 编辑草稿：进入编辑态时从 bpm-display 拷入，回车把它交给宿主提交，Esc 不提交
+    // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
+    // 否则敲一半的非法值会冒充权威读数。
+    property <string> bpm-draft: "120.00";
     in-out property <string> scale-text: "C Minor (自然小调)";
+
+    // ⭐ T-FIX-2001986：进入 BPM 编辑态的**唯一落点** —— 无障碍默认动作与鼠标单击
+    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
+    // 要求两处落点逐字相同）。以权威读数起稿，聚焦并全选输入框。
+    public function enter-bpm-edit() {
+        if (!root.bpm-editing) {
+            root.bpm-draft = root.bpm-display;
+            root.bpm-editing = true;
+            bpm-input.focus();
+            bpm-input.select-all();
+        }
+    }
     in-out property <int> buffer-samples: 128;
     in-out property <int> dsp-cpu-percent: 14;
 
@@ -674,6 +693,10 @@ export component TransportHeaderBar inherits Rectangle {
     callback toggle-metronome();
     callback rewind();
     callback change-bpm(int);
+    // ⭐ T-FIX-2001986：BPM 敲入提交（回车 / accepted）。界面只把用户敲完的
+    // 文本原样交给宿主 `host::wire_bpm_commit`（解析 / 区间校验 / Op::SetTempo
+    // 全在宿主），app.slint 把本回调原样转给主窗口的 `bpm-commit`。
+    callback bpm-commit(string);
     callback change-scale(string);
     callback hot-swap-buffer(int);
     callback select-persona(PersonaMode);
@@ -1306,16 +1329,16 @@ export component TransportHeaderBar inherits Rectangle {
 
                     Rectangle { width: 1px; height: 16px; background: Tokens.line; }
 
-                    // BPM
+                    // BPM — T-FIX-2001986：单点进入编辑态，输入任意 BPM 回车提交。
+                    // 读数态保留 `transport-tempo-value` 只读 Text（fractional BPM 判据依赖
+                    // 它的 label = bpm-display）；编辑态换成 `transport-bpm-field` TextInput。
+                    // 循环预设 124/128/140 不再占用点击，输入它们天然可达（change-bpm(int)
+                    // 通路保留供命令层 / 既有判据使用）；tooltip 与标签明确写"点击编辑"。
                     Rectangle {
-                        // T-FIX-433：bpm_touch 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-bpm-button";
-                        accessible-label: @tr("工程主速度: 点击循环切换 (124/128/140 BPM)");
-                        accessible-action-default => {
-                            let next-bpm = root.bpm-val == 124 ? 128 : (root.bpm-val == 128 ? 140 : 124);
-                            root.change-bpm(next-bpm);
-                        }
+                        accessible-label: @tr("工程主速度: 点击编辑输入 (20-999, 支持小数)");
+                        accessible-action-default => { root.enter-bpm-edit(); }
                         height: 24px;
                         VerticalLayout {
                             alignment: center;
@@ -1328,8 +1351,9 @@ export component TransportHeaderBar inherits Rectangle {
                                 color: Tokens.skin-text-dim;
                                 font-weight: 400;
                             }
-                            // 同上：`99.00` / `128.00` / `140.00` 位数不同会让相邻列来回移动。
+                            // 读数态（非编辑）：可见时显示权威 `{:.2}` 读数。
                             Text {
+                                visible: !root.bpm-editing;
                                 text: root.bpm-display;
                                 accessible-role: text;
                                 accessible-id: "transport-tempo-value";
@@ -1341,15 +1365,44 @@ export component TransportHeaderBar inherits Rectangle {
                                 color: Theme.track-drum;
                                 font-weight: 400;
                             }
+                            // 编辑态：真 TextInput，`text <=> bpm-draft`（草稿），回车把草稿
+                            // 文本交给宿主 `bpm-commit`。合法 ⇒ 宿主提交 Op::SetTempo 并重投影
+                            // 权威读数到 bpm-display；非法 / 同值 ⇒ 宿主回退 bpm-display、工程不动。
+                            // ⛔ 不把草稿直接绑到 bpm-display —— 那会让敲一半的非法值冒充权威读数。
+                            bpm-input := TextInput {
+                                visible: root.bpm-editing;
+                                width: 54px;
+                                horizontal-alignment: left;
+                                font-family: Tokens.font-mono;
+                                font-size: 12px;
+                                color: Theme.track-drum;
+                                single-line: true;
+                                text <=> root.bpm-draft;
+                                accessible-role: text-input;
+                                accessible-id: "transport-bpm-field";
+                                accessible-label: @tr("速度 BPM");
+                                accessible-value: root.bpm-draft;
+                                accepted => {
+                                    root.bpm-commit(root.bpm-draft);
+                                    root.bpm-editing = false;
+                                }
+                                key-pressed(event) => {
+                                    if (event.text == Key.Escape) {
+                                        root.bpm-draft = root.bpm-display; // 作废草稿，回退读数
+                                        root.bpm-editing = false;
+                                        accept;
+                                    } else {
+                                        reject;
+                                    }
+                                }
+                            }
                         }
                         bpm_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => {
-                                let next-bpm = root.bpm-val == 124 ? 128 : (root.bpm-val == 128 ? 140 : 124);
-                                root.change-bpm(next-bpm);
-                            }
+                            // 单击（读数态）进入编辑态；与无障碍动作共用 enter-bpm-edit()。
+                            clicked => { root.enter-bpm-edit(); }
                         }
-                        TooltipBubble { text: @tr("工程主速度: 点击循环切换 (124/128/140 BPM)"); is-visible: bpm_touch.has-hover; }
+                        TooltipBubble { text: @tr("工程主速度: 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
                     }
 
                     // F2：分隔线随 KEY/SCALE 一起离场（读数在 ⋯ 弹出层里）。

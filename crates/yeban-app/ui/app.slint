@@ -1891,6 +1891,8 @@ export component MainWindow inherits Window {
                 // T-FIX-676：顶栏保存按钮复用 MainWindow 既有 save-project（同 Ctrl+S）。
                 save-project() => { root.save-project(); }
                 change-bpm(b) => { root.transport-set-bpm(b); }
+                // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
+                bpm-commit(text) => { root.bpm-commit(text); }
                 change-scale(s) => { root.transport-set-scale(s); }
                 hot-swap-buffer(smp) => {
                     root.buffer-samples = smp;
