@@ -143,13 +143,14 @@ pub fn device_enumeration_lines() -> Vec<String> {
             lines.push(format!("[debug] 输出设备枚举: {} 台", devices.len()));
             for (index, device) in devices.iter().enumerate() {
                 lines.push(format!(
-                    "[debug] 输出设备[{index}]: {:?} 默认={} 默认配置={} ch @ {} Hz {:?} 支持: {}",
+                    "[debug] 输出设备[{index}]: {:?} 默认={} 默认配置={} ch @ {} Hz {:?} 支持: {} 降级: {}",
                     device.name,
                     if device.is_default { "是" } else { "否" },
                     device.channels,
                     device.sample_rate,
                     device.sample_format,
                     device.supported,
+                    device.degraded.as_deref().unwrap_or("无"),
                 ));
             }
         }
@@ -160,13 +161,14 @@ pub fn device_enumeration_lines() -> Vec<String> {
             lines.push(format!("[debug] 输入设备枚举: {} 台", devices.len()));
             for (index, device) in devices.iter().enumerate() {
                 lines.push(format!(
-                    "[debug] 输入设备[{index}]: {:?} 默认={} 默认配置={} ch @ {} Hz {:?} 支持: {}",
+                    "[debug] 输入设备[{index}]: {:?} 默认={} 默认配置={} ch @ {} Hz {:?} 支持: {} 降级: {}",
                     device.name,
                     if device.is_default { "是" } else { "否" },
                     device.channels,
                     device.sample_rate,
                     device.sample_format,
                     device.supported,
+                    device.degraded.as_deref().unwrap_or("无"),
                 ));
             }
         }

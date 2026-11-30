@@ -462,6 +462,7 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
             // 引擎侧恒按 f32 渲染；设备侧的落点见 `DeviceFormat`（T-FIX-409）。
             sample_format: SampleFormat::F32,
             supported: describe(&[supported_range(&mix)]),
+            degraded: None,
         });
     }
     Ok(out)

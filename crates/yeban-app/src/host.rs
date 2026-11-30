@@ -4738,6 +4738,9 @@ struct AudioPanelState {
     /// 当前输入选择（活值；输出选择的活值在 [`ProductionLoop`] 里，
     /// ⛔ 不在这里存第二份）。
     input_name: Option<String>,
+    /// 最近一次枚举的降级/失败提示（枚举错误、设备默认配置降级）。
+    /// 状态行每次重写都带上它，⛔ 不让定时器/切输出把提示冲掉。
+    panel_notice: String,
     /// 正在播的测试音句柄 + 起播时刻（定时器到点丢弃句柄收尾）。
     test_tone: Option<(yeban_engine::device::TestToneHandle, std::time::Instant)>,
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
@@ -4746,19 +4749,91 @@ struct AudioPanelState {
     timer: slint::Timer,
 }
 
+/// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
+fn degraded_device_pairs(devices: &[yeban_engine::device::DeviceInfo]) -> Vec<(&str, &str)> {
+    devices
+        .iter()
+        .filter_map(|device| {
+            device
+                .degraded
+                .as_deref()
+                .map(|reason| (device.name.as_str(), reason))
+        })
+        .collect()
+}
+
+/// 降级提示的唯一拼法：点名最多 3 台设备 + 首条原因；余下用数量概括。
+fn degraded_device_notice(direction: &str, devices: &[(&str, &str)]) -> String {
+    let shown = devices
+        .iter()
+        .take(3)
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join("、");
+    let rest = if devices.len() > 3 {
+        format!("等 {} 台", devices.len())
+    } else {
+        String::new()
+    };
+    let reason = devices.first().map(|(_, reason)| *reason).unwrap_or("");
+    format!(
+        "{direction}设备降级：{shown}{rest} 默认配置不可读（{reason}），已按支持范围/名称列出（详情见调试输出）"
+    )
+}
+
+/// 枚举错误的唯一可见化入口：输入/输出任一方向失败都要进面板状态行，
+/// ⛔ 不能只留下「系统默认」一行。纯函数，便于用无设备 CI 判据注入错误。
+fn audio_panel_enumeration_notice(
+    output: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
+    input: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
+) -> String {
+    let mut notes = Vec::new();
+    match output {
+        Ok(devices) => {
+            let degraded = degraded_device_pairs(devices);
+            if !degraded.is_empty() {
+                notes.push(degraded_device_notice("输出", &degraded));
+            }
+        }
+        Err(error) => notes.push(format!("输出设备枚举失败：{error}")),
+    }
+    match input {
+        Ok(devices) => {
+            let degraded = degraded_device_pairs(devices);
+            if !degraded.is_empty() {
+                notes.push(degraded_device_notice("输入", &degraded));
+            }
+        }
+        Err(error) => notes.push(format!("输入设备枚举失败：{error}")),
+    }
+    notes.join(" · ")
+}
+
 /// 刷新面板供数（T-FIX-71）：重新枚举两个方向、重拼清单、刷新状态行。
 /// 打开面板与「刷新设备」按钮共用这一条（⛔ 不写第二份）。
+///
+/// ⭐ T-FIX-1910：枚举失败不再 `unwrap_or_default()` 吞掉。错误与降级设备
+/// 都写进 [`AudioPanelState::panel_notice`]，由状态行响亮带出；清单本身只
+/// 失去失败方向的具体条目，⛔ 不静默假装"只有系统默认"。
 fn refresh_audio_panel(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
     state: &Rc<RefCell<AudioPanelState>>,
 ) {
-    let output_names: Vec<String> = yeban_engine::device::enumerate_output_devices()
-        .map(|devices| devices.into_iter().map(|device| device.name).collect())
-        .unwrap_or_default();
-    let input_names: Vec<String> = yeban_engine::device::enumerate_input_devices()
-        .map(|devices| devices.into_iter().map(|device| device.name).collect())
-        .unwrap_or_default();
+    let output_result = yeban_engine::device::enumerate_output_devices();
+    let input_result = yeban_engine::device::enumerate_input_devices();
+    let output_names: Vec<String> = match &output_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let input_names: Vec<String> = match &input_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let panel_notice = audio_panel_enumeration_notice(
+        output_result.as_ref().map(|devices| devices.as_slice()),
+        input_result.as_ref().map(|devices| devices.as_slice()),
+    );
     let (output_selected, input_selected) = {
         let production = production.borrow();
         let state_ref = state.borrow();
@@ -4773,15 +4848,22 @@ fn refresh_audio_panel(
     ui.set_audio_output_device_index(output_choices.selected as i32);
     ui.set_audio_input_device_labels(strings(&input_choices.labels));
     ui.set_audio_input_device_index(input_choices.selected as i32);
-    let mut state_mut = state.borrow_mut();
-    state_mut.output_names = output_choices.names;
-    state_mut.input_names = input_choices.names;
-    drop(state_mut);
-    refresh_audio_status_line(ui, production);
+    {
+        let mut state_mut = state.borrow_mut();
+        state_mut.output_names = output_choices.names;
+        state_mut.input_names = input_choices.names;
+        state_mut.panel_notice = panel_notice.clone();
+    }
+    refresh_audio_status_line(ui, production, &panel_notice);
 }
 
-/// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果）。
-fn refresh_audio_status_line(ui: &MainWindow, production: &Rc<RefCell<ProductionLoop>>) {
+/// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
+/// 并追加最近一次枚举的降级/失败提示（[`AudioPanelState::panel_notice`]）。
+fn refresh_audio_status_line(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    panel_notice: &str,
+) {
     let engine = production.borrow().engine_handle();
     let engine = engine.borrow();
     let negotiated = engine.device_negotiated();
@@ -4792,6 +4874,10 @@ fn refresh_audio_status_line(ui: &MainWindow, production: &Rc<RefCell<Production
             &stats,
             negotiated.sample_rate,
         ));
+    }
+    if !panel_notice.is_empty() {
+        line.push_str(" · ");
+        line.push_str(panel_notice);
     }
     ui.set_audio_device_status(line.into());
 }
@@ -4911,6 +4997,7 @@ pub fn wire_audio_settings(
         output_names: vec![None],
         input_names: vec![None],
         input_name: stored.audio_input_device.clone(),
+        panel_notice: String::new(),
         test_tone: None,
         input_test: None,
         timer: slint::Timer::default(),
@@ -4986,7 +5073,8 @@ pub fn wire_audio_settings(
                         );
                     }
                     if tone_finished {
-                        refresh_audio_status_line(&ui, &tick_production);
+                        let notice = state.borrow().panel_notice.clone();
+                        refresh_audio_status_line(&ui, &tick_production, &notice);
                     }
                 },
             );
@@ -5053,8 +5141,9 @@ pub fn wire_audio_settings(
                     // macOS 实测：设置→音频切输出设备必崩；切失败反而没事，因为 `Err` 分支不借）。
                     // ⛔ 不要再写成 `match x.borrow_mut().f() { .. }`：先把结局**结算**成一个值。
                     let opened = production.borrow_mut().open_device(config);
+                    let notice = state.borrow().panel_notice.clone();
                     match opened {
-                        Ok(_) => refresh_audio_status_line(&ui, &production),
+                        Ok(_) => refresh_audio_status_line(&ui, &production, &notice),
                         Err(error) => {
                             let text = format!("切换输出设备失败：{error}");
                             ui.set_audio_device_status(text.clone().into());
@@ -5064,7 +5153,10 @@ pub fn wire_audio_settings(
                         }
                     }
                 }
-                None => refresh_audio_status_line(&ui, &production),
+                None => {
+                    let notice = state.borrow().panel_notice.clone();
+                    refresh_audio_status_line(&ui, &production, &notice);
+                }
             }
         });
     }
@@ -34362,6 +34454,45 @@ mod tests {
         let choices = super::audio_device_choices(&[], None);
         assert_eq!(choices.labels, vec!["系统默认".to_owned()]);
         assert_eq!(choices.selected, 0);
+    }
+
+    /// ⭐⭐ **判据（T-FIX-1910，面板不静默）**：枚举失败必须出现在
+    /// 状态行提示里；没有已存选择时，即使真实设备存在也**不**自动改选它，
+    /// 仍然停在「系统默认」。
+    #[test]
+    fn audio_panel_reports_enumeration_failure_and_never_auto_selects() {
+        let error = yeban_engine::device::DeviceError::OwnerThread {
+            reason: "T-FIX-1910 unit-test enumeration failure".to_owned(),
+        };
+        let empty: &[yeban_engine::device::DeviceInfo] = &[];
+        let notice = super::audio_panel_enumeration_notice(Ok(empty), Err(&error));
+        assert!(
+            notice.contains("输入设备枚举失败"),
+            "输入枚举失败必须出现在状态行提示里，实际：{notice}"
+        );
+        assert!(
+            notice.contains("T-FIX-1910 unit-test enumeration failure"),
+            "失败提示必须带原因原文，实际：{notice}"
+        );
+
+        // 真实设备在清单里，但“没选过” ≠ 自动选第一台真实设备。
+        let enumerated = vec!["USB Microphone".to_owned()];
+        let choices = super::audio_device_choices(&enumerated, None);
+        assert_eq!(choices.selected, 0, "没选过必须停在系统默认");
+        assert_eq!(choices.names[0], None, "下标 0 必须是系统默认，⛔ 不偷换");
+        assert_eq!(choices.labels[1], "USB Microphone");
+    }
+
+    /// ⭐⭐ **判据（T-FIX-1910，降级可见）**：默认配置探针失败的设备
+    /// 仍要进入清单，降级提示要点名设备、写明原因和“已列出”。
+    #[test]
+    fn audio_panel_notice_names_degraded_input_devices() {
+        let degraded = [("USB Microphone", "默认输入配置不可读：unit-test")];
+        let notice = super::degraded_device_notice("输入", &degraded);
+        assert!(notice.contains("USB Microphone"), "{notice}");
+        assert!(notice.contains("默认配置不可读"), "{notice}");
+        assert!(notice.contains("已按支持范围/名称列出"), "{notice}");
+        assert!(notice.contains("unit-test"), "{notice}");
     }
 
     /// ⭐⭐ **判据（T-FIX-71，状态行 · 无设备腿）**：没有设备腿时状态行
