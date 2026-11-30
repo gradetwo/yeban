@@ -232,7 +232,7 @@ fn unknown_tool_gets_nearest_tool_and_tool_next_step() {
     assert!(
         candidates
             .iter()
-            .any(|candidate| candidate == "yeban_query_project"),
+            .any(|candidate| candidate["id"] == "yeban_query_project"),
         "最近邻必须包含 yeban_query_project: {data}"
     );
     assert_eq!(data["nextStep"]["tool"], "yeban_query_project");
@@ -332,7 +332,7 @@ fn unknown_parameter_gets_nearest_parameter_and_clean_template() {
             .as_array()
             .expect("候选")
             .iter()
-            .any(|candidate| candidate == "macroIndex"),
+            .any(|candidate| candidate["id"] == "macroIndex"),
         "最近邻必须包含 macroIndex: {data}"
     );
     assert_eq!(data["nextStep"]["tool"], "yeban_set_macro");
@@ -433,7 +433,9 @@ fn propose_section_seed_unknown_gives_deterministic_explanation_and_removes_it()
     let candidates = data["candidates"].as_array().expect("candidates");
     for expected in ["melodySeed", "harmonySeed"] {
         assert!(
-            candidates.iter().any(|name| name == expected),
+            candidates
+                .iter()
+                .any(|candidate| candidate["id"] == expected),
             "最近邻必须指向真正的生成种子 {expected}: {data}"
         );
     }

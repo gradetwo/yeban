@@ -1068,7 +1068,8 @@
             },
             "message": {
               "type": "string"
-            }
+            },
+            "data": { "$ref": "#/definitions/RecoveryErrorData" }
           }
         }
       }
@@ -1144,8 +1145,48 @@
         "message": {
           "type": "string"
         },
-        "data": {}
+        "data": { "$ref": "#/definitions/RecoveryErrorData" }
       }
+    },
+    "RecoveryErrorData": {
+      "title": "RecoveryErrorData",
+      "description": "T-FIX-2003011：所有 MCP 错误通道（`tools/call` 请求层 JSON-RPC error 与带内 `ToolResponse.error`）的 `error.data` **统一形状**。上游 T-FIX-2002325 核查出五种不一致（nextStep 多形、location 混用 field/path、retryable/stateChanged 恒 false、candidates 两种元素形态、两条错误通道），本定义收敛口径：candidates[] 元素统一为带 `id` 的对象；nextStep 统一为含 `action` 的对象；location 的 field/path 成对同值；retryable/stateChanged 为布尔并按真实语义取值。实现侧由 `crates/yeban-mcp/src/recovery.rs` 的 `normalize_error_data` 在三条出海口统一归一化；判据 `tests/error_data_contract.rs`。`additionalProperties: true` 以保留各 reason 的业务载荷键（153 条 reason 键集语义不变）。",
+      "type": "object",
+      "properties": {
+        "reason": { "type": "string", "description": "机器可读的失败原因词（fault vocabulary）。" },
+        "detail": { "type": "string", "description": "人话补充，可直接引导 Agent 修正。" },
+        "field": { "type": "string", "description": "定位字段，与 path 成对且同值。" },
+        "path": { "type": "string", "description": "定位路径，与 field 成对且同值。" },
+        "received": { "description": "调用方实际给的值。" },
+        "expected": { "description": "期望的值或类型。" },
+        "accepted": { "type": "array", "description": "合法取值全集（字符串数组，供直接纠正）。" },
+        "candidates": {
+          "type": "array",
+          "description": "统一元素形态：每个候选都是带非空字符串 id 的对象，可选 name。",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" }
+            }
+          }
+        },
+        "nextStep": {
+          "type": "object",
+          "description": "统一一种形状：必含 action:string，可选 tool/arguments/method。",
+          "required": ["action"],
+          "properties": {
+            "action": { "type": "string", "minLength": 1 },
+            "tool": { "type": "string" },
+            "arguments": { "type": "object" },
+            "method": { "type": "string" }
+          }
+        },
+        "retryable": { "type": "boolean", "description": "按真实语义：参数/实体类错误可重试为 true；实现级为 true；状态类为 false。" },
+        "stateChanged": { "type": "boolean", "description": "失败前是否改动了工程内存态；失败路径恒 false。" }
+      },
+      "additionalProperties": true
     },
     "DocumentedToolArguments": {
       "title": "DocumentedToolArguments",

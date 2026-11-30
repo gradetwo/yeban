@@ -269,6 +269,7 @@ pub fn tool_call_error(
         }
     }
 
+    normalize_error_data(&mut data);
     ErrorObject::new(code, message).with_data(Value::Object(data))
 }
 
@@ -365,6 +366,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
             next_step_for_domain(call, &code, data, path.as_deref(), &accepted, domain),
         );
     }
+    normalize_error_data(data);
     value
 }
 
@@ -387,6 +389,7 @@ pub fn enrich_impl_error(mut error: ErrorObject, call: &ToolCall) -> ErrorObject
     data.entry("nextStep".to_owned()).or_insert(json!({
         "action": format!("先查 error.data.detail；确认宿主/平台条件后重试 {}", call.tool.name)
     }));
+    normalize_error_data(&mut data);
     error.with_data(Value::Object(data))
 }
 
@@ -410,6 +413,52 @@ fn location(data: &mut Map<String, Value>, path: impl Into<String>) {
     let path = path.into();
     data.insert("field".to_owned(), Value::from(path.clone()));
     data.insert("path".to_owned(), Value::from(path));
+}
+
+/// T-FIX-2003011：`error.data` 的统一形状出口归一化。
+///
+/// 上游核查（T-FIX-2002325）指出 error.data 的形状在多条路径上不一致：
+/// `candidates` 既有裸字符串又有 `{id,name}` 对象、`nextStep` 有一个构造点缺
+/// `action`、`location` 有单写 field/path 的出口。本函数在所有恢复信封的
+/// **出海口**把这些收敛为一种口径，⛔ 不新增/删除既有业务键（保留 153 条
+/// reason 键集语义，见 `fault_vocabulary.rs`）：
+///
+/// - `candidates[]`：裸字符串 `s` ⇒ `{"id": s, "name": s}`；对象原样保留；
+/// - `nextStep`：缺 `action` 的对象补一条通用行动说明；
+/// - `location`：只有 field/path 之一时补另一个同值；
+/// - `retryable`/`stateChanged`：已是 boolean（各出口保证），此处不改语义。
+///
+/// 所有错误通道（`tool_call_error` / `enrich_tool_value` / `enrich_impl_error`）
+/// 都在返回前调用它，故 JSON-RPC error 与带内 ToolResponse.error 的形状一致。
+pub fn normalize_error_data(data: &mut Map<String, Value>) {
+    // ① candidates 统一为对象元素。
+    if let Some(Value::Array(items)) = data.get_mut("candidates") {
+        for item in items.iter_mut() {
+            if let Some(name) = item.as_str() {
+                let id = name.to_owned();
+                *item = json!({"id": id, "name": name});
+            }
+        }
+    }
+    // ② nextStep 统一为含 action 的对象。
+    if let Some(next) = data.get_mut("nextStep").and_then(Value::as_object_mut)
+        && !next.contains_key("action")
+    {
+        next.insert(
+            "action".to_owned(),
+            Value::from("按 error.data 的 reason/field/received/expected 修正后重试"),
+        );
+    }
+    // ③ location 统一：field/path 成对同值。
+    match (data.get("field").cloned(), data.get("path").cloned()) {
+        (Some(field), None) => {
+            data.insert("path".to_owned(), field);
+        }
+        (None, Some(path)) => {
+            data.insert("field".to_owned(), path);
+        }
+        _ => {}
+    }
 }
 
 fn reason_for_code(code: &str) -> String {
