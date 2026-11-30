@@ -740,7 +740,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 // 这里每跳问一次，真正干活被 1 Hz 闸门挡在里面（`poll_endpoint` 会枚举
                 // 输出设备，有分配 ⇒ 不能每帧问）；判定需要重建时用**同一份期望**重开
                 // 设备腿，走带位置/监听开关由 `open_device_on` 的交接步骤带走。
-                production.watch_device(std::time::Instant::now());
+                // ⭐ T-FIX-2002207：端点看护状态变化时写界面（状态行 + 非阻断提示），
+                // ⛔ 不再只 eprintln —— 拔设备/切默认端点后用户能在界面看见。
+                production.watch_device(&ui_tick, std::time::Instant::now());
                 // "没改就不克隆工程"是这一跳的成本契约 ⇒ 先问标记，再决定要不要 `try_project`。
                 let project = if production.should_publish(mark) {
                     port.try_project()

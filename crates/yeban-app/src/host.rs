@@ -4944,6 +4944,71 @@ fn refresh_audio_panel(
     refresh_audio_status_line(ui, production, &panel_notice);
 }
 
+/// T-FIX-2002207：端点看护给用户看的**非阻断**提示。
+///
+/// 把 `DEVICE-ENDPOINT` 机器行翻成人话 —— 拔设备 / 切默认端点 / 流失效 / 重建
+/// 成功失败，都要让用户在界面上看得见（⛔ 不再只 eprintln）：
+/// * `Some((text, is_error))` ⇒ 更新状态行 + 弹一条 floating toast（`is_error`
+///   决定严重级别，重建失败 = error，其余 = 非错误提示）；
+/// * `None` ⇒ 该机器行不需要打扰用户（例如 `state=ok` 的正常态）。
+///
+/// 纯函数：判据可在不改宿主的情况下先红，且文案只有一份。
+#[must_use]
+pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
+    if machine_line.contains("action=reopen ok=1") {
+        return Some(("音频设备已重新连接，声音已恢复".to_owned(), false));
+    }
+    if machine_line.contains("action=reopen ok=0") {
+        return Some((
+            "音频设备重连失败，已按退避重试（编辑与导出不受影响）".to_owned(),
+            true,
+        ));
+    }
+    if machine_line.contains("state=device-gone") {
+        return Some(("音频设备已断开，正在自动重连…".to_owned(), false));
+    }
+    if machine_line.contains("state=default-changed") {
+        return Some(("系统默认音频设备已变化，正在切换输出…".to_owned(), false));
+    }
+    if machine_line.contains("state=invalidated") || machine_line.contains("state=stalled") {
+        return Some(("音频输出连接失效，正在自动恢复…".to_owned(), false));
+    }
+    // `state=ok` / `state=unknown` 抖动窗口：状态行会更新，但不弹提示打扰。
+    None
+}
+
+/// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
+///
+/// 复用既有的 `audio-device-status` / toast 通道与控件（⛔ 不新增 accessible-id ⇒
+/// 无需改注册表）。`notice` 为 `None` 时只刷新状态行、不弹提示。
+fn apply_device_watch_notice(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    notice: Option<&(String, bool)>,
+) {
+    let engine_ref = engine.borrow();
+    let negotiated = engine_ref.device_negotiated();
+    let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
+    if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
+        line.push_str(" · ");
+        line.push_str(&yeban_engine::device::audio_callback_health_line(
+            &stats,
+            negotiated.sample_rate,
+        ));
+    }
+    if let Some((text, _)) = notice {
+        line.push_str(" · ");
+        line.push_str(text);
+    }
+    drop(engine_ref);
+    ui.set_audio_device_status(line.into());
+    if let Some((text, is_error)) = notice {
+        ui.set_toast_message(text.as_str().into());
+        ui.set_toast_is_error(*is_error);
+        ui.set_show_floating_toast(true);
+    }
+}
+
 /// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
 /// 并追加最近一次枚举的降级/失败提示（[`AudioPanelState::panel_notice`]）。
 fn refresh_audio_status_line(
@@ -8823,7 +8888,7 @@ impl ProductionLoop {
     /// - 工程状态（走带位置、参数自动化、监听开关）由 `open_device_on` 的交接步骤带走，
     ///   本函数不碰；
     /// - 没有设备腿（控制驱动形态）时什么都不做 —— 那种形态没有端点可谈。
-    pub fn watch_device(&mut self, now: std::time::Instant) {
+    pub fn watch_device(&mut self, ui: &MainWindow, now: std::time::Instant) {
         if self
             .device_watch
             .last_check
@@ -8870,6 +8935,10 @@ impl ProductionLoop {
         };
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
+            // T-FIX-2002207：状态变化时把端点问题写进界面（状态行 + 非阻断提示）。
+            // 只在这里写、靠 last_reported 去重 ⇒ 1 Hz 心跳不会每秒刷 toast。
+            let notice = device_watch_user_notice(&line);
+            apply_device_watch_notice(ui, &self.engine, notice.as_ref());
             self.device_watch.last_reported = Some(line);
         }
         if !health.needs_rebuild() && !stalled {
@@ -8903,6 +8972,9 @@ impl ProductionLoop {
                 self.device_watch.unknown_streak = 0;
                 self.device_watch.stalled = 0;
                 self.device_watch.last_quanta = None;
+                // T-FIX-2002207：重建成功也给用户一条可见提示（状态行 + toast）。
+                let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
+                apply_device_watch_notice(ui, &self.engine, notice.as_ref());
                 // 重建之后端点已经换了一台 ⇒ 下一次判决按新设备算，日志也重新开一档。
                 self.device_watch.last_reported = None;
             }
@@ -8915,6 +8987,9 @@ impl ProductionLoop {
                     backoff.as_millis(),
                     device_log_token(&error.to_string()),
                 );
+                // T-FIX-2002207：重建失败 ⇒ 错误级 toast（状态仍可见，编辑/导出不受影响）。
+                let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0");
+                apply_device_watch_notice(ui, &self.engine, notice.as_ref());
                 self.device_watch.next_attempt = Some(now + backoff);
             }
         }
@@ -34828,6 +34903,37 @@ mod tests {
         // 有名字没协商结果（不一致的读数）⇒ 同样按未接线说，⛔ 不拼半份。
         let line = super::audio_device_status_line(Some("USB Audio"), None);
         assert!(line.contains("未接线"), "{line}");
+    }
+
+    /// T-FIX-2002207：端点状态变化必须翻成用户可见的**非阻断**提示。
+    /// 红对照：修复前没有本函数（编译失败）；文案只在此一处，宿主与判据同源。
+    #[test]
+    fn device_watch_notice_surfaces_every_actionable_state() {
+        use super::device_watch_user_notice;
+
+        // 拔设备 / 切默认端点 / 失效 / 停滞：各有一条人话，且都是非错误级（自动恢复中）。
+        for line in [
+            "DEVICE-ENDPOINT state=device-gone id=x",
+            "DEVICE-ENDPOINT state=default-changed from=a to=b",
+            "DEVICE-ENDPOINT state=invalidated kind=x",
+            "DEVICE-ENDPOINT state=stalled reason=quanta-not-advancing",
+        ] {
+            let notice = device_watch_user_notice(line);
+            assert!(notice.is_some(), "状态变化必须有提示: {line}");
+            assert!(!notice.unwrap().1, "自动恢复中的提示不应是错误级: {line}");
+        }
+        // 重建成功：非错误级；重建失败：错误级。
+        let (text, is_error) =
+            device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1").unwrap();
+        assert!(text.contains("重新连接"), "{text}");
+        assert!(!is_error);
+        let (text, is_error) =
+            device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0 failures=1").unwrap();
+        assert!(text.contains("失败"), "{text}");
+        assert!(is_error, "重建失败必须是错误级");
+        // 正常态 / 抖动窗口：不弹提示打扰用户。
+        assert!(device_watch_user_notice("DEVICE-ENDPOINT state=ok").is_none());
+        assert!(device_watch_user_notice("DEVICE-ENDPOINT state=unknown").is_none());
     }
 
     /// ⭐ 环境降级（无输出设备）必须说清"后果"，而不是甩一行英文后端错误。
