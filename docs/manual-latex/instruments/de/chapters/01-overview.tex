@@ -1,0 +1,154 @@
+\chapter{Instrumente und Spuren}
+\label{chap:instruments-overview}
+
+\classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{Übersetzung: Wer seine Arbeit gut verrichten will, muss zuerst sein Werkzeug schärfen. Hinweis: Erst verstehen, wie Spuren, Instrumente und Klangquellen zusammenhängen, bevor man nach dem nächsten Preset greift.}
+
+Dieses Kapitel erklärt, wie Spuren, Instrumente und Klangquellen in Yeban
+zusammenhängen und wie die werksseitigen Synthesizer-Presets benannt und geladen
+werden. Es beschreibt nur Verhalten, das im laufenden Code existiert und in der
+Anwendung oder in den Projektdaten beobachtbar ist.
+
+\section{Drei Signalwege}
+
+Yebans Spuren zerfallen nach Klangquelle in drei Gruppen. Eine MIDI-Synthesizer-Spur
+erzeugt Klang über ein Instrument. Eine Audiospur gibt Audioclips wieder und hat
+kein Instrument. Aux- und Master-Bus-Spuren tragen nur Summierung, Effekte und
+Fader; sie beherbergen keine Instrumente. Nach dem Instrument durchläuft das
+Signal einer Spur ihre Insert-Effekte, den Fader und das Panorama, bevor es einen
+Bus erreicht.
+
+\begin{center}
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[
+  node distance=10mm and 12mm,
+  box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (track) {MIDI-Synth-Spur};
+  \node[box, right=of track] (inst) {Instrument\\Synth / SFZ / Drums};
+  \node[box, right=of inst] (fx) {Insert-Effekte\\EQ / Reverb / Kompressor};
+  \node[bus, right=of fx] (bus) {Aux-Bus / Master};
+
+  \draw[arrow] (track) -- (inst);
+  \draw[arrow] (inst) -- (fx);
+  \draw[arrow] (fx) -- (bus);
+
+  \node[box, below=of track] (audio) {Audiospur};
+  \node[box, right=of audio] (clip) {Audioclip};
+  \draw[arrow] (audio) -- (clip);
+  \draw[arrow] (clip) -| (bus);
+\end{tikzpicture}}
+\end{center}
+
+Eine Spur hat höchstens eine Klangquelle. Enthält eine Spur auf irgendeine Weise
+gleichzeitig eine Drum-Machine-, eine SFZ- und eine Poly-Synth-Konfiguration,
+so entscheidet die Engine in der Reihenfolge „erst Drums, dann SFZ, dann Poly
+Synth“; die verdrängten Quellen klingen nicht mit. Das ist ein Urteil der Engine,
+kein Schalter in der Oberfläche.
+
+\section{Spuren und Instrumente}
+
+Wird eine MIDI-Synthesizer-Spur angelegt, setzt die Anwendung das Standard-\term{Yeban PolySynth} ein und stellt sicher, dass die Spur einen Weg zum Master-Bus hat. Audio-, Aux- und Master-Bus-Spuren erhalten nie ein Instrument.
+
+Es gibt zwei Einstiegspunkte, um ein Instrument zu wechseln:
+
+\begin{itemize}
+  \item Das untere \term{Geräte-Rack} (F9): die Gerätekette der aktuellen Spur
+        prüfen und Instrumente sowie Effekte ersetzen oder hinzufügen.
+  \item Die linke \term{Klangbibliothek}: werksseitige Synthesizer-Presets und
+        SFZ-Instrumentbibliotheken durchsuchen; das gewählte Preset wird zum
+        Instrument der aktuellen Spur.
+\end{itemize}
+
+Der Wechsel eines Presets schreibt dessen Geräteparameter in das Instrumentengerät
+der Spur. Vorhandene Noten und Clips gehen beim Timbrewechsel nicht verloren. Hat
+eine Spur kein brauchbares Instrument, setzt die Anwendung vor der Wiedergabe oder
+Bearbeitung den Standard-Synth ein.
+
+\screenshot{instrument-picker}{Instrumenteneingang und Preset-Zeile im Geräte-Rack}
+
+\section{Sechs werksseitige Synthesizer-Presets}
+
+Werksseitige Synthesizer-Presets tragen das Präfix \texttt{synth:}. Die Oberfläche
+zeigt dasselbe Preset in verschiedenen Bereichen unter verschiedenen Anzeigenamen:
+die linke Bibliothek nutzt eine Timbrebeschreibung, Geräte-Rack und Arrangement
+dagegen „Instrumenttyp + Timbre“. Der Engine-Name in der folgenden Tabelle ist der
+kanonische Name in den Projektdaten und auf der Engine-Seite; man verwendet ihn beim
+Schreiben von Skripten, beim Debuggen eines Projekts oder beim Vergleichen von
+Exporten.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Preset-ID & Beschriftung linke Bibliothek & Beschriftung Rack/Arrangement & Engine-Name \\
+\hline
+\texttt{synth:hollow} & Hollow Pad & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & Warm Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & Vocal Lead & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & Neuro Bass & Sub Bass & Sub Bass \\
+\hline
+\end{tabular}
+\caption{IDs, Oberflächenbeschriftungen und Engine-Namen der sechs werksseitigen Synth-Presets}
+\label{tab:factory-synth-presets}
+\end{table}
+
+Verschiedene Beschriftungen in verschiedenen Bereichen sind historische
+Oberflächenformulierungen, keine verschiedenen Timbres. Welches Preset eine Spur
+wirklich nutzt, ermittelt man über die Geräteparameter oder die Preset-ID in den
+Projektdaten, nicht über die Beschriftung eines einzelnen Bereichs.
+
+\section{Presets speichern und laden}
+
+Der Eintrag „Native Preset Library“ im Datei-Menü listet werksseitig eingebettete
+Presets und Presets der Benutzerbibliothek auf. Er kann ein Preset auf die aktuelle
+Spur anwenden und die aktuelle Spur als Preset speichern. Presets haben zwei
+Geltungsbereiche:
+
+\begin{itemize}
+  \item \term{Instrument-Preset} (instrument): speichert die Instrumentenidentität
+        und die Instrumentenparameter; auf eine andere Spur angewendet, ersetzt es
+        das Instrument.
+  \item \term{Spur-Snapshot} (track): speichert Gerätekette, Sends, Fader,
+        Panorama, Mute/Solo und Makros; er benötigt kein portables Instrument.
+\end{itemize}
+
+Die Schaltfläche „Save current track as preset“ in der Oberfläche nutzt den Pfad des
+Instrument-Presets. Sie verlangt, dass die aktuelle Spur an ein werksseitig
+registriertes SFZ-Instrument gebunden ist. Eingebaute Synth-Spuren und Audiospuren
+haben keine portable Instrumentenidentität und werden mit dem im Preset-Bereich
+angezeigten Grund abgelehnt. Um das gesamte Setup einer eingebauten Synth-Spur als
+Vorlage zu sichern, verwendet man einen Spur-Snapshot (\texttt{scope: "track"} in den
+Projektdaten) oder „Save as Template“, kein Instrument-Preset.
+
+Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter
+Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht im
+Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der
+Benutzerbibliothek ab.
+
+\section{Zuordnung der Hilfethemen in diesem Kapitel}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der Anwendung \\
+\hline
+Drei Signalwege & \texttt{instrument-signal-flow} \\
+Spuren und Instrumente & \texttt{track-instrument-routing} \\
+Sechs werksseitige Synthesizer-Presets & \texttt{factory-synth-presets} \\
+Presets speichern und laden & \texttt{preset-save-load} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 1}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques: liefert die technischen Details zu Synthese, Sampling und Drum-Programmierung, die dieses Kapitel nur einführt.
+\item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha-Instrumentenführer: von akustischem Bau und Klangerzeugung zurück zu den Schichten Spur–Instrument–Klangquelle.
+\end{itemize}
