@@ -3658,7 +3658,7 @@ export component ArrangementViewport inherits Rectangle {
         if root.active-local-menu == "tracks" : Rectangle {
             x: Theme.track-headers-on-right ? parent.width - root.headers-width + 8px : 8px;
             y: 50px;
-            width: 196px;
+            width: Math.max(196px, arr_tracks_menu_col.preferred-width + 12px);
             height: Math.min(parent.height - 58px, arr_tracks_menu_col.preferred-height);
             background: Tokens.bg-panel;
             border-radius: 6px;
@@ -3707,7 +3707,7 @@ export component ArrangementViewport inherits Rectangle {
         if root.active-local-menu == "instrument" : Rectangle {
             x: Theme.track-headers-on-right ? parent.width - root.headers-width - 10px : 10px;
             y: 54px;
-            width: 228px;
+            width: Math.max(228px, arr_inst_menu_col.preferred-width + 12px);
             height: Math.min(parent.height - 62px, arr_inst_menu_col.preferred-height);
             background: Tokens.bg-panel;
             border-radius: 6px;
@@ -3775,7 +3775,7 @@ export component ArrangementViewport inherits Rectangle {
     track-context-popup := PopupWindow {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
-        width: 250px;
+        width: Math.max(250px, popup_menu_col.preferred-width + 12px);
         height: 278px;
         close-policy: close-on-click-outside;
 
@@ -3786,7 +3786,7 @@ export component ArrangementViewport inherits Rectangle {
             border-radius: Tokens.radius-sm;
             clip: true;
 
-            VerticalLayout {
+            popup_menu_col := VerticalLayout {
                 padding: 4px;
                 spacing: 0px;
 

@@ -376,7 +376,7 @@ export component PianoRoll inherits Rectangle {
         z: 1;
 
         Rectangle {
-            width: 30px;
+            width: Math.max(30px, oct_down_label.preferred-width + 6px);
             height: 20px;
             background: oct-down-touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
             border-radius: Tokens.radius-sm;
@@ -391,7 +391,7 @@ export component PianoRoll inherits Rectangle {
             accessible-action-default => {
                 root.pitch-range-shift(-12);
             }
-            UiText {
+            oct_down_label := UiText {
                 width: parent.width;
                 height: parent.height;
                 text: @tr("八-");
@@ -410,7 +410,7 @@ export component PianoRoll inherits Rectangle {
             }
         }
         Rectangle {
-            width: 30px;
+            width: Math.max(30px, oct_up_label.preferred-width + 6px);
             height: 20px;
             background: oct-up-touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
             border-radius: Tokens.radius-sm;
@@ -422,7 +422,7 @@ export component PianoRoll inherits Rectangle {
             accessible-action-default => {
                 root.pitch-range-shift(12);
             }
-            UiText {
+            oct_up_label := UiText {
                 width: parent.width;
                 height: parent.height;
                 text: @tr("八+");

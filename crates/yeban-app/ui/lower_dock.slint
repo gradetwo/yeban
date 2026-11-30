@@ -1205,7 +1205,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             // 3. Insert Slots (Clickable Instrument/Timbre Selector)
                             // 矮窗下让位给推子：音色仍可从坞头「音色 [v]」切换。
                             if !root.strip-compact : Rectangle {
-                                height: 15px;
+                                height: 22px;
                                 background: insert1_touch.has-hover ? Tokens.line : Tokens.bg-panel;
                                 border-radius: 2px;
                                 border-width: 1px;
@@ -1220,7 +1220,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         color: insert1_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
-                                        overflow: elide;
+                                        // 定宽 82px 条内不再省略：长译文按词折行，尾部 [v] 必须可见。
+                                        overflow: clip;
+                                        wrap: word-wrap;
                                     }
                                 }
                                 insert1_touch := TouchArea {
@@ -2583,7 +2585,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     // 2026-11-19 实测：空槽原来是 96px，而**实际通道条是 82px** —— 并排看像
                     // 一根比通道宽一截的胖柱，读不出"这里还能再放一条通道"。改成与通道条同宽 82px。
                     if root.active-tab == "mixer" : Rectangle {
-                        width: 82px;
+                        width: Math.max(82px, add_mix_trk_label.preferred-width + 12px);
                         // 空槽不再用 void-brush（拟物下等于一个近黑窟窿，与页面底色断层）；
                         // 统一 bg-lane2 + 1px 描边，读成"一个可放通道的空位"。
                         background: add_mix_trk_touch.has-hover ? Tokens.panel-brush : Tokens.bg-lane2;
@@ -2606,7 +2608,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 color: add_mix_trk_touch.has-hover ? Theme.accent : Tokens.skin-text-dim;
                                 horizontal-alignment: center;
                             }
-                            Text {
+                            add_mix_trk_label := Text {
                                 text: @tr("添加混音轨");
                                 font-family: Tokens.font-ui;
                                 font-size: 9.5px;
@@ -2696,7 +2698,7 @@ export component UnifiedLowerDock inherits Rectangle {
     if root.dock-instrument-menu-open : Rectangle {
         x: Math.max(12px, parent.width - 420px);
         y: 38px;
-        width: 232px;
+        width: Math.max(232px, dock_inst_menu_col.preferred-width + 12px);
         height: Math.min(parent.height - 44px, dock_inst_menu_col.preferred-height);
         background: Tokens.bg-panel;
         border-radius: 6px;
