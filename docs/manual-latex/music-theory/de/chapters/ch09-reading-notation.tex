@@ -1,0 +1,191 @@
+\clearpage
+\chapter{Noten lesen und schreiben}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
+Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{Es gibt keine Abkürzung beim Notenlesen: Lernen Sie jeden Tag die Tonhöhen und Notenwerte eines Taktes, und das Blatt verwandelt sich langsam in Bewegung in Ihren Händen. Erst Genauigkeit, dann Geschwindigkeit; übertragen Sie das Blatt in die Piano-Rolle, bevor Sie versuchen, vom Blatt zu lesen.}
+
+\label{sec:reading-notation}
+
+\section*{Was Sie nach diesem Kapitel können}
+\begin{itemize}
+  \item Lesen Sie Schlüssel, Taktart und Tonartvorzeichen eines Notensystems und benennen Sie die Tonhöhe auf einer gegebenen Linie oder in einem gegebenen Zwischenraum.
+  \item Wandeln Sie gängige Noten, Pausen, Punkte und Haltebögen in Schläge und Dauern um, statt sie nach der Form zu erraten.
+  \item Erkennen Sie Dynamik, Tempo und gängige Ausdruckszeichen und wissen Sie ungefähr, was sie von den Ausführenden verlangen.
+  \item Übertragen Sie eine einfache Partitur in Notennamen, MIDI-Nummern und Zeilen der Piano-Rolle und geben Sie sie dann von Hand in Yeban ein.
+\end{itemize}
+
+\section{Das Notensystem: Linien und Zwischenräume sind keine Dekoration}
+
+Ein Notensystem hat fünf parallele waagerechte Linien. Die Lücken dazwischen heißen Zwischenräume. Von unten nach oben stellen die fünf Linien und vier Zwischenräume jeweils einen diatonischen Schritt dar; benachbarte Linien oder Zwischenräume unterscheiden sich um einen natürlichen Schritt, nicht um feste zwei Halbtöne. Der Schlüssel legt fest, von welcher Tonhöhe diese Positionen ausgehen, sodass dieselbe Linie im Violinschlüssel und im Bassschlüssel eine völlig andere Note bedeutet.
+
+Der Violinschlüssel ist der gebräuchlichste. Seine fünf Linien sind von unten nach oben E4, G4, B4, D5 und F5; seine vier Zwischenräume sind F4, A4, C5 und E5. Eine einfache Eselsbrücke lautet von unten nach oben ``E G B D F'', mit den Zwischenräumen ``F A C E''. Das mittlere C (C4) liegt nicht innerhalb der fünf Linien; es sitzt auf einer kurzen Hilfslinie unter dem Notensystem im Violinschlüssel. D4 liegt im Zwischenraum über dem mittleren C, und E4 kehrt zur ersten Linie zurück.
+
+Die fünf Linien des Bassschlüssels sind von unten nach oben G2, B2, D3, F3 und A3; seine vier Zwischenräume sind A2, C3, E3 und G3. Das mittlere C liegt auf der ersten Hilfslinie über dem Notensystem im Bassschlüssel. Ein Klaviersystem stellt die Notensysteme im Violinschlüssel und im Bassschlüssel übereinander, mit dem mittleren C dazwischen; lesen Sie in einem Klaviersystem zuerst, zu welchem Notensystem die Note gehört, und verwenden Sie dann diesen Schlüssel.
+
+\begin{center}
+\begin{minipage}{0.96\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
+  \draw[gray] (0,-1) -- (10,-1);
+  \node[left,font=\tiny] at (0,4) {fifth line};
+  \node[left,font=\tiny] at (0,0) {first line};
+  \node[left,font=\tiny] at (0,-1) {ledger};
+  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
+    \fill (\x,\y) ellipse (0.10 and 0.07);
+    \node[above=1pt,font=\tiny] at (\x,\y) {\n};
+  }
+\end{tikzpicture}
+
+Abbildung 9-1: Linien und Zwischenräume im Violinschlüssel, mit dem mittleren C auf seiner Hilfslinie. Benachbarte Linien/Zwischenräume sind ein diatonischer Schritt; E--F und B--C liegen nur einen Halbton auseinander, während die anderen benachbarten Schritte zwei Halbtöne sind.
+\end{minipage}
+\end{center}
+
+Lesen Sie nicht, indem Sie von der ersten Note an jede Linie abzählen. Suchen Sie zuerst Ankerpunkte: das mittlere C, E4 auf der ersten Linie und B4 auf der dritten Linie im Violinschlüssel; das mittlere C, G2 auf der ersten Linie und D3 auf der dritten Linie im Bassschlüssel. Sobald die Ankerpunkte feststehen, sind andere Noten nahe Linien und Zwischenräume, was viel schneller ist.
+
+\section{Noten, Pausen und Notenwerte}
+
+Die Form einer Note zeigt die Dauer, nicht die Tonhöhe. Eine ganze Note ist ein hohles Oval; eine halbe Note fügt einen Hals hinzu; eine Viertelnote ist ausgefüllt und hat einen Hals; eine Achtelnote fügt ein Fähnchen hinzu; eine Sechzehntelnote fügt zwei Fähnchen hinzu. Mehr Fähnchen bedeuten einen kürzeren Wert; jedes zusätzliche Fähnchen halbiert die Dauer.
+
+In 4/4 dauert eine ganze Note vier Schläge, eine halbe Note zwei, eine Viertelnote einen, eine Achtelnote einen halben Schlag und eine Sechzehntelnote einen Viertelschlag. Ein Punkt verlängert eine Note um die Hälfte ihres Wertes: Eine punktierte Halbe dauert drei Schläge, eine punktierte Viertelnote eineinhalb Schläge. Ein Haltebogen verbindet benachbarte Noten gleicher Tonhöhe zu einem längeren Klang, ohne erneut anzuschlagen; Haltebögen über Taktstriche hinweg sind die häufigsten.
+
+Eine Pause bedeutet ``hier kein Klang'', mit Dauern, die den Notennamen entsprechen: Ganzepause, Halbe Pause, Viertelpause, Achtelpause, Sechzehntelpause. Eine Pause ist keine fehlende Note; sie ist Teil des Rhythmus. Musik ohne Pausen wirkt ständig gedrängt und hat keinen Raum zum Atmen.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+    \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
+    \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+  }
+  \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
+  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+\end{tikzpicture}
+
+Abbildung 9-2: Proportionale Längen von vier gängigen Notenwerten in 4/4. Die Länge folgt der Schlagzahl, nicht der sichtbaren Größe des Notenkopfes.
+\end{minipage}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.18\linewidth}p{0.16\linewidth}p{0.32\linewidth}}
+\toprule
+Note & Schläge in 4/4 & Pause & Anmerkung \\
+\midrule
+Ganze & 4 & Ganzepause & Die Grundeinheit eines Taktes \\
+Halbe & 2 & Halbe Pause & Zwei Halbe füllen einen Takt \\
+Viertelnote & 1 & Viertelpause & Die gängigste Schlageinheit \\
+Achtelnote & 0,5 & Achtelpause & Zwei Achtelnoten entsprechen einer Viertelnote \\
+Sechzehntelnote & 0,25 & Sechzehntelpause & Vier Sechzehntelnoten entsprechen einer Viertelnote \\
+Punktierte Viertelnote & 1,5 & --- & Fügt die Hälfte hinzu; oft mit einer Achtelnote gepaart \\
+\bottomrule
+\end{tabular}
+
+Tabelle 9-1: Gängige Noten, Pausen und ihre Werte in 4/4. Punkte und Haltebögen verändern die klingende Länge; zählen Sie sie beim Lesen getrennt.
+\end{center}
+
+Eine Taktart steht am Anfang des Notensystems: Die obere Zahl ist die Anzahl der Schläge pro Takt, die untere Zahl ist die Schlageinheit. 4/4 bedeutet vier Schläge pro Takt mit der Viertelnote als einem Schlag; 6/8 bedeutet sechs Schläge pro Takt mit der Achtelnote als einem Schlag. Die Taktart ist nicht das Tempo; das Tempo kommt von BPM oder einer Tempobezeichnung. 120 BPM in 4/4 bedeuten 120 Viertelnoten pro Minute; 120 BPM in 6/8 bedeuten 120 Achtelnoten pro Minute.
+
+\section{Tonartvorzeichen, Dynamik und Ausdruck}
+
+Ein Tonartvorzeichen steht neben der Taktart und verwendet Kreuze oder Bes, um Ihnen zu sagen, welche Noten erhöht oder erniedrigt werden. Ein Kreuz steht in der Regel auf F\sharpsym, entsprechend G-Dur oder e-Moll; ein Be steht in der Regel auf B\flatsym, entsprechend F-Dur oder d-Moll. Das Tonartvorzeichen verändert nur die markierten Tonleiterstufen; es erhöht nicht jede Note der Tonleiter. Die Beziehung zwischen Vorzeichen, Tonleitern und Modi wird in Kapitel 4 behandelt.
+
+Dynamikzeichen stehen unter Noten oder zwischen Notensystemen. $p$ (piano) ist leise, $mp$ (Mezzo-piano) mittelleise, $mf$ (Mezzo-forte) mittellaut, $f$ (forte) laut; ein $<$-Zeichen ist ein Crescendo und ein $>$-Zeichen ein Diminuendo, beide verändern sich kontinuierlich über eine Passage. Dynamik sind relative Stufen innerhalb desselben Stücks, keine absoluten Lautstärkeeinstellungen; dasselbe $mf$ kann in einer ruhigen Passage und in einer heftigen Passage ganz anders klingen.
+
+Ausdrucks- und Artikulationszeichen entscheiden, wie eine Note gespielt wird. Ein Bindebogen bedeutet eine verbundene Passage; Staccato bedeutet kurz und abgesetzt; ein Akzent bedeutet, dass die Note hervortreten soll; eine Fermate bedeutet, die Note oder Pause zu halten. Sie haben keine universellen Millisekundenwerte; Ausführende deuten sie nach Stil. Erkennen Sie beim Lesen zuerst das Zeichen, und übersetzen Sie dann seine Absicht in Dauer, Anschlagstärke und Klangfarbe.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.22\linewidth}p{0.46\linewidth}}
+\toprule
+Zeichen & Name & Erster Schritt beim Lesen \\
+\midrule
+$p$ / $mf$ / $f$ & leise / mittellaut / laut & Legen Sie die dynamische Stufe für die Passage fest; springen Sie nicht von Note zu Note \\
+$<$ / $>$ & Crescendo / Diminuendo & Ändern Sie kontinuierlich über die Passage, nicht nur bei der letzten Note \\
+Punkt auf dem Notenkopf & Staccato & Kürzen Sie die Note und lassen Sie eine Lücke \\
+Kurze Linie über der Note & Tenuto & Halten Sie die Note voll aus, vielleicht etwas länger \\
+Schräges Zeichen über der Note & Akzent & Verstärken Sie Anschlag und Gewicht dieser Note \\
+Bogen über mehreren Noten & Bindebogen & Spielen Sie legato; schlagen Sie zwischen den Noten nicht erneut an \\
+Halbkreis über der Note & Fermate & Halten Sie die Note oder Pause; die Länge bestimmen die Ausführenden oder der Dirigent \\
+\bottomrule
+\end{tabular}
+
+Tabelle 9-2: Häufige Dynamik- und Ausdruckszeichen. Erkennen Sie zuerst das Zeichen, dann bestimmen Sie Dauer, Anschlagstärke und Klangfarbe — merken Sie sich nicht nur den Namen.
+\end{center}
+
+\section{Warum es Jianpu und TAB gibt}
+
+Jianpu verwendet 1--7 für die sieben natürlichen Tonleiterstufen und 0 für eine Pause; ein Punkt über oder unter der Zahl hebt oder senkt die Oktave, und eine Linie unter der Zahl halbiert die Dauer. Es eignet sich für Gesangsunterricht, Volksmusik und schnelle Skizzen: Die Zahlen entsprechen direkt dem Solfège, und Transpositionen sind leicht zu erkennen. Seine Schwäche ist, dass ihm die festen Tonhöhenpositionen des Notensystems und die Stimmführungsinformation fehlen; Umkehrungen, dichte Harmonik und mehrere Stimmen sind schwerer zu lesen als im Notensystem.
+
+TAB (Gitarrentabulatur) verwendet Saiten und Bünde: sechs Linien für sechs Saiten, wobei eine Zahl auf jeder Linie den Bund angibt. Sie eignet sich für Gitarren- und Bassspieler, weil sie sagt, wohin der Finger gehört, aber sie gibt weder Notennamen noch Lage oder harmonische Funktion direkt an, und Instrumente mit unterschiedlichen Stimmungen können keine TAB teilen. TAB ist kein einfacheres Notensystem, sondern eine andere Spielkoordinate.
+
+Keine der drei ersetzt die anderen: Das Notensystem ist am besten für feste Tonhöhen und mehrere Stimmen, Jianpu für Solfège und Unterricht, TAB für spezifische instrumentale Fingersätze. Beim Schreiben skizzieren Sie vielleicht eine Melodie in Jianpu, prüfen die Harmonie im Notensystem und geben dem Gitarristen eine TAB; in Yeban werden sie alle schließlich zu Tonhöhenzeilen und Dauern.
+
+\section{Eine Partitur in die Piano-Rolle übertragen}
+
+Yeban hat derzeit keine eingebaute Notenansicht und keinen nutzbaren MusicXML-Import; das Lesen geschieht weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
+
+\begin{enumerate}
+  \item Lesen Sie zuerst den Schlüssel, um festzulegen, was jede Linie bedeutet; dann das Tonartvorzeichen, um sich zu merken, welche Noten erhöht oder erniedrigt sind; dann die Taktart, um die Schläge pro Takt zu kennen.
+  \item Wandeln Sie Notenpositionen in Notennamen um, dann in MIDI-Nummern: C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71, C5 = 72.
+  \item Denken Sie daran, dass benachbarte Linien/Zwischenräume des Notensystems diatonische Schritte sind, keine festen Halbtöne. E--F und B--C sind ein Halbton, liegen also in der Piano-Rolle eine Zeile auseinander; C--D, D--E, F--G, G--A und A--B sind zwei Halbtöne, liegen also zwei Zeilen auseinander. Schlagen Sie die MIDI-Nummer nach dem Notennamen nach; multiplizieren Sie nicht die Linienzahl mit zwei.
+  \item Wandeln Sie Dauern in Schläge um, dann in Zellen der Piano-Rolle. Bei 4/4 und 120 BPM ist eine Viertelnote ein Schlag; wenn das Raster der Piano-Rolle auf Sechzehntelnoten basiert, belegt eine Viertelnote vier Zellen. Punkte, Haltebögen und taktübergreifende Haltebögen brauchen zusätzliche Länge; urteilen Sie nicht nur nach der Form der Note.
+  \item Wandeln Sie Dynamik in Anschlagstärke um; schreiben Sie Crescendo/Diminuendo als allmähliche Änderung über eine Passage; kürzen Sie Staccato-Noten und lassen Sie Lücken; lassen Sie gebundene Noten überlappen oder zumindest anschließen. Die Piano-Rolle liest keine Notationszeichen, also ist all dies Handarbeit.
+\end{enumerate}
+
+\screenshot{piano-roll-staff-mapping}{Notennamen des Notensystems, abgebildet auf Zeilen der Piano-Rolle}{Notennamen des Notensystems, abgebildet auf Zeilen der Piano-Rolle}
+
+\textbf{Hinweis zum Umfang:} Yeban hat keine Anzeige für Notensystem, Jianpu oder TAB, keine automatische Partiturerkennung und keinen MusicXML-Import; die Piano-Rolle zeigt nur Tonhöhenzeilen, Dauern und Anschlagstärke, keine Schlüssel, Tonartvorzeichen, Dynamik oder Bindebögen. Sie müssen die Übertragung selbst vornehmen; die App entscheidet nicht, ob eine Note durch das Tonartvorzeichen erhöht werden soll, und sie verwandelt Staccato nicht automatisch in kurze Noten.
+
+\section{Notation und Piano-Rolle in echten Liedern}
+
+\begin{itemize}
+  \item \textbf{Beethoven, ``Ode an die Freude''}: Verwendet fünf benachbarte Tonleiterstufen und eignet sich daher ideal, um Ziffernnotation, Schritte im fünflinigen Notensystem und die Höhe der Piano-Rolle in Yeban nebeneinander zu vergleichen.
+  \item \textbf{``Twinkle, Twinkle, Little Star''}: Die wiederholte Tonika zu Beginn und die aufsteigende Quinte zeigen sich visuell als deutlicher Sprung im Notensystem und als Sprung von 7 Halbtönen in der Piano-Rolle.
+  \item \textbf{Teresa Teng, ``The Moon Represents My Heart'' (月亮代表我的心)}: Punktierte Rhythmen und gebundene Noten im Notensystem entsprechen direkt verlängerten Notenbalken in Yebans Piano-Rolle.
+\end{itemize}
+
+\section{Übungen}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Welche Tonhöhen liegen im Violinschlüssel auf der ersten Linie, der dritten Linie und dem mittleren C? Geben Sie ihre MIDI-Nummern an.
+  \par\noindent Antwort: erste Linie E4 (64), dritte Linie B4 (71), mittleres C C4 (60, auf der Hilfslinie unter dem Notensystem).
+  \item Wie viele Schläge dauern in 4/4 eine punktierte Halbe und eine punktierte Viertelnote? Wie viele punktierte Viertelnoten passen in einen Takt?
+  \par\noindent Antwort: punktierte Halbe 3 Schläge; punktierte Viertelnote 1,5 Schläge; zwei punktierte Viertelnoten dauern 3 Schläge und eine Viertelnote nimmt den verbleibenden Schlag ein, also passen drei punktierte Viertelnoten (4,5 Schläge) nicht hinein.
+  \item Welchen zwei Tonarten entspricht ein Tonartvorzeichen mit einem Kreuz in der Regel, und welche Note wird erhöht?
+  \par\noindent Antwort: G-Dur oder e-Moll; F wird zu F\sharpsym erhöht.
+  \item Übersetzen Sie C4--D4--E4--F4--G4 in MIDI-Nummern und geben Sie an, wie viele Zeilen jedes Paar in der Piano-Rolle trennen.
+  \par\noindent Antwort: 60, 62, 64, 65, 67; C--D zwei Zeilen, D--E zwei Zeilen, E--F eine Zeile, F--G zwei Zeilen (in Halbtonzeilen gezählt).
+  \item Kopieren Sie in Yeban ein Beispiel aus vier Noten C4, E4, G4, C5 als Viertelnoten und machen Sie die letzte Note leiser. Geben Sie Ihre Reihenfolge der Arbeitsschritte an.
+  \par\noindent Antwort: Erstellen Sie ein 4/4-Projekt und öffnen Sie die Piano-Rolle; finden Sie die Zeilen nach C4=60, E4=64, G4=67, C5=72; schreiben Sie jede Note als einen Schlag; wählen Sie die letzte Note aus und senken Sie ihre Anschlagstärke; spielen Sie zur Kontrolle von Tonhöhe und Schlägen ab.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
+\toprule
+Abschnitt & Hilfethema in der App & Hinweis \\
+\midrule
+Notensystem und Schlüssel & \texttt{music-theory-staff} & Abbildung 9-1 \\
+Noten und Pausen & \texttt{music-theory-staff-note-values} & Tabelle 9-1 \\
+Tonartvorzeichen, Dynamik und Ausdruck & \texttt{music-theory-dynamics} & Tabelle 9-2 \\
+Jianpu und TAB & \texttt{music-theory-jianpu-tab} & Konzept \\
+Von der Partitur in die Piano-Rolle & \texttt{music-theory-piano-roll-notation} & Vorgang \\
+Übungen & \texttt{music-theory-ch9-practice} & Antworten am Kapitelende \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Basic notation.”} \url{https://openmusictheory.github.io/basicNotation.html} — ein systematischer Durchgang durch Notensystem, Schlüssel, Noten und Pausen.
+  \item \textbf{YouTube, “How to Read Sheet Music from Scratch.”} \url{https://www.youtube.com/watch?v=6aj-mI_J3ww} — beginnt beim Notensystem und Schlüssel und zeigt das Lesen einer einfachen Melodie.
+\end{itemize}
