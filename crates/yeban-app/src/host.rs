@@ -23439,9 +23439,9 @@ pub fn wire_module_actions_with_shared(
 
     // ------------------------------------------------------------ 导出 Ableton Live Set（实验特性门控）
     //
-    // ⭐ T-FIX-1029：入口**永远可见**（菜单项不经 `cfg` 藏起来），但两条构建的
-    // 行为分开：
-    // - 默认构建（feature 未编译）⇒ 点名 `experimental-als-export` 的失败回执；
+    // ⭐ T-FIX-1029 → T-FIX-1950：菜单入口按 feature 门禁（未编译时不实例化），
+    // 这里保留**动作层兜底**：命令面板/脚本绕过菜单直接派发时仍响亮拒绝。
+    // - 默认构建（feature 未编译）⇒ 用户文案只说“此版本不支持”，feature/重建命令只进日志；
     // - feature 构建 ⇒ 走 CLI 同一份 `crate::export_als::export_project_to_file`。
     // ⛔ 不把 feature 升成默认，⛔ 不静默消失/静默失败。
     #[cfg(not(feature = "experimental-als-export"))]
@@ -23456,8 +23456,8 @@ pub fn wire_module_actions_with_shared(
                 &ui,
                 "export-als",
                 "feature-not-compiled",
-                "导出 Ableton Live Set 没有开始：当前构建未编译实验特性 `experimental-als-export`。请用 `cargo run -p yeban-app --features experimental-als-export` 重新构建后重试。",
-                Some("feature=experimental-als-export"),
+                "导出 Ableton Live Set 没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
+                Some("reason=feature-not-compiled; feature=experimental-als-export; developer rebuild: cargo run -p yeban-app --features experimental-als-export"),
             );
         });
     }
@@ -23524,7 +23524,7 @@ pub fn wire_module_actions_with_shared(
 
     // ------------------------------------------------------------ 导出 Logic Pro 工程（实验特性门控）
     //
-    // ⭐ T-FIX-1029：与 ALS 同款。`.logicx` 的实际目标目录由导出侧
+    // ⭐ T-FIX-1029 → T-FIX-1950：与 ALS 同款（菜单按 feature 门禁、动作层兜底）。`.logicx` 的实际目标目录由导出侧
     // `logic_bundle_directory` 补后缀；回执打印 report.directory（实际路径），
     // ⛔ 不打印用户输入的原值。
     #[cfg(not(feature = "experimental-logic-export"))]
@@ -23539,8 +23539,8 @@ pub fn wire_module_actions_with_shared(
                 &ui,
                 "export-logic",
                 "feature-not-compiled",
-                "导出 Logic Pro 工程没有开始：当前构建未编译实验特性 `experimental-logic-export`。请用 `cargo run -p yeban-app --features experimental-logic-export` 重新构建后重试。",
-                Some("feature=experimental-logic-export"),
+                "导出 Logic Pro 工程没有开始：此版本不支持该导出（实验导出功能未编译）。请联系发行方获取支持该导出的版本。",
+                Some("reason=feature-not-compiled; feature=experimental-logic-export; developer rebuild: cargo run -p yeban-app --features experimental-logic-export"),
             );
         });
     }
@@ -33519,6 +33519,9 @@ pub fn build_main_window_with_console_tab(
     #[cfg(target_os = "windows")]
     ui.global::<Tokens<'_>>()
         .set_font_ui("Microsoft YaHei UI".into());
+    // T-FIX-1950：菜单可用性只认编译期 feature；GUI 不再把未编译的导出项画成可点击。
+    ui.set_experimental_als_export_available(cfg!(feature = "experimental-als-export"));
+    ui.set_experimental_logic_export_available(cfg!(feature = "experimental-logic-export"));
     // 语言选择（主菜单「设置 → 语言」）：宿主收到语言
     // 代码 → 经唯一写入口应用并持久化本次显式选择（启动时的 --lang 覆盖
     // 与自动检测不走这里、不写回）。挂在这一处（两个 build_main_window* 的

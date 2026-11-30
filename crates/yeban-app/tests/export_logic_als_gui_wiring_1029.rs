@@ -3,9 +3,8 @@
 //! 判据分三层：
 //! 1. 菜单层：两个 `MenuItem` 真的把 `command-execute("export-als"/"export-logic")`
 //!    发给宿主（⛔ 不是只写文案的死菜单）；
-//! 2. 门控层（默认 feature 关）：入口仍可达，点击必须得到点名
-//!    `experimental-als-export` / `experimental-logic-export` 的失败回执与错误 toast，
-//!    ⛔ 不静默消失、不静默成功；
+//! 2. 门控层（默认 feature 关）：菜单项不实例化（用户看不到也点不到）；绕过菜单
+//!    直接派发命令仍必须失败，但**用户文案只说此版本不支持**，feature/重建命令只进回执与日志；
 //! 3. 可执行层（对应 feature 开）：真跑既有导出接口，文件/目录真落盘，回执与 toast
 //!    带实际路径；目标不可写时失败回执可见。
 //!
@@ -34,6 +33,7 @@ use yeban_ui_test_port::render::LivePort;
 
 const NOW_MS: u64 = 1_700_000_000_000;
 const APP: &str = include_str!("../ui/app.slint");
+const HOST: &str = include_str!("../src/host.rs");
 
 #[cfg(any(
     feature = "experimental-als-export",
@@ -76,23 +76,42 @@ fn build_live(paths: ModulePaths) -> (LivePort<MainWindow>, Rc<UndoPort>) {
     (live, undo)
 }
 
-/// 两个菜单项必须与 WAV/MIDI 同层，并且命令 ID 真的分派给宿主。
+/// 两个菜单项必须与 WAV/MIDI 同层，但**只在对应 feature 属性为真时实例化**。
 #[test]
-fn file_menu_has_reachable_als_and_logic_commands() {
-    for (title, command) in [
-        ("导出 Ableton Live Set (.als)...", "export-als"),
-        ("导出 Logic Pro 工程 (.logicx)...", "export-logic"),
+fn file_menu_gates_als_and_logic_items_by_feature_property() {
+    for (property, title, command) in [
+        (
+            "experimental-als-export-available",
+            "导出 Ableton Live Set (.als)...",
+            "export-als",
+        ),
+        (
+            "experimental-logic-export-available",
+            "导出 Logic Pro 工程 (.logicx)...",
+            "export-logic",
+        ),
     ] {
-        let needle = format!(
-            "MenuItem {{ title: @tr(\"{title}\"); activated => {{ root.command-execute(\"{command}\"); }} }}"
+        let gate = format!("if root.{property}: MenuItem {{");
+        assert!(APP.contains(&gate), "菜单缺少 feature 门: {gate}");
+        assert!(
+            APP.contains(&format!("@tr(\"{title}\")")),
+            "缺少文案: {title}"
         );
-        assert!(APP.contains(&needle), "菜单缺少可达项: {needle}");
+        assert!(
+            APP.contains(&format!("command-execute(\"{command}\")")),
+            "缺少命令: {command}"
+        );
+        // 旧的“无条件常驻”形状必须不再存在。
+        let unconditional = format!("MenuItem {{ title: @tr(\"{title}\");");
+        assert!(
+            !APP.contains(&unconditional),
+            "导出项仍无条件可见: {unconditional}"
+        );
     }
     assert!(
         APP.contains("callback export-als();") && APP.contains("callback export-logic();"),
         "两个 UI 回调必须存在（否则 MenuItem 的命令没有落点）"
     );
-    // 与既有 MIDI / stems / WAV 导出项同在「文件」菜单块（同层可发现）。
     let file_menu = APP
         .split_once("title: @tr(\"文件\");")
         .and_then(|(_, rest)| rest.split_once("title: @tr(\"编辑\");"))
@@ -101,12 +120,31 @@ fn file_menu_has_reachable_als_and_logic_commands() {
     assert!(file_menu.contains("command-execute(\"export-midi\")"));
     assert!(file_menu.contains("command-execute(\"export-als\")"));
     assert!(file_menu.contains("command-execute(\"export-logic\")"));
+    assert!(
+        file_menu.contains("if root.experimental-als-export-available: MenuItem")
+            && file_menu.contains("if root.experimental-logic-export-available: MenuItem"),
+        "两个实验项都必须留在文件菜单里，但带 feature 门"
+    );
+    assert!(
+        APP.contains("in-out property <bool> experimental-als-export-available: false;")
+            && APP.contains("in-out property <bool> experimental-logic-export-available: false;"),
+        "默认属性必须是 false（未设值前也不露可点击项）"
+    );
+    assert!(
+        HOST.contains(
+            "ui.set_experimental_als_export_available(cfg!(feature = \"experimental-als-export\"));"
+        ) && HOST.contains(
+            "ui.set_experimental_logic_export_available(cfg!(feature = \"experimental-logic-export\"));"
+        ),
+        "宿主必须按 cfg! 写两个可用性属性"
+    );
 }
 
-/// 默认构建：两路入口都**可见可达**，点击必须点名 feature 并给出错误 toast。
+/// 默认构建：菜单属性为 false（Slint 不实例化条目）；绕过菜单直接派发仍失败，
+/// 但用户可见文案只说“此版本不支持”，不出现 feature 名或 cargo 命令。
 #[cfg(not(feature = "experimental-als-export"))]
 #[test]
-fn default_build_als_entry_names_the_uncompiled_feature() {
+fn default_build_hides_als_menu_and_keeps_user_copy_free_of_dev_hints() {
     let (live, _undo) = build_live(ModulePaths::default());
     let ui = live.ui();
     ui.invoke_command_execute("export-als".into());
@@ -120,11 +158,20 @@ fn default_build_als_entry_names_the_uncompiled_feature() {
     assert!(receipt.contains("error=feature-not-compiled"), "{receipt}");
     assert!(
         receipt.contains("experimental-als-export"),
-        "必须点名 feature: {receipt}"
+        "开发者回执必须保留 feature 名: {receipt}"
     );
     assert!(
-        text.contains("experimental-als-export"),
-        "人话行必须点名 feature: {text}"
+        text.contains("此版本不支持"),
+        "人话行必须说版本不支持: {text}"
+    );
+    assert!(
+        !text.contains("cargo") && !text.contains("experimental-als-export"),
+        "用户文案不得出现重建命令或 feature 名: {text}"
+    );
+    assert_eq!(
+        ui.get_toast_message(),
+        text,
+        "提示条与回执行必须同一句用户文案"
     );
     assert!(ui.get_toast_is_error(), "门控失败必须是错误 toast");
     assert!(ui.get_show_floating_toast(), "门控失败必须真的弹出 toast");
@@ -132,7 +179,7 @@ fn default_build_als_entry_names_the_uncompiled_feature() {
 
 #[cfg(not(feature = "experimental-logic-export"))]
 #[test]
-fn default_build_logic_entry_names_the_uncompiled_feature() {
+fn default_build_hides_logic_menu_and_keeps_user_copy_free_of_dev_hints() {
     let (live, _undo) = build_live(ModulePaths::default());
     let ui = live.ui();
     ui.invoke_command_execute("export-logic".into());
@@ -146,11 +193,20 @@ fn default_build_logic_entry_names_the_uncompiled_feature() {
     assert!(receipt.contains("error=feature-not-compiled"), "{receipt}");
     assert!(
         receipt.contains("experimental-logic-export"),
-        "必须点名 feature: {receipt}"
+        "开发者回执必须保留 feature 名: {receipt}"
     );
     assert!(
-        text.contains("experimental-logic-export"),
-        "人话行必须点名 feature: {text}"
+        text.contains("此版本不支持"),
+        "人话行必须说版本不支持: {text}"
+    );
+    assert!(
+        !text.contains("cargo") && !text.contains("experimental-logic-export"),
+        "用户文案不得出现重建命令或 feature 名: {text}"
+    );
+    assert_eq!(
+        ui.get_toast_message(),
+        text,
+        "提示条与回执行必须同一句用户文案"
     );
     assert!(ui.get_toast_is_error(), "门控失败必须是错误 toast");
     assert!(ui.get_show_floating_toast(), "门控失败必须真的弹出 toast");
@@ -168,6 +224,10 @@ fn als_feature_build_exports_and_reports_actual_path_and_failure() {
         ..ModulePaths::default()
     });
     let ui = live.ui();
+    assert!(
+        ui.get_experimental_als_export_available(),
+        "feature 构建必须报告 ALS 导出可用"
+    );
     ui.invoke_command_execute("export-als".into());
     let receipt = ui.get_module_status().to_string();
     let text = ui.get_module_status_text().to_string();
@@ -233,6 +293,10 @@ fn logic_feature_build_exports_suffixed_bundle_and_reports_blocked_target() {
         ..ModulePaths::default()
     });
     let ui = live.ui();
+    assert!(
+        ui.get_experimental_logic_export_available(),
+        "feature 构建必须报告 Logic 导出可用"
+    );
     ui.invoke_command_execute("export-logic".into());
     let receipt = ui.get_module_status().to_string();
     let text = ui.get_module_status_text().to_string();

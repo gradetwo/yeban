@@ -238,6 +238,10 @@ export component MainWindow inherits Window {
     in-out property <bool> show-clip-matrix: Theme.persona == PersonaMode.AbletonLive;
     in-out property <bool> show-lower-dock: true;
     in-out property <bool> show-control-room: Theme.persona == PersonaMode.CubasePro;
+    // T-FIX-1950：两个实验导出的**构建可用性**由宿主按 cfg! 写入。默认构建为 false，
+    // File 菜单据此不实例化对应 MenuItem（⛔ 不是“点了再报错”）。
+    in-out property <bool> experimental-als-export-available: false;
+    in-out property <bool> experimental-logic-export-available: false;
 
     // Transport & Playback State
     in-out property <string> active-tool-name: "pointer";
@@ -1415,10 +1419,17 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
-            // ⭐ T-FIX-1029：两路实验性导出 GUI 入口。菜单项**永远可见** ——
-            // feature 未编译时点击由宿主给出点名 feature 的错误回执，⛔ 不静默消失。
-            MenuItem { title: @tr("导出 Ableton Live Set (.als)..."); activated => { root.command-execute("export-als"); } }
-            MenuItem { title: @tr("导出 Logic Pro 工程 (.logicx)..."); activated => { root.command-execute("export-logic"); } }
+            // ⭐ T-FIX-1029 → T-FIX-1950：两路实验性导出的菜单项按构建 feature 门禁。
+            // 未编译时**不实例化**（用户看不到也点不到），⛔ 不靠“点了再报 feature-not-compiled”。
+            // 已编译时照旧可达；动作层仍有兜底拒绝（防命令面板/脚本绕过菜单）。
+            if root.experimental-als-export-available: MenuItem {
+                title: @tr("导出 Ableton Live Set (.als)...");
+                activated => { root.command-execute("export-als"); }
+            }
+            if root.experimental-logic-export-available: MenuItem {
+                title: @tr("导出 Logic Pro 工程 (.logicx)...");
+                activated => { root.command-execute("export-logic"); }
+            }
             MenuSeparator {}
             MenuItem { title: @tr("导入 MIDI 文件..."); activated => { root.command-execute("import-midi"); } }
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }
