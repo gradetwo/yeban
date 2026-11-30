@@ -1,0 +1,308 @@
+\chapter{Introdução a buses e masterização}
+\label{chap:bus-mastering}
+
+\classquote{治大国若烹小鲜。}{《老子·第六十章》 / Laozi, Chapter 60}{Tradução: Governar um grande estado é como cozinhar um peixe pequeno. Nota: a masterização é um toque leve no master bus; mexer demais quebra a mixagem.}
+
+Um bus é onde várias faixas se encontram e são processadas juntas; a masterização é a última passagem pelo bus e a verificação de entrega antes de a música sair do estúdio. O Yeban não tem uma suíte de masterização separada. Ele tem três pontos de entrada reais: faixas de retorno auxiliar (\texttt{AuxReturn}), o master bus (\texttt{Master}) com seu fader e sua cadeia de inserts, e a caixa de diálogo de exportação com seu limitador de bus, configurações de formato e linha de medição pós-exportação. Alvos de loudness, tetos de true peak e normalização de loudness existem só no caminho CLI/MCP; a GUI não tem campos para eles, e este capítulo não finge o contrário.
+
+\section{Fluxo de sinal das faixas ao arquivo}
+
+O caminho do bus pode ser resumido em uma frase: cadeia de dispositivos da faixa $\rightarrow$ fader/pan da faixa $\rightarrow$ aresta de send $\rightarrow$ retorno auxiliar $\rightarrow$ soma do master $\rightarrow$ master fader $\rightarrow$ cadeia de inserts do master $\rightarrow$ limitador de exportação (opcional) $\rightarrow$ quantização/dither $\rightarrow$ WAV.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
+  arrow/.style={->, thick}
+]
+  \node[box] (trk) at (0,0) {Track\\device chain $\rightarrow$ fader};
+  \node[box] (aux) at (3.3,-1.5) {Aux return\\send edge $\rightarrow$ FX};
+  \node[box] (sum) at (6.6,0) {Master sum\\tracks + aux returns};
+  \node[box] (fader) at (6.6,-1.8) {Master fader\\before the insert chain};
+  \node[box] (ins) at (9.9,-1.8) {Master inserts\\EQ/comp/reverb};
+  \node[box] (lim) at (9.9,0) {Export limiter\\optional, fixed};
+  \node[box] (out) at (13.1,0) {Quantize/dither\\WAV};
+  \draw[arrow] (trk) -- (aux);
+  \draw[arrow] (trk) -- (sum);
+  \draw[arrow] (aux) -- (sum);
+  \draw[arrow] (sum) -- (fader);
+  \draw[arrow] (fader) -- (ins);
+  \draw[arrow] (ins) -- (lim);
+  \draw[arrow] (lim) -- (out);
+\end{tikzpicture}
+\end{center}
+
+O master fader fica \textbf{antes} da cadeia de inserts, não depois dela. Suba o fader e o nível que entra no EQ, na compressão e no reverb sobe junto; o limitador de exportação é o último estágio, depois dos inserts. Não use o master fader para compensar um limitador, nem o trate como ganho de masterização: o fader muda o drive que entra na cadeia de inserts, enquanto o limitador muda o teto final.
+
+\section{Retornos auxiliares e sends}
+
+Uma faixa de retorno auxiliar tem o tipo \texttt{AuxReturn}; ela existe para soma e processamento compartilhado, não para hospedar um instrumento. Há duas entradas de criação:
+
+\begin{itemize}
+  \item o item de menu de faixa ``+ Nova faixa de bus auxiliar'';
+  \item o botão ``+ Retorno auxiliar'' do rack de dispositivos na área de sends.
+\end{itemize}
+
+Depois que ele existe, abra o rack de dispositivos de uma faixa de exibição, clique em ``Novo send'' e escolha esse retorno auxiliar como destino. Uma aresta de send carrega um só campo de ganho, \texttt{gain\_db}; não há chave pré/pós. A UI não tem a opção ``send point before/after fader'', então não presuma a convenção pré/pós de outra DAW.
+
+\screenshot{bus-aux-send}{Área de sends do rack de dispositivos mostrando uma aresta de send para um retorno auxiliar, com a cadeia de efeitos do aux e o ganho de send visíveis}
+
+Os retornos auxiliares servem para o processamento compartilhado por várias faixas:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.30\linewidth}p{0.38\linewidth}@{}}
+\hline
+Uso & Onde & Motivo \\
+\hline
+Reverb compartilhado & Reverb no retorno auxiliar; nível pelo ganho da aresta de send & Várias faixas alimentam um só reverb e compartilham uma só cauda; não insira um reverb idêntico em cada faixa \\
+Delay compartilhado & Delay no retorno auxiliar & Um só tempo/feedback de delay para alinhamento \\
+Compressão de grupo & Várias faixas em um só retorno auxiliar, depois para o master & Comprima só esse grupo, não a música inteira; o fader do aux ainda controla o nível do grupo \\
+\hline
+\end{tabular}
+\caption{Usos comuns de retornos auxiliares}
+\label{tab:aux-return-uses}
+\end{table}
+
+Para um reverb compartilhado, deixe o dispositivo de reverb quase todo molhado e pouco seco; o sinal seco continua indo direto da faixa de origem para o master. Senão, o mesmo sinal seco aparece de novo no retorno auxiliar e vira seco duplicado. O ganho da aresta de send é em dB absoluto, não em porcentagem; baixá-lo baixa o nível que entra no reverb, mas não muda o caminho direto da faixa de origem.
+
+\section{A cadeia do master bus}
+
+A faixa do master bus tem o tipo \texttt{Master}. Selecione-a e pressione \texttt{F9} para abrir o rack de dispositivos e ver sua cadeia de inserts; pressione \texttt{X} ou \texttt{F8} para abrir o console do Mixer e ver o master fader, os medidores e o channel strip.
+
+O que o master bus pode fazer:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
+\hline
+Estágio & Ponto de entrada & Não use para \\
+\hline
+Soma & o grafo de roteamento alimenta todas as faixas/retornos auxiliares no \texttt{Master} & corrigir a resposta de frequência ou a dinâmica de uma só faixa \\
+Fader & master fader no console do Mixer (F8/X) & substituir um limitador ou a normalização de loudness \\
+Cadeia de inserts & EQ, Compressor, Reverb, Delay, Limiter etc.\ no rack de dispositivos do master & empilhar um longo ``preset de masterização''; cada dispositivo precisa de um motivo declarado \\
+Limitador de exportação & a chave do limitador de bus na caixa de diálogo de exportação & um limitador de masterização ajustável; ele é fixo e por exportação \\
+\hline
+\end{tabular}
+\caption{Para que serve cada estágio do master bus, e para que não serve}
+\label{tab:master-stages}
+\end{table}
+
+\screenshot{master-bus-chain}{Console do Mixer com o master bus selecionado, mostrando o master fader, os medidores e a cadeia de inserts do master no rack de dispositivos}
+
+O processamento de bus começa com ``corrija a fonte primeiro, depois corrija o bus''. Uma só faixa brilhante demais, alta demais ou com graves demais deve ser corrigida no EQ/compressor/fader dessa faixa; o master só deve tratar problemas compartilhados por todas as faixas: a dinâmica geral, o equilíbrio tonal geral, o espaço geral. Tirar 3 dB de graves no master muitas vezes é pagar pelo excesso de graves em várias faixas, e a correção não vai se transferir para o próximo arranjo.
+
+\subsection{Três estágios comuns de bus}
+
+\begin{enumerate}
+  \item \textbf{EQ do master}: só pequenas correções. Use o corte de graves do channel strip para remover a energia inaudível/próxima de DC abaixo de 20--30 Hz; mova a região de médios/agudos em 1--2 dB só quando a mixagem inteira estiver brilhante demais ou escura demais. Não use o master para fazer uma varredura atrás do problema de uma só faixa.
+  \item \textbf{Compressão do master}: use o Compressor como cola, geralmente só 1--3 dB de redução de ganho; comece em torno de 2:1, com um ataque que não agarre os transientes e uma liberação que não bombeie. O compressor está na cadeia de inserts e o fader está antes dele, então empurrar o fader muda a entrada do compressor; ajuste o fader primeiro, depois o limiar.
+  \item \textbf{Limitação do master}: o dispositivo Limiter tem limiar, teto, liberação, lookahead e uma chave de true peak; o limitador de bus da caixa de diálogo de exportação é uma chave fixa diferente. Não deixe os dois ligados sem saber, ou você terá dois estágios de limitação e o segundo não é ajustável.
+\end{enumerate}
+
+\subsection{Dois limitadores não são o mesmo limitador}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.27\linewidth}p{0.27\linewidth}p{0.20\linewidth}@{}}
+\hline
+ & Limiter da cadeia de dispositivos & Limitador da caixa de diálogo de exportação & Normalização de loudness \\
+\hline
+Posição & dentro da cadeia de inserts do master & depois do master fader/\allowbreak automação, antes da quantização & depois da renderização, antes da quantização \\
+Parâmetros & limiar/\allowbreak teto/\allowbreak liberação/\allowbreak lookahead/\allowbreak true peak & limiar fixo de 0.9, teto de 0.95, lookahead de 33 quadros, detecção de true peak desligada & alvo em LUFS + teto de true peak (CLI/MCP) \\
+Padrão & só existe quando inserido & desligado & sem alvo, sem ação \\
+Ajustável & parâmetros do dispositivo & só liga/desliga & alvo e teto \\
+Salvo no projeto & sim (cadeia de dispositivos) & não (modificador por exportação) & não (modificador por exportação) \\
+\hline
+\end{tabular}
+\caption{O limitador da cadeia de dispositivos, o limitador de exportação e a normalização de loudness são coisas diferentes}
+\label{tab:limiters}
+\end{table}
+
+O limitador da caixa de diálogo de exportação tem um lookahead de 33 quadros; o caminho de exportação compensa esses 33 quadros, então o comprimento da saída e a linha do tempo não mudam. Seu teto de 0,95 linear é cerca de $-0,45$ dBFS e seu limiar de 0,9 é cerca de $-0,92$ dBFS. Ele não faz oversampling de true peak, então não pode garantir ``true peak abaixo de $-1$ dBTP''; para essa garantia, leia a medição pós-exportação ou use a normalização de loudness/teto de true peak do CLI/MCP.
+
+\section{Leituras de loudness: UI e exportação não são a mesma coisa}
+
+A UI do Yeban mostra as letras ``LUFS'', mas as leituras ao vivo e as leituras de exportação precisam ficar separadas:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.30\linewidth}p{0.38\linewidth}@{}}
+\hline
+Leitura & Fonte & Pode ser referência de entrega? \\
+\hline
+LUFS do master no Mixer & RMS suavizado do master menos 0.691 dB & só um guia aproximado de nível; não é loudness integrado com gate da BS.1770, então não afirme ``a música está em $-14$ LUFS'' a partir dele \\
+LUFS de curto prazo da sala de controle & mesma leitura do master & idem; não tem janela de curto prazo de 3 s nem gate \\
+LUFS integrado da sala de controle & sem atualização em tempo de execução na versão atual; só a string padrão da UI & não é uma leitura; não capture a tela dela como evidência \\
+dBTP da sala de controle & sem atualização em tempo de execução; só a string padrão da UI & não é uma leitura; o true peak só existe na medição pós-exportação \\
+Medição pós-exportação & true peak de $16\times$, loudness integrado com gate, LRA & a única leitura utilizável para entrega; valores não mensuráveis são impressos como ``not measured'' \\
+\hline
+\end{tabular}
+\caption{LUFS na UI versus a medição pós-exportação}
+\label{tab:loudness-readings}
+\end{table}
+
+Isto não é implicância com nomes. A leitura do master é ``RMS suavizado menos 0.691 dB'', sem ponderação K da BS.1770, gate ou as janelas de 400 ms/3 s. Ela pode dizer aproximadamente o quão alto o programa está, mas não pode provar ``esta música chega a $-14$ LUFS''. Os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução na versão atual; suas strings padrão são marcadores de posição. Para obter uma leitura de entrega, exporte uma vez e leia a linha de medição.
+
+\screenshot{export-wav-dialog}{Caixa de diálogo de exportação WAV: taxa de amostragem, profundidade de bits, duração, chave do limitador de bus e linha de medição pós-exportação}
+
+Os três números na linha pós-exportação são:
+
+\begin{itemize}
+  \item \textbf{True peak}: uma leitura em dBFS a partir de oversampling de $16\times$; 0 é a escala cheia, valores positivos estão acima.
+  \item \textbf{Loudness integrado}: LUFS integrado com gate da BS.1770-4; programas com menos de 400 ms, ou totalmente abaixo do gate absoluto, mostram ``not measured''.
+  \item \textbf{LRA}: P95$-$P10 do histograma de curto prazo de 3 s com gate relativo de $-20$ LU; com menos de 3 s, ou sem valor de curto prazo acima do gate, mostra ``not measured''.
+\end{itemize}
+
+\section{Opções de exportação e alvos de loudness}
+
+A caixa de diálogo de exportação WAV tem cinco controles reais:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\hline
+Controle & Padrão & Semântica \\
+\hline
+Caminho de saída & nenhum & navegue ou digite; preencher o caminho não exporta \\
+Taxa de amostragem & \texttt{auto} & segue o projeto; não mostra a taxa do projeto, então não leia \texttt{auto} como 48 kHz fixos \\
+Profundidade de bits & \texttt{24} & inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither \\
+Duração & Fim audível do projeto & preenchida quando a caixa de diálogo abre; limpá-la volta para o padrão de 8 s, não para a música inteira. Confira você mesmo as caudas longas e as caudas silenciosas \\
+Limitador de bus & desligado & um booleano por exportação; parâmetros fixos; não fica salvo no projeto, não pode ser desfeito \\
+\hline
+\end{tabular}
+\caption{Os controles reais da caixa de diálogo de exportação WAV}
+\label{tab:export-options}
+\end{table}
+
+A GUI \textbf{não} tem controles para: alvo de loudness (LUFS), teto de true peak, normalização de pico, modo de dither, modelagem de ruído ou clipper de masterização. Eles não estão na caixa de diálogo de exportação; não escreva um procedimento de GUI que afirme ``defina $-14$ LUFS aqui''.
+
+Só o caminho CLI/MCP tem normalização de loudness:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.20\linewidth}p{0.20\linewidth}p{0.30\linewidth}@{}}
+\hline
+Preset & Alvo em LUFS & Teto de true peak & Entrada \\
+\hline
+Streaming & $-14$ & $-1$ dBTP & CLI/MCP; não a GUI \\
+EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; não a GUI \\
+\hline
+\end{tabular}
+\caption{Presets de loudness embutidos; os números são escolhas do produto, não uma imposição normativa}
+\label{tab:loudness-presets}
+\end{table}
+
+O \texttt{targetLufs} da renderização MCP aceita $[-70,0]$; quando fornecido, ele aplica ganho para atingir o alvo, com um teto de true peak de $-1,0$ dBTP como limite vinculante. Ele mede de novo com uma tolerância de $\pm0,5$ LU e falha ruidosamente com \texttt{RENDER\_FAILED} se o alvo for perdido; nunca entrega em silêncio um arquivo fora do alvo. A CLI também tem \texttt{--true-peak-ceiling} para definir o teto de forma independente. A normalização de loudness só está disponível em 44.1/48/88.2/96 kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para os coeficientes de 48 kHz.
+
+Em uma exportação de trecho, o alvo é medido no \textbf{trecho exportado}, não na música inteira. Um alvo de stem e um alvo de música inteira não são a mesma coisa; não aplique o $-14$ da música inteira a um stem de oito segundos e pergunte por que a leitura difere.
+
+\section{Lista de verificação pré-exportação}
+
+\begin{enumerate}
+  \item \textbf{Confira as fontes}: alguma faixa está brilhante demais, alta demais ou com graves demais? Corrija na faixa, não no master.
+  \item \textbf{Master fader}: confira se ele não está empurrado muito além de 0 dB só para ``soar mais alto''; ele fica antes da cadeia de inserts, então muda a entrada do compressor/limitador.
+  \item \textbf{Cadeia de inserts}: confirme os estados de bypass e os parâmetros um dispositivo de cada vez; não deixe o Limiter da cadeia de dispositivos e o limitador de exportação ligados ao mesmo tempo sem saber.
+  \item \textbf{Exporte uma vez com o limitador desligado}: leia o true peak pós-exportação, o loudness integrado e o LRA como linha de base sem restrições.
+  \item \textbf{Aviso de clipping}: se ``master clipped N samples, reduce by X dB'' aparecer, siga a sugestão no master ou na fonte mais alta; não ignore e entregue assim mesmo.
+  \item \textbf{Alvos}: quando um alvo for necessário, use o \texttt{targetLufs}/\texttt{--loudness-target} do CLI/MCP, não a GUI; confirme se a taxa de amostragem é suportada.
+  \item \textbf{Formato}: inteiro de 24 bits (TPDF) é a escolha comum de entrega; use 32f quando o processamento posterior continuar; use 16 bits só quando o destino pedir explicitamente. Mantenha a taxa de amostragem do projeto, a menos que haja um motivo de entrega para mudá-la.
+  \item \textbf{Duração}: confirme se o campo de segundos não está no padrão de 8 s; inclua o outro, a cauda silenciosa e o fade.
+  \item \textbf{Escuta final}: use a sala de controle F4 para as verificações MONO/SIDE; essas chaves não afetam a exportação, então não julgue o nível de exportação com o MONO ligado.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.62\linewidth}@{}}
+\hline
+Verificação & Condição de aprovação \\
+\hline
+Clipping no master & o true peak pós-exportação está dentro do teto alvo; se aparecer um aviso de clipping, reduza primeiro a fonte ou o master \\
+Loudness & dentro de $\pm0,5$ LU quando há um alvo definido; sem alvo, registre a medição e não afirme conformidade \\
+Formato & a taxa de amostragem corresponde à entrega; a profundidade de bits corresponde ao destino; profundidades inteiras têm dither \\
+Duração & cobre a música inteira, incluindo o outro, não o fallback de 8 s \\
+Monitoração & nenhuma parte essencial some no MONO; nenhum sinal seco centralizado domina o SIDE \\
+\hline
+\end{tabular}
+\caption{Lista de verificação pré-exportação}
+\label{tab:export-checklist}
+\end{table}
+
+\section{Ainda não fornecido, e limites}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.54\linewidth}@{}}
+\hline
+Pedido & Estado atual no Yeban \\
+\hline
+Uma suíte de masterização separada & nenhuma; só a cadeia de inserts do master e as opções de exportação \\
+Cadeia de masterização com compressão multibanda/EQ dinâmico & nenhum compressor multibanda de masterização separado; o channel strip tem estágios de EQ/compressão, mas isso não é uma suíte de masterização \\
+Alvo de loudness/teto de true peak na GUI & nenhum; só CLI/MCP \\
+LUFS integrado/true peak/LRA ao vivo na UI & nenhum; os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução, e o LUFS do master é RMS$-$0.691 \\
+Correspondência automática de loudness/alinhamento de nível de referência & nenhuma; a faixa de referência é só para A/B, sem correspondência automática de nível \\
+Chave pré/pós de send & nenhuma; uma aresta de roteamento só tem ganho \\
+Modo de dither/modelagem de ruído & nenhum; profundidades inteiras usam TPDF fixo, 32f passa direto \\
+Uma garantia absoluta de true peak ``nunca clipa'' & nenhuma; o $16\times$ ainda tem subleitura inerente, então a leitura não é uma garantia matemática \\
+Salvar as configurações do limitador de exportação no projeto & nenhuma; é um booleano por exportação \\
+\hline
+\end{tabular}
+\caption{Limites atuais de buses e masterização}
+\label{tab:mastering-gaps}
+\end{table}
+
+\section{Faixa de referência e dica de engenheiro de mixagem}
+
+\textbf{Faixa de referência: Daft Punk, ``Get Lucky''.} Preservar deliberadamente o headroom dinâmico em vez de esmagar tudo no limitador fez o disco soar com mais punch e mais vivo quando a normalização de loudness do streaming assumiu.
+
+\begin{tipbox}
+\textbf{Abordagem de Bob Katz} (fonte: \emph{Mastering Audio: The Art and the Science}): Busque tradução e respiro dinâmico entre sistemas de reprodução em vez de perseguir loudness bruto de brickwall; proteja o headroom de true peak e julgue o equilíbrio com loudness calibrado.\\
+\textbf{No Yeban}: Mantenha um headroom saudável no master bus e verifique os alvos de loudness de exportação em vez de esmagar os transientes da bateria por um decibel a mais.
+\end{tipbox}
+
+\section{Exercício}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Importe uma faixa de referência para sua própria faixa de áudio e desative seus efeitos com bypass; use-a só para A/B, não na exportação.
+  \item Exporte uma vez com o limitador de bus desligado e leia o true peak, o loudness integrado e o LRA medidos; exporte de novo com o limitador ligado e compare.
+  \item Marque a lista de verificação pré-exportação; pelo menos confirme se a duração não está no padrão de 8 segundos, se mudo/solo foram redefinidos e se nenhuma parte essencial some no MONO.
+\end{enumerate}
+\end{exercise}
+
+\section{Mapeamento de tópicos de ajuda}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Seção & Âncora de ajuda no aplicativo \\
+\hline
+Fluxo de sinal das faixas ao arquivo & \texttt{master-signal-flow} \\
+Retornos auxiliares e sends & \texttt{aux-return-sends} \\
+A cadeia do master bus & \texttt{master-bus-chain} \\
+Dois limitadores não são o mesmo & \texttt{master-limiters} \\
+Leituras de loudness: UI e exportação & \texttt{loudness-readings} \\
+Opções de exportação e alvos de loudness & \texttt{export-options-loudness} \\
+Lista de verificação pré-exportação & \texttt{export-checklist} \\
+Limites atuais & \texttt{mastering-gaps} \\
+\hline
+\end{tabular}
+\caption{Mapa de tópicos de ajuda do capítulo 9}
+\label{tab:mastering-help-map}
+\end{table}
+
+\section*{Leitura complementar}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: leia o material introdutório sobre processamento de bus, limitadores e loudness, e preencha a ordem de verificação da masterização.
+\item \url{https://www.soundonsound.com/reviews} — Resenhas da Sound On Sound: leia resenhas de ferramentas de masterização e monitoração, e entenda por que um toque leve é mais difícil do que empilhar plug-ins.
+\end{itemize}
