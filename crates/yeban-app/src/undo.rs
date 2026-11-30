@@ -105,7 +105,11 @@ use crate::input::{Action, InputContext, LogicalKey, Modifiers, PhysicalKey, Res
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiAction {
     /// `[D56]` 人工导出诊断包（把调试信息与相关文件打包, 供复现排查）。
-    ExportDiagnostics,
+    /// `include_project` = 用户显式选择把工程文档 JSON 放进 `project/`；默认 `false`。
+    ExportDiagnostics {
+        /// 用户显式选择是否把工程文档 JSON 放进 `project/`（默认 `false`）。
+        include_project: bool,
+    },
     /// `[UI-NOTE-003]` 切到某个卷帘工具（**视图状态**；由键盘路径派发，界面侧应用）。
     /// `N2` 裁决 (1) 之后：GUI 的逻辑键路径（`host::wire_keys`）经这里下发，
     /// 宿主随即把 `active-tool` 写到界面上（本端口碰不到 Slint）。
@@ -142,7 +146,7 @@ impl UiAction {
             Self::OpenUndoTree => "open-undo-tree",
             Self::CloseUndoTree => "close-undo-tree",
             Self::ToggleUndoTree => "toggle-undo-tree",
-            Self::ExportDiagnostics => "export-diagnostics",
+            Self::ExportDiagnostics { .. } => "export-diagnostics",
             Self::SelectTool(_) => "select-tool",
         }
     }
@@ -220,6 +224,21 @@ pub enum ActionOutcome {
     },
     /// 只改了界面运行态（工程与游标都没动）。
     DisplayOnly,
+}
+
+/// 最近一次 UI 诊断包导出的**可见回执**（宿主用它上屏，测试用它断言路径与选择一致）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiagnosticsExport {
+    /// `true` = zip 真的落盘。
+    pub ok: bool,
+    /// 成功时的完整路径（失败时 `None`）。
+    pub path: Option<std::path::PathBuf>,
+    /// 人话回执：成功含完整路径、字节数与“含/不含工程”，失败含原因。
+    pub detail: String,
+    /// 用户显式选择是否带工程。
+    pub include_project: bool,
+    /// 包内是否**真的**出现了 `project/` 条目（由导出结果读回，不信口开河）。
+    pub project_included: bool,
 }
 
 impl ActionOutcome {
@@ -372,6 +391,8 @@ pub struct UndoPort {
     /// 空 `Vec` 是**一等状态**（新工程 / 内置样本没有内嵌副本）—— 打开时
     /// **替换**整表，⛔ 不合并到上一个工程的预制，避免跨工程串包。
     embedded_presets: RefCell<Vec<(String, Vec<u8>)>>,
+    /// 最近一次诊断包导出的可见回执；宿主在 `perform` 之后读它上屏。
+    last_diagnostics_export: RefCell<Option<DiagnosticsExport>>,
     /// ⭐ 判据注入开关（T-FIX-303）：非零 ⇒ 下一次 `commit_ops*` 无条件返回
     /// [`UndoRefusal::Model`]。
     ///
@@ -393,6 +414,7 @@ impl UndoPort {
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
+            last_diagnostics_export: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -415,6 +437,7 @@ impl UndoPort {
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
+            last_diagnostics_export: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -727,6 +750,12 @@ impl UndoPort {
         self.open.get()
     }
 
+    /// 最近一次诊断包导出的可见回执（`None` = 本次进程还没导出过）。
+    #[must_use]
+    pub fn last_diagnostics_export(&self) -> Option<DiagnosticsExport> {
+        self.last_diagnostics_export.borrow().clone()
+    }
+
     /// 动作日志（按发生顺序）。
     #[must_use]
     pub fn records(&self) -> Vec<UiActionRecord> {
@@ -832,16 +861,71 @@ impl UndoPort {
             UiAction::SelectTool(_) => ActionOutcome::DisplayOnly,
             // [D56] 人工导出诊断包。**不**改工程状态 ⇒ `DisplayOnly`。
             // 调的是与 MCP 工具**同一个** `yeban_diagnostics::export_diagnostics`（判据 4）。
-            UiAction::ExportDiagnostics => {
+            UiAction::ExportDiagnostics { include_project } => {
                 let dir = std::env::temp_dir();
                 let config = yeban_diagnostics::unavailable_config_json();
+                let project_files: Vec<(String, Vec<u8>)> = if include_project {
+                    match serde_json::to_vec_pretty(&self.project()) {
+                        Ok(bytes) => vec![("project.json".to_owned(), bytes)],
+                        Err(error) => {
+                            let detail = format!(
+                                "诊断包导出失败：工程文档序列化失败（{error}）；未写出任何文件"
+                            );
+                            eprintln!("{detail}");
+                            *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
+                                ok: false,
+                                path: None,
+                                detail,
+                                include_project,
+                                project_included: false,
+                            });
+                            return ActionOutcome::DisplayOnly;
+                        }
+                    }
+                } else {
+                    Vec::new()
+                };
                 let inputs = yeban_diagnostics::BundleInputs {
                     config_json: Some(&config),
+                    project: &project_files,
                     ..Default::default()
                 };
                 match yeban_diagnostics::export_diagnostics(&dir, inputs) {
-                    Ok(report) => eprintln!("诊断包已写出: {}", report.path.display()),
-                    Err(err) => eprintln!("诊断包导出失败: {err}"),
+                    Ok(report) => {
+                        let project_included = report
+                            .entries
+                            .iter()
+                            .any(|entry| entry.name.starts_with("project/"));
+                        let detail = format!(
+                            "诊断包已写出：{}（{} 字节；{}）",
+                            report.path.display(),
+                            report.bytes,
+                            if project_included {
+                                "包含工程文档 JSON"
+                            } else {
+                                "不含工程文件（默认隐私口径）"
+                            }
+                        );
+                        eprintln!("{detail}");
+                        *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
+                            ok: true,
+                            path: Some(report.path),
+                            detail,
+                            include_project,
+                            project_included,
+                        });
+                    }
+                    Err(error) => {
+                        let detail = format!("诊断包导出失败：{error}");
+                        eprintln!("{detail}");
+                        *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
+                            ok: false,
+                            path: None,
+                            detail,
+                            include_project,
+                            project_included: false,
+                        });
+                    }
                 }
                 ActionOutcome::DisplayOnly
             }

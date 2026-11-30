@@ -407,6 +407,8 @@ export component MainWindow inherits Window {
     callback open-cmd-palette();
     callback open-musical-pr();
     callback export-diagnostics();
+    // T-FIX-1929：显式“含工程文档 JSON”的导出；默认菜单项仍是不含工程。
+    callback export-diagnostics-include-project();
     callback accept-ai-proposal();
     callback reject-ai-proposal();
     callback select-ai-proposal(string);
@@ -1541,7 +1543,8 @@ export component MainWindow inherits Window {
         Menu {
             title: @tr("诊断");
             MenuItem { title: @tr("执行 AI 声学检查与诊断"); enabled: false; activated => { root.command-execute("run-acoustic-diagnosis"); } }
-            MenuItem { title: @tr("导出工程诊断报告包 (D56)"); activated => { root.command-execute("export-diagnostics"); } }
+            MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
+            MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
             MenuSeparator {}
             MenuItem { title: @tr("开启/关闭 悬浮功能提示 (T)"); activated => { root.command-execute("toggle-tooltips"); } }
             MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }

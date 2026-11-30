@@ -26447,6 +26447,33 @@ fn undo_tree_projection(port: &UndoPort) -> (Vec<String>, usize) {
 /// | `undo-node-selected`（点一个版本节点） | `UiAction::UndoMany` / `RedoMany` | **会**（回到那一版） |
 /// | `revert-to-last-commit`（走带区 ↻） | `UiAction::Undo` | **会**（同上 —— 每次提交恰好一条 `Op::Batch` ⇒ 一步撤销 = 回退一个 Commit） |
 ///
+/// 把 [`UndoPort`] 的最近一次诊断包导出结果落到**用户看得见的提示条**。
+///
+/// 这是 T-FIX-1929 的可见性闸门：`ExportDiagnostics` 原来只 `eprintln!`，桌面启动的用户
+/// 看不到终端，于是“静默写到临时目录”就是实际体验。现在成功与失败都走 `report_notice`
+/// （浮动提示条 ＋ `module-status` 同一串字节）。
+fn show_diagnostics_export(
+    weak: &slint::Weak<MainWindow>,
+    port: &Rc<UndoPort>,
+    outcome: &ActionOutcome,
+) {
+    let Some(export) = port.last_diagnostics_export() else {
+        if let Some(ui) = weak.upgrade() {
+            report_notice(
+                &ui,
+                "诊断包导出没有产生任何回执（未写出文件）；请重试，仍失败则上报。",
+                true,
+            );
+        }
+        return;
+    };
+    if let Some(ui) = weak.upgrade() {
+        // 成功/失败都由导出器自己给出完整句子；这里不再编第二套文案。
+        report_notice(&ui, &export.detail, !export.ok);
+    }
+    let _ = outcome;
+}
+
 /// 每次动作之后：
 ///
 /// 1. 用**模型读数**回写显示态（[`apply_undo`]）；
@@ -26478,10 +26505,22 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
         });
     }
     {
-        let port = Rc::clone(port);
+        let port_default = Rc::clone(port);
+        let weak_default = slint::ComponentHandle::as_weak(ui);
         ui.on_export_diagnostics(move || {
             // [D56] 与 MCP 工具**同一个**实现（判据 4）；不改工程状态。
-            port.perform(UiAction::ExportDiagnostics);
+            let outcome = port_default.perform(UiAction::ExportDiagnostics {
+                include_project: false,
+            });
+            show_diagnostics_export(&weak_default, &port_default, &outcome);
+        });
+        let port_with_project = Rc::clone(port);
+        let weak_with_project = slint::ComponentHandle::as_weak(ui);
+        ui.on_export_diagnostics_include_project(move || {
+            let outcome = port_with_project.perform(UiAction::ExportDiagnostics {
+                include_project: true,
+            });
+            show_diagnostics_export(&weak_with_project, &port_with_project, &outcome);
         });
     }
     {
