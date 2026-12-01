@@ -4521,6 +4521,20 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             "`sectionName` 必须是字符串",
         )
     })?;
+    // ⭐ ISS-MX3CELS4-996885：公开契约写的是“非空”，但缺少这里的一道门会让
+    // 空串/纯空白原样参与 deterministic_id 并写成空标题章节。`trim().is_empty()`
+    // 判的是“全空白”，合法名称的首尾空格**保留原名**（不 trim 后写入），
+    // 以免改变既有提案的身份派生与章节/声部名。
+    if section_name.trim().is_empty() {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            "`sectionName` 必须是非空字符串（空串或纯空白都不允许）",
+            serde_json::json!({
+                "parameter": "sectionName",
+                "expected": "non-empty string",
+            }),
+        ));
+    }
     let style_preset = arg_str(call, "stylePreset").ok_or_else(|| {
         Fault::domain(
             ErrorCode::InvalidParameterRange,
@@ -13326,6 +13340,86 @@ mod tests {
         assert!(
             again["data"]["nextStep"].is_null(),
             "已落盘时 nextStep 必须为 null: {again}"
+        );
+    }
+
+    /// **sectionName 非空判据（ISS-MX3CELS4-996885）**：空串/纯空白（含全角空格）必须
+    /// 在 `plan_propose_section` 取到参数后立即拒绝，错误码 `INVALID_PARAMETER_RANGE`，
+    /// 报文和 `data` 同时点名 `sectionName`，且不得创建提案。合法名称的首尾空格
+    /// 保留原名（不 trim 后写入）。
+    #[test]
+    fn propose_section_rejects_empty_or_whitespace_name_and_preserves_legal_spacing() {
+        let mut domain = domain();
+        for name in ["", "   ", "\t\n", "\u{3000}"] {
+            let refused = execute(
+                &mut domain,
+                &call(
+                    "yeban_propose_section",
+                    serde_json::json!({
+                        "sectionName": name,
+                        "stylePreset": "lo_fi_hip_hop",
+                        "bars": 8,
+                    }),
+                ),
+            )
+            .expect("带内错误");
+            assert_eq!(refused["status"], "error", "空/空白名称必须被拒: {refused}");
+            assert_eq!(
+                refused["error"]["code"], "INVALID_PARAMETER_RANGE",
+                "必须是参数范围错误: {refused}"
+            );
+            assert_eq!(
+                refused["error"]["data"]["parameter"], "sectionName",
+                "data 必须点名 sectionName: {refused}"
+            );
+            assert_eq!(
+                refused["error"]["data"]["expected"], "non-empty string",
+                "data 必须说明非空字符串: {refused}"
+            );
+            assert!(
+                refused["error"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains("sectionName")),
+                "报文必须点名 sectionName: {refused}"
+            );
+            assert_eq!(domain.proposal_count(), 0, "拒绝后不得留下提案: {refused}");
+        }
+
+        let before: BTreeSet<String> = domain
+            .active_project()
+            .expect("工程")
+            .sections
+            .values()
+            .map(|section| section.name.clone())
+            .collect();
+        let accepted = execute(
+            &mut domain,
+            &call(
+                "yeban_propose_section",
+                serde_json::json!({
+                    "sectionName": "  Verse  ",
+                    "stylePreset": "lo_fi_hip_hop",
+                    "bars": 8,
+                    "autoMerge": true,
+                }),
+            ),
+        )
+        .expect("执行");
+        assert_eq!(
+            accepted["status"], "success",
+            "合法名称必须成功: {accepted}"
+        );
+        assert_eq!(accepted["data"]["autoMerged"], true, "{accepted}");
+        let after: BTreeSet<String> = domain
+            .active_project()
+            .expect("工程")
+            .sections
+            .values()
+            .map(|section| section.name.clone())
+            .collect();
+        assert!(
+            after.difference(&before).any(|name| name == "  Verse  "),
+            "合法名称的首尾空格必须原样保留: before={before:?} after={after:?}"
         );
     }
 
