@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 把 workflow 已生成的 stage 目录 (yeban-app.exe / yeban-mcp.exe / LICENSE /
-# BUILD-INFO.txt, 与 tar.gz 同一份) 打成 Windows .msi 安装包 (WiX Toolset v4+).
+# 把 workflow 已生成的 stage 目录 (yeban-app.exe / yeban-mcp.exe /
+# yeban-plugin-probe.exe / LICENSE / BUILD-INFO.txt, 与 tar.gz 同一份) 打成
+# Windows .msi 安装包 (WiX Toolset v4+).
 #
 # 用法 (在 windows runner 的 Git Bash 里跑):
 #   bash scripts/dev/package-windows-msi.sh <stage目录> <target> <输出目录>
@@ -10,7 +11,8 @@
 #   yeban-<工作区版本>-x86_64-pc-windows-msvc.msi (+ 同名 .sha256 侧车)
 #
 # 安装行为 (源文件 resources/windows/yeban.wxs, 产品身份 GUID 写死在那里):
-#   装两 exe + LICENSE + BUILD-INFO.txt 到 Program Files\Yeban、开始菜单快捷方式、
+#   装三个 exe（app / mcp / 插件探针）+ LICENSE + BUILD-INFO.txt 到
+#   Program Files\Yeban、开始菜单快捷方式、
 #   注册卸载项、MajorUpgrade 就地升级。perMachine, 需要管理员权限安装 ——
 #   桌面 DAW 的常态。BUILD-INFO.txt 与 Linux 包字段一致 (commit / rustc /
 #   features / sha256), 用于确认 nightly 构建来源。
@@ -32,9 +34,10 @@
 # 自验 (脚本内, 失败即非零退出):
 #   msiexec /a 管理安装 (只解包不注册) 到临时目录 —— 经 PowerShell
 #   Start-Process -Wait 调用 (msiexec 本体不等完成, 裸调会假绿) ——
-#   断言 yeban-app.exe / yeban-mcp.exe / BUILD-INFO.txt 落地, 再跑解出的
-#   yeban-app.exe --version 与清单版本逐字对账; BUILD-INFO.txt 必须与 stage
-#   源文件逐字相同 (即与 Linux tar.gz 里的构建元数据同源)。
+#   断言 yeban-app.exe / yeban-mcp.exe / yeban-plugin-probe.exe / BUILD-INFO.txt
+#   落地, 再跑解出的 yeban-app.exe --version 与清单版本逐字对账;
+#   BUILD-INFO.txt 必须与 stage 源文件逐字相同 (即与 Linux tar.gz 里的构建元数据
+#   同源), 且其中 sha256(yeban-plugin-probe) 必须与落地探针的实算哈希一致。
 #
 # 退出码: 0 = 成功; 非 0 = 任一环节失败。
 set -euo pipefail
@@ -101,10 +104,26 @@ validate_build_info() {
   [[ -s "$f" ]] || die "BUILD-INFO.txt 为空: $f"
   local key
   for key in 'target:' 'source commit:' 'rustc:' 'features:' 'built at' \
-             'sha256(yeban-app):' 'sha256(yeban-mcp):'; do
+             'sha256(yeban-app):' 'sha256(yeban-mcp):' 'sha256(yeban-plugin-probe):'; do
     grep -Fq -- "$key" "$f" \
       || die "BUILD-INFO.txt 缺字段 '$key': $f"
   done
+}
+
+assert_probe_sha256() {
+  local stage="$1" installed_dir="$2"
+  python3 - "$stage/BUILD-INFO.txt" "$installed_dir/yeban-plugin-probe.exe" <<'PY'
+import hashlib, pathlib, sys
+info = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+declared = [line.split(":", 1)[1].strip() for line in info
+            if line.startswith("sha256(yeban-plugin-probe):")]
+if len(declared) != 1:
+    raise SystemExit("BUILD-INFO.txt 必须恰有一行 sha256(yeban-plugin-probe)")
+actual = hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
+if actual != declared[0]:
+    raise SystemExit(f"探针哈希不一致: {actual} != {declared[0]}")
+print(f"[pkg-msi] 探针哈希与 BUILD-INFO 一致: {actual}")
+PY
 }
 
 assert_same_bytes() {
@@ -138,7 +157,7 @@ target="${2:?用法: package-windows-msi.sh <stage目录> <target> <输出目录
 out_dir="${3:?用法: package-windows-msi.sh <stage目录> <target> <输出目录>}"
 
 validate_target "$target"
-for f in yeban-app.exe yeban-mcp.exe LICENSE BUILD-INFO.txt; do
+for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.txt; do
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"
@@ -238,6 +257,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass \
   || die "msiexec /a 管理安装失败 (退出码见上)"
 [[ -f "$admin_dir/Yeban/yeban-app.exe" ]] || die "管理安装后 yeban-app.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-mcp.exe" ]] || die "管理安装后 yeban-mcp.exe 没落地: $admin_dir/Yeban"
+[[ -f "$admin_dir/Yeban/yeban-plugin-probe.exe" ]] || die "管理安装后 yeban-plugin-probe.exe 没落地（含插件工程导出会失败）: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/BUILD-INFO.txt" ]] || die "管理安装后 BUILD-INFO.txt 没落地: $admin_dir/Yeban"
 # T-FIX-2003114：官方 demo 封面必须随 MSI 落到 exe 旁 assets/demo-covers。
 for cover in "雨声太吵.png" "潮.png" "失重.png" "失语.jpg" "呢喃.jpg" "下一个路口.png" "回头路.png" "那个午后.png"; do
@@ -246,6 +266,8 @@ for cover in "雨声太吵.png" "潮.png" "失重.png" "失语.jpg" "呢喃.jpg"
 done
 assert_same_bytes "$stage_abs/BUILD-INFO.txt" "$admin_dir/Yeban/BUILD-INFO.txt" \
   || die "MSI 内 BUILD-INFO.txt 与 stage 不一致 (构建元数据被改写或缺失)"
+assert_probe_sha256 "$stage_abs" "$admin_dir/Yeban" \
+  || die "MSI 内插件探针与 BUILD-INFO 哈希不一致 (探针缺失或被改写)"
 got="$("$admin_dir/Yeban/yeban-app.exe" --version)"
 echo "msi --version: $got"
 case "$got" in

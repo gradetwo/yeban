@@ -14,6 +14,9 @@
 #   YEBAN_BUNDLE_BINARY    用这个现成的 yeban-app 二进制装配, 跳过脚本自带的
 #                          cargo build (nightly/release 已先编好默认档产物,
 #                          再编一次既慢又可能编出不同字节)。
+#   YEBAN_BUNDLE_PROBE_BINARY  插件隔离探针 (yeban-plugin-probe); 给定时必须可执行,
+#                          会装到 Contents/MacOS/ 与 app 同目录。打包线必给, 本机
+#                          裸跑可不给 (不给就不装; 含插件工程导出会报未隔离)。
 #   YEBAN_BUNDLE_OUT       bundle 输出路径 (缺省 $repo/target/Yeban.app)。
 #   YEBAN_BUNDLE_SKIP_SMOKE=1
 #                          跳过第 7 步的包内二进制冒烟 (交叉腿: 在 arm64 runner
@@ -105,6 +108,12 @@ rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 
 install -m 0755 "$built_binary" "$bundle/Contents/MacOS/$executable_name"
+if [[ -n "${YEBAN_BUNDLE_PROBE_BINARY:-}" ]]; then
+  probe_binary="$YEBAN_BUNDLE_PROBE_BINARY"
+  [[ -x "$probe_binary" ]] || die "YEBAN_BUNDLE_PROBE_BINARY 不存在或不可执行: $probe_binary"
+  install -m 0755 "$probe_binary" "$bundle/Contents/MacOS/yeban-plugin-probe"
+  step "随包装入插件探针: $probe_binary"
+fi
 cp "$template" "$bundle/Contents/Info.plist"
 plist="$bundle/Contents/Info.plist"
 

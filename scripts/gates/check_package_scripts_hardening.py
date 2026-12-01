@@ -5,7 +5,9 @@
   1. 合法版本（默认 Cargo.toml 版本及 nightly 预发布后缀）+ 合法 target 下 `--print-name` 输出精确匹配；
   2. 非法版本（含单引号注入、命令替换 `$()`、反引号、空格、换行符、冒号、空后缀等）在三脚本均非零退出且不触发代码执行；
   3. 非法 target 在三脚本 `--print-name` 与主入口均非零退出；
-  4. Linux `.deb` 脚本在临时假 stage 目录上真实跑完 `dpkg-deb --build`、`DEBIAN/control` 对账、结构解包自验与 `.sha256` 侧车生成，核对 SHA-256 哈希与格式；
+  4. Linux `.deb` 脚本在临时假 stage 目录（app / mcp / 插件探针 / LICENSE）上真实跑完
+     `dpkg-deb --build`、`DEBIAN/control` 对账、结构解包自验（含探针）与 `.sha256` 侧车生成，
+     核对 SHA-256 哈希与格式；
   5. Windows `admin-install.ps1` 由脚本 `--dump-admin-install-ps1` 真实生成，并对含空格的 MSI 路径与 `TARGETDIR` 验证生成的 `ArgumentList` 显式带双引号包裹。
 """
 from __future__ import annotations
@@ -115,7 +117,7 @@ def main() -> int:
             stage = tdir / "stage dir with spaces"
             out = tdir / "out dir with spaces"
             stage.mkdir(parents=True)
-            for bname in ("yeban-app", "yeban-mcp"):
+            for bname in ("yeban-app", "yeban-mcp", "yeban-plugin-probe"):
                 bp = stage / bname
                 bp.write_text("#!/usr/bin/env bash\necho 'yeban-app 0.0.1-nightly.20261127'\n", encoding="utf-8")
                 bp.chmod(bp.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)

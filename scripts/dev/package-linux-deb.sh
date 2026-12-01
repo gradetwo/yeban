@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 把 workflow 已生成的 stage 目录 (yeban-app / yeban-mcp / LICENSE, 与 tar.gz 同一份)
+# 把 workflow 已生成的 stage 目录 (yeban-app / yeban-mcp / yeban-plugin-probe /
+# LICENSE, 与 tar.gz 同一份)
 # 打成 Debian/Ubuntu 的 .deb 安装包。
 #
 # 用法:
@@ -12,7 +13,10 @@
 #   供渠道清单 (cask / PKGBUILD / reprepro 配置) 机械引用。
 #
 # 包布局 (按进 APT 仓库的标准写, reprepro/aptly 扫包时不该被拒):
-#   /usr/lib/yeban/yeban-app, yeban-mcp, LICENSE   ← 本体 (0755 / 0755 / 0644)
+#   /usr/lib/yeban/yeban-app, yeban-mcp, yeban-plugin-probe, LICENSE
+#                                                  ← 本体 (0755 / 0755 / 0755 / 0644)
+#   yeban-plugin-probe 必须与 yeban-app 同目录: 宿主按 current_exe 的同目录回退找它,
+#   缺了含插件工程的导出 WAV 会失败 (T-FIX-2004130)。
 #   /usr/bin/yeban, /usr/bin/yeban-mcp             ← 指向 ../lib/yeban/* 的软链
 #   /usr/share/applications/dev.yeban.app.desktop  ← resources/linux/dev.yeban.app.desktop
 #   /usr/share/icons/hicolor/scalable/apps/yeban.svg + {64,128,256,512}x*/apps/yeban.png
@@ -124,11 +128,12 @@ out_dir="${3:?用法: package-linux-deb.sh <stage目录> <target> <输出目录>
 validate_target "$target"
 
 command -v dpkg-deb >/dev/null 2>&1 || die "缺少工具: dpkg-deb"
-for f in yeban-app yeban-mcp LICENSE; do
+for f in yeban-app yeban-mcp yeban-plugin-probe LICENSE; do
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 [[ -x "$stage_dir/yeban-app" ]] || die "stage 里的 yeban-app 不可执行: $stage_dir/yeban-app"
 [[ -x "$stage_dir/yeban-mcp" ]] || die "stage 里的 yeban-mcp 不可执行: $stage_dir/yeban-mcp"
+[[ -x "$stage_dir/yeban-plugin-probe" ]] || die "stage 里的 yeban-plugin-probe 不可执行（插件导出会失败）: $stage_dir/yeban-plugin-probe"
 
 version="$(read_version)"
 [[ -n "$version" ]] || die "版本解析为空"
@@ -165,6 +170,7 @@ done
 
 install -m 0755 "$stage_dir/yeban-app" "$root/usr/lib/yeban/yeban-app"
 install -m 0755 "$stage_dir/yeban-mcp" "$root/usr/lib/yeban/yeban-mcp"
+install -m 0755 "$stage_dir/yeban-plugin-probe" "$root/usr/lib/yeban/yeban-plugin-probe"
 install -m 0644 "$stage_dir/LICENSE"   "$root/usr/lib/yeban/LICENSE"
 ln -s ../lib/yeban/yeban-app "$root/usr/bin/yeban"
 ln -s ../lib/yeban/yeban-mcp "$root/usr/bin/yeban-mcp"
@@ -235,7 +241,7 @@ done
 contents="$(dpkg-deb --contents "$out_dir/$name.deb")"
 printf '%s\n' "$contents"
 for want in "./usr/lib/yeban/yeban-app" "./usr/lib/yeban/yeban-mcp" \
-            "./usr/lib/yeban/LICENSE" "./usr/bin/yeban" "./usr/bin/yeban-mcp" \
+            "./usr/lib/yeban/yeban-plugin-probe" "./usr/lib/yeban/LICENSE" "./usr/bin/yeban" "./usr/bin/yeban-mcp" \
             "./usr/share/applications/dev.yeban.app.desktop" \
             "./usr/share/mime/packages/yeban.xml" \
             "./usr/share/yeban/assets/templates/README.md" \
@@ -260,6 +266,7 @@ extract="$work/extract"
 dpkg-deb -x "$out_dir/$name.deb" "$extract"
 [[ -x "$extract/usr/lib/yeban/yeban-app" ]] || die "解开后 yeban-app 不可执行"
 [[ -x "$extract/usr/lib/yeban/yeban-mcp" ]] || die "解开后 yeban-mcp 不可执行"
+[[ -x "$extract/usr/lib/yeban/yeban-plugin-probe" ]] || die "解开后 yeban-plugin-probe 不可执行（插件导出会失败）"
 [[ -L "$extract/usr/bin/yeban" ]] || die "解开后 /usr/bin/yeban 不是软链"
 [[ "$(readlink "$extract/usr/bin/yeban")" == "../lib/yeban/yeban-app" ]] \
   || die "/usr/bin/yeban 软链指向不对: $(readlink "$extract/usr/bin/yeban")"

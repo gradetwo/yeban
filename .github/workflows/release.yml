@@ -415,7 +415,9 @@ jobs:
           # MUST-GATE-009 的第一道开关就是"编译期不把危险能力编进去" ⇒ 这里**只**能是默认 feature。
           # `--locked` + 钉死工具链 = 仓库既有的复现约定。
           cargo build --release --locked -p yeban-app -p yeban-mcp
-          ls -l target/release/yeban-app target/release/yeban-mcp
+          # T-FIX-2004130：插件隔离探针与 app 一起进发行物（宿主按同目录回退找它）。
+          cargo build --release --locked -p yeban-plugin-host --bin yeban-plugin-probe
+          ls -l target/release/yeban-app target/release/yeban-mcp target/release/yeban-plugin-probe
 
       # -----------------------------------------------------------------------
       # MUST-GATE-009: "发行物默认关"的**产物级 + 依赖图级**证明
@@ -596,6 +598,8 @@ jobs:
           mkdir -p "stage/$NAME"
           install -m 0755 target/release/yeban-app "stage/$NAME/yeban-app"
           install -m 0755 target/release/yeban-mcp "stage/$NAME/yeban-mcp"
+          # T-FIX-2004130：探针与 yeban-app 同目录；缺它含插件工程导出会失败。
+          install -m 0755 target/release/yeban-plugin-probe "stage/$NAME/yeban-plugin-probe"
           # GPLv3 再分发: 许可原文随包。缺了它宁可不发 (LICENSE 是红线 1 保护文件, 只读不动)。
           install -m 0644 LICENSE "stage/$NAME/LICENSE"
 
@@ -620,7 +624,13 @@ jobs:
             printf '依赖图指标 (不同 name version 行数, cargo tree -p yeban-app -e normal --locked --prefix none): %s\n' "${{ steps.graph.outputs.metric }}"
             printf 'sha256(yeban-app): %s\n' "$(sha256sum "stage/$NAME/yeban-app" | cut -d' ' -f1)"
             printf 'sha256(yeban-mcp): %s\n' "$(sha256sum "stage/$NAME/yeban-mcp" | cut -d' ' -f1)"
+            printf 'sha256(yeban-plugin-probe): %s\n' "$(sha256sum "stage/$NAME/yeban-plugin-probe" | cut -d' ' -f1)"
           } > "stage/$NAME/BUILD-INFO.txt"
+          # T-FIX-2004130：探针缺席 ⇒ 打包立即红，绝不发一个导出必失败的包。
+          test -x "stage/$NAME/yeban-plugin-probe" \
+            || { echo "::error::stage/$NAME 缺可执行的 yeban-plugin-probe ⇒ 插件导出会静默失败, 拒绝打包"; exit 1; }
+          grep -q '^sha256(yeban-plugin-probe): ' "stage/$NAME/BUILD-INFO.txt" \
+            || { echo "::error::BUILD-INFO.txt 缺 sha256(yeban-plugin-probe) ⇒ 探针未纳入哈希清单"; exit 1; }
 
           # 复现约定: tar 只吃仓库既有的 SOURCE_DATE_EPOCH 当 mtime, 并固定排序/属主 ⇒ 同一棵树两次打包逐字节相同。
           tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \

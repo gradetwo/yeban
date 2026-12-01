@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 把 workflow 已生成的 stage 目录里的 yeban-app (与 tar.gz 同一份) 装配成
+# 把 workflow 已生成的 stage 目录里的 yeban-app + yeban-plugin-probe
+# (与 tar.gz 同一份) 装配成
 # Yeban.app (复用 scripts/dev/bundle-macos.sh), 再打成 macOS .dmg 安装包。
 #
 # 用法:
@@ -92,6 +93,7 @@ version="$(read_version)"
 [[ "$(uname -s)" == "Darwin" ]] || die "本脚本只适用于 macOS (uname -s = $(uname -s))"
 
 [[ -x "$stage_dir/yeban-app" ]] || die "stage 里的 yeban-app 不存在或不可执行: $stage_dir/yeban-app"
+[[ -x "$stage_dir/yeban-plugin-probe" ]] || die "stage 里的 yeban-plugin-probe 不存在或不可执行（含插件工程导出会失败）: $stage_dir/yeban-plugin-probe"
 for tool in hdiutil codesign python3; do
   command -v "$tool" >/dev/null 2>&1 || die "缺少工具: $tool"
 done
@@ -116,6 +118,7 @@ dmgroot="$work/dmgroot"
 mkdir -p "$dmgroot"
 step "装配 Yeban.app (bundle-macos.sh, 二进制 = stage/yeban-app)"
 YEBAN_BUNDLE_BINARY="$stage_dir/yeban-app" \
+YEBAN_BUNDLE_PROBE_BINARY="$stage_dir/yeban-plugin-probe" \
 YEBAN_BUNDLE_OUT="$dmgroot/Yeban.app" \
 YEBAN_BUNDLE_SKIP_SMOKE="${YEBAN_PKG_SKIP_RUN:-}" \
   bash "$repo_root/scripts/dev/bundle-macos.sh"
@@ -159,6 +162,8 @@ mkdir -p "$mount"
 hdiutil attach "$out_dir/$name.dmg" -readonly -nobrowse -mountpoint "$mount"
 mounted=1
 [[ -d "$mount/Yeban.app" ]] || die "DMG 里没有 Yeban.app"
+[[ -x "$mount/Yeban.app/Contents/MacOS/yeban-plugin-probe" ]] \
+  || die "DMG 的 Yeban.app 里缺可执行的 yeban-plugin-probe（含插件工程导出会失败）"
 [[ -L "$mount/Applications" ]] || die "DMG 里没有 Applications 软链"
 codesign --verify --deep --strict --verbose=2 "$mount/Yeban.app"
 if [[ "${YEBAN_PKG_SKIP_RUN:-}" == "1" ]]; then

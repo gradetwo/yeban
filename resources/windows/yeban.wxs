@@ -12,8 +12,8 @@
   - UpgradeCode 与各组件 GUID 是**产品身份**, 一旦发布不许再改:
     改 UpgradeCode = 系统把新版当成另一个产品, 升级变并存安装。
   - 源文件目录不写死: `$(var.SourceDir)` 由打包脚本用 `-d SourceDir=<stage 目录>`
-    传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe / LICENSE /
-    BUILD-INFO.txt)。
+    传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe /
+    yeban-plugin-probe.exe / LICENSE / BUILD-INFO.txt)。
   - 元数据 (Name / Manufacturer) 刻意只用 ASCII: MSI 的 codepage 处理对 CJK
     名字没有仓库内实证, 不拿发布物冒险; 中文名留给快捷方式之外的展示面。
 -->
@@ -35,6 +35,11 @@
              漏掉 BUILD-INFO.txt。内容与 tar.gz 里的同一份 stage 文件逐字一致。 -->
         <Component Id="cmp.BuildInfo" Guid="{85888491-D7DC-5E4A-BE6B-569C0C2B2881}">
           <File Id="fil.BuildInfo" Source="$(var.SourceDir)\BUILD-INFO.txt" KeyPath="yes" />
+        </Component>
+        <!-- T-FIX-2004130：插件隔离探针独立成组件（新 GUID），保证升级安装时
+             也一定落 yeban-plugin-probe.exe。宿主按 app.exe 同目录回退找它。 -->
+        <Component Id="cmp.PluginProbe" Guid="{A7C3E1F2-9B4D-4E6A-8C1F-2D5B7E9A3C61}">
+          <File Id="fil.PluginProbe" Source="$(var.SourceDir)\yeban-plugin-probe.exe" KeyPath="yes" />
         </Component>
         <!-- T-FIX-2003114：官方 demo 封面随 MSI 落到 exe 旁 assets/demo-covers，
              选择页打开即显示真实封面（runtime 的 assets 根是 exe/../assets）。 -->
@@ -71,6 +76,7 @@
       <ComponentRef Id="cmp.MainExecutables" />
       <ComponentRef Id="cmp.DemoCovers" />
       <ComponentRef Id="cmp.BuildInfo" />
+      <ComponentRef Id="cmp.PluginProbe" />
       <ComponentRef Id="cmp.StartMenuShortcut" />
     </Feature>
   </Package>
