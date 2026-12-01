@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modulation und Kolorierung — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;6</span><br /><a 
+ id="x1-550006"></a>Modulation und Kolorierung</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                             <span 
+class="ec-lmr-12x-x-120">&#x6728;</span><span 
+class="ec-lmr-12x-x-120">&#x76F4;</span><span 
+class="ec-lmr-12x-x-120">&#x4E2D;</span><span 
+class="ec-lmr-12x-x-120">&#x7EF3;</span><span 
+class="ec-lmr-12x-x-120">&#x8F2E;</span><span 
+class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
+class="ec-lmr-12x-x-120">&#x4E3A;</span><span 
+class="ec-lmr-12x-x-120">&#x8F6E;</span><span 
+class="ec-lmr-12x-x-120">&#x5176;</span><span 
+class="ec-lmr-12x-x-120">&#x66F2;</span><span 
+class="ec-lmr-12x-x-120">&#x4E2D;</span><span 
+class="ec-lmr-12x-x-120">&#x89C4;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                        <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x8340;</span><span 
+class="ec-lmr-10">&#x5B50;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x529D;</span><span 
+class="ec-lmr-10">&#x5B66;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                          <span 
+class="ec-lmr-10">Xunzi,</span>
+                                                    <span 
+class="ec-lmr-10">&#8222;Encouraging</span>
+                                                       <span 
+class="ec-lmr-10">Learning</span><span 
+class="ec-lmr-10">&#8220;</span>
+                                                          <span 
+class="ec-lmr-10">(Quan</span>
+                                                           <span 
+class="ec-lmr-10">Xue)</span>
+</div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Gerades Holz, an der Richtschnur geformt, wird zum Rad, und seine Kr</span><span 
+class="ec-lmr-10">ümmung entspricht</span>
+<span 
+class="ec-lmr-10">dem Zirkel. Hinweis: Modulation und Kolorierung formen Zeit, Phase, Tonh</span><span 
+class="ec-lmr-10">öhe oder Obert</span><span 
+class="ec-lmr-10">öne gezielt</span>
+<span 
+class="ec-lmr-10">um.</span>
+
+<!--l. 6--><p class="indent" >   &#8222;Modulation&#8220; lässt Zeit, Phase oder Tonhöhe langsam wandern; &#8222;Kolorierung&#8220; fügt Obertöne und
+Textur über Nichtlinearität, Quantisierung oder Filterung hinzu. Beide treten oft zusammen auf, sind aber
+nicht dasselbe: Chorus ist modulierte Verzögerung, Verzerrung/Sättigung ist statische Nichtlinearität, Bit
+Crushing ist Quantisierungsfehler. Yeban hat derzeit keinen eingebauten Chorus, Flanger oder Phaser und
+kein separates Verzerrerpedal; vorhanden sind Tape-Sättigung, Soft Clipping, Bit Crushing
+sowie benachbarte Geräte wie Transient Shaping, Sample Delay und eine Rauschquelle. Dieses
+Kapitel schreibt &#8222;Prinzip + Ist-Stand&#8220; und macht aus einem Kategorienamen kein existierendes
+Gerät.
+<a 
+ id="x1-55001r75"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.1   </span> <a 
+ id="x1-560001"></a>Drei Prinzipien</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 10--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-18" class="tabular" 
+ 
+><colgroup id="TBL-18-1g"><col 
+id="TBL-18-1"><col 
+id="TBL-18-2"><col 
+id="TBL-18-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-1-"><td  style="white-space:normal; text-align:left;" id="TBL-18-1-1"  
+class="td01"><!--l. 16--><p class="noindent" ><span 
+class="ec-lmr-9">Typ</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-18-1-2"  
+class="td11"> <!--l. 16--><p class="noindent" ><span 
+class="ec-lmr-9">Verfahren</span>                                    </td><td  style="white-space:normal; text-align:left;" id="TBL-18-1-3"  
+class="td10"> <!--l. 16--><p class="noindent" ><span 
+class="ec-lmr-9">Klang</span>                                                         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-2-"><td  style="white-space:normal; text-align:left;" id="TBL-18-2-1"  
+class="td01"><!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-9">Modulierte</span>
+<span 
+class="ec-lmr-9">Verz</span><span 
+class="ec-lmr-9">ögerung</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-18-2-2"  
+class="td11"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-9">Ein  LFO  </span><span 
+class="ec-lmr-9">ändert  die  L</span><span 
+class="ec-lmr-9">änge  einer</span>
+ <span 
+class="ec-lmr-9">kurzen           Verz</span><span 
+class="ec-lmr-9">ögerungsleitung;</span>
+ <span 
+class="ec-lmr-9">k</span><span 
+class="ec-lmr-9">ürzer/langsamer    liest    sich    als</span>
+ <span 
+class="ec-lmr-9">Chorus,                               mehr</span>
+ <span 
+class="ec-lmr-9">R</span><span 
+class="ec-lmr-9">ückkopplung/schneller als Flanger</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-18-2-3"  
+class="td10"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-9">Breite, Weichheit oder kammartige Bewegung</span>    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-3-"><td  style="white-space:normal; text-align:left;" id="TBL-18-3-1"  
+class="td01"><!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-9">Statische</span>
+<span 
+class="ec-lmr-9">Nichtlinearit</span><span 
+class="ec-lmr-9">ät</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-18-3-2"  
+class="td11"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-9">Das Signal in tanh, ein weiches Knie</span>
+ <span 
+class="ec-lmr-9">oder  hartes  Clipping  f</span><span 
+class="ec-lmr-9">ühren,  um</span>
+ <span 
+class="ec-lmr-9">neue Obert</span><span 
+class="ec-lmr-9">öne zu erzeugen</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-18-3-3"  
+class="td10"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-9">S</span><span 
+class="ec-lmr-9">ättigung,      Kompression,      eine      h</span><span 
+class="ec-lmr-9">ärtere</span>
+ <span 
+class="ec-lmr-9">Kante; ungerade Obert</span><span 
+class="ec-lmr-9">öne wirken </span><span 
+class="ec-lmr-9">&#8222;hart</span><span 
+class="ec-lmr-9">&#8220;, gerade</span>
+ <span 
+class="ec-lmr-9">&#8222;warm</span><span 
+class="ec-lmr-9">&#8220;</span>                                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-4-"><td  style="white-space:normal; text-align:left;" id="TBL-18-4-1"  
+class="td01"><!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-9">Quantisierung/</span>
+<span 
+class="ec-lmr-9">Downsampling</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-18-4-2"  
+class="td11"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-9">Bittiefe  oder  effektive  Samplerate</span>
+ <span 
+class="ec-lmr-9">reduzieren</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-18-4-3"  
+class="td10"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-9">Korn, Stufen, </span><span 
+class="ec-lmr-9">&#8222;Dreck</span><span 
+class="ec-lmr-9">&#8220; alter Sampler</span>                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-5-"><td  style="white-space:normal; text-align:left;" id="TBL-18-5-1"  
+class="td01">                </td></tr></table></div><a 
+ id="x1-56001r1"></a>
+<a 
+ id="x1-56002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die drei Prinzipien von Modulation und Kolorierung</span>
+</span></div><!--tex4ht:label?: x1-56001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 27--><p class="indent" >   Chorus, Flanger und Phaser gehören alle zum ersten Typ; sie unterscheiden sich nur in
+Verzögerungslänge, LFO-Rate, Rückkopplung und Dry/Wet. Yeban hat keinen dieser drei
+eingebaut. Verzerrung, Overdrive und Amp-Simulation gehören zum zweiten Typ; Yeban hat kein
+separates Verzerrerpedal und keine Cabinetsimulation &#8212; Soft Clipping und Tape-Sättigung sind die
+beiden echten Mitglieder dieser Familie. Bit Crushing gehört zum dritten Typ und existiert.
+&#8222;Chorus ist eine Art modulierter Verzögerung&#8220; zu schreiben ist genauer als &#8222;Chorus ist eine Art
+Hall&#8220;.
+<a 
+ id="x1-56003r79"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.2   </span> <a 
+ id="x1-570002"></a>Yebans eingebaute Kolorierungskette</h3>
+<!--l. 31--><p class="noindent" >Die Insert-Reihenfolge des Offline-/Ganzsong-Renderings ist:
+<div class="center" 
+>
+<!--l. 33--><p class="noindent" >
+<!--l. 34--><p class="noindent" ><img src="main5x.svg" alt="SNCTTCCRLaohrarlieimmisaanpupvipenseshpertlenieeerberelnr/D StCeltoarinvyp/Delay
+" ></div>
+<!--l. 55--><p class="indent" >   Dies ist die Offline-Render-Kette, nicht die Echtzeitkette: Die Echtzeit-Engine verdrahtet in &#8216;insert.rs&#8216;
+derzeit nur einen Teil der Stufen &#8212; Channel Strip, Tape, Sample Delay, Reverb/Convolution/Delay &#8212;,
+während Transient, Crusher, Clipper und Noise nur im Offline-/Ganzsong-Rendering existieren. Mit
+anderen Worten: &#8222;Was du in Echtzeit hörst&#8220; und &#8222;was du exportierst&#8220; können unterschiedliche
+Kolorierungen sein; beurteile das exportierte Timbre nicht am Echtzeit-Monitoring.
+<a 
+ id="x1-57001r81"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.3   </span> <a 
+ id="x1-580003"></a>Tape-Sättigung</h3>
+<!--l. 59--><p class="noindent" >Tape-Sättigung ist Yebans einziges eingebautes Sättigungsgerät. Es ist ein Gerät auf Kettenebene: Es wird
+nur gebaut, wenn &#8216;tape_drive &#x003E; 0&#8216; und &#8216;tape_mix &#x003E; 0&#8216;; ist eines davon null, wird es nicht gebaut, und es
+gibt keinen separaten Einschalter.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 61--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-19" class="tabular" 
+ 
+><colgroup id="TBL-19-1g"><col 
+id="TBL-19-1"><col 
+id="TBL-19-2"><col 
+id="TBL-19-3"><col 
+id="TBL-19-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-1-1"  
+class="td01"><span 
+class="ec-lmr-9">Parameter                   </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-1-2"  
+class="td11"> <!--l. 67--><p class="noindent" ><span 
+class="ec-lmr-9">Bedeutung</span>                                      </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-1-3"  
+class="td11"> <span 
+class="ec-lmr-9">Bereich           </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-1-4"  
+class="td10"> <!--l. 67--><p class="noindent" ><span 
+class="ec-lmr-9">Standard</span>      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-2-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_drive            </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-2-2"  
+class="td11"> <!--l. 69--><p class="noindent" ><span 
+class="ec-lmr-9">S</span><span 
+class="ec-lmr-9">ättigungsdrive </span><span 
+class="cmmi-9">g </span><span 
+class="cmr-9">= 1 + 9</span><span 
+class="cmmi-9">d</span>              </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-2-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;1                </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-2-4"  
+class="td10"> <!--l. 69--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-3-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_mix              </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-3-2"  
+class="td11"> <!--l. 70--><p class="noindent" ><span 
+class="ec-lmr-9">Dry/Wet; 0 = trockene Durchleitung</span>   </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-3-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;1                </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-3-4"  
+class="td10"> <!--l. 70--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-4-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_trim</span><span 
+class="ec-lmtt-9">_db          </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-4-2"  
+class="td11"> <!--l. 71--><p class="noindent" ><span 
+class="ec-lmr-9">Ausgangstrim</span>                                  </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-4-3"  
+class="td11"> <span 
+class="cmsy-9">-</span><span 
+class="ec-lmr-9">24</span><span 
+class="ec-lmr-9">&#8211;24 dB      </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-4-4"  
+class="td10"> <!--l. 71--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-5-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_hf</span><span 
+class="ec-lmtt-9">_hz            </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-5-2"  
+class="td11"> <!--l. 72--><p class="noindent" ><span 
+class="ec-lmr-9">Einpoliger   Tiefpass   im   Wet-Pfad;</span>
+ <span 
+class="cmsy-9">&#x2265;</span><span 
+class="ec-lmr-9">20000 umgeht ihn</span>                          </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-5-3"  
+class="td11"> <span 
+class="ec-lmr-9">2000</span><span 
+class="ec-lmr-9">&#8211;20000 Hz </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-5-4"  
+class="td10"> <!--l. 72--><p class="noindent" ><span 
+class="ec-lmr-9">20000</span>           </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-6-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_asym             </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-6-2"  
+class="td11"> <!--l. 73--><p class="noindent" ><span 
+class="ec-lmr-9">Kurvenasymmetrie; 0 = nur ungerade,</span>
+ <span 
+class="ec-lmr-9">&#x003E;0 f</span><span 
+class="ec-lmr-9">ügt gerade hinzu</span>                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-6-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;0.5              </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-6-4"  
+class="td10"> <!--l. 73--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-7-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_wow</span><span 
+class="ec-lmtt-9">_rate</span><span 
+class="ec-lmtt-9">_hz      </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-7-2"  
+class="td11"> <!--l. 74--><p class="noindent" ><span 
+class="ec-lmr-9">Transport-Wow-Rate</span>                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-7-3"  
+class="td11"> <span 
+class="ec-lmr-9">0.05</span><span 
+class="ec-lmr-9">&#8211;2 Hz        </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-7-4"  
+class="td10"> <!--l. 74--><p class="noindent" ><span 
+class="ec-lmr-9">0.5</span>               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-8-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_wow</span><span 
+class="ec-lmtt-9">_depth</span><span 
+class="ec-lmtt-9">_ms     </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-8-2"  
+class="td11"> <!--l. 75--><p class="noindent" ><span 
+class="ec-lmr-9">Wow-Tiefe; 0 = keine Modulation</span>       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-8-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;8 ms            </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-8-4"  
+class="td10"> <!--l. 75--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-9-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-9-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_flutter</span><span 
+class="ec-lmtt-9">_rate</span><span 
+class="ec-lmtt-9">_hz  </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-9-2"  
+class="td11"> <!--l. 76--><p class="noindent" ><span 
+class="ec-lmr-9">Transport-Flutter-Rate</span>                     </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-9-3"  
+class="td11"> <span 
+class="ec-lmr-9">2</span><span 
+class="ec-lmr-9">&#8211;15 Hz          </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-9-4"  
+class="td10"> <!--l. 76--><p class="noindent" ><span 
+class="ec-lmr-9">6</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-10-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-10-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_flutter</span><span 
+class="ec-lmtt-9">_depth</span><span 
+class="ec-lmtt-9">_ms </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-10-2"  
+class="td11"> <!--l. 77--><p class="noindent" ><span 
+class="ec-lmr-9">Flutter-Tiefe; 0 = keine Modulation</span>    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-10-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;2 ms            </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-10-4"  
+class="td10"> <!--l. 77--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-11-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-11-1"  
+class="td01"><span 
+class="ec-lmtt-9">tape</span><span 
+class="ec-lmtt-9">_seed             </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-11-2"  
+class="td11"> <!--l. 78--><p class="noindent" ><span 
+class="ec-lmr-9">Modulationsseed (Ganzzahlanteil)</span>       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-19-11-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;16777215      </span></td><td  style="white-space:normal; text-align:left;" id="TBL-19-11-4"  
+class="td10"> <!--l. 78--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-12-"><td  style="white-space:nowrap; text-align:left;" id="TBL-19-12-1"  
+class="td01">                      </td></tr></table></div><a 
+ id="x1-58001r2"></a>
+<a 
+ id="x1-58002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Parameter der Tape-S</span><span 
+class="ec-lmr-10">ättigung</span>
+</span></div><!--tex4ht:label?: x1-58001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 85--><p class="indent" >   Die Kurve ist &#8216;pade_tanh(g·x)/g&#8216;; die Kleinsignalverstärkung beträgt etwa 1. &#8216;tape_trim_db&#8216; gleicht
+den Pegelverlust nach der Sättigung aus, nicht &#8222;mehr Drive&#8220;. &#8216;tape_hf_hz&#8216; tiefpasst nur den Wet-Pfad; 20
+kHz umgeht diesen Tiefpass und ändert den Drive nicht.
+<!--l. 87--><p class="indent" >   &#8216;tape_asym &#x003E; 0&#8216; erzeugt gerade Obertöne, die Quelle von &#8222;Wärme&#8220;, aber nur wenn die Stufe gebaut
+ist; die Kleinsignalverstärkung sinkt um etwa 1 dB, also Trim nutzen. &#8216;tape_wow&#8216; / &#8216;tape_flutter&#8216;
+sind Transport-Wow und -Flutter: Sie modulieren das ganze Signal (inklusive Dry), nicht eine
+chorusartige, nur den Wet-Pfad betreffende modulierte Verzögerung. Ihre Phase und Drift sind reine
+Funktionen von &#8216;(seed, frame)&#8216;, sodass derselbe Seed bit-identisch rendert. Die Tape-Stufe hat 31
+Samples Oversampling-Roundtrip-Latenz, die ins Gerät gemeldet und in die PDC eingerechnet
+wird.
+<!--l. 89--><p class="indent" >   Warnung: Der Channel Strip hat ebenfalls &#8216;filter_drive&#8216;; das ist Filter-Drive, nicht Tape-Sättigung, und
+es gilt nicht für Sampler-Spuren. Um eine Sampler-Spur zu sättigen, die Tape-Stufe nutzen; &#8216;filter_drive&#8216;
+nicht als &#8222;Sampler-Sättigung&#8220; behandeln.
+<a 
+ id="x1-58003r82"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.4   </span> <a 
+ id="x1-590004"></a>Soft Clipping und Bit Crushing</h3>
+<!--l. 93--><p class="noindent" >Der Soft Clipper ist eine statische Nichtlinearität: unterhalb des Knies linear, oberhalb asymptotisch gegen
+eine Decke. Er ist kein Verzerrerpedal; er hat keine Klangregelung und keine Cabinetsimulation, nur Drive,
+Ceiling, Knee, Dry/Wet und Oversampling. Er sitzt nach Tape und vor Reverb; in der Master-Kette ist er
+die mittlere Stufe von &#8222;Tape <span 
+class="cmsy-10x-x-109">&#x2192; </span>Clipper <span 
+class="cmsy-10x-x-109">&#x2192; </span>Limiter&#8220;.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 95--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-20" class="tabular" 
+ 
+><colgroup id="TBL-20-1g"><col 
+id="TBL-20-1"><col 
+id="TBL-20-2"><col 
+id="TBL-20-3"><col 
+id="TBL-20-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-1-1"  
+class="td01"><span 
+class="ec-lmr-9">Parameter              </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-1-2"  
+class="td11"> <!--l. 101--><p class="noindent" ><span 
+class="ec-lmr-9">Bedeutung</span>                                      </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-1-3"  
+class="td11"> <span 
+class="ec-lmr-9">Bereich   </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-1-4"  
+class="td10"> <!--l. 101--><p class="noindent" ><span 
+class="ec-lmr-9">Standard</span>      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-2-1"  
+class="td01"><span 
+class="ec-lmtt-9">clipper</span><span 
+class="ec-lmtt-9">_drive</span><span 
+class="ec-lmtt-9">_db   </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-2-2"  
+class="td11"> <!--l. 103--><p class="noindent" ><span 
+class="ec-lmr-9">Eingangsdrive;     wie     viel     Crest</span>
+ <span 
+class="ec-lmr-9">abgeschnitten wird</span>                           </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-2-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;24 dB  </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-2-4"  
+class="td10"> <!--l. 103--><p class="noindent" ><span 
+class="ec-lmr-9">6</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-3-1"  
+class="td01"><span 
+class="ec-lmtt-9">clipper</span><span 
+class="ec-lmtt-9">_ceiling</span><span 
+class="ec-lmtt-9">_db </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-3-2"  
+class="td11"> <!--l. 104--><p class="noindent" ><span 
+class="ec-lmr-9">Asymptotische   Decke;   volles   Wet</span>
+ <span 
+class="ec-lmr-9">überschreitet sie nie</span>                          </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-3-3"  
+class="td11"> <span 
+class="cmsy-9">-</span><span 
+class="ec-lmr-9">6</span><span 
+class="ec-lmr-9">&#8211;0 dB </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-3-4"  
+class="td10"> <!--l. 104--><p class="noindent" ><span 
+class="cmsy-9">-</span><span 
+class="ec-lmr-9">1</span>               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-4-1"  
+class="td01"><span 
+class="ec-lmtt-9">clipper</span><span 
+class="ec-lmtt-9">_knee</span><span 
+class="ec-lmtt-9">_db    </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-4-2"  
+class="td11"> <!--l. 105--><p class="noindent" ><span 
+class="ec-lmr-9">Breite  des  weichen  Knies;  0  nahezu</span>
+ <span 
+class="ec-lmr-9">hart, 6 am weichsten</span>                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-4-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;6 dB    </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-4-4"  
+class="td10"> <!--l. 105--><p class="noindent" ><span 
+class="ec-lmr-9">3</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-5-1"  
+class="td01"><span 
+class="ec-lmtt-9">clipper</span><span 
+class="ec-lmtt-9">_mix        </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-5-2"  
+class="td11"> <!--l. 106--><p class="noindent" ><span 
+class="ec-lmr-9">Dry/Wet parallel; 1 = volles Wet</span>        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-5-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;1        </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-5-4"  
+class="td10"> <!--l. 106--><p class="noindent" ><span 
+class="ec-lmr-9">1</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-6-1"  
+class="td01"><span 
+class="ec-lmtt-9">clipper</span><span 
+class="ec-lmtt-9">_oversample </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-6-2"  
+class="td11"> <!--l. 107--><p class="noindent" ><span 
+class="ec-lmr-9">Oversampling (nur 1/2/4/8)</span>               </td><td  style="white-space:nowrap; text-align:left;" id="TBL-20-6-3"  
+class="td11"> <span 
+class="ec-lmr-9">1</span><span 
+class="ec-lmr-9">&#8211;8</span><span 
+class="ec-lmr-9">&#xD7;       </span></td><td  style="white-space:normal; text-align:left;" id="TBL-20-6-4"  
+class="td10"> <!--l. 107--><p class="noindent" ><span 
+class="ec-lmr-9">4</span>                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-20-7-1"  
+class="td01">                   </td></tr></table></div><a 
+ id="x1-59001r3"></a>
+<a 
+ id="x1-59002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Parameter des Soft Clippers</span>
+</span></div><!--tex4ht:label?: x1-59001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 114--><p class="indent" >   Bit Crushing ist &#8222;quantisieren, dann Sample-and-Hold-Downsampling&#8220;: &#8216;crush_bits&#8216; ist die Bittiefe,
+&#8216;crush_down&#8216; der Hold-Teiler, &#8216;crush_aa&#8216; mischt einen einpoligen Tiefpass vor und nach dem Teiler, um
+Aliasing zu unterdrücken. Es sitzt nach Tape und vor dem Clipper; es ist eine Stufe mittlerer Degradation,
+keine Modulation.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 116--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-21" class="tabular" 
+ 
+><colgroup id="TBL-21-1g"><col 
+id="TBL-21-1"><col 
+id="TBL-21-2"><col 
+id="TBL-21-3"><col 
+id="TBL-21-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-21-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-21-1-1"  
+class="td01"><span 
+class="ec-lmr-9">Parameter  </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-1-2"  
+class="td11"> <!--l. 122--><p class="noindent" ><span 
+class="ec-lmr-9">Bedeutung</span>                                      </td><td  style="white-space:nowrap; text-align:left;" id="TBL-21-1-3"  
+class="td11"> <span 
+class="ec-lmr-9">Bereich  </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-1-4"  
+class="td10"> <!--l. 122--><p class="noindent" ><span 
+class="ec-lmr-9">Standard</span>      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-21-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-21-2-1"  
+class="td01"><span 
+class="ec-lmtt-9">crush</span><span 
+class="ec-lmtt-9">_bits </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-2-2"  
+class="td11"> <!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-9">Bittiefe;   16   nahezu   transparent,   8</span>
+ <span 
+class="ec-lmr-9">klassisch, 4 nahezu quadratisch</span>           </td><td  style="white-space:nowrap; text-align:left;" id="TBL-21-2-3"  
+class="td11"> <span 
+class="ec-lmr-9">4</span><span 
+class="ec-lmr-9">&#8211;16 bit </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-2-4"  
+class="td10"> <!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-9">16</span>               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-21-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-21-3-1"  
+class="td01"><span 
+class="ec-lmtt-9">crush</span><span 
+class="ec-lmtt-9">_down </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-3-2"  
+class="td11"> <!--l. 125--><p class="noindent" ><span 
+class="ec-lmr-9">Sample-and-Hold-Teiler; effektive Rate</span>
+ <span 
+class="ec-lmr-9">durch ihn geteilt</span>                              </td><td  style="white-space:nowrap; text-align:left;" id="TBL-21-3-3"  
+class="td11"> <span 
+class="ec-lmr-9">1</span><span 
+class="ec-lmr-9">&#8211;64</span><span 
+class="ec-lmr-9">&#xD7;    </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-3-4"  
+class="td10"> <!--l. 125--><p class="noindent" ><span 
+class="ec-lmr-9">1</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-21-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-21-4-1"  
+class="td01"><span 
+class="ec-lmtt-9">crush</span><span 
+class="ec-lmtt-9">_aa   </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-4-2"  
+class="td11"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-9">Anti-Alias-Anteil; 0 rohes Aliasing, 1</span>
+ <span 
+class="ec-lmr-9">zweistufiger Tiefpass</span>                         </td><td  style="white-space:nowrap; text-align:left;" id="TBL-21-4-3"  
+class="td11"> <span 
+class="ec-lmr-9">0</span><span 
+class="ec-lmr-9">&#8211;1       </span></td><td  style="white-space:normal; text-align:left;" id="TBL-21-4-4"  
+class="td10"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-9">0</span>                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-21-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-21-5-1"  
+class="td01">           </td></tr></table></div><a 
+ id="x1-59003r4"></a>
+<a 
+ id="x1-59004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.4: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Parameter des Bit Crushers</span>
+</span></div><!--tex4ht:label?: x1-59003r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 133--><p class="indent" >   Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparent: Die Quantisierung
+ändert die unteren Bits wirklich. Sobald das Gerät projiziert ist, ändert es den Ausgang; behandle es nicht
+als &#8222;standardmäßig transparent&#8220;.
+<a 
+ id="x1-59005r84"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.5   </span> <a 
+ id="x1-600005"></a>Benachbarte Geräte, die keine Modulation sind</h3>
+<!--l. 137--><p class="noindent" >- <strong>Transient Shaping</strong>: Differenz zwischen schneller/langsamer Hüllkurve; &#8216;transient_attack&#8216; /
+&#8216;transient_sustain&#8216; je <span 
+class="cmsy-10x-x-109">-</span>1&#8211;1, 0 ist Identität; es sitzt nach dem Channel Strip und vor Tape. Es ist
+dynamische Formung, keine Modulation. - <strong>Sample Delay</strong>: reine Verzögerung, keine Rückkopplung;
+&#8216;sample_delay_samples&#8216; 0&#8211;48000, &#8216;sample_delay_invert&#8216; Polaritätsumkehr; es ist manuelle
+Phasenausrichtung, kein Chorus. - <strong>Rauschquelle</strong>: additive Quelle am Kettenkopf, Rauschen + Knacken,
+seed-reproduzierbar; es ist Lofi-&#8222;Medium Noise&#8220;, keine Modulation. - <strong>Filter-Drive</strong>: der &#8216;filter_drive&#8216; des
+Channel Strips, Drive vor dem Filter; er gilt nur für Nicht-Sampler-Spuren und ist Teil der
+Filterstufe.
+<!--l. 142--><p class="indent" >   Keines davon hat einen manuellen &#8222;Installieren&#8220;-Knopf; sie werden vom Projekt/MCP geschrieben
+oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut. Die Gerätekarte kann
+ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum
+Drehen.
+<a 
+ id="x1-60001r87"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.6   </span> <a 
+ id="x1-610006"></a>Eingebaute Geräte, die Yeban nicht hat</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 146--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-22" class="tabular" 
+ 
+><colgroup id="TBL-22-1g"><col 
+id="TBL-22-1"><col 
+id="TBL-22-2"><col 
+id="TBL-22-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-1-"><td  style="white-space:normal; text-align:left;" id="TBL-22-1-1"  
+class="td01"><!--l. 151--><p class="noindent" ><span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">ät</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-22-1-2"  
+class="td11"> <!--l. 151--><p class="noindent" ><span 
+class="ec-lmr-10">Eingebaut?</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-22-1-3"  
+class="td10"> <!--l. 151--><p class="noindent" ><span 
+class="ec-lmr-10">Alternative/Grenze</span>                       </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-2-"><td  style="white-space:normal; text-align:left;" id="TBL-22-2-1"  
+class="td01"><!--l. 153--><p class="noindent" ><span 
+class="ec-lmr-10">Chorus</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-22-2-2"  
+class="td11"> <!--l. 153--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht vorhanden</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-2-3"  
+class="td10"> <!--l. 153--><p class="noindent" ><span 
+class="ec-lmr-10">Braucht                                 eine</span>
+ <span 
+class="ec-lmr-10">modulierte Verz</span><span 
+class="ec-lmr-10">ögerungsleitung; nur</span>
+ <span 
+class="ec-lmr-10">ein   Third-Party-VST3-Effekt   oder</span>
+ <span 
+class="ec-lmr-10">externe Produktion</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-3-"><td  style="white-space:normal; text-align:left;" id="TBL-22-3-1"  
+class="td01"><!--l. 154--><p class="noindent" ><span 
+class="ec-lmr-10">Flanger</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-22-3-2"  
+class="td11"> <!--l. 154--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht vorhanden</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-3-3"  
+class="td10"> <!--l. 154--><p class="noindent" ><span 
+class="ec-lmr-10">Dasselbe;   kurze   Verz</span><span 
+class="ec-lmr-10">ögerung   +</span>
+ <span 
+class="ec-lmr-10">R</span><span 
+class="ec-lmr-10">ückkopplung + LFO</span>                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-4-"><td  style="white-space:normal; text-align:left;" id="TBL-22-4-1"  
+class="td01"><!--l. 155--><p class="noindent" ><span 
+class="ec-lmr-10">Phaser</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-22-4-2"  
+class="td11"> <!--l. 155--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht vorhanden</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-4-3"  
+class="td10"> <!--l. 155--><p class="noindent" ><span 
+class="ec-lmr-10">Braucht     eine     Allpass-Kaskade;</span>
+ <span 
+class="ec-lmr-10">Yeban hat kein solches DSP</span>           </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-5-"><td  style="white-space:normal; text-align:left;" id="TBL-22-5-1"  
+class="td01"><!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Verzerrer-/Overdrive-Pedal</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-22-5-2"  
+class="td11"> <!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht vorhanden</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-5-3"  
+class="td10"> <!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Nur</span>
+ <span 
+class="ec-lmr-10">Tape-S</span><span 
+class="ec-lmr-10">ättigung  und  Soft  Clipping;</span>
+ <span 
+class="ec-lmr-10">kein Pedal-/Cabinet-Modell</span>            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-6-"><td  style="white-space:normal; text-align:left;" id="TBL-22-6-1"  
+class="td01"><!--l. 157--><p class="noindent" ><span 
+class="ec-lmr-10">Amp-Simulation</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-6-2"  
+class="td11"> <!--l. 157--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht vorhanden</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-22-6-3"  
+class="td10"> <!--l. 157--><p class="noindent" ><span 
+class="ec-lmr-10">Kein Cabinet, kein Mikrofonmodell</span>  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-7-"><td  style="white-space:normal; text-align:left;" id="TBL-22-7-1"  
+class="td01"><!--l. 158--><p class="noindent" ><span 
+class="ec-lmr-10">Vibrato</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-22-7-2"  
+class="td11"> <!--l. 158--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht als separater Effekt vorhanden</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-22-7-3"  
+class="td10"> <!--l. 158--><p class="noindent" ><span 
+class="ec-lmr-10">Tonh</span><span 
+class="ec-lmr-10">öhen-/Verz</span><span 
+class="ec-lmr-10">ögerungsmodulation</span>
+ <span 
+class="ec-lmr-10">ist    nicht    in    den    eingebauten</span>
+ <span 
+class="ec-lmr-10">Effektgruppen</span>                              </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-22-8-"><td  style="white-space:normal; text-align:left;" id="TBL-22-8-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-61001r5"></a>
+<a 
+ id="x1-61002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.5: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">L</span><span 
+class="ec-lmr-10">ücken bei eingebauten Modulations-/Kolorierungsger</span><span 
+class="ec-lmr-10">äten</span>
+</span></div><!--tex4ht:label?: x1-61001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 165--><p class="indent" >   Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte scannen und laden,
+und das Offline-Rendering führt den ersten nicht umgangenen gebundenen Effekt aus. Sie sind keine
+&#8222;eingebauten Yeban-Effekte&#8220; und laufen nicht in der Echtzeitwiedergabe; dieses Kapitel zählt
+Third-Party-Plugins nicht zu den eingebauten.
+<a 
+ id="x1-61003r88"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.7   </span> <a 
+ id="x1-620007"></a>Verwendung und Hören</h3>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Zuerst  entscheiden,  ob  &#8222;Zeitbewegung&#8220;  oder  &#8222;Obertonänderung&#8220;  gebraucht  wird.  Für
+     Chorus/Flanger/Phaser   hat   Yeban   nichts   Eingebautes;   für   Sättigung/Clipping/Korn
+     Tape/Clipper/Crusher nutzen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Bei Tape &#8216;tape_mix&#8216; einstellen, bis die Mischung hörbar ist, dann &#8216;tape_drive&#8216; schieben; mit
+     &#8216;tape_trim_db&#8216; den Pegel zurückholen, nicht mit dem Fader.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Für &#8222;warm&#8220; &#8216;tape_asym&#8216; hinzufügen; für &#8222;hart&#8220; bei 0 lassen. Für heller &#8216;tape_hf_hz&#8216; erhöhen,
+     für dunkler senken.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem">Beim  Clipper  zuerst  &#8216;clipper_ceiling_db&#8216;  setzen,  dann  &#8216;clipper_drive_db&#8216;  schieben;  ein
+     größeres &#8216;clipper_knee_db&#8216; ist weicher, ein niedrigeres &#8216;clipper_mix&#8216; erhält Transienten.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem">Beim   Crusher   mit   &#8216;crush_bits=8&#8216;,   &#8216;crush_down=2&#8216;   beginnen;   &#8216;crush_aa=0&#8216;   ist   am
+     dreckigsten, 1 am glattsten. Nicht alle drei gleichzeitig auf Maximum drehen.
+     </dd><dt class="enumerate-enumitem">
+   6. </dt><dd 
+class="enumerate-enumitem">Keine  dieser  Stufen  hat  einen  manuellen  Eintrag;  zeigt  die  Gerätekarte  sie  nicht,  nicht
+     annehmen, &#8222;im Menü gibt es noch eine&#8220;. Mit einem Drum-Style generieren oder über MCP
+     schreiben, dann hören.</dd></dl>
+<!--l. 179--><p class="noindent" ><hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 179--><p class="noindent" ><img 
+src="figures/device-rack-tape.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-62007r1"></a>
+<a 
+ id="x1-62008"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;6.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die Ger</span><span 
+class="ec-lmr-10">ätekarte einer generierten Spur im Ger</span><span 
+class="ec-lmr-10">äte-Rack zeigt Tape-S</span><span 
+class="ec-lmr-10">ättigung und erkannte</span>
+<span 
+class="ec-lmr-10">Parameterwerte; es gibt keine Drive-/Mix-Regler.</span>                                                 </span></div><!--tex4ht:label?: x1-62007r6 -->
+                                                                                          
+                                                                                          
+<!--l. 179--><p class="noindent" ></div><hr class="endfigure">
+<!--l. 181--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 181--><p class="noindent" ><img 
+src="figures/device-rack-clipper-crusher.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-62009r2"></a>
+<a 
+ id="x1-62010"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;6.2:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Das  Ger</span><span 
+class="ec-lmr-10">äte-Rack  zeigt  Karten  f</span><span 
+class="ec-lmr-10">ür  Soft  Clipper  und  Bit  Crusher;  die  Parameter  sind</span>
+<span 
+class="ec-lmr-10">schreibgesch</span><span 
+class="ec-lmr-10">ützt.</span>                                                                            </span></div><!--tex4ht:label?: x1-62009r6 -->
+                                                                                          
+                                                                                          
+<!--l. 181--><p class="indent" >   </div><hr class="endfigure">
+<a 
+ id="x1-62011r90"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.8   </span> <a 
+ id="x1-630008"></a>Häufige Fehler</h3>
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 185--><p class="noindent" ><strong>Chorus als eingebauten Yeban-Effekt behandeln.</strong> Es gibt keinen eingebauten Chorus,
+     Flanger oder Phaser; nur Third-Party-VST3-Effekte oder externe Produktion.
+     </li>
+     <li class="itemize">
+     <!--l. 186--><p class="noindent" ><strong>Soft  Clipping  als  Verzerrerpedal  behandeln.</strong> Es  hat  keine  Klangregelung  und  kein
+     Cabinet-Modell; es ist nur Clipping mit weichem Knie.
+     </li>
+     <li class="itemize">
+     <!--l. 187--><p class="noindent" ><strong>Den filter_drive des Channel Strips als Sampler-Sättigung behandeln.</strong> Er gilt nicht
+     für Sampler-Spuren; für Sampler-Sättigung Tape nutzen.
+     </li>
+     <li class="itemize">
+     <!--l. 188--><p class="noindent" ><strong>Tape-Wow/Flutter als Chorus behandeln.</strong> Es moduliert das ganze Signal (inklusive
+     Dry), nicht eine nur den Wet-Pfad betreffende modulierte Verzögerung.
+     </li>
+     <li class="itemize">
+     <!--l. 189--><p class="noindent" ><strong>Den Crusher-Standard als transparent behandeln.</strong> 16 bit / 1 / 0 ändert noch die
+     unteren Bits; ist das Gerät projiziert, ändert sich der Ausgang.
+     </li>
+     <li class="itemize">
+     <!--l. 190--><p class="noindent" ><strong>Kolorierung am Echtzeit-Monitoring beurteilen.</strong> Die Echtzeit-Engine verdrahtet nur
+     einen Teil der Stufen; das endgültige Timbre von Transient/Crusher/Clipper/Noise definiert
+     der Offline-Export.
+     </li>
+     <li class="itemize">
+     <!--l. 191--><p class="noindent" ><strong>Third-Party-VST3-Effekte zu den eingebauten zählen.</strong> Sie sind ein Plugin-Weg, laufen
+     offline, der erste gewinnt; nicht derselbe Eintrag wie eingebaute Geräte.</li></ul>
+<a 
+ id="x1-63001r93"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.9   </span> <a 
+ id="x1-640009"></a>Übung</h3>
+<!--l. 197--><p class="noindent" ><strong>Exercise.</strong>&#x00A0;
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Drums oder Bass wählen. <span 
+class="ec-lmtt-10x-x-109">tape</span><span 
+class="ec-lmtt-10x-x-109">_drive </span>von 0 auf 0.3 bewegen, dann <span 
+class="ec-lmtt-10x-x-109">tape</span><span 
+class="ec-lmtt-10x-x-109">_mix </span>von 0 auf 0.5;
+     mit <span 
+class="ec-lmtt-10x-x-109">tape</span><span 
+class="ec-lmtt-10x-x-109">_trim</span><span 
+class="ec-lmtt-10x-x-109">_db </span>den Pegel zurückholen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Bei gleichem Monitoringpegel A/B vergleichen: zuerst Transienten, dann Tiefenende, dann
+     Rauschen/Zischlaute. Pro Punkt &#8222;verändert/unverändert&#8220; notieren; nicht nur &#8222;wärmer&#8220;.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Daran denken, dass Echtzeitkette und Offline-Exportkette nicht vollständig identisch sind; die
+     Export-Kolorierung nicht am Echtzeit-Monitoring beurteilen.</dd></dl>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-64004r94"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.10   </span> <a 
+ id="x1-6500010"></a>Zuordnung der Hilfethemen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 207--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-23" class="tabular" 
+ 
+><colgroup id="TBL-23-1g"><col 
+id="TBL-23-1"><col 
+id="TBL-23-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-1-"><td  style="white-space:normal; text-align:left;" id="TBL-23-1-1"  
+class="td01"><!--l. 212--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                             </td><td  style="white-space:normal; text-align:left;" id="TBL-23-1-2"  
+class="td10"> <!--l. 212--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der Anwendung</span>                            </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-2-"><td  style="white-space:normal; text-align:left;" id="TBL-23-2-1"  
+class="td01"><!--l. 214--><p class="noindent" ><span 
+class="ec-lmr-10">Drei Prinzipien</span>                                       </td><td  style="white-space:normal; text-align:left;" id="TBL-23-2-2"  
+class="td10"> <!--l. 214--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-three-principles</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-3-"><td  style="white-space:normal; text-align:left;" id="TBL-23-3-1"  
+class="td01"><!--l. 215--><p class="noindent" ><span 
+class="ec-lmr-10">Yebans eingebaute Kolorierungskette</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-23-3-2"  
+class="td10"> <!--l. 215--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-coloration-chain</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-4-"><td  style="white-space:normal; text-align:left;" id="TBL-23-4-1"  
+class="td01"><!--l. 216--><p class="noindent" ><span 
+class="ec-lmr-10">Tape-S</span><span 
+class="ec-lmr-10">ättigung</span>                                       </td><td  style="white-space:normal; text-align:left;" id="TBL-23-4-2"  
+class="td10"> <!--l. 216--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-tape</span>                                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-5-"><td  style="white-space:normal; text-align:left;" id="TBL-23-5-1"  
+class="td01"><!--l. 217--><p class="noindent" ><span 
+class="ec-lmr-10">Soft Clipping und Bit Crushing</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-23-5-2"  
+class="td10"> <!--l. 217--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-clipper-crusher</span>                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-6-"><td  style="white-space:normal; text-align:left;" id="TBL-23-6-1"  
+class="td01"><!--l. 218--><p class="noindent" ><span 
+class="ec-lmr-10">Benachbarte Ger</span><span 
+class="ec-lmr-10">äte, die keine Modulation</span>
+<span 
+class="ec-lmr-10">sind</span>                                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-23-6-2"  
+class="td10"> <!--l. 218--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-adjacent-devices</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-7-"><td  style="white-space:normal; text-align:left;" id="TBL-23-7-1"  
+class="td01"><!--l. 219--><p class="noindent" ><span 
+class="ec-lmr-10">Eingebaute Ger</span><span 
+class="ec-lmr-10">äte, die Yeban nicht hat</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-23-7-2"  
+class="td10"> <!--l. 219--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-gaps</span>                                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-8-"><td  style="white-space:normal; text-align:left;" id="TBL-23-8-1"  
+class="td01"><!--l. 220--><p class="noindent" ><span 
+class="ec-lmr-10">Verwendung und H</span><span 
+class="ec-lmr-10">ören</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-23-8-2"  
+class="td10"> <!--l. 220--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-workflow</span>                               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-9-"><td  style="white-space:normal; text-align:left;" id="TBL-23-9-1"  
+class="td01"><!--l. 221--><p class="noindent" ><span 
+class="ec-lmr-10">H</span><span 
+class="ec-lmr-10">äufige Fehler</span>                                        </td><td  style="white-space:normal; text-align:left;" id="TBL-23-9-2"  
+class="td10"> <!--l. 221--><p class="noindent" ><span 
+class="ec-lmtt-10">mod-mistakes</span>                               </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-23-10-"><td  style="white-space:normal; text-align:left;" id="TBL-23-10-1"  
+class="td01">                                     </td></tr></table></div><a 
+ id="x1-65001r6"></a>
+<a 
+ id="x1-65002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.6: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
+class="ec-lmr-10">ür Kapitel 6</span>
+</span></div><!--tex4ht:label?: x1-65001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-6600010"></a>Weiterführende Literatur</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 229--><p class="noindent" >    <a 
+href="https://www.soundonsound.com/techniques" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques</span></a> &#8212; Sound On Sound Techniques: die hörbaren
+   Ergebnisse  und  Parametergrenzen  von  Modulations-,  Sättigungs-  und  Verzerrungseffekten
+   vergleichen.
+   </li>
+   <li class="itemize">
+   <!--l. 230--><p class="noindent" >    <a 
+href="https://www.native-instruments.com/en/" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.native-instruments.com/en/</span></a> &#8212; Native Instruments Official Site: Effekte und
+   Sound-Design-Werkzeuge durchsehen und die Landkarte der Modulationstypen vervollständigen.</li></ul>
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="06-modulation-coloration.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

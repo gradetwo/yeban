@@ -4,7 +4,13 @@
 <title>문제 해결 — 예반 사용자 안내서 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>문제 해결</h1>
 <p>% 예반 사용자 가이드 — 제11장: 문제 해결 (한국어) % T-DOC-001 장별 납품, CH11 작업에 앞서 작성 (마지막 개요 장). % 출처: docs/manual 각 장, AGENTS.md 실행 규율, T-FIX-196 메모리 임계값, % app.slint 디바이스/진단 항목.</p>
 <h1>문제 해결</h1>
@@ -36,7 +42,7 @@
 <p>{실습} "소리 없음"을 재현한다: 한 트랙을 음소거했다가 해제하고, 이펙트를 바이패스했다가 복원하면서 각 단계 뒤에 청취하고 어느 단계에서 소리가 돌아왔는지 말한다. 그다음 진단 번들을 내보내 그것이 작품이 아닌 진단 파일임을 확인한다. 마지막으로 저메모리 환경에서 최소 검증 집합을 실행하고 실행 불가 항목을 <code>not_run</code>으로 솔직히 기록한다.</p>
 <nav class="manual-pager"><a href="ch10-entry-points.html">← 터미널 및 자동화 진입점</a><span></span></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch11-troubleshooting.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch11-troubleshooting.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

@@ -4,7 +4,13 @@
 <title>和弦 — \bookname\\[0.3em]\large 从零开始的音高、节奏与和声 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">\bookname\\[0.3em]\large 从零开始的音高、节奏与和声</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">\bookname\\[0.3em]\large 从零开始的音高、节奏与和声</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <p></p>
 <h1>和弦</h1>
 <blockquote class="classquote"><p>诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。</p><cite>《尚书·舜典》</cite><p class="gloss">诗、歌、声、律层层相生，最后要“八音克谐，无相夺伦”——不同乐器各守其位，才能和谐。和弦就是让几个不同的音同时发声，既不互相掩埋，也不彼此打架。</p></blockquote>
@@ -103,7 +109,7 @@
 </ul>
 <nav class="manual-pager"><a href="ch04-scales-and-modes.html">← 音阶与调式</a><span></span><a href="ch06-harmonic-progression.html">和声进行与功能 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch05-chords.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch05-chords.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

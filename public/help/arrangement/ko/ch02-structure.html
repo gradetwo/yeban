@@ -4,7 +4,13 @@
 <title>곡 구조: 섹션으로 주의를 관리하기 — 편곡과 관현악 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>곡 구조: 섹션으로 주의를 관리하기</h1>
 <blockquote class="classquote"><p>合抱之木，生于毫末；九层之台，起于累土；千里之行，始于足下。</p><cite>Laozi, "Dao De Jing", ch. 64</cite><p class="gloss">아름드리 나무도 싹에서 자라고, 아홉 층 누대도 한 삼태기의 흙에서 시작되며, 천 리 길도 발밑에서 시작된다. 곡 전체도 잘 다듬어진 한 마디에서 자란다. 구조는 곡을 블록으로 자르는 일이 아니다. 매 초 청자가 무엇을 듣고, 어느 초에 계속 듣고 싶어지는지를 결정한다.</p></blockquote>
 <h2>구조는 공식이 아니라 에너지 지도다</h2>
@@ -46,7 +52,7 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>섹션</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>구조는 공식이 아니라 에너지 지도다</td><td><code>arrangement-structure-map</code></td></tr><tr><td>다섯 섹션의 일</td><td><code>arrangement-section-functions</code></td></tr><tr><td>에너지를 곡선으로 그리기</td><td><code>arrangement-energy-curve</code></td></tr><tr><td>악기 예산</td><td><code>arrangement-instrumentation-budget</code></td></tr><tr><td>섹션을 잇는 네 가지 방법</td><td><code>arrangement-transitions</code></td></tr><tr><td>예반에서 구현하기</td><td><code>arrangement-structure-yeban</code></td></tr><tr><td>흔한 실수와 수정</td><td><code>arrangement-structure-mistakes</code></td></tr><tr><td>연습</td><td><code>arrangement-structure-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch01-overview.html">← 편곡 개관: 먼저 층을 쌓아라</a><a href="ch03-rhythm.html">리듬 섹션: 드럼, 베이스, 컴핑을 같은 박에 고정하기 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch02-structure.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch02-structure.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

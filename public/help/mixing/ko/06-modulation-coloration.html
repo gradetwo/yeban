@@ -4,7 +4,13 @@
 <title>모듈레이션과 컬러레이션 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>모듈레이션과 컬러레이션</h1>
 <blockquote class="classquote"><p>木直中绳，輮以为轮，其曲中规。</p><cite>《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)</cite><p class="gloss">곧은 나무를 줄에 맞추어 다듬으면 바퀴가 되고, 그 곡선은 컴퍼스와 맞는다. 참고: 모듈레이션과 컬러레이션은 시간, 위상, 피치, 배음을 의도적으로 다시 빚는다.</p></blockquote>
 <p>“모듈레이션”은 시간, 위상, 피치를 천천히 움직이게 하고, “컬러레이션”은 비선형성, 양자화, 필터링을 통해 배음과 텍스처를 더한다. 둘은 자주 함께 나타나지만 같은 것은 아니다. 코러스는 모듈레이션된 딜레이이고, 디스토션/새츄레이션은 정적 비선형성이며, 비트 크러싱은 양자화 오차이다. Yeban에는 현재 내장 코러스, 플랜저, 페이저가 없고, 별도의 디스토션 페달도 없다. 있는 것은 테이프 새츄레이션, 소프트 클리핑, 비트 크러싱, 그리고 트랜지언트 셰이핑, 샘플 딜레이, 노이즈 소스 같은 인접한 디바이스들이다. 이 장은 “원리 + 현재 상태”를 쓰고, 카테고리 이름을 있는 디바이스인 양 바꾸지 않는다.</p>
@@ -47,7 +53,7 @@
 <ul><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: 모듈레이션, 새츄레이션, 디스토션 이펙트의 들리는 결과와 파라미터 경계를 비교하세요.</p></li><li><p><a href="https://www.native-instruments.com/en/">https://www.native-instruments.com/en/</a> — Native Instruments official site: 이펙트와 사운드 디자인 도구를 둘러보고, 모듈레이션 디바이스 유형 지도를 채우세요.</p></li></ul>
 <nav class="manual-pager"><a href="05-space-effects.html">← 공간 효과</a><a href="07-stereo-image.html">스테레오 이미지와 패닝 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="06-modulation-coloration.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="06-modulation-coloration.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

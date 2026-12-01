@@ -1,0 +1,2035 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automations-Mixing — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;8</span><br /><a 
+ id="x1-820008"></a>Automations-Mixing</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                                 <span 
+class="ec-lmr-12x-x-120">&#x7A77;</span><span 
+class="ec-lmr-12x-x-120">&#x5219;</span><span 
+class="ec-lmr-12x-x-120">&#x53D8;</span><span 
+class="ec-lmr-12x-x-120">&#x53D8;</span><span 
+class="ec-lmr-12x-x-120">&#x5219;</span><span 
+class="ec-lmr-12x-x-120">&#x901A;</span><span 
+class="ec-lmr-12x-x-120">&#x901A;</span><span 
+class="ec-lmr-12x-x-120">&#x5219;</span><span 
+class="ec-lmr-12x-x-120">&#x4E45;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                       <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x5468;</span><span 
+class="ec-lmr-10">&#x6613;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x7CFB;</span><span 
+class="ec-lmr-10">&#x8F9E;</span><span 
+class="ec-lmr-10">&#x4E0B;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                            <span 
+class="ec-lmr-10">The</span>
+                                                           <span 
+class="ec-lmr-10">Book</span>
+                                                             <span 
+class="ec-lmr-10">of</span>
+                                                       <span 
+class="ec-lmr-10">Changes,</span>
+                                                            <span 
+class="ec-lmr-10">"Xi</span>
+                                                             <span 
+class="ec-lmr-10">Ci</span>
+                                                             <span 
+class="ec-lmr-10">II"</span></div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Ist es ersch</span><span 
+class="ec-lmr-10">öpft, wandelt es sich; hat es sich gewandelt, geht es hindurch; ist es hindurchgegangen,</span>
+<span 
+class="ec-lmr-10">besteht es fort. Anmerkung: Automation ver</span><span 
+class="ec-lmr-10">ändert Fader und Parameter </span><span 
+class="ec-lmr-10">über die Songzeit; sie ist kein statischer</span>
+<span 
+class="ec-lmr-10">Schalter.</span>
+<!--l. 6--><p class="indent" >   Statisches Mischen beantwortet &#8222;wo soll der Fader für den ganzen Song stehen?&#8220; Automation
+beantwortet &#8222;wo soll er in Takt 5 stehen?&#8220;. In Yeban ist Automation kein Schalter in einem Plug-in. Sie ist
+eine Menge von Kurven, die an jeder Spur hängen: Jeder Punkt speichert einen Tick und einen Wert, und
+Wiedergabe oder Export werten die Kurve über einen einzigen Einstiegspunkt des Modells aus. Der
+resultierende Wert ersetzt den statischen Wert des Ziels; er wird nicht addiert. Dieses Kapitel
+dokumentiert nur die Ziele, Spuren, Lese-/Schreibflags und Bearbeitungseinstiege, die auf dem Live-Stand
+existieren. Fehlende Teile stehen am Ende.
+<a 
+ id="x1-82001r120"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.1   </span> <a 
+ id="x1-830001"></a>Die Schichten der Automation</h3>
+<!--l. 10--><p class="noindent" >Eine Automationsspur ist durch drei Dinge definiert: ein Ziel, Punkte und den Lese-/Schreibzustand. Das
+Ziel beantwortet &#8222;was wird gesteuert&#8220;, die Punkte &#8222;wann und wie viel&#8220;, der Zustand &#8222;soll die Wiedergabe
+sie nutzen, und soll Aufnahme sie schreiben&#8220;.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 12--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-31" class="tabular" 
+ 
+><colgroup id="TBL-31-1g"><col 
+id="TBL-31-1"><col 
+id="TBL-31-2"><col 
+id="TBL-31-3"><col 
+id="TBL-31-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-1-"><td  style="white-space:normal; text-align:left;" id="TBL-31-1-1"  
+class="td01"><!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Zielvariante</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-31-1-2"  
+class="td11"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Adressierung</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-31-1-3"  
+class="td11"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Einheit            und</span>
+ <span 
+class="ec-lmr-10">nomineller</span>
+ <span 
+class="ec-lmr-10">Anzeigebereich</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-31-1-4"  
+class="td10"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Wert ohne Automation</span>        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-2-"><td  style="white-space:normal; text-align:left;" id="TBL-31-2-1"  
+class="td01"><!--l. 19--><p class="noindent" ><span 
+class="ec-lmtt-10">TrackVolume</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-31-2-2"  
+class="td11"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-2-3"  
+class="td11"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">dB, </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">60</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">+12</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-2-4"  
+class="td10"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">statisch </span><span 
+class="ec-lmtt-10">volume</span><span 
+class="ec-lmtt-10">_db</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-3-"><td  style="white-space:normal; text-align:left;" id="TBL-31-3-1"  
+class="td01"><!--l. 20--><p class="noindent" ><span 
+class="ec-lmtt-10">TrackPan</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-3-2"  
+class="td11"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-3-3"  
+class="td11"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">bipolar, </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">1</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">+1</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-31-3-4"  
+class="td10"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">statisch </span><span 
+class="ec-lmtt-10">pan</span>              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-4-"><td  style="white-space:normal; text-align:left;" id="TBL-31-4-1"  
+class="td01"><!--l. 21--><p class="noindent" ><span 
+class="ec-lmtt-10">SendGain</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-4-2"  
+class="td11"> <!--l. 21--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID                       +</span>
+ <span 
+class="ec-lmr-10">Routing-Edge-ID</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-31-4-3"  
+class="td11"> <!--l. 21--><p class="noindent" ><span 
+class="ec-lmr-10">dB, </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">60</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">+12</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-31-4-4"  
+class="td10"> <!--l. 21--><p class="noindent" ><span 
+class="ec-lmr-10">Edge-</span><span 
+class="ec-lmtt-10">gain</span><span 
+class="ec-lmtt-10">_db</span><span 
+class="ec-lmr-10">;     fehlt     =</span>
+ <span 
+class="ec-lmr-10">Einheit 0 dB</span>                     </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-5-"><td  style="white-space:normal; text-align:left;" id="TBL-31-5-1"  
+class="td01"><!--l. 22--><p class="noindent" ><span 
+class="ec-lmtt-10">DeviceParam</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-31-5-2"  
+class="td11"> <!--l. 22--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID  +  Ger</span><span 
+class="ec-lmr-10">äteslot  +</span>
+ <span 
+class="ec-lmr-10">Parameterindex</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-31-5-3"  
+class="td11"> <!--l. 22--><p class="noindent" ><span 
+class="ec-lmr-10">native</span>
+ <span 
+class="ec-lmr-10">Parametereinheit;</span>
+ <span 
+class="ec-lmr-10">das              Modell</span>
+ <span 
+class="ec-lmr-10">deklariert      keinen</span>
+ <span 
+class="ec-lmr-10">Bereich</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-31-5-4"  
+class="td10"> <!--l. 22--><p class="noindent" ><span 
+class="ec-lmr-10">aktueller</span>
+ <span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">äteparameterwert</span>          </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-6-"><td  style="white-space:normal; text-align:left;" id="TBL-31-6-1"  
+class="td01"><!--l. 23--><p class="noindent" ><span 
+class="ec-lmtt-10">Macro</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-31-6-2"  
+class="td11"> <!--l. 23--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID + Makroindex</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-31-6-3"  
+class="td11"> <!--l. 23--><p class="noindent" ><span 
+class="ec-lmr-10">normalisiert, </span><span 
+class="cmr-10">0</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">1</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-31-6-4"  
+class="td10"> <!--l. 23--><p class="noindent" ><span 
+class="ec-lmr-10">aktuelle Makroposition</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-7-"><td  style="white-space:normal; text-align:left;" id="TBL-31-7-1"  
+class="td01"><!--l. 24--><p class="noindent" ><span 
+class="ec-lmtt-10">MidiCc</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-31-7-2"  
+class="td11"> <!--l. 24--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-ID                       +</span>
+ <span 
+class="ec-lmr-10">Controllernummer</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-31-7-3"  
+class="td11"> <!--l. 24--><p class="noindent" ><span 
+class="ec-lmr-10">roher     7-Bit-Wert,</span>
+ <span 
+class="cmr-10">0</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">127</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-31-7-4"  
+class="td10"> <!--l. 24--><p class="noindent" ><span 
+class="ec-lmr-10">Controller-Standard 0</span>         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-31-8-"><td  style="white-space:normal; text-align:left;" id="TBL-31-8-1"  
+class="td01">                  </td></tr></table></div><a 
+ id="x1-83001r1"></a>
+<a 
+ id="x1-83002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die sechs Automationsziele in Yeban; dieses Kapitel konzentriert sich auf die ersten vier</span>
+</span></div><!--tex4ht:label?: x1-83001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 31--><p class="indent" >   &#8222;Nomineller Anzeigebereich&#8220; ist nur die Standard-Hochachse. Er ist keine Schreibklemme: Das Modell
+verlangt lediglich endliche Punktwerte, und eine Kurve darf außerhalb des angezeigten Bereichs liegen,
+während die UI nur die Pixelposition klemmt. Lesen Sie <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">60</span>&#8211;<span 
+class="cmr-10x-x-109">+12 </span>nicht als &#8222;Werte außerhalb werden
+abgelehnt&#8220;.
+<div class="center" 
+>
+<!--l. 33--><p class="noindent" >
+<!--l. 34--><p class="noindent" ><img src="main9x.svg" alt="ZTMeVaeioinollSitckdlueokeEmO anarS+linefflugtplasL/iswabeurWutiiPnes dpeswevaerceurtegse-n- Etbhnsnrp A;xai Ek+tuub eprttdte Knnhinoeeitugkrigrnorteet Zrsv Sieeelneds
+" ></div>
+<!--l. 50--><p class="indent" >   Ein Songabschnitt ist kein Container für Automation. Yeban hat eine Abschnitts-Entität, aber
+Automationsspuren kennen nur Ticks auf einer Spur. Verschieben, Kopieren oder Bearbeiten eines
+Abschnitts verschiebt die Kurven nicht. Um &#8222;in der Strophe leichter, im Refrain angehoben&#8220; zu schreiben,
+setzen Sie die Punkte selbst an die Taktpositionen.
+<a 
+ id="x1-83003r124"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.2   </span> <a 
+ id="x1-840002"></a>Wie Spuren angezeigt werden</h3>
+<!--l. 54--><p class="noindent" >In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehrere Spuren auf einer
+Spur teilen die Spurenzeile in gleiche Bänder in fester Zielreihenfolge; ein Ziel bekommt ein Band, und
+Bänder überlappen nicht. Spuren sind standardmäßig sichtbar. <span 
+class="ec-lmtt-10x-x-109">Cmd/Ctrl+Shift+A </span>oder <span 
+class="ec-lmri-10x-x-109">View </span><span 
+class="cmsy-10x-x-109">&#x2192;</span>
+<span 
+class="ec-lmri-10x-x-109">Show/Hide Automation Lanes </span>schaltet sie um. Das Menülabel sagt &#8222;(A)&#8220;, aber die tatsächliche Bindung
+enthält <span 
+class="ec-lmtt-10x-x-109">Shift</span>; ein bloßes <span 
+class="ec-lmtt-10x-x-109">A </span>schaltet nicht um.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 56--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-32" class="tabular" 
+ 
+><colgroup id="TBL-32-1g"><col 
+id="TBL-32-1"><col 
+id="TBL-32-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-1-"><td  style="white-space:normal; text-align:left;" id="TBL-32-1-1"  
+class="td01"><!--l. 61--><p class="noindent" ><span 
+class="ec-lmr-10">UI-Element</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-32-1-2"  
+class="td10"> <!--l. 61--><p class="noindent" ><span 
+class="ec-lmr-10">Fakt</span>                                                                               </td></tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-2-"><td  style="white-space:normal; text-align:left;" id="TBL-32-2-1"  
+class="td01"><!--l. 63--><p class="noindent" ><span 
+class="ec-lmr-10">Spurlabel</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-32-2-2"  
+class="td10"> <!--l. 63--><p class="noindent" ><span 
+class="ec-lmr-10">Volume zeigt </span><span 
+class="ec-lmr-10">&#8222;Volume</span><span 
+class="ec-lmr-10">&#8220;, Pan zeigt </span><span 
+class="ec-lmr-10">&#8222;Pan</span><span 
+class="ec-lmr-10">&#8220;,</span>
+ <span 
+class="ec-lmr-10">Send zeigt </span><span 
+class="ec-lmr-10">&#8222;Send &#x003C;Routing-Edge-ID&#x003E;</span><span 
+class="ec-lmr-10">&#8220;, Ger</span><span 
+class="ec-lmr-10">äteparameter zeigt</span>
+ <span 
+class="ec-lmr-10">den Parameternamen, Makro den Makronamen, MIDI CC </span><span 
+class="ec-lmr-10">&#8222;CC</span>
+ <span 
+class="ec-lmr-10">&#x003C;Nummer&#x003E;</span><span 
+class="ec-lmr-10">&#8220;</span>                                                                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-3-"><td  style="white-space:normal; text-align:left;" id="TBL-32-3-1"  
+class="td01"><!--l. 64--><p class="noindent" ><span 
+class="ec-lmr-10">Lese-/Schreib-Badge</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-32-3-2"  
+class="td10"> <!--l. 64--><p class="noindent" ><span 
+class="ec-lmr-10">Read-off zeigt </span><span 
+class="ec-lmr-10">&#8222;Read off</span><span 
+class="ec-lmr-10">&#8220;; ein Schreibmodus ungleich </span><span 
+class="ec-lmtt-10">Off </span><span 
+class="ec-lmr-10">zeigt</span>
+ <span 
+class="ec-lmr-10">&#8222;</span><span 
+class="cmsy-10">&#x2219; </span><span 
+class="ec-lmr-10">Write/Touch/Latch</span><span 
+class="ec-lmr-10">&#8220;; beides kann zusammen erscheinen</span>       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-4-"><td  style="white-space:normal; text-align:left;" id="TBL-32-4-1"  
+class="td01"><!--l. 65--><p class="noindent" ><span 
+class="ec-lmr-10">Kurvenfarbe</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-32-4-2"  
+class="td10"> <!--l. 65--><p class="noindent" ><span 
+class="ec-lmr-10">hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte</span>
+ <span 
+class="ec-lmr-10">bleiben</span>                                                                            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-5-"><td  style="white-space:normal; text-align:left;" id="TBL-32-5-1"  
+class="td01"><!--l. 66--><p class="noindent" ><span 
+class="ec-lmr-10">Master-Bus</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-32-5-2"  
+class="td10"> <!--l. 66--><p class="noindent" ><span 
+class="ec-lmr-10">Spuren auf der Master-Bus-Spur werden im Arrangement nicht</span>
+ <span 
+class="ec-lmr-10">gezeichnet; Master-Mixing bleibt am Konsolenstreifen</span>              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-6-"><td  style="white-space:normal; text-align:left;" id="TBL-32-6-1"  
+class="td01"><!--l. 67--><p class="noindent" ><span 
+class="ec-lmr-10">Leere Spur</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-32-6-2"  
+class="td10"> <!--l. 67--><p class="noindent" ><span 
+class="ec-lmr-10">eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur</span>
+ <span 
+class="ec-lmr-10">Spuren, die im Projekt bereits existieren</span>                                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-32-7-"><td  style="white-space:normal; text-align:left;" id="TBL-32-7-1"  
+class="td01">                       </td></tr></table></div><a 
+ id="x1-84001r2"></a>
+<a 
+ id="x1-84002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Wie Automationsspuren angezeigt werden</span>
+</span></div><!--tex4ht:label?: x1-84001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 75--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 75--><p class="noindent" ><img 
+src="figures/automation-lane-overview.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-84003r1"></a>
+<a 
+ id="x1-84004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;8.1:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Arrangement-Ansicht  mit  mehreren  sichtbaren  Automationsspuren,  darunter  Volume-,</span>
+<span 
+class="ec-lmr-10">Pan- und Ger</span><span 
+class="ec-lmr-10">äteparameter-B</span><span 
+class="ec-lmr-10">änder mit Lese-/Schreib-Badges</span>                                       </span></div><!--tex4ht:label?: x1-84003r8 -->
+                                                                                          
+                                                                                          
+<!--l. 75--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 76--><p class="indent" >   Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die
+horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein
+neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick,
+wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter
+Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden
+Spur bearbeiten. Er kann keine Spur erzeugen, keinen Punkt ziehen, keinen Punkt löschen und keine
+Kurvenform ändern.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 78--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-33" class="tabular" 
+ 
+><colgroup id="TBL-33-1g"><col 
+id="TBL-33-1"><col 
+id="TBL-33-2"><col 
+id="TBL-33-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-1-"><td  style="white-space:normal; text-align:left;" id="TBL-33-1-1"  
+class="td01"><!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">Aktion</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-33-1-2"  
+class="td11"> <!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">Einstieg</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-33-1-3"  
+class="td10"> <!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">Grenze</span>                                                        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-2-"><td  style="white-space:normal; text-align:left;" id="TBL-33-2-1"  
+class="td01"><!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">Ein-/Ausblenden</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-33-2-2"  
+class="td11"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmtt-10">Cmd/Ctrl+Shift+A</span><span 
+class="ec-lmr-10">;</span>
+ <span 
+class="ec-lmr-10">View-Men</span><span 
+class="ec-lmr-10">ü</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-33-2-3"  
+class="td10"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">standardm</span><span 
+class="ec-lmr-10">ä</span><span 
+class="ec-lmr-10">ßig    sichtbar;    kein    Filter    </span><span 
+class="ec-lmr-10">&#8222;nur</span>
+ <span 
+class="ec-lmr-10">ausgew</span><span 
+class="ec-lmr-10">ählte Spur</span><span 
+class="ec-lmr-10">&#8220;</span>                                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-3-"><td  style="white-space:normal; text-align:left;" id="TBL-33-3-1"  
+class="td01"><!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">Punkt</span>
+<span 
+class="ec-lmr-10">hinzuf</span><span 
+class="ec-lmr-10">ügen/bearbeiten</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-33-3-2"  
+class="td11"> <!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">Klick in ein Spurband</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-33-3-3"  
+class="td10"> <!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">nur  bestehende  Spuren;  innerhalb  8  px  gilt  als</span>
+ <span 
+class="ec-lmr-10">derselbe Punkt; neuer Punkt linear</span>                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-4-"><td  style="white-space:normal; text-align:left;" id="TBL-33-4-1"  
+class="td01"><!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">Punkt l</span><span 
+class="ec-lmr-10">öschen</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-33-4-2"  
+class="td11"> <!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">kein UI-Einstieg</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-33-4-3"  
+class="td10"> <!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">MCP </span><span 
+class="ec-lmtt-10">removeAutomationPoint</span>               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-5-"><td  style="white-space:normal; text-align:left;" id="TBL-33-5-1"  
+class="td01"><!--l. 88--><p class="noindent" ><span 
+class="ec-lmr-10">Kurve </span><span 
+class="ec-lmr-10">ändern</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-33-5-2"  
+class="td11"> <!--l. 88--><p class="noindent" ><span 
+class="ec-lmr-10">kein UI-Einstieg</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-33-5-3"  
+class="td10"> <!--l. 88--><p class="noindent" ><span 
+class="ec-lmtt-10">curve </span><span 
+class="ec-lmr-10">des  Punkts  </span><span 
+class="ec-lmr-10">über  MCP  schreiben  oder</span>
+ <span 
+class="ec-lmr-10">Projekt-JSON bearbeiten</span>                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-6-"><td  style="white-space:normal; text-align:left;" id="TBL-33-6-1"  
+class="td01"><!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">Spur erzeugen</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-33-6-2"  
+class="td11"> <!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">kein UI-Einstieg</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-33-6-3"  
+class="td10"> <!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">ersten</span>
+ <span 
+class="ec-lmr-10">Punkt schreiben (MCP </span><span 
+class="ec-lmtt-10">yeban</span><span 
+class="ec-lmtt-10">_edit</span><span 
+class="ec-lmtt-10">_automation</span><span 
+class="ec-lmr-10">)</span>
+ <span 
+class="ec-lmr-10">oder Projekt-JSON bearbeiten</span>                         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-7-"><td  style="white-space:normal; text-align:left;" id="TBL-33-7-1"  
+class="td01"><!--l. 90--><p class="noindent" ><span 
+class="ec-lmr-10">Lese-/Schreibflags</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-33-7-2"  
+class="td11"> <!--l. 90--><p class="noindent" ><span 
+class="ec-lmr-10">kein UI-Einstieg</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-33-7-3"  
+class="td10"> <!--l. 90--><p class="noindent" ><span 
+class="ec-lmr-10">Badges sind reine Anzeige; Attribute </span><span 
+class="ec-lmr-10">über MCP</span>
+ <span 
+class="ec-lmtt-10">setAutomationLane</span>                        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-33-8-"><td  style="white-space:normal; text-align:left;" id="TBL-33-8-1"  
+class="td01">                   </td></tr></table></div><a 
+ id="x1-84005r3"></a>
+<a 
+ id="x1-84006"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">UI-Bearbeitungseinstiege f</span><span 
+class="ec-lmr-10">ür Automationspunkte</span>
+</span></div><!--tex4ht:label?: x1-84005r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 98--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 98--><p class="noindent" ><img 
+src="figures/automation-point-edit.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-84007r2"></a>
+<a 
+ id="x1-84008"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;8.2:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Ein  durch  Klick  in  ein  Spurband  hinzugef</span><span 
+class="ec-lmr-10">ügter  Punkt  mit  sichtbarer  Kurve  und</span>
+<span 
+class="ec-lmr-10">Lese-/Schreib-Badge</span>                                                                         </span></div><!--tex4ht:label?: x1-84007r8 -->
+                                                                                          
+                                                                                          
+<!--l. 98--><p class="indent" >   </div><hr class="endfigure">
+<a 
+ id="x1-84009r126"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.3   </span> <a 
+ id="x1-850003"></a>Punkte, Kurven und Auswertung</h3>
+<!--l. 101--><p class="noindent" >Yeban nutzt eine ganzzahlige Uhr mit 960 PPQ, nicht Samples oder Fließkommasekunden. Übliche
+Umrechnungen:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 103--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-34" class="tabular" 
+ 
+><colgroup id="TBL-34-1g"><col 
+id="TBL-34-1"><col 
+id="TBL-34-2"><col 
+id="TBL-34-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-34-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-34-1-1"  
+class="td01"><span 
+class="ec-lmr-10">Dauer                       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-1-2"  
+class="td11"> <span 
+class="ec-lmr-10">Ticks </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-1-3"  
+class="td10"> <span 
+class="ec-lmr-10">Position im 4/4                              </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-34-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-34-2-1"  
+class="td01"><span 
+class="ec-lmr-10">Viertelnote (ein Schlag) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-2-2"  
+class="td11"> <span 
+class="ec-lmr-10">960    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-2-3"  
+class="td10"> <span 
+class="ec-lmr-10">ein Takt = vier Schl</span><span 
+class="ec-lmr-10">äge = 3,840 Ticks</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-34-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-34-3-1"  
+class="td01"><span 
+class="ec-lmr-10">Sechzehntelnote            </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-3-2"  
+class="td11"> <span 
+class="ec-lmr-10">240    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-3-3"  
+class="td10"> <span 
+class="ec-lmr-10">ein Takt = sechzehn Sechzehntel       </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-34-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-34-4-1"  
+class="td01"><span 
+class="ec-lmr-10">Ein Takt                     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-4-2"  
+class="td11"> <span 
+class="ec-lmr-10">3,840 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-34-4-3"  
+class="td10"> <span 
+class="ec-lmr-10">acht Takte = 30,720 Ticks                </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-34-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-34-5-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-85001r4"></a>
+<a 
+ id="x1-85002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.4: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Tick-Umrechnungen f</span><span 
+class="ec-lmr-10">ür Automationspunkte</span>
+</span></div><!--tex4ht:label?: x1-85001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 119--><p class="indent" >   Zwischen zwei benachbarten Punkten wird der Wert mit der Kurve des linken Punkts interpoliert. Eine
+Kurve ändert nur die Form zum nächsten Punkt; sie ändert nicht die Endpunktwerte. Alle vier Kurven
+treffen beide Endpunkte exakt und schießen nicht über:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 121--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-35" class="tabular" 
+ 
+><colgroup id="TBL-35-1g"><col 
+id="TBL-35-1"><col 
+id="TBL-35-2"><col 
+id="TBL-35-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-1-"><td  style="white-space:normal; text-align:left;" id="TBL-35-1-1"  
+class="td01"><!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">Serialisierter</span>
+<span 
+class="ec-lmr-10">Name</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-35-1-2"  
+class="td11"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">Normalisiertes</span>
+ <span 
+class="ec-lmr-10">Gewicht </span><span 
+class="cmmi-10">u</span><span 
+class="cmr-10">(</span><span 
+class="cmmi-10">t</span><span 
+class="cmr-10">)</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-35-1-3"  
+class="td10"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">Gef</span><span 
+class="ec-lmr-10">ühl/Nutzung</span>                                                                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-2-"><td  style="white-space:normal; text-align:left;" id="TBL-35-2-1"  
+class="td01"><!--l. 128--><p class="noindent" ><span 
+class="ec-lmtt-10">Linear</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-35-2-2"  
+class="td11"> <!--l. 128--><p class="noindent" ><span 
+class="cmmi-10">t</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-35-2-3"  
+class="td10"> <!--l. 128--><p class="noindent" ><span 
+class="ec-lmr-10">Fader mit konstanter Geschwindigkeit; am h</span><span 
+class="ec-lmr-10">äufigsten</span>                  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-3-"><td  style="white-space:normal; text-align:left;" id="TBL-35-3-1"  
+class="td01"><!--l. 129--><p class="noindent" ><span 
+class="ec-lmtt-10">Exponential</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-35-3-2"  
+class="td11"> <!--l. 129--><p class="noindent" ><span 
+class="cmmi-10">t</span><sup><span 
+class="cmr-7">2</span></sup>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-35-3-3"  
+class="td10"> <!--l. 129--><p class="noindent" ><span 
+class="ec-lmr-10">langsam, dann schnell; </span><span 
+class="ec-lmr-10">&#8222;am Ende anheben</span><span 
+class="ec-lmr-10">&#8220;</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-4-"><td  style="white-space:normal; text-align:left;" id="TBL-35-4-1"  
+class="td01"><!--l. 130--><p class="noindent" ><span 
+class="ec-lmtt-10">Logarithmic</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-35-4-2"  
+class="td11"> <!--l. 130--><p class="noindent" ><span 
+class="cmmi-10">t</span><span 
+class="cmr-10">(2 </span><span 
+class="cmsy-10">- </span><span 
+class="cmmi-10">t</span><span 
+class="cmr-10">)</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-35-4-3"  
+class="td10"> <!--l. 130--><p class="noindent" ><span 
+class="ec-lmr-10">schnell, dann langsam; </span><span 
+class="ec-lmr-10">&#8222;Wert erreichen, dann halten</span><span 
+class="ec-lmr-10">&#8220;</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-5-"><td  style="white-space:normal; text-align:left;" id="TBL-35-5-1"  
+class="td01"><!--l. 131--><p class="noindent" ><span 
+class="ec-lmtt-10">SCurve</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-35-5-2"  
+class="td11"> <!--l. 131--><p class="noindent" ><span 
+class="cmmi-10">t</span><sup><span 
+class="cmr-7">2</span></sup><span 
+class="cmr-10">(3 </span><span 
+class="cmsy-10">- </span><span 
+class="cmr-10">2</span><span 
+class="cmmi-10">t</span><span 
+class="cmr-10">)</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-35-5-3"  
+class="td10"> <!--l. 131--><p class="noindent" ><span 
+class="ec-lmr-10">an     beiden     Enden     langsam,     in     der     Mitte     schnell;</span>
+ <span 
+class="ec-lmr-10">Abschnitts</span><span 
+class="ec-lmr-10">übergaben</span>                                                            </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-35-6-"><td  style="white-space:normal; text-align:left;" id="TBL-35-6-1"  
+class="td01">              </td></tr></table></div><a 
+ id="x1-85003r5"></a>
+<a 
+ id="x1-85004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.5: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Automationskurven; </span><span 
+class="cmmi-10">t </span><span 
+class="ec-lmr-10">ist die normalisierte Position zwischen zwei benachbarten Punkten</span>
+</span></div><!--tex4ht:label?: x1-85003r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 138--><p class="indent" >   Grenzregeln:
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 141--><p class="noindent" >Vor dem ersten Punkt wird der erste Wert gehalten; nach dem letzten Punkt der letzte Wert.
+     Es gibt keine Extrapolation.
+     </li>
+     <li class="itemize">
+     <!--l. 142--><p class="noindent" >Eine leere Spur hat keinen Automationswert; Wiedergabe und Export fallen auf den statischen
+     Wert zurück.
+     </li>
+     <li class="itemize">
+     <!--l. 143--><p class="noindent" >Teilen sich mehrere Punkte einen Tick, gewinnt der Punkt mit der größten Punkt-ID. Die UI
+     aktualisiert einen vorhandenen Punkt, daher erzeugt normales Bearbeiten keine Duplikate an
+     einem Tick.
+     </li>
+     <li class="itemize">
+     <!--l. 144--><p class="noindent" >Ein Wert außerhalb des Anzeigebereichs wird vom Modell behalten; die UI klemmt nur die
+     Pixelposition. Schließen Sie nicht von einer Kurve, die das Band oben berührt, auf &#8222;der Wert
+     wurde geklemmt&#8220;.</li></ul>
+<a 
+ id="x1-85005r131"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.4   </span> <a 
+ id="x1-860004"></a>Lese-Schalter und Schreibmodi</h3>
+<!--l. 149--><p class="noindent" >Jede Spur hat zwei unabhängige Zustände: <span 
+class="ec-lmtt-10x-x-109">readEnabled </span>und <span 
+class="ec-lmtt-10x-x-109">writeMode</span>. Lesen ist standardmäßig an.
+Wird es ausgeschaltet, gibt der Auswertungseinstieg &#8222;kein Automationswert&#8220; zurück; Wiedergabe
+und Export fallen auf den statischen Wert zurück. Die Kurve bleibt, gilt aber nicht mehr.
+Schreiben ist standardmäßig <span 
+class="ec-lmtt-10x-x-109">Off</span>. Es ist kein Aufnahmeknopf; es ist ein im Dokument gespeichertes
+Tor.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 151--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-36" class="tabular" 
+ 
+><colgroup id="TBL-36-1g"><col 
+id="TBL-36-1"><col 
+id="TBL-36-2"><col 
+id="TBL-36-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-1-"><td  style="white-space:normal; text-align:left;" id="TBL-36-1-1"  
+class="td01"><!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Schreibmodus</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-36-1-2"  
+class="td11"> <!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Gedachte Bedeutung</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-36-1-3"  
+class="td10"> <!--l. 156--><p class="noindent" ><span 
+class="ec-lmr-10">Aktuelle Implementierung</span>                            </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-2-"><td  style="white-space:normal; text-align:left;" id="TBL-36-2-1"  
+class="td01"><!--l. 158--><p class="noindent" ><span 
+class="ec-lmtt-10">Off</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-36-2-2"  
+class="td11"> <!--l. 158--><p class="noindent" ><span 
+class="ec-lmr-10">nicht aufnehmen</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-36-2-3"  
+class="td10"> <!--l. 158--><p class="noindent" ><span 
+class="ec-lmr-10">Tor  geschlossen;  keine  Geste  schreibt  einen</span>
+ <span 
+class="ec-lmr-10">Punkt</span>                                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-3-"><td  style="white-space:normal; text-align:left;" id="TBL-36-3-1"  
+class="td01"><!--l. 159--><p class="noindent" ><span 
+class="ec-lmtt-10">Write</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-36-3-2"  
+class="td11"> <!--l. 159--><p class="noindent" ><span 
+class="ec-lmr-10">schreiben,       wann       immer</span>
+ <span 
+class="ec-lmr-10">sich der Parameter w</span><span 
+class="ec-lmr-10">ährend der</span>
+ <span 
+class="ec-lmr-10">Wiedergabe </span><span 
+class="ec-lmr-10">ändert</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-36-3-3"  
+class="td10"> <!--l. 159--><p class="noindent" ><span 
+class="ec-lmr-10">schreibt   nur   einen   Punkt   beim   Loslassen</span>
+ <span 
+class="ec-lmr-10">einer  Volume-/Pan-/EQ-Low-Gain-Geste;  kein</span>
+ <span 
+class="ec-lmr-10">&#8222;Schreiben w</span><span 
+class="ec-lmr-10">ährend der Wiedergabe</span><span 
+class="ec-lmr-10">&#8220;</span>             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-4-"><td  style="white-space:normal; text-align:left;" id="TBL-36-4-1"  
+class="td01"><!--l. 160--><p class="noindent" ><span 
+class="ec-lmtt-10">Touch</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-36-4-2"  
+class="td11"> <!--l. 160--><p class="noindent" ><span 
+class="ec-lmr-10">nur schreiben, solange der Regler</span>
+ <span 
+class="ec-lmr-10">ber</span><span 
+class="ec-lmr-10">ührt  wird;  beim  Loslassen</span>
+ <span 
+class="ec-lmr-10">stoppen</span>                                 </td><td  style="white-space:normal; text-align:left;" id="TBL-36-4-3"  
+class="td10"> <!--l. 160--><p class="noindent" ><span 
+class="ec-lmr-10">derselbe    Freigabepfad    wie    </span><span 
+class="ec-lmtt-10">Write</span><span 
+class="ec-lmr-10">;    kein</span>
+ <span 
+class="ec-lmr-10">zus</span><span 
+class="ec-lmr-10">ätzlicher Zweig</span>                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-5-"><td  style="white-space:normal; text-align:left;" id="TBL-36-5-1"  
+class="td01"><!--l. 161--><p class="noindent" ><span 
+class="ec-lmtt-10">Latch</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-36-5-2"  
+class="td11"> <!--l. 161--><p class="noindent" ><span 
+class="ec-lmr-10">weiterschreiben       bis       zum</span>
+ <span 
+class="ec-lmr-10">ausdr</span><span 
+class="ec-lmr-10">ücklichen Stopp</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-36-5-3"  
+class="td10"> <!--l. 161--><p class="noindent" ><span 
+class="ec-lmr-10">derselbe Freigabepfad wie </span><span 
+class="ec-lmtt-10">Write</span><span 
+class="ec-lmr-10">; kein </span><span 
+class="ec-lmr-10">&#8222;Latch</span>
+ <span 
+class="ec-lmr-10">bis Stopp</span><span 
+class="ec-lmr-10">&#8220;</span>                                                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-36-6-"><td  style="white-space:normal; text-align:left;" id="TBL-36-6-1"  
+class="td01">              </td></tr></table></div><a 
+ id="x1-86001r6"></a>
+<a 
+ id="x1-86002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.6:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Gedachte  Bedeutung  der  vier  Schreibmodi  und  die  aktuelle  Implementierung;  die  drei</span>
+<span 
+class="ec-lmr-10">Nicht-</span><span 
+class="ec-lmtt-10">Off</span><span 
+class="ec-lmr-10">-Modi sind noch nicht getrennt</span>
+</span></div><!--tex4ht:label?: x1-86001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 168--><p class="indent" >   Die UI malt den Lese-/Schreibzustand derzeit nur als Badge. Es gibt keinen Schalter, keine
+Aufnahmebereitschaft und keinen Moduswähler. Um <span 
+class="ec-lmtt-10x-x-109">readEnabled</span>, <span 
+class="ec-lmtt-10x-x-109">writeMode </span>oder eine explizite <span 
+class="ec-lmtt-10x-x-109">domain</span>
+zu ändern, nutzen Sie MCP <span 
+class="ec-lmtt-10x-x-109">yeban</span><span 
+class="ec-lmtt-10x-x-109">_edit</span><span 
+class="ec-lmtt-10x-x-109">_notes </span>mit <span 
+class="ec-lmtt-10x-x-109">kind: "setAutomationLane" </span>in <span 
+class="ec-lmtt-10x-x-109">ops</span>; um die ganze
+Spur zu entfernen, <span 
+class="ec-lmtt-10x-x-109">remove: true </span>in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das
+Modell verweigert die implizite Form &#8222;keine Punkte, Lesen an, Off, kein Override&#8220; zu persistieren.
+Schreiben Sie den ersten Punkt über <span 
+class="ec-lmtt-10x-x-109">yeban</span><span 
+class="ec-lmtt-10x-x-109">_edit</span><span 
+class="ec-lmtt-10x-x-109">_automation</span>; die Spur erscheint mit dem Punkt, dann
+lassen sich ihre Attribute ändern.
+<a 
+ id="x1-86003r105"></a>
+   <h4 class="subsectionHead"><span class="titlemark">8.4.1   </span> <a 
+ id="x1-870001"></a>Aufnahme schreibt tatsächlich einen Punkt</h4>
+<!--l. 172--><p class="noindent" >Automatationsaufnahme passiert nur während der Wiedergabe und nur beim Loslassen einer Geste. Genau
+drei Gesten schreiben derzeit einen Punkt:
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">der Spur-Fader im Mixer (<span 
+class="ec-lmtt-10x-x-109">TrackVolume</span>);
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">der Spur-Pan-Regler im Mixer (<span 
+class="ec-lmtt-10x-x-109">TrackPan</span>);
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">der EQ-Low-Shelf-Gain im Geräterack (<span 
+class="ec-lmtt-10x-x-109">DeviceParam</span>, nur der Parameter EQ-Low-Gain).</dd></dl>
+<!--l. 180--><p class="indent" >   Beim Loslassen wird der aktuelle Abspielkopf-Tick erfasst und ein Punkt geschrieben. Zwischenwerte
+während des Ziehens bilden keine Kurve. Drücken und Loslassen ohne Bewegung, Zurückziehen auf den
+Ausgangswert, gestoppte Wiedergabe, eine fehlende Spur und <span 
+class="ec-lmtt-10x-x-109">writeMode: Off </span>schreiben nichts.
+Send-Gain-Slider, Makros und MIDI CC haben keinen automatischen Aufnahmepfad. Der
+Send-Gain-Slider ändert den Routing-Edge-Gain; er schreibt keinen <span 
+class="ec-lmtt-10x-x-109">SendGain</span>-Punkt.
+<!--l. 182--><p class="indent" >   Im aktuellen Build bedeutet ein Schreibmodus also praktisch &#8222;erlaubt diese Spur einen Punkt beim
+Loslassen&#8220;, nicht vier verschiedene Aufnahmeverhalten. Für eine kontinuierliche Kurve setzen Sie Punkte
+per Klick oder schreiben sie gesammelt über MCP.
+<a 
+ id="x1-87004r134"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.5   </span> <a 
+ id="x1-880005"></a>Die vier Hauptziele schreiben</h3>
+<a 
+ id="x1-88001r136"></a>
+   <h4 class="subsectionHead"><span class="titlemark">8.5.1   </span> <a 
+ id="x1-890001"></a>Volume</h4>
+<!--l. 188--><p class="noindent" ><span 
+class="ec-lmtt-10x-x-109">TrackVolume</span>-Werte sind absolute dB, kein Offset vom Fader. Existiert Automation, wird der statische
+<span 
+class="ec-lmtt-10x-x-109">volume</span><span 
+class="ec-lmtt-10x-x-109">_db </span>durch die Kurve ersetzt; nur ohne Automation gilt der statische Wert. Soll der ganze Song nahe
+<span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6 </span>dB liegen, schreiben Sie <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6 </span>auch auf die Kurve; schreiben Sie nicht <span 
+class="cmr-10x-x-109">0 </span>und erwarten, dass es sich zum
+Fader addiert.
+<!--l. 190--><p class="indent" >   Nutzung nach Abschnitt: in der Strophe herunterziehen, im Refrain wiederherstellen, im Outro
+ausblenden. Beispiel über acht Takte im 4/4 (30,720 Ticks):
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 192--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-37" class="tabular" 
+ 
+><colgroup id="TBL-37-1g"><col 
+id="TBL-37-1"><col 
+id="TBL-37-2"><col 
+id="TBL-37-3"><col 
+id="TBL-37-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-1-1"  
+class="td01"><span 
+class="ec-lmr-10">Tick   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-1-2"  
+class="td11"> <span 
+class="ec-lmr-10">Takt       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-1-3"  
+class="td11"> <span 
+class="ec-lmr-10">Wert     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-1-4"  
+class="td10"> <span 
+class="ec-lmr-10">Absicht                       </span></td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-2-1"  
+class="td01"><span 
+class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-2-2"  
+class="td11"> <span 
+class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-2-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">18 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-2-4"  
+class="td10"> <span 
+class="ec-lmr-10">Intro startet sehr leise</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-3-1"  
+class="td01"><span 
+class="ec-lmr-10">7,680   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-3-2"  
+class="td11"> <span 
+class="ec-lmr-10">3           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-3-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6 </span><span 
+class="ec-lmr-10">dB   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-3-4"  
+class="td10"> <span 
+class="ec-lmr-10">Strophe setzt ein          </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-4-1"  
+class="td01"><span 
+class="ec-lmr-10">15,360 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-4-2"  
+class="td11"> <span 
+class="ec-lmr-10">5           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-4-3"  
+class="td11"> <span 
+class="cmr-10">0 </span><span 
+class="ec-lmr-10">dB     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-4-4"  
+class="td10"> <span 
+class="ec-lmr-10">Refrain auf vollem Fader</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-5-1"  
+class="td01"><span 
+class="ec-lmr-10">23,040 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-5-2"  
+class="td11"> <span 
+class="ec-lmr-10">7           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-5-3"  
+class="td11"> <span 
+class="cmr-10">0 </span><span 
+class="ec-lmr-10">dB     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-5-4"  
+class="td10"> <span 
+class="ec-lmr-10">halten                        </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-6-1"  
+class="td01"><span 
+class="ec-lmr-10">30,720 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-6-2"  
+class="td11"> <span 
+class="ec-lmr-10">9 (Ende) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-6-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">12 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-37-6-4"  
+class="td10"> <span 
+class="ec-lmr-10">Outro zieht zur</span><span 
+class="ec-lmr-10">ück        </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-37-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-37-7-1"  
+class="td01">      </td></tr></table></div><a 
+ id="x1-89001r7"></a>
+<a 
+ id="x1-89002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.7: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Beispiel f</span><span 
+class="ec-lmr-10">ür Volume-Automation; Werte sind absolute dB</span>
+</span></div><!--tex4ht:label?: x1-89001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<a 
+ id="x1-89003r138"></a>
+   <h4 class="subsectionHead"><span class="titlemark">8.5.2   </span> <a 
+ id="x1-900002"></a>Pan</h4>
+<!--l. 212--><p class="noindent" ><span 
+class="ec-lmtt-10x-x-109">TrackPan</span>-Werte sind absolute Positionen von <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">1 </span>bis <span 
+class="cmr-10x-x-109">+1</span>. Sie nutzen das Pan-Gesetz und die Regel
+&#8222;Mitte-Identität&#8220; aus Kapitel 7: Bei <span 
+class="cmr-10x-x-109">0 </span>werden beide Kanäle mit 1 multipliziert; sobald der Wert
+die Mitte verlässt, fällt er auf das gewählte Gesetz. Das Vorgabegesetz von <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">3 </span>dB hat einen
+Sprung von 3.01 dB zwischen Mitte und dem kleinsten Wert ungleich null. Eine Automation von
+<span 
+class="cmr-10x-x-109">0 </span>nach <span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">6 </span>erzeugt daher diesen Sprung, wenn die Kurve die Mitte verlässt; nutzen Sie sie
+nicht für eine nahtlose Spreizung aus der Mitte. Um den Sprung zu vermeiden, bleiben Sie
+im Abschnitt in der Mitte oder starten Sie bei einem Wert ungleich null und überqueren nie
+<span 
+class="cmr-10x-x-109">0</span>.
+<!--l. 214--><p class="indent" >   Beispiel: Mitte in der Strophe halten, das Stereomaterial im Refrain auf <span 
+class="cmsy-10x-x-109">±</span><span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">6 </span>spreizen, im Outro zur
+Mitte zurück:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 216--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-38" class="tabular" 
+ 
+><colgroup id="TBL-38-1g"><col 
+id="TBL-38-1"><col 
+id="TBL-38-2"><col 
+id="TBL-38-3"><col 
+id="TBL-38-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-1-1"  
+class="td01"><span 
+class="ec-lmr-10">Tick   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-1-2"  
+class="td11"> <span 
+class="ec-lmr-10">Takt       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-1-3"  
+class="td11"> <span 
+class="ec-lmr-10">Wert </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-1-4"  
+class="td10"> <span 
+class="ec-lmr-10">Absicht                         </span></td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-2-1"  
+class="td01"><span 
+class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-2-2"  
+class="td11"> <span 
+class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-2-3"  
+class="td11"> <span 
+class="cmr-10">0 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-2-4"  
+class="td10"> <span 
+class="ec-lmr-10">Intro mittig</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-3-1"  
+class="td01"><span 
+class="ec-lmr-10">7,680   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-3-2"  
+class="td11"> <span 
+class="ec-lmr-10">3           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-3-3"  
+class="td11"> <span 
+class="cmr-10">0      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-3-4"  
+class="td10"> <span 
+class="ec-lmr-10">Strophe noch mittig         </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-4-1"  
+class="td01"><span 
+class="ec-lmr-10">15,360 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-4-2"  
+class="td11"> <span 
+class="ec-lmr-10">5           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-4-3"  
+class="td11"> <span 
+class="cmr-10">+0</span><span 
+class="cmmi-10">.</span><span 
+class="cmr-10">6  </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-4-4"  
+class="td10"> <span 
+class="ec-lmr-10">Refrain spreizt nach rechts</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-5-1"  
+class="td01"><span 
+class="ec-lmr-10">23,040 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-5-2"  
+class="td11"> <span 
+class="ec-lmr-10">7           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-5-3"  
+class="td11"> <span 
+class="cmr-10">+0</span><span 
+class="cmmi-10">.</span><span 
+class="cmr-10">6  </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-5-4"  
+class="td10"> <span 
+class="ec-lmr-10">halten                           </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-6-1"  
+class="td01"><span 
+class="ec-lmr-10">30,720 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-6-2"  
+class="td11"> <span 
+class="ec-lmr-10">9 (Ende) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-6-3"  
+class="td11"> <span 
+class="cmr-10">0      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-38-6-4"  
+class="td10"> <span 
+class="ec-lmr-10">zur</span><span 
+class="ec-lmr-10">ück zur Mitte             </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-38-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-38-7-1"  
+class="td01">      </td></tr></table></div><a 
+ id="x1-90001r8"></a>
+<a 
+ id="x1-90002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.8: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Beispiel f</span><span 
+class="ec-lmr-10">ür Pan-Automation; Spreizung im Refrain, R</span><span 
+class="ec-lmr-10">ückkehr zur Mitte im Outro</span>
+</span></div><!--tex4ht:label?: x1-90001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 234--><p class="indent" >   Ist die Quelle mono, ändert Pan-Automation nur die Links/Rechts-Verteilung; sie erzeugt
+keine neue Stereoinformation. Breite gehört weiterhin zur M/S-Stufe des Kanalzugs (Kapitel
+7).
+<a 
+ id="x1-90003r140"></a>
+   <h4 class="subsectionHead"><span class="titlemark">8.5.3   </span> <a 
+ id="x1-910003"></a>Sends</h4>
+<!--l. 238--><p class="noindent" ><span 
+class="ec-lmtt-10x-x-109">SendGain </span>adressiert eine Routing-Edge, nicht &#8222;Send Nummer drei&#8220;. Die Send-Zeile in der UI zeigt die
+Edge-ID nicht; das Spurlabel zeigt &#8222;Send &#x003C;Edge-ID&#x003E;&#8220;. Lesen Sie die <span 
+class="ec-lmtt-10x-x-109">edgeId </span>aus einer Projektabfrage
+oder dem Projekt-JSON. Der Wert ist der absolute Gain der Edge in dB, kein Offset vom statischen Send.
+Ist <span 
+class="ec-lmtt-10x-x-109">gain</span><span 
+class="ec-lmtt-10x-x-109">_db </span>der Edge <span 
+class="ec-lmtt-10x-x-109">None</span>, ist der statische Wert Einheit 0 dB. Ist der statische Send <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6 </span>dB, muss auch
+der erste Kurvenpunkt <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6 </span>sein; sonst springt der Send beim Einschalten der Automation auf 0
+dB.
+<!--l. 240--><p class="indent" >   Beispiel: <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6 </span>dB in der Strophe halten, auf der ersten Refrainzählzeit einen kurzen <span 
+class="cmr-10x-x-109">+3</span>-dB-Schub, dann
+zurück auf <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6</span>:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 242--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-39" class="tabular" 
+ 
+><colgroup id="TBL-39-1g"><col 
+id="TBL-39-1"><col 
+id="TBL-39-2"><col 
+id="TBL-39-3"><col 
+id="TBL-39-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-1-1"  
+class="td01"><span 
+class="ec-lmr-10">Tick   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-1-2"  
+class="td11"> <span 
+class="ec-lmr-10">Takt       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-1-3"  
+class="td11"> <span 
+class="ec-lmr-10">Wert   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-1-4"  
+class="td10"> <span 
+class="ec-lmr-10">Absicht                            </span></td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-2-1"  
+class="td01"><span 
+class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-2-2"  
+class="td11"> <span 
+class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-2-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-2-4"  
+class="td10"> <span 
+class="ec-lmr-10">statischen Send treffen</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-3-1"  
+class="td01"><span 
+class="ec-lmr-10">15,360 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-3-2"  
+class="td11"> <span 
+class="ec-lmr-10">5           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-3-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-3-4"  
+class="td10"> <span 
+class="ec-lmr-10">Refrainbeginn noch gehalten</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-4-1"  
+class="td01"><span 
+class="ec-lmr-10">17,280 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-4-2"  
+class="td11"> <span 
+class="ec-lmr-10">5.5         </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-4-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">3 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-4-4"  
+class="td10"> <span 
+class="ec-lmr-10">kurzer Schub                    </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-5-1"  
+class="td01"><span 
+class="ec-lmr-10">19,200 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-5-2"  
+class="td11"> <span 
+class="ec-lmr-10">6           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-5-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-5-4"  
+class="td10"> <span 
+class="ec-lmr-10">zur</span><span 
+class="ec-lmr-10">ück zum statischen Send </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-6-1"  
+class="td01"><span 
+class="ec-lmr-10">30,720 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-6-2"  
+class="td11"> <span 
+class="ec-lmr-10">9 (Ende) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-6-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-39-6-4"  
+class="td10"> <span 
+class="ec-lmr-10">halten                             </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-39-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-39-7-1"  
+class="td01">      </td></tr></table></div><a 
+ id="x1-91001r9"></a>
+<a 
+ id="x1-91002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.9: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Beispiel f</span><span 
+class="ec-lmr-10">ür Send-Gain-Automation; Werte sind absolute dB</span>
+</span></div><!--tex4ht:label?: x1-91001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 260--><p class="indent" >   Der Send-Gain-Slider schreibt keinen <span 
+class="ec-lmtt-10x-x-109">SendGain</span>-Punkt; die Kurve oben muss per Klick in eine Spur
+oder über MCP gesetzt werden. Das Live-Ergebnis hängt davon ab, ob die Edge tatsächlich Audio
+führt. Edges mit einer Live-Landung gelten in der Abhöre; Edges, die fehlen, nur Sidechain
+sind, von einem Bus kommen oder von einer nicht renderbaren Spur stammen, gelten nur im
+Offline-Export.
+<a 
+ id="x1-91003r142"></a>
+   <h4 class="subsectionHead"><span class="titlemark">8.5.4   </span> <a 
+ id="x1-920004"></a>Effekte</h4>
+<!--l. 264--><p class="noindent" ><span 
+class="ec-lmtt-10x-x-109">DeviceParam </span>adressiert &#8222;den Parameter an Geräteslot N, Parameterindex M&#8220;. Werte stehen in der nativen
+Einheit des Parameters; das Modell deklariert keinen generischen Bereich. Die Hochachse nutzt entweder
+eine explizite <span 
+class="ec-lmtt-10x-x-109">domain </span>der Spur oder passt sich an Minimum und Maximum der Kurve an. In der UI hat nur
+der EQ-Low-Shelf-Gain einen ziehbaren Parameter-Automationseinstieg; andere Geräteparameter lassen
+sich nur über MCP schreiben.
+<!--l. 266--><p class="indent" >   Beispiel: EQ-Low-Shelf-Gain (Parameterbereich <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">18</span>&#8211;<span 
+class="cmr-10x-x-109">+18 </span>dB, Vorgabe 0 dB) in der Strophe leicht
+absenken, im Refrain leicht anheben:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 268--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-40" class="tabular" 
+ 
+><colgroup id="TBL-40-1g"><col 
+id="TBL-40-1"><col 
+id="TBL-40-2"><col 
+id="TBL-40-3"><col 
+id="TBL-40-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-1-1"  
+class="td01"><span 
+class="ec-lmr-10">Tick   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-1-2"  
+class="td11"> <span 
+class="ec-lmr-10">Takt       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-1-3"  
+class="td11"> <span 
+class="ec-lmr-10">Wert   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-1-4"  
+class="td10"> <span 
+class="ec-lmr-10">Absicht                              </span></td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-2-1"  
+class="td01"><span 
+class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-2-2"  
+class="td11"> <span 
+class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-2-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">2 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-2-4"  
+class="td10"> <span 
+class="ec-lmr-10">Strophe etwas d</span><span 
+class="ec-lmr-10">ünner</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-3-1"  
+class="td01"><span 
+class="ec-lmr-10">15,360 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-3-2"  
+class="td11"> <span 
+class="ec-lmr-10">5           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-3-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">2 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-3-4"  
+class="td10"> <span 
+class="ec-lmr-10">vor dem Refrain gehalten      </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-4-1"  
+class="td01"><span 
+class="ec-lmr-10">17,280 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-4-2"  
+class="td11"> <span 
+class="ec-lmr-10">5.5         </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-4-3"  
+class="td11"> <span 
+class="cmr-10">+3 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-4-4"  
+class="td10"> <span 
+class="ec-lmr-10">Low-Shelf im Refrain anheben</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-5-1"  
+class="td01"><span 
+class="ec-lmr-10">23,040 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-5-2"  
+class="td11"> <span 
+class="ec-lmr-10">7           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-5-3"  
+class="td11"> <span 
+class="cmr-10">+3 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-5-4"  
+class="td10"> <span 
+class="ec-lmr-10">halten                                </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-6-1"  
+class="td01"><span 
+class="ec-lmr-10">30,720 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-6-2"  
+class="td11"> <span 
+class="ec-lmr-10">9 (Ende) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-6-3"  
+class="td11"> <span 
+class="cmsy-10">-</span><span 
+class="cmr-10">2 </span><span 
+class="ec-lmr-10">dB </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-40-6-4"  
+class="td10"> <span 
+class="ec-lmr-10">zur</span><span 
+class="ec-lmr-10">ück zum Strophenwert      </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-40-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-40-7-1"  
+class="td01">      </td></tr></table></div><a 
+ id="x1-92001r10"></a>
+<a 
+ id="x1-92002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.10: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Beispiel f</span><span 
+class="ec-lmr-10">ür EQ-Low-Shelf-Automation; Werte in der nativen dB-Einheit des Parameters</span>
+</span></div><!--tex4ht:label?: x1-92001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 287--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 287--><p class="noindent" ><img 
+src="figures/automation-device-param.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-92003r3"></a>
+<a 
+ id="x1-92004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;8.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">EQ-Low-Shelf-Gain im Ger</span><span 
+class="ec-lmr-10">äterack und die passende Ger</span><span 
+class="ec-lmr-10">äteparameter-Spur; beide nutzen</span>
+<span 
+class="ec-lmr-10">denselben Slot-Index</span>                                                                         </span></div><!--tex4ht:label?: x1-92003r8 -->
+                                                                                          
+                                                                                          
+<!--l. 287--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 288--><p class="indent" >   Eine Geräteparameter-Spur speichert einen Slot-Index, keine Geräteidentität. Wird vor dem Ziel ein
+Gerät eingefügt oder gelöscht, zeigt derselbe Slot auf den Parameter eines anderen Geräts mit demselben
+Index. Yeban hat für diese Spur keine stabile <span 
+class="ec-lmtt-10x-x-109">device</span><span 
+class="ec-lmtt-10x-x-109">_id</span>-Adressierung. Prüfen Sie nach Änderungen der
+Gerätekette den Landepunkt der Spur erneut.
+<a 
+ id="x1-92005r137"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.6   </span> <a 
+ id="x1-930006"></a>Kurven nach Songabschnitt entwerfen</h3>
+
+<!--l. 292--><p class="noindent" >Übersetzen Sie &#8222;Abschnitt&#8220; in einen Tickbereich und entscheiden Sie dann, welches Ziel jede Änderung
+trägt. Häufen Sie nicht alles auf Volume:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 294--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-41" class="tabular" 
+ 
+><colgroup id="TBL-41-1g"><col 
+id="TBL-41-1"><col 
+id="TBL-41-2"><col 
+id="TBL-41-3"><col 
+id="TBL-41-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-1-"><td  style="white-space:normal; text-align:left;" id="TBL-41-1-1"  
+class="td01"><!--l. 299--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-41-1-2"  
+class="td11"> <!--l. 299--><p class="noindent" ><span 
+class="ec-lmr-10">Tickbereich</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-41-1-3"  
+class="td11"> <!--l. 299--><p class="noindent" ><span 
+class="ec-lmr-10">Hauptziel</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-41-1-4"  
+class="td10"> <!--l. 299--><p class="noindent" ><span 
+class="ec-lmr-10">Form</span>                                    </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-2-"><td  style="white-space:normal; text-align:left;" id="TBL-41-2-1"  
+class="td01"><!--l. 301--><p class="noindent" ><span 
+class="ec-lmr-10">Intro</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-41-2-2"  
+class="td11"> <!--l. 301--><p class="noindent" ><span 
+class="ec-lmr-10">0&#8211;7,680</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-41-2-3"  
+class="td11"> <!--l. 301--><p class="noindent" ><span 
+class="ec-lmr-10">Volume</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-41-2-4"  
+class="td10"> <!--l. 301--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">18 </span><span 
+class="ec-lmr-10">bis </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6</span><span 
+class="ec-lmr-10">, linear oder S-Kurve</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-3-"><td  style="white-space:normal; text-align:left;" id="TBL-41-3-1"  
+class="td01"><!--l. 302--><p class="noindent" ><span 
+class="ec-lmr-10">Strophe</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-41-3-2"  
+class="td11"> <!--l. 302--><p class="noindent" ><span 
+class="ec-lmr-10">7,680&#8211;15,360</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-41-3-3"  
+class="td11"> <!--l. 302--><p class="noindent" ><span 
+class="ec-lmr-10">Volume, Pan</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-41-3-4"  
+class="td10"> <!--l. 302--><p class="noindent" ><span 
+class="ec-lmr-10">Volume </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">6</span><span 
+class="ec-lmr-10">; Pan bleibt mittig</span>   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-4-"><td  style="white-space:normal; text-align:left;" id="TBL-41-4-1"  
+class="td01"><!--l. 303--><p class="noindent" ><span 
+class="ec-lmr-10">Refrain</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-41-4-2"  
+class="td11"> <!--l. 303--><p class="noindent" ><span 
+class="ec-lmr-10">15,360&#8211;23,040</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-41-4-3"  
+class="td11"> <!--l. 303--><p class="noindent" ><span 
+class="ec-lmr-10">Volume, Send, Effekt</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-41-4-4"  
+class="td10"> <!--l. 303--><p class="noindent" ><span 
+class="ec-lmr-10">Volume  0;  kurzer  Send-Schub;</span>
+ <span 
+class="ec-lmr-10">kleiner EQ-Low-Shelf-Hub</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-5-"><td  style="white-space:normal; text-align:left;" id="TBL-41-5-1"  
+class="td01"><!--l. 304--><p class="noindent" ><span 
+class="ec-lmr-10">Outro</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-41-5-2"  
+class="td11"> <!--l. 304--><p class="noindent" ><span 
+class="ec-lmr-10">23,040&#8211;30,720</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-41-5-3"  
+class="td11"> <!--l. 304--><p class="noindent" ><span 
+class="ec-lmr-10">Volume, Pan</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-41-5-4"  
+class="td10"> <!--l. 304--><p class="noindent" ><span 
+class="ec-lmr-10">Volume  zur</span><span 
+class="ec-lmr-10">ück  auf  </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">12</span><span 
+class="ec-lmr-10">;  Pan</span>
+ <span 
+class="ec-lmr-10">zur</span><span 
+class="ec-lmr-10">ück zur Mitte</span>                    </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-41-6-"><td  style="white-space:normal; text-align:left;" id="TBL-41-6-1"  
+class="td01">              </td></tr></table></div><a 
+ id="x1-93001r11"></a>
+<a 
+ id="x1-93002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.11: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Automationszuteilung f</span><span 
+class="ec-lmr-10">ür einen Acht-Takt-Abschnittsplan</span>
+</span></div><!--tex4ht:label?: x1-93001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 311--><p class="indent" >   Arbeitsablauf:
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Zuerst die statischen Werte setzen: Fader, Pan, Send-Menge und Geräteparameter sind die
+     Basis &#8222;ohne Automation&#8220;.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Um eine Spur zu erzeugen, den ersten Punkt über MCP schreiben, damit die Spur existiert;
+     dann Lesen/Schreiben und Anzeige-Domain mit <span 
+class="ec-lmtt-10x-x-109">setAutomationLane </span>setzen.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">In der Arrangement-Ansicht mit <span 
+class="ec-lmtt-10x-x-109">Cmd/Ctrl+Shift+A </span>bestätigen, dass die Spur sichtbar ist;
+     Punkte klicken oder gesammelt über MCP schreiben.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem">Zum Aufnehmen bestätigen, dass <span 
+class="ec-lmtt-10x-x-109">writeMode </span>der Spur nicht <span 
+class="ec-lmtt-10x-x-109">Off </span>ist, Wiedergabe starten,
+     Fader/Pan/EQ-Low-Shelf ziehen und zum Schreiben eines Punktes loslassen.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem">Über <span 
+class="ec-lmtt-10x-x-109">yeban</span><span 
+class="ec-lmtt-10x-x-109">_edit</span><span 
+class="ec-lmtt-10x-x-109">_automation </span>mit <span 
+class="ec-lmtt-10x-x-109">ticks </span>zurücklesen; prüfen, ob <span 
+class="ec-lmtt-10x-x-109">source automation </span>oder
+     <span 
+class="ec-lmtt-10x-x-109">static </span>ist.
+     </dd><dt class="enumerate-enumitem">
+   6. </dt><dd 
+class="enumerate-enumitem">Vor dem Export bestätigen, dass der Lese-Schalter an ist; eine Spur, die aus ist, gilt auch im
+     Export nicht.</dd></dl>
+<!--l. 322--><p class="indent" >   Live-Abhöre und Offline-Export haben nicht dieselben Landungspunkte. Halten Sie sie
+getrennt:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 324--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-42" class="tabular" 
+ 
+><colgroup id="TBL-42-1g"><col 
+id="TBL-42-1"><col 
+id="TBL-42-2"><col 
+id="TBL-42-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-1-"><td  style="white-space:normal; text-align:left;" id="TBL-42-1-1"  
+class="td01"><!--l. 329--><p class="noindent" ><span 
+class="ec-lmr-10">Ziel</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-42-1-2"  
+class="td11"> <!--l. 329--><p class="noindent" ><span 
+class="ec-lmr-10">Live-Abh</span><span 
+class="ec-lmr-10">öre</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-42-1-3"  
+class="td10"> <!--l. 329--><p class="noindent" ><span 
+class="ec-lmr-10">Offline-Export</span>                                         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-2-"><td  style="white-space:normal; text-align:left;" id="TBL-42-2-1"  
+class="td01"><!--l. 331--><p class="noindent" ><span 
+class="ec-lmtt-10">TrackVolume</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-42-2-2"  
+class="td11"> <!--l. 331--><p class="noindent" ><span 
+class="ec-lmr-10">gilt</span>                                  </td><td  style="white-space:normal; text-align:left;" id="TBL-42-2-3"  
+class="td10"> <!--l. 331--><p class="noindent" ><span 
+class="ec-lmr-10">gilt</span>                                                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-3-"><td  style="white-space:normal; text-align:left;" id="TBL-42-3-1"  
+class="td01"><!--l. 332--><p class="noindent" ><span 
+class="ec-lmtt-10">TrackPan</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-42-3-2"  
+class="td11"> <!--l. 332--><p class="noindent" ><span 
+class="ec-lmr-10">gilt</span>                                  </td><td  style="white-space:normal; text-align:left;" id="TBL-42-3-3"  
+class="td10"> <!--l. 332--><p class="noindent" ><span 
+class="ec-lmr-10">gilt</span>                                                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-4-"><td  style="white-space:normal; text-align:left;" id="TBL-42-4-1"  
+class="td01"><!--l. 333--><p class="noindent" ><span 
+class="ec-lmtt-10">SendGain</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-42-4-2"  
+class="td11"> <!--l. 333--><p class="noindent" ><span 
+class="ec-lmr-10">gilt,  wenn  die  Edge  Audio</span>
+ <span 
+class="ec-lmr-10">f</span><span 
+class="ec-lmr-10">ührt</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-42-4-3"  
+class="td10"> <!--l. 333--><p class="noindent" ><span 
+class="ec-lmr-10">gilt; eine Edge ohne Live-Landung gilt nur im</span>
+ <span 
+class="ec-lmr-10">Export</span>                                                  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-5-"><td  style="white-space:normal; text-align:left;" id="TBL-42-5-1"  
+class="td01"><!--l. 334--><p class="noindent" ><span 
+class="ec-lmtt-10">DeviceParam</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-42-5-2"  
+class="td11"> <!--l. 334--><p class="noindent" ><span 
+class="ec-lmr-10">nur </span><span 
+class="ec-lmtt-10">output</span><span 
+class="ec-lmtt-10">_gain</span><span 
+class="ec-lmtt-10">_db </span><span 
+class="ec-lmr-10">auf der</span>
+ <span 
+class="ec-lmr-10">Kanalzug-Quelle gilt</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-42-5-3"  
+class="td10"> <!--l. 334--><p class="noindent" ><span 
+class="ec-lmr-10">Insert-Ketten-Skalarparameter           gelten;</span>
+ <span 
+class="ec-lmr-10">unbekannte Namen nicht</span>                           </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-6-"><td  style="white-space:normal; text-align:left;" id="TBL-42-6-1"  
+class="td01"><!--l. 335--><p class="noindent" ><span 
+class="ec-lmtt-10">Macro</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-42-6-2"  
+class="td11"> <!--l. 335--><p class="noindent" ><span 
+class="ec-lmr-10">gilt nicht</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-42-6-3"  
+class="td10"> <!--l. 335--><p class="noindent" ><span 
+class="ec-lmr-10">gilt nicht</span>                                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-7-"><td  style="white-space:normal; text-align:left;" id="TBL-42-7-1"  
+class="td01"><!--l. 336--><p class="noindent" ><span 
+class="ec-lmtt-10">MidiCc</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-42-7-2"  
+class="td11"> <!--l. 336--><p class="noindent" ><span 
+class="ec-lmr-10">gilt nicht</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-42-7-3"  
+class="td10"> <!--l. 336--><p class="noindent" ><span 
+class="ec-lmr-10">gilt</span>                                                       </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-42-8-"><td  style="white-space:normal; text-align:left;" id="TBL-42-8-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-93009r12"></a>
+<a 
+ id="x1-93010"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.12: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Wo Automation in Abh</span><span 
+class="ec-lmr-10">öre und Export landet</span>
+</span></div><!--tex4ht:label?: x1-93009r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 343--><p class="indent" >   Das heißt: &#8222;Ich habe beim Abhören am EQ-Low-Shelf gedreht und einen Punkt aufgenommen&#8220;
+bedeutet nicht &#8222;ich habe die EQ-Änderung gehört&#8220;. Der EQ-Low-Shelf ist ein <span 
+class="ec-lmtt-10x-x-109">DeviceParam</span>; der Live-Pfad
+hat keinen Slot dafür. Der Punkt wird ins Projekt geschrieben, aber die Abhöre führt ihn nicht aus; der
+Export schon. Beurteilen Sie diese Kurve nicht allein über die Abhöre; rendern Sie mindestens einmal zur
+Kontrolle.
+<a 
+ id="x1-93011r147"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.7   </span> <a 
+ id="x1-940007"></a>Noch nicht vorhanden, und Grenzen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 347--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-43" class="tabular" 
+ 
+><colgroup id="TBL-43-1g"><col 
+id="TBL-43-1"><col 
+id="TBL-43-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-1-"><td  style="white-space:normal; text-align:left;" id="TBL-43-1-1"  
+class="td01"><!--l. 352--><p class="noindent" ><span 
+class="ec-lmr-10">Wunsch</span>                                          </td><td  style="white-space:normal; text-align:left;" id="TBL-43-1-2"  
+class="td10"> <!--l. 352--><p class="noindent" ><span 
+class="ec-lmr-10">Aktueller Stand in Yeban</span>                                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-2-"><td  style="white-space:normal; text-align:left;" id="TBL-43-2-1"  
+class="td01"><!--l. 354--><p class="noindent" ><span 
+class="ec-lmr-10">Spuren in der UI erzeugen/l</span><span 
+class="ec-lmr-10">öschen</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-43-2-2"  
+class="td10"> <!--l. 354--><p class="noindent" ><span 
+class="ec-lmr-10">nur durch Schreiben eines Punkts oder Projektbearbeitung;</span>
+ <span 
+class="ec-lmr-10">kein Men</span><span 
+class="ec-lmr-10">ü </span><span 
+class="ec-lmr-10">&#8222;Automationsziel hinzuf</span><span 
+class="ec-lmr-10">ügen</span><span 
+class="ec-lmr-10">&#8220;</span>                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-3-"><td  style="white-space:normal; text-align:left;" id="TBL-43-3-1"  
+class="td01"><!--l. 355--><p class="noindent" ><span 
+class="ec-lmr-10">Punkte     ziehen,     Rahmenauswahl,</span>
+<span 
+class="ec-lmr-10">Sammell</span><span 
+class="ec-lmr-10">öschen</span>                                 </td><td  style="white-space:normal; text-align:left;" id="TBL-43-3-2"  
+class="td10"> <!--l. 355--><p class="noindent" ><span 
+class="ec-lmr-10">keines; Klicken f</span><span 
+class="ec-lmr-10">ügt nur einen Punkt hinzu oder bearbeitet</span>
+ <span 
+class="ec-lmr-10">ihn</span>                                                                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-4-"><td  style="white-space:normal; text-align:left;" id="TBL-43-4-1"  
+class="td01"><!--l. 356--><p class="noindent" ><span 
+class="ec-lmr-10">Punktkurve </span><span 
+class="ec-lmr-10">ändern</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-43-4-2"  
+class="td10"> <!--l. 356--><p class="noindent" ><span 
+class="ec-lmr-10">keines; Klicken erh</span><span 
+class="ec-lmr-10">ält die Kurve, neue Punkte sind linear</span> </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-5-"><td  style="white-space:normal; text-align:left;" id="TBL-43-5-1"  
+class="td01"><!--l. 357--><p class="noindent" ><span 
+class="ec-lmr-10">Lese-/Schreibschalter                  und</span>
+<span 
+class="ec-lmr-10">Modusw</span><span 
+class="ec-lmr-10">ähler</span>                                    </td><td  style="white-space:normal; text-align:left;" id="TBL-43-5-2"  
+class="td10"> <!--l. 357--><p class="noindent" ><span 
+class="ec-lmr-10">keiner; Badges sind nur lesbar, Attribute </span><span 
+class="ec-lmr-10">über MCP</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-6-"><td  style="white-space:normal; text-align:left;" id="TBL-43-6-1"  
+class="td01"><!--l. 358--><p class="noindent" ><span 
+class="ec-lmr-10">Trennung </span><span 
+class="ec-lmtt-10">Write</span><span 
+class="ec-lmr-10">/</span><span 
+class="ec-lmtt-10">Touch</span><span 
+class="ec-lmr-10">/</span><span 
+class="ec-lmtt-10">Latch</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-43-6-2"  
+class="td10"> <!--l. 358--><p class="noindent" ><span 
+class="ec-lmr-10">keine; alle drei Nicht-</span><span 
+class="ec-lmtt-10">Off</span><span 
+class="ec-lmr-10">-Modi schreiben einen Punkt beim</span>
+ <span 
+class="ec-lmr-10">Loslassen</span>                                                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-7-"><td  style="white-space:normal; text-align:left;" id="TBL-43-7-1"  
+class="td01"><!--l. 359--><p class="noindent" ><span 
+class="ec-lmr-10">Kontinuierliche Faderaufnahme</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-43-7-2"  
+class="td10"> <!--l. 359--><p class="noindent" ><span 
+class="ec-lmr-10">keine; ein Loslassen schreibt einen Punkt</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-8-"><td  style="white-space:normal; text-align:left;" id="TBL-43-8-1"  
+class="td01"><!--l. 360--><p class="noindent" ><span 
+class="ec-lmr-10">Aufnahme des Send-Gain-Sliders</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-43-8-2"  
+class="td10"> <!--l. 360--><p class="noindent" ><span 
+class="ec-lmr-10">keine; der Slider </span><span 
+class="ec-lmr-10">ändert nur den statischen Routing-Gain</span>  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-9-"><td  style="white-space:normal; text-align:left;" id="TBL-43-9-1"  
+class="td01"><!--l. 361--><p class="noindent" ><span 
+class="ec-lmr-10">Makro-/MIDI-CC-Aufnahme</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-43-9-2"  
+class="td10"> <!--l. 361--><p class="noindent" ><span 
+class="ec-lmr-10">keine</span>                                                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-10-"><td  style="white-space:normal; text-align:left;" id="TBL-43-10-1"  
+class="td01"><!--l. 362--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitts-Container f</span><span 
+class="ec-lmr-10">ür Automation</span>    </td><td  style="white-space:normal; text-align:left;" id="TBL-43-10-2"  
+class="td10"> <!--l. 362--><p class="noindent" ><span 
+class="ec-lmr-10">keiner;  Kurven  liegen  auf  der  Tick-Achse  der  Spur  und</span>
+ <span 
+class="ec-lmr-10">bewegen sich nicht mit Abschnitten</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-11-"><td  style="white-space:normal; text-align:left;" id="TBL-43-11-1"  
+class="td01"><!--l. 363--><p class="noindent" ><span 
+class="ec-lmr-10">Visualisierung der Master-Bus-Spur</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-43-11-2"  
+class="td10"> <!--l. 363--><p class="noindent" ><span 
+class="ec-lmr-10">das Arrangement zeichnet Master-Bus-Spuren nicht</span>         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-12-"><td  style="white-space:normal; text-align:left;" id="TBL-43-12-1"  
+class="td01"><!--l. 364--><p class="noindent" ><span 
+class="ec-lmr-10">Stabile Ger</span><span 
+class="ec-lmr-10">äteparameter-Identit</span><span 
+class="ec-lmr-10">ät</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-43-12-2"  
+class="td10"> <!--l. 364--><p class="noindent" ><span 
+class="ec-lmr-10">keine;  Spuren  speichern  Slot-Indizes  und  k</span><span 
+class="ec-lmr-10">önnen  bei</span>
+ <span 
+class="ec-lmr-10">Ketten</span><span 
+class="ec-lmr-10">änderungen driften</span>                                          </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-13-"><td  style="white-space:normal; text-align:left;" id="TBL-43-13-1"  
+class="td01"><!--l. 365--><p class="noindent" ><span 
+class="ec-lmr-10">Punkt-Ausd</span><span 
+class="ec-lmr-10">ünnung/Vereinfachung</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-43-13-2"  
+class="td10"> <!--l. 365--><p class="noindent" ><span 
+class="ec-lmr-10">keine; jeder gespeicherte Punkt bleibt</span>                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-43-14-"><td  style="white-space:normal; text-align:left;" id="TBL-43-14-1"  
+class="td01">                                  </td></tr></table></div><a 
+ id="x1-94001r13"></a>
+<a 
+ id="x1-94002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.13: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Aktuelle Grenzen des Automations-Mixings</span>
+</span></div><!--tex4ht:label?: x1-94001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<a 
+ id="x1-94003r150"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.8   </span> <a 
+ id="x1-950008"></a>Referenztrack und Tipp aus der Mischpraxis</h3>
+<!--l. 374--><p class="noindent" ><strong>Referenztrack: Adele, &#8222;Rolling in the Deep&#8220;.</strong> Ein großer Teil des dramatischen Auftriebs kommt aus
+abschnittsweiser Pegel- und Atmosphären-Automation: Die Begleitung wird für das intime
+Erzählen der Strophe zurückgenommen, dann steigen Gesangs- und Ensembleenergie in den
+Refrain.
+<!--l. 376--><p class="noindent" >
+<span 
+class="colorbox" id="colorbox5"><div class="minipage"><strong>Tip.</strong>&#x00A0;  <strong>Ansatz  von  Andrew  Scheps</strong>  (Quelle:  Interviews  in  <span 
+class="ec-lmri-10x-x-109">Sound  On  Sound  </span>und  <span 
+class="ec-lmri-10x-x-109">Mix</span>
+<span 
+class="ec-lmri-10x-x-109">With  The  Masters</span>):  Musikalische  Dynamik  nicht  mit  übermäßiger  statischer  Kompression
+plätten;  Kompression  soll  Spitzen  zähmen,  dann  formt  Volume-Automation  Phrasen  und  den
+Refrain-Auftrieb.<br 
+class="newline" /><strong>In Yeban</strong>: Volume-Automationsspuren für Lead-Gesang und Begleitung öffnen, dem Gesang einen
+Refrain-Hub von +0.5 bis +1.5 dB geben und Effekt-Sends an Schlüsselphrasenenden fahren.    </div></span>
+<a 
+ id="x1-95001r152"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.9   </span> <a 
+ id="x1-960009"></a>Übung</h3>
+<!--l. 384--><p class="noindent" ><strong>Exercise.</strong>&#x00A0;
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Vier Takte Volume-Automation zeichnen: Takt 1 statisch, Takt 2 Anstieg, Takt 3 Abfall, Takt
+     4 statisch. Bestätigen, dass Kurve und Klang bei der Wiedergabe übereinstimmen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Statischen Fader und Automation im selben Abschnitt vergleichen; notieren, ob Automation
+     wirklich den Pegel ändert oder nur die Anzeige.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Den  Lese-/Schreibschalter  prüfen:  einen  Punkt  aufnehmen,  stoppen  und  bestätigen,  dass
+     spätere manuelle Faderbewegungen keine neuen Punkte geschrieben haben.</dd></dl>
+<a 
+ id="x1-96004r153"></a>
+   <h3 class="sectionHead"><span class="titlemark">8.10   </span> <a 
+ id="x1-9700010"></a>Zuordnung der Hilfethemen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 394--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-44" class="tabular" 
+ 
+><colgroup id="TBL-44-1g"><col 
+id="TBL-44-1"><col 
+id="TBL-44-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-1-"><td  style="white-space:normal; text-align:left;" id="TBL-44-1-1"  
+class="td01"><!--l. 399--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-44-1-2"  
+class="td10"> <!--l. 399--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der App</span>                                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-2-"><td  style="white-space:normal; text-align:left;" id="TBL-44-2-1"  
+class="td01"><!--l. 401--><p class="noindent" ><span 
+class="ec-lmr-10">Die Schichten der Automation</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-44-2-2"  
+class="td10"> <!--l. 401--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-layers</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-3-"><td  style="white-space:normal; text-align:left;" id="TBL-44-3-1"  
+class="td01"><!--l. 402--><p class="noindent" ><span 
+class="ec-lmr-10">Wie Spuren angezeigt werden</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-44-3-2"  
+class="td10"> <!--l. 402--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-lanes</span>                               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-4-"><td  style="white-space:normal; text-align:left;" id="TBL-44-4-1"  
+class="td01"><!--l. 403--><p class="noindent" ><span 
+class="ec-lmr-10">Punkte, Kurven und Auswertung</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-44-4-2"  
+class="td10"> <!--l. 403--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-points-curves</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-5-"><td  style="white-space:normal; text-align:left;" id="TBL-44-5-1"  
+class="td01"><!--l. 404--><p class="noindent" ><span 
+class="ec-lmr-10">Lese-Schalter und Schreibmodi</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-44-5-2"  
+class="td10"> <!--l. 404--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-read-write</span>                          </td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-6-"><td  style="white-space:normal; text-align:left;" id="TBL-44-6-1"  
+class="td01"><!--l. 405--><p class="noindent" ><span 
+class="ec-lmr-10">Aufnahme schreibt einen Punkt</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-44-6-2"  
+class="td10"> <!--l. 405--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-record-one-point</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-7-"><td  style="white-space:normal; text-align:left;" id="TBL-44-7-1"  
+class="td01"><!--l. 406--><p class="noindent" ><span 
+class="ec-lmr-10">Volume-Automation</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-44-7-2"  
+class="td10"> <!--l. 406--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-volume</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-8-"><td  style="white-space:normal; text-align:left;" id="TBL-44-8-1"  
+class="td01"><!--l. 407--><p class="noindent" ><span 
+class="ec-lmr-10">Pan-Automation</span>                             </td><td  style="white-space:normal; text-align:left;" id="TBL-44-8-2"  
+class="td10"> <!--l. 407--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-pan</span>                                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-9-"><td  style="white-space:normal; text-align:left;" id="TBL-44-9-1"  
+class="td01"><!--l. 408--><p class="noindent" ><span 
+class="ec-lmr-10">Send-Automation</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-44-9-2"  
+class="td10"> <!--l. 408--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-send</span>                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-10-"><td  style="white-space:normal; text-align:left;" id="TBL-44-10-1"  
+class="td01"><!--l. 409--><p class="noindent" ><span 
+class="ec-lmr-10">Effekt-Automation</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-44-10-2"  
+class="td10"> <!--l. 409--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-device-param</span>                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-11-"><td  style="white-space:normal; text-align:left;" id="TBL-44-11-1"  
+class="td01"><!--l. 410--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnittsentwurf und Landung</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-44-11-2"  
+class="td10"> <!--l. 410--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-section-plan</span>                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-12-"><td  style="white-space:normal; text-align:left;" id="TBL-44-12-1"  
+class="td01"><!--l. 411--><p class="noindent" ><span 
+class="ec-lmr-10">Aktuelle Grenzen</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-44-12-2"  
+class="td10"> <!--l. 411--><p class="noindent" ><span 
+class="ec-lmtt-10">automation-gaps</span>                                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-44-13-"><td  style="white-space:normal; text-align:left;" id="TBL-44-13-1"  
+class="td01">                                </td></tr></table></div><a 
+ id="x1-97001r14"></a>
+<a 
+ id="x1-97002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;8.14: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
+class="ec-lmr-10">ür Kapitel 8</span>
+</span></div><!--tex4ht:label?: x1-97001r8 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-9800010"></a>Weiterlesen</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 421--><p class="noindent" >           <a 
+href="https://www.ableton.com/en/blog/" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.ableton.com/en/blog/</span></a>  &#8212;   Ableton   blog:   Automationsspuren   und
+   Abschnittswechsel-Fälle ansehen und das Urteil ergänzen, wann man wie weit bewegt.
+   </li>
+   <li class="itemize">
+   <!--l. 422--><p class="noindent" >   <a 
+href="https://github.com/gradetwo/yeban" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://github.com/gradetwo/yeban</span></a>&#8212; Yeban-Repository: im Quellcode die echten Grenzen
+   von Automationszielen, Spuren und Lese-/Schreibflags prüfen.</li></ul>
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="08-automation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

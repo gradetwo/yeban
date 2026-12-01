@@ -4,7 +4,13 @@
 <title>버스와 마스터링 입문 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>버스와 마스터링 입문</h1>
 <blockquote class="classquote"><p>治大国若烹小鲜。</p><cite>《老子·第六十章》 / 노자, 제60장</cite><p class="gloss">번역: 큰 나라를 다스리는 것은 작은 생선을 조리하는 것과 같다. 해설: 마스터링은 마스터 버스에 가하는 가벼운 손길이며, 너무 많이 휘젓으면 믹스가 부서진다.</p></blockquote>
 <p>버스는 여러 트랙이 만나 함께 처리되는 지점이고, 마스터링은 곡이 세상으로 나가기 전의 마지막 버스 패스와 납품 점검이다. Yeban에는 별도의 마스터링 스위트가 없다. 실제 진입점은 세 곳뿐이다. AUX 리턴 트랙(<code>AuxReturn</code>), 페이더와 인서트 체인을 가진 마스터 버스(<code>Master</code>), 그리고 버스 리미터·포맷 설정·내보내기 후 측정 라인을 갖춘 내보내기 대화상자다. 라우드니스 목표, 트루 피크 상한, 라우드니스 노멀라이제이션은 CLI/MCP 경로에만 있고 GUI에는 해당 입력란이 없으며, 이 장은 그렇지 않은 척하지 않는다.</p>
@@ -62,7 +68,7 @@
 <ul><li><p><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 버스 처리, 리미터, 라우드니스에 관한 입문 자료를 읽고 마스터링 점검 순서를 채워 보라.</p></li><li><p><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Sound On Sound 리뷰: 마스터링 도구와 모니터링 리뷰를 읽으며 가벼운 손길이 플러그인을 쌓는 것보다 왜 어려운지 이해하라.</p></li></ul>
 <nav class="manual-pager"><a href="08-automation.html">← 자동화 믹싱</a><a href="10-from-rough-mix-to-finished.html">러프 믹스에서 완성본까지: 한 곡 전체 워크스루 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="09-bus-mastering.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="09-bus-mastering.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

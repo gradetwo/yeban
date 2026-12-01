@@ -4,7 +4,13 @@
 <title>스테레오 이미지와 패닝 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>스테레오 이미지와 패닝</h1>
 <blockquote class="classquote"><p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。</p><cite>《老子·第二章》 / 노자, 제2장</cite><p class="gloss">번역: 있음과 없음이 서로를 낳고, 어려움과 쉬움이 서로를 이루며, 길고 짧음이 서로를 드러내고, 높고 낮음이 서로를 기울이며, 음과 소리가 서로 화합하고, 앞과 뒤가 서로를 따른다. 해설: 스테레오는 관계적이다. 왼쪽은 오른쪽이 있어야 비로소 의미를 가진다.</p></blockquote>
 <p>팬은 “이 소리를 좌우 어디에 놓을까”에 답하고, 스테레오 폭은 “그 두 면이 얼마나 멀리 떨어져 있는가”에 답하며, 모노 호환성은 “좌우 채널을 합한 뒤 무엇이 남는가”에 답한다. 이 셋은 흔히 하나의 “이미지” 노브로 뭉뚱그려지지만, Yeban에서는 서로 다른 층에 있다. 소스의 트랙 팬, 채널 스트립 M/S 단의 폭, 스트립 모노메이커의 저역 좁힘, 컨트롤 룸 모니터 경로의 모노 점검이 그것이다. 이 장은 그 네 층을 따라가며, 제공되지 않는 컨트롤을 표시한다.</p>
@@ -69,7 +75,7 @@
 <ul><li><p><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 패닝, 폭, 모노 호환성 도해를 공부하고 좌우 관계를 채워 보라.</p></li><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 테크닉: 실제 믹스의 패닝 결정을 비교하고, 넓은 것이 자동으로 더 좋은 것은 아닌 이유를 익혀라.</p></li></ul>
 <nav class="manual-pager"><a href="06-modulation-coloration.html">← 모듈레이션과 컬러레이션</a><a href="08-automation.html">자동화 믹싱 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="07-stereo-image.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="07-stereo-image.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

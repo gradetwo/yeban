@@ -4,7 +4,13 @@
 <title>피아노 롤 — 예반 사용자 안내서 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>피아노 롤</h1>
 <p>% 예반 사용자 가이드 — 제4장: 피아노 롤 (한국어) % T-DOC-001 장별 납품, CH04 작업에 앞서 작성. % 출처: app.slint 롤 속성 및 메뉴, help.rs 둘러보기, bridge.rs 음높이 레인, % docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.</p>
 <h1>피아노 롤</h1>
@@ -41,7 +47,7 @@
 <p>{실습} MIDI 트랙 클립에서 롤을 열고 숫자 키 2로 1마디 C 메이저 스케일을 그린다. 벨로시티 레인에서 첫 노트를 더 강하게 만들고, 노트 퀀타이즈로 1/16에 맞춘 뒤 Space를 눌러 미리 듣는다. 마지막으로 노트 하나를 드래그하고 나머지 노트가 제자리에 있는지 확인한다.</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← 트랙과 클립</a><a href="ch05-recording-audio.html">녹음과 오디오 편집 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch04-piano-roll.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch04-piano-roll.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

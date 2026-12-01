@@ -4,7 +4,13 @@
 <title>사운드 디자인 연습 — 악기와 신시사이저 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>사운드 디자인 연습</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>『순자·권학』 / Xunzi, "Encouraging Learning" (Quan Xue)</cite><p class="gloss">번역: 반 걸음씩 쌓지 않으면 천 리에 이르지 못하고, 작은 개울을 모으지 않으면 강과 바다를 이루지 못한다. 참고: 사운드 디자인은 반복된 작은 연습에서 자란다 – 파라미터 하나를 바꾸고 한 번 들어 보라.</p></blockquote>
 <p>이 장은 앞의 두 장에서 다룬 아홉 개의 파라미터를 세 가지 연습 문제로 바꾼다: 패드, 리드, 베이스. 각각은 기본 신시사이저에서 시작해 아홉 개의 파라미터만 바꾼다. EQ, 리버브, 컴프레션은 건드리지 않으며, ADSR, LFO, 필터 엔벨로프, 글라이드, 서브 오실레이터가 있다고 가정하지도 않는다. 엔벨로프는 언제나 고정된 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms다. 여기서 “패드”는 음색이자 코드이며, 느린 페이드인이 아니다.</p>
@@ -46,7 +52,7 @@
 <ul><li><p><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton 블로그: 따라 할 수 있는 사운드 디자인 연습을 찾고, 한 번에 하나의 파라미터라는 방법을 이어가라.</p></li><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 테크닉: 실제 제작에서 엔벨로프, 필터, 다이내믹스 뒤에 있는 청각적 판단을 채워라.</p></li></ul>
 <nav class="manual-pager"><a href="07-plugin-instruments.html">← 플러그인 악기</a><a href="09-iconic-instruments.html">대표 악기를 듣는 귀 가이드 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="08-sound-design-exercises.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="08-sound-design-exercises.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

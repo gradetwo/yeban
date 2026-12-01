@@ -4,7 +4,13 @@
 <title>플러그인 악기 — 악기와 신시사이저 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>플러그인 악기</h1>
 <blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>『시경·소아·학명』 / The Book of Songs, "Minor Odes, He Ming"</cite><p class="gloss">번역: 다른 산의 돌로 옥을 갈 수 있다. 참고: 서드파티 플러그인 악기는 외부 음원을 들여오지만 — 먼저 스캔, 로드, 오프라인 렌더링의 경계를 이해하라.</p></blockquote>
 <p>플러그인 악기는 서드파티 음원을 Yeban으로 들여온다: 로컬 VST3를 스캔하고, 악기 클래스를 고르고, 현재 MIDI 트랙에 로드하면 프로젝트에 “외부 악기” 디바이스가 생긴다. 이는 내장 신시사이저나 SFZ 샘플러와 같은 구현이 아니다: 파라미터는 Yeban의 디바이스 카드에 없고, 실시간 재생은 이것을 실행하지 않는다. 실제 소리는 오프라인 익스포트와 전곡 미리보기에서 난다. 이 장은 그 실제 경로를 따르며, “스캔할 수 있다”를 “실시간으로 연주할 수 있다”로 바꾸지 않는다.</p>
@@ -40,7 +46,7 @@
 <ul><li><p><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban 저장소: README와 소스에서 플러그인 스캔, 로드, 오프라인 렌더링의 실제 경계를 확인하라.</p></li><li><p><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: VST3 호스트 측에서 플러그인 포맷, 스캔, 프로젝트 호환성을 이해하라.</p></li></ul>
 <nav class="manual-pager"><a href="06-drum-machine.html">← 드럼 머신</a><a href="08-sound-design-exercises.html">사운드 디자인 연습 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="07-plugin-instruments.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="07-plugin-instruments.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

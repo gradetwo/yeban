@@ -4,7 +4,13 @@
 <title>터미널 및 자동화 진입점 — 예반 사용자 안내서 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>터미널 및 자동화 진입점</h1>
 <p>% Yeban 사용자 가이드 — 제10장: 터미널 및 자동화 진입점 (한국어) % T-FIX-1307: docs/manual-latex/user-guide/en/chapters/ch10-entry-points.tex 에서 번역. % 출처: README.md, docs/README.md, docs/tool-availability.md, % crates/yeban-tui 존재 여부, cli.rs 스위치. 도구 개수는 수기로 복사하지 않는다.</p>
 <h1>터미널 및 자동화 진입점</h1>
@@ -35,7 +41,7 @@
 <p>{실습 과제} <code>yeban-app –help</code>를 사용해 정확한 스템 내보내기 스위치를 찾고, 동일한 프로젝트에 대해 GUI와 CLI 양쪽에서 스템을 내보낸 뒤 영수증(receipt)을 비교해 보자. <code>yeban-app –print-shortcuts</code>를 실행해 GUI 패널과 대조해 보고, 마지막으로 <code>–enable-mcp-http</code> 없이는 MCP HTTP 포트가 수신 대기하지 않음을 확인하라.</p>
 <nav class="manual-pager"><a href="ch09-shortcuts.html">← 단축키 및 명령 레퍼런스</a><a href="ch11-troubleshooting.html">문제 해결 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-entry-points.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-entry-points.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

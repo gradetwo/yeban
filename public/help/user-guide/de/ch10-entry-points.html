@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal- und Automatisierungs-Einstiegspunkte — Yeban-Benutzerhandbuch — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban-Benutzerhandbuch</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;10</span><br /><a 
+ id="x1-12200010"></a>Terminal- und Automatisierungs-Einstiegspunkte</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 9--><p class="noindent" >
+<div class="minipage">                                             <span 
+class="ec-lmr-12x-x-120">&#x5929;</span><span 
+class="ec-lmr-12x-x-120">&#x4E0B;</span><span 
+class="ec-lmr-12x-x-120">&#x540C;</span><span 
+class="ec-lmr-12x-x-120">&#x5F52;</span><span 
+class="ec-lmr-12x-x-120">&#x800C;</span><span 
+class="ec-lmr-12x-x-120">&#x6B8A;</span><span 
+class="ec-lmr-12x-x-120">&#x6D82;</span><span 
+class="ec-lmr-12x-x-120">&#x4E00;</span><span 
+class="ec-lmr-12x-x-120">&#x81F4;</span><span 
+class="ec-lmr-12x-x-120">&#x800C;</span><span 
+class="ec-lmr-12x-x-120">&#x767E;</span><span 
+class="ec-lmr-12x-x-120">&#x8651;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 9--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                           <span 
+class="ec-lmr-10">Book</span>
+                                                             <span 
+class="ec-lmr-10">of</span>
+                                                       <span 
+class="ec-lmr-10">Changes,</span>
+                                                      <span 
+class="ec-lmr-10">&#8220;Appended</span>
+                                                      <span 
+class="ec-lmr-10">Judgments</span>
+                                                             <span 
+class="ec-lmr-10">II</span><span 
+class="ec-lmr-10">&#8221;</span>
+                                                     <span 
+class="ec-lmr-10">(</span><span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x5468;</span><span 
+class="ec-lmr-10">&#x6613;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x7CFB;</span><span 
+class="ec-lmr-10">&#x8F9E;</span><span 
+class="ec-lmr-10">&#x4E0B;</span><span 
+class="ec-lmr-10">&#x300B;)</span>
+</div></div>
+<!--l. 9--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: </span><span 
+class="ec-lmr-10">&#8222;Alles unter dem Himmel kehrt zu einem Ziel zur</span><span 
+class="ec-lmr-10">ück, obwohl die Wege verschieden sind; alles erreicht</span>
+<span 
+class="ec-lmr-10">ein Ziel, obwohl die Gedanken viele sind.</span><span 
+class="ec-lmr-10">&#8220; GUI, Terminal und MCP sind verschiedene Einstiege in dasselbe</span>
+<span 
+class="ec-lmr-10">Projekt.</span>
+<!--l. 15--><p class="indent" >   Dasselbe Projekt lässt sich über drei Einstiegspunkte bedienen: die Desktop-GUI, eine Terminal-TUI
+und die Kommandozeilen-CLI, dazu eine MCP-Werkzeugfläche für KI-Agenten. Sie teilen ein
+Projektmodell und ein Backend, erledigen also dieselbe Arbeit mit unterschiedlichen Interaktionsstilen.
+Dieses Kapitel gibt jedem einen Abschnitt und sagt, wann welcher passt.
+<a 
+ id="x1-122001r163"></a>
+   <h3 class="sectionHead"><span class="titlemark">10.1   </span> <a 
+ id="x1-1230001"></a>TUI</h3>
+<!--l. 22--><p class="noindent" >Yeban bietet einen Terminal-Benutzeroberflächen-Einstieg (TUI) mit Quellcode in <span 
+class="ec-lmtt-10x-x-109">crates/yeban-tui</span>. Er
+dient Umgebungen ohne grafischen Desktop oder Nutzern, die lieber im Terminal arbeiten, ohne ein
+Fenster zu öffnen; die tatsächlich angebotenen Panels und Tasten sind in der eigenen Hilfe dieses Einstiegs
+dokumentiert, nicht hier handschriftlich kopiert, wo sie veralten könnten.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 28--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-123001r1"></a>
+<a 
+ id="x1-123002"></a>
+                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;10.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Wof</span><span 
+class="ec-lmr-10">ür welcher Einstieg passt</span>                                                     </span></div><!--tex4ht:label?: x1-123001r10 -->
+<div class="tabular"> <table id="TBL-14" class="tabular" 
+ 
+><colgroup id="TBL-14-1g"><col 
+id="TBL-14-1"><col 
+id="TBL-14-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-1-1"  
+class="td11"> Einstieg       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-14-1-2"  
+class="td11"> Am besten für                                                                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-2-1"  
+class="td11"> Desktop-GUI </td><td  style="white-space:nowrap; text-align:left;" id="TBL-14-2-2"  
+class="td11"> Alltägliches Arrangieren, Noten, Mischen, visuelles Feedback     </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-3-1"  
+class="td11"> TUI             </td><td  style="white-space:nowrap; text-align:left;" id="TBL-14-3-2"  
+class="td11"> Terminal-Umgebungen, kein grafischer Desktop, entfernte Shells </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-4-1"  
+class="td11"> CLI             </td><td  style="white-space:nowrap; text-align:left;" id="TBL-14-4-2"  
+class="td11"> Batch-Arbeit, Skripte, Export, CI                                         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-5-1"  
+class="td11"> MCP            </td><td  style="white-space:nowrap; text-align:left;" id="TBL-14-5-2"  
+class="td11"> KI-Agenten, die über Werkzeugaufrufe bearbeiten und abfragen </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-14-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-14-6-1"  
+class="td11">            </td></tr></table></div>
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<a 
+ id="x1-123003r168"></a>
+   <h3 class="sectionHead"><span class="titlemark">10.2   </span> <a 
+ id="x1-1240002"></a>CLI</h3>
+<a 
+ id="x1-124001r160"></a>
+   <h4 class="subsectionHead"><span class="titlemark">10.2.1   </span> <a 
+ id="x1-1250001"></a>Zuerst die Hilfe lesen</h4>
+<!--l. 48--><p class="noindent" >Die vollständige Schalterliste und Exit-Codes stammen aus <span 
+class="ec-lmtt-10x-x-109">yeban-app &#8211;help</span>; dieses Kapitel ist ein
+Leitfaden, kein Ersatz. Häufige Einträge:
+     <dl class="description"><dt class="description">
+     <!--l. 52--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;open &#x003C;path&#x003E;</span> </dt><dd 
+class="description">
+     <!--l. 52--><p class="noindent" >Ein angegebenes Projekt direkt öffnen (GUI oder Batch).
+     </dd><dt class="description">
+     <!--l. 53--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;export-wav</span> </dt><dd 
+class="description">
+     <!--l. 53--><p class="noindent" >Den vollen Mix exportieren; für Mastering mit <span 
+class="ec-lmtt-10x-x-109">&#8211;loudness-target </span>und <span 
+class="ec-lmtt-10x-x-109">&#8211;true-peak-ceiling</span>
+     kombinieren. Ein unerreichbares Ziel scheitert laut, statt still herabzustufen.
+     </dd><dt class="description">
+     <!--l. 54--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;export-stems &#x003C;dir&#x003E;</span> </dt><dd 
+class="description">
+     <!--l. 54--><p class="noindent" >Stems mit demselben Backend wie das MCP-Werkzeug exportieren; Spur-Auswahlschalter
+     können ihn auf benannte Spuren begrenzen.
+     </dd><dt class="description">
+     <!--l. 55--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;apply-ops</span> </dt><dd 
+class="description">
+     <!--l. 55--><p class="noindent" >Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
+     </dd><dt class="description">
+     <!--l. 56--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;export-song-overview</span> </dt><dd 
+class="description">
+     <!--l. 56--><p class="noindent" >Die  Übersicht  des  ganzen  Songs  exportieren  (Energie/Frequenz/Dichte/Emotion  mit  einer
+     Anomaliezusammenfassung).
+     </dd><dt class="description">
+     <!--l. 57--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;print-shortcuts</span> </dt><dd 
+class="description">
+     <!--l. 57--><p class="noindent" >Die Richtlinientabelle der Kurzbefehle ausgeben (dieselbe Quelle wie Hilfe <span 
+class="cmsy-10x-x-109">&#x2192; </span>Kurzbefehle in
+     der GUI).
+     </dd><dt class="description">
+     <!--l. 58--><p class="noindent" >
+<span 
+class="ec-lmtk-10x-x-109">&#8211;headless</span> </dt><dd 
+class="description">
+     <!--l. 58--><p class="noindent" >Auf einem Rechner ohne Display laufen.</dd></dl>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-125001r171"></a>
+   <h4 class="subsectionHead"><span class="titlemark">10.2.2   </span> <a 
+ id="x1-1260002"></a>Die Feature-Gates kennen</h4>
+<!--l. 63--><p class="noindent" >Einige Schalter sind durch Build-Features geschützt. In einem Standard-Build ist das MCP-bezogene
+<span 
+class="ec-lmtt-10x-x-109">in-process-mcp </span>an &#8212; aber &#8222;eingebaut&#8220; ist nicht &#8222;lauschend&#8220;: Zur Laufzeit brauchen Sie weiterhin
+<span 
+class="ec-lmtt-10x-x-109">&#8211;enable-mcp-http </span>oder die Umgebungsvariable <span 
+class="ec-lmtt-10x-x-109">YEBAN</span><span 
+class="ec-lmtt-10x-x-109">_MCP</span><span 
+class="ec-lmtt-10x-x-109">_HTTP=1</span>. Mit <span 
+class="ec-lmtt-10x-x-109">&#8211;no-default-features </span>liefert
+der Aufruf eines geschützten Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals
+ein stilles Ignorieren. Experimentelle Exporte wie <span 
+class="ec-lmtt-10x-x-109">&#8211;export-als </span>und <span 
+class="ec-lmtt-10x-x-109">&#8211;export-logic </span>sind standardmäßig
+aus und kompilieren nur auf Anfrage.
+<a 
+ id="x1-126001r170"></a>
+   <h3 class="sectionHead"><span class="titlemark">10.3   </span> <a 
+ id="x1-1270003"></a>MCP</h3>
+<a 
+ id="x1-127001r172"></a>
+   <h4 class="subsectionHead"><span class="titlemark">10.3.1   </span> <a 
+ id="x1-1280001"></a>Zwei Formen, eine Registry</h4>
+<!--l. 75--><p class="noindent" >MCP hat zwei Formen, die eine einzige <span 
+class="ec-lmtt-10x-x-109">TOOLS</span>-Registry und dieselbe Domänen- Implementierung
+teilen:
+     <dl class="description"><dt class="description">
+     <!--l. 79--><p class="noindent" >
+<span 
+class="ec-lmbx-10x-x-109">Form A (Bibliotheksform)</span> </dt><dd 
+class="description">
+     <!--l. 79--><p class="noindent" >Im Prozess von  <span 
+class="ec-lmtt-10x-x-109">yeban-app </span>gehostet, für einen KI-Agenten, der an einer laufenden DAW
+     arbeitet; Transport ist Loopback-HTTP (<strong>nur</strong> <span 
+class="ec-lmtt-10x-x-109">127.0.0.1</span>) oder direkte In-Process-Aufrufe.
+     </dd><dt class="description">
+     <!--l. 80--><p class="noindent" >
+<span 
+class="ec-lmbx-10x-x-109">Form B (Bin</span><span 
+class="ec-lmbx-10x-x-109">ärform)</span> </dt><dd 
+class="description">
+     <!--l. 80--><p class="noindent" >Ein eigenständiges <span 
+class="ec-lmtt-10x-x-109">yeban-mcp</span>-Binary über stdio für Batch-Arbeit ohne GUI.</dd></dl>
+<!--l. 83--><p class="indent" >   Netzwerk-Lauschen bindet nur die Loopback-Adresse, niemals <span 
+class="ec-lmtt-10x-x-109">0.0.0.0 </span>&#8212; eine Sicherheits- rote Linie.
+Das eigene <span 
+class="ec-lmtt-10x-x-109">mcp-http </span>von <span 
+class="ec-lmtt-10x-x-109">yeban-mcp </span>ist nie in seinen Standard-Features; nur der Host kann es
+weiterleitend aktivieren.
+<!--l. 88--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<div class="fbox"><div class="minipage"><strong>Screenshot placeholder</strong><br />
+<span 
+class="ec-lmtt-10x-x-109">ch10-mcp-modes</span>                                                          </div></div>
+<a 
+ id="x1-128001r1"></a>
+<a 
+ id="x1-128002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;10.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die beiden MCP-Formen: In-App-Mount </span><span 
+class="ec-lmr-10">über Loopback-HTTP, eigenst</span><span 
+class="ec-lmr-10">ändiges Binary</span>
+<span 
+class="ec-lmr-10">über stdio</span>                                                                                  </span></div><!--tex4ht:label?: x1-128001r10 -->
+                                                                                          
+                                                                                          
+<!--l. 88--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 89--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 91--><p class="noindent" ><img src="main9x.svg" alt="OFFLstnoooderroimmpoTbOABabO::caLktSiscntHh- aaTpnTrpdPeagmlisootun1rne2yt b7i.n0a.0r.y1  " >
+<a 
+ id="x1-128003r2"></a>
+<a 
+ id="x1-128004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;10.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Beide MCP-Formen teilen eine Registry; Netzwerk-Lauschen bindet nur Loopback</span>
+</span></div><!--tex4ht:label?: x1-128003r10 -->
+                                                                                          
+                                                                                          
+<!--l. 102--><p class="indent" >   </div><hr class="endfigure">
+<a 
+ id="x1-128005r174"></a>
+   <h4 class="subsectionHead"><span class="titlemark">10.3.2   </span> <a 
+ id="x1-1290002"></a>Handschriftlich kopierten Werkzeugzahlen nicht vertrauen</h4>
+<!--l. 106--><p class="noindent" >Die Werkzeugzahl muss live aus den drei Konstanten in <span 
+class="ec-lmtt-10x-x-109">crates/yeban-mcp/src/tools.rs </span>und dem Enum
+in <span 
+class="ec-lmtt-10x-x-109">schemas/mcp-tools.schema.json </span>gelesen werden: Zahlen in der Dokumentation sind wiederholt
+veraltet, und alte Handbücher widersprechen einander. Dieses Kapitel nennt absichtlich keine konkrete
+Zahl.
+<!--l. 112--><p class="indent" >   Einige Werkzeuge hängen von einem vom Host injizierten Provider ab (z. B.&#x00A0;einem externen
+SVS-Gesangs- dienst). Form B hat keinen Injector, daher liefert der Aufruf eines solchen Werkzeugs den
+<span 
+class="ec-lmtt-10x-x-109">providerUnavailable</span>-Vertrag, statt Erfolg vorzutäuschen.
+<a 
+ id="x1-129001r173"></a>
+   <h3 class="sectionHead"><span class="titlemark">10.4   </span> <a 
+ id="x1-1300004"></a>Zuordnung zu Hilfethemen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 118--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-130001r2"></a>
+<a 
+ id="x1-130002"></a>
+                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;10.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Abschnitte dieses Kapitels </span><span 
+class="cmsy-10">&#x2192; </span><span 
+class="ec-lmr-10">Hilfeanker in der App</span>                                 </span></div><!--tex4ht:label?: x1-130001r10 -->
+<div class="tabular"> <table id="TBL-15" class="tabular" 
+ 
+><colgroup id="TBL-15-1g"><col 
+id="TBL-15-1"><col 
+id="TBL-15-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-1-1"  
+class="td11"> Abschnitt                                   </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-1-2"  
+class="td11"> Hilfethema               </td></tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-2-1"  
+class="td11"> TUI </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-2-2"  
+class="td11"> <span 
+class="ec-lmtt-10x-x-109">entry-tui</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-3-1"  
+class="td11"> CLI: Hilfe / häufige Schalter            </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-3-2"  
+class="td11"> <span 
+class="ec-lmtt-10x-x-109">entry-cli-switches </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-4-1"  
+class="td11"> CLI: Feature-Gates                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-4-2"  
+class="td11"> <span 
+class="ec-lmtt-10x-x-109">entry-cli-features </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-5-1"  
+class="td11"> MCP: zwei Formen                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-5-2"  
+class="td11"> <span 
+class="ec-lmtt-10x-x-109">entry-mcp-forms    </span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-6-1"  
+class="td11"> MCP: Werkzeugzahlen und Provider </td><td  style="white-space:nowrap; text-align:left;" id="TBL-15-6-2"  
+class="td11"> <span 
+class="ec-lmtt-10x-x-109">entry-mcp-tools    </span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-15-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-15-7-1"  
+class="td11">                                </td></tr></table></div>
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 135--><p class="noindent" ><span class="likeparagraphHead"><a 
+ id="x1-1310004"></a>Was Sie danach können</span>
+   Den richtigen Einstieg für die Situation wählen, häufige CLI-Schalter und Feature-Gates kennen und
+erklären, dass beide MCP-Formen eine Registry teilen, während Netzwerk-Lauschen nur Loopback
+bindet.
+<!--l. 137--><p class="noindent" ><span class="likeparagraphHead"><a 
+ id="x1-1320004"></a>Praktische Übung</span>
+   Finden Sie mit <span 
+class="ec-lmtt-10x-x-109">yeban-app &#8211;help </span>den genauen Stem-Export-Schalter, exportieren Sie Stems für
+dasselbe Projekt aus GUI und CLI und vergleichen Sie die Abrechnungen; führen Sie <span 
+class="ec-lmtt-10x-x-109">yeban-app</span>
+<span 
+class="ec-lmtt-10x-x-109">&#8211;print-shortcuts </span>gegen das GUI-Panel aus; bestätigen Sie schließlich, dass ohne <span 
+class="ec-lmtt-10x-x-109">&#8211;enable-mcp-http </span>der
+MCP-HTTP-Port nicht lauscht.
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="ch10-entry-points.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

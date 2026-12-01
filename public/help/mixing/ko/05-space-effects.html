@@ -4,7 +4,13 @@
 <title>공간 효과 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>공간 효과</h1>
 <blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p><cite>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</cite><p class="gloss">번역: 음악은 하늘과 땅의 조화요, 예는 하늘과 땅의 질서이다. 주: 리버브와 딜레이는 소리에 공간을 부여하고, 그 공간에 질서를 부여한다.</p></blockquote>
 <p>공간 효과는 “이 소리가 어떤 공간에 있는가”라는 질문에 답합니다. 리버브는 방, 플레이트, 홀, 스프링의 테일을 더하고, 딜레이는 셀 수 있는 에코를 더합니다. 둘 다 트랙의 인서트 체인 안에 둘 수도 있고, 여러 트랙이 공유하는 센드/AUX 리턴 공간으로 만들 수도 있습니다. 현재 Yeban에서 원클릭으로 실제 설치할 수 있는 리버브는 Freeverb 하나입니다. 컨볼루션 리버브와 핑퐁 딜레이는 완전한 파라미터 계약을 갖고 있지만 UI에 수동 설치 버튼이 없습니다. 이 장은 “원리 + 현재 상태”를 기준으로 쓰며, 계약 속 파라미터를 실제로 없는 노브처럼 설명하지 않습니다.</p>
@@ -49,7 +55,7 @@
 <ul><li><p><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Sound On Sound 리뷰: 리버브, 딜레이, 공간 디바이스 리뷰를 읽고 방의 느낌과 테일 길이 사이의 절충을 채우십시오.</p></li><li><p><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton 블로그: 프로듀서들이 트랙마다 리버브 하나를 쓰는 것을 넘어 센드-리턴 체인으로 공유 공간을 만드는 방식을 보십시오.</p></li></ul>
 <nav class="manual-pager"><a href="04-dynamics.html">← 다이내믹 프로세싱</a><a href="06-modulation-coloration.html">모듈레이션과 컬러레이션 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="05-space-effects.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="05-space-effects.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

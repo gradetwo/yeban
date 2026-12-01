@@ -4,7 +4,13 @@
 <title>曲风与配器：八种真实写法 — 编曲与配器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>曲风与配器：八种真实写法</h1>
 <p></p>
 <blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>《周易·系辞下》</cite><p class="gloss">走到尽头就要变，变了才走得通，通了才能长久。曲风从来不是死标签，它一直在借鉴与变形。曲风不是贴在声音上的标签，而是一套“用什么乐器、怎样分行、把重音放在哪里”的选择。学会一套选择，比背十个 Preset 更有用。</p></blockquote>
@@ -87,7 +93,7 @@
 <p>曲风总览：从频段分工到段落能量的共同骨架</p>
 <nav class="manual-pager"><a href="ch10-walkthrough.html">← 实作走查：用两首短歌把全册走一遍</a><span></span><a href="ch12-pop.html">流行：把情绪做成钩子 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch11-genres.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch11-genres.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

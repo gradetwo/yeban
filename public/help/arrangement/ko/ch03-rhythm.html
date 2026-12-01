@@ -4,7 +4,13 @@
 <title>리듬 섹션: 드럼, 베이스, 컴핑을 같은 박에 고정하기 — 편곡과 관현악 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>리듬 섹션: 드럼, 베이스, 컴핑을 같은 박에 고정하기</h1>
 <blockquote class="classquote"><p>八音克谐，无相夺伦，神人以和。</p><cite>여덟 소리가 조화를 이루고 서로의 자리를 빼앗지 않으면 하늘과 사람이 평화롭다.</cite><p class="gloss">《서경·순전》 / "Book of Documents", "Canon of Shun"</p></blockquote>
 <p>{드럼, 베이스, 컴핑은 그루브 안에서 각자의 자리를 지킨다. 리듬 섹션은 “드럼 더하기 베이스 더하기 기타”가 아니다. 시간을 정하는 파트, 앞으로 미는 파트, 색채를 더하는 파트가 맞물린 세 부분 기계다.}</p>
@@ -51,7 +57,7 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>섹션</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>리듬 섹션이 맡는 일</td><td><code>arrangement-rhythm-job</code></td></tr><tr><td>세 가지 역할: 앵커, 드라이브, 색채</td><td><code>arrangement-rhythm-layers</code></td></tr><tr><td>드럼: 골격, 그다음 밀도</td><td><code>arrangement-drums</code></td></tr><tr><td>베이스: 근음 먼저</td><td><code>arrangement-bass</code></td></tr><tr><td>컴핑: 화음을 압축하기</td><td><code>arrangement-comping</code></td></tr><tr><td>세 파트 정렬</td><td><code>arrangement-rhythm-align</code></td></tr><tr><td>예반에서 구현하기</td><td><code>arrangement-rhythm-yeban</code></td></tr><tr><td>흔한 실수와 수정</td><td><code>arrangement-rhythm-mistakes</code></td></tr><tr><td>연습</td><td><code>arrangement-rhythm-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch02-structure.html">← 곡 구조: 섹션으로 주의를 관리하기</a><a href="ch04-harmony.html">화성 레이어: 멜로디를 덮지 않으면서 화음을 들리게 하기 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch03-rhythm.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch03-rhythm.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

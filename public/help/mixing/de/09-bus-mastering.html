@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einführung in Busse und Mastering — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;9</span><br /><a 
+ id="x1-990009"></a>Einführung in Busse und Mastering</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                                    <span 
+class="ec-lmr-12x-x-120">&#x6CBB;</span><span 
+class="ec-lmr-12x-x-120">&#x5927;</span><span 
+class="ec-lmr-12x-x-120">&#x56FD;</span><span 
+class="ec-lmr-12x-x-120">&#x82E5;</span><span 
+class="ec-lmr-12x-x-120">&#x70F9;</span><span 
+class="ec-lmr-12x-x-120">&#x5C0F;</span><span 
+class="ec-lmr-12x-x-120">&#x9C9C;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                      <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x8001;</span><span 
+class="ec-lmr-10">&#x5B50;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x7B2C;</span><span 
+class="ec-lmr-10">&#x516D;</span><span 
+class="ec-lmr-10">&#x5341;</span><span 
+class="ec-lmr-10">&#x7AE0;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                          <span 
+class="ec-lmr-10">Laozi,</span>
+                                                         <span 
+class="ec-lmr-10">Kapitel</span>
+                                                             <span 
+class="ec-lmr-10">60</span></div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Einen gro</span><span 
+class="ec-lmr-10">ßen Staat regieren ist wie einen kleinen Fisch braten. Hinweis: Mastering ist ein leichter Griff</span>
+<span 
+class="ec-lmr-10">am Master-Bus; zu viel R</span><span 
+class="ec-lmr-10">ühren zerst</span><span 
+class="ec-lmr-10">ört den Mix.</span>
+<!--l. 6--><p class="indent" >   Ein Bus ist der Ort, an dem mehrere Spuren zusammenkommen und gemeinsam bearbeitet werden;
+Mastering ist der letzte Bus-Durchlauf und die Lieferprüfung, bevor der Song das Haus verlässt. Yeban hat
+keine separate Mastering-Suite. Es gibt drei echte Einstiegspunkte: Aux-Return-Spuren (<span 
+class="ec-lmtt-10x-x-109">AuxReturn</span>), den
+Master-Bus (<span 
+class="ec-lmtt-10x-x-109">Master</span>) mit Fader und Insert-Kette sowie den Exportdialog mit Bus-Limiter, Formatangaben
+und Messzeile nach dem Export. Loudness-Ziele, True-Peak-Decken und Loudness-Normalisierung
+existieren nur auf dem CLI-/MCP-Weg; die GUI hat dafür keine Felder, und dieses Kapitel behauptet
+nichts anderes.
+<a 
+ id="x1-99001r154"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.1   </span> <a 
+ id="x1-1000001"></a>Signalfluss von den Spuren zur Datei</h3>
+<!--l. 10--><p class="noindent" >Der Bus-Weg lässt sich in einem Satz zusammenfassen: Spur-Gerätekette <span 
+class="cmsy-10x-x-109">&#x2192; </span>Spur-Fader/Pan <span 
+class="cmsy-10x-x-109">&#x2192;</span>
+Send-Kante <span 
+class="cmsy-10x-x-109">&#x2192; </span>Aux-Return <span 
+class="cmsy-10x-x-109">&#x2192; </span>Master-Summe <span 
+class="cmsy-10x-x-109">&#x2192; </span>Master-Fader <span 
+class="cmsy-10x-x-109">&#x2192; </span>Master-Insert-Kette <span 
+class="cmsy-10x-x-109">&#x2192; </span>Export-Limiter
+(optional) <span 
+class="cmsy-10x-x-109">&#x2192; </span>Quantisierung/Dither <span 
+class="cmsy-10x-x-109">&#x2192; </span>WAV.
+<div class="center" 
+>
+<!--l. 12--><p class="noindent" >
+<!--l. 13--><p class="noindent" ><img src="main10x.svg" alt="EQMxuAMMapauaasorntxssttiS- Rtter- Lsipeeer-ierutr-- FInmuru Sasitnruderegnmetr/Dmrsiether
+GSSvoEoeenpurQprtdr d/te-eeCiokeKnronta + ImaWtennpl,AteAse/ fV&#x2192; &#x2192;urResxt-etF- R KvaFeeerdeXtttbruerns
+" ></div>
+<!--l. 34--><p class="indent" >   Der Master-Fader sitzt <strong>vor</strong> der Insert-Kette, nicht dahinter. Wird der Fader angehoben, steigt der
+Pegel, der in EQ, Kompression und Reverb eintritt, mit; der Export-Limiter ist die letzte Stufe nach den
+Inserts. Nutze den Master-Fader nicht, um einen Limiter auszugleichen, und behandle ihn nicht als
+Mastering-Gain: Der Fader ändert den Drive in die Insert-Kette, der Limiter die endgültige
+Decke.
+                                                                                          
+                                                                                          
+<a 
+ id="x1-100001r158"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.2   </span> <a 
+ id="x1-1010002"></a>Aux-Returns und Sends</h3>
+<!--l. 38--><p class="noindent" >Eine Aux-Return-Spur hat die Art <span 
+class="ec-lmtt-10x-x-109">AuxReturn</span>; sie existiert für Summierung und gemeinsame Bearbeitung,
+nicht als Instrumentenplatz. Es gibt zwei Anlagewege:
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 41--><p class="noindent" >der Spurnmenü-Eintrag &#8222;+ New auxiliary bus track&#8220;;
+     </li>
+     <li class="itemize">
+     <!--l. 42--><p class="noindent" >die Schaltfläche &#8222;+ Aux return&#8220; im Send-Bereich des Geräte-Racks.</li></ul>
+<!--l. 45--><p class="indent" >   Ist sie vorhanden, öffne das Geräte-Rack einer Anzeigespur, klicke &#8222;New send&#8220; und wähle diesen
+Aux-Return als Ziel. Eine Send-Kante trägt genau ein Gain-Feld, <span 
+class="ec-lmtt-10x-x-109">gain</span><span 
+class="ec-lmtt-10x-x-109">_db</span>; es gibt keinen
+Pre/Post-Schalter. Die Oberfläche hat keine Wahl &#8222;Send-Punkt vor/nach dem Fader&#8220;, also unterstelle
+keine Pre/Post-Konvention aus einer anderen DAW.
+<!--l. 48--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<div class="fbox"><div class="minipage"><strong>Screenshot placeholder</strong><br />
+<span 
+class="ec-lmtt-10x-x-109">bus-aux-send</span>                                                             </div></div>
+<a 
+ id="x1-101001r1"></a>
+<a 
+ id="x1-101002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;9.1:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Send-Bereich  im  Ger</span><span 
+class="ec-lmr-10">äte-Rack  mit  einer  Send-Kante  zu  einem  Aux-Return,  sichtbarer</span>
+<span 
+class="ec-lmr-10">Aux-Effektkette und Send-Gain</span>                                                                </span></div><!--tex4ht:label?: x1-101001r9 -->
+                                                                                          
+                                                                                          
+<!--l. 48--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 49--><p class="indent" >   Aux-Returns dienen der Bearbeitung, die mehrere Spuren teilen:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 51--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-45" class="tabular" 
+ 
+><colgroup id="TBL-45-1g"><col 
+id="TBL-45-1"><col 
+id="TBL-45-2"><col 
+id="TBL-45-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-45-1-"><td  style="white-space:normal; text-align:left;" id="TBL-45-1-1"  
+class="td01"><!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">Verwendung</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-45-1-2"  
+class="td11"> <!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">Wo</span>                                       </td><td  style="white-space:normal; text-align:left;" id="TBL-45-1-3"  
+class="td10"> <!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">Grund</span>                                             </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-45-2-"><td  style="white-space:normal; text-align:left;" id="TBL-45-2-1"  
+class="td01"><!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">Gemeinsamer Hall</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-45-2-2"  
+class="td11"> <!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">Reverb  auf  dem  Aux-Return;</span>
+ <span 
+class="ec-lmr-10">Pegel </span><span 
+class="ec-lmr-10">über das Send-Gain</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-45-2-3"  
+class="td10"> <!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">Mehrere Spuren speisen einen Hall und</span>
+ <span 
+class="ec-lmr-10">teilen  eine  Fahne;  nicht  auf  jeder  Spur</span>
+ <span 
+class="ec-lmr-10">denselben Hall einf</span><span 
+class="ec-lmr-10">ügen</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-45-3-"><td  style="white-space:normal; text-align:left;" id="TBL-45-3-1"  
+class="td01"><!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">Gemeinsames Delay</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-45-3-2"  
+class="td11"> <!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">Delay auf dem Aux-Return</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-45-3-3"  
+class="td10"> <!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">Eine  Delay-Zeit/R</span><span 
+class="ec-lmr-10">ückkopplung  f</span><span 
+class="ec-lmr-10">ür  die</span>
+ <span 
+class="ec-lmr-10">Ausrichtung</span>                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-45-4-"><td  style="white-space:normal; text-align:left;" id="TBL-45-4-1"  
+class="td01"><!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">Gruppenkompression</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-45-4-2"  
+class="td11"> <!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">Mehrere    Spuren    in    einen</span>
+ <span 
+class="ec-lmr-10">Aux-Return, dann zum Master</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-45-4-3"  
+class="td10"> <!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">Nur  diese  Gruppe  komprimieren,  nicht</span>
+ <span 
+class="ec-lmr-10">den ganzen Song; der Aux-Fader f</span><span 
+class="ec-lmr-10">ährt die</span>
+ <span 
+class="ec-lmr-10">Gruppe weiter</span>                                   </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-45-5-"><td  style="white-space:normal; text-align:left;" id="TBL-45-5-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-101003r1"></a>
+<a 
+ id="x1-101004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">H</span><span 
+class="ec-lmr-10">äufige Verwendungen von Aux-Returns</span>
+</span></div><!--tex4ht:label?: x1-101003r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 67--><p class="indent" >   Bei gemeinsamem Hall das Reverb-Gerät überwiegend nass und wenig trocken einstellen; das trockene
+Signal läuft weiterhin direkt von der Quellspur zum Master. Sonst erscheint dasselbe trockene Signal
+noch einmal im Aux-Return und wird doppelt trocken. Das Send-Gain ist absolutes dB, kein
+Prozentwert; es zu senken senkt den Pegel in den Hall, ändert aber nicht den Direktweg der
+Quellspur.
+<a 
+ id="x1-101005r159"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.3   </span> <a 
+ id="x1-1020003"></a>Die Master-Bus-Kette</h3>
+<!--l. 71--><p class="noindent" >Die Master-Bus-Spur hat die Art <span 
+class="ec-lmtt-10x-x-109">Master</span>. Wähle sie und drücke <span 
+class="ec-lmtt-10x-x-109">F9</span>, um das Geräte-Rack mit ihrer
+Insert-Kette zu öffnen; drücke <span 
+class="ec-lmtt-10x-x-109">X </span>oder <span 
+class="ec-lmtt-10x-x-109">F8</span>, um die Mixer-Konsole mit Master-Fader, Metern und Channel
+Strip zu öffnen.
+<!--l. 73--><p class="indent" >   Was der Master-Bus leisten kann:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 75--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-46" class="tabular" 
+ 
+><colgroup id="TBL-46-1g"><col 
+id="TBL-46-1"><col 
+id="TBL-46-2"><col 
+id="TBL-46-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-1-"><td  style="white-space:normal; text-align:left;" id="TBL-46-1-1"  
+class="td01"><!--l. 80--><p class="noindent" ><span 
+class="ec-lmr-10">Stufe</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-46-1-2"  
+class="td11"> <!--l. 80--><p class="noindent" ><span 
+class="ec-lmr-10">Einstiegspunkt</span>                              </td><td  style="white-space:normal; text-align:left;" id="TBL-46-1-3"  
+class="td10"> <!--l. 80--><p class="noindent" ><span 
+class="ec-lmr-10">Nicht daf</span><span 
+class="ec-lmr-10">ür verwenden</span>                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-2-"><td  style="white-space:normal; text-align:left;" id="TBL-46-2-1"  
+class="td01"><!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">Summierung</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-46-2-2"  
+class="td11"> <!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">der    Routing-Graph    f</span><span 
+class="ec-lmr-10">ührt    jede</span>
+ <span 
+class="ec-lmr-10">Spur/jeden Aux-Return in </span><span 
+class="ec-lmtt-10">Master</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-46-2-3"  
+class="td10"> <!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">den Frequenzgang oder die Dynamik</span>
+ <span 
+class="ec-lmr-10">einer einzelnen Spur korrigieren</span>       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-3-"><td  style="white-space:normal; text-align:left;" id="TBL-46-3-1"  
+class="td01"><!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">Fader</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-46-3-2"  
+class="td11"> <!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">Master-Fader  in  der  Mixer-Konsole</span>
+ <span 
+class="ec-lmr-10">(F8/X)</span>                                        </td><td  style="white-space:normal; text-align:left;" id="TBL-46-3-3"  
+class="td10"> <!--l. 83--><p class="noindent" ><span 
+class="ec-lmr-10">einen       Limiter       oder       eine</span>
+ <span 
+class="ec-lmr-10">Loudness-Normalisierung ersetzen</span>    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-4-"><td  style="white-space:normal; text-align:left;" id="TBL-46-4-1"  
+class="td01"><!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">Insert-Kette</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-46-4-2"  
+class="td11"> <!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">EQ,</span>
+ <span 
+class="ec-lmr-10">Compressor, Reverb, Delay, Limiter</span>
+ <span 
+class="ec-lmr-10">usw.</span><span 
+class="ec-lmr-10">&#x00A0;im Master-Ger</span><span 
+class="ec-lmr-10">äte-Rack</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-46-4-3"  
+class="td10"> <!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">ein     langes     </span><span 
+class="ec-lmr-10">&#8222;Mastering-Preset</span><span 
+class="ec-lmr-10">&#8220;</span>
+ <span 
+class="ec-lmr-10">stapeln;  jedes  Ger</span><span 
+class="ec-lmr-10">ät  braucht  einen</span>
+ <span 
+class="ec-lmr-10">genannten Grund</span>                         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-5-"><td  style="white-space:normal; text-align:left;" id="TBL-46-5-1"  
+class="td01"><!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">Export-Limiter</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-46-5-2"  
+class="td11"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">der       Bus-Limiter-Schalter       im</span>
+ <span 
+class="ec-lmr-10">Exportdialog</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-46-5-3"  
+class="td10"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">ein  einstellbarer  Mastering-Limiter;</span>
+ <span 
+class="ec-lmr-10">er ist fest und pro Export</span>              </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-46-6-"><td  style="white-space:normal; text-align:left;" id="TBL-46-6-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-102001r2"></a>
+<a 
+ id="x1-102002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Wof</span><span 
+class="ec-lmr-10">ür jede Master-Bus-Stufe da ist und wof</span><span 
+class="ec-lmr-10">ür nicht</span>
+</span></div><!--tex4ht:label?: x1-102001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 93--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 93--><p class="noindent" ><img 
+src="figures/master-bus-chain.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-102003r2"></a>
+<a 
+ id="x1-102004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;9.2:   </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Mixer-Konsole   mit   ausgew</span><span 
+class="ec-lmr-10">ähltem   Master-Bus:   Master-Fader,   Meter   und   die</span>
+<span 
+class="ec-lmr-10">Master-Insert-Kette im Ger</span><span 
+class="ec-lmr-10">äte-Rack</span>                                                            </span></div><!--tex4ht:label?: x1-102003r9 -->
+                                                                                          
+                                                                                          
+<!--l. 93--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 94--><p class="indent" >   Bus-Bearbeitung beginnt mit &#8222;zuerst die Quelle richten, dann den Bus&#8220;. Eine einzelne Spur, die zu
+hell, zu laut oder zu basslastig ist, wird am EQ/Kompressor/Fader dieser Spur gerichtet; der Master soll
+nur Probleme bearbeiten, die alle Spuren teilen: Gesamtdynamik, Gesamttonbalance, Gesamtraum. Am
+Master 3 dB Tiefenende wegzunehmen bezahlt oft den Überschuss mehrerer Spuren, und die Korrektur
+überträgt sich nicht auf das nächste Arrangement.
+<a 
+ id="x1-102005r144"></a>
+   <h4 class="subsectionHead"><span class="titlemark">9.3.1   </span> <a 
+ id="x1-1030001"></a>Drei häufige Bus-Stufen</h4>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem"><strong>Master-EQ</strong>:  nur  kleine  Korrekturen.  Den  Low  Cut  des  Channel  Strips  nutzen,  um
+     unhörbare/DC-nahe Energie unter 20&#8211;30 Hz zu entfernen; Mitten/Höhen nur um 1&#8211;2 dB
+     bewegen, wenn der ganze Mix zu hell oder zu dunkel ist. Den Master nicht benutzen, um das
+     Problem einer einzelnen Spur zu suchen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem"><strong>Master-Kompression</strong>:  den  Compressor  als  Klebstoff  nutzen,  meist  nur  1&#8211;3  dB  Gain
+     Reduction; um 2:1 beginnen, mit einer Attack, die Transienten nicht greift, und einem Release,
+     das nicht pumpt. Der Kompressor sitzt in der Insert-Kette und der Fader davor, also ändert
+     Fader-Schieben den Kompressor-Eingang; zuerst den Fader setzen, dann die Schwelle.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem"><strong>Master-Limiting</strong>: Das Limiter-Gerät hat Threshold, Ceiling, Release, Lookahead und einen
+     True-Peak-Schalter; der Bus-Limiter des Exportdialogs ist ein anderer, fester Schalter. Beide
+     nicht  unwissentlich  anlassen,  sonst  gibt  es  zwei  Limiting-Stufen,  und  die  zweite  ist  nicht
+     einstellbar.</dd></dl>
+<a 
+ id="x1-103004r165"></a>
+   <h4 class="subsectionHead"><span class="titlemark">9.3.2   </span> <a 
+ id="x1-1040002"></a>Zwei Limiter sind nicht derselbe Limiter</h4>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 106--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-47" class="tabular" 
+ 
+><colgroup id="TBL-47-1g"><col 
+id="TBL-47-1"><col 
+id="TBL-47-2"><col 
+id="TBL-47-3"><col 
+id="TBL-47-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-1-"><td  style="white-space:normal; text-align:left;" id="TBL-47-1-1"  
+class="td01"><!--l. 111--><p class="noindent" >                 </td><td  style="white-space:normal; text-align:left;" id="TBL-47-1-2"  
+class="td11"> <!--l. 111--><p class="noindent" ><span 
+class="ec-lmr-10">Limiter in der Ger</span><span 
+class="ec-lmr-10">ätekette</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-47-1-3"  
+class="td11"> <!--l. 111--><p class="noindent" ><span 
+class="ec-lmr-10">Limiter im Exportdialog</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-47-1-4"  
+class="td10"> <!--l. 111--><p class="noindent" ><span 
+class="ec-lmr-10">Loudness-Normalisierung</span> </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-2-"><td  style="white-space:normal; text-align:left;" id="TBL-47-2-1"  
+class="td01"><!--l. 113--><p class="noindent" ><span 
+class="ec-lmr-10">Position</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-47-2-2"  
+class="td11"> <!--l. 113--><p class="noindent" ><span 
+class="ec-lmr-10">innerhalb                      der</span>
+ <span 
+class="ec-lmr-10">Master-Insert-Kette</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-47-2-3"  
+class="td11"> <!--l. 113--><p class="noindent" ><span 
+class="ec-lmr-10">nach             Master-Fader/</span>
+ <span 
+class="ec-lmr-10">Automatisierung,    vor    der</span>
+ <span 
+class="ec-lmr-10">Quantisierung</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-47-2-4"  
+class="td10"> <!--l. 113--><p class="noindent" ><span 
+class="ec-lmr-10">nach  dem  Rendern,</span>
+ <span 
+class="ec-lmr-10">vor der Quantisierung</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-3-"><td  style="white-space:normal; text-align:left;" id="TBL-47-3-1"  
+class="td01"><!--l. 114--><p class="noindent" ><span 
+class="ec-lmr-10">Parameter</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-47-3-2"  
+class="td11"> <!--l. 114--><p class="noindent" ><span 
+class="ec-lmr-10">Threshold/Ceiling/Release/</span>
+ <span 
+class="ec-lmr-10">Lookahead/True Peak</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-47-3-3"  
+class="td11"> <!--l. 114--><p class="noindent" ><span 
+class="ec-lmr-10">fest</span>
+ <span 
+class="ec-lmr-10">0.9  Threshold,  0.95  Ceiling,</span>
+ <span 
+class="ec-lmr-10">33-Frame-Lookahead,</span>
+ <span 
+class="ec-lmr-10">True-Peak-Erkennung aus</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-47-3-4"  
+class="td10"> <!--l. 114--><p class="noindent" ><span 
+class="ec-lmr-10">Ziel-LUFS            +</span>
+ <span 
+class="ec-lmr-10">True-Peak-Decke</span>
+ <span 
+class="ec-lmr-10">(CLI/MCP)</span>            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-4-"><td  style="white-space:normal; text-align:left;" id="TBL-47-4-1"  
+class="td01"><!--l. 115--><p class="noindent" ><span 
+class="ec-lmr-10">Standard</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-47-4-2"  
+class="td11"> <!--l. 115--><p class="noindent" ><span 
+class="ec-lmr-10">existiert nur, wenn eingef</span><span 
+class="ec-lmr-10">ügt</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-47-4-3"  
+class="td11"> <!--l. 115--><p class="noindent" ><span 
+class="ec-lmr-10">aus</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-47-4-4"  
+class="td10"> <!--l. 115--><p class="noindent" ><span 
+class="ec-lmr-10">kein     Ziel,     keine</span>
+ <span 
+class="ec-lmr-10">Aktion</span>                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-5-"><td  style="white-space:normal; text-align:left;" id="TBL-47-5-1"  
+class="td01"><!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">Einstellbar</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-47-5-2"  
+class="td11"> <!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">äteparameter</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-47-5-3"  
+class="td11"> <!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">nur an/aus</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-47-5-4"  
+class="td10"> <!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">Ziel und Decke</span>         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-6-"><td  style="white-space:normal; text-align:left;" id="TBL-47-6-1"  
+class="td01"><!--l. 117--><p class="noindent" ><span 
+class="ec-lmr-10">Im            Projekt</span>
+<span 
+class="ec-lmr-10">gespeichert</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-47-6-2"  
+class="td11"> <!--l. 117--><p class="noindent" ><span 
+class="ec-lmr-10">ja (Ger</span><span 
+class="ec-lmr-10">ätekette)</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-47-6-3"  
+class="td11"> <!--l. 117--><p class="noindent" ><span 
+class="ec-lmr-10">nein      (Modifikator      pro</span>
+ <span 
+class="ec-lmr-10">Export)</span>                             </td><td  style="white-space:normal; text-align:left;" id="TBL-47-6-4"  
+class="td10"> <!--l. 117--><p class="noindent" ><span 
+class="ec-lmr-10">nein (Modifikator pro</span>
+ <span 
+class="ec-lmr-10">Export)</span>                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-47-7-"><td  style="white-space:normal; text-align:left;" id="TBL-47-7-1"  
+class="td01">                  </td></tr></table></div><a 
+ id="x1-104001r3"></a>
+<a 
+ id="x1-104002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Limiter in der Ger</span><span 
+class="ec-lmr-10">ätekette, Export-Limiter und Loudness-Normalisierung sind verschiedene</span>
+<span 
+class="ec-lmr-10">Dinge</span>
+</span></div><!--tex4ht:label?: x1-104001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 124--><p class="indent" >   Der Limiter im Exportdialog hat einen 33-Frame-Lookahead; der Exportpfad kompensiert diese 33
+Frames, sodass Ausgabelänge und Timeline unverändert bleiben. Seine Decke von linear 0.95 entspricht
+etwa <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">45 </span>dBFS, seine Schwelle von 0.9 etwa <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">92 </span>dBFS. Er macht kein True-Peak-Oversampling,
+kann also &#8222;True Peak unter <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">1 </span>dBTP&#8220; nicht garantieren; für diese Garantie die Messung
+nach dem Export lesen oder die Loudness-Normalisierung/True-Peak-Decke über CLI/MCP
+nutzen.
+<a 
+ id="x1-104003r162"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.4   </span> <a 
+ id="x1-1050004"></a>Loudness-Anzeigen: UI und Export sind nicht dasselbe</h3>
+<!--l. 128--><p class="noindent" >Yebans UI zeigt die Buchstaben &#8222;LUFS&#8220;, aber die Live-Anzeigen und die Export-Anzeigen müssen
+getrennt gehalten werden:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 130--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-48" class="tabular" 
+ 
+><colgroup id="TBL-48-1g"><col 
+id="TBL-48-1"><col 
+id="TBL-48-2"><col 
+id="TBL-48-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-1-"><td  style="white-space:normal; text-align:left;" id="TBL-48-1-1"  
+class="td01"><!--l. 135--><p class="noindent" ><span 
+class="ec-lmr-10">Anzeige</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-48-1-2"  
+class="td11"> <!--l. 135--><p class="noindent" ><span 
+class="ec-lmr-10">Quelle</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-48-1-3"  
+class="td10"> <!--l. 135--><p class="noindent" ><span 
+class="ec-lmr-10">Kann sie Lieferreferenz sein?</span>                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-2-"><td  style="white-space:normal; text-align:left;" id="TBL-48-2-1"  
+class="td01"><!--l. 137--><p class="noindent" ><span 
+class="ec-lmr-10">Mixer-Master-LUFS</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-48-2-2"  
+class="td11"> <!--l. 137--><p class="noindent" ><span 
+class="ec-lmr-10">gegl</span><span 
+class="ec-lmr-10">ättetes  Master-RMS  minus</span>
+ <span 
+class="ec-lmr-10">0.691 dB</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-48-2-3"  
+class="td10"> <!--l. 137--><p class="noindent" ><span 
+class="ec-lmr-10">nur  eine  grobe  Pegelorientierung;  keine</span>
+ <span 
+class="ec-lmr-10">BS.1770-gated Integrated Loudness, also</span>
+ <span 
+class="ec-lmr-10">daraus nicht </span><span 
+class="ec-lmr-10">&#8222;der Song hat </span><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">14 </span><span 
+class="ec-lmr-10">LUFS</span><span 
+class="ec-lmr-10">&#8220;</span>
+ <span 
+class="ec-lmr-10">berichten</span>                                          </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-3-"><td  style="white-space:normal; text-align:left;" id="TBL-48-3-1"  
+class="td01"><!--l. 138--><p class="noindent" ><span 
+class="ec-lmr-10">Kurzzeit-LUFS           im</span>
+<span 
+class="ec-lmr-10">Kontrollraum</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-48-3-2"  
+class="td11"> <!--l. 138--><p class="noindent" ><span 
+class="ec-lmr-10">dieselbe Master-Anzeige</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-48-3-3"  
+class="td10"> <!--l. 138--><p class="noindent" ><span 
+class="ec-lmr-10">dasselbe;  kein  3-s-Kurzzeitfenster  und</span>
+ <span 
+class="ec-lmr-10">kein Gating</span>                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-4-"><td  style="white-space:normal; text-align:left;" id="TBL-48-4-1"  
+class="td01"><!--l. 139--><p class="noindent" ><span 
+class="ec-lmr-10">Integrierte     LUFS     im</span>
+<span 
+class="ec-lmr-10">Kontrollraum</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-48-4-2"  
+class="td11"> <!--l. 139--><p class="noindent" ><span 
+class="ec-lmr-10">im          aktuellen          Build</span>
+ <span 
+class="ec-lmr-10">keine Laufzeitaktualisierung; nur</span>
+ <span 
+class="ec-lmr-10">der UI-Standardstring</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-48-4-3"  
+class="td10"> <!--l. 139--><p class="noindent" ><span 
+class="ec-lmr-10">keine     Anzeige;     nicht     als     Beleg</span>
+ <span 
+class="ec-lmr-10">screenshotten</span>                                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-5-"><td  style="white-space:normal; text-align:left;" id="TBL-48-5-1"  
+class="td01"><!--l. 140--><p class="noindent" ><span 
+class="ec-lmr-10">dBTP im Kontrollraum</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-48-5-2"  
+class="td11"> <!--l. 140--><p class="noindent" ><span 
+class="ec-lmr-10">keine Laufzeitaktualisierung; nur</span>
+ <span 
+class="ec-lmr-10">der UI-Standardstring</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-48-5-3"  
+class="td10"> <!--l. 140--><p class="noindent" ><span 
+class="ec-lmr-10">keine Anzeige; True Peak existiert nur in</span>
+ <span 
+class="ec-lmr-10">der Messung nach dem Export</span>              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-6-"><td  style="white-space:normal; text-align:left;" id="TBL-48-6-1"  
+class="td01"><!--l. 141--><p class="noindent" ><span 
+class="ec-lmr-10">Messung      nach      dem</span>
+<span 
+class="ec-lmr-10">Export</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-48-6-2"  
+class="td11"> <!--l. 141--><p class="noindent" ><span 
+class="ec-lmr-10">16</span><span 
+class="cmsy-10">&#x00D7; </span><span 
+class="ec-lmr-10">True Peak, gated Integrated</span>
+ <span 
+class="ec-lmr-10">Loudness, LRA</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-48-6-3"  
+class="td10"> <!--l. 141--><p class="noindent" ><span 
+class="ec-lmr-10">die   einzige   brauchbare   Lieferanzeige;</span>
+ <span 
+class="ec-lmr-10">nicht  messbare  Werte  werden  als  </span><span 
+class="ec-lmr-10">&#8222;not</span>
+ <span 
+class="ec-lmr-10">measured</span><span 
+class="ec-lmr-10">&#8220; ausgegeben</span>                        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-48-7-"><td  style="white-space:normal; text-align:left;" id="TBL-48-7-1"  
+class="td01">                       </td></tr></table></div><a 
+ id="x1-105001r4"></a>
+<a 
+ id="x1-105002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.4: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">LUFS in der UI gegen</span><span 
+class="ec-lmr-10">über der Messung nach dem Export</span>
+</span></div><!--tex4ht:label?: x1-105001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 148--><p class="indent" >   Das ist keine Wortklauberei. Die Master-Anzeige ist &#8222;geglättetes RMS minus 0.691 dB&#8220;, ohne
+BS.1770-K-Wichtung, ohne Gating und ohne die 400-ms-/3-s-Fenster. Sie kann grob sagen, wie laut das
+Programm ist, aber nicht beweisen, dass &#8222;dieser Song <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">14 </span>LUFS erreicht&#8220;. Die Felder für integrierte
+LUFS und dBTP im Kontrollraum haben im aktuellen Build keinen Laufzeitschreiber; ihre
+Standardstrings sind Platzhalter. Für eine Lieferanzeige einmal exportieren und die Messzeile
+lesen.
+<!--l. 151--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 151--><p class="noindent" ><img 
+src="figures/export-wav-dialog.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-105003r3"></a>
+<a 
+ id="x1-105004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;9.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">WAV-Exportdialog: Samplerate, Bittiefe, Dauer, Bus-Limiter-Schalter und die Messzeile</span>
+<span 
+class="ec-lmr-10">nach dem Export</span>                                                                           </span></div><!--tex4ht:label?: x1-105003r9 -->
+                                                                                          
+                                                                                          
+<!--l. 151--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 152--><p class="indent" >   Die drei Zahlen in der Zeile nach dem Export sind:
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 155--><p class="noindent" ><strong>True Peak</strong>: ein dBFS-Wert aus 16<span 
+class="cmsy-10x-x-109">&#x00D7; </span>Oversampling; 0 ist Vollaussteuerung, positive Werte
+     sind darüber.
+     </li>
+     <li class="itemize">
+     <!--l. 156--><p class="noindent" ><strong>Integrierte Loudness</strong>: BS.1770-4 gated Integrated LUFS; Programme unter 400 ms oder
+     vollständig unter dem absoluten Gate zeigen &#8222;not measured&#8220;.
+     </li>
+     <li class="itemize">
+     <!--l. 157--><p class="noindent" ><strong>LRA</strong>: P95<span 
+class="cmsy-10x-x-109">-</span>P10 des 3-s-Kurzzeit-Histogramms mit einem relativen Gate von <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">20 </span>LU; unter
+     3 s oder ohne Kurzzeitwert über dem Gate zeigt &#8222;not measured&#8220;.</li></ul>
+<a 
+ id="x1-105005r168"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.5   </span> <a 
+ id="x1-1060005"></a>Exportoptionen und Loudness-Ziele</h3>
+<!--l. 162--><p class="noindent" >Der WAV-Exportdialog hat fünf echte Bedienelemente:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 164--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-49" class="tabular" 
+ 
+><colgroup id="TBL-49-1g"><col 
+id="TBL-49-1"><col 
+id="TBL-49-2"><col 
+id="TBL-49-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-1-"><td  style="white-space:normal; text-align:left;" id="TBL-49-1-1"  
+class="td01"><!--l. 169--><p class="noindent" ><span 
+class="ec-lmr-10">Bedienelement</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-49-1-2"  
+class="td11"> <!--l. 169--><p class="noindent" ><span 
+class="ec-lmr-10">Standard</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-49-1-3"  
+class="td10"> <!--l. 169--><p class="noindent" ><span 
+class="ec-lmr-10">Semantik</span>                                                           </td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-2-"><td  style="white-space:normal; text-align:left;" id="TBL-49-2-1"  
+class="td01"><!--l. 171--><p class="noindent" ><span 
+class="ec-lmr-10">Ausgabepfad</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-49-2-2"  
+class="td11"> <!--l. 171--><p class="noindent" ><span 
+class="ec-lmr-10">keiner</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-49-2-3"  
+class="td10"> <!--l. 171--><p class="noindent" ><span 
+class="ec-lmr-10">durchsuchen oder tippen; den Pfad zu f</span><span 
+class="ec-lmr-10">üllen exportiert</span>
+ <span 
+class="ec-lmr-10">nicht</span>                                                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-3-"><td  style="white-space:normal; text-align:left;" id="TBL-49-3-1"  
+class="td01"><!--l. 172--><p class="noindent" ><span 
+class="ec-lmr-10">Samplerate</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-49-3-2"  
+class="td11"> <!--l. 172--><p class="noindent" ><span 
+class="ec-lmtt-10">auto</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-49-3-3"  
+class="td10"> <!--l. 172--><p class="noindent" ><span 
+class="ec-lmr-10">folgt dem Projekt; sie zeigt die Projektrate nicht an,</span>
+ <span 
+class="ec-lmr-10">also </span><span 
+class="ec-lmtt-10">auto </span><span 
+class="ec-lmr-10">nicht als feste 48 kHz lesen</span>                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-4-"><td  style="white-space:normal; text-align:left;" id="TBL-49-4-1"  
+class="td01"><!--l. 173--><p class="noindent" ><span 
+class="ec-lmr-10">Bittiefe</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-49-4-2"  
+class="td11"> <!--l. 173--><p class="noindent" ><span 
+class="ec-lmtt-10">24</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-49-4-3"  
+class="td10"> <!--l. 173--><p class="noindent" ><span 
+class="ec-lmr-10">16/24-Bit-Integer  nutzen  TPDF-Dither;  32f-Floats</span>
+ <span 
+class="ec-lmr-10">gehen ohne Dither durch</span>                                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-5-"><td  style="white-space:normal; text-align:left;" id="TBL-49-5-1"  
+class="td01"><!--l. 174--><p class="noindent" ><span 
+class="ec-lmr-10">Sekunden</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-49-5-2"  
+class="td11"> <!--l. 174--><p class="noindent" ><span 
+class="ec-lmr-10">h</span><span 
+class="ec-lmr-10">örbares Projektende</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-49-5-3"  
+class="td10"> <!--l. 174--><p class="noindent" ><span 
+class="ec-lmr-10">beim </span><span 
+class="ec-lmr-10">Öffnen des Dialogs gesetzt; Leeren f</span><span 
+class="ec-lmr-10">ällt auf den</span>
+ <span 
+class="ec-lmr-10">8-s-Standard zur</span><span 
+class="ec-lmr-10">ück, nicht auf den ganzen Song. Lange</span>
+ <span 
+class="ec-lmr-10">Auskl</span><span 
+class="ec-lmr-10">änge und stille Fahnen selbst pr</span><span 
+class="ec-lmr-10">üfen</span>                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-6-"><td  style="white-space:normal; text-align:left;" id="TBL-49-6-1"  
+class="td01"><!--l. 175--><p class="noindent" ><span 
+class="ec-lmr-10">Bus-Limiter</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-49-6-2"  
+class="td11"> <!--l. 175--><p class="noindent" ><span 
+class="ec-lmr-10">aus</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-49-6-3"  
+class="td10"> <!--l. 175--><p class="noindent" ><span 
+class="ec-lmr-10">ein  Boolean  pro  Export;  feste  Parameter;  nicht  im</span>
+ <span 
+class="ec-lmr-10">Projekt gespeichert, nicht undo-bar</span>                        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-49-7-"><td  style="white-space:normal; text-align:left;" id="TBL-49-7-1"  
+class="td01">                </td></tr></table></div><a 
+ id="x1-106001r5"></a>
+<a 
+ id="x1-106002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.5: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die echten Bedienelemente im WAV-Exportdialog</span>
+</span></div><!--tex4ht:label?: x1-106001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 182--><p class="indent" >   Die GUI hat <strong>keine</strong> Bedienelemente für: Loudness-Ziel (LUFS), True-Peak-Decke, Peak-Normalisierung,
+Dither-Modus, Noise Shaping oder Mastering-Clipper. Sie sind nicht im Exportdialog; schreibe keine
+GUI-Anleitung, die behauptet &#8222;hier <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">14 </span>LUFS einstellen&#8220;.
+<!--l. 184--><p class="indent" >   Nur der CLI-/MCP-Weg hat Loudness-Normalisierung:
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 186--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-50" class="tabular" 
+ 
+><colgroup id="TBL-50-1g"><col 
+id="TBL-50-1"><col 
+id="TBL-50-2"><col 
+id="TBL-50-3"><col 
+id="TBL-50-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-50-1-"><td  style="white-space:normal; text-align:left;" id="TBL-50-1-1"  
+class="td01"><!--l. 191--><p class="noindent" ><span 
+class="ec-lmr-10">Preset</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-50-1-2"  
+class="td11"> <!--l. 191--><p class="noindent" ><span 
+class="ec-lmr-10">Ziel-LUFS</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-50-1-3"  
+class="td11"> <!--l. 191--><p class="noindent" ><span 
+class="ec-lmr-10">True-Peak-Decke</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-50-1-4"  
+class="td10"> <!--l. 191--><p class="noindent" ><span 
+class="ec-lmr-10">Einstieg</span>                                </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-50-2-"><td  style="white-space:normal; text-align:left;" id="TBL-50-2-1"  
+class="td01"><!--l. 193--><p class="noindent" ><span 
+class="ec-lmr-10">Streaming</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-50-2-2"  
+class="td11"> <!--l. 193--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">14</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-50-2-3"  
+class="td11"> <!--l. 193--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">1 </span><span 
+class="ec-lmr-10">dBTP</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-50-2-4"  
+class="td10"> <!--l. 193--><p class="noindent" ><span 
+class="ec-lmr-10">CLI/MCP; nicht die GUI</span>         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-50-3-"><td  style="white-space:normal; text-align:left;" id="TBL-50-3-1"  
+class="td01"><!--l. 194--><p class="noindent" ><span 
+class="ec-lmr-10">EBU R128</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-50-3-2"  
+class="td11"> <!--l. 194--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">23</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-50-3-3"  
+class="td11"> <!--l. 194--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">1 </span><span 
+class="ec-lmr-10">dBTP</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-50-3-4"  
+class="td10"> <!--l. 194--><p class="noindent" ><span 
+class="ec-lmr-10">CLI/MCP; nicht die GUI</span>         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-50-4-"><td  style="white-space:normal; text-align:left;" id="TBL-50-4-1"  
+class="td01">                     </td></tr></table></div><a 
+ id="x1-106003r6"></a>
+<a 
+ id="x1-106004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.6: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Eingebaute Loudness-Presets; die Zahlen sind Produktentscheidungen, kein normatives Gebot</span>
+</span></div><!--tex4ht:label?: x1-106003r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 201--><p class="indent" >   <span 
+class="ec-lmtt-10x-x-109">targetLufs </span>des MCP-Renderings akzeptiert <span 
+class="cmr-10x-x-109">[</span><span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">70</span><span 
+class="cmmi-10x-x-109">,</span><span 
+class="cmr-10x-x-109">0]</span>; wird es angegeben, wird Gain angewendet, um
+das Ziel zu erreichen, mit einer True-Peak-Decke von <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">1</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">0 </span>dBTP als bindender Grenze. Es misst
+mit einer Toleranz von <span 
+class="cmsy-10x-x-109">±</span><span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">5 </span>LU nach und scheitert laut mit <span 
+class="ec-lmtt-10x-x-109">RENDER</span><span 
+class="ec-lmtt-10x-x-109">_FAILED</span>, wenn das Ziel
+verfehlt wird; es liefert nie stillschweigend eine zielverfehlende Datei. Die CLI hat zusätzlich
+<span 
+class="ec-lmtt-10x-x-109">&#8211;true-peak-ceiling</span>, um die Decke unabhängig zu setzen. Loudness-Normalisierung ist nur bei
+44.1/48/88.2/96 kHz verfügbar; andere Samplerates scheitern, statt still auf 48-kHz-Koeffizienten
+zurückzufallen.
+<!--l. 203--><p class="indent" >   Bei einem Bereichsexport wird das Ziel auf dem <strong>exportierten Ausschnitt</strong> gemessen, nicht auf dem
+ganzen Song. Ein Stem-Ziel und ein Ganzsong-Ziel sind nicht dasselbe; wende die <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">14 </span>des
+ganzen Songs nicht auf einen achtsekündigen Stem an und frage dann, warum die Anzeige
+abweicht.
+<a 
+ id="x1-106005r171"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.6   </span> <a 
+ id="x1-1070006"></a>Checkliste vor dem Export</h3>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem"><strong>Quellen prüfen</strong>: Ist eine einzelne Spur zu hell, zu laut oder zu basslastig? Auf der Spur
+     richten, nicht am Master.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem"><strong>Master-Fader</strong>: sicherstellen, dass er nicht weit über 0 dB geschoben ist, nur um &#8222;lauter zu
+     klingen&#8220;; er sitzt vor der Insert-Kette und ändert den Kompressor-/Limiter-Eingang.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem"><strong>Insert-Kette</strong>: Bypass-Zustände und Parameter Gerät für Gerät bestätigen; nicht den Limiter
+     der Gerätekette und den Export-Limiter unwissentlich beide anlassen.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem"><strong>Einmal mit ausgeschaltetem Limiter exportieren</strong>: True Peak, integrierte LUFS und
+     LRA nach dem Export als unbegrenzte Basis lesen.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem"><strong>Clipping-Warnung</strong>: erscheint &#8222;master clipped N samples, reduce by X dB&#8220;, der Empfehlung
+     am Master oder an der lautesten Quelle folgen; nicht ignorieren und trotzdem ausliefern.
+     </dd><dt class="enumerate-enumitem">
+   6. </dt><dd 
+class="enumerate-enumitem"><strong>Ziele</strong>: wenn ein Ziel gefordert ist, <span 
+class="ec-lmtt-10x-x-109">targetLufs</span>/<span 
+class="ec-lmtt-10x-x-109">&#8211;loudness-target </span>über CLI/MCP nutzen,
+     nicht die GUI; bestätigen, dass die Samplerate unterstützt wird.
+     </dd><dt class="enumerate-enumitem">
+   7. </dt><dd 
+class="enumerate-enumitem"><strong>Format</strong>:   24-Bit-Integer   (TPDF)   ist   die   übliche   Lieferwahl;   32f   nutzen,   wenn   die
+     Nachbearbeitung weitergeht; 16 Bit nur, wenn die Nachstufe es ausdrücklich verlangt. Die
+     Projekt-Samplerate behalten, solange kein Liefergrund für eine Änderung besteht.
+     </dd><dt class="enumerate-enumitem">
+   8. </dt><dd 
+class="enumerate-enumitem"><strong>Dauer</strong>: bestätigen, dass das Sekundenfeld nicht der 8-s-Standard ist; Outro, stille Fahne und
+     Fade einschließen.
+     </dd><dt class="enumerate-enumitem">
+   9. </dt><dd 
+class="enumerate-enumitem"><strong>Letztes Hören</strong>: den Kontrollraum mit F4 für MONO/SIDE-Prüfungen nutzen; diese Schalter
+     beeinflussen  den  Export  nicht,  also  den  Exportpegel  nicht  mit  eingeschaltetem  MONO
+     beurteilen.</dd></dl>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 219--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-51" class="tabular" 
+ 
+><colgroup id="TBL-51-1g"><col 
+id="TBL-51-1"><col 
+id="TBL-51-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-1-"><td  style="white-space:normal; text-align:left;" id="TBL-51-1-1"  
+class="td01"><!--l. 224--><p class="noindent" ><span 
+class="ec-lmr-10">Pr</span><span 
+class="ec-lmr-10">üfung</span>                              </td><td  style="white-space:normal; text-align:left;" id="TBL-51-1-2"  
+class="td10"> <!--l. 224--><p class="noindent" ><span 
+class="ec-lmr-10">Bestehensbedingung</span>                                                             </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-2-"><td  style="white-space:normal; text-align:left;" id="TBL-51-2-1"  
+class="td01"><!--l. 226--><p class="noindent" ><span 
+class="ec-lmr-10">Master-Clipping</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-51-2-2"  
+class="td10"> <!--l. 226--><p class="noindent" ><span 
+class="ec-lmr-10">True Peak nach dem Export liegt innerhalb der Zieldecke; erscheint</span>
+ <span 
+class="ec-lmr-10">eine Clipping-Warnung, zuerst Quelle oder Master reduzieren</span>       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-3-"><td  style="white-space:normal; text-align:left;" id="TBL-51-3-1"  
+class="td01"><!--l. 227--><p class="noindent" ><span 
+class="ec-lmr-10">Loudness</span>                              </td><td  style="white-space:normal; text-align:left;" id="TBL-51-3-2"  
+class="td10"> <!--l. 227--><p class="noindent" ><span 
+class="ec-lmr-10">innerhalb von </span><span 
+class="cmsy-10">±</span><span 
+class="cmr-10">0</span><span 
+class="cmmi-10">.</span><span 
+class="cmr-10">5 </span><span 
+class="ec-lmr-10">LU, wenn ein Ziel gesetzt ist; ohne Ziel die</span>
+ <span 
+class="ec-lmr-10">Messung festhalten und keine Konformit</span><span 
+class="ec-lmr-10">ät behaupten</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-4-"><td  style="white-space:normal; text-align:left;" id="TBL-51-4-1"  
+class="td01"><!--l. 228--><p class="noindent" ><span 
+class="ec-lmr-10">Format</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-51-4-2"  
+class="td10"> <!--l. 228--><p class="noindent" ><span 
+class="ec-lmr-10">Samplerate   entspricht   der   Lieferung;   Bittiefe   entspricht   der</span>
+ <span 
+class="ec-lmr-10">Nachstufe; Integer-Tiefen sind gedithert</span>                                   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-5-"><td  style="white-space:normal; text-align:left;" id="TBL-51-5-1"  
+class="td01"><!--l. 229--><p class="noindent" ><span 
+class="ec-lmr-10">Dauer</span>                                  </td><td  style="white-space:normal; text-align:left;" id="TBL-51-5-2"  
+class="td10"> <!--l. 229--><p class="noindent" ><span 
+class="ec-lmr-10">deckt den ganzen Song inklusive Outro ab, nicht den 8-s-Fallback</span>  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-6-"><td  style="white-space:normal; text-align:left;" id="TBL-51-6-1"  
+class="td01"><!--l. 230--><p class="noindent" ><span 
+class="ec-lmr-10">Monitoring</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-51-6-2"  
+class="td10"> <!--l. 230--><p class="noindent" ><span 
+class="ec-lmr-10">kein unverzichtbarer Teil verschwindet in MONO; kein zentriertes</span>
+ <span 
+class="ec-lmr-10">trockenes Signal dominiert SIDE</span>                                             </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-51-7-"><td  style="white-space:normal; text-align:left;" id="TBL-51-7-1"  
+class="td01">                           </td></tr></table></div><a 
+ id="x1-107010r7"></a>
+<a 
+ id="x1-107011"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.7: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Checkliste vor dem Export</span>
+</span></div><!--tex4ht:label?: x1-107010r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<a 
+ id="x1-107012r174"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.7   </span> <a 
+ id="x1-1080007"></a>Noch nicht vorhanden, und Grenzen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 239--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-52" class="tabular" 
+ 
+><colgroup id="TBL-52-1g"><col 
+id="TBL-52-1"><col 
+id="TBL-52-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-1-"><td  style="white-space:normal; text-align:left;" id="TBL-52-1-1"  
+class="td01"><!--l. 244--><p class="noindent" ><span 
+class="ec-lmr-10">Wunsch</span>                                       </td><td  style="white-space:normal; text-align:left;" id="TBL-52-1-2"  
+class="td10"> <!--l. 244--><p class="noindent" ><span 
+class="ec-lmr-10">Aktueller Stand in Yeban</span>                                           </td></tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-2-"><td  style="white-space:normal; text-align:left;" id="TBL-52-2-1"  
+class="td01"><!--l. 246--><p class="noindent" ><span 
+class="ec-lmr-10">Eine separate Mastering-Suite</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-52-2-2"  
+class="td10"> <!--l. 246--><p class="noindent" ><span 
+class="ec-lmr-10">keine; nur die Master-Insert-Kette und Exportoptionen</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-3-"><td  style="white-space:normal; text-align:left;" id="TBL-52-3-1"  
+class="td01"><!--l. 247--><p class="noindent" ><span 
+class="ec-lmr-10">Multiband-Kompression/Dynamic-EQ-Mastering-Kette</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-52-3-2"  
+class="td10"> <!--l. 247--><p class="noindent" ><span 
+class="ec-lmr-10">kein separater       Mastering-Multiband-Kompressor;</span>
+ <span 
+class="ec-lmr-10">der Channel Strip hat EQ-/Kompressionsstufen, aber das</span>
+ <span 
+class="ec-lmr-10">ist keine Mastering-Suite</span>                                            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-4-"><td  style="white-space:normal; text-align:left;" id="TBL-52-4-1"  
+class="td01"><!--l. 248--><p class="noindent" ><span 
+class="ec-lmr-10">Loudness-Ziel/True-Peak-Decke    in</span>
+<span 
+class="ec-lmr-10">der GUI</span>                                        </td><td  style="white-space:normal; text-align:left;" id="TBL-52-4-2"  
+class="td10"> <!--l. 248--><p class="noindent" ><span 
+class="ec-lmr-10">keine; nur CLI/MCP</span>                                                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-5-"><td  style="white-space:normal; text-align:left;" id="TBL-52-5-1"  
+class="td01"><!--l. 249--><p class="noindent" ><span 
+class="ec-lmr-10">Live       integrierte       LUFS/True</span>
+<span 
+class="ec-lmr-10">Peak/LRA in der UI</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-52-5-2"  
+class="td10"> <!--l. 249--><p class="noindent" ><span 
+class="ec-lmr-10">keine;  die  Felder  f</span><span 
+class="ec-lmr-10">ür  integrierte  Werte  und  dBTP  im</span>
+ <span 
+class="ec-lmr-10">Kontrollraum  haben  keinen  Laufzeitschreiber,  und  die</span>
+ <span 
+class="ec-lmr-10">Master-LUFS sind RMS</span><span 
+class="cmsy-10">-</span><span 
+class="ec-lmr-10">0.691</span>                                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-6-"><td  style="white-space:normal; text-align:left;" id="TBL-52-6-1"  
+class="td01"><!--l. 250--><p class="noindent" ><span 
+class="ec-lmr-10">Automatischer</span>
+<span 
+class="ec-lmr-10">Loudness-Abgleich/Referenzpegel-Ausrichtung</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-52-6-2"  
+class="td10"> <!--l. 250--><p class="noindent" ><span 
+class="ec-lmr-10">keiner;   die   Referenzspur   dient   nur   dem   A/B,   ohne</span>
+ <span 
+class="ec-lmr-10">automatischen Pegelabgleich</span>                                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-7-"><td  style="white-space:normal; text-align:left;" id="TBL-52-7-1"  
+class="td01"><!--l. 251--><p class="noindent" ><span 
+class="ec-lmr-10">Pre/Post-Schalter f</span><span 
+class="ec-lmr-10">ür Sends</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-52-7-2"  
+class="td10"> <!--l. 251--><p class="noindent" ><span 
+class="ec-lmr-10">keiner; eine Routing-Kante hat nur Gain</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-8-"><td  style="white-space:normal; text-align:left;" id="TBL-52-8-1"  
+class="td01"><!--l. 252--><p class="noindent" ><span 
+class="ec-lmr-10">Dither-Modus/Noise Shaping</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-52-8-2"  
+class="td10"> <!--l. 252--><p class="noindent" ><span 
+class="ec-lmr-10">keiner; Integer-Tiefen nutzen festes TPDF, 32f geht durch</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-9-"><td  style="white-space:normal; text-align:left;" id="TBL-52-9-1"  
+class="td01"><!--l. 253--><p class="noindent" ><span 
+class="ec-lmr-10">Eine           absolute           </span><span 
+class="ec-lmr-10">&#8222;clippt</span>
+<span 
+class="ec-lmr-10">nie</span><span 
+class="ec-lmr-10">&#8220;-True-Peak-Garantie</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-52-9-2"  
+class="td10"> <!--l. 253--><p class="noindent" ><span 
+class="ec-lmr-10">keine;  16</span><span 
+class="cmsy-10">&#x00D7; </span><span 
+class="ec-lmr-10">hat  weiterhin  inh</span><span 
+class="ec-lmr-10">ärente  Unterlesung,  die</span>
+ <span 
+class="ec-lmr-10">Anzeige ist keine mathematische Garantie</span>                     </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-10-"><td  style="white-space:normal; text-align:left;" id="TBL-52-10-1"  
+class="td01"><!--l. 254--><p class="noindent" ><span 
+class="ec-lmr-10">Export-Limiter-Einstellungen      im</span>
+<span 
+class="ec-lmr-10">Projekt speichern</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-52-10-2"  
+class="td10"> <!--l. 254--><p class="noindent" ><span 
+class="ec-lmr-10">keine; es ist ein Boolean pro Export</span>                             </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-52-11-"><td  style="white-space:normal; text-align:left;" id="TBL-52-11-1"  
+class="td01">                                </td></tr></table></div><a 
+ id="x1-108001r8"></a>
+<a 
+ id="x1-108002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.8: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Aktuelle Grenzen von Bussen und Mastering</span>
+</span></div><!--tex4ht:label?: x1-108001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<a 
+ id="x1-108003r176"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.8   </span> <a 
+ id="x1-1090008"></a>Referenzspur und Tipp vom Mischtonmeister</h3>
+<!--l. 263--><p class="noindent" ><strong>Referenzspur: Daft Punk, &#8222;Get Lucky&#8220;.</strong> Bewusst dynamischen Headroom statt Brickwall zu
+bewahren machte die Aufnahme druckvoller und lebendiger, als die Streaming-Loudness-Normalisierung
+übernahm.
+<!--l. 265--><p class="noindent" >
+<span 
+class="colorbox" id="colorbox6"><div class="minipage"><strong>Tip.</strong>&#x00A0;   <strong>Bob-Katz-Ansatz</strong>  (Quelle:   <span 
+class="ec-lmri-10x-x-109">Mastering   Audio:   The   Art   and   the   Science</span>):   Auf
+Übersetzbarkeit   und   dynamischen   Atem   über   Wiedergabesysteme   zielen   statt   auf   rohe
+Brickwall-Loudness  zu  jagen;  True-Peak-Headroom  schützen  und  die  Balance  bei  kalibrierter
+Lautheit beurteilen.<br 
+class="newline" /><strong>In Yeban</strong>: gesunden Headroom am Master-Bus behalten und Export-Loudness-Ziele überprüfen,
+statt Drum-Transienten für ein zusätzliches Dezibel zu zerdrücken.                            </div></span>
+<a 
+ id="x1-109001r178"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.9   </span> <a 
+ id="x1-1100009"></a>Übung</h3>
+<!--l. 273--><p class="noindent" ><strong>Exercise.</strong>&#x00A0;
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Eine Referenzspur auf eine eigene Audiospur importieren und ihre Effekte umgehen; nur für
+     A/B nutzen, nicht im Export.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Einmal mit ausgeschaltetem Bus-Limiter exportieren und den gemessenen True Peak, die
+     integrierte LUFS und die LRA lesen; erneut mit Limiter exportieren und vergleichen.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Die Checkliste vor dem Export abhaken; mindestens bestätigen, dass die Dauer nicht der
+     8-Sekunden-Standard ist, Mute/Solo zurückgesetzt sind und ein unverzichtbarer Teil nicht in
+     MONO verschwindet.</dd></dl>
+<a 
+ id="x1-110004r179"></a>
+   <h3 class="sectionHead"><span class="titlemark">9.10   </span> <a 
+ id="x1-11100010"></a>Zuordnung der Hilfethemen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 283--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-53" class="tabular" 
+ 
+><colgroup id="TBL-53-1g"><col 
+id="TBL-53-1"><col 
+id="TBL-53-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-1-"><td  style="white-space:normal; text-align:left;" id="TBL-53-1-1"  
+class="td01"><!--l. 288--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-53-1-2"  
+class="td10"> <!--l. 288--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der Anwendung</span>                                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-2-"><td  style="white-space:normal; text-align:left;" id="TBL-53-2-1"  
+class="td01"><!--l. 290--><p class="noindent" ><span 
+class="ec-lmr-10">Signalfluss von den Spuren zur Datei</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-53-2-2"  
+class="td10"> <!--l. 290--><p class="noindent" ><span 
+class="ec-lmtt-10">master-signal-flow</span>                             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-3-"><td  style="white-space:normal; text-align:left;" id="TBL-53-3-1"  
+class="td01"><!--l. 291--><p class="noindent" ><span 
+class="ec-lmr-10">Aux-Returns und Sends</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-53-3-2"  
+class="td10"> <!--l. 291--><p class="noindent" ><span 
+class="ec-lmtt-10">aux-return-sends</span>                               </td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-4-"><td  style="white-space:normal; text-align:left;" id="TBL-53-4-1"  
+class="td01"><!--l. 292--><p class="noindent" ><span 
+class="ec-lmr-10">Die Master-Bus-Kette</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-53-4-2"  
+class="td10"> <!--l. 292--><p class="noindent" ><span 
+class="ec-lmtt-10">master-bus-chain</span></td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-5-"><td  style="white-space:normal; text-align:left;" id="TBL-53-5-1"  
+class="td01"><!--l. 293--><p class="noindent" ><span 
+class="ec-lmr-10">Zwei Limiter sind nicht derselbe</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-53-5-2"  
+class="td10"> <!--l. 293--><p class="noindent" ><span 
+class="ec-lmtt-10">master-limiters</span>                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-6-"><td  style="white-space:normal; text-align:left;" id="TBL-53-6-1"  
+class="td01"><!--l. 294--><p class="noindent" ><span 
+class="ec-lmr-10">Loudness-Anzeigen: UI und Export</span>    </td><td  style="white-space:normal; text-align:left;" id="TBL-53-6-2"  
+class="td10"> <!--l. 294--><p class="noindent" ><span 
+class="ec-lmtt-10">loudness-readings</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-7-"><td  style="white-space:normal; text-align:left;" id="TBL-53-7-1"  
+class="td01"><!--l. 295--><p class="noindent" ><span 
+class="ec-lmr-10">Exportoptionen und Loudness-Ziele</span>    </td><td  style="white-space:normal; text-align:left;" id="TBL-53-7-2"  
+class="td10"> <!--l. 295--><p class="noindent" ><span 
+class="ec-lmtt-10">export-options-loudness</span>                        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-8-"><td  style="white-space:normal; text-align:left;" id="TBL-53-8-1"  
+class="td01"><!--l. 296--><p class="noindent" ><span 
+class="ec-lmr-10">Checkliste vor dem Export</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-53-8-2"  
+class="td10"> <!--l. 296--><p class="noindent" ><span 
+class="ec-lmtt-10">export-checklist</span>                               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-9-"><td  style="white-space:normal; text-align:left;" id="TBL-53-9-1"  
+class="td01"><!--l. 297--><p class="noindent" ><span 
+class="ec-lmr-10">Aktuelle Grenzen</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-53-9-2"  
+class="td10"> <!--l. 297--><p class="noindent" ><span 
+class="ec-lmtt-10">mastering-gaps</span>                                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-53-10-"><td  style="white-space:normal; text-align:left;" id="TBL-53-10-1"  
+class="td01">                                </td></tr></table></div><a 
+ id="x1-111001r9"></a>
+<a 
+ id="x1-111002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;9.9: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
+class="ec-lmr-10">ür Kapitel 9</span>
+</span></div><!--tex4ht:label?: x1-111001r9 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-11200010"></a>Weiterführende Literatur</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 306--><p class="noindent" >         <a 
+href="https://www.izotope.com/en/learn.html" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.izotope.com/en/learn.html</span></a> &#8212;  iZotope  Learn:  Einführungstexte  zu
+   Bus-Bearbeitung, Limitern und Loudness lesen und die Mastering-Prüfreihenfolge ergänzen.
+   </li>
+   <li class="itemize">
+   <!--l. 307--><p class="noindent" >   <a 
+href="https://www.soundonsound.com/reviews" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.soundonsound.com/reviews</span></a>&#8212; Sound On Sound Reviews: Mastering-Werkzeug-
+   und  Monitoring-Reviews  lesen  und  verstehen,  warum  ein  leichter  Griff  schwieriger  ist  als
+   Plugin-Stapeln.</li></ul>
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="09-bus-mastering.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

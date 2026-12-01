@@ -4,7 +4,13 @@
 <title>소리와 음높이 — 예반 음악 이론 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 음악 이론</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 음악 이론</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>소리와 음높이</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
 모든 소리는 사람의 마음에서 생긴다. 마음이 움직이는 것은 바깥 사물이 그렇게 만든 것이다. 사물에 자극받아 움직인 것이 소리로 형상을 이룬다.</p><cite>The Book of Rites · The Record of Music, “The Origin of Music”</cite><p class="gloss">소리는 무에서 저절로 생겨나지 않는다. 세상이 마음을 건드리고 마음이 그것에 응답한다. 음높이는 그 응답에서 가장 잘 들리는 한 겉모습일 뿐이며, 주파수·지속시간·크기·음색이 함께 모여 여러분이 듣는 그 음을 만든다.</p></blockquote>
@@ -54,7 +60,7 @@
 <ul><li><p><strong>Open Music Theory, "Pitches."</strong> <a href="https://openmusictheory.github.io/pitches.html">https://openmusictheory.github.io/pitches.html</a> — 음높이, 음높이 부류, 주파수, 옥타브를 구분하고 이 장의 물리적 직관을 더해 준다.</p></li><li><p>{YouTube, "The Harmonic Series {} The Language of Sound."} <a href="https://www.youtube.com/watch?v=NBB47aLlj88">https://www.youtube.com/watch?v=NBB47aLlj88</a> — 하나의 음 안에서 배음이 어떻게 겹치는지 보여 주며 음높이와 음색을 연결한다.</p></li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-rhythm-and-meter.html">리듬과 박자 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-sound-and-pitch.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-sound-and-pitch.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

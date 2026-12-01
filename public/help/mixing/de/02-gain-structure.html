@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aussteuerung (Gain Structure) — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;2</span><br /><a 
+ id="x1-120002"></a>Aussteuerung (Gain Structure)</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                             <span 
+class="ec-lmr-12x-x-120">&#x9F50;</span><span 
+class="ec-lmr-12x-x-120">&#x4E4B;</span><span 
+class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
+class="ec-lmr-12x-x-120">&#x5473;</span><span 
+class="ec-lmr-12x-x-120">&#x6D4E;</span><span 
+class="ec-lmr-12x-x-120">&#x5176;</span><span 
+class="ec-lmr-12x-x-120">&#x4E0D;</span><span 
+class="ec-lmr-12x-x-120">&#x53CA;</span><span 
+class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
+class="ec-lmr-12x-x-120">&#x6CC4;</span><span 
+class="ec-lmr-12x-x-120">&#x5176;</span><span 
+class="ec-lmr-12x-x-120">&#x8FC7;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                     <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x5DE6;</span><span 
+class="ec-lmr-10">&#x4F20;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x662D;</span><span 
+class="ec-lmr-10">&#x516C;</span><span 
+class="ec-lmr-10">&#x4E8C;</span><span 
+class="ec-lmr-10">&#x5341;</span><span 
+class="ec-lmr-10">&#x5E74;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                            <span 
+class="ec-lmr-10">Zuo</span>
+                                                         <span 
+class="ec-lmr-10">Zhuan,</span>
+                                                           <span 
+class="ec-lmr-10">Duke</span>
+                                                          <span 
+class="ec-lmr-10">Zhao,</span>
+                                                           <span 
+class="ec-lmr-10">Year</span>
+                                                             <span 
+class="ec-lmr-10">20</span></div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Mit Geschmack ausgleichen: erg</span><span 
+class="ec-lmr-10">änzen, was fehlt, und abflie</span><span 
+class="ec-lmr-10">ßen lassen, was zu viel ist. Anmerkung: Gain</span>
+<span 
+class="ec-lmr-10">Staging macht jede Stufe ausreichend, ohne sie zu </span><span 
+class="ec-lmr-10">überlasten.</span>
+<!--l. 6--><p class="indent" >   Aussteuerung (Gain Structure) betrifft die Frage, wie groß das Signal auf jeder Stufe sein soll. Sie ist
+nicht dasselbe wie der Fader: Der Gain legt den Pegel fest, der in die nächste Stufe eintritt, während der
+Fader festlegt, wie laut diese Spur im Verhältnis zu den anderen ist. Sauberer Gain kommt zuerst; der
+Fader ergibt erst danach Sinn.
+<a 
+ id="x1-12001r12"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.1   </span> <a 
+ id="x1-130001"></a>Pegel, Gain, Fader</h3>
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 11--><p class="noindent" >Pegel<a 
+ id="dx1-13001"></a>: die Größe eines Signals in einem gegebenen Moment, meist in dBFS oder dB angegeben.
+     </li>
+     <li class="itemize">
+     <!--l. 12--><p class="noindent" >Gain<a 
+ id="dx1-13002"></a>: die Verstärkung oder Abschwächung, die ein Gerät anwendet. Gain aufzudrehen macht
+     das Signal stärker und zugleich Rauschen und Verzerrung lauter.
+     </li>
+     <li class="itemize">
+     <!--l. 13--><p class="noindent" >Fader<a 
+ id="dx1-13003"></a>: die relative Lautstärkesteuerung eines Kanals. Er ändert den Anteil dieser Spur am
+     Bus, nicht &#8222;repariert er Verzerrung&#8220;.</li></ul>
+<!--l. 16--><p class="noindent" >Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste Mischfehler: Ist eine Spur zu
+leise, schiebt man den Fader auf +6 dB und entdeckt, dass die Gerätekette längst übersteuert war; ist eine
+Spur zu laut, zieht man den Fader auf -30 dB und verliert die gesamte Dynamik. Die richtige Reihenfolge
+ist, die Gerätekette zuerst auf einen sinnvollen Pegel zu bringen und den Fader dann für die relative
+Balance zu nutzen.
+<div class="center" 
+>
+<!--l. 18--><p class="noindent" >
+<!--l. 19--><p class="noindent" ><img src="main1x.svg" alt="  GaiBMnFuaassddtereerrGertekette
+QErSAuQeubelamhltmrl/iiee Dve /yer/n LuCaanElmugxipitpksotrrkt/e Raum  " ></div>
+
+                                                                                          
+                                                                                          
+<!--l. 37--><p class="indent" >   &#8222;Gain der Gerätekette&#8220; im Diagramm ist der Arbeitspegel innerhalb der Geräte, nicht der
+Mischpult-Fader. Yeban bietet derzeit keinen editierbaren Eingangsgain-Regler am Kanalzug; der Gain
+innerhalb der Gerätekette kommt aus den Parametern der jeweiligen Effekte, behandelt in Kapitel 3 und
+4.
+<a 
+ id="x1-13004r16"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.2   </span> <a 
+ id="x1-140002"></a>Anzeigen am Kanalzug in Yeban</h3>
+<!--l. 41--><p class="noindent" >Jeder Kanalzug in der Mischpult-Konsole (X / F8) hat die folgenden Regler und Anzeigen. Bereiche und
+Vorgaben stammen aus <span 
+class="ec-lmtt-10x-x-109">TrackV3 </span>und dem Fader-Mapping-Code; die Oberfläche zeigt eine verlustbehaftete
+Anzeige mit einer Nachkommastelle.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 43--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-3" class="tabular" 
+ 
+><colgroup id="TBL-3-1g"><col 
+id="TBL-3-1"><col 
+id="TBL-3-2"><col 
+id="TBL-3-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-1-"><td  style="white-space:normal; text-align:left;" id="TBL-3-1-1"  
+class="td01"><!--l. 48--><p class="noindent" ><span 
+class="ec-lmr-10">Regler/Anzeige</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-3-1-2"  
+class="td11"> <!--l. 48--><p class="noindent" ><span 
+class="ec-lmr-10">Bereich und Vorgabe</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-3-1-3"  
+class="td10"> <!--l. 48--><p class="noindent" ><span 
+class="ec-lmr-10">Verhalten</span>                                                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-2-"><td  style="white-space:normal; text-align:left;" id="TBL-3-2-1"  
+class="td01"><!--l. 50--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-Fader</span>
+<span 
+class="ec-lmtt-10">volume</span><span 
+class="ec-lmtt-10">_db</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-3-2-2"  
+class="td11"> <!--l. 50--><p class="noindent" ><span 
+class="ec-lmr-10">-60.0  bis  +6.0  dB;  Vorgabe</span>
+<span 
+class="ec-lmr-10">0.0 dB</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-3-2-3"  
+class="td10"> <!--l. 50--><p class="noindent" ><span 
+class="ec-lmr-10">linearer Faderweg; 0 dB liegt bei etwa 90,9 % des</span>
+ <span 
+class="ec-lmr-10">Wegs; Doppelklick setzt auf 0 dB zur</span><span 
+class="ec-lmr-10">ück</span>         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-3-"><td  style="white-space:normal; text-align:left;" id="TBL-3-3-1"  
+class="td01"><!--l. 51--><p class="noindent" ><span 
+class="ec-lmr-10">Pan </span><span 
+class="ec-lmtt-10">pan</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-3-3-2"  
+class="td11"> <!--l. 51--><p class="noindent" ><span 
+class="ec-lmr-10">-1.0 bis +1.0; Vorgabe 0.0</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-3-3-3"  
+class="td10"> <!--l. 51--><p class="noindent" ><span 
+class="ec-lmr-10">links/rechts ziehen; Doppelklick zentriert</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-4-"><td  style="white-space:normal; text-align:left;" id="TBL-3-4-1"  
+class="td01"><!--l. 52--><p class="noindent" ><span 
+class="ec-lmr-10">Stumm / Solo</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-3-4-2"  
+class="td11"> <!--l. 52--><p class="noindent" ><span 
+class="ec-lmr-10">boolesch; Vorgabe false</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-3-4-3"  
+class="td10"> <!--l. 52--><p class="noindent" ><span 
+class="ec-lmr-10">Abh</span><span 
+class="ec-lmr-10">örwerkzeuge; sie l</span><span 
+class="ec-lmr-10">öschen keine Inhalte</span>       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-5-"><td  style="white-space:normal; text-align:left;" id="TBL-3-5-1"  
+class="td01"><!--l. 53--><p class="noindent" ><span 
+class="ec-lmr-10">Spur-Meter</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-3-5-2"  
+class="td11"> <!--l. 53--><p class="noindent" ><span 
+class="ec-lmr-10">normalisiert 0.0</span><span 
+class="ec-lmr-10">&#8211;1.0</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-3-5-3"  
+class="td10"> <!--l. 53--><p class="noindent" ><span 
+class="ec-lmr-10">kommt aus dem Engine-</span><span 
+class="ec-lmtt-10">MeterFrame</span><span 
+class="ec-lmr-10">; </span><span 
+class="ec-lmr-10">über 0.8</span>
+ <span 
+class="ec-lmr-10">wechselt es in die Warnfarbe</span>                         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-6-"><td  style="white-space:normal; text-align:left;" id="TBL-3-6-1"  
+class="td01"><!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">Master-Meter</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-3-6-2"  
+class="td11"> <!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">links/rechts, je 0.0</span><span 
+class="ec-lmr-10">&#8211;1.0</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-3-6-3"  
+class="td10"> <!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">mit 60 Hz aus dem Master-Frame gespiegelt</span>    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-7-"><td  style="white-space:normal; text-align:left;" id="TBL-3-7-1"  
+class="td01"><!--l. 55--><p class="noindent" ><span 
+class="ec-lmr-10">Abh</span><span 
+class="ec-lmr-10">örlautheit</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-3-7-2"  
+class="td11"> <!--l. 55--><p class="noindent" ><span 
+class="ec-lmr-10">integriert/kurzzeitig   LUFS,</span>
+ <span 
+class="ec-lmr-10">Peak dBTP</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-3-7-3"  
+class="td10"> <!--l. 55--><p class="noindent" ><span 
+class="ec-lmr-10">im  Kontrollraum  angezeigt;  als  EBU  R128</span>
+ <span 
+class="ec-lmr-10">gekennzeichnet</span>                                           </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-8-"><td  style="white-space:normal; text-align:left;" id="TBL-3-8-1"  
+class="td01"><!--l. 56--><p class="noindent" ><span 
+class="ec-lmtt-10">IN: 0.0dB </span><span 
+class="ec-lmr-10">/ </span><span 
+class="ec-lmtt-10">Ø</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-3-8-2"  
+class="td11"> <!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">sichtbar,   wenn   der   Mixer</span>
+ <span 
+class="ec-lmr-10">maximiert ist</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-3-8-3"  
+class="td10"> <!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">derzeit eine statische Anzeige; kein editierbarer</span>
+ <span 
+class="ec-lmr-10">Eingangsgain    und    keine    Polarit</span><span 
+class="ec-lmr-10">ätsumkehr</span>
+ <span 
+class="ec-lmr-10">verdrahtet</span>                                                 </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-3-9-"><td  style="white-space:normal; text-align:left;" id="TBL-3-9-1"  
+class="td01">                   </td></tr></table></div><a 
+ id="x1-14001r1"></a>
+<a 
+ id="x1-14002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;2.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Regler und Anzeigen am Yeban-Kanalzug</span>
+</span></div><!--tex4ht:label?: x1-14001r2 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 64--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 64--><p class="noindent" ><img 
+src="figures/mixer-channel-strip.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-14003r1"></a>
+<a 
+ id="x1-14004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;2.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die Mischpult-Konsole ist maximiert und ein Kanalzug vollst</span><span 
+class="ec-lmr-10">ändig sichtbar: Name, IN/</span><span 
+class="ec-lmr-10">Ø,</span>
+<span 
+class="ec-lmr-10">Fader-dB, Pan und Meter.</span>                                                                    </span></div><!--tex4ht:label?: x1-14003r2 -->
+                                                                                          
+                                                                                          
+<!--l. 64--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 65--><p class="indent" >   Faderposition und dB stehen nicht in exponentieller Beziehung; der Weg bildet linear auf -60.0 bis
++6.0 dB ab. Bewegt man den Fader von 0 dB leicht nach unten, ändert sich der dB-Wert nur sehr wenig;
+erst nahe dem unteren Ende des Wegs werden -60 dB erreicht. Lesen Sie die Zahl, nicht nur die
+Kappenhöhe.
+<!--l. 67--><p class="indent" >   Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein
+Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Kontrollraum. Über 0.8
+wechselt das Meter in die Warnfarbe, was &#8222;nahe am oberen Rand&#8220; bedeutet, nicht &#8222;bereits übersteuert&#8220;.
+Bleibt es in der Warnzone, beheben Sie das vor dem Export.
+<a 
+ id="x1-14005r17"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.3   </span> <a 
+ id="x1-150003"></a>Drei Prinzipien der Aussteuerung</h3>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Erst Gain, dann Fader<a 
+ id="dx1-15002"></a>: einen sinnvollen Arbeitspegel in der Gerätekette setzen und dann mit
+     dem Fader balancieren. Übersteuert die Kette bereits, macht ein tieferer Fader die übersteuerte
+     Wellenform nur kleiner; er repariert sie nicht.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Auf jeder Stufe Headroom lassen<a 
+ id="dx1-15004"></a>: nicht alles auf 0 dBFS schieben. Platz für Dynamik, parallele
+     Summierung und Bus-Bearbeitung lassen; beim Mischen ist Spitzen-Headroom meist wichtiger
+     als &#8222;lauter aussehen&#8220;.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Nur verstärken, wenn nötig<a 
+ id="dx1-15006"></a>: lauter ist nicht automatisch besser. Muss eine Spur lauter werden,
+     prüfen Sie zuerst Arrangement, Klangfarbe und Balance; blindes Gain-Anheben verstärkt
+     Rauschen, Verzerrung und Maskierung gemeinsam.</dd></dl>
+
+<!--l. 77--><p class="noindent" >&#8222;0 dBFS&#8220; ist digitale Vollaussteuerung, keine Standardlautstärke. Yebans Fader-0 dB ist nur ein
+Projektbezugspunkt; er bedeutet nicht, dass das Signal bei 0 dBFS liegt. Der tatsächliche Pegel ergibt sich
+aus Quelle, Gerätekette und Fader zusammen.
+<a 
+ id="x1-15007r20"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.4   </span> <a 
+ id="x1-160004"></a>Prüfung Stufe für Stufe</h3>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Die aktuelle Spur solo schalten und bestätigen, dass Signal vorhanden ist; das Meter sollte nicht
+     bei null stehen. Gibt es kein Signal, zuerst Clip, Stumm-/Solo-Zustand und Geräte-Bypass
+     prüfen; nicht zum Fader greifen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Prüfen,  ob  das  Spur-Meter  über  0.8  bleibt.  Ist  das  der  Fall,  zuerst  in  die  Gerätekette
+     zurückgehen  und  Gain  sowie  Effektparameter  prüfen,  dann  den  Fader  auf  eine  sinnvolle
+     Position bringen.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Mit Fadern balancieren: mit dem Skelett aus Lead-Gesang, Drums und Bass beginnen und
+     die anderen Spuren darum legen. Nicht jede Spur von der ersten bis zur letzten hochschieben.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem">Master-Bus und Kontrollraum prüfen: ob das Master-Meter nahe am oberen Rand klebt, ob
+     integriert/kurzzeitig LUFS im gleichen Bereich wie die Referenz liegt und ob der Peak dBTP
+     Headroom hat.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem">Vor dem Export noch einmal Stumm/Solo, die Referenzspur und umgangene Geräte prüfen.
+     Eines davon an falscher Stelle kann den Export anders machen als das, was Sie im Projekt
+     gehört haben.</dd></dl>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-16006r21"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.5   </span> <a 
+ id="x1-170005"></a>Häufige Fehler</h3>
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 92--><p class="noindent" >Übersteuerung  mit  dem  Fader  reparieren<a 
+ id="dx1-17001"></a>:  der  Fader  kann  nur  die  Größe  eines  bereits
+     übersteuerten Signals ändern; er kann die Wellenform nicht wiederherstellen.
+     </li>
+     <li class="itemize">
+     <!--l. 93--><p class="noindent" >Alle Fader hochschieben<a 
+ id="dx1-17002"></a>: gehen alle Spuren auf +6 dB, übersteuert der Master-Bus nur früher;
+     relative Balance braucht keine Gesamtanhebung.
+     </li>
+     <li class="itemize">
+     <!--l. 94--><p class="noindent" >Abhörlautstärke  mit  Mixlautstärke  verwechseln<a 
+ id="dx1-17003"></a>:  DIM/MONO/SIDE  ändern  nur,  wie  Sie
+     abhören. Der Master-Fader ist Projektzustand; verwechseln Sie beides nicht.
+     </li>
+     <li class="itemize">
+     <!--l. 95--><p class="noindent" >IN:0.0dB  als  Eingangsgain-Regler  behandeln<a 
+ id="dx1-17004"></a>:  es  ist  derzeit  nur  eine  statische  Anzeige  im
+     maximierten Mixer, ohne editierbare Aktion. Um den Geräte-Gain zu ändern, bearbeiten Sie
+     die relevanten Effektparameter in der Gerätekette.</li></ul>
+<a 
+ id="x1-17005r22"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.6   </span> <a 
+ id="x1-180006"></a>Übung</h3>
+<!--l. 101--><p class="noindent" ><strong>Exercise.</strong>&#x00A0;
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Eine Spur mit Pegelvariation wählen. Solo schalten und bestätigen, dass das Meter nicht bei
+     null steht; dann &#8222;Gain der Gerätekette <span 
+class="cmsy-10x-x-109">&#x2192; </span>Fader <span 
+class="cmsy-10x-x-109">&#x2192; </span>Bus&#8220; der Reihe nach prüfen.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Den  Fader  von  0  dB  auf  <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">12  </span>dB  ziehen  und  dieselbe  Lautheit  dann  in  der  Gerätekette
+     wiederherstellen; Transienten und Rauschabstand vergleichen.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Einen Abschnitt notieren, in dem das Meter in die 0.8-Warnzone gerät; zuerst die Gerätekette
+     prüfen, dann den Fader für die relative Balance nutzen. Übersteuerung nicht mit dem Fader
+     reparieren.</dd></dl>
+<a 
+ id="x1-18004r23"></a>
+   <h3 class="sectionHead"><span class="titlemark">2.7   </span> <a 
+ id="x1-190007"></a>Zuordnung der Hilfethemen für dieses Kapitel</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 111--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-4" class="tabular" 
+ 
+><colgroup id="TBL-4-1g"><col 
+id="TBL-4-1"><col 
+id="TBL-4-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-1-"><td  style="white-space:normal; text-align:left;" id="TBL-4-1-1"  
+class="td01"><!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-4-1-2"  
+class="td10"> <!--l. 116--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der App</span>                                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-2-"><td  style="white-space:normal; text-align:left;" id="TBL-4-2-1"  
+class="td01"><!--l. 118--><p class="noindent" ><span 
+class="ec-lmr-10">Pegel, Gain, Fader</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-4-2-2"  
+class="td10"> <!--l. 118--><p class="noindent" ><span 
+class="ec-lmtt-10">gain-level-fader</span>                               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-3-"><td  style="white-space:normal; text-align:left;" id="TBL-4-3-1"  
+class="td01"><!--l. 119--><p class="noindent" ><span 
+class="ec-lmr-10">Anzeigen am Yeban-Kanalzug</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-4-3-2"  
+class="td10"> <!--l. 119--><p class="noindent" ><span 
+class="ec-lmtt-10">gain-channel-strip</span>                             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-4-"><td  style="white-space:normal; text-align:left;" id="TBL-4-4-1"  
+class="td01"><!--l. 120--><p class="noindent" ><span 
+class="ec-lmr-10">Drei Prinzipien der Aussteuerung</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-4-4-2"  
+class="td10"> <!--l. 120--><p class="noindent" ><span 
+class="ec-lmtt-10">gain-structure-principles</span>                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-5-"><td  style="white-space:normal; text-align:left;" id="TBL-4-5-1"  
+class="td01"><!--l. 121--><p class="noindent" ><span 
+class="ec-lmr-10">Pr</span><span 
+class="ec-lmr-10">üfung Stufe f</span><span 
+class="ec-lmr-10">ür Stufe</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-4-5-2"  
+class="td10"> <!--l. 121--><p class="noindent" ><span 
+class="ec-lmtt-10">gain-check-workflow</span>                            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-6-"><td  style="white-space:normal; text-align:left;" id="TBL-4-6-1"  
+class="td01"><!--l. 122--><p class="noindent" ><span 
+class="ec-lmr-10">H</span><span 
+class="ec-lmr-10">äufige Fehler</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-4-6-2"  
+class="td10"> <!--l. 122--><p class="noindent" ><span 
+class="ec-lmtt-10">gain-common-mistakes</span>                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-4-7-"><td  style="white-space:normal; text-align:left;" id="TBL-4-7-1"  
+class="td01">                                </td></tr></table></div><a 
+ id="x1-19001r2"></a>
+<a 
+ id="x1-19002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;2.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
+class="ec-lmr-10">ür Kapitel 2</span>
+</span></div><!--tex4ht:label?: x1-19001r2 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-200007"></a>Weiterlesen</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 130--><p class="noindent" >      <a 
+href="https://www.soundonsound.com/techniques" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques</span></a> &#8212; Sound On Sound techniques: Praxis zu
+   Gain, Pegel und Abhörkalibrierung vergleichen und ergänzen, was &#8222;auf jeder Stufe ausreichend&#8220;
+   heißt.
+   </li>
+   <li class="itemize">
+   <!--l. 131--><p class="noindent" >                                                    <a 
+href="https://www.izotope.com/en/learn.html" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.izotope.com/en/learn.html</span></a>        &#8212;
+   iZotope Learn: Pegel- und Dynamikumfangsdiagramme studieren und sehen, warum Headroom
+   zwischen Überlast und Rauschabstand liegt.</li></ul>
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="02-gain-structure.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

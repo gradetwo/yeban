@@ -3,7 +3,13 @@
 <title>Как устроен этот том — Аранжировка и оркестровка — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Аранжировка и оркестровка</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Аранжировка и оркестровка</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1 class="unnumbered" id="как-устроен-этот-том">Как устроен этот том</h1>
 <h2 class="unnumbered" id="что-решает-этот-том">Что решает этот том</h2>
 <p><em><strong>Аранжировка и оркестровка</strong><span>arrangement</span></em> отвечает на один практический вопрос: <strong>если у вас есть мелодия, последовательность аккордов или барабанный грув, как превратить их в законченную многослойную пьесу, которую можно реализовать в Yeban?</strong> Речь о том, что писать, для какого голоса и на каком слое. Это не о доводке записанного звука; это относится к тому с сведением и мастерингом.</p>
@@ -223,7 +229,7 @@ Diagnostic report bundle &amp; diagnostic report bundle &amp; Пакет для 
 
 </main>
 <script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch00-plan.html';
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch00-plan.html';
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

@@ -4,7 +4,13 @@
 <title>힙합과 랩 믹싱 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>힙합과 랩 믹싱</h1>
 <blockquote class="classquote"><p>鼓舞而节之，以尽其意。</p><cite>Huainanzi, “Originating in the Way” (《淮南子·原道训》) / <em>Huainanzi</em>, “Yuan Dao Xun”</cite><p class="gloss">역: 북을 쳐 고무하되 절도로 다스려 뜻을 온전히 펴게 한다. 힙합의 타격감은 촘촘한 오케스트레이션이 아니라 드럼, 808 서브, 보컬이 각자 자기 공간을 지휘하게 하는 데서 나온다.</p></blockquote>
 <h2>힙합과 랩에 별도 장이 필요한 이유</h2>
@@ -34,7 +40,7 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>섹션</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>킥과 808을 분리하는 두 가지 주류 방식</td><td><code>mixing-hiphop-808-kick</code></td></tr><tr><td>앞에 세운 랩 보컬과 애드리브 공간</td><td><code>mixing-hiphop-vocal-adlib</code></td></tr><tr><td>버스 소프트 클리핑과 라우드니스 전달</td><td><code>mixing-hiphop-clipping-loudness</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="11-advanced-workflow.html">← 고급 믹싱 실험실</a><span></span></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="12-hiphop-rap-mixing.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="12-hiphop-rap-mixing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

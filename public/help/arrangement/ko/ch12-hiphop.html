@@ -4,7 +4,13 @@
 <title>힙합: 하나의 루프 안의 세계 — 편곡과 관현악 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>힙합: 하나의 루프 안의 세계</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。</p><cite>Book of Rites, “Record of Music”</cite><p class="gloss">소리는 마음에서 생겨나고, 마음이 사물에 움직이면 소리로 형체를 이룬다.</p></blockquote>
 <h2>힙합이란 무엇인가: 랩은 전면에 불과하다</h2>
@@ -76,7 +82,7 @@
 <figure class="fig-placeholder">[도해: 힙합 주파수 분할, 드럼 그리드, 섹션 에너지 곡선]</figure>
 <nav class="manual-pager"><a href="ch12-edm.html">← 전자 댄스 음악: 몸을 먼저 깨우기</a><a href="ch12-jazz.html">재즈: 대화를 화성 안에 쓰기 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-hiphop.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-hiphop.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

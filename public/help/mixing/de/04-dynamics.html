@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamikbearbeitung — Mixing — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;4</span><br /><a 
+ id="x1-320004"></a>Dynamikbearbeitung</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                                    <span 
+class="ec-lmr-12x-x-120">&#x5176;</span><span 
+class="ec-lmr-12x-x-120">&#x8FDB;</span><span 
+class="ec-lmr-12x-x-120">&#x9510;</span><span 
+class="ec-lmr-12x-x-120">&#x8005;</span><span 
+class="ec-lmr-12x-x-120">&#x5176;</span><span 
+class="ec-lmr-12x-x-120">&#x9000;</span><span 
+class="ec-lmr-12x-x-120">&#x901F;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                       <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x5B5F;</span><span 
+class="ec-lmr-10">&#x5B50;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x5C3D;</span><span 
+class="ec-lmr-10">&#x5FC3;</span><span 
+class="ec-lmr-10">&#x4E0A;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                        <span 
+class="ec-lmr-10">Mencius,</span>
+                                                           <span 
+class="ec-lmr-10">&#8222;Jin</span>
+                                                            <span 
+class="ec-lmr-10">Xin</span>
+                                                             <span 
+class="ec-lmr-10">I</span><span 
+class="ec-lmr-10">&#8220;</span></div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Was schnell vorangeht, zieht sich auch schnell zur</span><span 
+class="ec-lmr-10">ück. Hinweis: Kompression und Transientenformung</span>
+<span 
+class="ec-lmr-10">kontrollieren schnelle Spitzen, ohne die ganze Darbietung platt zu dr</span><span 
+class="ec-lmr-10">ücken.</span>
+<!--l. 6--><p class="indent" >   Dynamikbearbeitung verändert nicht die Frequenz, sondern <strong>wie sich der Pegel über die Zeit
+verhält</strong>. Sie lässt laute Spitzen zurücktreten, holt leise Details näher heran oder hält unerwünschten
+Schall draußen. Kompression, Limiting, Gating und Expansion sind vier verschiedene Ziele; &#8222;laut&#8220; als
+einziges Ziel zu behandeln, drückt einen Mix meist platt.
+<a 
+ id="x1-32001r40"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.1   </span> <a 
+ id="x1-330001"></a>Vier Geräte, vier Ziele</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 10--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-9" class="tabular" 
+ 
+><colgroup id="TBL-9-1g"><col 
+id="TBL-9-1"><col 
+id="TBL-9-2"><col 
+id="TBL-9-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-1-"><td  style="white-space:normal; text-align:left;" id="TBL-9-1-1"  
+class="td01"><!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">ät</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-9-1-2"  
+class="td11"> <!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Was es tut</span>                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-9-1-3"  
+class="td10"> <!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Typischer Einsatz</span>                              </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-2-"><td  style="white-space:normal; text-align:left;" id="TBL-9-2-1"  
+class="td01"><!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Kompressor</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-9-2-2"  
+class="td11"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Reduziert    den    Anteil    </span><span 
+class="ec-lmr-10">über    dem</span>
+ <span 
+class="ec-lmr-10">Threshold um ein Ratio; unterhalb des</span>
+ <span 
+class="ec-lmr-10">Threshold bleibt alles unber</span><span 
+class="ec-lmr-10">ührt</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-9-2-3"  
+class="td10"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Dynamik       von       Stimme       und</span>
+ <span 
+class="ec-lmr-10">Bass kontrollieren; eine Spur gleichm</span><span 
+class="ec-lmr-10">ä</span><span 
+class="ec-lmr-10">ßig</span>
+ <span 
+class="ec-lmr-10">im Mix verankern</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-3-"><td  style="white-space:normal; text-align:left;" id="TBL-9-3-1"  
+class="td01"><!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">Limiter</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-9-3-2"  
+class="td11"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">H</span><span 
+class="ec-lmr-10">ält  Spitzen  mit  sehr  hohem  Ratio</span>
+ <span 
+class="ec-lmr-10">und sehr schnellem Attack unter einer</span>
+ <span 
+class="ec-lmr-10">Ceiling</span>                                           </td><td  style="white-space:normal; text-align:left;" id="TBL-9-3-3"  
+class="td10"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">Übersteuerung             vor             dem</span>
+<span 
+class="ec-lmr-10">Export  verhindern  oder  nachgelagerte</span>
+<span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">äte sch</span><span 
+class="ec-lmr-10">ützen</span>                                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-4-"><td  style="white-space:normal; text-align:left;" id="TBL-9-4-1"  
+class="td01"><!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">Gate</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-9-4-2"  
+class="td11"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">D</span><span 
+class="ec-lmr-10">ämpft oder stummschaltet den Anteil</span>
+ <span 
+class="ec-lmr-10">unter dem Threshold</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-9-4-3"  
+class="td10"> <!--l. 19--><p class="noindent" ><span 
+class="ec-lmr-10">Grundrauschen,     </span><span 
+class="ec-lmr-10">Übersprechen     und</span>
+ <span 
+class="ec-lmr-10">unerw</span><span 
+class="ec-lmr-10">ünschte Ausl</span><span 
+class="ec-lmr-10">äufe entfernen</span>           </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-5-"><td  style="white-space:normal; text-align:left;" id="TBL-9-5-1"  
+class="td01"><!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">Expander</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-9-5-2"  
+class="td11"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">Dr</span><span 
+class="ec-lmr-10">ückt den Anteil unter dem Threshold</span>
+ <span 
+class="ec-lmr-10">weiter nach unten; Aufw</span><span 
+class="ec-lmr-10">ärts-Expansion</span>
+ <span 
+class="ec-lmr-10">hebt ihn an</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-9-5-3"  
+class="td10"> <!--l. 20--><p class="noindent" ><span 
+class="ec-lmr-10">Kontrast</span>
+ <span 
+class="ec-lmr-10">wiederherstellen,  leise  Abschnitte  leiser</span>
+ <span 
+class="ec-lmr-10">machen; Aufw</span><span 
+class="ec-lmr-10">ärts-Expansion ist seltener</span></td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-9-6-"><td  style="white-space:normal; text-align:left;" id="TBL-9-6-1"  
+class="td01">                </td></tr></table></div><a 
+ id="x1-33001r1"></a>
+<a 
+ id="x1-33002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;4.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die unterschiedlichen Ziele der vier Dynamikger</span><span 
+class="ec-lmr-10">äte</span>
+</span></div><!--tex4ht:label?: x1-33001r4 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 27--><p class="indent" >   Die Grenze zwischen Kompression und Limiting ist nicht der Name, sondern <strong>ob der Attack
+Transienten durchlässt</strong>. Ein Kompressor kann mit langsamem Attack arbeiten, sodass der erste
+Transient intakt bleibt und nur der gehaltene Anteil komprimiert wird; der Attack eines Limiters muss
+schnell genug sein, damit die Spitze die Ceiling nicht überschreitet. Ein Gate ist kein &#8222;umgekehrter
+Kompressor&#8220;: Es wirkt unterhalb des Threshold, um Inhalt zu entfernen. Ein Expander wirkt
+ebenfalls unterhalb des Threshold, sein Ziel ist aber, den Pegelunterschied zu vergrößern, nicht
+stummzuschalten.
+<a 
+ id="x1-33003r44"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.2   </span> <a 
+ id="x1-340002"></a>Kompressor-Parameter</h3>
+<!--l. 31--><p class="noindent" >Das eingebaute Gerät in Yeban ist ein Feed-Forward-Kompressor mit Soft-Knee. Die Kette lautet:
+stereogekoppelte RMS-Erkennung &#x2192; statische Soft-Knee-Kennlinie &#x2192; unabhängige Gain-Attack/Release &#x2192;
+Rückmultiplikation auf das Eingangssignal, danach Makeup. Es gibt keine Lookahead-Verzögerung und
+keine Rückkopplung, weil der Ausgang nicht abgetastet wird.
+<div class="center" 
+>
+<!--l. 33--><p class="noindent" >
+<!--l. 34--><p class="noindent" ><img src="main3x.svg" alt="ARGtcetkkamoSckupt/lpaRtieltieptesclelirhazieseeren
+ERSiMoGnSfagt-in+an-D K-genBMteaaLee-llk/k KiseuRtoetiprnknlinie
+" ></div>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 49--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-10" class="tabular" 
+ 
+><colgroup id="TBL-10-1g"><col 
+id="TBL-10-1"><col 
+id="TBL-10-2"><col 
+id="TBL-10-3"><col 
+id="TBL-10-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-1-"><td  style="white-space:normal; text-align:left;" id="TBL-10-1-1"  
+class="td01"><!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">Parameter</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-10-1-2"  
+class="td11"> <!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">Bedeutung</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-10-1-3"  
+class="td11"> <!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">Bereich</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-10-1-4"  
+class="td10"> <!--l. 54--><p class="noindent" ><span 
+class="ec-lmr-10">Standard</span>         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-2-"><td  style="white-space:normal; text-align:left;" id="TBL-10-2-1"  
+class="td01"><!--l. 56--><p class="noindent" ><span 
+class="ec-lmtt-10">threshold</span><span 
+class="ec-lmtt-10">_db</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-10-2-2"  
+class="td11"> <!--l. 56--><p class="noindent" ><span 
+class="ec-lmr-10">Wo die Kompression beginnt</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-10-2-3"  
+class="td11"> <!--l. 56--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">120</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">24 </span><span 
+class="ec-lmr-10">dBFS</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-10-2-4"  
+class="td10"> <!--l. 56--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">12 </span><span 
+class="ec-lmr-10">dBFS</span>        </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-3-"><td  style="white-space:normal; text-align:left;" id="TBL-10-3-1"  
+class="td01"><!--l. 57--><p class="noindent" ><span 
+class="ec-lmtt-10">ratio</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-10-3-2"  
+class="td11"> <!--l. 57--><p class="noindent" ><span 
+class="ec-lmr-10">Kompressionsverh</span><span 
+class="ec-lmr-10">ältnis</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-10-3-3"  
+class="td11"> <!--l. 57--><p class="noindent" ><span 
+class="ec-lmr-10">1</span><span 
+class="ec-lmr-10">&#8211;1000</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-10-3-4"  
+class="td10"> <!--l. 57--><p class="noindent" ><span 
+class="ec-lmr-10">4:1</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-4-"><td  style="white-space:normal; text-align:left;" id="TBL-10-4-1"  
+class="td01"><!--l. 58--><p class="noindent" ><span 
+class="ec-lmtt-10">knee</span><span 
+class="ec-lmtt-10">_db</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-10-4-2"  
+class="td11"> <!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">Breite des Soft-Knee</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-10-4-3"  
+class="td11"> <!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">0</span><span 
+class="ec-lmr-10">&#8211;24 dB</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-10-4-4"  
+class="td10"> <!--l. 58--><p class="noindent" ><span 
+class="ec-lmr-10">6 dB</span>               </td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-5-"><td  style="white-space:normal; text-align:left;" id="TBL-10-5-1"  
+class="td01"><!--l. 59--><p class="noindent" ><span 
+class="ec-lmtt-10">detector</span><span 
+class="ec-lmtt-10">_s</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-10-5-2"  
+class="td11"> <!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">Zeitkonstante des</span>
+ <span 
+class="ec-lmr-10">RMS-Fensters</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-10-5-3"  
+class="td11"> <!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">0.0001</span><span 
+class="ec-lmr-10">&#8211;10 s</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-10-5-4"  
+class="td10"> <!--l. 59--><p class="noindent" ><span 
+class="ec-lmr-10">0.005 s</span>            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-6-"><td  style="white-space:normal; text-align:left;" id="TBL-10-6-1"  
+class="td01"><!--l. 60--><p class="noindent" ><span 
+class="ec-lmtt-10">attack</span><span 
+class="ec-lmtt-10">_s</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-10-6-2"  
+class="td11"> <!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">Zeitkonstante,     wenn     die</span>
+ <span 
+class="ec-lmr-10">Verst</span><span 
+class="ec-lmr-10">ärkung nach unten l</span><span 
+class="ec-lmr-10">äuft</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-10-6-3"  
+class="td11"> <!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">0.0001</span><span 
+class="ec-lmr-10">&#8211;10 s</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-10-6-4"  
+class="td10"> <!--l. 60--><p class="noindent" ><span 
+class="ec-lmr-10">0.01 s</span>              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-7-"><td  style="white-space:normal; text-align:left;" id="TBL-10-7-1"  
+class="td01"><!--l. 61--><p class="noindent" ><span 
+class="ec-lmtt-10">release</span><span 
+class="ec-lmtt-10">_s</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-10-7-2"  
+class="td11"> <!--l. 61--><p class="noindent" ><span 
+class="ec-lmr-10">Zeitkonstante      f</span><span 
+class="ec-lmr-10">ür      die</span>
+ <span 
+class="ec-lmr-10">R</span><span 
+class="ec-lmr-10">ückkehr   der   Verst</span><span 
+class="ec-lmr-10">ärkung</span>
+ <span 
+class="ec-lmr-10">auf 1,0</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-10-7-3"  
+class="td11"> <!--l. 61--><p class="noindent" ><span 
+class="ec-lmr-10">0.0001</span><span 
+class="ec-lmr-10">&#8211;10 s</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-10-7-4"  
+class="td10"> <!--l. 61--><p class="noindent" ><span 
+class="ec-lmr-10">0.1 s</span>               </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-8-"><td  style="white-space:normal; text-align:left;" id="TBL-10-8-1"  
+class="td01"><!--l. 62--><p class="noindent" ><span 
+class="ec-lmtt-10">makeup</span><span 
+class="ec-lmtt-10">_db</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-10-8-2"  
+class="td11"> <!--l. 62--><p class="noindent" ><span 
+class="ec-lmr-10">Makeup-Verst</span><span 
+class="ec-lmr-10">ärkung     nach</span>
+ <span 
+class="ec-lmr-10">der Kompression</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-10-8-3"  
+class="td11"> <!--l. 62--><p class="noindent" ><span 
+class="cmsy-10">-</span><span 
+class="cmr-10">24</span><span 
+class="ec-lmr-10">&#8211;</span><span 
+class="cmr-10">24 </span><span 
+class="ec-lmr-10">dB</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-10-8-4"  
+class="td10"> <!--l. 62--><p class="noindent" ><span 
+class="ec-lmr-10">0 dB</span>               </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-10-9-"><td  style="white-space:normal; text-align:left;" id="TBL-10-9-1"  
+class="td01">                           </td></tr></table></div><a 
+ id="x1-34001r2"></a>
+<a 
+ id="x1-34002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;4.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Der Dynamik-Parametervertrag von Yeban</span>
+</span></div><!--tex4ht:label?: x1-34001r4 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 69--><p class="indent" >   Alle drei Zeitwerte sind <strong>Zeitkonstanten &#x03C4;</strong>, keine &#8222;10
+<!--l. 71--><p class="indent" >   Die Soft-Knee-Formel interpoliert quadratisch innerhalb von <span 
+class="cmmi-10x-x-109">W&#x2215;</span><span 
+class="cmr-10x-x-109">2 </span>oberhalb und unterhalb des
+Threshold: transparent unterhalb des Knee, weich im Übergang, Ratio-Kompression darüber. <span 
+class="cmmi-10x-x-109">W </span><span 
+class="cmr-10x-x-109">= 0</span>
+entartet zu einem Hard-Knee mit Ecke beim Threshold. Der Sinn eines Soft-Knee ist, Material, das
+den Threshold gerade erst überschreitet, nicht abrupt zu zerdrücken &#8212; nicht, es lauter zu
+machen.
+<a 
+ id="x1-34003r46"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.3   </span> <a 
+ id="x1-350003"></a>Wo der Kompressor in Yeban tatsächlich sitzt</h3>
+<!--l. 75--><p class="noindent" >Klicken Sie im Geräterack auf &#8222;Kompressor einfügen&#8220;, um den eingebauten Soft-Knee-Kompressor auf die
+aktuelle Spur zu legen. Die Kompressor-Anzeige im Rack zeigt Threshold, Ratio und GR; die Schaltfläche
+daneben schaltet das Ratio weiter: <strong>2:1 &#x2192; 4:1 &#x2192; 8:1 &#x2192; 20:1</strong>. Steht das aktuelle Ratio nicht in dieser Liste,
+beginnt der nächste Klick bei 2:1.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 77--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-11" class="tabular" 
+ 
+><colgroup id="TBL-11-1g"><col 
+id="TBL-11-1"><col 
+id="TBL-11-2"><col 
+id="TBL-11-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-1-"><td  style="white-space:normal; text-align:left;" id="TBL-11-1-1"  
+class="td01"><!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">UI-Element</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-11-1-2"  
+class="td11"> <!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">Tats</span><span 
+class="ec-lmr-10">ächliches Verhalten</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-11-1-3"  
+class="td10"> <!--l. 82--><p class="noindent" ><span 
+class="ec-lmr-10">Grenze</span>                                 </td></tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-2-"><td  style="white-space:normal; text-align:left;" id="TBL-11-2-1"  
+class="td01">
+<!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">&#8222;Kompressor einf</span><span 
+class="ec-lmr-10">ügen</span><span 
+class="ec-lmr-10">&#8220;</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-11-2-2"  
+class="td11"> <!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">F</span><span 
+class="ec-lmr-10">ügt  die  Dynamikgruppe  mit  den</span>
+ <span 
+class="ec-lmr-10">Vertragsstandards ein</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-11-2-3"  
+class="td10"> <!--l. 84--><p class="noindent" ><span 
+class="ec-lmr-10">Mehrere  Einheiten  k</span><span 
+class="ec-lmr-10">önnen  auf</span>
+ <span 
+class="ec-lmr-10">einer Spur liegen</span>                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-3-"><td  style="white-space:normal; text-align:left;" id="TBL-11-3-1"  
+class="td01"><!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">Kompressor-Anzeige</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-11-3-2"  
+class="td11"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">Zeigt   Threshold/Ratio   des   ersten</span>
+ <span 
+class="ec-lmr-10">Ger</span><span 
+class="ec-lmr-10">äts mit </span><span 
+class="ec-lmtt-10">ratio</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-11-3-3"  
+class="td10"> <!--l. 85--><p class="noindent" ><span 
+class="ec-lmr-10">F</span><span 
+class="ec-lmr-10">ällt     auf     Platzhalterwerte</span>
+ <span 
+class="ec-lmr-10">zur</span><span 
+class="ec-lmr-10">ück,  wenn  keines  gefunden</span>
+ <span 
+class="ec-lmr-10">wird</span>                                     </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-4-"><td  style="white-space:normal; text-align:left;" id="TBL-11-4-1"  
+class="td01"><!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">Ratio-Schaltfl</span><span 
+class="ec-lmr-10">äche</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-11-4-2"  
+class="td11"> <!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">Ändert nur das </span><span 
+class="ec-lmtt-10">ratio </span><span 
+class="ec-lmr-10">dieses Ger</span><span 
+class="ec-lmr-10">äts</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-11-4-3"  
+class="td10"> <!--l. 86--><p class="noindent" ><span 
+class="ec-lmr-10">Nur die vier Werte 2/4/8/20</span>     </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-5-"><td  style="white-space:normal; text-align:left;" id="TBL-11-5-1"  
+class="td01"><!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">GR-Anzeige</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-11-5-2"  
+class="td11"> <!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">Zeigt immer 0,0 dB</span>                        </td><td  style="white-space:normal; text-align:left;" id="TBL-11-5-3"  
+class="td10"> <!--l. 87--><p class="noindent" ><span 
+class="ec-lmr-10">Kein    Live-Meter    f</span><span 
+class="ec-lmr-10">ür    Gain</span>
+ <span 
+class="ec-lmr-10">Reduction</span>                             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-6-"><td  style="white-space:normal; text-align:left;" id="TBL-11-6-1"  
+class="td01"><!--l. 88--><p class="noindent" ><span 
+class="ec-lmr-10">Kompressor-Kurve</span>                 </td><td  style="white-space:normal; text-align:left;" id="TBL-11-6-2"  
+class="td11"> <!--l. 88--><p class="noindent" ><span 
+class="ec-lmr-10">Zeichnet                                eine</span>
+ <span 
+class="ec-lmr-10">Hard-Knee-</span><span 
+class="ec-lmr-10">Übertragungskurve    aus</span>
+ <span 
+class="ec-lmr-10">Threshold + Ratio</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-11-6-3"  
+class="td10"> <!--l. 88--><p class="noindent" ><span 
+class="ec-lmr-10">Ignoriert                        Knee,</span>
+ <span 
+class="ec-lmr-10">Detektor, Attack, Release; keine</span>
+ <span 
+class="ec-lmr-10">Soft-Knee-Messung</span>                 </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-7-"><td  style="white-space:normal; text-align:left;" id="TBL-11-7-1"  
+class="td01"><!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">Kn</span><span 
+class="ec-lmr-10">öpfe</span>
+<span 
+class="ec-lmr-10">f</span><span 
+class="ec-lmr-10">ür Threshold, Knee, Detektor,</span>
+<span 
+class="ec-lmr-10">Attack, Release, Makeup</span>         </td><td  style="white-space:normal; text-align:left;" id="TBL-11-7-2"  
+class="td11"> <!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">Der Vertrag kennt die Parameter</span>      </td><td  style="white-space:normal; text-align:left;" id="TBL-11-7-3"  
+class="td10"> <!--l. 89--><p class="noindent" ><span 
+class="ec-lmr-10">Das  aktuelle  Rack  hat  keine</span>
+ <span 
+class="ec-lmr-10">eigenen  Regler;  sie  lassen  sich</span>
+ <span 
+class="ec-lmr-10">nicht ziehen</span>                           </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-11-8-"><td  style="white-space:normal; text-align:left;" id="TBL-11-8-1"  
+class="td01">                           </td></tr></table></div><a 
+ id="x1-35001r3"></a>
+<a 
+ id="x1-35002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;4.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Was die Kompressor-UI-Elemente tats</span><span 
+class="ec-lmr-10">ächlich tun</span>
+</span></div><!--tex4ht:label?: x1-35001r4 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 96--><p class="indent" >   Die zwei häufigsten Fehldeutungen sind &#8222;GR 0,0 dB&#8220; und die &#8222;gemessene Kurve&#8220;. Die
+GR-Zeichenkette ist durch die Projektion fest vorgegeben und bedeutet nicht, dass keine Reduktion
+stattfindet; die Kurve nutzt die Hard-Knee-Formel <span 
+class="cmmi-10x-x-109">y </span><span 
+class="cmr-10x-x-109">= </span><span 
+class="cmmi-10x-x-109">T </span><span 
+class="cmr-10x-x-109">+ (</span><span 
+class="cmmi-10x-x-109">x</span><span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmmi-10x-x-109">T</span><span 
+class="cmr-10x-x-109">)</span><span 
+class="cmmi-10x-x-109">&#x2215;R</span>, während das Gerät die dreiteilige
+Soft-Knee-Formel rechnet. Ob komprimiert wird, beurteilt man mit Ohr, Metern und der Gesamtdynamik;
+die Kurve ist kein Live-Meter.
+<!--l. 99--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 99--><p class="noindent" ><img 
+src="figures/device-rack-compressor.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-35003r1"></a>
+<a 
+ id="x1-35004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;4.1:   </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Auf   der   aktuellen   Spur   ist   ein   Kompressor   eingef</span><span 
+class="ec-lmr-10">ügt;   das   Ger</span><span 
+class="ec-lmr-10">äterack   zeigt</span>
+<span 
+class="ec-lmr-10">Kompressor-Anzeige und Ratio-Schaltfl</span><span 
+class="ec-lmr-10">äche, die Kompressor-Kurve ist sichtbar.</span>                       </span></div><!--tex4ht:label?: x1-35003r4 -->
+                                                                                          
+                                                                                          
+<!--l. 99--><p class="indent" >   </div><hr class="endfigure">
+<a 
+ id="x1-35005r48"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.4   </span> <a 
+ id="x1-360004"></a>Stand von Limiter, Gate und Expander</h3>
+<!--l. 102--><p class="noindent" >Der Effektvertrag von Yeban hat eine eigene Limiter-Gruppe: Threshold <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">30</span>&#8211;<span 
+class="cmr-10x-x-109">0 </span>dB (Standard <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">1</span>), Ceiling
+<span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">6</span>&#8211;<span 
+class="cmr-10x-x-109">0 </span>dB (Standard <span 
+class="cmsy-10x-x-109">-</span><span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">,</span><span 
+class="cmr-10x-x-109">3</span>), Release 10&#8211;1000 ms (Standard 80), Lookahead 1&#8211;192 Frames. Die
+Ein-Klick-Effekte sind aber nur EQ, Reverb und Kompressor; einen Eintrag &#8222;Limiter einfügen&#8220; gibt es
+nicht. Die UI-Zeile &#8222;Limiter: Threshold -0,1 dBTP · Status normal (kein Overs)&#8220; ist fester Text, kein aus
+einem echten Limiter gelesener Zustand.
+<!--l. 104--><p class="indent" >   Gate und Expander haben keine entsprechende eingebaute Effektgruppe und keinen Rack-Eintrag. Sie
+lassen sich als Konzepte erklären, aber nicht als vorhandene Funktionen in diesem Rack bedienen. Wer
+diese Prozesse braucht, nutzt einen Weg außerhalb der aktuellen eingebauten Verträge oder
+wartet auf eine spätere Version; das Handbuch schreibt &#8222;sollte es geben&#8220; nicht als &#8222;gibt es
+jetzt&#8220;.
+<a 
+ id="x1-36001r51"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.5   </span> <a 
+ id="x1-370005"></a>Aufbau-Reihenfolge und typische Fehler</h3>
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem"><strong>Pegel vor der Kompression korrigieren</strong>: Springt eine Spur wegen der Darbietung, zuerst
+     die  Abschnitte  mit  Fader  bzw.  Automatisierung  glätten;  die  Kompression  übernimmt  die
+     restlichen Spitzen und Einbrüche.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem"><strong>Threshold am lautesten Teil setzen</strong>: unter den zu kontrollierenden Spitzen, ohne jede
+     Phrase zu komprimieren; üblich sind 3&#8211;6 dB Reduktion im lautesten Teil.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem"><strong>Ratio nach Ziel wählen</strong>: 2:1&#8211;4:1 passt zur Dynamik von Stimme und Bass; 8:1 und mehr
+     wirkt näher am Limiting und kann gequetscht klingen.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem"><strong>Nicht immer den schnellsten Attack verwenden</strong>: Zu schnell beschneidet Drum- und
+     Zupftransienten; zu langsam lässt Spitzen durch. 10 ms sind ein üblicher Start.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem"><strong>Nicht immer das kürzeste Release verwenden</strong>: Zu kurz pumpt; zu lang erholt sich die
+     nächste Phrase nur zögerlich. 100 ms sind ein üblicher Start, angepasst an den Song.
+     </dd><dt class="enumerate-enumitem">
+   6. </dt><dd 
+class="enumerate-enumitem"><strong>Makeup ist kein Lautheitsknopf</strong>: Es hebt alles an und kann den Bus übersteuern; vor
+     dem Anheben die Spitzen nach der Kompression prüfen.</dd></dl>
+<!--l. 117--><p class="noindent" >Typische Fehler: einen Kompressor als Limiter benutzen (langsamer Attack lässt Spitzen durch), einen
+Limiter als Lautheitswerkzeug benutzen (mehr Limiting heißt flacher), ein Gate zum &#8222;Reparieren&#8220; der
+Darbietung einsetzen (es schneidet auch Ausläufe und Atemzüge), das feste GR 0,0 als &#8222;keine
+Kompression&#8220; lesen und das Hard-Knee-Schema als Soft-Knee-Messung deuten. Yeban hat derzeit keine
+eigenen Regler für diese Parameter; wenn Feinsteuerung nötig ist, lösen Sie das in den Projektdaten oder
+warten Sie auf spätere Regler &#8212; und tun Sie nicht so, als würde Kurvenziehen Knee oder Attack
+ändern.
+                                                                                          
+                                                                                          
+<a 
+ id="x1-37007r52"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.6   </span> <a 
+ id="x1-380006"></a>Referenztitel und Tipp eines Mixing-Engineers</h3>
+<!--l. 121--><p class="noindent" ><strong>Referenztitel: The Weeknd, &#8222;Blinding Lights&#8220;.</strong> Treibender Synth-Bass und knackige Drums begraben
+die Stimme nie, weil gleichmäßige Stimmkompression und einheitliche Drum-Transientenkontrolle jedes
+Element in seiner Spur halten.
+<!--l. 123--><p class="noindent" >
+<span 
+class="colorbox" id="colorbox2"><div class="minipage"><strong>Tip.</strong>&#x00A0; <strong>Ansatz von Chris Lord-Alge (CLA)</strong> (Quelle: Interviews der Reihe <span 
+class="ec-lmri-10x-x-109">Sound On Sound</span>
+&#8222;Secrets of the Mix Engineers&#8220;): Statt einen einzigen Kompressor auf den Drums sowohl Punch
+als  auch  Dichte  liefern  zu  lassen,  den  trockenen  Drum-Bus  natürlich  halten  und  eine  stark
+komprimierte parallele Aux-Spur nach Geschmack zumischen.<br 
+class="newline" /><strong>In Yeban</strong>: Die Drums auf eine Aux-Return-Spur mit einem Yeban-Kompressor hoher Ratio senden
+und den Return-Fader langsam anheben, bis das Kit dichter wird, ohne den Transienten-Snap zu
+verlieren.                                                                                </div></span>
+<a 
+ id="x1-38001r53"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.7   </span> <a 
+ id="x1-390007"></a>Übung</h3>
+<!--l. 131--><p class="noindent" ><strong>Exercise.</strong>&#x00A0;
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Einen Kompressor auf eine Spur mit großer Dynamik legen. Bei festem Threshold 2:1 und 8:1
+     vergleichen; Transienten und gehaltene Anteile notieren.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Die GR-Anzeige als Platzhalter behandeln, nicht als Beweis für &#8222;keine Kompression&#8220;; nach
+     Ohr, Metern und Gesamtbewegung urteilen.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Ein   A/B   &#8222;erst   Pegel,   dann   komprimieren&#8220;   machen:   Abschnitte   mit   Fader   bzw.
+     Automatisierung glätten, dann komprimieren; Pumpen und Detail vergleichen.</dd></dl>
+<a 
+ id="x1-39004r54"></a>
+   <h3 class="sectionHead"><span class="titlemark">4.8   </span> <a 
+ id="x1-400008"></a>Zuordnung der Hilfe-Themen</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 141--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-12" class="tabular" 
+ 
+><colgroup id="TBL-12-1g"><col 
+id="TBL-12-1"><col 
+id="TBL-12-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-1-"><td  style="white-space:normal; text-align:left;" id="TBL-12-1-1"  
+class="td01"><!--l. 146--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                             </td><td  style="white-space:normal; text-align:left;" id="TBL-12-1-2"  
+class="td10"> <!--l. 146--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der App</span>                                      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-2-"><td  style="white-space:normal; text-align:left;" id="TBL-12-2-1"  
+class="td01"><!--l. 148--><p class="noindent" ><span 
+class="ec-lmr-10">Vier Ger</span><span 
+class="ec-lmr-10">äte, vier Ziele</span>                             </td><td  style="white-space:normal; text-align:left;" id="TBL-12-2-2"  
+class="td10"> <!--l. 148--><p class="noindent" ><span 
+class="ec-lmtt-10">dyn-four-kinds</span>                             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-3-"><td  style="white-space:normal; text-align:left;" id="TBL-12-3-1"  
+class="td01"><!--l. 149--><p class="noindent" ><span 
+class="ec-lmr-10">Kompressor-Parameter</span>                             </td><td  style="white-space:normal; text-align:left;" id="TBL-12-3-2"  
+class="td10"> <!--l. 149--><p class="noindent" ><span 
+class="ec-lmtt-10">dyn-compressor-params</span>                      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-4-"><td  style="white-space:normal; text-align:left;" id="TBL-12-4-1"  
+class="td01"><!--l. 150--><p class="noindent" ><span 
+class="ec-lmr-10">Wo  der  Kompressor  in  Yeban  tats</span><span 
+class="ec-lmr-10">ächlich</span>
+<span 
+class="ec-lmr-10">sitzt</span>                                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-12-4-2"  
+class="td10"> <!--l. 150--><p class="noindent" ><span 
+class="ec-lmtt-10">dyn-compressor-ui</span>                          </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-5-"><td  style="white-space:normal; text-align:left;" id="TBL-12-5-1"  
+class="td01"><!--l. 151--><p class="noindent" ><span 
+class="ec-lmr-10">Stand von Limiter, Gate und Expander</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-12-5-2"  
+class="td10"> <!--l. 151--><p class="noindent" ><span 
+class="ec-lmtt-10">dyn-limiter-gate-status</span>                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-6-"><td  style="white-space:normal; text-align:left;" id="TBL-12-6-1"  
+class="td01"><!--l. 152--><p class="noindent" ><span 
+class="ec-lmr-10">Aufbau-Reihenfolge und typische Fehler</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-12-6-2"  
+class="td10"> <!--l. 152--><p class="noindent" ><span 
+class="ec-lmtt-10">dyn-workflow-mistakes</span>                      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-12-7-"><td  style="white-space:normal; text-align:left;" id="TBL-12-7-1"  
+class="td01">                                     </td></tr></table></div><a 
+ id="x1-40001r4"></a>
+<a 
+ id="x1-40002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;4.4: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Zuordnung der Hilfe-Themen f</span><span 
+class="ec-lmr-10">ür Kapitel 4</span>
+</span></div><!--tex4ht:label?: x1-40001r4 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-410008"></a>Weiterführende Literatur</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 160--><p class="noindent" >       <a 
+href="https://www.izotope.com/en/learn.html" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.izotope.com/en/learn.html</span></a> &#8212;  iZotope  Learn:  visuelle  Erklärungen  zu
+   Kompression, Limiting und Transientenformung ansehen und die Zeitverhältnisse hinter den
+   Reglern einordnen.
+   </li>
+   <li class="itemize">
+   <!--l. 161--><p class="noindent" >          <a 
+href="https://www.soundonsound.com/techniques" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques</span></a>  &#8212;  Sound  On  Sound  techniques:  an
+   Produktionsfällen &#8222;Spitzen kontrollieren&#8220; von &#8222;Darbietung platt drücken&#8220; trennen.</li></ul>
+                                                                                          
+                                                                                          
+<!--l. 1--><p class="noindent" >
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="04-dynamics.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

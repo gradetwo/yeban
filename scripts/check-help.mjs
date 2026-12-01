@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const HELP = join(PUBLIC, 'help');
-const LANGS = ['zh', 'en', 'es', 'pt-BR', 'ru', 'ko'];
+const LANGS = ['zh', 'en', 'es', 'pt-BR', 'ru', 'ko', 'de'];
 const BOOKS = ['user-guide', 'instruments', 'music-theory', 'arrangement', 'mixing'];
 const failures = [];
 let checks = 0;

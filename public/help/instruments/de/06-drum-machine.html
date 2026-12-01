@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drum Machine — Instrumente und Synthesizer — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Instrumente und Synthesizer</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
+<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;6</span><br /><a 
+ id="x1-490006"></a>Drum Machine</h2>
+                                                                                          <div class="flushright" 
+>
+<!--l. 4--><p class="noindent" >
+<div class="minipage">                                             <span 
+class="ec-lmr-12x-x-120">&#x9F13;</span><span 
+class="ec-lmr-12x-x-120">&#x65E0;</span><span 
+class="ec-lmr-12x-x-120">&#x5F53;</span><span 
+class="ec-lmr-12x-x-120">&#x4E8E;</span><span 
+class="ec-lmr-12x-x-120">&#x4E94;</span><span 
+class="ec-lmr-12x-x-120">&#x58F0;</span><span 
+class="ec-lmr-12x-x-120">&#x4E94;</span><span 
+class="ec-lmr-12x-x-120">&#x58F0;</span><span 
+class="ec-lmr-12x-x-120">&#x5F17;</span><span 
+class="ec-lmr-12x-x-120">&#x5F97;</span><span 
+class="ec-lmr-12x-x-120">&#x4E0D;</span><span 
+class="ec-lmr-12x-x-120">&#x548C;</span><span 
+class="ec-lmr-12x-x-120">&#x3002;</span>
+                                                             <!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">&#8212;</span><span 
+class="ec-lmr-10">&#8212;</span>
+                                                        <span 
+class="ec-lmr-10">&#x300A;</span><span 
+class="ec-lmr-10">&#x793C;</span><span 
+class="ec-lmr-10">&#x8BB0;</span><span 
+class="ec-lmr-10">·</span><span 
+class="ec-lmr-10">&#x5B66;</span><span 
+class="ec-lmr-10">&#x8BB0;</span><span 
+class="ec-lmr-10">&#x300B;</span>
+                                                              <span 
+class="ec-lmr-10">/</span>
+                                                            <span 
+class="ec-lmr-10">The</span>
+                                                           <span 
+class="ec-lmr-10">Book</span>
+                                                             <span 
+class="ec-lmr-10">of</span>
+                                                          <span 
+class="ec-lmr-10">Rites,</span>
+                                                           <span 
+class="ec-lmr-10">"Xue</span>
+                                                             <span 
+class="ec-lmr-10">Ji"</span>
+                                                            <span 
+class="ec-lmr-10">(On</span>
+                                                       <span 
+class="ec-lmr-10">Learning)</span>
+</div></div>
+<!--l. 4--><p class="noindent" ><span 
+class="ec-lmr-10">Übersetzung: Die Trommel hat keinen Platz unter den f</span><span 
+class="ec-lmr-10">ünf T</span><span 
+class="ec-lmr-10">önen, doch ohne sie k</span><span 
+class="ec-lmr-10">önnen die f</span><span 
+class="ec-lmr-10">ünf T</span><span 
+class="ec-lmr-10">öne nicht</span>
+<span 
+class="ec-lmr-10">zusammenklingen. Anmerkung: Eine Drum Machine tr</span><span 
+class="ec-lmr-10">ägt keine Melodie, aber sie entscheidet, ob der Groove</span>
+<span 
+class="ec-lmr-10">steht.</span>
+<!--l. 6--><p class="indent" >   Yebans &#8222;Drum Machine&#8220; ist derzeit ein <strong>Generierungspfad</strong>, keine hardwareähnliche Drum Machine
+mit 16-Step-Editor: Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie
+erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich
+mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit
+ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel
+erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was
+nicht.
+<a 
+ id="x1-49001r67"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.1   </span> <a 
+ id="x1-500001"></a>Zwei Klangwege</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 10--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-17" class="tabular" 
+ 
+><colgroup id="TBL-17-1g"><col 
+id="TBL-17-1"><col 
+id="TBL-17-2"><col 
+id="TBL-17-3"><col 
+id="TBL-17-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-17-1-"><td  style="white-space:normal; text-align:left;" id="TBL-17-1-1"  
+class="td01"><!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Familie</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-17-1-2"  
+class="td11"> <!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Quelle</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-17-1-3"  
+class="td11"> <!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Tasten</span>                          </td><td  style="white-space:normal; text-align:left;" id="TBL-17-1-4"  
+class="td10"> <!--l. 15--><p class="noindent" ><span 
+class="ec-lmr-10">Stile</span>                              </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-17-2-"><td  style="white-space:normal; text-align:left;" id="TBL-17-2-1"  
+class="td01"><!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Akustisch</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-17-2-2"  
+class="td11"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Virtuosity  Drums  Basic</span>
+ <span 
+class="ec-lmr-10">Kit (SFZ, GM-Belegung)</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-17-2-3"  
+class="td11"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">Gem</span><span 
+class="ec-lmr-10">ä</span><span 
+class="ec-lmr-10">ß    Tastenbelegung</span>
+ <span 
+class="ec-lmr-10">des              gebundenen</span>
+ <span 
+class="ec-lmr-10">SFZ-Programms</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-17-2-4"  
+class="td10"> <!--l. 17--><p class="noindent" ><span 
+class="ec-lmr-10">boombap  /  funk  /  jazz  /</span>
+ <span 
+class="ec-lmr-10">pop / rnb / rock</span>             </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-17-3-"><td  style="white-space:normal; text-align:left;" id="TBL-17-3-1"  
+class="td01"><!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">Elektronisch</span>    </td><td  style="white-space:normal; text-align:left;" id="TBL-17-3-2"  
+class="td11"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">Integrierte</span>
+ <span 
+class="ec-lmr-10">Synth-Drum-Machine</span>
+ <span 
+class="ec-lmtt-10">Yeban Drum Kit</span>
+ <span 
+class="ec-lmtt-10">(Synth)</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-17-3-3"  
+class="td11"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">5     Kerntasten     +     9</span>
+ <span 
+class="ec-lmr-10">optionale Tasten</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-17-3-4"  
+class="td10"> <!--l. 18--><p class="noindent" ><span 
+class="ec-lmr-10">drill  /  edm  /  hiphop  /</span>
+ <span 
+class="ec-lmr-10">house  /  lofi  /  phonk  /</span>
+ <span 
+class="ec-lmr-10">techno / trap</span>                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-17-4-"><td  style="white-space:normal; text-align:left;" id="TBL-17-4-1"  
+class="td01">             </td></tr></table></div><a 
+ id="x1-50001r1"></a>
+<a 
+ id="x1-50002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.1: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die beiden Drum-Kit-Wege</span>
+</span></div><!--tex4ht:label?: x1-50001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 25--><p class="indent" >   Eine Spur kann nur eine Quelle tragen; akustisch und elektronisch laufen daher nicht parallel auf
+derselben Spur. Wer sowohl ein Sample-Kit als auch die Synth-Drum-Machine nutzen will, braucht zwei
+Spuren. Die elektronische Tastenbelegung folgt der GM-Perkussion: Kern 36 Kick, 38 Snare, 39 Clap, 42
+Closed Hat, 46 Open Hat; optional 37 Rim, 43/45/48 Low/Mid/High Tom, 49 Crash, 51 Ride, 56 Cowbell,
+82 Shaker, 35 unabhängiger 808-Bass.
+<!--l. 27--><p class="indent" >   Die akustische Tastenbelegung folgt dem gebundenen SFZ-Programm; die elektronische
+46-Open-Hat-Regel darf hier nicht blind angewendet werden. Manche akustischen Programme falten das
+Open Hat auf 42 und steuern es über das CC4-Pedal; welche Belegung das Standard-Basic-Kit von Yeban
+nutzt, hängt von der tatsächlichen SFZ-Datei ab, nicht von der elektronischen Tabelle dieses
+Kapitels.
+<a 
+ id="x1-50003r71"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.2   </span> <a 
+ id="x1-510002"></a>Wie die Drum-Klänge synthetisiert werden</h3>
+<!--l. 31--><p class="noindent" >Die elektronische Drum Machine hat 13 Stimmen, alle <strong>Synthese-Rezepte</strong>, keine schaltungsgenauen
+808/909-Modelle. Es gibt keine Transistoren, Operationsverstärker, Knotenimpedanzen oder
+Bauteiltoleranzen; dieselben Parameter erzeugen immer dasselbe Ergebnis. Das muss klar gesagt werden:
+&#8222;808-artig klingen&#8220; ist nicht dasselbe wie &#8222;eine 808 modellieren&#8220;.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 33--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-18" class="tabular" 
+ 
+><colgroup id="TBL-18-1g"><col 
+id="TBL-18-1"><col 
+id="TBL-18-2"><col 
+id="TBL-18-3"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-1-"><td  style="white-space:normal; text-align:left;" id="TBL-18-1-1"  
+class="td01"><!--l. 38--><p class="noindent" ><span 
+class="ec-lmr-10">Stimme</span>        </td><td  style="white-space:normal; text-align:left;" id="TBL-18-1-2"  
+class="td11"> <!--l. 38--><p class="noindent" ><span 
+class="ec-lmr-10">Synthesestruktur</span>                                            </td><td  style="white-space:normal; text-align:left;" id="TBL-18-1-3"  
+class="td10"> <!--l. 38--><p class="noindent" ><span 
+class="ec-lmr-10">Schl</span><span 
+class="ec-lmr-10">üsselparameter</span>                       </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-2-"><td  style="white-space:normal; text-align:left;" id="TBL-18-2-1"  
+class="td01"><!--l. 40--><p class="noindent" ><span 
+class="ec-lmr-10">Kick</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-18-2-2"  
+class="td11"> <!--l. 40--><p class="noindent" ><span 
+class="ec-lmr-10">Ein                        Sinus,                        der</span>
+ <span 
+class="ec-lmr-10">exponentiell von </span><span 
+class="ec-lmtt-10">glide</span><span 
+class="ec-lmtt-10">_hz </span><span 
+class="ec-lmr-10">nach </span><span 
+class="ec-lmtt-10">tune</span><span 
+class="ec-lmtt-10">_hz </span><span 
+class="ec-lmr-10">gleitet,</span>
+ <span 
+class="ec-lmr-10">plus exponentielle Amplitudenh</span><span 
+class="ec-lmr-10">üllkurve</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-18-2-3"  
+class="td10"> <!--l. 40--><p class="noindent" ><span 
+class="ec-lmr-10">Tune, Glide-Start, Glide-Zeit, Decay,</span>
+ <span 
+class="ec-lmr-10">Pegel, Pan</span>                                  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-3-"><td  style="white-space:normal; text-align:left;" id="TBL-18-3-1"  
+class="td01"><!--l. 41--><p class="noindent" ><span 
+class="ec-lmr-10">Snare</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-18-3-2"  
+class="td11"> <!--l. 41--><p class="noindent" ><span 
+class="ec-lmr-10">Zwei  Sinusse  fester  Frequenz  summiert  +  ein</span>
+ <span 
+class="ec-lmr-10">Rauschband, mit getrennten H</span><span 
+class="ec-lmr-10">üllkurven</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-18-3-3"  
+class="td10"> <!--l. 41--><p class="noindent" ><span 
+class="ec-lmr-10">Tonfrequenz/-verh</span><span 
+class="ec-lmr-10">ältnis/-decay,</span>
+ <span 
+class="ec-lmr-10">Rauschbandkanten,    Rausch-Decay,</span>
+ <span 
+class="ec-lmr-10">Pegel</span>                                         </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-4-"><td  style="white-space:normal; text-align:left;" id="TBL-18-4-1"  
+class="td01"><!--l. 42--><p class="noindent" ><span 
+class="ec-lmr-10">Hi-hat</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-18-4-2"  
+class="td11"> <!--l. 42--><p class="noindent" ><span 
+class="ec-lmr-10">Sechs   inharmonische   Rechtecke   summiert   </span><span 
+class="ec-lmr-10">&#x2192;</span>
+ <span 
+class="ec-lmr-10">Bandpass-N</span><span 
+class="ec-lmr-10">äherung   </span><span 
+class="ec-lmr-10">&#x2192;   sehr   schneller   Decay;</span>
+ <span 
+class="ec-lmr-10">Closed und Open teilen das Rezept</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-18-4-3"  
+class="td10"> <!--l. 42--><p class="noindent" ><span 
+class="ec-lmr-10">Basisfrequenz,                   Kanten,</span>
+ <span 
+class="ec-lmr-10">Closed-/Open-Decay, Pegel</span>            </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-5-"><td  style="white-space:normal; text-align:left;" id="TBL-18-5-1"  
+class="td01"><!--l. 43--><p class="noindent" ><span 
+class="ec-lmr-10">Clap</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-18-5-2"  
+class="td11"> <!--l. 43--><p class="noindent" ><span 
+class="ec-lmr-10">Bandgefiltertes wei</span><span 
+class="ec-lmr-10">ßes Rauschen </span><span 
+class="ec-lmr-10">&#xD7; mehrere kurze</span>
+ <span 
+class="ec-lmr-10">Onsets;  der  letzte  Onset  tr</span><span 
+class="ec-lmr-10">ägt  einen  langen</span>
+ <span 
+class="ec-lmr-10">Ausklang</span>                                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-18-5-3"  
+class="td10"> <!--l. 43--><p class="noindent" ><span 
+class="ec-lmr-10">Kanten,                   Burst-Anzahl,</span>
+ <span 
+class="ec-lmr-10">Burst-Abstand/-decay, Tail-Decay</span>   </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-18-6-"><td  style="white-space:normal; text-align:left;" id="TBL-18-6-1"  
+class="td01">            </td></tr></table></div><a 
+ id="x1-51001r2"></a>
+<a 
+ id="x1-51002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Synthesestrukturen der vier Kernstimmen</span>
+</span></div><!--tex4ht:label?: x1-51001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 50--><p class="indent" >   Der &#8222;Bandpass&#8220; ist hier eine Näherung aus Tiefpassstufen: <span 
+class="ec-lmtt-10x-x-109">hihat</span><span 
+class="ec-lmtt-10x-x-109">_highpass</span><span 
+class="ec-lmtt-10x-x-109">_hz </span>ist die Ecke dieser
+Tiefpassstufe, keine untere Bandpasskante; der effektive Durchlassbereich ist schmaler, als der Name
+vermuten lässt. <span 
+class="ec-lmtt-10x-x-109">tone</span><span 
+class="ec-lmtt-10x-x-109">_level </span>und <span 
+class="ec-lmtt-10x-x-109">noise</span><span 
+class="ec-lmtt-10x-x-109">_level </span>der Snare sind Pegel zweier Komponenten, kein
+RMS-Verhältnis. Wer diese Namen als hardwarephysikalische Größen liest, dreht die Regler in die falsche
+Richtung.
+<!--l. 52--><p class="indent" >   Die übrigen neun Stimmen sind drei Toms (Low/Mid/High, mit einem gemeinsamen
+Tom-Parametersatz), Rim, Shaker, Cowbell, Crash, Ride und ein unabhängiger 808-Bass. Jede hat
+eigene Frequenz, Decay, Pegel und Pan, aber die Struktur bleibt &#8222;Wellenform/Rauschen +
+Hüllkurve + Filter&#8220;, ein Rezept statt eines Schaltungsmodells. Kick, Snare und 808 sind in
+jedem Factory-Stil strikt mittig; das Panning der übrigen Stimmen ist stilabhängig, nicht
+global.
+<!--l. 54--><p class="indent" >   Die Drum Machine hat 16 Slots. Ein 17. gleichzeitiger Trigger stiehlt einen klingenden Slot; ein
+Closed-Hat-Trigger blendet alle klingenden Open Hats aus (umgekehrt gilt das nicht: Open Hat erstickt
+kein Closed Hat). Es gibt keine weiteren Choke-Gruppen, keine unabhängigen Ausgänge pro Stimme und
+keine Sends pro Stimme.
+<a 
+ id="x1-51003r73"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.3   </span> <a 
+ id="x1-520003"></a>Step-Sequencing</h3>
+<!--l. 58--><p class="noindent" >Ein Takt eines Factory-Stils hat 16 Sechzehntel-Schritte (PPQ 960, 4 Schläge/Takt <span 
+class="cmsy-10x-x-109">&#x21D2; </span>240 Ticks pro
+Schritt). Jeder Schritt speichert drei Dinge: Anschlagstärke, Ratchet und Stufe.
+<div class="center" 
+>
+<!--l. 60--><p class="noindent" >
+<!--l. 61--><p class="noindent" ><img src="main9x.svg" alt="0123456789111111CSCECSCESS012345cthurifett
+" ></div>
+<!--l. 74--><p class="indent" >   Die Markierungen C/S/E zeigen lediglich Stufe 0/1/2; sie sind nicht das tatsächliche Muster eines Stils.
+Die Stufe ist die Ebene &#8222;Skelett / Standard / Fill&#8220;: Komplexität unter 34 nimmt nur Stufe 0; 34&#8211;66 nimmt
+Stufen 0+1; ab 67 nimmt alle drei und lässt die Snare in leeren Schritten neben einem Hauptschlag leise
+Ghost Notes per Seed-Hash hinzufügen. Höhere Komplexität bedeutet dichter, nicht einen anderen
+Stil.
+<!--l. 76--><p class="indent" >   Intensität ändert keine Stufen, nur die Anschlagstärke: Der Faktor ist <span 
+class="cmr-10x-x-109">0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">55 + 0</span><span 
+class="cmmi-10x-x-109">.</span><span 
+class="cmr-10x-x-109">45</span><span 
+class="cmsy-10x-x-109">&#x00D7; </span>Intensität/100.
+Intensität 100 entspricht der ursprünglichen Anschlagstärke des Presets; Intensität 0 komprimiert sie auf
+55
+<!--l. 78--><p class="indent" >   Fill wirkt nur, wenn &#8222;Fill angefordert, Preset hat Fill und Gesamttakte <span 
+class="cmsy-10x-x-109">&#x2265; </span>2&#8220; gilt: Der letzte Takt wird
+vollständig durch die Fill-Lane-Tabelle ersetzt, und im Fill fehlende Lanes ruhen in diesem Takt.
+Melodische Lanes können ein optionales viertes Element tragen, die Tonhöhe, aber nur Cowbell- und
+808-Lanes; die Generierung schreibt sie als konstante Pitch-Bend-Kurve, nicht als Transposition pro
+Sub-Hit.
+<!--l. 80--><p class="indent" >   Determinismus ist ein harter Vertrag: gleicher Stil, gleiche Parameter, gleicher Seed <span 
+class="cmsy-10x-x-109">&#x21D2; </span>byte-identischer
+Clip. Einzige Zufallsquelle ist die Ghost-Note-Entscheidung, ein reiner Hash aus Seed, GM-Taste und
+globalem Schritt; sie liest keine Uhr und keinen globalen Zustand.
+                                                                                          
+                                                                                          
+<a 
+ id="x1-52001r75"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.4   </span> <a 
+ id="x1-530004"></a>Drum-Presets und was die Generierung erzeugt</h3>
+<!--l. 84--><p class="noindent" >Es gibt 14 in das Programm kompilierte Factory-Stil-Presets, die die UI in fester Reihenfolge auflistet;
+einen Eintrag &#8222;Stildatei importieren&#8220; oder &#8222;eigenen Stil speichern&#8220; gibt es nicht. Ein Stil ist keine &#8222;Loop&#8220;;
+er ist ein Rezept aus Drum-Lanes, Stufen, Ratchets, Layern, Fill, Ketten pro Lane, Effekten und
+Bus.
+<!--l. 86--><p class="indent" >   Beim Generieren einer neuen Drum-Spur macht Yeban Folgendes:
+     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
+   1. </dt><dd 
+class="enumerate-enumitem">Eine Spur namens &#8222;&#x003C;Preset&#x003E; Drums&#8220; mit -6 dB anlegen, geroutet zum Master-Bus. Hat das
+     Preset einen Drum-Bus, zuerst einen <span 
+class="ec-lmtt-10x-x-109">AuxReturn</span>-Drum-Bus mit Glue-Kompression und Soft
+     Clipper anlegen; die Drum-Spur speist den Bus, der Bus speist den Master.
+     </dd><dt class="enumerate-enumitem">
+   2. </dt><dd 
+class="enumerate-enumitem">Hat die Zielspur noch keine Quelle, das Standard-Kit nach Familie installieren: akustisch
+     bindet  das  Virtuosity-Basic-SFZ;  elektronisch  fügt  eine  Synth-Drum-Machine  ein.  Eine
+     vorhandene Quelle bleibt unangetastet; das Kit des Nutzers gewinnt.
+     </dd><dt class="enumerate-enumitem">
+   3. </dt><dd 
+class="enumerate-enumitem">Den  <span 
+class="ec-lmtt-10x-x-109">fx</span>-Layer  des  Presets  anhängen:  Channel  Strip  und  Reverb  sind  die  Basis;  manche
+     Stile  tragen  zusätzlich  Tape,  Delay,  Transient  Shaping,  Bit  Crushing  oder  Noise.  Einen
+     vorhandenen,  nicht  gebypassten  Effekt  derselben  Familie  nicht  duplizieren;  Nutzereffekte
+     gewinnen.
+     </dd><dt class="enumerate-enumitem">
+   4. </dt><dd 
+class="enumerate-enumitem">Die  <span 
+class="ec-lmtt-10x-x-109">lane</span><span 
+class="ec-lmtt-10x-x-109">_chains </span>des  Presets  schreiben;  vorhandene  Nutzer-Lane-Ketten  werden  nicht
+     überschrieben.
+     </dd><dt class="enumerate-enumitem">
+   5. </dt><dd 
+class="enumerate-enumitem">Die <span 
+class="ec-lmtt-10x-x-109">automation </span>des Presets schreiben; eine vorhandene Nutzer-Lane für dasselbe Ziel wird
+     übersprungen.
+     </dd><dt class="enumerate-enumitem">
+   6. </dt><dd 
+class="enumerate-enumitem">Einen MIDI-Clip und eine Platzierung hinzufügen: ab Tick 0, Länge = Takte &#xD7; Ticks pro
+     Takt.</dd></dl>
+<!--l. 97--><p class="indent" >   Ist die aktuelle Auswahl eine MIDI-Spur (und nicht der Master-Bus), landet die Generierung dort; ist
+die Auswahl eine Audio-Spur, Aux-Spur, der Master-Bus oder nichts, wird eine neue Drum-Spur angelegt.
+Nur der Pfad &#8222;neue Spur&#8220; legt einen Drum-Bus an; eine vorhandene Spur behält ihr Routing und
+bekommt keinen neuen Bus.
+<div class="center" 
+>
+<!--l. 99--><p class="noindent" >
+<!--l. 100--><p class="noindent" ><img src="main10x.svg" alt="StDGrirepun/Rmee-ravBteuorbsr
+S3MDoGt RIrplil-eDutu PgImioe/rl- C-nCeserlKale +iitliptp FpSXeered
+" ></div>
+                                                                                          
+                                                                                          
+<a 
+ id="x1-53007r76"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.5   </span> <a 
+ id="x1-540005"></a>Verwendung des Dialogs</h3>
+<!--l. 117--><p class="noindent" >Der Einstieg ist &#8222;Bearbeiten &#x2192; Drum-Generierung (Drums) &#x2026;&#8220;. Die linke Spalte des Dialogs listet die 14
+Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die
+Zielspur und eine Schaltfläche &#8222;Generieren&#8220;.
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 119--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-19" class="tabular" 
+ 
+><colgroup id="TBL-19-1g"><col 
+id="TBL-19-1"><col 
+id="TBL-19-2"><col 
+id="TBL-19-3"><col 
+id="TBL-19-4"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-1-"><td  style="white-space:normal; text-align:left;" id="TBL-19-1-1"  
+class="td01"><!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-10">Steuerelement</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-19-1-2"  
+class="td11"> <!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-10">Bedeutung</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-19-1-3"  
+class="td11"> <!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-10">Bereich</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-19-1-4"  
+class="td10"> <!--l. 124--><p class="noindent" ><span 
+class="ec-lmr-10">Standard</span>         </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-2-"><td  style="white-space:normal; text-align:left;" id="TBL-19-2-1"  
+class="td01"><!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">Stil</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-19-2-2"  
+class="td11"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">Factory-Preset, eines w</span><span 
+class="ec-lmr-10">ählen</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-19-2-3"  
+class="td11"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">14 Eintr</span><span 
+class="ec-lmr-10">äge</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-19-2-4"  
+class="td10"> <!--l. 126--><p class="noindent" ><span 
+class="ec-lmr-10">erster Eintrag</span>   </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-3-"><td  style="white-space:normal; text-align:left;" id="TBL-19-3-1"  
+class="td01"><!--l. 127--><p class="noindent" ><span 
+class="ec-lmr-10">Komplexit</span><span 
+class="ec-lmr-10">ät</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-19-3-2"  
+class="td11"> <!--l. 127--><p class="noindent" ><span 
+class="ec-lmr-10">Dichte/Layer</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-19-3-3"  
+class="td11"> <!--l. 127--><p class="noindent" ><span 
+class="ec-lmr-10">0</span><span 
+class="ec-lmr-10">&#8211;100</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-19-3-4"  
+class="td10"> <!--l. 127--><p class="noindent" ><span 
+class="ec-lmr-10">50</span>                  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-4-"><td  style="white-space:normal; text-align:left;" id="TBL-19-4-1"  
+class="td01"><!--l. 128--><p class="noindent" ><span 
+class="ec-lmr-10">Intensit</span><span 
+class="ec-lmr-10">ät</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-19-4-2"  
+class="td11"> <!--l. 128--><p class="noindent" ><span 
+class="ec-lmr-10">Skalierung der Anschlagst</span><span 
+class="ec-lmr-10">ärke</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-19-4-3"  
+class="td11"> <!--l. 128--><p class="noindent" ><span 
+class="ec-lmr-10">0</span><span 
+class="ec-lmr-10">&#8211;100</span>                      </td><td  style="white-space:normal; text-align:left;" id="TBL-19-4-4"  
+class="td10"> <!--l. 128--><p class="noindent" ><span 
+class="ec-lmr-10">80</span>                  </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-5-"><td  style="white-space:normal; text-align:left;" id="TBL-19-5-1"  
+class="td01"><!--l. 129--><p class="noindent" ><span 
+class="ec-lmr-10">Swing</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-19-5-2"  
+class="td11"> <!--l. 129--><p class="noindent" ><span 
+class="ec-lmr-10">Verz</span><span 
+class="ec-lmr-10">ögerung  ungerader  Sechzehntel</span>
+ <span 
+class="ec-lmr-10">(Promille)</span>                                    </td><td  style="white-space:normal; text-align:left;" id="TBL-19-5-3"  
+class="td11"> <!--l. 129--><p class="noindent" ><span 
+class="ec-lmr-10">UI 500</span><span 
+class="ec-lmr-10">&#8211;700</span>               </td><td  style="white-space:normal; text-align:left;" id="TBL-19-5-4"  
+class="td10"> <!--l. 129--><p class="noindent" ><span 
+class="ec-lmr-10">Preset-Wert</span>      </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-6-"><td  style="white-space:normal; text-align:left;" id="TBL-19-6-1"  
+class="td01"><!--l. 130--><p class="noindent" ><span 
+class="ec-lmr-10">Takte</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-19-6-2"  
+class="td11"> <!--l. 130--><p class="noindent" ><span 
+class="ec-lmr-10">Generierte L</span><span 
+class="ec-lmr-10">änge</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-19-6-3"  
+class="td11"> <!--l. 130--><p class="noindent" ><span 
+class="ec-lmr-10">1</span><span 
+class="ec-lmr-10">&#8211;16</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-19-6-4"  
+class="td10"> <!--l. 130--><p class="noindent" ><span 
+class="ec-lmr-10">4</span>                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-7-"><td  style="white-space:normal; text-align:left;" id="TBL-19-7-1"  
+class="td01"><!--l. 131--><p class="noindent" ><span 
+class="ec-lmr-10">Basis-Seed</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-19-7-2"  
+class="td11"> <!--l. 131--><p class="noindent" ><span 
+class="ec-lmr-10">Salz f</span><span 
+class="ec-lmr-10">ür den Ghost-Note-Hash</span>          </td><td  style="white-space:normal; text-align:left;" id="TBL-19-7-3"  
+class="td11"> <!--l. 131--><p class="noindent" ><span 
+class="ec-lmr-10">u64</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-19-7-4"  
+class="td10"> <!--l. 131--><p class="noindent" ><span 
+class="ec-lmr-10">Projekt-Seed</span>    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-8-"><td  style="white-space:normal; text-align:left;" id="TBL-19-8-1"  
+class="td01"><!--l. 132--><p class="noindent" ><span 
+class="ec-lmr-10">Fill    im    letzten</span>
+<span 
+class="ec-lmr-10">Takt</span>                    </td><td  style="white-space:normal; text-align:left;" id="TBL-19-8-2"  
+class="td11"> <!--l. 132--><p class="noindent" ><span 
+class="ec-lmr-10">Letzten Takt durch Fill ersetzen</span>       </td><td  style="white-space:normal; text-align:left;" id="TBL-19-8-3"  
+class="td11"> <!--l. 132--><p class="noindent" ><span 
+class="ec-lmr-10">an/aus</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-19-8-4"  
+class="td10"> <!--l. 132--><p class="noindent" ><span 
+class="ec-lmr-10">an</span>                  </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-19-9-"><td  style="white-space:normal; text-align:left;" id="TBL-19-9-1"  
+class="td01">                 </td></tr></table></div><a 
+ id="x1-54001r3"></a>
+<a 
+ id="x1-54002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.3: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Steuerelemente im Drum-Generierungsdialog</span>
+</span></div><!--tex4ht:label?: x1-54001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+<!--l. 139--><p class="indent" >   Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor; leere Komplexität,
+Intensität und Takte werden als 50, 80 und 4 vorbelegt; ein leerer Seed nutzt den Projekt-Seed. Ein
+Parse-Fehler lässt den Dialog offen, schreibt den Grund in die Fehlerzeile und übermittelt nichts.
+Zweimaliges Generieren mit demselben Stil und denselben Parametern erzeugt byte-identischen
+Clip-Inhalt.
+<!--l. 142--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 142--><p class="noindent" ><img 
+src="figures/drum-gen-dialog.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-54003r1"></a>
+<a 
+ id="x1-54004"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;6.1:      </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Der      Dialog      </span><span 
+class="ec-lmr-10">&#8222;Drum-Generierung</span><span 
+class="ec-lmr-10">&#8220;      ist      ge</span><span 
+class="ec-lmr-10">öffnet:      Stil-Liste      links,</span>
+<span 
+class="ec-lmr-10">Komplexit</span><span 
+class="ec-lmr-10">ät/Intensit</span><span 
+class="ec-lmr-10">ät/Swing/Takte/Seed/Fill rechts, Zielspur-Zeile und Schaltfl</span><span 
+class="ec-lmr-10">äche </span><span 
+class="ec-lmr-10">&#8222;Generieren</span><span 
+class="ec-lmr-10">&#8220; unten.</span> </span></div><!--tex4ht:label?: x1-54003r6 -->
+                                                                                          
+                                                                                          
+<!--l. 142--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 144--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 144--><p class="noindent" ><img 
+src="figures/drum-track-device-rack.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-54005r2"></a>
+<a 
+ id="x1-54006"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;6.2: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Die generierte elektronische Drum-Spur zeigt im Ger</span><span 
+class="ec-lmr-10">äterack die Synth-Drum-Machine,</span>
+<span 
+class="ec-lmr-10">Channel Strip, Reverb und optional Delay; die Parameter sind schreibgesch</span><span 
+class="ec-lmr-10">ützt.</span>                       </span></div><!--tex4ht:label?: x1-54005r6 -->
+                                                                                          
+                                                                                          
+<!--l. 144--><p class="indent" >   </div><hr class="endfigure">
+<!--l. 146--><p class="indent" >   <hr class="figure"><div class="figure" 
+>
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+<!--l. 146--><p class="noindent" ><img 
+src="figures/drum-clip-piano-roll.png" alt="PIC"  
+width="472" height="472" ><a 
+ id="x1-54007r3"></a>
+<a 
+ id="x1-54008"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Abbildung</span><span 
+class="ec-lmbx-10">&#x00A0;6.3:  </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Der  generierte  Drum-Clip  erscheint  in  der  Piano-Rolle  als  Spalte  aus  MIDI-Noten,</span>
+<span 
+class="ec-lmr-10">editierbar nach Taste und Anschlagst</span><span 
+class="ec-lmr-10">ärke.</span>                                                       </span></div><!--tex4ht:label?: x1-54007r6 -->
+                                                                                          
+                                                                                          
+<!--l. 146--><p class="indent" >   </div><hr class="endfigure">
+<a 
+ id="x1-54009r77"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.6   </span> <a 
+ id="x1-550006"></a>Was Yeban nicht hat</h3>
+     <ul class="itemize1">
+     <li class="itemize">
+     <!--l. 150--><p class="noindent" ><strong>Keinen  16-Step-Editor.</strong>  Die  Drum-Generierung  ist  &#8222;Vorlage  +  Regeltransformation&#8220;,
+     kein Raster, das du Schritt für Schritt beleuchtest; der generierte MIDI-Clip lässt sich im
+     Arrangement und in der Piano-Rolle bearbeiten, aber es gibt kein eigenes Drum-Step-Raster.
+     </li>
+     <li class="itemize">
+     <!--l. 151--><p class="noindent" ><strong>Keinen Speichereintrag für eigene Kits/Stile.</strong> Die 14 Stile sind Factory-schreibgeschützt;
+     die  Gerätekarte  zeigt  Drum-Parameter,  kann  aber  Kick-Tune  oder  Snare-Decay  nicht
+     verändern.
+     </li>
+     <li class="itemize">
+     <!--l. 152--><p class="noindent" ><strong>Keine  808/909-Schaltungsmodellierung.</strong>  Die  13  Stimmen  sind  Synthese-Rezepte;
+     &#8222;808/909&#8220; ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene,
+     und es gibt keine Bauteilstreuung.
+     </li>
+     <li class="itemize">
+     <!--l. 153--><p class="noindent" ><strong>Keine unabhängigen Ausgänge pro Stimme, keine Sends pro Stimme und keine
+     parallele  Kompression.</strong> Die  Drum  Machine  ist  ein  summierter  Ausgang  (mit  Pan  pro
+     Stimme), keine Kiste mit getrennten Ausgängen.
+     </li>
+     <li class="itemize">
+     <!--l. 154--><p class="noindent" ><strong>Keine zweite Choke-Gruppe.</strong> Nur Closed Hat erstickt Open Hat; Crash, Toms und andere
+     haben keinen Choke.
+     </li>
+     <li class="itemize">
+     <!--l. 155--><p class="noindent" ><strong>Keine zweite Synth-Drum-Machine auf derselben Spur.</strong> Eine Spur, eine Quelle; wer
+     akustisch und elektronisch schichten will, nutzt zwei Spuren.</li></ul>
+<a 
+ id="x1-55001r82"></a>
+   <h3 class="sectionHead"><span class="titlemark">6.7   </span> <a 
+ id="x1-560007"></a>Hilfe-Themenzuordnung</h3>
+   <div class="table">
+                                                                                          
+                                                                                          
+<!--l. 160--><p class="indent" >   <hr class="float"><div class="float" 
+>
+                                                                                          
+                                                                                          
+<div class="tabular"> <table id="TBL-20" class="tabular" 
+ 
+><colgroup id="TBL-20-1g"><col 
+id="TBL-20-1"><col 
+id="TBL-20-2"></colgroup><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-1-"><td  style="white-space:normal; text-align:left;" id="TBL-20-1-1"  
+class="td01"><!--l. 165--><p class="noindent" ><span 
+class="ec-lmr-10">Abschnitt</span>                                             </td><td  style="white-space:normal; text-align:left;" id="TBL-20-1-2"  
+class="td10"> <!--l. 165--><p class="noindent" ><span 
+class="ec-lmr-10">Hilfe-Anker in der App</span>                                      </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-2-"><td  style="white-space:normal; text-align:left;" id="TBL-20-2-1"  
+class="td01"><!--l. 167--><p class="noindent" ><span 
+class="ec-lmr-10">Zwei Klangwege</span>                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-20-2-2"  
+class="td10"> <!--l. 167--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-families</span>                              </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-3-"><td  style="white-space:normal; text-align:left;" id="TBL-20-3-1"  
+class="td01"><!--l. 168--><p class="noindent" ><span 
+class="ec-lmr-10">Wie die Drum-Kl</span><span 
+class="ec-lmr-10">änge synthetisiert werden</span>  </td><td  style="white-space:normal; text-align:left;" id="TBL-20-3-2"  
+class="td10"> <!--l. 168--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-voice-synthesis</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-4-"><td  style="white-space:normal; text-align:left;" id="TBL-20-4-1"  
+class="td01"><!--l. 169--><p class="noindent" ><span 
+class="ec-lmr-10">Step-Sequencing</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-20-4-2"  
+class="td10"> <!--l. 169--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-step-sequencing</span>                       </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-5-"><td  style="white-space:normal; text-align:left;" id="TBL-20-5-1"  
+class="td01"><!--l. 170--><p class="noindent" ><span 
+class="ec-lmr-10">Drum-Presets  und  was  die  Generierung</span>
+<span 
+class="ec-lmr-10">erzeugt</span>                                                 </td><td  style="white-space:normal; text-align:left;" id="TBL-20-5-2"  
+class="td10"> <!--l. 170--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-presets-generation</span>                    </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-6-"><td  style="white-space:normal; text-align:left;" id="TBL-20-6-1"  
+class="td01"><!--l. 171--><p class="noindent" ><span 
+class="ec-lmr-10">Verwendung des Dialogs</span>                           </td><td  style="white-space:normal; text-align:left;" id="TBL-20-6-2"  
+class="td10"> <!--l. 171--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-dialog</span>                                </td>
+</tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-7-"><td  style="white-space:normal; text-align:left;" id="TBL-20-7-1"  
+class="td01"><!--l. 172--><p class="noindent" ><span 
+class="ec-lmr-10">Was Yeban nicht hat</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-20-7-2"  
+class="td10"> <!--l. 172--><p class="noindent" ><span 
+class="ec-lmtt-10">drum-current-limits</span>                        </td>
+</tr><tr 
+class="hline"><td><hr></td><td><hr></td></tr><tr  
+ style="vertical-align:baseline;" id="TBL-20-8-"><td  style="white-space:normal; text-align:left;" id="TBL-20-8-1"  
+class="td01">                                     </td></tr></table></div><a 
+ id="x1-56001r4"></a>
+<a 
+ id="x1-56002"></a>
+<br />                                                                                          <div class="caption" 
+><span class="id">
+<span 
+class="ec-lmbx-10">Tabelle</span><span 
+class="ec-lmbx-10">&#x00A0;6.4: </span></span><span  
+class="content"><span 
+class="ec-lmr-10">Hilfe-Themenzuordnung f</span><span 
+class="ec-lmr-10">ür Kapitel 6</span>
+</span></div><!--tex4ht:label?: x1-56001r6 -->
+                                                                                          
+                                                                                          
+   </div><hr class="endfloat" />
+   </div>
+   <h3 class="likesectionHead"><a 
+ id="x1-570007"></a>Weiterführende Literatur</h3>
+   <ul class="itemize1">
+   <li class="itemize">
+   <!--l. 180--><p class="noindent" >     <a 
+href="https://www.soundonsound.com/reviews" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.soundonsound.com/reviews</span></a> &#8212; Sound On Sound Reviews: Lies Rezensionen
+   zu  Drum  Machines  und  Rhythmuswerkzeugen  und  ergänze  Step-Sequencing,  Klang  und
+   Groove-Abwägungen.
+   </li>
+   <li class="itemize">
+   <!--l. 181--><p class="noindent" >     <a 
+href="https://www.yamaha.com/en/musical_instrument_guide/" class="url" ><span 
+class="ec-lmtt-10x-x-109">https://www.yamaha.com/en/musical_instrument_guide/</span></a> &#8212; Yamaha Instrument Guide:
+   Verstehe die Rollen eines Drum-Kits über Klangentstehung und Spiel akustischer Perkussion.</li></ul>
+                                                                                          
+                                                                                          
+   
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="06-drum-machine.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=CURRENT;
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

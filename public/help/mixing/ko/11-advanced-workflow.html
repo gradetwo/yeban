@@ -4,7 +4,13 @@
 <title>고급 믹싱 실험실 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>고급 믹싱 실험실</h1>
 <blockquote class="classquote"><p>井蛙不可以语于海者，拘于虚也；夏虫不可以语于冰者，笃于时也。</p><cite>《庄子·秋水》 / Zhuangzi, "Autumn Floods" (Qiu Shui)</cite><p class="gloss">번역: 우물 안 개구리에게 바다를 말할 수 없는 것은 그가 움푹 파인 곳에 갇혀 있기 때문이고, 여름 벌레에게 얼음을 말할 수 없는 것은 그가 계절에 묶여 있기 때문이다. 주: 고급 실험은 일부러 익숙한 파라미터 범위와 청취 습관을 벗어난다.</p></blockquote>
 <p>제1장부터 제10장까지는 예반의 신호 경로, 파라미터 계약, 기본 판단을 다루었다. 이 장은 그것을 반복하지 않는다. 이 장은 흔한 고급 기법을 예반에서 직접 돌려 볼 수 있는 실험으로 바꾼다. 각 절은 어떤 청취 문제를 푸는지, 이 빌드가 무엇을 할 수 있고 무엇을 할 수 없는지, 그리고 반복 가능한 이어트레이닝·조작 단계를 말한다. 여기에 진입점이 없는 기법은 경계로 표시한다. 일반 DAW의 버튼을 빌려와 예반에 있는 척하지 않는다.</p>
@@ -56,7 +62,7 @@
 <figure class="fig-placeholder">[도해: 고급 실험실 신호 체인: 소스, 디바이스, 버스, 마스터 출력]</figure>
 <nav class="manual-pager"><a href="10-from-rough-mix-to-finished.html">← 러프 믹스에서 완성본까지: 한 곡 전체 워크스루</a><a href="12-hiphop-rap-mixing.html">힙합과 랩 믹싱 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="11-advanced-workflow.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="11-advanced-workflow.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

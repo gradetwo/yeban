@@ -4,7 +4,13 @@
 <title>시작하기 — 예반 사용자 안내서 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>시작하기</h1>
 <p>% Yeban User Guide — Chapter 1 sample (Korean) % T-DOC-001 first package. Section-by-section counterpart of the Chinese sample. % Sources: README.md, docs/manual/01-overview.md, 02-projects.md, % crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.</p>
 <h1>시작하기</h1>
@@ -52,7 +58,7 @@ cargo build --release -p yeban-app
 <p>{직접 해 보는 연습} 빈 프로젝트를 만들고 1번 트랙에 데모 오디오 클립 하나를 놓습니다. Space로 재생하고 C로 두 마디를 반복합니다. Cmd/Ctrl+S로 저장합니다. 전체 믹스 WAV와 스템 세트를 내보냅니다. 마지막으로 File <span class="math">→</span> Open / Restore로 다시 열어 클립이 그대로 있는지 확인합니다.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">프로젝트 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-quickstart.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-quickstart.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

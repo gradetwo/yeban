@@ -4,7 +4,13 @@
 <title>보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기 — 편곡과 관현악 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">편곡과 관현악</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기</h1>
 <blockquote class="classquote"><p>诗者，志之所之也。在心为志，发言为诗。</p><cite>《毛诗序》</cite><p class="gloss">한국어 번역: “시란 뜻이 향하는 곳이다. 마음속에 있으면 뜻이 되고, 말로 발하면 시가 된다.” 리드 보컬의 가사 전달력을 지킬 것—모든 화음 성부는 조연이다. 보컬 편곡의 제1원칙은 “몇 겹을 쌓는가”가 아니라 “가사가 여전히 들리는가”이다. 리드가 주인공이고 더블, 화음, 스택, 애드리브는 모두 조연이다. 조연이 장면을 빼앗으면 섹션 전체가 흐려진다.</p></blockquote>
 <h2>보컬은 한 트랙이 아니라 배역진(Cast)이다</h2>
@@ -44,7 +50,7 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>보컬은 배역진이다</td><td><code>arrangement-vocal-roles</code></td></tr><tr><td>리드 보컬: 가사부터 또렷하게</td><td><code>arrangement-lead-vocal</code></td></tr><tr><td>더블</td><td><code>arrangement-vocal-double</code></td></tr><tr><td>화음</td><td><code>arrangement-vocal-harmony</code></td></tr><tr><td>스택과 애드리브</td><td><code>arrangement-vocal-stack</code></td></tr><tr><td>Yeban에서 구현하기</td><td><code>arrangement-vocal-yeban</code></td></tr><tr><td>흔한 실수와 해결책</td><td><code>arrangement-vocal-mistakes</code></td></tr><tr><td>연습 과제</td><td><code>arrangement-vocal-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch08-electronic.html">← 일렉트로닉과 팝: 패치가 아니라 레이어로 텍스처 구축하기</a><a href="ch10-walkthrough.html">워크스루: 두 곡으로 이 책 전체를 연주하기 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch09-vocals.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch09-vocals.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

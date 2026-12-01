@@ -4,7 +4,13 @@
 <title>Melody Writing — \bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">\bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">\bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <p></p>
 <h1>Melody Writing</h1>
 <p>情发于声，声成文谓之音。\\ Feeling issues forth in sound; when sound becomes patterned, it is called music.{The Great Preface to the Mao Poems}{Feeling first becomes sound; only when sound is organized into pattern does it become “music”. Melody writing is not a handful of pleasant notes thrown together: it is shaping scattered sound into a line another person can remember and breathe with.}</p>
@@ -91,7 +97,7 @@
 </ul>
 <nav class="manual-pager"><a href="ch06-harmonic-progression.html">← Harmonic Progression and Function</a><span></span><a href="ch08-form-basics.html">Form Basics →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch07-melody-writing.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch07-melody-writing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

@@ -4,7 +4,13 @@
 <title>트랙과 클립 — 예반 사용자 안내서 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>트랙과 클립</h1>
 <p>% 예반 사용자 가이드 — 제3장: 트랙과 클립 (한국어) % T-DOC-001 장별 납품, CH03 작업에 앞서 작성. % 출처: app.slint 메뉴 및 clip-drag 콜백, cli.rs SHORTCUTS, docs/manual/01-overview.md.</p>
 <h1>트랙과 클립</h1>
@@ -40,7 +46,7 @@
 <p>{실습} MIDI 신스 트랙과 오디오 트랙을 만든다. 4마디 MIDI 클립을 만들고 2마디 루프로 복사한 뒤 Cmd/Ctrl+T로 재생 헤드에서 분할한다. Tab을 눌러 Session 보기에서 셀을 실행하고, F6으로 Arrangement로 돌아와 클립이 그대로 남아 있는지 확인한다.</p>
 <nav class="manual-pager"><a href="ch02-projects.html">← 프로젝트</a><a href="ch04-piano-roll.html">피아노 롤 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch03-tracks-clips.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch03-tracks-clips.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

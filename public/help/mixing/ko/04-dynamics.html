@@ -4,7 +4,13 @@
 <title>다이내믹 프로세싱 — 믹싱 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>다이내믹 프로세싱</h1>
 <blockquote class="classquote"><p>其进锐者其退速。</p><cite>《孟子·尽心上》 / Mencius, "Jin Xin I"</cite><p class="gloss">급하게 나아간 것은 급하게 물러난다. 참고: 컴프레션과 트랜션트 셰이핑은 전체 연주를 뭉개지 않고 빠른 피크를 제어한다.</p></blockquote>
 <p>다이내믹 프로세싱은 주파수가 아니라 <strong>레벨이 시간에 따라 어떻게 움직이는가</strong>를 바꾼다. 큰 피크를 뒤로 물리거나, 조용한 디테일을 가까이 가져오거나, 원치 않는 소리를 걸러낸다. 컴프레션, 리미팅, 게이팅, 익스팬딩은 서로 다른 네 가지 목표이며, "크게 만드는 것"만을 목표로 삼으면 믹스가 대개 납작해진다.</p>
@@ -39,7 +45,7 @@
 <ul><li><p><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 컴프레션, 리미팅, 트랜션트 셰이핑의 시각적 설명을 확인하고, 조작부 뒤에 놓인 시간 관계를 채워 보자.</p></li><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 테크닉: 제작 사례를 통해 "피크 제어"와 "연주를 납작하게 만드는 것"을 구분하자.</p></li></ul>
 <nav class="manual-pager"><a href="03-eq.html">← 이퀄라이제이션(EQ)</a><a href="05-space-effects.html">공간 효과 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="04-dynamics.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="04-dynamics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

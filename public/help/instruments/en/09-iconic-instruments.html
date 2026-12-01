@@ -4,7 +4,13 @@
 <title>An Illustrated Ear Guide to Iconic Instruments — Instruments and Synthesizers — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments and Synthesizers</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Instruments and Synthesizers</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>An Illustrated Ear Guide to Iconic Instruments</h1>
 <p></p>
 <blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。</p><cite>《史记·乐书》 / Records of the Grand Historian, "Book of Music" (Yue Shu)</cite><p class="gloss">Translation: Sound arises from the human heart, and the heart is moved by things. Note: the "flavor" of a legendary instrument lives both in the machine and in the recording, arrangement, and listener's experience.</p></blockquote>
@@ -170,7 +176,7 @@
 <p>Signal flow and panel-layout concept for 808 / 909 / 303 (not a product replica)</p>
 <nav class="manual-pager"><a href="08-sound-design-exercises.html">← Sound-Design Exercises</a><span></span></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="09-iconic-instruments.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="09-iconic-instruments.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}

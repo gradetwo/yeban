@@ -4,7 +4,13 @@
 <title>Electronic and Pop: Build Texture with Layers, Not Patches — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option></select></label></nav>
 <h1>Electronic and Pop: Build Texture with Layers, Not Patches</h1>
 <p></p>
 <blockquote class="classquote"><p>大音希声，大象无形。</p><cite>Laozi, "Dao De Jing", ch. 41</cite><p class="gloss">The greatest sound seems faint; the greatest image has no fixed form. In electronic arrangement, knowing what to leave out is the real craft. The “expensive” sound of electronic arrangement rarely comes from buying more patches. It comes from each layer doing one job: sub for weight, body for identity, air for detail, rhythm for drive.</p></blockquote>
@@ -112,7 +118,7 @@
 <p> Section & Help anchor \\  An electronic timbre is a stack & <code>arrangement-electronic-layers</code> \\ Synth parameters & <code>arrangement-synth-params</code> \\ Frequency roles & <code>arrangement-frequency-roles</code> \\ Timbre layering & <code>arrangement-timbre-layering</code> \\ Samples and loops & <code>arrangement-sample-loop</code> \\ Electronic layers in a pop song & <code>arrangement-pop-layers</code> \\ Realising it in Yeban & <code>arrangement-electronic-yeban</code> \\ Common mistakes and fixes & <code>arrangement-electronic-mistakes</code> \\ Exercise & <code>arrangement-electronic-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch07-winds-brass.html">← Woodwinds and Brass: Speak with Colour, Answer with Accents</a><span></span><a href="ch09-vocals.html">Vocal Arrangement: Keep the Lead in Front, Let the Backing Fill Behind →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch08-electronic.html";
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch08-electronic.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
