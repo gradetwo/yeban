@@ -3917,6 +3917,14 @@ impl EngineHost {
         self.send_transport(&[TransportCommand::Stop, TransportCommand::SeekTicks(0)])
     }
 
+    /// ⭐ T-FIX-2004162：**从起点重新起播**（结尾态按一次 `Space` 的落点）。
+    ///
+    /// `SeekTicks(0)` 与 `Play` 放进**同一条批量**（同一个量子边界按 FIFO 生效）——
+    /// ⛔ 不发两条命令，否则存在"先 Play 到结尾、下一跳再 Seek"的自停中间态。
+    pub fn restart_from_start(&mut self) -> TransportReading {
+        self.send_transport(&[TransportCommand::SeekTicks(0), TransportCommand::Play])
+    }
+
     /// 播放 / 停住的切换（界面 `toggle-play` 的落点）。
     ///
     /// 判断依据是**引擎读数**（不是界面属性）：

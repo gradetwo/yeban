@@ -8569,6 +8569,11 @@ fn update_f32_model_in_place(model: &ModelRc<f32>, values: &[f32]) -> bool {
 /// （发布 ⇒ 回收 ⇒ 抽电平），而"哪一跳真的做了哪几件"正是判据要读的字面读数。
 #[derive(Debug)]
 pub struct ProductionTick {
+    /// ⭐ T-FIX-2004162：这一跳（停住时）播放头是否停在**工程内容末尾**。
+    ///
+    /// 与 `MainWindow::transport-at-end` 同步写入 ⇒ 结尾态**持久可读**（不是只在
+    /// 自动停的那一跳有，也不是靠下一跳从位置反推）。`Space` 的结尾分支读它。
+    pub transport_at_end: bool,
     /// 这一跳增量发布的快照版本号；`None` = 没发布（标记没变 / 没有工程可发 / 发布失败）。
     pub published_revision: Option<u64>,
     /// ⭐ **这一跳发布失败**的错误原文（`EngineHostError` 的 `Display` 原文）；任务单 `#86` 甲。
@@ -9494,7 +9499,10 @@ impl ProductionLoop {
             // 就清掉上一次的错误：那不是"错误已解决"的证据）。见 [`EnginePublishOutcome`]。
             apply_engine_error(ui, EnginePublishOutcome::Unchanged);
             report_dropped_transport(ui, dropped_new);
+            // ⭐ T-FIX-2004162：没有引擎 ⇒ 不存在"停在结尾"，结尾态清零。
+            ui.set_transport_at_end(false);
             return ProductionTick {
+                transport_at_end: false,
                 published_revision: None,
                 publish_error: None,
                 readings: None,
@@ -9565,6 +9573,10 @@ impl ProductionLoop {
         // `end_stop_fired` 防每跳重复发命令 / 刷回执；停住那一跳重置，重新起播可再触发。
         let mut end_stop_at: Option<u64> = None;
         let running_now = transport.state.is_running();
+        // ⭐ T-FIX-2004162：结尾态每跳都算（停住时才算"停在结尾"）：既喂下一段
+        // 自动停判定，也写成界面/读数 ⇒ 按键侧不必再投影一次工程。
+        let mut transport_at_end =
+            !running_now && playback_end_reached(transport.position_ticks, view.content_end_tick);
         if !running_now {
             self.end_stop_fired = false;
         } else if !self.end_stop_fired
@@ -9573,6 +9585,8 @@ impl ProductionLoop {
             let _ = engine.stop();
             self.end_stop_fired = true;
             end_stop_at = Some(transport.position_ticks);
+            // 自动停的这一跳就把结尾态置真：⛔ 不让界面/读数空一拍。
+            transport_at_end = true;
         }
         // ⭐ T-FIX-837：场景启动的**生效**读数（控制驱动档有值；设备腿档为 None）。
         // 只在计数**前进**时把回执从“已排队/已开始”改成“已生效”，⛔ 不按定时器猜。
@@ -9651,6 +9665,8 @@ impl ProductionLoop {
         // （`drop(engine)` 之后才写界面 ⇒ ⛔ 不重新引入持借写界面，`#212` 的崩法）。
         // 每一跳都写：播放中数字每帧变；停止后 `position_ticks` 保留 ⇒ 显示与引擎一致。
         apply_transport(ui, transport);
+        // ⭐ T-FIX-2004162：结尾态**持久可读**（停住才为真；Restart/Seek 后下一跳归零）。
+        ui.set_transport_at_end(transport_at_end);
         // ⭐ T-FIX-1122：到结尾自动停的**可见回执**（只在真停的那一跳写一次）。
         // 借鉴 Logic："播放头抵达工程内容末尾即停、位置保留"——界面给一条非错误级
         // 提示 + 模块回执，用户明白"是自动停了"而不是"卡住/没反应"。
@@ -9707,6 +9723,7 @@ impl ProductionLoop {
             ui.set_automation_lane_labels(strings(&labels));
         }
         ProductionTick {
+            transport_at_end,
             published_revision,
             publish_error,
             readings: Some(readings),
@@ -9901,9 +9918,11 @@ pub enum HeadCommand {
     Stop,
     /// **回到起点**并保持停住（`EngineHost::seek(0)`）。
     RewindToStart,
+    /// ⭐ T-FIX-2004162：**回到起点并立即起播**（结尾态的一键回头试听）。
+    Restart,
 }
 
-/// Logic 的"连按 `Space` 回起点"时间窗：**1.5 s**（含边界）。
+/// Logic 的"连按 `Space` 回起点"时间窗：**500 ms**（含边界）。
 ///
 /// 口径 = 从"上一次 `Space` 停住"到"这一次 `Space`"的**单调时钟**间隔（`Instant`，
 /// 不受墙钟跳变影响）。
@@ -9923,9 +9942,33 @@ pub fn head_command(
     last_space_stop: Option<std::time::Instant>,
     now: std::time::Instant,
 ) -> HeadCommand {
+    head_command_at_end(running, last_space_stop, now, false)
+}
+
+/// ⭐ T-FIX-2004162：在 [`head_command`] 的同一套语义上，补上**结尾态**。
+///
+/// `at_end` = 停住的播放头已在工程内容末尾（`playback_end_reached`，由生产 tick
+/// 每跳写成 `MainWindow::transport-at-end`）。T-FIX-1122 让结尾自动停**保留位置**；
+/// 但下一次 `Space` 若仍发 `Play`，引擎从结尾起播 ⇒ 下一跳又自动停，用户看到
+/// "Space 立即自停"、只能手动回起点。
+///
+/// 本函数只加一条分支：**结尾停住 + 按 Space ⇒ `Restart`**（`SeekTicks(0)` 与
+/// `Play` 同一条批量，起播即回头）。其余三态与 [`head_command`] 逐字相同，
+/// ⛔ 不推翻 T-FIX-1122 的位置保留，也不改非结尾的连按窗口。
+#[must_use]
+pub fn head_command_at_end(
+    running: bool,
+    last_space_stop: Option<std::time::Instant>,
+    now: std::time::Instant,
+    at_end: bool,
+) -> HeadCommand {
     if running {
         // 播放中：停住、位置保留（Logic 的第一次 `Space`）。
         return HeadCommand::Stop;
+    }
+    if at_end {
+        // 结尾停住：一次 Space 回头试听；⛔ 不再从结尾发 Play。
+        return HeadCommand::Restart;
     }
     if last_space_stop
         .is_some_and(|stopped| now.saturating_duration_since(stopped) <= HEAD_DOUBLE_TAP_WINDOW)
@@ -10121,12 +10164,19 @@ fn wire_transport_with_wiring(
             return;
         };
         // ⭐ 任务单 `#227`：判定只读**引擎读数**（`transport().state`）＋ 本回调自己
-        // 记下的停住时刻，⛔ 不读界面属性（`playing` 只是引擎的镜面，不能当第二事实源）。
+        // 记下的停住时刻，⛔ 不读 `playing`（它只是引擎的镜面，不能当第二事实源）。
+        // ⭐ T-FIX-2004162：唯一新增的读口是 `transport-at-end` —— 它不是 `playing`
+        // 的派生镜面，而是生产 tick 用**同一份** `playback_end_reached(position, end)`
+        // 每跳写下的结尾态（T-FIX-1122 的位置保留本身不提供"这是结尾"这一格）。
+        let at_end = toggle_ui
+            .upgrade()
+            .is_some_and(|ui| ui.get_transport_at_end());
         let now = std::time::Instant::now();
-        let reading = match head_command(
+        let reading = match head_command_at_end(
             engine.transport().state.is_running(),
             toggle_head.get(),
             now,
+            at_end,
         ) {
             HeadCommand::Stop => {
                 // 停住时刻只在这里写：它是"连按"的另一半。
@@ -10138,6 +10188,11 @@ fn wire_transport_with_wiring(
                 //（否则用户会被困在"回起点"里，永远起播不了）。
                 toggle_head.set(None);
                 engine.seek(0)
+            }
+            HeadCommand::Restart => {
+                // 结尾停住 ⇒ 一次 `Space` 回起点并起播（同一条批量，⛔ 无自停中间态）。
+                toggle_head.set(None);
+                engine.restart_from_start()
             }
             HeadCommand::Play => {
                 toggle_head.set(None);

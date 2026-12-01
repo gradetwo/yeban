@@ -2699,6 +2699,77 @@ fn head_double_tap_window_boundary_is_measured_on_the_pure_function() {
     ));
 }
 
+/// ⭐ T-FIX-2004162：结尾态的 `Space` 语义 —— 一次按键＝回起点并起播。
+///
+/// 缺陷：T-FIX-1122 让结尾自动停**保留位置**；`head_command` 不知道"在结尾"，
+/// 下一个 `Space` 仍返回 `Play` ⇒ 引擎从结尾起播、下一跳又自停（用户看到
+/// "Space 立即自停"）。本判据把结尾态单独钉住，并证明**非结尾**逐字不变。
+#[test]
+fn head_command_at_end_restarts_once_and_leaves_non_end_untouched() {
+    use std::time::{Duration, Instant};
+    use yeban_app::host::{HeadCommand, head_command, head_command_at_end};
+
+    let now = Instant::now();
+    let at = |ms: u64| {
+        now.checked_sub(Duration::from_millis(ms))
+            .expect("合成时间戳")
+    };
+
+    // ---- 结尾态：不论有没有待配对的停住时刻，一次 Space 都是 Restart ----
+    assert_eq!(
+        head_command_at_end(false, None, now, true),
+        HeadCommand::Restart,
+        "结尾停住（无停住时刻）⇒ 一次按键回起点并起播"
+    );
+    assert_eq!(
+        head_command_at_end(false, Some(at(0)), now, true),
+        HeadCommand::Restart,
+        "结尾停住（刚停住，本会命中连按）⇒ 仍是一次回头试听，⛔ 不要求再按一次"
+    );
+    assert_eq!(
+        head_command_at_end(false, Some(at(9_000)), now, true),
+        HeadCommand::Restart,
+        "结尾停住（停住时刻早已过期）⇒ 仍是 Restart，⛔ 不退化成从结尾 Play"
+    );
+
+    // ---- 播放中优先：结尾位仍在播（自动停还没跑到）⇒ 先停住 ----
+    assert_eq!(
+        head_command_at_end(true, None, now, true),
+        HeadCommand::Stop,
+        "running 优先于结尾态：第一次 Space 仍是停住（⛔ 不跳过停住语义）"
+    );
+
+    // ---- 非结尾：逐字沿用既有三态（不回归）----
+    for (last, expected, why) in [
+        (None, HeadCommand::Play, "中途停住、无配对 ⇒ 继续"),
+        (
+            Some(at(0)),
+            HeadCommand::RewindToStart,
+            "中途停住、刚停住 ⇒ 连按第二次回起点（仍是停住）",
+        ),
+        (
+            Some(at(501)),
+            HeadCommand::Play,
+            "中途停住、窗外 ⇒ 新的第一次 ⇒ 继续",
+        ),
+    ] {
+        assert_eq!(
+            head_command_at_end(false, last, now, false),
+            expected,
+            "非结尾不得回归：{why}"
+        );
+        assert_eq!(
+            head_command(false, last, now),
+            expected,
+            "既有 head_command 入口不得回归：{why}"
+        );
+    }
+
+    observe(
+        "[logic-head-end] 结尾停住 ⇒ Restart（一次回头试听）；非结尾三态与 head_command 逐字一致",
+    );
+}
+
 /// 任务单 §2 第 4 条（b）：**生产装配**里窗口的两侧读数（同一时间线、一个活窗口）。
 ///
 /// 窗内：`Space` 停住 → 紧接着 `Space` ⇒ 回起点（`SeekTicks(0)`）。
@@ -2761,6 +2832,122 @@ fn head_double_tap_is_measured_inside_and_outside_the_window_on_the_production_w
         resumed.state,
         resumed.position_ticks,
         commands_since(&harness, base),
+    ));
+}
+
+/// ⭐ T-FIX-2004162：**生产装配**里"结尾停住 ⇒ 一次 Space 回起点并起播"。
+///
+/// 前置：把引擎定位到工程内容末尾并停住（T-FIX-1122 的位置保留），
+/// `transport-at-end` 置真（逐跳写它的是 `ProductionLoop::tick`，接线由
+/// `playback_end_auto_stop` 的源码判据钉住；这里只测按键落点）。
+/// 断言：一条 `Space` 发出**同一批** `SeekTicks(0)` + `Play`，位置回 0、状态 Playing，
+/// 不是"从结尾再 Play"（那会下一跳立刻自停）。
+#[test]
+fn space_at_end_restarts_from_zero_on_the_production_wiring() {
+    let (mut harness, ui) = logic_head_harness();
+    let end = harness.view.content_end_tick();
+    assert!(end > 0, "filled_project 必须有内容末尾");
+    let at_end = harness.seek_and_inject(end);
+    assert_eq!(at_end.position_ticks, end, "前置：播放头停在内容末尾");
+    assert!(
+        !at_end.state.is_running(),
+        "前置：结尾停住（T-FIX-1122 位置保留）"
+    );
+    // 生产 tick 每跳写这一格；本夹具不跑 ProductionLoop，按同一语义注入。
+    ui.set_transport_at_end(true);
+
+    let base = harness.journal().len();
+    assert!(press(&ui, " "), "结尾态按 Space");
+    assert_eq!(
+        commands_since(&harness, base),
+        vec![TransportCommand::SeekTicks(0), TransportCommand::Play],
+        "结尾态一次 Space ⇒ 同一批「回起点 + 起播」，⛔ 不是从结尾 Play"
+    );
+    let resumed = harness.reading();
+    // 起播后音频时钟会推进几 tick（墙钟泵）⇒ 断言"在第一拍内"，⛔ 不钉死 0。
+    assert!(
+        resumed.position_ticks < 960,
+        "起播位置必须回到起点附近（第一拍内），实际 {} tick（内容末尾 {} tick）",
+        resumed.position_ticks,
+        end
+    );
+    assert_eq!(
+        resumed.state,
+        TransportState::Playing,
+        "回起点后必须真的在播（回头试听）"
+    );
+    observe(&format!(
+        "[logic-head-end] 生产装配：停住@{} tick（内容末尾）⇒ Space ⇒ 位置={} tick 状态={:?} 命令={:?}",
+        end,
+        resumed.position_ticks,
+        resumed.state,
+        commands_since(&harness, base),
+    ));
+}
+
+/// ⭐ T-FIX-2004162：`ProductionLoop::tick` 每跳把"停在工程内容末尾"落成
+/// **生产读数 + 界面属性**（两处同源），且它**持久**（不是只停住那一跳的瞬态）。
+#[test]
+fn production_tick_persists_transport_at_end_until_the_head_leaves_the_end() {
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("filled_project 必须能投影");
+    let end = view.content_end_tick();
+    assert!(end > 0, "filled_project 必须有内容末尾");
+
+    let mut production = host::ProductionLoop::start(&project, 0).expect("引擎重建");
+    {
+        let engine = production.engine_handle();
+        let mut engine = engine.borrow_mut();
+        engine.stop();
+        engine.seek(end);
+    }
+    let scene = DemoScene::from_view(&view);
+    let port = LivePort::new(
+        Size::new(scene.viewport_width, scene.viewport_height),
+        Permission::Interactive,
+        None,
+        || host::build_main_window(&view, &scene),
+    )
+    .expect("Tier-1 平台 + 主窗口");
+
+    let first = production.tick(
+        port.ui(),
+        &view,
+        yeban_app::engine_host::EditMark::new(None, 0),
+        None,
+    );
+    assert!(first.transport_at_end, "停在内容末尾 ⇒ 生产读数必须为真");
+    assert!(
+        port.ui().get_transport_at_end(),
+        "结尾态必须落到界面属性（持久可读）"
+    );
+
+    // 再隔一跳（没有新的结尾事件）仍在 ⇒ 不是"只写一次就丢"。
+    let second = production.tick(
+        port.ui(),
+        &view,
+        yeban_app::engine_host::EditMark::new(None, 0),
+        None,
+    );
+    assert!(second.transport_at_end, "结尾态必须跨跳保持");
+    assert!(port.ui().get_transport_at_end(), "界面属性必须跨跳保持");
+
+    // 播放头离开末尾（Control 面的 Seek）⇒ 下一跳清零，恢复普通停住语义。
+    production.engine_handle().borrow_mut().seek(0);
+    let left = production.tick(
+        port.ui(),
+        &view,
+        yeban_app::engine_host::EditMark::new(None, 0),
+        None,
+    );
+    assert!(!left.transport_at_end, "离开末尾 ⇒ 结尾态必须清零");
+    assert!(
+        !port.ui().get_transport_at_end(),
+        "界面属性也必须清零（⛔ 不残留）"
+    );
+    observe(&format!(
+        "[logic-head-end] 生产 tick：停住@{} tick ⇒ at_end=true（两跳保持）；Seek(0) ⇒ at_end=false",
+        end
     ));
 }
 

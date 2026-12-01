@@ -43,7 +43,7 @@ enum Wiring {
     Order(&'static str, &'static str),
 }
 
-const REQUIRED_WIRING: [(&str, Wiring); 8] = [
+const REQUIRED_WIRING: [(&str, Wiring); 16] = [
     // 判定是纯函数、可单测。
     (
         "src/host.rs",
@@ -67,6 +67,29 @@ const REQUIRED_WIRING: [(&str, Wiring); 8] = [
     // 可见回执：非静默，写明原因。
     ("src/host.rs", Wiring::Has("\"reason=project-end\"")),
     ("src/host.rs", Wiring::Has("已播放到工程结尾，自动停止")),
+    // ⭐ T-FIX-2004162：结尾态按 Space ⇒ 回起点并起播（不是从结尾再 Play）。
+    ("src/host.rs", Wiring::Has("pub fn head_command_at_end(")),
+    ("src/host.rs", Wiring::Has("HeadCommand::Restart")),
+    ("src/host.rs", Wiring::Has("engine.restart_from_start()")),
+    // 结尾态每跳落成界面属性 + 生产读数 ⇒ 持久可读（不是只在自动停那一跳）。
+    (
+        "src/host.rs",
+        Wiring::Has("ui.set_transport_at_end(transport_at_end);"),
+    ),
+    ("src/host.rs", Wiring::Has("pub transport_at_end: bool,")),
+    // `SeekTicks(0)` 与 `Play` 同一条批量（⛔ 不发两条 ⇒ 无自停中间态）。
+    (
+        "src/engine_host.rs",
+        Wiring::Has("pub fn restart_from_start("),
+    ),
+    (
+        "src/engine_host.rs",
+        Wiring::Has("TransportCommand::SeekTicks(0), TransportCommand::Play"),
+    ),
+    (
+        "ui/app.slint",
+        Wiring::Has("in-out property <bool> transport-at-end: false;"),
+    ),
 ];
 
 fn missing(sources: &[(&str, String)]) -> Vec<String> {
@@ -102,6 +125,14 @@ fn sources() -> Vec<(&'static str, String)> {
         (
             "src/bridge.rs",
             std::fs::read_to_string(root.join("src/bridge.rs")).expect("读 bridge.rs"),
+        ),
+        (
+            "src/engine_host.rs",
+            std::fs::read_to_string(root.join("src/engine_host.rs")).expect("读 engine_host.rs"),
+        ),
+        (
+            "ui/app.slint",
+            std::fs::read_to_string(root.join("ui/app.slint")).expect("读 ui/app.slint"),
         ),
     ]
 }

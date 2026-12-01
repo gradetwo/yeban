@@ -879,6 +879,10 @@ export component MainWindow inherits Window {
     in-out property <[bool]> note-has-micro-timing: [];
     in-out property <int> playhead-ticks: 0;
     in-out property <bool> playing: false;
+    // T-FIX-2004162：走带**停在工程内容末尾**（T-FIX-1122 的自动停位置保留）。
+    // 每跳由宿主写（`ProductionLoop::tick`），结尾态**持久可读**；`Space` 据此
+    // 走「回起点并起播」。⛔ 不是 `playing` 的派生读，也不是只在停住那一跳的瞬态。
+    in-out property <bool> transport-at-end: false;
     in-out property <bool> recording: false;
     in-out property <int> roll-base-pitch: 60;
     // 卷帘音高窗口已取景的作用域键（clip:<片段池身份> / track:<轨身份> / all）；
