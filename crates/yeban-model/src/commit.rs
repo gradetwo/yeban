@@ -1125,9 +1125,10 @@ impl CommitGraph {
     /// 撤销深度缩到保留链的长度；游标（[`UndoCursor`]）若指向已裁提交会在
     /// 下次使用时失效并回退到从头扫描，不会误撤。
     ///
-    /// 快照点（深度 `1, 257, 513, …`）按**新深度**重新对齐：新根未必携带快照，
-    /// 但撤销只靠 op 逆操作回放，不依赖快照 —— 快照只影响"重建某提交的状态"，
-    /// 而被裁提交的状态本来就已不在历史里。
+    /// 快照点（深度 `1, 257, 513, …`）按**新深度**重新对齐：新根深度恒为 1，
+    /// 必然是快照点，缺 ref 时按本提交 ops 补一个确定性占位摘要；新深度
+    /// 不是快照点的提交清掉旧 ref。撤销只靠 op 逆操作回放，不依赖快照 ——
+    /// 快照只影响"重建某提交的状态"，而被裁提交的状态本来就已不在历史里。
     pub fn prune_to_limit(&mut self) -> usize {
         let max = self.max_commits;
         if max == 0 || self.commits.len() <= max {
@@ -1172,7 +1173,14 @@ impl CommitGraph {
             self.commits.remove(id);
             self.depths.remove(id);
         }
-        // 保留提交去掉已裁的父边，再按旧深度升序单趟重算深度。
+        // 保留提交去掉已裁的父边，再按旧深度升序单趟重算深度，并按新深度
+        // 重新对齐快照点占位引用（`validate` 不变量 6 要求 `is_some() ==
+        // snapshot_due_at_depth(新深度)`）：新根深度恒为 1，必然是快照点，
+        // 缺 ref 时按本提交 ops 补一个确定性占位摘要（与 `insert_commit`
+        // 在该深度写入的值相同）；新深度不是快照点时清掉旧 ref（调用方
+        // 供稿的 ref 若仍在快照点上则保留 —— 摘要只取决于本提交 ops，与
+        // 深度无关）。不做这一步，裁剪后的图谱在 `validate` 直接红
+        // （`SnapshotRefInconsistent`，depth 1 缺 ref）。
         let mut order: Vec<(EntityId, u64)> = self
             .depths
             .iter()
@@ -1191,6 +1199,14 @@ impl CommitGraph {
                 .max()
                 .map_or(1, |deepest| deepest + 1);
             self.depths.insert(id, depth);
+            if snapshot_due_at_depth(depth) {
+                if commit.snapshot_ref.is_none() {
+                    let hash = default_snapshot_hash(&commit.ops);
+                    commit.snapshot_ref = Some(hash);
+                }
+            } else {
+                commit.snapshot_ref = None;
+            }
         }
         let removed = to_prune.len();
         self.pruned_total += removed;

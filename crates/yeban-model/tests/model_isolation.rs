@@ -2110,10 +2110,17 @@ fn session_writers_do_not_rewrite_the_payload_they_are_given() {
 /// **demo Solo 修复重钉**：容器 ZIP 5715 → 5716 字节、sha256
 /// `85338413…` → `6a0110b4…`；原因 = `filled_project()` 的 Bass 去掉
 /// `solo_safe: true`，工程 JSON 与 ZIP 成员字节随之各变一处。
+///
+/// **历史上限重钉（T-ISS-MX4M6ZE3-074955）**：`history.dag` 新增
+/// `max_commits` / `pruned_total` 两个键（c90d55ead，历史上限 1024），
+/// DAG 934 → 970 字节（`,"max_commits":1024` 19 字节 +
+/// `,"pruned_total":0` 17 字节）、sha256 `2e308920…` → `8881cbd8…`；
+/// 容器 ZIP 未变。旧文件缺这两个键时读作默认上限 1024 与 0
+///（`commit::tests::history_cap_survives_dag_round_trip_and_old_files_default`）。
 #[test]
 fn history_dag_and_container_zip_bytes_are_frozen() {
-    const DAG_SHA256: &str = "2e3089208b98451e1cd3f8c8194b0556a18c4eaa1a52dd150c2f1dbe4c64fdcf";
-    const DAG_LEN: usize = 934;
+    const DAG_SHA256: &str = "8881cbd8aa5e491e8816abea073a37385c67891459278f05b1beb7bfa8448616";
+    const DAG_LEN: usize = 970;
     const ZIP_SHA256: &str = "6c4fdee2c57745f17f91c6384d96cb8db85172638e568e4acb6c27f9b77b5b93";
     const ZIP_LEN: usize = 5784;
 
