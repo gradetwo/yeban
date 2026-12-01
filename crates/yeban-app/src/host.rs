@@ -17047,8 +17047,11 @@ fn save_first_through_the_existing_entry(ui: &MainWindow) -> Result<(), String> 
 /// 现在由 [`wire_export_wav_browse`] 把 **WAV 导出那一格**接上 `Ctrl/Cmd+O` 路径浏览：选中的路径
 /// 写回 `MainWindow.export-wav-path` ⇒ 覆盖本结构的 `export_wav` 缺省
 /// （`on_export_wav` 现读的是那条两向绑定，⛔ 不需要第二份出口）。
-/// ⚠ 其余三条模块入口（装载 SFZ / 录音 / 导出 MIDI）**仍只能**走环境变量
+/// ⚠ 其余两条模块入口（装载 SFZ / 录音）**仍只能**走环境变量
 /// 或手输；给它们逐一加对话框属后续切片（见交付说明文档的 ROI 表）。
+/// ⭐ T-FIX-2002236 起「导出 MIDI」也已接上文件选择器：有对话框的装配先问一次
+/// 原生「保存」框（建议名 = 工程标题 + UTC 时间戳），取消一位不写；无头 /
+/// 装配期已定路径（`NoPicker`）才回落到本结构的 `export_midi` 缺省。
 /// ⭐ T-FIX-719 起「导入 MIDI」已接上文件选择器（见 [`wire_module_actions`] 的
 /// `picker` 参数）：有对话框的装配先问一次原生框，取消一位不动；无头 /
 /// 装配期已定路径（`NoPicker`）才回落到本结构的 `import_midi` 缺省。
@@ -18250,6 +18253,111 @@ fn midi_export_success_line(report: &crate::export_midi::MidiExportReport) -> St
             report.path.display()
         ),
         None => format!("导出 MIDI 完成 · {}", report.path.display()),
+    }
+}
+
+/// T-FIX-2002236：`导出 MIDI` 保存框的**建议文件名** —— `<工程标题>-<UTC 时间戳>.mid`。
+///
+/// 为什么不复用 `ui-export.mid`：固定名让连续导出互相覆盖、用户也无法按工程/版本命名
+/// （Issue `ISS-MX332D4I-FA5671`）。这里给一个**可区分的**建议名，用户仍可在对话框里
+/// 改；无对话框的装配（`NoPicker`）不受影响，仍走 [`ModulePaths::export_midi`]。
+fn midi_export_suggested_name(title: &str, now: std::time::SystemTime) -> String {
+    let epoch = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    // 时间戳取 **UTC**：不引入 `chrono` 之类的时区依赖，产物命名也因此可复现
+    // （同一 epoch 在任何机器上都得到同一串字符）。
+    let (year, month, day, hour, minute, second) = epoch_to_utc_parts(epoch);
+    format!(
+        "{}-{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}.mid",
+        midi_export_name_stem(title)
+    )
+}
+
+/// 建议文件名里的**工程标题分量**：保留字母/数字（含中文）/空格/`-`/`_`，其余字符
+/// （路径分隔符、控制字符等）一律折成 `-`，避免建议名本身是个非法路径；空标题
+/// 回落到 `yeban`，并截断到 64 个字符（文件名长度上限远大于此，留足余量）。
+fn midi_export_name_stem(title: &str) -> String {
+    let mut stem = String::with_capacity(title.len());
+    for ch in title.chars().take(64) {
+        if ch.is_alphanumeric() || matches!(ch, ' ' | '-' | '_') {
+            stem.push(ch);
+        } else {
+            stem.push('-');
+        }
+    }
+    let stem = stem.trim_matches(|c: char| c == ' ' || c == '-').to_owned();
+    if stem.is_empty() {
+        "yeban".to_owned()
+    } else {
+        stem
+    }
+}
+
+/// epoch 秒 → UTC 的（年，月，日，时，分，秒）。Howard Hinnant 的 civil-from-days
+/// 算法，纯整数运算：⛔ 不新增时区/日历依赖，⛔ 不读系统 `localtime`。
+fn epoch_to_utc_parts(epoch: u64) -> (i64, u32, u32, u64, u64, u64) {
+    let day_seconds = epoch % 86_400;
+    let days = (epoch / 86_400) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    let year = year + i64::from(month <= 2);
+    (
+        year,
+        month as u32,
+        day as u32,
+        day_seconds / 3_600,
+        (day_seconds % 3_600) / 60,
+        day_seconds % 60,
+    )
+}
+
+/// T-FIX-2002236 的判据：建议文件名与时间戳换算都是纯函数，逐个钉死。
+#[cfg(test)]
+mod midi_export_filename_tests {
+    use super::{epoch_to_utc_parts, midi_export_name_stem, midi_export_suggested_name};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    /// UTC 换算对着四个已知时刻（含闰日与年末最后一秒）。
+    #[test]
+    fn utc_parts_match_known_instants() {
+        assert_eq!(epoch_to_utc_parts(0), (1970, 1, 1, 0, 0, 0));
+        assert_eq!(
+            epoch_to_utc_parts(951_782_400),
+            (2000, 2, 29, 0, 0, 0),
+            "2000-02-29 是可被 100 整除的闰年"
+        );
+        assert_eq!(
+            epoch_to_utc_parts(1_735_689_599),
+            (2024, 12, 31, 23, 59, 59)
+        );
+        assert_eq!(epoch_to_utc_parts(1_795_996_800), (2026, 11, 30, 0, 0, 0));
+    }
+
+    /// 建议名 = 净化后的标题 + `YYYYMMDD-HHMMSS` + `.mid`（UTC，可复现）。
+    #[test]
+    fn suggested_name_carries_title_and_timestamp() {
+        let name = midi_export_suggested_name(
+            "夜半 工程/01",
+            UNIX_EPOCH + Duration::from_secs(1_795_996_800),
+        );
+        assert_eq!(name, "夜半 工程-01-20261130-000000.mid");
+    }
+
+    /// 净化规则：路径分隔符折成 `-`，首尾的分隔符/空格去掉，空标题回落 `yeban`。
+    #[test]
+    fn stem_sanitizes_paths_and_falls_back() {
+        assert_eq!(midi_export_name_stem("My Song"), "My Song");
+        assert_eq!(midi_export_name_stem(" a/b\\c "), "a-b-c");
+        assert_eq!(midi_export_name_stem("///"), "yeban");
+        assert_eq!(midi_export_name_stem(""), "yeban");
     }
 }
 
@@ -24477,6 +24585,8 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let port = port.clone();
         let paths = Rc::clone(&paths);
+        // T-FIX-2002236：MIDI 导出也要有「保存到哪」的对话框能力面。
+        let picker = Rc::clone(&picker);
         ui.on_export_midi(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -24511,17 +24621,44 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-midi", started, &receipt);
                 return;
             };
+            // ⭐ T-FIX-2002236：有对话框的装配先问一次「保存到哪」——建议名是
+            // 「工程标题 + UTC 时间戳」，用户可改名、可换目录；取消 = 一位不写、
+            // 静默返回（与「导入 MIDI」取消同一口径）。无头 / 装配期已定路径
+            // （`NoPicker`）才回落到 `ModulePaths::export_midi`，行为与 T-FIX-167 一致。
+            let default_target = paths.borrow().export_midi.clone();
+            let target = if picker.can_prompt() {
+                let request = crate::file_picker::PickerRequest::save(
+                    "导出 MIDI",
+                    midi_export_suggested_name(&project.title, std::time::SystemTime::now()),
+                )
+                .with_extensions(["mid"]);
+                let Some(mut picked) = picker.choose_save(&request) else {
+                    // 用户取消：不写盘、不改状态行（⛔ 不假装成功，⛔ 不报错）。
+                    return;
+                };
+                if picked.extension().is_none() {
+                    // 对话框里删掉后缀是常见操作；补 `.mid` 而不是写出一个无名文件。
+                    picked.set_extension("mid");
+                }
+                picked
+            } else {
+                default_target
+            };
             // ⭐ T-FIX-179：缺省绝对路径（文档目录 `Yeban/`）的父目录不存在时
             // 先建出来，否则 `write_file_atomically` 的同目录临时文件写不进去；
             // 显式路径不动（目标目录不存在必须失败，见 T-FIX-167 臂 2）。
-            let target = paths.borrow().export_midi.clone();
             ensure_default_parent_dir(&target);
             // T-FIX-2002193：GUI 缺省目标固定 `ui-export.mid`，此前二次导出会静默
             // 替换用户原文件。改用拒绝覆盖策略（与 CLI `--export-midi` 同一份），
             // 已存在时响亮失败并由 `module_error_fields_with_next` 带出原因。
+            // T-FIX-2002236：用户在对话框里**明确选中**一个已存在的文件时，问一次
+            // 原生覆盖确认（`NoPicker` 的默认回答是 `false` ⇒ 仍是拒绝覆盖）。
+            let allow_overwrite = target.exists() && picker.confirm_overwrite(&target);
             let (receipt, ok, success_line) =
                 match crate::export_midi::export_project_to_file_with_policy(
-                    &project, &target, false,
+                    &project,
+                    &target,
+                    allow_overwrite,
                 ) {
                     Ok(report) => {
                         // ⭐ `T-FIX-57`：与 `export-wav` 对齐 —— 成功同样给一条
