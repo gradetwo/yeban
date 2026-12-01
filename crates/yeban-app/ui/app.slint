@@ -656,6 +656,9 @@ export component MainWindow inherits Window {
     // ⭐ C2：设备链逐台真实参数曲线（与 device-names 同索引集；空串 = 该台没有可画的
     // EQ/压缩曲线 ⇒ 卡片保留显式占位）。唯一写者是 host::apply_view。
     in-out property <[string]> device-curve-svgs: [];
+    // ⭐ ISS-MX4ODDR1-B73574：设备卡的实时执行口径（与 device-names 同索引集；
+    // 空串 = 内建设备；"仅离线渲染" / "不执行（…）" = 外置插件）。唯一写者 host::apply_view。
+    in-out property <[string]> device-live-notes: [];
     in-out property <[string]> device-recognised: [];
     in-out property <string> device-track-label: "";
     in-out property <[string]> device-unrecognised: [];
@@ -2707,6 +2710,7 @@ export component MainWindow inherits Window {
                 device-bypassed: root.device-bypassed;
                 device-recognised: root.device-recognised;
                 device-curve-svgs: root.device-curve-svgs;
+                device-live-notes: root.device-live-notes;
                 device-track-label: root.device-track-label;
                 // 发送与轨路由（T-FIX-2002020）：活机架读同一份投影；MainWindow 属性/回调本就存在。
                 send-edge-ids: root.send-edge-ids;

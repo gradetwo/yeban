@@ -837,6 +837,13 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.device_curve_svgs(),
         |model| ui.set_device_curve_svgs(model),
     );
+    // ⭐ ISS-MX4ODDR1-B73574：设备卡上的实时执行口径（仅离线渲染 / 不执行）。
+    // 唯一事实源是 `ViewState::device_live_notes`（与 device-names 同索引集）。
+    write_strings_if_changed(
+        ui.get_device_live_notes(),
+        &view.device_live_notes(),
+        |model| ui.set_device_live_notes(model),
+    );
     write_strings_if_changed(
         ui.get_device_unrecognised(),
         &view.device_unrecognised(),
@@ -9967,6 +9974,9 @@ fn wire_transport_with_wiring(
     // ⭐ T-FIX-348：录音器由本函数末尾的 [`install_record_control`] 装进来。停止 / 空格
     // 回调在点击发生前先读这一格；它为空只可能是装配尚未走到底（不会发生）⇒ 不假装停过。
     let record_control: Rc<RefCell<Option<Rc<RecordControl>>>> = Rc::new(RefCell::new(None));
+    // ISS-MX4ODDR1-B73574：起播提示要读**活工程**里有没有外置插件；在闭包搬走
+    // `project` 之前先克隆一份，⛔ 不在音频线程读、也不克隆整工程。
+    let live_plugin_project = project.as_ref().map(Rc::clone);
     let toggle = Rc::clone(&engine);
     // UFCS（而不是 `ui.as_weak()`）：`slint::ComponentHandle` 不在本文件的 import 里，
     // 与 `main.rs` 的 `slint::ComponentHandle::run(&ui)` 是同一个理由 —— 既拿到方法，
@@ -10030,6 +10040,10 @@ fn wire_transport_with_wiring(
         drop(engine);
         if let Some(ui) = toggle_ui.upgrade() {
             apply_transport(&ui, reading);
+            // 只有真的起播才提示；“停住 / 回起点”两个分支不打扰。
+            if reading.state.is_running() {
+                announce_offline_only_plugins(&ui, live_plugin_project.as_ref());
+            }
             report_transport_dispatch(&ui, dispatch);
         } else {
             // 窗口已经销毁：动作已经发给引擎了（不留半途状态），只是没人可通知。
@@ -17926,6 +17940,42 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_toast_action_label("".into());
     ui.set_toast_message(text.into());
     ui.set_toast_is_error(error);
+    ui.set_show_floating_toast(true);
+}
+
+/// ISS-MX4ODDR1-B73574：起播时**当场**告诉用户“实时不执行外置插件”。
+///
+/// 修前只有导出回执才有 `not-executed` 字段，实时播放把 VST3 呈现成可用设备却
+/// 悄悄按内置音源/干声出音。本函数在**每次起播**（`on_toggle_play` 的 Play 分支）
+/// 把 `PLUGIN_REGISTRATION_NOTE` 推到浮动提示条，文案九语闭集、与插件面板同一份；
+/// 工程里没有外置插件 ⇒ 一位不动（⛔ 不拿无关提示打扰用户）。
+///
+/// 只读工程（`borrow()` 后立即放手），不碰引擎、不分配音频路径；与音频回调无关。
+pub fn announce_offline_only_plugins(
+    ui: &MainWindow,
+    project: Option<&std::rc::Rc<std::cell::RefCell<YebanProjectV1>>>,
+) {
+    let Some(project) = project else {
+        return;
+    };
+    let has_external_plugin = {
+        let project = project.borrow();
+        project.tracks.values().any(|track| {
+            track.devices.iter().any(|device| {
+                matches!(
+                    device.kind,
+                    yeban_model::DeviceKind::ExternalInstrument
+                        | yeban_model::DeviceKind::ExternalEffect
+                )
+            })
+        })
+    };
+    if !has_external_plugin {
+        return;
+    }
+    let note = crate::plugin_panel::plugin_registration_note_in(current_language());
+    ui.set_toast_message(format!("播放提示：{note}").into());
+    ui.set_toast_is_error(false);
     ui.set_show_floating_toast(true);
 }
 

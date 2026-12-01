@@ -25,6 +25,8 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <[string]> device-ids: [];
     in-out property <[bool]> device-bypassed: [];
     in-out property <[string]> device-recognised: [];
+    // ⭐ ISS-MX4ODDR1-B73574：设备卡的实时执行口径（与 device-names 同索引集）。
+    in-out property <[string]> device-live-notes: [];
     in-out property <string> device-track-label: "";
     // 发送与轨路由（T-FIX-2002020 / 原 T-FIX-1116）：与 `ui/console/device_rack.slint`
     // 的 DeviceRack **同一份**声明；投影由 `host::apply_view` 写，回调由
@@ -1349,6 +1351,17 @@ export component UnifiedLowerDock inherits Rectangle {
                                     min-width: 64px;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
+                                }
+                                // ⭐ ISS-MX4ODDR1-B73574：外置插件在实时播放里不执行；
+                                // 卡片必须当场标出来，⛔ 不等导出回执。
+                                if idx < root.device-live-notes.length && root.device-live-notes[idx] != "" : Text {
+                                    text: root.device-live-notes[idx];
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    color: Tokens.skin-meter-low;
+                                    overflow: elide;
+                                    vertical-alignment: center;
                                 }
                             }
 

@@ -1888,6 +1888,13 @@ pub struct DeviceRowView {
     /// 不是用户可见的英文错误文案（值是中文读数）。改名必须同时改 Slint 属性与
     /// 无障碍 ID，属另一单的契约变更；本单只统一用户可见错误文案的拼写。
     pub unrecognised: String,
+    /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：外置插件在本仓**只离线执行**，
+    /// 本字段是设备卡的可见标记 —— `"仅离线渲染"`（首台离线执行）/ `"不执行（…）"`
+    /// （旁通、未绑定、第二台起）；内建设备为空串。
+    ///
+    /// 判定与离线装配**同一份**口径（[`yeban_render::plugin_hosting`] 的
+    /// `hosted_instrument_index` / `hosted_effect_index`），⛔ 不在界面另算首台。
+    pub live_note: String,
     /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；非 EQ / 非动态压缩器
     /// ⇒ 空串（界面保持显式占位，⛔ 不画常量曲线冒充）。
     ///
@@ -1901,11 +1908,16 @@ impl DeviceRowView {
     /// 一整行无障碍标签：`"{name} · 已旁通/生效"`。
     #[must_use]
     pub fn label(&self) -> String {
-        format!(
+        let base = format!(
             "{} · {}",
             self.name,
             if self.bypassed { "已旁通" } else { "生效" }
-        )
+        );
+        if self.live_note.is_empty() {
+            base
+        } else {
+            format!("{base} · {}", self.live_note)
+        }
     }
 }
 
@@ -6128,6 +6140,18 @@ impl ViewState {
             .collect()
     }
 
+    /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：每台外置插件卡的可见标记。
+    ///
+    /// 与 [`Self::device_names`] 同索引集；内建设备 / 首台插件 / 不执行插件的值见
+    /// [`live_execution_note`]。唯一写者是 `host::apply_view` 的 `device-live-notes`。
+    #[must_use]
+    pub fn device_live_notes(&self) -> Vec<String> {
+        self.devices
+            .iter()
+            .map(|row| row.live_note.clone())
+            .collect()
+    }
+
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
     /// [`Self::device_names`] 同索引集）。
     ///
@@ -7841,6 +7865,52 @@ fn device_curve_svg(device: &DeviceDefinition) -> String {
     String::new()
 }
 
+/// 一台设备在**实时播放**里的执行口径（设备卡可见标记的唯一来源）。
+///
+/// 本仓实时回调不执行外置插件（见 `plugin_panel::PLUGIN_REGISTRATION_NOTE` 与
+/// `yeban_render::plugin_hosting` 的模块文档）；离线导出 / 整曲预览只执行
+/// **每类首台**非旁通、已绑定的外置设备。因此：
+///
+/// * 内建设备（乐器 / 效果器 / 鼓机…）⇒ 空串（它们在实时引擎里照常执行）；
+/// * 首台外置乐器 / 效果器 ⇒ `"仅离线渲染"`；
+/// * 旁通 ⇒ `"不执行（已旁通）"`；未绑定 ⇒ `"不执行（未绑定）"`；
+/// * 第二台及以后 ⇒ `"不执行（首台胜出）"`。
+///
+/// 首台判定直接复用离线装配的 [`yeban_render::plugin_hosting::hosted_instrument_index`]
+/// / [`hosted_effect_index`]，⛔ 不在界面复制一张"谁先谁后"的表。
+fn live_execution_note(
+    track: &TrackV3,
+    index: usize,
+    device: &yeban_model::DeviceDefinition,
+) -> String {
+    if !matches!(
+        device.kind,
+        yeban_model::DeviceKind::ExternalInstrument | yeban_model::DeviceKind::ExternalEffect
+    ) {
+        return String::new();
+    }
+    if device.bypassed {
+        return "不执行（已旁通）".to_owned();
+    }
+    let hosted = match device.kind {
+        yeban_model::DeviceKind::ExternalInstrument => {
+            yeban_render::plugin_hosting::hosted_instrument_index(track)
+        }
+        yeban_model::DeviceKind::ExternalEffect => {
+            yeban_render::plugin_hosting::hosted_effect_index(track)
+        }
+        _ => None,
+    };
+    if hosted == Some(index) {
+        return "仅离线渲染".to_owned();
+    }
+    if device.plugin.is_none() {
+        "不执行（未绑定）".to_owned()
+    } else {
+        "不执行（首台胜出）".to_owned()
+    }
+}
+
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 ///
 /// 返回 `(展示标题, 设备行, 第一格 eq_low_gain)`。
@@ -7928,6 +7998,7 @@ fn device_rack_projection(
             device_id: device.id.to_canonical_string(),
             name: device.name.clone(),
             bypassed: device.bypassed,
+            live_note: live_execution_note(track, slot_index, device),
             recognised,
             unrecognised,
             curve_svg: device_curve_svg(device),
