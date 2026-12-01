@@ -1645,6 +1645,32 @@ export component StartupChooserDialog inherits Rectangle {
                             border-width: 1px;
                             border-color: Tokens.line-strong;
                         }
+
+                        // T-FIX-2003114：预置封面缺失 / 坏图必须响亮，⛔ 不许
+                        // 拿占位圆盘冒充“本来没封面”。原因原文由宿主随行灌入。
+                        if row.cover-error != "" : Rectangle {
+                            x: 12px;
+                            y: 192px;
+                            width: 224px;
+                            height: 58px;
+                            background: Tokens.bg-panel;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.record-red;
+
+                            UiText {
+                                x: 6px;
+                                y: 4px;
+                                width: parent.width - 12px;
+                                height: parent.height - 8px;
+                                text: row.cover-error;
+                                color: Tokens.record-red;
+                                font-size: Tokens.font-size-md;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
                     }
 
                     // 标题（最大）—— 封面下方，⛔ 不压图。
@@ -1962,6 +1988,31 @@ export component StartupChooserDialog inherits Rectangle {
                                 background: Tokens.bg-panel-alt;
                                 border-width: 1px;
                                 border-color: Tokens.line-strong;
+                            }
+
+                            // T-FIX-2003114：同堆叠卡，封面失败必须可见。
+                            if row.cover-error != "" : Rectangle {
+                                x: 12px;
+                                y: parent.height - 70px;
+                                width: parent.width - 24px;
+                                height: 58px;
+                                background: Tokens.bg-panel;
+                                border-radius: Tokens.radius-sm;
+                                border-width: 1px;
+                                border-color: Tokens.record-red;
+
+                                UiText {
+                                    x: 6px;
+                                    y: 4px;
+                                    width: parent.width - 12px;
+                                    height: parent.height - 8px;
+                                    text: row.cover-error;
+                                    color: Tokens.record-red;
+                                    font-size: Tokens.font-size-md;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
                             }
                         }
                     }

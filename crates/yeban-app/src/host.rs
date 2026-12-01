@@ -15696,6 +15696,7 @@ fn apply_startup_category(
                 cover,
                 cover_tint: demo_cover_tint(&row.label),
                 cover_initial: demo_cover_initial(&row.label).into(),
+                cover_error: row.cover_error.clone().unwrap_or_default().into(),
                 download_state: row
                     .download
                     .as_ref()

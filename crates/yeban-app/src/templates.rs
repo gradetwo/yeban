@@ -104,13 +104,21 @@ impl TemplateRoots {
 /// 空工厂组，⛔ 不伪造模板。
 #[must_use]
 pub fn factory_template_root() -> PathBuf {
+    assets_root().join("templates")
+}
+
+/// 安装资源根（`.../assets`）：与 [`factory_template_root`] 同一套解析顺序，
+/// 供其它随包资源（例如 `assets/demo-covers`）共用，⛔ 不各自复制一份路径猜测。
+#[must_use]
+pub(crate) fn assets_root() -> PathBuf {
     match std::env::current_exe() {
-        Ok(exe) => factory_template_root_for_exe(&exe),
-        Err(_) => source_tree_assets_root().join("templates"),
+        Ok(exe) => bundled_assets_root_for_exe(&exe).unwrap_or_else(source_tree_assets_root),
+        Err(_) => source_tree_assets_root(),
     }
 }
 
 /// [`factory_template_root`] 的可注入版本（判据用临时目录模拟三种安装形态）。
+#[cfg(test)]
 fn factory_template_root_for_exe(exe: &Path) -> PathBuf {
     bundled_assets_root_for_exe(exe)
         .unwrap_or_else(source_tree_assets_root)

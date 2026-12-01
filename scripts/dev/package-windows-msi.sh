@@ -239,6 +239,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass \
 [[ -f "$admin_dir/Yeban/yeban-app.exe" ]] || die "管理安装后 yeban-app.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-mcp.exe" ]] || die "管理安装后 yeban-mcp.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/BUILD-INFO.txt" ]] || die "管理安装后 BUILD-INFO.txt 没落地: $admin_dir/Yeban"
+# T-FIX-2003114：官方 demo 封面必须随 MSI 落到 exe 旁 assets/demo-covers。
+for cover in "雨声太吵.png" "潮.png" "失重.png" "失语.jpg" "呢喃.jpg" "下一个路口.png" "回头路.png" "那个午后.png"; do
+  [[ -f "$admin_dir/Yeban/assets/demo-covers/$cover" ]] \
+    || die "管理安装后缺官方 demo 封面: $cover"
+done
 assert_same_bytes "$stage_abs/BUILD-INFO.txt" "$admin_dir/Yeban/BUILD-INFO.txt" \
   || die "MSI 内 BUILD-INFO.txt 与 stage 不一致 (构建元数据被改写或缺失)"
 got="$("$admin_dir/Yeban/yeban-app.exe" --version)"

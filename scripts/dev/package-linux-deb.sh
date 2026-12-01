@@ -169,6 +169,13 @@ install -d "$root/usr/share/yeban/assets/templates"
 cp -a "$repo_root/assets/templates/." "$root/usr/share/yeban/assets/templates/"
 [[ -f "$root/usr/share/yeban/assets/templates/README.md" ]] \
   || die "deb 暂存树缺工厂模板 README: $root/usr/share/yeban/assets/templates/README.md"
+# T-FIX-2003114：官方 demo 封面随包，选择页打开即显示真实封面（不靠网络）。
+install -d "$root/usr/share/yeban/assets/demo-covers"
+cp -a "$repo_root/assets/demo-covers/." "$root/usr/share/yeban/assets/demo-covers/"
+for cover in "雨声太吵.png" "潮.png" "失重.png" "失语.jpg" "呢喃.jpg" "下一个路口.png" "回头路.png" "那个午后.png"; do
+  [[ -f "$root/usr/share/yeban/assets/demo-covers/$cover" ]] \
+    || die "deb 暂存树缺官方 demo 封面: $cover"
+done
 # 图标: 裸名 yeban; SVG 进 scalable, PNG 按品牌资产现有尺寸进各档
 # (品牌集只有 32/64/128/256/512 的 PNG, 没有 48 —— scalable SVG 覆盖该档)。
 install -m 0644 "$repo_root/assets/brand/yeban-dark-512.svg" \
@@ -225,6 +232,14 @@ for want in "./usr/lib/yeban/yeban-app" "./usr/lib/yeban/yeban-mcp" \
             "./usr/share/mime/packages/yeban.xml" \
             "./usr/share/yeban/assets/templates/README.md" \
             "./usr/share/yeban/assets/templates/manifest.json" \
+            "./usr/share/yeban/assets/demo-covers/雨声太吵.png" \
+            "./usr/share/yeban/assets/demo-covers/潮.png" \
+            "./usr/share/yeban/assets/demo-covers/失重.png" \
+            "./usr/share/yeban/assets/demo-covers/失语.jpg" \
+            "./usr/share/yeban/assets/demo-covers/呢喃.jpg" \
+            "./usr/share/yeban/assets/demo-covers/下一个路口.png" \
+            "./usr/share/yeban/assets/demo-covers/回头路.png" \
+            "./usr/share/yeban/assets/demo-covers/那个午后.png" \
             "./usr/share/icons/hicolor/scalable/apps/yeban.svg" \
             "./usr/share/icons/hicolor/64x64/apps/yeban.png" \
             "./usr/share/icons/hicolor/128x128/apps/yeban.png" \
@@ -244,6 +259,8 @@ dpkg-deb -x "$out_dir/$name.deb" "$extract"
   || die "/usr/bin/yeban-mcp 软链指向不对"
 [[ -d "$extract/usr/share/yeban/assets/templates" ]] \
   || die "解开后缺工厂模板目录: usr/share/yeban/assets/templates"
+[[ -d "$extract/usr/share/yeban/assets/demo-covers" ]] \
+  || die "解开后缺官方 demo 封面目录: usr/share/yeban/assets/demo-covers"
 echo "[pkg-deb] 结构自验通过"
 
 # --- 实装验证 (仅 CI: YEBAN_PKG_INSTALL_TEST=1) ------------------------------

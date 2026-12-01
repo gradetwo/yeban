@@ -273,6 +273,18 @@ jobs:
             exit 1
           }
 
+          # T-FIX-2003114：官方 demo 封面随包，选择页打开即显示真实封面。
+          mkdir -p "stage/$NAME/assets/demo-covers"
+          cp -a assets/demo-covers/. "stage/$NAME/assets/demo-covers/"
+          test -f "stage/$NAME/assets/demo-covers/雨声太吵.png" || {
+            echo "✗ 发行包缺 assets/demo-covers（官方 demo 封面会回落到占位）"
+            exit 1
+          }
+          test -f "stage/$NAME/assets/demo-covers/失语.jpg" || {
+            echo "✗ 发行包缺 assets/demo-covers/失语.jpg（官方 demo 封面会回落到占位）"
+            exit 1
+          }
+
           # 随包证据：让"这个包凭什么可发"在包里可读，而不是只存在于 CI 日志里。
           # ⚠ nightly 不是 release：这里不写 MUST-GATE-009 的证明（那是 release.yml 的职责），
           #   只写"默认档构建"这一事实 + 两个二进制的哈希；要 009 证明就去看对应版本的 release。

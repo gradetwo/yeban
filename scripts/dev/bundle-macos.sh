@@ -117,6 +117,13 @@ cp -R "$repo_root/assets/templates" "$bundle/Contents/Resources/assets/templates
 [[ -f "$bundle/Contents/Resources/assets/templates/README.md" ]] \
   || die "bundle 工厂模板目录缺 README.md"
 
+# T-FIX-2003114：官方 demo 封面随 .app 分发，选择页打开即显示真实封面。
+cp -R "$repo_root/assets/demo-covers" "$bundle/Contents/Resources/assets/demo-covers"
+[[ -f "$bundle/Contents/Resources/assets/demo-covers/雨声太吵.png" ]] \
+  || die "bundle 缺官方 demo 封面目录"
+[[ -f "$bundle/Contents/Resources/assets/demo-covers/失语.jpg" ]] \
+  || die "bundle 缺官方 demo 封面 jpg"
+
 # 两个版本键都从**同一个** $version 写入 ⇒ Info.plist 里不存在第二份版本事实源。
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"

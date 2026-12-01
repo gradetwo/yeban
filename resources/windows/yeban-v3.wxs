@@ -33,6 +33,22 @@
           <Component Id="cmp.BuildInfo" Guid="{85888491-D7DC-5E4A-BE6B-569C0C2B2881}">
             <File Id="fil.BuildInfo" Source="$(var.SourceDir)\BUILD-INFO.txt" KeyPath="yes" />
           </Component>
+          <!-- T-FIX-2003114：官方 demo 封面随 MSI 落到 exe 旁 assets/demo-covers，
+               选择页打开即显示真实封面（runtime 的 assets 根是 exe/../assets）。 -->
+          <Directory Id="AssetsFolder" Name="assets">
+            <Directory Id="DemoCoversFolder" Name="demo-covers">
+              <Component Id="cmp.DemoCovers" Guid="{5C18D6C7-9B96-4A83-9E50-85FBCB3CA686}">
+                <File Id="fil.DemoCoverYusheng" Source="$(var.SourceDir)\assets\demo-covers\雨声太吵.png" KeyPath="yes" />
+                <File Id="fil.DemoCoverChao" Source="$(var.SourceDir)\assets\demo-covers\潮.png" />
+                <File Id="fil.DemoCoverShizhong" Source="$(var.SourceDir)\assets\demo-covers\失重.png" />
+                <File Id="fil.DemoCoverShiyu" Source="$(var.SourceDir)\assets\demo-covers\失语.jpg" />
+                <File Id="fil.DemoCoverNinan" Source="$(var.SourceDir)\assets\demo-covers\呢喃.jpg" />
+                <File Id="fil.DemoCoverXiayige" Source="$(var.SourceDir)\assets\demo-covers\下一个路口.png" />
+                <File Id="fil.DemoCoverHuitoulu" Source="$(var.SourceDir)\assets\demo-covers\回头路.png" />
+                <File Id="fil.DemoCoverNage" Source="$(var.SourceDir)\assets\demo-covers\那个午后.png" />
+              </Component>
+            </Directory>
+          </Directory>
         </Directory>
       </Directory>
       <Directory Id="ProgramMenuFolder">
@@ -50,6 +66,7 @@
 
     <Feature Id="fea.Main" Title="Yeban" Level="1">
       <ComponentRef Id="cmp.MainExecutables" />
+      <ComponentRef Id="cmp.DemoCovers" />
       <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.StartMenuShortcut" />
     </Feature>

@@ -307,14 +307,41 @@ fn official_demo_spec(path: &Path) -> Option<&'static crate::demo_download::Demo
         .find(|spec| spec.file == name)
 }
 
-/// 官方 demo 的封面：固定清单里的封面文件名优先（下载落地时与工程同
-/// 目录）；文件不在 ⇒ 回落到与普通 demo 同款的同名图规则，⛔ 不编造路径。
-fn official_demo_cover(path: &Path, spec: &crate::demo_download::DemoSpec) -> Option<PathBuf> {
+/// 官方 demo 的封面解析（T-FIX-2003114）：先找下载缓存里的同名封面，再找
+/// **随应用预置**的 `assets/demo-covers/<歌名.png|jpg>`。
+///
+/// 预置路径是选择页打开即可见的兜底：未下载的官方 demo 也拿得到真实封面，
+/// ⛔ 不再回落到“彩色圆盘 + 汉字”占位。预置图缺失时返回 [`DemoCover::Failed`]
+/// 并带路径原因，由详情区和卡片徽标响亮显示，⛔ 不静默当“本来没封面”。
+fn official_demo_cover(path: &Path, spec: &crate::demo_download::DemoSpec) -> DemoCover {
+    official_demo_cover_with_bundle(
+        path,
+        spec,
+        &crate::templates::assets_root().join("demo-covers"),
+    )
+}
+
+/// [`official_demo_cover`] 的可注入版本（判据用临时目录模拟预置资源缺失）。
+fn official_demo_cover_with_bundle(
+    path: &Path,
+    spec: &crate::demo_download::DemoSpec,
+    bundled_dir: &Path,
+) -> DemoCover {
     let cover = path.with_file_name(spec.cover);
     if cover.is_file() {
-        return Some(cover);
+        return DemoCover::Ready(cover);
     }
-    same_stem_cover(path)
+    if let Some(cover) = same_stem_cover(path) {
+        return DemoCover::Ready(cover);
+    }
+    let bundled = bundled_dir.join(spec.cover);
+    if bundled.is_file() {
+        return DemoCover::Ready(bundled);
+    }
+    DemoCover::Failed {
+        path: bundled.clone(),
+        reason: format!("预置封面缺失：{}", bundled.display()),
+    }
 }
 
 /// 与文件同名的封面候选（先到先得）：同名图、同名 + `-cover` 后缀图。
@@ -617,7 +644,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         duration_secs: meta.duration_secs.unwrap_or(0.0),
         size_bytes,
         meta,
-        cover: cover.map_or(DemoCover::None, DemoCover::Ready),
+        cover,
         download: Some(DemoDownloadState::Downloaded),
     }
 }
@@ -642,6 +669,7 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
     let bars = meta.bars.unwrap_or(0);
     let duration_secs = meta.duration_secs.unwrap_or(0.0);
     let size_bytes = meta.size_bytes;
+    let cover = official_demo_cover(&path, spec);
     DemoEntry {
         source: DemoSource::File(path),
         title: spec.title.to_owned(),
@@ -653,7 +681,7 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
         bars,
         duration_secs,
         size_bytes,
-        cover: DemoCover::None,
+        cover,
         download: Some(DemoDownloadState::NotDownloaded),
     }
 }
@@ -881,6 +909,9 @@ pub struct ChooserRow {
     pub enabled: bool,
     /// 封面图路径（只有文件型 demo 条目有；其余行一律 `None`）。
     pub cover: Option<PathBuf>,
+    /// 封面加载失败的可读原因（卡片上的徽标用；成功 / 无封面时 `None`）。
+    /// T-FIX-2003114：预置封面缺失 / 坏图必须在上层看得见，⛔ 不静默占位。
+    pub cover_error: Option<String>,
     /// 官方 demo 的下载态（T-FIX-951），随行灌给 Slint 卡片/面板；其余行 `None`。
     pub download: Option<DemoDownloadState>,
 }
@@ -900,6 +931,7 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
         entry_index: None,
         enabled: false,
         cover: None,
+        cover_error: None,
         download: None,
     }
 }
@@ -955,6 +987,7 @@ pub fn recent_rows_matching(
             entry_index: Some(index),
             enabled: entry.exists,
             cover: None,
+            cover_error: None,
             download: None,
         });
     }
@@ -1009,6 +1042,7 @@ pub fn demo_rows_matching_with_blocked(
             entry_index: None,
             enabled: false,
             cover: None,
+            cover_error: None,
             download: None,
         });
     }
@@ -1039,12 +1073,18 @@ fn demo_rows_matching_entries(
                     | DemoDownloadState::Downloading { .. }
                     | DemoDownloadState::Failed(_)
             )
-        );
+        ) || entry.cover.failure().is_some();
         let detail_rows = if details_available {
             demo_detail_rows(lang, entry)
         } else {
             Vec::new()
         };
+        let cover_error = entry.cover.failure().map(|reason| {
+            format!(
+                "{}: {reason}",
+                detail_field_label(lang, DetailField::CoverError)
+            )
+        });
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
             label: entry.title.clone(),
@@ -1066,6 +1106,7 @@ fn demo_rows_matching_entries(
                 DemoCover::Ready(path) => Some(path.clone()),
                 _ => None,
             },
+            cover_error,
             download: entry.download.clone(),
         });
     }
@@ -1409,6 +1450,7 @@ pub fn template_rows_matching(
             entry_index: Some(index),
             enabled: entry.valid,
             cover: None,
+            cover_error: None,
             download: None,
         });
     }
@@ -1443,6 +1485,7 @@ pub fn template_rows_matching_with_diagnostics(
             entry_index: None,
             enabled: false,
             cover: None,
+            cover_error: None,
             download: None,
         });
     }
@@ -2483,6 +2526,121 @@ mod tests {
                 .any(|row| row.label == "封面读不了"),
             "封面正常时⛔ 不许列「封面读不了」"
         );
+    }
+
+    /// ⭐ T-FIX-2003114：8 首官方 demo 的封面必须随应用预置；未下载
+    ///（缓存目录没有工程）时也走 `assets/demo-covers`，⛔ 不落回占位圆盘。
+    #[test]
+    fn pending_official_demos_get_bundled_covers() {
+        let assets = std::fs::canonicalize(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/demo-covers"),
+        )
+        .expect("预置封面目录必须存在");
+        let cache_miss = Path::new("/nonexistent/yeban-demo-cache");
+        for spec in crate::demo_download::DEMOS.iter() {
+            let path = crate::demo_download::cached_project(cache_miss, spec);
+            let cover = official_demo_cover_with_bundle(&path, spec, &assets);
+            let DemoCover::Ready(cover) = cover else {
+                panic!("{} 的预置封面必须可定位，实测 {cover:?}", spec.title);
+            };
+            assert_eq!(
+                cover,
+                assets.join(spec.cover),
+                "{} 的预置封面必须按“歌名.png/.jpg”口径解析",
+                spec.title
+            );
+            assert!(cover.is_file(), "预置封面文件必须真实存在: {cover:?}");
+        }
+    }
+
+    /// ⭐ T-FIX-2003114：真实 pending 条目（无论缓存是否已下载）都必须有
+    /// 可显示的真实封面，⛔ 不再返回 `DemoCover::None` 落回占位圆盘。
+    #[test]
+    fn pending_official_entries_always_have_a_real_cover() {
+        for spec in crate::demo_download::DEMOS.iter() {
+            let entry = pending_official_demo_entry(spec);
+            let cover = entry
+                .cover
+                .path()
+                .unwrap_or_else(|| panic!("{} 的未下载条目必须有真实封面", spec.title));
+            assert!(
+                cover.is_file(),
+                "{} 的封面文件必须存在: {cover:?}",
+                spec.title
+            );
+            assert_eq!(
+                cover.file_name().and_then(|name| name.to_str()),
+                Some(spec.cover),
+                "{} 的封面必须按“歌名.png/.jpg”口径解析",
+                spec.title
+            );
+        }
+    }
+
+    /// ⭐ T-FIX-2003114 红对照：预置封面目录缺一张时，条目必须进
+    /// `Failed`（卡片徽标 + 详情原因都可见），⛔ 不静默显示占位图。
+    #[test]
+    fn missing_bundled_cover_is_a_visible_failure() {
+        let empty = demo_scan_dir("empty-bundle");
+        let spec = crate::demo_download::DEMOS.first().expect("固定清单非空");
+        let path = crate::demo_download::cached_project(&empty, spec);
+        let cover = official_demo_cover_with_bundle(&path, spec, &empty);
+        let DemoCover::Failed { path: bad, reason } = &cover else {
+            panic!("缺预置封面必须进 Failed，实测 {cover:?}");
+        };
+        assert_eq!(bad, &empty.join(spec.cover));
+        assert!(
+            reason.contains("预置封面缺失"),
+            "失败原因必须写明预置封面缺失，实测 {reason:?}"
+        );
+
+        let mut entry = demo_entry(spec.title, None);
+        entry.cover = cover;
+        entry.download = Some(DemoDownloadState::NotDownloaded);
+        let rows = demo_rows_matching(std::slice::from_ref(&entry), Language::ZhCn, "");
+        let row = rows.first().expect("官方 demo 行必须在");
+        let badge = row.cover_error.as_deref().expect("卡片必须带失败徽标");
+        assert!(
+            badge.contains("封面读不了") && badge.contains("预置封面缺失"),
+            "卡片徽标必须可读，实测 {badge:?}"
+        );
+        assert!(
+            row.details_available,
+            "未下载但封面失败时详情入口必须可用（原因不能藏起来）"
+        );
+        assert!(
+            row.details.contains("封面读不了") && row.details.contains("预置封面缺失"),
+            "详情必须带失败原因，实测 {:?}",
+            row.details
+        );
+        std::fs::remove_dir_all(&empty).ok();
+    }
+
+    /// ⭐ T-FIX-2003114：8 张预置封面必须是真实 PNG/JPEG（按文件签名），
+    /// ⛔ 不许空文件或同名文本冒充。
+    #[test]
+    fn bundled_cover_files_are_real_images() {
+        let assets = crate::templates::assets_root().join("demo-covers");
+        for spec in crate::demo_download::DEMOS.iter() {
+            let path = assets.join(spec.cover);
+            let bytes =
+                std::fs::read(&path).unwrap_or_else(|err| panic!("读不到预置封面 {path:?}: {err}"));
+            let is_png = bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+            let is_jpeg = bytes.starts_with(&[0xFF, 0xD8, 0xFF]);
+            assert!(
+                is_png || is_jpeg,
+                "{} 的封面既不是 PNG 也不是 JPEG: {path:?}",
+                spec.title
+            );
+            let image = slint::Image::load_from_path(&path)
+                .unwrap_or_else(|err| panic!("{} 的封面解码失败 {path:?}: {err}", spec.title));
+            assert!(
+                image.size().width > 0 && image.size().height > 0,
+                "{} 的封面解码后尺寸不得为零: {:?}",
+                spec.title,
+                image.size()
+            );
+        }
     }
 
     /// T-FIX-953 判据：本地 demo 的体积来自文件元数据，与夹具字节数逐字对账；
