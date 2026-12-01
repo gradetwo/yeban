@@ -51,8 +51,12 @@ fn writes_draft_through_existing_atomic_primitive() {
 
 #[test]
 fn startup_detection_and_loud_disposition() {
+    // T-FIX-2004113：`&project_path` 的 `&` 是多余的（`project_path` 已是 `&Path`，
+    // `sweep` 签名 `sweep(dir: &Path, project_path: &Path)`），clippy
+    // `needless_borrow` 把 yeban-app 全红。钉的仍是"启动期扫描必须带**当前工程**"
+    // 这条语义，只是按去借用后的调用形状写。
     assert!(
-        HOST.contains("crate::autosave::sweep(dir, &project_path)"),
+        HOST.contains("crate::autosave::sweep(dir, project_path)"),
         "启动期扫描必须带当前工程路径（T-FIX-2003153：同目录不许串工程）"
     );
     assert!(

@@ -240,8 +240,11 @@ fn the_recovery_scan_follows_the_current_project_directory() {
         "扫描只能有一份实现"
     );
     let scan = body_of(&host, "fn publish_recovery_scan(");
+    // T-FIX-2004113：`&project_path` 的 `&` 已按 clippy `needless_borrow` 去掉
+    //（`project_path` 已是 `&Path`），钉的语义不变：扫描必须带上**当前工程**路径
+    //（T-FIX-2003153），所以针脚写成带两参的调用形状。
     assert!(
-        scan.contains("crate::autosave::sweep(dir)")
+        scan.contains("crate::autosave::sweep(dir, project_path)")
             && scan.contains("crate::autosave::quarantine(corrupt)")
             && scan.contains("std::fs::remove_file(temp)"),
         "扫描仍要分类草稿、隔离残缺、清理临时文件（响亮处置一条不丢）"
