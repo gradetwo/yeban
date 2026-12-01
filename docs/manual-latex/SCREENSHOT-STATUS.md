@@ -125,8 +125,8 @@
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
 - `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
 - `user-guide/ch11-silence-checklist` — blocked：无对应帮助章节/静音检查清单界面
-- `instruments/device-rack-plugin-instrument` — blocked：Serum 路径不存在，装载失败 os error 3
-- `instruments/sfz-load-report` — blocked：无装载回执面板，仅 CLI/测试
+- `instruments/device-rack-plugin-instrument` — blocked：`905f79a` 实机扫描标准 VST3 根 0 个候选、0 个可用；`Documents\tfix199-fake-common` 仅有 17 B 测试假件，不能装载出设备卡上的插件乐器名/延迟
+- `instruments/sfz-load-report` — blocked：`905f79a` 的 `module-receipt-line` 只有单行人话摘要（装载音源 完成/没做成 + 缺样本/include），不显示 regions、样本来源与 probe 帧数/能量，也没有展开面板；完整字段仅在结构化 `module-status`/日志
 - `mixing/bus-aux-send` — blocked：发送条位于 if false 兼容块，未接入产品
 - `mixing/send-aux-reverb` — blocked：发送条未接入产品
 
