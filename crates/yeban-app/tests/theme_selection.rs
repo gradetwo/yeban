@@ -936,3 +936,99 @@ fn no_call_site_compares_ui_paths_with_a_bare_separator_literal() {
         "`path_ends_with(` 至少定义 1 处并调用 2 处, 实际 {uses}"
     );
 }
+
+// -------------------------------------------------------------------------------
+// ⑥ 播放头在所有主题下与它划过的底色保持 ≥3:1（T-FIX-2003166，ISS-MX3D580R-E61FBB）
+// -------------------------------------------------------------------------------
+//
+// 播放头（编曲区竖线 + 菱形头、卷帘竖线）是「芯线 + 描边」结构
+// （T-FIX-2003166 修法）：芯线 `Tokens.playhead`（深色自绘四支就是近白
+// skin-text-strong，判据另钉 playhead == skin-text-strong，Wang 定
+// #FFFFFF 纯白口径不回退；设计系统四支是 Palette.foreground），外套
+// 1px `skin-text-strong` 描边。单色走不通：设计系统主题下芯线在浅色
+// 车道底上 18.43:1，却在深色卷帘行底（与主题无关的 #272c31/#2d3238）
+// 上只有 1.49:1；描边在那里 13.10:1 兜底。验收模型是有效对比度
+// max(芯线，描边) ≥ 3:1——竖线任一组成部分达标，位置就可辨认（1px
+// 描边与今天 1px 的卷帘竖线同宽）。逐底色实算：编曲区标尺（bg-shell）、
+// 编曲区车道（bg-lane / bg-lane2）、卷帘车道行（roll-lane-black /
+// roll-lane-white）。
+//
+// 基线（RED）证据：修前单色 skin-text-strong 时设计系统四支 12 组
+// < 3:1（最差 1.03:1，见 deliver-T-FIX-2003166/logs/
+// test-theme-selection-RED-full.log）；第一次修法（只有芯线、没有描边）
+// 仍有 8 组红（深色行底 1.49:1，见 test-theme-selection-GREEN-jobs1.log）。
+// 本判据是最终修法（芯线 + 描边）的 GREEN 验收。
+#[test]
+fn playhead_keeps_contrast_on_every_theme() {
+    install_software_platform();
+    let (view, scene) = demo_view_and_scene();
+    let ui = host::build_main_window(&view, &scene).expect("构造真 MainWindow");
+    let tokens = ui.global::<Tokens<'_>>();
+
+    // 逐组收集再一次断言：一次运行就给出全部不足组合，而不是停在第一组。
+    let mut failures: Vec<String> = Vec::new();
+    for theme in Theme::ALL {
+        host::apply_theme(&ui, theme);
+        let playhead = tokens.get_playhead();
+        // 深色自绘四支：playhead 必须与 skin-text-strong 逐像素相等
+        // （Wang 定 #FFFFFF 纯白口径，修法不得回退）。
+        if matches!(
+            theme,
+            Theme::Brand | Theme::Yeban | Theme::InkMoor | Theme::Plume
+        ) {
+            assert_eq!(
+                playhead,
+                tokens.get_skin_text_strong(),
+                "`{}` 主题下 playhead 必须等于 skin-text-strong（纯白口径不回退）",
+                theme.name(),
+            );
+        }
+        // 描边恒为 skin-text-strong（近白）；有效对比度取芯线与描边之大者。
+        let outline = tokens.get_skin_text_strong();
+        for (label, background) in [
+            ("bg-shell", tokens.get_bg_shell()),
+            ("bg-lane", tokens.get_bg_lane()),
+            ("bg-lane2", tokens.get_bg_lane2()),
+            ("roll-lane-black", tokens.get_roll_lane_black()),
+            ("roll-lane-white", tokens.get_roll_lane_white()),
+        ] {
+            let ratio_core = contrast_ratio(playhead, background);
+            let ratio_edge = contrast_ratio(outline, background);
+            let ratio = ratio_core.max(ratio_edge);
+            eprintln!(
+                "playhead-contrast theme={} core=#{:02x}{:02x}{:02x} edge=#{:02x}{:02x}{:02x} vs {label}=#{:02x}{:02x}{:02x} core {ratio_core:.2}:1 edge {ratio_edge:.2}:1 effective {ratio:.2}:1",
+                theme.name(),
+                playhead.red(),
+                playhead.green(),
+                playhead.blue(),
+                outline.red(),
+                outline.green(),
+                outline.blue(),
+                background.red(),
+                background.green(),
+                background.blue(),
+            );
+            if ratio < 3.0 {
+                failures.push(format!(
+                    "`{}` 主题下播放头对 {label} 有效对比度只有 {ratio:.2}:1 < 3:1（芯线 #{:02x}{:02x}{:02x} {ratio_core:.2}:1，描边 #{:02x}{:02x}{:02x} {ratio_edge:.2}:1，底色 #{:02x}{:02x}{:02x}）",
+                    theme.name(),
+                    playhead.red(),
+                    playhead.green(),
+                    playhead.blue(),
+                    outline.red(),
+                    outline.green(),
+                    outline.blue(),
+                    background.red(),
+                    background.green(),
+                    background.blue(),
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "播放头对比度不足（{} 组 < 3:1）：\n{}",
+        failures.len(),
+        failures.join("\n"),
+    );
+}

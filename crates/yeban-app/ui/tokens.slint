@@ -508,6 +508,14 @@ export global Tokens {
     out property <color> skin-text-body: texture-physical ? #c9ced4 : #d5dbe3;
     out property <color> skin-text-dim: texture-physical ? #a6adb4 : #b8c0ca;
     out property <color> skin-text-strong: texture-physical ? #eef1f4 : #f4f7fa;
+    // 播放头（T-FIX-2003166，ISS-MX3D580R-E61FBB）：深色自绘四支沿用近白
+    // （与 skin-text-strong 同值，Wang 定 #FFFFFF 纯白口径不回退——判据钉死
+    // playhead == skin-text-strong）；设计系统四支取 Palette.foreground
+    // （系统文字色：浅色方案深、深色方案浅，与同 Palette 的车道底成对保证
+    // 对比）。⛔ 不分支 Palette.color-scheme：软件渲染测试平台下它读
+    // Unknown，分支会落错边；foreground/background 是同一 Palette 的成对
+    // 角色，不依赖 scheme 判断。
+    out property <color> playhead: ThemeState.theme == YebanTheme.brand ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.inkmoor ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.plume ? (texture-physical ? #eef1f4 : #f4f7fa) : Palette.foreground)));
     out property <color> skin-text-faint: texture-physical ? #7f868e : #8f97a2;
     out property <color> skin-text-on-accent: #ffffff;
 

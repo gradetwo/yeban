@@ -3642,26 +3642,49 @@ export component ArrangementViewport inherits Rectangle {
         height: parent.height;
         clip: true;
 
-        // 播放头颜色（六版，Wang 2026-11-17 15:09）：竖线与头部改
-        // 纯白 Tokens.skin-text-strong——播放头是视觉中心，对最深车道行底 #181719
-        // 实算 17.87:1，醒目度最高。只改编曲区这一处落点，⛔ 不动
-        // Theme.accent 本体（全局唯一强调色，录音键 ● 与循环带等
-        // 仍用它）；钢琴卷帘播放头不在本笔范围。
+        // 播放头颜色（T-FIX-2003166，ISS-MX3D580R-E61FBB）：芯线改
+        // Tokens.playhead——深色自绘主题下它就是纯白 skin-text-strong（对最深
+        // 车道行底 #181719 实算 17.87:1，醒目度最高，Wang 定口径不回退）；
+        // 设计系统主题下它是 Palette.foreground，浅色车道底上实算 ≥3:1。
+        // 芯线外再套 1px skin-text-strong 描边：同一根线会划过卷帘的深色
+        // 行底（roll-lane-black/white，主 #272c31/#2d3238，与主题无关），
+        // 深色芯线在那里只有 1.49:1，描边实算 13.10:1 兜底——判据按
+        // max(芯线，描边) ≥ 3:1 验收。深色自绘主题下芯线与描边同为近白，
+        // 整根仍读作纯白播放头（只是宽 2px→4px）。只改编曲区这一处落点，
+        // ⛔ 不动 Theme.accent 本体（全局唯一强调色，录音键 ● 与循环带等
+        // 仍用它）；钢琴卷帘播放头在 piano_roll.slint 同笔改同一结构。
         Rectangle {
-            x: root.playhead-px - root.scroll-x;
+            x: root.playhead-px - root.scroll-x - 1px;
             y: 0px;
-            width: 2px;
+            width: 4px;
             height: parent.height;
             background: Tokens.skin-text-strong;
 
-            // Diamond head at ruler top
+            Rectangle {
+                x: 1px;
+                y: 0px;
+                width: 2px;
+                height: parent.height;
+                background: Tokens.playhead;
+            }
+
+            // Diamond head at ruler top（描边 + 芯线同心）
             Rectangle {
                 x: -4px;
                 y: 0px;
-                width: 10px;
-                height: 10px;
+                width: 12px;
+                height: 12px;
                 background: Tokens.skin-text-strong;
                 border-radius: 2px;
+
+                Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: 10px;
+                    height: 10px;
+                    background: Tokens.playhead;
+                    border-radius: 2px;
+                }
             }
         }
     }

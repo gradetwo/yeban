@@ -805,20 +805,32 @@ export component PianoRoll inherits Rectangle {
 
         Rectangle {
             x: Tokens.space-5 + (root.playhead-ticks / max(1, root.ticks-per-pixel)) * 1px
-                - (root.scroll-x * 1px);
+                - (root.scroll-x * 1px) - 1px;
             y: 0px;
-            width: 1px;
+            width: 3px;
             height: parent.height;
-            // 播放头颜色（七版，Wang 2026-11-17 15:49）：与编曲区播放头
-            // 统一改纯白 Tokens.skin-text-strong——播放头是视觉中心，对卷帘最深行底
-            // Tokens.bg-panel-alt（黑键行）实算 17.23:1（编曲区同量级 17.87:1）。
-            // 只改本落点，⛔ 不动 Tokens.gold-bright 本体（时间码/读数
-            // 仍用它）。本线无标尺带内段与顶部标记，只有这一根竖线。
+            // 播放头颜色（T-FIX-2003166，ISS-MX3D580R-E61FBB）：与编曲区播放头
+            // 同一结构——1px 芯线 Tokens.playhead 外套 1px skin-text-strong
+            // 描边。深色自绘主题下芯线就是纯白 skin-text-strong，对卷帘最深
+            // 行底 Tokens.bg-panel-alt（黑键行）实算 17.23:1（编曲区同量级
+            // 17.87:1）；设计系统主题下芯线是 Palette.foreground（#000000），
+            // 在浅色车道底上 18.43:1，在深色行底上只有 1.49:1，由描边
+            // 13.10:1 兜底——判据按 max(芯线，描边) ≥ 3:1 验收。只改本落点，
+            // ⛔ 不动 Tokens.gold-bright 本体（时间码/读数仍用它）。本线无标尺
+            // 带内段与顶部标记，只有这一根竖线。
             background: Tokens.skin-text-strong;
             accessible-role: slider;
             accessible-id: "piano-roll-playhead";
             accessible-label: @tr("卷帘走带光标");
             accessible-value: root.playhead-timecode;
+
+            Rectangle {
+                x: 1px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: Tokens.playhead;
+            }
             // ⭐ T-FIX-1127：从"假成功"改成真定位。屏读器读到的 `accessible-value`
             // 是时间码 `BBB.BB.TTT`，写回来的就是同一格式 ⇒ 交给 `roll-seek-bar`，
             // 由 host 的 `ruler_seek_tick_from_text` 解析（与标尺 SetValue 同一入口）。
