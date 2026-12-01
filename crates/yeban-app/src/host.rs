@@ -5349,8 +5349,8 @@ fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>
 ///   经 `record_device::default_input_factory` 现读设置 ⇒ 面板改选后
 ///   下一次录音即生效；
 /// - 两个方向的选择都经 [`crate::settings::save_audio_devices`] 落盘；
-/// - 输出改选 ⇒ **立即**按新设备重开设备腿（有工程时）；失败 ⇒ 状态行
-///   写明原因 + 错误 toast（旧设备腿仍在跑，⛔ 不假装切换成功）；
+/// - 输出改选 ⇒ **立即**按新设备重开设备腿（有工程时）；失败 ⇒ 设置/活值/界面
+///   三处一起回滚到原设备，状态行写明原因与“已回退”（旧设备腿继续响，⛔ 不假装切换成功）；
 /// - 输入电平只活在面板打开期间：50 ms 定时器抽临时输入流的峰值，
 ///   关面板停表拆流。
 pub fn wire_audio_settings(
@@ -5489,6 +5489,11 @@ pub fn wire_audio_settings(
                 };
                 entry.clone()
             };
+            // T-FIX-2003134：先记下改动前的活值与界面下标 —— 打开失败时三处
+            // （设置文件、`ProductionLoop` 活值、界面选择）一起回退，避免
+            // “旧腿在响 + 设置指向新设备 + 看护只看旧腿”的三不一致。
+            let previous_output = production.borrow().audio_output_device().map(str::to_owned);
+            let previous_index = ui.get_audio_output_device_index();
             crate::settings::save_audio_devices(
                 name.as_deref(),
                 state.borrow().input_name.as_deref(),
@@ -5514,7 +5519,19 @@ pub fn wire_audio_settings(
                     match opened {
                         Ok(_) => refresh_audio_status_line(&ui, &production, &notice),
                         Err(error) => {
-                            let text = format!("切换输出设备失败：{error}");
+                            // T-FIX-2003134：失败即回滚选择（设置 + 活值 + 界面），
+                            // 不把“暂时不在场的设备”留成下次启动的坏默认值。
+                            // 旧设备腿仍在跑 ⇒ 回退后界面/设置/实际发声三者一致。
+                            crate::settings::save_audio_devices(
+                                previous_output.as_deref(),
+                                state.borrow().input_name.as_deref(),
+                            );
+                            report_pending_settings_warnings(&ui);
+                            production
+                                .borrow_mut()
+                                .set_audio_output_device(previous_output.clone());
+                            ui.set_audio_output_device_index(previous_index);
+                            let text = format!("切换输出设备失败：{error}；已回退到原输出设备");
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
