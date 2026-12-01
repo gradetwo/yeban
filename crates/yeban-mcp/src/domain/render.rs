@@ -1540,7 +1540,10 @@ impl LoudnessTarget {
                 params.mix,
                 (1.0 - params.mix) * 100.0
             ),
-            _ => String::new(),
+            Some(_) => String::new(),
+            None => "; 未给 masteringClipper: 加 masteringClipper 削波段把真峰值先压下去, \
+                     再让伺服补足响度"
+                .to_owned(),
         };
         let message = match kind {
             MISS_KIND_UNMEASURABLE => format!(
@@ -1562,7 +1565,7 @@ impl LoudnessTarget {
                     "母带响度未达标: 真峰值上限 {} dBTP 绑定了增益 —— 施加前实测 {before} LUFS, \
                      达到目标 {target} LUFS 需要 {needed:+} dB, 上限只放行 {gain:+} dB, \
                      施加后复测 {after}, 差 {delta} LU (容差 ±{} LU); \
-                     先把真峰值压低至少 {} dB (如用限制器) 或降低目标后重试{}",
+                     先把真峰值压低至少 {} dB (加 masteringClipper 削波段, 或用限制器) 或降低目标后重试{}",
                     self.true_peak_ceiling_dbtp.unwrap_or(f32::NAN),
                     self.tolerance_lu,
                     -trim,
@@ -8647,6 +8650,13 @@ mod tests {
         let message = value["error"]["message"].as_str().expect("报文");
         assert!(message.contains("真峰值上限"), "{message}");
         assert!(!message.contains("NaN"), "{message}");
+        // ⭐ T-FIX-2003909：没给 masteringClipper 时，补救方向必须点名参数本身，
+        // 不能只说"如用限制器"——调用方无需事先知道这个入口就能走通。
+        // 红对照：改动前该报文只有"(如用限制器)"，`contains("masteringClipper")` 为假。
+        assert!(
+            message.contains("masteringClipper"),
+            "未给 clipper 的上限绑定报文必须点名 masteringClipper: {message}"
+        );
     }
 
     /// ⭐ T-FIX-49：`masteringClipper.mix < 1` 时目标可能**物理不可达**。

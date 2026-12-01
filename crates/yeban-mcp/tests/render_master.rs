@@ -2212,6 +2212,13 @@ fn the_loudness_target_has_teeth() {
         measured + headroom
     );
     assert_eq!(miss["error"]["data"]["toleranceLu"], 0.5);
+    // ⭐ T-FIX-2003909：未给 masteringClipper 的上限绑定，补救文案必须点名该参数。
+    // 红对照：改动前 message 只有"(如用限制器)"，不含 masteringClipper ⇒ 本断言红。
+    let miss_message = miss["error"]["message"].as_str().expect("失败报文");
+    assert!(
+        miss_message.contains("masteringClipper"),
+        "未给 clipper 的失败报文必须点名 masteringClipper: {miss_message}"
+    );
     // **失败时不许落盘**：未达标的母带不是可交付物。
     assert!(
         !miss_path.exists(),
