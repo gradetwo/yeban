@@ -53,10 +53,8 @@ fn crate_root() -> PathBuf {
     if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
         candidates.push(PathBuf::from(dir));
     }
-    if let Some(parent) = Path::new(file!()).parent() {
-        if let Some(root) = parent.parent() {
-            candidates.push(root.to_path_buf());
-        }
+    if let Some(root) = Path::new(file!()).parent().and_then(Path::parent) {
+        candidates.push(root.to_path_buf());
     }
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join("crates/yeban-app"));
@@ -160,7 +158,7 @@ fn feature_guard<'a>(lines: &[&'a str], index: usize) -> Option<&'a str> {
 }
 
 /// 在给定文本里找「带某文案的 MenuItem 行」的索引。
-fn find_entry_line<'a>(lines: &[&'a str], title: &str, where_: &str) -> usize {
+fn find_entry_line(lines: &[&str], title: &str, where_: &str) -> usize {
     let needle = format!("title: @tr(\"{title}\")");
     let hits: Vec<usize> = lines
         .iter()
