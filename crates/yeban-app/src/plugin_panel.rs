@@ -322,6 +322,9 @@ pub struct ScanReport {
     pub skipped: usize,
     /// 扫描覆盖范围（T-FIX-817）：0 行时用它给出“扫了哪里”的响亮提示。
     pub scope: ScanScope,
+    /// GUI 额外目录里**不存在**的路径（T-FIX-2003169）：即使默认路径解析出插件，
+    /// 也必须在状态行里逐条点名，不能让拼错的目录被静默吞掉。
+    pub missing_roots: Vec<std::path::PathBuf>,
 }
 
 impl ScanReport {
@@ -338,13 +341,15 @@ impl ScanReport {
             failed,
             skipped,
             scope,
+            missing_roots: Vec::new(),
         }
     }
 
-    /// 面板扫描状态行：总数、可用、失败与跳过口径一句话说清。
+    /// 面板扫描状态行：总数、可用、失败与跳过口径一句话说清；
+    /// 任何不存在的额外扫描路径都逐条点名（默认不能静默）。
     #[must_use]
     pub fn status_text(&self) -> String {
-        if self.skipped == 0 {
+        let base = if self.skipped == 0 {
             format!(
                 "扫描 {} 个类：{} 可用，{} 失败",
                 self.rows.len(),
@@ -358,6 +363,20 @@ impl ScanReport {
                 self.usable,
                 self.failed,
                 self.skipped
+            )
+        };
+        if self.missing_roots.is_empty() {
+            base
+        } else {
+            let paths = self
+                .missing_roots
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join("、");
+            format!(
+                "{base}。{} 个额外扫描目录不存在，已跳过：{paths}",
+                self.missing_roots.len()
             )
         }
     }
@@ -495,20 +514,30 @@ pub fn failure_ledger_path() -> PathBuf {
 
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
 ///
-/// 不存在的目录静默跳过（与 [`Host::scan`] / MCP `yeban_scan_plugins` 同口径）。
+/// 不存在的目录被底层扫描器跳过，但**不再静默**：额外目录里的缺失路径进
+/// [`ScanReport::missing_roots`]，并在状态行逐条点名（T-FIX-2003169）。
 ///
 /// T-FIX-2002208：产出先按 classId 去重，再把失败结果写入台账（best-effort：
 /// 台账落盘失败只写控制面日志，⛔ 不影响扫描结果本身）。
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
     let mut paths = Host::default_search_paths();
+    let mut extra_roots: Vec<PathBuf> = Vec::new();
     for piece in extra_paths.split(';') {
         let trimmed = piece.trim();
         if !trimmed.is_empty() {
-            paths.push(PathBuf::from(trimmed));
+            let root = PathBuf::from(trimmed);
+            extra_roots.push(root.clone());
+            paths.push(root);
         }
     }
     let report = scan_paths(&paths);
+    // T-FIX-2003169：只点名 GUI 额外目录里不存在的路径（默认路径中的空目录
+    // 是平台常态，不为它们刷屏）；即使默认路径已解析出插件也要报。
+    let missing_roots: Vec<PathBuf> = extra_roots
+        .into_iter()
+        .filter(|root| !root.is_dir())
+        .collect();
     // T-FIX-2002208：先按 classId 去重（重复路径/符号链接塌成一行），
     // 再把失败结果写进台账（best-effort：落盘失败只记日志，不影响扫描结果）。
     let deduped_rows = dedup_rows_by_class_id(report.rows.clone());
@@ -519,7 +548,10 @@ pub fn scan(extra_paths: &str) -> ScanReport {
     }
     // 计数必须从去重后的行重算（⛔ 不沿用 scan_paths 的旧计数，否则重复项
     // 塌掉后 status_text 仍报旧总数 —— 那是"报告与界面不一致"的假绿）。
-    ScanReport::from_rows(deduped_rows, report.scope)
+    let mut result = ScanReport::from_rows(deduped_rows, report.scope);
+    // 必须在 from_rows **之后**写：它会新建 ScanReport（missing_roots 默认空）。
+    result.missing_roots = missing_roots;
+    result
 }
 
 /// 扫描**给定路径集合**，不叠加 [`Host::default_search_paths`]。
