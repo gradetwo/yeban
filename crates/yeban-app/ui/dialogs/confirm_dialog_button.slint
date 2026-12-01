@@ -1,0 +1,58 @@
+// 夜半 (Yeban) — 共享控件 · 确认对话框按钮 (T-FIX-2003127)
+//
+// 为什么需要这个文件：退出 / 新建 / 任何「保存 · 放弃 · 取消」三选对话框的按钮
+// 过去是内联 `Rectangle { min-height: 38px; }` 放进 `HorizontalLayout`——没有
+// `width` 也没有 `horizontal-stretch: 0`，于是三个按钮被布局等分拉宽，整份
+// `VerticalLayout` 又把剩余高度派给按钮行，按钮比标准对话框按钮高一大截，
+// 主按钮与次按钮还各写一套尺寸。Wang 2026-11-30 的实机截图反馈即指此处。
+//
+// 本组件是按钮几何的**唯一事实源**：
+//   - 同高（height 固定，⛔ 不靠 min-height + 拉伸）；
+//   - 宽度按文字自然宽度 + 标准内边距（caption.preferred-width），主按钮只略宽；
+//   - `horizontal-stretch: 0` ⇒ 按钮不被等分拉宽，右对齐由调用方的 spacer 负责；
+//   - 文案 `wrap: word-wrap` ⇒ 九语长译文折行而不裁切，⛔ 不用 `overflow: elide`；
+//   - 配色/圆角全走 Tokens ⇒ flat 与 physical 两主题共用同一份布局，不各定一套。
+//
+// 无障碍：根即语义节点（button + 完整译文 label + 默认动作），与旧内联节点形状一致。
+
+import { Tokens } from "../tokens.slint";
+
+export component ConfirmDialogButton inherits Rectangle {
+    /// 按钮文案（调用方注入 `@tr(...)`，保持完整译文）。
+    in property <string> text: "";
+    /// 主按钮：亮金底 + 深墨字（WCAG AA 实算 12.0–13.0:1，正常文本 ≥ 4.5:1），
+    /// 宽度只略宽一档（不是夸张地宽于次按钮）。旧内联的 `ink-0` on `gold-deep`
+    /// 实算只有 2.2–3.0:1，一并纠正。两主题都走 Tokens，不各定一套。
+    in property <bool> primary: false;
+    /// 鼠标点击 / 键盘 Return / 读屏默认动作共用的唯一触发口。
+    callback activate();
+
+    // 标准对话框按钮几何（单一事实源）。
+    height: 32px;
+    min-width: 84px;
+    preferred-width: max(84px, caption.preferred-width + 24px) + (root.primary ? 12px : 0px);
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    background: root.primary ? Tokens.gold-bright : Tokens.bg-void;
+    border-radius: Tokens.radius-sm;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.activate(); }
+
+    caption := Text {
+        text: root.text;
+        color: root.primary ? Tokens.light-ink-0 : Tokens.ink-1;
+        font-size: Tokens.font-size-sm;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.activate(); }
+    }
+}

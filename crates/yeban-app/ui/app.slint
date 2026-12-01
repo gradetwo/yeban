@@ -36,6 +36,8 @@ import { StartupChooserDialog } from "dialogs/startup_chooser.slint";
 import { SaveAsTemplateDialog } from "dialogs/save_as_template.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
+// T-FIX-2003127：三选确认对话框的按钮几何走共享组件，两主题同一份布局。
+import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
@@ -3247,17 +3249,17 @@ export component MainWindow inherits Window {
             height: root.height;
             background: rgba(0, 0, 0, 78%);
             Rectangle {
-                x: (parent.width - 460px) / 2;
-                y: (parent.height - 210px) / 2;
-                width: 460px;
-                height: 210px;
+                x: (parent.width - 520px) / 2;
+                y: (parent.height - 148px) / 2;
+                width: 520px;
+                height: 148px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold-deep;
                 VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
+                    padding: Tokens.space-6;
+                    spacing: Tokens.space-4;
                     Text {
                         text: @tr("有未保存的改动");
                         color: Tokens.ink-0;
@@ -3270,61 +3272,23 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-sm;
                         wrap: word-wrap;
                     }
+                    // T-FIX-2003127：三颗按钮同高、按文案定宽、右对齐、间距均匀；
+                    // spacer 吸掉剩余宽度，按钮不再被 HorizontalLayout 等分拉宽。
                     HorizontalLayout {
-                        spacing: 10px;
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.gold-deep;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("保存并退出");
-                                accessible-action-default => { root.quit-save-and-exit(); }
-                                clicked => { root.quit-save-and-exit(); }
-                            }
-                            Text {
-                                text: @tr("保存并退出");
-                                color: Tokens.ink-0;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        spacing: Tokens.space-4;
+                        Rectangle { horizontal-stretch: 1; }
+                        ConfirmDialogButton {
+                            text: @tr("保存并退出");
+                            primary: true;
+                            activate => { root.quit-save-and-exit(); }
                         }
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.bg-void;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("直接退出（放弃改动）");
-                                accessible-action-default => { root.quit-discard-and-exit(); }
-                                clicked => { root.quit-discard-and-exit(); }
-                            }
-                            Text {
-                                text: @tr("直接退出（放弃改动）");
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        ConfirmDialogButton {
+                            text: @tr("直接退出（放弃改动）");
+                            activate => { root.quit-discard-and-exit(); }
                         }
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.bg-void;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("取消");
-                                accessible-action-default => { root.quit-cancel(); }
-                                clicked => { root.quit-cancel(); }
-                            }
-                            Text {
-                                text: @tr("取消");
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        ConfirmDialogButton {
+                            text: @tr("取消");
+                            activate => { root.quit-cancel(); }
                         }
                     }
                 }
@@ -3343,17 +3307,17 @@ export component MainWindow inherits Window {
             height: root.height;
             background: rgba(0, 0, 0, 78%);
             Rectangle {
-                x: (parent.width - 460px) / 2;
-                y: (parent.height - 210px) / 2;
-                width: 460px;
-                height: 210px;
+                x: (parent.width - 520px) / 2;
+                y: (parent.height - 148px) / 2;
+                width: 520px;
+                height: 148px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold-deep;
                 VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
+                    padding: Tokens.space-6;
+                    spacing: Tokens.space-4;
                     Text {
                         text: @tr("有未保存的改动");
                         color: Tokens.ink-0;
@@ -3366,61 +3330,22 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-sm;
                         wrap: word-wrap;
                     }
+                    // T-FIX-2003127：与退出确认同一套按钮几何（共享组件、同一布局）。
                     HorizontalLayout {
-                        spacing: 10px;
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.gold-deep;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("保存并继续");
-                                accessible-action-default => { root.new-project-save-and-continue(); }
-                                clicked => { root.new-project-save-and-continue(); }
-                            }
-                            Text {
-                                text: @tr("保存并继续");
-                                color: Tokens.ink-0;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        spacing: Tokens.space-4;
+                        Rectangle { horizontal-stretch: 1; }
+                        ConfirmDialogButton {
+                            text: @tr("保存并继续");
+                            primary: true;
+                            activate => { root.new-project-save-and-continue(); }
                         }
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.bg-void;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("放弃并新建");
-                                accessible-action-default => { root.new-project-discard-and-continue(); }
-                                clicked => { root.new-project-discard-and-continue(); }
-                            }
-                            Text {
-                                text: @tr("放弃并新建");
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        ConfirmDialogButton {
+                            text: @tr("放弃并新建");
+                            activate => { root.new-project-discard-and-continue(); }
                         }
-                        Rectangle {
-                            min-height: 38px;
-                            background: Tokens.bg-void;
-                            border-radius: Tokens.radius-sm;
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("取消");
-                                accessible-action-default => { root.new-project-cancel(); }
-                                clicked => { root.new-project-cancel(); }
-                            }
-                            Text {
-                                text: @tr("取消");
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-sm;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        ConfirmDialogButton {
+                            text: @tr("取消");
+                            activate => { root.new-project-cancel(); }
                         }
                     }
                 }

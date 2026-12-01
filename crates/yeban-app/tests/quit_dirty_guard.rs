@@ -21,6 +21,8 @@ const MAIN: &str = include_str!("../src/main.rs");
 const LIB: &str = include_str!("../src/lib.rs");
 const APP: &str = include_str!("../ui/app.slint");
 const GUARD: &str = include_str!("../src/dirty_guard.rs");
+/// T-FIX-2003127：共享确认按钮组件（按钮几何的唯一事实源）。
+const CONFIRM_BUTTON: &str = include_str!("../ui/dialogs/confirm_dialog_button.slint");
 
 /// 截到 `limit` 字节以内、且不切断 UTF-8 字符的切片（中文多字节安全）。
 fn head_slice(s: &str, limit: usize) -> &str {
@@ -171,4 +173,91 @@ fn product_assembly_wires_quit_guard() {
         HOST.contains("saved.mark_saved(port.display().head)"),
         "保存点初值未设为当前 head（启动瞬间会误弹）"
     );
+}
+
+/// T-FIX-2003127 红/绿判据：三选对话框的按钮尺寸走**共享布局**。
+///
+/// 修前（红）：两处三选各写三颗 `Rectangle { min-height: 38px; }`，没有 `width`，
+/// 被 `HorizontalLayout` 等分拉宽，整份 `VerticalLayout` 又把余高派给按钮行 ⇒
+/// 按钮又宽又高、主次比例失调、两处各一套。修后（绿）：两处都消费同一个
+/// `ConfirmDialogButton`（同高、按文案定宽、右对齐、间距走令牌），内联
+/// `min-height: 38px` 从两处按钮行消失。
+#[test]
+fn confirm_dialog_buttons_use_one_shared_standard_layout() {
+    // ① 共享组件存在、被 app.slint 导入且被两处三选共消费（2 处 × 3 颗 = 6）。
+    assert!(
+        APP.contains("import { ConfirmDialogButton } from \"dialogs/confirm_dialog_button.slint\""),
+        "app.slint 未导入共享确认按钮组件"
+    );
+    let uses = APP.match_indices("ConfirmDialogButton {").count();
+    assert!(
+        uses >= 6,
+        "两处三选的六颗按钮必须都走共享组件，实得 {uses} 处"
+    );
+
+    // ② 两处按钮行各自落在共享组件上，且不再有写死的 38px 按钮（修前红点）。
+    for (marker, label) in [
+        ("if root.quit-confirm-open", "退出三选"),
+        ("if root.new-project-confirm-open", "新建三选"),
+    ] {
+        let block = APP
+            .split_once(marker)
+            .unwrap_or_else(|| panic!("缺 {label} 对话框"))
+            .1;
+        let block = head_slice(block, block.find("\n        }\n").unwrap_or(block.len()));
+        assert!(
+            block.contains("ConfirmDialogButton {"),
+            "{label} 未用共享按钮组件"
+        );
+        assert!(
+            !block.contains("min-height: 38px"),
+            "{label} 仍写死 38px 最小高度（按钮被拉伸的根源）"
+        );
+        assert!(
+            block.contains("horizontal-stretch: 1;"),
+            "{label} 缺右对齐 spacer：按钮会被 HorizontalLayout 等分拉宽"
+        );
+        assert!(
+            block.contains("spacing: Tokens.space-4;"),
+            "{label} 按钮间距未走设计令牌"
+        );
+        assert!(
+            block.contains("width: 520px;") && block.contains("height: 148px;"),
+            "{label} 对话框未收紧（修前是 460x210，按钮被余高拉高）"
+        );
+    }
+
+    // ③ 共享组件自身：同高定宽、文字自适应、不裁切、两主题同一份。
+    assert!(
+        CONFIRM_BUTTON.contains("height: 32px;"),
+        "按钮高度必须固定为标准 32px，不能靠 min-height + 拉伸"
+    );
+    assert!(
+        CONFIRM_BUTTON.contains("preferred-width: max(84px, caption.preferred-width + 24px)"),
+        "按钮宽度必须按文案 + 标准内边距自适应"
+    );
+    assert!(
+        CONFIRM_BUTTON.contains("horizontal-stretch: 0;"),
+        "按钮不得被 HorizontalLayout 等分拉宽"
+    );
+    assert!(
+        CONFIRM_BUTTON.contains("wrap: word-wrap;") && !CONFIRM_BUTTON.contains("overflow: elide;"),
+        "九语长译文必须折行，不许省略号裁切"
+    );
+    assert!(
+        CONFIRM_BUTTON.contains("primary ? 12px : 0px"),
+        "主按钮只允许略宽一档（12px），不得夸张"
+    );
+    for token in [
+        "Tokens.gold-bright",
+        "Tokens.light-ink-0",
+        "Tokens.bg-void",
+        "Tokens.radius-sm",
+        "Tokens.ink-1",
+    ] {
+        assert!(
+            CONFIRM_BUTTON.contains(token),
+            "按钮配色/圆角必须走 Tokens（两主题同一份），缺 {token}"
+        );
+    }
 }
