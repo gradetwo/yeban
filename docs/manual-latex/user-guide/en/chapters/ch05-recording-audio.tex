@@ -18,14 +18,15 @@ material goes into the project's asset pool and travels with it.
 
 \section{Recording Flow and Input Monitoring}
 
-\subsection{Open the record panel}
+\subsection{Start recording}
 
-File $\to$ Record WAV in Real Time... opens the recording panel. It has an Arm switch,
-input-device selection and an input test; the recording path uses the project's sample
-rate (48 kHz by default). Transport keys are recording-aware: stopping ends the write
-rather than quietly carrying on.
-
-\screenshot{ch05-record-panel}{The recording panel with the Arm switch, input-device selection and level monitoring}
+Recording is not done from a separate panel; it takes three steps. First pick the
+input device in Settings $\to$ Audio... and watch the input level (shown live while
+the panel is open) to confirm a signal is coming in. Then arm the target track with
+the Arm [R] button in its track header. Finally press the record button (●) in the
+transport bar to start recording, and press it again to stop. The recording path uses
+the project's sample rate (48 kHz by default). Transport keys are recording-aware:
+stopping ends the write rather than quietly carrying on.
 
 \subsection{Where recordings land}
 
@@ -124,7 +125,7 @@ machine does not turn it silent.
 \hline
 Section & Help topic \\
 \hline
-Record panel / input monitoring & \texttt{record-panel-input} \\
+Start recording / input monitoring & \texttt{record-panel-input} \\
 Where recordings land & \texttt{record-landing} \\
 Import and place & \texttt{audio-import-place} \\
 Trim and fade & \texttt{audio-trim-fade} \\
@@ -137,7 +138,7 @@ Asset pool and audio assets & \texttt{audio-asset-pool} \\
 \paragraph{What you will be able to do} Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.
 
 \begin{exercise}
-Create an audio track and put the playhead at 001.01.000; record two bars with Record WAV in Real Time... and stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
+Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm [R] button, then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
 \end{exercise}
 
 \section*{Further Reading}
