@@ -1969,13 +1969,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "seconds",
                 "number",
                 false,
-                "录制秒数 (> 0; 上限 3600 秒); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped`",
+                "录制秒数 (> 0; 上限 3600 秒, 且 seconds × sampleRate ≤ 11520000 帧); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped`",
             ),
             param(
                 "sampleRate",
                 "integer",
                 false,
-                "采样率 (Hz, > 0); 缺省 48000",
+                "采样率 (Hz): 只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000; 缺省 48000。其它值 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
             param(
                 "channels",
@@ -1987,13 +1987,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "capacityFrames",
                 "integer",
                 false,
-                "无锁环容量 (帧, > 0); 缺省 = 采样率 × 1000ms / 1000 (即 1 秒的环)。故意给小的值可观测到 `dropped`",
+                "无锁环容量 (帧, > 0, ≤ 1920000 = 192 kHz 下 10 秒); 缺省 = 采样率 × 1000ms / 1000 (即 1 秒的环)。故意给小的值可观测到 `dropped`",
             ),
             param(
                 "drainBatch",
                 "integer",
                 false,
-                "抽取批大小 (帧/次 `pump`, > 0); 缺省 4096。生产与消费按它**交错**",
+                "抽取批大小 (帧/次 `pump`, > 0, ≤ 1920000); 缺省 4096。生产与消费按它**交错**",
             ),
             param(
                 "toneHz",

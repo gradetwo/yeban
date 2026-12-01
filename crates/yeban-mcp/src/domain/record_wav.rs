@@ -46,7 +46,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use yeban_model::AssetHash;
-use yeban_record::{RecordDrain, record_channel};
+use yeban_record::{RecordDrain, record_channel, record_channel_preflight};
 
 use super::error::Fault;
 use super::render;
@@ -78,7 +78,30 @@ pub const DEFAULT_DRAIN_BATCH: u32 = 4_096;
 /// 单次录制的秒数上限（防呆闸门：不设它，一个 `seconds: 1e9` 会申请无界缓冲）。
 ///
 /// T-FIX-512：引用共享定义，⛔ 不再另写 `3600.0` 常量。数值逐字不变。
+/// 注意：`seconds × sampleRate` 另有 [`MAX_TOTAL_FRAMES`] 总帧数闸门；在 192 kHz
+/// 下实际秒数上限是 60 秒，而不是这里的 3600 秒。
 pub const MAX_SECONDS: f64 = yeban_model::MAX_MASTER_SECONDS;
+
+/// 工程支持的最高采样率（Hz）。依据 `yeban_model::SampleRate::ALL` 的最大项
+/// （192 kHz）；`sampleRate` 只接受这五个工程采样率，⛔ 不接受任意正整数。
+pub const MAX_SAMPLE_RATE_HZ: u32 = yeban_model::SampleRate::Hz192000.hz();
+
+/// 无锁环容量上限（帧）：最高采样率下 10 秒。
+///
+/// 环是**抖动缓冲**，不是整段录音的存储；容量再大只会白占内存。默认容量是
+/// 1 秒的帧数，10 秒已留足余量。最坏分配 = 1_920_000 × 2 声道 × 4 B ≈ 15.36 MB。
+pub const MAX_CAPACITY_FRAMES: usize = MAX_SAMPLE_RATE_HZ as usize * 10;
+
+/// 单次请求派生的总帧数上限：最高采样率下 60 秒（11_520_000 帧）。
+///
+/// 本工具把全部样本攒在 `SampleSink.samples` 里再编码，总帧数必须独立封顶：
+/// 最坏常驻 ≈ 11_520_000 × 2 × 4 B ≈ 92 MB（f32 样本）＋ 69 MB（24-bit WAV），
+/// 约 161 MB；不会再让 `seconds × sampleRate` 把进程拖进无界分配。
+pub const MAX_TOTAL_FRAMES: u64 = MAX_SAMPLE_RATE_HZ as u64 * 60;
+
+/// 抽取批上限（帧/次）。批再大也一次抽不干超过环的容量（`drain_frames` 用
+/// `available / channels` 截顶），因此以环容量为上限；它本身不按批大小分配。
+pub const MAX_DRAIN_BATCH: usize = MAX_CAPACITY_FRAMES;
 
 #[cfg(test)]
 mod master_cap_tests {
@@ -88,6 +111,97 @@ mod master_cap_tests {
     fn record_seconds_cap_is_the_shared_master_cap() {
         assert_eq!(MAX_SECONDS, yeban_model::MAX_MASTER_SECONDS);
         assert_eq!(MAX_SECONDS, 3_600.0);
+    }
+
+    /// 校验阶段就必须拒绝超大乘数；这里只调 `validate`，⛔ 不进入 `record`，
+    /// 因此判据本身不会真的执行巨量分配（Issue ISS-MX3CEGTI-AA6DD3）。
+    #[test]
+    fn oversized_sample_rate_capacity_and_total_frames_are_rejected_at_validate() {
+        use crate::tools::ErrorCode;
+
+        fn args(pairs: &[(&str, serde_json::Value)]) -> serde_json::Map<String, serde_json::Value> {
+            let mut map = serde_json::Map::new();
+            map.insert(
+                "path".to_owned(),
+                serde_json::json!("/tmp/record-over-cap.wav"),
+            );
+            for (key, value) in pairs {
+                map.insert((*key).to_owned(), value.clone());
+            }
+            map
+        }
+
+        for rate in yeban_model::SampleRate::ALL {
+            assert!(
+                super::validate(&args(&[("sampleRate", serde_json::json!(rate.hz()))])).is_ok(),
+                "工程支持的 {} Hz 必须放行",
+                rate.hz()
+            );
+        }
+
+        let fault = super::validate(&args(&[(
+            "sampleRate",
+            serde_json::json!(4_294_967_295u32),
+        )]))
+        .expect_err("u32::MAX 采样率必须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        match fault {
+            super::Fault::Domain {
+                data: Some(data), ..
+            } => {
+                assert_eq!(data["reason"], serde_json::json!("sampleRateUnsupported"));
+                assert_eq!(data["argument"], serde_json::json!("sampleRate"));
+                assert_eq!(data["actual"], serde_json::json!(4_294_967_295u32));
+                assert_eq!(data["max"], serde_json::json!(192_000));
+            }
+            other => panic!("期望带 data 的领域失败，实际 {other:?}"),
+        }
+
+        let fault = super::validate(&args(&[(
+            "capacityFrames",
+            serde_json::json!(1_000_000_000_000u64),
+        )]))
+        .expect_err("1e12 帧容量必须拒绝");
+        match fault {
+            super::Fault::Domain {
+                data: Some(data), ..
+            } => {
+                assert_eq!(data["reason"], serde_json::json!("capacityFramesExceedCap"));
+                assert_eq!(data["argument"], serde_json::json!("capacityFrames"));
+                assert_eq!(data["max"], serde_json::json!(1_920_000));
+            }
+            other => panic!("期望带 data 的领域失败，实际 {other:?}"),
+        }
+
+        let fault = super::validate(&args(&[
+            ("seconds", serde_json::json!(3_600.0)),
+            ("sampleRate", serde_json::json!(192_000u32)),
+        ]))
+        .expect_err("3600 秒 @192 kHz 的总帧数必须拒绝");
+        match fault {
+            super::Fault::Domain {
+                data: Some(data), ..
+            } => {
+                assert_eq!(data["reason"], serde_json::json!("totalFramesExceedCap"));
+                assert_eq!(data["maxTotalFrames"], serde_json::json!(11_520_000));
+            }
+            other => panic!("期望带 data 的领域失败，实际 {other:?}"),
+        }
+
+        let fault = super::validate(&args(&[(
+            "drainBatch",
+            serde_json::json!(1_000_000_000_000u64),
+        )]))
+        .expect_err("1e12 帧抽取批必须拒绝");
+        match fault {
+            super::Fault::Domain {
+                data: Some(data), ..
+            } => {
+                assert_eq!(data["reason"], serde_json::json!("drainBatchExceedCap"));
+                assert_eq!(data["argument"], serde_json::json!("drainBatch"));
+            }
+            other => panic!("期望带 data 的领域失败，实际 {other:?}"),
+        }
     }
 }
 
@@ -116,6 +230,11 @@ pub struct RecordRequest {
 }
 
 /// 解析并**校验** `yeban_record_wav` 的实参（⛔ 不碰文件系统）。
+///
+/// 资源闸门（Issue ISS-MX3CEGTI-AA6DD3）：`sampleRate` 只接受工程支持的
+/// 44.1/48/88.2/96/192 kHz；`capacityFrames` ≤ [`MAX_CAPACITY_FRAMES`]；
+/// `drainBatch` ≤ [`MAX_DRAIN_BATCH`]；`seconds × sampleRate` ≤ [`MAX_TOTAL_FRAMES`]。
+/// 越界全部在参数层返回 `INVALID_PARAMETER_RANGE`，⛔ 不进入分配/渲染。
 ///
 /// # Errors
 ///
@@ -177,6 +296,42 @@ pub fn validate(
                 )
             })?,
     };
+    if yeban_model::SampleRate::from_hz(sample_rate).is_err() {
+        let allowed = yeban_model::SampleRate::ALL.map(yeban_model::SampleRate::hz);
+        let min_rate = allowed[0];
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`sampleRate` 必须是工程支持的采样率之一 ({allowed:?} Hz), 实际收到 {sample_rate}"
+            ),
+            serde_json::json!({
+                "reason": "sampleRateUnsupported",
+                "argument": "sampleRate",
+                "actual": sample_rate,
+                "allowed": allowed,
+                "min": min_rate,
+                "max": MAX_SAMPLE_RATE_HZ,
+            }),
+        ));
+    }
+    let requested_frames = (seconds * f64::from(sample_rate)) as u64;
+    if requested_frames > MAX_TOTAL_FRAMES {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`seconds × sampleRate` 派生总帧数超出单次上限 ({MAX_TOTAL_FRAMES} 帧), 实际 {requested_frames} 帧 ({seconds} 秒 @ {sample_rate} Hz)"
+            ),
+            serde_json::json!({
+                "reason": "totalFramesExceedCap",
+                "argument": "seconds×sampleRate",
+                "seconds": seconds,
+                "sampleRate": sample_rate,
+                "requestedFrames": requested_frames,
+                "minTotalFrames": 1u64,
+                "maxTotalFrames": MAX_TOTAL_FRAMES,
+            }),
+        ));
+    }
     let channels = match arguments.get("channels") {
         None => DEFAULT_CHANNELS,
         Some(value) => value
@@ -205,6 +360,19 @@ pub fn validate(
                 )
             })?,
     };
+    if capacity_frames > MAX_CAPACITY_FRAMES {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`capacityFrames` 超出上限 ({MAX_CAPACITY_FRAMES} 帧), 实际 {capacity_frames}"),
+            serde_json::json!({
+                "reason": "capacityFramesExceedCap",
+                "argument": "capacityFrames",
+                "actual": capacity_frames,
+                "min": 1usize,
+                "max": MAX_CAPACITY_FRAMES,
+            }),
+        ));
+    }
     let drain_batch = match arguments.get("drainBatch") {
         None => DEFAULT_DRAIN_BATCH as usize,
         Some(value) => value
@@ -218,6 +386,19 @@ pub fn validate(
                 )
             })?,
     };
+    if drain_batch > MAX_DRAIN_BATCH {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`drainBatch` 超出上限 ({MAX_DRAIN_BATCH} 帧), 实际 {drain_batch}"),
+            serde_json::json!({
+                "reason": "drainBatchExceedCap",
+                "argument": "drainBatch",
+                "actual": drain_batch,
+                "min": 1usize,
+                "max": MAX_DRAIN_BATCH,
+            }),
+        ));
+    }
     let tone_hz = match arguments.get("toneHz") {
         None => DEFAULT_TONE_HZ,
         Some(value) => {
@@ -427,6 +608,19 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     let total_frames = request.requested_frames();
     let channels = usize::from(request.channels);
     // ---- ① 构造期：**唯一分配点** ----
+    // 先用可失败预留预探同尺寸；rtrb 0.15 没有 try_new，真正分配仍不可失败，
+    // 但上界已把最大环压到 ~15 MB，再预探一次可把明显 OOM 变成结构化错误。
+    record_channel_preflight(request.capacity_frames, request.channels).map_err(|error| {
+        Fault::domain_with_data(
+            ErrorCode::RenderFailed,
+            format!("录音环容量预留失败: {error}"),
+            serde_json::json!({
+                "reason": "recordRingCapacityReserveFailed",
+                "capacityFrames": request.capacity_frames,
+                "channels": request.channels,
+            }),
+        )
+    })?;
     let (mut sender, receiver) = record_channel(request.capacity_frames, request.channels);
     // ---- ② 生产端 ＋ ③ 消费端**交错**（贴近真实双线程拓扑）----
     let mut drain = RecordDrain::new(receiver, SampleSink::default());

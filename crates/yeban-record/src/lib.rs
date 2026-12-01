@@ -75,6 +75,27 @@ pub fn record_channel(capacity_frames: usize, channels: u16) -> (RecordSender, R
     )
 }
 
+/// 用**可失败预留**预探 [`record_channel`] 需要的内存，失败时不让调用方进入
+/// `RingBuffer::new`。
+///
+/// `rtrb 0.15` 的 `RingBuffer::new` 没有 `try_new`，真正的那次分配仍是不可失败的；
+/// 本函数先对**同样样本数**做 `Vec::try_reserve_exact`，把"明显拿不到内存"的情况
+/// 变成 `Err`，而不是直接走到 `RingBuffer::new`。探测用的 `Vec` 在返回前释放，
+/// 峰值不会翻倍。
+///
+/// # Errors
+///
+/// 预留失败（容量溢出或分配器拒绝）⇒ [`std::collections::TryReserveError`]。
+pub fn record_channel_preflight(
+    capacity_frames: usize,
+    channels: u16,
+) -> Result<(), std::collections::TryReserveError> {
+    let samples = capacity_frames.saturating_mul(usize::from(channels.max(1)));
+    let mut probe: Vec<f32> = Vec::new();
+    probe.try_reserve_exact(samples.max(1))?;
+    Ok(())
+}
+
 impl RecordSender {
     /// 声道数。
     #[must_use]
@@ -307,7 +328,15 @@ pub fn push_input_block(sender: &mut RecordSender, block: &[f32], channels: u16)
 mod tests {
     use crate::push_input_block;
     use crate::record_channel;
+    use crate::record_channel_preflight;
     use std::io::Cursor;
+
+    /// 预探：小容量可预留；`usize::MAX` 必然容量溢出，返回 `Err` 而不是 panic。
+    #[test]
+    fn preflight_reports_capacity_overflow_without_allocating() {
+        assert!(record_channel_preflight(16, 2).is_ok());
+        assert!(record_channel_preflight(usize::MAX, 2).is_err());
+    }
 
     /// 判据 ①：推入的帧能**整帧**取回，且**逐样本**一致（数量 + 值）。
     #[test]

@@ -1812,7 +1812,7 @@
         "yeban_record_wav": {
           "title": "yeban_record_wav",
           "type": "object",
-          "description": "按 ARCH-REC-001 的三段（构造期预分配无锁环 + 整帧原子推送 + 后台抽干）录一段内存测试音（440 Hz 正弦，⛔ 不是声卡）成 24-bit RIFF WAV 并原子落盘。 dropped 是帧级读数（引擎的 dropped_frames 是样本级）。",
+          "description": "按 ARCH-REC-001 的三段（构造期预分配无锁环 + 整帧原子推送 + 后台抽干）录一段内存测试音（440 Hz 正弦，⛔ 不是声卡）成 24-bit RIFF WAV 并原子落盘。 dropped 是帧级读数（引擎的 dropped_frames 是样本级）。资源闸门：sampleRate 只接受工程支持的 44100/48000/88200/96000/192000；capacityFrames ≤ 1920000（192 kHz 下 10 秒）；drainBatch ≤ 1920000；seconds × sampleRate ≤ 11520000 帧（192 kHz 下 60 秒）。越界一律 INVALID_PARAMETER_RANGE，data 给出参数名、实际值与合法区间。",
           "properties": {
             "path": {
               "type": "string",
@@ -1820,12 +1820,18 @@
             },
             "seconds": {
               "type": "number",
-              "description": "录制秒数（> 0；上限 3600）；缺省 2.0。实际写出帧数由环与抽干决定，响应分列 requestedFrames / framesWritten / dropped。"
+              "description": "录制秒数（> 0；上限 3600，且 seconds × sampleRate ≤ 11520000 帧）；缺省 2.0。实际写出帧数由环与抽干决定，响应分列 requestedFrames / framesWritten / dropped。"
             },
             "sampleRate": {
               "type": "integer",
-              "minimum": 1,
-              "description": "采样率 (Hz, > 0)；缺省 48000。"
+              "enum": [
+                44100,
+                48000,
+                88200,
+                96000,
+                192000
+              ],
+              "description": "采样率 (Hz)：只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000；缺省 48000。其它值 ⇒ INVALID_PARAMETER_RANGE（data.reason=sampleRateUnsupported）。"
             },
             "channels": {
               "type": "integer",
@@ -1836,12 +1842,14 @@
             "capacityFrames": {
               "type": "integer",
               "minimum": 1,
-              "description": "无锁环容量（帧，> 0）；缺省 = 1 秒的帧数。给小的值可观测到 dropped。"
+              "maximum": 1920000,
+              "description": "无锁环容量（帧，> 0，≤ 1920000 = 192 kHz 下 10 秒）；缺省 = 1 秒的帧数。给小的值可观测到 dropped。"
             },
             "drainBatch": {
               "type": "integer",
               "minimum": 1,
-              "description": "抽取批大小（帧/次 pump，> 0）；缺省 4096。生产与消费按它交错。"
+              "maximum": 1920000,
+              "description": "抽取批大小（帧/次 pump，> 0，≤ 1920000）；缺省 4096。生产与消费按它交错。"
             },
             "toneHz": {
               "type": "number",

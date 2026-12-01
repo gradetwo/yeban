@@ -302,6 +302,35 @@ fn bad_arguments_are_structured_errors() {
             "badTone",
             serde_json::json!({ "path": scratch.text("h.wav"), "toneHz": -5 }),
         ),
+        (
+            "sampleRateOverCap",
+            serde_json::json!({
+                "path": scratch.text("i.wav"),
+                "sampleRate": 4_294_967_295u32,
+            }),
+        ),
+        (
+            "capacityOverCap",
+            serde_json::json!({
+                "path": scratch.text("j.wav"),
+                "capacityFrames": 1_000_000_000_000u64,
+            }),
+        ),
+        (
+            "drainBatchOverCap",
+            serde_json::json!({
+                "path": scratch.text("k.wav"),
+                "drainBatch": 1_000_000_000_000u64,
+            }),
+        ),
+        (
+            "totalFramesOverCap",
+            serde_json::json!({
+                "path": scratch.text("l.wav"),
+                "seconds": 3_600.0,
+                "sampleRate": 192_000,
+            }),
+        ),
     ] {
         let response = call_tool(&mut dispatcher, "yeban_record_wav", arguments);
         assert_eq!(response["status"], "error", "[{label}]: {response}");
@@ -311,7 +340,8 @@ fn bad_arguments_are_structured_errors() {
         );
     }
     for name in [
-        "a.wav", "b.wav", "c.wav", "d.wav", "e.wav", "f.wav", "g.wav", "h.wav",
+        "a.wav", "b.wav", "c.wav", "d.wav", "e.wav", "f.wav", "g.wav", "h.wav", "i.wav", "j.wav",
+        "k.wav", "l.wav",
     ] {
         assert!(
             !scratch.join(name).exists(),
