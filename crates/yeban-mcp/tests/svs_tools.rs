@@ -482,7 +482,7 @@ fn submit_rejects_bad_parts_shapes_in_band() {
         "synthesize_singing",
         json!({"parts": valid_parts(), "service_url": "https://example.com"}),
     );
-    assert_in_band_error(&result, "IO_ERROR", "httpsNotSupported");
+    assert_in_band_error(&result, "INVALID_PARAMETER_RANGE", "serviceUrlNotLoopback");
     assert_eq!(stub.requests.load(Ordering::SeqCst), before);
 }
 
