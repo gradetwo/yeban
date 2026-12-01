@@ -17927,6 +17927,79 @@ fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<S
     fields
 }
 
+/// WAV 导出失败的磁盘面下一步（`Write` / `Io` 与其余变体的既有文案，逐字保留）。
+const WAV_EXPORT_DISK_NEXT: &str =
+    "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。";
+
+/// ⭐ **SFZ 拒绝的下一步**：与 `WavExportError::Sfz` 正文同一方向。
+///
+/// 正文（`render_core::sfz_silent_track_refusal`）已写明"先修 sample= 相对路径…
+/// 或把该轨的采样器解绑"；`next` 若还说"检查磁盘可写"就把用户指到错误方向。
+const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字节已按 \
+     assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。";
+
+/// WAV 导出失败的**结构化下一步**：按 [`crate::export_wav::WavExportError`] 变体分支。
+///
+/// `Sfz`（模型 SFZ 链条读不到 / 全缺样本拒绝）⇒ sample=/采样器面；
+/// `Write` / `Io`（真实落盘、读结果失败）⇒ 磁盘可写面；其余变体维持既有磁盘文案
+/// （本单不扩大口径，⛔ 不顺手改别的失败指引）。
+fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> &'static str {
+    match error {
+        crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT,
+        crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
+            WAV_EXPORT_DISK_NEXT
+        }
+        _ => WAV_EXPORT_DISK_NEXT,
+    }
+}
+
+#[cfg(test)]
+mod export_wav_failure_next_tests {
+    use super::{WAV_EXPORT_DISK_NEXT, export_wav_failure_next};
+    use crate::export_wav::WavExportError;
+
+    /// 判据 1：SFZ 拒绝的 `next` 与正文同向（sample=/采样器解绑），⛔ 不提磁盘。
+    #[test]
+    fn sfz_refusal_next_points_at_samples_not_disk() {
+        let error = WavExportError::Sfz(
+            "拒绝导出：SFZ 轨「Lead」没有可读样本（2 个样本读失败：[\"a.wav\", \"b.wav\"]），\
+             且 3 条排程音符打中了它的区域——导出会是缺轨的静音文件；\
+             先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取，\
+             或把该轨的采样器解绑"
+                .to_owned(),
+        );
+        let next = export_wav_failure_next(&error);
+        assert!(
+            next.contains("sample="),
+            "Sfz 的 next 必须指向 sample=：{next}"
+        );
+        assert!(
+            next.contains("采样器解绑") || next.contains("采样器"),
+            "Sfz 的 next 必须给出解绑采样器的出路：{next}"
+        );
+        assert!(
+            !next.contains("磁盘") && !next.contains("可写目录"),
+            "Sfz 拒绝 ⛔ 不能提磁盘/可写目录（会把用户指到写权限）：{next}"
+        );
+    }
+
+    /// 判据 2：写入/读结果失败仍是磁盘文案，且与既有原文逐字一致。
+    #[test]
+    fn write_and_io_next_keep_disk_guidance() {
+        for error in [
+            WavExportError::Write("磁盘已满".to_owned()),
+            WavExportError::Io("读取导出结果失败".to_owned()),
+        ] {
+            let next = export_wav_failure_next(&error);
+            assert_eq!(
+                next, WAV_EXPORT_DISK_NEXT,
+                "写入/读结果失败的 next 必须是既有磁盘文案：{next}"
+            );
+            assert!(next.contains("磁盘空间") && next.contains("可写目录"));
+        }
+    }
+}
+
 /// 把一条回执写进界面（**唯一**的写入点：成功与失败都从这里过）。
 ///
 /// 它同时把**两条**专用行（母带削波警示 / 导入损失摘要）清空 —— 除各自唯一的
@@ -25204,10 +25277,12 @@ pub fn wire_module_actions_with_shared(
                                 warnings.push(format!("⚠ 持久化警告：{durability}"));
                             }
                             let warning = warnings.join(" ");
-                            let durability_clause = report.durability_warning.as_deref().map_or_else(
-                                String::new,
-                                |value| format!("（持久化警告：{value}）"),
-                            );
+                            let durability_clause = report
+                                .durability_warning
+                                .as_deref()
+                                .map_or_else(String::new, |value| {
+                                    format!("（持久化警告：{value}）")
+                                });
                             let success_line = if report.render_empty {
                                 format!("导出 WAV 完成（全静音）{durability_clause} · {landed}")
                             } else {
@@ -25251,7 +25326,7 @@ pub fn wire_module_actions_with_shared(
                                     &module_error_fields_with_next(
                                         "export-wav",
                                         &reason,
-                                        "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。",
+                                        export_wav_failure_next(&error),
                                     ),
                                 ),
                                 false,
