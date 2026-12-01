@@ -13362,6 +13362,74 @@ fn refuse_save_while_recording(ui: &MainWindow) -> bool {
     true
 }
 
+/// 另存为 / 未命名工程保存的**默认文件名**：取工程标题，清洗成跨平台可用的文件名。
+///
+/// 修前两处调用点都写死 `"project.yeban"`（ISS-MX4RG7WX-B9A8B2）：菜单里的
+/// 「另存为」打开后建议名不跟随工程，用户很容易把新工程直接覆盖到旧文件上。
+/// 本函数只做"标题 → 文件名"的纯变换，⛔ 不查磁盘、⛔ 不决定目录（那是调用方的
+/// `PickerRequest` 与 `confirm_overwrite` 的职责）。
+///
+/// 规则：
+/// 1. Windows 禁止的 `<>:"/\\|?*` 与控制字符一律换成空格，连续空白压成一个；
+/// 2. Windows 保留设备名（`CON` / `NUL` / `COM1` …）前加 `_`，避免创建失败；
+/// 3. 去掉首尾空白与结尾的点（Windows 会静默去掉结尾点，导致实际文件名与建议名不符）；
+/// 4. 标题已带 `.yeban` 后缀不重复追加；空标题 / 全是非法字符时回退 `project.yeban`；
+/// 5. 文件名主体最多 100 个字符，避免超过常见文件系统上限。
+#[must_use]
+pub fn default_project_file_name(title: &str) -> String {
+    let mut cleaned = String::with_capacity(title.len());
+    for ch in title.chars() {
+        if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            cleaned.push(' ');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    let mut stem: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if stem.to_ascii_lowercase().ends_with(".yeban") {
+        // 后缀是 6 个 ASCII 字节 ⇒ 截断点必在 UTF-8 边界上。
+        stem.truncate(stem.len() - 6);
+    }
+    let stem = stem.trim().trim_end_matches('.').trim();
+    let mut stem: String = stem.chars().take(100).collect();
+    while stem.ends_with(' ') || stem.ends_with('.') {
+        stem.pop();
+    }
+    if stem.is_empty() {
+        return "project.yeban".to_owned();
+    }
+    let upper = stem.to_ascii_uppercase();
+    let reserved = matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+    if reserved {
+        stem.insert(0, '_');
+    }
+    format!("{stem}.yeban")
+}
+
 /// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
 ///
 /// 它把两件事接起来，别的一件都不做：
@@ -13464,6 +13532,11 @@ pub fn wire_save_with_engine(
     // （打开 B 之后 20 s 旁挂不再把 B 写进 A 的 `.recover`）。
     let recovery_live = live_port.clone();
     let recovery_project = std::rc::Rc::clone(&port.project);
+    // 「另存为」的默认文件名 / 起始目录要读**此刻**的工程与会话目标 —— 这两个句柄
+    // 必须在 `on_save_project` 闭包搬走 `port` / `live_port` 之前先克隆出来。
+    let target_save_as = port.target.clone();
+    let title_project_save_as = std::rc::Rc::clone(&port.project);
+    let title_live_save_as = live_port.clone();
     let weak = ui.as_weak();
     ui.on_save_project(move || {
         let Some(ui) = weak.upgrade() else {
@@ -13496,6 +13569,13 @@ pub fn wire_save_with_engine(
         // 那个 `Ref` 临时量会活到整个 `match` 结束（临时量作用域），
         // 于是下面 `None` 臂里的 `chosen.borrow_mut()` 当场 panic（`RefCell already borrowed`）。
         let remembered = chosen.borrow().clone();
+        // 「另存为」那一跳的起始目录：当前目标所在目录（没有目标 ⇒ 交给平台缺省）。
+        // 在 `remembered` 被 `match` 搬走之前先取出来。
+        let start_dir = remembered
+            .as_ref()
+            .or(port.target.as_ref())
+            .and_then(|path| path.parent())
+            .map(std::path::Path::to_path_buf);
         let target = match remembered.or_else(|| port.target.clone()) {
             Some(path) => Some(path),
             None => {
@@ -13520,13 +13600,34 @@ pub fn wire_save_with_engine(
                 // `on_save_project` 体内是空操作（实测：对话框问了、文件没写、状态栏空）。
                 // 直接问**同一个** picker 能力面（标题与「另存为」一致），选中的路径
                 // 记进 `chosen`，随后仍走本闭包那唯一一条落盘链。
-                let picked = picker.choose_save(
-                    &crate::file_picker::PickerRequest::save("另存为", "project.yeban")
-                        .with_extensions(["yeban"]),
-                );
+                let title = live_port
+                    .as_ref()
+                    .and_then(|live| live.try_project())
+                    .map_or_else(
+                        || port.project.borrow().title.clone(),
+                        |project| project.title,
+                    );
+                let mut request = crate::file_picker::PickerRequest::save(
+                    "另存为",
+                    default_project_file_name(&title),
+                )
+                .with_extensions(["yeban"]);
+                if let Some(dir) = start_dir.clone() {
+                    request = request.in_directory(dir);
+                }
+                let picked = picker.choose_save(&request);
                 match picked {
                     Some(path) => {
                         let path = crate::file_picker::with_default_extension(path, "yeban");
+                        // 未命名工程的保存也会落进「另存为」这一跳：用户可能挑了一个
+                        // **已有**文件。⛔ 不把平台保存对话框的"是否替换"当契约 ——
+                        // 脚本实现 / 控制面装配都可能直接返回已有路径 ⇒ 必须显式确认。
+                        if port.target.as_deref() != Some(path.as_path())
+                            && path.exists()
+                            && !picker.confirm_overwrite(&path)
+                        {
+                            return;
+                        }
                         *chosen.borrow_mut() = Some(path.clone());
                         Some(path)
                     }
@@ -13724,14 +13825,48 @@ pub fn wire_save_with_engine(
             if refuse_save_while_recording(&ui) {
                 return;
             }
-            let picked = picker_save_as.choose_save(
-                &crate::file_picker::PickerRequest::save("另存为", "project.yeban")
-                    .with_extensions(["yeban"]),
-            );
+            // 默认名取**此刻工程**的标题（ISS-MX4RG7WX-B9A8B2）：修前写死
+            // `project.yeban`，菜单打开的「另存为」不跟随工程，用户很容易把新工程
+            // 覆盖到旧文件上。起始目录取当前目标所在目录，保持"另存到附近"的直觉。
+            let title = title_live_save_as
+                .as_ref()
+                .and_then(|live| live.try_project())
+                .map_or_else(
+                    || title_project_save_as.borrow().title.clone(),
+                    |project| project.title,
+                );
+            // 当前目标 = 上一次对话框挑的（含另存为）优先，其次装配期目标。
+            // 每次另存为之后再来一次时，起始目录与"是否覆盖当前文件"都跟着新目标走。
+            let current_target = chosen_save_as
+                .borrow()
+                .clone()
+                .or_else(|| target_save_as.clone());
+            let mut request = crate::file_picker::PickerRequest::save(
+                "另存为",
+                default_project_file_name(&title),
+            )
+            .with_extensions(["yeban"]);
+            if let Some(dir) = current_target
+                .as_ref()
+                .and_then(|path| path.parent())
+                .map(std::path::Path::to_path_buf)
+            {
+                request = request.in_directory(dir);
+            }
+            let picked = picker_save_as.choose_save(&request);
             let Some(path) = picked else {
                 return;
             };
             let path = crate::file_picker::with_default_extension(path, "yeban");
+            // 覆盖既有文件必须有**显式确认**（⛔ 不把平台保存对话框的"是否替换"
+            // 当契约：脚本实现 / 控制面装配都可能直接返回已有路径）。选中的正是
+            // 当前目标时等同于普通保存，不再多问一次。
+            if current_target.as_deref() != Some(path.as_path())
+                && path.exists()
+                && !picker_save_as.confirm_overwrite(&path)
+            {
+                return;
+            }
             // 临时借用在本语句结束处释放 ⇒ 下面重入保存闭包时不会 `already borrowed`。
             *chosen_save_as.borrow_mut() = Some(path);
             ui.invoke_save_project();
@@ -46843,5 +46978,33 @@ mod startup_selection_rebuild_tests {
     #[test]
     fn filtered_out_entry_clears_selection() {
         assert!(!startup_selection_survives_rebuild(2, 2, false));
+mod save_as_default_name_tests {
+    use super::default_project_file_name;
+
+    // ------------------------------------------------ 判据 ISS-MX4RG7WX-B9A8B2
+    /// 默认文件名取工程标题：空格保留、非法字符变空格、后缀不重复。
+    #[test]
+    fn default_project_file_name_follows_the_project_title() {
+        assert_eq!(
+            default_project_file_name("Yeban Model Core Sample"),
+            "Yeban Model Core Sample.yeban"
+        );
+        assert_eq!(default_project_file_name("夜半 Yeban"), "夜半 Yeban.yeban");
+        assert_eq!(default_project_file_name("Song.yeban"), "Song.yeban");
+        assert_eq!(default_project_file_name("Song.YEBAN"), "Song.yeban");
+    }
+
+    /// 非法字符 / 保留设备名 / 空标题都不会产出不可用的建议名。
+    #[test]
+    fn default_project_file_name_sanitizes_and_falls_back() {
+        assert_eq!(default_project_file_name("a/b:c*?\"d"), "a b c d.yeban");
+        assert_eq!(default_project_file_name("   "), "project.yeban");
+        assert_eq!(default_project_file_name("///"), "project.yeban");
+        assert_eq!(default_project_file_name("CON"), "_CON.yeban");
+        assert_eq!(default_project_file_name("com1"), "_com1.yeban");
+        assert_eq!(default_project_file_name("Trailing..."), "Trailing.yeban");
+        let long: String = "长".repeat(300);
+        let name = default_project_file_name(&long);
+        assert_eq!(name.chars().count(), 100 + ".yeban".chars().count());
     }
 }

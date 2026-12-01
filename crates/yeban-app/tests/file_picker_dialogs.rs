@@ -348,7 +348,8 @@ impl Fixture {
 ///
 /// * 按下 `save-project` 之前：`calls == 0`（⛔ 没按就不该弹）；
 /// * 按下之后：`choose_save` 被调用**恰一次**，请求的 `title == "另存为"`（T-FIX-1925：未命名工程按保存走另存为）、
-///   `file_name == Some("project.yeban")`、`extensions == ["yeban"]`；
+///   `file_name` 取**工程标题**（`Yeban Model Core Sample.yeban`，ISS-MX4RG7WX-B9A8B2）、
+///   `extensions == ["yeban"]`；
 /// * `save-status` 是**成功**文案（`save-succeeded == true`）；
 /// * **磁盘上真的出现**那个文件，且能被 `yeban_app::open::open_project_file` 读回。
 ///
@@ -393,7 +394,12 @@ fn saving_without_an_assembly_time_target_asks_the_picker_and_writes_there() {
         "未命名工程的保存必须走另存为，实为 {}",
         req.title
     );
-    assert_eq!(req.file_name.as_deref(), Some("project.yeban"));
+    let expected_default = host::default_project_file_name(&project.title);
+    assert_eq!(
+        req.file_name.as_deref(),
+        Some(expected_default.as_str()),
+        "默认文件名必须取工程标题，⛔ 不再写死 project.yeban"
+    );
     assert!(req.extensions.iter().any(|e| e == "yeban"));
 
     // 磁盘上真的出现那个文件，且能读回同一份工程。
@@ -463,7 +469,7 @@ fn cancelling_the_save_dialog_writes_nothing_and_reports_nothing() {
 /// # 判定量
 ///
 /// * 按下另存为之前：`choose_save` 被调用 **0** 次；
-/// * 按下之后：恰 **1** 次（`title == "另存为"`、`file_name == Some("project.yeban")`、
+/// * 按下之后：恰 **1** 次（`title == "另存为"`、`file_name` 取工程标题、
 ///   `extensions == ["yeban"]`）；新路径上**真的**出现了一个能读回的容器；
 ///   装配期那个旧文件的字节**一个都没变**（⛔ 另存为丢掉了"新位置"这件事就不叫另存为）；
 /// * 随后再按「保存」（`invoke_save_project`）：对话框**仍然只有 1 次**（不重复问），
