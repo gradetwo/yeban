@@ -464,6 +464,13 @@ pub struct SectionPlan {
     pub sound_sources: Vec<Value>,
     /// **由 [`SectionPlan::ops`] 推导**的未接线项（不是硬编码的声明）。
     pub unwired: Vec<&'static str>,
+    /// theory 路径的**解析回显**（与 [`PlanOptions::progression`] 同一次解析的结果）。
+    ///
+    /// 元素形状与 `yeban_edit_notes` 的 `resolvedParams` 同名同形：`{name, value}`，
+    /// 三条 —— `scale`（归一化调式文本）、`progression`（走向原文）、`chords`
+    /// （逐区段的 `{bar, startTick, durationTicks, root, symbol, degree}`）。
+    /// `'project'` 材料源没有走向可解析 ⇒ 空数组（回执里仍恒发 `resolvedParams`）。
+    pub resolved_params: Vec<Value>,
 }
 
 /// 一个已校验的调性（`"<音名> <调式>"`，大小写不敏感）。
@@ -1796,6 +1803,44 @@ fn theory_spans(
     }
 }
 
+/// `'theory'` 路径的**解析回显**：调式文本 + 走向原文 + 逐区段的实际和弦。
+///
+/// 全部读 [`theory_spans`] 已经算出的 [`ChordSpan`]（同一次解析，⛔ 不另解析一遍）。
+///
+/// 形状与 `yeban_edit_notes` 的 `resolvedParams` 元素一致（`{name, value}`），
+/// 三条：
+/// - `scale`：归一化调式文本（`theory.scale_label`，与 `section_id` 种子同源）；
+/// - `progression`：走向原文（`theory.progression_text`，罗马写法或和弦符号写法都原样）；
+/// - `chords`：逐区段 `{bar, startTick, durationTicks, root, symbol, degree}` ——
+///   `bar` 从 1 起数，`root` 是按该调求出后的根音音名（`C` / `F#` / `Eb`），
+///   `symbol` 是完整和弦记号（`Cmaj7` / `Am` / `G7`），`degree` 是罗马级数原文
+///   （由绝对和弦符号展开的区段没有级数来源 ⇒ `null`）。
+fn theory_resolved_params(
+    theory: &TheoryInput,
+    spans: &[ChordSpan],
+    ticks_per_bar: u64,
+) -> Vec<Value> {
+    let chords: Vec<Value> = spans
+        .iter()
+        .map(|span| {
+            let bar = span.start_tick / ticks_per_bar.max(1) + 1;
+            json!({
+                "bar": bar,
+                "startTick": span.start_tick,
+                "durationTicks": span.duration_ticks,
+                "root": span.chord.root.to_string(),
+                "symbol": span.chord.symbol(),
+                "degree": span.degree.map(|degree| degree.symbol()),
+            })
+        })
+        .collect();
+    vec![
+        json!({ "name": "scale", "value": theory.scale_label }),
+        json!({ "name": "progression", "value": theory.progression_text }),
+        json!({ "name": "chords", "value": chords }),
+    ]
+}
+
 /// `'theory'` 路径的和声内容：声部连接 → 每声部一张确定性音符表。
 ///
 /// 每个和弦跨满 `ChordSpan` 的时值（块状和声节奏），音符起点/时值都是
@@ -3051,6 +3096,9 @@ pub fn plan_with_options(
 
     // 3b. 材料内容：`materialSource` 决定来源，其余装配完全相同。
     //     鼓组/旋律（`ADR-0017`）只追加在和声声部之后，顺序与 `parts` 一致。
+    //     `resolved_params` 在 theory 分支里由同一次 `theory_spans` 的解析结果填 ——
+    //     ⛔ 事后另解析一遍（`T-FIX-2003910`：回执要回显解析后的调号/走向/和弦根音）。
+    let mut resolved_params: Vec<Value> = Vec::new();
     let contents = match &theory_input {
         Some(theory) => {
             // ⭐ `ADR-0036` D1：鼓与旋律共用的网格分辨率。缺省 = 该流派拍号的
@@ -3058,6 +3106,7 @@ pub fn plan_with_options(
             // 越界由 theory 拒绝，上界从它的 `slots` 读回（D3）。
             let onsets_per_bar = grid_onsets_per_bar(theory.rule, onsets_per_bar);
             let spans = theory_spans(project, style_preset, bars, theory)?;
+            resolved_params = theory_resolved_params(theory, &spans, ticks_per_bar);
             let mut contents = theory_contents(
                 style_preset,
                 section_id,
@@ -3382,6 +3431,7 @@ pub fn plan_with_options(
         ops,
         sound_sources,
         unwired,
+        resolved_params,
     })
 }
 

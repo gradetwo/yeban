@@ -4370,6 +4370,9 @@ fn propose_draft_impl(
     call: &ToolCall,
     receipt: Option<ReceiptRequest>,
     sound_sources: Option<Value>,
+    // T-FIX-2003910：解析回显（与 `resolvedParams` 同形）—— 由调用方传入，
+    // `yeban_propose_section` 的 theory 路径因此不再恒发空数组。
+    param_echoes: Vec<Value>,
 ) -> Result<Plan, Fault> {
     let base_commit = domain.active_head().ok_or_else(|| {
         Fault::domain(ErrorCode::Conflict, "主分支没有头提交（提交图谱未初始化）")
@@ -4414,7 +4417,7 @@ fn propose_draft_impl(
         merge_commit_message: arg_str(call, "mergeCommitMessage").map(str::to_owned),
         sfz_load: None,
         sampler_warnings,
-        param_echoes: Vec::new(),
+        param_echoes,
         clip_receipt,
         sound_sources,
     })
@@ -4440,6 +4443,7 @@ fn propose_draft(
         call,
         None,
         None,
+        Vec::new(),
     )
 }
 
@@ -4465,6 +4469,7 @@ fn propose_draft_with_receipt(
         call,
         Some(receipt),
         None,
+        Vec::new(),
     )
 }
 
@@ -4479,6 +4484,7 @@ fn propose_draft_with_sound_sources(
     ops: Vec<Op>,
     call: &ToolCall,
     sound_sources: Vec<Value>,
+    param_echoes: Vec<Value>,
 ) -> Result<Plan, Fault> {
     propose_draft_impl(
         domain,
@@ -4490,6 +4496,7 @@ fn propose_draft_with_sound_sources(
         call,
         None,
         Some(Value::Array(sound_sources)),
+        param_echoes,
     )
 }
 
@@ -4617,6 +4624,7 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         section_plan.ops,
         call,
         section_plan.sound_sources,
+        section_plan.resolved_params,
     )
 }
 
