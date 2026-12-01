@@ -40196,7 +40196,7 @@ fn dispatch_aether_audition(
     ui.set_module_status_succeeded(true);
 }
 
-fn dispatch_aether_command(ui: &MainWindow, cmd: &str) {
+fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) {
     match cmd {
         "file-new" => ui.invoke_new_project(),
         "file-new-from-template" => ui.invoke_new_from_template(),
@@ -40234,6 +40234,36 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str) {
         "track-delete" => ui.invoke_track_delete(),
         "new-midi-clip" => ui.invoke_clip_create(),
         "insert-eq" => ui.invoke_device_insert_eq(),
+        // ⭐ ISS-MX4RG3VB-BAC78E：混音菜单的三条直达命令。三条都复用既有真实落点
+        // （⛔ 不在这里另写编辑实现，也⛔ 不造"点了没反应"的空项）：
+        //   · 声相归中 = `commit_mixer_reset(Pan)`（混音条双击归中的同一个提交）；
+        //   · 插入 EQ = `device-insert-eq`（轨道菜单「插入参量均衡 EQ」的同一条）；
+        //   · 新建发送 = `send-create`（发送条「新建发送」的同一条）。
+        "mixer-pan-center" => {
+            // ⚠ 不能用 `ui.get_selected_track_index()` 直接喂混音条：那是**可见轨道表**
+            // 里 1-based 的位置（含主总线），与"当前编辑轨"不是同一套口径；拿错一格
+            // 会把主总线声相归中（真机读数就是"点了没反应"）。
+            // 主语与发送条 / 设备机架**同一条**：`display_track`（选中轨 or 兜底）。
+            if let Some((port, project)) =
+                port.and_then(|port| port.try_project().map(|project| (port, project)))
+            {
+                {
+                    if let Some(track) = display_track(&ui, &project) {
+                        commit_mixer_reset(
+                            &ui,
+                            port,
+                            &MixerTarget::Track {
+                                index: 0,
+                                track_id: track.id.to_string(),
+                            },
+                            MixerResetField::Pan,
+                        );
+                    }
+                }
+            }
+        }
+        "mixer-insert-eq" => ui.invoke_device_insert_eq(),
+        "mixer-new-send" => ui.invoke_send_create(),
         "insert-reverb" => ui.invoke_device_insert_reverb(),
         "insert-compressor" => {
             let id = ui.get_selected_track_index().max(1);
@@ -41314,7 +41344,7 @@ pub fn wire_aether_actions(
                         let anchor = &other["help-topic:".len()..];
                         crate::help::open_help_topic(&ui, anchor, &port);
                     }
-                    other => dispatch_aether_command(&ui, other),
+                    other => dispatch_aether_command(&ui, other, Some(&port)),
                 }
             }
         }

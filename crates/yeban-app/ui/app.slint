@@ -1570,6 +1570,15 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("主控总线推子归 0dB"); activated => { root.command-execute("master-reset-fader"); } }
             MenuItem { title: @tr("显隐 监听控制室 (Control Room)"); activated => { root.command-execute("toggle-control-room"); } }
+            MenuSeparator {}
+            // ISS-MX4RG3VB-BAC78E：声像 / EQ / 发送三条**直达**命令。每一条都落到
+            // 已有的真实编辑路径上（⛔ 不加空项、⛔ 不另写一套实现）：
+            //   · 声像 → 与混音条双击归中同一条提交（宿主 `commit_mixer_reset(Pan)`）；
+            //   · EQ   → `device-insert-eq`（与轨道菜单「插入参量均衡 EQ」同一条）；
+            //   · 发送 → `send-create`（与发送条「新建发送」同一条）。
+            MenuItem { title: @tr("声像：当前轨归中 (Pan C)"); activated => { root.command-execute("mixer-pan-center"); } }
+            MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("mixer-insert-eq"); } }
+            MenuItem { title: @tr("为当前轨新建发送"); activated => { root.command-execute("mixer-new-send"); } }
         }
         Menu {
             title: @tr("视图");
