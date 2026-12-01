@@ -568,3 +568,77 @@ fn contract_arrangement_source_routes_clicks_to_the_shared_seek_entry() {
         "三处命中面必须共享悬停时间气泡文本"
     );
 }
+
+/// 截取以 `needle` 起头的那一段 Slint 源码：按大括号配平到它自己的闭合 `}`。
+///
+/// 只为“把断言**限定在某个元素块内**”服务 —— 全文件 `contains` 会让别处
+/// 同名字段（`ruler-hit` 也有 `width: parent.width;`）替丢行的元素兜底。
+fn slint_element_block(source: &str, needle: &str) -> String {
+    let start = source
+        .find(needle)
+        .unwrap_or_else(|| panic!("arrangement.slint 必须有 {needle}"));
+    let mut depth = 0i32;
+    let mut opened = false;
+    for (offset, ch) in source[start..].char_indices() {
+        match ch {
+            '{' => {
+                depth += 1;
+                opened = true;
+            }
+            '}' => {
+                depth -= 1;
+                if opened && depth == 0 {
+                    return source[start..start + offset + 1].to_owned();
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("{needle} 的块体没有闭合");
+}
+
+/// ⭐ T-FIX-393：标尺带内部的命中面必须**自带几何**，且这两行只属于它自己。
+///
+/// ## 为什么这条判据按元素块而不是按全文件
+///
+/// 标尺上方还有一条 `ruler-hit` 兜底命中面（T-FIX-982），它同样写着
+/// `width: parent.width;`。全文件 `contains` 口径下，`ruler-touch` 的两行被删掉
+/// 也照样绿 —— 这正是 T-FIX-356 回执 §5(b) 记录的“还原即丢行，套件不红”。
+/// 因此断言按 [`slint_element_block`] 截在 `ruler-touch` 自己的块里。
+///
+/// ## 红对照（实测）
+///
+/// * 删掉块内 `width: parent.width;` ⇒ 本判据红；
+/// * 删掉块内 `height: parent.height;` ⇒ 本判据红；
+/// * 把两行挪到 `ruler-hit` 里（全文件仍有这两串）⇒ 本判据仍红。
+///
+/// ## 边界（⛔ 不冒充已证）
+///
+/// 这是**静态接线**判据：它钉“声明在、而且长在标尺带自己的 TouchArea 上”，
+/// 不证明真窗口里点得动。行为侧由同文件的 ①–⑨（真指针注入 + 命中测试）看守；
+/// 但 ①–⑨ 在删掉这两行时**不会红**：`ruler-hit` 兜底面同样 `ruler-seek`，
+/// 点击照样生效 —— 所以“删行即红”这条只能由本判据承担，⛔ 不能拿 ①–⑨ 冒充。
+#[test]
+fn contract_ruler_touch_declares_its_own_band_geometry() {
+    let arrangement = include_str!("../ui/arrangement.slint");
+    let touch = slint_element_block(arrangement, "ruler-touch := TouchArea");
+    assert!(
+        touch.contains("width: parent.width;"),
+        "标尺带内部 TouchArea 必须横向盖满标尺带；丢掉这一行它就只有自身内容宽（≈0），\
+         命中测试在带内大面积落空：\n{touch}"
+    );
+    assert!(
+        touch.contains("height: parent.height;"),
+        "标尺带内部 TouchArea 必须纵向盖满标尺带；丢掉这一行它只有自身内容高（≈0）：\n{touch}"
+    );
+    assert!(
+        touch.contains("x: 0px;") && touch.contains("y: 0px;"),
+        "命中面必须贴在标尺带左上角，⛔ 不靠父级偏移猜坐标：\n{touch}"
+    );
+    // 反向：兜底命中面不许把这两行“借”给标尺内部（否则本判据会被别处的行喂绿）。
+    let hit = slint_element_block(arrangement, "ruler-hit := TouchArea");
+    assert!(
+        !hit.contains("ruler-touch"),
+        "ruler-hit 与 ruler-touch 必须是两个独立元素，⛔ 不把两块合并成一块来凑几何"
+    );
+}
