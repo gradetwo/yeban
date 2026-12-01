@@ -283,6 +283,34 @@ impl core::fmt::Display for SfzLoadError {
 
 impl core::error::Error for SfzLoadError {}
 
+/// T-FIX-2003884：给 SFZ 装载失败附加上**受影响轨道**身份（`轨道 轨名(ULID): ...`
+/// 或 `轨道 ULID: ...`），确保文件缺失/解析失败时用户一眼能看出**缺哪个文件、影响哪条轨**。
+/// 幂等：若消息已带 `轨道 ` 前缀则原样返回，避免多层包装重复前缀。
+#[must_use]
+pub fn with_track_context(
+    error: SfzLoadError,
+    track: EntityId,
+    track_name: Option<&str>,
+) -> SfzLoadError {
+    let id = track.to_canonical_string();
+    let label = match track_name.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) => format!("轨道 {name}({id})"),
+        None => format!("轨道 {id}"),
+    };
+    let attach = |reason: String| {
+        if reason.starts_with("轨道 ") {
+            reason
+        } else {
+            format!("{label}: {reason}")
+        }
+    };
+    match error {
+        SfzLoadError::Read(reason) => SfzLoadError::Read(attach(reason)),
+        SfzLoadError::Parse(reason) => SfzLoadError::Parse(attach(reason)),
+        SfzLoadError::Sample(reason) => SfzLoadError::Sample(attach(reason)),
+    }
+}
+
 /// 一次音符探测的读数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SfzProbeReading {
@@ -2560,9 +2588,12 @@ pub fn arm_pending_sfz(
     let mut reports = Vec::with_capacity(pending.len());
     for (track, path, octave_override) in pending {
         // ⭐ `#168`：唯一解析（绝对原样 ⇒ 工程目录 ⇒ 仓库根 ⇒ cwd）；找不到 ⇒ 响亮。
-        let resolved = resolve_sampler_path(&path, roots)
-            .map_err(|error| SfzLoadError::Read(error.to_string()))?;
-        let (plan, report) = decode_sfz_plan_with_override(&resolved, engine_hz, octave_override)?;
+        // ⭐ T-FIX-2003884：任一步失败均附带受影响轨道身份，写明缺哪个文件、影响哪条轨。
+        let resolved = resolve_sampler_path(&path, roots).map_err(|error| {
+            with_track_context(SfzLoadError::Read(error.to_string()), track, None)
+        })?;
+        let (plan, report) = decode_sfz_plan_with_override(&resolved, engine_hz, octave_override)
+            .map_err(|error| with_track_context(error, track, None))?;
         snapshot = snapshot.with_sfz(track, plan);
         reports.push((track, report));
     }

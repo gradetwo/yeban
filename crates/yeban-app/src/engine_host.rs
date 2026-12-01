@@ -1539,8 +1539,14 @@ impl EngineHost {
         //    键必须是"真的读了哪一份"，否则失效条件 ① 会被一个稳定但错误的字符串骗过。
         let mut prebuilt: BTreeMap<EntityId, SfzPlan> = BTreeMap::new();
         for (track, path, octave_override) in pending {
-            let resolved = crate::sfz_load::resolve_sampler_path(&path, roots)
-                .map_err(|error| SfzLoadError::Read(error.to_string()))?;
+            let resolved =
+                crate::sfz_load::resolve_sampler_path(&path, roots).map_err(|error| {
+                    crate::sfz_load::with_track_context(
+                        SfzLoadError::Read(error.to_string()),
+                        track,
+                        None,
+                    )
+                })?;
             // ⭐ 阶段 2：缓存键必须含八度覆盖 —— 同一路径改了覆盖是**另一份摊平表**，
             //    只按路径命中会把旧移位的表喂给新绑定（分隔符用 \u{1f}，路径里不会出现）。
             let key = match octave_override {
@@ -1557,6 +1563,7 @@ impl EngineHost {
                 .get_or_prepare(track, &key, engine_hz, |_key, hz| {
                     crate::sfz_load::decode_sfz_plan_with_override(&resolved, hz, octave_override)
                         .map(|(plan, _report)| plan)
+                        .map_err(|error| crate::sfz_load::with_track_context(error, track, None))
                 })?;
             // ⭐ `#279`：`PreparedSample.pcm` 已是 `Arc<Vec<f32>>` ⇒ 注入的 `SfzPlan::clone`
             //    只复制**区域表/路径**（控制侧的小对象），PCM 用 `Arc::clone` 共享 —— 缓存与
@@ -2249,8 +2256,15 @@ impl EngineHost {
         // 只保留"此刻仍在待摊平集合里"的记录（绑定改了 ⇒ 旧失败不再相关）。
         let mut items: Vec<(EntityId, String, std::path::PathBuf, Option<i32>)> = Vec::new();
         for (track, entry) in snapshot.sfz_pending() {
-            let resolved = crate::sfz_load::resolve_sampler_path(entry.path(), roots)
-                .map_err(|error| SfzLoadError::Read(error.to_string()))?;
+            let track_name = project.track(track).ok().map(|t| t.name.as_str());
+            let resolved =
+                crate::sfz_load::resolve_sampler_path(entry.path(), roots).map_err(|error| {
+                    crate::sfz_load::with_track_context(
+                        SfzLoadError::Read(error.to_string()),
+                        *track,
+                        track_name,
+                    )
+                })?;
             // ⭐ 文件根本不存在 ⇒ 在此同步响亮失败（一次 `metadata` 统计）：
             //    路径写错是最常见的失败，同步路径的旧口径就是当场以同一文本
             //    报错（`sfz_realtime_cache` 判据六钉住），⛔ 不为它等一轮后台
@@ -2258,16 +2272,21 @@ impl EngineHost {
             match std::fs::metadata(&resolved) {
                 Ok(meta) if meta.is_file() => {}
                 Ok(_) => {
-                    return Err(EngineHostError::Sfz(SfzLoadError::Read(format!(
-                        "读 `{}` 失败: 不是普通文件",
-                        resolved.display()
-                    ))));
+                    return Err(EngineHostError::Sfz(crate::sfz_load::with_track_context(
+                        SfzLoadError::Read(format!(
+                            "读 `{}` 失败: 不是普通文件",
+                            resolved.display()
+                        )),
+                        *track,
+                        track_name,
+                    )));
                 }
                 Err(error) => {
-                    return Err(EngineHostError::Sfz(SfzLoadError::Read(format!(
-                        "读 `{}` 失败: {error}",
-                        resolved.display()
-                    ))));
+                    return Err(EngineHostError::Sfz(crate::sfz_load::with_track_context(
+                        SfzLoadError::Read(format!("读 `{}` 失败: {error}", resolved.display())),
+                        *track,
+                        track_name,
+                    )));
                 }
             }
             let key = match entry.octave_override() {

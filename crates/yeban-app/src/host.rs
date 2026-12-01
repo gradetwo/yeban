@@ -18726,6 +18726,126 @@ fn sfz_export_warning(counts: SfzExportCounts) -> Option<String> {
     ))
 }
 
+/// T-FIX-2003884：收集 SFZ 解码报告里缺样本/不可读样本的**受影响轨道列表**与**缺失文件名列表**。
+/// 干净导出（无缺样本、无不可读、无未加载）时两个列表均为空。
+fn sfz_export_missing_targets(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut affected_tracks = Vec::new();
+    let mut missing_files = Vec::new();
+    for (track_id, report) in decoded {
+        let mut track_files: Vec<&str> = Vec::new();
+        for p in &report.missing_sample_paths {
+            track_files.push(p.as_str());
+        }
+        for p in &report.not_loaded_sample_paths {
+            if !track_files.contains(&p.as_str()) {
+                track_files.push(p.as_str());
+            }
+        }
+        for p in &report.unreadable_samples {
+            if !track_files.contains(&p.as_str()) {
+                track_files.push(p.as_str());
+            }
+        }
+        if !track_files.is_empty() {
+            let id_str = track_id.to_canonical_string();
+            let track_label = match track_names
+                .get(track_id)
+                .map(String::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                Some(name) => format!("{name}({id_str})"),
+                None => id_str,
+            };
+            if !affected_tracks.contains(&track_label) {
+                affected_tracks.push(track_label);
+            }
+            for file in track_files {
+                let owned = file.to_owned();
+                if !missing_files.contains(&owned) {
+                    missing_files.push(owned);
+                }
+            }
+        }
+    }
+    (affected_tracks, missing_files)
+}
+
+/// T-FIX-2003884：GUI 导出回执里的 SFZ 缺样本明细字段（**只在缺样本/不可读非空时追加**，
+/// 干净导出逐字不变）：写明受影响轨道与缺失文件名。
+fn sfz_export_missing_detail_fields(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> Vec<String> {
+    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
+    if tracks.is_empty() && files.is_empty() {
+        return Vec::new();
+    }
+    let mut fields = Vec::new();
+    if !tracks.is_empty() {
+        let joined = tracks
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "sfz_missing_tracks=\"{}\"",
+            receipt_quoted_text(&joined)
+        ));
+    }
+    if !files.is_empty() {
+        let joined = files
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "sfz_missing_files=\"{}\"",
+            receipt_quoted_text(&joined)
+        ));
+    }
+    fields
+}
+
+/// T-FIX-2003884：带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
+fn sfz_export_warning_with_details(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> Option<String> {
+    let mut base = sfz_export_warning(sfz_export_counts(decoded))?;
+    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
+    if !tracks.is_empty() {
+        let shown: Vec<&str> = tracks
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(String::as_str)
+            .collect();
+        base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+    }
+    if !files.is_empty() {
+        let shown: Vec<&str> = files
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(String::as_str)
+            .collect();
+        let more = if files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+            format!(
+                "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+                files.len()
+            )
+        } else {
+            String::new()
+        };
+        base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+    }
+    Some(base)
+}
+
 /// 导出成功后的**实测行**：真峰值 / 积分响度 / 响度范围。
 ///
 /// 三个值都来自 `WavExportReport`（`measure_master` 一次算出的同一批读数）；
@@ -24313,6 +24433,11 @@ pub fn wire_module_actions_with_shared(
                     None,
                     Some(worker_cancel),
                 );
+                let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
+                    .tracks
+                    .iter()
+                    .map(|(id, track)| (*id, track.name.clone()))
+                    .collect();
                 let scheduled = weak2.upgrade_in_event_loop(move |ui| {
                     // T-FIX-1163：终局回写一到就清在途标志（第二次点击从此不再被拒）。
                     // T-FIX-2003175：同时清取消令牌与 UI 的「导出中」态。
@@ -24384,6 +24509,10 @@ pub fn wire_module_actions_with_shared(
                             ];
                             // SFZ 解码读数（只在 `sfz_decoded` 非空时追加）。
                             fields.extend(sfz_export_receipt_fields(sfz_counts));
+                            fields.extend(sfz_export_missing_detail_fields(
+                                &report.sfz_decoded,
+                                &sfz_track_names,
+                            ));
                             // ⭐ 任务单 `#229`：**削波时再多一条字段**，内容是 CLI 的同一条
                             // [`crate::export_wav::WavExportReport::clipping_note`]（`clippedSamples` /
                             // `suggestedTrimDb` / 最响的源都在里面）。⛔ 不削波时**这条不加**
@@ -24465,9 +24594,11 @@ pub fn wire_module_actions_with_shared(
                                 ));
                                 warnings.push(format!("⚠ 导出缺少音频素材：{summary}"));
                             }
-                            // T-FIX-503：缺样本/静音区域不是“导出完成”的静默附注。
-                            // 与上面 audio_clips_skipped 的警告同形（非零才追加）。
-                            if let Some(sfz_warning) = sfz_export_warning(sfz_counts) {
+                            // T-FIX-503 / T-FIX-2003884：缺样本/静音区域不是“导出完成”的静默附注，
+                            // 且必须写明受影响轨道与缺失文件名。
+                            if let Some(sfz_warning) =
+                                sfz_export_warning_with_details(&report.sfz_decoded, &sfz_track_names)
+                            {
                                 warnings.push(sfz_warning);
                             }
                             // T-FIX-1144：被忽略的音源不是静默状态，窗口里也要看见。
