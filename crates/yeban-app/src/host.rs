@@ -11967,6 +11967,9 @@ pub fn apply_clip_selection_with_region(
     if let Some(project) = project {
         if primary.is_empty() {
             clear_region_card(ui);
+        } else if selected.len() > 1 {
+            // T-FIX-2004311：多选时卡片只说数量 —— 单条片段的轨名/小节不冒充整组归属。
+            fill_region_card_multi(ui, selected.len());
         } else {
             fill_region_card(ui, project, primary);
         }
@@ -31224,26 +31227,35 @@ fn clip_placement_for<'p>(
     })
 }
 
-/// 选中片段 → 检查器「片段级」组文案（名字 / 起始小节 / 长度）。
+/// 选中片段 → 检查器「片段级」组文案（名字 / 所属轨 / 起始小节 / 长度）。
 ///
 /// 纯函数：拍号换算走 [`crate::bridge::TimecodeGrid`]（模型层
 /// `SessionRuntimeState::ticks_per_bar` 唯一权威），一拍 = 一个分母音符，
 /// 与时间码显示同一口径。返回 `(标题, 详情)`，详情格式
-/// `第 {start_bar} 小节 · {len_beats:.1} 拍`。
+/// `{轨名} · 第 {start_bar} 小节 · {len_beats:.1} 拍`。
 ///
-/// 拍号非法（模型层拒绝）时返回 `None` ⇒ 调用方如实清空，⛔ 不按 4/4 编一个
-/// 看起来对的假读数（与 [`crate::bridge::timecode_for_ticks`] 同款退路；
-/// 旧实现把 `3840`/`960` 刻死在这里，3/4、6/8 下小节与拍数全是错的）。
+/// **所属轨名是用户数据、原样显示、不翻译**（T-FIX-2004311：ch03 文档承诺
+/// 「选中片段后……显示它的身份（名称、所属轨道）」；旧实现用
+/// `let (_track_id, ...)` 把轨身份丢掉，卡片里根本看不出片段归哪条轨）。
+///
+/// 响亮路径：拍号非法、轨身份查不到、轨名为空/全空白时返回 `None` ⇒ 调用方
+/// 清空卡片，⛔ 不用空轨名或假轨名冒充正常读数（拍号退路同
+/// [`crate::bridge::timecode_for_ticks`]；旧实现还把 `3840`/`960` 刻死在这里）。
 #[must_use]
 fn region_card_text(
     project: &yeban_model::YebanProjectV1,
     placement_ulid: &str,
 ) -> Option<(String, String)> {
-    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)?;
+    let (track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)?;
     let grid = crate::bridge::TimecodeGrid::from_time_signature(
         project.time_signature.numerator,
         project.time_signature.denominator,
     )?;
+    // 轨名缺失 ⇒ None（响亮清空），不许拿空串拼出「 · 第 1 小节」冒充归属。
+    let track_name = project.tracks.get(&track_id)?.name.trim();
+    if track_name.is_empty() {
+        return None;
+    }
     let name = project
         .clip_pool
         .get(&placement.clip_id)
@@ -31251,7 +31263,23 @@ fn region_card_text(
         .unwrap_or_default();
     let start_bar = placement.start_tick / grid.ticks_per_bar() + 1;
     let len_beats = placement.duration_ticks as f32 / grid.ticks_per_beat() as f32;
-    Some((name, format!("第 {start_bar} 小节 · {len_beats:.1} 拍")))
+    Some((
+        name,
+        format!("{track_name} · 第 {start_bar} 小节 · {len_beats:.1} 拍"),
+    ))
+}
+
+/// 多选（`region-count > 1`）时的片段卡文案：**只说数量，不冒充归属**。
+///
+/// 详情对单选成立（一条轨 + 一个起点）；多选时逐条片段可能分散在多轨多位置，
+/// 拿主选中的轨名当整组归属就是假读数（T-FIX-2004311 判据 2）。因此这里
+/// 只给数量与去处，具体轨名/位置请用户在编曲区按条查看。
+#[must_use]
+fn region_card_multi_text(count: usize) -> (String, String) {
+    (
+        "多选".to_owned(),
+        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区"),
+    )
 }
 
 /// 片段淡值投影（T-FIX-2002201）：给检查器片段卡一个**显式 fade**读数，
@@ -31374,6 +31402,23 @@ fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, plac
     ui.set_region_fade_out_label(region_fade_label(fade.fade_out_ticks).into());
     ui.set_region_hard_overlap(fade.hard_overlap);
     ui.set_region_overlap_hint(fade.hint.into());
+}
+
+/// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
+///
+/// 多选不投影单条片段的轨名/小节：那会拿主选中冒充整组归属。fade 读数同样清空
+/// ——淡值是单条摆放的属性，多选下给任何一条的 fade 都是假读数。
+fn fill_region_card_multi(ui: &MainWindow, count: usize) {
+    let (title, detail) = region_card_multi_text(count);
+    ui.set_region_title(title.into());
+    ui.set_region_detail(detail.into());
+    ui.set_region_count(i32::try_from(count).unwrap_or(i32::MAX));
+    ui.set_has_region(true);
+    ui.set_region_fade_available(false);
+    ui.set_region_fade_in_label("".into());
+    ui.set_region_fade_out_label("".into());
+    ui.set_region_hard_overlap(false);
+    ui.set_region_overlap_hint("".into());
 }
 
 /// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
@@ -44903,11 +44948,23 @@ mod clip_fade_carry_tests {
         panic!("夹具身份 {ulid} 不在工程里");
     }
 
+    /// 夹具摆放所在轨的显示名（T-FIX-2004311：详情前缀必须用它）。
+    fn region_card_track_name(project: &yeban_model::YebanProjectV1, ulid: &str) -> String {
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份必须合法");
+        project
+            .tracks
+            .values()
+            .find(|track| track.clips.contains_key(&id))
+            .map(|track| track.name.clone())
+            .expect("夹具摆放必须挂在某条轨上")
+    }
+
     /// ① 简报原数：4/4 下延长 15360 → 19200 tick，卡片必须从 16.0 拍跟到 20.0 拍
     /// （19200 / 3840 = 5 小节长，起点仍在第 1 小节）；标题是片段池里的名字。
     #[test]
     fn region_card_text_follows_clip_extension() {
         let (mut project, ulid) = region_card_fixture();
+        let track_name = region_card_track_name(&project, ulid.as_str());
         let detail = |project: &yeban_model::YebanProjectV1| {
             super::region_card_text(project, ulid.as_str())
                 .expect("夹具摆放必须能投影")
@@ -44915,19 +44972,19 @@ mod clip_fade_carry_tests {
         };
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 4.0 拍",
+            format!("{track_name} · 第 1 小节 · 4.0 拍"),
             "夹具基线：3840 tick = 4.0 拍"
         );
         set_region_card_placement(&mut project, ulid.as_str(), 0, 15_360);
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 16.0 拍",
+            format!("{track_name} · 第 1 小节 · 16.0 拍"),
             "延长前：15360 tick = 16.0 拍"
         );
         set_region_card_placement(&mut project, ulid.as_str(), 0, 19_200);
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 20.0 拍",
+            format!("{track_name} · 第 1 小节 · 20.0 拍"),
             "简报原数：19200 tick = 20.0 拍（5 小节长）"
         );
         let (title, _) =
@@ -44942,6 +44999,7 @@ mod clip_fade_carry_tests {
     fn region_card_text_converts_with_time_signature() {
         use yeban_model::project::TimeSignature;
         let (mut project, ulid) = region_card_fixture();
+        let track_name = region_card_track_name(&project, ulid.as_str());
         let detail = |project: &yeban_model::YebanProjectV1| {
             super::region_card_text(project, ulid.as_str())
                 .expect("夹具摆放必须能投影")
@@ -44954,11 +45012,15 @@ mod clip_fade_carry_tests {
         set_region_card_placement(&mut project, ulid.as_str(), 0, 2880);
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 3.0 拍",
+            format!("{track_name} · 第 1 小节 · 3.0 拍"),
             "3/4：一小节 2880 tick"
         );
         set_region_card_placement(&mut project, ulid.as_str(), 2880, 2880);
-        assert_eq!(detail(&project), "第 2 小节 · 3.0 拍", "起点跨小节");
+        assert_eq!(
+            detail(&project),
+            format!("{track_name} · 第 2 小节 · 3.0 拍"),
+            "起点跨小节"
+        );
         project.time_signature = TimeSignature {
             numerator: 6,
             denominator: 8,
@@ -44966,11 +45028,15 @@ mod clip_fade_carry_tests {
         set_region_card_placement(&mut project, ulid.as_str(), 0, 2880);
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 6.0 拍",
+            format!("{track_name} · 第 1 小节 · 6.0 拍"),
             "6/8：一拍是八分音符（480 tick），不是四分音符"
         );
         set_region_card_placement(&mut project, ulid.as_str(), 2880, 2880);
-        assert_eq!(detail(&project), "第 2 小节 · 6.0 拍", "6/8 起点跨小节");
+        assert_eq!(
+            detail(&project),
+            format!("{track_name} · 第 2 小节 · 6.0 拍"),
+            "6/8 起点跨小节"
+        );
         project.time_signature = TimeSignature {
             numerator: 2,
             denominator: 2,
@@ -44978,7 +45044,7 @@ mod clip_fade_carry_tests {
         set_region_card_placement(&mut project, ulid.as_str(), 0, 3840);
         assert_eq!(
             detail(&project),
-            "第 1 小节 · 2.0 拍",
+            format!("{track_name} · 第 1 小节 · 2.0 拍"),
             "2/2：3840 tick 只有 2.0 拍（旧实现写死 960 会报 4.0）"
         );
     }
@@ -45006,6 +45072,85 @@ mod clip_fade_carry_tests {
             super::region_card_text(&project, "does-not-exist").is_none(),
             "找不到身份 ⇒ None，调用方清空卡片"
         );
+    }
+
+    /// ⑥ T-FIX-2004311 主体：详情必须带**片段所属轨名**（ch03 文档承诺「名称、所属轨道」）。
+    /// 红对照：去掉 `format!` 里的 `{track_name} · ` 前缀，本测试必须红（见回执 logs）。
+    #[test]
+    fn region_card_text_includes_owning_track_name() {
+        let (project, ulid) = region_card_fixture();
+        let track_name = region_card_track_name(&project, ulid.as_str());
+        assert!(!track_name.trim().is_empty(), "夹具轨名不能为空");
+        let (title, detail) =
+            super::region_card_text(&project, ulid.as_str()).expect("夹具摆放必须能投影");
+        assert_eq!(title, "Clip", "标题仍是片段池里的名字");
+        assert_eq!(
+            detail,
+            format!("{track_name} · 第 1 小节 · 4.0 拍"),
+            "详情 = 轨名 · 起始小节 · 拍数"
+        );
+        assert!(
+            detail.starts_with(&format!("{track_name} · ")),
+            "轨名必须在详情最前面，不能被截掉"
+        );
+    }
+
+    /// ⑦ T-FIX-2004311 响亮路径：所属轨查不到 ⇒ `None`（调用方清空），
+    /// ⛔ 不许凭空轨名拼出「 · 第 1 小节」冒充正常读数。
+    #[test]
+    fn region_card_text_missing_track_is_none() {
+        let (mut project, ulid) = region_card_fixture();
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份合法");
+        let track_id = project
+            .tracks
+            .iter()
+            .find(|(_, track)| track.clips.contains_key(&id))
+            .map(|(track_id, _)| *track_id)
+            .expect("夹具摆放必须挂在某条轨上");
+        project.tracks.remove(&track_id);
+        assert!(
+            super::region_card_text(&project, ulid.as_str()).is_none(),
+            "轨身份查不到 ⇒ None（响亮清空）"
+        );
+    }
+
+    /// ⑧ T-FIX-2004311 响亮路径：轨名为空/全空白 ⇒ 同样 `None`，不许显示空轨名。
+    #[test]
+    fn region_card_text_blank_track_name_is_none() {
+        let (mut project, ulid) = region_card_fixture();
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份合法");
+        for track in project.tracks.values_mut() {
+            if track.clips.contains_key(&id) {
+                track.name = "   ".to_owned();
+            }
+        }
+        assert!(
+            super::region_card_text(&project, ulid.as_str()).is_none(),
+            "空白轨名 ⇒ None（不拿空串冒充归属）"
+        );
+    }
+
+    /// ⑨ T-FIX-2004311 判据 2：多选文案只报数量，**不出现任何单条片段的轨名**，
+    /// 也不出现单条片段的小节/拍数（那些只对单选成立）。
+    #[test]
+    fn region_card_multi_text_has_no_single_clip_claim() {
+        let (project, _) = region_card_fixture();
+        let (title, detail) = super::region_card_multi_text(3);
+        assert_eq!(title, "多选");
+        assert_eq!(detail, "已选 3 个片段 · 逐条轨名与位置见编曲区");
+        for track in project.tracks.values() {
+            assert!(
+                !detail.contains(track.name.trim()),
+                "多选详情不许出现任一条轨名「{}」：那会把主选中冒充整组归属",
+                track.name
+            );
+        }
+        for needle in ["第 1 小节", "拍"] {
+            assert!(
+                !detail.contains(needle),
+                "多选详情不许出现单选才成立的「{needle}」"
+            );
+        }
     }
 
     /// ⑤ 源码纪律：`region_card_text` 函数体里不许再出现写死的 `3840` / `960`，
