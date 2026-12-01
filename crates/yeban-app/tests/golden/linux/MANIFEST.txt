@@ -278,9 +278,17 @@ headSha `bef7ab82`，artifact `golden-linux`（id 12951880348，470971 字节）
 **2026-11-08 待重录声明至此解除**：实测差异只在预设键矩形内，声明预测的包头色带/顶边/徽标像素在这 5 帧里没有出现。
 ⚠ 五张的**字节数相同**（6222418）**不构成任何证据**（存储式 deflate），判内容的是上面的 sha256 与逐像素读数。
 
+**⚠ 2026-12-01 本机 Linux 1920 重录（`T-FIX-2003635`）**: 旧 `app-main-window-arrangement-full-1920x1080.png`
+仍是修复前布局（顶栏无官方 logo）。本次用 `YEBAN_WRITE_GOLDEN=1 cargo test -p yeban-app --locked --test real_ui_tier1
+golden_1920_full_has_official_logo_in_topbar` 在同一 Linux 盒上重录这一张：sha256 `6914d0f6…` → `671b53b1…`，
+字节数仍为 6,222,418（存储式 deflate，字节数不构成内容证据）。新增判据在 1920 帧顶栏左端 x=12..48、y=0..96
+区域数官方月亮 logo 的暖金像素，实测 **21**；旧基准同区域为 **0**。其余 4 张 PNG 未改，表内哈希保持原值。
+⚠ 当前 `GOLDEN_COMPARE_ENABLED=false`（UI 重构期），本次**只完成重录**，没有用 golden 比对通过冒充门禁绿；
+恢复比对前仍须由集成者复核这一张与 4 张旧图。
+
 文件	sha256	字节
 app-main-window-arrangement-compact-1920x1080.png	02584bfcc56d90ba78e73c032b51fb65580cf5176abafac82a1d88a944b4548a	6222418
-app-main-window-arrangement-full-1920x1080.png	6914d0f6a57868b29ca1787a79d90fc11bd8a20b54d1f445cde3ce7999250eeb	6222418
+app-main-window-arrangement-full-1920x1080.png	671b53b1b9d846387bcef93d3e04e2ef0c3dffdd1986339ba0afdb95cf4ff339	6222418
 app-main-window-session-full-1920x1080.png	e7de808661f17e681ccf30c881f8b81b289c66fca054dea932686e36cb5195ea	6222418
 app-model-driven-demo-project-1920x1080.png	6914d0f6a57868b29ca1787a79d90fc11bd8a20b54d1f445cde3ce7999250eeb	6222418
 app-model-driven-filled-project-1920x1080.png	f3e82b14ed1ee01a09bf32441fa154f817c7860fdfdc531aa1d091e9f1277c7c	6222418

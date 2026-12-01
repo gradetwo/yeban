@@ -917,6 +917,100 @@ fn build_demo_main_window(
     host::build_main_window(view, scene)
 }
 
+/// 统计指定矩形里“夜半月亮”标志的金色像素数。
+///
+/// 官方 logo 是 `yeban-moon-keyed-64.png`（扁平支）里的暖金色月亮；顶栏底色与相邻按钮
+/// 都是冷灰/蓝色，因此 `r > g > b` 的暖色像素是 logo 的稳定像素签名。这个判据刻意不读
+/// `.slint` 源码的可见条件：它量的是**光栅化后的 1920 帧**，可见条件写错时这里会直接红。
+fn brand_gold_pixels(image: &Rgb8Image, rect: Rect) -> u32 {
+    let mut count = 0;
+    for y in rect.y.max(0) as u32..(rect.y.max(0) as u32).saturating_add(rect.height) {
+        for x in rect.x.max(0) as u32..(rect.x.max(0) as u32).saturating_add(rect.width) {
+            let Some([r, g, b]) = image.pixel(x, y) else {
+                continue;
+            };
+            if r > g.saturating_add(8) && g > b.saturating_add(8) && r > 80 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// 写 1920 顶栏的 1:1 与左端 3x 裁图，供人眼复核 logo 与三组锚定。
+fn write_1920_topbar_crops(image: &Rgb8Image) {
+    let width = image.size().width;
+    assert_eq!(width, 1920, "裁图口径固定为 1920 宽");
+    let stride = usize::try_from(width * 3).expect("行宽");
+    // 原生菜单在 Linux 上占前 48 行；走带栏紧随其后。裁走带栏本身，不裁菜单。
+    let top_start = 48usize;
+    let top_rows = 48usize;
+    let top = Rgb8Image::from_raw(
+        Size::new(width, u32::try_from(top_rows).expect("裁图高")),
+        image.pixels()[top_start * stride..(top_start + top_rows) * stride].to_vec(),
+    )
+    .expect("顶栏裁图尺寸自洽");
+    let one_x = yeban_ui_test_port::write_artifact(
+        "app-main-window-arrangement-full-1920x1080-topbar-1x",
+        &top,
+    )
+    .expect("写 1:1 顶栏裁图");
+    observe(&format!("1920 顶栏 1:1 裁图: {}", one_x.display()));
+
+    let mut zoom = Rgb8Image::new(Size::new(480, 144));
+    for y in 0..48u32 {
+        for x in 0..160u32 {
+            if let Some(rgb) = top.pixel(x, y) {
+                for dy in 0..3u32 {
+                    for dx in 0..3u32 {
+                        zoom.set_pixel(x * 3 + dx, y * 3 + dy, rgb);
+                    }
+                }
+            }
+        }
+    }
+    let three_x = yeban_ui_test_port::write_artifact(
+        "app-main-window-arrangement-full-1920x1080-topbar-left3x",
+        &zoom,
+    )
+    .expect("写 3x 左端裁图");
+    observe(&format!("1920 顶栏左端 3x 裁图: {}", three_x.display()));
+}
+
+/// `[UI-MCP-003]` / `T-FIX-2003635`：重录 1920 主窗口 golden，并钉住顶栏官方 logo 在位。
+///
+/// 旧基准 `app-main-window-arrangement-full-1920x1080.png` 的顶栏以播放/停止/录音开头，
+/// 没有官方 logo；本用例从**当前生产窗口构造入口**渲染 1920×1080，写回同一 golden 名，
+/// 再对走带栏左端的金色月亮像素做硬断言。判据不依赖 golden 比对开关：即使
+/// `GOLDEN_COMPARE_ENABLED=false`，logo 缺失仍会红。
+#[test]
+fn golden_1920_full_has_official_logo_in_topbar() {
+    let view = ViewState::demo();
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(1920, 1080);
+    let port = LivePort::new(size, Permission::ReadOnly, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + 1920 主窗口");
+    let image = port.window().capture().expect("1920 主窗口必须能截一帧");
+
+    assert_eq!(image.size(), size, "截图尺寸必须是 1920×1080");
+    // 走带栏顶部在 48..96（原生菜单占前 48 行）；在 0..96 带里找 x=12..48 的 logo 块，
+    // 同时兼容未来菜单收起导致走带栏上移的布局，避免把判据钉死在一个像素偏移上。
+    let gold = brand_gold_pixels(&image, Rect::new(12, 0, 36, 96));
+    assert!(
+        gold >= 8,
+        "1920 顶栏左端必须有官方月亮 logo（暖金像素计数 {gold} < 8）；\
+         旧基准的同一区域为 0，见 T-FIX-2003635 审计"
+    );
+    observe(&format!(
+        "1920 顶栏 logo 暖金像素: {gold}（区域 x=12..48, y=0..96）"
+    ));
+
+    write_png("app-main-window-arrangement-full-1920x1080", &image);
+    write_1920_topbar_crops(&image);
+}
+
 /// **本文件的核心里程碑（像素那一半）**：让 13 个 `.slint` 真的被 Tier-1 软件光栅化渲染一次，
 /// 并断言 `[MUST-GATE-015]` 的两条门槛（尺寸非零、非全黑）+ `[UI-MCP-001]` 的权限闸门。
 ///
