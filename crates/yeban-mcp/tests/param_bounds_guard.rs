@@ -28,7 +28,9 @@ use yeban_mcp::tools::{TOOLS, ToolSpec};
 /// **已被行为判据证明"真的判"**的受约束参数（R151：每个实例各配一条判据）。
 ///
 /// ⚠ **allowlist 必须归零**（R157）：注册表 = 全部受约束参数 ⇒ 多一个就红、少一个也红。
-const ENFORCED_BOUNDS: [(&str, &str); 3] = [
+/// T-FIX-2003068：新增 20 个自由文本/路径参数的长度上界，逐项配一条真实行为判据
+/// （见 `tests/param_maxlen_enforced.rs`），证明"超长被拒 + 正常长度通过"。
+const ENFORCED_BOUNDS: [(&str, &str); 23] = [
     (
         "idempotencyKey",
         "the_idempotency_key_boundary_is_emptiness_and_256_codepoints",
@@ -40,6 +42,77 @@ const ENFORCED_BOUNDS: [(&str, &str); 3] = [
     (
         "license",
         "a_missing_license_is_refused_before_any_file_is_read",
+    ),
+    (
+        "title",
+        "a_too_long_title_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "clipName",
+        "a_too_long_clip_name_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "commitMessage",
+        "a_too_long_commit_message_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "mergeCommitMessage",
+        "a_too_long_merge_commit_message_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "sectionName",
+        "a_too_long_section_name_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "reason",
+        "a_too_long_reason_is_rejected_at_the_parameter_layer",
+    ),
+    ("part", "a_too_long_part_is_rejected_at_the_parameter_layer"),
+    (
+        "instrument",
+        "a_too_long_instrument_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "scale",
+        "a_too_long_scale_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "stylePreset",
+        "a_too_long_style_preset_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "paramName",
+        "a_too_long_param_name_is_rejected_at_the_parameter_layer",
+    ),
+    ("port", "a_too_long_port_is_rejected_at_the_parameter_layer"),
+    (
+        "sessionId",
+        "a_too_long_session_id_is_rejected_at_the_parameter_layer",
+    ),
+    ("path", "a_too_long_path_is_rejected_at_the_parameter_layer"),
+    (
+        "outDir",
+        "a_too_long_out_dir_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "directory",
+        "a_too_long_directory_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "pluginPath",
+        "a_too_long_plugin_path_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "wavPath",
+        "a_too_long_wav_path_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "outPath",
+        "a_too_long_out_path_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "pluginId",
+        "a_too_long_plugin_id_is_rejected_at_the_parameter_layer",
     ),
 ];
 
@@ -83,6 +156,10 @@ enum BoundStatus {
     /// 结构化文本：由**格式解析器**定（例如 `"N/D"` 拍号）。
     Parsed(&'static str),
     /// 自由文本：**无界**（已按 R161 登记为候选 ＋ 爆炸半径；收口需改 `schemas/**`）。
+    ///
+    /// T-FIX-2003068 把此前全部 `Unbounded` 项收口为 `Length` ⇒ 当前无实例；
+    /// 变体保留供将来新增自由文本参数时登记爆炸半径，故显式允许 dead_code。
+    #[allow(dead_code)]
     Unbounded(&'static str),
 }
 
@@ -115,88 +192,26 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
     ("effectGroup", BoundStatus::WordList),
     // T-FIX-1732：`timeSignature` 已改为 `string|object` 双形（不再是纯 string），
     // 形状/取值由 `project_create::parse_time_signature` 的单元判据覆盖，不进本表。
-    (
-        "path",
-        BoundStatus::Unbounded(
-            "本地操作员自选路径：`app:admin` 作用域（stdio 形态 = 能写本进程 stdin 的进程；HTTP 形态 = 持 \nBearer 令牌者）。后果：超长路径只影响该次调用的**错误报文长度**；不改工程、\n不落盘（除它自己指定的目标）。收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "outDir",
-        BoundStatus::Unbounded(
-            "同 `path`：诊断包的输出目录，操作员自选。后果限于该次调用的目录创建与报文长度。\n收口面：`schemas/**`。",
-        ),
-    ),
-    (
-        // ⭐ B7：`yeban_list_instruments` 目录模式的根目录，与 `path` 同类。
-        "directory",
-        BoundStatus::Unbounded(
-            "同 `path`：本地操作员自选目录，只读扫描（不改工程、不落盘）。后果限于该次调用的扫描工作量与报文长度。收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "port",
-        BoundStatus::Unbounded(
-            "MIDI 端口选择（十进制下标或名字子串）：操作员自选的硬件端口标识 ⇒ 长度维无界。\n后果：只影响该次探测报文长度与**匹配歧义**（歧义本身已由 `midiInputAmbiguousPort` 结构化拒绝）。\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "title",
-        BoundStatus::Unbounded(
-            "新建工程的标题：落进文档 `title` 字段 ⇒ 超长标题会**写进工程文件**（体积放大）。\n收口面：`schemas/**` 的 `maxLength`。",
-        ),
-    ),
-    (
-        "clipName",
-        BoundStatus::Unbounded(
-            "片段名（`create:true` 时的标签）：落进文档 ⇒ 超长名字写进工程文件。收口面：`schemas/**`。",
-        ),
-    ),
-    (
-        "commitMessage",
-        BoundStatus::Unbounded(
-            "提交信息：落进提交图（`Commit`）⇒ 超长信息写进工程文件与历史。收口面：`schemas/**`。",
-        ),
-    ),
-    (
-        // ⭐ `ADR-0029` D6：`autoMerge` 的合并提交信息，与 `commitMessage` 同一个落点
-        // （同一条 `Commit` 链）⇒ 爆炸半径逐字相同，⛔ 不因为它是新参数就宣称更安全。
-        "mergeCommitMessage",
-        BoundStatus::Unbounded(
-            "合并提交信息：落进提交图（`Commit`）⇒ 超长信息写进工程文件与历史；只在\n`autoMerge:true` 时被消费，缺省沿用手动合并的 `\"merge proposal {id}\"`。\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "sectionName",
-        BoundStatus::Unbounded("曲式段落名：落进文档 ⇒ 同上。收口面：`schemas/**`。"),
-    ),
-    (
-        "reason",
-        BoundStatus::Unbounded("拒绝提案的原因：落进提交信息 ⇒ 同上。收口面：`schemas/**`。"),
-    ),
-    (
-        "scale",
-        BoundStatus::Unbounded(
-            "音阶名：**未知值会走词表校验**（`STYLE_NOT_FOUND` / `INVALID_PARAMETER_RANGE`）⇒ \n界的形态是词表而不是长度；这里的无界只指「长度」这一维。",
-        ),
-    ),
-    (
-        "stylePreset",
-        BoundStatus::Unbounded(
-            "风格预设名：同 `scale`（未知值走词表校验），长度维无界。收口面：`schemas/**`。",
-        ),
-    ),
-    (
-        // DeviceParam 按名寻址（P0-2 残留）：取值必须命中**目标设备实例自己的**
-        // `params` 名集（大小写不敏感），未命中由唯一解析入口以 `paramNameNotFound`
-        // 拒绝并回列全集 ⇒ 界的形态是「该设备的名集」而不是长度；这里的无界只指
-        // 「长度」这一维。名字本身**永不落盘**（落盘的只有解析出的下标），后果限于
-        // 该次调用的解析与错误报文长度。收口面：`schemas/**` 的 `maxLength`。
-        "paramName",
-        BoundStatus::Unbounded(
-            "设备参数名：未知值走目标设备名集校验（`paramNameNotFound` + 可用名全集），长度维无界；名字不落盘。收口面：`schemas/**`。",
-        ),
-    ),
+    ("path", BoundStatus::Length(None, Some(1024))),
+    ("outDir", BoundStatus::Length(None, Some(1024))),
+    // ⭐ B7：`yeban_list_instruments` 目录模式的根目录，与 `path` 同类。
+    ("directory", BoundStatus::Length(None, Some(1024))),
+    ("port", BoundStatus::Length(None, Some(200))),
+    ("title", BoundStatus::Length(None, Some(200))),
+    ("clipName", BoundStatus::Length(None, Some(200))),
+    ("commitMessage", BoundStatus::Length(None, Some(2000))),
+    // ⭐ `ADR-0029` D6：`autoMerge` 的合并提交信息，与 `commitMessage` 同一个落点
+    // （同一条 `Commit` 链）⇒ 与 `commitMessage` 同上界。
+    ("mergeCommitMessage", BoundStatus::Length(None, Some(2000))),
+    ("sectionName", BoundStatus::Length(None, Some(200))),
+    ("reason", BoundStatus::Length(None, Some(1000))),
+    ("scale", BoundStatus::Length(None, Some(200))),
+    ("stylePreset", BoundStatus::Length(None, Some(200))),
+    // DeviceParam 按名寻址（P0-2 残留）：取值必须命中**目标设备实例自己的**
+    // `params` 名集（大小写不敏感），未命中由唯一解析入口以 `paramNameNotFound`
+    // 拒绝并回列全集；名字本身永不落盘（落盘的只有解析出的下标）。T-FIX-2003068
+    // 在长度维也给出上界（200），与枚举校验并行、互不覆盖。
+    ("paramName", BoundStatus::Length(None, Some(200))),
     // ADR-0016：`yeban_propose_section` 的两个新增可选实参。
     ("materialSource", BoundStatus::WordList),
     (
@@ -217,18 +232,9 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
     // 本机路径／类标识：长度维无界（路径长度由操作系统定，类名／CID 由插件厂商定）。
     // 后果限于该次调用的报文长度；绑定记录落盘时原值进工程文件（与 `path` 同一条纪律）。
     // 收口面：`schemas/**` 的 `maxLength`（集成者独占）。
-    (
-        "pluginPath",
-        BoundStatus::Unbounded(
-            "插件路径：操作员自选的本机 .vst3 包／动态库路径或测试桩标识。后果限于该次调用的加载失败报文长度；绑定记录落盘时原值进工程文件（与 `path` 同一条纪律）。\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "pluginId",
-        BoundStatus::Unbounded(
-            "插件类指名：类名或 32 位十六进制 CID，取值空间由插件厂商定。未知值走类查找拒绝（`INVALID_PARAMETER_RANGE`），长度维无界。后果限于该次调用的报文长度。\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
+    ("pluginPath", BoundStatus::Length(None, Some(1024))),
+    // 类名／CID 由插件厂商定；T-FIX-2003068 在长度维给出上界（256），与类查找校验并行。
+    ("pluginId", BoundStatus::Length(None, Some(256))),
     // SVS：`synthesize_singing` 与 `svs_job` 新增的 4 个不同名 string 参数（`license` 已在表内，
     // `trackId` 已在表内；两处 `service_url` 的规格一致，见方向 ③）。
     (
@@ -250,20 +256,10 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
         ),
     ),
     ("want", BoundStatus::WordList),
-    (
-        "part",
-        BoundStatus::Unbounded(
-            "调用方自选的任务内 part 标签；后果限于该次调用的查找失败与报文长度。收口面：`schemas/**`。",
-        ),
-    ),
+    ("part", BoundStatus::Length(None, Some(200))),
     // 夜半原生预制 4 条新增的 3 个不同名 string 参数（`trackId`、`name`、
     // `mergeCommitMessage` 已在表内；`categories` 是 array，不进本表）。
-    (
-        "instrument",
-        BoundStatus::Unbounded(
-            "乐器 slug 过滤（`yeban_list_presets`）：调用方自选的过滤串；未知 slug 只滤出空列表，不写工程、不落盘。后果限于该次调用的报文长度。\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
+    ("instrument", BoundStatus::Length(None, Some(200))),
     (
         "presetId",
         BoundStatus::Parsed(
@@ -286,24 +282,9 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
     ("format", BoundStatus::WordList),
     // ARA 宿主：`yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` 新增的
     // 3 个不同名 string 参数（`pluginPath`、`pluginId` 已在表内）。
-    (
-        "wavPath",
-        BoundStatus::Unbounded(
-            "片段 wav 路径（`yeban_ara_bind`）：操作员自选的本机音频文件路径，解码失败 ⇒ `IO_ERROR`。\\n后果限于该次调用的解码失败报文长度；路径本身不进工程文件（会话只活在内存注册表里）。\\n收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "sessionId",
-        BoundStatus::Unbounded(
-            "ARA 会话 id（`yeban_ara_query` / `yeban_ara_render`）：服务端生成的 `ara-N`（自增数），\\n本层只作注册表键查找；未知值 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`。\\n后果限于该次调用的报文长度；不写工程、不落盘。收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
-    (
-        "outPath",
-        BoundStatus::Unbounded(
-            "渲染输出 wav 路径（`yeban_ara_render`）：操作员自选的本机输出路径；父目录不存在 ⇒ `IO_ERROR`。\\n后果限于该次调用的落盘失败报文长度与该路径的一次写盘。收口面：`schemas/**` 的 `maxLength`（集成者独占）。",
-        ),
-    ),
+    ("wavPath", BoundStatus::Length(None, Some(1024))),
+    ("sessionId", BoundStatus::Length(None, Some(200))),
+    ("outPath", BoundStatus::Length(None, Some(1024))),
     // ADR-0070：OTCP 音高校正新增的 2 个不同名 string 参数。
     // `mode`：校正模式词表（snapNotes / regenerate / notesOnly），
     // 未知值由 `otcp::parse_mode` 拒绝；`regenerate` / `notesOnly` 在 v1

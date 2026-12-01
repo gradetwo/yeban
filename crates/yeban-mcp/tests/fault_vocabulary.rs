@@ -1878,7 +1878,10 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
     },
     ReasonArgumentNameUse {
         file: "tools.rs",
-        marker: "param(\"reason\", \"string\"",
+        // T-FIX-2003068：`reason` 加了 maxLength 上界后由 `param("reason", "string", …)`
+        // 改为多行 `bounded_param(\n "reason",\n "string", …)`。marker 落到参数名自身
+        // （该形态在本文件唯一），两种构造都能命中，避免误判参数名消失。
+        marker: "\"reason\",",
         occurrences: 1,
         why: "`yeban_reject_proposal` 的**工具参数名**（`MCP-TOOL` 契约里的入参），不是 `data.reason`。",
     },

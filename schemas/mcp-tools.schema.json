@@ -1480,6 +1480,7 @@
               "description": "DeviceParam: 参数下标 (默认 0)"
             },
             "paramName": {
+              "maxLength": 200,
               "type": "string",
               "description": "DeviceParam: 按参数名寻址 (与 paramIndex 二选一或并存; 并存必须指向同一个参数, 不一致响亮拒绝; 名字不存在时报错并列出该设备可用名全集)。落盘目标仍是下标形态; 成功响应以 resolvedParamName 回显落点规范名"
             },
@@ -1591,6 +1592,7 @@
               "description": "已在会话 CAS 池 (assets/{sha256}) 里的资产哈希; 与 path 恰好给一个"
             },
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "磁盘音频文件路径 (WAV/FLAC/OGG); 与 assetHash 恰好给一个"
             },
@@ -1642,6 +1644,7 @@
           "description": "把调试信息与相关文件采集并导出成 zip 诊断包 (人工触发, 供复现排查)。与 UI 的「导出诊断包」共用 crate::domain::diagnostics 的实现 (D56)。",
           "properties": {
             "outDir": {
+              "maxLength": 1024,
               "type": "string",
               "description": "输出目录; 缺省为系统临时目录 (响应里给出完整路径)。"
             },
@@ -1661,6 +1664,7 @@
           "description": "把活跃工程经 yeban-midi 的共享映射 (yeban_midi::export::export_from_project + MidiExport::to_smf_bytes) 投影成 SMF 字节 (响应里同时给出字节数 / SHA-256 / 格式 / PPQ / 轨道数 / 音符数)。不给 path 时以 base64 内联回传, 回执标 inline=true/landed=false, 不落盘、不改工程状态, 调用方自行解码写盘; 给 path 时复用同一份 SMF 字节原子落盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 回执带 path/bytes/sha256/durabilityWarning, 标 inline=false/landed=true。T-FIX-1131 修订 ADR-0001 D47: MCP 可选落盘, 但不新增第二份 SMF 映射/编码实现。副作用按最坏情况声明为 disk, dryRun 只预览将写目标不落盘。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "可选落盘目标 (.mid 路径)。不给则维持 base64 内联回传; 给定则复用共享 SMF 字节原子写盘, 拒绝覆盖工程文件/锁文件, 失败不留半文件。"
             },
@@ -1680,6 +1684,7 @@
           "description": "MCP-TOOL-EXT-IMPORT-MIDI — 导入磁盘上的 Standard MIDI File (.mid) 到指定的空 MIDI 片段，采纳单值头元数据并上报非音符损失。歌词五桶在 data.lyricCounts：read/attached/dropped（read == attached + dropped）＋ nonUtf8/empty（连候选都不算的 FF 05，⛔ 猜文本）；orphan 是 dropped 的同值旧别名。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "源标准 MIDI 文件 (.mid) 磁盘路径。"
             },
@@ -1715,6 +1720,7 @@
           "description": "装载一份 SFZ v2 乐器（走 yeban-sfz 的解析层：展开 `#include` 后按 `parse_sources` 重放，与 app 侧同一个实现），会话内记住它并返回区域数、样本读数与 include 读账（`includeIssues` / `includeIssueCount`）。解析器的非致命降级/钳位（未知 opcode、越界值钳位、丢弃段等）逐条进 `data.warnings[]`，`code=sfzParserWarning`，带 `display` / `detail` / `hint`，⛔ 不因 `loaded:true` 被静默吞掉。缺失的 include 只记一条、不失败；成环/超深度是错误。采样文件是否被真读看 `sampleFilesRead` 一族读数，不要用 `probe` 的能量判断。⭐ G4：有样本文件读不到 ⇒ `status` 仍为 `success`（解析/注册确实成功），但 `data.warnings[]` 点名 `sfzSamplesUnreadable`（`blocking:false`，含 `count`/`allSamplesUnreadable`/`examples`/`hint`）——采样器轨没有正弦回退，绑轨渲染即绝对静音；采样须按 `docs/SFZ_SAMPLE_ACQUISITION.md` 登记式外取后重新装载。⭐ T-FIX-278：SFZ 规范的 23 个 `fil_type` 值**全部可装载**（此前 12 个规范值直接让整份乐器解析失败）；`data.regionDetails[]` 逐区域给出 `filterType` / `filterImplemented` / `filterGainDb`。本仓尚未实现的 8 个类型（`bpf_1p` / `brf_1p` / `lpf_2p_sv` / `hpf_2p_sv` / `bpf_2p_sv` / `brf_2p_sv` / `comb` / `pink`）不影响装载，但 `data.unsupportedFilterTypes[]` 按类型点名（`regionCount` / `regions` / `supported:false` / `hint`），这些区域的滤波**直通**（采样与包络照常）。已实现 `pkf_2p` / `lsh` / `hsh` / `peq`，其中 `lsh` / `hsh` / `peq` 的增益由 `fil_gain`（dB）承载；规范外未知 `fil_type` 仍响亮拒绝。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "磁盘上的 .sfz 文件路径（**必填**；空串/目录/不存在 ⇒ IO_ERROR）。长度界与其他工具的 path 一致（无界，见 tests/param_bounds_guard.rs）。同一份内容已登记 ⇒ 复用登记项，响应回报**登记时**的路径（本次路径只用于读文件算内容摘要）。"
             },
@@ -1785,6 +1791,7 @@
               "description": "内存正弦样本的频率 (Hz)；缺省 440。"
             },
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "输出 WAV 路径（**必填**；空串/撞工程文件/撞 .yeban.lock ⇒ INVALID_PARAMETER_RANGE）。长度界与其他工具的 path 一致（无界）。"
             },
@@ -1815,6 +1822,7 @@
           "description": "按 ARCH-REC-001 的三段（构造期预分配无锁环 + 整帧原子推送 + 后台抽干）录一段内存测试音（440 Hz 正弦，⛔ 不是声卡）成 24-bit RIFF WAV 并原子落盘。 dropped 是帧级读数（引擎的 dropped_frames 是样本级）。资源闸门：sampleRate 只接受工程支持的 44100/48000/88200/96000/192000；capacityFrames ≤ 1920000（192 kHz 下 10 秒）；drainBatch ≤ 1920000；seconds × sampleRate ≤ 11520000 帧（192 kHz 下 60 秒）。越界一律 INVALID_PARAMETER_RANGE，data 给出参数名、实际值与合法区间。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "输出 WAV 路径（**必填**；空串/撞工程文件/撞 <工程>.lock ⇒ INVALID_PARAMETER_RANGE）。长度界与其他工具的 path 一致（无界）。"
             },
@@ -1882,6 +1890,7 @@
               "maxLength": 256
             },
             "port": {
+              "maxLength": 200,
               "type": "string",
               "description": "端口选择：全十进制字符串（如 \"0\"）按端口下标；否则按大小写不敏感的名字子串匹配。缺省仅在恰好一个端口时合法。"
             },
@@ -1943,6 +1952,7 @@
           "description": "一次调用把活跃工程的每条源节点轨与有喂入的总线轨弹成一个独立的 32-bit IEEE float WAV 分轨（ADR-0030；母带的 24-bit 整数 + TPDF 抖动路径逐字节不变）。实现 = 克隆工程 → 只留目标轨可闻 → 复用 yeban_render_master 的渲染器，因此代价是 N + 1 次整工程长度渲染（多出的 1 次是批次公共帧数的基线探针，见响应 data.stemsBasis）。分轨不抖动、不归一化、母带插入不进文件；试听状态 mute/solo 不参与批次选取，每条如实回报 sourceMute/sourceSolo 且批次级回报 auditionStateIgnored。文件名 = <index>.<清洗后的轨名>.wav（只保留 0-9 A-Z a-z . _ -，其余换 _，首尾的 . 与 _ 去掉，空结果回退 track）⇒ 同一工程两次导出逐字节同名。outDir 不存在时在写盘时创建（规划与 dryRun 不创建）；已存在但不是目录 ⇒ INVALID_PARAMETER_RANGE。Windows 传统 MAX_PATH（260 个 UTF-16 单元，含结尾 NUL）下，完整落点路径超 259 个单元时在逐轨渲染前拒绝（INVALID_PARAMETER_RANGE + data.rule=stemPathTooLong，带 outputPath/pathChars/maxPathChars）：文件名虽已封顶 255 字节，长 outDir 仍可能越线，不能等到第 k 条再报 IO_ERROR。目标文件已在盘上 ⇒ 整批拒绝（INVALID_PARAMETER_RANGE + data.conflictingPaths），不隐式改名、不覆盖。主总线不出文件，在 data.skippedTracks 里点名；有喂入且能到达主总线的总线/分组轨出总线 stem（喂入求和经其自身通路在主总线上的实际贡献，与源轨同一条克隆隔离渲染）；无通路/无内容的轨在 data.skippedTracks 里点名。写盘中途失败是一等公民：IO_ERROR + data.errorKind=stemWriteFailed 带 completedStems / failedTrackId / failedReason / 实测的 orphanedFiles / 可直接回放的 resumeFrom。dryRun 给全部实测读数但一个字节都不写。陌生 trackIds ⇒ TRACK_NOT_FOUND + data.unknownTrackIds。",
           "properties": {
             "outDir": {
+              "maxLength": 1024,
               "type": "string",
               "description": "分轨落盘的目录；不存在时写盘时创建（规划/dryRun 不创建），已存在但不是目录 ⇒ INVALID_PARAMETER_RANGE（带 notADirectory）。"
             },
@@ -1972,6 +1982,7 @@
           "description": "列出本会话已装载的 SFZ 乐器（会话 registry 的只读枚举）。响应 data：instruments[]（每条 = instrumentId / path / regions / silentRegionCount / builtinSilentRegionCount / sha256 / sampleSource / sampleFilesReadCount / sampleFilesFailedCount / sampleHz）/ count / mode=session；silentRegionCount 是引擎摊平口径（缺样本 + 内建静音，与 yeban_render_master 的 sampler.silentRegionCount 同义），builtinSilentRegionCount 是其中 *silence 的子集；空 registry ⇒ instruments:[] + note（⛔ 不报错）。会话态，重启或开关工程后为空。给 directory 时为目录模式（B7，mode=directory）：递归扫描目录内 .sfz 并逐件回 declared/present/missing 样本计数，根 manifest.json 附逐文件 stat 对账；目录不存在/不是目录 ⇒ IO_ERROR；空目录 ⇒ count:0 + note。",
           "properties": {
             "directory": {
+              "maxLength": 1024,
               "type": "string",
               "description": "可选: 目录模式的根目录（磁盘路径）；给出时递归扫描该目录的 SFZ 与 manifest，不查会话 registry；不存在/不是目录 ⇒ `IO_ERROR`；不给 = 会话模式（既有行为）"
             },
@@ -2026,10 +2037,12 @@
               "description": "目标音轨 EntityId（26 字符 ULID）；设备追加到该轨 devices 末尾；音轨不存在 ⇒ TRACK_NOT_FOUND"
             },
             "pluginPath": {
+              "maxLength": 1024,
               "type": "string",
               "description": "插件路径：.vst3 包路径、散动态库路径，或测试桩 stub:sine（乐器）／stub:gain（效果器，仅测试夹具）；打不开 ⇒ IO_ERROR"
             },
             "pluginId": {
+              "maxLength": 256,
               "type": "string",
               "description": "类名或类 CID 十六进制；不给则按 kind 取首个同类；指名类不存在或 kind 不对 ⇒ INVALID_PARAMETER_RANGE"
             },
@@ -2042,6 +2055,7 @@
               "description": "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现（与 yeban_edit_notes 同一条纪律）"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]：autoMerge 合并提交的信息，只随 autoMerge:true 生效；缺省同手动合并的既有缺省"
             },
@@ -2065,14 +2079,17 @@
           "description": "把一段音频 wav 绑定到 ARA 插件（ARA2 宿主原型）：plan 只做实参校验 + wav 解码，apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘（会话运行态）；sessionId 只在本会话有效。",
           "properties": {
             "pluginPath": {
+              "maxLength": 1024,
               "type": "string",
               "description": "插件路径：.vst3 包路径或散动态库路径；打不开 ⇒ IO_ERROR"
             },
             "pluginId": {
+              "maxLength": 256,
               "type": "string",
               "description": "ARA 类名；不给则取首个 ARA 类；指名类不存在或无同名 Audio Module 类 ⇒ INVALID_PARAMETER_RANGE"
             },
             "wavPath": {
+              "maxLength": 1024,
               "type": "string",
               "description": "片段 wav 路径；解码失败 ⇒ IO_ERROR"
             },
@@ -2110,6 +2127,7 @@
           "description": "ARA 会话的分析状态与内容查询（只读）：回 sessionId、factory 名与版本、analysisAvailable、regionCount、head/tail 秒数、notes（可用时）与 notesError（不可用时）。内容不可用时不报错。",
           "properties": {
             "sessionId": {
+              "maxLength": 200,
               "type": "string",
               "description": "会话 id（yeban_ara_bind 的响应）；不存在 ⇒ INVALID_PARAMETER_RANGE"
             },
@@ -2132,10 +2150,12 @@
           "description": "把已绑定 ARA 会话离线渲染成 WAV（ARA2 宿主原型 companion API）：按块调处理器 process() 渲染整段，编成 32-bit float WAV 后原子落盘。渲染仅支持 44100Hz 片段，非 44100 片段响亮失败。",
           "properties": {
             "sessionId": {
+              "maxLength": 200,
               "type": "string",
               "description": "会话 id（yeban_ara_bind 的响应）；不存在 ⇒ INVALID_PARAMETER_RANGE"
             },
             "outPath": {
+              "maxLength": 1024,
               "type": "string",
               "description": "输出 wav 路径；父目录不存在 ⇒ IO_ERROR"
             },
@@ -2163,6 +2183,7 @@
           "description": "解绑并释放一个已绑定的 ARA 会话（T-FIX-25 / 审计 #24.5）：从会话 registry 移除该 sessionId，插件实例资源随之释放。只动会话态，不改工程、不落盘；解绑后该 id 立即失效。会话不存在 ⇒ INVALID_PARAMETER_RANGE + araSessionNotFound。",
           "properties": {
             "sessionId": {
+              "maxLength": 200,
               "type": "string",
               "description": "要解绑的会话 id（yeban_ara_bind 的响应）；不存在 ⇒ INVALID_PARAMETER_RANGE"
             },
@@ -2219,6 +2240,7 @@
               "description": "status | audio | receipt，缺省 status"
             },
             "part": {
+              "maxLength": 200,
               "type": "string",
               "description": "want=audio 时必填：part label"
             },
@@ -2270,6 +2292,7 @@
               "description": "system | user | all（缺省 all）；其它值报 INVALID_PARAMETER_RANGE"
             },
             "instrument": {
+              "maxLength": 200,
               "type": "string",
               "description": "乐器 slug 过滤（如 salamander-grand）；不给则不过滤"
             },
@@ -2312,6 +2335,7 @@
               "description": "[ADR-0029]: 缺省 false = 只建提案 (pendingMerge:true)。true = 同一次调用内背靠背执行既有的 yeban_merge_proposal 合并实现, 响应 = 提案回执 ⊕ 合并回执"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]: autoMerge 合并提交的信息, 只随 autoMerge:true 生效"
             },
@@ -2387,6 +2411,7 @@
               "description": "[ADR-0029]: 缺省 false = 只建提案 (pendingMerge:true)。true = 同一次调用内背靠背执行既有的 yeban_merge_proposal 合并实现, 响应 = 提案回执 ⊕ 合并回执"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]: autoMerge 合并提交的信息, 只随 autoMerge:true 生效"
             },
@@ -2482,6 +2507,7 @@
               "description": "目标调性根音 0–11（C=0）"
             },
             "scale": {
+              "maxLength": 200,
               "type": "string",
               "enum": [
                 "major",
@@ -2620,6 +2646,7 @@
               "description": "[ADR-0029]: 缺省 false = 只建提案 (pendingMerge:true)。true = 同一次调用内背靠背执行既有的 yeban_merge_proposal 合并实现, 响应 = 提案回执 ⊕ 合并回执"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]: autoMerge 合并提交的信息, 只随 autoMerge:true 生效"
             },
@@ -2690,6 +2717,7 @@
               "description": "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]：autoMerge 合并提交的信息，只随 autoMerge:true 生效"
             },
@@ -2761,6 +2789,7 @@
               "description": "[ADR-0029]: 缺省 false = 只建提案 (pendingMerge:true)。true = 同一次调用内背靠背执行既有的 yeban_merge_proposal 合并实现, 响应 = 提案回执 ⊕ 合并回执"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "type": "string",
               "description": "[ADR-0029]: autoMerge 合并提交的信息, 只随 autoMerge:true 生效"
             },
@@ -2783,6 +2812,7 @@
           "description": "把活跃工程写成一个 Logic Pro .logicx bundle（目录）。映射/编码复用 yeban-render::logic 的共享实现（与 GUI --export-logic 同一份 ProjectData/bplist），本工具只做参数校验、.logicx 后缀补齐、逐文件原子落盘与回执。响应 data 含 directory / files[]（path+bytes）/ fileCount / bytesTotal / mappedRegions / mappedNotes / losses[]（entity+reason）/ alternative / variant / durabilityWarnings[]。path 缺 .logicx 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ INVALID_PARAMETER_RANGE，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 completedFiles/failedFile。⚠ 本构建必须启用 experimental-logic-export，否则响亮回 RENDER_FAILED + featureNotCompiled；dryRun 给全部实测字节数与损失表但不落盘。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）"
             },
@@ -2805,6 +2835,7 @@
           "description": "把活跃工程写成一个 Ableton Live .als 文件（Gzip 压缩 XML）。映射/封装复用 yeban-render::als 的共享实现（与 GUI --export-als 同一份），本工具只做参数校验、落点护栏、原子落盘与回执。响应 data 含 path / bytes / tempName / durabilityWarning（无警告为 null）/ mappedTracks / mappedClips / mappedNotes / losses[]（entity+reason+bouncedToAudio）。path 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。⚠ 本构建必须启用 experimental-als-export，否则响亮回 RENDER_FAILED + featureNotCompiled；dryRun 给全部实测字节数与损失表但不落盘。",
           "properties": {
             "path": {
+              "maxLength": 1024,
               "type": "string",
               "description": "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖"
             },
@@ -2850,6 +2881,7 @@
               "type": "string"
             },
             "path": {
+              "maxLength": 1024,
               "description": "工程文件路径 (打开已有容器时必填; 给 `sample` 时可省略, 此时落到临时目录的唯一新文件并回填实际路径)",
               "type": "string"
             },
@@ -2870,6 +2902,7 @@
               "type": ["string", "object"]
             },
             "title": {
+              "maxLength": 200,
               "description": "`create:true` 时的工程标题 (缺省 `Untitled`)",
               "type": "string"
             }
@@ -2899,6 +2932,7 @@
               "type": "boolean"
             },
             "path": {
+              "maxLength": 1024,
               "description": "可选**另存为**目标: 给一个与活跃工程不同的新路径时, 内容写到该文件并把活跃工程切换过去 (后续保存落新文件); 目标已存在 ⇒ `CONFLICT`。只读工程不给 `path` 会被拒, 错误 hint 指向本参数",
               "type": "string"
             }
@@ -3085,6 +3119,7 @@
               "type": "integer"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "description": "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
               "type": "string"
             },
@@ -3104,14 +3139,17 @@
               "type": "string"
             },
             "scale": {
+              "maxLength": 200,
               "description": "音阶",
               "type": "string"
             },
             "sectionName": {
+              "maxLength": 200,
               "description": "章节名 (非空; 用于提案分支内的章节标识)",
               "type": "string"
             },
             "stylePreset": {
+              "maxLength": 200,
               "description": "风格预设",
               "type": "string"
             },
@@ -3156,6 +3194,7 @@
               "type": "string"
             },
             "clipName": {
+              "maxLength": 200,
               "description": "`create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份)",
               "type": "string"
             },
@@ -3178,6 +3217,7 @@
               "type": "boolean"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "description": "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
               "type": "string"
             },
@@ -7154,6 +7194,7 @@
                         "type": "integer"
                       },
                       "paramName": {
+                        "maxLength": 200,
                         "description": "仅 `lane:\"DeviceParam\"`：按名寻址的参数名（大小写不敏感，按目标设备自己的 `params` 定下标；与 `paramIndex` 并存时必须指向同一个参数，不一致 ⇒ `paramNameIndexMismatch`；名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集；同名参数多个 ⇒ `paramNameAmbiguous`）。落盘的模型目标仍是纯下标；成功响应在 `data.resolvedParams[]` 逐条回显命中的 `resolvedParamName` 与下标（按下标寻址同样回显）",
                         "type": "string"
                       },
@@ -7540,6 +7581,7 @@
                                 ]
                               },
                               "path": {
+                                "maxLength": 1024,
                                 "description": "SFZ 定义文件路径（存入归一化同字符串形）",
                                 "minLength": 1,
                                 "type": "string"
@@ -7851,6 +7893,7 @@
                         "const": "setTitle"
                       },
                       "title": {
+                        "maxLength": 200,
                         "description": "新标题（可空串）",
                         "type": "string"
                       }
@@ -8820,6 +8863,7 @@
               "type": "array"
             },
             "mergeCommitMessage": {
+              "maxLength": 2000,
               "description": "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
               "type": "string"
             },
@@ -8890,6 +8934,7 @@
               "type": "boolean"
             },
             "path": {
+              "maxLength": 1024,
               "description": "输出路径; 缺省为 <工程文件 stem>.master.<format> (与工程同目录)",
               "type": "string"
             },
@@ -8920,6 +8965,7 @@
           "additionalProperties": false,
           "properties": {
             "commitMessage": {
+              "maxLength": 2000,
               "description": "合并提交信息; 缺省 = `\"merge proposal {proposalId}\"` [ADR-0029] (建议显式书写, 但不再必填 —— 代码口径 `plan_merge` 本来就接受缺省)",
               "type": "string"
             },
@@ -8962,6 +9008,7 @@
               "type": "string"
             },
             "reason": {
+              "maxLength": 1000,
               "description": "拒绝原因 (非空; 写入归档记录)",
               "type": "string"
             }

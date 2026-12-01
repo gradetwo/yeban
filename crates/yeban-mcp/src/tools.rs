@@ -781,6 +781,33 @@ const fn enum_param(
     }
 }
 
+/// 带**长度上界**且有合法值枚举的 `string` 参数（`enum_param` + `max_len`）。
+///
+/// T-FIX-2003068：`stylePreset` 既走单一真相的 `enum` 广播，也在长度维有界 ——
+/// 枚举约束由领域层 `STYLE_NOT_FOUND` 判定，长度上界由 [`ParamSpec::max_len`]
+/// 在契约层（`validate_arguments`）判定，两者互不覆盖。
+const fn enum_bounded_param(
+    name: &'static str,
+    required: bool,
+    doc: &'static str,
+    enum_values: fn() -> Vec<String>,
+    min_len: Option<usize>,
+    max_len: Option<usize>,
+) -> ParamSpec {
+    ParamSpec {
+        name,
+        json_type: "string",
+        required,
+        min_len,
+        max_len,
+        items: None,
+        enum_values: Some(enum_values),
+        extra_schema: None,
+        aliases: &[],
+        doc,
+    }
+}
+
 /// 带额外 JSON Schema 广播的参数（object 嵌套约束 / array items+maxItems）。
 /// 与 `array_param` / `enum_param` 同款函数指针做法，保持 `ParamSpec: Copy + const`。
 const fn schema_param(
@@ -884,11 +911,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param(
+            bounded_param(
                 "path",
                 "string",
                 false,
                 "工程文件路径 (打开已有容器时必填; 给 `sample` 时可省略, 此时落到临时目录的唯一新文件并回填实际路径)",
+                None,
+                Some(1024),
             ),
             param(
                 "readOnly",
@@ -918,11 +947,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "从零新建工程 (默认 false = 打开已存在的容器)。目标路径已存在 ⇒ `CONFLICT`, 绝不静默覆盖; 与 `readOnly:true` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 不给它时再给 `title`/`bpm`/`timeSignature`/`seed` 里任何一个 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`, 绝不静默丢弃)",
             ),
-            param(
+            bounded_param(
                 "title",
                 "string",
                 false,
                 "`create:true` 时的工程标题 (缺省 `Untitled`)",
+                None,
+                Some(200),
             ),
             param(
                 "bpm",
@@ -972,11 +1003,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::Disk,
         params: &[
             param("force", "boolean", false, "忽略未保存标记强制落盘"),
-            param(
+            bounded_param(
                 "path",
                 "string",
                 false,
                 "可选**另存为**目标: 给一个与活跃工程不同的新路径时, 内容写到该文件并把活跃工程切换过去 (后续保存落新文件); 目标已存在 ⇒ `CONFLICT`。只读工程不给 `path` 会被拒, 错误 hint 指向本参数",
+                None,
+                Some(1024),
             ),
             param(
                 "includeUserPresets",
@@ -1030,17 +1063,21 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param(
+            bounded_param(
                 "sectionName",
                 "string",
                 true,
                 "章节名 (非空; 用于提案分支内的章节标识)",
+                None,
+                Some(200),
             ),
-            enum_param(
+            enum_bounded_param(
                 "stylePreset",
                 true,
                 "风格预设: 合法值见本参数的 enum 数组（来源 yeban-theory::genre::GenreLibrary::ids，总数口径 = enum 数组长度 = GenreLibrary::ids() 的条目数；未知值仍由领域层 STYLE_NOT_FOUND 给出同源清单）",
                 style_preset_enum,
+                None,
+                Some(200),
             ),
             param(
                 "bars",
@@ -1048,7 +1085,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "小节数 (正整数; 越界 ⇒ `INVALID_PARAMETER_RANGE`)",
             ),
-            param("scale", "string", false, "音阶"),
+            bounded_param("scale", "string", false, "音阶", None, Some(200)),
             param(
                 "materialSource",
                 "string",
@@ -1187,11 +1224,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
+                None,
+                Some(2000),
             ),
             param("dryRun", "boolean", false, "只读模拟校验"),
             param(
@@ -1245,11 +1284,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "新建 MIDI 片段池条目（`clipId` 可省，省略时确定性派生；缺省 false = 编辑已有片段）。`create:true` 时 `ops` 允许 `add`/`addNotes`/`addChord` (批量加音展开为 per-note add；空批拒绝)、纯音轨元数据 `setTrackName`/`setTrackColor` 与不依赖片段内容的音轨级 `setParam` (`TrackVolume`/`TrackPan`；`DeviceParam` ⇒ 拒绝) —— 与 `Op::AddClip` 同批原子施加；身份已存在 ⇒ `CONFLICT`，其他 kind ⇒ `INVALID_PARAMETER_RANGE`；指向不存在的轨 ⇒ 整批拒绝。可与 `placement` 同给。示例: `ops:[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` —— 音符必须包在 `{kind:\"add\", note:{...}}` 里; 裸音符对象会被拒绝（`bareNoteNeedsAddWrapper`）",
             ),
-            param(
+            bounded_param(
                 "clipName",
                 "string",
                 false,
                 "`create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份)",
+                None,
+                Some(200),
             ),
             // `placement` 是**可选**实参（缺省 = 不摆放 = 逐字节等于旧行为）。
             // 它关闭 `docs/ledger/mcp-tools-expansion-notes.md` §6 的 needs-6：
@@ -1291,11 +1332,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
+                None,
+                Some(2000),
             ),
         ],
         // `CONFLICT` 是 §7.2 表格 16 个里的既有码（`MCP-TOOL-001` 的 `create` 同款语义：
@@ -1351,11 +1394,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[ErrorCode::TrackNotFound, ErrorCode::IndexOutOfBounds],
@@ -1398,11 +1443,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "软削波段: 只与 `targetLufs` 同给时生效 (单独给 ⇒ `INVALID_PARAMETER_RANGE`)。流程 = clipper 先降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底。子键全可选: `driveDb` [0, 24] 缺省 6 / `ceilingDb` [−6, 0] 缺省 −1 / `kneeDb` [0, 6] 缺省 3 / `mix` [0, 1] 缺省 1 (mix<1 时干声绕过削波器, `targetLufs` 可能到不了 —— 可达上限见 `data.loudness.reachableIntegratedLufs`) / `oversample` 1|2|4|8 缺省 4。未知子键/非数字/越界 ⇒ `INVALID_PARAMETER_RANGE` 并点名子键",
             ),
-            param(
+            bounded_param(
                 "path",
                 "string",
                 false,
                 "输出路径; 缺省为 <工程文件 stem>.master.<format> (与工程同目录)",
+                None,
+                Some(1024),
             ),
             param(
                 "frames",
@@ -1482,11 +1529,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
             ),
-            param(
+            bounded_param(
                 "commitMessage",
                 "string",
                 false,
                 "合并提交信息; 缺省 = `\"merge proposal {proposalId}\"` [ADR-0029] (建议显式书写, 但不再必填 —— 代码口径 `plan_merge` 本来就接受缺省)",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -1508,7 +1557,14 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
             ),
-            param("reason", "string", true, "拒绝原因 (非空; 写入归档记录)"),
+            bounded_param(
+                "reason",
+                "string",
+                true,
+                "拒绝原因 (非空; 写入归档记录)",
+                None,
+                Some(1000),
+            ),
         ],
         errors: &[ErrorCode::NoActiveProject, ErrorCode::ProposalNotFound],
     },
@@ -1584,11 +1640,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "DeviceParam: 参数下标 (默认 0)",
             ),
-            param(
+            bounded_param(
                 "paramName",
                 "string",
                 false,
                 "DeviceParam: 按参数名寻址 (与 paramIndex 二选一或并存; 并存必须指向同一个参数, 不一致响亮拒绝; 名字不存在时报错并列出该设备可用名全集)。落盘目标仍是下标形态; 成功响应以 resolvedParamName 回显落点规范名",
+                None,
+                Some(200),
             ),
             param("macroIndex", "integer", false, "Macro: 宏下标 (默认 0)"),
             schema_param(
@@ -1671,11 +1729,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "已在会话 CAS 池 (assets/{sha256}) 里的资产哈希; 与 `path` 恰好给一个",
             ),
-            param(
+            bounded_param(
                 "path",
                 "string",
                 false,
                 "磁盘音频文件路径 (WAV/FLAC/OGG); 与 `assetHash` 恰好给一个",
+                None,
+                Some(1024),
             ),
             // `MUST-GATE-014` 要求资产许可**逐条可查**，而
             // `yeban_decode::asset_index` 的契约明文写着"本 crate 不会凭空编一个许可
@@ -1750,11 +1810,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：明确会写盘（zip 诊断包落盘）⇒ Disk，此前误标 ReadOnly。
         side_effect: SideEffect::Disk,
-        params: &[param(
+        params: &[bounded_param(
             "outDir",
             "string",
             false,
             "输出目录; 缺省为系统临时目录 (响应里给出完整路径)",
+            None,
+            Some(1024),
         )],
         errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
     },
@@ -1768,11 +1830,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::Disk,
         // 映射本身没有可调参数：SMF 字节只由工程内容决定（ARCH-DET-* 的确定性口径）。
         // 唯一新增的 `path` 只决定"字节落到哪里"，不影响字节内容，也不新增第二份编码实现。
-        params: &[param(
+        params: &[bounded_param(
             "path",
             "string",
             false,
             "可选落盘目标 (.mid); 不给则维持 base64 内联回传不落盘; 给定则复用共享 SMF 字节原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件)",
+            None,
+            Some(1024),
         )],
         // 错误码全部取自 `ADR-0001` D25 的 20 值联集（判据
         // `tests/contract.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
@@ -1795,7 +1859,14 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param("path", "string", true, "源标准 MIDI 文件 (.mid) 磁盘路径"),
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源标准 MIDI 文件 (.mid) 磁盘路径",
+                None,
+                Some(1024),
+            ),
             param(
                 "trackId",
                 "string",
@@ -1852,11 +1923,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // `yeban_open_project` / `yeban_render_master` / `yeban_import_audio` 都声明
             // `BoundStatus::Unbounded`。空串由**领域层**拒绝（`domain/sfz.rs` 的
             // `parse_load_arguments`），这条拒绝不体现在 `ParamSpec` 上。
-            param(
+            bounded_param(
                 "path",
                 "string",
                 true,
                 "磁盘上的 .sfz 文件路径 (空串/目录/不存在 ⇒ `IO_ERROR` 或 `INVALID_PARAMETER_RANGE`; 联集里没有专门的 SFZ 错误码, 且不许发明)。同一份内容已登记 ⇒ 复用登记项, 响应回报**登记时**的路径 (本次路径只用于读文件算内容摘要, 不改变登记项)",
+                None,
+                Some(1024),
             ),
             param(
                 "sampleHz",
@@ -1931,11 +2004,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ),
             // 同 `yeban_load_sfz` 的 `path`：界必须与既有工具逐值相同（无界）。
             // 空串与"撞工程/锁文件"由领域层拒绝（`sfz::validate` + `store::guard_file_output`）。
-            param(
+            bounded_param(
                 "path",
                 "string",
                 true,
                 "输出 WAV 路径 (空串/撞工程文件/撞 .yeban.lock ⇒ `INVALID_PARAMETER_RANGE`)",
+                None,
+                Some(1024),
             ),
             param(
                 "note",
@@ -1959,11 +2034,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::Disk,
         params: &[
             // 与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_record_wav` 逐字段一致。
-            param(
+            bounded_param(
                 "path",
                 "string",
                 true,
                 "输出 WAV 路径 (空串/撞工程文件/撞 .yeban.lock ⇒ `INVALID_PARAMETER_RANGE`; 长度界与其他工具的 path 一致 = 无界)",
+                None,
+                Some(1024),
             ),
             param(
                 "seconds",
@@ -2020,11 +2097,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::ReadOnly,
         params: &[
             // 与 `schemas/mcp-tools.schema.json` 的 name enum 同名登记一致（契约只冻结工具名）。
-            param(
+            bounded_param(
                 "port",
                 "string",
                 false,
                 "端口选择: 全十进制字符串 (如 \"0\") 按端口下标; 否则按**大小写不敏感的名字子串**匹配。缺省仅在**恰好一个**端口时合法 (两个同型号设备时\"默认挑第一个\"会让调用方以为在跟另一台说话) ⇒ 否则 `INVALID_PARAMETER_RANGE` (reason: midiInputPortRequired / midiInputNoSuchPortIndex / midiInputUnknownPort / midiInputAmbiguousPort); 空串按歧义拒绝",
+                None,
+                Some(200),
             ),
             param(
                 "seconds",
@@ -2086,11 +2165,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
-            param(
+            bounded_param(
                 "outDir",
                 "string",
                 true,
                 "分轨落盘的目录。不存在时在**写盘时**创建 (`validate` 只读不建, `dryRun` 不创建); 已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE` 带 `notADirectory`",
+                None,
+                Some(1024),
             ),
             param(
                 "trackIds",
@@ -2119,11 +2200,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_list_instruments` 逐字段一致
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
             // 双向核对属性集合 / 类型 / 必填集合）。
-            param(
+            bounded_param(
                 "directory",
                 "string",
                 false,
                 "可选: 目录模式的根目录（磁盘路径）；给出时递归扫描该目录的 SFZ 与 manifest，不查会话 registry；不存在/不是目录 ⇒ `IO_ERROR`；不给 = 会话模式（既有行为）",
+                None,
+                Some(1024),
             ),
             param(
                 "includeEffectParams",
@@ -2183,17 +2266,21 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "目标音轨 EntityId（26 字符 ULID）；设备追加到该轨 devices 末尾；音轨不存在 ⇒ `TRACK_NOT_FOUND`",
             ),
-            param(
+            bounded_param(
                 "pluginPath",
                 "string",
                 true,
                 "插件路径：.vst3 包路径、散动态库路径，或测试桩 stub:sine（仅测试夹具）；打不开 ⇒ `IO_ERROR`",
+                None,
+                Some(1024),
             ),
-            param(
+            bounded_param(
                 "pluginId",
                 "string",
                 false,
                 "类名或类 CID 十六进制；不给则按 `kind` 取首个同类；指名类不存在或 kind 不对 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(256),
             ),
             param(
                 "kind",
@@ -2207,11 +2294,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现（与 `yeban_edit_notes` 同一条纪律）",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]：`autoMerge` 合并提交的信息，只随 `autoMerge:true` 生效；缺省同手动合并的既有缺省",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -2232,23 +2321,29 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_bind` 逐字段一致
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
             // 双向核对属性集合 / 类型 / 必填集合）。
-            param(
+            bounded_param(
                 "pluginPath",
                 "string",
                 true,
                 "插件路径：.vst3 包路径或散动态库路径；打不开 ⇒ `IO_ERROR`",
+                None,
+                Some(1024),
             ),
-            param(
+            bounded_param(
                 "pluginId",
                 "string",
                 false,
                 "ARA 类名；不给则取首个 ARA 类；指名类不存在或无同名 Audio Module 类 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(256),
             ),
-            param(
+            bounded_param(
                 "wavPath",
                 "string",
                 true,
                 "片段 wav 路径；解码失败 ⇒ `IO_ERROR`",
+                None,
+                Some(1024),
             ),
             param(
                 "tempoBpm",
@@ -2280,11 +2375,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::ReadOnly,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_query` 逐字段一致。
-            param(
+            bounded_param(
                 "sessionId",
                 "string",
                 true,
                 "会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(200),
             ),
         ],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -2298,17 +2395,21 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::Disk,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_render` 逐字段一致。
-            param(
+            bounded_param(
                 "sessionId",
                 "string",
                 true,
                 "会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(200),
             ),
-            param(
+            bounded_param(
                 "outPath",
                 "string",
                 true,
                 "输出 wav 路径；父目录不存在 ⇒ `IO_ERROR`",
+                None,
+                Some(1024),
             ),
             param(
                 "blockFrames",
@@ -2329,11 +2430,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         side_effect: SideEffect::SessionState,
         params: &[
             // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_unbind` 逐字段一致。
-            param(
+            bounded_param(
                 "sessionId",
                 "string",
                 true,
                 "要解绑的会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(200),
             ),
         ],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -2381,11 +2484,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "`status` | `audio` | `receipt`，缺省 `status`",
             ),
-            param(
+            bounded_param(
                 "part",
                 "string",
                 false,
                 "`want=audio` 时必填：part label（服务端允许多遍歧义回落，但本工具⛔ 不替调用方猜是哪一遍）",
+                None,
+                Some(200),
             ),
             param(
                 "take",
@@ -2448,11 +2553,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "`system` | `user` | `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
-            param(
+            bounded_param(
                 "instrument",
                 "string",
                 false,
                 "乐器 slug 过滤（如 `salamander-grand`）；不给则不过滤",
+                None,
+                Some(200),
             ),
         ],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -2494,11 +2601,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\\\"merge proposal {id}\\\"`",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -2585,11 +2694,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\\\"merge proposal {id}\\\"`",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -2680,11 +2791,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "目标调性根音 0–11（C=0）；越界 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
-            param(
+            bounded_param(
                 "scale",
                 "string",
                 true,
                 "音阶名：`major` | `minor` | `chromatic` | `harmonicMinor` | `dorian` | `mixolydian` | `pentatonicMajor` | `pentatonicMinor`；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+                None,
+                Some(200),
             ),
             param(
                 "mode",
@@ -2809,11 +2922,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\\\"merge proposal {id}\\\"`",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -2891,11 +3006,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现（与 `yeban_edit_notes` 同一条纪律）",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]：`autoMerge` 合并提交的信息，只随 `autoMerge:true` 生效；缺省同手动合并的既有缺省",
+                None,
+                Some(2000),
             ),
             param(
                 INCLUDE_OPS_PARAM,
@@ -2984,11 +3101,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "[ADR-0029]: 缺省 false = 逐字节不变 (只建提案, `pendingMerge:true`)。true = 同一次调用内背靠背执行既有的 `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执",
             ),
-            param(
+            bounded_param(
                 "mergeCommitMessage",
                 "string",
                 false,
                 "[ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\\\"merge proposal {id}\\\"`",
+                None,
+                Some(2000),
             ),
         ],
         errors: &[
@@ -3005,11 +3124,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程写成一个 Logic Pro `.logicx` bundle（目录）。本工具只做校验、后缀补齐、原子落盘与回执。响应 `data` 含 `directory` / `files[]`（`path`+`bytes`）/ `fileCount` / `bytesTotal` / `mappedRegions` / `mappedNotes` / `losses[]`（`entity`+`reason`）/ `alternative` / `variant` / `durabilityWarnings[]`。`path` 缺 `.logicx` 时自动补；目标被普通文件挡住、bundle 内落点被目录挡住 ⇒ `INVALID_PARAMETER_RANGE`，一个字节都不写。逐文件走同目录临时文件 + fsync + rename；中途失败会清理本次新建的文件并回 `completedFiles`/`failedFile`。本构建必须启用 `experimental-logic-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[param(
+        params: &[bounded_param(
             "path",
             "string",
             true,
             "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）",
+            None,
+            Some(1024),
         )],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -3025,11 +3146,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程写成一个 Ableton Live `.als` 文件（Gzip 压缩 XML）。本工具只做校验、落点护栏、原子落盘与回执。响应 `data` 含 `path` / `bytes` / `tempName` / `durabilityWarning`/ `mappedTracks` / `mappedClips` / `mappedNotes` / `losses[]`。`path` 是目录、父级不是目录或父目录不存在 ⇒ 响亮失败且不落盘（父目录⛔ 不自动创建）；原子写失败不会留半个文件。本构建必须启用 `experimental-als-export`，否则响亮回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 给全部实测字节数与损失表但不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[param(
+        params: &[bounded_param(
             "path",
             "string",
             true,
             "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖",
+            None,
+            Some(1024),
         )],
         errors: &[
             ErrorCode::NoActiveProject,
