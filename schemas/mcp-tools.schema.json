@@ -7133,8 +7133,8 @@
                     }
                   },
                   {
-                    "additionalProperties": true,
-                    "description": "写**静态**参数：`lane:\"TrackVolume\"`（dB，有限值）/ `lane:\"TrackPan\"`（-1.0..=1.0）/ `lane:\"DeviceParam\"`（设备参数，另需 `slotIndex` + `paramIndex`，或 `slotIndex` + `paramName` 按名寻址）。目标音轨缺省是工具顶层的 `trackId`，`trackId` 可逐条点名另一条音轨；设备参数的 `value` 必须是离线渲染器**真的消费**的名字所指的那个参数（名字不在白名单 ⇒ `paramNotSupported`，⛔ 不静默写入）；其余多余键被静默忽略 ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "additionalProperties": false,
+                    "description": "写**静态**参数：`lane:\"TrackVolume\"`（dB，有限值）/ `lane:\"TrackPan\"`（-1.0..=1.0）/ `lane:\"DeviceParam\"`（设备参数，另需 `slotIndex` + `paramIndex`，或 `slotIndex` + `paramName` 按名寻址）。目标音轨缺省是工具顶层的 `trackId`，`trackId` 可逐条点名另一条音轨；设备参数的 `value` 必须是离线渲染器**真的消费**的名字所指的那个参数（名字不在白名单 ⇒ `paramNotSupported`，⛔ 不静默写入）；其余多余键**响亮拒绝**（`INVALID_PARAMETER_RANGE` / `unknownSetParamField`，带多余键名与可用键） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "kind": {
                         "const": "setParam"

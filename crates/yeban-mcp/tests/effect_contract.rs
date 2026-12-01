@@ -51,8 +51,9 @@ fn published_effect_branches() -> Vec<Value> {
 /// 判据 ①：`ops.items` 的 `oneOf` 恰好覆盖 `OP_KINDS` 全集，且每个分支都必填 `kind`。
 ///
 /// `additionalProperties` 也逐分支对账：解析器里只有
-/// `add`/`delete`/`move`/`velocity`/`setParam`/`setAutomationLane` 六个形态
-/// **不**拒绝操作对象上的多余键；其余形态都有 `reject_*_fields`。
+/// `add`/`delete`/`move`/`velocity`/`setAutomationLane` 五个形态
+/// **不**拒绝操作对象上的多余键；其余形态（含 T-FIX-2003004 后的 `setParam`）
+/// 都有 `reject_*_fields`。
 #[test]
 fn tools_list_publishes_one_branch_per_parser_kind() {
     let items = published_ops_items();
@@ -69,14 +70,7 @@ fn tools_list_publishes_one_branch_per_parser_kind() {
         "`ops.items.oneOf` 的分支集合必须与解析器的 `OP_KINDS` 逐项相等"
     );
 
-    let open = [
-        "add",
-        "delete",
-        "move",
-        "velocity",
-        "setParam",
-        "setAutomationLane",
-    ];
+    let open = ["add", "delete", "move", "velocity", "setAutomationLane"];
     for branch in branches {
         let kind = branch["title"].as_str().expect("title");
         assert_eq!(

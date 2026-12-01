@@ -1303,6 +1303,21 @@ pub const SET_PARAM_PARAM_NAME_FIELD: &str = "paramName";
 /// （`ADR-0001` D48）；本形态里它是**可选**的 —— 省略 = 逐字节回退到顶层 `trackId`。
 pub const SET_PARAM_TRACK_FIELD: &str = "trackId";
 
+/// `setParam` 操作对象允许出现的**全部**键（判别键 + 目标 + 新值 + 设备寻址）。
+///
+/// 与 `setRoutingGain` / `setTrackDelay` 等封闭形态同一纪律：拼错的键必须响亮拒绝，
+/// ⛔ 不静默忽略、不回退到顶层或缺省值。`slotIndex` / `paramIndex` / `paramName`
+/// 是否适用由 `lane` 决定，但键名本身必须在这张表里。
+pub const SET_PARAM_FIELDS: [&str; 7] = [
+    "kind",
+    SET_PARAM_LANE_FIELD,
+    SET_PARAM_VALUE_FIELD,
+    SET_PARAM_TRACK_FIELD,
+    SET_PARAM_SLOT_FIELD,
+    SET_PARAM_PARAM_FIELD,
+    SET_PARAM_PARAM_NAME_FIELD,
+];
+
 /// `ops[].kind` 的**音轨静音**形态名（写 [`Op::SetTrackMute`]）。
 ///
 /// 与模型 `Op` 变体名同词（`SetTrackMute` 的小驼峰），与 [`SET_PARAM_KIND`] 同一条规则。
@@ -5784,12 +5799,17 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 cents: read_required_pitch_bend_cents(object, SET_PITCH_BEND_POINT_CENTS_FIELD)?,
             })
         }
-        SET_PARAM_KIND => Ok(NoteOp::SetParam {
-            lane: parse_static_lane(object)?,
-            value: read_number(object, SET_PARAM_VALUE_FIELD)?,
-            // 可选的逐条目标音轨：缺键 = `None` = 回退到顶层 `trackId`（旧调用逐字节不变）。
-            track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
-        }),
+        SET_PARAM_KIND => {
+            // ⚠ 未知键拒绝**先**跑：拼错的 `paramNmae` / `laneName` 等必须响亮失败，
+            // ⛔ 不能被静默忽略后回退到顶层或缺省值。
+            reject_set_param_fields(object)?;
+            Ok(NoteOp::SetParam {
+                lane: parse_static_lane(object)?,
+                value: read_number(object, SET_PARAM_VALUE_FIELD)?,
+                // 可选的逐条目标音轨：缺键 = `None` = 回退到顶层 `trackId`（旧调用逐字节不变）。
+                track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
+            })
+        }
         SET_TRACK_MUTE_KIND => {
             // 先跑未知键拒绝 + 读值（[`parse_track_flag_value`] 的刻意顺序），
             // 再读**可选**的逐条目标音轨。
@@ -6764,6 +6784,20 @@ fn reject_duplicate_clip_fields(object: &Map<String, Value>) -> Result<(), Fault
         &DUPLICATE_CLIP_FIELDS,
         DUPLICATE_CLIP_KIND,
         "unknownDuplicateClipField",
+    )
+}
+
+/// 拒绝 `setParam` 里 [`SET_PARAM_FIELDS`] 之外的键。
+///
+/// 与同族 `reject_*_fields` 同一口径（拼错的键必须被拒绝、⛔ 不能静默忽略）：
+/// 最像"写对了"的错法是写错 `paramName` / `slotIndex` / `lane` 的拼法，
+/// 旧行为会静默忽略并回退到顶层或缺省值，调用方却以为参数已经写进去了。
+fn reject_set_param_fields(object: &Map<String, Value>) -> Result<(), Fault> {
+    reject_unknown_keys(
+        object,
+        &SET_PARAM_FIELDS,
+        SET_PARAM_KIND,
+        "unknownSetParamField",
     )
 }
 
@@ -15593,6 +15627,41 @@ mod tests {
                     "{payload} 必须报出允许集合"
                 );
             }
+        }
+    }
+
+    /// `setParam` 的拼错键必须响亮失败（T-FIX-2003004）：旧行为静默忽略，
+    /// 回退到顶层或缺省值，调用方却以为参数已经写进去了。
+    ///
+    /// 红对照：修复前本判据在 `parse_ops` 上得到 `Ok`，修复后必须得到
+    /// `INVALID_PARAMETER_RANGE` 且 `data.unsupportedFields` 含拼错键名。
+    #[test]
+    fn set_param_rejects_unknown_keys_instead_of_falling_back() {
+        for typo in ["paramNmae", "laneName", "trackid"] {
+            let payload = serde_json::json!([
+                {"kind": "setParam", "lane": "TrackVolume", "value": -6.0, typo: "x"}
+            ]);
+            let fault = parse_ops(&payload).expect_err(&format!(
+                "拼错键 `{typo}` 必须被拒绝，不能静默回退: {payload}"
+            ));
+            assert_eq!(
+                fault.domain_code(),
+                Some(ErrorCode::InvalidParameterRange),
+                "{typo}"
+            );
+            let value = fault.into_result().expect("带内");
+            assert_eq!(value["error"]["data"]["reason"], "unknownSetParamField");
+            assert_eq!(
+                value["error"]["data"]["unsupportedFields"],
+                serde_json::json!([typo]),
+                "错误必须点名多余键"
+            );
+            assert!(
+                value["error"]["data"]["supportedFields"]
+                    .as_array()
+                    .is_some_and(|fields| fields.iter().any(|f| f == "paramName")),
+                "错误必须列出可用键（含正确拼法 paramName）"
+            );
         }
     }
 

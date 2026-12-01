@@ -27,8 +27,8 @@
 //!
 //! ## `additionalProperties` 是**如实**的
 //!
-//! `parse_one` 里只有 `add` / `delete` / `move` / `velocity` / `setParam` /
-//! `setAutomationLane` 六个形态**不**检查操作对象上的多余键（那些键被静默忽略）；
+//! `parse_one` 里只有 `add` / `delete` / `move` / `velocity` /
+//! `setAutomationLane` 五个形态**不**检查操作对象上的多余键（那些键被静默忽略）；
 //! 其余形态都有 `reject_*_fields`。schema 照实写 `true` / `false`，⛔ 不把
 //! "会被忽略"写成"会被拒绝"。
 //!
@@ -799,7 +799,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setParam",
-                "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需 `slotIndex` + `paramIndex`, 或 `slotIndex` + `paramName` 按名寻址)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value` 必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。本形态的多余键被静默忽略 (与其余形态不同)",
+                "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需 `slotIndex` + `paramIndex`, 或 `slotIndex` + `paramName` 按名寻址)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value` 必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省",
                 &["kind", "lane", "value"],
                 json!({
                     "kind": kind("setParam"),
@@ -828,7 +828,7 @@ pub fn ops_items() -> Value {
                         "description": "TrackVolume 单位 dB（有限值）；TrackPan 单位 1.0 = 右、-1.0 = 左；DeviceParam 是目标参数的绝对值",
                     },
                 }),
-                false,
+                true,
             ),
             op(
                 "setTrackMute",
