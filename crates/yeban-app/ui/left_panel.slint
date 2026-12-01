@@ -340,7 +340,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             root.switch-tab("inspector");
                         }
                     }
-                    TooltipBubble { text: @tr("当前音轨与总线信号链检查器"); is-visible: tab_insp_touch.has-hover; tip-offset-y: 30px; }
+                    TooltipBubble { text: @tr("当前轨道与总线信号链检查器"); is-visible: tab_insp_touch.has-hover; tip-offset-y: 30px; }
                 }
 
                 Rectangle {
@@ -605,7 +605,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.normalize-heights(); }
                                 }
-                                TooltipBubble { text: @tr("重置所有音轨高度为标准紧凑视图"); is-visible: touch_norm.has-hover; tip-offset-x: -30px; tip-offset-y: 22px; }
+                                TooltipBubble { text: @tr("重置所有轨道高度为标准紧凑视图"); is-visible: touch_norm.has-hover; tip-offset-x: -30px; tip-offset-y: 22px; }
                             }
                         }
                     }

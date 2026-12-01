@@ -579,10 +579,10 @@ msgstr "코드 접기"
 msgid "和弦展开"
 msgstr "코드 펼치기"
 
-msgid "折叠和弦音轨"
+msgid "折叠和弦轨道"
 msgstr "코드 트랙 접기"
 
-msgid "展开和弦音轨"
+msgid "展开和弦轨道"
 msgstr "코드 트랙 펼치기"
 
 msgid "+ 轨道"
@@ -627,7 +627,7 @@ msgstr "클릭하여 악기 / 효과 변경 [현재: {}]"
 msgid "取消静音 [M]"
 msgstr "음소거 해제 [M]"
 
-msgid "静音轨道 [M]"
+msgid "静音 [M]"
 msgstr "트랙 음소거 [M]"
 
 msgid "取消独奏 [S]"
@@ -717,7 +717,7 @@ msgstr "이펙트 슬롯 • 컴프레서 삽입"
 msgid "双击或点击此区域添加新轨道"
 msgstr "이 영역을 더블 클릭하거나 클릭하여 새 트랙 추가"
 
-msgid "添加新音轨"
+msgid "添加新轨道"
 msgstr "새 트랙 추가"
 
 # --- lower_dock.slint ---
@@ -824,10 +824,10 @@ msgstr "클릭하여 트랙 #{} 악기 / 효과 전환"
 msgid "EQ · 示意"
 msgstr "EQ · 표시용"
 
-msgid "静音此音轨"
+msgid "静音此轨道"
 msgstr "이 트랙 음소거"
 
-msgid "独奏此音轨"
+msgid "独奏此轨道"
 msgstr "이 트랙 솔로"
 
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
@@ -845,10 +845,10 @@ msgstr "마스터 출력 모노 모니터링 전환 [MONO]"
 msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "마스터 페이더: {} dB (상하 드래그 / 더블 클릭 시 0dB)"
 
-msgid "添加混音轨"
+msgid "添加 MIDI 轨道"
 msgstr "믹스 트랙 추가"
 
-msgid "新建 MIDI 混音音轨"
+msgid "新建 MIDI 轨道（混音台）"
 msgstr "새 MIDI 믹스 트랙"
 
 msgid "切换轨道 #{} 音色 / 插入"
@@ -874,7 +874,7 @@ msgstr "SSL 4000G 스타일 버스 글루 컴프레션 시뮬레이션"
 msgid "通道检查器"
 msgstr "채널 인스펙터"
 
-msgid "当前音轨与总线信号链检查器"
+msgid "当前轨道与总线信号链检查器"
 msgstr "현재 트랙 및 버스 신호 체인 인스펙터"
 
 msgid "更换音色 [v]"
@@ -886,7 +886,7 @@ msgstr "현재 트랙의 내장 신스 악기 전환 또는 이펙트 삽입"
 msgid "均分高度"
 msgstr "높이 균등화"
 
-msgid "重置所有音轨高度为标准紧凑视图"
+msgid "重置所有轨道高度为标准紧凑视图"
 msgstr "모든 트랙 높이를 표준 컴팩트 보기로 재설정"
 
 msgid "折叠总线"
@@ -1463,7 +1463,7 @@ msgstr "WAV 내보내기 (샘플 레이트 / 비트 뎁스 / 길이 옵션 열�
 msgid "导出 WAV"
 msgstr "WAV 내보내기"
 
-msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线音轨）"
+msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）"
 msgstr "MIDI 가져오기 (SMF 노트를 첫 번째 비마스터 트랙으로 가져오기)"
 
 msgid "导入 MIDI"
@@ -1481,7 +1481,7 @@ msgstr "테스트 톤 WAV 생성(메모리 내 440Hz 사인파, 마이크 미사
 msgid "生成测试音 WAV"
 msgstr "테스트 톤 WAV 생성"
 
-msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
+msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线轨道）"
 msgstr "하드웨어 MIDI 입력 (물리 포트 이벤트를 수집하고 매칭된 노트를 첫 번째 비마스터 트랙에 기록)"
 
 msgid "MIDI 输入（硬件）"

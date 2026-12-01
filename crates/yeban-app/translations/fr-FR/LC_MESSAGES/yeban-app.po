@@ -579,10 +579,10 @@ msgstr "Réduire les accords"
 msgid "和弦展开"
 msgstr "Développer les accords"
 
-msgid "折叠和弦音轨"
+msgid "折叠和弦轨道"
 msgstr "Replier la piste d'accords"
 
-msgid "展开和弦音轨"
+msgid "展开和弦轨道"
 msgstr "Déplier la piste d'accords"
 
 msgid "+ 轨道"
@@ -627,7 +627,7 @@ msgstr "Cliquer pour changer d'instrument / d'effet [Actuel : {}]"
 msgid "取消静音 [M]"
 msgstr "Réactiver le son [M]"
 
-msgid "静音轨道 [M]"
+msgid "静音 [M]"
 msgstr "Couper le son de la piste [M]"
 
 msgid "取消独奏 [S]"
@@ -717,7 +717,7 @@ msgstr "Slot d'effet • Insérer un compresseur"
 msgid "双击或点击此区域添加新轨道"
 msgstr "Double-cliquez ou cliquez ici pour ajouter une piste"
 
-msgid "添加新音轨"
+msgid "添加新轨道"
 msgstr "Ajouter une piste"
 
 # --- lower_dock.slint ---
@@ -824,10 +824,10 @@ msgstr "Cliquer pour changer l'instrument / l'effet de la piste #{}"
 msgid "EQ · 示意"
 msgstr "EQ · Aperçu"
 
-msgid "静音此音轨"
+msgid "静音此轨道"
 msgstr "Couper le son de cette piste"
 
-msgid "独奏此音轨"
+msgid "独奏此轨道"
 msgstr "Solo de cette piste"
 
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
@@ -845,10 +845,10 @@ msgstr "Basculer l'écoute mono sur la sortie master [MONO]"
 msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "Fader master : {} dB (glisser vers le haut / bas, double-cliquer pour 0 dB)"
 
-msgid "添加混音轨"
+msgid "添加 MIDI 轨道"
 msgstr "Ajouter une piste de mixage"
 
-msgid "新建 MIDI 混音音轨"
+msgid "新建 MIDI 轨道（混音台）"
 msgstr "Nouvelle piste de mixage MIDI"
 
 msgid "切换轨道 #{} 音色 / 插入"
@@ -874,7 +874,7 @@ msgstr "Compresseur de bus colle façon SSL 4000G"
 msgid "通道检查器"
 msgstr "Inspecteur de piste"
 
-msgid "当前音轨与总线信号链检查器"
+msgid "当前轨道与总线信号链检查器"
 msgstr "Inspecteur de chaîne de signal de la piste et des bus actuels"
 
 msgid "更换音色 [v]"
@@ -886,7 +886,7 @@ msgstr "Changer le son du synthé intégré ou insérer un effet sur la piste ac
 msgid "均分高度"
 msgstr "Égaliser les hauteurs"
 
-msgid "重置所有音轨高度为标准紧凑视图"
+msgid "重置所有轨道高度为标准紧凑视图"
 msgstr "Réinitialiser la hauteur de toutes les pistes à la vue compacte standard"
 
 msgid "折叠总线"
@@ -1463,7 +1463,7 @@ msgstr "Exporter WAV (ouvre les options de fréquence d'échantillonnage / profo
 msgid "导出 WAV"
 msgstr "Exporter WAV"
 
-msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线音轨）"
+msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）"
 msgstr "Importer MIDI (importe les notes SMF sur la première piste non master)"
 
 msgid "导入 MIDI"
@@ -1481,7 +1481,7 @@ msgstr "Générer un WAV de tonalité de test (sinusoïde en mémoire à 440 Hz,
 msgid "生成测试音 WAV"
 msgstr "Générer un WAV de tonalité de test"
 
-msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
+msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线轨道）"
 msgstr "Entrée MIDI matérielle (capture les événements des ports physiques et écrit les notes appariées sur la première piste non master)"
 
 msgid "MIDI 输入（硬件）"

@@ -579,10 +579,10 @@ msgstr "Contraer acordes"
 msgid "和弦展开"
 msgstr "Expandir acordes"
 
-msgid "折叠和弦音轨"
+msgid "折叠和弦轨道"
 msgstr "Plegar la pista de acordes"
 
-msgid "展开和弦音轨"
+msgid "展开和弦轨道"
 msgstr "Desplegar la pista de acordes"
 
 msgid "+ 轨道"
@@ -627,7 +627,7 @@ msgstr "Clic para cambiar instrumento / efecto [actual: {}]"
 msgid "取消静音 [M]"
 msgstr "Quitar silencio [M]"
 
-msgid "静音轨道 [M]"
+msgid "静音 [M]"
 msgstr "Silenciar pista [M]"
 
 msgid "取消独奏 [S]"
@@ -717,7 +717,7 @@ msgstr "Slot de efecto • Insertar compresor"
 msgid "双击或点击此区域添加新轨道"
 msgstr "Haz doble clic o haz clic aquí para añadir una pista nueva"
 
-msgid "添加新音轨"
+msgid "添加新轨道"
 msgstr "Añadir pista nueva"
 
 # --- lower_dock.slint ---
@@ -824,10 +824,10 @@ msgstr "Clic para cambiar el instrumento / efecto de la pista #{}"
 msgid "EQ · 示意"
 msgstr "EQ · Muestra"
 
-msgid "静音此音轨"
+msgid "静音此轨道"
 msgstr "Silenciar esta pista"
 
-msgid "独奏此音轨"
+msgid "独奏此轨道"
 msgstr "Poner esta pista en solo"
 
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
@@ -845,10 +845,10 @@ msgstr "Cambiar la escucha mono de la salida principal [MONO]"
 msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "Fader maestro: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
-msgid "添加混音轨"
+msgid "添加 MIDI 轨道"
 msgstr "Añadir pista de mezcla"
 
-msgid "新建 MIDI 混音音轨"
+msgid "新建 MIDI 轨道（混音台）"
 msgstr "Nueva pista MIDI de mezcla"
 
 msgid "切换轨道 #{} 音色 / 插入"
@@ -874,7 +874,7 @@ msgstr "Compresión de pegado de bus estilo SSL 4000G"
 msgid "通道检查器"
 msgstr "Inspector de canal"
 
-msgid "当前音轨与总线信号链检查器"
+msgid "当前轨道与总线信号链检查器"
 msgstr "Inspector de la cadena de señal de la pista y los buses actuales"
 
 msgid "更换音色 [v]"
@@ -886,7 +886,7 @@ msgstr "Cambiar el sonido de sintetizador integrado o insertar un efecto en la p
 msgid "均分高度"
 msgstr "Igualar alturas"
 
-msgid "重置所有音轨高度为标准紧凑视图"
+msgid "重置所有轨道高度为标准紧凑视图"
 msgstr "Restablecer la altura de todas las pistas a la vista compacta estándar"
 
 msgid "折叠总线"
@@ -1463,7 +1463,7 @@ msgstr "Exportar WAV (abre las opciones de frecuencia de muestreo / profundidad 
 msgid "导出 WAV"
 msgstr "Exportar WAV"
 
-msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线音轨）"
+msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）"
 msgstr "Importar MIDI (importa las notas del SMF a la primera pista que no sea el bus maestro)"
 
 msgid "导入 MIDI"
@@ -1481,7 +1481,7 @@ msgstr "Generar WAV de tono de prueba (seno en memoria de 440 Hz, sin micrófono
 msgid "生成测试音 WAV"
 msgstr "Generar WAV de tono de prueba"
 
-msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线音轨）"
+msgid "硬件 MIDI 输入（采集物理端口事件，并把配对出的音符写进第一条非主总线轨道）"
 msgstr "Entrada MIDI de hardware (captura eventos del puerto físico y escribe las notas emparejadas en la primera pista que no sea el bus maestro)"
 
 msgid "MIDI 输入（硬件）"

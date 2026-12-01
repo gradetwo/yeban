@@ -1980,7 +1980,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             clicked => { root.toggle-track-mute(trk.id); }
                                         }
-                                        TooltipBubble { text: @tr("静音此音轨"); is-visible: m_touch.has-hover; tip-offset-y: -22px; }
+                                        TooltipBubble { text: @tr("静音此轨道"); is-visible: m_touch.has-hover; tip-offset-y: -22px; }
                                     }
                                     Rectangle {
                                         width: 16px;
@@ -2027,7 +2027,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             clicked => { root.toggle-track-solo(trk.id); }
                                         }
-                                        TooltipBubble { text: @tr("独奏此音轨"); is-visible: s_touch.has-hover; tip-offset-y: -22px; }
+                                        TooltipBubble { text: @tr("独奏此轨道"); is-visible: s_touch.has-hover; tip-offset-y: -22px; }
                                     }
                                 }
                                 Rectangle {
@@ -3139,7 +3139,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                         VerticalLayout {
                             // 2026-11-19 实测：这一格原来 `alignment: center`，在下坞拉高时
-                            // "+ 添加混音轨"会飘到卡片中下部，与相邻通道条的**名称牌那一行完全错位**
+                            // "+ 添加 MIDI 轨道"会飘到卡片中下部，与相邻通道条的**名称牌那一行完全错位**
                             // （阅读节奏被打断，看起来像通道被拉长了一截）。改成从上往下起排、
                             // 顶部留 8px，于是 "+" 落在与其它通道名称牌同一条水平线上。
                             alignment: start;
@@ -3153,7 +3153,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 horizontal-alignment: center;
                             }
                             add_mix_trk_label := Text {
-                                text: @tr("添加混音轨");
+                                text: @tr("添加 MIDI 轨道");
                                 font-family: Tokens.font-ui;
                                 font-size: 9.5px;
                                 color: add_mix_trk_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
@@ -3164,7 +3164,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => { root.execute-action("track-add-midi"); }
                         }
-                        TooltipBubble { text: @tr("新建 MIDI 混音音轨"); is-visible: add_mix_trk_touch.has-hover; tip-offset-y: -24px; }
+                        TooltipBubble { text: @tr("新建 MIDI 轨道（混音台）"); is-visible: add_mix_trk_touch.has-hover; tip-offset-y: -24px; }
                     }
 
                     // ⭐ T-FIX-994：素材池面板（旧 ConsoleTabs 已停用，面板改住新下坞混音台页）。
