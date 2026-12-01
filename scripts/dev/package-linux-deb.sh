@@ -76,8 +76,16 @@ read_version() {
     v="$YEBAN_PKG_VERSION"
   else
     v="$(python3 - "$repo_root/Cargo.toml" <<'PY'
-import pathlib, sys, tomllib
-print(tomllib.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))["workspace"]["package"]["version"])
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+try:
+    import tomllib
+    print(tomllib.loads(text)["workspace"]["package"]["version"])
+except ModuleNotFoundError:
+    m = re.search(r'(?ms)^\[workspace\.package\]\s.*?^version\s*=\s*"([^"]+)"', text)
+    if not m:
+        sys.exit(3)
+    print(m.group(1))
 PY
 )"
   fi

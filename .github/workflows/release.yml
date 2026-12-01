@@ -166,15 +166,18 @@ jobs:
           # 版本唯一事实源 = 根 Cargo.toml 的 [workspace.package] version (ADR-0001 D5)。
           # ⚠ 先把指标说清楚: 这个数字数的是"根清单声明的 workspace 版本", 单位 = 一个 semver 字符串。
           WS_VERSION="$(python3 - <<'PY'
-          import pathlib, sys
+          import pathlib, re, sys
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
           try:
               import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
           except ModuleNotFoundError:
-              sys.exit(3)
-          data = tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))
-          print(data["workspace"]["package"]["version"])
+              m = re.search(r'(?ms)^\[workspace\.package\]\s.*?^version\s*=\s*"([^"]+)"', text)
+              if not m:
+                  sys.exit(3)
+              print(m.group(1))
           PY
-          )" || { echo "::error::无法从根 Cargo.toml 读出 [workspace.package] version (需要 python3 >= 3.11 的 tomllib)"; exit 1; }
+          )" || { echo "::error::无法从根 Cargo.toml 读出 [workspace.package] version"; exit 1; }
 
           RAW_REF="${RAW_REF:-}"
           if [ -z "$RAW_REF" ]; then
@@ -353,7 +356,9 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     needs: [plan, guards, deny]
-    runs-on: ubuntu-latest
+    # T-FIX-1874：与 nightly.yml 同口径，Linux 构建腿钉死 ubuntu-22.04（glibc 2.35 基线），
+    # 禁止再用浮动 ubuntu-latest。
+    runs-on: ubuntu-22.04
     timeout-minutes: 150
     outputs:
       # ⚠ 这两个输出假设矩阵**只有一个**目标。将来加第二个目标时, 这里必须改成按 target 分键
@@ -594,10 +599,19 @@ jobs:
           # GPLv3 再分发: 许可原文随包。缺了它宁可不发 (LICENSE 是红线 1 保护文件, 只读不动)。
           install -m 0644 LICENSE "stage/$NAME/LICENSE"
 
+          # T-FIX-1874：机械导出最高 GLIBC 符号版本写进 BUILD-INFO.txt 并守住 <= 2.35 基线。
+          MIN_GLIBC_APP="$(readelf --version-info -W "stage/$NAME/yeban-app" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"
+          MIN_GLIBC_MCP="$(readelf --version-info -W "stage/$NAME/yeban-mcp" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"
+          MIN_GLIBC="$(printf '%s\n%s\n' "$MIN_GLIBC_APP" "$MIN_GLIBC_MCP" | grep -E '^[0-9]' | sort -V | tail -n 1 || true)"
+          [ -n "$MIN_GLIBC" ] || { echo "::error::readelf 未能提取 Linux 二进制的 GLIBC 符号版本 ⇒ 拒绝打包"; exit 1; }
+          [ "$(printf '%s\n2.35\n' "$MIN_GLIBC" | sort -V | tail -n 1)" = "2.35" ] \
+            || { echo "::error::Linux 产物最高 GLIBC 符号版本 $MIN_GLIBC 超过基线 2.35 (Ubuntu 22.04) ⇒ 拒绝发布"; exit 1; }
+
           # 随包证据: 让"这个包凭什么可发"在包里可读, 而不是只存在于 CI 日志里。
           {
             printf '夜半 (Yeban) %s\n' "$VERSION"
             printf 'target: %s\n' "$TARGET"
+            printf 'min-glibc: %s (baseline <= 2.35; yeban-app=GLIBC_%s, yeban-mcp=GLIBC_%s)\n' "$MIN_GLIBC" "$MIN_GLIBC_APP" "$MIN_GLIBC_MCP"
             printf 'source commit: %s\n' "${GITHUB_SHA}"
             printf 'rustc: %s\n' "$(rustc --version)"
             printf 'built at (SOURCE_DATE_EPOCH=%s): %s\n' "$SOURCE_DATE_EPOCH" "$(python3 -c 'import datetime, os; print(datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')"

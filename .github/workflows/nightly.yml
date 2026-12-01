@@ -102,12 +102,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          # T-FIX-1874：Linux 两腿钉死 Ubuntu 22.04（glibc 2.35 兼容基线），
+          # 禁止再用 ubuntu-latest 浮动镜像或 ubuntu-24.04-arm（glibc 2.39）出正式 nightly 包。
+          - runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             cargo_flag: ""
             bindir: target/release
             exe: ""
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             cargo_flag: ""
             bindir: target/release
@@ -240,14 +242,23 @@ jobs:
           set -euo pipefail
           # 版本唯一事实源 = 根 Cargo.toml 的 [workspace.package] version（与 release.yml plan job 同款读法）。
           VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
           try:
               import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
           except ModuleNotFoundError:
-              import sys
-              print("::error::无法从根 Cargo.toml 读版本（需要 python3 >= 3.11 的 tomllib）", file=sys.stderr)
+              in_ws_pkg = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_ws_pkg = (s == "[workspace.package]")
+                  elif in_ws_pkg:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          raise SystemExit(0)
               raise SystemExit(3)
-          import pathlib
-          print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])
           PY
           )"
           TARGET="${{ matrix.target }}"
@@ -285,12 +296,29 @@ jobs:
             exit 1
           }
 
+          # T-FIX-1874：Linux 产物机械导出最高 GLIBC 符号版本（readelf），写进 BUILD-INFO.txt，
+          # 并断言不超过兼容基线 2.35（Ubuntu 22.04），杜绝静默漂移到高版本 glibc。
+          MIN_GLIBC_LINE=""
+          if [ "$(uname)" = Linux ]; then
+            MIN_GLIBC_APP="$(readelf --version-info -W "stage/$NAME/yeban-app" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"
+            MIN_GLIBC_MCP="$(readelf --version-info -W "stage/$NAME/yeban-mcp" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"
+            MIN_GLIBC="$(printf '%s\n%s\n' "$MIN_GLIBC_APP" "$MIN_GLIBC_MCP" | grep -E '^[0-9]' | sort -V | tail -n 1 || true)"
+            [ -n "$MIN_GLIBC" ] || { echo "::error::readelf 未能提取 Linux 二进制的 GLIBC 符号版本 ⇒ 拒绝打包"; exit 1; }
+            echo "measured min-glibc: $MIN_GLIBC (yeban-app=GLIBC_${MIN_GLIBC_APP}, yeban-mcp=GLIBC_${MIN_GLIBC_MCP})"
+            [ "$(printf '%s\n2.35\n' "$MIN_GLIBC" | sort -V | tail -n 1)" = "2.35" ] \
+              || { echo "::error::Linux 产物最高 GLIBC 符号版本 $MIN_GLIBC 超过基线 2.35 (Ubuntu 22.04) ⇒ 拒绝发布"; exit 1; }
+            MIN_GLIBC_LINE="min-glibc: ${MIN_GLIBC} (baseline <= 2.35; yeban-app=GLIBC_${MIN_GLIBC_APP}, yeban-mcp=GLIBC_${MIN_GLIBC_MCP})"
+          fi
+
           # 随包证据：让"这个包凭什么可发"在包里可读，而不是只存在于 CI 日志里。
           # ⚠ nightly 不是 release：这里不写 MUST-GATE-009 的证明（那是 release.yml 的职责），
           #   只写"默认档构建"这一事实 + 两个二进制的哈希；要 009 证明就去看对应版本的 release。
           {
             printf '夜半 (Yeban) nightly %s\n' "$VERSION"
             printf 'target: %s\n' "$TARGET"
+            if [ -n "$MIN_GLIBC_LINE" ]; then
+              printf '%s\n' "$MIN_GLIBC_LINE"
+            fi
             printf 'source commit: %s\n' "${GITHUB_SHA}"
             printf 'source commit (short): %s\n' "${SHORT_SHA}"
             printf 'rustc: %s\n' "$(rustc --version)"
@@ -361,14 +389,23 @@ jobs:
           test -x "$root/yeban-app${{ matrix.exe }}" || { echo "✗ 包里的 yeban-app 不可执行"; exit 1; }
           test -x "$root/yeban-mcp${{ matrix.exe }}" || { echo "✗ 包里的 yeban-mcp 不可执行"; exit 1; }
           VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
           try:
               import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
           except ModuleNotFoundError:
-              import sys
-              print("::error::无法从根 Cargo.toml 读版本（需要 python3 >= 3.11 的 tomllib）", file=sys.stderr)
+              in_ws_pkg = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_ws_pkg = (s == "[workspace.package]")
+                  elif in_ws_pkg:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          raise SystemExit(0)
               raise SystemExit(3)
-          import pathlib
-          print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])
           PY
           )"
           # 30 秒超时保护用 python3 包一层：macOS 没有 GNU timeout。
@@ -383,6 +420,35 @@ jobs:
               ;;
           esac
           echo "✓ 冒烟通过：包能解、yeban-app --version 与清单版本一致 ✓"
+
+      - name: 低 glibc (Ubuntu 22.04 / glibc 2.35) 容器冒烟判据（T-FIX-1874）
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:22.04 bash -euo pipefail -c '
+            echo "=== container glibc ==="
+            ldd --version | sed -n '1p'
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends \
+              libasound2 libfontconfig1 libfreetype6 libxkbcommon0 libxkbcommon-x11-0 \
+              libwayland-client0 libx11-6 libgl1 libxcb1 >/dev/null
+            work="$(mktemp -d)"
+            trap "rm -rf \"$work\"" EXIT
+            tar -xzf /dist/*.tar.gz -C "$work"
+            root="$(find "$work" -maxdepth 1 -type d -name "yeban-*" | sed -n '1p')"
+            test -n "$root" || { echo "✗ 解包后找不到 yeban-* 目录"; exit 1; }
+            echo "=== BUILD-INFO.txt ==="
+            grep -E "^(target|min-glibc):" "$root/BUILD-INFO.txt"
+            grep -q "^min-glibc:" "$root/BUILD-INFO.txt" || { echo "✗ BUILD-INFO.txt 缺少 min-glibc 声明"; exit 1; }
+            echo "=== yeban-app --version / --help ==="
+            "$root/yeban-app" --version
+            "$root/yeban-app" --help >/dev/null
+            echo "=== yeban-mcp --help / --stdio EOF ==="
+            "$root/yeban-mcp" --help >/dev/null
+            "$root/yeban-mcp" --stdio </dev/null
+            echo "✓ Ubuntu 22.04 (glibc 2.35) 冒烟全过 ✓"
+          '
 
       - name: 释放 macOS 打包前磁盘空间（清理已不再使用的 target/ 与 Cargo 缓存）
         if: runner.os == 'macOS'
@@ -414,14 +480,23 @@ jobs:
           #   MSI：msiexec /a 管理安装解包断言 + --version 对账 + BUILD-INFO.txt 同源校验。
           # 任一脚本红 ⇒ 本腿红 ⇒ publish 不跑（needs: build），不发半套。
           VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
           try:
               import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
           except ModuleNotFoundError:
-              import sys
-              print("::error::无法从根 Cargo.toml 读版本（需要 python3 >= 3.11 的 tomllib）", file=sys.stderr)
+              in_ws_pkg = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_ws_pkg = (s == "[workspace.package]")
+                  elif in_ws_pkg:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          raise SystemExit(0)
               raise SystemExit(3)
-          import pathlib
-          print(tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"])
           PY
           )"
           # stage 目录名必须与打包步逐字一致（打包步已带 -g<短哈希>）。
