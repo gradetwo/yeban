@@ -10,6 +10,23 @@ root is only accepted from the WAV ``smpl`` chunk (``dwMIDIUnityNote``).  In the
 current registry-only checkout there are no audio bytes, so all rows are
 ``unverified``; that is not a pass.
 
+Byte evidence comes from ``--sample-root <path>`` (or the
+``SFZ_NOTATION_SAMPLE_ROOT`` environment variable when the flag is absent;
+the flag wins).  The sample root mirrors the repo layout, so a sample
+``assets/samples/<instrument>/.../x.wav`` is read from
+``<sample-root>/assets/samples/<instrument>/.../x.wav``.  Bytes are only
+accepted as evidence when their sha256 matches the manifest entry; a
+mismatch (or missing bytes) is listed loudly and the row stays
+``unverified``.  Fetched bytes live outside the repo and are never committed;
+the registry-only policy is unchanged.
+
+Root sources, per format: WAV reads the ``smpl`` chunk ``dwMIDIUnityNote``
+(offset 12 in the chunk body); a WAV without a usable ``smpl`` chunk yields
+no root.  FLAC/OGG/MP3/AIF carry no readable embedded root here, so they
+yield ``null`` with a format reason.  No root is ever invented from a
+filename.  Written keys convert to MIDI on the IPN scale (C4 = 60):
+``midi = (octave + 1) * 12 + pitch-class``.
+
 Standard library only.  Do not hand-edit the CSV.
 """
 
@@ -18,7 +35,9 @@ from __future__ import annotations
 import argparse
 import bisect
 import csv
+import hashlib
 import json
+import os
 import re
 import struct
 import sys
@@ -30,6 +49,7 @@ SAMPLES_ROOT = REPO_ROOT / "assets" / "samples"
 REGISTRY_PATH = REPO_ROOT / "docs" / "ledger" / "sfz-notation-registry.csv"
 REPORT_PATH = REPO_ROOT / "docs" / "ledger" / "sfz-notation-registry-report.md"
 MANIFEST_PATH = SAMPLES_ROOT / "manifest.json"
+SAMPLE_ROOT_ENV = "SFZ_NOTATION_SAMPLE_ROOT"
 
 COLUMNS = [
     "instrument",
@@ -46,6 +66,19 @@ KEY_OPCODES = ("key", "lokey", "hikey", "pitch_keycenter")
 ALLOWED_OCTAVE = {"-24", "-12", "0", "+12", "+24", "null"}
 ALLOWED_VERDICT = {"match", "mismatch", "unverified"}
 ALLOWED_SPELLING = {"name", "number"}
+
+# Human-readable notes for unverified/match reasons, rendered in the report.
+REASON_NOTES = {
+    "no-audio-bytes": "没有提供 --sample-root，仓库里也没有音频字节。",
+    "sample-root-missing": "已提供 --sample-root，但该 sample 字节不在其中（也不在仓库里）。",
+    "sha256-mismatch": "字节存在，但 sha256 与 manifest 不一致，已拒绝作证据。",
+    "no-smpl-chunk": "WAV 字节存在且 sha 一致，但没有可用的 smpl 块。",
+    "non-wav-no-root-metadata": "非 WAV 字节存在且 sha 一致，但该格式没有可读的嵌入根音元数据。",
+    "number-spelling-not-octave-evidence": "数字写法不作为八度证据；即使未来有音频，也不据此判 match。",
+    "name-without-octave": "音名缺八度时无法换算 MIDI。",
+    "exact-root-match": "written_key 换算 MIDI 与 WAV root 精确相等。",
+    "root-mismatch": "WAV root 与 written_key 换算 MIDI 不相等。",
+}
 
 HEADER_RE = re.compile(r"<([A-Za-z][A-Za-z0-9_]*)>")
 OPCODE_RE = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*=")
@@ -143,6 +176,61 @@ def read_wav_smpl_root(path: Path) -> int | None:
     return None
 
 
+def sha256_file(path: Path) -> str:
+    """Stream-hash a file. Bytes are only read, never executed."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def locate_sample_bytes(sample_rel: str, sample_root: Path | None, repo_root: Path) -> Path | None:
+    """Return the byte file for a manifest sample, preferring --sample-root.
+
+    The sample root mirrors the repo layout: ``<root>/assets/samples/...``.
+    Bytes fetched for verification live outside the repo and are never
+    committed; the registry-only policy is unchanged.
+    """
+    if sample_root is not None:
+        candidate = sample_root / sample_rel
+        if candidate.is_file():
+            return candidate
+    candidate = repo_root / sample_rel
+    if candidate.is_file():
+        return candidate
+    return None
+
+
+def sample_root_info(
+    sample_rel: str,
+    expected_sha256: str,
+    sample_root: Path | None,
+    repo_root: Path,
+) -> dict:
+    """Verify bytes for one sample and read an embedded root, if any.
+
+    Returns ``{"status", "root_midi", "actual_sha256", "suffix"}`` where
+    status is one of ``ok`` (WAV smpl root found), ``missing`` (no bytes),
+    ``sha-mismatch`` (bytes present, sha256 differs from the manifest),
+    ``no-smpl`` (WAV, sha ok, no usable smpl chunk) or ``non-wav``
+    (sha ok, format carries no readable embedded root).
+    """
+    suffix = Path(sample_rel).suffix.lower()
+    path = locate_sample_bytes(sample_rel, sample_root, repo_root)
+    if path is None:
+        return {"status": "missing", "root_midi": None, "actual_sha256": None, "suffix": suffix}
+    actual = sha256_file(path)
+    if actual != expected_sha256:
+        return {"status": "sha-mismatch", "root_midi": None, "actual_sha256": actual, "suffix": suffix}
+    if suffix != ".wav":
+        return {"status": "non-wav", "root_midi": None, "actual_sha256": actual, "suffix": suffix}
+    root = read_wav_smpl_root(path)
+    if root is None:
+        return {"status": "no-smpl", "root_midi": None, "actual_sha256": actual, "suffix": suffix}
+    return {"status": "ok", "root_midi": root, "actual_sha256": actual, "suffix": suffix}
+
+
 def scan_defines(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for line in strip_comments(text).splitlines():
@@ -214,6 +302,8 @@ def resolve_sample(
     items: dict[str, dict],
     by_basename: dict[tuple[str, str], list[str]],
     by_basename_any: dict[str, list[str]],
+    repo_root: Path = REPO_ROOT,
+    samples_root: Path = SAMPLES_ROOT,
 ) -> tuple[str | None, str]:
     """Resolve a sample ref to a manifest relative path, or a loud reason."""
     ref = normalize_ref(sample_ref)
@@ -225,7 +315,7 @@ def resolve_sample(
         return None, "absolute-sample-ref"
 
     dp = normalize_ref(default_path)
-    instrument_root = SAMPLES_ROOT / instrument
+    instrument_root = samples_root / instrument
     bases: list[Path] = [sfz_path.parent]
     for parent in sfz_path.parents:
         bases.append(parent)
@@ -245,7 +335,7 @@ def resolve_sample(
     low_items = {key.lower(): key for key in items}
     for candidate in candidates:
         try:
-            rel = candidate.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+            rel = candidate.resolve().relative_to(repo_root.resolve()).as_posix()
         except (OSError, ValueError):
             continue
         if rel in items:
@@ -329,18 +419,29 @@ def make_evidence(
     sample_rel: str,
     root_midi: int | None,
     reason: str,
+    byte_note: str = "",
 ) -> str:
     root = "null" if root_midi is None else str(root_midi)
-    return (
+    evidence = (
         f"sfz:{source_rel}:{line}:{opcode}={written};"
         f"manifest:{sample_rel};wav_smpl:dwMIDIUnityNote={root};reason:{reason}"
     )
+    if byte_note:
+        evidence += f";{byte_note}"
+    return evidence
 
 
 def build_registry(
     samples_root: Path = SAMPLES_ROOT,
     manifest_path: Path = MANIFEST_PATH,
+    sample_root: Path | None = None,
+    repo_root: Path | None = None,
 ) -> tuple[list[dict], dict]:
+    if repo_root is None:
+        if samples_root.name == "samples" and samples_root.parent.name == "assets":
+            repo_root = samples_root.parent.parent
+        else:
+            repo_root = REPO_ROOT
     items, by_basename, by_basename_any = load_manifest(manifest_path)
     sfz_paths = sorted(samples_root.rglob("*.sfz"))
     global_define_values: dict[str, set[str]] = {}
@@ -355,10 +456,13 @@ def build_registry(
 
     rows: list[dict] = []
     sample_cache: dict[tuple[str, str, str, str], tuple[str | None, str]] = {}
-    root_cache: dict[str, int | None] = {}
+    root_cache: dict[str, dict] = {}
     unresolved_samples: list[dict] = []
     unparsed_keys: list[dict] = []
     unknown_headers: list[dict] = []
+    sha_mismatches: list[dict] = []
+    missing_sample_bytes: list[dict] = []
+    unverified_reason_counts: dict[str, int] = {}
     no_sample_regions = 0
     silence_regions = 0
     name_files: set[str] = set()
@@ -369,7 +473,7 @@ def build_registry(
     regions_without_key = 0
 
     for path in sfz_paths:
-        rel = path.relative_to(REPO_ROOT).as_posix()
+        rel = path.relative_to(repo_root).as_posix()
         manifest_entry = items.get(rel, {})
         instrument = str(manifest_entry.get("instrument") or rel.split("/")[2])
         raw = path.read_text(errors="replace")
@@ -421,6 +525,8 @@ def build_registry(
                     items,
                     by_basename,
                     by_basename_any,
+                    repo_root=repo_root,
+                    samples_root=samples_root,
                 )
             sample_rel, sample_issue = sample_cache[cache_key]
             if sample_rel is None:
@@ -435,8 +541,31 @@ def build_registry(
                 continue
 
             if sample_rel not in root_cache:
-                root_cache[sample_rel] = read_wav_smpl_root(REPO_ROOT / sample_rel)
-            root_midi = root_cache[sample_rel]
+                expected_sha = str(items.get(sample_rel, {}).get("sha256") or "")
+                root_cache[sample_rel] = sample_root_info(
+                    sample_rel, expected_sha, sample_root, repo_root
+                )
+                info = root_cache[sample_rel]
+                if info["status"] == "sha-mismatch":
+                    sha_mismatches.append(
+                        {
+                            "sample_path": sample_rel,
+                            "expected_sha256": expected_sha,
+                            "actual_sha256": info["actual_sha256"],
+                            "sfz_path": rel,
+                            "line": region["line"],
+                        }
+                    )
+                elif info["status"] == "missing" and sample_root is not None:
+                    missing_sample_bytes.append(
+                        {
+                            "sample_path": sample_rel,
+                            "sfz_path": rel,
+                            "line": region["line"],
+                        }
+                    )
+            info = root_cache[sample_rel]
+            root_midi = info["root_midi"]
             for opcode in KEY_OPCODES:
                 if opcode not in written_scope:
                     continue
@@ -456,9 +585,25 @@ def build_registry(
                 written_midi = note_to_midi(written) if spelling == "name" else None
 
                 octave_shift = "null"
-                if root_midi is None:
+                status = info["status"]
+                if status == "missing":
+                    byte_note = "bytes=missing" if sample_root is not None else ""
+                elif status == "sha-mismatch":
+                    byte_note = f"sha256=mismatch;format={info['suffix'].lstrip('.')}"
+                else:
+                    byte_note = f"sha256=ok;format={info['suffix'].lstrip('.')}"
+                if status == "missing":
                     verdict = "unverified"
-                    reason = "no-audio-bytes"
+                    reason = "sample-root-missing" if sample_root is not None else "no-audio-bytes"
+                elif status == "sha-mismatch":
+                    verdict = "unverified"
+                    reason = "sha256-mismatch"
+                elif status == "no-smpl":
+                    verdict = "unverified"
+                    reason = "no-smpl-chunk"
+                elif status == "non-wav":
+                    verdict = "unverified"
+                    reason = "non-wav-no-root-metadata"
                 elif spelling == "number":
                     verdict = "unverified"
                     reason = "number-spelling-not-octave-evidence"
@@ -476,6 +621,8 @@ def build_registry(
                         reason = "root-mismatch"
                         if delta in (-24, -12, 12, 24):
                             octave_shift = f"{delta:+d}"
+                if verdict == "unverified":
+                    unverified_reason_counts[reason] = unverified_reason_counts.get(reason, 0) + 1
                 rows.append(
                     {
                         "instrument": instrument,
@@ -486,7 +633,7 @@ def build_registry(
                         "octave_shift": octave_shift,
                         "sample_root_midi": "null" if root_midi is None else str(root_midi),
                         "evidence_source": make_evidence(
-                            rel, region["line"], opcode, written, sample_rel, root_midi, reason
+                            rel, region["line"], opcode, written, sample_rel, root_midi, reason, byte_note
                         ),
                         "verdict": verdict,
                     }
@@ -504,6 +651,16 @@ def build_registry(
         "match": sum(1 for row in rows if row["verdict"] == "match"),
         "mismatch": sum(1 for row in rows if row["verdict"] == "mismatch"),
         "unverified": sum(1 for row in rows if row["verdict"] == "unverified"),
+        "unverified_reasons": dict(sorted(unverified_reason_counts.items())),
+        "sample_root": str(sample_root) if sample_root is not None else None,
+        "sha_checked": sum(1 for info in root_cache.values() if info["status"] != "missing"),
+        "sha_ok": sum(
+            1 for info in root_cache.values() if info["status"] in ("ok", "no-smpl", "non-wav")
+        ),
+        "sha_mismatch": sum(1 for info in root_cache.values() if info["status"] == "sha-mismatch"),
+        "sample_bytes_missing": sum(
+            1 for info in root_cache.values() if info["status"] == "missing"
+        ),
         "unresolved_samples": len(unresolved_samples),
         "unparsed_keys": len(unparsed_keys),
         "no_sample_regions": no_sample_regions,
@@ -517,6 +674,8 @@ def build_registry(
         "unparsed_keys": unparsed_keys,
         "unknown_headers": unknown_headers,
         "unresolved_macros": unresolved_macros,
+        "sha_mismatches": sha_mismatches,
+        "missing_sample_bytes": missing_sample_bytes,
     }
     return rows, {"counts": counts, "issues": issues}
 
@@ -564,7 +723,13 @@ def write_report(rows: Sequence[dict], summary: dict, path: Path = REPORT_PATH) 
     ]
     mismatches = [row for row in rows if row["verdict"] == "mismatch"]
     if not mismatches:
-        lines.append("当前为 0 行：本仓没有音频字节，所有行都无法取得 WAV `smpl` root。")
+        if counts.get("sample_root"):
+            lines.append(
+                "当前为 0 行：已提供 sample root 并核对 sha，但没有行同时满足"
+                "（WAV smpl root + 音名写法换算）而判 mismatch。"
+            )
+        else:
+            lines.append("当前为 0 行：本仓没有音频字节，所有行都无法取得 WAV `smpl` root。")
     else:
         for row in mismatches:
             lines.append(
@@ -576,11 +741,53 @@ def write_report(rows: Sequence[dict], summary: dict, path: Path = REPORT_PATH) 
     lines.extend(
         [
             "",
+            "## Sample-root 字节核对",
+            "",
+            f"- sample root：`{counts.get('sample_root') or '未提供（干净基线：不读仓库外字节）'}`",
+            f"- sha 已核对（去重 sample）：{counts.get('sha_checked', 0)}；"
+            f"通过：{counts.get('sha_ok', 0)}；"
+            f"不一致：{counts.get('sha_mismatch', 0)}；"
+            f"缺字节：{counts.get('sample_bytes_missing', 0)}",
+            "- 根音来源（逐格式）：WAV 取 `smpl` 块 `dwMIDIUnityNote`（块内偏移 12）；"
+            "FLAC/OGG/MP3/AIF 无可读嵌入根音，写 `null`，原因 `non-wav-no-root-metadata`；"
+            "WAV 无 smpl 时原因 `no-smpl-chunk`。",
+            "- sha256 必须与 manifest 一致才可作证据；不一致的字节已拒绝，见下表。",
+        ]
+    )
+    if issues.get("sha_mismatches"):
+        for issue in issues["sha_mismatches"]:
+            lines.append(
+                f"- sha 不一致：`{issue['sample_path']}` manifest "
+                f"`{issue['expected_sha256'][:16]}…` vs 字节 `{issue['actual_sha256'][:16]}…`"
+            )
+    else:
+        lines.append("- sha 不一致：无。")
+    if issues.get("missing_sample_bytes"):
+        for issue in issues["missing_sample_bytes"]:
+            lines.append(
+                f"- 缺字节：`{issue['sample_path']}`（引自 `{issue['sfz_path']}:{issue['line']}`）"
+            )
+    elif counts.get("sample_root"):
+        lines.append("- 缺字节：无。")
+    else:
+        lines.append("- 缺字节：未提供 sample root，不逐项列出（见 `no-audio-bytes` 原因计数）。")
+
+    lines.extend(
+        [
+            "",
             "## Unverified 原因汇总",
             "",
-            "- `no-audio-bytes`：注册表行数全部属于此类；manifest 只有 registry-only 指针，没有 WAV/FLAC/OGG/MP3/AIF 字节。",
-            "- `number-spelling-not-octave-evidence`：数字写法不作为八度证据；即使未来有音频，也不据此判 match。",
-            "- `name-without-octave`：音名缺八度时无法换算 MIDI。",
+        ]
+    )
+    reasons = counts.get("unverified_reasons", {})
+    if reasons:
+        for reason, number in sorted(reasons.items()):
+            note = REASON_NOTES.get(reason, "")
+            lines.append(f"- `{reason}`：{number} 行。{note}")
+    else:
+        lines.append("无 unverified 行。")
+    lines.extend(
+        [
             "- 未进入注册表的 region：无 sample、`*silence`、sample 无 manifest 条目；数量见上表。",
             "",
             "## 未解析 sample（响亮列出）",
@@ -635,6 +842,7 @@ def validate_rows(
     rows: Sequence[dict[str, str]],
     manifest_items: dict[str, dict],
     repo_root: Path = REPO_ROOT,
+    sample_root: Path | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not rows:
@@ -650,7 +858,7 @@ def validate_rows(
         sample_path = row.get("sample_path", "")
         spelling = row.get("spelling", "")
         octave_shift = row.get("octave_shift", "")
-        sample_root = row.get("sample_root_midi", "")
+        sample_root_midi = row.get("sample_root_midi", "")
         verdict = row.get("verdict", "")
         evidence = row.get("evidence_source", "")
         written_key = row.get("written_key", "")
@@ -667,36 +875,134 @@ def validate_rows(
             errors.append(f"{label}: invalid verdict: {verdict!r}")
         if not written_key:
             errors.append(f"{label}: empty written_key")
-        if sample_root != "null":
+        if sample_root_midi != "null":
             try:
-                root = int(sample_root)
+                root = int(sample_root_midi)
             except ValueError:
-                errors.append(f"{label}: sample_root_midi is not integer/null: {sample_root!r}")
+                errors.append(f"{label}: sample_root_midi is not integer/null: {sample_root_midi!r}")
             else:
                 if root < 0 or root > 127:
                     errors.append(f"{label}: sample_root_midi out of range: {root}")
         if verdict == "match":
-            if sample_root == "null":
+            if sample_root_midi == "null":
                 errors.append(f"{label}: match without sample_root_midi")
             if "wav_smpl:dwMIDIUnityNote=" not in evidence:
                 errors.append(f"{label}: match without WAV smpl evidence")
-        if verdict == "mismatch" and sample_root == "null":
+        if verdict == "mismatch" and sample_root_midi == "null":
             errors.append(f"{label}: mismatch without sample_root_midi")
 
     counts = {verdict: sum(1 for row in rows if row.get("verdict") == verdict) for verdict in ALLOWED_VERDICT}
     if sum(counts.values()) != len(rows):
         errors.append(f"verdict counts do not sum to rows: {counts} != {len(rows)}")
+
+    if sample_root is not None:
+        errors.extend(validate_sample_bytes(rows, manifest_items, repo_root, sample_root))
+    return errors
+
+
+def validate_sample_bytes(
+    rows: Sequence[dict[str, str]],
+    manifest_items: dict[str, dict],
+    repo_root: Path,
+    sample_root: Path,
+) -> list[str]:
+    """Re-verify byte evidence under --sample-root.
+
+    For every distinct sample: bytes that exist must sha-match the manifest
+    (a mismatch is rejected as evidence); a match/mismatch row must have
+    bytes present, sha ok, a WAV smpl root equal to ``sample_root_midi``,
+    and a written key whose IPN conversion agrees with the verdict.  An
+    unverified row that claims ``no-audio-bytes``/``sample-root-missing``
+    while matching bytes exist is stale evidence and fails too.  A row that
+    honestly reports ``sha256-mismatch`` while staying ``unverified`` is
+    consistent and passes: the bytes were rejected as evidence, as claimed.
+    """
+    errors: list[str] = []
+    checked: set[str] = set()
+    for number, row in enumerate(rows, 2):
+        sample_path = row.get("sample_path", "")
+        if not sample_path or sample_path in checked:
+            continue
+        checked.add(sample_path)
+        entry = manifest_items.get(sample_path)
+        if entry is None:
+            continue  # already reported by the structural pass
+        verdict = row.get("verdict", "")
+        evidence = row.get("evidence_source", "")
+        reason = evidence.rsplit("reason:", 1)[-1].split(";")[0] if "reason:" in evidence else ""
+        byte_path = locate_sample_bytes(sample_path, sample_root, repo_root)
+        if byte_path is None:
+            if verdict in ("match", "mismatch"):
+                errors.append(
+                    f"row {number} ({sample_path}): {verdict} without sample bytes under sample root"
+                )
+            continue
+        expected = str(entry.get("sha256") or "")
+        actual = sha256_file(byte_path)
+        if actual != expected:
+            if verdict == "unverified" and reason == "sha256-mismatch":
+                continue  # honest rejection: bytes refused as evidence, as claimed
+            errors.append(
+                f"row {number} ({sample_path}): sha256 mismatch: manifest "
+                f"{expected[:16]}... vs bytes {actual[:16]}... (rejected as evidence)"
+            )
+            continue
+        if verdict in ("match", "mismatch"):
+            root = read_wav_smpl_root(byte_path)
+            if root is None:
+                errors.append(f"row {number} ({sample_path}): {verdict} without WAV smpl root")
+            elif str(root) != row.get("sample_root_midi", ""):
+                errors.append(
+                    f"row {number} ({sample_path}): {verdict} root mismatch: "
+                    f"bytes say {root}, row says {row.get('sample_root_midi', '')}"
+                )
+            else:
+                written_midi = (
+                    note_to_midi(row.get("written_key", ""))
+                    if row.get("spelling") == "name"
+                    else None
+                )
+                if written_midi is None:
+                    errors.append(
+                        f"row {number} ({sample_path}): {verdict} without a convertible written_key"
+                    )
+                elif verdict == "match" and written_midi != root:
+                    errors.append(
+                        f"row {number} ({sample_path}): match but written_key "
+                        f"{row.get('written_key', '')}={written_midi} != root {root} (IPN C4=60)"
+                    )
+                elif verdict == "mismatch" and written_midi == root:
+                    errors.append(
+                        f"row {number} ({sample_path}): mismatch but written_key "
+                        f"{row.get('written_key', '')}={written_midi} == root {root} (IPN C4=60)"
+                    )
+        elif verdict == "unverified":
+            if reason in ("no-audio-bytes", "sample-root-missing"):
+                errors.append(
+                    f"row {number} ({sample_path}): claims {reason} but bytes exist "
+                    "under sample root with matching sha"
+                )
     return errors
 
 
 def validate_file(
     registry_path: Path = REGISTRY_PATH,
     manifest_path: Path = MANIFEST_PATH,
-    repo_root: Path = REPO_ROOT,
+    repo_root: Path | None = None,
+    sample_root: Path | None = None,
 ) -> list[str]:
+    if repo_root is None:
+        if (
+            manifest_path.name == "manifest.json"
+            and manifest_path.parent.name == "samples"
+            and manifest_path.parent.parent.name == "assets"
+        ):
+            repo_root = manifest_path.parent.parent.parent
+        else:
+            repo_root = REPO_ROOT
     rows = load_registry(registry_path)
     items, _, _ = load_manifest(manifest_path)
-    return validate_rows(rows, items, repo_root)
+    return validate_rows(rows, items, repo_root, sample_root)
 
 
 def red_control(registry_path: Path = REGISTRY_PATH, manifest_path: Path = MANIFEST_PATH) -> list[str]:
@@ -723,6 +1029,14 @@ def red_control(registry_path: Path = REGISTRY_PATH, manifest_path: Path = MANIF
     return []
 
 
+def resolve_sample_root(args: argparse.Namespace) -> Path | None:
+    """--sample-root wins; otherwise SFZ_NOTATION_SAMPLE_ROOT; else None."""
+    if getattr(args, "sample_root", None):
+        return args.sample_root
+    env = os.environ.get(SAMPLE_ROOT_ENV)
+    return Path(env) if env else None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command")
@@ -731,20 +1045,48 @@ def main(argv: Sequence[str] | None = None) -> int:
     gen.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
     gen.add_argument("--registry", type=Path, default=REGISTRY_PATH)
     gen.add_argument("--report", type=Path, default=REPORT_PATH)
+    gen.add_argument(
+        "--sample-root",
+        type=Path,
+        default=None,
+        help="directory holding retrieved sample bytes, mirroring assets/samples/; "
+        f"or set {SAMPLE_ROOT_ENV} (flag wins)",
+    )
     check = sub.add_parser("check", help="validate the generated CSV")
     check.add_argument("--registry", type=Path, default=REGISTRY_PATH)
     check.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
     check.add_argument("--red-control", action="store_true")
+    check.add_argument(
+        "--sample-root",
+        type=Path,
+        default=None,
+        help="re-verify byte evidence (sha256 + WAV smpl root) against this root; "
+        f"or set {SAMPLE_ROOT_ENV} (flag wins)",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "generate":
-        rows, summary = build_registry(args.samples_root, args.manifest)
+        sample_root = resolve_sample_root(args)
+        if sample_root is not None and not sample_root.is_dir():
+            print(
+                f"WARNING: --sample-root {sample_root} is not a directory; "
+                "all bytes treated as missing",
+                file=sys.stderr,
+            )
+        rows, summary = build_registry(args.samples_root, args.manifest, sample_root=sample_root)
         write_registry(rows, args.registry)
         write_report(rows, summary, args.report)
         print(json.dumps(summary["counts"], ensure_ascii=False, sort_keys=True))
         return 0
     if args.command == "check":
-        errors = validate_file(args.registry, args.manifest)
+        sample_root = resolve_sample_root(args)
+        if sample_root is not None and not sample_root.is_dir():
+            print(
+                f"WARNING: --sample-root {sample_root} is not a directory; "
+                "all bytes treated as missing",
+                file=sys.stderr,
+            )
+        errors = validate_file(args.registry, args.manifest, sample_root=sample_root)
         if args.red_control:
             red_errors = red_control(args.registry, args.manifest)
             if red_errors:

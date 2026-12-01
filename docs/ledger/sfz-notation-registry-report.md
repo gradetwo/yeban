@@ -27,11 +27,18 @@
 
 当前为 0 行：本仓没有音频字节，所有行都无法取得 WAV `smpl` root。
 
+## Sample-root 字节核对
+
+- sample root：`未提供（干净基线：不读仓库外字节）`
+- sha 已核对（去重 sample）：0；通过：0；不一致：0；缺字节：45
+- 根音来源（逐格式）：WAV 取 `smpl` 块 `dwMIDIUnityNote`（块内偏移 12）；FLAC/OGG/MP3/AIF 无可读嵌入根音，写 `null`，原因 `non-wav-no-root-metadata`；WAV 无 smpl 时原因 `no-smpl-chunk`。
+- sha256 必须与 manifest 一致才可作证据；不一致的字节已拒绝，见下表。
+- sha 不一致：无。
+- 缺字节：未提供 sample root，不逐项列出（见 `no-audio-bytes` 原因计数）。
+
 ## Unverified 原因汇总
 
-- `no-audio-bytes`：注册表行数全部属于此类；manifest 只有 registry-only 指针，没有 WAV/FLAC/OGG/MP3/AIF 字节。
-- `number-spelling-not-octave-evidence`：数字写法不作为八度证据；即使未来有音频，也不据此判 match。
-- `name-without-octave`：音名缺八度时无法换算 MIDI。
+- `no-audio-bytes`：525 行。没有提供 --sample-root，仓库里也没有音频字节。
 - 未进入注册表的 region：无 sample、`*silence`、sample 无 manifest 条目；数量见上表。
 
 ## 未解析 sample（响亮列出）
