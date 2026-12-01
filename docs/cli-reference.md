@@ -67,6 +67,10 @@
 - 缺省 = 全部非 master 源节点轨；
 - 空清单 / 空条目 ⇒ 用法错误（退出码 **2**）；
 - 非法 ULID、工程中不存在的身份 ⇒ 后端**响亮拒绝**（退出码 **5**），⛔ 不静默丢轨。
+- 文件名序号按**工程非 master 轨序**占位（`0001` 起）；被本开关过滤或最终跳过的轨
+  不重排，所以只导 3 条可能得到 `0005/0006/0009`。有可见缺号时回执打
+  `stem-index-gaps:` 行点名空档，汇总行用 `stemIndexRule=globalTrackOrder` 声明规则；
+  文件名不是稳定 ID，脚本请用 `stems-manifest.json` 的 `trackId`。
 
 ## 7. 采样器装载（`--track-sampler` / `--sampler-track` 族）
 

@@ -16,7 +16,9 @@
 //! * 产物：每条**源节点**轨一个 WAV（32-bit Float，工程采样率）；文件名
 //!   `{序号}.{清洗后的轨名}.wav`（序号最小 4 位，`stem_file_name` 的规则；
 //!   保留 Unicode 字母/数字与 `._-`（汉字原样保留），其余逐个换 `_`，
-//!   总长封顶 255 字节）。
+//!   总长封顶 255 字节；序号按工程非 master 轨序占位，被 `--stems-track-ids`
+//!   过滤或跳过的轨不重排，因此回执用 `stem-index-gaps:` 点名可见空档；文件名
+//!   不是稳定 ID，脚本用 manifest 的 `trackId`）。
 //! * 主总线轨**不出文件**，但在 `skippedTracks` 里点名（⛔ 不静默丢轨，D4）；
 //!   有喂入且能到达主总线的总线/分组轨出**总线 stem**（喂入求和经其自身通路
 //!   在主总线上的实际贡献，线 G ⑪）；无通路/无内容的轨同样点名。
@@ -58,6 +60,8 @@ pub const RECEIPT_PREFIX: &str = "exported-stems:";
 pub const STEM_LINE_PREFIX: &str = "stem:";
 /// 每条跳过轨的回执前缀。
 pub const SKIPPED_LINE_PREFIX: &str = "stem-skipped:";
+/// 有可见序号空档时的说明行前缀（序号规则本身由汇总行的 `stemIndexRule=` 声明）。
+pub const INDEX_GAPS_PREFIX: &str = "stem-index-gaps:";
 
 /// 一条已写分轨的实测读数（回执行的数据来源：`StemRow::to_value` 的同一批字段）。
 #[derive(Debug)]
@@ -132,11 +136,12 @@ pub struct ExportStemsReport {
 }
 
 impl ExportStemsReport {
-    /// 回执行：**一行汇总** + 持久化警告行（有才打）+ 每条分轨一行 + 每条跳过轨一行。
+    /// 回执行：**一行汇总** + 持久化警告行（有才打）+ 序号缺号说明行（有才打）
+    /// + 每条分轨一行 + 每条跳过轨一行。
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
         let mut lines = vec![format!(
-            "{RECEIPT_PREFIX} dir={} stems={} skipped={} bytes={} renders={} sampleRate={} bitDepth=32 audioClipsRendered={} audioClipsSkipped={} manifest={}",
+            "{RECEIPT_PREFIX} dir={} stems={} skipped={} bytes={} renders={} sampleRate={} bitDepth=32 audioClipsRendered={} audioClipsSkipped={} manifest={} stemIndexRule={}",
             self.dir.display(),
             self.stems.len(),
             self.skipped.len(),
@@ -146,11 +151,20 @@ impl ExportStemsReport {
             self.audio_clips_rendered,
             self.audio_clips_skipped,
             self.manifest_path.display(),
+            stems::STEM_INDEX_RULE,
         )];
         // T-FIX-691：持久化警告紧跟汇总行（与 `--export-midi` 等的
         // `committed=true durability=warning` 同一条文案口径）；无警告时一行都不多。
         for warning in &self.durability_warnings {
             lines.push(format!("committed=true durability=warning {warning}"));
+        }
+        if let Some(gaps) =
+            stems::stem_index_gaps(self.stems.iter().map(|stem| stem.file_name.as_str()))
+        {
+            lines.push(format!(
+                "{INDEX_GAPS_PREFIX} {gaps}；{}",
+                stems::STEM_INDEX_RULE_NOTE
+            ));
         }
         for stem in &self.stems {
             lines.push(format!(

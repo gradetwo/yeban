@@ -147,6 +147,9 @@
 
 - 每个 stem 文件名 = `<index>.<sanitized-track-name>.wav`，`index` 是**工程内轨顺序**
   的十进制（`0001` 起，宽度按总轨数），保证同一工程两次导出**逐字节同名**；
+  被 `trackIds` 过滤或跳过的轨照样占号，所以文件名序号可能不连续（回执用
+  `stem-index-gaps:` 点名可见空档，`stemIndexRule=globalTrackOrder` 声明规则）；
+  文件名不是稳定 ID，脚本请用 manifest 的 `trackId`；
 - 清洗规则：保留 **Unicode 字母与数字**（`char::is_alphanumeric`）与 `.`/`_`/`-`，
   其余一律 `_`，首尾的 `.`/`_` 去掉，空结果回退成 `track`（回退是**确定的**，
   不是随机）；文件名总长封顶 **255 字节**，超限时把清洗后的名字按整字截断到

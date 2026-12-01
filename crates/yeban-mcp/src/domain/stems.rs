@@ -71,6 +71,12 @@ pub const STEM_FILE_EXTENSION: &str = "wav";
 /// 文件名序号的最小宽度（`0001.wav`）。轨数超过 4 位时按实际位数加宽。
 pub const STEM_INDEX_MIN_WIDTH: usize = 4;
 
+/// 文件名序号的稳定规则标识：`index` 是**工程非 master 轨序**，不随选轨/跳过重排。
+pub const STEM_INDEX_RULE: &str = "globalTrackOrder";
+
+/// 序号规则的完整说明（回执/帮助/manifest 共用这一句，⛔ 不另写第二份）。
+pub const STEM_INDEX_RULE_NOTE: &str = "序号按工程非 master 轨序占位（0001 起）；被 trackIds 过滤或跳过的轨不重排，所以文件名序号可能不连续；文件名不是稳定 ID，脚本请用 manifest 的 trackId。";
+
 /// 分轨文件名总长上限（字节）。255 是 ext4 / APFS / NTFS 共同的单个文件名
 /// 上限；汉字每字 3 字节，清洗后的名字超限时按整字截断（见 [`stem_file_name`]）。
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
@@ -597,10 +603,17 @@ impl StemBatch {
             "bytesTotal": completed.iter().map(|row| row.bytes_len).sum::<usize>(),
             "partial": false,
             "auditionStateIgnored": true,
+            "stemIndexRule": STEM_INDEX_RULE,
+            "stemIndexRuleNote": STEM_INDEX_RULE_NOTE,
             "stemsBasis": self.stems_basis(),
             "stems": completed.iter().map(StemRow::to_value).collect::<Vec<_>>(),
             "skippedTracks": self.skipped.iter().map(SkippedTrack::to_value).collect::<Vec<_>>(),
         });
+        if let Some(gaps) = stem_index_gaps(completed.iter().map(|row| row.file_name.as_str()))
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("stemIndexGaps".to_owned(), json!(gaps));
+        }
         // T-FIX-691：批次级持久化警告槽位 —— 条件键，无警告时一位都不加。
         insert_durability_warnings(&mut value, durability_warnings);
         value
@@ -625,6 +638,11 @@ impl StemBatch {
             json!(self.request.out_dir.display().to_string()),
         );
         map.insert("request".to_owned(), self.request.to_value());
+        map.insert("stemIndexRule".to_owned(), json!(STEM_INDEX_RULE));
+        map.insert("stemIndexRuleNote".to_owned(), json!(STEM_INDEX_RULE_NOTE));
+        if let Some(gaps) = stem_index_gaps(self.stems.iter().map(|row| row.file_name.as_str())) {
+            map.insert("stemIndexGaps".to_owned(), json!(gaps));
+        }
         map.insert(
             "manifestFileName".to_owned(),
             json!(STEMS_MANIFEST_FILE_NAME),
@@ -665,6 +683,11 @@ impl StemBatch {
             json!(self.request.out_dir.display().to_string()),
         );
         map.insert("request".to_owned(), self.request.to_value());
+        map.insert("stemIndexRule".to_owned(), json!(STEM_INDEX_RULE));
+        map.insert("stemIndexRuleNote".to_owned(), json!(STEM_INDEX_RULE_NOTE));
+        if let Some(gaps) = stem_index_gaps(completed.iter().map(|row| row.file_name.as_str())) {
+            map.insert("stemIndexGaps".to_owned(), json!(gaps));
+        }
         map.insert(
             "manifestFileName".to_owned(),
             json!(STEMS_MANIFEST_FILE_NAME),
@@ -1739,6 +1762,56 @@ fn stem_render_request(
     }
 }
 
+/// 从分轨文件名前缀找出**可见的序号空档**，返回 `0001-0004,0007-0008` 形状。
+///
+/// 序号规则是工程非 master 轨序；被 `trackIds` 过滤或最终跳过的轨照样占号。
+/// 本函数只报**从 1 到已导出最大序号**之间实际缺失的号，尾随未导出的轨不制造
+/// 虚构空档；没有可见空档（或没有任何可解析的文件名）⇒ `None`。
+#[must_use]
+pub fn stem_index_gaps<'a, I>(file_names: I) -> Option<String>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut present = BTreeSet::new();
+    for file_name in file_names {
+        let Some((prefix, _)) = file_name.split_once('.') else {
+            continue;
+        };
+        if let Ok(index) = prefix.parse::<usize>()
+            && index > 0
+        {
+            present.insert(index);
+        }
+    }
+    let max = present.iter().next_back().copied()?;
+    let width = usize::max(STEM_INDEX_MIN_WIDTH, max.to_string().len());
+    let mut ranges = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut end = 0;
+    for index in 1..=max {
+        if present.contains(&index) {
+            if let Some(from) = start.take() {
+                ranges.push(format_index_range(from, end, width));
+            }
+        } else {
+            start.get_or_insert(index);
+            end = index;
+        }
+    }
+    if let Some(from) = start {
+        ranges.push(format_index_range(from, end, width));
+    }
+    (!ranges.is_empty()).then(|| ranges.join(","))
+}
+
+fn format_index_range(start: usize, end: usize, width: usize) -> String {
+    if start == end {
+        format!("{start:0width$}")
+    } else {
+        format!("{start:0width$}-{end:0width$}")
+    }
+}
+
 /// 确定性清洗轨名 → 文件名（D7，2026-11-13 修订）。
 ///
 /// 规则：保留 **Unicode 字母与数字**（`char::is_alphanumeric`，含汉字、假名、谚文、
@@ -1837,6 +1910,23 @@ mod tests {
         // 既不构成目录穿越也无需改写（`.` 在保留集内）。
         assert_eq!(stem_file_name(1, 3, "a/../../b"), "0001.a_.._.._b.wav");
         assert_eq!(stem_file_name(1, 3, "   "), "0001.track.wav");
+    }
+
+    #[test]
+    fn stem_index_gaps_name_the_visible_holes_in_global_order() {
+        assert_eq!(
+            stem_index_gaps(["0005.Track5.wav", "0006.Track6.wav", "0009.Track9.wav"]),
+            Some("0001-0004,0007-0008".to_owned())
+        );
+        assert_eq!(
+            stem_index_gaps(["0001.Lead.wav", "0002.Pad.wav", "0003.Bass.wav"]),
+            None
+        );
+        assert_eq!(
+            stem_index_gaps(["0002.Pad.wav", "0003.Bass.wav"]),
+            Some("0001".to_owned())
+        );
+        assert_eq!(stem_index_gaps(["not-a-stem.wav"]), None);
     }
 
     #[test]

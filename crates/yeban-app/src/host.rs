@@ -18447,7 +18447,16 @@ fn stems_export_receipt_fields(
         format!("manifest={}", report.manifest_path.display()),
         format!("audio_clips_rendered={}", report.audio_clips_rendered),
         format!("audio_clips_skipped={}", report.audio_clips_skipped),
+        format!(
+            "stem_index_rule={}",
+            yeban_mcp::domain::stems::STEM_INDEX_RULE
+        ),
     ];
+    if let Some(gaps) = yeban_mcp::domain::stems::stem_index_gaps(
+        report.stems.iter().map(|stem| stem.file_name.as_str()),
+    ) {
+        fields.push(format!("stem_index_gaps={gaps}"));
+    }
     if !report.durability_warnings.is_empty() {
         fields.push(format!(
             "durability_warnings={}",
@@ -35855,7 +35864,8 @@ mod tests {
         assert!(!line.contains("导出失败"), "警告不是失败: {line}");
     }
 
-    /// T-FIX-990：分轨导出成功回执的干净臂 —— 无警告时字段逐字等于旧的 9 条。
+    /// T-FIX-990 / T-FIX-2002216：分轨导出成功回执的干净臂 —— 无警告时 10 条
+    /// （原 9 条 + 序号规则字段）。
     #[test]
     fn stems_export_receipt_fields_clean_are_byte_identical() {
         let report = crate::export_stems::ExportStemsReport {
@@ -35883,8 +35893,9 @@ mod tests {
                 "manifest=/tmp/stems-out/stems-manifest.json".to_owned(),
                 "audio_clips_rendered=0".to_owned(),
                 "audio_clips_skipped=0".to_owned(),
+                "stem_index_rule=globalTrackOrder".to_owned(),
             ],
-            "干净路径回执不得凭空多字段"
+            "干净路径回执只多序号规则一条"
         );
     }
 
@@ -35911,15 +35922,15 @@ mod tests {
             super::stems_export_receipt_fields(&report, std::path::Path::new("/tmp/stems-out"));
         assert_eq!(
             fields.len(),
-            11,
-            "有警告时回执是 9 条 + 计数 + 首条: {fields:?}"
+            12,
+            "有警告时回执是 10 条 + 计数 + 首条: {fields:?}"
         );
         assert_eq!(
-            fields[9], "durability_warnings=2",
+            fields[10], "durability_warnings=2",
             "计数必须照实报: {fields:?}"
         );
         assert_eq!(
-            fields[10],
+            fields[11],
             format!("durability_warning=\"{first}\""),
             "原文行必须是首条警告全文: {fields:?}"
         );

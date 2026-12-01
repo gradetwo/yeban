@@ -18,9 +18,15 @@
 //! | 目标已存在时覆盖或跳过 | `an_existing_target_refuses_the_whole_batch` |
 #![cfg(feature = "in-process-mcp")]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::str::FromStr as _;
 
 use yeban_app::cli::{self, CliError};
+use yeban_model::{
+    ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, MidiNote, RoutingEdge,
+    RoutingKind, SampleRate, TrackKind, TrackV3, YebanProjectV1,
+};
 
 /// 每个判据一份独立临时目录（失败时不互相污染，也不会留在仓库里）。
 fn scratch(tag: &str) -> PathBuf {
@@ -488,5 +494,158 @@ fn stems_after_apply_ops_use_the_edited_names() {
             .iter()
             .any(|name| name.contains("track.wav") && name.starts_with("0001.")),
         "第一条分轨不能再是旧名清洗出的 0001.track.wav，实为: {names:?}"
+    );
+}
+
+/// 确定性 ULID（末 4 位是种子；与 MCP 分轨夹具同款）。
+fn stable_id(seed: u32) -> EntityId {
+    let text = format!("01J8ZR{:0>16}{seed:04}", 0);
+    assert_eq!(text.len(), 26, "ULID 必须 26 字符");
+    EntityId::from_str(&text).expect("合法 Crockford Base32 ULID")
+}
+
+/// 9 条非 master MIDI 源轨（一条 1 秒音符，全部接到 Master）。
+///
+/// 序号是**工程非 master 轨序**：track id 2..=10 依次对应 0001..=0009。
+fn nine_track_project() -> YebanProjectV1 {
+    let master = stable_id(1);
+    let mut project = YebanProjectV1 {
+        id: stable_id(999),
+        title: "stem index fixture".to_owned(),
+        bpm: 120.0,
+        master_bus_track_id: master,
+        ..YebanProjectV1::default()
+    };
+    project.audio_config.sample_rate = SampleRate::Hz48000;
+    project.metadata.created_at_unix_ms = 1_700_000_000_000;
+    project.metadata.modified_at_unix_ms = 1_700_000_000_000;
+    project.tracks.insert(
+        master,
+        TrackV3 {
+            id: master,
+            name: "Master".to_owned(),
+            kind: TrackKind::Master,
+            ..TrackV3::default()
+        },
+    );
+    let mut nodes = vec![master];
+    for index in 0..9u32 {
+        let track = stable_id(2 + index);
+        let clip = stable_id(10 + index);
+        let placement = stable_id(20 + index);
+        let note = stable_id(30 + index);
+        let edge = stable_id(40 + index);
+        let mut notes = BTreeMap::new();
+        notes.insert(
+            note,
+            MidiNote::new(
+                note,
+                0,
+                48 + u8::try_from(index).expect("9 条轨音高放得进 u8"),
+                1_920,
+            ),
+        );
+        project.clip_pool.insert(
+            clip,
+            ClipPoolEntry {
+                id: clip,
+                name: format!("Clip{index}"),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track_v3 = TrackV3 {
+            id: track,
+            name: format!("Track{}", index + 1),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track_v3.clips.insert(
+            placement,
+            ClipPlacement {
+                id: placement,
+                clip_id: clip,
+                start_tick: 0,
+                duration_ticks: 1_920,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(track, track_v3);
+        nodes.push(track);
+        project.routing_graph.edges.insert(
+            edge,
+            RoutingEdge {
+                id: edge,
+                source_node: track,
+                destination_node: master,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+    }
+    project.routing_graph.nodes = nodes;
+    project.validate().expect("分轨序号夹具必须合法");
+    project
+}
+
+/// **序号空档判据（ISS-MX333OB0-AC01E6）**：只导第 5/6/9 条非 master 轨，
+/// 文件名仍是 0005/0006/0009；回执必须声明 global 序号规则、点名缺号，并指向
+/// manifest 的 `trackId`（文件名不是稳定 ID）。
+#[test]
+fn selected_tracks_keep_global_indices_and_receipt_explains_the_gaps() {
+    let project = nine_track_project();
+    let dir = scratch("index-gaps");
+    let out = dir.join("selected");
+    std::fs::create_dir(&out).expect("建输出目录");
+    let selected = [6u32, 7, 10].map(|seed| stable_id(seed).to_canonical_string());
+    let report = yeban_app::export_stems::export_stems(
+        &project,
+        &dir.join("fixture.yebanproject"),
+        &out,
+        Some(&selected),
+        &[],
+    )
+    .expect("选轨分轨必须成功");
+    let lines = report.lines();
+    assert_eq!(report.stems.len(), 3, "只导三条: {}", lines.join("\n"));
+    let actual: Vec<&str> = report
+        .stems
+        .iter()
+        .map(|stem| stem.file_name.as_str())
+        .collect();
+    assert_eq!(
+        actual,
+        vec!["0005.Track5.wav", "0006.Track6.wav", "0009.Track9.wav"],
+        "选轨不得重排序号；文件名: {actual:?}"
+    );
+    let summary = lines
+        .iter()
+        .find(|line| line.starts_with("exported-stems:"))
+        .expect("回执里必须有 exported-stems: 一行");
+    assert!(
+        summary.contains("stemIndexRule=globalTrackOrder"),
+        "汇总行必须机器可读地声明序号规则: {summary}"
+    );
+    let gap_line = lines
+        .iter()
+        .find(|line| line.starts_with("stem-index-gaps:"))
+        .unwrap_or_else(|| panic!("可见缺号必须有一行说明: {}", lines.join("\n")));
+    assert!(
+        gap_line.contains("0001-0004") && gap_line.contains("0007-0008"),
+        "缺号行必须点名实际空档: {gap_line}"
+    );
+    assert!(
+        gap_line.contains("trackId") && gap_line.contains("manifest"),
+        "缺号行必须告诉脚本用 manifest 的 trackId: {gap_line}"
+    );
+    assert!(
+        yeban_app::cli::usage_text().contains("stem-index-gaps:"),
+        "--help 必须说明序号会占位、可能缺号，并点名回执行"
     );
 }
