@@ -394,14 +394,18 @@ impl Chord {
         // 根音 = 首个字母 + 紧随的变音记号（`#` / `b`，大小写不敏感）。
         let mut split_at = 0usize;
         let mut seen_letter = false;
-        for (index, byte) in trimmed.bytes().enumerate() {
-            match byte {
-                b'A'..=b'G' | b'a'..=b'g' if !seen_letter => {
+        // M1-D7：按**字符**扫（不是字节）—— `F♯m7` 的 `♯` 占 3 字节，旧写法
+        // `.bytes()` 只认 ASCII `#`/`b`/`B`，`♯` 的首字节 `0xE2` 直接触发
+        // `break`，根音切成 `F`、后缀剩 `♯m7` 而报错；与 `parse_pitch_class`
+        // 接受 `♯`/`♭` 的口径一致。
+        for (index, ch) in trimmed.char_indices() {
+            match ch {
+                'A'..='G' | 'a'..='g' if !seen_letter => {
                     seen_letter = true;
                     split_at = index + 1;
                 }
-                b'#' | b'b' | b'B' if seen_letter => {
-                    split_at = index + 1;
+                '#' | '♯' | 'b' | 'B' | '♭' if seen_letter => {
+                    split_at = index + ch.len_utf8();
                 }
                 _ => break,
             }
@@ -797,6 +801,22 @@ mod tests {
         assert_eq!(Chord::from_symbol("C").unwrap().kind, ChordKind::Major);
         assert_eq!(Chord::from_symbol("Cadd9").unwrap().kind, ChordKind::Add9);
         assert_eq!(Chord::from_symbol("C6/9").unwrap().kind, ChordKind::SixNine);
+    }
+
+    /// M1-D7：和弦符号的根音变音记号接受 Unicode `♯`/`♭` —— 与
+    /// `parse_pitch_class`（`pitch.rs`）的口径一致；旧写法只按字节扫 ASCII
+    /// `#`/`b`/`B`，`F♯m7` 会把 `♯m7` 当后缀切错而报错。
+    #[test]
+    fn unicode_accidentals_parse_in_chord_symbols() {
+        let f_sharp_minor7 = Chord::from_symbol("F♯m7").unwrap();
+        assert_eq!(f_sharp_minor7.root, PitchClass::FS);
+        assert_eq!(f_sharp_minor7.kind, ChordKind::Minor7);
+        let c_flat_major7 = Chord::from_symbol("C♭maj7").unwrap();
+        assert_eq!(c_flat_major7.root, PitchClass::B);
+        assert_eq!(c_flat_major7.kind, ChordKind::Major7);
+        let g_sharp_dim = Chord::from_symbol("G♯dim").unwrap();
+        assert_eq!(g_sharp_dim.root, PitchClass::GS);
+        assert_eq!(g_sharp_dim.kind, ChordKind::Diminished);
     }
 
     #[test]

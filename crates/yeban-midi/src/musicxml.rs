@@ -554,6 +554,9 @@ enum Event<'a> {
     },
     /// 元素之间的文本。
     Text(&'a str),
+    /// `<![CDATA[…]]>` 正文 —— **不得**做实体展开（CDATA 的本意就是原样文本；
+    /// 与 [`Event::Text`] 分开，`R&D` 里的 `&` 不是实体引用，M1-D8）。
+    Cdata(&'a str),
 }
 
 /// 极简 pull tokenizer：一个游标 + 逐字符扫描，零正则、零依赖。
@@ -596,7 +599,7 @@ impl<'a> Tokenizer<'a> {
                     .ok_or_else(|| self.malformed("CDATA 未闭合"))?;
                 let body = &rest[9..end];
                 self.pos += end + 3;
-                return Ok(Some(Event::Text(body)));
+                return Ok(Some(Event::Cdata(body)));
             }
             if rest.starts_with("<!") {
                 // 声明（`<!DOCTYPE …>`，可能带 `[ … ]` 内部子集）。**不联网取 DTD**，只跳过。
@@ -875,6 +878,13 @@ impl<'a> Parser<'a> {
                     let wanted = self.stack.last().is_some_and(|top| is_text_element(top));
                     if wanted {
                         self.push_text(raw)?;
+                    }
+                }
+                Event::Cdata(raw) => {
+                    // CDATA 正文原样进 pending，不做实体展开（见 `Event::Cdata`）。
+                    let wanted = self.stack.last().is_some_and(|top| is_text_element(top));
+                    if wanted {
+                        self.pending.push_str(raw);
                     }
                 }
                 Event::Start { name, attrs, empty } => {
@@ -1212,6 +1222,12 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         let duration = ticks_from_units(note.duration, self.divisions)?;
+        // M1-D8：零时值音符不产生（见 `MusicXmlNote.duration_ticks` 的文档）——
+        // 不进 `notes`，也不移动光标、不更新 `last_note_start`；零时值休止符
+        // 同样不推进（推进 0 本就是无操作）。
+        if duration == 0 {
+            return Ok(());
+        }
         let Some((step, alter, octave)) = note.pitch() else {
             // `<rest>` 或 `<unpitched>`：不发声，但按 duration 推进 cursor。
             if !note.chord {
@@ -2525,6 +2541,37 @@ mod tests {
         assert_eq!(
             parsed.parts[0].name, "ab]]>",
             "第一个 `]]>`（在 `a` 之后）就结束 CDATA ⇒ 正文 `a`，其后的 `b]]>` 是普通文本"
+        );
+    }
+
+    /// M1-D8(i)：CDATA 正文里的 `&` 不得被当成实体引用展开 ——
+    /// `R&D` 必须原样进 `<part-name>`，旧写法把它当 `Event::Text` 喂给
+    /// `push_text`，见 `&` 无 `;` 就报 "实体引用未闭合"。
+    #[test]
+    fn cdata_text_with_ampersand_is_not_entity_expanded() {
+        let xml = "<score-partwise><part-list><score-part id=\"P\"><part-name>\
+                   <![CDATA[R&D]]></part-name></score-part></part-list>\
+                   <part id=\"P\"></part></score-partwise>";
+        let parsed = score(xml);
+        assert_eq!(parsed.parts[0].name, "R&D", "CDATA 正文 `R&D` 必须原样保留");
+    }
+
+    /// M1-D8(ii)：零时值音符不产生音符 —— `duration == 0` 的 pitched note
+    /// 不进 `notes`，也不移动光标；旧写法照单全收（且文档说"零时值的音符不产生"）。
+    #[test]
+    fn zero_duration_notes_produce_no_note() {
+        let xml = r#"<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>0</duration></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note></measure></part></score-partwise>"#;
+        let parsed = score(xml);
+        assert_eq!(
+            parsed.parts[0].notes.len(),
+            1,
+            "零时值音符不得产生音符：{:?}",
+            parsed.parts[0].notes
+        );
+        assert_eq!(parsed.parts[0].notes[0].key, 62, "只剩 D4");
+        assert_eq!(
+            parsed.parts[0].notes[0].start_tick, 0,
+            "零时值音符不得移动光标，D4 仍从 0 起"
         );
     }
 

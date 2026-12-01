@@ -3892,12 +3892,18 @@ pub fn uncovered_pattern_keys(preset: &DrumStylePreset) -> Vec<(String, u8)> {
 /// `03-kick-mic.sfz` 还缺 56（牛铃）与 82（沙锤）。未知程序按
 /// basic 全集计（出厂预置只用已探针核过的程序；用户自选程序的
 /// 装载期覆盖审计是另一条线，见预置格式文档）。
+/// 取路径的文件名部分 —— `/` 与 `\` 都认（Windows 盘符路径，M1-D11③）；
+/// 旧写法只 `rsplit('/')`，`C:\kits\01-basic-kit.sfz` 取不到文件名。
+fn file_name_of(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 fn acoustic_covered_keys(sfz_path: Option<&str>) -> Vec<u8> {
     let mut keys = ACOUSTIC_KIT_KEYS.to_vec();
     let Some(path) = sfz_path else {
         return keys;
     };
-    let file = path.rsplit('/').next().unwrap_or(path);
+    let file = file_name_of(path);
     if file != "01-basic-kit.sfz" {
         // 完整键位图程序：开镲不在 46（并入 42 + CC4 踏板）。
         keys.retain(|key| *key != 46);
@@ -3924,7 +3930,7 @@ fn acoustic_covered_keys(sfz_path: Option<&str>) -> Vec<u8> {
 #[must_use]
 pub fn choke_groups(sfz_path: Option<&str>) -> Vec<Vec<u8>> {
     let tail = vec![vec![62, 63], vec![71, 72], vec![80, 81]];
-    let file = sfz_path.map(|path| path.rsplit('/').next().unwrap_or(path));
+    let file = sfz_path.map(file_name_of);
     let hats: Vec<u8> = match file {
         None | Some("01-basic-kit.sfz") => vec![42, 44, 46],
         Some(_) => vec![42, 44, 92],
@@ -5867,6 +5873,34 @@ mod tests {
         assert!(other.contains(&vec![42, 44, 92]));
         // 缺省（无 sfz_path = 默认基础组）按 basic 计。
         assert!(choke_groups(None).contains(&vec![42, 44, 46]));
+    }
+
+    /// M1-D11③：SFZ 路径的取文件名必须同时认 `/` 与 `\` —— Windows 盘符路径
+    ///（`C:\kits\01-basic-kit.sfz`）下旧写法 `rsplit('/')` 取不到文件名，
+    ///basic 组误判成 keymap 系（帽组丢 46、变 92）。
+    #[test]
+    fn windows_paths_split_on_backslash_too() {
+        let basic = choke_groups(Some(r"C:\kits\01-basic-kit.sfz"));
+        assert!(
+            basic.contains(&vec![42, 44, 46]),
+            "Windows basic 路径帽组必须是 [42, 44, 46]：{basic:?}"
+        );
+        let other = choke_groups(Some(r"C:\kits\06-mid-mic.sfz"));
+        assert!(
+            other.contains(&vec![42, 44, 92]),
+            "Windows 非 basic 路径帽组必须是 [42, 44, 92]：{other:?}"
+        );
+        // 同路径下的覆盖表：vintage-mic 缺 56/82，basic 不缺 46。
+        let vintage = acoustic_covered_keys(Some(r"C:\kits\08-vintage-mic.sfz"));
+        assert!(
+            !vintage.contains(&56) && !vintage.contains(&82),
+            "Windows vintage-mic 路径必须排除 56/82：{vintage:?}"
+        );
+        let basic_keys = acoustic_covered_keys(Some(r"C:\kits\01-basic-kit.sfz"));
+        assert!(
+            basic_keys.contains(&46),
+            "Windows basic 路径必须保留 46：{basic_keys:?}"
+        );
     }
 
     #[test]

@@ -292,7 +292,7 @@ fn assert_ne_never_compares_a_value_with_itself() {
         vec![3]
     );
 
-    const SOURCES: [(&str, &str); 16] = [
+    const SOURCES: [(&str, &str); 18] = [
         ("src/lib.rs", include_str!("../src/lib.rs")),
         ("src/error.rs", include_str!("../src/error.rs")),
         ("src/pitch.rs", include_str!("../src/pitch.rs")),
@@ -308,6 +308,8 @@ fn assert_ne_never_compares_a_value_with_itself() {
         ("src/rhythm.rs", include_str!("../src/rhythm.rs")),
         ("src/melody.rs", include_str!("../src/melody.rs")),
         ("src/drum.rs", include_str!("../src/drum.rs")),
+        ("src/drum_gen.rs", include_str!("../src/drum_gen.rs")),
+        ("src/drum_preset.rs", include_str!("../src/drum_preset.rs")),
         ("tests/properties.rs", include_str!("properties.rs")),
         ("tests/golden_tables.rs", include_str!("golden_tables.rs")),
         (
@@ -367,6 +369,8 @@ fn the_remaining_self_comparisons_are_inventoried_and_bounded() {
         ("src/rhythm.rs", include_str!("../src/rhythm.rs")),
         ("src/melody.rs", include_str!("../src/melody.rs")),
         ("src/drum.rs", include_str!("../src/drum.rs")),
+        ("src/drum_gen.rs", include_str!("../src/drum_gen.rs")),
+        ("src/drum_preset.rs", include_str!("../src/drum_preset.rs")),
         ("src/error.rs", include_str!("../src/error.rs")),
     ] {
         assert!(

@@ -187,7 +187,10 @@ impl FromStr for SpelledPitch {
     /// `♯` / `♭`。
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let trimmed = text.trim();
-        if trimmed.is_empty() || trimmed.len() > MAX_NOTE_TEXT_LEN {
+        // M1-D6：长度上限按**字符**数算，不是 UTF-8 字节数 —— `C♯-1`（4 字符 /
+        // 6 字节）与 `C♯♯4`（4 字符 / 8 字节）是合法音名；旧写法 `trimmed.len()`
+        // 数字节，把它们当超长拒绝。
+        if trimmed.is_empty() || trimmed.chars().count() > MAX_NOTE_TEXT_LEN {
             return Err(TheoryError::NoteNameUnknown);
         }
         let bytes = trimmed.as_bytes();
@@ -1539,5 +1542,20 @@ mod tests {
         );
         // 与 `Display` 往返一致（4 字符的正常写法）。
         assert_eq!("C#4".parse::<SpelledPitch>().unwrap().to_string(), "C#4");
+    }
+
+    /// M1-D6：长度上限按**字符**数算，不是 UTF-8 字节数 —— `C♯-1`（4 字符 / 6 字节）
+    /// 与 `C♯♯4`（4 字符 / 8 字节）是合法音名，必须被接受；6 字符的输入仍拒绝。
+    #[test]
+    fn fromstr_for_spelled_pitch_counts_characters_not_bytes() {
+        use core::str::FromStr;
+        assert_eq!(SpelledPitch::from_str("C♯-1").unwrap().to_string(), "C#-1");
+        assert_eq!(SpelledPitch::from_str("C♯♯4").unwrap().to_string(), "C##4");
+        assert_eq!(SpelledPitch::from_str("C♭♭4").unwrap().to_string(), "Cbb4");
+        // 6 字符（即使变音记号互相抵消）仍按长度拒绝。
+        assert_eq!(
+            SpelledPitch::from_str("C♯♯♯-1").unwrap_err(),
+            TheoryError::NoteNameUnknown
+        );
     }
 }

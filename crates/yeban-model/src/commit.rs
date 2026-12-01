@@ -710,8 +710,14 @@ impl CommitGraph {
             }
             depth = depth.max(self.depth_of(parent)?);
         }
+        // M1-D11⑤：`depth + 1` 在父深度 `u64::MAX` 时溢出（debug panic /
+        // release 回绕成 0）—— 只能经反序列化拿到这种深度（写路径的 `checked_add`
+        // 校验拦住了正常构造），故干净拒绝，与本函数的其它退化父集同错。
+        let depth = depth
+            .checked_add(1)
+            .ok_or(ModelError::OpStateMismatch { op: "append_merge" })?;
         let branch_name = draft.branch_id.clone();
-        let id = self.insert_commit(draft, parents, depth + 1);
+        let id = self.insert_commit(draft, parents, depth);
         if let Some(branch) = self.branches.get_mut(&branch_name) {
             branch.head = id;
         }
@@ -2096,6 +2102,42 @@ mod tests {
             head,
             "被拒的合并不得推进分支头"
         );
+    }
+
+    /// M1-D11⑤：`append_merge` 在父深度 `u64::MAX` 时必须干净拒绝，不得溢出 ——
+    /// 写路径的 `checked_add` 校验拦住了正常构造，只能经反序列化拿到这种深度
+    ///（模拟磁盘上的损坏 `history.dag`）；旧写法 `depth + 1` 在 debug 下 panic、
+    ///release 下回绕成 0（合并提交深度 0，图谱静默损坏）。
+    #[test]
+    fn append_merge_rejects_depth_overflow_instead_of_panicking() {
+        let mut graph = CommitGraph::new();
+        let base = graph
+            .genesis(CommitDraft::new(fixture_id(1), "main", "agent", "genesis"))
+            .expect("genesis");
+        let head = graph
+            .append(CommitDraft::new(fixture_id(2), "main", "agent", "second"))
+            .expect("append");
+        // 经 JSON 篡改把 head 的深度改成 u64::MAX（反序列化不做校验）。
+        let json = serde_json::to_string(&graph).expect("serialize");
+        let mut value: serde_json::Value = serde_json::from_str(&json).expect("parse");
+        value["depths"][head.to_string()] = serde_json::Value::from(u64::MAX);
+        let mut tampered: CommitGraph =
+            serde_json::from_value(value).expect("deserialize tampered graph");
+        // 加载路径已被 `decode_history_dag → validate()` 挡住：篡改后的图谱在落盘
+        // 恢复时就被拒；本判据守的是不走 decode 的 API 路径（内存里的图谱直接合并）。
+        assert!(
+            tampered.validate().is_err(),
+            "篡改深度的图谱必须连 validate() 都过不了"
+        );
+        assert_eq!(
+            tampered.append_merge(
+                CommitDraft::new(fixture_id(3), "main", "agent", "merge"),
+                &[base],
+            ),
+            Err(ModelError::OpStateMismatch { op: "append_merge" }),
+            "父深度已达 u64::MAX 时合并必须干净拒绝，不得崩溃或回绕"
+        );
+        assert_eq!(tampered.commit_count(), 2, "被拒的合并不得留下提交");
     }
 
     #[test]

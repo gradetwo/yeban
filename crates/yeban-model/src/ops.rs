@@ -1335,7 +1335,8 @@ pub enum Op {
     ///
     /// ⚠ **前置条件**：① 音轨必须存在；② 文档**当前**的 `tune_offset_cents`
     /// （`None` 视作 0.0）必须**逐位**等于 `old_tune_cents`（`same_f64`，与
-    /// [`Op::SetTempo`] 同口径：`−0.0` 与 `0.0` 位不同 ⇒ 陈旧载荷必被拒），否则
+    /// [`Op::SetTempo`] 同口径；`−0.0` 先归一化为 `+0.0` —— 两者语义相同，
+    /// `apply` 本就把 `0.0` 存为 `None`），否则
     /// [`ModelError::OpStateMismatch`]；③ 新值必须有限且在
     /// ±[`crate::music::TRACK_TUNE_MAX_ABS_CENTS`] 内，否则
     /// [`ModelError::TrackTuneOutOfRange`]（与 [`TrackV3::validate`] 同一条口径）。
@@ -1500,6 +1501,14 @@ fn same_f32(left: f32, right: f32) -> bool {
 #[must_use]
 fn same_f64(left: f64, right: f64) -> bool {
     left.to_bits() == right.to_bits()
+}
+
+/// 把 `-0.0` 归一化为 `+0.0`：调律偏移里两者语义相同（`apply` 本就把 `0.0` 存为
+/// `None`），但 `same_f64` 的逐位比较会把它们判成不同 —— 不归一化，`0.0 → -0.0`
+/// 的设定在撤销时会被 `OpStateMismatch` 拒收（M1-D2）。
+#[must_use]
+fn canonical_zero(value: f64) -> f64 {
+    if value == 0.0 { 0.0 } else { value }
 }
 
 /// 判断两个**可选** `f64` 是否逐位相同（`SetTempoPoint` 用）。
@@ -2558,10 +2567,12 @@ impl Op {
                 old_tune_cents,
                 new_tune_cents,
             } => {
-                // ⚠ `None` 视作 0.0 的解出值比较（逐位，与 `SetTempo` 同口径）⇒ 陈旧载荷必被拒。
+                // ⚠ `None` 视作 0.0 的解出值比较（逐位，与 `SetTempo` 同口径；但
+                // `-0.0` 先归一化为 `+0.0` —— 调律偏移里两者语义相同，`apply`
+                // 本就把 `0.0` 存为 `None`）⇒ 陈旧载荷必被拒。
                 if !same_f64(
-                    doc.track(track_id)?.tune_offset_cents.unwrap_or(0.0),
-                    *old_tune_cents,
+                    canonical_zero(doc.track(track_id)?.tune_offset_cents.unwrap_or(0.0)),
+                    canonical_zero(*old_tune_cents),
                 ) {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
                 }
@@ -6668,6 +6679,44 @@ mod tests {
         };
         assert_eq!(tune_noop.apply(&mut doc), Ok(()), "调律无操作必须被放行");
         assert_eq!(doc, before, "调律无操作不得改变文档的任何一位");
+    }
+
+    /// M1-D2：`-0.0` 调律偏移的往返 —— 设为 `-0.0` 后撤销不得报 `OpStateMismatch`。
+    ///
+    /// `SetTrackTune` 的 apply 把 `0.0` 归一化为 `None`（读出 `+0.0`），但逆操作
+    /// 原样记录 `old_tune_cents: -0.0`；撤销时前置校验用逐位比较
+    /// `same_f64(0.0, -0.0)` 为 false ⇒ 旧写法在这里红。
+    #[test]
+    fn set_track_tune_negative_zero_round_trips_through_undo() {
+        let f = fixture();
+        let mut doc = fixture_document();
+        assert_eq!(doc.track(&f.lead).expect("lead").tune_offset_cents, None);
+        let op = Op::SetTrackTune {
+            track_id: f.lead,
+            old_tune_cents: 0.0,
+            new_tune_cents: -0.0,
+        };
+        op.apply(&mut doc).expect("设为 -0.0 必须可应用");
+        assert_eq!(
+            doc.track(&f.lead).expect("lead").tune_offset_cents,
+            None,
+            "-0.0 归一化为 None"
+        );
+        let inverse = op.structural_inverse().expect("结构逆必须可构造");
+        inverse
+            .apply(&mut doc)
+            .expect("撤销 -0.0 设定不得报 OpStateMismatch");
+        assert_eq!(doc.track(&f.lead).expect("lead").tune_offset_cents, None);
+        assert_eq!(doc, fixture_document(), "往返后文档必须还原");
+        // 另一方向：旧值 `-0.0` 与现值 `+0.0` 语义相同，不得拒收。
+        let stale = Op::SetTrackTune {
+            track_id: f.lead,
+            old_tune_cents: -0.0,
+            new_tune_cents: 5.0,
+        };
+        stale
+            .apply(&mut doc)
+            .expect("旧值 -0.0 与现值 +0.0 语义相同，不得拒收");
     }
 
     /// 判据：轨延时与片段偏移的范围校验（`TrackV3::validate` /

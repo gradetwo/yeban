@@ -645,7 +645,9 @@ pub fn scale_ticks(tick: u64, ppq: u16) -> u64 {
 #[must_use]
 fn model_note_span(note: &ParsedNote, ppq: u16) -> (u64, u64) {
     let start = scale_ticks(note.start_tick, ppq);
-    let end = scale_ticks(note.end_tick.max(note.start_tick + 1), ppq);
+    // M1-D11②：`start_tick + 1` 在 `u64::MAX` 处溢出（debug panic / release 回绕）——
+    // 饱和加，末端音符仍保证至少 1 tick。
+    let end = scale_ticks(note.end_tick.max(note.start_tick.saturating_add(1)), ppq);
     (
         start,
         start.saturating_add(end.saturating_sub(start).max(1)),
@@ -1219,9 +1221,17 @@ pub fn adopt_key_signature(
     target_empty: bool,
 ) -> ScalarAdoption {
     let read = parsed.aux_events.count(MidiAuxEventKind::KeySignature);
-    let mut effective: BTreeMap<u64, (i8, bool)> = BTreeMap::new();
+    // M1-D11①（之二）：去重按（**模型 tick**，值）三元组 —— PPQ ≠ 960 时两个文件
+    // tick 可能落在同一个模型 tick（如 PPQ 1920 的 tick 0/1 都落 0）：同值合并采纳，
+    // 不同值仍算两条（不得静默取后者）；旧写法用未缩放 tick 做键，误判成"两条
+    // 不同位置"而不采纳。
+    let mut effective: BTreeSet<(u64, i8, bool)> = BTreeSet::new();
     for record in &parsed.key_signatures {
-        effective.insert(record.tick, (record.sharps_flats, record.is_minor));
+        effective.insert((
+            scale_ticks(record.tick, parsed.ppq),
+            record.sharps_flats,
+            record.is_minor,
+        ));
     }
     if read == 0 {
         return ScalarAdoption {
@@ -1231,7 +1241,7 @@ pub fn adopt_key_signature(
             reason: None,
         };
     }
-    if let (1, Some((&0, &(sharps_flats, is_minor)))) = (effective.len(), effective.iter().next()) {
+    if let (1, Some(&(0, sharps_flats, is_minor))) = (effective.len(), effective.iter().next()) {
         let candidate = KeySignature {
             sharps_flats,
             is_minor,
@@ -1272,7 +1282,7 @@ pub fn adopt_key_signature(
         };
     }
     let mut values = Vec::new();
-    for (tick, &(sharps_flats, is_minor)) in &effective {
+    for (tick, sharps_flats, is_minor) in &effective {
         values.push(format!("{sharps_flats} sf (minor={is_minor}) @{tick}"));
     }
     ScalarAdoption {
@@ -1903,6 +1913,7 @@ fn count_losses(
     cc_attached: usize,
     instrument_names_attached: usize,
     program_names_attached: usize,
+    track_names_attached: usize,
 ) -> MidiImportLosses {
     let (marker_dropped, marker_reason) = marker;
     let mut aux_events: BTreeMap<MidiAuxEventKind, MidiLossCount> = BTreeMap::new();
@@ -1910,7 +1921,6 @@ fn count_losses(
     let stored = [
         (MidiAuxEventKind::Tempo, tempo),
         (MidiAuxEventKind::TimeSignature, time_signature),
-        (MidiAuxEventKind::TrackName, track_name),
         (MidiAuxEventKind::KeySignature, key_signature),
         // ⭐ [ARCH-EXT-002]：采纳进 `project.author` 的那条记入 attached（不进 dropped）。
         (MidiAuxEventKind::Copyright, copyright),
@@ -1933,6 +1943,21 @@ fn count_losses(
         } else if kind == MidiAuxEventKind::ProgramName {
             // ⭐ ADR-0013 D3：同乐器名，只有被拆出新轨采纳的条目记入 attached。
             (read.saturating_sub(program_names_attached), None)
+        } else if kind == MidiAuxEventKind::TrackName {
+            // ⭐ ADR-0013 D3：被拆出新轨采纳为 `TrackV3::name` 的轨名记入 attached。
+            // ⚠ 不得与指挥采纳重复记账：指挥采纳（唯一名字时）已把**全部同名事件**
+            // 记为落地（`dropped = read - landed`，不分轨）；分轨对同一名字的采纳
+            // 是同一批事件。只有指挥采纳互斥全丢时（`dropped == read`），分轨采纳
+            // 才额外记 attached（M1-D11①；非拆分模式 attached = 0，读数不变）。
+            let attached = if track_name.dropped == read {
+                track_names_attached
+            } else {
+                0
+            };
+            (
+                track_name.dropped.saturating_sub(attached),
+                track_name.reason.clone(),
+            )
         } else if let Some((_, adoption)) = stored.iter().find(|(stored, _)| *stored == kind) {
             (adoption.dropped, adoption.reason.clone())
         } else {
@@ -2103,6 +2128,7 @@ pub fn plan_midi_import(
     // ⭐ ADR-0013 D3：拆分新轨采纳的乐器名 / 程序名条数（首轨不参与，见 D4）。
     let mut instrument_names_attached = 0usize;
     let mut program_names_attached = 0usize;
+    let mut track_names_attached = 0usize;
 
     if options.split_tracks {
         // ⭐ T-FIX-1010：主总线节点**只发一次**。旧写法在轨道循环里按未变更的
@@ -2130,6 +2156,12 @@ pub fn plan_midi_import(
             let (track_name, adopted_kind) = split_track_name(parsed, track_index);
             // ⭐ ADR-0013 D3：只有真正被采纳为轨名的那一类才记 attached。
             match adopted_kind {
+                Some(MidiAuxEventKind::TrackName) => {
+                    // M1-D11①：分轨采纳的 FF 03 轨名同样记 attached（此前漏记，
+                    // 损失表把已落地的轨名也报丢）。
+                    track_names_attached +=
+                        adopted_name_events(&parsed.track_names, track_index, &track_name);
+                }
                 Some(MidiAuxEventKind::InstrumentName) => {
                     instrument_names_attached +=
                         adopted_name_events(&parsed.instrument_names, track_index, &track_name);
@@ -2145,7 +2177,7 @@ pub fn plan_midi_import(
                 .notes
                 .iter()
                 .filter(|n| n.track == track_index)
-                .map(|n| scale_ticks(n.end_tick.max(n.start_tick + 1), parsed.ppq))
+                .map(|n| scale_ticks(n.end_tick.max(n.start_tick.saturating_add(1)), parsed.ppq))
                 .max()
                 .unwrap_or(MODEL_PPQ)
                 .max(1);
@@ -2305,6 +2337,7 @@ pub fn plan_midi_import(
         cc_attached,
         instrument_names_attached,
         program_names_attached,
+        track_names_attached,
     );
     debug_assert!(
         losses.is_consistent(),
@@ -5965,6 +5998,87 @@ pub mod metadata_adoption_tests {
         );
     }
 
+    /// M1-D11①（之二）：调号去重按**模型 tick**算，不是 SMF 原始 tick —— PPQ 1920 的
+    /// 文件里 tick 0 与 tick 1 的同值调号都落在模型 tick 0，应合并采纳；旧写法用
+    /// 未缩放 tick 做去重键，误判成"两条不同位置"而不采纳。
+    #[test]
+    fn key_signatures_collapsing_to_the_same_model_tick_are_adopted() {
+        let mut project = content_free_project();
+        project.key_signature = None;
+        let mut parsed = two_notes(1920);
+        parsed = recording(parsed, MidiAuxEventKind::KeySignature, 2);
+        parsed.key_signatures = vec![
+            ParsedKeySignature {
+                tick: 0,
+                sharps_flats: 2,
+                is_minor: false,
+            },
+            ParsedKeySignature {
+                tick: 1,
+                sharps_flats: 2,
+                is_minor: false,
+            },
+        ];
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetKeySignature {
+                    new_key_signature: Some(KeySignature {
+                        sharps_flats: 2,
+                        is_minor: false,
+                    }),
+                    ..
+                }
+            )),
+            "PPQ 1920 下 tick 0/1 同值调号都落模型 tick 0 ⇒ 应采纳：{:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::KeySignature].dropped,
+            0,
+            "合并采纳的调号不是损失"
+        );
+    }
+
+    /// M1-D11①（之二的反面）：同一模型 tick 上两个**不同值**的调号仍是冲突，
+    /// 不得静默取后者 —— 必须全丢并报原因。
+    #[test]
+    fn conflicting_key_signatures_at_the_same_model_tick_are_still_refused() {
+        let mut project = content_free_project();
+        project.key_signature = None;
+        let mut parsed = two_notes(1920);
+        parsed = recording(parsed, MidiAuxEventKind::KeySignature, 2);
+        parsed.key_signatures = vec![
+            ParsedKeySignature {
+                tick: 0,
+                sharps_flats: 2,
+                is_minor: false,
+            },
+            ParsedKeySignature {
+                tick: 1,
+                sharps_flats: -3,
+                is_minor: true,
+            },
+        ];
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+        assert!(
+            !plan
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::SetKeySignature { .. })),
+            "同一模型 tick 上值冲突 ⇒ 不发 SetKeySignature：{:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::KeySignature].dropped,
+            2,
+            "冲突的两条都丢"
+        );
+    }
+
     /// 判据（`#350`）：非空工程保留原调号，文件里的调号作为响亮损失报出。
     #[test]
     fn a_non_empty_project_keeps_key_signature_and_reports_loss() {
@@ -6410,5 +6524,71 @@ pub mod metadata_adoption_tests {
             "主总线 AddRoutingNode 必须恰好一次，实测 {master_nodes}: {:?}",
             plan.ops
         );
+    }
+
+    /// M1-D11①：分轨采纳的 `FF 03` 轨名不得再计入 TrackName 损失 ——
+    /// 指挥采纳 3 个不同名字互斥（全丢），但分轨 1、2 各自采纳了自己的名字；
+    /// 旧写法只减乐器名/程序名，不减轨名，损失表虚报 3 条丢。
+    #[test]
+    fn split_track_names_are_not_counted_as_lost() {
+        let mut parsed = two_notes(960);
+        parsed.tracks = 3;
+        parsed.notes = (0..3)
+            .map(|track| ParsedNote {
+                track,
+                channel: 0,
+                key: 60 + u8::try_from(track).expect("track fits"),
+                velocity: 100,
+                start_tick: 0,
+                end_tick: 960,
+            })
+            .collect();
+        parsed.end_tick = 960;
+        parsed.track_names = vec![
+            track_name(0, 0, Some("Alpha")),
+            track_name(1, 0, Some("Beta")),
+            track_name(2, 0, Some("Gamma")),
+        ];
+        let parsed = recording(parsed, MidiAuxEventKind::TrackName, 3);
+        let project = content_free_project();
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        // 分轨 1、2 的新轨名确实是 Beta/Gamma（采纳真的发生了）。
+        let new_names: Vec<&str> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddTrack { track } => Some(track.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            new_names.contains(&"Beta") && new_names.contains(&"Gamma"),
+            "分轨必须采纳 Beta/Gamma 为新轨名：{new_names:?}"
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TrackName],
+            MidiLossCount {
+                read: 3,
+                dropped: 1,
+            },
+            "只有首轨 Alpha（指挥采纳互斥）是真丢；分轨采纳的 2 条不丢"
+        );
+    }
+
+    /// M1-D11①（之三）：`model_note_span` 在 `start_tick == u64::MAX` 时不得溢出 ——
+    /// 旧写法 `start_tick + 1` 在 debug 下 panic、release 下回绕成 0。
+    #[test]
+    fn model_note_span_saturates_at_u64_max() {
+        let note = ParsedNote {
+            track: 0,
+            channel: 0,
+            key: 60,
+            velocity: 100,
+            start_tick: u64::MAX,
+            end_tick: u64::MAX,
+        };
+        let (start, end) = model_note_span(&note, 960);
+        assert_eq!(end - start, 1, "末端音符至少 1 tick：({start}, {end})");
     }
 }
