@@ -3028,6 +3028,23 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
             format!("模型层拒绝: {detail}"),
             serde_json::json!({ "model": detail }),
         ),
+        // T-FIX-2002224：多步批在第 N 步失败 ⇒ 已整批回滚；给调用方人话 + 机器字段。
+        UndoRefusal::RolledBack {
+            action,
+            applied,
+            failed_at,
+            detail,
+        } => Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!("{action}第 {failed_at} 步失败，已回滚整批（工程与游标回到批前）"),
+            serde_json::json!({
+                "reason": "rolledBack",
+                "action": action,
+                "applied": applied,
+                "failedAt": failed_at,
+                "detail": detail,
+            }),
+        ),
         // T-FIX-865：会话级不一致必须有自己的 reason + hint，不能伪装成裸模型 CONFLICT。
         UndoRefusal::StateMismatch { op, hint } => Fault::domain_with_data(
             ErrorCode::Conflict,

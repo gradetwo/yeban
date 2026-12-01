@@ -123,6 +123,21 @@ pub enum UndoRefusal {
         /// 模型错误的原文（`ModelError` 的 `Display`）。
         detail: String,
     },
+    /// T-FIX-2002224：多步撤销 / 重做在第 `failed_at` 步失败 ⇒ **整批回滚**。
+    ///
+    /// 旧实现逐步施加、中途失败即返回，前面的步骤已经生效，工程停在"半撤销"状态。
+    /// 现在一批只有在全部步骤都能成功时才提交；失败时工程与游标恢复到批前，
+    /// 并如实报告"已回滚 `applied` 步、败在第 `failed_at` 步"。工程与游标都不动。
+    RolledBack {
+        /// `撤销` / `重做`（用于人话）。
+        action: &'static str,
+        /// 失败前已经成功施加、随后被回滚的步数。
+        applied: usize,
+        /// 失败发生在第几步（1 起算）。
+        failed_at: usize,
+        /// 失败原因（模型错误的原文）。
+        detail: String,
+    },
     /// T-FIX-865：重做栈与当前工程**不一致**（典型：保存已撤销的工程后重开，
     /// 游标推导把某个 setter 误判成"已应用" ⇒ 下一步重做打在错误的文档位置上）。
     /// ⛔ 不把这种会话级不一致伪装成模型 `CONFLICT`：调用方需要知道"重做不可用"
@@ -163,6 +178,15 @@ impl fmt::Display for UndoRefusal {
                 "撤销位置 {undone} 不落在提交边界上 —— 图谱不是本会话写出来的（每条提交恰好一条 op）"
             ),
             Self::Model { detail } => write!(f, "模型层拒绝: {detail}"),
+            Self::RolledBack {
+                action,
+                applied,
+                failed_at,
+                detail,
+            } => write!(
+                f,
+                "{action}第 {failed_at} 步失败，已回滚整批（此前 {applied} 步已还原；工程与游标回到批前）: {detail}"
+            ),
             Self::StateMismatch { op, hint } => {
                 write!(f, "重做栈与当前工程不一致（`{op}`）: {hint}")
             }
@@ -787,14 +811,39 @@ pub fn undo(
 ) -> Result<UndoOutcome, UndoRefusal> {
     let (head, preview) = plan_undo_ops(graph, state, steps)?;
     let op_kinds: Vec<&'static str> = preview.iter().map(|stamped| stamped.op.name()).collect();
-    let applied = graph
-        .undo_with(project, &head, &mut state.cursor, preview.len())
-        .map_err(model_refusal)?;
-    Ok(UndoOutcome {
-        steps: applied,
-        undone_total: state.cursor.skip,
-        op_kinds,
-    })
+    let planned = preview.len();
+    // T-FIX-2002224：一批撤销必须**全成或全不成**。多步时先留一份批前快照；
+    // `undo_with` 逐步施加，中途失败时前面的步骤已经生效 —— 没有快照就会停在
+    // "半撤销"。单步失败不会先改变工程（只有那一步），但仍恢复游标缓存，保证
+    // 拒绝后会话态逐字段等于批前。
+    let snapshot_project = (planned > 1).then(|| project.clone());
+    let snapshot_state = state.clone();
+    match graph.undo_with(project, &head, &mut state.cursor, planned) {
+        Ok(applied) => Ok(UndoOutcome {
+            steps: applied,
+            undone_total: state.cursor.skip,
+            op_kinds,
+        }),
+        Err(error) => {
+            let applied = state.cursor.skip.saturating_sub(snapshot_state.cursor.skip);
+            let rolled_back = snapshot_project.is_some();
+            *state = snapshot_state;
+            if let Some(snapshot) = snapshot_project {
+                *project = snapshot;
+            }
+            // 单步撤销没有"半撤销"可言，保持原有的模型拒绝语义（调用方按老方式处理）；
+            // 只有整批事务才改成可定位的 `RolledBack`。
+            if !rolled_back {
+                return Err(model_refusal(error));
+            }
+            Err(UndoRefusal::RolledBack {
+                action: "撤销",
+                applied,
+                failed_at: applied + 1,
+                detail: error.to_string(),
+            })
+        }
+    }
 }
 
 /// 重做 `steps` 步（一次 `Cmd+Shift+Z` 传 1）。
@@ -802,9 +851,12 @@ pub fn undo(
 /// 重做 = 把**刚刚被撤销的那条 op** 按**正向** [`Op::apply`] 再打一次 ——
 /// 正向应用是模型自己的入口，本函数依然不写逆操作。
 ///
+/// 与 [`undo`] 同一条批语义（T-FIX-2002224）：多步重做整批成功才留下结果，
+/// 中途失败则工程与游标回滚到批前，并响亮报告败在第几步。
+///
 /// # Errors
 ///
-/// 没有可重做的步骤 ⇒ [`UndoRefusal::NoRedo`]（工程与游标都不动）。
+/// 没有可重做的步骤 ⇒ [`UndoRefusal::NoRedo`]；中途失败 ⇒ [`UndoRefusal::RolledBack`]。
 pub fn redo(
     graph: &CommitGraph,
     project: &mut YebanProjectV1,
@@ -813,44 +865,67 @@ pub fn redo(
 ) -> Result<UndoOutcome, UndoRefusal> {
     let (head, steps) = plan_redo(graph, state, steps)?;
     let op_kinds = redo_op_kinds(graph, state, steps)?;
-    for _ in 0..steps {
-        let index = state.cursor.skip - 1;
-        let found = graph
-            .ops_backwards_from(&head, index, 1)
-            .map_err(model_refusal)?;
-        match found.first() {
-            Some(stamped) => {
-                // T-FIX-865：保存已撤销的工程再打开时，游标是从 (文档, 图谱)
-                // 推导的；setter 的前置条件可能只查"实体在不在"，导致推导偏一步，
-                // 于是重做会把已经生效的 op 再打一次（裸模型 CONFLICT）。
-                // 施加前用同一把 `op_is_applied` 尺子校验：已应用 ⇒ 类型化拒绝。
-                if !op_applied_state_is_indeterminate(&stamped.op)
-                    && op_is_applied(&stamped.op, project)
-                {
-                    return Err(UndoRefusal::StateMismatch {
-                        op: stamped.op.name().to_owned(),
-                        hint: "目标 op 已作用在当前工程上；本会话无法安全重做。\
-                               请在撤销前保存，或重新打开未撤销的工程后重试。"
-                            .to_owned(),
-                    });
+    let snapshot_project = (steps > 1).then(|| project.clone());
+    let snapshot_state = state.clone();
+    let attempt: Result<(), UndoRefusal> = (|| {
+        for _ in 0..steps {
+            let index = state.cursor.skip - 1;
+            let found = graph
+                .ops_backwards_from(&head, index, 1)
+                .map_err(model_refusal)?;
+            match found.first() {
+                Some(stamped) => {
+                    // T-FIX-865：保存已撤销的工程再打开时，游标是从 (文档, 图谱)
+                    // 推导的；setter 的前置条件可能只查"实体在不在"，导致推导偏一步，
+                    // 于是重做会把已经生效的 op 再打一次（裸模型 CONFLICT）。
+                    // 施加前用同一把 `op_is_applied` 尺子校验：已应用 ⇒ 类型化拒绝。
+                    if !op_applied_state_is_indeterminate(&stamped.op)
+                        && op_is_applied(&stamped.op, project)
+                    {
+                        return Err(UndoRefusal::StateMismatch {
+                            op: stamped.op.name().to_owned(),
+                            hint: "目标 op 已作用在当前工程上；本会话无法安全重做。\
+                                   请在撤销前保存，或重新打开未撤销的工程后重试。"
+                                .to_owned(),
+                        });
+                    }
+                    // 即使前置条件尺子没抓到，施加失败也要如实升级为**类型化**拒绝：
+                    // 重开后的游标是从 (文档, 图谱) 推导的，setter 的弱前置条件会让它偏一步。
+                    // ⛔ 不把这种会话级不一致伪装成裸模型 CONFLICT（调用方无从下手）。
+                    stamped
+                        .op
+                        .apply(project)
+                        .map_err(|error| UndoRefusal::StateMismatch {
+                            op: stamped.op.name().to_owned(),
+                            hint: format!(
+                                "模型拒绝 `{error}`；当前工程与重做栈不一致，本会话不能安全重做。\
+                                 请在撤销前保存，或重新打开未撤销的工程后重试。"
+                            ),
+                        })?
                 }
-                // 即使前置条件尺子没抓到，施加失败也要如实升级为**类型化**拒绝：
-                // 重开后的游标是从 (文档, 图谱) 推导的，setter 的弱前置条件会让它偏一步。
-                // ⛔ 不把这种会话级不一致伪装成裸模型 CONFLICT（调用方无从下手）。
-                stamped
-                    .op
-                    .apply(project)
-                    .map_err(|error| UndoRefusal::StateMismatch {
-                        op: stamped.op.name().to_owned(),
-                        hint: format!(
-                            "模型拒绝 `{error}`；当前工程与重做栈不一致，本会话不能安全重做。\
-                         请在撤销前保存，或重新打开未撤销的工程后重试。"
-                        ),
-                    })?
+                None => return Err(UndoRefusal::NoRedo),
             }
-            None => return Err(UndoRefusal::NoRedo),
+            state.cursor.skip -= 1;
         }
-        state.cursor.skip -= 1;
+        Ok(())
+    })();
+    if let Err(error) = attempt {
+        let applied = snapshot_state.cursor.skip.saturating_sub(state.cursor.skip);
+        let rolled_back = snapshot_project.is_some();
+        *state = snapshot_state;
+        if let Some(snapshot) = snapshot_project {
+            *project = snapshot;
+        }
+        // 单步重做沿用原有的类型化拒绝；只有整批事务才报 `RolledBack`。
+        if !rolled_back {
+            return Err(error);
+        }
+        return Err(UndoRefusal::RolledBack {
+            action: "重做",
+            applied,
+            failed_at: applied + 1,
+            detail: error.to_string(),
+        });
     }
     Ok(UndoOutcome {
         steps,
@@ -1613,6 +1688,128 @@ mod tests {
         assert_eq!(session.state().undone(), 0);
         assert_eq!(session.state().head(session.graph()).expect("头"), head);
         assert!(!session.state().can_undo(session.graph()));
+    }
+
+    /// T-FIX-2002224：多步撤销在第 2 步失败 ⇒ **整批回滚**，工程与游标回到批前。
+    ///
+    /// 构造：先提交"改名"，再提交"改力度"（最新）；随后绕开 Ops Log 把轨名改掉，
+    /// 使改名的逆操作前置条件不成立。撤销 2 步时，力度那一步先成功、改名那一步失败 ——
+    /// 旧实现会停在"力度已回、名字未回"的半撤销态；新实现必须把力度也还原。
+    #[test]
+    fn multi_step_undo_rolls_back_the_whole_batch_on_midway_failure() {
+        let (mut session, fixture) = session();
+        let old_name = session
+            .project()
+            .track(&fixture.track_id)
+            .expect("轨")
+            .name
+            .clone();
+        let renamed = format!("{old_name} (renamed)");
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 改名".to_owned(),
+                ops: vec![Op::SetTrackName {
+                    track_id: fixture.track_id,
+                    old_name: old_name.clone(),
+                    new_name: renamed,
+                }],
+            })
+            .expect("提交改名");
+        commit_fixture(&mut session, &fixture);
+        session
+            .project_mut_for_tests()
+            .track_mut(&fixture.track_id)
+            .expect("轨")
+            .name = "外部改名".to_owned();
+        let before = session.project_bytes().expect("字节");
+        assert_eq!(current_velocity(&session, &fixture), 42);
+
+        let refusal = session.undo_steps(2).expect_err("第 2 步必须失败");
+        match refusal {
+            UndoRefusal::RolledBack {
+                action,
+                applied,
+                failed_at,
+                ..
+            } => {
+                assert_eq!(action, "撤销");
+                assert_eq!(applied, 1, "力度那一步已成功，随后必须被回滚");
+                assert_eq!(failed_at, 2);
+            }
+            other => panic!("期望 RolledBack，实际 {other:?}"),
+        }
+        assert_eq!(
+            session.project_bytes().expect("字节"),
+            before,
+            "工程必须逐字节回到批前（力度 42、名字为外部改名）"
+        );
+        assert_eq!(session.state().undone(), 0, "游标必须回到批前");
+        assert_eq!(current_velocity(&session, &fixture), 42);
+    }
+
+    /// T-FIX-2002224（重做对称）：多步重做中途失败同样整批回滚。
+    #[test]
+    fn multi_step_redo_rolls_back_the_whole_batch_on_midway_failure() {
+        let (mut session, fixture) = session();
+        let old_name = session
+            .project()
+            .track(&fixture.track_id)
+            .expect("轨")
+            .name
+            .clone();
+        let renamed = format!("{old_name} (renamed)");
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "判据夹具: 改名".to_owned(),
+                ops: vec![Op::SetTrackName {
+                    track_id: fixture.track_id,
+                    old_name: old_name.clone(),
+                    new_name: renamed,
+                }],
+            })
+            .expect("提交改名");
+        commit_fixture(&mut session, &fixture);
+        assert_eq!(session.undo_steps(2).expect("撤销").steps, 2);
+        // 绕开 Ops Log 把力度改成 77：重做第 1 步（改名）仍能成功，
+        // 第 2 步（把力度 100→42）的前置条件则不成立。
+        let external = Op::ModifyNoteVelocity {
+            track_id: fixture.track_id,
+            clip_id: fixture.clip_id,
+            note_id: fixture.note_id,
+            old_vel: 100,
+            new_vel: 77,
+        };
+        external
+            .apply(&mut session.project_mut_for_tests())
+            .expect("外部改力度");
+        let before = session.project_bytes().expect("字节");
+        assert_eq!(current_velocity(&session, &fixture), 77);
+
+        let refusal = session.redo_steps(2).expect_err("第 2 步必须失败");
+        match refusal {
+            UndoRefusal::RolledBack {
+                action,
+                applied,
+                failed_at,
+                ..
+            } => {
+                assert_eq!(action, "重做");
+                assert_eq!(applied, 1);
+                assert_eq!(failed_at, 2);
+            }
+            other => panic!("期望 RolledBack，实际 {other:?}"),
+        }
+        assert_eq!(
+            session.project_bytes().expect("字节"),
+            before,
+            "工程必须逐字节回到批前（力度 77、名字为撤销后的旧名）"
+        );
+        assert_eq!(session.state().undone(), 2, "游标必须回到批前");
+        assert_eq!(current_velocity(&session, &fixture), 77);
     }
 
     /// 判据 ⑦：游标**不落盘** —— 撤销不改动提交图谱一个字段，
