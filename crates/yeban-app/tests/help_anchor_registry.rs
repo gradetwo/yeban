@@ -242,7 +242,7 @@ fn missing_and_external_anchors_are_never_covered() {
 }
 
 #[test]
-fn all_349_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
+fn all_462_manual_section_anchors_are_registered_without_duplicates_or_dangling() {
     let expected: BTreeSet<&str> = include_str!("fixtures/manual_anchors_349.txt")
         .lines()
         .map(str::trim)
@@ -250,8 +250,8 @@ fn all_349_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         expected.len(),
-        349,
-        "权威清单 349 个主题（348 External + onboarding Present）"
+        462,
+        "权威清单 462 个主题（461 External + onboarding Present）：T-FIX-2003049 补 113 锚点"
     );
     for anchor in &expected {
         assert!(
@@ -266,14 +266,14 @@ fn all_349_manual_section_anchors_are_registered_without_duplicates_or_dangling(
         .collect();
     assert_eq!(
         external_rows.len(),
-        348,
-        "349 条中 onboarding 由 Present 行承载"
+        461,
+        "462 条中 onboarding 由 Present 行承载"
     );
     let mut registered: BTreeSet<&str> = external_rows.into_iter().collect();
     registered.insert("getting-started-onboarding");
     assert_eq!(
         registered, expected,
-        "External 集合必须与权威清单 349 完全一致"
+        "External 集合必须与权威清单 462 完全一致"
     );
     for row in manual::HELP_ANCHORS {
         if row.status == HelpTopicStatus::External {
@@ -393,5 +393,115 @@ fn help_topic_command_opens_present_targets_and_notices_others() {
         ui.get_toast_message().contains("theory-harmony"),
         "提示必须写明锚点名，实际：{}",
         ui.get_toast_message()
+    );
+}
+
+// --------------------------------------------------- T-FIX-2003049 五册 HELP-MAP 双向对账
+
+/// 从一册 HELP-MAP.tsv 提取 anchor 列。
+///
+/// 行形状 `chapter \t section \t anchor`；T-FIX-2003049 发现 mixing 册末尾三行曾把
+/// anchor 写在第 2 列（4 列错位），本函数对 4 列行取第 2 列，兼容并钉住两种形状。
+fn help_map_anchors(text: &'static str) -> impl Iterator<Item = &'static str> {
+    text.lines().skip(1).filter_map(|line| {
+        if line.trim().is_empty() || line.starts_with('#') {
+            return None;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        match cols.len() {
+            3 => Some(cols[2].trim()),
+            4 => Some(cols[1].trim()),
+            _ => None,
+        }
+    })
+}
+
+/// 正向对账（红对照）：五册 HELP-MAP 的每个锚点都必须在帮助锚点注册表里。
+/// 修复前 113 个锚点未登记 ⇒ 本判据红；修复后全绿。
+#[test]
+fn every_latex_manual_help_map_anchor_is_registered() {
+    let volumes = [
+        (
+            "user-guide",
+            include_str!("../../../docs/manual-latex/user-guide/HELP-MAP.tsv"),
+        ),
+        (
+            "instruments",
+            include_str!("../../../docs/manual-latex/instruments/HELP-MAP.tsv"),
+        ),
+        (
+            "music-theory",
+            include_str!("../../../docs/manual-latex/music-theory/HELP-MAP.tsv"),
+        ),
+        (
+            "arrangement",
+            include_str!("../../../docs/manual-latex/arrangement/HELP-MAP.tsv"),
+        ),
+        (
+            "mixing",
+            include_str!("../../../docs/manual-latex/mixing/HELP-MAP.tsv"),
+        ),
+    ];
+    let mut total = 0usize;
+    let mut missing: Vec<&str> = Vec::new();
+    for (_name, text) in volumes {
+        for anchor in help_map_anchors(text) {
+            total += 1;
+            if !anchor.is_empty() && manual::resolve_help_anchor(anchor).is_none() {
+                missing.push(anchor);
+            }
+        }
+    }
+    assert_eq!(
+        total, 410,
+        "五册 HELP-MAP 共 410 锚点（含 mixing 三行 4 列错位）"
+    );
+    assert!(
+        missing.is_empty(),
+        "五册 HELP-MAP 有 {} 个锚点未登记进帮助注册表: {:?}",
+        missing.len(),
+        &missing[..missing.len().min(20)]
+    );
+}
+
+/// 反向对账：注册表中全部 External 行都可解释为"手册锚点或旧应用主题"，
+/// 且每个五册 HELP-MAP 锚点对应的 External 行没有落点（LaTeX 手册在应用内打不开）。
+#[test]
+fn help_map_external_rows_have_no_in_app_landing() {
+    let volumes = [
+        include_str!("../../../docs/manual-latex/user-guide/HELP-MAP.tsv"),
+        include_str!("../../../docs/manual-latex/instruments/HELP-MAP.tsv"),
+        include_str!("../../../docs/manual-latex/music-theory/HELP-MAP.tsv"),
+        include_str!("../../../docs/manual-latex/arrangement/HELP-MAP.tsv"),
+        include_str!("../../../docs/manual-latex/mixing/HELP-MAP.tsv"),
+    ];
+    let mut checked = 0usize;
+    for text in volumes {
+        for anchor in help_map_anchors(text) {
+            if let Some(row) = manual::resolve_help_anchor(anchor) {
+                // HELP-MAP 锚点若已登记，必须是 External（无应用内落点）——
+                // 五册是 LaTeX/PDF 手册，应用内 6 章 Markdown 没有对应章节。
+                if anchor == "getting-started-onboarding" {
+                    // 唯一例外：onboarding 既是 user-guide HELP-MAP 锚点，也是应用内 Present 入口。
+                    assert_eq!(row.status, HelpTopicStatus::Present);
+                    assert_eq!(row.entry, Some("help-onboarding"));
+                } else {
+                    assert_eq!(
+                        row.status,
+                        HelpTopicStatus::External,
+                        "HELP-MAP 锚点 {anchor} 应是 External（应用内无落点）"
+                    );
+                    assert!(
+                        row.chapter.is_none() && row.entry.is_none(),
+                        "External 行 {anchor} 不许有落点"
+                    );
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(
+        checked, 410,
+        "410 个 HELP-MAP 锚点应全部已在注册表并逐条验证"
     );
 }
