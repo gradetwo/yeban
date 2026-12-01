@@ -8996,6 +8996,45 @@ pub fn note_rect_hits(
         .collect()
 }
 
+/// 选择集组合模式（共享核心，T-FIX-1538）。
+///
+/// 与 GUI 编曲区橡皮筋框选（host.rs 的 `ui.on_clip_marquee_select` 回调里
+/// `additive` / `subtractive` 两标志组合出的 replace / additive / subtractive
+/// 三态）同义：TUI 框选与 GUI 橡皮筋共用这一套语义，⛔ 不在 TUI 另造第二套口径。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionCombineMode {
+    /// 覆盖：只保留本次命中（旧选清空）。裸 `v`。
+    Replace,
+    /// 加选：旧选 ∪ 本次命中。`Shift+V`。
+    Union,
+    /// 减选：旧选 − 本次命中。`Ctrl+Shift+V`。
+    Subtract,
+}
+
+/// 把一批新命中并入旧选集（共享纯函数，T-FIX-1538）。
+///
+/// - [`SelectionCombineMode::Replace`]：返回 `hits` 的去重集；
+/// - [`SelectionCombineMode::Union`]：`old ∪ hits`；
+/// - [`SelectionCombineMode::Subtract`]：`old − hits`。
+///
+/// 空 `hits` 语义：Replace ⇒ 清空；Union / Subtract ⇒ 原样保留旧选
+/// （与 GUI 空橡皮筋框选不改动旧选一致）。返回 `BTreeSet`，与输入顺序无关，
+/// 重复命中天然去重；调用方传进来的命中没有身份口径改写（严格相交的判定仍在
+/// [`clip_rect_hits`] / [`note_rect_hits`]），本函数只做集合层面并差。
+#[must_use]
+pub fn selection_combine<T: Ord + Clone>(
+    old: &BTreeSet<T>,
+    hits: impl IntoIterator<Item = T>,
+    mode: SelectionCombineMode,
+) -> BTreeSet<T> {
+    let hits: BTreeSet<T> = hits.into_iter().collect();
+    match mode {
+        SelectionCombineMode::Replace => hits,
+        SelectionCombineMode::Union => old.iter().cloned().chain(hits).collect(),
+        SelectionCombineMode::Subtract => old.difference(&hits).cloned().collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::str::FromStr as _;
@@ -9003,6 +9042,48 @@ mod tests {
 
     use super::*;
     use yeban_model::samples::{default_project, filled_project};
+
+    /// T-FIX-1538：选择集并差原语三态 —— 本单验收判据的核心。
+    #[test]
+    fn selection_combine_replace_union_subtract_and_empty_hits() {
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let old = BTreeSet::from([a, b]);
+        let hits = vec![b, c];
+
+        // replace：只留命中，旧选被覆盖。
+        assert_eq!(
+            selection_combine(&old, hits.clone(), SelectionCombineMode::Replace),
+            BTreeSet::from([b, c]),
+        );
+        // union：旧选 ∪ 命中，旧选保留。
+        assert_eq!(
+            selection_combine(&old, hits.clone(), SelectionCombineMode::Union),
+            BTreeSet::from([a, b, c]),
+        );
+        // subtract：旧选 − 命中。
+        assert_eq!(
+            selection_combine(&old, hits.clone(), SelectionCombineMode::Subtract),
+            BTreeSet::from([a]),
+        );
+        // 空命中：replace 清空；union / subtract 保留旧选（GUI 空框选语义）。
+        let empty: Vec<EntityId> = Vec::new();
+        assert!(selection_combine(&old, empty.clone(), SelectionCombineMode::Replace).is_empty());
+        assert_eq!(
+            selection_combine(&old, empty.clone(), SelectionCombineMode::Union),
+            old,
+        );
+        assert_eq!(
+            selection_combine(&old, empty, SelectionCombineMode::Subtract),
+            old,
+        );
+        // 去重：重复命中不产生重复项。
+        assert_eq!(
+            selection_combine(&BTreeSet::new(), vec![a, a, b], SelectionCombineMode::Union),
+            BTreeSet::from([a, b]),
+        );
+    }
 
     /// 容差命中必须取最近点：EntityId 顺序与 tick 距离顺序相反时不得命中先建点。
     #[test]

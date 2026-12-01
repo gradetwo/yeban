@@ -845,10 +845,14 @@ struct RecordSession {
 /// 锚点与游标各存一份（任意方向都对）；网格里 `track` 是轨行列、`tick` 是小节起点；
 /// 音符视图里 `tick` 是片段内相对 tick（按吸附网格步进）、`pitch` 是音高游标。
 /// 选中集只由 [`App::refresh_visual_selection`] 从锚点/游标重算，⛔ 不手工拼第二份。
+/// 组合模式随框选态一起冻结（`v` 覆盖 / `Shift+V` 加选 / `Ctrl+Shift+V` 减选，
+/// T-FIX-1538），游标移动期间恒定，收框才落定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct VisualSelection {
     /// 框选是否作用于音符视图（`false` = 编曲区片段网格）。
     notes: bool,
+    /// 组合模式（共享核心口径）：replace / union / subtract。
+    mode: bridge::SelectionCombineMode,
     /// 锚点轨行下标。
     anchor_track: usize,
     /// 当前游标轨行下标（网格）。
@@ -2853,7 +2857,26 @@ impl App {
     /// 终端没有指针拖拽，“矩形框选”落成 `v` + `h/l/j/k` 移动游标：网格里横轴按小节、
     /// 纵轴按轨行；音符视图里横轴按吸附网格、纵轴按音高。命中判定走共享纯函数
     /// [`bridge::clip_rect_hits`] / [`bridge::note_rect_hits`]（与 GUI 橡皮筋同一“严格相交”口径）。
+    /// 裸 `v` 入口：覆盖式框选（保留既有调用/判据语义）。
     pub fn toggle_visual_selection(&mut self) {
+        self.toggle_visual_selection_with_mode(bridge::SelectionCombineMode::Replace);
+    }
+
+    /// 当前框选的组合模式（`None` = 未在框选）；供判据观测键义落点。
+    #[must_use]
+    pub fn visual_combine_mode(&self) -> Option<bridge::SelectionCombineMode> {
+        self.visual.map(|visual| visual.mode)
+    }
+
+    /// 带组合模式的框选入口（T-FIX-1538）。
+    ///
+    /// - [`bridge::SelectionCombineMode::Replace`]（裸 `v`）：覆盖旧选；
+    /// - [`bridge::SelectionCombineMode::Union`]（`Shift+V`）：旧选 ∪ 新命中；
+    /// - [`bridge::SelectionCombineMode::Subtract`]（`Ctrl+Shift+V`）：旧选 − 新命中。
+    ///
+    /// 已在框选中时任何 V 键都只收框（沿用旧语义）。起框当刻即调用一次
+    /// [`App::refresh_visual_selection`]，于是锚点下的对象也按模式并入/减去。
+    pub fn toggle_visual_selection_with_mode(&mut self, mode: bridge::SelectionCombineMode) {
         if self.visual.is_some() {
             let selected = if matches!(self.list_view, Some(ListView::Notes { .. })) {
                 self.note_selection.len()
@@ -2871,6 +2894,7 @@ impl App {
             };
             self.visual = Some(VisualSelection {
                 notes: true,
+                mode,
                 anchor_track: self.selected,
                 track: self.selected,
                 anchor_tick: note.start_tick,
@@ -2891,6 +2915,7 @@ impl App {
             .saturating_mul(self.bar_ticks().max(1));
         self.visual = Some(VisualSelection {
             notes: false,
+            mode,
             anchor_track: self.selected,
             track: self.selected,
             anchor_tick: tick,
@@ -2993,7 +3018,10 @@ impl App {
                 (tick_a, tick_b),
                 (visual.anchor_pitch, visual.pitch),
             );
-            self.note_selection = hits.into_iter().collect();
+            // T-FIX-1538：不再覆盖式赋值，按框选模式与旧选并/差（共享原语）；
+            // union/subtract 对重复命中幂等，故游标移动期间反复重算不会累积偏差。
+            self.note_selection =
+                bridge::selection_combine(&self.note_selection, hits, visual.mode);
             if let Some(index) = notes
                 .iter()
                 .position(|note| self.note_selection.contains(&note.id))
@@ -3019,7 +3047,9 @@ impl App {
             (visual.anchor_track, visual.track),
             (tick_a, tick_b),
         );
-        self.clip_selection = hits.into_iter().filter_map(|id| id.parse().ok()).collect();
+        // T-FIX-1538：按框选模式与旧选并/差（共享原语），不再覆盖式赋值。
+        let hits = hits.into_iter().filter_map(|id| id.parse().ok());
+        self.clip_selection = bridge::selection_combine(&self.clip_selection, hits, visual.mode);
         self.selected = visual.track.min(self.track_ids.len().saturating_sub(1));
         self.cursor_bar = usize::try_from(visual.tick / bar_ticks).unwrap_or(usize::MAX);
     }
@@ -5989,6 +6019,35 @@ impl App {
             self.browser_apply_selected();
             return;
         }
+        // T-FIX-1538：三种框选模式键义，必须在 GUI 共享表解析之前拦截。
+        //   裸 `v`        → Replace（覆盖旧选，沿用既有语义）
+        //   `Shift+V`     → Union（旧选 ∪ 新命中，GUI Shift+Click 加选等价）
+        //   `Ctrl+Shift+V`→ Subtract（旧选 − 新命中，GUI Ctrl+Click 切换选等价）
+        // 冲突边界裁决：
+        //   - `Ctrl+V` 是 GUI `PasteClipboard`，必须留给它 —— 故仅当 SHIFT 同时在
+        //     才认 Ctrl 组合；无 Shift 的 Ctrl+V 不落此块，仍走 GUI 粘贴。
+        //   - `Alt+V` / Cmd+Win+V（后者在 handle_key 顶部已拒）不认。
+        //   - 时值键 `Shift+←/→`、音量键 `Ctrl+Alt+↑/↓` 都不含本块要求的组合。
+        // crossterm 对 `Shift+V` 送 `Char('V')`（大写），故按 ASCII 大小写不敏感归一。
+        if let KeyCode::Char(ch) = event.code
+            && ch.eq_ignore_ascii_case(&'v')
+            && !event.modifiers.contains(KeyModifiers::ALT)
+        {
+            let has_ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
+            let has_shift = event.modifiers.contains(KeyModifiers::SHIFT);
+            let mode = if has_ctrl {
+                has_shift.then_some(bridge::SelectionCombineMode::Subtract)
+            } else if has_shift {
+                Some(bridge::SelectionCombineMode::Union)
+            } else {
+                Some(bridge::SelectionCombineMode::Replace)
+            };
+            if let Some(mode) = mode {
+                self.vi.reset();
+                self.toggle_visual_selection_with_mode(mode);
+                return;
+            }
+        }
         let modified = event.modifiers.contains(KeyModifiers::CONTROL)
             || event.modifiers.contains(KeyModifiers::ALT);
         // 冲突 K1 的解：无修饰数字归 Vi 计数前缀，先于 GUI 解析
@@ -6032,14 +6091,8 @@ impl App {
             return;
         }
         // 第二段：Vi 导航层（只吃无修饰/仅 Shift 的字符键）。
+        // 注：V 系三态框选键已在 GUI 解析之前统一拦截（T-FIX-1538），此处不再处理裸 `v`。
         if !modified && let KeyCode::Char(ch) = event.code {
-            // 键盘框选（终端无指针拖拽；`v` 在共享表里只与 `Ctrl+V` 绑定，
-            // 裸 `v` 是 PassThrough ⇒ 不覆盖任何 GUI 键义）。
-            if ch == 'v' {
-                self.vi.reset();
-                self.toggle_visual_selection();
-                return;
-            }
             // 音符视图内的编辑键（三期，TUI 自加；这些键在共享表里是
             // PassThrough 或未占，视图外不拦截、行为不变）：
             // `J`/`K` 移音高 ±1 半音、`a` 加音符、`<`/`>` 改时值 ∓/± 一拍。
