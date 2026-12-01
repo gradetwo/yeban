@@ -16382,6 +16382,7 @@ pub fn wire_startup_chooser(
             let _ = std::thread::spawn(move || {
                 let _ = crate::demo_download::download_to(
                     &url,
+                    spec,
                     &worker_target,
                     &worker_cancel,
                     |event| {

@@ -2,7 +2,8 @@
 //!
 //! 8 首 demo 常驻清单（名字/子目录/工程文件名/封面文件名）＋ 下载执行器：
 //! - 基址可用 `YEBAN_DEMOS_REMOTE_BASE` 覆盖（判据用本地夹具服务器，不依赖真 GitHub）；
-//! - 下载写**临时文件**，校验通过才 `rename` 成正式名（半成品绝不冒充已下载）；
+//! - 下载写**临时文件**，容器魔数 + 大小 + SHA-256 校验通过才 `rename` 成正式名
+//!   （半成品绝不冒充已下载）；期望值随清单入仓，缺失视为清单缺陷并响亮失败；
 //! - 进度事件单调递增；可取消（取消后不留任何文件）；失败带可重试的错误文本。
 //!
 //! ⛔ 本模块不做 UI：卡片状态由调用方按事件驱动。
@@ -11,6 +12,8 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use sha2::Digest as _;
 
 /// 一首远程 demo 的静态描述。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,57 +26,107 @@ pub struct DemoSpec {
     pub cover: &'static str,
     /// 干净歌名（卡片主面显示）。
     pub title: &'static str,
+    /// 上游 LFS 对象的字节数；下载完成后逐字节对账，⛔ 不能留空。
+    pub size_bytes: u64,
+    /// 上游 LFS 对象的 SHA-256（64 位小写十六进制）；下载完成后硬校验，
+    /// ⛔ 空值不表示“跳过”，而是清单缺陷（见 [`DemoIntegrity`]）。
+    pub sha256: &'static str,
+}
+
+/// 清单里的完整性元数据：大小 + SHA-256，两项都必须有效。
+///
+/// 这里刻意**不做**“空摘要就跳过校验”的分支：官方 demo 的期望值随代码入仓，
+/// 缺失只能是维护错误。与音源包（`sound_library`）允许上游不发布摘要不同，
+/// demo 没有“无摘要”这一档，所以空值必须响亮拒绝，⛔ 不静默降级成只看魔数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DemoIntegrity {
+    /// 期望字节数（必须 > 0）。
+    pub size_bytes: u64,
+    /// 期望 SHA-256（必须恰好 64 位十六进制）。
+    pub sha256: &'static str,
+}
+
+impl DemoSpec {
+    /// 取本条 demo 的完整性期望值；调用方无需（也不能）自行决定跳过校验。
+    #[must_use]
+    pub fn integrity(&self) -> DemoIntegrity {
+        DemoIntegrity {
+            size_bytes: self.size_bytes,
+            sha256: self.sha256,
+        }
+    }
 }
 
 /// 8 首内置远程 demo（与 gradetwo/yeban-extras 的 demos/ 逐项对应）。
+///
+/// `size_bytes` / `sha256` 取自 yeban-extras 的 LFS 对象元数据（2026-12-01 核对：
+/// batch API 的 `oid`/`size` 与远端 `Content-Length`/`ETag` 逐项一致，其中
+/// 《雨声太吵》另做了整文件下载复算）。上游替换 demo 时必须同步更新这两个值，
+/// 否则下载会按设计响亮失败，而不是把新内容当旧内容放行。
 pub const DEMOS: [DemoSpec; 8] = [
     DemoSpec {
         dir: "雨声太吵",
         file: "雨声太吵.yeban",
         cover: "雨声太吵.png",
         title: "雨声太吵",
+        size_bytes: 40174476,
+        sha256: "c265bc3d9ca41254a1df23d2258c336436edadf5195497366bd79c1c7a630422",
     },
     DemoSpec {
         dir: "潮",
         file: "潮.yeban",
         cover: "潮.png",
         title: "潮",
+        size_bytes: 235693364,
+        sha256: "3b3553c7478a214902dc5180d8634f0f95237dc6faa76fd3f56f394b743cbb3e",
     },
     DemoSpec {
         dir: "失重",
         file: "失重.yeban",
         cover: "失重.png",
         title: "失重",
+        size_bytes: 268876989,
+        sha256: "5594c59108b1b5c9c6307e9da56a958f7f50d5528327d5746dc6e4af163ef62a",
     },
     DemoSpec {
         dir: "失语",
         file: "失语.yeban",
         cover: "失语.jpg",
         title: "失语",
+        size_bytes: 268876967,
+        sha256: "9d0f1ace9e90967a3422b7582e3fd849287e8242e4f16fefd2602bd5bcbcaa1e",
     },
     DemoSpec {
         dir: "呢喃",
         file: "呢喃.yeban",
         cover: "呢喃.jpg",
         title: "呢喃",
+        size_bytes: 235693354,
+        sha256: "f4f9adbca571d5b526bc2509f3e5903bc7e267e394b5cc0fc806eac5bd6de5b1",
     },
     DemoSpec {
         dir: "下一个路口",
         file: "下一个路口.yeban",
         cover: "下一个路口.png",
         title: "下一个路口",
+        size_bytes: 60159634,
+        sha256: "66b775ce3f904cdc93e99a3d74b98dd63243de61be1dc235d30b16b1eec50b95",
     },
     DemoSpec {
         dir: "回头路",
         file: "回头路.yeban",
         cover: "回头路.png",
         title: "回头路",
+        size_bytes: 40348378,
+        sha256: "1294121d0c98a2442327530b6324b3ac727e6986dd8e7a4361b75775ac116a96",
     },
     DemoSpec {
         dir: "那个午后",
         file: "那个午后.yeban",
         cover: "那个午后.png",
         title: "那个午后",
+        size_bytes: 47202919,
+        sha256: "ec8777b1a922177fb00bb8d76db5c065276b59550bfb7028ab7aa6b232e1dc05",
     },
 ];
 
@@ -168,6 +221,14 @@ pub enum DownloadError {
     Io,
     /// 校验失败（不是合法容器）。
     Corrupt,
+    /// 清单里的完整性元数据缺失/畸形（大小为零或 SHA-256 不是 64 位十六进制）。
+    ///
+    /// 这不是“跳过校验”：官方 demo 必须带可用的期望值，配置缺陷要在下载前响亮失败。
+    InvalidIntegrity,
+    /// 下载字节数与清单登记不一致（截断或替换）。
+    SizeMismatch,
+    /// 下载内容的 SHA-256 与清单登记不一致（合法容器的内容替换）。
+    ChecksumMismatch,
     /// 调用方取消。
     Cancelled,
 }
@@ -180,6 +241,9 @@ impl DownloadError {
             Self::Network => "network",
             Self::Io => "io",
             Self::Corrupt => "corrupt",
+            Self::InvalidIntegrity => "invalid-integrity",
+            Self::SizeMismatch => "size-mismatch",
+            Self::ChecksumMismatch => "checksum-mismatch",
             Self::Cancelled => "cancelled",
         }
     }
@@ -223,6 +287,40 @@ pub fn looks_like_container(path: &Path) -> bool {
     };
     let mut magic = [0u8; 4];
     file.read_exact(&mut magic).is_ok() && magic == *b"PK\x03\x04"
+}
+
+/// SHA-256 期望值的形态校验：恰好 64 位 ASCII 十六进制，⛔ 不接受空串。
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// 下载前校验清单完整性：大小必须为正、摘要必须成形。
+///
+/// 返回人读缺陷说明（含歌名）；调用方把它映射成 [`DownloadError::InvalidIntegrity`]，
+/// 在发请求/建目录之前就失败。⛔ 不走“空摘要 = 跳过校验”的静默降级。
+fn invalid_integrity(spec: &DemoSpec) -> Option<String> {
+    if spec.size_bytes == 0 {
+        return Some(format!(
+            "《{}》的清单缺少有效文件大小（size_bytes = 0），无法校验下载完整性；这是清单缺陷，已拒绝下载。",
+            spec.title
+        ));
+    }
+    if !is_sha256_hex(spec.sha256) {
+        return Some(format!(
+            "《{}》的清单缺少有效 SHA-256（需 64 位十六进制，实际 {:?}），无法校验下载完整性；这是清单缺陷，已拒绝下载。",
+            spec.title, spec.sha256
+        ));
+    }
+    None
+}
+
+/// 把摘要字节拼成小写十六进制（与 `sound_library::sha256_file` 同一口径）。
+fn hex_digest(digest: &[u8]) -> String {
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    hex
 }
 
 /// `.part` 半成品的生命周期守卫：从临时文件创建起接管，任何错误返回
@@ -342,13 +440,18 @@ fn remove_empty_dirs(dirs: &[PathBuf]) {
     }
 }
 
-/// 同步下载到 `target`：临时文件 → 校验 → 改名。返回最终路径。
+/// 同步下载到 `target`：临时文件 → 容器/大小/SHA-256 校验 → 改名。返回最终路径。
+///
+/// `spec` 提供**入仓的期望完整性**（大小 + SHA-256）；参数是必填的，调用方
+/// 没有“不校验”的入口。下载边写边算 SHA-256，落盘后先查容器魔数，再对账
+/// 字节数与摘要；任何一项不符都删除半成品并返回可重试的错误，⛔ 不静默放行。
 ///
 /// `notify` 收到每一次 Progress；取消时返回 `Err(Cancelled)` 且**不留文件**；
 /// 每条失败路径在返回 `Err` 前恰好发一次 `DownloadEvent::Failed`（人读原因，
 /// 可重试）；成功路径只发一次 `Finished`，取消路径只发一次 `Cancelled`。
 pub fn download_to<F>(
     url: &str,
+    spec: &DemoSpec,
     target: &Path,
     cancel: &CancelFlag,
     mut notify: F,
@@ -360,7 +463,7 @@ where
     // Finished 照旧），任何非取消的 Err 在这里恰好补一次 Failed（人读原因
     // 即返回的错误文本），再把 Err 原样返回。单出口 ⇒ 每条失败路径恰好一次，
     // 成功与取消路径零次。
-    match download_to_inner(url, target, cancel, &mut notify) {
+    match download_to_inner(url, spec, target, cancel, &mut notify) {
         Ok(path) => Ok(path),
         Err((error, message)) => {
             if error != DownloadError::Cancelled {
@@ -439,10 +542,11 @@ fn read_failure(error: std::io::Error, received: u64) -> (DownloadError, String)
     network_failure_message("读取失败", kind, received)
 }
 
-/// `download_to` 的内层：临时文件 → 校验 → 改名。`notify` 收到每一次
+/// `download_to` 的内层：临时文件 → 容器/大小/SHA-256 校验 → 改名。`notify` 收到每一次
 /// Progress；取消时发一次 `Cancelled` 并返回 `Err(Cancelled)`。
 fn download_to_inner<F>(
     url: &str,
+    spec: &DemoSpec,
     target: &Path,
     cancel: &CancelFlag,
     mut notify: F,
@@ -450,6 +554,10 @@ fn download_to_inner<F>(
 where
     F: FnMut(DownloadEvent),
 {
+    if let Some(message) = invalid_integrity(spec) {
+        return Err((DownloadError::InvalidIntegrity, message));
+    }
+    let expected = spec.integrity();
     let mut dir_cleanup = CreatedDirCleanup::new(Vec::new());
     if let Some(parent) = target.parent() {
         let missing = missing_parent_dirs(parent);
@@ -483,7 +591,9 @@ where
         .headers()
         .get("content-length")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok());
+        .and_then(|value| value.parse::<u64>().ok())
+        // 服务端没给长度时用清单登记值做进度分母；真正的完整性对账在落盘后。
+        .or(Some(expected.size_bytes));
 
     let mut reader = response.into_body().into_reader();
     let mut file = std::fs::File::create(&part).map_err(|error| {
@@ -493,6 +603,7 @@ where
             "建临时文件失败：无法写入缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
         )
     })?;
+    let mut hasher = sha2::Sha256::new();
     let mut received: u64 = 0;
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -515,6 +626,7 @@ where
                 "写入失败：无法写入缓存文件，请检查磁盘空间与目录权限后重试。".to_owned(),
             )
         })?;
+        hasher.update(&buffer[..read]);
         received += read as u64;
         notify(DownloadEvent::Progress { received, total });
     }
@@ -544,6 +656,26 @@ where
                 .to_owned(),
         ));
     }
+    let digest = hasher.finalize();
+    let actual_sha = hex_digest(&digest);
+    if received != expected.size_bytes {
+        return Err((
+            DownloadError::SizeMismatch,
+            format!(
+                "下载大小与清单不符：期望 {} 字节，实际 {received} 字节；文件可能被截断或替换，已丢弃，请重试。",
+                expected.size_bytes
+            ),
+        ));
+    }
+    if !actual_sha.eq_ignore_ascii_case(expected.sha256) {
+        return Err((
+            DownloadError::ChecksumMismatch,
+            format!(
+                "下载内容与清单的 SHA-256 不符：期望 {}，实际 {actual_sha}；文件可能被替换或损坏，已丢弃，请重试。",
+                expected.sha256
+            ),
+        ));
+    }
     if let Err(error) = std::fs::rename(&part, target) {
         log_raw_error("改名失败", &error);
         return Err((
@@ -563,11 +695,17 @@ pub fn cached_project(root: &Path, spec: &DemoSpec) -> PathBuf {
     root.join(spec.dir).join(spec.file)
 }
 
-/// 已下载判定：正式文件存在且是容器（半成品不算）。
+/// 已下载判定：正式文件存在、字节数与清单一致且是容器（半成品不算）。
+///
+/// 这里只做便宜的元数据/魔数检查；SHA-256 在**下载时**硬校验（见
+/// [`download_to`]）。若缓存文件的字节数被改短，判据会把它当成未下载并重新下载。
 #[must_use]
 pub fn is_downloaded(root: &Path, spec: &DemoSpec) -> bool {
     let path = cached_project(root, spec);
-    path.is_file() && looks_like_container(&path)
+    if !path.is_file() || !looks_like_container(&path) {
+        return false;
+    }
+    std::fs::metadata(&path).is_ok_and(|meta| meta.len() == spec.size_bytes)
 }
 
 /// 官方 demo 的本地缓存根目录（T-FIX-951）：`YEBAN_DEMOS_DIR` 设了就与清单扫描

@@ -5,10 +5,33 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use sha2::{Digest as _, Sha256};
 use yeban_app::demo_download::{
-    CancelFlag, DEMOS, DownloadError, DownloadEvent, cover_url, download_to, encode_segment,
-    part_path, project_url,
+    CancelFlag, DEMOS, DemoSpec, DownloadError, DownloadEvent, cached_project, cover_url,
+    download_to, encode_segment, is_downloaded, part_path, project_url,
 };
+
+/// 夹具清单条目：大小与 SHA-256 都按实际夹具字节现算。
+///
+/// 生产清单一律来自 [`DEMOS`] 的静态常量；测试里服务的是假容器，所以用一个
+/// 同形状的 `DemoSpec`，把期望值钉在夹具字节上。摘要是 `&'static str`，用
+/// `Box::leak` 泄漏一份（测试进程内可忽略）。
+fn fixture_spec(body: &[u8]) -> DemoSpec {
+    let digest = Sha256::digest(body);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    let sha256: &'static str = Box::leak(hex.into_boxed_str());
+    DemoSpec {
+        dir: "demo",
+        file: "fixture.yeban",
+        cover: "fixture.png",
+        title: "fixture",
+        size_bytes: body.len() as u64,
+        sha256,
+    }
+}
 
 /// 起一个只回答 `requests` 次的极简 HTTP 服务器；返回 (基址, 收到的请求路径列表句柄)。
 fn serve(body: Vec<u8>, requests: usize) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
@@ -172,19 +195,129 @@ fn manifest_lists_eight_unique_demos() {
             "封面名必须是干净歌名加图片后缀: {}",
             spec.cover
         );
+        assert!(spec.size_bytes > 0, "{} 必须登记正数大小", spec.title);
+        assert_eq!(
+            spec.sha256.len(),
+            64,
+            "{} 的 SHA-256 必须恰好 64 位: {:?}",
+            spec.title,
+            spec.sha256
+        );
+        assert!(
+            spec.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{} 的 SHA-256 必须是十六进制: {:?}",
+            spec.title,
+            spec.sha256
+        );
     }
+}
+
+/// T-FIX-2003143：下载内容必须是**清单登记的那一份**，不是“随便一个合法容器”。
+///
+/// 红对照：删掉 `download_to_inner` 里的 SHA-256 对账后，本判据会把替换体
+/// 当成功放行（正式文件落位）；绿态必须返回 `ChecksumMismatch` 且不留文件。
+#[test]
+fn substituted_container_with_matching_size_is_rejected_by_sha256() {
+    let expected_body = b"PK\x03\x04AAAA-original";
+    let served_body = b"PK\x03\x04BBBB-original";
+    assert_eq!(
+        expected_body.len(),
+        served_body.len(),
+        "夹具必须同长，只测摘要"
+    );
+    let spec = fixture_spec(expected_body);
+    let (base, _seen) = serve(served_body.to_vec(), 1);
+    let root = temp_root("sha-substitution");
+    let target = root.join("demo").join("substitution.yeban");
+    let url = format!("{base}/demo/substitution.yeban");
+    let mut events = Vec::new();
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
+        events.push(event)
+    })
+    .expect_err("合法容器但摘要不符必须被拒");
+    assert_eq!(error.0, DownloadError::ChecksumMismatch);
+    assert!(
+        error.1.contains("SHA-256") && error.1.contains("期望") && error.1.contains("实际"),
+        "摘要失败必须点名期望/实际: {:?}",
+        error.1
+    );
+    assert_failed_terminal(&events, Some("SHA-256"));
+    assert!(!target.exists(), "摘要不符不得留下正式文件");
+    assert!(!part_path(&target).exists(), "摘要不符不得留下 .part");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-2003143：截断但仍是合法 ZIP（魔数可读）的文件必须按大小拒绝。
+///
+/// 旧实现只看 `PK\x03\x04`，这种“可读的短文件”会被当成成功；本判据要求
+/// `SizeMismatch`，且事件终态恰好一次 Failed。
+#[test]
+fn truncated_but_readable_container_is_rejected_by_size() {
+    let expected_body = b"PK\x03\x04short-but-expected-longer";
+    let served_body = b"PK\x03\x04short";
+    let spec = fixture_spec(expected_body);
+    let (base, _seen) = serve(served_body.to_vec(), 1);
+    let root = temp_root("size-truncated");
+    let target = root.join("demo").join("truncated.yeban");
+    let url = format!("{base}/demo/truncated.yeban");
+    let mut events = Vec::new();
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
+        events.push(event)
+    })
+    .expect_err("字节数不符必须被拒");
+    assert_eq!(error.0, DownloadError::SizeMismatch);
+    assert!(
+        error.1.contains("期望") && error.1.contains("实际"),
+        "大小失败必须点名期望/实际: {:?}",
+        error.1
+    );
+    assert_failed_terminal(&events, Some("大小"));
+    assert!(!target.exists(), "大小不符不得留下正式文件");
+    assert!(!part_path(&target).exists(), "大小不符不得留下 .part");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-2003143：清单缺失完整性元数据时必须**下载前**响亮失败，
+/// ⛔ 不许退化成“只看容器魔数”的静默放行。
+#[test]
+fn missing_integrity_is_a_loud_preflight_failure() {
+    let mut spec = fixture_spec(b"PK\x03\x04payload");
+    spec.sha256 = "";
+    let root = temp_root("integrity");
+    let target = root.join("demo").join("missing.yeban");
+    let mut events = Vec::new();
+    // 死链也不会被访问：预检先失败，错误必须是清单缺陷而不是 Network。
+    let error = download_to(
+        "http://127.0.0.1:9/demo/missing.yeban",
+        &spec,
+        &target,
+        &CancelFlag::new(),
+        |event| events.push(event),
+    )
+    .expect_err("缺摘要必须失败");
+    assert_eq!(error.0, DownloadError::InvalidIntegrity);
+    assert!(
+        error.1.contains("SHA-256") && error.1.contains("清单"),
+        "必须点名清单缺 SHA-256: {:?}",
+        error.1
+    );
+    assert_failed_terminal(&events, Some("SHA-256"));
+    assert!(!target.exists());
+    assert!(!part_path(&target).exists());
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn download_reports_monotonic_progress_and_lands_the_file() {
     let body = b"PK\x03\x04fake-container-bytes".to_vec();
+    let spec = fixture_spec(&body);
     let (base, seen) = serve(body.clone(), 1);
     let root = temp_root("ok");
     let target = root.join("demo").join("a.yeban");
     let url = format!("{base}/demo/a.yeban");
 
     let mut events = Vec::new();
-    let path = download_to(&url, &target, &CancelFlag::new(), |event| {
+    let path = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect("下载必须成功");
@@ -214,11 +347,14 @@ fn download_reports_monotonic_progress_and_lands_the_file() {
 
 #[test]
 fn corrupt_payload_is_rejected_and_leaves_no_file() {
-    let (base, _seen) = serve(b"not a container".to_vec(), 1);
+    let body = b"not a container".to_vec();
+    let spec = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
     let root = temp_root("corrupt");
     let target = root.join("demo").join("bad.yeban");
     let url = format!("{base}/demo/bad.yeban");
-    let error = download_to(&url, &target, &CancelFlag::new(), |_| {}).expect_err("非容器必须被拒");
+    let error =
+        download_to(&url, &spec, &target, &CancelFlag::new(), |_| {}).expect_err("非容器必须被拒");
     assert_eq!(error.0, DownloadError::Corrupt);
     assert!(!target.exists(), "校验失败不得留下正式文件");
     assert!(!part_path(&target).exists(), "校验失败不得留下半成品");
@@ -230,12 +366,13 @@ fn mid_stream_read_failure_cleans_part_and_target() {
     let body = b"PK\x03\x04partial-but-declared-longer".to_vec();
     let body_len = body.len();
     let declared = body_len + 64;
+    let spec = fixture_spec(&body);
     let base = serve_prefix(body, declared);
     let root = temp_root("mid-read");
     let target = root.join("demo").join("mid-read.yeban");
     let url = format!("{base}/demo/mid-read.yeban");
-    let error =
-        download_to(&url, &target, &CancelFlag::new(), |_| {}).expect_err("响应中途断流必须失败");
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |_| {})
+        .expect_err("响应中途断流必须失败");
     assert_eq!(error.0, DownloadError::Network);
     assert!(!target.exists(), "读取失败不得留下正式文件");
     assert!(
@@ -259,13 +396,14 @@ fn mid_stream_read_failure_cleans_part_and_target() {
 #[test]
 fn rename_failure_cleans_part_and_keeps_target() {
     let body = b"PK\x03\x04rename-failure".to_vec();
+    let spec = fixture_spec(&body);
     let (base, _seen) = serve(body, 1);
     let root = temp_root("rename-fail");
     let target = root.join("demo").join("rename-fail.yeban");
     std::fs::create_dir_all(&target).expect("目标路径放目录，制造 rename 失败");
     let url = format!("{base}/demo/rename-fail.yeban");
-    let error =
-        download_to(&url, &target, &CancelFlag::new(), |_| {}).expect_err("rename 到目录必须失败");
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |_| {})
+        .expect_err("rename 到目录必须失败");
     assert_eq!(error.0, DownloadError::Io);
     assert!(target.is_dir(), "失败的 rename 不得破坏原 target");
     assert!(
@@ -277,13 +415,15 @@ fn rename_failure_cleans_part_and_keeps_target() {
 
 #[test]
 fn cancelled_download_cleans_up_partial_file() {
-    let (base, _seen) = serve(b"PK\x03\x04payload".to_vec(), 1);
+    let body = b"PK\x03\x04payload".to_vec();
+    let spec = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
     let root = temp_root("cancel");
     let target = root.join("demo").join("c.yeban");
     let url = format!("{base}/demo/c.yeban");
     let cancel = CancelFlag::new();
     cancel.cancel();
-    let error = download_to(&url, &target, &cancel, |_| {}).expect_err("取消必须失败");
+    let error = download_to(&url, &spec, &target, &cancel, |_| {}).expect_err("取消必须失败");
     assert_eq!(error.0, DownloadError::Cancelled);
     assert!(!target.exists());
     assert!(!part_path(&target).exists());
@@ -293,17 +433,19 @@ fn cancelled_download_cleans_up_partial_file() {
 #[test]
 fn network_failure_is_loud_and_retry_succeeds() {
     // 先指向一个没人监听的端口 ⇒ Network。
+    let spec = fixture_spec(b"PK\x03\x04retry-ok");
     let root = temp_root("net");
     let target = root.join("demo").join("d.yeban");
     let dead = "http://127.0.0.1:9/demo/d.yeban";
-    let error = download_to(dead, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
+    let error =
+        download_to(dead, &spec, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
     assert_eq!(error.0, DownloadError::Network);
     assert!(!target.exists());
 
     // 再指向夹具 ⇒ 重试成功（同一个 target）。
     let (base, _seen) = serve(b"PK\x03\x04retry-ok".to_vec(), 1);
     let url = format!("{base}/demo/d.yeban");
-    download_to(&url, &target, &CancelFlag::new(), |_| {}).expect("重试必须成功");
+    download_to(&url, &spec, &target, &CancelFlag::new(), |_| {}).expect("重试必须成功");
     assert!(target.is_file());
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -316,6 +458,7 @@ fn network_failure_is_loud_and_retry_succeeds() {
 #[test]
 fn chinese_demo_paths_are_encoded_on_the_wire_and_download() {
     let body = b"PK\x03\x04chinese-demo".to_vec();
+    let fixture = fixture_spec(&body);
     let (base, seen) = serve(body.clone(), 1);
     let root = temp_root("cn");
     let spec = DEMOS
@@ -324,7 +467,7 @@ fn chinese_demo_paths_are_encoded_on_the_wire_and_download() {
         .expect("清单必须有《回头路》");
     let url = project_url(&base, spec);
     let target = root.join("demo").join(spec.file);
-    let path = download_to(&url, &target, &CancelFlag::new(), |_| {})
+    let path = download_to(&url, &fixture, &target, &CancelFlag::new(), |_| {})
         .expect("中文路径必须能下载（URI 已编码）");
     assert_eq!(path, target);
     assert_eq!(std::fs::read(&target).expect("读回"), body);
@@ -355,12 +498,14 @@ fn cancelled_chinese_path_download_leaves_no_residue() {
         .find(|spec| spec.title == "回头路")
         .expect("清单必须有《回头路》");
     // 用活着的夹具：`download_to` 在读到第一个块时才看取消位（与既有取消判据同一条路径）。
-    let (base, _seen) = serve(b"PK\x03\x04cn-cancel".to_vec(), 1);
+    let body = b"PK\x03\x04cn-cancel".to_vec();
+    let fixture = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
     let url = project_url(&base, spec);
     let target = root.join("demo").join(spec.file);
     let cancel = CancelFlag::new();
     cancel.cancel();
-    let error = download_to(&url, &target, &cancel, |_| {}).expect_err("取消必须失败");
+    let error = download_to(&url, &fixture, &target, &cancel, |_| {}).expect_err("取消必须失败");
     assert_eq!(error.0, DownloadError::Cancelled);
     assert!(!target.exists(), "取消不得留下正式文件");
     assert!(!part_path(&target).exists(), "取消不得留下 .part");
@@ -378,11 +523,12 @@ fn cancelled_chinese_path_download_leaves_no_residue() {
 /// 网络失败（死链）：终态必须是恰好一次 Failed，报文点名"请求失败"。
 #[test]
 fn network_failure_ends_with_single_failed() {
+    let spec = fixture_spec(b"PK\x03\x04net");
     let root = temp_root("net-failed");
     let target = root.join("demo").join("d.yeban");
     let dead = "http://127.0.0.1:9/demo/d.yeban";
     let mut events = Vec::new();
-    let error = download_to(dead, &target, &CancelFlag::new(), |event| {
+    let error = download_to(dead, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect_err("必须失败");
@@ -423,13 +569,15 @@ fn assert_network_message_is_actionable(message: &str) {
 /// T-FIX-1093：网络失败只删“本次新建且仍为空”的目录；已有非空缓存原样保留。
 #[test]
 fn network_failure_preserves_existing_nonempty_cache() {
+    let spec = fixture_spec(b"PK\x03\x04keep");
     let root = temp_root("keep-cache");
     let cache = root.join("demo");
     std::fs::create_dir_all(&cache).expect("预建缓存目录");
     std::fs::write(cache.join("keep.yeban"), b"PK\x03\x04keep").expect("预置缓存文件");
     let target = cache.join("d.yeban");
     let dead = "http://127.0.0.1:9/demo/d.yeban";
-    let error = download_to(dead, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
+    let error =
+        download_to(dead, &spec, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
     assert_eq!(error.0, DownloadError::Network);
     assert!(cache.is_dir(), "既有非空缓存目录不得被删除");
     assert_eq!(
@@ -443,11 +591,13 @@ fn network_failure_preserves_existing_nonempty_cache() {
 /// T-FIX-1093：多层新建目录也要从深到浅撤干净，不能只删最内层。
 #[test]
 fn network_failure_removes_all_newly_created_empty_dirs() {
+    let spec = fixture_spec(b"PK\x03\x04deep");
     let root = temp_root("deep-clean");
     let parent = root.join("fresh").join("demo");
     let target = parent.join("d.yeban");
     let dead = "http://127.0.0.1:9/demo/d.yeban";
-    let error = download_to(dead, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
+    let error =
+        download_to(dead, &spec, &target, &CancelFlag::new(), |_| {}).expect_err("必须失败");
     assert_eq!(error.0, DownloadError::Network);
     assert!(!parent.exists(), "最内层空目录必须撤掉");
     assert!(!root.join("fresh").exists(), "外层空目录也必须撤掉");
@@ -459,13 +609,14 @@ fn network_failure_removes_all_newly_created_empty_dirs() {
 #[test]
 fn rename_failure_ends_with_single_failed() {
     let body = b"PK\x03\x04rename-target".to_vec();
+    let spec = fixture_spec(&body);
     let (base, _seen) = serve(body, 1);
     let root = temp_root("rename");
     let target = root.join("demo").join("e.yeban");
     std::fs::create_dir_all(&target).expect("建目标目录");
     let url = format!("{base}/demo/e.yeban");
     let mut events = Vec::new();
-    let error = download_to(&url, &target, &CancelFlag::new(), |event| {
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect_err("改名必须失败");
@@ -477,14 +628,17 @@ fn rename_failure_ends_with_single_failed() {
 /// IO 失败（建目录）：父级分量是个文件 ⇒ create_dir_all 失败，终态 Failed 一次。
 #[test]
 fn mkdir_failure_ends_with_single_failed() {
+    let spec = fixture_spec(b"PK\x03\x04mkdir");
     let root = temp_root("mkdir");
     let blocker = root.join("blocker");
     std::fs::write(&blocker, b"x").expect("写占位文件");
     let target = blocker.join("demo").join("f.yeban");
     let url = "http://127.0.0.1:9/demo/f.yeban";
     let mut events = Vec::new();
-    let error = download_to(url, &target, &CancelFlag::new(), |event| events.push(event))
-        .expect_err("建目录必须失败");
+    let error = download_to(url, &spec, &target, &CancelFlag::new(), |event| {
+        events.push(event)
+    })
+    .expect_err("建目录必须失败");
     assert_eq!(error.0, DownloadError::Io);
     assert_failed_terminal(&events, Some("建目录失败"));
     let _ = std::fs::remove_dir_all(&root);
@@ -493,12 +647,14 @@ fn mkdir_failure_ends_with_single_failed() {
 /// 校验失败（非容器）：终态必须是恰好一次 Failed，报文点名"不是合法的工程容器"。
 #[test]
 fn corrupt_payload_ends_with_single_failed() {
-    let (base, _seen) = serve(b"not a container".to_vec(), 1);
+    let body = b"not a container".to_vec();
+    let spec = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
     let root = temp_root("corrupt-failed");
     let target = root.join("demo").join("bad.yeban");
     let url = format!("{base}/demo/bad.yeban");
     let mut events = Vec::new();
-    let error = download_to(&url, &target, &CancelFlag::new(), |event| {
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect_err("非容器必须被拒");
@@ -516,12 +672,13 @@ fn corrupt_payload_ends_with_single_failed() {
 #[test]
 fn incomplete_download_ends_with_single_failed() {
     let body = b"PK\x03\x04short".to_vec();
+    let spec = fixture_spec(&body);
     let base = serve_short(body.len() + 100, body);
     let root = temp_root("short");
     let target = root.join("demo").join("i.yeban");
     let url = format!("{base}/demo/i.yeban");
     let mut events = Vec::new();
-    let error = download_to(&url, &target, &CancelFlag::new(), |event| {
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect_err("不完整必须失败");
@@ -543,12 +700,13 @@ fn incomplete_download_ends_with_single_failed() {
 #[test]
 fn success_still_ends_with_single_finished_and_no_failed() {
     let body = b"PK\x03\x04ok-terminal".to_vec();
+    let spec = fixture_spec(&body);
     let (base, _seen) = serve(body.clone(), 1);
     let root = temp_root("ok-terminal");
     let target = root.join("demo").join("g.yeban");
     let url = format!("{base}/demo/g.yeban");
     let mut events = Vec::new();
-    download_to(&url, &target, &CancelFlag::new(), |event| {
+    download_to(&url, &spec, &target, &CancelFlag::new(), |event| {
         events.push(event)
     })
     .expect("下载必须成功");
@@ -582,15 +740,17 @@ fn success_still_ends_with_single_finished_and_no_failed() {
 /// 取消路径终态不变：恰好一次 Cancelled，零 Failed。
 #[test]
 fn cancel_still_ends_with_single_cancelled_and_no_failed() {
-    let (base, _seen) = serve(b"PK\x03\x04cancel-terminal".to_vec(), 1);
+    let body = b"PK\x03\x04cancel-terminal".to_vec();
+    let spec = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
     let root = temp_root("cancel-terminal");
     let target = root.join("demo").join("h.yeban");
     let url = format!("{base}/demo/h.yeban");
     let cancel = CancelFlag::new();
     cancel.cancel();
     let mut events = Vec::new();
-    let error =
-        download_to(&url, &target, &cancel, |event| events.push(event)).expect_err("取消必须失败");
+    let error = download_to(&url, &spec, &target, &cancel, |event| events.push(event))
+        .expect_err("取消必须失败");
     assert_eq!(error.0, DownloadError::Cancelled);
     assert!(
         matches!(events.last(), Some(DownloadEvent::Cancelled)),
@@ -611,5 +771,25 @@ fn cancel_still_ends_with_single_cancelled_and_no_failed() {
         "取消路径不得发 Failed: {events:?}"
     );
     assert!(!target.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-2003143：缓存判定也读清单登记大小，短文件不能冒充“已下载”。
+#[test]
+fn cached_project_must_match_declared_size() {
+    let spec = fixture_spec(b"PK\x03\x04expected-full-body");
+    let root = temp_root("cached-size");
+    let target = cached_project(&root, &spec);
+    std::fs::create_dir_all(target.parent().expect("有父目录")).expect("建目录");
+    std::fs::write(&target, b"PK\x03\x04short").expect("写短容器");
+    assert!(
+        !is_downloaded(&root, &spec),
+        "短于清单大小的合法容器不得判为已下载"
+    );
+    std::fs::write(&target, b"PK\x03\x04expected-full-body").expect("写完整夹具");
+    assert!(
+        is_downloaded(&root, &spec),
+        "大小与魔数都匹配才可判为已下载"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
