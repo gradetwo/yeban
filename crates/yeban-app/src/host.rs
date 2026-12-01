@@ -8489,6 +8489,20 @@ pub fn apply_meters(ui: &MainWindow, snapshot: &MeterSnapshot) {
     if ui.get_master_meter_lufs().as_str() != master_lufs {
         ui.set_master_meter_lufs(master_lufs.into());
     }
+    // ⭐ T-FIX-2003941：控制室响度三项全部走真实数据（积分走门限累积、短期走 3s short_term_lufs、
+    // 真峰值走 4x 样本间真峰值保持；未测出/stale 时均显示 "--"，绝不留硬编码常量）。
+    let lufs_integrated = snapshot.master_integrated_lufs_label();
+    if ui.get_lufs_integrated().as_str() != lufs_integrated {
+        ui.set_lufs_integrated(lufs_integrated.into());
+    }
+    let lufs_short = snapshot.master_short_term_lufs_label();
+    if ui.get_lufs_short().as_str() != lufs_short {
+        ui.set_lufs_short(lufs_short.into());
+    }
+    let lufs_peak = snapshot.master_true_peak_label();
+    if ui.get_lufs_peak().as_str() != lufs_peak {
+        ui.set_lufs_peak(lufs_peak.into());
+    }
     let master_level = snapshot.master_level();
     if ui.get_master_meter_level().to_bits() != master_level.to_bits() {
         ui.set_master_meter_level(master_level);
@@ -8731,6 +8745,7 @@ fn is_device_unavailable(raw: &str) -> bool {
 /// 用枚举而不是 `Option<MeterSnapshot>`：`None` 会把"没有引擎"与"长度契约不成立"
 /// 混成同一件事，而这两种情况的处置完全不同（一个什么都不做，一个只抽干不注入）。
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum MeterPump {
     /// 没有引擎（`reload` 从未成功过）⇒ 一位没写，电平表停在 [`apply_view`] 写的静音值。
     NoEngine,
@@ -40465,10 +40480,10 @@ pub fn sync_aether_display(ui: &MainWindow) {
     // [`apply_meters`] 从引擎帧的 `peak_l` / `peak_r` 直接投影（T-FIX-114）。
     // 曾在这里把 `master-meter-level`（单标量）抄给左右两柱，界面因此恒显示
     // 「左右同值」——那是假立体声。谁再抄一遍，左强右弱就永远看不见。
-    let lufs = ui.get_master_meter_lufs();
-    if ui.get_lufs_short() != lufs {
-        ui.set_lufs_short(lufs);
-    }
+    // ⛔ 不在这里写 lufs-integrated / lufs-short / lufs-peak：三项全部由
+    // [`apply_meters`] 从引擎真实计量直接投影（T-FIX-2003941）。
+    // 此前这里把 `master-meter-lufs`（400ms momentary）抄给 `lufs-short`，
+    // 覆盖了 3s 短时窗口。
 }
 
 fn tool_name_for_digit(digit: u8) -> &'static str {

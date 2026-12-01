@@ -132,6 +132,9 @@ pub struct MeterFrame {
     pub momentary_lufs: f32,
     /// 短时响度 short-term（3 s 窗口，LUFS）。口径同 `momentary_lufs`。
     pub short_term_lufs: f32,
+    /// 本量子真峰值（线性幅度，4x Catmull-Rom 样本间插值峰值；主总线由
+    /// [`MeterBank::measure_master_bus_stereo`] 填入，其余节点等于 `peak`）。
+    pub true_peak: f32,
 }
 
 impl Default for MeterFrame {
@@ -151,6 +154,7 @@ impl Default for MeterFrame {
             rms_smoothed: 0.0,
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
+            true_peak: 0.0,
         }
     }
 }
@@ -173,6 +177,7 @@ impl MeterFrame {
             rms_smoothed: rms,
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
+            true_peak: peak,
         }
     }
 
@@ -190,6 +195,7 @@ impl MeterFrame {
             rms_smoothed: reading.rms_smoothed,
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
+            true_peak: reading.peak,
         }
     }
 
@@ -217,6 +223,14 @@ impl MeterFrame {
             && self.rms_smoothed.is_finite()
             && (self.momentary_lufs.is_finite() || self.momentary_lufs == f32::NEG_INFINITY)
             && (self.short_term_lufs.is_finite() || self.short_term_lufs == f32::NEG_INFINITY)
+            && self.true_peak.is_finite()
+            && self.true_peak >= 0.0
+    }
+
+    /// 真峰值的 dBTP（`true_peak <= 0` 时返回负无穷）。
+    #[must_use]
+    pub fn true_peak_dbtp(&self) -> f32 {
+        dbfs(self.true_peak)
     }
 
     /// 峰值的 dBFS（`peak <= 0` 时返回负无穷）。
@@ -575,6 +589,9 @@ pub struct MeterBank<const N: usize> {
     /// 实时安全：`GatedLoudness` 是 `Copy` 的定长环（30 个 `f64`），`add_stereo`
     /// 每样本只做双二阶滤波与加法，**零分配、零锁、零 I/O** [ARCH-RT-001]。
     loudness: Option<GatedLoudness>,
+    /// 主总线左/右声道 4x Catmull-Rom 真峰值插值的跨量子历史（3 个样本，零分配）。
+    tp_prev_l: [f32; 3],
+    tp_prev_r: [f32; 3],
     /// 本池**当前**的每秒量子数（弹道系数的唯一事实源）。
     ///
     /// 它必须住在池里而不是只存在于"最近一次刷新"的调用里：槽位是**惰性**建立的
@@ -603,6 +620,8 @@ impl<const N: usize> MeterBank<N> {
             slots: [MeterSlot::EMPTY; N],
             bus: LevelDetector::new(),
             loudness: None,
+            tp_prev_l: [0.0; 3],
+            tp_prev_r: [0.0; 3],
             quanta_per_second: DEFAULT_QUANTA_PER_SECOND,
             measured: 0,
             capacity_drops: 0,
@@ -640,6 +659,8 @@ impl<const N: usize> MeterBank<N> {
     /// 只做一次 `Option` 赋值：零分配、零锁。
     pub fn set_sample_rate(&mut self, sample_rate_hz: f32) {
         self.loudness = GatedLoudness::for_sample_rate(sample_rate_hz);
+        self.tp_prev_l = [0.0; 3];
+        self.tp_prev_r = [0.0; 3];
     }
 
     /// 全部清零（换流/关流时用）。
@@ -654,6 +675,8 @@ impl<const N: usize> MeterBank<N> {
         if let Some(loudness) = self.loudness.as_mut() {
             loudness.reset();
         }
+        self.tp_prev_l = [0.0; 3];
+        self.tp_prev_r = [0.0; 3];
         self.measured = 0;
         self.capacity_drops = 0;
     }
@@ -740,15 +763,42 @@ impl<const N: usize> MeterBank<N> {
         left: &[f32],
         right: &[f32],
     ) -> MeterFrame {
+        let tp_l = Self::measure_channel_true_peak(&mut self.tp_prev_l, left);
+        let tp_r = Self::measure_channel_true_peak(&mut self.tp_prev_r, right);
         if let Some(loudness) = self.loudness.as_mut() {
             loudness.add_stereo(left, right);
         }
         let mut frame = self.measure_bus_stereo(node, quantum, left, right);
+        frame.true_peak = tp_l.max(tp_r).max(frame.peak);
         if let Some(loudness) = self.loudness.as_ref() {
             frame.momentary_lufs = loudness.momentary_lufs();
             frame.short_term_lufs = loudness.short_term_lufs();
         }
         frame
+    }
+
+    /// 4x Catmull-Rom 样本间真峰值估计（零分配、实时安全 [ARCH-RT-001]）。
+    fn measure_channel_true_peak(prev: &mut [f32; 3], samples: &[f32]) -> f32 {
+        let mut max_tp = 0.0_f32;
+        let [mut y0, mut y1, mut y2] = *prev;
+        for &raw in samples {
+            let y3 = if raw.is_finite() { raw } else { 0.0 };
+            max_tp = max_tp.max(y3.abs()).max(y1.abs()).max(y2.abs());
+            // Catmull-Rom cubic interpolation between y1 and y2 at t = 0.25, 0.50, 0.75.
+            let a = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+            let b = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+            let c = -0.5 * y0 + 0.5 * y2;
+            let d = y1;
+            for t in [0.25_f32, 0.5_f32, 0.75_f32] {
+                let interp = ((a * t + b) * t + c) * t + d;
+                max_tp = max_tp.max(interp.abs());
+            }
+            y0 = y1;
+            y1 = y2;
+            y2 = y3;
+        }
+        *prev = [y0, y1, y2];
+        max_tp
     }
 }
 

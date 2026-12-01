@@ -96,6 +96,10 @@ pub struct ChannelMeter {
     /// [`MeterSnapshot::master_lufs`] 里被钳到显示下限 —— "没有读数"与"静音"
     /// 在界面上是同一个有限值。
     pub lufs: f32,
+    /// 短时响度 short-term（3 s 窗口，LUFS，来自引擎帧的 `short_term_lufs`；T-FIX-2003941）。
+    pub short_term_lufs: f32,
+    /// 真峰值 dBTP（来自引擎帧的 `true_peak_dbtp()`，静音/无读数为 `-∞`；T-FIX-2003941）。
+    pub true_peak_dbtp: f32,
     /// 峰值柱高（0.0–1.0，过载只能顶格），由 [`peak_fraction`] 从 `peak_dbfs` 得到。
     pub level: f32,
     /// 本帧是否过载（`peak_dbfs > 0.0`）。`MeterRuntime::snapshot` 会把它**锁存**
@@ -128,6 +132,8 @@ impl ChannelMeter {
             peak_dbfs: METER_FLOOR_DBFS,
             rms_dbfs: METER_FLOOR_DBFS,
             lufs: METER_FLOOR_DBFS,
+            short_term_lufs: f32::NEG_INFINITY,
+            true_peak_dbtp: f32::NEG_INFINITY,
             level: 0.0,
             level_l: 0.0,
             level_r: 0.0,
@@ -150,6 +156,12 @@ impl ChannelMeter {
             peak_dbfs,
             rms_dbfs,
             lufs: frame.momentary_lufs,
+            short_term_lufs: frame.short_term_lufs,
+            true_peak_dbtp: if frame.true_peak > 0.0 {
+                frame.true_peak_dbtp()
+            } else {
+                frame.peak_dbfs()
+            },
             level: peak_fraction(peak_dbfs),
             level_l: amplitude_fraction(frame.peak_l),
             level_r: amplitude_fraction(frame.peak_r),
@@ -180,6 +192,10 @@ pub struct MeterSnapshot {
     /// 过期时界面把柱置灰、文本改 `"--"`；数值仍保留最后一帧（柱高不跳回 0），
     /// 因此"引擎断流"与"真的静音"在画面上不再同形。
     pub stale: bool,
+    /// 主控门限积分响度（EBU R128 / BS.1770-4，LUFS；未有超过 -70 LUFS 门限的块时为 `None`）。
+    pub master_integrated_lufs: Option<f32>,
+    /// 主控真峰值保持读数（dBTP；尚未测到有效峰值时为 `None`）。
+    pub master_true_peak_dbtp: Option<f32>,
 }
 
 impl MeterSnapshot {
@@ -309,6 +325,48 @@ impl MeterSnapshot {
         }
         display_dbfs(self.master_lufs())
     }
+
+    /// 控制室「短期」响度显示文本（3 s 窗口，`frame.short_term_lufs`，T-FIX-2003941）。
+    /// 未测出（stale / 无帧 / 窗口未满 / 静音）⇒ `"--"`；测出 ⇒ `"-14.2 LUFS"`。
+    #[must_use]
+    pub fn master_short_term_lufs_label(&self) -> String {
+        if self.stale {
+            return "--".to_owned();
+        }
+        let Some(value) = self.master.as_ref().and_then(|master| {
+            (master.quantum.is_some() && master.short_term_lufs.is_finite())
+                .then_some(master.short_term_lufs)
+        }) else {
+            return "--".to_owned();
+        };
+        format!("{} LUFS", display_dbfs(value))
+    }
+
+    /// 控制室「积分」响度显示文本（BS.1770-4 门限累积，T-FIX-2003941）。
+    /// 未测出 ⇒ `"--"`（绝不留硬编码常量）；测出 ⇒ `"-14.0 LUFS"`。
+    #[must_use]
+    pub fn master_integrated_lufs_label(&self) -> String {
+        if self.stale {
+            return "--".to_owned();
+        }
+        let Some(value) = self.master_integrated_lufs.filter(|v| v.is_finite()) else {
+            return "--".to_owned();
+        };
+        format!("{} LUFS", display_dbfs(value))
+    }
+
+    /// 控制室「真峰值」显示文本（4x 样本间真峰值保持，T-FIX-2003941）。
+    /// 未测出 ⇒ `"--"`（绝不留硬编码常量）；测出 ⇒ `"-0.8 dBTP"`。
+    #[must_use]
+    pub fn master_true_peak_label(&self) -> String {
+        if self.stale {
+            return "--".to_owned();
+        }
+        let Some(value) = self.master_true_peak_dbtp.filter(|v| v.is_finite()) else {
+            return "--".to_owned();
+        };
+        format!("{} dBTP", display_dbfs(value))
+    }
 }
 
 /// 一个**没有引擎**的静音快照：每轨都是 [`ChannelMeter::silent`]。
@@ -333,6 +391,8 @@ pub fn silent_snapshot(view: &ViewState) -> MeterSnapshot {
         quantum: None,
         nodes_seen: 0,
         stale: false,
+        master_integrated_lufs: None,
+        master_true_peak_dbtp: None,
     }
 }
 
@@ -364,12 +424,18 @@ pub fn snapshot(view: &ViewState, board: &MeterBoard, stale: bool) -> MeterSnaps
         Some(frame) => ChannelMeter::from_frame(master.index, master.name.clone(), frame),
         None => ChannelMeter::silent(master.index, master.id.clone(), master.name.clone()),
     });
+    let master_true_peak_dbtp = master.as_ref().and_then(|m| {
+        (m.quantum.is_some() && m.true_peak_dbtp.is_finite() && m.true_peak_dbtp > METER_FLOOR_DBFS)
+            .then_some(m.true_peak_dbtp)
+    });
     MeterSnapshot {
         tracks,
         master,
         quantum: board.latest_quantum(),
         nodes_seen: board.len(),
         stale,
+        master_integrated_lufs: None,
+        master_true_peak_dbtp,
     }
 }
 
@@ -431,6 +497,86 @@ pub fn amplitude_fraction(amplitude: f32) -> f32 {
 /// 引擎可以在两种时刻不存在：app 刚起来还没建引擎；引擎重建的**中间态**。
 /// 用 `Option` 而不是"建一条空队列"，是为了让"没有引擎"这件事在类型上可见 ——
 /// 一条永远没有生产者的队列会让 `ui/tree` 显示"静音"，与"真的有引擎且在静音"无法区分。
+/// BS.1770-4 / EBU R128 实时门限积分响度累积器（UI 线程消费主总线 400 ms 瞬时块）。
+///
+/// 采用定长直方图（−70.0..+30.0 LUFS，0.1 LU 分辨率，1000 桶，有界内存）：
+/// - 第一遍（绝对门限 ≥ −70.0 LUFS）：求平均均方功率 → 相对门限 Γ_r = L_abs − 10.0 LU；
+/// - 第二遍（相对门限 ≥ Γ_r）：求门限内平均均方功率 → 积分响度 LUFS。
+///
+/// 无任何块超过 −70.0 LUFS 时返回 `None`（界面显示 `"--"`）。
+#[derive(Debug, Clone)]
+struct IntegratedLoudnessAccumulator {
+    counts: Vec<u64>,
+    power_sums: Vec<f64>,
+}
+
+impl IntegratedLoudnessAccumulator {
+    const MIN_LUFS: f64 = -70.0;
+    const BIN_WIDTH: f64 = 0.1;
+    const BINS: usize = 1000;
+
+    fn new() -> Self {
+        Self {
+            counts: vec![0; Self::BINS],
+            power_sums: vec![0.0; Self::BINS],
+        }
+    }
+
+    fn reset(&mut self) {
+        self.counts.fill(0);
+        self.power_sums.fill(0.0);
+    }
+
+    fn push_block(&mut self, momentary_lufs: f32) {
+        if !momentary_lufs.is_finite() {
+            return;
+        }
+        let lufs = f64::from(momentary_lufs);
+        if lufs < Self::MIN_LUFS {
+            return;
+        }
+        let raw_bin = ((lufs - Self::MIN_LUFS) / Self::BIN_WIDTH).floor();
+        let bin = (raw_bin.max(0.0) as usize).min(Self::BINS - 1);
+        let power = 10.0_f64.powf((lufs + 0.691) / 10.0);
+        self.counts[bin] = self.counts[bin].saturating_add(1);
+        self.power_sums[bin] += power;
+    }
+
+    fn integrated_lufs(&self) -> Option<f32> {
+        let mut abs_count = 0_u64;
+        let mut abs_power = 0.0_f64;
+        for i in 0..Self::BINS {
+            abs_count = abs_count.saturating_add(self.counts[i]);
+            abs_power += self.power_sums[i];
+        }
+        if abs_count == 0 || abs_power <= 0.0 {
+            return None;
+        }
+        let mean_abs = abs_power / (abs_count as f64);
+        let gamma_r = -0.691 + 10.0 * mean_abs.log10() - 10.0;
+
+        let mut rel_count = 0_u64;
+        let mut rel_power = 0.0_f64;
+        for i in 0..Self::BINS {
+            if self.counts[i] == 0 {
+                continue;
+            }
+            let bin_lufs = Self::MIN_LUFS + (i as f64 + 0.5) * Self::BIN_WIDTH;
+            if bin_lufs >= gamma_r {
+                rel_count = rel_count.saturating_add(self.counts[i]);
+                rel_power += self.power_sums[i];
+            }
+        }
+        if rel_count == 0 || rel_power <= 0.0 {
+            return None;
+        }
+        let mean_rel = rel_power / (rel_count as f64);
+        let lufs = (-0.691 + 10.0 * mean_rel.log10()) as f32;
+        lufs.is_finite().then_some(lufs)
+    }
+}
+
+/// UI 线程持有的电平消费端（**60Hz 定时器腿**）。
 #[derive(Debug)]
 pub struct MeterRuntime {
     collector: Option<MeterCollector>,
@@ -443,6 +589,12 @@ pub struct MeterRuntime {
     /// 过载**锁存**（节点身份 → 是否曾经过载）。`MeterBoard` 每帧都是"当下"，
     /// 60Hz 下 +3.5 dBFS 的一帧转瞬即逝；锁存让顶格过载态留到用户清零为止。
     over_latched: std::collections::BTreeMap<String, bool>,
+    /// 主总线门限积分响度累积器（T-FIX-2003941）。
+    master_integrated: IntegratedLoudnessAccumulator,
+    /// 最近一次已喂入积分/真峰值保持的主总线量子号（防同一量子重复记账）。
+    master_last_quantum: Option<u64>,
+    /// 主总线真峰值保持（dBTP，随 `adopt` / `clear_over_latches` 清零）。
+    master_true_peak_hold_dbtp: Option<f32>,
 }
 
 impl Default for MeterRuntime {
@@ -462,6 +614,9 @@ impl MeterRuntime {
             stale_ticks: 0,
             length_mismatch_reported: false,
             over_latched: std::collections::BTreeMap::new(),
+            master_integrated: IntegratedLoudnessAccumulator::new(),
+            master_last_quantum: None,
+            master_true_peak_hold_dbtp: None,
         }
     }
 
@@ -484,6 +639,9 @@ impl MeterRuntime {
         self.scratch.clear();
         self.stale_ticks = 0;
         self.length_mismatch_reported = false;
+        self.master_integrated.reset();
+        self.master_last_quantum = None;
+        self.master_true_peak_hold_dbtp = None;
     }
 
     /// 是否有引擎在供电平。
@@ -563,12 +721,33 @@ impl MeterRuntime {
             *latched |= meter.over;
             meter.over = *latched;
         }
+        if let Some(master) = &shot.master
+            && let Some(q) = master.quantum
+            && self.master_last_quantum != Some(q)
+        {
+            self.master_last_quantum = Some(q);
+            self.master_integrated.push_block(master.lufs);
+            if master.true_peak_dbtp.is_finite() && master.true_peak_dbtp > METER_FLOOR_DBFS {
+                self.master_true_peak_hold_dbtp = Some(
+                    self.master_true_peak_hold_dbtp
+                        .map_or(master.true_peak_dbtp, |prev| {
+                            prev.max(master.true_peak_dbtp)
+                        }),
+                );
+            }
+        }
+        shot.master_integrated_lufs = self.master_integrated.integrated_lufs();
+        shot.master_true_peak_dbtp = self.master_true_peak_hold_dbtp;
         shot
     }
 
-    /// 清空过载锁存（下一次 [`snapshot`](Self::snapshot) 从"当下"重新开始）。
+    /// 清空过载锁存与控制室积分/真峰值保持（下一次 [`snapshot`](Self::snapshot) 从"当下"重新开始；
+    /// 保留当前已见量子号，避免清零后立刻把旧面板帧重新记账）。
     pub fn clear_over_latches(&mut self) {
         self.over_latched.clear();
+        self.master_integrated.reset();
+        self.master_last_quantum = self.board.latest_quantum();
+        self.master_true_peak_hold_dbtp = None;
     }
 }
 

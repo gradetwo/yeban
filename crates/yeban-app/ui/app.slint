@@ -279,10 +279,9 @@ export component MainWindow inherits Window {
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
 
     // Telemetry Meters
-    in-out property <string> lufs-integrated: "-9.4 LUFS";
+    in-out property <string> lufs-integrated: "--";
     in-out property <string> lufs-short: "--";
-    // ⛔ 无数据源：`set_lufs_peak` 全仓 0 处写者 ⇒ 不给编造读数兜底（T-FIX-2002xxx ui-fake-readout）。
-    in-out property <string> lufs-peak: "—";
+    in-out property <string> lufs-peak: "--";
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
 
