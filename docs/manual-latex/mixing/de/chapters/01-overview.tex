@@ -1,0 +1,176 @@
+\chapter{Überblick über das Mixing}
+\label{chap:mixing-overview}
+
+\classquote{审一以定和，比物以饰节，节奏合以成文。}{《礼记·乐记》 / Das Buch der Riten, „Yue Ji“ (Aufzeichnung über die Musik)}{Übersetzung: Einen Ton prüfen, um Harmonie herzustellen; die Dinge ordnen, um den Takt zu schmücken; Rhythmus und Tempo zusammenwirken lassen, damit Form entsteht. Anmerkung: Ein Mix braucht zuerst eine Referenz und eine Hierarchie, dann Dekoration.}
+
+Mixing bedeutet nicht, jede Spur lauter zu machen. Es bedeutet, dem Hörer in
+jedem Moment das Wesentliche zu Gehör zu bringen: Lead-Gesang, Groove, Tiefton
+und Raum sollen jeweils ihren Platz haben. Dieses Kapitel beschreibt Yebans
+Signalweg, die Einstiegspunkte für das Abhören und eine praktische Reihenfolge
+für das Mischen. Einzelne Parameter und Effekte folgen in späteren Kapiteln.
+
+\section{Ziele des Mixings}
+
+Ein Mix muss drei Dinge gleichzeitig erfüllen:
+
+\begin{itemize}
+  \item \term{Verständlichkeit}{Intelligibility}: Lead-Gesang und Hauptmelodie
+        bleiben klar und werden nicht von Drums, Bass oder Reverb zugedeckt.
+  \item \term{Balance}{Balance}: im Tiefton-, Mitten- und Hochtonbereich gibt es
+        weder eine offensichtliche Lücke noch eine Stauung; der ganze Song hängt
+        nicht an einer einzigen Spur.
+  \item \term{Kontrolle}{Control}: vom leisen bis zum lauten Ende bleibt Headroom;
+        der Export clippt nicht und bricht auf verschiedenen Wiedergabegeräten
+        nicht zusammen.
+\end{itemize}
+
+„Klingt gut“ ist ein ästhetisches Urteil. „Verständlich, ausbalanciert,
+kontrolliert“ sind technische Ziele, die sich einzeln prüfen lassen. Erfüllen Sie
+zuerst die technischen Ziele; über Stil lässt sich danach sprechen.
+
+\section{Yebans Signalweg}
+
+In Yeban durchläuft jede Spur zuerst ihre eigene Gerätekette, dann ihren Fader
+und Pan, danach einen Aux-Bus oder den Master-Bus. Der Master-Bus gibt das
+endgültige Signal an den Kontrollraum. Die Reihenfolge der Gerätekette ist die
+Reihenfolge des Signalflusses: zuerst das Instrument, danach die Effekte.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  bus/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small, fill=black!4},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (tracks) {Spurgerätekette\\Instrument / Effekte};
+  \node[box, right=of tracks] (strip) {Kanalzug\\Fader + Pan};
+  \node[bus, right=of strip] (aux) {Aux-Bus\\gemeinsame Effekte};
+  \node[bus, right=of aux] (master) {Master-Bus};
+  \node[box, right=of master] (room) {Kontrollraum\\Pegel / Lautheit};
+
+  \draw[arrow] (tracks) -- (strip);
+  \draw[arrow] (strip) -- (aux);
+  \draw[arrow] (aux) -- (master);
+  \draw[arrow] (master) -- (room);
+\end{tikzpicture}
+\end{center}
+
+Die Mischpult-Konsole (X / F8) zeigt jede Spur als Kanalzug: Fader, Pan,
+Stumm/Solo und den Einstieg in die Gerätekette dieser Spur. Der linke Inspektor
+(I) zeigt die Details desselben Kanalzugs; es ist derselbe Zustand wie im
+Mischpult, sodass eine Änderung an einer Stelle auch an der anderen erscheint.
+Alle Spuren summieren sich schließlich im Master-Bus.
+
+\section{Abhören: erst den Metern trauen, dann den Ohren}
+
+Der Kontrollraum (F4, oder Mixing $\rightarrow$ Kontrollraum ein-/ausblenden) ist
+ein separater Bereich zur Master-Abhöre. Er zeigt die integrierte Lautheit, die
+Kurzzeit-Lautheit und den Spitzenwert des Master-Bus und bietet die
+Abhörschalter DIM ($-20$ dB), MONO und SIDE ($S=L-R$). Diese Schalter ändern nur
+die Abhöre; sie bewegen keinen Spur-Fader. Der Master-Fader bleibt weiterhin
+Projektzustand, und Änderungen daran werden gespeichert.
+
+\screenshot{mixer-console}{Die Mischpult-Konsole ist geöffnet, mindestens drei Kanalzüge sind sichtbar; Master-Fader und Meter sind zu sehen.}
+
+\screenshot{control-room}{Der Kontrollraum ist aufgeklappt; integrierte/kurzzeitige LUFS und dBTP-Spitzenwerte sind sichtbar.}
+
+Die Abhörumgebung selbst kann täuschen. Beim Mischen mit Kopfhörern wirkt der
+Tiefton leicht zu schwer; beim Mischen über Lautsprecher im Wohnzimmer wirkt der
+Hochton leicht zu hell. Prüfen Sie mindestens zweimal: einmal auf Ihren üblichen
+Monitoren, einmal mit einem anderen Kopfhörer oder bei einer anderen Lautstärke.
+Eine Balance, die in beiden Situationen hält, ist wahrscheinlich echt.
+
+\section{Referenzspuren}
+
+Eine Referenzspur dient nicht dazu, ihre Melodie zu kopieren. Sie kalibriert, wie
+laut, hell und breit dieser Song sein soll. Eine praktische Routine:
+
+\begin{enumerate}
+  \item Importieren Sie die Referenz über Datei $\rightarrow$ Audiodatei
+        importieren\ldots{} in den Medienpool.
+  \item Legen Sie sie auf eine separate Audiospur; stapeln Sie sie nicht auf
+        derselben Spur wie Ihr eigenes Material.
+  \item Umgehen Sie die Effekte auf der Referenzspur, damit die Referenz möglichst
+        nah an ihrem Quellzustand wiedergegeben wird.
+  \item Lesen Sie im Kontrollraum die integrierte Lautheit und den Spitzenwert der
+        Referenz und notieren Sie die Größenordnung. Wechseln Sie zurück zu Ihrem
+        Projekt und vergleichen Sie Gleiches mit Gleichem (Refrain gegen Refrain),
+        nicht den ganzen Song gegen einen einzelnen Abschnitt.
+\end{enumerate}
+
+Nutzen Sie die Referenz nur für die A/B-Beurteilung; sie darf nicht in den
+endgültigen Export gelangen. Schalten Sie die Referenzspur vor dem Export stumm
+oder entfernen Sie sie, damit sie nicht mit dem Song gerendert wird.
+
+\section{Eine praktische Reihenfolge für das Mixing}
+
+Die folgende Reihenfolge ist nicht verbindlich, vermeidet aber die Nacharbeit, die
+entsteht, wenn man zuerst Reverb hinzufügt und dann feststellt, dass alle Pegel
+falsch sind:
+
+\begin{enumerate}
+  \item \term{Grobe Balance}{Rough balance}: Setzen Sie jeden Spur-Fader auf einen
+        sinnvollen Ausgangspunkt, ohne Clipping oder Verzerrung; schalten Sie jede
+        Spur solo, um versehentliches Stumm, Solo oder einen fehlenden Clip
+        auszuschließen.
+  \item \term{Aussteuerung}{Gain structure}: Geben Sie jeder Spur einen sinnvollen
+        Arbeitspegel innerhalb ihrer Gerätekette und nutzen Sie die Fader für die
+        relative Balance. Der Fader entscheidet „wer ist lauter“, nicht „wer
+        repariert Verzerrung“.
+  \item \term{EQ}{EQ}: Beheben Sie Maskierung und Resonanzen, bevor Sie dem Klang
+        nachjagen. Bearbeiten Sie zuerst Konflikte im Tiefton und Maskierung in
+        den Mitten; lassen Sie die Feinabstimmung im Hochton zuletzt.
+  \item \term{Dynamik}{Dynamics}: Fügen Sie Kompression, Limiting oder Gating nach
+        Bedarf hinzu. Fragen Sie zuerst, welches Problem Sie lösen, bevor Sie einen
+        Effekt wählen; fügen Sie ihn nicht hinzu, nur weil er verfügbar ist.
+  \item \term{Raum}{Space}: Bevorzugen Sie gemeinsamen Reverb und Delay auf
+        Aux-Bussen, damit mehrere Spuren einen Raum teilen; nutzen Sie
+        Insert-Raum nur für nahe, lokale Effekte.
+  \item \term{Automation}{Automation}: Schreiben Sie abschnittsweise Änderungen
+        von Lautstärke, Pan, Sends und Effektparametern. Machen Sie keine
+        plötzlichen manuellen Änderungen an Abschnittsgrenzen.
+  \item \term{Bus und Abschluss}{Bus and finish}: Prüfen Sie Lautheit und
+        Spitzenwert im Kontrollraum, erledigen Sie die Bus-Bearbeitung und die
+        Prüfungen vor dem Export und hören Sie dann die exportierte Datei, nicht
+        nur die Meter im Projekt.
+\end{enumerate}
+
+Jeder Schritt löst eine Klasse von Problemen. Macht ein Schritt die Sache
+schlechter, nehmen Sie ihn zurück, bevor Sie eine andere Methode versuchen;
+stapeln Sie nicht weitere Effekte auf einen ungelösten Schritt.
+
+\section{Übung}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item Nehmen Sie einen 8-taktigen Abschnitt und führen Sie die Reihenfolge „grobe Balance $\to$ Aussteuerung $\to$ EQ $\to$ Dynamik $\to$ Raum $\to$ Automation $\to$ Bus-Abschluss“ aus; notieren Sie pro Schritt eine Entscheidung.
+  \item Nutzen Sie dieselbe Referenzspur im Kontrollraum unter normal, DIM, MONO und SIDE; schreiben Sie mindestens drei Unterschiede auf. Beurteilen Sie Ihren Pegel nicht nach der Lautheit der Referenz.
+  \item Legen Sie die sieben Schritte in einer Projektnotiz ab; wurde ein Schritt übersprungen, schreiben Sie warum. Lassen Sie das Feld nicht leer.
+\end{enumerate}
+\end{exercise}
+
+\section{Zuordnung der Hilfethemen für dieses Kapitel}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Abschnitt & Hilfe-Anker in der App \\
+\hline
+Ziele des Mixings & \texttt{mixing-goals} \\
+Yebans Signalweg & \texttt{mixing-signal-flow} \\
+Abhören: erst den Metern trauen, dann den Ohren & \texttt{mixing-monitoring} \\
+Referenzspuren & \texttt{mixing-reference-track} \\
+Eine praktische Reihenfolge für das Mixing & \texttt{mixing-workflow} \\
+\hline
+\end{tabular}
+\caption{Zuordnung der Hilfethemen für Kapitel 1}
+\end{table}
+
+\section*{Weiterführende Literatur}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound Techniques: das Überblicksurteil hinter Mixing, Mastering und Monitoring ausfüllen.
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: mit visuellen Frequenz- und Dynamikbeispielen die Gewohnheit aufbauen, das Problem zu hören, bevor man einen Regler anfasst.
+\end{itemize}

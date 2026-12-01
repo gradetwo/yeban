@@ -1,0 +1,216 @@
+\chapter{Streicherorchestrierung: Fünf Stimmen zu einem Abschnitt machen}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{"Book of Rites", "Record of Music"}{Klänge antworten einander und erzeugen Veränderung; wenn Veränderung geformte Gestalt annimmt, heißt sie Musik. Fünf Streicherstimmen antworten einander, bis die Textur Gestalt hat. Streicher klingen gut, nicht weil das Timbre „vornehm“ ist, sondern weil fünf Stimmen je eine Aufgabe haben: eine singt, eine legt ein Bett, eine hält den Bass, und die inneren Stimmen füllen die Mitte.}
+
+\section{Das Streicherensemble ist ein Team, kein Instrument}
+\label{sec:string-section}
+
+Das \term{Streicherensemble}{string-section} besteht aus Violine I, Violine II, Viola, Cello und Kontrabass. Sie unterscheiden sich in Register, Farbe und Rolle; schreibe nicht alle fünf Spuren als „denselben Akkord“:
+
+\begin{itemize}
+\item \textbf{Violine I}: das höchste Register, meist Träger des Leads oder der Oberstimme; ist die Melodie klar, ist dies die Linie, die der Hörer zuerst hört.
+\item \textbf{Violine II}: unter Violine I, füllt innere Stimmen, verdoppelt den Lead eine Oktave tiefer oder paart sich mit der Viola in einer Antwort.
+\item \textbf{Viola}: der Kleber der mittleren Frequenzen, der hohe Violinen und tiefes Cello verbindet; dunkler in der Farbe, geeignet für innere Harmonie.
+\item \textbf{Cello}: kann den Bass halten oder eine Melodie singen; in der Mittellage ist es oft „die zweite Melodie“.
+\item \textbf{Kontrabass}: nagelt den Grundton unten fest und gibt dem Ensemble einen Boden; für schnelle melodische Linien ungeeignet.
+\end{itemize}
+
+Der erste Schritt der Streicherorchestrierung ist nicht, einen Patch zu wählen, sondern eine fünfzeilige \textbf{Rollentabelle} zu schreiben: welche Stimme den Lead singt, welche den Bass hält, welche füllt. Ohne diese Tabelle werden fünf Spuren leicht zu fünf Klavierpartituren, die gegeneinander kämpfen.
+
+\section{Register: jede Stimme in ihre Komfortzone}
+\label{sec:string-ranges}
+
+Die folgende Tabelle gibt konservative Arbeitsbereiche, keine absoluten Grenzen:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+Stimme & Arbeitsbereich & Orchestrale Nutzung \\
+\midrule
+\endfirsthead
+\toprule
+Stimme & Arbeitsbereich & Orchestrale Nutzung \\
+\midrule
+\endhead
+Violine I & G3--E7 & Lead, Oberstimme; unter G3 verliert sie Helligkeit \\
+Violine II & G3--C7 & Innere Stimme, Lead eine Oktave tiefer, Dialog mit der Viola \\
+Viola & C3--A6 & Verbindung der Mittellage, innere Harmonie; nicht unten parken \\
+Cello & C2--A5 & Bass, zweite Melodie, Gegenlinie im Refrain \\
+Kontrabass & E1--G4 & Grundton und Bassanker; hohe Noten nur für kurze Gesten \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {Tonhöhe};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violine I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violine II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+  \caption{Arbeitsbereiche der fünf Streicherstimmen; die Balken zeigen, wo jede Stimme stehen kann, keine Pflicht, jede Note zu füllen.}
+  \label{fig:string-ranges}
+\end{figure}
+
+Breiter ist nicht besser. Schreibe Violine I unter G3, und die Farbe wird stumpf; schreibe den Kontrabass über G4, und eine kurze Geste funktioniert, aber eine lange Linie verliert die Stütze. Setze jede Stimme zurück in ihre Komfortzone, bevor du über Harmonie sprichst.
+
+\section{Das Skelett: Lead, Bass, innere Stimmen}
+\label{sec:string-skeleton}
+
+Die erste Ebene der Streicherorchestrierung sind drei Dinge:
+
+\begin{enumerate}
+\item \textbf{Lead}: meist Violine I; im Refrain kann das Cello ihn für einen Farbwechsel übernehmen. Lass nicht alle fünf Stimmen dieselbe Linie singen.
+\item \textbf{Bassanker}: Cello und Kontrabass halten den Grundton; füge den Kontrabass nur hinzu, wenn mehr Gewicht nötig ist. Unisono-Doubling kann ungeschickt klingen; der Bass darf eine Oktave tiefer oder nur auf starken Schlägen spielen.
+\item \textbf{Innere Stimmen}: Violine II und Viola füllen die mittleren Akkordtöne, damit Lead und Bass nicht auseinanderbrechen.
+\end{enumerate}
+
+Ein Acht-Takt-Refrain kann so zugewiesen werden:
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+Stimme & Refrain Takt 1--4 & Refrain Takt 5--8 \\
+\midrule
+\endfirsthead
+\toprule
+Stimme & Refrain Takt 1--4 & Refrain Takt 5--8 \\
+\midrule
+\endhead
+Violine I & Lead & Lead, Schlussphrase eine Oktave höher \\
+Violine II & Terzen/Sexten unter dem Lead & Innere Rollen mit Viola tauschen \\
+Viola & Akkordterz/-quinte & Kurze Antwortphrase \\
+Cello & Grundton und Taktstrich-Landungen & Grundton; steigt in der Schlussphrase einmal \\
+Kontrabass & Grundton auf starken Schlägen & Grundton auf starken Schlägen; kein Überstimmen schwacher Schläge \\
+\bottomrule
+\end{longtable}
+
+Diese Tabelle ist wichtiger als „sind die Akkorde richtig“: Sie entscheidet, ob der Hörer eine Melodie mit einer Band dahinter hört oder fünf Linien, die einander maskieren.
+
+\section{Abstände: unten weit, oben eng}
+\label{sec:string-spacing}
+
+Streicher-\term{Voicing}{voicing} unterscheidet sich vom Keyboard-Voicing: Klingen fünf Stimmen gleichzeitig, wird ein zu eng gedrängtes tiefes Register matschig; ein zu weit gespreiztes hohes Register klingt hohl.
+
+\begin{itemize}
+\item \textbf{Weites tiefes Register}: Lass eine Quinte oder mehr zwischen Cello und Kontrabass, damit Grundton und obere Stimmen nicht kämpfen.
+\item \textbf{Enges hohes Register}: Halte die Intervalle zwischen Violine I, Violine II und Viola innerhalb einer Terz, Sexte oder Quarte; vermeide große Sprünge, die Löcher öffnen.
+\item \textbf{Innere Stimmen geben nach}: Setze keine innere Stimme auf dieselbe Note und denselben Rhythmus wie den Lead; lass sie eintreten, wenn der Lead ruht.
+\item \textbf{Stimmkreuzung vermeiden}: Violine I sollte nicht unter Violine II fallen, und die Viola sollte nicht lange unter dem Cello sitzen; Kreuzung verwirrt, wer wer ist.
+\item \textbf{Stimmenzahl}: Drei Stimmen (Lead, innen, Bass) reichen; öffne alle fünf nur im Refrain oder Höhepunkt und halte die Strophe spärlich.
+\end{itemize}
+
+\term{Divisi}{divisi} ist ein streicherspezifisches Mittel: Ein Ensemble teilt sich in zwei Hälften. Es bereichert die Harmonie, dünnt aber jede Stimme; bist du unsicher, schreibe zuerst drei Stimmen und öffne das Divisi lokal im Refrain.
+
+\section{Bogenführung und Textur: die Streicher sprechen lassen}
+\label{sec:string-bowing}
+
+Dieselben Noten mit anderer \term{Bogenführung}{bowing} haben völlig verschiedene Charaktere. Unterscheide mindestens drei:
+
+\begin{itemize}
+\item \textbf{Legato}: Noten verbinden sich ohne Unterbrechung; geeignet für Pads, lyrische Linien und lange Refrainphrasen. Langes Legato braucht Atem; schreibe nicht acht Takte als eine ununterbrochene Linie.
+\item \textbf{Pizzicato}: kurz und körnig, geeignet für leichte Passagen oder Farbe in der Rhythmusgruppe. Schreibe es nicht zu dicht, sonst wird es ein zweites Drum-Kit.
+\item \textbf{Staccato/kurze Noten}: Jede Note beginnt und endet eigenständig, geeignet für Passagen mit Drive; lass Raum zwischen kurzen Noten, sonst klingen sie wie Maschinengewehrfeuer.
+\end{itemize}
+
+\term{Tutti}{tutti} und \term{kammermusikalisch}{chamber-like} sind zwei Dichten: Tutti gibt jeder Stimme eine Stimme, geeignet für Refrain und Höhepunkt; kammermusikalisch hält drei Stimmen oder weniger, geeignet für Strophe und Bridge. Der Wechsel der beiden Dichten gibt mehr Form als „dicke Streicher von Anfang bis Ende“.
+
+Streicherdynamik wird nicht mit einem Fader herausgezogen. Forme das „Crescendo--Diminuendo“ mit Notenlänge, Dichte und Velocity-Spur; überlasse nur die Endpolitur dem Mix.
+
+\section{In Yeban realisieren}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{Fünf MIDI-Spuren anlegen}: Benenne sie Violine I, Violine II, Viola, Cello und Kontrabass. Lege nicht alle Streicher auf eine Spur, wo die Stimmen unsichtbar werden.
+\item \textbf{SFZ-Instrumente laden}: Nutze Datei $\rightarrow$ SFZ-Instrumentbibliothek laden..., um auf jeder Spur einen Streicher-Patch zu laden; eine Stimme pro Spur, nicht fünf Stimmen in einen Patch gequetscht.
+\item \textbf{Zeile für Zeile in der Piano-Rolle schreiben}: Drücke P / F7, schreibe zuerst den Violine-I-Lead, dann den Cello-Bass, dann die inneren Stimmen; ändere jeweils eine Linie.
+\item \textbf{Die Velocity-Spur für Atem nutzen}: Zeichne unter der Piano-Rolle Crescendo/Diminuendo in langes Legato und lass an Phrasenenden einen halben Schlag; ersetze Phrasierung nicht durch einen Spuren-Fader.
+\item \textbf{Die Automatisierungsspur für Abschnittswechsel nutzen}: Klappe die Automatisierungsspur (A) im Arrangement-Bereich aus, hebe die Streicher beim Refrain-Eintritt und ziehe sie in der Strophe zurück; Parameteränderungen werden im Projekt gespeichert und beim Export angewandt.
+\item \textbf{Balance mit Solo/Mute prüfen}: Solo-schalte Violine I und bestätige, dass der Lead allein steht; schalte die inneren Stimmen eine nach der anderen dazu und bestätige, dass sie nicht kämpfen; schalte schließlich die Rhythmusgruppe dazu und bestätige, dass die Drums die Streicher nicht begraben.
+\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{Fünf Streicher-MIDI-Spuren, Piano-Rolle und Automatisierungsspur auf einem Bildschirm: Violine-I-Lead, Cello-Bass und innere Stimmen sichtbar geschichtet}
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Alle fünf Stimmen spielen den Lead & Lass nur Violine I singen; mache die anderen zu inneren Stimmen, Bass oder Antworten. \\
+Das tiefe Register ist gedrängt & Trenne Cello und Kontrabass um eine Quinte oder mehr; lass den Bass nur Grundton und starke Schläge halten. \\
+Jede Spur schreibt einen vollen Akkord & Streicher sind ein Ensemble, keine fünf Klaviere; weise Lead, innere Stimmen und Bass zu. \\
+Violine I ist unter G3 geschrieben & Gib die tiefen Noten Viola/Cello; bring die Violine über G3 zurück. \\
+Tutti von Strophe bis Refrain & Nutze drei Stimmen in der Strophe und öffne fünf im Refrain; Dichte muss steigen und fallen. \\
+Legato ohne Atem & Lass alle vier Takte ein Phrasenende und forme lange Linien mit der Velocity-Spur. \\
+Innere Stimmen teilen den Rhythmus des Leads & Versetze sie um einen halben Schlag oder nutze längere Noten; tritt nur ein, wenn der Lead ruht. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:string-exercise}
+
+\begin{exercise}
+Schreibe einen Acht-Takt-Refrain für fünf Streicherstimmen:
+\begin{enumerate}
+\item Schreibe nur den Violine-I-Lead und den Cello-Grundton; bestätige, dass Melodie und Bass allein stehen können.
+\item Füge Violine II und Viola hinzu und fülle Terz und Quinte des Akkords; innere Stimmen dürfen nicht den Rhythmus des Leads teilen.
+\item Lass den Kontrabass den Grundton nur auf starken Schlägen spielen; prüfe dann auf Stimmkreuzung und ein gedrängtes tiefes Register.
+\item Öffne schließlich Tutti in Refrain Takt 5--8 und halte in den ersten vier Takten drei Stimmen; nutze die Velocity-Spur, um dem langen Legato Atem zu geben.
+\end{enumerate}
+Solo-schalte am Ende jede Stimme: Welche Stimme kann entfernt werden, ohne die Musik zu ändern? Diese Stimme ist überflüssig.
+\end{exercise}
+
+\section{Kernpunkte des Kapitels}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item Das Streicherensemble ist ein Team aus fünf Rollen, kein „Streicher-Patch“.
+\item Weise zuerst Rollen zu: Lead, Bassanker, innere Stimmen; dann über Akkorde sprechen.
+\item Setze jede Stimme in ihr Register; unten weit, oben eng, keine Stimmkreuzung.
+\item Nutze drei Stimmen in der Strophe und fünf im Refrain; wechsle Tutti und kammermusikalische Dichte.
+\item Bogenführung entscheidet den Charakter: Legato, Pizzicato und kurze Noten haben je eine Aufgabe.
+\item Realisiere es in Yeban mit fünf MIDI-Spuren, SFZ, Velocity-Spur und Automatisierung; der Mix ist nur Endpolitur.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/String_section}{String section}: Beginne mit dem Standardaufbau aus fünf Stimmen.
+  \item \href{https://en.wikipedia.org/wiki/Orchestration}{Orchestration}: Sieh, wie Stimmen die Arbeit in einem Ensemble teilen.
+  \item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{String voice-leading tutorial}: Akkordvoicings und Stimmführung, die Stimmen verbunden halten.
+  \item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{From piano sketch to strings}: Layering, das auch mit kostenlosen Sample-Bibliotheken geht.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+Das Streicherensemble ist ein Team & \texttt{arrangement-string-section} \\
+Register & \texttt{arrangement-string-ranges} \\
+Das Skelett & \texttt{arrangement-string-skeleton} \\
+Abstände & \texttt{arrangement-string-spacing} \\
+Bogenführung und Textur & \texttt{arrangement-string-bowing} \\
+In Yeban realisieren & \texttt{arrangement-string-yeban} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-string-mistakes} \\
+Übung & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

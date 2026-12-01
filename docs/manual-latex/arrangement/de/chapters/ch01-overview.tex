@@ -1,0 +1,240 @@
+\chapter{Arrangement-Überblick: Zuerst die Ebenen bauen}
+\label{ch:overview}
+
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi, "Encouraging Learning"}{Ohne angesammelte Schritte erreicht man keine tausend Li; ohne gesammelte kleine Bäche gibt es keinen Fluss und kein Meer. Auch ein Arrangement entsteht Schicht für Schicht. Arrangieren heißt nicht, möglichst viele Instrumente in denselben Takt zu packen. Es heißt, jede Ebene im richtigen Moment das Richtige sagen zu lassen.}
+
+\section{Was ein Arrangement tatsächlich arrangiert}
+\label{sec:what-is-arrangement}
+
+Ein Song kann eine Gitarre und eine Stimme sein oder vierzig Spuren. Beides kann gut arrangiert sein. Der Unterschied ist nicht die Spurenzahl, sondern ob die \textbf{funktionalen Ebenen} klar sind. Dieser Band nutzt vier \term{Arrangement-Ebenen}{arrangement-layer}:
+
+\begin{enumerate}
+\item \textbf{Rhythmuseebene}: Drums, Perkussion und Bass sowie Rhythmusgitarre oder Keyboard, die den Groove tragen. Sie beantwortet: „Wie bewegt sich dieser Song?“
+\item \textbf{Harmonieebene}: Pads, Arpeggien und Akkordinstrumente. Sie beantwortet: „Auf welchem harmonischen Grund steht dieser Song?“
+\item \textbf{Melodieebene}: Lead-Gesang, Lead-Instrument und Gegenmelodie. Sie beantwortet: „Welchen Satz soll der Hörer sich merken?“
+\item \textbf{Farb- und Atmosphärenebene}: Synth-Pads, Samples, Atmosphäre und Soundeffekte. Sie beantwortet: „Welche Farbe hat dieser Song?“
+\end{enumerate}
+
+Die vier Ebenen sind \textbf{Funktionen}, keine feste Instrumentierung. Ein Klavier kann Harmonie und Rhythmus gleichzeitig tragen; ein Synth-Pad kann Harmonie und Atmosphäre liefern. Der Test lautet nicht „Welches Instrument ist das?“, sondern „Welcher Ebene dient es gerade?“
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (color) at (0,4.05) {\textbf{Farbe / Atmosphäre}: Synth-Pads, Samples, Atmosphäre, Effekte};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (melody) at (0,2.7) {\textbf{Melodie}: Lead-Gesang, Lead-Instrument, Gegenlinie, Antwortphrasen};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (harmony) at (0,1.35) {\textbf{Harmonie}: Pads, Arpeggien, Akkordinstrumente};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (rhythm) at (0,0) {\textbf{Rhythmus}: Drums, Perkussion, Bass, Rhythmusgitarre/Keyboard};
+    \draw[->, thick, yebanblue] (rhythm.north) -- (harmony.south);
+    \draw[->, thick, yebanblue] (harmony.north) -- (melody.south);
+    \draw[->, thick, yebanblue] (melody.north) -- (color.south);
+    \node[anchor=west, align=left, text width=4.2cm] at (4.8,1.6) {Unten nach oben ist keine\\Rangliste der Wichtigkeit.\\Es heißt „erst das Skelett\\bauen, dann die Farbe wählen“.};
+  \end{tikzpicture}
+  \caption{Die vier funktionalen Ebenen des Arrangements. Sie stützen einander; sie sind keine Rangliste nach Spurenzahl.}
+  \label{fig:four-layers}
+\end{figure}
+
+\section{Die Rollenkarte: drei Kästen vor dem Schreiben einer Stimme}
+\label{sec:role-card}
+
+Bevor die erste Note in der Piano-Rolle liegt, schreibe eine Rollenkarte mit drei Kästen für die Stimme. Sind die drei Kästen unklar, verhindert keine Notenzahl, dass die Stimmen kollidieren.
+
+\begin{longtable}{p{0.20\textwidth}p{0.36\textwidth}p{0.36\textwidth}}
+\toprule
+Kasten & Frage & Was schiefgeht, wenn er vage ist \\
+\midrule
+\endfirsthead
+\toprule
+Kasten & Frage & Was schiefgeht, wenn er vage ist \\
+\midrule
+\endhead
+Funktion & Ist sie Grundtonbett, Groove, harmonische Füllung, Lead, Gegenlinie oder Atmosphäre? & Zwei Stimmen kämpfen um eine Aufgabe; das Ergebnis ist dick, aber matschig. \\
+Register & Wo liegen ungefähr ihre tiefen, mittleren und hohen Noten? & Alles sitzt in der Mittellage, und der Gesang verschwindet. \\
+Rhythmischer Charakter & Getragenes Bett, gleichmäßige Achtel, Synkope, Raum oder freie Phrase? & Jede Stimme bewegt sich gleichzeitig, und der Hörer verliert den Landepunkt. \\
+\bottomrule
+\end{longtable}
+
+Starte die Register aus der Tabelle unten und kalibriere dann an Referenzaufnahmen. Das sind \textbf{Ausgangspunkte}, keine Verbote:
+
+\begin{longtable}{p{0.24\textwidth}p{0.32\textwidth}p{0.36\textwidth}}
+\toprule
+Stimme & Typisches Register (MIDI-Noten) & Hinweis \\
+\midrule
+\endfirsthead
+\toprule
+Stimme & Typisches Register (MIDI-Noten) & Hinweis \\
+\midrule
+\endhead
+Bass & E1--G2 (28--43) & Meist Grundtöne; häufige Ausflüge über C3 wirken melodisch und stehlen den Fokus. \\
+Rhythmusgitarre & Etwa E3--B3-Grundtonbereich & Ein einnotiges Riff klingt oft schwerer als volle Akkorde; alle vier Takte etwas Raum lassen. \\
+Keyboard / Pad & C3--C5 & Bleib aus dem bequemsten Register des Gesangs; überlasse die Mitte der Melodie. \\
+Lead & Das bequeme Register des Referenzgesangs oder Lead-Instruments & Hebe nicht die ganze Stimme um eine Oktave für „Power“; ändere zuerst Dichte und Instrumentierung. \\
+Drums & Tiefe und mittlere Aufgaben & Kick trägt das Low-End, Snare das Mittellagen-Skelett; die Snare ist nicht die Lead-Stimme des Grooves. \\
+\bottomrule
+\end{longtable}
+
+\begin{tipbox}
+Die Karte muss nicht in der Projektdatei liegen. Ein Spurname oder eine Notiz in einem leeren Clip reicht: „Bass -- Grundtonbett -- E1/G2 -- meist Achtel, alle vier Takte ein Schlag Raum“. Sie aufzuschreiben ist verlässlicher, als Spuren nach Gefühl zu stapeln.
+\end{tipbox}
+
+\section{Erst arrangieren, später mischen}
+\label{sec:arrangement-before-mixing}
+
+Arrangement und Mischung lösen unterschiedliche Probleme:
+
+\begin{itemize}
+\item \textbf{Arrangement} entscheidet, welche Klänge existieren, in welchem Register, zu welchem Moment und für welche Funktion.
+\item \textbf{Mischung} entscheidet, wie diese Klänge Pegel, Frequenzbereich, Raum und Dynamik teilen.
+\end{itemize}
+
+Die Reihenfolge lässt sich nicht umkehren. Der praktische Grund: Wenn zwei Stimmen im selben Register, auf demselben Schlag dieselbe Aufgabe beginnen, kann der Mischtontechniker sie nur durch starkes EQ, harte Kompression oder weites Wegschieben einer Stimme trennen. Das Ergebnis ist dünn, künstlich und verliert die Arrangement-Absicht. Löse den Konflikt zuerst mit Register, Rhythmus und Instrumentierung; dann kann Mischung Politur hinzufügen, statt einen Brand zu bekämpfen.
+
+\begin{warnbox}
+Wenn etwas matschig klingt, stelle zuerst drei Arrangement-Fragen: Sind diese beiden Stimmen im selben Register? Tun sie auf demselben Schlag dasselbe? Könnte man eine davon einfach entfernen? Erst nachdem du das ausgeschlossen hast, greife zu EQ und Kompression.
+\end{warnbox}
+
+\section{Die vier Ebenen in Yeban sehen: die Sechsspur-Demo}
+\label{sec:yeban-demo}
+
+Yeban öffnet standardmäßig ein Demo-Projekt. Es ist kein Tutorial-Screenshot; es ist ein echtes \texttt{YebanProjectV1} mit sechs gewöhnlichen Spuren und einem Master-Bus, daher ein guter Ort, um die vier Ebenen getrennt zu beobachten.
+
+\begin{longtable}{p{0.18\textwidth}p{0.18\textwidth}p{0.56\textwidth}}
+\toprule
+Spur & Typ & Was beobachten \\
+\midrule
+\endfirsthead
+\toprule
+Spur & Typ & Was beobachten \\
+\midrule
+\endhead
+Drums & MIDI & Das Rhythmus-Skelett; die Demo solo-schaltet sie standardmäßig, damit der Groove zuerst leicht hörbar ist. \\
+Bass & Audio & Grundtonbewegung und Low-End; zusammen mit den Drums entscheidet er, wie sich der Song bewegt. \\
+Pad & MIDI & Der getragene harmonische Hintergrund; prüfe, ob er die Mittellage dem Gesang überlässt. \\
+Lead & MIDI & Der Lead der Melodieebene; prüfe, ob er ein Register mit dem Pad teilt. \\
+Strings & MIDI & Farbe und Atmosphäre, können aber auch Harmonie oder Kontrapunkt tragen; ob sie verdicken oder den Fokus stehlen, hängt vom Satz ab. \\
+Percussion & Audio & Farbe und Detail in der Rhythmuseebene; standardmäßig stumm, was sie für A/B nützlich macht. \\
+Master & Master-Ausgang & Der Summenpunkt aller Spuren; keine Arrangement-Ebene, aber er entscheidet den letzten Eindruck. \\
+\bottomrule
+\end{longtable}
+
+Mit geöffneter Demo mach drei Dinge:
+
+\begin{enumerate}
+\item Drücke \textbf{Space} und höre zuerst das Ganze. Solo-schalte nicht sofort etwas.
+\item Solo-schalte im Arrangement-Bereich jede Spur der Reihe nach und höre, welche Aufgabe sie hat; schalte sie dann stumm und höre, was das Ganze verliert.
+\item Öffne die Piano-Rolle (\textbf{P / F7}) und sieh, welche Register Drums, Pad und Lead besetzen; öffne den Mixer (\textbf{X / F8}) und sieh, wie viel Pegel jede Stimme nimmt.
+\end{enumerate}
+
+Das ist kein passives Hören. Es ist das Zerlegen eines fertigen Stücks in funktionale Ebenen. Erst wenn du es zerlegen kannst, kannst du dein eigenes bauen.
+
+\screenshot{arrangement-demo-six-tracks}{Die sechs gewöhnlichen Spuren und der Master-Bus des Demo-Projekts: jede Spur solo und stumm schalten, um die vier Ebenen zu beobachten}
+
+\section{Die Drei-Durchgänge-Methode: vom Acht-Takt-Skelett zum vollen Abschnitt}
+\label{sec:three-pass}
+
+Beginne nicht im ersten Takt und fülle nicht jede Stimme gleichzeitig. Nutze drei Durchgänge; jeder löst ein Problem.
+
+\subsection*{Durchgang eins: Skelett}
+Schreibe zuerst die Rhythmuseebene und die harmonischen Grundtöne. Mindestens: Kick- und Snare-Platzierung, eine Bass-Grundtonbewegung und ein Pad oder Keyboard, das die Akkordwechsel hörbar macht. Schreibe noch keine Lead-Ornamente oder Atmosphäre. Das Ziel: \textbf{drei oder vier Stimmen, ein Acht-Takt-Loop, der allein steht.}
+
+\subsection*{Durchgang zwei: Protagonist}
+Schreibe die Lead-Melodie oder den Gesang. Nutze einen Klang, um den Satz klar zu machen; staple nicht drei Spuren gleichzeitig. Wenn er geschrieben ist, schalte das Pad vorübergehend stumm und prüfe, ob der Lead allein steht; dann schalte das Pad wieder ein und prüfe, ob es das mittlere Register des Leads blockiert.
+
+\subsection*{Durchgang drei: Farbe}
+Erst jetzt Streicher, Synth-Pads, Perkussionsdetail, Gegenmelodien und Antwortphrasen hinzufügen. Beantworte für jede hinzugefügte Ebene: „Welche Lücke füllt sie? Was verliert das Ganze, wenn ich sie entferne?“ Kannst du nicht antworten, füge sie noch nicht hinzu.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass1) at (-4.7,0) {\textbf{Durchgang 1 -- Skelett}\\Drums / Bass / harmonische Grundtöne\\Ziel: acht Takte stehen allein};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass2) at (0,0) {\textbf{Durchgang 2 -- Protagonist}\\Lead-Melodie / Gesang\\Ziel: ein Satz bleibt im Ohr};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass3) at (4.7,0) {\textbf{Durchgang 3 -- Farbe}\\Streicher / Synths / Perkussion\\Ziel: jede Ebene hat eine Aufgabe};
+    \draw[->, thick, yebanblue] (pass1) -- (pass2);
+    \draw[->, thick, yebanblue] (pass2) -- (pass3);
+  \end{tikzpicture}
+  \caption{Die Drei-Durchgänge-Methode: Jeder Durchgang fügt eine Funktionsklasse hinzu, sodass du hörst, wer gegen wen kämpft.}
+  \label{fig:three-pass}
+\end{figure}
+
+\section{Energie ist nicht nur „eine Oktave höher“}
+\label{sec:energy}
+
+Der \term{Refrain}{chorus} muss stärker wirken als die \term{Strophe}{verse}, aber „stärker“ heißt nicht, jedes Instrument eine Oktave höher zu transponieren. Eine verlässlichere Reihenfolge ist:
+
+\begin{enumerate}
+\item \textbf{Stimmen hinzufügen}: Die Strophe hat Drums, Bass und Pad; der Refrain fügt Streicher-Sustains, Rhythmusgitarre oder eine zweite Gesangsstimme hinzu.
+\item \textbf{Dichte hinzufügen}: Die Strophen-Drums spielen nur Schlüsselakzente; der Refrain fügt Achtel- oder Sechzehntel-Closed-Hi-Hats hinzu, und der Bass wechselt von langen Noten zu gerichteten Achteln.
+\item \textbf{Velocity hinzufügen}: Lass Performance oder Programmierung atmen; der Refrain liegt eine kontrollierte Stufe über der Strophe, statt dass der ganze Song eine Velocity teilt.
+\item \textbf{Register zuletzt erwägen}: Eine Oktave höher macht den Klang heller, verstopft aber am leichtesten den Gesang; nutze sie erst, wenn die ersten drei Bewegungen nicht reichen.
+\end{enumerate}
+
+Das ist die Urteilsreihenfolge, die sich durch den Band wiederholt: \textbf{Funktion zuerst, Register zweitens, Timbre zuletzt.} Die Mischung übernimmt danach Frequenzbalance und Raum.
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:overview-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Jede Stimme sitzt in der Mittellage & Schreibe ein Register für jede Stimme; bewege das Pad weg vom Gesangszentrum und den Bass zurück ins Low-End. \\
+Mehr Spuren müssen „voller“ bedeuten & Entferne Ebenen ohne Funktion; jede Ebene muss beantworten: „Was fehlt ohne sie?“ \\
+Eine flache Velocity für den ganzen Song & Lass dynamischen Raum zwischen Strophe und Refrain; ein Velocity-Unterschied ist natürlicher als ein Tonhöhenunterschied. \\
+Den Acht-Takt-Loop von oben bis unten kopieren & Ändere mindestens eine Sache pro Abschnitt -- Instrumentierung, Dichte oder Register -- und prüfe die Energiekurve an den Abschnittsmarkern. \\
+EQ und Kompression nutzen, um Arrangement-Konflikte zu verstecken & Ändere zuerst Register, Rhythmus und Stimmenzahl; Mischung ist zum Polieren da. \\
+Das Pad verdeckt den Lead & Bewege das Pad unter oder über das mittlere Register des Leads; reduziere bei Bedarf die Zahl der Pad-Stimmen. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:overview-exercise}
+
+\begin{exercise}
+Öffne das Yeban-Demo-Projekt und erledige drei Aufgaben; schreibe die Ergebnisse auf ein Blatt Papier:
+\begin{enumerate}
+\item Solo- und stumm schalte jede Spur und schreibe dann für jede der sechs gewöhnlichen Spuren eine Rollenkarte mit drei Kästen (Funktion, Register, rhythmischer Charakter).
+\item Baue nur mit Drums, Bass und Pad einen Acht-Takt-Loop; halte den Bass meist auf Grundtönen und das Pad aus dem mittleren Register des Gesangs.
+\item Schreibe einen Viertakt-Lead über den Loop. Mache dann zwei Vergleiche: das Pad einmal entfernen und das Pad einmal eine Oktave heben. Welche Version macht den Lead klarer, und warum?
+\end{enumerate}
+\end{exercise}
+
+\section{Kernpunkte des Kapitels}
+\label{sec:overview-takeaways}
+
+\begin{itemize}
+\item Arrangiere nach funktionaler Ebene: Rhythmus, Harmonie, Melodie, Farbe und Atmosphäre.
+\item Schreibe vor jeder Stimme eine Rollenkarte: Funktion, Register, rhythmischer Charakter.
+\item Erst arrangieren, später mischen; überlasse Arrangement-Konflikte nicht EQ und Kompression.
+\item Nutze drei Durchgänge: Skelett, Protagonist, Farbe; jeder löst ein Problem.
+\item Baue Energie zuerst mit Stimmen, Dichte und Velocity; eine Oktave höher ist der letzte Ausweg.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:01-overview-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Arrangement}{Arrangement}: Beginne damit, Arrangieren vom Komponieren zu trennen.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons}: Kostenlose Lektionen zu Intervallen und Akkorden.
+  \item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{Free music theory course}: Ein Kurs von null, der Rhythmus und Notation abdeckt.
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{Orchestrating a melody in practice}: Sieh zu, wie eine Melodie Schicht für Schicht zum vollen Arrangement wird.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+Was ein Arrangement tatsächlich arrangiert & \texttt{arrangement-what-is-arrangement} \\
+Die Rollenkarte & \texttt{arrangement-role-card} \\
+Erst arrangieren, später mischen & \texttt{arrangement-before-mixing} \\
+Die vier Ebenen in Yeban sehen & \texttt{arrangement-yeban-demo} \\
+Die Drei-Durchgänge-Methode & \texttt{arrangement-three-pass} \\
+Energie ist nicht nur eine Oktave höher & \texttt{arrangement-energy} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-common-mistakes} \\
+Übung & \texttt{arrangement-overview-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

@@ -1,0 +1,211 @@
+\chapter{Elektronisch und Pop: Textur mit Ebenen bauen, nicht mit Patches}
+\label{ch:electronic}
+
+\classquote{大音希声，大象无形。}{Laozi, "Dao De Jing", ch. 41}{Der größte Klang klingt leise; das größte Bild hat keine feste Form. Im elektronischen Arrangement ist das Wissen, was man weglässt, das eigentliche Handwerk. Der „teure“ Klang des elektronischen Arrangements kommt selten davon, mehr Patches zu kaufen. Er kommt daher, dass jede Ebene eine Aufgabe hat: Sub für Gewicht, Body für Identität, Air für Detail, Rhythmus für Drive.}
+
+\section{Ein elektronisches Timbre ist ein Stapel, kein Instrument}
+\label{sec:electronic-layers}
+
+In Pop- und Elektronikproduktion ist ein „Synth-Klang“ oft mehrere Ebenen. Sie getrennt zu schreiben ist leichter zu kontrollieren, als jeden Parameter in einen Patch zu quetschen:
+
+\begin{itemize}
+\item \textbf{Sub-Ebene}: übernimmt Low-End und Gewicht, meist im tiefsten Band; sie braucht keine komplexe Melodie, nur Stabilität, Tonhöhe und kein Wobble.
+\item \textbf{Body-Ebene}: trägt die Identität des Timbres, etwa das breite Pad im Refrain oder Lead/Pluck; sie entscheidet, welche Farbe der Hörer behält.
+\item \textbf{Air-Ebene}: übernimmt Hochfrequenzdetail und Glanz, etwa kurze hohe Plucks, Noise-Textur oder Funkeln an Phrasenenden; sie darf nicht dauernd rumoren.
+\item \textbf{Rhythmus-Ebene}: übernimmt Transienten und Drive, etwa elektronische Drums, kurze Stabs oder Lücken, die Sidechain andeuten; sie entscheidet, ob der Abschnitt sich bewegt.
+\end{itemize}
+
+Diese vier sind Funktionen, keine vier festen Spuren. Ein Patch kann zwei Ebenen decken, aber lass nicht fünf Patches dieselbe Ebene wiederholen; das wird „laut“, nicht „dick“.
+
+\section{Synth-Parameter: nur ändern, was den Klang ändert}
+\label{sec:synth-params}
+
+Synth-Panels sind lang; halte in der Arrangement-Phase zuerst vier Parameter fest:
+
+\begin{enumerate}
+\item \textbf{Hüllkurve}: Attack entscheidet, ob die Note mit einem Knall oder einem Fade beginnt; Decay/Release entscheiden, wie lange der Ausklang dauert. Kurzer Attack passt zu Plucks/Stabs, langer Attack zu Pads.
+\item \textbf{Filter}: Cutoff entscheidet Helligkeit, Resonanz, wie scharf der Peak ist. Body und Sub sollten nicht denselben Cutoff teilen, sonst verschwimmen sie zu einer Linie.
+\item \textbf{Tonhöhe/Oszillator}: Sub und Bass eine Oktave tiefer, Pad in der Mitte, Pluck eine Oktave höher; beginne nicht jede Ebene in derselben Oktave.
+\item \textbf{Modulation}: LFO- oder Hüllkurvenmodulation kann einem Pad Atem und einem Pluck leichte Bewegung geben; zu viel Modulation wird „Wobble“, nicht „Leben“.
+\end{enumerate}
+
+Mehr Parameter sind nicht besser. Ein Pad mit langsamem Attack, mitteltiefem Cutoff und langem Release trägt bereits einen Refrain; fünf Regler auf Maximum zu drehen ergibt meist einen Klang ohne Fokus.
+
+\section{Frequenzrollen: Tiefe, Body, Air bekommen je ein Band}
+\label{sec:frequency-roles}
+
+\term{Frequenzband-Teilung}{frequency-band-division} ist der Schlüssel, um elektronisches Arrangement klar zu halten:
+
+\begin{longtable}{p{0.18\textwidth}p{0.26\textwidth}p{0.42\textwidth}}
+\toprule
+Ebene & Band/Register & Schreibfokus \\
+\midrule
+\endfirsthead
+\toprule
+Ebene & Band/Register & Schreibfokus \\
+\midrule
+\endhead
+Sub & Tiefstes Band & Nur eines von Sub und Bass führt; das andere gibt nach oder spielt nur starke Schläge \\
+Body & Mittellage & Wähle eines von Pad/Lead/Pluck als Identität; fülle die Mittellage nicht mit drei gleichzeitig \\
+Air & Hohes Band & Kurze Phrasen, Phrasenenden, Dekoration; durchgehende Höhen sind hart und maskieren Gesangssibilanten \\
+Rhythmus & Transienten über das Spektrum & Drums und Stabs liefern den „Punkt“; fülle nicht jede Sechzehntel \\
+\bottomrule
+\end{longtable}
+
+Das Low-End scheitert am häufigsten: Sub, Bass und Kick wollen alle unten sein, und keiner ist klar. Die Lösung ist nicht mehr Kompression, sondern Arrangement-Teilung: Kick besitzt den Transienten, Bass den Grundton, Sub fügt Gewicht nur in Langnoten-Abschnitten hinzu.
+
+\section{Timbre-Layering: jeder Ebene eine eigene Zeitform}
+\label{sec:timbre-layering}
+
+\term{Timbre-Layering}{timbre-layering} ist nicht, zwei Presets zu stapeln; es gibt jeder Ebene eine unabhängige Zeitform:
+
+\begin{itemize}
+\item \textbf{Kurzer Attack + kurzes Release}: Plucks, Stabs, elektronische Drums; sie liefern den „Punkt“.
+\item \textbf{Langer Attack + langes Release}: Pads und Betten; sie liefern die „Fläche“.
+\item \textbf{Mittlerer Attack + langes Release}: Leads und Bässe; sie liefern die „Linie“.
+\item \textbf{Noise/hohe kurze Phrasen}: Air; es liefert den „Glanz“.
+\end{itemize}
+
+Wenn Punkt, Fläche, Linie und Glanz je einen Vertreter in einem Abschnitt haben, ermüdet das Ohr nicht. Ist jede Ebene im Refrain eine lange Note, klingt es wie Watte; ist jede Ebene ein kurzer Punkt, klingt es wie Maschinengewehrfeuer.
+
+\section{Samples und Loops: Material, kein Arrangement}
+\label{sec:sample-loop}
+
+Samples und Loops bauen schnell Textur, aber sie können keine Struktur für dich machen:
+
+\begin{itemize}
+\item \textbf{Samples}: Audio in den \term{Asset-Pool}{asset pool} importieren und auf eine Audiospur legen; prüfe zuerst Länge, Samplerate und Tempo-Ausrichtung, nicht Stretch als Rettung.
+\item \textbf{Loops}: Nutze kopierte Clips (Ctrl+C / Ctrl+V), um wiederholte Abschnitte zu bauen; ein Detail zu kopieren und zu bearbeiten ist leichter zu kontrollieren, als einen langen Clip hart zu loopen.
+\item \textbf{Material gibt nach}: Enthält eine Sample-Loop bereits Drums/Bass, staple keine weitere MIDI-Ebene mit derselben Funktion; Low-End und Transienten kämpfen.
+\item \textbf{Urheberrecht und Quelle}: Nutze nur Material, das du verwenden darfst; halte die Quelle im Projekt und im Beleg fest und behandle „aus dem Internet heruntergeladen“ nicht als automatisch nutzbar.
+\end{itemize}
+
+Die größte Loop-Falle ist „ein Loop von Anfang bis Ende“. Behandle den Loop als rhythmisches Skelett und füge ein oder zwei MIDI-Ebenen für Variation hinzu: ändere den Pluck im Refrain, lass die Drums in der Bridge weg, lass das Pad im Outro stehen.
+
+\section{Elektronische Ebenen in einem Popsong: Strophe sparen, Refrain geben}
+\label{sec:pop-layers}
+
+Die häufigste Energiekurve im Pop-Elektronik-Arrangement ist:
+
+\begin{enumerate}
+\item \textbf{Strophe}: Drums + Bass + ein Body-Patch (Pad oder Pluck) + Gesang; die Air-Ebene berührt nur Phrasenenden.
+\item \textbf{Pre-Chorus}: ein steigendes Pad hinzufügen oder den Filter öffnen, um „es kommt“ zu erzeugen; öffne nicht alle Refrain-Ebenen früh.
+\item \textbf{Refrain}: alle vier Ebenen offen, aber jede hat noch eine Aufgabe; Lead und Gesang besetzen verschiedene Register.
+\item \textbf{Bridge}: Drums oder Low-End entfernen, Pad/Sample stehen lassen, das Ohr ruhen lassen; dann die Refrain-Ebenen eine nach der anderen zurückholen.
+\end{enumerate}
+
+\textbf{Der Refrain ist nicht „jede Spur öffnen“; er ist „jede Ebene klarer machen“.} Wird der Refrain nur lauter und geschäftiger, fühlt er sich lärmig an; sitzt jede Ebene an ihrem Platz, fühlt sich dieselbe Spurenzahl voll an.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {Takte};
+    \foreach \x in {1,...,8} {\draw[gray!30] (\x,0.1) -- (\x,3.8); \node[font=\scriptsize] at (\x,0.05) {\x};}
+    \fill[yebanblue!12] (0.2,0.2) rectangle (4.2,3.6);
+    \fill[yebanblue!18] (4.2,0.2) rectangle (8.2,3.6);
+    \node[font=\scriptsize] at (2.2,3.4) {Strophe};
+    \node[font=\scriptsize] at (6.2,3.4) {Refrain};
+    \fill[gray!45] (0.2,2.95) rectangle (8.2,3.25);
+    \fill[yebanblue!55] (0.2,2.15) rectangle (4.2,2.55);
+    \fill[yebanblue!75] (4.2,2.15) rectangle (8.2,2.55);
+    \fill[orange!45] (0.2,1.35) rectangle (4.2,1.75);
+    \fill[orange!70] (4.2,1.35) rectangle (8.2,1.75);
+    \fill[green!35] (0.2,0.55) rectangle (4.2,0.95);
+    \fill[green!55] (4.2,0.55) rectangle (8.2,0.95);
+    \node[font=\scriptsize, anchor=west] at (8.4,3.1) {Drums};
+    \node[font=\scriptsize, anchor=west] at (8.4,2.35) {Body/Pad};
+    \node[font=\scriptsize, anchor=west] at (8.4,1.55) {Bass/Sub};
+    \node[font=\scriptsize, anchor=west] at (8.4,0.75) {Air/Pluck};
+  \end{tikzpicture}
+  \caption{Vierebenen-Energie von Strophe zu Refrain: Der Refrain ist keine zusätzliche Spur, sondern eine vollständigere Version jeder Ebene; Air bleibt nur im Refrain.}
+  \label{fig:electronic-layers}
+\end{figure}
+
+\section{In Yeban realisieren}
+\label{sec:electronic-yeban}
+
+\begin{enumerate}
+\item \textbf{MIDI-Synth-Spuren anlegen}: Nutze Spur $\rightarrow$ + Neue MIDI-Synth-Spur (Ctrl+N) und benenne sie Sub, Body, Air und Rhythmus; eine Spur trägt eine Ebene.
+\item \textbf{Patches im Geräterack stimmen}: Stelle Synth-Parameter im unteren Geräterack oder im linken Inspektor ein; fixiere Attack/Release und Cutoff, bevor du andere Regler berührst.
+\item \textbf{Die Automatisierungsspur für Abschnittswechsel nutzen}: Klappe die Automatisierungsspur (A) im Arrangement-Bereich aus und schreibe Filter-Cutoff, Lautstärke und andere Parameter über die Zeit; öffne den Refrain und ziehe die Strophe zurück, ohne einen Fader zu reiten.
+\item \textbf{Samples und Loops importieren}: Nutze Datei $\rightarrow$ Audiodatei importieren..., um Material in den Asset-Pool zu bringen, und lege es dann auf eine Audiospur; halte Sample- und MIDI-Spuren getrennt für Solo/Mute-Audition.
+\item \textbf{Loops aus kopierten Clips bauen}: Wähle einen Clip, Ctrl+C / Ctrl+V, dann zieh ihn in den nächsten Abschnitt; ändere nach dem Kopieren ein Detail, dupliziere nicht den ganzen Abschnitt identisch.
+\item \textbf{Die Velocity-Spur für Transienten nutzen}: Gib der ersten Note eines Plucks/Stabs volle Velocity und halte das Pad gleichmäßig; nutze nicht eine Velocity-Kurve für jede Ebene.
+\item \textbf{Mit Solo/Mute abnehmen}: Solo-schalte die tiefe Ebene und bestätige, dass Sub/Bass/Kick nicht kämpfen; solo-schalte den Body und bestätige, dass er den Gesang nicht verdeckt; schalte dann alles dazu und bestätige, dass die Air-Ebene nur an Phrasenenden erscheint.
+\end{enumerate}
+
+\screenshot{arrangement-electronic-layers}{Vier MIDI-Spuren (Sub, Body, Air, Rhythmus) und eine Sample-Spur auf einem Bildschirm, mit Piano-Rolle und Automatisierungsspur, die die Refrain-Ebeneneintritte zeigen}
+
+\section{Häufige Fehler und Korrekturen}
+\label{sec:electronic-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endfirsthead
+\toprule
+Häufiger Fehler & Korrektur \\
+\midrule
+\endhead
+Jeder Synth füllt die Mittellage & Teile Sub/Body/Air; halte eine Identität in der Body-Ebene. \\
+Sub, Bass und Kick kämpfen um das Unten & Kick besitzt den Transienten, Bass den Grundton, Sub fügt nur in langen Noten Gewicht hinzu. \\
+Jede Ebene hat langen Attack/Release & Füge Plucks/Stabs mit kurzem Attack für den „Punkt“ hinzu; Fläche und Punkt müssen koexistieren. \\
+Der Refrain öffnet einfach jede Spur & Mach jede Ebene voller und klarer, nicht zahlreicher; Air bleibt nur im Refrain. \\
+Eine Sample-Loop macht die Struktur & Behandle den Loop als Skelett und füge MIDI-Variation hinzu; nutze nicht einen Loop für den ganzen Song. \\
+Jede Ebene teilt Cutoff/Hüllkurve & Gib Body und Sub verschiedene Cutoffs; gib Pad und Pluck verschiedene Hüllkurven. \\
+Dichte Plucks/Stabs verdecken den Gesang & Halte nur Schlüsselschläge und Phrasenenden; setze nicht auf jede Sechzehntel einen Punkt. \\
+\bottomrule
+\end{longtable}
+
+\section{Übung}
+\label{sec:electronic-exercise}
+
+\begin{exercise}
+Baue einen Acht-Takt-Elektro-Pop-Refrain:
+\begin{enumerate}
+\item Lege vier Spuren an: Sub, Body-Pad, Air-Pluck, elektronische Drums; eine Ebene pro Spur.
+\item Schreibe den Grundton in der Sub-Ebene und ein Vierschlag-Skelett in den Drums; bestätige, dass Kick und Bass auf demselben Schlag nicht um das Unten kämpfen.
+\item Gib dem Body-Pad langen Attack/Release und halte es in der Mittellage; schreibe den Air-Pluck nur an Phrasenenden, nie durchgehend.
+\item Nutze die Automatisierungsspur, um den Cutoff des Pads in Takt 5 zu öffnen; forme die Pluck-Velocity als „starker erster Schlag, danach schwächer“.
+\end{enumerate}
+Solo-schalte am Ende den Gesang: Verdecken die elektronischen Ebenen den Text? Wenn das Entfernen der Air-Ebene es klarer macht, hat sie ihre Aufgabe bereits erfüllt.
+\end{exercise}
+
+\section{Kernpunkte des Kapitels}
+\label{sec:electronic-takeaways}
+
+\begin{itemize}
+\item Ein elektronisches Timbre sind vier Funktionen: Sub, Body, Air und Rhythmus, keine vier Presets.
+\item Stelle in der Arrangement-Phase nur Hüllkurve, Filter, Tonhöhe und Modulation ein; Parameter dienen der Musik, keinem Parameterwettbewerb.
+\item Sub, Body und Air bekommen je ein Band; teile Sub/Bass/Kick, bevor du über Kompression sprichst.
+\item Timbre-Layering braucht Punkt, Fläche, Linie und Glanz; nicht alles lange Noten oder alles kurze Punkte.
+\item Samples und Loops sind Material; die Struktur schreibst weiterhin du, und ein Loop braucht Variation darüber.
+\item Nutze in Yeban Synth-Spuren, Geräterack, Automatisierung, Asset-Pool, kopierte Clips und Solo/Mute.
+\end{itemize}
+
+\section{Weiterführende Literatur}
+\label{sec:08-electronic-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Electronic_music}{Electronic music}: Überblick über Hauptzweige und Produktionsmethoden.
+  \item \href{https://en.wikipedia.org/wiki/Timbre}{Timbre}: Verstehe die Timbre-Aufgaben von Sub, Body, Air und Rhythmus.
+  \item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{18 tricks that make every sound come alive}: Ein Produzent zerlegt einen elektronischen Mix Spur für Spur.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Abschnitt & Hilfe-Anker \\
+\midrule
+Ein elektronisches Timbre ist ein Stapel & \texttt{arrangement-electronic-layers} \\
+Synth-Parameter & \texttt{arrangement-synth-params} \\
+Frequenzrollen & \texttt{arrangement-frequency-roles} \\
+Timbre-Layering & \texttt{arrangement-timbre-layering} \\
+Samples und Loops & \texttt{arrangement-sample-loop} \\
+Elektronische Ebenen in einem Popsong & \texttt{arrangement-pop-layers} \\
+In Yeban realisieren & \texttt{arrangement-electronic-yeban} \\
+Häufige Fehler und Korrekturen & \texttt{arrangement-electronic-mistakes} \\
+Übung & \texttt{arrangement-electronic-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
