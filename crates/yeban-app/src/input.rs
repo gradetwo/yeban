@@ -463,6 +463,49 @@ impl LogicalKey {
             _ => return None,
         })
     }
+
+    /// `Ctrl`/`Cmd` + 字母在**某些后端**给出的 `event.text` 是控制字符而不是字母本身。
+    ///
+    /// `Ctrl+S` 在 Windows（`WM_CHAR`）与 winit/GTK 的若干路径上落到 `\u{0013}`；
+    /// 另一些后端（Slint 的 `s` 字面形态）直接给 `"s"`。基线只走 [`Self::from_text`]
+    /// ⇒ 前一种形态返回 `None`、宿主不消费，于是 `Ctrl+S` **静默失效**：
+    /// 文件不写、状态栏也不报（ISS-MX4RG0V5-DC99AB 的读数）。
+    ///
+    /// ## 只折回"字母控制码"，且排除 Slint 自己的码位
+    ///
+    /// 折回规则是 ASCII 惯例 `U+0001..=U+001A ⇒ 'a'..='z'`；但 Slint 的
+    /// `i-slint-common-1.18.1/key_codes.rs` **把同一段码位**留给了裸修饰键
+    /// （`\u{10}` Shift / `\u{11}` Control / `\u{12}` Alt / `\u{13}` AltGr /
+    /// `\u{14}` CapsLock / `\u{15}` ShiftR / `\u{16}` ControlR / `\u{17}` Meta /
+    /// `\u{18}` MetaR）⇒ 这九个码位**一律不折回**，`\b`/`\t`/`\n`/`\x1b` 也不折回
+    /// （它们已由 `from_text` 单独接线）。
+    ///
+    /// ⚠ 本函数**不猜修饰位**：调用方（`host::wire_keys` 的 `key-action`）只在
+    /// `ctrl || meta` 且**没有** `alt` 时才用它 —— `AltGr` 正是 `\u{0013}` 的另一个
+    /// 身份，带 `alt` 的按键不许被折成字母去触发快捷键。
+    ///
+    /// ⚠ 文本域聚焦时仍由 `resolve_logical` 先返回 `PassThrough`（原生 `Ctrl+A` 全选
+    /// 照旧）：折回只发生在**字符**这一层，不改变策略表的优先级。
+    #[must_use]
+    pub fn from_ctrl_letter_text(text: &str) -> Option<Self> {
+        let mut chars = text.chars();
+        let first = chars.next()?;
+        if chars.next().is_some() {
+            return None;
+        }
+        let code = u32::from(u8::try_from(u32::from(first)).ok()?);
+        // Slint 的修饰键 / 已接线控制键码位（见 `i-slint-common-1.18.1/key_codes.rs:40-53`）。
+        // `0x13` 是这里**唯一**允许折回的例外：它既是 Slint 表里的 `AltGr`（文本裸按，
+        // 带 `alt` ⇒ 调用方会拒它），也是 Windows / winit 给 `Ctrl+S` 的控制码 `DC3`
+        // （带 `ctrl`、无 `alt`）。两者靠修饰位分开，靠的是调用方那道门（见上）。
+        const NOT_A_LETTER: [u32; 11] = [
+            0x08, 0x09, 0x0a, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x17, 0x18,
+        ];
+        if !(0x01..=0x1a).contains(&code) || NOT_A_LETTER.contains(&code) || code == 0x1b {
+            return None;
+        }
+        Some(Self::Character(char::from(b'a' + (code - 1) as u8)))
+    }
 }
 
 /// `[UI-NOTE-003]` 左键**拖拽**在该工具下的语义（规范矩阵的"左键拖拽"列）。

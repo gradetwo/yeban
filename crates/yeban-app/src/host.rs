@@ -13063,8 +13063,22 @@ pub fn wire_keys(
         };
         // 一次按键只携带一个字符；非按键文本（多字符 / 裸修饰键 / 尚未接线的键）
         // 一律 `None` ⇒ 不消费，交给焦点系统。
-        let Some(key) = LogicalKey::from_text(text.as_str()) else {
-            return false;
+        //
+        // ⭐ T-FIX-2004154：`Ctrl`/`Cmd` + 字母在 Windows / winit 上给出的 `text` 是**控制字符**
+        // （`Ctrl+S` ⇒ `\u{13}` DC3），`from_text` 只认可打印字符 ⇒ 基线把它当"不是按键"，
+        // 于是 Ctrl+S 静默失效（文件不写、状态栏不报）。带修饰位的组合键才走折回，
+        // 且**排除** `alt`（`\u{13}` 同时是 Slint 的 `AltGr` 码位）。
+        let key = match LogicalKey::from_text(text.as_str()) {
+            Some(key) => key,
+            None => {
+                if !(ctrl || meta) || alt {
+                    return false;
+                }
+                let Some(key) = LogicalKey::from_ctrl_letter_text(text.as_str()) else {
+                    return false;
+                };
+                key
+            }
         };
         let modifiers = Modifiers {
             ctrl,
