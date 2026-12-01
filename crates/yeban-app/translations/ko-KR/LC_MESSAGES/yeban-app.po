@@ -39,8 +39,8 @@ msgstr "드로우 도구: 노트 및 오토메이션 그리기 [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "프로젝트 시작으로 이동 / 제로로 복귀 [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "정지 및 재생 헤드 리셋 [Space]"
+msgid "停止播放并复位"
+msgstr "정지 및 재생 헤드 리셋"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "재생 / 일시 정지 [Space]"

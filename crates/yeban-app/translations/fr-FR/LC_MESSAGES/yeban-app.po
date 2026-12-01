@@ -39,8 +39,8 @@ msgstr "Outil Crayon : dessiner notes et automation [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "Retour au début du projet [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "Arrêter et réinitialiser [Space]"
+msgid "停止播放并复位"
+msgstr "Arrêter et réinitialiser"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Lecture / Pause [Space]"

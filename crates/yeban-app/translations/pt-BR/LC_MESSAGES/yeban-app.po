@@ -39,8 +39,8 @@ msgstr "Ferramenta de Desenho: desenhar notas e automação [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "Voltar ao início do projeto [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "Parar e redefinir o cabeçote [Space]"
+msgid "停止播放并复位"
+msgstr "Parar e redefinir o cabeçote"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Reproduzir / Pausar [Space]"

@@ -39,8 +39,8 @@ msgstr "Stiftwerkzeug: Noten & Automation zeichnen [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "Zum Projektanfang / auf Null [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "Stopp & Abspielposition zurücksetzen [Space]"
+msgid "停止播放并复位"
+msgstr "Stopp & Abspielposition zurücksetzen"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Wiedergabe / Pause [Space]"

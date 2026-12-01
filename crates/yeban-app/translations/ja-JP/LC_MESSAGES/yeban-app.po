@@ -39,8 +39,8 @@ msgstr "ペンツール：ノートとオートメーション描画 [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "プロジェクト先頭へ戻る／ゼロへ [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "停止と再生ヘッドリセット [Space]"
+msgid "停止播放并复位"
+msgstr "停止と再生ヘッドリセット"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "再生／一時停止 [Space]"

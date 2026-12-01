@@ -39,8 +39,8 @@ msgstr "Draw Tool: Draw Notes & Automation [2 / B]"
 msgid "返回工程起点 / 归零 [Return]"
 msgstr "Return to Project Start [Return]"
 
-msgid "停止播放并复位 [Space]"
-msgstr "Stop & Reset Playhead [Space]"
+msgid "停止播放并复位"
+msgstr "Stop & Reset Playhead"
 
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Play / Pause [Space]"

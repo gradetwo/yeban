@@ -1088,7 +1088,7 @@ export component TransportHeaderBar inherits Rectangle {
                             // T-FIX-1914：真指针与 a11y 同一落点（停止并回起点）。
                             clicked => { root.stop(); }
                         }
-                        TooltipBubble { text: @tr("停止播放并复位 [Space]"); is-visible: btn_stop_touch.has-hover; }
+                        TooltipBubble { text: @tr("停止播放并复位"); is-visible: btn_stop_touch.has-hover; }
                     }
 
                     // 3. Play / Pause Button (▶ 未播放 / ‖ 播放中)
