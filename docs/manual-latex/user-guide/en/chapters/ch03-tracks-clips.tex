@@ -100,12 +100,14 @@ view; F6 returns to the Arrangement view.
 
 \section{Cross-track Drag and Track Change}
 
-In the current version, dragging a clip changes only its horizontal position within
-the same track. Moving a clip from one track to another is still in evolution
-(work item T-FIX-209). So do not treat ``drag onto another track'' as available: to
-place material on another track, copy/paste it onto the target track and delete the
-original until the capability officially lands. Yeban does not disguise an
-unimplemented operation as a success.
+Dragging a clip is not limited to horizontal movement: dragging it vertically onto
+another track changes its track. With several clips selected, the whole group changes
+track together — it moves by one shared offset and keeps its internal spacing; if any
+member would fall outside the track range, the whole group stays put and shows a
+visible receipt, so you never get one clip moved and another left behind. If the
+interface cannot read track row geometry, the gesture degrades to horizontal-only
+movement with no track change. To move a group onto another track, first select the
+clips into the same selection, then drag one of them vertically.
 
 \section{Plugins, SFZ and the Sample Library}
 
@@ -188,7 +190,7 @@ SFZ and sample-library management & \texttt{sfz-sample-library} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and know which cross-track operations are not yet available.
+\paragraph{What you will be able to do} Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and use cross-track dragging to change tracks (including group track change and out-of-range rollback).
 
 \begin{exercise}
 Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.
