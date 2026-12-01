@@ -2955,8 +2955,13 @@ pub struct TestToneState {
 impl TestToneState {
     /// 按设备采样率构造（通道数不进状态：每帧各声道写**同一个**样本值，
     /// 通道数只决定回调里每帧写几份，由回调的 `channels` 参数给）。
+    ///
+    /// ⚠ 采样率 0 按 **1 Hz** 处理（`max(1)`）：设备协商理论上给出 0 时，除零会
+    /// 让 `phase_step` 变成 `inf`、正弦值成 `NaN` 并写进输出缓冲；钳到 1 之后
+    /// 至少是一条可播放（极慢）的确定性波形，⛔ 不是静音也不是 NaN。
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
+        let sample_rate = sample_rate.max(1);
         Self {
             phase: 0.0,
             phase_step: 2.0 * core::f64::consts::PI * TEST_TONE_FREQ_HZ / f64::from(sample_rate),
@@ -3040,10 +3045,15 @@ impl TestToneHandle {
 
     /// 开始播放（流打开时是暂停的，必须显式 `play`，与其它句柄同口径）。
     ///
+    /// ⚠ 与引擎流同一条纪律：**先 `begin_run()` 再 `play()`**。错误读数的
+    /// 运行/停止期分档在 `begin_run` 里翻牌；漏掉它，测试音冒出的后端错误会被
+    /// 记进"关闭/停止期"，与引擎流的口径对不上。
+    ///
     /// # Errors
     ///
     /// 后端拒绝启动 → [`DeviceError::Backend`]。
     pub fn play(&self) -> Result<(), DeviceError> {
+        self.backend_errors.begin_run();
         self.hosted.play()
     }
 }
@@ -3189,31 +3199,34 @@ fn open_test_tone_on_backend(device_name: Option<&str>) -> Result<OpenedTestTone
 /// - 离线/无头场景下驱动引擎（例如单元测试与 MCP 的无音频模式）；
 /// - 与真实回调的差异被压到最小：唯一不同是"谁来推进缓冲区"。
 ///
-/// ⚠ **已知缺口（`line/engine-22` 登记，未修）**：下面这个交错暂存的容量恒为
-/// **2 声道**（`DEFAULT_BLOCK_FRAMES * 2` = 256 样本），而 `render` 按协商到的
-/// 通道数去切它 ⇒ `negotiated.channels >= 3` 时是一次**越界 panic**
-/// （同一形态的替身实测：`range end index 384 out of range for slice of length 256`）。
-/// 可达性由本模块的判据
-/// `negotiate_accepts_wider_channel_count_when_stereo_is_unavailable` 证明：
-/// `negotiate` 会返回 4 声道，而 [`Self::new`] 收下它。它是"容量随协商通道数增长"
-/// 的一处改动，**需要能编译 `device` feature 的环境**（本机纪律禁止编译 cpal ⇒
-/// 本机 check/clippy/test 覆盖不到这个模块）。详见
-/// `tests/idempotency_and_channel_consistency.rs` 的模块文档 §4 发现 3。
+/// 交错暂存的容量**按协商到的通道数在构造期一次算好**（`DEFAULT_BLOCK_FRAMES ×
+/// channels`）。此前它是常量 2 声道（`DEFAULT_BLOCK_FRAMES * 2` = 256 样本），而
+/// `render` 按协商通道数去切它 ⇒ `negotiated.channels >= 3` 时是一次越界 panic
+/// （`range end index 384 out of range for slice of length 256`）；可达性由判据
+/// `negotiate_accepts_wider_channel_count_when_stereo_is_unavailable` 证明
+/// （`negotiate` 会返回 4 声道，[`Self::new`] 收下它）。
+///
+/// ⚠ 分配只发生在 [`Self::new`]（无设备宿主，不在音频回调里）；`render` 逐量子
+/// 只切片、零分配。
 pub struct NullBackend {
     runtime: EngineRuntime,
     negotiated: NegotiatedConfig,
-    interleaved: [f32; DEFAULT_BLOCK_FRAMES * 2],
+    interleaved: Box<[f32]>,
     frames_rendered: u64,
 }
 
 impl NullBackend {
     /// 组装一个无设备宿主。
+    ///
+    /// 交错暂存的容量按**协商通道数**算：`DEFAULT_BLOCK_FRAMES × channels`。
+    /// 通道数 0 按 1 处理（与 `render` 的 `channels.max(1)` 同口径）。
     #[must_use]
     pub fn new(runtime: EngineRuntime, negotiated: NegotiatedConfig) -> Self {
+        let channels = usize::from(negotiated.channels.max(1));
         Self {
             runtime,
             negotiated,
-            interleaved: [0.0; DEFAULT_BLOCK_FRAMES * 2],
+            interleaved: vec![0.0; DEFAULT_BLOCK_FRAMES * channels].into_boxed_slice(),
             frames_rendered: 0,
         }
     }
@@ -3275,8 +3288,13 @@ impl NullBackend {
         while remaining > 0 {
             let quantum = remaining.min(DEFAULT_BLOCK_FRAMES);
             let samples = quantum * channels;
-            // ⚠ `channels >= 3` 时 `samples` 超出 `interleaved` 的 256 样本容量
-            // ⇒ 这里是那条越界的现场（见 `NullBackend` 的文档与判据文件的发现 3）。
+            // 容量 = `DEFAULT_BLOCK_FRAMES × channels`（构造期算好），而
+            // `quantum ≤ DEFAULT_BLOCK_FRAMES` ⇒ `samples` 恒在容量内。
+            debug_assert!(
+                samples <= self.interleaved.len(),
+                "NullBackend 交错暂存容量应按协商通道数增长：samples={samples} len={}",
+                self.interleaved.len()
+            );
             render_callback(
                 &mut self.runtime,
                 &mut self.interleaved[..samples],
@@ -3339,6 +3357,42 @@ mod tests {
         let (_sender, receiver) = event_channel(16);
         let (publisher, _collector) = meter_channel(64);
         EngineRuntime::new(&slot, retire, receiver, publisher)
+    }
+
+    /// M2-D4：交错暂存的容量必须随协商通道数增长 —— 4 声道下 `render` 不再越界。
+    #[test]
+    fn null_backend_renders_four_channels_without_panicking() {
+        let runtime = default_runtime();
+        let negotiated = NegotiatedConfig {
+            channels: 4,
+            sample_rate: 48_000,
+            source_rate: 48_000,
+            buffer_size: BufferSize::Default,
+            sample_format: SampleFormat::F32,
+            share_mode: ShareMode::Shared,
+            fixed_block_accepted: false,
+        };
+        let mut backend = NullBackend::new(runtime, negotiated);
+        assert_eq!(backend.interleaved.len(), DEFAULT_BLOCK_FRAMES * 4);
+        backend.render(DEFAULT_BLOCK_FRAMES);
+        assert_eq!(backend.frames_rendered(), DEFAULT_BLOCK_FRAMES as u64);
+    }
+
+    /// M2-D8：采样率 0 不再除零 —— 相位增量有限，回调写出的样本全部有限。
+    #[test]
+    fn test_tone_state_with_zero_sample_rate_stays_finite() {
+        let mut state = TestToneState::new(0);
+        assert!(
+            state.phase_step.is_finite(),
+            "0 Hz 采样率不得产生 inf 相位增量"
+        );
+        assert!(state.total_frames >= 1, "1 Hz 下至少有一帧可播");
+        let mut data = [0.0_f32; 8];
+        test_tone_callback(&mut state, &mut data, 2);
+        assert!(
+            data.iter().all(|value| value.is_finite()),
+            "不得写出 NaN/inf"
+        );
     }
 
     #[test]
