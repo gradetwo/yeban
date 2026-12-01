@@ -81,7 +81,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <int> wt-reso-val: 35;
 
     // EQ device params
-    in-out property <string> eq-low-db: "+2.4dB";
+    // ⭐ T-FIX-2004156：LOW 格的真读数（dB）与落点。旧值是 `eq-low-db: "+2.4dB"` 字符串 ——
+    // 那只是贴上去的字，点击时根本没有对应的 EQ 写入（反而写了 POS 的 wt-pos）。
+    in-out property <float> eq-low-gain-db: 2.4;
     in-out property <string> eq-mid-db: "-1.8dB";
     in-out property <string> eq-air-db: "+3.5dB";
 
@@ -134,6 +136,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-master-fader-a11y-set-value(float);
     callback execute-action(string);
     callback set-wt-pos(int);
+    // ⭐ T-FIX-2004156：LOW 格 —— 只写 EQ 低架增益（转发到 `device-param-changed("eq", "eq_low_gain")`）。
+    callback set-eq-low-gain(float);
     callback set-wt-cutoff(int);
     callback toggle-piano-step(int, int);
     callback piano-key-clicked(string, int);
@@ -1518,7 +1522,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: center;
                                     Text {
-                                        text: idx == 0 ? ("POS: " + root.wt-pos-val + "%") : ("LOW: " + root.eq-low-db);
+                                        text: idx == 0 ? ("POS: " + root.wt-pos-val + "%") : ("LOW: " + root.eq-low-gain-db + "dB");
                                         font-family: Tokens.font-mono;
                                         font-size: 9.5px;
                                         font-weight: 400;
@@ -1533,8 +1537,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 dev_p1_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
-                                        root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64;
-                                        root.set-wt-pos(root.wt-pos-val);
+                                        if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }
                                     }
                                 }
                             }

@@ -7628,7 +7628,10 @@ mod tests {
         "left_panel.slint :: touch_norm := TouchArea { :: root.normalize-heights();",
         "lower_dock.slint :: add_mix_trk_touch := TouchArea { :: root.execute-action(\"track-add-midi\");",
         "lower_dock.slint :: bypass_touch := TouchArea { :: root.device-bypass-toggle(root.device-ids[idx]);",
-        "lower_dock.slint :: dev_p1_touch := TouchArea { :: root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val);",
+        // T-FIX-2004156：主参数格按 `idx` 分流 —— POS 格才换档 `wt_pos`，LOW 格改的是
+        // EQ 低架增益（`set-eq-low-gain`）。修前两格共用一个无条件 `set-wt-pos`，
+        // 点 LOW 会经 `wt_pos` 解析失败回退写到合成器 `params[0]`（实机 cutoff 1200→85）。
+        "lower_dock.slint :: dev_p1_touch := TouchArea { :: if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }",
         "lower_dock.slint :: dev_p2_touch := TouchArea { :: root.wt-cutoff-hz = root.wt-cutoff-hz == 4800 ? 8200 : 4800; root.set-wt-cutoff(root.wt-cutoff-hz);",
         "lower_dock.slint :: dev_rm_touch := TouchArea { :: root.device-remove(root.device-ids[idx]);",
         "lower_dock.slint :: dev_swap_touch := TouchArea { :: root.dock-instrument-target-id = root.selected-track-id; root.dock-instrument-menu-open = true;",

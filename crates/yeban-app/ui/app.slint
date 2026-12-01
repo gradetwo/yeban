@@ -2770,6 +2770,8 @@ export component MainWindow inherits Window {
                 execute-action(id) => { root.command-execute(id); }
                 set-wt-pos(pos) => { root.device-param-changed("wavetable", "wt_pos", pos); }
                 set-wt-cutoff(cut) => { root.device-param-changed("wavetable", "cutoff", cut); }
+                // ⭐ T-FIX-2004156：设备卡 LOW 格 —— 只动 EQ 低架增益（⛔ 不再走 wt-pos）。
+                set-eq-low-gain(db) => { root.device-param-changed("eq", "eq_low_gain", db); }
                 toggle-piano-step(r, s) => { root.piano-step-toggle(r, s); }
                 piano-key-clicked(key, row) => { root.piano-key-audition(key, row); }
                 select-note(id) => { root.piano-note-select(id); }
