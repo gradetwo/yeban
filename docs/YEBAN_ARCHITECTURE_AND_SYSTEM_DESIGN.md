@@ -476,15 +476,18 @@ pub struct MidiNote {
 ### 5.4 实验性 Ableton Live Set (`.als`) 导出 (`experimental-als-export`)
 
 - **[ARCH-FMT-002] 实验性 DAW 互操作导出**：
-  - 标记为实验性特性，基于 `flate2` 直接生成 Gzip 压缩的 XML 工程结构，兼容 Ableton Live 11/12 子集；
+  - 标记为实验性特性，基于 `flate2` 直接生成 Gzip 压缩的 XML 工程结构，产出 **Ableton 风格**的 LiveSet XML；**不声称可被 Ableton Live 11/12 直接打开**（仓库内没有参考 `.als`，元素词汇表与参数曲线均未对账）；
   - **映射损失对照表 (Mapping Loss Table)** ：
     | 夜半 (Yeban) 实体 | Ableton Live 映射目标 | 转换行为与保真度 | 降级与兜底策略 |
     | :--- | :--- | :--- | :--- |
-    | **MIDI 轨 / 音符 / 力度 / 弯音** | `MidiTrack` / `Clip` / `Notes` | 100% 无损对齐，960 PPQ 转 Live 内部时钟 | 无损失 |
-    | **通道条音量、声像、静音、独奏** | `MixerDevice` / `Volume`, `Pan`, `Speaker` | 映射至 Live 通道条参数曲线 | 无损失 |
-    | **音频剪辑 (Audio Clip)** | `AudioTrack` / `AudioClip` | 相对路径引用，对齐时间轴起止与淡入淡出 | 导出时自动将 CAS 资产打包至工程目录 |
-    | **夜半原生内建合成器 (SubSynth 等)** | 暂无等价内置乐器 | 无法直接等价映射至 Live 原生合成器 | 自动提供"音频冻结 (Audio Freeze)"将该轨烘焙为广播级 WAV 导入 |
-    | **任意拓扑侧链与复杂路由图** | Ableton 侧链路由 (Live 限制较多) | 直线立体声输出正常映射，复杂反馈网络无法表达 | 降级为主立体声总线输出，输出详细映射警告日志 |
+    | **MIDI 轨 / 音符** | `MidiTrack` / `Clip` / `Notes` | `Time` / `Duration` / `Velocity` 无损；`probability` / `ratchet` / `micro_timing_ticks` / `slide` / `pitch_bend_curve` / `syllable` / `phonemes` **未映射** | 未映射属性丢弃，逐条写 `yeban-loss` 注释 |
+    | **通道条音量** | `MixerDevice` / `Volume` / `Manual` | 写入 `db_to_linear` 线性幅度；**非等价**（Live 的归一化曲线不在仓库内，未对账） | 损失表逐条登记 |
+    | **通道条声像** | `MixerDevice` / `Pan` / `Manual` | -1.0..=1.0，**无损** | — |
+    | **通道条静音** | `MixerDevice` / `Speaker` / `Manual` | `!mute` = 轨道激活，**无损** | — |
+    | **通道条独奏 / 独奏安全** | — | **未映射**（Live 的 Solo 元素形状未核实；`solo_safe` 无对应开关） | 丢弃并逐条登记 |
+    | **音频剪辑 (Audio Clip)** | `AudioTrack` / `AudioClip` | 相对路径 `assets/{sha256}` 引用；**资产不打包** | 损失表登记；调用方自行打包资产 |
+    | **夜半原生内建合成器 (SubSynth 等)** | 暂无等价内置乐器 | 无法直接等价映射；**只写 `bounced_to_audio` 标记，不渲染音频** | 音频冻结由调用方另行完成 |
+    | **任意拓扑侧链与复杂路由图** | 直达主总线的直线立体声输出 | 直达且无增益的边**无损**；发送 / 侧链 / 带增益 / 非直达边**未映射** | 降级为主立体声，损失表登记 |
 
 ### 5.5 标准 MIDI 0/1 导出
 - 基于 `midly` 库实现零堆分配的高速 SMF 序列化导出，支持 Tempo Map 拍速标记、拍号变更与多通道独立分轨导出。

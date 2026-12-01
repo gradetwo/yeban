@@ -301,7 +301,7 @@ flowchart TD
 | **RSK-01** | 不同平台音频后端（Windows WASAPI/ASIO、Linux PipeWire/ALSA、macOS CoreAudio）表现不一 | 中 | 高 | Phase 0 设立覆盖三平台的自动化音频回环基准测试与系统原生延迟实测 | 任意平台发生音频欠载（Underrun） |
 | **RSK-02** | Slint 声明式组件在 100,000+ 音符极端编曲下发生重绘丢帧 | 低 | 高 | 针对钢琴卷帘设计基于虚拟化视口裁剪（AABB 碰撞检测）与自定义绘图缓存 | 视口滚动帧耗时 > 8.3ms (低于 120 FPS) |
 | **RSK-03** | 跨平台多线程渲染导致浮点确定性漂移 | 中 | 中 | 统一采用纯 Rust `libm`，禁用编译器 FMA 融合，强制主总线按 `EntityId` 字典序串行归约 | 二进制 WAV 样本差分校验不通过 |
-| **RSK-04** | Ableton Live `.als` 内部私有格式变化导致导出工程在部分版本报错 | 低 | 中 | 锁定导出目标为 Live 11/12 兼容子集；建立映射损失对照表；复杂合成器自动回退为音频冻结（Audio Freeze） | 导出 XML 校验未通过语法解析 |
+| **RSK-04** | Ableton Live `.als` 内部私有格式变化导致导出工程在部分版本报错 | 低 | 中 | 导出目标为 Ableton 风格 LiveSet XML（不声称可被 Live 11/12 打开）；建立映射损失对照表；复杂合成器只写音频冻结（Audio Freeze）标记，不渲染音频 | 导出 XML 校验未通过语法解析 |
 | **RSK-05** | 开源依赖许可证合规风险 (如 VST3 / GPL 历史包袱与插件加载争议) | 低 | 高 | VST3 SDK 3.8.0+ 已切换为 MIT 许可，彻底消除 GPL 传染风险；`deny.toml` 精细化常态化 CI 拦截 | 引入受限协议依赖或 `cargo-deny` 报警 |
 | **RSK-06** | 双 MCP 拓扑下独立进程与 GUI 活会话状态脱节或并发读写破坏工程 | 高 | 高 | 确立双形态：桌面内嵌 HTTP 挂载服务（带随机 Token 鉴权），独立 CLI 独占工程；强制 `.yeban.lock` 排他文件锁机制 | 出现双写冲突或状态未同步 |
 | **RSK-07** | Slint 上游无头/内省 API 变更破坏自动化 CI/CD 管线 | 中 | 中 | 确立三层工程兜底：自研 `yeban-ui-test-port` 抽象，次级采用 `i-slint-backend-testing`（精确版本匹配），底层自研 Platform 软件光栅化输出 | 无头测试构建报错或截图失败 |
