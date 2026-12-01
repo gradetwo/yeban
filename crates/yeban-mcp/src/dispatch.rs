@@ -3,7 +3,7 @@
 //! ## 管线（顺序本身是判据）
 //!
 //! ```text
-//! 1. method 解析            tools/list | tools/call | initialize | ping | 其它(-32601)
+//! 1. method 解析            tools/list | tools/call | initialize | ping | notifications/initialized（空操作接受）| 其它 notifications/*（通知时忽略）| 其它(-32601)
 //! 2. token 鉴权             缺 token / 错 token / 形状非法 → 401 (硬拒, 不回退放开)
 //! 3. 工具解析               name 不在契约枚举 → -32004
 //! 4. scope 检查 + 生产硬禁   ui:inject 在生产模式 → 403 (且**不依赖** token 是否正确)
@@ -69,6 +69,11 @@ pub const METHOD_TOOLS_CALL: &str = "tools/call";
 pub const METHOD_INITIALIZE: &str = "initialize";
 /// MCP 探活方法名。协议要求收到 `ping` 的实现必须回响应（空 result），健康检查依赖它。
 pub const METHOD_PING: &str = "ping";
+/// MCP 握手完成通知（`initialize` 之后客户端必发）。按协议 2024-11-05 作空操作接受。
+pub const METHOD_NOTIFICATIONS_INITIALIZED: &str = "notifications/initialized";
+
+/// MCP 通知方法名前缀。按协议，通知不回响应；未知通知方法忽略，不产生错误状态。
+pub const NOTIFICATIONS_PREFIX: &str = "notifications/";
 
 /// 客户端未给 `params.protocolVersion` 时本仓声明的协议版本。
 pub const DEFAULT_PROTOCOL_VERSION: &str = "2024-11-05";
@@ -491,9 +496,29 @@ impl Dispatcher {
                 }
                 (200, Ok(serde_json::json!({})))
             }
+            METHOD_NOTIFICATIONS_INITIALIZED => {
+                // T-FIX-2003911：与握手/探活同一档 —— 握手完成通知不携带领域状态，
+                // 但仍要求鉴权（本仓一律鉴权的表面积不变）。空操作接受，不回错误；
+                // 是 notification 时 [`Dispatcher::handle`] 仍不写响应行。
+                if let Err(denial) =
+                    authenticate(&self.expected_token, context.credential, context.channel)
+                {
+                    return denied(&denial);
+                }
+                (200, Ok(serde_json::json!({})))
+            }
             other => {
-                let error = ErrorObject::method_not_found(other);
-                (http_status_for(&error), Err(error))
+                if request.is_notification() && other.starts_with(NOTIFICATIONS_PREFIX) {
+                    // T-FIX-2003911：其它 notifications/* 按协议忽略 —— 通知本来就
+                    // 没有响应，未知通知方法也不得产生错误状态。只覆盖 notifications/
+                    // 前缀，且只对真正的 notification（无 id）忽略：带 id 的同名请求
+                    // 仍走 method_not_found；其它未知方法也仍走 method_not_found
+                    // （不得静默吞掉应响亮的错误）。
+                    (200, Ok(serde_json::json!({})))
+                } else {
+                    let error = ErrorObject::method_not_found(other);
+                    (http_status_for(&error), Err(error))
+                }
             }
         }
     }
@@ -1073,6 +1098,110 @@ mod tests {
                 .expect("result"),
             &serde_json::json!({})
         );
+    }
+
+    /// T-FIX-2003911：MCP 2024-11-05 握手一致 —— `initialize` 之后客户端必发
+    /// `notifications/initialized`；它是 notification（无 `id`），按协议必须被接受且
+    /// 不回错误。改动前它落进 `other => method_not_found`，HTTP 侧返回 404。
+    ///
+    /// 注入（实测红）：删掉 [`evaluate`] 的 `METHOD_NOTIFICATIONS_INITIALIZED`
+    /// 分支 ⇒ 本判据红（HTTP 404）。
+    #[test]
+    fn notifications_initialized_is_accepted_after_initialize() {
+        let mut dispatcher = dispatcher();
+        let auth = bearer(&dispatcher);
+        // 先走完整握手：initialize（2024-11-05）⇒ 200。
+        let initialize = Request::parse(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#,
+        )
+        .expect("解析");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &initialize);
+        assert_eq!(outcome.http_status, 200);
+        // 再发 notifications/initialized（无 id 的 notification）⇒ 200、无响应。
+        let notification =
+            Request::parse(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+                .expect("解析");
+        assert!(notification.is_notification(), "无 id 即 notification");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &notification);
+        assert_eq!(outcome.http_status, 200, "通知不得返回错误状态");
+        assert!(outcome.response.is_none(), "notification 按规范不回复");
+        assert_eq!(outcome.error_code(), None);
+    }
+
+    /// T-FIX-2003911：其它 `notifications/*` 按协议忽略 —— 通知本来就没有响应，
+    /// 未知通知方法也不得产生错误状态；但这条只覆盖 `notifications/` 前缀，
+    /// 其它未知方法仍走 -32601（见下一判据）。
+    ///
+    /// 注入（实测红）：删掉 [`evaluate`] 的 `other` 分支里对通知的忽略口径
+    /// ⇒ 本判据红（HTTP 404）。
+    #[test]
+    fn other_notifications_are_ignored_without_an_error_status() {
+        let mut dispatcher = dispatcher();
+        let auth = bearer(&dispatcher);
+        for method in [
+            "notifications/cancelled",
+            "notifications/progress",
+            "notifications/roots/list_changed",
+            "notifications/unknown-thing",
+        ] {
+            let request = Request::parse(&format!(r#"{{"jsonrpc":"2.0","method":"{method}"}}"#))
+                .expect("解析");
+            let outcome = dispatcher.handle(Channel::Http, Some(&auth), &request);
+            assert_eq!(outcome.http_status, 200, "{method} 通知不得返回错误状态");
+            assert!(outcome.response.is_none(), "{method} 通知按规范不回复");
+        }
+    }
+
+    /// T-FIX-2003911：忽略口径只覆盖 `notifications/` 前缀 —— 其它未知方法作
+    /// notification 发来时仍是 -32601 / HTTP 404，不得被一并吞掉（这是"不得静默
+    /// 吞掉应响亮的错误"的底线）。
+    #[test]
+    fn unknown_non_notification_method_still_errors() {
+        let mut dispatcher = dispatcher();
+        let auth = bearer(&dispatcher);
+        let request = Request::parse(r#"{"jsonrpc":"2.0","method":"nope"}"#).expect("解析");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &request);
+        assert_eq!(outcome.http_status, 404, "未知非通知方法仍须响亮报错");
+        assert!(outcome.response.is_none(), "notification 按规范不回复");
+    }
+
+    /// T-FIX-2003911：`notifications/initialized` 即使带 `id` 当请求发来也接受
+    /// （宽容口径，空 result）；它不是未知方法，不应得 -32601。
+    #[test]
+    fn notifications_initialized_as_a_request_is_accepted() {
+        let mut dispatcher = dispatcher();
+        let auth = bearer(&dispatcher);
+        let request =
+            Request::parse(r#"{"jsonrpc":"2.0","id":3,"method":"notifications/initialized"}"#)
+                .expect("解析");
+        let outcome = dispatcher.handle(Channel::Http, Some(&auth), &request);
+        assert_eq!(outcome.http_status, 200);
+        let response = outcome.response.expect("响应");
+        assert_eq!(response.id, Id::Number(3));
+        assert_eq!(
+            response.result_value().expect("result"),
+            &serde_json::json!({})
+        );
+    }
+
+    /// T-FIX-2003911：`notifications/initialized` 与握手方法同一档鉴权 ——
+    /// Http 通道缺 token ⇒ 401；stdio 通道不带 Authorization 头也走到实现 ⇒ 200。
+    #[test]
+    fn notifications_initialized_is_authenticated_like_the_handshake_methods() {
+        let mut dispatcher = dispatcher();
+        let request = Request::parse(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+            .expect("解析");
+        // Http 通道缺 token ⇒ 401（与 tools/list / initialize / ping 同档硬拒）。
+        let outcome = dispatcher.handle(Channel::Http, None, &request);
+        assert_eq!(outcome.http_status, 401);
+        // 无头 stdio 通道不带 Authorization 头也走到实现（与既有 stdio 判据同语义）⇒ 200。
+        let outcome = dispatcher.handle_line(
+            Channel::Stdio,
+            None,
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        );
+        assert_eq!(outcome.http_status, 200);
+        assert!(outcome.response.is_none(), "notification 按规范不回复");
     }
 
     #[test]
