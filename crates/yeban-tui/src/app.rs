@@ -6428,10 +6428,17 @@ impl App {
             Action::FocusSidebarSearch => {
                 self.log_line("TUI 无侧栏搜索框；用 :pool 浏览片段池、:track 管理轨道".to_owned());
             }
-            Action::ZoomToSelection | Action::ZoomToFit => {
-                self.log_line(
-                    "TUI 无选区/全曲适配缩放；用 + / - 调每屏小节列宽（2..=8）".to_owned(),
-                );
+            // GUI `Z` = 选区撑满视口、`Shift+Z` = 全曲总览（cli.rs 的 ZOOM_*_KEYS）。
+            // TUI 的水平缩放模型是 `bar_cols`（每小节列宽 2..=8；越小一屏显示的小节
+            // 越多），没有选区与视图偏移概念 ⇒ 形态适配到该模型两端：选区撑满取放大
+            // 端（8），全曲总览取缩小端（2）；`+`/`-` 仍可在 2..=8 内逐档微调。
+            Action::ZoomToSelection => {
+                self.bar_cols = 8;
+                self.log_line("选区撑满（形态适配）：每屏列宽拉到最细 8；用 + / - 微调".to_owned());
+            }
+            Action::ZoomToFit => {
+                self.bar_cols = 2;
+                self.log_line("全曲总览（形态适配）：每屏列宽拉到最宽 2；用 + / - 微调".to_owned());
             }
             Action::ToggleAiDrawer | Action::AcceptAiSuggestion => {
                 self.log_line("TUI 无 AI 提案抽屉；提案审阅与采纳只在 GUI".to_owned());

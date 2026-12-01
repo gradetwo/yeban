@@ -156,8 +156,8 @@ fn gui_transport_keys_reach_the_same_three_actions() {
         "Ctrl+Alt+D 必须把预备拍拨到 1"
     );
     assert!(
-        !last_log(&app).contains("未在 TUI v1 实现"),
-        "三个动作都不许落到未实现兜底：{}",
+        !last_log(&app).contains("TUI 无") && !last_log(&app).contains("未实现"),
+        "三个动作都不许落到泛化未接兜底：{}",
         last_log(&app)
     );
 }

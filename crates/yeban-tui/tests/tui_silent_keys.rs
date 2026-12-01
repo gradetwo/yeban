@@ -1,8 +1,9 @@
 //! T-FIX-1490：TUI 静默吞键的回归判据。
 //!
-//! 修复前红、修复后绿：F3 必须落到“未在 TUI v1 实现”的具名回执；裸 1–5
-//! 不能静默抢成工具键，必须保留 Vi 计数前缀并留下“计数前缀”日志；NORMAL
-//! 模式未绑定字符（以 `q` 为样本）必须写明忽略原因。
+//! 修复前红、修复后绿：F3 必须落到“TUI 无控制台标签页…用 Tab 切焦点”的具名
+//! 回执（旧文案“未在 TUI v1 实现”已按动作换成具体说明）；裸 1–5 不能静默抢成
+//! 工具键，必须保留 Vi 计数前缀并留下“计数前缀”日志；NORMAL 模式未绑定字符
+//! （以 `q` 为样本）必须写明忽略原因。
 //!
 //! 语言前提：本判据钉 **zh-CN** 底栏文案（TUI 的 `log_line` 与 README 均为中文，
 //! 没有语言开关）；若将来引入 i18n，须先把断言改为按语言上下文取词。
@@ -24,11 +25,9 @@ fn f3_reports_unimplemented_console_tab() {
     app.handle_key(key(KeyCode::F(3)));
     assert!(
         app.log.iter().any(|line| {
-            line.contains("SelectConsoleTab")
-                && line.contains("index: 3")
-                && line.contains("未在 TUI v1 实现")
+            line.contains("TUI 无控制台标签页") && line.contains("第 3 页") && line.contains("Tab")
         }),
-        "F3 必须响亮回报 GUI 控制台标签未实现；实际 log={:?}",
+        "F3 必须响亮回报 GUI 控制台标签未接并给出 Tab 替代路径；实际 log={:?}",
         app.log
     );
 }

@@ -20,9 +20,16 @@ fn app() -> App {
 /// TUI 的日志文案是 `app.rs` 源码里的中文硬编码（没有 gettext / 运行时 LANG），
 /// 因此本套文案判据的语言前提钉在 `zh-CN` 源码字面量，而不是 `LANG`/`LC_ALL`。
 fn assert_chinese_log_literal_premise() {
+    let src = include_str!("../src/app.rs");
     assert!(
-        include_str!("../src/app.rs").contains("未在 TUI v1 实现"),
-        "语言前提失效：TUI 日志断言依赖的中文文案已不在源码里"
+        src.contains("TUI 无"),
+        "语言前提失效：TUI 响亮说明所用的中文文案族已不在源码里"
+    );
+    // 旧文案 `未在 TUI v1 实现` 已按动作换成具体说明；若它回来，下面的
+    // 泛化兜底断言要跟着更新，故在此显式钉住"它确已退场"。
+    assert!(
+        !src.contains("未在 TUI v1 实现"),
+        "泛化兜底文案回归：请同步更新 assert_no_generic_unimplemented"
     );
 }
 
@@ -30,8 +37,8 @@ fn assert_no_generic_unimplemented(app: &App) {
     assert_chinese_log_literal_premise();
     let last = app.log.last().cloned().unwrap_or_default();
     assert!(
-        !last.contains("未在 TUI v1 实现"),
-        "GUI 键必须落到 TUI 等价路径，⛔ 不能落回泛化未实现：{last}"
+        !last.contains("TUI 无") && !last.contains("未实现"),
+        "GUI 键必须落到 TUI 等价路径，⛔ 不能落回泛化未接兜底：{last}"
     );
 }
 
