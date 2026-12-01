@@ -377,12 +377,33 @@ pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef])
     None
 }
 
+/// 缺失样本示例路径的显示形式（T-FIX-2004197）。
+///
+/// 仓库根下的候选一律写**仓库相对**路径（`assets/samples/…`），⛔ 不把 checkout
+/// 的绝对根写进响应：绝对根随 checkout 位置变长，会让 `yeban_list_presets`
+/// 响应字节数跟着变（长 worktree 下「套预制」字节预算 19_250 被 6 预制 × 5 条
+/// 示例 × 根长差顶破），而相对路径在任何 checkout 下字节数都相同。
+/// 根外的候选（如用户样本库）保持绝对——它本来就不随 checkout 变。
+fn display_sample_path(candidate: &Path, repo_root: Option<&Path>) -> String {
+    match repo_root {
+        Some(root) => match candidate.strip_prefix(root) {
+            Ok(relative) if !relative.as_os_str().is_empty() => relative.display().to_string(),
+            _ => candidate.display().to_string(),
+        },
+        None => candidate.display().to_string(),
+    }
+}
+
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
 ///
 /// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
 /// `sample_path()`（含 `default_path=`）解析后去重，内建静音/空 `sample=` 不计；
 /// `presentSampleCount` 是磁盘上真实存在的普通文件数，`missingSampleCount` 是差额。
 /// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
+///
+/// `missingSampleExamples` 只写**仓库相对**路径（见 [`display_sample_path`]）：
+/// 绝对 checkout 根随 worktree 位置变长，会让响应字节数跟着变；响应本身
+/// 与路径长度无关才是确定性的。
 #[must_use]
 pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     // T-FIX-2003839：与 `resolved_sfz_path` / 渲染装载侧共用同一套解析口径
@@ -424,11 +445,16 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     collect_files(sample_root, &mut present_files);
     let mut present = 0usize;
     let mut missing: Vec<String> = Vec::new();
+    // 响应里示例路径的归一化根：与上面 SFZ 解析用的是同一仓库根。
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
     for candidate in &declared_samples {
         if present_files.contains(candidate) || candidate.is_file() {
             present += 1;
         } else {
-            missing.push(candidate.display().to_string());
+            missing.push(display_sample_path(candidate, repo_root.as_deref()));
         }
     }
     serde_json::json!({
@@ -1677,5 +1703,64 @@ mod tests {
             mcp_ids, model_ids,
             "FACTORY_PRESETS 与 yeban_model::FACTORY_PRESET_IDS 两份登记漂移：改一处必须同改另一处"
         );
+    }
+
+    /// T-FIX-2004197：缺失样本示例路径与 checkout 根长度无关。
+    ///
+    /// 同一条候选在长短两个合成根下必须输出完全相同的相对路径；根外候选保持
+    /// 绝对；恰好等于根本身的候选不剥成空串。
+    #[test]
+    fn missing_sample_example_paths_are_checkout_independent() {
+        let candidate = Path::new(
+            "/very/long/checkout/root/assets/samples/karoryfer-bigcat-cello/Samples/a.wav",
+        );
+        let long_root = Path::new("/very/long/checkout/root");
+        let short_root = Path::new("/s");
+        assert_eq!(
+            display_sample_path(candidate, Some(long_root)),
+            "assets/samples/karoryfer-bigcat-cello/Samples/a.wav"
+        );
+        // 同一相对后缀挂在另一长度的根下，输出必须逐字节相同。
+        let other = Path::new("/s/assets/samples/karoryfer-bigcat-cello/Samples/a.wav");
+        assert_eq!(
+            display_sample_path(candidate, Some(long_root)),
+            display_sample_path(other, Some(short_root))
+        );
+        // 根外候选：保持绝对，不做任何改写。
+        let outside = Path::new("/home/someone/.local/share/yeban/samples/x.wav");
+        assert_eq!(
+            display_sample_path(outside, Some(long_root)),
+            "/home/someone/.local/share/yeban/samples/x.wav"
+        );
+        // 候选恰好就是根：不剥成空串，保持绝对。
+        assert_eq!(
+            display_sample_path(long_root, Some(long_root)),
+            "/very/long/checkout/root"
+        );
+        // 无根可剥时保持原样。
+        assert_eq!(
+            display_sample_path(candidate, None),
+            "/very/long/checkout/root/assets/samples/karoryfer-bigcat-cello/Samples/a.wav"
+        );
+    }
+
+    /// T-FIX-2004197：真实 `sample_status` 的示例路径已是仓库相对形式。
+    #[test]
+    fn sample_status_examples_are_repo_relative() {
+        let status = sample_status(
+            "assets/samples/karoryfer-bigcat-cello/Programs/01- Bowed (velocity layer).sfz",
+        );
+        let examples = status["missingSampleExamples"]
+            .as_array()
+            .expect("missingSampleExamples 是数组");
+        assert!(!examples.is_empty(), "大提琴预制应有缺失样本示例: {status}");
+        for example in examples {
+            let path = example.as_str().expect("示例是字符串");
+            assert!(
+                path.starts_with("assets/"),
+                "示例路径必须是仓库相对形式: {path}"
+            );
+            assert!(!path.starts_with('/'), "示例路径不得是绝对路径: {path}");
+        }
     }
 }
