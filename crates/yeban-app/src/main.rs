@@ -992,7 +992,12 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     );
     // T-FIX-739：启动时检测旁挂恢复文件。只提示、不自动覆盖原文件；
     // 恢复入口是 `--open <recover>`（它本身就是合法容器）。
-    if let Some(path) = &options.open
+    // T-FIX-2003152：这里必须用**本次启动实际加载的工程目标**（`project_path`，
+    // 由 `loaded.source` 得出），不能只看 `options.open` —— 从启动选择器 / 最近
+    // 工程进入时 `options.open` 为空，但 `project_path` 仍指向那份工程；样本工程
+    // `project_path=None`，跳过（诚实：没有磁盘对应物就没有旁挂位置）。
+    // 运行期换工程后的提示由 `make_after` 里的 `startup_notice(path)` 负责。
+    if let Some(path) = project_path.as_ref()
         && let Some(notice) = yeban_app::recovery::startup_notice(path)
     {
         ui.set_save_status(notice.into());
@@ -1139,6 +1144,14 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                             std::path::Path::new(path).parent()
                         },
                     );
+                    // ③-e T-FIX-2003152：运行期换工程（打开 / 启动选择器 / 新建 / 模板）
+                    // 成功后，对新工程目标做一次恢复副本检测并提示。此前启动提示只在
+                    // `run_gui` 装配早期按 `options.open` 做一次，换工程后的目标永远漏掉。
+                    // 只提示、不自动覆盖原文件；未命名工程（`untitled`）无磁盘落点，跳过。
+                    if !untitled && let Some(notice) = yeban_app::recovery::startup_notice(path) {
+                        ui.set_save_status(notice.into());
+                        ui.set_save_succeeded(false);
+                    }
                     // ④ 已应用标记（与装配点 `engine_handle().mark_applied(..)` 同款）。
                     engine_after
                         .borrow_mut()
@@ -1401,7 +1414,11 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             // 所以那份快照仍会在下次启动被检测到）。
             // T-FIX-2003141：退出时事件循环已结束，窗口不再可见；清理失败仍不能吞，
             // 至少经 CLI 出口说出来，并把现场留给下次启动的 Stale 检测继续报告。
-            if let Some(path) = &options.open
+            // T-FIX-2003152：清理对象必须是**当前工程目标**，不能只看 `options.open`
+            // （打开工程 B 后 `options.open` 仍是 A ⇒ B 的 `.recover` 漏清理）。
+            // `current_target()` 由装配 / 打开成功 / 另存为成功三处一起更新，是唯一
+            // 事实源；样本工程 / 草稿恢复会话没有落点（None）⇒ 本来就没有旁挂文件要清。
+            if let Some(path) = yeban_app::autosave::current_target().as_ref()
                 && let Err(message) = yeban_app::recovery::discard(path)
             {
                 cli::emit(&[format!(
