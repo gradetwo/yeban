@@ -67,7 +67,7 @@ use crate::types::{
     IMIDI_MAPPING_IID, IPARAM_VALUE_QUEUE_IID, IPARAMETER_CHANGES_IID, MidiEvent, MidiEventKind,
     ParamInfo, PluginClass, PluginInstance, PluginKind, PluginState, RESULT_FALSE,
     RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED, RESULT_OK,
-    RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid,
+    RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid, tuid,
 };
 
 // ---------------------------------------------------------------------------
@@ -184,6 +184,42 @@ struct PClassInfo {
     cardinality: i32,
     category: [u8; 32],
     name: [u8; 64],
+}
+
+/// `PClassInfo2`：440 字节（`PClassInfo` 的扩展；`subCategories` 是 `128` 字节 `char` 串）。
+///
+/// 布局按 VST3 SDK `pluginterfaces/base/ipluginbase.h`：`cid` 16 + `cardinality` 4
+/// + `classFlags` 4 + `category` 32 + `name` 64 + `vendor` 64 + `version` 64
+/// + `sdkVersion` 64 + `subCategories` 128 = 440。
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct PClassInfo2 {
+    cid: Tuid,
+    cardinality: i32,
+    class_flags: u32,
+    category: [u8; 32],
+    name: [u8; 64],
+    vendor: [u8; 64],
+    version: [u8; 64],
+    sdk_version: [u8; 64],
+    sub_categories: [u8; 128],
+}
+
+/// `IPluginFactory2` 的 IID（VST3 SDK `ipluginbase.h`:
+/// `0x0007B650, 0xF24B4C0B, 0xA464EDB9, 0xF00B2ABB`）。
+const IPLUGIN_FACTORY2_IID: Tuid = tuid(0x0007_B650, 0xF24B_4C0B, 0xA464_EDB9, 0xF00B_2ABB);
+
+/// 枚举出的一个类（扫描侧内部形状；`sub_categories` 来自 `PClassInfo2`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RawClassInfo {
+    /// 类标识。
+    pub(crate) cid: Tuid,
+    /// 类名。
+    pub(crate) name: String,
+    /// 类类别（通常 `Audio Module Class`）。
+    pub(crate) category: String,
+    /// `PClassInfo2.subCategories`（`Instrument|Synth`、`Fx|Reverb` 等）。
+    pub(crate) sub_categories: String,
 }
 
 /// `BusInfo`：276 字节。
@@ -434,6 +470,16 @@ struct PluginFactoryVtbl {
     get_class_info: unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> i32,
     create_instance:
         unsafe extern "system" fn(*mut c_void, *const Tuid, *const Tuid, *mut *mut c_void) -> i32,
+}
+
+/// `IPluginFactory2` 虚表（`IPluginFactory` 的 7 个槽之后追加 `getClassInfo2`）。
+///
+/// ⚠ `getClassInfo2` **不在**基接口 `IPluginFactory` 里；必须先
+/// `queryInterface(IPluginFactory2::iid)` 拿到扩展指针。
+#[repr(C)]
+struct PluginFactory2Vtbl {
+    base: PluginFactoryVtbl,
+    get_class_info_2: unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo2) -> i32,
 }
 
 #[repr(C)]
@@ -1250,6 +1296,9 @@ impl Vst3Module {
     }
 
     /// 枚举全部类（`countClasses`＋`getClassInfo`；任一失败 ⇒ 空表）。
+    ///
+    /// 兼容入口：ARA／加载侧只需要 `(cid, name, category)`；扫描要 `subCategories`
+    /// 的静态 kind 初判时用 [`Self::classes_raw_detailed`]。
     pub(crate) fn classes_raw(&self) -> Vec<(Tuid, String, String)> {
         // SAFETY: `factory` 有效；虚表调用按 SDK 签名。
         let vtbl = unsafe { vtbl::<PluginFactoryVtbl>(self.inner.factory) };
@@ -1276,6 +1325,78 @@ impl Vst3Module {
                 decode_char_str(&info.name),
                 decode_char_str(&info.category),
             ));
+        }
+        out
+    }
+
+    /// 枚举全部类并带上 `PClassInfo2.subCategories`（扫描侧静态 kind 初判用）。
+    ///
+    /// `getClassInfo2` 失败（旧工厂／实现不完整）⇒ 该类仍保留，`sub_categories`
+    /// 为空串，后续完全由实例化探针收敛，⛔ 不把模块判成失败。
+    pub(crate) fn classes_raw_detailed(&self) -> Vec<RawClassInfo> {
+        // SAFETY: `factory` 有效；虚表调用按 SDK 签名。
+        let base_vtbl = unsafe { vtbl::<PluginFactoryVtbl>(self.inner.factory) };
+        // SAFETY: 工厂指针有效；虚表调用按 SDK 签名。
+        let count = unsafe { (base_vtbl.count_classes)(self.inner.factory) };
+        if count < 0 {
+            return Vec::new();
+        }
+        // `getClassInfo2` 属于扩展接口；插件没实现时回退到 v1（`subCategories` 空，
+        // 后续完全由实例化探针收敛，⛔ 不把模块判成失败）。
+        let factory2 = Self::query_interface(self.inner.factory, &IPLUGIN_FACTORY2_IID).ok();
+        // SAFETY: `obj` 是 `queryInterface(IPluginFactory2)` 成功返回的有效对象；
+        // 其虚表前半是 `IPluginFactory`，尾部追加 `getClassInfo2`。
+        let factory2_vtbl = factory2.map(|obj| unsafe { vtbl::<PluginFactory2Vtbl>(obj) });
+        let mut out = Vec::new();
+        for index in 0..count {
+            let mut detailed = PClassInfo2 {
+                cid: TUID_INVALID,
+                cardinality: 0,
+                class_flags: 0,
+                category: [0; 32],
+                name: [0; 64],
+                vendor: [0; 64],
+                version: [0; 64],
+                sdk_version: [0; 64],
+                sub_categories: [0; 128],
+            };
+            if let Some(factory2_vtbl) = factory2_vtbl {
+                // SAFETY: `factory2` 是 `queryInterface` 成功返回的 `IPluginFactory2`；
+                // 虚表布局按 SDK（基接口 7 个槽 + getClassInfo2）。
+                let code = unsafe {
+                    (factory2_vtbl.get_class_info_2)(factory2.unwrap(), index, &mut detailed)
+                };
+                if code >= 0 {
+                    out.push(RawClassInfo {
+                        cid: detailed.cid,
+                        name: decode_char_str(&detailed.name),
+                        category: decode_char_str(&detailed.category),
+                        sub_categories: decode_char_str(&detailed.sub_categories),
+                    });
+                    continue;
+                }
+            }
+            let mut v1 = PClassInfo {
+                cid: TUID_INVALID,
+                cardinality: 0,
+                category: [0; 32],
+                name: [0; 64],
+            };
+            // SAFETY: 工厂指针有效；虚表调用按 SDK 签名。
+            let code = unsafe { (base_vtbl.get_class_info)(self.inner.factory, index, &mut v1) };
+            if code < 0 {
+                continue;
+            }
+            out.push(RawClassInfo {
+                cid: v1.cid,
+                name: decode_char_str(&v1.name),
+                category: decode_char_str(&v1.category),
+                sub_categories: String::new(),
+            });
+        }
+        if let Some(obj) = factory2 {
+            // SAFETY: `factory2` 与一次成功的 `queryInterface` 配对。
+            unsafe { Self::release(obj) };
         }
         out
     }
@@ -1476,6 +1597,27 @@ fn classify_kind(event_in: i32, audio_in: i32) -> PluginKind {
         PluginKind::Effect
     } else {
         PluginKind::Unknown
+    }
+}
+
+/// `PClassInfo2.subCategories` 的静态 kind 初判（`Instrument|Synth`／`Fx|Reverb`）。
+///
+/// 只作扫描的**初判**：订阅串缺省／两族并存／无法判定一律 `Unknown`，最终
+/// `usable` 与 `kind` 仍由实例化探针收敛（⛔ 不拿字符串替代总线探针）。
+fn static_kind_from_subcategories(sub_categories: &str) -> PluginKind {
+    let mut instrument = false;
+    let mut effect = false;
+    for token in sub_categories.split('|') {
+        match token.trim().to_ascii_lowercase().as_str() {
+            "instrument" => instrument = true,
+            "fx" => effect = true,
+            _ => {}
+        }
+    }
+    match (instrument, effect) {
+        (true, false) => PluginKind::Instrument,
+        (false, true) => PluginKind::Effect,
+        _ => PluginKind::Unknown,
     }
 }
 
@@ -2664,12 +2806,19 @@ pub(crate) fn inspect_loaded_module(
     module: &Vst3Module,
 ) -> Result<(String, Vec<PluginClass>), HostError> {
     let vendor = module.factory_vendor();
-    let raw = module.classes_raw();
+    let raw = module.classes_raw_detailed();
     if raw.is_empty() {
         return Err(HostError::ClassNotFound("工厂没有登记任何类".to_owned()));
     }
     let mut classes = Vec::new();
-    for (cid, name, category) in raw {
+    for class in raw {
+        let RawClassInfo {
+            cid,
+            name,
+            category,
+            sub_categories,
+        } = class;
+        let static_kind = static_kind_from_subcategories(&sub_categories);
         let non_component = is_non_component_class(&category);
         // 控制器／兼容类不作组件探针（见 `is_non_component_class`）：单列说明，不记失败。
         if non_component {
@@ -2697,7 +2846,8 @@ pub(crate) fn inspect_loaded_module(
                 name,
                 category,
                 non_component: false,
-                kind: PluginKind::Unknown,
+                // 静态 kind 初判保留；`usable()` 仍要求实例化成功，⛔ 不以字符串判可用。
+                kind: static_kind,
                 error: Some(error.to_string()),
             }),
         }
@@ -3260,5 +3410,33 @@ mod tests {
             );
         }
         assert_eq!(stream.buf, payload);
+    }
+
+    /// T-FIX-2003072：`PClassInfo2` 的 FFI 布局与 `subCategories` 静态 kind 初判。
+    #[test]
+    fn class_info2_layout_and_static_kind_from_subcategories() {
+        assert_eq!(
+            std::mem::size_of::<PClassInfo2>(),
+            440,
+            "PClassInfo2 必须与 VST3 SDK 布局一致"
+        );
+        assert_eq!(
+            static_kind_from_subcategories("Instrument|Synth"),
+            PluginKind::Instrument
+        );
+        assert_eq!(
+            static_kind_from_subcategories("Fx|Reverb"),
+            PluginKind::Effect
+        );
+        assert_eq!(
+            static_kind_from_subcategories("Instrument|Fx"),
+            PluginKind::Unknown,
+            "两族并存时静态初判不得替实例化做主"
+        );
+        assert_eq!(
+            static_kind_from_subcategories(""),
+            PluginKind::Unknown,
+            "空 subCategories 交给实例化收敛"
+        );
     }
 }

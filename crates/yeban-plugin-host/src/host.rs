@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use crate::error::HostError;
+use crate::error::{ClassKindObservation, HostError, InstantiationFailure};
 use crate::stub::{StubEffect, StubInstrument};
 use crate::types::{PluginDescriptor, PluginInstance, PluginKind, tuid_hex};
 use crate::vst3::{Vst3Instance, Vst3Module, is_non_component_class};
@@ -111,6 +111,81 @@ impl ScanScope {
              若插件在未覆盖的目录，请把该目录加入 YEBAN_VST3_PATHS 或用 paths 实参。",
             facts.join("，")
         ))
+    }
+}
+
+/// 把一次 `Vst3Instance::open` 失败折成结构化记录。
+fn instantiation_failure(
+    cid: &crate::types::Tuid,
+    name: &str,
+    category: &str,
+    error: &HostError,
+) -> InstantiationFailure {
+    let tresult = match error {
+        HostError::CallFailed { code, .. } => Some(*code),
+        _ => None,
+    };
+    InstantiationFailure {
+        class_name: name.to_owned(),
+        class_id: tuid_hex(cid),
+        category: category.to_owned(),
+        tresult,
+        reason: error.to_string(),
+    }
+}
+
+/// 无目标 kind 时的**归因**：区分“真无此类”“kind 不匹配”“实例化失败”。
+///
+/// 这是 `load_kind` 的唯一错误出口（也供不依赖真实 VST3 的单元判据直接调用）。
+fn no_matching_kind_error(
+    path: &str,
+    wanted: PluginKind,
+    total_classes: usize,
+    failures: Vec<InstantiationFailure>,
+    kind_mismatches: Vec<ClassKindObservation>,
+    skipped_non_component: usize,
+) -> HostError {
+    if !failures.is_empty() {
+        return HostError::InstantiationFailed {
+            path: path.to_owned(),
+            wanted,
+            total_classes,
+            failures,
+            kind_mismatches,
+            skipped_non_component,
+        };
+    }
+    let what = match wanted {
+        PluginKind::Instrument => "乐器",
+        PluginKind::Effect => "效果器",
+        PluginKind::Unknown => "Unknown",
+    };
+    if !kind_mismatches.is_empty() {
+        let observed = kind_mismatches
+            .iter()
+            .take(5)
+            .map(|class| format!("`{}`={:?}", class.class_name, class.kind))
+            .collect::<Vec<_>>()
+            .join("、");
+        let detail = format!(
+            "模块 `{path}` 没有{what}类（共 {total_classes} 个类；\
+             {} 个类可实例化但 kind 不匹配：{observed}）",
+            kind_mismatches.len()
+        );
+        return match wanted {
+            PluginKind::Instrument => HostError::NotAnInstrument(detail),
+            PluginKind::Effect => HostError::NotAnEffect(detail),
+            PluginKind::Unknown => HostError::Other(detail),
+        };
+    }
+    let detail = format!(
+        "模块 `{path}` 没有{what}类（共 {total_classes} 个类；\
+         {skipped_non_component} 个控制器／兼容类跳过，其余无可实例化类）"
+    );
+    match wanted {
+        PluginKind::Instrument => HostError::NotAnInstrument(detail),
+        PluginKind::Effect => HostError::NotAnEffect(detail),
+        PluginKind::Unknown => HostError::Other(detail),
     }
 }
 
@@ -457,14 +532,29 @@ impl Host {
                 .ok_or_else(|| {
                     HostError::ClassNotFound(format!("没有类叫 `{want}`（或 CID 不是它）"))
                 })?;
-            let inst = Vst3Instance::open(&module, &chosen.0, &chosen.1)?;
+            let inst = Vst3Instance::open(&module, &chosen.0, &chosen.1).map_err(|error| {
+                no_matching_kind_error(
+                    path,
+                    want_kind,
+                    raw.len(),
+                    vec![instantiation_failure(
+                        &chosen.0, &chosen.1, &chosen.2, &error,
+                    )],
+                    Vec::new(),
+                    0,
+                )
+            })?;
             (chosen.1.clone(), inst)
         } else {
             // 不指名：逐个实例化探针，首个目标 kind 类胜出（探针失败的类跳过；
             // 控制器／兼容类不作组件探针，见 `is_non_component_class`）。
             let mut found: Option<(String, Vst3Instance)> = None;
+            let mut failures = Vec::new();
+            let mut kind_mismatches = Vec::new();
+            let mut skipped_non_component = 0;
             for (cid, name, category) in &raw {
                 if is_non_component_class(category) {
+                    skipped_non_component += 1;
                     continue;
                 }
                 match Vst3Instance::open(&module, cid, name) {
@@ -472,21 +562,25 @@ impl Host {
                         found = Some((name.clone(), instance));
                         break;
                     }
-                    _ => continue,
+                    Ok(instance) => kind_mismatches.push(ClassKindObservation {
+                        class_name: name.clone(),
+                        class_id: tuid_hex(cid),
+                        kind: instance.kind(),
+                    }),
+                    Err(error) => {
+                        failures.push(instantiation_failure(cid, name, category, &error));
+                    }
                 }
             }
-            found.ok_or_else(|| match want_kind {
-                PluginKind::Instrument => HostError::NotAnInstrument(format!(
-                    "模块 `{path}` 没有乐器类（共 {} 个类）",
-                    raw.len()
-                )),
-                PluginKind::Effect => HostError::NotAnEffect(format!(
-                    "模块 `{path}` 没有效果器类（共 {} 个类）",
-                    raw.len()
-                )),
-                PluginKind::Unknown => {
-                    HostError::Other("load_kind 不接受 Unknown 目标 kind".to_owned())
-                }
+            found.ok_or_else(|| {
+                no_matching_kind_error(
+                    path,
+                    want_kind,
+                    raw.len(),
+                    failures,
+                    kind_mismatches,
+                    skipped_non_component,
+                )
             })?
         };
         if instance.kind() != want_kind {
@@ -987,5 +1081,94 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    /// T-FIX-2003072：实例化失败必须挂根因（失败类＋tresult），不得退化成
+    /// “模块没有乐器类”；错误类型是结构化 `InstantiationFailed`。
+    #[test]
+    fn instantiation_failure_keeps_root_cause_instead_of_no_instrument() {
+        let cid = [0xAB_u8; 16];
+        let source = HostError::CallFailed {
+            method: "createInstance",
+            code: -2_147_467_259,
+        };
+        let failure = instantiation_failure(&cid, "Dexed", "Audio Module Class", &source);
+        assert_eq!(failure.class_name, "Dexed");
+        assert_eq!(failure.tresult, Some(-2_147_467_259));
+        let error = no_matching_kind_error(
+            "Dexed.vst3",
+            PluginKind::Instrument,
+            1,
+            vec![failure],
+            Vec::new(),
+            0,
+        );
+        match &error {
+            HostError::InstantiationFailed {
+                failures,
+                total_classes,
+                ..
+            } => {
+                assert_eq!(*total_classes, 1);
+                assert_eq!(failures.len(), 1);
+                assert_eq!(failures[0].class_name, "Dexed");
+                assert_eq!(failures[0].tresult, Some(-2_147_467_259));
+            }
+            other => panic!("实例化失败不得变成 {other:?}"),
+        }
+        let text = error.to_string();
+        assert!(text.contains("实例化失败"), "实际 {text}");
+        assert!(text.contains("Dexed"), "实际 {text}");
+        assert!(text.contains("-2147467259"), "实际 {text}");
+        assert!(!text.contains("没有乐器类"), "根因不得被吞掉: {text}");
+    }
+
+    /// 真无乐器类（没有实例化失败、没有可实例化类）仍报“没有乐器类”。
+    #[test]
+    fn true_no_instrument_still_reports_no_instrument() {
+        let error = no_matching_kind_error(
+            "Empty.vst3",
+            PluginKind::Instrument,
+            1,
+            Vec::new(),
+            Vec::new(),
+            1,
+        );
+        match &error {
+            HostError::NotAnInstrument(detail) => {
+                assert!(detail.contains("没有乐器类"), "实际 {detail}");
+                assert!(detail.contains("控制器／兼容类"), "实际 {detail}");
+            }
+            other => panic!("真无乐器类必须保持 NotAnInstrument，实际 {other:?}"),
+        }
+    }
+
+    /// 成功实例化但 kind 不匹配必须与实例化失败分开：仍报“没有乐器类”，
+    /// 但详情点名观察到的 kind。
+    #[test]
+    fn kind_mismatch_is_distinct_from_instantiation_failure() {
+        let error = no_matching_kind_error(
+            "Effect.vst3",
+            PluginKind::Instrument,
+            1,
+            Vec::new(),
+            vec![ClassKindObservation {
+                class_name: "EffectOnly".to_owned(),
+                class_id: "00000000000000000000000000000001".to_owned(),
+                kind: PluginKind::Effect,
+            }],
+            0,
+        );
+        match &error {
+            HostError::NotAnInstrument(detail) => {
+                assert!(detail.contains("没有乐器类"), "实际 {detail}");
+                assert!(detail.contains("kind 不匹配"), "实际 {detail}");
+                assert!(detail.contains("EffectOnly"), "实际 {detail}");
+            }
+            HostError::InstantiationFailed { .. } => {
+                panic!("kind 不匹配不得冒充实例化失败")
+            }
+            other => panic!("kind 不匹配归因错误: {other:?}"),
+        }
     }
 }

@@ -2,6 +2,34 @@
 
 use std::fmt;
 
+use crate::types::PluginKind;
+
+/// 一个类实例化失败的**结构化记录**（类名／CID／category／tresult／原因）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstantiationFailure {
+    /// 类名（`PClassInfo.name`）。
+    pub class_name: String,
+    /// 类 CID 的 32 位十六进制文本。
+    pub class_id: String,
+    /// 类 category（通常 `Audio Module Class`）。
+    pub category: String,
+    /// 工厂 `createInstance`／初始化链返回的 `tresult`（非 COM 失败时为 `None`）。
+    pub tresult: Option<i32>,
+    /// 宿主侧的完整原因文本（与 `Display` 一致）。
+    pub reason: String,
+}
+
+/// 一个可实例化类在探针后观察到的 kind（用于区分“kind 不匹配”与“实例化失败”）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClassKindObservation {
+    /// 类名。
+    pub class_name: String,
+    /// 类 CID 的 32 位十六进制文本。
+    pub class_id: String,
+    /// 实例化后由总线探针得到的 kind。
+    pub kind: PluginKind,
+}
+
 /// 插件宿主操作可能失败的方式。
 #[derive(Debug)]
 pub enum HostError {
@@ -17,6 +45,25 @@ pub enum HostError {
     NotAnInstrument(String),
     /// 类存在但不是效果器（无音频输入总线）。
     NotAnEffect(String),
+    /// 逐个类实例化探针后，**没有任何目标 kind 类**，且至少一个类实例化失败。
+    ///
+    /// `failures` 与 `kind_mismatches` 是结构化根因：前者是 `createInstance`／
+    /// `initialize`／总线探针的失败（含 `tresult`），后者是成功打开但 kind 不符的类。
+    /// ⛔ 不得退化成“模块没有乐器类”的单句。
+    InstantiationFailed {
+        /// 模块路径。
+        path: String,
+        /// 请求的 kind。
+        wanted: PluginKind,
+        /// 工厂登记的类总数。
+        total_classes: usize,
+        /// 实例化失败记录（每个失败类一条）。
+        failures: Vec<InstantiationFailure>,
+        /// 成功实例化但 kind 不匹配的记录。
+        kind_mismatches: Vec<ClassKindObservation>,
+        /// 控制器／兼容类跳过数（VST3 正常现象，不是失败）。
+        skipped_non_component: usize,
+    },
     /// 插件没有实现一期必需的接口（`IComponent`／`IAudioProcessor`）。
     InterfaceMissing(&'static str),
     /// 插件不支持 32 位或 64 位浮点处理（`canProcessSampleSize` 均返回非真）。
@@ -69,6 +116,45 @@ impl fmt::Display for HostError {
             Self::ClassNotFound(detail) => write!(f, "插件类找不到: {detail}"),
             Self::NotAnInstrument(detail) => write!(f, "插件类不是乐器: {detail}"),
             Self::NotAnEffect(detail) => write!(f, "插件类不是效果器: {detail}"),
+            Self::InstantiationFailed {
+                path,
+                wanted,
+                total_classes,
+                failures,
+                kind_mismatches,
+                skipped_non_component,
+            } => {
+                write!(
+                    f,
+                    "插件实例化失败: 模块 `{path}` 请求 {wanted:?}，共 {total_classes} 个类，\
+                     {} 个类实例化失败",
+                    failures.len()
+                )?;
+                for failure in failures.iter().take(5) {
+                    write!(
+                        f,
+                        "；类 `{}`（{}）：{}",
+                        failure.class_name, failure.class_id, failure.reason
+                    )?;
+                    if let Some(code) = failure.tresult {
+                        write!(f, "（tresult = {code}）")?;
+                    }
+                }
+                if failures.len() > 5 {
+                    write!(f, "；另有 {} 个失败类未展开", failures.len() - 5)?;
+                }
+                if !kind_mismatches.is_empty() {
+                    write!(
+                        f,
+                        "；另有 {} 个类成功实例化但 kind 不匹配",
+                        kind_mismatches.len()
+                    )?;
+                }
+                if *skipped_non_component != 0 {
+                    write!(f, "；跳过 {skipped_non_component} 个控制器／兼容类")?;
+                }
+                Ok(())
+            }
             Self::InterfaceMissing(interface) => {
                 write!(f, "插件没有实现一期必需的接口 `{interface}`")
             }

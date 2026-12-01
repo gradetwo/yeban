@@ -63,6 +63,35 @@ fn compile_fixture(dir: &Path) -> PathBuf {
     out
 }
 
+/// 编译“实例化必失败”夹具（T-FIX-2003072 红对照用）。
+fn compile_broken_fixture(dir: &Path) -> PathBuf {
+    let source =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fixture_broken_plugin.rs");
+    assert!(source.is_file(), "夹具源码不在 {source:?}");
+    let out = dir.join(format!("fixture_broken_plugin.{DYLIB_EXT}"));
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
+    let output = Command::new(&rustc)
+        .args([
+            "--crate-type",
+            "cdylib",
+            "--edition",
+            "2021",
+            "-o",
+            out.to_str().expect("产物路径可转 UTF-8"),
+            source.to_str().expect("夹具路径可转 UTF-8"),
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("启动 {rustc} 失败: {error}"));
+    assert!(
+        output.status.success(),
+        "夹具编译失败（{}）：\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(out.is_file(), "夹具产物不在 {out:?}");
+    out
+}
+
 fn note_on(offset: u32, pitch: u8, velocity: f32, note_id: i32) -> MidiEvent {
     MidiEvent {
         sample_offset: offset,
@@ -942,4 +971,30 @@ fn bundle_symlink_escape_refuses_before_dlopen() {
         Err(error) => panic!("包内符号链接指向包外时必须 InvalidPluginPath，实为 {error}"),
         Ok(_) => panic!("包内符号链接指向包外时不得 dlopen 成功"),
     }
+}
+
+/// T-FIX-2003072 红对照：类可见但 `createInstance` 全失败时，`load` 必须报
+/// “实例化失败＋类名”，⛔ 不得退化成“模块没有乐器类”。修复前本测试红。
+#[test]
+fn broken_fixture_reports_instantiation_failure_not_no_instrument() {
+    let dir = test_dir();
+    let plugin = compile_broken_fixture(&dir);
+    let error = match Host::load(plugin.to_str().unwrap(), None) {
+        Ok(_) => panic!("createInstance 恒失败，不应加载成功"),
+        Err(error) => error,
+    };
+    let text = error.to_string();
+    assert!(
+        text.contains("实例化失败"),
+        "必须挂实例化根因，实际: {text}"
+    );
+    assert!(text.contains("TestBroken"), "必须点名失败类，实际: {text}");
+    assert!(
+        !text.contains("没有乐器类"),
+        "实例化失败不得冒充无乐器类，实际: {text}"
+    );
+    assert!(
+        matches!(error, HostError::InstantiationFailed { .. }),
+        "实际: {error:?}"
+    );
 }
