@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
-| user-guide | 26 | 20 | 6 |
+| user-guide | 25 | 20 | 5 |
 | instruments | 15 | 13 | 2 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 21 | 2 |
 
-总计：84 个图名；74 张实图入库；10 项不可达并逐项登记。所有入库图按 SHA-256 去重，74 个哈希两两不同。
+总计：83 个图名；74 张实图入库；9 项不可达并逐项登记。所有入库图按 SHA-256 去重，74 个哈希两两不同。
 
 本表**尺寸与哈希均为入库物现读值**：尺寸取 PNG IHDR，哈希取 `sha256sum` 前 16 位；
 采集阶段的原始尺寸（1920×1080 / 1200×410）不再作为入库尺寸登记，二者不混列。
@@ -124,7 +124,6 @@
 
 ## 不可达项
 
-- `user-guide/ch03-multi-select` — 未拍到：源码有 marquee，但 GUI 拖动无法稳定产生选择矩形，未用假图
 - `user-guide/ch05-asset-pool` — blocked：资产池面板位于隐藏的 MixerConsole 内
 - `user-guide/ch07-sends` — blocked：SND A/B 为硬编码占位，完整发送条未接入
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
@@ -136,3 +135,5 @@
 - `mixing/send-aux-reverb` — blocked：发送条未接入产品
 
 编译时 `\screenshot` 对缺失图输出 `!! yeban-manual: MISSING SCREENSHOT` 与 `PackageWarning`，并保留灰框占位；不复制其他图充数。
+
+> 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图八语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
