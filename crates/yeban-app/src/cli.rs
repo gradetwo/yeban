@@ -6320,22 +6320,23 @@ const SHORTCUTS: [ShortcutRow; 71] = [
         modifiers: Modifiers::ctrl_shift_alt(),
         implemented: true,
     },
-    // 以下**一条**是本版本仅剩的 `implemented: false` 条目。
+    // 本版本已无未实现条目（`implemented` 全为 `true`；T-FIX-259 盲听接线落地后为零；
+    // `tests/cli_contract.rs` 的判据 B11f（`the_audition_keys_are_wired_and_declared_implemented`）
+    // 机械断言未实现条目为空 —— 谁把某一行改回 `false` 即变红）。
     //
     // ⭐ **两个数字都不在这里手抄**（此前这一行写着"表共 26 条"，而表的**总数**其实是 28 ——
-    // 26 是 `implemented: true` 的条数，被当成了总数 ⇒ 读的人按它对账会**差 2**，
-    // 而差的正是下面这类 `false` 条目）。⭐ 事实源是**类型标注**与**判据**，逐条复算：
+    // 26 是 `implemented: true` 的条数，被当成了总数 ⇒ 读的人按它对账会**差 2**）。
+    // ⭐ 事实源是**类型标注**与**判据**，逐条复算：
     //   - 表有多大 ⇒ 本数组的**类型标注**（编译期）＋ 判据
     //     `shortcut_table_status_matches_the_resolution_and_host_pipeline` 的 `rows.len()` 断言；
-    //   - 有几条未实现 ⇒ 同文件的 `the_ai_suggestion_and_audition_keys_are_still_declared_unimplemented`
-    //     断言未实现条目**恰好**是哪一条（精确到条目，比只数条数更强）＋ `printed_marks`。
-    // ⇒ ⭐ 注释只负责**指路**，⛔ 不再复述数字（复述过的数字会陈旧，这一行就是实例）。
+    //   - 有几条未实现 ⇒ 判据 B11f（见上）＋ `printed_marks`。
+    // ⇒ ⭐ 注释只负责**指路**，⛔ 不再复述数字（复述过的数字会陈旧，上一版这一行就是实例）。
     //
     // `implemented` 是"宿主会不会消费这一键"的主张，事实源是 `host::action_has_implementation`
     // （逐行对账见本文件 `ShortcutRow` 的文档与 `tests/cli_contract.rs` 的判据 B11b）。
-    // 这一条之所以**仍是** `false`：缺的是**能力**，不是接线 ——
-    //   - `[`（试听主线）：规范 `[ARCH-RT-005]` 要"主线与提案分支并发渲染 + 30ms 等功率瞬切
-    //     + 2048 采样预滚"，这套机制在仓库里一处都不存在。
+    // 曾列在这里的最后一条（`[` 试听主线）已于 T-FIX-259（2026-11-28）**移出**本名单：
+    // 盲听接线落地（按键臂 → `invoke_audition_toggle()` → `wire_audition_toggle` →
+    // `EngineHost::toggle_audition`），`[ARCH-RT-005]` 已登记进引擎 `IMPLEMENTED_SPEC_IDS`。
     // ⭐ 而 `Shift+Enter`（采纳 AI 建议）于 2026-10-31 **移出**本名单：抽屉现在既有
     //   看得见提案的数据面（`host::wire_proposal_drawer` 从唯一可变权威注入那九个属性），
     //   也有**写入口**（`HostAction` 的 `MergeProposal` / `RejectProposal` 两臂，复用工具面
@@ -6346,7 +6347,7 @@ const SHORTCUTS: [ShortcutRow; 71] = [
     //   ⇒ 没挂控制面的装配按 `Shift+Enter` 一位都不动，与 `DeleteSelection` /
     //   `ZoomToSelection` / `Duplicate` 空前置条件时的取向一致。
     // 逐条证据（`grep` 字面命中与 `file:line`）见 `host.rs` 的 `action_has_implementation` 文档；
-    // "它还不可用"这件事由 `tests/cli_contract.rs` 的判据 B11f 机械钉住（谁真接了、忘了改判据即变红）。
+    // "未实现条目为零"由 `tests/cli_contract.rs` 的判据 B11f 机械钉住（谁改回 `false` 即变红）。
     ShortcutRow {
         label: "Shift+Enter → 采纳 AI 建议",
         action: Action::AcceptAiSuggestion,
