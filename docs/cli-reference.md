@@ -136,7 +136,49 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
 # 一次装两份（一次提交、一次撤销全撤）
 ```
 
-## 8. 组合规则速查
+## 8. 硬件 MIDI 输入（`--midi-in` 族）
+
+一次采集会话：打开一个物理 MIDI 输入端口，采固定时长，然后落**谱面**（工程音符）或
+**声音**（离线渲染 WAV）——两者可以同给，报告行分别说明各自结果。
+
+前提是 `midi-input` 构建特性。默认构建不带它，带 `--midi-in` 而未开特性 ⇒ 结构化错误
+＋逐字提示 ``本构建未启用 `midi-input` feature ⇒ `--midi-in` 不可用。重新构建时加上它:
+`cargo build -p yeban-app --features midi-input``（退出码 **3**）。
+
+- `--midi-in <port>`：端口**序号**（全十进制）或端口名**子串**（大小写敏感）。子串命中
+  多于一个 ⇒ 报错并列出候选（⛔ 不猜）；枚举不到 / 打不开 ⇒ 退出码 **3**（与
+  `--import-midi` 同一个桶）。
+- `--midi-in-seconds <n>`：采集时长，默认 **3** 秒，上限 **600** 秒（`MAX_SECONDS`）；
+  超上限或非法数字 ⇒ 用法错误（退出码 **2**）。到点**必然退出**，不会挂住。
+- `--midi-in-write-notes`：把采到的音符写进工程，每个音符一条 `Op::AddNote`（来源
+  `OpOrigin::MidiInput`），**一次提交** ⇒ 可撤销、进提交史；同一命令里的导出与
+  `--save-as` 看得到它们。
+- `--midi-in-render <path>`：把**同一批事件**推进 `EngineEvent` 环，经与设备回调**同一个**
+  `process_quantum` 离线渲染成 **24-bit WAV**；帧数 / 采样率 / 声道 / 种子取 `--export-wav`
+  的默认（8 秒 48 kHz 立体声，与 `--export-wav` 共用同一量化实现 ⇒ 产物可比）；
+  **不需要**先写工程。报告行的 `poly-notes-triggered=` 是"事件到了器件"的见证。
+  ⚠ 执行顺序：**先在未写入这批音符的工程上渲染，再写谱面** —— 否则同一批音符会被
+  环里的 `NoteOn` 与快照排程各触发一次（双触发）。
+- `--midi-in-track <序号|名字子串>`：音符写进哪条 / 事件发往哪条音轨。规则与
+  `--midi-in` 的**端口**选择同一套：全十进制 ⇒ 非主总线音轨的身份序序号，否则名字
+  子串；命中 0 条 ⇒ 列出可用音轨；命中 >1 条 ⇒ 列出候选（⛔ 不猜）。缺省 = **第一条
+  非主总线音轨**。
+
+**报告行口径**（两个**累计条数**，单位都是**条**）：
+
+- `unsupported=`：收到的消息里**不承载**的条数（系统专用 / 可变长 / 长度不符；⛔ 不是环满）。
+- `dropped-events=`：环满而**被丢弃**的事件条数（从建环累计到采集结束时那一次读）。
+
+⇒ 采了 3 秒却少听到几条时，`dropped-events` 会**明说丢了几条**，而不是悄悄少几条。
+
+**时间口径**：采集时间戳是**微秒**，按 `[MODEL-AST-001]` 的 960 PPQ 与**工程当前速度**
+（`TempoMap`，含变速映射）换算成 tick —— ⛔ 不是写死 60 BPM（审计 #17 的旧缺陷）。
+
+**它不是走带同步录制**：采集由开关起停（`--midi-in-seconds` 到点退出），`midi_in` 模块
+里 `transport` 命中 **0** ⇒ 不读走带位置、不走预备拍、不产生音频片段。已知边界：没有
+持久会话与连续泵，事件先缓存、到采集结束才处理（「采一段、处理一次」）。
+
+## 9. 组合规则速查
 
 单独给即用法错误的修饰（`--help` 末段逐条列出）：`--slice-out` / `--slice-transform` /
 `--slice-base-key` / `--slice-cuts` / `--slice-min-gap-ms` / `--slice-threshold-db`（都要跟 `--slice-audio`）、
@@ -144,3 +186,6 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
 `--stems-track-ids`（要跟 `--export-stems`）、`--render-threads`（要跟 `--export-wav`）、
 `--sampler-track`（要跟 `--track-sampler`；两个开关的条数对不上 / 同一个目标轨指定两次
 = 用法错误，退出码 **2**）。
+`--midi-in-seconds` / `--midi-in-write-notes` / `--midi-in-render` / `--midi-in-track`
+（都要跟 `--midi-in`；逐字文案 ``必须与 `--midi-in` 一起给（⛔ 单独给会被静默忽略）``，
+退出码 **2**）。

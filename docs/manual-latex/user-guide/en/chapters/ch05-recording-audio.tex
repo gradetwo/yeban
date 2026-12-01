@@ -51,6 +51,31 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Hardware MIDI input}
+
+This one has a command-line entry only --- no menu item or button in the interface.
+\texttt{--midi-in} opens a physical MIDI input port, captures for a fixed window
+(\texttt{--midi-in-seconds}, 3 seconds by default, 600 at most; the command always
+exits when the window ends), then lands the events either on the score or on sound.
+
+\begin{itemize}
+  \item Score: \texttt{--midi-in-write-notes} turns each note into one ``add note''
+        operation tagged as MIDI input, committed once $\Rightarrow$ undoable and in the
+        commit history; exports and save-as in the same command see them.
+  \item Sound: \texttt{--midi-in-render} pushes the same events through the engine event
+        ring and renders a 24-bit WAV offline; it does not need the project written
+        first. Both switches can be given together and the report line states each outcome.
+  \item Target track: \texttt{--midi-in-track} selects by index or name substring (same
+        rules as the port selector); the default is the first non-master track.
+  \item Build prerequisite: the default build has no \texttt{midi-input} feature; without
+        it the switch reports a structured error and says how to rebuild.
+\end{itemize}
+
+It is not transport-synchronised recording: capture starts and stops with the switch, it
+does not read the transport position, does not use the count-in and produces no audio
+clip; events are buffered and processed when capture ends (``capture once, process
+once'', not live monitoring).
+
 \section{Audio Clip Trim, Fade In/Out and Crossfade}
 
 \subsection{Import and place}
