@@ -75,6 +75,7 @@ pub use commit::{
 };
 pub use container::{
     ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, ProjectArchive,
+    VersionTooNewKind,
 };
 pub use error::ModelError;
 pub use ids::{AssetHash, AssetHasher, ContentHash, EntityId, PPQ, ULID_TEXT_LEN};

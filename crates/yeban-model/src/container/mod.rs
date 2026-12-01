@@ -219,6 +219,19 @@ pub struct ProjectArchive {
     pub load_notes: Vec<String>,
 }
 
+/// `ContainerError::VersionTooNew` 是哪一档版本原因。
+///
+/// 两档的 `required` / `supported` 数字形状相同（都是"文档要求 vs 本构建支持"），
+/// 只看数字分不出来；`kind` 是 UI 分流建议的唯一类型化依据（T-FIX-2002210），
+/// ⛔ 不靠匹配 `detail` 里的中英文错误串。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionTooNewKind {
+    /// 文档 `schema_version` 高于本读取器支持的上限：文件由更新版本的 Yeban 写入。
+    SchemaTooNew,
+    /// 文档 `min_reader_version` 高于本读取器版本：本读取器太旧。
+    ReaderTooOld,
+}
+
 /// `.yeban` 容器层的错误类型。
 ///
 /// 全部变体都**只**描述"为什么拒绝"，不带任何平台相关细节：同一条恶意归档在三个平台上
@@ -567,8 +580,12 @@ pub enum ContainerError {
     ///
     /// 单独成变体而不是继续塞进 `SchemaRejected`：上层要能**按类型**给出
     /// "请升级 Yeban / 下载更新 / 文件未被修改" 的提示，而不是靠匹配英文串。
+    /// 两档版本原因（T-FIX-2002210）共用这个变体，但 `kind` 必须不同 ——
+    /// 只看 `required` / `supported` 两侧数字分不出来，UI 只能靠 `kind` 分流建议。
     #[error("project requires Yeban {required}, this build supports {supported}: {detail}")]
     VersionTooNew {
+        /// 哪一档版本原因：文件太新，还是读取器太旧。
+        kind: VersionTooNewKind,
         /// 文档要求的最低 Yeban 版本（schema 版本或 min_reader_version）。
         required: u32,
         /// 本读取器/构建支持的最高版本。
@@ -884,6 +901,7 @@ pub fn read_project_document_header(
     })?;
     if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
         return Err(ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::SchemaTooNew,
             required: probe.schema_version,
             supported: crate::project::READER_SCHEMA_VERSION,
             detail: format!(
@@ -895,6 +913,7 @@ pub fn read_project_document_header(
     }
     if probe.min_reader_version > crate::project::READER_SCHEMA_VERSION {
         return Err(ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::ReaderTooOld,
             required: probe.min_reader_version,
             supported: crate::project::READER_SCHEMA_VERSION,
             detail: format!(
@@ -997,11 +1016,13 @@ pub fn read_project_container(
     // 放在反序列化之后、返回之前：此处是 GUI / TUI / CLI 打开容器的**唯一**入口。
     project.check_readable().map_err(|error| match error {
         ModelError::SchemaVersionTooNew { found, supported } => ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::SchemaTooNew,
             required: found,
             supported,
             detail: error.to_string(),
         },
         ModelError::ReaderTooOld { required, actual } => ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::ReaderTooOld,
             required,
             supported: actual,
             detail: error.to_string(),

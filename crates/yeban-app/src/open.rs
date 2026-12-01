@@ -49,7 +49,7 @@ use std::path::{Path, PathBuf};
 use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_model::container::{
-    ContainerError, ContainerLimits, ProjectArchive, read_project_container,
+    ContainerError, ContainerLimits, ProjectArchive, VersionTooNewKind, read_project_container,
 };
 use yeban_model::project::{
     AssetMetadata, ClipContent, DEFAULT_WRITER_VERSION, MediaKind, READER_SCHEMA_VERSION,
@@ -201,17 +201,21 @@ impl OpenError {
         }
     }
 
-    /// 是不是"工程由更新版本写入"：返回 `(工程要求, 本程序支持)`。
+    /// 是不是"工程由更新版本写入"：返回 `(原因档位, 工程要求, 本程序支持)`。
     ///
     /// 调用方要放升级按钮 / 发通知时按类型判断，⛔ 不匹配中英文错误串。
+    /// 两档原因（T-FIX-2002210）共用 [`ContainerError::VersionTooNew`]，但 `kind`
+    /// 不同：[`VersionTooNewKind::SchemaTooNew`] 是"文件太新"，
+    /// [`VersionTooNewKind::ReaderTooOld`] 是"读取器太旧" —— 只看两侧数字分不出来。
     #[must_use]
-    pub const fn version_too_new(&self) -> Option<(u32, u32)> {
+    pub const fn version_too_new(&self) -> Option<(VersionTooNewKind, u32, u32)> {
         match self.container() {
             Some(ContainerError::VersionTooNew {
+                kind,
                 required,
                 supported,
                 ..
-            }) => Some((*required, *supported)),
+            }) => Some((*kind, *required, *supported)),
             _ => None,
         }
     }
@@ -239,15 +243,24 @@ impl fmt::Display for OpenError {
             ),
             Self::PresetReference { detail } => write!(formatter, "预制引用校验失败: {detail}"),
             Self::Container(ContainerError::VersionTooNew {
+                kind,
                 required,
                 supported,
                 ..
-            }) => write!(
-                formatter,
-                "这个工程由更新版本的 Yeban 写入（工程版本 {required}，当前程序支持到 {supported}）。\
-                 请升级 Yeban 后重新打开；下载/检查更新: {UPGRADE_URL}。\
-                 本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。"
-            ),
+            }) => match kind {
+                VersionTooNewKind::SchemaTooNew => write!(
+                    formatter,
+                    "这个工程由更新版本的 Yeban 写入（工程版本 {required}，当前程序支持到 {supported}）。\
+                     请升级 Yeban 后重新打开；下载/检查更新: {UPGRADE_URL}。\
+                     本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。"
+                ),
+                VersionTooNewKind::ReaderTooOld => write!(
+                    formatter,
+                    "这个工程要求读取器版本达到 {required}，当前读取器是 {supported}。\
+                     请升级 Yeban 到支持该工程的版本后重新打开；下载/检查更新: {UPGRADE_URL}。\
+                     本程序没有强行用旧版本改写它，当前文件未修改（避免丢掉新版本字段）。"
+                ),
+            },
             Self::Container(error) => write!(formatter, "容器被拒绝: {error}"),
             Self::NotAYebanContainer { path, container } => write!(
                 formatter,

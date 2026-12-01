@@ -27,7 +27,9 @@ use yeban_app::open::{
     MAX_PROJECT_FILE_BYTES, OpenError, ProjectOpenOptions, open_project_archive_file,
     open_project_file,
 };
-use yeban_model::container::{ContainerError, ContainerLimits, write_project_container};
+use yeban_model::container::{
+    ContainerError, ContainerLimits, VersionTooNewKind, write_project_container,
+};
 use yeban_model::ids::AssetHash;
 use yeban_model::project::READER_SCHEMA_VERSION;
 use yeban_model::samples::filled_project;
@@ -143,8 +145,12 @@ fn newer_project_reports_an_actionable_upgrade_prompt() {
     let error = open_project_file(&path).expect_err("更新版本工程必须被拒绝");
     assert_eq!(
         error.version_too_new(),
-        Some((READER_SCHEMA_VERSION + 1, READER_SCHEMA_VERSION)),
-        "上层必须能按类型拿到两侧版本，才能放升级按钮/通知"
+        Some((
+            VersionTooNewKind::SchemaTooNew,
+            READER_SCHEMA_VERSION + 1,
+            READER_SCHEMA_VERSION
+        )),
+        "上层必须能按类型拿到原因档位与两侧版本，才能放升级按钮/通知"
     );
     let text = error.to_string();
     assert!(
@@ -154,6 +160,51 @@ fn newer_project_reports_an_actionable_upgrade_prompt() {
     assert!(
         text.contains("请升级 Yeban"),
         "必须明确告诉用户升级 Yeban；实际: {text}"
+    );
+    assert!(
+        text.contains("https://github.com/gradetwo/yeban/releases"),
+        "必须给出可操作的下载/更新入口；实际: {text}"
+    );
+    assert!(
+        text.contains("未修改"),
+        "必须说明旧版本没有改写这个文件；实际: {text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `min_reader_version` 过高的工程：错误必须是**另一条**可区分的读取器太旧提示，
+/// 不能与"文件太新"那条升级提示混为一谈（T-FIX-2002210）。
+#[test]
+fn older_reader_reports_a_distinct_reader_too_old_prompt() {
+    let mut project = filled_project();
+    project.min_reader_version = READER_SCHEMA_VERSION + 1;
+    let bytes = write_project_container(&project, b"older-reader-history", &BTreeMap::new())
+        .expect("写出容器");
+
+    let dir = std::env::temp_dir().join(format!("yeban-open-older-reader-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    let path = dir.join("older-reader.yeban");
+    std::fs::write(&path, &bytes).expect("写临时容器");
+
+    let error = open_project_file(&path).expect_err("读取器太旧的工程必须被拒绝");
+    assert_eq!(
+        error.version_too_new(),
+        Some((
+            VersionTooNewKind::ReaderTooOld,
+            READER_SCHEMA_VERSION + 1,
+            READER_SCHEMA_VERSION
+        )),
+        "上层必须能按类型区分读取器太旧与文件太新"
+    );
+    let text = error.to_string();
+    assert!(
+        text.contains("要求读取器版本"),
+        "读取器太旧必须明确说读取器版本不够；实际: {text}"
+    );
+    assert!(
+        !text.contains("由更新版本的 Yeban 写入"),
+        "读取器太旧不能复用文件太新的文案；实际: {text}"
     );
     assert!(
         text.contains("https://github.com/gradetwo/yeban/releases"),

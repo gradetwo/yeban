@@ -13,10 +13,10 @@ use std::process::Command;
 use proptest::prelude::*;
 use yeban_model::container::{
     ASSETS_DIR, ContainerEntry, ContainerError, ContainerLimits, HISTORY_DAG_NAME,
-    PROJECT_JSON_NAME, PROPOSALS_JSON_NAME, ProjectArchive, asset_entry_name, read_container,
-    read_project_container, read_project_document_header, write_container, write_project_container,
-    write_project_container_borrowed, write_project_container_with_presets_borrowed,
-    write_project_container_with_proposals_borrowed,
+    PROJECT_JSON_NAME, PROPOSALS_JSON_NAME, ProjectArchive, VersionTooNewKind, asset_entry_name,
+    read_container, read_project_container, read_project_document_header, write_container,
+    write_project_container, write_project_container_borrowed,
+    write_project_container_with_presets_borrowed, write_project_container_with_proposals_borrowed,
 };
 use yeban_model::project::READER_SCHEMA_VERSION;
 use yeban_model::{AssetHash, YebanProjectV1};
@@ -625,10 +625,12 @@ fn newer_schema_version_gets_the_dedicated_version_error() {
 
     match read_project_container(&bytes, &ContainerLimits::default()) {
         Err(ContainerError::VersionTooNew {
+            kind,
             required,
             supported,
             detail,
         }) => {
+            assert_eq!(kind, VersionTooNewKind::SchemaTooNew);
             assert_eq!(required, READER_SCHEMA_VERSION + 1);
             assert_eq!(supported, READER_SCHEMA_VERSION);
             assert!(
@@ -641,10 +643,12 @@ fn newer_schema_version_gets_the_dedicated_version_error() {
 
     match read_project_document_header(&bytes, &ContainerLimits::default()) {
         Err(ContainerError::VersionTooNew {
+            kind,
             required,
             supported,
             ..
         }) => {
+            assert_eq!(kind, VersionTooNewKind::SchemaTooNew);
             assert_eq!(required, READER_SCHEMA_VERSION + 1);
             assert_eq!(supported, READER_SCHEMA_VERSION);
         }
@@ -664,6 +668,7 @@ fn newer_min_reader_version_gets_the_dedicated_version_error() {
     assert_eq!(
         read_project_container(&bytes, &ContainerLimits::default()),
         Err(ContainerError::VersionTooNew {
+            kind: VersionTooNewKind::ReaderTooOld,
             required: READER_SCHEMA_VERSION + 1,
             supported: READER_SCHEMA_VERSION,
             detail: format!(
@@ -672,6 +677,48 @@ fn newer_min_reader_version_gets_the_dedicated_version_error() {
                 READER_SCHEMA_VERSION
             ),
         })
+    );
+}
+
+/// 两种版本原因必须拿到**不同**的 `kind`：`schema_version` 过新是"文件太新"，
+/// `min_reader_version` 过高是"读取器太旧"（T-FIX-2002210）。只看 `required` /
+/// `supported` 两侧数字分不出来 —— 两档的数字形状相同，UI 只能靠 `kind` 分流建议。
+#[test]
+fn version_rejection_kind_distinguishes_the_two_causes() {
+    let too_new = YebanProjectV1 {
+        schema_version: READER_SCHEMA_VERSION + 1,
+        ..YebanProjectV1::default()
+    };
+    let too_new_bytes =
+        write_project_container(&too_new, b"[]", &BTreeMap::new()).expect("写出容器");
+    let old_reader = YebanProjectV1 {
+        min_reader_version: READER_SCHEMA_VERSION + 1,
+        ..YebanProjectV1::default()
+    };
+    let old_reader_bytes =
+        write_project_container(&old_reader, b"[]", &BTreeMap::new()).expect("写出容器");
+
+    let kind_of = |bytes: &[u8]| match read_project_container(bytes, &ContainerLimits::default()) {
+        Err(ContainerError::VersionTooNew { kind, .. }) => kind,
+        other => panic!("版本过新工程必须报 VersionTooNew，实际：{other:?}"),
+    };
+    assert_eq!(kind_of(&too_new_bytes), VersionTooNewKind::SchemaTooNew);
+    assert_eq!(kind_of(&old_reader_bytes), VersionTooNewKind::ReaderTooOld);
+    assert_ne!(kind_of(&too_new_bytes), kind_of(&old_reader_bytes));
+
+    // 版本头预检（T-FIX-296）必须与全文入口给出同一个 kind。
+    let header_kind_of =
+        |bytes: &[u8]| match read_project_document_header(bytes, &ContainerLimits::default()) {
+            Err(ContainerError::VersionTooNew { kind, .. }) => kind,
+            other => panic!("版本头预检必须报 VersionTooNew，实际：{other:?}"),
+        };
+    assert_eq!(
+        header_kind_of(&too_new_bytes),
+        VersionTooNewKind::SchemaTooNew
+    );
+    assert_eq!(
+        header_kind_of(&old_reader_bytes),
+        VersionTooNewKind::ReaderTooOld
     );
 }
 
