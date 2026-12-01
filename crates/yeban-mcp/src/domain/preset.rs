@@ -21,10 +21,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use yeban_model::preset::{
-    PRESET_MAX_BYTES, Preset, PresetScope, PresetSend, TrackPresetSnapshot,
-    default_preset_id_for_instrument, embedded_entry_name, instrument_sfz_path,
-    legacy_user_preset_library_dir, preset_id_from_embedded_entry, slug_for_sfz_path,
-    strip_param_pairs, user_preset_library_dir, validate_preset_id,
+    PRESET_MAX_BYTES, Preset, PresetConvolution, PresetReverb, PresetScope, PresetSend,
+    TrackPresetSnapshot, default_preset_id_for_instrument, effect_param_pairs, embedded_entry_name,
+    instrument_sfz_path, legacy_user_preset_library_dir, preset_id_from_embedded_entry,
+    slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
 };
 use yeban_model::{
     DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue, RoutingKind,
@@ -841,16 +841,41 @@ pub fn build_apply_ops(
         }
         applied.push("strip".to_owned());
     }
-    // ③ 其余四件（effects 类）。
+    // ③ 其余四件（effects 类）。混响 / 卷积的参数对由各自的结构体给出 ——
+    // 字段名已与引擎规范名对齐（`reverb_wet`、`conv_predelay_s` 等），不再走
+    // 「对象键原样加前缀」的通用投影，避免 `mix` 变成引擎不认的 `reverb_mix`。
     if categories.contains(&"effects") {
-        for (kind, label, params) in [
-            ("saturation", "Saturation", preset.saturation.as_ref()),
-            ("reverb", "Reverb", preset.reverb.as_ref()),
-            ("convolution", "Convolution", preset.convolution.as_ref()),
-            ("delay", "Delay", preset.delay.as_ref()),
+        for (label, pairs) in [
+            (
+                "Saturation",
+                preset
+                    .saturation
+                    .as_ref()
+                    .map(|params| effect_param_pairs("saturation", params)),
+            ),
+            (
+                "Reverb",
+                preset
+                    .reverb
+                    .as_ref()
+                    .map(yeban_model::preset::PresetReverb::param_pairs),
+            ),
+            (
+                "Convolution",
+                preset
+                    .convolution
+                    .as_ref()
+                    .map(yeban_model::preset::PresetConvolution::param_pairs),
+            ),
+            (
+                "Delay",
+                preset
+                    .delay
+                    .as_ref()
+                    .map(|params| effect_param_pairs("delay", params)),
+            ),
         ] {
-            let Some(params) = params else { continue };
-            let pairs = yeban_model::preset::effect_param_pairs(kind, params);
+            let Some(pairs) = pairs else { continue };
             if pairs.is_empty() {
                 continue;
             }
@@ -1359,8 +1384,6 @@ pub fn build_save_preset(
     };
     for (kind, slot) in [
         ("saturation", &mut preset.saturation),
-        ("reverb", &mut preset.reverb),
-        ("convolution", &mut preset.convolution),
         ("delay", &mut preset.delay),
     ] {
         let Some(params) = snapshot.effects.get(kind).and_then(Value::as_object) else {
@@ -1373,6 +1396,25 @@ pub fn build_save_preset(
         if !pairs.is_empty() {
             *slot = Some(nest_effect(kind, &pairs));
         }
+    }
+    // 混响 / 卷积：从设备参数名反向收成结构体（键集合与引擎规范名同源）。
+    // 设备上若还挂着引擎不认的旧键（`reverb_mix` / `reverb_width` 等），
+    // 这里**响亮拒绝**并点名，不写出一份投影后仍是假话的预制。
+    if let Some(params) = snapshot.effects.get("reverb").and_then(Value::as_object) {
+        preset.reverb = Some(
+            PresetReverb::from_engine_params(params)
+                .map_err(|detail| preset_fault(format!("预制混响段不合法：{detail}")))?,
+        );
+    }
+    if let Some(params) = snapshot
+        .effects
+        .get("convolution")
+        .and_then(Value::as_object)
+    {
+        preset.convolution = Some(
+            PresetConvolution::from_engine_params(params)
+                .map_err(|detail| preset_fault(format!("预制卷积段不合法：{detail}")))?,
+        );
     }
     let bytes = serde_json::to_string_pretty(&preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;

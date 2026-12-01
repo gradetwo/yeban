@@ -73,9 +73,9 @@
     }
   ],
   "convolution": {
-    "pre_delay_s": 0.0,
-    "dry": 1.0,
-    "wet": 0.25,
-    "ir_gain_db": 0.0
+    "conv_predelay_s": 0.0,
+    "conv_dry": 1.0,
+    "conv_wet": 0.25,
+    "conv_ir_gain_db": 0.0
   }
 }

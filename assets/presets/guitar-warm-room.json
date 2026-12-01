@@ -80,10 +80,9 @@
     "asym": 0.0
   },
   "reverb": {
-    "size": 0.45,
-    "damp": 0.35,
-    "mix": 0.25,
-    "width": 0.8,
-    "predelay": 0.012
+    "reverb_size": 0.45,
+    "reverb_damp": 0.35,
+    "reverb_wet": 0.25,
+    "reverb_predelay_s": 0.012
   }
 }

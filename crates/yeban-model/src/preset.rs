@@ -85,6 +85,17 @@ pub enum PresetScope {
     Instrument,
 }
 
+/// 发送所用的混响器件：名字与引擎插入器件同源（`freeverb` / `convolution`），
+/// 只作记录、不建设备；拼错名字由 serde 的 unknown variant 错误**响亮拒绝**。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PresetSendEffect {
+    /// Freeverb 混响（引擎侧 `reverb_*` 参数）。
+    Freeverb,
+    /// 卷积混响（引擎侧 `conv_*` 参数）。
+    Convolution,
+}
+
 /// 预制里的一条发送：目标 Aux 名与增益（dB）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PresetSend {
@@ -95,7 +106,185 @@ pub struct PresetSend {
     pub gain_db: Option<f32>,
     /// 该发送走的效果（`freeverb` / `convolution`），仅作记录，不建设备。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effect: Option<String>,
+    pub effect: Option<PresetSendEffect>,
+}
+
+/// 预制混响段：**键名就是引擎参数名**（`crates/yeban-engine/src/insert.rs` §8.1），
+/// 不再靠"短键 + 前缀"二次投影，预制与设备因此共用同一份词表。
+///
+/// 引擎认的名字：`reverb_size` / `reverb_damp` / `reverb_wet`（`reverb_wet_mix` 是
+/// 别名，预制一律写 `reverb_wet`）/ `reverb_predelay_s`。
+///
+/// ⛔ 不收旧键 `mix` / `width` / `predelay`：`mix` 投影出来是 `reverb_mix`，引擎
+/// **刻意不认**（那名字在既有判据里表示"弄不懂的效果器"）；`width` 在单声道插入点
+/// 没有作用面，引擎也不认 `reverb_width`。带这些旧键的预制解析即报 `unknown field`，
+/// 不静默丢键。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PresetReverb {
+    /// 房间大小。
+    pub reverb_size: f32,
+    /// 阻尼。
+    pub reverb_damp: f32,
+    /// 湿声比例。
+    pub reverb_wet: f32,
+    /// 预延迟（秒）。
+    pub reverb_predelay_s: f32,
+}
+
+impl PresetReverb {
+    /// 本段的参数名全集（与 JSON 键、引擎参数名同一组字符串）。
+    pub const ENGINE_PARAMS: [&'static str; 4] = [
+        "reverb_size",
+        "reverb_damp",
+        "reverb_wet",
+        "reverb_predelay_s",
+    ];
+
+    /// 投影成引擎参数对（键名原样，不再加前缀）。
+    #[must_use]
+    pub fn param_pairs(&self) -> Vec<(String, f32)> {
+        vec![
+            ("reverb_size".to_owned(), self.reverb_size),
+            ("reverb_damp".to_owned(), self.reverb_damp),
+            ("reverb_wet".to_owned(), self.reverb_wet),
+            ("reverb_predelay_s".to_owned(), self.reverb_predelay_s),
+        ]
+    }
+
+    /// 从轨上 `Preset: Reverb` 设备的引擎参数名反向收段（另存预制的路径）。
+    ///
+    /// # Errors
+    ///
+    /// 出现引擎不认的键（含旧键 `reverb_mix` / `reverb_width`）、缺字段、非数。
+    pub fn from_engine_params(params: &serde_json::Map<String, Value>) -> Result<Self, String> {
+        let mut reverb_size: Option<f32> = None;
+        let mut reverb_damp: Option<f32> = None;
+        let mut reverb_wet: Option<f32> = None;
+        let mut reverb_predelay_s: Option<f32> = None;
+        for (name, value) in params {
+            let slot = match name.as_str() {
+                "reverb_size" => &mut reverb_size,
+                "reverb_damp" => &mut reverb_damp,
+                "reverb_wet" | "reverb_wet_mix" => &mut reverb_wet,
+                "reverb_predelay_s" | "reverb_predelay" => &mut reverb_predelay_s,
+                other => {
+                    return Err(format!(
+                        "混响段含引擎不认的键 `{other}`（只认 {}）",
+                        Self::ENGINE_PARAMS.join(" / ")
+                    ));
+                }
+            };
+            let Some(number) = value.as_f64() else {
+                return Err(format!("混响参数 `{name}` 不是数值"));
+            };
+            #[allow(clippy::cast_possible_truncation)]
+            let number = number as f32;
+            if !number.is_finite() {
+                return Err(format!("混响参数 `{name}` 非有限"));
+            }
+            *slot = Some(number);
+        }
+        Ok(Self {
+            reverb_size: reverb_size.ok_or_else(|| "混响段缺 `reverb_size`".to_owned())?,
+            reverb_damp: reverb_damp.ok_or_else(|| "混响段缺 `reverb_damp`".to_owned())?,
+            reverb_wet: reverb_wet.ok_or_else(|| "混响段缺 `reverb_wet`".to_owned())?,
+            reverb_predelay_s: reverb_predelay_s
+                .ok_or_else(|| "混响段缺 `reverb_predelay_s`".to_owned())?,
+        })
+    }
+}
+
+/// 预制卷积混响段：键名就是引擎参数名（`crates/yeban-engine/src/insert.rs` §9.3）。
+///
+/// ⛔ 不收旧键 `pre_delay_s` / `ir_gain_db`：那是"缺 `conv_` 前缀"的短名，
+/// 只留给既有工程数据的别名路径，预制文件一律写 `conv_predelay_s` / `conv_ir_gain_db`。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PresetConvolution {
+    /// 预延迟（秒）。
+    pub conv_predelay_s: f32,
+    /// 干声比例。
+    pub conv_dry: f32,
+    /// 湿声比例。
+    pub conv_wet: f32,
+    /// IR 增益（dB）。
+    pub conv_ir_gain_db: f32,
+    /// IR 衰减时间常数（秒）；缺省不写 = 引擎缺省。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conv_ir_decay_s: Option<f32>,
+}
+
+impl PresetConvolution {
+    /// 本段的参数名全集（含可选键）。
+    pub const ENGINE_PARAMS: [&'static str; 5] = [
+        "conv_predelay_s",
+        "conv_dry",
+        "conv_wet",
+        "conv_ir_gain_db",
+        "conv_ir_decay_s",
+    ];
+
+    /// 投影成引擎参数对（可选键为 `None` 时不产出）。
+    #[must_use]
+    pub fn param_pairs(&self) -> Vec<(String, f32)> {
+        let mut pairs = vec![
+            ("conv_predelay_s".to_owned(), self.conv_predelay_s),
+            ("conv_dry".to_owned(), self.conv_dry),
+            ("conv_wet".to_owned(), self.conv_wet),
+            ("conv_ir_gain_db".to_owned(), self.conv_ir_gain_db),
+        ];
+        if let Some(decay_s) = self.conv_ir_decay_s {
+            pairs.push(("conv_ir_decay_s".to_owned(), decay_s));
+        }
+        pairs
+    }
+
+    /// 从轨上 `Preset: Convolution` 设备的引擎参数名反向收段（另存预制的路径）。
+    ///
+    /// # Errors
+    ///
+    /// 出现引擎不认的键、缺必填字段、非数。
+    pub fn from_engine_params(params: &serde_json::Map<String, Value>) -> Result<Self, String> {
+        let mut conv_predelay_s: Option<f32> = None;
+        let mut conv_dry: Option<f32> = None;
+        let mut conv_wet: Option<f32> = None;
+        let mut conv_ir_gain_db: Option<f32> = None;
+        let mut conv_ir_decay_s: Option<f32> = None;
+        for (name, value) in params {
+            let slot = match name.as_str() {
+                "conv_predelay_s" | "conv_pre_delay_s" | "conv_predelay" => &mut conv_predelay_s,
+                "conv_dry" => &mut conv_dry,
+                "conv_wet" | "conv_wet_mix" => &mut conv_wet,
+                "conv_ir_gain_db" | "conv_ir_gain" => &mut conv_ir_gain_db,
+                "conv_ir_decay_s" | "conv_ir_decay" => &mut conv_ir_decay_s,
+                other => {
+                    return Err(format!(
+                        "卷积段含引擎不认的键 `{other}`（只认 {}）",
+                        Self::ENGINE_PARAMS.join(" / ")
+                    ));
+                }
+            };
+            let Some(number) = value.as_f64() else {
+                return Err(format!("卷积参数 `{name}` 不是数值"));
+            };
+            #[allow(clippy::cast_possible_truncation)]
+            let number = number as f32;
+            if !number.is_finite() {
+                return Err(format!("卷积参数 `{name}` 非有限"));
+            }
+            *slot = Some(number);
+        }
+        Ok(Self {
+            conv_predelay_s: conv_predelay_s
+                .ok_or_else(|| "卷积段缺 `conv_predelay_s`".to_owned())?,
+            conv_dry: conv_dry.ok_or_else(|| "卷积段缺 `conv_dry`".to_owned())?,
+            conv_wet: conv_wet.ok_or_else(|| "卷积段缺 `conv_wet`".to_owned())?,
+            conv_ir_gain_db: conv_ir_gain_db
+                .ok_or_else(|| "卷积段缺 `conv_ir_gain_db`".to_owned())?,
+            conv_ir_decay_s,
+        })
+    }
 }
 
 /// 预制文件 v1（JSON）。
@@ -135,12 +324,14 @@ pub struct Preset {
     /// 饱和参数（完整对象；无则 `None`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saturation: Option<Value>,
-    /// 混响参数（完整对象；无则 `None`）。
+    /// 混响参数（完整对象；无则 `None`）。字段名与引擎 `reverb_*` 同源，
+    /// 未知键解析即报错（见 [`PresetReverb`]）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reverb: Option<Value>,
-    /// 卷积混响参数（完整对象；无则 `None`）。
+    pub reverb: Option<PresetReverb>,
+    /// 卷积混响参数（完整对象；无则 `None`）。字段名与引擎 `conv_*` 同源，
+    /// 未知键解析即报错（见 [`PresetConvolution`]）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub convolution: Option<Value>,
+    pub convolution: Option<PresetConvolution>,
     /// 延迟参数（完整对象；无则 `None`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<Value>,
@@ -305,6 +496,25 @@ impl Preset {
                     field: "sends",
                     detail: "发送增益必须有限".to_owned(),
                 });
+            }
+        }
+        // 四件里的两件（混响 / 卷积）已是结构体：键集合由 `deny_unknown_fields`
+        // 把住，这里再兜"非有限值"一条，保证落到 `preset_device` 前是干净的数。
+        for (field, pairs) in [
+            ("reverb", self.reverb.map(|reverb| reverb.param_pairs())),
+            (
+                "convolution",
+                self.convolution
+                    .map(|convolution| convolution.param_pairs()),
+            ),
+        ] {
+            for (name, value) in pairs.into_iter().flatten() {
+                if !value.is_finite() {
+                    return Err(PresetError::InvalidField {
+                        field,
+                        detail: format!("参数 `{name}` 必须有限"),
+                    });
+                }
             }
         }
         Ok(())
