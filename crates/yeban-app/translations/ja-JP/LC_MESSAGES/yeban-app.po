@@ -773,11 +773,11 @@ msgstr "フォーカス：{}"
 msgid "最大化 / 还原底部控制台"
 msgstr "下部コンソールを最大化／復元"
 
-msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M / F3]"
-msgstr "最大化を終了／復元 [Cmd/Ctrl+Alt+M / F3]"
+msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M]"
+msgstr "最大化を終了／復元 [Cmd/Ctrl+Alt+M]"
 
-msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Ctrl+Alt+M / F3]"
-msgstr "このビューを全画面表示（ピアノロール／ミキサーコンソール）[Ctrl+Alt+M / F3]"
+msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]"
+msgstr "このビューを全画面表示（ピアノロール／ミキサーコンソール）[Cmd/Ctrl+Alt+M]"
 
 msgid "当前轨道无挂载设备"
 msgstr "現在のトラックにデバイスなし"

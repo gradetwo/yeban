@@ -773,11 +773,11 @@ msgstr "Fokus: {}"
 msgid "最大化 / 还原底部控制台"
 msgstr "Untere Konsole maximieren / wiederherstellen"
 
-msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M / F3]"
-msgstr "Maximierung beenden / wiederherstellen [Cmd/Ctrl+Alt+M / F3]"
+msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M]"
+msgstr "Maximierung beenden / wiederherstellen [Cmd/Ctrl+Alt+M]"
 
-msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Ctrl+Alt+M / F3]"
-msgstr "Diese Ansicht maximieren (Piano-Rolle / Mischpult) [Ctrl+Alt+M / F3]"
+msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]"
+msgstr "Diese Ansicht maximieren (Piano-Rolle / Mischpult) [Cmd/Ctrl+Alt+M]"
 
 msgid "当前轨道无挂载设备"
 msgstr "Keine Geräte auf der aktuellen Spur"

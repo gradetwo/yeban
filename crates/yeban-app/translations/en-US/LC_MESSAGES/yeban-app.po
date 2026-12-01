@@ -773,11 +773,11 @@ msgstr "Focused: {}"
 msgid "最大化 / 还原底部控制台"
 msgstr "Maximize / Restore the Lower Console"
 
-msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M / F3]"
-msgstr "Exit Maximize / Restore [Cmd/Ctrl+Alt+M / F3]"
+msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M]"
+msgstr "Exit Maximize / Restore [Cmd/Ctrl+Alt+M]"
 
-msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Ctrl+Alt+M / F3]"
-msgstr "Maximize This View Full-Screen (Piano Roll / Mixer) [Ctrl+Alt+M / F3]"
+msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]"
+msgstr "Maximize This View Full-Screen (Piano Roll / Mixer) [Cmd/Ctrl+Alt+M]"
 
 msgid "当前轨道无挂载设备"
 msgstr "No Devices on the Current Track"

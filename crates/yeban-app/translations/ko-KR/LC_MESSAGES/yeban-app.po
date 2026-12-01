@@ -773,11 +773,11 @@ msgstr "포커스: {}"
 msgid "最大化 / 还原底部控制台"
 msgstr "하단 콘솔 최대화 / 복원"
 
-msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M / F3]"
-msgstr "최대화 종료 / 복원 [Cmd/Ctrl+Alt+M / F3]"
+msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M]"
+msgstr "최대화 종료 / 복원 [Cmd/Ctrl+Alt+M]"
 
-msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Ctrl+Alt+M / F3]"
-msgstr "이 보기 전체 화면으로 최대화 (피아노 롤 / 믹서 콘솔) [Ctrl+Alt+M / F3]"
+msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]"
+msgstr "이 보기 전체 화면으로 최대화 (피아노 롤 / 믹서 콘솔) [Cmd/Ctrl+Alt+M]"
 
 msgid "当前轨道无挂载设备"
 msgstr "현재 트랙에 장착된 디바이스 없음"
