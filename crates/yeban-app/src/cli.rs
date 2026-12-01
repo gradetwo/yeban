@@ -12742,12 +12742,16 @@ mod author_report_tests {
         dir
     }
 
-    /// 红对照：两个开关指向同一文件 ⇒ run_batch 在任何写盘前就拒绝（Usage）。
+    /// 同路径在**参数校验阶段**就被拒（不再是 run_batch 的运行期裁决）。
+    ///
+    /// ⚠ 本判据原先断言"解析必须成功，冲突由 `run_batch` 拒绝"——`ISS-MX3391V3-E96320`
+    /// 把拒绝前移到 `parse()` 之后，旧断言已过期（同路径解析期拒绝的唯一判据见
+    /// `export_midi_and_save_as_same_target_is_a_usage_error_at_parse`）。
     #[test]
     fn export_midi_and_save_as_same_path_is_rejected() {
         let dir = tfix2002193_dir("same");
         let target = dir.join("song.mid");
-        let options = parse(&[
+        let error = parse(&[
             "--open".to_owned(),
             dir.join("song.yeban").display().to_string(),
             "--export-midi".to_owned(),
@@ -12755,24 +12759,27 @@ mod author_report_tests {
             "--save-as".to_owned(),
             target.display().to_string(),
         ])
-        .expect("解析必须成功（冲突是运行期裁决，不是解析期）");
-        let error = run_batch(&options).expect_err("同路径必须拒绝");
-        assert_eq!(error.exit_code(), EXIT_USAGE, "同路径冲突是用法错: {error}");
+        .expect_err("同路径必须在解析阶段拒绝");
+        assert_eq!(error, ParseError::ExportMidiSaveAsSamePath);
+        let text = error.to_string();
         assert!(
-            error.to_string().contains("同一文件"),
-            "必须报清是同一文件冲突: {error}"
+            text.contains("--export-midi") && text.contains("--save-as") && text.contains("不同"),
+            "错误文案必须点名两个输出并说明必须不同，实际: {text}"
         );
         assert!(!target.exists(), "拒绝前不得写出任何文件");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `./x.mid` 与 `x.mid` 也必须被认成同一路径（规范化后相等）。
+    ///
+    /// ⚠ 同 [`export_midi_and_save_as_same_path_is_rejected`]：拒绝已前移到解析期，
+    /// 这里改为断言 `parse()` 直接给出 `ExportMidiSaveAsSamePath`。
     #[test]
     fn export_midi_and_save_as_normalized_same_path_is_rejected() {
         let dir = tfix2002193_dir("normalized");
         let direct = dir.join("song.mid");
         let dotted = dir.join(".").join("song.mid");
-        let options = parse(&[
+        let error = parse(&[
             "--open".to_owned(),
             dir.join("song.yeban").display().to_string(),
             "--export-midi".to_owned(),
@@ -12780,9 +12787,8 @@ mod author_report_tests {
             "--save-as".to_owned(),
             dotted.display().to_string(),
         ])
-        .expect("解析必须成功");
-        let error = run_batch(&options).expect_err("规范化同路径必须拒绝");
-        assert_eq!(error.exit_code(), EXIT_USAGE, "{error}");
+        .expect_err("规范化同路径必须在解析阶段拒绝");
+        assert_eq!(error, ParseError::ExportMidiSaveAsSamePath);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
