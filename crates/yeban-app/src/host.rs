@@ -8679,6 +8679,10 @@ pub struct ProductionLoop {
     /// 期望重开（块大小、工程采样率、共享模式都在里面）。⛔ 不存第二份选择 ——
     /// 设备名仍只住在 `audio_output_device`。
     last_device_config: Option<yeban_engine::device::EngineConfig>,
+    /// 上一次**尝试**开设备腿时用的配置（T-FIX-2003138）：首次失败也要留下期望，
+    /// 端点看护才能在设备后来出现时自动重开。与 `last_device_config` 的语义分开：
+    /// 本字段只表示"最后试过的配置"，不表示"现在有设备腿"。
+    last_device_attempt: Option<yeban_engine::device::EngineConfig>,
     /// 端点看护（T-FIX-225）：1 Hz 闸门 + 指数退避 + 失败次数。
     device_watch: DeviceWatch,
     /// ⭐ `T-FIX-240`：上一次在这一跳报过的 `transport_dropped_total` 读数。
@@ -8862,6 +8866,7 @@ impl ProductionLoop {
             audio_output_device: None,
             follow: ArrangementFollow::new(),
             last_device_config: None,
+            last_device_attempt: None,
             device_watch: DeviceWatch::default(),
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
@@ -8882,6 +8887,7 @@ impl ProductionLoop {
             audio_output_device: None,
             follow: ArrangementFollow::new(),
             last_device_config: None,
+            last_device_attempt: None,
             device_watch: DeviceWatch::default(),
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
@@ -8906,6 +8912,10 @@ impl ProductionLoop {
         &mut self,
         config: yeban_engine::device::EngineConfig,
     ) -> Result<DeviceOpening, EngineHostError> {
+        // ⭐ T-FIX-2003138：先记**尝试**，再真的开。`open_device_on` 失败时下面的
+        // `?` 会提前返回，但 `last_device_attempt` 必须留下 —— 否则首次打开失败后
+        // 看护没有任何"同一份期望"可用，插上设备也永远不会自动重开。
+        self.last_device_attempt = Some(config);
         // ⭐ T-FIX-71：按**当前选择**开（`audio_output_device`，装配点从设置
         // 读入、面板改选时更新）；`None` = 系统默认设备（现行为）。
         let (opening, collector) = self
@@ -8981,7 +8991,10 @@ impl ProductionLoop {
     ///   选了谁就用谁）；
     /// - 工程状态（走带位置、参数自动化、监听开关）由 `open_device_on` 的交接步骤带走，
     ///   本函数不碰；
-    /// - 没有设备腿（控制驱动形态）时什么都不做 —— 那种形态没有端点可谈。
+    /// - 没有设备腿且**从未成功开过**（首次打开失败 / 启动时设备不在场）时，用
+    ///   最近一次尝试的配置继续按退避重试（T-FIX-2003138）—— 设备后来插上仍能自动出声；
+    /// - 没有设备腿但曾经成功开过（主动关闭 / `reload`）时保持原行为，不自动重开；
+    /// - 没有引擎（`without_engine` 控制驱动形态）时什么都不做 —— 那种形态没有端点可谈。
     pub fn watch_device(&mut self, ui: &MainWindow, now: std::time::Instant) {
         if self
             .device_watch
@@ -8991,12 +9004,25 @@ impl ProductionLoop {
             return;
         }
         self.device_watch.last_check = Some(now);
-        // 没开过设备腿（或从没成功过）⇒ 没有"同一份期望"可复用。
-        let Some(config) = self.last_device_config else {
+        // 没有引擎就没有设备腿可谈（`without_engine` 形态），⛔ 不要在这里反复报错。
+        if !self.has_engine() {
+            return;
+        }
+        // ⭐ T-FIX-2003138：优先用**最近一次尝试**的配置，而不是只认成功过的配置。
+        // 首次打开失败时 `last_device_config` 仍是 `None`，但 `last_device_attempt`
+        // 已经由 `open_device` 写下 —— 看护因此还能在设备后来出现时重开。
+        let Some(config) = self.last_device_attempt.or(self.last_device_config) else {
             return;
         };
         let health = self.engine.borrow().device_health();
         let Some(health) = health else {
+            // 没有设备腿：只有“从未成功开过”才说明是首次失败/端点缺失，允许重试。
+            // 成功过再回到 `None` 是主动关闭或重载（`reload` 会 `close_device`），
+            // 保持既有语义，不自动重开。
+            if self.last_device_config.is_some() {
+                return;
+            }
+            self.reopen_device(ui, config, now);
             return;
         };
         // 活性：设备腿在跑就一定在推量子（与是否播放无关，停播也是满速空跑）。
@@ -9051,6 +9077,18 @@ impl ProductionLoop {
                 return;
             }
         }
+        self.reopen_device(ui, config, now);
+    }
+
+    /// 端点看护的**重开一步**（T-FIX-2003138）：退避检查 + `open_device` +
+    /// 成功/失败日志与用户提示。设备腿存在时的既有重建路径与“首次失败后
+    /// 没有设备腿”的路径共用这一段，避免两套读数各走各的。
+    fn reopen_device(
+        &mut self,
+        ui: &MainWindow,
+        config: yeban_engine::device::EngineConfig,
+        now: std::time::Instant,
+    ) {
         if self.device_watch.next_attempt.is_some_and(|at| now < at) {
             return;
         }
