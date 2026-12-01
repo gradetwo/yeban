@@ -70,7 +70,8 @@ fn startup_detection_and_loud_disposition() {
         "清理循环必须只遍历 `stale_temps`"
     );
     assert!(
-        HOST.contains("for foreign in &report.foreign") && HOST.contains("未处理（不属于当前工程）"),
+        HOST.contains("for foreign in &report.foreign")
+            && HOST.contains("未处理（不属于当前工程）"),
         "别家工程的草稿/临时文件必须响亮报告且不删"
     );
     assert!(

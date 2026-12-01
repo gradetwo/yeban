@@ -127,10 +127,7 @@ pub const STALE_TEMP_MIN_AGE_SECS: u64 = 60;
 /// `notes.tmp-1.txt`、`song.yeban.tmp-backup` 这类同名前缀的无关文件**，
 /// 不承担格式校验（格式漂移时结果是「不删、只报告」，⛔ 不会误删）。
 fn temp_id_looks_plausible(id: &str) -> bool {
-    (8..=40).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    (8..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// `{当前工程文件名}{TEMP_INFIX}`；工程路径没有可用文件名时返回 `None`。
@@ -155,11 +152,7 @@ pub fn is_stale_temp_for(path: &Path, project_path: &Path) -> bool {
 
 /// 同 [`is_stale_temp_for`]，但把「现在」显式传入 —— 判据用它避免 sleep。
 #[must_use]
-pub fn is_stale_temp_for_at(
-    path: &Path,
-    project_path: &Path,
-    now: std::time::SystemTime,
-) -> bool {
+pub fn is_stale_temp_for_at(path: &Path, project_path: &Path, now: std::time::SystemTime) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
@@ -247,8 +240,14 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
             }
             continue;
         }
-        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-        if prefix.as_deref().is_some_and(|prefix| name.starts_with(prefix)) {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if prefix
+            .as_deref()
+            .is_some_and(|prefix| name.starts_with(prefix))
+        {
             // 本工程前缀命中：能三重确认的是残留，否则只报告（⛔ 不删）。
             if is_stale_temp_for(&path, project_path) {
                 report.stale_temps.push(path);
@@ -340,14 +339,30 @@ mod tests {
         // 本工程的临时文件，但**刚写出**（年龄不足）⇒ 只报告、不删。
         std::fs::write(dir.join(&temp_name), b"partial").unwrap();
         let report = sweep(&dir, &project);
-        assert_eq!(report.complete_drafts.len(), 1, "只有本工程的那份草稿可恢复");
+        assert_eq!(
+            report.complete_drafts.len(),
+            1,
+            "只有本工程的那份草稿可恢复"
+        );
         assert_eq!(report.corrupt_drafts.len(), 0, "本工程没有残缺草稿");
-        assert_eq!(report.stale_temps.len(), 0, "刚写出的临时文件年龄不足，不许删");
-        assert_eq!(report.pending_temps.len(), 1, "本工程的年轻临时文件进待观察");
+        assert_eq!(
+            report.stale_temps.len(),
+            0,
+            "刚写出的临时文件年龄不足，不许删"
+        );
+        assert_eq!(
+            report.pending_temps.len(),
+            1,
+            "本工程的年轻临时文件进待观察"
+        );
         assert_eq!(report.foreign.len(), 1, "别家草稿只报告");
         assert!(report.has_findings());
         // ⛔ 一个都不许被删（sweep 只读）
-        for name in ["song.yeban.autosave", "other.yeban.autosave", temp_name.as_str()] {
+        for name in [
+            "song.yeban.autosave",
+            "other.yeban.autosave",
+            temp_name.as_str(),
+        ] {
             assert!(dir.join(name).exists(), "sweep 不许删文件（{name} 没了）");
         }
     }

@@ -2850,7 +2850,10 @@ thread_local! {
 ///
 /// 装配期与**运行期换工程**共用这一份实现：⛔ 不写第二套扫描，否则"打开新工程后
 /// 恢复面板仍列旧目录草稿"这类缺口会以另一副面孔回来（T-FIX-2003156）。
-fn publish_recovery_scan(ui: &MainWindow, project_path: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn publish_recovery_scan(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+) -> Vec<std::path::PathBuf> {
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
     // T-FIX-2003153：扫描必须带**当前工程**（同目录可能还躺着别的 `.yeban` 工程）。
     let report = crate::autosave::sweep(dir, &project_path);
@@ -2864,10 +2867,7 @@ fn publish_recovery_scan(ui: &MainWindow, project_path: &std::path::Path) -> Vec
     }
     // 别家工程的草稿/临时文件 ⇒ 只报告不删，也不进本工程的恢复候选。
     for foreign in &report.foreign {
-        notices.push(format!(
-            "未处理（不属于当前工程）: {}",
-            foreign.display()
-        ));
+        notices.push(format!("未处理（不属于当前工程）: {}", foreign.display()));
     }
     for corrupt in &report.corrupt_drafts {
         match crate::autosave::quarantine(corrupt) {

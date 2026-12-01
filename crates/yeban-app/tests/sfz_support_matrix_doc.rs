@@ -119,7 +119,9 @@ fn the_gap_ledger_keeps_its_original_text() {
     let gaps = read("../../docs/ledger/sfz-opcode-gaps-notes.md");
     // 台账纪律的机械口径：被修订的**旧结论原文**仍在文件里，修订段另起一段追加。
     assert!(
-        gaps.contains("| `off_shape` / `off_curve`（`off_mode=time` 的淡出曲线） | 未做（用既有指数淡出） |"),
+        gaps.contains(
+            "| `off_shape` / `off_curve`（`off_mode=time` 的淡出曲线） | 未做（用既有指数淡出） |"
+        ),
         "§5.3 的旧结论原文必须保留（⛔ 不许就地改写历史读数）"
     );
     assert!(

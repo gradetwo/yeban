@@ -266,7 +266,12 @@ fn the_recovery_scan_follows_the_current_project_directory() {
 /// ⑦ 守卫自检：源文件都在且不空。
 #[test]
 fn the_guard_reads_real_sources() {
-    for relative in ["src/autosave.rs", "src/recovery.rs", "src/host.rs", "src/main.rs"] {
+    for relative in [
+        "src/autosave.rs",
+        "src/recovery.rs",
+        "src/host.rs",
+        "src/main.rs",
+    ] {
         let path = manifest_dir().join(relative);
         assert!(path.is_file(), "{} 不存在", path.display());
         assert!(read_src(relative).len() > 1000, "{relative} 太短");

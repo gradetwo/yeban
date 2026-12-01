@@ -28,8 +28,7 @@ use std::path::PathBuf;
 
 fn engine_host_src() -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/engine_host.rs");
-    fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()))
 }
 
 /// 从 `needle` 起截一段（到下一个 `\n    }` 为止，即"一个方法体"的粗略边界）。
@@ -127,7 +126,8 @@ fn single_gate_predicate_is_shared() {
         "旧的反向判断必须全部收口到 wall_clock_is_pumpable（仍有残留）"
     );
     assert_eq!(
-        src.matches("fn wall_clock_is_pumpable(&self) -> bool {").count(),
+        src.matches("fn wall_clock_is_pumpable(&self) -> bool {")
+            .count(),
         1,
         "墙钟前提只允许有一个定义"
     );
