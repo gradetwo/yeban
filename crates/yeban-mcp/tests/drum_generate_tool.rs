@@ -326,6 +326,7 @@ fn existing_track_with_default_synth_gets_drum_kit() {
     let project = project(&dispatcher);
     let bass = project.tracks.get(&bass_id).expect("bass 轨");
     // 默认合成器被移走、鼓组落回 0 号槽；其后是 trap 的效果层。
+    assert_eq!(bass.devices.len(), 4, "鼓组 + 效果层 4 件: {bass:?}");
     assert!(
         bass.devices
             .iter()

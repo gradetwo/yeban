@@ -34,6 +34,10 @@ use std::path::PathBuf;
 /// （外部夹具缺失会真空；`read_dir` 只用于第 ④ 条完整性检查）。
 const SOURCES: &[(&str, &str)] = &[
     (
+        "src/domain/export_midi.rs",
+        include_str!("../src/domain/export_midi.rs"),
+    ),
+    (
         "src/domain/extension_audit.rs",
         include_str!("../src/domain/extension_audit.rs"),
     ),
@@ -156,7 +160,7 @@ const SOURCES: &[(&str, &str)] = &[
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有精确长度能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 39;
+const MIN_SOURCES: usize = 40;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;
