@@ -1499,3 +1499,74 @@ fn exporting_onto_existing_stem_files_is_a_conflict_not_a_parameter_error() {
         "冲突拒绝不得改动既有文件"
     );
 }
+
+/// T-FIX-2003536：中文名保留、同名轨靠序号去重且不覆盖、空名轨可读回退，
+/// 且回执逐条列明每轨**实际落盘**的文件名。
+///
+/// 夹具三条源轨改为：两条同名中文「主唱」+ 一条只剩点号的空名轨。
+/// 预期三个互不相同、各自落盘的 WAV：`0001.主唱.wav`、`0002.主唱.wav`、
+/// `0003.track.wav`。同名轨的序号前缀是唯一判据（⛔ 不做隐式 ` (1)` 去重）。
+#[test]
+fn chinese_duplicate_and_empty_track_names_are_deduped_and_reported() {
+    let scratch = Scratch::new("names-dedup");
+    let out_dir = scratch.stems_dir();
+    let mut project = three_track_project();
+    project.tracks.get_mut(&id(2)).expect("Lead").name = "主唱".to_owned();
+    project.tracks.get_mut(&id(3)).expect("Pad").name = "主唱".to_owned();
+    project.tracks.get_mut(&id(4)).expect("Bass").name = "...".to_owned();
+
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.project_path());
+    let data = export(&mut dispatcher, &auth, &out_dir, Value::Null);
+
+    // 1. 三条都要落盘，文件名互不相同 —— 同名轨不得互相覆盖。
+    let wavs: Vec<String> = entries(&out_dir)
+        .into_iter()
+        .filter(|name| name.ends_with(".wav"))
+        .collect();
+    assert_eq!(
+        wavs,
+        vec!["0001.主唱.wav", "0002.主唱.wav", "0003.track.wav"],
+        "中文名原样保留、同名靠序号去重、空名回退 track: {wavs:?}"
+    );
+    let unique: std::collections::BTreeSet<&String> = wavs.iter().collect();
+    assert_eq!(unique.len(), wavs.len(), "文件名必须互不相同（不覆盖）");
+
+    // 2. 每条都是有效、非空的 32-bit Float WAV（落盘核对，不是回抄响应）。
+    for name in &wavs {
+        let bytes = fs::read(out_dir.join(name)).expect("分轨文件必须存在");
+        assert!(
+            bytes.len() > 44,
+            "{name} 必须是非空 WAV: {} 字节",
+            bytes.len()
+        );
+        assert_eq!(&bytes[0..4], b"RIFF", "{name} 必须是 RIFF 容器");
+        assert_eq!(&bytes[8..12], b"WAVE", "{name} 必须是 WAVE 容器");
+        let sha = file_sha256(&out_dir.join(name));
+        assert_eq!(sha.len(), 64, "{name} 的 sha256 必须是 64 位 hex");
+    }
+
+    // 3. 回执逐条列明每轨的实际落盘文件名，且与盘上集合一一对应。
+    let stems = data["stems"].as_array().expect("stems 是数组");
+    assert_eq!(stems.len(), 3, "三条源轨各出一条 stem: {data}");
+    let reported: Vec<String> = stems
+        .iter()
+        .map(|row| {
+            row["fileName"]
+                .as_str()
+                .expect("每条 stem 必须带 fileName")
+                .to_owned()
+        })
+        .collect();
+    let mut reported_sorted = reported.clone();
+    reported_sorted.sort();
+    assert_eq!(
+        reported_sorted, wavs,
+        "回执 fileName 必须与盘上实际文件一一对应: {reported:?} vs {wavs:?}"
+    );
+
+    // 4. 同名两条轨的字节各自独立存在（不是同一个文件被列两次）。
+    assert!(
+        out_dir.join("0001.主唱.wav").exists() && out_dir.join("0002.主唱.wav").exists(),
+        "两条同名轨必须各自落盘"
+    );
+}
