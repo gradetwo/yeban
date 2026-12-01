@@ -251,6 +251,8 @@ pub enum PhysicalKey {
     KeyK,
     /// `X` —— 混音台视图切换（Logic Pro 对齐）。
     KeyX,
+    /// `V` —— 与 `Cmd/Ctrl` 组合粘贴剪贴板（`Shift+V` 之外的裸 V 不占键）。
+    KeyV,
     /// `E` —— 编辑器视图切换（Logic Pro 对齐）。
     KeyE,
     /// `P` —— 钢琴卷帘视图切换（Logic Pro 对齐）。
@@ -323,6 +325,7 @@ impl PhysicalKey {
             Self::KeyP => LogicalKey::Character('p'),
             Self::KeyT => LogicalKey::Character('t'),
             Self::KeyC => LogicalKey::Character('c'),
+            Self::KeyV => LogicalKey::Character('v'),
             Self::Equal => LogicalKey::Character('='),
             Self::Minus => LogicalKey::Character('-'),
             Self::Digit(digit) => {
