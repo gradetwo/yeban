@@ -200,7 +200,7 @@ Bus-Limiter & Aus & Nur dieser Export; feste Parameter, keine Loudness-Normalisi
 
 \screenshot{walkthrough-export}{WAV-Exportdialog mit den fünf Bedienelementen und der Messzeile nach dem Export in einer Ansicht}
 
-Nach dem Export schreibt der Dialog „Gemessen · True Peak ... dBFS · integrierte Lautheit ... LUFS · LRA ... LU“. Alle drei Werte stammen aus derselben Master-Messung; wenn ein Wert nicht gemessen werden kann, steht dort „nicht gemessen“, und Sie dürfen ihn nicht als $0$ lesen. True Peak nutzt $16$-faches Oversampling, die integrierte Lautheit ist gated, und LRA ist der Bereich der Kurzzeit-Lautheit. Sie sind nicht die LUFS der Control-Room-Master-Pegelanzeige („geglätteter RMS minus $0.691$ dB“). Für ein Streaming-Ziel von $-14$ LUFS oder EBU R128 $-23$ LUFS hat die GUI kein Lautheitsziel-Feld; verwenden Sie den CLI/MCP-Pfad. Beide Presets haben ein $-1$ dBTP-Ceiling, verwenden eine Toleranz von $0.5$ LU und akzeptieren nur $44.1/48/88.2/96$ kHz; andere Abtastraten scheitern, statt still auf $48$ kHz zurückzufallen.
+Nach dem Export schreibt der Dialog „Gemessen · True Peak ... dBFS · integrierte Lautheit ... LUFS · LRA ... LU“. Alle drei Werte stammen aus derselben Master-Messung; wenn ein Wert nicht gemessen werden kann, steht dort „nicht gemessen“, und Sie dürfen ihn nicht als $0$ lesen. True Peak nutzt $16$-faches Oversampling, die integrierte Lautheit ist gated, und LRA ist der Bereich der Kurzzeit-Lautheit. Sie sind nicht die LUFS der Control-Room-Master-Pegelanzeige (BS.1770-Momentanwert, K-gewichtet, 400-ms-Gleitfenster; keine Gating-Integration, kein 3-s-Kurzzeitfenster). Für ein Streaming-Ziel von $-14$ LUFS oder EBU R128 $-23$ LUFS hat die GUI kein Lautheitsziel-Feld; verwenden Sie den CLI/MCP-Pfad. Beide Presets haben ein $-1$ dBTP-Ceiling, verwenden eine Toleranz von $0.5$ LU und akzeptieren nur $44.1/48/88.2/96$ kHz; andere Abtastraten scheitern, statt still auf $48$ kHz zurückzufallen.
 
 \section{Check vor dem Export}
 
@@ -239,7 +239,7 @@ Wenn der Export „Master hat N Samples geclippt, empfohlene Absenkung X dB“ m
 Häufige Fehlinterpretation & Was tatsächlich gilt \\
 \hline
 „Der Fader ist Gain-Staging“ & Der Fader ist eine Pegelregelung; der Kanalzug hat getrennte Eingangs-/Ausgangsverstärkung, und eine geclippte Quelle lässt sich nicht durch Herunterziehen des Faders reparieren \\
-„Der Master-LUFS ist die integrierte Auslieferungslautheit“ & Der Master-LUFS ist geglätteter RMS minus $0.691$ dB, nicht gated integrierte Lautheit \\
+„Der Master-LUFS ist die integrierte Auslieferungslautheit“ & Der Master-LUFS ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht gated integrierte Lautheit \\
 „Kompressor GR 0.0 dB heißt keine Kompression“ & Dieser GR ist ein fester String, kein live anzeigendes Gain-Reduction-Meter; Bypass-A/B verwenden \\
 „Limiter-Zeile $-0.1$ dBTP ist der echte Limiter“ & Diese Zeile ist ein statischer Platzhalter und erscheint auch ohne Limiter; nicht als Messung lesen \\
 „EQ ist ein Regler“ & Die GUI zeigt nur Low-Shelf-Gain; Frequenz, Mid und High laufen über MCP/JSON \\

@@ -134,7 +134,7 @@ La interfaz de Yeban muestra las letras «LUFS», pero las lecturas en vivo y la
 \hline
 Lectura & Fuente & ¿Puede ser una referencia de entrega? \\
 \hline
-LUFS maestra del mezclador & RMS suavizado maestro menos 0,691 dB & solo una guía aproximada de nivel; no es sonoridad integrada con puerta BS.1770, así que no informes «la canción está a $-14$ LUFS» a partir de ella \\
+LUFS maestra del mezclador & lectura momentánea BS.1770, con ponderación K, ventana deslizante de 400 ms & solo una guía aproximada de nivel; no es sonoridad integrada con puerta BS.1770, así que no informes «la canción está a $-14$ LUFS» a partir de ella \\
 LUFS a corto plazo de la sala de control & misma lectura maestra & igual; no tiene ventana de 3 s a corto plazo ni puerta \\
 LUFS integrada de la sala de control & sin actualización en tiempo de ejecución en la compilación actual; solo la cadena predeterminada de la interfaz & no es una lectura; no la captures como evidencia \\
 dBTP de la sala de control & sin actualización en tiempo de ejecución; solo la cadena predeterminada de la interfaz & no es una lectura; el pico verdadero existe solo en la medición posterior a la exportación \\
@@ -145,7 +145,7 @@ Medición posterior a la exportación & pico verdadero de 16$\times$, sonoridad 
 \label{tab:loudness-readings}
 \end{table}
 
-Esto no es hilar fino con los nombres. La lectura maestra es «RMS suavizado menos 0,691 dB», sin ponderación K BS.1770, sin puerta y sin las ventanas de 400 ms/3 s. Puede decirte aproximadamente lo fuerte que es el programa, pero no puede probar «esta canción llega a $-14$ LUFS». Los campos de LUFS integrada y dBTP de la sala de control no tienen escritor en tiempo de ejecución en la compilación actual; sus cadenas predeterminadas son marcadores. Para obtener una lectura de entrega, exporta una vez y lee la línea de medición.
+Esto no es hilar fino con los nombres. La lectura maestra es una lectura momentánea BS.1770, con ponderación K, en una ventana deslizante de 400 ms; no tiene puerta ni ventana de corto plazo de 3 s. Puede decirte aproximadamente lo fuerte que es el programa, pero no puede probar «esta canción llega a $-14$ LUFS». Los campos de LUFS integrada y dBTP de la sala de control no tienen escritor en tiempo de ejecución en la compilación actual; sus cadenas predeterminadas son marcadores. Para obtener una lectura de entrega, exporta una vez y lee la línea de medición.
 
 \screenshot{export-wav-dialog}{Diálogo de exportación WAV: frecuencia de muestreo, profundidad de bits, duración, interruptor del limitador de bus y la línea de medición posterior a la exportación}
 
@@ -246,7 +246,7 @@ Petición & Estado actual en Yeban \\
 Una suite de masterización independiente & ninguna; solo la cadena de inserción maestra y las opciones de exportación \\
 Cadena de masterización de compresión multibanda/EQ dinámica & sin compresor multibanda de masterización independiente; la tira de canal tiene etapas de EQ/compresión, pero eso no es una suite de masterización \\
 Objetivo de sonoridad/techo de pico verdadero en la interfaz & ninguno; solo CLI/MCP \\
-LUFS integrada/pico verdadero/LRA en vivo en la interfaz & ninguno; los campos integrado y dBTP de la sala de control no tienen escritor en tiempo de ejecución, y la LUFS maestra es RMS$-$0,691 \\
+LUFS integrada/pico verdadero/LRA en vivo en la interfaz & ninguno; los campos integrado y dBTP de la sala de control no tienen escritor en tiempo de ejecución, y la LUFS maestra es una lectura momentánea BS.1770 \\
 Igualación automática de sonoridad/alineación de nivel de referencia & ninguna; la pista de referencia es solo para A/B, sin igualación automática de nivel \\
 Interruptor pre/post de envío & ninguno; una arista de enrutado solo tiene ganancia \\
 Modo de dither/conformado de ruido & ninguno; las profundidades enteras usan TPDF fijo, 32f pasa sin dither \\

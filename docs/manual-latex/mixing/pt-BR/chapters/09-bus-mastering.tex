@@ -134,7 +134,7 @@ A UI do Yeban mostra as letras ``LUFS'', mas as leituras ao vivo e as leituras d
 \hline
 Leitura & Fonte & Pode ser referência de entrega? \\
 \hline
-LUFS do master no Mixer & RMS suavizado do master menos 0.691 dB & só um guia aproximado de nível; não é loudness integrado com gate da BS.1770, então não afirme ``a música está em $-14$ LUFS'' a partir dele \\
+LUFS do master no Mixer & leitura momentânea BS.1770, com ponderação K, janela deslizante de 400 ms & só um guia aproximado de nível; não é loudness integrado com gate da BS.1770, então não afirme ``a música está em $-14$ LUFS'' a partir dele \\
 LUFS de curto prazo da sala de controle & mesma leitura do master & idem; não tem janela de curto prazo de 3 s nem gate \\
 LUFS integrado da sala de controle & sem atualização em tempo de execução na versão atual; só a string padrão da UI & não é uma leitura; não capture a tela dela como evidência \\
 dBTP da sala de controle & sem atualização em tempo de execução; só a string padrão da UI & não é uma leitura; o true peak só existe na medição pós-exportação \\
@@ -145,7 +145,7 @@ Medição pós-exportação & true peak de $16\times$, loudness integrado com ga
 \label{tab:loudness-readings}
 \end{table}
 
-Isto não é implicância com nomes. A leitura do master é ``RMS suavizado menos 0.691 dB'', sem ponderação K da BS.1770, gate ou as janelas de 400 ms/3 s. Ela pode dizer aproximadamente o quão alto o programa está, mas não pode provar ``esta música chega a $-14$ LUFS''. Os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução na versão atual; suas strings padrão são marcadores de posição. Para obter uma leitura de entrega, exporte uma vez e leia a linha de medição.
+Isto não é implicância com nomes. A leitura do master é uma leitura momentânea BS.1770, com ponderação K, em uma janela deslizante de 400 ms; não tem gate nem janela de curto prazo de 3 s. Ela pode dizer aproximadamente o quão alto o programa está, mas não pode provar ``esta música chega a $-14$ LUFS''. Os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução na versão atual; suas strings padrão são marcadores de posição. Para obter uma leitura de entrega, exporte uma vez e leia a linha de medição.
 
 \screenshot{export-wav-dialog}{Caixa de diálogo de exportação WAV: taxa de amostragem, profundidade de bits, duração, chave do limitador de bus e linha de medição pós-exportação}
 
@@ -246,7 +246,7 @@ Pedido & Estado atual no Yeban \\
 Uma suíte de masterização separada & nenhuma; só a cadeia de inserts do master e as opções de exportação \\
 Cadeia de masterização com compressão multibanda/EQ dinâmico & nenhum compressor multibanda de masterização separado; o channel strip tem estágios de EQ/compressão, mas isso não é uma suíte de masterização \\
 Alvo de loudness/teto de true peak na GUI & nenhum; só CLI/MCP \\
-LUFS integrado/true peak/LRA ao vivo na UI & nenhum; os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução, e o LUFS do master é RMS$-$0.691 \\
+LUFS integrado/true peak/LRA ao vivo na UI & nenhum; os campos de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução, e o LUFS do master é uma leitura momentânea BS.1770 \\
 Correspondência automática de loudness/alinhamento de nível de referência & nenhuma; a faixa de referência é só para A/B, sem correspondência automática de nível \\
 Chave pré/pós de send & nenhuma; uma aresta de roteamento só tem ganho \\
 Modo de dither/modelagem de ruído & nenhum; profundidades inteiras usam TPDF fixo, 32f passa direto \\

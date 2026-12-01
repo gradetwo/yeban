@@ -134,7 +134,7 @@ Yebans UI zeigt die Buchstaben „LUFS“, aber die Live-Anzeigen und die Export
 \hline
 Anzeige & Quelle & Kann sie Lieferreferenz sein? \\
 \hline
-Mixer-Master-LUFS & geglättetes Master-RMS minus 0.691 dB & nur eine grobe Pegelorientierung; keine BS.1770-gated Integrated Loudness, also daraus nicht „der Song hat $-14$ LUFS“ berichten \\
+Mixer-Master-LUFS & BS.1770-Momentanwert, K-gewichtet, 400-ms-Gleitfenster & nur eine grobe Pegelorientierung; keine BS.1770-gated Integrated Loudness, also daraus nicht „der Song hat $-14$ LUFS“ berichten \\
 Kurzzeit-LUFS im Control Room & dieselbe Master-Anzeige & dasselbe; kein 3-s-Kurzzeitfenster und kein Gating \\
 Integrierte LUFS im Control Room & im aktuellen Build keine Laufzeitaktualisierung; nur der UI-Standardstring & keine Anzeige; nicht als Beleg screenshotten \\
 dBTP im Control Room & keine Laufzeitaktualisierung; nur der UI-Standardstring & keine Anzeige; True Peak existiert nur in der Messung nach dem Export \\
@@ -145,7 +145,7 @@ Messung nach dem Export & 16$\times$ True Peak, gated Integrated Loudness, LRA &
 \label{tab:loudness-readings}
 \end{table}
 
-Das ist keine Wortklauberei. Die Master-Anzeige ist „geglättetes RMS minus 0.691 dB“, ohne BS.1770-K-Wichtung, ohne Gating und ohne die 400-ms-/3-s-Fenster. Sie kann grob sagen, wie laut das Programm ist, aber nicht beweisen, dass „dieser Song $-14$ LUFS erreicht“. Die Felder für integrierte LUFS und dBTP im Control Room haben im aktuellen Build keinen Laufzeitschreiber; ihre Standardstrings sind Platzhalter. Für eine Lieferanzeige einmal exportieren und die Messzeile lesen.
+Das ist keine Wortklauberei. Die Master-Anzeige ist ein BS.1770-Momentanwert, K-gewichtet, über ein 400-ms-Gleitfenster; sie hat kein Gating und kein 3-s-Kurzzeitfenster. Sie kann grob sagen, wie laut das Programm ist, aber nicht beweisen, dass „dieser Song $-14$ LUFS erreicht“. Die Felder für integrierte LUFS und dBTP im Control Room haben im aktuellen Build keinen Laufzeitschreiber; ihre Standardstrings sind Platzhalter. Für eine Lieferanzeige einmal exportieren und die Messzeile lesen.
 
 \screenshot{export-wav-dialog}{WAV-Exportdialog: Samplerate, Bittiefe, Dauer, Bus-Limiter-Schalter und die Messzeile nach dem Export}
 
@@ -246,7 +246,7 @@ Wunsch & Aktueller Stand in Yeban \\
 Eine separate Mastering-Suite & keine; nur die Master-Insert-Kette und Exportoptionen \\
 Multiband-Kompression/Dynamic-EQ-Mastering-Kette & kein separater Mastering-Multiband-Kompressor; der Channel Strip hat EQ-/Kompressionsstufen, aber das ist keine Mastering-Suite \\
 Loudness-Ziel/True-Peak-Decke in der GUI & keine; nur CLI/MCP \\
-Live integrierte LUFS/True Peak/LRA in der UI & keine; die Felder für integrierte Werte und dBTP im Control Room haben keinen Laufzeitschreiber, und die Master-LUFS sind RMS$-$0.691 \\
+Live integrierte LUFS/True Peak/LRA in der UI & keine; die Felder für integrierte Werte und dBTP im Control Room haben keinen Laufzeitschreiber, und die Master-LUFS sind ein BS.1770-Momentanwert \\
 Automatischer Loudness-Abgleich/Referenzpegel-Ausrichtung & keiner; die Referenzspur dient nur dem A/B, ohne automatischen Pegelabgleich \\
 Pre/Post-Schalter für Sends & keiner; eine Routing-Kante hat nur Gain \\
 Dither-Modus/Noise Shaping & keiner; Integer-Tiefen nutzen festes TPDF, 32f geht durch \\

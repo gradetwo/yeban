@@ -200,7 +200,7 @@ Limitador de bus & Desactivado & Solo esta exportación; parámetros fijos, no n
 
 \screenshot{walkthrough-export}{Diálogo de exportación WAV con los cinco controles y la línea de medición posterior a la exportación en una vista}
 
-Después de la exportación, el diálogo escribe «Medido · pico verdadero ... dBFS · sonoridad integrada ... LUFS · LRA ... LU». Los tres valores provienen de la misma medición maestra; si un valor no puede medirse, dice «no medido», y no debes leerlo como $0$. El pico verdadero usa un sobremuestreo de $16\times$, la sonoridad integrada lleva puerta, y la LRA es el rango de la sonoridad a corto plazo. No son la LUFS del medidor maestro de la sala de control de «RMS suavizado menos $0,691$ dB». Para un objetivo de streaming de $-14$ LUFS o EBU R128 de $-23$ LUFS, la interfaz no tiene campo de objetivo de sonoridad; usa la ruta CLI/MCP. Ambos presets llevan un techo de $-1$ dBTP, usan una tolerancia de $0,5$ LU y aceptan solo $44,1/48/88,2/96$ kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a $48$ kHz.
+Después de la exportación, el diálogo escribe «Medido · pico verdadero ... dBFS · sonoridad integrada ... LUFS · LRA ... LU». Los tres valores provienen de la misma medición maestra; si un valor no puede medirse, dice «no medido», y no debes leerlo como $0$. El pico verdadero usa un sobremuestreo de $16\times$, la sonoridad integrada lleva puerta, y la LRA es el rango de la sonoridad a corto plazo. No son la LUFS del medidor maestro de la sala de control (lectura momentánea BS.1770, con ponderación K, ventana deslizante de 400 ms; no es sonoridad integrada con puerta ni ventana de corto plazo de 3 s). Para un objetivo de streaming de $-14$ LUFS o EBU R128 de $-23$ LUFS, la interfaz no tiene campo de objetivo de sonoridad; usa la ruta CLI/MCP. Ambos presets llevan un techo de $-1$ dBTP, usan una tolerancia de $0,5$ LU y aceptan solo $44,1/48/88,2/96$ kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a $48$ kHz.
 
 \section{Comprobación previa a la exportación}
 
@@ -239,7 +239,7 @@ Si la exportación informa «el maestro recortó N muestras, ajuste sugerido X d
 Lectura errónea común & Lo que es realmente verdad \\
 \hline
 «El fader es la estructura de ganancia» & El fader es un control de nivel; la tira de canal tiene ganancias de entrada/salida independientes, y una fuente recortada no puede repararse bajando el fader \\
-«La LUFS maestra es la sonoridad integrada de entrega» & La LUFS maestra es RMS suavizado menos $0,691$ dB, no sonoridad integrada con puerta \\
+«La LUFS maestra es la sonoridad integrada de entrega» & La LUFS maestra es una lectura momentánea BS.1770 (con ponderación K, ventana deslizante de 400 ms), no sonoridad integrada con puerta \\
 «Compresor GR 0,0 dB significa sin compresión» & Esa GR es una cadena fija, no un medidor de reducción de ganancia en vivo; usa A/B con bypass \\
 «La fila del limitador $-0,1$ dBTP es el limitador real» & Esa fila es un marcador estático y aparece incluso sin limitador; no la trates como una medición \\
 «La EQ es un mando» & La interfaz solo expone la ganancia de estante de graves; la frecuencia, los medios y los agudos van mediante MCP/JSON \\

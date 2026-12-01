@@ -200,7 +200,7 @@ Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é
 
 \screenshot{walkthrough-export}{Caixa de diálogo de exportação WAV com os cinco controles e a linha de medição pós-exportação em uma só vista}
 
-Depois da exportação, a caixa de diálogo escreve ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. Os três valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz ``not measured'', e você não deve lê-lo como $0$. O true peak usa oversampling de $16\times$, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS ``RMS suavizado menos $0.691$ dB'' do medidor do master da sala de controle. Para um alvo de streaming de $-14$ LUFS ou EBU R128 de $-23$ LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de $-1$ dBTP, usam tolerância de $0.5$ LU e aceitam só $44.1/48/88.2/96$ kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para $48$ kHz.
+Depois da exportação, a caixa de diálogo escreve ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. Os três valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz ``not measured'', e você não deve lê-lo como $0$. O true peak usa oversampling de $16\times$, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS momentâneo BS.1770 (com ponderação K, janela deslizante de 400 ms; não é loudness integrado com gate nem janela de curto prazo de 3 s) do medidor do master da sala de controle. Para um alvo de streaming de $-14$ LUFS ou EBU R128 de $-23$ LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de $-1$ dBTP, usam tolerância de $0.5$ LU e aceitam só $44.1/48/88.2/96$ kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para $48$ kHz.
 
 \section{Verificação pré-exportação}
 
@@ -239,7 +239,7 @@ Se a exportação relatar ``master clipped N samples, suggested trim X dB'', aba
 Equívoco comum & O que é realmente verdade \\
 \hline
 ``O fader é a estrutura de ganho'' & O fader é um controle de nível; o channel strip tem ganho de entrada/saída separado, e uma fonte com clipping não se repara puxando o fader \\
-``O LUFS do master é o loudness integrado da entrega'' & O LUFS do master é o RMS suavizado menos $0.691$ dB, não o loudness integrado com gate \\
+``O LUFS do master é o loudness integrado da entrega'' & O LUFS do master é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), não o loudness integrado com gate \\
 ``Compressor GR 0.0 dB significa sem compressão'' & Esse GR é uma string fixa, não um medidor ao vivo de redução de ganho; use A/B com bypass \\
 ``A linha do limitador $-0.1$ dBTP é o limitador real'' & Essa linha é um espaço reservado estático e aparece mesmo sem limitador; não a trate como medição \\
 ``EQ é um knob só'' & A interface expõe só o ganho da prateleira de graves; frequência, médios e agudos passam por MCP/JSON \\

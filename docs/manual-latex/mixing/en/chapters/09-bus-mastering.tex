@@ -134,7 +134,7 @@ Yeban's UI shows the letters ``LUFS'', but the live readings and the export read
 \hline
 Reading & Source & Can it be a delivery reference? \\
 \hline
-Mixer master LUFS & master smoothed RMS minus 0.691 dB & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
+Mixer master LUFS & BS.1770 momentary reading, K-weighted, 400 ms sliding window & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
 Control-room short-term LUFS & same master reading & same; it has no 3 s short-term window and no gating \\
 Control-room integrated LUFS & no runtime update in the current build; only the UI default string & not a reading; do not screenshot it as evidence \\
 Control-room dBTP & no runtime update; only the UI default string & not a reading; true peak exists only in the post-export measurement \\
@@ -145,7 +145,7 @@ Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the
 \label{tab:loudness-readings}
 \end{table}
 
-This is not nitpicking about names. The master reading is ``smoothed RMS minus 0.691 dB'', without BS.1770 K-weighting, gating, or the 400 ms/3 s windows. It can tell you roughly how loud the program is, but it cannot prove ``this song reaches $-14$ LUFS''. The control room's integrated LUFS and dBTP fields have no runtime writer in the current build; their default strings are placeholders. To get a delivery reading, export once and read the measurement line.
+This is not nitpicking about names. The master reading is a BS.1770 momentary reading, K-weighted, over a 400 ms sliding window; it has no gating and no 3 s short-term window. It can tell you roughly how loud the program is, but it cannot prove ``this song reaches $-14$ LUFS''. The control room's integrated LUFS and dBTP fields have no runtime writer in the current build; their default strings are placeholders. To get a delivery reading, export once and read the measurement line.
 
 \screenshot{export-wav-dialog}{WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line}
 
@@ -246,7 +246,7 @@ Request & Current state in Yeban \\
 A separate mastering suite & none; only the master insert chain and export options \\
 Multiband compression/dynamic-EQ mastering chain & no separate mastering multiband compressor; the channel strip has EQ/compression stages, but that is not a mastering suite \\
 GUI loudness target/true-peak ceiling & none; CLI/MCP only \\
-Live integrated LUFS/true peak/LRA in the UI & none; control-room integrated and dBTP fields have no runtime writer, and the master LUFS is RMS$-$0.691 \\
+Live integrated LUFS/true peak/LRA in the UI & none; control-room integrated and dBTP fields have no runtime writer, and the master LUFS is a BS.1770 momentary reading \\
 Automatic loudness matching/reference level alignment & none; the reference track is for A/B only, with no automatic level match \\
 Send pre/post switch & none; a routing edge has gain only \\
 Dither mode/noise shaping & none; integer depths use fixed TPDF, 32f passes through \\

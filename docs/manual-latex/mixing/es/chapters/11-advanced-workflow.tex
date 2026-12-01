@@ -29,7 +29,7 @@ Margen dinámico sin limitar & unos 6 dB & espacio para el limitador y el proces
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-El límite de Yeban importa: la «LUFS» del mezclador es RMS suavizado menos 0,691 dB, no sonoridad integrada con puerta BS.1770; las celdas de LUFS integrada y dBTP de la sala de control no tienen escritor en tiempo de ejecución en esta compilación; la única lectura entregable es la línea medida posterior a la exportación. Para apuntar a $-14$ LUFS o a un techo de $-1$ dBTP en la exportación, usa la normalización de sonoridad o el techo de pico verdadero de CLI/MCP; el diálogo de exportación de la interfaz no tiene esas entradas. No escribas «mira la sala de control hasta que lea $-14$» como una operación.
+El límite de Yeban importa: la «LUFS» del mezclador es una lectura momentánea BS.1770 (con ponderación K, ventana deslizante de 400 ms), no sonoridad integrada con puerta BS.1770, y no tiene ventana de corto plazo de 3 s; las celdas de LUFS integrada y dBTP de la sala de control no tienen escritor en tiempo de ejecución en esta compilación; la única lectura entregable es la línea medida posterior a la exportación. Para apuntar a $-14$ LUFS o a un techo de $-1$ dBTP en la exportación, usa la normalización de sonoridad o el techo de pico verdadero de CLI/MCP; el diálogo de exportación de la interfaz no tiene esas entradas. No escribas «mira la sala de control hasta que lea $-14$» como una operación.
 
 \subsection{Experimento 1: mide antes de decidir}
 

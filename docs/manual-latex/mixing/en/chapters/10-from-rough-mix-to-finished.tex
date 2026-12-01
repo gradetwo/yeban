@@ -200,7 +200,7 @@ Bus limiter & Off & This export only; fixed parameters, not loudness normalizati
 
 \screenshot{walkthrough-export}{WAV export dialog with the five controls and the post-export measurement line in one view}
 
-After export the dialog writes ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. All three values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the control-room master meter's ``smoothed RMS minus $0.691$ dB'' LUFS. For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96$ kHz; other sample rates fail instead of silently falling back to $48$ kHz.
+After export the dialog writes ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. All three values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the control-room master meter's BS.1770 momentary LUFS (K-weighted, 400 ms sliding window; not gated integrated loudness, no 3 s short-term window). For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96$ kHz; other sample rates fail instead of silently falling back to $48$ kHz.
 
 \section{Pre-export check}
 
@@ -239,7 +239,7 @@ If the export reports ``master clipped N samples, suggested trim X dB'', lower t
 Common misreading & What is actually true \\
 \hline
 ``The fader is gain staging'' & The fader is a level control; the channel strip has separate input/output gain, and a clipped source cannot be repaired by pulling the fader \\
-``The master LUFS is the delivery integrated loudness'' & The master LUFS is smoothed RMS minus $0.691$ dB, not gated integrated loudness \\
+``The master LUFS is the delivery integrated loudness'' & The master LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not gated integrated loudness \\
 ``Compressor GR 0.0 dB means no compression'' & That GR is a fixed string, not a live gain-reduction meter; use bypass A/B \\
 ``Limiter row $-0.1$ dBTP is the real limiter'' & That row is a static placeholder and appears even without a limiter; do not treat it as a measurement \\
 ``EQ is one knob'' & The GUI exposes only low-shelf gain; frequency, mid and high go through MCP/JSON \\
