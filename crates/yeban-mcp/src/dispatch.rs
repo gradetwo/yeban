@@ -367,7 +367,7 @@ impl Dispatcher {
         let id = request.response_id();
         let response = match payload {
             Ok(result) => Response::success(id, result),
-            Err(error) => Response::failure(id, error),
+            Err(error) => Response::failure(id, unify_protocol_error(error)),
         };
         Outcome {
             http_status,
@@ -421,8 +421,9 @@ impl Dispatcher {
     ///
     /// 版本策略：只接受 [`SUPPORTED_PROTOCOL_VERSIONS`] 内的客户端值；缺失时用
     /// [`DEFAULT_PROTOCOL_VERSION`]，未知值回退到本仓支持的最高版本。协商结果
-    /// 连同请求值、支持列表写进 `serverInfo`，使客户端与日志都能查到“为什么不是
-    /// 它请求的那个版本”。**不**在这里编造本仓没有的能力或声明未验证的协议版本。
+    /// 连同请求值、支持列表写进 `serverInfo._meta`（规范字段只留 name/version），
+    /// 使客户端与日志都能查到“为什么不是它请求的那个版本”。**不**在这里编造本仓
+    /// 没有的能力或声明未验证的协议版本。
     fn initialize_result(request: &Request) -> Value {
         let requested = request
             .params
@@ -444,12 +445,17 @@ impl Dispatcher {
         serde_json::json!({
             "protocolVersion": negotiated,
             "capabilities": { "tools": { "listChanged": false } },
+            // 规范字段只放 `name` / `version`；协商读数（支持列表、请求值、
+            // 是否受支持）收进 `_meta`。这样 `serverInfo` 不会被自造键污染，
+            // 同时客户端仍能从 `_meta` 与顶层规范 `protocolVersion` 查到协商口径。
             "serverInfo": {
                 "name": "yeban-mcp",
                 "version": env!("CARGO_PKG_VERSION"),
-                "supportedProtocolVersions": SUPPORTED_PROTOCOL_VERSIONS,
-                "requestedProtocolVersion": requested,
-                "protocolVersionSupported": supported,
+                "_meta": {
+                    "supportedProtocolVersions": SUPPORTED_PROTOCOL_VERSIONS,
+                    "requestedProtocolVersion": requested,
+                    "protocolVersionSupported": supported,
+                },
             },
         })
     }
@@ -868,6 +874,36 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
     data.insert("stateUnchanged".to_owned(), Value::from(true));
     data.insert("preview".to_owned(), preview);
     Ok(crate::tools::ToolResponse::success(Value::Object(data)).to_value())
+}
+
+/// 给 JSON-RPC 错误补上**与领域错误同形**的统一 error 对象。
+///
+/// 领域失败走带内 `result.isError` + `result.error{code,message,data}`；
+/// 参数错误 / 方法错误走 JSON-RPC `error{code,message,data}`。两种形状原本
+/// 需要客户端写两套解析。这里在 JSON-RPC 错误的 `data` 里再放一个
+/// `error{code,message,data}` 对象（`code` 用字符串，与领域 `ErrorCode`
+/// 同一命名口径；`data` 保留原有恢复字段，客户端可直接读 `nextStep`）。
+/// 客户端统一入口：先读 `result.error`，没有再读 `error.data.error`。
+fn unify_protocol_error(mut error: ErrorObject) -> ErrorObject {
+    let code = match error.code {
+        jsonrpc::INVALID_PARAMS => "INVALID_PARAMETER_RANGE",
+        jsonrpc::METHOD_NOT_FOUND => "METHOD_NOT_FOUND",
+        _ => "JSON_RPC_ERROR",
+    };
+    let canonical = serde_json::json!({
+        "code": code,
+        "message": error.message,
+        "data": error.data.clone(),
+    });
+    match error.data.as_mut() {
+        Some(Value::Object(map)) => {
+            map.insert("error".to_owned(), canonical);
+        }
+        _ => {
+            error.data = Some(serde_json::json!({"error": canonical}));
+        }
+    }
+    error
 }
 
 /// 把拒绝理由变成"状态码 + JSON-RPC 错误对象"。
@@ -2047,11 +2083,25 @@ mod tests {
             "缺省必须回线协议的已发布版本: {value}"
         );
         assert_eq!(
-            value["serverInfo"]["requestedProtocolVersion"], "2024-11-05",
+            value["serverInfo"]["_meta"]["requestedProtocolVersion"], "2024-11-05",
             "缺字段时留痕应记录实际采用的缺省值: {value}"
         );
+        for key in [
+            "supportedProtocolVersions",
+            "requestedProtocolVersion",
+            "protocolVersionSupported",
+        ] {
+            assert!(
+                value["serverInfo"].get(key).is_none(),
+                "非规范字段 `{key}` 不得留在 serverInfo 顶层: {value}"
+            );
+            assert!(
+                value["serverInfo"]["_meta"].get(key).is_some(),
+                "协商读数 `{key}` 必须收进 serverInfo._meta: {value}"
+            );
+        }
         assert_eq!(
-            value["serverInfo"]["protocolVersionSupported"], true,
+            value["serverInfo"]["_meta"]["protocolVersionSupported"], true,
             "缺字段走缺省不应被标成不支持: {value}"
         );
 
@@ -2066,7 +2116,7 @@ mod tests {
             "受支持版本必须原样返回: {value}"
         );
         assert_eq!(
-            value["serverInfo"]["protocolVersionSupported"], true,
+            value["serverInfo"]["_meta"]["protocolVersionSupported"], true,
             "受支持版本应标记为支持: {value}"
         );
 
@@ -2083,15 +2133,15 @@ mod tests {
         );
         assert_ne!(value["protocolVersion"], "X", "不得回显未知版本: {value}");
         assert_eq!(
-            value["serverInfo"]["requestedProtocolVersion"], "X",
+            value["serverInfo"]["_meta"]["requestedProtocolVersion"], "X",
             "serverInfo 必须保留原始请求值以便排查: {value}"
         );
         assert_eq!(
-            value["serverInfo"]["protocolVersionSupported"], false,
+            value["serverInfo"]["_meta"]["protocolVersionSupported"], false,
             "未知版本必须标记为不支持: {value}"
         );
         assert_eq!(
-            value["serverInfo"]["supportedProtocolVersions"],
+            value["serverInfo"]["_meta"]["supportedProtocolVersions"],
             serde_json::json!(SUPPORTED_PROTOCOL_VERSIONS),
             "serverInfo 必须列出实际支持列表: {value}"
         );
@@ -2108,7 +2158,7 @@ mod tests {
             "未验证的新协议版本必须回退: {value}"
         );
         assert_eq!(
-            value["serverInfo"]["protocolVersionSupported"], false,
+            value["serverInfo"]["_meta"]["protocolVersionSupported"], false,
             "未验证的新协议版本不得宣称支持: {value}"
         );
     }

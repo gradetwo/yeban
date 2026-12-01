@@ -1,9 +1,10 @@
 //! **#176 的判据**：`#174` 验收里剩下的两个高价值坑 ——
 //! **② 提案不可发现/不可恢复**（新增 `yeban_list_proposals`）与
 //! **⑥ 21 个工具全无 `outputSchema`**（主力工具各声明一份并被真实响应反校；
-//! 广播面 = `output_schema::COVERED_TOOLS` 那一份清单，现含十工具 ——
+//! 广播面 = `output_schema::COVERED_TOOLS` 那一份清单，现含十四工具 ——
 //! [#176 五工具] ＋ 提案类 `propose_section` / `edit_notes` / `set_macro` ＋
-//! `reject_proposal` / `redo` / `edit_automation`，见台账 [MCP-TOOL-005] 扩展票）。
+//! `reject_proposal` / `redo` / `edit_automation` ＋ T-FIX-1873 的
+//! `open_project` / `save_project` / `close_project` / `query_project`）。
 //!
 //! ## 这个文件量什么、单位是什么
 //!
@@ -12,7 +13,7 @@
 //! | [`list_proposals_is_discoverable_and_the_counts_move_with_it`] | `tools/list` 里的工具数 / `TOOL_COUNT` / 样本 `registry.count` / 契约 enum | **工具个数**（45） |
 //! | [`a_pending_proposal_is_listed_and_disappears_after_merge`] | `yeban_list_proposals` 的 `openCount` | **提案条数**（1 → 0） |
 //! | [`the_empty_state_is_an_empty_array_plus_one_sentence`] | 空态响应 | 1 个空数组 + 1 句逐字 `note` |
-//! | [`ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy`] | [`COVERED_TOOLS`](yeban_mcp::output_schema::COVERED_TOOLS) 那十个工具的真实 `data` | **10 份 schema**（`yeban_render_master` 两份互斥形状各跑 `validate`，其余九份跑 `validate_complete`） |
+//! | [`ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy`] | 前十个广播工具的真实 `data`（四个首屏工具另见下一条） | **10 份 schema**（`yeban_render_master` 两份互斥形状各跑 `validate`，其余九份跑 `validate_complete`） |
 //! | [`the_validator_can_go_red_and_the_schema_is_not_idealised`] | 校验器 | 5 种注入（少 required / 错类型 / 声明字段缺席 / 违 `const` / 违 `enum`）各 1 条 |
 //! | [`the_58_published_spellings_are_still_all_there`] | `insertDevice.device.params.items` | **拼写个数**（113） |
 //!
@@ -384,7 +385,96 @@ fn the_empty_state_is_an_empty_array_plus_one_sentence() {
     );
 }
 
-/// 判据 ⑤⑥：广播面（[`COVERED_TOOLS`](output_schema::COVERED_TOOLS)）那十个工具的
+/// T-FIX-1873：首屏四个核心工具（open/save/close/query）的真实 `tools/call`
+/// 响应必须通过各自的 `outputSchema`。这四份响应有分支字段（`alreadyOpen` /
+/// `skipped` / sample-only 清理读数），因此用 [`validate`](output_schema::validate)
+/// 核型与 `required`，不硬套 `validate_complete`。
+#[test]
+fn core_project_tools_publish_output_schemas_their_real_responses_satisfy() {
+    let scratch = Scratch::new("core-project-output-schema");
+    let (mut dispatcher, auth) = render_dispatcher();
+    let target = scratch.join("core-tools.yeban");
+    let target_text = target.display().to_string();
+
+    // ① save（另存为 ⇒ 真写分支；不是 skipped 分支）
+    let save = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_save_project",
+        json!({"path": target_text, "force": true}),
+    );
+    assert_eq!(save["status"], "success", "{save}");
+    assert_eq!(save["data"]["saved"], true, "{save}");
+    // ② close（刚保存过 ⇒ saveFirst:false 不丢弃脏编辑）
+    let close = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_close_project",
+        json!({"saveFirst": false}),
+    );
+    assert_eq!(close["status"], "success", "{close}");
+    // ③ open（普通打开分支）
+    let open = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({"path": target_text}),
+    );
+    assert_eq!(open["status"], "success", "{open}");
+    // ③b open 的幂等分支（同一工程再次打开 ⇒ `alreadyOpen:true`，短形状）
+    let open_again = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_open_project",
+        json!({"path": target_text}),
+    );
+    assert_eq!(open_again["status"], "success", "{open_again}");
+    assert_eq!(open_again["data"]["alreadyOpen"], true, "{open_again}");
+    // ④ query
+    let query = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_query_project",
+        json!({"limit": 5}),
+    );
+    assert_eq!(query["status"], "success", "{query}");
+    // ④b save 的跳过落盘分支（内容没变 ⇒ `saved:false, skipped:true`）
+    let save_skipped = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_save_project",
+        json!({"path": target_text}),
+    );
+    assert_eq!(save_skipped["status"], "success", "{save_skipped}");
+    assert_eq!(save_skipped["data"]["skipped"], true, "{save_skipped}");
+
+    let catalog = tools::catalog();
+    for (name, response) in [
+        ("yeban_save_project", &save),
+        ("yeban_save_project", &save_skipped),
+        ("yeban_close_project", &close),
+        ("yeban_open_project", &open),
+        ("yeban_open_project", &open_again),
+        ("yeban_query_project", &query),
+    ] {
+        let schema = catalog["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap_or_else(|| panic!("`{name}` 必须在 tools/list 里"))["outputSchema"]
+            .clone();
+        assert_ne!(schema, Value::Null, "`{name}` 必须广播 outputSchema");
+        output_schema::validate(&schema, &response["data"]).unwrap_or_else(|violation| {
+            panic!(
+                "`{name}` 的真实响应违反自己的 outputSchema: {violation}\n{}",
+                response["data"]
+            )
+        });
+    }
+}
+
+/// 判据 ⑤⑥：广播面（[`COVERED_TOOLS`](output_schema::COVERED_TOOLS)）中前十个提案/渲染/查询引擎工具的
 /// `outputSchema` **与真实响应一致** —— 校验器核 `required` ＋ 顶层 `type` ＋
 /// 声明的字段名/类型（名单与长度由 `output_schema` 的单元测试钉住，本判据只跑形状）。
 ///

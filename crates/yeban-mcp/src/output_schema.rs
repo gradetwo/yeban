@@ -79,12 +79,13 @@ pub const VALIDATES: &str = "result.data";
 /// 已经声明 `outputSchema` 的主力工具（`#176` 的五工具面 ＋ 提案类三工具 ＋
 /// [MCP-TOOL-005] 扩展票再补 `reject_proposal` / `redo` / `edit_automation`，见台账）。
 ///
-/// 顺序 = 注册表顺序里的出现顺序（现读 `tools.rs` 里 `name:` 那几行的行号）；判据要求
-/// 这份清单与真实广播面**双向一致**（每个列出的工具都有 schema；每个有 schema 的工具都在清单里）。
+/// 顺序不是契约：前十个沿用 `#176`/`MCP-TOOL-005` 的登记顺序，T-FIX-1873 的四个
+/// 首屏工具列在末尾。判据只要求这份清单与真实广播面**双向一致**（每个列出的工具
+/// 都有 schema；每个有 schema 的工具都在清单里），不按源码出现顺序排序。
 ///
 /// 这是**唯一**一份覆盖面清单：模块文档、判据与 `commitModel` 的说明都引用它，
 /// ⛔ 不在别处再抄一遍数量（"工具数手抄值会陈旧"这条教训在本仓库两周内被证明过两次）。
-pub const COVERED_TOOLS: [&str; 10] = [
+pub const COVERED_TOOLS: [&str; 14] = [
     "yeban_propose_section",
     "yeban_edit_notes",
     "yeban_set_macro",
@@ -95,6 +96,10 @@ pub const COVERED_TOOLS: [&str; 10] = [
     "yeban_redo",
     "yeban_edit_automation",
     "yeban_query_engine_state",
+    "yeban_open_project",
+    "yeban_save_project",
+    "yeban_close_project",
+    "yeban_query_project",
 ];
 
 /// 按工具名取成功响应的 `data` schema；未声明时为 `None`。
@@ -114,6 +119,10 @@ pub fn for_tool(name: &str) -> Option<Value> {
         "yeban_redo" => Some(redo()),
         "yeban_edit_automation" => Some(edit_automation()),
         "yeban_query_engine_state" => Some(query_engine_state()),
+        "yeban_open_project" => Some(open_project()),
+        "yeban_save_project" => Some(save_project()),
+        "yeban_close_project" => Some(close_project()),
+        "yeban_query_project" => Some(query_project()),
         _ => None,
     }
 }
@@ -2015,6 +2024,223 @@ fn edit_automation() -> Value {
     ))
 }
 
+/// `yeban_open_project` 的成功响应 `data`（两种成功形状：新打开 / 已打开）。
+///
+/// `required` 只放两条分支都恒有的字段：`alreadyOpen:true` 的幂等分支不返回
+/// `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`，
+/// 把它们写进 `required` 会把真实响应判成违规。分支字段仍逐一声明在
+/// `properties` 里，判据用 [`validate`] 对真实响应核型（不用 `validate_complete`）。
+fn open_project() -> Value {
+    with_commit_model(finish(
+        envelope(
+            "yeban_open_project 成功响应的 data",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`project` 是稀疏工程摘要。",
+        ),
+        &[
+            "opened",
+            "alreadyOpen",
+            "path",
+            "readOnly",
+            "lockMode",
+            "locked",
+            "advisoryLock",
+            "tookOverStaleLock",
+            "lockWaitMs",
+            "bytes",
+            "format",
+            "historyRestored",
+            "assets",
+            "missingAudioAssets",
+            "missingAudioAssetCount",
+            "projectDigest",
+            "project",
+        ],
+        json!({
+            "opened": {"type": "boolean", "const": true},
+            "alreadyOpen": {"type": "boolean"},
+            "created": {"type": "boolean"},
+            "path": {"type": "string"},
+            "readOnly": {"type": "boolean"},
+            "lockMode": {"type": "string"},
+            "locked": {"type": "boolean"},
+            "advisoryLock": {"type": "boolean"},
+            "tookOverStaleLock": {"type": "boolean"},
+            "lockWaitMs": {"type": "integer"},
+            "lockFile": {"type": "string"},
+            "bytes": {"type": "integer"},
+            "format": {"type": "string"},
+            "historyRestored": {"type": "boolean"},
+            "historyCommits": {"type": "integer"},
+            "assets": {"type": "integer"},
+            "embeddedPresets": {"type": "integer"},
+            "missingAudioAssets": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["asset", "message"],
+                    "properties": {
+                        "asset": {"type": "string"},
+                        "message": {"type": "string"}
+                    }
+                }
+            },
+            "missingAudioAssetCount": {"type": "integer"},
+            "projectDigest": {"type": "string"},
+            "project": {"type": ["object", "null"]},
+            "seed": {"type": ["object", "null"]},
+            "sample": {"type": "string"},
+            "ephemeralSampleCopy": {"type": "boolean"},
+            "tempCopyCleanup": {"type": "string"}
+        }),
+    ))
+}
+
+/// `yeban_save_project` 的成功响应 `data`（落盘 / 跳过落盘两条形状）。
+///
+/// `saved:false, skipped:true` 分支只带 `reason` 与读数，不带 `atomic` / `assets` /
+/// `historyCommits` / `forced` / `saveAs` / `readOnly`；`required` 只放两条分支
+/// 都有的字段。另存为成功后活跃工程切到新路径，`saveAs:true` 与 `readOnly:false`
+/// 一并出现；原 sample-only 临时副本的清理读数只在真的退休了副本时出现。
+fn save_project() -> Value {
+    with_commit_model(finish(
+        envelope(
+            "yeban_save_project 成功响应的 data",
+            "`saved:true` 表示新内容已经原子落盘；`saved:false, skipped:true` 表示内存与磁盘的文档/提案摘要一致，本次没有写盘（`force:true` 可强制；该分支另带人话 `reason`，但它是自由文本，不放进本 schema 的机器核对面）。`durabilityWarning` 是“已提交但目录项未确认持久化”的警告，`null` 表示完全落盘；有警告仍是 `saved:true`。`missingSamples.items[]` 是本次内嵌样本的缺失清单（跳过落盘分支同样给出）。`pendingProposals[]` 只在不丢提案时出现。",
+        ),
+        &[
+            "saved",
+            "skipped",
+            "path",
+            "bytes",
+            "format",
+            "projectDigest",
+            "embeddedPresets",
+            "missingSamples",
+            "durabilityWarning",
+        ],
+        json!({
+            "saved": {"type": "boolean"},
+            "skipped": {"type": "boolean"},
+            "atomic": {"type": "boolean"},
+            "format": {"type": "string"},
+            "path": {"type": "string"},
+            "bytes": {"type": "integer"},
+            "assets": {"type": "integer"},
+            "historyCommits": {"type": "integer"},
+            "projectDigest": {"type": "string"},
+            "forced": {"type": "boolean"},
+            "embeddedPresets": {
+                "type": "object",
+                "required": ["count", "bytes", "includedUserPresets"],
+                "properties": {
+                    "count": {"type": "integer"},
+                    "bytes": {"type": "integer"},
+                    "includedUserPresets": {"type": "boolean"}
+                }
+            },
+            "missingSamples": {
+                "type": "object",
+                "required": ["count", "items"],
+                "properties": {
+                    "count": {"type": "integer"},
+                    "items": {
+                        "type": "array",
+                        "items": missing_sample_items()
+                    }
+                }
+            },
+            "durabilityWarning": {"type": ["string", "null"]},
+            "pendingProposals": {"type": "array", "items": {"type": "object"}},
+            "saveAs": {"type": "boolean"},
+            "readOnly": {"type": "boolean"},
+            "retiredTempCopyRemoved": {"type": "boolean"},
+            "retiredTempCopyCleanupError": {"type": "string"}
+        }),
+    ))
+}
+
+/// `yeban_close_project` 的成功响应 `data`。
+///
+/// `saveFirst:true` 时先走保存，`saved` 为真；`saveFirst:false` 且工程脏时仍会
+/// 关闭，但必须以 `discardedUnsavedEdits:true` 与 `warning` 响亮报告被丢弃的编辑。
+/// `releasedLockFile` 在只读工程/无锁时为 `null`。
+fn close_project() -> Value {
+    with_commit_model(finish(
+        envelope(
+            "yeban_close_project 成功响应的 data",
+            "关闭成功即 `closed:true`。`releasedLock` 表示本次确实释放了独占写锁（只读工程为 `false`）；`releasedLockFile` 给出锁文件路径或 `null`。sample-only 临时副本分支额外给 `ephemeralSampleCopy` / `tempCopyRemoved` / `tempCopyCleanupError`。`saveFirst:false` 关闭脏工程会带 `discardedUnsavedEdits:true` 与 `warning`，⛔ 不静默丢弃。",
+        ),
+        &[
+            "closed",
+            "path",
+            "saveFirst",
+            "saved",
+            "releasedLock",
+            "releasedLockFile",
+            "commitCount",
+        ],
+        json!({
+            "closed": {"type": "boolean", "const": true},
+            "path": {"type": "string"},
+            "saveFirst": {"type": "boolean"},
+            "saved": {"type": "boolean"},
+            "releasedLock": {"type": "boolean"},
+            "releasedLockFile": {"type": ["string", "null"]},
+            "commitCount": {"type": "integer"},
+            "ephemeralSampleCopy": {"type": "boolean"},
+            "tempCopyRemoved": {"type": "boolean"},
+            "tempCopyCleanupError": {"type": "string"},
+            "discardedUnsavedEdits": {"type": "boolean"},
+            "warning": {"type": "string"}
+        }),
+    ))
+}
+
+/// `yeban_query_project` 的成功响应 `data`（只读）。
+///
+/// `project` 是工程稀疏视图（字段由 `fields` 选择器决定，故只声明到 object 层）；
+/// `entities[]` 是分页后的实体索引，`kind` 取 `track` / `section` / `scene` / `clip`，
+/// 轨道额外带 `trackKind`。`page` 的 `total` 是未分页的总数，`returned` 是本页条数，
+/// `limitClamped` 表示请求的 `limit` 被服务端上限收紧。
+fn query_project() -> Value {
+    with_commit_model(finish(
+        envelope(
+            "yeban_query_project 成功响应的 data",
+            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要）；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。",
+        ),
+        &["project", "entities", "page", "historyCommits"],
+        json!({
+            "project": {"type": "object"},
+            "entities": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["kind", "id", "name"],
+                    "properties": {
+                        "kind": {"type": "string", "enum": ["track", "section", "scene", "clip"]},
+                        "id": {"type": "string"},
+                        "name": {"type": "string"},
+                        "trackKind": {"type": "string"}
+                    }
+                }
+            },
+            "page": {
+                "type": "object",
+                "required": ["limit", "offset", "total", "returned", "hasMore", "limitClamped"],
+                "properties": {
+                    "limit": {"type": "integer"},
+                    "offset": {"type": "integer"},
+                    "total": {"type": "integer"},
+                    "returned": {"type": "integer"},
+                    "hasMore": {"type": "boolean"},
+                    "limitClamped": {"type": "boolean"}
+                }
+            },
+            "historyCommits": {"type": "integer"}
+        }),
+    ))
+}
+
 /// `yeban_query_engine_state` 的成功响应 `data`（只读）。
 fn query_engine_state() -> Value {
     with_commit_model(finish(
@@ -2334,9 +2560,8 @@ fn steps_receipt(verb_key: &str, tool_name: &str, description: &str) -> Value {
 // 扩展工具的既有口径（`yeban_list_proposals` 的判据钉着"`None` 不是空对象"）
 // 是"没写 schema 的工具不广播"。本工具的 `data` 形状由这里的 struct + 新测试
 // `tests/song_overview.rs` 的逐字段反校钉住，而不是由广播面钉住；
-// 广播面（`COVERED_TOOLS`）的扩面是另一次切片的事，⛔ 不在本轮顺手改
-// （`props_176.rs` 的十工具判据与本模块的 `COVERED_TOOLS.len() == 10`
-// 断言都按"十个"写死，改广播面必须连那两处一起改）。
+// 广播面（`COVERED_TOOLS`）的扩面是另一次切片的事，⛔ 不在本轮顺手改；
+// 本模块的 `COVERED_TOOLS.len()` 断言与 `props_176.rs` 的广播面判据必须同步。
 // ===========================================================================
 
 /// §8.2 的 8 频段定义（Hz，[低端，高端），与设计稿 §4.1 的表逐字一致）。
@@ -2747,9 +2972,10 @@ mod tests {
         );
         assert_eq!(
             COVERED_TOOLS.len(),
-            10,
+            14,
             "广播面 = #176 五工具 ＋ 提案类 propose_section/set_macro ＋ \
-             reject_proposal/redo/edit_automation（[MCP-TOOL-005] 扩面批）"
+             reject_proposal/redo/edit_automation（[MCP-TOOL-005] 扩面批） ＋ \
+             open/save/close/query（T-FIX-1873 首屏四工具）"
         );
     }
 
@@ -2896,9 +3122,8 @@ mod tests {
     #[test]
     fn a_missing_schema_is_none_not_an_empty_object() {
         // ⛔ 不广播空 schema：`None` ⇒ `tools/list` 里**没有** outputSchema 这个键。
-        assert!(for_tool("yeban_open_project").is_none());
         assert!(for_tool("yeban_list_proposals").is_none());
-        assert!(for_tool("yeban_query_project").is_none());
+        assert!(for_tool("yeban_launch_scene").is_none());
     }
 
     /// 递归必须真的进到**数组元素里面**，并把下标写进路径（s29 的核心判据）。

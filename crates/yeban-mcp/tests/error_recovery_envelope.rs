@@ -1311,3 +1311,99 @@ fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
         "⭐ action 必须明确模板不可原样重放: {action}"
     );
 }
+
+/// T-FIX-1873：领域失败与参数失败必须暴露**同一个可解析的 error 对象形状**。
+///
+/// 领域失败读 `result.error{code,message,data?}`；参数失败仍是 JSON-RPC
+/// `-32602`，但 `error.data.error` 里给出同一形状的对象。客户端只需一个入口：
+/// 先读 `result.error`，没有再读 `error.data.error`。
+#[test]
+fn domain_and_parameter_errors_share_one_parseable_error_object() {
+    let (mut dispatcher, auth) = dispatcher();
+
+    // ① 领域失败：没有活跃工程。
+    let domain_request = json!({
+        "jsonrpc": "2.0",
+        "id": "unified-domain",
+        "method": "tools/call",
+        "params": {"name": "yeban_query_project", "arguments": {}}
+    });
+    let domain = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    println!(
+        "PREMISE1_DOMAIN_REQUEST={}\nPREMISE1_DOMAIN_RESPONSE={}",
+        domain_request,
+        json!({"jsonrpc": "2.0", "id": "unified-domain", "result": domain})
+    );
+    assert_eq!(domain["status"], "error", "{domain}");
+    assert_eq!(domain["isError"], true, "{domain}");
+    let domain_error = &domain["error"];
+    assert!(domain_error["code"].is_string(), "{domain}");
+    assert!(domain_error["message"].is_string(), "{domain}");
+
+    // ② 参数失败：超界 `idempotencyKey`（257 码点）⇒ JSON-RPC -32602。
+    let line = json!({
+        "jsonrpc": "2.0",
+        "id": "unified-error",
+        "method": "tools/call",
+        "params": {
+            "name": "yeban_query_project",
+            "arguments": {"idempotencyKey": "k".repeat(257)}
+        }
+    })
+    .to_string();
+    let outcome = dispatcher.handle_line(Channel::Http, Some(&auth), &line);
+    let response = outcome.response.expect("必须有响应");
+    let rpc = response.error.expect("参数错误必须走 JSON-RPC error");
+    println!("PREMISE1_PARAM_REQUEST={line}\nPREMISE1_PARAM_ERROR_RESPONSE={rpc}");
+    assert_eq!(rpc.code, -32602, "{rpc:?}");
+    let canonical = rpc
+        .data
+        .as_ref()
+        .and_then(|data| data.get("error"))
+        .expect("参数错误必须在 error.data.error 暴露统一对象");
+    assert!(canonical["code"].is_string(), "{canonical}");
+    assert_eq!(canonical["code"], "INVALID_PARAMETER_RANGE", "{canonical}");
+    assert!(canonical["message"].is_string(), "{canonical}");
+    assert!(
+        canonical["data"]["nextStep"].is_object(),
+        "统一对象必须保留可执行的修复指引: {canonical}"
+    );
+
+    // ②b 方法错误同样带统一对象（`-32601`）。
+    let method_line = json!({
+        "jsonrpc": "2.0",
+        "id": "unified-method",
+        "method": "tools/not-a-method"
+    })
+    .to_string();
+    let outcome = dispatcher.handle_line(Channel::Http, Some(&auth), &method_line);
+    let response = outcome.response.expect("必须有响应");
+    let rpc = response.error.expect("未知方法必须走 JSON-RPC error");
+    println!("PREMISE1_METHOD_REQUEST={method_line}\nPREMISE1_METHOD_ERROR_RESPONSE={rpc}");
+    assert_eq!(rpc.code, -32601, "{rpc:?}");
+    let method_canonical = rpc
+        .data
+        .as_ref()
+        .and_then(|data| data.get("error"))
+        .expect("方法错误必须在 error.data.error 暴露统一对象");
+    assert_eq!(
+        method_canonical["code"], "METHOD_NOT_FOUND",
+        "{method_canonical}"
+    );
+    assert!(
+        method_canonical["message"].is_string(),
+        "{method_canonical}"
+    );
+
+    // ③ 三路都能用同一组键读出 code/message（机器可读的单一入口）。
+    let entries = [domain_error, canonical, method_canonical];
+    for entry in entries {
+        assert!(
+            entry.as_object().is_some_and(|object| {
+                object.get("code").is_some_and(Value::is_string)
+                    && object.get("message").is_some_and(Value::is_string)
+            }),
+            "统一 error 对象必须同时有 code/message: {entry}"
+        );
+    }
+}

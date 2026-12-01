@@ -3255,7 +3255,8 @@ impl ToolSpec {
             String::new()
         };
         let description = format!(
-            "{}{}\n\n成功含 data/status; 失败给错误码。",
+            "{}{}\n\n成功含 data/status; 失败统一读 `result.error{{code,message,data}}`; \
+             JSON-RPC 层错误读 `error.data.error` (同一形状, 其 `data.nextStep` 给可执行下一步)。",
             self.summary, build_note
         );
         map.insert("description".to_owned(), Value::from(description));
