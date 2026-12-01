@@ -51,7 +51,7 @@ The offline/full-song render insert order is:
 \end{tikzpicture}
 \end{center}
 
-This is the offline render chain, not the real-time chain: the real-time engine's `insert.rs` currently wires only part of the stages — channel strip, tape, sample delay, reverb/convolution/delay — while transient, crusher, clipper, and noise exist only in offline/full-song rendering. In other words, "what you hear in real time" and "what you export" may not be the same coloration; do not use real-time monitoring to judge the exported timbre.
+This is the offline render chain, not the real-time chain: the real-time engine's `rt.rs` insert pools currently wire only the channel strip, sample delay, reverb, and convolution; tape saturation, ping-pong delay, and transient, crusher, clipper, and noise exist only in offline/full-song rendering. In other words, "what you hear in real time" and "what you export" are not the same coloration; do not use real-time monitoring to judge the exported timbre.
 
 \section{Tape saturation}
 
@@ -211,7 +211,7 @@ Third-party VST3 effects are another path: the plugin panel can scan and load ef
   \item \textbf{Treating the channel strip's \texttt{filter\_drive} as sampler saturation.} It *does* apply to sampler tracks (via the insert chain); tape is merely the first choice for musical saturation, and the synth-voice `drive` is what sampler tracks never read.
   \item \textbf{Treating tape wow/flutter as chorus.} It modulates the whole signal (dry included), not a wet-only modulated delay.
   \item \textbf{Treating the crusher default as transparent.} 16 bit / 1 / 0 still changes low bits; if the device is projected, the output changes.
-  \item \textbf{Judging coloration by real-time monitoring.} The real-time engine wires only part of the stages; final timbre of transient/crusher/clipper/noise is defined by offline export.
+  \item \textbf{Judging coloration by real-time monitoring.} The real-time engine wires only the channel strip, sample delay, reverb, and convolution; final timbre of tape saturation, ping-pong delay, transient, crusher, clipper, and noise is defined by offline export.
   \item \textbf{Counting third-party VST3 effects as built-ins.} They are a plugin path, execute offline, first-one-wins; not the same entry as built-in devices.
 \end{itemize}
 
