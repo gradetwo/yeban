@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>サウンドデザイン演習 — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>サウンドデザイン演習</h1>
+<h1>サウンドデザイン演習</h1>
+<p><blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p>
+
+<cite>《荀子·劝学》／『荀子』勧学</cite>
+
+<p class="gloss">訳：半歩を積み重ねなければ千里の彼方には至れず、細流を集めなければ大河や大海にはなれない。注：サウンドデザインは小さな演習の積み重ねで育つ——1回に1つのパラメータだけを変え、1回聴いて判断する。</p>
+
+</blockquote></p>
+<p>本章では、前2章で扱った9つのパラメータを、感情の情景を伴う3つの演習（パッド、リード、ベース）へと落とし込む。どの情景でもまず「誰が聴いているのか、どれほど近いのか、危険はあるか」を問い、その判断を9つのパラメータへと翻訳する。各演習はデフォルトのシンセサイザーから出発し、9つのパラメータのみを変更する。EQ、リバーブ、コンプレッサーには一切触れず、ADSR、LFO、フィルターエンベロープ、グライド、サブオシレーターの存在も前提としない。感情とは最後に足すエフェクトではなく、音がどの位置に立つべきかという最初の決断である。</p>
+<p>3つの演習にはそれぞれ聴覚上の座標がある。Juno のコーラスはパッドに「薄いが広い」ことを教え、Minimoog のラダーフィルターはリードに「少ないが重い」ことを教え、TR-808 の長いテールはベースに「深いが爆発的ではない」ことを教える。これらはハードウェアを模倣するためではなく、パラメータに聴覚的な参照点を与えるためのものである。1600 Hz と 2200 Hz のあいだで迷ったときは、まず「この部屋はどれくらい広くなければならないか」を考えてからノブを回そう。エンベロープは常に固定（アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms）である。ここで言う「パッド」とは音色と和音のことであり、ゆっくりとしたフェードインのことではない。</p>
+<div class="center">
+
+</div>
+<h2>始める前に：9つのパラメータと固定エンベロープ</h2>
+<p>9つのパラメータは3つのグループに分かれる。フィルターの <code>cutoff_hz</code>、<code>resonance</code>、<code>drive</code>、オシレーター・ウェーブテーブルの <code>osc1_wave</code>、<code>osc2_wave</code>、そして各ブランチのレベルとデチューンの <code>osc1_level</code>、<code>osc1_detune_cents</code>、<code>osc2_level</code>、<code>osc2_detune_cents</code> である。ウェーブテーブルのインデックスは固定されている（0 = hollow、1 = organ、2 = vocal、3 = metallic、4 = glass）。</p>
+<div id="tab:exercise-params">
+<table>
+<caption>演習ではこの9つのパラメータのみを使用する（ADSR、LFO、フィルターエンベロープ、グライド、サブオシレーターはない）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">役割</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">デフォルト（未指定時）</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>cutoff_hz</code></td>
+<td style="text-align: left;">4ポール・ラダーローパスのコーナー周波数</td>
+<td style="text-align: left;">20 Hz–0.45×サンプルレート</td>
+<td style="text-align: left;">フィルターバイパス</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>resonance</code></td>
+<td style="text-align: left;">コーナー付近のレゾナンス</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>drive</code></td>
+<td style="text-align: left;">フィルター前段のドライブ／サチュレーション</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_wave</code></td>
+<td style="text-align: left;">第1ブランチのウェーブテーブル</td>
+<td style="text-align: left;">0–4</td>
+<td style="text-align: left;">0 (hollow)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_wave</code></td>
+<td style="text-align: left;">第2ブランチのウェーブテーブル</td>
+<td style="text-align: left;">0–4</td>
+<td style="text-align: left;">0 (hollow)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_level</code></td>
+<td style="text-align: left;">第1ブランチのレベル</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">1.0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_detune_cents</code></td>
+<td style="text-align: left;">第1ブランチのデチューン</td>
+<td style="text-align: left;">±4800 セント</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_level</code></td>
+<td style="text-align: left;">第2ブランチのレベル</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0（オフ）</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_detune_cents</code></td>
+<td style="text-align: left;">第2ブランチのデチューン</td>
+<td style="text-align: left;">±4800 セント</td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>各トラックの最大同時発音数は 16 ボイスである。4音構成のコードであれば最大4つまで重ねられるが、16 ボイスを超えると自動的に厚みが増すのではなくボイススチール（奪取）が発生する。ブランチのレベルを 0 にすると、そのブランチはビット単位でバイパスされる。<code>osc2_level</code> は未指定時は 0 であり、明示的に 0 を書き込んだ場合もオフになる。</p>
+<h3>パラメータの書き込み方</h3>
+<p>本章で示すのはパラメータのレシピであり、「9つのツマミ」の UI 操作チュートリアルではない。現在の UI は一部の簡易読取値しか露出していないため、9つのパラメータはデバイスパラメータ経路（プロジェクトデータ、または MCP の <code>setParam</code> で <code>lane</code> を <code>DeviceParam</code> に設定し名前で指定）から書き込む。UI 上にツマミが見当たらない場合、別の場所に隠れていると推測してはならない——そもそも UI が存在しない可能性がある。パラメータ名は大文字・小文字を区別せず、ウェーブテーブル番号は最も近い整数に丸められ、カットオフはデバイス側で 20 Hz–0.45×サンプルレートにクランプされる。</p>
+<h2>演習 1：午前4時の部屋（パッド）</h2>
+<div class="exercise">
+<p>目標：「午前4時、窓の外の雨音だけがある部屋」に向けて、中域を奪い合うことなくリードを下支えする広いベッド（背景音）を作る。この情景に必要なのは明るさではなく、「まだ誰かが部屋にいる」という厚みである。新規 MIDI シンセトラックとデフォルトシンセから始め、EQ やリバーブはまだ挿さないこと。</p>
+<div id="tab:pad-recipe">
+<table>
+<caption>パッドのレシピ</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">値</th>
+<th style="text-align: left;">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_wave</code></td>
+<td style="text-align: left;">2 (vocal)</td>
+<td style="text-align: left;">母音のような胴鳴りを持つメインカラー</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_level</code></td>
+<td style="text-align: left;">0.82</td>
+<td style="text-align: left;">メインブランチ（最大一歩手前に抑える）</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline"> − 9</span></td>
+<td style="text-align: left;">第2ブランチとのピッチずらし</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_wave</code></td>
+<td style="text-align: left;">0 (hollow)</td>
+<td style="text-align: left;">母音感と競合せずにボディを補う</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_level</code></td>
+<td style="text-align: left;">0.58</td>
+<td style="text-align: left;">第2ブランチ（メインの約7割）</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline"> + 9</span></td>
+<td style="text-align: left;">第1ブランチと逆方向へのずらし</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>cutoff_hz</code></td>
+<td style="text-align: left;">1600</td>
+<td style="text-align: left;">歯擦音と空気感を削り、中低域を残す</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>resonance</code></td>
+<td style="text-align: left;">0.22</td>
+<td style="text-align: left;">コーナー周波数をわずかに強調</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>drive</code></td>
+<td style="text-align: left;">0.00</td>
+<td style="text-align: left;">まずはクリーンに保つ</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>手順：</p>
+<ol>
+<li><p>「Pad」という名前の MIDI シンセトラックを作成し、上表の9つの値を書き込んで、まずは単音の C3 を鳴らす。</p></li>
+<li><p>3音または4音の密集和音（例：C3–E3–G3）を2小節鳴らし、2つのブランチが溶け合っているか聴く。「2本のフルートが別々に吹いている」ように聴こえる場合は、<code>osc2_level</code> を 0.50 に下げるか、両方のデチューン幅を <span class="math inline"> ± 6</span> に狭める。</p></li>
+<li><p><code>cutoff_hz</code> を 1600 から 2200 まで上げ、次に 1200 まで下げる。1回に1つだけ変更し、「空気が開く」境界と「こもる」境界を記録する。パッドは通常 1400–2000 付近に落ち着く。</p></li>
+<li><p><code>osc2_level</code> を 0.58 から 0.70 に上げ、次に 0.45 に下げて、厚みと明瞭度のトレードオフを聴く。0.70 を超えると中域が濁り始めるため、それ以上は足さない。</p></li>
+<li><p>最後に4音構成のコードを4つ重ねて鳴らし、16 ボイス以内に収まっていることを確認する。超える場合はトラックを増やすのではなく、コードの構成音数を減らす。</p></li>
+</ol>
+<p>境界：固定の 5 ms アタックではゆっくりとしたフェードインは作れない。パッドを「徐々に立ち上げる」には、アレンジ上でノートを遅らせて配置するか、後の工程でボリュームオートメーションを使う。Vocal は合成ウェーブテーブルであり、サンプル合唱音源ではないため、歌詞や母音、フォルマントのコントロールはない。</p>
+</div>
+<p><strong>エモーションチェック。</strong> 目を閉じて10秒間聴き、「この部屋は空っぽか、それとも隣に誰かいるか？」と自問しよう。もし「空っぽ」と感じたら、音量を上げるのではなく <code>osc2_level</code> を少し下げる。</p>
+<h2>演習 2：雨の夜の電話越しのモノローグ（リード）</h2>
+<p>目標：「雨の夜に受話器へ向かって語られる一言」に向けて、ガラスのようなエッジを持ちながらもベル（鐘）にはならず、パッドを切り裂いて届くモノフォニック・リードを作る。この情景は耳が痛くなるほど明るいのではなく、距離が近く感じられなければならない。別の MIDI シンセトラックとデフォルトシンセから始める。</p>
+<div id="tab:lead-recipe">
+<table>
+<caption>リードのレシピ</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">値</th>
+<th style="text-align: left;">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_wave</code></td>
+<td style="text-align: left;">0 (hollow)</td>
+<td style="text-align: left;">安定したメインボディ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_level</code></td>
+<td style="text-align: left;">0.88</td>
+<td style="text-align: left;">フルレベル近く</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline"> − 3</span></td>
+<td style="text-align: left;">わずかなピッチずらし</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_wave</code></td>
+<td style="text-align: left;">4 (glass)</td>
+<td style="text-align: left;">ボディではなくエッジのみを付加</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_level</code></td>
+<td style="text-align: left;">0.32</td>
+<td style="text-align: left;">メインブランチの約3分の1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline"> + 7</span></td>
+<td style="text-align: left;">ガラス成分をプラス側へずらす</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>cutoff_hz</code></td>
+<td style="text-align: left;">3000</td>
+<td style="text-align: left;">発音の輪郭と明るさを保つ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>resonance</code></td>
+<td style="text-align: left;">0.18</td>
+<td style="text-align: left;">控えめな強調</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>drive</code></td>
+<td style="text-align: left;">0.10</td>
+<td style="text-align: left;">ダイナミクスを潰さずに倍音を付加</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>手順：</p>
+<ol>
+<li><p>「Lead」トラックを作成して上表を書き込み、C4–C6 の範囲で単音フレーズを鳴らす（和音は重ねない）。</p></li>
+<li><p><code>osc2_level</code> を 0.32 から 0.20 に下げ、次に 0.45 に上げる。0.20 は純粋な hollow に近く、0.45 ではガラスのベルのように聴こえ始める。リードは通常 0.28–0.38 に収まる。</p></li>
+<li><p><code>drive</code> を 0.10 から 0.20 に上げ、次に 0 に戻す。全体の音量が大きく跳ね上がることなく倍音が増えるのを聴き取る。すでに耳に刺さる場合は、ドライブを足す前に <code>cutoff_hz</code> を下げる。</p></li>
+<li><p><code>cutoff_hz</code> を 3000 から 2000 に下げ、次に 4200 に上げて、暗い側と明るい側の両端を確認する。リードは 2600–3400 付近でパッドと最も分離しやすくなる。</p></li>
+<li><p>パッドと同時に再生する。リードが埋もれる場合は、まずパッドのフェーダーを下げるか、リードの <code>osc1_level</code> を 0.88 に保つ。リードのカットオフを 6000 まで開いて解決しようとしてはならない。</p></li>
+</ol>
+<p>境界：グライド／ポルタメントや可変 ADSR はないため、レガートで弾いても次の音へ滑らかにピッチが滑ることはない。ピッチグライドが必要な場合は、このシンセのノブではなく MIDI のピッチカーブ（後続の章で解説）として書き込む。</p>
+<p><strong>エモーションチェック。</strong> リードとパッドを一緒に再生し、目を閉じて10秒間聴こう。「人」より先に「明るさ」が聴こえるなら、<code>cutoff_hz</code> を 200–400 Hz 下げる。フェーダーを上げて独白を拡声放送に変えてはならない。</p>
+<h2>演習 3：地下室でドラムマシンが止まったあと（ベース）</h2>
+<p>目標：「地下室でドラムマシンが止まった直後、まだ空気が震えている」情景に向けて、サブオシレーターを使わずに小型スピーカーでも輪郭が聴き取れる引き締まった低域を作る。この情景は爆発的ではなく、深く沈み込む感触でなければならない。3本目の MIDI シンセトラックとデフォルトシンセから始める。</p>
+<div id="tab:bass-recipe">
+<table>
+<caption>ベースのレシピ</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">値</th>
+<th style="text-align: left;">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_wave</code></td>
+<td style="text-align: left;">0 (hollow)</td>
+<td style="text-align: left;">低域のメインボディ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_level</code></td>
+<td style="text-align: left;">0.95</td>
+<td style="text-align: left;">ほぼフルレベル</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline">0</span></td>
+<td style="text-align: left;">低域の位相を散らさない</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_wave</code></td>
+<td style="text-align: left;">1 (organ)</td>
+<td style="text-align: left;">中低域の実体感を補う</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_level</code></td>
+<td style="text-align: left;">0.30</td>
+<td style="text-align: left;">基音を覆い隠さない少量にとどめる</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_detune_cents</code></td>
+<td style="text-align: left;"><span class="math inline"> − 5</span></td>
+<td style="text-align: left;">わずかな厚み付け</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>cutoff_hz</code></td>
+<td style="text-align: left;">360</td>
+<td style="text-align: left;">高次倍音をカット</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>resonance</code></td>
+<td style="text-align: left;">0.40</td>
+<td style="text-align: left;">基音付近の帯域を強調</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>drive</code></td>
+<td style="text-align: left;">0.28</td>
+<td style="text-align: left;">ディストーションペダルではなくサチュレーション</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>手順：</p>
+<ol>
+<li><p>「Bass」トラックを作成して上表を書き込み、C1–C3 の範囲で1音ずつ単音を鳴らす。</p></li>
+<li><p><code>cutoff_hz</code> を 360 から 500 に上げ、次に 250 に下げる。500 では中低域が増えて小型スピーカーでも聴き取りやすくなり、250 ではより純粋なサブになるが地鳴り（ランブル）だけになりやすい。実用域は 300–450 である。</p></li>
+<li><p><code>resonance</code> を 0.40 から 0.55 に上げ、次に 0.25 に下げる。レゾナンスはコーナー周波数を強調し、高いノートほど目立ちやすくなる。音量ツマミ代わりに使ってはならない。</p></li>
+<li><p><code>drive</code> を 0.28 から 0.40 に上げ、次に 0.15 に戻し、倍音と低域の締まり具合を聴く。低域が濁る場合は、ドライブを足すのではなくまず <code>osc2_level</code> を下げる。</p></li>
+<li><p>パッドおよびリードと合わせて聴く。ベースは低域を受け持つパートであり、フェーダーをリードと同じ音量まで押し上げてはならない。具体的なレベルは耳で判断すること（本章では固定の dB 値は定めない）。</p></li>
+</ol>
+<p>境界：サブオシレーター、オクターブスイッチ、グライド、個別エンベロープはない。低域は 360 Hz のローパスと2つのブランチレベルから作られる。より複雑なベースが必要な場合は MIDI のアレンジと後段のエフェクトを組み合わせよう——1つのレシピですべてのベースを賄うことはできない。</p>
+<p><strong>エモーションチェック。</strong> リードとパッドをミュートし、10秒間ベースだけを聴こう。「床下で機械が唸っている」ように聴こえるなら、まず <code>drive</code> を下げ、次に <code>osc2_level</code> を下げることを検討する。この情景が求めているのは「まだ空気が震えている」ことであって、「壁が揺れている」ことではない。</p>
+<h2>3トラックの合奏試聴とチェック</h2>
+<p>3つの情景を同じ8小節セクションに配置する。パッドは長いコード、リードは2小節のフレーズ、ベースはルート音を弾く。まず3つの情景が互いの主役を奪い合っていないかを問い、以下の順序で点検しよう。</p>
+<div id="tab:exercise-troubleshooting">
+<table style="width:86%;">
+<caption>3トラック合奏時のトラブルシューティング順序</caption>
+<colgroup>
+<col style="width: 30%" />
+<col style="width: 56%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">症状</th>
+<th style="text-align: left;">最初に動かす箇所</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">リードがパッドに埋もれる</td>
+<td style="text-align: left;">まずパッドのフェーダーを下げる；次にパッドの <code>osc2_level</code> または <code>cutoff_hz</code> を下げる</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">低域が濁る</td>
+<td style="text-align: left;">ベースの <code>osc2_level</code> または <code>drive</code> を下げる；ベースのカットオフを 800 まで上げてはならない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">パッドが2本のフルートに聴こえる</td>
+<td style="text-align: left;">両デチューン幅を狭めるか第2ブランチを下げる；第3ブランチを足そうとしない（存在しない）</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リードが耳に刺さる</td>
+<td style="text-align: left;"><code>cutoff_hz</code> または <code>drive</code> を下げる；本章にない EQ を探さない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">コードの音が欠ける</td>
+<td style="text-align: left;">同時発音数が 16 ボイスを超えていないか確認し、コードの構成音数を減らす</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本章では EQ、リバーブ、コンプレッサー、パン、バスは扱わない（それらはミキシングマニュアルの範囲である）。また「パッド」「リード」「ベース」は3台の異なるシンセサイザーではなく、同一のポリシンセにおける3組のパラメータ設定であり、変えているのはウェーブテーブル、レベル、デチューン、フィルタリングのみである。</p>
+<h2>ヘルプトピック対応表</h2>
+<div id="tab:exercise-help-map">
+<table style="width:86%;">
+<caption>第8章のヘルプトピック対応表</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">演習前の9つのパラメータ</td>
+<td style="text-align: left;"><code>exercise-common-base</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">パッド演習</td>
+<td style="text-align: left;"><code>exercise-pad</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">リード演習</td>
+<td style="text-align: left;"><code>exercise-lead</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ベース演習</td>
+<td style="text-align: left;"><code>exercise-bass</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3トラックの合奏試聴とチェック</td>
+<td style="text-align: left;"><code>exercise-three-tracks</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラブルシューティング順序</td>
+<td style="text-align: left;"><code>exercise-troubleshooting</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
+<ul>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Ableton ブログ：手を動かしながら学べるサウンドデザイン演習を探し、「1回に1つのパラメータだけを変える」アプローチをさらに深める。</p></li>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound テクニック記事：実際の制作におけるエンベロープ、フィルター、ダイナミクスの聴覚的判断を補う。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/synth-pad-recipe.png" alt="Nine-parameter recipe for the pad exercise" loading="lazy"><figcaption>Nine-parameter recipe for the pad exercise</figcaption></figure>
+<figure class="manual-fig"><img src="figures/synth-lead-recipe.png" alt="Nine-parameter recipe for the lead exercise" loading="lazy"><figcaption>Nine-parameter recipe for the lead exercise</figcaption></figure>
+<figure class="manual-fig"><img src="figures/synth-bass-recipe.png" alt="Nine-parameter recipe for the bass exercise" loading="lazy"><figcaption>Nine-parameter recipe for the bass exercise</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="08-sound-design-exercises.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

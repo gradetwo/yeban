@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <p></p>
 <h1>Form Basics</h1>
 <p>夫人之立言，因字而生句，积句而成章，积章而成篇。\\ When people set words down, characters give rise to sentences, sentences gather into sections, and sections gather into a whole piece.{The Literary Mind and the Carving of Dragons · Chapters and Sentences}{Characters make sentences, sentences make sections, sections make a whole—the same ladder as motive, phrase, section, piece. Form is not a template to fill in; it is a plan for what the listener should remember, expect, and finally receive.}</p>
@@ -95,8 +96,8 @@
 </ul>
 <nav class="manual-pager"><a href="ch07-melody-writing.html">← Melody Writing</a><span></span><a href="ch09-reading-notation.html">Reading and Writing Notation →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch08-form-basics.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch08-form-basics.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

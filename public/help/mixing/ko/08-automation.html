@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>자동화 믹싱</h1>
 <blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, "Xi Ci II"</cite><p class="gloss">고갈되면 변하고, 변하면 통하며, 통하면 오래간다. 참고: 자동화는 곡 시간에 따라 페이더와 파라미터를 바꾸는 것이지 정적 스위치가 아니다.</p></blockquote>
 <p>정적 믹싱은 “곡 전체에서 페이더가 어디에 있어야 하는가”에 답한다. 자동화는 “5마디에서는 어디에 있어야 하는가”에 답한다. Yeban에서 자동화는 플러그인 내부의 스위치가 아니다. 각 트랙에 붙는 커브 집합이다: 모든 포인트가 틱과 값을 저장하고, 재생이나 내보내기는 하나의 모델 진입점을 통해 커브를 평가한다. 결과 값은 대상의 정적 값을 대체하며, 더하지 않는다. 이 장은 현재 팁에 존재하는 대상, 레인, 읽기/쓰기 플래그, 편집 진입점만 문서화한다. 빠진 부분은 끝에 정리한다.</p>
@@ -85,8 +86,8 @@
 <ul><li><p><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton 블로그: 자동화 레인과 섹션 변화 사례를 보고, 언제 얼마나 움직일지의 판단을 채워 본다.</p></li><li><p><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban 저장소: 자동화 대상, 레인, 읽기/쓰기 플래그의 실제 경계를 소스에서 확인한다.</p></li></ul>
 <nav class="manual-pager"><a href="07-stereo-image.html">← 스테레오 이미지와 패닝</a><a href="09-bus-mastering.html">버스와 마스터링 입문 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="08-automation.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="08-automation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

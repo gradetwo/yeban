@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>재즈: 대화를 화성 안에 쓰기</h1>
 <blockquote class="classquote"><p>大乐必易，大礼必简。</p><cite>《礼记·乐记》</cite><p class="gloss">위대한 음악은 단순함을 바탕으로 하고, 위대한 예는 절제를 근본으로 합니다. 재즈의 표면적 복잡함 아래에는 최소한의 대화 규칙이 놓여 있습니다.</p></blockquote>
 <h2>재즈란 무엇인가: 먼저 ‘함께 울리는 방식’을 들어라</h2>
@@ -78,8 +79,8 @@
 <figure class="fig-placeholder">[도해: 재즈 주파수 분할, 드럼 그리드 및 섹션 에너지 곡선]</figure>
 <nav class="manual-pager"><a href="ch12-hiphop.html">← 힙합: 하나의 루프 안의 세계</a><a href="ch12-folk.html">포크: 기타 한 대로 온 세상 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-jazz.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-jazz.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

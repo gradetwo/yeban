@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空間エフェクト — 夜半 ミキシング — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>空間エフェクト</h1>
+<h1>空間エフェクト</h1>
+<p><blockquote class="classquote"><p>乐者，天地之和也；礼者，天地之序也。</p>
+
+<cite>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</cite>
+
+<p class="gloss">日本語訳: 楽は天地の和であり、礼は天地の秩序である。注: リバーブとディレイは音を空間に置き、その空間に秩序を与える。</p>
+
+</blockquote></p>
+<p>空間エフェクトは「この音はどんな部屋にあるのか」に答える。リバーブは部屋、プレート、ホール、スプリングの残響を加え、ディレイは数えられるエコーを加える。どちらもトラックのインサートチェーン内に置くことも、共有のセンド／AUXリターン空間として置くこともできる。現在の Yeban にはワンクリックのリバーブがちょうど一つ、Freeverb がある。コンボリューションリバーブとピンポンディレイには完全なパラメータ仕様があるが、UI に手動インストールボタンはない。この章は「原理＋現状」を書き、仕様上のパラメータを実在しないつまみに変えない。</p>
+<h2>リバーブの四つの読み方</h2>
+<p>リバーブは、ただ可能な限り長い残響であればよいものではない。三つの期間が積み重なる。直接音の後の初期反射、その後に続く密な後期残響、そして高域が低域より先に消えるダンピングである。プリディレイはウェット信号全体を後ろへずらし、直接音が先に立場を確立できるようにする。ディケイ時間は残響の長さを、ダンピングは暗さを、ウェット／ドライは音源と空間の比率を決める。</p>
+<p>これらの値は互いに影響する。プリディレイが長すぎると残響が音源から離れ、ディケイが長すぎると密な箇所がぼやけ、ダンピングが少なすぎると残響が金属のように鳴り、ウェットが多すぎると音源が壁の後ろへ退く。空間エフェクトの調整は四つを全部上げることではなく、まず空間の大きさを選び、次に音源が聴き手からどれだけ離れているかを選ぶことである。</p>
+<h2>インサートとセンド</h2>
+<div class="center">
+
+</div>
+<p>インサート方式はエフェクトをトラックのインサートチェーンへ直接置く。トラック全体がそこを通り、ウェット／ドライのバランスはエフェクト自身のウェット操作で決まる。「このトラックにはこの空間が必要」という場合、たとえばボーカル、スネア、ギターに向く。代償はトラックごとに一つのリバーブを持つことであり、エフェクトがインサートチェーン内にあるため、後からトラックゲインを変えるとウェット信号も変わる。</p>
+<p>センド方式は音源信号のコピーを AUXリターントラックへ送り、そこにリバーブを置く。リターンはバスへ送られる。複数のトラックが一つのリターンを共有でき、センドゲインは「各トラックがどれだけ送るか」を決める。ドラムキット、バッキングボーカルのグループ、楽器グループ全体が一つの空間を共有する場合に向く。代償はリターンのリバーブが共有されることであり、一つのトラックだけ別の部屋を要求できない。</p>
+<p>Yeban は両方の経路を公開している。選択したトラックで「install reverb」ができ、マスターバスでも「install reverb」ができる。センドストリップで「create send」ができ、送り先はプロジェクト内の最初の AUXリターン、センドゲインは −60〜+12 dB である。デバイスラックの「+ Aux Return」はリターントラックを作る。センドはリターンへ入り、その後リターン自身のインサートチェーンを通る。リターンにインストールされたものが、そこへ送られたすべてを処理する。</p>
+<h2>Yeban が実際に提供する三つの空間デバイス</h2>
+<div id="tab:space-devices">
+<table style="width:84%;">
+<caption>空間デバイスと実際の入口</caption>
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 30%" />
+<col style="width: 39%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">デバイス</th>
+<th style="text-align: left;">DSP</th>
+<th style="text-align: left;">UI からの到達性</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Freeverb</td>
+<td style="text-align: left;">チャンネルごとに8コム＋4オールパス、モノラル入力を合算、ステレオのウェット幅</td>
+<td style="text-align: left;">選択トラックで「install reverb」をワンクリック。マスターバスにも「install reverb」がある。パラメータは読み取り専用で、つまみはない</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">コンボリューションリバーブ</td>
+<td style="text-align: left;">ディケイ時間とシードから IR を合成して畳み込む。外部 IR ファイルは読み込まない</td>
+<td style="text-align: left;">「install convolution」ボタンはない。プロジェクト／MCP の汎用デバイス挿入でのみ可能。デバイスカードは認識したパラメータを表示する</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ピンポンディレイ</td>
+<td style="text-align: left;">左右交互のエコー、フィードバック上限 0.95、チェーン末尾はコンボリューションの後</td>
+<td style="text-align: left;">手動の「install delay」ボタンはない。ファクトリのドラムスタイルが自動で追加するか、MCP 経由</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>インサートチェーンの順序は固定である。チャンネルストリップ → テープサチュレーション → Freeverb → コンボリューションリバーブ → ピンポンディレイ。ディレイは常にリバーブの後ろであり、リバーブとコンボリューションはどちらもチャンネルストリップとテープの後の信号を受け取る。この順序は提案ではなく、実際のデバイス投影順である。</p>
+<h2>Freeverb のパラメータ</h2>
+<div id="tab:reverb-params">
+<table>
+<caption>Freeverb のパラメータ仕様（インサート）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_size</code></td>
+<td style="text-align: left;">ディケイ長（旧来の正規化操作値）</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0.45</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_kind</code></td>
+<td style="text-align: left;">0 ルーム／1 プレート／2 ホール／3 スプリング</td>
+<td style="text-align: left;">0〜3</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_decay_s</code></td>
+<td style="text-align: left;">T60 リバーブ時間（秒）。0 は未設定で size を使用</td>
+<td style="text-align: left;">0〜10</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_damp</code></td>
+<td style="text-align: left;">残響内の高域ダンピング</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_wet</code></td>
+<td style="text-align: left;">ウェット経路のレベル。ドライ＝1−ウェット</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_predelay</code></td>
+<td style="text-align: left;">ウェット経路のプリディレイ（秒）</td>
+<td style="text-align: left;">0〜0.1</td>
+<td style="text-align: left;">0.012</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>reverb_size</code> と <code>reverb_decay_s</code> は加算されない。<code>decay_s &gt; 0</code> のとき、フィードバックは T60 の校正で決まり、<code>size</code> は関与しない。旧来の <code>size</code> 式が適用されるのは <code>decay_s = 0</code> のときだけである。リバーブ時間を秒で設定するなら、正の <code>decay_s</code> を書き、<code>size</code> で「足し足し」しない。</p>
+<p><code>reverb_kind</code> はディレイラインの配置とオールパスフィードバックを変える。ルーム、プレート、ホール、スプリングは同じ Freeverb トポロジーを共有し、スプリングはパラメータセットによる近似であって物理的なスプリングモデルではない。種類を変えるとディレイラインが再配置され、密度と色が変わるが、別のアルゴリズムにはならない。</p>
+<p><code>reverb_damp</code> は残響の高域だけに作用する。値が大きいほど残響は暗く短くなり、直接音には触れない。<code>reverb_predelay</code> はウェット経路だけを遅らせ、ドライ音はその場に留まる。0.012 秒は既定の 12 ms、0.1 秒は 100 ms である。<code>reverb_wet</code> はウェットレベルであり、DSP はドライを 1−ウェットとして扱う。独立したドライ／ウェット操作ではない。</p>
+<p>警告: 命名の罠。<code>reverb_mix</code> と <code>reverb_width</code> は、エンジンが<strong>意図的に認識しない</strong>綴りである。ウェット／ドライには <code>reverb_wet</code>（別名 <code>reverb_wet_mix</code>）を使う。幅は仕様で公開されておらず（内部既定値 0.8）、<code>reverb_width</code> をつまみとして使えない。誤った名前はデバイスカードの「未認識パラメータ」一覧に現れ、音は変わらない。</p>
+<h2>コンボリューションリバーブのパラメータ</h2>
+<div id="tab:conv-params">
+<table>
+<caption>コンボリューションリバーブのパラメータ仕様（インサート）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_predelay_s</code></td>
+<td style="text-align: left;">ウェット経路のプリディレイ（秒）</td>
+<td style="text-align: left;">0〜0.1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_dry</code></td>
+<td style="text-align: left;">ドライレベル（リニア）</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_wet</code></td>
+<td style="text-align: left;">ウェットレベル（リニア）</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_gain_db</code></td>
+<td style="text-align: left;">IR ゲイン（dB）</td>
+<td style="text-align: left;">−60〜24</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_decay_s</code></td>
+<td style="text-align: left;">合成 IR の指数ディケイ時定数（秒）</td>
+<td style="text-align: left;">0.005〜5</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_seed</code></td>
+<td style="text-align: left;">合成 IR の乱数シード</td>
+<td style="text-align: left;"><span class="math inline">0</span>〜<span class="math inline">2<sup>32</sup> − 1</span></td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_stereo</code></td>
+<td style="text-align: left;">0＝左右同一 IR、非ゼロ＝独立 IR</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>コンボリューションの IR は外部ファイルではない。エンジンが <code>conv_ir_decay_s</code> と <code>conv_ir_seed</code> から合成する。ディケイは指数の時定数であり、T60 ではない。シードを変えると IR 内のランダムな細部が変わり、部屋の大きさは変わらない。<code>conv_ir_stereo</code> は構築時に焼き込まれる。0 は両チャンネルが同じ IR を使い、非ゼロは右チャンネルがシード＋黄金比定数から導かれた第二の IR を使う。オートメーション可能ではなく、変更するとデバイスを再構築する。</p>
+<p>UI に「install convolution」ボタンはないため、このパラメータ表は現在、プロジェクト／MCP からの書き込みと将来の配線のためのものであり、ユーザーがデバイスカード上でつまみを回すためのものではない。カードは既存のコンボリューションリバーブと認識済みパラメータを表示できるが、何もないところから作成はしない。</p>
+<h2>ピンポンディレイのパラメータ</h2>
+<div id="tab:delay-params">
+<table>
+<caption>ピンポンディレイのパラメータ仕様（インサート、チェーン末尾）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_time_s</code></td>
+<td style="text-align: left;">ディレイ時間（秒）</td>
+<td style="text-align: left;">0.001〜2</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_feedback</code></td>
+<td style="text-align: left;">フィードバック量</td>
+<td style="text-align: left;">0〜0.95</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_mix</code></td>
+<td style="text-align: left;">ウェットレベル。0 は段を構築しない</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_damp</code></td>
+<td style="text-align: left;">フィードバックループ内の高域ダンピング</td>
+<td style="text-align: left;">0〜1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_ping_pong</code></td>
+<td style="text-align: left;">ピンポン切替（非ゼロ＝真）</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_enabled</code></td>
+<td style="text-align: left;">テンポ同期切替</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_num</code></td>
+<td style="text-align: left;">同期の分子（拍）</td>
+<td style="text-align: left;">1〜16</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_den</code></td>
+<td style="text-align: left;">同期の分母（拍）</td>
+<td style="text-align: left;">1〜16</td>
+<td style="text-align: left;">8</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_dotted</code></td>
+<td style="text-align: left;">付点切替（時間 ×1.5）</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>delay_mix = 0</code> は段が構築されないことを意味し、「既定でオフ」であってバイパスではない。<code>delay_sync_enabled = 1</code> のとき、ディレイ時間は投影時にプロジェクトテンポから換算され、<code>delay_time_s</code> は直接適用されない。結果は 2.0 秒にクランプされる。<code>delay_sync_dotted = 1</code> は時間を 1.5 倍するので、「3/8 付点」は 3/8 × 1.5 拍であり、3/8 拍ではない。</p>
+<h2>Yeban で空間を設定する</h2>
+<ol>
+<li><p>まずインサートかセンドかを決める。一つのトラックに固有の空間なら、そのトラックを選び「install reverb」をクリックする。ドラムキットやボーカルグループで空間を共有するなら、「+ Aux Return」をクリックし、リターンにリバーブをインストールし、元のトラックで「create send」をクリックする。</p></li>
+<li><p>インサート方式では、まず <code>reverb_wet</code> を設定して音源と残響のバランスを取る。センド方式では、まずセンドゲインを設定し、その後リターンのリバーブウェットを設定する。「ウェット／ドライ」は別の場所にあり、一方の数値をもう一方に当てはめない。</p></li>
+<li><p><code>reverb_predelay</code> を設定する。短いプリディレイは残響を近く保ち、長いプリディレイは音源を先に語らせる。ウェット経路だけを遅らせ、トラック全体を動かすことはない。</p></li>
+<li><p>秒単位の時間が欲しいときは <code>reverb_decay_s</code> を優先する。<code>reverb_size</code> は素早い試聴にだけ使う。両者を加算可能として扱わない。</p></li>
+<li><p>最後に <code>reverb_damp</code> で仕上げる。残響が明るく硬ければダンピングを上げ、鈍く短ければ下げる。明るさを足すためにウェットを使わない。</p></li>
+</ol>
+<h2>よくある誤り</h2>
+<ul>
+<li><p><strong><code>reverb_mix</code> をパラメータ名として使う。</strong> エンジンは認識しない。正しい綴りは <code>reverb_wet</code> である。誤った名前はエラーにならず、「未認識パラメータ」に入り、音は変わらない。</p></li>
+<li><p><strong><code>reverb_size</code> と <code>reverb_decay_s</code> の両方を引く。</strong> 加算されない。<code>decay_s &gt; 0</code> のとき <code>size</code> は関与しない。秒には <code>decay_s</code>、素早い試聴には <code>size</code> を使う。</p></li>
+<li><p><strong>プリディレイをトラック全体のオフセットと見なす。</strong> ウェット経路だけを遅らせ、ドライ音は動かず、トラックが遅れて到着することもない。</p></li>
+<li><p><strong><code>reverb_wet</code> をドライ／ウェット比と見なす。</strong> これはウェットレベルであり、ドライは自動的に 1−ウェットである。ウェットが増えるほどドライは減る。</p></li>
+<li><p><strong>全トラックにリバーブを挿してから、空間が不揃いだと不満を言う。</strong> インサート方式はトラックごとの空間向けであり、共有空間には一つの AUXリターンとセンドを使う。</p></li>
+<li><p><strong>コンボリューションリバーブを「IR ファイルを読み込む」ものと見なす。</strong> Yeban のコンボリューション IR はディケイ時間とシードから合成され、外部 IR の読み込み入口はない。</p></li>
+<li><p><strong><code>delay_mix = 0</code> をバイパスと見なす。</strong> 段が構築されていないという意味である。デバイスがカード上に残っていても、チェーンには入っていない。</p></li>
+</ul>
+<h2>リファレンストラックとミキシングエンジニアのヒント</h2>
+<p><strong>リファレンストラック: Adele「Hello」。</strong> ヴァースの親密で抑制された環境音が、コーラスで巨大なホールの残響へ変わり、歌詞の明瞭さを保ちながら感情のスケールを広げる。</p>
+<div class="tipbox">
+<p><strong>Manny Marroquin／Serban Ghenea のアプローチ</strong>（出典: <em>Sound On Sound</em> インタビュー）: 濁ったリバーブはウェットレベルだけから来ることは少ない。リバーブ残響内の低域の盛り上がりと耳に刺さる高域から来る。リバーブリターンをフィルタリングする（古典的な「Abbey Road」リバーブ EQ カーブ）ことで、空間をきれいに保つ。<br />
+<strong>Yeban では</strong>: ボーカルを Freeverb またはコンボリューションリバーブを動かす専用のアシストトラックへ送り、そのリターンに Yeban の3バンド EQ を挿して低域と硬い高域を削る。</p>
+</div>
+<h2>演習</h2>
+<div class="exercise">
+<ol>
+<li><p>ボーカルを選び、同じ空間を一度はインサートリバーブで、一度は AUXリターンのセンド経由で作る。ドライ信号は変えずに、ウェット信号の混ざり方を比較する。</p></li>
+<li><p>プロジェクト／MCP の書き込み経路が使えるとき、<code>reverb_predelay</code> を 0 から 0.03 秒へ変え、直接音と残響の分離を聴く。デバイスカードにつまみがあるふりをしない。</p></li>
+<li><p>密な区間で <code>reverb_decay_s</code> を短くするか <code>reverb_wet</code> を下げ、「空間が小さい」と「ただ静か」を比較する。</p></li>
+</ol>
+</div>
+<h2>ヘルプトピック対応</h2>
+<table style="width:88%;">
+<caption>第5章のヘルプトピック対応</caption>
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">リバーブの四つの読み方</td>
+<td style="text-align: left;"><code>space-reverb-basics</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">インサートとセンド</td>
+<td style="text-align: left;"><code>space-insert-vs-send</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Yeban が実際に提供する三つの空間デバイス</td>
+<td style="text-align: left;"><code>space-devices-status</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Freeverb のパラメータ</td>
+<td style="text-align: left;"><code>space-reverb-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">コンボリューションリバーブのパラメータ</td>
+<td style="text-align: left;"><code>space-convolution-params</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ピンポンディレイのパラメータ</td>
+<td style="text-align: left;"><code>space-delay-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Yeban で空間を設定する</td>
+<td style="text-align: left;"><code>space-workflow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">よくある誤り</td>
+<td style="text-align: left;"><code>space-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="参考資料">参考資料</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Sound On Sound のレビュー。リバーブ、ディレイ、空間デバイスのレビューを読み、部屋の感触と残響長のトレードオフを補足する。</p></li>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Ableton ブログ。プロデューサーがセンド／リターンチェーンで共有空間を作る方法を、トラックごとに一つのリバーブを置く以上の視点で見る。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="A track is selected in the device rack; the device card shows a Reverb and recognized parameter readouts; the send strip below has no reverb knobs." loading="lazy"><figcaption>A track is selected in the device rack; the device card shows a Reverb and recognized parameter readouts; the send strip below has no reverb knobs.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="05-space-effects.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

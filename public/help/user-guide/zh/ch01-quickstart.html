@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>快速上手</h1>
 <p></p>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>《荀子·劝学》</cite><p class="gloss">本章从安装走到第一次导出，正是一步一步跑通最短路径，先做出声，再谈细节。</p></blockquote>
@@ -62,8 +63,8 @@ cargo build --release -p yeban-app
 <p>动手练习 新建一个空工程，在轨道 1 放一段演示音频片段；按空格播放并用 C 循环两小节；用 Cmd/Ctrl+S 保存；导出整轨 WAV 与分轨各一次；最后用「文件 $$ 打开 / 恢复工程」重新打开，核对片段还在。</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">工程 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch01-quickstart.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch01-quickstart.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>钢琴卷帘</h1>
 <p></p>
 <blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>《礼记·乐记》</cite><p class="gloss">音符落在卷帘上之前，先有想表达的情绪；技巧与规则都服务于听感。</p></blockquote>
@@ -47,8 +48,8 @@
 <p>动手练习 在一条 MIDI 轨的片段上打开卷帘，用数字键 2 画一小节 C 大调音阶，在力度泳道把第一个音改强，用「音符量化」收到 1/16，再按空格试听；最后试着拖其中一颗音符，确认其余音符不动。</p>
 <nav class="manual-pager"><a href="ch03-tracks-clips.html">← 轨道与片段</a><span></span><a href="ch05-recording-audio.html">录音与音频编辑 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch04-piano-roll.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch04-piano-roll.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

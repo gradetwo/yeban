@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>전자 댄스 음악: 몸을 먼저 깨우기</h1>
 <blockquote class="classquote"><p>乐者，音之所由生也；其本在人心之感于物也。</p><cite>《礼记·乐记》</cite><p class="gloss">댄스 음악은 몸에서 시작한다. 저역과 박동이 먼저 정하고, 정신이 장르의 이름을 붙이는 것은 그다음이다. (음악은 소리에서 나오지만, 그 근원은 외부에 감응한 마음이다. 댄스 음악은 정신이 이해하기 전에 몸이 먼저 고개를 끄덕이게 한다.)</p></blockquote>
 <h2>EDM이란 무엇인가: 기대를 쌓는 기계</h2>
@@ -71,8 +72,8 @@
 <figure class="fig-placeholder">[도해: EDM 주파수 분할, 드럼 그리드, 섹션 에너지 곡선]</figure>
 <nav class="manual-pager"><a href="ch12-rock.html">← 록: 전류를 심장박동으로 바꾸기</a><a href="ch12-hiphop.html">힙합: 하나의 루프 안의 세계 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-edm.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-edm.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

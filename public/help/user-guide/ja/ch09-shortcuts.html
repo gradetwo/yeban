@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ショートカットとコマンドリファレンス — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>ショートカットとコマンドリファレンス</h1>
+<h1>ショートカットとコマンドリファレンス</h1>
+<p><blockquote class="classquote"><p>以无厚入有间，恢恢乎其于游刃必有余地矣。</p>
+
+<cite>『荘子』養生主（《庄子·养生主》）</cite>
+
+<p class="gloss">訳：「厚さのない刃をもって隙間に入れば、刃を振るうのに十分すぎる余地がある。」ショートカットは頻出操作を軽やかにする。手が道を覚えれば、心は音楽そのものに留まることができる。</p>
+
+</blockquote></p>
+<p>Yeban（夜半）には唯一の権威あるショートカットポリシー表がある。アプリ内の「ヘルプ <span class="math inline">→</span> ショートカット一覧」に表示される表であり、<code>yeban-app –print-shortcuts</code> が出力する表と同一のものである。 本章は記憶の助けとしてよく使うキーをワークフロー別に整理したものであり、第2の権威表ではない。 全一覧および実装状況については、アプリ内のショートカット一覧を参照されたい。</p>
+<h2>アプリ内ヘルプと共有するポリシー表</h2>
+<h3>本章が全表を転記しない理由</h3>
+<p>ポリシー表はバージョンとともに更新され、どのキーが実装済みで、どのキーがホスト側で 「バインド済みだが未実装」であるかを行ごとに明示している。手作業で転記した表はすぐに古くなり、 「未実装」を「利用可能」と誤記しかねない。そのため本章では、正規のキー表記法を説明することと、 ワークフロー別に高頻度の操作を抜き出すことの2点のみを行う。</p>
+<h3>正規表記とプラットフォーム折りたたみ</h3>
+<p>ポリシー表ではクロスプラットフォームの正規表記 <code>Cmd/Ctrl+</code> を保持している。macOS では <code>Cmd+</code> として、その他のプラットフォームでは <code>Ctrl+</code> として表示される。したがって Windows の <code>Ctrl+S</code> と macOS の <code>Cmd+S</code> は同一の正規バインドである。「（未実装）」と 記されたキーはバインド済みでアクションにも解決されるが、ホスト側にまだ実装がなく押下が拒否される 状態を示す——キーの故障ではない。</p>
+<h2>ワークフロー別のよく使うキー</h2>
+<p>以下のキーはいずれもポリシー表に由来し、作業を進める順にまとめている。</p>
+<h3>プロジェクトと編集</h3>
+<dl>
+<dt>Cmd/Ctrl+N</dt>
+<dd>
+<p>新規 MIDI シンセトラックを作成。</p>
+</dd>
+<dt>Cmd/Ctrl+O</dt>
+<dd>
+<p>プロジェクトを開く。</p>
+</dd>
+<dt>Cmd/Ctrl+S</dt>
+<dd>
+<p>プロジェクトを保存；Cmd/Ctrl+Shift+S 別名で保存。</p>
+</dd>
+<dt>Cmd/Ctrl+Z</dt>
+<dd>
+<p>元に戻す；Cmd/Ctrl+Shift+Z やり直し。</p>
+</dd>
+<dt>Tab</dt>
+<dd>
+<p>ビュー切替（キャンバスフォーカス時のみ）；F5 Session ビュー、F6 Arrangement ビュー。</p>
+</dd>
+</dl>
+<h3>アレンジとクリップ編集</h3>
+<dl>
+<dt>Space</dt>
+<dd>
+<p>再生／一時停止；Shift+Space カーソル位置から再生を再開。</p>
+</dd>
+<dt>Enter</dt>
+<dd>
+<p>先頭へ戻る；C ループ再生のオン／オフ。</p>
+</dd>
+<dt>Cmd/Ctrl+T</dt>
+<dd>
+<p>選択中のクリップを再生ヘッド位置で分割。</p>
+</dd>
+<dt>Cmd/Ctrl+C / V / X</dt>
+<dd>
+<p>クリップをコピー／ペースト／カット。</p>
+</dd>
+<dt>Cmd/Ctrl+= / -</dt>
+<dd>
+<p>タイムラインを水平方向に拡大／縮小。</p>
+</dd>
+<dt>Cmd/Ctrl+Up/Down</dt>
+<dd>
+<p>トラックを垂直方向に縮小／拡大。</p>
+</dd>
+</dl>
+<h3>下部コンソールとパネル</h3>
+<dl>
+<dt>P / F7</dt>
+<dd>
+<p>ピアノロール；X / F8 ミキサーコンソール；F9 デバイスラック；F3 コンソール・デバイススタック。</p>
+</dd>
+<dt>I</dt>
+<dd>
+<p>左インスペクターの表示切替。</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+A</dt>
+<dd>
+<p>オートメーションレーンを表示。</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+B</dt>
+<dd>
+<p>統合ブラウザ（サウンド／サンプル／プリセット／エフェクト）を開く。</p>
+</dd>
+<dt>E</dt>
+<dd>
+<p>エディタービューの切替。</p>
+</dd>
+</dl>
+<h3>録音とその他</h3>
+<dl>
+<dt>R</dt>
+<dd>
+<p>録音のオン／オフ。</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+H</dt>
+<dd>
+<p>タイムマシン。</p>
+</dd>
+<dt>Esc</dt>
+<dd>
+<p>コマンドパレット／ホットスポットオーバーレイを閉じる。</p>
+</dd>
+</dl>
+<h3>IME の例外</h3>
+<p>テキスト入力および IME 変換中（コンポジションモード）では、F5／F6 を除くすべてのキーが入力メソッドに 吸収され、上記のアクションは発動しない——文字入力中にショートカットが誤爆するのを防ぐための意図的な 設計である。ポリシー表には「キャンバスフォーカス」と「テキスト入力＋IME 変換中」の違いを示す独立した 列が設けられている。</p>
+<figure id="fig:ch09-shortcut-source">
+
+<figcaption>唯一の権威ソースはアプリ内リファレンスと <code>–print-shortcuts</code> の背後にある同一のポリシー表であり、本章はガイドにすぎない</figcaption>
+</figure>
+<h2>ヘルプトピック対応表</h2>
+<div id="tab:ch09-help">
+<table>
+<caption>本章の節 <span class="math inline">→</span> アプリ内ヘルプアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">共有ポリシー表／表記法</td>
+<td style="text-align: left;"><code>shortcuts-policy-table</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">プロジェクトと編集</td>
+<td style="text-align: left;"><code>shortcuts-project-edit</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アレンジとクリップ</td>
+<td style="text-align: left;"><code>shortcuts-arrange</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">コンソールとパネル</td>
+<td style="text-align: left;"><code>shortcuts-panels</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">録音とその他</td>
+<td style="text-align: left;"><code>shortcuts-record-misc</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">IME の例外</td>
+<td style="text-align: left;"><code>shortcuts-ime-exception</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>本章でできるようになること</h5>
+<p>ワークフロー別に頻出キーを見つけ、<code>Cmd/Ctrl+</code> のプラットフォーム折りたたみを理解し、完全な一覧は本章ではなくアプリ内リファレンスにあることを把握できる。</p>
+<h5>ハンズオン演習</h5>
+<p>「ヘルプ <span class="math inline">→</span> ショートカット一覧」を開き、本章からよく使うがまだ慣れていないキーを3つ選ぶ。次に <code>yeban-app –print-shortcuts</code> を実行して同じバインドが表示されることを確認し、最後にキーボードだけで「プロジェクトを開く <span class="math inline">→</span> クリップを分割 <span class="math inline">→</span> 保存」を行ってみよう。</p>
+<figure class="manual-fig"><img src="figures/ch09-shortcuts-panel.png" alt="The Help $$ Shortcuts panel showing canonical form, keys, actions and implementation status columns" loading="lazy"><figcaption>The Help $$ Shortcuts panel showing canonical form, keys, actions and implementation status columns</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch09-shortcuts.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

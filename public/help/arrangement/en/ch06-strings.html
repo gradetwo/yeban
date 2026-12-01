@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>String Orchestration: Turn Five Parts into One Section</h1>
 <p></p>
 <blockquote class="classquote"><p>声相应，故生变；变成方，谓之音。</p><cite>"Book of Rites", "Record of Music"</cite><p class="gloss">Sounds answer one another and give rise to change; when change takes patterned form, it is called music. Five string parts answer one another until the texture has shape. Strings sound good not because the timbre is “classy”, but because five parts each have a job: one sings, one pads, one holds the bass, and the inner voices fill the middle.</p></blockquote>
@@ -111,8 +112,8 @@
 <p> Section & Help anchor \\  The string section is a team & <code>arrangement-string-section</code> \\ Register & <code>arrangement-string-ranges</code> \\ The skeleton & <code>arrangement-string-skeleton</code> \\ Spacing & <code>arrangement-string-spacing</code> \\ Bowing and texture & <code>arrangement-string-bowing</code> \\ Realising it in Yeban & <code>arrangement-string-yeban</code> \\ Common mistakes and fixes & <code>arrangement-string-mistakes</code> \\ Exercise & <code>arrangement-string-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch05-melody.html">← Melody and Counterpoint: Make One Sentence Memorable, Then Let the Second Answer It</a><span></span><a href="ch07-winds-brass.html">Woodwinds and Brass: Speak with Colour, Answer with Accents →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch06-strings.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch06-strings.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

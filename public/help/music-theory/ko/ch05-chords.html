@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>화음</h1>
 <h1>화음</h1>
 <blockquote class="classquote"><p>诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
@@ -64,8 +65,8 @@
 <ul><li><p><strong>Open Music Theory, “Triads and seventh chords.”</strong> <a href="https://openmusictheory.github.io/triads.html">https://openmusictheory.github.io/triads.html</a> — 삼화음, 7화음, 전위, 이름 붙이기를 한곳에서 다룬다.</p></li><li><p><strong>YouTube, “What are the triads (chords) that appear in the major scale?”</strong> <a href="https://www.youtube.com/watch?v=E1ke56nbAeg">https://www.youtube.com/watch?v=E1ke56nbAeg</a> — 장음계 안의 일곱 삼화음을 쌓아 왜 서로 맞는지 보여 준다.</p></li></ul>
 <nav class="manual-pager"><a href="ch04-scales-and-modes.html">← 음계와 조식</a><a href="ch06-harmonic-progression.html">화음 진행과 기능 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch05-chords.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch05-chords.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

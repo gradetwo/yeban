@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>리듬, 악구와 형식: 심화</h1>
 <h1>리듬, 악구와 형식: 심화</h1>
 <h3>이 장을 마친 뒤 할 수 있는 일</h3>
@@ -41,8 +42,8 @@
 <div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th><th>비고</th></tr></thead><tbody><tr><td>6/8과 헤미올라</td><td><code>music-theory-compound-meter</code></td><td>그림 12-1</td></tr><tr><td>강세와 3:2</td><td><code>music-theory-groove-hemiola</code></td><td>규칙</td></tr><tr><td>악구와 동기</td><td><code>music-theory-phrase-motif</code></td><td>표 12-1</td></tr><tr><td>섹션의 역할</td><td><code>music-theory-section-function</code></td><td>구조</td></tr><tr><td>여비안에서 하는 법</td><td><code>music-theory-motif-variations</code></td><td>조작</td></tr><tr><td>연습 문제</td><td><code>music-theory-ch12-practice</code></td><td>정답은 이 장에 있음</td></tr></tbody></table></div>
 <nav class="manual-pager"><a href="ch11-advanced-harmony.html">← 고급 화성학: 7화음, 성부 진행, 리하모니제이션</a><span></span></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-rhythm-phrase-form.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-rhythm-phrase-form.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

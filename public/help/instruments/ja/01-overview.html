@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>楽器とトラック — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>楽器とトラック</h1>
+<h1>楽器とトラック</h1>
+<p><blockquote class="classquote"><p>工欲善其事，必先利其器。</p>
+
+<cite>《论语·卫灵公》</cite>
+
+<p class="gloss">仕事をうまくこなすには、まず道具を研ぐこと。次のプリセットに手を伸ばす前に、トラック・楽器・音源のつながりを理解しておこう。</p>
+
+</blockquote></p>
+<p>本章では、夜半の中でトラック・楽器・音源がどのように関係しているか、また工場出荷時のシンセサイザープリセットがどのように命名され、どのように読み込まれるかを説明する。ここで扱うのは、稼働中のコードに実在し、アプリの画面またはプロジェクトデータから実際に観察できる挙動だけである。</p>
+<h2>三つの信号経路</h2>
+<p>夜半のトラックは音源によって三種類に分かれる。MIDI シンセトラックは一つの楽器で音を出す。オーディオトラックはオーディオクリップを再生し、楽器を持たない。AUX バストラックとマスターバストラックは合流・エフェクト・フェーダーだけを担い、楽器は載らない。楽器を通過した信号は、そのトラックのインサートエフェクト、フェーダー、パンを通ってからバスへ届く。</p>
+<div class="center">
+
+</div>
+<p>一つのトラックが持てる音源は最大で一つである。何らかの理由で同じトラックにドラムマシン、SFZ、ポリシンセの設定が同時に存在する場合、エンジンは「ドラムマシン優先、次に SFZ、最後にポリシンセ」の順で処理する。押し下げられた音源が同時に鳴ることはない。これはエンジン側の既存の裁定であり、画面上のスイッチではない。</p>
+<h2>トラックと楽器</h2>
+<p>MIDI シンセトラックを作成すると、アプリは既定の を導入し、そのトラックがマスターバスへのルートを持つことを保証する。 オーディオトラック、AUX トラック、マスターバストラックに楽器が入ることはない。</p>
+<p>楽器を切り替える入口は二つある：</p>
+<ul>
+<li><p>下部の （F9）：現在のトラックのデバイスチェーンを確認し、 楽器やエフェクトを差し替えたり追加したりする。</p></li>
+<li><p>左側の ：工場出荷のシンセサイザープリセットと SFZ 楽器ライブラリを閲覧する。選択したプリセットが現在のトラックの楽器になる。</p></li>
+</ul>
+<p>プリセットを切り替えると、そのプリセットのデバイスパラメータがトラックの楽器デバイスに書き込まれる。音色が変わっても、既存のノートとクリップは失われない。トラックに使える楽器がない場合、アプリは再生や編集の前に既定のシンセを導入する。</p>
+<h2>六つの工場出荷シンセプリセット</h2>
+<p>工場出荷のシンセサイザープリセットは <code>synth:</code> 接頭辞を使う。画面では、 同じプリセットがパネルによって異なる表示名になる。左のライブラリは音色を表す名前を使い、 デバイスラックとアレンジ画面は「楽器の種類＋音色」を使う。下表のエンジン名が、 プロジェクトデータとエンジン側で使われる正規名である。スクリプトを書くとき、 プロジェクトをデバッグするとき、書き出しを比較するときは、この名前を使うこと。</p>
+<div id="tab:factory-synth-presets">
+<table>
+<caption>六つの工場出荷シンセプリセットの ID・画面表示名・エンジン名</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">プリセット ID</th>
+<th style="text-align: left;">左ライブラリの表示名</th>
+<th style="text-align: left;">ラック／アレンジ画面の表示名</th>
+<th style="text-align: left;">エンジン名</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:hollow</code></td>
+<td style="text-align: left;">Hollow Pad</td>
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: left;">Hollow Lead</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:organ</code></td>
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;">Warm Organ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:vocal</code></td>
+<td style="text-align: left;">Vocal Lead</td>
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: left;">Choir Pad</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:metallic</code></td>
+<td style="text-align: left;">Metallic Pluck</td>
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: left;">FM Bell</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:glass</code></td>
+<td style="text-align: left;">Glass Bell</td>
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: left;">Glass Pluck</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:bass</code></td>
+<td style="text-align: left;">Neuro Bass</td>
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: left;">Sub Bass</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>パネルごとに表示名が違うのは過去の UI 表記の名残であり、音色が違うわけではない。あるトラックが実際にどのプリセットを使っているかは、どれか一つのパネルの表示名ではなく、デバイスパラメータ、またはプロジェクトデータ内のプリセット ID で判断する。</p>
+<h2>プリセットの保存と読み込み</h2>
+<p>ファイルメニューの「ネイティブプリセット」項目には、工場出荷時に組み込まれたプリセットと ユーザーライブラリのプリセットが並ぶ。現在のトラックにプリセットを適用でき、 現在のトラックをプリセットとして保存することもできる。プリセットの適用範囲は二つある：</p>
+<ul>
+<li><p>（instrument）：楽器の同一性と 楽器パラメータを保存する。他のトラックに適用すると、そのトラックの楽器が置き換わる。</p></li>
+<li><p>（track）：デバイスチェーン、センド、フェーダー、 パン、ミュート／ソロ、マクロを保存する。可搬な楽器を必要としない。</p></li>
+</ul>
+<p>画面のボタン「現在のトラックをプリセットとして保存」は楽器プリセットの経路を使う。 そのため、現在のトラックが工場登録済みの SFZ 楽器に紐づいている必要がある。 内蔵シンセのトラックとオーディオトラックは可搬な楽器の同一性を持たないため、 プリセットパネルに理由が表示されて拒否される。内蔵シンセトラックの設定全体を テンプレートとして残したい場合は、楽器プリセットではなく、トラックスナップショット （プロジェクトデータでは <code>scope: "track"</code>）か「テンプレートとして保存」を使う。</p>
+<p>六つの工場出荷シンセプリセットは、内蔵音色のパラメータの組み合わせであり、 ユーザーライブラリの楽器プリセットではない。「現在のトラックをプリセットとして保存」の 結果には現れず、ユーザーライブラリのファイルにも依存しない。</p>
+<h2>本章のヘルプトピック対応</h2>
+<table style="width:86%;">
+<caption>第1章のヘルプトピック対応</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">三つの信号経路</td>
+<td style="text-align: left;"><code>instrument-signal-flow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラックと楽器</td>
+<td style="text-align: left;"><code>track-instrument-routing</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">六つの工場出荷シンセプリセット</td>
+<td style="text-align: left;"><code>factory-synth-presets</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">プリセットの保存と読み込み</td>
+<td style="text-align: left;"><code>preset-save-load</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="さらに読む">さらに読む</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事：本章で触れたシンセシス、サンプリング、ドラムプログラミングの背景にある工学的な細部を補える。</p></li>
+<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — ヤマハの楽器ガイド：アコースティック楽器の構造と発音の仕組みから逆算して、トラック・楽器・音源の階層を理解できる。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/instrument-picker.png" alt="Instrument entry and preset row in the device rack" loading="lazy"><figcaption>Instrument entry and preset row in the device rack</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

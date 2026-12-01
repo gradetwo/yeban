@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>トラブルシューティング — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>トラブルシューティング</h1>
+<h1>トラブルシューティング</h1>
+<p><blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p>
+
+<cite>《左传·宣公二年》</cite>
+
+<p class="gloss">日本語訳：「人に過ちのない者があろうか。過ちを改めることができれば、これに勝る善はない。」失敗は終わりではない。手がかりをたどり原因を正せば、プロジェクトは前へ進む。</p>
+
+</blockquote></p>
+<p>本章は症状別に構成されている。「何が見えているか」から入り、「何を切り分けるか」へ進む。各節では最も起こりやすく確認しやすい原因から、プロジェクトやデバイス層へと順に掘り下げる。一度に一か所だけ変更し、そのつど試聴すること。全体を貫く原則が一つある。Yeban は重要な事実をレシートとステータスバーに記録する——「見た目は問題なさそう」で結論づけてはならない。</p>
+<h2>音が出ない</h2>
+<p>次の手順を上から順に確認する。各ステップで変更は一か所だけにとどめ、そのつど音を確認する。</p>
+<ol>
+<li><p><strong>トランスポートと再生ヘッド</strong>：実際に再生が動いているか。Space キーを押して再生ヘッドが進むか確認する。Shift+Space でカーソル位置から再開する。</p></li>
+<li><p><strong>ミュート／ソロ</strong>：トラックヘッダーまたはミキサーでミュートやソロが有効になっていないか。別のトラックがソロになっている場合、現在のトラックが無音になるのは仕様通りである。</p></li>
+<li><p><strong>フェーダーとパン</strong>：トラックフェーダーやマスターフェーダーが最下部まで下がっていないか。ミックス <span class="math inline">→</span> マスターバスフェーダーを0dBへ を選ぶと、ワンステップでマスターを初期位置へ戻せる。</p></li>
+<li><p><strong>デバイスチェーン</strong>：インストゥルメントは読み込まれているか。エフェクトがバイパスになっていないか。バイパス状態のデバイスは削除されたデバイスとは異なる。</p></li>
+<li><p><strong>クリップとフェード</strong>：再生ヘッドの下に実際にクリップがあるか。無音部分までトリムされていないか、あるいはフェードイン／フェードアウトがクリップ全体を飲み込んでいないか。</p></li>
+<li><p><strong>素材はそろっているか</strong>：埋め込みサンプルが欠落している場合は <code>MissingSample</code> として記録され、そのトラックはスキップされる（保存自体は成功する）。使用中のオーディオをアセットプールで確認する。相対パスの SFZ はプロジェクトディレクトリに依存する——ファイルから開いたプロジェクトは実ディレクトリを使うが、未保存の新規プロジェクトは出力ディレクトリ配下のプレースホルダーを使うため、プロジェクトファイルの隣にしか置いていないサンプルは参照が切れる。</p></li>
+<li><p><strong>コントロールルーム</strong>：マスターバスのメーターにレベルが出ているか。レベルがあるのに聴こえない場合は出力デバイス側、レベル自体がない場合はプロジェクト側が原因である。</p></li>
+</ol>
+<h2>デバイスとドライバー</h2>
+<h3>入力デバイスと入力レベル</h3>
+<p>録音パネルには入力デバイスの選択機能と入力テストがあり、実際に録音する前に信号が届いているか確認できる。録音経路はプロジェクトのサンプルレート（既定 48 kHz）を使用する。デバイスを切り替えたあとは、次回の録音から新しいデバイスが使われる。</p>
+<h3>出力とレイテンシー</h3>
+<p>プロジェクト側のメーターにレベルが出ているのに音が聴こえないときは、システムの出力デバイスとコントロールルームのマスターバス表示を確認する。Yeban は低レイテンシーの決定論的動作を目指しており、内部プラグインの遅延補正を自動で行う。レイテンシーに敏感な作業では、画面上のスイッチを探し回る前にまずデバイスのバッファー設定を確認すること。</p>
+<h3>安全な既定値</h3>
+<p>ネットワーク待受サービス（MCP HTTP）はループバックアドレス <code>127.0.0.1</code> のみにバインドされ、<code>0.0.0.0</code> には決してバインドしない。既定のビルドでは、明示的に <code>–enable-mcp-http</code> を渡すか <code>YEBAN_MCP_HTTP=1</code> を設定しない限り一切待受を行わない。MCP が「接続できない」からといって待受範囲を広げたくなったときは、バインド先を変える前にまずこの実行時スイッチを確認すること。</p>
+<h2>プロジェクトが開けない</h2>
+<ol>
+<li><p><strong>ファイルを確認する</strong>：<code>.yeban</code> が唯一のプロジェクト形式である。保存はアトミックに行われるため、書き込み途中の電源断でも通常は壊れた途中ファイルではなく直前の完全な版が残る。バックアップがある場合はそちらも試す。</p></li>
+<li><p><strong>正しい入口を使う</strong>：ファイル <span class="math inline">→</span> プロジェクトを開く／復元…、または <code>yeban-app –open &lt;path&gt;</code> を使う。起動時の選択画面にある「最近のプロジェクト」タブからも過去の作業へ戻れる。</p></li>
+<li><p><strong>素材は一緒にそろっているか</strong>：プロジェクトはアセットプールの素材をコンテンツハッシュで参照する。<code>.yeban</code> ファイルだけをコピーして参照素材を失った場合、プロジェクト自体は開くが該当トラックは無音になる——これは「開けない」障害ではない。</p></li>
+<li><p><strong>診断パッケージを書き出す</strong>：診断 <span class="math inline">→</span> プロジェクト診断レポートを書き出し でトラブルシューティング用の診断パッケージを生成できる（作品の書き出し音声ではない）。助けを求めるときは曖昧な説明よりこれを添付するほうがはるかに有効である。</p></li>
+<li><p><strong>エラーを原文のまま記録する</strong>：アプリがエラーコードや欠落リストを表示したら、そのままの文言を控えておく。「前回と同じ問題に見える」といった推測を実測の代わりにしてはならない。</p></li>
+</ol>
+<h2>パフォーマンスとメモリ閾値</h2>
+<h3>閾値を知る</h3>
+<p>アプリ側のテストターゲットは重い。メモリ 4 GB の環境で実測したところ、<code>cargo test -p yeban-app</code> は約 35 分でカーネルにより強制終了（rustc SIGKILL）され、結果が得られなかった。同種の検証を軽量なクレート（<code>yeban-model</code>）へ移すと、コンパイル約 1 分 39 秒、実行約 1 秒で完了した。アプリ側検証の実用的なメモリ閾値は最低 8 GB である。これを下回る環境ではアプリ側は静的変更にとどめ、テストを実行したと主張してはならない。</p>
+<h3>リソースが厳しいときの最小検証セット</h3>
+<p>メモリが不足している場合は、確実に完走できる最小セットを使う。<code>cargo fmt –check</code>、<code>cargo check –all-targets</code>、および対象クレートの clippy を実行する。実行できなかった項目は理由を添えて正直に <code>not_run</code> と記録し、より大容量のマシン上の CI に再実行を委ねる。ビルドには <code>cargo build –profile release-small -p yeban-app</code> を使い、ヘッドレス環境では <code>–headless</code> を追加する。</p>
+<h3>最終判定は CI のみが有効</h3>
+<p>ローカルでのグリーンは参考値にすぎず、最終判定は CI に属する。未確認の判定は保留扱いであり、決して「合格」とはみなさない。また、全体の「success」表示だけで目的の検証が実際に走った証拠とみなしてはならない——ジョブが実行されたこと（所要時間が 0 ではないこと）と、ログにテスト結果行が含まれていることを確認する。</p>
+<h2>ヘルプトピック対応表</h2>
+<div id="tab:ch11-help">
+<table>
+<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">音が出ない</td>
+<td style="text-align: left;"><code>troubleshoot-silence</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">デバイスとドライバー</td>
+<td style="text-align: left;"><code>troubleshoot-devices</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">プロジェクトが開けない</td>
+<td style="text-align: left;"><code>troubleshoot-project-open</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">パフォーマンスとメモリ閾値</td>
+<td style="text-align: left;"><code>troubleshoot-performance</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">最小検証セットと CI 判定</td>
+<td style="text-align: left;"><code>troubleshoot-verification</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>できるようになること</h5>
+<p>無音、デバイス障害、プロジェクトが開けない症状を一つずつ切り分けられるようになり、8 GB のメモリ閾値と最小検証セットを理解し、CI 判定が最終基準であることを把握する。</p>
+<h5>ハンズオン演習</h5>
+<p>「音が出ない」状況を再現する。トラックをミュートしてから解除し、エフェクトをバイパスしてから元に戻し、各手順のあとで試聴してどの手順で音が戻ったかを言語化する。次に診断パッケージを書き出し、それが作品音声ではなく診断ファイルであることを確認する。最後に低メモリ環境で最小検証セットを実行し、実行不能な項目を正直に <code>not_run</code> として記録する。</p>
+
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch11-troubleshooting.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

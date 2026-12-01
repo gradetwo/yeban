@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ゲインストラクチャー — 夜半 ミキシング — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>ゲインストラクチャー</h1>
+<h1>ゲインストラクチャー</h1>
+<p><blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p>
+
+<cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite>
+
+<p class="gloss">日本語訳: 味を整えて適切なものにし、足りないものを補い、過剰なものを流し去る。注: ゲインステージングは各段を過負荷にせず、十分なレベルに保つこと。</p>
+
+</blockquote></p>
+<p>ゲインストラクチャーとは、信号を各段でどのくらいの大きさにするかを決めることである。フェーダーとは同じではない。ゲインは次の段へ入るレベルを決め、フェーダーはこのトラックが他のトラックに対してどれだけ大きく聞こえるかを決める。まずクリーンなゲインがあり、その後に初めてフェーダーが意味を持つ。</p>
+<h2>レベル、ゲイン、フェーダー</h2>
+<ul>
+<li><p>: ある瞬間の信号の大きさ。通常は dBFS または dB で表す。</p></li>
+<li><p>: 機器が与える増幅または減衰。ゲインを上げると信号は強くなり、同時にノイズと歪みも大きくなる。</p></li>
+<li><p>: チャンネルストリップ上の相対音量調整。バスの中でこのトラックが占める割合を変えるのであり、「歪みを直す」ものではない。</p></li>
+</ul>
+<p>フェーダーを万能の音量つまみと見なすのが、最もよくあるミックスの誤りである。トラックが小さすぎるとフェーダーを +6 dB まで押し上げ、デバイスチェーンがすでにクリップしていたことに気づく。トラックが大きすぎるとフェーダーを −30 dB まで引き下げ、ダイナミクスをすべて失う。正しい順序は、まずデバイスチェーンを妥当なレベルに置き、その後でフェーダーを使って相対バランスを取ることである。</p>
+<div class="center">
+
+</div>
+<p>図中の「デバイスチェーンのゲイン」は、デバイス内部の作業レベルであり、ミキサーのフェーダーではない。現在の Yeban では、チャンネルストリップ上に編集可能な入力ゲインつまみは表示されない。デバイスチェーン内のゲインは各エフェクト自身のパラメータから与えられ、その扱いは第3章と第4章で説明する。</p>
+<h2>Yeban のチャンネルストリップに表示される値</h2>
+<p>ミキサーコンソール（X / F8）の各チャンネルストリップには、次の操作子と表示がある。範囲と初期値は <code>TrackV3</code> とフェーダー対応コードに由来し、画面では小数1桁に丸めて表示する。</p>
+<div id="tab:channel-strip-readings">
+<table style="width:91%;">
+<caption>Yeban のチャンネルストリップの操作子と表示</caption>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 27%" />
+<col style="width: 44%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">操作子／表示</th>
+<th style="text-align: left;">範囲と初期値</th>
+<th style="text-align: left;">動作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">トラックフェーダー <code>volume_db</code></td>
+<td style="text-align: left;">−60.0〜+6.0 dB、初期値 0.0 dB</td>
+<td style="text-align: left;">フェーダー行程はリニア。0 dB は行程の約90.9%の位置。ダブルクリックで 0 dB に戻る</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">パン <code>pan</code></td>
+<td style="text-align: left;">−1.0〜+1.0、初期値 0.0</td>
+<td style="text-align: left;">左右にドラッグ。ダブルクリックで中央に戻る</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ミュート／ソロ</td>
+<td style="text-align: left;">真偽値、初期値 false</td>
+<td style="text-align: left;">試聴用の操作。内容を削除するものではない</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラックメーター</td>
+<td style="text-align: left;">正規化 0.0〜1.0</td>
+<td style="text-align: left;">エンジンの <code>MeterFrame</code> から取得。0.8 を超えると警告色になる</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">マスターメーター</td>
+<td style="text-align: left;">左右それぞれ 0.0〜1.0</td>
+<td style="text-align: left;">マスターフレームから 60 Hz で反映</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">モニタリングラウドネス</td>
+<td style="text-align: left;">積分／短期 LUFS、ピーク dBTP</td>
+<td style="text-align: left;">コントロールルームに表示。EBU R128 と表示される</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>IN: 0.0dB</code> / <code>Ø</code></td>
+<td style="text-align: left;">ミキサー最大化時に表示</td>
+<td style="text-align: left;">現在は固定表示。編集可能な入力ゲインや極性反転の操作は接続されていない</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>フェーダーの位置と dB は指数関係ではない。行程は −60.0〜+6.0 dB にリニアに対応する。0 dB から少し下げても dB はごくわずかしか変わらず、行程の下端付近で初めて −60 dB に達する。つまみの高さだけでなく、数値を読むこと。</p>
+<p>トラックメーターは正規化された値であり、dBFS の数値ではない。信号があるか、熱くなりすぎていないかを見るために使う。正確なピークとラウドネスはコントロールルームで読む。0.8 を超えるとメーターが警告色に変わるが、これは「上端に近い」という意味であり、「すでにクリップしている」という意味ではない。警告域に留まる場合は、書き出し前に修正する。</p>
+<h2>ゲインストラクチャーの三原則</h2>
+<ol>
+<li><p>: デバイスチェーンで妥当な作業レベルを設定し、その後でフェーダーによりバランスを取る。チェーンがすでにクリップしている場合、フェーダーを下げるとクリップした波形が小さくなるだけで、波形は修復されない。</p></li>
+<li><p>: すべてを 0 dBFS まで押し込まない。ダイナミクス、並列合算、バス処理のための余地を残す。ミックス中は通常、「大きく見せる」ことよりピークのヘッドルームのほうが重要である。</p></li>
+<li><p>: 大きいことが自動的に良いとは限らない。トラックを大きくする必要があるときは、まずアレンジ、音色、バランスを確認する。盲目的なゲイン増幅はノイズ、歪み、マスキングを同時に増やす。</p></li>
+</ol>
+<p>「0 dBFS」はデジタルのフルスケールであり、標準的な音量ではない。Yeban のフェーダー 0 dB はプロジェクト内の基準点にすぎず、信号が 0 dBFS にあるという意味ではない。実際のレベルは、音源、デバイスチェーン、フェーダーの三者で決まる。</p>
+<h2>段階ごとの確認</h2>
+<ol>
+<li><p>現在のトラックをソロにして信号があることを確認する。メーターはゼロであるべきではない。信号がない場合は、まずクリップ、ミュート／ソロ状態、デバイスのバイパスを確認し、フェーダーには手を伸ばさない。</p></li>
+<li><p>トラックメーターが 0.8 を超えて留まっていないか確認する。留まっている場合は、まずデバイスチェーンへ戻り、ゲインとエフェクトのパラメータを調べ、その後でフェーダーを妥当な位置に置く。</p></li>
+<li><p>フェーダーでバランスを取る。リードボーカル、ドラム、ベースの骨格から始め、その周囲に他のトラックを配置する。最初から最後まで全トラックを押し上げない。</p></li>
+<li><p>マスターバスとコントロールルームを確認する。マスターメーターが上端に張り付いていないか、積分／短期 LUFS がリファレンスと同じ範囲にあるか、ピーク dBTP にヘッドルームがあるかを確認する。</p></li>
+<li><p>書き出し前に、ミュート／ソロ、リファレンストラック、バイパス中のデバイスをもう一度確認する。どれか一つでもずれていると、書き出した結果がプロジェクト内で聴いたものと異なることがある。</p></li>
+</ol>
+<h2>よくある誤り</h2>
+<ul>
+<li><p>: フェーダーはすでにクリップした信号の大きさを変えるだけで、波形を元に戻すことはできない。</p></li>
+<li><p>: 全トラックを +6 dB にすると、マスターバスはより早くクリップするだけであり、相対バランスに全体の増幅は必要ない。</p></li>
+<li><p>: DIM／MONO／SIDE はモニタリングの聴き方だけを変える。マスターフェーダーはプロジェクト状態であり、両者を同一視しない。</p></li>
+<li><p>: 現在の最大化ミキサーでは固定の表示であり、編集操作は接続されていない。デバイスのゲインを変えるには、デバイスチェーン内の該当エフェクトのパラメータを編集する。</p></li>
+</ul>
+<h2>演習</h2>
+<div class="exercise">
+<ol>
+<li><p>レベルが変動するトラックを選ぶ。ソロにしてメーターがゼロでないことを確認し、「デバイスチェーンのゲイン <span class="math inline">→</span> フェーダー <span class="math inline">→</span> バス」の順に確認する。</p></li>
+<li><p>フェーダーを 0 dB から <span class="math inline"> − 12</span> dB まで引き、その後デバイスチェーンで同じラウドネスに戻す。トランジェントとノイズフロアを比較する。</p></li>
+<li><p>メーターが 0.8 の警告域に入る区間を一つ記録する。まずデバイスチェーンを確認し、その後フェーダーで相対バランスを取る。フェーダーでクリップを直さない。</p></li>
+</ol>
+</div>
+<h2>この章のヘルプトピック対応</h2>
+<table style="width:86%;">
+<caption>第2章のヘルプトピック対応</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">レベル、ゲイン、フェーダー</td>
+<td style="text-align: left;"><code>gain-level-fader</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Yeban のチャンネルストリップに表示される値</td>
+<td style="text-align: left;"><code>gain-channel-strip</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ゲインストラクチャーの三原則</td>
+<td style="text-align: left;"><code>gain-structure-principles</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">段階ごとの確認</td>
+<td style="text-align: left;"><code>gain-check-workflow</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">よくある誤り</td>
+<td style="text-align: left;"><code>gain-common-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="参考資料">参考資料</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。ゲイン、レベル、モニタリング校正の実践を比較し、「各段で十分」の意味を補足する。</p></li>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn。レベルとダイナミックレンジの図を学び、ヘッドルームが過負荷とノイズフロアの間にある理由を確認する。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter." loading="lazy"><figcaption>The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="02-gain-structure.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

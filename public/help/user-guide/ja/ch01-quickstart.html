@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>はじめに — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>はじめに</h1>
+<h1>はじめに</h1>
+<p><blockquote class="classquote"><p>不积跬步，无以至千里。</p>
+
+<cite>荀子『勧学』（『荀子·勧学』）</cite>
+
+<p class="gloss">訳：「小さな一歩を積み重ねなければ、千里の彼方へは至れない。」本章ではインストールから最初の書き出しまで、一歩ずつ進みます。まず音を出し、細部はその後に詰めます。</p>
+
+</blockquote></p>
+<p>Yeban はオープンソースのデジタルオーディオワークステーションです。純 Rust 製の低レイテンシ・リアルタイム音声エンジンに、Slint のネイティブ GUI と完全な MCP ツール群を備えています。デスクトップにいる人間と AI エージェントが、同じプロジェクトで並んで作業できます。本章では、実際に存在する機能だけを使って、インストールから最初の書き出しまでを案内します。</p>
+<h2>インストールと初回起動</h2>
+<h3>インストール方法を選ぶ</h3>
+<p>最も簡単なのは、<code>README.md</code> の Download 表にあるナイトリー installer です（<code>main</code> を追従し、署名はありません）：Windows x86_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86_64 と arm64）があります。ポータブルな <code>.tar.gz</code> アーカイブと <code>SHA256SUMS</code> はナイトリーのリリースページにあります。</p>
+<h5>ソースからビルドする</h5>
+<p>には Rust 1.99.0（<code>rust-toolchain.toml</code> で固定され、<code>rustup</code> が自動インストールします）、C++ コンパイラ、<code>libclang</code> が必要です（<code>yeban-dsp</code> が bindgen でバインディングを生成します）。Ubuntu/Debian では：</p>
+<pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app</code></pre>
+<p>起動は <code>cargo run –release -p yeban-app</code> です。ディスプレイのないマシンでは <code>– –headless</code> を追加してください。メモリが逼迫しているマシンでは <code>cargo build –profile release-small -p yeban-app</code> でビルドします。</p>
+<figure id="fig:ch01-flow">
+
+<figcaption>実践の道筋：インストール <span class="math inline">→</span> 起動 <span class="math inline">→</span> ガイド <span class="math inline">→</span> アレンジ <span class="math inline">→</span> 試聴 <span class="math inline">→</span> 書き出し</figcaption>
+</figure>
+<h3>初回起動とガイドツアー</h3>
+<p>初回起動時、アプリは自動的にガイドツアーを開きます（永続化された状態で「表示すべき」と判定された時だけ開きます。「再表示しない」を押したり、一度完了すると再び自動表示されません）。ツアーはウェルカムページ、トランスポートバー、アレンジエリア、ピアノロール、ミキサーコンソールを巡り、最後にインスペクターとサウンドライブラリで終わります。各ステップでは、説明している領域へと画面が切り替わります。もう一度見たい場合は、「ヘルプ <span class="math inline">→</span> ガイドツアー」から開けます。</p>
+<h2>画面の概要</h2>
+<h3>メニューバーとトランスポートバー</h3>
+<p>メニューバーには8つのグループがあります：ファイル、編集、トラック、トランスポート、ミックス、表示、診断、ヘルプです。上部のトランスポートバーには再生／一時停止（Space）、停止、<code>001.01.000</code> への復帰、ループ切替（C）、メトロノームとカウントイン、さらにテンポ（BPM）表示とタップ入力があります。その右側はワークスペース切替で、 Overview、ライブ発動、リニアアレンジ、ミキサーコンソールが数字キー 1–4 に対応します。</p>
+<h3>中央：アレンジエリア</h3>
+<p>各トラックは1行です：左側がトラックヘッダー（名前、ミュート／ソロ、音量）で、右側のタイムライン上にクリップが置かれます。クリップはドラッグで移動、端をドラッグして長さを変更、コピー（Cmd/Ctrl+C / Cmd/Ctrl+V）、カット（Cmd/Ctrl+X）、削除ができます。上には小節ルーラーとセクションマーカー、下にはコードトラックとオートメーションレーンを展開できます。Tab を押すとクリップ・ローンチ・マトリクス（セッションビュー）が開き、グリッドからクリップを発動できます。</p>
+<h3>左側：インスペクターとサウンドライブラリ</h3>
+<p>左上のペインはチャンネルインスペクターで、選択中のトラックのチャンネルストリップとデバイスパラメータを表示します。I で表示を切り替えます。左下のペインはサウンドライブラリで、プリセットや SFZ ライブラリを参照できます。トラックヘッダーのツール行の先頭ボタンが「トラックメニュー」で、そのトラックの操作をまとめています。</p>
+<h3>下部コンソールと端部</h3>
+<p>下部には3つのタブがあります：ピアノロール（P / F7）、ミキサーコンソール（X / F8）、デバイスラック（F9）。F3 でコンソールを最大化／復元します。右側ではコントロールルーム（F4）を開け、マスターモニタリングとラウドネス读数を表示します。最下部のステータスバーには選択情報、リアルタイム和弦認識、ショートカットのヒント、オーディオデバイスの状態が表示され、その下に全曲概要パネルがあります。コントロールにマウスを重ねるとツールチップが表示され、T で一括して表示を切り替えます。</p>
+<div id="tab:ch01-keys">
+<table>
+<caption>本章で使うキー（規範表記。macOS は Cmd+、それ以外は Ctrl+）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">キー</th>
+<th style="text-align: left;">操作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Space</td>
+<td style="text-align: left;">再生／一時停止</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Shift+Space</td>
+<td style="text-align: left;">カーソル位置から再開</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">C</td>
+<td style="text-align: left;">ループ再生の切替</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Enter</td>
+<td style="text-align: left;">先頭に戻る</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Tab / F5</td>
+<td style="text-align: left;">ビュー切替／セッションビュー</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F6</td>
+<td style="text-align: left;">アレンジビュー</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">P / F7</td>
+<td style="text-align: left;">ピアノロール</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">X / F8</td>
+<td style="text-align: left;">ミキサーコンソール</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F9</td>
+<td style="text-align: left;">デバイスラック</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">I</td>
+<td style="text-align: left;">左インスペクターの表示切替</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Cmd/Ctrl+S</td>
+<td style="text-align: left;">プロジェクトを保存</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cmd/Ctrl+Shift+S</td>
+<td style="text-align: left;">名前を付けて保存</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td>
+<td style="text-align: left;">元に戻す／やり直す</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cmd/Ctrl+T</td>
+<td style="text-align: left;">再生ヘッド位置で選択中のクリップを分割</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>最初のプロジェクト</h2>
+<h3>空から始める、あるいはまずデモを見て回る</h3>
+<p>プロジェクトの拡張子は <code>.yeban</code> で、これが唯一のプロジェクト形式です。1つのコンテナにトラック、クリップ、ノート、デバイスチェーン、そして使用するアセットが収められます。</p>
+<p>「ファイル <span class="math inline">→</span> 新規空プロジェクト」では、マスターバスだけの空のプロジェクトが得られます。プロジェクトを指定せずに起動すると、アプリはデモプロジェクト（ドラム、ベース、パッド、リード、ストリングス、パーカッション）を開きます。まず画面を見て回るためのもので、あなたの作業ファイルではないので、編集しても自分のデータが失われることはありません。</p>
+<h3>トラックを作り、クリップを置き、再生する</h3>
+<p>空のプロジェクトで、トラックメニューからオーディオトラックを作成します。サウンドライブラリでプリセットや SFZ 楽器を選び、タイムライン上にオーディオクリップを配置します。Space を押して再生すると、トランスポートに位置とテンポが表示されます。一節を繰り返し聴きたい場合は C を押して範囲を選択します。クリップの位置がずれたらドラッグして移動し、端をドラッグして長さを調整します。再生ヘッド位置で切りたい場合は、クリップを選択して Cmd/Ctrl+T を押します。</p>
+<h3>保存と書き出し</h3>
+<p>「ファイル <span class="math inline">→</span> プロジェクトを保存（Cmd/Ctrl+S）」は元のファイルへ書き戻します。「ファイル <span class="math inline">→</span> 名前を付けて保存（Cmd/Ctrl+Shift+S）」は名前や場所を変更します。保存はアトミック書き込みなので、書き込み中に停電しても中途半端なファイルが残りません。</p>
+<p>全ミックスの WAV 書き出しは「ファイル」メニューにあります。ステム書き出しは各ソースノードのトラックを固定の出力ディレクトリへ32-bit Float WAV としてレンダリングし、<code>stems-manifest.json</code> のインデックスと1行の書き出し回執を生成します。マスターバスはファイルを生成しませんが、スキップ一覧には名前が挙がります——これはトラックが落とされたわけではありません。</p>
+<h2>ヘルプトピックの対応</h2>
+<div id="tab:ch01-help">
+<table>
+<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">インストールと初回起動</td>
+<td style="text-align: left;"><code>getting-started-install</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ガイドツアー</td>
+<td style="text-align: left;"><code>getting-started-onboarding</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">メニューバーとトランスポートバー</td>
+<td style="text-align: left;"><code>interface-transport</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">アレンジエリア</td>
+<td style="text-align: left;"><code>interface-arrangement</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">インスペクターとサウンドライブラリ</td>
+<td style="text-align: left;"><code>interface-inspector-library</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">下部コンソールと端部</td>
+<td style="text-align: left;"><code>interface-console</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">新規／デモプロジェクト</td>
+<td style="text-align: left;"><code>project-new-demo</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラック、クリップ、再生</td>
+<td style="text-align: left;"><code>project-first-arrange</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">保存と書き出し</td>
+<td style="text-align: left;"><code>project-save-export</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>この章でできるようになること</h5>
+<p>インストール、起動、トラック作成、クリップ配置、再生、書き出しの一連の流れを通しで行い、画面の5つの主要領域それぞれの役割を説明できるようになります。</p>
+<h5>実践課題</h5>
+<p>空のプロジェクトを作成し、トラック1にデモのオーディオクリップを1つ配置します。Space で再生し、C で2小節をループさせ、Cmd/Ctrl+S で保存します。全ミックスの WAV とステムをそれぞれ一度書き出します。最後に「ファイル <span class="math inline">→</span> 開く／復元」で開き直し、クリップが残っていることを確認します。</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="The onboarding card on first launch, stopped at the “transport bar” step" loading="lazy"><figcaption>The onboarding card on first launch, stopped at the “transport bar” step</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console" loading="lazy"><figcaption>The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="A clip placed on track 1 of an empty project, with the playhead in the middle of the clip" loading="lazy"><figcaption>A clip placed on track 1 of an empty project, with the playhead in the middle of the clip</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="The export dialog and the resulting receipt/toast message" loading="lazy"><figcaption>The export dialog and the resulting receipt/toast message</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch01-quickstart.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

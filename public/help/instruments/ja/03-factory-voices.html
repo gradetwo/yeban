@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内蔵ファクトリー音色 — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>内蔵ファクトリー音色</h1>
+<h1>内蔵ファクトリー音色</h1>
+<p><blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p>
+
+<cite>《论语·阳货》</cite>
+
+<p class="gloss">日本語訳：「礼というが、ただ玉や絹のことだろうか。楽というが、ただ鐘や太鼓のことだろうか。」注：ファクトリープリセットの名前は入口にすぎない——音域、エンベロープ、そして曲中での配置がその役割を決める。</p>
+
+</blockquote></p>
+<p>Yeban の内蔵ポリシンセには 6 つのファクトリープリセットがある。これらはいずれも単一のエンジン（2 系統のオシレーター、4 極ラダー・ローパスフィルター、固定 ADSR）を共有しており、違いは 9 つのパラメーター値だけである。本章では各プリセットのパラメーター、代表的な用途、および境界を順に確認し、プリセット名を独立した合成エンジンと誤認しないようにする。</p>
+<h2>6 つのプリセットの共通基盤</h2>
+<p>6 つすべてが <code>synth:</code> 接頭辞を持ち、左側のサウンドライブラリおよび下部のデバイスラックから呼び出せる。同じプリセットでも左ライブラリと編曲エリアで表示ラベルがわずかに異なる場合があるため、プリセット ID とエンジン名を一次情報として扱うこと。</p>
+<div class="center">
+
+</div>
+<p>6 つのいずれにも、調整可能な ADSR、LFO、モジュレーションマトリクス、個別のエンベロープ段階は含まれない。パラメーターは次の 9 つだけである。</p>
+<ul>
+<li><p>フィルター：<code>cutoff_hz</code>、<code>resonance</code>、<code>drive</code>；</p></li>
+<li><p>2 系統のオシレーター：<code>osc1_wave</code>、<code>osc2_wave</code>、 <code>osc1_level</code>、<code>osc1_detune_cents</code>、 <code>osc2_level</code>、<code>osc2_detune_cents</code>。</p></li>
+</ul>
+<p>ウェーブテーブルのインデックスは固定されている：0 = hollow、1 = organ、2 = vocal、3 = metallic、4 = glass。系統レベルが 0 のときはその系統がビット単位で完全にバイパスされる。デチューンの単位はセントで、デバイス側の範囲は ±4800 である。カットオフは 20 Hz からサンプルレートの 0.45 倍までにクランプされ、レゾナンスとドライブは 0–1 である。</p>
+<h2>6 つのプリセットのパラメーター表</h2>
+<div id="tab:voice-filter">
+<table>
+<caption>6 つのファクトリープリセットのフィルター・パラメーター</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">プリセット</th>
+<th style="text-align: right;"><code>cutoff_hz</code></th>
+<th style="text-align: right;"><code>resonance</code></th>
+<th style="text-align: right;"><code>drive</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">2400</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1800</td>
+<td style="text-align: right;">0.15</td>
+<td style="text-align: right;">0.10</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2200</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">4200</td>
+<td style="text-align: right;">0.30</td>
+<td style="text-align: right;">0.15</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">3600</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">420</td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;">0.25</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="tab:voice-osc">
+<table>
+<caption>6 つのファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">プリセット</th>
+<th style="text-align: right;"><code>osc1_wave</code></th>
+<th style="text-align: right;"><code>osc2_wave</code></th>
+<th style="text-align: right;"><code>osc1_level</code></th>
+<th style="text-align: right;"><code>osc1_detune</code></th>
+<th style="text-align: right;"><code>osc2_level</code></th>
+<th style="text-align: right;"><code>osc2_detune</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;"><span class="math inline"> − 4</span></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><span class="math inline"> + 5</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;"><span class="math inline"> − 5</span></td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;"><span class="math inline"> + 6</span></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><span class="math inline"> − 8</span></td>
+<td style="text-align: right;">0.55</td>
+<td style="text-align: right;"><span class="math inline"> + 8</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><span class="math inline"> − 3</span></td>
+<td style="text-align: right;">0.50</td>
+<td style="text-align: right;"><span class="math inline"> + 11</span></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><span class="math inline"> − 4</span></td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;"><span class="math inline"> + 4</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;"><span class="math inline">0</span></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><span class="math inline"> − 5</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>DX7 と Rhodes：ファクトリー音色は無から生まれたわけではない</h3>
+<p>6 つのプリセット名は偶然つけられたものではない。背後には実在の楽器やシンセサイザーがあり、その出自を知っておくことでプリセット名をエンジン仕様と取り違えずに済む。</p>
+<p><strong>Yamaha DX7（1983 年）</strong>はデジタル FM 合成を採用し、6 基のオペレーター、32 種類のアルゴリズム、オペレーター間の周波数比とフィードバックによってガラス音、ベル、エレクトリックピアノを生み出した。その E Piano 1 プリセットは数多くのポップス制作にデジタル・エレピをもたらし、Rhodes の市場の一部を置き換えた。本章の FM Bell はこの「FM」という連想を借りているが、Yeban の内蔵エンジンは FM ではない。2 オシレーター・ウェーブテーブル＋4 極ラダー・ローパスであり、キャリア／モジュレーター比、FM デプス、オペレーター・エンベロープは存在しない。できるのは metallic／glass 系統と 4200 Hz カットオフ、少量のドライブで「ガラス／ベル」の印象を作ることだけであり、DX7 のアルゴリズム表を模倣することではない。</p>
+<p><strong>Fender Rhodes（1965 年より量産）</strong>はタイン（金属棒）と電磁ピックアップを使い、打鍵をベル状のトランジェントと長い余韻へと変換した。その魅力はアタックの粒立ちと余韻にあり、「エレクトリックピアノ」という名称そのものではない。本章のエンベロープは 5 ms / 80 ms / 0.7 / 50 ms に固定されているため Rhodes の余韻は作れない。近づけたいときは Glass Pluck のような短い音色を選び、余韻は編曲、リバーブ、後段エフェクトに委ねる。サンプリングされた Rhodes であるかのように扱ってはならない。</p>
+<p><strong>Hammond と Warm Organ</strong>にも同じ原則が当てはまる。Hammond のドローバー、トーンホイール、ロータリースピーカーは完結した電気機械システムであり、Warm Organ は organ ウェーブテーブル＋デチューンであってドローバーオルガンではない。本格的な Hammond 音色が必要なら、正規ライセンスのサンプルまたはサードパーティ製インストゥルメントを使うこと。</p>
+<p>ファクトリープリセットは「聴覚上の座標」であって「歴史的再現の証明書」ではない。まず場面に必要な厚み・明るさ・長さを問い、それからプリセットと調整すべきパラメーターを選ぶ。名前は方向を探す助けにはなるが、代わりに判断してはくれない。</p>
+<h2>Hollow Lead</h2>
+<p>Hollow Lead は従来からの既定プリセットである。第 1 系統は hollow テーブル（レベル 0.90、デチューン −4 セント）、第 2 系統も hollow（レベル 0.35、+5 セント）、カットオフ 2400 Hz、レゾナンス 0.20、ドライブ 0。</p>
+<p><strong>用途</strong>：柔らかいリードラインや短い旋律フレーズ、あるいはバッキング層の一部。同じテーブルの 2 系統をわずかにデチューンすることで、別の楽器へ変質させずに単系統より厚い響きを得られる。</p>
+<p><strong>境界</strong>：単一のシンセ音色であり、完結したコードパッドではない。和声を満たすには複数トラックや編曲が必要である。調整可能な ADSR はなく、アタック・ディケイ・サステイン・リリースは 5 ms / 80 ms / 0.7 / 50 ms に固定されている。</p>
+<h2>Warm Organ</h2>
+<p>Warm Organ は両系統に organ テーブルを使う。第 1 系統はレベル 0.80、−5 セント；第 2 系統はレベル 0.60、+6 セント；カットオフ 1800 Hz、レゾナンス 0.15、ドライブ 0.10。</p>
+<p><strong>用途</strong>：オルガン風の持続音、コードパッド、安定した音程が求められるパッセージ。2 つの organ 系統を両方開いてデチューンすることで厚みを作り、ドライブ 0.10 が全体音量を変えずにわずかな倍音を加える。</p>
+<p><strong>境界</strong>：オルガンのドローバー、ロータリースピーカー、パーカッションキー制御は持たない。「Organ」は音色の方向性を示す名称にすぎず、それらの効果は隠しパラメーターではなく別個のエフェクトで実現する。</p>
+<h2>Choir Pad</h2>
+<p>Choir Pad は第 1 系統に vocal（レベル 0.85、−8 セント）、第 2 系統に hollow（レベル 0.55、+8 セント）、カットオフ 2200 Hz、レゾナンス 0.25、ドライブ 0 を用いる。</p>
+<p><strong>用途</strong>：声楽的な色彩を持つベッド、アンビエント区間、和声背景。vocal テーブルが主たる色彩を与え、hollow 系統が胴鳴りを補う。広めのデチューンにより 2 系統が完全に重なり合うのを防いでいる。</p>
+<p><strong>境界</strong>：vocal は合成ウェーブテーブルであり、サンプリング合唱団ではない。フォルマント、歌詞、音素の制御は一切ない。「Vocal Lead / Choir Pad」というラベルは音色の傾向を表すものであり、歌声合成器ではない。実物の声が必要ならオーディオトラック素材を使うこと。</p>
+<h2>FM Bell</h2>
+<p>FM Bell は第 1 系統に metallic（レベル 0.85、−3 セント）、第 2 系統に glass（レベル 0.50、+11 セント）、カットオフ 4200 Hz、レゾナンス 0.30、ドライブ 0.15 を用いる。</p>
+<p><strong>用途</strong>：明るく金属的でベル状の短いフレーズやアクセント。高次倍音を含む 2 つのテーブル、高いカットオフ、少量のドライブが明るく硬質なトランジェントを作る。</p>
+<p><strong>境界</strong>：名称の「FM」はプリセット命名にすぎず、Yeban の内蔵シンセは FM エンジンではない。4 極ラダー・ローパスを備えた 2 オシレーター・ウェーブテーブルシンセであり、キャリア／モジュレーター比、FM デプス、オペレーター・エンベロープ制御はない。FM シンセのパラメーター表をここに適用してはならない。</p>
+<h2>Glass Pluck</h2>
+<p>Glass Pluck は両系統に glass を使う。第 1 系統はレベル 0.85、−4 セント；第 2 系統はレベル 0.45、+4 セント；カットオフ 3600 Hz、レゾナンス 0.20、ドライブ 0。</p>
+<p><strong>用途</strong>：爪弾くようなガラス質の短い点描音や明るい装飾音。同一テーブル 2 系統のわずかなデチューンがプラックの細さを防ぐ。</p>
+<p><strong>境界</strong>：専用のプラック減衰、弦ダンピング、ノート別エンベロープ制御はなく、エンベロープは固定 ADSR のままである。余韻を短くまたは長くしたい場合は編曲、ノート長、後段エフェクトで対応する。このプリセットにプラック減衰ノブは存在しない。</p>
+<h2>Sub Bass</h2>
+<p>Sub Bass は第 1 系統に hollow（レベル 0.95、0 セント）、第 2 系統に organ（レベル 0.35、−5 セント）、カットオフ 420 Hz、レゾナンス 0.35、ドライブ 0.25 を用いる。</p>
+<p><strong>用途</strong>：低域の土台、サブベース、重いボトムが必要な区間。420 Hz ローパスが高域を削ぎ落として低域を残し、organ 系統がわずかな中低域の芯を補う。</p>
+<p><strong>境界</strong>：独立したサブオシレーター、オクターブ切替、グライド制御は持たず、低域は低いカットオフと 2 系統のレベル配分から生まれている。より複雑なベースラインは 1 つのプリセットにすべてを期待するのではなく、MIDI 編曲とエフェクトで解決すること。</p>
+<h2>プリセット選択と保存の境界</h2>
+<p>6 つのファクトリープリセットは内蔵シンセのパラメーター組み合わせであり、ユーザーライブラリ内のインストゥルメント・プリセットではない。内蔵シンセトラックは可搬的なインストゥルメント識別子を持たないため、「現在のトラックをプリセットとして保存」からインストゥルメント・プリセットとして保存することはできない。トラック全体の設定を保持したい場合は、トラックスナップショットまたは「テンプレートとして保存」を使うこと。この境界は第 1 章で解説済みのため、本章では詳述しない。</p>
+<h2>本章のヘルプトピック対応表</h2>
+<table style="width:86%;">
+<caption>第 3 章のヘルプトピック対応表</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">6 つのプリセットの共通基盤</td>
+<td style="text-align: left;"><code>voice-common-base</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">6 つのプリセットのパラメーター表</td>
+<td style="text-align: left;"><code>voice-parameter-tables</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: left;"><code>voice-hollow-lead</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;"><code>voice-warm-organ</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: left;"><code>voice-choir-pad</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: left;"><code>voice-fm-bell</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: left;"><code>voice-glass-pluck</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: left;"><code>voice-sub-bass</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">プリセット選択と保存の境界</td>
+<td style="text-align: left;"><code>voice-preset-boundary</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Sound On Sound Reviews：同種シンセのレビューを読み、名称・音色・用途の対応感覚を養える。</p></li>
+<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha 楽器解体全書（英語ガイド）：アコースティック楽器と合成音の発音原理を比較し、プリセット名を品質保証と混同しない視点を身につけられる。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="The preset entry in the bottom device rack is open, all six synth presets are visible, and the current track is a MIDI synth track." loading="lazy"><figcaption>The preset entry in the bottom device rack is open, all six synth presets are visible, and the current track is a MIDI synth track.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="03-factory-voices.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

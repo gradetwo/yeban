@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>일렉트로닉과 팝: 패치가 아니라 레이어로 텍스처 구축하기</h1>
 <blockquote class="classquote"><p>大音希声，大象无形。</p><cite>《老子·道德经》第四十一章</cite><p class="gloss">한국어 번역: “가장 큰 소리는 희미하게 들리고, 가장 큰 형상은 정해진 모양이 없다.” 일렉트로닉 편곡의 진짜 실력은 무엇을 뺄지 아는 데 있다. 일렉트로닉 편곡의 “고급스러운” 사운드는 비싼 패치를 더 사는 데서 나오지 않는다. 각 층이 하나의 역할에 집중할 때 나온다—서브는 무게감, 바디는 정체성, 에어는 디테일, 리듬은 추진력.</p></blockquote>
 <h2>전자 음색은 하나의 악기가 아니라 적층 구조다</h2>
@@ -54,8 +55,8 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>전자 음색은 적층 구조다</td><td><code>arrangement-electronic-layers</code></td></tr><tr><td>신스 파라미터</td><td><code>arrangement-synth-params</code></td></tr><tr><td>주파수 역할</td><td><code>arrangement-frequency-roles</code></td></tr><tr><td>음색 레이어링</td><td><code>arrangement-timbre-layering</code></td></tr><tr><td>샘플과 루프</td><td><code>arrangement-sample-loop</code></td></tr><tr><td>팝 송의 전자 레이어</td><td><code>arrangement-pop-layers</code></td></tr><tr><td>Yeban에서 구현하기</td><td><code>arrangement-electronic-yeban</code></td></tr><tr><td>흔한 실수와 해결책</td><td><code>arrangement-electronic-mistakes</code></td></tr><tr><td>연습 과제</td><td><code>arrangement-electronic-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch07-winds-brass.html">← 목관과 금관: 색채로 말하고 악센트로 응답하기</a><a href="ch09-vocals.html">보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch08-electronic.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch08-electronic.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

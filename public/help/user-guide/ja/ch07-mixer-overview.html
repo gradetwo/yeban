@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ミキサー概要 — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>ミキサー概要</h1>
+<h1>ミキサー概要</h1>
+<p><blockquote class="classquote"><p>八音克谐，无相夺伦。</p>
+
+<cite>『書経』「舜典」（《尚书·舜典》）</cite>
+
+<p class="gloss">訳：「八つの音を調和させ、互いの順序を乱さないようにせよ。」ミキシングは各トラックを互いに覆い隠さず共存させます。全体の響きが、どれか一つの音より大切です。</p>
+
+</blockquote></p>
+<p>この章では、信号がトラックからマスターバスへ至る道筋をたどります。チャンネルストリップの内容、インサートが効く順序、センドとバスの配線、そしてマスターモニタリングとラウドネスをどこで見るか、です。個々のエフェクトのパラメータ は対象外です。</p>
+<h2>チャンネルストリップとインサートチェーン</h2>
+<h3>ミキサーコンソールを開く</h3>
+<p>X を押すか、下部ドックでミキサーコンソールへ切り替えます（F8 も直达キーです）。各トラックに1つのチャンネルストリップがあり、最上部にそのトラックの音量フェーダー、パン、ミュート／ソロ、そしてそのトラックのデバイスチェーンへの入口があります。すべてのトラックは最終的にマスターバスへ集まります。</p>
+<p>「ミックス <span class="math inline">→</span> マスターバスフェーダーを0dBへ」はマスターフェーダーをワンステップでゼロにします。これはマスターバス専用のショートカットで、どのトラックのフェーダーにも触れません。左のインスペクター（I）は選択中のトラックについて同じチャンネルストリップの詳細を表示します。ミキサーと同じ状態なので、どちらで変更しても一致します。</p>
+<h3>デバイスチェーン：楽器が先、エフェクトが後</h3>
+<p>各トラックにはデバイスチェーンがあり、楽器が先、エフェクトが後で、その順序が信号の流れ順です。下部の「デバイスラック」タブ（F9）でデバイスの追加／削除とバイパスの切替ができます。バイパスはデバイスごとの切り替えで、削除とは異なります。</p>
+<p>「トラック」メニューは3つの一般的なデバイスを現在のトラックへ直接挿入できます。パラメトリック EQ（周波数帯の整え）、リバーブ（空間感の付与）、コンプレッサー（ダイナミクスを抑え、音を前に出す）です。デバイスのパラメータ はオートメーション化できます。アレンジエリアでオートメーションレーンを展開し（A）、パラメータの時間変化をプロジェクトに記録し、書き出し時に適用します（第6章）。</p>
+<figure id="fig:ch07-signal-flow">
+
+<figcaption>信号の順序：楽器 <span class="math inline">→</span> インサート（チェーン順） <span class="math inline">→</span> フェーダー／パン <span class="math inline">→</span> マスターバス</figcaption>
+</figure>
+<h2>センド、バス、コントロールルーム</h2>
+<h3>センドと AUX バス</h3>
+<p>センドは、ある経路の信号のコピーを別の経路へ送ります。AUX バストラック（「トラック <span class="math inline">→</span> 新規 AUX バストラック」）はそのセンドを受け、合算やグループ処理に使います。センドは画面上で作成・削除でき、ゲインも調整できます。作成条件を満たさない場合、画面は黙って失敗するのではなく理由を表示します。</p>
+<h3>コントロールルーム</h3>
+<p>「ミックス <span class="math inline">→</span> コントロールルームの表示／非表示」（ショートカット F4）は、独立したマスターモニタリング領域を開きます。マスターバスのレベルとラウドネスの表示値を表示し、どのトラックのフェーダーにも触れずに全体の音量を設定できます。これは下部のミキサーコンソールとは異なります。前者が「全体として何が聴こえるか」を司り、後者が「各トラックがどう釣り合っているか」を司ります。</p>
+<h2>ミキシング手引書との役割分担</h2>
+<p>この章は概要だけです。コントロールがどこにあるか、信号がおおよそどう流れるか、センドとバスがどう配線されるか、です。各エフェクトのパラメータ、範囲、典型的な使い方は別冊の「ミキシングとエフェクト」手引書に属し、そこではコード内の実際のパラメータ名を照合して説明されています。両者は方針で一致しています。この章が「どこにあるか」を述べ、あの巻が「どう調整するか」を述べます。</p>
+<h2>ヘルプトピックの対応</h2>
+<div id="tab:ch07-help">
+<table>
+<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">ミキサー／チャンネルストリップを開く</td>
+<td style="text-align: left;"><code>mixer-channel-strip</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">インサートチェーンの順序</td>
+<td style="text-align: left;"><code>mixer-insert-chain</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">センドと AUX バス</td>
+<td style="text-align: left;"><code>mixer-sends-buses</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">コントロールルーム</td>
+<td style="text-align: left;"><code>mixer-control-room</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ミキシング手引書との分担</td>
+<td style="text-align: left;"><code>mixer-manual-division</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>この章でできるようになること</h5>
+<p>チャンネルストリップとデバイスチェーンを見つけ、信号の順序を説明し、センド付きの AUX バスを作成し、マスターモニタリングの場所を把握できます。</p>
+<h5>実践課題</h5>
+<p>X を押してミキサーを開き、あるトラックにパラメトリック EQ を挿入し、デバイスラックから一度バイパスして復帰させます。AUX バストラックを作成し、元のトラックからセンドを追加してそのゲインを下げます。F4 でコントロールルームを開きマスターバスのレベルを読みます。最後にマスターフェーダーを 0dB に戻し、トラックのフェーダーが動いていないことを確認します。</p>
+<figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="The mixer console in full, labelling channel strips, faders, mute/solo and the master bus" loading="lazy"><figcaption>The mixer console in full, labelling channel strips, faders, mute/solo and the master bus</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="The Control Room panel showing master-bus level and loudness readings" loading="lazy"><figcaption>The Control Room panel showing master-bus level and loudness readings</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch07-mixer-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

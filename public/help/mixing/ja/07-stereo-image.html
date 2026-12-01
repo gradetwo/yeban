@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ステレオイメージとパンニング — 夜半 ミキシング — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>ステレオイメージとパンニング</h1>
+<h1>ステレオイメージとパンニング</h1>
+<p><blockquote class="classquote"><p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。</p>
+
+<cite>《老子·第二章》 / Laozi, Chapter 2</cite>
+
+<p class="gloss">日本語訳: 有と無は互いを生み、難と易は互いを成し、長と短は互いを形づくり、高と低は互いに傾き、音と声は互いに和し、前と後は互いに随う。注: ステレオは関係性であり、左は右があって初めて意味を持つ。</p>
+
+</blockquote></p>
+<p>パンは「この音を左右のどこに置くか」、ステレオ幅は「その両側をどれだけ離すか」、モノラル互換性は「左右を合算した後にどれだけ残るか」に答える。この三つはしばしば一つの「イメージ」つまみに押し込まれるが、Yeban では別の層にある。音源側のトラックパン、チャンネルストリップの M/S 段の幅、ストリップのモノメーカーによる低域の狭帯化、コントロールルームのモニタリング経路でのモノ確認である。この章はこの四層に沿い、提供されていない操作子を明示する。</p>
+<h2>三つの異なる層</h2>
+<p>Yeban には一つのグローバルなイメージ操作子はない。三つの独立したパラメータ群がある。</p>
+<div id="tab:stereo-layers">
+<table style="width:88%;">
+<caption>Yeban におけるイメージパラメータの三層</caption>
+<colgroup>
+<col style="width: 17%" />
+<col style="width: 31%" />
+<col style="width: 40%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">層</th>
+<th style="text-align: left;">パラメータ／入口</th>
+<th style="text-align: left;">範囲と境界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">トラック</td>
+<td style="text-align: left;"><code>TrackV3.pan</code>、各ミキサーストリップのパンセル</td>
+<td style="text-align: left;"><span class="math inline"> − 1</span>〜<span class="math inline"> + 1</span>。各トラック、バス、マスターが独自に持つ。<code>TrackPan</code> としてオートメーション可能</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">チャンネルストリップ</td>
+<td style="text-align: left;"><code>strip_width</code>、<code>mono_below_hz</code>、<code>ms_mid_*</code></td>
+<td style="text-align: left;">トラックにチャンネルストリップがあるときだけ存在。フェーダーの横の幅つまみではない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">SFZリージョン</td>
+<td style="text-align: left;"><code>pan</code>、<code>width</code>、<code>position</code></td>
+<td style="text-align: left;">サンプラーリージョンごと。SFZ ファイル内のみで、UI エディタはない</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>トラックパンはトラック全体を左右へ動かす。チャンネルストリップの幅は左右成分を広げるか畳む。SFZリージョンのパンは、サンプリング楽器の特定の断片を配置する。これらは組み合わせられるが、一方が他方の仕事を代われるわけではない。</p>
+<div class="center">
+
+</div>
+<h2>トラックパンと四つのパンロー</h2>
+<p>トラックパンは <span class="math inline"> − 1</span>〜<span class="math inline"> + 1</span> に制限される。<span class="math inline"> − 1</span> はハードレフト、<span class="math inline">0</span> はセンター、<span class="math inline"> + 1</span> はハードライトである。UI は千分の一の整数を <code>C</code>、<code>L50</code>、<code>R50</code> のような表示へ変換する。センターは <code>C</code>、負値は <code>L</code> と整数パーセント、正値は <code>R</code> とパーセントで表示する。ミキサーストリップのパンセル、インスペクター、アレンジメントは一つの値を共有する。</p>
+<p>パンは単純な左右ゲインの対ではない。プロジェクト全体の <code>audio_config.pan_law</code> に従う。Yeban には四つのローがある。</p>
+<div id="tab:pan-laws">
+<table style="width:88%;">
+<caption>四つのパンロー。<span class="math inline"><em>θ</em> = (<em>p</em><em>a</em><em>n</em>+1)<em>π</em>/4</span>、<span class="math inline"><em>α</em> = 0.45/log<sub>10</sub>2 ≈ 1.4948677</span></caption>
+<colgroup>
+<col style="width: 30%" />
+<col style="width: 22%" />
+<col style="width: 20%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">シリアライズ名</th>
+<th style="text-align: left;">カーブ</th>
+<th style="text-align: left;">カーブの中心（恒等規則の前）</th>
+<th style="text-align: left;">センターレベル</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>Linear</code></td>
+<td style="text-align: left;"><span class="math inline"><em>L</em> = 1 − <em>p</em></span>、<span class="math inline"><em>R</em> = <em>p</em></span>、<span class="math inline"><em>p</em> = (<em>p</em><em>a</em><em>n</em>+1)/2</span></td>
+<td style="text-align: left;"><span class="math inline">(0.5,0.5)</span></td>
+<td style="text-align: left;"><span class="math inline"> − 6.02</span> dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ConstantPowerMinus3dB</code></td>
+<td style="text-align: left;"><span class="math inline"><em>L</em> = cos <em>θ</em></span>、<span class="math inline"><em>R</em> = sin <em>θ</em></span></td>
+<td style="text-align: left;"><span class="math inline">$(\sqrt2/2,\sqrt2/2)$</span></td>
+<td style="text-align: left;"><span class="math inline"> − 3.01</span> dB</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>ConstantPowerMinus4_5dB</code></td>
+<td style="text-align: left;"><span class="math inline"><em>L</em> = cos<sup><em>α</em></sup><em>θ</em></span>、<span class="math inline"><em>R</em> = sin<sup><em>α</em></sup><em>θ</em></span></td>
+<td style="text-align: left;"><span class="math inline">(0.5957,0.5957)</span></td>
+<td style="text-align: left;"><span class="math inline"> − 4.50</span> dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ConstantPowerMinus6dB</code></td>
+<td style="text-align: left;"><span class="math inline"><em>L</em> = cos<sup>2</sup><em>θ</em></span>、<span class="math inline"><em>R</em> = sin<sup>2</sup><em>θ</em></span></td>
+<td style="text-align: left;"><span class="math inline">(0.5,0.5)</span></td>
+<td style="text-align: left;"><span class="math inline"> − 6.02</span> dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>初期値は <code>ConstantPowerMinus3dB</code> である。左右のエネルギー合計はちょうど1になり、パンを掃引しても全エネルギーは崩れない。リニアローは振幅合計を1に保ち、センターで 6 dB を失う。<span class="math inline"> − 4.5</span> dB と <span class="math inline"> − 6</span> dB は他の二つのコンスタントパワーカーブである。プロジェクトフィールドは上記四つのシリアライズ名を受けけるが、現在の UI にパンロー選択子はない。プロジェクト JSON で <code>audio_config.pan_law</code> を直接変更し、MCP には現時点でその書き込み手段がないことに注意する。</p>
+<h3>センターの恒等と 3 dB の段差</h3>
+<p>正センターでは Yeban はカーブの中心を使わない。恒等を使う。</p>
+<div class="center">
+<p><code>centered_pan_gains(pan, law)</code>： <span class="math inline"><code>pan</code> = 0</span> または非有限 <span class="math inline"> ⇒ (1.0,1.0)</span>、それ以外は <code>pan_gains</code>。</p>
+</div>
+<p>したがって <code>C</code> と表示するトラックは両側を1倍し、モニタリングと書き出しはビット単位で一致する。パンがセンターを離れた瞬間、選択したカーブへ落ちる。初期の <span class="math inline"> − 3</span> dB ローでは、<span class="math inline">pan =  ± <em>ϵ</em></span> で各側が約 <span class="math inline">0.7071</span>、センターより <span class="math inline">3.01</span> dB 下がる。段差はリニアローで <span class="math inline">6.02</span> dB、<span class="math inline"> − 4.5</span> dB で約 <span class="math inline">4.50</span> dB、<span class="math inline"> − 6</span> dB で <span class="math inline">6.02</span> dB である。これは Yeban の既存仕様であり、誤記ではない。センターはオフラインの「パン未操作」と一致しなければならず、その代償が正確なセンターと微小な非ゼロパンの間の聴こえる段差である。</p>
+<p>UI 表示は千分の一に丸めるため、ごく小さな非ゼロパンが <code>C</code> と表示されても、処理はすでにカーブに従っていることがある。表示された <code>C</code> から「恒等」を推測しない。正確に戻すには値を <span class="math inline">0</span> へ書き戻す。</p>
+<h3>トラック、バス、オートメーション</h3>
+<p>トラック、AUXバス、マスターはそれぞれ <code>pan</code> を持ち、すべて同じ <code>centered_pan_gains</code> を使う。マスターパンは出力バランスやマスターゲインではない。ミックス全体を左右へ動かす。一つの楽器の位置を直すために使わない。</p>
+<p>パンは <code>TrackPan</code> オートメーションレーンとして書き込める。オートメーションがあるとき、それはトラックの静的 <code>pan</code> を置き換え、5 ms の時定数でサンプルごとに平滑化される。静的値はオートメーションがないときだけ使う。描画と読み方についてはオートメーションの章を参照し、この章では繰り返さない。</p>
+<h2>幅：チャンネルストリップの M/S スケーリング</h2>
+<p>Yeban にはトラックごとの幅フェーダーも、<code>width</code> という名前のトラックパラメータもない。実際の幅はチャンネルストリップデバイスの <code>strip_width</code>（別名 <code>channel_width</code>）、範囲 <span class="math inline">0.0</span>〜<span class="math inline">2.0</span>、初期値 <span class="math inline">1.0</span> にある。</p>
+<div id="tab:strip-width-params">
+<table>
+<caption>チャンネルストリップの幅と M/S パラメータ</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>strip_width</code></td>
+<td style="text-align: left;">M/S 幅スケーリング。<span class="math inline">1</span> は中立、<span class="math inline">0</span> はモノ、<span class="math inline">2</span> は倍</td>
+<td style="text-align: left;">0.0〜2.0</td>
+<td style="text-align: left;">1.0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>mono_below_hz</code></td>
+<td style="text-align: left;">モノメーカーのコーナー。<span class="math inline"> ≤ 0</span> はバイパス</td>
+<td style="text-align: left;">0〜1000 Hz</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>ms_mid_gain_db</code></td>
+<td style="text-align: left;">ミッドだけへのピークゲイン</td>
+<td style="text-align: left;"><span class="math inline"> − 60</span>〜<span class="math inline">24</span> dB</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ms_mid_freq_hz</code></td>
+<td style="text-align: left;">M/S ミッドピークの中心</td>
+<td style="text-align: left;">100〜12000 Hz</td>
+<td style="text-align: left;">2000</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>幅段は次を計算する。</p>
+<div class="center">
+<p><code>mid = 0.5(L+R)</code>；<code>side = 0.5(L-R) * strip_width</code>； <code>(L,R) = (mid+side, mid-side)</code>。</p>
+</div>
+<p><span class="math inline">1.0</span> では段はビット単位でスキップされる。M/S の往復はない。<span class="math inline"><em>f</em>32</span> では <span class="math inline">(<em>m</em>+<em>s</em>) + (<em>m</em>−<em>s</em>)</span> が <span class="math inline">2<em>m</em></span> に等しい保証がないからである。<span class="math inline">0.0</span> ではサイドがゼロ倍され、両チャンネルはミッドだけを保ち、トラック全体がモノになる。<span class="math inline">2.0</span> ではサイドが倍になり、左右差が誇張されてイメージは広く感じられるが、センターと低域の位相関係は変わらない。幅はミッドに触れないので、ボーカルやキックのセンターが横へ漂うことはない。</p>
+<p>幅段はチャンネルストリップ内に位置する。入力ゲイン → ハイパス → EQ → ダイナミック EQ → フィルタ → コンプレッサー → <strong>幅</strong> → M/S ミッド → モノメーカー → 出力ゲイン。トラックにチャンネルストリップがあるときだけ存在し、ない場合は <code>strip_width</code> もない。UI に幅つまみはない。デバイスカードは認識済みパラメータとカーブだけを表示する。幅を変えるには、MCP の <code>setParam</code> で <code>lane</code> を <code>DeviceParam</code> にし、<code>strip_width</code> を名前で指定するか、プロジェクト内のデバイスパラメータを編集する。現行版はトラックレベルの幅つまみ、「width」という専用オートメーションレーン、幅メーターを<strong>提供しない</strong>。幅は <code>DeviceParam</code> レーンでオートメーションする。</p>
+<h2>低域の狭帯化：モノメーカー</h2>
+<p><code>mono_below_hz</code> はチャンネルストリップで低域のサイドエネルギーを狭める段であり、範囲 <span class="math inline">0</span>〜<span class="math inline">1000</span> Hz、初期値 <span class="math inline">0</span>（バイパス）である。仕様は次のとおり。</p>
+<div class="center">
+<p><code>mid</code> は不変；<code>side</code> は二次バターワースハイパスを通る；左右へ再構成。</p>
+</div>
+<p>ブリックウォールの分割ではない。<span class="math inline">120</span> Hz のコーナーでは、<span class="math inline">60</span> Hz のサイドは約 <span class="math inline"> − 12</span> dB、<span class="math inline">30</span> Hz は約 <span class="math inline"> − 24</span> dB、<span class="math inline">240</span> Hz 以上は実質的に無操作である。低域をセンターへ固定するが、<span class="math inline">120</span> Hz 以下を完全にモノにするわけではない。全帯域モノには <code>strip_width</code> を <span class="math inline">0</span> にし、モノメーカーではない。</p>
+<p>モノメーカーは幅の後に動く。幅がサイド全体（低域を含む）をスケーリングし、その後モノメーカーが低域サイドを除く。順序を逆にすると低域の残りが変わる。これもチャンネルストリップ内にだけ存在する。</p>
+<h2>M/S ミッド：センターだけ、サイドは不変</h2>
+<p><code>ms_mid_gain_db</code> はミッドにだけ適用されるピーク EQ で、範囲 <span class="math inline"> − 60</span>〜<span class="math inline">24</span> dB、初期値 <span class="math inline">0</span>（バイパス）。<code>ms_mid_freq_hz</code> は <span class="math inline">100</span>〜<span class="math inline">12000</span> Hz、初期値 <span class="math inline">2000</span> Hz、固定 Q は <span class="math inline">0.9</span> である。通常の EQ ミッドとは違う。<code>eq.mid_*</code> は全帯域なので、3 kHz を上げるとサイドのシンバルやリバーブの残響も上がる。M/S ミッドはセンターだけを上げ、サイドを明るくせずにリードボーカルや旋律を前に出す。<span class="math inline">0</span> dB では段はバイパスされ、M/S の往復をまったく行わない。</p>
+<p>幅でもモノラル互換性ツールでもない。ミッドを上げることはモノメーカーの代わりにならない。センターを大きくするだけで、低域サイドを消すわけではない。</p>
+<h2>SFZリージョンのイメージ群</h2>
+<p>SFZリージョンは三つのイメージパラメータを宣言できる。すべてパーセントである。</p>
+<div id="tab:sfz-pan-family">
+<table>
+<caption>SFZリージョンのイメージパラメータ</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">SFZ パラメータ</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>pan</code></td>
+<td style="text-align: left;">リージョンパン。モノサンプルは配置、ステレオはバランス</td>
+<td style="text-align: left;"><span class="math inline"> − 100</span>〜<span class="math inline">100</span></td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>width</code></td>
+<td style="text-align: left;">ステレオ幅。<span class="math inline">100</span> は中立、<span class="math inline">0</span> はモノ、負値は左右反転</td>
+<td style="text-align: left;"><span class="math inline"> − 100</span>〜<span class="math inline">100</span></td>
+<td style="text-align: left;">100</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>position</code></td>
+<td style="text-align: left;">幅の後にイメージ全体を動かす</td>
+<td style="text-align: left;"><span class="math inline"> − 100</span>〜<span class="math inline">100</span></td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>順序は <code>pan</code> → <code>width</code> → <code>position</code> である。<code>width</code> と <code>position</code> はステレオサンプルにだけ適用される。モノサンプルのボイスは分割チャンネル経路へ入らず、値は適用されない。初期の組み合わせ（<code>width=100</code>、<code>position=0</code>）はビット単位で短絡し、浮動小数点演算を行わない。三つとも読み込み時に <span class="math inline"> − 100</span>〜<span class="math inline">100</span> へクランプされる。範囲外の値は <code>ClampedStaticValue</code> 警告を出す。</p>
+<p>Yeban はモノとステレオのサンプルファイルを読めるが、UI に SFZリージョンのイメージエディタはない。これらの値は SFZ ファイル内にだけ存在する。現行版はリージョンの <code>pan</code>／<code>width</code>／<code>position</code> のグラフィカルエディタを<strong>提供しない</strong>。</p>
+<h2>モノラル互換性の確認</h2>
+<p>モノラル互換性はプラグインではなく、コントロールルームのモニタリング経路にある一連のスイッチである。F4 を押してコントロールルームとラウドネスメーターを表示する。右側に <code>DIM</code>、<code>MONO</code>、<code>SIDE</code> がある。下部ドックのマスターストリップにも <code>MONO</code> があり、コントロールルームと同じブール値であって第二の状態ではない。</p>
+<div id="tab:monitor-controls">
+<table style="width:92%;">
+<caption>コントロールルームのモニタースイッチ</caption>
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 30%" />
+<col style="width: 26%" />
+<col style="width: 22%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">スイッチ</th>
+<th style="text-align: left;">処理</th>
+<th style="text-align: left;">用途</th>
+<th style="text-align: left;">境界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>MONO</code></td>
+<td style="text-align: left;">両チャンネルが <span class="math inline">(<em>L</em>+<em>R</em>)/2</span> になる</td>
+<td style="text-align: left;">打ち消しと低域の痩せを確認</td>
+<td style="text-align: left;">モニターのみ、書き出しは対象外</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>SIDE</code></td>
+<td style="text-align: left;">両チャンネルが <span class="math inline"><em>L</em> − <em>R</em></span> になる</td>
+<td style="text-align: left;">リバーブや広い音源の差信号を聴く</td>
+<td style="text-align: left;">モニターのみ、書き出しは対象外</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>DIM</code></td>
+<td style="text-align: left;">両チャンネルを <span class="math inline">0.1</span> 倍（<span class="math inline"> − 20</span> dB）する</td>
+<td style="text-align: left;">モニタリングレベルを一時的に下げる</td>
+<td style="text-align: left;">モニターのみ、書き出しは対象外</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>三つのスイッチの順序は仕様である。<strong>まず SIDE、次に MONO、最後に DIM</strong>。したがって <code>SIDE</code> と <code>MONO</code> を同時に押しても差信号を生み、無音にはならない。MONO を先、SIDE を後にすると <span class="math inline">(<em>L</em>+<em>R</em>)/2</span> の二つのコピーを引き、ゼロになるが、Yeban はそうしない。三つともオフなら段全体がスキップされ、サンプルに触れない。</p>
+<p>確認手順:</p>
+<ol>
+<li><p>通常のモニタリングで、ボーカル、キック、ベースがセンターのどこにあるか記録する。</p></li>
+<li><p><code>MONO</code> を押す。ボーカルが痩せる、キックが低域を失う、リバーブが突然大きくなる、といった変化を聴く。モノでほぼ消える楽器は左右差に依存している。</p></li>
+<li><p><code>SIDE</code> を押す。差信号に、残したいドライのセンターが含まれていないことを確認する。<code>SIDE</code>+<code>MONO</code> を同時に押しても差信号であり、無音ではない。</p></li>
+<li><p><code>MONO</code>／<code>SIDE</code> を切り、通常のモニタリングへ戻る。モニタリングレベルを下げたいときは <code>DIM</code> を使う。</p></li>
+</ol>
+<p>現行版は自動モノラル互換性分析、左右相関メーター、位相キャンセル警告、モノラル折り返し前後の差メーターを<strong>提供しない</strong>。<code>MONO</code> は手動のモニタースイッチであり、アナライザーではない。「このトラックはモノで 3 dB 失った」とは教えてくれない。書き出し経路はこれらのスイッチをバイパスするので、<code>MONO</code> をオンにしたまま書き出しレベルを判断しない。</p>
+<h2>よくある誤り</h2>
+<div id="tab:stereo-mistakes">
+<table style="width:90%;">
+<caption>パンとステレオに関するよくある誤り</caption>
+<colgroup>
+<col style="width: 38%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">誤り</th>
+<th style="text-align: left;">実際の動作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">「パンは幅である」</td>
+<td style="text-align: left;">パンはトラック全体を動かす。幅はサイドだけをスケーリングし、ミッドはそのまま</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">「センターはカーブ上の 0 dB である」</td>
+<td style="text-align: left;">センターは 0 dB の恒等。センターを離れるとカーブへ落ち、初期ローでは <span class="math inline">3.01</span> dB の段差</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">「幅 0 は 120 Hz のモノメーカーと同じ」</td>
+<td style="text-align: left;">幅 0 は全帯域モノ。モノメーカーは低域サイドを二次でロールオフするだけ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">「SFZ に width と書いてあれば必ず聴こえる」</td>
+<td style="text-align: left;">ステレオサンプルにだけ適用される。モノサンプルは無視する</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">「MONO は書き出しもモノにする」</td>
+<td style="text-align: left;">モニタースイッチは書き出しをバイパスする</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">「チャンネルストリップの幅はフェーダーのようにドラッグできる」</td>
+<td style="text-align: left;">幅つまみはない。デバイスパラメータ／MCP かプロジェクトファイルを使う</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>リファレンストラックとミキシングエンジニアのヒント</h2>
+<p><strong>リファレンストラック: Michael Jackson「Thriller」。</strong> キック、ベース、リードボーカルが鋼のようにセンターを固定し、シンセ、リズムギター、バッキングハーモニーが左右へ広がる。しっかりしたセンターとの対比が、サイドを巨大に感じさせる。</p>
+<div class="tipbox">
+<p><strong>Bruce Swedien のアプローチ</strong>（出典: <em>Make Mine Music</em> および <em>Sound On Sound</em> インタビュー）: すべてを広くすると、何も広く聞こえない。低域とリードボーカルをセンターにしっかり固定し、選択的なハードパンの対比によって初めてステレオフィールドが本当に開く。<br />
+<strong>Yeban では</strong>: 低域トラックでモノメーカーをオンにし、リードボーカルをセンターに保ち、ダブリングしたギターやハーモニーを広くパンし、モノで確認する。</p>
+</div>
+<h2>演習</h2>
+<div class="exercise">
+<ol>
+<li><p>トラックのパンを <code>C</code> から <code>L50</code>、次に <code>R50</code> へ動かす。各操作の後に全体のミックスへ戻り、センターとサイドを聴く。</p></li>
+<li><p>パンを真の <span class="math inline">0</span> へ書き戻し、表示が <code>C</code> であることを確認する。「C」表示から恒等処理を推測しない。</p></li>
+<li><p>コントロールルームの MONO／SIDE でトラックを確認し、モノで失われるものを記録する。モニタリングレベルを書き出しレベルとして使わない。</p></li>
+</ol>
+</div>
+<h2>ヘルプトピック対応</h2>
+<div id="tab:stereo-help-map">
+<table style="width:86%;">
+<caption>第7章のヘルプトピック対応</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">三つの層</td>
+<td style="text-align: left;"><code>stereo-layers</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラックパンと四つのロー</td>
+<td style="text-align: left;"><code>track-pan-laws</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">センターの恒等と段差</td>
+<td style="text-align: left;"><code>pan-center-identity</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">幅と M/S パラメータ</td>
+<td style="text-align: left;"><code>channel-strip-width</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">モノメーカー</td>
+<td style="text-align: left;"><code>mono-maker</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">SFZリージョンのイメージ群</td>
+<td style="text-align: left;"><code>sfz-pan-family</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">モノラル互換性の確認</td>
+<td style="text-align: left;"><code>mono-compatibility</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">よくある誤り</td>
+<td style="text-align: left;"><code>stereo-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="参考資料">参考資料</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn。パンニング、幅、モノラル互換性の図を学び、左右の関係を補足する。</p></li>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。実際のミックスでのパン判断を比較し、広いことが自動的に良いわけではない理由を学ぶ。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/mixer-pan-strip.png" alt="The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible." loading="lazy"><figcaption>The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/device-rack-strip-width.png" alt="F9 device rack with a channel-strip track selected; the card shows recognized parameter readouts and curves, with no width knob." loading="lazy"><figcaption>F9 device rack with a channel-strip track selected; the card shows recognized parameter readouts and curves, with no width knob.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/control-room-mono-side.png" alt="F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit." loading="lazy"><figcaption>F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="07-stereo-image.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

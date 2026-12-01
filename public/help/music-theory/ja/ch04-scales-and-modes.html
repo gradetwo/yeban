@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音階とモード — 夜半 楽理ハンドブック — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽理ハンドブック</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>音階とモード</h1>
+<h1>音階とモード</h1>
+<p><blockquote class="classquote"><p>宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。</p>
+
+<cite>『礼記』「楽記」（「楽本」）</cite>
+
+<p class="gloss">宮は君であり、商は臣、角は民、徵は事、羽は物である。この五つが乱れなければ、渋く釣り合いを欠く音は生じない。</p>
+
+<p class="gloss">五つの音にはそれぞれ位置と役割がある。その順序が乱されれば、音は収まりのよいものではなくなる。モードも同じである。主音を選び、その周りに他の音を配置する。政治的な比喩は古くからあるが、ここで大切なのは、音階には安定した内部関係が必要であるという点である。</p>
+
+</blockquote></p>
+<p><span id="sec:scales-and-modes" label="sec:scales-and-modes"></span></p>
+<h3 class="unnumbered" id="本章を終えるとできるようになること">本章を終えるとできるようになること</h3>
+<ul>
+<li><p>「全–全–半–全–全–全–半」のパターンで任意の長音階を書き、七つの音級すべてに名前を付けられる。</p></li>
+<li><p>自然短音階・和声短音階・旋律短音階を見分け、第七音を上げることが響きに何をもたらすかを説明できる。</p></li>
+<li><p>調号と五度圏を読み取り、C 長調と A 短調を関係調として組み合わせられる。</p></li>
+<li><p>五音音階と七つの一般的なモードを書き、Yeban のピアノロール上で半音行に沿って並べられる。</p></li>
+</ul>
+<h3>音階：半音が階層として並ぶ</h3>
+<p>音階とは、1 オクターブ内で高さの順に並べられたピッチ（音高）の集合である。それは単なる音名のリストではない。調的な中心を持つのである。<strong>主音</strong>は体系の中心であり、他の音はそこからの距離によって機能を得る。各位置は<strong>音級</strong>と呼ばれ、1〜7 で番号が付けられる。第八の音は 1 オクターブ上の主音へ戻る。</p>
+<p>七つの音級の一般的な名称は次のとおりである。</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: center;">音級</th>
+<th style="text-align: left;">名称</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: center;">1</td>
+<td style="text-align: left;">主音</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;">2</td>
+<td style="text-align: left;">上主音</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;">3</td>
+<td style="text-align: left;">中音</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;">4</td>
+<td style="text-align: left;">下属音</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;">5</td>
+<td style="text-align: left;">属音</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;">6</td>
+<td style="text-align: left;">下中音</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;">7</td>
+<td style="text-align: left;">導音（自然短音階では下主音）</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>音階の「形」とは、隣り合う音の間の半音数である。半音二つで全音になり、半音一つはそのまま半音である。長調と短調は、主にこのパターンと主音の位置とで異なる。</p>
+<h3>長音階</h3>
+<p>C4 から始めて「全、全、半、全、全、全、半」と進むと C 長調になる：</p>
+<p><span class="math display">$$\mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}$$</span></p>
+<p>音級で表すと <span class="math inline">1 2 3 4 5 6 7 8</span> であり、隣り合う半音数は <span class="math inline">2, 2, 1, 2, 2, 2, 1</span> である。この式はどの主音からでも成り立つ。D から始めて同じステップを進めば D 長調になり、F から始めれば F 長調になる。</p>
+<p>長調の響きを決める二つの音程がある。主音から中音へ（1–3、四半音、長3度）と、主音から属音へ（1–5、七半音、完全5度）である。これらの距離は安定しており、「帰る場所」と「支柱」を明確にする。第七音は主音のすぐ半音下にあるため、それが導音となる。導音は主音を指し示し、そこで旋律を止めると未完の感が残る。</p>
+<figure>
+<p>図 4-1. C 長調の階段。折れ線の高さは C4 からの半音距離を表し、W/H は隣り合う音の間の全音／半音のステップを示す。最後の B4–C5 は半音一つである。</p>
+</figure>
+<h3>短音階：自然・和声・旋律</h3>
+<p>短音階も主音と七つの音級を持つが、第三音と第六音が同じ主音の長音階より半音低く、そのため響きがより暗く内省的になる。最も一般的なのは A 自然短音階である。A3 から始めて <span class="math inline">2, 2, 1, 2, 2, 1, 2</span> と進むと</p>
+<p><span class="math display">A3 B3 C4 D4 E4 F4 G4 A4.</span></p>
+<p>その音の集合は C 長調とまったく同じで、主音が C から A へ移っただけである。これは関係調の関係である。同じ音と同じ調号を持ちながら、主音、機能、雰囲気は異なる。A 自然短音階では第七音 G が A の二半音下にあるため、導音ではなく下主音となる。</p>
+<p>和声短音階は第七音を半音上げる。A 和声短音階は A B C D E F G A である。これには二つの効果がある。G から A へが半音になり導音が復活すること、そして F から G へが三半音となり、特徴的な増2度が生まれることである。この音程は緊張した響きを持ち、短調の旋律的な特徴としてしばしば用いられる。</p>
+<p>旋律短音階は第六音と第七音でさらに進む。上行では F と G の両方が上げられ（A B C D E F G A）、旋律が滑らかになる。下行では通常、自然な F と G へ戻る。下行形については教科書によって異なるが、「上行で 6 と 7 を上げ、下行で戻す」のが一般的な慣行である。</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 40%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">種類</th>
+<th style="text-align: left;">A 上の音階</th>
+<th style="text-align: left;">主な違い</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">自然短音階</td>
+<td style="text-align: left;">A B C D E F G</td>
+<td style="text-align: left;">第七音は下主音、増2度なし</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">和声短音階</td>
+<td style="text-align: left;">A B C D E F G</td>
+<td style="text-align: left;">第七音を上げる、F–G が増2度</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">旋律短音階</td>
+<td style="text-align: left;">上行 A B C D E F G、下行は F, G へ戻る</td>
+<td style="text-align: left;">上行で 6 と 7 を上げ、下行で戻すことが多い</td>
+</tr>
+</tbody>
+</table>
+<p>表 4-1. 三つの短音階の形態。実際には和声短音階が最もよく使われ、旋律短音階は声楽の旋律や経過楽句にしばしば現れる。</p>
+</div>
+<h3>調号と五度圏</h3>
+<p>調号とは、音部記号の後ろに書かれるシャープとフラットの一群で、音階内で繰り返される臨時記号を省略できるようにするものである。これは別の音高体系を作るのではない。音階のどの音級が上げられたり下げられたりするかを記録するのである。</p>
+<p>シャープの順序は決まっている。F、C、G、D、A、E、B である。フラットの順序も決まっている。B、E、A、D、G、C、F である。すべての調を暗記するよりも順序を知ることの方が重要である。シャープ三つは F、C、Gを意味し、フラット二つは B、Eを意味する。</p>
+<p>一般的な長調を「主音を完全5度上げる」順に並べると、五度圏を一本の直線に伸ばしたものが得られる：</p>
+<figure>
+<p>図 4-2. 五度圏を伸ばした形。右へ一歩進むごとに主音が完全5度上がり、シャープが一つ増える。各円の下には調号、その下に関係短調が示される。左へ進むとフラットが増える。F 長調はフラット一つ、B 長調は二つ、という具合である。</p>
+</figure>
+<p>同じ調号を持つ長調と短調は関係調である。C 長調と A 短調はともに臨時記号なし、G 長調と E 短調はともにシャープ一つ、F 長調と D 短調はともにフラット一つである。関係短調の主音は長調の主音の短3度下（または長6度上）にあり、例えば C に対して A がそうである。</p>
+<p>これを同主調の長調・短調と混同してはならない。C 長調と C 短調は主音を共有するが調号が異なるので同主調であり、C 長調と A 短調は調号を共有するが主音が異なるので関係調である。</p>
+<h3>五音音階</h3>
+<p>五音音階は五つの音級だけを使い、半音のぶつかりを自然に避ける。最も一般的な長調五音音階は長音階の第 1、2、3、5、6 音を取り、第 4 と第 7 を省いたものである：</p>
+<p><span class="math display">C4 D4 E4 G4 A4.</span></p>
+<p>中国の伝統ではこれを宮・商・角・徵・羽の体系と呼び、C、D、E、G、A に対応する。A を羽として取ると、同じ五つのピッチから A 羽モードが得られる。短調五音音階は 1、<span class="math inline">♭</span>3、4、5、<span class="math inline">♭</span>7 を取る：</p>
+<p><span class="math display">A3 C4 D4 E4 G4.</span></p>
+<p>五音音階の安定性は隣り合う半音がないことに由来する。C 長調五音音階ではどの隣り合う二音も少なくとも二半音離れており、旋律が鋭い半音の衝突に当たることはまれである。民族的な趣の旋律、ポップのサビ、リフなどを素早く書くのに向く。より豊かな和声が必要になったら、省いた第 4 と第 7 を戻せばよい。</p>
+<h3>一般的なモード</h3>
+<p>モードは「同じ長音階で主音を変えたもの」と理解できる。C 長調の七つの音を使い、C、D、E、F、G、A、B を順に主音とすると七つのモードが得られる。各モードを主音から半音の式で組み直すこともできる。</p>
+<div class="center">
+<table style="width:91%;">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 34%" />
+<col style="width: 24%" />
+<col style="width: 15%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">モード</th>
+<th style="text-align: left;">C 上の音階</th>
+<th style="text-align: left;">半音の式</th>
+<th style="text-align: left;">特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">イオニア（Ionian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">2,2,1,2,2,2,1</td>
+<td style="text-align: left;">長音階</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ドリア（Dorian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">2,1,2,2,2,1,2</td>
+<td style="text-align: left;">自然な第六音を持つ短音階</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">フリジア（Phrygian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">1,2,2,2,1,2,2</td>
+<td style="text-align: left;">フラットの第二音、重い響きの始まり</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リディア（Lydian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">2,2,2,1,2,2,1</td>
+<td style="text-align: left;">シャープの第四音、明るく浮遊した響き</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ミクソリディア（Mixolydian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">2,2,1,2,2,1,2</td>
+<td style="text-align: left;">フラットの第七音を持つ長調</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">エオリア（Aeolian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">2,2,1,2,2,1,2</td>
+<td style="text-align: left;">自然短音階</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ロクリア（Locrian）</td>
+<td style="text-align: left;">C D E F G A B</td>
+<td style="text-align: left;">1,2,2,1,2,2,2</td>
+<td style="text-align: left;">フラットの第二音と第五音、最も不安定</td>
+</tr>
+</tbody>
+</table>
+<p>表 4-2. 七つのモード。比較しやすいようにすべて C 上で記しているが、実際には主音は移動でき、式は同じままである。</p>
+</div>
+<p>モードの雰囲気は通常、一つか二つの特徴音から生まれる。ドリアの <span class="math inline">♯</span>6（自然な第六音で、自然短音階に対して上げられている）、フリジアの <span class="math inline">♭</span>2、リディアの <span class="math inline">♯</span>4、ミクソリディアの <span class="math inline">♭</span>7、そしてロクリアの <span class="math inline">♭</span>2 と <span class="math inline">♭</span>5 である。旋律を書く際は特徴音が聞こえる位置に置かねばならない。そうでなければモードが確立しない。特徴音を動かさずに主音だけを変えると、響きは曖昧なままになる。</p>
+<h2>選択の比較：長調・短調、モード、五音音階</h2>
+<p>同じ旋律でも、長調・短調、モード、五音音階では響きや和声付けが異なる。機能的な物語を語るのか、一つの色彩の中にとどまるのかを決めよう。</p>
+<div class="tabular">
+<p>@&gt;</p>
+<p>p<span>0.12</span>&gt;</p>
+<p>p<span>0.17</span>&gt;</p>
+<p>p<span>0.16</span>&gt;</p>
+<p>p<span>0.30</span>&gt;</p>
+<p>p<span>0.19</span>@</p>
+<p><strong>手法</strong> &amp; <strong>利点</strong> &amp; <strong>代償／限界</strong> &amp; <strong>業界での選好と根拠</strong> &amp; <strong>Yeban での項目</strong><br />
+長調・短調の調性 &amp; 機能和声が明確で緊張と解放を書きやすく、聴手にもその言語が通じる。 &amp; ありふれた表現に陥りやすく、モードの色彩は機能によって抑えられる。 &amp; ポップ、クラシック、映画音楽で一般的。根拠は長調・短調が調性音楽の背骨であること。 &amp; プロジェクトの調号とピアノロールを使い、本章の「Yeban での作り方」に従う。<br />
+モードによる作曲 &amp; 色彩が強く雰囲気が安定し、ループやアンビエンスに向く。 &amp; 機能的な引力が弱いためセクションが平坦に感じられることがあり、転調には別途設計が必要。 &amp; モーダルジャズ、ロック、現代ポップで一般的。根拠は静的な和声の上でモードを書くこと。 &amp; ペダルやループで中心を保持し、旋律でモードの特徴を強調する。<br />
+五音音階 &amp; 歌いやすく、間延びし、衝突が少ない。民族音楽や国風（グオフェン）で一般的。 &amp; 緊張や和声の幅が限られ、跳躍や転調の選択肢が少ない。 &amp; ポップ、フォーク、国風で一般的。根拠は五音音階の旋律との相性の良さ。 &amp; ピアノロールで五つの音級のみを使い、緊張が必要なときは変化音を借りる。<br />
+</p>
+</div>
+<p><strong>要点：</strong> 物語には調性、雰囲気にはモード、歌いやすさと空間には五音音階。一つの曲の中でセクションごとに文法を変えてもよい。</p>
+<h3>Yeban での作り方</h3>
+<ol>
+<li><p>ピアノロール（<code>P</code>/<code>F7</code>）を開く。隣り合う行は半音なので、行の距離をそのまま音階として書ける。C 長調なら C4 の行から +0、+2、+4、+5、+7、+9、+11、+12 にノートを置き、C4 D4 E4 F4 G4 A4 B4 C5 を得る。</p></li>
+<li><p>A 自然短音階では A3 の行から +0、+2、+3、+5、+7、+8、+10、+12 に置く。A 和声短音階では第七音 G を G に上げ（一行上へ移動）、両方を再生して聴き比べる。</p></li>
+<li><p>上部のトランスポートバーにある <code>KEY / SCALE</code> 表示は、三つのプリセット（C Minor (natural minor)、D Dorian、F Major (major)）しか切り替えられず、クリックするとプロジェクトの調号メタデータが変わる。この表示は音級に応じてロールの行を自動的に色分けするわけではなく、任意のモード選択も提供しない。本章では、この表示を完全な音階ツールとして扱うのではなく、ロールに置いたノートを信じること。</p></li>
+<li><p>関係調を聴くには、同じ白鍵の集合（C D E F G A B）を使う。最初の版では C から始めて強拍を C に置き、二番目の版では A から始めて強拍を A に置く。ピッチの材料は変わっていないが主音が変わるため、雰囲気が長調から短調へと移る。</p></li>
+<li><p>五音音階では、C 長調五音音階は C4、D4、E4、G4、A4 だけを残し、F4 と B4 を削除する。A 短調五音音階は A3、C4、D4、E4、G4 を残す。より濃密な和声が必要なら省いた音を戻す。</p></li>
+<li><p>すべての音高判断の基準には A4 = 440 Hz を使う。耳でモードを判断する前に、モニタリングの音量と再生速度を校正しておく。</p></li>
+</ol>
+<p><strong>範囲に関する注記：</strong> Yeban には現在、選択したモードの音階を並べたり音級にラベルを付けたりする専用パネルはない。上部の <code>KEY / SCALE</code> 表示には三つのプリセットしかなく、ピアノロールの色分けを駆動しない。本章の手順は、ノートを手で置き、行の距離を確認することに依存しており、存在しない音階生成ボタンを前提とはしていない。</p>
+<h3>練習問題</h3>
+<div class="exercise">
+<ol>
+<li><p>C 長調の七つの音級と、隣り合う音級の間の半音数を書きなさい。B4 と C5 は何半音離れているか。<br />
+<em>解答：</em> C D E F G A B；<span class="math inline">2, 2, 1, 2, 2, 2, 1</span>；B4–C5 は半音一つ。</p></li>
+<li><p>A 自然短音階の音とその関係長調を書きなさい。第七音を上げるとどの短音階になり、どの音が上げられるか。<br />
+<em>解答：</em> A B C D E F G；関係長調は C 長調；G を上げると A 和声短音階になる。</p></li>
+<li><p>シャープ三つの調号はどの関係調の組に属し、二つの主音は何か。<br />
+<em>解答：</em> A 長調（A）と F 短調（F）。シャープは F、C、Gである。</p></li>
+<li><p>C 長調五音音階に属する音はどれで、省かれる二つの音級はどれか。A 短調五音音階についてはどうか。<br />
+<em>解答：</em> C D E G A；第 4 音（F）と第 7 音（B）が省かれる。A 短調五音音階は A C D E G。</p></li>
+<li><p>Yeban で D4 から始めて D ドリアの七つの音を書き、C 長調との関係を説明しなさい。<br />
+<em>ヒント：</em> D ドリアは C 長調の音を D を主音として使うもので、D E F G A B C である。ロールでは D4 の行から +0、+2、+3、+5、+7、+9、+10 の行にノートを置く。最後の C は C5 で、D4 の十半音上にある。<br />
+<em>解答：</em> D E F G A B C；音の集合は C 長調と同じだが主音が D であり、自然な第六音 B がドリアの特徴である。</p></li>
+</ol>
+</div>
+<h3>ヘルプトピック対応表</h3>
+<div class="center">
+<table style="width:94%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 45%" />
+<col style="width: 15%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプアンカー</th>
+<th style="text-align: left;">備考</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">音階と音級</td>
+<td style="text-align: left;"><code>music-theory-scale-degrees</code></td>
+<td style="text-align: left;">概念</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">長音階</td>
+<td style="text-align: left;"><code>music-theory-major-scale</code></td>
+<td style="text-align: left;">図 4-1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">三つの短音階の形態</td>
+<td style="text-align: left;"><code>music-theory-minor-scales</code></td>
+<td style="text-align: left;">表 4-1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">調号と五度圏</td>
+<td style="text-align: left;"><code>music-theory-key-signature-circle</code></td>
+<td style="text-align: left;">図 4-2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">関係調</td>
+<td style="text-align: left;"><code>music-theory-relative-keys</code></td>
+<td style="text-align: left;">概念</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">五音音階</td>
+<td style="text-align: left;"><code>music-theory-pentatonic</code></td>
+<td style="text-align: left;">式</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">一般的なモード</td>
+<td style="text-align: left;"><code>music-theory-modes</code></td>
+<td style="text-align: left;">表 4-2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Yeban での作り方</td>
+<td style="text-align: left;"><code>music-theory-piano-roll-scales</code></td>
+<td style="text-align: left;">手順</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">練習問題</td>
+<td style="text-align: left;"><code>music-theory-ch4-practice</code></td>
+<td style="text-align: left;">上記に解答</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 class="unnumbered" id="参考文献">参考文献</h3>
+<ul>
+<li><p><strong>Open Music Theory, "Scales and scale degrees."</strong> <a href="https://openmusictheory.github.io/scales.html" class="uri">https://openmusictheory.github.io/scales.html</a> — 音級と主音から音階を組み立て、さらにモードと調号を結びつける。</p></li>
+<li><p><strong>YouTube, "Modes and Scales" playlist.</strong> <a href="https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O" class="uri">https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O</a> — 実際の曲を使って七つのモードを暗記したパターンではなく響きで比較する。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/piano-roll-scale-ladder.png" alt="Scale ladder in the piano roll" loading="lazy"><figcaption>Scale ladder in the piano roll</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch04-scales-and-modes.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

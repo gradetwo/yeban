@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実践ウォークスルー：2 つのショートソングで本書全体を通しで弾く — 夜半 編曲・オーケストレーション — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 編曲・オーケストレーション</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>実践ウォークスルー：2 つのショートソングで本書全体を通しで弾く</h1>
+<h1>実践ウォークスルー：2 つのショートソングで本書全体を通しで弾く</h1>
+<p><blockquote class="classquote"><p>以无厚入有间，恢恢乎其于游刃必有余地矣。</p>
+
+<cite>《庄子·养生主》</cite>
+
+<p class="gloss">日本語訳：「厚みのない刃を隙間のあるところへ差し入れれば、刃を振るう余地は広々と余りある。」ウォークスルーは隙間を見つける作業である——どの層が入り、どの層が一歩引くか。編曲とは各章の技を 1 回ずつ使うことではなく、すべてを 1 曲の中の定位置に収めることだ。ウォークスルーではセクションごとに各層を配置し、他の層の席を奪っていないかを点検する。</p>
+
+</blockquote></p>
+<h2>目標：2 つのショートソング、1 つの手順</h2>
+<p>本書は「万能レシピ」で終わらない。代わりに 2 つのをとして用いる（フォーク 1 曲、ポップ 1 曲）。いずれも商業尺ではなく 16 小節（8 小節ヴァース＋8 小節コーラス）だが、手順は共通している。</p>
+<ol>
+<li><p>セクション表とエネルギー曲線を書く；</p></li>
+<li><p>トラックを作成・命名し、4 層の役割を割り当てる；</p></li>
+<li><p>リズムセクション、次いでハーモニー層を組む；</p></li>
+<li><p>リードメロディ／ボーカルを書く；</p></li>
+<li><p>色彩層（ストリングス、木管／金管、電子音）を加える；</p></li>
+<li><p>セクションごとに通覧し、席の奪い合いを直す；</p></li>
+<li><p>プロジェクトを保存する；</p></li>
+<li><p>WAV とステムを書き出し、納品レシートを書く。</p></li>
+</ol>
+<p>どちらのデモもリポジトリに同梱済みのプロジェクトではなく、本書の手法で組む教材用セットアップである。下の表から Yeban 上で再現してもよいし、チェックリストとしてだけ使ってもよい。</p>
+<h2>デモ 1：フォークのショートソング『窓辺（Window Side）』</h2>
+<p>フォークの原則は「少ないが明快」である：リードボーカル、アコースティックギター、ベース、軽めのドラム／パーカッション、ストリングスパッド。16 小節のセクション表は次の通り。</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">小節</th>
+<th style="text-align: left;">セクション</th>
+<th style="text-align: left;">編曲上の操作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">小節</td>
+<td style="text-align: left;">セクション</td>
+<td style="text-align: left;">編曲上の操作</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1–8</td>
+<td style="text-align: left;">ヴァース</td>
+<td style="text-align: left;">アコースティックギター＋ベース＋軽ドラム；リード；ストリングスは入れない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">9–12</td>
+<td style="text-align: left;">前半コーラス</td>
+<td style="text-align: left;">ストリングスパッドとフルドラムを追加；リードは中央を維持</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">13–16</td>
+<td style="text-align: left;">後半コーラス</td>
+<td style="text-align: left;">ダブル／ハモリを 1 層追加；ストリングスはロングトーンのみ、対位法なし</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">トラック</th>
+<th style="text-align: left;">種別</th>
+<th style="text-align: left;">役割と記述</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">トラック</td>
+<td style="text-align: left;">種別</td>
+<td style="text-align: left;">役割と記述</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リードボーカル</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">語り；フレーズ末尾に 1 拍の余白を残し、すべての隙間を埋めない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アコースティックギター</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">和声の骨格；クリップをトリムしてボーカルのフレーズ末尾を空ける</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ベース</td>
+<td style="text-align: left;">MIDI/Audio</td>
+<td style="text-align: left;">根音；同音反復中心、大跳躍は少なめ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ドラム／パーカッション</td>
+<td style="text-align: left;">MIDI/Audio</td>
+<td style="text-align: left;">軽い骨格；ヴァースはキック／スネア／軽いタンバリンにとどめる</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ストリングスパッド</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">コーラスから進入；ロングトーンでボーカルと同じリズムにしない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ダブル／ハモリ</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">13 小節目以降で進入；下 3 度とし、リード音域に重ねない</td>
+</tr>
+</tbody>
+</table>
+<p>フォークのエネルギー曲線は穏やかに上昇する。コーラスを EDM のように膨らませてはならない。コーラスが「大きく」聴こえるのはトラック数が多いからではなく、ストリングスパッド、充実したドラム、1 層のダブルが加わるからである。</p>
+<h2>デモ 2：ポップのショートソング『ナイト・ラン（Night Run）』</h2>
+<p>ポップの原則は「各層を増やす」ではなく「各層をより明快にする」ことである。16 小節の構成は次の通り。</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">小節</th>
+<th style="text-align: left;">セクション</th>
+<th style="text-align: left;">編曲上の操作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">小節</td>
+<td style="text-align: left;">セクション</td>
+<td style="text-align: left;">編曲上の操作</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1–8</td>
+<td style="text-align: left;">ヴァース</td>
+<td style="text-align: left;">ドラム＋ベース＋パッド＋リード；プラックはフレーズ末尾のみ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">9–12</td>
+<td style="text-align: left;">前半コーラス</td>
+<td style="text-align: left;">ダブルと連続プラックを追加、9 小節頭にブラススタブ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">13–16</td>
+<td style="text-align: left;">後半コーラス</td>
+<td style="text-align: left;">最後の 2 小節にハモリとスタックを追加；ブラスはスタブ後に退場</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">トラック</th>
+<th style="text-align: left;">種別</th>
+<th style="text-align: left;">役割と記述</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">トラック</td>
+<td style="text-align: left;">種別</td>
+<td style="text-align: left;">役割と記述</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リードボーカル</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">歌詞最優先；コーラスで引き上げるが無理のない音域に収める</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ダブル</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">同一旋律の 2 本目テイク；リードの複製は不可</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ハモリ</td>
+<td style="text-align: left;">Audio</td>
+<td style="text-align: left;">リードの 3 度下；コーラスのみ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ドラム</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">4 拍骨格；コーラスで密度を上げる</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ベース</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">根音；サブと低域を分担</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">パッド</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">中域の下敷き；コーラスでカットオフを開く</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">プラック</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">高域の装飾；フレーズ末尾／隙間に入れ、常時鳴らさない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ブラス</td>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: left;">9 小節頭の短いスタブ；1.5 拍で退場</td>
+</tr>
+</tbody>
+</table>
+<p>ポップのコーラスは「全トラックを開く」ことではなく「各層をより完全にする」ことだ：充実したドラム、安定したベース、明るいパッド、明瞭なプラック、厚いボーカル。トラック数が同じままでも、各役割がより明確になる。</p>
+<figure id="fig:walkthrough-energy">
+
+<figcaption>2 つのショートソングのエネルギー曲線：フォークは緩やかに上昇し、ポップはヴァースからコーラスへより明確に持ち上がる。いずれも一直線ではない。</figcaption>
+</figure>
+<h2>8 ステップのウォークスルー</h2>
+<h3 class="unnumbered" id="ステップ-1セクション表とエネルギー曲線">ステップ 1：セクション表とエネルギー曲線</h3>
+<p>まずセクション表（小節・セクション・操作）とトラック表（トラック・種別・役割）の 2 つを書く。これがないと、トラックを足すたびに「先に足してあとで考える」状態になる。</p>
+<h3 class="unnumbered" id="ステップ-2トラックの作成と命名">ステップ 2：トラックの作成と命名</h3>
+<p>第 1 章の役割カード（リズム・ハーモニー・メロディ・色彩）を使う。「Track 1」「Track 2」ではなく、人間が読める名前（「Lead」「Bass」「Pad」）をつける。</p>
+<h3 class="unnumbered" id="ステップ-3リズムセクション">ステップ 3：リズムセクション</h3>
+<p>まずドラムとベースを組む。ドラムが時間とグルーヴを決め、ベースが根音を決める。両方をソロにして、同じ拍でキックとベース根音が衝突していないか確認する。フォークのドラムは軽く保ち、ポップは厚くしてよいが、どちらも 16 分すべてを埋めない。</p>
+<h3 class="unnumbered" id="ステップ-4ハーモニー層">ステップ 4：ハーモニー層</h3>
+<p>アコースティックギター／キーボード／パッドを加える。まずコード進行を書き、次にテクスチャを選ぶ。フォークはアルペジオやストローク、ポップはパッドベッドを使う。最初からハーモニートラックを 5 本作らない。</p>
+<h3 class="unnumbered" id="ステップ-5リードメロディとボーカル">ステップ 5：リードメロディとボーカル</h3>
+<p>リードを書くかボーカルを録音する。歌詞を明瞭にし、フレーズ末尾を空ける。フォークはギターに支えさせ、ポップはリード背後にダブル／ハモリを置く。伴奏がリードを覆ってはならない。</p>
+<h3 class="unnumbered" id="ステップ-6色彩層">ステップ 6：色彩層</h3>
+<p>セクションに応じてストリングス、木管／金管、電子プラックを加える。色彩やエネルギーが必要なときだけ入り、退場できるようにする。どちらのショートソングも本書全楽器を詰め込まず 1〜2 種の色彩にとどめる。</p>
+<h3 class="unnumbered" id="ステップ-7セクション別ウォークスルー">ステップ 7：セクション別ウォークスルー</h3>
+<p>セクション表に沿ってソロ／ミュートで通覧する：各セクションに出入りがあるか？低域を主導するのは 1 層だけか？歌詞は明瞭か？つなぎ目にフィルや余白があるか？曲を通し聴きするだけでなく、セクションごとに最低 1 回は答える。</p>
+<h3 class="unnumbered" id="ステップ-8保存と納品">ステップ 8：保存と納品</h3>
+<p>プロジェクトを保存し、WAV とステムを書き出し、レシートを書く。ステップ 7 で見つかった問題はフェーダーで押し込まず、該当トラックへ戻って修正する。</p>
+<h2>ウォークスルー・チェックリスト</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">点検項目</th>
+<th style="text-align: left;">合格基準</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">点検項目</td>
+<td style="text-align: left;">合格基準</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">セクション</td>
+<td style="text-align: left;">すべてのセクションに明確な出入りがあり、頭から終わりまで同一のものがない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">エネルギー</td>
+<td style="text-align: left;">コーラスが単に大きいだけでなく、より充実している</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">低域</td>
+<td style="text-align: left;">サブ／ベース／キックのうち主導は 1 つだけ、残り 2 つは譲っている</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">リードボーカル</td>
+<td style="text-align: left;">一語一語が明瞭でフレーズ末に息継ぎがあり、ダブル／ハモリに覆われない</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ハーモニー</td>
+<td style="text-align: left;">コード進行が明快で、内声がリードと同じリズムを共有していない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">色彩</td>
+<td style="text-align: left;">弦・木管／金管・電子音は必要なときだけ入り、退場できる</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トランジション</td>
+<td style="text-align: left;">セクション間にフィル・余白・和声連結・ハードカットがあり、場当たり的でない</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">プロジェクト</td>
+<td style="text-align: left;">トラック名が読め、クリップ欠落がなく、保存が成功している</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">書き出し</td>
+<td style="text-align: left;">WAV にサンプルレート／ビット深度／尺があり、ステムレシートに書き出し／スキップ件数がある</td>
+</tr>
+</tbody>
+</table>
+<h2>保存、書き出し、納品</h2>
+<ol>
+<li><p><strong>プロジェクトを保存</strong>：ファイル <span class="math inline">→</span> プロジェクトを保存（Ctrl+S）で同一ファイルへ書き戻すか、ファイル <span class="math inline">→</span> 名前を付けて保存（Ctrl+Shift+S）で別名保存する。保存はであり、途中の電源断でも壊れた半分ファイルは残らない。</p></li>
+<li><p><strong>バージョン履歴</strong>：編集 <span class="math inline">→</span> 編曲バージョンタイムマシン でコミット履歴を確認し、任意のノードをクリックして戻れる。これはミックス版ではなくプロジェクト編集履歴である。</p></li>
+<li><p><strong>WAV を書き出す</strong>：ファイル <span class="math inline">→</span> オーディオを書き出し (WAV)… で出力先、サンプルレート、ビット深度、尺、バスリミッターを設定する。レシートにフレーム数、トゥルーピーク、リミッター動作が記録される。</p></li>
+<li><p><strong>ステムを書き出す</strong>：ファイル <span class="math inline">→</span> ステムを書き出し… で各トラックを個別に書き出す。レシートに書き出し本数、スキップ本数、出力ディレクトリが記録される。</p></li>
+<li><p><strong>診断パッケージと混同しない</strong>：診断 <span class="math inline">→</span> プロジェクト診断レポートを書き出し はトラブルシューティング用であり音声作品ではない。WAV として納品しない。</p></li>
+<li><p><strong>納品レシートを書く</strong>：プロジェクトファイル、WAV、ステムディレクトリ、サンプルレート／ビット深度、書き出し時刻、スキップ項目を記録する。レシートがなければ誰も納品を再現できない。</p></li>
+</ol>
+<h2>よくある失敗と修正法</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">よくある失敗</th>
+<th style="text-align: left;">修正法</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">よくある失敗</td>
+<td style="text-align: left;">修正法</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">構成を決める前にトラックを足す</td>
+<td style="text-align: left;">まずセクション表とトラック表を書く。すべてのトラックは「ここで何をするか」に答えられなければならない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">コーラスが音量だけ大きい</td>
+<td style="text-align: left;">フェーダーを上げるのではなく、ドラム・ベース・パッド・ボーカルの各層を充実させる。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">2 つのデモで同じトラック一覧を使う</td>
+<td style="text-align: left;">フォークは少数精鋭、ポップは各層をより明快に。スタイルに応じてトラック表を変え、流用しない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">色彩層が全編鳴りっぱなし</td>
+<td style="text-align: left;">色彩はセクション切替やコーラスで入り、退場できるようにする。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リードがダブル／ハモリに埋もれる</td>
+<td style="text-align: left;">リードを中央・最上位に置き、ダブルは同一旋律、ハモリは 3 度下、スタックは最終回のみ。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">保存前にクリップを点検しない</td>
+<td style="text-align: left;">保存前に全セクションをソロ／ミュートで確認し、ミュートや欠落をその場で直す。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">診断パッケージを納品物として渡す</td>
+<td style="text-align: left;">作品は WAV／ステムであり、診断パッケージはトラブルシューティング専用。</td>
+</tr>
+</tbody>
+</table>
+<h2>演習</h2>
+<div class="exercise">
+<p>フォークまたはポップを選び、Yeban で 16 小節を構築すること。</p>
+<ol>
+<li><p>セクション表（8 小節ヴァース＋8 小節コーラス）とトラック表（8 トラック以内）を書く。</p></li>
+<li><p>8 ステップに従う：リズム <span class="math inline">→</span> ハーモニー <span class="math inline">→</span> リード／ボーカル <span class="math inline">→</span> 色彩。1 トラック足すごとにソロで確認する。</p></li>
+<li><p>ウォークスルー・チェックリストの全項目を点検し、「席の奪い合い」（低域衝突、リード音域の侵害、退場しない色彩層など）を最低 1 件直す。</p></li>
+<li><p>プロジェクトを保存し、WAV とステムを書き出して納品レシートを作成し、プロジェクト・WAV・ステム・レシートを 1 フォルダにまとめる。</p></li>
+</ol>
+<p>完成後、1 つの問いに答えること：もし 5 トラックしか残せないならどの 3 本を削るか？明確に答えられるなら、各層の役割を理解できている。</p>
+</div>
+<h2>本章のまとめ</h2>
+<ul>
+<li><p>ウォークスルーは「もう一度聴く」ことではなく、セクション表に照らして出入りと席の奪い合いを 1 層ずつ検証することである。</p></li>
+<li><p>2 つのショートソングの手順は共通：セクション表 <span class="math inline">→</span> トラック表 <span class="math inline">→</span> リズム <span class="math inline">→</span> ハーモニー <span class="math inline">→</span> ボーカル <span class="math inline">→</span> 色彩 <span class="math inline">→</span> 点検 <span class="math inline">→</span> 納品。</p></li>
+<li><p>フォークは少数精鋭、ポップは各層をより明快に。スタイルが違えばトラック表も異なる。</p></li>
+<li><p>コーラスが「大きい」のはフェーダーやトラック数ではなく、各層がより完全になるからだ。</p></li>
+<li><p>保存はアトミックであり、WAV とステムは 2 種類の納品物、診断パッケージは作品ではない。</p></li>
+<li><p>納品には必ずレシートを添え、プロジェクト・WAV・ステム・設定値・スキップ項目を検証可能にする。</p></li>
+</ul>
+<h2>さらに学ぶために</h2>
+<ul>
+<li><p><a href="https://en.wikipedia.org/wiki/Arranging">Arranging</a>：前章までの用語を 1 曲全体の中で再確認する。</p></li>
+<li><p><a href="https://en.wikipedia.org/wiki/Mixing_(music)">Mixing (music)</a>：編曲段階の課題とミキシング段階の課題を切り分ける。</p></li>
+<li><p><a href="https://www.youtube.com/watch?v=Mf6ZKAV0ZU4">オーケストレーション実践ウォークスルー</a>：セクションごとに主役と支え役が出入りする過程を見る。</p></li>
+<li><p><a href="https://www.youtube.com/watch?v=KS89XfqFE9A">プロデューサーのトラック別分解解説</a>：実際のセッションで各トラックをどう判断するかを見る。</p></li>
+</ul>
+<div class="helpmapping">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">目標</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-goal</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">デモ 1：フォーク</td>
+<td style="text-align: left;"><code>arrangement-folk-demo</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">デモ 2：ポップ</td>
+<td style="text-align: left;"><code>arrangement-pop-demo</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">8 ステップのウォークスルー</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-steps</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ウォークスルー・チェックリスト</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-checklist</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">保存、書き出し、納品</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-delivery</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">よくある失敗と修正法</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-mistakes</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">演習</td>
+<td style="text-align: left;"><code>arrangement-walkthrough-exercise</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig"><img src="figures/arrangement-walkthrough-folk.png" alt="The sixteen-bar folk project: lead, acoustic guitar, bass, light drums, string pad and double, checked section by section" loading="lazy"><figcaption>The sixteen-bar folk project: lead, acoustic guitar, bass, light drums, string pad and double, checked section by section</figcaption></figure>
+<figure class="manual-fig"><img src="figures/arrangement-walkthrough-pop.png" alt="The sixteen-bar pop project: lead, double, harmony, drums, bass, pad, pluck and brass; chorus layers and the bar-9 brass stab are visible" loading="lazy"><figcaption>The sixteen-bar pop project: lead, double, harmony, drums, bass, pad, pluck and brass; chorus layers and the bar-9 brass stab are visible</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch10-walkthrough.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How This Volume Is Organised — 夜半 編曲・オーケストレーション — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 編曲・オーケストレーション</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>How This Volume Is Organised</h1>
+<h1 class="unnumbered" id="本書の構成">本書の構成</h1>
+<p><span id="ch:plan" label="ch:plan"></span></p>
+<h2 class="unnumbered" id="本書が解決する課題">本書が解決する課題</h2>
+<p><em></em>は、1 つの実践的な問いに答える：<strong>手元にメロディ、コード進行、またはドラムグルーヴしかないとき、それを Yeban 上で実現できる立体的で完成された楽曲へどう組み立てるか？</strong>本書が扱うのは「何を書くか、どの声部に任せるか、どのレイヤーに置くか」であり、録音済みの音を磨き上げる作業ではない。後者は『ミキシング＆マスタリング』分冊の領域である。</p>
+<p>本書は、Yeban でプロジェクトの作成、トラックの追加、クリップの配置、ピアノロールの表示ができることを前提としている。まだ慣れていない場合は、先に『ユーザーガイド』のプロジェクト、トラックとクリップ、ピアノロールの各章を読んでほしい。</p>
+<h2 class="unnumbered" id="全-19-章のマップ">全 19 章のマップ</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">章</th>
+<th style="text-align: left;">テーマ</th>
+<th style="text-align: left;">学習後にできること</th>
+<th style="text-align: left;">Yeban 上での着地点</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">章</td>
+<td style="text-align: left;">テーマ</td>
+<td style="text-align: left;">学習後にできること</td>
+<td style="text-align: left;">Yeban 上での着地点</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">編曲の全体像</td>
+<td style="text-align: left;">4 レイヤーの役割カードを使い、曲に足りない要素を聴き分ける</td>
+<td style="text-align: left;">6 トラックのデモ、ソロ／ミュート、ピアノロール</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">楽曲構成</td>
+<td style="text-align: left;">A メロ・サビ・ブリッジのエネルギー曲線を描く</td>
+<td style="text-align: left;">セクションマーカー、編曲エリア、概要パネル</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">リズムセクション</td>
+<td style="text-align: left;">ドラム・ベース・コンピングでグルーヴを共有する</td>
+<td style="text-align: left;">オーディオ／MIDI トラック、ベロシティ、クオンタイズ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">ハーモニー層</td>
+<td style="text-align: left;">パッド、アルペジオ、コード楽器を濁らせずに書く</td>
+<td style="text-align: left;">コードレーン、ピアノロール、デバイスラック</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">メロディと対位法</td>
+<td style="text-align: left;">リード、カウンターライン、呼応フレーズを書く</td>
+<td style="text-align: left;">MIDI クリップ複製、移調、ベロシティレーン</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">6</td>
+<td style="text-align: left;">ストリングス編曲</td>
+<td style="text-align: left;">弦楽セクションを無理のない声部へ振り分ける</td>
+<td style="text-align: left;">ストリングストラック、SFZ 音源、オートメーション</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">7</td>
+<td style="text-align: left;">木管と金管</td>
+<td style="text-align: left;">ボーカルを覆わずに音域と組み合わせを選ぶ</td>
+<td style="text-align: left;">マルチトラック重ね、パン、フェーダー</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">8</td>
+<td style="text-align: left;">エレクトロニック／ポップ編曲</td>
+<td style="text-align: left;">シンセ層・サンプル・ループでテクスチャを組む</td>
+<td style="text-align: left;">シンセパラメーター、アセットプール、クリップループ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">9</td>
+<td style="text-align: left;">ボーカル編曲</td>
+<td style="text-align: left;">リード、ハモリ、ダブリング／重ね録りを整理する</td>
+<td style="text-align: left;">複数ボーカルトラック、クリップ整列、ステム書き出し</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">10</td>
+<td style="text-align: left;">実践ウォークスルー</td>
+<td style="text-align: left;">フォークとポップの 2 例を最初から最後まで仕上げる</td>
+<td style="text-align: left;">プロジェクト保存、WAV 書き出し、ステム書き出し</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">11</td>
+<td style="text-align: left;">ジャンル総覧</td>
+<td style="text-align: left;">第 12–19 章に入る前に 4 つの物差しで 8 ジャンルを比較する</td>
+<td style="text-align: left;">トラック／セクションマーカー、ピアノロール、オートメーション、ソロ／ミュート</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">12</td>
+<td style="text-align: left;">ポップ</td>
+<td style="text-align: left;">フック・対比・ボーカル空間を軸に 8 小節の骨格を組む</td>
+<td style="text-align: left;">オーディオボーカル、ドラムマシン、ピアノロール、オートメーション</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">13</td>
+<td style="text-align: left;">ロック</td>
+<td style="text-align: left;">歪みギター層と締まったリズム核で静動ダイナミクスを作る</td>
+<td style="text-align: left;">ギター／ベース層、ドラムベロシティ、フェーダーバランス</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">14</td>
+<td style="text-align: left;">EDM</td>
+<td style="text-align: left;">帯域別に層を配分し、緊張からドロップへの弧を描く</td>
+<td style="text-align: left;">シンセカットオフ、ポンピング／ダッキング、セクション別オートメーション</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">15</td>
+<td style="text-align: left;">ヒップホップ</td>
+<td style="text-align: left;">タイトなループ内に 808・ドラム・ラップの空間を彫り出す</td>
+<td style="text-align: left;">808 サブ、ハイハットロール、サンプルスライス、ボーカルトラック</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">16</td>
+<td style="text-align: left;">ジャズ</td>
+<td style="text-align: left;">スイング感とリズム隊・リード間の対話を書く</td>
+<td style="text-align: left;">セブンス／テンションボイシング、スイングタイミング、ソロ受け渡し</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">17</td>
+<td style="text-align: left;">フォーク</td>
+<td style="text-align: left;">アコースティックギターと抑制された色彩層で語りを支える</td>
+<td style="text-align: left;">アコースティックギター、軽打楽器、親密なボーカル抑揚</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">18</td>
+<td style="text-align: left;">映像音楽</td>
+<td style="text-align: left;">ライトモチーフ・シンクポイント・強弱のうねりで映像に仕える</td>
+<td style="text-align: left;">弦・金管層、マーカー、広いオートメーション</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">19</td>
+<td style="text-align: left;">国風（グオフォン）</td>
+<td style="text-align: left;">五音音階の余白と伝統楽器を現代的グルーヴに結びつける</td>
+<td style="text-align: left;">伝統楽器 SFZ 音色、五音フレーズ、現代リズム</td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="つの学習ルート">3 つの学習ルート</h2>
+<ul>
+<li><p><strong>ゼロから学ぶ</strong>：第 1–5 章を順に読み、各章で最低 1 つ 8 小節の演習を行う。第 10 章のウォークスルーを終えたら第 11 章を読み、第 12–19 章から 1 ジャンルを選んで 8 小節の骨格を組む。</p></li>
+<li><p><strong>プロデューサー向け</strong>：第 2、3、4、8、10、11 章から入り、弦や金管が必要になった段階で第 6・7 章を参照する。</p></li>
+<li><p><strong>オーケストレーター向け</strong>：第 1、2、4、6、7、9、11 章を精読し、リズムとメロディの補強として第 3・5 章を使う。</p></li>
+</ul>
+<h2 class="unnumbered" id="執筆査読の約束事">執筆・査読の約束事</h2>
+<ul>
+<li><p>専門用語は初出時に訳語と原語を併記し、巻末索引へ収録する。本書の主要用語は下の用語表に一覧化する。</p></li>
+<li><p>UI スクリーンショットにはプレースホルダー <code></code> を用いる。識別名は小文字ハイフン区切りとし、管理側が回執一覧に基づき撮影・差し替えを行う。</p></li>
+<li><p>概念図・フロー図・楽譜例は TikZ で描画してソースに同梱する。図中の文字は関係性を説明するものであり、実画面スクリーンショットの代用ではない。</p></li>
+<li><p>各章の末尾に、節からアプリ内ヘルプアンカーへの対応表を置く。アンカー名はアプリ内ヘルプ埋め込み用に小文字ハイフン区切りとする。</p></li>
+<li><p>製品機能の記述は現行尖端とアプリ内マニュアルに実在する入口のみに限る。未実装または計画中の機能は省略するか「未実装」と明記する。</p></li>
+</ul>
+<h2 class="unnumbered" id="本書の用語集">本書の用語集</h2>
+<p>下表に本書で用いる専門用語と本書内での意味をまとめる。これらの項目は共通語彙表（<code>common/glossary-en.tex</code>）へ統合済みであり、統合時に除外された重複・競合は <code>GLOSSARY-MERGE.md</code> に記録されている。</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">日本語（原語対照）</th>
+<th style="text-align: left;">英語</th>
+<th style="text-align: left;">本書での意味</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">日本語（原語対照）</td>
+<td style="text-align: left;">英語</td>
+<td style="text-align: left;">本書での意味</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">編曲レイヤー</td>
+<td style="text-align: left;">arrangement layer</td>
+<td style="text-align: left;">リズム・ハーモニー・メロディ・色彩／雰囲気の 4 機能層。固定のトラック数ではない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">役割カード</td>
+<td style="text-align: left;">role card</td>
+<td style="text-align: left;">パートを書く前に答える 3 項目：機能、音域、リズム特性。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">エネルギー曲線</td>
+<td style="text-align: left;">energy curve</td>
+<td style="text-align: left;">セクションをまたぐ音量・密度・楽器数の推移を小節単位で描いたグラフ。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">テクスチャ（織体）</td>
+<td style="text-align: left;">texture</td>
+<td style="text-align: left;">音域・リズム密度・音色の面で複数声部がどう組み合わさるか。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">声部回避</td>
+<td style="text-align: left;">voice avoidance</td>
+<td style="text-align: left;">2 つのパートが同じ音域・同じ拍で競合しないようにすること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">リズムセクション</td>
+<td style="text-align: left;">rhythm section</td>
+<td style="text-align: left;">グルーヴとルート進行を担うドラム・ベース・コンピング楽器群。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">パッドベッド（下敷き）</td>
+<td style="text-align: left;">pad bed</td>
+<td style="text-align: left;">和声の背景を支える持続音または動きの緩やかなコード層。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アルペジオ</td>
+<td style="text-align: left;">arpeggio</td>
+<td style="text-align: left;">和音をブロックではなく単音の連続として弾く奏法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">対位法</td>
+<td style="text-align: left;">counterpoint</td>
+<td style="text-align: left;">2 つ以上の独立した旋律線が互いに噛み合いながら進む書法。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">コール＆レスポンス</td>
+<td style="text-align: left;">call-and-response</td>
+<td style="text-align: left;">主旋律フレーズのあとに通常は別声部が返す短い応答フレーズ。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ストリングスセクション</td>
+<td style="text-align: left;">string section</td>
+<td style="text-align: left;">第 1・第 2 ヴァイオリン、ヴィオラ、チェロ、コントラバスによる弦楽群。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">木管セクション</td>
+<td style="text-align: left;">woodwind section</td>
+<td style="text-align: left;">フルート、オーボエ、クラリネット、ファゴット等の木管楽器群。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">金管セクション</td>
+<td style="text-align: left;">brass section</td>
+<td style="text-align: left;">トランペット、ホルン、トロンボーン、チューバ等の金管楽器群。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ボーカルスタッキング</td>
+<td style="text-align: left;">vocal stacking</td>
+<td style="text-align: left;">同じ歌詞を複数回録音して重ね、厚いボーカル像を作ること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ウォークスルー</td>
+<td style="text-align: left;">walkthrough</td>
+<td style="text-align: left;">完成曲を Yeban プロジェクトと照らし合わせながらセクションごとに通覧検証すること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ヴァース（A メロ）</td>
+<td style="text-align: left;">verse</td>
+<td style="text-align: left;">物語を語り情報を伝えるセクション。通常はエネルギー控えめ。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">コーラス（サビ）</td>
+<td style="text-align: left;">chorus</td>
+<td style="text-align: left;">最も記憶に残り、和声と編成が最も充実したセクション。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">プリコーラス（B メロ）</td>
+<td style="text-align: left;">pre-chorus</td>
+<td style="text-align: left;">ヴァースとコーラスの間で期待感を高める助走セクション。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ブリッジ</td>
+<td style="text-align: left;">bridge</td>
+<td style="text-align: left;">コード・グルーヴ・音色を変えて対比を生む中間セクション。第 2 のヴァースではない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アウトロ</td>
+<td style="text-align: left;">outro</td>
+<td style="text-align: left;">楽曲を閉じる、またはフェードアウトする終結セクション。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">セクションマーカー</td>
+<td style="text-align: left;">section marker</td>
+<td style="text-align: left;">編曲ルーラー上でセクションの開始・終了を示す目印。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">配器予算</td>
+<td style="text-align: left;">instrumentation budget</td>
+<td style="text-align: left;">セクションごとに各レイヤーで何を足し何を引くかを管理する表。エネルギーと対比を制御する。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トランジション</td>
+<td style="text-align: left;">transition</td>
+<td style="text-align: left;">2 つのセクションをつなぐ手法：ハードカット、フィル、和声的連結、余白。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ハードカット</td>
+<td style="text-align: left;">hard cut</td>
+<td style="text-align: left;">フィルを入れず小節線や強拍で直接セクションを切り替えること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">フィル</td>
+<td style="text-align: left;">fill</td>
+<td style="text-align: left;">聴き手を次のセクションへ運ぶ 1 小節程度のドラム／ベース／ギターの動き。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">グルーヴ</td>
+<td style="text-align: left;">groove</td>
+<td style="text-align: left;">アクセント、余白、推進力が生み出すリズムの表情。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">アンカー</td>
+<td style="text-align: left;">anchor</td>
+<td style="text-align: left;">拍とルートを固定する声部または配置。通常はキックとベースのルート音。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">バックビート</td>
+<td style="text-align: left;">backbeat</td>
+<td style="text-align: left;">2 拍目と 4 拍目、あるいは弱拍に置かれるスネアのアクセント。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ハーフタイム</td>
+<td style="text-align: left;">half-time</td>
+<td style="text-align: left;">体感速度をおよそ半分に引き伸ばすドラムのノリ。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">四つ打ち</td>
+<td style="text-align: left;">four-on-the-floor</td>
+<td style="text-align: left;">全拍にキックを置くダンス音楽の骨格。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ルート（根音）</td>
+<td style="text-align: left;">root</td>
+<td style="text-align: left;">コードの最低基準音。ベースがまず聴き取れるように示す音。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">同音反復率</td>
+<td style="text-align: left;">same-note repetition rate</td>
+<td style="text-align: left;">ベースやグルーヴパートにおいて同じ音高を繰り返す音符の割合。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">跳躍</td>
+<td style="text-align: left;">leap</td>
+<td style="text-align: left;">隣接する音符間の大きな音程移動。本書では 5 半音以上を指す。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">コンピング</td>
+<td style="text-align: left;">comping</td>
+<td style="text-align: left;">要所の拍でコードを刻み、他は余白を残すギター／キーボードの伴奏書法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">クオンタイズグリッド</td>
+<td style="text-align: left;">quantize grid</td>
+<td style="text-align: left;">音符を整列させる時間格子。骨格は揃え、装飾は人間味を残す。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ハーモニー層</td>
+<td style="text-align: left;">harmony layer</td>
+<td style="text-align: left;">コード進行・テクスチャ・和声的支えを担う機能層。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ハーモニックリズム</td>
+<td style="text-align: left;">harmonic rhythm</td>
+<td style="text-align: left;">コードが切り替わる頻度（例：1 小節に 1 回、2 拍ごと）。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ボイスリーディング</td>
+<td style="text-align: left;">voice leading</td>
+<td style="text-align: left;">隣接コード間で各声部がどう動くか。滑らかさを最優先する。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">クローズボイシング</td>
+<td style="text-align: left;">close voicing</td>
+<td style="text-align: left;">構成音を近接配置した和音。中〜高音域に向く。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">オープンボイシング</td>
+<td style="text-align: left;">open voicing</td>
+<td style="text-align: left;">構成音を広く分散配置した和音。パッドやストリングスに向く。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">転回形</td>
+<td style="text-align: left;">inversion</td>
+<td style="text-align: left;">根音を最低音から外し、第 3・第 5・第 7 音をベースに置く配置。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">トップボイス</td>
+<td style="text-align: left;">top voice</td>
+<td style="text-align: left;">コードボイシングの最高声部。旋律線として機能することが多い。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">コードレーン</td>
+<td style="text-align: left;">chord lane</td>
+<td style="text-align: left;">編曲エリアの下部にありコード進行を表示・整列するレーン。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">テンション</td>
+<td style="text-align: left;">tension</td>
+<td style="text-align: left;">セブンス／ナインスや解決の遅延によって生じる未解決の緊張感。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ペダル</td>
+<td style="text-align: left;">pedal</td>
+<td style="text-align: left;">コードが変わっても 1 つの音を保持し続け、連結感や緊張を生む手法。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">モチーフ</td>
+<td style="text-align: left;">motif</td>
+<td style="text-align: left;">認識可能な最小の旋律単位。通常 2–5 音。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">フレーズ</td>
+<td style="text-align: left;">phrase</td>
+<td style="text-align: left;">始まりと着地点を持つ旋律単位。一般に 4 小節または 8 小節。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">前楽節</td>
+<td style="text-align: left;">antecedent</td>
+<td style="text-align: left;">対になるフレーズの前半。問いを投げかけ期待を生む。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">後楽節</td>
+<td style="text-align: left;">consequent</td>
+<td style="text-align: left;">前楽節に応答し、期待を解決する後半フレーズ。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">輪郭（コンター）</td>
+<td style="text-align: left;">contour</td>
+<td style="text-align: left;">音高の上下形状（上昇、下降、アーチ型など）。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ターゲットノート</td>
+<td style="text-align: left;">target note</td>
+<td style="text-align: left;">フレーズが着地するコードトーン。安定・保留・解決を決める。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">カウンターメロディ</td>
+<td style="text-align: left;">counter-melody</td>
+<td style="text-align: left;">異なる音域やリズムでリードと並行して走る独立した旋律線。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">変奏</td>
+<td style="text-align: left;">variation</td>
+<td style="text-align: left;">正体を保ったまま移調・リズム変更・方向反転でモチーフを発展させること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ブレス（息継ぎ）</td>
+<td style="text-align: left;">breath</td>
+<td style="text-align: left;">フレーズ間の休止。文の区切りを聴き取れるようにする。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">強勢（ストレス）</td>
+<td style="text-align: left;">stress</td>
+<td style="text-align: left;">歌詞や旋律において強調される音節または拍。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ストリングス編曲</td>
+<td style="text-align: left;">string orchestration</td>
+<td style="text-align: left;">弦楽セクションを明確な役割と音域の 5 声部として書くこと。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ディヴィジ</td>
+<td style="text-align: left;">divisi</td>
+<td style="text-align: left;">1 つの弦楽パートを 2 分割して和声を豊かにすること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ボウイング</td>
+<td style="text-align: left;">bowing</td>
+<td style="text-align: left;">レガート、ピッツィカート、短音などフレーズの性格を決める弓法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">レガート</td>
+<td style="text-align: left;">legato</td>
+<td style="text-align: left;">途切れなく音をつなぐ奏法。パッドや長い旋律線に向く。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ピッツィカート</td>
+<td style="text-align: left;">pizzicato</td>
+<td style="text-align: left;">弦を指で弾く短く粒立ちのある奏法。軽やかな箇所に向く。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トゥッティ</td>
+<td style="text-align: left;">tutti</td>
+<td style="text-align: left;">弦楽 5 声部すべてが同時に鳴る密度。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">室内楽的</td>
+<td style="text-align: left;">chamber-like</td>
+<td style="text-align: left;">3 声部以下の疎な弦楽書法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ベースアンカー</td>
+<td style="text-align: left;">bass anchor</td>
+<td style="text-align: left;">チェロ／コントラバスが担うルートと強拍の着地。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">声部交差</td>
+<td style="text-align: left;">voice crossing</td>
+<td style="text-align: left;">下声部が上声部より高く動き、役割が曖昧になる現象。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ボイシング</td>
+<td style="text-align: left;">voicing</td>
+<td style="text-align: left;">各声部へのコード構成音の配分と間隔。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">木管編曲</td>
+<td style="text-align: left;">woodwind orchestration</td>
+<td style="text-align: left;">フルート、オーボエ、クラリネット、ファゴットを独立線として書くこと。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">金管編曲</td>
+<td style="text-align: left;">brass orchestration</td>
+<td style="text-align: left;">トランペット、ホルン、トロンボーン、チューバをアクセント付きで重ねること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">音色の色彩</td>
+<td style="text-align: left;">timbral colour</td>
+<td style="text-align: left;">音色がもたらす明るさ・温かさ・感情的傾向。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">抜け（プロジェクション）</td>
+<td style="text-align: left;">projection</td>
+<td style="text-align: left;">同じ音量でも楽器がどれだけ前に抜けて聴こえるか。フェーダーの大きさとは別。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ブラススタブ</td>
+<td style="text-align: left;">brass stab</td>
+<td style="text-align: left;">セクション切替やサビ頭に入れる短い金管のコードヒット。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">同族編成</td>
+<td style="text-align: left;">family grouping</td>
+<td style="text-align: left;">木管同士、あるいは金管同士を組み合わせる編成。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">混合編成</td>
+<td style="text-align: left;">mixed grouping</td>
+<td style="text-align: left;">対比を生むため木管と金管を混ぜて使う編成。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ダブリング</td>
+<td style="text-align: left;">doubling</td>
+<td style="text-align: left;">別の楽器に主旋律やパートを（通常は別音域や別音程で）重ねること。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">木管デュエット</td>
+<td style="text-align: left;">woodwind duet</td>
+<td style="text-align: left;">2 本の木管がそれぞれ独立した旋律線を奏でる書法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ブラスクワイア</td>
+<td style="text-align: left;">brass choir</td>
+<td style="text-align: left;">高・中・中低・低の 4 層で組む金管の和声ブロック。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">電子音色レイヤー</td>
+<td style="text-align: left;">electronic timbre layer</td>
+<td style="text-align: left;">電子音をサブ・ボディ・エアー・リズムの機能へ分割すること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">サブ層</td>
+<td style="text-align: left;">sub layer</td>
+<td style="text-align: left;">最低帯域と重量感を担うシンセ層。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ボディ層</td>
+<td style="text-align: left;">body layer</td>
+<td style="text-align: left;">音色の正体を担う中域シンセ層。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">エアー層</td>
+<td style="text-align: left;">air layer</td>
+<td style="text-align: left;">高域の繊細さ・艶・フレーズ末尾の装飾を担う層。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">音色レイヤリング</td>
+<td style="text-align: left;">timbre layering</td>
+<td style="text-align: left;">各層に独立したエンベロープと時間変化を与えること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">帯域分割</td>
+<td style="text-align: left;">frequency-band division</td>
+<td style="text-align: left;">低域・ボディ・エアー・リズムを別帯域へ割り当て、マスキングを防ぐこと。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">エンベロープ</td>
+<td style="text-align: left;">envelope</td>
+<td style="text-align: left;">音の立ち上がりと余韻を形作る Attack／Decay／Release 等のパラメーター。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">フィルター</td>
+<td style="text-align: left;">filter</td>
+<td style="text-align: left;">カットオフ／レゾナンスで明るさとピークを制御するデバイス。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アセットプール</td>
+<td style="text-align: left;">asset pool</td>
+<td style="text-align: left;">読み込んだオーディオ素材をオーディオトラックへ配置する前に保持する場所。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">サンプル</td>
+<td style="text-align: left;">sample</td>
+<td style="text-align: left;">読み込んでオーディオトラックへ配置する既存の録音素材。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ボーカル編曲</td>
+<td style="text-align: left;">vocal arrangement</td>
+<td style="text-align: left;">リード、ダブル、ハモリ、スタック、アドリブへ役割を割り振ること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リードボーカル</td>
+<td style="text-align: left;">lead vocal</td>
+<td style="text-align: left;">主歌詞を歌い、物語と感情を担うボーカル層。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ダブル</td>
+<td style="text-align: left;">double</td>
+<td style="text-align: left;">同じ歌詞をもう一度歌いリードに重ねること。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ボーカルハーモニー</td>
+<td style="text-align: left;">vocal harmony</td>
+<td style="text-align: left;">リードの 3 度／6 度下などを歌う第 2 のボーカル旋律線。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アドリブ</td>
+<td style="text-align: left;">ad-lib</td>
+<td style="text-align: left;">リードフレーズ末尾に入れる短い合いの手・シャウト・息遣い。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ボーカルレイヤー</td>
+<td style="text-align: left;">vocal layer</td>
+<td style="text-align: left;">ボーカル編曲内の 1 つの機能層。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">スタック層数</td>
+<td style="text-align: left;">stack layer count</td>
+<td style="text-align: left;">同じ歌詞を重ねる層数。通常 3–5 層。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">歌詞の明瞭度</td>
+<td style="text-align: left;">lyric intelligibility</td>
+<td style="text-align: left;">一語一語がはっきり聴き取れるか。ボーカル編曲の最優先基準。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">リード中央配置</td>
+<td style="text-align: left;">lead-centered</td>
+<td style="text-align: left;">リードを中央に置き、他層を左右へ広げる定位設計。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ステム書き出し</td>
+<td style="text-align: left;">stem export</td>
+<td style="text-align: left;">各トラックを個別の WAV ファイルとして書き出すこと。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ショートソング</td>
+<td style="text-align: left;">short song</td>
+<td style="text-align: left;">商業尺ではなく 16 小節前後の学習用デモ曲。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">デモプロジェクト</td>
+<td style="text-align: left;">demo project</td>
+<td style="text-align: left;">本書の手法で構築する学習用プロジェクト。リポジトリ同梱済みプロジェクトではない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ウォークスルーチェックリスト</td>
+<td style="text-align: left;">walkthrough checklist</td>
+<td style="text-align: left;">入り・エネルギー・低域・リード・色彩・納品をセクション別に点検する表。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラック表</td>
+<td style="text-align: left;">track chart</td>
+<td style="text-align: left;">トラック名・種別・担当役割を一覧化した表。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">セクション表</td>
+<td style="text-align: left;">section chart</td>
+<td style="text-align: left;">小節・セクション・編曲上の操作を一覧化した表。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">書き出しレシート</td>
+<td style="text-align: left;">export receipt</td>
+<td style="text-align: left;">WAV／ステム書き出し後にフレーム数・トゥルーピーク・件数・スキップ項目を示す報告。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">アトミック書き込み</td>
+<td style="text-align: left;">atomic write</td>
+<td style="text-align: left;">書き込み途中の電源断でも壊れた途中ファイルを残さない保存方式。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">バージョンタイムマシン</td>
+<td style="text-align: left;">version time machine</td>
+<td style="text-align: left;">プロジェクトのコミット履歴を描画し任意版へ戻せるパネル。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">バスリミッター</td>
+<td style="text-align: left;">bus limiter</td>
+<td style="text-align: left;">クリッピングを防ぐためマスターバスにピーク制限をかける WAV 書き出しスイッチ。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">診断レポートパッケージ</td>
+<td style="text-align: left;">diagnostic report bundle</td>
+<td style="text-align: left;">トラブルシューティング用のパッケージ。作品の書き出し音声ではない。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ジャンル</td>
+<td style="text-align: left;">genre</td>
+<td style="text-align: left;">編成・グルーヴ・和声・形式の選択体系。単なる音色ラベルではない。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">編成（インストゥルメンテーション）</td>
+<td style="text-align: left;">instrumentation</td>
+<td style="text-align: left;">曲でどの楽器／声部を使い、どう分担するか。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">グルーヴパターン</td>
+<td style="text-align: left;">groove pattern</td>
+<td style="text-align: left;">ドラム・ベース・コンピングが繰り返す時間骨格。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">リフ</td>
+<td style="text-align: left;">riff</td>
+<td style="text-align: left;">記憶の核となる短い反復器楽フレーズ。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">フック</td>
+<td style="text-align: left;">hook</td>
+<td style="text-align: left;">最も記憶に残る短いフレーズ・音色・リズム。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ホモフォニー</td>
+<td style="text-align: left;">homophony</td>
+<td style="text-align: left;">1 本の主旋律と和声伴奏による明確な主従構造。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ポリフォニー</td>
+<td style="text-align: left;">polyphony</td>
+<td style="text-align: left;">2 本以上の独立した旋律が同時に進行する織体。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">層状テクスチャ</td>
+<td style="text-align: left;">stratified texture</td>
+<td style="text-align: left;">低域・ボディ・エアー・リズムが各自の層を占める構造。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">声部密度</td>
+<td style="text-align: left;">voice density</td>
+<td style="text-align: left;">同時に異なる内容を語っている独立パートの数。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">音域</td>
+<td style="text-align: left;">range</td>
+<td style="text-align: left;">楽器や声が発音できる最低音から最高音までの幅。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">移調</td>
+<td style="text-align: left;">transposition</td>
+<td style="text-align: left;">記譜音と実音の変換、または旋律線全体の音高移動。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">適奏音域（テッシトゥーラ）</td>
+<td style="text-align: left;">tessitura</td>
+<td style="text-align: left;">楽器や声にとって最も無理なく響き、最も多用される音域。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">余白（スペース）</td>
+<td style="text-align: left;">space</td>
+<td style="text-align: left;">密度と対比を聴き取れるようにする意図的な空白。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">オスティナート</td>
+<td style="text-align: left;">ostinato</td>
+<td style="text-align: left;">位置ずらし・装飾・音色変化を加えつつ繰り返される短い音型。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ビルドアップ</td>
+<td style="text-align: left;">build-up</td>
+<td style="text-align: left;">EDM のドロップ直前に緊張を高める上昇区間。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ドロップ</td>
+<td style="text-align: left;">drop</td>
+<td style="text-align: left;">EDM で低域とボディが一斉に戻る解放セクション。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">サイドチェイン</td>
+<td style="text-align: left;">sidechain</td>
+<td style="text-align: left;">キックをトリガーにパッド／ベースの低域を一瞬抑えるコンプレッション。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">スイング</td>
+<td style="text-align: left;">swing</td>
+<td style="text-align: left;">8 分音符の後半を遅らせて生む長短のリズム感。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ウォーキングベース</td>
+<td style="text-align: left;">walking bass</td>
+<td style="text-align: left;">1 拍 1 音で経過音を交えながらルートをつなぐベースライン。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">パワーコード</td>
+<td style="text-align: left;">power chord</td>
+<td style="text-align: left;">ロックギターで多用される根音＋5 度の和音。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ブルーノート</td>
+<td style="text-align: left;">blue note</td>
+<td style="text-align: left;">ブルース特有の色彩を生む低めの 3 度／7 度のベンド音。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">映像音楽</td>
+<td style="text-align: left;">film score</td>
+<td style="text-align: left;">映像・物語・モチーフ・管弦楽法に沿って構成される器楽音楽。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">国風（グオフォン）</td>
+<td style="text-align: left;">guofeng</td>
+<td style="text-align: left;">五音音階・中国伝統音色・装飾音・余白を特徴とするスタイル。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">感情曲線</td>
+<td style="text-align: left;">emotional curve</td>
+<td style="text-align: left;">セクションごとの感情強度と解放点を描いた地図。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">イヤーキャンディ</td>
+<td style="text-align: left;">ear candy</td>
+<td style="text-align: left;">主物語は担わないがセクションの味わいを高める小さな音色やフレーズ。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ポップ</td>
+<td style="text-align: left;">pop</td>
+<td style="text-align: left;">フック・グルーヴ・対比・解放感を中心に据えた楽曲形式。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">トップライン</td>
+<td style="text-align: left;">topline</td>
+<td style="text-align: left;">楽曲最上層の主旋律。通常はリードボーカルが担う。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ディストーションギター</td>
+<td style="text-align: left;">distorted guitar</td>
+<td style="text-align: left;">歪み／オーバードライブで倍音を厚くし中低域の食いつきを増したギター音色。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">静動ダイナミクス</td>
+<td style="text-align: left;">quiet-loud dynamics</td>
+<td style="text-align: left;">密度・歪み・強弱で抑えと解放の対比を作るセクション設計。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ギターウォール</td>
+<td style="text-align: left;">guitar wall</td>
+<td style="text-align: left;">複数の歪みギターを重ねて作る厚く広いコード背景（多くはサビ）。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ロック</td>
+<td style="text-align: left;">rock</td>
+<td style="text-align: left;">リフ・バックビート・歪み・解放感で駆動する楽曲形式。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">EDM（エレクトロニック・ダンス・ミュージック）</td>
+<td style="text-align: left;">electronic dance music</td>
+<td style="text-align: left;">四つ打ち・帯域分割・ドロップの期待と解放の弧で成り立つダンスジャンル。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ポンピング</td>
+<td style="text-align: left;">pumping</td>
+<td style="text-align: left;">キックごとに他層が引っ込み、直後に戻ることで生まれる呼吸感。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">カットオフ周波数</td>
+<td style="text-align: left;">cutoff frequency</td>
+<td style="text-align: left;">フィルターが減衰を始める境界点。上げると音が明るくなる。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">反復の中の微変</td>
+<td style="text-align: left;">variation within repetition</td>
+<td style="text-align: left;">短いモチーフを細部 1 か所だけ変えて繰り返す書法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ジャズ</td>
+<td style="text-align: left;">jazz</td>
+<td style="text-align: left;">スイング・ウォーキングベース・即興対話で成り立つ器楽スタイル。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">モーダル</td>
+<td style="text-align: left;">modal</td>
+<td style="text-align: left;">緻密な機能和声ではなく旋法（モード）を軸に旋律と即興を組む和声法。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">即興（インプロビゼーション）</td>
+<td style="text-align: left;">improvisation</td>
+<td style="text-align: left;">コードやモードの上でその場で旋律を紡ぎ発展させる演奏。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ヘッド（ジャズ主題）</td>
+<td style="text-align: left;">head</td>
+<td style="text-align: left;">ソロの素材となる短く記憶に残るジャズの主題。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ライトモチーフ</td>
+<td style="text-align: left;">leitmotif</td>
+<td style="text-align: left;">人物や感情に結びつき、調や楽器を変えながら反復される短い動機。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">シンクポイント</td>
+<td style="text-align: left;">sync point</td>
+<td style="text-align: left;">映像上の特定瞬間と同期させるためアクセントや休止を置く地点。</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ミッキーマウシング</td>
+<td style="text-align: left;">mickey mousing</td>
+<td style="text-align: left;">画面のあらゆる動きを音でなぞりすぎ、稚拙に聴こえる劇伴手法。</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">仮当て音楽（テンポトラック）</td>
+<td style="text-align: left;">temp track</td>
+<td style="text-align: left;">タイミングと雰囲気を試すため編集映像の下に仮置きする既存曲。</td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="本書が約束しないこと">本書が約束しないこと</h2>
+<p>本書はミキシング、マスタリング、あるいはプラグインマニュアルの代替ではない。1 つの編成がすべての曲に通用すると主張せず、「プロの編曲」を単一の正解レシピとして提示することもない。音域・周波数・ベロシティの数値はすべて<strong>出発点</strong>であり法則ではない。明白な失敗を取り除くために使い、その後は自分の耳とリファレンス音源で判断してほしい。</p>
+<div class="helpmapping">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">本書の構成</td>
+<td style="text-align: left;"><code>arrangement-plan</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">全 19 章のマップ</td>
+<td style="text-align: left;"><code>arrangement-chapter-map</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3 つの学習ルート</td>
+<td style="text-align: left;"><code>arrangement-learning-paths</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">執筆・査読の約束事</td>
+<td style="text-align: left;"><code>arrangement-conventions</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">本書の用語集</td>
+<td style="text-align: left;"><code>arrangement-glossary</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch00-plan.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

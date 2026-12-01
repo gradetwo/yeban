@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>書き出しと共有 — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>書き出しと共有</h1>
+<h1>書き出しと共有</h1>
+<p><blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p>
+
+<cite>『老子』道徳経 第81章（《道德经·第八十一章》）</cite>
+
+<p class="gloss">訳：「人のために尽くせば己はいよいよ豊かになり、人に与えれば己はいよいよ多くを得る。」書き出しと共有は作品を他者の手へと渡す。分かち合うほど、得るものも多くなる。</p>
+
+</blockquote></p>
+<p>楽曲が完成したら、Yeban の外へと送り出す必要がある。別の環境でのミキシングやマスタリングのため、 あるいは単に再生可能なファイルとして残すためである。本章では各書き出しルートが何を出力し、その結果を どのように検証するかを解説する——「完了」という表示だけでは、正しく書き出されたとは限らないからである。</p>
+<h2>WAV 書き出し</h2>
+<h3>フルミックスを書き出す</h3>
+<p>「ファイル <span class="math inline">→</span> オーディオを書き出し (WAV)…」（File <span class="math inline">→</span> Export Audio (WAV)...）は、楽曲全体を1つの WAV ファイルにミックスダウンする。ダイアログでは以下の項目を設定できる。</p>
+<ul>
+<li><p><strong>出力パス</strong>：Ctrl+O で参照・選択できる。</p></li>
+<li><p><strong>サンプルレート</strong>：任意の値を指定可能。既定ではプロジェクトの設定に従う（<code>auto</code> と表示）。</p></li>
+<li><p><strong>ビット深度</strong>：既定では 24 ビット。</p></li>
+<li><p><strong>長さ（書き出し長さ）</strong>：秒単位で指定。</p></li>
+<li><p><strong>マスターリミッター</strong>：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。</p></li>
+</ul>
+<h3>書き出しレシートを読み解く</h3>
+<p>書き出しレシート（受領証）には実測値が記載される。フレーム数、真のピーク（True Peak）、リミッターの作動量、 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。</p>
+<h2>ステム書き出し</h2>
+<h3>ステムを使う場面</h3>
+<p>「ファイル <span class="math inline">→</span> ステムを書き出し…」（File <span class="math inline">→</span> Export Stems...）は、別のプログラムでのミキシングや マスタリングのために、各ソースノード・トラックを個別の WAV ファイルへとレンダリングする。マスターバスからは ファイルは生成されないが、スキップ一覧に名前が記載される——これはトラックの欠落ではない。</p>
+<p>書き出しはバックグラウンドスレッドで実行されるため、インターフェースの応答性は維持される。完了すると、 ステータスメッセージに書き出されたステム数、スキップされた数、および出力先が報告される。各ステムは プロジェクトのサンプルレートによる 32-bit Float WAV であり、ファイル名には連番のプレフィックスが付く。 また出力ディレクトリの <code>stems-manifest.json</code> インデックスには、各ファイルのトラック ID、名前、 バイト数、およびハッシュが記録される。</p>
+<h3>「完了」だけでなくレシートを確認する</h3>
+<p>ステムのレシートは <code>exported-stems:</code> というサマリー行で始まり、その後に各ステムと各スキップトラックが 1行ずつ続く。トラック単位の「スキップ」数だけでなく、<strong>オーディオクリップ</strong>単位のレンダリング数／スキップ数にも 注目してほしい。あるステム内のオーディオクリップがすべてスキップされた場合、メッセージは単なる「ステム完了」ではなく 警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。</p>
+<figure id="fig:ch08-export-flow">
+
+<figcaption>書き出しフロー：ルート選択 <span class="math inline">→</span> オプション設定 <span class="math inline">→</span> レンダリング <span class="math inline">→</span> 書き込み <span class="math inline">→</span> レシートによる検証</figcaption>
+</figure>
+<p>CLI からも同様にステムを書き出せる。<code>yeban-app –open X.yeban –export-stems stems/</code> を実行すれば、 ウィンドウを開かず MCP セッションも張らずに、GUI と同じレシート規約で出力される。</p>
+<h2>プロジェクトのパッケージ化とアーカイブ</h2>
+<p><code>.yeban</code> ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および 使用される素材はすべて1つのコンテナ内に収められ、保存はアトミックに行われる（第2章参照）。したがって 「プロジェクトを共有する」とは、通常そのファイルと参照アセットを渡すことを意味する。アセットプールは コンテンツハッシュでアドレス指定されるため、別の環境で開いても無音になることはない。</p>
+<p>「診断 <span class="math inline">→</span> プロジェクト診断レポートを書き出し」（Diagnostics <span class="math inline">→</span> Export Project Diagnostic Bundle）が生成するのは トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。</p>
+<h2>ヘルプトピック対応表</h2>
+<div id="tab:ch08-help">
+<table>
+<caption>本章の節 <span class="math inline">→</span> アプリ内ヘルプアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">フルミックス／ダイアログ設定</td>
+<td style="text-align: left;"><code>export-wav-dialog</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">WAV レシートの読み方</td>
+<td style="text-align: left;"><code>export-wav-receipt</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ステムを使う場面</td>
+<td style="text-align: left;"><code>export-stems-purpose</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">「完了」だけでなくレシートを確認する</td>
+<td style="text-align: left;"><code>export-stems-receipt</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">プロジェクトのパッケージ化とアーカイブ</td>
+<td style="text-align: left;"><code>export-project-archive</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>本章でできるようになること</h5>
+<p>適切な書き出しルートを選び、ダイアログのオプションを設定し、レシート（クリップ数を含む）で出力を検証し、診断バンドルが作品オーディオではないことを理解できる。</p>
+<h5>ハンズオン演習</h5>
+<p>リミッターをオンにしてフルミックス WAV を書き出し、レシートでフレーム数と真のピークを読み取ろう。次にステムを書き出して <code>stems-manifest.json</code> とファイル名・バイト数を照合し、レシートからオーディオクリップのレンダリング数／スキップ数を確認しよう。最後に同じプロジェクトを CLI からステム書き出しし、両ルートのオーディオサンプルを比較してみよう。</p>
+<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle" loading="lazy"><figcaption>The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch08-export-sharing.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

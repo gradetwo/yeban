@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ドラムマシン — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>ドラムマシン</h1>
+<h1>ドラムマシン</h1>
+<p><blockquote class="classquote"><p>鼓无当于五声，五声弗得不和。</p>
+
+<cite>《礼记·学记》／『礼記』学記</cite>
+
+<p class="gloss">訳：太鼓そのものは五声（宮・商・角・徴・羽）のいずれにも当たらないが、太鼓がなければ五声は調和しない。注：ドラムマシンはメロディを担わないが、グルーヴ全体が成立するかどうかを決定づける。</p>
+
+</blockquote></p>
+<p>Yeban（夜半）の「ドラムマシン」は現時点では<strong>生成パス</strong>であり、16ステップエディターを備えたハードウェア風のドラムマシンではない。スタイルを選び、複雑さ／強さ／スウィング／小節数／シードを指定すると、編集可能な MIDI ドラムパターンを生成し、あわせてドラムキットとエフェクトチェーンをセットアップする。音色には2つのルートがある。アコースティック系は SFZ サンプルドラムキットをバインドし、エレクトロニック系は内蔵シンセドラムマシンを挿入する。本章ではまずドラム音色の合成とステップシーケンシングの仕組みを説明し、続いて Yeban で実際に操作できることとできないことを解説する。</p>
+<h2>2つの音色ルート</h2>
+<div id="tab:drum-families">
+<table style="width:86%;">
+<caption>ドラムキットの2つのルート</caption>
+<colgroup>
+<col style="width: 13%" />
+<col style="width: 24%" />
+<col style="width: 24%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">系統</th>
+<th style="text-align: left;">音源</th>
+<th style="text-align: left;">キー配置</th>
+<th style="text-align: left;">スタイル</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">アコースティック（Acoustic）</td>
+<td style="text-align: left;">Virtuosity Drums 基本キット（SFZ、GM マッピング）</td>
+<td style="text-align: left;">バインドされた SFZ プログラムのキーマップに従う</td>
+<td style="text-align: left;">boombap / funk / jazz / pop / rnb / rock</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">エレクトロニック（Electronic）</td>
+<td style="text-align: left;">内蔵シンセドラムマシン <code>Yeban Drum Kit (Synth)</code></td>
+<td style="text-align: left;">コア 5 キー + オプション 9 キー</td>
+<td style="text-align: left;">drill / edm / hiphop / house / lofi / phonk / techno / trap</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>1つのトラックには1つの音源しかマウントできないため、同一トラック上でアコースティック系とエレクトロニック系を並列に鳴らすことはできない。サンプルドラムキットとシンセドラムマシンの両方を使いたい場合は、2つのトラックに分ける必要がある。エレクトロニック系のキー配置は GM パーカッションに準拠している。コアは 36 キック、38 スネア、39 クラップ、42 クローズドハイハット、46 オープンハイハット。オプションは 37 リム、43/45/48 ロー／ミッド／ハイタム、49 クラッシュ、51 ライド、56 カウベル、82 シェイカー、35 独立 808 ベースである。</p>
+<p>アコースティック系のキー配置はバインドされた SFZ プログラムに従うため、エレクトロニック系の「46＝オープンハイハット」という規則をそのまま当てはめてはならない。一部のアコースティックプログラムではオープンハイハットを 42 に統合し、CC4 ペダルで開閉を制御する。Yeban のデフォルト基本キットがどのキーマップを使うかは実際の SFZ ファイルによって決まり、本章のエレクトロニック系の表とは無関係である。</p>
+<h2>ドラム音色の合成方式</h2>
+<p>エレクトロニック・ドラムマシンには 13 種類のボイスがあるが、すべて<strong>シンセサイズ・レシピ</strong>であり、808／909 の回路レベルモデリングではない。トランジスタ、オペアンプ、ノードインピーダンス、部品公差などは存在せず、同じパラメータからは常に同じ結果が得られる。「808 風に聴こえる」ことと「808 を回路モデリングしている」ことは別物である点は明記しておく必要がある。</p>
+<div id="tab:drum-core-voices">
+<table style="width:92%;">
+<caption>コア4ボイスの合成構造</caption>
+<colgroup>
+<col style="width: 12%" />
+<col style="width: 46%" />
+<col style="width: 34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">ボイス</th>
+<th style="text-align: left;">合成構造</th>
+<th style="text-align: left;">主要パラメータ</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">キック（Kick）</td>
+<td style="text-align: left;"><code>glide_hz</code> から <code>tune_hz</code> へ指数関数的にスイープするサイン波 + 指数振幅エンベロープ</td>
+<td style="text-align: left;">チューン、グライド開始周波数、グライド時間、ディケイ、レベル、パン</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">スネア（Snare）</td>
+<td style="text-align: left;">2つの固定周波数サイン波の加算 + ノイズ帯域（それぞれ独立したエンベロープで減衰）</td>
+<td style="text-align: left;">トーン周波数／比率／ディケイ、ノイズ帯域上下端、ノイズディケイ、レベル</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ハイハット（Hi-hat）</td>
+<td style="text-align: left;">6つの非調和矩形波の加算 → バンドパス近似 → 極めて速いディケイ（クローズとオープンでレシピを共有）</td>
+<td style="text-align: left;">基本周波数、上下端、クローズ／オープンディケイ、レベル</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">クラップ（Clap）</td>
+<td style="text-align: left;">バンドパス・ホワイトノイズ × 複数回の短いオンセット（最後のオンセットに長いテール）</td>
+<td style="text-align: left;">上下端、バースト数、バースト間隔／ディケイ、テールディケイ</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>ここで言う「バンドパス」はローパス段を組み合わせた近似である。<code>hihat_highpass_hz</code> はバンドパスの下限ではなく、そのローパス段のコーナー周波数であり、実効通過帯域は名前から想像されるよりも狭い。またスネアの <code>tone_level</code> と <code>noise_level</code> は2成分それぞれのレベルであり、RMS 比ではない。これらの名称をハードウェアの物理量とみなして操作すると、意図と逆方向に回すことになる。</p>
+<p>残りの9ボイスは、タム3種（ロー／ミッド／ハイで1組のタムパラメータを共有）、リム、シェイカー、カウベル、クラッシュ、ライド、および独立 808 ベースである。それぞれ固有の周波数、ディケイ、レベル、パンを持つが、構造はやはり「波形／ノイズ + エンベロープ + フィルター」というレシピであり、回路モデルではない。キック、スネア、808 はすべてのファクトリースタイルで厳密にセンター定位となっており、その他のボイスのパンはスタイルごとに設定される（グローバル固定ではない）。</p>
+<p>ドラムマシンは 16 スロットを備えている。同時に 17 個目のトリガーが入ると発音中のスロットがスチール（奪取）される。またクローズドハイハットがトリガーされると、発音中のすべてのオープンハイハットがフェードアウトする（逆は成り立たず、オープンハイハットはクローズドハイハットをチョークしない）。これ以外のチョークグループはなく、ボイス別のパラアウトやボイス別のセンドも存在しない。</p>
+<h2>ステップシーケンシング</h2>
+<p>ファクトリースタイルの1小節は 16 個の16分音符ステップ（PPQ 960、4拍／小節 <span class="math inline">⇒</span> 1ステップあたり 240 ティック）で構成される。各ステップにはベロシティ、ラチェット（ratchet）、ティア（tier）の3つが格納される。</p>
+<div class="center">
+
+</div>
+<p>図の C/S/E は tier 0/1/2 を示す記号にすぎず、特定スタイルの実際のパターンではない。ティアは「骨格／標準／フィル装飾」の階層を表す。複雑さ（Complexity）が 34 未満では tier 0 のみを採用し、34〜66 では tier 0+1 を採用する。67 以上では全3層を採用したうえで、メインヒットに隣接する空きステップにシードハッシュを用いて低ベロシティのスネア・ゴーストノートを追加する。複雑さを上げると密度が増すのであり、別のスタイルに変わるわけではない。</p>
+<p>強さ（Intensity）はティアを変えず、ベロシティのみを <span class="math inline">0.55 + 0.45 × 強さ/100</span> の係数でスケーリングする。強さ 100 でプリセット本来のベロシティとなり、強さ 0 では 55% に圧縮される。スウィング（Swing）は千分率（‰）で表され、500 がストレート、値が大きいほど奇数番目の16分ステップが後ろへ遅延する。UI が受け付ける範囲は 500〜700 だが、生成コア自体は 500〜1000 を受け付ける。ラチェットは1ステップを最大 8 個のサブヒットに等分し、サブヒットのベロシティを <span class="math inline">0.85 + 0.15 × <em>k</em>/<em>n</em></span> でスケーリングする——同じステップの再トリガーではなく、1ステップ内の複数オンセットである。</p>
+<p>フィル（Fill）は「フィルが要求され、プリセットがフィルを持ち、かつ総小節数 <span class="math inline">≥</span> 2」のときのみ有効になる。最終小節全体がフィル用レーンテーブルに置き換えられ、フィルに含まれないレーンはその小節では休符となる。メロディックなレーンはオプションの第4要素としてピッチを持つことができるが、許可されているのはカウベルと 808 レーンのみであり、生成時にはサブヒットごとの移調ではなく一定のピッチベンドカーブとして書き込まれる。</p>
+<p>決定論的であることは厳格な契約である。同じスタイル、同じパラメータ、同じシードであれば、生成されるクリップはバイト単位で完全に一致する。唯一の乱数源はゴーストノートの判定であり、シード、GM キー、グローバルステップの純粋なハッシュで計算され、システムクロックやグローバル状態は一切参照しない。</p>
+<h2>ドラムプリセットと生成結果</h2>
+<p>14 種類のファクトリースタイル・プリセットがプログラムにコンパイルされており、UI には固定順で一覧表示される。「スタイルファイルを読み込む」や「カスタムスタイルを保存する」といった入口はない。スタイルは単なる「1本のループ」ではなく、ドラムレーン、ティア、ラチェット、レイヤー、フィル、レーン別チェーン、エフェクト、バスを含むレシピである。</p>
+<p>新規ドラムトラックを生成する際、Yeban は以下の処理を順に行う。</p>
+<ol>
+<li><p>「&lt;プリセット名&gt; Drums」という名前のトラックを −6 dB で作成し、マスターバスへルーティングする。プリセットがドラムバスを持つ場合は、まずグルーコンプレッサーと Soft Clipper を備えた <code>AuxReturn</code> ドラムバスを作成し、ドラムトラックをバスへ、バスをマスターへと送る。</p></li>
+<li><p>生成先トラックにまだ音源がない場合は、系統に応じたデフォルトキットをセットアップする。アコースティック系は Virtuosity 基本 SFZ をバインドし、エレクトロニック系はシンセドラムマシンを挿入する。すでに音源がある場合は変更せず、ユーザーのキットを優先する。</p></li>
+<li><p>プリセットの <code>fx</code> レイヤーを追加する。チャンネルストリップとリバーブを基本とし、スタイルによってはテープ、ディレイ、トランジェントシェイパー、ビットクラッシャー、ノイズが付加される。同系統の非バイパスエフェクトがすでにある場合は重複追加せず、ユーザーのエフェクトを優先する。</p></li>
+<li><p>プリセットの <code>lane_chains</code> を書き込む。既存のユーザーレーンチェーンは上書きしない。</p></li>
+<li><p>プリセットの <code>automation</code> を書き込む。同じターゲットに対する既存ユーザーレーンがある場合はスキップする。</p></li>
+<li><p>MIDI クリップと配置を追加する（ティック 0 から開始、長さ＝小節数 × 1小節あたりのティック数）。</p></li>
+</ol>
+<p>現在選択されているのが MIDI トラック（かつマスターバス以外）であれば、生成結果はそのトラックに配置される。オーディオトラック、Aux トラック、マスターバスが選択されている場合、または何も選択されていない場合は、新しいドラムトラックが作成される。ドラムバスが新規作成されるのは新規トラック作成ルートのみであり、既存トラックに配置する場合は既存のルーティングが維持される。</p>
+<div class="center">
+
+</div>
+<h2>ダイアログの使い方</h2>
+<p>入口は「編集 → ドラムマシン生成 (Drums)...」（Edit → Drum Generation (Drums)...）である。ダイアログの左列には 14 種類のスタイルが並び、右列には5つのテキスト入力欄、最終小節フィルの切り替えスイッチ、生成先トラック表示行、および「生成」ボタンがある。</p>
+<div id="tab:drum-dialog">
+<table>
+<caption>ドラムマシン生成ダイアログのコントロール</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">コントロール</th>
+<th style="text-align: left;">意味</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">デフォルト</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">スタイル</td>
+<td style="text-align: left;">ファクトリープリセット（1つ選択）</td>
+<td style="text-align: left;">14 項目</td>
+<td style="text-align: left;">先頭項目</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">複雑さ（0–100）</td>
+<td style="text-align: left;">密度／レイヤー階層</td>
+<td style="text-align: left;">0–100</td>
+<td style="text-align: left;">50</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">強さ（0–100）</td>
+<td style="text-align: left;">ベロシティのスケーリング</td>
+<td style="text-align: left;">0–100</td>
+<td style="text-align: left;">80</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">スウィング（‰、500–700）</td>
+<td style="text-align: left;">奇数16分ステップの遅延量（千分率）</td>
+<td style="text-align: left;">UI 500–700</td>
+<td style="text-align: left;">プリセット固有値</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">小節数（1–16）</td>
+<td style="text-align: left;">生成する長さ</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">4</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ベースシード</td>
+<td style="text-align: left;">ゴーストノート用ハッシュのソルト</td>
+<td style="text-align: left;">u64</td>
+<td style="text-align: left;">プロジェクトシード</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">最終小節フィル</td>
+<td style="text-align: left;">最終小節をフィルに置換</td>
+<td style="text-align: left;">オン／オフ</td>
+<td style="text-align: left;">オン</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>スタイルを選択すると、スウィング欄にはそのスタイルの固有値が初期入力される。複雑さ、強さ、小節数を空欄にした場合はそれぞれ 50、80、4 が使われ、シードを空欄にした場合はプロジェクトシードが使われる。パースに失敗した場合はダイアログは閉じず、エラー行に理由を表示し、中途半端な結果はコミットしない。同じスタイルとパラメータで2回生成すれば、バイト単位で同一のクリップ内容が得られる。</p>
+<h2>Yeban にないもの</h2>
+<ul>
+<li><p><strong>16ステップエディターはない。</strong> ドラム生成は「テンプレート＋ルール変換」であり、ステップを1つずつ点灯させるグリッドではない。生成された MIDI クリップはアレンジビューやピアノロールで編集できるが、専用のドラムステップグリッドはない。</p></li>
+<li><p><strong>カスタムキット／スタイルの保存入口はない。</strong> 14 種類のスタイルはファクトリー読み取り専用である。デバイスカードにはドラムパラメータが表示されるが、キックのチューンやスネアのディケイを回すことはできない。</p></li>
+<li><p><strong>808／909 の回路モデリングはない。</strong> 13 ボイスはシンセサイズ・レシピである。「808／909」とはパラメータレベルのレシピであり、トランジスタ単位のアナログモデリングや素子ばらつきはない。</p></li>
+<li><p><strong>ボイス別のパラアウト、ボイス別センド、パラレルコンプレッションはない。</strong> ドラムマシンは（ボイス別パン付きの）サミング出力であり、個別出力端子を持つ筐体ではない。</p></li>
+<li><p><strong>第2のチョークグループはない。</strong> クローズドハイハットがオープンハイハットをチョークするだけであり、クラッシュやタムなどにチョークはない。</p></li>
+<li><p><strong>同一トラックへの2台目のシンセドラムマシン追加はない。</strong> 1トラック1音源の原則であり、アコースティックとエレクトロニックを重ねるには2トラックを使う。</p></li>
+</ul>
+<h2>ヘルプトピック対応表</h2>
+<table style="width:88%;">
+<caption>第6章のヘルプトピック対応表</caption>
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">2つの音色ルート</td>
+<td style="text-align: left;"><code>drum-families</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ドラム音色の合成方式</td>
+<td style="text-align: left;"><code>drum-voice-synthesis</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ステップシーケンシング</td>
+<td style="text-align: left;"><code>drum-step-sequencing</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ドラムプリセットと生成結果</td>
+<td style="text-align: left;"><code>drum-presets-generation</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ダイアログの使い方</td>
+<td style="text-align: left;"><code>drum-dialog</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Yeban にないもの</td>
+<td style="text-align: left;"><code>drum-current-limits</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Sound On Sound レビューアーカイブ：ドラムマシンやリズムツールのレビューを通じて、ステップシーケンシング、音色、グルーヴのトレードオフを学ぶ。</p></li>
+<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — ヤマハ楽器解体全書：アコースティック打楽器の発音原理と奏法から、ドラムキット内の各パートの役割を理解する。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/drum-gen-dialog.png" alt="The "Drum Generation" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom." loading="lazy"><figcaption>The "Drum Generation" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-track-device-rack.png" alt="The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay; parameters are read-only." loading="lazy"><figcaption>The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay; parameters are read-only.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-clip-piano-roll.png" alt="The generated drum clip appears as a column of MIDI notes in the piano roll, editable by key and velocity." loading="lazy"><figcaption>The generated drum clip appears as a column of MIDI notes in the piano roll, editable by key and velocity.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="06-drum-machine.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

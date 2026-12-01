@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>Woodwinds and Brass: Speak with Colour, Answer with Accents</h1>
 <p></p>
 <blockquote class="classquote"><p>抚节悲歌，声振林木，响遏行云。</p><cite>"Liezi", "Questions of Tang"</cite><p class="gloss">He beat the rhythm and sang a sorrowful song; the sound shook the forest and stayed the clouds. Brass declares; woodwinds colour. Each has its own kind of reach. Woodwinds are not “lighter strings”, and brass is not “louder strings”. One handles colour and line, the other handles declaration and energy; use the wrong role and even a good patch sounds pasted on.</p></blockquote>
@@ -109,8 +110,8 @@
 <p> Section & Help anchor \\  Two families, two jobs & <code>arrangement-winds-jobs</code> \\ Woodwinds: four colours, four lines & <code>arrangement-woodwinds</code> \\ Brass: declaration, accent, weight & <code>arrangement-brass</code> \\ Register and projection & <code>arrangement-winds-ranges</code> \\ Combination & <code>arrangement-winds-combination</code> \\ Realising it in Yeban & <code>arrangement-winds-yeban</code> \\ Common mistakes and fixes & <code>arrangement-winds-mistakes</code> \\ Exercise & <code>arrangement-winds-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch06-strings.html">← String Orchestration: Turn Five Parts into One Section</a><span></span><a href="ch08-electronic.html">Electronic and Pop: Build Texture with Layers, Not Patches →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch07-winds-brass.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch07-winds-brass.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

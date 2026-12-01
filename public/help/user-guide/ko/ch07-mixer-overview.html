@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>믹서 개요</h1>
 <p>% Yeban User Guide — Chapter 7: Mixer Overview (Korean) % T-DOC-001 chapter-by-chapter delivery, written ahead of the CH07 task. % Sources: app.slint mixer/send/control-room callbacks and menus, % docs/manual/05-mixer-effects.md, cli.rs SHORTCUTS.</p>
 <h1>믹서 개요</h1>
@@ -40,8 +41,8 @@
 <p>{직접 해 보는 연습} X로 믹서를 열고 한 트랙에 Parametric EQ를 삽입한 뒤 장치 랙에서 한 번 바이패스/복원합니다. 보조 버스 트랙을 만들고 원래 트랙에서 센드를 추가해 게인을 낮춥니다. F4로 Control Room을 열어 마스터 버스 레벨을 읽습니다. 마지막으로 마스터 페이더를 0dB로 되돌리고 트랙 페이더가 움직이지 않았는지 확인합니다.</p>
 <nav class="manual-pager"><a href="ch06-automation-modulation.html">← 오토메이션과 모듈레이션</a><a href="ch08-export-sharing.html">내보내기와 공유 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch07-mixer-overview.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch07-mixer-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

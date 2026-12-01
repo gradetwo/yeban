@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>トラックとクリップ — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>トラックとクリップ</h1>
+<h1>トラックとクリップ</h1>
+<p><blockquote class="classquote"><p>方以类聚，物以群分。</p>
+
+<cite>易経『係辞上』（『周易·係辞上』）</cite>
+
+<p class="gloss">訳：「ものはその類に従って集まり、生き物はその群れに従って分かれる。」トラックとクリップも種類ごとに場所を得ます。分類が明確であってこそ、編集に秩序が生まれます。</p>
+
+</blockquote></p>
+<p>アレンジエリアは Yeban の主要な作業領域です。トラックが行となり、その右側のタイムライン上にクリップが並びます。この章では、トラックの作成、クリップの配置、そして一つの素材を目的のアレンジへと組み立てる方法を扱います。</p>
+<h2>トラックの種類とトラックヘッダー</h2>
+<h3>3つのトラック種別</h3>
+<p>「トラック」メニューには3つの新規作成項目があります。</p>
+<ul>
+<li><p><strong>新規 MIDI シンセトラック（Cmd/Ctrl+N）</strong>：内蔵シンセサイザーまたはプラグイン楽器で発音し、MIDI クリップを格納します。</p></li>
+<li><p><strong>新規オーディオトラック</strong>：録音または読み込んだオーディオクリップを格納します。</p></li>
+<li><p><strong>新規 AUX バストラック</strong>：他のトラックからのセンドを受け、合算（サミング）とグループ処理に使います。</p></li>
+</ul>
+<p>「選択中のトラックを削除」はメニューから選択中のトラックを取り除きます。</p>
+<h3>トラックヘッダー</h3>
+<p>各トラックの左側がヘッダーです。名前、ミュート／ソロのスイッチ、音量、そして先頭にある「トラックメニュー」ボタン（そのトラックの操作をまとめています）があります。ミュートはそのトラックを消音し、ソロはそのトラックだけを聴かせます。どちらもミキサーコンソール（第7章）から同じく操作できます。</p>
+<h2>クリップの作成・移動・コピー・分割</h2>
+<h3>クリップを作成する</h3>
+<p>トラック上にクリップを作成すると、タイムライン上に現れます。その内容はトラック種別によって異なり、MIDI トラックではノート（ピアノロールで記述、第4章）、オーディオトラックではオーディオ素材となります。空の MIDI クリップは既定で4小節で、そのティック長はプロジェクトの拍子から算出されます。拍子が不正な場合、アプリは長さをでっち上げるのではなく「拍子が不正で、クリップ長を計算できません」と報告します。</p>
+<h3>移動・サイズ変更・カット／コピー／貼り付け</h3>
+<ul>
+<li><p><strong>移動</strong>：ドラッグして位置を変更。いずれかの端をドラッグして長さを変更。</p></li>
+<li><p><strong>コピー／貼り付け／カット</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X。「編集」メニューのグループと同じです。</p></li>
+<li><p><strong>分割</strong>：クリップを選択して Cmd/Ctrl+T を押すと、再生ヘッド位置で切られます。</p></li>
+</ul>
+<p>ドラッグ中は移動先がプレビューされ、離してから実際に確定します。ドラッグの途中で取り消せば、中途半端な状態は残りません。</p>
+<figure id="fig:ch03-clip-flow">
+
+<figcaption>クリップの一般的な流れ：作成 <span class="math inline">→</span> 配置 <span class="math inline">→</span> コピー <span class="math inline">→</span> 分割 <span class="math inline">→</span> ノートを書く</figcaption>
+</figure>
+<h2>伸縮・結合・複数選択編集</h2>
+<p>クリップの端をドラッグして伸縮しても、変更されるのは時間範囲だけで、内部ノートの音程や相対的なタイミングは変わりません（オーディオの場合は再生区間が変わります）。隣り合うクリップを一続きの素材につなぐには、まず境界を揃えてから結合します。2つのクリップは1つになり、元に戻すで復元できます。</p>
+<p>複数のクリップを選択した状態では、コピー、カット、削除はグループ全体に適用されます。グループの一部だけが選択されている場合、操作は選択範囲に従い、未選択のクリップには触れません。</p>
+<h2>クリップパラメータとクリップ・ローンチ・マトリクス</h2>
+<p>クリップを選択すると、インスペクター／クリップパラメータ領域にその識別情報（名前、所属トラック）と編集可能なパラメータが表示されます。Tab を押すと<strong>クリップ・ローンチ・マトリクス</strong>（セッションビュー）が開きます。画面はクリップのグリッドとなり、セルをクリックするとそのクリップが発動します。ライブ発動や即興的なアレンジに適しています。F5 でもセッションビューに切り替わり、F6 でアレンジビューに戻ります。</p>
+<h2>トラック間のドラッグとトラック変更</h2>
+<p>現在のバージョンでは、クリップのドラッグは同一トラック内の水平位置のみを変更します。クリップをあるトラックから別のトラックへ移す「トラック変更」はなお開発中です（作業項目 T-FIX-209）。したがって「別のトラックへドラッグ」を利用可能な機能として扱わないでください。別のトラックに素材を置くには、対象トラックへコピー／貼り付けして元を削除する確実な方法を、この機能が正式に提供されるまで使ってください。Yeban は未実装の操作を成功として見せかけません。</p>
+<h2>ヘルプトピックの対応</h2>
+<div id="tab:ch03-help">
+<table>
+<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">ヘルプトピック</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">トラック種別／トラックヘッダー</td>
+<td style="text-align: left;"><code>tracks-types-header</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">クリップの作成</td>
+<td style="text-align: left;"><code>clips-create</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">移動・サイズ変更・カット／コピー／貼り付け</td>
+<td style="text-align: left;"><code>clips-move-resize</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">伸縮・結合・複数選択編集</td>
+<td style="text-align: left;"><code>clips-merge-multiselect</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">クリップパラメータ／ローンチマトリクス</td>
+<td style="text-align: left;"><code>clips-launch-matrix</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">トラック間のドラッグとトラック変更</td>
+<td style="text-align: left;"><code>clips-cross-track</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5>この章でできるようになること</h5>
+<p>3つのトラック種別を作成し、クリップを配置・切断し、ローンチマトリクスからクリップを発動させ、どのトラック間操作がまだ利用できないかを把握できます。</p>
+<h5>実践課題</h5>
+<p>MIDI シンセトラックとオーディオトラックを1つずつ作成します。4小節の MIDI クリップを作り、2小節のループにコピーし、Cmd/Ctrl+T で再生ヘッド位置を切ります。Tab でセッションビューに入りセルを発動させます。最後に F6 でアレンジビューへ戻り、クリップが残っていることを確認します。</p>
+<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="Close-up of a track header labelling the Track Menu button, name, mute/solo and volume" loading="lazy"><figcaption>Close-up of a track header labelling the Track Menu button, name, mute/solo and volume</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="The Clip Launch Matrix with cells arranged by track, one cell firing" loading="lazy"><figcaption>The Clip Launch Matrix with cells arranged by track, one cell firing</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch03-tracks-clips.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>물리 모델링 악기</h1>
 <blockquote class="classquote"><p>臣以神遇而不以目视，官知止而神欲行。</p><cite>신은 정신으로 만나고 눈으로 보지 않으며, 감각이 멈추면 정신이 움직인다.</cite><p class="gloss">《장자·양생주》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)</p></blockquote>
 <p>물리 모델링은 "실제 악기를 샘플링해 재생하는" 방식이 아니라, 일련의 공진 모드를 사용해 물체가 타격을 받은 뒤 어떻게 진동하는지를 시뮬레이션한다. 음높이, 재질, 크기, 타격 위치가 계산 가능한 파라미터가 되므로, 샘플 라이브러리가 일일이 열거할 수 없는 연속적인 변화를 만들어낼 수 있다. 예반은 현재 이 경로의 DSP 코어만 보유하고 있으며, 트랙에 올릴 수 있는 악기는 아직 없다. 따라서 이 장은 "원리 + 현재 상태"를 다루며, 컨트롤이 존재하는 것처럼 쓰지 않는다.</p>
@@ -43,8 +44,8 @@
 <ul><li><p><a href="https://ccrma.stanford.edu/ jos/pasp/">https://ccrma.stanford.edu/ jos/pasp/</a> — CCRMA Physical Audio Signal Processing: 모드, 도파관, 공진기의 수학과 구현을 더 깊게 다룬다.</p></li><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: 들을 수 있는 예로 물리 모델링과 샘플 기반 합성을 비교한다.</p></li></ul>
 <nav class="manual-pager"><a href="04-sampling-sfz.html">← 샘플링과 SFZ</a><a href="06-drum-machine.html">드럼 머신 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="05-physical-modeling.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="05-physical-modeling.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

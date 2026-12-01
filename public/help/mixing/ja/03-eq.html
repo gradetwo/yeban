@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>イコライゼーション（EQ） — 夜半 ミキシング — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<h1>イコライゼーション（EQ）</h1>
+<h1>イコライゼーション（EQ）</h1>
+<p><blockquote class="classquote"><p>八音克谐，无相夺伦，神人以和。</p>
+
+<cite>《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)</cite>
+
+<p class="gloss">日本語訳: 八つの音が調和し、互いの位置を奪わず、神と人とが和する。注: EQ は周波数の相対関係を形づくるものであり、すべてのトラックを明るくするものではない。</p>
+
+</blockquote></p>
+<p>EQ は「音を良くする」魔法のつまみではない。周波数帯域の相対レベルを変えるものである。300 Hz の盛り上がりを削り、3 kHz のプレゼンスを上げると、同じテイクが大きく変わり得る。しかしどちらも、正しいレベル、パン、演奏の代わりにはならない。この章ではまず周波数マップを作り、その後で Yeban の3バンド・シェイピング EQ にできることとできないことを説明する。</p>
+<h2>周波数マップとマスキング</h2>
+<p>人間の聴覚はおおよそ 20 Hz〜20 kHz に及ぶ。ミックスでは通常これを帯域に分けるが、区分は固い境界ではない。隣接する帯域は常に互いに影響する。</p>
+<div class="center">
+
+</div>
+<p>低域は重さと土台を担い、ローミッドは胴体を担う。ミッドは旋律と言葉を担い、プレゼンス域は明瞭さを、ハイは空気感を担う。二つの音源が同じ帯域で大きいとマスキングが起きる。耳は大きいほうを追い、もう一方は健全なレベルでも「消えて」聞こえることがある。EQ の最初の仕事はこの競合を減らすことであり、すべてのトラックに美しいカーブを与えることではない。</p>
+<h2>まず引き、後で足す</h2>
+<ol>
+<li><p><strong>過剰なものを探す</strong>: 狭い帯域をブーストして掃引し、濁ったり耳に刺さったりする点を見つけ、そこでカットする。ブーストは探査用であり、最終的なカーブは通常ブーストよりカットが多い。</p></li>
+<li><p><strong>足りないものだけを足す</strong>: カットした後、まだ重さや空気感が足りなければ穏やかに上げる。ブーストはその帯域のすべてを上げ、ノイズや歯擦音も一緒に上げる。</p></li>
+<li><p><strong>全体のミックスへ戻る</strong>: ソロで良く聞こえることは、文脈で機能する証拠ではない。操作のたびに、他の要素が押し退けられていないか確認する。</p></li>
+</ol>
+<p>よく使う掃引: ミッドのゲインを +9〜+12 dB まで上げ、中心をゆっくり動かし、最も不快な点で止める。ゲインを 0 に戻し、そこを 2〜4 dB カットする。現在の Yeban には独立した Q つまみがない。新規挿入した EQ は既定のミッド Q 0.9 を使い、カーブのドラッグはゲインと中心周波数だけを変える。そのためこのラックでは真に狭い探査はできない。専用 EQ より探査幅が広く、判断は一つの周波数値ではなくミックス全体に依拠すべきである。</p>
+<h2>Yeban の3バンド・シェイピング EQ</h2>
+<p>デバイスラックの「Insert EQ」をクリックすると、現在のトラックのデバイスチェーンに3バンド・シェイピング EQ が追加される。三つの直列 RBJ バイクアッド、すなわちローシェルフ、ミッドピーク、ハイシェルフである。あるバンドのゲインが 0 dB のとき、そのバンドは数学的に恒等であり、三つすべてが 0 dB のとき EQ 全体は近似ではなく真のバイパスになる。</p>
+<div id="tab:eq-params">
+<table>
+<caption>Yeban の3バンド・シェイピング EQ のパラメータ仕様</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">パラメータ</th>
+<th style="text-align: left;">役割</th>
+<th style="text-align: left;">範囲</th>
+<th style="text-align: left;">初期値</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>eq_low_gain</code></td>
+<td style="text-align: left;">ローシェルフのゲイン</td>
+<td style="text-align: left;"><span class="math inline"> − 18</span>〜<span class="math inline"> + 18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>eq_low_freq</code></td>
+<td style="text-align: left;">ローシェルフのコーナー周波数</td>
+<td style="text-align: left;">20〜1000 Hz</td>
+<td style="text-align: left;">200 Hz</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>eq_mid_gain</code></td>
+<td style="text-align: left;">ミッドピークのゲイン</td>
+<td style="text-align: left;"><span class="math inline"> − 18</span>〜<span class="math inline"> + 18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>eq_mid_freq</code></td>
+<td style="text-align: left;">ミッドの中心周波数</td>
+<td style="text-align: left;">200〜8000 Hz</td>
+<td style="text-align: left;">1000 Hz</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>eq_mid_q</code></td>
+<td style="text-align: left;">ミッドの Q 値</td>
+<td style="text-align: left;">0.3〜6</td>
+<td style="text-align: left;">0.9</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>eq_high_gain</code></td>
+<td style="text-align: left;">ハイシェルフのゲイン</td>
+<td style="text-align: left;"><span class="math inline"> − 18</span>〜<span class="math inline"> + 18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>eq_high_freq</code></td>
+<td style="text-align: left;">ハイシェルフのコーナー周波数</td>
+<td style="text-align: left;">1000〜16000 Hz</td>
+<td style="text-align: left;">4000 Hz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>デバイスラックの応答グラフは実際のパラメータから計算され、飾りではない。横軸は 20 Hz〜20 kHz の対数、縦軸は <span class="math inline"> ± 18</span> dB、中心線は 0 dB である。グラフのアクセシビリティラベルは今も「4バンドEQ応答」と表示するが、現在の仕様と実装は3バンド、すなわちローシェルフ、一つのミッドピーク、ハイシェルフである。第4のバンドも第4のドラッグ点もない。</p>
+<h2>カーブ上でのドラッグ</h2>
+<p>応答グラフはドラッグ面でもある。ドラッグは一度に二つのパラメータ、すなわちそのバンドのゲインと周波数を書き込む。</p>
+<div id="tab:eq-drag">
+<table>
+<caption>カーブドラッグの書き込み先</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">横位置</th>
+<th style="text-align: left;">書き込むゲイン</th>
+<th style="text-align: left;">書き込む周波数</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">左三分の一（<span class="math inline"><em>x</em> &lt; 0.333</span>）</td>
+<td style="text-align: left;"><code>eq_low_gain</code></td>
+<td style="text-align: left;"><code>eq_low_freq</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">中央三分の一（<span class="math inline">0.333 ≤ <em>x</em> &lt; 0.667</span>）</td>
+<td style="text-align: left;"><code>eq_mid_gain</code></td>
+<td style="text-align: left;"><code>eq_mid_freq</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">右三分の一（<span class="math inline"><em>x</em> ≥ 0.667</span>）</td>
+<td style="text-align: left;"><code>eq_high_gain</code></td>
+<td style="text-align: left;"><code>eq_high_freq</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>縦方向では中心線が 0 dB、両端が <span class="math inline"> ± 18</span> dB であり、ゲインは 0.1 dB に丸められる。横方向では周波数が <span class="math inline">20 × 10<sup>3<em>x</em></sup></span> Hz で、その後そのバンドの許容範囲にクランプされる。左端は 20 Hz を下回らず、左三分の一は境界で 1000 Hz、中央は 8000 Hz、右三分の一は 16000 Hz で止まる。カーブドラッグは <code>eq_mid_q</code> を<em>変えない</em>。Q は初期値のまま、またはファイルがすでに持つ値のままである。</p>
+<p>ローシェルフのゲインには別のスライダー（<code>eq_low_gain</code>）もある。ゲインだけを変え、コーナー周波数は変えない。日常的な低域の盛り上がりにはスライダーのほうが直接的であり、コーナーも動かす必要があるときにカーブの左三分の一を使う。マスターバスにも EQ を置け、同じローゲインスライダーを提供する。マスター処理はプロジェクト全体に影響するので、表示用トラックを仕上げる前に触らないこと。</p>
+<h2>帯域ごとのよくある修正</h2>
+<div id="tab:eq-bands">
+<table style="width:92%;">
+<caption>帯域ごとのよくある問題と方向性</caption>
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 36%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">帯域</th>
+<th style="text-align: left;">よくある問題</th>
+<th style="text-align: left;">方向性</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">20〜60 Hz</td>
+<td style="text-align: left;">サブ。過剰だと鈍く聞こえ、ヘッドルームを食う</td>
+<td style="text-align: left;">ハイパスまたはローシェルフカット。まずモニターで聞こえるか確認する</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">60〜250 Hz</td>
+<td style="text-align: left;">ベースとキックの土台。盛り上がるとブーミーに感じる</td>
+<td style="text-align: left;">穏やかなローシェルフカット、またはパートを分離する</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">250〜500 Hz</td>
+<td style="text-align: left;">ローミッドの「段ボール」感</td>
+<td style="text-align: left;">狭い 2〜3 dB カット。胴体を空洞化しない</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">500 Hz〜2 kHz</td>
+<td style="text-align: left;">旋律と言葉。過剰だと「電話」のように聞こえる</td>
+<td style="text-align: left;">まずアレンジの重なりを確認し、その後で穏やかにカットする</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">2〜5 kHz</td>
+<td style="text-align: left;">プレゼンス。過剰だと耳に刺さり、歯擦音が強い</td>
+<td style="text-align: left;">穏やかなミッドピークカット。ブーストはごく控えめに</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">5〜10 kHz</td>
+<td style="text-align: left;">明瞭さと歯擦音</td>
+<td style="text-align: left;">小さなハイシェルフ操作と、歯擦音の処理を併用する</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">10 kHz 以上</td>
+<td style="text-align: left;">空気感</td>
+<td style="text-align: left;">穏やかなハイシェルフの引き上げ。ノイズも上がる</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>これらの数値は出発点であり、処方箋ではない。重要なのは、音源が全体の中でまだそれだけの空間を必要としているかである。二つのトラックが互いをマスキングしているなら、まずパン、レベル、アレンジで解く。EQ は一つの道具にすぎない。</p>
+<h2>境界とよくある誤り</h2>
+<ul>
+<li><p><strong>EQ でクリップを直さない</strong>: ブーストはピークを変える。クリップはゲインストラクチャーとダイナミクスの問題である。</p></li>
+<li><p><strong>全トラックのハイを上げない</strong>: 合算すると耳に刺さる。ハイの引き上げはミックス全体に配分する。</p></li>
+<li><p><strong>目でミックスしない</strong>: フラットなカーブが自動的に良いとは限らず、曲がったカーブが自動的に悪いとも限らない。全体のミックスへ戻る。</p></li>
+<li><p><strong>複数の EQ では最初のカーブだけを描く</strong>: ラックのグラフは、チェーン内で EQ パラメータを持つ最初のデバイスに従う。二つ目の EQ も処理するが、描画されないことがある。</p></li>
+<li><p><strong>マスター EQ は全体に作用する</strong>: マスターのローシェルフゲインはプロジェクト全体に影響する。単一トラックの問題を直すために手を伸ばさない。</p></li>
+<li><p><strong>UI に Q つまみがない</strong>: ミッド Q はパラメータ仕様に存在するが、現在のラックに独立した Q 操作子はない。より狭い、または広い帯域が必要でも、この UI ではできない。カーブドラッグが Q を変えるふりをしない。</p></li>
+</ul>
+<h2>リファレンストラックとミキシングエンジニアのヒント</h2>
+<p><strong>リファレンストラック: Billie Eilish「bad guy」。</strong> サブベースが床を支配しながら、ささやくボーカルは耳のすぐ近くに感じられる。二つがきれいに分離した領域を占めているからである。低域とローミッドの重さはベースに属し、ハイパスしたボーカルの親密さはアッパーミッドのプレゼンス帯に生きている。</p>
+<div class="tipbox">
+<p><strong>Dave Pensado のアプローチ</strong>（出典: <em>Pensado’s Place</em>「Into The Lair」シリーズ）: 明るさのために高域をブーストする前に、ベース以外のトラックで不要なサブエネルギーをハイパスする。ミックスが鈍く聞こえるのは、低域の盛り上がりがアッパーミッドをマスキングしていることが非常に多い。<br />
+<strong>Yeban では</strong>: ボーカル、ギター、キーボードの不要な低域を3バンド・シェイピング EQ で先にカットし、全体の明瞭さを再評価した後に高域をブーストする。</p>
+</div>
+<h2>演習</h2>
+<div class="exercise">
+<ol>
+<li><p>ボーカルまたはベースを選ぶ。ミッドの探査を一時的に <span class="math inline"> + 9</span> dB まで上げ、250〜500 Hz で最も濁る点を見つける。ゼロに戻し、その後 2〜3 dB カットする。</p></li>
+<li><p>探査を 2〜5 kHz に移し、最も耳に刺さる点を見つける。ハイのブーストを加えずに 1〜2 dB カットする。</p></li>
+<li><p>全体のミックスへ戻り、「ソロで良い」と「文脈で良い」を比較する。ミックスが薄くなったらカットを半分にする。最終的なカーブと感覚を記録する。</p></li>
+</ol>
+</div>
+<h2>ヘルプトピック対応</h2>
+<table style="width:88%;">
+<caption>第3章のヘルプトピック対応</caption>
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">節</th>
+<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">周波数マップとマスキング</td>
+<td style="text-align: left;"><code>eq-frequency-map</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">まず引き、後で足す</td>
+<td style="text-align: left;"><code>eq-subtract-first</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Yeban の3バンド・シェイピング EQ</td>
+<td style="text-align: left;"><code>eq-three-band</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">カーブ上でのドラッグ</td>
+<td style="text-align: left;"><code>eq-curve-drag</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">帯域ごとのよくある修正</td>
+<td style="text-align: left;"><code>eq-common-bands</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">境界とよくある誤り</td>
+<td style="text-align: left;"><code>eq-boundaries</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="参考資料">参考資料</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn。周波数図と事例で EQ の判断を磨き、「明るい」を答えとして扱わない。</p></li>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Sound On Sound のレビュー。EQ とモニタリング機器のレビューを読み、周波数帯域と聴感の対応を訓練する。</p></li>
+</ul>
+<figure class="manual-fig"><img src="figures/device-rack-eq-curve.png" alt="The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat." loading="lazy"><figcaption>The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat.</figcaption></figure>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="03-eq.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

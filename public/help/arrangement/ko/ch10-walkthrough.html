@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>워크스루: 두 곡으로 이 책 전체를 연주하기</h1>
 <blockquote class="classquote"><p>依乎天理，批大郤，导大窾。</p><cite>Zhuangzi, "The Secret of Caring for Life"</cite><p class="gloss">워크스루는 모든 층을 억지로 집어넣는 일이 아니라, 곡의 이음매를 따라가며 각 층이 들어갈 틈이 있는 곳에서 들어오게 하는 일이다. (자연의 결을 따르고, 큰 틈을 열며, 큰 빈 곳을 따라 인도한다.)</p></blockquote>
 <h2>목표: 두 곡, 하나의 작업 흐름</h2>
@@ -62,8 +63,8 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>섹션</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>목표</td><td><code>arrangement-walkthrough-goal</code></td></tr><tr><td>포크 데모</td><td><code>arrangement-walkthrough-folk</code></td></tr><tr><td>팝 데모</td><td><code>arrangement-walkthrough-pop</code></td></tr><tr><td>여덟 단계</td><td><code>arrangement-walkthrough-steps</code></td></tr><tr><td>점검표</td><td><code>arrangement-walkthrough-checklist</code></td></tr><tr><td>저장과 전달</td><td><code>arrangement-walkthrough-delivery</code></td></tr><tr><td>연습</td><td><code>arrangement-walkthrough-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch09-vocals.html">← 보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기</a><a href="ch11-genres.html">장르와 오케스트레이션: 실전에서 쓰는 여덟 가지 방법 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-walkthrough.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-walkthrough.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

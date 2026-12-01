@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>멜로디와 대위법: 한 문장을 기억에 남게 만든 뒤, 두 번째 문장이 답하게 하라</h1>
 <blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。</p><cite>『예기』 「악기」("Book of Rites", "Record of Music")</cite><p class="gloss">번역: 모든 음악은 사람의 마음에서 시작된다. 마음이 사물에 의해 움직이면 소리로 형상을 이룬다. 먼저 하고 싶은 말을 써라. 멜로디는 그 뒤에 온다. 멜로디가 음이 많다고 더 좋아지는 것은 아니다. 먼저 한 문장이 서게 한 다음, 두 번째 문장이 반복할지, 답할지, 반박할지 정하라.</p></blockquote>
 <h2>멜로디는 무엇을 해야 하는가</h2>
@@ -54,8 +55,8 @@
 <section class="helpmap"><h2>도움말 주제 매핑</h2><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 앵커</th></tr></thead><tbody><tr><td>멜로디는 무엇을 해야 하는가</td><td><code>arrangement-melody-job</code></td></tr><tr><td>모티프: 짧고, 기억에 남고, 변형 가능하게</td><td><code>arrangement-motif</code></td></tr><tr><td>프레이즈: 선행구, 후행구, 숨 고르기</td><td><code>arrangement-phrase</code></td></tr><tr><td>윤곽과 목표음</td><td><code>arrangement-contour</code></td></tr><tr><td>리듬: 액센트, 여백, 가사</td><td><code>arrangement-melody-rhythm</code></td></tr><tr><td>대위법</td><td><code>arrangement-counterpoint</code></td></tr><tr><td>여비안에서 구현하기</td><td><code>arrangement-melody-yeban</code></td></tr><tr><td>흔한 실수와 해결책</td><td><code>arrangement-melody-mistakes</code></td></tr><tr><td>연습</td><td><code>arrangement-melody-exercise</code></td></tr></tbody></table></div></section>
 <nav class="manual-pager"><a href="ch04-harmony.html">← 화성 레이어: 멜로디를 덮지 않으면서 화음을 들리게 하기</a><a href="ch06-strings.html">현악 편곡: 다섯 성부를 하나의 섹션으로 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch05-melody.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch05-melody.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

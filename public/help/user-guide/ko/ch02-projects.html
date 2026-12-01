@@ -10,7 +10,8 @@
 <option value="pt-BR">Português (Brasil)</option>
 <option value="ru">Русский</option>
 <option value="ko">한국어</option>
-<option value="de">Deutsch</option></select></label></nav>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>프로젝트</h1>
 <p>% Yeban User Guide — Chapter 2: Projects (Korean) % T-DOC-001 chapter-by-chapter delivery. Same structure as the Chinese chapter. % Sources: app.slint menus, host.rs project/template/chooser wiring, % startup_chooser.rs NewProjectDetails, docs/manual/02-projects.md.</p>
 <h1>프로젝트</h1>
@@ -57,8 +58,8 @@
 <p>{직접 해 보는 연습} 템플릿에서 프로젝트를 만들고 템포를 96 BPM, 박자를 3/4로 설정합니다. 저장한 뒤 템플릿으로도 저장합니다. 여러 번 편집하고 Cmd/Ctrl+Z로 실행 취소하며 Time Machine으로 가장 이른 버전까지 돌아갑니다. 마지막으로 종료한 뒤 시작 선택기의 Recent Projects에서 다시 열어 설정이 살아 있는지 확인합니다.</p>
 <nav class="manual-pager"><a href="ch01-quickstart.html">← 시작하기</a><a href="ch03-tracks-clips.html">트랙과 클립 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch02-projects.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch02-projects.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
