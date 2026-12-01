@@ -1032,14 +1032,6 @@
       ],
       "tracking": "未编号",
       "note": "T-FIX-259（2026-11-28）盲听接线的源码契约审计（与 live_ui_mcp.rs 同款口径：新 UI 重构后行为侧判据降级为源码契约）：5 条 #[test] 中 1 条（app_slint_declares_and_host_registers_the_audition_toggle）名字含行为词 toggle 而体仅做源码 grep。这不是待恢复的空心债务 —— 该文件的运行时行为判据住在 crates/yeban-app/src/engine_host.rs 的单元判据（Started/Stopped/Refused/Unavailable 四态，见其 mod tests），本文件钉的是接线在场性（守卫：audition 公开入口的非测试调用点 ≥1）。判据名与断言内容一致，不改名。"
-    },
-    {
-      "path": "crates/yeban-app/tests/record_wav_entry_honesty.rs",
-      "reasons": [
-        "name_body_mismatch(1/3)"
-      ],
-      "tracking": "T-FIX-1984",
-      "note": "T-FIX-2002180 批次二：活尖端 eaac02f4 新增，1/3 测试函数名带行为词但函数体仅源码 grep；其余 2 条为真实文本断言。保留登记，待后续恢复单处理。"
     }
   ]
 }
