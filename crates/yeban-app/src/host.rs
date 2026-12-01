@@ -41,7 +41,7 @@
 
 use slint::ComponentHandle as _;
 use slint::Model as _;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use slint::{ModelRc, SharedString, VecModel};
@@ -14908,19 +14908,29 @@ pub fn wire_open_project(
     save_first: bool,
 ) -> OpenProjectLoadState {
     let state = OpenProjectLoadState::default();
-    // ① 排空（工作线程完成 ⇒ `upgrade_in_event_loop` ⇒ 本回调 ⇒
+    // ① 排空（工作线程完成 ⇒ `upgrade_in_event_loop` ⇒ 本回调 ⇒ 零延迟 Timer ⇒
     //    [`apply_pending_open_project`]；判据也走同一段）。
+    //
+    // T-FIX-692：`after` 会重接一批 Slint handler（保存 / 键位 / 编辑面 / Aether）。
+    // Slint 的 `Callback::call` 在回调返回时断言"handler 没在调用期间被换过"，
+    // 所以在**任何回调体内**直接 set_handler 都可能 panic `Handler set while called`。
+    // 本回调因此只登记一跳，真正的 apply 在 Timer 回调里跑（它不是 Slint callback 栈）。
     let drain_state = state.clone();
     let drain_runtime = Rc::clone(&runtime);
     let drain_weak = ui.as_weak();
     ui.on_open_project_drain_requested(move || {
-        let Some(ui) = drain_weak.upgrade() else {
-            return;
-        };
-        apply_pending_open_project(&ui, &drain_state, &drain_runtime);
+        let weak = drain_weak.clone();
+        let state = drain_state.clone();
+        let runtime = Rc::clone(&drain_runtime);
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            apply_pending_open_project(&ui, &state, &runtime);
+        });
     });
     // ② 进度（工作线程的阶段回调 ⇒ `upgrade_in_event_loop` ⇒ 本回调 ⇒
-    //    [`apply_open_project_progress`]）。
+    //    [`apply_open_project_progress`]）。只写属性，不换 handler ⇒ 保持同步。
     let progress_state = state.clone();
     let progress_weak = ui.as_weak();
     ui.on_open_project_progress_requested(move || {
@@ -14939,8 +14949,17 @@ pub fn wire_open_project(
             ui.set_open_project_status("正在取消…".into());
         }
     });
-    // ④ 打开（对话框 ⇒ 单飞检查 ⇒ 先保存 ⇒ 起工作线程 ⇒ 立刻返回）。
+    // ④ 打开：本回调**只登记一跳**并立刻返回；对话框 / 先保存 / 起工作线程
+    //    全部在零延迟 Timer 回调里跑。
+    //
+    // T-FIX-692：74f 的同步形态把 `picker.choose_open`（Windows 上是阻塞模态原生
+    // 窗口）以及随后的换工程 `after`（重接 Slint handler）都放在本回调体内，退出时
+    // 触发 `i-slint-core callbacks.rs:38 "Callback Handler set while called"`。
+    // Timer 回调不在这条 `Callback::call` 栈上，因此 picker 的嵌套事件循环与 `after`
+    // 的 set_handler 都不会再撞上"调用中的回调被换 handler"。
+    let pending = Rc::new(Cell::new(false));
     let open_state = state.clone();
+    let open_picker = Rc::clone(&picker);
     let weak = ui.as_weak();
     ui.on_open_project(move || {
         let Some(ui) = weak.upgrade() else {
@@ -14948,19 +14967,10 @@ pub fn wire_open_project(
             return;
         };
         let started = std::time::Instant::now();
-        // ⭐ ① 问**一次**对话框（`#86` 乙 的能力面；请求的标题与后缀过滤与
-        //    `open_project_via_picker` **逐字相同**：`"打开工程"` + `["yeban"]`）。
-        let picked = picker.choose_open(
-            &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
-        );
-        let Some(path) = picked else {
-            // 取消：什么都不做（⛔ 不写回执、⛔ 不动工程），见上面的文档。
-            return;
-        };
-        // T-FIX-310：⛔ 不再 `to_string_lossy` —— `path` 保持 `PathBuf`，
-        // 读盘 / 最近清单 / `after` 的保存落点都拿**原字节**。
-        // 在飞 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
-        if open_state.is_in_flight() {
+        // 在飞 / 已登记一跳 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
+        // 第一次点击只置 `pending`，直到 begin 返回（含 picker 与 spawn）才清；
+        // 第二次点击不会叠出第二个原生窗口。
+        if pending.get() || open_state.is_in_flight() {
             let receipt = module_receipt(
                 "open-project",
                 &module_error_fields(
@@ -14972,82 +14982,130 @@ pub fn wire_open_project(
             module_trace("open-project", started, &receipt);
             return;
         }
-        // ② 先保存（可选）：唯一的保存入口就是那个回调。
-        if save_first && let Err(message) = save_first_through_the_existing_entry(&ui) {
-            let receipt =
-                module_receipt("open-project", &module_error_fields("save-first", &message));
-            apply_module_receipt(&ui, &receipt, false);
-            module_trace("open-project", started, &receipt);
-            return;
-        }
-        if !open_state.begin(path.clone(), save_first) {
-            // begin 自己的单飞位（与上面的检查同一口径 —— 同一线程上不可能
-            // 走到这里，纯属防御；真走到就按"在飞"处理）。
-            let receipt = module_receipt(
-                "open-project",
-                &module_error_fields(
-                    "busy",
-                    "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
-                ),
-            );
-            apply_module_receipt(&ui, &receipt, false);
-            module_trace("open-project", started, &receipt);
-            return;
-        }
-        // ⭐ 中间态：在 spawn 之前同步写 ⇒ 点击后立刻可观察（⛔ 不等工作线程的第一格进度）。
-        ui.set_open_project_loading(true);
-        ui.set_open_project_progress(0.0);
-        ui.set_open_project_status("正在读取工程文件… 0%".into());
-        // ③ 读盘 / 解码 / 核对在**工作线程**上跑（T-FIX-428）—— UI 线程只等排空。
-        //    口径与 `open_runtime` 同步版**逐字相同**：严格缺资产 + 同一条失败文案。
-        let worker_state = open_state.clone();
-        let worker_weak = ui.as_weak();
-        let options = crate::open::ProjectOpenOptions {
-            strict_missing_assets: true,
-            strict_preset_references: true,
-            ..Default::default()
-        };
-        let handle = std::thread::spawn(move || {
-            let mut on_phase =
-                |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
-                    worker_state.set_progress(phase, fraction, file_bytes);
-                    // 唯一跨线程的一跳：请 UI 线程把进度写进 Slint 属性。
-                    // 没有事件循环的平台这里返回 Err —— 进度仍在状态里，下一次排空读它。
-                    let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                        ui.invoke_open_project_progress_requested();
-                    });
-                };
-            let loaded = crate::open::open_project_document_file_stepwise(
-                &path,
-                &options,
-                worker_state.cancel_flag(),
-                &mut on_phase,
-            );
-            // 取消竞态的最后一扇窗：工作线程在交回前再检查一次 —— 若用户恰在
-            // 读完的同一刻点了取消，`Cancelled` 压倒 `Loaded`（⛔ 不把用户不要
-            // 的工程换进来）；失败也一样（取消的意思是"别换了"，失败的原因已不重要）。
-            let outcome = if worker_state.cancel_requested() {
-                OpenProjectLoadOutcome::Cancelled
-            } else {
-                match loaded {
-                    Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
-                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
-                    Err(error) => OpenProjectLoadOutcome::Failed(format!(
-                        "打开 `{}` 失败（当前工程一位没动）: {error}",
-                        path.display()
-                    )),
-                }
-            };
-            worker_state.finish(outcome);
-            let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                ui.invoke_open_project_drain_requested();
-            });
+        pending.set(true);
+        let guard = Rc::clone(&pending);
+        let state = open_state.clone();
+        let picker = Rc::clone(&open_picker);
+        let weak = weak.clone();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(ui) = weak.upgrade() {
+                begin_open_project(&ui, picker, &state, save_first);
+            }
+            guard.set(false);
         });
-        open_state.set_worker(handle);
     });
     // ⭐ 把跨线程状态交出去：判据用它做**确定性**排空（join + apply）。
     // 生产路径忽略它 —— 那一跳由工作线程里的 `upgrade_in_event_loop` 完成。
     state
+}
+
+/// [`wire_open_project`] 的 Timer 一跳：对话框 ⇒ 单飞检查 ⇒ 先保存 ⇒ 起工作线程。
+///
+/// 它**不在** Slint `Callback::call` 栈上（由 `slint::Timer` 调度），所以 picker 的
+/// 阻塞模态嵌套循环、以及随后 `after` 对 Slint handler 的重接都不会触发
+/// `Callback Handler set while called`（T-FIX-692）。
+fn begin_open_project(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+) {
+    let started = std::time::Instant::now();
+    // ⭐ ① 问**一次**对话框（`#86` 乙 的能力面；请求的标题与后缀过滤与
+    //    `open_project_via_picker` **逐字相同**：`"打开工程"` + `["yeban"]`）。
+    let picked = picker.choose_open(
+        &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+    );
+    let Some(path) = picked else {
+        // 取消：什么都不做（⛔ 不写回执、⛔ 不动工程），见上面的文档。
+        return;
+    };
+    // T-FIX-310：⛔ 不再 `to_string_lossy` —— `path` 保持 `PathBuf`，
+    // 读盘 / 最近清单 / `after` 的保存落点都拿**原字节**。
+    // 在飞 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
+    if open_state.is_in_flight() {
+        let receipt = module_receipt(
+            "open-project",
+            &module_error_fields(
+                "busy",
+                "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+            ),
+        );
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("open-project", started, &receipt);
+        return;
+    }
+    // ② 先保存（可选）：唯一的保存入口就是那个回调。
+    if save_first && let Err(message) = save_first_through_the_existing_entry(ui) {
+        let receipt = module_receipt("open-project", &module_error_fields("save-first", &message));
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("open-project", started, &receipt);
+        return;
+    }
+    if !open_state.begin(path.clone(), save_first) {
+        // begin 自己的单飞位（与上面的检查同一口径 —— 同一线程上不可能
+        // 走到这里，纯属防御；真走到就按"在飞"处理）。
+        let receipt = module_receipt(
+            "open-project",
+            &module_error_fields(
+                "busy",
+                "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+            ),
+        );
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("open-project", started, &receipt);
+        return;
+    }
+    // ⭐ 中间态：在 spawn 之前同步写 ⇒ 点击后立刻可观察（⛔ 不等工作线程的第一格进度）。
+    ui.set_open_project_loading(true);
+    ui.set_open_project_progress(0.0);
+    ui.set_open_project_status("正在读取工程文件… 0%".into());
+    // ③ 读盘 / 解码 / 核对在**工作线程**上跑（T-FIX-428）—— UI 线程只等排空。
+    //    口径与 `open_runtime` 同步版**逐字相同**：严格缺资产 + 同一条失败文案。
+    let worker_state = open_state.clone();
+    let worker_weak = ui.as_weak();
+    let options = crate::open::ProjectOpenOptions {
+        strict_missing_assets: true,
+        strict_preset_references: true,
+        ..Default::default()
+    };
+    let handle = std::thread::spawn(move || {
+        let mut on_phase =
+            |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
+                worker_state.set_progress(phase, fraction, file_bytes);
+                // 唯一跨线程的一跳：请 UI 线程把进度写进 Slint 属性。
+                // 没有事件循环的平台这里返回 Err —— 进度仍在状态里，下一次排空读它。
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_open_project_progress_requested();
+                });
+            };
+        let loaded = crate::open::open_project_document_file_stepwise(
+            &path,
+            &options,
+            worker_state.cancel_flag(),
+            &mut on_phase,
+        );
+        // 取消竞态的最后一扇窗：工作线程在交回前再检查一次 —— 若用户恰在
+        // 读完的同一刻点了取消，`Cancelled` 压倒 `Loaded`（⛔ 不把用户不要
+        // 的工程换进来）；失败也一样（取消的意思是"别换了"，失败的原因已不重要）。
+        let outcome = if worker_state.cancel_requested() {
+            OpenProjectLoadOutcome::Cancelled
+        } else {
+            match loaded {
+                Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                Err(error) => OpenProjectLoadOutcome::Failed(format!(
+                    "打开 `{}` 失败（当前工程一位没动）: {error}",
+                    path.display()
+                )),
+            }
+        };
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_open_project_drain_requested();
+        });
+    });
+    open_state.set_worker(handle);
 }
 
 // ⭐ **新建工程**（任务单 `#129`）—— GUI 里"打开工程"旁边的那一格。

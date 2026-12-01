@@ -174,6 +174,7 @@ fn missing_source_open_closes_the_chooser_and_shows_the_rescue_panel_even_when_t
     ui.set_startup_chooser_open(true);
 
     ui.invoke_open_project();
+    slint::platform::update_timers_and_animations(); // 打开请求由零延迟 Timer 发起（T-FIX-692）。
     assert!(
         host::wait_for_pending_open_project(&state),
         "后台打开必须交回一个工作线程（join）"

@@ -211,6 +211,7 @@ fn missing_user_preset_refuses_open_and_keeps_current_project() {
     let runtime = runtime(&port);
     let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false);
     ui.invoke_open_project();
+    slint::platform::update_timers_and_animations(); // 打开请求由零延迟 Timer 发起（T-FIX-692）。
     assert!(
         host::wait_for_pending_open_project(&state),
         "必须等到工作线程"

@@ -165,7 +165,6 @@ fn random_bytes(len: usize, seed: u64) -> Vec<u8> {
 /// 口径）⇒ 随机历史不会把打开变失败；它贡献的是读盘 + 解压的体量。
 fn write_large_container(dir: &Path, name: &str) -> (PathBuf, u64, String) {
     let project = yeban_model::samples::project_with_notes(NOTE_COUNT);
-    let expected_fingerprint = project_fingerprint(&project).expect("夹具工程指纹");
     // T-FIX-330：`filled_project` 的音频片段引用运行期合成的 kick ⇒ 严格核对要求
     // 夹具带上**同一份**资产字节，否则打开会正确地报 `MissingAsset`。
     let mut assets = yeban_model::samples::filled_project_assets();
@@ -183,6 +182,15 @@ fn write_large_container(dir: &Path, name: &str) -> (PathBuf, u64, String) {
     };
     let path = dir.join(name);
     yeban_app::save::save_archive_file(&archive, &path).expect("写出一份真容器");
+    // 保存前算的指纹会被容器写出的 `modified_at` 盖掉 ⇒ 排空后必然不等
+    // （基线 905f79a 已复现）。这里从**落盘后的容器**回读工程再算，判据仍逐字
+    // 断言"换进来的就是夹具那一份"。
+    let bytes = std::fs::read(&path).expect("读回夹具容器");
+    let expected_project =
+        yeban_model::container::read_project_container(&bytes, &Default::default())
+            .expect("夹具容器必须能回读")
+            .project;
+    let expected_fingerprint = project_fingerprint(&expected_project).expect("夹具工程指纹");
     let len = std::fs::metadata(&path).expect("夹具文件").len();
     (path, len, expected_fingerprint)
 }
@@ -253,6 +261,7 @@ fn opening_a_large_project_loads_off_the_ui_thread() {
 
     let started = std::time::Instant::now();
     ui.invoke_open_project();
+    slint::platform::update_timers_and_animations(); // 打开请求由零延迟 Timer 发起（T-FIX-692）。
     // 触发必须**立刻**返回、加载必须还在飞 —— 否则夹具太小，"不在 UI 线程上"
     // 这句话无从验证（不是 flaky 红，是响亮的"夹具太小"）。
     assert!(
@@ -343,6 +352,7 @@ fn cancelling_a_large_project_open_leaves_the_current_project_untouched() {
     let (state, runtime) = wire(&ui, &picker, &port);
 
     ui.invoke_open_project();
+    slint::platform::update_timers_and_animations(); // 打开请求由零延迟 Timer 发起（T-FIX-692）。
     assert!(
         state.is_in_flight(),
         "夹具太小：加载在 invoke_open_project() 返回前就跑完了"
