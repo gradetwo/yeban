@@ -58,6 +58,20 @@ export component SessionView inherits Rectangle {
     // 宿主落点：`host::wire_scene_launch` → `EngineHost::queue_scene_launch`
     // → 引擎在量化点 `transport.retune(场景 tempo)`。
     callback scene-launch(int);
+    // ⭐ **逐格片段激发**：宿主落点 `host::wire_clip_launch` →
+    // `EngineHost::queue_clip_launch`；空槽位也回调（宿主必须响亮回执，不许假装）。
+    callback clip-launch(int, int);
+
+    // ⭐ 逐格投影（宿主从 `SceneV3::slots` 注入；轨优先顺序）。
+    in property <[string]> slot-labels: [];
+    in property <[bool]> slot-occupied: [];
+    in property <string> clip-launch-status: "";
+    // 正在播放的格（-1 = 没有；宿主按引擎 `is_clip_launching` 写）。
+    in property <int> playing-track-index: -1;
+    in property <int> playing-scene-index: -1;
+    // 已武装但还没到量化点 / 已结束前的"当前格"（选中态，≠ 正在响）。
+    in property <int> selected-track-index: -1;
+    in property <int> selected-scene-index: -1;
 
     // ⭐ 任务单 `#283`：**当前场景**读数（宿主唯一写者 `host::apply_current_scene`）。
     // `-1` / `""` = 本会话还没有启动过场景（投影一律清空 ⇒ 换工程不会带着旧场景）。
@@ -124,40 +138,56 @@ export component SessionView inherits Rectangle {
             y: 68px * scene_index;
             width: parent.width;
             height: 64px;
-            // 插槽占用 / 选中：⛔ 今天**没有**来源，所以一格一格都画成同一个样子。
-            //
-            // 曾用 `(track_index + scene_index).mod(3) == 0` 同时决定底色 / "已装载|空插槽"
-            // 提示文字 / `accessible-item-selected` —— 那是一个**编出来的**三态图案：
-            // 模型里没有 track×scene 插槽实体（`SceneV3` 没有槽位，`ClipPlacement`
-            // 只有时间轴起点），宿主也没有任何插槽回调。继续画就等于对用户与屏读器
-            // 谎报"这一格装了剪辑 / 这一格被选中"。
-            // 真落地时要先有槽位来源（投影 → 注入平行数组），再把底色 / 文字 / 选中
-            // 分别绑到真实读数上；在那之前三处一律不编。
-            background: Tokens.bg-panel;
+            // ⭐ 逐格激发落地：底色 / 文字 / 选中 / 播放指示全部只绑投影。
+            // 投影下标与循环同序（轨优先）：`track_index * scenes.length + scene_index`。
+            private property <int> flat_index: track_index * root.scenes.length + scene_index;
+            private property <bool> occupied: flat_index < root.slot-occupied.length && root.slot-occupied[flat_index];
+            private property <bool> playing: root.playing-track-index == track_index && root.playing-scene-index == scene_index;
+            private property <bool> selected: root.selected-track-index == track_index && root.selected-scene-index == scene_index;
+            background: playing
+                ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised)
+                : (selected ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel-alt) : (occupied ? Tokens.bg-panel : Tokens.bg-shell));
             border-radius: Tokens.radius-md;
-            border-width: 1px;
-            border-color: Tokens.line;
+            border-width: playing || selected ? 2px : 1px;
+            border-color: playing ? Tokens.gold-bright : (selected ? Tokens.gold : (occupied ? Tokens.gold-deep : Tokens.line));
             clip: true;
             // ⭐ `T-FIX-226`：装不下的场景行不画（与轨道列同一口径）。
             visible: scene_index < root.visible-scene-count;
-            accessible-role: list-item;
+            accessible-role: button;
             accessible-id: "slot-" + track_index + "-" + scene_index + "-cell";
-            accessible-label: root.tracks[track_index] + " · " + scene_name;
+            accessible-label: root.tracks[track_index] + " · " + scene_name + " · " + (occupied ? root.slot-labels[flat_index] : @tr("空插槽"));
             accessible-item-index: scene_index;
             accessible-item-count: root.scenes.length;
-            // 没有点击落点 ⇒ 不声称可选；没有选中状态 ⇒ 不声称已选中。
-            accessible-item-selectable: false;
-            accessible-item-selected: false;
+            accessible-item-selectable: occupied;
+            accessible-item-selected: selected;
+            accessible-action-default => { root.clip-launch(track_index, scene_index); }
 
             UiText {
                 x: Tokens.space-3;
                 y: Tokens.space-3;
                 width: parent.width - 12px;
                 height: 16px;
-                text: scene_name;
-                color: Tokens.gold;
+                text: occupied ? root.slot-labels[flat_index] : @tr("空插槽");
+                color: occupied ? Tokens.gold : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 overflow: elide;
+            }
+
+            UiMonoText {
+                x: Tokens.space-3;
+                y: 30px;
+                width: parent.width - 12px;
+                height: 14px;
+                text: playing ? @tr("▶ 正在播放") : (selected ? @tr("已排队") : (occupied ? @tr("点按激发") : ""));
+                color: playing ? Tokens.gold-bright : Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            slot_touch := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                clicked => { root.clip-launch(track_index, scene_index); }
             }
         }
     }
@@ -311,6 +341,29 @@ export component SessionView inherits Rectangle {
             width: parent.width;
             height: parent.height;
             text: root.scene-launch-status;
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            overflow: elide;
+        }
+    }
+
+    // ----------------------------------- 逐格激发的**如实回执**（新通路）
+    Rectangle {
+        x: 8px;
+        y: 32px + 68px * root.visible-scene-count + 80px;
+        width: max(0px, root.width - 16px);
+        height: 16px;
+        accessible-role: text;
+        accessible-id: "session-clip-launch-status";
+        accessible-label: @tr("逐格激发状态");
+        accessible-value: root.clip-launch-status;
+
+        UiText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: root.clip-launch-status;
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             overflow: elide;

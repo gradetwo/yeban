@@ -66,7 +66,7 @@
 //! 判据 `transport_rt_zero_alloc`（`harness = false` 的计数型分配器）实测窗口内
 //! `allocations == 0 && deallocations == 0`。
 
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use yeban_model::LaunchQuantization;
 use yeban_model::PPQ;
@@ -684,6 +684,9 @@ pub struct TransportMirror {
     commands_applied: AtomicU64,
     quanta_played: AtomicU64,
     ticks_advanced: AtomicU64,
+    /// ⭐ 逐格片段激发是否真的在响（与走带读数分开：它不参与 seqlock 的
+    /// 一致性配对，只作 UI 指示；`false` 是默认，⛔ 不靠状态行猜）。
+    clip_launch_active: AtomicBool,
 }
 
 impl Default for TransportMirror {
@@ -704,6 +707,7 @@ impl TransportMirror {
             commands_applied: AtomicU64::new(0),
             quanta_played: AtomicU64::new(0),
             ticks_advanced: AtomicU64::new(0),
+            clip_launch_active: AtomicBool::new(false),
         }
     }
 
@@ -722,6 +726,17 @@ impl TransportMirror {
         self.ticks_advanced
             .store(transport.ticks_advanced, Ordering::Relaxed);
         self.version.fetch_add(1, Ordering::Release);
+    }
+
+    /// **实时侧**发布逐格激发指示（一次原子写；⛔ 不进 seqlock）。
+    pub fn store_clip_launch_active(&self, active: bool) {
+        self.clip_launch_active.store(active, Ordering::Release);
+    }
+
+    /// 控制侧读逐格激发指示（默认 `false`）。
+    #[must_use]
+    pub fn clip_launch_active(&self) -> bool {
+        self.clip_launch_active.load(Ordering::Acquire)
     }
 
     /// 控制侧读取一个**一致**的读数。

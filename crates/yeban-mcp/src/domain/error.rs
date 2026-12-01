@@ -251,7 +251,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         // 多 take 线：带组删除 / 组与循环共存 —— 资源当前处于冲突状态。
         | ModelError::TakeGroupBlocksRemoval { .. }
         | ModelError::TakeGroupOnLoopingPlacement { .. }
-        | ModelError::RoutingNodeInUse { .. } => ErrorCode::Conflict,
+        | ModelError::RoutingNodeInUse { .. }
+        // Session 槽位指向别的轨上的摆放：资源存在但归属冲突。
+        | ModelError::SceneSlotTrackMismatch { .. } => ErrorCode::Conflict,
     }
 }
 

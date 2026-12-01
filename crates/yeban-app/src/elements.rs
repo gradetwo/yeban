@@ -903,12 +903,22 @@ impl ElementRegistry {
                 &format!("Session 轨道 {}", track.name),
                 false,
             );
-            for (scene_index, _scene) in view.scenes.iter().enumerate() {
+            for (scene_index, scene) in view.scenes.iter().enumerate() {
+                let label = view.session_slot_at(track_index, scene_index).map_or_else(
+                    || "空插槽".to_owned(),
+                    |slot| {
+                        if slot.occupied {
+                            slot.label.clone()
+                        } else {
+                            "空插槽".to_owned()
+                        }
+                    },
+                );
                 registry.add(
                     &format!("slot-{track_index}-{scene_index}-cell"),
-                    ElementKind::ListItem,
+                    ElementKind::Button,
                     "workspace/session_view.slint",
-                    &format!("轨道 {} 的场景插槽 {scene_index}", track.name),
+                    &format!("{} · {} · {label}", track.name, scene.name),
                     false,
                 );
             }
@@ -953,6 +963,13 @@ impl ElementRegistry {
             ElementKind::Text,
             "workspace/session_view.slint",
             "场景启动状态",
+            false,
+        );
+        registry.add(
+            "session-clip-launch-status",
+            ElementKind::Text,
+            "workspace/session_view.slint",
+            "逐格激发状态",
             false,
         );
         // ⭐ 任务单 `#190`：画布装不下的轨道列**如实报数**（场景列原先按 `tracks.length`

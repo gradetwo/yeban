@@ -12509,6 +12509,7 @@ fn compile_inner(
                     name: String::new(),
                     tempo: None,
                     color: None,
+                    slots: Default::default(),
                 });
                 Op::SetScene {
                     scene_id: *scene_id,

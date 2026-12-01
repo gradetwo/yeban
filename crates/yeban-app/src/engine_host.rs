@@ -939,6 +939,52 @@ impl SceneLaunchDisposition {
     }
 }
 
+/// ⭐ **一次逐格片段激发请求的落点**（与 [`SceneLaunchDisposition`] 分开：
+/// 格子激发多出"槽位不存在 / 空槽 / 分支忙 / 时值为空"四种产品侧的响亮拒绝）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLaunchDisposition {
+    /// 控制驱动：已在实时运行时上武装。
+    Direct,
+    /// 设备腿：已写进既有事件环，回调在量子边界武装。
+    QueuedToDevice,
+    /// 事件环满：⛔ 一条都没写进去。
+    EventQueueFull,
+    /// 没有引擎 / 没有走带读数：⛔ 一位都没动。
+    NoEngine,
+    /// 目标轨或摆放不存在（调用方应把它当"这一格没有片段"）。
+    SlotNotFound,
+    /// 第二分支还没挂（设备腿换代的极窄窗口）。
+    NoBranch,
+    /// 第二分支正在 A/B 盲听或已在激发另一格。
+    Busy,
+    /// 片段时值为零（结束 tick 不晚于切换 tick）。
+    EmptySpan,
+    /// 投影失败（人话原因已进 [`Self::ClipLaunchDisposition`] 的调用方回执）。
+    ProjectionError,
+}
+
+impl ClipLaunchDisposition {
+    /// 这次请求**是否真的送到了引擎**（两个成功变体之一）。
+    #[must_use]
+    pub const fn is_delivered(self) -> bool {
+        matches!(self, Self::Direct | Self::QueuedToDevice)
+    }
+}
+
+/// ⭐ 逐格激发**过滤投影**的判据读数：只含目标摆放，其他轨一条不剩。
+///
+/// 这是给测试/审计看的探针，⛔ 不是第二份播放事实源；UI 的选中/播放仍读
+/// `TransportMirror::clip_launch_active`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipLaunchProbe {
+    /// 目标轨。
+    pub track_id: EntityId,
+    /// 目标摆放。
+    pub placement_id: EntityId,
+    /// 过滤后工程里的摆放总数（验收要求 = 1）。
+    pub clip_count: usize,
+}
+
 /// ⭐ 任务单 `T-FIX-271`：一批走带命令的**如实落点**（"写进环几条 / 是否真落地"）。
 ///
 /// 为什么需要它：设备腿的回执曾经只等 `TransportReading::commands_applied` 这个**全局累计
@@ -1097,6 +1143,12 @@ pub struct EngineHost {
     /// * 引擎侧 `end_audition` 只关 `audition_active` 不拆分支 ⇒ 「结束再开始」
     ///   复用同一分支，换提案才 publish。
     audition_branch: Option<AuditionBranch>,
+    /// ⭐ 逐格激发用的**最近一版完整工程**（`reload` / `publish_project` 的唯一写者）。
+    /// 片段激发要按目标摆放过滤工程，而宿主回调不必再拿一份 `Rc<工程>`；这里存的是
+    /// 已经发布到引擎的那一版，⛔ 不是 UI 线程的第二份事实源。
+    last_project: Option<YebanProjectV1>,
+    /// 最近一次逐格激发的过滤投影探针（`None` ＝ 还没成功过滤过）。
+    last_clip_launch_probe: Option<ClipLaunchProbe>,
     /// 最近一次发布所依据的工程标记（[`EngineHost::should_publish`] 的比较基准）。
     ///
     /// `None` = 还没有发布过（或刚 `reload` 过 ⇒ 由调用方用
@@ -1795,6 +1847,7 @@ impl EngineHost {
         self.stats_mirror = Some(stats_mirror);
         self.generation = generation;
         self.snapshot_revision = revision;
+        self.last_project = Some(project.clone());
         // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
         self.automation_last_values.clear();
         // 新运行时 ⇒ 墙钟泵送的锚点与余帧一起清掉（旧一代的时间线不带到新一代）。
@@ -1895,6 +1948,7 @@ impl EngineHost {
             return Err(EngineHostError::NoEngine);
         };
         let channels = current_snapshot.channels().max(1);
+        let clip_main_snapshot = std::sync::Arc::clone(&current_snapshot);
         let new_slot = SnapshotSlot::from_arc(current_snapshot);
         let before = self.transport();
         let FreshRuntime {
@@ -1933,6 +1987,15 @@ impl EngineHost {
         self.sync_monitor_controls(&runtime);
         self.restore_band_solo(&mut runtime);
 
+        // ⭐ 逐格片段激发：设备腿的第二次 attach 只能发生在这里（运行时马上
+        // move 进回调，之后没有 `&mut` 可 attach）。分支槽先放当前快照，
+        // 第一次点格子时宿主再 publish 只含目标片段的那一份。
+        let (clip_branch, clip_retire) = audition::branch_from_snapshots(
+            std::sync::Arc::clone(&clip_main_snapshot),
+            clip_main_snapshot,
+        );
+        runtime.attach_audition_branch(&clip_branch.proposal_slot, clip_retire);
+
         // 3) 开设备（失败 ⇒ 手里那一代一位不动）：把已装箱的运行时直接移入回调，
         // 避免在调用栈上按值搬运整份 EngineRuntime。
         // ⭐ T-FIX-71：选设备的名字在这一步进引擎（`None` = 默认设备，现行为）。
@@ -1951,9 +2014,9 @@ impl EngineHost {
 
         // 5) 装机（只有到这里，旧的一代才被替换）。
         self.close_device();
-        // ⭐ T-FIX-259：运行时已 move 进回调线程，手里那份盲听分支句柄随之失效，
-        // 如实清空 —— 设备腿形态下盲听不可用（[`Self::toggle_audition`] 会报 Unavailable）。
-        self.audition_branch = None;
+        // ⭐ T-FIX-259：运行时已 move 进回调线程，旧的分支句柄已失效；
+        // 逐格激发分支是刚刚 attach 的那一根，句柄要留给设备腿 publish 用。
+        self.audition_branch = Some(clip_branch);
         self.runtime = None;
         self.slot = Some(new_slot);
         self.events = Some(events);
@@ -2076,6 +2139,7 @@ impl EngineHost {
         }
         self.snapshot_revision = revision;
         self.last_mark = Some(mark);
+        self.last_project = Some(project.clone());
         Ok(PublishOutcome::Published(revision))
     }
 
@@ -3325,6 +3389,158 @@ impl EngineHost {
         }
     }
 
+    /// ⭐ **产品路径的逐格片段激发**（Session View 的格子 → 引擎）。
+    ///
+    /// 只把**目标摆放**留在这条轨上、其余轨的摆放全部拿掉，投影成一份快照；
+    /// 再把该摆放的时间轴起点平移到 `switch_tick`（量化边界）。第二分支在
+    /// 同一根既有渲染管道上等功率切入 ⇒ 播放的只有这一格片段；片段时值走完
+    /// 后由实时侧自动关回主线（见 `EngineRuntime::begin_clip_launch`）。
+    ///
+    /// 返回 [`ClipLaunchDisposition`]；没有引擎、槽位不存在、分支忙、时值为零、
+    /// 环满、投影失败全部如实报告，⛔ 不静默报成功。
+    ///
+    /// # Errors
+    ///
+    /// 本函数不返回 `Result`；失败原因在返回值的变体里。
+    pub fn queue_clip_launch(
+        &mut self,
+        track_id: EntityId,
+        placement_id: EntityId,
+        quantization: LaunchQuantization,
+        time_signature: TimeSignature,
+    ) -> ClipLaunchDisposition {
+        let Some(project) = self.last_project.clone() else {
+            return ClipLaunchDisposition::NoEngine;
+        };
+        let project = &project;
+        let Some(reading) = self.transport_mirror.as_ref().map(|mirror| mirror.read()) else {
+            return ClipLaunchDisposition::NoEngine;
+        };
+        let start_transport = !reading.state.is_running();
+        let Some(track) = project.tracks.get(&track_id) else {
+            return ClipLaunchDisposition::SlotNotFound;
+        };
+        let Some(placement) = track.clips.get(&placement_id).copied() else {
+            return ClipLaunchDisposition::SlotNotFound;
+        };
+        let duration_ticks = placement.duration_ticks;
+        if duration_ticks == 0 {
+            return ClipLaunchDisposition::EmptySpan;
+        }
+        let switch_tick = yeban_engine::transport::next_launch_quantization_tick(
+            reading.position_ticks,
+            quantization,
+            time_signature,
+        );
+        // 停住态点击：量化点只是**起播时刻**，走带从当前停住位置开始跑；
+        // 片段必须摆在这个停住位置（通常是 0），否则起播后还要空等一个量化档才响。
+        let clip_start_tick = if start_transport {
+            reading.position_ticks
+        } else {
+            switch_tick
+        };
+        let end_tick = if start_transport {
+            duration_ticks
+        } else {
+            switch_tick.saturating_add(duration_ticks)
+        };
+
+        // 只留目标摆放：其余轨清空；目标摆放起点平移到量化边界（停住态是 0）。
+        let mut filtered = project.clone();
+        for target in filtered.tracks.values_mut() {
+            target.clips.clear();
+        }
+        let Some(target_track) = filtered.tracks.get_mut(&track_id) else {
+            return ClipLaunchDisposition::SlotNotFound;
+        };
+        let mut launched = placement;
+        launched.start_tick = clip_start_tick;
+        target_track.clips.insert(placement_id, launched);
+        // take 组引用的是原摆放；过滤后的工程只剩这一条，分组描述不再参与发声。
+        filtered.take_groups.clear();
+        self.last_clip_launch_probe = Some(ClipLaunchProbe {
+            track_id,
+            placement_id,
+            clip_count: filtered
+                .tracks
+                .values()
+                .map(|candidate| candidate.clips.len())
+                .sum(),
+        });
+
+        let snapshot = match EngineSnapshot::from_project(&filtered, 2) {
+            Ok(snapshot) => std::sync::Arc::new(snapshot),
+            Err(_) => return ClipLaunchDisposition::ProjectionError,
+        };
+        let snapshot = match self.arm_pending_sfz_into_snapshot((*snapshot).clone()) {
+            Ok(snapshot) => std::sync::Arc::new(snapshot),
+            Err(_) => return ClipLaunchDisposition::ProjectionError,
+        };
+        let snapshot =
+            std::sync::Arc::new(self.arm_audio_clips_into_snapshot(&filtered, (*snapshot).clone()));
+
+        if let Some(runtime) = self.runtime.as_deref_mut() {
+            // 盲听 A/B 正占着第二分支 ⇒ 响亮拒绝，⛔ 不发布过滤快照污染它。
+            if runtime.is_auditioning() || runtime.is_clip_launching() {
+                return ClipLaunchDisposition::Busy;
+            }
+            if self.audition_branch.is_none() {
+                let Some(main_snapshot) = self.slot.as_ref().map(|slot| slot.current()) else {
+                    return ClipLaunchDisposition::NoEngine;
+                };
+                let (branch, retire) = audition::branch_from_snapshots(
+                    main_snapshot,
+                    std::sync::Arc::clone(&snapshot),
+                );
+                runtime.attach_audition_branch(&branch.proposal_slot, retire);
+                self.audition_branch = Some(branch);
+            }
+            if let Some(branch) = self.audition_branch.as_mut() {
+                branch.proposal_slot.publish((*snapshot).clone());
+                branch.proposal_snapshot = snapshot;
+            }
+            return match runtime.begin_clip_launch(
+                switch_tick,
+                end_tick,
+                time_signature,
+                start_transport,
+            ) {
+                Ok(()) => ClipLaunchDisposition::Direct,
+                Err(yeban_engine::rt::ClipLaunchRefusal::Busy) => ClipLaunchDisposition::Busy,
+                Err(yeban_engine::rt::ClipLaunchRefusal::EmptySpan) => {
+                    ClipLaunchDisposition::EmptySpan
+                }
+                Err(yeban_engine::rt::ClipLaunchRefusal::NoBranch) => {
+                    ClipLaunchDisposition::NoBranch
+                }
+            };
+        }
+
+        // 设备腿：运行时不在本线程，只能读镜面；已在响就响亮拒绝。
+        if self.is_clip_launching() == Some(true) {
+            return ClipLaunchDisposition::Busy;
+        }
+        let Some(branch) = self.audition_branch.as_mut() else {
+            return ClipLaunchDisposition::NoBranch;
+        };
+        branch.proposal_slot.publish((*snapshot).clone());
+        branch.proposal_snapshot = snapshot;
+        let Some(sender) = self.events.as_mut() else {
+            return ClipLaunchDisposition::NoEngine;
+        };
+        let written = sender.publish(&[EngineEvent::ClipLaunch {
+            switch_tick,
+            end_tick,
+            time_signature,
+            start_transport,
+        }]);
+        if written == 1 {
+            ClipLaunchDisposition::QueuedToDevice
+        } else {
+            ClipLaunchDisposition::EventQueueFull
+        }
+    }
+
     /// 频段独奏（Songmap follow-ons (a)）：设定监听总线的独奏频段。
     ///
     /// 与 [`Self::queue_scene_launch`] 同一条双腿口径：运行时还在本线程时直接调
@@ -3383,6 +3599,23 @@ impl EngineHost {
         self.runtime
             .as_deref()
             .map(EngineRuntime::scene_launches_applied)
+    }
+
+    /// ⭐ 最近一次逐格激发的过滤投影探针（测试/审计用，见 [`ClipLaunchProbe`]）。
+    #[must_use]
+    pub const fn last_clip_launch_probe(&self) -> Option<ClipLaunchProbe> {
+        self.last_clip_launch_probe
+    }
+
+    /// ⭐ 逐格片段激发是否**真的在响**（设备腿也读得到，因为读数走
+    /// `TransportMirror` 的原子指示而不是 `&mut EngineRuntime`）。
+    ///
+    /// `None` = 还没有引擎；`Some(false)` = 引擎在、当前没有片段在响。
+    #[must_use]
+    pub fn is_clip_launching(&self) -> Option<bool> {
+        self.transport_mirror
+            .as_ref()
+            .map(|mirror| mirror.clip_launch_active())
     }
 
     /// 等设备回调把**至少** `expected` 条命令应用掉（控制线程，有界轮询）。

@@ -4869,6 +4869,7 @@ mod tests {
                     name: "Scene 1".to_owned(),
                     tempo: None,
                     color: None,
+                    slots: Default::default(),
                 },
             )]),
             clip_pool: BTreeMap::from([(f.clip, clip), (f.audio_clip, audio_clip)]),
@@ -4937,6 +4938,7 @@ mod tests {
             name: "Scene 2".to_owned(),
             tempo: Some(140.0),
             color: None,
+            slots: Default::default(),
         };
         let target_volume = AutomationTarget::TrackVolume { track_id: f.lead };
         let target_pan = AutomationTarget::TrackPan { track_id: f.lead };
@@ -5563,12 +5565,14 @@ mod tests {
                     name: "Scene 1".to_owned(),
                     tempo: None,
                     color: None,
+                    slots: Default::default(),
                 }),
                 new_scene: SceneV3 {
                     id: f.scene,
                     name: "Scene 1".to_owned(),
                     tempo: Some(120.0),
                     color: None,
+                    slots: Default::default(),
                 },
             },
             Op::SetScene {
@@ -5583,6 +5587,7 @@ mod tests {
                     name: "Scene 1".to_owned(),
                     tempo: None,
                     color: None,
+                    slots: Default::default(),
                 },
             },
             Op::Batch {
@@ -8673,6 +8678,7 @@ mod tests {
                             name: previous.name.clone(),
                             tempo: Some(120.0),
                             color: previous.color.clone(),
+                            slots: Default::default(),
                         },
                     };
                 }
@@ -8686,6 +8692,7 @@ mod tests {
                             name: "Generated".to_owned(),
                             tempo: None,
                             color: None,
+                            slots: Default::default(),
                         },
                     };
                 }

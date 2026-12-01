@@ -181,6 +181,34 @@ pub fn project_branch(
     ))
 }
 
+/// ⭐ **由两份已投影的快照直接构造分支**（逐格片段激发用：提案快照已经带着
+/// SFZ/音频资产，不能让 [`project_branch`] 再按工程重投影一份没有资产的）。
+///
+/// 两份快照必须来自**同一份工程拓扑**（只允许 clips 不同）；拓扑比对仍由
+/// `begin_clip_launch` 之后的第一帧渲染前的既有准入保证。
+///
+/// # Errors
+///
+/// 不返回错误；槽构造本身不失败（容量问题由 `SnapshotSlot::new` 的既有契约处理）。
+#[must_use]
+pub fn branch_from_snapshots(
+    main_snapshot: std::sync::Arc<EngineSnapshot>,
+    proposal_snapshot: std::sync::Arc<EngineSnapshot>,
+) -> (AuditionBranch, yeban_engine::snapshot::RetireProducer) {
+    let main_slot = SnapshotSlot::new((*main_snapshot).clone());
+    let proposal_slot = SnapshotSlot::new((*proposal_snapshot).clone());
+    let (retire, _retire_queue) = yeban_engine::snapshot::retire_channel(RETIRE_CAPACITY);
+    (
+        AuditionBranch {
+            main_slot,
+            proposal_slot,
+            main_snapshot,
+            proposal_snapshot,
+        },
+        retire,
+    )
+}
+
 /// ⭐ 本模块自用的撤回通道容量（⭐ 与 `engine_host::RETIRE_CAPACITY` 同量级；本模块
 /// ⛔ 不 import 那个私有常量）。
 const RETIRE_CAPACITY: usize = 32;

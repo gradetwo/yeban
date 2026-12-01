@@ -1141,6 +1141,14 @@
               "string",
               "null"
             ]
+          },
+          "slots": {
+            "type": "object",
+            "description": "Session clip slots: EntityId of track -> EntityId of clip placement owned by that track. Empty/absent = no clips loaded in this scene.",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+            }
           }
         }
       }

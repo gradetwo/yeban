@@ -2757,6 +2757,7 @@ pub fn build_live_ui_with(
     host::wire_ruler_seek(&window, Rc::clone(&engine), Rc::clone(&live_view));
     host::wire_section_seek(&window, Rc::clone(&engine), Rc::clone(&live_view));
     host::wire_scene_launch(&window, Rc::clone(&engine), Rc::clone(&live_view));
+    host::wire_clip_launch(&window, Rc::clone(&engine), Rc::clone(&live_view));
     // T-FIX-1021：有撤销端口时，把需要 port/engine/view 的 Aether 模型动作
     // 接到与生产完全相同的 `wire_aether_actions`。它必须在其余 `wire_*` 之后、
     // 与 `main.rs` 的生产顺序一致；无端口时退回共享的 UI-only 转发层，

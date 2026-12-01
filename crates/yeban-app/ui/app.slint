@@ -924,6 +924,14 @@ export component MainWindow inherits Window {
     in-out property <[string]> scene-color-labels: [];
     in-out property <[color]> scene-colors: [];
     in-out property <string> scene-launch-status: "";
+    // ⭐ 逐格激发：投影平行数组（轨优先）与引擎真实播放读数。
+    in-out property <[string]> session-slot-labels: [];
+    in-out property <[bool]> session-slot-occupied: [];
+    in-out property <string> session-clip-launch-status: "";
+    in-out property <int> session-playing-track-index: -1;
+    in-out property <int> session-playing-scene-index: -1;
+    in-out property <int> session-selected-track-index: -1;
+    in-out property <int> session-selected-scene-index: -1;
     in-out property <[string]> scene-names: [];
     in-out property <[string]> section-color-labels: [];
     in-out property <[color]> section-colors: [];
@@ -1369,6 +1377,7 @@ export component MainWindow inherits Window {
     callback save-project();
     callback save-project-as();
     callback scene-launch(int);
+    callback clip-launch(int, int);
     callback scroll-requested(length);
     callback section-seek(int);
     callback select-sidebar-category(int);
@@ -2382,7 +2391,15 @@ export component MainWindow inherits Window {
                     current-scene-index: root.current-scene-index;
                     current-scene-name: root.current-scene-name;
                     scene-launch-status: root.scene-launch-status;
+                    slot-labels: root.session-slot-labels;
+                    slot-occupied: root.session-slot-occupied;
+                    clip-launch-status: root.session-clip-launch-status;
+                    playing-track-index: root.session-playing-track-index;
+                    playing-scene-index: root.session-playing-scene-index;
+                    selected-track-index: root.session-selected-track-index;
+                    selected-scene-index: root.session-selected-scene-index;
                     scene-launch(i) => { root.scene-launch(i); }
+                    clip-launch(t, s) => { root.clip-launch(t, s); }
                     back-to-arrangement => { root.back-to-arrangement(); }
                 }
 

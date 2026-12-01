@@ -712,6 +712,17 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.scene_color_labels(),
         |model| ui.set_scene_color_labels(model),
     );
+    // ⭐ 逐格激发：投影平行数组（轨优先）。界面只读这两份，⛔ 不按坐标编图案。
+    write_strings_if_changed(
+        ui.get_session_slot_labels(),
+        &view.session_slot_labels(),
+        |model| ui.set_session_slot_labels(model),
+    );
+    write_slice_if_changed(
+        ui.get_session_slot_occupied(),
+        &view.session_slot_occupied(),
+        |model| ui.set_session_slot_occupied(model),
+    );
     // ⭐ 任务单 `#283`：**当前场景**的唯一注入点（完整重投影 ⇒ 回到投影的读数；
     // 场景按钮点击走同一个写者 [`apply_current_scene`]，⛔ 不各写一份）。
     apply_current_scene(ui, view.current_scene.as_ref());
@@ -1297,6 +1308,111 @@ pub fn wire_scene_launch(
 /// 它只写一个文本属性；默认是 `""`（没有启动过 ⇒ 不占视觉空间）。
 fn set_scene_launch_status(ui: &MainWindow, text: &str) {
     ui.set_scene_launch_status(text.into());
+}
+
+/// ⭐ **逐格片段激发**的宿主回调（Session 矩阵格 → `EngineHost::queue_clip_launch`）。
+///
+/// 空槽位**不调用引擎**、不写选中/播放指示，只把原因写进状态行；目标格不存在、
+/// 身份解析失败、工程没有打开、事件环满、分支忙也全部响亮回执。只有真的送达
+/// 才写"已排队"与选中格；"正在播放"由心跳按引擎/镜面的真实指示更新。
+pub fn wire_clip_launch(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    view: Rc<RefCell<ViewState>>,
+) {
+    let weak = slint::ComponentHandle::as_weak(ui);
+    ui.on_clip_launch(move |track_index, scene_index| {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let (Ok(track_index), Ok(scene_index)) =
+            (usize::try_from(track_index), usize::try_from(scene_index))
+        else {
+            set_clip_launch_status(&ui, "格子下标非法：没有激发任何片段");
+            return;
+        };
+        let slot = view
+            .borrow()
+            .session_slot_at(track_index, scene_index)
+            .cloned();
+        let Some(slot) = slot else {
+            set_clip_launch_status(&ui, "这个格子已经不在当前工程里（投影之后被删？）");
+            return;
+        };
+        if !slot.occupied {
+            set_clip_launch_status(
+                &ui,
+                &format!(
+                    "空槽位：{} · 场景 {} 没有片段，没有激发",
+                    slot.track_id, slot.scene_id
+                ),
+            );
+            return;
+        }
+        let (Some(track_id), Some(placement_id)) = (
+            slot.track_id.parse::<EntityId>().ok(),
+            slot.placement_id
+                .as_deref()
+                .and_then(|id| id.parse::<EntityId>().ok()),
+        ) else {
+            set_clip_launch_status(&ui, "格子身份解析失败：没有激发任何片段");
+            return;
+        };
+        let (quantization, time_signature) = {
+            let view = view.borrow();
+            (
+                view.launch_quantization,
+                yeban_model::TimeSignature {
+                    numerator: view.time_signature_numerator,
+                    denominator: view.time_signature_denominator,
+                },
+            )
+        };
+        let disposition = engine.borrow_mut().queue_clip_launch(
+            track_id,
+            placement_id,
+            quantization,
+            time_signature,
+        );
+        if !disposition.is_delivered() {
+            let reason = match disposition {
+                crate::engine_host::ClipLaunchDisposition::EventQueueFull => {
+                    "事件环满：这次激发没有送到引擎（再按一次）"
+                }
+                crate::engine_host::ClipLaunchDisposition::NoEngine => {
+                    "引擎没起来：这次激发没有送到引擎"
+                }
+                crate::engine_host::ClipLaunchDisposition::NoBranch => {
+                    "引擎的第二分支还没挂上：这次激发没有送到引擎"
+                }
+                crate::engine_host::ClipLaunchDisposition::Busy => {
+                    "引擎正在盲听或激发另一格：这次激发没有送出"
+                }
+                crate::engine_host::ClipLaunchDisposition::EmptySpan => {
+                    "这个片段时值为零：没有可激发的播放区间"
+                }
+                crate::engine_host::ClipLaunchDisposition::SlotNotFound => {
+                    "格子的片段已经不在工程里：没有激发"
+                }
+                crate::engine_host::ClipLaunchDisposition::ProjectionError => {
+                    "片段投影失败：这次激发没有送到引擎"
+                }
+                _ => "激发没有送到引擎",
+            };
+            set_clip_launch_status(&ui, reason);
+            return;
+        }
+        let label = slot.label.clone();
+        ui.set_session_selected_track_index(i32::try_from(track_index).unwrap_or(-1));
+        ui.set_session_selected_scene_index(i32::try_from(scene_index).unwrap_or(-1));
+        set_clip_launch_status(&ui, &format!("已排队：{label}（到量化点触发）"));
+    });
+}
+
+/// 逐格激发的状态行（唯一写者：本文件的 `wire_clip_launch` / 心跳收尾）。
+fn set_clip_launch_status(ui: &MainWindow, text: &str) {
+    ui.set_session_clip_launch_status(text.into());
 }
 
 /// 从“已排队：名字”/“已开始：名字（…）”里取出场景名，供“已生效”回执复用。
@@ -9331,6 +9447,7 @@ impl ProductionLoop {
         // ⛔ 顺序：必须在 `publish_project` 之后 —— 它读的就是那一步的结局。
         // ⛔ 它**不是**第 5 个"必做步骤"：它只写一个 Slint 属性（无 I/O、无分配上限、
         //   不阻塞），即使失败也不影响前三步的读数。
+        let clip_launching = engine.is_clip_launching();
         drop(engine);
         if let Some(applied) = scene_applied {
             if applied > self.scene_applied_seen {
@@ -9343,6 +9460,28 @@ impl ProductionLoop {
             } else if applied < self.scene_applied_seen {
                 // 引擎换代（重建）⇒ 计数从 0 起算；只对齐基准，不改回执。
                 self.scene_applied_seen = applied;
+            }
+        }
+        // ⭐ 逐格激发的真实播放指示：只有引擎/镜面说"已越过量化点"才写播放态；
+        // 到点收尾后自动清掉，⛔ 不靠状态行文本猜。
+        if let Some(clip_active) = clip_launching {
+            let selected_track = ui.get_session_selected_track_index();
+            let selected_scene = ui.get_session_selected_scene_index();
+            if clip_active && selected_track >= 0 && selected_scene >= 0 {
+                if ui.get_session_playing_track_index() < 0 {
+                    ui.set_session_playing_track_index(selected_track);
+                    ui.set_session_playing_scene_index(selected_scene);
+                    let status = ui.get_session_clip_launch_status();
+                    if status.starts_with("已排队") {
+                        set_clip_launch_status(ui, "正在播放：该格片段");
+                    }
+                }
+            } else if !clip_active && ui.get_session_playing_track_index() >= 0 {
+                ui.set_session_playing_track_index(-1);
+                ui.set_session_playing_scene_index(-1);
+                ui.set_session_selected_track_index(-1);
+                ui.set_session_selected_scene_index(-1);
+                set_clip_launch_status(ui, "已结束：片段播完，回到主线");
             }
         }
         apply_engine_error(

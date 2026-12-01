@@ -2063,6 +2063,18 @@ pub struct SceneV3 {
     /// 界面色标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Session 插槽：`音轨身份 → 该轨上的一条摆放身份`。
+    ///
+    /// 这是 Clip 激发矩阵的**唯一**持久化来源：一格 = (场景, 音轨)，格子里的
+    /// 片段就是这条摆放指向的片段池条目。空表 = 该场景没有装载任何片段
+    /// （旧工程的默认形态；`skip_serializing_if` ⇒ 旧文件逐字节不变）。
+    ///
+    /// 模型只存**关联**，不复制摆放/片段：摆放仍是 `TrackV3::clips` 里的那一条
+    /// （时间轴、长度、静音、take 组都只有一份事实）。跨引用由
+    /// [`YebanProjectV1::validate`] 机械检查（轨存在、摆放存在且**确属该轨**、
+    /// 片段池条目存在）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<EntityId, EntityId>,
 }
 
 impl SceneV3 {
@@ -2879,6 +2891,37 @@ impl YebanProjectV1 {
                 });
             }
             scene.validate()?;
+            // Session 插槽的跨引用：`track` 必须存在，`placement` 必须**住在**
+            // 这条轨上，且它指向的片段池条目存在。三件事任一不成立都响亮拒收：
+            // 一个指向别人轨的摆放会让"格子里是哪条片段"在 UI 与播放器之间
+            // 变成两套答案；一个悬空摆放会让格子永远点不出声音。
+            for (track_id, placement_id) in &scene.slots {
+                let Some(track) = self.tracks.get(track_id) else {
+                    return Err(ModelError::TrackNotFound { id: *track_id });
+                };
+                let Some(placement) = track.clips.get(placement_id) else {
+                    // 摆放存在但不在本轨：给出**专门**的错误，而不是含混的
+                    // `ClipPlacementNotFound`（那种说法会让人去全工程找一条其实
+                    // 存在的摆放）。
+                    if self
+                        .tracks
+                        .values()
+                        .any(|other| other.clips.contains_key(placement_id))
+                    {
+                        return Err(ModelError::SceneSlotTrackMismatch {
+                            scene: *key,
+                            track: *track_id,
+                            placement: *placement_id,
+                        });
+                    }
+                    return Err(ModelError::ClipPlacementNotFound { id: *placement_id });
+                };
+                if !self.clip_pool.contains_key(&placement.clip_id) {
+                    return Err(ModelError::ClipNotFound {
+                        id: placement.clip_id,
+                    });
+                }
+            }
         }
 
         for (key, asset) in &self.assets {
@@ -4497,6 +4540,7 @@ mod tests {
             name: "Verse".to_owned(),
             tempo: Some(1000.0),
             color: None,
+            slots: Default::default(),
         };
         assert_eq!(
             scene.validate(),
@@ -5762,6 +5806,7 @@ mod tests {
             name: "Verse".to_owned(),
             tempo,
             color: None,
+            slots: Default::default(),
         };
         rejects_non_finite_f64("scene.tempo", |value| scene(Some(value)).validate())?;
         for bad in [19.9_f64, 999.5, 0.0, -120.0] {

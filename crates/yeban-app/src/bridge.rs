@@ -4646,6 +4646,27 @@ pub struct SceneView {
     pub color_hex: String,
 }
 
+/// 一个 Session 插槽格子的**真实投影**（`SceneV3::slots` 的消费形态）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSlotView {
+    /// 轨在下标集里的序号（与 `ViewState::tracks` 同序）。
+    pub track_index: usize,
+    /// 场景序号（与 `ViewState::scenes` 同序）。
+    pub scene_index: usize,
+    /// 音轨身份（26 字符规范文本）。
+    pub track_id: String,
+    /// 场景身份（26 字符规范文本）。
+    pub scene_id: String,
+    /// 该格装载的摆放身份；空槽位为 `None`。
+    pub placement_id: Option<String>,
+    /// 摆放指向的片段池条目身份；空槽位为 `None`。
+    pub clip_id: Option<String>,
+    /// 片段显示名；空槽位为空串。
+    pub label: String,
+    /// 本格是否有真实片段（唯一占用判据）。
+    pub occupied: bool,
+}
+
 /// ⭐ 任务单 `#283`：**最近一次已接受的场景启动**的读数（Session View 的"当前场景"）。
 ///
 /// ## 它为什么住在 [`ViewState`] 里，却**不是**投影产物
@@ -4795,6 +4816,8 @@ pub struct ViewState {
     pub sections: Vec<SectionView>,
     /// 全部场景（身份升序）。
     pub scenes: Vec<SceneView>,
+    /// Session 插槽矩阵（**轨优先**：`track_index * scenes.len() + scene_index`）。
+    pub session_slots: Vec<SessionSlotView>,
     /// ⭐ 任务单 `#283`：工程配置的**场景启动量化档**
     /// （[`yeban_model::LaunchQuantization`]，`transport.launch_quantization`）。
     ///
@@ -5294,6 +5317,49 @@ impl ViewState {
             scenes.push(scene_view(scene, index));
         }
 
+        // Session 插槽：轨优先。每一格的三层引用都在模型 `validate` 里钉过；
+        // 这里再做一次 `get` 只是投影的防御（模型与投影同进程，正常恒真）。
+        let scene_count = scenes.len();
+        let track_count = tracks.len();
+        let mut session_slots = Vec::with_capacity(track_count.saturating_mul(scene_count));
+        for (track_index, track) in tracks.iter().enumerate() {
+            for (scene_index, scene) in scenes.iter().enumerate() {
+                let track_entity: EntityId = track
+                    .id
+                    .parse()
+                    .expect("TrackView 的身份来自 EntityId 的规范文本");
+                let scene_entity: EntityId = scene
+                    .id
+                    .parse()
+                    .expect("SceneView 的身份来自 EntityId 的规范文本");
+                let placement_id = project
+                    .scenes
+                    .get(&scene_entity)
+                    .and_then(|scene| scene.slots.get(&track_entity))
+                    .copied();
+                let placement = placement_id.and_then(|id| {
+                    project
+                        .tracks
+                        .get(&track_entity)
+                        .and_then(|track| track.clips.get(&id))
+                });
+                let label = placement
+                    .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                    .map_or_else(String::new, |entry| entry.name.clone());
+                let occupied = placement.is_some();
+                session_slots.push(SessionSlotView {
+                    track_index,
+                    scene_index,
+                    track_id: track.id.clone(),
+                    scene_id: scene.id.clone(),
+                    placement_id: placement_id.map(|id| id.to_canonical_string()),
+                    clip_id: placement.map(|placement| placement.clip_id.to_canonical_string()),
+                    label,
+                    occupied,
+                });
+            }
+        }
+
         // 素材池：`clip_pool` 的**逐条**投影（身份升序）。⛔ 不在这里筛掉 MIDI 条目 ——
         // 面板的"类型"一列要把两种内容都如实标出来（音频 / MIDI）。
         let asset_pool = asset_pool_rows(project);
@@ -5456,6 +5522,7 @@ impl ViewState {
             clips,
             sections,
             scenes,
+            session_slots,
             // ⭐ `#283`：量化档是**工程配置**（投影产物）；"当前场景"是**会话运行态**
             // ⇒ 投影一律写 `None`，只有场景按钮的宿主回调会写它。
             launch_quantization: project.transport.launch_quantization,
@@ -5739,6 +5806,42 @@ impl ViewState {
     #[must_use]
     pub fn scene_names(&self) -> Vec<String> {
         self.scenes.iter().map(|scene| scene.name.clone()).collect()
+    }
+
+    /// Session 插槽格的显示名（轨优先顺序，与 [`Self::session_slots`] 同序）。
+    #[must_use]
+    pub fn session_slot_labels(&self) -> Vec<String> {
+        self.session_slots
+            .iter()
+            .map(|slot| slot.label.clone())
+            .collect()
+    }
+
+    /// 每格是否真的装了片段（唯一占用判据；空槽位恒 `false`）。
+    #[must_use]
+    pub fn session_slot_occupied(&self) -> Vec<bool> {
+        self.session_slots
+            .iter()
+            .map(|slot| slot.occupied)
+            .collect()
+    }
+
+    /// 按 (轨序号, 场景序号) 读一格投影；任一下标越界返回 `None`。
+    #[must_use]
+    pub fn session_slot_at(
+        &self,
+        track_index: usize,
+        scene_index: usize,
+    ) -> Option<&SessionSlotView> {
+        let scene_count = self.scenes.len();
+        if scene_count == 0 {
+            return None;
+        }
+        self.session_slots.get(
+            track_index
+                .checked_mul(scene_count)?
+                .checked_add(scene_index)?,
+        )
     }
 
     /// 场景色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。

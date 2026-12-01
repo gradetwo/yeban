@@ -1682,7 +1682,8 @@ fn wire_callbacks(
     // ⭐ 章节卡片点击 ⇒ 走带定位到段起点（`U-05`）：与上一行**同一对** `Rc`
     // （同一条走带、同一份活投影），落点也是同一个 `commit_seek`。
     host::wire_section_seek(ui, Rc::clone(engine), Rc::clone(&view));
-    host::wire_scene_launch(ui, Rc::clone(engine), view);
+    host::wire_scene_launch(ui, Rc::clone(engine), Rc::clone(&view));
+    host::wire_clip_launch(ui, Rc::clone(engine), view);
     ui.on_run_acoustic_diagnosis(|| trace("run-acoustic-diagnosis"));
 }
 

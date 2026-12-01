@@ -606,6 +606,19 @@ pub enum ModelError {
         id: EntityId,
     },
 
+    /// Session 场景的插槽指向了**别的轨**上的摆放。
+    #[error(
+        "scene `{scene}` slot for track `{track}` points at placement `{placement}` owned by another track"
+    )]
+    SceneSlotTrackMismatch {
+        /// 出问题的场景身份。
+        scene: EntityId,
+        /// 插槽所在的音轨身份。
+        track: EntityId,
+        /// 实际指向的摆放身份（它住在另一条轨上）。
+        placement: EntityId,
+    },
+
     /// 引用了不存在的场景。
     #[error("scene `{id}` not found")]
     SceneNotFound {

@@ -263,7 +263,7 @@ use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT,
 };
-use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS};
+use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
 use crate::routing::{RouteTarget, RoutingPlan};
 use crate::rt_probe::{self, RtDiagEvent};
 use crate::snapshot::{EngineSnapshot, RetireProducer, SnapshotReader, SnapshotSlot};
@@ -1156,6 +1156,30 @@ impl AuditionRefusal {
             Self::DeviceChain => "device-chain",
             Self::AutomationTargets => "automation-targets",
             Self::PdcPlan => "pdc-plan",
+        }
+    }
+}
+
+/// 逐格片段激发的**拒绝原因**（与 [`AuditionRefusal`] 分开：A/B 试听不会
+/// 自动结束，片段激发有明确的结束帧，两者不是同一种生命周期）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLaunchRefusal {
+    /// 运行时没有挂第二分支（宿主必须先 attach）。
+    NoBranch,
+    /// 第二分支正在盲听或已在激发另一格。
+    Busy,
+    /// 片段结束帧不晚于切换帧（时值为空 / 时值换算后没有帧）。
+    EmptySpan,
+}
+
+impl ClipLaunchRefusal {
+    /// 稳定短名（宿主把它写进如实回执）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoBranch => "no-branch",
+            Self::Busy => "busy",
+            Self::EmptySpan => "empty-span",
         }
     }
 }
@@ -3573,6 +3597,15 @@ pub struct EngineRuntime {
     /// [`AuditionRefusal`]）。⛔ 渲染路径**一个字没改** ⇒ 未试听时输出
     /// 仍逐字节不变、RT 成本仍为 0。
     audition_active: bool,
+    /// ⭐ **逐格片段激发**是否正在进行（与 A/B 盲听共用第二分支的渲染管道，
+    /// 但读数与生命周期分开：盲听不会因片段结束而自动关，片段激发会）。
+    clip_launch_active: bool,
+    /// 是否已越过量化切换帧（`false` = 已武装但还在等点）。
+    clip_launch_started: bool,
+    /// 这次激发是否要**在量化点起播**（点击走带停住时 = `true`）。
+    clip_launch_start_transport: bool,
+    /// 逐格激发的**绝对结束帧**（到点自动关 `clip_launch_active`，回到主线）。
+    clip_launch_end_frame: Option<u64>,
     /// ⭐ **排队等待量化点**的场景启动（`None` ＝ 没有排队的启动）。
     ///
     /// ⚠ `None` 时实时路径只多一次 `Option` 判别、⛔ 一个样本都不变 ⇒ 未排队时与
@@ -4582,6 +4615,10 @@ impl EngineRuntime {
             put!(snapshot, SnapshotReader::attach(slot, retire));
             put!(audition, None);
             put!(audition_active, false);
+            put!(clip_launch_active, false);
+            put!(clip_launch_started, false);
+            put!(clip_launch_start_transport, false);
+            put!(clip_launch_end_frame, None);
             put!(pending_launch, None);
             put!(scene_launches_applied, 0);
             put!(events, events);
@@ -5046,9 +5083,78 @@ impl EngineRuntime {
         self.scene_launches_applied
     }
 
-    /// 结束试听（幂等；不分配）。
+    /// 结束试听（幂等；不分配）。逐格激发的读数一并清掉（同一根第二分支）。
     pub fn end_audition(&mut self) {
         self.audition_active = false;
+        self.clip_launch_active = false;
+        self.clip_launch_started = false;
+        self.clip_launch_start_transport = false;
+        self.clip_launch_end_frame = None;
+    }
+
+    /// ⭐ 控制路径：**武装一次逐格片段激发**（与 [`Self::begin_audition`] 共用
+    /// 第二分支的渲染管道与等功率切换，但**生效点由量化档给出**，结束点由片段
+    /// 时值给出）。
+    ///
+    /// 前置：宿主已把**只含目标片段**的快照发布到已挂的第二分支槽
+    /// （[`Self::attach_audition_branch`]），且该片段的时间轴起点＝`switch_tick`。
+    ///
+    /// 返回 `Err` 时**一位都不改**：没有分支 / 正在盲听 / 正在另一格激发 /
+    /// 结束帧不晚于切换帧，全部如实拒绝。
+    ///
+    /// # Errors
+    ///
+    /// [`ClipLaunchRefusal`] 的四个变体。
+    pub fn begin_clip_launch(
+        &mut self,
+        switch_tick: u64,
+        end_tick: u64,
+        time_signature: yeban_model::TimeSignature,
+        start_transport: bool,
+    ) -> Result<(), ClipLaunchRefusal> {
+        if self.audition.is_none() {
+            return Err(ClipLaunchRefusal::NoBranch);
+        }
+        if self.audition_active || self.clip_launch_active {
+            return Err(ClipLaunchRefusal::Busy);
+        }
+        let position_frames = self.transport.position_frames();
+        let switch_frame = self.transport.frames_for_tick(switch_tick);
+        // 停住态起播：`end_tick` 传的是**片段时值**（不是绝对 tick），结束点相对生效帧。
+        let end_frame = if start_transport {
+            switch_frame.saturating_add(self.transport.frames_for_tick(end_tick))
+        } else {
+            self.transport.frames_for_tick(end_tick)
+        };
+        if end_frame <= switch_frame {
+            return Err(ClipLaunchRefusal::EmptySpan);
+        }
+        let sample_rate = self
+            .snapshot
+            .held()
+            .map_or(48_000, |snapshot| snapshot.sample_rate());
+        if let Some(branch) = self.audition.as_mut() {
+            branch.prepare(sample_rate, switch_frame, position_frames);
+        }
+        self.audition_active = true;
+        self.clip_launch_active = true;
+        self.clip_launch_started = false;
+        self.clip_launch_start_transport = start_transport;
+        self.clip_launch_end_frame = Some(end_frame);
+        let _ = time_signature; // 边界已由控制面按同一拍号算好；这里只用绝对 tick。
+        Ok(())
+    }
+
+    /// 逐格激发是否正在进行（宿主/判据读口；⛔ 不是"已排队"）。
+    #[must_use]
+    pub const fn is_clip_launching(&self) -> bool {
+        self.clip_launch_active
+    }
+
+    /// 本次逐格激发的结束帧（`None` ＝ 没有进行中的激发）。
+    #[must_use]
+    pub const fn clip_launch_end_frame(&self) -> Option<u64> {
+        self.clip_launch_end_frame
     }
 
     /// 试听是否已开始。
@@ -5996,6 +6102,10 @@ impl EngineRuntime {
             snapshot,
             audition,
             audition_active,
+            clip_launch_active,
+            clip_launch_started,
+            clip_launch_start_transport,
+            clip_launch_end_frame,
             events,
             control_change,
             meters,
@@ -6437,6 +6547,40 @@ impl EngineRuntime {
             // 零锁、零 I/O），换频段时旧递推不带入新频段。越界下标由滤波器按关闭处理。
             if let EngineEvent::BandSolo { band } = event {
                 band_solo.set_band(band.map(usize::from));
+            }
+            // ⭐ 逐格片段激发（设备腿）：槽里的快照已由宿主发布，事件只负责在
+            // **绝对 tick** 上武装同一根第二分支并设置结束点。
+            if let EngineEvent::ClipLaunch {
+                switch_tick,
+                end_tick,
+                time_signature: _,
+                start_transport,
+            } = event
+            {
+                let position_frames = transport.position_frames();
+                let switch_frame = transport.frames_for_tick(switch_tick);
+                // 与 `begin_clip_launch` 同一口径：停住态起播的 `end_tick` 是时值。
+                let end_frame = if start_transport {
+                    switch_frame.saturating_add(transport.frames_for_tick(end_tick))
+                } else {
+                    transport.frames_for_tick(end_tick)
+                };
+                if end_frame > switch_frame && !*audition_active {
+                    if let Some(branch) = audition.as_mut() {
+                        branch.prepare(
+                            snapshot
+                                .held()
+                                .map_or(48_000, |snapshot| snapshot.sample_rate()),
+                            switch_frame,
+                            position_frames,
+                        );
+                    }
+                    *audition_active = true;
+                    *clip_launch_active = true;
+                    *clip_launch_started = false;
+                    *clip_launch_start_transport = start_transport;
+                    *clip_launch_end_frame = Some(end_frame);
+                }
             }
         });
         *event_bulk_pops = event_bulk_pops.wrapping_add(1);
@@ -7476,7 +7620,51 @@ impl EngineRuntime {
                     branch.blocks_read = branch.blocks_read.saturating_add(1);
                     branch.frames_until_switch =
                         branch.frames_until_switch.saturating_sub(frames as u64);
+                    // ⭐ 停住态点格子：走带是为了让片段有时钟才起播的，⛔ 不是要
+                    // 把整首编排一起放出来。越过量化点后只输出第二分支（目标片段），
+                    // 主线仍在后台推进但静音；片段结束帧一到就恢复主线。
+                    if *clip_launch_active && *clip_launch_started && *clip_launch_start_transport {
+                        let (out_left, out_right) = block.stereo_mut();
+                        for (index, (left, right)) in branch
+                            .block
+                            .left()
+                            .iter()
+                            .zip(branch.block.right())
+                            .take(frames)
+                            .enumerate()
+                        {
+                            out_left[index] = *left;
+                            out_right[index] = *right;
+                        }
+                    }
                 }
+            }
+
+            if *clip_launch_active
+                && !*clip_launch_started
+                && audition
+                    .as_ref()
+                    .is_some_and(|branch| branch.frames_until_switch == 0)
+            {
+                *clip_launch_started = true;
+                if *clip_launch_start_transport && !transport.is_playing() {
+                    // 过滤快照把片段摆在 0、走带也从 0 起跑；量化等待由第二分支
+                    // 的墙钟倒计时完成，⛔ 不在这里 seek（seek 会绕过 #231 的游标搬回）。
+                    let _ = transport.apply(TransportCommand::Play);
+                }
+            }
+
+            // ⭐ 逐格片段激发的**结束点**：片段时值走完 ⇒ 关第二分支，主线恢复。
+            // 只做一次整数比较；⛔ 不在这里再算量化/生效帧（那些在控制路径已定）。
+            if *clip_launch_active
+                && let Some(end_frame) = *clip_launch_end_frame
+                && block_start_frame.saturating_add(frames as u64) >= end_frame
+            {
+                *audition_active = false;
+                *clip_launch_active = false;
+                *clip_launch_started = false;
+                *clip_launch_start_transport = false;
+                *clip_launch_end_frame = None;
             }
 
             // --- 3a') 节拍器咔哒声：**逐轨汇流之后、主总线推子与母线限制器之前** ---
@@ -7696,6 +7884,7 @@ impl EngineRuntime {
         // 无快照时也发布：控制面要能读到"命令已被应用、状态确实变了"，
         // 而不是靠猜。写者在任何情况下都不会等待读者。
         transport.publish(transport_mirror.as_ref());
+        transport_mirror.store_clip_launch_active(*clip_launch_active && *clip_launch_started);
     }
 }
 

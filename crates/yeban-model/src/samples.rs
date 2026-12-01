@@ -513,6 +513,7 @@ pub fn filled_project() -> YebanProjectV1 {
                 name: "Scene 1".to_owned(),
                 tempo: Some(128.0),
                 color: None,
+                slots: Default::default(),
             },
         )]),
         clip_pool: BTreeMap::from([(clip_id, clip), (audio_clip_id, audio_clip)]),
@@ -982,6 +983,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 name: name.to_owned(),
                 tempo: None,
                 color: None,
+                slots: Default::default(),
             },
         );
     }

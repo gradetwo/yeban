@@ -203,6 +203,20 @@ pub enum EngineEvent {
         /// 引擎快照里没有拍号 ⇒ 由控制面给出（与 `queue_scene_launch` 的入参同源）。
         time_signature: TimeSignature,
     },
+    /// ⭐ **逐格片段激发**：设备腿里宿主已把只含目标片段的快照发布到已挂的
+    /// 第二分支槽，这条事件只负责在**量化点**武装与在片段时值末尾收尾。
+    /// 载荷是**绝对 tick**（控制面与实时侧共用同一套
+    /// `next_launch_quantization_tick` 的产物，⛔ 不在回调里另算）。
+    ClipLaunch {
+        /// 生效 tick（量化边界）。
+        switch_tick: u64,
+        /// 结束 tick（片段时值末尾）。
+        end_tick: u64,
+        /// 工程拍号（引擎快照里没有；仅用于诊断/未来边界扩展）。
+        time_signature: TimeSignature,
+        /// 走带停住时是否在量化点起播（与场景启动的 `start_transport` 同义）。
+        start_transport: bool,
+    },
     /// ⭐ **频段独奏（Songmap follow-ons (a)）**：监听总线临时挂带通，只放过一个频段。
     ///
     /// 为什么需要这条事件（而不是只让产品直接调
