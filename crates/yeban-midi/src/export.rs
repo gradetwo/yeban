@@ -1359,7 +1359,7 @@ mod tests {
                 .map(|track| track.channel)
                 .collect::<Vec<_>>(),
             vec![0, 1],
-            "通道按导出顺序 0,1"
+            "通道按 MIDI 槽位 0,1"
         );
         let bytes = export.to_smf_bytes().expect("编码");
         assert_eq!(
@@ -1565,7 +1565,7 @@ mod tests {
         );
     }
 
-    /// 判据 ⑩: 通道按**导出顺序** `i % 16` 取 —— 第 9 条轨道是通道 8，不是 0。
+    /// 判据 ⑩: 通道按**携带 MIDI 的工程轨槽位** `s % 16` 取 —— 第 9 条槽位是通道 8，不是 0。
     ///
     /// 注入实测（本票）：把 `% MIDI_CHANNEL_COUNT`（16）换成 `% 8` 后全绿
     /// （既有判据最多只有 2 条含 MIDI 的轨道 ⇒ 复用边界碰不到）。
@@ -1599,7 +1599,7 @@ mod tests {
         assert_eq!(
             channels,
             (0..9).collect::<Vec<u8>>(),
-            "通道 = 导出顺序 % 16 ⇒ 0,1,…,8"
+            "通道 = MIDI 槽位 % 16 ⇒ 0,1,…,8"
         );
     }
 

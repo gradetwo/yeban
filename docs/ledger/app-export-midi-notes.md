@@ -46,8 +46,10 @@
 
 ```text
   --export-midi <path>     把当前工程导出成**标准 MIDI 文件** (SMF 1): conductor 轨
-                           (tick 0 的 tempo + 拍号) + 每条含 MIDI 的轨道一条 MTrk
-                           (通道按导出顺序 0,1,2,…); **PPQ 与工程一致 (960)**;
+                           (tick 0 的 tempo + 拍号) + 每条可闻且实际有音符的轨道一条 MTrk
+                           (通道按**携带 MIDI 的工程轨槽位** 0,1,2,… 分配; 不可闻轨
+                           保留槽位但不产生 MTrk; 轨通道取首个音符的显式 channel,
+                           无则用槽位); **PPQ 与工程一致 (960)**;
                            字节由 yeban-render 的**唯一** SMF 编码器产出 (ADR-0001 D47),
                            与 --export-elements / --save-as 共用同一份**原子**落盘实现
 ```
@@ -106,8 +108,9 @@ exported-midi: path=song.mid bytes=133 ppq=960 format=parallel tracks=1 notes=6 
 | 工程侧 | SMF 侧 |
 | :--- | :--- |
 | （conductor） | `MTrk#0`，名 `Yeban Conductor`（编码器写死） |
-| `project.tracks` 的 `BTreeMap` **身份升序**遍历，跳过 `master_bus_track_id` | 每条**含至少一颗音符**的轨道 → 一条 `MTrk`；空轨**不产生**（不写空 `MTrk`） |
-| 第 `i` 条被导出的轨道（`i` 从 0 计） | MIDI 通道 `i % 16`；`i ≥ 16` 时**复用**通道（如实记录在 `tracks=` 里，不静默丢弃） |
+| `project.tracks` 的 `BTreeMap` **身份升序**遍历，跳过 `master_bus_track_id` | 每条**可闻且导出后至少有一颗音符**的轨道 → 一条 `MTrk`；不可闻轨 / 无音符轨**不产生**（不写空 `MTrk`），但携带 MIDI 的不可闻轨仍保留槽位 |
+| 每条**携带 MIDI** 的工程轨（跳过主总线；纯音频轨 / 空轨不占槽位） | 槽位 `s` 从 0 计，按 `project.tracks` 身份升序递增；无显式 `channel` 的音符落 `s % 16`；**不可闻轨（mute / solo 排除）保留 `s` 但不产生 `MTrk`**；`s ≥ 16` 时**复用**通道（如实记录在 `tracks=` 里，不静默丢弃） |
+| `MidiNote::channel`（显式通道） | **原样保留**；导出轨的轨道级通道（CC 事件用）取**第一颗音符**的 channel —— 该音符没有显式 channel 时先钉成槽位 `s % 16`；显式 channel **可覆盖**槽位（T-FIX-924） |
 | `TrackV3::name` | `FF 03` TrackName（空名不写 meta —— 编码器的既有语义） |
 | `track.clips` 的 `BTreeMap` 身份升序；`placement.muted == true` **跳过** | 摆放按身份升序展开 |
 | `ClipContent::Audio` | **不导出**（音频→MIDI 不在本切片） |

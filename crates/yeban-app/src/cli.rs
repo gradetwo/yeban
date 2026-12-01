@@ -589,8 +589,10 @@ pub fn usage_text() -> String {
                            reachableIntegratedLufs 给出当前参数的可达上限;
                            必须与 --loudness-target 同给 (削波段排在响度增益之前)
   --export-midi <path>     把当前工程导出成**标准 MIDI 文件** (SMF 1): conductor 轨
-                           (tick 0 的 tempo + 拍号) + 每条含 MIDI 的轨道一条 MTrk
-                           (通道按导出顺序 0,1,2,…); **PPQ 与工程一致 (960)**;
+                           (tick 0 的 tempo + 拍号) + 每条可闻且实际有音符的轨道一条 MTrk
+                           (通道按**携带 MIDI 的工程轨槽位** 0,1,2,… 分配; 不可闻轨
+                           保留槽位但不产生 MTrk; 轨通道取首个音符的显式 channel,
+                           无则用槽位); **PPQ 与工程一致 (960)**;
                            字节由 yeban-render 的**唯一** SMF 编码器产出 (ADR-0001 D47),
                            与 --export-elements / --save-as 共用同一份**原子**落盘实现
   --export-song-overview <path.json>
