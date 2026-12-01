@@ -3334,10 +3334,11 @@ fn render_branch(
             // `OutputStage` 的同一点：**插入链之后**（上面的 `process_bus_inserts`
             // 段）、再次搬运**之前**。与 `routing.slots()` 逐下标平行。
             //
-            // **恒等快路**：`gate == 1 && pan == (1,1)`（默认/中性总线）⇒ 仍走
-            // `copy_from_slice`，**一个样本都不改** ⇒ 既有输出逐位不变。
-            // 非恒等时逐帧 **先 gate、后 pan** 两次乘（与离线 `OutputStage::apply`
-            // 的 gain→pan 同序）；零分配、零锁、零 I/O [MUST-GATE-001]。
+            // **恒等快路**：`gate == 1 && gain == 1 && pan == (1,1)`（默认/中性
+            // 总线）⇒ 仍走 `copy_from_slice`，**一个样本都不改** ⇒ 既有输出逐位
+            // 不变。非恒等时逐帧 **先 gate、后推子、后 pan**（与离线
+            // `OutputStage::apply` 的 gain→pan 同序）；推子乘的是**汇入信号**
+            // （T-FIX-2003387），零分配、零锁、零 I/O [MUST-GATE-001]。
             let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
             {
                 let (first, second) = share.reverb_scratch.split_at_mut(1);
@@ -3354,6 +3355,8 @@ fn render_branch(
                     for frame in 0..frames {
                         let mut left = bus_left[frame] * bus_output.gate();
                         let mut right = bus_right[frame] * bus_output.gate();
+                        left *= bus_output.gain();
+                        right *= bus_output.gain();
                         left *= bus_output.pan_left();
                         right *= bus_output.pan_right();
                         first[0][frame] = left;

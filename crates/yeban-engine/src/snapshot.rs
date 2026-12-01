@@ -357,9 +357,11 @@ impl TrackParams {
 /// 离线把"有入边的非主轨"称作**总线节点**：它的 `mute`/`solo`/`solo_safe` 折成
 /// **整条总线**的 0/1 门（`track_gain_of` → `track_is_audible`，见
 /// `crates/yeban-app/src/render_core.rs` 的 1d 段），静态 `pan` 用
-/// [`centered_pan_gains`]（`pan == 0 ⇒ (1,1)`）乘在**整条总线**上。本结构体是前两者
-/// 在实时侧的投影（⚠ **不含推子**：引擎的总线 `volume_db` 仍只乘自有源，
-/// 与离线 B2 不一致，登记为下一票）。
+/// [`centered_pan_gains`]（`pan == 0 ⇒ (1,1)`）乘在**整条总线**上。本结构体是这些
+/// 在实时侧的投影：**可闻门 × 推子 × 声相**（与离线 B2 的 `OutputStage`
+/// `gain = track_gain_of(...)` 同一条）。`volume_db` 不只是自有源的属性 ——
+/// 总线节点的推子必须乘在**汇入信号**上，否则 `lead → aux → master` 的
+/// 组推子在监听里完全听不到（T-FIX-2003387）。
 ///
 /// ## 为什么不是逐块重算
 ///
@@ -375,6 +377,11 @@ impl TrackParams {
 pub struct BusOutputStage {
     /// 可闻门：可闻 `1.0`、不可闻 `0.0`（`track_is_audible` 的 0/1 投影）。
     gate: f32,
+    /// 线性推子（构造期 [`crate::synth::track_gain`]，T-FIX-2003387）。
+    ///
+    /// 与离线 B2 同一条：总线节点的 `volume_db` 乘在**整条总线**上；不可闻时
+    /// 折成 `0.0`（避免 `0 × ∞` 产生 NaN）。
+    gain: f32,
     /// 左声道声相增益（构造期 [`centered_pan_gains`]）。
     pan_left: f32,
     /// 右声道声相增益（构造期 [`centered_pan_gains`]）。
@@ -387,6 +394,7 @@ impl BusOutputStage {
     pub const fn identity() -> Self {
         Self {
             gate: 1.0,
+            gain: 1.0,
             pan_left: 1.0,
             pan_right: 1.0,
         }
@@ -405,9 +413,15 @@ impl BusOutputStage {
         } else {
             0.0
         };
+        let gain = if gate == 0.0 {
+            0.0
+        } else {
+            crate::synth::track_gain(params.volume_db())
+        };
         let (pan_left, pan_right) = centered_pan_gains(params.pan(), law);
         Self {
             gate,
+            gain,
             pan_left,
             pan_right,
         }
@@ -416,13 +430,19 @@ impl BusOutputStage {
     /// 恒等 ⇒ 实时侧连拷贝循环都不改（走 `copy_from_slice`）。
     #[must_use]
     pub const fn is_identity(&self) -> bool {
-        self.gate == 1.0 && self.pan_left == 1.0 && self.pan_right == 1.0
+        self.gate == 1.0 && self.gain == 1.0 && self.pan_left == 1.0 && self.pan_right == 1.0
     }
 
     /// 可闻门（0/1 线性）。
     #[must_use]
     pub const fn gate(&self) -> f32 {
         self.gate
+    }
+
+    /// 线性推子（`volume_db` 的构造期投影；0 dB ⇒ `1.0`）。
+    #[must_use]
+    pub const fn gain(&self) -> f32 {
+        self.gain
     }
 
     /// 左声道声相增益。

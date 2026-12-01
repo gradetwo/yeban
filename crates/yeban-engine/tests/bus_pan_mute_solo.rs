@@ -17,11 +17,12 @@
 //! | B5 | 主总线 / 辅助总线 `pan=-0.5` ⇒ L/R 分叉，**两条腿逐位相同**，且比 = 离线值 `2.414213181` | L `0.507199347` / R `0.210088864`，比 `2.414213419` |
 //! | B6 | 别的轨 solo ⇒ **未 solo 的总线静音**；`solo_safe` ⇒ 回到中性基线（逐位） | peak `0` / 指纹 `0xa12e1a18f4d24439` |
 //! | B7 | 快照投影：`mute ⇒ master_gain` 位 0；`pan==0 ⇒ (1,1)` 逐位；总线 stage 的 `(pan_l,pan_r)` 与 `mixer::pan_gains` **逐位相同** | 见各断言的 `println!` |
+//! | B8 | **总线推子乘汇入信号**（T-FIX-2003387）：`volume_db=-6` 的输出**逐样本**等于中性输出 × `track_gain(-6)` | `0.776387155 → 0.389115304` |
 //!
-//! ## 已登记的边界（⛔ 本单不修）
+//! ## 已登记的边界与已闭合项
 //!
-//! 1. **辅助总线的推子**在监听里仍不生效（只乘自有源）⇒ 与离线 B2（乘整条总线）
-//!    不一致。登记为下一票；本单只做 pan／mute／solo。
+//! 1. ⭐ **T-FIX-2003387 已闭合**：辅助总线的推子现在乘在**汇入信号**上，
+//!    与离线 B2 同口径；`volume_db = 0 dB` 时仍走恒等快路、逐位不变。
 //! 2. **主总线的 `solo`/`solo_safe` 不参与**：离线导出也不看（`render_core.rs:920`
 //!    只判 `mute`）。若看，任何一条轨 solo 都会把整条母线静音。
 //! 3. **中性声相**下监听比导出低 3 dB（源侧 `0.707/0.707` vs 离线 `1/1`）——
@@ -67,6 +68,7 @@ struct Mix {
     master_pan: f32,
     master_volume_db: f32,
     bus_pan: f32,
+    bus_volume_db: f32,
     bus_mute: bool,
     bus_safe: bool,
 }
@@ -157,6 +159,7 @@ fn project(mix: Mix, with_bus: bool) -> YebanProjectV1 {
         mute: mix.bus_mute,
         solo_safe: mix.bus_safe,
         pan: mix.bus_pan,
+        volume_db: mix.bus_volume_db,
         ..TrackV3::default()
     };
 
@@ -412,6 +415,79 @@ fn b6_bus_solo_gate_and_solo_safe() {
         safe.fingerprint(),
         NEUTRAL_FINGERPRINT,
         "总线 solo_safe ⇒ 必须回到中性基线（逐位）"
+    );
+}
+
+/// ⭐ T-FIX-2003387：**辅助总线推子乘在汇入信号上**（与离线 B2 同口径）。
+///
+/// 夹具的总线**没有自有声源**（只有 `lead → bus → master`）⇒ 这正是一条
+/// "推子只在自有源上生效就会整段漏掉"的路径。判据是**逐样本**的：
+/// 非零 `volume_db` 的输出必须逐位等于中性输出 × [`track_gain`]；修前
+/// 推子被忽略，逐样本断言会在第一个非零样本上红。
+#[test]
+fn b8_bus_fader_scales_the_summed_input_like_offline() {
+    let neutral = render(&project(Mix::default(), true));
+    let fader = render(&project(
+        Mix {
+            bus_volume_db: -6.0,
+            ..Mix::default()
+        },
+        true,
+    ));
+    let gain = yeban_engine::synth::track_gain(-6.0);
+    println!(
+        "[T-FIX-2003387/B8] bus -6 dB: gain={gain:.9}；neutral peakL={:.9} fader peakL={:.9}",
+        peak(&neutral.left),
+        peak(&fader.left),
+    );
+    println!(
+        "[T-FIX-2003387/B8] bus -6 dB: neutral peakR={:.9} fader peakR={:.9}",
+        peak(&neutral.right),
+        peak(&fader.right),
+    );
+    for (channel, pairs) in [
+        ("left", fader.left.iter().zip(neutral.left.iter())),
+        ("right", fader.right.iter().zip(neutral.right.iter())),
+    ] {
+        for (index, (wet, dry)) in pairs.enumerate() {
+            assert_eq!(
+                wet.to_bits(),
+                (*dry * gain).to_bits(),
+                "{channel}[{index}] 必须逐位等于中性样本 × 推子增益（修前推子只乘自有源 ⇒ 此处恒等）"
+            );
+        }
+    }
+    assert!(
+        peak(&fader.left) < peak(&neutral.left),
+        "负 dB 推子必须把汇入信号压低"
+    );
+
+    // 快照投影：stage 的线性推子必须就是离线用的 `track_gain(-6.0)`。
+    let snapshot = EngineSnapshot::from_project(
+        &project(
+            Mix {
+                bus_volume_db: -6.0,
+                ..Mix::default()
+            },
+            true,
+        ),
+        1,
+    )
+    .expect("快照");
+    let master = snapshot.master();
+    let bus = *snapshot
+        .tracks()
+        .keys()
+        .find(|id| **id != master && snapshot.routing().has_incoming_audio(id))
+        .expect("夹具必须有一条有入边的总线");
+    let slot = snapshot.routing().slot_of(&bus).expect("总线在路由槽里");
+    let stage = snapshot
+        .bus_output_stage(slot)
+        .expect("stage 表与 slots 平行");
+    assert_eq!(
+        stage.gain().to_bits(),
+        gain.to_bits(),
+        "快照里的总线 stage 推子必须逐位等于 track_gain(-6.0)"
     );
 }
 
