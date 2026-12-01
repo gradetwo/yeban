@@ -601,8 +601,8 @@ fn undo_does_not_cross_a_project_open_boundary() {
     call(&mut dispatcher, &auth, "yeban_undo", json!({}));
     assert_eq!(dispatcher.domain().undo_display().undone, 1);
 
-    // 关掉 A（同一个 `Domain` 里只能有一个活跃工程）—— 关闭**不**重置会话态，
-    // 因此接下来的"打开 B"就是重置会话态的唯一防线。
+    // 关掉 A（同一个 `Domain` 里只能有一个活跃工程）—— T-FIX-2003172 起关闭
+    // 即释放提交图谱与撤销状态（不再等下一次 open）；关闭回执如实声明 historyReleased。
     let closed = call(
         &mut dispatcher,
         &auth,
@@ -611,10 +611,21 @@ fn undo_does_not_cross_a_project_open_boundary() {
     );
     assert_eq!(closed["data"]["closed"], true, "{closed}");
     assert_eq!(
-        dispatcher.domain().undo_display().undone,
-        1,
-        "关闭工程本身不动会话态（防线在打开那一侧）"
+        closed["data"]["historyReleased"], true,
+        "关闭必须声明已释放图谱/撤销状态"
     );
+    assert_eq!(
+        closed["data"]["commitCount"], 0,
+        "关闭回执的 commitCount 必须是释放后的 0"
+    );
+    // 关闭后会话态归零：不再带着 A 的撤销游标。
+    let released = dispatcher.domain().undo_display();
+    assert_eq!(
+        released.undone, 0,
+        "关闭后撤销游标必须归零（T-FIX-2003172）"
+    );
+    assert_eq!(released.undoable, 0, "关闭后图谱已空，无可撤销提交");
+    assert_eq!(released.commit_count, 0, "关闭后提交图必须为空");
 
     // 打开 B（同一个 `Domain`，**带历史**）⇒ 会话态必须整体重置。
     let opened = call(
@@ -911,4 +922,58 @@ fn undo_refusals_are_in_band_not_implementation_errors() {
         "错误码必须在契约联集内: {result}"
     );
     let _ = UndoRefusal::NoRedo; // 词表本身可枚举（类型存在的证据）。
+}
+
+/// T-FIX-2003172（ISS-MX3DBNXW-84D68D）：关闭工程即释放提交图谱与撤销状态。
+///
+/// 打开带 N 条提交的工程 → close → 断言 graph 为空、撤销游标归零、`commit_count()` 为 0。
+/// ⛔ 不把"下一次 open 会 reset_history"当作关闭释放 —— 那会让大历史工程 close 之后
+/// 内存一直挂着图谱与撤销栈，直到下一次打开或进程退出。
+#[test]
+fn closing_releases_the_commit_graph_and_undo_state() {
+    let (mut dispatcher, auth) = new_dispatcher();
+    seed(&mut dispatcher, "close-releases-history");
+    // 造两条真实提交（每条合并各一步）。
+    let first = edit_velocity(&mut dispatcher, &auth, 42);
+    merge(&mut dispatcher, &auth, &first);
+    let second = edit_velocity(&mut dispatcher, &auth, 77);
+    merge(&mut dispatcher, &auth, &second);
+    let before = dispatcher.domain().undo_display();
+    assert!(
+        before.commit_count >= 2,
+        "关闭前必须确有多条提交，实际 {}",
+        before.commit_count
+    );
+    assert_eq!(before.undoable, 2, "关闭前两条提交均可撤销");
+
+    let closed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    assert_eq!(closed["data"]["closed"], true, "{closed}");
+    assert_eq!(
+        closed["data"]["historyReleased"], true,
+        "关闭回执必须声明 historyReleased: {closed}"
+    );
+    assert_eq!(
+        closed["data"]["commitCount"], 0,
+        "关闭回执的 commitCount 必须是释放后的 0: {closed}"
+    );
+
+    // 域侧事实：图谱空、游标归零、commit_count() 无活跃工程时为 0。
+    let after = dispatcher.domain().undo_display();
+    assert_eq!(after.commit_count, 0, "关闭后提交图必须为空");
+    assert_eq!(after.undoable, 0, "关闭后无可撤销提交");
+    assert_eq!(after.undone, 0, "关闭后撤销游标必须归零");
+    assert_eq!(
+        dispatcher.domain().commit_count(),
+        0,
+        "commit_count() 关闭后为 0"
+    );
+
+    // 关闭后 undo 是带内拒绝（NO_ACTIVE_PROJECT），不 panic。
+    let refused = call(&mut dispatcher, &auth, "yeban_undo", json!({}));
+    assert_eq!(refused["status"], "error", "无活跃工程时撤销必须带内拒绝");
 }

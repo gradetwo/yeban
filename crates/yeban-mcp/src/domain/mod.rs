@@ -1205,6 +1205,13 @@ impl Domain {
     /// 释放当前工程（`yeban_close_project` 的落点）。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
+        // T-FIX-2003172（ISS-MX3DBNXW-84D68D）：提交图谱与撤销状态是工程级会话态，
+        // 必须随关闭一起释放 —— 一个带大历史的工程 close 之后不该把 CommitGraph /
+        // UndoState 留在内存里等下一次 open 才回收。与 `reset_history` 同一口径：
+        // 空图 + 新 UndoState；`commit_count()` 在无活跃工程时因此返回 0。
+        // ⛔ 不再把"下一次 open 会重置"当作关闭释放（它会让关闭后内存一直挂着）。
+        self.graph = CommitGraph::new();
+        self.undo = undo_session::UndoState::new(AGENT_NAME);
         // 会话运行态随工程关闭一起作废（与 `reset_history` 同口径）。
         self.pending_scene_launches.clear();
         self.scene_launches_applied = None;
@@ -9698,6 +9705,8 @@ fn apply_close(
         "releasedLock": released && !was_read_only,
         "releasedLockFile": lock_file,
         "commitCount": domain.commit_count(),
+        // T-FIX-2003172：关闭已释放提交图谱/撤销状态，回执如实声明（commitCount 现为 0）。
+        "historyReleased": released,
     });
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);
