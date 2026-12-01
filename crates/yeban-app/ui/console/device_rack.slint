@@ -141,13 +141,13 @@ export component DeviceRack inherits Rectangle {
     callback eq-curve-release();
 
     // ---------------------------------------------------------------- 动态与侧链扩展 (G-S1, G-D4, G-D5, G-D6)
-    in property <string> sidechain-key-label: @tr("侧链键源: 无 (点击切换)");
+    in property <string> sidechain-key-label: @tr("侧链键源： 无 (点击切换)");
     in property <bool> sidechain-available: false;
-    in property <string> compressor-info: @tr("压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB");
+    in property <string> compressor-info: @tr("压缩器： 阈值 -18.0 dB · 比率 4∶1 · GR 0.0 dB");
     in property <bool> compressor-available: false;
-    in property <string> limiter-info: @tr("限制器: 阈值 -0.1 dBTP · 状态 正常");
+    in property <string> limiter-info: @tr("限制器： 阈值 -0.1 dBTP · 状态 正常");
     in property <bool> limiter-available: false;
-    in property <string> shaper-info: @tr("瞬态塑形: 启动 +0.0 · 维持 +0.0 (未激活)");
+    in property <string> shaper-info: @tr("瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)");
     in property <bool> shaper-available: false;
     /// 循环切换展示轨侧链键源
     callback sidechain-cycle();

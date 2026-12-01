@@ -907,7 +907,7 @@ export component TransportHeaderBar inherits Rectangle {
                         // T-FIX-433：touch_ptr 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-pointer-button";
-                        accessible-label: @tr("指针选区工具: 选择与移动 [1]");
+                        accessible-label: @tr("指针选区工具： 选择与移动 [1]");
                         accessible-action-default => { root.select-tool("pointer"); }
                         width: 28px;
                         height: 24px;
@@ -923,7 +923,7 @@ export component TransportHeaderBar inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => { root.select-tool("pointer"); }
                         }
-                        TooltipBubble { text: @tr("指针选区工具: 选择与移动 [1]"); is-visible: touch_ptr.has-hover; }
+                        TooltipBubble { text: @tr("指针选区工具： 选择与移动 [1]"); is-visible: touch_ptr.has-hover; }
                     }
 
                     // 范围 [2]
@@ -979,7 +979,7 @@ export component TransportHeaderBar inherits Rectangle {
                         // T-FIX-433：touch_drw 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-draw-button";
-                        accessible-label: @tr("画笔工具: 绘制音符与自动化 [2 / B]");
+                        accessible-label: @tr("画笔工具： 绘制音符与自动化 [2 / B]");
                         accessible-action-default => { root.select-tool("draw"); }
                         width: 28px;
                         height: 24px;
@@ -995,7 +995,7 @@ export component TransportHeaderBar inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => { root.select-tool("draw"); }
                         }
-                        TooltipBubble { text: @tr("画笔工具: 绘制音符与自动化 [2 / B]"); is-visible: touch_drw.has-hover; }
+                        TooltipBubble { text: @tr("画笔工具： 绘制音符与自动化 [2 / B]"); is-visible: touch_drw.has-hover; }
                     }
                 }
             }
@@ -1394,7 +1394,7 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                         }
                         lcd_beat_touch := TouchArea { mouse-cursor: MouseCursor.pointer; }
-                        TooltipBubble { text: @tr("当前时间码: 小节.拍.分拍"); is-visible: lcd_beat_touch.has-hover; }
+                        TooltipBubble { text: @tr("当前时间码： 小节.拍.分拍"); is-visible: lcd_beat_touch.has-hover; }
                     }
 
                     Rectangle { width: 1px; height: 16px; background: Tokens.line; }
@@ -1407,7 +1407,7 @@ export component TransportHeaderBar inherits Rectangle {
                     Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-bpm-button";
-                        accessible-label: @tr("工程主速度: 点击编辑输入 (20-999, 支持小数)");
+                        accessible-label: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)");
                         accessible-action-default => { root.enter-bpm-edit(); }
                         height: 24px;
                         VerticalLayout {
@@ -1472,7 +1472,7 @@ export component TransportHeaderBar inherits Rectangle {
                             // 单击（读数态）进入编辑态；与无障碍动作共用 enter-bpm-edit()。
                             clicked => { root.enter-bpm-edit(); }
                         }
-                        TooltipBubble { text: @tr("工程主速度: 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
+                        TooltipBubble { text: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
                     }
 
                     // F2：分隔线随 KEY/SCALE 一起离场（读数在 ⋯ 弹出层里）。
@@ -1483,7 +1483,7 @@ export component TransportHeaderBar inherits Rectangle {
                         // T-FIX-433：scale_touch 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-scale-button";
-                        accessible-label: @tr("全局工程调式: 点击循环切换");
+                        accessible-label: @tr("全局工程调式： 点击循环切换");
                         accessible-action-default => {
                             let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
                             root.change-scale(next-scale);
@@ -1520,7 +1520,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.change-scale(next-scale);
                             }
                         }
-                        TooltipBubble { text: @tr("全局工程调式: 点击循环切换"); is-visible: scale_touch.has-hover; }
+                        TooltipBubble { text: @tr("全局工程调式： 点击循环切换"); is-visible: scale_touch.has-hover; }
                     }
                 }
             }
@@ -1596,7 +1596,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-open-project-button";
-                accessible-label: @tr("打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）");
+                accessible-label: @tr("打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）");
                 // `[UI-A11Y-003]` §7.3：默认动作与指针点击逐字同源。
                 accessible-action-default => { root.open-project(); }
 
@@ -1709,7 +1709,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 height: 34px;
                                 accessible-role: button;
                                 accessible-id: "transport-overflow-scale-row";
-                                accessible-label: @tr("全局工程调式: 点击循环切换");
+                                accessible-label: @tr("全局工程调式： 点击循环切换");
                                 accessible-action-default => {
                                     let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
                                     root.change-scale(next-scale);
@@ -1758,7 +1758,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 height: 34px;
                                 accessible-role: button;
                                 accessible-id: "transport-overflow-buffer-row";
-                                accessible-label: @tr("音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)");
+                                accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)");
                                 accessible-action-default => {
                                     if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
                                     else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
@@ -1773,7 +1773,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     spacing: 8px;
                                     alignment: start;
                                     Text {
-                                        text: @tr("缓冲区:");
+                                        text: @tr("缓冲区：");
                                         font-family: Tokens.font-mono;
                                         font-size: 9px;
                                         letter-spacing: 0.3px;
@@ -1929,7 +1929,7 @@ export component TransportHeaderBar inherits Rectangle {
                 // T-FIX-433：buf_touch 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                 accessible-role: button;
                 accessible-id: "transport-buffer-button";
-                accessible-label: @tr("音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)");
+                accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)");
                 accessible-action-default => {
                     if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
                     else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
@@ -1952,7 +1952,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 4px;
                     alignment: center;
                     Text {
-                        text: @tr("缓冲区:");
+                        text: @tr("缓冲区：");
                         font-family: Tokens.font-mono;
                         font-size: 9px;
                         letter-spacing: 0.3px;
@@ -1978,7 +1978,7 @@ export component TransportHeaderBar inherits Rectangle {
                         else { root.hot-swap-buffer(64); }
                     }
                 }
-                TooltipBubble { text: @tr("音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)"); is-visible: buf_touch.has-hover; tip-offset-x: -30px; }
+                TooltipBubble { text: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"); is-visible: buf_touch.has-hover; tip-offset-x: -30px; }
             }
 
             // Group G: DSP CPU Gauge (High-contrast)
@@ -2211,8 +2211,8 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-tooltips-toggle-button";
                 accessible-label: Theme.show-tooltips
-                    ? @tr("悬浮提示: 已开启 (点击关闭) [T]")
-                    : @tr("悬浮提示: 已关闭 (点击开启) [T]");
+                    ? @tr("悬浮提示： 已开启 (点击关闭) [T]")
+                    : @tr("悬浮提示： 已关闭 (点击开启) [T]");
                 accessible-action-default => { Theme.show-tooltips = !Theme.show-tooltips; }
                 // F1 第二优先收起：窄档离场（[T] 键路照旧可用）。
                 visible: !root.hide-tips;
@@ -2251,7 +2251,7 @@ export component TransportHeaderBar inherits Rectangle {
                         Theme.show-tooltips = !Theme.show-tooltips;
                     }
                 }
-                TooltipBubble { text: Theme.show-tooltips ? @tr("悬浮提示: 已开启 (点击关闭) [T]") : @tr("悬浮提示: 已关闭 (点击开启) [T]"); is-visible: touch_tips.has-hover; tip-offset-x: -40px; }
+                TooltipBubble { text: Theme.show-tooltips ? @tr("悬浮提示： 已开启 (点击关闭) [T]") : @tr("悬浮提示： 已关闭 (点击开启) [T]"); is-visible: touch_tips.has-hover; tip-offset-x: -40px; }
             }
 
             // Group L 已撤（负责人 2026-11-17 口径）：语言与质感两个切换

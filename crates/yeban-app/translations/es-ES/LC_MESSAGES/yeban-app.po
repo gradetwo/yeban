@@ -24,7 +24,7 @@ msgstr "Panel inferior unificado (Mezclador / Piano Roll) [P / X]"
 msgid "监听控制室与响度计 [F4]"
 msgstr "Sala de control y medidores de sonoridad [F4]"
 
-msgid "指针选区工具: 选择与移动 [1]"
+msgid "指针选区工具： 选择与移动 [1]"
 msgstr "Herramienta de puntero: seleccionar y mover [1]"
 
 msgid "力度 / 范围工具 [4]"
@@ -33,7 +33,7 @@ msgstr "Herramienta de velocidad / rango [4]"
 msgid "剃刀切分工具 [3]"
 msgstr "Herramienta de corte [3]"
 
-msgid "画笔工具: 绘制音符与自动化 [2 / B]"
+msgid "画笔工具： 绘制音符与自动化 [2 / B]"
 msgstr "Herramienta de dibujo: dibujar notas y automatización [2 / B]"
 
 msgid "返回工程起点 / 归零 [Return]"
@@ -51,10 +51,10 @@ msgstr "Armar grabación / grabación por inserción [R]"
 msgid "选区循环播放开关 [C]"
 msgstr "Activar reproducción en bucle de la selección [C]"
 
-msgid "当前时间码: 小节.拍.分拍"
+msgid "当前时间码： 小节.拍.分拍"
 msgstr "Código de tiempo actual: compás.pulso.tic"
 
-msgid "工程主速度: 点击编辑输入 (20-999, 支持小数)"
+msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo del proyecto: clic para editar (20-999, admite decimales)"
 
 msgid "C Minor (自然小调)"
@@ -66,10 +66,10 @@ msgstr "Re dórico (dórico)"
 msgid "F Major (大调)"
 msgstr "Fa mayor (mayor)"
 
-msgid "全局工程调式: 点击循环切换"
+msgid "全局工程调式： 点击循环切换"
 msgstr "Tonalidad / escala del proyecto: clic para cambiar"
 
-msgid "音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)"
+msgid "音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"
 msgstr "Latencia del búfer de audio: clic para cambiar en caliente (64/128/512/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
@@ -93,10 +93,10 @@ msgstr "Paleta de comandos"
 msgid "架构透视与热区诊断 [H]"
 msgstr "Vista de arquitectura y diagnóstico de zonas activas [H]"
 
-msgid "悬浮提示: 已开启 (点击关闭) [T]"
+msgid "悬浮提示： 已开启 (点击关闭) [T]"
 msgstr "Consejos flotantes: activados (clic para desactivar) [T]"
 
-msgid "悬浮提示: 已关闭 (点击开启) [T]"
+msgid "悬浮提示： 已关闭 (点击开启) [T]"
 msgstr "Consejos flotantes: desactivados (clic para activar) [T]"
 
 # --- app.slint ---
@@ -107,10 +107,10 @@ msgstr "Yeban"
 msgid "靛青"
 msgstr "Índigo"
 
-msgid "压缩器: 阈值 -18.0 dB · 比率 4:1 · GR 0.0 dB"
+msgid "压缩器： 阈值 -18.0 dB · 比率 4∶1 · GR 0.0 dB"
 msgstr "Compresor: umbral -18.0 dB · relación 4:1 · GR 0.0 dB"
 
-msgid "压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"
+msgid "压缩器： 阈值 -12.0 dBFS · 比率 4∶1 · GR 0.0 dB"
 msgstr "Compresor: umbral -12.0 dBFS · relación 4:1 · GR 0.0 dB"
 
 msgid "平坦响应 (0 dB · 20 Hz – 20 kHz)"
@@ -119,13 +119,13 @@ msgstr "Respuesta plana (0 dB · 20 Hz – 20 kHz)"
 msgid "未装乐器"
 msgstr "Sin instrumento cargado"
 
-msgid "限制器: 阈值 -0.1 dBTP · 状态 正常"
+msgid "限制器： 阈值 -0.1 dBTP · 状态 正常"
 msgstr "Limitador: umbral -0.1 dBTP · estado correcto"
 
-msgid "瞬态塑形: 启动 +0.0 · 维持 +0.0 (未激活)"
+msgid "瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)"
 msgstr "Modelador de transitorios: ataque +0.0 · sostenido +0.0 (inactivo)"
 
-msgid "侧链键源: 无 (点击切换)"
+msgid "侧链键源： 无 (点击切换)"
 msgstr "Fuente de sidechain: ninguna (clic para cambiar)"
 
 msgid "均衡"
@@ -365,7 +365,7 @@ msgstr "Divisor entre el espacio de trabajo principal y la consola inferior (220
 msgid "引擎错误横幅"
 msgstr "Banner de error del motor"
 
-msgid "AI 协作栏: 意图生成与声学诊断"
+msgid "AI 协作栏： 意图生成与声学诊断"
 msgstr "Barra de colaboración con IA: generación de intenciones y diagnóstico acústico"
 
 msgid "用自然语言描述编曲意图"
@@ -621,7 +621,7 @@ msgstr "Escuchar la disposición de Cm11 (tónica extendida)"
 msgid "右置轨道头模式 (镜像工作区)"
 msgstr "Modo de cabeceras de pista a la derecha (espacio de trabajo reflejado)"
 
-msgid "点击更换音色/效果 [当前: {}]"
+msgid "点击更换音色/效果 [当前： {}]"
 msgstr "Clic para cambiar instrumento / efecto [actual: {}]"
 
 msgid "取消静音 [M]"
@@ -642,10 +642,10 @@ msgstr "Desarmar [R]"
 msgid "录音准备 (Arm) [R]"
 msgstr "Armar para grabar [R]"
 
-msgid "声像: {} (左右拖拽调节，双击归中)"
+msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "推子增益: {} dB (上下拖拽调节，双击归 0dB)"
+msgid "推子增益： {} dB (上下拖拽调节，双击归 0dB)"
 msgstr "Ganancia de fader: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "波形待分析 · 示意"
@@ -767,7 +767,7 @@ msgstr "Cuantizar"
 msgid "量化当前轨 MIDI 音符至网格"
 msgstr "Cuantizar las notas MIDI de la pista actual a la rejilla"
 
-msgid "聚焦: {}"
+msgid "聚焦： {}"
 msgstr "Enfocado: {}"
 
 msgid "最大化 / 还原底部控制台"
@@ -830,19 +830,19 @@ msgstr "Silenciar esta pista"
 msgid "独奏此音轨"
 msgstr "Poner esta pista en solo"
 
-msgid "声像 Pan: {} (左右拖拽/双击归中)"
+msgid "声像 Pan： {} (左右拖拽/双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "推子: {} dB (上下拖拽/双击归 0dB)"
+msgid "推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "Fader: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
-msgid "总线推子: {} dB (上下拖拽/双击归 0dB)"
+msgid "总线推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "Fader de bus: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "总输出单声道监听切换 [MONO]"
 msgstr "Cambiar la escucha mono de la salida principal [MONO]"
 
-msgid "总推子: {} dB (上下拖拽/双击归 0dB)"
+msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
 msgstr "Fader maestro: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "添加混音轨"
@@ -937,16 +937,16 @@ msgstr "Slots de efectos (INSERTS)"
 msgid "点击 + 插入效果器或音色"
 msgstr "Haz clic en + para insertar un efecto o un instrumento"
 
-msgid "效果器插槽: 点击聚焦底栏设备机架"
+msgid "效果器插槽： 点击聚焦底栏设备机架"
 msgstr "Slots de efectos: clic para enfocar el rack de dispositivos inferior"
 
 msgid "点击为当前轨道追加/聚焦参量均衡 EQ"
 msgstr "Clic para añadir / enfocar el EQ paramétrico en la pista actual"
 
-msgid "声像平衡: {} (左右拖拽调节，双击归中)"
+msgid "声像平衡： {} (左右拖拽调节，双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "音量推子: {} dB (上下拖拽调节，双击归 0dB)"
+msgid "音量推子： {} dB (上下拖拽调节，双击归 0dB)"
 msgstr "Fader de volumen: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "总线效果器 (BUS INSERTS)"
@@ -958,7 +958,7 @@ msgstr "BUS COMP · Muestra"
 msgid "总线声像 (左右拖拽调节，双击归中)"
 msgstr "Panorama de bus (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "总线推子: {} dB (上下拖拽调节，双击归 0dB)"
+msgid "总线推子： {} dB (上下拖拽调节，双击归 0dB)"
 msgstr "Fader de bus: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "检索"
@@ -1005,8 +1005,8 @@ msgstr "Exportar MIDI (escribir el proyecto actual como archivo SMF 1)"
 msgid "导出 MIDI"
 msgstr "Exportar MIDI"
 
-msgid "打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）"
-msgstr "Abrir proyecto (elegir un contenedor .yeban en el diálogo de archivos y reemplazar el proyecto actual)"
+msgid "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）"
+msgstr "Abrir proyecto (elegir un archivo de proyecto .yeban en el diálogo y reemplazar el proyecto actual)"
 
 msgid "打开工程"
 msgstr "Abrir proyecto"
@@ -1014,8 +1014,8 @@ msgstr "Abrir proyecto"
 msgid "取消打开工程（当前工程一位不动）"
 msgstr "Cancelar la apertura del proyecto (el proyecto actual queda intacto)"
 
-msgid "新建工程（用文件对话框给新工程选一个落点，写出 0 音轨 ＋ 1 主总线的空白容器并就地换过去）"
-msgstr "Nuevo proyecto (elegir una ubicación en el diálogo de archivos; escribe un contenedor vacío con 0 pistas + 1 bus maestro y cambia a él)"
+msgid "新建工程（在文件对话框里选择保存位置，新建 0 条轨道、1 条主总线的空白工程并替换当前工程）"
+msgstr "Nuevo proyecto (elegir una ubicación de guardado en el diálogo; crear un proyecto vacío con 0 pistas y 1 bus maestro, y reemplazar el proyecto actual)"
 
 msgid "新建工程"
 msgstr "Nuevo proyecto"
@@ -1124,7 +1124,7 @@ msgstr "Superficie de arrastre del clip {}"
 msgid "轨道插入位置"
 msgstr "Posición de inserción de pista"
 
-msgid "剪辑落点轨道"
+msgid "剪辑目标轨道"
 msgstr "Pista de destino del clip"
 
 msgid "走带光标"
@@ -1242,7 +1242,7 @@ msgstr "Cambiar panel inferior: Piano Roll"
 msgid "新增轨道 (Add Audio/MIDI Track)"
 msgstr "Añadir pista (audio / MIDI)"
 
-msgid "输入命令、切换工作区或定位模块 (如: 混音控制台, 钢琴卷帘, 切分)..."
+msgid "输入命令、切换工作区或定位模块 (如： 混音控制台, 钢琴卷帘, 切分)..."
 msgstr "Escribe un comando, cambia de espacio de trabajo o salta a un módulo (p. ej.: mezclador, Piano Roll, cortar)..."
 
 msgid "夜半 专业工作流与现代声学架构"
@@ -1292,7 +1292,7 @@ msgstr "Código de tiempo principal"
 msgid "当前分支"
 msgstr "Rama actual"
 
-msgid "分支: {}"
+msgid "分支： {}"
 msgstr "Rama: {}"
 
 msgid "提交当前编辑为一个 Commit"
@@ -1490,8 +1490,8 @@ msgstr "Entrada MIDI (hardware)"
 msgid "最近一次硬件 MIDI 输入的采集结果（端口 / 事件数 / 不支持数 / 丢弃事件数 / 抖动 / 错误码）"
 msgstr "Resultado de la última captura de entrada MIDI de hardware (puerto / eventos / no admitidos / descartados / jitter / código de error)"
 
-msgid "最近一次模块入口动作的回执（路径 / 帧数 / 来源 / 错误码）"
-msgstr "Recibo de la última acción de entrada de módulo (ruta / fotogramas / origen / código de error)"
+msgid "最近一次操作的结果（路径 / 帧数 / 来源 / 错误码）"
+msgstr "Resultado de la última acción (ruta / fotogramas / origen / código de error)"
 
 msgid "母带削波警示（削波样本数 / 建议减多少 dB）"
 msgstr "Aviso de clipping del master (samples recortados / reducción sugerida en dB)"
@@ -1557,7 +1557,7 @@ msgstr "Propuestas de arreglo con IA ({})"
 msgid "关闭提案抽屉"
 msgstr "Cerrar el cajón de propuestas"
 
-msgid "视觉差异图例: 新增 / 删除 / 微调"
+msgid "视觉差异图例： 新增 / 删除 / 微调"
 msgstr "Leyenda de diferencias visuales: añadido / eliminado / ajustado"
 
 msgid "+ 新增"
@@ -1664,7 +1664,7 @@ msgstr "Lanzar la combinación de clips de la escena 3 (Scene 3)"
 msgid "激发场景 4 (Scene 4) 切片组合"
 msgstr "Lanzar la combinación de clips de la escena 4 (Scene 4)"
 
-msgid "激发片段: {}"
+msgid "激发片段： {}"
 msgstr "Lanzar clip: {}"
 
 msgid "创建空白片段"
@@ -1956,7 +1956,7 @@ msgstr "Tap Tempo"
 msgid "空工程"
 msgstr "Proyecto vacío"
 
-msgid "从空白工程开始（未命名，保存时再选落点）"
+msgid "从空白工程开始（未命名，保存时再选择保存位置）"
 msgstr "Empezar con un proyecto en blanco (sin título; la ubicación se elige al guardar)"
 
 msgid "详情"
@@ -2618,7 +2618,7 @@ msgid "仅导出：实时监听尚未执行宏"
 msgstr "Solo exportación: la macro aún no se aplica durante la reproducción en vivo"
 
 #: crates/yeban-app/ui/lower_dock.slint
-msgid "主控电平条: 点击清除过载指示"
+msgid "主控电平条： 点击清除过载指示"
 msgstr "Medidor de nivel maestro: haz clic para borrar el indicador de sobrecarga"
 
 #: crates/yeban-app/ui/console/piano_roll.slint
@@ -2725,7 +2725,7 @@ msgstr "Clip de ejemplo: Voz principal 1"
 msgid "区域"
 msgstr "Región"
 
-msgid "路由:"
+msgid "路由："
 msgstr "Enrutamiento:"
 
 msgid "通道条"
@@ -2752,16 +2752,16 @@ msgstr "Compás / Tiempo"
 msgid "调性 / 音阶"
 msgstr "Tonalidad / Escala"
 
-msgid "缓冲区:"
+msgid "缓冲区："
 msgstr "Búfer:"
 
-msgid "积分:"
+msgid "积分："
 msgstr "Integrado:"
 
-msgid "短期:"
+msgid "短期："
 msgstr "Corto plazo:"
 
-msgid "真峰值:"
+msgid "真峰值："
 msgstr "Pico real:"
 
 msgid "主输出 · 32 位浮点"

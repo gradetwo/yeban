@@ -623,7 +623,7 @@ export component MainWindow inherits Window {
     in-out property <[length]> clip-widths: [];
     in-out property <bool> compact: self.width < Tokens.breakpoint-full-hd * 1px;
     in-out property <bool> compressor-available: false;
-    in-out property <string> compressor-info: @tr("压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB");
+    in-out property <string> compressor-info: @tr("压缩器： 阈值 -12.0 dBFS · 比率 4∶1 · GR 0.0 dB");
     in-out property <int> console-height-px: 0;
     in-out property <length> console-height-readout: 0px;
     in-out property <int> console-tab: 0;
@@ -820,7 +820,7 @@ export component MainWindow inherits Window {
     in-out property <string> instrument-label: @tr("未装乐器");
     in-out property <[string]> instrument-names: [];
     in-out property <bool> limiter-available: false;
-    in-out property <string> limiter-info: @tr("限制器: 阈值 -0.1 dBTP · 状态 正常");
+    in-out property <string> limiter-info: @tr("限制器： 阈值 -0.1 dBTP · 状态 正常");
     in-out property <[string]> macro-names: [];
     in-out property <bool> macro-panel-open: false;
     in-out property <[string]> macro-value-labels: [];
@@ -970,7 +970,7 @@ export component MainWindow inherits Window {
     in-out property <float> send-gain-max-db: 0.0;
     in-out property <float> send-gain-min-db: 0.0;
     in-out property <bool> shaper-available: false;
-    in-out property <string> shaper-info: @tr("瞬态塑形: 启动 +0.0 · 维持 +0.0 (未激活)");
+    in-out property <string> shaper-info: @tr("瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)");
     in-out property <bool> shortcut-layer-focused: key-handler.has-focus;
     in-out property <int> sidebar-category: 0;
     in-out property <string> sidebar-empty-reason: "";
@@ -979,7 +979,7 @@ export component MainWindow inherits Window {
     in-out property <string> sidebar-search: "";
     in-out property <bool> sidebar-search-focused: left-panel.search-has-focus;
     in-out property <bool> sidechain-available: false;
-    in-out property <string> sidechain-key-label: @tr("侧链键源: 无 (点击切换)");
+    in-out property <string> sidechain-key-label: @tr("侧链键源： 无 (点击切换)");
     in-out property <[color]> song-overview-band-colors: [];
     in-out property <int> song-overview-band-solo: -1;
     // T-FIX-372：高度臂不能读 `self.height` —— Slint 布局下沉会把它编译为根
@@ -3987,7 +3987,7 @@ export component MainWindow inherits Window {
             // T-FIX-934: 与 elements.rs 的 ElementKind::Complementary 对齐（辅助栏）。
             accessible-role: complementary;
             accessible-id: "ai-rail";
-            accessible-label: @tr("AI 协作栏: 意图生成与声学诊断");
+            accessible-label: @tr("AI 协作栏： 意图生成与声学诊断");
             Rectangle {
                 accessible-role: button;
                 accessible-id: "ai-rail-intent-button";

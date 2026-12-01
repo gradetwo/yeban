@@ -360,7 +360,7 @@ impl ElementRegistry {
             "transport-open-project-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）",
+            "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
             false,
         );
         registry.add(
@@ -849,7 +849,7 @@ impl ElementRegistry {
             ElementKind::Button,
             "console/mixer_console.slint",
             // 与 `.slint` 的 `accessible-label` **逐字相同**（运行时树对账会断言相等）。
-            "打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）",
+            "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
             false,
         );
 
@@ -886,7 +886,7 @@ impl ElementRegistry {
             ElementKind::Button,
             "console/mixer_console.slint",
             // 与 `.slint` 的 `accessible-label` **逐字相同**（运行时树对账会断言相等）。
-            "新建工程（用文件对话框给新工程选一个落点，写出 0 音轨 ＋ 1 主总线的空白容器并就地换过去）",
+            "新建工程（在文件对话框里选择保存位置，新建 0 条轨道、1 条主总线的空白工程并替换当前工程）",
             false,
         );
 
@@ -1259,7 +1259,7 @@ impl ElementRegistry {
             "clip-drag-target-line",
             ElementKind::Image,
             "arrangement.slint",
-            "剪辑落点轨道",
+            "剪辑目标轨道",
             true,
         );
 

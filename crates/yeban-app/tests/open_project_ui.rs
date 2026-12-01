@@ -88,7 +88,7 @@ use yeban_ui_test_port::tree::ControlTree;
 const OPEN_BUTTON_ID: &str = "module-open-project-button";
 
 /// 新入口的无障碍名称（与 `elements.rs` 登记的标签**逐字相同**，运行时对账会断言相等）。
-const OPEN_BUTTON_LABEL: &str = "打开工程（用文件对话框挑一个 .yeban 容器并就地换掉当前工程）";
+const OPEN_BUTTON_LABEL: &str = "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）";
 
 /// 既有投影通道的落点（回执行的**可寻址**节点，住在右栏 —— 默认帧里就可见）。
 const MODULE_STATUS_ID: &str = "module-last-status";

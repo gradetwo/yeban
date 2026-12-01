@@ -1850,7 +1850,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
                                         TooltipBubble {
-                                            text: @tr("点击更换音色/效果 [当前: {}]", trk.insert1 != "" ? trk.insert1 : trk.kind);
+                                            text: @tr("点击更换音色/效果 [当前： {}]", trk.insert1 != "" ? trk.insert1 : trk.kind);
                                             is-visible: badge-left-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
@@ -2035,7 +2035,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("声像: {} (左右拖拽调节，双击归中)", trk.pan);
+                                                text: @tr("声像： {} (左右拖拽调节，双击归中)", trk.pan);
                                                 is-visible: pan-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -2079,7 +2079,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("推子增益: {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
+                                                text: @tr("推子增益： {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
                                                 is-visible: vol-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -3015,7 +3015,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
                                         TooltipBubble {
-                                            text: @tr("点击更换音色/效果 [当前: {}]", trk.insert1 != "" ? trk.insert1 : trk.kind);
+                                            text: @tr("点击更换音色/效果 [当前： {}]", trk.insert1 != "" ? trk.insert1 : trk.kind);
                                             is-visible: badge-right-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
@@ -3194,7 +3194,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("声像: {} (左右拖拽调节，双击归中)", trk.pan);
+                                                text: @tr("声像： {} (左右拖拽调节，双击归中)", trk.pan);
                                                 is-visible: pan-r-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -3237,7 +3237,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("推子增益: {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
+                                                text: @tr("推子增益： {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
                                                 is-visible: vol-r-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -3304,7 +3304,7 @@ export component ArrangementViewport inherits Rectangle {
                     background: Tokens.gold;
                     accessible-role: image;
                     accessible-id: "clip-drag-target-line";
-                    accessible-label: @tr("剪辑落点轨道");
+                    accessible-label: @tr("剪辑目标轨道");
                 }
 
                 // Empty Track Lane Canvas / Add Track Drop Zone (Placed strictly below sheet-height + top offset inside Flickable)

@@ -585,7 +585,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             spacing: 5px;
                             Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.selected-track-color; }
                             Text {
-                                text: @tr("聚焦: {}", root.focus-track-name);
+                                text: @tr("聚焦： {}", root.focus-track-name);
                                 font-family: Tokens.font-ui;
                                 font-size: 10px;
                                 font-weight: 600;
@@ -2077,7 +2077,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-pan-reset(trk.id - 1);
                                         }
                                     }
-                                    TooltipBubble { text: @tr("声像 Pan: {} (左右拖拽/双击归中)", trk.pan); is-visible: mix_pan_touch.has-hover; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("声像 Pan： {} (左右拖拽/双击归中)", trk.pan); is-visible: mix_pan_touch.has-hover; tip-offset-y: -22px; }
                                 }
                             }
 
@@ -2237,7 +2237,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-fader-reset(trk.id - 1);
                                         }
                                     }
-                                    TooltipBubble { text: @tr("推子: {} dB (上下拖拽/双击归 0dB)", root.track-volumes.length > tidx ? root.track-volumes[tidx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0)); is-visible: trk_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("推子： {} dB (上下拖拽/双击归 0dB)", root.track-volumes.length > tidx ? root.track-volumes[tidx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0)); is-visible: trk_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
                                 }
 
                                 // Level Meter Bar
@@ -2608,7 +2608,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-master-fader-reset();
                                         }
                                     }
-                                    TooltipBubble { text: @tr("总线推子: {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: bus_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("总线推子： {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: bus_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
                                 }
 
                                 Rectangle {
@@ -2999,7 +2999,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-master-fader-reset();
                                         }
                                     }
-                                    TooltipBubble { text: @tr("总推子: {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: master_fader_touch.has-hover; tip-offset-x: -24px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("总推子： {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: master_fader_touch.has-hover; tip-offset-x: -24px; tip-offset-y: -22px; }
                                 }
 
                                 // Stereo Master Meter Bar
@@ -3009,7 +3009,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     // ⭐ T-FIX-521：点一下电平条 = 清过载锁存（"锁存到清零/点击"）。
                                     meter_over_touch := TouchArea {
                                         accessible-role: button;
-                                        accessible-label: @tr("主控电平条: 点击清除过载指示");
+                                        accessible-label: @tr("主控电平条： 点击清除过载指示");
                                         accessible-action-default => { root.master-meter-over-click(); }
                                         clicked => { root.master-meter-over-click(); }
                                     }

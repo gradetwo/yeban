@@ -604,7 +604,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             Text {
-                                text: @tr("路由:");
+                                text: @tr("路由：");
                                 font-family: Tokens.font-mono;
                                 font-size: 9px;
                                 letter-spacing: 0.4px;
@@ -860,7 +860,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.focus-devices(); }
                                 }
-                                TooltipBubble { text: @tr("效果器插槽: 点击聚焦底栏设备机架"); is-visible: ins_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 24px; }
+                                TooltipBubble { text: @tr("效果器插槽： 点击聚焦底栏设备机架"); is-visible: ins_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 24px; }
                             }
                         }
 
@@ -1001,7 +1001,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-pan-reset(root.selected-track-id - 1);
                                     }
                                 }
-                                TooltipBubble { text: @tr("声像平衡: {} (左右拖拽调节，双击归中)", root.selected-track-pan); is-visible: pan_touch.has-hover; tip-offset-y: 22px; }
+                                TooltipBubble { text: @tr("声像平衡： {} (左右拖拽调节，双击归中)", root.selected-track-pan); is-visible: pan_touch.has-hover; tip-offset-y: 22px; }
                             }
                         }
 
@@ -1085,7 +1085,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-fader-reset(root.selected-track-id - 1);
                                     }
                                 }
-                                TooltipBubble { text: @tr("音量推子: {} dB (上下拖拽调节，双击归 0dB)", root.selected-track-vol-display != "" ? root.selected-track-vol-display : ("" + Math.round(root.selected-track-vol * 10.0) / 10.0)); is-visible: fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
+                                TooltipBubble { text: @tr("音量推子： {} dB (上下拖拽调节，双击归 0dB)", root.selected-track-vol-display != "" ? root.selected-track-vol-display : ("" + Math.round(root.selected-track-vol * 10.0) / 10.0)); is-visible: fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
                             }
 
                             // Meter bar
@@ -1435,7 +1435,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-master-fader-reset();
                                     }
                                 }
-                                TooltipBubble { text: @tr("总线推子: {} dB (上下拖拽调节，双击归 0dB)", root.bus-volume-display); is-visible: bus_fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
+                                TooltipBubble { text: @tr("总线推子： {} dB (上下拖拽调节，双击归 0dB)", root.bus-volume-display); is-visible: bus_fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
                             }
 
                             Rectangle {
