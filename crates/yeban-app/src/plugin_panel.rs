@@ -725,6 +725,11 @@ pub fn load_device_with_jsfx(
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
     guard_plugin_path(path)?;
+    // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
+    // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
+    // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
+    yeban_plugin_host::isolated::isolation_preflight()
+        .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
     let absolute_jsfx = guard_jsfx_path(jsfx_path)?;
     let class_name = class.unwrap_or_default();
     if !class_name.to_ascii_lowercase().contains("ysfx") {
@@ -797,6 +802,11 @@ pub fn load_device(
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
     guard_plugin_path(path)?;
+    // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
+    // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
+    // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
+    yeban_plugin_host::isolated::isolation_preflight()
+        .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
     let (mut instance, device_kind): (Box<dyn PluginInstance>, DeviceKind) = match kind {
         "instrument" => (
             Host::load(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,

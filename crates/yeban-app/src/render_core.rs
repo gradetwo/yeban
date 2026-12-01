@@ -691,6 +691,17 @@ pub fn render_project_f32_with_plans_under(
     )
 }
 
+/// 工程里是否有会走进程外隔离的外部插件（乐器或效果器绑定）。
+///
+/// 与渲染路径同一条判据：`hosted_instrument_index` / `hosted_effect_index` 命中
+/// 才谈得上"实例活在子进程"；没有绑定的工程不需要预检，导出字节逐位不变。
+fn project_has_isolated_plugins(project: &YebanProjectV1) -> bool {
+    project.tracks.values().any(|track| {
+        plugin_hosting::hosted_instrument_index(track).is_some()
+            || plugin_hosting::hosted_effect_index(track).is_some()
+    })
+}
+
 // 内部唯一实现：比公开入口多一个取消令牌；参数都是已装配好的输入，拆结构体
 // 只会把公开入口的签名一起改掉，得不偿失。
 #[allow(clippy::too_many_arguments)]
@@ -725,6 +736,14 @@ fn render_project_f32_with_plans_under_impl(
         return Err(WavExportError::Render(format!(
             "声道数是 {}；本应用只支持单声道或立体声导出，额外声道没有信号映射",
             options.channels
+    // ⭐ T-FIX-2004125：含外部插件的工程，导出与 GUI 装载**共用同一句**隔离预检。
+    // 平台没有共享内存后端（或探针定位不到）⇒ 在计划编译/任何渲染之前响亮失败，
+    // ⛔ 不先把"已装载"记在工程里、等渲染到一半才以 exit 5 失败；仍不回退进程内。
+    if project_has_isolated_plugins(project)
+        && let Err(error) = yeban_plugin_host::isolated::isolation_preflight()
+    {
+        return Err(WavExportError::Plugin(format!(
+            "插件装载失败（进程外隔离，未回退进程内）: {error}"
         )));
     }
     // ⭐ `#296`：**总线节点**（路由图里**有入边**的非主轨）。它们的推子从

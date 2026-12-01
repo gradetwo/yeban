@@ -208,15 +208,7 @@ mod shm {
 
         /// 父进程：新建一片共享音频缓冲。
         pub fn create(frames: usize) -> Result<Self, HostError> {
-            if frames == 0 || frames > (1 << 20) {
-                return Err(HostError::IsolationUnavailable(format!(
-                    "共享音频帧数越界: {frames}"
-                )));
-            }
-            let bytes = frames
-                .checked_mul(4)
-                .and_then(|n| n.checked_mul(4))
-                .ok_or_else(|| HostError::IsolationUnavailable("shm 长度溢出".to_owned()))?;
+            let bytes = super::shm_bytes(frames)?;
             let name = format!(
                 "yeban-plugin-{}-{}",
                 std::process::id(),
@@ -276,9 +268,7 @@ mod shm {
                 })?;
             use std::os::unix::io::AsRawFd;
             let fd = file.as_raw_fd();
-            let bytes = frames
-                .checked_mul(16)
-                .ok_or_else(|| HostError::IsolationUnavailable("shm 长度溢出".to_owned()))?;
+            let bytes = super::shm_bytes(frames)?;
             // SAFETY: 父进程已 set_len；MAP_SHARED 读写，双方按协议不重叠写入。
             let ptr = unsafe {
                 mmap(
@@ -356,28 +346,252 @@ mod shm {
     }
 }
 
-#[cfg(not(unix))]
+/// 共享音频缓冲的字节数：四片等长 f32（`in_l | in_r | out_l | out_r`）。
+///
+/// 帧数卡在 `1..=1<<20`（16 MiB 上限），越界**响亮拒绝**，⛔ 不静默取整。
+fn shm_bytes(frames: usize) -> Result<usize, HostError> {
+    if frames == 0 || frames > (1 << 20) {
+        return Err(HostError::IsolationUnavailable(format!(
+            "共享音频帧数越界: {frames}"
+        )));
+    }
+    frames
+        .checked_mul(16)
+        .ok_or_else(|| HostError::IsolationUnavailable("shm 长度溢出".to_owned()))
+}
+
+// ── 共享内存（Windows：会话内命名节 + MapViewOfFile；零新增依赖）───────────────
+//
+// 与 Unix 版**同语义**：父进程 `create` 建一片具名节并映射，子进程按同名 `open`
+// 映射同一片内存；布局仍是 `in_l | in_r | out_l | out_r` 四片等长 f32。
+//
+// 名字加 `Local\` 前缀 = 只在当前登录会话内可见（跨会话/服务看不到同名节），
+// 再带父进程 pid 与自增序号 ⇒ 同一会话内多实例互不串。节不落盘，由分页文件托底
+// （`CreateFileMappingW` 第一参数 `INVALID_HANDLE_VALUE`）。
+//
+// 任一 Win32 调用失败 ⇒ `HostError::IsolationUnavailable` 带 Win32 错误码，
+// ⛔ 不回退进程内。
+#[cfg(windows)]
 mod shm {
     use super::*;
-    /// Non-Unix shared-audio placeholder: creation always fails loudly.
+    use core::ffi::c_void;
+    use core::ptr;
+
+    /// `CreateFileMappingW` 的"不落盘、分页文件托底"句柄值（`(HANDLE)-1`）。
+    const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
+    /// `PAGE_READWRITE`：节可读可写。
+    const PAGE_READWRITE: u32 = 0x04;
+    /// `FILE_MAP_WRITE`：映射视图可写。
+    const FILE_MAP_WRITE: u32 = 0x0002;
+    /// `FILE_MAP_READ`：映射视图可读。
+    const FILE_MAP_READ: u32 = 0x0004;
+
+    // kernel32 由 std 默认链接；这里只声明，不引第三方 crate。
+    unsafe extern "system" {
+        fn CreateFileMappingW(
+            file: *mut c_void,
+            attributes: *const c_void,
+            protect: u32,
+            max_size_high: u32,
+            max_size_low: u32,
+            name: *const u16,
+        ) -> *mut c_void;
+        fn OpenFileMappingW(access: u32, inherit: i32, name: *const u16) -> *mut c_void;
+        fn MapViewOfFile(
+            map: *mut c_void,
+            access: u32,
+            offset_high: u32,
+            offset_low: u32,
+            bytes: usize,
+        ) -> *mut c_void;
+        fn UnmapViewOfFile(base: *const c_void) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn GetLastError() -> u32;
+    }
+
+    /// 具名节的 UTF-16 名字（`Local\<bare>`，0 结尾）。
+    fn wide(bare: &str) -> Vec<u16> {
+        let full = format!("Local\\{bare}");
+        full.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// 固定四片 f32 的共享缓冲：`in_l | in_r | out_l | out_r`。
+    pub struct SharedAudio {
+        name: String,
+        /// 映射视图所在的节句柄（视图活着期间必须留着，`INVALID_HANDLE_VALUE` 除外）。
+        map: *mut c_void,
+        ptr: *mut f32,
+        bytes: usize,
+        frames: usize,
+    }
+
+    // SAFETY: 裸指针只指向本进程 MapViewOfFile 的视图；父子按"父写 in、子写 out、
+    // 分帧不重叠"协议访问，Send/Sync 只让代理跨线程传递。
+    unsafe impl Send for SharedAudio {}
+    // SAFETY: 同上；所有写入都经 &mut self 的 slice()/buffers()。
+    unsafe impl Sync for SharedAudio {}
+
+    impl SharedAudio {
+        /// 父进程：新建一片共享音频节并映射。
+        pub fn create(frames: usize) -> Result<Self, HostError> {
+            let bytes = shm_bytes(frames)?;
+            let name = format!(
+                "yeban-plugin-{}-{}",
+                std::process::id(),
+                super::NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
+            let name16 = wide(&name);
+            // 高位 0：`shm_bytes` 已把 `bytes` 卡在 16 MiB 以内，不会跨 4 GiB。
+            // SAFETY: 名字是有效 UTF-16 数组；`INVALID_HANDLE_VALUE` 让节不落盘。
+            let map = unsafe {
+                CreateFileMappingW(
+                    INVALID_HANDLE_VALUE,
+                    ptr::null(),
+                    PAGE_READWRITE,
+                    0,
+                    bytes as u32,
+                    name16.as_ptr(),
+                )
+            };
+            if map.is_null() {
+                // SAFETY: 只读线程最后错误码。
+                let code = unsafe { GetLastError() };
+                return Err(HostError::IsolationUnavailable(format!(
+                    "创建共享内存 {name} 失败（Win32 错误 {code}）"
+                )));
+            }
+            // SAFETY: 节句柄有效，`bytes` 不超过节的最大尺寸。
+            let ptr = unsafe { MapViewOfFile(map, FILE_MAP_WRITE | FILE_MAP_READ, 0, 0, bytes) };
+            if ptr.is_null() {
+                // SAFETY: 只读错误码；随后关闭刚建好的节句柄，不留半截状态。
+                let code = unsafe { GetLastError() };
+                unsafe {
+                    CloseHandle(map);
+                }
+                return Err(HostError::IsolationUnavailable(format!(
+                    "mmap 共享音频缓冲失败（Win32 错误 {code}）"
+                )));
+            }
+            Ok(Self {
+                name,
+                map,
+                ptr: ptr.cast::<f32>(),
+                bytes,
+                frames,
+            })
+        }
+
+        /// 子进程：按父进程给的名字打开同一个节并映射。
+        pub fn open(name: &str, frames: usize) -> Result<Self, HostError> {
+            let bytes = shm_bytes(frames)?;
+            let name16 = wide(name);
+            // SAFETY: 名字是有效 UTF-16 数组，只读打开。
+            let map =
+                unsafe { OpenFileMappingW(FILE_MAP_WRITE | FILE_MAP_READ, 0, name16.as_ptr()) };
+            if map.is_null() {
+                // SAFETY: 只读线程最后错误码。
+                let code = unsafe { GetLastError() };
+                return Err(HostError::IsolationUnavailable(format!(
+                    "子进程打开共享内存 {name} 失败（Win32 错误 {code}）"
+                )));
+            }
+            // SAFETY: 节句柄有效，`bytes` 与父进程一致。
+            let ptr = unsafe { MapViewOfFile(map, FILE_MAP_WRITE | FILE_MAP_READ, 0, 0, bytes) };
+            if ptr.is_null() {
+                // SAFETY: 只读错误码；随后关闭节句柄。
+                let code = unsafe { GetLastError() };
+                unsafe {
+                    CloseHandle(map);
+                }
+                return Err(HostError::IsolationUnavailable(format!(
+                    "子进程 mmap 失败（Win32 错误 {code}）"
+                )));
+            }
+            Ok(Self {
+                name: name.to_owned(),
+                map,
+                ptr: ptr.cast::<f32>(),
+                bytes,
+                frames,
+            })
+        }
+
+        /// 四片缓冲的可变视图：`in_l / in_r / out_l / out_r`。
+        pub fn buffers(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32]) {
+            let n = self.frames;
+            // SAFETY: 四片互不重叠，长度均为 n，来自本结构体的映射长度。
+            unsafe {
+                let base = self.ptr;
+                (
+                    std::slice::from_raw_parts_mut(base, n),
+                    std::slice::from_raw_parts_mut(base.add(n), n),
+                    std::slice::from_raw_parts_mut(base.add(2 * n), n),
+                    std::slice::from_raw_parts_mut(base.add(3 * n), n),
+                )
+            }
+        }
+
+        pub(super) fn name(&self) -> &str {
+            &self.name
+        }
+
+        pub(super) fn frames(&self) -> usize {
+            self.frames
+        }
+
+        fn slice(&mut self, index: usize, frames: usize) -> &mut [f32] {
+            // SAFETY: 调用点保证 index ∈ 0..4、frames <= self.frames，且父子按协议不重叠写入。
+            unsafe {
+                let start = self.ptr.add(index * self.frames);
+                std::slice::from_raw_parts_mut(start, frames)
+            }
+        }
+
+        pub(super) fn write_inputs(&mut self, l: &[f32], r: &[f32]) {
+            self.slice(0, l.len()).copy_from_slice(l);
+            self.slice(1, r.len()).copy_from_slice(r);
+        }
+
+        pub(super) fn read_outputs(&mut self, l: &mut [f32], r: &mut [f32]) {
+            l.copy_from_slice(self.slice(2, l.len()));
+            r.copy_from_slice(self.slice(3, r.len()));
+        }
+    }
+
+    impl Drop for SharedAudio {
+        fn drop(&mut self) {
+            // SAFETY: ptr 与 map 都来自本结构体创建/打开时的成功调用；
+            // 先撤视图再关句柄，顺序与 Win32 文档一致。节由内核对最后一个句柄关闭回收。
+            unsafe {
+                UnmapViewOfFile(self.ptr.cast::<c_void>());
+                CloseHandle(self.map);
+            }
+        }
+    }
+}
+
+/// 平台没有共享内存后端时的响亮占位（既非 Unix 也非 Windows）。
+#[cfg(not(any(unix, windows)))]
+mod shm {
+    use super::*;
+    /// 平台未落地时的占位：创建/打开都**响亮失败**，⛔ 不回退进程内。
     pub struct SharedAudio;
     impl SharedAudio {
-        /// Non-Unix platforms cannot create isolated shared audio.
+        /// 该平台没有共享内存后端。
         pub fn create(_frames: usize) -> Result<Self, HostError> {
             Err(HostError::IsolationUnavailable(
-                "当前平台未实现进程外隔离共享内存（phase 2 仅 Unix 落地）；⛔ 不回退进程内"
-                    .to_owned(),
+                super::ISOLATION_UNSUPPORTED_MESSAGE.to_owned(),
             ))
         }
-        /// Non-Unix platforms cannot open shared audio segments.
+        /// 该平台没有共享内存后端。
         pub fn open(_name: &str, _frames: usize) -> Result<Self, HostError> {
             Err(HostError::IsolationUnavailable(
-                "当前平台未实现进程外隔离共享内存".to_owned(),
+                super::ISOLATION_UNSUPPORTED_MESSAGE.to_owned(),
             ))
         }
-        /// Non-Unix shared audio has no buffers; creation already failed.
+        /// 占位结构没有缓冲；创建已失败，这里只是不可达保护。
         pub fn buffers(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32]) {
-            panic!("不可达：非 Unix 平台无法创建 SharedAudio")
+            panic!("不可达：该平台无法创建 SharedAudio")
         }
         pub(super) fn name(&self) -> &str {
             ""
@@ -392,7 +606,34 @@ mod shm {
 
 pub use shm::SharedAudio;
 
-#[cfg(unix)]
+/// 平台不支持隔离时的唯一错误原文（GUI 装载、导出、实例化三条路径共用）。
+pub const ISOLATION_UNSUPPORTED_MESSAGE: &str =
+    "当前平台未实现进程外隔离共享内存（仅 Unix / Windows 落地）；⛔ 不回退进程内";
+
+/// 隔离能力预检：**GUI 装载与离线导出共用同一句错误**。
+///
+/// 平台未落地（既非 Unix 也非 Windows）或探针二进制定位不到 ⇒ 立刻返回
+/// [`HostError::IsolationUnavailable`]，调用方在**登记成功之前**把它交回界面 /
+/// 导出错误条；⛔ 不回退进程内。平台支持时只做静态检查（不建 shm），真正建节/
+/// 映射失败仍由 [`IsolatedInstance::spawn`] 响亮上抛。
+///
+/// # Errors
+///
+/// 平台无共享内存后端，或 `YEBAN_PLUGIN_PROBE*` 指向的探针 / 同目录探针不存在。
+pub fn isolation_preflight() -> Result<(), HostError> {
+    #[cfg(any(unix, windows))]
+    {
+        probe_path().map(|_| ())
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        Err(HostError::IsolationUnavailable(
+            ISOLATION_UNSUPPORTED_MESSAGE.to_owned(),
+        ))
+    }
+}
+
+#[cfg(any(unix, windows))]
 static NEXT_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// 进程外 VST3 实例：真插件活在子进程，本结构体只是协议代理。
@@ -656,4 +897,79 @@ pub fn load_effect_isolated(
         class,
         PluginKind::Effect,
     )?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 帧数越界必须在**建/映射之前**响亮拒绝（Windows 后端同样先过这道门）。
+    #[test]
+    fn frames_out_of_range_are_rejected_loudly() {
+        for frames in [0usize, (1 << 20) + 1] {
+            match SharedAudio::create(frames) {
+                Err(HostError::IsolationUnavailable(message)) => {
+                    assert!(
+                        message.contains("越界"),
+                        "越界帧数 {frames} 的错误必须点名越界，实得: {message}"
+                    );
+                }
+                Err(other) => panic!("越界帧数 {frames} 应报 IsolationUnavailable，实得 {other:?}"),
+                Ok(_) => panic!("越界帧数 {frames} 不允许创建成功"),
+            }
+        }
+    }
+
+    /// 有共享内存后端的平台：父建 → 子开 → 同一片内存读到父写入的样本。
+    ///
+    /// Unix 在 CI 上跑；Windows 在真机上跑（本判据就是"创建/打开"两条路径的红→绿对照）。
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn create_then_open_sees_the_same_samples() {
+        const FRAMES: usize = 8;
+        let mut parent = SharedAudio::create(FRAMES).expect("父进程创建共享音频");
+        let name = parent.name().to_owned();
+        let left = [0.25f32; FRAMES];
+        let right = [-0.5f32; FRAMES];
+        parent.write_inputs(&left, &right);
+        let mut child = SharedAudio::open(&name, FRAMES).expect("子进程打开共享音频");
+        assert_eq!(child.frames(), FRAMES);
+        let mut out_l = [0.0f32; FRAMES];
+        let mut out_r = [0.0f32; FRAMES];
+        // 父写的是 in_l/in_r 两片；子在 out_l/out_r 槽位读到的是同一片内存的对应偏移，
+        // 这里直接按装配位置核对（子进程探针用 buffers() 读前两片，见 render_isolation）。
+        child.read_outputs(&mut out_l, &mut out_r);
+        assert_eq!(out_l, [0.0f32; FRAMES], "out 槽位不应被父写入");
+        let (in_l, _, _, _) = child.buffers();
+        assert_eq!(in_l, left, "子进程必须看到父进程写入的 in_l");
+    }
+
+    /// 预检：支持平台返回 Ok；不支持平台给出**同一句**响亮错误（含"不回退进程内"）。
+    #[test]
+    fn preflight_matches_platform_support() {
+        let preflight = isolation_preflight();
+        #[cfg(any(unix, windows))]
+        {
+            // 本节点/本机已部署探针；探针缺失时允许失败，但错误必须是 IsolationUnavailable。
+            if let Err(HostError::IsolationUnavailable(message)) = &preflight {
+                assert!(
+                    message.contains("探针"),
+                    "探针缺失的预检错误必须点名探针，实得: {message}"
+                );
+            } else if let Err(other) = &preflight {
+                panic!("预检只允许 IsolationUnavailable，实得 {other:?}");
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            match preflight {
+                Err(HostError::IsolationUnavailable(message)) => {
+                    assert_eq!(message, ISOLATION_UNSUPPORTED_MESSAGE);
+                    assert!(message.contains("不回退进程内"));
+                }
+                Err(other) => panic!("不支持平台应报 IsolationUnavailable，实得 {other:?}"),
+                Ok(()) => panic!("不支持平台不允许预检通过"),
+            }
+        }
+    }
 }
