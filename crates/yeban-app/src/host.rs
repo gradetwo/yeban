@@ -3085,6 +3085,27 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
 }
 
 // ===========================================================================
+/// ⭐ T-FIX-2003154：60 s 草稿定时器是否要为录音让路。
+///
+/// 口径与 [`recording_in_progress`] 完全一致（读录音器本身，⛔ 不读界面属性），
+/// 抽成函数只为让判据能钉在“录音中必须跳过 / 空闲时必须照写”这条线上，
+/// 而不必把 `slint::Timer` 搬进测试。
+fn autosave_draft_should_skip_for_recording() -> bool {
+    recording_in_progress()
+}
+
+/// 跳过时的回执（`module=autosave`）：⛔ 不静默 —— 用户能在模块状态行看到
+/// “这一跳为什么没写草稿”，也不会被当成写盘失败（`succeeded=true`，中性信息档）。
+fn autosave_draft_recording_skip_receipt() -> String {
+    module_receipt(
+        "autosave",
+        &[
+            "outcome=skipped".to_owned(),
+            "reason=recording-in-progress".to_owned(),
+        ],
+    )
+}
+
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
 ///
 /// 纯逻辑（间隔/路径/扫描/分类/隔离）住在 [`crate::autosave`]，写盘复用
@@ -3251,6 +3272,16 @@ pub fn wire_autosave_and_recovery(
         std::time::Duration::from_secs(crate::autosave::interval_secs()),
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
+            // （`recovery.rs` 的 20 s 定时器）和手动保存（`refuse_save_while_recording`）
+            // 同一口径：take 还在录音器里，资产池随时会变，此时抓的快照会和
+            // stop→land 之后的真实工程分叉。⛔ 不是静默跳过：把跳过原因写进
+            // `autosave` 回执（`outcome=skipped:reason=recording-in-progress`）。
+            if autosave_draft_should_skip_for_recording() {
+                let receipt = autosave_draft_recording_skip_receipt();
+                apply_module_receipt(&ui, &receipt, true);
+                return;
+            }
             // ⭐ T-FIX-2003156：草稿落点**每一跳现读**（打开/另存为之后会换）。
             // 没有落点 ⇒ 跳过（⛔ 不回落到装配期那个旧路径 —— 那正是串写的来源）。
             let Some(draft_path) = crate::autosave::current_draft_path() else {
@@ -35546,6 +35577,38 @@ mod tests {
         );
         drop(guard);
         assert!(!super::recording_in_progress(), "释放借用后恢复真实状态");
+    }
+
+    /// ⭐ T-FIX-2003154：60 s 草稿定时器的录音守卫 —— 录音中（含停录落地借用窗口）
+    /// 必须跳过，空闲时照写；跳过必须留 `autosave` 回执（⛔ 不静默）。
+    #[test]
+    fn autosave_draft_skips_while_recording_and_says_why() {
+        let recorder = Rc::new(RefCell::new(crate::record_wav::Recorder::new()));
+        super::RECORDER_FOR_SWITCH.with(|slot| {
+            *slot.borrow_mut() = Some(Rc::clone(&recorder));
+        });
+        assert!(
+            !super::autosave_draft_should_skip_for_recording(),
+            "空闲录音器：草稿定时器必须照写（不能一律跳过）"
+        );
+        let guard = recorder.borrow_mut();
+        assert!(
+            super::autosave_draft_should_skip_for_recording(),
+            "录音中（含借用冲突窗口）必须跳过草稿，与 .recover / 手动保存同口径"
+        );
+        drop(guard);
+        assert!(
+            !super::autosave_draft_should_skip_for_recording(),
+            "停录之后必须恢复写草稿"
+        );
+        let receipt = super::autosave_draft_recording_skip_receipt();
+        assert_eq!(
+            receipt, "module:action=autosave:outcome=skipped:reason=recording-in-progress",
+            "跳过回执必须点名模块与原因（用户能从模块状态行读到）"
+        );
+        super::RECORDER_FOR_SWITCH.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
     }
 
     /// ⭐ T-FIX-889：循环区间合法性 —— 结束 tick 必须**严格**大于开始 tick。
