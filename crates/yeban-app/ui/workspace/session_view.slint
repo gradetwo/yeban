@@ -11,6 +11,13 @@
 // 仍未实现: `EngineSnapshot` 绑定、量化触发状态机、拖拽装载。触发/量化/Back-to-Arrangement
 // 的引擎侧语义等 `yeban-engine` 落地。
 //
+// ⚠ 口径（2026-12-01，T-FIX-2003630）：本文件的「→ 编曲」按钮**只切视图** ——
+// `on_back_to_arrangement`（`src/host.rs:11152`）体内只有 `set_arrangement_view(true)`；
+// 播放权仍归场景矩阵，没有「播放权平滑回归时间轴」这一步（`SessionRuntimeState` 仅 6 字段，
+// 无 `playback_owner`；`TransportCommand` 无回编曲命令）。场景按钮是真的接线了：
+// `host::wire_scene_launch`（`src/host.rs:1215`）→ 引擎 `EngineRuntime::queue_scene_launch`。
+// 语义与子单见 `docs/design/session-quantize-and-back-to-arrangement.md`。
+//
 // 本线的变更: `tracks` / `scenes` 的默认值改为**空数组**（不再内联演示数据），
 // 循环规模由数组长度决定，Scene Launch 列的 x 也由 `root.tracks.length` 算出
 // （上一版写死 `128px * 6`，轨道数一变就错位）。
