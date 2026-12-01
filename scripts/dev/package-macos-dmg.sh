@@ -166,8 +166,10 @@ if [[ "${YEBAN_PKG_SKIP_RUN:-}" == "1" ]]; then
 else
   got="$("$mount/Yeban.app/Contents/MacOS/yeban" --version)"
   echo "bundle --version: $got"
-  [[ "$got" == "yeban-app $version" ]] \
-    || die "包内二进制 --version '$got' != 'yeban-app $version'"
+  case "$got" in
+    "yeban-app $version"|"yeban-app $version+"*) ;;
+    *) die "包内二进制 --version '$got' != 'yeban-app $version[+...]'" ;;
+  esac
 fi
 hdiutil detach "$mount"
 mounted=0

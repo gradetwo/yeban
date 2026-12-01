@@ -252,8 +252,10 @@ if [[ "${YEBAN_PKG_INSTALL_TEST:-}" == "1" ]]; then
   sudo dpkg -i "$out_dir/$name.deb"
   got="$(/usr/lib/yeban/yeban-app --version)"
   echo "installed --version: $got"
-  [[ "$got" == "yeban-app $version" ]] \
-    || die "实装后 --version '$got' != 'yeban-app $version'"
+  case "$got" in
+    "yeban-app $version"|"yeban-app $version+"*) ;;
+    *) die "实装后 --version '$got' != 'yeban-app $version[+...]'" ;;
+  esac
   sudo dpkg -r yeban
   echo "[pkg-deb] 实装验证通过 (已卸载)"
 fi

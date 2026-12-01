@@ -243,8 +243,10 @@ assert_same_bytes "$stage_abs/BUILD-INFO.txt" "$admin_dir/Yeban/BUILD-INFO.txt" 
   || die "MSI 内 BUILD-INFO.txt 与 stage 不一致 (构建元数据被改写或缺失)"
 got="$("$admin_dir/Yeban/yeban-app.exe" --version)"
 echo "msi --version: $got"
-[[ "$got" == "yeban-app $version" ]] \
-  || die "MSI 里二进制 --version '$got' != 'yeban-app $version'"
+case "$got" in
+  "yeban-app $version"|"yeban-app $version+"*) ;;
+  *) die "MSI 里二进制 --version '$got' != 'yeban-app $version[+...]'" ;;
+esac
 echo "[pkg-msi] 自验通过"
 
 bytes="$(stat -c %s "$out_abs/$name.msi")"

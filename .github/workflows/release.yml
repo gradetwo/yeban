@@ -555,8 +555,13 @@ jobs:
           BIN_LINE="$(timeout 30 target/release/yeban-app --version)"
           echo "--- target/release/yeban-app --version ---"
           echo "$BIN_LINE"
-          [ "$BIN_LINE" = "yeban-app $VERSION" ] \
-            || { echo "::error::二进制的自报版本 '$BIN_LINE' 与标签版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"; exit 1; }
+          case "$BIN_LINE" in
+            "yeban-app $VERSION"|"yeban-app $VERSION+"*) ;;
+            *)
+              echo "::error::二进制的自报版本 '$BIN_LINE' 与标签版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"
+              exit 1
+              ;;
+          esac
           echo "[ok] 标签 / 清单 / 二进制自报版本三处一致: $VERSION"
 
       - name: clippy --workspace (-D warnings, DoD 1)

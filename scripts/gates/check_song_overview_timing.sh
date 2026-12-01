@@ -67,7 +67,7 @@ cat "$LOG_DIR/machines.txt"
 
 fail=0
 : > "$LOG_DIR/summary.txt"
-for probe in "${PROBES[@]}"; do
+for probe in ${PROBES[@]+"${PROBES[@]}"}; do
   log="$LOG_DIR/$probe.log"
   printf '\n== %s（release 档，--ignored --nocapture --test-threads=1）\n' "$probe"
   cargo test -p yeban-dsp --release --test song_overview "$probe" -- \

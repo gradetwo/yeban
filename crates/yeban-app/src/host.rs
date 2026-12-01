@@ -40493,7 +40493,7 @@ pub fn wire_aether_actions(
                         Ok(()) => update_toast(&ui, "最近工程清单已清空（settings.json 已写回）"),
                         Err(reason) => update_toast(
                             &ui,
-                            &format!("最近工程清单清空失败（settings.json 未变）：{reason}"),
+                            format!("最近工程清单清空失败（settings.json 未变）：{reason}"),
                         ),
                     },
                     // ⭐ T-FIX-487：按锚点打开帮助（`help-topic:<anchor>`），

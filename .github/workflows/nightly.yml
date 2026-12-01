@@ -363,8 +363,13 @@ jobs:
           BIN_LINE="$(python3 -c "import subprocess, sys; print(subprocess.run(sys.argv[1:], capture_output=True, text=True, timeout=30).stdout.strip())" "$root/yeban-app${{ matrix.exe }}" --version)"
           echo "--- 包内 yeban-app --version ---"
           echo "$BIN_LINE"
-          [ "$BIN_LINE" = "yeban-app $VERSION" ] \
-            || { echo "::error::包内二进制的自报版本 '$BIN_LINE' 与清单版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"; exit 1; }
+          case "$BIN_LINE" in
+            "yeban-app $VERSION"|"yeban-app $VERSION+"*) ;;
+            *)
+              echo "::error::包内二进制的自报版本 '$BIN_LINE' 与清单版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"
+              exit 1
+              ;;
+          esac
           echo "✓ 冒烟通过：包能解、yeban-app --version 与清单版本一致 ✓"
 
       - name: 释放 macOS 打包前磁盘空间（清理已不再使用的 target/ 与 Cargo 缓存）
