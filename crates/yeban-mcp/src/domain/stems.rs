@@ -75,6 +75,63 @@ pub const STEM_INDEX_MIN_WIDTH: usize = 4;
 /// 上限；汉字每字 3 字节，清洗后的名字超限时按整字截断（见 [`stem_file_name`]）。
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
 
+/// Windows 传统 `MAX_PATH` 的总长（含结尾 NUL，单位 UTF-16 单元）。
+/// 路径本身最多 [`WINDOWS_MAX_PATH_UTF16_UNITS`] − 1 = 259 个单元；
+/// 长 `outDir` 再加一个合法的长文件名即可越线（Issue ISS-MX333M7J-E8FF6F）。
+pub const WINDOWS_MAX_PATH_UTF16_UNITS: usize = 260;
+
+/// 路径按 Windows 口径计的 UTF-16 单元数（不依赖运行平台，便于判据直接测边界）。
+fn path_utf16_units(path: &Path) -> usize {
+    path.as_os_str().to_string_lossy().encode_utf16().count()
+}
+
+/// `path` 超出 `max_utf16_units` 时给 `INVALID_PARAMETER_RANGE`，否则 `None`。
+///
+/// 只做判定、不读盘；调用方负责把相对路径先转成绝对路径（Windows 的真实
+/// 落点是绝对路径，cwd 也算进 `MAX_PATH`）。
+fn path_length_fault(path: &Path, out_dir: &Path, max_utf16_units: usize) -> Option<Fault> {
+    let units = path_utf16_units(path);
+    if units <= max_utf16_units {
+        return None;
+    }
+    Some(Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "分轨输出完整路径超出 Windows MAX_PATH 上限: {} 个 UTF-16 单元 (上限 {}): {}",
+            units,
+            max_utf16_units,
+            path.display()
+        ),
+        json!({
+            "rule": "stemPathTooLong",
+            "outputPath": path.display().to_string(),
+            "outDir": out_dir.display().to_string(),
+            "pathChars": units,
+            "maxPathChars": max_utf16_units,
+        }),
+    ))
+}
+
+/// Windows 上在渲染前拒绝超 `MAX_PATH` 的落点；其它平台不套用 Windows 的
+/// 260 单元限制（Linux/macOS 的路径上限远大于此，套用会误伤合法长路径）。
+///
+/// 相对 `outDir` 先转绝对路径：Windows 实际打开的是 `cwd + outDir + 文件名`，
+/// 只数 `outDir` 本身会少算盘符与当前目录。
+fn enforce_windows_path_limit(path: &Path, request: &StemRequest) -> Result<(), Fault> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    match path_length_fault(
+        &absolute,
+        &request.out_dir,
+        WINDOWS_MAX_PATH_UTF16_UNITS - 1,
+    ) {
+        Some(fault) => Err(fault),
+        None => Ok(()),
+    }
+}
+
 /// `stemsBasis.basis` 的固定措辞（成本读数必须**自己说清**代价，`WALL ⑦` 的先例）。
 pub const STEMS_BASIS_TEXT: &str = "per-track re-render of the full project window (one project-wide basis render + one render per stem)";
 
@@ -929,6 +986,9 @@ pub fn export_streaming_with_progress(
     // T-FIX-1023：先过统一门再建目录 —— 否则 outDir 指向 .yeban 或 .yeban.lock
     // 时 `create_dir_all` 可能先造出一个目录，拒绝就不再是"没有写盘"。
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
+    // Issue ISS-MX333M7J-E8FF6F：outDir 本身就超 Windows MAX_PATH 时先拒，
+    // 不去 `create_dir_all` 等一句更晚、更糊的 IO_ERROR。
+    enforce_windows_path_limit(&request.out_dir, request)?;
     std::fs::create_dir_all(&request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
     export_with_sink(
@@ -960,6 +1020,10 @@ fn export_with_sink(
 ) -> Result<StemBatch, Fault> {
     // T-FIX-1023：outDir 本身先过统一门；下面的每个落点、manifest 也各过一次。
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
+    // Issue ISS-MX333M7J-E8FF6F：outDir 自身的绝对路径先过 Windows MAX_PATH，
+    // 这样两阶段 `export` 也能在基线渲染前拒绝明显超限的目录；逐文件落点
+    // 还要在下面按实际文件名再查一次。
+    enforce_windows_path_limit(&request.out_dir, request)?;
     // 0. `trackIds` 里的陌生身份 ⇒ 响亮拒绝（⛔ 不静默忽略拼错的 ULID，`G1` 的教训）。
     if let Some(ids) = &request.track_ids {
         let unknown = ids
@@ -1118,6 +1182,10 @@ fn export_with_sink(
                 }),
             ));
         }
+        // Issue ISS-MX333M7J-E8FF6F：文件名封顶 255 字节不等于完整路径能落盘。
+        // Windows 传统 MAX_PATH 下，长 outDir + 合法长文件名要到第 k 条才报
+        // IO_ERROR；这里在逐轨渲染/写盘**之前**一次拒绝，批次不会写出前 k−1 条。
+        enforce_windows_path_limit(path, request)?;
         store::guard_file_output(path, Some(project_path), "wav")?;
         if path.exists() {
             return Err(collisions_fault(&[path], "目标文件已存在"));
@@ -1125,11 +1193,9 @@ fn export_with_sink(
     }
     // manifest 也是本批的生成落点：不得是工程/锁文件或目录；既有 manifest
     // 仍按原语义由原子写覆盖（这里只在受保护目标上拒绝）。
-    store::guard_file_output(
-        &request.out_dir.join(STEMS_MANIFEST_FILE_NAME),
-        Some(project_path),
-        "json",
-    )?;
+    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    enforce_windows_path_limit(&manifest_path, request)?;
+    store::guard_file_output(&manifest_path, Some(project_path), "json")?;
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -1779,6 +1845,37 @@ mod tests {
         assert_eq!(stem_file_name(7, 3, "a"), "0007.a.wav");
         assert_eq!(stem_file_name(7, 99_999, "a"), "00007.a.wav");
         assert_eq!(stem_file_name(7, 999_999, "a"), "000007.a.wav");
+    }
+
+    /// Windows 传统 `MAX_PATH = 260` 含结尾 NUL ⇒ 路径本身最多 259 个 UTF-16 单元。
+    /// 260 必须拒；259 必须放行。用合成路径直接测判定，不依赖运行平台。
+    #[test]
+    fn windows_path_budget_rejects_260_units_and_accepts_259() {
+        let out_dir = Path::new("C:\\stems");
+        // `C:\` 是 3 个单元：257 个 a ⇒ 260；256 个 a ⇒ 259。
+        let too_long = PathBuf::from(format!("C:\\{}", "a".repeat(257)));
+        let at_limit = PathBuf::from(format!("C:\\{}", "a".repeat(256)));
+
+        let fault = path_length_fault(&too_long, out_dir, 259).expect("260 单元必须拒绝");
+        assert_eq!(
+            fault.domain_code(),
+            Some(ErrorCode::InvalidParameterRange),
+            "超限必须走既有的参数错误码"
+        );
+        match fault {
+            Fault::Domain {
+                data: Some(data), ..
+            } => {
+                assert_eq!(data["rule"], json!("stemPathTooLong"));
+                assert_eq!(data["pathChars"], json!(260));
+                assert_eq!(data["maxPathChars"], json!(259));
+            }
+            other => panic!("期望带 data 的领域失败，实际 {other:?}"),
+        }
+        assert!(
+            path_length_fault(&at_limit, out_dir, 259).is_none(),
+            "259 单元正好是给结尾 NUL 留一位的合法上限"
+        );
     }
 
     /// 两条豁免的 `reason` 必须是**字面量**站点（`crates/yeban-mcp/tests/fault_vocabulary.rs`
