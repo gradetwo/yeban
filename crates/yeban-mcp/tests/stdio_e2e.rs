@@ -231,10 +231,7 @@ fn one_client_session_does_handshake_tools_list_and_a_real_call() {
     assert_eq!(init["protocolVersion"], "2024-11-05", "{init}");
     assert!(init["capabilities"]["tools"].is_object(), "{init}");
 
-    // ---- ③ tools/list: 默认只回第一页（T-FIX-832：分页）；首 5 条与注册表
-    // 前 5 条逐项相同（名字与顺序）。整表逐项对账见
-    // `tests/tools_list_pagination.rs` 与本文件的 `tools_list_over_stdio_is_real`
-    //（翻页收齐）。
+    // ---- ③ tools/list: 无参一次回全集（T-FIX-1738）；顺序与注册表逐项相同。
     let names: Vec<String> = res[1]["result"]["tools"]
         .as_array()
         .expect("tools 必须是数组")
@@ -248,17 +245,22 @@ fn one_client_session_does_handshake_tools_list_and_a_real_call() {
         .collect();
     assert_eq!(
         names.len(),
-        yeban_mcp::tools::TOOLS_LIST_PAGE_SIZE,
-        "无参 tools/list 必须只回第一页: {names:?}"
+        yeban_mcp::tools::TOOL_COUNT,
+        "无参 tools/list 必须一次回全集: {names:?}"
     );
     assert_eq!(
         names,
-        registry_names()[..yeban_mcp::tools::TOOLS_LIST_PAGE_SIZE],
-        "首响应必须是注册表前 5 条（名字与顺序）"
+        registry_names(),
+        "全集必须与注册表逐项相同（名字与顺序）"
     );
     assert_eq!(
-        res[1]["result"]["nextCursor"], "tools-list:5",
-        "首响应必须带 nextCursor 指向下一页"
+        res[1]["result"]["total"],
+        yeban_mcp::tools::TOOL_COUNT,
+        "全集必须带 total"
+    );
+    assert!(
+        res[1]["result"].get("nextCursor").is_none(),
+        "缺省全集不得带 nextCursor"
     );
 
     // ---- ④ 真实调用一: 打开一份真容器工程(第 ⑤ 步只读查询的确定性前提) ----
@@ -305,23 +307,34 @@ fn one_client_session_does_handshake_tools_list_and_a_real_call() {
 
 #[test]
 fn tools_list_over_stdio_is_real() {
-    // T-FIX-832：`tools/list` 默认分页 —— 用静态游标翻页收齐（游标格式
-    // `tools-list:<偏移>`、页大小 5 均由 `tools::TOOLS_LIST_PAGE_SIZE` 派生，
-    // 见 `tests/tools_list_pagination.rs`），再与注册表逐项对账。
-    let page_size = yeban_mcp::tools::TOOLS_LIST_PAGE_SIZE;
+    // T-FIX-1738：无参一次回全集；显式 pageSize=10 仍可分页，翻页拼回同一全集。
+    let page_size = 10usize;
     let mut requests = vec![req(2, "tools/list", serde_json::json!({}))];
-    for (id, offset) in (3u32..).zip((page_size..yeban_mcp::tools::TOOL_COUNT).step_by(page_size)) {
-        requests.push(req(
-            id,
-            "tools/list",
-            serde_json::json!({"cursor": format!("tools-list:{offset}")}),
-        ));
+    let pages = yeban_mcp::tools::TOOL_COUNT.div_ceil(page_size);
+    for (id, page) in (3u32..).zip(0..pages) {
+        let mut params = serde_json::json!({"pageSize": page_size});
+        if page > 0 {
+            params["cursor"] = serde_json::json!(format!("tools-list:{}", page * page_size));
+        }
+        requests.push(req(id, "tools/list", params));
     }
     let res = session(&requests);
     assert_eq!(res.len(), requests.len(), "每页都必须有响应: {res:?}");
+
+    let default_tools = res[0]["result"]["tools"]
+        .as_array()
+        .expect("tools 必须是数组");
+    assert_eq!(
+        default_tools.len(),
+        yeban_mcp::tools::TOOL_COUNT,
+        "stdio 无参 tools/list 必须一次回全集"
+    );
+    assert_eq!(res[0]["result"]["total"], yeban_mcp::tools::TOOL_COUNT);
+    assert!(res[0]["result"].get("nextCursor").is_none());
+
     let mut tools: Vec<serde_json::Value> = Vec::new();
-    for (i, r) in res.iter().enumerate() {
-        assert_eq!(r["id"], i as u32 + 2, "响应必须回显请求 id: {r}");
+    for (i, r) in res.iter().skip(1).enumerate() {
+        assert_eq!(r["id"], i as u32 + 3, "响应必须回显请求 id: {r}");
         tools.extend(
             r["result"]["tools"]
                 .as_array()
@@ -332,11 +345,15 @@ fn tools_list_over_stdio_is_real() {
     }
     // 与**注册表**逐项对账, 而不是"至少几个": 台账 `ROAD-M4-002` 要的正是
     // "tools/list 与注册表一致"。条数单独断言, 是为了让"少了一条"与"顺序变了"分开报。
-    // (沿革: 这里曾经写 `>= 15`, 那是 D46 扩张期的下限; 注册表现在是 `TOOL_COUNT` 条。)
     assert_eq!(
         tools.len(),
         yeban_mcp::tools::TOOL_COUNT,
         "翻页收齐的 tools/list 条数必须等于注册表 TOOL_COUNT"
+    );
+    assert_eq!(
+        tools,
+        default_tools.clone(),
+        "stdio 显式分页拼回的全集必须与缺省全集逐项相同"
     );
     let names: Vec<String> = tools
         .iter()
@@ -352,6 +369,7 @@ fn tools_list_over_stdio_is_real() {
         registry_names(),
         "tools/list 必须与注册表逐项相同(名字与顺序)"
     );
+    // 逐项对账已经蕴含"这些工具在场"; 这里再点名, 是为了让失败信息直接指向台账点过名的
     // 逐项对账已经蕴含"这些工具在场"; 这里再点名, 是为了让失败信息直接指向台账点过名的
     // 那些扩张工具(D45 撤销入口 / D46 编辑自动化·引擎状态·音频导入), 而不是只给一份长 diff。
     for want in [
@@ -1395,13 +1413,14 @@ fn request_and_response_scale_edges_over_stdio() {
     ]);
     assert_eq!(res.len(), 8, "8 条请求都必须有响应: {res:?}");
 
-    // ① 最小请求（T-FIX-832：`tools/list` 默认分页，首响应只含第一页）。
+    // ① 最小请求（T-FIX-1738：`tools/list` 无参一次回全集）。
     // ⚠ 从**注册表**派生，不写死数字：新增工具时这条判据不该变成第二个会漂移的"口径"。
     assert_eq!(
         res[1]["result"]["tools"].as_array().map(Vec::len),
-        Some(yeban_mcp::tools::TOOLS_LIST_PAGE_SIZE)
+        Some(yeban_mcp::tools::TOOL_COUNT)
     );
-    assert_eq!(res[1]["result"]["nextCursor"], "tools-list:5");
+    assert_eq!(res[1]["result"]["total"], yeban_mcp::tools::TOOL_COUNT);
+    assert!(res[1]["result"].get("nextCursor").is_none());
     // ② 空 ops 不允许。
     let empty = &res[3]["result"];
     assert_eq!(empty["status"], "error", "{empty}");

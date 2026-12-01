@@ -270,12 +270,13 @@ mod tests {
 
         let first: serde_json::Value = serde_json::from_str(&lines[0]).expect("JSON");
         assert_eq!(first["id"], 1);
-        // T-FIX-832：`tools/list` 默认分页 —— 无参只回第一页。
+        // T-FIX-1738：`tools/list` 无参一次回全集；分页只由显式参数触发。
         assert_eq!(
             first["result"]["tools"].as_array().expect("tools").len(),
-            crate::tools::TOOLS_LIST_PAGE_SIZE
+            crate::tools::TOOL_COUNT
         );
-        assert_eq!(first["result"]["nextCursor"], "tools-list:5");
+        assert_eq!(first["result"]["total"], crate::tools::TOOL_COUNT);
+        assert!(first["result"].get("nextCursor").is_none());
 
         let second: serde_json::Value = serde_json::from_str(&lines[1]).expect("JSON");
         assert_eq!(second["id"], "two");

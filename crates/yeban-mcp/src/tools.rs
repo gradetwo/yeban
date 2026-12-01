@@ -3075,13 +3075,13 @@ pub fn tools_declaring(error: ErrorCode) -> Vec<&'static str> {
         .collect()
 }
 
-/// `tools/list` 一页的工具数（T-FIX-832）。
+/// `tools/list` 显式分页时的默认页大小（T-FIX-832 / T-FIX-1738）。
 ///
 /// 为什么是 5：实测——`yeban_edit_notes` 一个描述符就 141,496 字节，占整表
 /// 310,171 字节的 46%，且它在表里排第 6（下标 5）；于是 10 条一页的首响应仍有
 /// 215,689 字节，5 条一页的首响应只有 32,179 字节（`yeban_open_project` …
-/// `yeban_propose_section`）。页大小是服务端定值：MCP 规范的 `tools/list` 只
-/// 定义 `cursor`，不定义页大小；客户端按 `nextCursor` 翻页，不解析游标内容。
+/// `yeban_propose_section`）。T-FIX-1738 起**缺省不再分页**：一次返回全集，
+/// 这个 5 只在客户端显式给 `cursor`（未给 `pageSize`）时作为续页大小。
 pub const TOOLS_LIST_PAGE_SIZE: usize = 5;
 
 /// `tools/list` 分页游标的前缀（不透明串：客户端只应原样回传，不得解析）。
@@ -3107,19 +3107,27 @@ pub fn catalog() -> Value {
         .clone()
 }
 
-/// `tools/list` 的分页与按名拉取（T-FIX-832）。
+/// `tools/list` 的缺省全集、显式分页与按名拉取（T-FIX-832 / T-FIX-1738）。
 ///
-/// `params` 缺省或 `{}` ⇒ 第一页；`{"cursor": "<nextCursor>"}` ⇒ 下一页；
-/// `{"name": "<工具名>"}` ⇒ 只要该工具的完整描述符（与 [`catalog()`] 里那一条
-/// 逐字节相同——按名拉取就是从整表里切片，不另造 schema）。`name` 与 `cursor`
-/// 不可同给；未知键、非法 `cursor`、未知工具名均响亮拒绝（`Err` 的文本由分发层
-/// 按 `-32602` 回）。
+/// `params` 缺省、`{}`、`{"cursor": null}` ⇒ **一次返回全部工具**（MCP 标准客户端
+/// 不翻页也不应静默丢工具）。显式 `{"pageSize": N}` ⇒ 第一页；显式
+/// `{"cursor": "<nextCursor>"}` ⇒ 续页（未给 `pageSize` 时续页大小仍取
+/// [`TOOLS_LIST_PAGE_SIZE`]）。`{"name": "<工具名>"}` ⇒ 只要该工具的完整描述符
+///（与 [`catalog()`] 里那一条逐字节相同——按名拉取就是从整表里切片，不另造
+/// schema）。`name` 与 `cursor` / `pageSize` 不可同给；未知键、非法 `cursor`、
+/// 非法 `pageSize`、未知工具名均响亮拒绝（`Err` 的文本由分发层按 `-32602` 回）。
 ///
-/// 形状：分页响应 `{"tools": […], "nextCursor": "…"}`（最后一页不带 `nextCursor`）；
-/// 按名响应 `{"tools": [描述符]}`（不带 `nextCursor`）。工具顺序恒等于 [`catalog()`]。
+/// 形状：
+/// - 全集：`{"tools": […], "total": TOOL_COUNT}`（不带 `nextCursor`）；
+/// - 显式分页：`{"tools": […], "total": TOOL_COUNT, "nextCursor": "…"}`（最后一页
+///   不带 `nextCursor`）；
+/// - 按名：`{"tools": [描述符]}`（不带 `nextCursor`/`total`）。
+///
+/// 工具顺序恒等于 [`catalog()`]。
 pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
     let mut name: Option<&str> = None;
     let mut cursor: Option<&str> = None;
+    let mut page_size: Option<usize> = None;
     if let Some(params) = params {
         let Value::Object(map) = params else {
             return Err("tools/list 的 params 必须是对象".to_owned());
@@ -3142,16 +3150,35 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
                     };
                     cursor = Some(text);
                 }
+                "pageSize" => {
+                    // 显式 null 同样按缺省处理。
+                    if value.is_null() {
+                        continue;
+                    }
+                    let Some(size) = value.as_u64() else {
+                        return Err("tools/list 的 pageSize 必须是正整数".to_owned());
+                    };
+                    let size = usize::try_from(size)
+                        .map_err(|_| "tools/list 的 pageSize 超出平台整数范围".to_owned())?;
+                    if size == 0 || size > TOOL_COUNT {
+                        return Err(format!(
+                            "tools/list 的 pageSize 必须在 1..={TOOL_COUNT}（实际 {size}）"
+                        ));
+                    }
+                    page_size = Some(size);
+                }
                 other => {
                     return Err(format!(
-                        "tools/list 不认识参数 `{other}`（只认 name / cursor）"
+                        "tools/list 不认识参数 `{other}`（只认 name / cursor / pageSize）"
                     ));
                 }
             }
         }
     }
-    if name.is_some() && cursor.is_some() {
-        return Err("tools/list 的 name 与 cursor 不可同传：按名拉取时不要给 cursor".to_owned());
+    if name.is_some() && (cursor.is_some() || page_size.is_some()) {
+        return Err(
+            "tools/list 的 name 与 cursor/pageSize 不可同传：按名拉取时不要给分页参数".to_owned(),
+        );
     }
     let tools = catalog()["tools"]
         .as_array()
@@ -3167,16 +3194,24 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
         result.insert("tools".to_owned(), Value::Array(vec![descriptor.clone()]));
         return Ok(Value::Object(result));
     }
+    let explicit_page = cursor.is_some() || page_size.is_some();
+    let page_size = page_size.unwrap_or(TOOLS_LIST_PAGE_SIZE);
     let offset = match cursor {
         None => 0,
-        Some(text) => parse_tools_list_cursor(text)?,
+        Some(text) => parse_tools_list_cursor(text, page_size)?,
     };
-    let end = (offset + TOOLS_LIST_PAGE_SIZE).min(TOOL_COUNT);
+    // 无 cursor、无显式 pageSize：一次回全集；分页只由显式参数触发。
+    let end = if explicit_page {
+        (offset + page_size).min(TOOL_COUNT)
+    } else {
+        TOOL_COUNT
+    };
     let mut result = Map::new();
     result.insert(
         "tools".to_owned(),
         Value::Array(tools[offset..end].to_vec()),
     );
+    result.insert("total".to_owned(), Value::from(TOOL_COUNT));
     if end < TOOL_COUNT {
         result.insert(
             "nextCursor".to_owned(),
@@ -3188,7 +3223,7 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
 
 /// 解析 `tools/list` 的分页游标（T-FIX-832）：只接受服务端发出的 `nextCursor`
 ///（`tools-list:<页边界偏移>`）；其余一律响亮拒绝。
-fn parse_tools_list_cursor(cursor: &str) -> Result<usize, String> {
+fn parse_tools_list_cursor(cursor: &str, page_size: usize) -> Result<usize, String> {
     let Some(rest) = cursor.strip_prefix(TOOLS_LIST_CURSOR_PREFIX) else {
         return Err(format!(
             "tools/list 的 cursor 非法：`{cursor}`（应为服务端发出的 nextCursor）"
@@ -3197,9 +3232,9 @@ fn parse_tools_list_cursor(cursor: &str) -> Result<usize, String> {
     let offset: usize = rest
         .parse()
         .map_err(|_| format!("tools/list 的 cursor 非法：`{cursor}`（偏移必须是十进制整数）"))?;
-    if offset >= TOOL_COUNT || !offset.is_multiple_of(TOOLS_LIST_PAGE_SIZE) {
+    if offset >= TOOL_COUNT || !offset.is_multiple_of(page_size) {
         return Err(format!(
-            "tools/list 的 cursor 越界或不在页边界：`{cursor}`（共 {TOOL_COUNT} 个工具，每页 {TOOLS_LIST_PAGE_SIZE} 条）"
+            "tools/list 的 cursor 越界或不在页边界：`{cursor}`（共 {TOOL_COUNT} 个工具，每页 {page_size} 条）"
         ));
     }
     Ok(offset)
