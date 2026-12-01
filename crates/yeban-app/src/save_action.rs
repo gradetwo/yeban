@@ -173,6 +173,16 @@ impl SaveRequest {
         }
     }
 
+    /// ⭐ T-FIX-287：**这次保存写出的那一份工程**的副本（Logic Compare 的参考侧）。
+    ///
+    /// 只在落盘**成功**时调用（[`SaveOutcome::Saved`] 分支）：失败 / 取消都没有新的
+    /// 保存点，记一份会让"上次保存的工程状态"与磁盘漂移。取的是[序列化同一份借用]，
+    /// ⛔ 不另抓第二份工程。
+    #[must_use]
+    pub fn project_snapshot(&self) -> YebanProjectV1 {
+        self.with_project_borrowed(Clone::clone)
+    }
+
     /// 有目标路径、且**带着提交图谱**（`history.dag` 的字节）的请求。
     ///
     /// 调用方只能用它交出**已经编码好**的图谱字节，编码口径仍只有

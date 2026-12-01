@@ -11609,6 +11609,70 @@ pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
 /// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
 /// `docs/ledger/feature-alignment.md` 走带行）。
 pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
+/// 「没有可对比的第二份状态」的那一句（T-FIX-287：与上次保存**无差异** ⇒ 出声，⛔ 不静默）。
+pub const AUDITION_TOAST_SAME_AS_SAVED: &str = "与上次保存无差异，没有可试听的内容";
+/// 还没有保存点时的空态（T-FIX-287）：⛔ 不拿"内存里的当前工程"顶替提案侧。
+pub const AUDITION_TOAST_NO_SAVED_STATE: &str = "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比";
+/// 默认提案（= 上次保存的工程状态）在气泡里报出的标题；判据逐字引用。
+pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
+
+thread_local! {
+    /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
+    ///
+    /// 唯一写者：[`remember_saved_project`]（保存成功分支与"打开工程"分支各调一次）；
+    /// 唯一读者：[`default_proposal_for`]（盲听键的默认提案来源）。
+    /// ⛔ 不在别处就地改它 —— 有差异的判定（`main != saved`）只看这一份副本。
+    static SAVED_PROJECT_SNAPSHOT: RefCell<Option<yeban_model::project::YebanProjectV1>> =
+        const { RefCell::new(None) };
+}
+
+/// 记下"上次保存/打开时"的工程副本（T-FIX-287）。
+///
+/// ⚠ 只在**落盘成功**（`SaveOutcome::Saved`）与**打开工程成功**两处调用：失败 /
+/// 取消都没有新的保存点，记进去会让 Compare 参考侧与磁盘漂移。
+pub fn remember_saved_project(project: &yeban_model::project::YebanProjectV1) {
+    SAVED_PROJECT_SNAPSHOT.with(|slot| *slot.borrow_mut() = Some(project.clone()));
+}
+
+/// 读回保存点副本（判据与 [`default_proposal_for`] 共用；⛔ 不就地改）。
+#[must_use]
+pub fn saved_project_snapshot() -> Option<yeban_model::project::YebanProjectV1> {
+    SAVED_PROJECT_SNAPSHOT.with(|slot| slot.borrow().clone())
+}
+
+/// 丢掉保存点副本（换工程但**没有**新保存点时用；空工程 / 新建未存）。
+pub fn forget_saved_project() {
+    SAVED_PROJECT_SNAPSHOT.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// 默认提案来源的判定结果（T-FIX-287；**纯**结构，⛔ 不碰引擎/界面）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefaultProposal {
+    /// 主线与保存点**有差异** ⇒ 保存点就是提案分支。
+    Ready,
+    /// 还没有保存点（从未保存 / 新工程）⇒ 出声，⛔ 不静默开始。
+    NoSavedState,
+    /// 与保存点**无差异** ⇒ Logic 口径的 Compare 不可用，出声说明。
+    SameAsSaved,
+}
+
+/// 判定默认提案来源（T-FIX-287，纯函数 ⇒ 可单测）。
+///
+/// 口径：`main` = 当前实时工程；参考侧 = [`saved_project_snapshot`]。
+/// * 没有保存点 ⇒ [`DefaultProposal::NoSavedState`]；
+/// * `main == saved`（`YebanProjectV1` 的 `PartialEq` 逐字段比）⇒ [`DefaultProposal::SameAsSaved`]；
+/// * 否则 ⇒ [`DefaultProposal::Ready`]。
+#[must_use]
+pub fn default_proposal_for(main: &yeban_model::project::YebanProjectV1) -> DefaultProposal {
+    let Some(saved) = saved_project_snapshot() else {
+        return DefaultProposal::NoSavedState;
+    };
+    if *main == saved {
+        DefaultProposal::SameAsSaved
+    } else {
+        DefaultProposal::Ready
+    }
+}
 
 /// 把盲听结果转写成气泡（**唯一**的转写点；`reason` 非空 = 错误色）。
 fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Option<&str>) {
@@ -11639,9 +11703,32 @@ fn audition_toggle_for(
             proposal,
             title,
         } => (*main, *proposal, title),
+        // ⭐ T-FIX-287：抽屉里没有可用的真实提案 ⇒ 默认来源 = **上次保存的工程状态**
+        // （Logic Compare 口径：参考侧永远是上次存储的那一份，用户不必先造提案）。
+        // 逐值出声：没有保存点 / 与保存点无差异都不静默。
         crate::proposals::AuditionBranchSource::Empty => {
-            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
-            return false;
+            let Some(main) = source.current_project() else {
+                apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
+                return false;
+            };
+            match default_proposal_for(&main) {
+                DefaultProposal::Ready => {}
+                DefaultProposal::SameAsSaved => {
+                    apply_audition_toast(ui, AUDITION_TOAST_SAME_AS_SAVED, None);
+                    return false;
+                }
+                DefaultProposal::NoSavedState => {
+                    apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
+                    return false;
+                }
+            }
+            let Some(saved) = saved_project_snapshot() else {
+                // `default_proposal_for` 刚判过 Ready ⇒ 这里只是同一读面的第二次取用；
+                // 取不到就按"没有保存点"如实出声（⛔ 不用 `unwrap` 把回调炸掉）。
+                apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
+                return false;
+            };
+            (main, saved, AUDITION_DEFAULT_PROPOSAL_TITLE.to_owned())
         }
         crate::proposals::AuditionBranchSource::Fault(reason) => {
             apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
@@ -13396,6 +13483,10 @@ pub fn wire_save_with_engine(
             //    （`Saved.path`），与上面引擎目录 / 脏标记同一条真源。
             crate::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
             let head = live_port.as_ref().and_then(|live| live.display().head);
+            // ⭐ T-FIX-287：保存点同时留一份**工程副本**（A/B 盲听的默认提案来源，
+            // Logic Compare 口径：参考侧永远是上次存储的状态）。取的是这次真正写出的
+            // 那一份（`SaveRequest` 序列化用的同一份借用），⛔ 不另抓第二份工程。
+            remember_saved_project(&request.project_snapshot());
             crate::dirty_guard::mark_saved(head);
             // ⭐ T-FIX-736：同时记下落盘那一刻的文档指纹。撤销只前移游标、不动分支头，
             // 单看 head 会把「保存后撤销」误判为干净（关窗丢改动）；指纹才是真源。
@@ -13897,6 +13988,9 @@ impl PortOpenProject {
         // 保存点比 B 的头 ⇒ 误报未保存。口径与 `wire_quit_guard` 的初值逐字一致
         //（从文件打开的工程此刻就是「已保存」态）。
         crate::dirty_guard::mark_saved(self.port.display().head);
+        // ⭐ T-FIX-287：从磁盘打开的工程**本身就是保存点** ⇒ 参考侧副本跟着换
+        //（否则 A/B 对比会拿上一个工程的保存点当"提案"，比出来的差异全是假的）。
+        remember_saved_project(&self.port.project());
         crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
         // ⭐ T-FIX-798：换工程后状态栏的保存格必须指向**当前**工程 —— 旧路径必须消失，
         // 无磁盘来源时明确写"未保存"。放在换会话之后、任何后续失败之前，保证界面已经
@@ -37543,6 +37637,57 @@ mod tests {
             !super::humanize_module_receipt(&clean).contains("#include"),
             "0 条时人话行不得凭空出现 include 警告"
         );
+    }
+
+    /// ⭐ T-FIX-287：默认提案来源 = **上次保存的工程状态**（Logic Compare 口径）。
+    ///
+    /// 判据证三条结构性事实（不声称听过任何声音）：
+    /// ① 没有保存点 ⇒ `NoSavedState`（⛔ 不拿当前工程顶替参考侧）；
+    /// ② 与保存点无差异 ⇒ `SameAsSaved`（Compare 不可用，出声说明）；
+    /// ③ 有差异 ⇒ `Ready`，且参考侧读回来**逐字段等于**保存那一刻的那一份，
+    ///    而不是当前工程（否则 A/B 比的是自己跟自己）。
+    #[test]
+    fn default_audition_branch_is_the_last_saved_snapshot() {
+        use super::{
+            AUDITION_DEFAULT_PROPOSAL_TITLE, AUDITION_TOAST_NO_SAVED_STATE,
+            AUDITION_TOAST_SAME_AS_SAVED, DefaultProposal, default_proposal_for,
+            forget_saved_project, remember_saved_project, saved_project_snapshot,
+        };
+        let main = yeban_model::samples::default_project();
+        forget_saved_project();
+        assert_eq!(
+            default_proposal_for(&main),
+            DefaultProposal::NoSavedState,
+            "没有保存点时不得把当前工程当提案分支"
+        );
+        remember_saved_project(&main);
+        assert_eq!(
+            default_proposal_for(&main),
+            DefaultProposal::SameAsSaved,
+            "与保存点无差异时 Compare 不可用（Logic 口径）"
+        );
+        let mut edited = main.clone();
+        edited.id = yeban_model::EntityId::new();
+        assert_eq!(
+            default_proposal_for(&edited),
+            DefaultProposal::Ready,
+            "有差异时必须给出可试听的第二分支"
+        );
+        let saved = saved_project_snapshot().expect("刚记过保存点");
+        assert_eq!(saved, main, "参考侧必须是保存点那一份，⛔ 不是当前工程");
+        assert_ne!(saved, edited, "参考侧⛔ 跟着当前工程一起漂移");
+        for line in [
+            AUDITION_TOAST_SAME_AS_SAVED,
+            AUDITION_TOAST_NO_SAVED_STATE,
+            AUDITION_DEFAULT_PROPOSAL_TITLE,
+        ] {
+            assert!(!line.trim().is_empty(), "盲听默认来源的文案不得为空");
+        }
+        assert_ne!(
+            AUDITION_TOAST_SAME_AS_SAVED, AUDITION_TOAST_NO_SAVED_STATE,
+            "「无差异」与「没有保存点」必须可分辨"
+        );
+        forget_saved_project();
     }
 }
 

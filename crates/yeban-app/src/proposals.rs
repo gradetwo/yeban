@@ -307,6 +307,25 @@ impl ProposalSource {
             AuditionBranchSource::Empty
         }
     }
+
+    /// ⭐ T-FIX-287：**主线工程**（权威此刻的活跃工程），供"默认提案 = 上次保存状态"
+    /// 这条回落使用。与 [`Self::audition_branch`] 取的是**同一份**读面
+    /// （[`ProjectAuthorityHandle::project`]），⛔ 不另造第二份工程快照。
+    ///
+    /// 没有来源 / 没有活跃工程 ⇒ `None`：调用方据此按"空态"如实出声。
+    #[must_use]
+    pub fn current_project(&self) -> Option<YebanProjectV1> {
+        #[cfg(feature = "in-process-mcp")]
+        {
+            self.authority
+                .as_ref()
+                .and_then(|authority| authority.project())
+        }
+        #[cfg(not(feature = "in-process-mcp"))]
+        {
+            None
+        }
+    }
 }
 
 /// [`ProposalSource::audition_branch`] 的结果（**只读**；两份工程都齐才算 `Ready`）。
