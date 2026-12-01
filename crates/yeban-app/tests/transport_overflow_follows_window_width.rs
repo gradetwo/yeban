@@ -11,7 +11,7 @@
 //! | :--- | :--- | :--- | :--- | :--- | :--- |
 //! | 1920 | false（< 1880 不成立） | false | false | false | 不在场 |
 //! | 1600 | true | false（≥ 1540） | false | false | 在场 |
-//! | 1445 | true | true（< 1540） | true（< 1500） | true（< 1460） | 在场 |
+//! | 1445 | true | false（≥ 1280） | false（≥ 1240） | false（≥ 1200） | 在场 |
 //!
 //! 同一实例真 resize 扫 1920 → 1600 → 1445 → 1920，两次翻向都测（⛔ 不是
 //! 一次性的初值巧合）。⛔ 不证：真 winit 窗口被人类用手拖动（无头 Tier-1 平台；
@@ -73,7 +73,7 @@ fn assert_tier(
     assert_eq!(
         got, want,
         "[F1/F2 {label}] 分档读数必须 {want:?}（阈值：overflow < 1880、\
-         hide-brand < 1540、hide-tips < 1500、hide-cmd < 1460）"
+         hide-brand < 1280、hide-tips < 1240、hide-cmd < 1200）"
     );
 }
 
@@ -94,7 +94,7 @@ fn window_born_at_1445_starts_in_the_narrow_tier() {
     assert_tier(
         "出生 1445",
         observe(&narrow, "出生 1445"),
-        (true, true, true, true, true),
+        (true, false, false, false, true),
     );
 }
 
@@ -122,7 +122,7 @@ fn tiers_follow_real_resizes_in_both_directions() {
     assert_tier(
         "扫档 1445",
         observe(&port, "扫档 1445"),
-        (true, true, true, true, true),
+        (true, false, false, false, true),
     );
 
     port.window()

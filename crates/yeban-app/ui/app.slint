@@ -1073,11 +1073,13 @@ export component MainWindow inherits Window {
     //   - `transport-overflow`（F2）：宽 < 1880 时 KEY/SCALE、DSP、BUFFER 离场，
     //     收进右岛 ⋯ 溢出弹出层；BAR/BEAT 与 TEMPO 常显。
     //   - F1 辅助入口按**优先级**逐档收起（阈值依次降低，先列的先消失）：
-    //     品牌标（< 1540）→ TIPS（< 1500）→ 命令面板入口（< 1460）。
-    //     走带控制与 LCD 要项不在收起之列；被收的入口其快捷键/菜单路径照旧可用。
-    in-out property <bool> transport-hide-brand: self.width < 1540px;
-    in-out property <bool> transport-hide-cmd: self.width < 1460px;
-    in-out property <bool> transport-hide-tips: self.width < 1500px;
+    //     品牌标（< 1280）→ TIPS（< 1240）→ 命令面板入口（< 1200）。
+    //     T-FIX-2003128：旧阈值 1540/1500/1460 把 1440 这类**正常宽度**误判成窄窗，
+    //     logo 在实机截图里消失（Wang 2026-11-30 反馈）。现只在真窄窗（< 1280）
+    //     才先收品牌标；走带控制与 LCD 要项仍不在收起之列，快捷键/菜单路径照旧可用。
+    in-out property <bool> transport-hide-brand: self.width < 1280px;
+    in-out property <bool> transport-hide-cmd: self.width < 1200px;
+    in-out property <bool> transport-hide-tips: self.width < 1240px;
     in-out property <bool> transport-overflow: self.width < 1880px;
     in-out property <bool> undo-can-redo: false;
     in-out property <bool> undo-can-undo: false;

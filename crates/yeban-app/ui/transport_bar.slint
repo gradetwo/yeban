@@ -737,7 +737,9 @@ export component TransportHeaderBar inherits Rectangle {
         padding-right: 12px;
         padding-top: 10px;
         padding-bottom: 10px;
-        spacing: 12px;
+        // T-FIX-2003128：组间空格由下方两条弹性 spacer 提供（min 24px），
+        // 组内统一 12px ⇒ 组间明显大于组内；外框 spacing 归零避免双计。
+        spacing: 0px;
 
         // 1. Left Logic 12 Island: Brand & Zone Toggles & Edit Tools (Separated Groups)
         HorizontalLayout {
@@ -999,10 +1001,14 @@ export component TransportHeaderBar inherits Rectangle {
             }
         }
 
+        // T-FIX-2003128：左组与中组之间的弹性空格（先到先得地吸收余宽）。
+        Rectangle { horizontal-stretch: 1; min-width: 24px; }
+
         // 2. Center Logic 12 Island: Unified Transport & Precision Digital LCD (Separated by Spacing)
         HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 14px;
+            // 中组不再自己吞噬余宽；余宽交给两条 spacer，三岛按左/中/右稳定锚定。
+            horizontal-stretch: 0;
+            spacing: 12px;
             alignment: center;
 
             // Group D: Cohesive Logic 12 Transport Control Cluster (Unified height, styling, vector iconography, and balanced visual weight)
@@ -1512,9 +1518,12 @@ export component TransportHeaderBar inherits Rectangle {
             }
         }
 
+        // T-FIX-2003128：中组与右组之间的弹性空格；右组仍锚在右端。
+        Rectangle { horizontal-stretch: 1; min-width: 24px; }
+
         // 3. Right Logic 12 Island: Audio Engine & Workspace Persona Switcher
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 12px;
             alignment: end;
 
             // ⭐ T-FIX-1162：导出三键（WAV / MIDI / Stems）常显在右岛，
