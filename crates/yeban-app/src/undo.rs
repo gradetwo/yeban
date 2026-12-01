@@ -1082,6 +1082,10 @@ fn display_from_authority(display: yeban_mcp::undo_session::UndoDisplay) -> Undo
         undoable: display.undoable,
         can_undo: display.can_undo,
         can_redo: display.can_redo,
+        history_ops: display.history_ops,
+        history_estimated_bytes: display.history_estimated_bytes,
+        history_max_commits: display.history_max_commits,
+        history_pruned_total: display.history_pruned_total,
     }
 }
 
