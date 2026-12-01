@@ -18082,6 +18082,11 @@ helper 里 ⇒ 必须不认（防假绿）。两条臂在旧实现上都会失�
   ⭐ **2026-11-19 现读更正**：`rt_decay`（`yeban-sfz` **40** 处）、`off_shape`（**29** 处）、`width`
   （`instrument.rs` 的 `scopes.get("width")` 已解析）、`set_hdcc*`（`control.rs` 已有专节）**均已实现**；
   **仍然为 0 / 仅文档注释**的是 `fil2_*`、`var01_*`、`eg06_*`、`bend_smooth`、`eq1_*`。
+  ⭐ **追加修订（2026-12-01，T-FIX-2003212）**：`varNN_*` / `bend_smooth` 不再是
+  generic `UnknownOpcode`，已在 `crates/yeban-sfz/src/parser.rs` 的
+  `unsupported_opcode_reason` 登记为 `Warning::UnsupportedOpcode`（明确不支持、仍逐名响亮告警）；
+  `pitch` 已接成 `tune` 的 ARIA 别名（`read_i32_alias`，`pitch=-1200` 可加载）。
+  census 同步新增 `varN` / `bend-smooth` 两族，详见 `docs/ledger/sfz-unsupported-aria-notes.md`。
 - **落地**：`Region` 两个字段 ＋ 两个纯函数（`offset_random_shift` / `amp_random_gain`，唯一算术）＋
   `Region::playback_span_with_rand`；引擎 `PreparedRegion` 两个读数 ＋ `span_bounds_with_rand` /
   `amp_random_gain`；实时路径把随机音量**折进** `SfzVoice::track_gain`（⛔ 不新增逐声部字段）。

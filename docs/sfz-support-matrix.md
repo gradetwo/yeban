@@ -19,7 +19,7 @@
 | :--- | :--- | :--- |
 | **A 已接线** | 解析进 `yeban_sfz::Region`，且渲染三路（离线 / 摊平 / 实时）至少一路真的读它 | 听到差别 / 行为差别 |
 | **B 已解析未接线** | 字段在 `Region` 上、可读可测，但渲染路径不读（或只离线读） | **无差别**（仪表盘上看得见、声音里听不见） |
-| **C 未识别** | 解析期根本没登记，归约后出现在 `Warning::UnknownOpcode` | **无差别**，但**有告警**；⛔ 不失败 |
+| **C 未识别 / 明确不支持** | 解析期没登记（`Warning::UnknownOpcode`），或已查规范页但明确不实现（`Warning::UnsupportedOpcode`） | **无差别**，但**有告警**；⛔ 不失败 |
 
 ### §2.2 为什么静态清单不可行
 
@@ -61,13 +61,15 @@
 | 族 | 档 | 代码锚点（`f6cc5399`） | 语料名数 / 出现次数 |
 | :--- | :--- | :--- | ---: |
 | `sample` / `default_path` | A | `instrument.rs:894`（`Region::sample`）、`sfz_instrument.rs:62`（`SampleSpan` 步 3 闭合） | 2 / 65016 |
-| `key`（`lokey/hikey/key/pitch_keycenter/pitch_keytrack/transpose/tune/…`） | A | `instrument.rs:12` 表、`sfz_instrument.rs:2869`（触发期键位/轮替） | 11 / 143637 |
+| `key`（`lokey/hikey/key/pitch_keycenter/pitch_keytrack/transpose/tune/pitch/…`） | A | `instrument.rs:12` 表、`sfz_instrument.rs:2869`（触发期键位/轮替）；`pitch` 是 `tune` 的 ARIA 别名（`instrument.rs` 的 `read_i32_alias`） | 12 / 143638 |
 | `loop_*`（`loop_start/loop_end/loop_mode/loop_count/loop_crossfade`） | A | 任务 `#91`；`instrument.rs:1064`、`sfz_instrument.rs:4837`（`loop_crossfade` 帧换算） | 2 / 284 |
 | `count` / `seq_position` / `seq_length` | A | `count`：T-FIX-645（`Region::count`、`count_plays`）；`seq_*`：`sfz_instrument.rs:2505`、`:2869`（轮替互斥） | 2 / 31717 |
 | `group` / `off_by` / `off_mode` / `off_time` / `off_shape` / `off_curve` | A | `#94`（独占组）＋ `ADR-0008` 裁决 C 撤销；stage 29：`sfz_instrument.rs:289-292`、`:4843`（`FADE_KNOTS` 五族） | 6 / 17509 |
 | `trigger` / `rt_decay` | A | `instrument.rs:921`（`trigger_by_note`）、`:971`（`rt_decay`） | 5 / 7250 |
 | `sw_*`（keyswitch） | A | `sfz_instrument.rs:8153-8167`（`keyswitch_ok`，`sw_last` 无 `sw_default` ⇒ 严格策略） | 6 / 10220 |
 | `loccN` / `hiccN` / `xfin_*` / `xfout_*` | A | `control.rs:16-17`（门控）、`crossfade.rs:9-45`（等功率交叉淡化） | 83 / 10337 |
+| **`varNN_*`（ARIA 变量调制）** | **C（明确不支持）** | `parser.rs` 的 `unsupported_opcode_reason` → `Warning::UnsupportedOpcode`（变量表 ＋ 扩展 CC 子系统未实现；⛔ 不静默） | 12 / 30 |
+| **`bend_smooth`（SFZ v2 弯音平滑）** | **C（明确不支持）** | 同上（逐声部弯音惯性状态未实现；⛔ 不静默） | 1 / 2 |
 | `ampeg_*` | A | `instrument.rs:1106`（`ampeg_attack` 起头一族）、`EgDef`；`#92`、`#104`、`#106` | 71 / 9173 |
 | `fileg_*` / `pitcheg_*` | A | `instrument.rs:1179-1186`（`Region::fileg` 全族）、`sfz_instrument.rs` `eg_run_from`；判据 `tests/sfz_eg.rs` E13-E15 | 17 / 90、2 / 10 |
 | `egN_*`（`pitch_eg` 族） | A | `pitch_eg.rs:215-230`；越界下标「按无该族退休」 | 14 / 1730 |
@@ -78,7 +80,7 @@
 | `hirand` / `lorand` | A | `sfz_instrument.rs:801-829`（随机轮替） | 2 / 24686 |
 | `effect1..4`（aux 发送） | A | `instrument.rs:3129` `EFFECT_SEND_KEYS`；`sfz_instrument.rs:4732`（`effect_sends: [f32; 4]`）、`:7384`（`region_effect_sends`）、`:11287`／`:11367`（逐声部发出） | — / — |
 | 混音（`volume`/`gain`/`pan`/`width`/`position`/`note_polyphony`） | A | `volume`/`gain` 同键：`sfz_instrument.rs:1595-1601`；`pan`/`width`/`position`：`sfz_instrument.rs:4751-4768`（分声道渲染 ＋ `centered_pan_gains`）；`note_polyphony`：`#100` | 8 / 10565 |
-| 调制项 `*_ccN` / `*_onccN` / `*_curveccN` / `*_smoothccN` | A | `modulation.rs`（`parse_modulation_name`）、`#104`、`#119`、`#121`、T-FIX-281A/B/C | 167 / 22124 |
+| 调制项 `*_ccN` / `*_onccN` / `*_curveccN` / `*_smoothccN` | A | `modulation.rs`（`parse_modulation_name`）、`#104`、`#119`、`#121`、T-FIX-281A/B/C | 159 / 22108 |
 | **`eqN_*`（EQ 段）** | **C（真缺口）** | ⛔ 全仓没有任何 `eq{N}_…` 键构造（`git grep '"eq'` 在 `yeban-sfz` / `yeban-engine` 只命中注释与统计表）⇒ 全部落 `UnknownOpcode`，EQ **不出声** | 14 / 120 |
 | **region 级 `delay`** | **C（真缺口）** | `instrument.rs:1129-1132` 自陈「本仓没有 region 级 `delay`（审计 C11 未做）」；引擎只有 `ampeg_delay` | 5 / 7250 中的 `delay`、`delay_cc1` 两名字 2943 处 |
 | `meta`（`label` / `set_*` / `v000` / `label_ccN`） | 非音频 opcode | `label.rs`（标签）、`control.rs`（`set_*`）；不影响发声 | 221 / 3141 |
@@ -101,8 +103,10 @@
 | `trigger` | `trigger` / `rt_decay`（⚠ `delay` / `delay_cc1` 也落这个桶，但 `delay` 的真档位见本表 `delay` 一行 ＝ C） |
 | `choke` | `sw_*`（keyswitch） |
 | `sample` | `sample` / `default_path` |
-| `key` | `key`（`lokey/hikey/key/pitch_keycenter/pitch_keytrack/transpose/tune/…`） |
+| `key` | `key`（`lokey/hikey/key/pitch_keycenter/pitch_keytrack/transpose/tune/pitch/…`） |
 | `cc-gate` | `loccN` / `hiccN` / `xfin_*` / `xfout_*` |
+| `varN` | `varNN_*`（ARIA 变量调制；C 档，`UnsupportedOpcode`） |
+| `bend-smooth` | `bend_smooth`（SFZ v2 弯音平滑；C 档，`UnsupportedOpcode`） |
 | `egN` | `egN_*`（`pitch_eg` 族） |
 | `ampeg` | `ampeg_*` |
 | `fileg` | `fileg_*` / `pitcheg_*` |
@@ -117,7 +121,7 @@
 | `mix` | 混音（`volume`/`gain`/`pan`/`width`/`position`/`note_polyphony`） |
 | `mod` | 调制项 `*_ccN` / `*_onccN` / `*_curveccN` / `*_smoothccN` |
 | `meta` | `meta`（`label` / `set_*` / `v000` / `label_ccN`） |
-| `residual` | 见 §5.3 的六个「无族、无字面量」名字 |
+| `residual` | 见 §5.3 的四个「有代码字面量、只是族划分没覆盖到」名字 |
 
 ## §4 三档里最容易被误读的四条
 
@@ -155,13 +159,15 @@ python3 tools/sfz_support_census.py --json     # 机器可读
 
 ### §5.3 结果摘要
 
-- 836 个不同名字，380607 处出现，归入 21 个语法桶 ＋ `residual` 10 个名字（75 处）。
-- 前四族占用量：`key` 143637、`sample` 65016、`count`（`seq_*`）31717、`rand` 24686。
-- `residual` 10 个名字逐个核过源码字面量：`type`、`param_offset`、`note_selfmask`、`pitchlfo_fade`
-  在 `yeban-sfz` 里有字面量（属族划分没覆盖到，⛔ 不是未知）；
-  **`var01_cutoff` / `var01_mod` / `var02_cutoff` / `var02_mod` / `bend_smooth` / `pitch` 无字面量**
-  —— 这批才最可能是真未知（合计 17 处，落在 5 个库：`karoryfer-string-cyborgs`、`karoryfer-bear-sax`、
-  `karoryfer-black-and-blue-basses`、`aliexpress-erhu`、`cithara-barbarica`），已建 issue `ISS-MX3GL1Y3-A72B2D`。
+- 836 个不同名字，380607 处出现，归入 23 个语法桶 ＋ `residual` 4 个名字（58 处）。
+- 前四族占用量：`key` 143638、`sample` 65016、`count`（`seq_*`）31717、`rand` 24686。
+- `residual` 4 个名字逐个核过源码字面量：`type`、`param_offset`、`note_selfmask`、`pitchlfo_fade`
+  在 `yeban-sfz` 里有字面量（属族划分没覆盖到，⛔ 不是未知）。
+- `var01_cutoff` / `var01_mod` / `var02_cutoff` / `var02_mod` / `bend_smooth` / `pitch` 六个名字
+  （17 处，5 个库）已在 `ISS-MX3GL1Y3-A72B2D` 中逐个查规范页并处置：
+  `pitch` 是 `tune` 的 ARIA 别名，已接线（`read_i32_alias`）；`varNN_*` 与 `bend_smooth`
+  明确不支持，解析期改为 `Warning::UnsupportedOpcode`（⛔ 不再落 generic `UnknownOpcode`，
+  ⛔ 也不静默）；census 相应新增 `varN` / `bend-smooth` 两族。
 - **各库分布**：`--residual` 的每条都带「库（次数）」，最多三个库，超出标「等 N 个库」
   （库标签＝`assets/samples/<库>/…` 的第二级）。
 - 完整表见 `docs/ledger/sfz-support-census.md`。

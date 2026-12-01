@@ -39,9 +39,12 @@ FAMILIES: list[tuple[str, str]] = [
     # —— 采样与路径 ——
     ("sample", r"^(sample|default_path|file_path)$"),
     # —— 键位与力度 ——
-    ("key", r"^(lokey|hikey|key|lovel|hivel|vel|pitch_keycenter|pitch_keytrack|pitch_veltrack|pitch_random|bend_up|bend_down|bend_step|transpose|tune|note_offset|octave_offset)$"),
+    ("key", r"^(lokey|hikey|key|lovel|hivel|vel|pitch_keycenter|pitch_keytrack|pitch_veltrack|pitch_random|bend_up|bend_down|bend_step|transpose|tune|pitch|note_offset|octave_offset)$"),
     # —— CC 门控与交叉淡化（索引族：loccN / hiccN / xfin_*N）——
     ("cc-gate", r"^(locc\d+|hicc\d+|xfin_\w+|xfout_\w+)$"),
+    # —— ARIA 明确不支持 / 已登记的扩展（解析期走 UnsupportedOpcode）——
+    ("varN", r"^var\d{2}_\w+$"),
+    ("bend-smooth", r"^bend_smooth$"),
     # —— 包络（含索引族 egNN_*）与调制项（*_ccN / *_onccN / *_curveccN）——
     ("egN", r"^eg\d{1,2}_\w+$"),
     ("ampeg", r"^ampeg_\w+$"),

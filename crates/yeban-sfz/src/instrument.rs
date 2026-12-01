@@ -1308,7 +1308,9 @@ pub struct Region<'a> {
     pub end: SampleEnd,
     /// 播放方向（`direction`，SFZ v2，规范默认 `forward`）。
     pub direction: PlayDirection,
-    /// 微调（cents，规范范围 -100..=100）。
+    /// 微调（cents）。主名 `tune` 的范围 -100..=100；ARIA 别名 `pitch`
+    /// 按 -2400..=2400 读取（`pitch` 是 `tune` 的别名，
+    /// <https://sfzformat.com/opcodes/pitch/>）。
     pub tune: i32,
     /// 移调（半音，规范范围 -127..=127）。
     pub transpose: i32,
@@ -3503,7 +3505,17 @@ pub(crate) fn build_region<'a>(
     };
 
     // ---- 音高 / 电平 ----
-    let tune = read_i32(&scopes, "tune", -100, 100, 0)?;
+    // `pitch` 是 ARIA 对 `tune` 的别名（<https://sfzformat.com/opcodes/pitch/>）。
+    // 主名 `tune` 保持 SFZ v1 的 -100..=100；别名按 ARIA 的 -2400..=2400
+    // （语料 `karoryfer-bear-sax` 的 `pitch=-1200` 是直接动因）。
+    let tune = read_i32_alias(
+        &scopes,
+        "tune",
+        I32Range::new(-100, 100),
+        "pitch",
+        I32Range::new(-2400, 2400),
+        0,
+    )?;
     let transpose = read_i32(&scopes, "transpose", -127, 127, 0)?;
     // `pitch_keytrack`：Default = 100、Range = -1200 to 1200（音分/键，Type
     // = integer；<https://sfzformat.com/opcodes/pitch_keytrack/>）。走与
@@ -4426,6 +4438,44 @@ fn read_i32(
     match scopes.get(name) {
         Some(value) => Ok(value.as_int(min, max)? as i32),
         None => Ok(fallback),
+    }
+}
+
+/// 闭区间整数域；带别名读取时主名与别名各有自己的范围。
+#[derive(Clone, Copy)]
+struct I32Range {
+    min: i64,
+    max: i64,
+}
+
+impl I32Range {
+    const fn new(min: i64, max: i64) -> Self {
+        Self { min, max }
+    }
+}
+
+/// 读一个主名或别名；主名在场时**主名胜**，但别名拼写仍登记为已消费。
+///
+/// 与 [`read_u32`] 同一条口径：⛔ 不能因为主名先命中就把别名报成未知。
+/// 主名／别名的取值范围分开传，因为 ARIA 的 `pitch` 别名比 SFZ v1 的
+/// `tune` 宽（`pitch=-1200` 是语料里的真实写法）。
+fn read_i32_alias(
+    scopes: &Scopes<'_, '_>,
+    name: &'static str,
+    range: I32Range,
+    alias: &'static str,
+    alias_range: I32Range,
+    fallback: i32,
+) -> Result<i32, SfzError> {
+    let value = scopes.get(name);
+    let alias_value = scopes.get(alias);
+    scopes.note_consumed(alias);
+    match value {
+        Some(value) => Ok(value.as_int(range.min, range.max)? as i32),
+        None => match alias_value {
+            Some(value) => Ok(value.as_int(alias_range.min, alias_range.max)? as i32),
+            None => Ok(fallback),
+        },
     }
 }
 

@@ -139,3 +139,7 @@ Accordion HN tuned.sfz:51` 的 `<group>` 段写 `amp_random=-6`（1 处 / 1 文�
 7. `off_shape`（8 文件）：`off_mode` 关断的曲线；现有实现是**指数**淡出（`STEAL_FADE_FLOOR`），
    与规范可选的曲线词汇要逐条对表。
 8. `var01_*`（6 文件）/ `bend_smooth`（2 文件）：面小、语义跨播放器不一致，先登记。
+   ⭐ **2026-12-01 追加（T-FIX-2003212）**：已改为**明确不支持**的响亮登记
+   （`Warning::UnsupportedOpcode`），⛔ 不再落 generic `UnknownOpcode`；
+   `pitch` 另行接成 `tune` 的 ARIA 别名。规范页与裁决见
+   `docs/ledger/sfz-unsupported-aria-notes.md`。

@@ -495,6 +495,24 @@ pub enum Warning {
         /// opcode 名（原文，大小写敏感）。
         name: String,
     },
+    /// ⭐ **拼写已登记、但本仓明确不实现**的 opcode：名字在
+    /// `unsupported_opcode_reason` 的登记表里，装载器**故意不消费**它。
+    ///
+    /// 与 [`Self::UnknownOpcode`] 的分工：
+    /// * `UnknownOpcode` ＝ 根本不是本仓认识的规范/扩展拼写；
+    /// * `UnsupportedOpcode` ＝ 已查过规范页、确认存在，但本仓没有对应子系统
+    ///   （或跨播放器语义未定），因此**响亮地**登记为“明确不支持”，⛔ 不静默吞。
+    ///
+    /// 当前登记：ARIA `varNN_*`（变量调制族，需要变量/扩展 CC 子系统）与
+    /// `bend_smooth`（SFZ v2 弯音平滑，需要逐声部弯音惯性状态）。
+    UnsupportedOpcode {
+        /// 1-based 行号（与 [`Self::UnknownOpcode`] 同一口径）。
+        line: usize,
+        /// opcode 名（原文，大小写敏感）。
+        name: String,
+        /// 不支持的原因/所属子系统（固定文案，便于 UI 归类）。
+        feature: &'static str,
+    },
     /// 警告数达到 [`ParseLimits::max_warnings`] 后的**截断标记**。
     ///
     /// 裁决 R46：截断是**真实发生**的事实，因此它必须出现在公开输出里 ——
@@ -613,6 +631,14 @@ impl core::fmt::Display for Warning {
             Self::UnknownOpcode { line, name } => {
                 write!(f, "line {line}: unknown opcode `{name}` ignored")
             }
+            Self::UnsupportedOpcode {
+                line,
+                name,
+                feature,
+            } => write!(
+                f,
+                "line {line}: opcode `{name}` is recognized but not implemented ({feature}); ignored"
+            ),
             Self::Truncated { kept, dropped } => write!(
                 f,
                 "warning list capped at {kept}: {dropped} warning(s) dropped"
@@ -1290,7 +1316,8 @@ struct Parser<'a> {
     /// [`Warning::UnknownOpcode`]）：归约侧经 `Scopes` 写入，跨 region
     /// 累积、解析全程不清空。
     consumed_opcodes: RefCell<BTreeSet<String>>,
-    /// 已发过 [`Warning::UnknownOpcode`] 的名字（按名去重）。
+    /// 已发过 [`Warning::UnknownOpcode`] / [`Warning::UnsupportedOpcode`] 的名字
+    /// （按名去重；两种“被忽略”告警共用这张表）。
     noted_unknown_opcodes: BTreeSet<String>,
     warnings_truncated: bool,
 }
@@ -1522,12 +1549,7 @@ impl<'a> Parser<'a> {
         else {
             // 不是 `vNNN`（例如 `v5` / `v0000` / 任何未知 opcode）：记一条
             // 按名去重的未知 opcode 告警（「默认不能静默」），⛔ 不再静默吞。
-            if self.noted_unknown_opcodes.insert(text.to_string()) {
-                self.warn(Warning::UnknownOpcode {
-                    line,
-                    name: text.to_string(),
-                });
-            }
+            self.warn_ignored_opcode(line, text);
             return Ok(());
         };
         let at = digits
@@ -1595,12 +1617,7 @@ impl<'a> Parser<'a> {
                 let Some(index) = send_index(text) else {
                     // 非规范 opcode（例如 Rapture 的厂商私有 opcode）：记一条
                     // 按名去重的未知 opcode 告警（「默认不能静默」）。
-                    if self.noted_unknown_opcodes.insert(text.to_string()) {
-                        self.warn(Warning::UnknownOpcode {
-                            line,
-                            name: text.to_string(),
-                        });
-                    }
+                    self.warn_ignored_opcode(line, text);
                     return Ok(());
                 };
                 let parsed = OpcodeValue::new(text, value, line).as_f32()?;
@@ -1732,6 +1749,53 @@ impl<'a> Parser<'a> {
         crate::instrument::note_consumed_name(&self.consumed_opcodes, name);
     }
 
+    /// 登记一条“被忽略”的 opcode 告警：已查规范页、明确不实现的拼写走
+    /// [`Warning::UnsupportedOpcode`]，其余走 [`Warning::UnknownOpcode`]。
+    ///
+    /// 两种告警共用同一张按名去重表（同一文件里同一个名字只报一条）。
+    fn warn_ignored_opcode(&mut self, line: usize, name: &str) {
+        if !self.noted_unknown_opcodes.insert(name.to_string()) {
+            return;
+        }
+        let name = name.to_string();
+        let warning = match Self::unsupported_opcode_reason(&name) {
+            Some(feature) => Warning::UnsupportedOpcode {
+                line,
+                name,
+                feature,
+            },
+            None => Warning::UnknownOpcode { line, name },
+        };
+        self.warn(warning);
+    }
+
+    /// 已查规范页、但本仓明确不实现的 ARIA/扩展 opcode 登记表。
+    ///
+    /// * `varNN_*`：ARIA 变量调制（`var01_cutoff` 设定变量目标、`var01_mod`
+    ///   设定 `add`/`mult`、`varNN_onccX` 提供取值）。需要变量表 ＋ 扩展 CC
+    ///   子系统，当前没有；⛔ 不把名字当噪声静默丢掉。
+    /// * `bend_smooth`：SFZ v2 弯音平滑（毫秒），需要逐声部弯音惯性状态；
+    ///   当前弯音按块直接求值，没有平滑状态。
+    fn unsupported_opcode_reason(name: &str) -> Option<&'static str> {
+        if let Some(rest) = name.strip_prefix("var") {
+            let bytes = rest.as_bytes();
+            if bytes.len() >= 4
+                && bytes[0].is_ascii_digit()
+                && bytes[1].is_ascii_digit()
+                && bytes[2] == b'_'
+                && bytes[3..]
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            {
+                return Some("ARIA varNN_* variable modulation");
+            }
+        }
+        if name == "bend_smooth" {
+            return Some("ARIA pitch-bend smoothing");
+        }
+        None
+    }
+
     /// ⭐ 扫作用域表里**没人读过**的 opcode 名，逐名发
     /// [`Warning::UnknownOpcode`]（按名去重）。`include_control` 只在
     /// 文件尾扫尾时为真（`<control>` 是文件级作用域，逐 region 扫没有
@@ -1760,8 +1824,7 @@ impl<'a> Parser<'a> {
             found
         };
         for name in unknown {
-            self.noted_unknown_opcodes.insert(name.clone());
-            self.warn(Warning::UnknownOpcode { line, name });
+            self.warn_ignored_opcode(line, &name);
         }
     }
 
@@ -3788,7 +3851,7 @@ mod tests {
     ///
     /// R48：这张表**必须**与 `warning_arm` 的臂编号一一对应
     /// （由 `the_warning_golden_table_covers_every_arm_number` 守住）。
-    fn warning_display_cases() -> [(Warning, &'static str); 15] {
+    fn warning_display_cases() -> [(Warning, &'static str); 16] {
         [
             (
                 Warning::IgnoredHeader {
@@ -3890,7 +3953,74 @@ mod tests {
                 },
                 "line 20: `cutoff2_cc112` has no effect because `cutoff2` is absent — the second filter is bypassed",
             ),
+            (
+                Warning::UnsupportedOpcode {
+                    line: 21,
+                    name: "var01_cutoff".to_string(),
+                    feature: "ARIA varNN_* variable modulation",
+                },
+                "line 21: opcode `var01_cutoff` is recognized but not implemented (ARIA varNN_* variable modulation); ignored",
+            ),
         ]
+    }
+
+    #[test]
+    fn aria_var_and_bend_smooth_are_explicitly_unsupported() {
+        let text = "<region>sample=a.wav var01_cutoff=4800 var01_mod=mult \
+                    var02_cutoff=9000 var02_mod=add bend_smooth=40";
+        let instrument = parse_text(text, &ParseLimits::default()).expect("parse");
+        let warnings = instrument.warnings();
+        let unsupported: std::collections::BTreeSet<&str> = warnings
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::UnsupportedOpcode { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            unsupported,
+            [
+                "bend_smooth",
+                "var01_cutoff",
+                "var01_mod",
+                "var02_cutoff",
+                "var02_mod"
+            ]
+            .into_iter()
+            .collect(),
+            "五个明确不支持的拼写必须逐名登记"
+        );
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !matches!(warning, Warning::UnknownOpcode { .. })),
+            "已查规范页的拼写不得再落 generic UnknownOpcode: {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn bare_pitch_is_a_tune_alias_and_is_consumed() {
+        let instrument =
+            parse_text("<region>sample=a.wav pitch=-1200", &ParseLimits::default()).expect("parse");
+        assert_eq!(instrument.regions()[0].tune, -1200);
+        assert!(
+            instrument.warnings().is_empty(),
+            "{:?}",
+            instrument.warnings()
+        );
+
+        // 主名在场时主名胜，但别名拼写仍必须算“已消费”（⛔ 不许报未知）。
+        let instrument = parse_text(
+            "<region>sample=a.wav tune=50 pitch=-1200",
+            &ParseLimits::default(),
+        )
+        .expect("parse");
+        assert_eq!(instrument.regions()[0].tune, 50);
+        assert!(
+            instrument.warnings().is_empty(),
+            "{:?}",
+            instrument.warnings()
+        );
     }
 
     #[test]
@@ -3898,7 +4028,7 @@ mod tests {
         // R46：`Warning` 此前**没有** `Display`（`Debug` 是唯一渲染通道），现在逐臂钉住文案。
         // 新增变体会让 `impl Display for Warning` 的**无通配符** match 编译失败。
         let cases = warning_display_cases();
-        assert_eq!(cases.len(), 15, "one case per variant");
+        assert_eq!(cases.len(), 16, "one case per variant");
         for (warning, expected) in cases {
             assert_eq!(format!("{warning}"), expected, "Display for {warning:?}");
         }
@@ -3927,6 +4057,7 @@ mod tests {
             Warning::EffectSendWithoutBus { .. } => 12,
             Warning::EmptyRange { .. } => 13,
             Warning::ModulationWithoutSecondFilter { .. } => 14,
+            Warning::UnsupportedOpcode { .. } => 15,
         }
     }
 
