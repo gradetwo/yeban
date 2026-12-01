@@ -2160,7 +2160,11 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-id: "transport-command-palette-button";
                 accessible-label: @tr("快捷命令面板");
                 accessible-action-default => { root.open-cmd-palette(); }
-                // F1 第三优先收起：窄档离场（Ctrl+K 键路照旧可用）。
+                // F1 第三优先收起：窄档离场后本按钮隐藏。
+                // T-FIX-2003832：旧注释称"Ctrl+K 键路照旧可用"，但全仓无 Ctrl+K / KeyK 绑定
+                // （input.rs 映射表、cli.rs SHORTCUTS、各 .slint key-handler 均无）—— 已移除，
+                // 命令面板仅由此按钮/同名回调打开。窄档下按钮隐藏且无键盘入口，是已知缺口
+                // （见交付回执），不得再以"Ctrl+K 仍可用"误导。
                 visible: !root.hide-cmd;
                 width: 52px;
                 height: 28px;
