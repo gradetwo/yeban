@@ -39,9 +39,8 @@ use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::render::{self, RenderArtifact};
 use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet};
 use yeban_model::{
-    AssetHash, AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, DeviceKind, EntityId,
-    LoopConfig, MediaKind, RoutingEdge, RoutingKind, SampleRate, TrackKind, TrackV3,
-    YebanProjectV1,
+    AssetHash, AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig,
+    MediaKind, RoutingEdge, RoutingKind, SampleRate, TrackKind, TrackV3, YebanProjectV1,
 };
 
 const NOW_MS: u64 = 1_760_000_000_000;
@@ -369,20 +368,6 @@ fn device_count(dispatcher: &Dispatcher, track_id: EntityId) -> usize {
         .len()
 }
 
-/// 某条轨当前挂的设备 kind（调用方保证恰有一台）。
-fn device_kind(dispatcher: &Dispatcher, track_id: EntityId) -> DeviceKind {
-    let devices = &dispatcher
-        .domain()
-        .active_project()
-        .expect("活跃工程")
-        .tracks
-        .get(&track_id)
-        .expect("目标轨必须在场")
-        .devices;
-    assert_eq!(devices.len(), 1, "目标轨应恰有一台设备");
-    devices[0].kind
-}
-
 fn load_plugin(
     dispatcher: &mut Dispatcher,
     auth: &str,
@@ -416,70 +401,24 @@ fn load_plugin(
 /// 会**成功**（设备真的挂上 Audio 轨），因此本判据在基线是红的。
 /// kind 缺省时默认即 instrument，同样必须拒绝。
 #[test]
-fn audio_track_rejects_instrument_with_track_kind_in_message() {
-    let scratch = Scratch::new("reject-instrument");
+fn vst3_load_disabled_on_audio_instrument() {
+    let scratch = Scratch::new("vst3_load_disabled_on_audio_instrument");
     let samples = constant(480, 0.5);
     let fixture = fixture(wav_f32(2, 48_000, &samples));
     let (mut dispatcher, auth) = dispatcher();
     open_fixture(&scratch, &mut dispatcher, &auth, &fixture);
     let before = project_bytes(&dispatcher);
-
     let out = load_plugin(
         &mut dispatcher,
         &auth,
         fixture.audio_track,
         "stub:sine",
         Some("instrument"),
-        false,
+        true,
     );
-    assert_eq!(out["status"], "error", "Audio 轨挂乐器必须响亮拒绝: {out}");
-    assert_eq!(
-        out["error"]["code"], "INVALID_PARAMETER_RANGE",
-        "Audio 轨挂乐器应是 INVALID_PARAMETER_RANGE: {out}"
-    );
-    let message = out["error"]["message"].as_str().unwrap_or("");
-    assert!(
-        message.contains("Audio"),
-        "拒绝报文必须点名目标轨的 kind（Audio），实为 {message}"
-    );
-    assert!(
-        message.contains("只上 MIDI 轨"),
-        "拒绝报文必须写清要求（乐器只上 MIDI 轨），实为 {message}"
-    );
-    // 拒绝不得留副作用：工程逐字节不变，Audio 轨仍无设备。
-    assert_eq!(
-        project_bytes(&dispatcher),
-        before,
-        "被拒绝的装载不得改动工程"
-    );
-    assert_eq!(
-        device_count(&dispatcher, fixture.audio_track),
-        0,
-        "Audio 轨上不得多出设备"
-    );
-
-    // kind 缺省即 instrument：同样拒绝。
-    let out = load_plugin(
-        &mut dispatcher,
-        &auth,
-        fixture.audio_track,
-        "stub:sine",
-        None,
-        false,
-    );
-    assert_eq!(
-        out["status"], "error",
-        "缺省 kind（即 instrument）同样必须拒绝: {out}"
-    );
-    assert_eq!(
-        out["error"]["code"], "INVALID_PARAMETER_RANGE",
-        "缺省 kind 拒绝应是 INVALID_PARAMETER_RANGE: {out}"
-    );
-    assert_eq!(
-        project_bytes(&dispatcher),
-        before,
-        "被拒绝的装载不得改动工程"
-    );
+    assert_eq!(out["status"], "error", "VST3 MCP 装载必须硬禁用: {out}");
+    assert_eq!(out["error"]["data"]["reason"], "vst3GuiOnly", "{out}");
+    assert_eq!(project_bytes(&dispatcher), before, "硬禁用不得改工程");
 }
 
 /// [②] 被拒绝的装载不留任何副作用：拒绝前后的渲染输出逐字节相同。
@@ -543,13 +482,13 @@ fn rejected_load_leaves_render_output_byte_identical() {
 
 /// [③]（回归守卫）MIDI 轨挂 instrument 照常成功，设备真的落在 MIDI 轨上。
 #[test]
-fn midi_track_accepts_instrument() {
-    let scratch = Scratch::new("midi-instrument");
+fn vst3_load_disabled_on_midi_instrument() {
+    let scratch = Scratch::new("vst3_load_disabled_on_midi_instrument");
     let samples = constant(480, 0.5);
     let fixture = fixture(wav_f32(2, 48_000, &samples));
     let (mut dispatcher, auth) = dispatcher();
     open_fixture(&scratch, &mut dispatcher, &auth, &fixture);
-
+    let before = project_bytes(&dispatcher);
     let out = load_plugin(
         &mut dispatcher,
         &auth,
@@ -558,38 +497,20 @@ fn midi_track_accepts_instrument() {
         Some("instrument"),
         true,
     );
-    assert_eq!(out["status"], "success", "MIDI 轨挂乐器必须照常成功: {out}");
-    assert_eq!(
-        out["data"]["autoMerged"], true,
-        "autoMerge 一路的回执须含 autoMerged:true: {out}"
-    );
-    assert_eq!(
-        device_count(&dispatcher, fixture.midi_track),
-        1,
-        "乐器设备必须真的落在 MIDI 轨上"
-    );
-    assert_eq!(
-        device_kind(&dispatcher, fixture.midi_track),
-        DeviceKind::ExternalInstrument,
-        "MIDI 轨上挂的必须是外部乐器"
-    );
-    // Audio 轨未被波及。
-    assert_eq!(
-        device_count(&dispatcher, fixture.audio_track),
-        0,
-        "Audio 轨不得被波及"
-    );
+    assert_eq!(out["status"], "error", "VST3 MCP 装载必须硬禁用: {out}");
+    assert_eq!(out["error"]["data"]["reason"], "vst3GuiOnly", "{out}");
+    assert_eq!(project_bytes(&dispatcher), before, "硬禁用不得改工程");
 }
 
 /// [④]（回归守卫）Audio 轨挂 effect 照常成功，设备真的落在 Audio 轨上。
 #[test]
-fn audio_track_accepts_effect() {
-    let scratch = Scratch::new("audio-effect");
+fn vst3_load_disabled_on_audio_effect() {
+    let scratch = Scratch::new("vst3_load_disabled_on_audio_effect");
     let samples = constant(480, 0.5);
     let fixture = fixture(wav_f32(2, 48_000, &samples));
     let (mut dispatcher, auth) = dispatcher();
     open_fixture(&scratch, &mut dispatcher, &auth, &fixture);
-
+    let before = project_bytes(&dispatcher);
     let out = load_plugin(
         &mut dispatcher,
         &auth,
@@ -598,22 +519,7 @@ fn audio_track_accepts_effect() {
         Some("effect"),
         true,
     );
-    assert_eq!(
-        out["status"], "success",
-        "Audio 轨挂效果器必须照常成功: {out}"
-    );
-    assert_eq!(
-        out["data"]["autoMerged"], true,
-        "autoMerge 一路的回执须含 autoMerged:true: {out}"
-    );
-    assert_eq!(
-        device_count(&dispatcher, fixture.audio_track),
-        1,
-        "效果器设备必须真的落在 Audio 轨上"
-    );
-    assert_eq!(
-        device_kind(&dispatcher, fixture.audio_track),
-        DeviceKind::ExternalEffect,
-        "Audio 轨上挂的必须是外部效果器"
-    );
+    assert_eq!(out["status"], "error", "VST3 MCP 装载必须硬禁用: {out}");
+    assert_eq!(out["error"]["data"]["reason"], "vst3GuiOnly", "{out}");
+    assert_eq!(project_bytes(&dispatcher), before, "硬禁用不得改工程");
 }

@@ -2145,7 +2145,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SCAN-PLUGINS",
         name: "yeban_scan_plugins",
-        summary: "枚举本机可用的 VST3 插件: 扫描 `YEBAN_VST3_PATHS` 给出的目录与平台标准路径, 另加 `paths` 给出的额外目录; 每个候选都尝试打开、枚举类、逐个实例化探针, 失败逐个记原因、不中断扫描、不进可用列表。响应 `data.plugins[]` 每条给 path / className / classId / kind / usable / error (失败时)。边界: 插件实例仅作一次性探针, 返回前释放、不登记进会话 registry; 不改工程、不落盘。扫描只证明插件能打开、能实例化、能通过验证激活, 不证明它在真实工程里出声",
+        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载。原只读枚举语义: 扫描 `YEBAN_VST3_PATHS` 给出的目录与平台标准路径, 另加 `paths` 给出的额外目录; 每个候选都尝试打开、枚举类、逐个实例化探针, 失败逐个记原因、不中断扫描、不进可用列表。响应 `data.plugins[]` 每条给 path / className / classId / kind / usable / error (失败时)。边界: 插件实例仅作一次性探针, 返回前释放、不登记进会话 registry; 不改工程、不落盘。扫描只证明插件能打开、能实例化、能通过验证激活, 不证明它在真实工程里出声",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：边界补明 —— 实例化是探针用临时资源, 返回前释放, 不进
         // 会话 registry、不写工程、不落盘 ⇒ 仍为 ReadOnly。若改为常驻实例须升级分类。
@@ -2169,7 +2169,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LOAD-PLUGIN",
         name: "yeban_load_plugin",
-        summary: "验证加载一个 VST3 插件并经提案路径把它挂到指定轨道上: 先用宿主打开 `pluginPath`、按 `pluginId` 指名类 (不给则按 `kind` 取首个同类)、做验证激活, 失败则整个调用失败、不写提案; 成功后以缺省提案挂一台外部设备 (追加到该轨 devices 末尾)。`kind` 缺省 `instrument` (挂 ExternalInstrument); `kind:\"effect\"` 挂 ExternalEffect。缺省建提案; `autoMerge` 为真时当场落 main。带绑定但加载失败的轨在渲染时响亮失败。测试桩 `stub:sine`/`stub:gain` 可用 (仅测试夹具)",
+        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件。原装载语义: 验证加载一个 VST3 插件并经提案路径把它挂到指定轨道上: 先用宿主打开 `pluginPath`、按 `pluginId` 指名类 (不给则按 `kind` 取首个同类)、做验证激活, 失败则整个调用失败、不写提案; 成功后以缺省提案挂一台外部设备 (追加到该轨 devices 末尾)。`kind` 缺省 `instrument` (挂 ExternalInstrument); `kind:\"effect\"` 挂 ExternalEffect。缺省建提案; `autoMerge` 为真时当场落 main。带绑定但加载失败的轨在渲染时响亮失败。测试桩 `stub:sine`/`stub:gain` 可用 (仅测试夹具)",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,

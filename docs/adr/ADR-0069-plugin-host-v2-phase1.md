@@ -81,3 +81,5 @@
 - PDC 集成；CC 经 `IMidiMapping`；逐点参数队列；状态 blob 进工程文件（CAS 资产）
 - 真实商业插件（Kontakt）实测；`moduleinfo.json` 解析（扫描优化，非验证必需）
 - 扫描缓存（现每次扫描都逐个加载验证）
+
+> ⚠ Wang 2026-11-24 裁决：VST3 只接 GUI、MCP 不接；`yeban_scan_plugins` / `yeban_load_plugin` 已在 MCP `plan()` 硬禁用（一律 `vst3GuiOnly`），工具条目保留只为契约与计数稳定，GUI 路径不变。

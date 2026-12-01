@@ -9801,100 +9801,20 @@ fn opentune_path() -> String {
 #[test]
 #[ignore = "依赖本机外的真 OpenTune bundle，不进 CI"]
 fn opentune_scan_and_load_via_mcp() {
-    let bundle = opentune_path();
-    eprintln!("OpenTune bundle: {bundle}");
+    // Wang 2026-11-24：VST3 只接 GUI，两个 MCP 工具已硬禁用；原真插件链路
+    // 测试作废，改为钉住“即便给了真 bundle 也一律响亮拒绝”。
     let (mut dispatcher, auth) = dispatcher();
-
-    // ① 扫描（无实参）：须有一行 className=OpenTune / kind=effect / usable=true。
     let scanned = call(&mut dispatcher, &auth, "yeban_scan_plugins", json!({}));
-    assert_eq!(scanned["status"], "success", "{scanned}");
-    let plugins = scanned["data"]["plugins"].as_array().expect("plugins 数组");
-    for row in plugins {
-        eprintln!(
-            "扫描行: path={} className={} kind={} usable={} error={}",
-            row["path"], row["className"], row["kind"], row["usable"], row["error"]
-        );
-    }
-    let row = plugins
-        .iter()
-        .find(|row| row["className"] == "OpenTune")
-        .expect("扫描结果须含 OpenTune 行");
-    assert_eq!(row["kind"], "effect", "OpenTune 须被判为效果器: {row}");
-    assert_eq!(row["usable"], true, "OpenTune 须可用: {row}");
-    assert_eq!(row["vendor"], "DAYA", "厂商须为 DAYA: {row}");
-
-    // ② 装载到带宏的 lead 轨（autoMerge: true ⇒ 直接合入工程）。
-    let scratch = Scratch::new("opentune-load");
-    open(&scratch, &mut dispatcher, &auth);
-    let track = macro_track(&dispatcher);
-    let chain_before = dispatcher
-        .domain()
-        .active_project()
-        .expect("工程")
-        .tracks
-        .values()
-        .find(|t| t.id.to_canonical_string() == track)
-        .expect("目标轨")
-        .devices
-        .len();
+    assert_eq!(scanned["status"], "error");
+    assert_eq!(scanned["error"]["data"]["reason"], "vst3GuiOnly");
     let loaded = call(
         &mut dispatcher,
         &auth,
         "yeban_load_plugin",
-        json!({
-            "trackId": track,
-            "pluginPath": bundle,
-            "pluginId": "OpenTune",
-            "kind": "effect",
-            "autoMerge": true,
-        }),
+        json!({"pluginPath": opentune_path()}),
     );
-    assert_eq!(loaded["status"], "success", "{loaded}");
-    eprintln!("装载响应: {loaded}");
-    // autoMerge 时 ops 在 `data.merge.proposal.ops` 里（`data.proposal` 只是摘要）。
-    let device = &loaded["data"]["merge"]["proposal"]["ops"][0]["op"]["InsertDevice"]["device"];
-    assert_eq!(device["name"], "OpenTune", "设备名须为类名: {loaded}");
-    assert_eq!(
-        device["kind"], "ExternalEffect",
-        "设备 kind 须为效果器: {loaded}"
-    );
-    assert_eq!(
-        device["plugin"]["path"], bundle,
-        "绑定须记 bundle 路径: {loaded}"
-    );
-    assert_eq!(
-        device["plugin"]["class"], "OpenTune",
-        "绑定须记类名: {loaded}"
-    );
-    let latency = device["latency_samples"]
-        .as_u64()
-        .expect("latency_samples 读数");
-    eprintln!("OpenTune latency_samples（实例上报）: {latency}");
-    assert_eq!(
-        latency, 0,
-        "OpenTune 实例上报延迟须为 0（宿主层实测）: {loaded}"
-    );
-
-    // ③ 读侧：引擎状态须在链尾报出这台设备。
-    let reading = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_query_engine_state",
-        json!({ "trackId": track }),
-    );
-    assert_eq!(reading["status"], "success", "{reading}");
-    let devices = reading["data"]["track"]["devices"]
-        .as_array()
-        .expect("devices 数组");
-    assert_eq!(
-        devices.len(),
-        chain_before + 1,
-        "链上须多一台设备: {reading}"
-    );
-    let last = devices.last().expect("链尾设备");
-    assert_eq!(last["name"], "OpenTune", "链尾须为 OpenTune: {reading}");
-    assert_eq!(last["kind"], "ExternalEffect", "{reading}");
-    assert_eq!(last["latencySamples"], 0, "{reading}");
+    assert_eq!(loaded["status"], "error");
+    assert_eq!(loaded["error"]["data"]["reason"], "vst3GuiOnly");
 }
 
 // ---------------------------------------------------------------------------

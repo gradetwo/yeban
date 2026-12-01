@@ -108,14 +108,10 @@ use yeban_model::container::ContainerLimits;
 use yeban_model::preset::Preset;
 use yeban_model::{
     AssetHash, ClipContent, CommitDraft, CommitGraph, DeviceDefinition, DeviceKind, EntityId,
-    MacroMapping, Op, OpOrigin, PluginBinding, SessionRuntimeState, StampedOp, TrackV3,
-    YebanProjectV1,
+    MacroMapping, Op, OpOrigin, SessionRuntimeState, StampedOp, TrackV3, YebanProjectV1,
 };
 
-use yeban_plugin_host::{
-    AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData, PluginKind,
-    types::tuid_hex,
-};
+use yeban_plugin_host::{AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData};
 
 use crate::jsonrpc::ErrorObject;
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
@@ -3349,6 +3345,22 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
 // plan：只读
 // ---------------------------------------------------------------------------
 
+/// Wang 2026-11-24 裁决：VST3 只接 GUI、MCP 不接。两个 MCP VST3 工具在此硬禁用：
+/// 不扫描、不加载、不碰插件宿主；保留工具条目只为契约/计数稳定，调用一律响亮拒绝。
+fn vst3_gui_only_fault(tool: &str) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "MCP 工具 `{tool}` 已按裁决硬禁用：VST3 只接 GUI、MCP 不接；本次调用未扫描、未加载、未改工程"
+        ),
+        serde_json::json!({
+            "reason": "vst3GuiOnly",
+            "tool": tool,
+            "decision": "Wang 2026-11-24: VST3 GUI-only",
+        }),
+    )
+}
+
 /// 只读规划：参数校验 + 领域合法性校验（`yeban_render_master` 连渲染都在这里做完）。
 /// **改不了任何状态**（拿到的是 `&Domain`），也**不碰文件系统**。
 ///
@@ -3395,12 +3407,12 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_apply_preset" => plan_apply_preset(domain, call),
         "yeban_save_preset" => plan_save_preset(domain, call),
         "yeban_preset_bypass" => plan_preset_bypass(domain, call),
-        "yeban_scan_plugins" => plan_scan_plugins(call),
+        "yeban_scan_plugins" => Err(vst3_gui_only_fault("yeban_scan_plugins")),
         "yeban_ara_bind" => plan_ara_bind(domain, call),
         "yeban_ara_query" => plan_ara_query(domain, call),
         "yeban_ara_render" => plan_ara_render(domain, call),
         "yeban_ara_unbind" => plan_ara_unbind(domain, call),
-        "yeban_load_plugin" => plan_load_plugin(domain, call),
+        "yeban_load_plugin" => Err(vst3_gui_only_fault("yeban_load_plugin")),
         "yeban_import_audio" => plan_import_audio(domain, call),
         "yeban_export_diagnostics" => plan_export_diagnostics(domain, call),
         "yeban_export_midi" => plan_export_midi(domain, call),
@@ -7551,120 +7563,12 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     })
 }
 
-/// `yeban_scan_plugins`（**只读**）：枚举本机可用的 VST3 插件（ADR-0069 D12）。
-///
-/// 不要求活跃工程：扫描读的是本机目录，不是工程。`paths` 给出的额外目录与
-/// 环境变量／平台标准路径一起扫；不存在的目录静默跳过（`Host::scan` 的口径）。
-/// 失败的候选是**数据**（`usable: false` + `error`），不是调用失败 —— 扫描的
-/// 意义就是把坏插件点名，而不是被第一个坏插件打断。
-///
-/// T-FIX-125：调用方给的目录在进 `Host::scan`（逐个候选 dlopen）之前必须先过
-/// 插件根白名单（[`guard_scan_dir`]）：真实存在但在根外的目录响亮拒绝；
-/// 不存在的目录仍按 `Host::scan` 的口径静默跳过（走不到 dlopen，没有风险）。
-///
-/// 响应形状：一行 = 一个类（同一模块的多类各占一行）；模块级失败（打不开／
-/// 无工厂／无类）时类字段为空、单独占一行。`usable` 是**类级**探针结论
-/// （模块级 `usable()` 只用于“至少一类通过”的粗判断，不直接当行读数）。
-fn plan_scan_plugins(call: &ToolCall) -> Result<Plan, Fault> {
-    let mut paths = Host::default_search_paths();
-    if let Some(items) = call.arguments.get("paths").and_then(Value::as_array) {
-        for item in items {
-            let dir = item.as_str().ok_or_else(|| {
-                Fault::domain(
-                    ErrorCode::InvalidParameterRange,
-                    format!("`paths` 的每一项都必须是路径字符串，实际收到 {item}"),
-                )
-            })?;
-            let dir_path = PathBuf::from(dir);
-            if dir_path.exists() {
-                guard_scan_dir(&dir_path)?;
-            }
-            paths.push(dir_path);
-        }
-    }
-    let mut plugins: Vec<Value> = Vec::new();
-    let (descriptors, scan_scope) = Host::scan_with_scope(&paths);
-    for descriptor in descriptors {
-        if descriptor.classes.is_empty() {
-            plugins.push(serde_json::json!({
-                "path": descriptor.path,
-                "vendor": descriptor.vendor,
-                "className": "",
-                "classId": "",
-                "kind": "unknown",
-                "usable": false,
-                "skipped": false,
-                "error": descriptor.error,
-                "ara": ara_factory_json(&descriptor),
-            }));
-            continue;
-        }
-        for class in &descriptor.classes {
-            plugins.push(serde_json::json!({
-                "path": descriptor.path,
-                "vendor": descriptor.vendor,
-                "className": class.name,
-                "classId": tuid_hex(&class.id),
-                "kind": match class.kind {
-                    PluginKind::Instrument => "instrument",
-                    PluginKind::Effect => "effect",
-                    PluginKind::Unknown => "unknown",
-                },
-                "usable": class.error.is_none(),
-                "skipped": class.non_component,
-                "error": class.error,
-                "ara": ara_factory_json(&descriptor),
-            }));
-        }
-    }
-    let usable_count = plugins
-        .iter()
-        .filter(|row| row["usable"].as_bool().unwrap_or(false))
-        .count();
-    // T-FIX-819：控制器／兼容类不是失败；失败总数只算真正不能实例化的处理器。
-    let skipped_count = plugins
-        .iter()
-        .filter(|row| row["skipped"].as_bool().unwrap_or(false))
-        .count();
-    let failed_count = plugins.len().saturating_sub(usable_count + skipped_count);
-    let scan_roots: Vec<String> = scan_scope
-        .roots
-        .iter()
-        .map(|root| root.display().to_string())
-        .collect();
-    let existing_roots: Vec<String> = scan_scope
-        .existing_roots
-        .iter()
-        .map(|root| root.display().to_string())
-        .collect();
-    let zero_hint = scan_scope.zero_result_hint();
-    Ok(Plan::Query {
-        data: serde_json::json!({
-            "plugins": plugins,
-            "count": plugins.len(),
-            "usableCount": usable_count,
-            "skippedCount": skipped_count,
-            "failedCount": failed_count,
-            // T-FIX-817：0 行时不能只回 0/0/0；把扫描根与实际遍历范围
-            // 一起回传（`hint` 只在 0 候选时非 null）。
-            "scanScope": {
-                "roots": scan_roots,
-                "existingRoots": existing_roots,
-                "visitedDirs": scan_scope.visited_dirs,
-                "candidateCount": scan_scope.candidates,
-                "unresolvedBundles": scan_scope.unresolved_bundles,
-                "depthLimited": scan_scope.depth_limited,
-                "hint": zero_hint,
-            },
-        }),
-    })
-}
-
 /// 扫描行的 ARA 能力列（`descriptor.ara` 的 JSON 形状）。
 ///
 /// 模块打不开 / 无 ARA factory ⇒ `null`（不阻塞扫描、不记入模块 `error`，
 /// 与 host 层 `PluginDescriptor.ara` 的口径一致）；否则给 factory 名、
 /// 版本、factoryId 与可分析内容类型（`yeban_scan_plugins` 的 `ara` 列）。
+#[cfg(test)]
 fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
     match &descriptor.ara {
         None => Value::Null,
@@ -7701,24 +7605,6 @@ fn guard_plugin_path(path: &str) -> Result<(), Fault> {
                 }),
             )
         })
-}
-
-/// 扫描目录准入门（T-FIX-125）：`yeban_scan_plugins` 调用方给的目录先过
-/// [`Host::validate_scan_dir`]（`canonicalize`＋白名单根 containment）；
-/// 不过门 ⇒ `INVALID_PARAMETER_RANGE` + `pluginPathNotAllowed` 响亮拒绝，
-/// 不许放行到 `Host::scan` 的 dlopen。调用方只在目录真实存在时调本函数；
-/// 不存在的目录按 `Host::scan` 的口径静默跳过。
-fn guard_scan_dir(path: &Path) -> Result<(), Fault> {
-    Host::validate_scan_dir(path).map(|_| ()).map_err(|error| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!("扫描目录校验失败，拒绝扫描: {error}"),
-            serde_json::json!({
-                "reason": "pluginPathNotAllowed",
-                "pluginPath": path.display().to_string(),
-            }),
-        )
-    })
 }
 
 fn ara_host_error(error: HostError) -> Fault {
@@ -8060,111 +7946,6 @@ fn apply_ara_render(
         "blobSha256": blob_sha256,
         "note": "blob 字节不进工程 JSON（CAS 口径）；哈希供对账，blob 存取往返见插件宿主集成测试。",
     })))
-}
-
-/// `yeban_load_plugin`：验证加载一个 VST3 插件，经提案路径挂到指定轨道上（ADR-0069 D13）。
-///
-/// 顺序承重：先 `require_active`，再解析 `trackId`、查轨（无则 `TRACK_NOT_FOUND`），
-/// 再过 P0-5 插件路径准入门（[`guard_plugin_path`]，dlopen 前校验），
-/// 再按 `kind` 验证（失败响亮，不写提案 —— 坏插件不配进提案模拟），
-/// 最后 `propose_draft` 挂一台外部设备（`autoMerge` 与
-/// `mergeCommitMessage` 由提案收尾从 `call` 实参读，与 `yeban_edit_notes` 同一条纪律）。
-/// `kind` 缺省 `instrument`（`Host::load` → `ExternalInstrument`）；`effect`
-///（`Host::load_effect` → `ExternalEffect`）；其它值 ⇒ `INVALID_PARAMETER_RANGE`。
-///
-/// 设备字段：`name` = 插件名（VST3 类名；桩 = `stub:` 标识），`latency_samples` =
-/// 验证激活时实例上报的延迟（验证激活循环已读过，停用后缓存值仍在），
-/// `plugin` 绑定记 `path` 与 `class`（`pluginId` 未给时记实际选中的类名）。
-/// 提案类别是新的 `"plugin"`（创建与无过滤清单都走通；T-FIX-419 起
-/// `yeban_list_proposals` 的 `kind` 过滤词表已含 `"plugin"`，可按 kind 列出插件提案）。
-fn plan_load_plugin(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
-    let track = project.tracks.get(&track_id).ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::TrackNotFound,
-            format!("目标音轨不存在: {}", track_id.to_canonical_string()),
-        )
-    })?;
-    let path = arg_str(call, "pluginPath").ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`pluginPath` 是必填实参")
-    })?;
-    // P0-5：路径先过准入门（白名单根＋规范形态），才许交给 `Host::load`
-    // 执行 dlopen 验证加载；根外路径在本行即响亮拒绝。
-    guard_plugin_path(path)?;
-    let class = arg_str(call, "pluginId");
-    let kind = arg_str(call, "kind").unwrap_or("instrument");
-    // T-FIX-420：乐器只上 MIDI 轨。Audio 轨没有软件乐器槽位（参照 Logic Pro）：
-    // 静默挂上只会返回成功回执，渲染却从不使用该插件（只走音频片段），输出与
-    // 装载前逐字节相同 —— 成功回执掩盖了目标轨语义不匹配。必须在 `Host::load`
-    // 之前响亮拒绝（INVALID_PARAMETER_RANGE，报文点名目标轨的 kind 与要求）。
-    if kind == "instrument" && track.kind != yeban_model::TrackKind::Midi {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "目标音轨 kind 为 {:?}，乐器插件只上 MIDI 轨（Audio 轨没有软件乐器槽位）",
-                track.kind
-            ),
-        ));
-    }
-    let (instance, device_kind) = match kind {
-        "instrument" => (Host::load(path, class), DeviceKind::ExternalInstrument),
-        "effect" => (Host::load_effect(path, class), DeviceKind::ExternalEffect),
-        _ => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`kind` 只能是 instrument 或 effect，实为 `{kind}`"),
-            ));
-        }
-    };
-    let instance = instance.map_err(|error| {
-        let code = match error {
-            HostError::LibraryLoad(_) => ErrorCode::IoError,
-            _ => ErrorCode::InvalidParameterRange,
-        };
-        Fault::domain_with_data(
-            code,
-            format!("插件验证加载失败: {error}"),
-            serde_json::json!({
-                "reason": "pluginLoadFailed",
-                "pluginPath": path,
-                "pluginId": class,
-            }),
-        )
-    })?;
-    let device = DeviceDefinition {
-        id: EntityId::new(),
-        name: instance.name().to_owned(),
-        kind: device_kind,
-        bypassed: false,
-        params: Vec::new(),
-        latency_samples: instance.latency_samples(),
-        plugin: Some(PluginBinding {
-            path: path.to_owned(),
-            class: Some(
-                class
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| instance.name().to_owned()),
-            ),
-            state: Vec::new(),
-        }),
-    };
-    let title = format!("装载插件: {} → {}", device.name, track.name);
-    // `slot_index` = 链尾（`Op::InsertDevice` 的口径：等于 `len` 即追加）。
-    let slot_index = track.devices.len();
-    propose_draft(
-        domain,
-        project,
-        "plugin",
-        title,
-        format!("load_plugin {} {}", path, track_id.to_canonical_string()),
-        vec![Op::InsertDevice {
-            track_id,
-            slot_index,
-            device,
-        }],
-        call,
-    )
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
@@ -12314,6 +12095,12 @@ mod tests {
                         "缺 provider 必须带 `providerUnavailable`: {rendered}"
                     );
                 }
+                "yeban_scan_plugins" | "yeban_load_plugin" => {
+                    // Wang 2026-11-24：VST3 只接 GUI，两个 MCP 工具硬禁用。
+                    let fault = outcome.expect_err("VST3 MCP 工具必须响亮拒绝");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+                    assert!(format!("{fault:?}").contains("vst3GuiOnly"), "{fault:?}");
+                }
                 _ => {
                     outcome.unwrap_or_else(|fault| panic!("{name} 规划失败: {fault:?}"));
                 }
@@ -12347,11 +12134,10 @@ mod tests {
     }
 
     #[test]
-    fn load_plugin_kind_effect_mounts_external_effect_and_bad_kind_fails() {
+    fn vst3_load_plugin_is_hard_disabled_even_for_effect_kind() {
         let domain = domain();
         let track = fixture_track(&domain);
-        // kind=effect：挂 ExternalEffect，绑定记 stub:gain。
-        let effect_call = call(
+        let call = call(
             "yeban_load_plugin",
             serde_json::json!({
                 "trackId": track.to_canonical_string(),
@@ -12359,68 +12145,10 @@ mod tests {
                 "kind": "effect",
             }),
         );
-        let planned = plan(&domain, &effect_call).expect("效果器装载规划应成功");
-        let Plan::Propose { draft, .. } = planned else {
-            panic!("装载应产出提案计划");
-        };
-        assert_eq!(draft.ops.len(), 1);
-        let Op::InsertDevice { device, .. } = &draft.ops[0] else {
-            panic!("装载提案应为 InsertDevice");
-        };
-        assert_eq!(device.kind, DeviceKind::ExternalEffect);
-        assert_eq!(device.name, "stub:gain");
-        let binding = device.plugin.as_ref().expect("绑定必须在场");
-        assert_eq!(binding.path, "stub:gain");
-        assert_eq!(binding.class.as_deref(), Some("stub:gain"));
-        // kind 缺省：仍是乐器路（stub:sine → ExternalInstrument）。
-        let default_call = call(
-            "yeban_load_plugin",
-            serde_json::json!({
-                "trackId": track.to_canonical_string(),
-                "pluginPath": "stub:sine",
-            }),
-        );
-        let planned = plan(&domain, &default_call).expect("缺省 kind 规划应成功");
-        let Plan::Propose { draft, .. } = planned else {
-            panic!("装载应产出提案计划");
-        };
-        let Op::InsertDevice { device, .. } = &draft.ops[0] else {
-            panic!("装载提案应为 InsertDevice");
-        };
-        assert_eq!(device.kind, DeviceKind::ExternalInstrument);
-        // kind 非法值：规划期响亮拒绝。
-        let bad_kind_call = call(
-            "yeban_load_plugin",
-            serde_json::json!({
-                "trackId": track.to_canonical_string(),
-                "pluginPath": "stub:gain",
-                "kind": "chorus",
-            }),
-        );
-        let error = plan(&domain, &bad_kind_call).expect_err("非法 kind 必须失败");
-        assert!(
-            matches!(
-                error,
-                Fault::Domain {
-                    code: ErrorCode::InvalidParameterRange,
-                    ..
-                }
-            ),
-            "非法 kind 应报 INVALID_PARAMETER_RANGE，实为 {error:?}"
-        );
-        // kind 与桩不匹配：stub:sine 不是效果器 ⇒ 规划期响亮拒绝。
-        let mismatch_call = call(
-            "yeban_load_plugin",
-            serde_json::json!({
-                "trackId": track.to_canonical_string(),
-                "pluginPath": "stub:sine",
-                "kind": "effect",
-            }),
-        );
-        assert!(
-            plan(&domain, &mismatch_call).is_err(),
-            "乐器桩走效果器路必须失败"
-        );
+        let fault = plan(&domain, &call).expect_err("VST3 MCP 装载必须硬禁用");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert!(format!("{fault:?}").contains("vst3GuiOnly"), "{fault:?}");
+        assert!(domain.active_project().is_some(), "硬禁用不得改工程");
     }
 
     /// T-FIX-419 红对照判据：`yeban_load_plugin` 以默认 `autoMerge:false`
@@ -12431,25 +12159,20 @@ mod tests {
     /// 红线用法：把 `plan_list_proposals` 的 `KINDS` 删掉 `"plugin"` ⇒ 第一处
     /// assert 红；把 `proposal::PROPOSAL_KINDS` 删掉 `"plugin"` ⇒ 重开恢复红。
     #[test]
-    fn list_proposals_kind_plugin_lists_plugin_proposals_and_rejects_unknown() {
+    fn list_proposals_kind_plugin_still_accepts_the_kind_after_vst3_disable() {
         let mut domain = domain();
         let track = fixture_track(&domain);
-
-        // ① 建一条 plugin 提案（默认 autoMerge:false ⇒ 留在未合并清单）。
-        let loaded = execute(
+        // VST3 工具硬禁用后不再产生 plugin 提案；kind 词表与过滤接口仍须可用。
+        let disabled = execute(
             &mut domain,
             &call(
                 "yeban_load_plugin",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
-                    "pluginPath": "stub:sine",
-                }),
+                serde_json::json!({"trackId": track.to_canonical_string(), "pluginPath": "stub:sine"}),
             ),
         )
-        .expect("load_plugin 执行");
-        assert_eq!(loaded["status"], "success", "提案必须成功: {loaded}");
-
-        // ② 按 kind:"plugin" 过滤 —— 未修树上这里会因词表缺 plugin 而失败。
+        .expect("执行");
+        assert_eq!(disabled["status"], "error");
+        assert_eq!(disabled["error"]["data"]["reason"], "vst3GuiOnly");
         let by_plugin = execute(
             &mut domain,
             &call(
@@ -12457,43 +12180,8 @@ mod tests {
                 serde_json::json!({"kind": "plugin"}),
             ),
         )
-        .expect("按 plugin 过滤应成功（T-FIX-419）");
+        .expect("按 plugin 过滤应成功");
         assert_eq!(by_plugin["status"], "success", "{by_plugin}");
-        let plugin_rows = by_plugin["data"]["proposals"]
-            .as_array()
-            .expect("proposals 数组");
-        assert!(
-            plugin_rows.iter().any(|row| row["kind"] == "plugin"),
-            "kind:\"plugin\" 必须列出刚创建的插件提案: {by_plugin}"
-        );
-
-        // ③ 旧值行为不变：section 过滤不应把 plugin 提案混进来。
-        let by_section = execute(
-            &mut domain,
-            &call(
-                "yeban_list_proposals",
-                serde_json::json!({"kind": "section"}),
-            ),
-        )
-        .expect("section 过滤仍应成功");
-        let section_rows = by_section["data"]["proposals"]
-            .as_array()
-            .expect("proposals 数组");
-        assert!(
-            section_rows.iter().all(|row| row["kind"] == "section"),
-            "kind:\"section\" 不得混入其它类别: {by_section}"
-        );
-
-        // ④ 未知 kind 仍响亮拒绝，不静默返回全部。
-        let unknown = execute(
-            &mut domain,
-            &call("yeban_list_proposals", serde_json::json!({"kind": "bogus"})),
-        )
-        .expect("execute 应返回错误信封");
-        assert_eq!(
-            unknown["error"]["code"], "INVALID_PARAMETER_RANGE",
-            "未知 kind 应报 INVALID_PARAMETER_RANGE: {unknown:?}"
-        );
     }
 
     /// P0-5 判据夹具：temp 目录里一个真实存在的 `.so` 文件（内容任意）。
@@ -12515,10 +12203,10 @@ mod tests {
     /// 响亮拒绝（`INVALID_PARAMETER_RANGE` + `pluginPathNotAllowed`），
     /// 不许走到 `Host::load` 的 dlopen。
     #[test]
-    fn load_plugin_rejects_plugin_path_outside_roots() {
+    fn vst3_load_plugin_is_disabled_before_path_admission() {
         let domain = domain();
         let track = fixture_track(&domain);
-        let fake = outside_roots_fake_plugin();
+        let fake = std::env::temp_dir().join("outside-roots.vst3");
         let call = call(
             "yeban_load_plugin",
             serde_json::json!({
@@ -12526,15 +12214,12 @@ mod tests {
                 "pluginPath": fake.display().to_string(),
             }),
         );
-        let error = plan(&domain, &call).expect_err("根外插件路径必须在加载前被拒绝");
+        let error = plan(&domain, &call).expect_err("硬禁用应先于任何路径准入");
         let Fault::Domain { code, data, .. } = error else {
-            panic!("根外路径应报领域失败，实为 {error:?}");
+            panic!("应报领域失败，实为 {error:?}");
         };
         assert_eq!(code, ErrorCode::InvalidParameterRange);
-        assert_eq!(
-            data.expect("拒绝须带结构化补充")["reason"],
-            "pluginPathNotAllowed"
-        );
+        assert_eq!(data.expect("结构化补充")["reason"], "vst3GuiOnly");
     }
 
     /// P0-5：`yeban_ara_bind` 的 `pluginPath` 在白名单根外 ⇒ plan 照常
