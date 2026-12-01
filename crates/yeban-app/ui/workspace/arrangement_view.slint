@@ -202,7 +202,7 @@ export component ArrangementView inherits Rectangle {
     //   （无障碍属性不是像素）。
     /// 点击轨道头 ⇒ 选中这条轨（宿主写 `selected-track-id` 并重投影）。
     callback track-select(int);
-    /// 点击剪辑包头 ⇒ 选中这个片段（界面只报**身份**，它与 `clip-ulids` 的循环变量同源；
+    /// 点击片段包头 ⇒ 选中这个片段（界面只报**身份**，它与 `clip-ulids` 的循环变量同源；
     /// 校验 / 写入 / 去重全在 `host::wire_clip_select`）。
     callback clip-select(string);
     // ---------------------------------------------------------------- ⭐ 剪辑平移（拖拽）
@@ -1151,7 +1151,7 @@ export component ArrangementView inherits Rectangle {
         border-color: Tokens.gold-deep;
         clip: true;
 
-        // 剪辑包头 —— [UI-TEST-001] `clip-{ulid}-header`，`{ulid}` = 工程的摆放身份
+        // 片段包头 —— [UI-TEST-001] `clip-{ulid}-header`，`{ulid}` = 工程的摆放身份
         Rectangle {
             x: 0;
             y: 0;
@@ -1171,7 +1171,7 @@ export component ArrangementView inherits Rectangle {
             border-color: (root.selected-clip-ulid == clip_ulid || (root.clip-selected-flags.length == root.clip-ulids.length && root.clip-selected-flags[clip_index])) ? Tokens.selection : transparent;
             accessible-role: list-item;
             accessible-id: "clip-" + clip_ulid + "-header";
-            accessible-label: @tr("剪辑 {}", root.clip-labels[clip_index])
+            accessible-label: @tr("片段 {}", root.clip-labels[clip_index])
                 + (root.clip-mutes[clip_index] ? @tr("（静音）") : "");
             accessible-item-index: clip_index;
             accessible-item-count: root.clip-ulids.length;
@@ -1231,7 +1231,7 @@ export component ArrangementView inherits Rectangle {
         height: root.clip-heights[clip_index] - 18px;
         accessible-role: region;
         accessible-id: "clip-" + clip_ulid + "-body";
-        accessible-label: @tr("剪辑拖动面 {}", root.clip-labels[clip_index]);
+        accessible-label: @tr("片段拖动面 {}", root.clip-labels[clip_index]);
 
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {

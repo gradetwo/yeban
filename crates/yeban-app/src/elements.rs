@@ -1174,7 +1174,7 @@ impl ElementRegistry {
                 &format!("clip-{}-header", clip.placement_id),
                 ElementKind::ListItem,
                 "arrangement.slint",
-                &format!("剪辑包头 {clip_index}"),
+                &format!("片段包头 {clip_index}"),
                 false,
             );
             // 拖动面（`clip-{ulid}-body`）：与包头**同一取值域**的身份再登记一次。
@@ -1186,7 +1186,7 @@ impl ElementRegistry {
                 &format!("clip-{}-body", clip.placement_id),
                 ElementKind::Region,
                 "arrangement.slint",
-                &format!("剪辑拖动面 {}", clip.label),
+                &format!("片段拖动面 {}", clip.label),
                 false,
             );
         }
@@ -1271,7 +1271,7 @@ impl ElementRegistry {
             "clip-drag-target-line",
             ElementKind::Image,
             "arrangement.slint",
-            "剪辑目标轨道",
+            "片段目标轨道",
             true,
         );
 
@@ -3249,7 +3249,7 @@ impl ElementRegistry {
             "humanize-note-line",
             ElementKind::Text,
             "dialogs/humanize_dialog.slint",
-            "基础种子说明：同一基础种子在不同剪辑上产出相同的抖动序列；按轨派生由引擎接上",
+            "基础种子说明：同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎接上",
             false,
         );
         // 鼓机生成对话框（line/drum-machine-p1）：默认关闭（`drum-gen-open=false`），

@@ -1112,19 +1112,19 @@ msgstr "Spur {}"
 msgid "轨道 {} 录音准备"
 msgstr "Spur {} aufnahmebereit schalten"
 
-msgid "剪辑 {}"
+msgid "片段 {}"
 msgstr "Clip {}"
 
 msgid "（静音）"
 msgstr "(Stumm)"
 
-msgid "剪辑拖动面 {}"
+msgid "片段拖动面 {}"
 msgstr "Clip-Ziehfläche {}"
 
 msgid "轨道插入位置"
 msgstr "Spur-Einfügeposition"
 
-msgid "剪辑目标轨道"
+msgid "片段目标轨道"
 msgstr "Zielspur des Clips"
 
 msgid "走带光标"
@@ -1363,10 +1363,10 @@ msgstr "Basis-Seed (Standard: Projekt-Seed)"
 msgid "基础种子说明"
 msgstr "Hinweis zum Basis-Seed"
 
-msgid "同一基础种子在不同剪辑上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
+msgid "同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
 msgstr "Derselbe Basis-Seed erzeugt auf verschiedenen Clips dieselbe Jitter-Sequenz; die Ableitung pro Spur wird von Engine v2 übernommen."
 
-msgid "对选中剪辑应用人性化"
+msgid "对选中片段应用人性化"
 msgstr "Humanisieren auf den ausgewählten Clip anwenden"
 
 msgid "应用人性化"
@@ -1375,7 +1375,7 @@ msgstr "Humanisieren anwenden"
 msgid "强度（0–100%）"
 msgstr "Stärke (0–100 %)"
 
-msgid "对选中剪辑应用量化"
+msgid "对选中片段应用量化"
 msgstr "Quantisieren auf den ausgewählten Clip anwenden"
 
 msgid "应用量化"

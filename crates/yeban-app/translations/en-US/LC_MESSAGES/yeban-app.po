@@ -1112,20 +1112,20 @@ msgstr "Track {}"
 msgid "轨道 {} 录音准备"
 msgstr "Track {} Arm"
 
-msgid "剪辑 {}"
+msgid "片段 {}"
 msgstr "Clip {}"
 
 msgid "（静音）"
 msgstr "(Muted)"
 
-msgid "剪辑拖动面 {}"
+msgid "片段拖动面 {}"
 msgstr "Clip Drag Surface {}"
 
 msgid "轨道插入位置"
 msgstr "Track Insert Position"
 
-msgid "剪辑目标轨道"
-msgstr "Clip target track"
+msgid "片段目标轨道"
+msgstr "Clip drop track"
 
 msgid "走带光标"
 msgstr "Playhead Cursor"
@@ -1363,10 +1363,10 @@ msgstr "Base Seed (Default: Project Seed)"
 msgid "基础种子说明"
 msgstr "Base Seed Note"
 
-msgid "同一基础种子在不同剪辑上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
+msgid "同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
 msgstr "The same base seed produces the same jitter sequence on different clips; per-track derivation is wired up by engine v2."
 
-msgid "对选中剪辑应用人性化"
+msgid "对选中片段应用人性化"
 msgstr "Apply Humanize to the Selected Clip"
 
 msgid "应用人性化"
@@ -1375,7 +1375,7 @@ msgstr "Apply Humanize"
 msgid "强度（0–100%）"
 msgstr "Strength (0–100%)"
 
-msgid "对选中剪辑应用量化"
+msgid "对选中片段应用量化"
 msgstr "Apply Quantize to the Selected Clip"
 
 msgid "应用量化"

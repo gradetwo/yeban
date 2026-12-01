@@ -11544,7 +11544,7 @@ const CONSOLE_HEIGHT_MAX_PX: i32 = 600;
 /// | `console-height-reset` | `console-height-px` | 写 `0`（"未拖拽"哨兵）⇒ state 退出、布局回到 3:2 弹性比 |
 /// | `select-sidebar-item` | —— | **不在本函数**：条目数组要按投影取数 ⇒ 见 [`wire_sidebar_contents`]（钳位用**当次条数**，⛔ 不是常量） |
 /// | `back-to-arrangement` | `arrangement-view` | Session 视图「→ 编曲」按钮：写 `true` 切回编曲视图（⛔ 不是翻转；播放权回归的引擎侧语义未实现，见 `session_view.slint` 头注） |
-/// | `clip-select` | `selected-clip-ulid` | 编曲视图剪辑包头（`clip-{ulid}-header`）的选中态：包头 2px `selection` 描边 + `accessible-item-selected`（身份比较） |
+/// | `clip-select` | `selected-clip-ulid` | 编曲视图片段包头（`clip-{ulid}-header`）的选中态：包头 2px `selection` 描边 + `accessible-item-selected`（身份比较） |
 ///
 /// `clip-select` **不在本函数里**：它的选中身份同时是卷帘的**作用域**（`[UI-NOTE-001]`
 /// 的"当前编辑片段"），因此要按新身份重注入音符数组 —— 注册点是紧随其后的
@@ -11650,7 +11650,7 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
     // ⭐ 左侧资源栏的分类 / 条目点击**不在这里**：两者都要按**当前投影**算出条目集合
     // （分类 0 = 库扫描、1 = 素材池、2 = 模型缺口），因此需要一份投影 ——
     // 落点是紧随其后的 [`wire_sidebar_contents`]（与 [`wire_clip_scope`] 同一档的"要投影"回调）。
-    // ⭐ 剪辑包头（`on_clip_select`）**不在这里**：它要按选中身份**重注入卷帘**
+    // ⭐ 片段包头（`on_clip_select`）**不在这里**：它要按选中身份**重注入卷帘**
     // （`[UI-NOTE-001]` 的"当前编辑片段"作用域），因此需要一份投影和可选的撤销端口 ——
     // 落点是紧随其后的 [`wire_clip_scope`]（与 `wire_scene_launch` 同一档的"要投影"回调）。
 }
@@ -19639,7 +19639,7 @@ impl Drop for ApplyingGuard<'_> {
 /// 与 [`wire_module_actions_with_capture`] 的导出对话框**同一结构**：打开时播种
 /// （五格为空 ⇒ 填缺省：时值 10 / 力度 10 / 基础种子 = 工程 `rng_seed` / 网格 240 /
 /// 强度 100；已填的值重开时逐字符保留）、关闭时焦点复位回快捷键层、应用时现读文本
-/// 按 MCP 同一口径解析 —— 解析失败 / 未选中剪辑 / 不是 MIDI 片段 / 模型拒绝时
+/// 按 MCP 同一口径解析 —— 解析失败 / 未选中片段 / 不是 MIDI 片段 / 模型拒绝时
 /// 把原因写进 `humanize-error`，**弹窗不关**。成功 ⇒ 一次 [`UndoPort::commit_ops`]
 /// （一步撤销）+ [`report_notice`] 成功回执（带实际改动的颗数）+ 重投影卷帘 + 关弹窗。
 /// 无变化（量化空展开 / 人性化全是身份 op）⇒ toast 明示原因、弹窗不关、⛔ 不提交。
@@ -19795,7 +19795,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 }
             };
             if ops.is_empty() {
-                ui.set_humanize_error("选中的剪辑里没有音符".into());
+                ui.set_humanize_error("选中的片段里没有音符".into());
                 return;
             }
             // T-FIX-1128：抖动量为 0 时 op 是身份 op（新值 = 旧值）—— 不提交
@@ -19895,7 +19895,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     selected_note_ids.as_ref(),
                 ) == 0
                 {
-                    ui.set_humanize_error("选中的剪辑里没有音符".into());
+                    ui.set_humanize_error("选中的片段里没有音符".into());
                 } else if strength_permille == 0 {
                     ui.set_humanize_error("".into());
                     report_notice(&ui, "量化未改动：强度为 0", false);
@@ -32378,14 +32378,14 @@ fn scope_note_groups<'a>(
         return Ok(groups);
     }
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中剪辑");
+        return Err("未选中片段");
     };
     let Some(notes) = project
         .clip_pool
         .get(&placement.clip_id)
         .and_then(|entry| entry.content.notes())
     else {
-        return Err("选中的剪辑不是 MIDI 片段");
+        return Err("选中的片段不是 MIDI 片段");
     };
     Ok(vec![(track_id, placement.clip_id, notes)])
 }
@@ -32576,14 +32576,14 @@ pub fn clear_micro_timing_ops_for(
     selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
 ) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中剪辑");
+        return Err("未选中片段");
     };
     let Some(notes) = project
         .clip_pool
         .get(&placement.clip_id)
         .and_then(|entry| entry.content.notes())
     else {
-        return Err("选中的剪辑不是 MIDI 片段");
+        return Err("选中的片段不是 MIDI 片段");
     };
     let mut ops = Vec::new();
     for (note_id, note) in notes.iter() {
@@ -34289,7 +34289,7 @@ fn resize_selected_clip_duration(
         .commit_ops(now_ms(), "resize clip duration", ops)
         .is_err()
     {
-        report_rejected(ui, "裁剪选中剪辑");
+        report_rejected(ui, "裁剪选中片段");
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -34333,7 +34333,7 @@ fn nudge_selected_clip_ms(
         return false;
     }
     if port.commit_ops(now_ms(), "nudge clip by ms", ops).is_err() {
-        report_rejected(ui, "微移选中剪辑");
+        report_rejected(ui, "微移选中片段");
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -34703,9 +34703,9 @@ fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &st
         // 模型拒绝（前置条件过期 / 身份已不存在）⇒ 如实什么都不做，⛔ **不重试**：
         // 载荷携带 `old_start_tick`，重试要重新读权威工程 —— 那不是本函数的职责。
         // ⭐ T-FIX-210：剪辑弹回必须出声（走 module-status 三件套，与控制台同一条通道）。
-        let reason = "剪辑移动被拒：前置条件已过期或剪辑已不存在（已恢复原位）";
+        let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
         ui.set_module_status(reason.into());
-        ui.set_module_status_text("剪辑未移动".into());
+        ui.set_module_status_text("片段未移动".into());
         ui.set_module_status_succeeded(false);
         return;
     }

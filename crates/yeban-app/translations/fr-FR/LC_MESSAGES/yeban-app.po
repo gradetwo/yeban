@@ -1112,20 +1112,20 @@ msgstr "Piste {}"
 msgid "轨道 {} 录音准备"
 msgstr "Armement de la piste {}"
 
-msgid "剪辑 {}"
+msgid "片段 {}"
 msgstr "Clip {}"
 
 msgid "（静音）"
 msgstr "(Muet)"
 
-msgid "剪辑拖动面 {}"
+msgid "片段拖动面 {}"
 msgstr "Surface de glisser du clip {}"
 
 msgid "轨道插入位置"
 msgstr "Position d'insertion de piste"
 
-msgid "剪辑目标轨道"
-msgstr "Piste cible du clip"
+msgid "片段目标轨道"
+msgstr "Piste de dépôt du clip"
 
 msgid "走带光标"
 msgstr "Curseur de lecture"
@@ -1363,10 +1363,10 @@ msgstr "Graine de base (par défaut : graine du projet)"
 msgid "基础种子说明"
 msgstr "Note sur la graine de base"
 
-msgid "同一基础种子在不同剪辑上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
+msgid "同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎 v2 接上。"
 msgstr "La même graine de base produit la même séquence de variation sur différents clips ; la dérivation par piste sera branchée par le moteur v2."
 
-msgid "对选中剪辑应用人性化"
+msgid "对选中片段应用人性化"
 msgstr "Appliquer l'humanisation au clip sélectionné"
 
 msgid "应用人性化"
@@ -1375,7 +1375,7 @@ msgstr "Appliquer l'humanisation"
 msgid "强度（0–100%）"
 msgstr "Intensité (0–100 %)"
 
-msgid "对选中剪辑应用量化"
+msgid "对选中片段应用量化"
 msgstr "Appliquer la quantification au clip sélectionné"
 
 msgid "应用量化"

@@ -5706,7 +5706,7 @@ const SHORTCUTS: [ShortcutRow; 71] = [
     // 此前只靠 --print-shortcuts 的「界面直达键」段列出、主表缺行 ⇒ 收敛后补进
     // 主表，用户照表能看到（标签与底部页签权威名一致）。
     ShortcutRow {
-        label: "Cmd/Ctrl+T → 在播放头处切分选中的剪辑",
+        label: "Cmd/Ctrl+T → 在播放头处切分选中的片段",
         action: Action::SplitAtPlayhead,
         key: PhysicalKey::KeyT,
         modifiers: Modifiers::meta(),
@@ -6062,14 +6062,14 @@ const SHORTCUTS: [ShortcutRow; 71] = [
     // `D-UI-17`）。⚠ 标签以 `Shift+` 开头 ⇒ 与无修饰 `← / →` 那两条的
     // `starts_with` 对账不会互相误配。
     ShortcutRow {
-        label: "Shift+← → 时值缩短一个网格（选区音符，选区空则选中剪辑）",
+        label: "Shift+← → 时值缩短一个网格（选区音符，选区空则选中片段）",
         action: Action::ResizeSelectionDuration { direction: -1 },
         key: PhysicalKey::LeftArrow,
         modifiers: Modifiers::shift(),
         implemented: true,
     },
     ShortcutRow {
-        label: "Shift+→ → 时值延长一个网格（选区音符，选区空则选中剪辑）",
+        label: "Shift+→ → 时值延长一个网格（选区音符，选区空则选中片段）",
         action: Action::ResizeSelectionDuration { direction: 1 },
         key: PhysicalKey::RightArrow,
         modifiers: Modifiers::shift(),
@@ -6156,7 +6156,7 @@ const SHORTCUTS: [ShortcutRow; 71] = [
     // `Cmd/Ctrl+Alt+M` 是控制台最大化（上面第 3 步那条既有绑定），`Cmd/Ctrl+Shift+M` 仍放行。
     // 逐条理由见 `Action::ToggleClipMute` 的文档。
     ShortcutRow {
-        label: "Cmd/Ctrl+M → 选中剪辑静音开/关",
+        label: "Cmd/Ctrl+M → 选中片段静音开/关",
         action: Action::ToggleClipMute,
         key: PhysicalKey::KeyM,
         modifiers: Modifiers::meta(),

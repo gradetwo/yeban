@@ -2482,7 +2482,7 @@ export component ArrangementViewport inherits Rectangle {
                                     clip: true;
                                     accessible-role: list-item;
                                     accessible-id: "clip-" + blk.clip_ulid + "-header";
-                                    accessible-label: @tr("剪辑 {}", blk.label);
+                                    accessible-label: @tr("片段 {}", blk.label);
                                     accessible-item-selectable: true;
                                     accessible-item-selected: blk.clip_ulid != "" && (blk.clip_ulid == root.selected-clip-ulid || (root.timeline-block-selected.length == root.timeline-blocks.length && root.timeline-block-selected[blk_idx]));
                                     accessible-action-default => { root.clip-select(blk.clip_ulid); }
@@ -2666,7 +2666,7 @@ export component ArrangementViewport inherits Rectangle {
                                         background: transparent;
                                         accessible-role: region;
                                         accessible-id: "clip-" + blk.clip_ulid + "-body";
-                                        accessible-label: @tr("剪辑拖动面 {}", blk.label);
+                                        accessible-label: @tr("片段拖动面 {}", blk.label);
                                     
                                         clip-touch := TouchArea {
                                             x: 0px;
@@ -3304,7 +3304,7 @@ export component ArrangementViewport inherits Rectangle {
                     background: Tokens.gold;
                     accessible-role: image;
                     accessible-id: "clip-drag-target-line";
-                    accessible-label: @tr("剪辑目标轨道");
+                    accessible-label: @tr("片段目标轨道");
                 }
 
                 // Empty Track Lane Canvas / Add Track Drop Zone (Placed strictly below sheet-height + top offset inside Flickable)
