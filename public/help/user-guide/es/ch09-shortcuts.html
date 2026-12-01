@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atajos y referencia de comandos — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="atajos-y-referencia-de-comandos">Atajos y referencia de comandos</h1>
+<blockquote>
+<p>以无厚入有间，恢恢乎其于游刃必有余地矣。<br />
+<em>Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)</em><br />
+Traducción: “Donde no hay grosor para entrar en lo que tiene huecos, hay amplio espacio para que la hoja se mueva.” Los atajos hacen que las acciones frecuentes no cuesten esfuerzo; una vez que las manos conocen el camino, la mente puede quedarse con la música.</p>
+</blockquote>
+<p>Yeban tiene una única tabla de política de atajos autoritativa: la que se muestra en Ayuda <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Atajos, que es la misma tabla que imprime <code>yeban-app –print-shortcuts</code>. Este capítulo agrupa las teclas habituales por flujo de trabajo como ayuda para la memoria; no es una segunda tabla autoritativa — para la lista completa y el estado de implementación, usa la referencia en la aplicación.</p>
+<h2 id="la-tabla-de-política-compartida-con-la-ayuda-en-la-aplicación">La tabla de política compartida con la ayuda en la aplicación</h2>
+<h3 id="por-qué-este-capítulo-no-copia-la-tabla-completa">Por qué este capítulo no copia la tabla completa</h3>
+<p>La tabla de política evoluciona: marca fila a fila qué teclas están implementadas y cuáles están «vinculadas pero aún no implementadas» en el host. Una tabla copiada a mano se queda obsoleta rápido y puede convertir «no implementado» en «disponible». Así que este capítulo solo hace dos cosas: explicar la notación canónica de teclas y destacar las operaciones de alta frecuencia por flujo de trabajo.</p>
+<h3 id="notación-canónica-y-plegado-por-plataforma">Notación canónica y plegado por plataforma</h3>
+<p>La tabla mantiene la forma canónica multiplataforma <code>Cmd/Ctrl+</code>: en macOS se representa como <code>Cmd+</code> y en el resto como <code>Ctrl+</code>. Así, <code>Ctrl+S</code> en Windows y <code>Cmd+S</code> en macOS son el mismo enlace canónico. Una tecla marcada «(no implementado)» está vinculada y se resuelve en una acción, pero el host aún no tiene implementación y rechaza la pulsación — la tecla no está rota.</p>
+<h2 id="teclas-habituales-por-flujo-de-trabajo">Teclas habituales por flujo de trabajo</h2>
+<p>Las teclas siguientes proceden todas de la tabla de política, agrupadas en el orden en que sueles trabajar.</p>
+<h3 id="proyectos-y-edición">Proyectos y edición</h3>
+<dl>
+<dt>Cmd/Ctrl+N</dt>
+<dd>
+<p>Nueva pista de sintetizador MIDI.</p>
+</dd>
+<dt>Cmd/Ctrl+O</dt>
+<dd>
+<p>Abrir proyecto.</p>
+</dd>
+<dt>Cmd/Ctrl+S</dt>
+<dd>
+<p>Guardar proyecto; Cmd/Ctrl+Mayús+S guardar como.</p>
+</dd>
+<dt>Cmd/Ctrl+Z</dt>
+<dd>
+<p>Deshacer; Cmd/Ctrl+Mayús+Z rehacer.</p>
+</dd>
+<dt>Tab</dt>
+<dd>
+<p>Cambio de vista (solo con foco en el lienzo); F5 vista de sesión, F6 vista de arreglo.</p>
+</dd>
+</dl>
+<h3 id="arreglar-y-editar-clips">Arreglar y editar clips</h3>
+<dl>
+<dt>Espacio</dt>
+<dd>
+<p>Reproducir/pausar; Mayús+Espacio reanudar desde el cursor.</p>
+</dd>
+<dt>Intro</dt>
+<dd>
+<p>Volver al inicio; C conmutador de reproducción en ciclo.</p>
+</dd>
+<dt>Cmd/Ctrl+T</dt>
+<dd>
+<p>Dividir el clip seleccionado en el cabezal de reproducción.</p>
+</dd>
+<dt>Cmd/Ctrl+C / V / X</dt>
+<dd>
+<p>Copiar / pegar / cortar clips.</p>
+</dd>
+<dt>Cmd/Ctrl+= / -</dt>
+<dd>
+<p>Acercar/alejar la línea de tiempo en horizontal.</p>
+</dd>
+<dt>Cmd/Ctrl+Arriba/Abajo</dt>
+<dd>
+<p>Acercar/alejar las pistas en vertical.</p>
+</dd>
+</dl>
+<h3 id="consola-inferior-y-paneles">Consola inferior y paneles</h3>
+<dl>
+<dt>P / F7</dt>
+<dd>
+<p>Piano Roll; X / F8 consola del mezclador; F9 rack de dispositivos; F3 pila de dispositivos de la consola.</p>
+</dd>
+<dt>I</dt>
+<dd>
+<p>Conmutar el inspector izquierdo.</p>
+</dd>
+<dt>Cmd/Ctrl+Mayús+A</dt>
+<dd>
+<p>Mostrar carriles de automatización.</p>
+</dd>
+<dt>Cmd/Ctrl+Mayús+B</dt>
+<dd>
+<p>Abrir el navegador unificado (sonidos/muestras/presets/efectos).</p>
+</dd>
+<dt>E</dt>
+<dd>
+<p>Conmutar la vista del editor.</p>
+</dd>
+</dl>
+<h3 id="grabación-y-otros">Grabación y otros</h3>
+<dl>
+<dt>R</dt>
+<dd>
+<p>Grabación activada/desactivada.</p>
+</dd>
+<dt>Cmd/Ctrl+Mayús+H</dt>
+<dd>
+<p>Time Machine.</p>
+</dd>
+<dt>Esc</dt>
+<dd>
+<p>Cerrar la paleta de comandos / superposición de zonas activas.</p>
+</dd>
+</dl>
+<h3 id="la-excepción-del-ime">La excepción del IME</h3>
+<p>En la entrada de texto y en el modo de composición IME, todas las teclas excepto F5/F6 son absorbidas por el método de entrada y no disparan las acciones anteriores — deliberadamente, para que teclear no dispare atajos. La tabla de política tiene columnas separadas que explican «foco en el lienzo» frente a «entrada de texto + composición IME».</p>
+<figure class="manual-fig">
+<img src="figures/ch09-shortcuts-panel.png" />
+<figcaption>El panel Ayuda <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Atajos mostrando la forma canónica, las teclas, las acciones y las columnas de estado de implementación</figcaption>
+</figure>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>La fuente autoritativa es la única tabla de política detrás de la referencia en la aplicación y de <code>–print-shortcuts</code>; este capítulo es solo una guía</figcaption>
+</figure>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Tabla de política compartida / notación</td>
+<td style="text-align: left;"><code>shortcuts-policy-table</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Proyectos y edición</td>
+<td style="text-align: left;"><code>shortcuts-project-edit</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Arreglar y clips</td>
+<td style="text-align: left;"><code>shortcuts-arrange</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Consola y paneles</td>
+<td style="text-align: left;"><code>shortcuts-panels</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Grabación y otros</td>
+<td style="text-align: left;"><code>shortcuts-record-misc</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Excepción del IME</td>
+<td style="text-align: left;"><code>shortcuts-ime-exception</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Encontrar las teclas de alta frecuencia por flujo de trabajo, entender el plegado por plataforma de <code>Cmd/Ctrl+</code> y saber que la lista completa vive en la referencia en la aplicación, no en este capítulo.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Abre Ayuda <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Atajos y elige tres teclas de este capítulo que uses a menudo pero conozcas menos bien; ejecuta <code>yeban-app –print-shortcuts</code> y confirma que muestra los mismos enlaces; por último, usando solo el teclado, haz «abrir proyecto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> dividir un clip <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> guardar».</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch09-shortcuts.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pistas y clips — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="pistas-y-clips">Pistas y clips</h1>
+<blockquote>
+<p>方以类聚，物以群分。<br />
+<em>Book of Changes, “Appended Judgments I” (《周易·系辞上》)</em><br />
+Traducción: “Las cosas se reúnen según su especie; las criaturas se dividen según su grupo.” Las pistas y los clips encuentran su lugar por especie; una agrupación clara es lo que hace ordenada la edición.</p>
+</blockquote>
+<p>El área de arreglo es el espacio de trabajo principal de Yeban: pistas como filas, clips dispuestos en la línea de tiempo a su derecha. Este capítulo cubre la creación de pistas, la colocación de clips y cómo convertir un trozo de material en el arreglo que quieres.</p>
+<h2 id="tipos-de-pista-y-la-cabecera-de-pista">Tipos de pista y la cabecera de pista</h2>
+<h3 id="tres-tipos-de-pista">Tres tipos de pista</h3>
+<p>El menú Pista ofrece tres entradas de creación:</p>
+<ul>
+<li><p><strong>Nueva pista de sintetizador MIDI (Cmd/Ctrl+N)</strong>: suena mediante un sintetizador integrado o un instrumento plugin, y contiene clips MIDI.</p></li>
+<li><p><strong>Nueva pista de audio</strong>: contiene clips de audio grabados o importados.</p></li>
+<li><p><strong>Nueva pista de bus auxiliar</strong>: recibe envíos de otras pistas para sumar y procesar en grupo.</p></li>
+</ul>
+<p>Eliminar pista seleccionada quita la pista seleccionada desde el menú.</p>
+<h3 id="la-cabecera-de-pista">La cabecera de pista</h3>
+<p>El lado izquierdo de cada pista es la cabecera: nombre, interruptores de silencio/solo, volumen y el botón de menú de pista al principio de todo (que reúne las operaciones de esa pista). Silencio enmudece la pista; solo escucha solo a esa pista; ambos también se pueden operar en la consola del mezclador (capítulo 7).</p>
+<figure class="manual-fig">
+<img src="figures/ch03-track-header.png" />
+<figcaption>Primer plano de una cabecera de pista con el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados</figcaption>
+</figure>
+<h2 id="crear-mover-copiar-y-dividir-clips">Crear, mover, copiar y dividir clips</h2>
+<h3 id="crear-un-clip">Crear un clip</h3>
+<p>Una vez creado un clip en una pista, aparece en la línea de tiempo. Su contenido depende del tipo de pista: notas en una pista MIDI (escritas en el Piano Roll, capítulo 4), material de audio en una pista de audio. Un clip MIDI vacío tiene por defecto cuatro compases, y su longitud en ticks deriva de la indicación de compás del proyecto; si la indicación de compás no es válida, la aplicación informa de «indicación de compás no válida, no se puede calcular la longitud del clip» en lugar de inventar una longitud.</p>
+<h3 id="mover-redimensionar-y-cortarcopiarpegar">Mover, redimensionar y cortar/copiar/pegar</h3>
+<ul>
+<li><p><strong>Mover</strong>: arrastra para cambiar la posición; arrastra cualquiera de los bordes para redimensionar.</p></li>
+<li><p><strong>Copiar / Pegar / Cortar</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar.</p></li>
+<li><p><strong>Dividir</strong>: selecciona un clip y pulsa Cmd/Ctrl+T para cortarlo en el cabezal de reproducción.</p></li>
+</ul>
+<p>Arrastrar previsualiza el destino antes de soltar; puedes cancelar a mitad de arrastre sin dejar un estado a medio terminar.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Flujo habitual de clips: crear <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> colocar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> copiar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> dividir <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> escribir notas</figcaption>
+</figure>
+<h2 id="estirar-fusionar-y-editar-con-multiselección">Estirar, fusionar y editar con multiselección</h2>
+<p>Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el tiempo relativo de sus notas (en audio, cambia el rango de reproducción). Para unir clips adyacentes en una sola pieza continua, alinea primero sus límites y luego fusiona; los dos clips se convierten en uno y deshacer los restaura.</p>
+<p>Con varios clips seleccionados, copiar, cortar y eliminar se aplican a todo el grupo. Si solo está seleccionada una parte de un grupo, la operación sigue a la selección y no toca los clips no seleccionados.</p>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<h2 id="parámetros-de-clip-y-la-matriz-de-lanzamiento-de-clips">Parámetros de clip y la matriz de lanzamiento de clips</h2>
+<p>Al seleccionar un clip se muestran su identidad (nombre, pista propietaria) y sus parámetros editables en el área de parámetros de clip del inspector. Pulsa Tab para abrir la <strong>matriz de lanzamiento de clips</strong> (vista de sesión): la interfaz se convierte en una cuadrícula de clips; haz clic en una celda para disparar ese clip, lo que sirve para el lanzamiento en directo y los arreglos improvisados. F5 también cambia a la vista de sesión; F6 vuelve a la vista de arreglo.</p>
+<figure class="manual-fig">
+<img src="figures/ch03-clip-matrix.png" />
+<figcaption>La matriz de lanzamiento de clips con las celdas dispuestas por pista, una celda disparando</figcaption>
+</figure>
+<h2 id="arrastre-entre-pistas-y-cambio-de-pista">Arrastre entre pistas y cambio de pista</h2>
+<p>En la versión actual, arrastrar un clip cambia solo su posición horizontal dentro de la misma pista. Mover un clip de una pista a otra sigue en evolución (elemento de trabajo T-FIX-209). Así que no trates «arrastrar a otra pista» como algo disponible: para colocar material en otra pista, cópialo y pégalo en la pista de destino y elimina el original hasta que la capacidad llegue oficialmente. Yeban no disfraza una operación no implementada de éxito.</p>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Tipos de pista / cabecera de pista</td>
+<td style="text-align: left;"><code>tracks-types-header</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Crear clips</td>
+<td style="text-align: left;"><code>clips-create</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Mover, redimensionar, cortar/copiar/pegar</td>
+<td style="text-align: left;"><code>clips-move-resize</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Fusionar y editar con multiselección</td>
+<td style="text-align: left;"><code>clips-merge-multiselect</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Parámetros de clip / matriz de lanzamiento</td>
+<td style="text-align: left;"><code>clips-launch-matrix</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Arrastre entre pistas y cambio de pista</td>
+<td style="text-align: left;"><code>clips-cross-track</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber qué operaciones entre pistas aún no están disponibles.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo en un bucle de dos compases y divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch03-tracks-clips.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

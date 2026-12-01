@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сведение хип-хопа и рэпа — Микширование — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="сведение-хип-хопа-и-рэпа">Сведение хип-хопа и рэпа</h1>
+<blockquote>
+<p>鼓舞而节之，以尽其意。<br />
+<em>Huainanzi, “Originating in the Way” (《淮南子·原道训》)</em><br />
+Перевод: «Разбуди ритм и отмерь его сдержанностью, чтобы замысел был передан полностью». Удар хип-хопа идёт не от плотной оркестровки, а от того, что барабаны, саб 808 и вокал каждый получают собственное место.</p>
+</blockquote>
+<h2 id="почему-хип-хоп-и-рэп-заслуживают-отдельной-главы">Почему хип-хоп и рэп заслуживают отдельной главы</h2>
+<p>В отличие от плотных поп- или рок-аранжировок, где сведение часто сводится к прореживанию толпы инструментов, современный хип-хоп и рэп (бум-бэп, трэп, мелодический рэп) опираются на разреженные, обнажённые элементы: подачу лид-вокала, низ бочки и 808, щелчок малого и хэтов и один-два мелодических лупа. Полотно здесь голое, поэтому <strong>любой конфликт в низе, мутная вокальная фраза или резкий шипящий звук сразу бросаются в глаза</strong>. Эта глава переводит четыре опоры рэп-сведения — разделение бочки и 808, вокал на переднем плане, глубину ад-либов и громкость через мягкий клиппинг — в конкретные шаги в Yeban.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<figcaption>Основная раскладка по частотам и глубине для хип-хоп и рэп-миксов</figcaption>
+</figure>
+<h2 id="два-распространённых-способа-развести-бочку-и-808">Два распространённых способа развести бочку и 808</h2>
+<p>Самая частая неудача в рэп-сведении — дать бочке и 808 столкнуться между 50 и 90 Гц: индикаторы уходят в красное, а звук остаётся пустым. В студийной практике доминируют два подхода:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Подход</th>
+<th style="text-align: left;">Преимущество</th>
+<th style="text-align: left;">Компромисс</th>
+<th style="text-align: left;">Отраслевое предпочтение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Вариант A: приглушение 808 от бочки по сайдчейну</strong></td>
+<td style="text-align: left;">Приглушает 808 на 3–5 дБ только в момент удара бочки, сохраняя удар транзиента</td>
+<td style="text-align: left;">Слишком медленное восстановление даёт заметный пампинг</td>
+<td style="text-align: left;">По умолчанию в современном трэпе и клубном рэпе</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Вариант B: вырезание полос + смещение огибающей</strong></td>
+<td style="text-align: left;">Отдаёт бочке удар 60–100 Гц, а 808 — пол 35–65 Гц, либо слегка сдвигает атаку 808</td>
+<td style="text-align: left;">Нужна проверка фазы и аккуратная подстройка по нотам</td>
+<td style="text-align: left;">Предпочтителен в бум-бэпе и протяжённых саб-грувах</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Шаги в Yeban</strong>:</p>
+<ol>
+<li><p>Включите <strong>mono-maker</strong> на канальной полосе 808 ниже 120 Гц, чтобы энергия саба оставалась фазово-когерентной в центре.</p></li>
+<li><p>Для варианта A поставьте на 808 компрессор Yeban с быстрой атакой (2–5 мс) и коротким восстановлением (40–80 мс), чтобы транзиент бочки успевал освободиться до раскрытия хвоста 808.</p></li>
+<li><p>Чтобы 808 читался в телефонных динамиках, добавьте лёгкую <strong>ленточную сатурацию</strong> или <strong>мягкий клиппинг</strong>, порождающие гармоники 150–400 Гц, а затем подчистите грязь трёхполосным формирующим EQ.</p></li>
+</ol>
+<h2 id="рэп-вокал-впереди-и-место-для-ад-либов">Рэп-вокал впереди и место для ад-либов</h2>
+<p>Лид-вокал в рэпе должен оставаться разборчивым, ритмичным и близким к слушателю, не утопая в ревербе:</p>
+<ol>
+<li><p><strong>Очистить и вылепить</strong>: обрежьте гул ниже 80–100 Гц трёхполосным EQ Yeban, ослабьте на 2–3 дБ в районе 250–350 Гц, если звук «коробочный», и укротите резкие шипящие 5–8 кГц.</p></li>
+<li><p><strong>Плотная динамика</strong>: используйте быструю атаку (5–15 мс) и бодрое восстановление (50–100 мс) компрессора Yeban с целью 4–6 дБ подавления, чтобы быстрые слоги оставались зафиксированными впереди.</p></li>
+<li><p><strong>Контраст ад-либов</strong>: держите лид-вокал в центре и в основном сухим; ад-либы разведите влево-вправо, сузьте их полосу и отправьте в <strong>пинг-понг-дилей</strong> или <strong>Freeverb</strong> Yeban ради широкой глубины вопрос-ответа.</p></li>
+</ol>
+<h2 id="мягкий-клиппинг-шины-и-перенос-громкости">Мягкий клиппинг шины и перенос громкости</h2>
+<p>Резкие транзиенты хип-хоп-барабанов могут вызвать тяжёлый пампинг лимитера, если их не сдержать. Лёгкий <strong>мягкий клиппинг</strong> (подрезание 1–2 дБ отдельных пиков) до финальной проверки громкости на мастер-шине Yeban сохраняет удар, а громкость экспорта остаётся конкурентной и моно-безопасной.</p>
+<h2 id="референс-треки-и-советы-инженеров">Референс-треки и советы инженеров</h2>
+<ul>
+<li><p><strong>Kendrick Lamar, «HUMBLE.»</strong>: держит вокал сухим и строго по центру с минимальной атмосферой, так что каждый согласный бьёт жёстко, а между ударом бочки и затуханием низа остаётся чистый воздух.</p></li>
+<li><p><strong>Travis Scott, «SICKO MODE»</strong>: держит 808 прочно в моно сквозь резкие переключения бита, а отфильтрованные ад-либы разбрасывает вширь ритмическими дилеями.</p></li>
+<li><p><strong>Dr. Dre, «Still D.R.E.»</strong>: чёткий щелчок малого и жёсткий контроль низа показывают, как разреженное звучание Западного побережья добивается ясности балансом, а не нагромождением.</p></li>
+</ul>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход MixedByAli (Дерек Али)</strong> (источник: интервью <em>Sound On Sound</em> и <em>Mix With The Masters</em>): сначала постройте вокал и барабаны как хребет записи, затем вырезайте место в бите вокруг вокала. Когда рэп-вокал кажется погребённым, проверьте маскирование в зонах 200–400 Гц и 2–4 кГц, прежде чем просто поднимать фейдер вокала.<br />
+<strong>В Yeban</strong>: сначала сбалансируйте лид-вокал, бочку и 808 в соло, затем включите мелодические слои и вырежьте конфликтующие полосы трёхполосным EQ.</p>
+</blockquote>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход Alex Tumay</strong> (источник: интервью <em>Pensado’s Place</em> и <em>Tape Op</em>): не полагайтесь только на энергию основного тона 40 Гц для трэп-808, иначе бас исчезает на маленьких динамиках. Лёгкая гармоническая сатурация проявляет определённость верхнего баса, а отфильтрованные и задержанные ад-либы обрамляют сухой лид.<br />
+<strong>В Yeban</strong>: добавьте мягкую ленточную сатурацию на дорожку 808 и направьте дорожки ад-либов на отдельную AUX-шину с пинг-понг-дилеем.</p>
+</blockquote>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход Jaycen Joshua</strong> (источник: интервью <em>Pensado’s Place</em> и <em>Mix With The Masters</em>): конкурентная громкость современного хип-хопа опирается на аккуратное срезание узких барабанных пиков мягким клиппингом до финального лимитирования, чтобы бочка сохранила щелчок, не раскачивая весь микс.<br />
+<strong>В Yeban</strong>: подрежьте 1–2 дБ изолированных пиков мягким клиппером Yeban на барабанной или мастер-шине, затем проверьте громкость экспорта и моно-совместимость.</p>
+</blockquote>
+<h2 id="упражнения">Упражнения</h2>
+<blockquote>
+<p><strong>Упражнение.</strong> Соберите в Yeban восьмитактовый хип-хоп-луп (90–140 BPM) с бочкой, малым, хэтом, 808, лид-рэп-вокалом и дорожкой ад-либов:</p>
+<ol>
+<li><p>Включите mono-maker ниже 120 Гц на 808 и сравните A/B приглушение по сайдчейну и вырезание полос.</p></li>
+<li><p>Обрежьте низ и сожмите лид-вокал (4–6 дБ подавления) для плотного переднего плана; разведите ад-либ по панораме и отправьте в пинг-понг-дилей.</p></li>
+<li><p>Проверьте моно-совместимость, чтобы бочка, 808 и лид оставались прочными, затем экспортируйте WAV и прослушайте.</p></li>
+</ol>
+</blockquote>
+<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
+<ul>
+<li><p><strong>Wikipedia: Roland TR-808</strong>: <a href="https://en.wikipedia.org/wiki/Roland_TR-808" class="uri">https://en.wikipedia.org/wiki/Roland_TR-808</a>. Предыстория тембра 808-баса и его основополагающей роли в хип-хопе.</p></li>
+<li><p><strong>Wikipedia: Audio mixing (recorded music)</strong>: <a href="https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)" class="uri">https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)</a>. Обзор многодорожечного сигнального тракта и обработки шин.</p></li>
+<li><p><strong>Wikipedia: Dynamic range compression</strong>: <a href="https://en.wikipedia.org/wiki/Dynamic_range_compression" class="uri">https://en.wikipedia.org/wiki/Dynamic_range_compression</a>. Объясняет атаку, восстановление и поведение сайдчейна на транзиентах барабанов и вокала.</p></li>
+</ul>
+<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
+<blockquote>
+<p><strong>Карта тем помощи.</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Два распространённых способа развести бочку и 808</td>
+<td style="text-align: left;"><code>mixing-hiphop-808-kick</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Рэп-вокал впереди и место для ад-либов</td>
+<td style="text-align: left;"><code>mixing-hiphop-vocal-adlib</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Мягкий клиппинг шины и перенос громкости</td>
+<td style="text-align: left;"><code>mixing-hiphop-clipping-loudness</code></td>
+</tr>
+</tbody>
+</table>
+</blockquote>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='12-hiphop-rap-mixing.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Автоматизация в микшировании — Микширование — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="автоматизация-в-микшировании">Автоматизация в микшировании</h1>
+<blockquote>
+<p>穷则变，变则通，通则久。<br />
+<em>《周易·系辞下》 / The Book of Changes, "Xi Ci II"</em><br />
+Перевод: когда путь исчерпан, он меняется; изменившись, он проходит; пройдя, он длится. Примечание: автоматизация меняет фейдеры и параметры во времени песни; это не статический переключатель.</p>
+</blockquote>
+<p>Статическое микширование отвечает на вопрос “где должен стоять фейдер всю песню?” Автоматизация отвечает “где он должен стоять на 5-м такте?” В Yeban автоматизация — не переключатель внутри плагина. Это набор кривых, прикреплённых к каждой дорожке: каждая точка хранит тик и значение, а воспроизведение или экспорт вычисляет кривую через одну точку входа модели. Полученное значение заменяет статическое значение цели, а не прибавляется к нему. Эта глава описывает только цели, дорожки, флаги чтения/записи и точки входа редактирования, которые существуют на текущей версии. Отсутствующие части перечислены в конце.</p>
+<h2 id="слои-автоматизации">Слои автоматизации</h2>
+<p>Дорожка автоматизации определяется тремя вещами: целью, точками и состоянием чтения/записи. Цель отвечает “что управляется”, точки отвечают “когда и насколько”, а состояние чтения/записи отвечает “должно ли воспроизведение её использовать и должна ли запись её записывать”.</p>
+<div class="center">
+<table style="width:89%;">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 25%" />
+<col style="width: 19%" />
+<col style="width: 27%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Вариант цели</th>
+<th style="text-align: left;">Адресация</th>
+<th style="text-align: left;">Единица и номинальный диапазон отображения</th>
+<th style="text-align: left;">Значение без автоматизации</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>TrackVolume</code></td>
+<td style="text-align: left;">ID дорожки</td>
+<td style="text-align: left;">dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math></td>
+<td style="text-align: left;">статический <code>volume_db</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>TrackPan</code></td>
+<td style="text-align: left;">ID дорожки</td>
+<td style="text-align: left;">биполярное, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math></td>
+<td style="text-align: left;">статический <code>pan</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>SendGain</code></td>
+<td style="text-align: left;">ID дорожки + ID ребра маршрутизации</td>
+<td style="text-align: left;">dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math></td>
+<td style="text-align: left;"><code>gain_db</code> ребра; отсутствует = единица 0 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>DeviceParam</code></td>
+<td style="text-align: left;">ID дорожки + слот устройства + индекс параметра</td>
+<td style="text-align: left;">нативная единица параметра; модель не объявляет диапазон</td>
+<td style="text-align: left;">текущее значение параметра устройства</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Macro</code></td>
+<td style="text-align: left;">ID дорожки + индекс макроса</td>
+<td style="text-align: left;">нормализованное, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math></td>
+<td style="text-align: left;">текущая позиция макроса</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>MidiCc</code></td>
+<td style="text-align: left;">ID дорожки + номер контроллера</td>
+<td style="text-align: left;">сырое 7-битное значение, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>127</mn><annotation encoding="application/x-tex">127</annotation></semantics></math></td>
+<td style="text-align: left;">значение контроллера по умолчанию 0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>“Номинальный диапазон отображения” — лишь ось по умолчанию. Это не ограничение записи: модель требует только конечных значений точек, и кривая может находиться вне отображаемого диапазона, при этом UI ограничивает лишь положение пикселя. Не читайте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> как “значения вне этого диапазона отвергаются”.</p>
+<div class="center">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+</div>
+<p>Раздел песни не является контейнером для автоматизации. В Yeban существует сущность раздела, но дорожки автоматизации знают лишь тики на дорожке. Перемещение, копирование или редактирование раздела не двигает кривые. Чтобы записать “тише в куплете, громче в припеве”, расставьте точки по позициям тактов самостоятельно.</p>
+<h2 id="как-отображаются-дорожки">Как отображаются дорожки</h2>
+<p>В виде аранжировки дорожка может иметь несколько дорожек автоматизации. Несколько дорожек на одной дорожке делят строку дорожки на равные полосы в фиксированном порядке целей; одна цель получает одну полосу, и полосы не перекрываются. Дорожки видны по умолчанию. <code>Cmd/Ctrl+Shift+A</code> или <em>View <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Show/Hide Automation Lanes</em> переключает их. В пункте меню написано “(A)”, но фактическое сочетание включает <code>Shift</code>; нажатие просто <code>A</code> не переключает его.</p>
+<div class="center">
+<table style="width:84%;">
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 60%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Элемент интерфейса</th>
+<th style="text-align: left;">Факт</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Метка дорожки</td>
+<td style="text-align: left;">громкость показывает “Volume”, панорама показывает “Pan”, посыл показывает “Send &lt;ID ребра&gt;”, параметр устройства показывает имя параметра, макрос показывает имя макроса, MIDI CC показывает “CC &lt;номер&gt;”</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Значок чтения/записи</td>
+<td style="text-align: left;">выключенное чтение показывает “Read off”; включённый режим записи, отличный от <code>Off</code>, показывает “<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>•</mo><annotation encoding="application/x-tex">\bullet</annotation></semantics></math> Write/Touch/Latch”; оба могут появляться вместе</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Цвет кривой</td>
+<td style="text-align: left;">яркий, когда чтение включено; тусклый, когда чтение выключено, но точки остаются</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Главная шина</td>
+<td style="text-align: left;">дорожки на дорожке главной шины не рисуются в аранжировке; микширование главной шины остаётся на полосе консоли</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Пустая дорожка</td>
+<td style="text-align: left;">дорожка без точек не сохраняется; UI рисует только дорожки, уже существующие в проекте</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/automation-lane-overview.png" />
+<figcaption>Вид аранжировки с несколькими видимыми дорожками автоматизации, включая полосы громкости, панорамы и параметра устройства со значками чтения/записи</figcaption>
+</figure>
+<p>Щелчок по полосе дорожки добавляет или редактирует точку в этой позиции: горизонтальная позиция становится тиком, вертикальная — значением в эффективном диапазоне отображения дорожки, а новая точка по умолчанию линейная. Если существующая точка находится в пределах 8 пикселей от щелчка, её значение обновляется, а её кривая и идентичность сохраняются; вторая точка на том же тике не создаётся. Эта точка входа щелчка может редактировать только точки на существующей дорожке. Она не может создать дорожку, перетащить точку, удалить точку или изменить форму кривой.</p>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 24%" />
+<col style="width: 46%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Действие</th>
+<th style="text-align: left;">Точка входа</th>
+<th style="text-align: left;">Граница</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Показать/скрыть</td>
+<td style="text-align: left;"><code>Cmd/Ctrl+Shift+A</code>; меню View</td>
+<td style="text-align: left;">видно по умолчанию; нет фильтра “только выделенная дорожка”</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Добавить/ изменить точку</td>
+<td style="text-align: left;">щелчок внутри полосы дорожки</td>
+<td style="text-align: left;">только существующие дорожки; в пределах 8 px считается той же точкой; новая точка линейная</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Удалить точку</td>
+<td style="text-align: left;">нет точки входа в UI</td>
+<td style="text-align: left;">используйте MCP <code>removeAutomationPoint</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Изменить кривую</td>
+<td style="text-align: left;">нет точки входа в UI</td>
+<td style="text-align: left;">запишите <code>curve</code> точки через MCP или отредактируйте JSON проекта</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Создать дорожку</td>
+<td style="text-align: left;">нет точки входа в UI</td>
+<td style="text-align: left;">запишите первую точку (MCP <code>yeban_edit_automation</code>) или отредактируйте JSON проекта</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Флаги чтения/записи</td>
+<td style="text-align: left;">нет точки входа в UI</td>
+<td style="text-align: left;">значки только для отображения; измените атрибуты через MCP <code>setAutomationLane</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/automation-point-edit.png" />
+<figcaption>Точка, добавленная щелчком внутри полосы дорожки; видны её кривая и значок чтения/записи</figcaption>
+</figure>
+<h2 id="точки-кривые-и-вычисление">Точки, кривые и вычисление</h2>
+<p>Yeban использует целочисленные часы при 960 PPQ, а не сэмплы или секунды с плавающей точкой. Частые преобразования:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Длительность</th>
+<th style="text-align: left;">тики</th>
+<th style="text-align: left;">Позиция в 4/4</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Четвертная нота (один удар)</td>
+<td style="text-align: left;">960</td>
+<td style="text-align: left;">один такт = четыре удара = 3<span>,</span>840 тиков</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Шестнадцатая нота</td>
+<td style="text-align: left;">240</td>
+<td style="text-align: left;">один такт = шестнадцать шестнадцатых</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Один такт</td>
+<td style="text-align: left;">3<span>,</span>840</td>
+<td style="text-align: left;">восемь тактов = 30<span>,</span>720 тиков</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Между двумя соседними точками значение интерполируется с помощью кривой левой точки. Кривая меняет только форму в сторону следующей точки; она не меняет значения конечных точек. Все четыре кривые точно попадают в обе конечные точки и не дают выброса:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Имя в сериализации</th>
+<th style="text-align: left;">Нормализованный вес <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>u</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">u(t)</annotation></semantics></math></th>
+<th style="text-align: left;">Ощущение/применение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>Linear</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math></td>
+<td style="text-align: left;">фейдер с постоянной скоростью; самый частый</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>Exponential</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>t</mi><mn>2</mn></msup><annotation encoding="application/x-tex">t^2</annotation></semantics></math></td>
+<td style="text-align: left;">медленно, потом быстро; “подъём в конце”</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Logarithmic</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>−</mo><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">t(2-t)</annotation></semantics></math></td>
+<td style="text-align: left;">быстро, потом медленно; “достичь значения, затем держать”</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>SCurve</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>t</mi><mn>2</mn></msup><mrow><mo stretchy="true" form="prefix">(</mo><mn>3</mn><mo>−</mo><mn>2</mn><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">t^2(3-2t)</annotation></semantics></math></td>
+<td style="text-align: left;">медленно по краям, быстро в середине; передача между разделами</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Правила границ:</p>
+<ul>
+<li><p>До первой точки удерживается первое значение; после последней точки удерживается последнее значение. Экстраполяции нет.</p></li>
+<li><p>Пустая дорожка не имеет значения автоматизации; воспроизведение и экспорт возвращаются к статическому значению.</p></li>
+<li><p>Если несколько точек имеют один тик, побеждает точка с наибольшим ID. UI обновляет существующую точку, поэтому обычное редактирование не создаёт дубликатов на одном тике.</p></li>
+<li><p>Значение вне диапазона отображения сохраняется моделью; UI ограничивает лишь положение пикселя. Не делайте вывод “значение было ограничено” по кривой, касающейся верха полосы.</p></li>
+</ul>
+<h2 id="переключатель-чтения-и-режимы-записи">Переключатель чтения и режимы записи</h2>
+<p>Каждая дорожка имеет два независимых состояния: <code>readEnabled</code> и <code>writeMode</code>. Чтение включено по умолчанию. Его отключение заставляет точку входа вычисления возвращать “нет значения автоматизации”; воспроизведение и экспорт возвращаются к статическому значению. Кривая остаётся, но более не применяется. Запись по умолчанию <code>Off</code>. Это не кнопка записи; это шлюз, хранящийся в документе.</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 30%" />
+<col style="width: 44%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Режим записи</th>
+<th style="text-align: left;">Предполагаемый смысл</th>
+<th style="text-align: left;">Текущая реализация</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>Off</code></td>
+<td style="text-align: left;">не записывать</td>
+<td style="text-align: left;">шлюз закрыт; ни одно действие не пишет точку</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>Write</code></td>
+<td style="text-align: left;">писать при каждом изменении параметра во время воспроизведения</td>
+<td style="text-align: left;">пишет одну точку только при отпускании жеста громкости/панорамы/EQ-low-gain; нет “записи во время игры”</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Touch</code></td>
+<td style="text-align: left;">писать только пока элемент управления тронут; остановить при отпускании</td>
+<td style="text-align: left;">тот же путь отпускания, что и <code>Write</code>; нет отдельной ветви</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>Latch</code></td>
+<td style="text-align: left;">продолжать писать до явной остановки</td>
+<td style="text-align: left;">тот же путь отпускания, что и <code>Write</code>; нет “записи до остановки”</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Сейчас UI изображает состояние чтения/записи только значком. Нет ни переключателя, ни кнопки подготовки записи, ни селектора режима. Чтобы изменить <code>readEnabled</code>, <code>writeMode</code> или явный <code>domain</code>, используйте MCP <code>yeban_edit_notes</code> с <code>kind: "setAutomationLane"</code> в <code>ops</code>; чтобы удалить всю дорожку, используйте <code>remove: true</code> в той же структуре. Дорожку нельзя создать пустой: модель отказывается сохранять неявную форму “нет точек, чтение включено, Off, без переопределения”. Запишите первую точку через <code>yeban_edit_automation</code>; дорожка появится вместе с точкой, после чего её атрибуты можно изменить.</p>
+<h3 id="запись-фактически-пишет-одну-точку">Запись фактически пишет одну точку</h3>
+<p>Запись автоматизации происходит только во время воспроизведения и только при отпускании жеста. Сейчас точку пишут ровно три жеста:</p>
+<ol>
+<li><p>фейдер дорожки микшера (<code>TrackVolume</code>);</p></li>
+<li><p>элемент панорамы дорожки микшера (<code>TrackPan</code>);</p></li>
+<li><p>усиление полки низких частот EQ в стойке устройств (<code>DeviceParam</code>, только параметр EQ low-gain).</p></li>
+</ol>
+<p>При отпускании захватывается текущий тик звуковой головки и пишется одна точка. Промежуточные значения во время перетаскивания не образуют кривую. Нажатие с отпусканием без движения, перетаскивание обратно к исходному значению, остановленное воспроизведение, отсутствующая дорожка и <code>writeMode: Off</code> — всё это не пишет ничего. Ползунки усиления посыла, макросы и MIDI CC не имеют пути автоматической записи. Ползунок усиления посыла меняет усиление ребра маршрутизации; он не пишет точку <code>SendGain</code>.</p>
+<p>Поэтому в текущей сборке практический смысл режима записи — “разрешает ли эта дорожку записать одну точку при отпускании”, а не четыре различных поведения записи. Для непрерывной кривой расставьте точки щелчками или запишите их пакетно через MCP.</p>
+<h2 id="запись-четырёх-основных-целей">Запись четырёх основных целей</h2>
+<h3 id="громкость">Громкость</h3>
+<p>Значения <code>TrackVolume</code> — абсолютные dB, а не смещение относительно фейдера. Когда автоматизация существует, статический <code>volume_db</code> заменяется кривой; статическое значение используется только при отсутствии автоматизации. Если вся песня должна быть около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB, запишите <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> и на кривой; не записывайте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> в расчёте, что оно прибавится к фейдеру.</p>
+<p>Применение по разделам: приглушить в куплете, восстановить в припеве, затухнуть в аутро. Пример на восемь тактов в 4/4 (30<span>,</span>720 тиков):</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Тик</th>
+<th style="text-align: left;">Такт</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Намерение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> dB</td>
+<td style="text-align: left;">вступление начинается очень тихо</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">7<span>,</span>680</td>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
+<td style="text-align: left;">входит куплет</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">15<span>,</span>360</td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB</td>
+<td style="text-align: left;">припев на полном фейдере</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">23<span>,</span>040</td>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB</td>
+<td style="text-align: left;">удержание</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">30<span>,</span>720</td>
+<td style="text-align: left;">9 (конец)</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB</td>
+<td style="text-align: left;">аутро спадает</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="панорама">Панорама</h3>
+<p>Значения <code>TrackPan</code> — абсолютные позиции от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>. Они используют закон панорамы и правило “тождества центра” из главы 7: при <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> оба канала умножаются на 1; как только значение покидает центр, оно переходит к выбранному закону. Закон по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB даёт скачок 3.01 dB между центром и наименьшим ненулевым значением. Поэтому автоматизация от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> к <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.6</mn><annotation encoding="application/x-tex">0.6</annotation></semantics></math> даёт этот скачок, когда кривая покидает центр; не используйте её для плавного расширения из середины. Чтобы избежать скачка, либо оставайтесь в центре в этом разделе, либо начинайте с ненулевого значения и никогда не пересекайте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
+<p>Пример: держать центр в куплете, расширить стереоматериал до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">\pm0.6</annotation></semantics></math> в припеве, вернуться в центр в аутро:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Тик</th>
+<th style="text-align: left;">Такт</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Намерение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
+<td style="text-align: left;">вступление по центру</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">7<span>,</span>680</td>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
+<td style="text-align: left;">куплет всё ещё по центру</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">15<span>,</span>360</td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">+0.6</annotation></semantics></math></td>
+<td style="text-align: left;">припев расширяется вправо</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">23<span>,</span>040</td>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">+0.6</annotation></semantics></math></td>
+<td style="text-align: left;">удержание</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">30<span>,</span>720</td>
+<td style="text-align: left;">9 (конец)</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
+<td style="text-align: left;">возврат в центр</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Если источник моно, автоматизация панорамы меняет только распределение влево/вправо; она не создаёт новой стереоинформации. Ширина по-прежнему относится к ступени M/S полосы канала (глава 7).</p>
+<h3 id="посылы">Посылы</h3>
+<p><code>SendGain</code> адресует ребро маршрутизации, а не “посыл номер три”. Строка посыла в UI не показывает ID ребра; метка дорожки показывает “Send &lt;ID ребра&gt;”. Считайте <code>edgeId</code> из запроса проекта или JSON проекта. Значение — абсолютное усиление ребра в dB, а не смещение относительно статического посыла. Когда <code>gain_db</code> ребра равен <code>None</code>, статическое значение — единица 0 dB. Если статический посыл равен <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB, первая точка кривой тоже должна быть <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>; иначе при включении автоматизации посыл подпрыгнет до 0 dB.</p>
+<p>Пример: держать <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB в куплете, сделать короткий толчок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB на первом ударе припева, затем вернуться к <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Тик</th>
+<th style="text-align: left;">Такт</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Намерение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
+<td style="text-align: left;">совпадает со статическим посылом</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">15<span>,</span>360</td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
+<td style="text-align: left;">начало припева всё ещё удерживается</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">17<span>,</span>280</td>
+<td style="text-align: left;">5.5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB</td>
+<td style="text-align: left;">короткий толчок</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">19<span>,</span>200</td>
+<td style="text-align: left;">6</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
+<td style="text-align: left;">возврат к статическому посылу</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">30<span>,</span>720</td>
+<td style="text-align: left;">9 (конец)</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
+<td style="text-align: left;">удержание</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Ползунок усиления посыла не пишет точку <code>SendGain</code>; кривую выше нужно расставить щелчком по дорожке или через MCP. Живой результат зависит от того, несёт ли ребро фактически аудио. Ребра с живой точкой приземления применяются в мониторинге; ребра отсутствующие, только для сайдчейна, с источником от шины или с источником из невизуализируемой дорожки применяются только в автономном экспорте.</p>
+<h3 id="эффекты">Эффекты</h3>
+<p><code>DeviceParam</code> адресует “параметр в слоте устройства N, индекс параметра M”. Значения в нативной единице параметра; модель не объявляет общего диапазона. Вертикальная ось либо использует явный <code>domain</code> дорожки, либо подстраивается под минимум и максимум кривой. В UI только усиление полки низких частот EQ имеет перетаскиваемую точку входа параметрической автоматизации; другие параметры устройств можно записать только через MCP.</p>
+<p>Пример: усиление полки низких частот EQ (диапазон параметра <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, по умолчанию 0 dB) слегка срезано в куплете, слегка поднято в припеве:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Тик</th>
+<th style="text-align: left;">Такт</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Намерение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
+<td style="text-align: left;">куплет слегка тоньше</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">15<span>,</span>360</td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
+<td style="text-align: left;">удерживается перед припевом</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">17<span>,</span>280</td>
+<td style="text-align: left;">5.5</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB</td>
+<td style="text-align: left;">поднять низкую полку в припеве</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">23<span>,</span>040</td>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB</td>
+<td style="text-align: left;">удержание</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">30<span>,</span>720</td>
+<td style="text-align: left;">9 (конец)</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
+<td style="text-align: left;">возврат к значению куплета</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/automation-device-param.png" />
+<figcaption>Усиление полки низких частот EQ в стойке устройств и соответствующая дорожка параметра устройства; оба используют один индекс слота</figcaption>
+</figure>
+<p>Дорожка параметра устройства хранит индекс слота, а не идентичность устройства. Вставка или удаление устройства перед целью заставляет тот же слот указывать на параметр другого устройства с тем же индексом. У Yeban нет устойчивой адресации <code>device_id</code> для этой дорожки. После изменения цепочки устройств перепроверьте точку приземления дорожки.</p>
+<h2 id="проектирование-кривых-по-разделам-песни">Проектирование кривых по разделам песни</h2>
+<p>Переведите “раздел” в диапазон тиков, затем решите, какая цель несёт каждое изменение. Не сваливайте всё на громкость:</p>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 18%" />
+<col style="width: 24%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Диапазон тиков</th>
+<th style="text-align: left;">Основная цель</th>
+<th style="text-align: left;">Форма</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Вступление</td>
+<td style="text-align: left;">0–7<span>,</span>680</td>
+<td style="text-align: left;">громкость</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, линейно или S-кривая</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Куплет</td>
+<td style="text-align: left;">7<span>,</span>680–15<span>,</span>360</td>
+<td style="text-align: left;">громкость, панорама</td>
+<td style="text-align: left;">громкость <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>; панорама остаётся по центру</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Припев</td>
+<td style="text-align: left;">15<span>,</span>360–23<span>,</span>040</td>
+<td style="text-align: left;">громкость, посыл, эффект</td>
+<td style="text-align: left;">громкость 0; короткий толчок посыла; небольшой подъём низкой полки EQ</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Аутро</td>
+<td style="text-align: left;">23<span>,</span>040–30<span>,</span>720</td>
+<td style="text-align: left;">громкость, панорама</td>
+<td style="text-align: left;">громкость назад к <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>; панорама назад в центр</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Рабочий процесс:</p>
+<ol>
+<li><p>Сначала установите статические значения: фейдер, панорама, величина посыла и параметр устройства — это база “без автоматизации”.</p></li>
+<li><p>Чтобы создать дорожку, запишите первую точку через MCP, чтобы дорожка существовала; затем задайте чтение/запись и диапазон отображения через <code>setAutomationLane</code>.</p></li>
+<li><p>В виде аранжировки используйте <code>Cmd/Ctrl+Shift+A</code>, чтобы подтвердить видимость дорожки; расставляйте точки щелчками или записывайте пакетно через MCP.</p></li>
+<li><p>Для записи подтвердите, что <code>writeMode</code> дорожки не <code>Off</code>, начните воспроизведение, перетащите фейдер/панораму/низкую полку EQ и отпустите, чтобы записать одну точку.</p></li>
+<li><p>Считайте обратно через <code>yeban_edit_automation</code> с <code>ticks</code>; проверьте, является ли <code>source</code> равным <code>automation</code> или <code>static</code>.</p></li>
+<li><p>Перед экспортом подтвердите, что переключатель чтения включён; выключенная дорожка не применяется и в экспорте.</p></li>
+</ol>
+<p>Живой мониторинг и автономный экспорт имеют неодинаковые точки приземления. Различайте их:</p>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 22%" />
+<col style="width: 26%" />
+<col style="width: 42%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Цель</th>
+<th style="text-align: left;">Живой мониторинг</th>
+<th style="text-align: left;">Автономный экспорт</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>TrackVolume</code></td>
+<td style="text-align: left;">применяется</td>
+<td style="text-align: left;">применяется</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>TrackPan</code></td>
+<td style="text-align: left;">применяется</td>
+<td style="text-align: left;">применяется</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>SendGain</code></td>
+<td style="text-align: left;">применяется, когда ребро несёт аудио</td>
+<td style="text-align: left;">применяется; ребро без живой точки приземления применяется только в экспорте</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>DeviceParam</code></td>
+<td style="text-align: left;">применяется только <code>output_gain_db</code> на источнике полосы канала</td>
+<td style="text-align: left;">применяются скалярные параметры цепочки вставок; неизвестные имена не применяются</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Macro</code></td>
+<td style="text-align: left;">не применяется</td>
+<td style="text-align: left;">не применяется</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>MidiCc</code></td>
+<td style="text-align: left;">не применяется</td>
+<td style="text-align: left;">применяется</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Это значит, что “я крутил низкую полку EQ при мониторинге и записал точку” не означает “я слышал изменение EQ”. Нижняя полка EQ — это <code>DeviceParam</code>; в живом пути для неё нет слота. Точка записана в проект, но мониторинг её не выполняет; экспорт выполняет. Не судите об этой кривой только по мониторингу; сделайте хотя бы один рендер для проверки.</p>
+<h2 id="что-пока-не-предоставляется-и-границы">Что пока не предоставляется, и границы</h2>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 36%" />
+<col style="width: 54%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Запрос</th>
+<th style="text-align: left;">Текущее состояние в Yeban</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Создание/удаление дорожек в UI</td>
+<td style="text-align: left;">только записью точки или редактированием проекта; нет меню “добавить цель автоматизации”</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Перетаскивание точек, выделение рамкой, пакетное удаление</td>
+<td style="text-align: left;">нет; щелчок только добавляет/редактирует одну точку</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Изменение кривой точки</td>
+<td style="text-align: left;">нет; щелчок сохраняет кривую, новые точки линейные</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Переключатели чтения/записи и селектор режима</td>
+<td style="text-align: left;">нет; значки только для чтения, атрибуты меняются через MCP</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Разделение <code>Write</code>/<code>Touch</code>/<code>Latch</code></td>
+<td style="text-align: left;">нет; все три режима, отличные от <code>Off</code>, пишут одну точку при отпускании</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Непрерывная запись фейдера</td>
+<td style="text-align: left;">нет; одно отпускание пишет одну точку</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Запись ползунка усиления посыла</td>
+<td style="text-align: left;">нет; ползунок только меняет статическое усиление маршрутизации</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Запись макроса/MIDI CC</td>
+<td style="text-align: left;">нет</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Контейнер автоматизации уровня раздела</td>
+<td style="text-align: left;">нет; кривые живут на оси тиков дорожки и не двигаются вместе с разделами</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Визуализация дорожек главной шины</td>
+<td style="text-align: left;">аранжировка не рисует дорожки главной шины</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Устойчивая идентичность параметра устройства</td>
+<td style="text-align: left;">нет; дорожки хранят индексы слотов и могут дрейфовать при изменении цепочки</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Прореживание/упрощение точек</td>
+<td style="text-align: left;">нет; сохраняется каждая записанная точка</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="референсная-песня-и-совет-звукорежиссёра">Референсная песня и совет звукорежиссёра</h2>
+<p><strong>Референсная песня: Adele, “Rolling in the Deep”.</strong> Большая часть драматического подъёма песни идёт от автоматизации уровня и атмосферы по разделам: приглушение аккомпанемента для камерного повествования в куплете, затем плавный рост энергии вокала и ансамбля к припеву.</p>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход Andrew Scheps</strong> (источник: интервью <em>Sound On Sound</em> и <em>Mix With The Masters</em>): не выравнивайте музыкальную динамику чрезмерной статической компрессией; пусть компрессия обуздывает пики, а затем запишите автоматизацию громкости, чтобы сформировать фразы и подъём припева.<br />
+<strong>В Yeban</strong>: откройте дорожки автоматизации громкости для ведущего вокала и аккомпанемента, добавьте подъём припева +0.5 до +1.5 dB на вокале и ведите посылы эффектов на ключевых окончаниях фраз.</p>
+</blockquote>
+<h2 id="упражнение">Упражнение</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>Нарисуйте четыре такта автоматизации громкости: статический 1-й такт, подъём во 2-м, спад в 3-м, статический 4-й. Подтвердите при воспроизведении, что кривая и звук совпадают.</p></li>
+<li><p>Сравните статический фейдер и автоматизацию в одном разделе; отметьте, действительно ли автоматизация меняет уровень или только отображение.</p></li>
+<li><p>Проверьте переключатель чтения/записи: запишите одну точку, остановитесь и подтвердите, что последующие ручные движения фейдера не записали новые точки.</p></li>
+</ol>
+</blockquote>
+<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Слои автоматизации</td>
+<td style="text-align: left;"><code>automation-layers</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Как отображаются дорожки</td>
+<td style="text-align: left;"><code>automation-lanes</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Точки, кривые и вычисление</td>
+<td style="text-align: left;"><code>automation-points-curves</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Переключатель чтения и режимы записи</td>
+<td style="text-align: left;"><code>automation-read-write</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Запись пишет одну точку</td>
+<td style="text-align: left;"><code>automation-record-one-point</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Автоматизация громкости</td>
+<td style="text-align: left;"><code>automation-volume</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Автоматизация панорамы</td>
+<td style="text-align: left;"><code>automation-pan</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Автоматизация посыла</td>
+<td style="text-align: left;"><code>automation-send</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Автоматизация эффекта</td>
+<td style="text-align: left;"><code>automation-device-param</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Проектирование по разделам и приземление</td>
+<td style="text-align: left;"><code>automation-section-plan</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Текущие границы</td>
+<td style="text-align: left;"><code>automation-gaps</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
+<ul>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — блог Ableton: найдите примеры дорожек автоматизации и смены разделов и пополните понимание того, когда и насколько двигать.</p></li>
+<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — репозиторий Yeban: проверьте в исходном коде реальные границы целей автоматизации, дорожек и флагов чтения/записи.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='08-automation.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

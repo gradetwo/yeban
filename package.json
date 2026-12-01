@@ -9,7 +9,8 @@
     "preview": "npx --yes wrangler@4 dev",
     "deploy": "npx --yes wrangler@4 deploy",
     "dry-run": "npx --yes wrangler@4 deploy --dry-run",
-    "visual": "node scripts/visual-check.mjs"
+    "visual": "node scripts/visual-check.mjs",
+    "check:help": "node scripts/check-help.mjs"
   },
   "license": "GPL-3.0-only",
   "engines": {

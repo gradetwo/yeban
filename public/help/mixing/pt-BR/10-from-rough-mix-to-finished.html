@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do Rough Mix ao Acabamento: Um Percurso Completo de uma Música — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="chap:rough-to-finished">Do Rough Mix ao Acabamento: Um Percurso Completo de uma Música</h1>
+<blockquote class="classquote">
+<p>道虽迩，不行不至；事虽小，不为不成。</p>
+<p><em>《荀子·修身》 / Xunzi, "Self-Cultivation" (Xiu Shen)</em></p>
+<p>Tradução: Embora o caminho esteja perto, sem caminhar não se chega; embora a tarefa seja pequena, sem fazê-la não se completa. Nota: do rough mix ao acabamento é uma sequência de pequenas ações reais.</p>
+</blockquote>
+<p>Este capítulo para de explicar os dispositivos um a um e percorre uma música inteira do início ao fim. O exemplo é um projeto de 3:50 com bateria, baixo, duas guitarras, vocal principal, backing vocals e cordas, arranjado como intro, verso 1, refrão 1, verso 2, refrão 2, ponte, refrão final e outro. Os números abaixo são pontos de partida da experiência, não presets embutidos do Yeban. Cada passo diz o que mudar, quanto mudar e o que precisa ser verdade antes de o passo estar concluído.</p>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+</div>
+<p>Os oito passos não são oito botões isolados; formam uma cadeia com caminho de volta. Se um passo não soar certo, volte ao passo anterior em vez de forçá-lo no master bus. A tabela de seções dá os pontos de verificação do exemplo; uma música real pode mudar os tempos, mas cada seção ainda precisa de uma frase dizendo o que ela deve acrescentar ou remover em comparação com a seção anterior.</p>
+<div id="tab:walk-sections">
+<table style="width:92%;">
+<caption>Objetivos das seções da música de exemplo</caption>
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 15%" />
+<col style="width: 34%" />
+<col style="width: 27%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Tempo</th>
+<th style="text-align: left;">Objetivo desta seção</th>
+<th style="text-align: left;">Ação principal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Intro</td>
+<td style="text-align: left;">0:00–0:35</td>
+<td style="text-align: left;">Estabelecer o pulso, manter headroom</td>
+<td style="text-align: left;">Balanço preliminar, sem processamento de bus</td>
+</tr>
+<tr>
+<td style="text-align: left;">Verso 1</td>
+<td style="text-align: left;">0:35–1:10</td>
+<td style="text-align: left;">Palavras do vocal claras; bateria e baixo não brigam</td>
+<td style="text-align: left;">Faders, prateleira de graves, compressão de vocal</td>
+</tr>
+<tr>
+<td style="text-align: left;">Refrão 1</td>
+<td style="text-align: left;">1:10–1:45</td>
+<td style="text-align: left;">Um degrau acima do verso, sem forçar os faders</td>
+<td style="text-align: left;">Automação de vocal, espaço, cola de bus</td>
+</tr>
+<tr>
+<td style="text-align: left;">Verso 2</td>
+<td style="text-align: left;">1:45–2:20</td>
+<td style="text-align: left;">Nova textura, não uma cópia do verso 1</td>
+<td style="text-align: left;">Delay de guitarra ou outra parte, dinâmica de vocal</td>
+</tr>
+<tr>
+<td style="text-align: left;">Refrão 2</td>
+<td style="text-align: left;">2:20–2:55</td>
+<td style="text-align: left;">Maior que o refrão 1, mais camadas</td>
+<td style="text-align: left;">Backing vocals, dobra, retorno auxiliar</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ponte</td>
+<td style="text-align: left;">2:55–3:15</td>
+<td style="text-align: left;">Recuar, expor o vocal</td>
+<td style="text-align: left;">Bateria recua, vocal sobe, reverb mais curto</td>
+</tr>
+<tr>
+<td style="text-align: left;">Refrão final</td>
+<td style="text-align: left;">3:15–3:35</td>
+<td style="text-align: left;">Ponto mais alto, ainda sem lama</td>
+<td style="text-align: left;">Todas as faixas dentro, limitador de bus segura os picos</td>
+</tr>
+<tr>
+<td style="text-align: left;">Outro</td>
+<td style="text-align: left;">3:35–3:50</td>
+<td style="text-align: left;">Cauda limpa, sem corte abrupto</td>
+<td style="text-align: left;">Cauda de reverb, fade de volume</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="preparação-e-a-faixa-de-referência">Preparação e a faixa de referência</h2>
+<p>Salve o projeto uma vez e confira a taxa de amostragem nas configurações de áudio. A caixa de diálogo de exportação usa por padrão <code>auto</code>, que segue o projeto; não mude a taxa de amostragem só na hora de exportar. Para uma faixa de referência, use “Arquivo <span class="math inline">→</span> Importar arquivo de áudio...”. A importação pela interface do Yeban aceita somente WAV, AIF e AIFF; outros formatos precisam passar pelo caminho de importação do MCP. Um seletor de arquivos que ignora um FLAC não é um projeto quebrado.</p>
+<p>Depois de importar, selecione uma faixa de áudio e use “Faixa <span class="math inline">→</span> Colocar o áudio importado mais recentemente na faixa de áudio atual”. Não existe um tipo separado de “faixa de referência” nem uma correspondência automática de loudness: a referência é uma faixa de áudio comum e ainda passa pelo master bus. Para A/B, use solo/mudo e o bypass dos dispositivos dessa faixa. Não afirme que existe um “bus de referência que contorna o master”; o Yeban não tem essa entrada.</p>
+<p>Use a referência para definir a direção, não os números: ouça a densidade dos graves, o lugar do vocal principal na mixagem e o quanto o refrão levanta. Depois volte ao seu projeto e tome decisões relativas. Não copie o LUFS da referência como seu alvo e não deixe a faixa de referência na exportação final.</p>
+<h2 id="balanço-preliminar-e-estrutura-de-ganho">Balanço preliminar e estrutura de ganho</h2>
+<p>Coloque bateria, baixo e vocal principal em solo primeiro; deixe todo o resto mudo. Comece os faders em torno de <span class="math inline">−12</span> dB e mantenha o master em <span class="math inline">0</span> dB. Acerte a relação de pico entre esses três grupos antes de acrescentar guitarras e cordas. Não empurre todos os faders para <span class="math inline">0</span> dB no começo: a posição de um fader não é uma “resposta correta”, é só um controle de nível.</p>
+<div id="tab:walk-controls">
+<table style="width:92%;">
+<caption>Controles e pontos de partida para o balanço preliminar</caption>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 22%" />
+<col style="width: 46%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Controle</th>
+<th style="text-align: left;">Faixa no Yeban</th>
+<th style="text-align: left;">Uso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Fader de faixa</td>
+<td style="text-align: left;"><span class="math inline">−60</span> a <span class="math inline">+6</span> dB</td>
+<td style="text-align: left;">Comece o balanço preliminar em <span class="math inline">−12</span> dB; não o use para reparar clipping na fonte</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pan</td>
+<td style="text-align: left;"><span class="math inline">−1</span> a <span class="math inline">+1</span></td>
+<td style="text-align: left;">Padrão <span class="math inline">0</span>; mantenha o esqueleto rítmico centralizado, desloque guitarras e backing vocals levemente</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ganho de send</td>
+<td style="text-align: left;"><span class="math inline">−60</span> a <span class="math inline">+12</span> dB</td>
+<td style="text-align: left;">dB absoluto; <span class="math inline">0</span> dB é unidade, não “porcentagem”</td>
+</tr>
+<tr>
+<td style="text-align: left;">Fader do master</td>
+<td style="text-align: left;"><span class="math inline">−60</span> a <span class="math inline">+6</span> dB</td>
+<td style="text-align: left;">Mantenha em <span class="math inline">0</span> durante a mixagem; levantá-lo alimenta mais nível nos inserts do master e no limitador de exportação</td>
+</tr>
+<tr>
+<td style="text-align: left;">Medidor de faixa</td>
+<td style="text-align: left;">Pico e RMS em dBFS</td>
+<td style="text-align: left;">Pontos de partida: bumbo em torno de <span class="math inline">−6</span>, baixo em torno de <span class="math inline">−9</span>, vocal principal em torno de <span class="math inline">−6</span>, guitarras em torno de <span class="math inline">−12</span>; não são alvos automáticos</td>
+</tr>
+<tr>
+<td style="text-align: left;">Medidor do master</td>
+<td style="text-align: left;">Pico/RMS em dBFS; LUFS derivado do RMS</td>
+<td style="text-align: left;">Mantenha o pico do master em torno de <span class="math inline">−6</span> a <span class="math inline">−3</span> dBFS durante a mixagem, deixando espaço para o trabalho de bus</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Estrutura de ganho não é “deixar todas as faixas igualmente altas”. O channel strip tem ganho de entrada e de saída separados, ambos de <span class="math inline">−60</span> a <span class="math inline">+24</span> dB; hoje nenhum dos dois tem um slider na interface, então são escritos via MCP ou pelo JSON do projeto. O fader visível é outro controle de nível. Baixar um fader não repara clipping na fonte, e levantá-lo não dá mais headroom à cadeia de dispositivos. Olhe primeiro o medidor de pico da faixa e depois decida se substitui a fonte, muda o ganho do channel strip ou move o fader.</p>
+<p>Em um projeto de 24 bits, não há necessidade de empurrar todas as faixas até <span class="math inline">0</span> dBFS. Deixe bumbo, baixo e vocal principal com picos aproximadamente na região de <span class="math inline">−9</span> a <span class="math inline">−3</span> dBFS, e deixe cerca de <span class="math inline">−6</span> dB no master antes do processamento de bus. Assim, reforços de EQ, ganho de compensação de compressor e nível wet de reverb têm menos chance de bater no teto de imediato. São pontos de partida, não normalização automática; o Yeban não decide “alto o bastante” por você.</p>
+<p>O teste de escuta do balanço preliminar: no verso 1, cada palavra do vocal principal é inteligível sem ler a letra; quando bumbo e baixo tocam juntos, os graves do baixo não borram o impacto do bumbo; quando chega o refrão 1, a mixagem inteira claramente sobe um degrau, mas o pico do master não fica parado em <span class="math inline">0</span>. Se isso falhar, volte aos faders e ao pan antes de acrescentar EQ.</p>
+<figure>
+<img src="figures/walkthrough-console.png" />
+<figcaption>Console do Mixer com pelo menos seis faixas; faders, pan, medidores de faixa e medidor do master em uma só vista</figcaption>
+</figure>
+<h2 id="eq-dinâmica-e-espaço">EQ, dinâmica e espaço</h2>
+<p>A primeira regra de EQ é “corte antes de reforçar”. O dispositivo de EQ do Yeban tem três bandas: prateleira de graves, pico de médios e prateleira de agudos. As faixas são: ganho da prateleira de graves de <span class="math inline">−18</span> a <span class="math inline">+18</span> dB e canto da prateleira de graves de <span class="math inline">20</span> a <span class="math inline">1000</span> Hz; ganho de médios de <span class="math inline">−18</span> a <span class="math inline">+18</span> dB, centro de <span class="math inline">200</span> a <span class="math inline">8000</span> Hz e <span class="math inline"><em>Q</em></span> de <span class="math inline">0.3</span> a <span class="math inline">6</span>; ganho da prateleira de agudos de <span class="math inline">−18</span> a <span class="math inline">+18</span> dB e canto de <span class="math inline">1000</span> a <span class="math inline">16000</span> Hz. Os padrões são todos <span class="math inline">0</span> dB, com a prateleira de graves em <span class="math inline">200</span> Hz, médios em <span class="math inline">1000</span> Hz com <span class="math inline"><em>Q</em> = 0.9</span> e prateleira de agudos em <span class="math inline">4000</span> Hz.</p>
+<p>A interface, porém, expõe apenas um slider de ganho da prateleira de graves. Depois de inserir um EQ, o rack de dispositivos permite arrastar <code>eq_low_gain</code>; o canto da prateleira de graves fica no padrão de <span class="math inline">200</span> Hz. Médios, agudos, frequência e <span class="math inline"><em>Q</em></span> não têm controles na interface e precisam ser escritos via MCP ou pelo JSON do projeto. Não leia “inserir EQ” como “as quatro bandas são ajustáveis na interface”; não há quatro knobs nem leitura de frequência.</p>
+<p>Então o passe de EQ só pela interface precisa ficar estreito: use de <span class="math inline">1</span> a <span class="math inline">3</span> dB de ganho da prateleira de graves e julgue se os graves ficam mais claros ou só mais lamacentos. Se o alvo são os graves do baixo entre <span class="math inline">80</span> e <span class="math inline">120</span> Hz, a prateleira de <span class="math inline">200</span> Hz da interface não é o mesmo movimento; ou mude <code>eq_low_freq</code> via MCP, ou aceite que esta versão da interface não consegue fazê-lo. Para problemas estreitos como aspereza, sibilância ou nasalidade, comece com um corte de pico de médios de <span class="math inline">1</span> a <span class="math inline">2</span> dB e <span class="math inline"><em>Q</em> = 0.9</span>; não use uma prateleira de graves larga para esmagá-los.</p>
+<figure>
+<img src="figures/walkthrough-eq-low.png" />
+<figcaption>Painel de EQ do rack de dispositivos mostrando apenas o slider de ganho da prateleira de graves; frequência e bandas de médios/agudos não estão visíveis</figcaption>
+</figure>
+<div id="tab:walk-eq-comp">
+<table style="width:90%;">
+<caption>Verificação de parâmetros de EQ e compressor</caption>
+<colgroup>
+<col style="width: 12%" />
+<col style="width: 46%" />
+<col style="width: 15%" />
+<col style="width: 17%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Dispositivo</th>
+<th style="text-align: left;">Parâmetros principais e faixas</th>
+<th style="text-align: left;">Padrões</th>
+<th style="text-align: left;">Alcance na interface</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">EQ</td>
+<td style="text-align: left;">Ganho de graves <span class="math inline">−18</span> a <span class="math inline">+18</span> dB, canto de graves <span class="math inline">20</span> a <span class="math inline">1000</span> Hz; ganho de médios <span class="math inline">−18</span> a <span class="math inline">+18</span> dB, centro <span class="math inline">200</span> a <span class="math inline">8000</span> Hz, <span class="math inline"><em>Q</em></span> <span class="math inline">0.3</span> a <span class="math inline">6</span>; ganho de agudos <span class="math inline">−18</span> a <span class="math inline">+18</span> dB, canto <span class="math inline">1000</span> a <span class="math inline">16000</span> Hz</td>
+<td style="text-align: left;">Todos os ganhos <span class="math inline">0</span>; graves <span class="math inline">200</span> Hz; médios <span class="math inline">1000</span> Hz, <span class="math inline"><em>Q</em> = 0.9</span>; agudos <span class="math inline">4000</span> Hz</td>
+<td style="text-align: left;">Só o ganho da prateleira de graves; frequência, médios e agudos vão por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">Compressor</td>
+<td style="text-align: left;">Limiar <span class="math inline">−120</span> a <span class="math inline">+24</span> dBFS, taxa <span class="math inline">1</span> a <span class="math inline">1000</span>, joelho <span class="math inline">0</span> a <span class="math inline">24</span> dB, detector <span class="math inline">0.0001</span> a <span class="math inline">10</span> s, ataque <span class="math inline">0.0001</span> a <span class="math inline">10</span> s, liberação <span class="math inline">0.0001</span> a <span class="math inline">10</span> s, ganho de compensação <span class="math inline">−24</span> a <span class="math inline">+24</span> dB</td>
+<td style="text-align: left;">Limiar <span class="math inline">−12</span>, taxa <span class="math inline">4</span>, joelho <span class="math inline">6</span> dB, detector <span class="math inline">5</span> ms, ataque <span class="math inline">10</span> ms, liberação <span class="math inline">100</span> ms, ganho de compensação <span class="math inline">0</span></td>
+<td style="text-align: left;">O menu Faixa pode inserir; o rack de dispositivos só alterna a taxa <span class="math inline">2/4/8/20</span>; os outros parâmetros vão por MCP/JSON</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>O padrão do compressor é limiar <span class="math inline">−12</span> dBFS, taxa <span class="math inline">4 : 1</span>, joelho <span class="math inline">6</span> dB, detector <span class="math inline">5</span> ms, ataque <span class="math inline">10</span> ms, liberação <span class="math inline">100</span> ms e ganho de compensação <span class="math inline">0</span> dB. A interface só consegue duas coisas: inserir um pelo menu Faixa, ou clicar na linha do compressor no rack de dispositivos para alternar a taxa entre <span class="math inline">2/4/8/20</span>. Não há sliders de limiar, ataque, liberação ou ganho de compensação. A linha diz “Compressor: threshold ... ratio ... GR 0.0 dB”, mas esse <span class="math inline"><em>G</em><em>R</em></span> é uma string fixa, não um medidor ao vivo de redução de ganho; não o use para decidir quanta compressão está acontecendo. Ajuste o limiar e as constantes de tempo via MCP; para escutar, faça A/B com bypass e julgue se os transientes sobrevivem e as sílabas continuam claras.</p>
+<p>O teste de escuta da compressão não é “um número de GR maior é melhor”. Depois da compressão de vocal, as consoantes continuam claras, as notas longas não bombeiam e a respiração entre as frases não fica achatada. Depois da compressão de baixo, os graves não bombeiam, mas os picos deixam de atingir o master. Depois da compressão de bus, a música inteira se cola em vez de cada seção ser achatada para a mesma loudness. Sem um medidor de GR real, não persiga um número.</p>
+<p>O processamento de espaço se divide em insert e send. Um reverb de insert fica numa faixa e processa o seco e o molhado; um reverb de send fica num retorno auxiliar, e a faixa de origem só envia uma cópia do seu sinal para lá. O reverb do Yeban usa por padrão o tipo Room, <code>reverb_size</code> <span class="math inline">0.45</span>, <code>reverb_damp</code> <span class="math inline">0.35</span>, <code>reverb_wet</code> <span class="math inline">0.25</span> e um pré-delay de <span class="math inline">12</span> ms. <code>reverb_wet</code> é o mix wet/dry: <span class="math inline">0.25</span> significa cerca de um quarto molhado e três quartos seco.</p>
+<p>Essa é a armadilha do reverb compartilhado. Coloque um <code>reverb_wet</code> padrão de <span class="math inline">0.25</span> num retorno auxiliar e o retorno devolve <span class="math inline">75%</span> do sinal seco ao master, por cima do sinal seco da faixa de origem: seco duplicado. Um reverb compartilhado precisa de <code>reverb_wet</code> perto de <span class="math inline">1.0</span>, para o caminho seco ficar perto de <span class="math inline">0</span>. Esse parâmetro não tem slider na interface hoje e precisa passar por MCP/JSON. O “insert reverb” da interface serve para um insert de faixa, não para um retorno compartilhado no seu padrão.</p>
+<figure>
+<img src="figures/walkthrough-compressor.png" />
+<figcaption>Linha do compressor mostrando limiar, taxa e a string de GR; a string de GR não é um medidor ao vivo</figcaption>
+</figure>
+<div id="tab:walk-space-limiter">
+<table style="width:92%;">
+<caption>Verificação de parâmetros de espaço, delay e limitador</caption>
+<colgroup>
+<col style="width: 12%" />
+<col style="width: 50%" />
+<col style="width: 14%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Dispositivo</th>
+<th style="text-align: left;">Parâmetros principais e faixas</th>
+<th style="text-align: left;">Padrões</th>
+<th style="text-align: left;">Alcance na interface</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Reverb</td>
+<td style="text-align: left;">Tamanho <span class="math inline">0</span> a <span class="math inline">1</span>, tipo <span class="math inline">0</span> a <span class="math inline">3</span> (Room/Plate/Hall/Spring), T60 <span class="math inline">0</span> a <span class="math inline">10</span> s, amortecimento <span class="math inline">0</span> a <span class="math inline">1</span>, mix wet <span class="math inline">0</span> a <span class="math inline">1</span>, pré-delay <span class="math inline">0</span> a <span class="math inline">0.1</span> s</td>
+<td style="text-align: left;">Room, tamanho <span class="math inline">0.45</span>, amortecimento <span class="math inline">0.35</span>, wet <span class="math inline">0.25</span>, pré-delay <span class="math inline">12</span> ms</td>
+<td style="text-align: left;">Insert e bypass; parâmetros por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">Delay</td>
+<td style="text-align: left;">Tempo <span class="math inline">0.001</span> a <span class="math inline">2</span> s, feedback <span class="math inline">0</span> a <span class="math inline">0.95</span>, wet <span class="math inline">0</span> a <span class="math inline">1</span>, amortecimento <span class="math inline">0</span> a <span class="math inline">1</span>, ping-pong <span class="math inline">0/1</span>, sync <span class="math inline">0/1</span>, numerador/denominador <span class="math inline">1</span> a <span class="math inline">16</span>, pontilhado <span class="math inline">0/1</span></td>
+<td style="text-align: left;">Tempo <span class="math inline">0.3</span> s, feedback <span class="math inline">0.3</span>, wet <span class="math inline">0</span>, ping-pong <span class="math inline">1</span>, sync desligado</td>
+<td style="text-align: left;">Sem entrada na interface para inserir; se já estiver no projeto, só bypass; parâmetros por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">Limiter</td>
+<td style="text-align: left;">Limiar <span class="math inline">−30</span> a <span class="math inline">0</span> dB, teto <span class="math inline">−6</span> a <span class="math inline">0</span> dB, liberação <span class="math inline">10</span> a <span class="math inline">1000</span> ms, lookahead <span class="math inline">1</span> a <span class="math inline">192</span> quadros, true peak <span class="math inline">0/1</span></td>
+<td style="text-align: left;">Limiar <span class="math inline">−1</span>, teto <span class="math inline">−0.3</span>, liberação <span class="math inline">80</span> ms, lookahead <span class="math inline">48</span>, true peak ligado</td>
+<td style="text-align: left;">Sem entrada na interface para inserir; parâmetros por MCP/JSON</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Não empilhe o espaço do vocal principal e da guitarra na mesma faixa: use um reverb curto para o vocal e um delay para a guitarra; se os dois estiverem molhados, o refrão vira mingau. Para compatibilidade mono, pressione F4 para abrir a sala de controle, mude para MONO e ouça se há perda de graves ou de backing vocals, depois mude para SIDE para ouvir só a diferença. Essas chaves mudam só a monitoração, não a exportação. Se o baixo ou o vocal principal desmoronar no MONO, volte ao pan e à largura em vez de forçar um EQ de master.</p>
+<h2 id="automação">Automação</h2>
+<p>A automação deve travar as diferenças entre as seções, não desenhar cada batida. Os alvos de automação do Yeban são volume, pan, ganho de send, parâmetros de dispositivo, macros e MIDI CC. Hoje a interface só consegue clicar numa lane existente para adicionar ou editar pontos; não consegue criar ou excluir uma lane, arrastar um ponto, mudar a curva ou trocar o modo de leitura/escrita. Quando não existe lane, crie-a primeiro via MCP ou pelo JSON do projeto; não fique clicando num arranjo vazio esperando que uma lane apareça.</p>
+<p>O eixo vertical nominal da lane de volume é de <span class="math inline">−60</span> a <span class="math inline">+12</span> dB, enquanto o fader visível em si vai de <span class="math inline">−60</span> a <span class="math inline">+6</span> dB. Não são a mesma faixa. Use de <span class="math inline">+1</span> a <span class="math inline">+3</span> dB para levantamentos normais de seção; não escreva <span class="math inline">+12</span> na automação e depois pergunte por que o som está errado. Ajuste o fader estático da faixa perto do alvo primeiro e depois confira se os pontos de automação estão em dB absolutos. A leitura está ativada por padrão; desligue-a e a reprodução e a exportação voltam ao valor estático.</p>
+<div id="tab:walk-automation">
+<table style="width:90%;">
+<caption>Pontos de automação da música de exemplo</caption>
+<colgroup>
+<col style="width: 21%" />
+<col style="width: 16%" />
+<col style="width: 17%" />
+<col style="width: 36%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Alvo</th>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Valor</th>
+<th style="text-align: left;">Motivo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Volume do vocal principal</td>
+<td style="text-align: left;">Refrão 1</td>
+<td style="text-align: left;"><span class="math inline">+1.5</span> dB</td>
+<td style="text-align: left;">Levantar o refrão sem forçar o fader da faixa inteira</td>
+</tr>
+<tr>
+<td style="text-align: left;">Volume do vocal principal</td>
+<td style="text-align: left;">Ponte</td>
+<td style="text-align: left;"><span class="math inline">−3</span> dB</td>
+<td style="text-align: left;">Recuar e expor guitarra/cordas</td>
+</tr>
+<tr>
+<td style="text-align: left;">Volume do vocal principal</td>
+<td style="text-align: left;">Refrão final</td>
+<td style="text-align: left;"><span class="math inline">+2</span> dB</td>
+<td style="text-align: left;">Ponto mais alto, ainda deixando headroom no master</td>
+</tr>
+<tr>
+<td style="text-align: left;">Volume da guitarra</td>
+<td style="text-align: left;">Verso 2</td>
+<td style="text-align: left;"><span class="math inline">−2</span> dB</td>
+<td style="text-align: left;">Mudar a textura, não brigar com o verso 1</td>
+</tr>
+<tr>
+<td style="text-align: left;">Send de reverb</td>
+<td style="text-align: left;">Refrão 1</td>
+<td style="text-align: left;"><span class="math inline">−6</span> dB</td>
+<td style="text-align: left;">Adicionar cauda sem enviar mais sinal seco</td>
+</tr>
+<tr>
+<td style="text-align: left;">Send de reverb</td>
+<td style="text-align: left;">Ponte</td>
+<td style="text-align: left;"><span class="math inline">−12</span> dB</td>
+<td style="text-align: left;">Encurtar o espaço e expor o vocal</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Escreva de dois a quatro pontos por seção, nos limites das seções e nas viradas emocionais; não escreva um ponto por compasso, ou a curva vira ruído. Os pontos interpolam entre si com extremidades exatas; clicar a até <span class="math inline">8</span> pixels de um ponto existente edita-o em vez de criar uma duplicata. O teste de escuta é “não dá para ouvir a automação se movendo”: o vocal deve parecer crescer naturalmente do verso ao refrão, e não como se alguém puxasse um fader.</p>
+<figure>
+<img src="figures/walkthrough-automation.png" />
+<figcaption>Vista do arranjo com uma lane de volume e pontos de seção; faixa do vocal principal e limite do refrão visíveis</figcaption>
+</figure>
+<h2 id="bus-e-exportação">Bus e exportação</h2>
+<p>No estágio de bus, separe as duas pernas: um retorno auxiliar cuida do processamento compartilhado de um grupo, e o master bus cuida do passe final da música inteira. Crie um retorno auxiliar com “Faixa <span class="math inline">→</span> + Nova faixa de bus auxiliar” e aponte as arestas de send do grupo para ele. Uma aresta de send carrega só ganho, sem chave pré/pós; não presuma a convenção de ponto de send de outra DAW.</p>
+<p>O rack de dispositivos da interface do master bus oferece só os botões de EQ e reverb; não há botão de compressor de master. Para a cola de bus, selecione um retorno auxiliar, insira um Compressor pelo menu Faixa e envie o grupo de bateria ou o grupo inteiro para ele. O slider de ganho da prateleira de graves do EQ do master também muda só o ganho da prateleira de graves; frequência e bandas de médios/agudos passam por MCP. Mantenha o fader do master em <span class="math inline">0</span> dB; levantá-lo alimenta mais nível nos inserts e no limitador de exportação, então não o use para “compensar” o limitador.</p>
+<p>Há dois limitadores na hora da exportação e eles precisam ficar separados. O Limiter da cadeia de dispositivos é um insert comum: limiar padrão <span class="math inline">−1</span> dBFS, teto <span class="math inline">−0.3</span> dBFS, liberação <span class="math inline">80</span> ms, lookahead <span class="math inline">48</span> quadros, detecção de true peak ligada. Hoje a interface não tem botão para inseri-lo, e seus parâmetros passam por MCP/JSON. O “limitador de bus” da caixa de diálogo de exportação é outro limitador de parâmetros fixos: limiar <span class="math inline">0.9</span> (cerca de <span class="math inline">−0.92</span> dBFS), teto <span class="math inline">0.95</span> (cerca de <span class="math inline">−0.45</span> dBFS), lookahead <span class="math inline">33</span> quadros, detecção de true peak desligada. Ele vem desligado por padrão, é um booleano por exportação, não é escrito no projeto e não entra na pilha de desfazer.</p>
+<div id="tab:walk-export-controls">
+<table style="width:92%;">
+<caption>Os controles reais da caixa de diálogo de exportação WAV</caption>
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 28%" />
+<col style="width: 45%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Controle</th>
+<th style="text-align: left;">Padrão</th>
+<th style="text-align: left;">Notas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Caminho de saída</td>
+<td style="text-align: left;">Vazio = padrão do host</td>
+<td style="text-align: left;">Digite ou use “Procurar...”; preencher o campo não exporta</td>
+</tr>
+<tr>
+<td style="text-align: left;">Taxa de amostragem</td>
+<td style="text-align: left;"><code>auto</code></td>
+<td style="text-align: left;">Segue o projeto; digite Hz só quando realmente precisar mudar</td>
+</tr>
+<tr>
+<td style="text-align: left;">Profundidade de bits</td>
+<td style="text-align: left;"><code>24</code></td>
+<td style="text-align: left;">Inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither</td>
+</tr>
+<tr>
+<td style="text-align: left;">Duração</td>
+<td style="text-align: left;">Fim audível do projeto</td>
+<td style="text-align: left;">Limpá-la volta para 8 segundos; não é “clipe selecionado”</td>
+</tr>
+<tr>
+<td style="text-align: left;">Limitador de bus</td>
+<td style="text-align: left;">Desligado</td>
+<td style="text-align: left;">Só esta exportação; parâmetros fixos, não é normalização de loudness</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure>
+<img src="figures/walkthrough-export.png" />
+<figcaption>Caixa de diálogo de exportação WAV com os cinco controles e a linha de medição pós-exportação em uma só vista</figcaption>
+</figure>
+<p>Depois da exportação, a caixa de diálogo escreve “Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU”. Os três valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz “not measured”, e você não deve lê-lo como <span class="math inline">0</span>. O true peak usa oversampling de <span class="math inline">16×</span>, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS “RMS suavizado menos <span class="math inline">0.691</span> dB” do medidor do master da sala de controle. Para um alvo de streaming de <span class="math inline">−14</span> LUFS ou EBU R128 de <span class="math inline">−23</span> LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de <span class="math inline">−1</span> dBTP, usam tolerância de <span class="math inline">0.5</span> LU e aceitam só <span class="math inline">44.1/48/88.2/96</span> kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para <span class="math inline">48</span> kHz.</p>
+<h2 id="verificação-pré-exportação">Verificação pré-exportação</h2>
+<p>Percorra a lista abaixo antes de exportar. Nenhum dos passos exige ouvir a música inteira de novo, mas cada um precisa ter um motivo para poder passar.</p>
+<div id="tab:walk-export-check">
+<table style="width:92%;">
+<caption>Lista de verificação pré-exportação</caption>
+<colgroup>
+<col style="width: 5%" />
+<col style="width: 25%" />
+<col style="width: 62%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Verificação</th>
+<th style="text-align: left;">Condição de aprovação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">Projeto salvo</td>
+<td style="text-align: left;">Salve uma vez; a exportação não salva o projeto por você</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">Solo/mudo</td>
+<td style="text-align: left;">Todos os solos desligados; a faixa de referência e as faixas mortas estão mudas</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">Master bus</td>
+<td style="text-align: left;">Fader em <span class="math inline">0</span> dB; nenhum dispositivo não intencional ligado na cadeia de inserts</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">Headroom</td>
+<td style="text-align: left;">Pico do master em torno de <span class="math inline">−6</span> a <span class="math inline">−3</span> dBFS antes da exportação; não cravado em <span class="math inline">0</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">Formato</td>
+<td style="text-align: left;">Taxa de amostragem igual à do projeto; 24 bits para entrega, 32f para intermediário</td>
+</tr>
+<tr>
+<td style="text-align: left;">6</td>
+<td style="text-align: left;">Duração</td>
+<td style="text-align: left;">O padrão é o fim audível do projeto; limpá-la dá 8 segundos, então não a limpe por acidente</td>
+</tr>
+<tr>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;">Limitador</td>
+<td style="text-align: left;">Use-o só como rede de segurança; se estiver ligado, lembre-se de que ele tem parâmetros fixos</td>
+</tr>
+<tr>
+<td style="text-align: left;">8</td>
+<td style="text-align: left;">Medição</td>
+<td style="text-align: left;">Leia true peak, loudness integrado e LRA; “not measured” não é 0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Se a exportação relatar “master clipped N samples, suggested trim X dB”, abaixe o master ou a fonte na sugestão e exporte de novo; não o force para baixo com o limitador de exportação. O limitador de exportação garante só a sua própria região de teto, não “absolutamente nenhum clipping”. O medidor de true peak de <span class="math inline">16×</span> ainda tem subleitura inerente. Deixe cerca de <span class="math inline">1</span> dB de margem para a entrega e não fique sentado em <span class="math inline">0</span>.</p>
+<h2 id="equívocos-comuns-e-limites">Equívocos comuns e limites</h2>
+<div id="tab:walk-pitfalls">
+<table style="width:88%;">
+<caption>Equívocos comuns no passe do rough mix ao acabamento</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 54%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Equívoco comum</th>
+<th style="text-align: left;">O que é realmente verdade</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">“O fader é a estrutura de ganho”</td>
+<td style="text-align: left;">O fader é um controle de nível; o channel strip tem ganho de entrada/saída separado, e uma fonte com clipping não se repara puxando o fader</td>
+</tr>
+<tr>
+<td style="text-align: left;">“O LUFS do master é o loudness integrado da entrega”</td>
+<td style="text-align: left;">O LUFS do master é o RMS suavizado menos <span class="math inline">0.691</span> dB, não o loudness integrado com gate</td>
+</tr>
+<tr>
+<td style="text-align: left;">“Compressor GR 0.0 dB significa sem compressão”</td>
+<td style="text-align: left;">Esse GR é uma string fixa, não um medidor ao vivo de redução de ganho; use A/B com bypass</td>
+</tr>
+<tr>
+<td style="text-align: left;">“A linha do limitador <span class="math inline">−0.1</span> dBTP é o limitador real”</td>
+<td style="text-align: left;">Essa linha é um espaço reservado estático e aparece mesmo sem limitador; não a trate como medição</td>
+</tr>
+<tr>
+<td style="text-align: left;">“EQ é um knob só”</td>
+<td style="text-align: left;">A interface expõe só o ganho da prateleira de graves; frequência, médios e agudos passam por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">“Insert reverb significa que tamanho e wet são ajustáveis”</td>
+<td style="text-align: left;">A interface só insere e faz bypass; os parâmetros passam por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">“O reverb compartilhado padrão está bom”</td>
+<td style="text-align: left;">O wet padrão de <span class="math inline">0.25</span> envia <span class="math inline">75%</span> de seco de novo, causando seco duplicado; um retorno compartilhado precisa de wet perto de <span class="math inline">1.0</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">“Sends têm pré/pós”</td>
+<td style="text-align: left;">Uma aresta de send só tem ganho; não há chave pré/pós</td>
+</tr>
+<tr>
+<td style="text-align: left;">“A interface pode criar lanes de automação”</td>
+<td style="text-align: left;">Ela só consegue clicar em lanes existentes; criar/excluir, arrastar pontos e curvas passam por MCP/JSON</td>
+</tr>
+<tr>
+<td style="text-align: left;">“O limitador de exportação é normalização de loudness”</td>
+<td style="text-align: left;">Ele é uma rede de segurança de parâmetros fixos; alvos de loudness existem só em CLI/MCP</td>
+</tr>
+<tr>
+<td style="text-align: left;">“O true peak garante que não há clipping”</td>
+<td style="text-align: left;">O true peak de <span class="math inline">16×</span> tem subleitura inerente; deixe margem, não o trate como garantia matemática</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Esta tabela também é o limite do capítulo: o Yeban não tem masterização automática, correspondência automática de loudness, alinhamento de nível de faixa de referência, pré/pós de send, escolha de modo de dither/noise shaping, nem compressor de master de um botão. Não documente uma capacidade ausente como “em breve”, e não mapeie a entrada de outra DAW no Yeban. A ordem de bus do capítulo 9 continua valendo: o fader do master fica antes da cadeia de inserts, e o limitador de exportação fica depois dela. Este capítulo só acrescenta o percurso, não um segundo caminho de sinal.</p>
+<h2 id="exercício">Exercício</h2>
+<div class="exercise">
+<ol>
+<li><p>Leve uma música de 8 compassos do rough mix ao acabamento. Mude uma variável por passo e escreva “sensação–evidência–mudança–reouvir” na nota do projeto.</p></li>
+<li><p>Faça pelo menos uma comparação de “exportação com o limitador desligado para a linha de base, depois ligado”; não julgue loudness por leituras de espaço reservado da sala de controle.</p></li>
+<li><p>Antes da entrega, ouça em normal, DIM, MONO e SIDE; registre os problemas não resolvidos em vez de pulá-los em silêncio.</p></li>
+</ol>
+</div>
+<h2 id="termos-capturas-e-mapeamento-de-ajuda">Termos, capturas e mapeamento de ajuda</h2>
+<div id="tab:walk-terms">
+<table style="width:92%;">
+<caption>Novos termos deste capítulo</caption>
+<colgroup>
+<col style="width: 21%" />
+<col style="width: 25%" />
+<col style="width: 21%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Chinês</th>
+<th style="text-align: left;">Português</th>
+<th style="text-align: left;">Chinês</th>
+<th style="text-align: left;">Português</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">粗混</td>
+<td style="text-align: left;">rough mix</td>
+<td style="text-align: left;">静态平衡</td>
+<td style="text-align: left;">balanço estático</td>
+</tr>
+<tr>
+<td style="text-align: left;">增益结构</td>
+<td style="text-align: left;">estrutura de ganho</td>
+<td style="text-align: left;">参考曲</td>
+<td style="text-align: left;">faixa de referência</td>
+</tr>
+<tr>
+<td style="text-align: left;">低架</td>
+<td style="text-align: left;">prateleira de graves</td>
+<td style="text-align: left;">中频峰</td>
+<td style="text-align: left;">pico de médios</td>
+</tr>
+<tr>
+<td style="text-align: left;">高架</td>
+<td style="text-align: left;">prateleira de agudos</td>
+<td style="text-align: left;">软膝</td>
+<td style="text-align: left;">soft knee</td>
+</tr>
+<tr>
+<td style="text-align: left;">检波窗口</td>
+<td style="text-align: left;">janela do detector</td>
+<td style="text-align: left;">补偿增益</td>
+<td style="text-align: left;">ganho de compensação</td>
+</tr>
+<tr>
+<td style="text-align: left;">辅助返回</td>
+<td style="text-align: left;">retorno auxiliar</td>
+<td style="text-align: left;">发送边</td>
+<td style="text-align: left;">aresta de send</td>
+</tr>
+<tr>
+<td style="text-align: left;">导出限制器</td>
+<td style="text-align: left;">limitador de exportação</td>
+<td style="text-align: left;">门限积分响度</td>
+<td style="text-align: left;">loudness integrado com gate</td>
+</tr>
+<tr>
+<td style="text-align: left;">真峰值</td>
+<td style="text-align: left;">true peak</td>
+<td style="text-align: left;">响度范围</td>
+<td style="text-align: left;">faixa de loudness (LRA)</td>
+</tr>
+<tr>
+<td style="text-align: left;">抖动</td>
+<td style="text-align: left;">dither</td>
+<td style="text-align: left;">母线</td>
+<td style="text-align: left;">master bus</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="tab:walk-screens">
+<table style="width:94%;">
+<caption>Lista de capturas deste capítulo</caption>
+<colgroup>
+<col style="width: 27%" />
+<col style="width: 36%" />
+<col style="width: 31%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Nome da captura</th>
+<th style="text-align: left;">Estado da interface</th>
+<th style="text-align: left;">Passos</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>walkthrough-console</code></td>
+<td style="text-align: left;">Console do Mixer com pelo menos seis faixas; faders, pan, medidores de faixa e medidor do master em uma só vista</td>
+<td style="text-align: left;">Pressione X ou F8, toque o verso 1, capture</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>walkthrough-eq-low</code></td>
+<td style="text-align: left;">Painel de EQ do rack de dispositivos mostrando apenas o slider de ganho da prateleira de graves</td>
+<td style="text-align: left;">Selecione o vocal principal, insira EQ, arraste o ganho da prateleira de graves, capture</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>walkthrough-compressor</code></td>
+<td style="text-align: left;">Linha do compressor mostrando limiar, taxa e a string de GR</td>
+<td style="text-align: left;">Insira Compressor pelo menu Faixa, clique na linha para alternar a taxa, capture</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>walkthrough-automation</code></td>
+<td style="text-align: left;">Lane de volume do arranjo com pontos de seção; vocal principal e limite do refrão visíveis</td>
+<td style="text-align: left;">Pressione A, clique na lane para adicionar ou editar pontos, capture</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>walkthrough-export</code></td>
+<td style="text-align: left;">Caixa de diálogo de exportação WAV com cinco controles e a linha de medição pós-exportação</td>
+<td style="text-align: left;">Menu Arquivo, exporte WAV, exporte uma vez, capture</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="tab:walk-help">
+<table style="width:86%;">
+<caption>Mapa de tópicos de ajuda do capítulo 10</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Preparação e referência</td>
+<td style="text-align: left;"><code>walkthrough-prep</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Balanço preliminar e estrutura de ganho</td>
+<td style="text-align: left;"><code>walkthrough-balance-gain</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">EQ, dinâmica e espaço</td>
+<td style="text-align: left;"><code>walkthrough-processing</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Automação</td>
+<td style="text-align: left;"><code>walkthrough-automation</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Bus e exportação</td>
+<td style="text-align: left;"><code>walkthrough-bus-export</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Verificação pré-exportação</td>
+<td style="text-align: left;"><code>walkthrough-export-check</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Equívocos comuns e limites</td>
+<td style="text-align: left;"><code>walkthrough-boundaries</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: preencha as verificações de seção, de bus e de entrega ao longo de um fluxo de mixagem completo.</p></li>
+<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Repositório do Yeban: confira o README e o código-fonte para as entradas reais de exportação, linhas de medição e do limitador do master bus.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='10-from-rough-mix-to-finished.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

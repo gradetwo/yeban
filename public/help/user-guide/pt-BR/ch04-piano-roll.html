@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O Piano Roll — Manual do Usuário do Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Manual do Usuário do Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="ch:piano-roll">O Piano Roll</h1>
+<blockquote class="classquote">
+<p>凡音之起，由人心生也。</p>
+<p><em>Book of Rites, “Record of Music” (《礼记·乐记》)</em></p>
+<p>Tradução: “Toda música nasce no coração humano.” Antes de uma nota cair no Piano Roll, há uma emoção a expressar; técnica e regras servem ao que se ouve.</p>
+</blockquote>
+<p>O Piano Roll é onde as notas MIDI são escritas: o tempo corre na horizontal, a altura na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocidade e quantizar, além dos limites atuais do arraste de notas.</p>
+<h2 id="abrir-e-navegar-na-visualização">Abrir e navegar na visualização</h2>
+<h3 id="abrir-o-piano-roll">Abrir o Piano Roll</h3>
+<p>Pressione P, ou alterne para o Piano Roll — a primeira aba do console inferior; F7 é a tecla direta dessa aba. Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll mostra as notas desse clip.</p>
+<h3 id="ler-as-duas-dimensões">Ler as duas dimensões</h3>
+<p>O eixo horizontal é o tempo (em ticks, convertido para compassos/tempos a partir da fórmula de compasso do projeto); o eixo vertical é a altura, organizada em pistas de altura do agudo para o grave, com rótulos de teclas à esquerda (por exemplo, C4, Eb5) como referências. Uma leitura no topo mostra a faixa de alturas visível no momento. Na parte inferior fica a pista de velocidade, onde a velocidade de cada nota aparece como uma barra vertical.</p>
+<figure>
+<img src="figures/ch04-roll-overview.png" />
+<figcaption>O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade</figcaption>
+</figure>
+<h3 id="zoom-e-enquadramento">Zoom e enquadramento</h3>
+<p>Cmd/Ctrl+Up/Down amplia as faixas verticalmente; Cmd/Ctrl+=/– amplia a linha do tempo horizontalmente. O Piano Roll tem uma noção de “enquadramento”: é possível enquadrar o clip atual, a faixa atual ou todo o conteúdo. Alturas fora da janela visível não são desenhadas — mude o enquadramento para vê-las.</p>
+<h2 id="entrada-seleção-e-movimento-de-notas">Entrada, seleção e movimento de notas</h2>
+<h3 id="desenhar-notas">Desenhar notas</h3>
+<p>O tour de integração diz com clareza: <strong>a tecla numérica 2 é a ferramenta de desenho</strong>; clique no Piano Roll e uma nota cai ali. A posição de queda vem do clique: na horizontal, o tempo; na vertical, resolvida a partir da coordenada y em uma pista de altura. Depois de desenhada, arraste a nota para mudar o tempo ou a altura, ou arraste sua borda direita para mudar a duração.</p>
+<h3 id="selecionar-e-arrastar">Selecionar e arrastar</h3>
+<p>Clicar em uma nota a seleciona. Na versão atual, o arraste com o ponteiro atua apenas sobre a nota sob o ponteiro — mesmo que várias estejam selecionadas, arrastar uma deixa as outras onde estão. Assim, “arrastar em grupo” e “alteração de duração em grupo” ainda não funcionam; mova as notas uma de cada vez, ou aguarde até que o recurso chegue oficialmente. O Yeban não disfarça uma operação não implementada como sucesso.</p>
+<figure id="fig:ch04-roll-flow">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<figcaption>Fluxo comum do Piano Roll: selecionar clip <span class="math inline">→</span> desenhar <span class="math inline">→</span> editar altura/duração <span class="math inline">→</span> quantizar <span class="math inline">→</span> ouvir</figcaption>
+</figure>
+<h2 id="velocidade-quantização-e-ferramentas-de-escala">Velocidade, quantização e ferramentas de escala</h2>
+<h3 id="velocidade">Velocidade</h3>
+<p>Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua velocidade. É possível editar a velocidade de uma nota diretamente ali; o Piano Roll mostra uma prévia do valor durante o arraste.</p>
+<h3 id="quantizar-e-humanizar">Quantizar e humanizar</h3>
+<p>Editar <span class="math inline">→</span> Quantizar notas (Quantizar 1/16)... ajusta as notas selecionadas a uma grade de 1/16; Editar <span class="math inline">→</span> Humanizar notas... abre uma caixa de diálogo com configurações de jitter de tempo, jitter de velocidade, intensidade e semente para tornar resultados mecânicos mais naturais. Ambas afetam apenas a seleção atual.</p>
+<figure>
+<img src="figures/ch04-humanize-dialog.png" />
+<figcaption>A caixa de diálogo Humanizar mostrando as entradas de jitter de tempo, jitter de velocidade e intensidade</figcaption>
+</figure>
+<h3 id="ferramentas-de-escala-e-acordes">Ferramentas de escala e acordes</h3>
+<p>A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; se existem ferramentas autônomas de geração de escalas/acordes depende da compilação que você usa — não presuma uma entrada que não esteja presente. Editar <span class="math inline">→</span> Geração de bateria (Bateria)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.</p>
+<h2 id="edição-por-passos-e-auxílio-de-acordes">Edição por passos e auxílio de acordes</h2>
+<p>“Edição por passos” aqui significa escrever notas um passo fixo de cada vez: coloque uma nota em cada célula-alvo com a ferramenta de desenho e depois use a quantização para arrumar o tempo. Não é um gerador de melodia de um clique.</p>
+<p>Para acordes, a abordagem disponível é desenhar várias alturas empilhadas no mesmo momento e conferir de ouvido; a geração automática de progressão de acordes está fora do escopo deste capítulo e não é descrita como disponível.</p>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<div id="tab:ch04-help">
+<table>
+<caption>Seções deste capítulo <span class="math inline">→</span> âncoras de ajuda no aplicativo</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Tópico de ajuda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Abrir o Piano Roll / duas dimensões</td>
+<td style="text-align: left;"><code>roll-open-view</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Zoom e enquadramento</td>
+<td style="text-align: left;"><code>roll-zoom-framing</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Desenhar notas e seleção</td>
+<td style="text-align: left;"><code>roll-note-entry</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Selecionar e arrastar (limite de nota única)</td>
+<td style="text-align: left;"><code>roll-note-drag</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Pista de velocidade</td>
+<td style="text-align: left;"><code>roll-velocity-lane</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Quantizar e humanizar</td>
+<td style="text-align: left;"><code>roll-quantize-humanize</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Ferramentas de escala / edição por passos</td>
+<td style="text-align: left;"><code>roll-scale-step</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="o-que-você-será-capaz-de-fazer">O que você será capaz de fazer</h5>
+<p>Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arraste atualmente afeta uma única nota.</p>
+<h5 id="exercício-prático">Exercício prático</h5>
+<p>Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma nota e confirme que as outras ficam paradas.</p>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch04-piano-roll.html';var BOOK='Manual do Usuário do Yeban';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyectos — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="proyectos">Proyectos</h1>
+<blockquote>
+<p>九层之台，起于累土。<br />
+<em>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</em><br />
+Traducción: “Una terraza de nueve pisos empieza con una cesta de tierra.” Un proyecto empieza como un contenedor vacío con su primera pista: fija primero el marco y luego añade contenido.</p>
+</blockquote>
+<p>Este capítulo cubre todo el ciclo de vida del proyecto: cómo crear, abrir, guardar y reutilizar un proyecto, además del modelo distintivo de Yeban en el que «deshacer es versionar». Al terminar deberías poder guardar tu trabajo con confianza, encontrarlo de nuevo y volver a cualquier estado pasado.</p>
+<h2 id="crear-abrir-y-guardar">Crear, abrir y guardar</h2>
+<h3 id="cinco-entradas-en-el-menú-archivo">Cinco entradas en el menú Archivo</h3>
+<p>El menú Archivo tiene cinco elementos relacionados con el proyecto:</p>
+<ul>
+<li><p><strong>Nuevo proyecto vacío</strong>: un proyecto con solo el bus maestro.</p></li>
+<li><p><strong>Nuevo desde plantilla...</strong>: abre el selector de plantillas para empezar desde una plantilla de fábrica o de usuario.</p></li>
+<li><p><strong>Abrir / Restaurar proyecto...</strong>: elige un archivo <code>.yeban</code> en el diálogo de archivos.</p></li>
+<li><p><strong>Guardar proyecto (Cmd/Ctrl+S)</strong>: escribe el proyecto actual de nuevo en su archivo.</p></li>
+<li><p><strong>Guardar como (Cmd/Ctrl+Mayús+S)</strong>: guarda con otro nombre o en otra ubicación.</p></li>
+</ul>
+<p>También puedes abrir directamente desde la línea de comandos: <code>yeban-app –open &lt;path&gt;</code>.</p>
+<figure class="manual-fig">
+<img src="figures/ch02-file-menu.png" />
+<figcaption>El menú Archivo desplegado, con Nuevo proyecto vacío, Nuevo desde plantilla, Abrir/Restaurar, Guardar y Guardar como etiquetados</figcaption>
+</figure>
+<h3 id="el-selector-de-proyectos-al-arrancar">El selector de proyectos al arrancar</h3>
+<p>Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al arrancar. Agrupa los puntos de entrada en <strong>Proyectos recientes</strong>, <strong>Proyectos de demostración</strong>, <strong>Plantillas de fábrica</strong>, <strong>Plantillas de usuario</strong>, y una entrada de proyecto vacío que queda en la pestaña «Nuevo proyecto». Una demostración te permite mirar sin tocar tu trabajo; un proyecto reciente te devuelve a donde lo dejaste.</p>
+<figure class="manual-fig">
+<img src="figures/ch02-startup-chooser.png" />
+<figcaption>El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»</figcaption>
+</figure>
+<h3 id="guardar-es-atómico">Guardar es atómico</h3>
+<p>Guardar es atómico: el contenido se escribe primero en una ubicación temporal y sustituye al destino solo cuando está completo. Un corte de corriente a mitad de escritura no puede dejar un proyecto a medio escribir — obtienes o bien la versión nueva o bien la anterior.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Ciclo de vida del proyecto: nuevo/desde plantilla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> editar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> guardar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> reabrir; puedes volver a una versión anterior en cualquier momento</figcaption>
+</figure>
+<h2 id="archivos-de-proyecto-y-el-banco-de-recursos">Archivos de proyecto y el banco de recursos</h2>
+<p>Un proyecto usa la extensión <code>.yeban</code> y es el único formato de proyecto. Un contenedor guarda pistas, clips, notas, cadenas de dispositivos y los materiales que usa el proyecto (guardados en el banco de recursos, direccionados por hash de contenido).</p>
+<p>El banco de recursos significa que «el proyecto trae sus propios materiales»: copia un proyecto a otra máquina y el audio y las muestras SFZ que usa viajan con el contenedor. La exportación de stems y Guardar como plantilla toman el banco de la misma fuente, en consonancia con el comportamiento de la CLI y de MCP (véase el capítulo 8).</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Contenido</th>
+<th style="text-align: left;">Ubicación en el proyecto</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Pistas / clips / notas</td>
+<td style="text-align: left;">Datos de arreglo</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cadenas de dispositivos</td>
+<td style="text-align: left;">La secuencia de dispositivos de cada pista</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">DAG de historial</td>
+<td style="text-align: left;">La cadena de deshacer, guardada con el proyecto</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Materiales usados</td>
+<td style="text-align: left;">Banco de recursos, direccionado por hash de contenido</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Ajustes del proyecto</td>
+<td style="text-align: left;">Tempo / tonalidad / indicación de compás / frecuencia de muestreo</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="plantillas-nuevo-desde-plantilla-guardar-como-directorio-de-fábrica">Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica</h2>
+<h3 id="nuevo-desde-plantilla">Nuevo desde plantilla</h3>
+<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Nuevo desde plantilla... abre el selector de plantillas, que lista dos tipos: <strong>plantillas de fábrica</strong> (incluidas con la aplicación) y <strong>plantillas de usuario</strong> (las que guardaste). Al seleccionar una se crea un proyecto nuevo a partir de ese esqueleto. Cuando la lista es larga, el selector informa del número de filas ocultas en lugar de descartar entradas en silencio.</p>
+<h3 id="guardar-como-plantilla">Guardar como plantilla</h3>
+<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Guardar como plantilla... abre un diálogo: introduce un nombre y confirma para escribir en el directorio de plantillas de usuario. Si ya existe una plantilla con ese nombre, la aplicación no la sobrescribe directamente — se detiene y pide confirmación; cancelar no escribe nada. El directorio de plantillas de usuario se crea en el primer uso; si no está disponible, el diálogo muestra el error en lugar de fallar en silencio.</p>
+<figure class="manual-fig">
+<img src="figures/ch02-template-dialog.png" />
+<figcaption>El diálogo Guardar como plantilla mostrando el campo de nombre, la línea de sugerencia y el estado de confirmación por mismo nombre</figcaption>
+</figure>
+<h2 id="proyectos-recientes-y-recuperación">Proyectos recientes y recuperación</h2>
+<p>Cada apertura correcta registra la ruta en Proyectos recientes. La encuentras en la pestaña «Proyectos recientes» del selector de arranque y la abres con un clic; la lista también ofrece una entrada para eliminar registros que ya no necesitas. Los proyectos recientes, el idioma y el diseño comparten un mismo almacén local de ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.</p>
+<p>Abrir / Restaurar proyecto... también sirve para recuperar: después de seleccionar un archivo contenedor, la aplicación restaura la escena a partir del DAG de historial y del banco de recursos registrados en él.</p>
+<h2 id="ajustes-del-proyecto-frecuencia-de-muestreo-tempo-indicación-de-compás">Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás</h2>
+<p>En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos básicos para el proyecto vacío; se escriben en el proyecto nuevo:</p>
+<ul>
+<li><p><strong>Tempo (BPM)</strong>: rango aceptado de 20–999; una entrada fuera de rango o no válida se repliega al dominio legal.</p></li>
+<li><p><strong>Armadura</strong>: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">-7</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">+7</annotation></semantics></math>.</p></li>
+<li><p><strong>Indicación de compás</strong>: numerador de 1–32; denominador solo 1, 2, 4, 8, 16 o 32.</p></li>
+<li><p><strong>Frecuencia de muestreo</strong>: la frecuencia de muestreo de audio del proyecto (Hz).</p></li>
+</ul>
+<p>Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás, y la rejilla de código de tiempo, de la indicación de compás del proyecto. Cuando una indicación de compás no es válida, la aplicación informa del motivo literalmente (p. ej. «indicación de compás no válida, no se puede calcular la longitud del clip») en lugar de sustituir un valor por defecto en silencio.</p>
+<figure class="manual-fig">
+<img src="figures/ch02-new-project-details.png" />
+<figcaption>La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo</figcaption>
+</figure>
+<h2 id="deshacer-es-versionar-la-time-machine">Deshacer es versionar: la Time Machine</h2>
+<p>Yeban no tiene una función separada de «historial de versiones»: cada edición es un commit, y deshacer/rehacer solo se mueve por esa cadena de commits.</p>
+<ul>
+<li><p><strong>Deshacer</strong>: Cmd/Ctrl+Z; <strong>Rehacer</strong>: Cmd/Ctrl+Mayús+Z.</p></li>
+<li><p><strong>Time Machine (árbol de deshacer)</strong>: Editar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Time Machine (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.</p></li>
+</ul>
+<p>La Time Machine dibuja toda la cadena de commits como un grafo: haz clic en cualquier nodo de versión para devolver el proyecto a ese estado. Si hay demasiadas versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así que sigue ahí la próxima vez que lo abras.</p>
+<figure class="manual-fig">
+<img src="figures/ch02-undo-tree.png" />
+<figcaption>El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado</figcaption>
+</figure>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Cinco entradas en el menú Archivo</td>
+<td style="text-align: left;"><code>project-file-menu</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Selector de proyectos al arrancar</td>
+<td style="text-align: left;"><code>project-startup-chooser</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Guardar es atómico</td>
+<td style="text-align: left;"><code>project-atomic-save</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Archivos de proyecto y banco de recursos</td>
+<td style="text-align: left;"><code>project-container-assets</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Nuevo desde plantilla</td>
+<td style="text-align: left;"><code>project-template-new</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Guardar como plantilla</td>
+<td style="text-align: left;"><code>project-template-save</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Proyectos recientes y recuperación</td>
+<td style="text-align: left;"><code>project-recent-recovery</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ajustes del proyecto</td>
+<td style="text-align: left;"><code>project-settings</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Deshacer es versionar: Time Machine</td>
+<td style="text-align: left;"><code>project-undo-tree</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Crear, abrir, guardar y reutilizar un proyecto, volver a cualquier versión histórica con la Time Machine y explicar qué guarda un contenedor <code>.yeban</code>.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Crea un proyecto desde una plantilla, fija el tempo en 96 BPM y la indicación de compás en 3/4; guárdalo y luego guárdalo como plantilla; haz varias ediciones, deshaz con Cmd/Ctrl+Z y salta a la versión más antigua con la Time Machine; por último sal, vuelve a abrirlo desde Proyectos recientes en el selector de arranque y comprueba que los ajustes sobrevivieron.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch02-projects.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

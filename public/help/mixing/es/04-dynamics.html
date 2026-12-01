@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procesamiento de dinámica — Mezcla — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="procesamiento-de-dinámica">Procesamiento de dinámica</h1>
+<blockquote>
+<p>其进锐者其退速。<br />
+<em>《孟子·尽心上》 / Mencius, "Jin Xin I"</em><br />
+Traducción: Lo que avanza con brusquedad también retrocede con rapidez. Nota: la compresión y el modelado de transitorios controlan los picos rápidos sin aplanar toda la interpretación.</p>
+</blockquote>
+<p>El procesamiento de dinámica cambia no la frecuencia sino <strong>cómo se comporta el nivel con el tiempo</strong>. Hace que los picos fuertes retrocedan, acerca los detalles suaves, o mantiene fuera el sonido no deseado. La compresión, la limitación, la puerta y la expansión son cuatro objetivos distintos; tratar «fuerte» como el único objetivo suele aplanar una mezcla.</p>
+<h2 id="cuatro-dispositivos-cuatro-objetivos">Cuatro dispositivos, cuatro objetivos</h2>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 36%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Dispositivo</th>
+<th style="text-align: left;">Qué hace</th>
+<th style="text-align: left;">Uso típico</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Compresor</td>
+<td style="text-align: left;">Reduce la parte por encima del umbral según una relación; por debajo del umbral no se toca</td>
+<td style="text-align: left;">Controlar la dinámica de voz/bajo; hacer que una pista se asiente con estabilidad en la mezcla</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Limitador</td>
+<td style="text-align: left;">Fija los picos por debajo de un techo con una relación muy alta y un ataque muy rápido</td>
+<td style="text-align: left;">Evitar excesos antes de la exportación, o proteger los dispositivos posteriores</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Puerta</td>
+<td style="text-align: left;">Atenúa o silencia la parte por debajo del umbral</td>
+<td style="text-align: left;">Eliminar el piso de ruido, las filtraciones y las colas no deseadas</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Expansor</td>
+<td style="text-align: left;">Empuja la parte por debajo del umbral aún más abajo; la expansión ascendente la eleva</td>
+<td style="text-align: left;">Restaurar el contraste, hacer que las secciones más suaves suenen más suaves; la expansión ascendente es más rara</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>La línea entre compresión y limitación no es el nombre sino <strong>si el ataque deja pasar los transitorios</strong>. Un compresor puede usar un ataque lento para que el primer transitorio se mantenga intacto y solo se comprima la parte sostenida; el ataque de un limitador debe ser lo bastante rápido para que el pico no cruce el techo. Una puerta no es un «compresor al revés»: actúa por debajo del umbral para eliminar contenido. Un expansor también actúa por debajo del umbral, pero su objetivo es ampliar la diferencia de nivel, no silenciar.</p>
+<h2 id="parámetros-del-compresor">Parámetros del compresor</h2>
+<p>El dispositivo integrado de Yeban es un compresor de rodilla suave con detección anticipada (feed-forward). La cadena es: detección RMS enlazada en estéreo → curva estática de rodilla suave → ataque/liberación de ganancia independientes → multiplicación de vuelta a la entrada, y luego compensación. No tiene retardo de anticipación (lookahead) ni mira la salida, así que no hay bucle de realimentación.</p>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>threshold_db</code></td>
+<td style="text-align: left;">Dónde empieza la compresión</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>120</mn></mrow><annotation encoding="application/x-tex">-120</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dBFS</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dBFS</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ratio</code></td>
+<td style="text-align: left;">Relación de compresión</td>
+<td style="text-align: left;">1–1000</td>
+<td style="text-align: left;">4:1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>knee_db</code></td>
+<td style="text-align: left;">Anchura de la rodilla suave</td>
+<td style="text-align: left;">0–24 dB</td>
+<td style="text-align: left;">6 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>detector_s</code></td>
+<td style="text-align: left;">Constante de tiempo de la ventana del detector RMS</td>
+<td style="text-align: left;">0,0001–10 s</td>
+<td style="text-align: left;">0,005 s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>attack_s</code></td>
+<td style="text-align: left;">Constante de tiempo cuando la ganancia baja</td>
+<td style="text-align: left;">0,0001–10 s</td>
+<td style="text-align: left;">0,01 s</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>release_s</code></td>
+<td style="text-align: left;">Constante de tiempo para que la ganancia vuelva a 1,0</td>
+<td style="text-align: left;">0,0001–10 s</td>
+<td style="text-align: left;">0,1 s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>makeup_db</code></td>
+<td style="text-align: left;">Ganancia de compensación tras la compresión</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Los tres valores de tiempo son <strong>constantes de tiempo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math></strong>, no «tiempo de subida del 10 % al 90 %»: el 63,2 % del camino hasta el estado estable es <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math>, y estar a 1 dB del estado estable es aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mn>585</mn><mi>τ</mi></mrow><annotation encoding="application/x-tex">1,585\tau</annotation></semantics></math>. La ventana del detector responde a «con qué rapidez vemos el RMS actual»; el ataque y la liberación responden a «con qué rapidez sigue la ganancia». Fundirlos en un solo mando de ataque hace imposible conciliar las lecturas.</p>
+<p>La fórmula de rodilla suave interpola cuadráticamente dentro de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">W/2</annotation></semantics></math> por encima y por debajo del umbral: transparente por debajo de la rodilla, suave dentro, compresión por relación por encima. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">W=0</annotation></semantics></math> degenera en una rodilla dura con una esquina en el umbral. El sentido de una rodilla suave es evitar aplastar bruscamente el material que apenas cruza el umbral, no hacerlo sonar más fuerte.</p>
+<h2 id="dónde-vive-realmente-el-compresor-en-yeban">Dónde vive realmente el compresor en Yeban</h2>
+<p>Haz clic en «Insertar compresor» en el rack de dispositivos para añadir el compresor integrado de rodilla suave a la pista actual. La lectura del compresor en el rack muestra el umbral, la relación y la GR; el botón que hay al lado recorre la relación: <strong>2:1 → 4:1 → 8:1 → 20:1</strong>. Si la relación actual no está en esa lista, el siguiente clic empieza en 2:1.</p>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 28%" />
+<col style="width: 34%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Elemento de la interfaz</th>
+<th style="text-align: left;">Comportamiento real</th>
+<th style="text-align: left;">Límite</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">«Insertar compresor»</td>
+<td style="text-align: left;">Inserta el grupo de dinámica con los valores predeterminados del contrato</td>
+<td style="text-align: left;">Se pueden insertar varias unidades en una pista</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Lectura del compresor</td>
+<td style="text-align: left;">Muestra el umbral/la relación del primer dispositivo con <code>ratio</code></td>
+<td style="text-align: left;">Recurre a valores de marcador cuando no se encuentra ninguno</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Botón de ciclo de relación</td>
+<td style="text-align: left;">Cambia solo la <code>ratio</code> de ese dispositivo</td>
+<td style="text-align: left;">Solo los cuatro valores 2/4/8/20</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Lectura de GR</td>
+<td style="text-align: left;">Siempre muestra 0,0 dB</td>
+<td style="text-align: left;">No es un medidor de reducción de ganancia en vivo</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Curva del compresor</td>
+<td style="text-align: left;">Dibuja una curva de transferencia de rodilla dura a partir del umbral + la relación</td>
+<td style="text-align: left;">Ignora rodilla/detector/ataque/liberación; no es una medición de rodilla suave</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Mandos de umbral/rodilla/detector/ataque/liberación/compensación</td>
+<td style="text-align: left;">El contrato tiene los parámetros</td>
+<td style="text-align: left;">El rack actual no tiene controles independientes; no se pueden arrastrar</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Las dos lecturas erróneas más fáciles son «GR 0,0 dB» y la «curva medida». La cadena de GR está fijada por la proyección y no significa que no haya reducción; la curva usa la fórmula de rodilla dura <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>=</mo><mi>T</mi><mo>+</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>x</mi><mo>−</mo><mi>T</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mi>R</mi></mrow><annotation encoding="application/x-tex">y=T+(x-T)/R</annotation></semantics></math>, mientras que el dispositivo ejecuta la fórmula de rodilla suave de tres partes. Juzga si la compresión ocurre por el oído, los medidores y la dinámica general; no trates la curva como un medidor en vivo.</p>
+<figure class="manual-fig">
+<img src="figures/device-rack-compressor.png" />
+<figcaption>La pista actual tiene un compresor insertado; el rack de dispositivos muestra la lectura del compresor y el botón de ciclo de relación, con la curva del compresor visible.</figcaption>
+</figure>
+<h2 id="estado-del-limitador-la-puerta-y-el-expansor">Estado del limitador, la puerta y el expansor</h2>
+<p>El contrato de efectos de Yeban tiene un grupo limitador independiente: umbral de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">-30</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB (predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>), techo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB (predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-0,3</annotation></semantics></math>), liberación de 10 a 1000 ms (predeterminado 80), anticipación de 1 a 192 fotogramas. Pero los efectos integrados de un clic son solo EQ, reverberación y compresor; no hay ninguna entrada «Insertar limitador». La línea de la interfaz «Limitador: umbral -0,1 dBTP · estado normal (sin excesos)» es texto fijo, no una lectura de estado de un dispositivo limitador real.</p>
+<p>La puerta y el expansor no tienen un grupo de efectos integrado correspondiente ni entrada en el rack. Pueden explicarse como conceptos, pero no pueden operarse como funciones existentes en este rack. Si se necesitan estos procesos, usa una ruta fuera de los contratos integrados actuales o espera a una versión posterior; el manual no escribe «debería existir» como «existe ahora».</p>
+<h2 id="orden-de-ajuste-y-errores-comunes">Orden de ajuste y errores comunes</h2>
+<ol>
+<li><p><strong>Corrige el nivel antes de comprimir</strong>: si una pista salta por la interpretación, aplana primero las secciones con el fader o la automatización; la compresión se encarga de los picos y valles restantes.</p></li>
+<li><p><strong>Fija el umbral contra la sección más fuerte</strong>: debe situarse por debajo de los picos que necesitan control sin comprimir cada frase; un punto de partida común es una reducción de 3–6 dB en la parte más fuerte.</p></li>
+<li><p><strong>Elige la relación según el objetivo</strong>: 2:1–4:1 conviene a la dinámica de voz/bajo; 8:1 y más se siente más cerca de la limitación y puede sonar aplastado.</p></li>
+<li><p><strong>No uses siempre el ataque más rápido</strong>: demasiado rápido afeita los transitorios de batería o de cuerdas pulsadas; demasiado lento deja pasar los picos. 10 ms es un punto de partida común.</p></li>
+<li><p><strong>No uses siempre la liberación más corta</strong>: demasiado corta bombea; demasiado larga hace que la siguiente frase tarde en recuperarse. 100 ms es un punto de partida común, ajustado a la canción.</p></li>
+<li><p><strong>La compensación no es un botón de sonoridad</strong>: eleva todo y puede recortar el bus; comprueba los picos tras la compresión antes de añadir ganancia.</p></li>
+</ol>
+<p>Errores comunes: usar un compresor como limitador (el ataque lento deja pasar picos), usar un limitador como herramienta de sonoridad (más limitación significa más plano), usar una puerta para «arreglar» la interpretación (también corta colas y respiraciones), confiar en el GR fijo de 0,0 como «sin compresión», y leer el esquema de rodilla dura como una medición de rodilla suave. Yeban actualmente no tiene mandos independientes para estos parámetros; cuando se necesite un control fino, resuélvelo en los datos del proyecto o espera a controles posteriores, y no finjas que arrastrar la curva cambia la rodilla o el ataque.</p>
+<h2 id="pista-de-referencia-y-consejo-de-ingeniero-de-mezcla">Pista de referencia y consejo de ingeniero de mezcla</h2>
+<p><strong>Pista de referencia: The Weeknd, «Blinding Lights».</strong> El bajo de sintetizador con impulso y la batería contundente nunca entierran la voz, porque una compresión vocal estable y un control cohesivo de los transitorios de batería mantienen cada elemento en su carril.</p>
+<blockquote>
+<p><strong>Consejo.</strong> <strong>Enfoque de Chris Lord-Alge (CLA)</strong> (fuente: entrevistas «Secrets of the Mix Engineers» de <em>Sound On Sound</em>): En lugar de obligar a un compresor a dar a la vez pegada y densidad en la batería, mantén el bus de batería seca natural y mezcla a gusto una pista auxiliar paralela muy comprimida.<br />
+<strong>En Yeban</strong>: Envía la batería a una pista de retorno auxiliar con un compresor de Yeban de alta relación, y luego sube el fader del retorno despacio hasta que el kit se espese sin perder el chasquido del transitorio.</p>
+</blockquote>
+<h2 id="ejercicio">Ejercicio</h2>
+<blockquote>
+<p><strong>Ejercicio.</strong></p>
+<ol>
+<li><p>Pon un compresor en una pista con dinámica amplia. Con el umbral fijo, compara 2:1 y 8:1; anota los transitorios y las partes sostenidas.</p></li>
+<li><p>Trata la lectura de GR como un marcador, no como prueba de «sin compresión»; juzga por el oído, los medidores y el movimiento general.</p></li>
+<li><p>Haz una comparación A/B de «primero corrige el nivel y luego comprime»: aplana las secciones con el fader o la automatización y luego comprime; compara el bombeo y el detalle.</p></li>
+</ol>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Cuatro dispositivos, cuatro objetivos</td>
+<td style="text-align: left;"><code>dyn-four-kinds</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Parámetros del compresor</td>
+<td style="text-align: left;"><code>dyn-compressor-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dónde vive realmente el compresor en Yeban</td>
+<td style="text-align: left;"><code>dyn-compressor-ui</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Estado del limitador, la puerta y el expansor</td>
+<td style="text-align: left;"><code>dyn-limiter-gate-status</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Orden de ajuste y errores comunes</td>
+<td style="text-align: left;"><code>dyn-workflow-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: observa explicaciones visuales de la compresión, la limitación y el modelado de transitorios, y completa las relaciones temporales que hay detrás de los controles.</p></li>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: usa casos de producción para separar «controlar los picos» de «aplanar la interpretación».</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='04-dynamics.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

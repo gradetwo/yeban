@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Встроенные заводские тембры — Инструменты и синтезаторы — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="встроенные-заводские-тембры">Встроенные заводские тембры</h1>
+<blockquote>
+<p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？<br />
+<em>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</em><br />
+Ритуал — не только яшма и шёлк; музыка — не только колокола и барабаны. Примечание: имя заводского пресета — лишь точка входа; регистр, огибающая и размещение решают его роль в песне.</p>
+</blockquote>
+<p>У встроенного полисинтезатора Yeban шесть заводских пресетов. Они разделяют один движок: две ветви осцилляторов, четырёхполюсный лестничный фильтр нижних частот и фиксированную ADSR; различаются только значения девяти параметров. Эта глава проходит каждый пресет с его параметрами, типичным использованием и границами, чтобы имя пресета не принимали за отдельный движок синтеза.</p>
+<h2 id="общая-основа-шести-пресетов">Общая основа шести пресетов</h2>
+<p>Все шесть используют префикс <code>synth:</code> и доступны из левой библиотеки звуков и нижнего рэка устройств. Один и тот же пресет имеет слегка разные метки в левой библиотеке и в аранжировке; источником истины служат ID пресета и имя в движке.</p>
+<div class="center">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+</div>
+<p>Ни один из шести не содержит регулируемой ADSR, LFO, матрицы модуляции или отдельных ступеней огибающей. Есть только девять параметров:</p>
+<ul>
+<li><p>Фильтр: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</p></li>
+<li><p>Две ветви осцилляторов: <code>osc1_wave</code>, <code>osc2_wave</code>, <code>osc1_level</code>, <code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>.</p></li>
+</ul>
+<p>Индекс волновой таблицы фиксирован: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass. Уровень ветви 0 обходит эту ветвь бит-в-бит; расстройка задаётся в центах с диапазоном устройства ±4800. Устройство ограничивает срез между 20 Гц и 0,45 частоты дискретизации; резонанс и драйв — от 0 до 1.</p>
+<h2 id="таблицы-параметров-шести-пресетов">Таблицы параметров шести пресетов</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Пресет</th>
+<th style="text-align: right;"><code>cutoff_hz</code></th>
+<th style="text-align: right;"><code>resonance</code></th>
+<th style="text-align: right;"><code>drive</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">2400</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1800</td>
+<td style="text-align: right;">0.15</td>
+<td style="text-align: right;">0.10</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2200</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">4200</td>
+<td style="text-align: right;">0.30</td>
+<td style="text-align: right;">0.15</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">3600</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">420</td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;">0.25</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Пресет</th>
+<th style="text-align: right;"><code>osc1_wave</code></th>
+<th style="text-align: right;"><code>osc2_wave</code></th>
+<th style="text-align: right;"><code>osc1_level</code></th>
+<th style="text-align: right;"><code>osc1_detune</code></th>
+<th style="text-align: right;"><code>osc2_level</code></th>
+<th style="text-align: right;"><code>osc2_detune</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">+5</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">-8</annotation></semantics></math></td>
+<td style="text-align: right;">0.55</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">+8</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
+<td style="text-align: right;">0.50</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">+11</annotation></semantics></math></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">+4</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/factory-preset-picker.png" />
+<figcaption>Открыт вход выбора пресета в нижнем рэке устройств, видны все шесть пресетов синтезатора, текущая дорожка — MIDI-дорожка синтезатора.</figcaption>
+</figure>
+<h3 id="dx7-и-rhodes-заводские-тембры-не-берутся-из-ниоткуда">DX7 и Rhodes: заводские тембры не берутся из ниоткуда</h3>
+<p>Шесть пресетов получили имена не случайно. За ними стоят реальные инструменты и синтезаторы; понимание их происхождения мешает спутать имя пресета со спецификацией движка.</p>
+<p><strong>Yamaha DX7 (1983)</strong> использовал цифровой FM-синтез: шесть операторов, тридцать два алгоритма, соотношения частот и обратную связь между операторами для создания стекла, колоколов и электропиано. Его пресет E Piano 1 ввёл цифровое электропиано во множество поп-производств и вместе с этим отнял часть рынка у Rhodes. FM Bell в этой главе заимствует ассоциацию «FM», но встроенный движок Yeban — не FM: это двухосцилляторный волновой синтезатор с четырёхполюсным лестничным фильтром нижних частот, без соотношения несущей/модулятора, глубины FM или огибающей оператора. Можно использовать ветви metallic/glass, срез 4200 Гц и небольшой драйв, чтобы создать впечатление «стекло/колокол», а не имитировать таблицу алгоритмов DX7.</p>
+<p><strong>Fender Rhodes (серийно с 1965)</strong> использовал камертоны и электромагнитные звукосниматели, чтобы превратить удар в колоколообразный переходный процесс и длинный хвост. Его привлекательность — зерно атаки и хвост, а не слова «электропиано». Огибающая в этой главе фиксирована на 5 мс / 80 мс / 0,7 / 50 мс, поэтому хвост Rhodes она не создаёт; чтобы приблизиться, используйте короткий тембр, например Glass Pluck, а хвост отведите аранжировке, реверберации или позднейшим эффектам. Не притворяйтесь, что это сэмплированный Rhodes.</p>
+<p><strong>Hammond и Warm Organ</strong> следуют тому же правилу: drawbars, тон-генератор и вращающийся громкоговоритель Hammond — цельная электромеханическая система; Warm Organ — органная волновая таблица плюс расстройка, а не drawbar-орган. Для настоящего голоса Hammond используйте лицензированный сэмпл или сторонний инструмент.</p>
+<p>Заводские пресеты — «слуховые координаты», а не «сертификаты исторической репликации». Сначала спросите, насколько плотной, яркой и длинной должна быть сцена, затем выбирайте пресет и параметры для изменения; имя помогает найти направление, но не делает суждение за вас.</p>
+<h2 id="hollow-lead">Hollow Lead</h2>
+<p>Hollow Lead — исторический пресет по умолчанию: первая ветвь использует таблицу hollow с уровнем 0.90 и расстройкой −4 цента; вторая ветвь тоже hollow с уровнем 0.35 и +5 центов; срез 2400 Гц, резонанс 0.20, драйв 0.</p>
+<p><strong>Использование</strong>: мягкие соло-линии и короткие мелодические фразы или один слой внутри подложки. Две ветви одной таблицы, слегка расстроенные, звучат плотнее одной ветви, не превращаясь в другой инструмент.</p>
+<p><strong>Границы</strong>: это один голос синтезатора, а не полная аккордовая подложка; для полной гармонии всё ещё нужны несколько дорожек или аранжировка. Регулируемой ADSR нет; атака, спад, sustain и освобождение фиксированы на 5 мс / 80 мс / 0,7 / 50 мс.</p>
+<h2 id="warm-organ">Warm Organ</h2>
+<p>Warm Organ использует органную таблицу на обеих ветвях: первая на уровне 0.80 и −5 центов; вторая на уровне 0.60 и +6 центов; срез 1800 Гц, резонанс 0.15, драйв 0.10.</p>
+<p><strong>Использование</strong>: органные выдержанные тоны, аккордовые подложки и фразы, которым нужна стабильная высота. Обе органные ветви открыты и расстроены для плотности; драйв 0.10 добавляет немного гармоник, не меняя общую громкость.</p>
+<p><strong>Границы</strong>: здесь нет органных drawbars, вращающегося громкоговорителя или управления перкуссией; «Organ» описывает направление тембра. Эти эффекты требуют отдельных эффектов, а не скрытого управления в этом пресете.</p>
+<h2 id="choir-pad">Choir Pad</h2>
+<p>Choir Pad использует vocal на первой ветви с уровнем 0.85 и −8 центов; hollow на второй с уровнем 0.55 и +8 центов; срез 2200 Гц, резонанс 0.25, драйв 0.</p>
+<p><strong>Использование</strong>: вокально окрашенные подложки, эмбиентные фрагменты и гармонические фоны. Таблица vocal даёт основной цвет, а ветвь hollow добавляет телесность; более широкая расстройка не даёт двум ветвям выстроиться точно.</p>
+<p><strong>Границы</strong>: vocal — синтезированная волновая таблица, а не сэмплированный хор, и здесь нет управления формантой, текстом или фонемой. Метки «Vocal Lead / Choir Pad» описывают тембр, а не поющий синтезатор. Для настоящих голосов используйте материал аудиодорожек.</p>
+<h2 id="fm-bell">FM Bell</h2>
+<p>FM Bell использует metallic на первой ветви с уровнем 0.85 и −3 цента; glass на второй с уровнем 0.50 и +11 центов; срез 4200 Гц, резонанс 0.30, драйв 0.15.</p>
+<p><strong>Использование</strong>: яркие металлические колоколообразные короткие фразы и акценты. Две высокие таблицы, высокий срез и небольшой драйв дают яркую жёсткую атаку.</p>
+<p><strong>Границы</strong>: «FM» в имени — только название пресета; встроенный синтезатор Yeban не является FM-движком. Это двухосцилляторный волновой синтезатор с четырёхполюсным лестничным фильтром нижних частот, без соотношения несущей/модулятора, глубины FM или управлений огибающей оператора. Не применяйте здесь таблицу параметров FM-синтезатора.</p>
+<h2 id="glass-pluck">Glass Pluck</h2>
+<p>Glass Pluck использует glass на обеих ветвях: первая на уровне 0.85 и −4 цента; вторая на уровне 0.45 и +4 цента; срез 3600 Гц, резонанс 0.20, драйв 0.</p>
+<p><strong>Использование</strong>: щипковые, стеклянные, короткие точечные звуки и яркие орнаменты. Небольшая расстройка между двумя ветвями одной таблицы не даёт щипку звучать тонко.</p>
+<p><strong>Границы</strong>: здесь нет отдельного спада щипка, демпфирования струны или управления огибающей на ноту; огибающая всё ещё фиксированная ADSR. Для более короткого или длинного хвоста используйте аранжировку, длительность нот или позднейшие эффекты; в этом пресете нет управления спадом щипка.</p>
+<h2 id="sub-bass">Sub Bass</h2>
+<p>Sub Bass использует hollow на первой ветви с уровнем 0.95 и 0 центов; organ на второй с уровнем 0.35 и −5 центов; срез 420 Гц, резонанс 0.35, драйв 0.25.</p>
+<p><strong>Использование</strong>: основа низа, суббас и фрагменты, которым нужен тяжёлый низ. Фильтр на 420 Гц удаляет высокие и оставляет низ; органная ветвь добавляет немного телесности в нижней середине.</p>
+<p><strong>Границы</strong>: здесь нет отдельного суб-осциллятора, переключателя октавы или управления глиссандо; низ происходит от низкого среза и уровней двух ветвей. Для более сложных басовых линий решайте это в MIDI-аранжировке и эффектах, а не ожидайте, что один пресет покроет всю басовую партию.</p>
+<h2 id="выбор-пресета-и-границы-сохранения">Выбор пресета и границы сохранения</h2>
+<p>Шесть заводских пресетов — комбинации параметров встроенного синтезатора, а не пресеты инструментов в пользовательской библиотеке. Встроенная синтезаторная дорожка не имеет переносимой идентичности инструмента и не может быть сохранена как пресет инструмента через «Сохранить текущую дорожку как пресет». Чтобы сохранить настройку всей дорожки, используйте снимок дорожки или «Сохранить как шаблон». Глава 1 покрывала эту границу; эта глава не повторяет её подробно.</p>
+<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь встроенной справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Общая основа шести пресетов</td>
+<td style="text-align: left;"><code>voice-common-base</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Таблицы параметров шести пресетов</td>
+<td style="text-align: left;"><code>voice-parameter-tables</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: left;"><code>voice-hollow-lead</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;"><code>voice-warm-organ</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: left;"><code>voice-choir-pad</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: left;"><code>voice-fm-bell</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: left;"><code>voice-glass-pluck</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: left;"><code>voice-sub-bass</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Выбор пресета и границы сохранения</td>
+<td style="text-align: left;"><code>voice-preset-boundary</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Обзоры Sound On Sound: читайте рецензии на сопоставимые синтезаторы и тренируйте соответствие имя—тембр—использование.</p></li>
+<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Руководство по инструментам Yamaha: сравнивайте акустическое и синтезированное производство звука и не считайте имя пресета гарантией качества.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='03-factory-voices.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

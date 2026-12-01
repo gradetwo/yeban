@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ch00-plan — Arranjo e Orquestração — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Arranjo e Orquestração</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 class="unnumbered" id="como-este-volume-está-organizado">Como este volume está organizado</h1>
+<p><span id="ch:plan" data-label="ch:plan"></span></p>
+<h2 class="unnumbered" id="o-que-este-volume-resolve">O que este volume resolve</h2>
+<p><em>Arranjo e Orquestração</em> responde a uma pergunta prática: <strong>dada uma melodia, uma progressão de acordes ou um groove de bateria, como transformá-los em uma peça completa, em camadas, que possa ser realizada no Yeban?</strong> Trata-se do que escrever, para qual voz e em qual camada. Não se trata de polir som gravado; isso pertence ao volume de mixagem e masterização.</p>
+<p>O volume pressupõe que você saiba criar um projeto, adicionar faixas, posicionar clips e abrir o Piano Roll no Yeban. Caso contrário, leia primeiro os capítulos do Guia do Usuário sobre projetos, faixas e clips, e sobre o Piano Roll.</p>
+<h2 class="unnumbered" id="mapa-dos-dezenove-capítulos">Mapa dos dezenove capítulos</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cap.</th>
+<th style="text-align: left;">Tema</th>
+<th style="text-align: left;">Depois de estudar</th>
+<th style="text-align: left;">Onde isso aparece no Yeban</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Cap.</td>
+<td style="text-align: left;">Tema</td>
+<td style="text-align: left;">Depois de estudar</td>
+<td style="text-align: left;">Onde isso aparece no Yeban</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">Visão geral do arranjo</td>
+<td style="text-align: left;">Usar um cartão de função de quatro camadas para ouvir o que falta em uma música</td>
+<td style="text-align: left;">Demo de seis faixas, solo/mudo, Piano Roll</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">Estrutura da música</td>
+<td style="text-align: left;">Desenhar a curva de energia de verso, refrão e ponte</td>
+<td style="text-align: left;">Marcadores de seção, área de arranjo, painel de visão geral</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">Seção rítmica</td>
+<td style="text-align: left;">Fazer bateria, baixo e comping compartilharem o groove</td>
+<td style="text-align: left;">Faixas de áudio e MIDI, velocidade, quantizar</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">Camada harmônica</td>
+<td style="text-align: left;">Escrever pads, arpejos e instrumentos de acordes sem empastar</td>
+<td style="text-align: left;">Faixa de acordes, Piano Roll, rack de dispositivos</td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">Melodia e contraponto</td>
+<td style="text-align: left;">Escrever um lead, uma contralinha e frases de resposta</td>
+<td style="text-align: left;">Cópias de clips MIDI, transposição, faixa de velocidade</td>
+</tr>
+<tr>
+<td style="text-align: left;">6</td>
+<td style="text-align: left;">Orquestração de cordas</td>
+<td style="text-align: left;">Dividir uma seção de cordas em vozes sensatas</td>
+<td style="text-align: left;">Faixas de cordas, instrumentos SFZ, automação</td>
+</tr>
+<tr>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;">Madeiras e metais</td>
+<td style="text-align: left;">Escolher registros e combinações sem cobrir o vocal</td>
+<td style="text-align: left;">Camadas em várias faixas, pan, faders</td>
+</tr>
+<tr>
+<td style="text-align: left;">8</td>
+<td style="text-align: left;">Arranjo eletrônico e pop</td>
+<td style="text-align: left;">Construir textura com camadas de sintetizador, samples e loops</td>
+<td style="text-align: left;">Parâmetros de sintetizador, pool de assets, loops de clips</td>
+</tr>
+<tr>
+<td style="text-align: left;">9</td>
+<td style="text-align: left;">Arranjo vocal</td>
+<td style="text-align: left;">Arranjar lead, harmonia e vocais empilhados</td>
+<td style="text-align: left;">Várias faixas vocais, alinhamento de clips, exportação de stems</td>
+</tr>
+<tr>
+<td style="text-align: left;">10</td>
+<td style="text-align: left;">Passo a passo</td>
+<td style="text-align: left;">Levar um exemplo folk e um exemplo pop do início ao fim</td>
+<td style="text-align: left;">Salvar projeto, exportação WAV, exportação de stems</td>
+</tr>
+<tr>
+<td style="text-align: left;">11</td>
+<td style="text-align: left;">Visão geral dos gêneros</td>
+<td style="text-align: left;">Comparar oito gêneros do mundo real com quatro critérios antes de mergulhar nos capítulos 12–19</td>
+<td style="text-align: left;">Marcadores de faixa/seção, Piano Roll, automação, Solo/Mudo</td>
+</tr>
+<tr>
+<td style="text-align: left;">12</td>
+<td style="text-align: left;">Pop</td>
+<td style="text-align: left;">Moldar um esqueleto pop de oito compassos em torno de hooks, contraste e espaço vocal</td>
+<td style="text-align: left;">Vocal de áudio, drum machine, Piano Roll, automação</td>
+</tr>
+<tr>
+<td style="text-align: left;">13</td>
+<td style="text-align: left;">Rock</td>
+<td style="text-align: left;">Impulsionar a dinâmica baixo-alto com camadas de guitarra distorcida e um núcleo rítmico travado</td>
+<td style="text-align: left;">Camadas de guitarra/baixo, velocidade da bateria, equilíbrio de faders</td>
+</tr>
+<tr>
+<td style="text-align: left;">14</td>
+<td style="text-align: left;">Música eletrônica de dança</td>
+<td style="text-align: left;">Alocar camadas por banda de frequência e construir um arco de tensão até o drop</td>
+<td style="text-align: left;">Cutoff do filtro do sintetizador, ducking com pumping, automação de seção</td>
+</tr>
+<tr>
+<td style="text-align: left;">15</td>
+<td style="text-align: left;">Hip-hop</td>
+<td style="text-align: left;">Abrir espaço para o 808, a bateria e o vocal de rap dentro de um loop apertado</td>
+<td style="text-align: left;">Sub 808, rulos de hi-hat, fatias de sample, faixa vocal</td>
+</tr>
+<tr>
+<td style="text-align: left;">16</td>
+<td style="text-align: left;">Jazz</td>
+<td style="text-align: left;">Escrever a sensação de swing e a interação conversacional entre seção rítmica e lead</td>
+<td style="text-align: left;">Voicings de sétima/estendidos, timing de swing, passagens de solo</td>
+</tr>
+<tr>
+<td style="text-align: left;">17</td>
+<td style="text-align: left;">Folk</td>
+<td style="text-align: left;">Sustentar a narrativa com violão e camadas de cor contidas</td>
+<td style="text-align: left;">Violão, percussão leve, dinâmica vocal intimista</td>
+</tr>
+<tr>
+<td style="text-align: left;">18</td>
+<td style="text-align: left;">Trilha sonora de filme</td>
+<td style="text-align: left;">Servir à narrativa da imagem com leitmotivs, pontos de sincronização e crescendos dinâmicos</td>
+<td style="text-align: left;">Camadas de cordas/metais, marcadores, automação ampla</td>
+</tr>
+<tr>
+<td style="text-align: left;">19</td>
+<td style="text-align: left;">Guofeng</td>
+<td style="text-align: left;">Combinar o espaço respiratório pentatônico e instrumentos tradicionais com groove moderno</td>
+<td style="text-align: left;">Vozes SFZ tradicionais, linhas pentatônicas, ritmo moderno</td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="três-trilhas-de-aprendizagem">Três trilhas de aprendizagem</h2>
+<ul>
+<li><p><strong>Do zero</strong>: leia os capítulos 1–5 em ordem e faça ao menos um exercício de oito compassos por capítulo; termine com o passo a passo do capítulo 10, depois leia o capítulo 11 e escolha um gênero independente dos capítulos 12–19 para construir seu esqueleto de oito compassos.</p></li>
+<li><p><strong>Produtor</strong>: comece com os capítulos 2, 3, 4, 8, 10 e 11; consulte os capítulos 6 e 7 quando surgir uma parte de cordas ou de metais.</p></li>
+<li><p><strong>Orquestrador</strong>: leia os capítulos 1, 2, 4, 6, 7, 9 e 11 com atenção; use os capítulos 3 e 5 como apoio para ritmo e melodia.</p></li>
+</ul>
+<h2 class="unnumbered" id="convenções-de-redação-e-revisão">Convenções de redação e revisão</h2>
+<ul>
+<li><p>Um termo é apresentado como “chinês (inglês)” na primeira ocorrência e indexado ao final. Os termos novos deste volume estão listados na tabela de termos abaixo.</p></li>
+<li><p>As capturas de tela da interface usam o marcador <code>\screenshot{name}{caption}</code>. Os nomes são em minúsculas e hifenizados; a gestão captura e preenche as imagens a partir da lista de recibos.</p></li>
+<li><p>As figuras conceituais, os diagramas de fluxo e os exemplos de notação são desenhados em TikZ e distribuídos com o código-fonte. O texto de uma figura explica relações; ele nunca finge ser uma captura de tela real.</p></li>
+<li><p>Cada capítulo termina com uma tabela de mapeamento de tópicos de ajuda, da seção ao âncora de ajuda no aplicativo. Os âncoras são em minúsculas e hifenizados para embutir na ajuda do aplicativo.</p></li>
+<li><p>As afirmações sobre o produto limitam-se a itens que existem na ponta atual (live tip) e no manual atual do aplicativo. Recursos não implementados ou planejados são omitidos ou marcados explicitamente como “ainda não disponível”.</p></li>
+</ul>
+<h2 class="unnumbered" id="glossário-deste-volume">Glossário deste volume</h2>
+<p>Esta tabela lista os termos especializados usados neste volume e seu significado aqui. As entradas foram incorporadas ao glossário compartilhado (<code>common/glossary-en.tex</code>); duplicatas e conflitos ignorados durante a incorporação estão registrados em <code>GLOSSARY-MERGE.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Chinês</th>
+<th style="text-align: left;">Inglês</th>
+<th style="text-align: left;">Significado neste volume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Chinês</td>
+<td style="text-align: left;">Inglês</td>
+<td style="text-align: left;">Significado neste volume</td>
+</tr>
+<tr>
+<td style="text-align: left;">编曲层次</td>
+<td style="text-align: left;">arrangement layer</td>
+<td style="text-align: left;">Uma das quatro camadas funcionais: ritmo, harmonia, melodia, cor/atmosfera; não é uma contagem fixa de faixas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">角色卡</td>
+<td style="text-align: left;">role card</td>
+<td style="text-align: left;">Três perguntas respondidas antes de escrever uma parte: função, registro, caráter rítmico.</td>
+</tr>
+<tr>
+<td style="text-align: left;">能量曲线</td>
+<td style="text-align: left;">energy curve</td>
+<td style="text-align: left;">Um gráfico compasso a compasso de loudness, densidade e contagem de instrumentos ao longo das seções.</td>
+</tr>
+<tr>
+<td style="text-align: left;">织体</td>
+<td style="text-align: left;">texture</td>
+<td style="text-align: left;">Como as vozes se combinam em registro, densidade rítmica e timbre.</td>
+</tr>
+<tr>
+<td style="text-align: left;">声部避让</td>
+<td style="text-align: left;">voice avoidance</td>
+<td style="text-align: left;">Manter duas partes sem competir no mesmo registro e no mesmo tempo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">节奏组</td>
+<td style="text-align: left;">rhythm section</td>
+<td style="text-align: left;">Bateria, baixo e instrumentos de comping responsáveis pelo groove e pelo movimento das fundamentais.</td>
+</tr>
+<tr>
+<td style="text-align: left;">铺底</td>
+<td style="text-align: left;">pad bed</td>
+<td style="text-align: left;">Acordes sustentados ou de movimento lento que sustentam o fundo harmônico.</td>
+</tr>
+<tr>
+<td style="text-align: left;">琶音</td>
+<td style="text-align: left;">arpeggio</td>
+<td style="text-align: left;">Um acorde tocado como uma sequência de notas isoladas, em vez de um bloco.</td>
+</tr>
+<tr>
+<td style="text-align: left;">对位</td>
+<td style="text-align: left;">counterpoint</td>
+<td style="text-align: left;">Duas ou mais linhas melódicas que se movem de forma independente e ainda assim se encaixam.</td>
+</tr>
+<tr>
+<td style="text-align: left;">呼应句</td>
+<td style="text-align: left;">call-and-response</td>
+<td style="text-align: left;">Uma frase curta de resposta após uma frase principal, geralmente em outra voz.</td>
+</tr>
+<tr>
+<td style="text-align: left;">弦乐组</td>
+<td style="text-align: left;">string section</td>
+<td style="text-align: left;">Primeiros e segundos violinos, viola, violoncelo e contrabaixo como um grupo dividido.</td>
+</tr>
+<tr>
+<td style="text-align: left;">木管组</td>
+<td style="text-align: left;">woodwind section</td>
+<td style="text-align: left;">Flauta, oboé, clarinete, fagote e madeiras relacionadas como um grupo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">铜管组</td>
+<td style="text-align: left;">brass section</td>
+<td style="text-align: left;">Trompete, trompa, trombone, tuba e metais relacionados como um grupo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">叠唱</td>
+<td style="text-align: left;">vocal stacking</td>
+<td style="text-align: left;">Gravar a mesma letra várias vezes para obter um som vocal mais espesso.</td>
+</tr>
+<tr>
+<td style="text-align: left;">走查</td>
+<td style="text-align: left;">walkthrough</td>
+<td style="text-align: left;">Uma revisão seção por seção de uma peça completa em confronto com o projeto Yeban.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Verse</td>
+<td style="text-align: left;">verse</td>
+<td style="text-align: left;">A seção que conta a história e dá informações; geralmente de energia mais baixa.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Chorus</td>
+<td style="text-align: left;">chorus</td>
+<td style="text-align: left;">A seção mais memorável, com a harmonia e a instrumentação mais completas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pre-chorus</td>
+<td style="text-align: left;">pre-chorus</td>
+<td style="text-align: left;">A elevação entre verso e refrão; sua função é criar expectativa.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Bridge</td>
+<td style="text-align: left;">bridge</td>
+<td style="text-align: left;">Uma seção intermediária contrastante, muitas vezes mudando acordes, groove ou timbre; não é um segundo verso.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Outro</td>
+<td style="text-align: left;">outro</td>
+<td style="text-align: left;">A seção de encerramento ou de fade-out.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Section marker</td>
+<td style="text-align: left;">section marker</td>
+<td style="text-align: left;">Uma marca na régua do arranjo que mostra o início e o fim de uma seção.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Instrumentation budget</td>
+<td style="text-align: left;">instrumentation budget</td>
+<td style="text-align: left;">Uma tabela por seção do que cada camada adiciona ou remove, controlando energia e contraste.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Transition</td>
+<td style="text-align: left;">transition</td>
+<td style="text-align: left;">Um recurso que une duas seções: corte seco, fill, transição harmônica ou espaço.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hard cut</td>
+<td style="text-align: left;">hard cut</td>
+<td style="text-align: left;">Mudar de seção diretamente em uma linha de compasso ou tempo forte, sem fill.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Fill</td>
+<td style="text-align: left;">fill</td>
+<td style="text-align: left;">Um gesto de um compasso de bateria, baixo ou guitarra que conduz o ouvido para a próxima seção.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Groove</td>
+<td style="text-align: left;">groove</td>
+<td style="text-align: left;">O caráter rítmico criado por acentos, espaço e impulso.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Anchor</td>
+<td style="text-align: left;">anchor</td>
+<td style="text-align: left;">A voz ou o posicionamento que fixa o tempo e a fundamental, geralmente bumbo e fundamentais do baixo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Backbeat</td>
+<td style="text-align: left;">backbeat</td>
+<td style="text-align: left;">O acento da caixa nos tempos 2 e 4 ou em outros tempos fracos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Half-time</td>
+<td style="text-align: left;">half-time</td>
+<td style="text-align: left;">Uma sensação de bateria que estica o tempo percebido por um fator de aproximadamente dois.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Four-on-the-floor</td>
+<td style="text-align: left;">four-on-the-floor</td>
+<td style="text-align: left;">Um esqueleto de dança com um bumbo em cada tempo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Root</td>
+<td style="text-align: left;">root</td>
+<td style="text-align: left;">A nota fundamental de um acorde; o baixo deve torná-la audível primeiro.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Same-note repetition rate</td>
+<td style="text-align: left;">same-note repetition rate</td>
+<td style="text-align: left;">A proporção de notas em uma parte de baixo ou de groove que repetem a mesma altura.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Leap</td>
+<td style="text-align: left;">leap</td>
+<td style="text-align: left;">Um salto de intervalo grande entre notas adjacentes; neste volume, cinco semitons ou mais.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Comping</td>
+<td style="text-align: left;">comping</td>
+<td style="text-align: left;">Escrita rítmica de guitarra/teclado que dá acordes nos tempos-chave e deixa espaço nos demais.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Quantize grid</td>
+<td style="text-align: left;">quantize grid</td>
+<td style="text-align: left;">A grade de tempo à qual as notas se alinham; alinhe o esqueleto, humanize os ornamentos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Harmony layer</td>
+<td style="text-align: left;">harmony layer</td>
+<td style="text-align: left;">A camada funcional que carrega o movimento dos acordes, a textura e o suporte harmônico.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Harmonic rhythm</td>
+<td style="text-align: left;">harmonic rhythm</td>
+<td style="text-align: left;">A taxa de mudança de acordes, p. ex. uma vez por compasso ou a cada dois tempos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Voice leading</td>
+<td style="text-align: left;">voice leading</td>
+<td style="text-align: left;">Como as vozes individuais se movem entre acordes adjacentes; a suavidade em primeiro lugar.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Close voicing</td>
+<td style="text-align: left;">close voicing</td>
+<td style="text-align: left;">Um acorde com suas notas agrupadas, adequado para registros médio/agudo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Open voicing</td>
+<td style="text-align: left;">open voicing</td>
+<td style="text-align: left;">Um acorde com suas notas espalhadas, adequado para pads e cordas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Inversion</td>
+<td style="text-align: left;">inversion</td>
+<td style="text-align: left;">Mover a fundamental para fora da voz mais grave, usando a terça, a quinta ou a sétima como baixo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Top voice</td>
+<td style="text-align: left;">top voice</td>
+<td style="text-align: left;">A voz mais aguda de um voicing de acorde, muitas vezes usada como linha melódica.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Chord lane</td>
+<td style="text-align: left;">chord lane</td>
+<td style="text-align: left;">A faixa abaixo da área de arranjo que mostra e alinha as mudanças de acordes.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Tension</td>
+<td style="text-align: left;">tension</td>
+<td style="text-align: left;">Instabilidade não resolvida em um acorde, muitas vezes vinda de sétimas/nonas ou de resolução adiada.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pedal</td>
+<td style="text-align: left;">pedal</td>
+<td style="text-align: left;">Manter uma nota ao longo das mudanças de acordes para criar conexão ou suspense.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Motif</td>
+<td style="text-align: left;">motif</td>
+<td style="text-align: left;">A unidade melódica reconhecível mais curta, geralmente de 2–5 notas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Phrase</td>
+<td style="text-align: left;">phrase</td>
+<td style="text-align: left;">Uma unidade melódica com início e pouso, comumente de 4 ou 8 compassos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Antecedent</td>
+<td style="text-align: left;">antecedent</td>
+<td style="text-align: left;">A primeira metade de um par de frases, que propõe a pergunta e cria expectativa.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Consequent</td>
+<td style="text-align: left;">consequent</td>
+<td style="text-align: left;">A segunda metade, que responde ao antecedente e resolve a expectativa.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Contour</td>
+<td style="text-align: left;">contour</td>
+<td style="text-align: left;">A forma melódica em altura: ascendente, descendente, em arco etc.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Target note</td>
+<td style="text-align: left;">target note</td>
+<td style="text-align: left;">A nota do acorde em que uma frase pousa, decidindo estabilidade, suspensão ou resolução.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Counter-melody</td>
+<td style="text-align: left;">counter-melody</td>
+<td style="text-align: left;">Uma linha melódica independente que corre junto com o lead em outro registro ou ritmo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Variation</td>
+<td style="text-align: left;">variation</td>
+<td style="text-align: left;">Desenvolver um motivo por transposição, mudança rítmica ou direção, mantendo sua identidade.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Breath</td>
+<td style="text-align: left;">breath</td>
+<td style="text-align: left;">A pausa entre frases que torna audível o limite da sentença.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Stress</td>
+<td style="text-align: left;">stress</td>
+<td style="text-align: left;">A sílaba ou o tempo enfatizado em uma letra ou melodia.</td>
+</tr>
+<tr>
+<td style="text-align: left;">String orchestration</td>
+<td style="text-align: left;">string orchestration</td>
+<td style="text-align: left;">Escrever a seção de cordas como cinco partes com funções e registros claros.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Divisi</td>
+<td style="text-align: left;">divisi</td>
+<td style="text-align: left;">Dividir uma seção de cordas em duas metades para enriquecer a harmonia.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Bowing</td>
+<td style="text-align: left;">bowing</td>
+<td style="text-align: left;">Legato, pizzicato, notas curtas e outros estilos de arco que decidem o caráter da frase.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Legato</td>
+<td style="text-align: left;">legato</td>
+<td style="text-align: left;">Notas ligadas sem interrupção; adequado para pads e linhas longas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pizzicato</td>
+<td style="text-align: left;">pizzicato</td>
+<td style="text-align: left;">Escrita de cordas curta e granulada, adequada para passagens leves.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Tutti</td>
+<td style="text-align: left;">tutti</td>
+<td style="text-align: left;">A densidade das cinco partes de cordas soando juntas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Chamber-like</td>
+<td style="text-align: left;">chamber-like</td>
+<td style="text-align: left;">Escrita de cordas esparsa, com três partes ou menos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Bass anchor</td>
+<td style="text-align: left;">bass anchor</td>
+<td style="text-align: left;">A fundamental e o pouso em tempo forte sustentados por violoncelo/contrabaixo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Voice crossing</td>
+<td style="text-align: left;">voice crossing</td>
+<td style="text-align: left;">Uma parte mais grave que se move acima de uma mais aguda, embaralhando as funções.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Voicing</td>
+<td style="text-align: left;">voicing</td>
+<td style="text-align: left;">A distribuição e o espaçamento das notas do acorde entre as partes.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Woodwind orchestration</td>
+<td style="text-align: left;">woodwind orchestration</td>
+<td style="text-align: left;">Escrever flauta, oboé, clarinete e fagote como linhas separadas.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Brass orchestration</td>
+<td style="text-align: left;">brass orchestration</td>
+<td style="text-align: left;">Sobrepor trompete, trompa, trombone e tuba com acentos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Timbral colour</td>
+<td style="text-align: left;">timbral colour</td>
+<td style="text-align: left;">O brilho, o calor e a tendência emocional que um timbre traz.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Projection</td>
+<td style="text-align: left;">projection</td>
+<td style="text-align: left;">A força com que um instrumento se destaca em volume igual; não é o mesmo que o tamanho do fader.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Brass stab</td>
+<td style="text-align: left;">brass stab</td>
+<td style="text-align: left;">Um acorde curto de metais em uma mudança de seção ou no downbeat do refrão.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Family grouping</td>
+<td style="text-align: left;">family grouping</td>
+<td style="text-align: left;">Agrupar madeiras com madeiras, ou metais com metais.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Mixed grouping</td>
+<td style="text-align: left;">mixed grouping</td>
+<td style="text-align: left;">Usar madeiras e metais juntos para contraste.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Doubling</td>
+<td style="text-align: left;">doubling</td>
+<td style="text-align: left;">Fazer outro instrumento repetir um lead/uma parte, geralmente em um novo registro ou intervalo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Woodwind duet</td>
+<td style="text-align: left;">woodwind duet</td>
+<td style="text-align: left;">Duas madeiras tocando cada uma uma linha independente.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Brass choir</td>
+<td style="text-align: left;">brass choir</td>
+<td style="text-align: left;">Um bloco de metais arranjado em agudo–médio–médio-grave–grave.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Electronic timbre layer</td>
+<td style="text-align: left;">electronic timbre layer</td>
+<td style="text-align: left;">Dividir um som eletrônico em funções de sub, corpo, ar e ritmo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Sub layer</td>
+<td style="text-align: left;">sub layer</td>
+<td style="text-align: left;">A camada de sintetizador que carrega a banda mais grave e o peso.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Body layer</td>
+<td style="text-align: left;">body layer</td>
+<td style="text-align: left;">A camada de sintetizador de médios que carrega a identidade do timbre.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Air layer</td>
+<td style="text-align: left;">air layer</td>
+<td style="text-align: left;">A camada que cuida dos detalhes agudos, do brilho e da decoração de fim de frase.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Timbre layering</td>
+<td style="text-align: left;">timbre layering</td>
+<td style="text-align: left;">Dar a cada camada um envelope e uma forma temporal independentes.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Frequency-band division</td>
+<td style="text-align: left;">frequency-band division</td>
+<td style="text-align: left;">Atribuir graves, corpo, ar e ritmo a bandas separadas para não se mascararem.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Envelope</td>
+<td style="text-align: left;">envelope</td>
+<td style="text-align: left;">Ataque/decaimento/liberação e parâmetros relacionados que moldam o início e a cauda da nota.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Filter</td>
+<td style="text-align: left;">filter</td>
+<td style="text-align: left;">Um dispositivo que usa cutoff/ressonância para controlar brilho e picos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Asset pool</td>
+<td style="text-align: left;">asset pool</td>
+<td style="text-align: left;">Onde o material de áudio importado é armazenado antes de ser colocado em uma faixa de áudio.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Sample</td>
+<td style="text-align: left;">sample</td>
+<td style="text-align: left;">Material gravado existente, importado e colocado em uma faixa de áudio.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Vocal arrangement</td>
+<td style="text-align: left;">vocal arrangement</td>
+<td style="text-align: left;">Atribuir lead, dobra, harmonia, empilhamento e ad-lib a funções.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Lead vocal</td>
+<td style="text-align: left;">lead vocal</td>
+<td style="text-align: left;">A camada vocal que canta a letra principal, carregando narrativa e emoção.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Double</td>
+<td style="text-align: left;">double</td>
+<td style="text-align: left;">Cantar a mesma letra novamente e sobrepô-la ao lead.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Vocal harmony</td>
+<td style="text-align: left;">vocal harmony</td>
+<td style="text-align: left;">Uma segunda linha melódica vocal uma terça/sexta abaixo do lead.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ad-lib</td>
+<td style="text-align: left;">ad-lib</td>
+<td style="text-align: left;">Uma resposta curta, um grito ou uma respiração ao final de uma frase principal.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Vocal layer</td>
+<td style="text-align: left;">vocal layer</td>
+<td style="text-align: left;">Uma camada funcional dentro de um arranjo vocal.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Stack layer count</td>
+<td style="text-align: left;">stack layer count</td>
+<td style="text-align: left;">O número de camadas empilhadas da mesma letra, geralmente de três a cinco.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Lyric intelligibility</td>
+<td style="text-align: left;">lyric intelligibility</td>
+<td style="text-align: left;">Se cada palavra está clara; o primeiro critério do arranjo vocal.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Lead-centered</td>
+<td style="text-align: left;">lead-centered</td>
+<td style="text-align: left;">Colocar o lead no centro e espalhar as outras camadas para os lados.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Stem export</td>
+<td style="text-align: left;">stem export</td>
+<td style="text-align: left;">Exportar cada faixa como um WAV separado.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Short song</td>
+<td style="text-align: left;">short song</td>
+<td style="text-align: left;">Uma demo didática de cerca de dezesseis compassos, não um tamanho comercial.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Demo project</td>
+<td style="text-align: left;">demo project</td>
+<td style="text-align: left;">Um projeto didático construído pelos métodos deste livro, não um projeto pré-instalado do repositório.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Walkthrough checklist</td>
+<td style="text-align: left;">walkthrough checklist</td>
+<td style="text-align: left;">Uma verificação seção por seção de entradas, energia, graves, lead, cor e entrega.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Track chart</td>
+<td style="text-align: left;">track chart</td>
+<td style="text-align: left;">Uma tabela que lista faixa, tipo e função atribuída.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Section chart</td>
+<td style="text-align: left;">section chart</td>
+<td style="text-align: left;">Uma tabela que lista compassos, seções e ações de arranjo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Export receipt</td>
+<td style="text-align: left;">export receipt</td>
+<td style="text-align: left;">O relatório após a exportação WAV/stems, com frames, true peak, contagens e itens ignorados.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Atomic write</td>
+<td style="text-align: left;">atomic write</td>
+<td style="text-align: left;">Salvamento que nunca deixa meio projeto, mesmo que falte energia no meio.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Version time machine</td>
+<td style="text-align: left;">version time machine</td>
+<td style="text-align: left;">Um painel que desenha a cadeia de commits do projeto e retorna a qualquer versão.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Bus limiter</td>
+<td style="text-align: left;">bus limiter</td>
+<td style="text-align: left;">Uma chave de exportação WAV que limita o pico do master bus para evitar clipping.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Diagnostic report bundle</td>
+<td style="text-align: left;">diagnostic report bundle</td>
+<td style="text-align: left;">Um pacote de solução de problemas, não um entregável de áudio.</td>
+</tr>
+<tr>
+<td style="text-align: left;">曲风</td>
+<td style="text-align: left;">genre</td>
+<td style="text-align: left;">Um conjunto de escolhas de instrumentação, groove, harmonia e forma, não um rótulo de timbre.</td>
+</tr>
+<tr>
+<td style="text-align: left;">编制</td>
+<td style="text-align: left;">instrumentation</td>
+<td style="text-align: left;">Quais instrumentos/vozes uma peça usa e como dividem o trabalho.</td>
+</tr>
+<tr>
+<td style="text-align: left;">律动型</td>
+<td style="text-align: left;">groove pattern</td>
+<td style="text-align: left;">O esqueleto de tempo repetido de bateria, baixo e comping.</td>
+</tr>
+<tr>
+<td style="text-align: left;">循环动机</td>
+<td style="text-align: left;">riff</td>
+<td style="text-align: left;">Uma figura instrumental curta e repetida que vira um ponto de memória.</td>
+</tr>
+<tr>
+<td style="text-align: left;">钩子</td>
+<td style="text-align: left;">hook</td>
+<td style="text-align: left;">A frase, o timbre ou o ritmo curto mais memorável.</td>
+</tr>
+<tr>
+<td style="text-align: left;">主调织体</td>
+<td style="text-align: left;">homophony</td>
+<td style="text-align: left;">Uma melodia principal com acompanhamento de acordes; hierarquia clara.</td>
+</tr>
+<tr>
+<td style="text-align: left;">复调织体</td>
+<td style="text-align: left;">polyphony</td>
+<td style="text-align: left;">Duas ou mais melodias independentes movendo-se ao mesmo tempo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">织体分层</td>
+<td style="text-align: left;">stratified texture</td>
+<td style="text-align: left;">Graves, corpo, ar e ritmo ocupam cada um sua própria camada.</td>
+</tr>
+<tr>
+<td style="text-align: left;">声部密度</td>
+<td style="text-align: left;">voice density</td>
+<td style="text-align: left;">Quantas partes independentes estão dizendo coisas diferentes ao mesmo tempo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">音域</td>
+<td style="text-align: left;">range</td>
+<td style="text-align: left;">Da nota mais grave à mais aguda que um instrumento ou voz pode produzir.</td>
+</tr>
+<tr>
+<td style="text-align: left;">移调</td>
+<td style="text-align: left;">transposition</td>
+<td style="text-align: left;">Converter altura escrita em altura soante, ou mover uma linha inteira.</td>
+</tr>
+<tr>
+<td style="text-align: left;">适奏音区</td>
+<td style="text-align: left;">tessitura</td>
+<td style="text-align: left;">A parte mais confortável e mais usada do registro de um instrumento ou voz.</td>
+</tr>
+<tr>
+<td style="text-align: left;">留白</td>
+<td style="text-align: left;">space</td>
+<td style="text-align: left;">Uma lacuna deliberada que torna audíveis a densidade e o contraste.</td>
+</tr>
+<tr>
+<td style="text-align: left;">固定音型</td>
+<td style="text-align: left;">ostinato</td>
+<td style="text-align: left;">Uma figura curta repetida, variada por deslocamento, ornamento ou timbre.</td>
+</tr>
+<tr>
+<td style="text-align: left;">升压段</td>
+<td style="text-align: left;">build-up</td>
+<td style="text-align: left;">A elevação antes do drop de EDM.</td>
+</tr>
+<tr>
+<td style="text-align: left;">电子落点</td>
+<td style="text-align: left;">drop</td>
+<td style="text-align: left;">A seção em que os graves e o corpo do EDM retornam juntos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">侧链</td>
+<td style="text-align: left;">sidechain</td>
+<td style="text-align: left;">Compressão acionada pelo bumbo que abaixa brevemente os graves do pad/baixo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">摇摆</td>
+<td style="text-align: left;">swing</td>
+<td style="text-align: left;">Sensação de colcheias longa–curta criada pelo atraso da segunda metade.</td>
+</tr>
+<tr>
+<td style="text-align: left;">行走贝斯</td>
+<td style="text-align: left;">walking bass</td>
+<td style="text-align: left;">Uma nota por tempo, ligando fundamentais com notas de passagem.</td>
+</tr>
+<tr>
+<td style="text-align: left;">强和弦</td>
+<td style="text-align: left;">power chord</td>
+<td style="text-align: left;">Fundamental mais quinta, comum na guitarra de rock.</td>
+</tr>
+<tr>
+<td style="text-align: left;">蓝调音</td>
+<td style="text-align: left;">blue note</td>
+<td style="text-align: left;">Terça/sétima abaixada e dobrada, com cor de blues.</td>
+</tr>
+<tr>
+<td style="text-align: left;">影视配乐</td>
+<td style="text-align: left;">film score</td>
+<td style="text-align: left;">Música instrumental organizada por imagem, narrativa, motivos e orquestração.</td>
+</tr>
+<tr>
+<td style="text-align: left;">国风</td>
+<td style="text-align: left;">guofeng</td>
+<td style="text-align: left;">Um estilo marcado por escalas pentatônicas, timbres chineses, ornamento e respiração.</td>
+</tr>
+<tr>
+<td style="text-align: left;">情绪曲线</td>
+<td style="text-align: left;">emotional curve</td>
+<td style="text-align: left;">Um mapa seção por seção da intensidade emocional e dos pontos de liberação.</td>
+</tr>
+<tr>
+<td style="text-align: left;">耳糖</td>
+<td style="text-align: left;">ear candy</td>
+<td style="text-align: left;">Um pequeno timbre ou frase que não carrega a narrativa principal, mas deixa uma seção mais saborosa.</td>
+</tr>
+<tr>
+<td style="text-align: left;">流行</td>
+<td style="text-align: left;">pop</td>
+<td style="text-align: left;">Um tipo de música cujo alcance se centra em hook, groove, contraste e payoff.</td>
+</tr>
+<tr>
+<td style="text-align: left;">托普线</td>
+<td style="text-align: left;">topline</td>
+<td style="text-align: left;">A melodia principal no topo de uma música, geralmente carregada pelo vocal principal.</td>
+</tr>
+<tr>
+<td style="text-align: left;">失真吉他</td>
+<td style="text-align: left;">distorted guitar</td>
+<td style="text-align: left;">Um timbre de guitarra que usa distorção/overdrive para engrossar harmônicos e dar mordida nos médio-graves.</td>
+</tr>
+<tr>
+<td style="text-align: left;">静响对比</td>
+<td style="text-align: left;">quiet-loud dynamics</td>
+<td style="text-align: left;">Contraste de seções criado por densidade, distorção e força: segurar, depois soltar.</td>
+</tr>
+<tr>
+<td style="text-align: left;">吉他墙</td>
+<td style="text-align: left;">guitar wall</td>
+<td style="text-align: left;">Várias guitarras distorcidas empilhadas em um fundo de acordes amplo e espesso, muitas vezes no refrão.</td>
+</tr>
+<tr>
+<td style="text-align: left;">摇滚</td>
+<td style="text-align: left;">rock</td>
+<td style="text-align: left;">Um tipo de música impulsionado por riff, backbeat, distorção e liberação.</td>
+</tr>
+<tr>
+<td style="text-align: left;">电子舞曲</td>
+<td style="text-align: left;">electronic dance music</td>
+<td style="text-align: left;">Um gênero de dança construído sobre four-on-the-floor, divisão por bandas de frequência e o arco antecipação-liberação do drop.</td>
+</tr>
+<tr>
+<td style="text-align: left;">泵感</td>
+<td style="text-align: left;">pumping</td>
+<td style="text-align: left;">A sensação de respiração criada quando outras camadas abaixam a cada bumbo e retornam depois.</td>
+</tr>
+<tr>
+<td style="text-align: left;">截止频率</td>
+<td style="text-align: left;">cutoff frequency</td>
+<td style="text-align: left;">O ponto acima do qual um filtro atenua; elevá-lo deixa o som mais brilhante.</td>
+</tr>
+<tr>
+<td style="text-align: left;">重复中的微变</td>
+<td style="text-align: left;">variation within repetition</td>
+<td style="text-align: left;">Escrever um motivo curto que retorna com apenas um pequeno detalhe mudado.</td>
+</tr>
+<tr>
+<td style="text-align: left;">爵士</td>
+<td style="text-align: left;">jazz</td>
+<td style="text-align: left;">Um estilo instrumental construído sobre swing, walking bass e diálogo improvisado.</td>
+</tr>
+<tr>
+<td style="text-align: left;">调式</td>
+<td style="text-align: left;">modal</td>
+<td style="text-align: left;">Uma abordagem harmônica que organiza melodia e improvisação em torno de modos, em vez de acordes funcionais densos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">即兴</td>
+<td style="text-align: left;">improvisation</td>
+<td style="text-align: left;">Tocar e desenvolver melodia no momento, sobre acordes ou um modo.</td>
+</tr>
+<tr>
+<td style="text-align: left;">爵士主题</td>
+<td style="text-align: left;">head</td>
+<td style="text-align: left;">Um tema de jazz curto e memorável que serve de material para solos.</td>
+</tr>
+<tr>
+<td style="text-align: left;">主题动机</td>
+<td style="text-align: left;">leitmotif</td>
+<td style="text-align: left;">Um motivo musical curto ligado a um personagem ou sentimento, repetido com mudanças de tonalidade ou de instrumento.</td>
+</tr>
+<tr>
+<td style="text-align: left;">同步点</td>
+<td style="text-align: left;">sync point</td>
+<td style="text-align: left;">Um momento específico da imagem em que a trilha escreve um acento ou uma pausa para travar com o quadro.</td>
+</tr>
+<tr>
+<td style="text-align: left;">米老鼠式配乐</td>
+<td style="text-align: left;">mickey mousing</td>
+<td style="text-align: left;">Trilha que marca cada ação visível, tão apertada que soa infantil.</td>
+</tr>
+<tr>
+<td style="text-align: left;">临时配乐</td>
+<td style="text-align: left;">temp track</td>
+<td style="text-align: left;">Música existente colocada sob um corte temporariamente para testar timing e sensação.</td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="o-que-este-volume-não-promete">O que este volume não promete</h2>
+<p>Este volume não substitui a mixagem, a masterização nem os manuais de plug-ins. Ele não afirma que uma única instrumentação funciona para cada música, e não apresenta “arranjo profissional” como uma única receita correta. Cada registro, frequência e número de velocidade é um <strong>ponto de partida</strong>, não uma lei. Use-o para remover erros óbvios e depois julgue com os ouvidos e com gravações de referência.</p>
+<div class="helpmapping">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Como este volume está organizado</td>
+<td style="text-align: left;"><code>arrangement-plan</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Mapa dos dezenove capítulos</td>
+<td style="text-align: left;"><code>arrangement-chapter-map</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Três trilhas de aprendizagem</td>
+<td style="text-align: left;"><code>arrangement-learning-paths</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Convenções de redação e revisão</td>
+<td style="text-align: left;"><code>arrangement-conventions</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Novos termos neste volume</td>
+<td style="text-align: left;"><code>arrangement-glossary</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch00-plan.html';var BOOK='Arranjo e Orquestração';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equalização (EQ) — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="chap:eq">Equalização (EQ)</h1>
+<blockquote class="classquote">
+<p>八音克谐，无相夺伦，神人以和。</p>
+<p><em>《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)</em></p>
+<p>Tradução: Os oito tons podem harmonizar-se sem roubar o lugar uns dos outros, e deuses e pessoas são postos em acordo. Nota: o EQ molda as relações relativas de frequência; ele não deixa todas as faixas brilhantes.</p>
+</blockquote>
+<p>O EQ não é um botão mágico de “deixar o som melhor”; ele muda o nível relativo das faixas de frequência. Cortar um acúmulo em 300 Hz e levantar a presença em 3 kHz pode transformar a mesma tomada, mas nenhum dos dois substitui nível, pan ou performance corretos. Este capítulo constrói primeiro um mapa de frequências, e depois explica o que o EQ de modelagem de três bandas do Yeban pode e não pode fazer.</p>
+<h2 id="um-mapa-de-frequências-e-o-mascaramento">Um mapa de frequências e o mascaramento</h2>
+<p>A audição humana abrange aproximadamente 20 Hz–20 kHz. A mixagem geralmente a divide em bandas, mas as divisões não são fronteiras rígidas; bandas adjacentes sempre interagem:</p>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+</div>
+<p>Os graves carregam peso e fundamento; os médios-graves carregam corpo; os médios carregam melodia e fala; a região de presença carrega clareza; os agudos carregam ar. Quando duas fontes são altas na mesma banda, ocorre mascaramento: o ouvido segue a mais alta, e a outra pode “desaparecer” mesmo em um nível saudável. O primeiro trabalho do EQ é reduzir essa competição, não dar a cada faixa uma curva bonita.</p>
+<h2 id="subtraia-primeiro-some-depois">Subtraia primeiro, some depois</h2>
+<ol>
+<li><p><strong>Encontre o que está em excesso</strong>: faça uma varredura aumentando uma banda estreita, localize o ponto que fica embolado ou áspero, e depois corte. O aumento é apenas uma sonda; a curva final geralmente corta mais do que aumenta.</p></li>
+<li><p><strong>Some apenas o que falta</strong>: depois de subtrair, se ainda faltarem peso ou ar, levante suavemente. Um aumento eleva tudo naquela banda, incluindo ruído e sibilância.</p></li>
+<li><p><strong>Volte à mixagem completa</strong>: uma faixa em solo soando bem não prova que ela funciona no contexto. Depois de cada movimento, verifique se outros elementos são empurrados para longe.</p></li>
+</ol>
+<p>Uma varredura comum: empurre o ganho de médios para +9–12 dB, mova o centro devagar, pare no ponto mais desconfortável, devolva o ganho a 0 e corte 2–4 dB ali. Hoje o Yeban não tem um botão separado de Q; um EQ recém-inserido usa o Q de médios padrão de 0,9, e arrastar a curva muda apenas ganho e frequência central. Portanto, uma sonda verdadeiramente estreita não está disponível neste rack; a sonda é mais larga do que em um EQ dedicado, e o julgamento deve se apoiar na mixagem inteira, e não em um único número de frequência.</p>
+<h2 id="o-eq-de-modelagem-de-três-bandas-do-yeban">O EQ de modelagem de três bandas do Yeban</h2>
+<p>Clique em "Inserir EQ" no rack de dispositivos para adicionar um EQ de modelagem de três bandas à cadeia de dispositivos da faixa atual. São três biquads RBJ em série: prateleira de graves, pico de médios e prateleira de agudos. Quando o ganho de uma banda é 0 dB, aquela banda é matematicamente identidade; quando as três estão em 0 dB, o EQ inteiro é um bypass verdadeiro, não aproximado.</p>
+<div id="tab:eq-params">
+<table>
+<caption>Contrato de parâmetros do EQ de modelagem de três bandas do Yeban</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Parâmetro</th>
+<th style="text-align: left;">Função</th>
+<th style="text-align: left;">Faixa</th>
+<th style="text-align: left;">Padrão</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>eq_low_gain</code></td>
+<td style="text-align: left;">Ganho da prateleira de graves</td>
+<td style="text-align: left;"><span class="math inline">−18</span>–<span class="math inline">+18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_low_freq</code></td>
+<td style="text-align: left;">Frequência de corte da prateleira de graves</td>
+<td style="text-align: left;">20–1000 Hz</td>
+<td style="text-align: left;">200 Hz</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_mid_gain</code></td>
+<td style="text-align: left;">Ganho do pico de médios</td>
+<td style="text-align: left;"><span class="math inline">−18</span>–<span class="math inline">+18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_mid_freq</code></td>
+<td style="text-align: left;">Centro dos médios</td>
+<td style="text-align: left;">200–8000 Hz</td>
+<td style="text-align: left;">1000 Hz</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_mid_q</code></td>
+<td style="text-align: left;">Fator de qualidade dos médios</td>
+<td style="text-align: left;">0.3–6</td>
+<td style="text-align: left;">0.9</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_high_gain</code></td>
+<td style="text-align: left;">Ganho da prateleira de agudos</td>
+<td style="text-align: left;"><span class="math inline">−18</span>–<span class="math inline">+18</span> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>eq_high_freq</code></td>
+<td style="text-align: left;">Frequência de corte da prateleira de agudos</td>
+<td style="text-align: left;">1000–16000 Hz</td>
+<td style="text-align: left;">4000 Hz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>O gráfico de resposta no rack de dispositivos é calculado a partir de parâmetros reais, não é decoração. O eixo horizontal é 20 Hz–20 kHz logarítmico, o eixo vertical é <span class="math inline">±18</span> dB, e a linha central é 0 dB. O rótulo de acessibilidade do gráfico ainda diz "4-band EQ response", mas o contrato e a implementação atuais são de três bandas: prateleira de graves, um pico de médios e prateleira de agudos. Não há uma quarta banda nem um quarto ponto arrastável.</p>
+<figure>
+<img src="figures/device-rack-eq-curve.png" />
+<figcaption>A faixa atual tem um EQ inserido; o rack de dispositivos mostra a curva de resposta, o controle deslizante de ganho de graves está visível e a curva não está plana.</figcaption>
+</figure>
+<h2 id="arrastar-na-curva">Arrastar na curva</h2>
+<p>O gráfico de resposta também é uma superfície de arraste. Um arraste escreve dois parâmetros de uma vez: o ganho da banda e a sua frequência.</p>
+<div id="tab:eq-drag">
+<table>
+<caption>Destinos do arraste na curva</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Posição horizontal</th>
+<th style="text-align: left;">Ganho escrito</th>
+<th style="text-align: left;">Frequência escrita</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Terço esquerdo (<span class="math inline"><em>x</em> &lt; 0.333</span>)</td>
+<td style="text-align: left;"><code>eq_low_gain</code></td>
+<td style="text-align: left;"><code>eq_low_freq</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Terço do meio (<span class="math inline">0.333 ≤ <em>x</em> &lt; 0.667</span>)</td>
+<td style="text-align: left;"><code>eq_mid_gain</code></td>
+<td style="text-align: left;"><code>eq_mid_freq</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Terço direito (<span class="math inline"><em>x</em> ≥ 0.667</span>)</td>
+<td style="text-align: left;"><code>eq_high_gain</code></td>
+<td style="text-align: left;"><code>eq_high_freq</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Verticalmente, a linha central é 0 dB e as extremidades são <span class="math inline">±18</span> dB; o ganho é arredondado para 0,1 dB. Horizontalmente, a frequência é <span class="math inline">20 × 10<sup>3<em>x</em></sup></span> Hz, depois limitada à faixa legal daquela banda. A extremidade esquerda nunca fica abaixo de 20 Hz; o terço de graves para em 1000 Hz na fronteira, o do meio em 8000 Hz e o de agudos em 16000 Hz. Arrastar a curva <em>não</em> muda <code>eq_mid_q</code>; o Q permanece no padrão ou no valor que o arquivo já carrega.</p>
+<p>O ganho da prateleira de graves também tem um controle deslizante separado (<code>eq_low_gain</code>); ele muda apenas o ganho, não a frequência de corte. Para o acúmulo de graves do dia a dia, o controle deslizante é mais direto; use o terço esquerdo da curva quando a frequência de corte também precisar se mover. O master bus também pode receber um EQ e oferece o mesmo controle deslizante de ganho de graves; o processamento do master afeta o projeto inteiro, então termine a faixa de exibição antes de tocá-lo.</p>
+<h2 id="correções-comuns-por-banda">Correções comuns por banda</h2>
+<div id="tab:eq-bands">
+<table style="width:92%;">
+<caption>Problemas comuns por banda e direções</caption>
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 36%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Banda</th>
+<th style="text-align: left;">Problema comum</th>
+<th style="text-align: left;">Direção</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">20–60 Hz</td>
+<td style="text-align: left;">Sub; em excesso soa opaco e consome headroom</td>
+<td style="text-align: left;">Corte passa-altas ou de prateleira de graves; primeiro confirme que sua monitoração consegue ouvi-lo</td>
+</tr>
+<tr>
+<td style="text-align: left;">60–250 Hz</td>
+<td style="text-align: left;">Fundação de baixo e bumbo; o acúmulo soa retumbante</td>
+<td style="text-align: left;">Corte suave de prateleira de graves, ou separe as partes</td>
+</tr>
+<tr>
+<td style="text-align: left;">250–500 Hz</td>
+<td style="text-align: left;">“Papelão” de médios-graves</td>
+<td style="text-align: left;">Corte estreito de 2–3 dB; não esvazie o corpo</td>
+</tr>
+<tr>
+<td style="text-align: left;">500 Hz–2 kHz</td>
+<td style="text-align: left;">Melodia e fala; em excesso soa “telefone”</td>
+<td style="text-align: left;">Verifique primeiro a sobreposição do arranjo, depois corte suavemente</td>
+</tr>
+<tr>
+<td style="text-align: left;">2–5 kHz</td>
+<td style="text-align: left;">Presença; em excesso é áspero e sibilante</td>
+<td style="text-align: left;">Corte suave de pico de médios; aumente com muita parcimônia</td>
+</tr>
+<tr>
+<td style="text-align: left;">5–10 kHz</td>
+<td style="text-align: left;">Clareza e sibilância</td>
+<td style="text-align: left;">Pequenos movimentos de prateleira de agudos, com tratamento da sibilância</td>
+</tr>
+<tr>
+<td style="text-align: left;">10 kHz+</td>
+<td style="text-align: left;">Ar</td>
+<td style="text-align: left;">Levantamento suave de prateleira de agudos; o ruído também sobe</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Esses números são pontos de partida, não prescrições. O que importa é se uma fonte ainda precisa de tanto espaço no todo. Se duas faixas se mascaram, resolva com pan, nível ou arranjo primeiro; o EQ é apenas uma ferramenta.</p>
+<h2 id="limites-e-erros-comuns">Limites e erros comuns</h2>
+<ul>
+<li><p><strong>Não use EQ para corrigir clipping</strong>: um aumento muda os picos; o clipping pertence à estrutura de ganho e à dinâmica.</p></li>
+<li><p><strong>Não aumente os agudos em todas as faixas</strong>: a soma fica áspera; distribua o levantamento de agudos pela mixagem.</p></li>
+<li><p><strong>Não mixe com os olhos</strong>: uma curva plana não é automaticamente boa, e uma curva torta não é automaticamente ruim; volte à mixagem completa.</p></li>
+<li><p><strong>Vários EQs: só a primeira curva é desenhada</strong>: o gráfico do rack segue o primeiro dispositivo da cadeia que carrega parâmetros de EQ. Um segundo EQ continua processando, mas pode não ser desenhado.</p></li>
+<li><p><strong>O EQ do master é global</strong>: o ganho da prateleira de graves do master afeta o projeto inteiro; não recorra a ele para corrigir um problema de uma só faixa.</p></li>
+<li><p><strong>Sem botão de Q na interface</strong>: o Q de médios existe no contrato de parâmetros, mas o rack atual não tem controle separado de Q. Se for preciso uma banda mais estreita ou mais larga, esta interface não consegue; não finja que arrastar a curva muda o Q.</p></li>
+</ul>
+<h2 id="faixa-de-referência-e-dica-de-engenheiro-de-mixagem">Faixa de referência e dica de engenheiro de mixagem</h2>
+<p><strong>Faixa de referência: Billie Eilish, “bad guy”.</strong> O subgrave domina o piso enquanto um vocal sussurrado ainda parece a poucos centímetros do ouvido, porque os dois ocupam zonas nitidamente separadas: o peso de graves e médios-graves pertence ao baixo, enquanto a intimidade vocal com passa-altas vive na banda de presença dos médios-altos.</p>
+<div class="tipbox">
+<p><strong>Abordagem de Dave Pensado</strong> (fonte: série “Into The Lair” do <em>Pensado’s Place</em>): Antes de aumentar os agudos para dar brilho, passe-altas na energia de sub desnecessária das faixas que não são de baixo; com muita frequência, uma mixagem soa opaca porque o acúmulo de graves mascara os médios-altos.<br />
+<strong>No Yeban</strong>: Corte primeiro os graves desnecessários em vocais, guitarras e teclados com o EQ de modelagem de 3 bandas, e depois reavalie a clareza geral antes de aumentar os agudos.</p>
+</div>
+<h2 id="exercício">Exercício</h2>
+<div class="exercise">
+<ol>
+<li><p>Escolha um vocal ou um baixo. Empurre a sonda de médios temporariamente para <span class="math inline">+9</span> dB e encontre o ponto mais embolado entre 250–500 Hz; volte a zero e depois corte 2–3 dB.</p></li>
+<li><p>Mova a sonda para 2–5 kHz e encontre o ponto mais áspero; corte 1–2 dB sem adicionar um aumento de agudos.</p></li>
+<li><p>Volte à mixagem completa e compare “bom em solo” com “bom no contexto”. Se a mixagem ficar fina, reduza o corte à metade. Registre a curva final e a sensação.</p></li>
+</ol>
+</div>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<table style="width:88%;">
+<caption>Mapeamento de tópicos de ajuda do Capítulo 3</caption>
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Um mapa de frequências e o mascaramento</td>
+<td style="text-align: left;"><code>eq-frequency-map</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Subtraia primeiro, some depois</td>
+<td style="text-align: left;"><code>eq-subtract-first</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">O EQ de modelagem de três bandas do Yeban</td>
+<td style="text-align: left;"><code>eq-three-band</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Arrastar na curva</td>
+<td style="text-align: left;"><code>eq-curve-drag</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Correções comuns por banda</td>
+<td style="text-align: left;"><code>eq-common-bands</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Limites e erros comuns</td>
+<td style="text-align: left;"><code>eq-boundaries</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: use diagramas e exemplos de frequência para afiar o julgamento de EQ, em vez de tratar “mais brilhante” como a resposta.</p></li>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Resenhas da Sound On Sound: leia resenhas de EQ e equipamentos de monitoração, e treine o mapeamento entre bandas de frequência e impressões de escuta.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='03-eq.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista general del mezclador — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="vista-general-del-mezclador">Vista general del mezclador</h1>
+<blockquote>
+<p>八音克谐，无相夺伦。<br />
+<em>Book of Documents, “Canon of Shun” (《尚书·舜典》)</em><br />
+Traducción: “Que los ocho sonidos armonicen, sin que uno usurpe el lugar de otro.” Mezclar deja que las pistas convivan sin enmascararse; el conjunto importa más que cualquier sonido aislado.</p>
+</blockquote>
+<p>Este capítulo sigue una señal desde una pista hasta el bus maestro: qué contiene una tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos y los buses, y dónde mirar la monitorización maestra y la sonoridad. Los parámetros individuales de cada efecto quedan fuera de alcance.</p>
+<h2 id="tiras-de-canal-y-cadenas-de-inserción">Tiras de canal y cadenas de inserción</h2>
+<h3 id="abrir-la-consola-del-mezclador">Abrir la consola del mezclador</h3>
+<p>Pulsa X, o cambia a la consola del mezclador en el dock inferior (F8 también es una tecla directa). Cada pista tiene una tira de canal: su fader de volumen arriba, el panorama, silencio/solo y la entrada a la cadena de dispositivos de esa pista. Todas las pistas acaban sumando en el bus maestro.</p>
+<p>Mezcla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Restablecer el fader maestro a 0 dB pone a cero el fader maestro en un paso — eso es un atajo para el bus maestro y no toca ningún fader de pista. El inspector izquierdo (I) muestra los mismos detalles de la tira de canal de la pista seleccionada; es el mismo estado que el mezclador, así que los cambios en cualquiera de los dos lados coinciden.</p>
+<figure class="manual-fig">
+<img src="figures/ch07-mixer-console.png" />
+<figcaption>La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados</figcaption>
+</figure>
+<h3 id="cadena-de-dispositivos-primero-los-instrumentos-después-los-efectos">Cadena de dispositivos: primero los instrumentos, después los efectos</h3>
+<p>Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los efectos, y el orden es el orden del flujo de señal. La pestaña inferior del rack de dispositivos (F9) permite añadir/quitar dispositivos y conmutar el bypass; el bypass es por dispositivo y no es lo mismo que eliminar un dispositivo.</p>
+<p>El menú Pista puede insertar tres dispositivos habituales directamente en la pista actual: ecualizador paramétrico (conformación de frecuencias), reverberación espacial (sensación de espacio) y compresor dinámico (domar la dinámica, traer un sonido hacia adelante). Los parámetros de dispositivo se pueden automatizar: expande un carril de automatización en el área de arreglo (A) y los cambios de parámetro a lo largo del tiempo se registran con el proyecto y se aplican en la exportación (capítulo 6).</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Orden de la señal: instrumento <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> inserciones (orden de cadena) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> fader/panorama <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> bus maestro</figcaption>
+</figure>
+<h2 id="envíos-buses-y-la-sala-de-control">Envíos, buses y la sala de control</h2>
+<h3 id="envíos-y-buses-auxiliares">Envíos y buses auxiliares</h3>
+<p>Un envío encamina una copia de la señal de una ruta a otra ruta; una pista de bus auxiliar (Pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Nueva pista de bus auxiliar) recibe esos envíos para sumar o procesar en grupo. Los envíos se pueden crear y eliminar desde la interfaz y ajustar su ganancia; cuando no se cumplen las condiciones de creación, la interfaz indica el motivo en lugar de fallar en silencio.</p>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<h3 id="sala-de-control">Sala de control</h3>
+<p>Mezcla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Mostrar/Ocultar sala de control (atajo F4) abre una zona separada de monitorización maestra: nivel del bus maestro y lecturas de sonoridad, que te permiten fijar el volumen general sin tocar ningún fader de pista. Es distinta de la consola inferior del mezclador: la primera rige «lo que oyes en general», la segunda «cómo se equilibra cada pista».</p>
+<figure class="manual-fig">
+<img src="figures/ch07-control-room.png" />
+<figcaption>El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad</figcaption>
+</figure>
+<h2 id="reparto-de-trabajo-con-el-manual-de-mezcla">Reparto de trabajo con el manual de mezcla</h2>
+<p>Este capítulo es solo una vista general: dónde encontrar los controles, a grandes rasgos cómo fluye una señal y cómo se cablean los envíos y los buses. Los parámetros, rangos y usos típicos de cada efecto pertenecen al manual separado de mezcla y efectos, que los documenta con los nombres reales de parámetro del código. Ambos coinciden en el enfoque: este capítulo dice «dónde», ese volumen dice «cómo ajustar».</p>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Abrir el mezclador / tira de canal</td>
+<td style="text-align: left;"><code>mixer-channel-strip</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Orden de la cadena de inserción</td>
+<td style="text-align: left;"><code>mixer-insert-chain</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Envíos y buses auxiliares</td>
+<td style="text-align: left;"><code>mixer-sends-buses</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sala de control</td>
+<td style="text-align: left;"><code>mixer-control-room</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Reparto con el manual de mezcla</td>
+<td style="text-align: left;"><code>mixer-manual-division</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Encontrar las tiras de canal y la cadena de dispositivos, explicar el orden de una señal, crear un bus auxiliar con un envío y saber dónde vive la monitorización maestra.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Pulsa X para abrir el mezclador, inserta un ecualizador paramétrico en una pista y haz bypass/restaura una vez desde el rack de dispositivos; crea una pista de bus auxiliar, añade un envío desde la pista original y baja su ganancia; pulsa F4 para la sala de control y lee el nivel del bus maestro; por último restablece el fader maestro a 0 dB y confirma que los faders de pista no se movieron.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch07-mixer-overview.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

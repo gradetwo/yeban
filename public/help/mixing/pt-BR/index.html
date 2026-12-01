@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixagem — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1>Mixagem</h1>
+<p><a href="/help/pdf/yeban-manual-mixing-pt-BR.pdf">Baixar a versão em PDF</a></p>
+<ol class="manual-toc">
+<li><a href="01-overview.html">Visão Geral da Mixagem</a></li>
+<li><a href="02-gain-structure.html">Estrutura de Ganho</a></li>
+<li><a href="03-eq.html">Equalização (EQ)</a></li>
+<li><a href="04-dynamics.html">Processamento de Dinâmica</a></li>
+<li><a href="05-space-effects.html">Efeitos de Espaço</a></li>
+<li><a href="06-modulation-coloration.html">Modulação e Coloração</a></li>
+<li><a href="07-stereo-image.html">Imagem Estéreo e Pan</a></li>
+<li><a href="08-automation.html">Mixagem com Automação</a></li>
+<li><a href="09-bus-mastering.html">Introdução a buses e masterização</a></li>
+<li><a href="10-from-rough-mix-to-finished.html">Do Rough Mix ao Acabamento: Um Percurso Completo de uma Música</a></li>
+<li><a href="11-advanced-workflow.html">Laboratório Avançado de Mixagem</a></li>
+<li><a href="12-hiphop-rap-mixing.html">Mixagem de Hip-Hop e Rap</a></li>
+</ol>
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='index.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

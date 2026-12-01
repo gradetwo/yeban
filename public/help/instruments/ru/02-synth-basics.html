@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Основы синтезатора — Инструменты и синтезаторы — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="основы-синтезатора">Основы синтезатора</h1>
+<blockquote>
+<p>不徐不疾，得之于手而应于心。<br />
+<em>《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)</em><br />
+Ни слишком быстро, ни слишком медленно — рука находит, а ум следует. Примечание: у параметров синтезатора нет единственно правильного значения; уравновешивайте то, что слышите, с тем, что чувствуете.</p>
+</blockquote>
+<p>Эта глава объясняет цепь сигнала встроенного полисинтезатора, его девять проецируемых параметров и точные значения шести заводских пресетов. Имена параметров, диапазоны и значения по умолчанию взяты из кода проецирования устройств движка; значения воспроизведены без обработки, кроме округления.</p>
+<h2 id="цепь-сигнала">Цепь сигнала</h2>
+<p>Встроенный синтезатор использует один пул голосов фиксированного размера на дорожку, вмещающий не более 16 звучащих голосов. У каждого голоса две ветви осцилляторов, четырёхполюсный лестничный фильтр нижних частот и амплитудная огибающая. Обе ветви берут звук из одних и тех же пяти волновых таблиц: <code>hollow</code>, <code>organ</code>, <code>vocal</code>, <code>metallic</code> и <code>glass</code>. У каждой ветви свой уровень и расстройка; ветви смешиваются до фильтра нижних частот и огибающей.</p>
+<div class="center">
+
+</div>
+<p>Фильтр — четырёхполюсный лестничный фильтр нижних частот. Устройство ограничивает частоту среза диапазоном от 20 Гц до 0,45 частоты дискретизации; резонанс и драйв — значения ручек от 0 до 1. При драйве 0 каскад искажения обходится бит-в-бит; при 1 он даёт +36 дБ предусиления, а между ними распределяется равномерно в дБ. Выход самокомпенсируется, поэтому повышение драйва меняет гармоники, а не общую громкость.</p>
+<p>Амплитудная огибающая — фиксированная ADSR: атака 5 мс, спад 80 мс, sustain 0,7 и освобождение 50 мс. Текущий интерфейс не предоставляет регулируемых ручек ADSR, а также LFO, матрицы модуляции или отдельных управлений ступенями огибающей. Не применяйте здесь имена управлений из других синтезаторов. Если их подключат позже, сначала найдите соответствующее проецирование параметров в коде, затем расширяйте эту главу.</p>
+<h2 id="девять-проецируемых-параметров">Девять проецируемых параметров</h2>
+<p>Встроенный синтезатор читает имена параметров цепочки устройств без учёта регистра. Таблица перечисляет девять параметров, их допустимые диапазоны и значения по умолчанию. «Отсутствует» и «записано как 0» — разные вещи: отсутствие <code>osc2_level</code> означает, что вторая ветвь выключена, а явный 0 тоже означает выключено; отсутствие <code>cutoff_hz</code> обходит весь фильтр, тогда как явный 0 ограничивается устройством до 20 Гц.</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Параметр</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Допустимый диапазон</th>
+<th style="text-align: left;">По умолчанию при отсутствии</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>cutoff_hz</code> (алиас <code>cutoff</code>)</td>
+<td style="text-align: left;">Срез ФНЧ</td>
+<td style="text-align: left;">20 Гц–0,45×частоты дискретизации</td>
+<td style="text-align: left;">Фильтр обойдён</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>resonance</code> (алиас <code>res</code>)</td>
+<td style="text-align: left;">Резонанс ФНЧ</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>drive</code></td>
+<td style="text-align: left;">Драйв/искажение фильтра</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_wave</code></td>
+<td style="text-align: left;">Волновая таблица первой ветви</td>
+<td style="text-align: left;">0–4 (с округлением)</td>
+<td style="text-align: left;">0 (hollow)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_wave</code></td>
+<td style="text-align: left;">Волновая таблица второй ветви</td>
+<td style="text-align: left;">0–4 (с округлением)</td>
+<td style="text-align: left;">0 (hollow)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc1_level</code></td>
+<td style="text-align: left;">Уровень первой ветви</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">1.0 (полный)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc1_detune_cents</code></td>
+<td style="text-align: left;">Расстройка первой ветви</td>
+<td style="text-align: left;">±4800 центов</td>
+<td style="text-align: left;">0.0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>osc2_level</code></td>
+<td style="text-align: left;">Уровень второй ветви</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.0 (выкл.)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>osc2_detune_cents</code></td>
+<td style="text-align: left;">Расстройка второй ветви</td>
+<td style="text-align: left;">±4800 центов</td>
+<td style="text-align: left;">0.0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/synth-device-params.png" />
+<figcaption>Девять параметров синтезатора и показания карточки устройства</figcaption>
+</figure>
+<p>Отображение индексов волновых таблиц фиксировано: 0 = <code>hollow</code>, 1 = <code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Нефинитные или отрицательные значения трактуются как 0; целые выше 4 ограничиваются устройством до последней таблицы, а не превращаются в тишину. Когда уровень ветви равен 0, эта ветвь не выполняет ни одного сэмпла; это бит-точный обход, а не умножение на ноль.</p>
+<h2 id="значения-параметров-шести-заводских-пресетов">Значения параметров шести заводских пресетов</h2>
+<p>Две таблицы ниже дают все девять параметров каждого пресета. Столбца «огибающая» или «LFO» нет, потому что текущие пресеты не содержат таких параметров.</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Пресет</th>
+<th style="text-align: right;"><code>cutoff_hz</code></th>
+<th style="text-align: right;"><code>resonance</code></th>
+<th style="text-align: right;"><code>drive</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">2400</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1800</td>
+<td style="text-align: right;">0.15</td>
+<td style="text-align: right;">0.10</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2200</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">4200</td>
+<td style="text-align: right;">0.30</td>
+<td style="text-align: right;">0.15</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">3600</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">420</td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;">0.25</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Пресет</th>
+<th style="text-align: right;"><code>osc1_wave</code></th>
+<th style="text-align: right;"><code>osc2_wave</code></th>
+<th style="text-align: right;"><code>osc1_level</code></th>
+<th style="text-align: right;"><code>osc1_detune</code></th>
+<th style="text-align: right;"><code>osc2_level</code></th>
+<th style="text-align: right;"><code>osc2_detune</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">+5</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">-8</annotation></semantics></math></td>
+<td style="text-align: right;">0.55</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">+8</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
+<td style="text-align: right;">0.50</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">+11</annotation></semantics></math></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">+4</annotation></semantics></math></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
+<td style="text-align: right;">0.35</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Таблицы <a href="#tab:preset-filter" data-reference-type="ref" data-reference="tab:preset-filter">[tab:preset-filter]</a> и <a href="#tab:preset-osc" data-reference-type="ref" data-reference="tab:preset-osc">[tab:preset-osc]</a> прямо задают характер каждого пресета: Hollow Lead — ветвь hollow с уровнем 90% плюс вторая ветвь той же таблицы с низким уровнем, что подходит для мягкого соло; Warm Organ открывает обе органные ветви и использует расстройку для органной плотности; Choir Pad берёт vocal как главную ветвь и hollow как вспомогательную, а его характер пэда возникает из таблицы vocal в сочетании с более низким срезом; FM Bell и Glass Pluck оба используют таблицы metallic/glass при высоком срезе, первый ярче, а второй короче; Sub Bass опускает срез до 420 Гц и оставляет только низ.</p>
+<h3 id="три-знаковых-синтезатора-три-характера-субтрактивного-синтеза">Три знаковых синтезатора: три характера субтрактивного синтеза</h3>
+<p>Таблица параметров говорит, что есть сейчас; она не говорит, зачем играть так. Три инструмента из истории субтрактивного синтеза соответствуют трём приёмам этой главы: Minimoog превращает «меньше» в вес, Juno превращает «тонкое» в ширину, а TB-303 превращает «одну линию» в грув.</p>
+<p><strong>Minimoog (1970)</strong> упаковал комнатный модульный Moog в переносимый инструмент: три осциллятора, лестничный фильтр нижних частот и никаких вызываемых пресетов. Его урок — не «больше параметров лучше», а «каждой ветви нужна работа». В этой главе только две ветви, и это как раз упражнение: пусть <code>osc1</code> задаёт линию, затем используйте уровень и расстройку <code>osc2</code> для плотности; третий слой оставьте аранжировке, а не втискивайте в один патч. Yeban Sub Bass с фильтром на 420 Гц и одной органной ветвью — ещё один способ записать «меньше».</p>
+<p><strong>Juno-60/Juno-106 (1982/1984)</strong> использовали DCO и хорус, чтобы превратить «тонкое» в «широкое». Его хорус не добавляет настоящий третий осциллятор; он модулирует время и стереоразмещение. В этой главе нет эффекта хоруса, поэтому можно использовать лишь небольшую расстройку между двумя ветвями одной таблицы, скажем от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\pm5</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">\pm9</annotation></semantics></math> центов, а остальную ширину оставить позднейшим эффектам. Не утверждайте, что это равно хорусу Juno; это приближение доступными параметрами, а не копия.</p>
+<p><strong>TB-303 (1981)</strong> задумывался как басовый инструмент с одним осциллятором и фильтром для басистов, но танцпол превратил его в acid-соло. Он напоминает, что резонанс и срез — не украшение: они меняют восприятие высоты и грув. Повысьте <code>resonance</code> с 0,2 до 0,5 — гармоники вокруг среза подчёркиваются, и мелодический центр тяжести смещается; это не громкость, и <code>drive</code> не должен использоваться для компенсации. В Yeban нет управлений glide или accent в стиле 303; тренировать можно суждение «одна линия плюс один фильтр».</p>
+<p>Общий урок: сначала сделайте одну линию ясной, затем добавляйте вторую; слушайте фазу и расстройку, прежде чем говорить о плотности. Параметры — руки; слух — уши. Не позволяйте имени пресета слушать за вас.</p>
+<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь встроенной справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Цепь сигнала</td>
+<td style="text-align: left;"><code>synth-signal-chain</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Девять проецируемых параметров</td>
+<td style="text-align: left;"><code>synth-parameters</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Значения параметров шести заводских пресетов</td>
+<td style="text-align: left;"><code>synth-factory-presets</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Материалы Sound On Sound: сравните осцилляторы, фильтры и огибающие с рабочими уроками и реальными примерами на слух.</p></li>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Блог Ableton: разборы патчей синтезатора и рабочие процессы продюсеров, чтобы наполнить параметры музыкальным суждением.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='02-synth-basics.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

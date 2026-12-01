@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeiros passos — Manual do Usuário do Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Manual do Usuário do Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="ch:quickstart">Primeiros passos</h1>
+<blockquote class="classquote">
+<p>不积跬步，无以至千里。</p>
+<p><em>Xunzi, “Encouraging Learning” (《荀子·劝学》)</em></p>
+<p>Tradução: “Sem acumular pequenos passos, não se chega a mil li.” Este capítulo leva você da instalação à sua primeira exportação, um passo de cada vez: primeiro faça soar, depois refine.</p>
+</blockquote>
+<p>O Yeban é uma estação de trabalho de áudio digital (DAW) de código aberto: um mecanismo de áudio em tempo real de baixa latência, em Rust puro, com uma GUI nativa em Slint e uma superfície completa de ferramentas MCP. Uma pessoa no desktop e um agente de IA podem trabalhar no mesmo projeto lado a lado. Este capítulo leva você da instalação à sua primeira exportação, usando apenas recursos que realmente existem.</p>
+<h2 id="instalação-e-primeira-execução">Instalação e primeira execução</h2>
+<h3 id="escolha-um-método-de-instalação">Escolha um método de instalação</h3>
+<p>A rota mais fácil são os instaladores nightly na tabela de Download do <code>README.md</code> (eles acompanham o <code>main</code> e não são assinados): um MSI para Windows x86_64, imagens DMG para macOS (Apple Silicon e Intel) e pacotes DEB para Linux (x86_64 e arm64). Arquivos portáteis <code>.tar.gz</code> e <code>SHA256SUMS</code> estão na página da versão nightly.</p>
+<h5 id="compilar-a-partir-do-código-fonte">Compilar a partir do código-fonte</h5>
+<p>requer Rust 1.99.0 (fixado por <code>rust-toolchain.toml</code>; o <code>rustup</code> o instala automaticamente), um compilador C++ e <code>libclang</code> (o <code>yeban-dsp</code> gera bindings com o bindgen). No Ubuntu/Debian:</p>
+<pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app</code></pre>
+<p>Execute com <code>cargo run –release -p yeban-app</code>; adicione <code>– –headless</code> em uma máquina sem monitor. Em uma máquina com pouca memória, compile com <code>cargo build –profile release-small -p yeban-app</code>.</p>
+<figure id="fig:ch01-flow">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<figcaption>O caminho prático: instalar <span class="math inline">→</span> executar <span class="math inline">→</span> tour <span class="math inline">→</span> arranjar <span class="math inline">→</span> ouvir <span class="math inline">→</span> exportar</figcaption>
+</figure>
+<h3 id="primeira-execução-e-o-tour-de-integração">Primeira execução e o tour de integração</h3>
+<p>Na primeira execução, o aplicativo abre automaticamente o tour de integração (somente quando o estado persistido indica que deve: ele não reabre depois de dispensado com “não mostrar novamente” ou concluído). O tour percorre a página de boas-vindas, a barra de transporte, a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a biblioteca de sons. Cada passo navega a interface até a área que descreve. Para vê-lo novamente, use Ajuda <span class="math inline">→</span> Tour de integração.</p>
+<figure>
+<img src="figures/ch01-onboarding-tour.png" />
+<figcaption>O cartão de integração na primeira execução, parado no passo da “barra de transporte”</figcaption>
+</figure>
+<h2 id="visão-geral-da-interface">Visão geral da interface</h2>
+<h3 id="barra-de-menus-e-barra-de-transporte">Barra de menus e barra de transporte</h3>
+<p>A barra de menus tem oito grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir, Diagnóstico e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar, voltar para <code>001.01.000</code>, alternância de ciclo (C), metrônomo e contagem de entrada, além da exibição de andamento (BPM) e da entrada de toque. À direita fica o seletor de espaço de trabalho: Visão geral, Lançamento ao vivo, Arranjo linear e Mixer Console, mapeados para as teclas numéricas 1–4.</p>
+<figure>
+<img src="figures/ch01-main-window.png" />
+<figcaption>A janela principal com o projeto de demonstração interno aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior</figcaption>
+</figure>
+<h3 id="centro-a-área-de-arranjo">Centro: a área de arranjo</h3>
+<p>Cada faixa é uma linha: a parte esquerda é o cabeçalho da faixa (nome, mudo/solo, volume), e os clips ficam na linha do tempo à direita. Os clips podem ser arrastados, redimensionados pelas bordas, copiados (Cmd/Ctrl+C / Cmd/Ctrl+V), recortados (Cmd/Ctrl+X) e excluídos. Acima ficam a régua de compassos e os marcadores de seção; abaixo é possível expandir a faixa de acordes e as pistas de automação. Pressione Tab para abrir a Matriz de Disparo de Clips (visualização de Sessão) e disparar clips a partir de sua grade.</p>
+<h3 id="esquerda-inspetor-e-biblioteca-de-sons">Esquerda: inspetor e biblioteca de sons</h3>
+<p>O painel superior esquerdo é o inspetor de canal, mostrando o channel strip da faixa selecionada e os parâmetros de dispositivo; I o alterna. O painel inferior esquerdo é a biblioteca de sons, onde você navega por presets e bibliotecas SFZ. O primeiro botão na linha de ferramentas do cabeçalho da faixa é o Menu da faixa, que reúne todas as operações dessa faixa.</p>
+<h3 id="console-inferior-e-bordas">Console inferior e bordas</h3>
+<p>Três abas inferiores: Piano Roll (P / F7), console do Mixer (X / F8) e rack de dispositivos (F9); F3 maximiza/restaura o console. À direita é possível abrir a Sala de Controle (F4), mostrando a monitoração do master e as leituras de loudness. A barra de status na parte inferior mostra informações da seleção, reconhecimento de acordes em tempo real, dicas de atalhos e o status do dispositivo de áudio; abaixo dela fica o painel de visão geral da música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna.</p>
+<div id="tab:ch01-keys">
+<table>
+<caption>Teclas usadas neste capítulo (rótulos canônicos; Cmd+ no macOS, Ctrl+ nas demais plataformas)</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Tecla</th>
+<th style="text-align: left;">Ação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Espaço</td>
+<td style="text-align: left;">Reproduzir / pausar</td>
+</tr>
+<tr>
+<td style="text-align: left;">Shift+Espaço</td>
+<td style="text-align: left;">Retomar a partir do cursor</td>
+</tr>
+<tr>
+<td style="text-align: left;">C</td>
+<td style="text-align: left;">Alternância de reprodução em ciclo</td>
+</tr>
+<tr>
+<td style="text-align: left;">Enter</td>
+<td style="text-align: left;">Voltar ao início</td>
+</tr>
+<tr>
+<td style="text-align: left;">Tab / F5</td>
+<td style="text-align: left;">Troca de visualização / visualização de Sessão</td>
+</tr>
+<tr>
+<td style="text-align: left;">F6</td>
+<td style="text-align: left;">Visualização de Arranjo</td>
+</tr>
+<tr>
+<td style="text-align: left;">P / F7</td>
+<td style="text-align: left;">Piano Roll</td>
+</tr>
+<tr>
+<td style="text-align: left;">X / F8</td>
+<td style="text-align: left;">Console do Mixer</td>
+</tr>
+<tr>
+<td style="text-align: left;">F9</td>
+<td style="text-align: left;">Rack de dispositivos</td>
+</tr>
+<tr>
+<td style="text-align: left;">I</td>
+<td style="text-align: left;">Alternar o inspetor esquerdo</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cmd/Ctrl+S</td>
+<td style="text-align: left;">Salvar projeto</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cmd/Ctrl+Shift+S</td>
+<td style="text-align: left;">Salvar como</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td>
+<td style="text-align: left;">Desfazer / refazer</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cmd/Ctrl+T</td>
+<td style="text-align: left;">Dividir o clip selecionado no playhead</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="seu-primeiro-projeto">Seu primeiro projeto</h2>
+<h3 id="comece-vazio-ou-conheça-a-demonstração-primeiro">Comece vazio, ou conheça a demonstração primeiro</h3>
+<p>Um projeto usa a extensão <code>.yeban</code> e é o único formato de projeto: um contêiner guarda faixas, clips, notas, cadeias de dispositivos e os assets que eles usam.</p>
+<p>Arquivo <span class="math inline">→</span> Novo projeto vazio oferece um projeto apenas com o master bus. Se você executar sem especificar um projeto, o aplicativo abre um projeto de demonstração (bateria, baixo, pad, lead, cordas, percussão) para você explorar primeiro; ele não é o seu arquivo de trabalho, então editá-lo não pode fazer você perder nada seu.</p>
+<h3 id="crie-uma-faixa-coloque-um-clip-reproduza">Crie uma faixa, coloque um clip, reproduza</h3>
+<p>Em um projeto vazio, crie uma faixa de áudio a partir do Menu da faixa; escolha um preset ou instrumento SFZ na biblioteca de sons e coloque um clip de áudio na linha do tempo. Pressione Espaço para reproduzir — o transporte mostra a posição e o andamento. Para repetir uma passagem em loop, pressione C e selecione um intervalo. Se um clip cair no lugar errado, arraste-o ou arraste sua borda para redimensionar; para dividi-lo no playhead, selecione-o e pressione Cmd/Ctrl+T.</p>
+<figure>
+<img src="figures/ch01-first-clip.png" />
+<figcaption>Um clip colocado na faixa 1 de um projeto vazio, com o playhead no meio do clip</figcaption>
+</figure>
+<h3 id="salvar-e-exportar">Salvar e exportar</h3>
+<p>Arquivo <span class="math inline">→</span> Salvar projeto (Cmd/Ctrl+S) grava de volta no arquivo original; Arquivo <span class="math inline">→</span> Salvar como (Cmd/Ctrl+Shift+S) muda o nome ou o local. Salvar é atômico, então uma queda de energia no meio da gravação não pode deixar um arquivo escrito pela metade.</p>
+<p>A exportação WAV da mixagem completa fica no menu Arquivo. A exportação de stems renderiza cada faixa de nó de origem em um WAV Float de 32 bits em um diretório de saída fixo, e produz um índice <code>stems-manifest.json</code> mais um recibo de exportação de uma linha. O master bus não produz arquivo, mas é nomeado na lista de ignorados — isso não é uma faixa descartada.</p>
+<figure>
+<img src="figures/ch01-export-dialog.png" />
+<figcaption>A caixa de diálogo de exportação e o recibo/mensagem resultante</figcaption>
+</figure>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<div id="tab:ch01-help">
+<table>
+<caption>Seções deste capítulo <span class="math inline">→</span> âncoras de ajuda no aplicativo</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Tópico de ajuda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Instalação e primeira execução</td>
+<td style="text-align: left;"><code>getting-started-install</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Tour de integração</td>
+<td style="text-align: left;"><code>getting-started-onboarding</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Barra de menus e barra de transporte</td>
+<td style="text-align: left;"><code>interface-transport</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Área de arranjo</td>
+<td style="text-align: left;"><code>interface-arrangement</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Inspetor e biblioteca de sons</td>
+<td style="text-align: left;"><code>interface-inspector-library</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Console inferior e bordas</td>
+<td style="text-align: left;"><code>interface-console</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Novo projeto / projeto de demonstração</td>
+<td style="text-align: left;"><code>project-new-demo</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Faixa, clip e reprodução</td>
+<td style="text-align: left;"><code>project-first-arrange</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Salvar e exportar</td>
+<td style="text-align: left;"><code>project-save-export</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="o-que-você-será-capaz-de-fazer">O que você será capaz de fazer</h5>
+<p>Completar todo o fluxo — instalar, executar, criar uma faixa, colocar um clip, reproduzir e exportar — e nomear as cinco áreas principais da interface.</p>
+<h5 id="exercício-prático">Exercício prático</h5>
+<p>Crie um projeto vazio, coloque um clip de áudio de demonstração na faixa 1; pressione Espaço para reproduzir e C para repetir dois compassos em loop; salve com Cmd/Ctrl+S; exporte um WAV da mixagem completa e um conjunto de stems; por fim, reabra via Arquivo <span class="math inline">→</span> Abrir / Restaurar e verifique se o clip ainda está lá.</p>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch01-quickstart.html';var BOOK='Manual do Usuário do Yeban';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

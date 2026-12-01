@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrumentos plugin — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="instrumentos-plugin">Instrumentos plugin</h1>
+<blockquote>
+<p>它山之石，可以攻玉。<br />
+<em>《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"</em><br />
+Traducción: Las piedras de otra colina pueden pulir el jade. Nota: los instrumentos plugin de terceros traen fuentes de sonido externas — pero primero comprende los límites del escaneo, la carga y el renderizado sin conexión.</p>
+</blockquote>
+<p>Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3 locales, eliges una clase de instrumento, lo cargas en la pista MIDI actual y el proyecto gana un dispositivo de “instrumento externo”. No es la misma implementación que el sinte integrado o el sampler SFZ: sus parámetros no están en la tarjeta de dispositivo de Yeban, y la reproducción en tiempo real no lo ejecuta; el sonido real ocurre en la exportación sin conexión y en la vista previa de toda la canción. Este capítulo sigue esa ruta real y no convierte “puede escanear” en “puede tocar en directo”.</p>
+<h2 id="alcance-admitido">Alcance admitido</h2>
+<div class="center">
+<table style="width:89%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 20%" />
+<col style="width: 25%" />
+<col style="width: 28%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Formato</th>
+<th style="text-align: left;">Escaneo</th>
+<th style="text-align: left;">Carga</th>
+<th style="text-align: left;">Ejecución</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Instrumento VST3</td>
+<td style="text-align: left;">Sí</td>
+<td style="text-align: left;">Sí, como <code>ExternalInstrument</code></td>
+<td style="text-align: left;">No en tiempo real; la exportación sin conexión/la vista previa de toda la canción ejecuta el primero</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Efecto VST3</td>
+<td style="text-align: left;">Sí</td>
+<td style="text-align: left;">Sí, como <code>ExternalEffect</code></td>
+<td style="text-align: left;">Sin conexión: gana el primer efecto vinculado no omitido (no es este capítulo)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">CLAP</td>
+<td style="text-align: left;">No disponible</td>
+<td style="text-align: left;">No disponible</td>
+<td style="text-align: left;">La documentación del host dice “VST3 primero, CLAP después”; ahora no hay entrada CLAP</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">AU / Audio Unit</td>
+<td style="text-align: left;">No disponible</td>
+<td style="text-align: left;">No disponible</td>
+<td style="text-align: left;">El panel enumera solo VST3</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>La interfaz enumera solo VST3: el escaneo, el estado de fila, la ruta, la pista de destino y el botón de carga viven todos en el panel “Plugins y ARA”. CLAP y AU no están en el panel actual; no infieras la compatibilidad de formatos a partir de la nota de licencia CLAP del documento de arquitectura.</p>
+<h2 id="entrada-y-escaneo">Entrada y escaneo</h2>
+<p>Hay dos entradas: el botón “Plugins” de la fila de acciones locales del rack de dispositivos, y “+ Plugins y ARA...” en una cadena de dispositivos vacía. Ambas abren el mismo panel “Plugins y ARA”.</p>
+<div class="center">
+<table style="width:94%;">
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 30%" />
+<col style="width: 20%" />
+<col style="width: 24%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Propósito</th>
+<th style="text-align: left;">Valor</th>
+<th style="text-align: left;">Nota</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Directorios extra de escaneo</td>
+<td style="text-align: left;">Se añaden a las rutas de búsqueda predeterminadas</td>
+<td style="text-align: left;">Varios, separados por <code>;</code></td>
+<td style="text-align: left;">Solo afecta al escaneo; la carga sigue pasando el control de ruta</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Escaneo</td>
+<td style="text-align: left;">Lee los VST3 locales, una fila por clase</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Los plugins defectuosos quedan como filas de error en rojo; el panel no se aborta</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Fila</td>
+<td style="text-align: left;">Una clase por fila</td>
+<td style="text-align: left;">Clase/fabricante/instrumento o efecto/ARA/utilizable</td>
+<td style="text-align: left;">Un fallo a nivel de módulo tiene el nombre de clase vacío</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cargar en la pista actual</td>
+<td style="text-align: left;">Carga de validación y escritura de una definición de dispositivo</td>
+<td style="text-align: left;">Solo filas utilizables</td>
+<td style="text-align: left;">El texto de fallo va a la línea de resultado; sin respaldo predeterminado</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Las rutas de búsqueda predeterminadas dependen de la plataforma: Linux usa <code>~/.vst3</code> y <code>/usr/lib/vst3</code>; macOS usa <code>~/Library/Audio/Plug-Ins/VST3</code> y <code>/Library/Audio/Plug-Ins/VST3</code>; Windows usa <code>%COMMONPROGRAMFILES%/VST3</code>. Los directorios extra los proporciona el operador; los directorios inexistentes se omiten en silencio.</p>
+<p>Advertencia: un directorio de escaneo no es automáticamente un directorio cargable. El control de ruta reconoce las raíces de la variable de entorno <code>YEBAN_VST3_PATHS</code> más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un plugin encontrado en un directorio extra, pon el directorio en <code>YEBAN_VST3_PATHS</code> y reinicia; de lo contrario verás “escaneado pero carga rechazada”.</p>
+<h2 id="contrato-de-carga">Contrato de carga</h2>
+<p>Cargar no es “poner una ruta de archivo en el proyecto”; pasa por tres controles:</p>
+<ol>
+<li><p><strong>Forma</strong>: solo un paquete <code>.vst3</code> o una extensión de biblioteca dinámica de la plataforma.</p></li>
+<li><p><strong>Canonización</strong>: la ruta debe existir; los enlaces simbólicos se comprueban en forma canónica y no pueden escapar.</p></li>
+<li><p><strong>Origen</strong>: la ruta canónica debe estar bajo una raíz de plugins (<code>YEBAN_VST3_PATHS</code> más los valores predeterminados de la plataforma).</p></li>
+</ol>
+<p>Solo entonces se ejecuta la carga de validación: el host abre el módulo, activa la clase (o la primera clase de instrumento cuando no se nombra ninguna) y devuelve el error original en caso de fallo — sin recurrir nunca a un plugin predeterminado. Si tiene éxito, el proyecto recibe un dispositivo <code>ExternalInstrument</code>:</p>
+<p>- nombre del dispositivo = nombre de la instancia del plugin; - <code>latency_samples</code> = latencia informada por el plugin, incluida en el PDC de la pista; - vinculación <code>plugin</code> = ruta, nombre de clase y una instantánea de estado tomada en el momento de la carga; - <code>params</code> vacío — Yeban no asigna los parámetros del plugin a sus propios DeviceParams.</p>
+<p>La instantánea de estado se captura en la carga: el estado del procesador y el blob del controlador se codifican en la vinculación. Una captura fallida no hace fallar la carga, pero el proyecto guarda un estado vacío y se reabre con el valor predeterminado del plugin; un estado corrupto durante el renderizado falla de forma explícita en lugar de renderizar en silencio los valores predeterminados.</p>
+<h2 id="ejecución-no-en-directo-solo-exportación">Ejecución: no en directo, solo exportación</h2>
+<p>Este es el límite más importante del capítulo: <strong>cargar solo registra; la reproducción en tiempo real no ejecuta el plugin</strong>. El motor en tiempo real no tiene un ciclo de vida de instancia de plugin sin bloqueos; reproduce la fuente integrada de la pista (polisintetizador, caja de ritmos o SFZ). Si una pista solo tiene un instrumento externo y ningún parámetro de fuente integrada, la monitorización en tiempo real reproduce el polisintetizador predeterminado, no el plugin — no juzgues el plugin por la monitorización en directo.</p>
+<p>La exportación sin conexión y la vista previa de toda la canción sí ejecutan el plugin: el primer instrumento externo vinculado y no omitido de la pista gana sobre el sinte del motor y la vinculación del sampler; un segundo dispositivo vinculado y los dispositivos no vinculados no toman el control en silencio — van al recibo de renderizado como “segundo dispositivo vinculado, gana el primero” o “plugin no vinculado”. Un dispositivo vinculado que no carga hace fallar el renderizado de forma explícita, sin recurrir a una fuente integrada.</p>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<h2 id="uso-del-panel">Uso del panel</h2>
+<figure class="manual-fig">
+<img src="figures/plugin-panel-scan.png" />
+<figcaption>El panel “Plugins y ARA” está abierto; la lista VST3 de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta.</figcaption>
+</figure>
+<figure class="manual-fig">
+<img src="figures/plugin-panel-load.png" />
+<figcaption>El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “Pista de destino: &lt;nombre&gt;”, el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”.</figcaption>
+</figure>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<h2 id="ara-no-es-un-instrumento-plugin">ARA no es un instrumento plugin</h2>
+<p>El lado derecho del panel son sesiones ARA: vincular una ruta de plugin + wav, consultar una sesión, renderizar la salida. Gestiona el análisis/renderizado de audio en pista, no “montar un plugin como instrumento en una pista MIDI”. Las sesiones ARA están limitadas a 64; este capítulo no cubre los pasos de vinculación/renderizado ARA, solo señala que comparte el panel pero no es la misma cadena.</p>
+<h2 id="límites-y-riesgos">Límites y riesgos</h2>
+<ul>
+<li><p><strong>Sin ejecución en tiempo real.</strong> Los plugins solo se ejecutan en la exportación sin conexión/la vista previa de toda la canción; la monitorización en tiempo real reproduce una fuente integrada, posiblemente el polisintetizador predeterminado.</p></li>
+<li><p><strong>Sin editor de plugin residente.</strong> El panel solo escanea, carga y toma instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene asignación de parámetros. No puedes “abrir el plugin y ajustarlo” después de cargarlo.</p></li>
+<li><p><strong>Estado capturado solo en la carga.</strong> Los cambios internos del plugin posteriores a la carga no se reescriben automáticamente; recarga o espera a un editor posterior.</p></li>
+<li><p><strong>Sin aislamiento de fallos entre procesos.</strong> La fase 1 es un host en proceso; el aislamiento entre procesos/memoria compartida/watchdog de la arquitectura es fase 2. Un plugin defectuoso durante el escaneo o el renderizado sin conexión puede afectar al proceso de la aplicación; no lo trates como un sandbox.</p></li>
+<li><p><strong>CLAP/AU no disponibles.</strong> Solo se enumera VST3; no infieras la compatibilidad de formatos a partir de las notas de licencia de la arquitectura.</p></li>
+<li><p><strong>El “Commercial Plugin Host [v2.0.0 · Not implemented]” del rack de dispositivos es un marcador de posición antiguo.</strong> Se refiere a un futuro host comercial aislado, no al panel actual de registro VST3; las entradas reales son el botón “Plugins” del dock inferior y el “+ Plugins y ARA...” de la cadena vacía.</p></li>
+<li><p><strong>Un segundo instrumento externo no sustituye al primero.</strong> Gana el primer instrumento vinculado y no omitido; los demás van al recibo, nunca hay un cambio silencioso de fuente.</p></li>
+<li><p><strong>Los directorios extra de escaneo no son raíces cargables.</strong> Para cargar, el directorio debe estar en <code>YEBAN_VST3_PATHS</code>.</p></li>
+</ul>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Alcance admitido</td>
+<td style="text-align: left;"><code>plugin-formats</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Entrada y escaneo</td>
+<td style="text-align: left;"><code>plugin-scan</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Contrato de carga</td>
+<td style="text-align: left;"><code>plugin-load-contract</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ejecución: no en directo, solo exportación</td>
+<td style="text-align: left;"><code>plugin-execution</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Uso del panel</td>
+<td style="text-align: left;"><code>plugin-workflow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ARA no es un instrumento plugin</td>
+<td style="text-align: left;"><code>plugin-ara-boundary</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Límites y riesgos</td>
+<td style="text-align: left;"><code>plugin-limits</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: consulta el README y el código fuente para conocer los límites reales del escaneo de plugins, la carga y el renderizado sin conexión.</p></li>
+<li><p><a href="https://www.steinberg.net/cubase/" class="uri">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: comprende los formatos de plugin, el escaneo y la compatibilidad de proyectos desde el lado del host VST3.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='07-plugin-instruments.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

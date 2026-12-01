@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Чтение и запись нотации — Теория музыки — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="чтение-и-запись-нотации">Чтение и запись нотации</h1>
+<blockquote>
+<p>不积跬步，无以至千里；不积小流，无以成江海。<br />
+Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.<br />
+<em>Xunzi · Encouraging Learning</em><br />
+В чтении нотации нет короткого пути: каждый день разбирайте высоты и длительности одного такта, и страница постепенно станет движением в ваших руках. Сначала точность, потом скорость; переведите страницу в пиано-ролл, прежде чем пытаться читать с листа.</p>
+</blockquote>
+<h2 class="unnumbered" id="что-вы-сможете-после-этой-главы">Что вы сможете после этой главы</h2>
+<ul>
+<li><p>Читать ключ, размер и ключевые знаки нотоносца и называть высоту тона на заданной линейке или в промежутке.</p></li>
+<li><p>Переводить обычные ноты, паузы, точки и лиги в доли и длительности, а не угадывать по форме.</p></li>
+<li><p>Распознавать динамику, темп и распространённые знаки выразительности и примерно понимать, что они требуют от исполнителя.</p></li>
+<li><p>Переводить простую партитуру в названия нот, номера MIDI и строки пиано-ролла, затем вручную вводить её в Yeban.</p></li>
+</ul>
+<h2 id="нотоносец-линейки-и-промежутки-не-украшение">Нотоносец: линейки и промежутки — не украшение</h2>
+<p>Нотоносец состоит из пяти параллельных горизонтальных линеек. Промежутки между ними называются промежутками. Снизу вверх пять линеек и четыре промежутка обозначают по одной диатонической ступени; соседние линейки или промежутки различаются на натуральную ступень, а не на фиксированные два полутона. Ключ задаёт, от какой высоты тона начинается этот набор позиций, поэтому одна и та же линейка в скрипичном и басовом ключе означает совершенно разные ноты.</p>
+<p>Скрипичный ключ — самый распространённый. Его пять линеек снизу вверх: E4, G4, B4, D5 и F5; четыре промежутка: F4, A4, C5 и E5. Простая подсказка для запоминания — «E G B D F» снизу вверх, промежутки — «F A C E». Среднее до (C4) не находится внутри пяти линеек; оно стоит на короткой добавочной линейке под скрипичным нотоносцем. D4 — в промежутке над средним до, а E4 возвращается на первую линейку.</p>
+<p>Пять линеек басового ключа снизу вверх: G2, B2, D3, F3 и A3; четыре промежутка: A2, C3, E3 и G3. Среднее до стоит на первой добавочной линейке над басовым нотоносцем. В большом нотоносце скрипичный и басовый нотоносцы расположены один над другим, а среднее до находится между ними; при чтении большого нотоносца сначала определите, к какому нотоносцу относится нота, затем используйте его ключ.</p>
+<div class="center">
+<div class="center">
+<p><span>0.96</span></p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<p>Рисунок 9-1: линейки и промежутки скрипичного ключа, среднее до на добавочной линейке. Соседние линейки/промежутки — одна диатоническая ступень; E–F и B–C отстоят только на полутон, остальные соседние ступени — на два полутона.</p>
+</div>
+</div>
+<p>Не читайте, пересчитывая каждую линейку от первой ноты. Сначала найдите опоры: среднее до, E4 на первой линейке и B4 на третьей линейке в скрипичном ключе; среднее до, G2 на первой линейке и D3 на третьей линейке в басовом ключе. Когда опоры закреплены, остальные ноты — ближайшие линейки и промежутки, и это гораздо быстрее.</p>
+<h2 id="ноты-паузы-и-длительности">Ноты, паузы и длительности</h2>
+<p>Форма ноты показывает длительность, а не высоту тона. Целая нота — полый овал; половинная добавляет штиль; четвертная закрашена и имеет штиль; восьмая добавляет один флажок; шестнадцатая — два флажка. Больше флажков означает меньшую длительность; каждый дополнительный флажок уменьшает длительность вдвое.</p>
+<p>В 4/4 целая нота длится четыре доли, половинная — две, четвертная — одну, восьмая — половину доли, шестнадцатая — четверть доли. Точка удлиняет ноту на половину её значения: половинная с точкой — три доли, четвертная с точкой — полторы доли. Лига соединяет соседние ноты одной высоты в один более длинный звук без повторной атаки; лиги через тактовую черту встречаются чаще всего.</p>
+<p>Пауза означает «здесь нет звука», а её длительности соответствуют названиям нот: целая пауза, половинная, четвертная, восьмая, шестнадцатая. Пауза — не пропущенная нота; это часть ритма. Музыка без пауз кажется постоянно сжатой и лишённой дыхания.</p>
+<div class="center">
+<div class="center">
+<p><span>0.94</span></p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<p>Рисунок 9-2: пропорциональные длины четырёх обычных значений в 4/4. Длина следует количеству долей, а не визуальному размеру головки ноты.</p>
+</div>
+</div>
+<div class="center">
+<table style="width:82%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 18%" />
+<col style="width: 16%" />
+<col style="width: 32%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Нота</th>
+<th style="text-align: left;">Доли в 4/4</th>
+<th style="text-align: left;">Пауза</th>
+<th style="text-align: left;">Примечание</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Целая</td>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">Целая пауза</td>
+<td style="text-align: left;">Основная единица такта</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Половинная</td>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">Половинная пауза</td>
+<td style="text-align: left;">Две половинные заполняют такт</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Четвертная</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">Четвертная пауза</td>
+<td style="text-align: left;">Самая распространённая единица доли</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Восьмая</td>
+<td style="text-align: left;">0.5</td>
+<td style="text-align: left;">Восьмая пауза</td>
+<td style="text-align: left;">Две восьмые равны одной четвертной</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Шестнадцатая</td>
+<td style="text-align: left;">0.25</td>
+<td style="text-align: left;">Шестнадцатая пауза</td>
+<td style="text-align: left;">Четыре шестнадцатые равны одной четвертной</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Четвертная с точкой</td>
+<td style="text-align: left;">1.5</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Добавляет половину; часто в паре с восьмой</td>
+</tr>
+</tbody>
+</table>
+<p>Таблица 9-1: обычные ноты, паузы и их значения в 4/4. Точки и лиги меняют звучащую длину; при чтении считайте их отдельно.</p>
+</div>
+<p>Размер стоит в начале нотоносца: верхнее число — количество долей в такте, нижнее — единица доли. 4/4 означает четыре доли в такте, где одна доля — четвертная нота; 6/8 означает шесть долей в такте, где одна доля — восьмая нота. Размер — не темп; темп задаётся BPM или темповым обозначением. 120 BPM в 4/4 означают 120 четвертных нот в минуту; 120 BPM в 6/8 — 120 восьмых нот в минуту.</p>
+<h2 id="ключевые-знаки-динамика-и-выразительность">Ключевые знаки, динамика и выразительность</h2>
+<p>Ключевые знаки стоят рядом с размером и с помощью диезов или бемолей сообщают, какие ноты повышены или понижены. Один диез обычно означает F♯, что соответствует соль мажору или ми минору; один бемоль обычно означает B♭, что соответствует фа мажору или ре минору. Ключевые знаки изменяют только отмеченные ступени гаммы; они не повышают каждую ноту гаммы. Связь ключевых знаков, гамм и ладов рассматривается в главе 4.</p>
+<p>Динамические обозначения стоят под нотами или между нотоносцами. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math> (piano) — тихо, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mi>p</mi></mrow><annotation encoding="application/x-tex">mp</annotation></semantics></math> (mezzo-piano) — умеренно тихо, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mi>f</mi></mrow><annotation encoding="application/x-tex">mf</annotation></semantics></math> (mezzo-forte) — умеренно громко, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math> (forte) — громко; знак <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>&lt;</mo><annotation encoding="application/x-tex">&lt;</annotation></semantics></math> — крешендо, а <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>&gt;</mo><annotation encoding="application/x-tex">&gt;</annotation></semantics></math> — диминуендо, оба меняются непрерывно на протяжении пассажа. Динамика — относительные уровни внутри одного произведения, а не абсолютные настройки громкости; одно и то же <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mi>f</mi></mrow><annotation encoding="application/x-tex">mf</annotation></semantics></math> может звучать совсем по-разному в тихом пассаже и в яростном.</p>
+<p>Знаки выразительности и артикуляции определяют, как играется нота. Лига означает связный пассаж; стаккато — коротко и отрывисто; акцент — нота должна выделяться; фермата — держать ноту или паузу. У них нет универсальных значений в миллисекундах; исполнители трактуют их по стилю. При чтении сначала распознайте знак, затем переведите его намерение в длительность, velocity и тембр.</p>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 22%" />
+<col style="width: 46%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Знак</th>
+<th style="text-align: left;">Название</th>
+<th style="text-align: left;">Что делать первым при чтении</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math> / <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mi>f</mi></mrow><annotation encoding="application/x-tex">mf</annotation></semantics></math> / <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math></td>
+<td style="text-align: left;">тихо / умеренно громко / громко</td>
+<td style="text-align: left;">Задать динамический уровень пассажа; не прыгать от ноты к ноте</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>&lt;</mo><annotation encoding="application/x-tex">&lt;</annotation></semantics></math> / <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>&gt;</mo><annotation encoding="application/x-tex">&gt;</annotation></semantics></math></td>
+<td style="text-align: left;">крешендо / диминуендо</td>
+<td style="text-align: left;">Менять непрерывно по всему пассажу, а не только на последней ноте</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Точка над головкой ноты</td>
+<td style="text-align: left;">стаккато</td>
+<td style="text-align: left;">Укоротить ноту и оставить промежуток</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Короткая линия над нотой</td>
+<td style="text-align: left;">тенуто</td>
+<td style="text-align: left;">Держать ноту полностью, возможно чуть дольше</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Угловатый знак над нотой</td>
+<td style="text-align: left;">акцент</td>
+<td style="text-align: left;">Усилить атаку и вес этой ноты</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Дуга над несколькими нотами</td>
+<td style="text-align: left;">лига</td>
+<td style="text-align: left;">Играть легато; не атаковать заново между нотами</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Полукруг над нотой</td>
+<td style="text-align: left;">фермата</td>
+<td style="text-align: left;">Держать ноту или паузу; длительность решают исполнитель или дирижёр</td>
+</tr>
+</tbody>
+</table>
+<p>Таблица 9-2: распространённые динамические и выразительные знаки. Сначала узнайте знак, затем решайте длительность, динамику и тембр; не запоминайте только названия.</p>
+</div>
+<h2 id="зачем-существуют-цзяньпу-и-tab">Зачем существуют цзяньпу и TAB</h2>
+<p>Цзяньпу использует 1–7 для семи натуральных ступеней гаммы и 0 для паузы; точка над или под цифрой повышает или понижает октаву, а линия под цифрой уменьшает длительность вдвое. Она хороша для обучения пению, народной музыки и быстрых схем: цифры прямо соответствуют сольфеджио, а транспозиция видна легко. Её слабость — отсутствие фиксированных позиций высоты тона нотоносца и информации о голосоведении; обращения, плотную гармонию и многоголосие по ней читать труднее, чем по нотоносцу.</p>
+<p>TAB (гитарная табулатура) использует струны и лады: шесть линеек для шести струн, число на каждой линейке даёт лад. Она хороша для гитаристов и басистов, потому что говорит, куда ставить палец, но не даёт напрямую названий нот, регистра или гармонической функции, и инструменты с разным строем не могут использовать одну TAB. TAB — не упрощённый нотоносец; это другая координата исполнения.</p>
+<p>Ни одна из трёх систем не заменяет другие: нотоносец лучше всего подходит для фиксированной высоты тона и многоголосия, цзяньпу — для сольфеджио и преподавания, TAB — для конкретной инструментальной аппликатуры. При записи вы можете набросать мелодию в цзяньпу, проверить гармонию по нотоносцу и дать гитаристу TAB; в Yeban всё это в конечном счёте становится строками высоты тона и длительностями.</p>
+<h2 id="перевод-партитуры-в-пиано-ролл">Перевод партитуры в пиано-ролл</h2>
+<p>В Yeban сейчас нет встроенного вида нотоносца и нет рабочего входа импорта MusicXML; чтение по-прежнему происходит на бумаге или во внешней партитуре, затем вы вручную переносите высоту тона, длительность и velocity в пиано-ролл. Порядок перевода:</p>
+<ol>
+<li><p>Сначала прочитайте ключ, чтобы определить значение каждой линейки; затем ключевые знаки, чтобы помнить, какие ноты повышены или понижены; затем размер, чтобы знать количество долей в такте.</p></li>
+<li><p>Переведите позиции нот в названия, затем в номера MIDI: C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71, C5 = 72.</p></li>
+<li><p>Помните, что соседние линейки/промежутки нотоносца — диатонические ступени, а не фиксированные полутоны. E–F и B–C — один полутон, поэтому в ролле они на одну строку друг от друга; C–D, D–E, F–G, G–A и A–B — два полутона, поэтому они на две строки друг от друга. Ищите номер MIDI по названию ноты; не умножайте количество линеек на два.</p></li>
+<li><p>Переведите длительности в доли, затем в ячейки ролла. При 4/4 и 120 BPM четвертная нота — одна доля; если сетка ролла основана на шестнадцатых, четвертная занимает четыре ячейки. Точки, лиги и продолжения через тактовую черту требуют дополнительной длины; не судите только по форме ноты.</p></li>
+<li><p>Переведите динамику в velocity; записывайте крешендо/диминуендо как постепенное изменение по пассажу; укорачивайте стаккато и оставляйте промежутки; связные ноты перекрывайте или хотя бы соединяйте. Ролл не читает знаки нотации, поэтому всё это делается вручную.</p></li>
+</ol>
+<figure class="manual-fig">
+<img src="figures/piano-roll-staff-mapping.png" />
+<figcaption>Названия нот нотоносца, сопоставленные со строками пиано-ролла</figcaption>
+</figure>
+<p><span>Названия нот нотоносца, сопоставленные со строками пиано-ролла</span></p>
+<p><strong>Примечание об охвате:</strong> в Yeban нет отображения нотоносца, цзяньпу или TAB, нет автоматического распознавания партитуры и нет входа импорта MusicXML; пиано-ролл показывает только строки высоты тона, длительности и velocity, но не ключи, ключевые знаки, динамику или лиги. Перевод вы должны делать сами; приложение не решит, нужно ли повысить ноту по ключевому знаку, и не превратит стаккато в короткие ноты автоматически.</p>
+<h2 id="нотация-и-пиано-ролл-в-реальных-песнях">Нотация и пиано-ролл в реальных песнях</h2>
+<ul>
+<li><p><strong>Бетховен, «Ода к радости»</strong>: использует пять соседних ступеней гаммы, что делает её идеальной для сравнения цифровой нотации, шагов по линейкам нотоносца и высоты строк пиано-ролла Yeban рядом.</p></li>
+<li><p><strong>«Twinkle, Twinkle, Little Star»</strong>: повторяющаяся тоника в начале и восходящая квинта визуально дают ясный скачок по нотоносцу и прыжок на семь полутонов в пиано-ролле.</p></li>
+<li><p><strong>Тереза Тенг, «The Moon Represents My Heart» (月亮代表我的心)</strong>: пунктирные ритмы и связанные ноты на нотоносце прямо соответствуют удлинённым полосам нот в пиано-ролле Yeban.</p></li>
+</ul>
+<h2 id="упражнения">Упражнения</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>В скрипичном ключе какие высоты тона находятся на первой линейке, третьей линейке и среднем до? Дайте их номера MIDI.</p>
+<p>Ответ: первая линейка E4 (64), третья линейка B4 (71), среднее до C4 (60, на добавочной линейке под нотоносцем).</p></li>
+<li><p>В 4/4 сколько долей у половинной ноты с точкой и четвертной с точкой? Сколько четвертных с точкой помещается в один такт?</p>
+<p>Ответ: половинная с точкой — 3 доли; четвертная с точкой — 1.5 доли; две четвертные с точкой занимают 3 доли, а одна четвертная — оставшуюся долю, поэтому три четвертные с точкой (4.5 доли) не помещаются.</p></li>
+<li><p>Ключевые знаки с одним диезом обычно соответствуют каким двум тональностям, и какая нота повышена?</p>
+<p>Ответ: соль мажор или ми минор; F повышается до F♯.</p></li>
+<li><p>Переведите C4–D4–E4–F4–G4 в номера MIDI и укажите, сколько строк разделяют каждую пару в ролле.</p>
+<p>Ответ: 60, 62, 64, 65, 67; C–D две строки, D–E две строки, E–F одна строка, F–G две строки (считая строки полутонов).</p></li>
+<li><p>В Yeban скопируйте пример из четырёх нот C4, E4, G4, C5 как четвертные и сделайте последнюю ноту тише. Укажите порядок действий.</p>
+<p>Ответ: создайте проект 4/4 и откройте пиано-ролл; найдите строки по C4=60, E4=64, G4=67, C5=72; запишите каждую ноту как одну долю; выберите последнюю ноту и снизьте её velocity; воспроизведите для проверки высоты тона и долей.</p></li>
+</ol>
+</blockquote>
+<h2 id="карта-тем-справки">Карта тем справки</h2>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 28%" />
+<col style="width: 46%" />
+<col style="width: 18%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+<th style="text-align: left;">Примечание</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Нотоносец и ключи</td>
+<td style="text-align: left;"><code>music-theory-staff</code></td>
+<td style="text-align: left;">Рисунок 9-1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ноты и паузы</td>
+<td style="text-align: left;"><code>music-theory-staff-note-values</code></td>
+<td style="text-align: left;">Таблица 9-1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Ключевые знаки, динамика, выразительность</td>
+<td style="text-align: left;"><code>music-theory-dynamics</code></td>
+<td style="text-align: left;">Таблица 9-2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Цзяньпу и TAB</td>
+<td style="text-align: left;"><code>music-theory-jianpu-tab</code></td>
+<td style="text-align: left;">понятие</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Партитура в пиано-ролл</td>
+<td style="text-align: left;"><code>music-theory-piano-roll-notation</code></td>
+<td style="text-align: left;">операция</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Упражнения</td>
+<td style="text-align: left;"><code>music-theory-ch9-practice</code></td>
+<td style="text-align: left;">ответы в конце главы</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
+<ul>
+<li><p><strong>Open Music Theory, «Basic notation».</strong> <a href="https://openmusictheory.github.io/basicNotation.html" class="uri">https://openmusictheory.github.io/basicNotation.html</a> — систематический обзор нотоносца, ключей, нот и пауз.</p></li>
+<li><p><strong>YouTube, «How to Read Sheet Music from Scratch».</strong> <a href="https://www.youtube.com/watch?v=6aj-mI_J3ww" class="uri">https://www.youtube.com/watch?v=6aj-mI_J3ww</a> — начинается с нотоносца и ключа и показывает чтение простой мелодии.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch09-reading-notation.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

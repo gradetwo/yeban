@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Som e altura — Teoria Musical para o Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Teoria Musical para o Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="som-e-altura">Som e altura</h1>
+<blockquote class="classquote">
+<p>凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。<br />
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.</p>
+<p><em>The Book of Rites · The Record of Music, “The Origin of Music”</em></p>
+<p>O som não é inventado do nada: o mundo toca o coração, e o coração responde. A altura é apenas a face mais audível dessa resposta; frequência, duração, sonoridade e timbre juntos formam a nota que se ouve.</p>
+</blockquote>
+<p><span id="sec:sound-and-pitch" data-label="sec:sound-and-pitch"></span></p>
+<h2 class="unnumbered" id="o-que-você-poderá-fazer-após-este-capítulo">O que você poderá fazer após este capítulo</h2>
+<ul>
+<li><p>Dado um nome de nota (C4, A4, F<span class="math inline">♯</span>3), localizá-lo no teclado de um piano e nas fileiras de altura do Piano Roll do Yeban.</p></li>
+<li><p>Converter entre nomes de notas, frequências e números MIDI com a fórmula da frequência; conhecer os pontos de referência A4 = 440 Hz, dó central = C4 e MIDI 60 = C4.</p></li>
+<li><p>Explicar o que uma oitava, um semitom e o temperamento igual de 12 tons resolvem, cada um, sem confundir nomes de notas, solfejo e notação numerada.</p></li>
+</ul>
+<h2 id="quatro-dimensões-de-um-som">Quatro dimensões de um som</h2>
+<p>Aquilo que ouvimos como “uma nota” tem pelo menos quatro dimensões independentes. A teoria governa principalmente as duas primeiras; a gravação e a mixagem governam principalmente as duas últimas.</p>
+<div class="description">
+<p>O quanto um som parece agudo ou grave; determinada por sua frequência fundamental. Frequência maior significa altura maior. A unidade é o hertz (Hz), vibrações por segundo.</p>
+<p>O tempo que uma nota dura. É definida pelo início e pelo fim da nota e é a matéria-prima do ritmo e do compasso.</p>
+<p>O quanto um som parece alto; relacionada à amplitude, à distribuição espectral e à monitoração. No Yeban, isso corresponde a volume, velocidade e faders.</p>
+<p>Por que um piano e um violino na mesma altura e sonoridade soam diferentes: proporções harmônicas e envelopes diferentes.</p>
+</div>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<p>Figura 1-1. Reduzir a frequência à metade dobra o período; 220 Hz e 440 Hz estão a uma oitava de distância. O eixo vertical é a amplitude normalizada, não o nível de pressão sonora.</p>
+</div>
+<p>Toque juntas uma corda de 440 Hz e uma de 220 Hz e você ouvirá “a mesma nota, só mais aguda e mais grave”, e não dois sons sem relação. O ouvido agrupa frequências em proporção 2:1 como a mesma classe de altura, e é por isso que os nomes das notas se repetem.</p>
+<h2 id="nomes-das-notas-e-o-teclado-do-piano">Nomes das notas e o teclado do piano</h2>
+<p>As sete teclas brancas de um piano formam um grupo, chamadas C, D, E, F, G, A, B, em ordem. As teclas pretas ficam entre as brancas e recebem um nome com sustenido (<span class="math inline">♯</span>) ou bemol (<span class="math inline">♭</span>): C<span class="math inline">♯</span> e D<span class="math inline">♭</span> são dois nomes para a mesma tecla, um par enarmônico.</p>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<p>Figura 1-2. Nomes das notas e números MIDI ao longo de uma oitava. O Piano Roll do Yeban usa a mesma convenção C4 = 60 deste teclado.</p>
+</div>
+<p>A distância entre duas teclas adjacentes, incluindo as pretas, é um semitom. Dois semitons formam um tom inteiro. De C até o C seguinte há oito teclas brancas e doze semitons: uma oitava. No piano não há tecla preta entre E e F nem entre B e C, então esses pares já estão a um semitom de distância; os outros pares de teclas brancas adjacentes estão a um tom inteiro de distância.</p>
+<h2 id="notação-científica-de-alturas-e-números-midi">Notação científica de alturas e números MIDI</h2>
+<p>O mesmo nome de nota se repete em todas as oitavas, por isso é preciso um número para torná-lo único. A notação científica de alturas chama o dó central de C4, e depois C5, C6 para cima e C3, C2 para baixo. O número segue a letra e não muda com os acidentes. O Yeban e os arquivos MIDI usam C4 para o dó central; isso corresponde aos rótulos de tessitura do manual do aplicativo.</p>
+<p>O MIDI codifica a altura como um inteiro de 0 a 127, com o dó central = 60 e A4 = 69. A conversão é:</p>
+<p><span class="math display">$$n = 69 + 12\log_2\!\left(\frac{f}{440}\right),
+  \qquad
+  f = 440 \times 2^{(n-69)/12}.
+  \label{eq:midi-frequency}$$</span></p>
+<p>Aqui <span class="math inline"><em>n</em></span> é o número MIDI e <span class="math inline"><em>f</em></span> é a frequência em Hz. A Equação <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a> pressupõe o temperamento igual de 12 tons e torna frequência e número de altura inversíveis. Substituindo <span class="math inline"><em>n</em> = 60</span> obtém-se cerca de 261,63 Hz para C4; C5 é 523,25 Hz, exatamente o dobro.</p>
+<h2 id="temperamento-igual-de-doze-tons">Temperamento igual de doze tons</h2>
+<p>Se uma oitava é exatamente 2:1, dividi-la em doze semitons iguais exige que cada semitom multiplique a frequência por:</p>
+<p><span class="math display"><em>r</em> = 2<sup>1/12</sup> ≈ 1.059463.</span></p>
+<p>Um semitom acima de A4 = 440 Hz é A<span class="math inline">♯</span>4/B<span class="math inline">♭</span>4:</p>
+<p><span class="math display">440 × 2<sup>1/12</sup> ≈ 466.16 Hz.</span></p>
+<p>Este sistema é o temperamento igual de 12 tons. Ele permite transpor livremente em qualquer tonalidade com um formato uniforme de teclado; o preço é que, exceto pela oitava, a maioria dos intervalos se desvia ligeiramente das proporções simples de números inteiros da afinação justa. Pop, rock, jazz e o sistema de alturas padrão do Yeban pressupõem esse sistema.</p>
+<table>
+<caption>Frequências das teclas brancas na oitava do dó central (temperamento igual, A4 = 440 Hz).</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Nota</th>
+<th style="text-align: center;">C4</th>
+<th style="text-align: center;">D4</th>
+<th style="text-align: center;">E4</th>
+<th style="text-align: center;">F4</th>
+<th style="text-align: center;">G4</th>
+<th style="text-align: center;">A4</th>
+<th style="text-align: center;">B4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">MIDI</td>
+<td style="text-align: center;">60</td>
+<td style="text-align: center;">62</td>
+<td style="text-align: center;">64</td>
+<td style="text-align: center;">65</td>
+<td style="text-align: center;">67</td>
+<td style="text-align: center;">69</td>
+<td style="text-align: center;">71</td>
+</tr>
+<tr>
+<td style="text-align: left;">Frequência/Hz</td>
+<td style="text-align: center;">261.63</td>
+<td style="text-align: center;">293.66</td>
+<td style="text-align: center;">329.63</td>
+<td style="text-align: center;">349.23</td>
+<td style="text-align: center;">392.00</td>
+<td style="text-align: center;">440.00</td>
+<td style="text-align: center;">493.88</td>
+</tr>
+</tbody>
+</table>
+<h2 id="nomes-das-notas-solfejo-e-notação-numerada">Nomes das notas, solfejo e notação numerada</h2>
+<p>Uma altura pode ser chamada por quatro sistemas comuns, cada um para um trabalho diferente:</p>
+<ul>
+<li><p><strong>Nomes das notas</strong>: C, D, E e assim por diante são nomes fixos e não mudam com a tonalidade. Os rótulos do Piano Roll do Yeban, os arquivos MIDI e os símbolos de acorde usam esses nomes.</p></li>
+<li><p><strong>Solfejo</strong>: dó, ré, mi, fá, sol, lá, si. No dó fixo, C é sempre dó; no dó móvel, a tônica é dó, então a altura por trás de uma sílaba muda quando a tonalidade muda.</p></li>
+<li><p><strong>Notação numerada</strong>: 1–7 denotam graus da escala, com 1 como tônica. “1 = C” significa que C é a tônica. É boa para anotação melódica rápida, mas ruim para inversões exatas de acordes.</p></li>
+<li><p><strong>Graus da escala</strong>: algarismos romanos I, II, III ou arábicos denotam a posição numa escala; esta é a linguagem usual da função harmônica.</p></li>
+</ul>
+<p>Os iniciantes confundem com mais frequência nomes de notas com solfejo: nomes de notas são absolutos, o solfejo é relativo. Ver C4 deve trazer primeiro à mente “dó central, MIDI 60, 261,63 Hz”, e não um “dó” automático — C só é cantado como dó em dó maior com dó fixo.</p>
+<h2 id="como-fazer-no-yeban">Como fazer no Yeban</h2>
+<ol>
+<li><p>Pressione <code>P</code> ou <code>F7</code> para abrir o Piano Roll; ele é a primeira aba do console inferior.</p></li>
+<li><p>O eixo vertical é feito de fileiras de altura. A visualização padrão mostra 16 fileiras (C4–E<span class="math inline">♭</span>5), e apenas os C de referência são rotulados à esquerda; role para cima ou para baixo para oitavas mais agudas ou mais graves. A altura das fileiras e os nomes das notas vêm do mesmo mapeamento de alturas, então não existe um segundo sistema de coordenadas em que uma fileira pareça C4 mas soe como outra coisa.</p>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<p>Figura 1-3. Fileiras de altura no Piano Roll do Yeban. O tempo corre na horizontal e a altura na vertical; apenas C4–B4 estão desenhados aqui, enquanto a visualização padrão mostra 16 fileiras (C4–E<span class="math inline">♭</span>5).</p>
+</div></li>
+<li><p>Selecione um clip MIDI na área de arranjo, escolha a ferramenta de desenho (tecla numérica <code>2</code>) e clique na fileira C4 para escrever uma nota C4; arraste para alongá-la.</p></li>
+<li><p>Com uma nota selecionada, <code>↑</code>/<code>↓</code> transpõe por um semitom e <code>Shift+↑</code>/<code>Shift+↓</code> por uma oitava inteira. O nome da nota e a frequência seguem a Equação <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a>.</p></li>
+<li><p>Pressione <code>Space</code> para tocar. Compare com uma referência A4 = 440 Hz: seu C4 deve estar nove semitons abaixo dela (60 contra 69).</p></li>
+</ol>
+<figure>
+<img src="figures/piano-roll-pitch-labels.png" />
+<figcaption>Rótulos de altura do Piano Roll em relação ao teclado do piano</figcaption>
+</figure>
+<p><span>Rótulos de altura do Piano Roll em relação ao teclado do piano</span></p>
+<p><strong>Ainda não disponível:</strong> este volume não descreve analisadores de espectro nem detecção automática de altura que o Yeban não oferece atualmente. Se uma versão posterior adicioná-los, esta seção apontará para eles, em vez de mostrar um botão que não existe.</p>
+<h2 id="altura-e-registro-em-músicas-reais">Altura e registro em músicas reais</h2>
+<ul>
+<li><p><strong>Queen, “Bohemian Rhapsody”</strong>: A balada de abertura fica numa zona morna de piano e voz no registro médio, antes de a seção operística saltar para agudos em falsete e graves corais profundos, usando apenas a extensão de registro para criar contraste teatral.</p></li>
+<li><p><strong>Adele, “Someone Like You”</strong> (lá maior): O arpejo de piano sustenta o piso grave-médio enquanto a voz fica íntima no verso e sobe para o médio-agudo no chorus, elevando a emoção apenas pela altura central.</p></li>
+<li><p><strong>Jay Chou, “Sunny Day” (晴天)</strong> (sol maior): Harmônicos brilhantes de violão no traste superior estabelecem um hook imediato antes de a voz entrar num registro médio próximo e conversacional.</p></li>
+</ul>
+<h2 id="exercícios">Exercícios</h2>
+<div class="exercise">
+<ol>
+<li><p>Dê o nome da nota para os números MIDI 60, 64, 67 e 69.<br />
+<em>Resposta:</em> C4, E4, G4, A4.</p></li>
+<li><p>Dado A4 = 440 Hz, encontre as frequências de A3 e C5.<br />
+<em>Dica:</em> A3 está uma oitava abaixo de A4, então divida a frequência pela metade; C5 está uma oitava acima de C4, que é cerca de 261,63 Hz.<br />
+<em>Resposta:</em> A3 = 220 Hz; C5 <span class="math inline">≈</span> 523,25 Hz.</p></li>
+<li><p>Quantos semitons há de C4 a G4?<br />
+<em>Resposta:</em> Sete: C–C<span class="math inline">♯</span>–D–D<span class="math inline">♯</span>–E–F–F<span class="math inline">♯</span>–G.</p></li>
+<li><p>Por que não há tecla preta entre E e F?<br />
+<em>Resposta:</em> Na escala natural, E–F já é um semitom; as teclas pretas só preenchem os semitons dentro dos tons inteiros.</p></li>
+<li><p>No Yeban, escreva C4–D4–E4–G4–G4–F4–E4–D4, toque com <code>Space</code> e depois eleve as duas últimas notas em um semitom com <code>↑</code> e ouça a mudança.<br />
+<em>Dica:</em> Alinhe primeiro com a fileira C4 e clique célula por célula com a ferramenta de desenho; não adivinhe a altura arrastando.</p></li>
+</ol>
+</div>
+<h2 id="mapa-de-tópicos-de-ajuda">Mapa de tópicos de ajuda</h2>
+<div class="center">
+<table style="width:94%;">
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 44%" />
+<col style="width: 17%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+<th style="text-align: left;">Nota</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Quatro dimensões do som</td>
+<td style="text-align: left;"><code>music-theory-sound-dimensions</code></td>
+<td style="text-align: left;">conceito</td>
+</tr>
+<tr>
+<td style="text-align: left;">Nomes das notas e teclado</td>
+<td style="text-align: left;"><code>music-theory-note-names-keyboard</code></td>
+<td style="text-align: left;">Figura 1-2</td>
+</tr>
+<tr>
+<td style="text-align: left;">Oitava e semitom</td>
+<td style="text-align: left;"><code>music-theory-octave-semitone</code></td>
+<td style="text-align: left;">Figura 1-2</td>
+</tr>
+<tr>
+<td style="text-align: left;">Altura científica e MIDI</td>
+<td style="text-align: left;"><code>music-theory-scientific-pitch-midi</code></td>
+<td style="text-align: left;">Equação <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Temperamento igual</td>
+<td style="text-align: left;"><code>music-theory-equal-temperament</code></td>
+<td style="text-align: left;">Tabela 1-1</td>
+</tr>
+<tr>
+<td style="text-align: left;">Nomes das notas, solfejo, números</td>
+<td style="text-align: left;"><code>music-theory-solfege-numbered-notation</code></td>
+<td style="text-align: left;">conceito</td>
+</tr>
+<tr>
+<td style="text-align: left;">Como fazer no Yeban</td>
+<td style="text-align: left;"><code>music-theory-piano-roll-pitch</code></td>
+<td style="text-align: left;">procedimento</td>
+</tr>
+<tr>
+<td style="text-align: left;">Exercícios</td>
+<td style="text-align: left;"><code>music-theory-ch1-practice</code></td>
+<td style="text-align: left;">respostas acima</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><strong>Open Music Theory, “Pitches.”</strong> <a href="https://openmusictheory.github.io/pitches.html" class="uri">https://openmusictheory.github.io/pitches.html</a> — separa altura, classe de altura, frequência e oitava, acrescentando a intuição física por trás deste capítulo.</p></li>
+<li><p><strong>YouTube, “The Harmonic Series The Language of Sound.”</strong> <a href="https://www.youtube.com/watch?v=NBB47aLlj88" class="uri">https://www.youtube.com/watch?v=NBB47aLlj88</a> — mostra como os harmônicos se empilham dentro de uma nota, ligando altura e timbre.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch01-sound-and-pitch.html';var BOOK='Teoria Musical para o Yeban';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

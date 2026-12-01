@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дорожки и клипы — Руководство пользователя Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="дорожки-и-клипы">Дорожки и клипы</h1>
+<blockquote>
+<p>方以类聚，物以群分。<br />
+<em>Book of Changes, “Appended Judgments I” (《周易·系辞上》)</em><br />
+Перевод: «Вещи собираются по своим видам, существа разделяются по своим группам». Дорожки и клипы находят своё место по виду; ясная группировка делает монтаж упорядоченным.</p>
+</blockquote>
+<p>Область аранжировки — основное рабочее пространство Yeban: дорожки идут строками, клипы располагаются на таймлайне справа от них. В этой главе рассказывается, как создавать дорожки, размещать клипы и превращать кусок материала в нужную вам аранжировку.</p>
+<h2 id="типы-дорожек-и-заголовок-дорожки">Типы дорожек и заголовок дорожки</h2>
+<h3 id="три-типа-дорожек">Три типа дорожек</h3>
+<p>Меню «Дорожка» предлагает три пункта создания:</p>
+<ul>
+<li><p><strong>Новая MIDI-дорожка с синтезатором (Cmd/Ctrl+N)</strong>: звучит через встроенный синтезатор или плагин-инструмент, содержит MIDI-клипы.</p></li>
+<li><p><strong>Новая аудиодорожка</strong>: содержит записанные или импортированные аудиоклипы.</p></li>
+<li><p><strong>Новая дорожка aux-шины</strong>: получает посылы с других дорожек для суммирования и групповой обработки.</p></li>
+</ul>
+<p>Пункт «Удалить выбранную дорожку» убирает выбранную дорожку из меню.</p>
+<h3 id="заголовок-дорожки">Заголовок дорожки</h3>
+<p>Левая часть каждой дорожки — заголовок: имя, переключатели глушения/соло, громкость и кнопка меню дорожки в самом начале (собирающая операции этой дорожки). Глушение заглушает дорожку; соло оставляет только её; оба переключателя работают и в микшерном пульте (глава 7).</p>
+<figure class="manual-fig">
+<img src="figures/ch03-track-header.png" />
+<figcaption>Крупный план заголовка дорожки с кнопкой меню, именем, переключателями глушения/соло и громкостью</figcaption>
+</figure>
+<h2 id="создание-перемещение-копирование-и-разрезание-клипов">Создание, перемещение, копирование и разрезание клипов</h2>
+<h3 id="создание-клипа">Создание клипа</h3>
+<p>После создания клип на дорожке появляется на таймлайне. Его содержимое зависит от типа дорожки: ноты на MIDI-дорожке (записываются в пиано-ролле, глава 4), аудиоматериал на аудиодорожке. Пустой MIDI-клип по умолчанию занимает четыре такта, а его длина в тиках вычисляется из размера такта проекта; если размер такта некорректен, приложение сообщает «некорректный размер такта, нельзя вычислить длину клипа», вместо того чтобы выдумывать длину.</p>
+<h3 id="перемещение-изменение-размера-и-вырезаниекопированиевставка">Перемещение, изменение размера и вырезание/копирование/вставка</h3>
+<ul>
+<li><p><strong>Перемещение</strong>: перетащите, чтобы изменить положение; перетащите любой край, чтобы изменить размер.</p></li>
+<li><p><strong>Копирование / Вставка / Вырезание</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X — соответствует группе меню «Правка».</p></li>
+<li><p><strong>Разрезание</strong>: выберите клип и нажмите Cmd/Ctrl+T, чтобы разрезать его в точке воспроизведения.</p></li>
+</ul>
+<p>Перетаскивание показывает предварительное положение до отпускания; его можно отменить посреди жеста, не оставляя незавершённого состояния.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<figcaption>Типичный поток работы с клипом: создать <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> разместить <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> скопировать <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> разрезать <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> записать ноты</figcaption>
+</figure>
+<h2 id="растяжение-объединение-и-правка-нескольких-выделений">Растяжение, объединение и правка нескольких выделений</h2>
+<p>Перетаскивание края клипа меняет только его временной диапазон, но не высоту тона или взаимный тайминг его нот (для аудио меняется диапазон воспроизведения). Чтобы соединить соседние клипы в один непрерывный фрагмент, сначала совместите их границы, затем объедините; два клипа станут одним, а отмена восстановит их.</p>
+<p>При нескольких выбранных клипах копирование, вырезание и удаление применяются ко всей группе. Если выбрана лишь часть группы, операция следует за выделением и не затрагивает невыбранные клипы.</p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<h2 id="параметры-клипа-и-матрица-запуска-клипов">Параметры клипа и матрица запуска клипов</h2>
+<p>Выбор клипа показывает его идентификацию (имя, дорожку-владельца) и редактируемые параметры в области инспектора/параметров клипа. Нажмите Tab, чтобы открыть <strong>матрицу запуска клипов</strong> (режим Session): интерфейс превращается в сетку клипов; щёлчок по ячейке запускает этот клип — это удобно для живой подачи и импровизированной аранжировки. F5 тоже переключает на режим Session; F6 возвращает в режим Arrangement.</p>
+<figure class="manual-fig">
+<img src="figures/ch03-clip-matrix.png" />
+<figcaption>Матрица запуска клипов с ячейками, расположенными по дорожкам; одна ячейка запускается</figcaption>
+</figure>
+<h2 id="перетаскивание-между-дорожками-и-смена-дорожки">Перетаскивание между дорожками и смена дорожки</h2>
+<p>В текущей версии перетаскивание клипа меняет только его горизонтальное положение внутри той же дорожки. Перенос клипа с одной дорожки на другую ещё находится в разработке (рабочий пункт T-FIX-209). Поэтому не считайте «перетаскивание на другую дорожку» доступным: чтобы разместить материал на другой дорожке, скопируйте/вставьте его на целевую дорожку и удалите оригинал, пока возможность официально не появится. Yeban не выдаёт нереализованную операцию за успешную.</p>
+<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Тема справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Типы дорожек / заголовок</td>
+<td style="text-align: left;"><code>tracks-types-header</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Создание клипов</td>
+<td style="text-align: left;"><code>clips-create</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Перемещение, размер, вырезание/копирование/вставка</td>
+<td style="text-align: left;"><code>clips-move-resize</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Объединение и правка нескольких выделений</td>
+<td style="text-align: left;"><code>clips-merge-multiselect</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Параметры клипа / матрица запуска</td>
+<td style="text-align: left;"><code>clips-launch-matrix</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Перетаскивание между дорожками и смена дорожки</td>
+<td style="text-align: left;"><code>clips-cross-track</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="что-вы-сможете-делать">Что вы сможете делать</h5>
+<p>Создавать три типа дорожек, размещать и разрезать клипы, запускать клипы из матрицы и знать, какие операции между дорожками пока недоступны.</p>
+<h5 id="практическое-задание">Практическое задание</h5>
+<p>Создайте MIDI-дорожку с синтезатором и аудиодорожку; создайте четырёхтактный MIDI-клип, скопируйте его в двухтактный цикл и разрежьте в точке воспроизведения командой Cmd/Ctrl+T; нажмите Tab для режима Session и запустите ячейку; нажмите F6, чтобы вернуться в Arrangement, и убедитесь, что клипы на месте.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch03-tracks-clips.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

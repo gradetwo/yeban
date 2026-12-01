@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imagen estéreo y panorama — Mezcla — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="imagen-estéreo-y-panorama">Imagen estéreo y panorama</h1>
+<blockquote>
+<p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。<br />
+<em>《老子·第二章》 / Laozi, Chapter 2</em><br />
+Traducción: El ser y el no ser se generan mutuamente; lo largo y lo corto se definen mutuamente; lo alto y lo bajo se apoyan mutuamente; el sonido y la voz armonizan; el delante y el detrás se siguen. Nota: el estéreo es relacional: la izquierda solo significa algo contra la derecha.</p>
+</blockquote>
+<p>El panorama responde a «dónde está colocado este sonido a izquierda o derecha», la anchura estéreo responde a «a qué distancia están sus dos lados», y la compatibilidad mono responde a «cuánto queda después de sumar los canales izquierdo y derecho». Estas tres cosas suelen colapsarse en un solo mando de «imagen», pero en Yeban viven en capas distintas: el panorama de pista en la fuente, la anchura en la etapa M/S de la tira de canal, el estrechamiento de bajas frecuencias en el mono-maker de la tira, y la comprobación mono en la ruta de monitorización de la sala de control. Este capítulo sigue esas cuatro capas y marca los controles que no se ofrecen.</p>
+<h2 id="tres-capas-distintas">Tres capas distintas</h2>
+<p>Yeban no tiene un control global de imagen. Tiene tres familias independientes de parámetros:</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 17%" />
+<col style="width: 31%" />
+<col style="width: 40%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Capa</th>
+<th style="text-align: left;">Parámetro / entrada</th>
+<th style="text-align: left;">Alcance y límite</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Pista</td>
+<td style="text-align: left;"><code>TrackV3.pan</code>, la celda de panorama de cada tira del mezclador</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>; cada pista, bus y maestro tiene el suyo; puede automatizarse como <code>TrackPan</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Tira de canal</td>
+<td style="text-align: left;"><code>strip_width</code>, <code>mono_below_hz</code>, <code>ms_mid_*</code></td>
+<td style="text-align: left;">Existe solo cuando la pista tiene una tira de canal; no es un mando de anchura junto al fader</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Región SFZ</td>
+<td style="text-align: left;"><code>pan</code>, <code>width</code>, <code>position</code></td>
+<td style="text-align: left;">Por región de sampler; solo en el archivo SFZ, sin editor en la interfaz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El panorama de pista mueve toda la pista a izquierda o derecha; la anchura de la tira de canal expande o colapsa sus componentes izquierdo/derecho; el panorama de una región SFZ coloca un fragmento concreto del instrumento muestreado. Pueden combinarse, pero uno no puede hacer el trabajo de otro.</p>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<figure class="manual-fig">
+<img src="figures/mixer-pan-strip.png" />
+<figcaption>La tira del mezclador tiene una pista seleccionada; la celda de panorama muestra C o L50/R50, y los valores de fader y panorama están visibles.</figcaption>
+</figure>
+<h2 id="panorama-de-pista-y-las-cuatro-leyes-de-panorama">Panorama de pista y las cuatro leyes de panorama</h2>
+<p>El panorama de pista está limitado a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> es totalmente a la izquierda, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> es el centro y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math> es totalmente a la derecha. La interfaz convierte el entero en milésimas en lecturas como <code>C</code>, <code>L50</code> y <code>R50</code>: el centro muestra <code>C</code>, los valores negativos muestran <code>L</code> más un porcentaje entero, y los valores positivos <code>R</code> más un porcentaje. La celda de panorama de la tira del mezclador, el inspector y el arreglo comparten un solo valor.</p>
+<p>El panorama no es un simple par de ganancias izquierda/derecha. Sigue el <code>audio_config.pan_law</code> de nivel de proyecto. Yeban tiene cuatro leyes:</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 30%" />
+<col style="width: 22%" />
+<col style="width: 20%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Nombre serializado</th>
+<th style="text-align: left;">Curva</th>
+<th style="text-align: left;">Centro de la curva (antes de la regla de identidad)</th>
+<th style="text-align: left;">Nivel central</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>Linear</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mn>1</mn><mo>−</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">L=1-p</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">R=p</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>p</mi><mi>a</mi><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">p=(pan+1)/2</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>0</mn><mo>,</mo><mn>5</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0,5,0,5)</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn><mo>,</mo><mn>02</mn></mrow><annotation encoding="application/x-tex">-6,02</annotation></semantics></math> dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ConstantPowerMinus3dB</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mo>cos</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><mo>sin</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin\theta</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><msqrt><mn>2</mn></msqrt><mi>/</mi><mn>2</mn><mo>,</mo><msqrt><mn>2</mn></msqrt><mi>/</mi><mn>2</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\sqrt2/2,\sqrt2/2)</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn><mo>,</mo><mn>01</mn></mrow><annotation encoding="application/x-tex">-3,01</annotation></semantics></math> dB</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>ConstantPowerMinus4_5dB</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><msup><mo>cos</mo><mi>α</mi></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos^{\alpha}\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><msup><mo>sin</mo><mi>α</mi></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin^{\alpha}\theta</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>5957</mn><mo>,</mo><mn>0</mn><mo>,</mo><mn>5957</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0,5957,0,5957)</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn><mo>,</mo><mn>50</mn></mrow><annotation encoding="application/x-tex">-4,50</annotation></semantics></math> dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ConstantPowerMinus6dB</code></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><msup><mo>cos</mo><mn>2</mn></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos^2\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><msup><mo>sin</mo><mn>2</mn></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin^2\theta</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>0</mn><mo>,</mo><mn>5</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0,5,0,5)</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn><mo>,</mo><mn>02</mn></mrow><annotation encoding="application/x-tex">-6,02</annotation></semantics></math> dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El valor predeterminado es <code>ConstantPowerMinus3dB</code>: la suma de la energía izquierda y derecha es exactamente uno, así que barrer el panorama no colapsa la energía total. La ley lineal mantiene la suma de amplitudes en uno y pierde 6 dB en el centro; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-4,5</annotation></semantics></math> dB y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB son las otras dos curvas de potencia constante. El campo del proyecto acepta los cuatro nombres serializados anteriores, pero la interfaz actual no tiene selector de ley de panorama; cambia <code>audio_config.pan_law</code> directamente en el JSON del proyecto, y ten en cuenta que MCP actualmente no tiene un escritor para ello.</p>
+<h3 id="identidad-central-y-el-salto-de-3-db">Identidad central y el salto de 3 dB</h3>
+<p>En el centro exacto Yeban no usa el centro de la curva. Usa la identidad:</p>
+<div class="center">
+<p><code>centered_pan_gains(pan, law)</code>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="monospace">𝚙𝚊𝚗</mtext><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\texttt{pan}=0</annotation></semantics></math> o no finito <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⇒</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>1.0</mn><mo>,</mo><mn>1.0</mn><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\Rightarrow (1.0,1.0)</annotation></semantics></math>; en caso contrario <code>pan_gains</code>.</p>
+</div>
+<p>Así, una pista que lee <code>C</code> multiplica ambos lados por uno, y la monitorización y la exportación coinciden bit a bit. En cuanto el panorama sale del centro, cae sobre la curva seleccionada. Para la ley predeterminada de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi></mrow><mo>=</mo><mo>±</mo><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\mathrm{pan}=\pm\epsilon</annotation></semantics></math> da aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>7071</mn></mrow><annotation encoding="application/x-tex">0,7071</annotation></semantics></math> en cada lado, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3</mn><mo>,</mo><mn>01</mn></mrow><annotation encoding="application/x-tex">3,01</annotation></semantics></math> dB por debajo del centro; el salto es de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mo>,</mo><mn>02</mn></mrow><annotation encoding="application/x-tex">6,02</annotation></semantics></math> dB para la ley lineal, de unos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mo>,</mo><mn>50</mn></mrow><annotation encoding="application/x-tex">4,50</annotation></semantics></math> dB para <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-4,5</annotation></semantics></math> dB, y de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mo>,</mo><mn>02</mn></mrow><annotation encoding="application/x-tex">6,02</annotation></semantics></math> dB para <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB. Este es el contrato existente de Yeban, no una errata: el centro debe alinearse con el caso «panorama intacto» sin conexión, y el precio es un salto audible entre el centro exacto y un panorama diminuto distinto de cero.</p>
+<p>La lectura de la interfaz se redondea a milésimas, así que un panorama muy pequeño distinto de cero puede mostrar <code>C</code> mientras el procesamiento ya sigue la curva. No infieras «identidad» a partir de una <code>C</code> mostrada; para restablecer exactamente, escribe el valor de vuelta a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
+<h3 id="pistas-buses-y-automatización">Pistas, buses y automatización</h3>
+<p>Las pistas, los buses auxiliares y el maestro llevan cada uno un <code>pan</code>, y todos usan el mismo <code>centered_pan_gains</code>. El panorama maestro no es un balance de salida ni una ganancia maestra; mueve toda la mezcla a izquierda o derecha. No lo uses para corregir la posición de un instrumento.</p>
+<p>El panorama puede escribirse como un carril de automatización <code>TrackPan</code>. Cuando existe automatización, esta sustituye el <code>pan</code> estático de la pista, suavizado por muestra con una constante de tiempo de 5 ms; el valor estático solo se usa cuando no hay automatización. Véase el capítulo de automatización para el dibujo y la lectura; este capítulo no lo repite.</p>
+<h2 id="anchura-el-escalado-ms-de-la-tira-de-canal">Anchura: el escalado M/S de la tira de canal</h2>
+<p>Yeban no tiene un fader de anchura por pista ni un parámetro de pista llamado <code>width</code>. La anchura real vive en el dispositivo de la tira de canal como <code>strip_width</code> (alias <code>channel_width</code>), rango <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">0,0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">2,0</annotation></semantics></math>, predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">1,0</annotation></semantics></math>:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>strip_width</code></td>
+<td style="text-align: left;">Escalado de anchura M/S; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> neutro, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> mono, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> doble</td>
+<td style="text-align: left;">0,0–2,0</td>
+<td style="text-align: left;">1,0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>mono_below_hz</code></td>
+<td style="text-align: left;">Esquina del mono-maker; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\le0</annotation></semantics></math> lo omite</td>
+<td style="text-align: left;">0–1000 Hz</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>ms_mid_gain_db</code></td>
+<td style="text-align: left;">Ganancia de pico solo en mid</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ms_mid_freq_hz</code></td>
+<td style="text-align: left;">Centro del pico de mid M/S</td>
+<td style="text-align: left;">100–12000 Hz</td>
+<td style="text-align: left;">2000</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>La etapa de anchura calcula:</p>
+<div class="center">
+<p><code>mid = 0.5(L+R)</code>;<code>side = 0.5(L-R) * strip_width</code>; <code>(L,R) = (mid+side, mid-side)</code>.</p>
+</div>
+<p>A <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">1,0</annotation></semantics></math> la etapa se omite bit a bit: no hay ida y vuelta M/S, porque en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mn>32</mn></mrow><annotation encoding="application/x-tex">f32</annotation></semantics></math> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>+</mo><mi>s</mi><mo stretchy="true" form="postfix">)</mo></mrow><mo>+</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>−</mo><mi>s</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">(m+s)+(m-s)</annotation></semantics></math> no es seguro que sea igual a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>m</mi></mrow><annotation encoding="application/x-tex">2m</annotation></semantics></math>. A <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">0,0</annotation></semantics></math> el side se multiplica por cero, ambos canales conservan solo el mid, y toda la pista se vuelve mono. A <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">2,0</annotation></semantics></math> el side se duplica, la diferencia izquierda/derecha se exagera y la imagen se siente más ancha, mientras el centro y la relación de fase de bajas frecuencias no cambian. La anchura nunca toca el mid, así que el centro de una voz o un kick no se desplaza hacia los lados.</p>
+<p>La etapa de anchura se sitúa dentro de la tira de canal: ganancia de entrada → paso alto → EQ → EQ dinámico → filtro → compresor → <strong>anchura</strong> → mid M/S → mono-maker → ganancia de salida. Solo existe cuando la pista tiene una tira de canal; sin ella no hay <code>strip_width</code>. La interfaz no tiene mando de anchura; la tarjeta del dispositivo muestra los parámetros reconocidos y una curva solamente. Para cambiar la anchura, usa MCP <code>setParam</code> con <code>lane</code> fijado en <code>DeviceParam</code> y dirígete a <code>strip_width</code> por su nombre, o edita los parámetros de dispositivo en el proyecto. La versión actual <strong>no ofrece</strong> un mando de anchura a nivel de pista, un carril de automatización dedicado llamado «anchura», ni un medidor de anchura; automatiza la anchura a través del carril <code>DeviceParam</code>.</p>
+<figure class="manual-fig">
+<img src="figures/device-rack-strip-width.png" />
+<figcaption>Rack de dispositivos F9 con una pista de tira de canal seleccionada; la tarjeta muestra lecturas y curvas de parámetros reconocidos, sin mando de anchura.</figcaption>
+</figure>
+<h2 id="estrechamiento-de-bajas-frecuencias-mono-maker">Estrechamiento de bajas frecuencias: mono-maker</h2>
+<p><code>mono_below_hz</code> es la etapa de la tira de canal para estrechar la energía lateral de bajas frecuencias, rango <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz, predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> (omitido). Su contrato es:</p>
+<div class="center">
+<p><code>mid</code> sin cambios;<code>side</code> a través de un paso alto Butterworth de segundo orden;reconstruido a izquierda/derecha.</p>
+</div>
+<p>No es una división de muro de ladrillo: con una esquina de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Hz, el side a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>60</mn><annotation encoding="application/x-tex">60</annotation></semantics></math> Hz está alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB, a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>30</mn><annotation encoding="application/x-tex">30</annotation></semantics></math> Hz alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math> dB, y por encima de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>240</mn><annotation encoding="application/x-tex">240</annotation></semantics></math> Hz prácticamente intacto. Fija los graves en el centro; no hace que todo lo que está por debajo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Hz sea absolutamente mono. Para mono de banda completa, fija <code>strip_width</code> en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>, no el mono-maker.</p>
+<p>El mono-maker se ejecuta después de la anchura: la anchura escala todo el side (incluidas las bajas frecuencias), y luego el mono-maker elimina el side de bajas frecuencias. Invertir el orden deja un residuo distinto de bajas frecuencias. También existe solo dentro de una tira de canal.</p>
+<h2 id="mid-ms-solo-el-centro-los-lados-intactos">Mid M/S: solo el centro, los lados intactos</h2>
+<p><code>ms_mid_gain_db</code> es una EQ de pico aplicada solo al mid, rango <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB, predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> (omitido); <code>ms_mid_freq_hz</code> va de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12000</mn><annotation encoding="application/x-tex">12000</annotation></semantics></math> Hz, predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2000</mn><annotation encoding="application/x-tex">2000</annotation></semantics></math> Hz, con una Q fija de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">0,9</annotation></semantics></math>. No es el medio de la EQ ordinaria: <code>eq.mid_*</code> es de banda completa, así que realzar 3 kHz también realza los platillos y la cola de reverberación en el side. El mid M/S solo realza el centro, adelantando una voz principal o una melodía sin avivar los lados. A <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB la etapa se omite y no realiza ninguna ida y vuelta M/S.</p>
+<p>No es ni anchura ni una herramienta de compatibilidad mono. Realzar el mid no sustituye al mono-maker; hace el centro más fuerte, no hace desaparecer el side de bajas frecuencias.</p>
+<h2 id="la-familia-de-imagen-de-región-sfz">La familia de imagen de región SFZ</h2>
+<p>Una región SFZ puede declarar tres parámetros de imagen, todos en porcentaje:</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro SFZ</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>pan</code></td>
+<td style="text-align: left;">Panorama de región; colocación para muestras mono, balance para estéreo</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>width</code></td>
+<td style="text-align: left;">Anchura estéreo; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> neutro, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> mono, negativo intercambia L/R</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
+<td style="text-align: left;">100</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>position</code></td>
+<td style="text-align: left;">Mueve toda la imagen después de la anchura</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El orden es <code>pan</code> → <code>width</code> → <code>position</code>. <code>width</code> y <code>position</code> solo se aplican a muestras estéreo; la voz de una muestra mono no entra en la ruta de canales divididos y los valores no se aplican. La combinación predeterminada (<code>width=100</code>, <code>position=0</code>) hace un cortocircuito bit a bit y no realiza trabajo en coma flotante. Los tres se limitan a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> en el momento de la carga; los valores fuera de rango elevan una advertencia <code>ClampedStaticValue</code>.</p>
+<p>Yeban puede leer archivos de muestras mono y estéreo, pero la interfaz no tiene editor de imagen de región SFZ; estos valores existen solo en el archivo SFZ. La versión actual <strong>no ofrece</strong> un editor gráfico para el <code>pan</code>/<code>width</code>/<code>position</code> de región.</p>
+<h2 id="comprobación-de-compatibilidad-mono">Comprobación de compatibilidad mono</h2>
+<p>La compatibilidad mono no es un plugin; es un conjunto de interruptores en la ruta de monitorización de la sala de control. Pulsa F4 para mostrar la sala de control y los medidores de sonoridad. Su lado derecho tiene <code>DIM</code>, <code>MONO</code> y <code>SIDE</code>; la tira maestra del dock inferior también tiene un <code>MONO</code>, que es el mismo booleano que el de la sala de control, no un segundo estado.</p>
+<figure class="manual-fig">
+<img src="figures/control-room-mono-side.png" />
+<figcaption>Sala de control F4; los botones DIM/MONO/SIDE están visibles, con MONO o SIDE encendido.</figcaption>
+</figure>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 30%" />
+<col style="width: 26%" />
+<col style="width: 22%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Interruptor</th>
+<th style="text-align: left;">Procesamiento</th>
+<th style="text-align: left;">Uso</th>
+<th style="text-align: left;">Límite</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>MONO</code></td>
+<td style="text-align: left;">ambos canales se convierten en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>L</mi><mo>+</mo><mi>R</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">(L+R)/2</annotation></semantics></math></td>
+<td style="text-align: left;">comprobar la cancelación y el adelgazamiento de graves</td>
+<td style="text-align: left;">solo monitorización, no exportación</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>SIDE</code></td>
+<td style="text-align: left;">ambos canales se convierten en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>−</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">L-R</annotation></semantics></math></td>
+<td style="text-align: left;">oír la señal diferencia de fuentes de reverberación/anchas</td>
+<td style="text-align: left;">solo monitorización, no exportación</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>DIM</code></td>
+<td style="text-align: left;">ambos canales se multiplican por <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">0,1</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">-20</annotation></semantics></math> dB)</td>
+<td style="text-align: left;">bajar temporalmente el nivel de monitorización</td>
+<td style="text-align: left;">solo monitorización, no exportación</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El orden de los tres interruptores es un contrato: <strong>primero SIDE, luego MONO, luego DIM</strong>. Por tanto, <code>SIDE</code> y <code>MONO</code> juntos siguen produciendo la señal diferencia, no silencio; hacer primero MONO y luego SIDE restaría las dos copias de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>L</mi><mo>+</mo><mi>R</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">(L+R)/2</annotation></semantics></math> y daría cero, lo que Yeban no hace. Con los tres apagados, la etapa se omite por completo y no toca ninguna muestra.</p>
+<p>Una rutina de comprobación:</p>
+<ol>
+<li><p>Monitoriza con normalidad y anota dónde se sitúan en el centro la voz, el kick y el bajo.</p></li>
+<li><p>Pulsa <code>MONO</code>; escucha si la voz se adelgaza, si el kick pierde graves o si la reverberación crece de repente. Un instrumento que casi desaparece en mono depende de la diferencia izquierda/derecha.</p></li>
+<li><p>Pulsa <code>SIDE</code>; confirma que la señal diferencia no contiene el centro seco que quieres conservar. <code>SIDE</code>+<code>MONO</code> juntos siguen siendo la señal diferencia, no silencio.</p></li>
+<li><p>Apaga <code>MONO</code>/<code>SIDE</code> y vuelve a la monitorización normal; usa <code>DIM</code> si necesitas un nivel de monitorización más bajo.</p></li>
+</ol>
+<p>La versión actual <strong>no ofrece</strong> análisis automático de compatibilidad mono, medidor de correlación izquierda/derecha, advertencia de cancelación de fase ni medidor de diferencia mono antes/después. <code>MONO</code> es un interruptor manual de monitorización, no un analizador; no te dirá «esta pista perdió 3 dB en mono». La ruta de exportación omite estos interruptores, así que no juzgues el nivel de exportación con <code>MONO</code> activado.</p>
+<h2 id="errores-comunes">Errores comunes</h2>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 38%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Error</th>
+<th style="text-align: left;">Comportamiento real</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">«El panorama es la anchura»</td>
+<td style="text-align: left;">El panorama mueve toda la pista; la anchura solo escala el side, dejando el mid intacto</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">«El centro significa 0 dB en la curva»</td>
+<td style="text-align: left;">El centro es identidad a 0 dB; salir del centro cae sobre la curva, un salto de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3</mn><mo>,</mo><mn>01</mn></mrow><annotation encoding="application/x-tex">3,01</annotation></semantics></math> dB para la ley predeterminada</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">«Anchura 0 es lo mismo que mono-maker a 120 Hz»</td>
+<td style="text-align: left;">Anchura 0 es mono de banda completa; el mono-maker solo atenúa el side de bajas frecuencias en segundo orden</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">«Si un archivo SFZ dice anchura, debe ser audible»</td>
+<td style="text-align: left;">Solo se aplica a muestras estéreo; las muestras mono lo ignoran</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">«MONO también hace mono la exportación»</td>
+<td style="text-align: left;">Los interruptores de monitorización omiten la exportación</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">«La anchura de la tira de canal se puede arrastrar como un fader»</td>
+<td style="text-align: left;">No existe mando de anchura; usa parámetros de dispositivo/MCP o el archivo del proyecto</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="pista-de-referencia-y-consejo-de-ingeniero-de-mezcla">Pista de referencia y consejo de ingeniero de mezcla</h2>
+<p><strong>Pista de referencia: Michael Jackson, «Thriller».</strong> El kick, el bajo y la voz principal anclan el centro como el acero, mientras los sintetizadores, las guitarras rítmicas y las armonías de coros se extienden a los lados: el contraste con un centro sólido es lo que hace que los lados se sientan enormes.</p>
+<blockquote>
+<p><strong>Consejo.</strong> <strong>Enfoque de Bruce Swedien</strong> (fuente: <em>Make Mine Music</em> y entrevistas de <em>Sound On Sound</em>): Hacer que todo suene ancho hace que nada suene ancho; ancla los graves y las voces principales con firmeza en el centro para que los contrastos selectivos con panorama extremo abran de verdad el campo estéreo.<br />
+<strong>En Yeban</strong>: Activa el mono-maker en las pistas de graves, mantén la voz principal centrada, pon las guitarras dobladas o las armonías con panorama ancho, y verifica en mono.</p>
+</blockquote>
+<h2 id="ejercicio">Ejercicio</h2>
+<blockquote>
+<p><strong>Ejercicio.</strong></p>
+<ol>
+<li><p>Mueve el panorama de una pista de <code>C</code> a <code>L50</code> y luego a <code>R50</code>; vuelve a la mezcla completa después de cada movimiento y escucha el centro y los lados.</p></li>
+<li><p>Escribe el panorama de vuelta a un verdadero <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> y confirma que la pantalla lee <code>C</code>. No infieras el procesamiento de identidad a partir de una pantalla «C».</p></li>
+<li><p>Comprueba la pista con MONO/SIDE de la sala de control; anota lo que se pierde en mono, y no uses el nivel de monitorización como nivel de exportación.</p></li>
+</ol>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Tres capas</td>
+<td style="text-align: left;"><code>stereo-layers</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Panorama de pista y cuatro leyes</td>
+<td style="text-align: left;"><code>track-pan-laws</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Identidad central y el salto</td>
+<td style="text-align: left;"><code>pan-center-identity</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Anchura y parámetros M/S</td>
+<td style="text-align: left;"><code>channel-strip-width</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">mono-maker</td>
+<td style="text-align: left;"><code>mono-maker</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Familia de imagen de región SFZ</td>
+<td style="text-align: left;"><code>sfz-pan-family</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Comprobación de compatibilidad mono</td>
+<td style="text-align: left;"><code>mono-compatibility</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Errores comunes</td>
+<td style="text-align: left;"><code>stereo-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: estudia diagramas de panorama, anchura y compatibilidad mono, y completa la relación izquierda-derecha.</p></li>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: compara decisiones de panorama en mezclas reales, y aprende por qué más ancho no es automáticamente mejor.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='07-stereo-image.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

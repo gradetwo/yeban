@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrumentos y pistas — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="instrumentos-y-pistas">Instrumentos y pistas</h1>
+<blockquote>
+<p>工欲善其事，必先利其器。<br />
+<em>《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)</em><br />
+Traducción: Para hacer bien un trabajo, afila primero tus herramientas. Nota: aprende cómo se conectan las pistas, los instrumentos y las fuentes de sonido antes de buscar otro preset.</p>
+</blockquote>
+<p>Este capítulo explica cómo se relacionan las pistas, los instrumentos y las fuentes de sonido en Yeban, y cómo se nombran y se cargan los presets de sintetizador de fábrica. Describe solo comportamientos que existen en el código real y que pueden observarse en la aplicación o en los datos del proyecto.</p>
+<h2 id="tres-rutas-de-señal">Tres rutas de señal</h2>
+<p>Las pistas de Yeban se dividen en tres grupos según su fuente de sonido. Una pista de sintetizador MIDI produce sonido a través de un instrumento. Una pista de audio reproduce clips de audio y no tiene instrumento. Las pistas de bus auxiliar y de bus maestro solo transportan la suma, los efectos y los faders; no alojan instrumentos. Después del instrumento, la señal de una pista pasa por sus efectos de inserción, el fader y el panorama antes de llegar a un bus.</p>
+<div class="center">
+
+</div>
+<p>Una pista tiene como máximo una fuente de sonido. Si una pista contiene de algún modo a la vez configuración de caja de ritmos, SFZ y polisintetizador, el motor decide en el orden “primero la batería, luego SFZ, luego el polisintetizador”; las fuentes suprimidas no suenan juntas. Esto es un veredicto del motor, no un interruptor de la interfaz.</p>
+<h2 id="pistas-e-instrumentos">Pistas e instrumentos</h2>
+<p>Cuando se crea una pista de sintetizador MIDI, la aplicación instala el <strong>Yeban PolySynth</strong>predeterminado y se asegura de que la pista tenga una ruta hacia el bus maestro. Las pistas de audio, de bus auxiliar y de bus maestro nunca reciben un instrumento.</p>
+<p>Hay dos puntos de entrada para cambiar un instrumento:</p>
+<ul>
+<li><p>El <strong>rack de dispositivos</strong>inferior (F9): inspecciona la cadena de dispositivos de la pista actual y sustituye o añade instrumentos y efectos.</p></li>
+<li><p>La <strong>biblioteca de sonidos</strong>de la izquierda: explora los presets de sintetizador de fábrica y las bibliotecas de instrumentos SFZ; el preset seleccionado se convierte en el instrumento de la pista actual.</p></li>
+</ul>
+<p>Cambiar un preset escribe los parámetros de dispositivo de ese preset en el dispositivo de instrumento de la pista. Las notas y los clips existentes no se pierden cuando cambia el timbre. Si una pista no tiene un instrumento utilizable, la aplicación instala el sinte predeterminado antes de la reproducción o la edición.</p>
+<figure class="manual-fig">
+<img src="figures/instrument-picker.png" />
+<figcaption>Entrada de instrumento y fila de preset en el rack de dispositivos</figcaption>
+</figure>
+<h2 id="seis-presets-de-sintetizador-de-fábrica">Seis presets de sintetizador de fábrica</h2>
+<p>Los presets de sintetizador de fábrica usan el prefijo <code>synth:</code>. La interfaz da al mismo preset distintos nombres visibles en distintos paneles: la biblioteca de la izquierda usa una descripción del timbre, mientras que el rack de dispositivos y el arreglo usan “tipo de instrumento + timbre”. El nombre del motor de la tabla siguiente es el nombre canónico usado en los datos del proyecto y en el lado del motor; úsalo al escribir scripts, depurar un proyecto o comparar exportaciones.</p>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">ID de preset</th>
+<th style="text-align: left;">Etiqueta en la biblioteca izquierda</th>
+<th style="text-align: left;">Etiqueta en rack/arreglo</th>
+<th style="text-align: left;">Nombre del motor</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:hollow</code></td>
+<td style="text-align: left;">Hollow Pad</td>
+<td style="text-align: left;">Hollow Lead</td>
+<td style="text-align: left;">Hollow Lead</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:organ</code></td>
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;">Warm Organ</td>
+<td style="text-align: left;">Warm Organ</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:vocal</code></td>
+<td style="text-align: left;">Vocal Lead</td>
+<td style="text-align: left;">Choir Pad</td>
+<td style="text-align: left;">Choir Pad</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:metallic</code></td>
+<td style="text-align: left;">Metallic Pluck</td>
+<td style="text-align: left;">FM Bell</td>
+<td style="text-align: left;">FM Bell</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>synth:glass</code></td>
+<td style="text-align: left;">Glass Bell</td>
+<td style="text-align: left;">Glass Pluck</td>
+<td style="text-align: left;">Glass Pluck</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>synth:bass</code></td>
+<td style="text-align: left;">Neuro Bass</td>
+<td style="text-align: left;">Sub Bass</td>
+<td style="text-align: left;">Sub Bass</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Las distintas etiquetas en distintos paneles son redacción histórica de la interfaz, no timbres distintos. Para determinar qué preset usa realmente una pista, inspecciona los parámetros de dispositivo o el ID del preset en los datos del proyecto, no la etiqueta de un solo panel.</p>
+<h2 id="guardar-y-cargar-presets">Guardar y cargar presets</h2>
+<p>La entrada “Biblioteca nativa de presets” del menú Archivo enumera los presets integrados de fábrica y los presets de la biblioteca del usuario. Puede aplicar un preset a la pista actual y guardar la pista actual como preset. Los presets tienen dos ámbitos:</p>
+<ul>
+<li><p><strong>Preset de instrumento</strong>(instrument): guarda la identidad del instrumento y los parámetros del instrumento; aplicarlo a otra pista sustituye el instrumento.</p></li>
+<li><p><strong>Instantánea de pista</strong>(track): guarda la cadena de dispositivos, los envíos, el fader, el panorama, el silencio/solo y las macros; no requiere un instrumento portable.</p></li>
+</ul>
+<p>El botón de la interfaz “Guardar la pista actual como preset” usa la ruta del preset de instrumento. Requiere que la pista actual esté vinculada a un instrumento SFZ registrado de fábrica. Las pistas de sinte integrado y las pistas de audio no tienen una identidad de instrumento portable y se rechazan con el motivo que se muestra en el panel de presets. Para conservar toda la configuración de una pista de sinte integrado como plantilla, usa una instantánea de pista (<code>scope: "track"</code> en los datos del proyecto) o “Guardar como plantilla”, no un preset de instrumento.</p>
+<p>Los seis presets de sinte de fábrica son combinaciones de parámetros de timbres integrados, no presets de instrumento de la biblioteca del usuario. No aparecen en el resultado de “Guardar la pista actual como preset” y no dependen de archivos de la biblioteca del usuario.</p>
+<h2 id="mapa-de-temas-de-ayuda-de-este-capítulo">Mapa de temas de ayuda de este capítulo</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Tres rutas de señal</td>
+<td style="text-align: left;"><code>instrument-signal-flow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Pistas e instrumentos</td>
+<td style="text-align: left;"><code>track-instrument-routing</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Seis presets de sintetizador de fábrica</td>
+<td style="text-align: left;"><code>factory-synth-presets</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Guardar y cargar presets</td>
+<td style="text-align: left;"><code>preset-save-load</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa el detalle de ingeniería detrás de la síntesis, el muestreo y la programación de batería que este capítulo solo presenta.</p></li>
+<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Guía de instrumentos de Yamaha: trabaja hacia atrás desde la construcción acústica y la producción de sonido hasta las capas de pista–instrumento–fuente.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='01-overview.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

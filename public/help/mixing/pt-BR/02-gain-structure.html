@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estrutura de Ganho — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="chap:gain-structure">Estrutura de Ganho</h1>
+<blockquote class="classquote">
+<p>齐之以味，济其不及，以泄其过。</p>
+<p><em>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</em></p>
+<p>Tradução: Tempere até o sabor certo: acrescente o que falta e escoe o que sobra. Nota: o ajuste de ganho faz cada estágio ser suficiente sem sobrecarregá-lo.</p>
+</blockquote>
+<p>Estrutura de ganho trata de qual deve ser o tamanho do sinal em cada estágio. Não é o mesmo que o fader: o ganho define o nível que entra no próximo estágio, enquanto o fader define o quão alto esta faixa está em relação às outras. O ganho limpo vem primeiro; o fader só faz sentido depois disso.</p>
+<h2 id="nível-ganho-fader">Nível, ganho, fader</h2>
+<ul>
+<li><p>Nível o tamanho de um sinal em um dado momento, geralmente expresso em dBFS ou dB.</p></li>
+<li><p>Ganho amplificação ou atenuação aplicada por um dispositivo. Aumentar o ganho deixa o sinal mais forte, e também deixa o ruído e a distorção mais altos.</p></li>
+<li><p>Fader o controle de volume relativo em um channel strip. Ele muda a participação desta faixa no bus, não “corrige a distorção”.</p></li>
+</ul>
+<p>Tratar o fader como uma tecla universal de volume é o erro de mixagem mais comum: quando uma faixa está baixa demais, empurre o fader para +6 dB e descubra que a cadeia de dispositivos já estava clipando; quando uma faixa está alta demais, puxe o fader para −30 dB e perca toda a dinâmica. A ordem correta é colocar a cadeia de dispositivos em um nível sensato primeiro, e depois usar o fader para o equilíbrio relativo.</p>
+<div class="center">
+
+</div>
+<p>“Ganho da cadeia de dispositivos” no diagrama é o nível de trabalho dentro dos dispositivos, não o fader do Mixer. Hoje o Yeban não expõe nenhum botão editável de ganho de entrada no channel strip; o ganho dentro da cadeia de dispositivos vem dos próprios parâmetros de cada efeito, tratados nos Capítulos 3 e 4.</p>
+<h2 id="leituras-no-channel-strip-do-yeban">Leituras no channel strip do Yeban</h2>
+<p>Cada channel strip no Mixer (X / F8) tem os seguintes controles e leituras. Faixas e padrões vêm de <code>TrackV3</code> e do código de mapeamento do fader; a interface mostra uma exibição com perda de uma casa decimal.</p>
+<div id="tab:channel-strip-readings">
+<table style="width:91%;">
+<caption>Controles e leituras do channel strip do Yeban</caption>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 27%" />
+<col style="width: 44%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Controle/leitura</th>
+<th style="text-align: left;">Faixa e padrão</th>
+<th style="text-align: left;">Comportamento</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Fader da faixa <code>volume_db</code></td>
+<td style="text-align: left;">−60.0 a +6.0 dB; padrão 0.0 dB</td>
+<td style="text-align: left;">Curso linear do fader; 0 dB fica em cerca de 90.9% do curso; clique duplo restaura 0 dB</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pan <code>pan</code></td>
+<td style="text-align: left;">−1.0 a +1.0; padrão 0.0</td>
+<td style="text-align: left;">Arraste para esquerda/direita; clique duplo centraliza</td>
+</tr>
+<tr>
+<td style="text-align: left;">Mudo / solo</td>
+<td style="text-align: left;">Booleano; padrão falso</td>
+<td style="text-align: left;">Ferramentas de audição; não apagam conteúdo</td>
+</tr>
+<tr>
+<td style="text-align: left;">Medidor da faixa</td>
+<td style="text-align: left;">Normalizado 0.0–1.0</td>
+<td style="text-align: left;">Vem do <code>MeterFrame</code> do motor; acima de 0.8 muda para a cor de aviso</td>
+</tr>
+<tr>
+<td style="text-align: left;">Medidores do master</td>
+<td style="text-align: left;">Esquerdo/direito, cada um 0.0–1.0</td>
+<td style="text-align: left;">Espelhados do quadro do master a 60 Hz</td>
+</tr>
+<tr>
+<td style="text-align: left;">Loudness de monitoração</td>
+<td style="text-align: left;">LUFS integrado/de curto prazo, pico em dBTP</td>
+<td style="text-align: left;">Mostrada na sala de controle; rotulada EBU R128</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>IN: 0.0dB</code> / <code>Ø</code></td>
+<td style="text-align: left;">Mostrado quando o Mixer está maximizado</td>
+<td style="text-align: left;">Hoje apenas uma exibição estática; nenhuma ação editável de ganho de entrada ou inversão de polaridade está ligada</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure>
+<img src="figures/mixer-channel-strip.png" />
+<figcaption>O Mixer está maximizado e um channel strip está totalmente visível: nome, IN/Ø, dB do fader, pan e medidor.</figcaption>
+</figure>
+<p>A posição do fader e os dB não têm uma relação exponencial; o curso mapeia linearmente para −60.0 a +6.0 dB. Mover o fader um pouco para baixo a partir de 0 dB muda os dB muito pouco; só perto do fim do curso ele chega a −60 dB. Leia o número, não apenas a altura da tampa.</p>
+<p>O medidor da faixa é um valor normalizado, não um número em dBFS. Use-o para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle. Acima de 0,8 o medidor muda para a cor de aviso, significando “perto do topo”, e não “já clipando”. Se ele ficar na zona de aviso, corrija antes de exportar.</p>
+<h2 id="três-princípios-da-estrutura-de-ganho">Três princípios da estrutura de ganho</h2>
+<ol>
+<li><p>Ganho primeiro, fader depois defina um nível de trabalho sensato na cadeia de dispositivos, e depois equilibre com o fader. Se a cadeia já clipa, baixar o fader só deixa a forma de onda clipada menor; não a repara.</p></li>
+<li><p>Deixe headroom em cada estágio não empurre tudo para 0 dBFS. Deixe espaço para a dinâmica, a soma paralela e o processamento de bus; durante a mixagem, o headroom de pico geralmente importa mais do que “parecer mais alto”.</p></li>
+<li><p>Amplifique somente quando necessário mais alto não é automaticamente melhor. Quando uma faixa precisa estar mais alta, verifique primeiro arranjo, timbre e equilíbrio; um aumento cego de ganho eleva ruído, distorção e mascaramento juntos.</p></li>
+</ol>
+<p>“0 dBFS” é a escala digital completa, não um volume padrão. O 0 dB do fader do Yeban é apenas um ponto de referência do projeto; não significa que o sinal esteja em 0 dBFS. O nível real é determinado pela fonte, pela cadeia de dispositivos e pelo fader juntos.</p>
+<h2 id="verificação-estágio-por-estágio">Verificação estágio por estágio</h2>
+<ol>
+<li><p>Ouça a faixa atual em solo e confirme que há sinal; o medidor não deve estar em zero. Se não houver sinal, verifique primeiro o clip, o estado de mudo/solo e o bypass dos dispositivos; não recorra ao fader.</p></li>
+<li><p>Verifique se o medidor da faixa fica acima de 0,8. Se ficar, volte à cadeia de dispositivos e inspecione primeiro o ganho e os parâmetros de efeito, e depois leve o fader a uma posição sensata.</p></li>
+<li><p>Equilibre com os faders: comece pelo esqueleto de vocal principal, bateria e baixo, e depois posicione as outras faixas ao redor deles. Não empurre todas as faixas da primeira à última.</p></li>
+<li><p>Verifique o master bus e a sala de controle: se o medidor do master está preso perto do topo, se o LUFS integrado/de curto prazo está na mesma faixa da referência, e se o pico em dBTP tem headroom.</p></li>
+<li><p>Antes de exportar, verifique mais uma vez mudo/solo, a faixa de referência e os dispositivos em bypass. Qualquer um deles fora do lugar pode fazer a exportação diferir do que você ouviu no projeto.</p></li>
+</ol>
+<h2 id="erros-comuns">Erros comuns</h2>
+<ul>
+<li><p>Usar o fader para corrigir clipping o fader só pode mudar o tamanho de um sinal já clipado; não pode restaurar a forma de onda.</p></li>
+<li><p>Empurrar todos os faders para cima se todas as faixas vão para +6 dB, o master bus só clipa mais cedo; o equilíbrio relativo não exige um aumento geral.</p></li>
+<li><p>Confundir volume de monitoração com volume da mixagem DIM/MONO/SIDE mudam apenas a forma de monitorar. O master fader é estado do projeto; não os confunda.</p></li>
+<li><p>Tratar IN:0.0dB como um botão de ganho de entrada hoje é apenas uma leitura estática no Mixer maximizado, sem ação editável. Para mudar o ganho de dispositivo, edite os parâmetros de efeito relevantes na cadeia de dispositivos.</p></li>
+</ul>
+<h2 id="exercício">Exercício</h2>
+<div class="exercise">
+<ol>
+<li><p>Escolha uma faixa com variação de nível. Ouça-a em solo e confirme que o medidor não está em zero; depois verifique “ganho da cadeia de dispositivos <span class="math inline">→</span> fader <span class="math inline">→</span> bus” nessa ordem.</p></li>
+<li><p>Puxe o fader de 0 dB para <span class="math inline">−12</span> dB, e depois restaure a mesma loudness na cadeia de dispositivos; compare transientes e piso de ruído.</p></li>
+<li><p>Anote uma seção em que o medidor entra na zona de aviso de 0,8; verifique primeiro a cadeia de dispositivos, e depois use o fader para o equilíbrio relativo. Não corrija clipping com o fader.</p></li>
+</ol>
+</div>
+<h2 id="mapeamento-de-tópicos-de-ajuda-deste-capítulo">Mapeamento de tópicos de ajuda deste capítulo</h2>
+<table style="width:86%;">
+<caption>Mapeamento de tópicos de ajuda do Capítulo 2</caption>
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Nível, ganho, fader</td>
+<td style="text-align: left;"><code>gain-level-fader</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Leituras no channel strip do Yeban</td>
+<td style="text-align: left;"><code>gain-channel-strip</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Três princípios da estrutura de ganho</td>
+<td style="text-align: left;"><code>gain-structure-principles</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Verificação estágio por estágio</td>
+<td style="text-align: left;"><code>gain-check-workflow</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Erros comuns</td>
+<td style="text-align: left;"><code>gain-common-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas da Sound On Sound: compare a prática de ganho, nível e calibração de monitoração, e preencha o que significa “suficiente em cada estágio”.</p></li>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: estude diagramas de nível e faixa dinâmica, e veja por que o headroom fica entre a sobrecarga e o piso de ruído.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='02-gain-structure.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

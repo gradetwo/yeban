@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projetos — Manual do Usuário do Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Manual do Usuário do Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="ch:projects">Projetos</h1>
+<blockquote class="classquote">
+<p>九层之台，起于累土。</p>
+<p><em>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</em></p>
+<p>Tradução: “Um terraço de nove andares começa com um cesto de terra.” Um projeto começa como um contêiner vazio com sua primeira faixa: monte a estrutura primeiro, depois acrescente conteúdo.</p>
+</blockquote>
+<p>Este capítulo cobre todo o ciclo de vida do projeto: como criar, abrir, salvar e reutilizar um projeto, além do modelo distintivo do Yeban, em que “desfazer é versionar”. Ao final, você deverá ser capaz de salvar o trabalho com confiança, encontrá-lo novamente e retornar a qualquer estado passado.</p>
+<h2 id="criar-abrir-e-salvar">Criar, abrir e salvar</h2>
+<h3 id="cinco-entradas-no-menu-arquivo">Cinco entradas no menu Arquivo</h3>
+<p>O menu Arquivo tem cinco itens relacionados a projetos:</p>
+<ul>
+<li><p><strong>Novo projeto vazio</strong>: um projeto apenas com o master bus.</p></li>
+<li><p><strong>Novo a partir de modelo...</strong>: abre o seletor de modelos para começar a partir de um modelo de fábrica ou do usuário.</p></li>
+<li><p><strong>Abrir / Restaurar projeto...</strong>: escolha um arquivo <code>.yeban</code> na caixa de diálogo de arquivos.</p></li>
+<li><p><strong>Salvar projeto (Cmd/Ctrl+S)</strong>: grava o projeto atual de volta em seu arquivo.</p></li>
+<li><p><strong>Salvar como (Cmd/Ctrl+Shift+S)</strong>: salva com outro nome ou local.</p></li>
+</ul>
+<p>Também é possível abrir diretamente pela linha de comando: <code>yeban-app –open &lt;path&gt;</code>.</p>
+<figure>
+<img src="figures/ch02-file-menu.png" />
+<figcaption>O menu Arquivo expandido, rotulando Novo projeto vazio, Novo a partir de modelo, Abrir/Restaurar, Salvar e Salvar como</figcaption>
+</figure>
+<h3 id="o-seletor-de-projeto-inicial">O seletor de projeto inicial</h3>
+<p>Quando você executa sem especificar um projeto, aparece o seletor de projeto inicial. Ele agrupa os pontos de entrada em <strong>Projetos recentes</strong>, <strong>Projetos de demonstração</strong>, <strong>Modelos de fábrica</strong>, <strong>Modelos do usuário</strong> e uma entrada de projeto vazio deixada na aba “Novo projeto”. Uma demonstração permite explorar sem tocar no seu trabalho; um projeto recente devolve você a onde parou.</p>
+<figure>
+<img src="figures/ch02-startup-chooser.png" />
+<figcaption>O seletor de projeto inicial com suas quatro abas de categorias e a aba “Novo projeto”</figcaption>
+</figure>
+<h3 id="salvar-é-atômico">Salvar é atômico</h3>
+<p>Salvar é atômico: o conteúdo é gravado primeiro em um local temporário e só substitui o destino quando está completo. Uma queda de energia no meio da gravação não pode deixar um projeto escrito pela metade — você fica com a versão nova ou com a anterior.</p>
+<figure id="fig:ch02-lifecycle">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<figcaption>Ciclo de vida do projeto: novo/a partir de modelo <span class="math inline">→</span> editar <span class="math inline">→</span> salvar <span class="math inline">→</span> reabrir; é possível retornar a uma versão mais antiga a qualquer momento</figcaption>
+</figure>
+<h2 id="arquivos-de-projeto-e-o-pool-de-assets">Arquivos de projeto e o pool de assets</h2>
+<p>Um projeto usa a extensão <code>.yeban</code> e é o único formato de projeto. Um contêiner guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto usa (mantidos no pool de assets, endereçados por hash de conteúdo).</p>
+<p>O pool de assets significa que “o projeto traz seus próprios materiais”: copie um projeto para outra máquina e o áudio e os samples SFZ que ele usa viajam com o contêiner. A exportação de stems e o Salvar como modelo usam o pool da mesma fonte, seguindo o comportamento da CLI e do MCP (ver Capítulo 8).</p>
+<div id="tab:ch02-container">
+<table>
+<caption>Onde as coisas ficam dentro de um projeto</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Conteúdo</th>
+<th style="text-align: left;">Local no projeto</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Faixas / clips / notas</td>
+<td style="text-align: left;">Dados de arranjo</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cadeias de dispositivos</td>
+<td style="text-align: left;">A sequência de dispositivos de cada faixa</td>
+</tr>
+<tr>
+<td style="text-align: left;">DAG de histórico</td>
+<td style="text-align: left;">A cadeia de desfazer, salva com o projeto</td>
+</tr>
+<tr>
+<td style="text-align: left;">Materiais usados</td>
+<td style="text-align: left;">Pool de assets, endereçado por hash de conteúdo</td>
+</tr>
+<tr>
+<td style="text-align: left;">Configurações do projeto</td>
+<td style="text-align: left;">Andamento / tonalidade / fórmula de compasso / taxa de amostragem</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="modelos-novo-a-partir-de-modelo-salvar-como-diretório-de-fábrica">Modelos: novo a partir de modelo, salvar como, diretório de fábrica</h2>
+<h3 id="novo-a-partir-de-modelo">Novo a partir de modelo</h3>
+<p>Arquivo <span class="math inline">→</span> Novo a partir de modelo... abre o seletor de modelos, listando dois tipos: <strong>modelos de fábrica</strong> (fornecidos com o aplicativo) e <strong>modelos do usuário</strong> (os que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. Quando a lista é longa, o seletor informa o número de linhas ocultas em vez de descartar entradas silenciosamente.</p>
+<h3 id="salvar-como-modelo">Salvar como modelo</h3>
+<p>Arquivo <span class="math inline">→</span> Salvar como modelo... abre uma caixa de diálogo: digite um nome e confirme para gravar no diretório de modelos do usuário. Se já existir um modelo com esse nome, o aplicativo não o sobrescreve diretamente — ele para e pede confirmação; cancelar não grava nada. O diretório de modelos do usuário é criado no primeiro uso; se estiver indisponível, a caixa de diálogo mostra o erro em vez de falhar silenciosamente.</p>
+<figure>
+<img src="figures/ch02-template-dialog.png" />
+<figcaption>A caixa de diálogo Salvar como modelo mostrando o campo de nome, a linha de dica e o estado de confirmação de mesmo nome</figcaption>
+</figure>
+<h2 id="projetos-recentes-e-recuperação">Projetos recentes e recuperação</h2>
+<p>Cada abertura bem-sucedida registra o caminho em Projetos recentes. Você o encontra na aba “Projetos recentes” do seletor inicial e o abre com um clique; a lista também oferece uma entrada de remoção para registros de que você não precisa mais. Projetos recentes, idioma e layout compartilham um único armazenamento local de configurações, então mudar o idioma ou o layout não expulsa os projetos recentes.</p>
+<p>Abrir / Restaurar projeto... também serve para recuperação: depois de selecionar um arquivo contêiner, o aplicativo restaura a cena a partir da DAG de histórico e do pool de assets registrados nele.</p>
+<h2 id="configurações-do-projeto-taxa-de-amostragem-andamento-fórmula-de-compasso">Configurações do projeto: taxa de amostragem, andamento, fórmula de compasso</h2>
+<p>Na aba “Novo projeto” do seletor inicial, você pode definir alguns conceitos básicos para o projeto vazio; eles são gravados no novo projeto:</p>
+<ul>
+<li><p><strong>Andamento (BPM)</strong>: faixa aceita de 20–999; entradas fora da faixa ou inválidas são trazidas de volta ao domínio legal.</p></li>
+<li><p><strong>Armadura de clave</strong>: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de <span class="math inline">−7</span> a <span class="math inline">+7</span>.</p></li>
+<li><p><strong>Fórmula de compasso</strong>: numerador 1–32; denominador apenas 1, 2, 4, 8, 16 ou 32.</p></li>
+<li><p><strong>Taxa de amostragem</strong>: a taxa de amostragem de áudio do projeto (Hz).</p></li>
+</ul>
+<p>Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso, e a grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é inválida, o aplicativo informa o motivo literalmente (por exemplo, “invalid time signature, cannot compute clip length”) em vez de substituir silenciosamente por um padrão.</p>
+<figure>
+<img src="figures/ch02-new-project-details.png" />
+<figcaption>A aba Novo projeto mostrando as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem</figcaption>
+</figure>
+<h2 id="desfazer-é-versionar-a-time-machine">Desfazer é versionar: a Time Machine</h2>
+<p>O Yeban não tem um recurso separado de “histórico de versões”: cada edição é um commit, e desfazer/refazer apenas se movem ao longo dessa cadeia de commits.</p>
+<ul>
+<li><p><strong>Desfazer</strong>: Cmd/Ctrl+Z; <strong>Refazer</strong>: Cmd/Ctrl+Shift+Z.</p></li>
+<li><p><strong>Time Machine (Árvore de desfazer)</strong>: Editar <span class="math inline">→</span> Time Machine (Árvore de desfazer)...; Cmd/Ctrl+Shift+H também a abre.</p></li>
+</ul>
+<p>A Time Machine desenha toda a cadeia de commits como um grafo: clique em qualquer nó de versão para retornar o projeto àquele estado. Se houver versões mais antigas demais para caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A DAG de histórico é salva com o projeto, então continua lá na próxima vez que você o abrir.</p>
+<figure>
+<img src="figures/ch02-undo-tree.png" />
+<figcaption>O grafo da Árvore de desfazer com um nó histórico selecionado e destacado</figcaption>
+</figure>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<div id="tab:ch02-help">
+<table>
+<caption>Seções deste capítulo <span class="math inline">→</span> âncoras de ajuda no aplicativo</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Tópico de ajuda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Cinco entradas no menu Arquivo</td>
+<td style="text-align: left;"><code>project-file-menu</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Seletor de projeto inicial</td>
+<td style="text-align: left;"><code>project-startup-chooser</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Salvar é atômico</td>
+<td style="text-align: left;"><code>project-atomic-save</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Arquivos de projeto e pool de assets</td>
+<td style="text-align: left;"><code>project-container-assets</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Novo a partir de modelo</td>
+<td style="text-align: left;"><code>project-template-new</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Salvar como modelo</td>
+<td style="text-align: left;"><code>project-template-save</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Projetos recentes e recuperação</td>
+<td style="text-align: left;"><code>project-recent-recovery</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Configurações do projeto</td>
+<td style="text-align: left;"><code>project-settings</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Desfazer é versionar: Time Machine</td>
+<td style="text-align: left;"><code>project-undo-tree</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="o-que-você-será-capaz-de-fazer">O que você será capaz de fazer</h5>
+<p>Criar, abrir, salvar e reutilizar um projeto, retornar a qualquer versão histórica com a Time Machine e explicar o que um contêiner <code>.yeban</code> guarda.</p>
+<h5 id="exercício-prático">Exercício prático</h5>
+<p>Crie um projeto a partir de um modelo, defina o andamento para 96 BPM e a fórmula de compasso para 3/4; salve-o e depois salve-o como modelo; faça várias edições, desfaça com Cmd/Ctrl+Z e volte à versão mais antiga com a Time Machine; por fim, saia, reabra a partir de Projetos recentes no seletor inicial e verifique se as configurações sobreviveram.</p>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch02-projects.html';var BOOK='Manual do Usuário do Yeban';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

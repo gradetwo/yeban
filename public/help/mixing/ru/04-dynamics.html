@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обработка динамики — Микширование — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="обработка-динамики">Обработка динамики</h1>
+<blockquote>
+<p>其进锐者其退速。<br />
+<em>《孟子·尽心上》 / Mencius, "Jin Xin I"</em><br />
+То, что стремительно наступает, быстро и отступает. Компрессия и формирование транзиентов управляют быстрыми пиками, не выравнивая всё исполнение.</p>
+</blockquote>
+<p>Обработка динамики меняет не частоту, а <strong>как уровень ведёт себя во времени</strong>. Она заставляет громкие пики отступить, приближает тихую деталь или не пускает нежелательный звук. Компрессия, лимитирование, гейтирование и экспансия — четыре разные цели; отношение к «громкому» как к единственной цели обычно выравнивает микс.</p>
+<h2 id="четыре-устройства-четыре-цели">Четыре устройства, четыре цели</h2>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 36%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Устройство</th>
+<th style="text-align: left;">Что делает</th>
+<th style="text-align: left;">Типичное использование</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Компрессор</td>
+<td style="text-align: left;">Уменьшает часть выше порога в заданном отношении; ниже порога остаётся нетронутой</td>
+<td style="text-align: left;">Управлять динамикой вокала/баса; заставить трек ровно сидеть в миксе</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Лимитер</td>
+<td style="text-align: left;">Прижимает пики ниже потолка очень высоким отношением и очень быстрой атакой</td>
+<td style="text-align: left;">Предотвратить перегруз перед экспортом или защитить последующие устройства</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Гейт</td>
+<td style="text-align: left;">Ослабляет или заглушает часть ниже порога</td>
+<td style="text-align: left;">Убрать шумовой пол, проникновение, нежелательные хвосты</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Экспандер</td>
+<td style="text-align: left;">Опускает часть ниже порога ещё ниже; восходящая экспансия поднимает её</td>
+<td style="text-align: left;">Восстановить контраст, сделать тихие секции тише; восходящая экспансия реже</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Граница между компрессией и лимитированием — не название, а <strong>пропускает ли атака транзиенты</strong>. Компрессор может использовать медленную атаку, чтобы первый транзиент остался целым и сжималась только выдержанная часть; атака лимитера должна быть достаточно быстрой, чтобы пик не пересёк потолок. Гейт — не «обратный компрессор»: он действует ниже порога, чтобы удалить содержание. Экспандер тоже действует ниже порога, но его цель — расширить разницу уровней, а не заглушить.</p>
+<h2 id="параметры-компрессора">Параметры компрессора</h2>
+<p>Встроенное устройство Yeban — компрессор с мягким коленом и прямой связью. Цепочка: стерео-связанное RMS-детектирование → статическая кривая с мягким коленом → независимые атака/восстановление усиления → умножение обратно на вход, затем makeup. У него нет задержки предпросмотра, и он не смотрит на выход, поэтому нет петли обратной связи.</p>
+<div class="center">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+</div>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Параметр</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Диапазон</th>
+<th style="text-align: left;">По умолчанию</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>threshold_db</code></td>
+<td style="text-align: left;">Где начинается компрессия</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>120</mn></mrow><annotation encoding="application/x-tex">-120</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dBFS</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dBFS</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ratio</code></td>
+<td style="text-align: left;">Отношение компрессии</td>
+<td style="text-align: left;">1–1000</td>
+<td style="text-align: left;">4:1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>knee_db</code></td>
+<td style="text-align: left;">Ширина мягкого колена</td>
+<td style="text-align: left;">0–24 dB</td>
+<td style="text-align: left;">6 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>detector_s</code></td>
+<td style="text-align: left;">Постоянная времени окна RMS-детектора</td>
+<td style="text-align: left;">0.0001–10 s</td>
+<td style="text-align: left;">0.005 s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>attack_s</code></td>
+<td style="text-align: left;">Постоянная времени при движении усиления вниз</td>
+<td style="text-align: left;">0.0001–10 s</td>
+<td style="text-align: left;">0.01 s</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>release_s</code></td>
+<td style="text-align: left;">Постоянная времени возврата усиления к 1.0</td>
+<td style="text-align: left;">0.0001–10 s</td>
+<td style="text-align: left;">0.1 s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>makeup_db</code></td>
+<td style="text-align: left;">Makeup-усиление после компрессии</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB</td>
+<td style="text-align: left;">0 dB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Все три времени — <strong>постоянные времени <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math></strong>, а не «время нарастания 10</p>
+<p>Формула мягкого колена квадратично интерполирует в пределах <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">W/2</annotation></semantics></math> выше и ниже порога: прозрачно ниже колена, плавно внутри, компрессия по отношению выше. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">W=0</annotation></semantics></math> вырождается в жёсткое колено с углом на пороге. Смысл мягкого колена — избежать резкого раздавливания материала, который лишь пересекает порог, а не сделать его громче.</p>
+<h2 id="где-компрессор-действительно-живёт-в-yeban">Где компрессор действительно живёт в Yeban</h2>
+<p>Нажмите «Insert Compressor» в стойке устройств, чтобы добавить встроенный компрессор с мягким коленом на текущий трек. Показание компрессора в стойке показывает threshold, ratio и GR; кнопка рядом циклически меняет отношение: <strong>2:1 → 4:1 → 8:1 → 20:1</strong>. Если текущее отношение не в списке, следующий клик начинается с 2:1.</p>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 28%" />
+<col style="width: 34%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Элемент интерфейса</th>
+<th style="text-align: left;">Фактическое поведение</th>
+<th style="text-align: left;">Граница</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">«Insert Compressor»</td>
+<td style="text-align: left;">Вставляет группу динамики с умолчаниями контракта</td>
+<td style="text-align: left;">На один трек можно вставить несколько устройств</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Показание компрессора</td>
+<td style="text-align: left;">Показывает threshold/ratio первого устройства с <code>ratio</code></td>
+<td style="text-align: left;">При отсутствии откатывается к значениям-заглушкам</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Кнопка цикла отношения</td>
+<td style="text-align: left;">Меняет только <code>ratio</code> этого устройства</td>
+<td style="text-align: left;">Только четыре значения 2/4/8/20</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Показание GR</td>
+<td style="text-align: left;">Всегда показывает 0.0 dB</td>
+<td style="text-align: left;">Не живой метр снижения усиления</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Кривая компрессора</td>
+<td style="text-align: left;">Рисует передаточную кривую жёсткого колена из threshold + ratio</td>
+<td style="text-align: left;">Игнорирует knee/detector/attack/release; не измерение мягкого колена</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ручки threshold/knee/detector/attack/release/makeup</td>
+<td style="text-align: left;">В контракте есть параметры</td>
+<td style="text-align: left;">В текущей стойке нет отдельных управлений; их нельзя тянуть</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Два самых простых неверных прочтения — «GR 0.0 dB» и «измеренная кривая». Строка GR фиксирована проекцией и не значит, что снижения нет; кривая использует формулу жёсткого колена <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>=</mo><mi>T</mi><mo>+</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>x</mi><mo>−</mo><mi>T</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mi>R</mi></mrow><annotation encoding="application/x-tex">y=T+(x-T)/R</annotation></semantics></math>, а устройство работает по трёхчастной формуле мягкого колена. Судите, происходит ли компрессия, по слуху, метрам и общей динамике; не считайте кривую живым метром.</p>
+<figure class="manual-fig">
+<img src="figures/device-rack-compressor.png" />
+<figcaption>На текущем треке вставлен Compressor; стойка устройств показывает показание компрессора и кнопку цикла Ratio, а кривая компрессора видна.</figcaption>
+</figure>
+<h2 id="состояние-лимитера-гейта-и-экспандера">Состояние лимитера, гейта и экспандера</h2>
+<p>В контракте эффектов Yeban есть отдельная группа лимитера: threshold <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">-30</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB (по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>), ceiling <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB (по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.3</mn></mrow><annotation encoding="application/x-tex">-0.3</annotation></semantics></math>), release 10–1000 ms (по умолчанию 80), lookahead 1–192 кадра. Но встроенные эффекты в один клик — только EQ, Reverb и Compressor; записи «Insert Limiter» нет. Строка интерфейса «Limiter: threshold -0.1 dBTP · status normal (no overs)» — фиксированный текст, а не состояние, считанное с реального устройства лимитера.</p>
+<p>Гейт и экспандер не имеют соответствующей встроенной группы эффектов и записи в стойке. Их можно объяснять как понятия, но нельзя управлять ими как существующими функциями этой стойки. Если эти процессы нужны, используйте путь вне текущих встроенных контрактов или ждите более поздней версии; руководство не пишет «должно существовать» как «существует сейчас».</p>
+<h2 id="порядок-настройки-и-частые-ошибки">Порядок настройки и частые ошибки</h2>
+<ol>
+<li><p><strong>Исправьте уровень до компрессии</strong>: если трек скачет из-за исполнения, сначала выровняйте секции фейдером/автоматизацией; компрессия обрабатывает оставшиеся пики и провалы.</p></li>
+<li><p><strong>Ставьте порог относительно самой громкой секции</strong>: он должен быть ниже пиков, которым нужен контроль, но не сжимать каждую фразу; частый старт — снижение на 3–6 dB на самой громкой части.</p></li>
+<li><p><strong>Выбирайте отношение по цели</strong>: 2:1–4:1 подходит для динамики вокала/баса; 8:1 и выше ближе к лимитированию и может звучать раздавленно.</p></li>
+<li><p><strong>Не всегда используйте самую быструю атаку</strong>: слишком быстрая срезает транзиенты барабанов/щипковых; слишком медленная пропускает пики. 10 ms — частый старт.</p></li>
+<li><p><strong>Не всегда используйте самое короткое восстановление</strong>: слишком короткое качает; слишком длинное заставляет следующую фразу медленно восстанавливаться. 100 ms — частый старт, подстраиваемый под песню.</p></li>
+<li><p><strong>Makeup — не кнопка громкости</strong>: он поднимает всё и может клиппировать шину; проверьте пики после компрессии, прежде чем добавлять усиление.</p></li>
+</ol>
+<p>Частые ошибки: использовать компрессор как лимитер (медленная атака пропускает пики), использовать лимитер как инструмент громкости (больше лимитирования значит площе), использовать гейт, чтобы «исправить» исполнение (он режет и хвосты, и дыхание), доверять фиксированному GR 0.0 как «компрессии нет» и читать схему жёсткого колена как измерение мягкого. В Yeban сейчас нет отдельных ручек для этих параметров; когда нужно тонкое управление, решайте это в данных проекта или ждите более поздних управлений и не притворяйтесь, что перетаскивание кривой меняет колено или атаку.</p>
+<h2 id="референсный-трек-и-совет-микс-инженера">Референсный трек и совет микс-инженера</h2>
+<p><strong>Референсный трек: The Weeknd, «Blinding Lights».</strong> Драйвовый синтезаторный бас и панчевые барабаны никогда не зарывают вокал, потому что ровная компрессия вокала и цельная обработка транзиентов барабанов держат каждый элемент в своей полосе.</p>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход Chris Lord-Alge (CLA)</strong> (источник: интервью <em>Sound On Sound</em> «Secrets of the Mix Engineers»): вместо того чтобы заставлять один компрессор давать и панч, и плотность на барабанах, держите сухую барабанную шину естественной и подмешивайте по вкусу сильно сжатый параллельный вспомогательный трек.<br />
+<strong>В Yeban</strong>: посылайте барабаны на вспомогательный трек возврата с компрессором Yeban на высоком отношении, затем медленно поднимайте фейдер возврата, пока набор не станет плотнее, не теряя щелчка транзиентов.</p>
+</blockquote>
+<h2 id="упражнение">Упражнение</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>Поставьте компрессор на трек с широкой динамикой. При фиксированном пороге сравните 2:1 и 8:1; отметьте транзиенты и выдержанные части.</p></li>
+<li><p>Считайте показание GR заглушкой, а не доказательством «компрессии нет»; судите по слуху, метрам и общему движению.</p></li>
+<li><p>Сделайте A/B «сначала исправить уровень, потом сжимать»: выровняйте секции фейдером/автоматизацией, затем сожмите; сравните качание и деталь.</p></li>
+</ol>
+</blockquote>
+<h2 id="сопоставление-тем-справки">Сопоставление тем справки</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Четыре устройства, четыре цели</td>
+<td style="text-align: left;"><code>dyn-four-kinds</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Параметры компрессора</td>
+<td style="text-align: left;"><code>dyn-compressor-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Где компрессор живёт в Yeban</td>
+<td style="text-align: left;"><code>dyn-compressor-ui</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Состояние лимитера, гейта и экспандера</td>
+<td style="text-align: left;"><code>dyn-limiter-gate-status</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Порядок настройки и частые ошибки</td>
+<td style="text-align: left;"><code>dyn-workflow-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: смотрите визуальные объяснения компрессии, лимитирования и формирования транзиентов и дополняйте временные отношения за управлениями.</p></li>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: используйте производственные кейсы, чтобы отделить «контроль пиков» от «выравнивания исполнения».</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='04-dynamics.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гармоническая последовательность и функция — Теория музыки — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="гармоническая-последовательность-и-функция">Гармоническая последовательность и функция</h1>
+<blockquote>
+<p>乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。<br />
+Музыка — гармония неба и земли; ритуал — порядок неба и земли. Благодаря гармонии все вещи преображаются; благодаря порядку все вещи различаются.<br />
+<em>The Book of Rites · The Record of Music, "Discourse on Music"</em><br />
+Последовательности нужны и «гармония», и «порядок»: аккорды должны разрешать напряжение и при этом идти по предсказуемому функциональному пути. Одна гармония дрейфует; один порядок костенеет. Каденция — это точка в конце музыкальной фразы.</p>
+</blockquote>
+<h2 class="unnumbered" id="что-вы-сможете-после-этой-главы">Что вы сможете после этой главы</h2>
+<ul>
+<li><p>Классифицировать аккорды по тонической, субдоминантовой и доминантовой функции и понимать, куда аккорд «хочет» идти.</p></li>
+<li><p>Различать автентическую, плагальную, половинную и прерванную каденции и слышать, действительно ли фраза закрывается.</p></li>
+<li><p>Добавлять краску заимствованными аккордами и побочными доминантами и понимать, почему им нужно разрешение.</p></li>
+<li><p>Модулировать через пивот-аккорд, затем выложить последовательность в Yeban и услышать её бас и функциональный путь.</p></li>
+</ul>
+<h2 id="функциональная-гармония-три-роли-а-не-три-ярлыка">Функциональная гармония: три роли, а не три ярлыка</h2>
+<p>Функция — не характер аккорда. Это положение аккорда относительно тоники и тяготение, которое с ним связано. Считайте тонический аккорд домом; остальные делят работу «уйти из дома, создать напряжение и вернуться»:</p>
+<ul>
+<li><p><strong>Тоническая функция T</strong>: I наиболее устойчива; vi и iii тоже могут поддержать временную точку опоры, с меньшей устойчивостью в этом порядке.</p></li>
+<li><p><strong>Субдоминантовая функция S</strong>: IV и ii уводят слух от тоники и готовят доминанту.</p></li>
+<li><p><strong>Доминантовая функция D</strong>: V и vii<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi></mi><mo>∘</mo></msup><annotation encoding="application/x-tex">^\circ</annotation></semantics></math> содержат вводный тон или тритон и естественно разрешаются обратно в тонику.</p></li>
+</ul>
+<p>В до мажоре частые аккорды группируются так:</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 10%" />
+<col style="width: 19%" />
+<col style="width: 38%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Функция</th>
+<th style="text-align: left;">Роль</th>
+<th style="text-align: left;">Частые аккорды в до мажоре</th>
+<th style="text-align: left;">Тяготение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">T</td>
+<td style="text-align: left;">тоника</td>
+<td style="text-align: left;">I (C), vi (Am), iii (Em)</td>
+<td style="text-align: left;">устойчиво, покой</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">S</td>
+<td style="text-align: left;">субдоминанта</td>
+<td style="text-align: left;">IV (F), ii (Dm)</td>
+<td style="text-align: left;">уйти от тоники, подготовить доминанту</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">D</td>
+<td style="text-align: left;">доминанта</td>
+<td style="text-align: left;">V (G), vii<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi></mi><mo>∘</mo></msup><annotation encoding="application/x-tex">^\circ</annotation></semantics></math> (Bdim)</td>
+<td style="text-align: left;">напряжённо, ждёт разрешения</td>
+</tr>
+</tbody>
+</table>
+<p>Таблица 6-1. Три функции и их частые аккорды в до мажоре. iii спорна; она часто выступает слабой тоникой или переходом от тоники к доминанте.</p>
+</div>
+<p>Классический функциональный путь — <strong>T → S → D → T</strong>. C–F–G–C это I–IV–V–I: C утверждает тонику, F уводит центр, G тянет обратно к C, и C закрывает. Путь — не закон: можно пропустить S или заменить I на vi внутри тонической зоны. Но заставлять D возвращаться в S, например G–F–C, звучит как движение назад, если этот эффект не задуман.</p>
+<p>Функция — не то же самое, что ступень. Римская цифра отмечает только положение основного тона в тональности; функция описывает тяготение, которое эта ступень несёт в контексте. Один и тот же Am — это vi (замена тоники) в до мажоре, но ii (субдоминанта) в соль мажоре. Функция без тональности бессмысленна.</p>
+<div class="center">
+<div class="center">
+<p><span>0.82</span></p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<p>Рисунок 6-1. Функциональный цикл. T утверждает центр, S уводит, D тянет обратно к T.</p>
+</div>
+</div>
+<h2 id="каденции-пунктуация-в-конце-фразы">Каденции: пунктуация в конце фразы</h2>
+<p>Каденция — гармоническая формула в конце фразы. Это не просто «любые два последних аккорда»; она говорит слуху, закончено ли предложение, не закончено или сознательно оставлено открытым. Четыре частые каденции:</p>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 32%" />
+<col style="width: 42%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Тип</th>
+<th style="text-align: left;">Пример в до мажоре</th>
+<th style="text-align: left;">Звучание и применение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Автентическая</td>
+<td style="text-align: left;">C–G–C (I–V–I)</td>
+<td style="text-align: left;">самое ясное закрытие; доминанта возвращается в тонику</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Плагальная</td>
+<td style="text-align: left;">C–F–C (I–IV–I)</td>
+<td style="text-align: left;">мягко, широко, как «аминь»</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Половинная</td>
+<td style="text-align: left;">C–Dm–G (I–ii–V)</td>
+<td style="text-align: left;">остановка на доминанте; фраза продолжается</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Прерванная</td>
+<td style="text-align: left;">C–G–Am (I–V–vi)</td>
+<td style="text-align: left;">vi заменяет I и откладывает закрытие</td>
+</tr>
+</tbody>
+</table>
+<p>Таблица 6-2. Четыре частые каденции. Автентическая и плагальная могут быть несовершенными при обращении или когда мелодия не на тонике.</p>
+</div>
+<p>Автентическая каденция — V–I: доминанта прямо возвращается в тонику. Когда V и I в основном виде, а мелодия приходит на тонику, это совершенная автентическая каденция; обращение или мелодия на терции/квинте делают её менее полной. Плагальная каденция — IV–I; в ней нет тяготения вводного тона, поэтому она звучит мягче и более гимново. Половинная останавливается на V, как запятая. Прерванная заменяет I на vi, снимая часть напряжения V, но по-настоящему не возвращая домой; она часта, когда разделу нужна ещё одна фраза.</p>
+<p>Сначала слушайте бас: V–I идёт G→C и это самое сильное возвращение; IV–I идёт F→C, более мягкий вариант; V–vi идёт G→A, шаг вверх, поэтому не приземляется. То, стоит ли мелодия на тонике, терции или квинте, тоже меняет ощущение окончательности.</p>
+<h2 id="заимствованные-аккорды-краска-из-параллельного-минора">Заимствованные аккорды: краска из параллельного минора</h2>
+<p>Заимствованный аккорд приходит из параллельного лада на той же тонике. До мажор может заимствовать из до минора:</p>
+<ul>
+<li><p><strong>Fm (iv)</strong>: понизьте терцию IV и получите более тёмную субдоминанту; C–Fm–C тяжелее, чем C–F–C.</p></li>
+<li><p><strong>Ab (VI)</strong>: весомая низкая медианта, часто ставится после C или Fm и разрешается обратно в G или C.</p></li>
+<li><p><strong>Bb (bVII)</strong>: «пониженная седьмая», частая в роке и фолке; может идти прямо обратно в C для широкого подъёма bVII–I.</p></li>
+<li><p><strong>Cm (i)</strong>: ненадолго делает тонику минорной, переключая мажор/минор на том же основном тоне.</p></li>
+</ul>
+<p>Главное — вернуться. Fm всё ещё принадлежит субдоминантовой зоне; Ab и Bb обычно работают как краска и переход. Не выстраивайте цепочку заимствованных аккордов без разрешения, иначе тональность развалится.</p>
+<h2 id="побочные-доминанты-временная-доминанта-для-цели">Побочные доминанты: временная доминанта для цели</h2>
+<p>Побочная доминанта — доминанта другого аккорда, записывается V/X и читается «доминанта к X». Она временно трактует X как местную тонику и использует вводный тон X, чтобы создать местное напряжение:</p>
+<ul>
+<li><p><strong>D7 = V/V</strong>: D7 (D–F♯–A–C) разрешается в G. F♯ — вводный тон G, C — септима G; вместе они образуют тритон, который должен разрешиться.</p></li>
+<li><p><strong>A7 = V/ii</strong>: A7 (A–C♯–E–G) разрешается в Dm; C♯ поднимается в D.</p></li>
+<li><p><strong>E7 = V/vi</strong>: E7 (E–G♯–B–D) разрешается в Am; G♯ поднимается в A.</p></li>
+</ul>
+<p>Заимствованные аккорды и побочные доминанты оба вводят хроматические ноты, но их источники различны: заимствование смотрит на другой лад той же тоники; побочная доминанта смотрит на доминанту целевого аккорда. Один и тот же Ab в до мажоре обычно слышится как заимствованная VI; один и тот же D7 может быть V/V в C или стать V7, когда музыка модулирует в G. Называйте его по тому, куда он разрешается.</p>
+<h2 id="модуляция-сдвиг-центра">Модуляция: сдвиг центра</h2>
+<p>Модуляция — не смена краски аккорда, а смена слышимой тоники. Простейший путь — пивот-аккорд: аккорд, существующий в обеих тональностях, сначала услышанный в старой, а затем продолженный в новой.</p>
+<p>До мажор → соль мажор:</p>
+<p><span class="math display">$$\texttt{C \;\; Am \;\; D7 \;\; G}$$</span></p>
+<ul>
+<li><p>C = I в до мажоре, утверждает старую тонику.</p></li>
+<li><p>Am = vi в до мажоре и ii в соль мажоре; это пивот, ещё слышимый как замена тоники в старой тональности.</p></li>
+<li><p>D7 = V/V в до мажоре и V7 в соль мажоре; он выводит вводный тон G — F♯, и центр начинает клониться к G.</p></li>
+<li><p>G = I в соль мажоре; новая тоника стоит.</p></li>
+</ul>
+<div class="center">
+<div class="center">
+<p><span>0.92</span></p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<p>Рисунок 6-2. Путь модуляции C→G. Am работает в обеих тональностях, D7 выводит вводный тон G, и G становится новой тоникой.</p>
+</div>
+</div>
+<p>Удалась ли модуляция — в конечном счёте вопрос слуха: действительно ли утвердилась новая тоника, улеглась ли мелодия в новую гамму и продолжается ли музыка в новой тональности. Один D7 часто означает лишь краску побочной доминанты; несколько аккордов новой тональности без новой тоники могут быть не более чем неопределённостью. В письме сначала используйте пивот, затем подтвердите доминантой новой тональности в её тонику.</p>
+<h2 id="частые-последовательности-функции-как-петли">Частые последовательности: функции как петли</h2>
+<p>Превратите функции в петлю — получите частую последовательность. Сначала выучите четыре:</p>
+<div class="center">
+<table style="width:89%;">
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 23%" />
+<col style="width: 23%" />
+<col style="width: 23%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Последовательность</th>
+<th style="text-align: left;">В до мажоре/миноре</th>
+<th style="text-align: left;">Функциональный путь</th>
+<th style="text-align: left;">Частое применение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">I–V–vi–IV</td>
+<td style="text-align: left;">C–G–Am–F</td>
+<td style="text-align: left;">T–D–T–S</td>
+<td style="text-align: left;">петля попа и рока</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">ii–V–I</td>
+<td style="text-align: left;">Dm–G–C</td>
+<td style="text-align: left;">S–D–T</td>
+<td style="text-align: left;">джазовое закрытие, поп-окончание</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">i–VI–iv–V</td>
+<td style="text-align: left;">Cm–Ab–Fm–G</td>
+<td style="text-align: left;">T–VI–S–D</td>
+<td style="text-align: left;">минор, дорожка аккордов Yeban</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">I–vi–IV–V</td>
+<td style="text-align: left;">C–Am–F–G</td>
+<td style="text-align: left;">T–T–S–D</td>
+<td style="text-align: left;">поп 1950-х</td>
+</tr>
+</tbody>
+</table>
+<p>Таблица 6-3. Четыре частые последовательности. Функциональный путь описывает слуховое тяготение, а не правило для буквального исполнения.</p>
+</div>
+<p>Петля I–V–vi–IV происходит из «тоника, доминанта, замена тоники, субдоминанта»: vi смягчает устойчивость I, IV снова поднимает центр, а возвращение к I одновременно разрешает и продолжает движение. ii–V–I — джазовое закрытие: ii субдоминанта, V доминанта, I тоника; превращение трезвучий в септаккорды (Dm7–G7–Cmaj7) делает его плавнее. i–VI–iv–V — минорная версия; VI и iv обе несут субдоминантовую краску, а V использует мажорное трезвучие гармонического минора, чтобы дать вводный тон. I–vi–IV–V выдвигает vi вперёд для более раннего «ложного закрытия».</p>
+<p>Для голосоведения держите общие тоны и двигайте остальные на минимальное расстояние; бас может идти шагом или квартами-квинтами. Не заставляйте все голоса скакать одновременно в погоне за «продвинутыми» аккордами; это размывает функциональный путь.</p>
+<h2 id="как-это-сделать-в-yeban">Как это сделать в Yeban</h2>
+<ol>
+<li><p>Откройте пункт меню дорожки аккордов в области аранжировки (команда <code>toggle-chord-lane</code>) или переключатель развернуть/свернуть над заголовками дорожек. Появится глобальная дорожка аккордов.</p></li>
+<li><p>Дорожка — фиксированное демо из пяти блоков: <code>Cm9</code>, <code>AbMaj7</code>, <code>Fm11</code>, <code>G7♯9</code> и <code>Cm11</code>, с функциональными метками i9, VI7, iv11, V7♯9 и i11. Щелчок по блоку или его кнопке прослушивания отправляет NoteOn/Off движку только для этого аккорда; он не играет весь проект.</p></li>
+<li><p>Сначала послушайте порядок: i–VI–iv–V–i — ровно минорная петля этой главы. Помните, что это демо и оно не следует аккордам, реально написанным в проекте.</p></li>
+<li><p>Чтобы написать свою последовательность, откройте пиано-ролл (P/F7) и сложите тоны аккорда на одной доле. Для ii–V–I в до мажоре: Dm на D4, F4, A4; G на G4, B4, D5; C на C4, E4, G4.</p></li>
+<li><p>Нажмите Space и слушайте сначала бас, затем терцию и квинту. Скопируйте тот же такт и измените только два последних аккорда, чтобы сравнить автентическое закрытие с прерванным.</p></li>
+<li><p>Чтобы услышать только низ, используйте соло [S] в заголовке дорожки и оставьте только пэд или бас; оцените, не мутен ли бас. Не ставьте все низкие ноты в одну октаву.</p></li>
+</ol>
+<figure class="manual-fig">
+<img src="figures/piano-roll-ii-v-i.png" />
+<figcaption>Последовательность ii–V–I, выложенная в пиано-ролле</figcaption>
+</figure>
+<p><span>Последовательность ii–V–I, выложенная в пиано-ролле</span></p>
+<p><strong>Примечание об объёме:</strong> в Yeban сейчас нет автоматического функционального анализа, определения каденций или модуляций, а также редактирования дорожки аккордов или действия «записать аккорд по названию». Пять блоков дорожки аккордов — фиксированные демо-данные, а не редактируемые аккорды проекта. Парсер прослушивания покрывает только базовые трезвучия и частые септаккорды: <code>Cm9</code>, <code>Fm11</code> и <code>Cm11</code> фактически звучат как минорные трезвучия, а <code>G7♯9</code> фактически звучит как мажорное трезвучие G; расширения 9/11/♯9 не добавляются автоматически. Чтобы услышать полные расширения, сложите ноты сами в пиано-ролле. Весь анализ и решения о модуляции здесь — на слух и на бумаге; приложение не делает их за вас.</p>
+<h2 id="аккордовые-последовательности-в-реальных-песнях">Аккордовые последовательности в реальных песнях</h2>
+<ul>
+<li><p><strong>Adele, «Someone Like You»</strong> (ля мажор): припев циклит <strong>I–V–vi–IV</strong> (A–E–F<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>♯</mi><annotation encoding="application/x-tex">♯</annotation></semantics></math>m–D), уравновешивая устойчивость, подъём, боль и освобождение в четырёх тактах.</p></li>
+<li><p><strong>Bart Howard, «Fly Me to the Moon»</strong>: выстраивает нисходящую квинтовую секвенцию (<strong>vi–ii–V–I</strong>), так что каждый аккорд естественно падает в следующий, как под действием гравитации.</p></li>
+<li><p><strong>Jay Chou, «Common Jasmin Orange» (七里香)</strong>: использует движение <strong>IV–V–iii–vi</strong>, чтобы смягчить каденционные остановки и сохранить плавное течение мандопоп-припева.</p></li>
+</ul>
+<h2 id="упражнения">Упражнения</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>Классифицируйте I, ii, IV, V и vi в до мажоре по функции.</p>
+<p>Ответ: I=T, ii=S, IV=S, V=D, vi=T (слабая тоника).</p></li>
+<li><p>Назовите каждую каденцию: C–G–C; C–F–C; C–Dm–G; C–G–Am.</p>
+<p>Ответ: автентическая, плагальная, половинная, прерванная.</p></li>
+<li><p>Напишите ii–V–I трезвучиями в соль мажоре.</p>
+<p>Ответ: Am–D–G.</p></li>
+<li><p>Откуда берутся Fm, Ab и Bb в до мажоре и какую краску даёт каждый?</p>
+<p>Ответ: заимствованы из до минора как iv, VI и bVII; Fm затемняет субдоминанту, Ab добавляет вес, Bb расширяет и может вернуться прямо в C.</p></li>
+<li><p>Какой аккорд — пивот в C–Am–D7–G и в какую тональность он ведёт?</p>
+<p>Ответ: Am (vi в C и ii в G); ведёт в соль мажор, где D7 — это V7 соль мажора.</p></li>
+<li><p>В дорожке аккордов Yeban щёлкните по Cm9, AbMaj7, Fm11, G7♯9 и Cm11 по порядку. Запишите функциональный путь и объясните, почему G7♯9 не звучит со своей ♯9.</p>
+<p>Ответ: i–VI–iv–V–i; парсер прослушивания останавливается на базовых трезвучиях/септаккордах, поэтому <code>G7♯9</code> фактически звучит как мажорное трезвучие G, и расширение не добавляется автоматически (см. примечание об объёме в главе 5 и вопрос <code>ISS-MWW4F0LZ-C8939F</code>).</p></li>
+</ol>
+</blockquote>
+<h2 id="карта-разделов-справки">Карта разделов справки</h2>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 22%" />
+<col style="width: 54%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+<th style="text-align: left;">Примечание</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Функциональная гармония</td>
+<td style="text-align: left;"><code>music-theory-harmonic-function</code></td>
+<td style="text-align: left;">понятие</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Каденции</td>
+<td style="text-align: left;"><code>music-theory-cadences</code></td>
+<td style="text-align: left;">Таблица 6-2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Заимствованные и побочные</td>
+<td style="text-align: left;"><code>music-theory-borrowed-secondary</code></td>
+<td style="text-align: left;">краска / разрешение</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Модуляция</td>
+<td style="text-align: left;"><code>music-theory-modulation</code></td>
+<td style="text-align: left;">Рисунок 6-2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Частые последовательности</td>
+<td style="text-align: left;"><code>music-theory-functional-progressions</code></td>
+<td style="text-align: left;">Таблица 6-3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Бас и голосоведение</td>
+<td style="text-align: left;"><code>music-theory-bass-voicing</code></td>
+<td style="text-align: left;">аранжировка</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Как это сделать в Yeban</td>
+<td style="text-align: left;"><code>music-theory-piano-roll-progressions</code></td>
+<td style="text-align: left;">операция</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Упражнения</td>
+<td style="text-align: left;"><code>music-theory-ch6-practice</code></td>
+<td style="text-align: left;">ответы в конце главы</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
+<ul>
+<li><p><strong>Open Music Theory, «Harmonic functions».</strong> <a href="https://openmusictheory.github.io/harmonicFunctions.html" class="uri">https://openmusictheory.github.io/harmonicFunctions.html</a> — объясняет тоническую, доминантовую и субдоминантовую функции как направления движения.</p></li>
+<li><p><strong>YouTube, «Functional Harmony».</strong> <a href="https://www.youtube.com/watch?v=D2ltRa2BosE" class="uri">https://www.youtube.com/watch?v=D2ltRa2BosE</a> — проводит карту функций от тоники к доминанте и обратно домой; полезно вместе с практикой каденций.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch06-harmonic-progression.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

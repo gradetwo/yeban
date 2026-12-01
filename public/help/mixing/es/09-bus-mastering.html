@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Introducción a los buses y la masterización — Mezcla — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="introducción-a-los-buses-y-la-masterización">Introducción a los buses y la masterización</h1>
+<blockquote>
+<p>治大国若烹小鲜。<br />
+<em>《老子·第六十章》 / Laozi, Chapter 60</em><br />
+Traducción: Gobernar un gran estado es como cocinar un pez pequeño. Nota: la masterización es un toque ligero en el bus maestro; remover demasiado rompe la mezcla.</p>
+</blockquote>
+<p>Un bus es donde se encuentran varias pistas y se procesan juntas; la masterización es la pasada final del bus y la comprobación de entrega antes de que la canción salga del edificio. Yeban no tiene una suite de masterización independiente. Tiene tres puntos de entrada reales: las pistas de retorno auxiliar (<code>AuxReturn</code>), el bus maestro (<code>Master</code>) con su fader y su cadena de inserción, y el diálogo de exportación con su limitador de bus, sus ajustes de formato y su línea de medición posterior a la exportación. Los objetivos de sonoridad, los techos de pico verdadero y la normalización de sonoridad existen solo en la ruta CLI/MCP; la interfaz no tiene campos para ellos, y este capítulo no finge lo contrario.</p>
+<h2 id="flujo-de-señal-de-las-pistas-al-archivo">Flujo de señal de las pistas al archivo</h2>
+<p>La ruta del bus puede reducirse a una frase: cadena de dispositivos de pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> fader/panorama de pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> arista de envío <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> retorno auxiliar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> suma maestra <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> fader maestro <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> cadena de inserción maestra <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> limitador de exportación (opcional) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> cuantización/dither <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> WAV.</p>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<p>El fader maestro se sitúa <strong>antes</strong> de la cadena de inserción, no después. Sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él; el limitador de exportación es la última etapa después de las inserciones. No uses el fader maestro para compensar un limitador, y no lo trates como ganancia de masterización: el fader cambia la excitación que entra en la cadena de inserción, mientras que el limitador cambia el techo final.</p>
+<h2 id="retornos-auxiliares-y-envíos">Retornos auxiliares y envíos</h2>
+<p>Una pista de retorno auxiliar tiene el tipo <code>AuxReturn</code>; existe para sumar y procesar en común, no para alojar un instrumento. Hay dos entradas de creación:</p>
+<ul>
+<li><p>el elemento de menú de pista «+ Nueva pista de bus auxiliar»;</p></li>
+<li><p>el botón «+ Retorno auxiliar» del rack de dispositivos en el área de envío.</p></li>
+</ul>
+<p>Una vez que existe, abre el rack de dispositivos de una pista de pantalla, haz clic en «Nuevo envío» y elige ese retorno auxiliar como destino. Una arista de envío lleva un campo de ganancia, <code>gain_db</code>; no hay interruptor pre/post. La interfaz no tiene elección de «punto de envío antes/después del fader», así que no asumas la convención pre/post de otro DAW.</p>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<p>Los retornos auxiliares son para el procesamiento compartido por varias pistas:</p>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 22%" />
+<col style="width: 30%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Uso</th>
+<th style="text-align: left;">Dónde</th>
+<th style="text-align: left;">Motivo</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Reverberación compartida</td>
+<td style="text-align: left;">Reverberación en el retorno auxiliar; nivel mediante la ganancia de la arista de envío</td>
+<td style="text-align: left;">Varias pistas alimentan una reverberación y comparten una cola; no insertes una reverberación idéntica en cada pista</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Retardo compartido</td>
+<td style="text-align: left;">Retardo en el retorno auxiliar</td>
+<td style="text-align: left;">Un tiempo de retardo/realimentación para la alineación</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Compresión de grupo</td>
+<td style="text-align: left;">Varias pistas en un retorno auxiliar, luego al maestro</td>
+<td style="text-align: left;">Comprime solo ese grupo, no toda la canción; el fader auxiliar sigue controlando el grupo</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Para una reverberación compartida, fija el dispositivo de reverberación mostly húmedo y poco seco; la señal seca sigue viajando directamente desde la pista de origen hasta el maestro. De lo contrario, la misma señal seca aparece de nuevo en el retorno auxiliar y se convierte en doble seco. La ganancia de la arista de envío es dB absolutos, no un porcentaje; bajarla baja el nivel que entra en la reverberación, pero no cambia la ruta directa de la pista de origen.</p>
+<h2 id="la-cadena-del-bus-maestro">La cadena del bus maestro</h2>
+<p>La pista del bus maestro tiene el tipo <code>Master</code>. Selecciónala y pulsa <code>F9</code> para abrir el rack de dispositivos y ver su cadena de inserción; pulsa <code>X</code> o <code>F8</code> para abrir la consola del mezclador y ver el fader maestro, los medidores y la tira de canal.</p>
+<p>Lo que el bus maestro puede hacer:</p>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 22%" />
+<col style="width: 34%" />
+<col style="width: 34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Etapa</th>
+<th style="text-align: left;">Punto de entrada</th>
+<th style="text-align: left;">No lo uses para</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Suma</td>
+<td style="text-align: left;">el grafo de enrutado alimenta cada pista/retorno auxiliar en <code>Master</code></td>
+<td style="text-align: left;">corregir la respuesta de frecuencia o la dinámica de una pista</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Fader</td>
+<td style="text-align: left;">fader maestro en la consola del mezclador (F8/X)</td>
+<td style="text-align: left;">sustituir un limitador o una normalización de sonoridad</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Cadena de inserción</td>
+<td style="text-align: left;">EQ, compresor, reverberación, retardo, limitador, etc. en el rack de dispositivos maestro</td>
+<td style="text-align: left;">apilar un largo «preset de masterización»; cada dispositivo necesita una razón declarada</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Limitador de exportación</td>
+<td style="text-align: left;">el interruptor del limitador de bus en el diálogo de exportación</td>
+<td style="text-align: left;">un limitador de masterización ajustable; es fijo y por exportación</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/master-bus-chain.png" />
+<figcaption>Consola del mezclador con el bus maestro seleccionado, que muestra el fader maestro, los medidores y la cadena de inserción maestra en el rack de dispositivos</figcaption>
+</figure>
+<p>El procesamiento de bus empieza con «primero corrige la fuente, luego corrige el bus». Una sola pista demasiado brillante, demasiado fuerte o con demasiados graves debe corregirse en la EQ, el compresor o el fader de esa pista; el maestro solo debe tratar los problemas compartidos por todas las pistas: la dinámica general, el equilibrio tonal general y el espacio general. Quitar 3 dB de graves en el maestro suele ser pagar por el exceso de graves en varias pistas, y la corrección no se transferirá al siguiente arreglo.</p>
+<h3 id="tres-etapas-comunes-de-bus">Tres etapas comunes de bus</h3>
+<ol>
+<li><p><strong>EQ maestra</strong>: solo correcciones pequeñas. Usa el corte de graves de la tira de canal para eliminar la energía inaudible o cercana a DC por debajo de 20–30 Hz; mueve la región de medios/agudos 1–2 dB solo cuando toda la mezcla sea demasiado brillante o demasiado oscura. No uses el maestro para barrer en busca del problema de una sola pista.</p></li>
+<li><p><strong>Compresión maestra</strong>: usa el compresor como pegamento, normalmente solo 1–3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción y el fader está antes que él, así que empujar el fader cambia la entrada del compresor; fija primero el fader y luego el umbral.</p></li>
+<li><p><strong>Limitación maestra</strong>: el dispositivo limitador tiene umbral, techo, liberación, anticipación y un interruptor de pico verdadero; el limitador de bus del diálogo de exportación es un interruptor fijo distinto. No dejes ambos activados sin saberlo, o tendrás dos etapas de limitación y la segunda no es ajustable.</p></li>
+</ol>
+<h3 id="dos-limitadores-no-son-el-mismo-limitador">Dos limitadores no son el mismo limitador</h3>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 27%" />
+<col style="width: 27%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Limitador de cadena de dispositivos</th>
+<th style="text-align: left;">Limitador del diálogo de exportación</th>
+<th style="text-align: left;">Normalización de sonoridad</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Posición</td>
+<td style="text-align: left;">dentro de la cadena de inserción maestra</td>
+<td style="text-align: left;">después del fader maestro/la automatización, antes de la cuantización</td>
+<td style="text-align: left;">después del render, antes de la cuantización</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Parámetros</td>
+<td style="text-align: left;">umbral/techo/liberación/anticipación/pico verdadero</td>
+<td style="text-align: left;">umbral fijo de 0,9, techo de 0,95, anticipación de 33 fotogramas, detección de pico verdadero desactivada</td>
+<td style="text-align: left;">LUFS objetivo + techo de pico verdadero (CLI/MCP)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Predeterminado</td>
+<td style="text-align: left;">existe solo cuando se inserta</td>
+<td style="text-align: left;">desactivado</td>
+<td style="text-align: left;">sin objetivo, sin acción</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ajustable</td>
+<td style="text-align: left;">parámetros de dispositivo</td>
+<td style="text-align: left;">solo encendido/apagado</td>
+<td style="text-align: left;">objetivo y techo</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Guardado en el proyecto</td>
+<td style="text-align: left;">sí (cadena de dispositivos)</td>
+<td style="text-align: left;">no (modificador por exportación)</td>
+<td style="text-align: left;">no (modificador por exportación)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El limitador del diálogo de exportación tiene una anticipación de 33 fotogramas; la ruta de exportación compensa esos 33 fotogramas, así que la longitud de salida y la línea de tiempo no cambian. Su techo de 0,95 lineal es aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>45</mn></mrow><annotation encoding="application/x-tex">-0,45</annotation></semantics></math> dBFS y su umbral de 0,9 es aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>92</mn></mrow><annotation encoding="application/x-tex">-0,92</annotation></semantics></math> dBFS. No hace sobremuestreo de pico verdadero, así que no puede garantizar «pico verdadero por debajo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP»; para esa garantía, lee la medición posterior a la exportación o usa la normalización de sonoridad o el techo de pico verdadero de CLI/MCP.</p>
+<h2 id="lecturas-de-sonoridad-la-interfaz-y-la-exportación-no-son-lo-mismo">Lecturas de sonoridad: la interfaz y la exportación no son lo mismo</h2>
+<p>La interfaz de Yeban muestra las letras «LUFS», pero las lecturas en vivo y las lecturas de exportación deben mantenerse separadas:</p>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 30%" />
+<col style="width: 38%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Lectura</th>
+<th style="text-align: left;">Fuente</th>
+<th style="text-align: left;">¿Puede ser una referencia de entrega?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">LUFS maestra del mezclador</td>
+<td style="text-align: left;">RMS suavizado maestro menos 0,691 dB</td>
+<td style="text-align: left;">solo una guía aproximada de nivel; no es sonoridad integrada con puerta BS.1770, así que no informes «la canción está a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS» a partir de ella</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LUFS a corto plazo de la sala de control</td>
+<td style="text-align: left;">misma lectura maestra</td>
+<td style="text-align: left;">igual; no tiene ventana de 3 s a corto plazo ni puerta</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">LUFS integrada de la sala de control</td>
+<td style="text-align: left;">sin actualización en tiempo de ejecución en la compilación actual; solo la cadena predeterminada de la interfaz</td>
+<td style="text-align: left;">no es una lectura; no la captures como evidencia</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">dBTP de la sala de control</td>
+<td style="text-align: left;">sin actualización en tiempo de ejecución; solo la cadena predeterminada de la interfaz</td>
+<td style="text-align: left;">no es una lectura; el pico verdadero existe solo en la medición posterior a la exportación</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Medición posterior a la exportación</td>
+<td style="text-align: left;">pico verdadero de 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math>, sonoridad integrada con puerta, LRA</td>
+<td style="text-align: left;">la única lectura de entrega utilizable; los valores no medibles se imprimen como «no medido»</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Esto no es hilar fino con los nombres. La lectura maestra es «RMS suavizado menos 0,691 dB», sin ponderación K BS.1770, sin puerta y sin las ventanas de 400 ms/3 s. Puede decirte aproximadamente lo fuerte que es el programa, pero no puede probar «esta canción llega a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS». Los campos de LUFS integrada y dBTP de la sala de control no tienen escritor en tiempo de ejecución en la compilación actual; sus cadenas predeterminadas son marcadores. Para obtener una lectura de entrega, exporta una vez y lee la línea de medición.</p>
+<figure class="manual-fig">
+<img src="figures/export-wav-dialog.png" />
+<figcaption>Diálogo de exportación WAV: frecuencia de muestreo, profundidad de bits, duración, interruptor del limitador de bus y la línea de medición posterior a la exportación</figcaption>
+</figure>
+<p>Los tres números de la línea posterior a la exportación son:</p>
+<ul>
+<li><p><strong>Pico verdadero</strong>: una lectura en dBFS de un sobremuestreo de 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math>; 0 es la escala completa, los valores positivos son excesos.</p></li>
+<li><p><strong>Sonoridad integrada</strong>: LUFS integrada con puerta BS.1770-4; los programas de menos de 400 ms, o totalmente por debajo de la puerta absoluta, muestran «no medido».</p></li>
+<li><p><strong>LRA</strong>: P95<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>−</mo><annotation encoding="application/x-tex">-</annotation></semantics></math>P10 del histograma de corto plazo de 3 s con una puerta relativa de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">-20</annotation></semantics></math> LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido».</p></li>
+</ul>
+<h2 id="opciones-de-exportación-y-objetivos-de-sonoridad">Opciones de exportación y objetivos de sonoridad</h2>
+<p>El diálogo de exportación WAV tiene cinco controles reales:</p>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 24%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Control</th>
+<th style="text-align: left;">Valor predeterminado</th>
+<th style="text-align: left;">Semántica</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Ruta de salida</td>
+<td style="text-align: left;">ninguna</td>
+<td style="text-align: left;">explora o escribe; rellenar la ruta no exporta</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Frecuencia de muestreo</td>
+<td style="text-align: left;"><code>auto</code></td>
+<td style="text-align: left;">sigue al proyecto; no muestra la frecuencia del proyecto, así que no leas <code>auto</code> como un 48 kHz fijo</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Profundidad de bits</td>
+<td style="text-align: left;"><code>24</code></td>
+<td style="text-align: left;">los enteros de 16/24 bits usan dither TPDF; los flotantes de 32f pasan sin dither</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Segundos</td>
+<td style="text-align: left;">final audible del proyecto</td>
+<td style="text-align: left;">se siembra cuando se abre el diálogo; borrarlo recurre al valor predeterminado de 8 s, no a toda la canción. Comprueba tú mismo las colas largas y las colas silenciosas</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Limitador de bus</td>
+<td style="text-align: left;">desactivado</td>
+<td style="text-align: left;">un booleano por exportación; parámetros fijos; no se guarda en el proyecto, no se puede deshacer</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>La interfaz <strong>no</strong> tiene controles para: objetivo de sonoridad (LUFS), techo de pico verdadero, normalización de pico, modo de dither, conformado de ruido o clipper de masterización. No están en el diálogo de exportación; no escribas un procedimiento de interfaz que afirme «fija <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS aquí».</p>
+<p>Solo la ruta CLI/MCP tiene normalización de sonoridad:</p>
+<div class="center">
+<table style="width:92%;">
+<colgroup>
+<col style="width: 22%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Preset</th>
+<th style="text-align: left;">LUFS objetivo</th>
+<th style="text-align: left;">Techo de pico verdadero</th>
+<th style="text-align: left;">Entrada</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Streaming</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP</td>
+<td style="text-align: left;">CLI/MCP; no la interfaz</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">EBU R128</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>23</mn></mrow><annotation encoding="application/x-tex">-23</annotation></semantics></math></td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP</td>
+<td style="text-align: left;">CLI/MCP; no la interfaz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El <code>targetLufs</code> del render MCP acepta <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">[</mo><mo>−</mo><mn>70</mn><mo>,</mo><mn>0</mn><mo stretchy="true" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-70,0]</annotation></semantics></math>; cuando se suministra, aplica ganancia para alcanzar el objetivo, con un techo de pico verdadero de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">-1,0</annotation></semantics></math> dBTP como límite vinculante. Vuelve a medir con una tolerancia de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\pm0,5</annotation></semantics></math> LU y falla ruidosamente con <code>RENDER_FAILED</code> si no alcanza el objetivo; nunca entrega silenciosamente un archivo fuera de objetivo. La CLI también tiene <code>–true-peak-ceiling</code> para fijar el techo de forma independiente. La normalización de sonoridad solo está disponible a 44,1/48/88,2/96 kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a coeficientes de 48 kHz.</p>
+<p>Para una exportación por rango, el objetivo se mide sobre el <strong>fragmento exportado</strong>, no sobre toda la canción. Un objetivo de stem y un objetivo de canción completa no son lo mismo; no apliques el <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> de la canción completa a un stem de ocho segundos y preguntes por qué difiere la lectura.</p>
+<h2 id="lista-de-comprobación-previa-a-la-exportación">Lista de comprobación previa a la exportación</h2>
+<ol>
+<li><p><strong>Comprueba las fuentes</strong>: ¿hay alguna pista demasiado brillante, demasiado fuerte o con demasiados graves? Corrígela en la pista, no en el maestro.</p></li>
+<li><p><strong>Fader maestro</strong>: asegúrate de que no esté empujado muy por encima de 0 dB solo para «sonar más fuerte»; está antes de la cadena de inserción, así que cambia la entrada del compresor/limitador.</p></li>
+<li><p><strong>Cadena de inserción</strong>: confirma los estados de bypass y los parámetros dispositivo por dispositivo; no dejes activados a la vez el limitador de cadena de dispositivos y el limitador de exportación sin saberlo.</p></li>
+<li><p><strong>Exporta una vez con el limitador desactivado</strong>: lee el pico verdadero, la sonoridad integrada LUFS y la LRA posteriores a la exportación como línea base sin restricciones.</p></li>
+<li><p><strong>Advertencia de recorte</strong>: si aparece «el maestro recortó N muestras, reduce X dB», sigue la sugerencia en el maestro o en la fuente más fuerte; no la ignores y entregues igualmente.</p></li>
+<li><p><strong>Objetivos</strong>: cuando se requiera un objetivo, usa el <code>targetLufs</code>/<code>–loudness-target</code> de CLI/MCP, no la interfaz; confirma que la frecuencia de muestreo es compatible.</p></li>
+<li><p><strong>Formato</strong>: el entero de 24 bits (TPDF) es la elección común de entrega; usa 32f cuando continúe el procesamiento posterior; usa 16 bits solo cuando el destino lo pida explícitamente. Mantén la frecuencia de muestreo del proyecto salvo que haya una razón de entrega para cambiarla.</p></li>
+<li><p><strong>Duración</strong>: confirma que el campo de segundos no es el valor predeterminado de 8 s; incluye el outro, la cola silenciosa y el fundido.</p></li>
+<li><p><strong>Escucha final</strong>: usa la sala de control F4 para las comprobaciones MONO/SIDE; estos interruptores no afectan a la exportación, así que no juzgues el nivel de exportación con MONO activado.</p></li>
+</ol>
+<div class="center">
+<table style="width:90%;">
+<colgroup>
+<col style="width: 28%" />
+<col style="width: 62%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Comprobación</th>
+<th style="text-align: left;">Condición de aprobado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Recorte maestro</td>
+<td style="text-align: left;">el pico verdadero posterior a la exportación está dentro del techo objetivo; si aparece una advertencia de recorte, reduce primero la fuente o el maestro</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sonoridad</td>
+<td style="text-align: left;">dentro de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\pm0,5</annotation></semantics></math> LU cuando se fija un objetivo; sin objetivo, anota la medición y no afirmes conformidad</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Formato</td>
+<td style="text-align: left;">la frecuencia de muestreo coincide con la entrega; la profundidad de bits coincide con el destino; las profundidades enteras llevan dither</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Duración</td>
+<td style="text-align: left;">cubre toda la canción, incluido el outro, no el recurso de 8 s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Monitorización</td>
+<td style="text-align: left;">ninguna parte imprescindible desaparece en MONO; ninguna señal seca centrada domina SIDE</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="aún-no-ofrecido-y-límites">Aún no ofrecido, y límites</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 54%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Petición</th>
+<th style="text-align: left;">Estado actual en Yeban</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Una suite de masterización independiente</td>
+<td style="text-align: left;">ninguna; solo la cadena de inserción maestra y las opciones de exportación</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cadena de masterización de compresión multibanda/EQ dinámica</td>
+<td style="text-align: left;">sin compresor multibanda de masterización independiente; la tira de canal tiene etapas de EQ/compresión, pero eso no es una suite de masterización</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Objetivo de sonoridad/techo de pico verdadero en la interfaz</td>
+<td style="text-align: left;">ninguno; solo CLI/MCP</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LUFS integrada/pico verdadero/LRA en vivo en la interfaz</td>
+<td style="text-align: left;">ninguno; los campos integrado y dBTP de la sala de control no tienen escritor en tiempo de ejecución, y la LUFS maestra es RMS<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>−</mo><annotation encoding="application/x-tex">-</annotation></semantics></math>0,691</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Igualación automática de sonoridad/alineación de nivel de referencia</td>
+<td style="text-align: left;">ninguna; la pista de referencia es solo para A/B, sin igualación automática de nivel</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Interruptor pre/post de envío</td>
+<td style="text-align: left;">ninguno; una arista de enrutado solo tiene ganancia</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Modo de dither/conformado de ruido</td>
+<td style="text-align: left;">ninguno; las profundidades enteras usan TPDF fijo, 32f pasa sin dither</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Una garantía absoluta de «nunca recorta» de pico verdadero</td>
+<td style="text-align: left;">ninguna; 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math> sigue teniendo sublectura inherente, así que la lectura no es una garantía matemática</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Guardar los ajustes del limitador de exportación en el proyecto</td>
+<td style="text-align: left;">ninguno; es un booleano por exportación</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="pista-de-referencia-y-consejo-de-ingeniero-de-mezcla">Pista de referencia y consejo de ingeniero de mezcla</h2>
+<p><strong>Pista de referencia: Daft Punk, «Get Lucky».</strong> Preservar deliberadamente el margen dinámico en lugar de aplastar contra el muro hizo que el disco sonara con más pegada y más vivo una vez que la normalización de sonoridad del streaming tomó el control.</p>
+<blockquote>
+<p><strong>Consejo.</strong> <strong>Enfoque de Bob Katz</strong> (fuente: <em>Mastering Audio: The Art and the Science</em>): Apunta a la traducción y al respiro dinámico en todos los sistemas de reproducción, en lugar de perseguir la sonoridad cruda de muro de ladrillo; protege el margen de pico verdadero y juzga el equilibrio con una sonoridad calibrada.<br />
+<strong>En Yeban</strong>: Mantén un margen dinámico saludable en el bus maestro y verifica los objetivos de sonoridad de exportación en lugar de aplastar los transitorios de batería por un decibelio más.</p>
+</blockquote>
+<h2 id="ejercicio">Ejercicio</h2>
+<blockquote>
+<p><strong>Ejercicio.</strong></p>
+<ol>
+<li><p>Importa una pista de referencia a su propia pista de audio y pon sus efectos en bypass; úsala solo para A/B, no en la exportación.</p></li>
+<li><p>Exporta una vez con el limitador de bus desactivado y lee el pico verdadero medido, la sonoridad integrada LUFS y la LRA; exporta de nuevo con el limitador activado y compara.</p></li>
+<li><p>Marca la lista de comprobación previa a la exportación; confirma al menos que la duración no es el valor predeterminado de 8 segundos, que el silencio/solo está restablecido y que ninguna parte imprescindible desaparece en MONO.</p></li>
+</ol>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Flujo de señal de las pistas al archivo</td>
+<td style="text-align: left;"><code>master-signal-flow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Retornos auxiliares y envíos</td>
+<td style="text-align: left;"><code>aux-return-sends</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">La cadena del bus maestro</td>
+<td style="text-align: left;"><code>master-bus-chain</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Dos limitadores no son lo mismo</td>
+<td style="text-align: left;"><code>master-limiters</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Lecturas de sonoridad: la interfaz y la exportación</td>
+<td style="text-align: left;"><code>loudness-readings</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Opciones de exportación y objetivos de sonoridad</td>
+<td style="text-align: left;"><code>export-options-loudness</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Lista de comprobación previa a la exportación</td>
+<td style="text-align: left;"><code>export-checklist</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Límites actuales</td>
+<td style="text-align: left;"><code>mastering-gaps</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: lee material introductorio sobre procesamiento de bus, limitadores y sonoridad, y completa el orden de comprobación de la masterización.</p></li>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Reseñas de Sound On Sound: lee reseñas de herramientas de masterización y monitorización, y entiende por qué un toque ligero es más difícil que apilar plugins.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='09-bus-mastering.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пространственные эффекты — Микширование — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="пространственные-эффекты">Пространственные эффекты</h1>
+<blockquote>
+<p>乐者，天地之和也；礼者，天地之序也。<br />
+<em>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</em><br />
+Музыка — гармония неба и земли; ритуал — порядок неба и земли. Реверберация и дилей помещают звук в пространство и придают этому пространству порядок.</p>
+</blockquote>
+<p>Пространственный эффект отвечает на вопрос «в какой комнате находится этот звук»: реверберация добавляет комнату, пластину, зал или пружинный хвост; дилей добавляет счётные эхо. Оба могут жить внутри цепочки вставок трека или как общее пространство send-and-aux-return. В Yeban сейчас есть ровно одна реверберация в один клик — Freeverb; у свёрточной реверберации и ping-pong дилея есть полные контракты параметров, но в интерфейсе нет кнопки ручной установки. Эта глава пишет «принцип + текущее состояние» и не превращает параметры контракта в ручки, которых не существует.</p>
+<h2 id="четыре-прочтения-реверберации">Четыре прочтения реверберации</h2>
+<p>Реверберация — не хвост, который должен быть просто максимально длинным. Это три периода, сложенные вместе: ранние отражения после прямого звука, следующая за ними плотная поздняя реверберация и демпфирование, при котором высокие частоты умирают раньше низких. Pre-delay сдвигает весь мокрый сигнал позже, чтобы прямой звук успел утвердиться первым; время затухания задаёт, сколько длится хвост; демпфирование задаёт, насколько он тёмный; wet/dry задаёт, сколько источника против пространства.</p>
+<p>Эти прочтения взаимодействуют. Слишком много pre-delay, и хвост отрывается от источника; слишком много затухания, и плотные пассажи размываются; слишком мало демпфирования, и хвост звенит как металл; слишком много wet, и источник отступает за стену. Настройка пространственного эффекта — не выкручивание всех четырёх вверх; сначала выберите размер пространства, затем — насколько далеко источник сидит от слушателя.</p>
+<h2 id="вставка-против-send">Вставка против send</h2>
+<div class="center">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+</div>
+<p>Режим вставки помещает эффект прямо в цепочку вставок трека: весь трек проходит через него, а баланс wet/dry — собственное управление wet эффекта. Он подходит для «этому треку нужно это пространство», например для вокала, снейра или гитары. Цена — одна реверберация на трек, и поскольку эффект внутри цепочки вставок, последующие изменения громкости трека также меняют мокрый сигнал.</p>
+<p>Режим send берёт копию сигнала источника на трек aux return, где живёт реверберация; возврат питает шину. Несколько треков могут делить один возврат, а усиление send — «сколько каждый трек посылает». Он подходит для барабанного набора, группы бэк-вокала или целой группы инструментов, делящих одно пространство. Цена — реверберация возврата общая, поэтому один трек не может попросить другую комнату.</p>
+<p>Yeban открывает оба пути: выбранный трек может «install reverb», и мастер-шина тоже может «install reverb»; полоса send может «create send», чья цель — первый aux return в проекте, с усилением send от −60 до +12 дБ. «+ Aux Return» в стойке устройств создаёт трек возврата. Send входит в возврат и затем проходит через собственную цепочку вставок возврата — всё, что установлено на возврате, обрабатывает всё, что в него послано.</p>
+<h2 id="три-пространственных-устройства-которые-yeban-действительно-даёт">Три пространственных устройства, которые Yeban действительно даёт</h2>
+<div class="center">
+<table style="width:84%;">
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 30%" />
+<col style="width: 39%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Устройство</th>
+<th style="text-align: left;">DSP</th>
+<th style="text-align: left;">Доступность в интерфейсе</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Freeverb</td>
+<td style="text-align: left;">8 гребёнок + 4 allpass на канал, моно-вход суммируется, стерео-ширина wet</td>
+<td style="text-align: left;">«Install reverb» в один клик на выбранном треке; у мастер-шины есть «install reverb». Параметры только для чтения, без ручек</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Свёрточная реверберация</td>
+<td style="text-align: left;">Синтезирует IR из времени затухания и seed, затем свёртывает; не загружает внешний IR-файл</td>
+<td style="text-align: left;">Нет кнопки «install convolution»; только через общую вставку устройства проекта/MCP; карточка устройства показывает распознанные параметры</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Ping-pong дилей</td>
+<td style="text-align: left;">Чередующиеся левые/правые эхо, feedback ограничен 0.95, конец цепочки после свёртки</td>
+<td style="text-align: left;">Нет ручной кнопки «install delay»; фабричные барабанные стили добавляют один автоматически, или через MCP</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Порядок цепочки вставок фиксирован: channel strip → tape saturation → Freeverb → convolution reverb → ping-pong delay. Дилей всегда после реверберации; реверберация и свёртка обе получают сигнал после channel strip и tape. Этот порядок не предложение; это фактический порядок проекции устройств.</p>
+<h2 id="параметры-freeverb">Параметры Freeverb</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Параметр</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Диапазон</th>
+<th style="text-align: left;">По умолчанию</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_size</code></td>
+<td style="text-align: left;">Длина затухания (устаревшее нормализованное управление)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.45</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_kind</code></td>
+<td style="text-align: left;">0 Room / 1 Plate / 2 Hall / 3 Spring</td>
+<td style="text-align: left;">0–3</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_decay_s</code></td>
+<td style="text-align: left;">Время реверберации T60 (с); 0 = не задано, использовать size</td>
+<td style="text-align: left;">0–10</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_damp</code></td>
+<td style="text-align: left;">Демпфирование высоких частот в хвосте</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_wet</code></td>
+<td style="text-align: left;">Уровень мокрого пути; dry = 1 − wet</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_predelay</code></td>
+<td style="text-align: left;">Pre-delay мокрого пути (с)</td>
+<td style="text-align: left;">0–0.1</td>
+<td style="text-align: left;">0.012</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>reverb_size</code> и <code>reverb_decay_s</code> не складываются: когда <code>decay_s &gt; 0</code>, feedback определяется калибровкой T60, и <code>size</code> не участвует; только когда <code>decay_s = 0</code>, применяется устаревшая формула <code>size</code>. Чтобы задать время реверберации в секундах, пишите положительный <code>decay_s</code>; не используйте <code>size</code>, чтобы «долить».</p>
+<p><code>reverb_kind</code> меняет раскладку линий задержки и allpass feedback: Room, Plate, Hall и Spring делят одну топологию Freeverb; Spring — приближение набором параметров, а не физическая модель пружины. Смена типа перераскладывает линии задержки, поэтому плотность и цвет меняются, но это не становится другим алгоритмом.</p>
+<p><code>reverb_damp</code> влияет только на высокие частоты хвоста: большие значения делают хвост темнее и короче; он не трогает прямой звук. <code>reverb_predelay</code> задерживает только мокрый путь; сухой звук остаётся на месте. 0.012 с — это стандартные 12 мс; 0.1 с — 100 мс. <code>reverb_wet</code> — уровень wet; DSP берёт dry как 1 − wet. Это не независимое управление dry/wet.</p>
+<p>Предупреждение: ловушка имён: <code>reverb_mix</code> и <code>reverb_width</code> — написания, которые движок <strong>намеренно не распознаёт</strong>. Для wet/dry используйте <code>reverb_wet</code> (или алиас <code>reverb_wet_mix</code>); ширина в контракте не выставлена (внутренний умолчание 0.8), поэтому <code>reverb_width</code> нельзя использовать как ручку. Неверное имя появляется в списке «unrecognized parameters» карточки устройства, и звук не меняется.</p>
+<h2 id="параметры-свёрточной-реверберации">Параметры свёрточной реверберации</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Параметр</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Диапазон</th>
+<th style="text-align: left;">По умолчанию</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_predelay_s</code></td>
+<td style="text-align: left;">Pre-delay мокрого пути (с)</td>
+<td style="text-align: left;">0–0.1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_dry</code></td>
+<td style="text-align: left;">Уровень dry (линейный)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_wet</code></td>
+<td style="text-align: left;">Уровень wet (линейный)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_gain_db</code></td>
+<td style="text-align: left;">Усиление IR (дБ)</td>
+<td style="text-align: left;">−60–24</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_decay_s</code></td>
+<td style="text-align: left;">Экспоненциальная константа затухания синтезированного IR (с)</td>
+<td style="text-align: left;">0.005–5</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_seed</code></td>
+<td style="text-align: left;">Случайный seed для синтезированного IR</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2^{32}-1</annotation></semantics></math></td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_stereo</code></td>
+<td style="text-align: left;">0 = один IR для L/R; не ноль = независимые IR</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Свёрточный IR — не внешний файл; движок синтезирует его из <code>conv_ir_decay_s</code> и <code>conv_ir_seed</code>. Затухание — экспоненциальная константа времени, а не T60. Смена seed меняет случайную деталь в IR, а не размер комнаты. <code>conv_ir_stereo</code> запекается при построении: 0 означает, что оба канала используют один IR; не ноль означает, что правый канал использует второй IR, производный от seed плюс константа золотого сечения. Он не автоматизируется; его изменение перестраивает устройство.</p>
+<p>В интерфейсе нет кнопки «install convolution», поэтому эта таблица параметров сейчас для записей проекта/MCP и будущей проводки, а не для пользователя, крутящего ручки на карточке устройства. Карточка может показать существующее свёрточное устройство и его распознанные параметры, но не создаст его из ничего.</p>
+<h2 id="параметры-ping-pong-дилея">Параметры ping-pong дилея</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Параметр</th>
+<th style="text-align: left;">Значение</th>
+<th style="text-align: left;">Диапазон</th>
+<th style="text-align: left;">По умолчанию</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_time_s</code></td>
+<td style="text-align: left;">Время задержки (с)</td>
+<td style="text-align: left;">0.001–2</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_feedback</code></td>
+<td style="text-align: left;">Величина feedback</td>
+<td style="text-align: left;">0–0.95</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_mix</code></td>
+<td style="text-align: left;">Уровень wet; 0 = ступень не построена</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_damp</code></td>
+<td style="text-align: left;">Демпфирование высоких частот в петле feedback</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_ping_pong</code></td>
+<td style="text-align: left;">Переключатель ping-pong (не ноль = истина)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_enabled</code></td>
+<td style="text-align: left;">Переключатель синхронизации с темпом</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_num</code></td>
+<td style="text-align: left;">Числитель синхронизации (доли)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_den</code></td>
+<td style="text-align: left;">Знаменатель синхронизации (доли)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">8</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_dotted</code></td>
+<td style="text-align: left;">Переключатель с точкой (время ×1.5)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>delay_mix = 0</code> означает, что ступень не построена; это «выключено по умолчанию», а не bypass. Когда <code>delay_sync_enabled = 1</code>, время задержки пересчитывается из темпа проекта при проекции, и <code>delay_time_s</code> больше не применяется напрямую; результат ограничивается 2.0 с. <code>delay_sync_dotted = 1</code> умножает время на 1.5, поэтому «3/8 с точкой» — это 3/8 × 1.5 доли, а не 3/8 доли.</p>
+<h2 id="настройка-пространства-в-yeban">Настройка пространства в Yeban</h2>
+<ol>
+<li><p>Сначала решите: вставка или send. Для одного трека с собственным пространством выберите трек и нажмите «install reverb». Для общего пространства барабанного набора или группы вокала нажмите «+ Aux Return», установите реверберацию на возврат, затем нажмите «create send» на треке источника.</p></li>
+<li><p>Для режима вставки сначала настройте <code>reverb_wet</code>, чтобы источник и хвост сбалансировались. Для режима send сначала настройте усиление send, затем wet реверберации возврата. «Wet/dry» живёт в разных местах; не применяйте одно число к другому.</p></li>
+<li><p>Настройте <code>reverb_predelay</code>: короткий pre-delay держит хвост близко, длинный даёт источнику говорить первым; он задерживает только мокрый путь и никогда не двигает весь трек.</p></li>
+<li><p>Предпочитайте <code>reverb_decay_s</code>, когда нужно время в секундах; используйте <code>reverb_size</code> только для быстрого прослушивания. Не считайте их аддитивными.</p></li>
+<li><p>Закончите <code>reverb_damp</code>. Если хвост яркий и жёсткий, поднимите демпфирование; если тусклый и короткий, опустите; не используйте wet, чтобы добавить яркости.</p></li>
+</ol>
+<figure class="manual-fig">
+<img src="figures/device-rack-reverb-installed.png" />
+<figcaption>В стойке устройств выбран трек; карточка устройства показывает Reverb и распознанные значения параметров; полоса send ниже не имеет ручек реверберации.</figcaption>
+</figure>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<h2 id="частые-ошибки">Частые ошибки</h2>
+<ul>
+<li><p><strong>Использовать <code>reverb_mix</code> как имя параметра.</strong> Движок его не распознаёт; правильное написание — <code>reverb_wet</code>. Неверное имя не даёт ошибки, оно лишь попадает в «unrecognized parameters», и звук не меняется.</p></li>
+<li><p><strong>Крутить и <code>reverb_size</code>, и <code>reverb_decay_s</code>.</strong> Они не аддитивны: когда <code>decay_s &gt; 0</code>, <code>size</code> не участвует. Используйте <code>decay_s</code> для секунд, <code>size</code> для быстрого прослушивания.</p></li>
+<li><p><strong>Считать pre-delay сдвигом всего трека.</strong> Он задерживает только мокрый путь; сухой звук не двигается, и трек не приходит поздно.</p></li>
+<li><p><strong>Считать <code>reverb_wet</code> отношением dry/wet.</strong> Это уровень wet; dry автоматически 1 − wet. Больше wet значит меньше dry.</p></li>
+<li><p><strong>Устанавливать реверберацию на каждый трек и потом жаловаться на несогласованность пространства.</strong> Режим вставки — для пространств каждого трека; для общего пространства используйте один aux return плюс send.</p></li>
+<li><p><strong>Считать свёрточную реверберацию «загрузкой IR-файла».</strong> Свёрточный IR Yeban синтезируется из времени затухания и seed; внешнего импорта IR нет.</p></li>
+<li><p><strong>Считать <code>delay_mix = 0</code> bypass.</strong> Это значит, что ступень не построена; устройство может ещё появляться на карточке, но его нет в цепочке.</p></li>
+</ul>
+<h2 id="референсный-трек-и-совет-микс-инженера">Референсный трек и совет микс-инженера</h2>
+<p><strong>Референсный трек: Adele, «Hello».</strong> Интимная, сдержанная атмосфера в куплете уступает огромному хвосту зала в припеве, расширяя эмоциональный масштаб, но сохраняя ясность каждого слова.</p>
+<blockquote>
+<p><strong>Совет.</strong> <strong>Подход Manny Marroquin / Serban Ghenea</strong> (источник: интервью <em>Sound On Sound</em>): мутная реверберация редко идёт только от уровня wet — она идёт от накопления низа и резких верхов внутри хвоста реверберации. Фильтрация возврата реверберации (классическая кривая EQ реверберации «Abbey Road») держит пространство чистым.<br />
+<strong>В Yeban</strong>: посылайте вокал на выделенный вспомогательный трек с Freeverb или свёрточной реверберацией, затем вставьте 3-полосный EQ Yeban на этот возврат, чтобы срезать низы и хрупкие верхи.</p>
+</blockquote>
+<h2 id="упражнение">Упражнение</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>Выберите вокал и сделайте одно и то же пространство один раз вставкой реверберации, один раз через send на aux return; держите сухой сигнал неизменным и сравните, как смешивается мокрый.</p></li>
+<li><p>Смените <code>reverb_predelay</code> с 0 на 0.03 с, когда доступен путь записи проекта/MCP; послушайте разделение прямого звука и хвоста. Не притворяйтесь, что на карточке устройства есть ручка.</p></li>
+<li><p>В плотной секции укоротите <code>reverb_decay_s</code> или снизьте <code>reverb_wet</code>; сравните «меньшее пространство» с «просто тише».</p></li>
+</ol>
+</blockquote>
+<h2 id="сопоставление-тем-справки">Сопоставление тем справки</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Четыре прочтения реверберации</td>
+<td style="text-align: left;"><code>space-reverb-basics</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Вставка против send</td>
+<td style="text-align: left;"><code>space-insert-vs-send</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Три пространственных устройства Yeban</td>
+<td style="text-align: left;"><code>space-devices-status</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Параметры Freeverb</td>
+<td style="text-align: left;"><code>space-reverb-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Параметры свёрточной реверберации</td>
+<td style="text-align: left;"><code>space-convolution-params</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Параметры ping-pong дилея</td>
+<td style="text-align: left;"><code>space-delay-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Настройка пространства в Yeban</td>
+<td style="text-align: left;"><code>space-workflow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Частые ошибки</td>
+<td style="text-align: left;"><code>space-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — обзоры Sound On Sound: читайте обзоры реверберации, дилея и пространственных устройств и дополняйте компромисс между ощущением комнаты и длиной хвоста.</p></li>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — блог Ableton: смотрите, как продюсеры строят общие пространства цепями send–return, а не одной реверберацией на трек.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='05-space-effects.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

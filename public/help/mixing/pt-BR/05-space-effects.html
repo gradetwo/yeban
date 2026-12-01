@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Efeitos de Espaço — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="chap:space-effects">Efeitos de Espaço</h1>
+<blockquote class="classquote">
+<p>乐者，天地之和也；礼者，天地之序也。</p>
+<p><em>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</em></p>
+<p>Tradução: A música é a harmonia do céu e da terra; o ritual é a ordem do céu e da terra. Nota: o reverb e o delay colocam um som em um espaço e dão ordem a esse espaço.</p>
+</blockquote>
+<p>Um efeito de espaço responde “em que sala está este som”: o reverb adiciona uma cauda de sala, plate, hall ou spring; o delay adiciona ecos contáveis. Ambos podem viver dentro da cadeia de inserts de uma faixa ou como um espaço compartilhado de send e retorno auxiliar. Hoje o Yeban tem exatamente um reverb de um clique, o Freeverb; o reverb por convolução e o delay ping-pong têm contratos de parâmetros completos, mas nenhum botão manual de instalação na interface. Este capítulo escreve “princípio + estado atual” e não transforma parâmetros de contrato em botões que não existem.</p>
+<h2 id="quatro-leituras-do-reverb">Quatro leituras do reverb</h2>
+<p>O reverb não é uma cauda que deva ser simplesmente a mais longa possível. São três períodos empilhados: as reflexões iniciais depois do som direto, a reverberação tardia densa que se segue, e o amortecimento, em que as altas frequências morrem antes das graves. O pré-delay empurra todo o sinal molhado para depois, para que o som direto possa se estabelecer primeiro; o tempo de decaimento define quanto dura a cauda; o amortecimento define o quão escura ela é; seco/molhado define quanto de fonte versus espaço.</p>
+<p>Essas leituras interagem. Pré-delay demais e a cauda se desprende da fonte; decaimento demais e as passagens densas borram; amortecimento de menos e a cauda soa metálica; molhado demais e a fonte recua para trás de uma parede. Afinar um efeito de espaço não é aumentar os quatro; primeiro escolha o tamanho do espaço, e depois escolha a que distância o ouvinte está da fonte.</p>
+<h2 id="insert-versus-send">Insert versus send</h2>
+<div class="center">
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+</div>
+<p>O modo insert coloca o efeito diretamente na cadeia de inserts da faixa: toda a faixa passa por ele, e o equilíbrio seco/molhado é o próprio controle de wet do efeito. Ele serve para “esta faixa precisa deste espaço”, como um vocal, uma caixa ou uma guitarra. O custo é um reverb por faixa, e como o efeito está dentro da cadeia de inserts, mudanças posteriores no ganho da faixa também mudam o sinal molhado.</p>
+<p>O modo send leva uma cópia do sinal da fonte para uma faixa de retorno auxiliar, onde mora o reverb; o retorno alimenta o bus. Várias faixas podem compartilhar um retorno, e o ganho de send é “quanto cada faixa envia”. Ele serve para um kit de bateria, um grupo de backing vocals ou um grupo inteiro de instrumentos compartilhando um espaço. O custo é que o reverb do retorno é compartilhado, então uma faixa não pode pedir uma sala diferente.</p>
+<p>O Yeban expõe os dois caminhos: uma faixa selecionada pode “instalar reverb”, e o master bus também pode “instalar reverb”; a faixa de send pode “criar send”, cujo destino é o primeiro retorno auxiliar do projeto, com ganho de send de −60 a +12 dB. O botão “+ Retorno Aux” do rack de dispositivos cria uma faixa de retorno. Um send entra no retorno e depois passa pela própria cadeia de inserts do retorno — o que estiver instalado no retorno processa tudo o que é enviado para ele.</p>
+<h2 id="os-três-dispositivos-de-espaço-que-o-yeban-realmente-oferece">Os três dispositivos de espaço que o Yeban realmente oferece</h2>
+<div id="tab:space-devices">
+<table style="width:84%;">
+<caption>Dispositivos de espaço e seus verdadeiros pontos de entrada</caption>
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 30%" />
+<col style="width: 39%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Dispositivo</th>
+<th style="text-align: left;">DSP</th>
+<th style="text-align: left;">Alcançável na interface</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Freeverb</td>
+<td style="text-align: left;">8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet</td>
+<td style="text-align: left;">"Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões</td>
+</tr>
+<tr>
+<td style="text-align: left;">Reverb por convolução</td>
+<td style="text-align: left;">Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; não carrega um arquivo IR externo</td>
+<td style="text-align: left;">Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos</td>
+</tr>
+<tr>
+<td style="text-align: left;">Delay ping-pong</td>
+<td style="text-align: left;">Ecos alternados esquerda/direita, feedback limitado a 0.95, fim da cadeia depois da convolução</td>
+<td style="text-align: left;">Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A ordem da cadeia de inserts é fixa: channel strip → saturação de fita → Freeverb → reverb por convolução → delay ping-pong. O delay fica sempre depois do reverb; o reverb e a convolução recebem o sinal depois do channel strip e da fita. Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.</p>
+<h2 id="parâmetros-do-freeverb">Parâmetros do Freeverb</h2>
+<div id="tab:reverb-params">
+<table>
+<caption>Contrato de parâmetros do Freeverb (insert)</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Parâmetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Faixa</th>
+<th style="text-align: left;">Padrão</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>reverb_size</code></td>
+<td style="text-align: left;">Comprimento do decaimento (controle normalizado legado)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.45</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>reverb_kind</code></td>
+<td style="text-align: left;">0 Room / 1 Plate / 2 Hall / 3 Spring</td>
+<td style="text-align: left;">0–3</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>reverb_decay_s</code></td>
+<td style="text-align: left;">Tempo de reverb T60 (s); 0 = não definido, usar size</td>
+<td style="text-align: left;">0–10</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>reverb_damp</code></td>
+<td style="text-align: left;">Amortecimento de altas frequências na cauda</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>reverb_wet</code></td>
+<td style="text-align: left;">Nível do caminho molhado; seco = 1 − molhado</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>reverb_predelay</code></td>
+<td style="text-align: left;">Pré-delay do caminho molhado (s)</td>
+<td style="text-align: left;">0–0.1</td>
+<td style="text-align: left;">0.012</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>reverb_size</code> e <code>reverb_decay_s</code> não se somam: quando <code>decay_s &gt; 0</code>, o feedback é determinado pela calibração T60 e <code>size</code> não participa; somente quando <code>decay_s = 0</code> a fórmula legada de <code>size</code> se aplica. Para definir o tempo de reverb em segundos, escreva um <code>decay_s</code> positivo; não use <code>size</code> para “completar”.</p>
+<p><code>reverb_kind</code> muda o arranjo das linhas de delay e o feedback dos allpasses: Room, Plate, Hall e Spring compartilham a mesma topologia Freeverb; Spring é uma aproximação por conjunto de parâmetros, não um modelo físico de mola. Mudar o tipo rearranja as linhas de delay, então a densidade e a cor mudam, mas ele não se torna outro algoritmo.</p>
+<p><code>reverb_damp</code> afeta apenas as altas frequências da cauda: valores maiores deixam a cauda mais escura e mais curta; não toca o som direto. <code>reverb_predelay</code> atrasa apenas o caminho molhado; o som seco fica onde está. 0,012 s é o padrão de 12 ms; 0,1 s é 100 ms. <code>reverb_wet</code> é o nível do molhado; o DSP toma o seco como 1 − molhado. Não é um controle independente de seco/molhado.</p>
+<p>Aviso: armadilha de nomes: <code>reverb_mix</code> e <code>reverb_width</code> são grafias que o motor <strong>deliberadamente não reconhece</strong>. Para seco/molhado, use <code>reverb_wet</code> (ou o apelido <code>reverb_wet_mix</code>); a largura não é exposta no contrato (padrão interno 0,8), então <code>reverb_width</code> não pode ser usado como botão. Um nome errado aparece na lista de “parâmetros não reconhecidos” do cartão do dispositivo e o som não muda.</p>
+<h2 id="parâmetros-do-reverb-por-convolução">Parâmetros do reverb por convolução</h2>
+<div id="tab:conv-params">
+<table>
+<caption>Contrato de parâmetros do reverb por convolução (insert)</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Parâmetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Faixa</th>
+<th style="text-align: left;">Padrão</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>conv_predelay_s</code></td>
+<td style="text-align: left;">Pré-delay do caminho molhado (s)</td>
+<td style="text-align: left;">0–0.1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_dry</code></td>
+<td style="text-align: left;">Nível seco (linear)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_wet</code></td>
+<td style="text-align: left;">Nível molhado (linear)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_ir_gain_db</code></td>
+<td style="text-align: left;">Ganho da IR (dB)</td>
+<td style="text-align: left;">−60–24</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_ir_decay_s</code></td>
+<td style="text-align: left;">Constante de decaimento exponencial da IR sintetizada (s)</td>
+<td style="text-align: left;">0.005–5</td>
+<td style="text-align: left;">0.35</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_ir_seed</code></td>
+<td style="text-align: left;">Semente aleatória da IR sintetizada</td>
+<td style="text-align: left;"><span class="math inline">0</span>–<span class="math inline">2<sup>32</sup> − 1</span></td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>conv_ir_stereo</code></td>
+<td style="text-align: left;">0 = mesma IR em L/R; diferente de zero = IR independente</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A IR de convolução não é um arquivo externo; o motor a sintetiza a partir de <code>conv_ir_decay_s</code> e <code>conv_ir_seed</code>. O decaimento é uma constante de tempo exponencial, não T60. Mudar a semente muda detalhes aleatórios da IR, não o tamanho da sala. <code>conv_ir_stereo</code> é fixado na construção: 0 significa que os dois canais usam a mesma IR; diferente de zero significa que o canal direito usa uma segunda IR derivada da semente mais uma constante de proporção áurea. Não é automatizável; mudá-lo reconstrói o dispositivo.</p>
+<p>A interface não tem botão "instalar convolução", então esta tabela de parâmetros hoje serve para escritas por projeto/MCP e para ligações futuras, e não para um usuário girar botões no cartão do dispositivo. O cartão pode mostrar um dispositivo de convolução existente e seus parâmetros reconhecidos, mas não vai criar um do nada.</p>
+<h2 id="parâmetros-do-delay-ping-pong">Parâmetros do delay ping-pong</h2>
+<div id="tab:delay-params">
+<table>
+<caption>Contrato de parâmetros do delay ping-pong (insert, fim da cadeia)</caption>
+<thead>
+<tr>
+<th style="text-align: left;">Parâmetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Faixa</th>
+<th style="text-align: left;">Padrão</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>delay_time_s</code></td>
+<td style="text-align: left;">Tempo de delay (s)</td>
+<td style="text-align: left;">0.001–2</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_feedback</code></td>
+<td style="text-align: left;">Quantidade de feedback</td>
+<td style="text-align: left;">0–0.95</td>
+<td style="text-align: left;">0.3</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_mix</code></td>
+<td style="text-align: left;">Nível molhado; 0 = estágio não construído</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_damp</code></td>
+<td style="text-align: left;">Amortecimento de altas frequências no laço de feedback</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_ping_pong</code></td>
+<td style="text-align: left;">Chave ping-pong (diferente de zero = verdadeiro)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_sync_enabled</code></td>
+<td style="text-align: left;">Chave de sincronização com o andamento</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_sync_num</code></td>
+<td style="text-align: left;">Numerador da sincronização (tempos)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_sync_den</code></td>
+<td style="text-align: left;">Denominador da sincronização (tempos)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">8</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>delay_sync_dotted</code></td>
+<td style="text-align: left;">Chave de pontuado (tempo ×1,5)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>delay_mix = 0</code> significa que o estágio não foi construído; isso é “desligado por padrão”, e não bypass. Quando <code>delay_sync_enabled = 1</code>, o tempo de delay é convertido a partir do andamento do projeto no momento da projeção e <code>delay_time_s</code> não se aplica mais diretamente; o resultado é limitado a 2,0 s. <code>delay_sync_dotted = 1</code> multiplica o tempo por 1,5, então “3/8 pontuado” é 3/8 × 1,5 tempos, e não 3/8 de tempo.</p>
+<h2 id="como-montar-um-espaço-no-yeban">Como montar um espaço no Yeban</h2>
+<ol>
+<li><p>Decida primeiro insert ou send. Para uma faixa com seu próprio espaço, selecione a faixa e clique em "instalar reverb". Para um espaço compartilhado por um kit de bateria ou um grupo vocal, clique em "+ Retorno Aux", instale o reverb no retorno, e depois clique em "criar send" na faixa de origem.</p></li>
+<li><p>No modo insert, defina <code>reverb_wet</code> primeiro para equilibrar fonte e cauda. No modo send, defina primeiro o ganho de send, e depois o wet do reverb do retorno. O “seco/molhado” mora em lugares diferentes; não aplique um número ao outro.</p></li>
+<li><p>Defina <code>reverb_predelay</code>: um pré-delay curto mantém a cauda perto, um pré-delay longo deixa a fonte falar primeiro; ele só atrasa o caminho molhado e nunca move a faixa inteira.</p></li>
+<li><p>Prefira <code>reverb_decay_s</code> quando quiser um tempo em segundos; use <code>reverb_size</code> apenas para audição rápida. Não os trate como aditivos.</p></li>
+<li><p>Termine com <code>reverb_damp</code>. Se a cauda estiver brilhante e dura, aumente o amortecimento; se estiver opaca e curta, diminua o amortecimento; não use o wet para dar brilho.</p></li>
+</ol>
+<figure>
+<img src="figures/device-rack-reverb-installed.png" />
+<figcaption>Uma faixa está selecionada no rack de dispositivos; o cartão do dispositivo mostra um Reverb e leituras de parâmetros reconhecidos; a faixa de send abaixo não tem botões de reverb.</figcaption>
+</figure>
+<blockquote class="classquote">
+<p><strong>[Imagem indisponível: send-aux-reverb]</strong></p>
+</blockquote>
+<h2 id="erros-comuns">Erros comuns</h2>
+<ul>
+<li><p><strong>Usar <code>reverb_mix</code> como nome do parâmetro.</strong> O motor não o reconhece; a grafia correta é <code>reverb_wet</code>. Um nome errado não gera erro, apenas cai em “parâmetros não reconhecidos” e o som não muda.</p></li>
+<li><p><strong>Puxar <code>reverb_size</code> e <code>reverb_decay_s</code> juntos.</strong> Eles não são aditivos: quando <code>decay_s &gt; 0</code>, <code>size</code> não participa. Use <code>decay_s</code> para segundos e <code>size</code> para audição rápida.</p></li>
+<li><p><strong>Tratar o pré-delay como um deslocamento da faixa inteira.</strong> Ele atrasa apenas o caminho molhado; o som seco não se move, e a faixa não chega atrasada.</p></li>
+<li><p><strong>Tratar <code>reverb_wet</code> como uma proporção seco/molhado.</strong> Ele é o nível do molhado; o seco é automaticamente 1 − molhado. Mais molhado significa menos seco.</p></li>
+<li><p><strong>Instalar um reverb em cada faixa e depois reclamar que o espaço é inconsistente.</strong> O modo insert é para espaços por faixa; para um espaço compartilhado, use um retorno auxiliar mais sends.</p></li>
+<li><p><strong>Tratar o reverb por convolução como “carregar um arquivo IR”.</strong> A IR de convolução do Yeban é sintetizada a partir do tempo de decaimento e da semente; não há entrada de importação de IR externa.</p></li>
+<li><p><strong>Tratar <code>delay_mix = 0</code> como bypass.</strong> Significa que o estágio não foi construído; o dispositivo pode até aparecer no cartão, mas não está na cadeia.</p></li>
+</ul>
+<h2 id="faixa-de-referência-e-dica-de-engenheiro-de-mixagem">Faixa de referência e dica de engenheiro de mixagem</h2>
+<p><strong>Faixa de referência: Adele, “Hello”.</strong> A ambiência íntima e contida do verso dá lugar a uma cauda enorme de hall no refrão, ampliando a escala emocional enquanto mantém cada letra clara.</p>
+<div class="tipbox">
+<p><strong>Abordagem de Manny Marroquin / Serban Ghenea</strong> (fonte: entrevistas da <em>Sound On Sound</em>): Reverb embolado raramente vem só do nível de wet — vem do acúmulo de graves e de agudos ásperos dentro da cauda do reverb. Filtrar o retorno do reverb (a clássica curva de EQ de reverb “Abbey Road”) mantém o espaço limpo.<br />
+<strong>No Yeban</strong>: Envie o vocal para uma faixa auxiliar dedicada com Freeverb ou reverb por convolução, e depois insira o EQ de 3 bandas do Yeban naquele retorno para aparar os graves e os agudos quebradiços.</p>
+</div>
+<h2 id="exercício">Exercício</h2>
+<div class="exercise">
+<ol>
+<li><p>Escolha um vocal e faça o mesmo espaço uma vez com um reverb em insert e outra vez por um send de retorno auxiliar; mantenha o sinal seco inalterado e compare como o sinal molhado se mistura.</p></li>
+<li><p>Mude <code>reverb_predelay</code> de 0 para 0,03 s quando houver um caminho de escrita por projeto/MCP disponível; ouça a separação entre o som direto e a cauda. Não finja que existe um botão no cartão do dispositivo.</p></li>
+<li><p>Em uma seção densa, encurte <code>reverb_decay_s</code> ou baixe <code>reverb_wet</code>; compare “espaço menor” com “só mais baixo”.</p></li>
+</ol>
+</div>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<table style="width:88%;">
+<caption>Mapeamento de tópicos de ajuda do Capítulo 5</caption>
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Quatro leituras do reverb</td>
+<td style="text-align: left;"><code>space-reverb-basics</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Insert versus send</td>
+<td style="text-align: left;"><code>space-insert-vs-send</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Os três dispositivos de espaço que o Yeban realmente oferece</td>
+<td style="text-align: left;"><code>space-devices-status</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parâmetros do Freeverb</td>
+<td style="text-align: left;"><code>space-reverb-params</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parâmetros do reverb por convolução</td>
+<td style="text-align: left;"><code>space-convolution-params</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Parâmetros do delay ping-pong</td>
+<td style="text-align: left;"><code>space-delay-params</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Como montar um espaço no Yeban</td>
+<td style="text-align: left;"><code>space-workflow</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Erros comuns</td>
+<td style="text-align: left;"><code>space-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Resenhas da Sound On Sound: leia resenhas de reverb, delay e dispositivos de espaço, e preencha o trade-off entre sensação de sala e comprimento da cauda.</p></li>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Blog da Ableton: veja como produtores constroem espaços compartilhados com cadeias de send–retorno, além de um reverb por faixa.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='05-space-effects.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

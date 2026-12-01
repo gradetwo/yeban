@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automatización y modulación — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="automatización-y-modulación">Automatización y modulación</h1>
+<blockquote>
+<p>易穷则变，变则通，通则久。<br />
+<em>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</em><br />
+Traducción: “Cuando un camino se agota, cambia; con el cambio, fluye; con el flujo, perdura.” La automatización deja que los parámetros cambien con el tiempo; con el cambio, el sonido se mantiene vivo.</p>
+</blockquote>
+<p>La automatización deja que los parámetros cambien con el tiempo: dibuja una curva o graba tus movimientos mientras reproduces. Este capítulo cubre cómo mostrar los carriles, qué significan los cuatro modos de escritura y el límite real de la modulación en la compilación actual.</p>
+<h2 id="curvas-de-automatización-y-modos-de-escritura">Curvas de automatización y modos de escritura</h2>
+<h3 id="mostrar-los-carriles">Mostrar los carriles</h3>
+<p>Pulsa A en el área de arreglo, o usa el interruptor de automatización de Vista (Cmd/Ctrl+Mayús+A) para mostrar los carriles de automatización. Cada pista que no sea maestra puede tener sus propios carriles, dispuestos por parámetro objetivo. Un carril contiene una polilínea cuyos vértices están conectados en orden temporal; su eje horizontal se alinea con la línea de tiempo del arreglo, así que puedes leer la curva directamente contra las posiciones de los clips.</p>
+<figure class="manual-fig">
+<img src="figures/ch06-automation-lanes.png" />
+<figcaption>Carriles de automatización expandidos en el área de arreglo, mostrando una curva de parámetro con vértices</figcaption>
+</figure>
+<h3 id="dibujar-y-editar-la-curva">Dibujar y editar la curva</h3>
+<p>La polilínea de un carril está hecha de vértices. Añadir uno da al parámetro un valor en un momento dado; los vértices vecinos se interpolan. Arrastra un vértice para cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través del hueco. Las curvas se guardan con el proyecto, mueven los parámetros durante la reproducción y también surten efecto en la exportación.</p>
+<h3 id="los-cuatro-modos-de-escritura">Los cuatro modos de escritura</h3>
+<p>El modelo de Yeban define cuatro modos de escritura de automatización; conocerlos evita grabar curvas que no querías:</p>
+<dl>
+<dt>Desactivado</dt>
+<dd>
+<p>El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.</p>
+</dd>
+<dt>Escritura</dt>
+<dd>
+<p>Una vez cambiado el parámetro durante la reproducción, la escritura continúa hasta que la detienes explícitamente.</p>
+</dd>
+<dt>Toque</dt>
+<dd>
+<p>Escribe solo mientras tocas físicamente el parámetro; al soltarlo se detiene de inmediato. Bueno para un único retoque correctivo.</p>
+</dd>
+<dt>Retención</dt>
+<dd>
+<p>Una vez tocado, la escritura continúa incluso después de soltar, hasta detenerla explícitamente. Bueno para fijar todo un movimiento de fader.</p>
+</dd>
+</dl>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Modo</th>
+<th style="text-align: left;">Después de soltar</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Desactivado</td>
+<td style="text-align: left;">No escribe</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Escritura</td>
+<td style="text-align: left;">Sigue escribiendo (parada explícita)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Toque</td>
+<td style="text-align: left;">Se detiene de inmediato</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Retención</td>
+<td style="text-align: left;">Sigue escribiendo (parada explícita)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="vinculación-de-parámetros-y-lfo">Vinculación de parámetros y LFO</h2>
+<h3 id="vincular-un-parámetro">Vincular un parámetro</h3>
+<p>Un carril de automatización se vincula a un parámetro concreto en una pista concreta: elige el objetivo y luego dibuja en ese carril. Los parámetros de dispositivo (p. ej. en un efecto de inserción) también pueden ser objetivos de automatización; inserta el dispositivo y luego elige su parámetro en la lista de objetivos del carril. Los cambios de parámetro y las escrituras de automatización comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso — no obtendrás un cambio de curva que el proyecto no haya registrado.</p>
+<h3 id="el-límite-real-del-lfo">El límite real del LFO</h3>
+<p>El núcleo DSP de Yeban sí implementa un <strong>LFO global</strong> (oscilador de baja frecuencia): uno compartido por todas las voces, evaluado por bloque, con formas de onda seleccionables. Pero tenlo muy en cuenta: <strong>aún no está conectado a las entradas de modulación del sintetizador</strong>. No esperes girar un mando de LFO en la interfaz y obtener vibrato o barrido de filtro; esas rutas de modulación siguen en evolución.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Flujo de automatización y el límite del LFO: sólido = ruta disponible, discontinuo = modulación aún no conectada</figcaption>
+</figure>
+<p>Por esa razón, este capítulo no describe el vibrato ni el barrido de filtro como funcionalidades disponibles. Si no encuentras el control en la interfaz, es que aún no está conectado — no es que se te haya pasado.</p>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Mostrar los carriles</td>
+<td style="text-align: left;"><code>automation-show-lanes</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Dibujar y editar la curva</td>
+<td style="text-align: left;"><code>automation-edit-curve</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Modos de escritura</td>
+<td style="text-align: left;"><code>automation-write-modes</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Vincular un parámetro</td>
+<td style="text-align: left;"><code>automation-target-binding</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Límite del LFO</td>
+<td style="text-align: left;"><code>modulation-lfo-boundary</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Mostrar y editar curvas de automatización, explicar Desactivado/Escritura/Toque/Retención, y saber que el LFO existe en el núcleo DSP pero aún no está conectado al sintetizador.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió ese segmento tocado; vuelve a Desactivado, arrastra un vértice a mano y compara de oído; por último busca un control de vibrato de LFO y confirma que actualmente no se ofrece.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch06-automation-modulation.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

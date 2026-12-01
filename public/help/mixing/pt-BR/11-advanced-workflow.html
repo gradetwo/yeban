@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratório Avançado de Mixagem — Mixagem — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="chap:advanced-lab">Laboratório Avançado de Mixagem</h1>
+<blockquote class="classquote">
+<p>井蛙不可以语于海者，拘于虚也；夏虫不可以语于冰者，笃于时也。</p>
+<p><em>《庄子·秋水》 / Zhuangzi, "Autumn Floods" (Qiu Shui)</em></p>
+<p>Tradução: A rã do poço não pode falar do mar, limitada pelo seu buraco; o inseto de verão não pode falar do gelo, preso à sua estação. Nota: os experimentos avançados saem deliberadamente da faixa familiar de parâmetros e hábitos de escuta.</p>
+</blockquote>
+<p>Os Capítulos 1–10 cobrem o caminho de sinal do Yeban, os contratos de parâmetros e os julgamentos básicos. Este capítulo não os repete. Ele transforma técnicas avançadas comuns em experimentos que você pode rodar no Yeban: cada seção diz qual problema de escuta ela resolve, o que esta build pode e não pode fazer, e um passo repetível de treino de ouvido/operação. As técnicas que não têm ponto de entrada aqui são marcadas como limites; não pegamos botões emprestados de uma DAW genérica fingindo que existem no Yeban.</p>
+<h2 id="orçamento-de-nível-e-loudness-de-plataforma">Orçamento de nível e loudness de plataforma</h2>
+<p>Um orçamento de nível uma alocação pré-planejada do nível de pico por toda a cadeia: fonte, cadeia de dispositivos, bus e exportação recebem cada um um pouco de headroom. Não é o mesmo que “empurrar o fader até soar alto”. Um ponto de partida seguro é: mantenha os picos de faixas individuais abaixo de <span class="math inline">−6</span> dBFS e deixe cerca de 6 dB de headroom no master antes de um limitador; quando precisar de mais loudness, inspecione a densidade do arranjo e a dinâmica antes de cravar cada estágio em escala cheia.</p>
+<p>A normalização de loudness da plataforma como os serviços de streaming trazem obras diferentes para um loudness de reprodução parecido. Isso não significa que toda música deva ser feita em um só valor de LUFS: a plataforma ajusta para o seu próprio alvo, e uma mixagem comprimida demais pode perder dinâmica depois da normalização. Você pode escolher um alvo de entrega, mas “a plataforma vai normalizar” não significa “o master pode exceder todos os limites”.</p>
+<div id="tab:advanced-loudness-targets">
+<table style="width:90%;">
+<caption>Referências comuns de loudness; os números-alvo são escolhas de engenharia, não especificações obrigatórias</caption>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 22%" />
+<col style="width: 44%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Referência</th>
+<th style="text-align: left;">Valor típico</th>
+<th style="text-align: left;">Nota</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Estéreo de streaming</td>
+<td style="text-align: left;">em torno de <span class="math inline">−14</span> LUFS</td>
+<td style="text-align: left;">faixa comum de plataformas; não idêntica em toda parte</td>
+</tr>
+<tr>
+<td style="text-align: left;">Podcast/diálogo</td>
+<td style="text-align: left;">em torno de <span class="math inline">−16</span> LUFS</td>
+<td style="text-align: left;">inteligibilidade em primeiro lugar; não é o padrão de música</td>
+</tr>
+<tr>
+<td style="text-align: left;">EBU R128</td>
+<td style="text-align: left;"><span class="math inline">−23</span> LUFS</td>
+<td style="text-align: left;">entrega de broadcast, não o padrão de streaming</td>
+</tr>
+<tr>
+<td style="text-align: left;">Teto de true peak</td>
+<td style="text-align: left;"><span class="math inline">−1</span> dBTP</td>
+<td style="text-align: left;">margem para codificação e reamostragem</td>
+</tr>
+<tr>
+<td style="text-align: left;">Headroom sem limitador</td>
+<td style="text-align: left;">cerca de 6 dB</td>
+<td style="text-align: left;">margem para o limitador e o processamento posterior</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>O limite do Yeban importa: o “LUFS” do mixer é o RMS suavizado menos 0,691 dB, e não o loudness integrado com gate da BS.1770; as células de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução nesta build; a única leitura entregável é a linha medida pós-exportação. Para mirar <span class="math inline">−14</span> LUFS ou um teto de <span class="math inline">−1</span> dBTP na exportação, use a normalização de loudness / teto de true peak do CLI/MCP; o diálogo de exportação da interface não tem essas entradas. Não escreva “observe a sala de controle até ler <span class="math inline">−14</span>” como uma operação.</p>
+<h3 id="experimento-1-meça-antes-de-decidir">Experimento 1: meça antes de decidir</h3>
+<ol>
+<li><p>Escolha um refrão de 8–12 segundos. Deixe todos os faders parados e exporte um WAV com o limitador do bus desligado.</p></li>
+<li><p>Leia o true peak, o LUFS integrado e a LRA pós-exportação. Anote os três números; não adivinhe “cerca de -14” de ouvido.</p></li>
+<li><p>Exporte de novo com o limitador do bus ligado e compare o true peak e a LRA. Se a LRA encolher claramente enquanto o LUFS integrado subir só um pouco, o limitador está reduzindo a dinâmica, e não adicionando loudness.</p></li>
+<li><p>De volta ao projeto, abaixe as três faixas mais altas em 1–2 dB e repita. Observe se o true peak cai e se a mixagem parece mais solta. Registre a diferença entre “abaixar a fonte” e “empurrar o master”.</p></li>
+</ol>
+<h2 id="varredura-eq-dinâmico-e-pensamento-multibanda">Varredura, EQ dinâmico e pensamento multibanda</h2>
+<p>Uma varredura de frequênciaumenta temporariamente uma banda estreita até um valor exagerado e depois move a frequência central devagar, para você encontrar “onde dói mais”. É apenas uma sonda: depois de localizar o problema, volte o aumento a zero e use um corte pequeno. O EQ de três bandas do Yeban não tem knob de Q separado; arrastar a curva muda só o ganho e a frequência central, então a sonda é mais larga que a de um EQ dedicado. Julgue pela mixagem completa, e não por um único número de frequência.</p>
+<p>O EQ dinâmicouda o ganho de uma banda só quando aquela banda passa de um limiar. A diferença em relação a um EQ estático não é o formato da curva, e sim o gatilho: um EQ estático corta o tempo todo; um EQ dinâmico corta só quando necessário. O channel strip do Yeban contém um estágio de EQ dinâmico (<code>deq_freq</code>, <code>deq_threshold_db</code>, <code>deq_cut_db</code>, <code>deq_q</code>, <code>deq_ratio</code>), colocado depois do EQ e antes do filtro; o cartão do dispositivo atualmente não tem knobs separados para esses cinco campos, então eles são escritos pela via <code>DeviceParam</code> do MCP, e não arrastando a curva de três bandas. O EQ de modelagem de três bandas é um biquad estático; o EQ dinâmico é outro estágio. Não os confunda.</p>
+<p>A compressão multibandaivide o espectro em bandas, comprime cada uma de forma independente e soma tudo. Ela pode reduzir picos de baixa frequência sem tocar os agudos, mas adiciona fase de crossover e interação entre bandas. O Yeban atualmente não tem dispositivo de compressor multibanda; o rack tem um compressor de banda única. Para testar “só os graves”, primeiro use um EQ estático para deixar os graves aceitáveis, depois use o compressor de banda única para o controle geral, ou encaminhe os graves para uma faixa auxiliar separada se o projeto permitir a divisão; não chame um compressor de banda única de “multibanda”.</p>
+<h3 id="experimento-2-varredura-para-embolamento-e-aspereza">Experimento 2: varredura para embolamento e aspereza</h3>
+<ol>
+<li><p>Escolha um vocal ou um baixo, deixe-o em solo e insira o EQ de três bandas. Empurre o ganho de médios temporariamente para <span class="math inline">+9</span> dB.</p></li>
+<li><p>Mova de 200 Hz devagar em direção a 2 kHz e pare no ponto mais “papelão/embolado”. Volte o ganho a zero e corte 2–3 dB.</p></li>
+<li><p>Mova a sonda para 2–6 kHz e encontre o ponto mais áspero/sibilante. Volte a zero e corte 1–2 dB. Não aumente os agudos ao mesmo tempo para “restaurar o brilho”.</p></li>
+<li><p>Volte à mixagem completa e compare “bom em solo” com “bom no contexto”. Se a mixagem ficar fina, reduza o corte pela metade.</p></li>
+</ol>
+<h2 id="sidechain-gate-e-compressão-paralela">Sidechain, gate e compressão paralela</h2>
+<p>A compressão sidechainsa o nível de uma faixa para disparar a compressão em outra. Um uso clássico é o bumbo disparando o baixo para os graves recuarem brevemente a cada bumbo, ou o vocal disparando o bus da música para o acompanhamento abrir espaço. O rack de dispositivos do Yeban tem um painel “Dynamics, sidechain and transient control”. Sua primeira linha, “sidechain key source”, percorre none e as outras faixas ao ser clicada; escolher uma fonte cria uma aresta <code>Sidechain</code>, e o detector do compressor do channel strip pode ler a chave quando há uma. O painel não tem knob separado de limiar/profundidade de sidechain; além da seleção da fonte-chave, os parâmetros seguem o contrato do compressor. Não diga “não há sidechain” nem chame um knob comum de limiar de “profundidade de sidechain”.</p>
+<p>O Gateecha ou atenua profundamente um sinal abaixo do limiar para remover ruído, vazamento e caudas indesejadas; um Expansorbaixa ainda mais o sinal abaixo do limiar para aumentar o contraste de nível, e não para silenciá-lo. Ambos agem abaixo do limiar, o oposto de um compressor. O DSP do Yeban contém um <code>gate.rs</code> separado com os modos Gate / Expander / Ducker, mas ele não está ligado à cadeia de dispositivos e não tem entrada no rack nem no painel nesta build. Não dá para substituí-lo aumentando o ratio do compressor: um compressor não fecha o sinal durante o silêncio.</p>
+<p>A compressão paralelaombina um sinal seco com uma cópia fortemente comprimida, para que os transientes e os detalhes sobrevivam enquanto as partes sustentadas ficam mais densas. O Yeban pode aproximar isso: crie uma faixa de retorno auxiliar, insira um compressor no retorno, envie a fonte para ele e deixe o retorno alimentar o master enquanto o caminho seco fica na faixa original. Sends e retornos são tratados no Capítulo 5; os parâmetros do compressor, no Capítulo 4. Isto não é uma chave “paralela” de plug-in, e sim a soma de dois caminhos de sinal; o compressor do retorno processa todas as faixas enviadas para ele.</p>
+<h3 id="experimento-3-compressão-paralela-por-send">Experimento 3: compressão paralela por send</h3>
+<ol>
+<li><p>Escolha uma faixa de bateria ou vocal e crie uma faixa de retorno auxiliar. Insira um compressor no retorno.</p></li>
+<li><p>Abaixe o limiar do compressor do retorno e ajuste o ratio para 4:1–8:1, para o retorno soar claramente mais denso. Deixe o fader do retorno parado por enquanto.</p></li>
+<li><p>Comece o send da fonte em <span class="math inline">−20</span> dB e suba até ouvir densidade sem cobrir o sinal seco; em geral só é preciso uma pequena quantidade.</p></li>
+<li><p>Faça bypass no compressor do retorno e compare os resultados seco e paralelo. Se a única diferença for “mais alto”, abaixe o fader do retorno e decida se a textura realmente melhorou.</p></li>
+</ol>
+<h2 id="delay-haas-e-largura">Delay, Haas e largura</h2>
+<p>O pré-delaympurra o sinal molhado para mais tarde em relação ao seco, deixando o som direto se estabelecer antes de o espaço começar. Curto demais, e o seco e a cauda se fundem; longo demais, e a fonte parece descolada da sala. O Freeverb do Yeban tem um parâmetro <code>reverb_predelay</code>, mas o cartão do dispositivo atualmente não tem knob para ele; ele é escrito pelo projeto/MCP, e não arrastado na interface.</p>
+<p>O delay de Haasopia um som para o outro lado com um atraso de 1–35 ms, fazendo a cópia mais adiantada ser percebida como a fonte. Ele é muitas vezes confundido com “alargamento”, mas em mono vira filtragem em pente; a verificação real da largura precisa voltar ao MONO. O Yeban atualmente não tem um dispositivo separado de delay de Haas nem uma ação de interface de “copiar para o outro lado e atrasar”; não chame o pan da faixa nem o reverb de “Haas”.</p>
+<p>A largura no Yeban não é um knob ao lado do fader. É o <code>strip_width</code> do channel strip (escala M/S); o <code>mono_below_hz</code> estreita o lado de baixa frequência. Ambos só existem quando há um channel strip, e o cartão do dispositivo atual não tem knob de largura/mono-maker: escreva <code>strip_width</code> / <code>mono_below_hz</code> pela via <code>DeviceParam</code> do MCP, ou edite os parâmetros do dispositivo no projeto. Verifique a compatibilidade mono na monitoração MONO/SIDE da sala de controle: uma parte que precisa ficar e some no MONO indica cancelamento esquerda/direita; uma parte seca centralizada que some no SIDE indica que o mid está sendo comido pelo sinal de diferença. As chaves de monitoração não entram na exportação.</p>
+<h3 id="experimento-4-mais-largo-nem-sempre-é-melhor">Experimento 4: mais largo nem sempre é melhor</h3>
+<ol>
+<li><p>Escolha uma faixa com largura estéreo (pad, harmonia ou bateria). Primeiro use MONO/SIDE para ouvir se a largura atual colapsa em mono; anote o resultado.</p></li>
+<li><p>Se o MCP estiver disponível, escreva o <code>strip_width</code> do channel strip de 1.0 para 1.4 e depois para 0.6; volte à mixagem completa após cada mudança e repita a verificação MONO. Se o MCP não estiver disponível, não finja que há um knob de largura no cartão do dispositivo; faça o passo 3.</p></li>
+<li><p>Abra o MONO da sala de controle e compare os resultados mono de diferentes materiais existentes; registre qual perde menos.</p></li>
+<li><p>Abra o SIDE e ouça o que resta no sinal de diferença. Se o vocal/baixo centralizado ainda estiver alto no SIDE, seu componente central é excessivo; volte ao MONO e confirme.</p></li>
+<li><p>Não use o nível de monitoração MONO como nível de exportação; MONO/SIDE são apenas chaves de verificação.</p></li>
+</ol>
+<h2 id="coloração-saturação-paralela-e-ambiente-de-monitoração">Coloração, saturação paralela e ambiente de monitoração</h2>
+<p>A distorção harmônicaão as frequências múltiplas inteiras produzidas por um processo não linear; a saturação uma não linearidade que comprime naturalmente perto da escala cheia, produzindo harmônicos sem clipar por completo. A saturação de fita do Yeban é um dispositivo de nível de cadeia: ela só é construída quando <code>tape_drive</code> e <code>tape_mix</code> são ambos maiores que zero; ela fica em série, e não como um efeito paralelo só-molhado.</p>
+<p>O Yeban atualmente não tem roteamento separado de saturação paralela: não é possível enviar uma cópia de fita “só-molhada” por um retorno auxiliar, nem dividir o estágio de fita em caminhos de sinal seco/molhado independentes no cartão do dispositivo. Para aproximar a saturação paralela, coloque o mesmo material em outra faixa (se o projeto permitir duplicar uma faixa), colore a cópia de outro jeito e equilibre as duas; isso adiciona uma faixa real e não pode quebrar o arranjo original nem a exportação. Não leia <code>tape_mix</code> como “saturação paralela”: é a proporção seco/molhado dentro da cadeia, e a saída continua sendo uma só cadeia.</p>
+<p>A monitoração de referênciaão é “colocar uma música boa de fundo”. É uma faixa de referência fixa, um nível de monitoração fixo e uma ordem de verificação fixa, para você ouvir os desvios da sua própria mixagem nas mesmas condições. No Yeban, coloque a referência em sua própria faixa de áudio, faça bypass nos efeitos dessa faixa e use-a só para A/B; ela não entra na exportação. Verifique pelo menos três condições: nível normal, nível atenuado por DIM e MONO/SIDE para os sinais mono e de diferença.</p>
+<h3 id="experimento-5-ab-de-coloração-e-monitoração-de-referência">Experimento 5: A/B de coloração e monitoração de referência</h3>
+<ol>
+<li><p>Escolha bateria ou baixo. Mova o drive de fita <code>tape_drive</code> de 0 para 0.25, depois o <code>tape_mix</code> de 0 para 0.5; use <code>tape_trim_db</code> para trazer o nível geral de volta ao nível pré-A/B.</p></li>
+<li><p>Faça A/B no mesmo nível de monitoração: primeiro ouça o amaciamento dos transientes, depois a espessura dos graves, e volte à mixagem completa e decida se é só mais alto.</p></li>
+<li><p>Importe uma faixa de referência para sua própria faixa de áudio e faça bypass nos efeitos dela. Compare no mesmo nível de monitoração e na mesma ordem MONO/SIDE; não julgue o seu nível pelo loudness da referência.</p></li>
+<li><p>Escreva três notas: transientes, graves, ruído/sibilância. Se uma categoria não mudou, escreva “sem mudança”; não invente uma sensação para encher a página.</p></li>
+</ol>
+<h2 id="solução-de-problemas-embolamento-aspereza-fase-e-disputa-de-graves">Solução de problemas: embolamento, aspereza, fase e disputa de graves</h2>
+<p>A técnica avançada, no fim, responde “o que está errado, e qual camada eu mudo primeiro?” Esses quatro problemas têm uma ordem de verificação que você pode conferir no Yeban; não comece adicionando EQ ou compressão.</p>
+<div id="tab:advanced-troubleshooting">
+<table style="width:90%;">
+<caption>Ordem de verificação para quatro problemas comuns</caption>
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 34%" />
+<col style="width: 40%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Sintoma</th>
+<th style="text-align: left;">Verifique primeiro</th>
+<th style="text-align: left;">Correção comum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Embolamento</td>
+<td style="text-align: left;">acúmulo de 250–500 Hz entre as faixas; excesso de graves; cauda de reverb longa</td>
+<td style="text-align: left;">cortes estreitos primeiro; desloque baixo/bumbo; encurte <code>reverb_decay_s</code> ou abaixe o molhado</td>
+</tr>
+<tr>
+<td style="text-align: left;">Aspereza</td>
+<td style="text-align: left;">sibilância / empilhamento de pratos em 2–5 kHz; aumento geral de prateleira de agudos</td>
+<td style="text-align: left;">corte 1–3 dB nos médios primeiro; verifique se todas as faixas estão aumentando os agudos; use o EQ dinâmico do channel strip somente via <code>deq_*</code> (MCP)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cancelamento de fase</td>
+<td style="text-align: left;">uma parte some no MONO; SIDE incomumente forte; inversão de delay/polaridade</td>
+<td style="text-align: left;">verifique <code>sample_delay_invert</code> e os caminhos paralelos; volte ao MONO/SIDE; não mascare com largura</td>
+</tr>
+<tr>
+<td style="text-align: left;">Disputa de graves</td>
+<td style="text-align: left;">sobreposição de fundamental/envelope de bumbo e baixo; ajuste do mono-maker</td>
+<td style="text-align: left;">ajuste primeiro o arranjo e o pan; pequeno corte de prateleira de graves; faça bumbo e baixo cederem em frequência ou no tempo</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>O cancelamento de fase duas cópias do mesmo sinal somando para um resultado menor em alguma frequência por causa de polaridade ou atraso. Nem sempre soa “quebrado”: às vezes um instrumento simplesmente fica fino. Não verifique só a forma de onda; use MONO/SIDE, inversão de polaridade e parâmetros de delay, e determine se o problema está em um caminho paralelo ou dentro de uma faixa.</p>
+<p>O mascaramento de baixas frequênciasignifica que, quando a energia de baixa frequência é forte, o ouvido tem mais dificuldade de ouvir detalhes simultâneos de médios/agudos. Uma “disputa” de graves muitas vezes não se resolve só com EQ: verifique o timing de bumbo/baixo, se os ataques deles colidem, se ambos estão com pan no centro, e só então escolha um corte ou uma concessão.</p>
+<h3 id="experimento-6-localize-problemas-com-monoside">Experimento 6: localize problemas com MONO/SIDE</h3>
+<ol>
+<li><p>Escolha um trecho de 8 compassos com bateria, baixo e vocal. Ouça primeiro em estéreo normal e anote o lugar exato onde ocorre embolamento, aspereza ou uma parte que some.</p></li>
+<li><p>Abra o MONO, deixe bateria, baixo e vocal em solo um de cada vez e identifique quais partes perdem mais em mono. Não julgue a largura enquanto estiver no MONO.</p></li>
+<li><p>Abra o SIDE e verifique se partes secas centrais que deveriam ficar estão incomumente fortes no sinal de diferença. Se estiverem, volte ao MONO e inspecione o pan e a largura dessa faixa.</p></li>
+<li><p>Faça um corte de prateleira de graves de 1–2 dB ou um corte de médios de 1–2 dB na faixa suspeita e volte à mixagem completa; mude só uma variável por vez.</p></li>
+</ol>
+<h2 id="exercícios">Exercícios</h2>
+<div class="exercise">
+<p>Cada experimento muda uma variável e volta à mixagem completa. Escreva o resultado em uma nota do projeto; não confie na memória.</p>
+<ol>
+<li><p>Registre o true peak, o LUFS integrado e a LRA de uma exportação WAV sem limitador; registre também uma exportação com limitador e explique a diferença.</p></li>
+<li><p>Use a varredura do EQ de três bandas para encontrar um acúmulo de 250–500 Hz e uma aspereza de 2–5 kHz, corte cada um em 1–3 dB e explique por que não aumentar.</p></li>
+<li><p>Use um retorno auxiliar e um compressor para uma passada de compressão paralela; compare seco, paralelo e “só mais alto”; registre o ganho do send.</p></li>
+<li><p>Escolha uma faixa com largura e compare <code>strip_width</code>=0.6/1.0/1.4 no MONO (via MCP, se disponível); nunca use o nível de monitoração MONO como nível de exportação.</p></li>
+<li><p>Faça um A/B de saturação de fita, usando <code>tape_trim_db</code> para restaurar o nível; anote transientes, graves e ruído.</p></li>
+<li><p>Verifique a mesma mixagem com faixa de referência, nível normal, DIM e MONO/SIDE; liste pelo menos dois desvios.</p></li>
+<li><p>Escreva uma ordem de verificação para cada um: embolamento, aspereza, cancelamento de fase e disputa de graves; mude só uma variável por passo.</p></li>
+<li><p>Transforme os sete itens acima em um relatório de remix de 8 compassos: para cada decisão, escreva “sensação–evidência–mudança–reouvir”, e não apenas “soa melhor”.</p></li>
+</ol>
+</div>
+<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
+<table style="width:90%;">
+<caption>Mapeamento de tópicos de ajuda do Capítulo 11</caption>
+<colgroup>
+<col style="width: 42%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Seção</th>
+<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Orçamento de nível e loudness de plataforma</td>
+<td style="text-align: left;"><code>mixing-level-budget</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Varredura, EQ dinâmico e pensamento multibanda</td>
+<td style="text-align: left;"><code>mixing-eq-advanced</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Sidechain, gate e compressão paralela</td>
+<td style="text-align: left;"><code>mixing-dynamics-advanced</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Delay, Haas e largura</td>
+<td style="text-align: left;"><code>mixing-space-advanced</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Coloração, saturação paralela e ambiente de monitoração</td>
+<td style="text-align: left;"><code>mixing-coloration-advanced</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Solução de problemas: embolamento, aspereza, fase e disputa de graves</td>
+<td style="text-align: left;"><code>mixing-troubleshooting</code></td>
+</tr>
+</tbody>
+</table>
+<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Resenhas da Sound On Sound: leia resenhas de ferramentas avançadas e fluxos de trabalho experimentais, e decida se um experimento vale a pena.</p></li>
+<li><p><a href="https://www.freesound.org/" class="uri">https://www.freesound.org/</a> — Freesound: encontre material que você pode ouvir legalmente para os experimentos, e pratique ouvir o mesmo problema através de um som diferente.</p></li>
+</ul>
+<figure>
+<blockquote class="classquote">
+<p><strong>[Figura vetorial disponível no PDF]</strong></p>
+</blockquote>
+<figcaption>Cadeia de sinal do laboratório avançado: fonte, dispositivo, bus e saída master</figcaption>
+</figure>
+
+</main>
+<script>
+(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='11-advanced-workflow.html';var BOOK='Mixagem';
+function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
+function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
+})();
+</script>
+</body></html>

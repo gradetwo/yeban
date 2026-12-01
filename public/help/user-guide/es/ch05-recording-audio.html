@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grabar y editar audio — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="grabar-y-editar-audio">Grabar y editar audio</h1>
+<blockquote>
+<p>感于物而动，故形于声。<br />
+<em>Book of Rites, “Record of Music” (《礼记·乐记》)</em><br />
+Traducción: “Movido por las cosas, el corazón toma forma en sonido.” Grabar convierte un momento que nos toca en sonido editable; la edición y el procesado sirven para mantenerlo fiel.</p>
+</blockquote>
+<p>Este capítulo cubre cómo meter sonido exterior en un proyecto: grabar, importar, colocar clips de audio en pistas y recortar y fundir de forma básica. El material grabado e importado va al banco de recursos del proyecto y viaja con él.</p>
+<h2 id="flujo-de-grabación-y-monitorización-de-entrada">Flujo de grabación y monitorización de entrada</h2>
+<h3 id="abrir-el-panel-de-grabación">Abrir el panel de grabación</h3>
+<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Grabar WAV en tiempo real... abre el panel de grabación. Tiene un interruptor de armado, selección del dispositivo de entrada y una prueba de entrada; la ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto). Las teclas de transporte tienen en cuenta la grabación: detener termina la escritura en lugar de seguir en silencio.</p>
+<figure class="manual-fig">
+<img src="figures/ch05-record-panel.png" />
+<figcaption>El panel de grabación con el interruptor de armado, la selección del dispositivo de entrada y la monitorización de nivel</figcaption>
+</figure>
+<h3 id="dónde-caen-las-grabaciones">Dónde caen las grabaciones</h3>
+<p>Tras una parada correcta, los bytes caen en el banco de recursos del proyecto con sus datos reales decodificados (tramas, frecuencia de muestreo, canales, profundidad de bits) y, cuando el cableado está completo, se confirma una operación de «añadir clip» al proyecto — de modo que la grabación aparece en la línea de tiempo, no solo como un WAV en el disco. Si el ensamblaje actual no conecta la cara de escritura de la grabación con el proyecto, la aplicación solo escribe en el disco y no finge que se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnóstico.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Ruta de grabación: elegir entrada <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> armar/monitorizar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> grabar/parar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> banco de recursos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> clip en la línea de tiempo</figcaption>
+</figure>
+<h2 id="recorte-fundido-de-entradasalida-y-fundido-cruzado-de-clips-de-audio">Recorte, fundido de entrada/salida y fundido cruzado de clips de audio</h2>
+<h3 id="importar-y-colocar">Importar y colocar</h3>
+<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Importar archivo de audio... lee audio en el proyecto; Pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Colocar el último audio importado en la pista de audio actual lo pone en la línea de tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de reproducción y a la pista seleccionada, así que comprueba ambos antes de colocar para no poner material en la pista equivocada o en la posición equivocada.</p>
+<h3 id="recortar-y-fundir">Recortar y fundir</h3>
+<p>Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un fundido de salida deja que la cola se apague; un fundido cruzado sobre la superposición de dos clips adyacentes elimina una costura brusca.</p>
+<p>Los puntos de entrada exactos de estas operaciones (área de parámetros de clip, menú contextual o menú Editar) dependen de la compilación que uses; no des por sentado un control que no esté presente. Los fundidos cambian solo la envolvente de ganancia, nunca los bytes originales del banco de recursos.</p>
+<figure class="manual-fig">
+<img src="figures/ch05-audio-clip-edges.png" />
+<figcaption>Un clip de audio con los bordes izquierdo/derecho arrastrables y los tiradores de fundido etiquetados</figcaption>
+</figure>
+<h3 id="no-te-dejes-engañar-por-un-mensaje-de-completo">No te dejes engañar por un mensaje de «completo»</h3>
+<p>La exportación de stems mide lo que se renderizó y lo que se omitió realmente. Si todos los clips de audio de un stem se omitieron, el recibo debería dar el recuento de clips omitidos y rebajar el mensaje en lugar de seguir diciendo solo «stems completos». Incluso cuando veas «completo», contrastar los recuentos del recibo (capítulo 8) es un buen hábito.</p>
+<h2 id="el-banco-de-recursos-y-la-gestión-de-recursos-de-audio">El banco de recursos y la gestión de recursos de audio</h2>
+<p>Los bytes de la grabación y la importación van al banco de recursos del proyecto, direccionados por hash de contenido. El beneficio directo es un proyecto autónomo: copia el archivo <code>.yeban</code> y los sonidos que usa viajan con el contenedor, así que abrirlo en otra máquina no lo deja en silencio.</p>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Panel de grabación / monitorización de entrada</td>
+<td style="text-align: left;"><code>record-panel-input</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Dónde caen las grabaciones</td>
+<td style="text-align: left;"><code>record-landing</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Importar y colocar</td>
+<td style="text-align: left;"><code>audio-import-place</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Recortar y fundir</td>
+<td style="text-align: left;"><code>audio-trim-fade</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">No te dejes engañar por «completo»</td>
+<td style="text-align: left;"><code>audio-receipt-honesty</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Banco de recursos y recursos de audio</td>
+<td style="text-align: left;"><code>audio-asset-pool</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Grabar y colocar un clip en la pista prevista, importar y recortar audio, añadir fundidos y verificar una exportación con el recibo.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Crea una pista de audio y pon el cabezal de reproducción en 001.01.000; graba dos compases con Grabar WAV en tiempo real... y para, comprobando que el clip aparece en la línea de tiempo; recorta el silencio inicial y añade un fundido de salida; importa otro archivo y colócalo en una segunda pista con Colocar el último audio importado...; por último exporta stems y compara los recuentos de clips en el recibo.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch05-recording-audio.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

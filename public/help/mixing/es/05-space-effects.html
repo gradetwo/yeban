@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Efectos de espacio — Mezcla — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="efectos-de-espacio">Efectos de espacio</h1>
+<blockquote>
+<p>乐者，天地之和也；礼者，天地之序也。<br />
+<em>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</em><br />
+Traducción: La música es la armonía del cielo y la tierra; el ritual es el orden del cielo y la tierra. Nota: la reverberación y el retardo colocan un sonido en un espacio, y dan a ese espacio un orden.</p>
+</blockquote>
+<p>Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación añade una cola de sala, placa, sala de conciertos o muelle; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente tiene exactamente una reverberación de un clic, Freeverb; la reverberación por convolución y el retardo ping-pong tienen contratos de parámetros completos pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.</p>
+<h2 id="cuatro-lecturas-de-la-reverberación">Cuatro lecturas de la reverberación</h2>
+<p>La reverberación no es una cola que deba ser simplemente lo más larga posible. Son tres periodos apilados: las primeras reflexiones tras el sonido directo, la reverberación tardía densa que sigue, y la amortiguación, en la que las frecuencias altas mueren antes que las graves. El predelay empuja toda la señal húmeda hacia después para que el sonido directo pueda establecerse primero; el tiempo de caída fija cuánto dura la cola; la amortiguación fija lo oscura que es; la mezcla húmedo/seco fija cuánto de fuente frente a cuánto de espacio.</p>
+<p>Estas lecturas interactúan. Demasiado predelay y la cola se despega de la fuente; demasiado tiempo de caída y los pasajes densos se difuminan; muy poca amortiguación y la cola suena a metal; demasiada señal húmeda y la fuente retrocede detrás de un muro. Afinar un efecto de espacio no es subir los cuatro; primero elige el tamaño del espacio y luego elige a qué distancia de quien escucha se sienta la fuente.</p>
+<h2 id="inserto-frente-a-envío">Inserto frente a envío</h2>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<p>El modo inserto coloca el efecto directamente en la cadena de inserción de la pista: toda la pista pasa por él, y el equilibrio húmedo/seco es el propio control de húmedo del efecto. Conviene para «esta pista necesita este espacio», como una voz, una caja o una guitarra. El coste es una reverberación por pista, y como el efecto está dentro de la cadena de inserción, los cambios posteriores en la ganancia de pista también cambian la señal húmeda.</p>
+<p>El modo envío toma una copia de la señal de la fuente y la lleva a una pista de retorno auxiliar, donde vive la reverberación; el retorno alimenta el bus. Varias pistas pueden compartir un retorno, y la ganancia de envío es «cuánto envía cada pista». Conviene para un kit de batería, un grupo de coros o todo un grupo de instrumentos que comparten un espacio. El coste es que la reverberación del retorno es compartida, así que una pista no puede pedir una sala distinta.</p>
+<p>Yeban expone ambas rutas: una pista seleccionada puede «instalar reverberación», y el bus maestro también puede «instalar reverberación»; la tira de envío puede «crear envío», cuyo destino es el primer retorno auxiliar del proyecto, con ganancia de envío de −60 a +12 dB. El botón «+ Retorno auxiliar» del rack de dispositivos crea una pista de retorno. Un envío entra en el retorno y luego pasa por la propia cadena de inserción del retorno: lo que esté instalado en el retorno procesa todo lo que se envíe a él.</p>
+<h2 id="los-tres-dispositivos-de-espacio-que-yeban-realmente-ofrece">Los tres dispositivos de espacio que Yeban realmente ofrece</h2>
+<div class="center">
+<table style="width:84%;">
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 30%" />
+<col style="width: 39%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Dispositivo</th>
+<th style="text-align: left;">DSP</th>
+<th style="text-align: left;">Alcance en la interfaz</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Freeverb</td>
+<td style="text-align: left;">8 peines + 4 pasos todo en cada canal, entrada mono sumada, anchura húmeda en estéreo</td>
+<td style="text-align: left;">«Instalar reverberación» de un clic en la pista seleccionada; el bus maestro tiene «instalar reverberación». Los parámetros son de solo lectura, sin mandos</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Reverberación por convolución</td>
+<td style="text-align: left;">Sintetiza una RI a partir del tiempo de caída y la semilla, y luego convoluciona; no carga un archivo de RI externo</td>
+<td style="text-align: left;">Sin botón «instalar convolución»; solo mediante inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Retardo ping-pong</td>
+<td style="text-align: left;">Ecos alternos izquierda/derecha, realimentación limitada a 0,95, final de cadena tras la convolución</td>
+<td style="text-align: left;">Sin botón manual «instalar retardo»; los estilos de batería de fábrica añaden uno automáticamente, o mediante MCP</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>El orden de la cadena de inserción es fijo: tira de canal → saturación de cinta → Freeverb → reverberación por convolución → retardo ping-pong. El retardo siempre va después de la reverberación; la reverberación y la convolución reciben la señal después de la tira de canal y de la cinta. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.</p>
+<h2 id="parámetros-de-freeverb">Parámetros de Freeverb</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_size</code></td>
+<td style="text-align: left;">Longitud de caída (control normalizado heredado)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0,45</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_kind</code></td>
+<td style="text-align: left;">0 Sala / 1 Placa / 2 Sala de conciertos / 3 Muelle</td>
+<td style="text-align: left;">0–3</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_decay_s</code></td>
+<td style="text-align: left;">Tiempo de reverberación T60 (s); 0 = no fijado, usa el tamaño</td>
+<td style="text-align: left;">0–10</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_damp</code></td>
+<td style="text-align: left;">Amortiguación de altas frecuencias en la cola</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0,35</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>reverb_wet</code></td>
+<td style="text-align: left;">Nivel de la ruta húmeda; seco = 1 − húmedo</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0,25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>reverb_predelay</code></td>
+<td style="text-align: left;">Predelay de la ruta húmeda (s)</td>
+<td style="text-align: left;">0–0,1</td>
+<td style="text-align: left;">0,012</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>reverb_size</code> y <code>reverb_decay_s</code> no se suman: cuando <code>decay_s &gt; 0</code>, la realimentación la determina la calibración T60 y <code>size</code> no participa; solo cuando <code>decay_s = 0</code> se aplica la fórmula heredada de <code>size</code>. Para fijar el tiempo de reverberación en segundos, escribe un <code>decay_s</code> positivo; no uses <code>size</code> para «completarlo».</p>
+<p><code>reverb_kind</code> cambia la disposición de las líneas de retardo y la realimentación de pasos todo: Sala, Placa, Sala de conciertos y Muelle comparten la misma topología Freeverb; Muelle es una aproximación por conjunto de parámetros, no un modelo físico de muelle. Cambiar el tipo redispone las líneas de retardo, así que la densidad y el color cambian, pero no se convierte en otro algoritmo.</p>
+<p><code>reverb_damp</code> solo afecta a las altas frecuencias de la cola: valores mayores hacen la cola más oscura y más corta; no toca el sonido directo. <code>reverb_predelay</code> retrasa solo la ruta húmeda; el sonido seco se queda donde está. 0,012 s es el predelay predeterminado de 12 ms; 0,1 s son 100 ms. <code>reverb_wet</code> es el nivel húmedo; el DSP toma el seco como 1 − húmedo. No es un control independiente de seco/húmedo.</p>
+<p>Advertencia: trampa de nombres: <code>reverb_mix</code> y <code>reverb_width</code> son grafías que el motor <strong>deliberadamente no reconoce</strong>. Para húmedo/seco usa <code>reverb_wet</code> (o el alias <code>reverb_wet_mix</code>); la anchura no está expuesta en el contrato (predeterminado interno 0,8), así que <code>reverb_width</code> no puede usarse como mando. Un nombre erróneo aparece en la lista de «parámetros no reconocidos» de la tarjeta del dispositivo y el sonido no cambia.</p>
+<h2 id="parámetros-de-la-reverberación-por-convolución">Parámetros de la reverberación por convolución</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_predelay_s</code></td>
+<td style="text-align: left;">Predelay de la ruta húmeda (s)</td>
+<td style="text-align: left;">0–0,1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_dry</code></td>
+<td style="text-align: left;">Nivel seco (lineal)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_wet</code></td>
+<td style="text-align: left;">Nivel húmedo (lineal)</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0,25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_gain_db</code></td>
+<td style="text-align: left;">Ganancia de la RI (dB)</td>
+<td style="text-align: left;">−60–24</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_decay_s</code></td>
+<td style="text-align: left;">Constante de caída exponencial de la RI sintetizada (s)</td>
+<td style="text-align: left;">0,005–5</td>
+<td style="text-align: left;">0,35</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>conv_ir_seed</code></td>
+<td style="text-align: left;">Semilla aleatoria de la RI sintetizada</td>
+<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mn>2</mn><mn>32</mn></msup><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2^{32}-1</annotation></semantics></math></td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>conv_ir_stereo</code></td>
+<td style="text-align: left;">0 = misma RI en L/R; distinto de cero = RI independiente</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>La RI de convolución no es un archivo externo; el motor la sintetiza a partir de <code>conv_ir_decay_s</code> y <code>conv_ir_seed</code>. La caída es una constante de tiempo exponencial, no un T60. Cambiar la semilla cambia el detalle aleatorio de la RI, no el tamaño de la sala. <code>conv_ir_stereo</code> se fija en la construcción: 0 significa que ambos canales usan la misma RI; distinto de cero significa que el canal derecho usa una segunda RI derivada de la semilla más una constante de proporción áurea. No es automatizable; cambiarlo reconstruye el dispositivo.</p>
+<p>La interfaz no tiene botón «instalar convolución», así que esta tabla de parámetros es actualmente para escrituras por proyecto/MCP y cableado posterior, no para que un usuario gire mandos en la tarjeta del dispositivo. La tarjeta puede mostrar un dispositivo de convolución existente y sus parámetros reconocidos, pero no creará uno de la nada.</p>
+<h2 id="parámetros-del-retardo-ping-pong">Parámetros del retardo ping-pong</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parámetro</th>
+<th style="text-align: left;">Significado</th>
+<th style="text-align: left;">Rango</th>
+<th style="text-align: left;">Valor predeterminado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_time_s</code></td>
+<td style="text-align: left;">Tiempo de retardo (s)</td>
+<td style="text-align: left;">0,001–2</td>
+<td style="text-align: left;">0,3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_feedback</code></td>
+<td style="text-align: left;">Cantidad de realimentación</td>
+<td style="text-align: left;">0–0,95</td>
+<td style="text-align: left;">0,3</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_mix</code></td>
+<td style="text-align: left;">Nivel húmedo; 0 = etapa no construida</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_damp</code></td>
+<td style="text-align: left;">Amortiguación de altas frecuencias en el bucle de realimentación</td>
+<td style="text-align: left;">0–1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_ping_pong</code></td>
+<td style="text-align: left;">Interruptor ping-pong (distinto de cero = verdadero)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_enabled</code></td>
+<td style="text-align: left;">Interruptor de sincronización de tempo</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_num</code></td>
+<td style="text-align: left;">Numerador de sincronización (pulsos)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>delay_sync_den</code></td>
+<td style="text-align: left;">Denominador de sincronización (pulsos)</td>
+<td style="text-align: left;">1–16</td>
+<td style="text-align: left;">8</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>delay_sync_dotted</code></td>
+<td style="text-align: left;">Interruptor de puntillo (tiempo ×1,5)</td>
+<td style="text-align: left;">0/1</td>
+<td style="text-align: left;">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>delay_mix = 0</code> significa que la etapa no está construida; eso es «apagado por defecto», no bypass. Cuando <code>delay_sync_enabled = 1</code>, el tiempo de retardo se convierte a partir del tempo del proyecto en el momento de la proyección y <code>delay_time_s</code> ya no se aplica directamente; el resultado se limita a 2,0 s. <code>delay_sync_dotted = 1</code> multiplica el tiempo por 1,5, así que «3/8 con puntillo» es 3/8 × 1,5 pulsos, no un pulso de 3/8.</p>
+<h2 id="cómo-montar-un-espacio-en-yeban">Cómo montar un espacio en Yeban</h2>
+<ol>
+<li><p>Decide primero inserto o envío. Para una pista con su propio espacio, selecciona la pista y haz clic en «instalar reverberación». Para un espacio compartido por un kit de batería o un grupo vocal, haz clic en «+ Retorno auxiliar», instala la reverberación en el retorno y luego haz clic en «crear envío» en la pista de origen.</p></li>
+<li><p>En modo inserto, fija primero <code>reverb_wet</code> para equilibrar fuente y cola. En modo envío, fija primero la ganancia de envío y luego la reverberación húmeda del retorno. La «mezcla húmedo/seco» vive en sitios distintos; no apliques un número al otro.</p></li>
+<li><p>Fija <code>reverb_predelay</code>: un predelay corto mantiene la cola cerca, un predelay largo deja que la fuente hable primero; solo retrasa la ruta húmeda y nunca mueve toda la pista.</p></li>
+<li><p>Prefiere <code>reverb_decay_s</code> cuando quieras un tiempo en segundos; usa <code>reverb_size</code> solo para audiciones rápidas. No los trates como aditivos.</p></li>
+<li><p>Termina con <code>reverb_damp</code>. Si la cola es brillante y dura, sube la amortiguación; si es apagada y corta, bájala; no uses lo húmedo para añadir brillo.</p></li>
+</ol>
+<figure class="manual-fig">
+<img src="figures/device-rack-reverb-installed.png" />
+<figcaption>Una pista está seleccionada en el rack de dispositivos; la tarjeta del dispositivo muestra una reverberación y lecturas de parámetros reconocidos; la tira de envío de abajo no tiene mandos de reverberación.</figcaption>
+</figure>
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<h2 id="errores-comunes">Errores comunes</h2>
+<ul>
+<li><p><strong>Usar <code>reverb_mix</code> como nombre de parámetro.</strong> El motor no lo reconoce; la grafía correcta es <code>reverb_wet</code>. Un nombre erróneo no da error, solo aterriza en «parámetros no reconocidos» y el sonido no cambia.</p></li>
+<li><p><strong>Tirar a la vez de <code>reverb_size</code> y de <code>reverb_decay_s</code>.</strong> No son aditivos: cuando <code>decay_s &gt; 0</code>, <code>size</code> no participa. Usa <code>decay_s</code> para segundos y <code>size</code> para audiciones rápidas.</p></li>
+<li><p><strong>Tratar el predelay como un desplazamiento de toda la pista.</strong> Solo retrasa la ruta húmeda; el sonido seco no se mueve y la pista no llega tarde.</p></li>
+<li><p><strong>Tratar <code>reverb_wet</code> como una relación seco/húmedo.</strong> Es el nivel húmedo; el seco es automáticamente 1 − húmedo. Más húmedo significa menos seco.</p></li>
+<li><p><strong>Instalar una reverberación en cada pista y luego quejarse de que el espacio es inconsistente.</strong> El modo inserto es para espacios por pista; para un espacio compartido, usa un retorno auxiliar más envíos.</p></li>
+<li><p><strong>Tratar la reverberación por convolución como «cargar un archivo de RI».</strong> La RI de convolución de Yeban se sintetiza a partir del tiempo de caída y la semilla; no hay ninguna entrada de importación de RI externa.</p></li>
+<li><p><strong>Tratar <code>delay_mix = 0</code> como bypass.</strong> Significa que la etapa no está construida; el dispositivo puede seguir apareciendo en la tarjeta, pero no está en la cadena.</p></li>
+</ul>
+<h2 id="pista-de-referencia-y-consejo-de-ingeniero-de-mezcla">Pista de referencia y consejo de ingeniero de mezcla</h2>
+<p><strong>Pista de referencia: Adele, «Hello».</strong> Una ambiencia íntima y contenida en la estrofa da paso a una enorme cola de sala de conciertos en el estribillo, ampliando la escala emocional mientras mantiene cada letra clara.</p>
+<blockquote>
+<p><strong>Consejo.</strong> <strong>Enfoque de Manny Marroquin / Serban Ghenea</strong> (fuente: entrevistas de <em>Sound On Sound</em>): La reverberación fangosa rara vez proviene solo del nivel húmedo: proviene de la acumulación de graves y de los agudos ásperos dentro de la cola de reverberación. Filtrar el retorno de reverberación (la clásica curva de EQ de reverberación de «Abbey Road») mantiene el espacio limpio.<br />
+<strong>En Yeban</strong>: Envía la voz a una pista auxiliar dedicada con Freeverb o reverberación por convolución, y luego inserta la EQ de 3 bandas de Yeban en ese retorno para recortar los graves y los agudos quebradizos.</p>
+</blockquote>
+<h2 id="ejercicio">Ejercicio</h2>
+<blockquote>
+<p><strong>Ejercicio.</strong></p>
+<ol>
+<li><p>Elige una voz y haz el mismo espacio una vez con una reverberación de inserto y otra vez a través de un envío de retorno auxiliar; mantén la señal seca sin cambios y compara cómo se mezcla la señal húmeda.</p></li>
+<li><p>Cambia <code>reverb_predelay</code> de 0 a 0,03 s cuando haya una ruta de escritura por proyecto/MCP disponible; escucha la separación del sonido directo y la cola. No finjas que hay un mando en la tarjeta del dispositivo.</p></li>
+<li><p>En una sección densa, acorta <code>reverb_decay_s</code> o baja <code>reverb_wet</code>; compara «espacio más pequeño» con «simplemente más bajo».</p></li>
+</ol>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table style="width:88%;">
+<colgroup>
+<col style="width: 40%" />
+<col style="width: 48%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Cuatro lecturas de la reverberación</td>
+<td style="text-align: left;"><code>space-reverb-basics</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Inserto frente a envío</td>
+<td style="text-align: left;"><code>space-insert-vs-send</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Los tres dispositivos de espacio que Yeban realmente ofrece</td>
+<td style="text-align: left;"><code>space-devices-status</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Parámetros de Freeverb</td>
+<td style="text-align: left;"><code>space-reverb-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Parámetros de la reverberación por convolución</td>
+<td style="text-align: left;"><code>space-convolution-params</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Parámetros del retardo ping-pong</td>
+<td style="text-align: left;"><code>space-delay-params</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Cómo montar un espacio en Yeban</td>
+<td style="text-align: left;"><code>space-workflow</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Errores comunes</td>
+<td style="text-align: left;"><code>space-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Reseñas de Sound On Sound: lee reseñas de dispositivos de reverberación, retardo y espacio, y completa el compromiso entre la sensación de sala y la longitud de la cola.</p></li>
+<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Blog de Ableton: observa cómo los productores construyen espacios compartidos con cadenas de envío-retorno, más allá de una reverberación por pista.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='05-space-effects.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

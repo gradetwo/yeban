@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Запись и редактирование аудио — Руководство пользователя Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="запись-и-редактирование-аудио">Запись и редактирование аудио</h1>
+<blockquote>
+<p>感于物而动，故形于声。<br />
+<em>Book of Rites, “Record of Music” (《礼记·乐记》)</em><br />
+Перевод: «Движимое вещами, сердце принимает форму в звуке». Запись превращает мимолётное прикосновение в редактируемый звук; монтаж и обработка нужны лишь для того, чтобы сохранить его подлинность.</p>
+</blockquote>
+<p>В этой главе речь о том, как получить внешний звук в проекте: запись, импорт, размещение аудиоклипов на дорожках, а также базовая обрезка и затухание. Записанный и импортированный материал попадает в пул ассетов проекта и путешествует вместе с ним.</p>
+<h2 id="процесс-записи-и-мониторинг-входа">Процесс записи и мониторинг входа</h2>
+<h3 id="открыть-панель-записи">Открыть панель записи</h3>
+<p>Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Запись в WAV в реальном времени... открывает панель записи. В ней есть переключатель готовности к записи (Arm), выбор входного устройства и проверка входа; при записи используется частота дискретизации проекта (по умолчанию 48 кГц). Клавиши транспорта учитывают состояние записи: останов завершает запись файла, а не тихо продолжает её.</p>
+<figure class="manual-fig">
+<img src="figures/ch05-record-panel.png" />
+<figcaption>Панель записи с переключателем готовности, выбором входного устройства и мониторингом уровня</figcaption>
+</figure>
+<h3 id="куда-попадают-записи">Куда попадают записи</h3>
+<p>После успешной остановки байты попадают в пул ассетов проекта со своими реальными фактами декодирования (число кадров, частота дискретизации, каналы, битность) и, если проводка завершена, в проект фиксируется операция «добавить клип» — так запись появляется на временной шкале, а не только как WAV-файл на диске. Если текущая сборка не подключает запись к проекту, приложение лишь пишет на диск и не притворяется, что фиксация была; это существующее поведение безголового/диагностического режима.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<figcaption>Путь записи: выбрать вход <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> готовность/мониторинг <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> запись/стоп <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> пул ассетов <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> клип на шкале времени</figcaption>
+</figure>
+<h2 id="обрезка-аудиоклипа-затухание-и-кроссфейд">Обрезка аудиоклипа, затухание и кроссфейд</h2>
+<h3 id="импорт-и-размещение">Импорт и размещение</h3>
+<p>Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Импорт аудиофайла... читает аудио в проект; Дорожка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Поместить последний импортированный аудиофайл на текущую аудиодорожку размещает его на шкале времени текущей аудиодорожки. Точка размещения зависит от головки воспроизведения и выбранной дорожки, поэтому перед размещением проверьте оба параметра, чтобы материал не попал на не ту дорожку или в не ту позицию.</p>
+<h3 id="обрезка-и-затухание">Обрезка и затухание</h3>
+<p>После размещения перетаскивание левого или правого края клипа меняет его временной диапазон: обрезка начальной тишины или лишнего хвоста — самая частая чистка аудио. Затухание (fade-in) плавно выводит начало из тишины; затухание (fade-out) даёт хвосту затихнуть; кроссфейд на участке перекрытия двух соседних клипов убирает резкий шов.</p>
+<p>Точные точки входа для этих операций (область параметров клипа, контекстное меню или меню правки) зависят от используемой сборки; не предполагайте, что элемент управления присутствует. Затухания меняют только огибающую усиления, никогда не исходные байты в пуле ассетов.</p>
+<figure class="manual-fig">
+<img src="figures/ch05-audio-clip-edges.png" />
+<figcaption>Аудиоклип с перетаскиваемыми левым/правым краями и подписанными ручками затухания</figcaption>
+</figure>
+<h3 id="не-верьте-сообщению-готово">Не верьте сообщению «готово»</h3>
+<p>Экспорт стемов измеряет то, что действительно отрендерено и пропущено. Если все аудиоклипы в стеме были пропущены, отчёт должен честно дать счётчик пропущенных клипов и понизить статус, а не по-прежнему говорить лишь «стемы готовы». Даже увидев «готово», сверьте счётчики в отчёте (глава 8).</p>
+<h2 id="пул-ассетов-и-управление-аудиоассетами">Пул ассетов и управление аудиоассетами</h2>
+<p>Байты от записи и импорта попадают в пул ассетов проекта, адресуемые по хэшу содержимого. Прямая выгода — самодостаточный проект: скопируйте файл <code>.yeban</code>, и используемые звуки поедут вместе с контейнером, так что открытие на другом компьютере не превратит проект в беззвучный.</p>
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Тема справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Панель записи / мониторинг входа</td>
+<td style="text-align: left;"><code>record-panel-input</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Куда попадают записи</td>
+<td style="text-align: left;"><code>record-landing</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Импорт и размещение</td>
+<td style="text-align: left;"><code>audio-import-place</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Обрезка и затухание</td>
+<td style="text-align: left;"><code>audio-trim-fade</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Не верьте сообщению «готово»</td>
+<td style="text-align: left;"><code>audio-receipt-honesty</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Пул ассетов и аудиоассеты</td>
+<td style="text-align: left;"><code>audio-asset-pool</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="что-вы-сможете-делать">Что вы сможете делать</h5>
+<p>Записать и разместить клип на нужной дорожке, импортировать и обрезать аудио, добавить затухания и сверить результат экспорта по отчёту.</p>
+<h5 id="практическое-упражнение">Практическое упражнение</h5>
+<p>Создайте аудиодорожку и поставьте головку воспроизведения на 001.01.000; запишите два такта через «Запись в WAV в реальном времени...» и остановитесь, убедившись, что клип появился на шкале времени; обрежьте начальную тишину и добавьте затухание в конце; затем импортируйте ещё один файл через «Импорт аудиофайла...» и поместите его на вторую дорожку через «Поместить последний импортированный аудиофайл...»; наконец экспортируйте стемы и сверьте счётчики клипов в отчёте.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch05-recording-audio.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

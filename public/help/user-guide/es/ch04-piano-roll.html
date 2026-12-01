@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Piano Roll — Manual del usuario de Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="el-piano-roll">El Piano Roll</h1>
+<blockquote>
+<p>凡音之起，由人心生也。<br />
+<em>Book of Rites, “Record of Music” (《礼记·乐记》)</em><br />
+Traducción: “Toda la música empieza en el corazón humano.” Antes de que una nota caiga en el rollo hay una emoción que expresar; la técnica y las reglas sirven a lo que se oye.</p>
+</blockquote>
+<p>El Piano Roll es donde se escriben las notas MIDI: el tiempo corre en horizontal y la altura en vertical. Este capítulo cubre cómo abrirlo, dibujar notas, editar la velocidad y cuantizar, además de los límites actuales del arrastre de notas.</p>
+<h2 id="abrir-y-recorrer-la-vista">Abrir y recorrer la vista</h2>
+<h3 id="abrir-el-rollo">Abrir el rollo</h3>
+<p>Pulsa P, o cambia al Piano Roll — la primera pestaña de la consola inferior; F7 es la tecla directa de esa pestaña. Selecciona un clip en una pista de sintetizador MIDI y el rollo muestra las notas de ese clip.</p>
+<h3 id="leer-las-dos-dimensiones">Leer las dos dimensiones</h3>
+<p>El eje horizontal es el tiempo (en ticks, convertidos a compases/pulsos a partir de la indicación de compás del proyecto); el eje vertical es la altura, dispuesta en carriles de altura de agudo a grave, con etiquetas de tecla a la izquierda (p. ej. C4, Eb5) como referencia. Una lectura en la parte superior muestra el rango de alturas visible en ese momento. Abajo está el carril de velocidad, donde la velocidad de cada nota aparece como una barra vertical.</p>
+<figure class="manual-fig">
+<img src="figures/ch04-roll-overview.png" />
+<figcaption>El Piano Roll completo, con la regla de tiempo, los carriles de altura con etiquetas de tecla y el carril de velocidad etiquetados</figcaption>
+</figure>
+<h3 id="zoom-y-encuadre">Zoom y encuadre</h3>
+<p>Cmd/Ctrl+Arriba/Abajo acerca las pistas en vertical; Cmd/Ctrl+=/– acerca la línea de tiempo en horizontal. El rollo tiene una noción de «encuadre»: puedes encuadrar el clip actual, la pista actual o todo el contenido. Las alturas fuera de la ventana visible no se dibujan — cambia el encuadre para verlas.</p>
+<h2 id="entrada-de-notas-selección-y-movimiento">Entrada de notas, selección y movimiento</h2>
+<h3 id="dibujar-notas">Dibujar notas</h3>
+<p>La visita guiada lo dice claramente: <strong>la tecla numérica 2 es la herramienta de dibujo</strong>; haz clic en el rollo y una nota cae ahí. La posición de caída procede del clic: horizontal para el tiempo, vertical resuelta a partir de la coordenada y en un carril de altura. Una vez dibujada, arrastra la nota para cambiar el tiempo o la altura, o arrastra su borde derecho para cambiar la longitud.</p>
+<h3 id="seleccionar-y-arrastrar">Seleccionar y arrastrar</h3>
+<p>Hacer clic en una nota la selecciona. En la versión actual, el arrastre con el puntero actúa solo sobre la nota que está bajo el puntero — aunque haya varias seleccionadas, arrastrar una deja a las demás donde están. Así que el «arrastre en grupo» y el «cambio de duración en grupo» aún no funcionan; mueve las notas una a una, o espera hasta que la capacidad llegue oficialmente. Yeban no disfraza una operación no implementada de éxito.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+<figcaption>Flujo habitual del rollo: seleccionar clip <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> dibujar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> editar altura/longitud <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> cuantizar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> escuchar</figcaption>
+</figure>
+<h2 id="velocidad-cuantización-y-herramientas-de-escala">Velocidad, cuantización y herramientas de escala</h2>
+<h3 id="velocidad">Velocidad</h3>
+<p>En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altura es su velocidad. Puedes editar la velocidad de una nota directamente ahí; el rollo previsualiza el valor mientras arrastras.</p>
+<h3 id="cuantizar-y-humanizar">Cuantizar y humanizar</h3>
+<p>Editar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Cuantizar notas (Cuantizar a 1/16)... ajusta las notas seleccionadas a una rejilla de 1/16; Editar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Humanizar notas... abre un diálogo con ajustes de variación temporal, variación de velocidad, intensidad y semilla para que los resultados mecánicos suenen más naturales. Ambas afectan solo a la selección actual.</p>
+<figure class="manual-fig">
+<img src="figures/ch04-humanize-dialog.png" />
+<figcaption>El diálogo Humanizar mostrando las entradas de variación temporal, variación de velocidad e intensidad</figcaption>
+</figure>
+<h3 id="herramientas-de-escala-y-acordes">Herramientas de escala y acordes</h3>
+<p>La versión actual ofrece etiquetas de tecla en los carriles de altura como referencias de altura; si existen herramientas independientes de generación de escalas o acordes depende de la compilación que uses — no des por sentada una entrada que no esté presente. Editar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Generación de batería (Batería)... sí existe y puede generar un clip de batería a partir de estilo, complejidad y semilla.</p>
+<h2 id="edición-por-pasos-y-ayuda-con-acordes">Edición por pasos y ayuda con acordes</h2>
+<p>«Edición por pasos» significa aquí escribir notas un paso fijo cada vez: coloca una nota en cada celda objetivo con la herramienta de dibujo y luego usa la cuantización para ordenar el tiempo. No es un generador de melodías de un clic.</p>
+<p>Para los acordes, el enfoque disponible es dibujar varias alturas apiladas en el mismo momento y verificar de oído; la generación automática de progresiones de acordes queda fuera del alcance de este capítulo y no se describe como disponible.</p>
+<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Tema de ayuda</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Abrir el rollo / dos dimensiones</td>
+<td style="text-align: left;"><code>roll-open-view</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Zoom y encuadre</td>
+<td style="text-align: left;"><code>roll-zoom-framing</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dibujar notas y selección</td>
+<td style="text-align: left;"><code>roll-note-entry</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Seleccionar y arrastrar (límite de una nota)</td>
+<td style="text-align: left;"><code>roll-note-drag</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Carril de velocidad</td>
+<td style="text-align: left;"><code>roll-velocity-lane</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Cuantizar y humanizar</td>
+<td style="text-align: left;"><code>roll-quantize-humanize</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Herramientas de escala / edición por pasos</td>
+<td style="text-align: left;"><code>roll-scale-step</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
+<p>Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar que el arrastre afecta actualmente a una sola nota.</p>
+<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
+<p>Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una nota y confirma que las demás se quedan en su sitio.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch04-piano-roll.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

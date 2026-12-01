@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panorama general de la mezcla — Mezcla — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="panorama-general-de-la-mezcla">Panorama general de la mezcla</h1>
+<blockquote>
+<p>审一以定和，比物以饰节，节奏合以成文。<br />
+<em>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</em><br />
+Traducción: Fija un tono para establecer la armonía, ordena las cosas para marcar el pulso, y deja que el ritmo y el tempo se combinen en forma. Nota: una mezcla necesita una referencia y una jerarquía antes que la decoración.</p>
+</blockquote>
+<p>Mezclar no consiste en hacer que cada pista suene más fuerte. Consiste en dejar que quien escucha oiga lo que importa en cada momento: la voz principal, el groove, los graves y el espacio, cada uno en su lugar. Este capítulo presenta la ruta de señal de Yeban, los puntos de entrada de la monitorización y un orden práctico de mezcla. Los parámetros individuales y los efectos se tratan más adelante.</p>
+<h2 id="objetivos-de-la-mezcla">Objetivos de la mezcla</h2>
+<p>Una mezcla debe satisfacer tres cosas a la vez:</p>
+<ul>
+<li><p><strong>Inteligibilidad</strong>: la voz principal y la melodía principal se mantienen claras y no quedan enterradas por la batería, el bajo o la reverberación.</p></li>
+<li><p><strong>Equilibrio</strong>: sin huecos ni acumulaciones evidentes en los graves, los medios o los agudos; toda la canción no depende de una sola pista para sostenerse.</p></li>
+<li><p><strong>Control</strong>: hay margen dinámico desde lo suave hasta lo fuerte; la exportación no recorta ni se colapsa en distintos dispositivos de reproducción.</p></li>
+</ul>
+<p>«Suena bien» es un juicio estético. «Inteligible, equilibrada, controlada» son objetivos de ingeniería que pueden comprobarse uno por uno. Satisface primero estos últimos y después discute el estilo.</p>
+<h2 id="la-ruta-de-señal-de-yeban">La ruta de señal de Yeban</h2>
+<p>En Yeban, cada pista pasa por su propia cadena de dispositivos, luego por su fader y su panorama, y después entra en un bus auxiliar o en el bus maestro. El bus maestro envía la señal final a la sala de control. El orden de la cadena de dispositivos es el orden del flujo de señal: primero el instrumento y después los efectos.</p>
+<div class="center">
+<blockquote>
+<p><em>Figura vectorial disponible en la edición PDF.</em></p>
+</blockquote>
+</div>
+<p>La consola del mezclador (X / F8) muestra cada pista como una tira de canal: fader, panorama, silencio/solo y la entrada a la cadena de dispositivos de esa pista. El inspector izquierdo (I) muestra los detalles de la tira de canal de esa misma pista; es el mismo estado que el del mezclador, así que un cambio en un lugar aparece en el otro. Todas las pistas se suman finalmente en el bus maestro.</p>
+<h2 id="monitorización-confía-en-los-medidores-y-luego-en-tus-oídos">Monitorización: confía en los medidores y luego en tus oídos</h2>
+<p>La sala de control (F4, o Mezcla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Mostrar/Ocultar sala de control) es un área independiente de monitorización maestra. Muestra la sonoridad integrada, la sonoridad a corto plazo y la lectura de pico del bus maestro, y ofrece los interruptores de audición DIM (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">-20</annotation></semantics></math> dB), MONO y SIDE (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mi>L</mi><mo>−</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">S=L-R</annotation></semantics></math>). Estos interruptores solo cambian cómo monitorizas; no mueven ningún fader de pista. El fader maestro sigue siendo estado del proyecto, y los cambios que se le hacen se guardan.</p>
+<figure class="manual-fig">
+<img src="figures/mixer-console.png" />
+<figcaption>La consola del mezclador está abierta con al menos tres tiras de canal de pista; el fader maestro y el medidor están visibles.</figcaption>
+</figure>
+<figure class="manual-fig">
+<img src="figures/control-room.png" />
+<figcaption>La sala de control está expandida y las lecturas de LUFS integrada/a corto plazo y de pico en dBTP están visibles.</figcaption>
+</figure>
+<p>El propio entorno de monitorización puede engañar. Mezclar con auriculares tiende a dejar los graves demasiado pesados; mezclar con altavoces de salón tiende a dejar los agudos demasiado brillantes. Comprueba al menos dos veces: una con tus monitores habituales y otra con otro par de auriculares o a otro volumen. Un equilibrio que se mantiene en ambos casos tiene más probabilidades de ser real.</p>
+<h2 id="pistas-de-referencia">Pistas de referencia</h2>
+<p>Una pista de referencia no sirve para copiar su melodía. Calibra lo fuerte, lo brillante y lo ancha que debe ser esta canción. Una rutina práctica:</p>
+<ol>
+<li><p>Importa la referencia con Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Importar archivo de audio... a la biblioteca de medios.</p></li>
+<li><p>Colócala en una pista de audio independiente; no la apiles en la misma pista que tu propio material.</p></li>
+<li><p>Pon en bypass los efectos de esa pista de referencia para que la referencia suene lo más cerca posible de su estado original.</p></li>
+<li><p>Lee la sonoridad integrada y el pico de la referencia en la sala de control y anota la magnitud. Vuelve a tu proyecto y compara cosas semejantes con cosas semejantes (estribillo contra estribillo), no toda la canción contra una sección.</p></li>
+</ol>
+<p>Usa la referencia solo para juicios A/B; no debe entrar en la exportación final. Silencia o elimina la pista de referencia antes de exportar para que no se renderice con la canción.</p>
+<h2 id="un-orden-práctico-de-mezcla">Un orden práctico de mezcla</h2>
+<p>El orden siguiente no es obligatorio, pero evita el retrabajo que supone añadir primero la reverberación y descubrir después que todos los niveles están mal:</p>
+<ol>
+<li><p><strong>Balance preliminar</strong>: pon cada fader de pista en un punto de partida sensato, sin recortes ni distorsión; pon cada pista en solo para confirmar que no haya ningún silencio, solo o clip accidental ni ningún clip que falte.</p></li>
+<li><p><strong>Estructura de ganancia</strong>: da a cada pista un nivel de trabajo sensato dentro de su propia cadena de dispositivos y luego usa los faders para el equilibrio relativo. El fader decide «quién suena más fuerte», no «quién corrige la distorsión».</p></li>
+<li><p><strong>Ecualización</strong>: corrige el enmascaramiento y las resonancias antes de perseguir el tono. Normalmente resuelve primero el conflicto de graves y el enmascaramiento de medios; deja el ajuste fino de agudos para el final.</p></li>
+<li><p><strong>Dinámica</strong>: añade compresión, limitación o puerta según sea necesario. Pregunta qué problema estás resolviendo antes de elegir un efecto; no lo añadas porque esté disponible.</p></li>
+<li><p><strong>Espacio</strong>: prefiere la reverberación y el retardo compartidos en buses auxiliares para que varias pistas compartan un espacio; usa el espacio tipo inserto solo para efectos cercanos y locales.</p></li>
+<li><p><strong>Automatización</strong>: escribe los cambios de sección a sección en volumen, panorama, envíos y parámetros de efecto. No hagas cambios manuales bruscos en los límites de sección.</p></li>
+<li><p><strong>Bus y acabado</strong>: comprueba la sonoridad y el pico en la sala de control, haz el procesamiento de bus y las comprobaciones previas a la exportación, y luego escucha el archivo exportado, no solo los medidores dentro del proyecto.</p></li>
+</ol>
+<p>Cada paso resuelve una clase de problema. Si un paso empeora las cosas, deshazlo antes de decidir si probar otro método; no apiles más efectos encima de un paso sin resolver.</p>
+<h2 id="ejercicio">Ejercicio</h2>
+<blockquote>
+<p><strong>Ejercicio.</strong></p>
+<ol>
+<li><p>Toma una sección de 8 compases y sigue el orden «balance preliminar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> estructura de ganancia <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> EQ <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> dinámica <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> espacio <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> automatización <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> acabado de bus»; anota una decisión por paso.</p></li>
+<li><p>Usa la misma pista de referencia en la sala de control en normal, DIM, MONO y SIDE; escribe al menos tres diferencias. No juzgues tu nivel por la sonoridad de la referencia.</p></li>
+<li><p>Pon el orden de siete pasos en una nota del proyecto; si se omitió un paso, escribe por qué. No lo dejes en blanco.</p></li>
+</ol>
+</blockquote>
+<h2 id="mapa-de-temas-de-ayuda-de-este-capítulo">Mapa de temas de ayuda de este capítulo</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Sección</th>
+<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Objetivos de la mezcla</td>
+<td style="text-align: left;"><code>mixing-goals</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">La ruta de señal de Yeban</td>
+<td style="text-align: left;"><code>mixing-signal-flow</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Monitorización: confía en los medidores y luego en tus oídos</td>
+<td style="text-align: left;"><code>mixing-monitoring</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Pistas de referencia</td>
+<td style="text-align: left;"><code>mixing-reference-track</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Un orden práctico de mezcla</td>
+<td style="text-align: left;"><code>mixing-workflow</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa el criterio general que hay detrás de la mezcla, la masterización y la monitorización.</p></li>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: usa ejemplos visuales de frecuencia y dinámica para crear el hábito de oír el problema antes de tocar un control.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='01-overview.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

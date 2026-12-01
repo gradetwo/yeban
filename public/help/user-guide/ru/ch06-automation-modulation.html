@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Автоматизация и модуляция — Руководство пользователя Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="автоматизация-и-модуляция">Автоматизация и модуляция</h1>
+<blockquote>
+<p>易穷则变，变则通，通则久。<br />
+<em>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</em><br />
+Перевод: «Когда путь исчерпан, он меняется; через изменение он течёт; через течение он длится». Автоматизация позволяет параметрам меняться со временем; благодаря изменению звук остаётся живым.</p>
+</blockquote>
+<p>Автоматизация позволяет параметрам меняться со временем: нарисуйте кривую или запишите свои движения во время воспроизведения. В этой главе рассказывается, как показать дорожки, что означают четыре режима записи и где реальная граница модуляции в текущей сборке.</p>
+<h2 id="кривые-автоматизации-и-режимы-записи">Кривые автоматизации и режимы записи</h2>
+<h3 id="показ-дорожек">Показ дорожек</h3>
+<p>Нажмите A в области аранжировки или используйте переключатель автоматизации в меню «Вид» (Cmd/Ctrl+Shift+A), чтобы показать дорожки автоматизации. Каждая не-master дорожка может иметь свои дорожки, сгруппированные по целевому параметру. Дорожка содержит полилинию, чьи вершины соединены в порядке времени; её горизонтальная ось совпадает с таймлайном аранжировки, поэтому кривую можно читать напрямую относительно клипов.</p>
+<figure class="manual-fig">
+<img src="figures/ch06-automation-lanes.png" />
+<figcaption>Развёрнутые дорожки автоматизации в области аранжировки с кривой параметра и вершинами</figcaption>
+</figure>
+<h3 id="рисование-и-правка-кривой">Рисование и правка кривой</h3>
+<p>Полилиния дорожки состоит из вершин. Добавление вершины задаёт параметру значение в момент времени; соседние вершины интерполируются. Перетащите вершину, чтобы изменить её время или значение; удалите вершину — и кривая соединяется через образовавшийся промежуток. Кривые сохраняются вместе с проектом, управляют параметрами при воспроизведении и действуют при экспорте.</p>
+<h3 id="четыре-режима-записи">Четыре режима записи</h3>
+<p>Модель Yeban определяет четыре режима записи автоматизации; их знание убережёт от записи кривых, которых вы не предполагали:</p>
+<dl>
+<dt>Off</dt>
+<dd>
+<p>Значение по умолчанию. При воспроизведении ничего не записывается; ручные изменения параметра не меняют кривую.</p>
+</dd>
+<dt>Write</dt>
+<dd>
+<p>После того как параметр изменён во время воспроизведения, запись продолжается, пока вы явно её не остановите.</p>
+</dd>
+<dt>Touch</dt>
+<dd>
+<p>Запись идёт только пока вы физически касаетесь параметра; отпускание немедленно прекращает её. Хорошо для одного корректирующего толчка.</p>
+</dd>
+<dt>Latch</dt>
+<dd>
+<p>После касания запись продолжается даже после отпускания, пока не будет явно остановлена. Хорошо для закрепления всего движения фейдера.</p>
+</dd>
+</dl>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Режим</th>
+<th style="text-align: left;">После отпускания</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Off</td>
+<td style="text-align: left;">Записи нет</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Write</td>
+<td style="text-align: left;">Продолжает писать (явная остановка)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Touch</td>
+<td style="text-align: left;">Останавливается сразу</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Latch</td>
+<td style="text-align: left;">Продолжает писать (явная остановка)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="привязка-параметра-и-lfo">Привязка параметра и LFO</h2>
+<h3 id="привязка-параметра">Привязка параметра</h3>
+<p>Дорожка автоматизации привязана к конкретному параметру конкретной дорожки: выберите цель, затем рисуйте на этой дорожке. Параметры устройств (например, на эффекте-вставке) тоже могут быть целями автоматизации; вставьте устройство, затем выберите его параметр в списке целей дорожки. Изменения параметров и запись автоматизации идут через один путь коммитов, поэтому отмена восстанавливает их шаг за шагом — вы не получите изменение кривой, которую проект не записал.</p>
+<h3 id="реальная-граница-lfo">Реальная граница LFO</h3>
+<p>Ядро DSP Yeban действительно реализует <strong>глобальный LFO</strong> (низкочастотный генератор): один общий для всех голосов, вычисляемый на каждый блок, с выбором формы волны. Но обратите особое внимание: он <strong>пока не подключён к входам модуляции синтезатора</strong>. Не ждите, что поворот ручки LFO в GUI даст вибрато или свип фильтра — эти пути модуляции ещё развиваются.</p>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<figcaption>Поток автоматизации и граница LFO: сплошная линия — доступный путь, пунктир — модуляция пока не подключена</figcaption>
+</figure>
+<p>По этой причине в главе вибрато и свип фильтра не описаны как доступные возможности. Если вы не находите соответствующий орган в GUI — значит, он пока не подключён; вы его не пропустили.</p>
+<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Тема справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Показ дорожек</td>
+<td style="text-align: left;"><code>automation-show-lanes</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Рисование и правка кривой</td>
+<td style="text-align: left;"><code>automation-edit-curve</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Режимы записи</td>
+<td style="text-align: left;"><code>automation-write-modes</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Привязка параметра</td>
+<td style="text-align: left;"><code>automation-target-binding</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Граница LFO</td>
+<td style="text-align: left;"><code>modulation-lfo-boundary</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="что-вы-сможете-делать">Что вы сможете делать</h5>
+<p>Показывать и править кривые автоматизации, объяснять Off/Write/Touch/Latch и знать, что LFO существует в ядре DSP, но пока не подключён к синтезатору.</p>
+<h5 id="практическое-задание">Практическое задание</h5>
+<p>Разверните дорожку автоматизации на дорожке, выберите параметр громкости, в режиме Touch подтолкните громкость во время воспроизведения и убедитесь, что записался только затронутый сегмент; вернитесь к Off, перетащите вершину вручную и сравните на слух; наконец найдите ручку вибрато LFO и убедитесь, что она пока не предоставляется.</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch06-automation-modulation.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

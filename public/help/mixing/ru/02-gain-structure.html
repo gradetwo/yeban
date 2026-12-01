@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Структура усиления — Микширование — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="структура-усиления">Структура усиления</h1>
+<blockquote>
+<p>齐之以味，济其不及，以泄其过。<br />
+<em>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</em><br />
+Перевод: доведите вкус до нужного состояния: добавьте недостающее и убавьте избыточное. Примечание: структура усиления делает каждую ступень достаточной, не перегружая её.</p>
+</blockquote>
+<p>Структура усиления — о том, насколько большим должен быть сигнал на каждой ступени. Это не то же самое, что фейдер: усиление задаёт уровень, поступающий на следующую ступень, а фейдер задаёт, насколько громко эта дорожка звучит относительно других. Сначала чистое усиление; фейдер имеет смысл только после этого.</p>
+<h2 id="уровень-усиление-фейдер">Уровень, усиление, фейдер</h2>
+<ul>
+<li><p><strong>Уровень</strong>: величина сигнала в данный момент, обычно выражаемая в dBFS или dB.</p></li>
+<li><p><strong>Усиление</strong>: усиление или ослабление, применяемое устройством. Повышение усиления делает сигнал сильнее, а также делает громче шум и искажения.</p></li>
+<li><p><strong>Фейдер</strong>: регулятор относительной громкости на полосе канала. Он меняет долю этой дорожки в шине, а не “исправляет искажения”.</p></li>
+</ul>
+<p>Считать фейдер универсальным ключом громкости — самая частая ошибка микширования: когда дорожка слишком тихая, поднимают фейдер до +6 dB и обнаруживают, что цепочка устройств уже клиппует; когда дорожка слишком громкая, опускают фейдер до −30 dB и теряют всю динамику. Правильный порядок — сначала привести цепочку устройств к разумному уровню, а затем пользоваться фейдером для относительного баланса.</p>
+<div class="center">
+
+</div>
+<p>“Усиление цепочки устройств” на схеме — это рабочий уровень внутри устройств, а не фейдер микшера. Сейчас Yeban не предоставляет редактируемой ручки входного усиления на полосе канала; усиление внутри цепочки устройств идёт от параметров каждого эффекта, рассмотренных в главах 3 и 4.</p>
+<h2 id="показания-на-полосе-канала-yeban">Показания на полосе канала Yeban</h2>
+<p>Каждая полоса канала в консоли микшера (X / F8) имеет следующие органы управления и показания. Диапазоны и значения по умолчанию взяты из <code>TrackV3</code> и кода отображения фейдера; интерфейс показывает однозначный дробный формат с потерей точности.</p>
+<div class="center">
+<table style="width:91%;">
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 27%" />
+<col style="width: 44%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Орган управления / показание</th>
+<th style="text-align: left;">Диапазон и значение по умолчанию</th>
+<th style="text-align: left;">Поведение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Фейдер дорожки <code>volume_db</code></td>
+<td style="text-align: left;">от −60.0 до +6.0 dB; по умолчанию 0.0 dB</td>
+<td style="text-align: left;">Линейный ход фейдера; 0 dB приходится примерно на 90.9% хода; двойной щелчок сбрасывает на 0 dB</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Панорама <code>pan</code></td>
+<td style="text-align: left;">от −1.0 до +1.0; по умолчанию 0.0</td>
+<td style="text-align: left;">Перетаскивание влево/вправо; двойной щелчок — в центр</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Mute / solo</td>
+<td style="text-align: left;">Логическое; по умолчанию false</td>
+<td style="text-align: left;">Инструменты прослушивания; они не удаляют содержимое</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Измеритель дорожки</td>
+<td style="text-align: left;">Нормализованный 0.0–1.0</td>
+<td style="text-align: left;">Приходит от движка <code>MeterFrame</code>; выше 0.8 становится предупредительного цвета</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Измерители мастера</td>
+<td style="text-align: left;">Левый/правый, каждый 0.0–1.0</td>
+<td style="text-align: left;">Зеркалится из мастер-кадра с частотой 60 Гц</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Громкость мониторинга</td>
+<td style="text-align: left;">Интегральный/краткосрочный LUFS, пик dBTP</td>
+<td style="text-align: left;">Показывается в комнате контроля; обозначено EBU R128</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>IN: 0.0dB</code> / <code>Ø</code></td>
+<td style="text-align: left;">Показывается при развёрнутом микшере</td>
+<td style="text-align: left;">Сейчас статическое показание; редактируемое входное усиление или инверсия полярности не подключены</td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="manual-fig">
+<img src="figures/mixer-channel-strip.png" />
+<figcaption>Консоль микшера развёрнута, и одна полоса канала полностью видна: имя, IN/Ø, dB фейдера, панорама и измеритель.</figcaption>
+</figure>
+<p>Положение фейдера и dB не находятся в экспоненциальной зависимости; ход линейно отображается в диапазон от −60.0 до +6.0 dB. Небольшое движение фейдера вниз от 0 dB меняет dB очень мало; только у самого низа хода он достигает −60 dB. Читайте число, а не только высоту ручки.</p>
+<p>Измеритель дорожки — нормализованное значение, а не число dBFS. Используйте его, чтобы увидеть, есть ли сигнал и не слишком ли он горячий; точный пик и громкость читайте в комнате контроля. Выше 0.8 измеритель меняет цвет на предупредительный, что означает “близко к верху”, а не “уже клиппует”. Если он долго держится в предупредительной зоне, исправьте это перед экспортом.</p>
+<h2 id="три-принципа-структуры-усиления">Три принципа структуры усиления</h2>
+<ol>
+<li><p><strong>Сначала усиление, потом фейдер</strong>: задайте разумный рабочий уровень в цепочке устройств, затем балансируйте фейдером. Если цепочка уже клиппует, опускание фейдера лишь уменьшает клиппованную волну; оно не восстанавливает её.</p></li>
+<li><p><strong>Оставляйте запас на каждой ступени</strong>: не поднимайте всё до 0 dBFS. Оставляйте место для динамики, параллельного суммирования и обработки шины; при микшировании запас по пику обычно важнее, чем “выглядеть громче”.</p></li>
+<li><p><strong>Усиливайте только когда нужно</strong>: громче не значит автоматически лучше. Когда дорожку нужно сделать громче, сначала проверьте аранжировку, тембр и баланс; слепое повышение усиления усиливает шум, искажения и маскировку вместе.</p></li>
+</ol>
+<p>“0 dBFS” — это цифровая полная шкала, а не стандартная громкость. Фейдер Yeban на 0 dB — лишь опорная точка проекта; это не означает, что сигнал находится на 0 dBFS. Фактический уровень определяется источником, цепочкой устройств и фейдером вместе.</p>
+<h2 id="проверка-ступень-за-ступенью">Проверка ступень за ступенью</h2>
+<ol>
+<li><p>Включите solo на текущей дорожке и убедитесь, что сигнал есть; измеритель не должен быть на нуле. Если сигнала нет, сначала проверьте клип, состояние mute/solo и обход устройств; не тянитесь к фейдеру.</p></li>
+<li><p>Проверьте, не держится ли измеритель дорожки выше 0.8. Если да, вернитесь к цепочке устройств и сначала проверьте усиление и параметры эффектов, затем поставьте фейдер в разумное положение.</p></li>
+<li><p>Балансируйте фейдерами: начните с ведущего вокала, ударных и басового скелета, затем расположите вокруг них остальные дорожки. Не поднимайте все дорожки подряд.</p></li>
+<li><p>Проверьте главную шину и комнату контроля: прижат ли мастер-измеритель к верху, находится ли интегральный/краткосрочный LUFS в том же диапазоне, что у референса, и есть ли запас по пику dBTP.</p></li>
+<li><p>Перед экспортом ещё раз проверьте mute/solo, референсную дорожку и обход устройств. Любая из этих вещей не на месте может заставить экспорт отличаться от того, что вы слышали в проекте.</p></li>
+</ol>
+<h2 id="частые-ошибки">Частые ошибки</h2>
+<ul>
+<li><p><strong>Исправлять клиппинг фейдером</strong>: фейдер может изменить только размер уже клиппованного сигнала; он не восстанавливает волну.</p></li>
+<li><p><strong>Поднимать все фейдеры</strong>: если каждая дорожка идёт на +6 dB, главная шина лишь раньше клиппует; относительный баланс не требует общего повышения.</p></li>
+<li><p><strong>Путать громкость мониторинга с громкостью микса</strong>: DIM/MONO/SIDE меняют только то, как вы слушаете. Мастер-фейдер — это состояние проекта; не смешивайте их.</p></li>
+<li><p><strong>Считать IN:0.0dB ручкой входного усиления</strong>: сейчас это лишь статическое показание в развёрнутом микшере, без редактируемого действия. Чтобы изменить усиление устройства, отредактируйте нужные параметры эффекта в цепочке устройств.</p></li>
+</ul>
+<h2 id="упражнение">Упражнение</h2>
+<blockquote>
+<p><strong>Упражнение.</strong></p>
+<ol>
+<li><p>Выберите дорожку с колебаниями уровня. Включите solo и убедитесь, что измеритель не на нуле; затем проверьте по порядку “усиление цепочки устройств <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> фейдер <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> шина”.</p></li>
+<li><p>Опустите фейдер с 0 dB до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB, затем восстановите ту же громкость в цепочке устройств; сравните атаки и шумовой порог.</p></li>
+<li><p>Отметьте один раздел, где измеритель входит в предупредительную зону 0.8; сначала проверьте цепочку устройств, затем используйте фейдер для относительного баланса. Не исправляйте клиппинг фейдером.</p></li>
+</ol>
+</blockquote>
+<h2 id="соответствие-разделов-справке-в-этой-главе">Соответствие разделов справке в этой главе</h2>
+<div class="center">
+<table style="width:86%;">
+<colgroup>
+<col style="width: 34%" />
+<col style="width: 52%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Якорь справки в приложении</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Уровень, усиление, фейдер</td>
+<td style="text-align: left;"><code>gain-level-fader</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Показания на полосе канала Yeban</td>
+<td style="text-align: left;"><code>gain-channel-strip</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Три принципа структуры усиления</td>
+<td style="text-align: left;"><code>gain-structure-principles</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Проверка ступень за ступенью</td>
+<td style="text-align: left;"><code>gain-check-workflow</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Частые ошибки</td>
+<td style="text-align: left;"><code>gain-common-mistakes</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
+<ul>
+<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: сравните практику усиления, уровня и калибровки мониторинга и уточните, что значит "достаточно на каждой ступени".</p></li>
+<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: изучите диаграммы уровня и динамического диапазона и посмотрите, почему запас находится между перегрузкой и шумовым порогом.</p></li>
+</ul>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='02-gain-structure.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Горячие клавиши и справочник команд — Руководство пользователя Yeban — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<h1 id="горячие-клавиши-и-справочник-команд">Горячие клавиши и справочник команд</h1>
+<blockquote>
+<p>以无厚入有间，恢恢乎其于游刃必有余地矣。<br />
+<em>Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)</em><br />
+Там, где нет толщины, чтобы войти в то, что имеет щели, для лезвия остаётся достаточно места. Горячие клавиши делают частые действия лёгкими; когда руки знают путь, разум может оставаться с музыкой.</p>
+</blockquote>
+<p>В Yeban есть единственная авторитетная таблица политики горячих клавиш: та, что показана в разделе «Справка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Горячие клавиши» и совпадает с таблицей, которую печатает <code>yeban-app –print-shortcuts</code>. Эта глава группирует частые клавиши по рабочим сценариям как подсказку для памяти; это не вторая авторитетная таблица — полный список и состояние реализации смотрите во встроенной справке.</p>
+<h2 id="единая-таблица-со-встроенной-справкой">Единая таблица со встроенной справкой</h2>
+<h3 id="почему-эта-глава-не-копирует-таблицу-целиком">Почему эта глава не копирует таблицу целиком</h3>
+<p>Таблица сочетаний клавиш развивается: в ней построчно отмечено, какие клавиши реализованы, а какие «назначены, но ещё не реализованы» в хосте. Копия, сделанная вручную, быстро устаревает и может превратить «не реализовано» в «доступно». Поэтому глава делает только две вещи: объясняет каноническую запись клавиш и выделяет частые операции по рабочим сценариям.</p>
+<h3 id="каноническая-запись-и-приведение-к-платформе">Каноническая запись и приведение к платформе</h3>
+<p>Таблица хранит кросс-платформенную каноническую форму <code>Cmd/Ctrl+</code>: в macOS она отображается как <code>Cmd+</code>, на остальных платформах — как <code>Ctrl+</code>. Поэтому <code>Ctrl+S</code> в Windows и <code>Cmd+S</code> в macOS — одно и то же каноническое назначение. Клавиша с пометкой «(не реализовано)» назначена и разрешается в действие, но в хосте пока нет реализации, и нажатие отклоняется — сама клавиша не сломана.</p>
+<h2 id="частые-клавиши-по-рабочим-сценариям">Частые клавиши по рабочим сценариям</h2>
+<p>Все клавиши ниже взяты из таблицы политики и собраны в том порядке, в котором обычно идёт работа.</p>
+<h3 id="проекты-и-редактирование">Проекты и редактирование</h3>
+<dl>
+<dt>Cmd/Ctrl+N</dt>
+<dd>
+<p>Новая MIDI-дорожка синтезатора.</p>
+</dd>
+<dt>Cmd/Ctrl+O</dt>
+<dd>
+<p>Открыть проект.</p>
+</dd>
+<dt>Cmd/Ctrl+S</dt>
+<dd>
+<p>Сохранить проект; Cmd/Ctrl+Shift+S — сохранить как.</p>
+</dd>
+<dt>Cmd/Ctrl+Z</dt>
+<dd>
+<p>Отменить; Cmd/Ctrl+Shift+Z — вернуть.</p>
+</dd>
+<dt>Tab</dt>
+<dd>
+<p>Переключение вида (только при фокусе на полотне); F5 — вид сессии, F6 — вид аранжировки.</p>
+</dd>
+</dl>
+<h3 id="аранжировка-и-редактирование-клипов">Аранжировка и редактирование клипов</h3>
+<dl>
+<dt>Space</dt>
+<dd>
+<p>Воспроизведение/пауза; Shift+Space — продолжить с курсора.</p>
+</dd>
+<dt>Enter</dt>
+<dd>
+<p>Вернуться к началу; C — переключить циклическое воспроизведение.</p>
+</dd>
+<dt>Cmd/Ctrl+T</dt>
+<dd>
+<p>Разделить выбранный клип на позиции курсора воспроизведения.</p>
+</dd>
+<dt>Cmd/Ctrl+C / V / X</dt>
+<dd>
+<p>Копировать / вставить / вырезать клипы.</p>
+</dd>
+<dt>Cmd/Ctrl+= / -</dt>
+<dd>
+<p>Масштабировать таймлайн по горизонтали: ближе / дальше.</p>
+</dd>
+<dt>Cmd/Ctrl+Up/Down</dt>
+<dd>
+<p>Масштабировать дорожки по вертикали: дальше / ближе.</p>
+</dd>
+</dl>
+<h3 id="нижняя-панель-и-панели">Нижняя панель и панели</h3>
+<dl>
+<dt>P / F7</dt>
+<dd>
+<p>Пиано-ролл; X / F8 — микшер; F9 — стойка устройств; F3 — стек устройств нижней панели.</p>
+</dd>
+<dt>I</dt>
+<dd>
+<p>Показать/скрыть левый инспектор.</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+A</dt>
+<dd>
+<p>Показать дорожки автоматизации.</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+B</dt>
+<dd>
+<p>Открыть единый браузер (звуки/сэмплы/пресеты/эффекты).</p>
+</dd>
+<dt>E</dt>
+<dd>
+<p>Переключить вид редактора.</p>
+</dd>
+</dl>
+<h3 id="запись-и-прочее">Запись и прочее</h3>
+<dl>
+<dt>R</dt>
+<dd>
+<p>Запись вкл/выкл.</p>
+</dd>
+<dt>Cmd/Ctrl+Shift+H</dt>
+<dd>
+<p>Машина времени.</p>
+</dd>
+<dt>Esc</dt>
+<dd>
+<p>Закрыть панель команд / слой подсказок.</p>
+</dd>
+</dl>
+<h3 id="исключение-для-ime">Исключение для IME</h3>
+<p>В режиме ввода текста и композиции IME все клавиши, кроме F5/F6, перехватываются методом ввода и не запускают действия выше — намеренно, чтобы набор текста не вызывал горячие клавиши. В таблице политики есть отдельные столбцы, объясняющие «фокус на полотне» и «ввод текста + композиция IME».</p>
+<figure class="manual-fig">
+<img src="figures/ch09-shortcuts-panel.png" />
+<figcaption>Панель «Справка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Горячие клавиши» с канонической записью, клавишами, действиями и столбцом состояния реализации</figcaption>
+</figure>
+<figure class="manual-fig">
+<blockquote>
+<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
+</blockquote>
+<figcaption>Авторитетный источник — единственная таблица политики, стоящая за встроенной справкой и <code>–print-shortcuts</code>; эта глава — лишь путеводитель</figcaption>
+</figure>
+<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
+<div class="center">
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Раздел</th>
+<th style="text-align: left;">Тема справки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Единая таблица / запись</td>
+<td style="text-align: left;"><code>shortcuts-policy-table</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Проекты и редактирование</td>
+<td style="text-align: left;"><code>shortcuts-project-edit</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Аранжировка и клипы</td>
+<td style="text-align: left;"><code>shortcuts-arrange</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Панели и нижняя панель</td>
+<td style="text-align: left;"><code>shortcuts-panels</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Запись и прочее</td>
+<td style="text-align: left;"><code>shortcuts-record-misc</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Исключение для IME</td>
+<td style="text-align: left;"><code>shortcuts-ime-exception</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h5 id="чему-вы-научитесь">Чему вы научитесь</h5>
+<p>Находить частые клавиши по рабочему сценарию, понимать платформенное приведение <code>Cmd/Ctrl+</code> и знать, что полный список живёт во встроенной справке, а не в этой главе.</p>
+<h5 id="практическое-упражнение">Практическое упражнение</h5>
+<p>Откройте «Справка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Горячие клавиши» и выберите три клавиши из этой главы, которыми вы часто пользуетесь, но знаете их хуже; выполните <code>yeban-app –print-shortcuts</code> и убедитесь, что привязки совпадают; затем только с клавиатуры выполните «открыть проект <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> разделить клип <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> сохранить».</p>
+
+</main>
+<script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch09-shortcuts.html';
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+</script></body></html>
