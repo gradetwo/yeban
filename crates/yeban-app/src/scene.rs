@@ -17,7 +17,8 @@
 //! 上一版里 [`TRACK_NAMES`] / [`NOTE_ULIDS`] / [`CLIP_ULIDS`] / [`SECTION_NAMES`] 是
 //! **界面的唯一数据源** —— 一组 `&'static str`。现在它们只是[**判据锚点**]：
 //! 真正的数据源是 [`crate::bridge::demo_project`] 返回的一个 `YebanProjectV1`，
-//! 由 [`DemoScene::demo`] → [`DemoScene::from_view`] 投影出来。
+//! 由 [`ViewState::demo`] → [`DemoScene::from_view`] 投影出来（ISS-MX4FZU8N：
+//! 中间的 `DemoScene::demo` 薄包装已删除，界面侧统一走 `from_view`）。
 //!
 //! `bridge::tests::demo_projection_reproduces_the_scene_constants` 逐字钉住
 //! "常量的值 == 演示工程投影出来的值"；`elements.rs` 的注册表也改为由投影构造。
@@ -31,7 +32,7 @@
 //! 本线把 arrangement / session 两处的默认值改成**空数组**，由 Rust 侧经
 //! `src/host.rs` 单向注入 —— 重复只剩 `piano_roll.slint` 一处（见 notes 的未实现项）。
 
-use crate::bridge::{BridgeError, ViewState};
+use crate::bridge::ViewState;
 
 /// 演示轨道数。与演示工程 `demo_project()` 的非主总线轨道数一致（有判据钉住）。
 pub const TRACK_COUNT: usize = 6;
@@ -184,19 +185,10 @@ pub struct DemoScene {
 }
 
 impl DemoScene {
-    /// 构造演示场景：**由投影层产出**（`bridge::demo_project()` → `ViewState`）。
-    ///
-    /// 无 I/O、无分配以外的副作用；夹具非法时 panic（属编程错误）。
-    ///
-    /// # Panics
-    ///
-    /// 仅当 [`crate::bridge::demo_project`] 被改成非法工程时 panic。
-    #[must_use]
-    pub fn demo() -> Self {
-        Self::from_view(&ViewState::demo())
-    }
-
     /// 由一个**投影结果**构造外壳场景。这是界面侧唯一的取数口径。
+    ///
+    /// 演示场景由 [`ViewState::demo`] 投影、真实工程由 [`ViewState::from_project`]
+    /// 投影，二者的错误口径都由投影层负责——本构造器只消费投影结果（ISS-MX4FZU8N）。
     #[must_use]
     pub fn from_view(view: &ViewState) -> Self {
         Self {
@@ -208,17 +200,6 @@ impl DemoScene {
             viewport_width: DEMO_VIEWPORT_WIDTH,
             viewport_height: 1080,
         }
-    }
-
-    /// 由一个**真实工程**构造外壳场景（真实路径：`from_project(&project)`）。
-    ///
-    /// # Errors
-    ///
-    /// 投影失败（越界 tick / 非法拍号）时冒泡 [`BridgeError`]。
-    pub fn from_project(
-        project: &yeban_model::project::YebanProjectV1,
-    ) -> Result<Self, BridgeError> {
-        Ok(Self::from_view(&ViewState::from_project(project)?))
     }
 
     /// `[UI-GRID-002]` 响应式断点判定: 视口宽度是否落在「折叠」档。
@@ -253,7 +234,9 @@ impl DemoScene {
 
 impl Default for DemoScene {
     fn default() -> Self {
-        Self::demo()
+        // 与删除前的 `demo()` 逐字同式（ISS-MX4FZU8N）：保留 `Default` 这一
+        // 公开 API，但不再经过被移除的薄包装。
+        Self::from_view(&ViewState::demo())
     }
 }
 
@@ -280,6 +263,7 @@ pub fn is_ulid_text(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bridge::BridgeError;
 
     #[test]
     fn demo_ulids_are_real_ulid_text() {
@@ -342,7 +326,7 @@ mod tests {
 
     #[test]
     fn demo_scene_starts_expanded() {
-        let scene = DemoScene::demo();
+        let scene = DemoScene::from_view(&ViewState::demo());
         assert_eq!(
             scene.viewport_width, DEMO_VIEWPORT_WIDTH,
             "演示视口宽是**尺寸**（基准帧 1920），⛔ 不跟断点走"
@@ -356,7 +340,7 @@ mod tests {
     #[test]
     fn demo_scene_is_projected_from_the_demo_project() {
         let view = ViewState::demo();
-        let scene = DemoScene::demo();
+        let scene = DemoScene::from_view(&view);
         assert_eq!(scene.title, view.title);
         assert_eq!(scene.bpm_display, view.bpm_display);
         assert_eq!(scene.title, "夜半 Yeban");
@@ -366,19 +350,22 @@ mod tests {
         assert_eq!(scene.branch_name, SESSION_BRANCH_NAME);
         // `from_view` 是同一个口径：换一个工程 ⇒ 换一个标题 / BPM。
         let filled = yeban_model::samples::filled_project();
-        let filled_scene = DemoScene::from_project(&filled).expect("投影");
+        let filled_view = ViewState::from_project(&filled).expect("投影");
+        let filled_scene = DemoScene::from_view(&filled_view);
         assert_eq!(filled_scene.title, "Yeban Model Core Sample");
         assert_eq!(filled_scene.bpm_display, "128.00");
         assert_ne!(filled_scene.title, scene.title);
     }
 
-    /// 判据: 非法工程经 `from_project` 返回 `Err`，而不是 panic。
+    /// 判据: 非法工程在投影层返回 `Err` 而不是 panic（ISS-MX4FZU8N：薄包装删除后，
+    /// 这条错误口径由 [`ViewState::from_project`] 直接承担，`DemoScene::from_view`
+    /// 只消费已投影的结果）。
     #[test]
     fn from_project_propagates_projection_errors() {
         let mut project = yeban_model::samples::default_project();
         project.time_signature.denominator = 0;
         assert_eq!(
-            DemoScene::from_project(&project),
+            ViewState::from_project(&project).map(|_| ()),
             Err(BridgeError::ZeroTimeSignatureDenominator)
         );
     }

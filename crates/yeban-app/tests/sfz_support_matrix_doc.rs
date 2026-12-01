@@ -62,12 +62,11 @@ fn the_matrix_covers_every_family_that_the_census_measures() {
         if !trimmed.starts_with("(\"") {
             continue;
         }
-        if let Some(rest) = trimmed.strip_prefix("(\"") {
-            if let Some((name, _)) = rest.split_once('"') {
-                if !families.contains(&name) {
-                    families.push(name);
-                }
-            }
+        if let Some(rest) = trimmed.strip_prefix("(\"")
+            && let Some((name, _)) = rest.split_once('"')
+            && !families.contains(&name)
+        {
+            families.push(name);
         }
     }
     assert!(
@@ -153,7 +152,7 @@ fn the_matrix_is_honest_about_the_eq_family() {
         .expect("矩阵必须有 `eqN_*` 这一行");
     assert!(
         row.contains("**C（真缺口）**"),
-        "`eqN_*` 必须标 C 档：语料 14 个名字 / 120 处，代码里没有任何 `eq{N}_…` 键构造：{row}"
+        "`eqN_*` 必须标 C 档：语料 14 个名字 / 120 处，代码里没有任何 `eq{{N}}_…` 键构造：{row}"
     );
     // region 级 `delay` 同理：`instrument.rs` 自陈未做，语料里却真有 `delay`。
     let delay_row = doc

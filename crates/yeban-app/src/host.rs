@@ -2973,7 +2973,7 @@ fn publish_recovery_scan(
 ) -> Vec<std::path::PathBuf> {
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
     // T-FIX-2003153：扫描必须带**当前工程**（同目录可能还躺着别的 `.yeban` 工程）。
-    let report = crate::autosave::sweep(dir, &project_path);
+    let report = crate::autosave::sweep(dir, project_path);
     let mut notices: Vec<String> = Vec::new();
     // 本工程前缀命中、但不能确认是残留（年龄不足 / id 形态不认识）⇒ 只报告不删。
     for pending in &report.pending_temps {
