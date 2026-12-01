@@ -82,7 +82,7 @@ Parameter & Meaning & Range & Default \\
 
 The curve is `pade_tanh(g·x)/g`; small-signal gain is about 1. `tape_trim_db` compensates the post-saturation level loss, not "more drive". `tape_hf_hz` low-passes only the wet path; 20 kHz bypasses that low-pass and does not change drive.
 
-`tape_asym > 0` produces even harmonics, the source of "warmth", but only when the stage is built; small-signal gain drops by about 1 dB, so use trim. `tape_wow` / `tape_flutter` are transport wow and flutter: they modulate the whole signal (dry included), not a chorus-style wet-only modulated delay. Their phase and drift are pure functions of `(seed, frame)`, so the same seed renders bit-identically. The tape stage has 31 samples of oversampling round-trip latency, reported into the device and included in PDC.
+`tape_asym > 0` produces even harmonics, the source of "warmth", but only when the stage is built; it only changes the harmonic distribution, not the small-signal level (the operating-point slope is normalised out). At extreme drive plus asymmetry the normalisation caps at +18 dB (slope floor 1/8); the level does drop there, which is when trim is needed. `tape_wow` / `tape_flutter` are transport wow and flutter: they modulate the whole signal (dry included), not a chorus-style wet-only modulated delay. Their phase and drift are pure functions of `(seed, frame)`, so the same seed renders bit-identically. The tape stage has 31 samples of oversampling round-trip latency, reported into the device and included in PDC.
 
 Warning: The channel strip also has `filter_drive`; that is filter drive, not tape saturation, and it does not apply to sampler tracks. To saturate a sampler track, use the tape stage; do not treat `filter_drive` as "sampler saturation".
 

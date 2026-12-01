@@ -700,7 +700,8 @@ const TAPE: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "曲线不对称量（0 = 对称 ⇒ 纯奇次谐波；> 0 产生偶次谐波，磁带「暖」的来源）。\
                   只在级建成时生效（`tape_drive > 0` 且 `tape_mix > 0`）；\
-                  小信号增益会略降（−1 dB 量级），用 `tape_trim_db` 补",
+                  只改谐波分布、不改小信号电平（已按工作点斜率归一化）；\
+                  极端驱动 + 不对称组合下归一化封顶 +18 dB（斜率下界 1/8），电平会掉，届时用 `tape_trim_db` 补",
         },
         EffectParam {
             name: "tape_wow_rate_hz",
