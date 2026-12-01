@@ -340,13 +340,13 @@ impl ElementRegistry {
             "transport-metronome-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "节拍器开关：开 / 关 (Ctrl+Alt+N)",
+            "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
             false,
         );
         registry.add_known_absent(
             "transport-metronome-narrow-button",
             ElementKind::Button,
-            "节拍器开关：开 / 关 (Ctrl+Alt+N)",
+            "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
             "窄档节拍器键只在已退役的 transport.slint 里，活顶栏入口是 transport-metronome-button",
         );
         // `ROAD-M4-008` 选项 (a)：产品二进制里的**保存**入口（用户够得到的那个按钮）。
@@ -367,7 +367,7 @@ impl ElementRegistry {
             "transport-save-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "保存工程 (Ctrl+S)",
+            "保存工程 (Cmd/Ctrl+S)",
             false,
         );
         // ⭐ T-FIX-1162：主工作区默认帧的导出三键。与原生菜单共用

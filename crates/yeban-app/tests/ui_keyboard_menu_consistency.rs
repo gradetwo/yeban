@@ -88,21 +88,27 @@ fn save_as_is_wired_from_menu_to_host() {
     );
 }
 
-/// **判据 ④**：菜单文案用平台无关的 `Ctrl+`，不再 `Cmd/Ctrl+` 混排（报告 §5.11 / §2.5）。
+/// **判据 ④**：菜单文案用跨平台 `Cmd/Ctrl+` 规范写法，不再写死单平台
+/// `Ctrl+` / `⇧⌘`（Issue `ISS-MX3D09KO-D138B5`）。
 #[test]
-fn menu_labels_use_platform_neutral_ctrl_prefix() {
-    for line in code_lines(APP).lines().filter(|l| l.contains("MenuItem")) {
+fn menu_labels_use_cross_platform_prefix() {
+    let app = code_lines(APP);
+    for line in app.lines().filter(|l| l.contains("MenuItem")) {
         assert!(
-            !line.contains("Cmd/Ctrl+"),
-            "菜单项仍有 Mac 混排写法：{line}"
+            !line.contains("(Ctrl+") && !line.contains("⇧⌘"),
+            "菜单项仍写死单平台快捷键：{line}"
         );
     }
+    assert!(
+        app.contains("保存工程 (Cmd/Ctrl+S)"),
+        "菜单必须保留跨平台规范写法 `Cmd/Ctrl+`"
+    );
 }
 
-/// **判据 ④b**：走带菜单的「节拍器开关」显示已实现的 `Ctrl+Alt+N` 提示。
+/// **判据 ④b**：走带菜单的「节拍器开关」显示已实现的 `Cmd/Ctrl+Alt+N` 提示。
 ///
 /// 同位「预备拍开关」早已带提示；策略表、解析器、帮助速查三处也都已有
-/// `Cmd/Ctrl+Alt+N`。菜单文案使用平台中立 `Ctrl+`（与判据 ④ 同口径），
+/// `Cmd/Ctrl+Alt+N`。菜单文案使用跨平台 `Cmd/Ctrl+` 规范写法（与判据 ④ 同口径），
 /// 不再回退成无提示的裸标题。
 #[test]
 fn metronome_menu_shows_its_ctrl_alt_n_hint() {
@@ -112,8 +118,8 @@ fn metronome_menu_shows_its_ctrl_alt_n_hint() {
         .find(|line| line.contains("节拍器开关"))
         .expect("走带菜单必须有「节拍器开关」");
     assert!(
-        line.contains("@tr(\"节拍器开关 (Ctrl+Alt+N)\")"),
-        "节拍器菜单项必须显示 Ctrl+Alt+N：{line}"
+        line.contains("@tr(\"节拍器开关 (Cmd/Ctrl+Alt+N)\")"),
+        "节拍器菜单项必须显示 Cmd/Ctrl+Alt+N：{line}"
     );
     assert!(
         CLI.contains("Cmd/Ctrl+Alt+N → 节拍器开关"),

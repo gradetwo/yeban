@@ -62,9 +62,9 @@ fn clipboard_keys_and_menu_are_wired() {
         );
     }
     for label in [
-        "复制片段 (Ctrl+C)",
-        "粘贴片段 (Ctrl+V)",
-        "剪切片段 (Ctrl+X)",
+        "复制片段 (Cmd/Ctrl+C)",
+        "粘贴片段 (Cmd/Ctrl+V)",
+        "剪切片段 (Cmd/Ctrl+X)",
     ] {
         assert!(APP.contains(label), "编辑菜单缺少「{label}」");
     }
@@ -74,9 +74,9 @@ fn clipboard_keys_and_menu_are_wired() {
 fn edit_menu_switches_note_and_clip_context() {
     // T-FIX-972：有音符选区时三条菜单必须给出音符级文案；无选区时保留片段级文案。
     for label in [
-        "复制音符 (Ctrl+C)",
-        "粘贴音符 (Ctrl+V)",
-        "剪切音符 (Ctrl+X)",
+        "复制音符 (Cmd/Ctrl+C)",
+        "粘贴音符 (Cmd/Ctrl+V)",
+        "剪切音符 (Cmd/Ctrl+X)",
     ] {
         assert!(APP.contains(label), "编辑菜单缺少音符级「{label}」");
     }

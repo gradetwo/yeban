@@ -146,11 +146,11 @@ msgstr "Novo projeto em branco"
 msgid "打开 / 恢复工程..."
 msgstr "Abrir / restaurar projeto..."
 
-msgid "保存工程 (Ctrl+S)"
-msgstr "Salvar projeto (Ctrl+S)"
+msgid "保存工程 (Cmd/Ctrl+S)"
+msgstr "Salvar projeto (Cmd/Ctrl+S)"
 
-msgid "另存为 (Ctrl+Shift+S)"
-msgstr "Salvar como (Ctrl+Shift+S)"
+msgid "另存为 (Cmd/Ctrl+Shift+S)"
+msgstr "Salvar como (Cmd/Ctrl+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "Exportar áudio (WAV)..."
@@ -185,35 +185,35 @@ msgstr "Sair do Yeban"
 msgid "编辑"
 msgstr "Editar"
 
-msgid "撤销上一步 (Ctrl+Z)"
-msgstr "Desfazer (Ctrl+Z)"
+msgid "撤销上一步 (Cmd/Ctrl+Z)"
+msgstr "Desfazer (Cmd/Ctrl+Z)"
 
-msgid "重做 (Ctrl+Shift+Z)"
-msgstr "Refazer (Ctrl+Shift+Z)"
+msgid "重做 (Cmd/Ctrl+Shift+Z)"
+msgstr "Refazer (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Máquina do tempo do arranjo (Undo Tree)..."
 
-msgid "复制片段 (Ctrl+C)"
-msgstr "Copiar clip (Ctrl+C)"
+msgid "复制片段 (Cmd/Ctrl+C)"
+msgstr "Copiar clip (Cmd/Ctrl+C)"
 
 msgid "复制原因"
 msgstr "Copiar motivos"
 
-msgid "粘贴片段 (Ctrl+V)"
-msgstr "Colar clip (Ctrl+V)"
+msgid "粘贴片段 (Cmd/Ctrl+V)"
+msgstr "Colar clip (Cmd/Ctrl+V)"
 
-msgid "剪切片段 (Ctrl+X)"
-msgstr "Recortar clip (Ctrl+X)"
+msgid "剪切片段 (Cmd/Ctrl+X)"
+msgstr "Recortar clip (Cmd/Ctrl+X)"
 
-msgid "复制音符 (Ctrl+C)"
-msgstr "Copiar notas (Ctrl+C)"
+msgid "复制音符 (Cmd/Ctrl+C)"
+msgstr "Copiar notas (Cmd/Ctrl+C)"
 
-msgid "粘贴音符 (Ctrl+V)"
-msgstr "Colar notas (Ctrl+V)"
+msgid "粘贴音符 (Cmd/Ctrl+V)"
+msgstr "Colar notas (Cmd/Ctrl+V)"
 
-msgid "剪切音符 (Ctrl+X)"
-msgstr "Recortar notas (Ctrl+X)"
+msgid "剪切音符 (Cmd/Ctrl+X)"
+msgstr "Recortar notas (Cmd/Ctrl+X)"
 
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Quantizar notas (1/16)..."
@@ -227,8 +227,8 @@ msgstr "Gaveta de propostas de arranjo por IA (Musical PR)..."
 msgid "轨道"
 msgstr "Faixa"
 
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+N)"
-msgstr "+ Nova faixa de sintetizador MIDI (Ctrl+N)"
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
+msgstr "+ Nova faixa de sintetizador MIDI (Cmd/Ctrl+N)"
 
 msgid "+ 新建音频轨"
 msgstr "+ Nova faixa de áudio"
@@ -283,20 +283,20 @@ msgstr "Loop: desligado (C)"
 msgid "节拍器开关"
 msgstr "Ativar/desativar metrônomo"
 
-msgid "节拍器开关：开 (Ctrl+Alt+N)"
-msgstr "Interruptor do metrônomo: ativado (Ctrl+Alt+N)"
+msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
+msgstr "Interruptor do metrônomo: ativado (Cmd/Ctrl+Alt+N)"
 
-msgid "节拍器开关：关 (Ctrl+Alt+N)"
-msgstr "Interruptor do metrônomo: desativado (Ctrl+Alt+N)"
+msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
+msgstr "Interruptor do metrônomo: desativado (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Ctrl+Alt+D)"
-msgstr "Contagem de entrada: desativada (Ctrl+Alt+D)"
+msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgstr "Contagem de entrada: desativada (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Ctrl+Alt+D)"
-msgstr "Contagem de entrada: 1 compasso (Ctrl+Alt+D)"
+msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Contagem de entrada: 1 compasso (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Ctrl+Alt+D)"
-msgstr "Contagem de entrada: 2 compassos (Ctrl+Alt+D)"
+msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Contagem de entrada: 2 compassos (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"
 msgstr "Mixagem"
@@ -380,8 +380,8 @@ msgstr "Exportar pacote de diagnóstico (D56)"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Gaveta de propostas musicais (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"
-msgstr "Abrir o navegador · Sons/Samples/Presets/Efeitos (⇧⌘B)"
+msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "Abrir o navegador · Sons/Samples/Presets/Efeitos (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "Efeitos"

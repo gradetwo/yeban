@@ -49,13 +49,13 @@ fn every_menu_command_has_a_host_landing() {
     );
 }
 
-/// ② P1-8：预备拍有「走带」菜单入口，且走与 Ctrl+Alt+D 同一条链。
+/// ② P1-8：预备拍有「走带」菜单入口，且走与 Cmd/Ctrl+Alt+D 同一条链。
 #[test]
 fn count_in_has_a_transport_menu_entry_and_host_arm() {
     assert!(
-        APP.contains("预备拍开关：关 (Ctrl+Alt+D)")
-            && APP.contains("预备拍开关：1 小节 (Ctrl+Alt+D)")
-            && APP.contains("预备拍开关：2 小节 (Ctrl+Alt+D)"),
+        APP.contains("预备拍开关：关 (Cmd/Ctrl+Alt+D)")
+            && APP.contains("预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)")
+            && APP.contains("预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"),
         "走带菜单必须有预备拍入口，且 0/1/2 三档都要能回显（清单 P1-8：藏在快捷键里等于没有）"
     );
     assert!(

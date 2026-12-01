@@ -1302,8 +1302,8 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-metronome-button";
                         accessible-label: root.metronome-on
-                            ? @tr("节拍器开关：开 (Ctrl+Alt+N)")
-                            : @tr("节拍器开关：关 (Ctrl+Alt+N)");
+                            ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)")
+                            : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
                         accessible-action-default => { root.toggle-metronome(); }
                         background: root.metronome-on
                             ? Theme.accent.with-alpha(0.22)
@@ -1321,8 +1321,8 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                         TooltipBubble {
                             text: root.metronome-on
-                                ? @tr("节拍器开关：开 (Ctrl+Alt+N)")
-                                : @tr("节拍器开关：关 (Ctrl+Alt+N)");
+                                ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)")
+                                : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
                             is-visible: btn_metronome_touch.has-hover;
                         }
                     }
@@ -1631,7 +1631,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-save-button";
-                accessible-label: @tr("保存工程 (Ctrl+S)");
+                accessible-label: @tr("保存工程 (Cmd/Ctrl+S)");
                 // `[UI-A11Y-003]` §7.3：默认动作与指针点击逐字同源。
                 accessible-action-default => { root.save-project(); }
 
@@ -1647,7 +1647,7 @@ export component TransportHeaderBar inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.save-project(); }
                 }
-                TooltipBubble { text: @tr("保存工程 (Ctrl+S)"); is-visible: save_touch.has-hover; }
+                TooltipBubble { text: @tr("保存工程 (Cmd/Ctrl+S)"); is-visible: save_touch.has-hover; }
             }
 
             // Group F0: ⋯ 溢出按钮（F2，Wang 2026-11-17 裁决；借鉴 Logic Pro

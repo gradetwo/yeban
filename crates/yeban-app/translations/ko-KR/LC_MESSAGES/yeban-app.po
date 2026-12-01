@@ -146,11 +146,11 @@ msgstr "새 빈 프로젝트"
 msgid "打开 / 恢复工程..."
 msgstr "프로젝트 열기 / 복원..."
 
-msgid "保存工程 (Ctrl+S)"
-msgstr "프로젝트 저장 (Ctrl+S)"
+msgid "保存工程 (Cmd/Ctrl+S)"
+msgstr "프로젝트 저장 (Cmd/Ctrl+S)"
 
-msgid "另存为 (Ctrl+Shift+S)"
-msgstr "다른 이름으로 저장 (Ctrl+Shift+S)"
+msgid "另存为 (Cmd/Ctrl+Shift+S)"
+msgstr "다른 이름으로 저장 (Cmd/Ctrl+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "오디오 내보내기 (WAV)..."
@@ -185,35 +185,35 @@ msgstr "Yeban 종료"
 msgid "编辑"
 msgstr "편집"
 
-msgid "撤销上一步 (Ctrl+Z)"
-msgstr "실행 취소 (Ctrl+Z)"
+msgid "撤销上一步 (Cmd/Ctrl+Z)"
+msgstr "실행 취소 (Cmd/Ctrl+Z)"
 
-msgid "重做 (Ctrl+Shift+Z)"
-msgstr "다시 실행 (Ctrl+Shift+Z)"
+msgid "重做 (Cmd/Ctrl+Shift+Z)"
+msgstr "다시 실행 (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "편곡 버전 타임머신 (Undo Tree)..."
 
-msgid "复制片段 (Ctrl+C)"
-msgstr "클립 복사 (Ctrl+C)"
+msgid "复制片段 (Cmd/Ctrl+C)"
+msgstr "클립 복사 (Cmd/Ctrl+C)"
 
 msgid "复制原因"
 msgstr "이유 복사"
 
-msgid "粘贴片段 (Ctrl+V)"
-msgstr "클립 붙여넣기 (Ctrl+V)"
+msgid "粘贴片段 (Cmd/Ctrl+V)"
+msgstr "클립 붙여넣기 (Cmd/Ctrl+V)"
 
-msgid "剪切片段 (Ctrl+X)"
-msgstr "클립 잘라내기 (Ctrl+X)"
+msgid "剪切片段 (Cmd/Ctrl+X)"
+msgstr "클립 잘라내기 (Cmd/Ctrl+X)"
 
-msgid "复制音符 (Ctrl+C)"
-msgstr "노트 복사 (Ctrl+C)"
+msgid "复制音符 (Cmd/Ctrl+C)"
+msgstr "노트 복사 (Cmd/Ctrl+C)"
 
-msgid "粘贴音符 (Ctrl+V)"
-msgstr "노트 붙여넣기 (Ctrl+V)"
+msgid "粘贴音符 (Cmd/Ctrl+V)"
+msgstr "노트 붙여넣기 (Cmd/Ctrl+V)"
 
-msgid "剪切音符 (Ctrl+X)"
-msgstr "노트 잘라내기 (Ctrl+X)"
+msgid "剪切音符 (Cmd/Ctrl+X)"
+msgstr "노트 잘라내기 (Cmd/Ctrl+X)"
 
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "노트 퀀타이즈 (1/16)..."
@@ -227,8 +227,8 @@ msgstr "AI 편곡 제안 서랍 (Musical PR)..."
 msgid "轨道"
 msgstr "트랙"
 
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+N)"
-msgstr "+ 새 MIDI 신스 트랙 (Ctrl+N)"
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
+msgstr "+ 새 MIDI 신스 트랙 (Cmd/Ctrl+N)"
 
 msgid "+ 新建音频轨"
 msgstr "+ 새 오디오 트랙"
@@ -283,20 +283,20 @@ msgstr "반복 재생: 꺼짐 (C)"
 msgid "节拍器开关"
 msgstr "메트로놈 전환"
 
-msgid "节拍器开关：开 (Ctrl+Alt+N)"
-msgstr "메트로놈 스위치: 켬 (Ctrl+Alt+N)"
+msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
+msgstr "메트로놈 스위치: 켬 (Cmd/Ctrl+Alt+N)"
 
-msgid "节拍器开关：关 (Ctrl+Alt+N)"
-msgstr "메트로놈 스위치: 끔 (Ctrl+Alt+N)"
+msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
+msgstr "메트로놈 스위치: 끔 (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Ctrl+Alt+D)"
-msgstr "카운트인: 꺼짐 (Ctrl+Alt+D)"
+msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgstr "카운트인: 꺼짐 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Ctrl+Alt+D)"
-msgstr "카운트인: 1마디 (Ctrl+Alt+D)"
+msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "카운트인: 1마디 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Ctrl+Alt+D)"
-msgstr "카운트인: 2마디 (Ctrl+Alt+D)"
+msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "카운트인: 2마디 (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"
 msgstr "믹스"
@@ -380,8 +380,8 @@ msgstr "진단 패키지 내보내기 (D56)"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "뮤지컬 제안 서랍 (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"
-msgstr "브라우저 열기 · 사운드/샘플/프리셋/효과 (⇧⌘B)"
+msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "브라우저 열기 · 사운드/샘플/프리셋/효과 (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "효과"

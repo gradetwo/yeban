@@ -146,11 +146,11 @@ msgstr "Новый пустой проект"
 msgid "打开 / 恢复工程..."
 msgstr "Открыть / Восстановить проект..."
 
-msgid "保存工程 (Ctrl+S)"
-msgstr "Сохранить проект (Ctrl+S)"
+msgid "保存工程 (Cmd/Ctrl+S)"
+msgstr "Сохранить проект (Cmd/Ctrl+S)"
 
-msgid "另存为 (Ctrl+Shift+S)"
-msgstr "Сохранить как (Ctrl+Shift+S)"
+msgid "另存为 (Cmd/Ctrl+Shift+S)"
+msgstr "Сохранить как (Cmd/Ctrl+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "Экспорт аудио (WAV)..."
@@ -185,35 +185,35 @@ msgstr "Выйти из Yeban"
 msgid "编辑"
 msgstr "Правка"
 
-msgid "撤销上一步 (Ctrl+Z)"
-msgstr "Отменить (Ctrl+Z)"
+msgid "撤销上一步 (Cmd/Ctrl+Z)"
+msgstr "Отменить (Cmd/Ctrl+Z)"
 
-msgid "重做 (Ctrl+Shift+Z)"
-msgstr "Вернуть (Ctrl+Shift+Z)"
+msgid "重做 (Cmd/Ctrl+Shift+Z)"
+msgstr "Вернуть (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Машина времени аранжировки (дерево отмен)..."
 
-msgid "复制片段 (Ctrl+C)"
-msgstr "Копировать клип (Ctrl+C)"
+msgid "复制片段 (Cmd/Ctrl+C)"
+msgstr "Копировать клип (Cmd/Ctrl+C)"
 
 msgid "复制原因"
 msgstr "Копировать причины"
 
-msgid "粘贴片段 (Ctrl+V)"
-msgstr "Вставить клип (Ctrl+V)"
+msgid "粘贴片段 (Cmd/Ctrl+V)"
+msgstr "Вставить клип (Cmd/Ctrl+V)"
 
-msgid "剪切片段 (Ctrl+X)"
-msgstr "Вырезать клип (Ctrl+X)"
+msgid "剪切片段 (Cmd/Ctrl+X)"
+msgstr "Вырезать клип (Cmd/Ctrl+X)"
 
-msgid "复制音符 (Ctrl+C)"
-msgstr "Копировать ноты (Ctrl+C)"
+msgid "复制音符 (Cmd/Ctrl+C)"
+msgstr "Копировать ноты (Cmd/Ctrl+C)"
 
-msgid "粘贴音符 (Ctrl+V)"
-msgstr "Вставить ноты (Ctrl+V)"
+msgid "粘贴音符 (Cmd/Ctrl+V)"
+msgstr "Вставить ноты (Cmd/Ctrl+V)"
 
-msgid "剪切音符 (Ctrl+X)"
-msgstr "Вырезать ноты (Ctrl+X)"
+msgid "剪切音符 (Cmd/Ctrl+X)"
+msgstr "Вырезать ноты (Cmd/Ctrl+X)"
 
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Квантование нот (1/16)..."
@@ -227,8 +227,8 @@ msgstr "Ящик предложений ИИ по аранжировке (Musica
 msgid "轨道"
 msgstr "Дорожка"
 
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+N)"
-msgstr "+ Новая MIDI-дорожка синтезатора (Ctrl+N)"
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
+msgstr "+ Новая MIDI-дорожка синтезатора (Cmd/Ctrl+N)"
 
 msgid "+ 新建音频轨"
 msgstr "+ Новая аудиодорожка"
@@ -283,20 +283,20 @@ msgstr "Повтор воспроизведения: выкл. (C)"
 msgid "节拍器开关"
 msgstr "Метроном"
 
-msgid "节拍器开关：开 (Ctrl+Alt+N)"
-msgstr "Переключатель метронома: вкл. (Ctrl+Alt+N)"
+msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
+msgstr "Переключатель метронома: вкл. (Cmd/Ctrl+Alt+N)"
 
-msgid "节拍器开关：关 (Ctrl+Alt+N)"
-msgstr "Переключатель метронома: выкл. (Ctrl+Alt+N)"
+msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
+msgstr "Переключатель метронома: выкл. (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Ctrl+Alt+D)"
-msgstr "Вступительные удары: выкл. (Ctrl+Alt+D)"
+msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgstr "Вступительные удары: выкл. (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Ctrl+Alt+D)"
-msgstr "Вступительные удары: 1 такт (Ctrl+Alt+D)"
+msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Вступительные удары: 1 такт (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Ctrl+Alt+D)"
-msgstr "Вступительные удары: 2 такта (Ctrl+Alt+D)"
+msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Вступительные удары: 2 такта (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"
 msgstr "Микширование"
@@ -380,8 +380,8 @@ msgstr "Экспорт пакета диагностики (D56)"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Ящик музыкальных предложений (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"
-msgstr "Открыть браузер · Звуки/Сэмплы/Пресеты/Эффекты (⇧⌘B)"
+msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "Открыть браузер · Звуки/Сэмплы/Пресеты/Эффекты (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "Эффекты"

@@ -146,11 +146,11 @@ msgstr "新規空プロジェクト"
 msgid "打开 / 恢复工程..."
 msgstr "プロジェクトを開く／復元…"
 
-msgid "保存工程 (Ctrl+S)"
-msgstr "プロジェクトを保存 (Ctrl+S)"
+msgid "保存工程 (Cmd/Ctrl+S)"
+msgstr "プロジェクトを保存 (Cmd/Ctrl+S)"
 
-msgid "另存为 (Ctrl+Shift+S)"
-msgstr "別名で保存 (Ctrl+Shift+S)"
+msgid "另存为 (Cmd/Ctrl+Shift+S)"
+msgstr "別名で保存 (Cmd/Ctrl+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "オーディオを書き出し (WAV)…"
@@ -185,35 +185,35 @@ msgstr "Yebanを終了"
 msgid "编辑"
 msgstr "編集"
 
-msgid "撤销上一步 (Ctrl+Z)"
-msgstr "取り消し (Ctrl+Z)"
+msgid "撤销上一步 (Cmd/Ctrl+Z)"
+msgstr "取り消し (Cmd/Ctrl+Z)"
 
-msgid "重做 (Ctrl+Shift+Z)"
-msgstr "やり直し (Ctrl+Shift+Z)"
+msgid "重做 (Cmd/Ctrl+Shift+Z)"
+msgstr "やり直し (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "アレンジ版タイムマシン (Undo Tree)…"
 
-msgid "复制片段 (Ctrl+C)"
-msgstr "クリップをコピー (Ctrl+C)"
+msgid "复制片段 (Cmd/Ctrl+C)"
+msgstr "クリップをコピー (Cmd/Ctrl+C)"
 
 msgid "复制原因"
 msgstr "理由をコピー"
 
-msgid "粘贴片段 (Ctrl+V)"
-msgstr "クリップをペースト (Ctrl+V)"
+msgid "粘贴片段 (Cmd/Ctrl+V)"
+msgstr "クリップをペースト (Cmd/Ctrl+V)"
 
-msgid "剪切片段 (Ctrl+X)"
-msgstr "クリップをカット (Ctrl+X)"
+msgid "剪切片段 (Cmd/Ctrl+X)"
+msgstr "クリップをカット (Cmd/Ctrl+X)"
 
-msgid "复制音符 (Ctrl+C)"
-msgstr "ノートをコピー (Ctrl+C)"
+msgid "复制音符 (Cmd/Ctrl+C)"
+msgstr "ノートをコピー (Cmd/Ctrl+C)"
 
-msgid "粘贴音符 (Ctrl+V)"
-msgstr "ノートをペースト (Ctrl+V)"
+msgid "粘贴音符 (Cmd/Ctrl+V)"
+msgstr "ノートをペースト (Cmd/Ctrl+V)"
 
-msgid "剪切音符 (Ctrl+X)"
-msgstr "ノートをカット (Ctrl+X)"
+msgid "剪切音符 (Cmd/Ctrl+X)"
+msgstr "ノートをカット (Cmd/Ctrl+X)"
 
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "ノートをクオンタイズ (1/16)…"
@@ -227,8 +227,8 @@ msgstr "AIアレンジ提案ドロワー (Musical PR)…"
 msgid "轨道"
 msgstr "トラック"
 
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+N)"
-msgstr "+ 新規MIDIシンセトラック (Ctrl+N)"
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
+msgstr "+ 新規MIDIシンセトラック (Cmd/Ctrl+N)"
 
 msgid "+ 新建音频轨"
 msgstr "+ 新規オーディオトラック"
@@ -283,20 +283,20 @@ msgstr "ループ再生：オフ (C)"
 msgid "节拍器开关"
 msgstr "メトロノーム切替"
 
-msgid "节拍器开关：开 (Ctrl+Alt+N)"
-msgstr "メトロノームスイッチ：オン (Ctrl+Alt+N)"
+msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
+msgstr "メトロノームスイッチ：オン (Cmd/Ctrl+Alt+N)"
 
-msgid "节拍器开关：关 (Ctrl+Alt+N)"
-msgstr "メトロノームスイッチ：オフ (Ctrl+Alt+N)"
+msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
+msgstr "メトロノームスイッチ：オフ (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Ctrl+Alt+D)"
-msgstr "カウントイン：オフ (Ctrl+Alt+D)"
+msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgstr "カウントイン：オフ (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Ctrl+Alt+D)"
-msgstr "カウントイン：1 小節 (Ctrl+Alt+D)"
+msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "カウントイン：1 小節 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Ctrl+Alt+D)"
-msgstr "カウントイン：2 小節 (Ctrl+Alt+D)"
+msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "カウントイン：2 小節 (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"
 msgstr "ミックス"
@@ -380,8 +380,8 @@ msgstr "診断パッケージを書き出し (D56)"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "音楽提案ドロワー (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"
-msgstr "ブラウザを開く · サウンド/サンプル/プリセット/エフェクト (⇧⌘B)"
+msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "ブラウザを開く · サウンド/サンプル/プリセット/エフェクト (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "エフェクト"

@@ -97,12 +97,12 @@ fn misleading_ctrl_t_comment_is_gone() {
     );
 }
 
-/// ⑤ 菜单如实标注新建轨的键位（Ctrl+N）。
+/// ⑤ 菜单如实标注新建轨的键位（Cmd/Ctrl+N）。
 #[test]
 fn new_track_menu_labels_the_shortcut() {
     assert!(
-        APP.contains("新建 MIDI 合成器轨 (Ctrl+N)"),
-        "菜单项必须标注 Ctrl+N，否则用户不知道新建轨的键盘入口"
+        APP.contains("新建 MIDI 合成器轨 (Cmd/Ctrl+N)"),
+        "菜单项必须标注 Cmd/Ctrl+N，否则用户不知道新建轨的键盘入口"
     );
 }
 

@@ -146,11 +146,11 @@ msgstr "New Empty Project"
 msgid "打开 / 恢复工程..."
 msgstr "Open / Restore Project..."
 
-msgid "保存工程 (Ctrl+S)"
-msgstr "Save Project (Ctrl+S)"
+msgid "保存工程 (Cmd/Ctrl+S)"
+msgstr "Save Project (Cmd/Ctrl+S)"
 
-msgid "另存为 (Ctrl+Shift+S)"
-msgstr "Save As (Ctrl+Shift+S)"
+msgid "另存为 (Cmd/Ctrl+Shift+S)"
+msgstr "Save As (Cmd/Ctrl+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "Export Audio (WAV)..."
@@ -185,35 +185,35 @@ msgstr "Quit Yeban"
 msgid "编辑"
 msgstr "Edit"
 
-msgid "撤销上一步 (Ctrl+Z)"
-msgstr "Undo (Ctrl+Z)"
+msgid "撤销上一步 (Cmd/Ctrl+Z)"
+msgstr "Undo (Cmd/Ctrl+Z)"
 
-msgid "重做 (Ctrl+Shift+Z)"
-msgstr "Redo (Ctrl+Shift+Z)"
+msgid "重做 (Cmd/Ctrl+Shift+Z)"
+msgstr "Redo (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Arrangement Time Machine (Undo Tree)..."
 
-msgid "复制片段 (Ctrl+C)"
-msgstr "Copy Clip (Ctrl+C)"
+msgid "复制片段 (Cmd/Ctrl+C)"
+msgstr "Copy Clip (Cmd/Ctrl+C)"
 
 msgid "复制原因"
 msgstr "Copy Reasons"
 
-msgid "粘贴片段 (Ctrl+V)"
-msgstr "Paste Clip (Ctrl+V)"
+msgid "粘贴片段 (Cmd/Ctrl+V)"
+msgstr "Paste Clip (Cmd/Ctrl+V)"
 
-msgid "剪切片段 (Ctrl+X)"
-msgstr "Cut Clip (Ctrl+X)"
+msgid "剪切片段 (Cmd/Ctrl+X)"
+msgstr "Cut Clip (Cmd/Ctrl+X)"
 
-msgid "复制音符 (Ctrl+C)"
-msgstr "Copy Notes (Ctrl+C)"
+msgid "复制音符 (Cmd/Ctrl+C)"
+msgstr "Copy Notes (Cmd/Ctrl+C)"
 
-msgid "粘贴音符 (Ctrl+V)"
-msgstr "Paste Notes (Ctrl+V)"
+msgid "粘贴音符 (Cmd/Ctrl+V)"
+msgstr "Paste Notes (Cmd/Ctrl+V)"
 
-msgid "剪切音符 (Ctrl+X)"
-msgstr "Cut Notes (Ctrl+X)"
+msgid "剪切音符 (Cmd/Ctrl+X)"
+msgstr "Cut Notes (Cmd/Ctrl+X)"
 
 msgid "音符量化 (Quantize 1/16)..."
 msgstr "Quantize Notes (1/16)..."
@@ -227,8 +227,8 @@ msgstr "AI Arrangement Proposals (Musical PR)..."
 msgid "轨道"
 msgstr "Track"
 
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+N)"
-msgstr "+ New MIDI Synth Track (Ctrl+N)"
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
+msgstr "+ New MIDI Synth Track (Cmd/Ctrl+N)"
 
 msgid "+ 新建音频轨"
 msgstr "+ New Audio Track"
@@ -283,20 +283,20 @@ msgstr "Loop Playback Switch: Off (C)"
 msgid "节拍器开关"
 msgstr "Toggle Metronome"
 
-msgid "节拍器开关：开 (Ctrl+Alt+N)"
-msgstr "Metronome Switch: On (Ctrl+Alt+N)"
+msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
+msgstr "Metronome Switch: On (Cmd/Ctrl+Alt+N)"
 
-msgid "节拍器开关：关 (Ctrl+Alt+N)"
-msgstr "Metronome Switch: Off (Ctrl+Alt+N)"
+msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
+msgstr "Metronome Switch: Off (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Ctrl+Alt+D)"
-msgstr "Count-In: Off (Ctrl+Alt+D)"
+msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgstr "Count-In: Off (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Ctrl+Alt+D)"
-msgstr "Count-In: 1 bar (Ctrl+Alt+D)"
+msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Count-In: 1 bar (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Ctrl+Alt+D)"
-msgstr "Count-In: 2 bars (Ctrl+Alt+D)"
+msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgstr "Count-In: 2 bars (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"
 msgstr "Mix"
@@ -380,8 +380,8 @@ msgstr "Export Diagnostics Bundle (D56)"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Musical Proposal Drawer (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"
-msgstr "Open Browser · Sounds/Samples/Presets/Effects (⇧⌘B)"
+msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "Open Browser · Sounds/Samples/Presets/Effects (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "Effects"

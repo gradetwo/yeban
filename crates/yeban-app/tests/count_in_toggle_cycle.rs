@@ -76,9 +76,9 @@ fn menu_source_declares_all_three_labels_and_the_property_driver() {
     )
     .expect("读 app.slint");
     for label in [
-        "预备拍开关：关 (Ctrl+Alt+D)",
-        "预备拍开关：1 小节 (Ctrl+Alt+D)",
-        "预备拍开关：2 小节 (Ctrl+Alt+D)",
+        "预备拍开关：关 (Cmd/Ctrl+Alt+D)",
+        "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)",
+        "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)",
     ] {
         assert!(app.contains(label), "菜单缺档位文案：{label}");
     }

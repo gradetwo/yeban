@@ -1464,14 +1464,17 @@ export component MainWindow inherits Window {
 
     // Native OS MenuBar: macOS/Windows show it in the system/window native menu bar;
     // platforms without a native menu bar automatically fall back to Slint's MenuBarImpl above window content.
+    // 快捷键文案统一用跨平台规范写法 `Cmd/Ctrl+`（与 `input.rs` / 帮助速查同源）：
+    // 菜单是静态 `@tr(...)`，不在这里做平台分支；单平台折叠只发生在
+    // `--print-shortcuts` 与帮助速查的渲染层。
     MenuBar {
         Menu {
             title: @tr("文件");
             MenuItem { title: @tr("新建空白工程"); activated => { root.command-execute("file-new"); } }
             MenuItem { title: @tr("从模板新建..."); activated => { root.command-execute("file-new-from-template"); } }
             MenuItem { title: @tr("打开 / 恢复工程..."); activated => { root.command-execute("file-open"); } }
-            MenuItem { title: @tr("保存工程 (Ctrl+S)"); activated => { root.command-execute("file-save"); } }
-            MenuItem { title: @tr("另存为 (Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
+            MenuItem { title: @tr("保存工程 (Cmd/Ctrl+S)"); activated => { root.command-execute("file-save"); } }
+            MenuItem { title: @tr("另存为 (Cmd/Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
             MenuItem { title: @tr("原生预制库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
@@ -1502,8 +1505,8 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("编辑");
-            MenuItem { title: @tr("撤销上一步 (Ctrl+Z)"); activated => { root.command-execute("undo-step"); } }
-            MenuItem { title: @tr("重做 (Ctrl+Shift+Z)"); activated => { root.command-execute("redo-step"); } }
+            MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); activated => { root.command-execute("undo-step"); } }
+            MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); activated => { root.command-execute("redo-step"); } }
             MenuItem { title: @tr("编曲版本时光机 (Undo Tree)..."); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
             // 片段／音符剪贴板（T-FIX-972）：菜单文案、可用态与实际对象同步。
@@ -1511,8 +1514,8 @@ export component MainWindow inherits Window {
             // 粘贴按剪贴板实际内容切换（音符剪贴板优先，与 Ctrl+V 同一派发）。
             MenuItem {
                 title: root.selected-note-count > 0
-                    ? @tr("复制音符 (Ctrl+C)")
-                    : @tr("复制片段 (Ctrl+C)");
+                    ? @tr("复制音符 (Cmd/Ctrl+C)")
+                    : @tr("复制片段 (Cmd/Ctrl+C)");
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
                     || root.selected-clip-ulids.length > 0;
@@ -1520,15 +1523,15 @@ export component MainWindow inherits Window {
             }
             MenuItem {
                 title: root.clipboard-has-notes
-                    ? @tr("粘贴音符 (Ctrl+V)")
-                    : @tr("粘贴片段 (Ctrl+V)");
+                    ? @tr("粘贴音符 (Cmd/Ctrl+V)")
+                    : @tr("粘贴片段 (Cmd/Ctrl+V)");
                 enabled: root.clipboard-has-clip || root.clipboard-has-notes;
                 activated => { root.command-execute("edit-paste"); }
             }
             MenuItem {
                 title: root.selected-note-count > 0
-                    ? @tr("剪切音符 (Ctrl+X)")
-                    : @tr("剪切片段 (Ctrl+X)");
+                    ? @tr("剪切音符 (Cmd/Ctrl+X)")
+                    : @tr("剪切片段 (Cmd/Ctrl+X)");
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
                     || root.selected-clip-ulids.length > 0;
@@ -1544,7 +1547,7 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("轨道");
-            MenuItem { title: @tr("+ 新建 MIDI 合成器轨 (Ctrl+N)"); activated => { root.command-execute("track-add-midi"); } }
+            MenuItem { title: @tr("+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"); activated => { root.command-execute("track-add-midi"); } }
             MenuItem { title: @tr("+ 新建音频轨"); activated => { root.command-execute("track-add-audio"); } }
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
             MenuItem { title: @tr("+ 新建辅助总线轨"); activated => { root.command-execute("track-add-aux"); } }
@@ -1565,8 +1568,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("归零至 001.01.000"); activated => { root.command-execute("transport-rewind"); } }
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
-            MenuItem { title: @tr("节拍器开关 (Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
-            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍开关：关 (Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍开关：1 小节 (Ctrl+Alt+D)") : @tr("预备拍开关：2 小节 (Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
+            MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
+            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍开关：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
         }
         Menu {
             title: @tr("混音");
@@ -1596,7 +1599,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("最大化/还原底部控制台"); activated => { root.command-execute("toggle-maximize-dock"); } }
             MenuItem { title: @tr("显隐左侧通道检查器 (I)"); activated => { root.command-execute("toggle-inspector"); } }
-            MenuItem { title: @tr("打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"); activated => { root.command-execute("toggle-browser"); } }
+            MenuItem { title: @tr("打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
             // ⚠ T-FIX-2003220：这里曾写 `(A)`，但裸 `a` 在解析器里**一格都没有**
