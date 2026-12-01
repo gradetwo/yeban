@@ -196,8 +196,9 @@ pub mod plugin_live;
 pub mod proposals;
 pub mod recovery;
 pub mod save;
-/// 最小设置存储：平台配置目录下 `yeban/settings.json`。存两项 ——
-/// i18n 的 `language` 与窗口布局的 `layout`（line/ui-window-state 在
+/// 最小设置存储：平台配置目录下 `yeban/settings.json`。存九项 ——
+/// `language`、`theme`、`layout`、`recent_projects`、`help`、`debug_output`、
+/// `audio_output_device`、`audio_input_device`、`scroll_in_play`（line/ui-window-state 在
 /// version 1 内加键扩展，同一文件、同一模块，不另起设置文件）。
 pub mod settings;
 pub mod startup_chooser;
