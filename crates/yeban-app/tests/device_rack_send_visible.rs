@@ -461,6 +461,24 @@ fn create_aux_track_enables_send_create() {
         1,
         "提交后工程里必须恰好多一条 AuxReturn 轨"
     );
+    // T-FIX-2004161：建轨回执必须给出**低成本退路**，且新轨成为当前轨
+    // （轨道条亮起、删除按钮落在它身上）—— 否则紧邻误点只能靠"自己找回来"。
+    let toast = live.ui().get_toast_message().to_string();
+    assert!(
+        toast.contains("Ctrl+Z") && toast.contains("Del"),
+        "建轨回执必须同时给出撤销与删除两条退路，实际：{toast}"
+    );
+    let created: Vec<String> = after
+        .tracks
+        .iter()
+        .filter(|(_, track)| track.kind == TrackKind::AuxReturn)
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(
+        live.ui().get_selected_track_id().to_string(),
+        created[0],
+        "建轨后新轨必须成为当前轨（可辨识、可删）"
+    );
     // 同一窗口上重投影 ⇒ "新建发送"翻可用（原因行消失）。
     let view = ViewState::from_project(&after).expect("提交后工程必须能投影");
     host::apply_view(live.ui(), &view, 1920.0, 0.0);

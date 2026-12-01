@@ -8176,16 +8176,27 @@ fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge::NewTrackK
     } else {
         // 回执：用户刚点的那一下必须**看得见结果**。名字从提交后的工程读（差集取新增），
         // 读不到就退回不带名字的文案 —— ⛔ 不编一个假名字。
-        let name = port.try_project().and_then(|after| {
+        let created = port.try_project().and_then(|after| {
             after
                 .tracks
                 .iter()
                 .find(|(id, _)| !before.contains(id))
-                .map(|(_, track)| track.name.clone())
+                .map(|(id, track)| (*id, track.name.clone()))
         });
-        match name {
-            Some(name) => toast_track(ui, &format!("已新建轨道：{name}")),
-            None => toast_track(ui, "已新建轨道"),
+        match created {
+            Some((id, name)) => {
+                // T-FIX-2004161：首尾紧邻的三个建轨按钮（+ MIDI / + 音频 / + 辅助返回）
+                // 一次误点就会多出一条轨。确认弹窗会给正常路径**加一步**，故改为：
+                // 建完把新轨设为**当前轨**（轨道条立刻亮起、删轨按钮落在它身上），
+                // 回执里直接给出**两条低成本退路**（Ctrl+Z 撤销 / 删除当前轨）。
+                // 正常路径仍是"一次点击建一条"，没有新增交互。
+                ui.set_selected_track_id(id.to_string().into());
+                toast_track(
+                    ui,
+                    &format!("已新建轨道：{name}（Ctrl+Z 撤销，Del 删除当前轨）"),
+                );
+            }
+            None => toast_track(ui, "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"),
         }
     }
     refresh_undo_window(ui, port, true);
