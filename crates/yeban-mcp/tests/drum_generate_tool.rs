@@ -26,6 +26,9 @@ use yeban_model::builtin_instrument::{BUILTIN_INSTRUMENT_NAME, builtin_instrumen
 use yeban_model::samples::filled_project;
 use yeban_model::{ClipContent, EntityId, YebanProjectV1};
 
+#[path = "support/sample_library.rs"]
+mod sample_library;
+
 /// `filled_project` 的 lead 轨（带 PolySynth 设备）。
 const LEAD: &str = "01J8ZQ00000000000000000002";
 /// `filled_project` 的 bass 轨（无设备、无采样器）。
@@ -170,6 +173,7 @@ fn generates_into_new_track_with_synth_kit() {
 
 #[test]
 fn acoustic_style_binds_sfz_sampler() {
+    let _ = sample_library::ensure_virtuosity_library();
     let mut dispatcher = dispatcher_with_project(filled_project());
     let result = generate(
         &mut dispatcher,
@@ -191,6 +195,7 @@ fn acoustic_style_binds_sfz_sampler() {
 
 #[test]
 fn same_seed_byte_identical_clip() {
+    let _ = sample_library::ensure_virtuosity_library();
     let args = json!({
         "style": "boombap", "seed": 7, "complexity": 90, "intensity": 65,
         "bars": 4, "autoMerge": true,
@@ -346,6 +351,7 @@ fn existing_track_with_default_synth_gets_drum_kit() {
 
 #[test]
 fn existing_track_with_default_synth_gets_sfz_kit() {
+    let _ = sample_library::ensure_virtuosity_library();
     // 原声族镜像：默认合成器移走、绑 SFZ 采样器；效果层从移除后的
     // 0 号槽起算（通道条 + 磁带 + 混响，与 ⑥ 的 rock 效果层同序）。
     let mut fixture = filled_project();

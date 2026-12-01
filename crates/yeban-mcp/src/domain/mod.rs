@@ -5418,6 +5418,148 @@ fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_mode
     }
 }
 
+/// 默认原声鼓组的绑定前可读性闸（`ISS-MX4BUT2B-07E8CC`）：SFZ 本身可解析，
+/// 且它声明的样本文件都在盘上、文件头可读。
+///
+/// 解析根与渲染侧**同一个函数** [`render::resolve_sampler_path`]（工程目录 ⇒ 采样库根
+/// ⇒ 仓库根 ⇒ cwd；`assets/samples/` 前缀在库根下剥掉），样本检查用
+/// [`sfz::probe_samples`]（只读 SFZ 文本与样本文件头，不解码 PCM）。
+///
+/// 失败一律 `RENDER_FAILED` + `data.reason = "samplerUnreadable"`：与 `render_master`
+/// 的缺采样器错误同一个词，调用方能用同一条分支处理；同时点名绑定的 SFZ、采样库根、
+/// 采样包与安装/下载下一步。这里只做**默认鼓组**的闸，用户自己已有的采样器不走本闸
+/// （不阻止用户生成到既有音源）。
+fn ensure_default_drum_kit_readable(
+    project_path: &Path,
+    style: &str,
+    sfz_path: &str,
+) -> Result<(), Fault> {
+    let library_root = sample_roots::library_root();
+    let package = sfz_path
+        .strip_prefix("assets/samples/")
+        .and_then(|relative| relative.split('/').next())
+        .filter(|name| !name.is_empty());
+    let install_dir = package.map(|name| library_root.join(name));
+    let next_steps = {
+        let mut steps = Vec::new();
+        if let (Some(package), Some(install_dir)) = (package, install_dir.as_ref()) {
+            steps.push(format!(
+                "把 `{package}` 采样包按库布局安装到 `{}`（库内路径需包含 `Programs/01-basic-kit.sfz` 及其 `Samples/` 目录）",
+                install_dir.display()
+            ));
+        }
+        steps.push(format!(
+            "或设置 `YEBAN_SAMPLE_LIBRARY` 指向已安装的采样库根；当前解析到的库根是 `{}`",
+            library_root.display()
+        ));
+        steps.push(
+            "采样包来源/许可/体积见 `assets/samples/manifest.json` 的 `virtuosity-drums-basic` 条目（`bundled=false`，nightly 包不会自带该采样字节）"
+                .to_owned(),
+        );
+        steps
+    };
+
+    let resolved = match render::resolve_sampler_path(sfz_path, project_path) {
+        Ok(path) => path,
+        Err(fault) => {
+            let tried = match &fault {
+                Fault::Domain {
+                    data: Some(data), ..
+                } => data.get("tried").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            return Err(Fault::domain_with_data(
+                ErrorCode::RenderFailed,
+                format!(
+                    "风格 `{style}` 的默认鼓组绑定失败：SFZ `{sfz_path}` 找不到；未绑定采样器、未报告生成成功。"
+                ),
+                serde_json::json!({
+                    "reason": "samplerUnreadable",
+                    "path": sfz_path,
+                    "resolvedPath": Value::Null,
+                    "missingSfz": true,
+                    "tried": tried,
+                    "sampleLibraryRoot": library_root.display().to_string(),
+                    "sampleLibraryEnv": sample_roots::SAMPLE_LIBRARY_ENV,
+                    "package": package,
+                    "installDir": install_dir.as_ref().map(|p| p.display().to_string()),
+                    "manifest": "assets/samples/manifest.json",
+                    "missingCount": 0,
+                    "missingExamples": [],
+                    "nextSteps": next_steps,
+                    "hint": "默认鼓组必须能解析到 SFZ；装好采样包或修正 YEBAN_SAMPLE_LIBRARY 后重试。⛔ 本工具不会静默换音色或绑一个读不了的采样器。",
+                }),
+            ));
+        }
+    };
+
+    let probe = match sfz::probe_samples(&resolved) {
+        Ok(probe) => probe,
+        Err(fault) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::RenderFailed,
+                format!(
+                    "风格 `{style}` 的默认鼓组绑定失败：SFZ `{sfz_path}` 解析/读取失败（{}）；未绑定采样器、未报告生成成功。",
+                    fault_message(&fault)
+                ),
+                serde_json::json!({
+                    "reason": "samplerUnreadable",
+                    "path": sfz_path,
+                    "resolvedPath": resolved.display().to_string(),
+                    "missingSfz": false,
+                    "sampleLibraryRoot": library_root.display().to_string(),
+                    "sampleLibraryEnv": sample_roots::SAMPLE_LIBRARY_ENV,
+                    "package": package,
+                    "installDir": install_dir.as_ref().map(|p| p.display().to_string()),
+                    "manifest": "assets/samples/manifest.json",
+                    "missingCount": 0,
+                    "missingExamples": [],
+                    "nextSteps": next_steps,
+                    "hint": "默认鼓组 SFZ 必须可解析；修复/重装采样包后重试。",
+                }),
+            ));
+        }
+    };
+    if probe.issues.is_empty() {
+        return Ok(());
+    }
+
+    let count = probe.issues.len();
+    let examples: Vec<Value> = probe
+        .issues
+        .iter()
+        .take(5)
+        .map(|issue| {
+            serde_json::json!({
+                "sample": issue.sample,
+                "reason": issue.reason.warning_reason(),
+                "detail": issue.detail,
+            })
+        })
+        .collect();
+    Err(Fault::domain_with_data(
+        ErrorCode::RenderFailed,
+        format!(
+            "风格 `{style}` 的默认鼓组采样不可读：SFZ `{sfz_path}` 解析到 {count} 个缺失/不可读样本；未绑定采样器、未报告生成成功。"
+        ),
+        serde_json::json!({
+            "reason": "samplerUnreadable",
+            "path": sfz_path,
+            "resolvedPath": resolved.display().to_string(),
+            "missingSfz": false,
+            "sampleLibraryRoot": library_root.display().to_string(),
+            "sampleLibraryEnv": sample_roots::SAMPLE_LIBRARY_ENV,
+            "package": package,
+            "installDir": install_dir.as_ref().map(|p| p.display().to_string()),
+            "manifest": "assets/samples/manifest.json",
+            "missingCount": count,
+            "missingExamples": examples,
+            "nextSteps": next_steps,
+            "hint": "默认鼓组必须开箱可导出；按 nextSteps 安装采样包后重试。⛔ 本工具不会静默绑一个读不了的采样器，也不会静默换音色。",
+        }),
+    ))
+}
+
 /// `yeban_generate_drum_pattern`（鼓机一期；提案路径，`autoMerge` 可一次调用落 main）。
 ///
 /// 风格预置（`yeban_theory::factory_drum_style`，出厂 10 风格）+ 三旋钮
@@ -5448,6 +5590,12 @@ fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_mode
 /// （与段落构建的确定性 id 同一条纪律）；同种子同参数两次生成的片段
 /// 内容逐字节一致（判据在 tests 里以两份新工程对账）。
 fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    // 默认原声鼓组在绑定前必须确认 SFZ 与采样真的可读。⛔ 不能先绑一个读不了的
+    // 采样器、报生成成功，把硬失败推到 render_master（`ISS-MX4BUT2B-07E8CC`）。
+    // 解析与探针都走既有设施：`render::resolve_sampler_path`（工程目录 ⇒ 采样库根 ⇒
+    // 仓库根 ⇒ cwd，与 renderer 同一个函数）＋ `sfz::probe_samples`（只读 SFZ 与样本
+    // 文件头，不解码 PCM）。⛔ 不另写库根公式，也不静默换音色。
+    let project_path = domain.active_path().unwrap_or_else(|| Path::new("."));
     let project = require_active(domain)?;
     let style = arg_str(call, "style")
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`style` 是必填参数"))?;
@@ -5698,6 +5846,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         }
         match yeban_theory::kit_setup(&preset) {
             yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } => {
+                ensure_default_drum_kit_readable(project_path, style, &sfz_path)?;
                 ops.push(Op::SetTrackSampler {
                     track_id,
                     old_sampler: None,
