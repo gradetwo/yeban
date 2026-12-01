@@ -4531,7 +4531,6 @@ fn propose_draft_with_sound_sources(
 
 /// `yeban_propose_section`。
 fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let project = require_active(domain)?;
     let section_name = arg_str(call, "sectionName").ok_or_else(|| {
         Fault::domain(
             ErrorCode::InvalidParameterRange,
@@ -4558,6 +4557,19 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             "`stylePreset` 必须是字符串",
         )
     })?;
+    // T-FIX-2003912：风格存在性是无会话依赖的纯校验，先于 `require_active` 判，
+    // 否则无工程时坏风格名一律被 NO_ACTIVE_PROJECT 掩盖（领域层的同一条
+    // STYLE_NOT_FOUND 语义在这里前置复用，不改成功路径）。
+    if yeban_theory::genre::GenreLibrary::get(style_preset).is_err() {
+        return Err(Fault::domain_with_data(
+            ErrorCode::StyleNotFound,
+            format!("未知风格预设 `{style_preset}`"),
+            serde_json::json!({
+                "stylePreset": style_preset,
+                "availableStyles": yeban_theory::genre::GenreLibrary::ids(),
+            }),
+        ));
+    }
     let bars = arg_u64_in(
         &call.arguments,
         "bars",
@@ -4627,6 +4639,8 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     // 长度必须恰等于声部数、存在性/`TrackKind::Midi`/不重名都在领域层判
     // （`resolve_part_tracks`），因为只有那里同时握着声部清单与 `project.tracks`。
     let part_tracks = arg_id_list(call, "partTracks")?;
+    // T-FIX-2003912：所有不依赖会话的纯参数校验完成后才查会话（见函数开头）。
+    let project = require_active(domain)?;
     let section_plan = section::plan_with_options(
         project,
         section_name,
@@ -5662,7 +5676,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     // 仓库根 ⇒ cwd，与 renderer 同一个函数）＋ `sfz::probe_samples`（只读 SFZ 与样本
     // 文件头，不解码 PCM）。⛔ 不另写库根公式，也不静默换音色。
     let project_path = domain.active_path().unwrap_or_else(|| Path::new("."));
-    let project = require_active(domain)?;
     let style = arg_str(call, "style")
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`style` 是必填参数"))?;
     let preset = yeban_theory::factory_drum_style(style)
@@ -5682,6 +5695,8 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 }),
             )
         })?;
+    // T-FIX-2003912：坏风格名的 STYLE_NOT_FOUND 先于 NO_ACTIVE_PROJECT 判（无会话依赖）。
+    let project = require_active(domain)?;
     let knob = |name: &str, default: u64| -> Result<u8, Fault> {
         let raw = arg_u64(call, name)?.unwrap_or(default);
         u8::try_from(raw).ok().filter(|v| *v <= 100).ok_or_else(|| {
@@ -6348,13 +6363,15 @@ fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
 ///
 /// 跳过的发送 / 宏不静默丢弃：写进提案描述（提案摘要随响应回传）。
 fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
     let preset_id = arg_str(call, "presetId").ok_or_else(|| {
         Fault::domain(ErrorCode::InvalidParameterRange, "`presetId` 必须是字符串")
     })?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
     let categories = preset::parse_categories(call.arguments.get("categories"))?;
+    // T-FIX-2003912：trackId / presetId / categories 的纯校验先于 NO_ACTIVE_PROJECT，
+    // 无工程时坏 preset 先报自己的参数错误（成功路径语义不变）。
+    let project = require_active(domain)?;
     // T-FIX-661：套用期就判 SFZ 独占组与逐件链的冲突，⛔ 不把不兼容状态留到
     // render_master 才整体失败。有效链口径与 build_apply_ops 一致：目标轨已有
     // 用户逐件链则预置不覆盖，否则用预置自带的 lane_chains。

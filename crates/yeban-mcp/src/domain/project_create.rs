@@ -635,6 +635,18 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         .values()
         .map(|track| track.clips.len())
         .sum::<usize>();
+    // T-FIX-2003912：默认种子音符会真的混进首小节参与渲染，但旧回执只报
+    // `noteCount` 等计数，调用方无从得知首小节旋律来源。这里**从文档**读出
+    // 种子音高并升序回显（与 `noteCount` 同源，不回抄实参）：缺省
+    // C4 D4 E4 G4 ⇒ [60, 62, 64, 67]；显式 `notes: []` 建空片段 ⇒ []。
+    let mut seed_pitches: Vec<u8> = created
+        .project
+        .clip_pool
+        .values()
+        .filter_map(|entry| entry.content.notes())
+        .flat_map(|notes| notes.values().map(|note| note.pitch))
+        .collect();
+    seed_pitches.sort_unstable();
     serde_json::json!({
         // ⭐ T-FIX-1157：0 轨是"只有主总线"的空工程，模板名如实说；
         // 非 0 轨沿用既有字面（它本来就只描述"主总线 + 一条 MIDI 轨"的缺省形）。
@@ -670,6 +682,9 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         "routingEdgeCount": created.project.routing_graph.edges.len(),
         "clipPoolCount": created.project.clip_pool.len(),
         "noteCount": notes,
+        // T-FIX-2003912：种子音高回显（升序、从文档读，缺省 = [60,62,64,67]）。
+        // 与 `noteCount` 逐项对应：`seedNotes.len() == noteCount`，空片段为 []。
+        "seedNotes": seed_pitches,
         "placementCount": placements,
         // 拍号与"一小节多少 tick"：两者都**从文档读**（不是回抄实参），
         // 而 `ticksPerBar` 与段落长度共用同一个函数 ⇒ 调用方不必自己算拍号算术。
