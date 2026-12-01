@@ -3045,6 +3045,21 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
         UndoRefusal::Serialization { detail } => {
             Fault::domain(ErrorCode::IoError, format!("工程容器写出失败: {detail}"))
         }
+        // T-FIX-2003171：超大批次是参数范围问题，必须把 ops/max 与下一步回给调用方。
+        //
+        // ⚠ 这里**不**新造 `data.reason` 词：`reason` 是已冻结的机器词表
+        // （`tests/fault_vocabulary.rs` 的 `GOLDEN_REASONS`），而本层已用
+        // `INVALID_PARAMETER_RANGE` 表达了机器可读语义；结构化数据只补 `ops`/`max` 与
+        // 人话 `hint`，既不污染词表，也不让调用方只能读一句自然语言。
+        UndoRefusal::BatchTooLarge { ops, max } => Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("一次提交 {ops} 条子操作，超过上限 {max}"),
+            serde_json::json!({
+                "ops": ops,
+                "max": max,
+                "hint": "请分批提交（每批仍是一步撤销）或缩小选区",
+            }),
+        ),
     }
 }
 

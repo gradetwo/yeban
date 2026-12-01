@@ -138,6 +138,14 @@ pub enum UndoRefusal {
         /// 容器错误的原文。
         detail: String,
     },
+    /// 一次提交的子 op 数超过 [`MAX_COMMIT_OPS`]（T-FIX-2003171）：响亮拒绝，
+    /// ⛔ 不复制整批 op、不复制整份工程，也不静默截断。
+    BatchTooLarge {
+        /// 调用方给的子 op 数。
+        ops: usize,
+        /// 允许的上限。
+        max: usize,
+    },
 }
 
 impl fmt::Display for UndoRefusal {
@@ -159,6 +167,10 @@ impl fmt::Display for UndoRefusal {
                 write!(f, "重做栈与当前工程不一致（`{op}`）: {hint}")
             }
             Self::Serialization { detail } => write!(f, "工程容器写出失败: {detail}"),
+            Self::BatchTooLarge { ops, max } => write!(
+                f,
+                "一次提交 {ops} 条子操作，超过上限 {max}；请分批提交（每批仍是一步撤销）或缩小选区"
+            ),
         }
     }
 }
@@ -536,6 +548,36 @@ pub fn commit_merge(
     commit_with(graph, project, state, request, merge_parents)
 }
 
+/// 一次提交允许携带的**子 op 数上限**（T-FIX-2003171）。
+///
+/// 与 [`MAX_STEPS`] 是两件事：`MAX_STEPS` 限制一次撤销/重做**撤多少步**，这里限制
+/// 一批里有多少条子 op。`Op::Batch::ops` 本身没有长度字段，而 MIDI 导入、大选区删除/
+/// 复制、量化/人性化都能一次产出与音符数成正比的 op 数（`crates/yeban-midi/src/import.rs`
+/// 就是按音符数 `with_capacity`）—— 没有这道闸门时，一次提交的内存代价能随工程规模翻倍。
+///
+/// 取值 250_000：16 轨、每轨约 1 万音符的 MIDI 导入（≈ 10 万条 op）仍可**一次性**提交，
+/// 同时把单批内存钉在 `ops × 单条载荷` 的量级（实测见交付回执与
+/// `examples/batch_scale.rs`）。
+pub const MAX_COMMIT_OPS: usize = 250_000;
+
+/// 单批容量守卫：超限**响亮拒绝**，绝不静默截断。
+///
+/// 静默截断会改变用户语义（一次手势必须正好一步撤销），因此超限时只给出可行动的
+/// 拒绝：调用方拿到 `ops` 与 `max`，可以按语义安全的方式自行分批，每批仍是一步撤销。
+///
+/// # Errors
+///
+/// 超过 [`MAX_COMMIT_OPS`] 时返回 [`UndoRefusal::BatchTooLarge`]。
+pub fn check_batch_size(ops: usize) -> Result<(), UndoRefusal> {
+    if ops > MAX_COMMIT_OPS {
+        return Err(UndoRefusal::BatchTooLarge {
+            ops,
+            max: MAX_COMMIT_OPS,
+        });
+    }
+    Ok(())
+}
+
 /// [`commit`] 与 [`commit_merge`] 的**唯一**实现体（两者只在"额外父集合"上不同）。
 fn commit_with(
     graph: &mut CommitGraph,
@@ -544,19 +586,19 @@ fn commit_with(
     request: CommitRequest,
     merge_parents: &[EntityId],
 ) -> Result<EntityId, UndoRefusal> {
+    // 0) 容量护栏必须在**任何** clone 之前：超大批次不该先复制整批 op，更不该复制整份工程。
+    check_batch_size(request.ops.len())?;
     let batch = Op::Batch {
         ops: request.ops,
         description: request.message.clone(),
     };
-    let stamped = vec![StampedOp::new(
-        request.origin,
-        request.now_ms,
-        batch.clone(),
-    )];
-    // 1) 在克隆体上施加。
-    let mut staged = project.clone();
-    batch.apply(&mut staged).map_err(model_refusal)?;
-    // 2) 写提交（可能派生匿名分支）。
+    // 1) 原子性不再靠整份工程深拷贝（T-FIX-2003171）：先取这批 op 的**结构化逆操作**，
+    //    再就地施加。逆批次只复制这批 op，拷贝量与 `ops` 数成正比、不随工程规模整份复制；
+    //    模型层的 `Op::Batch` 提交路径同样逐条记录结构化逆操作并在失败时回滚
+    //    （见 `crates/yeban-model/src/ops.rs` 的 `Batch` 分支注释）。
+    let rollback = batch.invert(project).map_err(model_refusal)?;
+    // 2) 写提交（可能派生匿名分支）所需的**只读**前置判断先做完，让"施加之后"没有
+    //    会早退的 `?` —— 早退会把已施加的批次留在工程里。
     let fork_from = if state.cursor.skip > 0 {
         match fork_point(graph, state)? {
             Some(from) => Some(from),
@@ -569,6 +611,8 @@ fn commit_with(
     } else {
         None
     };
+    batch.apply(project).map_err(model_refusal)?;
+    let stamped = vec![StampedOp::new(request.origin, request.now_ms, batch)];
     let draft = CommitDraft::new(
         EntityId::new(),
         state.branch.clone(),
@@ -593,13 +637,25 @@ fn commit_with(
             .map(|id| (None, id)),
         None => graph.append(draft).map(|id| (None, id)),
     };
-    // 3) 提交写成之后才替换权威工程。
-    let (new_branch, id) = written.map_err(model_refusal)?;
+    // 3) 提交写成之后工程才算落定；写失败必须把工程**逐位**回到提交前。
+    let (new_branch, id) = match written {
+        Ok(pair) => pair,
+        Err(error) => {
+            // 就地回滚：按结构化逆操作重放，不换入另一份副本。
+            rollback
+                .apply(project)
+                .map_err(|rollback_error| UndoRefusal::Serialization {
+                    detail: format!(
+                        "提交失败后回滚工程也失败: {rollback_error}（原错误: {error}）"
+                    ),
+                })?;
+            return Err(model_refusal(error));
+        }
+    };
     if let Some(branch) = new_branch {
         state.branch = branch;
     }
     state.cursor = UndoCursor::new();
-    *project = staged;
     Ok(id)
 }
 
