@@ -625,8 +625,8 @@ pub fn usage_text() -> String {
   --overview-score-only     `--export-song-overview` 与 `--export-song-overview-html` 的**口径修饰**: 跳过整曲渲染, 只出谱面
                            分析 (回执 `render=score-only`, JSON 多一个 `renderMode` 字段);
                            单独给 = 用法错误 (它只改那一份产物的口径, 没有东西可修饰)
-  --apply-ops <ops.json>    按 ops JSON 文件对当前工程做一次**批量编辑** (B 级缺口: ops 有
-                           53 种, 以前只有 MCP `propose_section` / `yeban_edit_notes` 能执行,
+  --apply-ops <ops.json>    按 ops JSON 文件对当前工程做一次**批量编辑** (B 级缺口: ops 形态以
+                           `OP_KINDS` 为准, 以前只有 MCP `propose_section` / `yeban_edit_notes` 能执行,
                            都要 GUI + 会话); 文件格式就是 `yeban_edit_notes` 的实参对象
                            (`{{\"trackId\"?, \"clipId\"?, \"ops\": [...]}}`, 顶层必须是对象,
                            顶层数组不接受); 执行管线与它**同一条** (`parse_ops` → `compile` →

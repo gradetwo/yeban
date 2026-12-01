@@ -2,7 +2,7 @@
 //!
 //! ## 它补的是哪一格（这是本模块存在的全部理由）
 //!
-//! 58 种 ops（`yeban-mcp` 的 `OP_KINDS`，`addTrack` / `insertDevice` / `setParam` /
+//! `yeban-mcp` 的 `OP_KINDS` 所列 ops（`addTrack` / `insertDevice` / `setParam` /
 //! `humanizeClip` / `quantizeClip` 全在内）今天只有两条执行入口：MCP 的
 //! `propose_section`（提案）与 `yeban_edit_notes`（直接编辑），以及 GUI 里对提案的
 //! 接受 —— 三条都要一个活着的 MCP 会话或一个窗口。在没有显示器的机器上批量改一批
@@ -27,7 +27,7 @@
 //!
 //! ## 管线（与 `yeban_edit_notes` 同一条，不抄第二份语义）
 //!
-//! 读文件 → [`notes::parse_ops`]（53 种 kind 的校验、未知键拒绝、空数组拒绝）→
+//! 读文件 → [`notes::parse_ops`]（`OP_KINDS` 各 kind 的校验、未知键拒绝、空数组拒绝）→
 //! 信封身份解析 → [`notes::compile`]（批内投影、整片段形态就地展开、撤销载荷取
 //! 当时值）→ 一次提交（`UndoPort::commit_ops_with_origin`，来源
 //! [`OpOrigin::Import`]，**一条** `Op::Batch` = 一步撤销）→ 回执。
