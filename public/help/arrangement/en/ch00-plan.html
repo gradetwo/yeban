@@ -4,7 +4,7 @@
 <title>How This Volume Is Organised — Arrangement and Orchestration — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Arrangement and Orchestration</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
 <h1>How This Volume Is Organised</h1>
 <p>toc{chapter}{How This Volume Is Organised} </p>
 <h2>What this volume solves</h2>
@@ -40,8 +40,8 @@
 <p> Section & Help anchor \\  How this volume is organised & <code>arrangement-plan</code> \\ Map of the nineteen chapters & <code>arrangement-chapter-map</code> \\ Three learning paths & <code>arrangement-learning-paths</code> \\ Writing and review conventions & <code>arrangement-conventions</code> \\ New terms in this volume & <code>arrangement-glossary</code> \\ </p>
 <nav class="manual-pager"><span></span><a href="ch01-overview.html">Arrangement Overview: Build the Layers First →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch00-plan.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch00-plan.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

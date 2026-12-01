@@ -4,7 +4,7 @@
 <title>Scales and Modes — \bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">\bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">\bookname\\[0.3em]\large Pitch, Rhythm, and Harmony from Scratch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
 <p></p>
 <h1>Scales and Modes</h1>
 <p>宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。\\ Gong is the ruler, shang the minister, jue the people, zhi affairs, yu objects. When these five are not disordered, there are no harsh, unbalanced sounds.{The Book of Rites · The Record of Music, “The Origin of Music”}{Each of the five notes has a place and a role; once their order is disturbed, the sound will not sit right. A mode works the same way: choose a tonic, then arrange the other notes around it. The political metaphor is ancient; what matters here is that a scale needs stable internal relations.}</p>
@@ -96,8 +96,8 @@
 </ul>
 <nav class="manual-pager"><a href="ch03-intervals.html">← Intervals</a><span></span><a href="ch05-chords.html">Chords →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch04-scales-and-modes.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch04-scales-and-modes.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

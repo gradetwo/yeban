@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소리와 음높이 — 예반 음악 이론 — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 음악 이론</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<h1>소리와 음높이</h1>
+<blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
+모든 소리는 사람의 마음에서 생긴다. 마음이 움직이는 것은 바깥 사물이 그렇게 만든 것이다. 사물에 자극받아 움직인 것이 소리로 형상을 이룬다.</p><cite>The Book of Rites · The Record of Music, “The Origin of Music”</cite><p class="gloss">소리는 무에서 저절로 생겨나지 않는다. 세상이 마음을 건드리고 마음이 그것에 응답한다. 음높이는 그 응답에서 가장 잘 들리는 한 겉모습일 뿐이며, 주파수·지속시간·크기·음색이 함께 모여 여러분이 듣는 그 음을 만든다.</p></blockquote>
+<h2>이 장을 마치면 할 수 있는 일</h2>
+<ul><li><p>음 이름(C4, A4, F♯3)이 주어지면 피아노 건반과 Yeban의 피아노 롤 음높이 행에서 그 위치를 찾을 수 있다.</p></li><li><p>주파수 공식으로 음 이름, 주파수, MIDI 번호 사이를 변환할 수 있다. 기준점 A4 = 440 Hz, 중앙 C = C4, MIDI 60 = C4를 알고 있다.</p></li><li><p>옥타브, 반음, 12평균율이 각각 무엇을 해결하는지 설명할 수 있으며, 음 이름·솔페지·숫자표기를 혼동하지 않는다.</p></li></ul>
+<h2>소리의 네 가지 차원</h2>
+<p>우리가 "한 음"으로 듣는 것에는 적어도 네 가지 독립된 차원이 있다. 이론은 주로 앞의 두 가지를, 녹음과 믹싱은 뒤의 두 가지를 다룬다.</p>
+<dl><dt>음높이</dt><dd><p>소리가 얼마나 높거나 낮게 들리는가. 기본 주파수로 정해진다. 주파수가 높으면 음높이도 높다. 단위는 헤르츠(Hz), 초당 진동 수이다.</p></dd><dt>지속시간</dt><dd><p>음이 얼마나 오래 지속되는가. 음의 시작과 끝으로 정해지며 리듬과 박자의 재료가 된다.</p></dd><dt>크기</dt><dd><p>얼마나 크게 들리는가. 진폭, 스펙트럼 분포, 모니터링과 관련된다. Yeban에서는 볼륨, 벨로시티, 페이더에 대응한다.</p></dd><dt>음색</dt><dd><p>같은 음높이와 크기인데도 피아노와 바이올린이 다르게 들리는 이유. 배음 비율과 엔벨로프가 다르기 때문이다.</p></dd></dl>
+<figure class="fig-placeholder">[도해: ]</figure>
+<p>440 Hz 줄과 220 Hz 줄을 함께 뜯으면 서로 무관한 두 소리가 아니라 "같은 음인데 더 높고 더 낮다"고 들린다. 귀는 2:1 비율의 주파수를 같은 음높이 부류로 묶는데, 그래서 음 이름이 반복된다.</p>
+<h2>음 이름과 피아노 건반</h2>
+<p>피아노의 흰 건반 일곱 개가 한 묶음을 이루며 순서대로 C, D, E, F, G, A, B로 이름 붙는다. 검은 건반은 흰 건반 사이에 있으며 올림(♯) 또는 내림(♭) 이름을 갖는다. C♯{}과 D♭{}은 같은 건반에 붙은 두 이름, 곧 이음동음이다.</p>
+<figure class="fig-placeholder">[도해: ]</figure>
+<p>검은 건반을 포함해 이웃한 두 건반 사이의 거리가 반음이다. 반음 두 개가 온음이 된다. C에서 다음 C까지 흰 건반 여덟 개, 반음 열두 개가 있는데 이것이 한 옥타브다. 피아노에서는 E와 F 사이, B와 C 사이에 검은 건반이 없으므로 그 두 쌍은 이미 반음 간격이고, 나머지 이웃 흰 건반은 온음 간격이다.</p>
+<h2>과학적 음높이 표기와 MIDI 번호</h2>
+<p>같은 음 이름이 모든 옥타브에 되풀이되므로, 음을 유일하게 가리키려면 번호가 필요하다. 과학적 음높이 표기에서는 중앙 C를 C4로 하고 위로 C5, C6, 아래로 C3, C2가 된다. 번호는 문자 뒤에 붙으며 임시표에 따라 바뀌지 않는다. Yeban과 MIDI 파일 모두 중앙 C에 C4를 쓰는데, 이는 앱 내 설명서의 음역 범위 표기와 일치한다.</p>
+<p>MIDI는 음높이를 0부터 127까지의 정수로 인코딩하며, 중앙 C = 60, A4 = 69이다. 변환 식은 다음과 같다.</p>
+<div class="math">n = 69 + 12_2\!({f}{440}),
+
+ f = 440 2^{(n-69)/12}.</div>
+<p>여기서 <span class="math">n</span>은 MIDI 번호이고 <span class="math">f</span>는 Hz 단위의 주파수이다. 식 {eq:midi-frequency}은 12평균율을 가정하며 주파수와 음높이 번호를 서로 역산할 수 있게 한다. <span class="math">n=60</span>을 대입하면 C4는 약 261.63 Hz가 되고, C5는 그 정확히 두 배인 523.25 Hz이다.</p>
+<h2>12평균율</h2>
+<p>옥타브가 정확히 2:1이라면, 이를 열두 개의 균등한 반음으로 나누려면 각 반음마다 주파수를 다음 값으로 곱해야 한다.</p>
+<div class="math">r = 2^{1/12} 1.059463.</div>
+<p>A4 = 440 Hz에서 한 반음 위는 A♯4/B♭4이다:</p>
+<p>\[ 440 2^{1/12} 466.16\ {Hz}. \]</p>
+<p>이 체계가 12평균율이다. 건반 모양을 일정하게 유지한 채 어떤 조로든 자유롭게 전조할 수 있지만, 대가로 옥타브를 제외한 대부분의 음정이 순율의 단순한 정수 비율에서 조금씩 벗어난다. 팝, 록, 재즈와 Yeban의 기본 음높이 체계 모두 이것을 전제로 한다.</p>
+<p class="table-caption">중앙 C가 속한 옥타브의 흰 건반 주파수(12평균율, A4 = 440 Hz).</p><div class="table-wrap"><table><thead><tr><th>음</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>주파수/Hz</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table></div>
+<h2>음 이름, 솔페지, 숫자표기</h2>
+<p>하나의 음높이는 네 가지 흔한 체계로 불릴 수 있으며 각각 쓰임이 다르다.</p>
+<ul><li><p><strong>음 이름</strong>: C, D, E 등은 고정된 이름으로 조에 따라 바뀌지 않는다. Yeban의 롤 라벨, MIDI 파일, 화음 기호가 이것을 쓴다.</p></li><li><p><strong>솔페지</strong>: do, re, mi, fa, sol, la, si. 고정도에서는 C가 항상 do이고, 이동도에서는 주음이 do이므로 조가 바뀌면 음절 뒤의 음높이가 달라진다.</p></li><li><p><strong>숫자표기</strong>: 1–7로 음계의 단계를 나타내며 1이 주음이다. "1 = C"는 C가 주음이라는 뜻이다. 빠른 선율 메모에는 좋지만 정확한 화음 전위에는 적합하지 않다.</p></li><li><p><strong>음계 단계</strong>: 로마숫자 I, II, III 또는 아라비아 숫자로 음계에서의 위치를 나타내며, 화음 기능을 말할 때 쓰는 보통의 언어이다.</p></li></ul>
+<p>초보자가 가장 자주 혼동하는 것이 음 이름과 솔페지이다. 음 이름은 절대적이고 솔페지는 상대적이다. C4를 보면 먼저 "중앙 C, MIDI 60, 261.63 Hz"가 떠올라야지 자동으로 "do"가 아니어야 한다. C는 고정도에서 C장조일 때만 do로 불린다.</p>
+<h2>Yeban에서 하는 법</h2>
+<ol><li><p><code>P</code> 또는 <code>F7</code>을 눌러 피아노 롤을 연다. 하단 콘솔의 첫 번째 탭이다.</p></li><li><p>세로축은 음높이 행으로 이루어진다. 기본 보기에서는 16개 행(C4–E♭5)이 보이고 왼쪽에는 C가 고정된 행만 라벨이 붙는다. 더 높거나 낮은 옥타브는 스크롤하면 나온다. 행 높이와 음 이름은 같은 음높이 매핑에서 오므로, 어떤 행이 C4처럼 보이지만 실제로는 다른 음이 나오는 식의 별도 좌표계는 없다.</p>
+<figure class="fig-placeholder">[도해: ]</figure></li><li><p>편곡 영역에서 MIDI 클립을 선택하고 그리기 도구(숫자키 <code>2</code>)를 고른 뒤 C4 행을 클릭해 C4 음을 쓴다. 드래그하면 길어진다.</p></li><li><p>음을 선택한 상태에서 <code>↑</code>/<code>↓</code>는 반음, <code>Shift+↑</code>/<code>Shift+↓</code>는 한 옥타브씩 옮긴다. 음 이름과 주파수는 식 {eq:midi-frequency}을 따른다.</p></li><li><p><code>Space</code>를 눌러 재생한다. A4 = 440 Hz 기준과 비교하면 C4는 그보다 반음 아홉 개 낮아야 한다(60 대 69).</p></li></ol>
+<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="피아노 롤의 음높이 라벨과 피아노 건반 대조" loading="lazy"><figcaption>피아노 롤의 음높이 라벨과 피아노 건반 대조</figcaption></figure>
+<p>{피아노 롤의 음높이 라벨과 피아노 건반 대조}</p>
+<p><strong>아직 제공되지 않음:</strong> 이 권에서는 Yeban이 현재 제공하지 않는 스펙트럼 분석기나 자동 음높이 감지에 대해 다루지 않는다. 이후 버전에서 추가되면 존재하지 않는 버튼을 보여주는 대신 해당 절로 링크할 것이다.</p>
+<h2>실제 곡에서의 음높이와 음역</h2>
+<ul><li><p><strong>Queen, "Bohemian Rhapsody"</strong>: 도입부 발라드는 따뜻한 중음역의 피아노와 보컬에 머물다가 오페라 부분에서 가성 고음과 낮은 합창 저음으로 급히 뛰어올라, 악기를 더하지 않고 음역 폭만으로 극적인 대비를 만든다.</p></li><li><p><strong>Adele, "Someone Like You"</strong>(A장조): 피아노 아르페지오가 중저음역의 바닥을 받쳐 주고, 보컬은 벌스에서 절제된 낮은 소리로 노래하다 코러스에서 중고음역으로 올라간다. 같은 목소리가 음높이 중심의 이동만으로 감정을 끌어올린다.</p></li><li><p><strong>Jay Chou, "Sunny Day" (晴天)</strong>(G장조): 서주 어쿠스틱 기타의 깨끗한 고프렛 하모닉스가 즉각적인 밝은 후크를 세운 뒤, 보컬이 귀에 가까운 중음역으로 들어와 학교 이야기의 친밀감을 바로 전달한다.</p></li></ul>
+<h2>연습 문제</h2>
+<div class="exercise"><p class="exercise-title">연습</p><ol><li><p>MIDI 번호 60, 64, 67, 69에 해당하는 음 이름을 말하라.<br> <em>정답:</em> C4, E4, G4, A4.</p></li><li><p>A4 = 440 Hz일 때 A3와 C5의 주파수를 구하라.<br> <em>힌트:</em> A3는 A4보다 한 옥타브 낮으므로 주파수를 절반으로 줄인다. C5는 C4보다 한 옥타브 높고 C4는 약 261.63 Hz이다.<br> <em>정답:</em> A3 = 220 Hz; C5 <span class="math">≈</span> 523.25 Hz.</p></li><li><p>C4에서 G4까지 반음이 몇 개인가?<br> <em>정답:</em> 일곱 개: C–C♯–D–D♯–E–F–F♯–G.</p></li><li><p>E와 F 사이에 검은 건반이 왜 없는가?<br> <em>정답:</em> 자연음계에서 E–F는 이미 반음이기 때문이다. 검은 건반은 온음 안의 반음을 채우는 역할만 한다.</p></li><li><p>Yeban에서 C4–D4–E4–G4–G4–F4–E4–D4를 쓰고 <code>Space</code>로 재생한 뒤, 마지막 두 음을 <code>↑</code>로 반음 올려 달라진 소리를 들어 보라.<br> <em>힌트:</em> 먼저 C4 행에 맞추고 그리기 도구로 칸을 하나씩 클릭한다. 드래그로 음높이를 짐작하지 말 것.</p></li></ol></div>
+<h2>도움말 항목 지도</h2>
+<p>{}{3pt}</p>
+<div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th><th>비고</th></tr></thead><tbody><tr><td>소리의 네 가지 차원</td><td><code>music-theory-sound-dimensions</code></td><td>개념</td></tr><tr><td>음 이름과 건반</td><td><code>music-theory-note-names-keyboard</code></td><td>그림 1-2</td></tr><tr><td>옥타브와 반음</td><td><code>music-theory-octave-semitone</code></td><td>그림 1-2</td></tr><tr><td>과학적 음높이와 MIDI</td><td><code>music-theory-scientific-pitch-midi</code></td><td>식 {eq:midi-frequency}</td></tr><tr><td>평균율</td><td><code>music-theory-equal-temperament</code></td><td>표 1-1</td></tr><tr><td>음 이름, 솔페지, 숫자표기</td><td><code>music-theory-solfege-numbered-notation</code></td><td>개념</td></tr><tr><td>Yeban에서 하는 법</td><td><code>music-theory-piano-roll-pitch</code></td><td>절차</td></tr><tr><td>연습 문제</td><td><code>music-theory-ch1-practice</code></td><td>위 정답</td></tr></tbody></table></div>
+<h2>더 읽을거리</h2>
+<ul><li><p><strong>Open Music Theory, "Pitches."</strong> <a href="https://openmusictheory.github.io/pitches.html">https://openmusictheory.github.io/pitches.html</a> — 음높이, 음높이 부류, 주파수, 옥타브를 구분하고 이 장의 물리적 직관을 더해 준다.</p></li><li><p>{YouTube, "The Harmonic Series {} The Language of Sound."} <a href="https://www.youtube.com/watch?v=NBB47aLlj88">https://www.youtube.com/watch?v=NBB47aLlj88</a> — 하나의 음 안에서 배음이 어떻게 겹치는지 보여 주며 음높이와 음색을 연결한다.</p></li></ul>
+<nav class="manual-pager"><span></span><a href="ch02-rhythm-and-meter.html">리듬과 박자 →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-sound-and-pitch.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

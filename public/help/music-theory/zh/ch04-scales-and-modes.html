@@ -4,7 +4,7 @@
 <title>音阶与调式 — \bookname\\[0.3em]\large 从零开始的音高、节奏与和声 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">\bookname\\[0.3em]\large 从零开始的音高、节奏与和声</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">\bookname\\[0.3em]\large 从零开始的音高、节奏与和声</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
 <p></p>
 <h1>音阶与调式</h1>
 <blockquote class="classquote"><p>宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。</p><cite>《礼记·乐记·乐本》</cite><p class="gloss">五声各有位置与角色，次序一乱，声音就不顺。调式也是这样：先选一个主音，再让其余音围绕它排成有中心的音阶。古人用政治作比喻，你只需记住“音阶内部要有稳定关系”。</p></blockquote>
@@ -96,8 +96,8 @@
 </ul>
 <nav class="manual-pager"><a href="ch03-intervals.html">← 音程</a><span></span><a href="ch05-chords.html">和弦 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch04-scales-and-modes.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch04-scales-and-modes.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();

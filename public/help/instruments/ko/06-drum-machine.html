@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>드럼 머신 — 악기와 신시사이저 — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<h1>드럼 머신</h1>
+<blockquote class="classquote"><p>鼓无当于五声，五声弗得不和。</p><cite>《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)</cite><p class="gloss">번역: 북은 다섯 음 가운데 자리를 차지하지 않지만, 북이 없으면 다섯 음이 조화를 이루지 못한다. 참고: 드럼 머신은 멜로디를 담지 않지만, 그루브가 서 있는지를 결정한다.</p></blockquote>
+<p>Yeban의 "드럼 머신"은 현재 <strong>생성 경로</strong>이며, 16스텝 에디터를 갖춘 하드웨어 스타일 드럼 머신이 아닙니다. 스타일을 고르고 복잡도／강도／스윙／마디／시드를 정하면, 편집 가능한 MIDI 드럼 패턴을 생성하면서 키트와 이펙트 체인 함께 설치합니다. 음색 경로는 두 가지입니다 — 어쿠스틱 계열은 SFZ 샘플 키트를 바인딩하고, 일렉트로닉 계열은 내장 신스 드럼 머신을 설치합니다. 이 장에서는 먼저 드럼 음색과 스텝 시퀀싱을 설명한 뒤, Yeban이 실제로 할 수 있는 일과 할 수 없는 일을 다룹니다.</p>
+<h2>두 가지 음색 경로</h2>
+<p class="table-caption">두 드럼 키트 경로</p><div class="table-wrap"><table><thead><tr><th>계열</th><th>음원</th><th>키</th><th>스타일</th></tr></thead><tbody><tr><td>어쿠스틱</td><td>Virtuosity Drums basic kit (SFZ, GM 매핑)</td><td>바인딩된 SFZ 프로그램의 키 맵에 따름</td><td>boombap / funk / jazz / pop / rnb / rock</td></tr><tr><td>일렉트로닉</td><td>내장 신스 드럼 머신 <code>Yeban Drum Kit (Synth)</code></td><td>핵심 5키 + 선택 9키</td><td>drill / edm / hiphop / house / lofi / phonk / techno / trap</td></tr></tbody></table></div>
+<p>한 트랙은 오직 하나의 음원만 담을 수 있으므로 어쿠스틱과 일렉트로닉은 같은 트랙에서 병행할 수 없습니다. 샘플 키트와 신스 드럼 머신을 함께 쓰려면 두 개의 트랙을 쓰세요. 일렉트로닉 키 맵은 GM 타악기입니다: 핵심 36 킥, 38 스네어, 39 클랩, 42 클로즈 해트, 46 오픈 해트; 선택 37 림, 43/45/48 로우／미드／하이 톰, 49 크래시, 51 라이드, 56 카우벨, 82 셰이커, 35 독립 808 베이스.</p>
+<p>어쿠스틱 키 맵은 바인딩된 SFZ 프로그램을 따르므로 일렉트로닉의 46 오픈-해트 규칙을 무비판적으로 적용하지 마세요. 어떤 어쿠스틱 프로그램은 오픈 해트를 42에 접어 두고 CC4 페달로 제어합니다. Yeban 기본 basic 키트가 어떤 맵을 쓰는지는 이 장의 일렉트로닉 표가 아니라 실제 SFZ 파일에 달려 있습니다.</p>
+<h2>드럼 음색은 어떻게 합성되는가</h2>
+<p>일렉트로닉 드럼 머신에는 13개의 보이스가 있으며, 모두 <strong>합성 레시피</strong>이지 회로 수준의 808/909 모델이 아닙니다. 트랜지스터도, 연산 증폭기도, 노드 임피던스도, 부품 공차도 없습니다. 같은 파라미터는 항상 같은 결과를 냅니다. 이를 분명히 밝혀 둡니다. "808처럼 들린다"는 것과 "808을 모델링한다"는 것은 다릅니다.</p>
+<p class="table-caption">네 핵심 보이스의 합성 구조</p><div class="table-wrap"><table><thead><tr><th>보이스</th><th>합성 구조</th><th>주요 파라미터</th></tr></thead><tbody><tr><td>Kick</td><td><code>glide_hz</code>에서 <code>tune_hz</code>로 지수적으로 내려가는 사인파 + 지수 진폭 엔벨로프</td><td>튠, 글라이드 시작, 글라이드 시간, 디케이, 레벨, 팬</td></tr><tr><td>Snare</td><td>고정 주파수 사인파 두 개 합산 + 노이즈 밴드, 각각 별도 엔벨로프</td><td>톤 주파수／비／디케이, 노이즈 밴드 경계, 노이즈 디케이, 레벨</td></tr><tr><td>Hi-hat</td><td>비조화 사각파 여섯 개 합산 → 대역통과 근사 → 매우 빠른 디케이; 클로즈와 오픈이 레시피 공유</td><td>기본 주파수, 경계, 클로즈／오픈 디케이, 레벨</td></tr><tr><td>Clap</td><td>대역통과된 화이트 노이즈 × 여러 짧은 온셋; 마지막 온셋이 긴 테일을 지님</td><td>경계, 버스트 수, 버스트 간격／디케이, 테일 디케이</td></tr></tbody></table></div>
+<p>여기서 "대역통과"는 로우패스 스테이지들로 만든 근사입니다 — <code>hihat_highpass_hz</code>는 그 로우패스 스테이지의 코너이지 대역통과의 하단 경계가 아니며, 실제 통과대역은 이름보다 좁습니다. 스네어의 <code>tone_level</code>과 <code>noise_level</code>은 두 성분의 레벨이지 RMS 비가 아닙니다. 이 이름들을 하드웨어 물리량으로 취급하면 컨트롤을 반대로 돌리게 됩니다.</p>
+<p>나머지 아홉 보이스는 세 톰(로우／미드／하이, 하나의 톰 파라미터 세트 공유), 림, 셰이커, 카우벨, 크래시, 라이드, 독립 808 베이스입니다. 각각 고유한 주파수, 디케이, 레벨, 팬을 갖지만 구조는 여전히 "파형／노이즈 + 엔벨로프 + 필터"이며, 회로 모델이 아니라 레시피입니다. 킥, 스네어, 808은 모든 공장 스타일에서 엄격히 센터이며, 나머지 보이스의 팬은 스타일별이지 전역이 아닙니다.</p>
+<p>드럼 머신에는 16개의 슬롯이 있습니다. 17번째 동시 트리거는 울고 있는 슬롯 하나를 가로챕니다. 클로즈 해트 트리거는 울고 있는 모든 오픈 해트를 페이드 아웃합니다(그 반대는 성립하지 않습니다 — 오픈 해트는 클로즈 해트를 죽이지 않습니다). 그 밖의 choke 그룹, 보이스별 독립 출력, 보이스별 sends는 없습니다.</p>
+<h2>스텝 시퀀싱</h2>
+<p>공장 스타일의 한 마디는 16개의 16분음 스텝입니다(PPQ 960, 4박자／마디 <span class="math">Rightarrow</span> 스텝당 240 틱). 각 스텝은 세 가지를 저장합니다: 벨로시티, 래칫, 티어.</p>
+<figure class="fig-placeholder">[도해: ]</figure>
+<p>C／S／E 표시는 티어 0／1／2를 나타낼 뿐, 어떤 스타일의 실제 패턴도 아닙니다. 티어는 "골격／표준／필" 레이어입니다: 복잡도 34 미만은 티어 0만, 34–66은 티어 0+1, 67 이상은 세 티어 모두를 쓰며, 시드 해시를 사용해 스네어가 주된 타격 옆의 빈 스텝에 낮은 벨로시티의 고스트 노트를 추가하게 합니다. 복잡도가 높다는 것은 스타일이 달라지는 것이 아니라 더 조밀해지는 것입니다.</p>
+<p>강도는 티어를 바꾸지 않고 벨로시티만 바꿉니다: 계수는 <span class="math">0.55 + 0.45 ×</span> 강도/100 입니다. 강도 100은 프리셋의 원래 벨로시티와 같고, 강도 0은 55%로 압축합니다. 스윙은 퍼밀 단위이며 500이 스트레이트이고, 값이 클수록 홀수 16분 스텝을 더 늦춥니다. UI는 500–700을 받고 생성 코어 자체는 500–1000을 받습니다. 래칫은 한 스텝을 최대 8개의 서브 히트로 나누며 서브 히트 벨로시티는 <span class="math">0.85 + 0.15 × k/n</span>로 스케일됩니다. 이는 "같은 스텝을 재트리거"가 아니라 한 스텝 안의 여러 온셋입니다.</p>
+<p>필은 "필 요청됨, 프리셋에 필 있음, 전체 마디 <span class="math">≥q</span> 2"일 때만 적용됩니다: 마지막 마디가 필 레인 표로 완전히 대체되고, 필에 없는 레인은 그 마디에서 쉽니다. 멜로디 레인은 선택적 네 번째 요소인 피치를 가질 수 있지만 카우벨과 808 레인에 한하며, 생성은 이를 온셋별 전치가 아니라 상수 피치-밴드 곡선으로 기록합니다.</p>
+<p>결정론은 하드 계약입니다: 같은 스타일, 같은 파라미터, 같은 시드 <span class="math">Rightarrow</span> 바이트 동일한 클립. 유일한 무작위 원천은 고스트 노트 결정이며, 시드, GM 키, 전역 스텝의 순수 해시로서 시계도 전역 상태도 읽지 않습니다.</p>
+<h2>드럼 프리셋과 생성 결과</h2>
+<p>프로그램에는 14개의 공장 스타일 프리셋이 컴파일되어 있고 UI가 고정 순서로 나열합니다. "스타일 파일 가져오기"나 "사용자 스타일 저장" 항목은 없습니다. 스타일은 "루프"가 아니라 드럼 레인, 티어, 래칫, 레이어, 필, 레인별 체인, 이펙트, 버스를 담은 레시피입니다.</p>
+<p>새 드럼 트랙을 생성할 때 Yeban은 다음을 수행합니다:</p>
+<ol><li><p>"&lt;프리셋&gt; Drums"라는 이름의 트랙을 −6 dB로 만들고 마스터 버스로 라우팅합니다. 프리셋에 드럼 버스가 있으면 먼저 글루 컴프레션과 Soft Clipper를 갖춘 <code>AuxReturn</code> 드럼 버스를 만듭니다. 드럼 트랙이 버스에 먹이고, 버스가 마스터에 먹입니다.</p></li><li><p>대상 트랙에 아직 음원이 없으면 계열별로 기본 키트를 설치합니다 — 어쿠스틱은 Virtuosity basic SFZ를 바인딩하고, 일렉트로닉은 신스 드럼 머신을 삽입합니다. 기존 음원은 그대로 두며, 사용자의 키트가 우선합니다.</p></li><li><p>프리셋의 <code>fx</code> 레이어를 추가합니다 — 채널 스트립과 리버브가 기본이고, 일부 스타일은 테이프, 딜레이, 트랜지언트 셰이핑, 비트 크러싱, 노이즈도 지닙니다. 같은 계열의 기존 바이패스 아닌 이펙트를 중복하지 않으며, 사용자 이펙트가 우선합니다.</p></li><li><p>프리셋의 <code>lane_chains</code>를 기록합니다. 기존 사용자 레인 체인은 덮어쓰지 않습니다.</p></li><li><p>프리셋의 <code>automation</code>을 기록합니다. 같은 대상의 기존 사용자 레인은 건너뜁니다.</p></li><li><p>MIDI 클립과 배치를 추가합니다 — 틱 0에서 시작하며 길이는 마디 × 마디당 틱입니다.</p></li></ol>
+<p>현재 선택이 MIDI 트랙(마스터 버스 아님)이면 생성 결과가 그 트랙에 놓이고, 선택이 오디오 트랙, 보조 트랙, 마스터 버스, 또는 아무것도 아니면 새 드럼 트랙이 만들어집니다. 새 트랙 경로에서만 드럼 버스가 만들어지며, 기존 트랙은 라우팅을 유지하고 새 버스를 얻지 않습니다.</p>
+<figure class="fig-placeholder">[도해: ]</figure>
+<h2>대화상자 사용하기</h2>
+<p>진입점은 "Edit → Drum Generation (Drums)..."입니다. 대화상자 왼쪽 열은 14개 스타일을 나열하고, 오른쪽 열에는 다섯 개의 텍스트 필드, 마지막 마디 필 토글, 대상 트랙 줄, "Generate" 버튼이 있습니다.</p>
+<p class="table-caption">드럼 생성 대화상자의 컨트롤</p><div class="table-wrap"><table><thead><tr><th>컨트롤</th><th>의미</th><th>범위</th><th>기본값</th></tr></thead><tbody><tr><td>Style</td><td>공장 프리셋, 하나 선택</td><td>14개 항목</td><td>첫 항목</td></tr><tr><td>Complexity</td><td>밀도／레이어</td><td>0–100</td><td>50</td></tr><tr><td>Intensity</td><td>벨로시티 스케일링</td><td>0–100</td><td>80</td></tr><tr><td>Swing</td><td>홀수 16분 지연 (퍼밀)</td><td>UI 500–700</td><td>프리셋 값</td></tr><tr><td>Bars</td><td>생성 길이</td><td>1–16</td><td>4</td></tr><tr><td>Base seed</td><td>고스트 노트 해시의 솔트</td><td>u64</td><td>프로젝트 시드</td></tr><tr><td>Last-bar fill</td><td>마지막 마디를 필로 대체</td><td>켜기／끄기</td><td>켜기</td></tr></tbody></table></div>
+<p>스타일을 고르면 스윙 필드가 그 스타일의 고정값으로 채워지고, 비어 있는 복잡도／강도／마디는 각각 50, 80, 4로 채워지며, 빈 시드는 프로젝트 시드를 씁니다. 파싱 실패 시 대화상자를 열어 둔 채 오류 줄에 이유를 쓰고 아무것도 제출하지 않습니다. 같은 스타일과 파라미터로 두 번 생성하면 바이트 동일한 클립 내용이 나옵니다.</p>
+<figure class="manual-fig"><img src="figures/drum-gen-dialog.png" alt=""Drum Generation" 대화상자가 열려 있다: 왼쪽에 스타일 목록, 오른쪽에 복잡도／강도／스윙／마디／시드／필, 하단에 대상 트랙 줄과 "Generate" 버튼." loading="lazy"><figcaption>"Drum Generation" 대화상자가 열려 있다: 왼쪽에 스타일 목록, 오른쪽에 복잡도／강도／스윙／마디／시드／필, 하단에 대상 트랙 줄과 "Generate" 버튼.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-track-device-rack.png" alt="생성된 일렉트로닉 드럼 트랙이 디바이스 랙에서 신스 드럼 머신, 채널 스트립, 리버브, 선택적 딜레이를 보여 준다; 파라미터는 읽기 전용." loading="lazy"><figcaption>생성된 일렉트로닉 드럼 트랙이 디바이스 랙에서 신스 드럼 머신, 채널 스트립, 리버브, 선택적 딜레이를 보여 준다; 파라미터는 읽기 전용.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-clip-piano-roll.png" alt="생성된 드럼 클립이 피아노 록에서 MIDI 노트 열로 나타나며, 키와 벨로시티별로 편집 가능." loading="lazy"><figcaption>생성된 드럼 클립이 피아노 록에서 MIDI 노트 열로 나타나며, 키와 벨로시티별로 편집 가능.</figcaption></figure>
+<h2>Yeban에 없는 것</h2>
+<ul><li><p><strong>16스텝 에디터 없음.</strong> 드럼 생성은 "템플릿 + 규칙 변환"이며, 스텝을 하나씩 켜는 그리드가 아닙니다. 생성된 MIDI 클립은 편곡과 피아노 롤에서 편집할 수 있지만 전용 드럼 스텝 그리드는 없습니다.</p></li><li><p><strong>사용자 키트／스타일 저장 항목 없음.</strong> 14개 스타일은 공장 읽기 전용이며, 디바이스 카드는 드럼 파라미터를 보여 주지만 킥 튠이나 스네어 디케이를 돌릴 수는 없습니다.</p></li><li><p><strong>808/909 회로 모델링 없음.</strong> 13개 보이스는 합성 레시피이며, "808/909"는 트랜지스터 수준 아날로그 모델링이 아니라 파라미터 수준 레시피이고 부품 편차도 없습니다.</p></li><li><p><strong>보이스별 독립 출력, 보이스별 sends, 병렬 컴프레션 없음.</strong> 드럼 머신은 합산 출력(보이스별 팬 포함)이며, 별도 출력을 가진 랙이 아닙니다.</p></li><li><p><strong>두 번째 choke 그룹 없음.</strong> 클로즈 해트만 오픈 해트를 죽이며, 크래시, 톰 등은 choke가 없습니다.</p></li><li><p><strong>같은 트랙에 두 번째 신스 드럼 머신 없음.</strong> 한 트랙에 한 음원; 어쿠스틱과 일렉트로닉을 겹치려면 두 트랙을 쓰세요.</p></li></ul>
+<h2>도움말 주제 매핑</h2>
+<p class="table-caption">6장 도움말 주제 매핑</p><div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>두 가지 음색 경로</td><td><code>drum-families</code></td></tr><tr><td>드럼 음색은 어떻게 합성되는가</td><td><code>drum-voice-synthesis</code></td></tr><tr><td>스텝 시퀀싱</td><td><code>drum-step-sequencing</code></td></tr><tr><td>드럼 프리셋과 생성 결과</td><td><code>drum-presets-generation</code></td></tr><tr><td>대화상자 사용하기</td><td><code>drum-dialog</code></td></tr><tr><td>Yeban에 없는 것</td><td><code>drum-current-limits</code></td></tr></tbody></table></div>
+<h2>더 읽을거리</h2>
+<ul><li><p><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Sound On Sound 리뷰: 드럼 머신과 리듬 도구 리뷰를 읽고 스텝 시퀀싱, 음색, 그루브의 트레이드오프를 보완합니다.</p></li><li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha 악기 가이드: 어쿠스틱 타악기의 소리 발생과 연주를 통해 드럼 키트의 역할을 이해합니다.</p></li></ul>
+<nav class="manual-pager"><a href="05-physical-modeling.html">← 물리 모델링 악기</a><a href="07-plugin-instruments.html">플러그인 악기 →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="06-drum-machine.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

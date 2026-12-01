@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단축키 및 명령 레퍼런스 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<h1>단축키 및 명령 레퍼런스</h1>
+<p>% Yeban 사용자 가이드 — 제9장: 단축키 및 명령 레퍼런스 (한국어) % T-FIX-1306: docs/manual-latex/user-guide/en/chapters/ch09-shortcuts.tex 에서 번역. % 출처: cli.rs SHORTCUTS (단일 권위 테이블), help.rs 앱 내 레퍼런스, % docs/manual/README.md 작성 규칙 (수기로 복사한 두 번째 키 테이블 금지).</p>
+<h1>단축키 및 명령 레퍼런스</h1>
+<blockquote class="classquote"><p>以无厚入有间，恢恢乎其于游刃必有余地矣。</p><cite>《庄子·养生主》</cite><p class="gloss">한국어 번역: “두께 없는 칼날로 틈이 있는 곳에 들어가니, 넓고도 여유로워 칼날을 놀리기에 반드시 남는 자리가 있다.” 단축키는 자주 쓰는 동작을 막힘없이 이어 준다. 손이 길을 익히면 마음은 온전히 음악에 머물 수 있다.</p></blockquote>
+<p>Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 <span class="math">→</span> 단축키에 표시되는 표가 그것이며, <code>yeban-app –print-shortcuts</code>가 출력하는 표와 완전히 동일하다. 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.</p>
+<h2>앱 내부 도움말과 공유되는 정책 표</h2>
+<h3>이 장에서 전체 표를 복사하지 않는 이유</h3>
+<p>정책 표는 계속 진화하며, 어떤 키가 구현되었고 어떤 키가 호스트에서 “바인딩되었으나 아직 미구현”인지 행마다 표시한다. 수기로 복사한 표는 금방 낡아 “미구현” 항목을 “사용 가능”으로 오해하게 만들 수 있다. 따라서 이 장은 두 가지만 수행한다. 표준 키 표기법을 설명하고, 작업 흐름별 고빈도 동작을 추려 소개하는 것이다.</p>
+<h3>표준 표기법과 플랫폼별 치환</h3>
+<p>이 표는 크로스 플랫폼 표준 표기인 <code>Cmd/Ctrl+</code>를 유지한다. macOS에서는 <code>Cmd+</code>로, 그 외 플랫폼에서는 <code>Ctrl+</code>로 표시된다. 즉 Windows의 <code>Ctrl+S</code>와 macOS의 <code>Cmd+S</code>는 동일한 표준 바인딩이다. “(not implemented)”로 표시된 키는 바인딩되어 동작으로 해석되지만 호스트에 아직 구현이 없어 입력을 거부하는 상태이며, 키 자체가 고장 난 것이 아니다.</p>
+<h2>작업 흐름별 주요 단축키</h2>
+<p>아래 키들은 모두 정책 표에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다.</p>
+<h3>프로젝트 및 편집</h3>
+<dl><dt>Cmd/Ctrl+N</dt><dd><p>새 MIDI 신스 트랙을 만든다.</p></dd><dt>Cmd/Ctrl+O</dt><dd><p>프로젝트를 연다.</p></dd><dt>Cmd/Ctrl+S</dt><dd><p>프로젝트를 저장한다. Cmd/Ctrl+Shift+S는 다른 이름으로 저장이다.</p></dd><dt>Cmd/Ctrl+Z</dt><dd><p>실행 취소(Undo). Cmd/Ctrl+Shift+Z는 다시 실행(Redo)이다.</p></dd><dt>Tab</dt><dd><p>뷰를 전환한다(캔버스 포커스일 때만). F5는 세션 뷰, F6은 편곡 뷰다.</p></dd></dl>
+<h3>편곡 및 클립 편집</h3>
+<dl><dt>Space</dt><dd><p>재생/일시정지. Shift+Space는 커서 위치부터 이어서 재생한다.</p></dd><dt>Enter</dt><dd><p>시작 지점으로 돌아간다. C는 구간 반복(Cycle) 재생을 전환한다.</p></dd><dt>Cmd/Ctrl+T</dt><dd><p>선택한 클립을 재생 헤드 위치에서 분할한다.</p></dd><dt>Cmd/Ctrl+C / V / X</dt><dd><p>클립을 복사 / 붙여넣기 / 잘라내기 한다.</p></dd><dt>Cmd/Ctrl+= / -</dt><dd><p>타임라인을 가로로 확대/축소한다.</p></dd><dt>Cmd/Ctrl+Up/Down</dt><dd><p>트랙을 세로로 축소/확대한다.</p></dd></dl>
+<h3>하단 콘솔 및 패널</h3>
+<dl><dt>P / F7</dt><dd><p>피아노 롤, X / F8 믹서 콘솔, F9 디바이스 랙, F3 콘솔 디바이스 스택을 전환한다.</p></dd><dt>I</dt><dd><p>왼쪽 인스펙터를 표시하거나 숨긴다.</p></dd><dt>Cmd/Ctrl+Shift+A</dt><dd><p>오토메이션 레인을 표시한다.</p></dd><dt>Cmd/Ctrl+Shift+B</dt><dd><p>통합 브라우저(사운드/샘플/프리셋/이펙트)를 연다.</p></dd><dt>E</dt><dd><p>에디터 뷰를 전환한다.</p></dd></dl>
+<h3>녹음 및 기타</h3>
+<dl><dt>R</dt><dd><p>녹음을 켜거나 끈다.</p></dd><dt>Cmd/Ctrl+Shift+H</dt><dd><p>타임머신(Time Machine)을 연다.</p></dd><dt>Esc</dt><dd><p>명령 팔레트 / 핫스팟 오버레이를 닫는다.</p></dd></dl>
+<h3>IME 입력 예외</h3>
+<p>텍스트 입력 및 IME 조합 모드에서는 F5/F6을 제외한 모든 키가 입력기에 의해 소비되며 위의 동작을 실행하지 않는다. 이는 글자를 입력할 때 단축키가 오작동하지 않도록 의도된 설계다. 정책 표에는 “캔버스 포커스”와 “텍스트 입력 + IME 조합”을 구분해 설명하는 별도 열이 있다.</p>
+<figure class="manual-fig"><img src="figures/ch09-shortcuts-panel.png" alt="표준 표기, 키, 동작 및 구현 상태 열을 보여 주는 도움말 <span class="math">→</span> 단축키 패널" loading="lazy"><figcaption>표준 표기, 키, 동작 및 구현 상태 열을 보여 주는 도움말 <span class="math">→</span> 단축키 패널</figcaption></figure>
+<figure class="fig-placeholder">[도해: 권위 있는 단일 원본은 앱 내 레퍼런스와 {–print-shortcuts]</figure>
+<h2>도움말 토픽 매핑</h2>
+<p class="table-caption">이 장의 각 절 <span class="math">→</span> 앱 내부 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>공유 정책 표 / 표기법</td><td><code>shortcuts-policy-table</code></td></tr><tr><td>프로젝트 및 편집</td><td><code>shortcuts-project-edit</code></td></tr><tr><td>편곡 및 클립</td><td><code>shortcuts-arrange</code></td></tr><tr><td>콘솔 및 패널</td><td><code>shortcuts-panels</code></td></tr><tr><td>녹음 및 기타</td><td><code>shortcuts-record-misc</code></td></tr><tr><td>IME 입력 예외</td><td><code>shortcuts-ime-exception</code></td></tr></tbody></table></div>
+<p>{할 수 있게 되는 것} 작업 흐름별로 고빈도 단축키를 찾고, <code>Cmd/Ctrl+</code> 플랫폼 치환 규칙을 이해하며, 전체 목록은 이 장이 아니라 앱 내부 레퍼런스에 있음을 파악한다.</p>
+<p>{실습 과제} 도움말 <span class="math">→</span> 단축키를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. <code>yeban-app –print-shortcuts</code>를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 “프로젝트 열기 <span class="math">→</span> 클립 분할 <span class="math">→</span> 저장”을 수행해 보라.</p>
+<nav class="manual-pager"><a href="ch08-export-sharing.html">← 내보내기와 공유</a><a href="ch10-entry-points.html">터미널 및 자동화 진입점 →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch09-shortcuts.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

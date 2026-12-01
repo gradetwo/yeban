@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오토메이션과 모듈레이션 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<h1>오토메이션과 모듈레이션</h1>
+<blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</cite><p class="gloss">길이 막히면 변하고, 변하면 통하고, 통하면 오래간다. 오토메이션은 파라미터가 시간에 따라 변하게 한다. 변화가 있으면 소리는 살아 있다.</p></blockquote>
+<p>오토메이션은 파라미터가 시간에 따라 변하게 합니다. 커브를 그리거나, 재생하면서 움직임을 녹음하세요. 이 장에서는 레인을 표시하는 방법, 네 가지 쓰기 모드의 의미, 그리고 현재 빌드에서 모듈레이션의 실제 경계를 다룹니다.</p>
+<h2>오토메이션 커브와 쓰기 모드</h2>
+<h3>레인 표시하기</h3>
+<p>어레인지 영역에서 A를 누르거나, 보기 메뉴의 오토메이션 스위치 (Cmd/Ctrl+Shift+A)를 사용해 오토메이션 레인을 표시하세요. 마스터가 아닌 트랙마다 대상 파라미터별로 레인을 가질 수 있습니다. 레인에는 정점을 시간 순서대로 이은 폴리라인이 들어 있고, 가로축은 어레인지 타임라인과 일치하므로 클립 위치에 맞춰 커브를 바로 읽을 수 있습니다.</p>
+<figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="어레인지 영역에 펼쳐진 오토메이션 레인. 정점이 있는 파라미터 커브가 보인다." loading="lazy"><figcaption>어레인지 영역에 펼쳐진 오토메이션 레인. 정점이 있는 파라미터 커브가 보인다.</figcaption></figure>
+<h3>커브 그리고 편집하기</h3>
+<p>레인의 폴리라인은 정점들로 이루어집니다. 정점을 추가하면 해당 시점의 파라미터 값이 정해지고, 이웃한 정점 사이는 보간됩니다. 정점을 드래그하면 시간이나 값을 바꿀 수 있고, 정점을 삭제하면 커브가 빈틈을 가로질러 다시 이어집니다. 커브는 프로젝트와 함께 저장되고, 재생 중에 파라미터를 움직이며, 익스포트에도 적용됩니다.</p>
+<h3>네 가지 쓰기 모드</h3>
+<p>Yeban의 모델은 네 가지 오토메이션 쓰기 모드를 정의합니다. 이를 알면 의도하지 않은 커브를 녹음하는 일을 피할 수 있습니다.</p>
+<dl><dt>Off</dt><dd><p>기본값입니다. 재생 중에는 아무것도 쓰지 않으며, 파라미터를 손으로 바꿔도 커브는 바뀌지 않습니다.</p></dd><dt>Write</dt><dd><p>재생 중에 파라미터를 바꾸면, 명시적으로 멈출 때까지 계속 씁니다.</p></dd><dt>Touch</dt><dd><p>파라미터를 실제로 만지고 있는 동안에만 씁니다. 손을 떼면 즉시 멈춥니다. 한 번만 살짝 바로잡을 때 좋습니다.</p></dd><dt>Latch</dt><dd><p>한 번 만지면 손을 뗀 뒤에도 명시적으로 멈출 때까지 계속 씁니다. 페이더 움직임 전체를 고정할 때 좋습니다.</p></dd></dl>
+<p class="table-caption">쓰기 모드 비교</p><div class="table-wrap"><table><thead><tr><th>모드</th><th>놓은 뒤</th></tr></thead><tbody><tr><td>Off</td><td>쓰지 않음</td></tr><tr><td>Write</td><td>계속 씁니다(명시적으로 멈출 때까지)</td></tr><tr><td>Touch</td><td>즉시 멈춤</td></tr><tr><td>Latch</td><td>계속 씁니다(명시적으로 멈출 때까지)</td></tr></tbody></table></div>
+<h2>파라미터 바인딩과 LFO</h2>
+<h3>파라미터 바인딩하기</h3>
+<p>오토메이션 레인은 특정 트랙의 특정 파라미터에 바인딩됩니다. 대상을 고른 뒤 그 레인에 그리세요. 디바이스 파라미터(예: 인서트 이펙트의 파라미터)도 오토메이션 대상이 될 수 있습니다. 디바이스를 삽입한 뒤 레인의 대상 목록에서 해당 파라미터를 고르세요. 파라미터 변경과 오토메이션 쓰기는 하나의 커밋 경로를 공유하므로, 실행 취소가 단계별로 되돌립니다. 프로젝트가 기록하지 못한 커브 변경이 생기지 않습니다.</p>
+<h3>실제 LFO 경계</h3>
+<p>Yeban의 DSP 코어는 <strong>글로벌 LFO</strong>(저주파 발진기)를 실제로 구현합니다. 모든 보이스가 공유하고 블록 단위로 평가되며 파형을 고를 수 있습니다. 하지만 주의하세요. 이 LFO는 신시사이저의 모듈레이션 입력에 <strong>아직 연결되지 않았습니다</strong>. GUI에서 LFO 노브를 돌려 비브라토나 필터 스윕이 나오기를 기대하지 마세요. 그 모듈레이션 경로는 아직 발전 중입니다.</p>
+<figure class="fig-placeholder">[도해: 오토메이션 흐름과 LFO 경계: 실선은 사용 가능한 경로, 점선은 아직 연결되지 않은 모듈레이션]</figure>
+<p>그래서 이 장에서는 비브라토나 필터 스윕을 사용 가능한 기능으로 설명하지 않습니다. GUI에서 해당 컨트롤을 찾을 수 없다면 아직 연결되지 않은 것입니다. 놓친 것이 아닙니다.</p>
+<h2>도움말 주제 매핑</h2>
+<p class="table-caption">이 장의 절 <span class="math">→</span> 앱 내 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 주제</th></tr></thead><tbody><tr><td>레인 표시하기</td><td><code>automation-show-lanes</code></td></tr><tr><td>커브 그리고 편집하기</td><td><code>automation-edit-curve</code></td></tr><tr><td>쓰기 모드</td><td><code>automation-write-modes</code></td></tr><tr><td>파라미터 바인딩하기</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO 경계</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table></div>
+<p>{이 장을 마친 뒤 할 수 있는 것} 오토메이션 커브를 표시하고 편집할 수 있고, Off/Write/Touch/Latch를 설명할 수 있으며, LFO가 DSP 코어에는 있지만 신시사이저에는 아직 연결되지 않았다는 것을 알게 됩니다.</p>
+<p>{실습해 보기} 트랙에서 오토메이션 레인을 펼치고 볼륨 파라미터를 고른 뒤, 재생하면서 Touch 모드로 볼륨을 살짝 움직여 만진 구간만 쓰였는지 확인하세요. 다시 Off로 바꾼 뒤 정점을 손으로 드래그하고 귀로 비교하세요. 마지막으로 LFO 비브라토 컨트롤을 찾아보고 현재는 제공되지 않는다는 것을 확인하세요.</p>
+<nav class="manual-pager"><a href="ch05-recording-audio.html">← 녹음과 오디오 편집</a><a href="ch07-mixer-overview.html">믹서 개요 →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch06-automation-modulation.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

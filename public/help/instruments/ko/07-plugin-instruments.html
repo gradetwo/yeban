@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>플러그인 악기 — 악기와 신시사이저 — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
+<body><main class="manual-page">
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">악기와 신시사이저</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
+<h1>플러그인 악기</h1>
+<blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>『시경·소아·학명』 / The Book of Songs, "Minor Odes, He Ming"</cite><p class="gloss">번역: 다른 산의 돌로 옥을 갈 수 있다. 참고: 서드파티 플러그인 악기는 외부 음원을 들여오지만 — 먼저 스캔, 로드, 오프라인 렌더링의 경계를 이해하라.</p></blockquote>
+<p>플러그인 악기는 서드파티 음원을 Yeban으로 들여온다: 로컬 VST3를 스캔하고, 악기 클래스를 고르고, 현재 MIDI 트랙에 로드하면 프로젝트에 “외부 악기” 디바이스가 생긴다. 이는 내장 신시사이저나 SFZ 샘플러와 같은 구현이 아니다: 파라미터는 Yeban의 디바이스 카드에 없고, 실시간 재생은 이것을 실행하지 않는다. 실제 소리는 오프라인 익스포트와 전곡 미리보기에서 난다. 이 장은 그 실제 경로를 따르며, “스캔할 수 있다”를 “실시간으로 연주할 수 있다”로 바꾸지 않는다.</p>
+<h2>지원 범위</h2>
+<p class="table-caption">플러그인 포맷과 실행 범위</p><div class="table-wrap"><table><thead><tr><th>포맷</th><th>스캔</th><th>로드</th><th>실행</th></tr></thead><tbody><tr><td>VST3 악기</td><td>예</td><td>예, <code>ExternalInstrument</code>로서</td><td>실시간 아님; 오프라인 익스포트/전곡 미리보기가 첫 번째를 실행</td></tr><tr><td>VST3 효과</td><td>예</td><td>예, <code>ExternalEffect</code>로서</td><td>오프라인: 바이패스되지 않은 첫 번째 바인딩 효과가 선택 (이 장의 범위 아님)</td></tr><tr><td>CLAP</td><td>미제공</td><td>미제공</td><td>호스트 문서에 “VST3 우선, CLAP은 이후”라 했으나 현재 CLAP 항목 없음</td></tr><tr><td>AU / Audio Unit</td><td>미제공</td><td>미제공</td><td>패널은 VST3만 나열한다</td></tr></tbody></table></div>
+<p>UI는 VST3만 나열한다: 스캔, 행 상태, 경로, 대상 트랙, 로드 버튼이 모두 “플러그인 및 ARA” 패널에 있다. CLAP과 AU는 현재 패널에 없으므로, 아키텍처 문서의 CLAP 라이선스 메모로부터 포맷 지원을 추론하지 말라.</p>
+<h2>진입점과 스캔</h2>
+<p>진입점은 두 가지다: 디바이스 랙의 로컬 동작 줄에 있는 “플러그인” 버튼과, 빈 디바이스 체인의 “+ 플러그인 및 ARA...”. 둘 다 같은 “플러그인 및 ARA” 패널을 연다.</p>
+<p class="table-caption">플러그인 패널의 스캔 및 로드 컨트롤</p><div class="table-wrap"><table><thead><tr><th>컨트롤</th><th>목적</th><th>값</th><th>비고</th></tr></thead><tbody><tr><td>추가 스캔 디렉터리</td><td>기본 검색 경로에 추가</td><td>여러 개, <code>;</code>로 구분</td><td>스캔에만 영향; 로드는 여전히 경로 게이트를 거침</td></tr><tr><td>스캔</td><td>로컬 VST3를 읽어 클래스마다 한 줄</td><td>—</td><td>불량 플러그인은 빨간 실패 행으로 남으며 패널이 중단되지 않음</td></tr><tr><td>행</td><td>한 줄에 한 클래스</td><td>클래스/ 공급자/ 악기 또는 효과/ ARA/ 사용 가능</td><td>모듈 수준 실패는 클래스 이름이 비어 있음</td></tr><tr><td>현재 트랙에 로드</td><td>검증 로드 후 디바이스 정의 기록</td><td>사용 가능한 행만</td><td>실패 텍스트는 결과 줄로; 기본 대체 없음</td></tr></tbody></table></div>
+<p>기본 검색 경로는 플랫폼별이다: Linux는 <code>/.vst3</code>와 <code>/usr/lib/vst3</code>를 쓰고, macOS는 <code>/Library/ Audio/ Plug-Ins/ VST3</code>와 <code>/Library/Audio/Plug-Ins/VST3</code>를, Windows는 <code>%COMMON PROGRAMFILES%/ VST3</code>를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리는 조용히 건너뛴다.</p>
+<p>주의: 스캔 디렉터리가 곧 로드 가능한 디렉터리는 아니다. 경로 게이트는 <code>YEBAN_VST3_PATHS</code> 환경 변수와 플랫폼 기본값에서 루트를 인식한다; 패널에 직접 입력한 추가 디렉터리는 스캔에만 참여하며 그 루트 집합에는 들어가지 않는다. 추가 디렉터리에서 찾은 플러그인을 로드하려면 그 디렉터리를 <code>YEBAN_VST3_PATHS</code>에 넣고 재시작하라. 그렇지 않으면 “스캔됐으나 로드 거부됨”을 보게 된다.</p>
+<h2>로드 계약</h2>
+<p>로드는 “파일 경로를 프로젝트에 넣는 것”이 아니다. 세 개의 게이트를 통과한다:</p>
+<ol><li><p><strong>형태</strong>: <code>.vst3</code> 번들 또는 플랫폼 동적 라이브러리 확장자만 허용.</p></li><li><p><strong>정규화</strong>: 경로가 존재해야 하며, 심볼릭 링크는 정규 형태로 검사되어 빠져나갈 수 없다.</p></li><li><p><strong>출처</strong>: 정규 경로가 플러그인 루트(<code>YEBAN_VST3_PATHS</code> plus 플랫폼 기본값) 아래에 있어야 한다.</p></li></ol>
+<p>그 다음에야 검증 로드가 실행된다: 호스트가 모듈을 열고 클래스를 활성화하며(클래스 이름이 없으면 첫 번째 악기 클래스), 실패 시 원래 오류를 그대로 반환한다 — 절대 기본 플러그인으로 대체하지 않는다. 성공하면 프로젝트에 <code>ExternalInstrument</code> 디바이스가 생긴다:</p>
+<p>- 디바이스 이름 = 플러그인 인스턴스 이름; - <code>latency_samples</code> = 플러그인이 보고한 지연으로, 트랙 PDC에 포함된다; - <code>plugin</code> 바인딩 = 경로, 클래스 이름, 로드 시점에 찍은 상태 스냅샷; - <code>params</code>는 비어 있음 — Yeban은 플러그인 파라미터를 자기 DeviceParams로 매핑하지 않는다.</p>
+<p>상태 스냅샷은 로드 시점에 캡처된다: 프로세서 상태와 컨트롤러 blob이 바인딩에 인코딩된다. 캡처 실패가 로드 자체를 실패시키지는 않지만, 프로젝트는 빈 상태를 저장하고 플러그인 기본값으로 다시 열린다. 렌더링 중 상태가 손상되면 기본값을 조용히 렌더링하는 대신 크게 실패한다.</p>
+<h2>실행: 실시간이 아니라 익스포트만</h2>
+<p>이는 이 장에서 가장 중요한 경계다: <strong>로드는 등록만 할 뿐, 실시간 재생은 플러그인을 실행하지 않는다</strong>. 실시간 엔진에는 락프리(lock-free) 플러그인 인스턴스 수명 주기가 없다; 그것은 트랙의 내장 소스(폴리 신스, 드럼 머신, SFZ)를 연주한다. 트랙에 외부 악기만 있고 내장 소스 파라미터가 없다면, 실시간 모니터링은 플러그인이 아니라 기본 폴리 신스를 연주한다 — 실시간 모니터링으로 플러그인을 판단하지 말라.</p>
+<p>오프라인 익스포트와 전곡 미리보기는 실제로 플러그인을 실행한다: 트랙에서 바이패스되지 않고 바인딩된 첫 번째 외부 악기가 엔진 신스와 샘플러 바인딩보다 우선한다; 두 번째 바인딩 디바이스와 바인딩되지 않은 디바이스는 조용히 넘겨받지 않으며, 렌더 영수증에 “두 번째 바인딩 디바이스, 첫 번째가 선택됨” 또는 “바인딩되지 않은 플러그인”으로 기록된다. 바인딩된 디바이스가 로드에 실패하면 내장 소스로 대체하지 않고 렌더링이 크게 실패한다.</p>
+<figure class="fig-placeholder">[도해: ]</figure>
+<h2>패널 사용</h2>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="“플러그인 및 ARA” 패널이 열려 있다; 왼쪽 VST3 목록이 클래스, 공급자, 악기/효과, 사용 가능/실패 상태, 경로를 보여준다." loading="lazy"><figcaption>“플러그인 및 ARA” 패널이 열려 있다; 왼쪽 VST3 목록이 클래스, 공급자, 악기/효과, 사용 가능/실패 상태, 경로를 보여준다.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="패널에서 사용 가능한 악기 행이 선택돼 있다; 아래에 “대상 트랙: &lt;name&gt;”이 보이고 로드 버튼이 활성화돼 있으며, 결과 줄에 “등록만 됨” 메모가 나온다." loading="lazy"><figcaption>패널에서 사용 가능한 악기 행이 선택돼 있다; 아래에 “대상 트랙: &lt;name&gt;”이 보이고 로드 버튼이 활성화돼 있으며, 결과 줄에 “등록만 됨” 메모가 나온다.</figcaption></figure>
+<figure class="fig-placeholder">[그림: 디바이스 랙에서 현재 트랙의 디바이스 카드가 플러그인 악기 이름과 지연 읽기값을 보여준다; 플러그인 파라미터 패널은 없다.]</figure>
+<h2>ARA는 플러그인 악기가 아니다</h2>
+<p>패널 오른쪽은 ARA 세션이다: 플러그인 경로 + wav를 바인딩하고, 세션을 조회하고, 출력을 렌더링한다. 이는 트랙 내 오디오 분석/렌더링을 다루며, “플러그인을 MIDI 트랙의 악기로 장착”하는 것이 아니다. ARA 세션은 64개로 제한된다; 이 장은 ARA 바인딩/렌더링 단계를 다루지 않고, 패널을 공유하지만 같은 체인이 아니라는 점만 적는다.</p>
+<h2>경계와 위험</h2>
+<ul><li><p><strong>실시간 실행 없음.</strong> 플러그인은 오프라인 익스포트/전곡 미리보기에서만 실행된다; 실시간 모니터링은 내장 소스를 연주하며, 기본 폴리 신스일 수 있다.</p></li><li><p><strong>상주 플러그인 에디터 없음.</strong> 패널은 스캔, 로드, 상태 스냅샷만 한다; 플러그인 자체 GUI는 나타나지 않고 Yeban에는 파라미터 매핑이 없다. 로드 후 “플러그인을 열어 손보는” 것은 불가능하다.</p></li><li><p><strong>상태는 로드 시점에만 캡처.</strong> 로드 이후 플러그인 내부 변경은 자동으로 다시 기록되지 않는다; 다시 로드하거나 이후 에디터를 기다려라.</p></li><li><p><strong>교차 프로세스 충격 격리 없음.</strong> 1단계는 인프로세스 호스트다; 아키텍처의 교차 프로세스 격리/공유 메모리/워치독은 2단계다. 스캔/오프라인 렌더링 중 불량 플러그인이 애플리케이션 프로세스에 영향을 줄 수 있다; 샌드박스로 취급하지 말라.</p></li><li><p><strong>CLAP/AU 미제공.</strong> VST3만 나열된다; 아키텍처 라이선스 메모로부터 포맷 지원을 추론하지 말라.</p></li><li><p><strong>디바이스 랙의 “상업용 플러그인 호스트 [v2.0.0 · 미구현]”은 오래된 자리표시자다.</strong> 이는 미래의 격리된 상업용 호스트를 가리키는 것이지 현재 VST3 등록 패널이 아니다; 실제 진입점은 하단 독의 “플러그인” 버튼과 빈 체인의 “+ 플러그인 및 ARA...”다.</p></li><li><p><strong>두 번째 외부 악기가 첫 번째를 대체하지 않는다.</strong> 바이패스되지 않고 바인딩된 첫 번째가 선택되며, 나머지는 영수증에 기록되고 조용히 소스가 바뀌지 않는다.</p></li><li><p><strong>추가 스캔 디렉터리는 로드 루트가 아니다.</strong> 로드하려면 디렉터리가 <code>YEBAN_VST3_PATHS</code>에 있어야 한다.</p></li></ul>
+<h2>도움말 주제 매핑</h2>
+<p class="table-caption">제7장 도움말 주제 매핑</p><div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>지원 범위</td><td><code>plugin-formats</code></td></tr><tr><td>진입점과 스캔</td><td><code>plugin-scan</code></td></tr><tr><td>로드 계약</td><td><code>plugin-load-contract</code></td></tr><tr><td>실행: 실시간이 아니라 익스포트만</td><td><code>plugin-execution</code></td></tr><tr><td>패널 사용</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA는 플러그인 악기가 아니다</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>경계와 위험</td><td><code>plugin-limits</code></td></tr></tbody></table></div>
+<h2>추가 읽을거리</h2>
+<ul><li><p><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban 저장소: README와 소스에서 플러그인 스캔, 로드, 오프라인 렌더링의 실제 경계를 확인하라.</p></li><li><p><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: VST3 호스트 측에서 플러그인 포맷, 스캔, 프로젝트 호환성을 이해하라.</p></li></ul>
+<nav class="manual-pager"><a href="06-drum-machine.html">← 드럼 머신</a><a href="08-sound-design-exercises.html">사운드 디자인 연습 →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh", "en", "es", "pt-BR", "ru", "ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="07-plugin-instruments.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

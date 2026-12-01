@@ -3,9 +3,9 @@
  * 手册多语站点契约检查 (scripts/check-help.mjs)
  *
  * 判据:
- *   H1 文档入口标题为「文档」，含 5 个语言选项，5 个册卡片。
+ *   H1 文档入口标题为「文档」，含 6 个语言选项，5 个册卡片。
  *   H2 每册每语都有 index.html + PDF；索引里的章节链接全部落地。
- *   H3 每册每语的章节 HTML 数一致，页面都含 5 语选择器，且切换时保留 FILE + hash。
+ *   H3 每册每语的章节 HTML 数一致，页面都含 6 语选择器，且切换时保留 FILE + hash。
  *   H4 每册每语的 figures/ 内所有图片都被至少一个章节引用；章节引用的图片全部存在。
  *   H5 每册每语引用图片数一致（当前为 74），且与 docs/manual-latex/<volume>/figures 计数一致（若源码树可用）。
  *   H6 根入口 5 个册卡片的「整卡可热区」与「PDF 小链接独立」样式存在。
@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const HELP = join(PUBLIC, 'help');
-const LANGS = ['zh', 'en', 'es', 'pt-BR', 'ru'];
+const LANGS = ['zh', 'en', 'es', 'pt-BR', 'ru', 'ko'];
 const BOOKS = ['user-guide', 'instruments', 'music-theory', 'arrangement', 'mixing'];
 const failures = [];
 let checks = 0;

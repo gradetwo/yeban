@@ -4,7 +4,7 @@
 <title>木管与铜管：用颜色说话，用重音表态 — 编曲与配器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">编曲与配器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option></select></label></nav>
 <h1>木管与铜管：用颜色说话，用重音表态</h1>
 <p></p>
 <blockquote class="classquote"><p>抚节悲歌，声振林木，响遏行云。</p><cite>《列子·汤问》</cite><p class="gloss">打着拍子放声高歌，声音振动林木、阻住流云。铜管的能量与木管的穿透，古人早就写过了。木管不是“更轻的弦乐”，铜管也不是“更响的弦乐”。它们一个负责颜色和线条，一个负责声明和能量；用错角色，再好的音色也像贴上去的。</p></blockquote>
@@ -103,8 +103,8 @@
 <p> 小节 & 帮助锚点 \\  两组乐器，两种任务 & <code>arrangement-winds-jobs</code> \\ 木管：四种颜色，四条线 & <code>arrangement-woodwinds</code> \\ 铜管：声明、重音、厚度 & <code>arrangement-brass</code> \\ 音区与穿透力 & <code>arrangement-winds-ranges</code> \\ 组合 & <code>arrangement-winds-combination</code> \\ 在夜半里落地 & <code>arrangement-winds-yeban</code> \\ 常见错误与修正 & <code>arrangement-winds-mistakes</code> \\ 练习 & <code>arrangement-winds-exercise</code> \\ </p>
 <nav class="manual-pager"><a href="ch06-strings.html">← 弦乐配器：把五条声部写成一支队伍</a><span></span><a href="ch08-electronic.html">电子与流行：用层次做质感，不用堆音色 →</a></nav>
 </main><script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch07-winds-brass.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru")return b;return null;}
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch07-winds-brass.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
 var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
