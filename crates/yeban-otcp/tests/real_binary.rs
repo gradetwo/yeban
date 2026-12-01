@@ -21,6 +21,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tempfile::TempDir;
@@ -32,6 +33,25 @@ use yeban_otcp::wav::write_wav_mono_pcm16;
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// 等待条件成立（带 deadline 与超时诊断）。
+///
+/// T-FIX-2002007：`t11` 原先「`drop(session)` 后固定睡 500 ms 再断言进程已死」
+/// 属于**唯一同步**——睡多久全靠猜，机器慢就偶发红。改成条件等待：
+/// 进程退出与临时目录清理各自有可见状态，等到就立刻前进，超时把当前状态打出来。
+fn wait_until(label: &str, timeout: Duration, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if condition() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!(
+        "等待超时（{label}，{}ms）：条件始终不成立",
+        timeout.as_millis()
+    );
 }
 
 /// 真实二进制路径；缺失时打印 `SKIPPED` 并返回 `None`。
@@ -324,7 +344,14 @@ fn t11_drop_kills_server_and_cleans_up() {
     assert!(tmp_dir.exists());
     assert!(control_dir.exists());
     drop(session);
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    // T-FIX-2002007：原为固定 sleep(500ms) 后再断言（唯一同步）。改成条件等待：
+    // 进程退出 / 临时目录 / 控制目录三者是 Drop 收尾的三个可见状态，
+    // 15 秒内全部到位就立刻前进；超时把当时的三个状态打出来再失败。
+    wait_until(
+        "T11 Drop 收尾（进程退出 + 临时/控制目录删除）",
+        std::time::Duration::from_secs(15),
+        || !pid_alive(pid) && !tmp_dir.exists() && !control_dir.exists(),
+    );
     assert!(!pid_alive(pid), "T11：Drop 后进程应死");
     assert!(!tmp_dir.exists(), "T11：Drop 后临时目录应删");
     assert!(!control_dir.exists(), "T11：Drop 后控制目录应删");

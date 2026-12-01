@@ -184,6 +184,8 @@ impl Rig {
         self.ui.invoke_toggle_record();
         assert!(self.ui.get_recording(), "起录必须成功（工厂能开）");
         assert!(self.recorder.borrow().is_recording(), "录音器必须真的在录");
+        // T-FIX-2002007 C 类：真实录音时长——要落进至少若干帧才能证明「停录前不许落地」，
+        // 这段等待没有可轮询的完成状态（录音本身就是按墙钟持续采集）。
         std::thread::sleep(Duration::from_millis(90));
         assert_eq!(self.placement_count(), before, "未停录前不许落地");
     }
@@ -212,6 +214,9 @@ impl Rig {
         let bytes = std::fs::metadata(&self.path)
             .unwrap_or_else(|error| panic!("{label}: 读不到 WAV: {error}"))
             .len();
+        // T-FIX-2002007 C 类：负断言窗口——要证明停录后 WAV **不再增长**，
+        // 必须给后台落盘线程一段真实时间尝试（能等到的状态是「字节数」本身，
+        // 但断言方向是「值不变」⇒ 只能用一段固定观察窗，不能条件等待）。
         std::thread::sleep(Duration::from_millis(80));
         assert_eq!(
             std::fs::metadata(&self.path).expect("再读 WAV").len(),

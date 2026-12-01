@@ -384,6 +384,8 @@ fn click(port: &mut Port, element_id: &str) {
         });
     port.dispatch_pointer_up(PointerButton::Left)
         .expect("指针释放必须落到活窗口");
+    // T-FIX-2002007 C 类：两次点击之间的**真实时间窗**——Slint 的 `click_interval` 内、
+    // 10px 内会判双击，本判据要单击语义，只能等过这个窗口（没有可轮询的状态）。
     std::thread::sleep(Duration::from_millis(600));
 }
 
@@ -535,6 +537,8 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
         "状态栏人话必须显示下一步：{}",
         ui.get_module_status_text()
     );
+    // T-FIX-2002007 C 类：负断言窗口——要证明非法选项**不落盘**，必须给导出线程
+    // 一段真实时间尝试写文件；断言的是「文件不存在」这个恒假条件，不能条件等待。
     std::thread::sleep(Duration::from_secs(2));
     assert!(!out_bad.exists(), "非法选项 ⇒ 不落盘");
     settle_export(&ui);
