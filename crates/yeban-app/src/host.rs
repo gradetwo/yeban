@@ -2867,8 +2867,23 @@ pub fn wire_autosave_and_recovery(
 
     // ---- 启动期扫描：完整草稿给恢复入口，残缺/临时文件显式告警并处置 ----
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
-    let report = crate::autosave::sweep(dir);
+    // T-FIX-2003153：扫描必须带**当前工程**（同目录可能还躺着别的 `.yeban` 工程）。
+    let report = crate::autosave::sweep(dir, &project_path);
     let mut notices: Vec<String> = Vec::new();
+    // 本工程前缀命中、但不能确认是残留（年龄不足 / id 形态不认识）⇒ 只报告不删。
+    for pending in &report.pending_temps {
+        notices.push(format!(
+            "未处理（不能确认是残留，可能另一进程正在保存）: {}",
+            pending.display()
+        ));
+    }
+    // 别家工程的草稿/临时文件 ⇒ 只报告不删，也不进本工程的恢复候选。
+    for foreign in &report.foreign {
+        notices.push(format!(
+            "未处理（不属于当前工程）: {}",
+            foreign.display()
+        ));
+    }
     for corrupt in &report.corrupt_drafts {
         match crate::autosave::quarantine(corrupt) {
             Ok(target) => notices.push(format!(
@@ -2882,6 +2897,9 @@ pub fn wire_autosave_and_recovery(
             )),
         }
     }
+    // ⚠ 这里**只**删 `stale_temps`：它已由 `autosave::sweep` 三重确认
+    // （本工程文件名前缀 ＋ id 形态 ＋ mtime 年龄 ≥ 60 s）。别家的/不能确认的
+    // 在 `foreign` / `pending_temps` 里，只进 notices。
     for temp in &report.stale_temps {
         match std::fs::remove_file(temp) {
             Ok(()) => notices.push(format!("残留临时文件已清理: {}", temp.display())),
@@ -2905,10 +2923,19 @@ pub fn wire_autosave_and_recovery(
             .map(|notice| slint::SharedString::from(notice.as_str()))
             .collect::<Vec<_>>(),
     )));
+    let foreign_note = if report.foreign.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "另有 {} 个文件像是别的工程的草稿/临时文件，已列出但未处理。",
+            report.foreign.len()
+        )
+    };
     ui.set_recovery_message(slint::SharedString::from(format!(
-        "工程 {} 旁发现 {} 份可恢复草稿；恢复后作为新会话打开，原正式工程不动。",
+        "工程 {} 旁发现 {} 份可恢复草稿（仅本工程）；恢复后作为新会话打开，原正式工程不动。{}",
         project_path.display(),
-        complete.len()
+        complete.len(),
+        foreign_note
     )));
     ui.set_recovery_prompt_open(!complete.is_empty() || !notices.is_empty());
 

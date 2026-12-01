@@ -64,12 +64,86 @@ pub fn is_draft(path: &Path) -> bool {
         })
 }
 
-/// 是否是保存写出残留的临时文件（与正式工程同目录的 `.yeban.tmp-*`）。
+/// 是否是保存写出残留的临时文件（**只判名字形态**）。
+///
+/// ⚠ 本函数只看「文件名里有没有 `{TEMP_INFIX}`」，**不知道**这个临时文件属于哪个工程
+/// （T-FIX-2003153）。⛔ 不要用它做删除依据 —— 删除必须走
+/// [`is_stale_temp_for`]（带工程前缀 ＋ id 形态 ＋ 年龄三重判定）。
 #[must_use]
 pub fn is_stale_temp(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.contains(crate::save::TEMP_INFIX))
+}
+
+/// 残留临时文件的最短年龄（秒）：比这**新**的只报告、不删除。
+///
+/// 为什么要有年龄：同一工程可能同时开着两个进程，另一个进程刚刚写出
+/// `{工程文件名}.tmp-{id}` 准备原子改名 —— 那时它的临时文件**必须活着**。
+/// 60 s 与 [`DEFAULT_INTERVAL_SECS`] 同量级：一次保存的原子窗口是毫秒级，
+/// 60 s 之后仍未改名 ⇒ 那个进程已经不在了。
+pub const STALE_TEMP_MIN_AGE_SECS: u64 = 60;
+
+/// `id` 段的合法形态：`8..=40` 个 ASCII 字母数字或 `-`。
+///
+/// `save.rs` 用的是 `EntityId::new().to_canonical_string()`（26 个 Crockford
+/// base32 字符）；这里放宽到「字母数字与连字符」并限长，**只用来排除
+/// `notes.tmp-1.txt`、`song.yeban.tmp-backup` 这类同名前缀的无关文件**，
+/// 不承担格式校验（格式漂移时结果是「不删、只报告」，⛔ 不会误删）。
+fn temp_id_looks_plausible(id: &str) -> bool {
+    (8..=40).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// `{当前工程文件名}{TEMP_INFIX}`；工程路径没有可用文件名时返回 `None`。
+fn temp_prefix(project_path: &Path) -> Option<String> {
+    let project_name = project_path.file_name()?.to_str()?;
+    Some(format!("{project_name}{}", crate::save::TEMP_INFIX))
+}
+
+/// 是否是**本工程**保存写出残留的临时文件（`{工程文件名}{TEMP_INFIX}{id}`）。
+///
+/// 三条同时成立才算（T-FIX-2003153）：
+/// 1. 文件名以 `{当前工程文件名}{TEMP_INFIX}` **开头**（⛔ 不是「包含 `.tmp-`」）；
+/// 2. 余下 `id` 段形态可信（[`temp_id_looks_plausible`]）；
+/// 3. `mtime` 距今 ≥ [`STALE_TEMP_MIN_AGE_SECS`]。
+///
+/// 任一不成立 ⇒ **不是**可确认的残留：前缀命中的归 [`SweepReport::pending_temps`]，
+/// 别家的归 [`SweepReport::foreign`] —— 两者都只报告、⛔ 不删除（不能确认的东西不处置）。
+#[must_use]
+pub fn is_stale_temp_for(path: &Path, project_path: &Path) -> bool {
+    is_stale_temp_for_at(path, project_path, std::time::SystemTime::now())
+}
+
+/// 同 [`is_stale_temp_for`]，但把「现在」显式传入 —— 判据用它避免 sleep。
+#[must_use]
+pub fn is_stale_temp_for_at(
+    path: &Path,
+    project_path: &Path,
+    now: std::time::SystemTime,
+) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let Some(prefix) = temp_prefix(project_path) else {
+        return false;
+    };
+    let Some(id) = name.strip_prefix(prefix.as_str()) else {
+        return false;
+    };
+    if !temp_id_looks_plausible(id) {
+        return false;
+    }
+    let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified()) else {
+        return false;
+    };
+    match now.duration_since(modified) {
+        Ok(age) => age.as_secs() >= STALE_TEMP_MIN_AGE_SECS,
+        // `mtime` 在「现在」之后（时钟回拨/未来时间戳）⇒ 年龄不可信 ⇒ 不删。
+        Err(_) => false,
+    }
 }
 
 /// 启动期扫描结果。
@@ -79,8 +153,15 @@ pub struct SweepReport {
     pub complete_drafts: Vec<PathBuf>,
     /// 残缺草稿（显式告警并隔离）。
     pub corrupt_drafts: Vec<PathBuf>,
-    /// 残留临时文件（显式告警并清理）。
+    /// 残留临时文件（**属于本工程**；显式告警并清理）。
     pub stale_temps: Vec<PathBuf>,
+    /// **本工程**前缀命中、但**不能确认**是残留的临时文件（年龄不足/id 形态不认识）：
+    /// 只报告，⛔ 不删除（可能另一个进程正在写，见 [`STALE_TEMP_MIN_AGE_SECS`]）。
+    pub pending_temps: Vec<PathBuf>,
+    /// 名字像 Yeban 产物但**不属于本工程**的文件（其它工程的草稿/临时文件、
+    /// 或 id 形态不认识的前缀命中）：只报告，⛔ 不删除、⛔ 不进恢复候选
+    /// （T-FIX-2003153：同目录多个 `.yeban` 工程时不许串）。
+    pub foreign: Vec<PathBuf>,
 }
 
 impl SweepReport {
@@ -89,7 +170,9 @@ impl SweepReport {
     pub fn has_findings(&self) -> bool {
         !(self.complete_drafts.is_empty()
             && self.corrupt_drafts.is_empty()
-            && self.stale_temps.is_empty())
+            && self.stale_temps.is_empty()
+            && self.pending_temps.is_empty()
+            && self.foreign.is_empty())
     }
 }
 
@@ -98,29 +181,50 @@ fn looks_like_container(bytes: &[u8]) -> bool {
     bytes.len() > 22 && bytes.starts_with(b"PK\x03\x04")
 }
 
-/// 扫描工程目录下的草稿与残留临时文件，并按「完整/残缺」分类。
+/// 扫描工程目录下的草稿与残留临时文件，并按「完整/残缺/本工程/别家」分类。
 ///
 /// 只读：不删除、不改名；处置由宿主写入回执后执行，保持默认不静默。
+///
+/// `project_path` 是**当前工程**的正式路径：本工程草稿＝[`draft_path`] 那一个名字，
+/// 本工程临时文件＝`{工程文件名}{TEMP_INFIX}{id}`（[`is_stale_temp_for`]）。
+/// 其余「名字像 Yeban 产物」的一律进 [`SweepReport::foreign`]：
+/// ⛔ 不删、⛔ 不进恢复候选（T-FIX-2003153：同目录多个工程时不许串）。
 #[must_use]
-pub fn sweep(dir: &Path) -> SweepReport {
+pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
     let mut report = SweepReport::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return report;
     };
+    let own_draft = draft_path(project_path);
+    let prefix = temp_prefix(project_path);
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_file() {
             continue;
         }
-        if is_stale_temp(&path) {
-            report.stale_temps.push(path);
-        } else if is_draft(&path) {
+        if path == own_draft {
             let bytes = std::fs::read(&path).unwrap_or_default();
             if looks_like_container(&bytes) {
                 report.complete_drafts.push(path);
             } else {
                 report.corrupt_drafts.push(path);
             }
+            continue;
+        }
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        if prefix.as_deref().is_some_and(|prefix| name.starts_with(prefix)) {
+            // 本工程前缀命中：能三重确认的是残留，否则只报告（⛔ 不删）。
+            if is_stale_temp_for(&path, project_path) {
+                report.stale_temps.push(path);
+            } else {
+                report.pending_temps.push(path);
+            }
+            continue;
+        }
+        if is_stale_temp(&path) || is_draft(&path) {
+            // 名字像 Yeban 的产物，但不是本工程的那一份：交给宿主**报告**，
+            // 由用户自己决定（⛔ 不在这里猜「它其实是本工程的旧名字」）。
+            report.foreign.push(path);
         }
     }
     report
@@ -182,21 +286,72 @@ mod tests {
         assert!(!is_draft(official));
     }
 
+    /// 26 个 Crockford base32 字符（`EntityId::to_canonical_string` 的形态）。
+    const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
     #[test]
-    fn sweep_classifies_complete_corrupt_and_temp() {
+    fn sweep_classifies_complete_corrupt_pending_and_foreign() {
         let dir = scratch("sweep");
+        let project = dir.join("song.yeban");
+        let temp_name = format!("song.yeban.tmp-{ID}");
         std::fs::write(
             dir.join("song.yeban.autosave"),
             b"PK\x03\x04rest-of-zip-container-minimum-length",
         )
         .unwrap();
-        std::fs::write(dir.join("bad.yeban.autosave"), b"not a zip").unwrap();
-        std::fs::write(dir.join("song.yeban.tmp-ULID"), b"partial").unwrap();
-        let report = sweep(&dir);
-        assert_eq!(report.complete_drafts.len(), 1);
-        assert_eq!(report.corrupt_drafts.len(), 1);
-        assert_eq!(report.stale_temps.len(), 1);
+        // 同目录**另一个**工程的草稿：⛔ 不许进本工程的恢复候选，也不许删。
+        std::fs::write(dir.join("other.yeban.autosave"), b"PK\x03\x04xx").unwrap();
+        // 本工程的临时文件，但**刚写出**（年龄不足）⇒ 只报告、不删。
+        std::fs::write(dir.join(&temp_name), b"partial").unwrap();
+        let report = sweep(&dir, &project);
+        assert_eq!(report.complete_drafts.len(), 1, "只有本工程的那份草稿可恢复");
+        assert_eq!(report.corrupt_drafts.len(), 0, "本工程没有残缺草稿");
+        assert_eq!(report.stale_temps.len(), 0, "刚写出的临时文件年龄不足，不许删");
+        assert_eq!(report.pending_temps.len(), 1, "本工程的年轻临时文件进待观察");
+        assert_eq!(report.foreign.len(), 1, "别家草稿只报告");
         assert!(report.has_findings());
+        // ⛔ 一个都不许被删（sweep 只读）
+        for name in ["song.yeban.autosave", "other.yeban.autosave", temp_name.as_str()] {
+            assert!(dir.join(name).exists(), "sweep 不许删文件（{name} 没了）");
+        }
+    }
+
+    #[test]
+    fn own_corrupt_draft_is_quarantined_not_foreign() {
+        let dir = scratch("own-corrupt");
+        let project = dir.join("song.yeban");
+        std::fs::write(dir.join("song.yeban.autosave"), b"not a zip").unwrap();
+        let report = sweep(&dir, &project);
+        assert_eq!(report.corrupt_drafts.len(), 1);
+        assert_eq!(report.foreign.len(), 0);
+    }
+
+    #[test]
+    fn only_the_current_projects_old_temp_is_stale() {
+        let dir = scratch("temp-scope");
+        let project = dir.join("song.yeban");
+        let now = std::time::SystemTime::now();
+        let later = now + std::time::Duration::from_secs(STALE_TEMP_MIN_AGE_SECS + 5);
+        let own = dir.join(format!("song.yeban.tmp-{ID}"));
+        std::fs::write(&own, b"partial").unwrap();
+        // 1) 本工程 + 形态可信 + 年龄达标 ⇒ 是残留
+        assert!(is_stale_temp_for_at(&own, &project, later));
+        // 2) 年龄不足 ⇒ 不是（可能另一个进程正在写）
+        assert!(!is_stale_temp_for_at(&own, &project, now));
+        // 3) 别家工程前缀 ⇒ 不是
+        let other = dir.join(format!("other.yeban.tmp-{ID}"));
+        std::fs::write(&other, b"partial").unwrap();
+        assert!(!is_stale_temp_for_at(&other, &project, later));
+        // 4) 只是名字里含 `.tmp-`（别的工具的临时文件）⇒ 不是
+        let unrelated = dir.join("notes.tmp-1.txt");
+        std::fs::write(&unrelated, b"x").unwrap();
+        assert!(!is_stale_temp_for_at(&unrelated, &project, later));
+        // 5) 前缀对但 id 形态不可信 ⇒ 不是（备份/手工改名）
+        let odd = dir.join("song.yeban.tmp-backup");
+        std::fs::write(&odd, b"x").unwrap();
+        assert!(!is_stale_temp_for_at(&odd, &project, later));
+        // 6) 旧口径仍成立：`is_stale_temp` 只判形态（所以它不能单独做删除依据）
+        assert!(is_stale_temp(&unrelated));
     }
 
     #[test]

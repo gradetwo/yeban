@@ -15,7 +15,7 @@ fn pure_layer_covers_interval_draft_sweep_quarantine() {
         "pub fn interval_secs()",
         "pub const DRAFT_EXT: &str = \"yeban.autosave\"",
         "pub fn draft_path(",
-        "pub fn sweep(",
+        "pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport",
         "pub fn quarantine(",
         "eprintln!",
     ] {
@@ -41,7 +41,10 @@ fn writes_draft_through_existing_atomic_primitive() {
 
 #[test]
 fn startup_detection_and_loud_disposition() {
-    assert!(HOST.contains("crate::autosave::sweep(dir)"), "缺启动期扫描");
+    assert!(
+        HOST.contains("crate::autosave::sweep(dir, &project_path)"),
+        "启动期扫描必须带当前工程路径（T-FIX-2003153：同目录不许串工程）"
+    );
     assert!(
         HOST.contains("crate::autosave::quarantine(corrupt)"),
         "残缺草稿必须隔离而非静默丢弃"
@@ -49,6 +52,24 @@ fn startup_detection_and_loud_disposition() {
     assert!(
         HOST.contains("std::fs::remove_file(temp)"),
         "残留临时文件必须清理"
+    );
+    // T-FIX-2003153：清理只许落在「本工程三重确认」的 `stale_temps` 上，
+    // 别家的与不能确认的必须只报告。
+    assert!(
+        HOST.contains("for temp in &report.stale_temps"),
+        "清理循环必须只遍历 `stale_temps`"
+    );
+    assert!(
+        HOST.contains("for foreign in &report.foreign") && HOST.contains("未处理（不属于当前工程）"),
+        "别家工程的草稿/临时文件必须响亮报告且不删"
+    );
+    assert!(
+        HOST.contains("for pending in &report.pending_temps"),
+        "本工程但年龄不足/形态不可信的临时文件必须只报告"
+    );
+    assert!(
+        AUTOSAVE.contains("pub fn is_stale_temp_for("),
+        "纯逻辑层必须提供带工程前缀的判定"
     );
     assert!(
         HOST.contains("outcome=saved") && HOST.contains("outcome=error"),
