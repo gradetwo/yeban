@@ -572,6 +572,56 @@ fn device_param_names(device: &DeviceDefinition) -> Vec<String> {
         .collect()
 }
 
+/// `0..N-1` 形式的合法区间文本；`count == 0` 时给 `无`（空集合没有合法下标）。
+fn valid_range_text(count: usize) -> String {
+    if count == 0 {
+        "无".to_owned()
+    } else {
+        format!("0..={}", count - 1)
+    }
+}
+
+/// 同一区间的结构化形式：`{"min": 0, "max": N-1}`；`count == 0` ⇒ `null`（没有合法下标）。
+fn valid_range_value(count: usize) -> Value {
+    if count == 0 {
+        Value::Null
+    } else {
+        serde_json::json!({ "min": 0, "max": count - 1 })
+    }
+}
+
+/// 参数下标越界（`reason = "paramIndexOutOfRange"`），带该设备可用名全集与合法区间。
+///
+/// 修前只有 `paramIndex`：调用方看到"越界"却不知道合法上限，也不知道该设备到底
+/// 有哪些参数名可改（唯一信息是另一次成功调用的 `availableParamNames`）。
+fn param_index_out_of_range(
+    track_text: &str,
+    slot_index: usize,
+    index: usize,
+    names: &[String],
+) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::OutOfRange,
+        format!(
+            "设备参数寻址越界: 音轨 {track_text} 第 {slot_index} 槽的设备\
+             没有第 {index} 个参数（共 {} 个，合法下标 {}）",
+            names.len(),
+            valid_range_text(names.len())
+        ),
+        serde_json::json!({
+            "field": "paramIndex",
+            "reason": "paramIndexOutOfRange",
+            "trackId": track_text,
+            "slotIndex": slot_index,
+            "paramIndex": index,
+            "paramCount": names.len(),
+            "validRange": valid_range_value(names.len()),
+            "availableParamNames": names,
+            "hint": "`paramIndex` 取 0..=paramCount-1；也可改用 `paramName` 直接点名",
+        }),
+    )
+}
+
 /// 把 `DeviceParam` 的 (下标?, 名字?) 寻址解析成 (下标, 设备里存的规范名)。
 ///
 /// **两条写路径共用这一份**（本工具的 [`plan`] 与 `yeban_edit_notes` 的
@@ -613,15 +663,23 @@ pub fn resolve_device_param_address(
             }),
         )
     })?;
+    let slot_count = track.devices.len();
     let device = track.devices.get(slot_index).ok_or_else(|| {
         Fault::domain_with_data(
             ErrorCode::OutOfRange,
-            format!("设备参数寻址越界: 音轨 {track_text} 的第 {slot_index} 槽不存在"),
+            format!(
+                "设备参数寻址越界: 音轨 {track_text} 的第 {slot_index} 槽不存在\
+                 （该轨共 {slot_count} 台设备，合法槽位 {}）",
+                valid_range_text(slot_count)
+            ),
             serde_json::json!({
                 "field": "slotIndex",
                 "reason": "slotOutOfRange",
                 "trackId": track_text,
                 "slotIndex": slot_index,
+                "slotCount": slot_count,
+                "validRange": valid_range_value(slot_count),
+                "hint": "槽位下标 = `yeban_query_project` 该轨 `devices` 数组的顺序（0 起）；槽位数见 `slotCount`",
             }),
         )
     })?;
@@ -661,22 +719,9 @@ pub fn resolve_device_param_address(
             "设备参数寻址必须给 `paramIndex` 或 `paramName` 至少一个",
         )),
         (Some(index), None) => {
-            let stored = names.get(index).ok_or_else(|| {
-                Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
-                    format!(
-                        "设备参数寻址越界: 音轨 {track_text} 第 {slot_index} 槽的设备\
-                         没有第 {index} 个参数"
-                    ),
-                    serde_json::json!({
-                        "field": "paramIndex",
-                        "reason": "paramIndexOutOfRange",
-                        "trackId": track_text,
-                        "slotIndex": slot_index,
-                        "paramIndex": index,
-                    }),
-                )
-            })?;
+            let stored = names
+                .get(index)
+                .ok_or_else(|| param_index_out_of_range(&track_text, slot_index, index, &names))?;
             Ok((index, stored.clone()))
         }
         (None, Some(name)) => match name_matches.as_slice() {
@@ -703,22 +748,9 @@ pub fn resolve_device_param_address(
             )),
         },
         (Some(index), Some(name)) => {
-            let at_index = names.get(index).ok_or_else(|| {
-                Fault::domain_with_data(
-                    ErrorCode::OutOfRange,
-                    format!(
-                        "设备参数寻址越界: 音轨 {track_text} 第 {slot_index} 槽的设备\
-                         没有第 {index} 个参数"
-                    ),
-                    serde_json::json!({
-                        "field": "paramIndex",
-                        "reason": "paramIndexOutOfRange",
-                        "trackId": track_text,
-                        "slotIndex": slot_index,
-                        "paramIndex": index,
-                    }),
-                )
-            })?;
+            let at_index = names
+                .get(index)
+                .ok_or_else(|| param_index_out_of_range(&track_text, slot_index, index, &names))?;
             if at_index.eq_ignore_ascii_case(name) {
                 return Ok((index, at_index.clone()));
             }
@@ -2236,6 +2268,65 @@ mod tests {
         let data = data.as_ref().expect("带 data");
         assert!(data.get("reason").is_none(), "值域闸门不带这个 reason");
         assert_eq!(data["domainMax"], serde_json::json!(12.0));
+    }
+    #[test]
+    fn slot_out_of_range_error_carries_slot_count_and_valid_range() {
+        let project = filled_project();
+        let track = lead(&project);
+        let error = resolve_device_param_address(&project, track, 99, None, None)
+            .expect_err("第 99 槽必须越界");
+        let Fault::Domain {
+            code,
+            message,
+            data,
+        } = error
+        else {
+            panic!("应当是领域失败");
+        };
+        assert_eq!(code, ErrorCode::OutOfRange);
+        assert!(message.contains("合法槽位 0..="), "{message}");
+        let data = data.expect("越界必须带结构化 data");
+        assert_eq!(data["reason"], serde_json::json!("slotOutOfRange"));
+        assert!(data["slotCount"].as_u64().is_some(), "必须报槽位总数");
+        assert_eq!(data["validRange"]["min"], serde_json::json!(0));
+        assert!(data["hint"].as_str().is_some_and(|h| h.contains("devices")));
+    }
+
+    #[test]
+    fn param_index_out_of_range_error_lists_available_names_and_range() {
+        let project = filled_project();
+        let track = lead(&project);
+        let error = resolve_device_param_address(&project, track, 0, Some(9999), None)
+            .expect_err("第 9999 个参数必须越界");
+        let Fault::Domain {
+            code,
+            message,
+            data,
+        } = error
+        else {
+            panic!("应当是领域失败");
+        };
+        assert_eq!(code, ErrorCode::OutOfRange);
+        assert!(message.contains("合法下标 0..="), "{message}");
+        let data = data.expect("越界必须带结构化 data");
+        assert_eq!(data["reason"], serde_json::json!("paramIndexOutOfRange"));
+        let names = data["availableParamNames"]
+            .as_array()
+            .expect("必须给可用名全集");
+        assert_eq!(
+            data["paramCount"].as_u64(),
+            u64::try_from(names.len()).ok(),
+            "paramCount 必须等于 availableParamNames 长度"
+        );
+        assert_eq!(
+            data["validRange"]["max"].as_u64(),
+            u64::try_from(names.len() - 1).ok()
+        );
+        assert!(
+            data["hint"]
+                .as_str()
+                .is_some_and(|h| h.contains("paramName"))
+        );
     }
 }
 

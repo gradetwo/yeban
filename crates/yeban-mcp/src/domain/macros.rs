@@ -214,15 +214,34 @@ pub(crate) fn plan_with_mappings(
     plan_inner(project, track_id, macro_index, value, new_mappings, true)
 }
 
+/// `0..N-1` 形式的合法宏下标区间；`count == 0` ⇒ `无`。
+fn valid_macro_range(count: usize) -> String {
+    if count == 0 {
+        "无".to_owned()
+    } else {
+        format!("0..={}", count - 1)
+    }
+}
+
 impl MacroPlan {
     fn index_out_of_bounds(track_id: &EntityId, macro_index: usize, macro_count: usize) -> Fault {
         Fault::domain_with_data(
             ErrorCode::IndexOutOfBounds,
-            format!("宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {macro_count} 个宏"),
+            format!(
+                "宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {macro_count} 个宏\
+                 （合法下标 {}）",
+                valid_macro_range(macro_count)
+            ),
             serde_json::json!({
                 "trackId": track_id.to_canonical_string(),
                 "macroIndex": macro_index,
                 "macroCount": macro_count,
+                "validRange": if macro_count == 0 {
+                    Value::Null
+                } else {
+                    serde_json::json!({ "min": 0, "max": macro_count - 1 })
+                },
+                "hint": "`macroIndex` 取 0..=macroCount-1；每轨宏的条数见 `yeban_query_project` 该轨 `macros` 长度",
             }),
         )
     }
@@ -900,5 +919,37 @@ mod tests {
                 "{bad}: {value}"
             );
         }
+    }
+
+    #[test]
+    fn macro_index_out_of_bounds_error_names_valid_range_and_hint() {
+        let project = yeban_model::samples::filled_project();
+        let track = project
+            .tracks
+            .values()
+            .find(|track| !track.devices.is_empty())
+            .expect("样本里必须有带设备的音轨");
+        let count = track.macros.len();
+        let error = plan(&project, &track.id, count + 7, 0.5).expect_err("越界下标必须被拒");
+        let Fault::Domain {
+            code,
+            message,
+            data,
+        } = error
+        else {
+            panic!("应当是领域失败");
+        };
+        assert_eq!(code, ErrorCode::IndexOutOfBounds);
+        assert!(message.contains("合法下标"), "{message}");
+        let data = data.expect("越界必须带结构化 data");
+        assert_eq!(data["macroCount"].as_u64(), u64::try_from(count).ok());
+        if let Some(last) = count.checked_sub(1) {
+            assert_eq!(data["validRange"]["max"].as_u64(), u64::try_from(last).ok());
+        }
+        assert!(
+            data["hint"]
+                .as_str()
+                .is_some_and(|h| h.contains("macroIndex"))
+        );
     }
 }

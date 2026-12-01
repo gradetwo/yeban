@@ -5305,6 +5305,42 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 ///   `removeTrack` 的 `masterBusTrackCannotBeRemoved` 同型）；
 /// - `newIndex` 越界 → `INDEX_OUT_OF_BOUNDS`；
 /// - 等于现位置（无操作）→ `INVALID_PARAMETER_RANGE`（`reason: "alreadyAtTargetIndex"`）。
+///
+/// `yeban_move_track` 的 `newIndex` 越界报文（`reason` 不在 data 里，靠 code 区分）。
+///
+/// 修前只说"只有 N 条轨"：调用方知道上限，但不知道**合法区间**是 `0..=N-1`、
+/// 也不知道顺序从哪查（主总线不在表里这件事只有文档写）。
+fn move_track_target_out_of_bounds(
+    track_text: &str,
+    old_index: usize,
+    new_index: usize,
+    track_count: usize,
+) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::IndexOutOfBounds,
+        format!(
+            "目标位置 {new_index} 越界：显示顺序只有 {track_count} 条轨，合法位置 {}",
+            if track_count == 0 {
+                "无".to_owned()
+            } else {
+                format!("0..={}", track_count - 1)
+            }
+        ),
+        serde_json::json!({
+            "trackId": track_text,
+            "oldIndex": old_index,
+            "newIndex": new_index,
+            "trackCount": track_count,
+            "validRange": if track_count == 0 {
+                Value::Null
+            } else {
+                serde_json::json!({ "min": 0, "max": track_count - 1 })
+            },
+            "hint": "`newIndex` 是显示顺序里的绝对位置（不含主总线，0 起）；顺序见 `yeban_query_project` 的显示轨列表",
+        }),
+    )
+}
+
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
@@ -5335,15 +5371,11 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
     };
     if new_index >= ids.len() {
-        return Err(Fault::domain_with_data(
-            ErrorCode::IndexOutOfBounds,
-            format!("目标位置 {new_index} 越界：显示顺序只有 {} 条轨", ids.len()),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
-                "oldIndex": old_index,
-                "newIndex": new_index,
-                "trackCount": ids.len(),
-            }),
+        return Err(move_track_target_out_of_bounds(
+            &track_id.to_canonical_string(),
+            old_index,
+            new_index,
+            ids.len(),
         ));
     }
     if new_index == old_index {
@@ -15160,6 +15192,29 @@ mod tests {
                 .and_then(Value::as_str)
                 .is_some_and(|hint| hint.contains("真实值")),
             "失败必须给可自愈的下一步提示: {data}"
+        );
+    }
+
+    #[test]
+    fn move_track_out_of_bounds_error_gives_valid_positions_and_order_hint() {
+        let fault = move_track_target_out_of_bounds("tr-1", 0, 9, 3);
+        let Fault::Domain {
+            code,
+            message,
+            data,
+        } = fault
+        else {
+            panic!("应当是领域失败");
+        };
+        assert_eq!(code, ErrorCode::IndexOutOfBounds);
+        assert!(message.contains("合法位置 0..=2"), "{message}");
+        let data = data.expect("越界必须带结构化 data");
+        assert_eq!(data["trackCount"], serde_json::json!(3));
+        assert_eq!(data["validRange"]["max"], serde_json::json!(2));
+        assert!(
+            data["hint"]
+                .as_str()
+                .is_some_and(|h| h.contains("newIndex"))
         );
     }
 }
