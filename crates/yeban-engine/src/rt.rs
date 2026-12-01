@@ -5060,6 +5060,25 @@ impl EngineRuntime {
         &self.monitor
     }
 
+    /// 当前这一代的 MIDI CC 会话表（只读快照；`Copy`，144 B）。
+    ///
+    /// ⚠ 它仍是**挥发性会话运行态**（⛔ 不进快照 / 工程 / schema），本读口只服务
+    /// 「设备换代交接」：宿主在造新运行时时把上一代的表恢复进去，避免外部控制器
+    /// 不补发 CC 时音量 / 声相静默跳回默认（T-FIX-2003135）。
+    #[must_use]
+    pub const fn control_change_state(&self) -> ControlChangeState {
+        self.control_change
+    }
+
+    /// 把宿主持有的 CC 会话表恢复到这一代运行时（T-FIX-2003135）。
+    ///
+    /// 与 [`Self::monitor_controls`] 同一条"换代不静默归零"纪律，但方向是
+    /// 宿主 → 引擎：`reload` / `open_device_on` 造新运行时后、在它被 move 走之前调用。
+    /// ⛔ 这不是持久化入口 —— 只搬会话态，不改快照、不建事件。
+    pub fn restore_control_change_state(&mut self, state: ControlChangeState) {
+        self.control_change = state;
+    }
+
     /// 离线渲染旁通（T-FIX-190）：`true` ⇒ `process_quantum` 跳过监听级。
     ///
     /// 唯一写者是 `EngineHost::render_into`（它要求运行时在控制线程手里）⇒

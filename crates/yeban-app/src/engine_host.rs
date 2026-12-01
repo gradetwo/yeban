@@ -116,6 +116,7 @@ use std::path::{Path, PathBuf};
 
 use crate::audition::{self, AuditionBranch};
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
+use yeban_engine::cc_state::ControlChangeState;
 use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareMode};
 use yeban_engine::insert::strip_source_index;
 use yeban_engine::level::db_to_gain;
@@ -1171,6 +1172,14 @@ pub struct EngineHost {
     /// `reload` / `open_device` 换代时把旧值拷进新运行时的那一份（见
     /// [`Self::sync_monitor_controls`]），⛔ 不静默归零。
     monitor_controls: std::sync::Arc<MonitorControls>,
+    /// ⭐ **MIDI CC 会话表（T-FIX-2003135）**：设备/运行时换代的交接镜面。
+    ///
+    /// CC 是挥发性会话态（⛔ 不进快照），但**换代不静默归零**：宿主在这里记住
+    /// 已经真的写进事件环的 CC 值；`reload` / `open_device_on` 造好新运行时后、在
+    /// 它被 move 走之前用 [`EngineRuntime::restore_control_change`] 恢复。外部控制器
+    /// 只在参数变化时发 CC，不补发时音量 / 声相不会跳回默认。
+    /// ⚠ 只记**写进环**（`publish` 成功前缀）的条目 —— 环满丢掉的条目不进镜面。
+    control_change: ControlChangeState,
     /// ⭐ **频段独奏的 desired 值**（Songmap follow-ons (a)；T-FIX-2003136）：
     /// 与 [`Self::monitor_controls`] 同一条交接纪律，方向同样是 UI → 引擎。
     ///
@@ -1812,6 +1821,9 @@ impl EngineHost {
             stats_mirror,
             collector,
         } = fresh_runtime(&slot);
+        // T-FIX-2003135：先把宿主持有的 CC 会话表搬进新一代运行时（再推量子 /
+        // move 给设备回调），外部控制器不补发时音量/声相也不回默认。
+        runtime.restore_control_change_state(self.control_change);
         // ① 先在控制线程**预占**每条轨的槽（`TrackSlot::empty` 零分配，但落在快照
         //    边界就晚了）；② 再预热总线 ⇒ 音频回调里"建槽"与"建总线"都不再发生。
         for track in &track_ids {
@@ -1966,6 +1978,8 @@ impl EngineHost {
             stats_mirror,
             collector,
         } = fresh_runtime(&new_slot);
+        // T-FIX-2003135：CC 表随新一代运行时一起交接（在 move 进设备回调之前）。
+        runtime.restore_control_change_state(self.control_change);
 
         // 2) 交接走带状态（只在**新**运行时上推量子）。
         let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
@@ -3054,6 +3068,17 @@ impl EngineHost {
         std::sync::Arc::clone(&self.monitor_controls)
     }
 
+    /// 当前这一代运行时里的 MIDI CC 会话表快照（控制驱动腿可读；设备腿为 `None`）。
+    ///
+    /// 只服务诊断与判据：读的是**引擎真的持有的表**，⛔ 不是宿主镜面 —— 换代交接
+    /// 丢了就能看见 `None`（T-FIX-2003135）。
+    #[must_use]
+    pub fn engine_control_change(&self) -> Option<ControlChangeState> {
+        self.runtime
+            .as_ref()
+            .map(|runtime| runtime.control_change_state())
+    }
+
     /// DIM 开关写进引擎（控制室回调的落点；`&self` 即可 —— 原子，⛔ 不需要
     /// 运行时在控制线程手里）。
     pub fn set_monitor_dim(&self, dim: bool) {
@@ -3825,10 +3850,18 @@ impl EngineHost {
     ///
     /// 返回**真正写进环**的条数（环满时少写 ⇒ 调用方能看出"没全进去"，⛔ 不假装成功）。
     pub fn send_engine_events(&mut self, events: &[EngineEvent]) -> usize {
-        match self.events.as_mut() {
+        let written = match self.events.as_mut() {
             Some(sender) => sender.publish(events),
             None => 0,
+        };
+        // T-FIX-2003135：只把**真的写进环**的 CC 记进换代镜面（环满丢掉的尾巴
+        // 不算"已送达"）；返回值仍是 `publish` 的实际条数。
+        for event in events.get(..written).unwrap_or_default() {
+            if let EngineEvent::ControlChange { controller, value } = event {
+                self.control_change.apply(*controller, *value);
+            }
         }
+        written
     }
 
     /// ⭐ **离线渲染**：把 `quanta` 个量子推进运行时，并把**真实输出**取回来。
