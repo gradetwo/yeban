@@ -115,6 +115,15 @@ keyswitch / include / define / CC gate / 轮替的**语义**，全部用 Rust �
 2. **合成/调制类 opcode**：`ampeg_*`/`fileg_*`/`pitcheg_*`、滤波（`cutoff`/`resonance`）、
    LFO、`egN_*` 等一律忽略（引擎侧后续切片）。按第 11 节的语料普查，这是**使用面最广**的
    未实现类（`ampeg_release` 出现在 348 / 1398 个文件，`ampeg_attack` 310 个）。
+
+   > ⭐ **2026-11-30 追加修订段（本单 T-FIX-2003145）—— 被修订的是上面「一律忽略」那句的
+   > **适用范围**（⛔ 原文一字未删）**：这句是 **`yeban-sfz` 解析层**在写这份台账时的范围自述；
+   > 「忽略」＝**解析层不建模**，⛔ **不是**产品最终不支持。引擎侧此后已由多片接线：
+   > `ampeg_*`（`#92`／`#104`／`#106`）、`fileg_*`／`pitcheg_*`（SFZ 包络族片，判据
+   > `tests/sfz_eg.rs`）、滤波（`cutoff`/`cutoff2`/`resonance`/`fil2_*`，T-FIX-279）、
+   > LFO（`lfoN_*` ＋ v1 三族，`LFO_OSC_CAP = 8`）、`egN_*`（`pitch_eg`）。
+   > ⇒ **产品级支持范围以 `docs/sfz-support-matrix.md` §3 为准**，⛔ 不要用本条判定用户能否听到某族。
+   > 本条里「使用面最广的未实现类」那两句普查数字**继续成立**（它们描述语料占比，不是实现状态）。
 3. **`off_mode` / `off_time` / `loop_count` / `count`** 未建模。
    按第 11 节的语料普查，`loop_count` 与 `count` 在登记语料里出现 **0 次**（不是当前的高价值缺口）；
    `off_mode` 出现在 89 个文件（`normal` 占 818 / 909 次）。

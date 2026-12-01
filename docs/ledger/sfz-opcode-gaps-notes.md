@@ -260,6 +260,16 @@ loop_end == 0（一个点都没写）  ⇒ 用样本的 (start, end)
 | `cue ` / `inst` / AIFF `MARK` 的 loop 来源 | 未做（本仓只解 WAV 腿的 `smpl`） |
 | 逐点回退（只写 `loop_end` 时 `loop_start` 取样本的） | 未做（§4.4 的取舍） |
 
+> ⭐ **2026-11-30 追加修订段（本单 T-FIX-2003145）—— 被修订的是上一张表里的
+> `off_shape` / `off_curve` 那一行（⛔ 原文一字未删）**：该项**已落地**（stage 29）。
+> 引擎侧在 [`yeban-engine` 的 `sfz_instrument` 模块头]（`crates/yeban-engine/src/sfz_instrument.rs`，
+> 「`off_time == 0` 显式硬停」那段之后）自陈：`-1`／`-2`／`0`（`x^n`，`n` ＝ `off_shape`）／
+> `1`（`n^x`）／`2`（对数）**五族全部进 [`FadeRamp`]**，曲线在**触发期**折算成 `FADE_KNOTS`
+> 段折线，逐帧只剩一次乘加。⇒ §2.3 里「`off_shape` / `off_curve`（ARIA 的淡出曲线控制）
+> **仍未做** —— 登记在 §5.3」这句话**对 `off_shape`/`off_curve` 已不成立**
+> （该段其余部分 —— 用的是窃取路那条指数、`STEAL_FADE_FLOOR = 1e-3` —— 描述的是**当时**
+> 的状态，保留原文供追溯）。全量支持范围见 `docs/sfz-support-matrix.md` §3 的 `group/off_*` 行。
+
 ### §5.4 2026-11-19 复核：三项"缺口"的定性修正
 
 > 复核动因：`docs` 之外的 SFZ 规范页逐条亲读（<https://sfzformat.com/opcodes/fil_type/> 等）
@@ -282,6 +292,16 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 本机不处理"⇒ 不会再把自己的 patch 写错当成"听起来干"的原因。
 ⚠ 边界：**region 级** `effect1`/`effect2`（SFZ v1 的发送量）仍不读（`effect.rs` 模块头已登记），
 它属于"效果总线"子系统，与本条告警**分开**排期。
+
+> ⭐ **2026-11-30 追加修订段（本单 T-FIX-2003145）—— 被修订的是上面「region 级 `effect1`/`effect2`
+> **仍不读**」那一句（⛔ 原文一字未删）**：该项**已落地**，且不止两个而是**四个都读**。
+> 解析层：`crates/yeban-sfz/src/instrument.rs:3129` 的 `EFFECT_SEND_KEYS = ["effect1","effect2","effect3","effect4"]`
+> → `Region::effect_sends`（判据 `crates/yeban-sfz/tests/effect_sends.rs` 5 条）。
+> 引擎层：`crates/yeban-engine/src/sfz_instrument.rs:4732`（`PreparedRegion::effect_sends: [f32; 4]`）、
+> `:7384`（`region_effect_sends`）、`:11287`／`:11367`（逐声部取发送量）、
+> `SfzAuxBank::send_for`／`send_for_scaled`（`:13411`／`:13417`）真正把样本送进总线。
+> ⇒ 「`<effect>` 只声明不处理」这条**继续成立**（本仓不实现具体效果器 DSP），
+> 但「发送量不读」已不成立。顺序见 `docs/sfz-support-matrix.md` §3 的 `effect1..4` 行。
 
 ---
 
@@ -380,6 +400,15 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 没有总线目标、`SfzVoicePool` 没有总线状态。按 `ADR-0077` D5/D6，这些与
 `reverb` 器件、离线/实时共用 `apply_buses` 是**同一批**，需要一次改完
 （否则就是"读了不生效"）。⇒ 本批到此为止，下一批接着做 D5/D6。
+
+> ⭐ **2026-11-30 追加修订段（本单 T-FIX-2003145）—— 被修订的是上面「⛔ 仍没做的：引擎侧读取与 DSP」
+> 那一段的全部三个分句（⛔ 原文一字未删）**：D5/D6 已落地。
+> ① `PreparedRegion` **已带**这四个数（`sfz_instrument.rs:4732` `effect_sends: [f32; 4]`）；
+> ② 混音路径**已有**总线目标（`:11287`／`:11367` 取 `plan.region_effect_sends(...)` 后经
+> `SfzAuxBank::send_for`／`send_for_scaled`，`:13411`／`:13417`）；
+> ③ 声部池**已有**总线状态（`SfzAuxBank` 由池持有，`:11290`、`:11382-11428` 三处消费）。
+> ⇒ 本段此后只能作为**历史阶段划分**阅读，⛔ 不要再当作「当前未做」引用；
+> 当前口径见 `docs/sfz-support-matrix.md` §3 的 `effect1..4` 行。
 
 #### §5.5 补记（同日，D5/D6 实施阻塞）
 
