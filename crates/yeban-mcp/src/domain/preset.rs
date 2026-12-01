@@ -288,23 +288,28 @@ fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
 /// `sample_path()`（含 `default_path=`）解析后去重，内建静音/空 `sample=` 不计；
 /// `presentSampleCount` 是磁盘上真实存在的普通文件数，`missingSampleCount` 是差额。
 /// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
-/// T-FIX-661：与 [`sample_status`] 两档解析同源地把 SFZ 路径定位到真实文件。
+/// T-FIX-661 / T-FIX-2003839：与渲染/装载侧 [`super::render::resolve_sampler_path`]
+/// 同口径地把预制 SFZ 路径定位到真实文件（无工程上下文，相对路径依次试
+/// 「采样库根 ⇒ 仓库根 ⇒ 进程 cwd」，采样库根先剥 `assets/samples/` 前缀；
+/// 绝对路径只试它自己；都不存在时回落原样路径，由调用方如实报 `FileNotFound`）。
 pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
     if instrument_sfz.trim().is_empty() {
         return None;
     }
     let declared = Path::new(instrument_sfz);
-    if declared.is_file() {
+    if declared.is_absolute() {
         return Some(declared.to_path_buf());
     }
-    Some(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .map(|root| root.join(declared))
-            .filter(|candidate| candidate.is_file())
-            .unwrap_or_else(|| declared.to_path_buf()),
-    )
+    let library_relative = declared.strip_prefix("assets/samples").unwrap_or(declared);
+    let library_candidate = super::sample_roots::library_root().join(library_relative);
+    if library_candidate.is_file() {
+        return Some(library_candidate);
+    }
+    let repo_candidate = super::sample_roots::repo_root().join(declared);
+    if repo_candidate.is_file() {
+        return Some(repo_candidate);
+    }
+    Some(declared.to_path_buf())
 }
 
 /// T-FIX-661：套用期检查 SFZ `off_by`/`group` 独占组是否被 lane 分区拆开。
@@ -380,21 +385,10 @@ pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef])
 /// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
 #[must_use]
 pub(super) fn sample_status(instrument_sfz: &str) -> Value {
-    if instrument_sfz.trim().is_empty() {
+    // T-FIX-2003839：与 `resolved_sfz_path` / 渲染装载侧共用同一套解析口径
+    // （采样库根 ⇒ 仓库根 ⇒ cwd；绝对路径只试自身），⛔ 不把路径错误伪装成缺样本或齐全。
+    let Some(resolved) = resolved_sfz_path(instrument_sfz) else {
         return Value::Null;
-    }
-    let declared = Path::new(instrument_sfz);
-    // 工厂预制里的 `assets/...` 是**仓库相对**路径；MCP 测试从 `crates/yeban-mcp`
-    // 起跑时 cwd 不是仓库根。按「原样 → 仓库根」两档找，⛔ 不把路径错误伪装成缺样本。
-    let resolved = if declared.is_file() {
-        declared.to_path_buf()
-    } else {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .map(|root| root.join(declared))
-            .filter(|candidate| candidate.is_file())
-            .unwrap_or_else(|| declared.to_path_buf())
     };
     let mut declared_samples: std::collections::BTreeSet<PathBuf> =
         std::collections::BTreeSet::new();
