@@ -84,7 +84,7 @@ The curve is `pade_tanh(g·x)/g`; small-signal gain is about 1. `tape_trim_db` c
 
 `tape_asym > 0` produces even harmonics, the source of "warmth", but only when the stage is built; it only changes the harmonic distribution, not the small-signal level (the operating-point slope is normalised out). At extreme drive plus asymmetry the normalisation caps at +18 dB (slope floor 1/8); the level does drop there, which is when trim is needed. `tape_wow` / `tape_flutter` are transport wow and flutter: they modulate the whole signal (dry included), not a chorus-style wet-only modulated delay. Their phase and drift are pure functions of `(seed, frame)`, so the same seed renders bit-identically. The tape stage has 31 samples of oversampling round-trip latency, reported into the device and included in PDC.
 
-Warning: The channel strip also has `filter_drive`; that is filter drive, not tape saturation, and it does not apply to sampler tracks. To saturate a sampler track, use the tape stage; do not treat `filter_drive` as "sampler saturation".
+Warning: The channel strip also has `filter_drive`; that is filter drive (a channel-strip filter stage), not tape saturation. It applies to every track, sampler tracks included, because the strip lands `StripField::Drive` into each track's insert chain. What does *not* reach sampler tracks is the synth voice's `drive` projection (`ToneParams::from_devices`), which feeds the synth voices only. To saturate a sampler track, the tape stage is still the first choice — a recommendation, not because `filter_drive` is inert there.
 
 \section{Soft clipping and bit crushing}
 
@@ -133,7 +133,7 @@ Warning: The crusher's default 16 bit / 1 / 0 is not bit-transparent: quantizati
 - \textbf{Transient shaping}: fast/slow envelope difference; `transient_attack` / `transient_sustain` each −1–1, 0 is identity; it sits after channel strip and before tape. It is dynamic shaping, not modulation.
 - \textbf{Sample delay}: pure delay, no feedback; `sample_delay_samples` 0–48000, `sample_delay_invert` polarity flip; it is manual phase alignment, not chorus.
 - \textbf{Noise source}: additive source at the chain head, hiss + crackle, seed-reproducible; it is lofi "medium noise", not modulation.
-- \textbf{Filter drive}: the channel strip's `filter_drive`, drive before the filter; it only applies to non-sampler tracks and is part of the filter stage.
+- \textbf{Filter drive}: the channel strip's `filter_drive`, drive before the filter; it is part of the filter stage and applies to every track, sampler tracks included. Only the synth voice's `drive` projection skips sampler tracks.
 
 None of these has a manual "install" button; they are written by the project/MCP, or installed automatically by factory drum styles on generated tracks. The device card can show an existing device and its recognized parameters, but there are no knobs to turn.
 
@@ -208,7 +208,7 @@ Third-party VST3 effects are another path: the plugin panel can scan and load ef
 \begin{itemize}
   \item \textbf{Treating chorus as a built-in Yeban effect.} There is no built-in chorus, flanger, or phaser; only third-party VST3 effects or external production.
   \item \textbf{Treating soft clipping as a distortion pedal.} It has no tone control and no cabinet model; it is only soft-knee clipping.
-  \item \textbf{Treating the channel strip's \texttt{filter\_drive} as sampler saturation.} It does not apply to sampler tracks; use tape for sampler saturation.
+  \item \textbf{Treating the channel strip's \texttt{filter\_drive} as sampler saturation.} It *does* apply to sampler tracks (via the insert chain); tape is merely the first choice for musical saturation, and the synth-voice `drive` is what sampler tracks never read.
   \item \textbf{Treating tape wow/flutter as chorus.} It modulates the whole signal (dry included), not a wet-only modulated delay.
   \item \textbf{Treating the crusher default as transparent.} 16 bit / 1 / 0 still changes low bits; if the device is projected, the output changes.
   \item \textbf{Judging coloration by real-time monitoring.} The real-time engine wires only part of the stages; final timbre of transient/crusher/clipper/noise is defined by offline export.

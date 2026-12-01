@@ -292,8 +292,10 @@ const FILTER: EffectGroup = EffectGroup {
                   输出按 0.25 参考幅度自补偿 ⇒ 只换谐波、不换音量。修前只有 0..=+5.1 dB\
                   （`1.0 + 旋钮 · 0.8`）⇒ 在 −12 dBFS 的声部上谐波比约 −31 dB，听感是\"旋钮没反应\"。\
                   本旋钮是**合成器与通道条唯一的失真级**：要\"后级失真\"就把 `cutoff_hz` 开大再拧它。\
-                  **仅非采样器轨道生效**：本组参数由合成器投影 `ToneParams::from_devices` 读取，\
-                  采样器轨不读这条滤波驱动；采样器轨要饱和请用链级 `tape_drive`",
+                  落点有两处，别混：通道条一侧（`StripField::Drive` ⇒ `ChannelStripParams::filter.drive`）\
+                  对**所有轨**生效，采样器轨同样经插入链真实染色；合成器音色一侧\
+                  （`ToneParams::from_devices`）只喂合成器声部，采样器轨不读它。\
+                  采样器轨要饱和，首选仍是链级 `tape_drive`——那是推荐，不是通道条无效",
         },
     ],
 };
