@@ -242,6 +242,55 @@ fn the_four_karoryfer_instruments_load_with_regions_and_clamp_warnings() {
     }
 }
 
+/// T-FIX-2004042：`Blackheart.sfz` 的 `locc86=64` 那条 region 归约出 **21** 条
+/// CC 调制（四族以上 `(目标, CC)` 合计），恰为抬高后的 `AMPEG_MOD_CAP`，
+/// ⛔ 不截断 ⇒ 末条 `resonance2_cc113`（CC 113）必须在表内。
+/// 修复前该文件的解析期即 `TooManyAmpegModulations` 拒载（7 判据中唯一红）；
+/// 修复后上限 20→21，21 条全部保留。本判据钉住"没退回 20、也没引入截断"，
+/// 防止未来有人为省尺寸把上限改回 20 或改成静默丢条。
+#[test]
+fn blackheart_keeps_all_twenty_one_modulations_including_the_last() {
+    use yeban_sfz::modulation::AMPEG_MOD_CAP;
+
+    let limits = ParseLimits::default();
+    let entry_path = corpus_root()
+        .join("karoryfer-string-cyborgs")
+        .join("Programs/Blackheart.sfz");
+    let base_dir = entry_path.parent().expect("入口必有父目录");
+    let entry_name = entry_path
+        .file_name()
+        .expect("入口必有文件名")
+        .to_string_lossy()
+        .into_owned();
+    let resolver = IncludeResolver::new(base_dir, limits)
+        .unwrap_or_else(|error| panic!("解析器构造失败：{error}"));
+    let sources = resolver
+        .resolve(&entry_name)
+        .unwrap_or_else(|error| panic!("include 展开失败：{error}"));
+    let instrument = parse_sources(&sources, &limits)
+        .unwrap_or_else(|error| panic!("Blackheart.sfz 必须可装载：{error}"));
+
+    assert_eq!(AMPEG_MOD_CAP, 21, "上限应已抬到 21 容纳 Blackheart");
+
+    let max_mods = instrument
+        .regions()
+        .iter()
+        .map(|region| region.cc_modulations().len())
+        .max()
+        .expect("Blackheart 必须归约出 region");
+    assert_eq!(
+        max_mods, 21,
+        "Blackheart 的那条 region 必须保留全部 21 条调制（不截断）"
+    );
+    assert!(
+        instrument
+            .regions()
+            .iter()
+            .any(|region| region.cc_modulations().iter().any(|mod_| mod_.cc == 113)),
+        "末条 `resonance2_cc113`（CC 113）必须在摊平表内（⛔ 不得静默丢弃）"
+    );
+}
+
 /// 取唯一的指定目标调制项（声像族建模补全片用；`pan` 版见 `the_pan_mod`）。
 fn the_stereo_mod(text: &str, target: ModTarget) -> CcMod {
     let instrument = parse_text(text, &ParseLimits::default())

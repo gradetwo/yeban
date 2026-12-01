@@ -483,6 +483,10 @@ pub enum SfzError {
     /// [`crate::modulation::AmpegCcMod`] 在引擎侧按 `AMPEG_MOD_CAP` 条定长承载。
     /// 超过即明确 `Err`（⛔ 不截断、⛔ 不静默丢弃）。登记语料 1398 个 `.sfz` 的最大读数
     /// 是 **10** 条（`blackheart_noise.sfz`）⇒ 该界覆盖全部登记语料。
+    /// ⭐ **T-FIX-2004042 修订**：`Blackheart.sfz` 的 `#include` 展开后某 region 归约出
+    /// **21** 条（四族以上 `(目标, CC)` 合计）⇒ 曾触发本错误拒载；按调制模块的裁决
+    /// （语料越界则抬高上限而非截断），`AMPEG_MOD_CAP` 已 **20 → 21**，21 条全部容纳，
+    /// 该文件恢复可装载。本错误变体保留（未来若再有越界仍走此明确 `Err`），臂号不变。
     #[error("line {line}: {count} ampeg_* CC modulations exceed the maximum of {max}")]
     TooManyAmpegModulations {
         /// 1-based 行号（`<region>` 段头所在行）。

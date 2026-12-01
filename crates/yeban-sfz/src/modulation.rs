@@ -1772,7 +1772,22 @@ pub const MAX_BAKED_CURVE_POINTS: usize = 8;
 /// 「并集最大 **15**」与「**15 ≤ 20**」是 `#116`／`#119` 的**并集**读数（⛔ 本单不复算、
 /// 原样保留）；本单复核的是**裸出现计数**这一支。依据命令 ＝
 /// `cargo test -p yeban-engine --test sfz_instrument s115 -- --nocapture`。
-pub const AMPEG_MOD_CAP: usize = 20;
+///
+/// ⭐ ⭐ **追加修订段（任务单 `T-FIX-2004042`）—— 被修订的是上面各段的「并集最大
+/// 15 ⇒ 取 20 留余量」那一支**（⛔ 以上原文一字未删，口径同台账第 278 条：保留原文 ＋
+/// 追加修订段 ＋ 点名被修订的支）：随仓语料
+/// `assets/samples/karoryfer-string-cyborgs/Programs/Blackheart.sfz` 的 `#include` 展开后，
+/// 其 `locc86=64` 那条 region 生效链上按 `(目标, CC)` 归约出 **21** 条调制
+/// （`amplitude`／`pan`／`ampeg`／`cutoff2`／`resonance2`／`lfo` 四族以上合计），
+/// **21 > 20** ⇒ 原上限令该文件解析期 `Err`（`TooManyAmpegModulations`）拒载。
+/// ⭐ 这是一条**真实语料越界**，正是上面「若将来语料越界，应**抬高这个数**而不是改成
+/// 截断」预设的情形 ⇒ 本单把上限 **20 → 21**（仅 +1，刚好容纳该 region 的 21 条），
+/// ⛔ 不改截断策略、⛔ 不静默丢弃任何一条调制（21 条全部进摊平表）。
+/// 代价：`PreparedRegion` 定长表多 1 个 `BakedCcMod` ⇒ `size_of` 6384 → 6456（+72 B，
+/// 已实测）；`SfzVoice` / `SfzVoicePool` / `EngineRuntime` 尺寸**不变**（表不进实时对象），
+/// 引擎侧尺寸钉数判据相应同步为 6456；`EngineRuntime` 仍远低于 200 KiB 门槛。
+/// 同族其余三款 Karoryfer 乐器（并集 ≤ 15）不受影响。
+pub const AMPEG_MOD_CAP: usize = 21;
 
 /// 一个调制项的**形态**（名字后缀）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

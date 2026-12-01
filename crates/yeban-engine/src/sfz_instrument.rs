@@ -5010,6 +5010,12 @@ pub struct PreparedRegion {
     /// ＋ `ampeg_mod_count`；`#115` 改名并把目标推广成 [`ModTarget`]
     /// （⛔ 定长槽的形状与"⛔ 不靠值判断"的口径一字未改，且本条**不改变尺寸**）。
     ///
+    /// ⭐ **T-FIX-2004042 修订**：[`AMPEG_MOD_CAP`] 由 **20 → 21**（`Blackheart.sfz`
+    /// 某 region 归约出 21 条调制，按调制模块裁决"语料越界则抬高上限而非截断"）；
+    /// 定长表多 1 槽 ⇒ `PreparedRegion` 尺寸 6384 → **6456 B**（+72，实测），
+    /// ⛔ `SfzVoice` / `SfzVoicePool` / `EngineRuntime` 尺寸不变（本字段不进实时对象），
+    /// ⛔ 生产 `bake` / `zip` 填充逻辑一字未改（解析期已保证 ≤ CAP）。
+    ///
     /// [BakedCurve]: yeban_sfz::modulation::BakedCurve
     cc_mods: [BakedCcMod; AMPEG_MOD_CAP],
     /// ⭐ 上面那张表里**有效**的条数（`0..=AMPEG_MOD_CAP`）。
