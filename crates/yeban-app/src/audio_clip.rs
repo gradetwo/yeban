@@ -59,6 +59,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use yeban_engine::mixer::{PanLaw, pan_gains};
 use yeban_engine::synth::{samples_per_tick, tick_to_sample};
 use yeban_model::clip_fade::{ClipFadeInterval, ClipFadeWindow, plan_fade_windows};
+use yeban_model::time_math::TempoMap;
 use yeban_model::{AssetHash, ClipContent, EntityId, YebanProjectV1};
 use yeban_render::automation::centered_pan_gains;
 use yeban_render::dither::{BitDepth, PcmBuffer};
@@ -332,23 +333,40 @@ fn channel_layout(asset_channels: u16, out_channels: usize) -> Option<ChannelLay
     None
 }
 
-/// 单个 tick 的绝对帧（与 [`clip_frame_span`] 及引擎快照同一个换算）。
+/// 单个 tick 的绝对帧（与 [`clip_frame_span`] 及引擎快照**同源**的换算）。
 ///
-/// `#249` 的循环展开要用它算"循环区间起点 / 终点"的帧位置（与 MCP 的
-/// `math::ticks_to_frames` 同一个 `yeban_model::time_math` 实现）。
-fn tick_frame(tick: u64, bpm: f64, sample_rate: u32) -> i64 {
-    let per_tick = samples_per_tick(bpm, sample_rate);
-    i64::try_from(tick_to_sample(tick, per_tick).unwrap_or(0)).unwrap_or(i64::MAX)
+/// tempo-aware（`#339` / `[ADR-0021]`；issue ISS-MX4FDIJ3-D9DE67）：
+/// - **空 tempo_map** ⇒ 走 [`tick_to_sample`] / [`samples_per_tick`]，与 `#339` 之前
+///   逐位相同（兼容性承诺，与引擎 `TickTimebase::sample_at` 的空表分支同式）；
+/// - **非空** ⇒ 走 [`TempoMap::frames_at_tick`]，与引擎 `TickTimebase::sample_at`
+///   **同一个函数**（分段积分，速度点含在该段内）。
+///
+/// `#249` 的循环展开要用它算"循环区间起点 / 终点"的帧位置。
+fn tick_frame(tick: u64, tempo: &TempoMap, sample_rate: u32) -> i64 {
+    let frame = if tempo.is_constant() {
+        // 与引擎 `TickTimebase::sample_at` 空表分支逐字同式：省一次分支，且让
+        // "空表 = 旧行为"在代码上显然（逐位不变判据依赖这条）。
+        tick_to_sample(tick, samples_per_tick(tempo.base_bpm(), sample_rate))
+    } else {
+        tempo.frames_at_tick(tick, yeban_model::PPQ, sample_rate)
+    };
+    i64::try_from(frame.unwrap_or(0)).unwrap_or(i64::MAX)
 }
 
-/// 摆放的帧区间 `[start, end)`：**复用引擎的**每 tick 帧数（与快照排程同一个函数）。
-fn clip_frame_span(start_tick: u64, duration_ticks: u64, bpm: f64, sample_rate: u32) -> (i64, i64) {
-    let per_tick = samples_per_tick(bpm, sample_rate);
-    let start = tick_to_sample(start_tick, per_tick).unwrap_or(0);
+/// 摆放的帧区间 `[start, end)`：**与引擎 `TickTimebase` 同源**的每 tick 帧换算。
+///
+/// 空表逐位等于旧实现（`ticks_to_frames` = `tick_to_sample(tick, samples_per_tick)`）；
+/// 非空按 tempo_map 分段积分。这样片段 span、显式 fade 帧数、循环展开、take 组
+/// comp 切段**四处**都走同一条 tempo-aware 时间基，不会出现"只补一处"的口径分叉。
+fn clip_frame_span(
+    start_tick: u64,
+    duration_ticks: u64,
+    tempo: &TempoMap,
+    sample_rate: u32,
+) -> (i64, i64) {
+    let start = tick_frame(start_tick, tempo, sample_rate);
     let end_tick = start_tick.saturating_add(duration_ticks.max(1));
-    let end = tick_to_sample(end_tick, per_tick).unwrap_or(0);
-    let start = i64::try_from(start).unwrap_or(i64::MAX);
-    let end = i64::try_from(end).unwrap_or(i64::MAX);
+    let end = tick_frame(end_tick, tempo, sample_rate);
     (start, end.max(start.saturating_add(1)))
 }
 
@@ -382,6 +400,9 @@ pub(crate) fn resolve_track_clips(
     let Some(track) = project.tracks.get(&track_id) else {
         return empty;
     };
+    // tempo-aware 时间基（issue ISS-MX4FDIJ3-D9DE67）：空表逐位不变，
+    // 非空与引擎 TickTimebase 同源；投影一次供 span/fade/循环/comp 四处复用。
+    let tempo = project.tempo();
     // solo 语义与 MCP 的 `build_source` 同式（只作用于源轨）。
     let any_solo = project.tracks.values().any(|candidate| candidate.solo);
     let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
@@ -410,7 +431,7 @@ pub(crate) fn resolve_track_clips(
         let (start, end) = clip_frame_span(
             placement.start_tick,
             placement.duration_ticks,
-            project.bpm,
+            &tempo,
             sample_rate,
         );
         let (start, end) = (
@@ -423,10 +444,10 @@ pub(crate) fn resolve_track_clips(
             .map_or(0, |ticks| {
                 tick_frame(
                     placement.start_tick.saturating_add(ticks),
-                    project.bpm,
+                    &tempo,
                     sample_rate,
                 )
-                .saturating_sub(tick_frame(placement.start_tick, project.bpm, sample_rate))
+                .saturating_sub(tick_frame(placement.start_tick, &tempo, sample_rate))
                 .max(0)
             })
             .min(end - start);
@@ -437,14 +458,14 @@ pub(crate) fn resolve_track_clips(
                     placement
                         .start_tick
                         .saturating_add(placement.duration_ticks),
-                    project.bpm,
+                    &tempo,
                     sample_rate,
                 )
                 .saturating_sub(tick_frame(
                     placement
                         .start_tick
                         .saturating_add(placement.duration_ticks.saturating_sub(ticks)),
-                    project.bpm,
+                    &tempo,
                     sample_rate,
                 ))
                 .max(0)
@@ -500,7 +521,7 @@ pub(crate) fn resolve_track_clips(
             };
             let offset = i64::from(placement.offset_samples.unwrap_or(0));
             let shift = |frame: i64| frame.saturating_add(offset).max(0);
-            let placement_start = tick_frame(placement.start_tick, project.bpm, sample_rate);
+            let placement_start = tick_frame(placement.start_tick, &tempo, sample_rate);
             let base_source = i64::try_from(placement.source_start_samples.unwrap_or(0))
                 .unwrap_or(i64::MAX)
                 .max(0);
@@ -544,10 +565,10 @@ pub(crate) fn resolve_track_clips(
                 let (seg_start, seg_end) = clip_frame_span(
                     segment.start_tick,
                     segment.end_tick.saturating_sub(segment.start_tick),
-                    project.bpm,
+                    &tempo,
                     sample_rate,
                 );
-                let segment_start_frame = tick_frame(segment.start_tick, project.bpm, sample_rate);
+                let segment_start_frame = tick_frame(segment.start_tick, &tempo, sample_rate);
                 let source_offset =
                     base_source.saturating_add(segment_start_frame.saturating_sub(placement_start));
                 let slot = per_asset
@@ -623,7 +644,7 @@ pub(crate) fn resolve_track_clips(
         let (base_start, base_end) = clip_frame_span(
             placement.start_tick,
             placement.duration_ticks,
-            project.bpm,
+            &tempo,
             sample_rate,
         );
         // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，负值结果夹到 0
@@ -639,15 +660,15 @@ pub(crate) fn resolve_track_clips(
             // `#249` / `[ADR-0010 D4]`：与 MCP 的 `render.rs` 逐条同式 ——
             // 循环区间 `[start, end)` 对应的素材段（`source_offset`），
             // 第一遍之前的内容（若有）原样播一遍。
-            let base_start_frames = tick_frame(placement.start_tick, project.bpm, sample_rate);
+            let base_start_frames = tick_frame(placement.start_tick, &tempo, sample_rate);
             let region_start_frames = tick_frame(
                 placement.start_tick.saturating_add(repeat.start_tick),
-                project.bpm,
+                &tempo,
                 sample_rate,
             );
             let region_end_frames = tick_frame(
                 placement.start_tick.saturating_add(repeat.end_tick),
-                project.bpm,
+                &tempo,
                 sample_rate,
             );
             let period_frames = region_end_frames.saturating_sub(region_start_frames);
@@ -655,7 +676,7 @@ pub(crate) fn resolve_track_clips(
                 placement
                     .start_tick
                     .saturating_add(placement.duration_ticks),
-                project.bpm,
+                &tempo,
                 sample_rate,
             );
             if period_frames == 0 {
@@ -1675,5 +1696,80 @@ mod tests {
         assert!((inside - 0.25).abs() < 1e-3, "区间内 take B：{inside}");
         assert!((after - 0.5).abs() < 1e-3, "区间后回 take A：{after}");
         assert!(sample_at(&clips, 96_000).is_none(), "摆放之后没有 span");
+    }
+
+    /// ISS-MX4FDIJ3-D9DE67：空 tempo_map 的 tick→帧换算必须与 `#339` 之前
+    /// **逐位相同**（`tick_to_sample(tick, samples_per_tick(bpm, rate))`），
+    /// 这是无变速工程导出逐字节不变的兼容性承诺。
+    #[test]
+    fn tempo_constant_tick_frame_matches_legacy_bit_for_bit() {
+        let bpm = 120.0;
+        let rate = 48_000;
+        let tempo = TempoMap::constant(bpm);
+        // 逐个 tick 比对（含 0、小值、canonical 960 网格、大值）。
+        for tick in [
+            0u64, 1, 7, 239, 240, 480, 960, 1920, 4800, 96_000, 1_000_000,
+        ] {
+            let legacy =
+                i64::try_from(tick_to_sample(tick, samples_per_tick(bpm, rate)).unwrap_or(0))
+                    .unwrap_or(i64::MAX);
+            assert_eq!(
+                tick_frame(tick, &tempo, rate),
+                legacy,
+                "空表逐位不变：tick={tick}"
+            );
+        }
+        // 非法/病态 tempo 不能让空表行为漂移（工程 validate 已挡非法 bpm，
+        // 这里钉住换算函数的兜底口径不因改造而改变）。
+        let odd = TempoMap::constant(93.7);
+        for tick in [0u64, 333, 1440, 7777] {
+            let legacy =
+                i64::try_from(tick_to_sample(tick, samples_per_tick(93.7, rate)).unwrap_or(0))
+                    .unwrap_or(i64::MAX);
+            assert_eq!(
+                tick_frame(tick, &odd, rate),
+                legacy,
+                "非整 bpm 空表 tick={tick}"
+            );
+        }
+    }
+
+    /// ISS-MX4FDIJ3-D9DE67：非空 tempo_map 的 tick→帧必须与引擎
+    /// `TickTimebase::sample_at` **同源**（都走 `TempoMap::frames_at_tick`），
+    /// 且片段 span / fade 帧数都吃到变速——不再静默忽略 tempo_map。
+    #[test]
+    fn tempo_mapped_tick_frame_and_span_follow_engine_timebase() {
+        let rate = 48_000;
+        let mut points = BTreeMap::new();
+        points.insert(480u64, 60.0f64); // tick 480 起速度减半 ⇒ 每 tick 帧数翻倍
+        let tempo = TempoMap::new(120.0, points);
+
+        // ① 绝对帧：每个 tick 都等于引擎投影用的 frames_at_tick。
+        for tick in [0u64, 1, 479, 480, 481, 960, 1920, 2400] {
+            let engine = tempo
+                .frames_at_tick(tick, yeban_model::PPQ, rate)
+                .map(|v| i64::try_from(v).unwrap_or(i64::MAX))
+                .unwrap_or(0);
+            assert_eq!(
+                tick_frame(tick, &tempo, rate),
+                engine,
+                "非空表与引擎 TickTimebase 同源：tick={tick}"
+            );
+        }
+
+        // ② 变速点之后帧位置真的后移（口径生效，而不是仍按单一 bpm）。
+        let flat = TempoMap::constant(120.0);
+        let at_1920_flat = tick_frame(1920, &flat, rate);
+        let at_1920_mapped = tick_frame(1920, &tempo, rate);
+        assert!(
+            at_1920_mapped > at_1920_flat,
+            "加变速后 tick 1920 的帧位置必须后移：flat={at_1920_flat} mapped={at_1920_mapped}"
+        );
+
+        // ③ 片段 span 吃到变速：duration 1920 tick 的结束帧随变速点后移。
+        let (fs, fe) = clip_frame_span(0, 1920, &flat, rate);
+        let (ms, me) = clip_frame_span(0, 1920, &tempo, rate);
+        assert_eq!(fs, ms, "start_tick=0 时起点不变");
+        assert!(me > fe, "变速后片段结束帧必须后移：flat={fe} mapped={me}");
     }
 }
