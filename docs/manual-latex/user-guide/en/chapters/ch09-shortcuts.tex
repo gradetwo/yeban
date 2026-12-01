@@ -79,6 +79,58 @@ The keys below all come from the policy table, grouped in the order you tend to 
   \item[F1/Ctrl+Q] Unbound: does not open Help and does not quit the application.
 \end{description}
 
+% Start on a fresh page so the longtable caption/header never collide with the running head.
+\clearpage
+\subsection{Thirty-key completion table}
+
+The table below lists the 30 implemented bindings that were previously absent from
+this chapter. Key names keep the policy-table canonical form; platform folding is
+the same as above. The in-app reference remains authoritative for the full table
+and implementation status.
+
+\begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
+\caption{Thirty implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common-30}\\
+\toprule
+Key & Action \\
+\midrule
+\endfirsthead
+\toprule
+Key & Action \\
+\midrule
+\endhead
+\texttt{F2} & Rename the current track \\
+\texttt{Shift+F10} & Track context menu \\
+\texttt{Delete/Backspace} & Delete the selection \\
+\texttt{B} & Toggle arrow/pencil tool \\
+\texttt{Cmd/Ctrl+F} & Focus the left sidebar search field \\
+\texttt{Z} & Zoom to selection \\
+\texttt{Shift+Z} & Zoom to fit the whole song \\
+\texttt{Cmd/Ctrl+Alt+N} & Toggle metronome \\
+\texttt{←} & Nudge selection left by one grid \\
+\texttt{→} & Nudge selection right by one grid \\
+\texttt{Alt+←} & Nudge selection left by 1 tick \\
+\texttt{Alt+→} & Nudge selection right by 1 tick \\
+\texttt{Shift+←} & Shorten duration by one grid (selected notes; selected clip if the note selection is empty) \\
+\texttt{Shift+→} & Lengthen duration by one grid (selected notes; selected clip if the note selection is empty) \\
+\texttt{Cmd/Ctrl+Alt+↑} & Selected track volume +1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & Selected track volume -1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & Selected track pan right 0.1 \\
+\texttt{Cmd/Ctrl+Alt+←} & Selected track pan left 0.1 \\
+\texttt{Cmd/Ctrl+Alt+A} & Toggle AI drawer \\
+\texttt{Alt+↑} & Select the previous track \\
+\texttt{Alt+↓} & Select the next track \\
+\texttt{Cmd/Ctrl+Shift+↑} & Move the selected track up one slot \\
+\texttt{Cmd/Ctrl+Shift+↓} & Move the selected track down one slot \\
+\texttt{Cmd/Ctrl+Shift+←} & Nudge selected audio clip left 1 ms \\
+\texttt{Cmd/Ctrl+Shift+→} & Nudge selected audio clip right 1 ms \\
+\texttt{Cmd/Ctrl+Shift+Alt+←} & Nudge selected audio clip left 0.1 ms \\
+\texttt{Cmd/Ctrl+Shift+Alt+→} & Nudge selected audio clip right 0.1 ms \\
+\texttt{Shift+Enter} & Accept AI suggestion \\
+\texttt{[} & Audition the main line \\
+\texttt{]} & Audition the AI proposal branch \\
+\bottomrule
+\end{longtable}
+
 \subsection{The IME exception}
 
 In text input and IME composition mode, every key except F5/F6 is swallowed by the
@@ -116,6 +168,7 @@ Projects and editing & \texttt{shortcuts-project-edit} \\
 Arranging and clips & \texttt{shortcuts-arrange} \\
 Console and panels & \texttt{shortcuts-panels} \\
 Recording and other & \texttt{shortcuts-record-misc} \\
+Thirty-key completion table & \texttt{shortcuts-policy-table} \\
 IME exception & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

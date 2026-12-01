@@ -20,7 +20,7 @@
 
 - 每条轨道一行：左侧是轨道头（名称、静音 / 独奏、音量），右侧时间轴上
   摆放片段（Clip）。
-- 片段可以拖动、拉伸、复制（Ctrl+C / Ctrl+V）、剪切（Ctrl+X）与删除。
+- 片段可以拖动、拉伸、复制（Ctrl+C / Ctrl+V）、剪切（Ctrl+X）与删除（Delete/Backspace）。
 - 编曲区上方有小节编号标尺与段落标记；下方可展开和弦轨与自动化泳道（Cmd/Ctrl+Shift+A）。
 - 按 Tab 可以打开 Clip 激发矩阵（Session 视图），按格子激发片段。
 
@@ -66,3 +66,38 @@
 - 编辑器视图切换：E。
 - 录制开 / 关：R。
 - 取消：Esc（关闭命令面板 / 热区透视，或取消进行中的拖拽）。
+
+### 补全的常用键（30 条）
+
+以下 30 条均已由策略表实现，按工作对象分组；键名与策略表一致。
+
+- 重命名当前轨道：F2。
+- 轨道右键菜单：Shift+F10。
+- 删除：Delete/Backspace。
+- 箭头/铅笔切换：B。
+- 聚焦左栏搜索框：Cmd/Ctrl+F。
+- 选区撑满视口：Z。
+- 全曲总览：Shift+Z。
+- 节拍器开关：Cmd/Ctrl+Alt+N。
+- 选区左移一个网格：←。
+- 选区右移一个网格：→。
+- 选区左移 1 tick：Alt+←。
+- 选区右移 1 tick：Alt+→。
+- 时值缩短一个网格（选区音符；选区空则选中剪辑）：Shift+←。
+- 时值延长一个网格（选区音符；选区空则选中剪辑）：Shift+→。
+- 选中轨音量 +1.0 dB：Cmd/Ctrl+Alt+↑。
+- 选中轨音量 -1.0 dB：Cmd/Ctrl+Alt+↓。
+- 选中轨声相右 0.1：Cmd/Ctrl+Alt+→。
+- 选中轨声相左 0.1：Cmd/Ctrl+Alt+←。
+- AI 抽屉开/关：Cmd/Ctrl+Alt+A。
+- 选上一条轨：Alt+↑。
+- 选下一条轨：Alt+↓。
+- 选中轨上移一格：Cmd/Ctrl+Shift+↑。
+- 选中轨下移一格：Cmd/Ctrl+Shift+↓。
+- 选中音频片段左移 1 ms：Cmd/Ctrl+Shift+←。
+- 选中音频片段右移 1 ms：Cmd/Ctrl+Shift+→。
+- 选中音频片段左移 0.1 ms：Cmd/Ctrl+Shift+Alt+←。
+- 选中音频片段右移 0.1 ms：Cmd/Ctrl+Shift+Alt+→。
+- 采纳 AI 建议：Shift+Enter。
+- 试听主线：[。
+- 试听 AI 提案分支：]。
