@@ -3,11 +3,17 @@ import { Theme, CommandPaletteItem, Tokens } from "tokens.slint";
 export component CommandPaletteModal inherits Rectangle {
     in-out property <bool> is-open: false;
     in-out property <string> filter-text: "";
+    // ⚠ T-FIX-2003220：persona 这四条的 `shortcut` 曾是裸数字 `1`..`4`，那是**假承诺** ——
+    // 解析表里裸数字是 `SelectTool`（`input.rs` 第 6 步的 `Character('1'..='5')`），
+    // 而 persona 切换根本没有键盘入口（只有点这一行 / 点走带栏的四个 persona 按钮）。
+    // 空串 = "本命令没有快捷键"，渲染侧对空串不画键徽标 ⇒ 面板不再许诺按不出来的键。
+    // ⛔ 不要为了填空而发明 `Alt+1..4`：`Alt+1`/`Alt+2` 已是 `ShowView(Session/Arrangement)`
+    // 的既有语义（`[UI-NOTE-005]` 点名的备选视图切换），复用它会把两件事说成一件事。
     in-out property <[CommandPaletteItem]> commands: [
-        { id: "persona-default", title: @tr("切换至：夜半全景工作区 (默认 Production)"), category: "Layout", shortcut: "1" },
-        { id: "persona-ableton", title: @tr("切换至：现场激发工作区 (Clip 矩阵 Performance)"), category: "Layout", shortcut: "2" },
-        { id: "persona-logic",   title: @tr("切换至：线性编曲工作区 (时间轴编曲 Arrange)"), category: "Layout", shortcut: "3" },
-        { id: "persona-cubase",  title: @tr("切换至：混音控制台工作区 (母带监听 Mix & Master)"), category: "Layout", shortcut: "4" },
+        { id: "persona-default", title: @tr("切换至：夜半全景工作区 (默认 Production)"), category: "Layout", shortcut: "" },
+        { id: "persona-ableton", title: @tr("切换至：现场激发工作区 (Clip 矩阵 Performance)"), category: "Layout", shortcut: "" },
+        { id: "persona-logic",   title: @tr("切换至：线性编曲工作区 (时间轴编曲 Arrange)"), category: "Layout", shortcut: "" },
+        { id: "persona-cubase",  title: @tr("切换至：混音控制台工作区 (母带监听 Mix & Master)"), category: "Layout", shortcut: "" },
         { id: "toggle-hotspots", title: @tr("打开/关闭 创新工作流与架构透视 (Insights)"), category: "Help", shortcut: "H" },
         { id: "toggle-tooltips", title: @tr("切换悬浮提示开关 (Toggle Hover Tooltips)"), category: "View", shortcut: "T" },
         { id: "tab-stacked",     title: @tr("切换底栏：设备堆叠 (Stacked)"), category: "View", shortcut: "F3" },
@@ -150,7 +156,9 @@ export component CommandPaletteModal inherits Rectangle {
                                                 }
                                             }
                                         }
-                                        Rectangle {
+                                        // T-FIX-2003220：空 `shortcut` = 本命令没有快捷键，
+                                        // 此时不画键徽标（否则会留一个空胶囊，"空白"看起来像坏数据）。
+                                        if (cmd.shortcut != "") : Rectangle {
                                             background: Theme.accent.with-alpha(0.18);
                                             border-radius: 3px;
                                             border-width: 1px;

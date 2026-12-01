@@ -425,6 +425,22 @@ impl LogicalKey {
         Some(match first {
             '\u{0008}' => Self::Backspace,
             '\u{0009}' => Self::Tab,
+            // ⭐ T-FIX-2003220：`'\u{0019}'` = **Backtab**（Shift+Tab）。
+            // 它和 `'\u{0009}'` 是**两个不同的字符**，却是**同一个物理键**：
+            // `i-slint-common-1.18.1/key_codes.rs:33/36` 的 `for_each_keys!` 表里
+            // 两者并排给出（`'\u{0009}' # Tab`、`'\u{0019}' # Backtab`），
+            // `ui/app.slint` 的 `tab-back` 也正是靠 `event.text == "\u{0019}"` 认它。
+            //
+            // 修前这里**没有这一格** ⇒ 回退到下面的 `_ => return None` ⇒ 宿主把它
+            // 判成"不是可绑定按键"、不消费。后果是 `resolve_logical` 第 5 步那条
+            // `Key::Tab if modifiers.shift => SelectConsoleTab { index: 2 }`
+            // **永远不可达** —— 命令面板的 `tab-devices` 与菜单都在承诺一个按不出来的键
+            // （T-FIX-356 债，本单清偿）。
+            //
+            // 折回 `Tab` 是有意的：Shift 位由 `event.modifiers` 独立携带（Backtab 只可能
+            // 由 Shift+Tab 产生，那时 `modifiers.shift` 必为真），所以第 5 步照常分派；
+            // 不带 Shift 的 `'\u{0009}'` 仍走第 6 步的 `ToggleView`，两条语义互不影响。
+            '\u{0019}' => Self::Tab,
             '\u{000a}' => Self::Enter,
             '\u{001b}' => Self::Escape,
             '\u{007f}' => Self::Delete,
@@ -2785,6 +2801,37 @@ mod tests {
         assert_eq!(LogicalKey::from_text("\u{17}"), None); // Meta 单键
         // 相邻码位**不被**猜成方向键：`f704` 是 `F1`（不是一条微调键）。
         assert_eq!(LogicalKey::from_text("\u{f704}"), None);
+    }
+
+    /// **T-FIX-2003220 的判据**：`Shift+Tab` 必须能从 `event.text` 一路解析到「设备机架」。
+    ///
+    /// 断的是**整条链**（`text → from_text → resolve_logical`），不是其中一段。
+    /// 修前 `from_text("\u{19}")` 落到 `_ => None`，宿主判成"不是可绑定按键"、不消费
+    /// ⇒ `resolve_logical` 第 5 步那条 `Key::Tab if shift` 臂成了**不可达代码**，
+    /// 而命令面板的 `tab-devices` 与菜单都在向用户承诺这个键。
+    #[test]
+    fn shift_tab_reaches_the_devices_console_tab() {
+        let ctx = canvas();
+        // ① Slint 对 Shift+Tab 送的是 Backtab（`ui/app.slint` 的 `tab-back` 判的就是它）。
+        assert_eq!(
+            LogicalKey::from_text("\u{19}"),
+            Some(LKey::Tab),
+            "Backtab 必须被认成 Tab，否则 Shift+Tab 整条链断在入口"
+        );
+        // ② 走完整链：Backtab 文本 + Shift 位 ⇒ 设备机架（`SelectConsoleTab{2}`）。
+        let backtab = LogicalKey::from_text("\u{19}").expect("Backtab 必须是可绑定按键");
+        assert_eq!(
+            ctx.resolve_logical(backtab, Modifiers::shift()),
+            Act(SelectConsoleTab { index: 2 }),
+            "Shift+Tab 必须落到「设备机架」页签"
+        );
+        // ③ 反向腿：不带 Shift 的 Tab 仍是画面切换，不被本映射带偏。
+        let tab = LogicalKey::from_text("\t").expect("Tab 必须是可绑定按键");
+        assert_eq!(
+            ctx.resolve_logical(tab, Modifiers::none()),
+            Act(ToggleView),
+            "裸 Tab 的语义不许被 Backtab 的映射改掉"
+        );
     }
 
     /// 判据（**本裁决要交付的那一条**）：一个逻辑键快捷键**真的**解析出动作。

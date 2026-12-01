@@ -1597,7 +1597,12 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("打开浏览器 · 音色/采样/预设/效果 (⇧⌘B)"); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
-            MenuItem { title: @tr("显示 / 隐藏自动化泳道 (A)"); activated => { root.command-execute("toggle-automation"); } }
+            // ⚠ T-FIX-2003220：这里曾写 `(A)`，但裸 `a` 在解析器里**一格都没有**
+            // （第 6 步只到 `b/m/s/r/z/[/]/1..5/x/e/p/c/=/-`），按下去什么都不发生。
+            // 真实键是 `Cmd/Ctrl+Shift+A`（`input.rs` 第 3 步 `('a', true, false)`
+            // → `Action::ToggleAutomation`；`SHORTCUTS` 表同一行的 label 也是它）。
+            // 文案按本仓既有口径单写 `Ctrl+`（不是 `⇧⌘`）：见 `tests/ui_shortcut_platform_label.rs`。
+            MenuItem { title: @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
             MenuSeparator {}
             // 网格强度（Logic 13 口径：默认"轻"，只在需要精准对齐时调高）
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
