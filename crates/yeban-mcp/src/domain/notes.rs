@@ -7434,9 +7434,22 @@ fn read_required_non_empty_string(
 
 /// 读一个**必填**的音轨类型名（取值与线协议逐字相同，⛔ 不发明拼写）。
 fn read_required_track_kind(object: &Map<String, Value>, field: &str) -> Result<TrackKind, Fault> {
-    let raw = object
-        .get(field)
-        .ok_or_else(|| missing(field, "音轨类型名"))?;
+    let raw = object.get(field).ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`addTrack` 缺少 `{field}`：请给音轨类型，合法值 {}",
+                TRACK_KINDS.join(" / ")
+            ),
+            serde_json::json!({
+                "field": field,
+                "reason": "missingTrackKind",
+                "expected": "音轨类型名",
+                "allowed": TRACK_KINDS.to_vec(),
+                "hint": "`trackKind` 是必填项：Midi（MIDI 轨）/ Audio（音频轨）/ AuxReturn（辅助返回轨）/ Master（主总线轨）",
+            }),
+        )
+    })?;
     let text = raw.as_str().ok_or_else(|| {
         Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
@@ -8558,9 +8571,23 @@ fn read_optional_param_name(object: &Map<String, Value>) -> Result<Option<String
 /// 在手，统一由编译期的 [`resolve_set_param_device`] 做（与 `yeban_edit_automation`
 /// 共用 [`super::automation::resolve_device_param_address`] 一份实现）。
 fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
-    let raw = object
-        .get(SET_PARAM_LANE_FIELD)
-        .ok_or_else(|| missing(SET_PARAM_LANE_FIELD, "字符串"))?;
+    let raw = object.get(SET_PARAM_LANE_FIELD).ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`setParam` 缺少 `{}`：可写目标只有 {}",
+                SET_PARAM_LANE_FIELD,
+                StaticLane::NAMES.join(" / ")
+            ),
+            serde_json::json!({
+                "field": SET_PARAM_LANE_FIELD,
+                "reason": "missingField",
+                "expected": "one of StaticLane names",
+                "allowed": StaticLane::NAMES,
+                "hint": "`lane` 是必填项：TrackVolume（轨音量）/ TrackPan（轨声相）/ DeviceParam（设备参数；另需 slotIndex 与 paramIndex 或 paramName）",
+            }),
+        )
+    })?;
     let text = raw.as_str().ok_or_else(|| {
         Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
@@ -9554,7 +9581,28 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
     };
     let start_tick = read_u64(object, "startTick")?;
     let pitch = read_range(object, "pitch", 0, MIDI_PITCH_MAX)?;
-    let duration_ticks = read_u64(object, "durationTicks")?;
+    let duration_ticks = object
+        .get("durationTicks")
+        .ok_or_else(|| {
+            Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）",
+                serde_json::json!({
+                    "field": "durationTicks",
+                    "reason": "missingNoteDuration",
+                    "min": 1,
+                    "expected": "integer >= 1",
+                    "hint": "`durationTicks` 是必填正整数：从起点起算的 tick 长度，960 tick = 一个四分音符",
+                }),
+            )
+        })?
+        .as_u64()
+        .ok_or_else(|| {
+            Fault::domain(
+                ErrorCode::InvalidParameterRange,
+                format!("`durationTicks` 必须是非负整数, 实际收到 {:?}", object.get("durationTicks")),
+            )
+        })?;
     let velocity = match object.get("velocity") {
         None => yeban_model::music::DEFAULT_VELOCITY,
         Some(_) => read_range(object, "velocity", 0, MIDI_VELOCITY_MAX)?,
@@ -14387,7 +14435,20 @@ fn missing(field: &str, expected: &str) -> Fault {
 
 /// 读 `0..=max` 的整数。
 fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Result<u8, Fault> {
-    let value = object.get(field).ok_or_else(|| missing(field, "整数"))?;
+    let value = object.get(field).ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("缺少 `{field}`（期望整数；合法值域 {min}..={max}）"),
+            serde_json::json!({
+                "field": field,
+                "reason": "missingField",
+                "min": min,
+                "max": max,
+                "expected": format!("integer in {min}..={max}"),
+                "hint": format!("`{field}` 是必填整数，合法值域 {min}..={max}"),
+            }),
+        )
+    })?;
     let number = value.as_i64().ok_or_else(|| {
         Fault::domain(
             ErrorCode::InvalidParameterRange,

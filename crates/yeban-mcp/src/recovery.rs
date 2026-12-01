@@ -1105,16 +1105,22 @@ fn next_step_for_domain_inner(
                 )
             }
         }
-        "INVALID_PARAMETER_RANGE" if !accepted.is_empty() && path.is_some() => {
+        "INVALID_PARAMETER_RANGE" if !accepted.is_empty() && path.is_some() => with_hint_action(
             next_step_with_arguments(
                 call.tool.name,
                 corrected_with_value(call, path, accepted[0].clone()),
-            )
-        }
+            ),
+            data,
+        ),
         _ => {
             let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-            let action =
-                sanitize_next_step_arguments(call, data, &mut template).unwrap_or_else(|| {
+            let action = sanitize_next_step_arguments(call, data, &mut template)
+                .or_else(|| {
+                    data.get("hint")
+                        .and_then(Value::as_str)
+                        .map(ToOwned::to_owned)
+                })
+                .unwrap_or_else(|| {
                     "按 error.data 的 reason/field/received/expected 修正后重试".to_owned()
                 });
             json!({
@@ -1131,6 +1137,16 @@ fn next_step_with_arguments(tool_name: &str, arguments: Map<String, Value>) -> V
         "tool": tool_name,
         "arguments": Value::Object(arguments),
     })
+}
+
+/// 已按候选值修好参数时，仍要把领域层给出的下一步动作带进 `nextStep.action`。
+fn with_hint_action(mut step: Value, data: &Map<String, Value>) -> Value {
+    if step.get("action").is_none()
+        && let Some(hint) = data.get("hint").and_then(Value::as_str)
+    {
+        step["action"] = Value::from(hint);
+    }
+    step
 }
 
 /// 请求层 nextStep：模板缺必填键时（`placeholder` 给不出可执行的值），

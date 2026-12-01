@@ -2232,18 +2232,39 @@ pub fn validate_with_sample_rate(
     arguments: &Map<String, Value>,
     project_sample_rate: Option<SampleRate>,
 ) -> Result<RenderRequest, Fault> {
-    let format = arguments
-        .get("format")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let format_value = arguments.get("format");
+    let format = format_value.and_then(Value::as_str).unwrap_or_default();
     let format_index = FORMATS
         .iter()
         .position(|known| *known == format)
         .ok_or_else(|| {
+            if format_value.is_none() {
+                return Fault::domain_with_data(
+                    ErrorCode::InvalidParameterRange,
+                    format!("缺少 `format`：合法输出格式只有 {}", FORMATS.join(" / ")),
+                    serde_json::json!({
+                        "field": "format",
+                        "reason": "missingRenderFormat",
+                        "supportedFormats": FORMATS,
+                        "expected": "one of supportedFormats",
+                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64",
+                    }),
+                );
+            }
             Fault::domain_with_data(
                 ErrorCode::InvalidParameterRange,
-                format!("不支持的输出格式 `{format}`"),
-                serde_json::json!({ "supportedFormats": FORMATS }),
+                format!(
+                    "不支持的输出格式 `{format}`：合法值只有 {}",
+                    FORMATS.join(" / ")
+                ),
+                serde_json::json!({
+                    "field": "format",
+                    "reason": "unsupportedRenderFormat",
+                    "received": format,
+                    "supportedFormats": FORMATS,
+                    "expected": "one of supportedFormats",
+                    "hint": "把 format 改成 wav / rf64 / bw64 之一；wav 是默认母带路径",
+                }),
             )
         })?;
     let sample_rate = match arguments.get("sampleRate") {

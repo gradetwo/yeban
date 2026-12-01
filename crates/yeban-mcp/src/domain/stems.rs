@@ -135,14 +135,26 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
         Some(other) => {
             return Err(Fault::domain_with_data(
                 ErrorCode::InvalidParameterRange,
-                "`outDir` 必须是非空字符串 (分轨要写 N 个文件, 目录由调用方给定; 不存在时写盘时创建)",
-                json!({ "field": "outDir", "received": other }),
+                "`outDir` 必须是非空目录路径字符串 (分轨要写 N 个文件; 目录不存在时会在写盘阶段创建)",
+                json!({
+                    "field": "outDir",
+                    "reason": "invalidOutDir",
+                    "received": other,
+                    "expected": "non-empty directory path string",
+                    "hint": "把 outDir 改成例如 `/tmp/yeban-stems` 的非空路径；不要传文件句柄或空串",
+                }),
             ));
         }
         None => {
-            return Err(Fault::domain(
+            return Err(Fault::domain_with_data(
                 ErrorCode::InvalidParameterRange,
-                "`outDir` 是必填实参: 分轨导出会写 N 个文件, 不接受缺省目录",
+                "`outDir` 是必填目录路径: 分轨导出会写 N 个文件, 不接受缺省目录",
+                json!({
+                    "field": "outDir",
+                    "reason": "missingOutDir",
+                    "expected": "non-empty directory path string",
+                    "hint": "显式给 `outDir`，例如 `/tmp/yeban-stems`；目录不存在会被创建",
+                }),
             ));
         }
     };
@@ -154,8 +166,18 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     if out_dir.exists() && !out_dir.is_dir() {
         return Err(Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
-            format!("`outDir` 不是目录: {}", out_dir.display()),
-            json!({ "notADirectory": out_dir.display().to_string() }),
+            format!(
+                "`outDir` 不是目录: {}（它已存在但是文件）",
+                out_dir.display()
+            ),
+            json!({
+                "field": "outDir",
+                "reason": "notADirectory",
+                "received": out_dir.display().to_string(),
+                "notADirectory": out_dir.display().to_string(),
+                "expected": "an existing directory path (or a non-existing path to create)",
+                "hint": "换一个目录路径，或先移走同名文件；outDir 不存在时会在写盘时创建",
+            }),
         ));
     }
     let track_ids = match arguments.get("trackIds") {
