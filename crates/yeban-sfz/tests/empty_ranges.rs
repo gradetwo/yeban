@@ -144,6 +144,11 @@ fn inherited_empty_range_names_each_region() {
                 <region> sample=a.wav\n\
                 <region> sample=b.wav";
     let instrument = load(text);
+    assert_eq!(
+        instrument.regions().len(),
+        2,
+        "两个 region 都应继承反向 key range，空集合上的 .all() 恒真不算证据"
+    );
     assert!(
         instrument
             .regions()
