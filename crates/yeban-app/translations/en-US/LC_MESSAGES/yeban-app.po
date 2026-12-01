@@ -340,8 +340,8 @@ msgstr "Toggle Clip Launch Matrix"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Show / Hide Chord Track"
 
-msgid "显示 / 隐藏自动化泳道 (A)"
-msgstr "Show / Hide Automation Lanes (A)"
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Show / Hide Automation Lanes (Cmd/Ctrl+Shift+A)"
 
 msgid "诊断"
 msgstr "Diagnostics"

@@ -340,8 +340,8 @@ msgstr "Afficher / masquer la matrice de lancement de clips"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Afficher / masquer la piste d'accords"
 
-msgid "显示 / 隐藏自动化泳道 (A)"
-msgstr "Afficher / masquer les pistes d'automation (A)"
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Afficher / masquer les pistes d'automation (Cmd/Ctrl+Shift+A)"
 
 msgid "诊断"
 msgstr "Diagnostic"

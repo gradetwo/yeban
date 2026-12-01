@@ -340,8 +340,8 @@ msgstr "Clip-Launch-Matrix ein-/ausblenden"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Akkordspur ein-/ausblenden"
 
-msgid "显示 / 隐藏自动化泳道 (A)"
-msgstr "Automationsspuren ein-/ausblenden (A)"
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Automationsspuren ein-/ausblenden (Cmd/Ctrl+Shift+A)"
 
 msgid "诊断"
 msgstr "Diagnose"

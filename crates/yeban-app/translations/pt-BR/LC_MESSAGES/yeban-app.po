@@ -340,8 +340,8 @@ msgstr "Mostrar/ocultar a matriz de disparo de Clips"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Mostrar / ocultar a faixa de acordes"
 
-msgid "显示 / 隐藏自动化泳道 (A)"
-msgstr "Mostrar / ocultar as lanes de automação (A)"
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Mostrar / ocultar as lanes de automação (Cmd/Ctrl+Shift+A)"
 
 msgid "诊断"
 msgstr "Diagnóstico"
