@@ -3,7 +3,8 @@
 % Structure: shared yeban-manual.sty + twelve chapters under chapters/ + outline + glossary appendix
 \documentclass[11pt]{book}
 \usepackage{fontspec}
-\usepackage[spanish,es-noquoting]{babel}
+\usepackage{polyglossia}
+\setmainlanguage{spanish}
 \usepackage{xeCJK}
 \setCJKmainfont{Noto Serif CJK SC}
 \usepackage{yeban-manual}
@@ -19,7 +20,6 @@
 \date{noviembre de 2026}
 
 \begin{document}
-\shorthandoff{"}
 \maketitle
 \tableofcontents
 \clearpage

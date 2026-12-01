@@ -1,0 +1,29 @@
+\documentclass[11pt]{book}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\makeatletter
+\@ifundefined{l@russian}{\expandafter\let\csname l@russian\endcsname\l@nohyphenation}{}
+\makeatother
+\setmainlanguage{russian}
+\setmainfont{DejaVu Serif}
+\newfontfamily\cyrillicfont{DejaVu Serif}
+\newfontfamily\cyrillicfontsf{DejaVu Sans}
+\newfontfamily\cyrillicfonttt{DejaVu Sans Mono}
+\usepackage{yeban-manual}
+\title{Инструменты и синтезаторы}
+\author{Yeban}
+\date{}
+\begin{document}
+\maketitle
+\tableofcontents
+\input{chapters/01-overview}
+\input{chapters/02-synth-basics}
+\input{chapters/03-factory-voices}
+\input{chapters/04-sampling-sfz}
+\input{chapters/05-physical-modeling}
+\input{chapters/06-drum-machine}
+\input{chapters/07-plugin-instruments}
+\input{chapters/08-sound-design-exercises}
+\input{chapters/09-iconic-instruments}
+\printindex
+\end{document}

@@ -1,5 +1,9 @@
 #!/bin/sh
-# Build all 5 Yeban manuals in both zh and en (10 PDFs total).
+# Build the Yeban manuals for all five volumes and all eight source languages.
+# By default it builds zh, en, de, es, pt-BR, ja, ko, ru. Languages without
+# main.tex are reported as BLOCKED (source set incomplete) rather than hard
+# failures. Set YEBAN_MANUAL_LANGS to override, e.g.:
+#   YEBAN_MANUAL_LANGS="es pt-BR ru" ./common/build-all.sh
 # Run from docs/manual-latex/ or any directory.
 set -eu
 
@@ -8,24 +12,33 @@ MANUAL_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 cd "$MANUAL_ROOT"
 
 VOLUMES="user-guide instruments music-theory arrangement mixing"
-LANGS="zh en"
+LANGS="${YEBAN_MANUAL_LANGS:-zh en de es pt-BR ja ko ru}"
 
 PASSED=0
 FAILED=0
+BLOCKED=0
 FAILED_LIST=""
+BLOCKED_LIST=""
 SUMMARY_LINES=""
 
 for vol in $VOLUMES; do
   for lang in $LANGS; do
     TARGET="${vol}/${lang}"
     echo "=== Building ${TARGET} ==="
-    if ./common/build.sh "$vol" "$lang"; then
+    STATUS=0
+    ./common/build.sh "$vol" "$lang" || STATUS=$?
+    if [ "$STATUS" -eq 0 ]; then
       PAGES="?"
       if command -v pdfinfo >/dev/null 2>&1 && [ -f "${TARGET}/main.pdf" ]; then
         PAGES=$(pdfinfo "${TARGET}/main.pdf" | awk '/^Pages:/{print $2}')
       fi
       PASSED=$((PASSED + 1))
       SUMMARY_LINES="${SUMMARY_LINES}  [PASS] ${TARGET}/main.pdf (pages=${PAGES}, Missing character: 0)
+"
+    elif [ "$STATUS" -eq 2 ] && [ ! -f "${TARGET}/main.tex" ]; then
+      BLOCKED=$((BLOCKED + 1))
+      BLOCKED_LIST="${BLOCKED_LIST} ${TARGET}"
+      SUMMARY_LINES="${SUMMARY_LINES}  [BLOCKED] ${TARGET} (no main.tex; chapter set incomplete)
 "
     else
       FAILED=$((FAILED + 1))
@@ -36,11 +49,15 @@ for vol in $VOLUMES; do
   done
 done
 
+TOTAL=$((PASSED + FAILED + BLOCKED))
 echo ""
-echo "=== Manual Build Summary (${PASSED}/10 passed, ${FAILED} failed) ==="
+echo "=== Manual Build Summary (${PASSED} passed, ${FAILED} failed, ${BLOCKED} blocked, ${TOTAL} targets) ==="
 printf "%s" "$SUMMARY_LINES"
 
 if [ "$FAILED" -gt 0 ]; then
   echo "ERROR: Manual build failed for:${FAILED_LIST}" >&2
   exit 1
+fi
+if [ "$BLOCKED" -gt 0 ]; then
+  echo "BLOCKED languages:${BLOCKED_LIST} (source chapters incomplete; not built)" >&2
 fi
