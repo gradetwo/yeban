@@ -41,7 +41,7 @@
 //! | **`--sfz <文件>`**（旁路，保留） | **整工程** | [`crate::sfz_load::SfzTrackSource`]（整个替换引擎音源） | `sfz_load` 的 SFZ 源构造期 |
 //!
 //! 两者**同时给** ⇒ **旁路优先**（"整工程用这一份 SFZ 试听"是显式请求，本单⛔ 不改它的语义）；
-//! `plans` 注入与模型链条都只在**用引擎音源**时生效（见 [`render_project_f32_with_plans`]）。
+//! `plans` 注入与模型链条都只在**用引擎音源**时生效（见 [`render_project_f32_with_plans_under`]）。
 //! ⭐ 两条入口都**不**合并：旁路是"整工程试听一份 SFZ"的便捷路径，模型链条是"按轨绑定"的
 //! 产品语义（模型侧形状见 `TrackV3.sampler`，登记在 `R731`）。
 //!
@@ -509,7 +509,8 @@ pub fn render_project_f32(
 ///
 /// # Errors
 ///
-/// 与 [`render_project_f32_with_plans`] 相同。
+/// 与 [`render_project_f32_with_plans_under`] 相同（`project_dir = None`、
+/// `start_frame = 0` 的默认形态）。
 pub fn render_project_f32_with_assets(
     project: &YebanProjectV1,
     options: WavExportOptions,
@@ -531,7 +532,8 @@ pub fn render_project_f32_with_assets(
 ///
 /// # Errors
 ///
-/// 与 [`render_project_f32_with_plans`] 相同。
+/// 与 [`render_project_f32_with_plans_under`] 相同（`project_dir = None`、
+/// `start_frame = 0` 的默认形态）。
 /// T-FIX-1144：同轨 sampler 与乐器器件并存时，点名**实际发声源**与被忽略的一方。
 ///
 /// 引擎裁决 `鼓机 ＞ SFZ ＞ 复音`（`yeban-engine::drums` §4.1）：模型允许两者并存，
@@ -625,38 +627,6 @@ pub(crate) fn render_project_f32_with_assets_under_cancellable(
     )
 }
 
-/// 与 [`render_project_f32_with_assets`] 相同，但可**额外注入已摊平的 SFZ 表**（任务单 `#79`）。
-///
-/// ## 两个来源，同一个注入点
-///
-/// * ⭐ **模型链条**（`plans` 为空时的默认行为）：快照里每条 `PendingSfz` 由
-///   [`crate::sfz_load::arm_pending_sfz`] 走"读盘 → 解码 → `SfzPlan::prepare_with_samples` →
-///   [`EngineSnapshot::with_sfz`]"，然后交给 `render_track` 的第三条音源支路；
-/// * ⭐ **`plans`**：调用方**已经**持有摊平表（缓存/判据）时的注入入口 —— 与模型链条**同一个**
-///   `with_sfz`（因此也**取代**该轨的待摊平项，⛔ 不重复解码）。
-///
-/// ⚠ `plans` 只在"用引擎音源"（`options.use_engine_source` 且 `sfz = None`）时有效：
-/// `--sfz` 旁路与最小音源都**整个替换**引擎音源（见模块文档的音源表），与本入口无关。
-///
-/// # Errors
-///
-/// 与 [`render_project_f32`] 相同，外加：
-/// * [`WavExportError::Sfz`]：模型链条里某个 SFZ 文件**读不到 / 文本非法**（⛔ 不静默回退）。
-///   缺**部分样本**不算失败（该区域静音并计数，见 [`crate::sfz_load::decode_sfz_plan`]）；
-///   缺**全部**样本且与排程音符重叠 ⇒ 同样明确拒绝（T-FIX-1125）。
-pub fn render_project_f32_with_plans(
-    project: &YebanProjectV1,
-    options: WavExportOptions,
-    sfz: Option<(
-        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
-        Option<PathBuf>,
-    )>,
-    assets: &[(AssetHash, Vec<u8>)],
-    plans: BTreeMap<EntityId, yeban_engine::sfz_instrument::SfzPlan>,
-) -> Result<RenderProjectOutput, WavExportError> {
-    render_project_f32_with_plans_under(project, options, sfz, assets, plans, None, 0)
-}
-
 /// 路由图里**有音频入边**的非主轨节点（总线推子的落点集合）。
 ///
 /// ⭐ 任务单 `#337`：只数**音频边**。`Sidechain` 是键输入、不搬音频 ⇒ 它不能让一个节点
@@ -673,10 +643,11 @@ fn audio_bus_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
         .collect()
 }
 
-/// 与 [`render_project_f32_with_plans`] 相同，但**知道工程文件所在目录**
-/// （任务单 `#168`：相对 SFZ 路径的第一个候选根）。
+/// 用引擎音源离线渲染成交错 `f32`，可**注入已摊平的 SFZ 表**，并**知道工程文件所在目录**
+/// （任务单 `#168`：相对 SFZ 路径的第一个候选根）。这是本渲染族里带 `plans` 的公开入口 ——
+/// `project_dir = None`、`start_frame = 0` 即为最简形态。
 ///
-/// `project_dir = None` ⇒ 与 [`render_project_f32_with_plans`] **逐位相同**。
+/// `project_dir = None` ⇒ 相对 SFZ 路径按仓库根 ⇒ cwd 解析（即不指定工程目录的默认行为）。
 ///
 /// ⭐ 第五份报告 B-1（app 侧补齐）：末参 `start_frame` 是**区间渲染起点**
 /// （绝对帧）。`0`（全部既有公开入口都传 0）⇒ 从头渲染，行为逐位不变。
@@ -689,8 +660,12 @@ fn audio_bus_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
 ///
 /// # Errors
 ///
-/// 与 [`render_project_f32_with_plans`] 相同，外加"相对路径在全部候选根下都找不到"时的
-/// [`WavExportError::Sfz`]（原文逐字带"试过：⟨根1⟩／⟨根2⟩／⟨根3⟩"）。
+/// 与 [`render_project_f32`] 相同，外加：
+/// * [`WavExportError::Sfz`]：模型链条里某个 SFZ 文件**读不到 / 文本非法**（⛔ 不静默回退）；
+///   缺**部分样本**不算失败（该区域静音并计数，见 [`crate::sfz_load::decode_sfz_plan`]）；
+///   缺**全部**样本且与排程音符重叠 ⇒ 同样明确拒绝（T-FIX-1125）；
+/// * "相对路径在全部候选根下都找不到"时的 [`WavExportError::Sfz`]
+///   （原文逐字带"试过：⟨根1⟩／⟨根2⟩／⟨根3⟩"）。
 pub fn render_project_f32_with_plans_under(
     project: &YebanProjectV1,
     options: WavExportOptions,

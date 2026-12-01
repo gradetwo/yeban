@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use yeban_app::export_wav::{WavExportError, WavExportOptions, export_wav};
-use yeban_app::render_core::{render_project_f32_with_assets, render_project_f32_with_plans};
+use yeban_app::render_core::{render_project_f32_with_assets, render_project_f32_with_plans_under};
 use yeban_app::sfz_load::{load_sfz_with_instrument, read_sample_file};
 use yeban_engine::sfz_instrument::{InMemorySample, SfzPlan};
 use yeban_model::{EntityId, SamplerBinding, YebanProjectV1};
@@ -258,8 +258,9 @@ fn the_model_sampler_path_is_decoded_and_sounds_only_through_the_new_chain() {
     let plan = hand_built_plan(&sfz_path, engine_hz);
     let mut plans = BTreeMap::new();
     plans.insert(lead, plan);
-    let hand = render_project_f32_with_plans(&project, float_options(), None, &[], plans)
-        .expect("手搭参照渲染必须成功");
+    let hand =
+        render_project_f32_with_plans_under(&project, float_options(), None, &[], plans, None, 0)
+            .expect("手搭参照渲染必须成功");
 
     // ---- 反向对照：同工程的 `sampler = None` 版 ----
     let mut cleared = project.clone();
