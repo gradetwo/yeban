@@ -945,7 +945,7 @@ const TRANSIENT: EffectGroup = EffectGroup {
 const CRUSHER: EffectGroup = EffectGroup {
     id: "crusher",
     title: "比特碾碎",
-    summary: "先量化（bits）再采样保持降采样（down）的老采样器质感；aa 在分频前后各混一级单极点低通压混叠。\
+    summary: "先量化（bits）再采样保持降采样（down）的老采样器质感；aa 在分频前后各混两级串联单极点低通压混叠。\
               插入链位置在磁带饱和之后、软削波器之前。缺省 16 bit / 1 / 0 不是逐位恒等（量化步长真实改低位）。",
     params: &[
         EffectParam {
@@ -973,7 +973,7 @@ const CRUSHER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 两级低通全开（暗而顺）",
+            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 分频前后各两级低通全开（暗而顺）",
         },
     ],
 };

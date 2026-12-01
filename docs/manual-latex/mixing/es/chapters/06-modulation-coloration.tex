@@ -108,7 +108,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \label{tab:clipper-params}
 \end{table}
 
-El bit crushing es «cuantizar y luego submuestrear con sample-and-hold»: `crush_bits` es la profundidad de bits, `crush_down` es el divisor de retención, `crush_aa` mezcla un paso bajo de un polo antes y después del divisor para suprimir el aliasing. Se sitúa después de la cinta y antes del clipper; es una etapa de degradación media, no modulación.
+El bit crushing es «cuantizar y luego submuestrear con sample-and-hold»: `crush_bits` es la profundidad de bits, `crush_down` es el divisor de retención, `crush_aa` mezcla un paso bajo de un polo en dos etapas en cascada antes y después del divisor para suprimir el aliasing. Se sitúa después de la cinta y antes del clipper; es una etapa de degradación media, no modulación.
 
 \begin{table}[htbp]
 \centering
@@ -119,7 +119,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \hline
 \texttt{crush\_bits} & Profundidad de bits; 16 casi transparente, 8 clásica, 4 casi cuadrada & 4–16 bit & 16 \\
 \texttt{crush\_down} & Divisor de sample-and-hold; la frecuencia efectiva se divide por él & 1–64× & 1 \\
-\texttt{crush\_aa} & Cantidad de antialiasing; 0 aliasing crudo, 1 paso bajo de dos etapas & 0–1 & 0 \\
+\texttt{crush\_aa} & Cantidad de antialiasing; 0 aliasing crudo, 1 paso bajo de dos etapas antes y después del divisor & 0–1 & 0 \\
 \hline
 \end{tabular}
 \caption{Parámetros del bit crusher}

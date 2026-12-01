@@ -111,7 +111,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \label{tab:clipper-params}
 \end{table}
 
-Bit Crushing ist „quantisieren, dann Sample-and-Hold-Downsampling“: `crush_bits` ist die Bittiefe, `crush_down` der Hold-Teiler, `crush_aa` mischt einen einpoligen Tiefpass vor und nach dem Teiler, um Aliasing zu unterdrücken. Es sitzt nach Tape und vor dem Clipper; es ist eine Stufe mittlerer Degradation, keine Modulation.
+Bit Crushing ist „quantisieren, dann Sample-and-Hold-Downsampling“: `crush_bits` ist die Bittiefe, `crush_down` der Hold-Teiler, `crush_aa` mischt vor und nach dem Teiler je einen zweistufigen kaskadierten einpoligen Tiefpass, um Aliasing zu unterdrücken. Es sitzt nach Tape und vor dem Clipper; es ist eine Stufe mittlerer Degradation, keine Modulation.
 
 \begin{table}[htbp]
 \centering
@@ -123,7 +123,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \hline
 \texttt{crush\_bits} & Bittiefe; 16 nahezu transparent, 8 klassisch, 4 nahezu quadratisch & 4–16 bit & 16 \\
 \texttt{crush\_down} & Sample-and-Hold-Teiler; effektive Rate durch ihn geteilt & 1–64× & 1 \\
-\texttt{crush\_aa} & Anti-Alias-Anteil; 0 rohes Aliasing, 1 zweistufiger Tiefpass & 0–1 & 0 \\
+\texttt{crush\_aa} & Anti-Alias-Anteil; 0 rohes Aliasing, 1 je ein zweistufiger Tiefpass vor und nach dem Teiler & 0–1 & 0 \\
 \hline
 \end{tabular}
 \caption{Parameter des Bit Crushers}

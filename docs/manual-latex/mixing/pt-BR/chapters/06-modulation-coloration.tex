@@ -155,7 +155,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 
 Bit crushing é ``quantizar, e depois downsampling com sample-and-hold'':
 \texttt{crush\_bits} é a profundidade de bits, \texttt{crush\_down} é o
-divisor de hold, \texttt{crush\_aa} mistura um passa-baixas de um polo
+divisor de hold, \texttt{crush\_aa} mistura um passa-baixas de um polo em dois estágios em cascata
 antes e depois do divisor para suprimir aliasing. Ele fica depois da fita
 e antes do clipper; é um estágio de degradação de meio, não modulação.
 
@@ -168,7 +168,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \hline
 \texttt{crush\_bits} & Profundidade de bits; 16 quase transparente, 8 clássico, 4 quase quadrado & 4–16 bit & 16 \\
 \texttt{crush\_down} & Divisor de sample-and-hold; a taxa efetiva é dividida por ele & 1–64× & 1 \\
-\texttt{crush\_aa} & Quantidade de anti-alias; 0 aliasing cru, 1 passa-baixas em dois estágios & 0–1 & 0 \\
+\texttt{crush\_aa} & Quantidade de anti-alias; 0 aliasing cru, 1 passa-baixas em dois estágios antes e depois do divisor & 0–1 & 0 \\
 \hline
 \end{tabular}
 \caption{Parâmetros do bit crusher}
