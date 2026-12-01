@@ -636,11 +636,11 @@ msgstr "솔로 해제 [S]"
 msgid "独奏轨道 [S]"
 msgstr "트랙 솔로 [S]"
 
-msgid "取消录音准备 [R]"
-msgstr "녹음 준비 해제 [R]"
+msgid "取消录音准备"
+msgstr "녹음 준비 해제"
 
-msgid "录音准备 (Arm) [R]"
-msgstr "녹음 준비 (Arm) [R]"
+msgid "录音准备 (Arm)"
+msgstr "녹음 준비 (Arm)"
 
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "팬: {} (좌우 드래그로 조절, 더블 클릭 시 중앙으로)"

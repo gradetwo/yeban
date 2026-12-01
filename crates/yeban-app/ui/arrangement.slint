@@ -1976,7 +1976,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: trk.armed ? @tr("取消录音准备 [R]") : @tr("录音准备 (Arm) [R]");
+                                                text: trk.armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");
                                                 is-visible: r-btn-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -3137,7 +3137,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: trk.armed ? @tr("取消录音准备 [R]") : @tr("录音准备 (Arm) [R]");
+                                                text: trk.armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");
                                                 is-visible: r-btn-r-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -3858,7 +3858,7 @@ export component ArrangementViewport inherits Rectangle {
                 // 录音臂是**开/关**（文案随当前轨道状态切换，两条 msgid 都已在词表里）。
                 TrackContextMenuItem {
                     a11y-id: "arrangement-track-context-arm";
-                    label: root.track-context-armed ? @tr("取消录音准备 [R]") : @tr("录音准备 (Arm) [R]");
+                    label: root.track-context-armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");
                     activate => { root.activate-track-context-item("arm", ""); }
                 }
                 TrackContextMenuItem {

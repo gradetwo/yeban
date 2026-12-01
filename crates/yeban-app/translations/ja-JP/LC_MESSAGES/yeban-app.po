@@ -636,11 +636,11 @@ msgstr "ソロ解除 [S]"
 msgid "独奏轨道 [S]"
 msgstr "トラックをソロ [S]"
 
-msgid "取消录音准备 [R]"
-msgstr "録音待機解除 [R]"
+msgid "取消录音准备"
+msgstr "録音待機解除"
 
-msgid "录音准备 (Arm) [R]"
-msgstr "録音待機 (Arm) [R]"
+msgid "录音准备 (Arm)"
+msgstr "録音待機 (Arm)"
 
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "パン：{}（左右ドラッグで調整、ダブルクリックで中央へ）"

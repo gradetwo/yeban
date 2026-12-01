@@ -636,11 +636,11 @@ msgstr "Annuler le solo [S]"
 msgid "独奏轨道 [S]"
 msgstr "Solo de la piste [S]"
 
-msgid "取消录音准备 [R]"
-msgstr "Désactiver l'armement [R]"
+msgid "取消录音准备"
+msgstr "Désactiver l'armement"
 
-msgid "录音准备 (Arm) [R]"
-msgstr "Armement (Arm) [R]"
+msgid "录音准备 (Arm)"
+msgstr "Armement (Arm)"
 
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "Panoramique : {} (glisser à gauche / droite, double-cliquer pour centrer)"

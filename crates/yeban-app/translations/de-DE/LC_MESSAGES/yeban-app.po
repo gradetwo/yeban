@@ -636,11 +636,11 @@ msgstr "Solo aufheben [S]"
 msgid "独奏轨道 [S]"
 msgstr "Spur solo schalten [S]"
 
-msgid "取消录音准备 [R]"
-msgstr "Aufnahmebereitschaft aufheben [R]"
+msgid "取消录音准备"
+msgstr "Aufnahmebereitschaft aufheben"
 
-msgid "录音准备 (Arm) [R]"
-msgstr "Aufnahmebereitschaft (Arm) [R]"
+msgid "录音准备 (Arm)"
+msgstr "Aufnahmebereitschaft (Arm)"
 
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "Panorama: {} (links/rechts ziehen, Doppelklick zum Zentrieren)"
