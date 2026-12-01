@@ -44742,12 +44742,15 @@ fn plugin_set_rows(
     state: &mut PluginPanelState,
     report: crate::plugin_panel::ScanReport,
 ) {
-    let first_usable = report.rows.iter().position(|row| row.usable);
-    let row_count = report.rows.len();
-    let zero_hint = report.scope.zero_result_hint();
     // T-FIX-819：跳过（控制器／兼容类）单列，不混进失败数；须在 rows 移动前取。
     let status = report.status_text();
-    state.rows = report.rows;
+    let zero_hint = report.scope.zero_result_hint();
+    let mut rows = report.rows;
+    // T-FIX-2004126：失败行稳定置顶，损坏插件不会被可用插件挤到列表下方。
+    crate::plugin_panel::prioritize_failed_rows(&mut rows);
+    let first_usable = rows.iter().position(|row| row.usable);
+    let row_count = rows.len();
+    state.rows = rows;
     state.selected = first_usable;
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
         &state.rows,

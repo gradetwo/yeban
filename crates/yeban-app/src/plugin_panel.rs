@@ -384,6 +384,15 @@ impl ScanReport {
 
 // ── T-FIX-2002208：classId 去重 + 失败台账持久化 ──────────────────────────
 
+/// T-FIX-2004126：把失败行稳定置顶，保证损坏插件的失败行在扫描结束后第一屏可见。
+///
+/// 失败口径与 [`ScanReport::from_rows`] 一致：`!usable && !skipped`。只调整顺序，
+/// 不改行内容与计数；`sort_by_key` 是稳定排序，失败行之间、非失败行之间都保持
+/// 扫描原顺序（界面不跳位）。
+pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
+    rows.sort_by_key(|row| row.usable || row.skipped);
+}
+
 /// 同一 `class_id` 的多行按此规则塌成一行（纯函数，红对照可先红）。
 ///
 /// 背景（T-FIX-2002141 审计）：同一个 classId 常因**多路径 / 符号链接**在扫描里
@@ -1417,6 +1426,30 @@ mod tests {
         std::fs::write(&path, b"not json").expect("写坏文件");
         assert!(PluginFailureLedger::load(&path).records.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2004126：失败行置顶，但保持每组内部原顺序；跳过行不算失败。
+    #[test]
+    fn failed_rows_are_pinned_to_the_top_stably() {
+        let mut rows = vec![
+            row("A", "/a/ok.vst3", true, None),
+            row("B", "/b/broken1.vst3", false, Some("坏 1")),
+            {
+                let mut skipped = row("C", "/c/controller.vst3", false, Some("控制器／兼容类"));
+                skipped.skipped = true;
+                skipped
+            },
+            row("D", "/d/broken2.vst3", false, Some("坏 2")),
+            row("E", "/e/ok2.vst3", true, None),
+        ];
+        prioritize_failed_rows(&mut rows);
+        let ids: Vec<&str> = rows.iter().map(|row| row.class_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["B", "D", "A", "C", "E"],
+            "失败行先置顶（B/D 原序），其余保持 A/C/E 原序"
+        );
+        assert_eq!(rows[0].error.as_deref(), Some("坏 1"), "不得改失败原文");
     }
 
     #[test]

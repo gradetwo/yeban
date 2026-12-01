@@ -1,6 +1,6 @@
 //! 最小动态库加载器（std＋平台 `dlopen`／`LoadLibraryW`，零第三方依赖）。
 //!
-//! ⚠ 本模块的 `extern` 声明只覆盖一期用到的 4 个 Unix 符号与 3 个 Windows 符号；
+//! ⚠ 本模块的 `extern` 声明只覆盖一期用到的 4 个 Unix 符号与少量 Windows 符号；
 //! 不做通用 FFI 封装。Windows 上使用 `LoadLibraryW` 传入 UTF-16 路径，
 //! 完整支持含非 ASCII 字符的插件路径。
 
@@ -112,6 +112,14 @@ mod platform {
     use super::{HostError, c_void};
     use std::ffi::{OsStr, c_char};
     use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    // Windows loader 的系统错误框位（WinBase.h）。
+    // SEM_FAILCRITICALERRORS：加载器不再弹“坏映像 / 找不到 DLL”的硬错误框；
+    // SEM_NOOPENFILEERRORBOX：打开文件失败也不弹“找不到文件”框。
+    const SEM_FAILCRITICALERRORS: u32 = 0x0001;
+    const SEM_NOOPENFILEERRORBOX: u32 = 0x8000;
+    const LOADER_ERROR_MODE_FLAGS: u32 = SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX;
 
     // SAFETY: `kernel32` 的公开接口；`LoadLibraryW` 接受 NUL 结尾 UTF-16 路径。
     #[link(name = "kernel32")]
@@ -119,6 +127,53 @@ mod platform {
         fn LoadLibraryW(name: *const u16) -> *mut c_void;
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
         fn FreeLibrary(module: *mut c_void) -> i32;
+        fn SetThreadErrorMode(new_mode: u32, old_mode: *mut u32) -> i32;
+        fn SetErrorMode(mode: u32) -> u32;
+        #[cfg(test)]
+        fn GetThreadErrorMode() -> u32;
+    }
+
+    /// 只在 `LoadLibraryW` 调用期间压住系统 loader 弹窗；离开作用域恢复原 mode。
+    ///
+    /// 优先线程级 `SetThreadErrorMode`（Win7+）：只影响当前探测线程，不干扰同进程
+    /// 其它线程。线程级调用失败时才回退进程级 `SetErrorMode`，并在 `Drop` 中恢复
+    /// 原进程 mode，避免把宿主进程永久改成静默错误。
+    struct LoaderErrorModeGuard {
+        restore_thread: Option<u32>,
+        restore_process: Option<u32>,
+    }
+
+    impl LoaderErrorModeGuard {
+        fn suppress_loader_popups() -> Self {
+            let mut previous_thread = 0u32;
+            // SAFETY: `previous_thread` 是可写指针；成功时系统写入旧线程 mode。
+            let thread_ok =
+                unsafe { SetThreadErrorMode(LOADER_ERROR_MODE_FLAGS, &mut previous_thread) } != 0;
+            if thread_ok {
+                return Self {
+                    restore_thread: Some(previous_thread),
+                    restore_process: None,
+                };
+            }
+            // SAFETY: `SetErrorMode` 无指针参数；返回值是旧进程 mode。
+            let previous_process = unsafe { SetErrorMode(LOADER_ERROR_MODE_FLAGS) };
+            Self {
+                restore_thread: None,
+                restore_process: Some(previous_process),
+            }
+        }
+    }
+
+    impl Drop for LoaderErrorModeGuard {
+        fn drop(&mut self) {
+            if let Some(previous) = self.restore_thread {
+                // SAFETY: `previous` 来自 `SetThreadErrorMode` 的旧 mode；忽略返回值。
+                let _ = unsafe { SetThreadErrorMode(previous, ptr::null_mut()) };
+            } else if let Some(previous) = self.restore_process {
+                // SAFETY: `previous` 来自 `SetErrorMode` 的旧进程 mode。
+                let _ = unsafe { SetErrorMode(previous) };
+            }
+        }
     }
 
     pub(super) fn platform_open(path: &str) -> Result<*mut c_void, HostError> {
@@ -128,6 +183,9 @@ mod platform {
             )));
         }
         let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
+        // T-FIX-2004126：损坏 PE 在 LoadLibraryW 内会触发 0xc000012f Bad Image
+        // 模态框并卡住扫描线程。抑制只包住这一次加载，Drop 后恢复原 error mode。
+        let _error_mode = LoaderErrorModeGuard::suppress_loader_popups();
         // SAFETY: `wide` 是 NUL 结尾的 UTF-16 缓冲且在调用期间存活，`LoadLibraryW` 只读。
         let handle = unsafe { LoadLibraryW(wide.as_ptr()) };
         if handle.is_null() {
@@ -145,6 +203,12 @@ mod platform {
     pub(super) unsafe fn platform_close(handle: *mut c_void) {
         // SAFETY: `handle` 有效且只关一次（`Drop` 置空）。
         unsafe { FreeLibrary(handle) };
+    }
+
+    #[cfg(test)]
+    pub(super) fn current_thread_error_mode() -> u32 {
+        // SAFETY: `GetThreadErrorMode` 无参数、无副作用，返回当前线程 mode。
+        unsafe { GetThreadErrorMode() }
     }
 }
 
@@ -170,5 +234,57 @@ mod tests {
     fn nul_in_path_is_rejected() {
         let result = Library::open("bad\0path.so");
         assert!(matches!(result, Err(HostError::InvalidPluginPath(_))));
+    }
+
+    /// T-FIX-2004126 红→绿：损坏 PE（有效 PE 头、Machine 改成 i386）在 64 位
+    /// 进程里会让 `LoadLibraryW` 触发 0xc000012f Bad Image 框。修复后必须：
+    /// 1) 不弹框、不走模态；2) 仍返回 `LibraryLoad`，保留 os error 原文；
+    /// 3) 线程 error mode 在调用后恢复原值。
+    #[cfg(windows)]
+    #[test]
+    fn corrupt_pe_is_a_load_error_and_restores_thread_error_mode() {
+        use std::path::PathBuf;
+
+        let system_root = std::env::var_os("SystemRoot").expect("Windows 必须有 SystemRoot");
+        let source = PathBuf::from(system_root)
+            .join("System32")
+            .join("version.dll");
+        let mut bytes = std::fs::read(&source).expect("读 System32\\version.dll");
+        assert!(bytes.len() > 0x40, "version.dll 太短: {}", bytes.len());
+        let pe_offset =
+            u32::from_le_bytes(bytes[0x3c..0x40].try_into().expect("e_lfanew")) as usize;
+        assert_eq!(&bytes[pe_offset..pe_offset + 4], b"PE\0\0");
+        // COFF Machine = IMAGE_FILE_MACHINE_I386；64 位进程加载 ⇒ 0xc000012f / 193。
+        bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x014c_u16.to_le_bytes());
+
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-t2004126-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("临时目录");
+        let path = dir.join("BrokenBadImage.vst3");
+        std::fs::write(&path, &bytes).expect("写损坏 PE");
+
+        let before = platform::current_thread_error_mode();
+        let result = Library::open(path.to_str().expect("临时路径必须是 UTF-8"));
+        let after = platform::current_thread_error_mode();
+
+        let error = match result {
+            Ok(_) => panic!("损坏 PE 必须返回加载错误，不能成功"),
+            Err(error) => error,
+        };
+        let text = error.to_string();
+        assert!(matches!(error, HostError::LibraryLoad(_)), "{text}");
+        assert!(text.contains("LoadLibraryW 失败"), "{text}");
+        assert!(text.contains("os error"), "必须保留系统错误原文: {text}");
+        assert_eq!(
+            before, after,
+            "LoadLibraryW 之后必须恢复线程 error mode（before={before:#x}, after={after:#x}）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
