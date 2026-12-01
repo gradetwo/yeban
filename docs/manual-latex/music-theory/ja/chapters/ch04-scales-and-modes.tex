@@ -1,0 +1,267 @@
+\clearpage
+\chapter{音階とモード}
+
+\classquote{宫为君，商为臣，角为民，徵为事，羽为物。五者不乱，则无怗懘之音矣。}{『礼記』「楽記」（「楽本」）}{五つの音にはそれぞれ位置と役割がある。その順序が乱されれば、音は収まりのよいものではなくなる。モードも同じである。主音を選び、その周りに他の音を配置する。政治的な比喩は古くからあるが、ここで大切なのは、音階には安定した内部関係が必要であるという点である。}[宮は君であり、商は臣、角は民、徵は事、羽は物である。この五つが乱れなければ、渋く釣り合いを欠く音は生じない。]
+
+\label{sec:scales-and-modes}
+
+\subsection*{本章を終えるとできるようになること}
+\begin{itemize}
+  \item 「全--全--半--全--全--全--半」のパターンで任意の長音階を書き、七つの音級すべてに名前を付けられる。
+  \item 自然短音階・和声短音階・旋律短音階を見分け、第七音を上げることが響きに何をもたらすかを説明できる。
+  \item 調号と五度圏を読み取り、C 長調と A 短調を関係調として組み合わせられる。
+  \item 五音音階と七つの一般的なモードを書き、Yeban のピアノロール上で半音行に沿って並べられる。
+\end{itemize}
+
+\subsection{音階：半音が階層として並ぶ}
+
+音階とは、1 オクターブ内で高さの順に並べられたピッチ（音高）の集合である。それは単なる音名のリストではない。調的な中心を持つのである。\textbf{主音}は体系の中心であり、他の音はそこからの距離によって機能を得る。各位置は\textbf{音級}と呼ばれ、1〜7 で番号が付けられる。第八の音は 1 オクターブ上の主音へ戻る。
+
+七つの音級の一般的な名称は次のとおりである。
+
+\begin{center}
+\small
+\begin{tabular}{cl}
+\toprule
+音級 & 名称 \\
+\midrule
+1 & 主音 \\
+2 & 上主音 \\
+3 & 中音 \\
+4 & 下属音 \\
+5 & 属音 \\
+6 & 下中音 \\
+7 & 導音（自然短音階では下主音） \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+音階の「形」とは、隣り合う音の間の半音数である。半音二つで全音になり、半音一つはそのまま半音である。長調と短調は、主にこのパターンと主音の位置とで異なる。
+
+\subsection{長音階}
+
+C4 から始めて「全、全、半、全、全、全、半」と進むと C 長調になる：
+
+\[
+\mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}
+\]
+
+音級で表すと \(1\ 2\ 3\ 4\ 5\ 6\ 7\ 8\) であり、隣り合う半音数は \(2,2,1,2,2,2,1\) である。この式はどの主音からでも成り立つ。D から始めて同じステップを進めば D 長調になり、F から始めれば F 長調になる。
+
+長調の響きを決める二つの音程がある。主音から中音へ（1--3、四半音、長3度）と、主音から属音へ（1--5、七半音、完全5度）である。これらの距離は安定しており、「帰る場所」と「支柱」を明確にする。第七音は主音のすぐ半音下にあるため、それが導音となる。導音は主音を指し示し、そこで旋律を止めると未完の感が残る。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.45cm,y=0.40cm,font=\scriptsize]
+  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/B4/11,7/C5/12} {
+    \draw[gray] (\i,-0.35) -- (\i,\h);
+    \node[above=3pt] at (\i,\h) {\n};
+  }
+  \draw[very thick] (0,0) -- (1,2) -- (2,4) -- (3,5) -- (4,7) -- (5,9) -- (6,11) -- (7,12);
+  \foreach \i/\lab/\yy in {0/W/1.15,1/W/3.15,2/H/4.75,3/W/6.15,4/W/8.15,5/W/10.15,6/H/11.75} {
+    \node[font=\scriptsize,fill=white,inner sep=1.5pt,above=1pt] at (\i+0.5,\yy) {\lab};
+  }
+\end{tikzpicture}
+
+\small 図 4-1. C 長調の階段。折れ線の高さは C4 からの半音距離を表し、W/H は隣り合う音の間の全音／半音のステップを示す。最後の B4--C5 は半音一つである。
+\end{figure}
+
+\subsection{短音階：自然・和声・旋律}
+
+短音階も主音と七つの音級を持つが、第三音と第六音が同じ主音の長音階より半音低く、そのため響きがより暗く内省的になる。最も一般的なのは A 自然短音階である。A3 から始めて \(2,2,1,2,2,1,2\) と進むと
+
+\[
+\mathrm{A3\ B3\ C4\ D4\ E4\ F4\ G4\ A4}.
+\]
+
+その音の集合は C 長調とまったく同じで、主音が C から A へ移っただけである。これは関係調の関係である。同じ音と同じ調号を持ちながら、主音、機能、雰囲気は異なる。A 自然短音階では第七音 G が A の二半音下にあるため、導音ではなく下主音となる。
+
+和声短音階は第七音を半音上げる。A 和声短音階は A B C D E F G\sharpsym{} A である。これには二つの効果がある。G\sharpsym{} から A へが半音になり導音が復活すること、そして F から G\sharpsym{} へが三半音となり、特徴的な増2度が生まれることである。この音程は緊張した響きを持ち、短調の旋律的な特徴としてしばしば用いられる。
+
+旋律短音階は第六音と第七音でさらに進む。上行では F と G の両方が上げられ（A B C D E F\sharpsym{} G\sharpsym{} A）、旋律が滑らかになる。下行では通常、自然な F と G へ戻る。下行形については教科書によって異なるが、「上行で 6 と 7 を上げ、下行で戻す」のが一般的な慣行である。
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.40\linewidth}p{0.30\linewidth}}
+\toprule
+種類 & A 上の音階 & 主な違い \\
+\midrule
+自然短音階 & A B C D E F G & 第七音は下主音、増2度なし \\
+和声短音階 & A B C D E F G\sharpsym & 第七音を上げる、F--G\sharpsym{} が増2度 \\
+旋律短音階 & 上行 A B C D E F\sharpsym{} G\sharpsym、下行は F, G へ戻る & 上行で 6 と 7 を上げ、下行で戻すことが多い \\
+\bottomrule
+\end{tabular}
+
+表 4-1. 三つの短音階の形態。実際には和声短音階が最もよく使われ、旋律短音階は声楽の旋律や経過楽句にしばしば現れる。
+\end{center}
+
+\subsection{調号と五度圏}
+
+調号とは、音部記号の後ろに書かれるシャープとフラットの一群で、音階内で繰り返される臨時記号を省略できるようにするものである。これは別の音高体系を作るのではない。音階のどの音級が上げられたり下げられたりするかを記録するのである。
+
+シャープの順序は決まっている。F、C、G、D、A、E、B である。フラットの順序も決まっている。B、E、A、D、G、C、F である。すべての調を暗記するよりも順序を知ることの方が重要である。シャープ三つは F\sharpsym、C\sharpsym、G\sharpsym を意味し、フラット二つは B\flatsym、E\flatsym を意味する。
+
+一般的な長調を「主音を完全5度上げる」順に並べると、五度圏を一本の直線に伸ばしたものが得られる：
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.78cm,y=1cm,font=\footnotesize]
+  \draw[->,thick] (-0.45,0) -- (8.55,0);
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c0) at (0,0) {C};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c1) at (1,0) {G};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c2) at (2,0) {D};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c3) at (3,0) {A};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c4) at (4,0) {E};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c5) at (5,0) {B};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c6) at (6,0) {F\sharpsym};
+  \node[circle,draw,fill=white,minimum size=0.85cm,inner sep=0pt] (c7) at (7,0) {C\sharpsym};
+  \foreach \i/\sig in {0/0,1/1\sharpsym,2/2\sharpsym,3/3\sharpsym,4/4\sharpsym,5/5\sharpsym,6/6\sharpsym,7/7\sharpsym} {
+    \node[below=16pt,font=\scriptsize,text=black!60] at (\i,0) {\sig};
+  }
+  \foreach \i/\mn in {0/{Am},1/{Em},2/{Bm},3/{F\sharpsym m},4/{C\sharpsym m},5/{G\sharpsym m},6/{D\sharpsym m},7/{A\sharpsym m}} {
+    \node[below=30pt,font=\scriptsize] at (\i,0) {\mn};
+  }
+\end{tikzpicture}
+
+\small 図 4-2. 五度圏を伸ばした形。右へ一歩進むごとに主音が完全5度上がり、シャープが一つ増える。各円の下には調号、その下に関係短調が示される。左へ進むとフラットが増える。F 長調はフラット一つ、B\flatsym{} 長調は二つ、という具合である。
+\end{figure}
+
+同じ調号を持つ長調と短調は関係調である。C 長調と A 短調はともに臨時記号なし、G 長調と E 短調はともにシャープ一つ、F 長調と D 短調はともにフラット一つである。関係短調の主音は長調の主音の短3度下（または長6度上）にあり、例えば C に対して A がそうである。
+
+これを同主調の長調・短調と混同してはならない。C 長調と C 短調は主音を共有するが調号が異なるので同主調であり、C 長調と A 短調は調号を共有するが主音が異なるので関係調である。
+
+\subsection{五音音階}
+
+五音音階は五つの音級だけを使い、半音のぶつかりを自然に避ける。最も一般的な長調五音音階は長音階の第 1、2、3、5、6 音を取り、第 4 と第 7 を省いたものである：
+
+\[
+\mathrm{C4\ D4\ E4\ G4\ A4}.
+\]
+
+中国の伝統ではこれを宮・商・角・徵・羽の体系と呼び、C、D、E、G、A に対応する。A を羽として取ると、同じ五つのピッチから A 羽モードが得られる。短調五音音階は 1、\(\flat\)3、4、5、\(\flat\)7 を取る：
+
+\[
+\mathrm{A3\ C4\ D4\ E4\ G4}.
+\]
+
+五音音階の安定性は隣り合う半音がないことに由来する。C 長調五音音階ではどの隣り合う二音も少なくとも二半音離れており、旋律が鋭い半音の衝突に当たることはまれである。民族的な趣の旋律、ポップのサビ、リフなどを素早く書くのに向く。より豊かな和声が必要になったら、省いた第 4 と第 7 を戻せばよい。
+
+\subsection{一般的なモード}
+
+モードは「同じ長音階で主音を変えたもの」と理解できる。C 長調の七つの音を使い、C、D、E、F、G、A、B を順に主音とすると七つのモードが得られる。各モードを主音から半音の式で組み直すこともできる。
+
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.18\linewidth}p{0.34\linewidth}p{0.24\linewidth}p{0.15\linewidth}}
+\toprule
+モード & C 上の音階 & 半音の式 & 特徴 \\
+\midrule
+\endhead
+イオニア（Ionian） & C D E F G A B & 2,2,1,2,2,2,1 & 長音階 \\
+ドリア（Dorian） & C D E\flatsym{} F G A B\flatsym & 2,1,2,2,2,1,2 & 自然な第六音を持つ短音階 \\
+フリジア（Phrygian） & C D\flatsym{} E\flatsym{} F G A\flatsym{} B\flatsym & 1,2,2,2,1,2,2 & フラットの第二音、重い響きの始まり \\
+リディア（Lydian） & C D E F\sharpsym{} G A B & 2,2,2,1,2,2,1 & シャープの第四音、明るく浮遊した響き \\
+ミクソリディア（Mixolydian） & C D E F G A B\flatsym & 2,2,1,2,2,1,2 & フラットの第七音を持つ長調 \\
+エオリア（Aeolian） & C D E\flatsym{} F G A\flatsym{} B\flatsym & 2,2,1,2,2,1,2 & 自然短音階 \\
+ロクリア（Locrian） & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1,2,2,2 & フラットの第二音と第五音、最も不安定 \\
+\bottomrule
+\end{longtable}
+
+表 4-2. 七つのモード。比較しやすいようにすべて C 上で記しているが、実際には主音は移動でき、式は同じままである。
+\end{center}
+
+モードの雰囲気は通常、一つか二つの特徴音から生まれる。ドリアの \(\sharp\)6（自然な第六音で、自然短音階に対して上げられている）、フリジアの \(\flat\)2、リディアの \(\sharp\)4、ミクソリディアの \(\flat\)7、そしてロクリアの \(\flat\)2 と \(\flat\)5 である。旋律を書く際は特徴音が聞こえる位置に置かねばならない。そうでなければモードが確立しない。特徴音を動かさずに主音だけを変えると、響きは曖昧なままになる。
+
+
+\section{選択の比較：長調・短調、モード、五音音階}
+
+同じ旋律でも、長調・短調、モード、五音音階では響きや和声付けが異なる。機能的な物語を語るのか、一つの色彩の中にとどまるのかを決めよう。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償／限界} & \textbf{業界での選好と根拠} & \textbf{Yeban での項目} \\
+\midrule
+長調・短調の調性 & 機能和声が明確で緊張と解放を書きやすく、聴手にもその言語が通じる。 & ありふれた表現に陥りやすく、モードの色彩は機能によって抑えられる。 & ポップ、クラシック、映画音楽で一般的。根拠は長調・短調が調性音楽の背骨であること。 & プロジェクトの調号とピアノロールを使い、本章の「Yeban での作り方」に従う。 \\
+モードによる作曲 & 色彩が強く雰囲気が安定し、ループやアンビエンスに向く。 & 機能的な引力が弱いためセクションが平坦に感じられることがあり、転調には別途設計が必要。 & モーダルジャズ、ロック、現代ポップで一般的。根拠は静的な和声の上でモードを書くこと。 & ペダルやループで中心を保持し、旋律でモードの特徴を強調する。 \\
+五音音階 & 歌いやすく、間延びし、衝突が少ない。民族音楽や国風（グオフェン）で一般的。 & 緊張や和声の幅が限られ、跳躍や転調の選択肢が少ない。 & ポップ、フォーク、国風で一般的。根拠は五音音階の旋律との相性の良さ。 & ピアノロールで五つの音級のみを使い、緊張が必要なときは変化音を借りる。 \\
+\bottomrule
+\end{tabular}
+\caption{長調・短調、モード、五音音階}
+\label{tab:theory-tonal-modal-pentatonic-en}
+\end{table}
+
+\noindent\textbf{要点：} 物語には調性、雰囲気にはモード、歌いやすさと空間には五音音階。一つの曲の中でセクションごとに文法を変えてもよい。
+
+\subsection{Yeban での作り方}
+
+\begin{enumerate}
+  \item ピアノロール（\texttt{P}/\texttt{F7}）を開く。隣り合う行は半音なので、行の距離をそのまま音階として書ける。C 長調なら C4 の行から +0、+2、+4、+5、+7、+9、+11、+12 にノートを置き、C4 D4 E4 F4 G4 A4 B4 C5 を得る。
+  \item A 自然短音階では A3 の行から +0、+2、+3、+5、+7、+8、+10、+12 に置く。A 和声短音階では第七音 G を G\sharpsym{} に上げ（一行上へ移動）、両方を再生して聴き比べる。
+  \item 上部のトランスポートバーにある \texttt{KEY / SCALE} 表示は、三つのプリセット（C Minor (natural minor)、D Dorian、F Major (major)）しか切り替えられず、クリックするとプロジェクトの調号メタデータが変わる。この表示は音級に応じてロールの行を自動的に色分けするわけではなく、任意のモード選択も提供しない。本章では、この表示を完全な音階ツールとして扱うのではなく、ロールに置いたノートを信じること。
+  \item 関係調を聴くには、同じ白鍵の集合（C D E F G A B）を使う。最初の版では C から始めて強拍を C に置き、二番目の版では A から始めて強拍を A に置く。ピッチの材料は変わっていないが主音が変わるため、雰囲気が長調から短調へと移る。
+  \item 五音音階では、C 長調五音音階は C4、D4、E4、G4、A4 だけを残し、F4 と B4 を削除する。A 短調五音音階は A3、C4、D4、E4、G4 を残す。より濃密な和声が必要なら省いた音を戻す。
+  \item すべての音高判断の基準には A4 = 440 Hz を使う。耳でモードを判断する前に、モニタリングの音量と再生速度を校正しておく。
+\end{enumerate}
+
+\screenshot{piano-roll-scale-ladder}{ピアノロール上の音階の階段}{ピアノロール上の音階の階段}
+
+\textbf{範囲に関する注記：} Yeban には現在、選択したモードの音階を並べたり音級にラベルを付けたりする専用パネルはない。上部の \texttt{KEY / SCALE} 表示には三つのプリセットしかなく、ピアノロールの色分けを駆動しない。本章の手順は、ノートを手で置き、行の距離を確認することに依存しており、存在しない音階生成ボタンを前提とはしていない。
+
+\subsection{練習問題}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item C 長調の七つの音級と、隣り合う音級の間の半音数を書きなさい。B4 と C5 は何半音離れているか。\\
+  \emph{解答：} C D E F G A B；\(2,2,1,2,2,2,1\)；B4--C5 は半音一つ。
+
+  \item A 自然短音階の音とその関係長調を書きなさい。第七音を上げるとどの短音階になり、どの音が上げられるか。\\
+  \emph{解答：} A B C D E F G；関係長調は C 長調；G を上げると A 和声短音階になる。
+
+  \item シャープ三つの調号はどの関係調の組に属し、二つの主音は何か。\\
+  \emph{解答：} A 長調（A）と F\sharpsym{} 短調（F\sharpsym）。シャープは F\sharpsym、C\sharpsym、G\sharpsym である。
+
+  \item C 長調五音音階に属する音はどれで、省かれる二つの音級はどれか。A 短調五音音階についてはどうか。\\
+  \emph{解答：} C D E G A；第 4 音（F）と第 7 音（B）が省かれる。A 短調五音音階は A C D E G。
+
+  \item Yeban で D4 から始めて D ドリアの七つの音を書き、C 長調との関係を説明しなさい。\\
+  \emph{ヒント：} D ドリアは C 長調の音を D を主音として使うもので、D E F G A B C である。ロールでは D4 の行から +0、+2、+3、+5、+7、+9、+10 の行にノートを置く。最後の C は C5 で、D4 の十半音上にある。\\
+  \emph{解答：} D E F G A B C；音の集合は C 長調と同じだが主音が D であり、自然な第六音 B がドリアの特徴である。
+\end{enumerate}
+\end{exercise}
+
+\subsection{ヘルプトピック対応表}
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+節 & アプリ内ヘルプアンカー & 備考 \\
+\midrule
+\endhead
+音階と音級 & \texttt{music-theory-scale-degrees} & 概念 \\
+長音階 & \texttt{music-theory-major-scale} & 図 4-1 \\
+三つの短音階の形態 & \texttt{music-theory-minor-scales} & 表 4-1 \\
+調号と五度圏 & \texttt{music-theory-key-signature-circle} & 図 4-2 \\
+関係調 & \texttt{music-theory-relative-keys} & 概念 \\
+五音音階 & \texttt{music-theory-pentatonic} & 式 \\
+一般的なモード & \texttt{music-theory-modes} & 表 4-2 \\
+Yeban での作り方 & \texttt{music-theory-piano-roll-scales} & 手順 \\
+練習問題 & \texttt{music-theory-ch4-practice} & 上記に解答 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection*{参考文献}
+\begin{itemize}
+  \item \textbf{Open Music Theory, "Scales and scale degrees."} \url{https://openmusictheory.github.io/scales.html} — 音級と主音から音階を組み立て、さらにモードと調号を結びつける。
+  \item \textbf{YouTube, "Modes and Scales" playlist.} \url{https://www.youtube.com/playlist?list=PLlx2eo2tD6KoGvA_q0DFrYeLuwklZEy0O} — 実際の曲を使って七つのモードを暗記したパターンではなく響きで比較する。
+\end{itemize}

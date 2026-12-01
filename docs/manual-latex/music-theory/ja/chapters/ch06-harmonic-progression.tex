@@ -1,0 +1,260 @@
+\clearpage
+\chapter{和声進行と機能}
+
+\classquote{声以和乐，律以平声。}{Discourses of the States, "Discourses of Zhou II"}{和声機能とは緊張と解放の均衡である。進行は和音名としてではなく、動きとして聴こえるものだ。}[声は楽を和らげ、律は声を平らかにする。]
+
+\label{sec:harmonic-progression}
+
+\subsection*{本章を終えるとできるようになること}
+\begin{itemize}
+  \item 和音を主機能・下属機能・属機能によって分類し、和音がどこへ「行きたい」と向かうかを言える。
+  \item 正格終止・変格終止・半終止・偽終止を見分け、楽句が本当に終わっているかを耳で判断できる。
+  \item 借用和音と副属和音で色彩を加え、なぜそれらに解決が必要なのかを理解できる。
+  \item 共通和音（ピボット和音）を用いて転調し、Yeban で進行を組み立て、その低音と機能の道筋を聴くことができる。
+\end{itemize}
+
+\subsection{機能和声：三つの役割であり、三つのラベルではない}
+
+機能とは和音の「性格」ではない。それは主音に対する和音の位置と、そこから生じる引力である。主和音を「家」とみなそう。他の和音は「家を出る、緊張を築く、戻る」という役割を分担する：
+
+\begin{itemize}
+  \item \textbf{主機能 T}：I が最も安定する。vi と iii も一時的な安息点を支えられるが、その順に安定性は劣る。
+  \item \textbf{下属機能 S}：IV と ii は耳を主音から遠ざけ、属和音を準備する。
+  \item \textbf{属機能 D}：V と vii$^\circ$ は導音または三全音を含み、自然に主音へ解決する。
+\end{itemize}
+
+ハ長調では、よく使われる和音は次のように分かれる：
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+機能 & 役割 & ハ長調のよく使われる和音 & 傾向 \\
+\midrule
+T & 主 & I (C)、vi (Am)、iii (Em) & 安定、安息 \\
+S & 下属 & IV (F)、ii (Dm) & 主音から離れ、属を準備 \\
+D & 属 & V (G)、vii$^\circ$ (Bdim) & 緊張し、解決を待つ \\
+\bottomrule
+\end{tabular}
+
+表 6-1. 三つの機能とハ長調におけるよく使われる和音。iii については議論があり、弱い主和音、あるいは主から属への移行として働くことが多い。
+\end{center}
+
+典型的な機能の道筋は \textbf{T → S → D → T} である。C--F--G--C は I--IV--V--I であり、C が主を確立し、F が中心を遠ざけ、G が C へ引っ張り戻し、C が終止する。この道筋は法則ではない。S を飛ばしてもよいし、主機能の領域内で vi を I の代わりに使ってもよい。しかし G--F--C のように D を S へ戻すのは、その効果を意図しない限り、逆戻りに聞こえる。
+
+機能は音級（スケールディグリー）と同じではない。ローマ数字は根音が調内でどの位置にあるかを示すだけであるのに対し、機能はその度が文脈の中で持つ推進力を表す。同じ Am でも、ハ長調では vi（主和音の代理）だが、ト長調では ii（下属）になる。調抜きで機能を語ることは無意味である。
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ 主};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ 下属};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ 属};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{準備} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{推進} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{解決} (T);
+  \node[font=\tiny] at (0,-2.0) {安定 → 離脱 → 緊張 → 帰郷};
+\end{tikzpicture}
+
+図 6-1. 機能の循環。T が中心を確立し、S が遠ざけ、D が T へ引っ張り戻す。
+\end{minipage}
+\end{center}
+
+\subsection{終止：楽句の終わりにおける句読点}
+
+終止とは楽句の終わりにおかれる和声の定型である。単なる「最後の二つの和音」ではない。文が完了したのか、未完了なのか、あるいは意図的に開かれたままなのかを耳に伝える。よく使われる四つの終止：
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+種類 & ハ長調での例 & 響きと用法 \\
+\midrule
+正格 & C--G--C (I--V--I) & 最も明確な終止；属が主へ戻る \\
+変格 & C--F--C (I--IV--I) & 柔らかく広やか、「アーメン」のような終わり方 \\
+半 & C--Dm--G (I--ii--V) & 属で止まり、楽句は続く \\
+偽 & C--G--Am (I--V--vi) & vi が I の代わりに入り、終止を遅らせる \\
+\bottomrule
+\end{tabular}
+
+表 6-2. よく使われる四つの終止。正格終止と変格終止は、転回形になったときや旋律が主音にないときには不完全終止になりうる。
+\end{center}
+
+正格終止は V--I であり、属が直接主へ戻る。V と I がともに基本形で、旋律が主音に着地するとき、それ完全正格終止となる。転回形や、旋律が第三音・第五音に留まる場合は完全さが減る。変格終止は IV--I であり、導音の引力がないため、より柔らかく賛歌のような響きになる。半終止は V で止まり、コンマに似る。偽終止は I の代わりに vi を用い、V の緊張の一部を解放しながらも実際には「家」へ戻らない。あるセクションにもう一つの楽句が必要なときによく使われる。
+
+まず低音を聴こう。V--I は G→C と動き、最も強い回帰である。IV--I は F→C と動き、より穏やかな版である。V--vi は G→A と上行するので着地しない。旋律が主音・第三音・第五音のどれに留まるかも、終止の完了感を左右する。
+
+\subsection{借用和音：同主短調からの色彩}
+
+借用和音は同じ主音を持つ平行調から持ってきた和音である。ハ長調はハ短調から借用できる：
+
+\begin{itemize}
+  \item \textbf{Fm (iv)}：IV の第三音を下げると、より暗い下属和音が得られる。C--Fm--C は C--F--C より重い。
+  \item \textbf{Ab (VI)}：重厚な下中音和音で、C や Fm の後に置かれ、G や C へ戻って解決することが多い。
+  \item \textbf{Bb (bVII)}：ロックやフォークでよく使われる「フラット・セブン」である。C へ直接戻れば、bVII--I の広やかな高揚が得られる。
+  \item \textbf{Cm (i)}：一時的に主和音を短調にし、同じ根音で長調／短調の色彩を切り替える。
+\end{itemize}
+
+要点は「戻る」ことである。Fm は依然として下属の領域に属し、Ab と Bb はおもに色彩と移行として働く。解決なしに借用和音を連ねてはいけない。調が崩れてしまう。
+
+\subsection{副属和音：ある目標和音のための一時的な属和音}
+
+副属和音とは別の和音の属和音であり、V/X と書き、「X の属和音」と読む。X を一時的に局所的な主音として扱い、X の導音を使って局所的な緊張を作る：
+
+\begin{itemize}
+  \item \textbf{D7 = V/V}：D7 (D--F\sharpsym--A--C) は G へ解決する。F\sharpsym は G の導音、C は G の第七音であり、二つ合わせて解決を要する三全音を形成する。
+  \item \textbf{A7 = V/ii}：A7 (A--C\sharpsym--E--G) は Dm へ解決する。C\sharpsym は D へ上行する。
+  \item \textbf{E7 = V/vi}：E7 (E--G\sharpsym--B--D) は Am へ解決する。G\sharpsym は A へ上行する。
+\end{itemize}
+
+借用和音と副属和音はいずれも半音階的な音（クロマティック・ノート）をもち込むが、その出所は異なる。借用は同じ主音の別の調を見るのに対し、副属和音は目標和音の属を見る。ハ長調の同じ Ab はふつう借用された VI として聴こえ、同じ D7 はハ長調では V/V だが、ト長調へ転調すれば V7 になる。何へ解決するかによって名付けよう。
+
+\subsection{転調：中心を動かす}
+
+転調とは和音の色彩の変化ではなく、聴かれる主音の変化である。もっとも容易な道筋は共通和音（ピボット和音）である。これは両方の調に存在する和音で、まず旧調で聴かれ、その後新調へと続けられる。
+
+ハ長調からト長調へ：
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+  \item C = ハ長調の I であり、旧調の主音を確立する。
+  \item Am = ハ長調では vi、ト長調では ii である。これが共通和音であり、旧調では依然として主和音の代理として聴こえる。
+  \item D7 = ハ長調では V/V、ト長調では V7 である。G の導音 F\sharpsym を引き出し、中心がト長調へ傾き始める。
+  \item G = ト長調の I であり、新しい主音が確立する。
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {ハ長調};
+  \node at (8.1,-1.0) {ト長調};
+  \node[font=\tiny] at (2.7,0.8) {共通和音};
+  \node[font=\tiny] at (5.4,0.8) {新しい属和音};
+\end{tikzpicture}
+
+図 6-2. C→G の転調の道筋。Am は両方の調で機能し、D7 が G の導音を引き出し、G が新しい主音になる。
+\end{minipage}
+\end{center}
+
+転調が成功するかどうかは、最終的に聴覚の問題である。新しい主音は実際に確立されているか、旋律は新しい音階に落ち着いているか、音楽は新しい調で続いているか。D7 一つだけでは副属和音の色彩にすぎないことが多く、新しい主音なしに新しい調の和音が並んでも、単なる曖昧さにすぎないことがある。作曲では、まず共通和音を使い、その後、新調の属から主への進行で確認する。
+
+\subsection{よく使われる進行：機能のループ化}
+
+機能をループにすると、よく使われる進行が得られる。まず覚えるべき四つ：
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}}
+\toprule
+進行 & ハ長調／短調での例 & 機能の道筋 & よく使われる場面 \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & ポップ・ロックのループ \\
+ii--V--I & Dm--G--C & S--D--T & ジャズの終止、ポップのエンディング \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & 短調、Yeban のコードレーン \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & 1950 年代のポップ \\
+\bottomrule
+\end{tabular}
+
+表 6-3. よく使われる四つの進行。機能の道筋は聴覚的な傾向を表すものであり、文字どおり従うべき規則ではない。
+\end{center}
+
+I--V--vi--IV のループは「主、属、主和音の代理、下属」から生まれる。vi が I の安定性を柔らげ、IV が中心を再び持ち上げ、I への回帰が解決と継続を同時に果たす。ii--V--I はジャズの終止である。ii が下属、V が属、I が主であり、三和音を七和音にすると（Dm7--G7--Cmaj7）より滑らかになる。i--VI--iv--V は短調版で、VI と iv はともに下属の色彩を持ち、V は和声的短調の長三和音を使って導音を補う。I--vi--IV--V は vi を前に出し、早めの「偽の終止」をもたらす。
+
+声部進行では、共通音を保ち、残りの音を最小の距離で動かす。低音は順次で動いてもよいし、四度・五度で動いてもよい。「高度な」和音を追い求めてすべての声部を一度に跳躍させてはいけない。機能の道筋が曖昧になる。
+
+
+\section{選択の比較：機能的進行とモーダル・ループ}
+
+機能和声は“どこへ向かっているのか”と問い、モーダル・ループは“今どこにいるのか”と問う。歌ではヴァースで推進し、コーラスで休息することができる。切り替えは偶然ではなく、聴いて分かるようにしよう。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償／限界} & \textbf{業界での好みと根拠} & \textbf{Yeban での項目} \\
+\midrule
+機能的進行 & セクションを推進する明確な緊張／解放。聴衆に説明は不要。 & 予測可能になりうる。複雑な感情にはより多くの和音が必要。 & 調性ポップ、クラシック、映画音楽で一般的。根拠は、機能的進行が物語的な和声として働くこと。 & コードトラックに I–V–vi–IV のようなループを書き、転回形と低音線で変化をつける。 \\
+モーダル・ループ & 雰囲気が安定し、ループに向く。毎小節解決する必要はない。 & 方向性に欠け、セクションどうしがくっつきやすい。転調には別の手間が必要。 & 現代のポップ、ロック、エレクトロニックで一般的。根拠は、循環的な楽曲におけるモーダル・ループ。 & ペダル音や固定の和音ループを保ち、特徴音とリズムで動きを作る。 \\
+ハイブリッド & ヴァースは機能的に推進し、コーラスはモードで休息する。方向性と雰囲気を両立。 & 文法の切り替えが聴こえないと、二曲を貼り合わせたように聞こえる。 & 現代のソングライティングで一般的。機能的なセクションとモーダルなセクションが交互に現れる。根拠は商業的なハイブリッド和声。 & セクションの境界で低音と和音の密度を変え、切り替えを聴かせる。 \\
+\bottomrule
+\end{tabular}
+\caption{機能的進行とモーダル・ループ}
+\label{tab:theory-functional-modal-en}
+\end{table}
+
+\noindent\textbf{要点：}方向性には機能を、雰囲気にはループを使う。混ぜる場合は、一つの楽句の中ではなく、セクションの境界で切り替える。
+
+\subsection{Yeban での作り方}
+
+\begin{enumerate}
+  \item 編曲エリアのコードレーンのメニュー項目（コマンド \texttt{toggle-chord-lane}）、またはトラックヘッダー上の展開／折りたたみトグルを開く。グローバルなコードレーンが現れる。
+  \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}、\texttt{AbMaj7}、\texttt{Fm11}、\texttt{G7\sharpsym9}、\texttt{Cm11}。機能ラベルは順に i9、VI7、iv11、V7\sharpsym9、i11 である。ブロックや試聴ボタンをクリックすると、その和音だけについて NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
+  \item まず順序を聴こう。i--VI--iv--V--i は、まさに本章の短調ループである。これはデモであり、プロジェクトに実際に書かれた和音に従うわけではないことに注意。
+  \item 自分の進行を書くには、ピアノロール（P/F7）を開き、同じ拍に和音構成音を積む。ハ長調の ii--V--I なら、Dm は D4、F4、A4。G は G4、B4、D5。C は C4、E4、G4 である。
+  \item Space を押し、まず低音を、次に第三音と第五音を聴く。同じ小節をコピーし、最後の二つの和音だけを変えれば、正格終止と偽終止を比べられる。
+  \item 低音域だけを聴くには、トラックヘッダーの Solo [S] を使い、パッドまたはベースのトラックだけを残す。低音が濁っていないか判断しよう。すべての低音を同じオクターブに入れてはいけない。
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{ピアノロール上に並べた ii–V–I の進行}{ピアノロール上に並べた ii–V–I の進行}
+
+\textbf{範囲に関する注記：} Yeban には現在、自動機能分析、終止検出、転調検出はなく、コードレーンの編集や「名前から和音を綴る」操作もない。五つのコードレーンのブロックは固定のデモデータであり、編集可能なプロジェクト和音ではない。試聴のパーサーが扱うのは基本の三和音とよく使われる七和音だけである。\texttt{Cm9}、\texttt{Fm11}、\texttt{Cm11} は実際には短三和音として鳴り、\texttt{G7\sharpsym9} は実際には G の長三和音として鳴る。9／11／\sharpsym{}9 のテンション音は自動的には追加されない。完全なテンション音を聴くには、自分でロールに音を積むこと。ここでの分析と転調の判断はすべて耳と紙の上で行うものであり、アプリが代わりに行うことはない。
+
+\subsection{練習問題}
+
+
+\begin{exercise}
+\begin{enumerate}
+  \item ハ長調の I、ii、IV、V、vi を機能によって分類せよ。
+  \par\noindent 解答：I=T、ii=S、IV=S、V=D、vi=T（弱い主和音）。
+  \item それぞれの終止を名付けよ：C--G--C；C--F--C；C--Dm--G；C--G--Am。
+  \par\noindent 解答：正格、変格、半、偽。
+  \item ト長調で ii--V--I を三和音として書きなさい。
+  \par\noindent 解答：Am--D--G。
+  \item ハ長調の Fm、Ab、Bb はどこから来て、それぞれどんな色彩を加えるか。
+  \par\noindent 解答：ハ短調から借用した iv、VI、bVII である。Fm は下属を暗くし、Ab は重みを加え、Bb は広がりを与えて C へ直接戻ることができる。
+  \item C--Am--D7--G で共通和音はどれか。また、どの調へ導かれるか。
+  \par\noindent 解答：Am（ハ長調では vi、ト長調では ii）である。ト長調へ導かれ、D7 が G の V7 となる。
+  \item Yeban のコードレーンで Cm9、AbMaj7、Fm11、G7\sharpsym9、Cm11 を順にクリックせよ。機能の道筋を書き、なぜ G7\sharpsym9 が \sharpsym{}9 として鳴らないのか説明せよ。
+  \par\noindent 解答：i--VI--iv--V--i。試聴のパーサーは基本の三和音／七和音までしか扱わないため、\texttt{G7\sharpsym9} は実際には G の長三和音として鳴り、テンション音は自動的には追加されない（第 5 章の範囲に関する注記と issue \texttt{ISS-MWW4F0LZ-C8939F} を参照）。
+\end{enumerate}
+\end{exercise}
+
+\subsection{ヘルプトピック対応表}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.22\linewidth}p{0.54\linewidth}p{0.16\linewidth}}
+\toprule
+節 & アプリ内ヘルプアンカー & 備考 \\
+\midrule
+機能和声 & \texttt{music-theory-harmonic-function} & 概念 \\
+終止 & \texttt{music-theory-cadences} & 表 6-2 \\
+借用と副属 & \texttt{music-theory-borrowed-secondary} & 色彩／解決 \\
+転調 & \texttt{music-theory-modulation} & 図 6-2 \\
+よく使われる進行 & \texttt{music-theory-functional-progressions} & 表 6-3 \\
+低音とボイシング & \texttt{music-theory-bass-voicing} & 編曲 \\
+Yeban での作り方 & \texttt{music-theory-piano-roll-progressions} & 手順 \\
+練習問題 & \texttt{music-theory-ch6-practice} & 章末に解答 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{さらに学ぶために}
+\begin{itemize}
+  \item \textbf{Open Music Theory, “Harmonic functions.”} \url{https://openmusictheory.github.io/harmonicFunctions.html} — 主・属・下属の機能を動きの方向として解説する。
+  \item \textbf{YouTube, “Functional Harmony.”} \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — 主から属へ、そして再び主へ戻る機能マップを辿る。終止の練習と合わせて役立つ。
+\end{itemize}
