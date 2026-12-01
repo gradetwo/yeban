@@ -3544,6 +3544,50 @@ pub fn dragged_fader_db(start_db: f32, delta_px: f32) -> f32 {
     fader_db_from_fraction(fraction)
 }
 
+/// T-FIX-2004160：**Shift 细调**的每像素 dB（粗拖是 66 ÷ 88 = 0.75 dB/px）。
+///
+/// 0.1 dB/px ⇒ 同一段 48 px 的手抖只走 4.8 dB（粗拖是 36 dB），而且落点量化到
+/// 0.1 dB ⇒ 平拖一格就是工程里最小可写的一档（与 [`FADER_A11Y_STEP_DB`] 同一格）。
+pub const MIXER_FADER_FINE_DB_PER_PX: f32 = 0.1;
+
+/// 推子**细调**：从起点 dB 与纵向位移算新的 dB。
+///
+/// - 口径与 [`dragged_fader_db`] 逐条对齐（`delta_px = start_y − current_y`，向上拖 = 变大；
+///   位置一位没变 / 位移非有限 ⇒ 原地返回起点）；
+/// - 唯一区别是斜率：[`MIXER_FADER_FINE_DB_PER_PX`]，且结果量化到 0.1 dB。
+#[must_use]
+pub fn dragged_fader_db_fine(start_db: f32, delta_px: f32) -> f32 {
+    let clamped = start_db.clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB);
+    if !start_db.is_finite() || !delta_px.is_finite() || delta_px == 0.0 {
+        return clamped;
+    }
+    quantize_fader_db(
+        (start_db + delta_px * MIXER_FADER_FINE_DB_PER_PX)
+            .clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB),
+    )
+}
+
+/// 数值输入框的文本 → dB（`None` = 拒绝，调用方必须响亮报错，⛔ 不猜）。
+///
+/// - 接受：`-3.2`、`+3`、`3.2 dB`、` 0 `（`dB` 后缀大小写不敏感，前后空白忽略）；
+/// - 拒绝：空串、非数字、`NaN` / `±inf`；
+/// - 有限值与 UIA `set-value` 走**同一个** [`fader_db_from_set_value`]（同一条 clamp +
+///   0.1 dB 量化），因此"文本框"与"屏读器写值"不可能给出两个不同的数。
+#[must_use]
+pub fn fader_db_from_text(text: &str) -> Option<f32> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let ascii = trimmed.to_ascii_lowercase();
+    let body = if ascii.ends_with("db") {
+        trimmed.get(..trimmed.len() - 2)?.trim()
+    } else {
+        trimmed
+    };
+    body.parse::<f32>().ok().and_then(fader_db_from_set_value)
+}
+
 /// 声相：从起点 `pan` 与**横向位移**算新的 `pan`（纯函数，可单独判据）。
 ///
 /// - 口径：`delta_px = current_x − start_x`（向右拖 = 偏右）；
@@ -3687,6 +3731,64 @@ fn master_track_id(port: &UndoPort) -> Option<String> {
     }
     project.tracks.get(&id)?;
     Some(id.to_canonical_string())
+}
+
+/// **推子拖动**的唯一实现（粗拖与 Shift 细调共用）。
+///
+/// 分成独立函数（而不是两条回调各写一遍）是为了让"粗拖 / 细调"**只差一个斜率**：
+/// 目标核对、`moved` / `last_db` 记账、`preview_track_volume` 预览三条纪律逐字同一份
+/// ⇒ 不存在"细调那条悄悄绕过了被拒 `move` 的检查"这种分叉。
+///
+/// - 没有进行中的手势 / 下标不是按下那一轨 ⇒ 什么都不做（黏住的拖拽态第一道防线）；
+/// - 每一次 `move` 都从**起点**重算（累加会让 f32 舍入随移动次数漂移）；
+/// - `fine`：`true` = Shift 细调（0.1 dB/px），`false` = 原粗拖（0.75 dB/px，逐位不变）。
+fn apply_track_fader_drag(
+    ui: &MainWindow,
+    gesture: &RefCell<MixerGesture>,
+    index: i32,
+    pointer_y: f32,
+    fine: bool,
+) {
+    if !ui.get_mixer_drag_active() {
+        return;
+    }
+    // **先核对目标、再动记录**：被拒的 `move`（错下标 / 主控手势）不许改
+    // `moved` / `last_db`，否则收尾会提交一个没人拖出来的值。
+    let (gesture_index, track_id, start_db, start_y) = match &*gesture.borrow() {
+        MixerGesture::Fader {
+            target:
+                MixerTarget::Track {
+                    index: gesture_index,
+                    track_id,
+                },
+            start_db,
+            start_y,
+            ..
+        } => (*gesture_index, track_id.clone(), *start_db, *start_y),
+        // 主控手势（或空手势）：轨道下标寻址的 `move` 与它无关。
+        _ => return,
+    };
+    if gesture_index != index {
+        return;
+    }
+    if track_id_at(ui, index).as_deref() != Some(track_id.as_str()) {
+        return;
+    }
+    let next_db = if fine {
+        dragged_fader_db_fine(start_db, start_y - pointer_y)
+    } else {
+        dragged_fader_db(start_db, start_y - pointer_y)
+    };
+    // 显式作用域：`RefMut` 在括号里就释放，后面 `preview_*` 再借不会撞上
+    // （判据见 `tests/no_borrow_mut_in_judgement_head.rs`）。
+    {
+        let mut state = gesture.borrow_mut();
+        if let MixerGesture::Fader { last_db, moved, .. } = &mut *state {
+            *moved = true;
+            *last_db = next_db;
+        }
+    }
+    preview_track_volume(ui, index, next_db);
 }
 
 /// 权威工程里按**身份文本**取音轨的音量 / 声相 / 静音 / 独奏读数。
@@ -4025,48 +4127,20 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            // 没有进行中的手势 / 下标不是按下那一轨 ⇒ **什么都不做**（黏住的拖拽态第一道防线）。
-            // 第一道防线就是下面这一行标志：`Escape` 已经取消过这一拖之后，迟到的 `move`
-            // 在这里就被挡下（与 `track_height_drag_target_px` 的开头同款）。
-            // 每一次 `drag` 都从**起点**重算（不从上一个结果累加）：累加会让 f32 的
-            // 舍入误差随移动次数漂移，同一个指针位置在"直着拖过去"与"绕一圈拖过去"
-            // 两种走法下会给出不同的数。
-            if !ui.get_mixer_drag_active() {
+            apply_track_fader_drag(&ui, &gesture, index, pointer_y, false);
+        }
+    });
+    // T-FIX-2004160：Shift 细调（0.1 dB/px）。与上面那条共用
+    // [`apply_track_fader_drag`]，⛔ 不另开第二条手势记账路径。
+    ui.on_mixer_fader_drag_shift({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |index, pointer_y, fine| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
-            }
-            // **先核对目标、再动记录**：被拒的 `move`（错下标 / 主控手势）不许改
-            // `moved` / `last_db`，否则收尾会提交一个没人拖出来的值。
-            let (gesture_index, track_id, start_db, start_y) = match &*gesture.borrow() {
-                MixerGesture::Fader {
-                    target:
-                        MixerTarget::Track {
-                            index: gesture_index,
-                            track_id,
-                        },
-                    start_db,
-                    start_y,
-                    ..
-                } => (*gesture_index, track_id.clone(), *start_db, *start_y),
-                // 主控手势（或空手势）：轨道下标寻址的 `move` 与它无关。
-                _ => return,
             };
-            if gesture_index != index {
-                return;
-            }
-            if track_id_at(&ui, index).as_deref() != Some(track_id.as_str()) {
-                return;
-            }
-            let next_db = dragged_fader_db(start_db, start_y - pointer_y);
-            // 显式作用域：`RefMut` 在括号里就释放，后面 `preview_*` 再借不会撞上
-            // （判据见 `tests/no_borrow_mut_in_judgement_head.rs`）。
-            {
-                let mut state = gesture.borrow_mut();
-                if let MixerGesture::Fader { last_db, moved, .. } = &mut *state {
-                    *moved = true;
-                    *last_db = next_db;
-                }
-            }
-            preview_track_volume(&ui, index, next_db);
+            apply_track_fader_drag(&ui, &gesture, index, pointer_y, fine);
         }
     });
     ui.on_mixer_fader_release({
@@ -4124,6 +4198,43 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 last_db,
                 "mixer: set track volume",
                 "音量调整",
+            );
+        }
+    });
+    // T-FIX-2004160：**界面内数值输入**（读数框 → 回车）。
+    //
+    // 落点与拖动 / 双击 / UIA `set-value` **同一条** [`commit_mixer_fader_volume`]：
+    // 文本先过 [`fader_db_from_text`]（同一条 clamp + 0.1 dB 量化），解析不了就
+    // **响亮拒绝**（toast + stderr）且一个字节都不写 —— ⛔ 不把 `abc` 当 0 dB。
+    ui.on_mixer_fader_text({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, text| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = track_id_at(&ui, index) else {
+                report_rejected(&ui, "音量输入");
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                report_rejected(&ui, "音量输入");
+                return;
+            };
+            let Some(next_db) = fader_db_from_text(&text) else {
+                report_rejected(&ui, "音量输入");
+                return;
+            };
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set track volume",
+                "音量输入",
             );
         }
     });
@@ -36933,6 +37044,57 @@ mod tests {
             dragged_fader_db(-3.2, f32::INFINITY).to_bits(),
             (-3.2_f32).to_bits()
         );
+    }
+
+    /// 判据（T-FIX-2004160）：Shift 细调的斜率与量化、以及数值输入框的文本解析。
+    ///
+    /// - 细调 0.1 dB/px（粗拖 0.75 dB/px）⇒ 同一段位移差 7.5 倍，48 px 只走 4.8 dB；
+    /// - 落点量化到 0.1 dB ⇒ 平拖一格就是最小一档，且与 `stepped_fader_db` 同一格；
+    /// - 文本解析与 UIA `set-value` 共用 `fader_db_from_set_value`（同一条 clamp + 量化）；
+    /// - 垃圾文本 ⇒ `None`（调用方必须响亮报错）；退化输入原地返回起点。
+    #[test]
+    fn fine_drag_and_text_input_share_the_fader_scale() {
+        use super::{
+            MIXER_FADER_FINE_DB_PER_PX, dragged_fader_db, dragged_fader_db_fine, fader_db_from_text,
+        };
+        use crate::bridge::{FADER_MAX_DB, FADER_MIN_DB};
+
+        assert!((MIXER_FADER_FINE_DB_PER_PX - 0.1).abs() < f32::EPSILON);
+        // 细调 48 px = 4.8 dB；粗拖同一段 = 36 dB（7.5 倍）。
+        assert!(
+            (dragged_fader_db_fine(0.0, 48.0) - 4.8).abs() < 1e-5,
+            "实测 {}",
+            dragged_fader_db_fine(0.0, 48.0)
+        );
+        // 起点 -30 dB 时 48 px 粗拖走到 +6 dB（差 36 dB）。
+        assert!((dragged_fader_db(-30.0, 48.0) - 6.0).abs() < 1e-3);
+        // 平拖一格 = 0.1 dB（量化落点），与 UIA 步进同格。
+        assert!((dragged_fader_db_fine(0.0, 1.0) - 0.1).abs() < 1e-6);
+        // 退化输入原地返回（逐位）。
+        assert_eq!(
+            dragged_fader_db_fine(-3.2, 0.0).to_bits(),
+            (-3.2_f32).to_bits()
+        );
+        assert_eq!(
+            dragged_fader_db_fine(-3.2, f32::NAN).to_bits(),
+            (-3.2_f32).to_bits()
+        );
+        assert_eq!(dragged_fader_db_fine(-3.2, -10_000.0), FADER_MIN_DB);
+        assert_eq!(dragged_fader_db_fine(-3.2, 10_000.0), FADER_MAX_DB);
+        // 文本：裸数字 / 带后缀 / 带空白 / 越界（夹到量程）/ 垃圾（拒绝）。
+        assert_eq!(fader_db_from_text("-3.2"), Some(-3.2));
+        assert_eq!(fader_db_from_text("+3"), Some(3.0));
+        assert_eq!(fader_db_from_text("  -6 dB "), Some(-6.0));
+        assert_eq!(fader_db_from_text("-1.4DB"), Some(-1.4));
+        assert_eq!(fader_db_from_text("0"), Some(0.0));
+        assert_eq!(fader_db_from_text("12"), Some(FADER_MAX_DB));
+        assert_eq!(fader_db_from_text("-99"), Some(FADER_MIN_DB));
+        assert_eq!(fader_db_from_text(""), None);
+        assert_eq!(fader_db_from_text("   "), None);
+        assert_eq!(fader_db_from_text("abc"), None);
+        assert_eq!(fader_db_from_text("dB"), None);
+        assert_eq!(fader_db_from_text("NaN"), None);
+        assert_eq!(fader_db_from_text("inf"), None);
     }
 
     /// 判据（混音台的**纯算术**那一半）：声相位移 → `pan` 的映射、夹紧与退化输入。

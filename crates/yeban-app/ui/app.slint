@@ -1257,6 +1257,10 @@ export component MainWindow inherits Window {
     callback midi-in-drain-requested();
     callback mixer-cancel-gesture() -> bool;
     callback mixer-fader-drag(int, length);
+    // T-FIX-2004160：Shift 细调（0.1 dB/px）与界面内数值输入。
+    // 键盘步进复用既有 `mixer-fader-a11y-step`（单位 0.1 dB），⛔ 不另开第二条步进路径。
+    callback mixer-fader-drag-shift(int, length, bool);
+    callback mixer-fader-text(int, string);
     callback mixer-fader-grab(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
@@ -2174,6 +2178,10 @@ export component MainWindow inherits Window {
                     track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
                     mixer-fader-grab(idx, y) => { root.mixer-fader-grab(idx, y); }
                     mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
+                    // T-FIX-2004160：Shift 细调 / 键盘步进 / 数值输入（三条都汇到宿主同一落点）。
+                    mixer-fader-drag-shift(idx, y, fine) => { root.mixer-fader-drag-shift(idx, y, fine); }
+                    mixer-fader-step(idx, units) => { root.mixer-fader-a11y-step(idx, units); }
+                    mixer-fader-text(idx, text) => { root.mixer-fader-text(idx, text); }
                     mixer-fader-release(idx) => { root.mixer-fader-release(idx); }
                     mixer-fader-reset(idx) => { root.mixer-fader-reset(idx); }
                     mixer-pan-grab(idx, x) => { root.mixer-pan-grab(idx, x); }

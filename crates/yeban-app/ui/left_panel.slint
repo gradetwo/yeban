@@ -181,6 +181,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <float> selected-track-pan-value: 0.0;
     in-out property <float> selected-track-vol: -2.5;
     in property <string> selected-track-vol-display: "";
+    // T-FIX-2004160：推子**数值输入**的界面内联编辑态。
+    // 左栏 Strip 1 是"单轨检视器"（同一时刻只有一条推子），因此两个标量足够；
+    // ⛔ 不在 `.slint` 里解析/钳位/量化数值 —— 那些全在宿主 `parse_fader_db_text`
+    // 与 `commit_mixer_fader_volume`（与拖动 / 双击同一落点）。
+    in-out property <bool> volume-text-editing: false;
+    in-out property <string> volume-edit-text: "";
     in-out property <float> selected-track-peak: 0.65;
     in-out property <[string]> selected-track-inserts: [];
 
@@ -268,6 +274,13 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
+    // T-FIX-2004160：三条新增写入面（全部汇到宿主**同一**条 `commit_mixer_fader_volume`）
+    // - `drag-shift`：拖动时带 Shift 位 ⇒ 宿主按 0.1 dB/px 细调（粗拖路径逐位不变）；
+    // - `step`：方向键 ±1 格 / PageUp·PageDown ±10 格（单位 = 0.1 dB）；
+    // - `text`：数值输入框回车（宿主解析 → clamp → 量化 0.1 dB → 落盘）。
+    callback mixer-fader-drag-shift(int, length, bool);
+    callback mixer-fader-step(int, int);
+    callback mixer-fader-text(int, string);
     callback mixer-pan-grab(int, length);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
@@ -1077,13 +1090,66 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         background: root.selected-track-color;
                                     }
                                 }
+                                // T-FIX-2004160：键盘焦点 + 步进。方向键 ±0.1 dB、PageUp/PageDown ±1 dB
+                                // （`units` = 0.1 dB 的格数，量化与钳位在宿主 `stepped_fader_db`）。
+                                // 零尺寸（与共享 `Fader` 控件同形）：只承载焦点与键事件，不画像素。
+                                fader_focus := FocusScope {
+                                    // 与导轨同尺寸（零尺寸的焦点元素在部分后端拿不到焦点）。
+                                    width: 24px;
+                                    height: 104px;
+                                    key-pressed(event) => {
+                                        if (event.text == Key.UpArrow) {
+                                            root.mixer-fader-step(root.selected-track-id - 1, 1);
+                                            accept
+                                        } else if (event.text == Key.DownArrow) {
+                                            root.mixer-fader-step(root.selected-track-id - 1, -1);
+                                            accept
+                                        } else if (event.text == Key.PageUp) {
+                                            root.mixer-fader-step(root.selected-track-id - 1, 10);
+                                            accept
+                                        } else if (event.text == Key.PageDown) {
+                                            root.mixer-fader-step(root.selected-track-id - 1, -10);
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
                                 fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
+                                    // 无障碍：数值读的是宿主注入的裸 dB（-60.0 … +6.0），
+                                    // 步长 0.1 dB ⇒ 屏读器/控制面与键盘步进走同一格。
+                                    accessible-role: slider;
+                                    accessible-id: "track-" + (root.selected-track-id - 1) + "-fader";
+                                    accessible-label: @tr("轨道 {} 推子", root.selected-track-name);
+                                    accessible-orientation: vertical;
+                                    accessible-value-minimum: -60;
+                                    accessible-value-maximum: 6;
+                                    accessible-value-step: 0.1;
+                                    accessible-value: root.selected-track-vol;
+                                    accessible-action-increment => {
+                                        root.mixer-fader-step(root.selected-track-id - 1, 1);
+                                    }
+                                    accessible-action-decrement => {
+                                        root.mixer-fader-step(root.selected-track-id - 1, -1);
+                                    }
+                                    // 屏读器 / 控制面写值走**同一条**文本解析（`fader_db_from_text`），
+                                    // ⛔ 不另开一份浮点落点 —— 两条路只差一个字符串。
+                                    accessible-action-set-value(v) => {
+                                        root.mixer-fader-text(root.selected-track-id - 1, v);
+                                    }
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down {
+                                            fader_focus.focus();
                                             root.mixer-fader-grab(root.selected-track-id - 1, self.mouse-y);
                                         } else if event.kind == PointerEventKind.move {
-                                            root.mixer-fader-drag(root.selected-track-id - 1, self.mouse-y);
+                                            // Shift ⇒ 细调（0.1 dB/px）；⛔ 不带 Shift 时仍走原回调，
+                                            // 粗拖映射一位不动（T-FIX-2004160 的回归面）。
+                                            if event.modifiers.shift {
+                                                root.mixer-fader-drag-shift(root.selected-track-id - 1, self.mouse-y, true);
+                                            } else {
+                                                root.mixer-fader-drag(root.selected-track-id - 1, self.mouse-y);
+                                            }
                                         } else {
                                             root.mixer-fader-release(root.selected-track-id - 1);
                                         }
@@ -1126,7 +1192,38 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 border-radius: 2px;
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
-                                HorizontalLayout {
+                                // T-FIX-2004160：数值输入。点一下读数框 ⇒ 内联 `TextInput`（预填当前 dB），
+                                // 回车提交（宿主解析/钳位/量化 0.1 dB 后走与拖动同一条 Op），Esc 取消。
+                                // `init` 里 `focus()` + `select-all()` 与编曲区改名输入同一手法。
+                                if root.volume-text-editing : TextInput {
+                                    text <=> root.volume-edit-text;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    font-family: Tokens.font-mono;
+                                    font-size: 10px;
+                                    color: root.selected-track-color;
+                                    // 无障碍：文本输入框本身即 `text-input`（Slint 自动挂），
+                                    // 屏读器/控制面既能读也能写（`ui/property {name:"value"}`）。
+                                    accessible-id: "track-" + (root.selected-track-id - 1) + "-fader-text";
+                                    accessible-label: @tr("轨道 {} 推子数值（dB）", root.selected-track-name);
+                                    init => {
+                                        self.focus();
+                                        self.select-all();
+                                    }
+                                    accepted => {
+                                        root.mixer-fader-text(root.selected-track-id - 1, root.volume-edit-text);
+                                        root.volume-text-editing = false;
+                                    }
+                                    key-pressed(event) => {
+                                        if event.text == Key.Escape {
+                                            root.volume-text-editing = false;
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
+                                if !root.volume-text-editing : HorizontalLayout {
                                     alignment: center;
                                     Text {
                                         text: root.selected-track-vol-display != "" ? (root.selected-track-vol-display + " dB") : ("" + (Math.round(root.selected-track-vol * 10.0) / 10.0) + " dB");
@@ -1135,6 +1232,17 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         font-weight: 400;
                                         color: root.selected-track-color;
                                         vertical-alignment: center;
+                                    }
+                                }
+                                // 命中面：只在非编辑态覆盖读数框（编辑态把指针留给 TextInput）。
+                                vol_badge_touch := TouchArea {
+                                    visible: !root.volume-text-editing;
+                                    mouse-cursor: MouseCursor.text;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => {
+                                        root.volume-edit-text = "" + (Math.round(root.selected-track-vol * 10.0) / 10.0);
+                                        root.volume-text-editing = true;
                                     }
                                 }
                             }
