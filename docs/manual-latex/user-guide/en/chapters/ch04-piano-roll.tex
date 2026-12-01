@@ -52,11 +52,13 @@ the note to change time or pitch, or drag its right edge to change length.
 
 \subsection{Select and drag}
 
-Clicking a note selects it. In the current version pointer dragging acts only on the
-note under the pointer — even if several are selected, dragging one leaves the others
-where they are. So "group drag" and "group duration change" do not work yet; move
-notes one at a time, or wait until the capability officially lands. Yeban does not
-disguise an unimplemented operation as a success.
+Clicking a note selects it. With several notes selected, dragging any one of them
+moves the whole group by the same offset; dragging a note's right edge changes the
+duration of the whole group — every note gets the same tick increment, each clamped
+to its own minimum duration, so the group keeps its spacing. A group operation is
+committed once and undone in one step. If you press a note outside the selection,
+only that note moves. To edit several notes together, first select them into the
+same selection, then drag one of them.
 
 \begin{figure}[htbp]
 \centering
@@ -148,7 +150,7 @@ Section & Help topic \\
 Open roll / two dimensions & \texttt{roll-open-view} \\
 Zoom and framing & \texttt{roll-zoom-framing} \\
 Draw notes and selection & \texttt{roll-note-entry} \\
-Select and drag (single-note limit) & \texttt{roll-note-drag} \\
+Select and drag (group move / group resize) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
@@ -157,10 +159,10 @@ Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain that dragging currently affects a single note.
+\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain how a multi-note selection moves and changes duration as a group.
 
 \begin{exercise}
-Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally drag one note and confirm the others stay put.
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming the whole group moves and one undo restores it.
 \end{exercise}
 
 \section*{Further Reading}
