@@ -15743,14 +15743,6 @@ fn resolve_demo_cover_states(data: &mut crate::startup_chooser::ChooserData) {
     }
 }
 
-/// 把某个分类的行模型写进窗口（行构造的纯逻辑在
-/// [`crate::startup_chooser`]，这里只做编码与灌模型）。切换分类
-/// 同时把选中项清掉（旧分类的下标对新分类没有意义）。
-///
-/// T-FIX-293：`query` 是当前搜索串（必填形参 —— 过滤是注入的一部分，
-/// 想漏掉过滤就编译不过，与左栏 `inject_sidebar` 同一条纪律）；
-/// 行模型**无界**：全部行都进模型，界面用 `Flickable` 纵向滚动到达任意一行；
-/// `hidden_rows` 恒为 0（诊断读数，不再是截断计数）。
 /// ⭐ T-FIX-1097：把一条演示条目的下载态写进下载条三格（唯一写者口径）。
 ///
 /// 分类重建与“普通点选”两条路径都走这里 —— ⛔ 不再把三格散写两处，
@@ -15772,6 +15764,28 @@ fn apply_demo_download_panel(ui: &MainWindow, entry: Option<&crate::startup_choo
     );
 }
 
+/// 分类重建后是否保留选中项（T-FIX-1097 返工）。
+///
+/// 判据只两条，且都是"决定"而不是实现细节：
+/// - **同一分类**内重建（搜索过滤、下载事件回写）且选中条目仍在新行模型里 ⇒ 保留；
+/// - 换了分类（旧下标对新分类没有意义）或选中条目已被过滤掉 ⇒ 清空。
+///
+/// 保留的意义：`selected-entry >= 0` 是下载条可见条件，清成 -1 会让
+/// 标题与进度在界面上"消失"，而不是只丢失选中高亮。
+#[must_use]
+fn startup_selection_survives_rebuild(previous_category: i32, category: i32, chosen: bool) -> bool {
+    previous_category == category && chosen
+}
+
+/// 把某个分类的行模型写进窗口（行构造的纯逻辑在
+/// [`crate::startup_chooser`]，这里只做编码与灌模型）。切换分类
+/// 才把选中项清掉（旧分类的下标对新分类没有意义）；同一分类内重建保留选中，
+/// 否则下载条的标题/进度会随每次重建消失（T-FIX-1097 返工）。
+///
+/// T-FIX-293：`query` 是当前搜索串（必填形参 —— 过滤是注入的一部分，
+/// 想漏掉过滤就编译不过，与左栏 `inject_sidebar` 同一条纪律）；
+/// 行模型**无界**：全部行都进模型，界面用 `Flickable` 纵向滚动到达任意一行；
+/// `hidden_rows` 恒为 0（诊断读数，不再是截断计数）。
 fn apply_startup_category(
     ui: &MainWindow,
     data: &crate::startup_chooser::ChooserData,
@@ -15863,8 +15877,13 @@ fn apply_startup_category(
     ui.set_startup_rows(ModelRc::new(VecModel::from(model)));
     // 全量写入 ⇒ 没有行被排除；`hidden-rows` 只剩诊断意义（恒 0）。
     ui.set_startup_hidden_rows(0);
+    let previous_category = ui.get_startup_category();
     ui.set_startup_category(category);
     // ⭐ T-FIX-951：下载面板三格随当前选中条目刷新（必须在清选中之前取）。
+    // ⭐ T-FIX-1097 返工：同一分类内重建（搜索过滤 / 下载事件回写）**必须保留**
+    // 选中项，否则 `selected-entry` 被清成 -1、下载条整条隐藏，
+    // 标题与进度会从界面上"消失"——这正是本单报告的现场。
+    // 只有**换分类**（旧下标对新分类没有意义）或选中条目已不在新行模型里才清。
     let selected = ui.get_startup_selected_entry();
     let chosen = rows
         .iter()
@@ -15873,7 +15892,9 @@ fn apply_startup_category(
         .and_then(|row| row.entry_index)
         .and_then(|index| data.demos.get(index));
     apply_demo_download_panel(ui, chosen_entry);
-    ui.set_startup_selected_entry(-1);
+    if !startup_selection_survives_rebuild(previous_category, category, chosen.is_some()) {
+        ui.set_startup_selected_entry(-1);
+    }
     ui.set_startup_empty_selected(false);
 }
 
@@ -45887,5 +45908,29 @@ mod missing_reason_copy_tests {
         let line = missing_reason_detail(&item);
         assert!(line.contains("gone.wav（文件不存在）"), "{line}");
         assert!(line.contains("escape.wav（路径逃逸）"), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod startup_selection_rebuild_tests {
+    use super::startup_selection_survives_rebuild;
+
+    /// 同一分类内重建（搜索过滤 / 下载事件回写）必须保住选中 ⇒ 下载条不消失。
+    #[test]
+    fn same_category_keeps_selection_when_entry_survives() {
+        assert!(startup_selection_survives_rebuild(2, 2, true));
+    }
+
+    /// 换分类必须清（旧下标对新分类没有意义）。
+    #[test]
+    fn category_switch_clears_even_if_index_looks_valid() {
+        assert!(!startup_selection_survives_rebuild(0, 2, true));
+        assert!(!startup_selection_survives_rebuild(2, 0, true));
+    }
+
+    /// 同分类但选中条目被过滤掉 ⇒ 清，不把标题指向不存在的行。
+    #[test]
+    fn filtered_out_entry_clears_selection() {
+        assert!(!startup_selection_survives_rebuild(2, 2, false));
     }
 }
