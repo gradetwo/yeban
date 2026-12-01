@@ -2,6 +2,8 @@
 
 基线：`line/incoming-doc-assemble-all` @ `c9d79ab147012a4ba4bfbdaf64854d5c199df4bd`。
 
+复核：`T-FIX-2004071` 在 `905f79a` 上按仓库内 PNG 逐行重读，修正全部入库尺寸与 SHA-256。
+
 零图章节：22 个文件已补 22 个 `tikzpicture`（任务点名的传奇乐器 2 个文件 + 8 个曲风 ×2 + 曲风总览 2 + 混音进阶 2；后两者为相邻零图章节）。
 
 ## 汇总
@@ -16,106 +18,109 @@
 
 总计：84 个图名；74 张实图入库；10 项不可达并逐项登记。所有入库图按 SHA-256 去重，74 个哈希两两不同。
 
+本表**尺寸与哈希均为入库物现读值**：尺寸取 PNG IHDR，哈希取 `sha256sum` 前 16 位；
+采集阶段的原始尺寸（1920×1080 / 1200×410）不再作为入库尺寸登记，二者不混列。
+
 ## 入库清单
 
 ### user-guide
 
-| 图名 | 尺寸 | SHA-256（前 16） |
+| 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
-| `ch01-export-dialog` | 1920×1080 | `f656d17827a556cc…` |
-| `ch01-first-clip` | 1920×1080 | `0cbc582f170c6e61…` |
-| `ch01-main-window` | 1920×1080 | `1bd1f22596df019d…` |
-| `ch01-onboarding-tour` | 1920×1080 | `5b2b28e0f47206d9…` |
-| `ch02-file-menu` | 1920×1080 | `5ab966717e269044…` |
-| `ch02-new-project-details` | 1920×1080 | `99980207448f26ca…` |
-| `ch02-startup-chooser` | 1920×1080 | `a580931810408bdf…` |
-| `ch02-template-dialog` | 1920×1080 | `ef6a9ad419aad79f…` |
-| `ch02-undo-tree` | 1920×1080 | `c6d8a6f3a9c6bc96…` |
-| `ch03-clip-matrix` | 1920×1080 | `e3e3087f6bbeac91…` |
-| `ch03-track-header` | 1200×410 | `67d801c8d4629042…` |
-| `ch04-humanize-dialog` | 1920×1080 | `c8c1d27a775befcc…` |
-| `ch04-roll-overview` | 1920×1080 | `9d6d785b183fa4b9…` |
-| `ch05-audio-clip-edges` | 1920×1080 | `33b4122894c34e45…` |
-| `ch05-record-panel` | 1920×1080 | `0121f6d0340a5f3f…` |
-| `ch06-automation-lanes` | 1920×1080 | `db9646e72d060ed9…` |
-| `ch07-control-room` | 1920×1080 | `b0258ad9f92f3efc…` |
-| `ch07-mixer-console` | 1920×1080 | `8dcc146abb8a0d32…` |
-| `ch08-export-wav-dialog` | 1920×1080 | `c6829b2d8203acd8…` |
-| `ch09-shortcuts-panel` | 1920×1080 | `625436ca5acd9d41…` |
+| `ch01-export-dialog` | 560×315 | `75ca19e88b66046b…` |
+| `ch01-first-clip` | 560×315 | `bf183c24b0953bd0…` |
+| `ch01-main-window` | 560×315 | `8209b84f614fad7a…` |
+| `ch01-onboarding-tour` | 560×315 | `5c456da11a264d0a…` |
+| `ch02-file-menu` | 560×315 | `2b0d660da804e952…` |
+| `ch02-new-project-details` | 560×315 | `e85cfda9820517b3…` |
+| `ch02-startup-chooser` | 560×315 | `e1594d8632eb6b23…` |
+| `ch02-template-dialog` | 560×315 | `90f014ae8ad73d35…` |
+| `ch02-undo-tree` | 560×315 | `e3ea171b36f471a5…` |
+| `ch03-clip-matrix` | 560×315 | `e3d2303d4bbfda93…` |
+| `ch03-track-header` | 560×191 | `13f0fbb7a3ffdd75…` |
+| `ch04-humanize-dialog` | 560×315 | `3c221fd18a99a17b…` |
+| `ch04-roll-overview` | 560×315 | `1796ee19d865e963…` |
+| `ch05-audio-clip-edges` | 560×315 | `82e94c88e50d4d73…` |
+| `ch05-record-panel` | 560×315 | `c2cbca2f169f9d09…` |
+| `ch06-automation-lanes` | 560×315 | `76c4c1f136c972be…` |
+| `ch07-control-room` | 560×315 | `1597bb4b1881407c…` |
+| `ch07-mixer-console` | 560×315 | `8725d284e8375d1e…` |
+| `ch08-export-wav-dialog` | 560×315 | `fbff715197f46418…` |
+| `ch09-shortcuts-panel` | 560×315 | `32ba1ead6dd6e421…` |
 
 ### instruments
 
-| 图名 | 尺寸 | SHA-256（前 16） |
+| 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
-| `drum-clip-piano-roll` | 1920×1080 | `288451bc2be43dcc…` |
-| `drum-gen-dialog` | 1920×1080 | `272c0bceed05acb3…` |
-| `drum-track-device-rack` | 1920×1080 | `7305ba0879e62177…` |
-| `factory-preset-picker` | 1920×1080 | `24d78c8126f4de9c…` |
-| `instrument-picker` | 1920×1080 | `6046dbb60e75b460…` |
-| `instrument-rack-synth-presets` | 1920×1080 | `be6c949415c83e23…` |
-| `plugin-panel-load` | 1920×1080 | `6b9b76b45f8d8e3e…` |
-| `plugin-panel-scan` | 1920×1080 | `09684a1cca822014…` |
-| `sample-library-picker` | 1920×1080 | `600cffe47310ff5a…` |
-| `synth-bass-recipe` | 1920×1080 | `eb33299139b6f162…` |
-| `synth-device-params` | 1920×1080 | `91838bccad90726e…` |
-| `synth-lead-recipe` | 1920×1080 | `bf0093492086960e…` |
-| `synth-pad-recipe` | 1920×1080 | `f396167ade63e8ae…` |
+| `drum-clip-piano-roll` | 560×315 | `46f43ac53b410e86…` |
+| `drum-gen-dialog` | 560×315 | `f42e10027f5d2d2a…` |
+| `drum-track-device-rack` | 560×315 | `ad5df0e62c82b728…` |
+| `factory-preset-picker` | 560×315 | `1c1430d117bf9454…` |
+| `instrument-picker` | 560×315 | `b9e98227a875f1ae…` |
+| `instrument-rack-synth-presets` | 560×315 | `8647df46d712783c…` |
+| `plugin-panel-load` | 560×315 | `e161326f70fe2829…` |
+| `plugin-panel-scan` | 560×315 | `083653af68473752…` |
+| `sample-library-picker` | 560×315 | `5234b53acc02854c…` |
+| `synth-bass-recipe` | 560×315 | `fbcddf18e40c5295…` |
+| `synth-device-params` | 560×315 | `f2161d3b72c2ee7f…` |
+| `synth-lead-recipe` | 560×315 | `812abfb449f53651…` |
+| `synth-pad-recipe` | 560×315 | `667c8cea146883ac…` |
 
 ### music-theory
 
-| 图名 | 尺寸 | SHA-256（前 16） |
+| 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
-| `arrangement-aaba-structure` | 1920×1080 | `90ce78a7b6cfe611…` |
-| `piano-roll-c-major-triad` | 1920×1080 | `9eb567df882f7d8d…` |
-| `piano-roll-four-bar-question-answer` | 1920×1080 | `4d6095efb1fb65bb…` |
-| `piano-roll-ii-v-i` | 1920×1080 | `319dc7f21d14504c…` |
-| `piano-roll-interval-two-notes` | 1920×1080 | `670acd761ac3220a…` |
-| `piano-roll-pitch-labels` | 1920×1080 | `9aeaefa6e8bdaf80…` |
-| `piano-roll-rhythm-grid` | 1920×1080 | `31b3e0291196470b…` |
-| `piano-roll-scale-ladder` | 1920×1080 | `17394832f1f03ae6…` |
-| `piano-roll-staff-mapping` | 1920×1080 | `73bf81a15b454c05…` |
+| `arrangement-aaba-structure` | 560×315 | `4f4f877dc999aee2…` |
+| `piano-roll-c-major-triad` | 560×315 | `d18c6edbded3d63d…` |
+| `piano-roll-four-bar-question-answer` | 560×315 | `4eb8f9d462595212…` |
+| `piano-roll-ii-v-i` | 560×315 | `30f86ede95c658d1…` |
+| `piano-roll-interval-two-notes` | 560×315 | `080475fc84f28922…` |
+| `piano-roll-pitch-labels` | 560×315 | `f61cd625b60e26ef…` |
+| `piano-roll-rhythm-grid` | 560×315 | `40484cfad6ed91b4…` |
+| `piano-roll-scale-ladder` | 560×315 | `bebb981316057a05…` |
+| `piano-roll-staff-mapping` | 560×315 | `1c3c6b07499751d0…` |
 
 ### arrangement
 
-| 图名 | 尺寸 | SHA-256（前 16） |
+| 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
-| `arrangement-demo-six-tracks` | 1920×1080 | `d96607bdc14a0dab…` |
-| `arrangement-electronic-layers` | 1920×1080 | `4fceebbaf1d9b2c4…` |
-| `arrangement-harmony-layer-voicing` | 1920×1080 | `fe1c34252e9cedfd…` |
-| `arrangement-melody-counterpoint` | 1920×1080 | `2b4d6f0988cf2919…` |
-| `arrangement-rhythm-section-groove` | 1920×1080 | `57e2674153343011…` |
-| `arrangement-song-structure-overview` | 1920×1080 | `5b2b7fdedbc351c2…` |
-| `arrangement-string-voicing` | 1920×1080 | `b7327d36625ee63e…` |
-| `arrangement-vocal-stack` | 1920×1080 | `87351d8b3b22ffde…` |
-| `arrangement-walkthrough-folk` | 1920×1080 | `b18283f78c4382ff…` |
-| `arrangement-walkthrough-pop` | 1920×1080 | `2021af246909f404…` |
-| `arrangement-winds-brass` | 1920×1080 | `5c4fdcd6996d1f4a…` |
+| `arrangement-demo-six-tracks` | 560×315 | `da1a44d55b86fd9d…` |
+| `arrangement-electronic-layers` | 560×315 | `750c76db17b3493b…` |
+| `arrangement-harmony-layer-voicing` | 560×315 | `dde916f49da6483f…` |
+| `arrangement-melody-counterpoint` | 560×315 | `c151b4dbb8167059…` |
+| `arrangement-rhythm-section-groove` | 560×315 | `7ab5f1671b0ec856…` |
+| `arrangement-song-structure-overview` | 560×315 | `ad8abf3a84b697a6…` |
+| `arrangement-string-voicing` | 560×315 | `7d3a22e5b079460f…` |
+| `arrangement-vocal-stack` | 560×315 | `68d9c4354900f478…` |
+| `arrangement-walkthrough-folk` | 560×315 | `f4490ad39aff9484…` |
+| `arrangement-walkthrough-pop` | 560×315 | `c3a1134218dc8b43…` |
+| `arrangement-winds-brass` | 560×315 | `3a82a29c59233077…` |
 
 ### mixing
 
-| 图名 | 尺寸 | SHA-256（前 16） |
+| 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
-| `automation-device-param` | 1920×1080 | `9aaefbd456545f80…` |
-| `automation-lane-overview` | 1920×1080 | `92d9c180e698bbec…` |
-| `automation-point-edit` | 1920×1080 | `4589ab9e374f784b…` |
-| `control-room-mono-side` | 1920×1080 | `935bc8e70c18c459…` |
-| `control-room` | 1920×1080 | `24da064c00d07925…` |
-| `device-rack-clipper-crusher` | 1920×1080 | `fd674621b9c50736…` |
-| `device-rack-compressor` | 1920×1080 | `315b22145bef4cf4…` |
-| `device-rack-eq-curve` | 1920×1080 | `078a0b8bac02e2d9…` |
-| `device-rack-reverb-installed` | 1920×1080 | `809238da464b274b…` |
-| `device-rack-strip-width` | 1920×1080 | `a25cf5d33215adc8…` |
-| `device-rack-tape` | 1920×1080 | `135fe1d2cf93ada6…` |
-| `export-wav-dialog` | 1920×1080 | `3b7397f6d4c99cdc…` |
-| `master-bus-chain` | 1920×1080 | `04e213039cbd0d1f…` |
-| `mixer-channel-strip` | 1920×1080 | `af3aceb6c8809ec4…` |
-| `mixer-console` | 1920×1080 | `4db990bd1a94f3c2…` |
-| `mixer-pan-strip` | 1920×1080 | `b06ce328c61a5643…` |
-| `walkthrough-automation` | 1920×1080 | `df72fb2e3859afaa…` |
-| `walkthrough-compressor` | 1920×1080 | `db39a875ed283d3a…` |
-| `walkthrough-console` | 1920×1080 | `6524e4fdea202563…` |
-| `walkthrough-eq-low` | 1920×1080 | `5a444f3e4c5e9aaa…` |
-| `walkthrough-export` | 1920×1080 | `9b0d0840ed5bda05…` |
+| `automation-device-param` | 560×315 | `b77189cedcec67dc…` |
+| `automation-lane-overview` | 560×315 | `de056f1d24ac5969…` |
+| `automation-point-edit` | 560×315 | `8142d5c1962c0077…` |
+| `control-room-mono-side` | 560×315 | `ff056ee76e98fddf…` |
+| `control-room` | 560×315 | `1a656bedf7a899e9…` |
+| `device-rack-clipper-crusher` | 560×315 | `a86775e4dd158624…` |
+| `device-rack-compressor` | 560×315 | `e51cd3fa17966d8a…` |
+| `device-rack-eq-curve` | 560×315 | `9de52590b12831d7…` |
+| `device-rack-reverb-installed` | 560×315 | `e313a291b6754d14…` |
+| `device-rack-strip-width` | 560×315 | `95e1027f66929584…` |
+| `device-rack-tape` | 560×315 | `227c3cbb53f2bbf1…` |
+| `export-wav-dialog` | 560×315 | `f2456e0acb842caf…` |
+| `master-bus-chain` | 560×315 | `f8f40ad9a7a9ee24…` |
+| `mixer-channel-strip` | 560×315 | `a466fb340b7ce14b…` |
+| `mixer-console` | 560×315 | `6735e1781081135e…` |
+| `mixer-pan-strip` | 560×315 | `bd8b5977cddeda0b…` |
+| `walkthrough-automation` | 560×315 | `358cd456c73efd7b…` |
+| `walkthrough-compressor` | 560×315 | `a0f2f1347bfd55eb…` |
+| `walkthrough-console` | 560×315 | `a52fab563b133b77…` |
+| `walkthrough-eq-low` | 560×315 | `9180fea26f6dd01b…` |
+| `walkthrough-export` | 560×315 | `18a1bbf88e5c0f81…` |
 
 ## 不可达项
 
