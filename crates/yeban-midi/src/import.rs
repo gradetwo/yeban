@@ -2553,6 +2553,30 @@ pub mod tests {
         bytes
     }
 
+    /// 造一份**每个音符力度不同**的最小 SMF（格式 0、960 PPQ）：`(key, velocity)` 依次
+    /// 首尾相接，每个音符 480 tick 长。
+    ///
+    /// 用于**走真字节**地核力度保留（⛔ 不用构造的 `ParsedMidi`：那样只测映射层，
+    /// 解析层把 `vel` 钳位或丢弃也照样绿）。
+    pub fn smf_with_velocities(notes: &[(u8, u8)]) -> Vec<u8> {
+        let mut bytes: Vec<u8> = Vec::new();
+        bytes.extend_from_slice(b"MThd");
+        bytes.extend_from_slice(&6u32.to_be_bytes());
+        bytes.extend_from_slice(&0u16.to_be_bytes()); // 格式 0
+        bytes.extend_from_slice(&1u16.to_be_bytes()); // 1 条轨
+        bytes.extend_from_slice(&960u16.to_be_bytes()); // 960 PPQ
+        let mut track: Vec<u8> = Vec::new();
+        for &(key, velocity) in notes {
+            track.extend_from_slice(&[0x00, 0x90, key, velocity]); // delta 0: note on
+            track.extend_from_slice(&[0x83, 0x60, 0x80, key, 0x40]); // delta 480: note off
+        }
+        track.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]); // end of track
+        bytes.extend_from_slice(b"MTrk");
+        bytes.extend_from_slice(&u32::try_from(track.len()).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&track);
+        bytes
+    }
+
     /// 造一份**直接可用的** `ParsedMidi`（⛔ 不需要真的编码 SMF：本判据测的是**映射**）。
     fn parsed(ppq: u16, notes: Vec<ParsedNote>) -> ParsedMidi {
         parsed_with_lyrics(ppq, notes, Vec::new(), 0, 0)
@@ -2683,6 +2707,43 @@ pub mod tests {
             mapped,
             vec![(60, 100, 960, 960), (64, 64, 0, 480)],
             "tick 乘 2、音高与力度原样、时值取 end-start（同乘 2）"
+        );
+    }
+
+    /// 判据（T-FIX-2003924）：**导入逐值保留力度**，含两端 **1** 与 **127**。
+    ///
+    /// 走真字节（`parse_smf` → `plan_midi_import`），⛔ 不喂构造的 `ParsedMidi` ——
+    /// 只测映射层时，解析层把 `vel` 钳位或丢弃也照样绿。
+    #[test]
+    fn import_preserves_boundary_velocities_one_and_one_hundred_twenty_seven() {
+        let project = yeban_model::samples::filled_project();
+        let bytes = smf_with_velocities(&[(60, 1), (64, 127), (67, 64)]);
+        let parsed = crate::midi::parse_smf(&bytes).expect("手写 SMF 必须合法");
+        assert_eq!(
+            parsed
+                .notes
+                .iter()
+                .map(|note| (note.key, note.velocity))
+                .collect::<Vec<_>>(),
+            vec![(60, 1), (64, 127), (67, 64)],
+            "解析层必须逐值读出力度（不得钳位到 1..=127 之外或补默认值）"
+        );
+
+        let plan = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect("必须有导入目标");
+        let mut velocities: Vec<u8> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddNote { note, .. } => Some(note.velocity),
+                _ => None,
+            })
+            .collect();
+        velocities.sort_unstable();
+        assert_eq!(
+            velocities,
+            vec![1, 64, 127],
+            "导入落到模型层的力度必须与文件逐值相同"
         );
     }
 

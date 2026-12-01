@@ -239,6 +239,21 @@ pub enum MidiError {
         /// 出问题的音符身份。
         note: EntityId,
     },
+    /// 音符力度为 0 —— SMF **表达不了**这个值，导出必须拒绝而不是写出坏文件。
+    ///
+    /// 为什么必须拒绝（T-FIX-2003924 实测）：SMF 约定「`NoteOn` 力度 0 ≡ `NoteOff`」，
+    /// 于是力度 0 的音符写出去会变成一条 `NoteOn vel=0`。回读时它被当作 `NoteOff`：
+    /// 轻则那颗音符**静默消失**，重则把同通道同音高**另一颗仍在响的音符**提前关掉
+    /// （截短一颗无关音符）。实测最小例：单颗力度 0 的音符导出 44 字节，回读直接
+    /// `UnmatchedNoteOff`（整个文件读不出来）。
+    ///
+    /// 模型层 `MidiNote::velocity` 的契约是 `0..=127`（[`yeban_model::MidiNote`]），
+    /// 所以 0 是**合法的工程状态**，⛔ 不在模型层禁；缺口只在 SMF 这一侧的表达力，
+    /// 因此在这里**响亮拒绝**并点名那颗音符，⛔ 不钳位成 1（钳位会静默改写作者数据）。
+    ZeroVelocity {
+        /// 出问题的音符身份。
+        note: EntityId,
+    },
     /// 某个 delta-time 超过 VLQ 的 28 位上限。
     DeltaOverflow {
         /// 绝对 tick。
@@ -312,6 +327,11 @@ impl core::fmt::Display for MidiError {
             Self::PitchOutOfRange(pitch) => write!(f, "音高越界: {pitch}"),
             Self::VelocityOutOfRange(velocity) => write!(f, "力度越界: {velocity}"),
             Self::ZeroDuration { note } => write!(f, "音符 {note} 的时值为 0"),
+            Self::ZeroVelocity { note } => write!(
+                f,
+                "音符 {note} 的力度为 0: SMF 无法表达 0 力度 (NoteOn 力度 0 等价于 NoteOff), \
+                 导出会写出回读不出来的文件"
+            ),
             Self::DeltaOverflow { tick, delta } => {
                 write!(f, "tick {tick} 处的 delta {delta} 超过 VLQ 的 28 位上限")
             }
@@ -669,6 +689,13 @@ fn validate_note(note: &MidiNote, channel: u8) -> Result<(), MidiError> {
     }
     if note.velocity > 127 {
         return Err(MidiError::VelocityOutOfRange(note.velocity));
+    }
+    // ⭐ T-FIX-2003924：力度 0 是**合法工程状态**（模型契约 `0..=127`），但 SMF 表达不了
+    // —— `NoteOn` 力度 0 在 SMF 里等价于 `NoteOff`，写出去的文件回读时那颗音符消失，
+    // 甚至会把同通道同音高的另一颗音符提前关掉。⛔ 不钳位成 1（静默改写作者数据），
+    // 在这里响亮拒绝并点名那颗音符。
+    if note.velocity == 0 {
+        return Err(MidiError::ZeroVelocity { note: note.id });
     }
     if note.duration_ticks == 0 {
         return Err(MidiError::ZeroDuration { note: note.id });
@@ -3346,6 +3373,42 @@ mod tests {
         assert_eq!(no_tracks.to_smf_bytes(), Err(MidiError::NoTracks));
     }
 
+    /// 判据（T-FIX-2003924）：力度 0 **必须响亮拒绝**，⛔ 不写出会静默丢音符的坏文件。
+    ///
+    /// 修之前的实测：单颗力度 0 的音符导出成 44 字节、回读 `UnmatchedNoteOff`（整个文件
+    /// 读不出来）；若同通道同音高另有一颗音符在响，这条 `NoteOn vel=0` 会被当作
+    /// `NoteOff` 把它**提前关掉**（截短一颗无关音符）。
+    ///
+    /// 负向控制臂在同一条判据里：力度 **1** 与 **127** 必须照原样写出并可回读 ——
+    /// 只断言"0 被拒"时，把 `validate_note` 改成"拒绝一切力度"也能通过。
+    #[test]
+    fn zero_velocity_is_refused_loudly_while_boundary_velocities_round_trip() {
+        let silent = note(0, 60, 480, 0);
+        let silent_id = silent.id;
+        match export(
+            MidiFormat::SingleTrack,
+            vec![track_from_notes("", 0, &[silent])],
+        )
+        .to_smf_bytes()
+        {
+            Err(MidiError::ZeroVelocity { note }) => assert_eq!(note, silent_id),
+            other => panic!("期望 ZeroVelocity, 得到 {other:?}"),
+        }
+
+        let low = note(0, 60, 480, 1);
+        let high = note(480, 60, 480, 127);
+        let bytes = export(
+            MidiFormat::SingleTrack,
+            vec![track_from_notes("", 0, &[low, high])],
+        )
+        .to_smf_bytes()
+        .expect("力度 1 / 127 是 SMF 的两端, 必须可导出");
+        let parsed = parse_smf(&bytes).expect("导出的字节必须能被读取面读回");
+        let mut velocities: Vec<u8> = parsed.notes.iter().map(|note| note.velocity).collect();
+        velocities.sort_unstable();
+        assert_eq!(velocities, vec![1, 127], "1 与 127 必须逐值保留");
+    }
+
     /// 判据 8: 回读是严格的 —— 未闭合音符与孤立 `NoteOff` 都报错。
     #[test]
     fn parser_rejects_unbalanced_notes() {
@@ -3757,6 +3820,11 @@ mod tests {
                 "音符 00000000000000000000000000 的时值为 0",
             ),
             (
+                MidiError::ZeroVelocity { note: zero },
+                "音符 00000000000000000000000000 的力度为 0: SMF 无法表达 0 力度 \
+                 (NoteOn 力度 0 等价于 NoteOff), 导出会写出回读不出来的文件",
+            ),
+            (
                 MidiError::DeltaOverflow { tick: 7, delta: 9 },
                 "tick 7 处的 delta 9 超过 VLQ 的 28 位上限",
             ),
@@ -3796,7 +3864,7 @@ mod tests {
                 "SMF 文件尾部残留 5 字节, 不足 8 字节的 chunk 头",
             ),
         ];
-        assert_eq!(cases.len(), 16, "MidiError 的变体数");
+        assert_eq!(cases.len(), 17, "MidiError 的变体数");
         assert_every_midi_error_arm_is_covered(&cases);
         for (error, expected) in cases {
             assert_eq!(error.to_string(), expected, "{error:?} 的 Display 文案");
@@ -3983,6 +4051,7 @@ mod tests {
             MidiError::PitchOutOfRange(_) => 2,
             MidiError::VelocityOutOfRange(_) => 3,
             MidiError::ZeroDuration { .. } => 4,
+            MidiError::ZeroVelocity { .. } => 16,
             MidiError::DeltaOverflow { .. } => 5,
             MidiError::NoTracks => 6,
             MidiError::Encode(_) => 7,
@@ -4006,7 +4075,7 @@ mod tests {
         arms.sort_unstable();
         assert_eq!(
             arms,
-            (0..16).collect::<Vec<u8>>(),
+            (0..17).collect::<Vec<u8>>(),
             "黄金表必须逐臂恰好一次（缺一臂或不重复都红）"
         );
     }
