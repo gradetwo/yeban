@@ -18344,6 +18344,83 @@ pub fn report_wav_progress(ui: &MainWindow, target: &std::path::Path) {
     ui.set_module_status_succeeded(true);
 }
 
+/// T-FIX-2003920：MIDI 导出的在途结构化回执（纯函数，判据直接断言它）。
+///
+/// 与 [`report_wav_progress`] 同一形态：`module:action=export-midi:outcome=in-progress`
+/// `:stage=serializing:path=…`。阶段名是 `serializing`（SMF 序列化 ＋ 原子落盘），
+/// ⛔ 不写"还在算"这种没单位的词。
+#[must_use]
+pub fn midi_export_progress_receipt(target: &std::path::Path) -> String {
+    module_receipt(
+        "export-midi",
+        &[
+            "outcome=in-progress".to_owned(),
+            "stage=serializing".to_owned(),
+            format!("path={}", target.display()),
+        ],
+    )
+}
+
+/// MIDI 导出的**在途**写点：结构化回执 ＋ 可见人话行（九语闭集）。
+///
+/// 在 `std::thread::spawn` **之前**同步调用 ⇒ 长曲目序列化期间界面不静默。
+/// `module-status-succeeded` 取 `true`（中性显示，⛔ 不是错误档）；终局成功 / 失败
+/// 都由 worker 的回写闭包覆盖这一行。
+pub fn report_midi_export_progress(ui: &MainWindow, target: &std::path::Path) {
+    ui.set_module_status(midi_export_progress_receipt(target).into());
+    ui.set_module_status_text(
+        format!(
+            "{} · {}",
+            midi_progress_start_message(current_language()),
+            target.display()
+        )
+        .into(),
+    );
+    ui.set_module_status_succeeded(true);
+}
+
+/// 在途人话行（九语闭集）。
+#[must_use]
+pub fn midi_progress_start_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在导出 MIDI…",
+        EnUs => "Exporting MIDI…",
+        FrFr => "Export MIDI en cours…",
+        EsEs => "Exportando MIDI…",
+        PtBr => "Exportando MIDI…",
+        JaJp => "MIDI を書き出し中…",
+        KoKr => "MIDI 내보내는 중…",
+        RuRu => "Экспорт MIDI…",
+        DeDe => "MIDI-Export läuft…",
+    }
+}
+
+/// MIDI 导出已在途时的重复点击文案（九语闭集）：说明状态 ＋ 下一步，⛔ 不静默丢弃。
+#[must_use]
+pub fn midi_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出 MIDI 正在进行中，请等这次完成后再导出。",
+        EnUs => {
+            "A MIDI export is already in progress. Wait for it to finish before exporting again."
+        }
+        FrFr => "Un export MIDI est déjà en cours. Attendez sa fin avant d'en relancer un.",
+        EsEs => {
+            "Ya hay una exportación MIDI en curso. Espera a que termine antes de exportar de nuevo."
+        }
+        PtBr => {
+            "Já há uma exportação MIDI em andamento. Aguarde a conclusão antes de exportar novamente."
+        }
+        JaJp => "MIDI の書き出しが進行中です。完了してからもう一度実行してください。",
+        KoKr => "MIDI 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
+        RuRu => "Экспорт MIDI уже выполняется. Дождитесь завершения и повторите.",
+        DeDe => {
+            "Ein MIDI-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst."
+        }
+    }
+}
+
 /// T-FIX-936：分轨输出目录建不出来的主文案（九语闭集）。
 ///
 /// 只写用户能判断的两件事：没开始、下一步可做什么。I/O 原文⛔ 不进这里 ——
@@ -19459,6 +19536,27 @@ static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
 /// spawn 前装、终局回写清。`cancel_wav_export` 只置位，不取走 Arc。
 static WAV_EXPORT_CANCEL: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> =
     std::sync::Mutex::new(None);
+
+/// T-FIX-2003920：MIDI 导出的**在途**标志（与 `WAV_EXPORT_IN_FLIGHT` 同款口径）。
+///
+/// 唯一置位点 = `on_export_midi` 的 spawn 前 `compare_exchange`；终局清零点 =
+/// worker 的回写闭包（`upgrade_in_event_loop` 失败时由 worker 兜底清）。
+/// 长曲目序列化 + 原子落盘可能超过一帧，这期间界面必须能看见"正在导出"，
+/// 并且第二次点击必须**响亮拒绝**（⛔ 不静默覆盖 / 不静默丢弃）。
+static MIDI_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// MIDI 导出是否正在进行（判据用：终局后必须是 `false`）。
+#[must_use]
+pub fn midi_export_in_flight() -> bool {
+    MIDI_EXPORT_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 判据专用：把 MIDI 在途标志复位（同一进程内多条判据互不影响）。
+/// ⛔ 产品路径不调用它 —— 终局清零点只有 worker 回写。
+pub fn reset_midi_export_in_flight_for_test() {
+    MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+}
 
 /// 取消在途 WAV 导出；返回 `true` = 确实有一个在途 worker 已收到取消。
 pub fn cancel_wav_export() -> bool {
@@ -25279,44 +25377,92 @@ pub fn wire_module_actions_with_shared(
             // T-FIX-2002236：用户在对话框里**明确选中**一个已存在的文件时，问一次
             // 原生覆盖确认（`NoPicker` 的默认回答是 `false` ⇒ 仍是拒绝覆盖）。
             let allow_overwrite = target.exists() && picker.confirm_overwrite(&target);
-            let (receipt, ok, success_line) =
-                match crate::export_midi::export_project_to_file_with_policy(
-                    &project,
-                    &target,
-                    allow_overwrite,
-                ) {
-                    Ok(report) => {
-                        // ⭐ `T-FIX-57`：与 `export-wav` 对齐 —— 成功同样给一条
-                        // 带完整路径的可见提示条（此前只有状态栏一行，见
-                        // `report_export_success` 的登记）。
-                        // ⭐ T-FIX-990：回执字段与提示条都走纯函数（`midi_export_receipt_fields` /
-                        // `midi_export_success_line`）：有持久化警告时警告进回执字段、
-                        // 提示条与人话行（`humanize_module_receipt` 读同一字段），⛔ 不静默。
-                        let success_line = midi_export_success_line(&report);
-                        (
-                            module_receipt("export-midi", &midi_export_receipt_fields(&report)),
-                            true,
-                            Some(success_line),
-                        )
-                    }
-                    Err(error) => (
-                        module_receipt(
-                            "export-midi",
-                            &module_error_fields_with_next(
-                                "export-midi",
-                                &error.to_string(),
-                                "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。",
-                            ),
-                        ),
-                        false,
-                        None,
-                    ),
-                };
-            apply_module_receipt(&ui, &receipt, ok);
-            if let Some(line) = &success_line {
-                report_export_success(&ui, line);
+            // ⭐ T-FIX-2003920：长曲目的 SMF 序列化 ＋ 原子落盘不能把界面冻住，也不能
+            // 静默 —— 与 `export-wav` 同款三段：
+            //   ① spawn 前 `compare_exchange` 写在途标志，并**同步**写可见阶段
+            //      （`outcome=in-progress:stage=serializing:path=…` ＋ 人话行）；
+            //   ② 工作线程只做序列化 / 落盘 / 拼回执；
+            //   ③ 终局回事件循环覆盖这一行（成功 / 失败都覆盖）并清在途标志。
+            // 重复点击走 `report_module_failure`（结构化回执 ＋ 错误级提示条），⛔ 不静默。
+            if MIDI_EXPORT_IN_FLIGHT
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_err()
+            {
+                report_module_failure(
+                    &ui,
+                    "export-midi",
+                    "export-in-progress",
+                    midi_export_in_progress_message(current_language()),
+                    None,
+                );
+                module_trace("export-midi", started, ui.get_module_status().as_str());
+                return;
             }
-            module_trace("export-midi", started, &receipt);
+            report_midi_export_progress(&ui, &target);
+            let weak2 = weak.clone();
+            let worker = std::thread::spawn(move || {
+                // T-FIX-2002193：GUI 缺省目标固定 `ui-export.mid`，此前二次导出会静默
+                // 替换用户原文件。改用拒绝覆盖策略（与 CLI `--export-midi` 同一份），
+                // 已存在时响亮失败并由 `module_error_fields_with_next` 带出原因。
+                let (receipt, ok, success_line) =
+                    match crate::export_midi::export_project_to_file_with_policy(
+                        &project, &target, allow_overwrite,
+                    ) {
+                        Ok(report) => {
+                            // ⭐ `T-FIX-57`：与 `export-wav` 对齐 —— 成功同样给一条
+                            // 带完整路径的可见提示条（此前只有状态栏一行，见
+                            // `report_export_success` 的登记）。
+                            // ⭐ T-FIX-990：回执字段与提示条都走纯函数（`midi_export_receipt_fields` /
+                            // `midi_export_success_line`）：有持久化警告时警告进回执字段、
+                            // 提示条与人话行（`humanize_module_receipt` 读同一字段），⛔ 不静默。
+                            let success_line = midi_export_success_line(&report);
+                            (
+                                module_receipt(
+                                    "export-midi",
+                                    &midi_export_receipt_fields(&report),
+                                ),
+                                true,
+                                Some(success_line),
+                            )
+                        }
+                        Err(error) => (
+                            module_receipt(
+                                "export-midi",
+                                &module_error_fields_with_next(
+                                    "export-midi",
+                                    &error.to_string(),
+                                    "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。",
+                                ),
+                            ),
+                            false,
+                            None,
+                        ),
+                    };
+                let scheduled = weak2.upgrade_in_event_loop(move |ui| {
+                    // 终局回写一到就清在途标志（第二次点击从此不再被拒）。
+                    MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    apply_module_receipt(&ui, &receipt, ok);
+                    if let Some(line) = &success_line {
+                        report_export_success(&ui, line);
+                    }
+                    module_trace("export-midi", started, &receipt);
+                });
+                if scheduled.is_err() {
+                    // 窗口已销毁 ⇒ 没有回写闭包会来清标志，worker 兜底清（与 WAV 同款）。
+                    MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
+            });
+            // T-FIX-2003920：存句柄供 `wait_for_pending_export` 做确定性等待
+            // （与 export-wav 的 T-FIX-469 同一手法；并发导出时后者覆盖前者，
+            // ⛔ 不改变导出行为）。
+            if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
+                *pending = Some(worker);
+            }
         });
     }
 
@@ -36161,6 +36307,97 @@ mod tests {
             text[..arrow].contains("持久化警告"),
             "警告必须在 → 之前: {text}"
         );
+    }
+
+    /// T-FIX-2003920：MIDI 在途回执必须带阶段与目标（判据读这三个字段），
+    /// 且**不是**错误档（`outcome=in-progress`）。
+    #[test]
+    fn midi_export_progress_receipt_carries_stage_and_path() {
+        let receipt =
+            super::midi_export_progress_receipt(std::path::Path::new("/tmp/夜半 导出/曲目.mid"));
+        assert!(
+            receipt.starts_with("module:action=export-midi:"),
+            "回执头必须点名 export-midi: {receipt}"
+        );
+        assert!(
+            receipt.contains(":outcome=in-progress"),
+            "在途档位必须可见: {receipt}"
+        );
+        assert!(
+            receipt.contains(":stage=serializing"),
+            "阶段必须有名字（SMF 序列化＋落盘）: {receipt}"
+        );
+        assert!(
+            receipt.contains("/tmp/夜半 导出/曲目.mid"),
+            "目标路径必须在回执里（长操作要能看见写到哪）: {receipt}"
+        );
+        assert!(
+            !receipt.contains("outcome=error"),
+            "在途不是错误档: {receipt}"
+        );
+    }
+
+    /// T-FIX-2003920：在途守卫是**一次性**的 —— 首置成功、第二次被拒、终局后可再来。
+    /// 重复点击必须被拒（⛔ 不静默丢弃 / ⛔ 不静默覆盖）。
+    #[test]
+    fn midi_export_in_flight_guard_rejects_the_second_click_and_recovers() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        // 用局部替身核同一段口径（真静态是进程全局的，与其它判据并发会互相干扰）；
+        // 同时验证真的静态终局复位入口可用。
+        let guard = AtomicBool::new(false);
+        assert!(
+            guard
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        );
+        assert!(
+            guard
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err(),
+            "第二次点击必须被拒"
+        );
+        guard.store(false, Ordering::SeqCst);
+        assert!(
+            guard
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        );
+
+        super::reset_midi_export_in_flight_for_test();
+        assert!(!super::midi_export_in_flight(), "复位后必须不在途");
+        assert!(
+            super::MIDI_EXPORT_IN_FLIGHT
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        );
+        assert!(super::midi_export_in_flight());
+        assert!(
+            super::MIDI_EXPORT_IN_FLIGHT
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+        );
+        super::reset_midi_export_in_flight_for_test();
+        assert!(!super::midi_export_in_flight());
+    }
+
+    /// T-FIX-2003920：九语闭集里每条在途/重复点击文案都点名 MIDI，且非空。
+    #[test]
+    fn midi_export_messages_name_midi_in_all_nine_languages() {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        for lang in [ZhCn, EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe] {
+            let progress = super::midi_progress_start_message(lang);
+            let rejected = super::midi_export_in_progress_message(lang);
+            assert!(!progress.is_empty(), "进度行不能空: {lang:?}");
+            assert!(!rejected.is_empty(), "拒绝行不能空: {lang:?}");
+            assert!(
+                progress.to_lowercase().contains("midi") || progress.contains("MIDI"),
+                "进度行必须点名 MIDI: {progress}"
+            );
+            assert!(
+                rejected.to_lowercase().contains("midi"),
+                "重复点击文案必须点名 MIDI: {rejected}"
+            );
+        }
     }
 
     /// T-FIX-990：MIDI 导出成功回执的干净臂 —— 无警告时字段逐字等于旧的 12 条
