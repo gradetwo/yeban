@@ -42,7 +42,7 @@ cargo build --release -p yeban-app</code></pre>
 </figure>
 <h2 id="visão-geral-da-interface">Visão geral da interface</h2>
 <h3 id="barra-de-menus-e-barra-de-transporte">Barra de menus e barra de transporte</h3>
-<p>A barra de menus tem oito grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir, Diagnóstico e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar, voltar para <code>001.01.000</code>, alternância de ciclo (C), metrônomo e contagem de entrada, além da exibição de andamento (BPM) e da entrada de toque. À direita fica o seletor de espaço de trabalho: Visão geral, Lançamento ao vivo, Arranjo linear e Mixer Console, mapeados para as teclas numéricas 1–4.</p>
+<p>A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir, Diagnóstico, Configurações e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar, voltar para <code>001.01.000</code>, alternância de ciclo (C), metrônomo e contagem de entrada, além da exibição de andamento (BPM) e da entrada de toque. À direita fica o seletor de espaço de trabalho: Visão geral, Lançamento ao vivo, Arranjo linear e Mixer Console, mapeados para as teclas numéricas 1–4.</p>
 <figure>
 <img src="figures/ch01-main-window.png" />
 <figcaption>A janela principal com o projeto de demonstração interno aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior</figcaption>
@@ -52,7 +52,7 @@ cargo build --release -p yeban-app</code></pre>
 <h3 id="esquerda-inspetor-e-biblioteca-de-sons">Esquerda: inspetor e biblioteca de sons</h3>
 <p>O painel superior esquerdo é o inspetor de canal, mostrando o channel strip da faixa selecionada e os parâmetros de dispositivo; I o alterna. O painel inferior esquerdo é a biblioteca de sons, onde você navega por presets e bibliotecas SFZ. O primeiro botão na linha de ferramentas do cabeçalho da faixa é o Menu da faixa, que reúne todas as operações dessa faixa.</p>
 <h3 id="console-inferior-e-bordas">Console inferior e bordas</h3>
-<p>Três abas inferiores: Piano Roll (P / F7), console do Mixer (X / F8) e rack de dispositivos (F9); F3 maximiza/restaura o console. À direita é possível abrir a Sala de Controle (F4), mostrando a monitoração do master e as leituras de loudness. A barra de status na parte inferior mostra informações da seleção, reconhecimento de acordes em tempo real, dicas de atalhos e o status do dispositivo de áudio; abaixo dela fica o painel de visão geral da música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna.</p>
+<p>Três abas inferiores: Piano Roll (P / F7), console do Mixer (X / F8) e rack de dispositivos (F9); F3 maximiza/restaura o console. À direita é possível abrir a Sala de Controle (F4), mostrando a monitoração do master e as leituras de loudness. A barra de status na parte inferior mostra informações da seleção, reconhecimento de acordes em tempo real, dicas de atalhos e a configuração de áudio do projeto (taxa de amostragem / profundidade de bits) — o que o projeto pede, não o que o dispositivo negociou; o nome real do dispositivo e o resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna.</p>
 <div id="tab:ch01-keys">
 <table>
 <caption>Teclas usadas neste capítulo (rótulos canônicos; Cmd+ no macOS, Ctrl+ nas demais plataformas)</caption>

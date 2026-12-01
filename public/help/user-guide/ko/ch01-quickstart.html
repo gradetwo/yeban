@@ -33,14 +33,14 @@ cargo build --release -p yeban-app
 <figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="첫 실행 시 표시되는 온보딩 카드, “전송 바” 단계에서 멈춘 모습" loading="lazy"><figcaption>첫 실행 시 표시되는 온보딩 카드, “전송 바” 단계에서 멈춘 모습</figcaption></figure>
 <h2>인터페이스 개요</h2>
 <h3>메뉴 바와 전송 바</h3>
-<p>메뉴 바에는 여덟 그룹이 있습니다: File, Edit, Track, Transport, Mix, View, Diagnostics, Help. 상단의 전송 바에는 재생/일시정지(Space), 정지, <code>001.01.000</code>으로 돌아가기, 사이클 전환(C), 메트로놈과 카운트인이 있고, 템포(BPM) 표시와 탭 입력이 있습니다. 오른쪽에는 워크스페이스 전환기(Overview, Live Launch, Linear Arrangement, Mixer Console)가 있으며 숫자 키 1–4에 매핑됩니다.</p>
+<p>메뉴 바에는 아홉 그룹이 있습니다: File, Edit, Track, Transport, Mix, View, Diagnostics, Settings, Help. 상단의 전송 바에는 재생/일시정지(Space), 정지, <code>001.01.000</code>으로 돌아가기, 사이클 전환(C), 메트로놈과 카운트인이 있고, 템포(BPM) 표시와 탭 입력이 있습니다. 오른쪽에는 워크스페이스 전환기(Overview, Live Launch, Linear Arrangement, Mixer Console)가 있으며 숫자 키 1–4에 매핑됩니다.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="내장 데모 프로젝트를 연 메인 창. 메뉴 바, 전송 바, 편곡 영역, 인스펙터, 하단 콘솔을 표시" loading="lazy"><figcaption>내장 데모 프로젝트를 연 메인 창. 메뉴 바, 전송 바, 편곡 영역, 인스펙터, 하단 콘솔을 표시</figcaption></figure>
 <h3>가운데: 편곡 영역</h3>
 <p>각 트랙은 한 행입니다. 왼쪽은 트랙 헤더(이름, 음소거/솔로, 볼륨)이고, 오른쪽 타임라인 위에 클립이 놓입니다. 클립은 드래그하고, 가장자리로 크기를 바꾸고, 복사(Cmd/Ctrl+C / Cmd/Ctrl+V), 잘라내기(Cmd/Ctrl+X), 삭제할 수 있습니다. 위에는 마디 눈금과 구간 마커가 있고, 아래에서는 코드 트랙과 자동화 레인을 펼칠 수 있습니다. Tab을 누르면 클립 런치 매트릭스(Session 뷰)가 열리고 그리드에서 클립을 발사합니다.</p>
 <h3>왼쪽: 인스펙터와 사운드 라이브러리</h3>
 <p>왼쪽 위 패널은 채널 인스펙터로, 선택한 트랙의 채널 스트립과 장치 파라미터를 보여 줍니다. I로 여닫습니다. 왼쪽 아래 패널은 사운드 라이브러리로, 프리셋과 SFZ 라이브러리를 둘러봅니다. 트랙 헤더 도구 열의 첫 버튼은 Track Menu로, 그 트랙의 모든 작업을 모아 둡니다.</p>
 <h3>하단 콘솔과 가장자리</h3>
-<p>하단 탭은 세 개입니다: 피아노 롤(P / F7), 믹서 콘솔(X / F8), 장치 랙(F9). F3은 콘솔을 최대화/복원합니다. 오른쪽에서는 Control Room(F4)을 열어 마스터 모니터링과 라우드니스 수치를 볼 수 있습니다. 맨 아래 상태 표시줄은 선택 정보, 실시간 코드 인식, 단축키 힌트, 오디오 장치 상태를 보여 주고, 그 아래에는 곡 개요 패널이 있습니다. 컨트롤 위에 마우스를 올리면 툴팁이 뜨며, T로 여닫습니다.</p>
+<p>하단 탭은 세 개입니다: 피아노 롤(P / F7), 믹서 콘솔(X / F8), 장치 랙(F9). F3은 콘솔을 최대화/복원합니다. 오른쪽에서는 Control Room(F4)을 열어 마스터 모니터링과 라우드니스 수치를 볼 수 있습니다. 맨 아래 상태 표시줄은 선택 정보, 실시간 코드 인식, 단축키 힌트, 프로젝트 오디오 구성(샘플 레이트 / 비트 뎁스)을 보여 줍니다. 이는 프로젝트 설정값이며 장치가 협상한 결과가 아닙니다. 실제 장치 이름과 협상 결과는 설정의 오디오 페이지에서 확인합니다. 그 아래에는 곡 개요 패널이 있습니다. 컨트롤 위에 마우스를 올리면 툴팁이 뜨며, T로 여닫습니다.</p>
 <p class="table-caption">이 장에서 쓰는 키(정규 표기. macOS에서는 Cmd+, 그 밖에서는 Ctrl+)</p><div class="table-wrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>재생 / 일시정지</td></tr><tr><td>Shift+Space</td><td>커서 위치에서 다시 시작</td></tr><tr><td>C</td><td>사이클 재생 전환</td></tr><tr><td>Enter</td><td>시작 위치로 복귀</td></tr><tr><td>Tab / F5</td><td>뷰 전환 / Session 뷰</td></tr><tr><td>F6</td><td>편곡 뷰</td></tr><tr><td>P / F7</td><td>피아노 롤</td></tr><tr><td>X / F8</td><td>믹서 콘솔</td></tr><tr><td>F9</td><td>장치 랙</td></tr><tr><td>I</td><td>왼쪽 인스펙터 여닫기</td></tr><tr><td>Cmd/Ctrl+S</td><td>프로젝트 저장</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>다른 이름으로 저장</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>실행 취소 / 다시 실행</td></tr><tr><td>Cmd/Ctrl+T</td><td>재생 헤드에서 선택 클립 분할</td></tr></tbody></table></div>
 <h2>첫 프로젝트</h2>
 <h3>빈 프로젝트로 시작하거나 데모를 먼저 둘러보기</h3>
