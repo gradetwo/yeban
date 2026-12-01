@@ -242,8 +242,9 @@ pub fn lyrics_to_lrc_converged(
 /// # Errors
 ///
 /// `total_seconds` 非有限或为负 ⇒ [`ModelError::NonFiniteValue`]；某行 tick
-/// 换算不出秒（病态 BPM —— 已校验的工程不会走到这里）⇒
-/// [`ModelError::LyricTimeConversionFailed`]。
+/// 换算不出秒（病态 BPM —— 已校验的工程不会走到这里），或 tick 过大使帧数饱和
+/// 到 `u64::MAX`（不可表示 ⇒ ⛔ 不写荒谬时间戳）⇒
+/// [`ModelError::LyricTimeConversionFailed`]（带出错 tick）。
 pub fn lyrics_to_lrc(
     project: &YebanProjectV1,
     total_seconds: Option<f64>,
@@ -286,6 +287,16 @@ fn render_lrc(
             .ok_or(ModelError::LyricTimeConversionFailed {
                 tick: line.start_tick,
             })?;
+        // T-FIX-2003601：`frames_at_tick` 对病态 tick 饱和到 `u64::MAX` 且仍以
+        // `Some` 返回（见 time_math.rs 的文档）。若把饱和值当正常帧数换算，
+        // 会写出 `[6405119470038:02.32]` 这类荒谬时间戳。`u64::MAX` 帧 @48 kHz
+        // 约 38 万年，真实歌词行不可能达到，故它是可靠的"不可表示"哨兵 ——
+        // 命中即响亮拒绝，错误带出出错 tick，⛔ 不静默、⛔ 不改格式化上限。
+        if frames == u64::MAX {
+            return Err(ModelError::LyricTimeConversionFailed {
+                tick: line.start_tick,
+            });
+        }
         #[allow(clippy::cast_precision_loss)]
         let seconds = frames as f64 / sample_rate as f64;
         let stamp = format_lrc_timestamp(seconds).ok_or(ModelError::LyricTimeConversionFailed {

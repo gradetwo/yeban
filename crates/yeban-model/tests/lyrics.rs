@@ -188,6 +188,48 @@ fn old_project_without_lyrics_exports_header_only() {
     assert_eq!(lrc, "[ti:Untitled]\n[by:Yeban]\n[offset:0]\n\n");
 }
 
+/// T-FIX-2003601：start_tick 越界（帧数饱和到 u64::MAX）的歌词行导出 LRC
+/// 必须响亮拒绝且错误指出出错 tick，⛔ 不写出 `[6405119470038:02.32]` 这类荒谬
+/// 时间戳。修复前 `frames_at_tick` 饱和仍返回 `Some(u64::MAX)`、格式化守卫不触发，
+/// 本判据红；修复后在 `render_lrc` 检出饱和哨兵即报 `LyricTimeConversionFailed`。
+#[test]
+fn lyrics_export_rejects_out_of_range_start_tick_loudly() {
+    let mut project = winter_fixture();
+    // 末行换成不可表示的 tick（饱和帧）；文本沿用上报复现的 "Winter Is Coming"。
+    let bad_tick = u64::MAX;
+    project.lyrics = vec![LyricLine {
+        start_tick: bad_tick,
+        text: "Winter Is Coming".to_owned(),
+    }];
+
+    let error = lyrics_to_lrc(&project, None)
+        .expect_err("u64::MAX start_tick 必须 Err，不得导出荒谬 LRC 时间戳");
+    assert!(
+        matches!(
+            &error,
+            ModelError::LyricTimeConversionFailed { tick } if *tick == bad_tick
+        ),
+        "错误必须是带出错 tick 的 LyricTimeConversionFailed：{error:?}"
+    );
+    // 错误须能指出出错 tick（Display 带 tick），用户可见。
+    let message = error.to_string();
+    assert!(
+        message.contains(&bad_tick.to_string()),
+        "错误文案必须含出错 tick：{message}"
+    );
+
+    // 同一工程把坏行换成正常行，导出仍绿（证明拒绝针对坏值而非一刀切）。
+    project.lyrics = vec![LyricLine {
+        start_tick: 7680,
+        text: "Winter Is Coming".to_owned(),
+    }];
+    let lrc = lyrics_to_lrc(&project, None).expect("正常 tick 仍应导出");
+    assert!(
+        lrc.contains("[00:03.64]Winter Is Coming"),
+        "正常行导出格式不变：{lrc}"
+    );
+}
+
 #[test]
 fn reference_lrc_excerpt_parses_to_the_same_lines() {
     // 参照 `winter.lrc` 的头 + 前 5 行（`[al:]` 行在导入时忽略 —— 模型里没有专辑字段）。
