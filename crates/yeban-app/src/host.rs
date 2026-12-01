@@ -951,6 +951,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_send_gain_min_db(view.send_gain_min_db());
     ui.set_send_gain_max_db(view.send_gain_max_db());
     ui.set_send_create_available(view.send_create_available);
+    ui.set_send_create_onestep(view.send_create_onestep);
     ui.set_send_create_reason(view.send_create_reason.clone().into());
     // ⭐ 宏面板：`ViewState::macros` 是**唯一**事实源。三个平行数组同索引集
     // （名字 / 位置 0.0..=1.0 / 位置文本）；下标就是模型 `macro_index`。
@@ -7685,45 +7686,22 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             // ⭐ 任务单 `#160`：可用性（含**防重复**）与投影**同一份**口径
             // （`bridge::send_create_availability_on`）。⛔ 不在这里写第二份判定。
             // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
-            let track = display_track(&ui, &project);
-            let (available, reason) = crate::bridge::send_create_availability_on(&project, track);
-            if !available {
-                eprintln!("[yeban-app] 新建发送被拒绝：{reason}");
-                refresh_undo_window(&ui, &port, true);
-                return;
-            }
-            let Some(track) = track else {
+            let Some(track) = display_track(&ui, &project) else {
                 eprintln!("[yeban-app] 新建发送被拒绝：没有可显示的音轨");
                 return;
             };
-            let Some(aux) = crate::bridge::send_aux_target(&project) else {
-                eprintln!("[yeban-app] 新建发送被拒绝：没有辅助返回轨（AuxReturn）");
-                refresh_undo_window(&ui, &port, true);
-                return;
-            };
-            let source = track.id;
-            let destination = aux.id;
-            // 新边身份来自项目既有的分配器；`EntityId::new()` 是 `ulid::Ulid::generate()`
-            // 的唯一包装（见 `yeban-model/src/ids.rs` 的规范漂移记录）。
-            let edge = yeban_model::RoutingEdge {
-                id: yeban_model::EntityId::new(),
-                source_node: source,
-                destination_node: destination,
-                kind: yeban_model::RoutingKind::SendToAux,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            };
-            // `ConnectRouting` 的前置条件是"两端已在 `routing_graph.nodes` 里"。
-            // 端点缺失时在**同一次** `commit_ops` 里先补节点（`Op::Batch` 顺序施加）
-            // ⇒ 仍是恰好一次提交；不假设所有工程都已经登记过节点。
-            let mut ops = Vec::new();
-            for node in [source, destination] {
-                if !project.routing_graph.nodes.contains(&node) {
-                    ops.push(yeban_model::Op::AddRoutingNode { node });
+            // ⭐ ISS-MX4RFXFK-735470：**提交**这一跳交给桥的 `send_create_ops` ——
+            // 没有 AuxReturn 时它会在**同一批 Op** 里先建一条（一步建轨可达），
+            // 已有重复边 / 没有主总线则按既有逐字 reason 拒绝。
+            // ⛔ 投影判据（`send_create_availability_on`）仍原样挂在 UI 上，这里不再自算一遍。
+            let ops = match crate::bridge::send_create_ops(&project, track) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 新建发送被拒绝：{reason}");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
                 }
-            }
-            ops.push(yeban_model::Op::ConnectRouting { edge });
+            };
             if port.commit_ops(now_ms(), "create send", ops).is_err() {
                 report_rejected(&ui, "新建发送");
             }

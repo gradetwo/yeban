@@ -959,6 +959,8 @@ export component MainWindow inherits Window {
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
+    // ISS-MX4RFXFK-735470：无 AuxReturn 时"新建发送"也能一步完成（同批建辅助返回轨）。
+    in-out property <bool> send-create-onestep: false;
     in-out property <string> send-create-reason: "";
     in-out property <[string]> send-destination-names: [];
     in-out property <[string]> send-edge-ids: [];
@@ -2689,6 +2691,7 @@ export component MainWindow inherits Window {
                 send-gain-min-db: root.send-gain-min-db;
                 send-gain-max-db: root.send-gain-max-db;
                 send-create-available: root.send-create-available;
+                send-create-onestep: root.send-create-onestep;
                 send-create-reason: root.send-create-reason;
                 routing-count-label: root.routing-count-label;
                 routing-create-available: root.routing-create-available;

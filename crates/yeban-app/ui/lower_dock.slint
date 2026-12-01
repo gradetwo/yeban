@@ -34,6 +34,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <float> send-gain-min-db: 0.0;
     in property <float> send-gain-max-db: 0.0;
     in property <bool> send-create-available: false;
+    // ISS-MX4RFXFK-735470：没有 AuxReturn 轨时按钮仍可点 —— 宿主同一批 Op 里先把
+    // 辅助返回轨建出来再连边（"一步建轨可达"）。文案与可用态都由这两个属性驱动。
+    in property <bool> send-create-onestep: false;
     in property <string> send-create-reason: "";
     in property <string> routing-count-label: "";
     in property <bool> routing-create-available: false;
@@ -1093,10 +1096,10 @@ export component UnifiedLowerDock inherits Rectangle {
                         y: parent.send-create-y;
                         width: 160px;
                         height: 22px;
-                        background: root.send-create-available ? Tokens.gold-deep : Tokens.bg-void;
+                        background: root.send-create-available || root.send-create-onestep ? Tokens.gold-deep : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
-                        border-color: root.send-create-available ? Tokens.gold : Tokens.line;
+                        border-color: root.send-create-available || root.send-create-onestep ? Tokens.gold : Tokens.line;
                         accessible-role: button;
                         accessible-id: "send-create-button";
                         accessible-label: @tr("新建发送");
@@ -1110,8 +1113,8 @@ export component UnifiedLowerDock inherits Rectangle {
                             y: 0;
                             width: parent.width;
                             height: parent.height;
-                            text: @tr("新建发送");
-                            color: root.send-create-available ? Tokens.bg-void : Tokens.ink-2;
+                            text: root.send-create-onestep ? @tr("新建发送（自动建辅助返回）") : @tr("新建发送");
+                            color: root.send-create-available || root.send-create-onestep ? Tokens.bg-void : Tokens.ink-2;
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;
                         }
@@ -1120,7 +1123,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;
-                            enabled: root.send-create-available;
+                            enabled: root.send-create-available || root.send-create-onestep;
                             clicked => {
                                 root.send-create();
                             }
@@ -1139,6 +1142,9 @@ export component UnifiedLowerDock inherits Rectangle {
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         overflow: elide;
+                        // ⚠ 无辅助返回时这一行**仍然在场**（既有判据 `device_rack_send_visible`
+                        // 逐字断它的文本 = `SEND_CREATE_NO_AUX_REASON`）；按钮文案已改成
+                        // "新建发送（自动建辅助返回）"，两处一起读不会误导。
                         visible: !root.send-create-available;
                         accessible-role: text;
                         accessible-id: "send-create-reason";

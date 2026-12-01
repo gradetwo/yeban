@@ -2473,6 +2473,20 @@ pub fn track_create_ops(
     project: &YebanProjectV1,
     kind: NewTrackKind,
 ) -> Result<Vec<Op>, &'static str> {
+    track_create_plan(project, kind).map(|(_, ops)| ops)
+}
+
+/// [`track_create_ops`] 的**带身份**版本：额外把新轨的 `EntityId` 交回来。
+///
+/// 为什么需要身份：ISS-MX4RFXFK-735470 要"新建发送时顺手建辅助返回"——同一批 `Op`
+/// 里必须既有 `AddTrack`，又有指向**这一条**新轨的 `ConnectRouting(SendToAux)`；
+/// `track_create_ops` 把身份藏在 `Ops` 里，调用方读不到。
+///
+/// ⛔ 不是第二套建轨实现：唯一实现仍是本函数，`track_create_ops` 只是**丢掉**身份那一格。
+fn track_create_plan(
+    project: &YebanProjectV1,
+    kind: NewTrackKind,
+) -> Result<(EntityId, Vec<Op>), &'static str> {
     let master = project
         .tracks
         .get(&project.master_bus_track_id)
@@ -2518,6 +2532,71 @@ pub fn track_create_ops(
         ops.push(Op::AddRoutingNode { node: master.id });
     }
     ops.push(Op::ConnectRouting { edge });
+    Ok((track_id, ops))
+}
+
+/// 新建发送的**一次提交** `Op` 批（ISS-MX4RFXFK-735470）。
+///
+/// 与 [`send_create_availability_on`] 的关系（**两者不互相替代**）：
+/// * 那条判据仍是**投影**（界面"能不能点"的逐字原因）的来源，语义一位不动；
+/// * 本函数是**提交**那一跳：`源轨 → 辅助返回` 的 `SendToAux` 边；工程里一条
+///   `AuxReturn` 都没有时，**同一批**里先按建轨的同一条口径建一条再连边 ——
+///   这就是任务单要的"无 AuxReturn 时一步建轨可达"（现状是宿主拒绝、只打一行 stderr，
+///   用户得先点「＋ 辅助返回」再点「新建发送」）。
+///
+/// # Errors
+///
+/// 源轨到既有辅助返回**已有**一条 `SendToAux` 边 ⇒ [`SEND_CREATE_DUPLICATE_REASON`]；
+/// 工程没有主总线（建不出辅助返回轨）⇒ [`TRACK_CREATE_NO_MASTER_REASON`]（建轨那条
+/// 口径原样透传，⛔ 不另写一句）。
+pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<Op>, String> {
+    let mut ops = Vec::new();
+    let destination = match send_aux_target(project) {
+        Some(aux) => {
+            let duplicated = project.routing_graph.edges.values().any(|edge| {
+                edge.kind == RoutingKind::SendToAux
+                    && edge.source_node == track.id
+                    && edge.destination_node == aux.id
+            });
+            if duplicated {
+                return Err(SEND_CREATE_DUPLICATE_REASON.to_owned());
+            }
+            aux.id
+        }
+        None => {
+            let (id, plan) = track_create_plan(project, NewTrackKind::AuxReturn)
+                .map_err(|reason| reason.to_owned())?;
+            ops.extend(plan);
+            id
+        }
+    };
+    // ⚠ 本批里**已经**登记过的节点不再补第二次：建辅助返回那条计划自己就带了
+    // `AddRoutingNode{aux}`，再补一次会让同一批 `Op` 里出现两个相同实体 id
+    // （模型按"提交内 id 唯一"直接拒整批，读数就是 `duplicate entity id`）。
+    let mut in_batch: Vec<EntityId> = Vec::new();
+    for op in &ops {
+        match op {
+            Op::AddTrack { track } => in_batch.push(track.id),
+            Op::AddRoutingNode { node } => in_batch.push(*node),
+            _ => {}
+        }
+    }
+    for node in [track.id, destination] {
+        if !project.routing_graph.nodes.contains(&node) && !in_batch.contains(&node) {
+            ops.push(Op::AddRoutingNode { node });
+        }
+    }
+    ops.push(Op::ConnectRouting {
+        edge: RoutingEdge {
+            id: EntityId::new(),
+            source_node: track.id,
+            destination_node: destination,
+            kind: RoutingKind::SendToAux,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        },
+    });
     Ok(ops)
 }
 
@@ -5029,6 +5108,13 @@ pub struct ViewState {
     /// 三个取值来自 [`SEND_CREATE_NO_TRACK_REASON`] / [`SEND_CREATE_NO_AUX_REASON`] /
     /// [`SEND_CREATE_DUPLICATE_REASON`]。
     pub send_create_reason: String,
+    /// "新建发送"在**无辅助返回**时也能一步完成（同批建 AuxReturn 轨 + 连 `SendToAux` 边）。
+    ///
+    /// `true` 的口径只有一个：展示轨存在、工程里**一条 `AuxReturn` 都没有**。
+    /// 界面据此让按钮可点（文案改成"新建发送（自动建辅助返回）"），
+    /// ⛔ 不把 [`Self::send_create_available`] 翻成 `true`（那条判据的逐字原因
+    /// 是既有判据与屏读器都钉住的契约）。
+    pub send_create_onestep: bool,
     /// 工程轨数（**含主总线**）的显示文本：`"共 {n} 条轨"`。
     ///
     /// ⭐ 任务单 `#160`：它是"建轨 / 删轨真的发生了"在**同一面板**里的可见读数
@@ -5422,6 +5508,9 @@ impl ViewState {
         // "源 → 目的地"没有重复的 `SendToAux` 边）。
         let (sends, send_create_available, send_create_reason) =
             send_strip_projection(project, display);
+        // 一步建轨可达（ISS-MX4RFXFK-735470）：只有"没有 AuxReturn"这一条缺口能被同批补齐；
+        // 其余不可用形态（没有展示轨 / 已有重复边）仍只走既有禁用 + 逐字原因。
+        let send_create_onestep = display.is_some() && send_aux_target(project).is_none();
 
         // 宏面板：与设备机架 / 发送条**同一条**展示轨（`display`）。条目就是
         // `TrackV3::macros` 的身份序下标 ⇒ 宿主提交的 `macro_index` 与这里同源。
@@ -5566,6 +5655,7 @@ impl ViewState {
             macros,
             send_create_available,
             send_create_reason,
+            send_create_onestep,
             track_count_label: format!("共 {} 条轨", project.tracks.len()),
             track_create_available,
             master_bus_label,
