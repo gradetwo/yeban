@@ -2116,6 +2116,45 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// T-FIX-2003144：`channels > 2` 必须在落盘前响亮失败。
+    ///
+    /// 本切片的源侧声道增益只读 0/1，声相级把 `channel >= 2` 清零；旧实现仍按
+    /// `frames * channels` 分配并写 N 声道 WAV ⇒ 额外声道全静音却“导出成功”。
+    /// 红对照：去掉 `render_core` 的 `channels > 2` 守卫后，本判据会拿到一个存在
+    /// 且报告 `channels: 3` 的 3 声道文件。
+    #[test]
+    fn channels_above_stereo_fail_loudly_and_write_nothing() {
+        let project = yeban_model::samples::filled_project();
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-wav-channels-above-stereo-{}-{}",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let target = dir.join("three-channels.wav");
+        let options = WavExportOptions {
+            channels: 3,
+            ..WavExportOptions::default()
+        };
+        let error =
+            export_wav(&project, &target, options).expect_err("3 声道没有信号映射 ⇒ 必须响亮失败");
+        match &error {
+            WavExportError::Render(reason) => {
+                assert!(
+                    reason.contains("声道数是 3"),
+                    "失败必须点名实际声道数: {reason}"
+                );
+                assert!(
+                    reason.contains("单声道或立体声"),
+                    "失败必须说明支持范围: {reason}"
+                );
+            }
+            other => panic!("必须是导出入口的声道拒绝，实得 {other:?}"),
+        }
+        assert!(!target.exists(), "失败 ⇒ 不得写出 N 声道半静音文件");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// ⭐ 两个**行为裁决**的钉子（本切片的选择面）——⛔ 不是"跑通"判据，是"口径不许漂移"判据。
     ///
     /// ① **采样率缺省跟随工程**：工程 48 kHz ⇒ `resolve` 与 `default()` **逐字段相同**

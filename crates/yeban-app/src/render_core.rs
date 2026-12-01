@@ -716,6 +716,17 @@ fn render_project_f32_with_plans_under_impl(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
+    // T-FIX-2003144：导出侧的信号映射只覆盖单声道（1）与立体声（2）。
+    // 源侧 `audio_clip::channel_gain` 只读声道 0/1，`TrackPan` 级把 `channel >= 2`
+    // 清零 ⇒ 旧实现虽然能按 `frames * channels` 分配并写 N 声道 WAV，但第 3 声道
+    // 起恒为静音，却仍返回成功。这里在任何引擎装载/分配/落盘之前响亮拒绝，
+    // ⛔ 不再产出“额外声道全静音”的容器。
+    if options.channels > 2 {
+        return Err(WavExportError::Render(format!(
+            "声道数是 {}；本应用只支持单声道或立体声导出，额外声道没有信号映射",
+            options.channels
+        )));
+    }
     // ⭐ `#296`：**总线节点**（路由图里**有入边**的非主轨）。它们的推子从
     // **源侧**搬到 `RenderPlan` 的**输出级**（插入链之后），这样推子乘的是
     // "自有音源 ＋ 入边求和"整条通道，而不是只乘自己的那一份。
