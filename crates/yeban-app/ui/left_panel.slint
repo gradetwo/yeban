@@ -536,6 +536,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             Rectangle {
+                                // 九语长译文（de «Instrument wechseln …»）不再被等分挤成
+                                // 省略号：按文案取自然宽，空间不足时先把左侧轨道徽标压缩。
+                                horizontal-stretch: 0;
+                                width: inst_label.preferred-width + 12px;
                                 background: inst_btn_touch.has-hover || root.show-instrument-menu ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.14);
                                 border-radius: 3px;
                                 border-width: 1px;
@@ -544,7 +548,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
-                                    Text {
+                                    inst_label := Text {
                                         text: @tr("更换音色 [v]");
                                         font-family: Tokens.font-ui;
                                         font-size: 9.5px;
@@ -562,6 +566,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 TooltipBubble { text: @tr("为当前轨道切换内置合成器音色或插入效果器"); is-visible: inst_btn_touch.has-hover; tip-offset-x: -40px; tip-offset-y: 22px; }
                             }
                             Rectangle {
+                                // 与「更换音色」同一条规则：按钮不被等分，按译文自然宽度走。
+                                horizontal-stretch: 0;
+                                width: norm_label.preferred-width + 12px;
                                 background: root.selected-track-color.with-alpha(0.18);
                                 border-radius: 3px;
                                 border-width: 1px;
@@ -570,7 +577,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
-                                    Text {
+                                    norm_label := Text {
                                         text: @tr("均分高度");
                                         font-family: Tokens.font-ui;
                                         font-size: 9.5px;
