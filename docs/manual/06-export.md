@@ -53,7 +53,12 @@
 - 包写到系统临时目录（`std::env::temp_dir()`，Linux 通常是 `/tmp`，
   Windows 通常是 `%TEMP%`）；文件名
   `yeban-diagnostics-<unix 时间戳>-<sha256 前 7 位>.zip`。
-- GUI 的 Toast 只报「已成功导出」，具体路径打印在启动终端的 stderr；
-  找不到就去临时目录取最新的 `yeban-diagnostics-*.zip`。
+- GUI 的 Toast **不再只说「已成功导出」**：它显示导出器的完整回执句子
+  「诊断包已写出：<完整路径>（<字节数> 字节；包含工程文档 JSON / 不含工程文件（默认隐私口径））」，
+  即路径、字节数与是否含工程 JSON 三样都在弹窗里（`crates/yeban-app/src/undo.rs:900`，
+  由 `crates/yeban-app/src/host.rs:27021` 的 `report_notice` 原样显示）；同一句同时
+  `eprintln!` 到启动终端的 stderr（`crates/yeban-app/src/undo.rs:909`），失败时改为
+  「诊断包导出失败：<原因>」并同样进 Toast 与 stderr。
+  记不住路径也没关系，仍可去临时目录取最新的 `yeban-diagnostics-*.zip`。
 - GUI 默认包内是 `env.txt`、`git.txt`、`config.json` 和 `MANIFEST.txt`，
   不含作品音频；需要日志、崩溃或工程内容时，找排障同学走 CLI / MCP 入口补输入。
