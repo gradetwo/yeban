@@ -51,7 +51,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use yeban_model::container::{
     ContainerError, ContainerLimits, ProjectArchive, read_project_container,
 };
-use yeban_model::project::{AssetMetadata, ClipContent, MediaKind, YebanProjectV1};
+use yeban_model::project::{
+    AssetMetadata, ClipContent, DEFAULT_WRITER_VERSION, MediaKind, READER_SCHEMA_VERSION,
+    YebanProjectV1,
+};
 
 /// 装载时补登的索引项用的许可标识（`[MUST-GATE-014]` 要求逐条可查）。
 ///
@@ -889,6 +892,50 @@ pub fn audit_project_assets(archive: &ProjectArchive) -> AssetAudit {
             .cloned()
             .collect(),
     }
+}
+
+/// 打开旧版工程时**必须可见**的版本 / 迁移说明（T-FIX-2003921）。
+///
+/// 返回 `Some` 的两类情形，都是此前会被静默吞掉的：
+/// 1. `writer_version` 与当前构建不同 —— 工程由别的构建写入（更旧或更新都可能），
+///    至少要让用户知道"这份工程不是本版本存的"；schema 相同就说明按 schema 1
+///    原样读取，没有字段迁移。
+/// 2. `load_notes` 非空 —— 打开时**已经发生了**自动迁移/补登（例如
+///    `project.assets` 缺索引、按资产池字节补登）。`load_notes` 是那条迁移的
+///    唯一书面记录；GUI 此前在 `archive` 换手时把它丢掉，用户看不到"文件在内存里
+///    已经被改过、下次保存会写出补登结果"。
+///
+/// 文案里明确三件事：谁写的 / 迁移了几项 / 文件本身是否已被改写。⛔ 不把
+/// "兼容打开"说成"已升级文件"，也不把自动补登说成无损。
+#[must_use]
+pub fn open_compatibility_notice(
+    project: &YebanProjectV1,
+    load_notes: &[String],
+) -> Option<String> {
+    let mut parts = Vec::new();
+    if project.writer_version != DEFAULT_WRITER_VERSION {
+        parts.push(format!(
+            "工程由 `{}` 写入（当前构建 `{}`）；schema_version={}（读取器支持到 {}），按原 schema 读取，未做字段迁移",
+            project.writer_version,
+            DEFAULT_WRITER_VERSION,
+            project.schema_version,
+            READER_SCHEMA_VERSION
+        ));
+    }
+    if !load_notes.is_empty() {
+        parts.push(format!(
+            "装载时自动迁移/补登 {} 项：{}",
+            load_notes.len(),
+            load_notes.join("；")
+        ));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "旧版工程兼容提示：{}。原文件未被改写；下次保存会把迁移后的内容一并写出。",
+        parts.join("。")
+    ))
 }
 
 #[cfg(test)]
@@ -1736,5 +1783,45 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// T-FIX-2003921：旧 writer_version 必须在打开时给出可见说明（含"未做字段迁移"），
+    /// 不能只看 schema_version 相同就沉默。
+    #[test]
+    fn an_older_writer_version_is_reported_without_claiming_a_field_migration() {
+        let project = YebanProjectV1 {
+            writer_version: "0.9.0-old".to_owned(),
+            ..YebanProjectV1::default()
+        };
+        let notice = super::open_compatibility_notice(&project, &[]).expect("旧版本必须出声");
+        assert!(notice.contains("0.9.0-old"), "{notice}");
+        assert!(notice.contains("未做字段迁移"), "{notice}");
+        assert!(notice.contains("原文件未被改写"), "{notice}");
+        assert!(!notice.contains("自动迁移/补登"), "{notice}");
+    }
+
+    /// T-FIX-2003921：`load_notes`（自动补登的唯一书面记录）必须逐条带进提示，
+    /// 并说明"下次保存会写出迁移结果"——这是此前 GUI 丢掉的迁移结果。
+    #[test]
+    fn load_notes_are_quoted_in_the_notice_and_not_summarised_away() {
+        let project = YebanProjectV1::default();
+        let notes = vec![
+            "资产索引补登：1 个音频片段".to_owned(),
+            "旧版段落缺 mute，按未静音读取".to_owned(),
+        ];
+        let notice = super::open_compatibility_notice(&project, &notes).expect("有迁移必须出声");
+        assert!(notice.contains("自动迁移/补登 2 项"), "{notice}");
+        assert!(notice.contains("资产索引补登：1 个音频片段"), "{notice}");
+        assert!(notice.contains("旧版段落缺 mute，按未静音读取"), "{notice}");
+        assert!(
+            notice.contains("下次保存会把迁移后的内容一并写出"),
+            "{notice}"
+        );
+    }
+
+    /// T-FIX-2003921：当前构建写、无迁移 ⇒ 不打扰（⛔ 每次打开都弹同一条）。
+    #[test]
+    fn a_current_project_without_migration_notes_stays_quiet() {
+        let project = YebanProjectV1::default();
+        assert_eq!(super::open_compatibility_notice(&project, &[]), None);
     }
 }

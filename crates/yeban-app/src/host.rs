@@ -14372,12 +14372,19 @@ pub fn apply_pending_open_project(
     // BPM 播）。先于 `document.archive` 被移走取一份读数，成功后只写提示条
     // （不动 `module-status` 那条结构化回执）。
     let mut tempo_notice: Option<&'static str> = None;
+    // T-FIX-2003921：旧版工程打开时，版本差异与已发生的自动迁移（`load_notes`）
+    // 必须可见 —— 此前 `document.archive.load_notes` 在 `open_archive` 换手时被丢掉。
+    let mut compatibility_notice: Option<String> = None;
     let (receipt, ok) = match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
             let label = path.display().to_string();
             tempo_notice = crate::engine_host::tempo_map_realtime_notice(
                 &document.archive.project,
                 current_language(),
+            );
+            compatibility_notice = crate::open::open_compatibility_notice(
+                &document.archive.project,
+                &document.archive.load_notes,
             );
             match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
                 Ok(()) => {
@@ -14449,6 +14456,13 @@ pub fn apply_pending_open_project(
     // ⭐ T-FIX-1439：变速工程的实时限制只写提示条（信息级），不动上面那条
     // `open-project` 回执；这是"不得静默按恒定 BPM 播"的可见落点。
     if ok && let Some(text) = tempo_notice {
+        ui.set_toast_message(text.into());
+        ui.set_toast_is_error(false);
+        ui.set_show_floating_toast(true);
+    }
+    // T-FIX-2003921：版本/迁移提示放在变速提示之后（同一级信息提示条），
+    // ⛔ 不静默；内容由 `open::open_compatibility_notice` 唯一生成。
+    if ok && let Some(text) = compatibility_notice {
         ui.set_toast_message(text.into());
         ui.set_toast_is_error(false);
         ui.set_show_floating_toast(true);
