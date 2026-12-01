@@ -7157,7 +7157,10 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
             instruments.len()
         )
     };
-    let requested_group = arg_str(call, "effectGroup").filter(|group| !group.is_empty());
+    // 空串不是"没给"：它是未知分组（ISS-MX3CEO0Q-644A0A）。默认不能静默——
+    // 旧写法 `filter(|group| !group.is_empty())` 把 `effectGroup:""` 吃成 None，
+    // 既绕过了下面的未知分组拒绝，也让隐含的 `includeEffectParams` 不触发。
+    let requested_group = arg_str(call, "effectGroup");
     if let Some(group) = requested_group
         && crate::effect_params::EFFECT_GROUPS
             .iter()
@@ -15354,5 +15357,76 @@ mod tests {
             }
             Fault::Impl { .. } => panic!("插件故障必须是领域故障"),
         }
+    /// **T-FIX-2003069**（ISS-MX3CEO0Q-644A0A）：`yeban_list_instruments` 的
+    /// `effectGroup:""` 是**未知分组**，默认不能静默——旧实现用
+    /// `filter(|group| !group.is_empty())` 把空串吃成"未提供"，既绕过了未知分组
+    /// 拒绝，也让隐含的 `includeEffectParams:true` 不触发。这里直接钉领域读者
+    /// （绕开 schema），空串与其它未知值必须走同一条 `unknownEffectGroup` 分支，
+    /// 且合法分组（reverb）与缺省调用的成功形状不变。
+    #[test]
+    fn list_instruments_empty_effect_group_is_unknown_not_absent() {
+        let direct = |arguments: serde_json::Value| ToolCall {
+            tool: crate::tools::tool("yeban_list_instruments").expect("工具已注册"),
+            arguments: arguments.as_object().cloned().unwrap_or_default(),
+        };
+        let domain = Domain::new();
+        for arguments in [
+            serde_json::json!({"effectGroup": ""}),
+            serde_json::json!({"effectGroup": "reverbz"}),
+        ] {
+            let fault = plan_list_instruments(&domain, &direct(arguments.clone()))
+                .expect_err("未知分组（含空串）必须被拒");
+            let Fault::Domain {
+                code,
+                message,
+                data,
+                ..
+            } = &fault
+            else {
+                panic!("必须是领域失败: {fault:?}");
+            };
+            assert_eq!(*code, ErrorCode::InvalidParameterRange, "{arguments}");
+            assert!(
+                message.starts_with("未知效果器分组"),
+                "必须与其它未知值共用同一句文案: {message}"
+            );
+            let data = data.as_ref().expect("必须带结构化 data");
+            assert_eq!(data["reason"], "unknownEffectGroup", "{data}");
+            assert_eq!(data["effectGroup"], arguments["effectGroup"], "{data}");
+            assert!(
+                data["availableGroups"]
+                    .as_array()
+                    .is_some_and(|groups| !groups.is_empty()),
+                "拒绝必须列出可用分组: {data}"
+            );
+        }
+        // 合法分组：成功，且隐含 includeEffectParams（过滤到 reverb）。
+        let reverb = plan_list_instruments(
+            &domain,
+            &direct(serde_json::json!({"effectGroup": "reverb"})),
+        )
+        .expect("reverb 是合法分组");
+        let Plan::ListInstruments { data } = reverb else {
+            panic!("必须是 ListInstruments");
+        };
+        assert_eq!(data["mode"], "session");
+        assert_eq!(data["effectGroups"][0]["id"], "reverb", "{data}");
+        let rows = data["effectParams"].as_array().expect("effectParams");
+        assert!(!rows.is_empty(), "reverb 分组不得为空");
+        assert!(
+            rows.iter().all(|param| param["group"] == "reverb"),
+            "过滤必须只留 reverb: {rows:?}"
+        );
+        // 缺省：成功，且不返回效果参数表（行为不变）。
+        let absent = plan_list_instruments(&domain, &direct(serde_json::json!({})))
+            .expect("缺省调用必须成功");
+        let Plan::ListInstruments { data } = absent else {
+            panic!("必须是 ListInstruments");
+        };
+        assert_eq!(data["count"], 0);
+        assert!(
+            data.get("effectParams").is_none(),
+            "缺省不得附带效果参数表: {data}"
+        );
     }
 }
