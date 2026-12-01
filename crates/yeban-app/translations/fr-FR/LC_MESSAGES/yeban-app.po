@@ -2781,3 +2781,27 @@ msgstr "Silences d'enregistrement : {} segments, {} ms au total (max {} ms, {} %
 
 msgid "预备拍剩余 {} 秒"
 msgstr "Décompte restant : {} s"
+
+msgid "▶ 正在播放"
+msgstr "▶ Lecture"
+
+msgid "为当前轨新建发送"
+msgstr "Nouvel envoi pour la piste actuelle"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "Panoramique : centrer la piste actuelle (Pan C)"
+
+msgid "已排队"
+msgstr "En file"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "Nouvel envoi (retour aux automatique)"
+
+msgid "点按激发"
+msgstr "Toucher pour lancer"
+
+msgid "空插槽"
+msgstr "Emplacement vide"
+
+msgid "逐格激发状态"
+msgstr "État de lancement par cellule"

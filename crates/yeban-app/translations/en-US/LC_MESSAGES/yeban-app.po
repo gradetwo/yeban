@@ -2781,3 +2781,27 @@ msgstr "Recording gaps: {} segments, {} ms total (max {} ms, {}%)"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "Count-in remaining: {}s"
+
+msgid "▶ 正在播放"
+msgstr "▶ Playing"
+
+msgid "为当前轨新建发送"
+msgstr "New send for current track"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "Pan: center current track (Pan C)"
+
+msgid "已排队"
+msgstr "Queued"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "New send (auto-create aux return)"
+
+msgid "点按激发"
+msgstr "Tap to launch"
+
+msgid "空插槽"
+msgstr "Empty slot"
+
+msgid "逐格激发状态"
+msgstr "Per-cell launch state"

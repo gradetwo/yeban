@@ -2781,3 +2781,27 @@ msgstr "Aufnahmelücken: {} Abschnitte, gesamt {} ms (max. {} ms, {} %)"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "Vorzählzeit übrig: {} s"
+
+msgid "▶ 正在播放"
+msgstr "▶ Wiedergabe"
+
+msgid "为当前轨新建发送"
+msgstr "Neuer Send für aktuelle Spur"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "Panorama: aktuelle Spur zentrieren (Pan C)"
+
+msgid "已排队"
+msgstr "In Warteschlange"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "Neuer Send (Aux-Return automatisch)"
+
+msgid "点按激发"
+msgstr "Tippen zum Starten"
+
+msgid "空插槽"
+msgstr "Leerer Slot"
+
+msgid "逐格激发状态"
+msgstr "Startstatus pro Zelle"

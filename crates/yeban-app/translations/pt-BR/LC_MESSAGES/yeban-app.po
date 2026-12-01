@@ -2781,3 +2781,27 @@ msgstr "Falhas de gravação: {} trechos, {} ms no total (máx. {} ms, {}%)"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "Contagem restante: {} s"
+
+msgid "▶ 正在播放"
+msgstr "▶ Reproduzindo"
+
+msgid "为当前轨新建发送"
+msgstr "Novo envio para a faixa atual"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "Pan: centralizar faixa atual (Pan C)"
+
+msgid "已排队"
+msgstr "Na fila"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "Novo envio (retorno aux automático)"
+
+msgid "点按激发"
+msgstr "Toque para disparar"
+
+msgid "空插槽"
+msgstr "Slot vazio"
+
+msgid "逐格激发状态"
+msgstr "Estado de disparo por célula"

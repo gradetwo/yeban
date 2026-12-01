@@ -2781,3 +2781,27 @@ msgstr "Huecos de grabación: {} segmentos, {} ms en total (máx. {} ms, {} %)"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "Cuenta atrás restante: {} s"
+
+msgid "▶ 正在播放"
+msgstr "▶ Reproduciendo"
+
+msgid "为当前轨新建发送"
+msgstr "Nuevo envío para la pista actual"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "Panorámica: centrar pista actual (Pan C)"
+
+msgid "已排队"
+msgstr "En cola"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "Nuevo envío (retorno aux automático)"
+
+msgid "点按激发"
+msgstr "Tocar para lanzar"
+
+msgid "空插槽"
+msgstr "Ranura vacía"
+
+msgid "逐格激发状态"
+msgstr "Estado de lanzamiento por celda"

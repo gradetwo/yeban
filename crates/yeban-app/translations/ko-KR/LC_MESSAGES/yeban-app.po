@@ -2781,3 +2781,27 @@ msgstr "녹음 누락: {}개 구간, 총 {}ms(최대 {}ms, {}%)"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "카운트인 남은 시간 {}초"
+
+msgid "▶ 正在播放"
+msgstr "▶ 재생 중"
+
+msgid "为当前轨新建发送"
+msgstr "현재 트랙에 새 센드"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "팬: 현재 트랙 중앙 (Pan C)"
+
+msgid "已排队"
+msgstr "대기열에 있음"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "새 센드(보조 리턴 자동 생성)"
+
+msgid "点按激发"
+msgstr "탭하여 실행"
+
+msgid "空插槽"
+msgstr "빈 슬롯"
+
+msgid "逐格激发状态"
+msgstr "셀별 실행 상태"

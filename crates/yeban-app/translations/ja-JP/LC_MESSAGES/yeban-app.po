@@ -2781,3 +2781,27 @@ msgstr "録音の欠落：{} 区間、合計 {} ms（最大 {} ms、{}%）"
 
 msgid "预备拍剩余 {} 秒"
 msgstr "カウントイン残り {} 秒"
+
+msgid "▶ 正在播放"
+msgstr "▶ 再生中"
+
+msgid "为当前轨新建发送"
+msgstr "現在のトラックに新規センド"
+
+msgid "声像：当前轨归中 (Pan C)"
+msgstr "パン：現在のトラックを中央に (Pan C)"
+
+msgid "已排队"
+msgstr "キュー済み"
+
+msgid "新建发送（自动建辅助返回）"
+msgstr "新規センド（補助リターン自動作成）"
+
+msgid "点按激发"
+msgstr "タップで発火"
+
+msgid "空插槽"
+msgstr "空きスロット"
+
+msgid "逐格激发状态"
+msgstr "セル別発火状態"
