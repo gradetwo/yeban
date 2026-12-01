@@ -1617,6 +1617,13 @@ impl ElementRegistry {
             "下载原音源",
             false,
         );
+        registry.add(
+            "missing-sounds-copy-reasons",
+            ElementKind::Button,
+            "dialogs/missing_sounds_dialog.slint",
+            "复制这条轨的完整缺样本原因",
+            false,
+        );
         // ⭐ T-FIX-966：无候选的救援行「去音源管理」入口。与上面的
         // `missing-sounds-download-original` 同款行内模板族：运行时 id 为
         // `missing-sounds-browse-{row}`，注册表按族名登记（单段模板前缀不以
@@ -3361,6 +3368,13 @@ impl ElementRegistry {
             ElementKind::Text,
             "dialogs/drum_gen_dialog.slint",
             "鼓机生成失败原因（空 = 无失败）",
+            false,
+        );
+        registry.add(
+            "drum-gen-kit-note",
+            ElementKind::Text,
+            "dialogs/drum_gen_dialog.slint",
+            "原声鼓组采样库提示（空 = 电子风格或采样已齐）",
             false,
         );
         // 工程模板选择器（从模板新建）：默认关闭（`template-chooser-open=false`），
@@ -5203,6 +5217,7 @@ mod tests {
             "drum-gen-target-line",
             "drum-gen-apply-button",
             "drum-gen-error-line",
+            "drum-gen-kit-note",
         ];
         for meta in filled.iter() {
             if DEMO_NAME_STATIC_EXEMPTIONS.contains(&meta.id.as_str())

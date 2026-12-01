@@ -4088,6 +4088,87 @@ pub fn sfz_samples_present(path: &str) -> Result<(), &'static str> {
     }
 }
 
+/// 原声鼓组依赖的**可选采样库**（发布清单里 `bundled=false`、`optional=true` 的
+/// `virtuosity-drums-basic`）。仓库只提交 SFZ 程序，不给 443 MB 采样字节。
+pub const ACOUSTIC_SAMPLE_LIBRARY_ID: &str = "virtuosity-drums-basic";
+
+/// 原声鼓组缺采样库时给用户看的**下一步**（对话框的 kit-note 用它，⛔ 不写成失败）。
+pub const ACOUSTIC_SAMPLE_LIBRARY_HINT: &str =
+    "需安装/补齐 Virtuosity Drums 采样库（发布清单当前只含 basic kit，约 443 MB，CC0）";
+
+/// 鼓机风格所绑 SFZ 的采样文件盘点结果（见 [`acoustic_kit_sample_inventory`]）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcousticKitSampleStatus {
+    /// 电子合成鼓组，不依赖外部采样。
+    NotAcoustic,
+    /// 电子/原声之外的意料外装配（保留给未来风格的响亮兜底）。
+    Unreadable {
+        /// 绑定的 SFZ 原文路径。
+        sfz_path: String,
+        /// 解析或读取失败原因。
+        reason: String,
+    },
+    /// 采样文件全部在场。
+    Ready {
+        /// 引用的采样文件数。
+        referenced: usize,
+    },
+    /// 采样文件缺失（`missing == referenced` 即当前仓库的"全悬空"）。
+    Missing {
+        /// 引用的采样文件数。
+        referenced: usize,
+        /// 缺失的文件数。
+        missing: usize,
+    },
+}
+
+/// 盘点一个鼓机风格所绑 SFZ 的**采样文件存在性**（⛔ 不解码 PCM）。
+///
+/// 只用既有的唯一路径解析 [`crate::sfz_load::resolve_sampler_path`]：装了采样库时
+/// 先命中库内 SFZ（库内采样与 SFZ 同根），未装时落到仓库内 SFZ（其 `../Samples`
+/// 全部不存在）。电子风格返回 `NotAcoustic`。
+///
+/// # Errors
+///
+/// 仅当风格是原声、但 SFZ 解析不到 / 读不懂时返回原因；此时调用方按
+/// [`AcousticKitSampleStatus::Unreadable`] 响亮提示。
+pub fn acoustic_kit_sample_inventory(
+    preset: &yeban_theory::DrumStylePreset,
+) -> Result<crate::sfz_load::SampleFileInventory, String> {
+    let yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } = yeban_theory::kit_setup(preset)
+    else {
+        return Err("电子合成鼓组不依赖 SFZ 采样".to_owned());
+    };
+    let resolved =
+        crate::sfz_load::resolve_sampler_path(&sfz_path, crate::sfz_load::SfzRoots::none())
+            .map_err(|error| format!("采样库 SFZ 路径解析失败（{sfz_path}）：{error}"))?;
+    crate::sfz_load::sample_file_inventory(&resolved)
+        .map_err(|error| format!("鼓组 SFZ 读不出来（{}）：{error}", resolved.display()))
+}
+
+/// 把 [`acoustic_kit_sample_inventory`] 折成界面/回执用的三档状态。
+#[must_use]
+pub fn acoustic_kit_sample_status(
+    preset: &yeban_theory::DrumStylePreset,
+) -> AcousticKitSampleStatus {
+    match acoustic_kit_sample_inventory(preset) {
+        Err(_) if preset.kit_family != yeban_theory::KitFamily::Acoustic => {
+            AcousticKitSampleStatus::NotAcoustic
+        }
+        Err(reason) => AcousticKitSampleStatus::Unreadable {
+            sfz_path: preset.sfz_path.clone().unwrap_or_default(),
+            reason,
+        },
+        Ok(inventory) if inventory.missing == 0 => AcousticKitSampleStatus::Ready {
+            referenced: inventory.referenced,
+        },
+        Ok(inventory) => AcousticKitSampleStatus::Missing {
+            referenced: inventory.referenced,
+            missing: inventory.missing,
+        },
+    }
+}
+
 /// ⭐ 任务单 `#211`：一次字节级探测的**结构化**结果（⛔ 不是 `bool`）。
 ///
 /// 为什么加这一层（而不是继续只回 `&'static str`）：界面要**逐字**说出

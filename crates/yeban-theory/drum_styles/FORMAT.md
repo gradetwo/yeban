@@ -28,6 +28,14 @@ unknown shapes and out-of-range values are loud errors, never guesses.
 | `automation` | array, optional | automation segments for the generated drum track (see below); absent = no automation lanes are written |
 | `sfz_path` | string, optional | acoustic family only: repo-relative path of the SFZ kit program to bind; absent = the default basic kit. Each acoustic factory preset names its own program (different mic mix / kit) |
 
+Acoustic presets also carry an **optional external sample-pack dependency**:
+the repository ships only the SFZ programs, while the media bytes come from the
+unbundled `virtuosity-drums-basic` pack declared in
+`assets/samples/manifest.json` (`bundled: false`, `optional: true`, about
+443 MB, CC0). The drum-generation dialog reports the exact number of referenced
+but missing sample files and the pack to install; a missing pack is a prompt,
+not a generation failure.
+
 ## `fx` object
 
 The drum track's factory processing, in the shape of a Logic-style channel

@@ -22876,6 +22876,29 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         )
     }
 
+    /// 原声鼓组的**可选采样库**提示：缺多少条、下一步装哪件。
+    ///
+    /// 电子风格 / 采样已齐 ⇒ 空串（对话框不显示提示行）。查询只做"文件在不在"的
+    /// 轻量盘点（⛔ 不解码 PCM，见 `bridge::acoustic_kit_sample_inventory`）。
+    fn drum_gen_kit_note_for(preset: &yeban_theory::DrumStylePreset) -> String {
+        use crate::bridge::AcousticKitSampleStatus;
+        match crate::bridge::acoustic_kit_sample_status(preset) {
+            AcousticKitSampleStatus::NotAcoustic | AcousticKitSampleStatus::Ready { .. } => {
+                String::new()
+            }
+            AcousticKitSampleStatus::Missing {
+                referenced,
+                missing,
+            } => format!(
+                "该风格引用 {referenced} 条采样，当前缺 {missing} 条：{}",
+                crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_HINT
+            ),
+            AcousticKitSampleStatus::Unreadable { reason, .. } => {
+                format!("原声鼓组暂不可用：{reason}")
+            }
+        }
+    }
+
     fn seed_drum_gen_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
         let Ok(styles) = yeban_theory::factory_drum_styles() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
@@ -22948,6 +22971,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         if ui.get_drum_gen_bars().trim().is_empty() {
             ui.set_drum_gen_bars("4".into());
         }
+        ui.set_drum_gen_kit_note(drum_gen_kit_note_for(&styles[style_index]).into());
         ui.set_drum_gen_target_label(drum_gen_target_label(ui, port).into());
     }
 
@@ -22984,6 +23008,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             };
             ui.set_drum_gen_style_index(index);
             ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
+            ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
             // 选风格即出 loop：复用下方同一条 apply 生成通道；预听标记只让成功路径
             // 不关窗，便于继续挑风格。生成失败仍由 apply 写 error，弹窗不关。
             ui.set_drum_gen_preview_once(true);

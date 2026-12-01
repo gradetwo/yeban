@@ -145,7 +145,7 @@
 //! **未实现**（语料 0 处）⇒ 仍按样本路径处理，⛔ 不假装有振荡器。
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1411,6 +1411,65 @@ pub struct RegionSampleTable {
     pub missing: Vec<(String, String)>,
     /// ⭐ 与 [`Self::missing`] **逐条同源**的结构化诊断（预留理由给救援面板）。
     pub missing_reasons: Vec<MissingSample>,
+}
+
+/// 一份 SFZ 的**采样文件存在性盘点**（⛔ 不解码；只统计 `sample=` 引用的文件）。
+///
+/// 与 [`build_region_samples`] 的区别：这里只做"文件在不在"的盘点，不读 PCM、
+/// 不分配 `InMemorySample`。鼓机在打开生成对话框 / 选风格时用它做**轻量前置检查**，
+/// 避免为 3 000 多条样本解码一次才告诉用户"采样库没装"。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SampleFileInventory {
+    /// 去重后的 `sample=` 引用数（内建 `*silence` 不算）。
+    pub referenced: usize,
+    /// 其中解析不到或文件不存在的条数。
+    pub missing: usize,
+    /// 去重后的引用原文，供上层按程序做并集统计（判据用）。
+    pub paths: BTreeSet<String>,
+    /// 解析不到或文件不存在的引用原文。
+    pub missing_paths: BTreeSet<String>,
+}
+
+/// 盘点一个 SFZ 的采样文件存在性（⛔ 不读 PCM）。
+///
+/// 路径解析与播放路径**同一口径**：`sample=` 相对顶层 SFZ 所在目录、以
+/// `Programs` 布局的 instrument 根为沙箱根（见 [`resolve_sample_path`]）。
+/// 读不懂 SFZ 本身 ⇒ `Err`，由调用方响亮报出。
+pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, String> {
+    let (_, instrument) =
+        load_sfz_with_instrument(sfz_path, None, 48_000.0).map_err(|error| error.to_string())?;
+    let mut inventory = SampleFileInventory::default();
+    let Ok(items) = instrument.with_instrument(|parsed| {
+        parsed
+            .regions()
+            .iter()
+            .map(|region| {
+                (
+                    region.sample_path().into_owned(),
+                    region.is_builtin_silence(),
+                )
+            })
+            .collect::<Vec<_>>()
+    }) else {
+        return Err(format!("SFZ 区域读取失败：{}", sfz_path.display()));
+    };
+    for (raw, silence) in items {
+        if silence {
+            continue;
+        }
+        if !inventory.paths.insert(raw.clone()) {
+            continue;
+        }
+        inventory.referenced += 1;
+        let present = resolve_sample_path(sfz_path, Path::new(&raw))
+            .map(|resolved| resolved.is_file())
+            .unwrap_or(false);
+        if !present {
+            inventory.missing += 1;
+            inventory.missing_paths.insert(raw);
+        }
+    }
+    Ok(inventory)
 }
 
 /// ⭐ **把一个 `.sfz` 里所有区域的 `sample=` 解码成共享表**（任务 `#310`）。

@@ -240,3 +240,37 @@ fn generate_button_sets_bpm_and_closes_dialog() {
         "回执必须写明已应用的 BPM，实际 {toast:?}"
     );
 }
+
+/// T-FIX-2002234：选 acoustic 风格必须在对话框里写明"缺采样、需装哪件"，
+/// 且不当作生成失败（`error` 仍为空）；再选电子风格时提示清空。
+#[test]
+fn acoustic_style_shows_optional_sample_library_note() {
+    let fx = Fixture::new();
+    let ui = fx.ui().clone_strong();
+    let styles = yeban_theory::factory_drum_styles().expect("出厂预置");
+    let acoustic = styles
+        .iter()
+        .position(|preset| preset.kit_family == yeban_theory::KitFamily::Acoustic)
+        .expect("至少一个 acoustic 风格");
+    let electronic = styles
+        .iter()
+        .position(|preset| preset.kit_family == yeban_theory::KitFamily::Electronic)
+        .expect("至少一个电子风格");
+
+    assert_eq!(
+        ui.get_drum_gen_kit_note(),
+        "",
+        "电子缺省风格不得有采样库提示"
+    );
+    ui.invoke_drum_gen_style_picked(acoustic as i32);
+    let note = ui.get_drum_gen_kit_note().to_string();
+    assert!(
+        note.contains("Virtuosity"),
+        "提示必须写明采样库，实际 {note:?}"
+    );
+    assert!(note.contains("缺"), "提示必须写明缺失，实际 {note:?}");
+    assert_eq!(ui.get_drum_gen_error(), "", "采样库提示不是生成失败");
+
+    ui.invoke_drum_gen_style_picked(electronic as i32);
+    assert_eq!(ui.get_drum_gen_kit_note(), "", "电子风格提示必须清空");
+}
