@@ -1,0 +1,43 @@
+\documentclass[11pt]{book}
+\usepackage{fontspec}
+\usepackage{yeban-manual}
+\usepackage{polyglossia}
+\setdefaultlanguage{korean}
+\setmainfont[Script=Hangul]{Noto Serif CJK KR}
+\setCJKmainfont{Noto Serif CJK KR}
+\setCJKsansfont{Noto Sans CJK KR}
+\setmonofont[Script=Hangul]{Noto Sans Mono CJK KR}
+\setCJKmonofont{Noto Sans Mono CJK KR}
+\newfontfamily\hangulfont[Script=Hangul]{Noto Serif CJK KR}
+\usetikzlibrary{decorations.pathreplacing}
+
+\newcommand{\yeban}{예반}
+\newcommand{\bookname}{예반 음악 이론}
+
+\title{\bookname\\[0.3em]\large 음정, 리듬, 화성을 처음부터}
+\author{예반 문서 팀}
+\date{2026년 11월}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\input{outline}
+\input{chapters/ch01-sound-and-pitch}
+\input{chapters/ch02-rhythm-and-meter}
+\input{chapters/ch03-intervals}
+\input{chapters/ch04-scales-and-modes}
+\input{chapters/ch05-chords}
+\input{chapters/ch06-harmonic-progression}
+\input{chapters/ch07-melody-writing}
+\input{chapters/ch08-form-basics}
+\input{chapters/ch09-reading-notation}
+\input{chapters/ch10-blues-pentatonic-modal}
+\input{chapters/ch11-advanced-harmony}
+\input{chapters/ch12-rhythm-phrase-form}
+
+\appendix
+\input{terminology}
+\printindex
+\end{document}

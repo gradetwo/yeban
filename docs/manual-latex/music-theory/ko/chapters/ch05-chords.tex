@@ -24,7 +24,7 @@
 \mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
 \]
 
-C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화음이다. 3음을 반음 낮추면 C--E\flatsym--G가 되어 단삼화음이 된다. 3음과 5음을 함께 바꾸면 그에 따라 화음 성질도 바뀐다.
+C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화음이다. 3음을 반음 낮추면 C--E♭--G가 되어 단삼화음이 된다. 3음과 5음을 함께 바꾸면 그에 따라 화음 성질도 바뀐다.
 
 \section{네 가지 삼화음}
 
@@ -35,9 +35,9 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 유형 & 근음에서 반음 & C에서 & 소리 \\
 \midrule
 장삼화음 & 0, 4, 7 & C E G & 밝고 안정적 \\
-단삼화음 & 0, 3, 7 & C E\flatsym{} G & 부드럽고 안쪽으로 \\
-감삼화음 & 0, 3, 6 & C E\flatsym{} G\flatsym & 긴장되고 불안정 \\
-증삼화음 & 0, 4, 8 & C E G\sharpsym & 떠 있고 대칭적 \\
+단삼화음 & 0, 3, 7 & C E♭{} G & 부드럽고 안쪽으로 \\
+감삼화음 & 0, 3, 6 & C E♭{} G♭ & 긴장되고 불안정 \\
+증삼화음 & 0, 4, 8 & C E G♯ & 떠 있고 대칭적 \\
 \bottomrule
 \end{tabular}
 
@@ -51,7 +51,7 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 \centering
 \begin{tikzpicture}[x=2.8cm,y=0.55cm,font=\scriptsize]
   \foreach \y in {0,3,4,7} {\draw[gray!45] (0,\y) -- (3.2,\y);}
-  \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
+  \foreach \y/\lab in {0/C4,3/E♭4 (+3),4/E4 (+4),7/G4 (+7)} {
     \node[left,font=\tiny] at (-0.08,\y) {\lab};
   }
   \foreach \x/\lab in {1.0/장삼화음,2.5/단삼화음} {
@@ -77,11 +77,11 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 \toprule
 유형 & 반음 & C에서 & 기호 \\
 \midrule
-속7화음 & 0, 4, 7, 10 & C E G B\flatsym & C7 \\
+속7화음 & 0, 4, 7, 10 & C E G B♭ & C7 \\
 장7화음 & 0, 4, 7, 11 & C E G B & Cmaj7 \\
-단7화음 & 0, 3, 7, 10 & C E\flatsym{} G B\flatsym & Cm7 \\
-반감7화음 & 0, 3, 6, 10 & C E\flatsym{} G\flatsym{} B\flatsym & Cm7\flatsym5 \\
-감7화음 & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{} (이명동음 A) & Cdim7 \\
+단7화음 & 0, 3, 7, 10 & C E♭{} G B♭ & Cm7 \\
+반감7화음 & 0, 3, 6, 10 & C E♭{} G♭{} B♭ & Cm7♭5 \\
+감7화음 & 0, 3, 6, 9 & C E♭{} G♭{} B♭{}♭{} (이명동음 A) & Cdim7 \\
 \bottomrule
 \end{tabular}
 
@@ -137,7 +137,7 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 
 \begin{itemize}
   \item \texttt{C} 장삼화음; \texttt{Cm} 단삼화음; \texttt{Cdim} 감삼화음; \texttt{Caug} 증삼화음.
-  \item \texttt{C7} 속7화음; \texttt{Cmaj7} 장7화음; \texttt{Cm7} 단7화음; \texttt{Cm7\flatsym5} 반감7화음; \texttt{Cdim7} 감7화음.
+  \item \texttt{C7} 속7화음; \texttt{Cmaj7} 장7화음; \texttt{Cm7} 단7화음; \texttt{Cm7♭5} 반감7화음; \texttt{Cdim7} 감7화음.
   \item 슬래시 뒤의 문자는 베이스다. \texttt{C/E}나 \texttt{C/G}처럼 쓰며, 화음 성질이 아니라 전위를 바꾼다.
   \item 9, 11, 13 확장은 성질 뒤에 붙인다. \texttt{Cm9}나 \texttt{Fm11}처럼 쓰며, 7음 위에 음을 더 쌓는다. 효과는 배열과 문맥에 달려 있다.
 \end{itemize}
@@ -151,7 +151,7 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 \begin{itemize}
   \item \textbf{I–V–vi–IV}(C–G–Am–F): 팝에서 가장 흔한 루프 중 하나. 으뜸, 속, 하중음, 하속으로, 안정에서 밝음으로 갔다가 부드러움으로 돌아온다.
   \item \textbf{ii–V–I}(Dm–G–C): 재즈와 기능 화성의 척추. ii가 준비하고, V가 긴장을 만들고, I이 해결한다. 단조에서는 흔히 ii°–V–i 또는 ii–V–i로 나타난다.
-  \item \textbf{i–VI–iv–V}(Cm–A\flatsym–Fm–G): 웅장한/팝적 단조 진행. 예반의 화음 레인 데모가 정확히 이 계열이다(Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
+  \item \textbf{i–VI–iv–V}(Cm–A♭–Fm–G): 웅장한/팝적 단조 진행. 예반의 화음 레인 데모가 정확히 이 계열이다(Cm9, A♭ Maj7, Fm11, G7♯9, Cm11).
 \end{itemize}
 
 연결에는 두 규칙이 있다. 가능하면 공통음을 유지하고, 나머지는 실용적으로 가장 작은 거리로 움직인다. 이것이 성부 진행이다. C에서 Am로 갈 때 C의 E와 G는 Am의 E와 G에 그대로 남고 C가 A로 움직인다. C에서 F로 갈 때 공통음 C를 유지하고 E는 F로, G는 A로, 베이스 C는 F로 움직인다. 모든 성부를 한꺼번에 도약시키지 말 것.
@@ -162,8 +162,8 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 
 \begin{enumerate}
   \item 편곡 영역에서 “화음 트랙 표시/숨기기” 메뉴 항목(또는 트랙 헤더 위의 화음 펼치기/접기 토글)을 쓴다. 전역 화음 레인이 나타난다.
-  \item 레인은 고정된 다섯 블록 데모다: \texttt{Cm9}(i9), \texttt{AbMaj7}(VI7), \texttt{Fm11}(iv11), \texttt{G7\sharpsym9}(V7\sharpsym9), \texttt{Cm11}(i11). 블록을 클릭하면 엔진에 NoteOn/Off를 보내 시청한다. 프로젝트 전체를 재생하지 않는다.
-  \item 직접 화음을 쓰려면 피아노 롤(\texttt{P}/\texttt{F7})을 열고, 같은 박에 근음, 3음, 5음을 각 반음 거리에 해당하는 행에 놓는다. C 장조라면 C4 행, E4 행(+4), G4 행(+7); C 단조라면 E4를 E\flatsym4(+3)로 바꾼다.
+  \item 레인은 고정된 다섯 블록 데모다: \texttt{Cm9}(i9), \texttt{AbMaj7}(VI7), \texttt{Fm11}(iv11), \texttt{G7♯9}(V7♯9), \texttt{Cm11}(i11). 블록을 클릭하면 엔진에 NoteOn/Off를 보내 시청한다. 프로젝트 전체를 재생하지 않는다.
+  \item 직접 화음을 쓰려면 피아노 롤(\texttt{P}/\texttt{F7})을 열고, 같은 박에 근음, 3음, 5음을 각 반음 거리에 해당하는 행에 놓는다. C 장조라면 C4 행, E4 행(+4), G4 행(+7); C 단조라면 E4를 E♭4(+3)로 바꾼다.
   \item 제1전위는 가장 낮은 C4를 \texttt{Shift+↑}로 옥타브 올려 C5로 만든다. 음은 E4--G4--C5가 되고 베이스는 C에서 E로 움직인다. 제2전위는 E4를 다시 옥타브 올려 G4--C5--E5로 만든다.
   \item \texttt{Space}를 눌러 먼저 베이스만 듣고, 그다음 3음과 5음을 듣는다. 기본 위치와 전위를 비교하려면 마디를 복사하고 가장 낮은 음만 바꾸며 나머지는 고정한다.
   \item 진행을 쓸 때는 마디별로 작업한다. 1마디 C, 2마디 G, 3마디 Am, 4마디 F. 기본 위치로 시작하고, 그다음 F/A나 C/E를 시도해 베이스 라인이 더 부드러워지는지 듣는다.
@@ -171,7 +171,7 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 
 \screenshot{piano-roll-c-major-triad}{피아노 롤에 쌓은 C 장삼화음}{피아노 롤에 쌓은 C 장삼화음}
 
-\textbf{범위 주의:} 예반에는 현재 화음 인식, 화음 레인 편집, “이름으로 화음 철자 쓰기” 동작이 없다. 다섯 화음 레인 블록은 고정 데모 데이터이고, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 삼화음과 흔한 7화음(장/단/감/증, 속/장/단/반감/감7, sus)만 다룬다. \texttt{Cm9}, \texttt{Fm11}, \texttt{Cm11} 같은 라벨은 기본 삼화음으로, \texttt{G7\sharpsym9}은 속7화음으로 시청되므로 확장음이 자동으로 더해지지 않는다. 확장음을 들으려면 롤에 직접 음을 쌓는다. 라벨을 완전한 화음 데이터로 취급하지 말 것.
+\textbf{범위 주의:} 예반에는 현재 화음 인식, 화음 레인 편집, “이름으로 화음 철자 쓰기” 동작이 없다. 다섯 화음 레인 블록은 고정 데모 데이터이고, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 삼화음과 흔한 7화음(장/단/감/증, 속/장/단/반감/감7, sus)만 다룬다. \texttt{Cm9}, \texttt{Fm11}, \texttt{Cm11} 같은 라벨은 기본 삼화음으로, \texttt{G7♯9}은 속7화음으로 시청되므로 확장음이 자동으로 더해지지 않는다. 확장음을 들으려면 롤에 직접 음을 쌓는다. 라벨을 완전한 화음 데이터로 취급하지 말 것.
 
 \section{실제 곡에서의 화음 색채}
 
@@ -193,7 +193,7 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
   \emph{답:} A C E; 제1전위 C E A, 베이스 C, 기호 Am/C.
 
   \item C7과 Cmaj7은 몇 반음 차이고, 어느 음이 다른가?\\
-  \emph{답:} 1반음; C7은 7음이 B\flatsym(10), Cmaj7은 B(11)이다.
+  \emph{답:} 1반음; C7은 7음이 B♭(10), Cmaj7은 B(11)이다.
 
   \item C 장조의 ii--V--I 세 화음과 로마 숫자를 쓰라. V에서 I로 갈 때 가장 유지하기 쉬운 음은 무엇인가?\\
   \emph{답:} Dm--G--C; ii--V--I; G는 V의 근음이자 I의 5음이라 유지할 수 있다. V의 3음 B는 반음으로 C의 근음 C로, V의 5음 D는 온음으로 C의 3음 E로 간다.
