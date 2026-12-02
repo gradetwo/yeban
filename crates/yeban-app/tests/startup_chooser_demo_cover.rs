@@ -861,9 +861,9 @@ fn demo_cover_live_window_screenshot() {
             },
         );
         write_png(&assets.join("chooser-demos-stack2-3x.png"), &crop);
-        // 循环移位一：点第二张（右上环位）——沿环次序步进两格
-        // （最前 2 → 0 → 1），它转到最前并落在同一最前环位上，
-        // 信息块与选中态同步。
+        // 循环移位一：点第二张（右上环位）——目标在右半环，
+        // 沿反方向步进一格（最前 2 → 1），它转到最前并落在
+        // 同一最前环位上，信息块与选中态同步。
         click_stack_card(&mut live, "startup-row-1", c2.0);
         wait_stack_top(&mut live, "startup-stack-info-1");
         {
@@ -889,8 +889,9 @@ fn demo_cover_live_window_screenshot() {
             1,
             "移位一必须同步选中态到第二张"
         );
-        // 循环移位二：点第一张——再步进两格（最前 1 → 2 → 0），
-        // 第一张到最前、落同一环位。
+        // 循环移位二：点第一张——当前最前是第二张，第一张在
+        // 右侧环位，沿反方向步进一格（最前 1 → 0），第一张
+        // 到最前、落同一环位。
         click_stack_card(&mut live, "startup-row-0", c2.0);
         wait_stack_top(&mut live, "startup-stack-info-0");
         {

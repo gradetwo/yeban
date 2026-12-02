@@ -29,6 +29,7 @@ use yeban_ui_test_port::Size;
 use yeban_ui_test_port::image::Rect;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::LivePort;
+use yeban_ui_test_port::{PointerButton, UiTestPort as _};
 
 const NOW_MS: u64 = 1_700_000_000_000;
 
@@ -136,12 +137,92 @@ fn wait_stack_top(live: &mut LivePort<yeban_app::ui::MainWindow>, row: usize) {
     }
 }
 
+/// 当前最前行号：控件树里只有它的 `startup-stack-info-*` 可见。
+fn stack_top(live: &mut LivePort<yeban_app::ui::MainWindow>, count: usize) -> Option<usize> {
+    let tree = live.refresh_tree(None).expect("读最前行号时重抓控件树");
+    (0..count).find(|index| {
+        tree.find_by_id(&format!("startup-stack-info-{index}"))
+            .is_some()
+    })
+}
+
+/// 逐步记录最前行号，断言整条序列与预期逐值一致；每一步之间
+/// 只做计时器/动画泵与短睡眠，不跳过中间格。到位后再泵 450ms
+/// 让最后一格 200ms 的滑动动画落定。
+fn wait_stack_sequence(
+    live: &mut LivePort<yeban_app::ui::MainWindow>,
+    start: usize,
+    expected: &[usize],
+    count: usize,
+    label: &str,
+) -> Vec<usize> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let mut seen = vec![start];
+    loop {
+        slint::platform::update_timers_and_animations();
+        if let Some(current) = stack_top(live, count) {
+            if seen.last().copied() != Some(current) {
+                seen.push(current);
+            }
+            assert!(
+                seen.len() <= expected.len() && seen[..] == expected[..seen.len()],
+                "{label} 步进序列偏离预期：已见 {seen:?}，预期 {expected:?}"
+            );
+            if seen.len() == expected.len() {
+                break;
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{label} 15 秒内未走完预期序列 {expected:?}，已见 {seen:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let settle_until = std::time::Instant::now() + std::time::Duration::from_millis(450);
+    while std::time::Instant::now() < settle_until {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    eprintln!("{label} 步进序列: {seen:?}");
+    seen
+}
+
+/// 点目标封面的上沿露角：环上背面卡沿椭圆上半弧展开，目标顶边
+/// 高于最前封面；再按目标相对最前封面的左右取外侧上角，避开
+/// 相邻卡与最前封面的覆盖区。
+fn click_stack_row(live: &mut LivePort<yeban_app::ui::MainWindow>, row: usize, front: usize) {
+    let (target, front_bounds) = {
+        let tree = live.refresh_tree(None).expect("点堆叠封面前重抓控件树");
+        let target = tree
+            .find_by_id(&format!("startup-row-{row}"))
+            .unwrap_or_else(|| panic!("第 {row} 张封面必须在控件树里"))
+            .bounds
+            .expect("目标封面必须有几何包围盒");
+        let front = tree
+            .find_by_id(&format!("startup-row-{front}"))
+            .unwrap_or_else(|| panic!("最前第 {front} 张封面必须在控件树里"))
+            .bounds
+            .expect("最前封面必须有几何包围盒");
+        (target, front)
+    };
+    let target_mid = target.x + target.width as i32 / 2;
+    let front_mid = front_bounds.x + front_bounds.width as i32 / 2;
+    let x = if target_mid < front_mid {
+        24.0
+    } else {
+        target.width as f64 - 24.0
+    };
+    live.dispatch_pointer_down(&format!("startup-row-{row}"), x, 8.0, PointerButton::Left)
+        .expect("目标封面外侧上角必须可按下");
+    live.dispatch_pointer_up(PointerButton::Left)
+        .expect("释放必须送达");
+}
+
 #[test]
 fn stack_front_title_fully_visible_for_all_eight_demos() {
     use yeban_app::bridge::ViewState;
     use yeban_app::scene::DemoScene;
     use yeban_app::undo::{UndoPort, UndoSession};
-    use yeban_ui_test_port::{PointerButton, UiTestPort as _};
 
     let scratch = Scratch::new();
     let roots = TemplateRoots {
@@ -251,9 +332,21 @@ fn stack_front_title_fully_visible_for_all_eight_demos() {
     const TITLE_DY: i32 = 2;
     const TITLE_H: i32 = 26;
 
+    // 方向/步数判据：8 张时，最前 7 点右侧第 4 张（环上短路径
+    // 为反方向 7→6→5→4，共 3 格）；再从 4 点左侧第 7 张（正方向
+    // 4→5→6→7，共 3 格）。两步都逐格记录，不许跳格或反向。
+    wait_stack_top(&mut live, 7);
+    eprintln!("5003 direction start top=7");
+    click_stack_row(&mut live, 4, 7);
+    let right = wait_stack_sequence(&mut live, 7, &[7, 6, 5, 4], TITLES.len(), "right/reverse");
+    assert_eq!(right, vec![7, 6, 5, 4], "右侧点击必须走反方向 7→6→5→4");
+    click_stack_row(&mut live, 7, 4);
+    let left = wait_stack_sequence(&mut live, 4, &[4, 5, 6, 7], TITLES.len(), "left/forward");
+    assert_eq!(left, vec![4, 5, 6, 7], "左侧点击必须走正方向 4→5→6→7");
+
     // 逐首转到最前并断言标题框完全落在堆叠 Flickable 视口内。
     // 默认最前 = 最后一行（行 7《雨声太吵》）；每步点当前 slot-1 卡
-    // （左环位露边）的左沿，顶层沿环次序前进一格。
+    // （左环位露边）的左沿，顶层沿正方向前进一格。
     let mut top: usize = 7;
     for step in 0..8usize {
         let expected = TITLES[top];

@@ -77,6 +77,10 @@ export component StartupChooserDialog inherits Rectangle {
     in-out property <int> demo-stack-top: -1;
     // 堆叠模式的步进目标行号；-1 = 空转无目标（已到位）。
     in-out property <int> demo-stack-target: -1;
+    // 本次点选走环上较短路径的方向：+1 = 顶层行号递增
+    // （目标在左半环/正方向），-1 = 递减（目标在右半环/反方向）。
+    // 环上等距（偶数张、正对面）时取 +1，保证同输入同方向。
+    in-out property <int> demo-stack-step: 1;
 
     callback category-selected(int);
     callback entry-activated(int);
@@ -217,7 +221,9 @@ export component StartupChooserDialog inherits Rectangle {
 
     // 堆叠模式点选（循环移位）：收起详情、同步选中态，把被点
     // 行记为步进目标；顶层行号先物化（-1 时物化为默认的最后
-    // 一行），再由堆叠内的 Timer 逐格把目标转到最前。被点行
+    // 一行）。方向由目标在环上的位置决定：取环上较短路径，
+    // 目标在左半环沿 +1（正方向）逐格转，目标在右半环沿 -1
+    // （反方向）逐格转；正对面（偶数张、等距）取 +1。被点行
     // 已在最前时目标直接清空、不动。
     function stack-bring-to-front(row-index: int, entry-index: int) {
         root.demo-expanded-extra = 0px;
@@ -226,7 +232,14 @@ export component StartupChooserDialog inherits Rectangle {
         if (root.demo-stack-top < 0) {
             root.demo-stack-top = root.rows.length - 1;
         }
-        root.demo-stack-target = row-index == root.demo-stack-top ? -1 : row-index;
+        let count = root.rows.length;
+        if (count <= 1 || row-index == root.demo-stack-top) {
+            root.demo-stack-target = -1;
+        } else {
+            let forward = Math.mod(row-index - root.demo-stack-top + count, count);
+            root.demo-stack-step = forward <= count - forward ? 1 : -1;
+            root.demo-stack-target = row-index;
+        }
     }
 
     background: Tokens.mask-black.with-alpha(0.65);
@@ -1869,14 +1882,16 @@ export component StartupChooserDialog inherits Rectangle {
             // 声称「倾斜已验」。
             //
             // 切换 = 循环移位（转盘式）：点任意露出的封面不直
-            // 接换位，而是把目标记进 demo-stack-target，下方
-            // Timer 每 210ms 让顶层沿环次序前进一格，每格全部
-            // 封面同时 animate 到相邻槽位（x / y /
-            // transform-rotation 各 200ms），直到被点封面转到
-            // 最前。选中态在点击时即写 selected-entry（与架子
+            // 接换位，而是把目标记进 demo-stack-target，并记下
+            // 环上较短路径的方向 demo-stack-step（目标在右半环
+            // 走 -1，目标在左半环走 +1）；下方 Timer 每 210ms
+            // 让顶层沿该方向前进一格，每格全部封面同时 animate
+            // 到相邻槽位（x / y / transform-rotation 各 200ms），
+            // 直到被点封面转到最前。步数多时总时长按步数增长，
+            // 不加速。选中态在点击时即写 selected-entry（与架子
             // 同一口径），信息块只跟顶层走、逐格换人；双击 =
-            // 打开，语义不变。切回架子再切回来，top / target
-            // 都留在根上，步进会自己走完，状态 sane。
+            // 打开，语义不变。切回架子再切回来，top / target /
+            // step 都留在根上，步进会自己走完，状态 sane。
             //
             // 注：Slint 的 Math.sin / Math.cos 入参是 angle 型
             // （写 theta * 1deg；内建实现再转弧度求值，
@@ -1900,14 +1915,14 @@ export component StartupChooserDialog inherits Rectangle {
                 content-height: max(self.height, self.stage-h + 104px + (root.demo-expanded-index == self.top ? root.demo-expanded-extra : 0px));
                 interactive: true;
 
-                // 转盘步进：目标行未到最前就每 210ms 前进一格，
-                // 到位即清目标停转。target 越界（行数变少）时
-                // running 恒假，不会空转。
+                // 转盘步进：目标行未到最前就每 210ms 沿本单点选
+                // 算出的最短方向前进一格，到位即清目标停转。target
+                // 越界（行数变少）时 running 恒假，不会空转。
                 Timer {
                     interval: 210ms;
                     running: root.demo-stack-target >= 0 && root.demo-stack-target < demo-stack.count && demo-stack.count > 1 && root.demo-stack-target != demo-stack.top;
                     triggered => {
-                        root.demo-stack-top = Math.mod(demo-stack.top + 1, demo-stack.count);
+                        root.demo-stack-top = Math.mod(demo-stack.top + root.demo-stack-step + demo-stack.count, demo-stack.count);
                         if (root.demo-stack-top == root.demo-stack-target) {
                             root.demo-stack-target = -1;
                         }
