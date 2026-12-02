@@ -157,6 +157,54 @@ pub struct DemoEntry {
     pub download: Option<DemoDownloadState>,
 }
 
+/// ⭐ T-FIX-2004182：双击演示条目时的三岔门（纯函数，判据与宿主共用）。
+///
+/// Wang 2026-12-01 裁决后只剩下载条右侧一个入口：未下载 / 失败（含"标着已下载
+/// 但文件不在"的残态）⇒ 先弹「是否下载」确认；正在下载 ⇒ 不重复起下载、只报
+/// 当前状态；其余（已下载且文件在盘 / 本地文件型 demo / 内置样本）⇒ 直接打开。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoOpenGate {
+    /// 直接打开（已下载就位，或本地文件型 / 内置样本没有下载这一步）。
+    Open,
+    /// 先问「下不下」；选是才起下载，下完自动打开。
+    ConfirmDownload,
+    /// 正在下载：不重复起下载，只在下载条/回执里报当前进度。
+    Downloading,
+}
+
+/// 双击演示条目的判定。`local_file` = 条目有磁盘落点且清单里没有下载态
+/// （本地文件型 demo 没有下载态，恒 Open）。
+#[must_use]
+pub fn demo_open_gate(
+    download: Option<&DemoDownloadState>,
+    local_file_present: bool,
+) -> DemoOpenGate {
+    match download {
+        // 本地文件型 demo / 内置样本：没有下载概念，按既有打开路径走
+        // （文件缺失由打开腿响亮报错，⛔ 不在这里假装能下）。
+        None => {
+            let _ = local_file_present;
+            DemoOpenGate::Open
+        }
+        Some(DemoDownloadState::Downloading { .. }) => DemoOpenGate::Downloading,
+        // 已下载但落点不在（被手删 / 残留）：按未下载处理，先问再下。
+        Some(DemoDownloadState::Downloaded) if local_file_present => DemoOpenGate::Open,
+        Some(DemoDownloadState::NotDownloaded | DemoDownloadState::Failed(_)) => {
+            DemoOpenGate::ConfirmDownload
+        }
+        Some(DemoDownloadState::Downloaded) => DemoOpenGate::ConfirmDownload,
+    }
+}
+
+/// ⭐ T-FIX-2004182：下载终态是否该自动打开工程（纯函数）。
+///
+/// 只有「本次下载确实是由确认面板 / 下载按钮起的那一条（pending 命中）且成功」
+/// 才打开；失败 / 取消 / 别的条目的进度事件一律不打开（⛔ 半成品不入工程）。
+#[must_use]
+pub fn download_settles_open(pending: Option<usize>, index: usize, ok: bool) -> bool {
+    ok && pending == Some(index)
+}
+
 /// 官方 demo 的下载态（T-FIX-951）：只有命中
 /// [`crate::demo_download::DEMOS`] 固定清单的条目才有值；用户自己放进
 /// `YEBAN_DEMOS_DIR` 的普通 demo 恒为 `None`（它们是本地文件，没有下载这一步）。

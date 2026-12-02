@@ -2826,3 +2826,12 @@ msgstr "Nouveau projet vide (Ctrl+N)"
 
 msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
 msgstr "+ Nouvelle piste de synthé MIDI (Ctrl+Shift+N)"
+
+msgid "下载并打开这首 demo？"
+msgstr "Télécharger et ouvrir cette démo ?"
+
+msgid "将下载该工程与随包音源；下什么、多大、进度、成功或失败都在底部下载条显示，可随时取消。下载完成后自动打开工程。"
+msgstr "Le projet et ses instruments inclus vont être téléchargés ; ce qui est téléchargé, sa taille, la progression et le succès ou l'échec s'affichent dans la barre de téléchargement en bas, annulation possible à tout moment. Le projet s'ouvre automatiquement à la fin du téléchargement."
+
+msgid "下载并打开"
+msgstr "Télécharger et ouvrir"

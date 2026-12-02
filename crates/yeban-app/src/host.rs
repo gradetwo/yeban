@@ -16461,7 +16461,7 @@ fn apply_demo_download_event(
     data: &Rc<RefCell<crate::startup_chooser::ChooserData>>,
     search: &Rc<RefCell<String>>,
     flags: &Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
-    quick_play_pending: &Rc<RefCell<Option<usize>>>,
+    open_after_download: &Rc<RefCell<Option<usize>>>,
     incoming: DemoDownloadUiEvent,
 ) {
     use crate::demo_download::DownloadEvent;
@@ -16530,40 +16530,29 @@ fn apply_demo_download_event(
     ui.set_startup_selected_entry(selected);
     if let Some(fields) = terminal_fields {
         let ok = fields.iter().any(|field| field == "outcome=ok");
+        if !ok && open_after_download.borrow().as_ref() == Some(&entry_index) {
+            // 失败 / 取消：清掉「下完打开」意图，⛔ 不让半成品冒充已下载被打开。
+            *open_after_download.borrow_mut() = None;
+        }
         let receipt = module_receipt("startup-chooser", &fields);
         apply_module_receipt(ui, &receipt, ok);
         module_trace("startup-chooser", started, &receipt);
-        // ⭐ T-FIX-2003006：一键试听的下载腿成功 ⇒ 自动打开并起播（⛔ 不再要求第二次点击）。
-        if ok && quick_play_pending.borrow().as_ref() == Some(&entry_index) {
-            *quick_play_pending.borrow_mut() = None;
-            quick_play_demo(ui, data, search, entry_index);
+        // ⭐ T-FIX-2004182：确认 / 下载按钮起的那次下载成功 ⇒ 自动打开工程
+        // （走既有 entry-activated 打开腿；打开成功后若仍有缺失音源，由那条
+        // 腿既有缺失音源救援面板接管并保持可见，⛔ 不静默无声打开）。
+        if crate::startup_chooser::download_settles_open(
+            *open_after_download.borrow(),
+            entry_index,
+            ok,
+        ) {
+            *open_after_download.borrow_mut() = None;
+            ui.set_startup_open_status("demo 已下载，正在打开…".into());
+            ui.set_startup_open_loading(true);
+            ui.invoke_startup_entry_activated(entry_index as i32);
+            if ui.get_startup_chooser_open() {
+                ui.set_startup_open_loading(false);
+            }
         }
-    }
-}
-
-/// ⭐ T-FIX-2003006：一键试听的「打开 + 起播」腿。
-///
-/// 复用**既有**的 `startup-entry-activated` 回调（不新造换工程路径），只在它成功后
-/// （选择器已关）触发既有的 `toggle-play`；失败时保持选择器打开并显示原因，
-/// ⛔ 不假装播放已开始。下载/打开全程由下载条三格与 `open-*` 三格持续可见。
-fn quick_play_demo(
-    ui: &MainWindow,
-    data: &Rc<RefCell<crate::startup_chooser::ChooserData>>,
-    search: &Rc<RefCell<String>>,
-    index: usize,
-) {
-    ui.set_startup_category(STARTUP_CATEGORY_DEMOS);
-    ui.set_startup_selected_entry(index as i32);
-    apply_startup_category(ui, &data.borrow(), STARTUP_CATEGORY_DEMOS, &search.borrow());
-    ui.set_startup_open_status("正在打开 demo…".into());
-    ui.set_startup_open_loading(true);
-    ui.invoke_startup_entry_activated(index as i32);
-    if ui.get_startup_chooser_open() {
-        // 打开失败：选择器仍开着，既有失败回执已写明原因；这里只收起 loading。
-        ui.set_startup_open_loading(false);
-    } else {
-        ui.set_startup_open_status("demo 已就绪，正在播放".into());
-        ui.invoke_toggle_play();
     }
 }
 
@@ -16684,8 +16673,9 @@ pub fn wire_startup_chooser(
     let download_events: std::sync::Arc<
         std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>,
     > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
-    // ⭐ T-FIX-2003006：一键试听等待下载的条目（Some = 下载完成后自动打开并起播）。
-    let quick_play_pending: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
+    // ⭐ T-FIX-2004182：等待下载完成后自动打开的条目（Some = 本次下载由确认面板 /
+    // 下载按钮发起，成功即打开；失败/取消清空，⛔ 不留下自动打开意图）。
+    let open_after_download: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
 
     // 工作线程塞事件 ⇒ 请求 UI 线程排空（与 midi-in / instrument-probe 同款）。
     {
@@ -16694,7 +16684,7 @@ pub fn wire_startup_chooser(
         let search_drain = Rc::clone(&search_query);
         let flags_drain = Rc::clone(&download_flags);
         let events_drain = std::sync::Arc::clone(&download_events);
-        let quick_drain = Rc::clone(&quick_play_pending);
+        let open_drain = Rc::clone(&open_after_download);
         ui.on_startup_demo_download_drain_requested(move || {
             let Some(ui) = weak.upgrade() else { return };
             let batch: Vec<DemoDownloadUiEvent> = {
@@ -16709,7 +16699,7 @@ pub fn wire_startup_chooser(
                     &data_drain,
                     &search_drain,
                     &flags_drain,
-                    &quick_drain,
+                    &open_drain,
                     event,
                 );
             }
@@ -16723,6 +16713,7 @@ pub fn wire_startup_chooser(
         let search_dl = Rc::clone(&search_query);
         let flags_dl = Rc::clone(&download_flags);
         let events_dl = std::sync::Arc::clone(&download_events);
+        let open_dl = Rc::clone(&open_after_download);
         ui.on_startup_demo_download(move |index| {
             let Some(ui) = weak.upgrade() else { return };
             let started = std::time::Instant::now();
@@ -16768,6 +16759,9 @@ pub fn wire_startup_chooser(
             };
             let url = crate::demo_download::project_url(&crate::demo_download::remote_base(), spec);
             let cancel = crate::demo_download::CancelFlag::new();
+            // T-FIX-2004182：从这里起的下载一律「下完打开」（确认面板与下载按钮两个入口）；
+            // 失败/取消由事件处理腿清空，⛔ 不让残留意图把半成品当已下载打开。
+            *open_dl.borrow_mut() = Some(idx);
             flags_dl.borrow_mut().insert(idx, cancel.clone());
 
             // 同步写一次"下载中/0 B" ⇒ 点击后立刻可观察，不靠线程竞态。
@@ -16816,45 +16810,46 @@ pub fn wire_startup_chooser(
         });
     }
 
-    // ⭐ T-FIX-2003006：一键试听（新用户最短路径）。
-    // - 已有 demo / 本地文件型 demo ⇒ 直接走既有激活回调 + 起播；
-    // - 未下载 ⇒ 记下 pending，再走**既有**下载回调（进度/失败/取消三格全程可见），
-    //   下载成功由 apply_demo_download_event 自动接上「打开 + 起播」。
+    // ⭐ T-FIX-2004182：双击未下载官方 demo 的确认面板。
+    // - 选是 ⇒ 关面板，走**既有**下载回调（进度/取消/失败重试照旧），
+    //   完成腿自动打开工程；
+    // - 选否 ⇒ 只关面板，不起下载、不打开，停留在选择页（当前工程一位没动）。
     {
         let weak = ui.as_weak();
-        let data_quick = Rc::clone(&data);
-        let search_quick = Rc::clone(&search_query);
-        let pending_quick = Rc::clone(&quick_play_pending);
-        ui.on_startup_demo_quick_play(move |requested| {
+        ui.on_startup_demo_confirm_download(move |index| {
             let Some(ui) = weak.upgrade() else { return };
-            let demos = data_quick.borrow().demos.clone();
-            // 选择口径与判据共用同一个纯函数（用户选中 → 官方 → 本地）。
-            let index = crate::startup_chooser::recommended_demo_index(
-                &demos,
-                usize::try_from(requested).ok(),
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            ui.set_startup_demo_confirm_open(false);
+            ui.set_startup_selected_entry(index);
+            ui.invoke_startup_demo_download(index);
+            let title = slint::Model::row_data(&ui.get_startup_rows(), idx)
+                .map_or_else(String::new, |row| row.label.to_string());
+            let receipt = module_receipt(
+                "startup-chooser",
+                &[
+                    "outcome=ok".to_owned(),
+                    "demo-confirm=download".to_owned(),
+                    format!("demo={title}"),
+                    "demo-download=started".to_owned(),
+                ],
             );
-            let Some(index) = index else {
-                let receipt = module_receipt(
-                    "startup-chooser",
-                    &module_error_fields("demo-quick-play", "演示清单为空，无法一键试听"),
-                );
-                apply_module_receipt(&ui, &receipt, false);
-                return;
-            };
-            let ready = demos
-                .get(index)
-                .and_then(|entry| entry.download.as_ref())
-                .is_none_or(|state| {
-                    matches!(state, crate::startup_chooser::DemoDownloadState::Downloaded)
-                });
-            if ready {
-                *pending_quick.borrow_mut() = None;
-                quick_play_demo(&ui, &data_quick, &search_quick, index);
-            } else {
-                *pending_quick.borrow_mut() = Some(index);
-                ui.set_startup_selected_entry(index as i32);
-                ui.invoke_startup_demo_download(index as i32);
-            }
+            apply_module_receipt(&ui, &receipt, true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_startup_demo_confirm_cancel(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_startup_demo_confirm_open(false);
+            let receipt = module_receipt(
+                "startup-chooser",
+                &[
+                    "outcome=ok".to_owned(),
+                    "demo-confirm=declined".to_owned(),
+                    "demo-download=not-started".to_owned(),
+                ],
+            );
+            apply_module_receipt(&ui, &receipt, true);
         });
     }
 
@@ -17057,6 +17052,45 @@ pub fn wire_startup_chooser(
                         );
                         return;
                     };
+                    // ⭐ T-FIX-2004182：官方 demo 先过「双击三岔门」——
+                    // 未下载 / 失败 / 残态（标着已下载但文件不在）⇒ 弹确认面板，
+                    // 不直接走打开腿（修前双击会因本地文件不存在失败、不弹确认）；
+                    // 正在下载 ⇒ 只报当前状态、不重复起下载；已下载就位 / 本地
+                    // 文件型 demo ⇒ 原样打开（本地 demo 没有下载这一步）。
+                    let file_present = match &demo.source {
+                        crate::startup_chooser::DemoSource::File(path) => path.exists(),
+                        crate::startup_chooser::DemoSource::Builtin(_) => true,
+                    };
+                    match crate::startup_chooser::demo_open_gate(
+                        demo.download.as_ref(),
+                        file_present,
+                    ) {
+                        crate::startup_chooser::DemoOpenGate::ConfirmDownload => {
+                            ui.set_startup_demo_confirm_index(index);
+                            ui.set_startup_demo_confirm_open(true);
+                            ui.set_startup_selected_entry(index);
+                            let receipt = module_receipt(
+                                "startup-chooser",
+                                &[
+                                    "outcome=ok".to_owned(),
+                                    "demo-open=confirm-download".to_owned(),
+                                    "demo-download=not-started".to_owned(),
+                                ],
+                            );
+                            apply_module_receipt(&ui, &receipt, true);
+                            module_trace("startup-chooser", started, &receipt);
+                            return;
+                        }
+                        crate::startup_chooser::DemoOpenGate::Downloading => {
+                            fail(
+                                &ui,
+                                "demo-downloading",
+                                "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程",
+                            );
+                            return;
+                        }
+                        crate::startup_chooser::DemoOpenGate::Open => {}
+                    }
                     match demo.source {
                         crate::startup_chooser::DemoSource::Builtin(sample) => {
                             let mut project = sample.project();

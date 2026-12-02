@@ -1047,6 +1047,9 @@ export component MainWindow inherits Window {
     in property <int> startup-demo-download-state: 0;
     in property <string> startup-demo-download-progress: "";
     in property <string> startup-demo-download-title: "";
+    // ⭐ T-FIX-2004182：双击未下载官方 demo 的确认面板开关与条目下标（宿主写）。
+    in-out property <bool> startup-demo-confirm-open: false;
+    in property <int> startup-demo-confirm-index: -1;
     in-out property <int> startup-selected-entry: -1;
     // 启动选择器搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> startup-search-text: "";
@@ -1428,8 +1431,9 @@ export component MainWindow inherits Window {
     callback startup-demo-download(int);
     callback startup-demo-cancel-download(int);
     callback startup-demo-download-drain-requested();
-    // ⭐ T-FIX-2003006：一键试听（宿主自选 demo → 自动下载 → 自动打开并播放）。
-    callback startup-demo-quick-play(int);
+    // ⭐ T-FIX-2004182：确认面板「下载并打开」/「取消」。
+    callback startup-demo-confirm-download(int);
+    callback startup-demo-confirm-cancel();
     callback startup-cycle-key(int);
     callback startup-entry-activated(int);
     callback startup-new-project();
@@ -3584,6 +3588,8 @@ export component MainWindow inherits Window {
             demo-download-state: root.startup-demo-download-state;
             demo-download-progress: root.startup-demo-download-progress;
             demo-download-title: root.startup-demo-download-title;
+            demo-confirm-open: root.startup-demo-confirm-open;
+            demo-confirm-index: root.startup-demo-confirm-index;
             open-loading: root.startup-open-loading;
             open-progress: root.startup-open-progress;
             open-status: root.startup-open-status;
@@ -3597,7 +3603,8 @@ export component MainWindow inherits Window {
             rate-index <=> root.startup-rate-index;
             category-selected(c) => { root.startup-category-selected(c); }
             demo-download(i) => { root.startup-demo-download(i); }
-            demo-quick-play(i) => { root.startup-demo-quick-play(i); }
+            demo-confirm-download(i) => { root.startup-demo-confirm-download(i); }
+            demo-confirm-cancel => { root.startup-demo-confirm-cancel(); }
             demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }
             demo-cancel-download(i) => { root.startup-demo-cancel-download(i); }
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }

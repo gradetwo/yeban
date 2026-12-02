@@ -3694,11 +3694,27 @@ impl ElementRegistry {
             "取消打开工程",
             false,
         );
+        // T-FIX-2004182：一键试听按钮已撤销（Wang 2026-12-01 裁决），换成双击未下载
+        // 官方 demo 的「先问再下」确认面板；两个按钮与面板本身都要可寻址。
         registry.add(
-            "startup-demo-quick-play-button",
+            "startup-demo-confirm-panel",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "演示工程下载确认面板（下载并打开 / 取消）",
+            false,
+        );
+        registry.add(
+            "startup-demo-confirm-download-button",
             ElementKind::Button,
             "dialogs/startup_chooser.slint",
-            "一键试听演示工程",
+            "确认下载并打开演示工程",
+            false,
+        );
+        registry.add(
+            "startup-demo-confirm-cancel-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "取消演示工程下载确认",
             false,
         );
         registry.add(
