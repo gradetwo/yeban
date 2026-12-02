@@ -644,10 +644,11 @@ fn recording_without_audio_track_is_loud_and_changes_nothing() {
     let scratch = Scratch::new("no-audio-331");
     let project = default_project();
     assert!(
-        project
-            .tracks
-            .values()
-            .all(|track| track.kind != TrackKind::Audio),
+        !project.tracks.is_empty()
+            && project
+                .tracks
+                .values()
+                .all(|track| track.kind != TrackKind::Audio),
         "夹具前提：默认工程没有音频轨"
     );
     let (_tier1, ui, port) = assemble(project.clone());
