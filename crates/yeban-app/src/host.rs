@@ -47428,3 +47428,207 @@ mod save_as_default_name_tests {
         assert_eq!(name.chars().count(), 100 + ".yeban".chars().count());
     }
 }
+
+/// T-FIX-458 acceptance pin, added during the T-FIX-2004656 rework.
+///
+/// The premise of that rework ("this change never reached main") did **not** hold:
+/// `origin/main` at `79550b31` already contains the structured status enums and the
+/// nine-language templates documented in `docs/app-i18n-notes.md` §17, and the call
+/// sites already render through `current_language()`. This pin does not re-fix
+/// anything; it keeps the six T-FIX-458 acceptance surfaces from silently
+/// regressing to Chinese under `EnUs` while the rework is reviewed.
+#[cfg(test)]
+mod t_fix_458_acceptance_pin {
+    use super::{
+        SoundLibraryDeleteStatus, SoundLibraryDownloadOutcome, SoundLibraryDownloadStatus,
+        SoundLibraryScanStatus, SoundLibraryUsePackStatus,
+    };
+    use crate::cli::Language::{EnUs, ZhCn};
+
+    fn assert_english(text: &str, needles: &[&str]) {
+        assert!(
+            !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+            "EnUs status line still contains Han characters: {text}"
+        );
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "EnUs status line is missing {needle:?}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn download_and_catalog_statuses_render_english() {
+        // Bullet 1/2: single-pack and download-all callback status lines.
+        assert_english(
+            &SoundLibraryDownloadStatus::PackNotFound.text_in(EnUs),
+            &["Cannot find this sound pack"],
+        );
+        assert_english(
+            &SoundLibraryDownloadStatus::AlreadyDownloading.text_in(EnUs),
+            &["already in progress"],
+        );
+        assert_english(
+            &SoundLibraryDownloadStatus::CatalogLoading.text_in(EnUs),
+            &["catalog is still loading"],
+        );
+        assert_english(
+            &SoundLibraryDownloadStatus::AllInstalled.text_in(EnUs),
+            &["already installed"],
+        );
+        assert_english(
+            &SoundLibraryDownloadStatus::Started {
+                total: 2,
+                total_bytes: 1_000,
+            }
+            .text_in(EnUs),
+            &["Starting download", "Sounds: 2"],
+        );
+    }
+
+    #[test]
+    fn download_outcomes_render_english() {
+        // Bullet 2: installed label, progress tick and batch summaries.
+        assert_english(
+            &SoundLibraryDownloadOutcome::Installed {
+                name: "ext-pack".to_string(),
+            }
+            .text_in(EnUs),
+            &["Installed: ext-pack"],
+        );
+        assert_english(
+            &SoundLibraryDownloadOutcome::Progress {
+                index: 2,
+                total: 3,
+                pack_name: "ext-pack".to_string(),
+            }
+            .text_in(EnUs),
+            &["Item 2 / 3", "ext-pack"],
+        );
+        assert_english(
+            &SoundLibraryDownloadOutcome::AllDone { done: 3 }.text_in(EnUs),
+            &["All installed", "Sounds: 3"],
+        );
+        assert_english(
+            &SoundLibraryDownloadOutcome::Partial {
+                done: 2,
+                total: 3,
+                failed: 1,
+                first_error: "connection reset".to_string(),
+            }
+            .text_in(EnUs),
+            &[
+                "Done: 2 / 3",
+                "Failed: 1",
+                "First failure: connection reset",
+            ],
+        );
+    }
+
+    #[test]
+    fn over_declared_download_readout_renders_english() {
+        // Bullet 3: over-declared-total branch of format_download_readout.
+        assert_english(
+            &crate::sound_library::format_download_readout_in(-1, 1024, Some(1000), None, EnUs),
+            &["1.0 KiB", "declared 1000 B", "over by 24 B"],
+        );
+    }
+
+    #[test]
+    fn delete_statuses_render_english() {
+        // Bullet 4: deleted, and deleted-while-in-use.
+        assert_english(
+            &SoundLibraryDeleteStatus::Deleted {
+                name: "ext-lib".to_string(),
+            }
+            .text_in(EnUs),
+            &["Deleted: ext-lib"],
+        );
+        assert_english(
+            &SoundLibraryDeleteStatus::DeletedInUse {
+                name: "ext-lib".to_string(),
+                tracks: vec!["Track 1".to_string(), "Track 2".to_string()],
+            }
+            .text_in(EnUs),
+            &[
+                "Deleted “ext-lib”",
+                "Tracks using it: 2",
+                "They will now be silent",
+            ],
+        );
+    }
+
+    #[test]
+    fn use_on_track_statuses_render_english() {
+        // Bullet 5: all four "use on current track" exits.
+        assert_english(
+            &SoundLibraryUsePackStatus::NoUndoSession.text_in(EnUs),
+            &["no undo session", "Use on current track"],
+        );
+        assert_english(
+            &SoundLibraryUsePackStatus::NoTrack.text_in(EnUs),
+            &["mixer has no usable track"],
+        );
+        assert_english(
+            &SoundLibraryUsePackStatus::Incomplete {
+                pack_name: "ext-pack".to_string(),
+            }
+            .text_in(EnUs),
+            &["is incompletely installed", "specify the file manually"],
+        );
+        assert_english(
+            &SoundLibraryUsePackStatus::Applied {
+                pack_name: "ext-pack".to_string(),
+                track_name: "Track 1".to_string(),
+            }
+            .text_in(EnUs),
+            &["“ext-pack” is now used on “Track 1”"],
+        );
+    }
+
+    #[test]
+    fn scan_failure_status_renders_english_and_chinese_is_unchanged() {
+        // Bullet 6: installed-snapshot scan failure.
+        assert_english(
+            &SoundLibraryScanStatus::ScanFailed {
+                error: "permission denied".to_string(),
+            }
+            .text_in(EnUs),
+            &["Sound library scan failed: permission denied"],
+        );
+
+        // Chinese templates stay byte-identical.
+        assert_eq!(
+            SoundLibraryDownloadStatus::PackNotFound.text_in(ZhCn),
+            "找不到这个音源包（目录可能已刷新，请重试）"
+        );
+        assert_eq!(
+            SoundLibraryDownloadOutcome::Progress {
+                index: 2,
+                total: 3,
+                pack_name: "ext-pack".to_string(),
+            }
+            .text_in(ZhCn),
+            "第 2 / 3 个 · ext-pack"
+        );
+        assert_eq!(
+            SoundLibraryDeleteStatus::Deleted {
+                name: "ext-lib".to_string(),
+            }
+            .text_in(ZhCn),
+            "已删除：ext-lib"
+        );
+        assert_eq!(
+            SoundLibraryUsePackStatus::NoUndoSession.text_in(ZhCn),
+            "这个装配没有撤销会话，用不了「用到当前轨」。"
+        );
+        assert_eq!(
+            SoundLibraryScanStatus::ScanFailed {
+                error: "permission denied".to_string(),
+            }
+            .text_in(ZhCn),
+            "音源库扫描失败：permission denied"
+        );
+    }
+}
