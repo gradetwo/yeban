@@ -34,7 +34,7 @@
 ### 3.2 常用开发指令
 ```bash
 # 1. 检出代码
-git clone https://github.com/yeban-daw/yeban.git
+git clone https://github.com/gradetwo/yeban.git
 cd yeban
 
 # 2. 运行完整工作区单元测试与属性测试
