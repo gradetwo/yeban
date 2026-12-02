@@ -9,6 +9,9 @@ Checks:
 3. HELP-MAP.tsv presence and anchor counts per volume (reported loudly;
    blocking only when --strict-help-map is passed after main integration).
 4. Optional external URL reachability check via scripts/gates/check_manual_links.py.
+5. User-guide chapter epigraph coverage: every zh/en chapter has exactly one
+   \\classquote, and the citation ledger has a row for that chapter whose
+   Chinese quote matches the rendered zh/en call.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from pathlib import Path
 
 VOLUMES = ("user-guide", "instruments", "music-theory", "arrangement", "mixing")
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".svg", ".pdf"}
+CLASSQUOTE_RE = re.compile(r"\\classquote\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}(?:\[([^\]]*)\])?")
 
 
 def count_screenshots(root: Path) -> tuple[int, int]:
@@ -40,6 +44,44 @@ def count_screenshots(root: Path) -> tuple[int, int]:
         if p.is_file() and p.suffix.lower() in IMG_EXTS and p.name != "main.pdf"
     )
     return placeholders, real_imgs
+
+
+def check_user_guide_epigraphs(root: Path) -> list[str]:
+    """Pin the user-guide epigraph block against the citation ledger."""
+    failures: list[str] = []
+    ledger_path = root / "common/citation-ledger.tsv"
+    ledger: dict[str, str] = {}
+    if ledger_path.is_file():
+        for line in ledger_path.read_text(encoding="utf-8").splitlines()[1:]:
+            fields = line.split("\t")
+            if len(fields) >= 2 and fields[0] == "user-guide":
+                ledger[fields[1]] = fields[2] if len(fields) > 2 else ""
+    else:
+        failures.append(f"Missing citation ledger: {ledger_path}")
+
+    for lang in ("zh", "en"):
+        chapters = sorted((root / "user-guide" / lang / "chapters").glob("ch??-*.tex"))
+        print(f"[citations] {lang}: chapters={len(chapters)}")
+        if len(chapters) != 11:
+            failures.append(f"user-guide/{lang}: expected 11 chapters, found {len(chapters)}")
+        for tex in chapters:
+            text = tex.read_text(encoding="utf-8")
+            matches = CLASSQUOTE_RE.findall(text)
+            rel = tex.relative_to(root).as_posix()
+            if len(matches) != 1:
+                failures.append(f"{rel}: expected exactly 1 classquote, found {len(matches)}")
+                continue
+            quote, source, gloss, translation = matches[0]
+            if not quote or not source or not gloss:
+                failures.append(f"{rel}: empty quote/source/gloss")
+            if lang == "en" and not translation:
+                failures.append(f"{rel}: English classquote lacks translation")
+            expected = ledger.get(tex.stem)
+            if expected is None:
+                failures.append(f"{rel}: missing citation-ledger row for {tex.stem}")
+            elif expected != quote:
+                failures.append(f"{rel}: quote {quote!r} != ledger {expected!r}")
+    return failures
 
 
 def main() -> int:
@@ -86,7 +128,12 @@ def main() -> int:
     if args.strict_help_map and missing_hm:
         failures.append(f"Missing HELP-MAP.tsv in: {', '.join(missing_hm)}")
 
-    # 4. Optional external links check
+    # 4. User-guide epigraph coverage
+    citation_failures = check_user_guide_epigraphs(root)
+    print(f"[citations] failures={len(citation_failures)}")
+    failures.extend(citation_failures)
+
+    # 5. Optional external links check
     if args.check_links:
         link_script = Path("scripts/gates/check_manual_links.py")
         if link_script.is_file():
