@@ -25,8 +25,8 @@
 //!
 //! 环境变量 [`DEMOS_DIR_ENV`] 指向一个目录时，`gather` 扫描该
 //! 目录作为演示清单的唯一来源：每个 `*.yeban` 文件是一条文件型 demo，
-//! 标题、BPM 与跨度从容器真实读取（[`read_project_container`]），
-//! 读不出来的文件**响亮报错并跳过**（⛔ 不编造标题）；封面是与工程
+//! 标题、BPM 与跨度从容器真实读取（清单阶段只流式读 `project.json`，见
+//! [`read_demo_project`]），读不出来的文件**响亮报错并跳过**（⛔ 不编造标题）；封面是与工程
 //! 同名的 `.png` / `.jpg`，或同名加 `-cover` 后缀的 `.png` / `.jpg`。
 //! 曲风等专辑页字段容器里没有，由同名旁挂 `<stem>.meta.json`
 //! 提供（`genre` / `released` / `description` / `credits` /
@@ -40,10 +40,12 @@
 //! 文件名命中固定清单 ⇒ 这条是**官方 demo**：卡片从固定清单取标题、
 //! 从同名旁挂 `<stem>.meta.json` 取作者 / 轨道数 / BPM / 小节 /
 //! 时长 / 曲风等展示字段，**⛔ 不读整包**，也不受
-//! [`DEMO_LIST_MAX_BYTES`] 约束（官方 demo 23–269 MB，全部超过该闸）。
-//! 不在固定清单里的 `.yeban` 是用户手工放入的文件：照旧走体积闸，
-//! 超过 [`DEMO_LIST_MAX_BYTES`] 就只进 [`ChooserData::blocked_demos`]
-//! 并写明原因（置灰行对用户可见，可从「打开工程」直接打开）。
+//! [`DEMO_METADATA_MAX_BYTES`] 约束（官方 demo 23–269 MB，清单阶段
+//! 只读 `project.json`，见 [`read_demo_project`]）。
+//! 不在固定清单里的 `.yeban` 是用户手工放入的文件：同样只流式读
+//! `project.json`，`project.json` 条目超过 [`DEMO_METADATA_MAX_BYTES`]
+//! 才进 [`ChooserData::blocked_demos`] 并写明原因（置灰行对用户可见，
+//! 可从「打开工程」直接打开）。
 //! 官方 demo 的旁挂元数据缺失 ⇒ 对应字段留空/为 0，⛔ 不猜。
 //! 环境变量未设 ⇒ 演示清单为空（内置样本已移出清单，见上）。
 //! 文件型 demo 打开时
@@ -328,18 +330,34 @@ impl DemoCover {
     }
 }
 
-/// 演示清单阶段单文件**整体读盘**的上限（字节）。
+/// 清单阶段**只读**的 `project.json` 条目上限（字节）。
 ///
 /// 列清单只需要标题 / BPM / 轨道数 / 跨度，⛔ 不该为它把整包读进内存：
-/// 超过本上限的 `.yeban` 不进 [`ChooserData::demos`]，而是带着原因进
-/// [`ChooserData::blocked_demos`]，在选择器里显示成一条置灰行（用户仍可
-/// 从「打开工程」按路径直接打开它）。上限取 8 MiB，与模板预检同一数量级
-/// —— 只覆盖真正的"小 demo"，带音频资产的归档一律不在清单阶段读。
+/// 清单阶段只从 ZIP 的 central directory 定位 `project.json`、流式读这
+/// 一个条目（不碰音频资产），见 [`read_demo_project`]。真正的边界放在
+/// **这个条目**上：超过本上限（= 工程 JSON 本身异常大）才拒绝，理由写明
+/// 上限数字；坏文件同样进 [`ChooserData::blocked_demos`]，在选择器里显示
+/// 成一条置灰行（用户仍可从「打开工程」按路径直接打开它）。
 ///
 /// T-FIX-641：**官方 demo**（文件名命中 [`crate::demo_download::DEMOS`]
-/// 固定清单）不受本闸约束 —— 它们的卡片由固定清单 + 旁挂元数据生成，
-/// 清单阶段同样不读整包；本闸只保护用户手工放入目录的任意 `.yeban`。
-pub const DEMO_LIST_MAX_BYTES: u64 = 8 * 1024 * 1024;
+/// 固定清单）走固定清单 + 旁挂元数据，清单阶段同样不读整包。
+/// T-FIX-666：不再有"整包 ≤ 8 MiB 才进清单"的闸 —— 真实 demo 是
+/// 228–257 MB，旧闸把它们全部挡成 `blocked_demos`。
+pub const DEMO_METADATA_MAX_BYTES: u64 = 32 * 1024 * 1024;
+
+/// 清单阶段愿意读的 central directory 上限（字节）。
+///
+/// 它是"条目数量 × 约 46 字节 + 文件名"的元数据区，不是载荷；正常工程容器
+/// 只有几条（project.json / history.dag / proposals.json / 若干资产），远低于
+/// 此值。超过 ⇒ 拒绝并写明原因（⛔ 不把无界的一整段读进内存）。
+const DEMO_CENTRAL_DIRECTORY_MAX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// ZIP 本地文件头签名（APPNOTE 4.3.7，`PK\x03\x04`）。
+const ZIP_LOCAL_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x03, 0x04];
+/// ZIP central directory 头签名（APPNOTE 4.3.12，`PK\x01\x02`）。
+const ZIP_CENTRAL_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x01, 0x02];
+/// ZIP end-of-central-directory 签名（APPNOTE 4.3.16，`PK\x05\x06`）。
+const ZIP_EOCD_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
 
 /// 官方 demo 的固定清单（见 [`crate::demo_download::DEMOS`]）：按文件名
 /// 认领，大小写敏感、只认 `.yeban` 的文件名本身（不认目录层级）。
@@ -642,8 +660,9 @@ pub struct DemoScan {
 /// 路径排序，⛔ 不依赖 `read_dir` 的文件系统顺序。
 ///
 /// 两处**不读整包**的闸：目录读不了 ⇒ 一条目录级 `BlockedDemo`；单文件
-/// 体积超过 [`DEMO_LIST_MAX_BYTES`] ⇒ 不进清单、不读内容，只留一条写明
-/// 上限的 `BlockedDemo`（读整包的时机是用户点选打开，不是列清单）。
+/// 的 `project.json` 读不出（不是 ZIP / 缺条目 / 条目超过
+/// [`DEMO_METADATA_MAX_BYTES`]）⇒ 只留一条写明原因的 `BlockedDemo`
+/// （读整包的时机是用户点选打开，不是列清单）。
 fn scan_file_demos(dir: &Path) -> DemoScan {
     let mut blocked: Vec<BlockedDemo> = Vec::new();
     let read_dir = match std::fs::read_dir(dir) {
@@ -724,31 +743,19 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
     DemoScan { entries, blocked }
 }
 
-/// 从磁盘真实读取一条文件型 demo 的标题与轨道数（整包读容器 ——
-/// 实验口径，见回执）。读不出 ⇒ `Err` 写明原因，调用方把它转成
-/// [`BlockedDemo`]（置灰行）而不是静默跳过。体积超过
-/// [`DEMO_LIST_MAX_BYTES`] 的文件在这里就被拒，⛔ 不进 `fs::read`。
+/// 从磁盘真实读取一条文件型 demo 的标题与轨道数（只流式读 `project.json`，
+/// 见 [`read_demo_project`]）。读不出 ⇒ `Err` 写明原因，调用方把它转成
+/// [`BlockedDemo`]（置灰行）而不是静默跳过。⛔ 不 `fs::read` 整包 ——
+/// 归档整体多大都不影响清单。
 fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
-    // 列清单前先量体积：超过上限的归档**一个字节都不读**（否则一个坏/巨
-    // 文件就能把 UI 线程占住，容器 limits 也拦不住"已经读进内存"这件事）。
+    // 只量体积（文件元数据，不读内容）；体积只用来展示，⛔ 不再是进清单的闸。
     let len = std::fs::metadata(path)
         .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?
         .len();
-    if len > DEMO_LIST_MAX_BYTES {
-        return Err(format!(
-            "`{}` 有 {len} 字节，超过清单阶段读盘上限 {DEMO_LIST_MAX_BYTES} 字节，\
-             未读取元数据；请从「打开工程」直接打开它",
-            path.display()
-        ));
-    }
-    let bytes =
-        std::fs::read(path).map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
-    let archive = read_project_container(&bytes, &ContainerLimits::default())
-        .map_err(|error| format!("`{}` 不是可读的工程容器: {error}", path.display()))?;
-    let project = &archive.project;
+    let project = read_demo_project(path)?;
     // 封面候选（先到先得）：同名图、同名 + `-cover` 后缀图。
     let cover = same_stem_cover(path);
-    let (bars, duration_secs) = demo_span(project);
+    let (bars, duration_secs) = demo_span(&project);
     let stem = path
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -778,12 +785,299 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
     })
 }
 
+/// 从磁盘**流式**读 `project.json` 并解析成工程文档（T-FIX-666）。
+///
+/// 只碰三小段：文件末尾的 EOCD、central directory、`project.json` 那一个
+/// 条目的数据。⛔ 不 `fs::read` 整包，也⛔ 不读任何资产字节 —— 228–257 MB
+/// 的真实 demo 与 1 KB 的空工程走同一份代码、同一份耗时量级。
+///
+/// ZIP 解析刻意只覆盖本仓写出的子集（stored、单卷、无 ZIP64），并像
+/// 完整读取器一样核对 central directory 与本地文件头的名字 / 尺寸一致：
+/// 两处不一致就拒绝，⛔ 不挑一个"信"。
+fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let mut file = std::fs::File::open(path)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let len = file
+        .metadata()
+        .map_err(|error| format!("`{}` 读不了属性: {error}", path.display()))?
+        .len();
+    // EOCD 定长 22 字节 + 最多 64 KiB 注释。
+    const EOCD_SEARCH_BYTES: u64 = 22 + 65_535;
+    if len < 22 {
+        return Err(container_error(path, "文件太小，不足 ZIP 结尾记录"));
+    }
+    let tail_len = len.min(EOCD_SEARCH_BYTES);
+    let tail_start = len - tail_len;
+    file.seek(SeekFrom::Start(tail_start))
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let mut tail = vec![0u8; usize::try_from(tail_len).unwrap_or(usize::MAX)];
+    file.read_exact(&mut tail)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let (tail_at, eocd) = find_eocd(&tail)
+        .ok_or_else(|| container_error(path, "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"))?;
+    let eocd_abs = tail_start + tail_at as u64;
+    let total_entries = eocd.total_entries as usize;
+    let central_size = u64::from(eocd.central_size);
+    let central_offset = u64::from(eocd.central_offset);
+    if total_entries == 0 {
+        return Err(container_error(path, "ZIP 里没有任何条目"));
+    }
+    if eocd.disk_number != 0 || eocd.central_disk != 0 || eocd.entries_on_disk != eocd.total_entries
+    {
+        return Err(container_error(path, "不支持多卷 / 跨盘 ZIP"));
+    }
+    if total_entries == usize::from(u16::MAX)
+        || central_size == u64::from(u32::MAX)
+        || central_offset == u64::from(u32::MAX)
+    {
+        return Err(container_error(path, "不支持 ZIP64"));
+    }
+    if central_size > DEMO_CENTRAL_DIRECTORY_MAX_BYTES {
+        return Err(format!(
+            "`{}` 的 central directory 有 {central_size} 字节，超过清单阶段元数据上限 \
+             {DEMO_CENTRAL_DIRECTORY_MAX_BYTES} 字节；拒绝读取",
+            path.display()
+        ));
+    }
+    let central_end = central_offset
+        .checked_add(central_size)
+        .ok_or_else(|| container_error(path, "central directory 范围溢出"))?;
+    if central_end > eocd_abs {
+        return Err(container_error(
+            path,
+            "central directory 越过了 ZIP 结尾记录",
+        ));
+    }
+    file.seek(SeekFrom::Start(central_offset))
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let mut central = vec![0u8; usize::try_from(central_size).unwrap_or(usize::MAX)];
+    file.read_exact(&mut central)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+
+    let mut project_entry: Option<CentralEntry> = None;
+    let mut at = 0usize;
+    for _ in 0..total_entries {
+        let entry = parse_central_entry(&central, at)
+            .ok_or_else(|| container_error(path, "central directory 条目损坏"))?;
+        at = entry.next_at;
+        if entry.name == yeban_model::container::PROJECT_JSON_NAME {
+            if project_entry.is_some() {
+                return Err(container_error(
+                    path,
+                    "`project.json` 在 ZIP 里出现了不止一次",
+                ));
+            }
+            project_entry = Some(entry);
+        }
+    }
+    let entry =
+        project_entry.ok_or_else(|| container_error(path, "ZIP 里没有 `project.json` 条目"))?;
+    if entry.method != 0 {
+        return Err(container_error(
+            path,
+            "`project.json` 不是 stored（压缩法 != 0），清单阶段不引入解压器",
+        ));
+    }
+    if entry.compressed_size != entry.uncompressed_size {
+        return Err(container_error(
+            path,
+            "`project.json` 的压缩 / 原始尺寸不一致（stored 条目必须相等）",
+        ));
+    }
+    if entry.uncompressed_size > DEMO_METADATA_MAX_BYTES {
+        return Err(format!(
+            "`{}` 的 `project.json` 有 {} 字节，超过清单阶段元数据上限 \
+             {DEMO_METADATA_MAX_BYTES} 字节；拒绝读取",
+            path.display(),
+            entry.uncompressed_size
+        ));
+    }
+    // 本地文件头：与 central directory 逐字段核对（与本仓完整读取器同一纪律）。
+    file.seek(SeekFrom::Start(entry.local_offset))
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let mut local = [0u8; 30];
+    file.read_exact(&mut local)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    if local[..4] != ZIP_LOCAL_SIGNATURE {
+        return Err(container_error(path, "`project.json` 的本地文件头签名不对"));
+    }
+    let local_method = u16::from_le_bytes([local[8], local[9]]);
+    let local_compressed = u64::from(u32::from_le_bytes([
+        local[18], local[19], local[20], local[21],
+    ]));
+    let local_uncompressed = u64::from(u32::from_le_bytes([
+        local[22], local[23], local[24], local[25],
+    ]));
+    let local_name_len = usize::from(u16::from_le_bytes([local[26], local[27]]));
+    let local_extra_len = usize::from(u16::from_le_bytes([local[28], local[29]]));
+    if local_method != entry.method
+        || local_compressed != entry.compressed_size
+        || local_uncompressed != entry.uncompressed_size
+    {
+        return Err(container_error(
+            path,
+            "`project.json` 的本地文件头与 central directory 不一致",
+        ));
+    }
+    let data_start = entry
+        .local_offset
+        .checked_add(30 + local_name_len as u64 + local_extra_len as u64)
+        .ok_or_else(|| container_error(path, "`project.json` 数据偏移溢出"))?;
+    let data_end = data_start
+        .checked_add(entry.compressed_size)
+        .ok_or_else(|| container_error(path, "`project.json` 数据范围溢出"))?;
+    if data_end > central_offset {
+        return Err(container_error(
+            path,
+            "`project.json` 的数据伸进了 central directory",
+        ));
+    }
+    file.seek(SeekFrom::Start(entry.local_offset + 30))
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let mut name_at_local = vec![0u8; local_name_len];
+    file.read_exact(&mut name_at_local)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    if name_at_local != entry.name.as_bytes() {
+        return Err(container_error(
+            path,
+            "`project.json` 的本地文件头名字与 central directory 不一致",
+        ));
+    }
+    file.seek(SeekFrom::Start(data_start))
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let mut bytes = vec![0u8; usize::try_from(entry.uncompressed_size).unwrap_or(usize::MAX)];
+    file.read_exact(&mut bytes)
+        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let project: YebanProjectV1 = serde_json::from_slice(&bytes)
+        .map_err(|error| container_error(path, &format!("`project.json` 解析失败: {error}")))?;
+    project
+        .check_readable()
+        .map_err(|error| container_error(path, &format!("工程版本被拒绝: {error}")))?;
+    Ok(project)
+}
+
+/// 拼一条与既有打开路径同款前缀的错误（`不是可读的工程容器`），
+/// 让置灰行原因在日志与界面上保持一致的读法。
+fn container_error(path: &Path, detail: &str) -> String {
+    format!("`{}` 不是可读的工程容器: {detail}", path.display())
+}
+
+/// EOCD 的定长字段。
+struct Eocd {
+    disk_number: u16,
+    central_disk: u16,
+    entries_on_disk: u16,
+    total_entries: u16,
+    central_size: u32,
+    central_offset: u32,
+}
+
+/// 在 ZIP 末尾的 tail 里找 EOCD，要求注释长度**恰好**顶到文件末尾
+/// （否则尾部还有杂字节，central directory 的绝对偏移就不可信）。
+fn find_eocd(tail: &[u8]) -> Option<(usize, Eocd)> {
+    if tail.len() < 22 {
+        return None;
+    }
+    for at in (0..=tail.len() - 22).rev() {
+        if tail[at..at + 4] != ZIP_EOCD_SIGNATURE {
+            continue;
+        }
+        let comment_len = usize::from(u16::from_le_bytes([tail[at + 20], tail[at + 21]]));
+        if at + 22 + comment_len != tail.len() {
+            continue;
+        }
+        return Some((
+            at,
+            Eocd {
+                disk_number: u16::from_le_bytes([tail[at + 4], tail[at + 5]]),
+                central_disk: u16::from_le_bytes([tail[at + 6], tail[at + 7]]),
+                entries_on_disk: u16::from_le_bytes([tail[at + 8], tail[at + 9]]),
+                total_entries: u16::from_le_bytes([tail[at + 10], tail[at + 11]]),
+                central_size: u32::from_le_bytes([
+                    tail[at + 12],
+                    tail[at + 13],
+                    tail[at + 14],
+                    tail[at + 15],
+                ]),
+                central_offset: u32::from_le_bytes([
+                    tail[at + 16],
+                    tail[at + 17],
+                    tail[at + 18],
+                    tail[at + 19],
+                ]),
+            },
+        ));
+    }
+    None
+}
+
+/// 一条 central directory 记录里清单阶段需要的字段。
+struct CentralEntry {
+    name: String,
+    method: u16,
+    compressed_size: u64,
+    uncompressed_size: u64,
+    local_offset: u64,
+    /// 下一条记录的起点（相对 central directory 开头）。
+    next_at: usize,
+}
+
+/// 解析 central directory 里第 `at` 字节起的一条记录（APPNOTE 4.3.12）。
+fn parse_central_entry(central: &[u8], at: usize) -> Option<CentralEntry> {
+    if central.len() < at + 46 || central[at..at + 4] != ZIP_CENTRAL_SIGNATURE {
+        return None;
+    }
+    let method = u16::from_le_bytes([central[at + 10], central[at + 11]]);
+    let compressed_size = u64::from(u32::from_le_bytes([
+        central[at + 20],
+        central[at + 21],
+        central[at + 22],
+        central[at + 23],
+    ]));
+    let uncompressed_size = u64::from(u32::from_le_bytes([
+        central[at + 24],
+        central[at + 25],
+        central[at + 26],
+        central[at + 27],
+    ]));
+    let name_len = usize::from(u16::from_le_bytes([central[at + 28], central[at + 29]]));
+    let extra_len = usize::from(u16::from_le_bytes([central[at + 30], central[at + 31]]));
+    let comment_len = usize::from(u16::from_le_bytes([central[at + 32], central[at + 33]]));
+    let local_offset = u64::from(u32::from_le_bytes([
+        central[at + 42],
+        central[at + 43],
+        central[at + 44],
+        central[at + 45],
+    ]));
+    let name_end = at.checked_add(46)?.checked_add(name_len)?;
+    if central.len() < name_end {
+        return None;
+    }
+    let name = std::str::from_utf8(&central[at + 46..name_end])
+        .ok()?
+        .to_owned();
+    let next_at = name_end.checked_add(extra_len)?.checked_add(comment_len)?;
+    if central.len() < next_at {
+        return None;
+    }
+    Some(CentralEntry {
+        name,
+        method,
+        compressed_size,
+        uncompressed_size,
+        local_offset,
+        next_at,
+    })
+}
+
 /// 官方 demo 的清单条目（T-FIX-641）：**不读工程包**，卡片字段全部来自
 /// 固定清单（标题 / 封面文件名）与同名旁挂 `<stem>.meta.json`
 /// （作者 / 轨道数 / BPM / 小节 / 时长 / 曲风 / 专辑页字段）。
 ///
 /// 与 [`load_demo_entry`] 的差别只有"元数据从哪来"：官方 demo 是
-/// 23–269 MB 的整包，清单阶段读不起（见 [`DEMO_LIST_MAX_BYTES`] 的
+/// 23–269 MB 的整包，清单阶段不读整包（见 [`DEMO_METADATA_MAX_BYTES`] 的
 /// 文档）。旁挂缺字段 ⇒ 留空/0，⛔ 不从文件名或封面猜内容。
 fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) -> DemoEntry {
     let stem = path
@@ -2508,7 +2802,7 @@ mod tests {
     /// T-FIX-641 判据：官方 demo 走固定清单口径 —— 超过 8 MiB 闸的
     /// **官方已下载** demo 仍进清单（标题来自固定清单、细节来自旁挂
     /// 元数据，清单阶段不读整包），且打开时能真实解析；同一目录里任意
-    /// 超限用户文件照旧进 blocked 且原因写明上限。
+    /// 超限用户文件照旧进 blocked，原因改为容器读不出（旧体积闸已废除）。
     #[test]
     fn oversized_official_demo_is_listed_and_openable_while_user_file_stays_blocked() {
         let dir = demo_scan_dir("official");
@@ -2522,8 +2816,8 @@ mod tests {
         let archive = yeban_model::container::write_project_container(&project, &[], &assets)
             .expect("写官方 demo 容器");
         assert!(
-            archive.len() as u64 > DEMO_LIST_MAX_BYTES,
-            "夹具必须真的超过清单闸：{} 字节",
+            archive.len() as u64 > 8 * 1024 * 1024,
+            "夹具必须真的超过旧 8 MiB 闸：{} 字节",
             archive.len()
         );
         let official = dir.join(spec.file);
@@ -2540,7 +2834,7 @@ mod tests {
         // 任意用户文件：稀疏、超限、内容为空 ⇒ 只要读它就会失败。
         let user = dir.join("huge-user.yeban");
         let file = std::fs::File::create(&user).expect("建稀疏文件");
-        file.set_len(DEMO_LIST_MAX_BYTES + 1).expect("设置长度");
+        file.set_len(DEMO_METADATA_MAX_BYTES + 1).expect("设置长度");
         drop(file);
 
         let scan = super::scan_file_demos(&dir);
@@ -2563,9 +2857,9 @@ mod tests {
             .find(|blocked| blocked.label == "huge-user")
             .expect("任意超限用户文件仍必须进 blocked");
         assert!(
-            blocked.reason.contains("超过清单阶段读盘上限")
-                && blocked.reason.contains(&DEMO_LIST_MAX_BYTES.to_string()),
-            "原因必须写明上限：{}",
+            blocked.reason.contains("不是可读的工程容器")
+                && !blocked.reason.contains("超过清单阶段读盘上限"),
+            "原因必须是容器读不出（旧体积闸已废除）：{}",
             blocked.reason
         );
         assert_eq!(scan.blocked.len(), 1, "官方 demo 不得进置灰行");
@@ -2584,7 +2878,7 @@ mod tests {
         let spec = crate::demo_download::DEMOS.first().expect("固定清单非空");
         let official = dir.join(spec.file);
         let file = std::fs::File::create(&official).expect("建稀疏文件");
-        file.set_len(DEMO_LIST_MAX_BYTES + 1).expect("设置长度");
+        file.set_len(DEMO_METADATA_MAX_BYTES + 1).expect("设置长度");
         drop(file);
         let stem = official
             .file_stem()
@@ -2599,22 +2893,22 @@ mod tests {
         assert_eq!(scan.entries[0].track_count, 4);
         assert_eq!(
             scan.entries[0].size_bytes,
-            Some(DEMO_LIST_MAX_BYTES + 1),
+            Some(DEMO_METADATA_MAX_BYTES + 1),
             "官方 demo 的体积必须来自文件元数据，不得为取体积读整包"
         );
         let rows = demo_rows(&scan.entries, Language::ZhCn);
         assert_eq!(
             rows[0].size_label,
-            human_bytes(DEMO_LIST_MAX_BYTES + 1),
+            human_bytes(DEMO_METADATA_MAX_BYTES + 1),
             "卡片体积必须与元数据一致"
         );
     }
 
-    /// 清单阶段的三道闸：超过上限的文件**一个字节都不读**、坏容器留原因、
-    /// 正常 demo 照旧进清单。红对照：去掉 `load_demo_entry` 的体积预检 ⇒
-    /// 超大文件会走 `fs::read` 后以"不是可读的工程容器"收场，第三条断言红。
+    /// 清单阶段的三道闸：`project.json` 读不出、坏容器留原因、正常 demo
+    /// 照旧进清单。红对照：把 `read_demo_project` 换回旧的整包读 + 8 MiB
+    /// 体积闸 ⇒ 真实尺寸探针立刻红（见 `a_real_size_demo_lists_without_reading_its_assets`）。
     #[test]
-    fn demo_scan_blocks_oversize_without_reading_and_keeps_reasons() {
+    fn demo_scan_reads_metadata_only_and_keeps_reasons() {
         let dir = demo_scan_dir("oversize");
         let project = yeban_model::samples::filled_project();
         let good = yeban_model::container::write_project_container(
@@ -2625,11 +2919,12 @@ mod tests {
         .expect("写容器");
         std::fs::write(dir.join("good.yeban"), good).expect("写合法 demo");
         std::fs::write(dir.join("broken.yeban"), b"x").expect("写坏 demo");
-        // 稀疏文件：长度超上限、内容为空 ⇒ 只要实现真的读了它，就会以
-        // "不是可读的工程容器"失败；正确实现则应停在体积闸上。
+        // 稀疏文件：长度超过旧 8 MiB 闸、内容为空 ⇒ 只要实现整包读，就会
+        // 以"不是可读的工程容器"失败；正确实现只读末尾 EOCD，也照样响亮失败
+        // （但不再是"被体积闸挡在门外"）。
         let huge = dir.join("huge.yeban");
         let file = std::fs::File::create(&huge).expect("建稀疏文件");
-        file.set_len(DEMO_LIST_MAX_BYTES + 1).expect("设置长度");
+        file.set_len(DEMO_METADATA_MAX_BYTES + 1).expect("设置长度");
         drop(file);
 
         let scan = scan_file_demos(&dir);
@@ -2638,20 +2933,20 @@ mod tests {
             scan.entries[0].title, project.title,
             "合法 demo 的标题必须是容器实读值"
         );
-        assert_eq!(scan.blocked.len(), 2, "坏容器 + 超大文件各一条置灰行");
+        assert_eq!(scan.blocked.len(), 2, "坏容器 + 超大假文件各一条置灰行");
         let huge_row = scan
             .blocked
             .iter()
             .find(|blocked| blocked.label == "huge")
             .expect("超大文件必须有自己的置灰行");
         assert!(
-            huge_row.reason.contains("超过清单阶段读盘上限"),
-            "超大文件必须死在体积闸上（不是在解容器时失败）：{}",
+            huge_row.reason.contains("不是可读的工程容器"),
+            "超大稀疏假文件必须在解元数据时响亮失败（不再靠 8 MiB 体积闸）：{}",
             huge_row.reason
         );
         assert!(
-            huge_row.reason.contains(&DEMO_LIST_MAX_BYTES.to_string()),
-            "原因里必须写出上限字节数：{}",
+            !huge_row.reason.contains("超过清单阶段读盘上限"),
+            "旧的整体体积闸必须已废除（否则真实 demo 仍会被挡）：{}",
             huge_row.reason
         );
         let broken_row = scan
@@ -2665,6 +2960,138 @@ mod tests {
             broken_row.reason
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-666 判据：**真实尺寸量级**（228 MiB）的 demo 必须正常进清单，
+    /// 且只读 `project.json` —— 资产区是一个不合法哈希的稀疏洞：任何
+    /// `fs::read` 整包 + 完整容器解码都会以资产哈希不匹配失败，只有
+    /// "定位 project.json 流式读"才能列出。
+    #[test]
+    fn a_real_size_demo_lists_without_reading_its_assets() {
+        let dir = demo_scan_dir("real-size");
+        let project = yeban_model::samples::filled_project();
+        write_sparse_demo_zip(&dir.join("真实尺寸.yeban"), &project, 228 * 1024 * 1024);
+        let len = std::fs::metadata(dir.join("真实尺寸.yeban"))
+            .expect("文件属性")
+            .len();
+        assert!(
+            len >= 228 * 1024 * 1024,
+            "探针文件必须真的到真实尺寸量级（228 MiB），实际 {len} 字节"
+        );
+
+        let scan = scan_file_demos(&dir);
+        assert_eq!(scan.entries.len(), 1, "真实尺寸 demo 必须进清单: {scan:?}");
+        assert!(
+            scan.blocked.is_empty(),
+            "不得被旧 8 MiB 闸挡成置灰行: {scan:?}"
+        );
+        let row = &scan.entries[0];
+        assert_eq!(row.title, project.title, "标题必须来自容器 project.json");
+        assert_eq!(row.bpm, project.bpm, "BPM 必须来自容器 project.json");
+        assert_eq!(
+            row.track_count,
+            project
+                .tracks
+                .keys()
+                .filter(|id| **id != project.master_bus_track_id)
+                .count(),
+            "轨道数必须来自容器 project.json"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 写一个 228 MiB 量级的"真容器形状"：`project.json` 逐字节真实，
+    /// 另一个 `assets/…` 条目只写本地头、数据区是稀疏洞（central directory
+    /// 里的哈希名故意不是零字节真哈希）。完整读取器会因资产哈希不匹配拒绝，
+    /// 清单流式读只碰 `project.json`，照样列出。
+    fn write_sparse_demo_zip(path: &Path, project: &YebanProjectV1, asset_bytes: u64) {
+        use std::io::{Seek, SeekFrom, Write};
+
+        let project_json = serde_json::to_vec(project).expect("序列化工程");
+        let asset_name = format!("assets/{}", "0".repeat(64));
+        let mut file = std::fs::File::create(path).expect("建探针文件");
+        let mut central: Vec<u8> = Vec::new();
+
+        let write_local =
+            |file: &mut std::fs::File, name: &str, size: u64, data: Option<&[u8]>| -> u64 {
+                let offset = file.stream_position().expect("文件位置");
+                let mut header = Vec::new();
+                header.extend_from_slice(&ZIP_LOCAL_SIGNATURE);
+                header.extend_from_slice(&20u16.to_le_bytes()); // version needed
+                header.extend_from_slice(&0x0800u16.to_le_bytes()); // UTF-8
+                header.extend_from_slice(&0u16.to_le_bytes()); // stored
+                header.extend_from_slice(&0u16.to_le_bytes()); // time
+                header.extend_from_slice(&0u16.to_le_bytes()); // date
+                header.extend_from_slice(&0u32.to_le_bytes()); // crc（本探针不校验）
+                header.extend_from_slice(&(size as u32).to_le_bytes());
+                header.extend_from_slice(&(size as u32).to_le_bytes());
+                header.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                header.extend_from_slice(&0u16.to_le_bytes()); // extra
+                header.extend_from_slice(name.as_bytes());
+                file.write_all(&header).expect("写本地头");
+                if let Some(bytes) = data {
+                    file.write_all(bytes).expect("写条目数据");
+                }
+                offset
+            };
+
+        let append_central = |central: &mut Vec<u8>, name: &str, size: u64, offset: u64| {
+            central.extend_from_slice(&ZIP_CENTRAL_SIGNATURE);
+            central.extend_from_slice(&0x031Eu16.to_le_bytes()); // made by unix
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0x0800u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes()); // stored
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes()); // crc
+            central.extend_from_slice(&(size as u32).to_le_bytes());
+            central.extend_from_slice(&(size as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes()); // extra
+            central.extend_from_slice(&0u16.to_le_bytes()); // comment
+            central.extend_from_slice(&0u16.to_le_bytes()); // disk
+            central.extend_from_slice(&0u16.to_le_bytes()); // internal
+            central.extend_from_slice(&0u32.to_le_bytes()); // external
+            central.extend_from_slice(&(offset as u32).to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        };
+
+        let project_offset = write_local(
+            &mut file,
+            yeban_model::container::PROJECT_JSON_NAME,
+            project_json.len() as u64,
+            Some(&project_json),
+        );
+        append_central(
+            &mut central,
+            yeban_model::container::PROJECT_JSON_NAME,
+            project_json.len() as u64,
+            project_offset,
+        );
+
+        // 资产条目：只写本地头；数据区用 set_len 拉出稀疏洞（全零，不占磁盘）。
+        let asset_offset = write_local(&mut file, &asset_name, asset_bytes, None);
+        let asset_data_end = asset_offset + 30 + asset_name.len() as u64 + asset_bytes;
+        file.set_len(asset_data_end).expect("拉出资产稀疏洞");
+        file.seek(SeekFrom::Start(asset_data_end))
+            .expect("跳到资产数据末尾");
+        append_central(&mut central, &asset_name, asset_bytes, asset_offset);
+
+        let central_offset = file.stream_position().expect("文件位置");
+        file.write_all(&central).expect("写 central directory");
+        let central_size = central.len() as u64;
+        let eocd_offset = central_offset + central_size;
+        let mut eocd = Vec::new();
+        eocd.extend_from_slice(&ZIP_EOCD_SIGNATURE);
+        eocd.extend_from_slice(&0u16.to_le_bytes()); // disk
+        eocd.extend_from_slice(&0u16.to_le_bytes()); // central disk
+        eocd.extend_from_slice(&2u16.to_le_bytes()); // entries on disk
+        eocd.extend_from_slice(&2u16.to_le_bytes()); // total entries
+        eocd.extend_from_slice(&(central_size as u32).to_le_bytes());
+        eocd.extend_from_slice(&(central_offset as u32).to_le_bytes());
+        eocd.extend_from_slice(&0u16.to_le_bytes()); // comment
+        file.write_all(&eocd).expect("写 EOCD");
+        assert_eq!(file.stream_position().expect("文件位置"), eocd_offset + 22);
     }
 
     /// 目录读不了 ⇒ 一条目录级置灰行（不是空清单），行模型里它置灰、
@@ -3138,7 +3565,7 @@ mod tests {
             std::fs::write(dir.join(format!("ok{index:02}.yeban")), &bytes).expect("写合法 demo");
             let big = dir.join(format!("big{index:02}.yeban"));
             let file = std::fs::File::create(&big).expect("建大文件");
-            file.set_len(DEMO_LIST_MAX_BYTES + 1).expect("设置长度");
+            file.set_len(DEMO_METADATA_MAX_BYTES + 1).expect("设置长度");
             drop(file);
         }
         std::fs::write(dir.join("broken.yeban"), b"x").expect("写坏容器");
