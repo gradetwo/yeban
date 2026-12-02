@@ -3,7 +3,7 @@
 //! 并将短期窗口从 400ms momentary 改为 3s `short_term_lufs`。
 
 use yeban_app::bridge::{ViewState, demo_project};
-use yeban_app::meters::{MeterRuntime, silent_snapshot};
+use yeban_app::meters::{METER_STALE_AFTER_TICKS, MeterRuntime, silent_snapshot};
 use yeban_engine::meter::{MeterBank, MeterFrame, meter_channel};
 use yeban_model::EntityId;
 
@@ -167,5 +167,51 @@ fn engine_master_meter_detects_intersample_true_peak_above_sample_peak() {
         "真峰值 dBTP ({:.2}) 应明显高于采样峰值 dBFS ({:.2})",
         frame.true_peak_dbtp(),
         frame.peak_dbfs()
+    );
+}
+
+/// T-FIX-568 / T-FIX-2003941（返工）：引擎断流后，控制室的积分响度与真峰值
+/// 必须和瞬时响度一样回到「未测出」（`"--"`），不能把最后一帧的数值继续冒充
+/// 当前读数。原 T-FIX-568 的假初值问题已由 T-FIX-2003941 用真实测量 + `"--"`
+/// 哨兵解决；这里补上该替代实现之前没钉住的 stale 分支。
+#[test]
+fn t_fix_568_stale_master_marks_integrated_and_true_peak_unmeasured() {
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("投影视图");
+    let master_id = project.master_bus_track_id;
+
+    let (mut pub_ch, collector) = meter_channel(16);
+    let mut runtime = MeterRuntime::with_collector(collector);
+
+    let mut loud = MeterFrame::new(master_id, 1, 0.85, 0.25);
+    loud.momentary_lufs = -14.0;
+    loud.short_term_lufs = -14.0;
+    loud.true_peak = 0.891_25; // ≈ -1.0 dBTP
+    pub_ch.publish(&[loud]);
+    runtime.poll(view.tracks.len() + 1);
+    let fresh = runtime.snapshot(&view);
+    assert!(!fresh.stale, "有新量子时不得 stale");
+    assert_eq!(fresh.master_integrated_lufs_label(), "-14.0 LUFS");
+    assert_eq!(fresh.master_true_peak_label(), "-1.0 dBTP");
+
+    // 不再发布任何帧，推进超过 stale 阈值：数值仍在最后一帧，但文本必须回 "--"。
+    for _ in 0..=METER_STALE_AFTER_TICKS {
+        runtime.poll(view.tracks.len() + 1);
+    }
+    let stale = runtime.snapshot(&view);
+    assert!(
+        stale.stale,
+        "断流超过 {METER_STALE_AFTER_TICKS} 跳必须 stale"
+    );
+    assert_eq!(stale.master_lufs_label(), "--");
+    assert_eq!(
+        stale.master_integrated_lufs_label(),
+        "--",
+        "stale 时积分响度不得继续显示最后一帧的 -14.0 LUFS"
+    );
+    assert_eq!(
+        stale.master_true_peak_label(),
+        "--",
+        "stale 时真峰值不得继续显示最后一帧的 -1.0 dBTP"
     );
 }
