@@ -25,6 +25,7 @@ pub mod midi;
 /// ⚠️ 规范**未定义** MusicXML（四份规范里命中数为 0）；本模块是工程选择，
 /// 出处见 `docs/ledger/integration-rulings-notes.md` 的 R1。
 pub mod musicxml;
+pub mod musicxml_export;
 /// `.mxl`（**压缩** MusicXML，ZIP 容器）的**只读**导入 —— 手写 raw-DEFLATE inflate，
 /// 零新依赖（路线 B；裁决出处见 `docs/ledger/integration-rulings-notes.md` 的 R1，
 /// 那是"另立票"的下游）。

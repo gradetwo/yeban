@@ -140,6 +140,7 @@ pub mod import_audio;
 // 默认构建里这个模块**不存在**（`yeban-render` 的 `logic_read` 也关着）。
 // ⚠ 轨道归属：**实测**（摆放事件 `+0x14`；8 台 651/864 条可绑定），余下 213 条
 // 仍 provisional；逐字读数见该模块头。
+pub mod export_musicxml;
 #[cfg(feature = "experimental-logic-import")]
 pub mod import_logic;
 pub mod import_midi;
