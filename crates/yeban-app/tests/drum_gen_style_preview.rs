@@ -148,60 +148,74 @@ fn an_out_of_range_style_refuses_loudly_without_generating() {
     assert_eq!(clip_ids(&after), before, "失败路径不得留下半成品片段");
 }
 
-/// T-FIX-1431：选 Trap ⇒ 工程 bpm 从夹具的 128 落到该风格的 bpm_default 140；
-/// 回执（toast）写明已应用的 BPM，弹窗不关。
+/// T-FIX-2004991：选 Trap 只生成鼓型并新建「Trap Drums」轨，工程 bpm 保持夹具
+/// 的 128；回执写明落点、起始小节与“保留工程 BPM”，弹窗不关。
 #[test]
-fn picking_trap_sets_project_bpm_to_style_default() {
+fn picking_trap_keeps_project_bpm_and_reports_preserved() {
     let mut fx = Fixture::new();
     let ui = fx.ui().clone_strong();
-    // `filled_project()` 的 bpm 是 128（简报里的 120 是上报人工程的初值，不是夹具值）。
     assert_eq!(fx.undo.project().bpm, 128.0, "夹具工程 bpm 必须是 128");
 
-    // Trap 是风格 0（`FACTORY_SOURCES` 首位），bpm_default 140。
     fx.click_style(0);
     assert_eq!(
         fx.undo.project().bpm,
-        140.0,
-        "选 Trap 后工程 bpm 必须是 140"
+        128.0,
+        "选 Trap 不得把工程 bpm 改成风格默认 140"
+    );
+    assert!(
+        fx.undo
+            .project()
+            .tracks
+            .values()
+            .any(|track| track.name == "Trap Drums"),
+        "必须新建「Trap Drums」轨承载生成结果"
     );
     assert!(ui.get_drum_gen_open(), "预听生成后弹窗必须留着继续挑");
     assert_eq!(ui.get_drum_gen_error(), "", "成功不得留错误");
     assert!(ui.get_show_floating_toast(), "成功回执 toast 必须可见");
     let toast = ui.get_toast_message();
     assert!(
-        toast.contains("140 BPM"),
-        "回执必须写明已应用的 BPM，实际 {toast:?}"
+        toast.contains("保留工程 128 BPM"),
+        "回执必须写明工程 BPM 未改，实际 {toast:?}"
+    );
+    assert!(
+        toast.contains("Trap Drums") && toast.contains("第 1 小节起"),
+        "回执必须点名目标轨与起始小节，实际 {toast:?}"
     );
 }
 
-/// T-FIX-1431：连续换风格 ⇒ bpm 跟着每个风格的 bpm_default 走
-///（lofi 80 → drill 142）。
+/// T-FIX-2004991：连续换风格也只生成鼓型，工程 bpm 一次都不跟着风格默认走
+///（lofi 默认 80、drill 默认 142 都不得落到工程上）。
 #[test]
-fn picking_styles_tracks_each_bpm_default() {
+fn picking_styles_never_changes_project_bpm() {
     let mut fx = Fixture::new();
-    // lofi 是风格 3，bpm_default 80；drill 是风格 1，bpm_default 142。
     fx.click_style(3);
-    assert_eq!(fx.undo.project().bpm, 80.0, "选 lofi 后工程 bpm 必须是 80");
+    assert_eq!(
+        fx.undo.project().bpm,
+        128.0,
+        "选 lofi 不得把工程 bpm 改成 80"
+    );
     fx.click_style(1);
     assert_eq!(
         fx.undo.project().bpm,
-        142.0,
-        "选 drill 后工程 bpm 必须是 142"
+        128.0,
+        "选 drill 不得把工程 bpm 改成 142"
     );
 }
 
-/// T-FIX-1431：撤销一次 ⇒ bpm 回到选风格前的值，且该次生成的片段消失
-///（tempo 与生成 ops 同一步撤销）。
+/// T-FIX-2004991：撤销一次 ⇒ 该次生成的新鼓轨与片段消失，工程 bpm 始终不变。
 #[test]
-fn undo_after_style_pick_restores_bpm_and_removes_clip() {
+fn undo_after_style_pick_removes_new_track_and_keeps_bpm() {
     let mut fx = Fixture::new();
     let before = clip_ids(&fx.undo.project());
     let before_bpm = fx.undo.project().bpm;
+    let before_tracks = fx.undo.project().tracks.len();
     fx.click_style(0);
+    assert_eq!(fx.undo.project().bpm, before_bpm, "生成不得改工程 bpm");
     assert_eq!(
-        fx.undo.project().bpm,
-        140.0,
-        "选 Trap 后工程 bpm 必须是 140"
+        fx.undo.project().tracks.len(),
+        before_tracks + 2,
+        "一次选风格必须新建一条鼓轨 + 一条鼓总线"
     );
     let after_pick = clip_ids(&fx.undo.project());
     assert_eq!(
@@ -214,30 +228,47 @@ fn undo_after_style_pick_restores_bpm_and_removes_clip() {
     assert_eq!(
         fx.undo.project().bpm,
         before_bpm,
-        "撤销后 bpm 必须回选风格前的值"
+        "撤销后 bpm 仍必须是原工程值"
     );
     assert_eq!(
         clip_ids(&fx.undo.project()),
         before,
         "撤销后该次生成的片段必须消失"
     );
+    assert_eq!(
+        fx.undo.project().tracks.len(),
+        before_tracks,
+        "撤销后该次新建的鼓轨必须一并消失"
+    );
 }
 
-/// T-FIX-1431：生成按钮（非预听）同样落 BPM，成功后关窗。
+/// T-FIX-2004991：生成按钮（非预听）同样保留工程 BPM，成功后关窗并点名落点。
 #[test]
-fn generate_button_sets_bpm_and_closes_dialog() {
+fn generate_button_keeps_bpm_and_closes_dialog() {
     let fx = Fixture::new();
     let ui = fx.ui().clone_strong();
     assert_eq!(fx.undo.project().bpm, 128.0, "夹具工程 bpm 必须是 128");
     // 缺省选中风格 0（Trap），直接走生成按钮通道。
     ui.invoke_apply_drum_gen();
-    assert_eq!(fx.undo.project().bpm, 140.0, "生成后工程 bpm 必须是 140");
+    assert_eq!(
+        fx.undo.project().bpm,
+        128.0,
+        "生成后工程 bpm 必须仍是 128，不得落到风格默认 140"
+    );
+    assert!(
+        fx.undo
+            .project()
+            .tracks
+            .values()
+            .any(|track| track.name == "Trap Drums"),
+        "生成按钮必须新建「Trap Drums」轨"
+    );
     assert!(!ui.get_drum_gen_open(), "生成按钮成功后弹窗必须关闭");
     assert_eq!(ui.get_drum_gen_error(), "", "成功不得留错误");
     let toast = ui.get_toast_message();
     assert!(
-        toast.contains("140 BPM"),
-        "回执必须写明已应用的 BPM，实际 {toast:?}"
+        toast.contains("保留工程 128 BPM"),
+        "回执必须写明工程 BPM 未改，实际 {toast:?}"
     );
 }
 

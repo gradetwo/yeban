@@ -15,6 +15,7 @@
 //! | ⑪ | 无自动化段的风格不写泳道 | `style_without_automation_lands_no_lane` |
 //! | ⑫ | 既有轨只有默认合成器 ⇒ 移走它再装鼓组 | `existing_track_with_default_synth_gets_drum_kit` |
 //! | ⑬ | 既有轨只有默认合成器 + 原声族 ⇒ 移走它再绑 SFZ 鼓组 | `existing_track_with_default_synth_gets_sfz_kit` |
+//! | ⑭ | 缺省生成不改工程 BPM（137.5 BPM 空工程 + 选中旋律轨仍建新鼓轨） | `default_generation_keeps_project_bpm` |
 
 use std::path::PathBuf;
 use std::str::FromStr as _;
@@ -167,6 +168,49 @@ fn generates_into_new_track_with_synth_kit() {
             [35_u8, 36, 38, 42, 49, 82].contains(&note.pitch),
             "非法 GM 键 {}",
             note.pitch
+        );
+    }
+}
+
+/// T-FIX-2004991：137.5 BPM 的工程里按缺省参数生成鼓型 ⇒ 新建鼓轨承载片段，
+/// 工程 BPM 原样保留（不得落到风格默认 122），既有轨（含旋律轨）不新增片段。
+#[test]
+fn default_generation_keeps_project_bpm() {
+    let mut base = filled_project();
+    base.bpm = 137.5;
+    let before: Vec<(EntityId, usize)> = base
+        .tracks
+        .iter()
+        .map(|(id, track)| (*id, track.clips.len()))
+        .collect();
+    let mut dispatcher = dispatcher_with_project(base);
+
+    let result = generate(
+        &mut dispatcher,
+        json!({ "style": "afro-house", "autoMerge": true }),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    assert_eq!(result["data"]["trackCreated"], true, "{result}");
+
+    let project = project(&dispatcher);
+    assert_eq!(project.bpm, 137.5, "缺省生成不得把工程 BPM 改成风格默认值");
+    let data = &result["data"];
+    let track_id = EntityId::from_str(data["trackId"].as_str().expect("回执必须给新建鼓轨身份"))
+        .expect("合法轨 id");
+    let drum = project.tracks.get(&track_id).expect("新建鼓轨必须存在");
+    assert!(
+        drum.name.ends_with("Drums"),
+        "新建鼓轨名应带 Drums，实际 {:?}",
+        drum.name
+    );
+    assert_eq!(drum.clips.len(), 1, "生成片段必须落在新鼓轨上");
+    for (id, clips) in before {
+        let track = project.tracks.get(&id).expect("既有轨必须还在");
+        assert_eq!(
+            track.clips.len(),
+            clips,
+            "既有轨 {:?} 不得被塞入鼓片段",
+            track.name
         );
     }
 }

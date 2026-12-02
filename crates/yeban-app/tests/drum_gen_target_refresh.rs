@@ -1,15 +1,10 @@
-//! T-FIX-1432：鼓机弹窗的「目标」说明必须随重投影刷新为**真实落点**。
-//!
-//! 场景（issue `ISS-MX0GCMM4-90B958`）：只有 Master 的工程打开鼓机 ⇒ 说明
-//! 「目标：新建鼓轨」；选 style0 预听已新建 `Trap Drums`，弹窗却不刷新，仍写
-//! 「新建」；再选 style1 时 apply 实际复用那条鼓轨。用户因此无法判断下一次
-//! Generate 是新建还是复用。
+//! T-FIX-2004991：鼓机弹窗的「目标」说明必须写清“默认新建哪条鼓轨 + 从第几
+//! 小节起 + 保留工程 BPM”，不能写成复用当前旋律轨。
 //!
 //! 本判据在真实 Tier-1 活窗口里点 `drum-gen-style-0/1`（真指针按下/释放）：
-//! 1. 只有 Master 时说明 = 新建；
-//! 2. style0 后说明 = 复用 `Trap Drums`（轨名取自工程，不手抄）；
-//! 3. style1 后工程轨道数不变（证明确实复用），说明仍指向同一条；
-//! 4. 删掉该轨并重投影后说明回到新建。
+//! 1. 初始说明 = 新建「Trap Drums」，第 1 小节起，保留工程 BPM；
+//! 2. 两次选不同风格都新建一条对应的 `<风格> Drums` 轨，轨道数每次 +1；
+//! 3. 说明随风格切换而更新为下一条将新建的轨名。
 //!
 //! 文案断言前显式 `host::apply_language(..., ZhCn)` 钉语言前提：宿主拼串按
 //! 当前 UI 语言取词，不钉就会跟随系统 locale。
@@ -18,7 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::ComponentHandle;
-use yeban_app::bridge::{ViewState, track_delete_ops_on};
+use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
@@ -30,8 +25,10 @@ use yeban_ui_test_port::{Permission, PointerButton, Size, UiTestPort as _};
 
 const WINDOW: Size = Size::new(1440, 900);
 const NOW_MS: u64 = 1_700_000_000_000;
-const NEW_LABEL: &str = "目标：新建鼓轨";
-const TRAP_DRUMS: &str = "Trap Drums";
+
+fn target_label_for(preset_name: &str) -> String {
+    format!("目标：新建鼓轨「{preset_name} Drums」 · 第 1 小节起 · 保留工程 BPM")
+}
 
 struct Fixture {
     port: LivePort<MainWindow>,
@@ -112,47 +109,58 @@ fn master_only_project() -> YebanProjectV1 {
 }
 
 #[test]
-fn target_label_tracks_the_real_drum_landing() {
+fn target_label_always_names_the_new_drum_track() {
     let mut fx = Fixture::new_master_only();
     let ui = fx.ui().clone_strong();
+    let styles = yeban_theory::factory_drum_styles().expect("factory drum styles");
 
-    assert_eq!(fx.label(), NEW_LABEL, "只有 Master 时必须说明将新建鼓轨");
+    assert_eq!(
+        fx.label(),
+        target_label_for(styles[0].name.as_str()),
+        "打开弹窗时就必须说明下一条将新建的鼓轨名、起始小节与保留工程 BPM"
+    );
 
+    // style0 预听：真实落点是一条新轨（Master 之外），不是当前选中旋律轨。
+    let tracks_before = fx.undo.project().tracks.len();
     fx.click_style(0);
     assert!(ui.get_drum_gen_open(), "预听必须留窗");
-
     let project = fx.undo.project();
-    let drum = project
+    assert_eq!(
+        project.tracks.len(),
+        tracks_before + 2,
+        "选风格必须新建鼓轨 + 鼓总线，不得复用当前轨"
+    );
+    let drums: Vec<&TrackV3> = project
         .tracks
         .values()
-        .find(|track| track.name == TRAP_DRUMS)
-        .cloned()
-        .expect("style0 必须真的建出 Trap Drums");
-    assert_eq!(drum.kind, TrackKind::Midi, "目标鼓轨必须是 MIDI 轨");
-    let reused = format!("目标：复用「{}」", drum.name);
-    assert_eq!(fx.label(), reused, "预听建轨后说明必须刷新为真实复用轨名");
+        .filter(|track| track.kind == TrackKind::Midi)
+        .collect();
+    assert_eq!(drums.len(), 1, "新工程必须恰好新建一条 MIDI 鼓轨");
+    let style0_name = format!("{} Drums", styles[0].name);
+    assert_eq!(drums[0].name, style0_name, "轨名必须用真实预置名");
+    assert_eq!(
+        fx.label(),
+        target_label_for(styles[0].name.as_str()),
+        "说明必须与刚建出的轨名一致"
+    );
 
-    // 再选 style1：真实落点仍是同一条鼓轨（轨道数不变），说明不得退回新建。
+    // 再选 style1：仍默认新建下一条鼓轨，说明随即将新建的轨名刷新。
     let tracks_before = project.tracks.len();
     fx.click_style(1);
     let after = fx.undo.project();
     assert_eq!(
         after.tracks.len(),
-        tracks_before,
-        "第二次选风格必须复用既有鼓轨，不得再新建"
+        tracks_before + 2,
+        "第二次选风格同样必须新建鼓轨 + 鼓总线，不得复用上一条"
     );
-    assert_eq!(fx.label(), reused, "复用同一条轨时说明必须保持同一落点");
-
-    // 删掉目标轨并重投影：说明回到新建。
-    let target = after
-        .tracks
-        .get(&drum.id)
-        .cloned()
-        .expect("删除前目标轨必须还在");
-    let ops = track_delete_ops_on(&after, Some(&target)).expect("删展示轨批次必须能构造");
-    fx.undo
-        .commit_ops(NOW_MS + 1, "delete drum target", ops)
-        .expect("删轨批次必须提交成功");
-    host::reproject_now(&ui, &fx.undo);
-    assert_eq!(fx.label(), NEW_LABEL, "目标轨被删并重投影后必须回到新建");
+    let style1_name = format!("{} Drums", styles[1].name);
+    assert!(
+        after.tracks.values().any(|track| track.name == style1_name),
+        "style1 必须建出 `{style1_name}`"
+    );
+    assert_eq!(
+        fx.label(),
+        target_label_for(styles[1].name.as_str()),
+        "说明必须指向下一次将新建的轨名"
+    );
 }

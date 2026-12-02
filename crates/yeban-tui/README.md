@@ -17,7 +17,7 @@
 | 导入音频 | `yeban_app::import_audio::import_audio_file`（与 GUI `wire_import_audio`、MCP `yeban_import_audio` 同一份后端；字节进会话资产池与内存归档） |
 | 导入 MIDI | `yeban_app::import_midi::import_midi_file`（与 GUI 导入按钮同一个函数；目标 = 选中轨 / 光标处 MIDI 片段） |
 | 导出 MIDI | `yeban_app::export_midi::export_project_to_file`（与 GUI 导出按钮、CLI `--export-midi` 同一个落盘函数） |
-| 鼓机生成 | `yeban_theory::{factory_drum_style, generate_drum_pattern}` + `yeban_app::bridge::{drum_gen_target, drum_gen_ops}`（与 GUI 对话框、MCP 工具同一配方） |
+| 鼓机生成 | `yeban_theory::{factory_drum_style, generate_drum_pattern}` + `yeban_app::bridge::drum_gen_ops`（默认新建 `<风格> Drums` 轨，与 GUI 对话框、MCP 工具同一配方；不改工程 BPM） |
 | 分轨导出 | `yeban_app::export_stems::export_stems`（与 GUI 菜单臂、CLI `--export-stems` 同一份后端） |
 | 诊断包 | `yeban_diagnostics::export_diagnostics`（与 GUI `UiAction::ExportDiagnostics`、MCP 工具同一个采集器） |
 | 设备腿 | `yeban_app::engine_host::EngineHost::{open_device, close_device, device_rates}`（与 GUI 启动时同一条设备腿） |

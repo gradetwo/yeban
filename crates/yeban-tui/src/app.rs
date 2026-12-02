@@ -5727,8 +5727,8 @@ impl App {
     /// 旋钮范围与缺省同一个口径（复杂度 0..=100 缺省 50、强度 0..=100 缺省 80、
     /// 摇摆 500..=1000 缺省取风格定值、种子缺省 0、小节 1..=16 缺省 4、fill 缺省开），
     /// 音符由 `yeban_theory::generate_drum_pattern` 生成，`Op` 批次由
-    /// `yeban_app::bridge::drum_gen_ops` 构造（目标轨是 MIDI 展示轨 ⇒ 落该轨并沿用
-    /// 其鼓组，否则新建鼓轨并按风格族装默认鼓组）。落点 tick 0（与 GUI 一致）。
+    /// `yeban_app::bridge::drum_gen_ops` 构造（默认新建 `<风格> Drums` 鼓轨并按
+    /// 风格族装默认鼓组，不复用当前旋律轨、不改工程 BPM）。落点 tick 0（与 GUI 一致）。
     ///
     /// # Errors
     ///
@@ -5752,10 +5752,8 @@ impl App {
             bars: request.bars,
             fill: request.fill,
         };
-        let display = self
-            .selected_track_id()
-            .and_then(|id| self.project.tracks.get(&id));
-        let target = bridge::drum_gen_target(&self.project, display).cloned();
+        // T-FIX-2004991：UI 默认新建鼓轨，不复用当前旋律 / MIDI 轨。
+        let target: Option<yeban_model::TrackV3> = None;
         let ops = bridge::drum_gen_ops(&self.project, &preset, &params, target.as_ref())
             .map_err(|reason| format!("鼓机生成被拒绝：{reason}"))?;
         let note_count = ops

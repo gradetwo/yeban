@@ -1101,83 +1101,48 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 与 `apply_current_scene` / `inject_sidebar` 同款收拢法；数组本身计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET`，见 `tests/perf_draw_budget.rs`）。
     refresh_timeline_block_selected(ui);
-
-    // T-FIX-1432：目标说明是**投影读数**，必须与紧邻的下一次 Generate 落点同源。
-    // 放在 `apply_view` 末尾（`track-ids` / `selected-track-id` 都已注入之后）⇒
-    // 预听留下弹窗、删掉目标轨、撤销/重做等每一次重投影都会刷新。
-    publish_drum_gen_target_from_view(ui, view);
 }
 
-/// T-FIX-1432：鼓机目标说明的**唯一文案表**（按当前 UI 语言取词）。
+/// 鼓机目标说明的唯一文案表（按当前 UI 语言取词）。
 ///
-/// `reused = Some(name)` 表示下一次 Generate 会落到这条既有轨（带真实轨名）；
-/// `None` 表示会新建鼓轨。中文与 `.po` 的九语口径同源（宿主拼串沿用
-/// [`MissingSoundsNotice`] 一类动态回执的 `match lang` 写法，⛔ 不新增第二套词表）。
-fn drum_gen_target_text(reused: Option<&str>) -> String {
+/// 目标固定是新建鼓轨：用选定风格的真实命名 `<预置名> Drums`，并写明起始
+/// 小节与“保留工程 BPM”——风格行的 BPM 只是信息，生成批次不再写
+/// `Op::SetTempo`。
+fn drum_gen_target_text(preset_name: &str, start_bar: u32) -> String {
     use crate::cli::Language;
-    let lang = current_language();
-    match reused {
-        Some(name) => match lang {
-            Language::ZhCn => format!("目标：复用「{name}」"),
-            Language::EnUs => format!("Target: reuse “{name}”"),
-            Language::FrFr => format!("Cible : réutiliser « {name} »"),
-            Language::EsEs => format!("Destino: reutilizar «{name}»"),
-            Language::PtBr => format!("Destino: reutilizar «{name}»"),
-            Language::JaJp => format!("ターゲット：「{name}」を再利用"),
-            Language::KoKr => format!("대상: “{name}” 재사용"),
-            Language::RuRu => format!("Цель: использовать «{name}»"),
-            Language::DeDe => format!("Ziel: „{name}“ wiederverwenden"),
-        },
-        None => match lang {
-            Language::ZhCn => "目标：新建鼓轨".to_owned(),
-            Language::EnUs => "Target: create a new drum track".to_owned(),
-            Language::FrFr => "Cible : créer une piste de batterie".to_owned(),
-            Language::EsEs => "Destino: crear una pista de batería".to_owned(),
-            Language::PtBr => "Destino: criar uma pista de bateria".to_owned(),
-            Language::JaJp => "ターゲット：ドラムトラックを新規作成".to_owned(),
-            Language::KoKr => "대상: 드럼 트랙 새로 만들기".to_owned(),
-            Language::RuRu => "Цель: создать новую дорожку ударных".to_owned(),
-            Language::DeDe => "Ziel: neue Drum-Spur anlegen".to_owned(),
-        },
+    match current_language() {
+        Language::ZhCn => {
+            format!("目标：新建鼓轨「{preset_name} Drums」 · 第 {start_bar} 小节起 · 保留工程 BPM")
+        }
+        Language::EnUs => format!(
+            "Target: new drum track “{preset_name} Drums” · from bar {start_bar} · keep project BPM"
+        ),
+        Language::FrFr => format!(
+            "Cible : nouvelle piste de batterie « {preset_name} Drums » · à partir de la mesure {start_bar} · conserver le BPM du projet"
+        ),
+        Language::EsEs => format!(
+            "Destino: nueva pista de batería «{preset_name} Drums» · desde el compás {start_bar} · conservar el BPM del proyecto"
+        ),
+        Language::PtBr => format!(
+            "Destino: nova pista de bateria «{preset_name} Drums» · a partir do compasso {start_bar} · manter o BPM do projeto"
+        ),
+        Language::JaJp => format!(
+            "ターゲット：ドラムトラック「{preset_name} Drums」を新規作成 · 第{start_bar}小節から · プロジェクトBPMを維持"
+        ),
+        Language::KoKr => format!(
+            "대상: 드럼 트랙 “{preset_name} Drums” 새로 만들기 · {start_bar}마디부터 · 프로젝트 BPM 유지"
+        ),
+        Language::RuRu => format!(
+            "Цель: создать дорожку ударных «{preset_name} Drums» · с такта {start_bar} · сохранить BPM проекта"
+        ),
+        Language::DeDe => format!(
+            "Ziel: neue Drum-Spur „{preset_name} Drums“ anlegen · ab Takt {start_bar} · Projekt-BPM beibehalten"
+        ),
     }
 }
 
-/// T-FIX-1432：每次 `apply_view` 后，按**同一份投影**重算鼓机目标说明。
-///
-/// 解析顺序与 [`crate::bridge::display_track`] 逐条相同：
-/// 1. 窗口上的 `selected-track-id` 在本投影里找得到 ⇒ 用它；
-/// 2. 找不到（未选 / 选中轨被删 / 换工程）⇒ 回落到身份序第一条非主总线轨；
-/// 3. 再按 [`crate::bridge::drum_gen_target`] 的同一判据过滤 `midi` 轨。
-///
-/// ⇒ 说明里的轨名就是下一次 Generate 的 `target`，不会再出现"说明写新建、
-/// 实际复用旧鼓轨"的分叉。
-fn publish_drum_gen_target_from_view(ui: &MainWindow, view: &ViewState) {
-    if !ui.get_drum_gen_open() {
-        return;
-    }
-    let selected = selected_track_id(ui);
-    // 展示轨与 display_track 同口径：选中非主总线轨优先，否则回落身份序
-    // 第一条非主总线轨（视图轨表已排除主总线）。
-    let display = selected
-        .as_deref()
-        .and_then(|id| view.tracks.iter().find(|track| track.id == id))
-        .filter(|track| track.kind != "master")
-        .or_else(|| view.tracks.iter().find(|track| track.kind != "master"));
-    // 落点与 bridge::drum_gen_target 同口径：MIDI 展示轨即落点；展示轨是
-    // 鼓总线（aux-return）时落点是喂进它的 MIDI 鼓轨（视图的 bus_name 是
-    // 路由目标的投影名）；其余（音频轨等）⇒ 下一次 Generate 新建。
-    let target = match display {
-        Some(track) if track.kind == "midi" => Some(track),
-        Some(bus) if bus.kind == "aux-return" => view
-            .tracks
-            .iter()
-            .find(|track| track.kind == "midi" && track.bus_name == bus.name),
-        _ => None,
-    };
-    ui.set_drum_gen_target_label(
-        drum_gen_target_text(target.map(|track| track.name.as_str())).into(),
-    );
-}
+/// 鼓机落点从第 1 小节开始（`drum_gen_ops` 的 `AddClipPlacement` 固定 tick 0）。
+const DRUM_GEN_START_BAR: u32 = 1;
 
 /// ⭐ 任务单 `#283`：**当前场景**的唯一写者（Session View 的高亮 + 无障碍选中态）。
 ///
@@ -23935,26 +23900,19 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 ///
 /// - 打开时播种：风格行从 `yeban_theory::factory_drum_styles()` 投影；五格
 ///   文本空 ⇒ 填缺省（复杂度 50 / 强度 80 / 摇摆 = 当前风格定值 / 种子 =
-///   工程 `rng_seed` / 小节数 4）；目标轨说明按 [`crate::bridge::drum_gen_target`]
-///   的解析写明（MIDI 展示轨 ⇒ 落该轨，否则新建鼓轨）。
+///   工程 `rng_seed` / 小节数 4）；目标轨说明写明本次会新建的鼓轨名与起始
+///   小节，并注明保留工程 BPM。
 /// - 选风格 ⇒ 摇摆框重播为该风格定值（用户改过也会被覆盖，口径写在对话框
 ///   文件头）；其余四格不碰。
 /// - 生成：五格在宿主解析（与人性化同一 `parse_humanize_u64`），范围按
 ///   theory 口径校验；`Op` 批次由 [`crate::bridge::drum_gen_ops`] 构造
 ///   （与 MCP 工具同一配方），经 `UndoPort::commit_ops` 提交；失败写
 ///   `drum-gen-error` 且弹窗不关。
-/// - ⭐ T-FIX-1431：提交前在批首补一条 `Op::SetTempo`（`bpm_default` → 工程
-///   BPM；已相等时不写），与生成 ops 同批原子提交、一步撤销；成功后
-///   `report_notice` 回执写明已应用的 BPM（预听与生成同一条 apply 通道）。
+/// - ⭐ T-FIX-2004991：默认新建鼓轨承载生成结果；工程 BPM 由用户控制，
+///   风格行的 `bpm_default` 只作信息展示，不再随生成批次写 `Op::SetTempo`。
 pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
-    fn drum_gen_target_label(ui: &MainWindow, port: Option<&Rc<UndoPort>>) -> String {
-        let Some(project) = port.and_then(|p| p.try_project()) else {
-            return "目标：新建鼓轨".to_owned();
-        };
-        drum_gen_target_text(
-            crate::bridge::drum_gen_target(&project, display_track(ui, &project))
-                .map(|track| track.name.as_str()),
-        )
+    fn drum_gen_target_label(preset: &yeban_theory::DrumStylePreset) -> String {
+        drum_gen_target_text(preset.name.as_str(), DRUM_GEN_START_BAR)
     }
 
     /// 原声鼓组的**可选采样库**提示：缺多少条、下一步装哪件。
@@ -24053,7 +24011,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_bars("4".into());
         }
         ui.set_drum_gen_kit_note(drum_gen_kit_note_for(&styles[style_index]).into());
-        ui.set_drum_gen_target_label(drum_gen_target_label(ui, port).into());
+        ui.set_drum_gen_target_label(drum_gen_target_label(&styles[style_index]).into());
     }
 
     // ---- 打开 ---------------------------------------------------------------
@@ -24090,6 +24048,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_style_index(index);
             ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
             ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
+            ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
             // 选风格即出 loop：复用下方同一条 apply 生成通道；预听标记只让成功路径
             // 不关窗，便于继续挑风格。生成失败仍由 apply 写 error，弹窗不关。
             ui.set_drum_gen_preview_once(true);
@@ -24196,9 +24155,11 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_drum_gen_error("没有活跃工程".into());
                 return;
             };
-            let target =
-                crate::bridge::drum_gen_target(&project, display_track(&ui, &project)).cloned();
-            let mut ops = match crate::bridge::drum_gen_ops(
+            // T-FIX-2004991：默认新建鼓轨承载结果，普通 MIDI 轨（含当前旋律轨）
+            // 不再成为落点；生成批次里没有 SetTempo。
+            let target: Option<yeban_model::TrackV3> = None;
+            let target_name = format!("{} Drums", preset.name);
+            let ops = match crate::bridge::drum_gen_ops(
                 &project,
                 preset,
                 &yeban_theory::DrumGenParams {
@@ -24217,20 +24178,6 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
-            // ⭐ T-FIX-1431：风格行标的 `bpm_default` 必须落地工程 BPM——与生成
-            // ops 同批原子提交（一次提交 = 一步撤销；`SetTempo` 的逆是反向
-            // `SetTempo`，undo 时 BPM 与片段一起回退）。bpm 已相等时不写无用 op。
-            // 位置在 `drum_gen_ops` 之外：配方函数是与 MCP 共用的生成配方，
-            // tempo 落地是风格 apply 通路（预听与生成同一条）的决定。
-            if preset.bpm_default as f64 != project.bpm {
-                ops.insert(
-                    0,
-                    yeban_model::Op::SetTempo {
-                        old_bpm: project.bpm,
-                        new_bpm: preset.bpm_default as f64,
-                    },
-                );
-            }
             if port
                 .commit_ops(now_ms(), "generate drum pattern", ops)
                 .is_err()
@@ -24239,14 +24186,13 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return;
             }
             ui.set_drum_gen_error("".into());
-            // ⭐ T-FIX-1431：回执写明已应用的 BPM（与 T-FIX-1128 的量化回执同一
-            // `report_notice` 口径；中文文案，ZhCn 前提；动态回执走 Rust 侧，
-            // 不进 `.slint` 的 `@tr`）。
+            // T-FIX-2004991：风格 BPM 只作信息展示；回执明确落点与“工程 BPM 未改”，
+            // 让新手看得出机器没有意外改速度。
             report_notice(
                 &ui,
                 &format!(
-                    "已生成 {} 鼓型，已设为 {} BPM",
-                    preset.name, preset.bpm_default
+                    "已生成 {} 鼓型 →「{target_name}」（第 {DRUM_GEN_START_BAR} 小节起），保留工程 {} BPM",
+                    preset.name, project.bpm
                 ),
                 false,
             );

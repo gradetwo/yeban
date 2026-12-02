@@ -3269,34 +3269,6 @@ pub fn clip_create_ops_on(
     ])
 }
 
-/// 鼓机生成（`line/drum-machine-p1`）的目标轨解析：展示轨是 MIDI 轨时用它，
-/// 否则（音频 / 辅助 / 主总线 / 无轨）返回 `None` ⇒ [`drum_gen_ops`] 新建鼓轨。
-#[must_use]
-pub fn drum_gen_target<'a>(
-    project: &'a YebanProjectV1,
-    display: Option<&'a TrackV3>,
-) -> Option<&'a TrackV3> {
-    let display = display?;
-    if display.kind == TrackKind::Midi && display.id != project.master_bus_track_id {
-        return Some(display);
-    }
-    // 展示轨是鼓总线（AuxReturn）时，真实落点是喂进这条总线的 MIDI 鼓轨：
-    // 鼓机新建轨时总线先于鼓轨落表，身份序回落会先撞上总线，只按 MIDI
-    // 过滤会误判「新建」，下一次 Generate 又建一条鼓轨。
-    if display.kind == TrackKind::AuxReturn {
-        return project
-            .routing_graph
-            .edges
-            .values()
-            .filter(|edge| edge.destination_node == display.id)
-            .filter_map(|edge| project.tracks.get(&edge.source_node))
-            .find(|track| {
-                track.kind == TrackKind::Midi && track.id != project.master_bus_track_id
-            });
-    }
-    None
-}
-
 /// 鼓机生成的 `Op` 批次构造（与 MCP 工具 `yeban_generate_drum_pattern` 同一
 /// 配方、同一 theory 生成层；身份走工程既有分配器 [`EntityId::new`]，不要求
 /// 跨进程确定 —— 确定性契约由 theory 生成层对**音符内容**保证）。
@@ -3330,7 +3302,7 @@ pub fn drum_gen_target<'a>(
 /// # Errors
 ///
 /// - 没有主总线（新建轨路径）⇒ 与 [`track_create_ops`] 同一条原因；
-/// - 目标是主总线或非 MIDI 轨 ⇒ 拒绝（调用方应先经 [`drum_gen_target`]）；
+/// - 目标是主总线或非 MIDI 轨 ⇒ 拒绝（UI 默认传 `None` 新建鼓轨）；
 /// - theory 生成失败或生成为空 ⇒ 透传原因，不产出半成品批次。
 pub fn drum_gen_ops(
     project: &YebanProjectV1,
