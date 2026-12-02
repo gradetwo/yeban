@@ -366,3 +366,36 @@ fn solo_gates_the_score_the_way_the_mix_does() {
     assert_eq!(score.notes.len(), 1, "独奏时只有独奏轨发声");
     assert_eq!(score.notes[0].midi, 36);
 }
+
+/// T-FIX-850 判据：非空 `time_signature_map` 必须响亮登记“音符拍轴仍按顶层
+/// 拍号”的已知缺口；空映射不打扰。
+#[test]
+fn meter_changes_are_reported_as_a_known_score_axis_gap() {
+    use yeban_model::song_overview::{METER_GAP_NOTICE, meter_gap_notice};
+
+    let project = YebanProjectV1 {
+        time_signature: TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        },
+        time_signature_map: BTreeMap::from([(
+            3_840,
+            TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        )]),
+        ..YebanProjectV1::default()
+    };
+    assert_eq!(meter_gap_notice(&project), Some(METER_GAP_NOTICE));
+    assert!(METER_GAP_NOTICE.contains("拍号变化"));
+    assert!(METER_GAP_NOTICE.contains("已知缺口"));
+
+    // 当前契约仍是单值：ScoreInput 只看到顶层 4/4；缺口必须由 UI 提示承担。
+    let score = score_input_from_project(&project);
+    assert_eq!(score.beats_per_bar, 4, "dsp 契约仍是单拍号（缺口前提）");
+
+    let constant = YebanProjectV1::default();
+    assert_eq!(meter_gap_notice(&constant), None, "空映射不得打扰");
+    assert_eq!(score_input_from_project(&constant).beats_per_bar, 4);
+}

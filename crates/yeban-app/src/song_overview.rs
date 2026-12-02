@@ -102,7 +102,7 @@ use yeban_dsp::song_overview::{
     AnalysisOptions, DENSITY_ANCHOR_NOTES_PER_SEC, NO_ENVELOPE, NO_LOUDNESS_READING_LUFS,
     TensionProfile, analyze_song_overview_with_options,
 };
-use yeban_model::song_overview::score_input_from_project;
+use yeban_model::song_overview::{METER_GAP_NOTICE, meter_gap_notice, score_input_from_project};
 use yeban_render::engine_source::{ArmedSfzInput, ArmedSfzSample};
 use yeban_render::song_overview::{
     RenderSettings, SongOverviewCache, SongOverviewError, cached_overview,
@@ -759,6 +759,8 @@ pub struct RefreshReport {
     pub empty_project: bool,
     /// 失败 / 回退的原因（成功且全量时为 `None`；回退时记渲染失败原文）。
     pub error: Option<String>,
+    /// 有拍号变化时 `true`——面板必须把 [`METER_GAP_NOTICE`] 响亮显示出来。
+    pub meter_gap: bool,
 }
 
 /// A/B 快照：两次「存快照」各自捕获的完整 MCP 总览（`schema_version` 同版）。
@@ -1052,6 +1054,7 @@ pub fn refresh_song_overview(
             score_only: false,
             empty_project: false,
             error: Some("总览刷新结果已被更新的请求代次取代".to_owned()),
+            meter_gap: false,
         },
     )
 }
@@ -1139,12 +1142,16 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 score_only: false,
                 empty_project: false,
                 error: Some("没有活工程：总览面板画静音（不留旧工程数据）".to_string()),
+                meter_gap: false,
             },
             failures: Vec::new(),
             project_hash: None,
         };
     };
     let project_hash = Some(project_content_hash(project));
+    // T-FIX-850：拍号变化是已知缺口 —— 只要映射非空，回执就必须带上，
+    // 之后所有带工程臂都用同一值（无活工程臂没有工程 ⇒ false）。
+    let meter_gap = meter_gap_notice(project).is_some();
     let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
     let roots = match job.project_dir.as_ref() {
         Some(dir) => SfzRoots::under_project(dir),
@@ -1169,6 +1176,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 score_only: true,
                 empty_project: false,
                 error: None,
+                meter_gap,
             },
             failures,
             project_hash,
@@ -1193,6 +1201,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     score_only: false,
                     empty_project: false,
                     error: None,
+                    meter_gap,
                 },
                 failures,
                 project_hash,
@@ -1213,6 +1222,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                         score_only: false,
                         empty_project: true,
                         error: None,
+                        meter_gap,
                     },
                     failures,
                     project_hash,
@@ -1237,6 +1247,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     score_only,
                     empty_project: false,
                     error: Some(message),
+                    meter_gap,
                 },
                 failures,
                 project_hash,
@@ -1363,18 +1374,25 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
 }
 
 /// 回执 → 面板文案（唯一构造点；空串 ⇒ 正常全量分析）。
+///
+/// 各段用「；」拼：回退/谱面代理段与拍号缺口段互不吞没 —— 带拍号变化的
+/// 回退回执必须同时点名回退与已知缺口。
 fn analysis_status_text(report: &RefreshReport) -> String {
     // T-FIX-815：空工程是中性空状态 —— 不点名回退、不带失败原因。
     if report.empty_project {
         return EMPTY_PROJECT_STATUS.to_owned();
     }
+    let mut parts: Vec<String> = Vec::new();
     if let Some(error) = report.error.as_deref() {
-        return format!("纯谱面回退：{error}；能量/频率为谱面代理值");
+        parts.push(format!("纯谱面回退：{error}；能量/频率为谱面代理值"));
+    } else if report.score_only {
+        parts.push("纯谱面分析（工程较大）：能量/频率为谱面代理值".to_owned());
     }
-    if report.score_only {
-        return "纯谱面分析（工程较大）：能量/频率为谱面代理值".to_owned();
+    // T-FIX-850：拍号变化是响亮登记的已知缺口，⛔ 不得静默。
+    if report.meter_gap {
+        parts.push(METER_GAP_NOTICE.to_owned());
     }
-    String::new()
+    parts.join("；")
 }
 
 /// 走带定位的提交口（与 `host::commit_seek` 同一条路，只是那一个函数是私有的）。
@@ -1984,6 +2002,7 @@ mod tests {
             score_only: true,
             empty_project: false,
             error: Some("渲染失败（missing sample），回退到纯谱面分析".to_owned()),
+            meter_gap: false,
         };
         let text = analysis_status_text(&failed);
         assert!(text.contains("纯谱面回退"), "必须点名回退: {text}");
@@ -1996,6 +2015,7 @@ mod tests {
             score_only: true,
             empty_project: false,
             error: None,
+            meter_gap: false,
         };
         let text = analysis_status_text(&large);
         assert!(text.contains("纯谱面分析"), "工程较大也要说清: {text}");
@@ -2007,8 +2027,37 @@ mod tests {
             score_only: false,
             empty_project: false,
             error: None,
+            meter_gap: false,
         };
         assert_eq!(analysis_status_text(&full), "", "全量成功必须清空提示");
+    }
+
+    /// T-FIX-850：拍号变化事实必须从工程一路走到刷新回执，不能只活在 helper 里。
+    #[test]
+    fn a_project_meter_change_reaches_the_refresh_report() {
+        let project = yeban_model::YebanProjectV1 {
+            time_signature_map: std::collections::BTreeMap::from([(
+                3_840,
+                yeban_model::TimeSignature {
+                    numerator: 3,
+                    denominator: 4,
+                },
+            )]),
+            ..yeban_model::YebanProjectV1::default()
+        };
+        let view = crate::bridge::ViewState::from_project(&project).expect("投影");
+        let job = SongOverviewAnalysisJob {
+            generation: 1,
+            project: Some(project),
+            view,
+            project_dir: None,
+            options: yeban_render::song_overview::AnalysisOptions::default(),
+            cache: Arc::new(Mutex::new(
+                yeban_render::song_overview::SongOverviewCache::new(),
+            )),
+        };
+        let outcome = compute_song_overview(&job);
+        assert!(outcome.report.meter_gap, "工程有映射 ⇒ 回执必须带缺口事实");
     }
 
     /// 空工程刷新任务（`YebanProjectV1::default()` + 主总线轨，无任何剪辑；
@@ -2053,6 +2102,7 @@ mod tests {
             score_only: false,
             error: None,
             empty_project: true,
+            meter_gap: false,
         };
         let text = analysis_status_text(&empty);
         assert_eq!(

@@ -32,8 +32,30 @@
 //!   `bpm`），`tempo_map` 的点按 tick 升序换算；非法速度（非有限、≤ 0）丢弃，
 //!   丢完 0 拍条目时 dsp 侧回退到 120 BPM（[`ScoreInput`] 的约定）。
 //! - 每小节拍数 = `numerator × 4 / denominator`（四分音符拍数）：4/4 → 4，
-//!   6/8 → 3。`time_signature_map` 的拍号变化 Phase 1 不展开（dsp 契约只有
-//!   一个 `beats_per_bar`），整曲按顶层拍号计。
+//!   6/8 → 3。`time_signature_map` 的拍号变化**当前不展开**（dsp 契约只有
+//!   一个 `beats_per_bar`），整曲音符与段落小节号都按顶层拍号计。
+//!
+//!   ⚠ 这是**响亮登记的已知缺口**，不是静默行为：只要
+//!   `time_signature_map` 非空，[`meter_gap_notice`] 必须返回提示，产品总览
+//!   面板必须把它显示在分析状态里；静默吞掉该映射即为缺陷。
+//!
+//! ## (a) 逐小节拍号进入 `ScoreInput` 的可立线规格（待立线）
+//!
+//! 1. `yeban-dsp::song_overview::ScoreInput` 增加 plain-data 字段
+//!    `meter_changes: Vec<MeterChange>`，`MeterChange { start_beat: f32,
+//!    beats_per_bar: u32 }`（按 `start_beat` 升序；空表走单值
+//!    `beats_per_bar()`）。`yeban-dsp` 仍不依赖 `yeban-model`。
+//! 2. `score_input_from_project` 从模型的逐小节拍号助手（T-FIX-836 的
+//!    `BarGrid`，合入后）把变化点 `start_tick / PPQ` 写入 `meter_changes`；
+//!    空映射写空表 ⇒ 旧路径逐位不变。
+//! 3. `yeban-dsp` 增加唯一助手 `bar_ranges(total_beats)` / `bar_for_beat(beat)`：
+//!    变化点截短前一节，返回每节的 `[start_beat, end_beat)`；`score_bar_hash`、
+//!    `sounding_tracks`、`bar_hashes`、`analyze_impl` 的小节循环、每拍特征窗口、
+//!    tension/density/clash 的逐小节聚合全部改为读该助手，禁止再出现
+//!    `bar * beats_per_bar` 的固定外推。
+//! 4. 判据：4/4 起、tick 3840 切 3/4 ⇒ 小节线 0/4/7/10 拍；tick 4480
+//!    落在第 2 小节（0 基 1），`score_bar_hash` 的归属与段落 Marker 的
+//!    逐小节小节号一致；恒速工程逐位等于旧 `bar × bpb`。
 //! - 调号：升降号数沿五度圈换算主音（`sharps × 7 mod 12`），小调取关系小调
 //!   （主音 − 3 半音）；无调号 ⇒ C 大调。
 //! - 段落 Marker：`sections` 按起始 tick 升序，小节号 = `floor(起始拍 /
@@ -49,6 +71,23 @@ use crate::ids::PPQ;
 use crate::music::MidiNote;
 use crate::project::{ClipContent, KeySignature, TrackV3, YebanProjectV1};
 use yeban_dsp::song_overview::{NoteEvent, ScoreInput, SectionMarker, TempoChange};
+
+/// 非空 `time_signature_map` 的总览已知缺口提示（唯一文案）。
+///
+/// 当前 dsp 契约只收单值 `beats_per_bar`，音符拍轴不随拍号变化；任何 UI
+/// 展示总览分析结果前都必须把它响亮显示出来，⛔ 不得静默。
+pub const METER_GAP_NOTICE: &str =
+    "拍号变化：总览音符拍轴仍按顶层拍号，变化点后音符小节归属未按新拍号计（已知缺口）";
+
+/// 工程是否触发 [`METER_GAP_NOTICE`]：非空 `time_signature_map` ⇒ `Some`。
+#[must_use]
+pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<&'static str> {
+    if project.time_signature_map.is_empty() {
+        None
+    } else {
+        Some(METER_GAP_NOTICE)
+    }
+}
 
 /// 把一份工程投影成 dsp 分析的谱面输入。
 ///

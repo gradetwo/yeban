@@ -37,6 +37,7 @@ fn a_render_failure_is_named_on_the_panel_and_the_sentinels_are_marked() {
             score_only: true,
             empty_project: false,
             error: Some("渲染失败（missing sample），回退到纯谱面分析".to_owned()),
+            meter_gap: false,
         },
     );
     assert!(ui.get_song_overview_score_only(), "回退态必须进界面");
@@ -58,6 +59,7 @@ fn a_large_project_is_marked_as_score_only_and_a_full_analysis_clears_it() {
             score_only: true,
             empty_project: false,
             error: None,
+            meter_gap: false,
         },
     );
     let status = ui.get_song_overview_analysis_status().to_string();
@@ -72,6 +74,7 @@ fn a_large_project_is_marked_as_score_only_and_a_full_analysis_clears_it() {
             score_only: false,
             empty_project: false,
             error: None,
+            meter_gap: false,
         },
     );
     assert!(!ui.get_song_overview_score_only(), "全量成功必须退出回退态");
@@ -96,6 +99,7 @@ fn an_empty_project_is_a_neutral_empty_state_on_the_panel() {
             score_only: false,
             error: None,
             empty_project: true,
+            meter_gap: false,
         },
     );
     assert!(!ui.get_song_overview_score_only(), "空状态不是回退态");
@@ -109,4 +113,28 @@ fn an_empty_project_is_a_neutral_empty_state_on_the_panel() {
         "空状态不得报渲染失败: {status}"
     );
     assert!(!status.contains("纯谱面回退"), "空状态不得说回退: {status}");
+}
+
+#[test]
+fn a_meter_change_is_named_on_the_panel_as_a_known_gap() {
+    let live = rig();
+    let ui = live.ui();
+    apply_refresh_report(
+        ui,
+        &RefreshReport {
+            bars: 16,
+            cache_hit: true,
+            score_only: false,
+            empty_project: false,
+            error: None,
+            meter_gap: true,
+        },
+    );
+    let status = ui.get_song_overview_analysis_status().to_string();
+    assert!(status.contains("拍号变化"), "必须点名拍号变化: {status}");
+    assert!(status.contains("已知缺口"), "必须点名已知缺口: {status}");
+    assert!(
+        status.contains("音符小节归属"),
+        "必须说清受影响的对象: {status}"
+    );
 }
