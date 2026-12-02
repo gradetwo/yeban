@@ -7656,7 +7656,7 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 建片段：权威会话此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "新建片段", "此刻没有活跃工程");
                 return;
             };
             // ⭐ `#192`：片段摆到**选中轨 or 兜底**上（与设备架 / 发送条同一条）。
@@ -7664,7 +7664,7 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
                 match crate::bridge::clip_create_ops_on(&project, display_track(&ui, &project)) {
                     Ok(ops) => ops,
                     Err(reason) => {
-                        eprintln!("[yeban-app] 建片段被拒绝：{reason}");
+                        report_rejected_with_reason(&ui, "新建片段", reason);
                         refresh_undo_window(&ui, &port, true);
                         return;
                     }
@@ -7912,14 +7912,14 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 新建发送：权威会话此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "新建发送", "此刻没有活跃工程");
                 return;
             };
             // ⭐ 任务单 `#160`：可用性（含**防重复**）与投影**同一份**口径
             // （`bridge::send_create_availability_on`）。⛔ 不在这里写第二份判定。
             // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
             let Some(track) = display_track(&ui, &project) else {
-                eprintln!("[yeban-app] 新建发送被拒绝：没有可显示的音轨");
+                report_rejected_with_reason(&ui, "新建发送", "没有可显示的音轨");
                 return;
             };
             // ⭐ ISS-MX4RFXFK-735470：**提交**这一跳交给桥的 `send_create_ops` ——
@@ -7929,7 +7929,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ops = match crate::bridge::send_create_ops(&project, track) {
                 Ok(ops) => ops,
                 Err(reason) => {
-                    eprintln!("[yeban-app] 新建发送被拒绝：{reason}");
+                    report_rejected_with_reason(&ui, "新建发送", &reason);
                     refresh_undo_window(&ui, &port, true);
                     return;
                 }
@@ -7954,26 +7954,26 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             let Ok(edge_id) = edge_id.parse::<yeban_model::EntityId>() else {
-                eprintln!("[yeban-app] 删除发送被拒绝：边身份不是合法的 ULID 文本");
+                report_rejected_with_reason(&ui, "删除发送", "边身份不是合法的 ULID 文本");
                 return;
             };
             let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 删除发送：权威会话此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "删除发送", "此刻没有活跃工程");
                 return;
             };
             // 权重检查与增益手势**同一条**：边必须存在、类型是 `SendToAux`、源是展示轨。
             // ⛔ 不信界面上的行下标。⭐ `#192`：源 = 选中轨 or 兜底。
             let Some(track) = display_track(&ui, &project) else {
-                eprintln!("[yeban-app] 删除发送被拒绝：没有可显示的音轨");
+                report_rejected_with_reason(&ui, "删除发送", "没有可显示的音轨");
                 return;
             };
             let Some(edge) = project.routing_graph.edges.get(&edge_id).copied() else {
-                eprintln!("[yeban-app] 删除发送被拒绝：那条路由边已经不存在");
+                report_rejected_with_reason(&ui, "删除发送", "那条路由边已经不存在");
                 refresh_undo_window(&ui, &port, true);
                 return;
             };
             if edge.kind != yeban_model::RoutingKind::SendToAux || edge.source_node != track.id {
-                eprintln!("[yeban-app] 删除发送被拒绝：不是展示轨的发送边");
+                report_rejected_with_reason(&ui, "删除发送", "不是展示轨的发送边");
                 refresh_undo_window(&ui, &port, true);
                 return;
             }
@@ -18503,6 +18503,21 @@ pub fn report_rejected(ui: &MainWindow, action: &str) {
         &format!(
             "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
         ),
+        true,
+    );
+}
+
+/// 与 [`report_rejected`] **同一个出口**，但把模型给的原样原因带进可见文案。
+///
+/// 为什么需要它：按身份寻址的手势会把"目标已经不在工程里"变成正常结果
+/// （`#160` / `#163` / `#180`）；这类拒绝此前只写 `eprintln!` ⇒ 双击启动的用户
+/// 点了却什么都没发生，也读不到原因。文案仍走 [`report_notice`]（提示条 ＋
+/// 模块回执同写），只是把 `reason` 逐字带上，⛔ 不新造第二套提示。
+pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
+    eprintln!("[yeban-app] {action} 被拒绝：{reason}");
+    report_notice(
+        ui,
+        &format!("{action}没有生效：{reason}。工程没有变化，界面已按工程里的实况重画。"),
         true,
     );
 }
