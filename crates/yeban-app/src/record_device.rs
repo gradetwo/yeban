@@ -319,6 +319,12 @@ impl<H> DeviceInputSource<H> {
     /// 整个环一次抽干（两层环的节拍见模块文档）；转换器自带待排输出，
     /// 本轮没排完的下一轮先排，顺序不乱。
     fn next_block_converted(&mut self, want: usize, out: &mut [f32]) -> usize {
+        let channels = usize::from(self.channels.max(1));
+        // ⭐ T-FIX-2004536：只把 `want` 帧的窗口交给转换器 —— `drain_ready`
+        // 按 `out.len() / channels` 计容量，整块传过去会在 `out` 容量大于
+        // `want` 时写穿请求帧数（`want` 之后的样本被改写、返回帧数超过 `want`）。
+        // `want <= out.len() / channels` 由 `next_block` 保证 ⇒ 切片不越界。
+        let out = &mut out[..want * channels];
         let mut filled = 0usize;
         while filled < want {
             let (in_rate, out_rate) = {
@@ -331,6 +337,16 @@ impl<H> DeviceInputSource<H> {
                 + 2;
             let converter = self.converter.as_mut().expect("转换路径必有转换器");
             let got = self.receiver.drain_frames(estimate, |frame| {
+                // ⭐ T-FIX-2004536：回调校验 —— 喂进转换器的帧宽必须等于转换器的
+                // 通道数（`push_frame` 只在 debug 断言这一条）；不一致响亮报错，
+                // ⛔ 不静默凑合（错位会写坏转换器的环形历史）。
+                assert_eq!(
+                    frame.len(),
+                    converter.channels() as usize,
+                    "录音重采样：设备帧宽 {} 与转换器通道数 {} 不一致，拒绝继续",
+                    frame.len(),
+                    converter.channels()
+                );
                 converter.push_frame(frame, out, &mut filled);
             });
             if got == 0 {
@@ -539,5 +555,67 @@ mod tests {
             (estimated - 1000.0).abs() <= 10.0,
             "输入腿转换后频率应为 1000 Hz ±1%，实测 {estimated} Hz"
         );
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2004536）**：`out` 容量大于 `want` 时，转换路径
+    /// 只写 `want` 帧 —— `want` 之后的样本不被改写，返回帧数不超过 `want`。
+    ///
+    /// 反向腿：把 `next_block_converted` 的切片改回整块 `out` ⇒ 本判据在
+    /// `got`（实得 > 100）与哨兵样本两处同时红。
+    #[test]
+    fn converted_block_never_writes_past_the_requested_frame_count() {
+        let options = RecordOptions::default();
+        let (mut sender, receiver) = device_ring(&options, 2);
+        let mut source = DeviceInputSource::new(receiver, ());
+        source.attach_converter(yeban_engine::resample::RateConverter::new(
+            44_100, 48_000, 2,
+        ));
+        // 设备以 44100 Hz 喂 1 秒立体声直流 0.5（稳态后转换器每轮都有输出）。
+        let frames = 44_100usize;
+        let block = vec![0.5f32; frames * 2];
+        let accepted = yeban_engine::record::push_input_block(&mut sender, &block, 2);
+        assert_eq!(accepted, frames, "整秒设备帧必须全部进环");
+
+        // 只要 100 帧，但给一个 48000 帧的缓冲，`want` 之后先填哨兵。
+        let want = 100usize;
+        let mut out = vec![7.5f32; 48_000 * 2];
+        let got = source.next_block(want, &mut out);
+        assert_eq!(
+            got, want,
+            "转换路径必须恰好排出请求的 {want} 帧（实得 {got}）"
+        );
+        assert!(
+            out[want * 2..].iter().all(|sample| *sample == 7.5),
+            "want 之后的样本必须保持哨兵值（写穿请求帧数）"
+        );
+        // 窗已全为直流的稳态区（第 50 帧起）必须是转换后的直流 0.5。
+        assert!(
+            out[50 * 2..want * 2]
+                .iter()
+                .all(|sample| (*sample - 0.5).abs() < 1e-6),
+            "want 帧之内的稳态区必须是转换后的直流 0.5"
+        );
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2004536）**：转换器通道数与设备帧宽不一致 ⇒
+    /// 回调响亮报错（panic），⛔ 不静默凑合、不写坏历史。
+    ///
+    /// 反向腿：删掉回调里的 `assert_eq!` ⇒ 本判据不 panic（`push_frame`
+    /// 的 `copy_from_slice` 在 release 下才以通用长度 panic，信息不明）。
+    #[test]
+    #[should_panic(expected = "设备帧宽 2 与转换器通道数 1 不一致")]
+    fn converted_block_rejects_a_channel_count_mismatch_loudly() {
+        let options = RecordOptions::default();
+        let (mut sender, receiver) = device_ring(&options, 2);
+        let mut source = DeviceInputSource::new(receiver, ());
+        // 故意挂一个 1 声道的转换器（环与源是 2 声道）。
+        source.attach_converter(yeban_engine::resample::RateConverter::new(
+            44_100, 48_000, 1,
+        ));
+        let block = vec![0.5f32; 44_100 * 2];
+        let accepted = yeban_engine::record::push_input_block(&mut sender, &block, 2);
+        assert_eq!(accepted, 44_100, "整秒设备帧必须全部进环");
+        let mut out = vec![0.0f32; 48_000 * 2];
+        let _ = source.next_block(100, &mut out);
     }
 }

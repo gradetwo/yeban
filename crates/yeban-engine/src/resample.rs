@@ -299,4 +299,45 @@ mod tests {
             assert!((sample - 0.5).abs() < 1e-6, "直流必须逐位通过: {sample}");
         }
     }
+
+    /// ⭐ **判据（T-FIX-2004536 的引擎侧钉）**：`push_frame` 只把输出排进
+    /// 调用方给的 `out` 切片 —— `drain_ready` 的容量就是 `out.len() / channels`。
+    /// 录音腿靠这一条把 `want` 帧的窗口切出来交过去；反向腿：把 `drain_ready`
+    /// 的容量改成固定值 ⇒ 本判据在 `filled`（实得 > 4）与哨兵两处红。
+    #[test]
+    fn push_frame_never_writes_past_the_given_output_slice() {
+        let mut converter = RateConverter::new(48_000, 44_100, 2).expect("异率");
+        // 先喂 512 帧进大缓冲跑到稳态（窗内全是直流 0.5）；否则前几帧的窗
+        // 还含初始 0，排出的值不是 0.5（那是转换器的既有延迟语义，不是写穿）。
+        let mut warm = vec![0.0f32; 1024];
+        let mut warm_filled = 0usize;
+        for _ in 0..512 {
+            converter.push_frame(&[0.5, 0.5], &mut warm, &mut warm_filled);
+        }
+        assert!(
+            warm_filled > 100,
+            "预热必须排出足够帧进入稳态（实得 {warm_filled}）"
+        );
+        // 再用 8 个样本（2 声道 ⇒ 容量 4 帧）的切片接输出。
+        let mut out = vec![9.25f32; 512];
+        let mut filled = 0usize;
+        for _ in 0..64 {
+            converter.push_frame(&[0.5, 0.5], &mut out[..8], &mut filled);
+        }
+        // 2 声道 × 8 个样本 ⇒ 容量 4 帧，排满即止。
+        assert_eq!(
+            filled, 4,
+            "容量 4 帧的切片必须恰好排满 4 帧（实得 {filled}）"
+        );
+        assert!(
+            out[8..].iter().all(|sample| *sample == 9.25),
+            "切片之外的样本必须保持哨兵值"
+        );
+        assert!(
+            out[..filled * 2]
+                .iter()
+                .all(|sample| (*sample - 0.5).abs() < 1e-6),
+            "排出的帧必须是转换后的直流 0.5"
+        );
+    }
 }
