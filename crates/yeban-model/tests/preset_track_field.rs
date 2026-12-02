@@ -42,6 +42,7 @@ fn track_fixture() -> (YebanProjectV1, EntityId) {
             kind: TrackKind::Midi,
             ..TrackV3::default()
         },
+        index: None,
     }
     .apply(&mut doc)
     .expect("加轨");

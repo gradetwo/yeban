@@ -2200,6 +2200,7 @@ pub fn plan_midi_import(
                     solo_safe: true,
                     ..TrackV3::default()
                 },
+                index: None,
             });
             ops.push(Op::AddRoutingNode { node: new_track_id });
             ops.push(Op::AddClip {
@@ -3527,7 +3528,7 @@ pub mod tests {
         let add_index = plan
             .ops
             .iter()
-            .rposition(|op| matches!(op, Op::AddTrack { track } if track.id == track_id))
+            .rposition(|op| matches!(op, Op::AddTrack { track , .. } if track.id == track_id))
             .expect("拆分必须先建轨");
         let lane_index = plan
             .ops
@@ -5612,7 +5613,7 @@ pub mod metadata_adoption_tests {
 
         for op in &plan.ops {
             match op {
-                Op::AddTrack { track } => {
+                Op::AddTrack { track, .. } => {
                     assert_eq!(track.name, "Sub Bass");
                     assert_eq!(track.kind, TrackKind::Midi);
                     assert!(
@@ -5813,7 +5814,7 @@ pub mod metadata_adoption_tests {
             .iter()
             .find(|op| matches!(op, Op::AddTrack { .. }))
             .expect("第二轨必须创建新音轨");
-        if let Op::AddTrack { track } = add_track_op {
+        if let Op::AddTrack { track, .. } = add_track_op {
             assert_eq!(track.name, "Track 2");
         }
     }
@@ -5890,7 +5891,7 @@ pub mod metadata_adoption_tests {
             .ops
             .iter()
             .filter_map(|op| match op {
-                Op::AddTrack { track } => Some(track.name.clone()),
+                Op::AddTrack { track, .. } => Some(track.name.clone()),
                 _ => None,
             })
             .collect();

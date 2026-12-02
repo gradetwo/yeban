@@ -23,7 +23,7 @@ fn open_port(project: YebanProjectV1) -> UndoPort {
 fn new_track_id(ops: &[Op]) -> EntityId {
     ops.iter()
         .find_map(|op| match op {
-            Op::AddTrack { track } => Some(track.id),
+            Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("建轨必须带 AddTrack")

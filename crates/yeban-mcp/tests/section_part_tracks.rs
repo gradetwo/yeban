@@ -307,7 +307,7 @@ fn absent_part_tracks_derives_one_fresh_track_per_part() {
         .ops
         .iter()
         .filter_map(|op| {
-            let Op::AddTrack { track } = op else {
+            let Op::AddTrack { track, .. } = op else {
                 return None;
             };
             Some(track.id)

@@ -3268,6 +3268,7 @@ pub fn plan_with_options(
                 color: part.color.clone(),
                 ..TrackV3::default()
             },
+            index: None,
         });
     }
     // 4b'. ⭐ T-FIX-654：每条声部音轨必须带一台可发声的音源。
@@ -3511,7 +3512,7 @@ fn summarize_into(
                     "endTick": new_section.end_tick,
                 }));
             }
-            Op::AddTrack { track } => {
+            Op::AddTrack { track, .. } => {
                 tracks.push(json!({
                     "id": track.id.to_canonical_string(),
                     "name": track.name,

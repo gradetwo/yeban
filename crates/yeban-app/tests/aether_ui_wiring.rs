@@ -721,7 +721,7 @@ fn playhead_aligns_with_timeline_origin_across_seek_rewind_scroll_and_zoom() {
     let track_id = seed_ops
         .iter()
         .find_map(|op| match op {
-            Op::AddTrack { track } => Some(track.id),
+            Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("必须返回新建轨道 ID");

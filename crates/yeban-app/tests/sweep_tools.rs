@@ -48,7 +48,7 @@ fn build_fixture() -> Fixture {
     let track_id = seed_ops
         .iter()
         .find_map(|op| match op {
-            Op::AddTrack { track } => Some(track.id),
+            Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("必须返回新建轨道 ID");

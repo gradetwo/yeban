@@ -2521,7 +2521,7 @@ fn track_create_plan(
         dest_lane: None,
     };
     let mut ops = Vec::with_capacity(5);
-    ops.push(Op::AddTrack { track });
+    ops.push(Op::AddTrack { track, index: None });
     // ⭐ 缺陷 **D-UI-4**：MIDI 轨**建轨即挂一台内置乐器**。在这之前，只用鼠标/键盘的
     // 用户建出来的 MIDI 轨设备链是空的（`TrackV3::default()`），而界面里唯一的"装乐器"
     // 入口是 SFZ 库按钮 `instrument-install-{i}-button`，其清单按**样本字节是否存在**
@@ -2588,7 +2588,7 @@ pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<
     let mut in_batch: Vec<EntityId> = Vec::new();
     for op in &ops {
         match op {
-            Op::AddTrack { track } => in_batch.push(track.id),
+            Op::AddTrack { track, .. } => in_batch.push(track.id),
             Op::AddRoutingNode { node } => in_batch.push(*node),
             _ => {}
         }
@@ -2717,9 +2717,14 @@ pub fn track_delete_ops_on(
     if project.routing_graph.nodes.contains(&track.id) {
         ops.push(Op::RemoveRoutingNode { node: track.id });
     }
+    let previous_index = project
+        .display_track_ids()
+        .iter()
+        .position(|id| *id == track.id);
     ops.push(Op::RemoveTrack {
         track_id: track.id,
         previous_track: track.clone(),
+        previous_index,
     });
     Ok(ops)
 }
@@ -3364,6 +3369,7 @@ pub fn drum_gen_ops(
                     volume_db: levels.track_volume_db,
                     ..TrackV3::default()
                 },
+                index: None,
             });
             ops.push(Op::AddRoutingNode { node: track_id });
             if !project.routing_graph.nodes.contains(&master.id) {
@@ -3384,6 +3390,7 @@ pub fn drum_gen_ops(
                             volume_db: levels.bus_volume_db,
                             ..TrackV3::default()
                         },
+                        index: None,
                     });
                     ops.push(Op::AddRoutingNode { node: bus_id });
                     for (slot_index, spec) in yeban_theory::drum_bus_device_specs(bus)
@@ -12399,7 +12406,7 @@ mod tests {
             "建轨 2 + 总线 6 + 装鼓组 1 + 效果层 3 + 逐件链 1 + 侧链边 1 + 片段 2: {ops:?}"
         );
         match &ops[0] {
-            Op::AddTrack { track } => {
+            Op::AddTrack { track, .. } => {
                 assert_eq!(track.name, "Trap Drums");
                 assert_eq!(track.kind, TrackKind::Midi);
                 assert_eq!(track.volume_db, -6.0);
@@ -12409,7 +12416,7 @@ mod tests {
         assert!(matches!(ops[1], Op::AddRoutingNode { .. }));
         // 鼓总线：建轨 + 路由节点 + 胶水压缩 + 软削波 + 两条连线。
         match &ops[2] {
-            Op::AddTrack { track } => {
+            Op::AddTrack { track, .. } => {
                 assert_eq!(track.name, "Trap Drum Bus");
                 assert_eq!(track.kind, TrackKind::AuxReturn);
                 assert_eq!(track.volume_db, -6.5, "trap 鼓总线出厂电平（留足峰值余量）");
@@ -12810,7 +12817,7 @@ mod tests {
         let mut default_device = None;
         for op in &create_ops {
             match op {
-                Op::AddTrack { track } => new_track = Some(track.clone()),
+                Op::AddTrack { track, .. } => new_track = Some(track.clone()),
                 Op::InsertDevice { device, .. } => default_device = Some(device.clone()),
                 _ => {}
             }
@@ -12861,7 +12868,7 @@ mod tests {
         let mut default_device = None;
         for op in &create_ops {
             match op {
-                Op::AddTrack { track } => new_track = Some(track.clone()),
+                Op::AddTrack { track, .. } => new_track = Some(track.clone()),
                 Op::InsertDevice { device, .. } => default_device = Some(device.clone()),
                 _ => {}
             }
@@ -13163,7 +13170,7 @@ mod tests {
             .expect("edm 预置必须存在");
         let ops = drum_gen_ops(&project, &preset, &drum_params(), None).expect("新建鼓轨批次");
         let track_id = match &ops[0] {
-            Op::AddTrack { track } => track.id,
+            Op::AddTrack { track, .. } => track.id,
             other => panic!("unexpected op: {other:?}"),
         };
         let lanes: Vec<&Op> = ops

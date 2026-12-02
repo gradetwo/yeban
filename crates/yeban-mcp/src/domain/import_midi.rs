@@ -510,7 +510,7 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
     let mut pending_track: Option<(EntityId, String)> = None;
     for op in &plan.ops {
         match op {
-            Op::AddTrack { track } => {
+            Op::AddTrack { track, .. } => {
                 pending_track = Some((track.id, track.name.clone()));
             }
             Op::AddClipPlacement {

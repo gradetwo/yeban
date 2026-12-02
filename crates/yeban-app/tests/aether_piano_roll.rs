@@ -854,7 +854,7 @@ fn piano_roll_auto_clip_insert_never_overlaps_existing_placements() {
     let track_a_id = create_a
         .iter()
         .find_map(|op| match op {
-            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("含 Track A");
@@ -871,7 +871,7 @@ fn piano_roll_auto_clip_insert_never_overlaps_existing_placements() {
     let track_b_id = create_b
         .iter()
         .find_map(|op| match op {
-            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("含 Track B");
@@ -1106,7 +1106,7 @@ fn piano_roll_post_gap_auto_clip_aligns_ui_projection_split_and_audio() {
     let target_track_id = seed_ops
         .iter()
         .find_map(|op| match op {
-            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .expect("必须拿到新建 MIDI 轨 ID");

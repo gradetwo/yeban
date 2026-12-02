@@ -832,6 +832,12 @@ pub enum Op {
     AddTrack {
         /// 被新增的音轨。
         track: TrackV3,
+        /// 可选的插入显示顺序下标（[`YebanProjectV1::display_track_ids`]，`0..=当前显示轨数`）。
+        ///
+        /// `None` 表示按默认规则落位；`Some(index)` 主要由 [`Op::RemoveTrack`] 的逆操作携带，
+        /// 用于撤销删轨时恢复自定义轨道顺序，并按 [`Op::MoveTrack`] 同一规范化逻辑归正。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
     },
     /// 移除音轨（自带撤销载荷）。
     RemoveTrack {
@@ -839,6 +845,11 @@ pub enum Op {
         track_id: EntityId,
         /// 移除前的完整音轨。
         previous_track: TrackV3,
+        /// 移除前在显示顺序（[`YebanProjectV1::display_track_ids`]）里的位置。
+        ///
+        /// `None` 兼容历史操作日志；`Some(index)` 时撤销（[`Op::AddTrack`]）会按原下标恢复顺序。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous_index: Option<usize>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     ///
@@ -2112,10 +2123,18 @@ impl Op {
                 doc.track(to_track)?;
                 Ok(())
             }
-            Self::AddTrack { track } => {
+            Self::AddTrack { track, index } => {
                 track.validate()?;
                 if doc.tracks.contains_key(&track.id) {
                     return Err(ModelError::DuplicateEntityId { id: track.id });
+                }
+                if let Some(target_index) = index {
+                    if track.id == doc.master_bus_track_id && !track.id.is_nil() {
+                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                    }
+                    if *target_index > doc.display_track_ids().len() {
+                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                    }
                 }
                 // 新增轨也是 folder 父子关系的一个构建面：自指，或把既有轨的
                 // 悬空 `folder_id` 接成环，都必须在落盘前拒绝。
@@ -2127,6 +2146,7 @@ impl Op {
             Self::RemoveTrack {
                 track_id,
                 previous_track,
+                previous_index,
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
                     // 移除主总线会让 `master_bus_track_id` 悬空，破坏文档自洽性。
@@ -2135,6 +2155,13 @@ impl Op {
                 let current = doc.track(track_id)?;
                 if current != previous_track {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                if let Some(expected_index) = previous_index {
+                    let current_index =
+                        doc.display_track_ids().iter().position(|id| id == track_id);
+                    if current_index != Some(*expected_index) {
+                        return Err(ModelError::OpStateMismatch { op: self.name() });
+                    }
                 }
                 // 同 RemoveClipPlacement：轨道上还有带 take 组的摆放 ⇒ 删轨会让组悬空。
                 if let Some(placement) = current
@@ -3213,12 +3240,18 @@ impl Op {
                 old_start_tick: *new_start_tick,
                 new_start_tick: *old_start_tick,
             },
-            Self::AddTrack { track } => Self::RemoveTrack {
+            Self::AddTrack { track, index } => Self::RemoveTrack {
                 track_id: track.id,
                 previous_track: track.clone(),
+                previous_index: *index,
             },
-            Self::RemoveTrack { previous_track, .. } => Self::AddTrack {
+            Self::RemoveTrack {
+                previous_track,
+                previous_index,
+                ..
+            } => Self::AddTrack {
                 track: previous_track.clone(),
+                index: *previous_index,
             },
             // 纯结构化取反：只交换"前 / 后"两个下标（与 `MoveClipPlacement` 同型）。
             Self::MoveTrack {
@@ -3983,7 +4016,7 @@ impl Op {
                     .insert(*placement_id, placement);
                 Ok(())
             }
-            Self::AddTrack { track } => doc.insert_track(track.clone()),
+            Self::AddTrack { track, index } => doc.insert_track_at(track.clone(), *index),
             Self::RemoveTrack { track_id, .. } => doc.remove_track(track_id).map(|_removed| ()),
             Self::MoveTrack {
                 track_id,
@@ -5157,6 +5190,7 @@ mod tests {
                     name: "Pad".to_owned(),
                     ..TrackV3::default()
                 },
+                index: None,
             },
             Op::RemoveTrack {
                 track_id: f.bass,
@@ -5167,6 +5201,7 @@ mod tests {
                     devices: fixture_bass_devices(),
                     ..TrackV3::default()
                 },
+                previous_index: Some(1),
             },
             // 显示顺序：lead（`0`）→ bass（`1`）；把 lead 移到 `1` 处 ⇒ [bass, lead]。
             Op::MoveTrack {
@@ -6279,6 +6314,7 @@ mod tests {
                         name: "Stale".to_owned(),
                         ..fixture_document().tracks[&f.bass].clone()
                     },
+                    previous_index: None,
                 },
             ),
             (
@@ -8080,6 +8116,7 @@ mod tests {
         let op = Op::RemoveTrack {
             track_id: f.master,
             previous_track: doc.tracks[&f.master].clone(),
+            previous_index: None,
         };
         assert_eq!(
             op.apply(&mut doc),
@@ -8185,6 +8222,146 @@ mod tests {
             Err(ModelError::TrackNotFound {
                 id: fixture_id(999)
             })
+        );
+    }
+
+    /// `T-FIX-2004531`：三轨自定义顺序删中间轨、撤销后顺序逐位恢复（含 `MoveTrack` 同款归正逻辑）。
+    #[test]
+    fn remove_track_undo_restores_custom_track_order() {
+        let f = fixture();
+        let mut doc = fixture_document();
+        let pad_id = fixture_id(30);
+        assert!(f.lead < f.bass && f.bass < pad_id);
+
+        Op::AddTrack {
+            track: TrackV3 {
+                id: pad_id,
+                name: "Pad".to_owned(),
+                ..TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut doc)
+        .expect("新增第三轨");
+        assert_eq!(doc.display_track_ids(), vec![f.lead, f.bass, pad_id]);
+
+        // 1. 构造三轨自定义顺序 `[pad, lead, bass]`（把 pad 从下标 2 移到下标 0）。
+        Op::MoveTrack {
+            track_id: pad_id,
+            old_index: 2,
+            new_index: 0,
+        }
+        .apply(&mut doc)
+        .expect("重排为 [pad, lead, bass]");
+        assert_eq!(doc.display_track_ids(), vec![pad_id, f.lead, f.bass]);
+        assert_eq!(doc.track_order, vec![pad_id, f.lead, f.bass]);
+        let before_remove = doc.clone();
+
+        // 2. 删除中间轨 `lead`（下标 1），撤销后顺序必须逐位恢复为 `[pad, lead, bass]`。
+        let remove_middle = Op::RemoveTrack {
+            track_id: f.lead,
+            previous_track: doc.tracks[&f.lead].clone(),
+            previous_index: Some(1),
+        };
+        remove_middle.apply(&mut doc).expect("删除中间轨");
+        assert_eq!(doc.display_track_ids(), vec![pad_id, f.bass]);
+        assert_eq!(doc.track_order, vec![pad_id, f.bass]);
+
+        remove_middle
+            .apply_inverse(&mut doc)
+            .expect("撤销删除中间轨");
+        assert_eq!(doc.display_track_ids(), vec![pad_id, f.lead, f.bass]);
+        assert_eq!(doc, before_remove, "撤销后整份文档与自定义顺序必须逐位恢复");
+
+        // 3. 批处理（`Op::Batch`）内删中间轨再撤销同样必须逐位恢复（UI / MCP 删轨路径）。
+        let batch = Op::Batch {
+            description: "remove middle track".to_owned(),
+            ops: vec![remove_middle.clone()],
+        };
+        batch.apply(&mut doc).expect("批删中间轨");
+        assert_eq!(doc.display_track_ids(), vec![pad_id, f.bass]);
+        batch.apply_inverse(&mut doc).expect("撤销批删中间轨");
+        assert_eq!(doc, before_remove, "Batch 撤销同样必须逐位恢复自定义顺序");
+
+        // 4. 边界：自定义顺序 `[lead, pad, bass]` 删中间轨 `pad`（下标 1）后剩余 `[lead, bass]`
+        //    恰好等于默认身份升序 ⇒ `remove_track` 规范化清空 `track_order`；撤销后仍须恢复 `[lead, pad, bass]`。
+        let mut doc2 = fixture_document();
+        Op::AddTrack {
+            track: TrackV3 {
+                id: pad_id,
+                name: "Pad".to_owned(),
+                ..TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut doc2)
+        .expect("新增第三轨");
+        Op::MoveTrack {
+            track_id: pad_id,
+            old_index: 2,
+            new_index: 1,
+        }
+        .apply(&mut doc2)
+        .expect("重排为 [lead, pad, bass]");
+        let before_remove2 = doc2.clone();
+        let remove_pad = Op::RemoveTrack {
+            track_id: pad_id,
+            previous_track: doc2.tracks[&pad_id].clone(),
+            previous_index: Some(1),
+        };
+        remove_pad.apply(&mut doc2).expect("删除 pad");
+        assert!(
+            doc2.track_order.is_empty(),
+            "剩余 [lead, bass] 与默认升序一致时应规范化为空表"
+        );
+        remove_pad.apply_inverse(&mut doc2).expect("撤销删除 pad");
+        assert_eq!(doc2.display_track_ids(), vec![f.lead, pad_id, f.bass]);
+        assert_eq!(doc2, before_remove2);
+
+        // 5. 默认升序 `[lead, bass, pad]` 删中间轨 `bass`（下标 1）再撤销 ⇒ 规范化保持空 `track_order`。
+        let mut doc3 = fixture_document();
+        Op::AddTrack {
+            track: TrackV3 {
+                id: pad_id,
+                name: "Pad".to_owned(),
+                ..TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut doc3)
+        .expect("新增第三轨");
+        let before_remove3 = doc3.clone();
+        let remove_bass = Op::RemoveTrack {
+            track_id: f.bass,
+            previous_track: doc3.tracks[&f.bass].clone(),
+            previous_index: Some(1),
+        };
+        remove_bass.apply(&mut doc3).expect("删除默认顺序中间轨");
+        remove_bass.apply_inverse(&mut doc3).expect("撤销删除");
+        assert!(doc3.track_order.is_empty());
+        assert_eq!(doc3, before_remove3);
+
+        // 6. 阴性对照：错误的 `previous_index` 与越界的 `AddTrack.index` 必须响亮拒绝。
+        let wrong_index = Op::RemoveTrack {
+            track_id: f.lead,
+            previous_track: doc.tracks[&f.lead].clone(),
+            previous_index: Some(0),
+        };
+        assert_eq!(
+            wrong_index.apply(&mut doc),
+            Err(ModelError::OpStateMismatch { op: "RemoveTrack" })
+        );
+        let oob_add = Op::AddTrack {
+            track: TrackV3 {
+                id: fixture_id(31),
+                name: "OOB".to_owned(),
+                ..TrackV3::default()
+            },
+            index: Some(99),
+        };
+        assert_eq!(
+            oob_add.apply(&mut doc),
+            Err(ModelError::OpStateMismatch { op: "AddTrack" })
         );
     }
 
@@ -8491,6 +8668,7 @@ mod tests {
                             kind: TrackKind::Midi,
                             ..TrackV3::default()
                         },
+                        index: None,
                     };
                 }
             }
@@ -8503,9 +8681,14 @@ mod tests {
                     })
                     .cloned();
                 if let Some(track) = removable {
+                    let previous_index = doc
+                        .display_track_ids()
+                        .iter()
+                        .position(|id| *id == track.id);
                     return Op::RemoveTrack {
                         track_id: track.id,
                         previous_track: track,
+                        previous_index,
                     };
                 }
             }
@@ -8827,6 +9010,7 @@ mod tests {
                 name: "Fallback".to_owned(),
                 ..TrackV3::default()
             },
+            index: None,
         }
     }
 

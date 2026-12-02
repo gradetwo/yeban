@@ -3045,28 +3045,57 @@ impl YebanProjectV1 {
     /// - 音轨自身非法 → 冒泡 [`TrackV3::validate`] 的错误（含非有限数值）；
     /// - `track.id` 已存在 → [`ModelError::DuplicateEntityId`]。
     pub fn insert_track(&mut self, track: TrackV3) -> Result<(), ModelError> {
+        self.insert_track_at(track, None)
+    }
+
+    /// 插入音轨，并可选地将其放入指定显示顺序下标（`0..=当前显示轨数`）。
+    ///
+    /// - `index == None`：显式顺序在场时追加到表尾（主总线永不进表），否则沿用默认身份升序；
+    /// - `index == Some(idx)`：对非主总线轨，先物化当前显示顺序并按 `idx` 插入，
+    ///   再经 [`Self::normalize_track_order`] 归正（与 [`Self::move_track`] 同口径）。
+    ///
+    /// # Errors
+    ///
+    /// - 音轨自身非法 → 冒泡 [`TrackV3::validate`] 的错误（含非有限数值）；
+    /// - `track.id` 已存在 → [`ModelError::DuplicateEntityId`]。
+    pub fn insert_track_at(
+        &mut self,
+        track: TrackV3,
+        index: Option<usize>,
+    ) -> Result<(), ModelError> {
         track.validate()?;
         if self.tracks.contains_key(&track.id) {
             return Err(ModelError::DuplicateEntityId { id: track.id });
         }
-        // 显式顺序在场时新轨追加到表尾（主总线永不进表）⇒ 建轨不打乱既有顺序。
-        if !self.track_order.is_empty() && track.id != self.master_bus_track_id {
-            self.track_order.push(track.id);
+        let track_id = track.id;
+        if let Some(idx) = index {
+            if track_id != self.master_bus_track_id {
+                let mut order = self.display_track_ids();
+                let at = idx.min(order.len());
+                order.insert(at, track_id);
+                self.track_order = order;
+            }
+        } else if !self.track_order.is_empty() && track_id != self.master_bus_track_id {
+            self.track_order.push(track_id);
         }
-        self.tracks.insert(track.id, track);
+        self.tracks.insert(track_id, track);
+        self.normalize_track_order();
         Ok(())
     }
 
-    /// 移除音轨并返回它（撤销需要 `previous_track` 载荷）。
+    /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
     ///
     /// # Errors
     ///
     /// 音轨不存在 → [`ModelError::TrackNotFound`]。
     pub fn remove_track(&mut self, id: &EntityId) -> Result<TrackV3, ModelError> {
         self.track_order.retain(|candidate| candidate != id);
-        self.tracks
+        let removed = self
+            .tracks
             .remove(id)
-            .ok_or(ModelError::TrackNotFound { id: *id })
+            .ok_or(ModelError::TrackNotFound { id: *id })?;
+        self.normalize_track_order();
+        Ok(removed)
     }
 
     /// 非主总线轨道的**显示顺序**（身份列表）。
@@ -3118,9 +3147,16 @@ impl YebanProjectV1 {
             let at = new_index.min(self.track_order.len());
             self.track_order.insert(at, *track_id);
         }
-        // 规范化：移完若与默认身份升序逐位相同 ⇒ 清回空表。显示顺序一位不变，
-        // 但"移过去再移回来"能**精确还原**（`Op::MoveTrack` 的逆操作依赖这一点：
-        // 正向物化了表，逆向必须能把它清掉，否则 `doc != snapshot`）。
+        self.normalize_track_order();
+    }
+
+    /// 规范化 `track_order`：若显式顺序与默认身份升序逐位相同（或为空），清回空表。
+    ///
+    /// 显示顺序一位不变，但可逆操作（`MoveTrack`、`RemoveTrack` + 撤销）能精确还原。
+    fn normalize_track_order(&mut self) {
+        if self.track_order.is_empty() {
+            return;
+        }
         let default: Vec<EntityId> = self
             .tracks
             .values()
@@ -7520,7 +7556,7 @@ mod tests {
                 volume_db: value,
                 ..TrackV3::default()
             };
-            let error = Op::AddTrack { track }
+            let error = Op::AddTrack { track, index: None }
                 .apply(&mut doc)
                 .expect_err("AddTrack 非有限音量必须被拒");
             assert!(

@@ -517,6 +517,7 @@ pub fn build_with_clock(
                 volume_db: SEED_TRACK_VOLUME_DB,
                 ..TrackV3::default()
             },
+            index: None,
         });
         ops.push(Op::AddRoutingNode { node: track_id });
         ops.push(Op::ConnectRouting {

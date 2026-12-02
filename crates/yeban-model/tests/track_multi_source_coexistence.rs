@@ -103,6 +103,7 @@ fn scaffolding_project(target_id: EntityId) -> YebanProjectV1 {
     };
     Op::AddTrack {
         track: track(master_id, TrackKind::Master, "Master"),
+        index: None,
     }
     .apply(&mut doc)
     .expect("加主总线轨");
@@ -111,6 +112,7 @@ fn scaffolding_project(target_id: EntityId) -> YebanProjectV1 {
         .expect("主总线必须是路由节点");
     Op::AddTrack {
         track: track(target_id, TrackKind::Midi, "Lead"),
+        index: None,
     }
     .apply(&mut doc)
     .expect("加 MIDI 目标轨");

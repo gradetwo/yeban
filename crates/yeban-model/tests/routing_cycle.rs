@@ -130,7 +130,7 @@ fn add_track_rejects_a_self_referential_folder_link() {
     };
     track.folder_id = Some(me);
     let before = project.clone();
-    let error = Op::AddTrack { track }
+    let error = Op::AddTrack { track, index: None }
         .apply(&mut project)
         .expect_err("新增轨自指 folder_id 必须在落盘前拒绝");
     let ModelError::FolderCycle { path } = &error else {

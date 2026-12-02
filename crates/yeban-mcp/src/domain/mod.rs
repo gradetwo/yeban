@@ -5825,6 +5825,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                     volume_db: levels.track_volume_db,
                     ..TrackV3::default()
                 },
+                index: None,
             });
             ops.push(Op::AddRoutingNode { node: id });
             // 鼓总线（预置带 bus 段时）：新建 AuxReturn 总线轨，鼓轨先进
@@ -5842,6 +5843,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                             volume_db: levels.bus_volume_db,
                             ..TrackV3::default()
                         },
+                        index: None,
                     });
                     ops.push(Op::AddRoutingNode { node: bus_id });
                     for (slot_index, spec) in yeban_theory::drum_bus_device_specs(bus)

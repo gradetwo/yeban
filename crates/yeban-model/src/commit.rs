@@ -1812,6 +1812,7 @@ mod tests {
                             name: "New".to_owned(),
                             ..TrackV3::default()
                         },
+                        index: None,
                     }),
                 ]),
             )

@@ -4626,7 +4626,7 @@ impl App {
         match bridge::track_create_ops(&self.project, kind) {
             Ok(ops) => {
                 let new_id = ops.iter().find_map(|op| match op {
-                    Op::AddTrack { track } => Some(track.id),
+                    Op::AddTrack { track, .. } => Some(track.id),
                     _ => None,
                 });
                 self.commit_edit("tui: create track", ops, &format!("新建{label}轨"));
@@ -5762,7 +5762,7 @@ impl App {
             })
             .unwrap_or(0);
         let new_track = ops.iter().find_map(|op| match op {
-            Op::AddTrack { track } if track.kind == TrackKind::Midi => Some(track.id),
+            Op::AddTrack { track, .. } if track.kind == TrackKind::Midi => Some(track.id),
             _ => None,
         });
         let destination = target.as_ref().map_or_else(

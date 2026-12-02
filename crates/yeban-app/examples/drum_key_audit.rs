@@ -62,6 +62,7 @@ fn build_project(kit: &KitChoice, key: u8) -> (YebanProjectV1, EntityId) {
                 volume_db: 0.0,
                 ..TrackV3::default()
             },
+            index: None,
         },
         Op::AddRoutingNode { node: track_id },
         Op::AddRoutingNode { node: master_id },

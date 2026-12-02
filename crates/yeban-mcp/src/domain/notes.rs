@@ -12201,10 +12201,12 @@ fn compile_inner(
                 match wiring_kind {
                     None => Op::AddTrack {
                         track: track.clone(),
+                        index: None,
                     },
                     Some(kind) => {
                         let mut batch: Vec<Op> = vec![Op::AddTrack {
                             track: track.clone(),
+                            index: None,
                         }];
                         if !project.routing_graph.nodes.contains(&track.id) {
                             batch.push(Op::AddRoutingNode { node: track.id });
@@ -12238,6 +12240,7 @@ fn compile_inner(
                         if batch.len() == 1 {
                             Op::AddTrack {
                                 track: track.clone(),
+                                index: None,
                             }
                         } else {
                             Op::Batch {
@@ -12661,9 +12664,14 @@ fn compile_inner(
                         }),
                     )
                 })?;
+                let previous_index = project
+                    .display_track_ids()
+                    .iter()
+                    .position(|id| id == target);
                 Op::RemoveTrack {
                     track_id: *target,
                     previous_track,
+                    previous_index,
                 }
             }
             NoteOp::InsertDevice {
@@ -17789,7 +17797,7 @@ mod tests {
         let add_only = compile(&project, &nil, &nil, &add_only).expect("占位身份编译");
         assert_eq!(add_only.len(), 1);
         assert!(
-            matches!(&add_only[0], Op::Batch { ops, .. } if matches!(&ops[0], Op::AddTrack { track } if track.id.to_canonical_string() == new_track)),
+            matches!(&add_only[0], Op::Batch { ops, .. } if matches!(&ops[0], Op::AddTrack { track , .. } if track.id.to_canonical_string() == new_track)),
             "编译出的必须是含 AddTrack 的接线批次（首条身份是操作对象自带的）: {:?}",
             add_only[0]
         );
@@ -20553,6 +20561,7 @@ mod tests {
             Op::RemoveTrack {
                 track_id: addressed,
                 previous_track,
+                ..
             } => {
                 assert_eq!(*addressed, target);
                 assert_eq!(
@@ -20703,6 +20712,7 @@ mod tests {
             Op::RemoveTrack {
                 track_id,
                 previous_track: project.tracks[&track_id].clone(),
+                previous_index: None,
             }
             .name(),
             "RemoveTrack"
@@ -26465,7 +26475,7 @@ mod tests {
             Op::Batch { ops: batch, .. } => {
                 assert_eq!(batch.len(), 3, "批次必须是三条: {batch:?}");
                 match &batch[0] {
-                    Op::AddTrack { track } => assert_eq!(track, &parsed_track),
+                    Op::AddTrack { track, .. } => assert_eq!(track, &parsed_track),
                     other => panic!("批次首条应当是 AddTrack: {other:?}"),
                 }
                 assert!(

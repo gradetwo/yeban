@@ -30024,7 +30024,7 @@ fn build_roll_note_insert_ops(
     let new_track_id = ops
         .iter()
         .find_map(|op| match op {
-            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
             _ => None,
         })
         .ok_or("建轨结果缺少 AddTrack")?;
@@ -42121,7 +42121,7 @@ fn resolve_and_prepare_audition_target(
         match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
             Ok(ops) => {
                 let created_id = ops.iter().find_map(|op| match op {
-                    yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+                    yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
                     _ => None,
                 });
                 if port
@@ -42213,7 +42213,7 @@ fn resolve_and_prepare_audition_target(
                 match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
                     Ok(ops) => {
                         let created_id = ops.iter().find_map(|op| match op {
-                            yeban_model::ops::Op::AddTrack { track } => Some(track.id),
+                            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
                             _ => None,
                         });
                         if port
