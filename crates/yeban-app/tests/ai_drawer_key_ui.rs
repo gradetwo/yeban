@@ -1,25 +1,16 @@
-//! 判据：`Cmd/Ctrl+Alt+A` 从**真事件源**落到走带 AI 抽屉按钮**同一个** `toggle-ai-drawer` 回调。
+//! 判据：`Ctrl+Alt+A` 在**活窗口**上真的开合 AI 抽屉（T-FIX-231 返工，T-FIX-2005039 重做 T-FIX-2004621，基线 8125b7a4）。
 //!
-//! 本切片补的是"AI 抽屉只能点走带 `transport-ai-drawer-button`"这一缺口（**界面决定**，
-//! ⛔ 不是规范点名；`[UI-NOTE-005]` 只讲音符）。抽屉是纯视图态（`MODEL-ISO-001` 的挥发性层）
-//! ⇒ 不改工程、不进撤销栈。
+//! T-FIX-304 已把 `ai-drawer-open` 接回可见抽屉，但本文件原判据仍只查源码字符串
+//! （`> ai-drawer-open:` / `set_ai_drawer_open`），"属性翻、界面没有"这类缺口仍可能全绿。
+//! 本判据断言**运行时无障碍树**：抽屉/收起钮是否真的进树、离开树。
 //!
-//! ## 两层（不可互相代替）
+//! 1. 初始 `ai-drawer-open` 为假、`ai-drawer` 不在树里；
+//! 2. `Ctrl+Alt+A` ⇒ 属性为真、`ai-drawer` 与 `ai-drawer-close-button` 进树；
+//! 3. 再按一次 ⇒ 属性回假、抽屉离开树；
+//! 4. 打开后按 `Esc` ⇒ 被消费并收起（`U-11` 的 `Action::Cancel` 面板收尾链）；
+//! 5. 点「收起」按钮（无障碍默认动作 = 鼠标点击同一落点）⇒ 收起。
 //!
-//! | 层 | 位置 | 证的事 |
-//! | :--- | :--- | :--- |
-//! | A 纯解析 | `src/input.rs` 的 `ctrl_alt_a_is_the_ai_drawer_entry_and_does_not_disturb_its_neighbours` | `Cmd/Ctrl+Alt+A` 解出 `ToggleAiDrawer`；`Cmd` 侧同解；邻居仍放行；文本框放行 |
-//! | B 活窗口（本文件） | `build_live_ui_with` 装**生产同一个** `host::wire_keys` | ① 按键 ⇒ `ai-drawer-open` **真的翻转**（端到端）；② 换计数器后 ⇒ 回调**恰好**一次；③ 邻居⇒ 不消费且计数不动；④ `Escape` ⇒ 收起开着的抽屉（`U-11`），关上之后如实放行 |
-//!
-//! ## 变异表（每条都写明它应当让谁变红）
-//!
-//! | 注入 | 预期 |
-//! | :--- | :--- |
-//! | 臂里改成 `ui.invoke_toggle_view()`（错回调） | 本文件红（属性不翻） |
-//! | 臂里返回 `false`（不消费） | 本文件红（第 ① 条） |
-//! | 删掉 `resolve_logical` 第 3 步的 `Key::Character('a')` | 本文件红（键不消费）＋ `src/input.rs` 那条红 |
-//! | 删掉 `apply_action` 的 `ToggleAiDrawer` 臂 | 编译红（穷尽匹配，⛔ 没有 `_` 兜底） |
-//! | 把 `cli.rs` 那一行的 `modifiers` 写成 `Modifiers::ctrl()` | `tests/cli_contract.rs` 的 B11b 红 |
+//! ⚠ 单 `#[test]`：Slint 平台每线程只能装一次。
 
 #![allow(unused)]
 #[path = "../src/live_surface.rs"]
@@ -28,92 +19,69 @@
 #[allow(dead_code)]
 mod live;
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use yeban_model::samples::filled_project;
+use live::{LiveWiringOptions, build_live_ui_with};
+use slint::ComponentHandle;
+use yeban_ui_test_port::inspect::find_by_accessible_id;
 use yeban_ui_test_port::port::Permission;
 
-/// 裸键的文本形态 —— `logical()` 把它映射成 `Character('a')`。
-const A: &str = "a";
-
 #[test]
-// ⚠ 行为断言已降级（T-FIX-142）：本用例只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_ctrl_alt_a_is_a_second_entry_to_the_ai_drawer_button_callback() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+fn ctrl_alt_a_opens_and_closes_the_ai_drawer_in_the_live_window() {
+    let project = yeban_model::samples::filled_project();
+    let ui = build_live_ui_with(
+        &project,
+        &LiveWiringOptions {
+            permission: Permission::ReadOnly,
+            ..LiveWiringOptions::default()
+        },
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
-    );
-    assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
-    );
-    assert!(
-        aether_app.contains("callback key-action("),
-        "新 UI 契约面必须声明 callback key-action("
-    );
-    assert!(
-        aether_host.contains("on_key_action"),
-        "宿主接线层必须注册 on_key_action"
-    );
-    assert!(
-        aether_app.contains("callback toggle-ai-drawer("),
-        "新 UI 契约面必须声明 callback toggle-ai-drawer("
-    );
-    assert!(
-        aether_host.contains("on_toggle_ai_drawer"),
-        "宿主接线层必须注册 on_toggle_ai_drawer"
-    );
-}
+    .expect("活界面 + Tier-1 执行面");
+    let window = slint::ComponentHandle::clone_strong(ui.ui());
 
-/// `U-11`（`~/zimmer-ui-mode-report.md`）：抽屉开着时 `Escape` 收起它。
-///
-/// 这是**面板收尾**（与时光机 / 导出弹窗同一条 `Action::Cancel` 链），⛔ 不是"放弃 AI
-/// 提案"—— 拒绝仍只有 `musical-pr-reject-button`。判据落在**生产同一个** `wire_keys`
-/// 上：抽屉关着时 `Escape` 必须如实放行（`tests/live_ui_mcp.rs` 对这条放行也有断言）。
-#[test]
-// ⚠ 行为断言已降级（T-FIX-142）：本用例只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_escape_closes_the_open_ai_drawer_and_then_passes_through() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    // ① 初始：属性假，抽屉不在运行时树里。
+    assert!(!window.get_ai_drawer_open(), "初始 ai-drawer-open 必须是假");
     assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
+        find_by_accessible_id(&window, "ai-drawer").is_none(),
+        "默认视图里 AI 抽屉不许在运行时树里"
+    );
+
+    // ② Ctrl+Alt+A ⇒ 属性翻转 + 抽屉与收起钮进树。
+    assert!(
+        window.invoke_key_action("a".into(), false, true, true, false),
+        "Ctrl+Alt+A 必须被消费"
+    );
+    assert!(window.get_ai_drawer_open(), "按键后属性必须为真");
+    assert!(
+        find_by_accessible_id(&window, "ai-drawer").is_some(),
+        "按键后 AI 抽屉必须真的出现在运行时树里"
     );
     assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
+        find_by_accessible_id(&window, "ai-drawer-close-button").is_some(),
+        "抽屉里的「收起」按钮必须在树里"
     );
+
+    // ③ 再按一次 ⇒ 收起并从树里消失。
+    assert!(window.invoke_key_action("a".into(), false, true, true, false));
+    assert!(!window.get_ai_drawer_open(), "第二次按键必须收起");
     assert!(
-        aether_app.contains("callback key-action("),
-        "新 UI 契约面必须声明 callback key-action("
+        find_by_accessible_id(&window, "ai-drawer").is_none(),
+        "收起后抽屉必须离开运行时树"
     );
+
+    // ④ Esc：打开后按 Esc 收起（`Action::Cancel` 的面板收尾链，U-11）。
+    assert!(window.invoke_key_action("a".into(), false, true, true, false));
+    assert!(window.get_ai_drawer_open());
     assert!(
-        aether_host.contains("on_key_action"),
-        "宿主接线层必须注册 on_key_action"
+        window.invoke_key_action("\u{001b}".into(), false, false, false, false),
+        "抽屉开着时 Esc 必须被消费"
     );
-    assert!(
-        aether_app.contains("callback toggle-ai-drawer("),
-        "新 UI 契约面必须声明 callback toggle-ai-drawer("
-    );
-    assert!(
-        aether_host.contains("on_toggle_ai_drawer"),
-        "宿主接线层必须注册 on_toggle_ai_drawer"
-    );
+    assert!(!window.get_ai_drawer_open(), "Esc 必须收起抽屉");
+    assert!(find_by_accessible_id(&window, "ai-drawer").is_none());
+
+    // ⑤ 点「收起」按钮（无障碍默认动作与鼠标点击同一落点）。
+    assert!(window.invoke_key_action("a".into(), false, true, true, false));
+    let close = find_by_accessible_id(&window, "ai-drawer-close-button")
+        .expect("「收起」按钮必须可按无障碍 ID 命中");
+    close.invoke_accessible_default_action();
+    assert!(!window.get_ai_drawer_open(), "点「收起」必须收起抽屉");
+    assert!(find_by_accessible_id(&window, "ai-drawer").is_none());
 }

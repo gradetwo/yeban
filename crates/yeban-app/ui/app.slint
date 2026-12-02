@@ -3887,6 +3887,9 @@ export component MainWindow inherits Window {
         // 审核面板仍是 `MusicalPrDrawer`（两者合并前，本层只负责把用户送到那里）。
         if root.ai-drawer-open : Rectangle {
             z: 9600;
+            accessible-role: complementary;
+            accessible-id: "ai-drawer";
+            accessible-label: @tr("AI 提案");
             x: root.width - 300px;
             y: 52px;
             width: 288px;
@@ -3940,6 +3943,10 @@ export component MainWindow inherits Window {
                     height: 32px;
                     background: Tokens.bg-raised;
                     border-radius: 4px;
+                    accessible-role: button;
+                    accessible-id: "ai-drawer-close-button";
+                    accessible-label: @tr("关闭");
+                    accessible-action-default => { root.toggle-ai-drawer(); }
 
                     Text {
                         text: @tr("关闭");
