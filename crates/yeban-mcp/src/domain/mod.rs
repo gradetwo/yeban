@@ -4662,6 +4662,8 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     // T-FIX-2003912：风格存在性是无会话依赖的纯校验，先于 `require_active` 判，
     // 否则无工程时坏风格名一律被 NO_ACTIVE_PROJECT 掩盖（领域层的同一条
     // STYLE_NOT_FOUND 语义在这里前置复用，不改成功路径）。
+    // T-FIX-2004818（返工 T-FIX-1149）：前置校验与领域层 `genre_rule` 回同一份
+    // 载荷，否则工具路径永远到不了领域层、建议字段在真实调用里根本不出海。
     if yeban_theory::genre::GenreLibrary::get(style_preset).is_err() {
         return Err(Fault::domain_with_data(
             ErrorCode::StyleNotFound,
@@ -4669,6 +4671,11 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             serde_json::json!({
                 "stylePreset": style_preset,
                 "availableStyles": yeban_theory::genre::GenreLibrary::ids(),
+                "availablePresets": yeban_theory::genre::GenreLibrary::ids(),
+                "stylePresetSource": "yeban-theory::genre::GenreLibrary::ids",
+                "presetCount": yeban_theory::genre::GenreLibrary::len(),
+                "suggested": section_build::suggested_presets(style_preset),
+                "suggestedSource": "umbrella alias filtered by GenreLibrary::ids",
             }),
         ));
     }

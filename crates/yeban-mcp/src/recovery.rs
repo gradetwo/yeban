@@ -349,9 +349,25 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         data.insert("expected".to_owned(), expected);
     }
 
-    let accepted = accepted_values(data, call, path.as_deref());
+    // 截断标记必须在 `accepted` 写进 `data` **之前**算出来：`accepted_source_values`
+    // 按键名顺序找完整清单，一旦 `accepted` 已入表就会先命中它自己的 8 项，
+    // 误判为“未截断”。（原补丁也是先算来源再写 accepted；本处沿用同一顺序。）
+    let (accepted_all, accepted_key) = accepted_source_values(data, call, path.as_deref());
+    let accepted: Vec<Value> =
+        if matches!(accepted_key, Some("supportedFormats" | "supportedKinds")) {
+            accepted_all.clone()
+        } else {
+            accepted_all.iter().take(MAX_ACCEPTED).cloned().collect()
+        };
     if !accepted.is_empty() && !data.contains_key("accepted") {
         data.insert("accepted".to_owned(), Value::Array(accepted.clone()));
+        if accepted_all.len() > accepted.len() {
+            data.insert("acceptedTotal".to_owned(), Value::from(accepted_all.len()));
+            data.insert("acceptedTruncated".to_owned(), Value::Bool(true));
+            if let Some(key) = accepted_key {
+                data.insert("acceptedSource".to_owned(), Value::from(key));
+            }
+        }
     }
     let candidates = entity_candidates(&code, data, domain);
     if !candidates.is_empty() && !data.contains_key("candidates") {
@@ -579,11 +595,27 @@ fn expected_for(
 }
 
 fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str>) -> Vec<Value> {
+    let (values, key) = accepted_source_values(data, call, path);
+    // supportedFormats/supportedKinds 是领域层已发布的 schema 全集：原样复制，不截断。
+    if matches!(key, Some("supportedFormats" | "supportedKinds")) {
+        return values;
+    }
+    values.into_iter().take(MAX_ACCEPTED).collect()
+}
+
+/// 完整候选来源：优先用错误载荷里已有的清单，其次用工具 schema 的 enum。
+/// 返回 `(完整候选, 载荷里承载完整清单的键名)`；键名为 `None` 表示候选来自
+/// schema enum，调用方不能把 `accepted` 里截断后的 8 项冒充完整集合。
+fn accepted_source_values(
+    data: &Map<String, Value>,
+    call: &ToolCall,
+    path: Option<&str>,
+) -> (Vec<Value>, Option<&'static str>) {
     // 这两组键是领域层已经发布的 schema 全集，不是最近邻候选：原样复制，
     // 不套 `MAX_ACCEPTED`，否则 `ops.kind` 这类 62 项清单会被截成 8 项。
     for key in ["supportedFormats", "supportedKinds"] {
         if let Some(array) = data.get(key).and_then(Value::as_array) {
-            return array.clone();
+            return (array.clone(), Some(key));
         }
     }
     for key in [
@@ -597,28 +629,25 @@ fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str
     ] {
         if let Some(value) = data.get(key) {
             if let Some(array) = value.as_array() {
-                return array.iter().take(MAX_ACCEPTED).cloned().collect();
+                return (array.clone(), Some(key));
             }
             if value.is_string() || value.is_number() {
-                return vec![value.clone()];
+                return (vec![value.clone()], Some(key));
             }
         }
     }
     let Some(path) = path else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     let field = path.rsplit('.').next().unwrap_or(path);
-    call.tool
-        .param(field)
-        .and_then(|param| param.enum_values)
-        .map(|values| {
-            values()
-                .into_iter()
-                .take(MAX_ACCEPTED)
-                .map(Value::from)
-                .collect()
-        })
-        .unwrap_or_default()
+    (
+        call.tool
+            .param(field)
+            .and_then(|param| param.enum_values)
+            .map(|values| values().into_iter().map(Value::from).collect())
+            .unwrap_or_default(),
+        None,
+    )
 }
 
 /// 在 `ops` 中定位第一个不在 `supportedKinds` 里的 `kind`。

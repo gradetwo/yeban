@@ -2194,6 +2194,78 @@ fn propose_section_unknown_style_is_rejected_with_the_theory_catalogue() {
     assert_eq!(accepted["status"], "success", "{accepted}");
 }
 
+/// T-FIX-1149：`STYLE_NOT_FOUND` 的 `accepted` 被截断时必须标明总数与完整来源；
+/// 伞形词 `edm` / `electronic` 必须给出可用 `suggested`，无意义值不得编造建议。
+#[test]
+fn propose_section_style_not_found_suggests_umbrella_aliases() {
+    let scratch = Scratch::new("section-style-suggest");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+
+    for alias in ["edm", "electronic"] {
+        let outcome = call(
+            &mut dispatcher,
+            &auth,
+            "yeban_propose_section",
+            json!({ "sectionName": "Drop", "stylePreset": alias, "bars": 4 }),
+        );
+        assert_domain_error(&outcome, "STYLE_NOT_FOUND", alias);
+        let data = &outcome["error"]["data"];
+        let suggested: Vec<&str> = data["suggested"]
+            .as_array()
+            .expect("suggested 数组")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(
+            suggested.iter().any(|candidate| [
+                "house",
+                "deep_house",
+                "minimal_techno",
+                "drum_and_bass"
+            ]
+            .contains(candidate)),
+            "{alias}: 必须引向至少一组可用流派, got {suggested:?}"
+        );
+        let presets = data["availablePresets"].as_array().expect("完整清单");
+        assert_eq!(
+            presets.len(),
+            data["acceptedTotal"].as_u64().expect("acceptedTotal") as usize,
+            "{alias}: acceptedTotal 必须是完整清单长度"
+        );
+        assert_eq!(data["acceptedTruncated"], true, "{alias}: 截断必须显式标记");
+        assert_eq!(
+            data["acceptedSource"], "availablePresets",
+            "{alias}: 必须指向承载完整清单的字段"
+        );
+        assert!(
+            presets.len() > data["accepted"].as_array().expect("accepted").len(),
+            "{alias}: 本例必须真的发生截断"
+        );
+    }
+
+    let nonsense = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({ "sectionName": "Drop", "stylePreset": "not_a_real_genre_zzz", "bars": 4 }),
+    );
+    assert_domain_error(&nonsense, "STYLE_NOT_FOUND", "无意义值");
+    assert_eq!(
+        nonsense["error"]["data"]["suggested"],
+        json!([]),
+        "无意义值不得编造建议"
+    );
+
+    let accepted = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_propose_section",
+        json!({ "sectionName": "Drop", "stylePreset": "house", "bars": 2, "dryRun": true }),
+    );
+    assert_eq!(accepted["status"], "success", "{accepted}");
+}
+
 /// 判据 ① + ②：合并之后工程里**真的**多出骨架（段落 / 片段池条目 / 摆放）与
 /// 声部连接（路由节点 / 路由边，含方向与类型）。
 #[test]

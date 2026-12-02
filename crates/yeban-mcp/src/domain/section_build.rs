@@ -590,14 +590,54 @@ fn part_names(style_preset: &str, count: usize) -> Result<&'static [&'static str
     }
 }
 
+/// 常见伞形词 → 可用流派候选（只作**恢复建议**，不改变合法性判定）。
+///
+/// 词表里的每一项仍要经 [`GenreLibrary::ids`] 过滤：建议不能凭空创造一个
+/// theory 里不存在的预设，合法值集合始终只有 theory 一个来源。
+const UMBRELLA_STYLE_SUGGESTIONS: &[(&str, &[&str])] = &[
+    (
+        "edm",
+        &["house", "deep_house", "minimal_techno", "drum_and_bass"],
+    ),
+    (
+        "electronic",
+        &["house", "deep_house", "minimal_techno", "drum_and_bass"],
+    ),
+];
+
+/// 给未知风格预设生成**可执行**的候选：伞形词按别名表取候选，其余为空。
+///
+/// 返回的每一项都必须同时存在于 `GenreLibrary::ids()`。
+///
+/// `pub(crate)`：工具层的 `plan_propose_section` 前置校验（T-FIX-2003912）
+/// 在领域层之前就拒绝坏风格名，两条 `STYLE_NOT_FOUND` 路径必须回同一份建议，
+/// 因此前置校验复用本函数，而不是各写一份别名表。
+pub(crate) fn suggested_presets(style_preset: &str) -> Vec<&'static str> {
+    let needle = style_preset.trim().to_ascii_lowercase();
+    let ids = GenreLibrary::ids();
+    UMBRELLA_STYLE_SUGGESTIONS
+        .iter()
+        .find(|(alias, _)| *alias == needle)
+        .map(|(_, candidates)| {
+            candidates
+                .iter()
+                .copied()
+                .filter(|candidate| ids.contains(candidate))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// 查风格预设的 theory 规则：**存在性由 theory 判定**。
 ///
 /// # Errors
 ///
 /// 未知预设（`GenreLibrary::get` 返回 `TheoryError::GenreNotFound`）→
-/// [`BuildCode::StyleNotFound`]，`data.availablePresets` = theory 的完整清单。
+/// [`BuildCode::StyleNotFound`]，`data.availablePresets` = theory 的完整清单；
+/// `data.suggested` = 伞形词的可用候选（没有命中时为空数组，不猜别名）。
 fn genre_rule(style_preset: &str) -> Result<&'static GenreRule, BuildFault> {
     GenreLibrary::get(style_preset).map_err(|_| {
+        let suggested = suggested_presets(style_preset);
         BuildFault::domain(
             BuildCode::StyleNotFound,
             format!("未知风格预设 `{style_preset}`"),
@@ -605,6 +645,8 @@ fn genre_rule(style_preset: &str) -> Result<&'static GenreRule, BuildFault> {
                 "availablePresets": available_presets(),
                 "stylePresetSource": "yeban-theory::genre::GenreLibrary::ids",
                 "presetCount": GenreLibrary::len(),
+                "suggested": suggested,
+                "suggestedSource": "umbrella alias filtered by GenreLibrary::ids",
             }),
         )
     })
@@ -3672,6 +3714,66 @@ mod tests {
             assert!(GenreLibrary::get(id).is_ok(), "{id} 必须是 theory 的流派");
             assert!(preset_parts(id).is_ok(), "{id} 必须可用作风格预设");
         }
+    }
+
+    /// 判据（T-FIX-1149）：`edm` / `electronic` 这类伞形词必须给出**可执行**候选；
+    /// 无意义未知值仍只回 `STYLE_NOT_FOUND`，完整清单不丢，建议也不许越过 theory。
+    #[test]
+    fn umbrella_style_suggests_only_real_presets() {
+        let project = filled_project();
+        let ids = GenreLibrary::ids();
+        for alias in ["edm", "electronic", "EDM"] {
+            let fault = plan(&project, "Chorus", alias, 8, None).expect_err("伞形词不能直接放行");
+            assert_eq!(fault.domain_code(), Some(BuildCode::StyleNotFound));
+            let BuildFault::Domain { data, .. } = fault else {
+                panic!("必须是领域失败");
+            };
+            assert_eq!(
+                data["availablePresets"],
+                json!(ids),
+                "{}: 完整清单不丢",
+                alias
+            );
+            let suggested: Vec<&str> = data["suggested"]
+                .as_array()
+                .expect("suggested 必须是数组")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            assert!(
+                suggested.iter().any(|candidate| [
+                    "house",
+                    "deep_house",
+                    "minimal_techno",
+                    "drum_and_bass"
+                ]
+                .contains(candidate)),
+                "{alias}: 必须引向至少一组可用流派, got {suggested:?}"
+            );
+            for candidate in &suggested {
+                assert!(
+                    ids.contains(candidate),
+                    "{alias}: 建议 {candidate} 不在 theory 清单"
+                );
+                assert!(
+                    preset_parts(candidate).is_ok(),
+                    "{alias}: 建议 {candidate} 必须真的可用"
+                );
+            }
+        }
+
+        let fault =
+            plan(&project, "Chorus", "not_a_real_genre_zzz", 8, None).expect_err("无意义未知值");
+        assert_eq!(fault.domain_code(), Some(BuildCode::StyleNotFound));
+        let BuildFault::Domain { data, .. } = fault else {
+            panic!("必须是领域失败");
+        };
+        assert_eq!(
+            data["availablePresets"],
+            json!(ids),
+            "无意义未知值也保留完整清单"
+        );
+        assert_eq!(data["suggested"], json!([]), "无意义值不得编造建议");
     }
 
     /// 判据 ②：**风格 → 声部**的数据来自 theory 的流派规则。
