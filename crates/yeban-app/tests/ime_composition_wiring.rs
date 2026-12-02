@@ -195,7 +195,9 @@ fn every_reachable_text_input_is_ime_aware() {
     // 66b4eaa1 上已是 25（本票基线验证：原样跑本测试同样报实际 25），与本次删除
     // 无关（`sidebar.slint` 不在 import 图里，它的 1 处本来就不计入可达数）。
     // 审计口径的声明数因而由 23 变为 26（可达 25 处 + 未编译的 `transport.slint`
-    // 1 处裸 `TextInput`）。
+    // 1 处裸 `TextInput`）。T-FIX-2004618 又把 `left_panel.slint` 的推子数值框与
+    // `transport_bar.slint` 的 BPM 框从裸 `TextInput` 换成 `ImeAwareTextInput`
+    // ⇒ 可达实例 25 → 31（本文件不再有裸框）；未编译的 `transport.slint` 仍留 1 处。
     let reachable_names: Vec<String> = reachable
         .iter()
         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
@@ -208,9 +210,9 @@ fn every_reachable_text_input_is_ime_aware() {
         );
     }
     assert_eq!(
-        aware, 29,
-        "`ImeAwareTextInput` 实例数必须是 29（30 处声明 − 未编译的 `transport.slint` 1 处裸 \
-         `TextInput`；`sidebar.slint` 已删，见 T-FIX-218），实际 {aware}"
+        aware, 31,
+        "`ImeAwareTextInput` 实例数必须是 31（30 处声明 + T-FIX-2004618 新增的 2 处可达框 \
+          − 未编译的 `transport.slint` 1 处裸 `TextInput`；`sidebar.slint` 已删，见 T-FIX-218），实际 {aware}"
     );
 }
 

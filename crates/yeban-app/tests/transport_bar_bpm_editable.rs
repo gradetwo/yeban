@@ -12,7 +12,7 @@
 //!
 //! | 判据 | 证的事 | 红对照（修复前） |
 //! | :--- | :--- | :--- |
-//! | ① 编辑面存在 | `transport_bar.slint` 有 `bpm-input := TextInput`，绑草稿 `bpm-draft` | 修复前没有 TextInput ⇒ 红 |
+//! | ① 编辑面存在 | `transport_bar.slint` 有 `bpm-input := ImeAwareTextInput`，绑草稿 `bpm-draft` | 修复前没有 TextInput ⇒ 红 |
 //! | ② 提交=str | `accepted` 把草稿交 `bpm-commit`，且该回调由 app.slint 原样转给主窗口 | 修复前只有 `change-bpm(int)` ⇒ 红 |
 //! | ③ 点击进编辑 | `bpm_touch.clicked` 置 `bpm-editing=true` 并 `focus()`，不再循环 | 修复前是 `change-bpm(next-bpm)` ⇒ 红 |
 //! | ④ 草稿不冒充权威 | 读数 Text 绑 `bpm-display`、编辑框绑 `bpm-draft`，二者分离 | 修复前读数即唯一值 ⇒ 红 |
@@ -40,8 +40,8 @@ fn active_transport_bar_bpm_is_editable_and_commits_arbitrary_values() {
 
     // ① 真 TextInput 编辑面存在，绑草稿 bpm-draft（不是直接绑 bpm-display）。
     assert!(
-        bar.contains("bpm-input := TextInput"),
-        "活顶栏必须有真 TextInput 编辑面 `bpm-input`"
+        bar.contains("bpm-input := ImeAwareTextInput"),
+        "活顶栏必须有真 IME-aware TextInput 编辑面 `bpm-input`"
     );
     assert!(
         bar.contains("text <=> root.bpm-draft"),
@@ -116,7 +116,7 @@ fn active_transport_bar_bpm_is_editable_and_commits_arbitrary_values() {
         !elements.contains("\"活顶栏的 BPM 只是只读读数（点击循环 124/128/140），不是 TextInput\""),
         "⛔ 旧的 known-absent 缺席理由必须删除"
     );
-    let new_msgid = "工程主速度: 点击编辑输入 (20-999, 支持小数)";
+    let new_msgid = "工程主速度： 点击编辑输入 (20-999, 支持小数)";
     for locale in [
         "en-US", "de-DE", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
     ] {

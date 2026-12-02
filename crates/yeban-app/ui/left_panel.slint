@@ -1195,7 +1195,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 // T-FIX-2004160：数值输入。点一下读数框 ⇒ 内联 `TextInput`（预填当前 dB），
                                 // 回车提交（宿主解析/钳位/量化 0.1 dB 后走与拖动同一条 Op），Esc 取消。
                                 // `init` 里 `focus()` + `select-all()` 与编曲区改名输入同一手法。
-                                if root.volume-text-editing : TextInput {
+                                if root.volume-text-editing : ImeAwareTextInput {
                                     text <=> root.volume-edit-text;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;

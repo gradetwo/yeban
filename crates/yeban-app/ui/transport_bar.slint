@@ -1,4 +1,4 @@
-import { Theme, PersonaMode, Tokens, TooltipBubble } from "tokens.slint";
+import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
 
 // =========================================================================
 // UNIFIED VECTOR ICONS (1.2px - 1.5px Stroke, Geometric, Professional DAW Style)
@@ -1439,7 +1439,7 @@ export component TransportHeaderBar inherits Rectangle {
                             // 文本交给宿主 `bpm-commit`。合法 ⇒ 宿主提交 Op::SetTempo 并重投影
                             // 权威读数到 bpm-display；非法 / 同值 ⇒ 宿主回退 bpm-display、工程不动。
                             // ⛔ 不把草稿直接绑到 bpm-display —— 那会让敲一半的非法值冒充权威读数。
-                            bpm-input := TextInput {
+                            bpm-input := ImeAwareTextInput {
                                 visible: root.bpm-editing;
                                 width: 54px;
                                 horizontal-alignment: left;
