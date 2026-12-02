@@ -1044,12 +1044,6 @@ pub fn cache_root() -> PathBuf {
     )
 }
 
-/// 某首 demo 的封面缓存路径：`<root>/<dir>/<cover>`。
-#[must_use]
-pub fn cached_cover(root: &Path, spec: &DemoSpec) -> PathBuf {
-    root.join(spec.dir).join(spec.cover)
-}
-
 #[cfg(test)]
 mod t_fix_1093_messages {
     use super::{DEMO_CONNECT_TIMEOUT_SECS, DEMO_READ_TIMEOUT_SECS, read_failure, request_failure};

@@ -10,8 +10,7 @@ use yeban_app::demo_download::{
     CancelFlag, DEMOS, DemoSpec, DownloadError, DownloadEvent, DownloadOutcome, ExpectedKind,
     cached_cover, cached_project, cover_url, download_demo, download_to, download_to_expected,
     encode_segment, is_complete, is_cover_downloaded, is_downloaded, looks_like_container,
-    looks_like_cover, part_path,
-    project_url,
+    looks_like_cover, part_path, project_url,
 };
 
 /// 夹具清单条目：大小与 SHA-256 都按实际夹具字节现算。
