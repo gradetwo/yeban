@@ -40933,13 +40933,18 @@ fn parse_chord_pitches(chord: &str) -> Result<Vec<u8>, String> {
     let (octave, quality) = if digits_len > 0 {
         let digits = &rest[..digits_len];
         let tail = &rest[digits_len..];
-        let digits_are_quality = matches!(digits, "7" | "9" | "11" | "13")
+        let digits_are_quality = (matches!(digits, "7" | "9" | "11" | "13")
             && (tail.is_empty()
                 || tail.starts_with('#')
                 || tail.starts_with('b')
                 || tail.starts_with('♯')
                 || tail.starts_with('♭')
-                || tail.chars().next().is_some_and(|c| c.is_ascii_alphabetic()));
+                || tail.chars().next().is_some_and(|c| c.is_ascii_alphabetic())))
+            // 6 也是和弦质量（C6 / C6/9 / C69）；只有 `C6maj7` 这种后面跟质量词的
+            // 单一位数才当显式八度。⛔ 把 `C6` 读成第 6 八度的 C 大三和弦。
+            || (digits == "6"
+                && (tail.is_empty() || tail.starts_with('/') || tail.starts_with('9')))
+            || digits == "69";
         if digits_are_quality {
             (4_i32, rest.trim())
         } else {
@@ -41053,7 +41058,12 @@ fn parse_chord_quality(quality: &str, chord: &str) -> Result<Vec<i32>, String> {
             rest = r;
         } else if let Some(r) = rest.strip_prefix("13") {
             ensure_chord_seventh(&mut intervals, &mut has_seventh, major_seventh);
-            intervals.extend([14, 17, 21]);
+            // 理论库口径：13 保留 9 与 13，**省略 11**（C13 = C E G Bb D A）。
+            intervals.extend([14, 21]);
+            rest = r;
+        } else if let Some(r) = rest.strip_prefix("6/9").or_else(|| rest.strip_prefix("69")) {
+            // 6/9 是两个扩展音：六音（9）与九音（14）都发。
+            intervals.extend([9, 14]);
             rest = r;
         } else if let Some(r) = rest.strip_prefix('6') {
             intervals.push(9);
@@ -41165,6 +41175,33 @@ mod chord_pitch_tests {
         assert!(parse_chord_pitches("Cfoo").is_err());
         assert!(parse_chord_pitches("").is_err());
         assert!(parse_chord_pitches("C13#").is_err());
+    }
+
+    /// 13 和弦与理论库同口径：保留 9、13，**省略 11**（C13 = C E G Bb D A）。
+    #[test]
+    fn thirteenth_omits_the_eleventh() {
+        assert_eq!(
+            parse_chord_pitches("C13").expect("C13"),
+            vec![60, 64, 67, 70, 74, 81]
+        );
+        assert_eq!(
+            parse_chord_pitches("Cm13").expect("Cm13"),
+            vec![60, 63, 67, 70, 74, 81]
+        );
+    }
+
+    /// 6/9 是**两个扩展音**：六音（9）与九音（14）都要发，⛔ 把 6 当八度或把斜杠当噪声。
+    #[test]
+    fn six_nine_keeps_both_extensions() {
+        assert_eq!(parse_chord_pitches("C6").expect("C6"), vec![60, 64, 67, 69]);
+        assert_eq!(
+            parse_chord_pitches("C6/9").expect("C6/9"),
+            vec![60, 64, 67, 69, 74]
+        );
+        assert_eq!(
+            parse_chord_pitches("C69").expect("C69"),
+            vec![60, 64, 67, 69, 74]
+        );
     }
 }
 
