@@ -35,6 +35,18 @@
 
 便携版 `.tar.gz` 压缩包与 `SHA256SUMS` 见 [nightly 发布页](https://github.com/gradetwo/yeban/releases/tag/nightly)；全部版本见 [Releases](https://github.com/gradetwo/yeban/releases)。
 
+## 帮助与手册
+
+五本手册（用户手册、乐器与合成器、乐理、编曲与配器、混音）在网站上有中文版和英文版：在线阅读见 [yeban.wangda.today/help](https://yeban.wangda.today/help/)，或直接下载 PDF：
+
+| 手册 | 中文 PDF | English PDF |
+| :--- | :--- | :--- |
+| 用户手册 | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-user-guide-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-user-guide-en.pdf) |
+| 乐器与合成器 | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-instruments-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-instruments-en.pdf) |
+| 乐理 | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-music-theory-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-music-theory-en.pdf) |
+| 编曲与配器 | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-arrangement-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-arrangement-en.pdf) |
+| 混音 | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-mixing-zh.pdf) | [PDF](https://yeban.wangda.today/help/pdf/yeban-manual-mixing-en.pdf) |
+
 ## 界面截图
 
 当前界面，打开内置演示工程（鼓、贝斯、铺底、主音、弦乐、打击乐）：
