@@ -4,7 +4,7 @@
 <title>Projects — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,64 +13,85 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Projects</h1>
-<p></p>
-<blockquote class="classquote"><p>九层之台，起于累土。</p><cite>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</cite><p class="gloss">Translation: “A nine-story terrace begins with a basket of earth.” A project begins as an empty container with its first track: set the frame first, then add content.</p></blockquote>
-<p>This chapter covers the whole project lifecycle: how to create, open, save and reuse a project, plus Yeban's distinctive "undo is versioning" model. By the end you should be able to save work confidently, find it again, and return to any past state.</p>
+<blockquote class="classquote"><p>九层之台，起于累土。</p><cite>Laozi, Dao De Jing, ch. 64 (《道德经·第六十四章》)</cite><p class="gloss">A project begins as an empty container with its first track: set the frame first, then add content.</p></blockquote>
+<p>[“A nine-story terrace begins with a basket of earth.”]</p>
+<p>This chapter covers the whole project lifecycle: how to create, open, save and reuse
+a project, plus Yeban&#x27;s distinctive &quot;undo is versioning&quot; model. By the end you should
+be able to save work confidently, find it again, and return to any past state.</p>
 <h2>Create, Open and Save</h2>
 <h3>Five entries in the File menu</h3>
 <p>The File menu has five project-related items:</p>
-<ul>
-<li><strong>New Empty Project</strong>: a project with only the master bus.</li>
-<li><strong>New from Template...</strong>: opens the template chooser to start from a factory or user template.</li>
-<li><strong>Open / Restore Project...</strong>: pick a <code>.yeban</code> file in the file dialog.</li>
-<li><strong>Save Project (Cmd/Ctrl+S)</strong>: write the current project back to its file.</li>
-<li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: save under a different name or location.</li>
-</ul>
-<p>You can also open directly from the command line: <code>yeban-app --open <path></code>.</p>
+<ul><li><strong>New Empty Project</strong>: a project with only the master bus.</li><li><strong>New from Template...</strong>: opens the template chooser to start from a factory or user template.</li><li><strong>Open / Restore Project...</strong>: pick a <code>.yeban</code> file in the file dialog.</li><li><strong>Save Project (Cmd/Ctrl+S)</strong>: write the current project back to its file.</li><li><strong>Save As (Cmd/Ctrl+Shift+S)</strong>: save under a different name or location.</li></ul>
+<p>You can also open directly from the command line: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As" loading="lazy"><figcaption>The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As</figcaption></figure>
 <h3>The startup project chooser</h3>
-<p>When you launch without specifying a project, the startup project chooser appears. It groups entry points into <strong>Recent Projects</strong>, <strong>Demo Projects</strong>, <strong>Factory Templates</strong>, <strong>User Templates</strong>, and an empty-project entry left on the “New Project” tab. A demo lets you look around without touching your work; a recent project returns you to where you left off.</p>
+<p>When you launch without specifying a project, the startup project chooser appears.
+It groups entry points into <strong>Recent Projects</strong>, <strong>Demo Projects</strong>,
+<strong>Factory Templates</strong>, <strong>User Templates</strong>, and an empty-project entry left
+on the “New Project” tab. A demo lets you look around without touching your work;
+a recent project returns you to where you left off.</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="The startup project chooser with its four category tabs and the “New Project” tab" loading="lazy"><figcaption>The startup project chooser with its four category tabs and the “New Project” tab</figcaption></figure>
 <h3>Saving is atomic</h3>
-<p>Saving is atomic: content is written to a temporary location first and replaces the target only once it is complete. A power cut mid-write cannot leave a half-written project — you get either the new version or the previous one.</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>Project lifecycle: new/from template $$ edit $$ save $$ reopen; you can return to an older version at any time </p>
+<p>Saving is atomic: content is written to a temporary location first and replaces the
+target only once it is complete. A power cut mid-write cannot leave a half-written
+project — you get either the new version or the previous one.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">New / from template</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Edit project</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Save (atomic)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Recent / reopen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Return via Time Machine</span></div><figcaption>Project lifecycle: new/from template <span class="math-inline">→</span> edit <span class="math-inline">→</span> save <span class="math-inline">→</span> reopen; you can return to an older version at any time</figcaption></figure>
 <h2>Project Files and the Asset Pool</h2>
-<p>A project uses the <code>.yeban</code> extension and is the only project format. One container holds tracks, clips, notes, device chains, and the materials the project uses (kept in the asset pool, addressed by content hash).</p>
-<p>The asset pool means "the project brings its own materials": copy a project to another machine and the audio and SFZ samples it uses travel with the container. Stem export and Save As Template both take the pool from the same source, matching the CLI and MCP behaviour (see Chapter 8).</p>
-<p> Where things live inside a project   Content & Location in the project \\  Tracks / clips / notes & Arrangement data \\ Device chains & The device sequence of each track \\ History DAG & The undo chain, saved with the project \\ Used materials & Asset pool, addressed by content hash \\ Project settings & Tempo / key / time signature / sample rate \\ </p>
+<p>A project uses the <code>.yeban</code> extension and is the only project format. One
+container holds tracks, clips, notes, device chains, and the materials the project
+uses (kept in the asset pool, addressed by content hash).</p>
+<p>The asset pool means &quot;the project brings its own materials&quot;: copy a project to
+another machine and the audio and SFZ samples it uses travel with the container.
+Stem export and Save As Template both take the pool from the same source, matching
+the CLI and MCP behaviour (see Chapter 8).</p>
+<table><caption>Where things live inside a project</caption><thead><tr><th>Content</th><th>Location in the project</th></tr></thead><tbody><tr><td>Tracks / clips / notes</td><td>Arrangement data</td></tr><tr><td>Device chains</td><td>The device sequence of each track</td></tr><tr><td>History DAG</td><td>The undo chain, saved with the project</td></tr><tr><td>Used materials</td><td>Asset pool, addressed by content hash</td></tr><tr><td>Project settings</td><td>Tempo / key / time signature / sample rate</td></tr></tbody></table>
 <h2>Templates: New from Template, Save As, Factory Directory</h2>
 <h3>New from template</h3>
-<p>File $$ New from Template... opens the template chooser, listing two kinds: <strong>factory templates</strong> (shipped with the app) and <strong>user templates</strong> (ones you saved). Selecting one creates a new project from that skeleton. When the list is long, the chooser reports the number of hidden rows rather than silently dropping entries.</p>
+<p>File <span class="math-inline">→</span> New from Template... opens the template chooser, listing two kinds:
+<strong>factory templates</strong> (shipped with the app) and <strong>user templates</strong> (ones
+you saved). Selecting one creates a new project from that skeleton. When the list is
+long, the chooser reports the number of hidden rows rather than silently dropping
+entries.</p>
 <h3>Save as template</h3>
-<p>File $$ Save As Template... opens a dialog: enter a name, then confirm to write into the user template directory. If a template with that name already exists, the app does not overwrite it directly — it stops and asks for confirmation; cancelling writes nothing. The user template directory is created on first use; if it is unavailable, the dialog shows the error rather than failing silently.</p>
+<p>File <span class="math-inline">→</span> Save As Template... opens a dialog: enter a name, then confirm to write
+into the user template directory. If a template with that name already exists, the
+app does not overwrite it directly — it stops and asks for confirmation; cancelling
+writes nothing. The user template directory is created on first use; if it is
+unavailable, the dialog shows the error rather than failing silently.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the name field, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the name field, hint line and same-name confirmation state</figcaption></figure>
 <h2>Recent Projects and Recovery</h2>
-<p>Every successful open records the path in Recent Projects. You find it under the “Recent Projects” tab of the startup chooser and open it with one click; the list also offers a removal entry for records you no longer need. Recent projects, language and layout share one local settings store, so changing language or layout does not push recent projects out.</p>
-<p>Open / Restore Project... is also used for recovery: after you select a container file, the app restores the scene from the history DAG and asset pool recorded in it.</p>
+<p>Every successful open records the path in Recent Projects. You find it under the
+“Recent Projects” tab of the startup chooser and open it with one click; the list
+also offers a removal entry for records you no longer need. Recent projects, language
+and layout share one local settings store, so changing language or layout does not
+push recent projects out.</p>
+<p>Open / Restore Project... is also used for recovery: after you select a container
+file, the app restores the scene from the history DAG and asset pool recorded in it.</p>
 <h2>Project Settings: Sample Rate, Tempo, Time Signature</h2>
-<p>On the “New Project” tab of the startup chooser you can set a few basics for the empty project; they are written into the new project:</p>
-<ul>
-<li><strong>Tempo (BPM)</strong>: accepted range 20--999; out-of-range or invalid input is folded back into the legal domain.</li>
-<li><strong>Key signature</strong>: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.</li>
-<li><strong>Time signature</strong>: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.</li>
-<li><strong>Sample rate</strong>: the project's audio sample rate (Hz).</li>
-</ul>
-<p>These drive later conversions: bar length comes from the time signature, and the timecode grid from the project's time signature. When a time signature is invalid, the app reports the reason literally (e.g.\ “invalid time signature, cannot compute clip length”) instead of quietly substituting a default.</p>
+<p>On the “New Project” tab of the startup chooser you can set a few basics for the
+empty project; they are written into the new project:</p>
+<ul><li><strong>Tempo (BPM)</strong>: accepted range 20–999; out-of-range or invalid input is folded back into the legal domain.</li><li><strong>Key signature</strong>: it can be unset (the factory state of a canonical empty project), or use sharps/flats from <span class="math-inline">-7</span> to <span class="math-inline">+7</span>.</li><li><strong>Time signature</strong>: numerator 1–32; denominator only 1, 2, 4, 8, 16 or 32.</li><li><strong>Sample rate</strong>: the project&#x27;s audio sample rate (Hz).</li></ul>
+<p>These drive later conversions: bar length comes from the time signature, and the
+timecode grid from the project&#x27;s time signature. When a time signature is invalid,
+the app reports the reason literally (e.g. “invalid time signature, cannot compute
+clip length”) instead of quietly substituting a default.</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate" loading="lazy"><figcaption>The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate</figcaption></figure>
 <h2>Undo Is Versioning: the Time Machine</h2>
-<p>Yeban has no separate "version history" feature: every edit is a commit, and undo/ redo merely move along that commit chain.</p>
-<ul>
-<li><strong>Undo</strong>: Cmd/Ctrl+Z; <strong>Redo</strong>: Cmd/Ctrl+Shift+Z.</li>
-<li><strong>Time Machine (Undo Tree)</strong>: Edit $$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.</li>
-</ul>
-<p>The Time Machine draws the whole commit chain as a graph: click any version node to return the project to that state. If there are too many older versions to fit, the panel reports how many were not drawn rather than pretending all are shown. The history DAG is saved with the project, so it is still there next time you open it.</p>
+<p>Yeban has no separate &quot;version history&quot; feature: every edit is a commit, and undo/
+redo merely move along that commit chain.</p>
+<ul><li><strong>Undo</strong>: Cmd/Ctrl+Z; <strong>Redo</strong>: Cmd/Ctrl+Shift+Z.</li><li><strong>Time Machine (Undo Tree)</strong>: Edit <span class="math-inline">→</span> Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.</li></ul>
+<p>The Time Machine draws the whole commit chain as a graph: click any version node to
+return the project to that state. If there are too many older versions to fit, the
+panel reports how many were not drawn rather than pretending all are shown. The
+history DAG is saved with the project, so it is still there next time you open it.</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="The Undo Tree graph with a historical node selected and highlighted" loading="lazy"><figcaption>The Undo Tree graph with a historical node selected and highlighted</figcaption></figure>
 <h2>Help Topic Mapping</h2>
-<p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Five entries in the File menu & <code>project-file-menu</code> \\ Startup project chooser & <code>project-startup-chooser</code> \\ Saving is atomic & <code>project-atomic-save</code> \\ Project files and asset pool & <code>project-container-assets</code> \\ New from template & <code>project-template-new</code> \\ Save as template & <code>project-template-save</code> \\ Recent projects and recovery & <code>project-recent-recovery</code> \\ Project settings & <code>project-settings</code> \\ Undo is versioning: Time Machine & <code>project-undo-tree</code> \\ </p>
-<p>What you will be able to do Create, open, save and reuse a project, return to any historical version with the Time Machine, and explain what a <code>.yeban</code> container holds.</p>
-<p>Hands-on exercise Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent Projects in the startup chooser and verify the settings survived.</p>
-<nav class="manual-pager"><a href="ch01-quickstart.html">← Getting Started</a><span></span><a href="ch03-tracks-clips.html">Tracks and Clips →</a></nav>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Five entries in the File menu</td><td><code>project-file-menu</code></td></tr><tr><td>Startup project chooser</td><td><code>project-startup-chooser</code></td></tr><tr><td>Saving is atomic</td><td><code>project-atomic-save</code></td></tr><tr><td>Project files and asset pool</td><td><code>project-container-assets</code></td></tr><tr><td>New from template</td><td><code>project-template-new</code></td></tr><tr><td>Save as template</td><td><code>project-template-save</code></td></tr><tr><td>Recent projects and recovery</td><td><code>project-recent-recovery</code></td></tr><tr><td>Project settings</td><td><code>project-settings</code></td></tr><tr><td>Undo is versioning: Time Machine</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Create, open, save and reuse a project, return to any historical version with the Time Machine, and explain what a <code>.yeban</code> container holds.</p>
+<aside class="note"><p>Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent Projects in the startup chooser and verify the settings survived.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.ableton.com/en/live/">https://www.ableton.com/en/live/</a>——Ableton Live official page: see how another DAW organizes projects, sessions and versions, adding a comparative view of project structure.</li></ul>
+<nav class="manual-pager"><a href="ch01-quickstart.html">← Getting Started</a><a href="ch03-tracks-clips.html">Tracks and Clips →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch02-projects.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

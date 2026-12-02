@@ -4,7 +4,7 @@
 <title>Recording and Audio Editing — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,34 +13,78 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Recording and Audio Editing</h1>
-<p></p>
-<blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Translation: “Moved by things, the heart takes form in sound.” Recording turns a moment of touching into editable sound; editing and processing serve to keep it true.</p></blockquote>
-<p>This chapter covers getting outside sound into a project: recording, importing, placing audio clips on tracks, and basic trimming and fading. Recorded and imported material goes into the project's asset pool and travels with it.</p>
+<blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Recording turns a moment of touching into editable sound; editing and processing serve to keep it true.</p></blockquote>
+<p>[“Moved by things, the heart takes form in sound.”]</p>
+<p>This chapter covers getting outside sound into a project: recording, importing,
+placing audio clips on tracks, and basic trimming and fading. Recorded and imported
+material goes into the project&#x27;s asset pool and travels with it.</p>
 <h2>Recording Flow and Input Monitoring</h2>
-<h3>Open the record panel</h3>
-<p>File $$ Record WAV in Real Time... opens the recording panel. It has an Arm switch, input-device selection and an input test; the recording path uses the project's sample rate (48 kHz by default). Transport keys are recording-aware: stopping ends the write rather than quietly carrying on.</p>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The recording panel with the Arm switch, input-device selection and level monitoring" loading="lazy"><figcaption>The recording panel with the Arm switch, input-device selection and level monitoring</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The recording panel showing the arm toggle, input device selector, and level monitoring" loading="lazy"><figcaption>The recording panel showing the arm toggle, input device selector, and level monitoring</figcaption></figure>
+<h3>Start recording</h3>
+<p>Recording is not done from a separate panel; it takes three steps. First pick the
+input device in Settings <span class="math-inline">→</span> Audio... and watch the input level (shown live while
+the panel is open) to confirm a signal is coming in. Then arm the target track with
+the Arm [R] button in its track header. Finally press the record button (●) in the
+transport bar to start recording, and press it again to stop. The recording path uses
+the project&#x27;s sample rate (48 kHz by default). Transport keys are recording-aware:
+stopping ends the write rather than quietly carrying on.</p>
 <h3>Where recordings land</h3>
-<p>After a successful stop, the bytes land in the project's asset pool with their real decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is complete, an “add clip” operation is committed to the project — so the recording appears on the timeline, not only as a WAV on disk. If the current assembly does not wire the recording write face into the project, the app only writes to disk and does not pretend a commit happened; that is existing headless/diagnostic behaviour.</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>Recording path: pick input $$ arm/monitor $$ record/stop $$ asset pool $$ timeline clip </p>
+<p>After a successful stop, the bytes land in the project&#x27;s asset pool with their real
+decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is
+complete, an “add clip” operation is committed to the project — so the recording
+appears on the timeline, not only as a WAV on disk. If the current assembly does not
+wire the recording write face into the project, the app only writes to disk and does
+not pretend a commit happened; that is existing headless/diagnostic behaviour.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + monitor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Recording path: input <span class="math-inline">→</span> monitor <span class="math-inline">→</span> record <span class="math-inline">→</span> assets <span class="math-inline">→</span> timeline</figcaption></figure>
+<h3>Hardware MIDI input</h3>
+<p>This one has a command-line entry only — no menu item or button in the interface.
+<code>--midi-in</code> opens a physical MIDI input port, captures for a fixed window
+(<code>--midi-in-seconds</code>, 3 seconds by default, 600 at most; the command always
+exits when the window ends), then lands the events either on the score or on sound.</p>
+<ul><li>Score: <code>--midi-in-write-notes</code> turns each note into one “add note”
+ operation tagged as MIDI input, committed once <span class="math-inline">⇒</span> undoable and in the
+ commit history; exports and save-as in the same command see them.</li><li>Sound: <code>--midi-in-render</code> pushes the same events through the engine event
+ ring and renders a 24-bit WAV offline; it does not need the project written
+ first. Both switches can be given together and the report line states each outcome.</li><li>Target track: <code>--midi-in-track</code> selects by index or name substring (same
+ rules as the port selector); the default is the first non-master track.</li><li>Build prerequisite: the default build has no <code>midi-input</code> feature; without
+ it the switch reports a structured error and says how to rebuild.</li></ul>
+<p>It is not transport-synchronised recording: capture starts and stops with the switch, it
+does not read the transport position, does not use the count-in and produces no audio
+clip; events are buffered and processed when capture ends (“capture once, process
+once”, not live monitoring).</p>
 <h2>Audio Clip Trim, Fade In/Out and Crossfade</h2>
 <h3>Import and place</h3>
-<p>File $$ Import Audio File... reads audio into the project; Track $$ Place Latest Imported Audio on Current Audio Track puts it on the current audio track's timeline. The landing point follows the playhead and the selected track, so check both before placing to avoid putting material on the wrong track or at the wrong position.</p>
+<p>File <span class="math-inline">→</span> Import Audio File... reads audio into the project; Track <span class="math-inline">→</span> Place Latest
+Imported Audio on Current Audio Track puts it on the current audio track&#x27;s timeline.
+The landing point follows the playhead and the selected track, so check both before
+placing to avoid putting material on the wrong track or at the wrong position.</p>
 <h3>Trim and fade</h3>
-<p>Once placed, dragging a clip's left or right edge changes its time span: trimming leading silence or trailing excess is the most common audio cleanup. A fade-in brings the head up from silence; a fade-out lets the tail die away; a crossfade across the overlap of two adjacent clips removes an abrupt seam.</p>
-<p>The exact entry points for these operations (clip parameter area, context menu or Edit menu) depend on the build you use; do not assume a control that is not present. Fades change only the gain envelope, never the original bytes in the asset pool.</p>
+<p>Once placed, dragging a clip&#x27;s left or right edge changes its time span: trimming
+leading silence or trailing excess is the most common audio cleanup. A fade-in brings
+the head up from silence; a fade-out lets the tail die away; a crossfade across the
+overlap of two adjacent clips removes an abrupt seam.</p>
+<p>The exact entry points for these operations (clip parameter area, context menu or
+Edit menu) depend on the build you use; do not assume a control that is not present.
+Fades change only the gain envelope, never the original bytes in the asset pool.</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip with draggable left/right edges and fade handles labelled" loading="lazy"><figcaption>An audio clip with draggable left/right edges and fade handles labelled</figcaption></figure>
-<h3>Don't be misled by a "complete" message</h3>
-<p>Stem export measures what was actually rendered and skipped. If every audio clip in a stem was skipped, the receipt should give the clip-skip count and downgrade the message rather than still saying merely “stems complete”. Even when you see “complete”, cross-check the counts in the receipt (Chapter 8).</p>
+<h3>Don&#x27;t be misled by a &quot;complete&quot; message</h3>
+<p>Stem export measures what was actually rendered and skipped. If every audio clip in a
+stem was skipped, the receipt should give the clip-skip count and downgrade the
+message rather than still saying merely “stems complete”. Even when you see
+“complete”, cross-check the counts in the receipt (Chapter 8).</p>
 <h2>The Asset Pool and Audio Asset Management</h2>
-<p>Bytes from recording and importing go into the project's asset pool, addressed by content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code> file and the sounds it uses travel with the container, so opening it on another machine does not turn it silent.</p>
-<figure class="fig-placeholder">[截图缺失：ch05-asset-pool — The asset pool panel listing a project's audio assets and content hashes]</figure>
+<p>Bytes from recording and importing go into the project&#x27;s asset pool, addressed by
+content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code>
+file and the sounds it uses travel with the container, so opening it on another
+machine does not turn it silent.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>The asset pool panel listing a project&#x27;s audio assets and content hashes</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>Help Topic Mapping</h2>
-<p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Record panel / input monitoring & <code>record-panel-input</code> \\ Where recordings land & <code>record-landing</code> \\ Import and place & <code>audio-import-place</code> \\ Trim and fade & <code>audio-trim-fade</code> \\ Don't be misled by “complete” & <code>audio-receipt-honesty</code> \\ Asset pool and audio assets & <code>audio-asset-pool</code> \\ </p>
-<p>What you will be able to do Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.</p>
-<p>Hands-on exercise Create an audio track and put the playhead at 001.01.000; record two bars with Record WAV in Real Time... and stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p>
-<nav class="manual-pager"><a href="ch04-piano-roll.html">← The Piano Roll</a><span></span><a href="ch06-automation-modulation.html">Automation and Modulation →</a></nav>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Start recording / input monitoring</td><td><code>record-panel-input</code></td></tr><tr><td>Where recordings land</td><td><code>record-landing</code></td></tr><tr><td>Import and place</td><td><code>audio-import-place</code></td></tr><tr><td>Trim and fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Don&#x27;t be misled by “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset pool and audio assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.</p>
+<aside class="note"><p>Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings <span class="math-inline">→</span> Audio..., arm the track with its Arm [R] button, then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a>——Audacity manual: introductory material on recording, trimming, fades and audio formats that fills in the basics of audio editing.</li></ul>
+<nav class="manual-pager"><a href="ch04-piano-roll.html">← The Piano Roll</a><a href="ch06-automation-modulation.html">Automation and Modulation →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch05-recording-audio.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

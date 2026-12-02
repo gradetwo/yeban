@@ -4,7 +4,7 @@
 <title>Getting Started — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,51 +13,101 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Getting Started</h1>
-<p></p>
-<blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">Translation: “Without accumulating small steps, one cannot reach a thousand li.” This chapter takes you from installation to your first export, one step at a time: make sound first, refine later.</p></blockquote>
-<p>Yeban is an open-source digital audio workstation: a pure-Rust, low-latency real-time audio engine with a native Slint GUI and a complete MCP tool surface. A human at the desktop and an AI agent can work on the same project side by side. This chapter takes you from installation to your first export, using only features that actually exist.</p>
+<blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">This chapter takes you from installation to your first export, one step at a time: make sound first, refine later.</p></blockquote>
+<p>[“Without accumulating small steps, one cannot reach a thousand li.”]</p>
+<p>Yeban is an open-source digital audio workstation: a pure-Rust, low-latency real-time
+audio engine with a native Slint GUI and a complete MCP tool surface. A human at the
+desktop and an AI agent can work on the same project side by side. This chapter takes
+you from installation to your first export, using only features that actually exist.</p>
 <h2>Installation and First Launch</h2>
 <h3>Choose an installation method</h3>
-<p>The easiest route is the nightly installers in the Download table of <code>README.md</code> (they track <code>main</code> and are unsigned): an MSI for Windows x86\_64, DMG images for macOS (Apple Silicon and Intel), and DEB packages for Linux (x86\_64 and arm64). Portable <code>.tar.gz</code> archives and <code>SHA256SUMS</code> are on the nightly release page.</p>
-<p>Building from source requires Rust 1.99.0 (pinned by <code>rust-toolchain.toml</code>; <code>rustup</code> installs it automatically), a C++ compiler and <code>libclang</code> (<code>yeban-dsp</code> generates bindings with bindgen). On Ubuntu/Debian:</p>
-<pre><code>
-sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+<p>The easiest route is the nightly installers in the Download table of <code>README.md</code>
+(they track <code>main</code> and are unsigned): an MSI for Windows x86_64, DMG images for
+macOS (Apple Silicon and Intel), and DEB packages for Linux (x86_64 and arm64).
+Portable <code>.tar.gz</code> archives and <code>SHA256SUMS</code> are on the nightly release page.</p>
+<p><strong>Building from source</strong> requires Rust 1.99.0 (pinned by
+<code>rust-toolchain.toml</code>; <code>rustup</code> installs it automatically), a C++
+compiler and <code>libclang</code> (<code>yeban-dsp</code> generates bindings with bindgen).
+On Ubuntu/Debian:</p>
+<pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
-cargo build --release -p yeban-app
-</code></pre>
-<p>Run it with <code>cargo run --release -p yeban-app</code>; add <code>-- --headless</code> on a machine without a display. On a memory-tight machine, build with <code>cargo build --profile release-small -p yeban-app</code>.</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>The hands-on route: install $$ launch $$ tour $$ arrange $$ audition $$ export </p>
+cargo build --release -p yeban-app</code></pre>
+<p>Run it with <code>cargo run --release -p yeban-app</code>; add <code>-- --headless</code> on a
+machine without a display. On a memory-tight machine, build with
+<code>cargo build --profile release-small -p yeban-app</code>.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installer / build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">First launch</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Onboarding tour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Track + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Export WAV</span></div><figcaption>The hands-on route: install <span class="math-inline">→</span> launch <span class="math-inline">→</span> tour <span class="math-inline">→</span> arrange <span class="math-inline">→</span> audition <span class="math-inline">→</span> export</figcaption></figure>
 <h3>First launch and the onboarding tour</h3>
-<p>On first launch the app automatically opens the onboarding tour (only when persisted state says it should: it will not reopen once dismissed with “don't show again” or completed). The tour walks through the welcome page, transport bar, arrangement area, piano roll and mixer console, ending with the inspector and sound library. Each step navigates the interface to the area it describes. To see it again, use Help $$ Onboarding Tour.</p>
+<p>On first launch the app automatically opens the onboarding tour (only when persisted
+state says it should: it will not reopen once dismissed with “don&#x27;t show again” or
+completed). The tour walks through the welcome page, transport bar, arrangement area,
+piano roll and mixer console, ending with the inspector and sound library. Each step
+navigates the interface to the area it describes. To see it again, use Help <span class="math-inline">→</span>
+Onboarding Tour.</p>
 <figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="The onboarding card on first launch, stopped at the “transport bar” step" loading="lazy"><figcaption>The onboarding card on first launch, stopped at the “transport bar” step</figcaption></figure>
 <h2>Interface Overview</h2>
 <h3>Menu bar and transport bar</h3>
-<p>The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnostics, Settings and Help. The transport bar at the top has play/pause (Space), stop, return to <code>001.01.000</code>, cycle toggle (C), metronome and count-in, plus the tempo (BPM) display and tap input. On its right is the workspace switcher: Overview, Live Launch, Linear Arrangement and Mixer Console, mapped to number keys 1--4.</p>
+<p>The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnostics,
+Settings and Help. The transport bar sits at the top of the window content (on macOS and
+Windows the menu bar lives in the system menu bar and takes no space inside the window) and
+has play/pause (Space), stop, return to
+<code>001.01.000</code>, cycle toggle (C), metronome and count-in, plus the tempo (BPM)
+display and tap input. On its right is the workspace switcher: Default Workspace, Live Performance Mode
+(Clip Flow), Linear Arrangement Mode (Timeline Flow) and Mix &amp; Master Mode (Console
+Flow), mapped to number keys 1–4.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console" loading="lazy"><figcaption>The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console</figcaption></figure>
 <h3>Centre: the arrangement area</h3>
-<p>Each track is a row: the left part is the track header (name, mute/solo, volume), and clips sit on the timeline to its right. Clips can be dragged, resized by their edges, copied (Cmd/Ctrl+C / Cmd/Ctrl+V), cut (Cmd/Ctrl+X) and deleted. Above are the bar ruler and section markers; below you can expand the chord track and automation lanes. Press Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.</p>
+<p>Each track is a row: the left part is the track header (name, mute/solo, volume), and
+clips sit on the timeline to its right. Clips can be dragged, resized by their edges,
+copied (Cmd/Ctrl+C / Cmd/Ctrl+V), cut (Cmd/Ctrl+X) and deleted. Above are the bar ruler
+and section markers; below you can expand the chord track and automation lanes. Press
+Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.</p>
 <h3>Left: inspector and sound library</h3>
-<p>The upper-left pane is the channel inspector, showing the selected track's channel strip and device parameters; I toggles it. The lower-left pane is the sound library, where you browse presets and SFZ libraries. The first button in the track-header tool row is the Track Menu, collecting all operations for that track.</p>
+<p>The upper-left pane is the channel inspector, showing the selected track&#x27;s channel
+strip and device parameters; I toggles it. The lower-left pane is the sound library,
+where you browse presets and SFZ libraries. The first button in the track-header tool
+row is the Track Menu, collecting all operations for that track.</p>
 <h3>Bottom console and edges</h3>
-<p>Three bottom tabs: piano roll (P / F7), mixer console (X / F8) and device rack (F9); F3 maximises/restores the console. On the right you can open the Control Room (F4), showing master monitoring and loudness readings. The status bar at the bottom shows selection info, live chord recognition, shortcut hints and the project audio configuration (sample rate / bit depth) — what the project asks for, not what the device negotiated; the real device name and the negotiated result are on the Audio page of the Settings panel. Below it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them.</p>
-<p> Keys used in this chapter (canonical labels; Cmd+ on macOS, Ctrl+ elsewhere)   Key & Action \\  Space & Play / pause \\ Shift+Space & Resume from cursor \\ C & Cycle playback toggle \\ Enter & Return to start \\ Tab / F5 & View switch / Session view \\ F6 & Arrangement view \\ P / F7 & Piano roll \\ X / F8 & Mixer console \\ F9 & Device rack \\ I & Toggle left inspector \\ Cmd/Ctrl+S & Save project \\ Cmd/Ctrl+Shift+S & Save as \\ Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & Undo / redo \\ Cmd/Ctrl+T & Split selected clip at playhead \\ </p>
+<p>The bottom console has four tabs: piano roll (P / F7), mixer console (X / F8),
+device rack (F9) and device stack (F3); Cmd/Ctrl+Alt+M maximises/restores the console.
+On the right you can open the Control Room (F4),
+showing master monitoring and loudness readings. The status bar at the bottom shows
+selection info, live chord recognition, shortcut hints and the project audio
+configuration (sample rate / bit depth) — what the project asks for, not what the
+device negotiated; the real device name and the negotiated result are on the Audio
+page of the Settings panel. Below
+it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them.</p>
+<table><caption>Keys used in this chapter (canonical labels; Cmd+ on macOS, Ctrl+ elsewhere)</caption><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>Play / pause</td></tr><tr><td>Shift+Space</td><td>Resume from cursor</td></tr><tr><td>C</td><td>Cycle playback toggle</td></tr><tr><td>Enter</td><td>Return to start</td></tr><tr><td>Tab / F5</td><td>View switch / Session view</td></tr><tr><td>F6</td><td>Arrangement view</td></tr><tr><td>P / F7</td><td>Piano roll</td></tr><tr><td>X / F8</td><td>Mixer console</td></tr><tr><td>F9</td><td>Device rack</td></tr><tr><td>I</td><td>Toggle left inspector</td></tr><tr><td>Cmd/Ctrl+S</td><td>Save project</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Save as</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Undo / redo</td></tr><tr><td>Cmd/Ctrl+T</td><td>Split selected clip at playhead</td></tr></tbody></table>
 <h2>Your First Project</h2>
 <h3>Start empty, or tour the demo first</h3>
-<p>A project uses the <code>.yeban</code> extension and is the only project format: one container holds tracks, clips, notes, device chains and the assets they use.</p>
-<p>File $$ New Empty Project gives you a project with only the master bus. If you launch without specifying a project, the app opens a demo project (drums, bass, pad, lead, strings, percussion) so you can look around first; it is not your work file, so editing it cannot lose anything of yours.</p>
+<p>A project uses the <code>.yeban</code> extension and is the only project format: one
+container holds tracks, clips, notes, device chains and the assets they use.</p>
+<p>File <span class="math-inline">→</span> New Empty Project gives you a project with only the master bus. If you
+launch without specifying a project, the app opens a demo project (drums, bass, pad,
+lead, strings, percussion) so you can look around first; it is not your work file, so
+editing it cannot lose anything of yours.</p>
 <h3>Create a track, place a clip, play</h3>
-<p>In an empty project, create an audio track from the Track Menu; pick a preset or SFZ instrument in the sound library and place an audio clip on the timeline. Press Space to play — the transport shows position and tempo. To loop a passage, press C and select a range. If a clip lands in the wrong place, drag it or drag its edge to resize; to split it at the playhead, select it and press Cmd/Ctrl+T.</p>
+<p>In an empty project, create an audio track from the Track Menu; pick a preset or SFZ
+instrument in the sound library and place an audio clip on the timeline. Press Space to
+play — the transport shows position and tempo. To loop a passage, press C and select a
+range. If a clip lands in the wrong place, drag it or drag its edge to resize; to split
+it at the playhead, select it and press Cmd/Ctrl+T.</p>
 <figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="A clip placed on track 1 of an empty project, with the playhead in the middle of the clip" loading="lazy"><figcaption>A clip placed on track 1 of an empty project, with the playhead in the middle of the clip</figcaption></figure>
 <h3>Save and export</h3>
-<p>File $$ Save Project (Cmd/Ctrl+S) writes back to the original file; File $$ Save As (Cmd/Ctrl+Shift+S) changes the name or location. Saving is atomic, so a power cut mid-write cannot leave a half-written file.</p>
-<p>Full-mix WAV export lives in the File menu. Stem export renders each source-node track into a 32-bit Float WAV in a fixed output directory, and produces a <code>stems-manifest.json</code> index plus a one-line export receipt. The master bus produces no file but is named in the skipped list — that is not a dropped track.</p>
+<p>File <span class="math-inline">→</span> Save Project (Cmd/Ctrl+S) writes back to the original file;
+File <span class="math-inline">→</span> Save As (Cmd/Ctrl+Shift+S) changes the name or location. Saving is atomic,
+so a power cut mid-write cannot leave a half-written file.</p>
+<p>Full-mix WAV export lives in the File menu. Stem export renders each source-node track
+into a 32-bit Float WAV in a fixed output directory, and produces a
+<code>stems-manifest.json</code> index plus a one-line export receipt. The master bus
+produces no file but is named in the skipped list — that is not a dropped track.</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="The export dialog and the resulting receipt/toast message" loading="lazy"><figcaption>The export dialog and the resulting receipt/toast message</figcaption></figure>
 <h2>Help Topic Mapping</h2>
-<p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Installation and first launch & <code>getting-started-install</code> \\ Onboarding tour & <code>getting-started-onboarding</code> \\ Menu bar and transport bar & <code>interface-transport</code> \\ Arrangement area & <code>interface-arrangement</code> \\ Inspector and sound library & <code>interface-inspector-library</code> \\ Bottom console and edges & <code>interface-console</code> \\ New project / demo project & <code>project-new-demo</code> \\ Track, clip and playback & <code>project-first-arrange</code> \\ Save and export & <code>project-save-export</code> \\ </p>
-<p>What you will be able to do Complete the whole flow — install, launch, create a track, place a clip, play back and export — and name the five main interface areas.</p>
-<p>Hands-on exercise Create an empty project, place one demo audio clip on track 1; press Space to play and C to loop two bars; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File $$ Open / Restore and verify the clip is still there.</p>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Installation and first launch</td><td><code>getting-started-install</code></td></tr><tr><td>Onboarding tour</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Menu bar and transport bar</td><td><code>interface-transport</code></td></tr><tr><td>Arrangement area</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspector and sound library</td><td><code>interface-inspector-library</code></td></tr><tr><td>Bottom console and edges</td><td><code>interface-console</code></td></tr><tr><td>New project / demo project</td><td><code>project-new-demo</code></td></tr><tr><td>Track, clip and playback</td><td><code>project-first-arrange</code></td></tr><tr><td>Save and export</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Complete the whole flow — install, launch, create a track, place a clip, play back and export — and name the five main interface areas.</p>
+<aside class="note"><p>Create an empty project, place one demo audio clip on track 1; press Space to play and C to loop two bars; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File <span class="math-inline">→</span> Open / Restore and verify the clip is still there.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound Techniques: background on tracking, monitoring and exporting that helps you decide what to listen for at each step.</li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Projects →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch01-quickstart.html";

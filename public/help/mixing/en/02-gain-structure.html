@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gain Structure — Mixing — 夜半 Yeban</title>
+<title>Gain Structure — Yeban Mixing &amp; Mastering — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Mixing</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban Mixing &amp; Mastering</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,78 +13,93 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Gain Structure</h1>
-<p></p>
-<blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p><cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite><p class="gloss">Translation: Season it to the right taste: add what is lacking and drain off what is excessive. Note: gain staging makes every stage sufficient without overloading it.</p></blockquote>
-<p>Gain structure is about how large the signal should be at each stage. It is not the same as the fader: gain sets the level entering the next stage, while the fader sets how loud this track is relative to the others. Clean gain comes first; the fader only makes sense after that.</p>
+<blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p><cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite><p class="gloss">gain staging makes every stage sufficient without overloading it.</p></blockquote>
+<p>[Season it to the right taste: add what is lacking and drain off what is excessive.]</p>
+<p>Gain structure is about how large the signal should be at each stage. It is not
+the same as the fader: gain sets the level entering the next stage, while the
+fader sets how loud this track is relative to the others. Clean gain comes first;
+the fader only makes sense after that.</p>
 <h2>Level, gain, fader</h2>
-<ul>
-<li>Level: the size of a signal at a given moment, usually expressed in</li>
-<p>dBFS or dB.</p>
-<li>Gain: amplification or attenuation applied by a device. Turning up</li>
-<p>gain makes the signal stronger, and also makes noise and distortion louder.</p>
-<li>Fader: the relative volume control on a channel strip. It changes</li>
-<p>this track's share of the bus, not “fixes distortion”.</p>
-</ul>
-<p>Treating the fader as a universal volume key is the most common mixing mistake: when a track is too quiet, push the fader to +6 dB and discover that the device chain was already clipping; when a track is too loud, pull the fader to −30 dB and lose all the dynamics. The correct order is to put the device chain at a sensible level first, then use the fader for relative balance.</p>
-<p>{!}{tikzpicture[ node distance=8mm and 6mm, box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=}, arrow/.style={-{Latex[length=2mm]}, thick} ] [box] (source) {Source / clip}; [box, right=of source] (devices) {Device-chain gain\ / dynamics / space}; [box, right=of devices] (fader) {Fader\ volume}; [box, right=of fader] (bus) {Bus\}; [box, right=of bus] (master) {Master\ / export};</p>
-<p>[arrow] (source) -- (devices); [arrow] (devices) -- (fader); [arrow] (fader) -- (bus); [arrow] (bus) -- (master);</p>
-<p>“Device-chain gain” in the diagram is the working level inside the devices, not the mixer fader. Yeban currently exposes no editable input-gain knob on the channel strip; gain inside the device chain comes from each effect's own parameters, covered in Chapters 3 and 4.</p>
-<h2>Readings on Yeban's channel strip</h2>
-<p>Each channel strip in the mixer console (X / F8) has the following controls and readings. Ranges and defaults come from <code>TrackV3</code> and the fader mapping code; the interface shows a lossy one-decimal display.</p>
-<p>   Control/readout & Range and default & Behaviour \\  Track fader <code>volume\_db</code> & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9% of travel; double-click resets to 0 dB \\ Pan <code>pan</code> & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\ Mute / solo & Boolean; default false & Audition tools; they do not delete content \\ Track meter & Normalised 0.0–1.0 & Comes from the engine <code>MeterFrame</code>; above 0.8 turns to the warning colour \\ Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\ Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\ <code>IN: 0.0dB</code> / <code>Ø</code> & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\  Yeban channel-strip controls and readings </p>
+<ul><li>Level: the size of a signal at a given moment, usually expressed in
+ dBFS or dB.</li><li>Gain: amplification or attenuation applied by a device. Turning up
+ gain makes the signal stronger, and also makes noise and distortion louder.</li><li>Fader: the relative volume control on a channel strip. It changes
+ this track&#x27;s share of the bus, not “fixes distortion”.</li></ul>
+<p>Treating the fader as a universal volume key is the most common mixing mistake:
+when a track is too quiet, push the fader to +6 dB and discover that the device
+chain was already clipping; when a track is too loud, pull the fader to −30 dB
+and lose all the dynamics. The correct order is to put the device chain at a
+sensible level first, then use the fader for relative balance.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Source / clip</span><span class="diagram-chip">Device-chain gain<br>EQ / dynamics / space</span><span class="diagram-chip">Fader<br>relative volume</span><span class="diagram-chip">Bus<br>summing</span><span class="diagram-chip">Master<br>monitor / export</span></div></figure>
+<p>“Device-chain gain” in the diagram is the working level inside the devices,
+not the mixer fader. Yeban currently exposes no editable input-gain knob on the
+channel strip; gain inside the device chain comes from each effect&#x27;s own
+parameters, covered in Chapters 3 and 4.</p>
+<h2>Readings on Yeban&#x27;s channel strip</h2>
+<p>Each channel strip in the mixer console (X / F8) has the following controls and
+readings. Ranges and defaults come from <code>TrackV3</code> and the fader mapping
+code; the interface shows a lossy one-decimal display.</p>
+<table><caption>Yeban channel-strip controls and readings</caption><thead><tr><th>Control/readout</th><th>Range and default</th><th>Behaviour</th></tr></thead><tbody><tr><td>Track fader <code>volume_db</code></td><td>−60.0 to +6.0 dB; default 0.0 dB</td><td>Linear fader travel; 0 dB sits at about 90.9% of travel; double-click resets to 0 dB</td></tr><tr><td>Pan <code>pan</code></td><td>−1.0 to +1.0; default 0.0</td><td>Drag left/right; double-click centres</td></tr><tr><td>Mute / solo</td><td>Boolean; default false</td><td>Audition tools; they do not delete content</td></tr><tr><td>Track meter</td><td>Normalised 0.0–1.0</td><td>Comes from the engine <code>MeterFrame</code>; above 0.8 turns to the warning colour</td></tr><tr><td>Master meters</td><td>Left/right, each 0.0–1.0</td><td>Mirrored from the master frame at 60 Hz</td></tr><tr><td>Monitoring loudness</td><td>Integrated/short-term LUFS, peak dBTP</td><td>Shown in the control room; labelled EBU R128</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>Shown when the mixer is maximised</td><td>Currently a static display; no editable input gain or polarity-invert action is wired</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter." loading="lazy"><figcaption>The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter.</figcaption></figure>
-<p>Fader position and dB are not an exponential relationship; the travel maps linearly to −60.0 to +6.0 dB. Moving the fader slightly down from 0 dB changes dB by very little; only near the bottom of travel does it reach −60 dB. Read the number, not just the cap height.</p>
-<p>The track meter is a normalised value, not a dBFS number. Use it to see whether a signal exists and whether it is running hot; read precise peak and loudness in the control room. Above 0.8 the meter changes to the warning colour, meaning “near the top”, not “already clipping”. If it stays in the warning zone, fix it before export.</p>
+<p>Fader position and dB are not an exponential relationship; the travel maps
+linearly to −60.0 to +6.0 dB. Moving the fader slightly down from 0 dB changes dB
+by very little; only near the bottom of travel does it reach −60 dB. Read the
+number, not just the cap height.</p>
+<p>The track meter is a normalised value, not a dBFS number. Use it to see whether a
+signal exists and whether it is running hot; read precise peak and loudness in the
+control room. Above 0.8 the meter changes to the warning colour, meaning “near
+the top”, not “already clipping”. If it stays in the warning zone, fix it
+before export.</p>
+<h3>Complete channel-strip device parameters</h3>
+<p>The fader and pan controls above are track controls; the channel strip also has
+the following device parameters. Most of them have no GUI widget in this build:
+write them through the MCP <code>DeviceParam</code> lane or edit the device
+parameters in the project. The static <code>IN: 0.0dB</code> readout is not
+<code>input_gain_db</code>; it is a display, while the parameter is the real trim
+before the high-pass stage.</p>
+<table><caption>Complete device-parameter contract for Yeban&#x27;s channel strip</caption><thead><tr><th>Parameter</th><th>Role</th><th>Range</th><th>Default</th></tr></thead><tbody><tr><td><code>input_gain_db</code></td><td>Input trim before the high-pass stage</td><td><span class="math-inline">-60</span>–<span class="math-inline">24</span> dB</td><td>0 dB</td></tr><tr><td><code>eq_enabled</code></td><td>0 = bypass the shaping EQ; 1 = run it</td><td>0/1</td><td>1</td></tr><tr><td><code>filter_enabled</code></td><td>0 = bypass the low-pass filter; 1 = run it</td><td>0/1</td><td>1</td></tr><tr><td><code>compressor_enabled</code></td><td>0 = bypass the dynamics stage; 1 = run it</td><td>0/1</td><td>1</td></tr><tr><td><code>hpf_hz</code></td><td>High-pass corner; <span class="math-inline">≤ 0</span> bypass, 20–1000 Hz active</td><td>0–1000 Hz</td><td>0</td></tr><tr><td><code>cutoff_hz</code></td><td>Low-pass cutoff; 20 kHz is the transparent end</td><td>20–20000 Hz</td><td>20000 Hz</td></tr><tr><td><code>resonance</code></td><td>Low-pass resonance amount</td><td>0–1</td><td>0</td></tr><tr><td><code>deq_freq</code></td><td>Dynamic-EQ band centre</td><td>80–12000 Hz</td><td>300 Hz</td></tr><tr><td><code>deq_threshold_db</code></td><td>Dynamic-EQ trigger threshold (band level)</td><td><span class="math-inline">-60</span>–<span class="math-inline">0</span> dBFS</td><td><span class="math-inline">-24</span> dBFS</td></tr><tr><td><code>deq_cut_db</code></td><td>Maximum dynamic-EQ cut; 0 = bypass</td><td>0–18 dB</td><td>0 dB</td></tr><tr><td><code>deq_q</code></td><td>Dynamic-EQ band Q</td><td>0.3–8</td><td>0.9</td></tr><tr><td><code>deq_ratio</code></td><td>Dynamic-EQ ratio; 1 = no compression</td><td>1–20</td><td>4</td></tr><tr><td><code>mono_below_hz</code></td><td>Mono-maker corner; <span class="math-inline">≤ 0</span> bypass</td><td>0–1000 Hz</td><td>0</td></tr><tr><td><code>ms_mid_gain_db</code></td><td>M/S mid peak gain; 0 = bypass</td><td><span class="math-inline">-60</span>–<span class="math-inline">24</span> dB</td><td>0 dB</td></tr><tr><td><code>ms_mid_freq_hz</code></td><td>M/S mid peak centre</td><td>100–12000 Hz</td><td>2000 Hz</td></tr></tbody></table>
+<p>The three <code>*_enabled</code> fields are stage switches, not a second set of
+buttons: 1 is the default and runs the stage; 0 bypasses it. The high-pass
+parameter uses frequency as its on/off sentinel, so 0 means bypass and 20 Hz is
+a real filter, not “off”. The dynamic-EQ stage sits after the shaping EQ and
+before the low-pass filter; its four <code>deq_*</code> fields plus <code>deq_cut_db</code>
+are separate from the three-band shaping EQ in Chapter 3.</p>
 <h2>Three principles of gain structure</h2>
-<ol>
-<li>Gain first, fader second: set a sensible working level in the device</li>
-<p>chain, then balance with the fader. If the chain already clips, lowering the fader only makes the clipped waveform smaller; it does not repair it.</p>
-<li>Leave headroom at every stage: do not push everything to 0 dBFS.</li>
-<p>Leave space for dynamics, parallel summing, and bus processing; during mixing, peak headroom usually matters more than “looking louder”.</p>
-<li>Amplify only when needed: louder is not automatically better. When a</li>
-<p>track needs to be louder, first check arrangement, timbre, and balance; blind gain boosts noise, distortion, and masking together.</p>
-</ol>
-<p>“0 dBFS” is digital full scale, not a standard volume. Yeban's fader 0 dB is only a project reference point; it does not mean the signal is at 0 dBFS. Actual level is determined by the source, the device chain, and the fader together.</p>
+<ol><li>Gain first, fader second: set a sensible working level in the device
+ chain, then balance with the fader. If the chain already clips, lowering the
+ fader only makes the clipped waveform smaller; it does not repair it.</li><li>Leave headroom at every stage: do not push everything to 0 dBFS.
+ Leave space for dynamics, parallel summing, and bus processing; during
+ mixing, peak headroom usually matters more than “looking louder”.</li><li>Amplify only when needed: louder is not automatically better. When a
+ track needs to be louder, first check arrangement, timbre, and balance;
+ blind gain boosts noise, distortion, and masking together.</li></ol>
+<p>“0 dBFS” is digital full scale, not a standard volume. Yeban&#x27;s fader 0 dB is
+only a project reference point; it does not mean the signal is at 0 dBFS. Actual
+level is determined by the source, the device chain, and the fader together.</p>
 <h2>Stage-by-stage check</h2>
-<ol>
-<li>Solo the current track and confirm there is signal; the meter should not be</li>
-<p>at zero. If there is no signal, check the clip, mute/solo state, and device bypass first; do not reach for the fader.</p>
-<li>Check whether the track meter stays above 0.8. If it does, go back to the</li>
-<p>device chain and inspect gain and effect parameters first, then bring the fader to a sensible position.</p>
-<li>Balance with faders: start with the lead vocal, drums, and bass skeleton,</li>
-<p>then place other tracks around them. Do not push every track from first to last.</p>
-<li>Check the master bus and control room: whether the master meter is pinned</li>
-<p>near the top, whether integrated/short-term LUFS is in the same range as the reference, and whether peak dBTP has headroom.</p>
-<li>Before export, check mute/solo, the reference track, and bypassed devices</li>
-<p>once more. Any one of them out of place can make the export differ from what you heard in the project.</p>
-</ol>
+<ol><li>Solo the current track and confirm there is signal; the meter should not be
+ at zero. If there is no signal, check the clip, mute/solo state, and device
+ bypass first; do not reach for the fader.</li><li>Check whether the track meter stays above 0.8. If it does, go back to the
+ device chain and inspect gain and effect parameters first, then bring the
+ fader to a sensible position.</li><li>Balance with faders: start with the lead vocal, drums, and bass skeleton,
+ then place other tracks around them. Do not push every track from first to
+ last.</li><li>Check the master bus and control room: whether the master meter is pinned
+ near the top, whether integrated/short-term LUFS is in the same range as the
+ reference, and whether peak dBTP has headroom.</li><li>Before export, check mute/solo, the reference track, and bypassed devices
+ once more. Any one of them out of place can make the export differ from what
+ you heard in the project.</li></ol>
 <h2>Common mistakes</h2>
-<ul>
-<li>Using the fader to fix clipping: the fader can only change the size</li>
-<p>of an already-clipped signal; it cannot restore the waveform.</p>
-<li>Pushing every fader up: if every track goes +6 dB, the master bus</li>
-<p>only clips sooner; relative balance does not require an overall boost.</p>
-<li>Confusing monitoring volume with mix volume: DIM/MONO/SIDE change</li>
-<p>only how you monitor. The master fader is project state; do not conflate them.</p>
-<li>Treating IN:0.0dB as an input-gain knob: it is currently only a</li>
-<p>static readout in the maximised mixer, with no editable action. To change device gain, edit the relevant effect parameters in the device chain.</p>
-</ul>
+<ul><li>Using the fader to fix clipping: the fader can only change the size
+ of an already-clipped signal; it cannot restore the waveform.</li><li>Pushing every fader up: if every track goes +6 dB, the master bus
+ only clips sooner; relative balance does not require an overall boost.</li><li>Confusing monitoring volume with mix volume: DIM/MONO/SIDE change
+ only how you monitor. The master fader is project state; do not conflate them.</li><li>Treating IN:0.0dB as an input-gain knob: it is currently only a
+ static readout in the maximised mixer, with no editable action. To change
+ device gain, edit the relevant effect parameters in the device chain.</li></ul>
 <h2>Exercise</h2>
-<aside class="note">
-<ol>
-<li>Choose a track with level variation. Solo it and confirm the meter is not at zero; then check “device-chain gain $$ fader $$ bus” in order.</li>
-<li>Pull the fader from 0 dB to $-12$ dB, then restore the same loudness in the device chain; compare transients and noise floor.</li>
-<li>Note one section where the meter enters the 0.8 warning zone; check the device chain first, then use the fader for relative balance. Do not fix clipping with the fader.</li>
-</ol>
-</aside>
+<aside class="note"><ol><li>Choose a track with level variation. Solo it and confirm the meter is not at zero; then check “device-chain gain <span class="math-inline">→</span> fader <span class="math-inline">→</span> bus” in order.</li><li>Pull the fader from 0 dB to <span class="math-inline">-12</span> dB, then restore the same loudness in the device chain; compare transients and noise floor.</li><li>Note one section where the meter enters the 0.8 warning zone; check the device chain first, then use the fader for relative balance. Do not fix clipping with the fader.</li></ol></aside>
 <h2>Help-topic mapping for this chapter</h2>
-<p>   Section & In-app help anchor \\  Level, gain, fader & <code>gain-level-fader</code> \\ Readings on Yeban's channel strip & <code>gain-channel-strip</code> \\ Three principles of gain structure & <code>gain-structure-principles</code> \\ Stage-by-stage check & <code>gain-check-workflow</code> \\ Common mistakes & <code>gain-common-mistakes</code> \\  Help-topic mapping for Chapter 2</p>
+<table><caption>Help-topic mapping for Chapter 2</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>Level, gain, fader</td><td><code>gain-level-fader</code></td></tr><tr><td>Readings on Yeban&#x27;s channel strip</td><td><code>gain-channel-strip</code></td></tr><tr><td>Three principles of gain structure</td><td><code>gain-structure-principles</code></td></tr><tr><td>Stage-by-stage check</td><td><code>gain-check-workflow</code></td></tr><tr><td>Common mistakes</td><td><code>gain-common-mistakes</code></td></tr></tbody></table>
 <h2>Further Reading</h2>
-<ul>
-<li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: compare gain, level, and monitoring-calibration practice, and fill in what "sufficient at every stage" means.</li>
-<li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: study level and dynamic-range diagrams, and see why headroom sits between overload and noise floor.</li>
-</ul>
-<nav class="manual-pager"><a href="01-overview.html">← Mixing Overview</a><span></span><a href="03-eq.html">Equalization (EQ) →</a></nav>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: compare gain, level, and monitoring-calibration practice, and fill in what &quot;sufficient at every stage&quot; means.</li><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: study level and dynamic-range diagrams, and see why headroom sits between overload and noise floor.</li></ul>
+<nav class="manual-pager"><a href="01-overview.html">← Mixing Overview</a><a href="03-eq.html">Equalization (EQ) →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="02-gain-structure.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

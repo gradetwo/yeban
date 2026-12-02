@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-Hans">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>总线与母带入门 — 混音手册 — 夜半 Yeban</title>
+<title>总线与母带入门 — 夜半混音与母带手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半混音与母带手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,94 +13,67 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>总线与母带入门</h1>
-<p></p>
 <blockquote class="classquote"><p>治大国若烹小鲜。</p><cite>《老子·第六十章》</cite><p class="gloss">简注：治理大国像煎小鱼，翻动太多就碎；母带阶段对总线的处理要轻、要稳，不要反复大动。</p></blockquote>
 <p>总线是“多条轨汇到一处再处理”的地方；母带是“整首歌定稿前的最后一轮总线处理与交付检查”。夜半没有独立的母带套件，只有三类真实入口：辅助返回轨（<code>AuxReturn</code>）、主总线（<code>Master</code>）上的插入链与推子，以及导出对话框里的母线限制器、位深/采样率/时长选项和导出后的实测行。本章按这三类入口写；响度目标、真峰值上限与响度归一化只在 CLI/MCP 路径存在，界面没有输入框，不能假装有。</p>
 <h2>信号从轨到文件</h2>
 <p>夜半的总线路径可以压缩成一句话：轨道设备链 → 轨道推子/声相 → 发送边 → 辅助返回轨 → 主总线求和 → 主总线推子 → 主总线插入链 → 导出限制器（可选）→ 量化/抖动 → WAV。</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">轨道<br>设备链 → 推子</span><span class="diagram-chip">辅助返回<br>发送边 → 效果</span><span class="diagram-chip">主总线求和<br>各轨＋各辅助返回</span><span class="diagram-chip">主总线推子<br>在插入链之前</span><span class="diagram-chip">主总线插入链<br>EQ/压缩/混响</span><span class="diagram-chip">导出限制器<br>可选、固定参数</span><span class="diagram-chip">量化/抖动<br>WAV</span></div></figure>
 <p>主总线推子位于插入链<strong>之前</strong>，不是之后。推子推高，进入 EQ/压缩/混响的电平也一起变高；导出限制器在插入链之后才兜底。不要用主总线推子给限制器“做补偿”，也不要把推子当作母带增益：推子改变的是插入链的驱动量，限制器改变的是最终天花板。</p>
 <h2>辅助返回轨与发送</h2>
 <p>辅助返回轨的类型是 <code>AuxReturn</code>，用途是汇流与共享处理，不是乐器轨。创建入口有两处：</p>
-<ul>
-<li>轨道菜单“+ 新建辅助总线轨”；</li>
-<li>设备机架发送区的“+ 辅助返回”按钮。</li>
-</ul>
-<p>建好后，在展示轨的设备机架发送区点“新建发送”，目标选这条辅助返回轨；发送边只带一个增益 <code>gain\_db</code>，没有 pre/post 开关。界面上没有“发送点在前级/后级”的选择，别按其他 DAW 的 pre/post 习惯假设。</p>
-<figure class="fig-placeholder">[截图缺失：bus-aux-send — 设备机架发送区显示一条到辅助返回轨的发送边，辅助返回轨的效果链与发送增益同屏]</figure>
+<ul><li>轨道菜单“+ 新建辅助总线轨”；</li><li>设备机架发送区的“+ 辅助返回”按钮。</li></ul>
+<p>建好后，在展示轨的设备机架发送区点“新建发送”，目标选这条辅助返回轨；发送边只带一个增益 <code>gain_db</code>，没有 pre/post 开关。界面上没有“发送点在前级/后级”的选择，别按其他 DAW 的 pre/post 习惯假设。</p>
+<figure class="fig-placeholder" data-missing-screenshot="bus-aux-send"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>设备机架发送区显示一条到辅助返回轨的发送边，辅助返回轨的效果链与发送增益同屏</figcaption><p class="fig-reason">暂无实机截图：总线发送条位于未启用的 if false 兼容块，尚未接入活界面（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
 <p>辅助返回轨适合放“多条轨共用”的处理：</p>
-<p>   用途 & 放在哪 & 理由 \\  共享混响 & 辅助返回轨插入 Reverb，发送量用发送边增益 & 多条轨进同一只混响，尾音一致；不要每轨各插一只同样的混响 \\ 共享延迟 & 辅助返回轨插入 Delay & 同一延迟时间/反馈，便于对齐 \\ 总线压缩前的分组 & 多条轨先汇入辅助返回，再进主总线 & 只压这一组，不压整首；辅助返回的推子仍可调这组电平 \\  辅助返回轨的常见用法 </p>
+<table><caption>辅助返回轨的常见用法</caption><thead><tr><th>用途</th><th>放在哪</th><th>理由</th></tr></thead><tbody><tr><td>共享混响</td><td>辅助返回轨插入 Reverb，发送量用发送边增益</td><td>多条轨进同一只混响，尾音一致；不要每轨各插一只同样的混响</td></tr><tr><td>共享延迟</td><td>辅助返回轨插入 Delay</td><td>同一延迟时间/反馈，便于对齐</td></tr><tr><td>总线压缩前的分组</td><td>多条轨先汇入辅助返回，再进主总线</td><td>只压这一组，不压整首；辅助返回的推子仍可调这组电平</td></tr></tbody></table>
 <p>共享混响要把混响器件设为高湿声比例、低干声，干声仍从原轨直达主总线；否则同一份干声会在辅助返回里再出现一次，变成双干声。发送边增益是绝对 dB，不是“百分比”；发送量调小，进混响的电平就小，但原轨直达声不变。</p>
 <h2>主总线链</h2>
 <p>主总线轨的类型是 <code>Master</code>。选中主总线后按 <code>F9</code> 打开设备机架，能看到它的插入链；按 <code>X</code> 或 <code>F8</code> 打开混音控制台，能看到主总线推子、电平表与通道条。</p>
 <p>主总线能做的事：</p>
-<p>   阶段 & 夜半入口 & 不要拿它做 \\  求和 & 路由图把各轨/辅助返回汇入 <code>Master</code> & 不要用它修单轨的频响或动态 \\ 推子 & 混音控制台主总线推子（F8/X） & 不要用它替代限制器或响度归一化 \\ 插入链 & 主总线设备机架的 EQ、Compressor、Reverb、Delay、Limiter 等 & 不要堆一长串“母带预设”；每台都要有可说明的理由 \\ 导出限制器 & 导出对话框的“母线限制器”开关 & 不要把它当成可调母带限制器；参数固定、每次导出才生效 \\  主总线各阶段能做什么、不要做什么 </p>
+<table><caption>主总线各阶段能做什么、不要做什么</caption><thead><tr><th>阶段</th><th>夜半入口</th><th>不要拿它做</th></tr></thead><tbody><tr><td>求和</td><td>路由图把各轨/辅助返回汇入 <code>Master</code></td><td>不要用它修单轨的频响或动态</td></tr><tr><td>推子</td><td>混音控制台主总线推子（F8/X）</td><td>不要用它替代限制器或响度归一化</td></tr><tr><td>插入链</td><td>主总线设备机架的快捷插入只有 EQ、Reverb；Compressor、Delay、Limiter 须经 ops/MCP 的 insertDevice 或用户预设装到主总线（Compressor 也可经轨道菜单装到辅助返回轨上）</td><td>不要堆一长串“母带预设”；每台都要有可说明的理由</td></tr><tr><td>导出限制器</td><td>导出对话框的“母线限制器”开关</td><td>不要把它当成可调母带限制器；参数固定、每次导出才生效</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/master-bus-chain.png" alt="混音控制台选中主总线，主总线推子、电平表与设备机架插入链同屏" loading="lazy"><figcaption>混音控制台选中主总线，主总线推子、电平表与设备机架插入链同屏</figcaption></figure>
 <p>母线处理的起点是“先修源，再修总线”。单轨过亮、过响、低频过多，先在单轨的 EQ/压缩/推子上解决；主总线只处理“所有轨共有的问题”：整体动态、整体频响、整体空间感。主总线 EQ 拉低 3 dB 低频，往往是在替多条轨的低频过量背锅；下一首换配器就不适用了。</p>
 <h3>三段常用的总线处理</h3>
-<ol>
-<li><strong>主总线 EQ</strong>：只做小幅修正。低频用通道条低切去掉 20–30 Hz 以下的不可闻/直流附近能量；中高频只在整套混音都偏亮或偏暗时动 1–2 dB。不要在主总线上做“扫频找单轨问题”。</li>
-<li><strong>主总线压缩</strong>：用 Compressor 做“ glue ”，目标通常只是 1–3 dB 的增益衰减；ratio 从 2:1 附近起，attack 不抢瞬态，release 不抽气。压缩器在插入链里，推子在它前面；推子推高会改变压缩器输入，先定推子再调阈值。</li>
-<li><strong>主总线限制器</strong>：设备链里的 Limiter 器件有阈值、天花板、释放、前瞻、真峰值开关；导出对话框的“母线限制器”是另一个固定参数的开关。两者不要同时开而不知情，否则你会得到两次限制，且第二次的参数不可调。</li>
-</ol>
+<ol><li><strong>主总线 EQ</strong>：只做小幅修正。低频用通道条低切去掉 20–30 Hz 以下的不可闻/直流附近能量；中高频只在整套混音都偏亮或偏暗时动 1–2 dB。不要在主总线上做“扫频找单轨问题”。</li><li><strong>主总线压缩</strong>：用 Compressor 做“ glue ”，目标通常只是 1–3 dB 的增益衰减；ratio 从 2:1 附近起，attack 不抢瞬态，release 不抽气。压缩器在插入链里，推子在它前面；推子推高会改变压缩器输入，先定推子再调阈值。</li><li><strong>主总线限制器</strong>：设备链里的 Limiter 器件有阈值、天花板、释放、前瞻、真峰值开关；导出对话框的“母线限制器”是另一个固定参数的开关。两者不要同时开而不知情，否则你会得到两次限制，且第二次的参数不可调。</li></ol>
 <h3>两只限制器不是同一只</h3>
-<p>   & 设备链 Limiter & 导出对话框限制器 & 响度归一化 \\  位置 & 主总线插入链内 & 主总线推子/自动化之后、量化之前 & 渲染之后、量化之前 \\ 参数 & 阈值/天花板/释放/前瞻/真峰值 & 固定阈值 0.9、天花板 0.95、33 帧前瞻、真峰值检测关 & 目标 LUFS ＋ 真峰值上限（CLI/MCP） \\ 默认 & 插入后才存在 & 关 & 不给目标就不做 \\ 可调 & 器件参数可改 & 只有开/关 & 目标与上限可给 \\ 写进工程 & 是（设备链） & 否（每次导出的修饰量） & 否（每次导出的修饰量） \\  主总线限制器、导出限制器与响度归一化的区别 </p>
-<p>导出对话框的固定限制器有 33 帧前瞻延迟，导出路径会补偿这 33 帧，所以输出长度与时间轴不变；它的天花板按线性 0.95 约等于 $-0.45$ dBFS，阈值 0.9 约等于 $-0.92$ dBFS。它不做真峰值过采样检测，不能拿来保证“真峰值不超过 $-1$ dBTP”；要那个保证，得看导出实测行，或用 CLI/MCP 的响度归一化/真峰值上限。</p>
+<table><caption>主总线限制器、导出限制器与响度归一化的区别</caption><thead><tr><th></th><th>设备链 Limiter</th><th>导出对话框限制器</th><th>响度归一化</th></tr></thead><tbody><tr><td>位置</td><td>主总线插入链内</td><td>主总线推子/自动化之后、量化之前</td><td>渲染之后、量化之前</td></tr><tr><td>参数</td><td>阈值/天花板/释放/前瞻/真峰值</td><td>固定阈值 0.9、天花板 0.95、33 帧前瞻、真峰值检测关</td><td>目标 LUFS ＋ 真峰值上限（CLI/MCP）</td></tr><tr><td>默认</td><td>插入后才存在</td><td>关</td><td>不给目标就不做</td></tr><tr><td>可调</td><td>器件参数可改</td><td>只有开/关</td><td>目标与上限可给</td></tr><tr><td>写进工程</td><td>是（设备链）</td><td>否（每次导出的修饰量）</td><td>否（每次导出的修饰量）</td></tr></tbody></table>
+<p>设备链里的 Limiter 才是可调的那只限制器；它的参数契约与导出对话框的开关分开：</p>
+<table><caption>设备链限制器的参数契约</caption><thead><tr><th>参数</th><th>含义</th><th>值域</th><th>缺省</th></tr></thead><tbody><tr><td><code>limiter_threshold_db</code></td><td>开始限制的阈值电平</td><td>−30–0 dBFS</td><td>−1 dBFS</td></tr><tr><td><code>limiter_ceiling_db</code></td><td>输出天花板上限</td><td>−6–0 dBFS</td><td>−0.3 dBFS</td></tr><tr><td><code>limiter_release_ms</code></td><td>释放时间</td><td>10–1000 ms</td><td>80 ms</td></tr><tr><td><code>limiter_lookahead</code></td><td>前瞻长度</td><td>1–192 采样</td><td>48 采样</td></tr><tr><td><code>limiter_true_peak</code></td><td>0 = 采样峰值；1 = 真峰值检测</td><td>0/1</td><td>1</td></tr></tbody></table>
+<p>这五个字段属于主总线插入链里的 Limiter 器件。表 tab:limiters 中的导出
+对话框限制器是每次导出的固定开关，没有对应控件；它的 33 帧前瞻、0.9 阈值与
+0.95 天花板不要当成这五个字段的值。</p>
+<p>导出对话框的固定限制器有 33 帧前瞻延迟，导出路径会补偿这 33 帧，所以输出长度与时间轴不变；它的天花板按线性 0.95 约等于 <span class="math-inline">-0.45</span> dBFS，阈值 0.9 约等于 <span class="math-inline">-0.92</span> dBFS。它不做真峰值过采样检测，不能拿来保证“真峰值不超过 <span class="math-inline">-1</span> dBTP”；要那个保证，得看导出实测行，或用 CLI/MCP 的响度归一化/真峰值上限。</p>
 <h2>响度读数：界面与导出不是一回事</h2>
 <p>夜半界面上有 LUFS 字样，但必须分清“活表”和“静态占位”：</p>
-<p>   读数 & 来源 & 能不能当交付依据 \\  混音台主表 LUFS & 主总线平滑 RMS 减 0.691 dB & 只能当粗略电平参考；不是 BS.1770 门限积分，不能报“整首 $-14$ LUFS” \\ 控制室“短时 LUFS” & 同一份主表读数 & 同上；它没有 3 s 短时窗口与门限 \\ 控制室“积分 LUFS” & 当前没有运行时更新，只有界面缺省字符串 & 不能当读数；不要截图当证据 \\ 控制室“dBTP” & 当前没有运行时更新，只有界面缺省字符串 & 不能当读数；真峰值只在导出实测行里 \\ 导出实测行 & 导出后 16× 真峰值、门限积分 LUFS、LRA & 唯一可引用的交付读数；测不出会写“未测出” \\  界面 LUFS 与导出实测行的口径 </p>
-<p>这不是命名吹毛求疵：主表那一条是“平滑 RMS 减 0.691 dB”，没有 BS.1770 的 K 计权门限积分，也没有 400 ms/3 s 窗口。它可以帮你判断“现在大概多响”，但不能作为“这首歌达到 $-14$ LUFS”的证据。控制室的“积分 LUFS”和“dBTP”两格在当前构建里没有运行时写入，默认字符串只是占位；要交付读数，导出一次，读导出实测行。</p>
+<table><caption>界面 LUFS 与导出实测行的口径</caption><thead><tr><th>读数</th><th>来源</th><th>能不能当交付依据</th></tr></thead><tbody><tr><td>混音台主表 LUFS</td><td>BS.1770 瞬时（momentary）读数，K 计权，400 ms 滑动窗</td><td>只能当粗略电平参考；不是 BS.1770 门限积分，不能报“整首 <span class="math-inline">-14</span> LUFS”</td></tr><tr><td>控制室“短时 LUFS”</td><td>同一份主表读数</td><td>同上；它没有 3 s 短时窗口与门限</td></tr><tr><td>控制室“积分 LUFS”</td><td>当前没有运行时更新，只有界面缺省字符串</td><td>不能当读数；不要截图当证据</td></tr><tr><td>控制室“dBTP”</td><td>当前没有运行时更新，只有界面缺省字符串</td><td>不能当读数；真峰值只在导出实测行里</td></tr><tr><td>导出实测行</td><td>导出后 16× 真峰值、门限积分 LUFS、LRA</td><td>唯一可引用的交付读数；测不出会写“未测出”</td></tr></tbody></table>
+<p>这不是命名吹毛求疵：主表那一条是 BS.1770 瞬时（momentary）读数，K 计权，400 ms 滑动窗；不是带门限的积分响度，也没有 3 s 短时窗。它可以帮你判断“现在大概多响”，但不能作为“这首歌达到 <span class="math-inline">-14</span> LUFS”的证据。控制室的“积分 LUFS”和“dBTP”两格在当前构建里没有运行时写入，默认字符串只是占位；要交付读数，导出一次，读导出实测行。</p>
 <figure class="manual-fig"><img src="figures/export-wav-dialog.png" alt="WAV 导出对话框：采样率、位深、时长、母线限制器开关与导出后的实测行" loading="lazy"><figcaption>WAV 导出对话框：采样率、位深、时长、母线限制器开关与导出后的实测行</figcaption></figure>
 <p>导出实测行的三个数是：</p>
-<ul>
-<li><strong>真峰值</strong>：16× 过采样的 dBFS 读数，0 为满量程，正数表示过载；</li>
-<li><strong>积分响度</strong>：BS.1770-4 门限积分 LUFS；少于 400 ms 的节目或整体低于绝对门限会显示“未测出”；</li>
-<li><strong>LRA</strong>：按 $-20$ LU 相对门限的 3 s 短时直方图取 P95−P10；少于 3 s 或没有短时值过门限会显示“未测出”。</li>
-</ul>
+<ul><li><strong>真峰值</strong>：16× 过采样的 dBFS 读数，0 为满量程，正数表示过载；</li><li><strong>积分响度</strong>：BS.1770-4 门限积分 LUFS；少于 400 ms 的节目或整体低于绝对门限会显示“未测出”；</li><li><strong>LRA</strong>：按 <span class="math-inline">-20</span> LU 相对门限的 3 s 短时直方图取 P95−P10；少于 3 s 或没有短时值过门限会显示“未测出”。</li></ul>
 <h2>导出选项与响度目标</h2>
 <p>WAV 导出对话框的五个真实控件：</p>
-<p>   控件 & 默认 & 口径 \\  输出路径 & 无 & 浏览/手填；只填路径，不导出 \\ 采样率 & <code>auto</code> & 跟随工程；不显示工程当前采样率，别把 <code>auto</code> 当固定 48 kHz \\ 位深 & <code>24</code> & 16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动 \\ 时长（秒） & 工程可闻末端 & 打开时播种；清空后回退 8 秒缺省，不是整曲。长尾/静尾要自己确认 \\ 母线限制器 & 关 & 每次导出的布尔量；固定参数；不进工程、不进撤销栈 \\  WAV 导出对话框的真实控件 </p>
-<p>界面<strong>没有</strong>这些控件：响度目标（LUFS）、真峰值上限、峰值归一化、抖动模式、噪声整形、母带软削波。它们不在 GUI 里，不要按“导出对话框能设 $-14$ LUFS”写操作步骤。</p>
+<table><caption>WAV 导出对话框的真实控件</caption><thead><tr><th>控件</th><th>默认</th><th>口径</th></tr></thead><tbody><tr><td>输出路径</td><td>无</td><td>浏览/手填；只填路径，不导出</td></tr><tr><td>采样率</td><td><code>auto</code></td><td>跟随工程；不显示工程当前采样率，别把 <code>auto</code> 当固定 48 kHz</td></tr><tr><td>位深</td><td><code>24</code></td><td>16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动</td></tr><tr><td>时长（秒）</td><td>工程可闻末端</td><td>打开时播种；清空后回退 8 秒缺省，不是整曲。长尾/静尾要自己确认</td></tr><tr><td>母线限制器</td><td>关</td><td>每次导出的布尔量；固定参数；不进工程、不进撤销栈</td></tr></tbody></table>
+<p>界面<strong>没有</strong>这些控件：响度目标（LUFS）、真峰值上限、峰值归一化、抖动模式、噪声整形、母带软削波。它们不在 GUI 里，不要按“导出对话框能设 <span class="math-inline">-14</span> LUFS”写操作步骤。</p>
 <p>CLI/MCP 路径才有响度归一化：</p>
-<p>   预设 & 目标 LUFS & 真峰值上限 & 入口 \\  流媒体 & $-14$ & $-1$ dBTP & CLI/MCP；不是 GUI \\ EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP；不是 GUI \\  内置响度预设；目标数字是工程选择，不是规范强制 </p>
-<p>MCP 渲染的 <code>targetLufs</code> 接受 $[-70,0]$，给了就施加增益去够它，真峰值上限固定 $-1.0$ dBTP 让步；施加后按 $0.5$ LU 容差复测，达不到就报 <code>RENDER\_FAILED</code>，不会静默交付偏离目标的文件。CLI 另有 <code>--true-peak-ceiling</code> 可单独设上限。响度归一化只在 44.1/48/88.2/96 kHz 采样率下可用；其他采样率直接失败，不会偷偷按 48 kHz 系数算。</p>
-<p>范围导出时，目标按<strong>导出片段</strong>测，不是按整曲测。分轨目标与整曲目标不是同一件事；不要把整曲的 $-14$ 套到一条 8 秒分轨上还问“为什么测出来不一样”。</p>
+<table><caption>内置响度预设；目标数字是工程选择，不是规范强制</caption><thead><tr><th>预设</th><th>目标 LUFS</th><th>真峰值上限</th><th>入口</th></tr></thead><tbody><tr><td>流媒体</td><td><span class="math-inline">-14</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI/MCP；不是 GUI</td></tr><tr><td>EBU R128</td><td><span class="math-inline">-23</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI/MCP；不是 GUI</td></tr></tbody></table>
+<p>MCP 渲染的 <code>targetLufs</code> 接受 <span class="math-inline">[-70,0]</span>，给了就施加增益去够它，真峰值上限固定 <span class="math-inline">-1.0</span> dBTP 让步；施加后按 <span class="math-inline">pm0.5</span> LU 容差复测，达不到就报 <code>RENDER_FAILED</code>，不会静默交付偏离目标的文件。CLI 另有 <code>--true-peak-ceiling</code> 可单独设上限。响度归一化只在 44.1/48/88.2/96 kHz 采样率下可用；其他采样率直接失败，不会偷偷按 48 kHz 系数算。</p>
+<p>范围导出时，目标按<strong>导出片段</strong>测，不是按整曲测。分轨目标与整曲目标不是同一件事；不要把整曲的 <span class="math-inline">-14</span> 套到一条 8 秒分轨上还问“为什么测出来不一样”。</p>
 <h2>导出前检查清单</h2>
-<ol>
-<li><strong>先看源</strong>：单轨有没有明显过亮/过响/低频过量；能在轨上解决的，不要留到主总线。</li>
-<li><strong>主总线推子</strong>：确认推子没有为了“听起来更响”推过 0 dB 太多；推子在插入链前，推高会改变压缩/限制器的输入。</li>
-<li><strong>插入链</strong>：逐台确认旁通状态与参数；不要同时挂设备链 Limiter 和导出限制器而不知道。</li>
-<li><strong>先关限制器导出一次</strong>：读实测行的真峰值、积分 LUFS、LRA；这是“未限制”的基线。</li>
-<li><strong>削波警告</strong>：出现“母带削波 N 个样本，建议减 X dB”时，先按建议减主总线或最响的源；不要无视警告直接交付。</li>
-<li><strong>需要目标时</strong>：走 CLI/MCP 的 <code>targetLufs</code>/<code>--loudness-target</code>，不要指望 GUI；确认采样率在支持列表内。</li>
-<li><strong>格式</strong>：交付用 24-bit 整数（TPDF）最常见；需要后期继续处理时用 32f；16-bit 只在下游明确要求时用。采样率跟工程走，不为了“更好”硬改。</li>
-<li><strong>时长</strong>：确认时长框不是 8 秒缺省；尾奏、静尾、淡出都要包含。</li>
-<li><strong>最后一遍监听</strong>：F4 控制室做 MONO/SIDE 检查，确认没有单声道塌陷；这些开关不进导出，别在 MONO 打开时判断导出电平。</li>
-</ol>
-<p>   检查项 & 通过条件 \\  主总线削波 & 导出实测真峰值不超过目标上限；出现削波警告先减源/减总线 \\ 响度 & 有目标时 $0.5$ LU 内；没有目标时只记录实测值，不假装达标 \\ 格式 & 采样率与交付要求一致；位深与下游一致；整数位深已抖动 \\ 时长 & 覆盖整首（含尾奏），不是 8 秒缺省 \\ 监听 & MONO 下没有消失的必留声部；SIDE 下没有该留的中心干声 \\  导出前检查清单 </p>
+<ol><li><strong>先看源</strong>：单轨有没有明显过亮/过响/低频过量；能在轨上解决的，不要留到主总线。</li><li><strong>主总线推子</strong>：确认推子没有为了“听起来更响”推过 0 dB 太多；推子在插入链前，推高会改变压缩/限制器的输入。</li><li><strong>插入链</strong>：逐台确认旁通状态与参数；不要同时挂设备链 Limiter 和导出限制器而不知道。</li><li><strong>先关限制器导出一次</strong>：读实测行的真峰值、积分 LUFS、LRA；这是“未限制”的基线。</li><li><strong>削波警告</strong>：出现“母带削波 N 个样本，建议减 X dB”时，先按建议减主总线或最响的源；不要无视警告直接交付。</li><li><strong>需要目标时</strong>：走 CLI/MCP 的 <code>targetLufs</code>/<code>--loudness-target</code>，不要指望 GUI；确认采样率在支持列表内。</li><li><strong>格式</strong>：交付用 24-bit 整数（TPDF）最常见；需要后期继续处理时用 32f；16-bit 只在下游明确要求时用。采样率跟工程走，不为了“更好”硬改。</li><li><strong>时长</strong>：确认时长框不是 8 秒缺省；尾奏、静尾、淡出都要包含。</li><li><strong>最后一遍监听</strong>：F4 控制室做 MONO/SIDE 检查，确认没有单声道塌陷；这些开关不进导出，别在 MONO 打开时判断导出电平。</li></ol>
+<table><caption>导出前检查清单</caption><thead><tr><th>检查项</th><th>通过条件</th></tr></thead><tbody><tr><td>主总线削波</td><td>导出实测真峰值不超过目标上限；出现削波警告先减源/减总线</td></tr><tr><td>响度</td><td>有目标时 <span class="math-inline">pm0.5</span> LU 内；没有目标时只记录实测值，不假装达标</td></tr><tr><td>格式</td><td>采样率与交付要求一致；位深与下游一致；整数位深已抖动</td></tr><tr><td>时长</td><td>覆盖整首（含尾奏），不是 8 秒缺省</td></tr><tr><td>监听</td><td>MONO 下没有消失的必留声部；SIDE 下没有该留的中心干声</td></tr></tbody></table>
 <h2>尚未提供与边界</h2>
-<p>   需求 & 夜半现状 \\  独立母带套件 & 没有；只有主总线插入链与导出选项 \\ 多段压缩/动态 EQ 母带链 & 没有独立母带多段压缩；通道条有 EQ/压缩级，但不能当“母带套件” \\ GUI 响度目标/真峰值上限 & 没有；只在 CLI/MCP \\ 界面实时积分 LUFS/真峰值/LRA & 没有；控制室积分与 dBTP 两格无运行时更新，主表 LUFS 是 RMS−0.691 \\ 自动响度匹配/参考曲电平对齐 & 没有；参考曲只做 A/B，不自动匹配响度 \\ 发送 pre/post 切换 & 没有；路由边只有增益 \\ 抖动模式/噪声整形 & 没有；整数位深固定 TPDF，32f 透传 \\ 真峰值“绝对不削顶”保证 & 没有；16× 仍有固有欠读，读数不是数学保证 \\ 将导出限制器参数写进工程 & 没有；它是每次导出的布尔开关 \\  总线与母带入门的当前边界 </p>
+<table><caption>总线与母带入门的当前边界</caption><thead><tr><th>需求</th><th>夜半现状</th></tr></thead><tbody><tr><td>独立母带套件</td><td>没有；只有主总线插入链与导出选项</td></tr><tr><td>多段压缩/动态 EQ 母带链</td><td>没有独立母带多段压缩；通道条有 EQ/压缩级，但不能当“母带套件”</td></tr><tr><td>GUI 响度目标/真峰值上限</td><td>没有；只在 CLI/MCP</td></tr><tr><td>界面实时积分 LUFS/真峰值/LRA</td><td>没有；控制室积分与 dBTP 两格无运行时更新，主表 LUFS 是 BS.1770 瞬时读数</td></tr><tr><td>自动响度匹配/参考曲电平对齐</td><td>没有；参考曲只做 A/B，不自动匹配响度</td></tr><tr><td>发送 pre/post 切换</td><td>没有；路由边只有增益</td></tr><tr><td>抖动模式/噪声整形</td><td>没有；整数位深固定 TPDF，32f 透传</td></tr><tr><td>真峰值“绝对不削顶”保证</td><td>没有；16× 仍有固有欠读，读数不是数学保证</td></tr><tr><td>将导出限制器参数写进工程</td><td>没有；它是每次导出的布尔开关</td></tr></tbody></table>
 <h2>名曲拆解与混音师实战 Tip</h2>
 <p><strong>参考名曲：Daft Punk《Get Lucky》</strong>。在响度战争盛行的年代，这首歌刻意保留了充沛的动态余量与自然律动，在流媒体响度归一化后反而听起来更有弹性与冲击力。</p>
-<aside class="note">
-<p><strong>Bob Katz 实战思路</strong>（出处：<em>Mastering Audio: The Art and the Science</em>）：母带阶段追求的是“在不同设备上都均衡耐听”，而不是把波形压成砖墙；留出真实峰值余量、对照目标响度校准监听，动态呼吸感往往比多挤出 1 dB 响度更能打动听众。\\ <strong>夜半落地</strong>：在夜半主总线保持合理峰值余量，结合导出响度目标检查整体读数，避免为凑响度牺牲鼓组瞬态。</p>
-</aside>
+<aside class="note"><p><strong>Bob Katz 实战思路</strong>（出处：<em>Mastering Audio: The Art and the Science</em>）：母带阶段追求的是“在不同设备上都均衡耐听”，而不是把波形压成砖墙；留出真实峰值余量、对照目标响度校准监听，动态呼吸感往往比多挤出 1 dB 响度更能打动听众。<br>
+<strong>夜半落地</strong>：在夜半主总线保持合理峰值余量，结合导出响度目标检查整体读数，避免为凑响度牺牲鼓组瞬态。</p></aside>
 <h2>练习</h2>
-<aside class="note">
-<ol>
-<li>导入一段参考曲到单独音频轨，旁通其效果；只做 A/B，不把它留在导出里。</li>
-<li>关闭母线限制器导出一版，读实测真峰值、积分 LUFS 与 LRA；再打开限制器导出，比较两版。</li>
-<li>按导出前清单逐项打勾；至少检查时长不是 8 秒缺省、静音/独奏归位、MONO 下必留声部没有消失。</li>
-</ol>
-</aside>
+<aside class="note"><ol><li>导入一段参考曲到单独音频轨，旁通其效果；只做 A/B，不把它留在导出里。</li><li>关闭母线限制器导出一版，读实测真峰值、积分 LUFS 与 LRA；再打开限制器导出，比较两版。</li><li>按导出前清单逐项打勾；至少检查时长不是 8 秒缺省、静音/独奏归位、MONO 下必留声部没有消失。</li></ol></aside>
 <h2>本章与帮助主题的映射</h2>
-<p>   本章小节 & 应用内帮助锚点 \\  信号从轨到文件 & <code>master-signal-flow</code> \\ 辅助返回轨与发送 & <code>aux-return-sends</code> \\ 主总线链 & <code>master-bus-chain</code> \\ 两只限制器不是同一只 & <code>master-limiters</code> \\ 响度读数：界面与导出 & <code>loudness-readings</code> \\ 导出选项与响度目标 & <code>export-options-loudness</code> \\ 导出前检查清单 & <code>export-checklist</code> \\ 当前边界 & <code>mastering-gaps</code> \\  第九章帮助主题映射 </p>
+<table><caption>第九章帮助主题映射</caption><thead><tr><th>本章小节</th><th>应用内帮助锚点</th></tr></thead><tbody><tr><td>信号从轨到文件</td><td><code>master-signal-flow</code></td></tr><tr><td>辅助返回轨与发送</td><td><code>aux-return-sends</code></td></tr><tr><td>主总线链</td><td><code>master-bus-chain</code></td></tr><tr><td>两只限制器不是同一只</td><td><code>master-limiters</code></td></tr><tr><td>响度读数：界面与导出</td><td><code>loudness-readings</code></td></tr><tr><td>导出选项与响度目标</td><td><code>export-options-loudness</code></td></tr><tr><td>导出前检查清单</td><td><code>export-checklist</code></td></tr><tr><td>当前边界</td><td><code>mastering-gaps</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>
-<ul>
-<li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a>——iZotope 学习库：读总线处理、限制器与响度的入门材料，补足母带阶段的检查顺序。</li>
-<li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a>——Sound On Sound 评测库：读母带工具与监听设备评测，理解“轻处理”为什么比堆插件更难。</li>
-</ul>
-<nav class="manual-pager"><a href="08-automation.html">← 自动化混音</a><span></span><a href="10-from-rough-mix-to-finished.html">实作：从粗混到成品 →</a></nav>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a>——iZotope 学习库：读总线处理、限制器与响度的入门材料，补足母带阶段的检查顺序。</li><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a>——Sound On Sound 评测库：读母带工具与监听设备评测，理解“轻处理”为什么比堆插件更难。</li></ul>
+<nav class="manual-pager"><a href="08-automation.html">← 自动化混音</a><a href="10-from-rough-mix-to-finished.html">实作：从粗混到成品 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="09-bus-mastering.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

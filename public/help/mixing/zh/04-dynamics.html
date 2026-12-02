@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-Hans">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>动态处理 — 混音手册 — 夜半 Yeban</title>
+<title>动态处理 — 夜半混音与母带手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">混音手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半混音与母带手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,57 +13,43 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>动态处理</h1>
-<p></p>
 <blockquote class="classquote"><p>其进锐者其退速。</p><cite>《孟子·尽心上》</cite><p class="gloss">简注：冲得猛的，退得也快；压缩与瞬态处理要管住快起快落的峰值，而不是把整段压平。</p></blockquote>
 <p>动态处理改变的不是频率，而是<strong>电平随时间的变化</strong>。它让过响的峰值退让、让过轻的细节靠近，或者反过来把不该出现的声音挡住。压缩、限制、门限、扩展是四种不同目标；把“响”当成唯一目标，通常会把混音压扁。</p>
 <h2>四种器件，四种目标</h2>
-<p>   器件 & 做什么 & 典型用途 \\  压缩器 & 超过阈值的部分按比率减小，未超过的部分不动 & 控制演唱/贝斯的动态，让轨在混音里更稳定 \\ 限制器 & 把峰值钉在天花板以下，比率极高、攻击极快 & 导出前防越峰，或保护后续器件 \\ 门限器 & 低于阈值的部分衰减/静音 & 去掉底噪、串音、不需要的尾音 \\ 扩展器 & 低于阈值的部分进一步压低；向上扩展则抬高 & 恢复对比、做“更安静”的段落；向上扩展较少用 \\  四种动态器件的目标差异 </p>
+<table><caption>四种动态器件的目标差异</caption><thead><tr><th>器件</th><th>做什么</th><th>典型用途</th></tr></thead><tbody><tr><td>压缩器</td><td>超过阈值的部分按比率减小，未超过的部分不动</td><td>控制演唱/贝斯的动态，让轨在混音里更稳定</td></tr><tr><td>限制器</td><td>把峰值钉在天花板以下，比率极高、攻击极快</td><td>导出前防越峰，或保护后续器件</td></tr><tr><td>门限器</td><td>低于阈值的部分衰减/静音</td><td>去掉底噪、串音、不需要的尾音</td></tr><tr><td>扩展器</td><td>低于阈值的部分进一步压低；向上扩展则抬高</td><td>恢复对比、做“更安静”的段落；向上扩展较少用</td></tr></tbody></table>
 <p>压缩和限制的分界不在名字，而在<strong>攻击是否让瞬态漏过去</strong>。压缩器允许慢攻击，让第一个瞬态保持原样、只压后面的持续段；限制器的攻击必须足够快，否则峰值已经越过了天花板。门限器不是“反向压缩器”：它作用于阈值以下，目标是去掉内容；扩展器也是作用于阈值以下，但目标是加大电平差，不是静音。</p>
 <h2>压缩器的参数</h2>
 <p>夜半内置的是前馈式软膝压缩器。信号链是：立体声联动 RMS 检波 → 软膝静态曲线 → 独立的增益起振/释放 → 乘回输入，最后加 makeup。它没有前视延迟，也不看输出，所以不会“先压再补”形成反馈回路。</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>   参数 & 含义 & 范围 & 默认 \\  <code>threshold\_db</code> & 压缩起点 & $-120$–$24$ dBFS & $-12$ dBFS \\ <code>ratio</code> & 压缩比 & 1–1000 & 4:1 \\ <code>knee\_db</code> & 软膝宽度 & 0–24 dB & 6 dB \\ <code>detector\_s</code> & RMS 检波窗口时间常数 & 0.0001–10 s & 0.005 s \\ <code>attack\_s</code> & 增益向更小走的起振时间常数 & 0.0001–10 s & 0.01 s \\ <code>release\_s</code> & 增益回 1.0 的释放时间常数 & 0.0001–10 s & 0.1 s \\ <code>makeup\_db</code> & 压缩后的补偿增益 & $-24$–$24$ dB & 0 dB \\  夜半 dynamics 参数契约 </p>
-<p>三个时间参数都是<strong>时间常数 $$</strong>，不是“10%–90% 上升时间”：到稳态的 63.2% 用 $$，距稳态 1 dB 约 $1.585$。检波窗口决定“多快看清当前 RMS”，起振/释放决定“增益多快跟上去”。把两者混成一个 attack 旋钮，会让读数无法对账。</p>
-<p>软膝公式在阈值上下各 $W/2$ 内做二次插值：膝下透明，膝内平滑过渡，膝上按比率压缩。$W=0$ 时退化为硬膝，阈值处有一个折角。软膝的意义是让“刚超过阈值”的材料不被突然压掉，而不是让压缩更响。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">输入 L/R</span><span class="diagram-chip">联动 RMS<br>检波</span><span class="diagram-chip">软膝<br>静态曲线</span><span class="diagram-chip">起振/释放<br>增益弹道</span><span class="diagram-chip">乘回<br>＋makeup</span></div></figure>
+<table><caption>夜半 dynamics 参数契约</caption><thead><tr><th>参数</th><th>含义</th><th>范围</th><th>默认</th></tr></thead><tbody><tr><td><code>threshold_db</code></td><td>压缩起点</td><td><span class="math-inline">-120</span>–<span class="math-inline">24</span> dBFS</td><td><span class="math-inline">-12</span> dBFS</td></tr><tr><td><code>ratio</code></td><td>压缩比</td><td>1–1000</td><td>4:1</td></tr><tr><td><code>knee_db</code></td><td>软膝宽度</td><td>0–24 dB</td><td>6 dB</td></tr><tr><td><code>detector_s</code></td><td>RMS 检波窗口时间常数</td><td>0.0001–10 s</td><td>0.005 s</td></tr><tr><td><code>attack_s</code></td><td>增益向更小走的起振时间常数</td><td>0.0001–10 s</td><td>0.01 s</td></tr><tr><td><code>release_s</code></td><td>增益回 1.0 的释放时间常数</td><td>0.0001–10 s</td><td>0.1 s</td></tr><tr><td><code>makeup_db</code></td><td>压缩后的补偿增益</td><td><span class="math-inline">-24</span>–<span class="math-inline">24</span> dB</td><td>0 dB</td></tr></tbody></table>
+<p>三个时间参数都是<strong>时间常数 STASH0</strong>，不是“10</p>
+<p>软膝公式在阈值上下各 <span class="math-inline">W/2</span> 内做二次插值：膝下透明，膝内平滑过渡，膝上按比率压缩。<span class="math-inline">W=0</span> 时退化为硬膝，阈值处有一个折角。软膝的意义是让“刚超过阈值”的材料不被突然压掉，而不是让压缩更响。</p>
 <h2>夜半压缩器的实际入口</h2>
 <p>在设备机架点“装 Compressor”，会在当前轨插入一台内置软膝压缩器。机架上的压缩器读数条显示阈值、比率和 GR；旁边的按钮循环切换比率：<strong>2:1 → 4:1 → 8:1 → 20:1</strong>。当前比率不在这个列表里时，下一次点击从 2:1 开始。</p>
-<p>   界面元素 & 实际行为 & 边界 \\  “装 Compressor” & 插入 dynamics 组，参数取契约缺省 & 同一轨可再插入多台 \\ 压缩器读数条 & 显示第一台带 <code>ratio</code> 的设备的阈值/比率 & 找不到时显示占位值 \\ Ratio 循环按钮 & 只改该设备的 <code>ratio</code> & 只有 2/4/8/20 四档 \\ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\ 压缩曲线 & 按阈值＋比率画硬拐点传递曲线 & 未计入 knee/detector/attack/release，不是软膝实测 \\ 阈值/膝宽/检波/起振/释放/makeup 旋钮 & 参数契约存在 & 当前机架没有独立控件，不能直接拖 \\  压缩器界面元素的真实落点 </p>
-<p>这张表里最容易被误读的是“GR 0.0 dB”和“实测曲线”。GR 读数是投影侧固定的字符串，不代表当前真的没有衰减；曲线用的是硬拐点公式 $y=T+(x-T)/R$，而器件实际跑的是软膝三段公式。要看压缩是否发生，应以耳朵、电平表和整体动态为准；不要把曲线当成实时表。</p>
+<table><caption>压缩器界面元素的真实落点</caption><thead><tr><th>界面元素</th><th>实际行为</th><th>边界</th></tr></thead><tbody><tr><td>“装 Compressor”</td><td>插入 dynamics 组，参数取契约缺省</td><td>同一轨可再插入多台</td></tr><tr><td>压缩器读数条</td><td>显示第一台带 <code>ratio</code> 的设备的阈值/比率</td><td>找不到时显示占位值</td></tr><tr><td>Ratio 循环按钮</td><td>只改该设备的 <code>ratio</code></td><td>只有 2/4/8/20 四档</td></tr><tr><td>GR 读数</td><td>固定显示 0.0 dB</td><td>不是实时衰减表</td></tr><tr><td>压缩曲线</td><td>按阈值＋比率画硬拐点传递曲线</td><td>未计入 knee/detector/attack/release，不是软膝实测</td></tr><tr><td>阈值/膝宽/检波/起振/释放/makeup 旋钮</td><td>参数契约存在</td><td>当前机架没有独立控件，不能直接拖</td></tr></tbody></table>
+<p>这张表里最容易被误读的是“GR 0.0 dB”和“实测曲线”。GR 读数是投影侧固定的字符串，不代表当前真的没有衰减；曲线用的是硬拐点公式 <span class="math-inline">y=T+(x-T)/R</span>，而器件实际跑的是软膝三段公式。要看压缩是否发生，应以耳朵、电平表和整体动态为准；不要把曲线当成实时表。</p>
 <figure class="manual-fig"><img src="figures/device-rack-compressor.png" alt="当前轨已装 Compressor，设备机架显示压缩器读数条与 Ratio 循环按钮，压缩曲线可见。" loading="lazy"><figcaption>当前轨已装 Compressor，设备机架显示压缩器读数条与 Ratio 循环按钮，压缩曲线可见。</figcaption></figure>
 <h2>限制器、门限器、扩展器的现状</h2>
-<p>夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。</p>
+<p>夜半的效果器契约里有独立的限制器组：阈值 <span class="math-inline">-30</span>–<span class="math-inline">0</span> dB（默认 <span class="math-inline">-1</span>）、天花板 <span class="math-inline">-6</span>–<span class="math-inline">0</span> dB（默认 <span class="math-inline">-0.3</span>）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。</p>
 <p>门限器和扩展器目前没有对应的内置效果器组，也没有机架入口。它们可以在概念层讲，但不能在本机架上当现有功能操作。若需要这些处理，只能用现有压缩器/限制器契约之外的路径，或等后续版本接线；手册不把“应该会有”写成“现在就有”。</p>
+<h2>决策对比：串行压缩与并行压缩</h2>
+<p>压缩不是只有“压多少”。同一组参数，串行与并行的目标不同：串行改的是整条信号的动态，并行保留原信号、只叠一层密度。先明确要控峰还是保瞬态。</p>
+<table><caption>串行与并行压缩</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>单台串行压缩</td><td>设置少、行为可预测；适合先把整体动态拉稳。</td><td>容易把瞬态和细节一起压平；重压时泵感明显。</td><td>常见于人声与节奏轨的基础控制；依据是串行压缩作为主控制器的通行做法。</td><td>当前轨装一台 Compressor，先只动阈值与比率。</td></tr><tr><td>多台串行压缩</td><td>每台只做一点，累积更平滑；峰值与持续段可以分开处理。</td><td>参数互相影响，排查困难；链过长会累积延迟与染色。</td><td>常见于总线与母带：多级轻压代替一级重压；依据是总线处理的渐进式动态控制。</td><td>同轨装多台 Compressor，逐台只承担一个目标。</td></tr><tr><td>并行压缩</td><td>保留瞬态与细节，同时给整体增加密度；适合人声、鼓组。</td><td>需要复制轨或辅助返回做干湿混合；相位、电平与延迟要核对。</td><td>常见于现代流行与摇滚的人声/鼓处理；依据是并行压缩的通行实践。</td><td>复制轨或走辅助返回做干湿混合；当前没有专用并行压缩按钮。</td></tr></tbody></table>
+<p><strong>取舍结论：</strong>需要稳定就串行，需要保留瞬态就并行；两者都用时，先串行定基础，再并行补密度。</p>
 <h2>设置顺序与常见误区</h2>
-<ol>
-<li><strong>先修电平，再上压缩</strong>：如果轨本身忽大忽小是演奏问题，先用推子/自动化把段落拉平，压缩只处理剩下的峰谷。</li>
-<li><strong>阈值看“最响的段落”</strong>：阈值应落在需要的峰值以下、但又不要压到每一句；常用起点是让最响段产生 3–6 dB 衰减。</li>
-<li><strong>比率按目标选</strong>：2:1–4:1 适合人声/贝斯的动态控制；8:1 以上更接近限制，容易听出“压扁”。</li>
-<li><strong>起振不要一律最快</strong>：太快会削掉鼓/拨弦的瞬态；太慢会让峰值漏过去。10 ms 是常见起点。</li>
-<li><strong>释放不要一律最短</strong>：太短会“抽吸”，太长会让下一句起不来。100 ms 是常见起点，按歌曲节奏调。</li>
-<li><strong>makeup 不是“变响按钮”</strong>：补偿增益会把整体抬高，可能让总线削波；先看压缩后的峰值，再决定补多少。</li>
-</ol>
+<ol><li><strong>先修电平，再上压缩</strong>：如果轨本身忽大忽小是演奏问题，先用推子/自动化把段落拉平，压缩只处理剩下的峰谷。</li><li><strong>阈值看“最响的段落”</strong>：阈值应落在需要的峰值以下、但又不要压到每一句；常用起点是让最响段产生 3–6 dB 衰减。</li><li><strong>比率按目标选</strong>：2:1–4:1 适合人声/贝斯的动态控制；8:1 以上更接近限制，容易听出“压扁”。</li><li><strong>起振不要一律最快</strong>：太快会削掉鼓/拨弦的瞬态；太慢会让峰值漏过去。10 ms 是常见起点。</li><li><strong>释放不要一律最短</strong>：太短会“抽吸”，太长会让下一句起不来。100 ms 是常见起点，按歌曲节奏调。</li><li><strong>makeup 不是“变响按钮”</strong>：补偿增益会把整体抬高，可能让总线削波；先看压缩后的峰值，再决定补多少。</li></ol>
 <p>常见错误：把压缩器当限制器用（慢攻击漏峰）、把限制器当响度工具用（越限越扁）、用门限器“修”演奏（把尾音和呼吸一起切掉）、看着固定的 GR 0.0 以为没压缩、把硬拐点示意图当软膝实测。夜半当前没有这些参数的独立旋钮，遇到需要精调的场景，先在工程数据/后续控件层面解决，不要假装拖动曲线能改 knee 或 attack。</p>
 <h2>名曲拆解与混音师实战 Tip</h2>
 <p><strong>参考名曲：The Weeknd《Blinding Lights》</strong>。鼓组与合成器贝斯推进极强，但主唱从主歌到副歌始终稳稳浮在最前方，靠的正是稳定受控的人声压缩与鼓组瞬态凝聚力。</p>
-<aside class="note">
-<p><strong>Chris Lord-Alge（CLA）实战思路</strong>（出处：<em>Sound On Sound</em> “Secrets of the Mix Engineers” 公开访谈）：不要指望单台压缩器把鼓组既压厚又不失冲击力；把鼓组拆成干轨加一条重度压缩的并行辅助轨，用并行推子决定厚度，干轨保留自然瞬态。\\ <strong>夜半落地</strong>：将鼓组发送到一条辅助返回轨，在辅助轨挂较大压缩比的夜半压缩器，再把返回推子从底慢慢推起，直到鼓身变厚而鼓头依然利落。</p>
-</aside>
+<aside class="note"><p><strong>Chris Lord-Alge（CLA）实战思路</strong>（出处：<em>Sound On Sound</em> “Secrets of the Mix Engineers” 公开访谈）：不要指望单台压缩器把鼓组既压厚又不失冲击力；把鼓组拆成干轨加一条重度压缩的并行辅助轨，用并行推子决定厚度，干轨保留自然瞬态。<br>
+<strong>夜半落地</strong>：将鼓组发送到一条辅助返回轨，在辅助轨挂较大压缩比的夜半压缩器，再把返回推子从底慢慢推起，直到鼓身变厚而鼓头依然利落。</p></aside>
 <h2>练习</h2>
-<aside class="note">
-<ol>
-<li>给一条动态较大的轨装压缩器；在阈值不变时比较 2:1 与 8:1 两档，记录瞬态与持续段的变化。</li>
-<li>把 GR 读数当成占位值，不要用它证明“没有压缩”；改用耳朵、电平表与整体动态判断。</li>
-<li>做一次“先修电平、再上压缩”的 A/B：先用推子/自动化拉平段落，再压缩；比较两次的泵感与细节。</li>
-</ol>
-</aside>
+<aside class="note"><ol><li>给一条动态较大的轨装压缩器；在阈值不变时比较 2:1 与 8:1 两档，记录瞬态与持续段的变化。</li><li>把 GR 读数当成占位值，不要用它证明“没有压缩”；改用耳朵、电平表与整体动态判断。</li><li>做一次“先修电平、再上压缩”的 A/B：先用推子/自动化拉平段落，再压缩；比较两次的泵感与细节。</li></ol></aside>
 <h2>帮助主题映射</h2>
-<p>   小节 & 应用内帮助锚点 \\  四种器件，四种目标 & <code>dyn-four-kinds</code> \\ 压缩器的参数 & <code>dyn-compressor-params</code> \\ 夜半压缩器的实际入口 & <code>dyn-compressor-ui</code> \\ 限制器、门限器、扩展器的现状 & <code>dyn-limiter-gate-status</code> \\ 设置顺序与常见误区 & <code>dyn-workflow-mistakes</code> \\  第 4 章帮助主题映射</p>
+<table><caption>第 4 章帮助主题映射</caption><thead><tr><th>小节</th><th>应用内帮助锚点</th></tr></thead><tbody><tr><td>四种器件，四种目标</td><td><code>dyn-four-kinds</code></td></tr><tr><td>压缩器的参数</td><td><code>dyn-compressor-params</code></td></tr><tr><td>夜半压缩器的实际入口</td><td><code>dyn-compressor-ui</code></td></tr><tr><td>限制器、门限器、扩展器的现状</td><td><code>dyn-limiter-gate-status</code></td></tr><tr><td>设置顺序与常见误区</td><td><code>dyn-workflow-mistakes</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>
-<ul>
-<li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a>——iZotope 学习库：看压缩、限制与瞬态塑形的可视化解释，补足参数背后的时间关系。</li>
-<li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：用制作案例对照“压住峰值”和“压扁表演”的差别。</li>
-</ul>
-<nav class="manual-pager"><a href="03-eq.html">← 均衡（EQ）</a><span></span><a href="05-space-effects.html">空间效果 →</a></nav>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a>——iZotope 学习库：看压缩、限制与瞬态塑形的可视化解释，补足参数背后的时间关系。</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：用制作案例对照“压住峰值”和“压扁表演”的差别。</li></ul>
+<nav class="manual-pager"><a href="03-eq.html">← 均衡（EQ）</a><a href="05-space-effects.html">空间效果 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="04-dynamics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

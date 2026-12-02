@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-Hans">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>乐器与音轨 — 乐器与合成器手册 — 夜半 Yeban</title>
+<title>乐器与音轨 — 夜半音色与乐器手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">乐器与合成器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半音色与乐器手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,46 +13,56 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>乐器与音轨</h1>
-<p></p>
 <blockquote class="classquote"><p>工欲善其事，必先利其器。</p><cite>《论语·卫灵公》</cite><p class="gloss">想把事情做好，先要把工具准备好；理解轨道、乐器与音源的连接顺序，比急着换音色更重要。</p></blockquote>
-<p>本章说明夜半里“轨道—乐器—音源”的关系，以及工厂合成器预设的入口和命名。 本章只描述活尖端代码里已经存在、并且能从界面或工程数据里观察到的行为。</p>
+<p>本章说明夜半里“轨道—乐器—音源”的关系，以及工厂合成器预设的入口和命名。
+本章只描述活尖端代码里已经存在、并且能从界面或工程数据里观察到的行为。</p>
 <h2>三条信号路径</h2>
-<p>夜半的轨道按音源分成三类。MIDI 合成器轨由一个乐器发声；音频轨播放音频片段， 不挂乐器；辅助总线轨与主总线轨只做汇流、效果与推子，也不挂乐器。乐器处理完的 信号再经过本轨的插入效果、推子与声像，最后汇入总线。</p>
-<p>{!}{tikzpicture[ node distance=10mm and 12mm, box/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=}, bus/.style={draw, rounded corners=2pt, minimum width=30mm, minimum height=8mm, align=center, font=, fill=black!4}, arrow/.style={-{Latex[length=2mm]}, thick} ] [box] (track) {MIDI 合成器轨}; [box, right=of track] (inst) {乐器\\合成器 / SFZ / 鼓机}; [box, right=of inst] (fx) {插入效果\ / Reverb / Compressor}; [bus, right=of fx] (bus) {辅助总线 / 主总线};</p>
-<p>[arrow] (track) -- (inst); [arrow] (inst) -- (fx); [arrow] (fx) -- (bus);</p>
-<p>[box, below=of track] (audio) {音频轨}; [box, right=of audio] (clip) {音频片段}; [arrow] (audio) -- (clip); [arrow] (clip) -| (bus);</p>
-<p>一条轨至多挂一件音源。若同一条轨上同时存在鼓机、SFZ 与复音合成器的配置， 引擎的分派次序是“鼓机优先，其次 SFZ，最后复音合成器”；被压下的音源不会叠加 发声。这个次序属于引擎的既有裁决，不是界面上的开关。</p>
+<p>夜半的轨道按音源分成三类。MIDI 合成器轨由一个乐器发声；音频轨播放音频片段，
+不挂乐器；辅助总线轨与主总线轨只做汇流、效果与推子，也不挂乐器。乐器处理完的
+信号再经过本轨的插入效果、推子与声像，最后汇入总线。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI 合成器轨</span><span class="diagram-chip">乐器<br>合成器 / SFZ / 鼓机</span><span class="diagram-chip">插入效果<br>EQ / Reverb / Compressor</span><span class="diagram-chip">辅助总线 / 主总线</span><span class="diagram-chip">音频轨</span><span class="diagram-chip">音频片段</span></div></figure>
+<p>一条轨至多挂一件音源。若同一条轨上同时存在鼓机、SFZ 与复音合成器的配置，
+引擎的分派次序是“鼓机优先，其次 SFZ，最后复音合成器”；被压下的音源不会叠加
+发声。这个次序属于引擎的既有裁决，不是界面上的开关。</p>
 <h2>轨道与乐器</h2>
-<p>新建 MIDI 合成器轨时，应用会给它安装默认的 Yeban PolySynth，并确保 这条轨有到主总线的路由。音频轨、辅助轨与主总线轨不会被插入乐器。</p>
+<p>新建 MIDI 合成器轨时，应用会给它安装默认的 Yeban PolySynth，并确保
+这条轨有到主总线的路由。音频轨、辅助轨与主总线轨不会被插入乐器。</p>
 <p>换乐器有两个入口：</p>
-<ul>
-<li>底部设备机架（F9）：查看当前轨的设备链，替换或增删乐器与效果器。</li>
-<li>左栏音色库：浏览工厂合成器预设与 SFZ 音色库；选中的预设作为</li>
-<p>当前轨的乐器。</p>
-</ul>
-<p>换预设时，应用把该预设的设备参数写到当前轨的乐器设备上；已经写在工程里的 音符与片段不会因为换音色而丢失。若当前轨没有可用的乐器，播放或编辑前应用会 补装默认合成器。</p>
+<ul><li>底部设备机架（F9）：查看当前轨的设备链，替换或增删乐器与效果器。</li><li>左栏音色库：浏览工厂合成器预设与 SFZ 音色库；选中的预设作为
+ 当前轨的乐器。</li></ul>
+<p>换预设时，应用把该预设的设备参数写到当前轨的乐器设备上；已经写在工程里的
+音符与片段不会因为换音色而丢失。若当前轨没有可用的乐器，播放或编辑前应用会
+补装默认合成器。</p>
 <figure class="manual-fig"><img src="figures/instrument-picker.png" alt="设备机架的乐器入口与预设行" loading="lazy"><figcaption>设备机架的乐器入口与预设行</figcaption></figure>
 <h2>六个工厂合成器预设</h2>
-<p>工厂合成器预设用 <code>synth:</code> 前缀标识。界面在不同面板给同一个预设配了 不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区偏“乐器类型 + 音色名”。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或 对照导出结果时以它为准。</p>
-<p>   预设 ID & 左栏显示名 & 底部/编曲区显示名 & 引擎名 \\  <code>synth:hollow</code> & 空灵合成 Pad (Hollow) & 合成器·柔和主音 (Hollow Lead) & Hollow Lead \\ <code>synth:organ</code> & 温暖风琴 Organ & 合成器·风琴键音 (Warm Organ) & Warm Organ \\ <code>synth:vocal</code> & 人声领唱 Vocal & 合成器·人声铺底 (Choir Pad) & Choir Pad \\ <code>synth:metallic</code> & 金属拨弦 Metallic Pluck & 合成器·金属 FM (FM Bell) & FM Bell \\ <code>synth:glass</code> & 玻璃钟琴 Glass Bell & 合成器·水晶拨弦 (Glass Pluck) & Glass Pluck \\ <code>synth:bass</code> & 深沉贝斯 Neuro Bass & 合成器·次低音 (Sub Bass) & Sub Bass \\  六个工厂合成器预设的 ID、界面名与引擎名 </p>
-<p>同一个预设在不同面板显示名不同，是界面文案的历史差异，不代表两个不同音色。 判断当前轨到底装了哪一个预设，应查看设备参数或工程数据里的预设 ID，而不是 只看某一个面板的标签。</p>
+<p>工厂合成器预设用 <code>synth:</code> 前缀标识。界面在不同面板给同一个预设配了
+不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区偏“乐器类型 +
+音色名”。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或
+对照导出结果时以它为准。</p>
+<table><caption>六个工厂合成器预设的 ID、界面名与引擎名</caption><thead><tr><th>预设 ID</th><th>左栏显示名</th><th>底部/编曲区显示名</th><th>引擎名</th></tr></thead><tbody><tr><td><code>synth:hollow</code></td><td>空灵合成 Pad (Hollow)</td><td>合成器·柔和主音 (Hollow Lead)</td><td>Hollow Lead</td></tr><tr><td><code>synth:organ</code></td><td>温暖风琴 Organ</td><td>合成器·风琴键音 (Warm Organ)</td><td>Warm Organ</td></tr><tr><td><code>synth:vocal</code></td><td>人声领唱 Vocal</td><td>合成器·人声铺底 (Choir Pad)</td><td>Choir Pad</td></tr><tr><td><code>synth:metallic</code></td><td>金属拨弦 Metallic Pluck</td><td>合成器·金属 FM (FM Bell)</td><td>FM Bell</td></tr><tr><td><code>synth:glass</code></td><td>玻璃钟琴 Glass Bell</td><td>合成器·水晶拨弦 (Glass Pluck)</td><td>Glass Pluck</td></tr><tr><td><code>synth:bass</code></td><td>深沉贝斯 Neuro Bass</td><td>合成器·次低音 (Sub Bass)</td><td>Sub Bass</td></tr></tbody></table>
+<p>同一个预设在不同面板显示名不同，是界面文案的历史差异，不代表两个不同音色。
+判断当前轨到底装了哪一个预设，应查看设备参数或工程数据里的预设 ID，而不是
+只看某一个面板的标签。</p>
 <h2>预设的保存与加载</h2>
-<p>“原生预制库”（文件菜单）列出工厂内嵌预制与用户库预制，可把预制应用到当前轨， 也可把当前轨另存为预制。预制分两种范围：</p>
-<ul>
-<li>乐器预制（instrument）：保存乐器身份与乐器参数，应用到另一条轨时</li>
-<p>换的是乐器本身。</p>
-<li>整轨快照（track）：保存设备链、发送、推子、声像、静音/独奏与宏，</li>
-<p>不要求轨道绑定可移植的乐器。</p>
-</ul>
-<p>界面上的“另存当前轨为预制”按钮走的是乐器预制路径。它要求当前轨绑定的是 工厂登记过的 SFZ 乐器；内置合成器轨与音频轨没有可移植的乐器身份，会被拒绝并 在预制库面板显示原因。要把内置合成器轨的整套设置留作模板，应使用整轨快照 （工程数据里 <code>scope: "track"</code>）或“另存为模板”，而不是乐器预制。</p>
-<p>工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预制； 它们不出现在“另存当前轨为预制”的结果里，也不依赖用户库文件。</p>
+<p>“原生预制库”（文件菜单）列出工厂内嵌预制与用户库预制，可把预制应用到当前轨，
+也可把当前轨另存为预制。预制分两种范围：</p>
+<ul><li>乐器预制（instrument）：保存乐器身份与乐器参数，应用到另一条轨时
+ 换的是乐器本身。</li><li>整轨快照（track）：保存设备链、发送、推子、声像、静音/独奏与宏，
+ 不要求轨道绑定可移植的乐器。</li></ul>
+<p>界面上的“另存当前轨为预制”按钮走的是乐器预制路径。它要求当前轨绑定的是
+工厂登记过的 SFZ 乐器；内置合成器轨与音频轨没有可移植的乐器身份，会被拒绝并
+在预制库面板显示原因。要把内置合成器轨的整套设置留作模板，应使用整轨快照
+（工程数据里 <code>scope: &quot;track&quot;</code>）或“另存为模板”，而不是乐器预制。</p>
+<p>工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预制；
+它们不出现在“另存当前轨为预制”的结果里，也不依赖用户库文件。</p>
+<h2>决策对比：采样、合成与物理建模</h2>
+<p>三者不是新旧替代，而是三种“声音从哪来”的答案。采样借真实录音，合成从参数生成，物理建模从振动规则生成。先决定你要的是写实、可设计，还是连续表达。</p>
+<table><caption>采样、合成与物理建模</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>采样乐器</td><td>直接保留真实乐器的音色与演奏细节；听感最容易“像”。</td><td>素材固定、体积大；音区与力度之外的可塑性有限，编辑受录音限制。</td><td>常见于需要真实原声的流行、影视与游戏制作；依据是采样在写实音色中的主导地位。</td><td>音频轨或 SFZ 采样乐器；按音区、根音、力度层装载。</td></tr><tr><td>合成器</td><td>音色可从头设计，参数可自动化；体积小、变化空间大。</td><td>不天然写实；需要声音设计判断，容易做成“预设堆叠”。</td><td>常见于电子、流行与原创音色；依据是合成器作为声音设计主工具的地位。</td><td>内置复音合成器与工厂预设；在设备机架与参数页调。</td></tr><tr><td>物理建模</td><td>音高、奏法与共鸣关系可连续变化，表达细腻且体积小。</td><td>设计难、音色不如采样直观；可参考的经典音色少。</td><td>常见于专业虚拟乐器与特例音色；依据是物理建模在表达性乐器上的定位。</td><td>本册讲听感与参数逻辑；当前不宣称内置建模引擎。</td></tr></tbody></table>
+<p><strong>取舍结论：</strong>写实优先采样，原创优先合成，连续表达优先建模；真实工程里常常混用，不要让一种路径承担所有音色。</p>
 <h2>本章与帮助主题的映射</h2>
-<p>   本章小节 & 应用内帮助锚点 \\  三条信号路径 & <code>instrument-signal-flow</code> \\ 轨道与乐器 & <code>track-instrument-routing</code> \\ 六个工厂合成器预设 & <code>factory-synth-presets</code> \\ 预设的保存与加载 & <code>preset-save-load</code> \\  第一章帮助主题映射</p>
+<table><caption>第一章帮助主题映射</caption><thead><tr><th>本章小节</th><th>应用内帮助锚点</th></tr></thead><tbody><tr><td>三条信号路径</td><td><code>instrument-signal-flow</code></td></tr><tr><td>轨道与乐器</td><td><code>track-instrument-routing</code></td></tr><tr><td>六个工厂合成器预设</td><td><code>factory-synth-presets</code></td></tr><tr><td>预设的保存与加载</td><td><code>preset-save-load</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>
-<ul>
-<li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：按合成、采样、鼓编程等主题补足本章没有展开的工程细节。</li>
-<li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a>——Yamaha 乐器指南：从原声乐器的构造与发声方式反推“轨道—乐器—音源”的分层。</li>
-</ul>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：按合成、采样、鼓编程等主题补足本章没有展开的工程细节。</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a>——Yamaha 乐器指南：从原声乐器的构造与发声方式反推“轨道—乐器—音源”的分层。</li></ul>
 <nav class="manual-pager"><span></span><a href="02-synth-basics.html">合成器基础 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="01-overview.html";

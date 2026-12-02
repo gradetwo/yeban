@@ -4,7 +4,7 @@
 <title>Automation and Modulation — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,35 +13,53 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Automation and Modulation</h1>
-<p></p>
-<blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>Book of Changes, “Appended Judgments II” (《周易·系辞下》)</cite><p class="gloss">Translation: “When a path is exhausted, it changes; through change, it flows; through flow, it endures.” Automation lets parameters change over time; with change, the sound stays alive.</p></blockquote>
-<p>Automation lets parameters change over time: draw a curve, or record your movements while playing back. This chapter covers showing lanes, what the four write modes mean, and the real boundary of modulation in the current build.</p>
+<blockquote class="classquote"><p>明者因时而变，知者随事而制。</p><cite>Discourses on Salt and Iron, &quot;On the Confucians&quot;</cite><p class="gloss">Automation is change written into time; a static setting cannot respond to what the song is doing now.</p></blockquote>
+<p>[The wise change with the times; the knowledgeable shape their rules to the matter.]</p>
+<p>Automation lets parameters change over time: draw a curve, or record your movements
+while playing back. This chapter covers showing lanes, what the four write modes mean,
+and the real boundary of modulation in the current build.</p>
 <h2>Automation Curves and Write Modes</h2>
 <h3>Show the lanes</h3>
-<p>Press A in the arrangement area, or use the View automation switch (Cmd/Ctrl+Shift+A) to show automation lanes. Each non-master track can have its own lanes, arranged by target parameter. A lane holds a polyline whose vertices are connected in time order; its horizontal axis aligns with the arrangement timeline, so you can read the curve directly against clip positions.</p>
+<p>Use the View automation switch (Cmd/Ctrl+Shift+A) to show
+automation lanes. Each non-master track can have its own
+lanes, arranged by target parameter. A lane holds a polyline whose vertices are
+connected in time order; its horizontal axis aligns with the arrangement timeline, so
+you can read the curve directly against clip positions.</p>
 <figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="Automation lanes expanded in the arrangement area, showing a parameter curve with vertices" loading="lazy"><figcaption>Automation lanes expanded in the arrangement area, showing a parameter curve with vertices</figcaption></figure>
 <h3>Draw and edit the curve</h3>
-<p>A lane's polyline is made of vertices. Adding one gives the parameter a value at a point in time; neighbouring vertices are interpolated. Drag a vertex to change its time or value; delete one and the curve re-connects across the gap. Curves are saved with the project, drive parameters during playback and take effect on export too.</p>
+<p>A lane&#x27;s polyline is made of vertices. Adding one gives the parameter a value at a
+point in time; neighbouring vertices are interpolated. Drag a vertex to change its
+time or value; delete one and the curve re-connects across the gap. Curves are saved
+with the project, drive parameters during playback and take effect on export too.</p>
 <h3>The four write modes</h3>
-<p>Yeban's model defines four automation write modes; knowing them avoids recording curves you did not mean to:</p>
-<li>[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.</li>
-<li>[Write] Once the parameter is changed during playback, writing continues until you explicitly stop.</li>
-<li>[Touch] Writes only while you are physically touching the parameter; releasing stops immediately. Good for a single corrective nudge.</li>
-<li>[Latch] Once touched, writing continues even after you release, until explicitly stopped. Good for locking in a whole fader move.</li>
-<p> Write modes compared   Mode & After you release \\  Off & No writing \\ Write & Keeps writing (explicit stop) \\ Touch & Stops immediately \\ Latch & Keeps writing (explicit stop) \\ </p>
+<p>Yeban&#x27;s model defines four automation write modes; knowing them avoids recording
+curves you did not mean to:</p>
+<dl><dt>Off</dt><dd><p>The default. Nothing is written during playback; manual parameter changes do not alter the curve.</p></dd><dt>Write</dt><dd><p>Once the parameter is changed during playback, writing continues until you explicitly stop.</p></dd><dt>Touch</dt><dd><p>Writes only while you are physically touching the parameter; releasing stops immediately. Good for a single corrective nudge.</p></dd><dt>Latch</dt><dd><p>Once touched, writing continues even after you release, until explicitly stopped. Good for locking in a whole fader move.</p></dd></dl>
+<table><caption>Write modes compared</caption><thead><tr><th>Mode</th><th>After you release</th></tr></thead><tbody><tr><td>Off</td><td>No writing</td></tr><tr><td>Write</td><td>Keeps writing (explicit stop)</td></tr><tr><td>Touch</td><td>Stops immediately</td></tr><tr><td>Latch</td><td>Keeps writing (explicit stop)</td></tr></tbody></table>
 <h2>Parameter Binding and LFO</h2>
 <h3>Bind a parameter</h3>
-<p>An automation lane binds to a specific parameter on a specific track: choose the target, then draw on that lane. Device parameters (e.g.\ on an insert effect) can also be automation targets; insert the device, then pick its parameter in the lane's target list. Parameter changes and automation writes share one commit path, so undo restores them step by step — you will not get a curve change that the project failed to record.</p>
+<p>An automation lane binds to a specific parameter on a specific track: choose the
+target, then draw on that lane. Device parameters (e.g. on an insert effect) can also
+be automation targets; insert the device, then pick its parameter in the lane&#x27;s target
+list. Parameter changes and automation writes share one commit path, so undo restores
+them step by step — you will not get a curve change that the project failed to record.</p>
 <h3>The real LFO boundary</h3>
-<p>Yeban's DSP core does implement a <strong>global LFO</strong> (low-frequency oscillator): one shared by all voices, evaluated per block, with selectable waveforms. But note carefully: it is <strong>not yet wired into the synthesizer's modulation inputs</strong>. Do not expect to turn an LFO knob in the GUI and get vibrato or filter sweep; those modulation paths are still evolving.</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>Automation flow and the LFO boundary: solid = available path, dashed = modulation not yet wired </p>
-<p>For that reason this chapter does not describe vibrato or filter sweep as available features. If you cannot find the control in the GUI, it is not wired up yet — you have not missed it.</p>
+<p>Yeban&#x27;s DSP core does implement a <strong>global LFO</strong> (low-frequency oscillator): one
+shared by all voices, evaluated per block, with selectable waveforms. But note
+carefully: it is <strong>not yet wired into the synthesizer&#x27;s modulation inputs</strong>.
+Do not expect to turn an LFO knob in the GUI and get vibrato or filter sweep; those
+modulation paths are still evolving.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick target</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Pick write mode</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Draw / record</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Playback drives param</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO: in DSP, not wired to synth</span></div><figcaption>Automation flow and the LFO boundary: solid = available path, dashed = modulation not yet wired</figcaption></figure>
+<p>For that reason this chapter does not describe vibrato or filter sweep as available
+features. If you cannot find the control in the GUI, it is not wired up yet — you have
+not missed it.</p>
 <h2>Help Topic Mapping</h2>
-<p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Show the lanes & <code>automation-show-lanes</code> \\ Draw and edit the curve & <code>automation-edit-curve</code> \\ Write modes & <code>automation-write-modes</code> \\ Bind a parameter & <code>automation-target-binding</code> \\ LFO boundary & <code>modulation-lfo-boundary</code> \\ </p>
-<p>What you will be able to do Show and edit automation curves, explain Off/Write/Touch/Latch, and know that the LFO exists in the DSP core but is not yet wired into the synthesizer.</p>
-<p>Hands-on exercise Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally look for an LFO vibrato control and confirm it is not currently provided.</p>
-<nav class="manual-pager"><a href="ch05-recording-audio.html">← Recording and Audio Editing</a><span></span><a href="ch07-mixer-overview.html">Mixer Overview →</a></nav>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Show the lanes</td><td><code>automation-show-lanes</code></td></tr><tr><td>Draw and edit the curve</td><td><code>automation-edit-curve</code></td></tr><tr><td>Write modes</td><td><code>automation-write-modes</code></td></tr><tr><td>Bind a parameter</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO boundary</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO exists in the DSP core but is not yet wired into the synthesizer.</p>
+<aside class="note"><p>Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally look for an LFO vibrato control and confirm it is not currently provided.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://www.izotope.com/en/learn">https://www.izotope.com/en/learn</a>——iZotope Learn: articles on automation, dynamics and mix processing that help you judge when and how much to move a control.</li></ul>
+<nav class="manual-pager"><a href="ch05-recording-audio.html">← Recording and Audio Editing</a><a href="ch07-mixer-overview.html">Mixer Overview →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch06-automation-modulation.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

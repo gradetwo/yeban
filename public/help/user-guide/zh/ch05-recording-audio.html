@@ -13,34 +13,65 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>录音与音频编辑</h1>
-<p></p>
 <blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>《礼记·乐记》</cite><p class="gloss">录音是把当下的触动变成可编辑的声，后续剪辑与处理都为还原那份真切。</p></blockquote>
-<p>这一章讲怎么把外部声音弄进工程：录音、导入、把音频片段摆到轨道上，以及 最基础的裁剪与淡化。录音与导入的素材都会进入工程资产池，随工程一起走。</p>
+<p>这一章讲怎么把外部声音弄进工程：录音、导入、把音频片段摆到轨道上，以及
+最基础的裁剪与淡化。录音与导入的素材都会进入工程资产池，随工程一起走。</p>
 <h2>录音流程与输入监测</h2>
-<h3>打开录音面板</h3>
-<p>「文件 $$ 实时录音至 WAV...」打开录音面板。面板里有录音就绪（Arm）开关、 输入设备选择与输入测试；录音路径使用与工程一致的采样率（工程缺省 48 kHz）。 按键走带同样受录音状态影响：停录会结束写入，而不是继续偷偷录下去。</p>
 <figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="录音面板，显示就绪开关、输入设备选择与电平监测" loading="lazy"><figcaption>录音面板，显示就绪开关、输入设备选择与电平监测</figcaption></figure>
+<h3>开始录音</h3>
+<p>夜半没有单独的录音界面，录音分三步走：先到「设置 <span class="math-inline">→</span> 音频...」选输入设备，
+看「输入电平」（面板打开期间实时显示）确认信号进来；再在目标轨的轨道头上点
+「录音准备 (Arm) [R]」；最后按走带栏的录音键（●）开始录音，再按一次停录。
+录音路径使用与工程一致的采样率（工程缺省 48 kHz）。
+按键走带同样受录音状态影响：停录会结束写入，而不是继续偷偷录下去。</p>
 <h3>录音落地</h3>
-<p>停录成功后，录到的字节会按真实解码事实（帧数、采样率、声道、位深）落进 工程资产池，并在接线完整时向工程提交一次「加片段」操作——于是录音结果 直接出现在时间轴上，而不只是磁盘上的 WAV 文件。若当前装配没有把录音写入面 接进工程，应用只落盘、不假装提交过；这是无头或诊断形态的既有行为。</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>录音落地链路：选设备 $$ 就绪监测 $$ 录音/停录 $$ 资产池 $$ 时间轴片段 </p>
+<p>停录成功后，录到的字节会按真实解码事实（帧数、采样率、声道、位深）落进
+工程资产池，并在接线完整时向工程提交一次「加片段」操作——于是录音结果
+直接出现在时间轴上，而不只是磁盘上的 WAV 文件。若当前装配没有把录音写入面
+接进工程，应用只落盘、不假装提交过；这是无头或诊断形态的既有行为。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选输入设备</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 试听电平</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">录音 / 停录</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">字节进资产池</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">片段上时间轴</span></div><figcaption>录音链路：设备 <span class="math-inline">→</span> 监测 <span class="math-inline">→</span> 录/停 <span class="math-inline">→</span> 资产池 <span class="math-inline">→</span> 时间轴</figcaption></figure>
+<h3>硬件 MIDI 输入</h3>
+<p>这一项只有命令行入口，界面里没有菜单项或按钮：<code>--midi-in</code> 打开一个物理 MIDI
+输入端口，采一段固定时长（<code>--midi-in-seconds</code>，默认 3 秒、上限 600 秒，到点
+必然退出），再把事件落到谱面或声音。</p>
+<ul><li>谱面：<code>--midi-in-write-notes</code> 把每个音符写成一次「加音符」操作，来源标记
+ 为 MIDI 输入，一次提交 <span class="math-inline">⇒</span> 可撤销、进提交史；同一条命令里的导出与另存为
+ 看得到它们。</li><li>声音：<code>--midi-in-render</code> 把同一批事件推进引擎事件环并离线渲染 24-bit WAV，
+ 不需要先写工程；两个开关可以同时给，报告行分别说明各自结果。</li><li>目标音轨：<code>--midi-in-track</code> 按序号或名字子串选轨（规则与端口选择同一套），
+ 缺省为第一条非主总线音轨。</li><li>构建前提：默认构建不带 <code>midi-input</code> 特性；未开特性时该开关给出结构化错误
+ 并说明如何重编。</li></ul>
+<p>它不是走带同步录制：采集由开关起停，不读走带位置、不走预备拍，也不产生音频片段；
+事件先缓存、到采集结束才处理（「采一段、处理一次」，不是实时监听）。</p>
 <h2>音频片段的裁剪、淡入淡出与交叉淡化</h2>
 <h3>导入与摆放</h3>
-<p>「文件 $$ 导入音频文件...」把音频读进工程；「轨道 $$ 将最新导入音频 摆放到当前音频轨」把它放到当前音频轨的时间轴上。片段的落点由播放头与当前 选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或 位置。</p>
+<p>「文件 <span class="math-inline">→</span> 导入音频文件...」把音频读进工程；「轨道 <span class="math-inline">→</span> 将最新导入音频
+摆放到当前音频轨」把它放到当前音频轨的时间轴上。片段的落点由播放头与当前
+选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或
+位置。</p>
 <h3>裁剪与淡化</h3>
-<p>片段放好后，拖左右边缘可以改变它的时间范围：裁掉头部空白或尾部多余部分， 就是最常用的音频修整。淡入让片段开头从安静渐强，淡出让结尾渐弱；相邻两个 片段在重叠区间上做交叉淡化，可以让衔接不出现突变。</p>
-<p>这些操作的具体入口（片段参数区、右键菜单或编辑菜单）以当前版本界面为准； 不同版本可能有差异，未出现的控件不要当作已提供。淡化只改变增益包络，不 改动资产池里的原始字节。</p>
+<p>片段放好后，拖左右边缘可以改变它的时间范围：裁掉头部空白或尾部多余部分，
+就是最常用的音频修整。淡入让片段开头从安静渐强，淡出让结尾渐弱；相邻两个
+片段在重叠区间上做交叉淡化，可以让衔接不出现突变。</p>
+<p>这些操作的具体入口（片段参数区、右键菜单或编辑菜单）以当前版本界面为准；
+不同版本可能有差异，未出现的控件不要当作已提供。淡化只改变增益包络，不
+改动资产池里的原始字节。</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="一个音频片段，标出左右可拖边缘与淡化手柄" loading="lazy"><figcaption>一个音频片段，标出左右可拖边缘与淡化手柄</figcaption></figure>
 <h3>不要被「完成」提示误导</h3>
-<p>导出分轨时，量的是实际渲染与跳过情况；如果某条分轨里的音频片段全被跳过， 回执应如实给出片段跳过计数并将提示降级，而不是仍然只说「分轨完成」。看到 「完成」时，仍建议对照回执里的计数核对（详见第 8 章）。</p>
+<p>导出分轨时，量的是实际渲染与跳过情况；如果某条分轨里的音频片段全被跳过，
+回执应如实给出片段跳过计数并将提示降级，而不是仍然只说「分轨完成」。看到
+「完成」时，仍建议对照回执里的计数核对（详见第 8 章）。</p>
 <h2>素材池与音频资产管理</h2>
-<p>录音与导入得到的音频字节都进工程资产池，按内容哈希寻址。它的直接好处是 工程自带素材：拷走 <code>.yeban</code> 文件，用到的声音会随容器同行，换机器打开 不会变成无声。</p>
-<figure class="fig-placeholder">[截图缺失：ch05-asset-pool — 资产池面板，列出工程内音频资产与内容哈希]</figure>
+<p>录音与导入得到的音频字节都进工程资产池，按内容哈希寻址。它的直接好处是
+工程自带素材：拷走 <code>.yeban</code> 文件，用到的声音会随容器同行，换机器打开
+不会变成无声。</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>资产池面板，列出工程内音频资产与内容哈希</figcaption><p class="fig-reason">暂无实机截图：资产池面板位于隐藏的旧版 MixerConsole 分支内（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
 <h2>帮助主题映射</h2>
-<p> 本章小节 $$ 应用内帮助锚点   本章小节 & 帮助主题 \\  打开录音面板 / 输入监测 & <code>record-panel-input</code> \\ 录音落地 & <code>record-landing</code> \\ 导入与摆放 & <code>audio-import-place</code> \\ 裁剪与淡化 & <code>audio-trim-fade</code> \\ 不要被「完成」提示误导 & <code>audio-receipt-honesty</code> \\ 素材池与音频资产管理 & <code>audio-asset-pool</code> \\ </p>
-<p>本章学完能做什么 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。</p>
-<p>动手练习 新建一条音频轨，把播放头放到 001.01.000；用「实时录音至 WAV...」录两小节并停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p>
-<nav class="manual-pager"><a href="ch04-piano-roll.html">← 钢琴卷帘</a><span></span><a href="ch06-automation-modulation.html">自动化与调制 →</a></nav>
+<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>record-panel-input</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<p><strong>本章学完能做什么</strong> 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。</p>
+<aside class="note"><p>新建一条音频轨，把播放头放到 001.01.000；先在「设置 <span class="math-inline">→</span> 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm) [R]」，再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p></aside>
+<h2>延伸阅读</h2>
+<ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a>——Audacity 手册：录音、裁剪、淡入淡出与音频格式的入门说明，补足音频编辑的基础操作。</li></ul>
+<nav class="manual-pager"><a href="ch04-piano-roll.html">← 钢琴卷帘</a><a href="ch06-automation-modulation.html">自动化与调制 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch05-recording-audio.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

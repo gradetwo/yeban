@@ -13,40 +13,92 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>导出与分享</h1>
-<p></p>
 <blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>《道德经·第八十一章》</cite><p class="gloss">导出与分享把作品交到别人手里；越分享，收获越多。</p></blockquote>
-<p>作品写好后要离开夜半：交给别的软件混音、送去母带、或只是留一份可播放的 文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字 不等于真的导对了。</p>
+<p>作品写好后要离开夜半：交给别的软件混音、送去母带、或只是留一份可播放的
+文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字
+不等于真的导对了。</p>
 <h2>WAV 导出</h2>
 <h3>导出整轨混音</h3>
-<p>「文件 $$ 导出音频 (WAV)...」把整首作品混成一份 WAV 文件。对话框里可以设：</p>
-<ul>
-<li><strong>输出路径</strong>：可用 Ctrl+O 浏览选择。</li>
-<li><strong>采样率</strong>：可指定，默认跟随工程（界面显示 <code>auto</code>）。</li>
-<li><strong>位深</strong>：默认 24 位。</li>
-<li><strong>导出时长</strong>：以秒计。</li>
-<li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。</li>
-</ul>
+<p>「文件 <span class="math-inline">→</span> 导出音频 (WAV)...」把整首作品混成一份 WAV 文件。对话框里可以设：</p>
+<ul><li><strong>输出路径</strong>：可用 Ctrl+O 浏览选择。</li><li><strong>采样率</strong>：可指定，默认跟随工程（界面显示 <code>auto</code>）。</li><li><strong>位深</strong>：默认 24 位。</li><li><strong>导出时长</strong>：以秒计。</li><li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。</li></ul>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关" loading="lazy"><figcaption>导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关</figcaption></figure>
 <h3>读懂导出回执</h3>
-<p>导出回执给出实测读数：帧数、真峰值与限制器的工作量，以及输出位置。这些 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执 而不是凭感觉。</p>
+<p>导出回执给出实测读数：帧数、真峰值与限制器的工作量，以及输出位置。这些
+数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
+而不是凭感觉。</p>
 <h2>分轨导出（Stems）</h2>
 <h3>什么时候用分轨</h3>
-<p>「文件 $$ 导出分轨 (Stems)...」把每条源节点轨单独导成一份 WAV，交给别的 软件混音或送母带时用。主总线不出文件，但会在跳过清单里点名——这不是丢轨。</p>
-<p>导出在后台线程进行，不卡住界面；完成后状态提示会报出导了几条、跳过几条与 输出目录。每条分轨是 32-bit Float WAV，采样率取自工程；文件名带序号前缀， 并在输出目录里写一份 <code>stems-manifest.json</code> 索引，记下每份文件的轨身份、 文件名、字节数与哈希。</p>
-<figure class="fig-placeholder">[截图缺失：ch08-stems-toast — 分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录]</figure>
+<p>「文件 <span class="math-inline">→</span> 导出分轨 (Stems)...」把每条源节点轨单独导成一份 WAV，交给别的
+软件混音或送母带时用。主总线不出文件，但会在跳过清单里点名——这不是丢轨。</p>
+<p>导出在后台线程进行，不卡住界面；完成后状态提示会报出导了几条、跳过几条与
+输出目录。每条分轨是 32-bit Float WAV，采样率取自工程；文件名带序号前缀，
+并在输出目录里写一份 <code>stems-manifest.json</code> 索引，记下每份文件的轨身份、
+文件名、字节数与哈希。</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录</figcaption><p class="fig-reason">暂无实机截图：分轨导出当前无独立可见 UI / 完成提示条（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
 <h3>核对回执，别只看「完成」</h3>
-<p>分轨回执以 <code>exported-stems:</code> 开头的一行汇总，随后每条分轨一行、每条 跳过轨一行。除了轨级的「跳过几条」，还应看<strong>音频片段</strong>维度的渲染/跳过 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>导出流程：选出口 $$ 设参数 $$ 渲染 $$ 落盘 $$ 读回执核对 </p>
-<p>命令行同样可以导出分轨：<code>yeban-app --open X.yeban --export-stems stems/</code>； 不开窗口、不建 MCP 会话，回执口径与 GUI 一致。</p>
+<p>分轨回执以 <code>exported-stems:</code> 开头的一行汇总，随后每条分轨一行、每条
+跳过轨一行。除了轨级的「跳过几条」，还应看<strong>音频片段</strong>维度的渲染/跳过
+计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
+「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选出口</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">设参数</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">后台渲染</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">落盘 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">读回执核对</span></div><figcaption>导出流程：选出口 <span class="math-inline">→</span> 设参数 <span class="math-inline">→</span> 渲染 <span class="math-inline">→</span> 落盘 <span class="math-inline">→</span> 核对</figcaption></figure>
+<p>命令行同样可以导出分轨：<code>yeban-app --open X.yeban --export-stems stems/</code>；
+不开窗口、不建 MCP 会话，回执口径与 GUI 一致。</p>
+<h2>MIDI、Logic 与 ALS：与别的 DAW 交换</h2>
+<h3>MIDI：标准 SMF 的进出</h3>
+<p>「文件 <span class="math-inline">→</span> 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF 1）：
+conductor 轨在 tick 0 写速度与拍号，每条含 MIDI 的轨道一条 MTrk，通道按
+导出顺序从 0 开始，PPQ 与工程一致（960）。音符以外的构造不保证都能装进
+SMF；需要完整工程时继续用 <code>.yeban</code> 容器。</p>
+<p>GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存工程优先写工程目录，
+未保存工程写文档目录下的 <code>Yeban/</code>，文件名 <code>ui-export.mid</code>；
+可用 <code>YEBAN_UI_EXPORT_MIDI_PATH</code> 覆盖。要指定任意路径，走命令行
+<code>--export-midi &lt;path&gt;</code>；命令行不给 <code>--open</code> 时导出的是演示工程。</p>
+<p>导入侧，「文件 <span class="math-inline">→</span> 导入 MIDI 文件...」读同一套模块路径（默认
+<code>ui-import.mid</code>，可用 <code>YEBAN_UI_IMPORT_MIDI_PATH</code> 覆盖），
+把全部音符导入<strong>同一个</strong>目标片段：优先当前选中的 MIDI 片段，否则取
+第一条非主轨及其第一个摆放；不按通道、不按文件里的轨道拆分。导入是可撤销
+编辑，界面会显示丢失摘要。要直接指定来源文件，用
+<code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>。</p>
+<h3>实验性的 Logic 与 ALS 导出</h3>
+<p>这两条都只有命令行出口，且都在非默认特性后面；默认构建里给开关会被当作
+用法错误（退出码 2），错误信息会点名要启用的特性。它们都会把映射损失表
+逐条打到 stdout，不要只看「导出完成」。</p>
+<ul><li><code>--export-logic &lt;dir&gt;</code>：写出 Logic Pro 工程 bundle
+ （<code>.logicx</code> 是一个目录）。路径缺 <code>.logicx</code> 后缀会自动补；
+ 已有后缀不重复加。产物在 Logic Pro 12.2 上做过 3 轨人工验收，但不要
+ 外推到任意工程、任意版本或任意插件内容。</li><li><code>--export-als &lt;path&gt;</code>：写出 Gzip 压缩的 LiveSet XML
+ （<code>.als</code>）。产物是「Ableton 风格」，仓库内没有参考 <code>.als</code>，
+ 因此不声称能被 Live 11/12 打开。</li><li><code>--import-logic &lt;bundle&gt; --save-as &lt;out.yeban&gt;</code>：把 Logic 工程
+ 导入成 <code>.yeban</code>，必须显式给落点。没有摆放事件的区域会按
+ provisional 轮转，损失表会列出；不要把这类区域当成精确定位。</li></ul>
+<p>需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：</p>
+<ul><li><code>experimental-logic-export</code></li><li><code>experimental-als-export</code></li><li><code>experimental-logic-import</code></li></ul>
+<p>日常交换优先用 MIDI 与 <code>.yeban</code>，别把实验导出当成稳定格式。</p>
 <h2>工程打包与归档</h2>
-<p><code>.yeban</code> 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个 容器里，保存是原子写入（见第 2 章）。因此「分享工程」通常就是把这个文件连同 它引用的资产一起交出去；资产池按内容哈希寻址，换机器打开不会变成无声。</p>
-<p>「诊断 $$ 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品 有问题要找人看时附上它。</p>
+<p><code>.yeban</code> 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
+容器里，保存是原子写入（见第 2 章）。因此「分享工程」通常就是把这个文件连同
+它引用的资产一起交出去；资产池按内容哈希寻址，换机器打开不会变成无声。</p>
+<p>「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
+有问题要找人看时附上它。</p>
+<h2>决策对比：整轨 WAV、Stems 与工程归档</h2>
+<p>同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。</p>
+<table><caption>整轨、Stems 与工程归档</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>整轨 WAV</td><td>一份文件就能听、能发；交付与试听最直接。</td><td>不能分轨修改；母带/混音接手时要从头处理。</td><td>常见于最终交付与试听；依据是 WAV mixdown 的交付地位。</td><td>“文件 → 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。</td></tr><tr><td>分轨 Stems</td><td>每条源节点轨单独一份；混音、母带与协作方能改。</td><td>文件多、体积大；要核对 manifest 与跳过计数。</td><td>常见于混音/母带交接；依据是 stems 的协作流程。</td><td>“文件 → 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。</td></tr><tr><td>工程归档</td><td>保留工程、路由与设备状态；可回改、可复查。</td><td>体积最大、版本敏感；对方需要同版本夜半。</td><td>常见于制作归档与交接；依据是 project archive 的可恢复性。</td><td>“文件 → 保存工程/打包” ；连同素材与版本说明一起交付。</td></tr></tbody></table>
+<p><strong>取舍结论：</strong>试听/发行交 WAV，混音/母带交 Stems，回改/归档交工程；不要只发一份 WAV 却要求对方“帮我改一轨”。</p>
+<h2>决策对比：只交音频、工程加音频、再加 manifest</h2>
+<p>“交付”不只是把文件发出去，还要决定对方能否复现。只交音频最轻，工程加音频可改，再加 manifest 才能审计。</p>
+<table><caption>只交音频、工程加音频、再加 manifest</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>只交渲染音频</td><td>最小、最通用；任何设备都能听。</td><td>丢失可编辑性；对方只能从成品反推。</td><td>常见于发行与客户审听；依据是 rendered-audio delivery 的通用性。</td><td>导出 WAV/Stems；附一份回执与版本号。</td></tr><tr><td>工程 + 音频</td><td>既能听又能改；适合制作交接与归档。</td><td>体积大、版本依赖；要写清素材路径与插件。</td><td>常见于制作公司与协作项目；依据是 session-plus-audio 的交接实践。</td><td>保存工程并导出 WAV/Stems；打包素材与说明。</td></tr><tr><td>工程 + 音频 + manifest</td><td>可审计、可复现；适合长期归档与多人协作。</td><td>维护成本最高；manifest 与文件必须同步更新。</td><td>常见于专业归档与交付；依据是 deliverable manifest 的审计价值。</td><td>工程、音频、stems-manifest.json 与版本说明同包交付。</td></tr></tbody></table>
+<p><strong>取舍结论：</strong>客户审听只交音频；制作交接交工程加音频；长期归档再加 manifest 与版本说明。</p>
+<h2>决策对比：MIDI、Logic 与 ALS</h2>
+<p>跨 DAW 交付先决定“交音符”还是“交工程”。MIDI 最通用但会丢音频与设备；Logic/ALS 保留工程，却把对方锁进对应 DAW 与版本。</p>
+<table><caption>MIDI、Logic 与 ALS</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>通用、可编辑音符与鼓点；几乎任何 DAW 都能收。</td><td>不携带音频、插件与设备状态；演奏细节会丢。</td><td>常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。</td><td>“文件 → 导出 MIDI”；核对轨道映射与鼓点。</td></tr><tr><td>Logic 工程</td><td>保留 Logic 的编曲与插件状态；Apple 生态协作方便。</td><td>专有格式、实验特性；对方需要 Logic，版本差异要核。</td><td>常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。</td><td>CLI 实验特性 –export-logic；GUI 入口以本版为准，未编译时响亮说明。</td></tr><tr><td>ALS</td><td>保留 Ableton Live 的会话与设备；电子协作方便。</td><td>专有格式、实验特性；版本与插件依赖强。</td><td>常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。</td><td>CLI 实验特性 –export-als；GUI 入口以本版为准，未编译时响亮说明。</td></tr></tbody></table>
+<p><strong>取舍结论：</strong>只要音符与鼓点就交 MIDI；要保留编曲与设备才交 Logic/ALS。两者都是实验特性，先确认对方的 DAW 与版本。</p>
 <h2>帮助主题映射</h2>
-<p> 本章小节 $$ 应用内帮助锚点   本章小节 & 帮助主题 \\  导出整轨混音 / 对话框参数 & <code>export-wav-dialog</code> \\ 读懂导出回执 & <code>export-wav-receipt</code> \\ 什么时候用分轨 & <code>export-stems-purpose</code> \\ 核对回执，别只看「完成」 & <code>export-stems-receipt</code> \\ 工程打包与归档 & <code>export-project-archive</code> \\ </p>
-<p>本章学完能做什么 按用途选对导出方式，设置对话框参数，导出后用回执（含片段计数）核对产物，并知道诊断包不是作品。</p>
-<p>动手练习 先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 <code>stems-manifest.json</code> 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。</p>
-<nav class="manual-pager"><a href="ch07-mixer-overview.html">← 混音台概览</a><span></span><a href="ch09-shortcuts.html">快捷键与命令速查 →</a></nav>
+<table><caption>本章小节 <span class="math-inline">→</span> 应用内帮助锚点</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>导出整轨混音 / 对话框参数</td><td><code>export-wav-dialog</code></td></tr><tr><td>读懂导出回执</td><td><code>export-wav-receipt</code></td></tr><tr><td>什么时候用分轨</td><td><code>export-stems-purpose</code></td></tr><tr><td>核对回执，别只看「完成」</td><td><code>export-stems-receipt</code></td></tr><tr><td>工程打包与归档</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI：标准 SMF 的进出</td><td><code>export-midi-import</code></td></tr><tr><td>实验性的 Logic 与 ALS 导出</td><td><code>export-logic-als</code></td></tr></tbody></table>
+<p><strong>本章学完能做什么</strong> 按用途选对导出方式，设置对话框参数，导出后用回执（含片段计数）核对产物，并知道诊断包不是作品。</p>
+<aside class="note"><p>先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 <code>stems-manifest.json</code> 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。</p></aside>
+<h2>延伸阅读</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：交付、母带与格式转换的背景阅读，补足导出前的检查顺序。</li></ul>
+<nav class="manual-pager"><a href="ch07-mixer-overview.html">← 混音台概览</a><a href="ch09-shortcuts.html">快捷键与命令速查 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch08-export-sharing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

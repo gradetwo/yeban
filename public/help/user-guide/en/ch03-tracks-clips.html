@@ -4,7 +4,7 @@
 <title>Tracks and Clips — Yeban User Guide — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Docs</a> · <a href="index.html">Yeban User Guide</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,47 +13,105 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>Tracks and Clips</h1>
-<p></p>
-<blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>Book of Changes, “Appended Judgments I” (《周易·系辞上》)</cite><p class="gloss">Translation: “Things gather according to their kind; creatures divide according to their group.” Tracks and clips find their place by kind; clear grouping is what makes editing orderly.</p></blockquote>
-<p>The arrangement area is Yeban's main workspace: tracks as rows, clips laid out on the timeline to their right. This chapter covers creating tracks, placing clips and turning a piece of material into the arrangement you want.</p>
+<blockquote class="classquote"><p>壹引其纲，万目皆张。</p><cite>Lüshi Chunqiu, &quot;Using the People&quot;</cite><p class="gloss">Name tracks and clips by role; once the main grouping is clear, every edit has a place.</p></blockquote>
+<p>[Pull one main cord, and ten thousand mesh openings open.]</p>
+<p>The arrangement area is Yeban&#x27;s main workspace: tracks as rows, clips laid out on the
+timeline to their right. This chapter covers creating tracks, placing clips and turning
+a piece of material into the arrangement you want.</p>
 <h2>Track Types and the Track Header</h2>
 <h3>Three track types</h3>
 <p>The Track menu offers three creation entries:</p>
-<ul>
-<li><strong>New MIDI Synth Track (Cmd/Ctrl+N)</strong>: sounds via a built-in synthesizer or plugin instrument, holding MIDI clips.</li>
-<li><strong>New Audio Track</strong>: holds recorded or imported audio clips.</li>
-<li><strong>New Aux Bus Track</strong>: receives sends from other tracks for summing and group processing.</li>
-</ul>
+<ul><li><strong>New MIDI Synth Track (Cmd/Ctrl+N)</strong>: sounds via a built-in synthesizer or plugin instrument, holding MIDI clips.</li><li><strong>New Audio Track</strong>: holds recorded or imported audio clips.</li><li><strong>New Aux Bus Track</strong>: receives sends from other tracks for summing and group processing.</li></ul>
 <p>Delete Selected Track removes the selected track from the menu.</p>
 <h3>The track header</h3>
-<p>Each track's left side is the header: name, mute/solo switches, volume, and the Track Menu button at the very front (collecting that track's operations). Mute silences the track; solo listens only to it; both can also be operated in the mixer console (Chapter 7).</p>
+<p>Each track&#x27;s left side is the header: name, mute/solo switches, volume, and the Track
+Menu button at the very front (collecting that track&#x27;s operations). Mute silences the
+track; solo listens only to it; both can also be operated in the mixer console
+(Chapter 7).</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="Close-up of a track header labelling the Track Menu button, name, mute/solo and volume" loading="lazy"><figcaption>Close-up of a track header labelling the Track Menu button, name, mute/solo and volume</figcaption></figure>
 <h2>Create, Move, Copy and Split Clips</h2>
 <h3>Create a clip</h3>
-<p>Once a clip is created on a track it appears on the timeline. Its content depends on the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio material on an audio track. An empty MIDI clip defaults to four bars, its tick length derived from the project's time signature; if the time signature is invalid the app reports “invalid time signature, cannot compute clip length” instead of inventing a length.</p>
+<p>Once a clip is created on a track it appears on the timeline. Its content depends on
+the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio
+material on an audio track. An empty MIDI clip defaults to four bars, its tick length
+derived from the project&#x27;s time signature; if the time signature is invalid the app
+reports “invalid time signature, cannot compute clip length” instead of inventing
+a length.</p>
 <h3>Move, resize and cut/copy/paste</h3>
-<ul>
-<li><strong>Move</strong>: drag to reposition; drag either edge to resize.</li>
-<li><strong>Copy / Paste / Cut</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group.</li>
-<li><strong>Split</strong>: select a clip and press Cmd/Ctrl+T to cut it at the playhead.</li>
-</ul>
-<p>Dragging previews the destination before you release; you can cancel mid-drag without leaving a half-finished state.</p>
-<figure class="fig-placeholder">[图见 PDF 版]</figure>
-<p>Common clip flow: create $$ place $$ copy $$ split $$ write notes </p>
+<ul><li><strong>Move</strong>: drag to reposition; drag either edge to resize.</li><li><strong>Copy / Paste / Cut</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group.</li><li><strong>Split</strong>: select a clip and press Cmd/Ctrl+T to cut it at the playhead.</li></ul>
+<p>Dragging previews the destination before you release; you can cancel mid-drag without
+leaving a half-finished state.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Create</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Place / resize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Copy to loop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Split at playhead</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write notes in roll</span></div><figcaption>Clip flow: create <span class="math-inline">→</span> place <span class="math-inline">→</span> split <span class="math-inline">→</span> notes</figcaption></figure>
 <h2>Stretch, Merge and Multi-select Editing</h2>
-<p>Dragging a clip's edge changes only its time span, not the pitch or relative timing of its notes (for audio, it changes the playback range). To join adjacent clips into one continuous piece, align their boundaries first, then merge; the two clips become one and undo restores them.</p>
-<p>With several clips selected, copy, cut and delete apply to the whole group. If only part of a group is selected, the operation follows the selection and does not touch unselected clips.</p>
-<figure class="fig-placeholder">[截图缺失：ch03-multi-select — Three clips selected in the arrangement area with a group-drag preview]</figure>
+<p>Dragging a clip&#x27;s edge changes only its time span, not the pitch or relative timing of
+its notes (for audio, it changes the playback range). To join adjacent clips into one
+continuous piece, align their boundaries first, then merge; the two clips become one
+and undo restores them.</p>
+<p>With several clips selected, copy, cut and delete apply to the whole group. If only
+part of a group is selected, the operation follows the selection and does not touch
+unselected clips.</p>
 <h2>Clip Parameters and the Clip Launch Matrix</h2>
-<p>Selecting a clip shows its identity (name, owning track) and editable parameters in the inspector/clip parameter area. Press Tab to open the <strong>Clip Launch Matrix</strong> (Session view): the interface becomes a grid of clips; click a cell to fire that clip, which suits live launching and improvised arrangements. F5 also switches to Session view; F6 returns to the Arrangement view.</p>
+<p>Selecting a clip shows its identity (name, owning track) and editable parameters in
+the inspector/clip parameter area. Press Tab to open the <strong>Clip Launch Matrix</strong>
+(Session view): the interface becomes a grid of clips; click a cell to fire that clip,
+which suits live launching and improvised arrangements. F5 also switches to Session
+view; F6 returns to the Arrangement view.</p>
 <figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="The Clip Launch Matrix with cells arranged by track, one cell firing" loading="lazy"><figcaption>The Clip Launch Matrix with cells arranged by track, one cell firing</figcaption></figure>
 <h2>Cross-track Drag and Track Change</h2>
-<p>In the current version, dragging a clip changes only its horizontal position within the same track. Moving a clip from one track to another is still in evolution (work item T-FIX-209). So do not treat “drag onto another track” as available: to place material on another track, copy/paste it onto the target track and delete the original until the capability officially lands. Yeban does not disguise an unimplemented operation as a success.</p>
+<p>Dragging a clip is not limited to horizontal movement: dragging it vertically onto
+another track changes its track. With several clips selected, the whole group changes
+track together — it moves by one shared offset and keeps its internal spacing; if any
+member would fall outside the track range, the whole group stays put and shows a
+visible receipt, so you never get one clip moved and another left behind. If the
+interface cannot read track row geometry, the gesture degrades to horizontal-only
+movement with no track change. To move a group onto another track, first select the
+clips into the same selection, then drag one of them vertically.</p>
+<h2>Plugins, SFZ and the Sample Library</h2>
+<h3>VST3 and ARA: scan, load, bind</h3>
+<p>The plugin entry lives in the mixer&#x27;s device rack: the Plugins button on the local
+action row, or &quot;+ Plugins and ARA...&quot; on an empty device chain. The Plugin and ARA
+panel puts VST3 on the left and ARA on the right:</p>
+<ol><li><strong>Scan</strong>: enter one or more directories in Extra scan directories
+ (separate them with semicolons) and click Scan. The app also reads the
+ standard VST3 locations; a broken module does not abort the whole scan but
+ stays in the list as a red Failed row with its reason.</li><li><strong>Load</strong>: select a Usable row and click Load to current track. Loading
+ performs a validation load; the original error appears in the red error row
+ and no other default plugin is substituted.</li><li><strong>Real-time limit</strong>: the panel states: &quot;Registration only: real-time
+ playback does not execute this plugin; offline export and full-song preview
+ execute the first loaded plugin.&quot; Do not read &quot;loaded&quot; as &quot;already
+ processing your live performance&quot;.</li><li><strong>ARA</strong>: on the right, fill the plugin path, input WAV path, tempo
+ (BPM), loop count and optional mute, then click Bind. Select a session and
+ click Query to see analysis status, regions, head/tail and note count. Set
+ an output path and block size, then Render to WAV; progress and results stay
+ in the panel.</li></ol>
+<p>In this version the VST3 scan and load entry exists only in the GUI Plugin and ARA
+panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
+at once; unbind one before adding more.</p>
+<h3>SFZ and sample-library management</h3>
+<p>Settings <span class="math-inline">→</span> Sound Library Manager... separates installed content from downloads:</p>
+<ul><li><strong>Download</strong>: the download area shows version, size and description.
+ Downloads report progress, failures can be retried, and installation happens
+ only after verification. An installed item can be sent to the current track
+ with one click.</li><li><strong>Delete</strong>: built-in libraries show a Built-in badge and cannot be
+ deleted; deletable user libraries use a two-step confirmation.</li><li><strong>SFZ Doctor</strong>: unofficial libraries prompt for a check. After you
+ confirm, SFZ Doctor inspects and attempts automatic repair; a declined check
+ is remembered and is not prompted again.</li></ul>
+<p>A single SFZ has two more entries: File <span class="math-inline">→</span> Load SFZ Instrument... loads one SFZ,
+reports the region count and probes one note; the mixer channel strip&#x27;s SFZ path
+field binds with SET and unbinds with CLR. The menu entry reads the module path
+(default <code>ui-instrument.sfz</code> in the project directory, overridable with
+<code>YEBAN_UI_LOAD_SFZ_PATH</code>); to pick an arbitrary file, the mixer path
+field and its browse button are more direct.</p>
+<p>If samples referenced by an SFZ are missing, those regions render silent instead of
+making the project unopenable. Check that samples were copied with the instrument,
+then run SFZ Doctor.</p>
 <h2>Help Topic Mapping</h2>
-<p> Sections of this chapter $$ in-app help anchors   Section & Help topic \\  Track types / track header & <code>tracks-types-header</code> \\ Create clips & <code>clips-create</code> \\ Move, resize, cut/copy/paste & <code>clips-move-resize</code> \\ Merge and multi-select editing & <code>clips-merge-multiselect</code> \\ Clip parameters / launch matrix & <code>clips-launch-matrix</code> \\ Cross-track drag and track change & <code>clips-cross-track</code> \\ </p>
-<p>What you will be able to do Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and know which cross-track operations are not yet available.</p>
-<p>Hands-on exercise Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.</p>
-<nav class="manual-pager"><a href="ch02-projects.html">← Projects</a><span></span><a href="ch04-piano-roll.html">The Piano Roll →</a></nav>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> in-app help anchors</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Track types / track header</td><td><code>tracks-types-header</code></td></tr><tr><td>Create clips</td><td><code>clips-create</code></td></tr><tr><td>Move, resize, cut/copy/paste</td><td><code>clips-move-resize</code></td></tr><tr><td>Merge and multi-select editing</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>Clip parameters / launch matrix</td><td><code>clips-launch-matrix</code></td></tr><tr><td>Cross-track drag and track change</td><td><code>clips-cross-track</code></td></tr><tr><td>Plugins and ARA: scan, load, bind</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ and sample-library management</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
+<p><strong>What you will be able to do</strong> Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and use cross-track dragging to change tracks (including group track change and out-of-range rollback).</p>
+<aside class="note"><p>Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.</p></aside>
+<h2>Further Reading</h2>
+<ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a>——SFZ opcode reference: look up regions, loops and filter parameters when writing a custom sampled instrument.</li></ul>
+<nav class="manual-pager"><a href="ch02-projects.html">← Projects</a><a href="ch04-piano-roll.html">The Piano Roll →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="en";var FILE="ch03-tracks-clips.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
