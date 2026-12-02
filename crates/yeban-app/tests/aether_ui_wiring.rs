@@ -88,6 +88,8 @@ fn apply_meters_projects_master_left_and_right_separately() {
         quantum: Some(9),
         nodes_seen: 1,
         stale: false,
+        master_integrated_lufs: None,
+        master_true_peak_dbtp: None,
     };
 
     host::apply_meters(ui, &snapshot);
