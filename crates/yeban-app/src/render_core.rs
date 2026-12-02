@@ -736,6 +736,8 @@ fn render_project_f32_with_plans_under_impl(
         return Err(WavExportError::Render(format!(
             "声道数是 {}；本应用只支持单声道或立体声导出，额外声道没有信号映射",
             options.channels
+        )));
+    }
     // ⭐ T-FIX-2004125：含外部插件的工程，导出与 GUI 装载**共用同一句**隔离预检。
     // 平台没有共享内存后端（或探针定位不到）⇒ 在计划编译/任何渲染之前响亮失败，
     // ⛔ 不先把"已装载"记在工程里、等渲染到一半才以 exit 5 失败；仍不回退进程内。
