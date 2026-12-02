@@ -2923,3 +2923,9 @@ msgstr "{} (Indisponível: {})"
 
 msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
 msgstr "Mostrar / ocultar as lanes de automação (Cmd+Shift+A)"
+
+msgid "当前工程 {} 个场景：S4 不可用"
+msgstr "O projeto atual tem {} cenas: S4 indisponível"
+
+msgid "当前工程没有场景：没有可启动场景"
+msgstr "O projeto atual não tem cenas: nada para lançar"
