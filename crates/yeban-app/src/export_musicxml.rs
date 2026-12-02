@@ -245,11 +245,11 @@ mod tests {
                 let Some(entry) = project.clip_pool.get_mut(&placement.clip_id) else {
                     continue;
                 };
-                if let ClipContent::Midi { notes } = &mut entry.content {
-                    if let Some(note) = notes.values_mut().next() {
-                        note.pitch_bend_curve = vec![(0, 0), (480, 120)];
-                        break 'outer;
-                    }
+                if let ClipContent::Midi { notes } = &mut entry.content
+                    && let Some(note) = notes.values_mut().next()
+                {
+                    note.pitch_bend_curve = vec![(0, 0), (480, 120)];
+                    break 'outer;
                 }
             }
         }

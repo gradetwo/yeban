@@ -34,6 +34,7 @@ fn dock_tabs_are_in_the_documented_order() {
                 .unwrap_or_else(|| panic!("底坞页签缺少 `{name}`: {labels:?}"))
         })
         .collect();
+    assert!(positions.len() >= 2, "页签位置必须至少两项: {positions:?}");
     assert!(
         positions.windows(2).all(|w| w[0] < w[1]),
         "四个页签顺序必须是 设备堆叠→设备机架→混音控制台→钢琴卷帘，实测 {labels:?}"

@@ -5503,7 +5503,6 @@ impl App {
         let report = yeban_app::import_audio::import_audio_file(
             &self.port,
             path,
-            &self.project,
             &AudioImportOptions::default(),
             now_ms(),
         )
@@ -5564,14 +5563,10 @@ impl App {
             clip_id,
             ..MidiImportOptions::default()
         };
-        let report = yeban_app::import_midi::import_midi_file(
-            &self.port,
-            &self.project,
-            path,
-            &options,
-            now_ms(),
-        )
-        .map_err(|error| format!("导入 MIDI 失败：{error} · 下一步：{}", error.next_action()))?;
+        let report = yeban_app::import_midi::import_midi_file(&self.port, path, &options, now_ms())
+            .map_err(|error| {
+                format!("导入 MIDI 失败：{error} · 下一步：{}", error.next_action())
+            })?;
         self.dirty = true;
         self.sync_from_port();
         self.publish_snapshot("导入 MIDI");

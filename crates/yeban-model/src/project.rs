@@ -4772,6 +4772,15 @@ mod tests {
         "src/ops.rs::Op::SetTrackTune.old_tune_cents",
         "src/ops.rs::Op::SetTrackTune.new_tune_cents",
         "src/preset.rs::PresetSend::gain_db",
+        "src/preset.rs::PresetReverb::reverb_size",
+        "src/preset.rs::PresetReverb::reverb_damp",
+        "src/preset.rs::PresetReverb::reverb_wet",
+        "src/preset.rs::PresetReverb::reverb_predelay_s",
+        "src/preset.rs::PresetConvolution::conv_predelay_s",
+        "src/preset.rs::PresetConvolution::conv_dry",
+        "src/preset.rs::PresetConvolution::conv_wet",
+        "src/preset.rs::PresetConvolution::conv_ir_gain_db",
+        "src/preset.rs::PresetConvolution::conv_ir_decay_s",
         "src/project.rs::ParameterValue::value",
         "src/project.rs::MacroMapping::depth",
         "src/project.rs::MacroParameter::value",
@@ -4895,6 +4904,51 @@ mod tests {
             "src/preset.rs::PresetSend::gain_db",
             "非有限拒绝（Preset::validate 的 sends 校验）；有限极值接受（dB 无模型级范围）；None=单位增益",
             probe_preset_send_gain,
+        ),
+        (
+            "src/preset.rs::PresetReverb::reverb_size",
+            "非有限拒绝（Preset::validate 的 reverb 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_reverb_fields,
+        ),
+        (
+            "src/preset.rs::PresetReverb::reverb_damp",
+            "非有限拒绝（Preset::validate 的 reverb 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_reverb_fields,
+        ),
+        (
+            "src/preset.rs::PresetReverb::reverb_wet",
+            "非有限拒绝（Preset::validate 的 reverb 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_reverb_fields,
+        ),
+        (
+            "src/preset.rs::PresetReverb::reverb_predelay_s",
+            "非有限拒绝（Preset::validate 的 reverb 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_reverb_fields,
+        ),
+        (
+            "src/preset.rs::PresetConvolution::conv_predelay_s",
+            "非有限拒绝（Preset::validate 的 convolution 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_convolution_fields,
+        ),
+        (
+            "src/preset.rs::PresetConvolution::conv_dry",
+            "非有限拒绝（Preset::validate 的 convolution 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_convolution_fields,
+        ),
+        (
+            "src/preset.rs::PresetConvolution::conv_wet",
+            "非有限拒绝（Preset::validate 的 convolution 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_convolution_fields,
+        ),
+        (
+            "src/preset.rs::PresetConvolution::conv_ir_gain_db",
+            "非有限拒绝（Preset::validate 的 convolution 参数校验）；有限值接受（模型级无范围）",
+            probe_preset_convolution_fields,
+        ),
+        (
+            "src/preset.rs::PresetConvolution::conv_ir_decay_s",
+            "非有限拒绝（Preset::validate 的 convolution 参数校验）；有限值与 None（引擎缺省）接受",
+            probe_preset_convolution_fields,
         ),
         (
             "src/project.rs::ParameterValue::value",
@@ -5840,6 +5894,96 @@ mod tests {
         preset
             .validate()
             .map_err(|error| format!("缺省发送增益（None=单位增益）必须被接受，实际 {error}"))?;
+        Ok(())
+    }
+
+    fn probe_preset_reverb_fields() -> Result<(), String> {
+        use crate::preset::PresetReverb;
+        let good = PresetReverb {
+            reverb_size: 0.5,
+            reverb_damp: 0.5,
+            reverb_wet: 0.3,
+            reverb_predelay_s: 0.02,
+        };
+        let mut preset = minimal_preset();
+        preset.reverb = Some(good);
+        preset
+            .validate()
+            .map_err(|error| format!("有限混响参数必须被接受，实际 {error}"))?;
+        for bad in [
+            PresetReverb {
+                reverb_size: f32::NAN,
+                ..good
+            },
+            PresetReverb {
+                reverb_damp: f32::INFINITY,
+                ..good
+            },
+            PresetReverb {
+                reverb_wet: f32::NEG_INFINITY,
+                ..good
+            },
+            PresetReverb {
+                reverb_predelay_s: f32::NAN,
+                ..good
+            },
+        ] {
+            preset.reverb = Some(bad);
+            if preset.validate().is_ok() {
+                return Err("非有限混响参数必须被 Preset::validate 拒绝".to_owned());
+            }
+        }
+        Ok(())
+    }
+
+    fn probe_preset_convolution_fields() -> Result<(), String> {
+        use crate::preset::PresetConvolution;
+        let good = PresetConvolution {
+            conv_predelay_s: 0.01,
+            conv_dry: 0.8,
+            conv_wet: 0.2,
+            conv_ir_gain_db: -3.0,
+            conv_ir_decay_s: Some(1.5),
+        };
+        let mut preset = minimal_preset();
+        preset.convolution = Some(good);
+        preset
+            .validate()
+            .map_err(|error| format!("有限卷积参数必须被接受，实际 {error}"))?;
+        preset.convolution = Some(PresetConvolution {
+            conv_ir_decay_s: None,
+            ..good
+        });
+        preset
+            .validate()
+            .map_err(|error| format!("缺省 IR 衰减（None）必须被接受，实际 {error}"))?;
+        for bad in [
+            PresetConvolution {
+                conv_predelay_s: f32::NAN,
+                ..good
+            },
+            PresetConvolution {
+                conv_dry: f32::INFINITY,
+                ..good
+            },
+            PresetConvolution {
+                conv_wet: f32::NEG_INFINITY,
+                ..good
+            },
+            PresetConvolution {
+                conv_ir_gain_db: f32::NAN,
+                ..good
+            },
+            PresetConvolution {
+                conv_ir_decay_s: Some(f32::INFINITY),
+                ..good
+            },
+        ] {
+            preset.convolution = Some(bad);
+            if preset.validate().is_ok() {
+                return Err("非有限卷积参数必须被 Preset::validate 拒绝".to_owned());
+            }
+        }
         Ok(())
     }
 
