@@ -26,7 +26,7 @@ SFZ 音色库	SFZ instrument library	已核实	文件菜单可装载；当前轨
 插入效果	insert effect	已核实	EQ、Reverb、Compressor 等，位于乐器之后、总线之前。
 辅助总线	aux bus	已核实	多条轨汇入统一处理；不挂乐器。
 主总线	master bus	已核实	最终汇流；不挂乐器。
-帮助主题映射	help-topic mapping	已核实	每章末尾表格：小节 → 应用内帮助锚点。
+帮助主题映射	help-topic mapping	已核实	每章末尾表格：小节 → 帮助锚点。
 传奇乐器	iconic instrument	已核实	被后世反复引用、具有可辨认听感指纹的代表性乐器型号；不等于“贵”或“老”。
 808 底鼓	808 kick	已核实	TR-808 的长衰减模拟底鼓；基频在低音区且尾巴跨拍，可承担 bassline，但它是独立声部而非自动贝斯。
 采样切片	sample slicing	已核实	按瞬态或显式切点把音频切成小片并生成采样区域；夜半走 `--slice-audio` 批处理出口。
