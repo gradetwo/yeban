@@ -2521,6 +2521,10 @@ struct NoteInputs<'a> {
     held_frames: Option<u64>,
     /// 轮替序号（第几次触发同一音高）；`None` ⇒ 不启用互斥。
     occurrence: Option<u32>,
+    /// ⭐ **源声道**（立体声样本的离线/一次性渲染）：`0` ＝ 左（旧入口逐位不变的缺省），
+    /// `1` ＝ 右；单声道样本由 `mix_span_into` 钳回 `0`。仓库只有这一条逐样本循环
+    /// （⛔ 不另造第二份），分声道由调用方各调一次。
+    source_channel: usize,
     /// 轨级调律偏移（音分；B8）。`0.0` ⇒ 乘子恰 `1.0` ⇒ 速率逐位不变。
     tune_cents: f32,
     /// ⭐ **事件族**（本片）：`NoteOn`（缺省所有旧入口）/ `NoteOff { pedal_down: false }`。
@@ -2622,6 +2626,7 @@ impl SfzInstrument {
                 cc,
                 held_frames: None,
                 occurrence: None,
+                source_channel: 0,
                 tune_cents,
                 event: yeban_sfz::instrument::TriggerEvent::NoteOn,
                 frame_offset: 0,
@@ -2730,6 +2735,7 @@ impl SfzInstrument {
                 cc,
                 held_frames,
                 occurrence,
+                source_channel: 0,
                 // ⚠ 本入口没有轨上下文（裸乐器试听）⇒ 调律偏移恒 0（逐位不变）。
                 tune_cents: 0.0,
                 event: yeban_sfz::instrument::TriggerEvent::NoteOn,
@@ -2739,6 +2745,124 @@ impl SfzInstrument {
             out,
             engine_hz,
         )
+    }
+
+    /// 分声道离线渲染（region 级样本表 ＋ note-off ＋ 轮替）：左遍取源声道 0、
+    /// 右遍取源声道 1；单声道样本的右遍自动钳回声道 0，因此左右逐位相同。
+    ///
+    /// 两遍共用同一组标量入参（note/velocity/CC/held/occurrence）⇒ 包络、位置、
+    /// 轮替与滤波之外的推进逐位一致；只有取数声道不同。`left`／`right` 由调用方
+    /// 清零且长度相同；返回值是两遍写入帧数的较大值。
+    ///
+    /// # Errors
+    /// 同 [`Self::render_note_into_from_samples`]。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_note_into_from_samples_stereo_with_cc(
+        &self,
+        samples: &BTreeMap<String, InMemorySample>,
+        note: u8,
+        velocity: u8,
+        held_frames: Option<u64>,
+        occurrence: Option<u32>,
+        left: &mut [f32],
+        right: &mut [f32],
+        engine_hz: f32,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> Result<usize, SfzError> {
+        let written_l = self.render_note_with(
+            NoteInputs {
+                source: None,
+                samples: Some(samples),
+                note,
+                velocity,
+                cc,
+                held_frames,
+                occurrence,
+                source_channel: 0,
+                tune_cents: 0.0,
+                event: yeban_sfz::instrument::TriggerEvent::NoteOn,
+                frame_offset: 0,
+                rt_decay_held_frames: None,
+            },
+            left,
+            engine_hz,
+        )?;
+        let written_r = self.render_note_with(
+            NoteInputs {
+                source: None,
+                samples: Some(samples),
+                note,
+                velocity,
+                cc,
+                held_frames,
+                occurrence,
+                source_channel: 1,
+                tune_cents: 0.0,
+                event: yeban_sfz::instrument::TriggerEvent::NoteOn,
+                frame_offset: 0,
+                rt_decay_held_frames: None,
+            },
+            right,
+            engine_hz,
+        )?;
+        Ok(written_l.max(written_r))
+    }
+
+    /// 分声道离线渲染释放族：与 [`Self::render_note_into_from_samples_stereo_with_cc`]
+    /// 同一条实现，只把事件换成 `NoteOff` 并从 `held_frames` 起写。
+    ///
+    /// # Errors
+    /// 同 [`Self::render_release_into_from_samples`]。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_release_into_from_samples_stereo_with_cc(
+        &self,
+        samples: &BTreeMap<String, InMemorySample>,
+        note: u8,
+        velocity: u8,
+        held_frames: u64,
+        occurrence: Option<u32>,
+        left: &mut [f32],
+        right: &mut [f32],
+        engine_hz: f32,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> Result<usize, SfzError> {
+        let written_l = self.render_note_with(
+            NoteInputs {
+                source: None,
+                samples: Some(samples),
+                note,
+                velocity,
+                cc,
+                held_frames: None,
+                occurrence,
+                source_channel: 0,
+                tune_cents: 0.0,
+                event: yeban_sfz::instrument::TriggerEvent::NoteOff { pedal_down: false },
+                frame_offset: held_frames,
+                rt_decay_held_frames: Some(held_frames),
+            },
+            left,
+            engine_hz,
+        )?;
+        let written_r = self.render_note_with(
+            NoteInputs {
+                source: None,
+                samples: Some(samples),
+                note,
+                velocity,
+                cc,
+                held_frames: None,
+                occurrence,
+                source_channel: 1,
+                tune_cents: 0.0,
+                event: yeban_sfz::instrument::TriggerEvent::NoteOff { pedal_down: false },
+                frame_offset: held_frames,
+                rt_decay_held_frames: Some(held_frames),
+            },
+            right,
+            engine_hz,
+        )?;
+        Ok(written_l.max(written_r))
     }
 
     /// 三条离线入口的**唯一实现**（⛔ 不许第二份：本仓"同一口径只有一个实现"的纪律）。
@@ -2807,6 +2931,7 @@ impl SfzInstrument {
                 // 释放声部没有"后续 note-off"（规范：按 `one_shot` 处理）⇒ `None`。
                 held_frames: None,
                 occurrence,
+                source_channel: 0,
                 tune_cents: 0.0,
                 event: yeban_sfz::instrument::TriggerEvent::NoteOff { pedal_down: false },
                 frame_offset: held_frames,
@@ -2830,6 +2955,7 @@ impl SfzInstrument {
             cc,
             held_frames,
             occurrence,
+            source_channel,
             tune_cents,
             event,
             frame_offset,
@@ -3191,7 +3317,7 @@ impl SfzInstrument {
                 let region_written = mix_span_into(
                     &source.pcm,
                     usize::from(source.channels.max(1)),
-                    0,
+                    source_channel.min(usize::from(source.channels.max(1)) - 1),
                     &mut position,
                     rate,
                     rate,

@@ -17626,6 +17626,56 @@ fn s125_frame_accounting_counts_frames_and_memory_counts_stored_samples() {
     );
 }
 
+/// S126：⭐ **离线分声道入口保留立体声样本的左右声道**：左遍逐位等于
+/// 声道 0 的单声道渲染，右遍逐位等于声道 1 的单声道渲染（⛔ 不是取声道 0 复制）。
+#[test]
+fn s126_offline_stereo_render_keeps_left_and_right_channels_separate() {
+    let text = "<region> sample=a.wav key=60 pitch_keycenter=60\n";
+    let stereo = stereo_fixture_sample();
+    let channel0: Vec<f32> = stereo.pcm.iter().step_by(2).copied().collect();
+    let channel1: Vec<f32> = stereo.pcm.iter().skip(1).step_by(2).copied().collect();
+    let instrument =
+        SfzInstrument::load(text.to_owned(), &Default::default()).expect("SFZ 必须解析成功");
+    let table = std::collections::BTreeMap::from([("a.wav".to_owned(), stereo)]);
+    let mut left = vec![0.0f32; 256];
+    let mut right = vec![0.0f32; 256];
+    let written = instrument
+        .render_note_into_from_samples_stereo_with_cc(
+            &table, 60, 127, None, None, &mut left, &mut right, 48_000.0, None,
+        )
+        .expect("分声道离线渲染必须成功");
+    assert!(written > 0, "夹具必须真的出声");
+
+    let table0 =
+        std::collections::BTreeMap::from([("a.wav".to_owned(), mono_fixture_sample(channel0))]);
+    let table1 =
+        std::collections::BTreeMap::from([("a.wav".to_owned(), mono_fixture_sample(channel1))]);
+    let mut ref_left = vec![0.0f32; 256];
+    let mut ref_right = vec![0.0f32; 256];
+    instrument
+        .render_note_into_from_samples(&table0, 60, 127, None, None, &mut ref_left, 48_000.0)
+        .expect("左参考渲染必须成功");
+    instrument
+        .render_note_into_from_samples(&table1, 60, 127, None, None, &mut ref_right, 48_000.0)
+        .expect("右参考渲染必须成功");
+
+    assert_ne!(
+        bits(&left),
+        bits(&right),
+        "左右声道必须不同（夹具左右图案不同 ⇒ 取声道 0 复制会让这一条红）"
+    );
+    assert_eq!(
+        bits(&left),
+        bits(&ref_left),
+        "⭐ 左输出必须逐位等于声道 0 单独渲染"
+    );
+    assert_eq!(
+        bits(&right),
+        bits(&ref_right),
+        "⭐ 右输出必须逐位等于声道 1 单独渲染"
+    );
+}
+
 #[test]
 fn tfix283_global_volume_is_applied_to_the_offline_render() {
     // T-FIX-283：`<global>global_volume=-6` 必须在**离线渲染**里真的生效，

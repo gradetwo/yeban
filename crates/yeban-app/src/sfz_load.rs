@@ -2707,8 +2707,10 @@ struct SfzNoteState {
     pitch: u8,
     /// 力度。
     velocity: u8,
-    /// 整段渲染结果（单声道）。
-    scratch: Vec<f32>,
+    /// 整段渲染结果的左声道（单声道样本时与 `scratch_r` 逐位相同）。
+    scratch_l: Vec<f32>,
+    /// 整段渲染结果的右声道（立体声样本取源声道 1；单声道样本自动复制）。
+    scratch_r: Vec<f32>,
     /// `scratch` 里有效样本数（`render_note_into` 的返回值）。
     rendered: usize,
 }
@@ -2750,7 +2752,8 @@ impl SfzTrackSource {
                     target_frames: (*duration).max(1),
                     pitch: *pitch,
                     velocity: *velocity,
-                    scratch: Vec::new(),
+                    scratch_l: Vec::new(),
+                    scratch_r: Vec::new(),
                     rendered: 0,
                 })
                 .collect(),
@@ -2898,9 +2901,10 @@ impl SfzTrackSource {
             held.saturating_add((self.engine_hz.max(0.0) as u64).saturating_mul(MAX_TAIL_SECONDS));
         // ⭐ 起点：时值 + 5 ms（刚好越过 note-off 一帧，好让"是否还在响"可判）。
         let mut cap = held.saturating_add(2_048_u64.min(ceiling.saturating_sub(held)));
-        let (mut scratch, written) = loop {
+        let (mut scratch_l, mut scratch_r, written) = loop {
             let size = usize::try_from(cap).unwrap_or(usize::MAX).max(1);
-            let mut buf = vec![0.0_f32; size];
+            let mut buf_l = vec![0.0_f32; size];
+            let mut buf_r = vec![0.0_f32; size];
             // ⭐ 有共享表 ⇒ region 级 ＋ note-off ＋ 轮替；无表 ⇒ 旧入口（判据对照腿，
             //    逐位等于接线前：内存正弦、无 note-off、无轮替）。
             // ⭐ CC 探针（`set_ccN` 初值）：先拷到栈上 128 B —— 探针闭包要借用它，
@@ -2911,39 +2915,55 @@ impl SfzTrackSource {
                 // ⭐ 有 `set_ccN` ⇒ 带探针（`loccN`/`hiccN` 门才可能通过）。
                 (Some(table), Some(seeds)) => {
                     let probe = |cc: u8| seeds.get(usize::from(cc)).copied().unwrap_or(0);
-                    self.instrument.render_note_into_from_samples_with_cc(
+                    self.instrument
+                        .render_note_into_from_samples_stereo_with_cc(
+                            table,
+                            pitch,
+                            velocity,
+                            Some(held),
+                            Some(occurrence),
+                            &mut buf_l,
+                            &mut buf_r,
+                            self.engine_hz,
+                            Some(&probe),
+                        )
+                }
+                (Some(table), None) => self
+                    .instrument
+                    .render_note_into_from_samples_stereo_with_cc(
                         table,
                         pitch,
                         velocity,
                         Some(held),
                         Some(occurrence),
-                        &mut buf,
+                        &mut buf_l,
+                        &mut buf_r,
                         self.engine_hz,
-                        Some(&probe),
-                    )
-                }
-                (Some(table), None) => self.instrument.render_note_into_from_samples(
-                    table,
-                    pitch,
-                    velocity,
-                    Some(held),
-                    Some(occurrence),
-                    &mut buf,
-                    self.engine_hz,
-                ),
+                        None,
+                    ),
                 (None, _) => {
                     let sample = self
                         .per_note
                         .get(index)
                         .and_then(|entry| entry.as_ref())
                         .map_or(&self.sample, |(in_memory, _)| in_memory);
-                    self.instrument.render_note_into(
+                    // ⭐ 无共享表时只有单声道旧入口：左右各调一次同一条路，右遍与左遍
+                    //    逐位相同（与接线前单缓冲的行为一致；立体声文件样本走共享表腿）。
+                    let left = self.instrument.render_note_into(
                         sample,
                         pitch,
                         velocity,
-                        &mut buf,
+                        &mut buf_l,
                         self.engine_hz,
-                    )
+                    );
+                    let right = self.instrument.render_note_into(
+                        sample,
+                        pitch,
+                        velocity,
+                        &mut buf_r,
+                        self.engine_hz,
+                    );
+                    left.map(|written| written.max(right.unwrap_or(0)))
                 }
             }
             .unwrap_or(0);
@@ -2952,7 +2972,7 @@ impl SfzTrackSource {
                 cap = cap.saturating_mul(2).min(ceiling);
                 continue;
             }
-            break (buf, got);
+            break (buf_l, buf_r, got);
         };
         // ⭐⭐ **释放族**（`trigger=release` / `release_key`；本片）：note-on 那一段写完之后，
         // 从 **松键那一帧**（`held`）起再叠一段释放采样。引擎侧 `note_off_with_sources`
@@ -2968,39 +2988,47 @@ impl SfzTrackSource {
                 let got = match seeds.as_ref() {
                     Some(seeds) => {
                         let probe = |cc: u8| seeds.get(usize::from(cc)).copied().unwrap_or(0);
-                        self.instrument.render_release_into_from_samples_with_cc(
+                        self.instrument
+                            .render_release_into_from_samples_stereo_with_cc(
+                                table,
+                                pitch,
+                                velocity,
+                                held,
+                                Some(occurrence),
+                                &mut scratch_l,
+                                &mut scratch_r,
+                                self.engine_hz,
+                                Some(&probe),
+                            )
+                    }
+                    None => self
+                        .instrument
+                        .render_release_into_from_samples_stereo_with_cc(
                             table,
                             pitch,
                             velocity,
                             held,
                             Some(occurrence),
-                            &mut scratch,
+                            &mut scratch_l,
+                            &mut scratch_r,
                             self.engine_hz,
-                            Some(&probe),
-                        )
-                    }
-                    None => self.instrument.render_release_into_from_samples(
-                        table,
-                        pitch,
-                        velocity,
-                        held,
-                        Some(occurrence),
-                        &mut scratch,
-                        self.engine_hz,
-                    ),
+                            None,
+                        ),
                 }
                 .unwrap_or(0);
                 let end = usize::try_from(held)
                     .unwrap_or(usize::MAX)
                     .saturating_add(got);
                 // 写满了 ⇒ 释放尾巴还没完 ⇒ 翻倍再试（上限同 `MAX_TAIL_SECONDS`）。
-                if end >= scratch.len() && (scratch.len() as u64) < ceiling {
-                    let next = (scratch.len().saturating_mul(2))
+                if end >= scratch_l.len() && (scratch_l.len() as u64) < ceiling {
+                    let next = (scratch_l.len().saturating_mul(2))
                         .min(usize::try_from(ceiling).unwrap_or(usize::MAX));
-                    scratch.resize(next.max(scratch.len() + 1), 0.0);
+                    let want = next.max(scratch_l.len() + 1);
+                    scratch_l.resize(want, 0.0);
+                    scratch_r.resize(want, 0.0);
                     continue;
                 }
-                written = written.max(end.min(scratch.len()));
+                written = written.max(end.min(scratch_l.len()));
                 break;
             }
         }
@@ -3010,15 +3038,19 @@ impl SfzTrackSource {
         //    `1.0` 是 IEEE 恒等 ⇒ 跳过乘法，让"调用方没给轨参数"的读数逐位不变。
         let track_gain = self.track_gain;
         if track_gain != 1.0 {
-            let limit = written.min(scratch.len());
-            for sample in &mut scratch[..limit] {
+            let limit = written.min(scratch_l.len());
+            for sample in &mut scratch_l[..limit] {
+                *sample *= track_gain;
+            }
+            for sample in &mut scratch_r[..limit] {
                 *sample *= track_gain;
             }
         }
         // ⚠ `written` 在解构里没有 `mut`：这里重绑定成可变值（后面还要用最大值语义）。
-        let written = written.max(1).min(scratch.len());
+        let written = written.max(1).min(scratch_l.len());
         let state = &mut self.notes[index];
-        state.scratch = scratch;
+        state.scratch_l = scratch_l;
+        state.scratch_r = scratch_r;
         state.rendered = written;
     }
 }
@@ -3064,7 +3096,8 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
             }
         }
         for note in &mut self.notes {
-            note.scratch = Vec::new();
+            note.scratch_l = Vec::new();
+            note.scratch_r = Vec::new();
             note.rendered = 0;
         }
         Ok(())
@@ -3099,7 +3132,10 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
             }
             self.ensure_rendered(index);
             let state = &self.notes[index];
-            let limit = state.rendered.min(state.scratch.len());
+            let limit = state
+                .rendered
+                .min(state.scratch_l.len())
+                .min(state.scratch_r.len());
             let lo = usize::try_from(window_start).unwrap_or(usize::MAX);
             let hi = usize::try_from(window_end).unwrap_or(usize::MAX).min(limit);
             for offset in lo..hi {
@@ -3111,19 +3147,25 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
                 if frame_in_block >= frames {
                     break;
                 }
-                let value = state.scratch[offset];
+                let value_l = state.scratch_l[offset];
+                let value_r = state.scratch_r[offset];
                 let base = frame_in_block * channels;
                 if gain_l == 1.0 && gain_r == 1.0 {
-                    // ⭐ 居中（绝大多数工程）：原来的"单声道铺到所有声道"，逐位不变。
-                    for channel in 0..channels {
-                        out[base + channel] += value;
+                    // ⭐ 居中（绝大多数工程）：左右各取自己的源声道；单声道样本两遍
+                    //    逐位相同 ⇒ 与"原来的单声道铺到所有声道"逐位不变。
+                    out[base] += value_l;
+                    if channels > 1 {
+                        out[base + 1] += value_r;
+                    }
+                    for channel in 2..channels {
+                        out[base + channel] += value_l;
                     }
                 } else {
                     // ⭐ `#255`：等功率声相。第 0 声道左、第 1 声道右，其余保持 0
                     //    （与 MIDI 振荡器路径 / 引擎乐器源逐声道口径相同）。
-                    out[base] += value * gain_l;
+                    out[base] += value_l * gain_l;
                     if channels > 1 {
-                        out[base + 1] += value * gain_r;
+                        out[base + 1] += value_r * gain_r;
                     }
                 }
             }
@@ -3722,5 +3764,80 @@ mod tests {
         assert!(summary.contains("unknown_opcodes=0"), "{summary}");
         assert!(summary.contains("warnings_truncated=no"), "{summary}");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ 立体声样本 ⇒ `SfzTrackSource` 的离线导出保留左右声道：
+    /// 左输出逐位等于声道 0 的单声道渲染，右输出逐位等于声道 1 的单声道渲染。
+    #[test]
+    fn the_export_source_keeps_stereo_sample_channels_separate() {
+        use yeban_render::render::AudioSource as _;
+
+        fn stereo_sample() -> InMemorySample {
+            let frames = 256usize;
+            let mut pcm = Vec::with_capacity(frames * 2);
+            for frame in 0..frames {
+                pcm.push(((frame * 7) % 61) as f32 / 61.0 - 0.5);
+                pcm.push(0.4 - ((frame * 5) % 47) as f32 / 47.0);
+            }
+            InMemorySample {
+                pcm: Arc::new(pcm),
+                channels: 2,
+                sample_hz: 48_000.0,
+                loop_points: None,
+            }
+        }
+
+        fn mono_sample(pcm: Vec<f32>) -> InMemorySample {
+            InMemorySample {
+                pcm: Arc::new(pcm),
+                channels: 1,
+                sample_hz: 48_000.0,
+                loop_points: None,
+            }
+        }
+
+        fn render(sample: InMemorySample) -> (Vec<f32>, Vec<f32>) {
+            let text = "<region> sample=a.wav key=60 pitch_keycenter=60\n";
+            let instrument = Arc::new(
+                SfzInstrument::load(text.to_owned(), &Default::default())
+                    .expect("夹具 SFZ 必须解析成功"),
+            );
+            let table = Arc::new(BTreeMap::from([("a.wav".to_owned(), sample)]));
+            let mut source = SfzTrackSource::new(instrument, &[(0, 256, 60, 127)], 48_000.0, 2)
+                .with_shared_samples(table, "stereo fixture".to_owned());
+            let mut out = vec![0.0_f32; 256 * 2];
+            source
+                .render_block(
+                    yeban_render::render::BlockContext {
+                        block_index: 0,
+                        first_frame: 0,
+                        frames: 256,
+                        channels: 2,
+                        sample_rate: 48_000,
+                        seed: 0,
+                    },
+                    &mut out,
+                )
+                .expect("离线导出源渲染必须成功");
+            let left = out.iter().step_by(2).copied().collect();
+            let right = out.iter().skip(1).step_by(2).copied().collect();
+            (left, right)
+        }
+
+        let stereo = stereo_sample();
+        let channel0: Vec<f32> = stereo.pcm.iter().step_by(2).copied().collect();
+        let channel1: Vec<f32> = stereo.pcm.iter().skip(1).step_by(2).copied().collect();
+        let (left, right) = render(stereo);
+        let (ref_left, _) = render(mono_sample(channel0));
+        let (_, ref_right) = render(mono_sample(channel1));
+
+        assert!(
+            left.iter().any(|value| value.abs() > 0.01)
+                && right.iter().any(|value| value.abs() > 0.01),
+            "夹具必须真的双声道出声"
+        );
+        assert_ne!(left, right, "左右声道必须不同（⛔ 不是声道 0 复制）");
+        assert_eq!(left, ref_left, "左输出必须逐位等于源声道 0");
+        assert_eq!(right, ref_right, "右输出必须逐位等于源声道 1");
     }
 }
