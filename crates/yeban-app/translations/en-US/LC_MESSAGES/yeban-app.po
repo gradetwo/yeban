@@ -573,6 +573,9 @@ msgstr "Collapse Chords"
 msgid "和弦展开"
 msgstr "Expand Chords"
 
+msgid "未落地（仅导出）"
+msgstr "Not applied (export only)"
+
 msgid "折叠和弦轨道"
 msgstr "Fold Chord Track"
 

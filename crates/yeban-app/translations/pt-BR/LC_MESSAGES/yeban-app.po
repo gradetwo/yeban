@@ -573,6 +573,9 @@ msgstr "Recolher acordes"
 msgid "和弦展开"
 msgstr "Expandir acordes"
 
+msgid "未落地（仅导出）"
+msgstr "Não aplicado (somente exportação)"
+
 msgid "折叠和弦轨道"
 msgstr "Recolher a faixa de acordes"
 

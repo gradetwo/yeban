@@ -573,6 +573,9 @@ msgstr "Réduire les accords"
 msgid "和弦展开"
 msgstr "Développer les accords"
 
+msgid "未落地（仅导出）"
+msgstr "Non appliqué (export uniquement)"
+
 msgid "折叠和弦轨道"
 msgstr "Replier la piste d'accords"
 

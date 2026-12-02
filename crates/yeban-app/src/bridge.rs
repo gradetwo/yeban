@@ -1224,8 +1224,8 @@ pub struct VisibleNotes {
     /// **为什么不给它消费者**（代价读数，⛔ 不是判断）：`ys` 已经是同一事实的像素形态
     /// （`pitch_lane` 一次乘法），宿主与 `.slint` 的绘制/命中路径都只读 `ys`；要真消费
     /// `rows` 就得新增 `note-rows` 属性 ＋ `apply_view` 里多一个写入点 ⇒ 会动
-    /// `tests/perf_draw_budget.rs` 的 `APPLY_VIEW_WRITE_SITE_BUDGET`（现 **108**）与
-    /// `PER_FRAME_ARRAY_REWRITE_BUDGET`（现 **7**）⇒ ⛔ 本单禁改那两个读数。
+    /// `tests/perf_draw_budget.rs` 的 `APPLY_VIEW_WRITE_SITE_BUDGET`（现 **113**，T-FIX-529：尖端实测已 112、预算 108 滞后 4，本单只加 1 处 `automation-lane-unapplied` 写点 ⇒ 113）与
+    /// `PER_FRAME_ARRAY_REWRITE_BUDGET`（现 **7**，T-FIX-529：新数组走写前 diff，同一 view 两次注入不换实例 ⇒ 不动）⇒ ⛔ 本单禁改那两个读数。
     /// （T-FIX-675：`has_micro_timing` 是本单新给的第 6 个注入 —— 它是**绘制面**
     /// （卷帘标记），不是 `rows` 那种已有像素形态的重复事实；当时预算为 108 / 75。）
     /// （T-FIX-1019：稳定数组写前 diff 后每帧换实例只剩 7 个滚动音符数组；
@@ -5277,7 +5277,7 @@ pub struct ViewState {
     /// 全部自动化泳道（非主总线轨道 → `AutomationTarget::Ord` 序），**含**折线顶点与
     /// `Path` 指令（见 [`crate::automation::AutomationLaneView`]）。
     ///
-    /// 这是自动化族唯一的权威投影产物；注入 `.slint` 的 9 个平行数组全部由它派生
+    /// 这是自动化族唯一的权威投影产物；注入 `.slint` 的 10 个平行数组全部由它派生
     /// （判据 `automation::vertices_follow_the_points_in_tick_order` 逐项对账）。
     /// 每一个顶点的值都来自模型的那一个求值入口 —— 本层没有插值实现
     /// （模块文档与判据 ⑧）。
@@ -7091,7 +7091,7 @@ impl ViewState {
     // 自动化泳道（`TrackV3::automation_lanes` 的消费形态）
     // ------------------------------------------------------------------
     //
-    // 9 个平行数组全部由 `self.automation_lanes` 派生 —— 只有一个事实源。
+    // 10 个平行数组全部由 `self.automation_lanes` 派生 —— 只有一个事实源。
     // 它们与 `.slint` 的属性**同名**（kebab-case），由 `host::apply_view` 单向注入；
     // 界面只做"取数组下标"，不做任何算术（位置与值都已经是逻辑像素 / 文本）。
 
@@ -7182,6 +7182,19 @@ impl ViewState {
         self.automation_lanes
             .iter()
             .map(|lane| lane.badge.clone())
+            .collect()
+    }
+
+    /// 泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。
+    ///
+    /// 与 [`crate::engine_host::unapplied_automation_lanes`] 同一个谓词 ⇒ 标 `true` 的
+    /// 泳道数按 `send-gain` / `device-param` / `macro` / `midi-cc` 四列与 breakdown
+    /// 逐条相等；`.slint` 侧据此拼标记文本（见 `ui/arrangement.slint`）。
+    #[must_use]
+    pub fn automation_lane_unapplied(&self) -> Vec<bool> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.unapplied)
             .collect()
     }
 

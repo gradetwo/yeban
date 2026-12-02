@@ -584,6 +584,9 @@ export component MainWindow inherits Window {
     in-out property <[string]> asset-pool-names: [];
     in-out property <[string]> automation-lane-axis-labels: [];
     in-out property <[string]> automation-lane-badges: [];
+    // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；`arrangement.slint`
+    // 侧拼「未落地（仅导出）」标记文本）。
+    in-out property <[bool]> automation-lane-unapplied: [];
     in-out property <[string]> automation-lane-labels: [];
     in-out property <[bool]> automation-lane-read-enabled: [];
     in-out property <[string]> automation-lane-target-keys: [];
@@ -2362,6 +2365,7 @@ export component MainWindow inherits Window {
                     automation-lane-band-heights: root.automation-lane-band-heights;
                     automation-lane-read-enabled: root.automation-lane-read-enabled;
                     automation-lane-badges: root.automation-lane-badges;
+                    automation-lane-unapplied: root.automation-lane-unapplied;
                     automation-path-commands: root.automation-path-commands;
                     scroll-x: root.roll-scroll-x * 1px;
                     // ⭐ T-FIX-860：横向滚动条的内容总长与拖动回调（宿主已就绪）。

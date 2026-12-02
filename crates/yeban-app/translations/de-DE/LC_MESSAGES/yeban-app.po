@@ -573,6 +573,9 @@ msgstr "Akkorde einklappen"
 msgid "和弦展开"
 msgstr "Akkorde ausklappen"
 
+msgid "未落地（仅导出）"
+msgstr "Nicht angewendet (nur Export)"
+
 msgid "折叠和弦轨道"
 msgstr "Akkordspur einklappen"
 

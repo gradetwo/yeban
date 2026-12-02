@@ -136,6 +136,7 @@ use yeban_engine::snapshot::{
 };
 use yeban_engine::stats_mirror::EngineStatsMirror;
 use yeban_engine::transport::{TransportMirror, TransportReading, TransportState};
+use yeban_model::AutomationLane;
 use yeban_model::AutomationTarget;
 use yeban_model::EntityId;
 use yeban_model::project::YebanProjectV1;
@@ -808,6 +809,32 @@ fn strip_output_gain_lands(
     StripField::from_name(name) == Some(StripField::OutputGainDb)
 }
 
+/// 单条自动化泳道是否计入未落地读数（T-FIX-529：`unapplied_automation_lanes` 的逐条谓词）。
+///
+/// 这是**唯一**的落点判断：[`unapplied_automation_lanes`]（计数）与自动化角标
+/// （`automation::AutomationLaneView::unapplied`，GUI 标记）**都**调它 ⇒ 角标数与
+/// breakdown 不可能各答一套（关掉的泳道不计也不标；`TrackVolume` / `TrackPan`
+/// 真的落地了，不计也不标）。
+///
+/// 落点口径与 [`EngineHost::publish_automation`] 的采样共用同一批谓词
+/// （[`send_gain_lands`] / [`strip_output_gain_lands`]）。
+#[must_use]
+pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationLane) -> bool {
+    if !lane.read_enabled {
+        return false;
+    }
+    match lane.target {
+        AutomationTarget::SendGain { edge_id, .. } => !send_gain_lands(project, edge_id),
+        AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        } => !strip_output_gain_lands(project, track_id, slot_index, param_index),
+        AutomationTarget::Macro { .. } | AutomationTarget::MidiCc { .. } => true,
+        AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => false,
+    }
+}
+
 /// 扫描工程里的自动化泳道，数出**实时引擎没有执行落点**的那些（任务单 `#259`）。
 ///
 /// 这是**唯一**的分类处：[`EngineHost::publish_automation`] 每跳调用它更新读数，
@@ -820,6 +847,11 @@ fn strip_output_gain_lands(
 /// 现在会变成假读数。⛔ 不是"删掉一个计数"：落点判断与 [`Self::publish_automation`]
 /// 的采样用的是**同一个**谓词。
 ///
+/// ⚠ ⭐ **T-FIX-529**：逐条的落点判断抽到 [`automation_lane_is_unapplied`]（角标与计数
+/// 共用）；本函数只剩"按目标分类累加"。`TrackVolume` / `TrackPan` 两臂永远走不到
+/// （谓词对它们恒 false），留着是为了让"分类"与目标枚举的穷举一一对应、改目标时
+/// 编译器逼着两处一起改。
+///
 /// 成本：O(轨道数 × 每条轨的泳道数)，**无分配**；与 `publish_automation` 自己的
 /// 采样循环同阶。⚠ 它是控制面 / UI 线程的纯函数，⛔ 不碰音频线程。
 #[must_use]
@@ -827,29 +859,15 @@ pub fn unapplied_automation_lanes(project: &YebanProjectV1) -> UnappliedAutomati
     let mut lanes = UnappliedAutomationLanes::default();
     for track in project.tracks.values() {
         for lane in track.automation_lanes.values() {
-            if !lane.read_enabled {
+            if !automation_lane_is_unapplied(project, lane) {
                 continue;
             }
             match lane.target {
-                AutomationTarget::SendGain { edge_id, .. } => {
-                    if !send_gain_lands(project, edge_id) {
-                        lanes.send_gain = lanes.send_gain.saturating_add(1);
-                    }
+                AutomationTarget::SendGain { .. } => {
+                    lanes.send_gain = lanes.send_gain.saturating_add(1);
                 }
-                AutomationTarget::DeviceParam {
-                    track_id,
-                    slot_index,
-                    param_index,
-                } => {
-                    // ⭐ **S1 第一片**：`output_gain_db`（含 `output_gain` / `fader_db` 拼写）
-                    // 且**这台设备就是该轨通道条的来源** ⇒ 实时侧有落点 ⇒ **不再**计入本读数。
-                    // 谓词与 [`EngineHost::publish_automation`] 的第四块**同一个函数**
-                    // （[`strip_output_gain_lands`]）⇒ 采样与读数不可能各答一套。
-                    // 其余名字（EQ／滤波／压缩、混响／卷积标量）与"不是通道条来源"的泳道
-                    // 照旧计数 —— 那仍是实话，⛔ 不是删掉一个计数。
-                    if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
-                        lanes.device_param = lanes.device_param.saturating_add(1);
-                    }
+                AutomationTarget::DeviceParam { .. } => {
+                    lanes.device_param = lanes.device_param.saturating_add(1);
                 }
                 AutomationTarget::Macro { .. } => {
                     lanes.macro_lanes = lanes.macro_lanes.saturating_add(1);

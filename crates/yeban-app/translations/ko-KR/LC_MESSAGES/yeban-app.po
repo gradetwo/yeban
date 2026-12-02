@@ -573,6 +573,9 @@ msgstr "코드 접기"
 msgid "和弦展开"
 msgstr "코드 펼치기"
 
+msgid "未落地（仅导出）"
+msgstr "미적용(내보내기만 해당)"
+
 msgid "折叠和弦轨道"
 msgstr "코드 트랙 접기"
 

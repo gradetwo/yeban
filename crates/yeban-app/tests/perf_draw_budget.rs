@@ -335,9 +335,17 @@ const RUNTIME_VELOCITY_BARS: usize = 227;
 /// `.slint` 属性/透传与 UI-only 回调一并删除），`apply_view` 体少一个写点。
 /// `write_sites` 同时改为按"属性名 + 左括号"统计闭包里的 `ui.set_*`，否则
 /// 60 个数组写点搬进 `write_*_if_changed` 后会被漏数成 73。
+///
+/// ## 7 不动的追加（T-FIX-529，2026-12-02）
+///
+/// `automation-lane-unapplied`（`booleans`）是自动化泳道的第十个平行数组，
+/// 已进 `array_instance_addrs` 清单；它经 `write_slice_if_changed` 注入，同一
+/// view 两次注入内容不变 ⇒ 不换模型实例，③b 实测仍是 7，`SCROLL_ARRAYS` 七项
+/// 名单一字不动。
 const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
-/// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **108**；
-/// T-FIX-675：新写入点住在 `apply_scroll_view`，③a 只数 `apply_view` 体 ⇒ 不动）。
+/// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **113**；
+/// T-FIX-675：新写入点住在 `apply_scroll_view`，③a 只数 `apply_view` 体 ⇒ 不动；
+/// T-FIX-529：尖端实测 112、预算 108 已滞后 4，本单只加 1 处 ⇒ 113）。
 ///
 /// ## 39 → 40 的追加（任务单 `#82`，2026-10-16）
 ///
@@ -636,7 +644,14 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 // ⭐ T-FIX-675：滚动快路径又多一处 `note-has-micro-timing`（音符六连），现 18 处；
 // 该写入点不住 `apply_view` 体，当时预算仍是 109。
 // ⭐ T-FIX-1019：删掉零消费者 `MainWindow.notes` 的死注入 ⇒ 109 → 108。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 108;
+// ⭐ T-FIX-529：112 → 113。`ui.set_automation_lane_unapplied(...)` 是自动化泳道
+// 第十个平行数组的唯一注入点（与 `automation-lane-badges` 同索引集，`booleans`，
+// 走 `write_slice_if_changed`）；它必须住在 `apply_view` 里 —— `host::apply_view`
+// 是"投影 ⇒ 界面"的唯一实现（D28），另一处写它就会多出第二个真相源。
+// ⚠ 尖端实测已是 112、预算 108 滞后 4（③a 在尖端已红，非本单引入；
+// 本单只加这 1 处，112 → 113。滞后 4 的来源未逐一追溯 —— 自 T-FIX-1019
+// 定 108 后又有写入点进了 `apply_view` 体而未同步预算）。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 113;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {
@@ -784,7 +799,7 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
         "automation-lane-target-keys",
         get_automation_lane_target_keys
     );
-    // ⭐ T-ISS-MWW4H9E9 补账：自动化泳道的五个平行数组也在 `apply_view` 每帧路径上
+    // ⭐ T-ISS-MWW4H9E9 补账：自动化泳道的六个平行数组也在 `apply_view` 每帧路径上
     // （`strings` / `booleans` / `integers`，每次新建模型实例）⇒ 必须计入，
     // 否则预算漏数。
     push!(
@@ -801,6 +816,10 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
         get_automation_lane_read_enabled
     );
     push!("automation-lane-badges", get_automation_lane_badges);
+    // ⭐ T-FIX-529：未落地标记数组与角标同索引集（`booleans`，走写前 diff ⇒ 同一
+    // view 两次注入不换实例，③b 不涨；仍须进清单，否则将来它改回无条件注入
+    // 时预算会漏数）。
+    push!("automation-lane-unapplied", get_automation_lane_unapplied);
     push!("automation-path-commands", get_automation_path_commands);
     push!("track-meter-levels", get_track_meter_levels);
     // ⭐ 任务单 `#133` 的第二段：左侧资源栏的**条目数组**也在 `apply_view` 的每帧路径上

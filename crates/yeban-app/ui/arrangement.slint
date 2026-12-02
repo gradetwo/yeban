@@ -170,7 +170,7 @@ export component ArrangementViewport inherits Rectangle {
 
     // ---- 自动化泳道（`T-FIX-227`：从死文件 `workspace/arrangement_view.slint` 搬进活视图）----
     //
-    // 九个平行数组全部由 `src/automation.rs` 的投影派生、`host::apply_view` 单向注入；
+    // 十个平行数组全部由 `src/automation.rs` 的投影派生、`host::apply_view` 单向注入；
     // 界面只按下标取数（位置与数值都已是逻辑像素 / 文本），⛔ 不做算术。
     // `automation-visible` 是 `Ctrl+Shift+A` / 菜单「视图 → 自动化泳道」的**唯一**开关，
     // 写者仍是宿主（`Action::ToggleAutomation` 与 `toggle-automation` 命令同一条落点）。
@@ -183,6 +183,9 @@ export component ArrangementViewport inherits Rectangle {
     in property <[length]> automation-lane-band-heights: [];
     in property <[bool]> automation-lane-read-enabled: [];
     in property <[string]> automation-lane-badges: [];
+    // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；角标文本由下
+    // 面的 `lane-badge-text` 按它拼「未落地（仅导出）」标记）。
+    in property <[bool]> automation-lane-unapplied: [];
     in property <[string]> automation-path-commands: [];
     // 点击泳道 = 增/改一个自动化点（宿主 `wire_automation_lane_click`）。
     // 坐标口径与死文件一致：x 是时间轴像素（tick 0 起，不含 scroll），
@@ -2282,6 +2285,13 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-lane";
                                 // 标签带单位与**当前值**（跟随播放头，见 `automation_labels_follow_playhead`）。
                                 accessible-label: root.automation-lane-labels[lane_index];
+                                // T-FIX-529：角标的合成文本（读关 / 录制臂 + 未落地标记），
+                                // 与下面 `UiText` 的 `text` 同一表达式 —— D-UI-9 同款：
+                                // 人看得见 ≠ 自动化读得到，`accessible-value` 是控制面读
+                                // 角标的唯一通道（上游 `ElementHandle` 没有 `accessible_name()`）。
+                                // 未落地时恒含 @tr("未落地（仅导出）")；已落地时就是原角标。
+                                property <string> lane-badge-text: root.automation-lane-unapplied[lane_index] ? (root.automation-lane-badges[lane_index] == "" ? @tr("未落地（仅导出）") : root.automation-lane-badges[lane_index] + " · " + @tr("未落地（仅导出）")) : root.automation-lane-badges[lane_index];
+                                accessible-value: self.lane-badge-text;
 
                                 Path {
                                     x: 0px;
@@ -2833,6 +2843,11 @@ export component ArrangementViewport inherits Rectangle {
                                 background: transparent;
                                 clip: true;
 
+                                // T-FIX-529：与泳道元素的 `lane-badge-text` 同一表达式
+                                // —— 标签层是 T-FIX-968 拆出的独立循环，须自算；未落地时
+                                // 恒含 @tr("未落地（仅导出）")，已落地时就是原角标。
+                                property <string> lane-badge-text: root.automation-lane-unapplied[lane_index] ? (root.automation-lane-badges[lane_index] == "" ? @tr("未落地（仅导出）") : root.automation-lane-badges[lane_index] + " · " + @tr("未落地（仅导出）")) : root.automation-lane-badges[lane_index];
+
                                 // 轴标签（单位 + 量程；自适应时带「自适应」）
                                 UiMonoText {
                                     x: Tokens.space-3;
@@ -2845,14 +2860,15 @@ export component ArrangementViewport inherits Rectangle {
                                     overflow: elide;
                                 }
 
-                                // 角标（读关 / 录制臂）；空串时不画。
+                                // 角标（读关 / 录制臂 + 未落地（仅导出）标记）；文本是本层
+                                // `lane-badge-text`（与泳道元素同一表达式；未落地时恒含标记，空串时不画）。
                                 UiText {
-                                    visible: root.automation-lane-badges[lane_index] != "";
+                                    visible: parent.lane-badge-text != "";
                                     x: 168px;
                                     y: 0px;
                                     width: parent.width - 168px;
                                     height: parent.height;
-                                    text: root.automation-lane-badges[lane_index];
+                                    text: parent.lane-badge-text;
                                     color: root.automation-lane-read-enabled[lane_index] ? Tokens.gold-deep : Tokens.ink-2;
                                     font-size: Tokens.font-size-xs;
                                     overflow: elide;

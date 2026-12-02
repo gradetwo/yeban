@@ -573,6 +573,9 @@ msgstr "Contraer acordes"
 msgid "和弦展开"
 msgstr "Expandir acordes"
 
+msgid "未落地（仅导出）"
+msgstr "No aplicado (solo exportación)"
+
 msgid "折叠和弦轨道"
 msgstr "Plegar la pista de acordes"
 

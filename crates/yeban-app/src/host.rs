@@ -1056,7 +1056,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_color_labels(),
         |model| ui.set_track_color_labels(model),
     );
-    // 自动化泳道：9 个平行数组全部来自 `automation.rs` 的投影。顶点已经是逻辑像素、
+    // 自动化泳道：10 个平行数组全部来自 `automation.rs` 的投影。顶点已经是逻辑像素、
     // 数值已经是格式化文本，因此这里只做"数组搬运"——`.slint` 侧零算术。
     write_strings_if_changed(
         ui.get_automation_lane_target_keys(),
@@ -1087,6 +1087,13 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.get_automation_lane_badges(),
         &view.automation_lane_badges(),
         |model| ui.set_automation_lane_badges(model),
+    );
+    // T-FIX-529：未落地标记（与 `automation_lane_badges` 同序；`.slint` 侧拼
+    // 「未落地（仅导出）」文本，见 `ui/arrangement.slint`）。
+    write_slice_if_changed(
+        ui.get_automation_lane_unapplied(),
+        &view.automation_lane_unapplied(),
+        |model| ui.set_automation_lane_unapplied(model),
     );
     apply_master(ui, view);
     // 电平：先重置成"与当前工程等长的静音"，再由 `apply_meters` 填真实读数（见模块文档）。

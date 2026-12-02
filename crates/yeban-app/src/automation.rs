@@ -303,6 +303,12 @@ pub struct AutomationLaneView {
     pub write_label: &'static str,
     /// 角标文本（`读关` / `● 触碰` / `读关 · ● 触碰` / 空串），界面直接画。
     pub badge: String,
+    /// 该泳道是否在实时侧没有落点（T-FIX-529）。
+    ///
+    /// 与 [`engine_host::unapplied_automation_lanes`] **同一个谓词**
+    /// （[`engine_host::automation_lane_is_unapplied`]）⇒ 界面角标的"未落地
+    /// （仅导出）"标记数与 breakdown 各列逐条相等；关掉的泳道不标。
+    pub unapplied: bool,
     /// 无障碍标签：`"{轨道} · {目标} 自动化 {值}{单位}"`（读关闭 / 空泳道有各自的分支）。
     pub label: String,
     /// 本投影的求值 tick（[`AUTOMATION_CURSOR_TICK`] 或注入值）。
@@ -820,6 +826,9 @@ fn project_lane(
         badge.push_str("● ");
         badge.push_str(write_label(lane.write_mode));
     }
+    // T-FIX-529：未落地标记与计数同一个谓词（`engine_host::automation_lane_is_unapplied`），
+    // 关掉的泳道谓词恒 false ⇒ 不标。
+    let unapplied = crate::engine_host::automation_lane_is_unapplied(project, lane);
     let commands = path_commands(&samples);
     Ok(AutomationLaneView {
         index,
@@ -841,6 +850,7 @@ fn project_lane(
         write_mode: lane.write_mode,
         write_label: write_label(lane.write_mode),
         badge,
+        unapplied,
         label: lane_label(&parts),
         cursor_tick,
         value_at_cursor,
