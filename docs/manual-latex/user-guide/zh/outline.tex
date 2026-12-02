@@ -1,0 +1,104 @@
+% 夜半用户手册（Yeban User Guide）— 全册大纲（中文）
+% T-DOC-001 第一批交付。结构逐章对应 en/outline.tex。
+% 小节标题在样章落地时按活尖端功能校准。
+
+\chapter{快速上手}
+\section{安装与首次启动}
+\subsection{安装包与源码构建}
+\subsection{首次启动与新手引导}
+\section{界面总览}
+\subsection{菜单栏与走带栏}
+\subsection{编曲区、检查器与音色库}
+\subsection{底部控制台与状态栏}
+\section{第一个工程}
+\subsection{新建空白工程与演示工程}
+\subsection{建轨、放片段、试听}
+\subsection{保存与导出第一个 WAV}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 独立走通「安装→启动→建轨→放片段→播放→导出」全流程。
+\paragraph{动手练习} 新建空工程，放一段演示音频片段在轨道 1，播放后导出 WAV，再用「文件→打开/恢复工程」重新打开核对。
+
+\chapter{工程}
+\section{新建、打开与保存}
+\section{工程文件与资产池}
+\section{模板：新建、另存为与工厂目录}
+\section{最近工程与恢复}
+\section{工程设置：采样率、速度、拍号}
+\section{撤销即版本：时光机}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 管理工程生命周期，理解 .yeban 容器与撤销链的关系。
+\paragraph{动手练习} 用模板新建工程，改动若干次后用时光机回到某一版，再另存为模板。
+
+\chapter{轨道与片段}
+\section{轨道类型与轨道头}
+\section{片段的创建、移动、复制与分割}
+\section{拉伸、合并与多选编辑}
+\section{片段参数与 Clip 激发矩阵}
+\section{跨轨拖动与换轨（若版本已提供）}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 在编曲区完成常规剪辑编排操作。
+\paragraph{动手练习} 用同一音源复制出 4 个片段，铺成 2 小节循环，并用 Ctrl+T 在播放头切分。
+
+\chapter{钢琴卷帘}
+\section{打开与视图导航}
+\section{音符录入、选择与移动}
+\section{力度、量化与音阶工具}
+\section{步进编辑与和弦辅助}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 在卷帘里写一段可直接播放的旋律。
+\paragraph{动手练习} 用步进编辑录入一小节 C 大调音阶，量化到 1/16 并试听。
+
+\chapter{录音与音频编辑}
+\section{录音流程与输入监测}
+\section{音频片段的裁剪、淡入淡出与交叉淡化}
+\section{素材池与音频资产管理}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 录一段音频并修整首尾、放进素材池复用。
+\paragraph{动手练习} 录 4 小节，裁掉空白头尾，给末尾加淡出后导出。
+
+\chapter{自动化与调制}
+\section{自动化曲线与写入模式}
+\section{参数绑定与 LFO}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 给一个参数画出随时间变化的自动化曲线。
+\paragraph{动手练习} 对某轨音量写一条 4 小节的淡入曲线并回放核对。
+
+\chapter{混音台概览}
+\section{通道条与插入链}
+\section{发送、总线与监听控制室}
+\section{与混音手册的分工}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 看清一路信号的走向并做基础平衡。
+\paragraph{动手练习} 给两条轨各加一个插入效果，用总线汇总后调整电平。
+
+\chapter{导出与分享}
+\section{WAV 导出}
+\section{分轨导出（Stems）}
+\section{工程打包与归档}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 按用途选择导出方式并核对产物。
+\paragraph{动手练习} 导出整轨 WAV 与分轨，对照文件名与样本数。
+
+\chapter{快捷键与命令速查}
+\section{与应用内速查同源的策略表}
+\section{按工作流分组的常用键}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 不看菜单完成高频操作。
+\paragraph{动手练习} 仅用键盘完成建轨、切分、播放、保存。
+
+\chapter{终端与自动化入口}
+\section{TUI}
+\section{CLI}
+\section{MCP}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 知道同一任务在三种入口下各怎么做。
+\paragraph{动手练习} 用 CLI 打开一个工程并导出 WAV，再用 MCP 查询工程状态。
+
+\chapter{故障排查}
+\section{无声}
+\section{设备与驱动}
+\section{工程打不开}
+\section{性能与内存门槛}
+\section{帮助主题映射}
+\paragraph{本章学完能做什么} 按症状分步骤定位常见问题。
+\paragraph{动手练习} 复现一次「无声」，按本章清单逐项排除。

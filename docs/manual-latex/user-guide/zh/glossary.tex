@@ -1,0 +1,70 @@
+% 夜半用户手册 — 术语表（中文正文；右列为英文对应术语）
+% T-DOC-001 第一批交付。新增术语请同步 en/glossary.tex。
+
+\section*{术语表}
+\addcontentsline{toc}{section}{术语表}
+
+\begin{description}
+  \item[工程（project）] 作品文件，扩展名 \texttt{.yeban}；一个容器装着轨道、片段、音符、设备链与所用素材。
+  \item[资产池（asset pool）] 工程内嵌的样本/素材集合，按内容哈希寻址，保存与导出时与工程同行。
+  \item[资产哈希（AssetHash）] 资产在池中的 SHA-256 身份。
+  \item[轨道（track）] 编曲区里的一行/一路，承载片段与设备链。
+  \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
+  \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
+  \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
+  \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
+  \item[力度（velocity）] 音符的强弱值。
+  \item[量化（quantize）] 把音符时间吸附到网格。
+  \item[步进编辑（step editing）] 按固定步长逐格录入音符。
+  \item[播放头（playhead）] 指示当前播放/编辑位置的时间游标。
+  \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
+  \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
+  \item[节拍器与预备拍（metronome / count-in）] 录音前给出的节拍提示。
+  \item[速度（tempo）] 以 BPM 表示的播放速度。
+  \item[拍号（time signature）] 每小节拍数与拍值。
+  \item[小节（bar / measure）] 按拍号划分的时间单位。
+  \item[编曲区（arrangement area）] 中部按行排列轨道、按列展开时间的主工作区。
+  \item[工作区（workspace）] 全景 / 现场激发 / 线性编曲 / 混音控制台四种界面布局，数字键 1--4 切换。
+  \item[检查器（inspector）] 左栏上半，显示选中轨的通道条与设备参数；I 显隐。
+  \item[音色库（sound library）] 左栏下半，浏览预置音色与 SFZ 音色库。
+  \item[设备链（device chain）] 一条轨上的乐器与效果器序列；在设备机架（F9）中查看与增删。
+  \item[乐器（instrument）] 产生声音的设备，如合成器、采样乐器、插件乐器。
+  \item[效果器（effect）] 改变已有声音的设备，如滤波、混响、压缩。
+  \item[合成器（synthesizer）] 由振荡器、滤波器、包络、LFO 等构成的发声引擎。
+  \item[振荡器（oscillator）] 产生基础波形的合成器模块。
+  \item[滤波器（filter）] 改变频谱的合成器模块。
+  \item[包络（envelope）] 参数随时间变化的轮廓，如振幅包络。
+  \item[LFO（低频振荡器）] 用于颤音、滤波摆动等周期性调制。
+  \item[调制矩阵（modulation matrix）] 把调制源连接到目标参数的路由表。
+  \item[预设（preset）] 可保存与加载的设备参数组合。
+  \item[SFZ] 一种采样乐器描述格式；夜半支持加载 SFZ 文件。
+  \item[JSFX / ysfx] 一种脚本化音频效果格式；夜半 GUI 支持注入 \texttt{.jsfx} 文件交由 ysfx 渲染。
+  \item[插件（plugin）] 外部乐器或效果模块。
+  \item[混音控制台（mixer console）] 底部页签，每轨一条通道条；X / F8 打开。
+  \item[通道条（channel strip）] 混音台里一路的音量、声像、插入与发送控制。
+  \item[插入链（insert chain）] 串接在通道信号路径上的效果器。
+  \item[发送（send）] 把一路信号的一份副本送往总线。
+  \item[总线（bus）] 接收多路发送并汇总的路径。
+  \item[监听控制室（control room）] 右侧面板，主控监听与响度读数；F4 显隐。
+  \item[静音 / 独奏（mute / solo）] 轨道头的两个开关：屏蔽该轨 / 只听该轨。
+  \item[自动化（automation）] 参数随时间变化的记录与回放；Cmd/Ctrl+Shift+A 显示泳道。
+  \item[Clip 激发矩阵（Clip Launch Matrix）] 以格子触发片段的 Session 视图；Tab / F5 切换。
+  \item[时光机（Time Machine）] 把撤销提交链画成图谱并回到任意版本的面板。
+  \item[提交图谱（history DAG）] 由每次编辑提交构成的有向无环图。
+  \item[操作日志（ops log）] 夜半把每次编辑记录为追加操作的日志。
+  \item[淡入 / 淡出（fade-in / fade-out）] 片段首尾增益的渐变。
+  \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
+  \item[分轨（stems）] 把工程按轨分别导出的音频文件。
+  \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
+  \item[工程打包（project archiving）] 把工程与所需素材打包归档。
+  \item[模板（template）] 可复用的工程骨架，可从模板新建或另存为模板。
+  \item[最近工程（recent projects）] 本机记录的近期打开工程列表。
+  \item[缺失样本（MissingSample）] SFZ 引用但资产池里没有的样本；登记后跳过该轨继续保存，不拒绝保存。
+  \item[回执（receipt）] 操作完成后给出的实测读数汇总，如导出分轨回执。
+  \item[判据（test criterion）] 自动化验收用的可断言检查项。
+  \item[TUI] 终端用户界面入口。
+  \item[CLI] 命令行入口，如 \texttt{yeban-app --open X.yeban --export-stems stems/}。
+  \item[MCP] 模型上下文协议入口，夜半对外提供 \texttt{yeban_*} 工具集。
+  \item[ULID] 实体的可排序唯一身份表示。
+  \item[帮助主题（help topic）] 应用内帮助锚点，用英文小写连字符命名。
+\end{description}
