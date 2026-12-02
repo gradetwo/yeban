@@ -516,9 +516,10 @@ fn a_landed_recording_reprojects_the_timeline_without_a_later_action() {
         "停录落地后时间线必须立刻出现新片段，而不是等下一次选轨/编辑"
     );
 }
-/// ⭐ **无音频轨**：录完了仍要保留片段与资产，但**不硬塞**到 MIDI/Aux/Master 上。
+/// ⭐ **T-FIX-331 新口径**：没有音频轨 ⇒ 不静默成功、不把片段塞进 `clip_pool`；
+/// 界面 `report_notice` 明确说“没有音频轨，录音未进工程”。
 #[test]
-fn a_recording_without_an_audio_track_is_pooled_but_not_placed() {
+fn a_recording_without_an_audio_track_is_refused_not_pooled() {
     let mut base = fixture_project();
     base.tracks
         .retain(|_, track| track.kind != TrackKind::Audio);
@@ -529,32 +530,34 @@ fn a_recording_without_an_audio_track_is_pooled_but_not_placed() {
             .any(|track| track.kind == TrackKind::Audio),
         "前置：夹具必须没有音频轨"
     );
-
+    let before_clip_pool = base.clip_pool.len();
     let (_tier1, ui, port) = assemble(base.clone());
+    let assets_before = port.assets().len();
     let scratch = Scratch::new("no-audio");
     let path = scratch.dir.join("pool-only.wav");
     record_once(&ui, &port, &base, &path);
 
     let after = port.project();
-    let before_ids: std::collections::BTreeSet<EntityId> = base.clip_pool.keys().copied().collect();
-    let new_ids: Vec<EntityId> = after
-        .clip_pool
-        .keys()
-        .copied()
-        .filter(|id| !before_ids.contains(id))
-        .collect();
-    assert_eq!(new_ids.len(), 1, "无音频轨时录音仍必须进 clip_pool");
-    assert!(
-        placements_of(&after, new_ids[0]).is_empty(),
-        "无音频轨时不得硬塞到任何轨道"
+    assert_eq!(
+        after.clip_pool.len(),
+        before_clip_pool,
+        "没有音频轨 ⇒ ⛔ 不许留下无人摆放的 clip_pool 孤儿"
     );
-    let clip_id = new_ids[0];
-    let ClipContent::Audio { asset, .. } = &after.clip_pool[&clip_id].content else {
-        panic!("录音片段必须是 ClipContent::Audio");
-    };
+    assert_eq!(
+        port.assets().len(),
+        assets_before,
+        "没有音频轨 ⇒ ⛔ 资产池不得登记未进工程的字节"
+    );
+    let placements = after
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .count();
+    assert_eq!(placements, 0, "时间线必须零变化");
+    let status = ui.get_module_status().to_string();
     assert!(
-        port.assets().iter().any(|(hash, _)| hash == asset),
-        "无音频轨时资产仍必须进端口资产池"
+        status.contains("没有音频轨"),
+        "界面必须明说没有音频轨（实测 status={status}）"
     );
 }
 

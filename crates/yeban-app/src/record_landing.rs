@@ -283,6 +283,9 @@ pub enum RecordLandingError {
         /// 调用方给的那个轨身份。
         track: EntityId,
     },
+    /// ⭐ 工程里没有音频轨 —— 录音已经落盘，但**没有地方可摆**（T-FIX-331）。
+    /// 这是落点方的响亮拒绝（⛔ 不是“成功但 placement=None”）。
+    NoAudioTrack,
 }
 
 impl std::fmt::Display for RecordLandingError {
@@ -314,6 +317,7 @@ impl std::fmt::Display for RecordLandingError {
                 "指定的目标轨 `{}` 不存在、不是音频轨、或就是主总线 ⇒ ⛔ 不摆放",
                 track.to_canonical_string()
             ),
+            Self::NoAudioTrack => f.write_str("工程里没有音频轨，录音未进工程"),
         }
     }
 }
@@ -334,8 +338,8 @@ impl From<AudioImportError> for RecordLandingError {
 pub enum RecordTarget {
     /// 落到这条音频轨。
     Track(EntityId),
-    /// 工程里**没有**音频轨 ⇒ 软处理：片段照常登记进 `clip_pool`＋资产池，
-    /// 摆放为 `None`（旧口径，见 [`plan_placement`]）。
+    /// 工程里**没有**音频轨 ⇒ 落点方在提交前响亮拒绝
+    /// （[`RecordLandingError::NoAudioTrack`]，见 [`plan_placement`]）。
     NoAudioTrack,
     /// 工程里有多条音频轨，但没有一条被选中／待录 ⇒ 响亮地拒绝。
     NoSelection,
@@ -359,6 +363,8 @@ pub fn audio_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
 ///
 /// 优先级（**第一条**命中的胜出）：
 /// 1. **待录**的音频轨（`armed` 里按调用方给的顺序 —— 调用方传 UI 行序）；
+///    多条待录时选中轨在待录集合里就按选中轨消歧，不在集合里 ⇒ `NoSelection`
+///    （T-FIX-331：⛔ 不按行序猜第一条）；
 /// 2. **选中**的音频轨（`selected`）；
 /// 3. 工程里**恰好只有一条**音频轨 ⇒ 就是它（没得选 ⇒ 不是"静默猜"）；
 /// 4. 否则 [`RecordTarget::NoSelection`]（响亮地拒绝，⛔ 不落到第一条）。
@@ -376,6 +382,14 @@ pub fn resolve_record_target(
     if audio.is_empty() {
         return RecordTarget::NoAudioTrack;
     }
+    // ⭐ T-FIX-331：多条待录 ⇒ 选中轨在待录集合里就按选中轨消歧；
+    // 不在集合里 ⇒ 拒绝，⛔ 不按行序猜。
+    if armed.iter().filter(|id| audio.contains(id)).count() > 1 {
+        return selected
+            .filter(|selected| armed.contains(selected) && audio.contains(selected))
+            .map(RecordTarget::Track)
+            .unwrap_or(RecordTarget::NoSelection);
+    }
     if let Some(track) = armed.iter().find(|id| audio.contains(id)) {
         return RecordTarget::Track(*track);
     }
@@ -391,7 +405,8 @@ pub fn resolve_record_target(
 /// ⭐ **停录成功之后的落地函数**（播放头取 0、无目标轨的兼容形态）。
 ///
 /// 它转调 [`land_recording_at`]，起点 tick 取 `0`、目标轨取
-/// [`RecordTarget::NoAudioTrack`]（片段照常登记，⛔ 不摆放）。
+/// [`RecordTarget::NoAudioTrack`] ⇒ 没有音频轨时响亮拒绝
+/// （[`RecordLandingError::NoAudioTrack`]，⛔ 不是“成功但不摆放”）。
 /// 产品路径走后者；保留本函数是为了**不打断**既有调用方与判据的签名。
 /// （本函数今天没有调用方；见 T-FIX-239 的收据。）
 ///
@@ -423,6 +438,8 @@ pub fn land_recording(
 /// ⛔ **不再**是停录时播放头在哪）。`target` 是起录时解析的目标轨
 /// （[`resolve_record_target`]）；多条音频轨且没有选择 ⇒
 /// [`RecordLandingError::NoTargetTrack`]（响亮地拒绝，⛔ 不静默落到第一条）。
+/// 没有音频轨 ⇒ [`RecordLandingError::NoAudioTrack`]（响亮地拒绝，
+/// ⛔ 不登记片段、不写资产池）。
 /// **0 帧** ⇒ [`RecordLandingError::EmptyRecording`]，工程一位不动（⛔ 不 AddClip、
 /// ⛔ 不摆放）。
 ///
@@ -433,7 +450,8 @@ pub fn land_recording(
 /// [`RecordLandingError::NoProject`] / [`RecordLandingError::Plan`] /
 /// [`RecordLandingError::EmptyRecording`] / [`RecordLandingError::Ticks`] /
 /// [`RecordLandingError::NoTargetTrack`] / [`RecordLandingError::TargetTrack`] /
-/// [`RecordLandingError::Refused`]。任何一种都意味着**工程一位没动**（或只有池没变）。
+/// [`RecordLandingError::NoAudioTrack`] / [`RecordLandingError::Refused`]。
+/// 任何一种都意味着**工程一位没动**（或只有池没变）。
 pub fn land_recording_at(
     port: &crate::undo::UndoPort,
     path: &Path,
@@ -445,6 +463,10 @@ pub fn land_recording_at(
     let plan = plan_recording(path, &project)?;
     if plan.facts.frames == 0 {
         return Err(RecordLandingError::EmptyRecording { path: plan.path });
+    }
+    // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮地拒绝（提交前；⛔ 不登记片段、不写资产池）。
+    if target == RecordTarget::NoAudioTrack {
+        return Err(RecordLandingError::NoAudioTrack);
     }
     let placement = plan_placement(&project, &plan, start_tick, target)?;
     let mut ops = plan.ops;
@@ -523,8 +545,9 @@ pub fn land_recording_at(
 ///
 /// - **哪条轨**：调用方起录时解析的 [`RecordTarget`]（见 [`resolve_record_target`]）。
 ///   `Track(id)` ⇒ 校验它存在＋是音频轨＋不是主总线，否则
-///   [`RecordLandingError::TargetTrack`]；`NoAudioTrack` ⇒ `Ok(None)`
-///   （工程里没有音频轨，无处可摆；如实登记，⛔ 不硬塞到别的轨）；
+///   [`RecordLandingError::TargetTrack`]；`NoAudioTrack` ⇒
+///   [`RecordLandingError::NoAudioTrack`]（工程里没有音频轨 ⇒ 响亮地拒绝，
+///   ⛔ 不登记片段、⛔ 不硬塞到别的轨）；
 ///   `NoSelection` ⇒ [`RecordLandingError::NoTargetTrack`]（响亮地拒绝，
 ///   ⛔ 不静默落到第一条音频轨）。
 ///   ⛔ 不挑 MIDI／Aux／Master：把音频片段摆到 MIDI 轨上渲染时仍然是静音
@@ -539,7 +562,8 @@ pub fn land_recording_at(
 ///   若未来两者不同，用工程率会把时长算成另一个秒数（同一口径见 MCP 的
 ///   `import_audio.rs`，它同样传 `facts.sample_rate`）。
 ///
-/// **没有音频轨** ⇒ `Ok(None)`：工程里无处可摆（如实登记，⛔ 不硬塞到别的轨）。
+/// **没有音频轨** ⇒ [`RecordLandingError::NoAudioTrack`]：工程里无处可摆，
+/// 响亮地拒绝（⛔ 不登记片段、⛔ 不硬塞到别的轨）。
 fn plan_placement(
     project: &YebanProjectV1,
     plan: &RecordingPlan,
@@ -557,7 +581,7 @@ fn plan_placement(
             }
             id
         }
-        RecordTarget::NoAudioTrack => return Ok(None),
+        RecordTarget::NoAudioTrack => return Err(RecordLandingError::NoAudioTrack),
         RecordTarget::NoSelection => return Err(RecordLandingError::NoTargetTrack),
     };
     let duration_ticks = project
@@ -692,6 +716,28 @@ mod tests {
         );
     }
 
+    /// ⭐ T-FIX-331：多条待录 ⇒ 选中轨在待录集合里就按选中轨消歧；
+    /// 不在集合里 ⇒ 拒绝，⛔ 不按行序猜。
+    #[test]
+    fn multiple_armed_tracks_use_selection_then_refuse() {
+        let (project, first, second) = two_audio_tracks_project();
+        assert_eq!(
+            resolve_record_target(&project, &[first, second], Some(second)),
+            RecordTarget::Track(second),
+            "⭐ 两条待录 + 选中第二条 ⇒ 按选中轨消歧"
+        );
+        assert_eq!(
+            resolve_record_target(&project, &[first, second], Some(first)),
+            RecordTarget::Track(first),
+            "⭐ 两条待录 + 选中第一条 ⇒ 按选中轨消歧"
+        );
+        assert_eq!(
+            resolve_record_target(&project, &[first, second], None),
+            RecordTarget::NoSelection,
+            "⭐ 两条待录但没有选中 ⇒ 拒绝，⛔ 不静默取第一条"
+        );
+    }
+
     /// ⭐ **T-FIX-239**：没有待录时，选中的音频轨是目标。
     #[test]
     fn selected_audio_track_wins_when_nothing_armed() {
@@ -732,7 +778,8 @@ mod tests {
         );
     }
 
-    /// ⭐ **T-FIX-239**：工程里没有音频轨 ⇒ `NoAudioTrack`（软处理：登记片段、不摆放）。
+    /// ⭐ **T-FIX-239 / T-FIX-331**：工程里没有音频轨 ⇒ `NoAudioTrack`
+    ///（落点方在提交前响亮拒绝，见 `RecordLandingError::NoAudioTrack`）。
     #[test]
     fn no_audio_track_is_no_audio_track() {
         let project = yeban_model::samples::default_project();

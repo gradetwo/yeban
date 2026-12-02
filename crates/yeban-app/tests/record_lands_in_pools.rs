@@ -32,7 +32,7 @@ use yeban_app::host;
 use yeban_app::host::RecordOutcomePort;
 use yeban_app::open::open_project_document_file;
 use yeban_app::record_device::SilenceFactory;
-use yeban_app::record_landing::{RecordTarget, land_recording_at};
+use yeban_app::record_landing::{RecordTarget, audio_track_ids, land_recording_at};
 use yeban_app::record_wav::{InputSource, RecordOptions, RecordPlan};
 use yeban_app::save_action::{SaveOutcome, SaveRequest, dispatch_save};
 use yeban_app::scene::DemoScene;
@@ -203,12 +203,14 @@ fn a_finished_recording_lands_in_the_clip_pool_and_the_container_asset_pool() {
     std::fs::write(&wav, &seed_bytes).expect("写一段真 WAV");
 
     let project = fixture_project();
+    // ⭐ T-FIX-331：`RecordTarget::NoAudioTrack` 现在是响亮拒绝，⛔ 不再是“只落池不摆放”
+    // 的旧口径；本判据要的是“落池”这一半 ⇒ 落到工程里第一条音频轨上。
+    let landing_target = RecordTarget::Track(audio_track_ids(&project)[0]);
     let before_clips = project.clip_pool.len();
     let (_tier1, ui, port) = assemble(project);
 
     // 停录那一跳的生产入口：把 WAV 落进 clip_pool 与资产池。
-    let landed =
-        land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音必须能落地");
+    let landed = land_recording_at(&port, &wav, NOW, 0, landing_target).expect("录音必须能落地");
     assert_eq!(landed.asset, seed_hash, "落地哈希取 WAV 字节 SHA-256");
 
     // ② clip_pool +1，新条目指向资产池里的 sha。

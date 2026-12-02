@@ -25,12 +25,14 @@
 use std::path::PathBuf;
 
 use yeban_app::open::{ProjectOpenOptions, audit_project_assets, open_project_archive_file};
-use yeban_app::record_landing::{RecordTarget, land_recording_at};
+use yeban_app::record_landing::{
+    RecordLandingError, RecordTarget, audio_track_ids, land_recording_at,
+};
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::container::ProjectArchive;
 use yeban_model::project::MediaKind;
 use yeban_model::samples::{default_project, filled_project, filled_project_assets};
-use yeban_model::{AssetHash, YebanProjectV1};
+use yeban_model::{AssetHash, EntityId, TrackKind, TrackV3, YebanProjectV1};
 
 const NOW: u64 = 1_760_000_000_000;
 
@@ -67,6 +69,22 @@ fn assemble(project: YebanProjectV1) -> UndoPort {
     )
 }
 
+/// 空工程 ＋ 一条音频轨：录音有地方可摆，同时保持“只有这一段新资产”的干净夹具。
+fn project_with_audio_track() -> YebanProjectV1 {
+    let mut project = default_project();
+    let id = EntityId::new();
+    project.tracks.insert(
+        id,
+        TrackV3 {
+            id,
+            name: "Audio".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        },
+    );
+    project
+}
+
 /// 从会话现场拼一份归档（= 保存时的那份输入）。
 fn archive_of(port: &UndoPort) -> ProjectArchive {
     ProjectArchive {
@@ -94,10 +112,10 @@ fn write_kick_wav(scratch: &Scratch) -> (PathBuf, AssetHash, usize) {
 fn a_landed_recording_is_indexed_in_project_assets() {
     let scratch = Scratch::new("index");
     let (wav, expected_hash, wav_len) = write_kick_wav(&scratch);
-    // `default_project()` 没有音频轨 ⇒ 落 `RecordTarget::NoAudioTrack`：
-    // 片段照常进 `clip_pool`、资产照常进池，只是不摆放（`plan_placement` 的旧口径）。
-    // 正是这个形态最干净地隔离"索引"这一件事。
-    let port = assemble(default_project());
+    // 空工程 ＋ 一条音频轨：片段有地方可摆，同时只有这一段新资产，最干净地隔离"索引"。
+    let project = project_with_audio_track();
+    let target = RecordTarget::Track(audio_track_ids(&project)[0]);
+    let port = assemble(project);
     assert!(
         !port
             .try_project()
@@ -107,8 +125,7 @@ fn a_landed_recording_is_indexed_in_project_assets() {
         "夹具前提：默认工程不该预先索引这段 WAV"
     );
 
-    let landed =
-        land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音必须能落地");
+    let landed = land_recording_at(&port, &wav, NOW, 0, target).expect("录音必须能落地");
     assert_eq!(landed.asset, expected_hash, "落地哈希取字节 SHA-256");
 
     let archive = archive_of(&port);
@@ -122,7 +139,7 @@ fn a_landed_recording_is_indexed_in_project_assets() {
     );
     assert_eq!(audit.pool, 1, "会话池里应恰好这一段录音");
     assert_eq!(audit.project_index, 1, "project.assets 里应恰好一条索引项");
-    // 没有音频轨 ⇒ 没有被摆放的引用，但索引与池必须成对。
+    // 已摆到那条音频轨；索引与池必须成对。
     assert!(
         audit.missing.is_empty(),
         "不应有「被引用但池里没有」的资产: {:?}",
@@ -167,8 +184,10 @@ fn a_landed_recording_is_indexed_in_project_assets() {
 fn the_double_registration_survives_a_save_round_trip() {
     let scratch = Scratch::new("roundtrip");
     let (wav, expected_hash, _) = write_kick_wav(&scratch);
-    let port = assemble(default_project());
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音必须能落地");
+    let project = project_with_audio_track();
+    let target = RecordTarget::Track(audio_track_ids(&project)[0]);
+    let port = assemble(project);
+    land_recording_at(&port, &wav, NOW, 0, target).expect("录音必须能落地");
 
     let archive = archive_of(&port);
     let project_path = scratch.join("saved.yeban");
@@ -201,7 +220,9 @@ fn landing_the_same_take_twice_does_not_duplicate_the_declaration() {
     let scratch = Scratch::new("idempotent");
     let (wav, expected_hash, _) = write_kick_wav(&scratch);
     // `filled_project()` 的 Audio 片段本来就引用这份 kick ⇒ 索引里**已有**该哈希。
-    let port = assemble(filled_project());
+    let project = filled_project();
+    let target = RecordTarget::Track(audio_track_ids(&project)[0]);
+    let port = assemble(project);
     assert!(
         port.try_project()
             .expect("project")
@@ -212,7 +233,7 @@ fn landing_the_same_take_twice_does_not_duplicate_the_declaration() {
 
     // 第一次落地：索引已有 ⇒ 不产 `Op::SetAsset`；会话池初始为空 ⇒ 补一次字节。
     let before = archive_of(&port);
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("落地必须成功");
+    land_recording_at(&port, &wav, NOW, 0, target).expect("落地必须成功");
     let first = archive_of(&port);
     assert_eq!(
         first.project.assets.len(),
@@ -231,7 +252,7 @@ fn landing_the_same_take_twice_does_not_duplicate_the_declaration() {
     );
 
     // 第二次落地：索引与池都已在 ⇒ 一位不动。
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("再次落地必须成功");
+    land_recording_at(&port, &wav, NOW, 0, target).expect("再次落地必须成功");
     let second = archive_of(&port);
     assert_eq!(
         second.project.assets.len(),
@@ -242,5 +263,38 @@ fn landing_the_same_take_twice_does_not_duplicate_the_declaration() {
         second.assets.len(),
         first.assets.len(),
         "第二次落地不得再登记字节"
+    );
+}
+
+/// ⭐ T-FIX-331 红对照：没有音频轨 ⇒ 可识别错误，`clip_pool`／资产池一位不动。
+#[test]
+fn no_audio_track_is_a_loud_error_and_changes_nothing() {
+    let scratch = Scratch::new("no-audio");
+    let (wav, expected_hash, _) = write_kick_wav(&scratch);
+    let port = assemble(default_project());
+    let before = archive_of(&port);
+    assert_eq!(before.project.clip_pool.len(), 0, "夹具前提：空池");
+    assert_eq!(before.assets.len(), 0, "夹具前提：空资产池");
+
+    let result = land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack);
+    assert!(
+        matches!(result, Err(RecordLandingError::NoAudioTrack)),
+        "没有音频轨必须返回 NoAudioTrack，⛔ 不许返回 placement=None 的假成功：{result:?}"
+    );
+    let after = archive_of(&port);
+    assert_eq!(
+        after.project.clip_pool.len(),
+        0,
+        "拒绝后 clip_pool 不得增加（实测 {}）",
+        after.project.clip_pool.len()
+    );
+    assert!(
+        !after.assets.iter().any(|(hash, _)| *hash == expected_hash),
+        "拒绝后资产池不得登记这段字节"
+    );
+    assert_eq!(
+        after.project.tracks.len(),
+        before.project.tracks.len(),
+        "拒绝后时间线／轨道数一位不动"
     );
 }

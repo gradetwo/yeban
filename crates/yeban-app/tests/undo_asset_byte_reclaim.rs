@@ -18,11 +18,12 @@
 use std::path::PathBuf;
 
 use yeban_app::open::audit_project_assets;
-use yeban_app::record_landing::{RecordTarget, land_recording_at};
+use yeban_app::record_landing::{RecordTarget, audio_track_ids, land_recording_at};
 use yeban_app::undo::{UiAction, UndoPort, UndoSession};
 use yeban_model::YebanProjectV1;
 use yeban_model::container::ProjectArchive;
 use yeban_model::samples::{default_project, filled_project_assets};
+use yeban_model::{EntityId, TrackKind, TrackV3};
 
 const NOW: u64 = 1_760_000_000_100;
 
@@ -56,6 +57,24 @@ fn port_of(project: YebanProjectV1) -> UndoPort {
     UndoPort::new(UndoSession::open("undo-reclaim", "yeban-app", project, NOW).expect("会话"))
 }
 
+/// 空工程 ＋ 一条音频轨：录音有地方可摆（⭐ T-FIX-331：`NoAudioTrack` 现在是
+/// 响亮拒绝，⛔ 不再是“只落池不摆放”的旧口径；本文件要的是“落池”这一半）。
+fn project_with_audio_track() -> (YebanProjectV1, RecordTarget) {
+    let mut project = default_project();
+    let id = EntityId::new();
+    project.tracks.insert(
+        id,
+        TrackV3 {
+            id,
+            name: "Audio".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        },
+    );
+    let target = RecordTarget::Track(audio_track_ids(&project)[0]);
+    (project, target)
+}
+
 fn write_kick_wav(scratch: &Scratch) -> (PathBuf, yeban_model::AssetHash, usize) {
     let (hash, bytes) = filled_project_assets()
         .into_iter()
@@ -87,9 +106,10 @@ fn archive_from_pool(
 fn undone_import_bytes_are_not_saved_but_redo_restores_them() {
     let scratch = Scratch::new("undo-redo");
     let (wav, hash, _len) = write_kick_wav(&scratch);
-    let port = port_of(default_project());
+    let (project, target) = project_with_audio_track();
+    let port = port_of(project);
 
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音落地");
+    land_recording_at(&port, &wav, NOW, 0, target).expect("录音落地");
     assert!(port.asset_bytes(&hash).is_some(), "落地后池里有字节");
     assert!(
         port.try_project()
@@ -168,8 +188,9 @@ fn undone_import_bytes_are_not_saved_but_redo_restores_them() {
 fn live_import_bytes_are_still_saved() {
     let scratch = Scratch::new("live");
     let (wav, hash, _len) = write_kick_wav(&scratch);
-    let port = port_of(default_project());
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音落地");
+    let (project, target) = project_with_audio_track();
+    let port = port_of(project);
+    land_recording_at(&port, &wav, NOW, 0, target).expect("录音落地");
     let saved_pool = port.assets_for_save();
     assert!(
         saved_pool.iter().any(|(h, _)| *h == hash),
@@ -185,8 +206,9 @@ fn saved_after_undo_reopens_cleanly_in_strict_mode() {
 
     let scratch = Scratch::new("reopen");
     let (wav, _hash, _len) = write_kick_wav(&scratch);
-    let port = port_of(default_project());
-    land_recording_at(&port, &wav, NOW, 0, RecordTarget::NoAudioTrack).expect("录音落地");
+    let (project, target) = project_with_audio_track();
+    let port = port_of(project);
+    land_recording_at(&port, &wav, NOW, 0, target).expect("录音落地");
     port.perform(UiAction::Undo);
 
     let saved_pool = port.assets_for_save();

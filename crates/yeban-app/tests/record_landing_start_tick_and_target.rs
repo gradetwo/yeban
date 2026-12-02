@@ -39,7 +39,7 @@ use yeban_app::record_device::InputSourceFactory;
 use yeban_app::record_wav::{InputSource, RecordOptions, RecordPlan};
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
-use yeban_model::samples::filled_project;
+use yeban_model::samples::{default_project, filled_project};
 use yeban_model::{ClipPlacement, EntityId, TrackKind, YebanProjectV1};
 
 const NOW: u64 = 1_760_000_000_000;
@@ -214,15 +214,14 @@ fn assemble(
 /// （模拟走带在录音期间前进）⇒ 停录（停录内同步落地）。
 ///
 /// `outcome` 为 `None` ⇒ 产品落点；`Some` ⇒ 观察端口。
-fn record_once(
+fn wire_record_for(
     ui: &yeban_app::ui::MainWindow,
     port: &Rc<UndoPort>,
     project: &YebanProjectV1,
     path: &std::path::Path,
     press: u64,
-    stop_at: u64,
     outcome: Rc<dyn host::RecordOutcomePort>,
-) {
+) -> Rc<Cell<u64>> {
     let _ = std::fs::remove_file(path);
     let playhead = Rc::new(Cell::new(press));
     let playhead_for_closure = Rc::clone(&playhead);
@@ -238,6 +237,19 @@ fn record_once(
         outcome,
         Rc::new(move || playhead_for_closure.get()),
     );
+    playhead
+}
+
+fn record_once(
+    ui: &yeban_app::ui::MainWindow,
+    port: &Rc<UndoPort>,
+    project: &YebanProjectV1,
+    path: &std::path::Path,
+    press: u64,
+    stop_at: u64,
+    outcome: Rc<dyn host::RecordOutcomePort>,
+) {
+    let playhead = wire_record_for(ui, port, project, path, press, Rc::clone(&outcome));
     ui.invoke_toggle_record();
     assert!(ui.get_recording(), "起录必须成功（工厂能开）");
     std::thread::sleep(Duration::from_millis(80));
@@ -529,6 +541,59 @@ fn landing_goes_to_the_armed_audio_track_not_the_first() {
     );
 }
 
+/// ⭐ **T-FIX-331**：录音控制端口已经装好后，Arm 走宿主状态（不只看 Slint 数组），
+/// 落点与宿主状态同源。
+#[test]
+fn host_arm_state_drives_landing_after_record_control_installed() {
+    let scratch = Scratch::new("host-arm");
+    let (project, _, second) = two_audio_tracks_project();
+    let (_tier1, ui, port) = assemble(project.clone());
+    let path = scratch.dir.join("take.wav");
+    let playhead = wire_record_for(
+        &ui,
+        &port,
+        &project,
+        &path,
+        PRESS_TICK,
+        Rc::new(host::UiRecordOutcome),
+    );
+    host::wire_track_arm(&ui);
+    let vox_row = find_vox_row(&ui, &project, second);
+    ui.invoke_track_arm_toggle(i32::try_from(vox_row).expect("行号"));
+    assert!(
+        ui.get_track_arms()
+            .row_data(vox_row)
+            .expect("track-arms 必须可读"),
+        "宿主状态翻转后界面必须同步显示待录"
+    );
+    ui.invoke_toggle_record();
+    assert!(ui.get_recording(), "起录必须成功");
+    std::thread::sleep(Duration::from_millis(80));
+    playhead.set(PRESS_TICK + ONE_BAR_TICKS);
+    std::thread::sleep(Duration::from_millis(80));
+    ui.invoke_toggle_record();
+    assert!(!ui.get_recording(), "停录后必须归零");
+    // ⭐ T-FIX-430：停录已改为**后台落盘**（轮询定时器驱动）。无头测试不跑事件循环，
+    // 须主动 pump 定时器，等摆放出现再断言（`record_once` 同款窗口）。
+    let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
+    while std::time::Instant::now() < settle_until {
+        slint::platform::update_timers_and_animations();
+        if !all_placements(&port.try_project().expect("会话在场")).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let landed = port.try_project().expect("会话在场");
+    let placements = all_placements(&landed);
+    assert_eq!(placements.len(), 1, "必须恰好一条摆放");
+    assert_eq!(
+        placements[0].0, second,
+        "宿主 Arm 的 Vox 轨必须是落点（实测 {}）",
+        placements[0].0
+    );
+}
+
 /// ⭐ **验收 ②''（旧式路径）**：无头装配／判据窗口里 `wire_aether_actions`
 /// 没接管时，待录按钮翻的是 `TrackData.armed`（`wire_aether_callbacks` 的
 /// 旧处理器）；落点方同样认它。
@@ -569,6 +634,72 @@ fn landing_goes_to_the_row_armed_audio_track_in_a_bare_window() {
     assert_eq!(
         track_id, second,
         "⭐ 待录 Vox 轨 ⇒ 必须落到 Vox（实测落到 {track_id}）"
+    );
+}
+
+/// ⭐ **T-FIX-331**：没有音频轨 ⇒ 录音不静默成功；`report_notice` 明确说
+/// “没有音频轨，录音未进工程”，`clip_pool`／资产池一位不动。
+#[test]
+fn recording_without_audio_track_is_loud_and_changes_nothing() {
+    let scratch = Scratch::new("no-audio-331");
+    let project = default_project();
+    assert!(
+        project
+            .tracks
+            .values()
+            .all(|track| track.kind != TrackKind::Audio),
+        "夹具前提：默认工程没有音频轨"
+    );
+    let (_tier1, ui, port) = assemble(project.clone());
+    let before = port.try_project().expect("会话在场");
+    let clip_before = before.clip_pool.len();
+    let assets_before = port.assets().len();
+    let outcome = Rc::new(SpyOutcome::default());
+    let path = scratch.dir.join("take.wav");
+    record_once(
+        &ui,
+        &port,
+        &project,
+        &path,
+        PRESS_TICK,
+        PRESS_TICK + ONE_BAR_TICKS,
+        outcome.clone(),
+    );
+
+    let reports = outcome.reports.borrow();
+    let errors: Vec<&String> = reports
+        .iter()
+        .filter_map(|report| report.as_ref())
+        .collect();
+    assert!(
+        !errors.is_empty(),
+        "没有音频轨 ⇒ 产品落点必须收到一条非空错误（实测 reports={reports:?}）"
+    );
+    assert!(
+        errors.last().expect("至少一条错误").contains("没有音频轨"),
+        "错误必须可识别为 NoAudioTrack：{}",
+        errors.last().expect("至少一条错误")
+    );
+    let after = port.try_project().expect("会话在场");
+    assert_eq!(
+        after.clip_pool.len(),
+        clip_before,
+        "⛔ 不许留一条无人摆放的 clip_pool 孤儿"
+    );
+    assert_eq!(
+        port.assets().len(),
+        assets_before,
+        "⛔ 资产池不得登记这段未进工程的字节"
+    );
+    assert_eq!(
+        after.tracks.len(),
+        before.tracks.len(),
+        "时间线／轨道数必须一位不动"
+    );
+    let status = ui.get_module_status().to_string();
+    assert!(
+        status.contains("没有音频轨"),
+        "界面 report_notice 必须明说没有音频轨（实测 status={status}）"
     );
 }
 

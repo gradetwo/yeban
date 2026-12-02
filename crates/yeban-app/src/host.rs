@@ -2621,16 +2621,28 @@ pub fn wire_track_arm(ui: &MainWindow) {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        let Some(idx) = usize::try_from(index).ok() else {
+        let Some(index) = usize::try_from(index).ok() else {
             return;
         };
+        // ⭐ T-FIX-331：录音控制已装 ⇒ 走宿主状态（Arm 切换写 `track_arms`，
+        // 落点解析读同一份）；未装 ⇒ 只翻 Slint 数组（旧行为）。
+        let handled = RECORD_CONTROL_FOR_ARM.with(|slot| {
+            let Some(control) = slot.borrow().as_ref().map(Rc::clone) else {
+                return false;
+            };
+            control.toggle_track_arm(&ui, index);
+            true
+        });
+        if handled {
+            return;
+        }
         let mut arms: Vec<bool> = ui.get_track_arms().iter().collect();
         let track_count = ui.get_track_ids().iter().count();
         if arms.len() < track_count {
             arms.resize(track_count, false);
         }
-        if idx < arms.len() {
-            arms[idx] = !arms[idx];
+        if index < arms.len() {
+            arms[index] = !arms[index];
         }
         ui.set_track_arms(booleans(&arms));
     });
@@ -10861,6 +10873,13 @@ struct CountInSession {
     deadline: std::time::Instant,
 }
 
+thread_local! {
+    /// T-FIX-331：承载当前录音控制的线程本地槽 —— Arm 切换先由此读宿主状态；
+    /// 落点解析优先用它（宿主状态），控制未装时回落到 Slint 数组。
+    static RECORD_CONTROL_FOR_ARM: RefCell<Option<Rc<RecordControl>>> =
+        const { RefCell::new(None) };
+}
+
 /// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
 ///
 /// 三个入口共用它：录音键（再次按下）、停止按钮、空格/播放键。它们都只做
@@ -10884,6 +10903,8 @@ struct RecordControl {
     /// 解析一次，`apply_stopped` 取走（`take`）后原样用；起录失败／停录后
     /// 为 `None`（⛔ 不许上一条 take 的目标轨漏进下一条）。
     target_track: std::cell::Cell<Option<crate::record_landing::RecordTarget>>,
+    /// ⭐ T-FIX-331：当前待录的轨道（宿主状态，Arm 切换时写，落点解析时读）。
+    track_arms: std::cell::RefCell<Vec<yeban_model::EntityId>>,
     /// ⭐ T-FIX-430：**待落盘的后台任务队列**。停录那一刻 `Recorder::stop_async` 立即返回
     /// 一个 [`crate::record_wav::RecordLanding`]（量化＋写盘在后台线程跑）入队，
     /// 由 [`Self::poll_landing`] 定时器按 FIFO 轮询；拿到结果才落工程、刷界面。⛔ 停录回调本身
@@ -11383,13 +11404,15 @@ impl RecordControl {
 
     /// ⭐ **本次 take 的目标轨**（T-FIX-239）：从 UI 的待录状态 ＋ 选中轨解析。
     ///
-    /// 待录有两个并存的事实源（**取并集**，按显示顺序对齐）：
+    /// 待录有三个并存的事实源（**取并集**，按显示顺序对齐）：
+    /// - **宿主**（T-FIX-331）：`RECORD_CONTROL_FOR_ARM` 里的 `track_arms`
+    ///   —— 录音控制已装时是第一来源；Arm 切换写它，落点解析读它；
     /// - **生产**：`track-arms`（`[bool]`，`wire_track_arm` 维护；`wire_aether_actions`
     ///   把 `track-toggle-arm` 转发到它）—— 生产装配里待录按钮只写这一处；
     /// - **旧式**：`ui.get_tracks()` 行里的 `armed`（`wire_aether_callbacks` 的旧
     ///   处理器翻它；生产装配里它恒为 `false`，只在无头装配／判据窗口里活着）。
     ///
-    /// 两者任一说"待录" ⇒ 待录。**非音频轨一律跳过**（种类以工程为准，⛔ 不以行文案为准）。
+    /// 三者任一说"待录" ⇒ 待录。**非音频轨一律跳过**（种类以工程为准，⛔ 不以行文案为准）。
     /// - 选中：`selected_track_id(ui)`（空串 ⇒ 没有选中）。
     ///
     /// 工程事实源 = 活端口里的那份（权威），没有 ⇒ 装配期冻结那份；两份都没有
@@ -11422,6 +11445,49 @@ impl RecordControl {
             return resolve_target_from(&shared.borrow(), &arms, &rows, selected);
         }
         RecordTarget::NoSelection
+    }
+
+    /// ⭐ T-FIX-331：翻转第 `index` 行的 Arm —— 只写宿主状态，随后把状态
+    /// 同步回 Slint 数组（`publish_track_arms`）。非音频轨不翻（落点解析
+    /// 只认音频轨，⛔ 不让 MIDI／Aux／Master 轨进待录集合）。
+    fn toggle_track_arm(&self, ui: &MainWindow, index: usize) {
+        let Some(project) = self.project.as_ref().map(|shared| shared.borrow()) else {
+            return;
+        };
+        let Some(id) = project.display_track_ids().get(index).copied() else {
+            return;
+        };
+        if !project
+            .tracks
+            .get(&id)
+            .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio)
+        {
+            return;
+        }
+        {
+            let mut track_arms = self.track_arms.borrow_mut();
+            if let Some(position) = track_arms.iter().position(|armed| *armed == id) {
+                track_arms.remove(position);
+            } else {
+                track_arms.push(id);
+            }
+        }
+        self.publish_track_arms(ui);
+    }
+
+    /// ⭐ T-FIX-331：把宿主 `track_arms` 写回 Slint 的 `track-arms` 数组
+    /// （按显示顺序对齐；两边同源，⛔ 不各自演进）。
+    fn publish_track_arms(&self, ui: &MainWindow) {
+        let Some(project) = self.project.as_ref().map(|shared| shared.borrow()) else {
+            return;
+        };
+        let track_arms = self.track_arms.borrow();
+        let arms: Vec<bool> = project
+            .display_track_ids()
+            .iter()
+            .map(|id| track_arms.contains(id))
+            .collect();
+        ui.set_track_arms(booleans(&arms));
     }
 
     /// 起录结果的产品落点：失败 ⇒ `recording` 保持 false，错误照常上报。
@@ -11484,7 +11550,15 @@ fn resolve_target_from(
             }
             let by_arms_array = arms.get(*index).copied().unwrap_or(false);
             let by_row = rows.get(*index).is_some_and(|row| row.armed);
-            by_arms_array || by_row
+            // ⭐ T-FIX-331：宿主状态是第一来源（控制已装时）：它与 Slint 数组
+            // 同源（`publish_track_arms` 每次翻转都同步写回），但不依赖 UI
+            // 数组的刷新时序。控制未装时回落到 UI 读数。
+            let by_host = RECORD_CONTROL_FOR_ARM.with(|slot| {
+                slot.borrow()
+                    .as_ref()
+                    .is_some_and(|control| control.track_arms.borrow().contains(id))
+            });
+            by_host || by_arms_array || by_row
         })
         .map(|(_, id)| *id)
         .collect();
@@ -11502,6 +11576,31 @@ fn install_record_control(
 ) -> (Rc<RefCell<crate::record_wav::Recorder>>, Rc<RecordControl>) {
     let recorder = Rc::new(RefCell::new(crate::record_wav::Recorder::new()));
     RECORDER_FOR_SWITCH.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&recorder)));
+    // ⭐ T-FIX-331：安装时按界面现有 Arm 状态给宿主状态播种（`wire_aether_actions`
+    // 的转发装在录音控制之前；直接翻过 Arm 的窗口进来时这里必须接住）。
+    let track_arms: Vec<yeban_model::EntityId> = project
+        .as_ref()
+        .map(|shared| shared.borrow())
+        .map(|project| {
+            let arms: Vec<bool> = ui.get_track_arms().iter().collect();
+            let rows: Vec<_> = ui.get_tracks().iter().collect();
+            project
+                .display_track_ids()
+                .iter()
+                .enumerate()
+                .filter(|(index, id)| {
+                    let is_audio = project
+                        .tracks
+                        .get(id)
+                        .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio);
+                    is_audio
+                        && (arms.get(*index).copied().unwrap_or(false)
+                            || rows.get(*index).is_some_and(|row| row.armed))
+                })
+                .map(|(_, id)| *id)
+                .collect()
+        })
+        .unwrap_or_default();
     let control = Rc::new(RecordControl {
         recorder: Rc::clone(&recorder),
         ui: slint::ComponentHandle::as_weak(ui),
@@ -11517,6 +11616,8 @@ fn install_record_control(
         count_in_watch: slint::Timer::default(),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
         target_track: std::cell::Cell::new(None),
+        // ⭐ T-FIX-331：当前待录的轨道（安装时按界面 Arm 状态播种）。
+        track_arms: std::cell::RefCell::new(track_arms),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。
         pending_landing: std::cell::RefCell::new(std::collections::VecDeque::new()),
         poll_timer: slint::Timer::default(),
@@ -11526,6 +11627,11 @@ fn install_record_control(
         live_ui_active: std::cell::Cell::new(false),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
+    // ⭐ T-FIX-331：Arm 切换／落点解析由此找到当前录音控制；控制随装配走，
+    // ⛔ 不另持一份录音状态。
+    RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
+    // ⭐ T-FIX-331：安装时把播种得到的宿主状态写回界面（与 Slint 数组同源）。
+    control.publish_track_arms(ui);
     // ⭐ T-FIX-508：UI 线程上的 500 ms 输入看门狗。回调只持 `Weak`，不把
     // `RecordControl` 自己的引用计数抬成环；`Timer` 存在 `control` 字段里保活，
     // 控制端口随 `wire_transport` 的局部 Rc 活到本次装配结束。
@@ -11582,7 +11688,10 @@ enum RecordToggle {
 fn apply_record_outcome(ui: &MainWindow, error: Option<String>) {
     if let Some(reason) = error {
         eprintln!("[yeban-app] 录音: {reason}");
-        let human = if reason.contains("没有进工程") {
+        // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮拒绝，文件仍在磁盘上，工程一位不动。
+        let human = if reason.contains("没有音频轨") {
+            "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。".to_owned()
+        } else if reason.contains("没有进工程") {
             "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。".to_owned()
         } else if reason.contains("录音输入中断") {
             "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。".to_owned()
