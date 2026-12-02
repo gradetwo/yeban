@@ -392,10 +392,24 @@ export component DrumGenDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-bars-input := ImeAwareTextInput {
+            drum-gen-bars-knob := Knob {
                 x: 476px;
+                y: 138px;
+                width: 44px;
+                height: 44px;
+                minimum: 1.0;
+                maximum: 16.0;
+                value: root.bars.is-float() ? root.bars.to-float() : 4.0;
+                a11y-id: "drum-gen-bars-knob";
+                a11y-label: @tr("小节数（1–16）");
+                a11y-value: root.bars;
+                changed(v) => { root.bars = Math.round(v); }
+            }
+
+            drum-gen-bars-input := ImeAwareTextInput {
+                x: 528px;
                 y: 148px;
-                width: 160px;
+                width: 108px;
                 height: 24px;
                 text <=> root.bars;
                 single-line: true;

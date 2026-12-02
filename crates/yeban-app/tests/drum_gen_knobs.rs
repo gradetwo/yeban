@@ -1,6 +1,7 @@
-//! T-FIX-2002076：鼓机生成对话框大旋钮（`drum-gen-complexity-knob` /
-//! `drum-gen-intensity-knob` / `drum-gen-swing-knob`）实机指针拖动与文本框双向同步，
-//! 并驱动真实鼓机生成提交。
+//! T-FIX-2002076 / T-FIX-674：鼓机生成对话框四颗大旋钮
+//! （`drum-gen-complexity-knob` / `drum-gen-intensity-knob` /
+//! `drum-gen-swing-knob` / `drum-gen-bars-knob`）实机指针拖动与文本框双向同步，
+//! 并驱动真实鼓机生成提交。`bars` 一颗是 T-FIX-674 返工时补上的第四颗。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -40,6 +41,7 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
         ("drum-gen-complexity-knob", "drum-gen-complexity-input"),
         ("drum-gen-intensity-knob", "drum-gen-intensity-input"),
         ("drum-gen-swing-knob", "drum-gen-swing-input"),
+        ("drum-gen-bars-knob", "drum-gen-bars-input"),
     ] {
         let knob = port
             .tree()
@@ -89,6 +91,17 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
     assert!(
         (500..=700).contains(&swing_val) && swing_val > 500,
         "向上拖动摇摆旋钮后应增大且落在 500..=700，实际 {swing_val}"
+    );
+    let bars_before: u32 = 4;
+    let bars_val: u32 = port
+        .ui()
+        .get_drum_gen_bars()
+        .as_str()
+        .parse()
+        .expect("小节数必须是整数");
+    assert!(
+        (1..=16).contains(&bars_val) && bars_val > bars_before,
+        "向上拖动小节旋钮后应增大且落在 1..=16，实际 {bars_val}"
     );
 
     let before_undoable = undo.display().undoable;

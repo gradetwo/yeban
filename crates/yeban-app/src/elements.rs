@@ -3378,6 +3378,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "drum-gen-bars-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "小节数大旋钮（1..=16，与 drum-gen-bars-input 双向同步）",
+            false,
+        );
+        registry.add(
             "drum-gen-complexity-input",
             ElementKind::TextInput,
             "dialogs/drum_gen_dialog.slint",
