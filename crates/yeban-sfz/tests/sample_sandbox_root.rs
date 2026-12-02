@@ -9,7 +9,10 @@
 use std::path::PathBuf;
 
 use yeban_sfz::error::SfzError;
-use yeban_sfz::instrument::{resolve_sample_under_root, validate_sample_path};
+use yeban_sfz::instrument::{
+    library_root_for_sfz, resolve_sample_under_root, resolve_sample_under_roots,
+    validate_sample_path,
+};
 
 /// 一次性临时根：进程 id ＋ 纳秒 ＋ tag，⛔ 不引第三方 crate。
 fn temp_root(tag: &str) -> PathBuf {
@@ -139,4 +142,34 @@ fn dotdot_and_missing_files_are_loud() {
         resolve_sample_under_root(&root, "samples/missing.wav").expect_err("缺文件必须报错"),
         SfzError::SampleInvalidPath { .. }
     ));
+}
+
+/// ⭐ T-FIX-444：标准 SFZ 库布局（`Programs/` 与 `Samples/` 同级）里，
+/// `sample=..\Samples\...` 是**库内**合法路径；`../..` 越出库根仍必须判逃逸。
+#[test]
+fn library_layout_allows_programs_parent_samples_but_rejects_outside() {
+    let library = temp_root("library");
+    std::fs::create_dir_all(library.join("Programs")).expect("mkdir Programs");
+    std::fs::create_dir_all(library.join("Samples")).expect("mkdir Samples");
+    let sample = library.join("Samples/x.wav");
+    std::fs::write(&sample, b"RIFF").expect("write sample");
+    let sfz = library.join("Programs/prog.sfz");
+    std::fs::write(&sfz, b"<region> sample=..\\Samples\\x.wav key=60").expect("write sfz");
+
+    let base = sfz.parent().expect("sfz parent");
+    let root = library_root_for_sfz(&sfz);
+    assert_eq!(root, library, "库根应是含 Programs/Samples 的公共父目录");
+    let resolved = resolve_sample_under_roots(base, &root, "..\\Samples\\x.wav")
+        .expect("库内 ..\\Samples 必须可解析");
+    assert_eq!(
+        resolved,
+        sample.canonicalize().expect("canonicalize sample")
+    );
+
+    let error = resolve_sample_under_roots(base, &root, "..\\..\\etc\\passwd")
+        .expect_err("越出库根的 .. 必须被拒绝");
+    assert!(
+        matches!(error, SfzError::SampleEscape { .. }),
+        "实际 {error:?}"
+    );
 }

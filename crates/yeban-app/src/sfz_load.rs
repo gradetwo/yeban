@@ -158,7 +158,6 @@ use yeban_model::EntityId;
 use yeban_render::wav::WavError;
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::is_builtin_silence_sample;
-use yeban_sfz::instrument::resolve_sample_under_root;
 use yeban_sfz::notation::{NotationDetection, NotationMissReason};
 use yeban_sfz::parser::Warning;
 use yeban_sfz::parser::{IncludeIssue, ParseLimits};
@@ -1729,106 +1728,37 @@ pub fn region_sample_for(
 /// ⭐ 任务单 `#205`：`\` 先按**分隔符**归一成 `/`（见 [`normalize_sample_path`]），
 /// 然后再判相对／绝对。⭐ 这是**唯一**的归一插入点：`--sfz` 的探测／导出
 /// （[`region_sample_for`]）与摊平表管线（[`decode_sfz_plan`]）都经过这里。
-/// ⛔ **不允许**在这里"补一个 join 就算"：交 [`resolve_sample_under_root`]（根内 canonicalize
-/// 判定），那是 yeban-sfz 侧唯一收口。
+/// ⛔ **不允许**在这里"补一个 join 就算"：交
+/// [`yeban_sfz::instrument::resolve_sample_under_roots`]（库根内 canonicalize 判定），
+/// 那是 app / MCP 共用的唯一收口。
 ///
-/// ⭐ T-FIX-1137（与 MCP 的 T-FIX-266 同口径）：SFZ 位于 `Programs` 目录时，
-/// 沙箱根取 **instrument 根**（`Programs` 的父目录），`sample=` 里的 `..`
-/// 先抵一份上层额度再归约（`Programs/../Samples` 可读）；其它布局仍以 SFZ
-/// 所在目录为根，⛔ 不扩大沙箱。归约后的逻辑路径不再含 `..`，再交
-/// [`resolve_sample_under_root`] 做 NUL／盘符／`canonicalize + starts_with`
-/// 判定 —— 符号链接逃逸仍由它兜底。
+/// ⭐ T-FIX-444：库根由 [`yeban_sfz::instrument::library_root_for_sfz`] 找出
+/// （最近的、同时含 `Programs/` 与 `Samples/` 的祖先）。相对路径仍按 SFZ 父目录
+/// 拼接，因此标准布局的 `Programs/../Samples/x.wav` 可读；`../../etc` 仍判逃逸。
 ///
 /// # Errors
 ///
-/// 逃逸（`..` 超出 instrument 根 / Windows 驱动器相对路径 / 规范化后落在根外，
-/// 含符号链接）⇒ [`SfzError::SampleEscape`]；路径不可规范化（不存在、权限不足）
-/// 或含 NUL ⇒ [`SfzError::SampleInvalidPath`]。调用方必须**响亮**处理（⛔ 不许静默回退成"能读"）。
+/// 逃逸（相对 `..` 越出库根 / Windows 驱动器相对路径 / 规范化后落在根外，
+/// 含符号链接）⇒ [`SfzError::SampleEscape`]；根外**不存在**的绝对路径 ⇒
+/// [`SfzError::SampleAbsolutePath`]；空串、含 NUL 或其它不可规范化错误 ⇒
+/// [`SfzError::SampleInvalidPath`]。
+///
+/// ⭐ 库根内**不存在**的样本**不是错误**：返回词法候选，交调用方按缺样本诊断
+/// （⛔ 不许静默回退成"能读"）。
 fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzError> {
-    // ⚠ `normalize_sample_path` 交的是 `Cow<Path>`：词法判定（`C:x` / `C:/x`）与
-    //    `resolve_sample_under_root`（吃 `&str`）都要看**字符串**形态，这里一次定成
-    //    `String`，避免在两种视图之间来回转换。
+    // ⭐ T-FIX-444：沙箱根提升到库根（含 `Programs/` + `Samples/` 的目录），
+    // 但相对路径仍按 SFZ 父目录拼接；`Programs/../Samples` 合法，
+    // `../../etc` 仍由 `resolve_sample_under_roots` 判逃逸。
     let normalized = normalize_sample_path(sample)
         .into_owned()
         .to_string_lossy()
         .into_owned();
-    let sfz_dir = sfz_path
+    let base = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    // ⭐ T-FIX-1137（与 MCP 的 T-FIX-266 同口径）：厂商库的惯用布局是
-    // `Programs/*.sfz` + `../Samples/*.wav`（实测：Karoryfer Big Rusty Drums）。
-    // SFZ 位于 `Programs` 目录时沙箱根取 **instrument 根**（即 `Programs` 的父目录）；
-    // 其它布局仍以 SFZ 所在目录为根，⛔ 不扩大沙箱。
-    let root = if sfz_dir.file_name().is_some_and(|name| name == "Programs") {
-        sfz_dir
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .map_or_else(|| sfz_dir.clone(), Path::to_path_buf)
-    } else {
-        sfz_dir.clone()
-    };
-    // ⚠ 词法归一（`\` ⇒ `/`）在 `resolve_sample_under_root` 内部**再做一遍**：那个函数
-    //    是独立 API（yeban-sfz 外部也要用），不能依赖调用方先归一。
-    //
-    // ⭐ 先把两种 Windows 形**就地**判死（口径与 yeban-sfz 的 `validate_sample_path`
-    //    逐条对齐）：`C:/x` ⇒ `SampleAbsolutePath`；`C:x`（驱动器相对，Windows 上落点是
-    //    "该盘的当前目录"，⛔ 不可约束）⇒ `SampleEscape`。否则这两类在 Unix 上会被拼成
-    //    `<sfzdir>/C:/x` 这种作者没写过的路径。
-    if is_windows_drive_absolute(Path::new(&normalized)) {
-        return Err(SfzError::SampleAbsolutePath {
-            path: sample.display().to_string(),
-        });
-    }
-    if normalized.as_bytes().get(1) == Some(&b':')
-        && normalized
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphabetic)
-    {
-        return Err(SfzError::SampleEscape {
-            path: sample.display().to_string(),
-        });
-    }
-    // ⭐ T-FIX-1137：`..` 先抵上层额度再归约（MCP T-FIX-266 口径）。
-    // `up_budget` = 从 SFZ 目录回到根所需的上层数（Programs 布局为 1，其它为 0）。
-    // 额度内的 `..` 抵掉；额度外的 `..` 弹已归约的组件；弹空即越界 ⇒ `SampleEscape`。
-    // 归约后的逻辑路径不再含 `..`，再交 [`resolve_sample_under_root`]（共享收口）。
-    //
-    // ⚠ 绝对路径（`/...`）⛔ 不走这条归约：app 的既有语义（`#205`）是"根内绝对路径
-    // 原样使用"，由收口按规范化后落点判定（根内放行、根外 `SampleEscape`）；MCP
-    // 全拒绝对路径是它自己的更严口径，本单对齐的是 Programs 根 + up-budget，
-    // 不是照抄它。`RootDir`／`Prefix` 组件在这里同样原样交收口，⛔ 不在这里判死。
-    if Path::new(&normalized).is_absolute() {
-        return resolve_sample_under_root(&root, &normalized);
-    }
-    let mut up_budget = usize::from(root != sfz_dir);
-    let mut parts: Vec<&str> = Vec::new();
-    for component in Path::new(&normalized).components() {
-        match component {
-            std::path::Component::Normal(part) => {
-                let part = part.to_str().ok_or_else(|| SfzError::SampleInvalidPath {
-                    path: sample.display().to_string(),
-                })?;
-                parts.push(part);
-            }
-            std::path::Component::ParentDir => {
-                if up_budget > 0 {
-                    up_budget -= 1;
-                } else if parts.pop().is_none() {
-                    return Err(SfzError::SampleEscape {
-                        path: sample.display().to_string(),
-                    });
-                }
-            }
-            std::path::Component::CurDir => {}
-            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
-                return resolve_sample_under_root(&root, &normalized);
-            }
-        }
-    }
-    let logical = parts.join("/");
-    resolve_sample_under_root(&root, &logical)
+    let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
+    yeban_sfz::instrument::resolve_sample_under_roots(&base, &root, &normalized)
 }
 
 /// 解析失败时的**可判别理由**（`#83` 口径；T-FIX-1137 起逃逸单独成档）：
@@ -1876,8 +1806,8 @@ fn classify_resolve_error(sfz_path: &Path, raw: &str, error: &SfzError) -> Sampl
 /// * POSIX `/x/y`：`Path::is_absolute()` 为真 ⇒ 原样（既有口径，⛔ 不拼 SFZ 目录）。
 /// * Windows 盘符 `C:\x` ⇒ `C:/x`：Unix 上 `Path::is_absolute()` 为假，但它显然不是
 ///   "相对 SFZ 目录"的路径；join 会造出 `<sfzdir>/C:/x` 这种作者没写过的路径。因此
-///   [`is_windows_drive_absolute`] 把它认成**外来绝对路径**原样交出 —— 读取失败时错误
-///   消息里是 `C:/x`，不伪装成本地文件。
+///   Windows 盘符绝对路径 `C:/x` 由 `yeban-sfz` 的根解析器当成**外来绝对路径**响亮拒绝，
+///   不会在 Unix 上被拼成 `<sfzdir>/C:/x` 这种作者没写过的路径。
 /// * UNC `\\server\share\x` ⇒ `//server/share/x`：以 `/` 开头 ⇒ 本来就 absolute，原样。
 ///
 /// # 为什么用 [`Cow`]
@@ -1891,17 +1821,6 @@ fn normalize_sample_path(sample: &Path) -> Cow<'_, Path> {
         // 非 UTF-8 路径不可能来自 `Region::sample`（它本身是 `str`）；原样借用。
         _ => Cow::Borrowed(sample),
     }
-}
-
-/// 归一之后，`C:/…` 形式（盘符 ＋ 分隔符）算**绝对路径** —— 即使宿主是 Unix。
-///
-/// 只认 `字母:` 后紧跟 `/` 的形式（`C:foo` 是盘符相对路径，不在此列）。
-#[must_use]
-fn is_windows_drive_absolute(sample: &Path) -> bool {
-    sample.to_str().is_some_and(|text| {
-        let bytes = text.as_bytes();
-        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/'
-    })
 }
 
 /// ⭐ **一次控制侧解码的读数**（任务单 `#79`；形状照 [`SfzLoadReport`]：路径／字节／区域数／
@@ -3383,8 +3302,8 @@ mod tests {
     /// 判据 1（读数表）：`\` 是**分隔符**；相对路径在**根内**解析成真路径。
     ///
     /// ⭐ T-FIX-126 之后的语义：`resolve_sample_path` 不再只做词法 join —— 它交
-    /// [`yeban_sfz::instrument::resolve_sample_under_root`]，返回值是 **canonical 真路径**
-    /// （所以断言一律贴 `canonicalize` 后的目录）。
+    /// [`yeban_sfz::instrument::resolve_sample_under_roots`]，已存在的样本返回
+    /// **canonical 真路径**（所以断言一律贴 `canonicalize` 后的目录）。
     #[test]
     fn a_backslash_in_a_sample_path_is_a_separator() {
         let dir = std::fs::canonicalize(temp_dir("bslash-lex")).expect("canonicalize dir");

@@ -1678,6 +1678,38 @@ pub fn is_builtin_silence_sample(sample: &str) -> bool {
     sample == BUILTIN_SILENCE_SAMPLE
 }
 
+/// 找到 SFZ 文件的**库根**：最近的、同时含 `Programs/` 与 `Samples/` 的祖先目录。
+///
+/// 标准 SFZ 库把 `Programs/` 与 `Samples/` 放在同一级；SFZ 文件在 `Programs/` 里，
+/// 采样行写 `sample=..\Samples\...`。沙箱若仍以 SFZ 父目录（`Programs/`）为根，
+/// 这条合法的库内相对路径会被当成越界。本函数把根提升到库根，路径仍按
+/// **SFZ 父目录**拼接（见 [`resolve_sample_under_roots`]），因此不会改变 SFZ 的
+/// 相对路径语义。
+///
+/// 找不到 `Programs` + `Samples` 组合时退回 SFZ 父目录，保持旧的严格口径。
+#[must_use]
+pub fn library_root_for_sfz(sfz_path: &Path) -> PathBuf {
+    let base = sfz_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let mut saw_programs = false;
+    let mut current = Some(base.as_path());
+    while let Some(dir) = current {
+        if dir
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("Programs"))
+        {
+            saw_programs = true;
+        }
+        if saw_programs && dir.join("Samples").is_dir() {
+            return dir.to_path_buf();
+        }
+        current = dir.parent();
+    }
+    base
+}
+
 /// 对一条已经拼好 `default_path=` 的 `sample=` 路径做**词法沙箱检查**。
 ///
 /// 只判三件事（⛔ 不碰文件系统，符号链接由调用方的 canonicalize 负责）：
@@ -1816,6 +1848,158 @@ pub fn resolve_sample_under_root(root: &Path, sample: &str) -> Result<PathBuf, S
         });
     }
     Ok(candidate_canon)
+}
+
+/// 在**库根**约束下，按 **SFZ 父目录**拼接并解析 `sample=`。
+///
+/// 与 [`resolve_sample_under_root`] 的区别：
+/// * `base` 是 SFZ 文件父目录（相对路径的拼接基准，语义不变）；
+/// * `root` 是允许访问的库根（`Programs/` 与 `Samples/` 的公共父目录）。
+///
+/// 允许 `Programs/../Samples` 这类**仍在库根内**的 `..`：先按词法路径落到库根内的
+/// 候选，再用 `canonicalize` 复核（符号链接也不能把候选带出库根）。真正越出库根
+/// （如 `../../etc/passwd`）仍在词法层判 [`SfzError::SampleEscape`]，即使文件不存在
+/// 也不会被“缺文件”洗成可进计划的路径。
+///
+/// # Errors
+///
+/// * [`SfzError::SampleInvalidPath`]：空串、NUL、`base` / `root` 不可规范化，或
+///   候选因权限等**非“不存在”**错误无法规范化；
+/// * [`SfzError::SampleAbsolutePath`]：Windows 盘符绝对路径，或库根外**不存在**的
+///   绝对路径（调用方的 `sampleFailures` 要点名“absolute”）；
+/// * [`SfzError::SampleEscape`]：Windows 驱动器相对路径、词法候选在库根外（相对
+///   `../` 或已存在的绝对路径），或规范化后的候选落在库根外（含符号链接）。
+///
+/// 库根内**不存在**的候选返回词法路径（`Ok`），由调用方按缺样本 / `NotFound`
+/// 诊断；⛔ 不是“可以静默回退成能读”。
+pub fn resolve_sample_under_roots(
+    base: &Path,
+    root: &Path,
+    sample: &str,
+) -> Result<PathBuf, SfzError> {
+    if sample.is_empty() {
+        return Err(SfzError::SampleInvalidPath {
+            path: sample.to_owned(),
+        });
+    }
+    if sample.contains('\0') {
+        return Err(SfzError::SampleInvalidPath {
+            path: sample.to_owned(),
+        });
+    }
+    let normalized = sample.replace('\\', "/");
+    if normalized.as_bytes().get(1) == Some(&b':')
+        && normalized
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+    {
+        return if normalized.as_bytes().get(2) == Some(&b'/') {
+            Err(SfzError::SampleAbsolutePath {
+                path: sample.to_owned(),
+            })
+        } else {
+            Err(SfzError::SampleEscape {
+                path: sample.to_owned(),
+            })
+        };
+    }
+    let root_canon = root
+        .canonicalize()
+        .map_err(|_| SfzError::SampleInvalidPath {
+            path: root.display().to_string(),
+        })?;
+    let base_canon = base
+        .canonicalize()
+        .map_err(|_| SfzError::SampleInvalidPath {
+            path: base.display().to_string(),
+        })?;
+    let lexical = Path::new(&normalized);
+    let candidate = if lexical.is_absolute() {
+        lexical.to_path_buf()
+    } else {
+        base_canon.join(lexical)
+    };
+    // ⭐ 先做**词法**归一并判根：根外相对路径即使文件不存在，也必须在这里判逃逸，
+    //    不能等到 canonicalize 失败后当成“缺文件”。
+    let candidate_lexical = normalize_dot_components(&candidate);
+    if !candidate_lexical.starts_with(&root_canon) {
+        // 根外绝对路径：**存在**的候选仍走 canonicalize 前缀检查并报 Escape
+        // （app 的既有判据）；**不存在**的绝对候选报 Absolute，避免与相对
+        // `../` 逃逸混为一谈（MCP 的 `sampleFailures` 要点名“absolute”）。
+        return Err(if lexical.is_absolute() && !candidate.exists() {
+            SfzError::SampleAbsolutePath {
+                path: sample.to_owned(),
+            }
+        } else {
+            SfzError::SampleEscape {
+                path: sample.to_owned(),
+            }
+        });
+    }
+    let candidate_canon = match candidate.canonicalize() {
+        Ok(candidate_canon) => candidate_canon,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // ⭐ 缺文件不是"非法路径"：既有调用方（app 的缺样本诊断 / MCP 的
+            // `NotFound` 档）要求把**根内的不存在路径**原样交回。但符号链接
+            // 仍要复核：用最近的已存在祖先 canonicalize，逃出根 ⇒ Escape。
+            if let Some(ancestor) = nearest_existing_ancestor(&candidate) {
+                let ancestor_canon =
+                    ancestor
+                        .canonicalize()
+                        .map_err(|_| SfzError::SampleInvalidPath {
+                            path: ancestor.display().to_string(),
+                        })?;
+                if !ancestor_canon.starts_with(&root_canon) {
+                    return Err(SfzError::SampleEscape {
+                        path: sample.to_owned(),
+                    });
+                }
+            }
+            return Ok(candidate_lexical);
+        }
+        Err(_) => {
+            return Err(SfzError::SampleInvalidPath {
+                path: candidate.display().to_string(),
+            });
+        }
+    };
+    if !candidate_canon.starts_with(&root_canon) {
+        return Err(SfzError::SampleEscape {
+            path: sample.to_owned(),
+        });
+    }
+    Ok(candidate_canon)
+}
+
+/// 从 `path` 往上找第一个存在的祖先（`path` 自身存在就用它）。
+fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
+    let mut current = path;
+    loop {
+        if current.exists() {
+            return Some(current);
+        }
+        current = current.parent()?;
+    }
+}
+
+/// 词法上用 `..` / `.` 归一路径；⛔ 不碰文件系统。
+fn normalize_dot_components(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+            Component::RootDir => out.push(std::path::MAIN_SEPARATOR_STR),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() && !path.is_absolute() {
+                    out.push("..");
+                }
+            }
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    out
 }
 
 /// 词法归一：只丢 `CurDir`（`.`）组件，⛔ 不碰文件系统、⛔ 不折叠 `..`

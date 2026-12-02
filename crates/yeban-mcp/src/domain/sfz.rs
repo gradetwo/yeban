@@ -657,103 +657,16 @@ fn classify_failed_read(resolved: &Path, reason: &str) -> SampleDisposition {
 ///
 /// [`yeban_sfz::SfzError::SampleAbsolutePath`] / `SampleEscape` / `SampleInvalidPath`。
 pub fn resolve_sample_path(sfz_path: &Path, sample: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
-    // ⭐ ⭐ `#221`（照抄 app 的 `#205` 口径，⛔ 不另立一套）：SFZ 的
-    // `opcode=value` 值里**没有转义语法**（解析器只去掉一层成对双引号），
-    // 所以 `sample=arco\\c4.wav` 里的 `\` 是作者写的**路径分隔符**，不是转义符。
-    // 同一条口径在 `#include` 的沙箱里早已是既定事实（`yeban-sfz` 的
-    // `parser.rs` 用 `raw.replace('\\', "/")`）。
-    //
-    // ⚠ **本单实测到它的后果**：真实库 `dsmolken-double-bass` 的 SFZ 里 `sample=`
-    // 全部写成 `arco\\arco_f2_mf_down.wav` 这种 Windows 分隔符 ⇒ 归一之前
-    // `SampleCache` 一律读不到、静默回退到内存正弦（读数会如实报
-    // `samples=0 missing=["…"]`，但**听见的不是那个音色**）。归一之后
-    // 同一份 SFZ 读到 210 份样本（见报告里的实测数字）。
-    let normalized = normalize_sample_path(sample);
-    let sfz_dir = sfz_path
+    // ⭐ T-FIX-444：标准库布局 `Programs/../Samples` 是合法库内相对路径；
+    // 沙箱根由 `library_root_for_sfz` 提升到库根，仍由
+    // `resolve_sample_under_roots` 在 canonicalize 后复核是否越出库根。
+    let base = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    // T-FIX-266：厂商库的惯用布局是 `Programs/*.sfz` + `..\Samples\*.wav`
-    // （真实库 karoryfer-bigcat-cello 就是这种写法）。沙箱根取 **instrument 根**，
-    // 即 `Programs` 的父目录；其它布局仍以 SFZ 所在目录为根，不扩大沙箱。
-    let root = if sfz_dir.file_name().is_some_and(|name| name == "Programs") {
-        sfz_dir
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(sfz_dir)
-    } else {
-        sfz_dir
-    };
-    // `up_budget` = 从 SFZ 目录回到根所需的上层数（Programs 布局为 1）。
-    // sample 里的 `..` 先抵这个额度，再弹已归约的组件；弹空即越界 ⇒ SampleEscape。
-    // `validate_sample_path` 拒绝一切 `..`，所以这里先做词法归约、再校验归约后的
-    // 逻辑路径（仍拦绝对路径 / 盘符相对 / NUL）。symlink 逃逸由下面的
-    // canonicalize + starts_with 兜底 —— ⛔ 不是静默放宽沙箱。
-    let mut up_budget = usize::from(root != sfz_dir);
-    let mut parts: Vec<&str> = Vec::new();
-    for component in Path::new(normalized.as_ref()).components() {
-        match component {
-            std::path::Component::Normal(part) => {
-                let part = part
-                    .to_str()
-                    .ok_or_else(|| yeban_sfz::SfzError::SampleInvalidPath {
-                        path: sample.to_owned(),
-                    })?;
-                parts.push(part);
-            }
-            std::path::Component::ParentDir => {
-                if up_budget > 0 {
-                    up_budget -= 1;
-                } else if parts.pop().is_none() {
-                    return Err(yeban_sfz::SfzError::SampleEscape {
-                        path: sample.to_owned(),
-                    });
-                }
-            }
-            std::path::Component::RootDir => {
-                // POSIX 绝对路径要保持原有错误种类与文案（`is absolute`），
-                // 否则 `sampleFailures` 的点名口径会被本单改掉。
-                return Err(yeban_sfz::SfzError::SampleAbsolutePath {
-                    path: sample.to_owned(),
-                });
-            }
-            _ => {
-                return Err(yeban_sfz::SfzError::SampleEscape {
-                    path: sample.to_owned(),
-                });
-            }
-        }
-    }
-    let logical = parts.join("/");
-    yeban_sfz::instrument::validate_sample_path(&logical)?;
-    let raw = Path::new(&logical);
-    let resolved = root.join(raw);
-    if let Ok(root_canonical) = std::fs::canonicalize(root)
-        && let Some(ancestor) = nearest_existing_ancestor(&resolved)
-    {
-        let ancestor_canonical =
-            std::fs::canonicalize(ancestor).map_err(|error| yeban_sfz::SfzError::Io {
-                path: ancestor.display().to_string(),
-                detail: error.to_string(),
-            })?;
-        if !ancestor_canonical.starts_with(&root_canonical) {
-            return Err(yeban_sfz::SfzError::SampleEscape {
-                path: sample.to_owned(),
-            });
-        }
-    }
-    Ok(resolved)
-}
-
-/// 从 `path` 往上找第一个存在的祖先（`path` 自身存在就用它）。
-fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
-    let mut current = path;
-    loop {
-        if current.exists() {
-            return Some(current);
-        }
-        current = current.parent()?;
-    }
+    let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
+    let normalized = normalize_sample_path(sample);
+    yeban_sfz::instrument::resolve_sample_under_roots(base, &root, normalized.as_ref())
 }
 
 /// 把 SFZ 样本路径里的 Windows 分隔符 `\` 归一成 `/`（与 app 的
