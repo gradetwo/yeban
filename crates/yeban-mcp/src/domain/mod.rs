@@ -108,7 +108,8 @@ use yeban_model::container::ContainerLimits;
 use yeban_model::preset::Preset;
 use yeban_model::{
     AssetHash, ClipContent, CommitDraft, CommitGraph, DeviceDefinition, DeviceKind, EntityId,
-    MacroMapping, Op, OpOrigin, SessionRuntimeState, StampedOp, TrackV3, YebanProjectV1,
+    MacroMapping, Op, OpOrigin, PluginBinding, SessionRuntimeState, StampedOp, TrackV3,
+    YebanProjectV1,
 };
 
 use yeban_plugin_host::{AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData};
