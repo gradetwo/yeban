@@ -1,44 +1,39 @@
-//! T-FIX-2003532「开发：首启 demo 三击播放路径缺口修复」——**前提核验判据**。
+//! 首启 demo「到达可播放」路径的**前提核验判据**（单入口版）。
 //!
-//! ## 为什么这份判据长这样（先读这段）
+//! ## 这份判据为什么重写（先读这段）
 //!
-//! 任务正文基于一条假设：「新用户打开程序后路径超过三击 / 缺 demo 时状态不可见」。
-//! 开工按纪律逐处在 `origin/main` 活尖端（`905f79a38`，其 HEAD 提交正是
-//! `T-FIX-2003114` demo 封面预加载）实测，结论是**该缺口已被既有
-//! T-FIX-2003006「一键试听」完整填上**：
+//! 本文件原属 `T-FIX-2003532`，钉的是「演示页有一键试听按钮 `demo-quick-play`，
+//! 点一下宿主自选 demo、缺则下载、成功自动起播」这条路径。`T-FIX-2004182`
+//! 把下载入口**收敛成单入口**（Wang 2026-12-01 裁决）：摘掉 `demo-quick-play`
+//! 按钮，演示页只留「选中条目 → 下载条右侧按钮 / 双击确认面板 → 下载成功自动打开」。
+//! 那条提交没有动本文件，于是五条判据在 `main` 上恒红（实测 3 passed / 5 failed）。
 //!
-//! | 规格点 | 当前树实测 | 结论 |
+//! 本文件因此**不恢复 quick-play 入口**，而是把五条判据改写到新单入口路径上，
+//! 并保留原来的判据名（具名可追溯）与原来的用意：
+//!
+//! | 原意 | 新路径下的落点 | 判据 |
 //! | :--- | :--- | :--- |
-//! | 三击内到完整播放 | 默认停在「新建工程」(category=0)；切「演示」(1 击) → 点「一键试听 demo」(1 击) → 宿主自选 demo、缺则自动下载、成功自动打开并 `toggle-play`（0 击）= **2 击** | 已实现 |
-//! | 缺 demo 时自动下载 + 可见三要素 | 一键试听在 `Downloaded` 之外置 `pending_quick` 并触发既有下载回调；下载条显示 title(下什么) / progress(多大·进度) / state(下载·取消·重试·已下载)，失败带原因 | 已实现 |
-//! | 长操作持续状态 | `quick_play_demo` 先写「正在打开 demo…」+ `open_loading=true`，成功再写「demo 已就绪，正在播放」；下载进度逐条刷入卡片 | 已实现 |
-//! | 不做项：改封面预加载 | 尖端 HEAD 即 `T-FIX-2003114` | 由他人完成，本单不碰 |
-//! | 不做项：改 demo 曲目清单 | `DEMOS` 固定清单未动 | 本单不碰 |
+//! | 三击内到「能播」，且不要求用户先手动挑歌 | 演示分类(1 击) → 选中/双击条目(1–2 击) → 下载入口(0–1 击) → **下载成功自动打开(0 击)** | ①⑥ |
+//! | 缺 demo 时自动下载 + 状态可见 | 下载条三格（下什么 / 多大·进度 / 取消·重试）逐条刷新 | ③（原样保留） |
+//! | 下载成功自动接到打开，不要第二次点击 | `download_settles_open(pending, index, ok)` ⇒ `startup-entry-activated` | ④ |
+//! | 长操作全程有持续状态 | 「demo 已下载，正在打开…」+ `open-loading` 进度条；失败清意图、不假装 | ⑤ |
+//! | 双击三岔门（未下载先问、下载中只报、就位直开） | `demo_open_gate` 三分支接线 | ② |
 //!
-//! 因此本判据**不新增/不改动任何播放路径**（那是重复造已有能力），而是把上面这张
-//! 「实测状态表」钉成可执行判据：任何一项退化——按钮移到非演示分类 / 去掉
-//! `demo-quick-play` 接线 / 宿主不再自选 demo / 去掉自动下载或自动续播 / 下载条
-//! 少一格 / 长操作不再显示持续状态——都会红。
+//! ②④⑤ 三条在新路径上换了观测对象（下载回调的记账、终态自动打开、双击门），
+//! 但每条都仍然**咬得住退化**：去掉任一处接线 / 门分岔 / 状态写点，对应判据立刻红。
+//! 「检测器非空转」的两条自检（⑦⑧）扩到覆盖本次新增的**全部**检测函数，
+//! 每个检测函数都有反例样本 —— 判据不许退化成恒真。
 //!
-//! ## 观测面
+//! ## 为什么读源文本而不是点按钮
 //!
-//! 首启选择器是可交互 GUI，Tier-1 测试平台无事件循环代理，真实点击无法在单测里
-//! 复现（同 `export_surface_alignment_87.rs` 的口径）。故本判据读 `.slint` +
-//! `src/host.rs` + `src/startup_chooser.rs` 源文本，钉「静态契约」；真实点击可达性
-//! 由 GUI 手工验收与既有的 `startup_chooser_*` 活清单判据各管一半。
+//! 与 `export_surface_alignment_87.rs`、`startup_demo_download_entry.rs` 同口径：
+//! 首启选择器是可交互 GUI，Tier-1 测试平台没有事件循环代理，真实点击无法在单测里
+//! 复现。本文件钉的是**静态契约**（`.slint` 的可见条件与接线、`host.rs` 的回调记账、
+//! `startup_chooser.rs` 的纯函数文本）；「点下去真的出现」由
+//! `startup_demo_download_entry.rs` 的活窗口判据与 GUI 手工验收各管一半。
 //!
-//! ## 语言前提
-//!
-//! 判据读的是**源码字面量**：`@tr("...")` 的 msgid 原文与 Rust 侧硬编码状态串
-//! （「正在打开 demo…」等），二者都是编译期固定文本，不随运行时 locale 变化；
-//! 检测的 `accessible-id` 是稳定标识（非翻译文案）。因此判据在 en_US.UTF-8 与
-//! zh_CN.UTF-8 下结果一致（回执记录两 locale 实跑）。
-//!
-//! ## 已知红（本判据自己也得能变红）
-//!
-//! `detector_is_not_vacuous_*` 两条：拿同一检测函数去测**反例**（一个不存在的
-//! accessible-id、一段没有自动续播的文本），必须得到「缺失」结论；若检测函数
-//! 退化成恒真，本文件立刻红。
+//! 判据读的是**源码字面量**（`@tr("…")` 的 msgid 原文、Rust 侧硬编码状态串、
+//! 稳定的 `accessible-id`），与运行期 locale 无关 ⇒ en_US 与 zh_CN 下结果一致。
 
 use std::path::{Path, PathBuf};
 
@@ -83,77 +78,141 @@ fn line_window(src: &str, needle: &str, before: usize, after: usize) -> String {
     acc
 }
 
-/// 「一键试听」按钮：仅在演示分类可见 + 无障碍标识 + 接到 `demo-quick-play`。
-fn quick_play_button_wired(slint: &str) -> bool {
-    // visible 条件在 accessible-id 之前约 8 行，窗口要往前扩到能看到它。
-    let window = line_window(slint, "startup-demo-quick-play-button", 10, 16);
-    window.contains("visible: root.category == 2")
-        && window.contains("demo-quick-play(root.selected-entry)")
-        && window.contains("accessible-action-default")
+/// 演示页的**单一下载入口**（T-FIX-2004182）：
+/// 下载条只在「演示分类 + 有选中条目」时出现；右侧按钮只在未下载(1) / 失败(3)
+/// 时出现，接到 `demo-download(选中行)`；同一页**不得**再有一键试听按钮。
+fn demo_page_single_entry(slint: &str) -> bool {
+    let bar = line_window(slint, "startup-demo-download-bar", 12, 6);
+    let button = line_window(slint, "startup-demo-download-button", 10, 8);
+    let no_quick_play = !slint.contains("startup-demo-quick-play-button")
+        && !slint.contains("demo-quick-play")
+        && !slint.contains("startup-demo-quick-play");
+    bar.contains("root.category == 2")
+        && bar.contains("root.selected-entry >= 0")
+        && button.contains("root.demo-download-state == 1 || root.demo-download-state == 3")
+        && button.contains("accessible-action-default")
+        && button.contains("root.demo-download(root.selected-entry)")
+        && no_quick_play
 }
 
-/// 宿主自选 demo：用户未选中时优先挑第一首官方 demo（不要求用户先选一行）。
-fn host_self_selects(src: &str) -> bool {
-    let window = line_window(src, "pub fn recommended_demo_index", 8, 14);
-    window.contains("position(|entry| entry.download.is_some())")
+/// 宿主下载回调给「这次下载来自哪个入口」记账（`open_after_download`），
+/// 并把「下载中 / 0 B」**同步**写进卡片（点击后立刻可观察，不靠线程竞态），
+/// 同时拒绝重复起下载。
+fn host_records_open_intent(host: &str) -> bool {
+    let window = line_window(host, "on_startup_demo_download(move |index|", 0, 120);
+    window.contains("open_dl.borrow_mut() = Some(idx);")
+        && window.contains("crate::startup_chooser::DemoDownloadState::Downloading {")
+        && window.contains("ui.invoke_startup_demo_download_drain_requested();")
+        && window.contains("std::thread::spawn")
+        && window.contains("已有下载在进行，请先等它结束或取消")
 }
 
-/// 下载成功自动续播：pending 命中 + outcome=ok + 直接 `quick_play_demo`。
-fn download_auto_resumes(host: &str) -> bool {
-    // 成功回执字段（demo-download=finished）与自动续播调用相隔约 50 行，
-    // 故以终态回执为锚点、向后扩到 quick_play_demo 所在处。
-    let window = line_window(host, "demo-download=finished", 12, 62);
+/// 确认面板**复用**既有下载腿（不另造第二条下载路径），并先关面板。
+fn confirm_reuses_download_leg(host: &str) -> bool {
+    let window = line_window(host, "on_startup_demo_confirm_download(move |index|", 0, 20);
+    window.contains("ui.set_startup_demo_confirm_open(false);")
+        && window.contains("ui.invoke_startup_demo_download(index);")
+        && window.contains("demo-confirm=download")
+}
+
+/// 双击三岔门接线：未下载 / 失败 / 残态 ⇒ 弹确认面板（不直接打开）；
+/// 下载中 ⇒ 只报状态、不重复起下载；就位 ⇒ 原样走打开腿。
+fn double_click_gate_wired(host: &str) -> bool {
+    let window = line_window(host, "crate::startup_chooser::demo_open_gate(", 2, 34);
+    window.contains("DemoOpenGate::ConfirmDownload")
+        && window.contains("ui.set_startup_demo_confirm_open(true);")
+        && window.contains("DemoOpenGate::Downloading")
+        && window.contains("demo-downloading")
+        && window.contains("DemoOpenGate::Open => {}")
+        && window.contains("demo-open=confirm-download")
+}
+
+/// 下载终态：只有「本入口发起（pending 命中）且成功」才**自动打开**，
+/// 不要求第二次点击；失败 / 取消清意图、不打开（半成品不得冒充已下载）。
+fn download_success_auto_opens(host: &str) -> bool {
+    let window = line_window(
+        host,
+        "crate::startup_chooser::download_settles_open(",
+        16,
+        16,
+    );
     window.contains("outcome=ok")
-        && window.contains("quick_play_pending")
-        && window.contains("quick_play_demo")
+        && window.contains("ui.set_startup_open_status(\"demo 已下载，正在打开…\".into());")
+        && window.contains("ui.set_startup_open_loading(true);")
+        && window.contains("ui.invoke_startup_entry_activated(entry_index as i32);")
+        && window.contains("*open_after_download.borrow_mut() = None;")
+        && window.contains("if !ok && open_after_download.borrow().as_ref() == Some(&entry_index)")
 }
 
-/// ① 一键试听按钮在演示分类可见、无障碍可达、接到宿主回调。
+/// 长操作全程有持续状态：进度事件逐条刷新卡片并保住选中项；打开阶段
+/// 有「正在打开」文本 + 进度条；选择器还开着（= 没成功）时撤掉 loading。
+fn long_op_status_visible(host: &str) -> bool {
+    let event = line_window(host, "fn apply_demo_download_event", 0, 90);
+    let open = line_window(
+        host,
+        "crate::startup_chooser::download_settles_open(",
+        16,
+        16,
+    );
+    event.contains("DownloadEvent::Progress { received, total }")
+        && event.contains("apply_startup_category(")
+        && event.contains("ui.set_startup_selected_entry(selected);")
+        && open.contains("demo 已下载，正在打开…")
+        && open.contains("ui.set_startup_open_loading(true);")
+        && open.contains("ui.set_startup_open_loading(false);")
+}
+
+/// 「到达可播放」的点击数有上界：默认停在「新建工程」(0)，演示分类是 2，
+/// 下载入口与自动打开都接线 ⇒ 最多 4 击（分类 1 + 双击 2 + 确认 1），
+/// 且下载成功后**不再追加点击**。
+fn clicks_to_open_bounded(slint: &str, host: &str) -> bool {
+    let demos_nav =
+        line_window(slint, "startup-nav-demos", 8, 6).contains("root.category-selected(2)");
+    slint.contains("in property <int> category: 0;")
+        && host.contains("const STARTUP_CATEGORY_DEMOS: i32 = 2;")
+        && demos_nav
+        && demo_page_single_entry(slint)
+        && download_success_auto_opens(host)
+}
+
+/// ① 演示页只有单一下载入口：按钮在演示分类可见、无障碍可达、接到宿主回调，
+/// 且一键试听入口不再存在。
 #[test]
 fn quick_play_button_is_demos_only_and_wired() {
     let slint = read("ui/dialogs/startup_chooser.slint");
     assert!(
-        quick_play_button_wired(&slint),
-        "① 「一键试听 demo」按钮不在演示分类可见 / 缺 accessible-id / 未接到 demo-quick-play ⇒ 三击路径第一处退化"
+        demo_page_single_entry(&slint),
+        "① 演示页的下载入口退化：下载条不在「演示分类 + 有选中项」时出现 / 右侧按钮不再接 demo-download(选中行) / 一键试听按钮回流 ⇒ 到达可播放的路径失去唯一入口"
     );
 }
 
-/// ② 宿主自选 demo，且「已下载 / 缺则下载」两条腿都在。
+/// ② 宿主把「这次下载是谁发起的」记进来，并同步写好下载中状态；确认面板复用
+/// 同一条下载腿；双击三岔门三分支齐全。
 #[test]
 fn host_self_selects_and_branches_on_download_state() {
     let host = read("src/host.rs");
-    let window = line_window(&host, "on_startup_demo_quick_play", 2, 40);
     assert!(
-        window.contains("recommended_demo_index"),
-        "② 宿主一键试听不再走自选函数 ⇒ 用户可能被要求先选一行，路径变长"
+        host_records_open_intent(&host),
+        "② 下载回调不再记 open_after_download / 不再同步写「下载中·0 B」/ 不再挡重复下载 ⇒ 下载完成后无从判断该不该自动打开"
     );
     assert!(
-        window.contains("quick_play_demo"),
-        "② 已下载分支不再直接起播 ⇒ 已就绪的 demo 还要多点一次"
+        confirm_reuses_download_leg(&host),
+        "② 确认面板不再复用既有下载腿（另造第二条下载路径）⇒ 进度/取消/失败重试会分叉"
     );
     assert!(
-        window.contains("invoke_startup_demo_download"),
-        "② 未下载分支不再触发下载 ⇒ 缺 demo 时一键试听失效"
-    );
-    assert!(
-        window.contains("pending_quick"),
-        "② 不再记 pending ⇒ 下载成功无法自动接起播"
-    );
-    let src = read("src/startup_chooser.rs");
-    assert!(
-        host_self_selects(&src),
-        "② 自选函数不再优先官方 demo ⇒ 推荐口径漂移"
+        double_click_gate_wired(&host),
+        "② 双击三岔门退化：未下载不再弹确认 / 下载中重复起下载 / 就位不走打开腿"
     );
 }
 
-/// ③ 下载条暴露「下什么 / 多大·进度 / 成败·取消」三要素。
+/// ③ 下载条暴露「下什么 / 多大·进度 / 成败·取消」三要素（原样保留）。
 #[test]
 fn download_bar_exposes_what_size_progress_and_outcome() {
     let slint = read("ui/dialogs/startup_chooser.slint");
     for (token, label) in [
         ("startup-demo-download-bar", "下载条本体"),
         ("demo-download-title", "下什么（标题）"),
-        ("demo-download-progress", "多大 / 进度"),
+        ("startup-demo-download-progress", "多大 / 进度"),
         ("startup-demo-download-button", "下载 / 重试"),
         ("startup-demo-cancel-download-button", "取消"),
     ] {
@@ -181,77 +240,116 @@ fn download_bar_exposes_what_size_progress_and_outcome() {
     );
 }
 
-/// ④ 下载成功自动打开并起播（不要求第二次点击）。
+/// ④ 下载成功自动打开，不要求第二次点击；失败 / 取消不打开。
 #[test]
 fn download_success_auto_resumes_playback_without_second_click() {
     let host = read("src/host.rs");
     assert!(
-        download_auto_resumes(&host),
-        "④ 下载成功不再自动 quick_play_demo ⇒ 路径从 2 击退化成 3+ 击"
+        download_success_auto_opens(&host),
+        "④ 下载成功不再自动走 startup-entry-activated ⇒ 路径从「下载完即打开」退化为「还得再点一次」"
+    );
+    let src = read("src/startup_chooser.rs");
+    assert!(
+        src.contains("pub fn download_settles_open")
+            && src.contains("ok && pending == Some(index)"),
+        "④ 自动打开的判据被放宽（不再要求「本次入口发起 + 成功」）⇒ 别的条目完成或失败也会误开"
     );
 }
 
-/// ⑤ 长操作全程有持续状态（打开中 / 就绪播放 / 失败不假装成功）。
+/// ⑤ 长操作全程有持续状态（下载进度逐条刷 / 打开中 / 失败不假装成功）。
 #[test]
 fn long_operations_show_persistent_status() {
     let host = read("src/host.rs");
-    let quick = line_window(&host, "fn quick_play_demo", 0, 24);
     assert!(
-        quick.contains("正在打开 demo…") && quick.contains("set_startup_open_loading(true)"),
-        "⑤ 打开 demo 不再显示「正在打开」持续状态 ⇒ 长操作无反馈"
+        long_op_status_visible(&host),
+        "⑤ 长操作持续状态退化：进度不再逐条刷进卡片 / 打开阶段不再写「正在打开」+ loading / 失败时不清 loading ⇒ 用户看着界面不动"
     );
+    let slint = read("ui/dialogs/startup_chooser.slint");
     assert!(
-        quick.contains("invoke_toggle_play") && quick.contains("demo 已就绪，正在播放"),
-        "⑤ 打开成功不再自动起播 / 不写就绪状态 ⇒ 到不了「完整播放」"
-    );
-    assert!(
-        quick.contains("get_startup_chooser_open"),
-        "⑤ 打开失败时不再检查选择器是否仍开着 ⇒ 可能假装播放已开始"
+        slint.contains("startup-open-progress-bar")
+            && slint.contains("visible: root.open-loading;"),
+        "⑤ 打开进度条被摘掉 ⇒ 打开长操作在选择器里不可见"
     );
 }
 
-/// ⑥ 默认分类不是演示分类 ⇒ 第一击切分类 + 第二击一键试听 = 2 击（≤3）。
+/// ⑥ 「到达可播放」的点击数有上界：默认分类漂移或自动打开退化都会让上界失效。
 #[test]
 fn two_clicks_reach_full_playback() {
     let slint = read("ui/dialogs/startup_chooser.slint");
-    assert!(
-        slint.contains("in property <int> category: 0;"),
-        "⑥ 选择器默认分类漂移 ⇒ 无法推导点击数上界"
-    );
     let host = read("src/host.rs");
     assert!(
-        host.contains("const STARTUP_CATEGORY_DEMOS: i32 = 2;"),
-        "⑥ 演示分类枚举值漂移 ⇒ 按钮可见条件与分类不再对应"
+        clicks_to_open_bounded(&slint, &host),
+        "⑥ 点击数上界退化：默认分类不再是从零开始的「新建工程」/ 演示分类枚举漂移 / 下载入口缺失 / 下载成功不再自动打开"
     );
-    let window = line_window(&host, "on_startup_demo_quick_play", 0, 40);
+    // 上界分解（写死在这里，任何一处退化都要重新算这个数）：
+    //   分类 1 击 + 双击条目 2 击 + 确认 1 击 = 4 击到「工程已打开」；
+    //   走「单击选中 → 下载按钮」则是 1 + 1 + 1 = 3 击；
+    //   下载成功后 **0 击**（自动打开）。
     assert!(
-        window.contains("quick_play_demo") && window.contains("invoke_startup_demo_download"),
-        "⑥ 一键试听回调不再自洽完成「下载或起播」⇒ 点击数失去上界"
+        slint.contains("startup-demo-confirm-download-button"),
+        "⑥ 确认面板的「下载并打开」不见了 ⇒ 未下载 demo 的路径断在确认这一步"
     );
 }
 
-/// 自检 1：按钮检测不是恒真——一个不存在的 accessible-id 必须判为「未接线」。
+/// 自检 1：单入口检测不是恒真 —— 没有 `demo-download` 接线的下载条必须判为「未接线」。
 #[test]
 fn detector_is_not_vacuous_on_missing_button() {
-    let fake = "Rectangle { accessible-id: \"no-such-button-T-FIX-2003532\"; \
-                visible: root.category == 0; }";
+    let fake = "Rectangle { accessible-id: \"startup-demo-download-bar\"; \
+                visible: root.category == 2 && root.selected-entry >= 0; }";
     assert!(
-        !quick_play_button_wired(fake),
-        "按钮检测把一个不存在的入口判为已接线 ⇒ 恒真，上面判据失去意义"
+        !demo_page_single_entry(fake),
+        "单入口检测把一条没有下载按钮的下载条判为已接线 ⇒ 恒真，①失去意义"
+    );
+    // 有按钮、位置也对，但**没接回调**：必须仍然判否（这是最容易漏的一种退化）。
+    let button_without_callback = "visible: root.category == 2 && root.selected-entry >= 0; \
+                visible: root.demo-download-state == 1 || root.demo-download-state == 3; \
+                accessible-id: \"startup-demo-download-button\";";
+    assert!(
+        !demo_page_single_entry(button_without_callback),
+        "单入口检测只看按钮存在、不看 demo-download 接线 ⇒ 断了接线也能绿"
     );
 }
 
-/// 自检 2：自动续播检测不是恒真——一段没有自动续播的文本必须判为「缺失」。
+/// 自检 2：宿主侧四个检测函数各自都有反例 —— 去掉关键接线必须判否。
 #[test]
 fn detector_is_not_vacuous_on_missing_auto_resume() {
-    let fake = "Some(vec![\"outcome=ok\".to_owned(), \"demo-download=finished\".to_owned()]); \
-                apply_module_receipt(ui, &receipt, ok);";
+    // ④：有 outcome=ok，但没有自动打开那几行。
+    let fake_resume = "let ok = fields.iter().any(|field| field == \"outcome=ok\"); \
+                       apply_module_receipt(ui, &receipt, ok);";
     assert!(
-        !download_auto_resumes(fake),
-        "自动续播检测把一段没有 quick_play_demo 的文本判为有 ⇒ 恒真，④失去意义"
+        !download_success_auto_opens(fake_resume),
+        "自动打开检测把一段没有 startup-entry-activated 的文本判为有 ⇒ 恒真，④失去意义"
     );
+    // ②：下载回调没有 open_after_download 记账。
+    let fake_download = "ui.on_startup_demo_download(move |index| { \
+                         let _ = index; std::thread::spawn(|| {}); });";
     assert!(
-        !host_self_selects("fn recommended_demo_index() { None }"),
-        "自选检测把一段没有官方优先的文本判为有 ⇒ 恒真，②失去意义"
+        !host_records_open_intent(fake_download),
+        "下载记账检测把没有 open_after_download 的文本判为有 ⇒ 恒真，②失去意义"
+    );
+    // ②：确认面板自己造下载，而不是复用既有下载腿。
+    let fake_confirm = "ui.on_startup_demo_confirm_download(move |index| { \
+                        let _ = index; });";
+    assert!(
+        !confirm_reuses_download_leg(fake_confirm),
+        "确认面板检测把没有 invoke_startup_demo_download 的文本判为复用 ⇒ 恒真"
+    );
+    // ②：三岔门只剩「打开」一条腿。
+    let fake_gate = "match crate::startup_chooser::demo_open_gate(entry.download.as_ref(), true) { \
+                     DemoOpenGate::Open => {} }";
+    assert!(
+        !double_click_gate_wired(fake_gate),
+        "三岔门检测把只有 Open 一条腿的文本判为齐全 ⇒ 恒真"
+    );
+    // ⑤：进度事件不刷卡片。
+    let fake_long_op = "fn apply_demo_download_event() { let _ = DownloadEvent::Progress { received: 0, total: None }; }";
+    assert!(
+        !long_op_status_visible(fake_long_op),
+        "长操作状态检测把不刷卡片的文本判为可见 ⇒ 恒真，⑤失去意义"
+    );
+    // ⑥：分类默认值漂移。
+    assert!(
+        !clicks_to_open_bounded("in property <int> category: 1;", ""),
+        "点击数上界检测在默认分类不是 0 时仍判真 ⇒ 上界推导失效"
     );
 }
