@@ -133,7 +133,7 @@
 - \textbf{瞬态塑形}：快/慢双包络差值，`transient_attack` / `transient_sustain` 各 −1–1，0 为恒等；它在通道条之后、磁带之前，是动态塑形，不是调制。
 - \textbf{采样延迟}：纯延迟、无反馈，`sample_delay_samples` 0–48000、`sample_delay_invert` 极性反转；它是手动相位对齐，不是合唱。
 - \textbf{噪声源}：链头加性源，底噪 + 爆裂声，种子可复现；它是 lofi 的“介质底噪”，不是调制。
-- \textbf{滤波器驱动}：通道条的 `filter_drive`，在滤波器之前加驱动，是滤波级的一部分；它由通道条参数（`StripField::Drive` ⇒ `ChannelStripParams::filter.drive`）落到每一条轨的插入链上，**对所有轨生效**，采样器轨同样会被真实染色。真正"不作用于采样器轨"的是**合成器音色里的 `drive`**：那条投影（`ToneParams::from_devices`）只喂合成器声部，采样器轨不读它。采样器轨要饱和，首选仍是链级 `tape_drive`——这是推荐，不是"通道条无效"。
+- \textbf{滤波器驱动}：通道条的 `filter_drive`，在滤波器之前加驱动，是滤波级的一部分；它由通道条参数（`StripField::Drive` \ensuremath{\Rightarrow} `ChannelStripParams::filter.drive`）落到每一条轨的插入链上，**对所有轨生效**，采样器轨同样会被真实染色。真正"不作用于采样器轨"的是**合成器音色里的 `drive`**：那条投影（`ToneParams::from_devices`）只喂合成器声部，采样器轨不读它。采样器轨要饱和，首选仍是链级 `tape_drive`——这是推荐，不是"通道条无效"。
 
 这些器件都没有手工“装”的按钮；它们由工程/MCP 写入，或由鼓机工厂风格按预置自动装到生成轨上。设备卡能显示已存在的器件与已识别参数，但没有可拧的旋钮。
 
