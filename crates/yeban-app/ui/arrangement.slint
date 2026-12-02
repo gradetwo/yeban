@@ -2536,7 +2536,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 x: 0; y: 0; width: 8px; height: parent.height;
                                                 background: Tokens.gold-bright;
                                                 accessible-role: button;
-                                                accessible-id: "clip-fade-in-handle";
+                                                accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
                                                 accessible-label: @tr("淡入一步");
                                                 accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
                                                 TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "in"); } }
@@ -2545,7 +2545,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 x: parent.width - 8px; y: 0; width: 8px; height: parent.height;
                                                 background: Tokens.gold-bright;
                                                 accessible-role: button;
-                                                accessible-id: "clip-fade-out-handle";
+                                                accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
                                                 accessible-label: @tr("淡出一步");
                                                 accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
                                                 TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "out"); } }

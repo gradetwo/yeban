@@ -437,21 +437,6 @@ impl ElementRegistry {
             "Clip 激发矩阵",
             false,
         );
-        // ⭐ ISS-MX334N2G-6D50B5：音频片段的最小 fade 手柄。
-        registry.add(
-            "clip-fade-in-handle",
-            ElementKind::Button,
-            "arrangement.slint",
-            "片段淡入手柄",
-            false,
-        );
-        registry.add(
-            "clip-fade-out-handle",
-            ElementKind::Button,
-            "arrangement.slint",
-            "片段淡出手柄",
-            false,
-        );
         registry.add(
             "transport-lower-dock-button",
             ElementKind::Button,
@@ -1187,6 +1172,22 @@ impl ElementRegistry {
                 ElementKind::Region,
                 "arrangement.slint",
                 &format!("片段拖动面 {}", clip.label),
+                false,
+            );
+            // ⭐ ISS-MX334N2G-6D50B5：音频片段的最小 fade 手柄（按片段逐个登记，
+            // 静态同名 id 会在多片段活窗口里重复）。
+            registry.add(
+                &format!("clip-{}-fade-in-handle", clip.placement_id),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("片段淡入手柄 {clip_index}"),
+                false,
+            );
+            registry.add(
+                &format!("clip-{}-fade-out-handle", clip.placement_id),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("片段淡出手柄 {clip_index}"),
                 false,
             );
         }
