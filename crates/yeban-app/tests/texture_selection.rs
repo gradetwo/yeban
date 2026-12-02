@@ -622,10 +622,14 @@ fn the_track_area_follows_the_four_ui_rulings() {
 // 设备架一期已迁共享控件，素材池本期补迁）。本钉锁住该处置的形态：
 // 转发块在、素材池走令牌。若日后要真删，须连判据面迁移一并立项。
 //
-// Knob 裁定（2026-11-17，学 Logic 无装饰旋钮）: 产品 UI 现无任何
-// Knob 落点（声相是文本拖动面、静态 EQ 旋钮已于 #157 删除），唯一
-// 使用方是陈列 example；组件已备 `enabled` 置灰禁用态，无真实参数
-// 可绑的落点必须显式给 false。本钉锁住禁用态的源码形态。
+// Knob 裁定（2026-11-17，学 Logic 无装饰旋钮）: 当时产品 UI 无 Knob 落点
+// （声相是文本拖动面、静态 EQ 旋钮已于 #157 删除），唯一使用方是陈列
+// example；组件已备 `enabled` 置灰禁用态，无真实参数可绑的落点必须显式
+// 给 false。⛔ 该裁定的"无落点"前提**已失效**：T-FIX-2002076 把
+// `controls/knob.slint` 接回活树（`dialogs/drum_gen_dialog.slint` 实例化
+// 三只旋钮，`tests/drum_gen_knobs.rs` / `tests/knob_keyboard_a11y.rs` 以它
+// 为被测对象），故本文件同时钉住"它必须仍是活树组件、登记在清单、不得被
+// 当作死文件删掉"——删除会直接砍掉鼓机对话框的三个参数面。
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -750,7 +754,27 @@ fn the_phase3_surfaces_bind_texture_tokens_with_flat_fallback() {
         "ConsoleTabs 判据转发块必须保留（2026-11-17 普查裁定: 在用）"
     );
 
-    // Knob 禁用态钉。
+    // Knob 的三条源码钉与活树钉已移出本用例，独立成
+    // `knob_control_is_a_live_shared_control`（T-FIX-2004731）：它们与"三期六面回平"
+    // 无关，独立后可单独跑绿，不被本用例的其它断言挡住。
+}
+
+/// T-FIX-2004731: `controls/knob.slint` 是**活树**共享控件，不是可删死文件。
+///
+/// 历史：2026-11-17 三期裁定时产品 UI 确无旋钮落点，组件只由陈列 example 使用；
+/// T-FIX-2002076 把它接回活树（鼓机生成对话框实例化三只大旋钮），T-FIX-2004644
+/// 又把它从死文件清单与文档里摘掉。原单 T-FIX-729 的"删死 knob.slint"意图因此
+/// **不能再执行**——删掉就砍掉鼓机对话框的三个参数面。本用例钉住现状：
+/// 组件在、登记在清单、被对话框 import 并实例化、禁用态源码形态不退化、
+/// 配色登记表不得再把它标注成死文件。
+#[test]
+fn knob_control_is_a_live_shared_control() {
+    let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let read = |rel: &str| {
+        std::fs::read_to_string(ui_dir.join(rel)).unwrap_or_else(|_| panic!("读 {rel}"))
+    };
+
+    // 1. 禁用态形态（2026-11-17 裁定的源码钉，随组件一起保留）。
     let knob = read("controls/knob.slint");
     assert!(
         knob.contains("in property <bool> enabled: true;"),
@@ -763,6 +787,49 @@ fn the_phase3_surfaces_bind_texture_tokens_with_flat_fallback() {
     assert!(
         knob.contains("enabled: root.enabled;"),
         "Knob 禁用态必须关闭手势面"
+    );
+
+    // 2. 活树使用方：鼓机生成对话框 import 并实例化三只旋钮。
+    let drum_gen = read("dialogs/drum_gen_dialog.slint");
+    assert!(
+        drum_gen.contains("import { Knob } from \"../controls/knob.slint\";"),
+        "鼓机对话框必须从共享控件库引入 Knob（活树使用方）"
+    );
+    for knob_id in [
+        "drum-gen-complexity-knob",
+        "drum-gen-intensity-knob",
+        "drum-gen-swing-knob",
+    ] {
+        assert!(
+            drum_gen.contains(&format!("{knob_id} := Knob {{")),
+            "鼓机对话框必须实例化 {knob_id}（删 knob.slint 就砍掉这个参数面）"
+        );
+    }
+
+    // 3. 仍登记在 SLINT_MANIFEST（活文件清单）。
+    let manifest = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/elements.rs"),
+    )
+    .expect("读 src/elements.rs");
+    assert!(
+        manifest.contains("\"controls/knob.slint\","),
+        "SLINT_MANIFEST 必须继续登记 controls/knob.slint（活树组件，不是死文件）"
+    );
+
+    // 4. 文档面：配色登记表不得把它的行号写成 103/192（旧"死文件"行的行号，
+    //    现在已漂到 129/246），否则评审会照着旧行号改一处不生效的地方。
+    let palette = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/skeuo-bitwig-palette-20261117.md"),
+    )
+    .expect("读 docs/skeuo-bitwig-palette-20261117.md");
+    assert!(
+        !palette.contains("knob.slint:103`"),
+        "配色登记表不得再把 knob.slint 的行号标成 103（当前未扫过刻度段在 129）"
+    );
+    assert!(
+        !palette.contains("knob.slint:192`"),
+        "配色登记表不得再把 knob.slint 的行号标成 192（当前禁用罩在 246）"
     );
 }
 

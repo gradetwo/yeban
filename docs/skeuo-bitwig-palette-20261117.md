@@ -101,9 +101,15 @@ Bitwig 截图色板；19:00 修正：控件与硬件面的物理质感透叠保�
 | `tokens.slint` `soft-sheen` | 白 0.09 | 按键顶光 |
 | `tokens.slint` 阴影 alpha | 黑 0.38 / 0.55 / 0.32 | 面板/控件/按下态落影 |
 | `controls/fader.slint:120` | 白 0.28（仅 physical） | 推子帽中线 |
-| `controls/knob.slint:103` | `ink-2` 0.62（physical 档） | 未扫过刻度段 ⚠ 死文件（不在活树，改动无效） |
-| `controls/knob.slint:192` | `bg-panel` 0.55 | 禁用罩（仅禁用态） ⚠ 死文件（不在活树，改动无效） |
+| `controls/knob.slint:129` | `ink-2` 0.62（physical 档） | 未扫过刻度段（活树：鼓机对话框三旋钮，见下注） |
+| `controls/knob.slint:246` | `bg-panel` 0.55 | 禁用罩（仅禁用态；同上，改动生效） |
 | `controls/led_meter.slint:95/97/109` | 分区色 0.13 / 0.20、白 0.55 | 电平未亮段/亮段辉光/段面 gloss（信息面，两模式同） |
+
+> `controls/knob.slint` 自 T-FIX-2002076 起是**活树**组件：`ui/dialogs/drum_gen_dialog.slint`
+> 实例化 `drum-gen-complexity-knob` / `drum-gen-intensity-knob` / `drum-gen-swing-knob`
+> 三只旋钮，`tests/drum_gen_knobs.rs` 与 `tests/knob_keyboard_a11y.rs` 以它为被测对象。
+> 本表此前的「死文件（改动无效）」标注是错的（2026-11-26 时点的存量状态），已按当前
+> 行号改正（行号会随文件演进漂移，以符号为准）。
 
 ## 5. 编辑区域透叠清点（19:00 口径：只清点编辑区域）
 
