@@ -17,6 +17,9 @@ use yeban_model::YebanProjectV1;
 
 pub struct LoadedProject {
     pub project: YebanProjectV1,
+    // Read by some including test targets, not all; keep the source label
+    // available without a per-target dead-code failure.
+    #[allow(dead_code)]
     pub source: String,
 }
 
