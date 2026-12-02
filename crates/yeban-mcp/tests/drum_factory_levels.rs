@@ -92,6 +92,7 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "edm",
         "hiphop",
         "afro-house",
+        "melodic-techno",
         "kpop",
         "pluggnb",
         "amapiano",
