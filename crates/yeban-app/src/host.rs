@@ -11279,6 +11279,11 @@ impl RecordControl {
             )),
             _ => None,
         };
+        // ⭐ T-FIX-759：后端报过错（即使仍拉到了非零帧）⇒ 不许按无错成功静默。
+        let backend_report = match &stopped {
+            Ok(report) => report.backend.ui_warning(&report.path),
+            Err(_) => None,
+        };
         let mut landing_report: Option<String> = None;
         let mut landed_in_project = false;
         match &stopped {
@@ -11343,6 +11348,7 @@ impl RecordControl {
                     .err()
                     .map(|error| error.to_string())
                     .or(empty_report)
+                    .or(backend_report)
                     .or(gap_report)
                     .or(clip_skip_report)
                     .or(landing_report),
@@ -11555,6 +11561,10 @@ fn apply_record_outcome(ui: &MainWindow, error: Option<String>) {
             "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。".to_owned()
         } else if reason.contains("录音输入中断") {
             "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。".to_owned()
+        } else if reason.contains("后端报告端点失效") {
+            "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。".to_owned()
+        } else if reason.contains("输入后端报告") {
+            "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。".to_owned()
         } else if reason.contains("重入") {
             "录音已经在进行中，不用再按一次。等这一条录完再看结果。".to_owned()
         } else {

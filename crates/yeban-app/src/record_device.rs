@@ -54,7 +54,7 @@ use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::device::{EngineConfig, InputStreamHandle, ShareMode, open_input_named};
 use yeban_engine::record::{RecordReceiver, RecordSender, record_channel};
 
-use crate::record_wav::{InputSource, RecordOptions, SilenceSource};
+use crate::record_wav::{InputBackendHealth, InputSource, RecordOptions, SilenceSource};
 
 /// ⭐ **输入源工厂**（本单新增的**唯一**接线缝）。
 ///
@@ -75,6 +75,34 @@ pub trait InputSourceFactory {
     /// ⭐ 这条工厂的**如实**文案（落进 `RecordReport::source`，让"哪条腿"可读）。
     fn label(&self) -> &'static str {
         "input-source-factory(unlabelled)"
+    }
+}
+
+/// ⭐ **T-FIX-759：输入源的后端健康读取缝**。
+///
+/// 只有真设备句柄有后端计数；内存源/判据假源不实现本 trait（走
+/// [`InputSource::backend_health`] 的默认 0）。本 trait 只读原子量，⛔ 不重建流。
+pub trait InputBackendHealthReader {
+    /// 当前累计的后端健康读数。
+    fn backend_health(&self) -> InputBackendHealth;
+}
+
+impl InputBackendHealthReader for InputStreamHandle {
+    fn backend_health(&self) -> InputBackendHealth {
+        let counts = self.backend_error_counts();
+        let (endpoint_losses, _) = self.endpoint_losses();
+        InputBackendHealth {
+            errors: counts.total(),
+            endpoint_losses,
+            first_kind: counts.first.map(|info| info.kind_code()),
+        }
+    }
+}
+
+#[cfg(test)]
+impl InputBackendHealthReader for () {
+    fn backend_health(&self) -> InputBackendHealth {
+        InputBackendHealth::default()
     }
 }
 
@@ -369,7 +397,11 @@ impl<H> DeviceInputSource<H> {
     }
 }
 
-impl<H> InputSource for DeviceInputSource<H> {
+impl<H: InputBackendHealthReader> InputSource for DeviceInputSource<H> {
+    fn backend_health(&self) -> InputBackendHealth {
+        self.handle.backend_health()
+    }
+
     fn channels(&self) -> u16 {
         self.channels
     }

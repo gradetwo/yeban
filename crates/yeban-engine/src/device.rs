@@ -2745,6 +2745,15 @@ impl InputStreamHandle {
         self.backend_errors.counts()
     }
 
+    /// **端点失效**读数的 `(次数, 首条种类编号)`（录音侧控制面读）。
+    ///
+    /// 只数会让这条流失去意义的三类（`DeviceChanged` / `DeviceNotAvailable` /
+    /// `StreamInvalidated`）；录音侧据此更早停录，⛔ 不在这里重建流。
+    #[must_use]
+    pub fn endpoint_losses(&self) -> (u64, u8) {
+        self.backend_errors.endpoint_losses()
+    }
+
     /// 启动捕获。
     ///
     /// 成功后错误回调重新计入**运行期**。

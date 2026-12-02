@@ -114,6 +114,62 @@ pub struct RecordReport {
     /// ⭐ **T-FIX-758**：按墙钟与采样率对照 `pulled` 得到的输入时长缺口。
     /// `0` 段 = 每个正块都跟上了设备时钟；>0 不代表 WAV 无效，但必须响亮上报。
     pub gaps: RecordGaps,
+    /// ⭐ **T-FIX-759**：录音期间输入流后端错误读数（运行期累计，停录时带入报告）。
+    /// `errors == 0` = 后端没报错；非零不必然截断 WAV，但必须响亮上报。
+    pub backend: InputBackendHealth,
+}
+
+/// ⭐ **T-FIX-759：输入源的后端健康读数**。
+///
+/// 计数器来自音频后端（`InputStreamHandle::backend_errors` 及其分档），
+/// 是**只增的原子量**；`next_block` 返回非零帧并不代表后端没有报过错。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputBackendHealth {
+    /// 后端错误回调总次数（含端点失效类）。
+    pub errors: u64,
+    /// 其中会让流失去意义的端点失效次数。
+    pub endpoint_losses: u64,
+    /// 首条错误的稳定种类编号（一次都没来 ⇒ `None`）。
+    pub first_kind: Option<u8>,
+}
+
+impl InputBackendHealth {
+    /// 合并一次控制面快照：计数只取较大值，首条种类只在还没有时落定。
+    fn merge(&mut self, snapshot: Self) {
+        self.errors = self.errors.max(snapshot.errors);
+        self.endpoint_losses = self.endpoint_losses.max(snapshot.endpoint_losses);
+        if self.first_kind.is_none() {
+            self.first_kind = snapshot.first_kind;
+        }
+    }
+
+    /// 一行可读读数（摘要 / UI 共用）。
+    #[must_use]
+    pub fn summary(&self) -> String {
+        format!(
+            "input-backend-errors={} input-backend-endpoint-losses={} input-backend-first-kind={}",
+            self.errors,
+            self.endpoint_losses,
+            self.first_kind
+                .map_or_else(|| "<none>".to_owned(), |kind| kind.to_string())
+        )
+    }
+
+    /// ⭐ **UI 警告文案**：后端报过错 ⇒ 本 take 可以保留，但**绝不能**按无错成功静默。
+    #[must_use]
+    pub fn ui_warning(&self, path: &Path) -> Option<String> {
+        (self.errors > 0).then(|| {
+            format!(
+                "录音完成但输入后端报告了 {} 次错误（端点失效 {} 次，首类 kind={}）。\
+                 WAV 已保留：{}；本条 take 需检查输入设备。",
+                self.errors,
+                self.endpoint_losses,
+                self.first_kind
+                    .map_or_else(|| "<none>".to_owned(), |kind| kind.to_string()),
+                path.display()
+            )
+        })
+    }
 }
 
 /// ⭐ **T-FIX-758：一次录音的输入时长缺口读数**。
@@ -281,7 +337,7 @@ impl RecordReport {
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "recorded-wav: path={} frames={} dropped={} bytes={} source={} start-tick={} {}",
+            "recorded-wav: path={} frames={} dropped={} bytes={} source={} start-tick={} {} {}",
             self.path.display(),
             self.frames,
             self.dropped,
@@ -290,6 +346,7 @@ impl RecordReport {
             self.start_tick
                 .map_or_else(|| "<none>".to_owned(), |tick| tick.to_string()),
             self.gaps.summary(),
+            self.backend.summary(),
         )
     }
 }
@@ -458,6 +515,7 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         start_tick: None,
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
+        backend: InputBackendHealth::default(),
     })
 }
 
@@ -520,6 +578,13 @@ pub trait InputSource {
     fn channels(&self) -> u16;
     /// 取下一块交错样本。返回填进去的**帧**数。
     fn next_block(&mut self, frames: usize, out: &mut [f32]) -> usize;
+    /// ⭐ **T-FIX-759 健康读数**：输入后端（设备流）的累计错误计数。
+    ///
+    /// 默认 `0`：内存源/工程渲染源没有后端；真设备源覆盖它。
+    /// ⛔ 本读数不负责重建流，也不改变 `next_block` 的 0 帧语义。
+    fn backend_health(&self) -> InputBackendHealth {
+        InputBackendHealth::default()
+    }
     /// ⭐ **如实文案**：落进 [`RecordReport::source`] ⇒ "这条录音是从哪来的"可读、可判。
     ///
     /// ⚠ 默认值是**诚实的中性文案**（⛔ 不是"内存正弦"——那会把判据里的假源
@@ -692,7 +757,7 @@ struct RecorderSession {
     /// 停止信号（工作线程每轮检查）。
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 工作线程（停录时收尸）。
-    worker: Option<std::thread::JoinHandle<(SampleSink, RecordGaps)>>,
+    worker: Option<std::thread::JoinHandle<(SampleSink, RecordGaps, InputBackendHealth)>>,
     /// 这次录音的落盘路径。
     path: PathBuf,
     /// 建环参数（落盘时要同一组）。
@@ -869,12 +934,37 @@ impl Recorder {
             // ⭐ **已经开始录了没有**：预备拍走完之前为 `false`。
             let mut recording = count_in_frames == 0;
             let mut pulled_so_far: u64 = 0;
+            // ⭐ T-FIX-759：周期读取输入后端健康；⛔ 只读、不重建流。
+            let mut backend_health = InputBackendHealth::default();
+            let mut next_backend_poll = std::time::Instant::now();
             // ⭐ T-FIX-508：连续 0 帧的起点。真设备正常时即使录到静音也会**送帧**；
             // 连续 0 帧只可能是后端失效/设备断开，超过阈值就停录并留错误。
             let mut zero_since: Option<std::time::Instant> = None;
             // ⚠ 轮询而非阻塞等待：`RecordDrain` 没有"等新数据"的接口，而停止必须**及时**
             // （⛔ 不能让按钮卡住）。1 ms 的休眠只在**后台线程**上，⛔ 不碰音频线程。
             while !stop_worker.load(std::sync::atomic::Ordering::Relaxed) {
+                // ⭐ T-FIX-759：每 50 ms 读一次后端计数（原子量，不分配大结构）。
+                let now = std::time::Instant::now();
+                if now >= next_backend_poll {
+                    let snapshot = source.backend_health();
+                    backend_health.merge(snapshot);
+                    if snapshot.endpoint_losses > 0 {
+                        let reason = format!(
+                            "输入源 `{source_label}` 后端报告端点失效 {} 次（首类 kind={}）；\
+                             流已不可用，停止录音，不落短 WAV",
+                            snapshot.endpoint_losses,
+                            snapshot
+                                .first_kind
+                                .map_or_else(|| "<none>".to_owned(), |kind| kind.to_string())
+                        );
+                        eprintln!("[yeban-app] T-FIX-759 backend-health: {reason}");
+                        if let Ok(mut slot) = input_failure_worker.lock() {
+                            *slot = Some(RecordError::InputLost(reason));
+                        }
+                        break;
+                    }
+                    next_backend_poll = now + std::time::Duration::from_millis(50);
+                }
                 // ⭐ **从设备输入源拉一块**（⭐ 这就是"谁在喂它"的答案）⇒ 整帧推进环。
                 // ⚠ 真设备源（`crate::record_device::DeviceInputSource`）的这一拉发生在
                 // **本后台线程**上：设备回调只做无锁推入，⛔ 不在这一层分配/加锁。
@@ -946,6 +1036,8 @@ impl Recorder {
                 let _ = drain.pump(batch);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
+            // ⭐ T-FIX-759：停录前再读一次，保证最后一段运行期的错误也进报告。
+            backend_health.merge(source.backend_health());
             // ⭐ 收尾：把环里剩下的**全部**抽干（⛔ 不丢最后一截）。
             loop {
                 match drain.pump(batch) {
@@ -957,7 +1049,7 @@ impl Recorder {
             if let Ok(mut live) = live_gaps_worker.lock() {
                 *live = final_gaps;
             }
-            (drain.into_inner(), final_gaps)
+            (drain.into_inner(), final_gaps, backend_health)
         });
         self.session = Some(RecorderSession {
             sender,
@@ -1031,11 +1123,15 @@ impl Recorder {
         session
             .stop
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        let (sink, gaps) = match session.worker.take() {
+        let (sink, gaps, backend) = match session.worker.take() {
             Some(handle) => handle
                 .join()
                 .map_err(|_| RecordError::Invalid("录音线程 panic".to_owned()))?,
-            None => (SampleSink::default(), RecordGaps::default()),
+            None => (
+                SampleSink::default(),
+                RecordGaps::default(),
+                InputBackendHealth::default(),
+            ),
         };
         // ⭐ T-FIX-508：工作线程已判定输入源失效 ⇒ **响亮失败，不落一条短 WAV**。
         // 这条检查必须在量化/写盘之前；否则 UI 会拿到“录音完成”而文件已被截断。
@@ -1050,7 +1146,8 @@ impl Recorder {
             .dropped_frames
             .load(std::sync::atomic::Ordering::Relaxed);
         // ② 量化 ＋ 落盘搬到后台线程：本函数立即返回句柄，调用方（UI）轮询它完成。
-        let handle = std::thread::spawn(move || land_sink(sink, session, pushed, dropped, gaps));
+        let handle =
+            std::thread::spawn(move || land_sink(sink, session, pushed, dropped, gaps, backend));
         Ok(RecordLanding {
             handle: Some(handle),
         })
@@ -1110,6 +1207,7 @@ fn land_sink(
     pushed: u64,
     dropped: u64,
     gaps: RecordGaps,
+    backend: InputBackendHealth,
 ) -> Result<RecordReport, RecordError> {
     // 量化 ＋ **一次**落盘（与 `record_test_tone` 同一个落盘点与同一个抖动种子）。
     let mut rng = DeterministicDitherRng::new(1);
@@ -1139,6 +1237,7 @@ fn land_sink(
         start_tick: session.start_tick,
         audio_clips_skipped: Vec::new(),
         gaps,
+        backend,
     })
 }
 
@@ -1223,6 +1322,7 @@ where
         start_tick: None,
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
+        backend: InputBackendHealth::default(),
     })
 }
 
@@ -1392,6 +1492,7 @@ pub fn record_project_under(
         start_tick: None,
         audio_clips_skipped,
         gaps: RecordGaps::default(),
+        backend: InputBackendHealth::default(),
     })
 }
 
@@ -1467,6 +1568,33 @@ mod tests {
 
         fn label(&self) -> &'static str {
             "criterion-one-frame-every-40ms"
+        }
+    }
+
+    /// ⭐ T-FIX-759 判据源：**一直送帧**，但后端健康读数带注入的错误/端点失效。
+    /// 旧的零帧看门狗永远不会触发 ⇒ 只有读取 `backend_health` 才能发现它。
+    struct BackendFaultSource {
+        channels: u16,
+        health: InputBackendHealth,
+    }
+
+    impl InputSource for BackendFaultSource {
+        fn channels(&self) -> u16 {
+            self.channels
+        }
+
+        fn next_block(&mut self, _frames: usize, out: &mut [f32]) -> usize {
+            let channels = usize::from(self.channels.max(1));
+            out[..channels].fill(0.25);
+            1
+        }
+
+        fn backend_health(&self) -> InputBackendHealth {
+            self.health
+        }
+
+        fn label(&self) -> &'static str {
+            "criterion-backend-fault"
         }
     }
 
@@ -1792,6 +1920,141 @@ mod tests {
         );
         let report = recorder.stop().expect("停录");
         assert_eq!(report.pushed, 0, "预备拍期间不得推入录音帧");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ **T-FIX-759 判据 A**：源持续送帧、只有 `backend_health` 报错 ⇒ 停录报告必须
+    /// 带非零错误计数、摘要可读、UI 警告存在；修复前计数恒 0、按成功静默落盘。
+    #[test]
+    fn backend_errors_enter_the_report_and_the_ui_warning() {
+        let dir = temp_dir("backend-errors");
+        let path = dir.join("faulty.wav");
+        let options = RecordOptions {
+            seconds: 0.3,
+            capacity_frames: 48_000,
+            ..RecordOptions::default()
+        };
+        let mut recorder = Recorder::new();
+        recorder
+            .start(
+                &path,
+                &options,
+                Box::new(BackendFaultSource {
+                    channels: 2,
+                    health: InputBackendHealth {
+                        errors: 3,
+                        endpoint_losses: 0,
+                        first_kind: Some(12),
+                    },
+                }),
+                0,
+                None,
+            )
+            .expect("起录");
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        let report = recorder.stop().expect("非端点类后端错误不判成停录失败");
+        assert!(report.frames > 0, "源持续送帧 ⇒ WAV 必须有内容");
+        assert_eq!(report.backend.errors, 3, "后端错误计数必须进报告");
+        assert_eq!(report.backend.endpoint_losses, 0);
+        assert_eq!(report.backend.first_kind, Some(12));
+        let summary = report.summary();
+        assert!(
+            summary.contains("input-backend-errors=3"),
+            "摘要必须带后端错误读数: {summary}"
+        );
+        let warning = report
+            .backend
+            .ui_warning(&report.path)
+            .expect("后端非零错误必须有 UI 警告");
+        assert!(
+            warning.contains("输入后端报告")
+                && warning.contains(&report.path.display().to_string()),
+            "UI 警告必须响亮且带保留路径: {warning}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ **T-FIX-759 判据 B**：端点失效类后端错误必须**早于**零帧看门狗停录。
+    /// 源一直送非零帧 ⇒ 旧路径永远不会 `InputLost`，只有健康读数能触发。
+    #[test]
+    fn endpoint_loss_backend_error_stops_recording_early() {
+        let dir = temp_dir("backend-endpoint-loss");
+        let path = dir.join("lost.wav");
+        let options = RecordOptions {
+            seconds: 0.3,
+            capacity_frames: 48_000,
+            ..RecordOptions::default()
+        };
+        let mut recorder = Recorder::new();
+        recorder
+            .start(
+                &path,
+                &options,
+                Box::new(BackendFaultSource {
+                    channels: 2,
+                    health: InputBackendHealth {
+                        errors: 1,
+                        endpoint_losses: 1,
+                        first_kind: Some(3),
+                    },
+                }),
+                0,
+                None,
+            )
+            .expect("起录");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while recorder.input_failure().is_none() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let failure = recorder
+            .input_failure()
+            .expect("端点失效必须从健康读数抓到（源一直在送帧）");
+        assert!(
+            matches!(failure, RecordError::InputLost(_)),
+            "端点失效必须走 InputLost: {failure:?}"
+        );
+        assert!(
+            failure.to_string().contains("端点失效"),
+            "错误文案必须点名端点失效: {failure}"
+        );
+        let error = recorder.stop().expect_err("端点失效必须响亮停录");
+        assert!(
+            matches!(error, RecordError::InputLost(_)),
+            "stop 必须原样返回 InputLost: {error:?}"
+        );
+        assert!(
+            !path.exists(),
+            "⛔ 端点失效时不落短 WAV（{} 存在）",
+            path.display()
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ **T-FIX-759 判据 C**：零后端错误行为不变（正常静音测试源仍是成功、无警告）。
+    #[test]
+    fn zero_backend_errors_keep_the_clean_success_path() {
+        let dir = temp_dir("backend-clean");
+        let path = dir.join("clean.wav");
+        let options = RecordOptions {
+            seconds: 0.2,
+            capacity_frames: 48_000,
+            ..RecordOptions::default()
+        };
+        let mut recorder = Recorder::new();
+        recorder
+            .start(
+                &path,
+                &options,
+                Box::new(SilenceSource { channels: 2 }),
+                0,
+                None,
+            )
+            .expect("起录");
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let report = recorder.stop().expect("零错误必须成功");
+        assert_eq!(report.backend, InputBackendHealth::default());
+        assert!(report.backend.ui_warning(&report.path).is_none());
+        assert!(report.summary().contains("input-backend-errors=0"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2178,6 +2441,7 @@ mod tests {
                 start_tick: None,
                 audio_clips_skipped: Vec::new(),
                 gaps: RecordGaps::default(),
+                backend: InputBackendHealth::default(),
             })
         });
         let mut landing = RecordLanding {
