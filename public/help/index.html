@@ -14,7 +14,6 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1 id="doc-title">文档</h1>
-<p id="doc-intro">五册手册，八种语言。网页直接读，PDF 可下载。</p>
 <div class="help-grid" id="help-grid">
 <section class="help-card" data-book="user-guide"><h2>用户手册</h2><p>安装、工程、轨道与片段、钢琴卷帘、录音、混音台与导出。</p><p><a class="card-link" data-book="user-guide" href="/help/user-guide/zh/" aria-label="打开用户手册">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="user-guide" href="/help/pdf/#user-guide">PDF 下载</a></p></section>
 <section class="help-card" data-book="instruments"><h2>乐器与合成器</h2><p>减法合成、采样、SFZ、鼓机与标志性合成器的声音与复现。</p><p><a class="card-link" data-book="instruments" href="/help/instruments/zh/" aria-label="打开乐器与合成器">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="instruments" href="/help/pdf/#instruments">PDF 下载</a></p></section>
@@ -41,8 +40,7 @@ function apply(lang){
   var t=TEXT[lang]||TEXT.en;
   document.documentElement.setAttribute("lang",t.lang);
   document.getElementById("doc-title").textContent=t.title;
-  document.getElementById("doc-intro").textContent=t.intro;
-  var cards=document.querySelectorAll(".help-card");
+    var cards=document.querySelectorAll(".help-card");
   for(var i=0;i<cards.length;i++){
     if(t.cards[i]){cards[i].querySelector("h2").textContent=t.cards[i][0];cards[i].querySelector("p").textContent=t.cards[i][1];}
     var a=cards[i].querySelector(".card-link");if(a){a.textContent=t.cta;a.setAttribute("href","/help/"+a.getAttribute("data-book")+"/"+lang+"/");}var pf=cards[i].querySelector(".pdf-link");if(pf){pf.setAttribute("href","/help/pdf/#"+pf.getAttribute("data-book"));pf.textContent="PDF 下载";}
