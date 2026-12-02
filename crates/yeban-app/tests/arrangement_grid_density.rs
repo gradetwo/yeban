@@ -515,6 +515,59 @@ fn density_wiring_and_colors_are_in_place() {
     assert!(lane_bar > lane_beat);
 }
 
+/// ⭐ T-FIX-2004568：网格强度三档必须单调（轻 < 标准 < 强），且强档 = 基色原样。
+///
+/// Slint `Color.mix` 的 `f` 是**接收者 self 的权重**（`f=0` 返回第二个参数）。
+/// 现行写法 `skin-grid-row.mix(bg-lane, 1.0 - grid-fade)` 下，三档的 self 权重
+/// 分别是 0.45 / 0.78 / 1.0；判据按 mix 自权重语义**复算混合真值**再比对比度，
+/// ⛔ 不再只比字面值（旧判据 `contrast_ratio("#3d444d", "#2b3036")` 算不出方向错）。
+///
+/// `mix_self_weight()` 尚未上 main（在 T-FIX-2003223 在途补丁里），本文件自带
+/// 复算：复用 `alpha_over(fg, alpha, bg)`（同一 sRGB 逐通道插值），令
+/// `alpha = self 权重` 即得 `fg·w + bg·(1−w)`，与 Slint mix 同式。
+#[test]
+fn grid_strength_levels_are_monotonic_after_mix_weight_fix() {
+    let tokens = include_str!("../ui/tokens.slint");
+
+    // 方向钉：四个令牌都必须是 `mix(bg-lane, 1.0 - grid-fade)`（或等价的
+    // `bg-lane.mix(skin-grid-*, grid-fade)`）；退回旧写法即红。
+    for token in ["grid-row", "grid-bar", "grid-beat", "grid-sub"] {
+        let marker = format!("property <color> {token}:");
+        let at = tokens
+            .find(&marker)
+            .unwrap_or_else(|| panic!("令牌 {token} 缺失"));
+        let seg = &tokens[at..];
+        let line = &seg[..seg.find(';').expect("令牌以 ; 收尾")];
+        assert!(
+            line.contains("1.0 - grid-fade"),
+            "令牌 {token} 的 mix 权重方向未按 T-FIX-2004568 修正：{line}"
+        );
+    }
+
+    let (_, lane) = token_pair(tokens, "bg-lane");
+    // 三档的 self 权重（= 1 − grid-fade）：轻 0.45 / 标准 0.78 / 强 1.0。
+    let weights = [0.45_f32, 0.78, 1.0];
+    for token in ["grid-row", "grid-bar", "grid-beat", "grid-sub"] {
+        // 基色令牌是 `skin-grid-*`；`grid-*` 是 mix 之后的派生色。
+        let base_name = format!("skin-{token}");
+        let (_, base) = token_pair(tokens, &base_name);
+        let mut ratios = [0.0_f32; 3];
+        for (i, weight) in weights.iter().enumerate() {
+            let blended = alpha_over(&base, *weight, &lane);
+            ratios[i] = contrast_ratio(&blended, &lane);
+        }
+        assert!(
+            ratios[0] < ratios[1] && ratios[1] < ratios[2],
+            "令牌 {token} 三档强度必须单调递增（轻<标准<强），实算 {ratios:?}"
+        );
+        // 强档 self 权重 1.0 ⇒ 基色原样：与直接比基色/车道的读数一致。
+        assert!(
+            (ratios[2] - contrast_ratio(&base, &lane)).abs() < 0.001,
+            "令牌 {token} 强档必须等于基色原样"
+        );
+    }
+}
+
 /// 从 `src[..end]` 里最后一个 `{marker}` 之后读出 px 数值（`.slint`
 /// 几何常量提取，无正则，手写扫描）。
 fn last_px_before(src: &str, end: usize, marker: &str) -> f32 {
@@ -655,7 +708,7 @@ fn rev11_divider_and_selected_row() {
     // 派生链：grid-row 必须在 tokens.slint 里由基色 skin-grid-row
     // 向车道底按 grid-fade 混合派生（强度 2 时 fade = 0 即基色原样）。
     assert!(
-        tokens.contains("grid-row: skin-grid-row.mix(bg-lane, grid-fade)"),
+        tokens.contains("grid-row: skin-grid-row.mix(bg-lane, 1.0 - grid-fade)"),
         "Tokens.grid-row 必须由 skin-grid-row 经强度层派生"
     );
 

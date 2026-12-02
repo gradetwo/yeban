@@ -569,10 +569,14 @@ export global Tokens {
     // `skin-grid-*` 保留为**基色**（供强度 2 与测试取值）。
     in-out property <int> grid-strength: 0;
     private property <float> grid-fade: grid-strength == 0 ? 0.55 : (grid-strength == 1 ? 0.22 : 0.0);
-    out property <color> grid-row: skin-grid-row.mix(bg-lane, grid-fade);
-    out property <color> grid-bar: skin-grid-bar.mix(bg-lane, grid-fade);
-    out property <color> grid-beat: skin-grid-beat.mix(bg-lane, grid-fade);
-    out property <color> grid-sub: skin-grid-sub.mix(bg-lane, grid-fade);
+    // ⭐ T-FIX-2004568：`Color.mix` 的 f 是**接收者 self 的权重**
+    // （f=0 返回第二个参数）⇒ 这里必须写 `1.0 - grid-fade`。
+    // 否则「强」档 grid-fade=0 会让网格整片变成车道底色（对比度 1.000），
+    // 三档整体倒序：轻最清楚、强消失。
+    out property <color> grid-row: skin-grid-row.mix(bg-lane, 1.0 - grid-fade);
+    out property <color> grid-bar: skin-grid-bar.mix(bg-lane, 1.0 - grid-fade);
+    out property <color> grid-beat: skin-grid-beat.mix(bg-lane, 1.0 - grid-fade);
+    out property <color> grid-sub: skin-grid-sub.mix(bg-lane, 1.0 - grid-fade);
 
     // 旋钮帽阶梯 (10 档, 供 controls/knob.slint 的 cap-steps 使用)
     out property <[color]> knob-cap-steps: [#1e262e, #212a31, #242d35, #273039, #2a333c, #2d363f, #2f3942, #323c45, #353f49, #37424c];
