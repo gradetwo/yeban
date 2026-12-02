@@ -550,13 +550,13 @@ fn live_badges_carry_the_unapplied_marker() {
         });
         if lane.unapplied {
             assert!(
-                value.contains("未落地（仅导出）"),
+                value.contains("未落地（仅导出）") || value.contains("Not applied (export only)"),
                 "未落地泳道 `{}` 的角标必须含标记，实得 `{value}`",
                 lane.element_id
             );
         } else {
             assert!(
-                !value.contains("未落地"),
+                !value.contains("未落地") && !value.contains("Not applied"),
                 "已落地 / 关掉的泳道 `{}` 不得带未落地标记，实得 `{value}`",
                 lane.element_id
             );
