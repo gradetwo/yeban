@@ -1772,15 +1772,6 @@ impl ElementRegistry {
                 &format!("轨道 {} 推子", track.name),
                 false,
             );
-            // 推子数值内联输入（`left_panel.slint` 的
-            // `"track-" + (selected-track-id - 1) + "-fader-text"`，T-FIX-2004160）。
-            registry.add(
-                &format!("track-{track_index}-fader-text"),
-                ElementKind::TextInput,
-                "left_panel.slint",
-                &format!("轨道 {} 推子数值（dB）", track.name),
-                false,
-            );
             // 声相读出 / 拖动面（`mixer_console.slint` 的 `"PAN " + root.track-pans[i]`）。
             //
             // 为什么它是一个**独立**的语义 ID 而不是复用推子的：`pan` 到 2026-10-07 为止
@@ -4590,7 +4581,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 45] = [
+pub const SLINT_MANIFEST: [&str; 44] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -4623,8 +4614,6 @@ pub const SLINT_MANIFEST: [&str; 45] = [
     "dialogs/drum_gen_dialog.slint",
     // 音频设置对话框（T-FIX-71）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/audio_settings_dialog.slint",
-    // 确认对话框共享按钮组件（对话框按钮统一线）。
-    "dialogs/confirm_dialog_button.slint",
     // 宏面板（`[UI-NOTE-004]` 的宏轨那一格）：右侧抽屉，默认关闭 ⇒ 金帧不变。
     "dialogs/macro_panel.slint",
     // 工程模板两框（`line/project-templates`）：隐藏模态，默认关闭 ⇒ 金帧不变。
@@ -7567,7 +7556,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 81] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 80] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         "app.slint :: TouchArea { :: root.toggle-ai-drawer();",
@@ -7638,10 +7627,6 @@ mod tests {
         "left_panel.slint :: tab_insp_touch := TouchArea { :: root.active-tab = \"inspector\"; root.switch-tab(\"inspector\");",
         "left_panel.slint :: touch_bus_toggle := TouchArea { :: root.show-bus-strip = !root.show-bus-strip;",
         "left_panel.slint :: touch_norm := TouchArea { :: root.normalize-heights();",
-        // T-FIX-2004160：推子读数徽章点击只切到内联 dB 输入态；输入框本身带
-        // `track-{i}-fader-text` 的 accessible-id，读屏路径在输入框上，徽章
-        // TouchArea 无独立语义动作可绑。
-        "left_panel.slint :: vol_badge_touch := TouchArea { :: root.volume-edit-text = \"\" + (Math.round(root.selected-track-vol * 10.0) / 10.0); root.volume-text-editing = true;",
         "lower_dock.slint :: add_mix_trk_touch := TouchArea { :: root.execute-action(\"track-add-midi\");",
         "lower_dock.slint :: bypass_touch := TouchArea { :: root.device-bypass-toggle(root.device-ids[idx]);",
         // T-FIX-2004156：主参数格按 `idx` 分流 —— POS 格才换档 `wt_pos`，LOW 格改的是
