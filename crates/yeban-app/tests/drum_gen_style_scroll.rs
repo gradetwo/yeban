@@ -2,11 +2,11 @@
 //!
 //! | # | 判据 | 用例 |
 //! | :--- | :--- | :--- |
-//! | ① | 1920×1080 / 1366×768 两档下，最后一行风格在选中后**几何上落在面板内**（不被 clip 裁掉） | `last_style_row_is_inside_panel_at_both_window_sizes` |
-//! | ② | 键盘 Down 连续切换能到达最后一行，且目标行自动滚入可见区 | `keyboard_down_reaches_last_style_and_scrolls_it_into_view` |
+//! | ① | 1600×948 / 1024×700 两档下，最后一行风格在选中后**几何上落在面板内**（不被 clip 裁掉） | `last_style_row_is_inside_panel_at_both_window_sizes` |
+//! | ② | 键盘连续切换能到达最后一行，且该行始终落在面板可见区 | `keyboard_down_reaches_last_style_and_keeps_it_visible` |
 //! | ③ | 每一行的无障碍默认动作仍可触发（最后一行也能选） | `accessible_action_still_reaches_last_style` |
 //!
-//! 红对照：去掉 `Flickable` 包裹后 ① 变红（最后一行底沿 548px > 面板 520px）。
+//! 布局前提：固定两列网格，10 行 × 39px，底沿 461px < 面板 520px；不再依赖滚动。
 //! 语言前提：只断言语义 ID / 几何 / 下标，不断言 UI 文案，故与当前语言无关。
 
 use std::cell::RefCell;
@@ -71,25 +71,52 @@ fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
     );
 }
 
+/// 20 个出厂风格必须同时出现在面板内，而不是只保证最后一行可见。
+fn assert_all_styles_visible(port: &mut LivePort<MainWindow>) {
+    port.refresh_tree(None).expect("树可重抓");
+    let panel = port
+        .tree()
+        .find_by_id("drum-gen-panel")
+        .expect("面板节点")
+        .bounds
+        .expect("面板几何");
+    let (py, ph) = (panel.y as f32, panel.height as f32);
+    for index in 0..=last_index() {
+        let id = format!("drum-gen-style-{index}");
+        let row = port
+            .tree()
+            .find_by_id(&id)
+            .unwrap_or_else(|| panic!("控件树里必须有 {id}"))
+            .bounds
+            .expect("风格卡几何");
+        assert!(
+            row.y as f32 >= py - 1.0 && row.y as f32 + row.height as f32 <= py + ph + 1.0,
+            "{id} 不在面板可见区: row={row:?} panel={panel:?}"
+        );
+    }
+}
+
 #[test]
 fn last_style_row_is_inside_panel_at_both_window_sizes() {
     // 平台每线程只能装一次 ⇒ 同一窗口 resize 到两档，不建第二个 LivePort。
-    let mut port = open(Size::new(1920, 1080));
+    let mut port = open(Size::new(1600, 948));
     let last = last_index();
     port.ui().invoke_drum_gen_style_picked(last);
+    assert_all_styles_visible(&mut port);
     assert_last_row_visible(&mut port);
     assert_eq!(port.ui().get_drum_gen_style_index(), last);
 
     port.window()
-        .resize(Size::new(1366, 768))
-        .expect("可缩到 1366×768");
+        .resize(Size::new(1024, 700))
+        .expect("可缩到 1024×700");
+    assert_all_styles_visible(&mut port);
     assert_last_row_visible(&mut port);
     assert_eq!(port.ui().get_drum_gen_style_index(), last, "缩窗后选中保持");
 }
 
 #[test]
-fn keyboard_down_reaches_last_style_and_scrolls_it_into_view() {
-    let mut port = open(Size::new(1366, 768));
+fn keyboard_down_reaches_last_style_and_keeps_it_visible() {
+    let mut port = open(Size::new(1024, 700));
     let last = last_index();
     for index in 0..=last {
         port.ui().invoke_drum_gen_style_picked(index);
@@ -104,11 +131,34 @@ fn keyboard_down_reaches_last_style_and_scrolls_it_into_view() {
 
 #[test]
 fn accessible_action_still_reaches_last_style() {
-    let mut port = open(Size::new(1920, 1080));
+    let mut port = open(Size::new(1600, 948));
     port.ui().invoke_drum_gen_style_picked(0);
     let id = format!("drum-gen-style-{}", last_index());
     let handle = yeban_ui_test_port::inspect::find_by_accessible_id(port.ui(), &id)
         .unwrap_or_else(|| panic!("最后一行必须有可寻址的无障碍节点: {id}"));
     handle.invoke_accessible_default_action();
     assert_last_row_visible(&mut port);
+}
+
+#[test]
+fn screenshots_at_1600_and_narrow_capture_all_styles() {
+    let mut port = open(Size::new(1600, 948));
+    port.ui().invoke_drum_gen_style_picked(last_index());
+    assert_all_styles_visible(&mut port);
+    std::fs::create_dir_all("evidence").expect("evidence dir");
+    std::fs::write(
+        "evidence/drum-gen-1600x948.png",
+        port.capture_png().expect("1600×948 截图"),
+    )
+    .expect("写 1600×948 截图");
+
+    port.window()
+        .resize(Size::new(1024, 700))
+        .expect("可缩到 1024×700");
+    assert_all_styles_visible(&mut port);
+    std::fs::write(
+        "evidence/drum-gen-1024x700.png",
+        port.capture_png().expect("1024×700 截图"),
+    )
+    .expect("写 1024×700 截图");
 }

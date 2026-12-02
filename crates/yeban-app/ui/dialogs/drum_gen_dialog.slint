@@ -202,13 +202,14 @@ export component DrumGenDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
+            // T-FIX-2004994：固定两列铺开全部 20 个出厂风格，名称与
+            // “原声采样 / 电子合成”说明都允许换行、不再 elide；10 行 × 39px
+            // 底沿 461px，仍在 520px 面板内（窄窗同样可见）。
             for row in root.rows : Rectangle {
-                // 两列：每列 (rows.length+1)/2 行，14 行时每列 7 行 × 40px，
-                // 底沿 72 + 6*40 + 36 = 348px < 面板 520px。
-                x: Tokens.space-6 + (row.style-index / ((root.rows.length + 1) / 2)) * 120px;
-                y: 72px + (Math.mod(row.style-index, (root.rows.length + 1) / 2)) * 40px;
-                width: 112px;
-                height: 36px;
+                x: Tokens.space-6 + Math.mod(row.style-index, 2) * 136px;
+                y: 72px + Math.floor(row.style-index / 2) * 39px;
+                width: 132px;
+                height: 38px;
                 background: row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -223,25 +224,25 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-action-default => { root.pick-style(row.style-index); }
 
                 UiText {
-                    x: Tokens.space-3;
-                    y: 2px;
-                    width: parent.width - 24px;
-                    height: 16px;
+                    x: 6px;
+                    y: 1px;
+                    width: parent.width - 12px;
+                    height: 15px;
                     text: row.label;
                     color: !row.available ? Tokens.ink-2 : (row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1);
-                    font-size: Tokens.font-size-xs;
-                    overflow: elide;
+                    font-size: 8px;
+                    wrap: word-wrap;
                 }
 
                 UiText {
-                    x: Tokens.space-3;
-                    y: 18px;
-                    width: parent.width - 24px;
-                    height: 14px;
+                    x: 6px;
+                    y: 16px;
+                    width: parent.width - 12px;
+                    height: 21px;
                     text: row.detail;
                     color: Tokens.ink-1;
-                    font-size: Tokens.font-size-xs;
-                    overflow: elide;
+                    font-size: 9px;
+                    wrap: word-wrap;
                 }
 
                 TouchArea {
