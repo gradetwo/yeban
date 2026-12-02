@@ -472,8 +472,15 @@ pub fn not_a_container_fault(path: &Path, error: &ContainerError) -> Fault {
 pub struct AcquiredLock {
     /// RAII 守卫（`Drop` 释放建议锁）。
     pub guard: LockGuard,
-    /// 为拿到这把锁实际等待的毫秒数（0 = 一次就成了）。
+    /// 从首次尝试到拿到锁的**墙钟**毫秒数（0 = 一次就成了）。
+    ///
+    /// 这是实测耗时，包含每次退避 `sleep` 以及调度/被抢占的额外延迟，
+    /// 不等于 `waited_steps * LOCK_WAIT_STEP_MS`。
     pub waited_ms: u64,
+    /// 有界等待实际重试了几轮（`0` = 首轮成功）。
+    ///
+    /// 每轮退避计一步；步数是预算的消耗量，不是墙钟时间。
+    pub waited_steps: u32,
 }
 
 impl AcquiredLock {
@@ -482,10 +489,15 @@ impl AcquiredLock {
     pub const fn took_over_stale_lock(&self) -> bool {
         self.guard.took_over_stale_lock()
     }
-    /// 为拿到这把锁有界等待了多久（毫秒）。
+    /// 为拿到这把锁实测等待了多久（墙钟毫秒）。
     #[must_use]
     pub const fn waited_ms(&self) -> u64 {
         self.waited_ms
+    }
+    /// 有界等待消耗了几轮退避（不是毫秒）。
+    #[must_use]
+    pub const fn waited_steps(&self) -> u32 {
+        self.waited_steps
     }
 }
 
@@ -525,10 +537,28 @@ fn take_simulated_transient_hold() -> u32 {
     SIMULATE_TRANSIENT_LOCK_HOLD.with(|slot| slot.replace(0))
 }
 
+// 判据缝（T-FIX-751）：覆盖下一次退避的 `sleep` 时长，用来注入可控的
+// 调度延迟，证明墙钟耗时与步数×固定步长解耦。`None` = 用默认步长。
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SIMULATE_LOCK_WAIT_DELAY_MS: std::cell::Cell<Option<u64>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn lock_wait_sleep_ms() -> u64 {
+    #[cfg(test)]
+    if let Some(ms) = SIMULATE_LOCK_WAIT_DELAY_MS.with(std::cell::Cell::get) {
+        return ms;
+    }
+    LOCK_WAIT_STEP_MS
+}
+
 /// **拿到锁**（有界等待版）：瞬时占用时按 LOCK_WAIT_STEP_MS 退避重试，预算耗尽后
 /// 照旧返回 PROJECT_LOCKED（载荷带 retryAfterMs）。
 pub fn lock(project_path: &Path, mode: LockMode) -> Result<AcquiredLock, Fault> {
-    let mut waited_ms = 0_u64;
+    // 墙钟从首轮尝试之前开始计；步数单独计数，两者不得互相换算。
+    let start = std::time::Instant::now();
+    let mut waited_steps = 0_u32;
     for attempt in 0..=LOCK_WAIT_ATTEMPTS {
         match lock::acquire(project_path, mode) {
             Ok(guard) => {
@@ -536,11 +566,16 @@ pub fn lock(project_path: &Path, mode: LockMode) -> Result<AcquiredLock, Fault> 
                 #[cfg(test)]
                 if take_simulated_transient_hold() > 0 {
                     drop(guard);
-                    std::thread::sleep(std::time::Duration::from_millis(LOCK_WAIT_STEP_MS));
-                    waited_ms = waited_ms.saturating_add(LOCK_WAIT_STEP_MS);
+                    std::thread::sleep(std::time::Duration::from_millis(lock_wait_sleep_ms()));
+                    waited_steps = waited_steps.saturating_add(1);
                     continue;
                 }
-                return Ok(AcquiredLock { guard, waited_ms });
+                let waited_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+                return Ok(AcquiredLock {
+                    guard,
+                    waited_ms,
+                    waited_steps,
+                });
             }
             // 只有瞬时占用才值得等：WouldBlock 说明有人正持有它；预算内重试，
             // 预算耗尽后照旧响亮报 PROJECT_LOCKED（不抢、不无限等）。
@@ -548,8 +583,8 @@ pub fn lock(project_path: &Path, mode: LockMode) -> Result<AcquiredLock, Fault> 
                 if attempt == LOCK_WAIT_ATTEMPTS {
                     return Err(locked_fault_with_snapshot(project_path, &snapshot));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(LOCK_WAIT_STEP_MS));
-                waited_ms = waited_ms.saturating_add(LOCK_WAIT_STEP_MS);
+                std::thread::sleep(std::time::Duration::from_millis(lock_wait_sleep_ms()));
+                waited_steps = waited_steps.saturating_add(1);
             }
             Err(error) => return Err(lock_fault(project_path, error)),
         }
@@ -2460,12 +2495,37 @@ mod bounded_wait_tests {
         fs::write(&project, "{}").expect("占位");
         SIMULATE_TRANSIENT_LOCK_HOLD.with(|slot| slot.set(1));
         let acquired = lock(&project, LockMode::ExclusiveWrite).expect("瞬时占用必须等过去");
-        // T-FIX-745：断言**披露字段与模拟 hold 对应**，⛔ 不量墙钟。
-        // 一次模拟占用 = 恰好一个重试步长；`>=` 会把"多等/少等"都放过。
-        assert_eq!(
-            acquired.waited_ms(),
+        // T-FIX-745 的意图（披露字段与模拟 hold 对应），按 T-FIX-751 的墙钟语义重述：
+        // 步数精确对应一次模拟占用；墙钟是实测耗时，只给下限（睡眠 + 调度开销），⛔ 不再精确等于步长。
+        assert_eq!(acquired.waited_steps(), 1, "一次模拟瞬时占用只应消耗一步");
+        assert!(
+            acquired.waited_ms() >= LOCK_WAIT_STEP_MS,
+            "等待必须被如实披露: {} ms",
+            acquired.waited_ms()
+        );
+        drop(acquired);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-751 红对照判据：注入 50ms 调度延迟后，墙钟必须超过
+    /// `步数 × 默认步长`（1 × 10ms）。旧实现只累加固定步长时此断言必红。
+    #[test]
+    fn a_delayed_retry_reports_wall_clock_time_not_step_count_times_step_ms() {
+        let dir = scratch("delayed");
+        let project = dir.join("demo.yeban");
+        fs::write(&project, "{}").expect("占位");
+        SIMULATE_TRANSIENT_LOCK_HOLD.with(|slot| slot.set(1));
+        SIMULATE_LOCK_WAIT_DELAY_MS.with(|slot| slot.set(Some(50)));
+        let acquired = lock(&project, LockMode::ExclusiveWrite).expect("延迟后仍须拿到锁");
+        // 判据缝是线程局部的：拿到锁后立刻复位，断言失败也不会把 50ms 漏给同线程的后继判据。
+        SIMULATE_LOCK_WAIT_DELAY_MS.with(|slot| slot.set(None));
+        assert_eq!(acquired.waited_steps(), 1, "延迟不改变退避轮数");
+        assert!(
+            acquired.waited_ms() > LOCK_WAIT_STEP_MS,
+            "墙钟必须大于 步数×{}ms，实际 {}ms（steps={}）",
             LOCK_WAIT_STEP_MS,
-            "一次模拟瞬时占用必须恰好披露一个退避步长（等待必须被如实披露）"
+            acquired.waited_ms(),
+            acquired.waited_steps()
         );
         drop(acquired);
         let _ = fs::remove_dir_all(&dir);
