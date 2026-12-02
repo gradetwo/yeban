@@ -315,13 +315,13 @@ fn simulated_human_ui_composition_mixing_and_wav_export_without_mcp() {
     ui.invoke_apply_dock_tab("pianoroll".into());
     assert_eq!(ui.get_console_tab(), 0);
 
-    ui.invoke_arrangement_wheel(-64.0, -48.0, false, false);
+    ui.invoke_arrangement_wheel(-64.0, -48.0, false, false, 0.0, 0.0, 0.0);
     assert!(
         ui.get_roll_scroll_x() > 0.0,
         "编排横向手势滚轮必须改变 roll_scroll_x: {}",
         ui.get_roll_scroll_x()
     );
-    ui.invoke_arrangement_wheel(64.0, 48.0, false, false);
+    ui.invoke_arrangement_wheel(64.0, 48.0, false, false, 0.0, 0.0, 0.0);
 
     ui.invoke_piano_roll_wheel(-96.0, -32.0, false, false);
     assert!(ui.get_roll_scroll_x() > 0.0, "卷帘横向滚轮必须响应");

@@ -2138,7 +2138,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in);
+            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
         }
     });
     let weak = ui.as_weak();
@@ -2150,7 +2150,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in);
+            zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
         }
     });
     let weak = ui.as_weak();
@@ -2382,17 +2382,22 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_arrangement_wheel({
         let weak = weak.clone();
         let port = Rc::clone(port);
-        move |delta_x, delta_y, shift, alt| {
+        move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
             if shift && alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
-                zoom_horizontal_step(&ui, Some(port.as_ref()), delta > 0.0);
+                zoom_horizontal_step(&ui, Some(port.as_ref()), delta > 0.0, Some(anchor_px));
             } else if alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
-                zoom_vertical_step(&ui, Some(port.as_ref()), delta > 0.0);
+                zoom_vertical_step(
+                    &ui,
+                    Some(port.as_ref()),
+                    delta > 0.0,
+                    Some((anchor_row_y, scroll_y)),
+                );
             } else {
                 // macOS 双指左右滑动发送 delta_x（无需 Shift）；外接鼠标 Shift+滚轮发送 delta_y
                 let horiz_delta = if shift && delta_y != 0.0 {
@@ -29168,11 +29173,11 @@ fn apply_action(
             true
         }
         // 时间轴水平缩放
-        Action::ZoomIn => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), true),
-        Action::ZoomOut => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), false),
+        Action::ZoomIn => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), true, None),
+        Action::ZoomOut => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), false, None),
         // 音轨垂直高度缩放
-        Action::VerticalZoomIn => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), true),
-        Action::VerticalZoomOut => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false),
+        Action::VerticalZoomIn => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), true, None),
+        Action::VerticalZoomOut => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false, None),
         // ⭐ **A/B 盲听**（`[ARCH-RT-005]` 的两键，T-FIX-259 于 2026-11-28 接线）：
         // `[` / `]` 共用**同一个**落点——提案分支（干跑合并形态）＋引擎准入开关。
         //
@@ -29444,8 +29449,71 @@ fn zoom_scroll_anchored_at_playhead(
     (new_abs_px - anchor_screen_x).max(0.0)
 }
 
+/// 内容像素 → 整数 tick（横向缩放的指针锚点用）。
+#[must_use]
+pub fn tick_at_content_px(content_px: f32, ticks_per_pixel: u64) -> u64 {
+    if ticks_per_pixel == 0 || !content_px.is_finite() || content_px <= 0.0 {
+        return 0;
+    }
+    (content_px * ticks_per_pixel as f32).round().max(0.0) as u64
+}
+
+/// 缩放后让 `anchor_tick` 停在 `anchor_screen_x`：反解并夹紧 `scroll_x`。
+#[must_use]
+pub fn horizontal_scroll_for_anchor(
+    anchor_tick: u64,
+    anchor_screen_x: f32,
+    new_ticks_per_pixel: u64,
+    content_px: f32,
+    viewport_px: f32,
+) -> f32 {
+    let new_tpp = new_ticks_per_pixel.max(1) as f32;
+    let max_scroll = (content_px - viewport_px.max(1.0)).max(0.0);
+    (anchor_tick as f32 / new_tpp - anchor_screen_x).clamp(0.0, max_scroll)
+}
+
+/// 指针 y 所在的行下标与该行内的比例（0..=1）；空行几何 ⇒ `(0, 0)`。
+#[must_use]
+pub fn row_anchor(rows: &[(f32, f32)], pointer_y: f32) -> (usize, f32) {
+    if rows.is_empty() {
+        return (0, 0.0);
+    }
+    for (index, (top, height)) in rows.iter().enumerate() {
+        if pointer_y < *top + *height {
+            let fraction = if *height <= 0.0 {
+                0.0
+            } else {
+                ((pointer_y - top) / height).clamp(0.0, 1.0)
+            };
+            return (index, fraction);
+        }
+    }
+    (rows.len() - 1, 1.0)
+}
+
+/// 纵向缩放后让指针所在行内同一点停在原屏幕 y：`new_scroll = old_scroll + Δrow_y`。
+#[must_use]
+pub fn vertical_scroll_for_anchor(
+    old_scroll_y: f32,
+    old_anchor_y: f32,
+    row: usize,
+    fraction: f32,
+    new_rows: &[(f32, f32)],
+) -> f32 {
+    let Some((top, height)) = new_rows.get(row) else {
+        return old_scroll_y;
+    };
+    let new_anchor_y = *top + fraction.clamp(0.0, 1.0) * *height;
+    (old_scroll_y + new_anchor_y - old_anchor_y).max(0.0)
+}
+
 /// 横向时间轴单步缩放（放大 / 缩小）。
-fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool) -> bool {
+fn zoom_horizontal_step(
+    ui: &MainWindow,
+    port: Option<&UndoPort>,
+    zoom_in: bool,
+    anchor_px: Option<f32>,
+) -> bool {
     let current_tpp = roll_ticks_per_pixel(ui);
     let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port);
     let target_clamped = crate::bridge::stepped_ticks_per_pixel(current_tpp, zoom_in, max_tpp);
@@ -29469,13 +29537,30 @@ fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool)
     } else {
         window_px
     };
-    let scroll_x = zoom_scroll_anchored_at_playhead(
-        playhead_tick(ui),
-        ui.get_roll_scroll_x(),
-        current_tpp,
-        target_clamped,
-        anchor_viewport_px,
-    );
+    let content_px = port
+        .and_then(|p| p.try_project())
+        .and_then(|project| project_with_view_state(&project, ui).ok())
+        .and_then(|view| crate::bridge::tick_to_px(view.content_end_tick(), target_clamped).ok())
+        .map_or(f32::MAX, |px| px as f32);
+    let scroll_x = if let Some(anchor_px) = anchor_px {
+        let anchor_tick = tick_at_content_px(anchor_px, current_tpp);
+        let screen_x = anchor_px - ui.get_roll_scroll_x();
+        horizontal_scroll_for_anchor(
+            anchor_tick,
+            screen_x,
+            target_clamped,
+            content_px,
+            anchor_viewport_px,
+        )
+    } else {
+        zoom_scroll_anchored_at_playhead(
+            playhead_tick(ui),
+            ui.get_roll_scroll_x(),
+            current_tpp,
+            target_clamped,
+            anchor_viewport_px,
+        )
+    };
     if let Some(next) = port
         .and_then(|p| p.try_project())
         .and_then(|proj| project_with_view_state(&proj, ui).ok())
@@ -29486,7 +29571,12 @@ fn zoom_horizontal_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool)
 }
 
 /// 音轨垂直高度单步缩放（放大 / 缩小）。
-fn zoom_vertical_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool) -> bool {
+fn zoom_vertical_step(
+    ui: &MainWindow,
+    port: Option<&UndoPort>,
+    zoom_in: bool,
+    anchor: Option<(f32, f32)>,
+) -> bool {
     let raw = ui.get_track_height_percent();
     let current_percent = if raw <= 0 { 100 } else { raw as u32 };
     let target_percent = if zoom_in {
@@ -29500,8 +29590,22 @@ fn zoom_vertical_step(ui: &MainWindow, port: Option<&UndoPort>, zoom_in: bool) -
     if !set_track_height_percent(ui, target_percent) {
         return false;
     }
+    let old_tops = ui.get_track_ys();
+    let old_heights = ui.get_track_heights();
+    let old_geometry: Vec<(f32, f32)> = old_tops.iter().zip(old_heights.iter()).collect();
     if let Some(port) = port {
         reproject_track_heights(ui, port);
+    }
+    if let Some((anchor_row_y, old_scroll_y)) = anchor {
+        let (row, fraction) = row_anchor(&old_geometry, anchor_row_y);
+        let new_geometry: Vec<(f32, f32)> = ui
+            .get_track_ys()
+            .iter()
+            .zip(ui.get_track_heights().iter())
+            .collect();
+        let new_scroll =
+            vertical_scroll_for_anchor(old_scroll_y, anchor_row_y, row, fraction, &new_geometry);
+        ui.set_arrangement_scroll_y(new_scroll.max(0.0));
     }
     true
 }
@@ -36383,7 +36487,7 @@ fn install_roll_scroll(
             };
             if alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
-                zoom_horizontal_step(&ui, port.as_deref(), delta > 0.0);
+                zoom_horizontal_step(&ui, port.as_deref(), delta > 0.0, None);
                 return;
             }
             let horiz_delta = if shift && delta_y != 0.0 {

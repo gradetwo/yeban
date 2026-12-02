@@ -100,14 +100,14 @@ fn many_tracks_scroll_inside_the_arrangement_and_keep_the_lower_dock_visible() {
 
     // ⑤ 滚轮分流：alt = 纵向放大、shift = 横向滚动（与按钮同一条宿主入口）。
     let height_before = ui.get_track_heights().row_data(0).expect("首行几何");
-    ui.invoke_arrangement_wheel(0.0, 120.0, false, true);
+    ui.invoke_arrangement_wheel(0.0, 120.0, false, true, 0.0, 200.0, 0.0);
     let height_after = ui.get_track_heights().row_data(0).expect("首行几何");
     assert!(
         height_after > height_before,
         "alt+滚轮必须纵向放大：{height_before} -> {height_after}"
     );
     let scroll_before = ui.get_roll_scroll_x();
-    ui.invoke_arrangement_wheel(0.0, -160.0, true, false);
+    ui.invoke_arrangement_wheel(0.0, -160.0, true, false, 0.0, 0.0, 0.0);
     let scroll_after = ui.get_roll_scroll_x();
     assert!(
         scroll_after > scroll_before,

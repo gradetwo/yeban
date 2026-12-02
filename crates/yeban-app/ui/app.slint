@@ -460,6 +460,7 @@ export component MainWindow inherits Window {
     in-out property <[length]> automation-lane-band-heights: [];
     in-out property <[string]> automation-path-commands: [];
     in-out property <length> arrangement-sheet-height: 0px;
+    in-out property <length> arrangement-scroll-y: 0px;
 
     // Track & Master Mirror Properties (Mirror of ViewState projection)
     in-out property <[string]> track-names: [];
@@ -1214,7 +1215,7 @@ export component MainWindow inherits Window {
     callback apply-quantize();
     callback apply-clear-micro();
     callback arrangement-scroll-to(length);
-    callback arrangement-wheel(length, length, bool, bool);
+    callback arrangement-wheel(length, length, bool, bool, length, length, length);
     callback automation-lane-add-point(length, length);
     callback automation-lane-click(length, length);
     callback automation-lane-cycle-curve(length, length);
@@ -2375,6 +2376,7 @@ export component MainWindow inherits Window {
                     track-reorder-preview-index: root.track-reorder-preview-index;
                     track-reorder-preview-y: root.track-reorder-preview-y;
                     sheet-height: root.arrangement-sheet-height;
+                    scroll-y <=> root.arrangement-scroll-y;
                     // ⭐ T-FIX-227：自动化泳道接进**活**编曲视图（修前 `arrangement.slint`
                     //   里 `automation` 命中 0 ⇒ 9 个投影属性只写不读、Ctrl+Shift+A 无变化）。
                     automation-visible: root.automation-visible;
@@ -2446,8 +2448,8 @@ export component MainWindow inherits Window {
                     ruler-seek-bar(bar) => { root.ruler-seek-bar(bar); }
                     playhead-timecode: root.timecode-text;
                     scrub-timeline(pos) => { root.ruler-seek(pos - root.roll-scroll-x * 1px); }
-                    arrangement-wheel(dx, dy, shift, alt) => {
-                        root.arrangement-wheel(dx, dy, shift, alt);
+                    arrangement-wheel(dx, dy, shift, alt, anchor-px, anchor-row-y, scroll-y) => {
+                        root.arrangement-wheel(dx, dy, shift, alt, anchor-px, anchor-row-y, scroll-y);
                     }
                     zoom-h-step(zoom-in) => { root.zoom-h-step(zoom-in); }
                     zoom-v-step(zoom-in) => { root.zoom-v-step(zoom-in); }
