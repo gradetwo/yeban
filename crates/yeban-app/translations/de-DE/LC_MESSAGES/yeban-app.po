@@ -2820,3 +2820,6 @@ msgstr "Metronom ein/aus (Cmd/Ctrl+Alt+N)"
 
 msgid "轨道 {} 推子数值（dB）"
 msgstr "Fader-Wert von Spur {} (dB)"
+
+msgid "新建空白工程 (Ctrl+N)"
+msgstr "Neues leeres Projekt (Ctrl+N)"
