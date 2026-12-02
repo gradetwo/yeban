@@ -194,6 +194,26 @@ pub fn cover_url(base: &str, spec: &DemoSpec) -> String {
     )
 }
 
+/// 下载内容的期望类型（决定落盘后的魔数校验）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpectedKind {
+    /// `.yeban` 自包含 ZIP 容器。
+    Project,
+    /// 封面图片：PNG 或 JPEG（不按扩展名猜，按文件内容认）。
+    Cover,
+}
+
+impl ExpectedKind {
+    /// 人读名称（错误文案与回执共用）。
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Project => "工程容器",
+            Self::Cover => "封面图片",
+        }
+    }
+}
+
 /// 下载进度事件（UI 按它更新卡片）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownloadEvent {
@@ -287,6 +307,32 @@ pub fn looks_like_container(path: &Path) -> bool {
     };
     let mut magic = [0u8; 4];
     file.read_exact(&mut magic).is_ok() && magic == *b"PK\x03\x04"
+}
+
+/// 封面校验：PNG 签名（`89 50 4E 47 0D 0A 1A 0A`）或 JPEG 起始（`FF D8 FF`）。
+///
+/// 封面清单里 PNG/JPG 混用；这里按**文件内容**认，不按扩展名猜 —— 用户拿到一个
+/// 可显示的图片，卡片就不会空白。读不出签名 ⇒ `Corrupt`。
+#[must_use]
+pub fn looks_like_cover(path: &Path) -> bool {
+    const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 8];
+    let Ok(read) = file.read(&mut header) else {
+        return false;
+    };
+    (read >= PNG.len() && header == PNG) || (read >= 3 && header[..3] == [0xFF, 0xD8, 0xFF])
+}
+
+/// 按期望类型校验落盘内容。
+#[must_use]
+pub fn looks_like_expected(path: &Path, expected: ExpectedKind) -> bool {
+    match expected {
+        ExpectedKind::Project => looks_like_container(path),
+        ExpectedKind::Cover => looks_like_cover(path),
+    }
 }
 
 /// SHA-256 期望值的形态校验：恰好 64 位 ASCII 十六进制，⛔ 不接受空串。
@@ -463,7 +509,39 @@ where
     // Finished 照旧），任何非取消的 Err 在这里恰好补一次 Failed（人读原因
     // 即返回的错误文本），再把 Err 原样返回。单出口 ⇒ 每条失败路径恰好一次，
     // 成功与取消路径零次。
-    match download_to_inner(url, spec, target, cancel, &mut notify) {
+    match download_to_inner(
+        url,
+        ExpectedKind::Project,
+        Some(spec),
+        target,
+        cancel,
+        &mut notify,
+    ) {
+        Ok(path) => Ok(path),
+        Err((error, message)) => {
+            if error != DownloadError::Cancelled {
+                notify(DownloadEvent::Failed(message.clone()));
+            }
+            Err((error, message))
+        }
+    }
+}
+
+/// 按期望类型下载到 `target`：临时文件 → 按 `expected` 校验魔数 → 改名。
+///
+/// 封面走 `ExpectedKind::Cover`（按 PNG/JPEG 签名校验，不要求工程的 SHA-256 清单）；
+/// 与 [`download_to`] 共用相同的临时文件清理、超时与失败事件收口语义。
+pub fn download_to_expected<F>(
+    url: &str,
+    target: &Path,
+    expected: ExpectedKind,
+    cancel: &CancelFlag,
+    mut notify: F,
+) -> Result<PathBuf, (DownloadError, String)>
+where
+    F: FnMut(DownloadEvent),
+{
+    match download_to_inner(url, expected, None, target, cancel, &mut notify) {
         Ok(path) => Ok(path),
         Err((error, message)) => {
             if error != DownloadError::Cancelled {
@@ -542,11 +620,12 @@ fn read_failure(error: std::io::Error, received: u64) -> (DownloadError, String)
     network_failure_message("读取失败", kind, received)
 }
 
-/// `download_to` 的内层：临时文件 → 容器/大小/SHA-256 校验 → 改名。`notify` 收到每一次
-/// Progress；取消时发一次 `Cancelled` 并返回 `Err(Cancelled)`。
+/// `download_to` / `download_to_expected` 的内层：临时文件 → 魔数（及可选大小/SHA-256）校验 → 改名。
+/// `notify` 收到每一次 Progress；取消时发一次 `Cancelled` 并返回 `Err(Cancelled)`。
 fn download_to_inner<F>(
     url: &str,
-    spec: &DemoSpec,
+    expected_kind: ExpectedKind,
+    integrity_spec: Option<&DemoSpec>,
     target: &Path,
     cancel: &CancelFlag,
     mut notify: F,
@@ -554,10 +633,14 @@ fn download_to_inner<F>(
 where
     F: FnMut(DownloadEvent),
 {
-    if let Some(message) = invalid_integrity(spec) {
-        return Err((DownloadError::InvalidIntegrity, message));
-    }
-    let expected = spec.integrity();
+    let expected_integrity = if let Some(spec) = integrity_spec {
+        if let Some(message) = invalid_integrity(spec) {
+            return Err((DownloadError::InvalidIntegrity, message));
+        }
+        Some(spec.integrity())
+    } else {
+        None
+    };
     let mut dir_cleanup = CreatedDirCleanup::new(Vec::new());
     if let Some(parent) = target.parent() {
         let missing = missing_parent_dirs(parent);
@@ -593,7 +676,7 @@ where
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok())
         // 服务端没给长度时用清单登记值做进度分母；真正的完整性对账在落盘后。
-        .or(Some(expected.size_bytes));
+        .or_else(|| expected_integrity.map(|expected| expected.size_bytes));
 
     let mut reader = response.into_body().into_reader();
     let mut file = std::fs::File::create(&part).map_err(|error| {
@@ -649,32 +732,36 @@ where
             ),
         ));
     }
-    if !looks_like_container(&part) {
+    if !looks_like_expected(&part, expected_kind) {
         return Err((
             DownloadError::Corrupt,
-            "下载内容不是合法的工程容器，请重试；如果反复失败，请取消下载后重新打开演示。"
-                .to_owned(),
-        ));
-    }
-    let digest = hasher.finalize();
-    let actual_sha = hex_digest(&digest);
-    if received != expected.size_bytes {
-        return Err((
-            DownloadError::SizeMismatch,
             format!(
-                "下载大小与清单不符：期望 {} 字节，实际 {received} 字节；文件可能被截断或替换，已丢弃，请重试。",
-                expected.size_bytes
+                "下载内容不是合法的{}，请重试；如果反复失败，请取消下载后重新打开演示。",
+                expected_kind.label()
             ),
         ));
     }
-    if !actual_sha.eq_ignore_ascii_case(expected.sha256) {
-        return Err((
-            DownloadError::ChecksumMismatch,
-            format!(
-                "下载内容与清单的 SHA-256 不符：期望 {}，实际 {actual_sha}；文件可能被替换或损坏，已丢弃，请重试。",
-                expected.sha256
-            ),
-        ));
+    if let Some(expected) = expected_integrity {
+        let digest = hasher.finalize();
+        let actual_sha = hex_digest(&digest);
+        if received != expected.size_bytes {
+            return Err((
+                DownloadError::SizeMismatch,
+                format!(
+                    "下载大小与清单不符：期望 {} 字节，实际 {received} 字节；文件可能被截断或替换，已丢弃，请重试。",
+                    expected.size_bytes
+                ),
+            ));
+        }
+        if !actual_sha.eq_ignore_ascii_case(expected.sha256) {
+            return Err((
+                DownloadError::ChecksumMismatch,
+                format!(
+                    "下载内容与清单的 SHA-256 不符：期望 {}，实际 {actual_sha}；文件可能被替换或损坏，已丢弃，请重试。",
+                    expected.sha256
+                ),
+            ));
+        }
     }
     if let Err(error) = std::fs::rename(&part, target) {
         log_raw_error("改名失败", &error);
@@ -706,6 +793,170 @@ pub fn is_downloaded(root: &Path, spec: &DemoSpec) -> bool {
         return false;
     }
     std::fs::metadata(&path).is_ok_and(|meta| meta.len() == spec.size_bytes)
+}
+
+/// demo 的本地封面缓存路径：`<root>/<dir>/<cover>`。
+#[must_use]
+pub fn cached_cover(root: &Path, spec: &DemoSpec) -> PathBuf {
+    root.join(spec.dir).join(spec.cover)
+}
+
+/// 封面是否已下载：正式文件存在且是 PNG/JPEG。
+#[must_use]
+pub fn is_cover_downloaded(root: &Path, spec: &DemoSpec) -> bool {
+    let path = cached_cover(root, spec);
+    path.is_file() && looks_like_cover(&path)
+}
+
+/// 一首 demo 是否**完整**下载：工程与封面都在且都通过魔数校验。
+#[must_use]
+pub fn is_complete(root: &Path, spec: &DemoSpec) -> bool {
+    is_downloaded(root, spec) && is_cover_downloaded(root, spec)
+}
+
+/// 一首 demo 编排下载的进度事件：每个事件都带上是哪一部分。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DemoDownloadEvent {
+    /// 工程下载事件。
+    Project(DownloadEvent),
+    /// 封面下载事件。
+    Cover(DownloadEvent),
+}
+
+/// 单个部分的下载结果（回执里工程与封面各一份，互不覆盖）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownloadOutcome {
+    /// 已下载、已校验、已改名到正式路径。
+    Downloaded(PathBuf),
+    /// 失败：机器可读原因 + 人读文本。
+    Failed {
+        /// 失败分类。
+        reason: DownloadError,
+        /// 可重试的人读原因。
+        message: String,
+    },
+    /// 前一步失败，本部分没有发起请求（不会用空文件冒充）。
+    NotAttempted,
+}
+
+impl DownloadOutcome {
+    /// 是否真的下载成功。
+    #[must_use]
+    pub fn is_downloaded(&self) -> bool {
+        matches!(self, Self::Downloaded(_))
+    }
+
+    /// 成功时的正式路径。
+    #[must_use]
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            Self::Downloaded(path) => Some(path),
+            Self::Failed { .. } | Self::NotAttempted => None,
+        }
+    }
+
+    /// 失败分类名（成功或未尝试时 `None`）。
+    #[must_use]
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Downloaded(_) | Self::NotAttempted => None,
+            Self::Failed { reason, .. } => Some(reason.reason()),
+        }
+    }
+}
+
+/// 一首 demo 完整下载的回执：工程与封面**分开**报状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DemoDownloadReceipt {
+    /// 工程部分。
+    pub project: DownloadOutcome,
+    /// 封面部分。
+    pub cover: DownloadOutcome,
+}
+
+impl DemoDownloadReceipt {
+    /// 工程是否可用（封面失败不影响它）。
+    #[must_use]
+    pub fn project_available(&self) -> bool {
+        self.project.is_downloaded()
+    }
+
+    /// 封面是否可用。
+    #[must_use]
+    pub fn cover_available(&self) -> bool {
+        self.cover.is_downloaded()
+    }
+
+    /// 工程与封面都成功才算完整完成。
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.project_available() && self.cover_available()
+    }
+
+    /// 工程可用但封面失败：卡片可降级为无封面，但工程仍能打开。
+    #[must_use]
+    pub fn degraded_to_project_only(&self) -> bool {
+        self.project_available() && !self.cover_available()
+    }
+
+    /// 面向卡片/回执的粗粒度状态：`complete` / `project-only` / `project-failed`。
+    #[must_use]
+    pub fn status(&self) -> &'static str {
+        if self.complete() {
+            "complete"
+        } else if self.project_available() {
+            "project-only"
+        } else {
+            "project-failed"
+        }
+    }
+}
+
+/// 编排一首 demo 的完整下载：先工程（含大小与 SHA-256 校验），后封面（PNG/JPEG 魔数校验）。
+///
+/// - 工程失败 ⇒ 封面 `NotAttempted`，不在没有工程的情况下单独摆一张封面；
+/// - 工程成功、封面失败 ⇒ 工程保留，回执 `project: Downloaded` / `cover: Failed`，
+///   调用方按 `degraded_to_project_only()` 显示无封面卡片并保留“重试封面”；
+/// - 两部分都成功 ⇒ `complete()` 为真。
+///
+/// 取消位一旦置位，工程失败后不会继续发封面请求。
+pub fn download_demo<F>(
+    base: &str,
+    root: &Path,
+    spec: &DemoSpec,
+    cancel: &CancelFlag,
+    mut notify: F,
+) -> DemoDownloadReceipt
+where
+    F: FnMut(DemoDownloadEvent),
+{
+    let project = match download_to(
+        &project_url(base, spec),
+        spec,
+        &cached_project(root, spec),
+        cancel,
+        |event| notify(DemoDownloadEvent::Project(event)),
+    ) {
+        Ok(path) => DownloadOutcome::Downloaded(path),
+        Err((reason, message)) => DownloadOutcome::Failed { reason, message },
+    };
+    if !project.is_downloaded() {
+        return DemoDownloadReceipt {
+            project,
+            cover: DownloadOutcome::NotAttempted,
+        };
+    }
+    let cover = match download_to_expected(
+        &cover_url(base, spec),
+        &cached_cover(root, spec),
+        ExpectedKind::Cover,
+        cancel,
+        |event| notify(DemoDownloadEvent::Cover(event)),
+    ) {
+        Ok(path) => DownloadOutcome::Downloaded(path),
+        Err((reason, message)) => DownloadOutcome::Failed { reason, message },
+    };
+    DemoDownloadReceipt { project, cover }
 }
 
 /// 官方 demo 的本地缓存根目录（T-FIX-951）：`YEBAN_DEMOS_DIR` 设了就与清单扫描

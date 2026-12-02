@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use sha2::{Digest as _, Sha256};
 use yeban_app::demo_download::{
-    CancelFlag, DEMOS, DemoSpec, DownloadError, DownloadEvent, cached_project, cover_url,
-    download_to, encode_segment, is_downloaded, part_path, project_url,
+    CancelFlag, DEMOS, DemoSpec, DownloadError, DownloadEvent, DownloadOutcome, ExpectedKind,
+    cached_cover, cached_project, cover_url, download_demo, download_to, download_to_expected,
+    encode_segment, is_complete, is_cover_downloaded, is_downloaded, looks_like_cover, part_path,
+    project_url,
 };
 
 /// 夹具清单条目：大小与 SHA-256 都按实际夹具字节现算。
@@ -791,5 +793,206 @@ fn cached_project_must_match_declared_size() {
         is_downloaded(&root, &spec),
         "大小与魔数都匹配才可判为已下载"
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// T-FIX-639：封面下载路径与“工程 + 封面”编排
+// ---------------------------------------------------------------------------
+
+/// 按请求顺序返回指定状态与正文的极简 HTTP 服务器。
+fn serve_sequence(responses: Vec<(u16, Vec<u8>)>) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("绑定端口");
+    let addr = listener.local_addr().expect("地址");
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen_thread = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for (status, body) in responses {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let text = String::from_utf8_lossy(&buf).to_string();
+            if let Some(path) = text.split_whitespace().nth(1) {
+                seen_thread.lock().unwrap().push(path.to_owned());
+            }
+            let reason = match status {
+                200 => "OK",
+                404 => "Not Found",
+                _ => "Error",
+            };
+            let header = format!(
+                "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(&body);
+            let _ = stream.flush();
+        }
+    });
+    (format!("http://{addr}"), seen)
+}
+
+/// 封面按内容认 PNG/JPEG，不再被工程容器校验误报 `Corrupt`。
+#[test]
+fn cover_png_and_jpeg_payloads_are_accepted_not_corrupt() {
+    let root = temp_root("cover-magic");
+    let spec = &DEMOS[0];
+
+    let png = b"\x89PNG\r\n\x1a\nfake-png-rest".to_vec();
+    let (base, _seen) = serve(png.clone(), 1);
+    let target = cached_cover(&root, spec);
+    download_to_expected(
+        &cover_url(&base, spec),
+        &target,
+        ExpectedKind::Cover,
+        &CancelFlag::new(),
+        |_| {},
+    )
+    .expect("PNG 封面必须能落盘");
+    assert_eq!(std::fs::read(&target).expect("读回 PNG"), png);
+    assert!(looks_like_cover(&target));
+    assert!(is_cover_downloaded(&root, spec));
+
+    let jpeg = b"\xFF\xD8\xFF\xE0fake-jpeg-rest".to_vec();
+    let (base, _seen) = serve(jpeg.clone(), 1);
+    let target = cached_cover(&root, spec);
+    std::fs::remove_file(&target).expect("先删掉上一张 PNG");
+    download_to_expected(
+        &cover_url(&base, spec),
+        &target,
+        ExpectedKind::Cover,
+        &CancelFlag::new(),
+        |_| {},
+    )
+    .expect("JPEG 封面必须能落盘");
+    assert_eq!(std::fs::read(&target).expect("读回 JPEG"), jpeg);
+    assert!(looks_like_cover(&target));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 不是 PNG/JPEG 的正文必须报 `Corrupt`，且不留正式文件或 `.part`。
+#[test]
+fn cover_that_is_not_an_image_is_corrupt_and_leaves_no_file() {
+    let root = temp_root("cover-corrupt");
+    let spec = &DEMOS[0];
+    let (base, _seen) = serve(b"this is not an image".to_vec(), 1);
+    let target = cached_cover(&root, spec);
+    let error = download_to_expected(
+        &cover_url(&base, spec),
+        &target,
+        ExpectedKind::Cover,
+        &CancelFlag::new(),
+        |_| {},
+    )
+    .expect_err("非图片必须被拒");
+    assert_eq!(error.0, DownloadError::Corrupt, "{error:?}");
+    assert!(!target.exists(), "校验失败不得留下正式封面");
+    assert!(!part_path(&target).exists(), "校验失败不得留下 .part");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 工程与封面都成功 ⇒ 回执完整，两个文件都在。
+#[test]
+fn download_demo_completes_only_when_project_and_cover_both_land() {
+    let root = temp_root("demo-complete");
+    let project = b"PK\x03\x04project-bytes".to_vec();
+    let spec = fixture_spec(&project);
+    let png = b"\x89PNG\r\n\x1a\ncover-bytes".to_vec();
+    let (base, seen) = serve_sequence(vec![(200, project.clone()), (200, png.clone())]);
+
+    let receipt = download_demo(&base, &root, &spec, &CancelFlag::new(), |_| {});
+    assert!(receipt.complete(), "{receipt:?}");
+    assert_eq!(receipt.status(), "complete");
+    assert!(receipt.project_available() && receipt.cover_available());
+    assert!(!receipt.degraded_to_project_only());
+    let project_path = receipt.project.path().expect("工程路径");
+    let cover_path = receipt.cover.path().expect("封面路径");
+    assert_eq!(std::fs::read(project_path).expect("读回工程"), project);
+    assert_eq!(std::fs::read(cover_path).expect("读回封面"), png);
+    assert!(is_complete(&root, &spec));
+
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "必须恰好两次请求: {seen:?}");
+    assert_eq!(
+        seen[0],
+        format!(
+            "/{}/{}",
+            encode_segment(spec.dir),
+            encode_segment(spec.file)
+        )
+    );
+    assert_eq!(
+        seen[1],
+        format!(
+            "/{}/{}",
+            encode_segment(spec.dir),
+            encode_segment(spec.cover)
+        )
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 封面失败不能丢掉工程：回执分别报 `Downloaded` / `Failed`，卡片降级为 project-only。
+#[test]
+fn cover_failure_keeps_the_project_and_reports_project_only() {
+    let root = temp_root("demo-cover-fail");
+    let project = b"PK\x03\x04project-stays".to_vec();
+    let spec = fixture_spec(&project);
+    let (base, _seen) =
+        serve_sequence(vec![(200, project.clone()), (200, b"not a cover".to_vec())]);
+
+    let receipt = download_demo(&base, &root, &spec, &CancelFlag::new(), |_| {});
+    assert_eq!(receipt.status(), "project-only");
+    assert!(receipt.project_available());
+    assert!(!receipt.cover_available());
+    assert!(!receipt.complete());
+    assert!(receipt.degraded_to_project_only());
+    match &receipt.project {
+        DownloadOutcome::Downloaded(path) => {
+            assert_eq!(std::fs::read(path).expect("工程必须可用"), project);
+        }
+        other => panic!("工程必须成功: {other:?}"),
+    }
+    match &receipt.cover {
+        DownloadOutcome::Failed { reason, .. } => assert_eq!(*reason, DownloadError::Corrupt),
+        other => panic!("封面必须是 Failed: {other:?}"),
+    }
+    assert!(is_downloaded(&root, &spec), "工程必须仍被判定为已下载");
+    assert!(!is_cover_downloaded(&root, &spec));
+    assert!(!is_complete(&root, &spec));
+    assert!(!cached_cover(&root, &spec).exists());
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 工程失败 ⇒ 封面不发请求（`NotAttempted`），不会用一张孤立封面冒充完整下载。
+#[test]
+fn project_failure_does_not_attempt_the_cover() {
+    let root = temp_root("demo-project-fail");
+    let bad = b"not a container".to_vec();
+    let spec = fixture_spec(&bad);
+    let (base, seen) = serve_sequence(vec![(200, bad)]);
+
+    let receipt = download_demo(&base, &root, &spec, &CancelFlag::new(), |_| {});
+    assert_eq!(receipt.status(), "project-failed");
+    assert!(!receipt.project_available());
+    assert!(!receipt.cover_available());
+    assert!(!receipt.complete());
+    assert!(matches!(receipt.cover, DownloadOutcome::NotAttempted));
+    assert!(matches!(
+        receipt.project,
+        DownloadOutcome::Failed {
+            reason: DownloadError::Corrupt,
+            ..
+        }
+    ));
+    assert!(!cached_cover(&root, &spec).exists());
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "封面不得被请求: {seen:?}");
+
     let _ = std::fs::remove_dir_all(&root);
 }
