@@ -5,13 +5,19 @@
 //! 挪进 feature 门禁、改掉 `command-execute` 的目标命令、或删掉一条译文，都不会
 //! 有人喊。本文件只钉这三件事，不碰导出引擎语义、不新增导出格式（单方「不做项」）。
 //!
-//! ## 判据的三条腿（各自能独立变红）
+//! ## 判据的四条腿（各自能独立变红）
 //!
 //! | # | 判据 | 观测面 |
 //! | :-- | :--- | :--- |
 //! | ① 可见 | 三个 `MenuItem` 必须落在「文件」菜单块内，且**前一行不是 `if <feature>:` 门禁** | `ui/app.slint` 源文本（花括号配平切块） |
-//! | ② 可寻址 · 转发 | 每条菜单项同一行必须带 `root.command-execute("<cmd>")`，`<cmd>` 在 `ui/app.slint` 全仓**恰好出现一次**（无第二入口冒充）、且 `src/host.rs` 里确有该命令的落点（`"<cmd>" =>` 臂或动作表登记） | `ui/app.slint` + `src/host.rs` 源文本 |
+//! | ② 可寻址 · 转发 | 每条命令在 `ui/app.slint` 里**恰好出现两次**：文件菜单的 `MenuItem` 一处、顶栏导出三键的转发一处，两处都走同一个 `command-execute` 分派点（第三次出现即是有新入口在冒充）；且 `src/host.rs` 里确有该命令的落点（`"<cmd>" =>` 臂或动作表登记） | `ui/app.slint` + `src/host.rs` 源文本 |
 //! | ③ 文案 | 中英两 locale 各核一遍：`zh_CN` 走「中文原文键」直接显示；`en_US` 必须在 `translations/en-US/LC_MESSAGES/yeban-app.po` 里有非空 `msgstr` | `.slint` 源文本 + `.po` 文本 |
+//! | ④ 顶栏三键 | T-FIX-1162 的三颗顶栏导出键必须在 `transport_bar.slint` 常显：`accessible-id` / `accessible-label` / `accessible-action-default` 恰好各一处，且 `elements.rs` 已登记 | `ui/transport_bar.slint` + `src/elements.rs` 源文本 |
+//!
+//! ② 之所以是两次不是一次：T-FIX-1162 的顶栏三键与文件菜单**共用同一个**
+//! `command-execute` 分派点（见 `app.slint` 的转发），是设计上的第二入口，
+//! ⛔ 不是冒充。2002167 建文件时写的「恰好一次」断言出生即红——它写成时顶栏转发
+//! 已在 `f0e5a641e` 里入了 main；T-FIX-2004832（返工重做 1162）把它修成两次。
 //!
 //! ③ 之所以两 locale 各跑一遍：产品口径是「按中文原文键、默认中文、其余八语显式
 //! 切换」（见 `tests/i18n_coverage.rs` 文件头）。八语**全集对账**归那条判据所有，
@@ -231,15 +237,29 @@ fn three_export_entries_forward_to_command_paths_that_exist() {
     );
 
     for (title, command) in ENTRIES {
-        // 可寻址：命令 id 在全 .slint 里只出现一次（防第二入口冒充同一命令）。
-        let occurrences = slint
+        // 可寻址：命令 id 在 `ui/app.slint` 里恰好出现两次——文件菜单的 MenuItem 一处、
+        // 顶栏导出三键的转发一处（T-FIX-1162：两入口共用同一个 `command-execute` 分派点，
+        // ⛔ 不是冒充）。第三次出现即是有新入口在冒充同一命令。
+        // 旧断言（== 1）自 T-FIX-2002167 建文件时起就是红的：它写成时顶栏转发已在
+        // `f0e5a641e` 里入了 main（T-FIX-2004832 返工重做 1162 时发现并修正）。
+        let hits: Vec<&str> = slint
             .lines()
             .filter(|line| line.contains(&format!("\"{command}\"")))
-            .count();
+            .collect();
         assert_eq!(
-            occurrences, 1,
-            "命令 `{command}` 在 `ui/app.slint` 里出现 {occurrences} 次（应为 1）\
-             ⇒ 「{title}」的落点不再唯一，判据无法确定它转发到哪"
+            hits.len(),
+            2,
+            "命令 `{command}` 在 `ui/app.slint` 里出现 {} 次（应为 2：文件菜单 MenuItem 一处、\
+             顶栏转发一处）⇒ 「{title}」的落点不再是菜单 + 顶栏这两处",
+            hits.len()
+        );
+        assert!(
+            hits.iter().any(|line| line.contains("MenuItem {")),
+            "命令 `{command}` 的两处出现里没有文件菜单的 MenuItem ⇒ 菜单那条腿断了"
+        );
+        assert!(
+            hits.iter().any(|line| line.contains("() =>")),
+            "命令 `{command}` 的两处出现里没有顶栏转发（`{command}() =>`）⇒ 顶栏那条腿断了"
         );
 
         // 转发有落点：host 侧必须有这条命令的臂/登记，否则点了只会掉进未知命令。
@@ -328,4 +348,55 @@ fn the_guard_detector_flags_the_feature_gated_als_entry() {
         "对照项的门禁行不像 feature 门禁（`{}`）⇒ 检测函数可能认错了行",
         guard.trim()
     );
+}
+
+/// T-FIX-1162 的顶栏三键（T-FIX-2004832 补钉）：原 1162 的活窗口判据从未入 main，
+/// 2002167 的文件只钉菜单面 ⇒ 三键在默认帧的存在本身无人守着。本判据钉源文本，
+/// 是原 1162 arm ⑤（源码接线守卫）的源文本版：每颗键的 `accessible-id` /
+/// `accessible-label` / `accessible-action-default` 在 `transport_bar.slint`
+/// 恰好各一处，且 `elements.rs` 已登记；默认动作走与菜单同一条 `command-execute`
+/// 分派点（经由 app.slint 的同名回调转发，见 leg ② 钉的两处之一）。
+#[test]
+fn top_bar_export_buttons_are_present_and_registered() {
+    let bar = read("ui/transport_bar.slint");
+    let reg = read("src/elements.rs");
+    for (id, label, command) in [
+        (
+            "workspace-export-wav-button",
+            "导出音频 (WAV)...",
+            "open-export-wav",
+        ),
+        (
+            "workspace-export-midi-button",
+            "导出 MIDI 文件...",
+            "export-midi",
+        ),
+        (
+            "workspace-export-stems-button",
+            "导出分轨 (Stems)...",
+            "export-stems",
+        ),
+    ] {
+        assert_eq!(
+            bar.matches(&format!("accessible-id: \"{id}\";")).count(),
+            1,
+            "顶栏 `{id}` 在 transport_bar.slint 里出现 {} 次（应为 1）\
+             ⇒ 键被删了，或有了冒充的第二处",
+            bar.matches(&format!("accessible-id: \"{id}\";")).count()
+        );
+        assert!(
+            bar.contains(&format!("accessible-label: @tr(\"{label}\");")),
+            "顶栏 `{id}` 的 accessible-label 必须是复用已有 msgid 的 @tr(\"{label}\")"
+        );
+        assert!(
+            bar.contains(&format!(
+                "accessible-action-default => {{ root.{command}(); }}"
+            )),
+            "顶栏 `{id}` 的 accessible-action-default 必须转发到同名回调 root.{command}()"
+        );
+        assert!(
+            reg.contains(&format!("\"{id}\",")),
+            "顶栏 `{id}` 没有登记进 elements.rs ⇒ 读屏树里找不到这颗键"
+        );
+    }
 }
