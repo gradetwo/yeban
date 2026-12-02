@@ -1,0 +1,1197 @@
+{
+  "version": 1,
+  "updated": "2026-11-28",
+  "plugins": [
+    {
+      "id": "vital",
+      "name": "Vital",
+      "developer": "Matt Tytel",
+      "category": "synthesizer",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/mtytel/vital",
+      "version": null,
+      "homepage": "https://vital.audio/",
+      "download_page": "https://vital.audio/",
+      "intro": {
+        "zh": "频谱扭曲波表合成器，Basic 版完整功能永久免费。",
+        "en": "Spectral-warping wavetable synth; the Basic edition is fully free."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://vital.audio/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://vital.audio/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://vital.audio/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": true,
+      "registration_note": "需免费 Vital 账号，首次启动须登录",
+      "notes": "官方未给出可直链安装包，下载页跳 account.vital.audio。",
+      "tags": [
+        "wavetable",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "surge-xt",
+      "name": "Surge XT",
+      "developer": "Surge Synth Team",
+      "category": "synthesizer",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/surge-synthesizer/surge",
+      "version": "1.3.4",
+      "homepage": "https://surge-synthesizer.github.io/",
+      "download_page": "https://surge-synthesizer.github.io/downloads/",
+      "intro": {
+        "zh": "最深的免费合成器工作站：12 种振荡器算法、2,800+ 预设、庞大调制系统。",
+        "en": "The deepest free synth workstation: 12 oscillator algorithms, 2,800+ patches, a huge modulation system."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://surge-synthesizer.github.io/downloads/",
+          "formats": [
+            "VST3",
+            "CLAP",
+            "Standalone"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://surge-synthesizer.github.io/downloads/",
+          "formats": [
+            "VST3",
+            "AU",
+            "CLAP"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://surge-synthesizer.github.io/downloads/",
+          "formats": [
+            "VST3",
+            "CLAP"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "hybrid",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "dexed",
+      "name": "Dexed",
+      "developer": "Pascal Gauthier",
+      "category": "synthesizer",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/asb2m10/dexed",
+      "version": "1.1.1",
+      "homepage": "https://asb2m10.github.io/dexed/",
+      "download_page": "https://asb2m10.github.io/dexed/",
+      "intro": {
+        "zh": "忠实还原 Yamaha DX7 的免费 FM 合成器，可直接读写 sysex 音色。",
+        "en": "A faithful free FM synth emulating the Yamaha DX7, reading and writing sysex patches."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://asb2m10.github.io/dexed/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://asb2m10.github.io/dexed/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://asb2m10.github.io/dexed/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "fm",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "odin-2",
+      "name": "Odin 2",
+      "developer": "TheWaveWarden",
+      "category": "synthesizer",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/TheWaveWarden/odin2",
+      "version": "2.4.0",
+      "homepage": "https://thewavewarden.com/odin2",
+      "download_page": "https://thewavewarden.com/odin2",
+      "intro": {
+        "zh": "半模块化复音合成器，12 复音、多滤波器与深调制矩阵。",
+        "en": "Semi-modular polyphonic synth with 12 voices, multiple filters and a deep modulation matrix."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://thewavewarden.com/odin2",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://thewavewarden.com/odin2",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://thewavewarden.com/odin2",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方安装包托管在 Dropbox 直链。",
+      "tags": [
+        "semi-modular",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "decent-sampler",
+      "name": "Decent Sampler",
+      "developer": "Decent Samples",
+      "category": "sampler",
+      "license": "freeware",
+      "version": "1.43.3",
+      "homepage": "https://www.decentsamples.com/product/decent-sampler-plugin/",
+      "download_page": "https://www.decentsamples.com/product/decent-sampler-plugin/",
+      "intro": {
+        "zh": "播放 Pianobook 与社区音色库的免费采样器。",
+        "en": "A free sample player for the Pianobook and community libraries."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.decentsamples.com/product/decent-sampler-plugin/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.decentsamples.com/product/decent-sampler-plugin/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.decentsamples.com/product/decent-sampler-plugin/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": true,
+      "registration_note": "下载表单需填邮箱（仅邮箱，无账号密码）",
+      "tags": [
+        "sampler",
+        "free"
+      ]
+    },
+    {
+      "id": "tx16wx",
+      "name": "TX16Wx Software Sampler",
+      "developer": "CWITEC",
+      "category": "sampler",
+      "license": "freeware",
+      "version": "3.8.0c",
+      "homepage": "https://www.tx16wx.com/",
+      "download_page": "https://www.tx16wx.com/download/",
+      "intro": {
+        "zh": "免费的多采样乐器工作站：映射编辑器、波形编辑、循环切片、磁盘流。",
+        "en": "A free multisample instrument workstation with mapping editor, wave editor, loop slicing and disk streaming."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.tx16wx.com/download/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.tx16wx.com/download/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.tx16wx.com/download/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "免费版功能完整；高质量时间拉伸/移调属付费 Pro 解锁。 2026-11-28 复检：本机 curl 两次连接超时（000），保留一期已核实的官方地址，待上架前再验。",
+      "tags": [
+        "sampler",
+        "free"
+      ]
+    },
+    {
+      "id": "sforzando",
+      "name": "sforzando",
+      "developer": "Plogue",
+      "category": "sampler",
+      "license": "freeware",
+      "version": "1.982",
+      "homepage": "https://plogue.com/products/sforzando/",
+      "download_page": "https://plogue.com/downloads.html",
+      "intro": {
+        "zh": "基准级免费 SFZ 播放器，通往庞大的免费 SFZ 音色库生态。",
+        "en": "The reference free SFZ player and the key to the free SFZ library ecosystem."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://plogue.com/downloads.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://plogue.com/downloads.html",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "sfz",
+        "sampler",
+        "free"
+      ]
+    },
+    {
+      "id": "mt-power-drum-kit-2",
+      "name": "MT Power Drum Kit 2",
+      "developer": "Manda Audio",
+      "category": "drum-machine",
+      "license": "freeware",
+      "version": null,
+      "homepage": "https://www.powerdrumkit.com/",
+      "download_page": "https://www.powerdrumkit.com/download76187.php",
+      "intro": {
+        "zh": "即用型原声鼓组，带混音就绪的鼓声与可拖放 MIDI 律动库。",
+        "en": "A mix-ready acoustic drum kit with a large drag-and-drop MIDI groove library."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.powerdrumkit.com/download76187.php",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.powerdrumkit.com/download76187.php",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.powerdrumkit.com/download76187.php",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "免费版每次启动显示开始屏，点 Start 后无限制；Linux VST3 仅第三方盘点核实，官方文本未明确写格式。",
+      "tags": [
+        "drums",
+        "acoustic",
+        "free"
+      ]
+    },
+    {
+      "id": "speedrum-lite",
+      "name": "Speedrum Lite",
+      "developer": "Apisonic Labs",
+      "category": "drum-machine",
+      "license": "freeware",
+      "version": "1.0.3",
+      "homepage": "https://www.apisonic-audio.com/freeware.html",
+      "download_page": "https://www.apisonic-audio.com/freeware.html",
+      "intro": {
+        "zh": "MPC 风格鼓采样器：拖放打击垫、16 路独立输出、体积小巧。",
+        "en": "An MPC-style drum sampler with drag-and-drop pads and 16 individual outputs."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.apisonic-audio.com/freeware.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.apisonic-audio.com/freeware.html",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.apisonic-audio.com/freeware.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "drums",
+        "sampler",
+        "free"
+      ]
+    },
+    {
+      "id": "valhalla-supermassive",
+      "name": "Valhalla Supermassive",
+      "developer": "Valhalla DSP",
+      "category": "reverb",
+      "license": "freeware",
+      "version": "6.0.1",
+      "homepage": "https://valhalladsp.com/shop/reverb/valhalla-supermassive/",
+      "download_page": "https://valhalladsp.com/demos-downloads/",
+      "intro": {
+        "zh": "公认最好的免费混响/延迟，23 种模式造出巨大、演变的空间。",
+        "en": "Widely regarded as the best free reverb/delay: 23 modes for huge, evolving spaces."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://valhalladsp.com/demos-downloads/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://valhalladsp.com/demos-downloads/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "reverb",
+        "delay",
+        "free"
+      ]
+    },
+    {
+      "id": "tal-reverb-4",
+      "name": "TAL-Reverb-4",
+      "developer": "TAL Software",
+      "category": "reverb",
+      "license": "freeware",
+      "version": "4.0.4",
+      "homepage": "https://tal-software.com/products/tal-reverb-4",
+      "download_page": "https://tal-software.com/products/tal-reverb-4",
+      "intro": {
+        "zh": "复古板式混响：巨大的 80 年代扩散板声，带调制、闪避与 lo-fi 控制。",
+        "en": "A vintage plate reverb with a huge 80s sound plus modulation, ducking and lo-fi controls."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://tal-software.com/products/tal-reverb-4",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://tal-software.com/products/tal-reverb-4",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://tal-software.com/products/tal-reverb-4",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "reverb",
+        "plate",
+        "free"
+      ]
+    },
+    {
+      "id": "dragonfly-reverb",
+      "name": "Dragonfly Reverb",
+      "developer": "Michael Willis",
+      "category": "reverb",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/michaelwillis/dragonfly-reverb",
+      "version": "3.2.10",
+      "homepage": "https://michaelwillis.github.io/dragonfly-reverb/",
+      "download_page": "https://michaelwillis.github.io/dragonfly-reverb/",
+      "intro": {
+        "zh": "四件套免费混响：Hall、Room、Plate 与 Early Reflections。",
+        "en": "A four-piece free reverb suite: Hall, Room, Plate and Early Reflections."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://michaelwillis.github.io/dragonfly-reverb/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://michaelwillis.github.io/dragonfly-reverb/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://michaelwillis.github.io/dragonfly-reverb/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "macOS 不提供 AU 构建。",
+      "tags": [
+        "reverb",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "valhalla-freq-echo",
+      "name": "Valhalla Freq Echo",
+      "developer": "Valhalla DSP",
+      "category": "delay",
+      "license": "freeware",
+      "version": "1.2.8",
+      "homepage": "https://valhalladsp.com/shop/delay/valhalla-freq-echo/",
+      "download_page": "https://valhalladsp.com/demos-downloads/",
+      "intro": {
+        "zh": "BBD 风格回声，带频率移位与共振滤波。",
+        "en": "A BBD-style echo with frequency shifting and resonant filtering."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://valhalladsp.com/demos-downloads/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://valhalladsp.com/demos-downloads/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "delay",
+        "free"
+      ]
+    },
+    {
+      "id": "voxengo-tempo-delay",
+      "name": "Voxengo Tempo Delay",
+      "developer": "Voxengo",
+      "category": "delay",
+      "license": "freeware",
+      "version": "2.9",
+      "homepage": "https://www.voxengo.com/product/tempodelay/",
+      "download_page": "https://www.voxengo.com/group/all-vst-plugins-download/",
+      "intro": {
+        "zh": "与工程 tempo 同步的多抽头延迟。",
+        "en": "A multi-tap delay synchronized to the project tempo."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.voxengo.com/group/all-vst-plugins-download/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.voxengo.com/group/all-vst-plugins-download/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "delay",
+        "free"
+      ]
+    },
+    {
+      "id": "tdr-nova",
+      "name": "TDR Nova",
+      "developer": "Tokyo Dawn Labs",
+      "category": "eq",
+      "license": "freeware",
+      "version": "2.2.3",
+      "homepage": "https://www.tokyodawn.net/tdr-nova",
+      "download_page": "https://www.tokyodawn.net/tdr-nova",
+      "intro": {
+        "zh": "并行动态均衡器，免费版功能完整。",
+        "en": "A parallel dynamic equalizer; the free edition is fully functional."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.tokyodawn.net/tdr-nova",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.tokyodawn.net/tdr-nova",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.tokyodawn.net/tdr-nova",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "eq",
+        "dynamic",
+        "free"
+      ]
+    },
+    {
+      "id": "luftikus",
+      "name": "Luftikus",
+      "developer": "lkjb",
+      "category": "eq",
+      "license": "MIT",
+      "license_url": "https://github.com/lkjbdsp/lkjb-plugins",
+      "version": "1.3.0",
+      "homepage": "https://github.com/lkjbdsp/lkjb-plugins",
+      "download_page": "https://github.com/apresta/luftikus/releases/latest",
+      "intro": {
+        "zh": "基于 Maag EQ4 的免费均衡器，带 Air Band。",
+        "en": "A free EQ inspired by the Maag EQ4, including the Air Band."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://github.com/apresta/luftikus/releases/latest",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://github.com/apresta/luftikus/releases/latest",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方只发布源码；预编译二进制（含 Apple Silicon）来自社区 fork apresta/luftikus 的 releases。",
+      "tags": [
+        "eq",
+        "air-band",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "mequalizer",
+      "name": "MEqualizer",
+      "developer": "MeldaProduction",
+      "category": "eq",
+      "license": "freeware",
+      "version": null,
+      "homepage": "https://www.meldaproduction.com/MFreeFXBundle",
+      "download_page": "https://www.meldaproduction.com/MFreeFXBundle",
+      "intro": {
+        "zh": "6 段参数均衡器，只随免费套装 MFreeFXBundle 分发。",
+        "en": "A 6-band equalizer distributed only inside the free MFreeFXBundle."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.meldaproduction.com/MFreeFXBundle",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.meldaproduction.com/MFreeFXBundle",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": true,
+      "registration_note": "来源冲突：部分用户报告需注册 Melda 账号才能下载套装",
+      "notes": "不提供独立下载；装的是 38 个插件的套装安装器。Linux 构建存疑，未登记。",
+      "tags": [
+        "eq",
+        "bundle",
+        "free"
+      ]
+    },
+    {
+      "id": "tdr-kotelnikov",
+      "name": "TDR Kotelnikov",
+      "developer": "Tokyo Dawn Labs",
+      "category": "compressor",
+      "license": "freeware",
+      "version": "1.6.7",
+      "homepage": "https://www.tokyodawn.net/tdr-kotelnikov/",
+      "download_page": "https://www.tokyodawn.net/tdr-kotelnikov/Download/",
+      "intro": {
+        "zh": "母带级双通道压缩器，免费版功能完整。",
+        "en": "A mastering-grade dual-channel compressor; the free edition is fully functional."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.tokyodawn.net/tdr-kotelnikov/Download/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.tokyodawn.net/tdr-kotelnikov/Download/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "compressor",
+        "mastering",
+        "free"
+      ]
+    },
+    {
+      "id": "mjuc-jr",
+      "name": "MJUC jr.",
+      "developer": "Klanghelm",
+      "category": "compressor",
+      "license": "freeware",
+      "version": null,
+      "homepage": "https://klanghelm.com/contents/products/MJUCjr.html",
+      "download_page": "https://klanghelm.com/contents/products/MJUCjr.html",
+      "intro": {
+        "zh": "可变 mu 电子管压缩器的小兄弟，免费且无 DRM。",
+        "en": "The little brother of a vari-mu tube compressor, free and without DRM."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://klanghelm.com/contents/products/MJUCjr.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://klanghelm.com/contents/products/MJUCjr.html",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建；版本号官方未说明。",
+      "tags": [
+        "compressor",
+        "tube",
+        "free"
+      ]
+    },
+    {
+      "id": "rough-rider-3",
+      "name": "Rough Rider 3",
+      "developer": "Audio Damage",
+      "category": "compressor",
+      "license": "freeware",
+      "version": null,
+      "homepage": "https://www.audiodamage.com/pages/roughrider3",
+      "download_page": "https://www.audiodamage.com/pages/roughrider3",
+      "intro": {
+        "zh": "激进、温暖的特色压缩器，压缩比高达 1:1000，为鼓总线而生。",
+        "en": "An aggressive, warm character compressor with ratios up to 1:1000, built for drum buses."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.audiodamage.com/pages/roughrider3",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.audiodamage.com/pages/roughrider3",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://www.audiodamage.com/pages/roughrider3",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "明确不要邮箱、无 DRM、无过期。",
+      "tags": [
+        "compressor",
+        "drums",
+        "free"
+      ]
+    },
+    {
+      "id": "byod",
+      "name": "BYOD",
+      "developer": "Chowdhury DSP",
+      "category": "distortion",
+      "license": "GPL-3.0",
+      "license_url": "https://github.com/Chowdhury-DSP/BYOD",
+      "version": null,
+      "homepage": "https://chowdsp.com/products.html",
+      "download_page": "https://chowdsp.com/products.html",
+      "intro": {
+        "zh": "模块化失真搭建套件：69 个模块，最高 16 倍超采样。",
+        "en": "A modular distortion builder with 69 modules and up to 16x oversampling."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://chowdsp.com/products.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://chowdsp.com/products.html",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://chowdsp.com/products.html",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "可选付费附加包，非必需；版本号产品页未说明。",
+      "tags": [
+        "distortion",
+        "modular",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "voxengo-tube-amp",
+      "name": "Voxengo Tube Amp",
+      "developer": "Voxengo",
+      "category": "distortion",
+      "license": "freeware",
+      "version": "2.16",
+      "homepage": "https://www.voxengo.com/product/tubeamp/",
+      "download_page": "https://www.voxengo.com/product/tubeamp/",
+      "intro": {
+        "zh": "单电子管过载：从温暖光泽到模糊失真，8 倍超采样、零延迟。",
+        "en": "A single-tube overdrive from warm sheen to fuzzy distortion, 8x oversampling and zero latency."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.voxengo.com/product/tubeamp/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.voxengo.com/product/tubeamp/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "官方仅提供 Windows 与 macOS 构建。",
+      "tags": [
+        "distortion",
+        "tube",
+        "free"
+      ]
+    },
+    {
+      "id": "tal-chorus-lx",
+      "name": "TAL-Chorus-LX",
+      "developer": "TAL Software",
+      "category": "modulation",
+      "license": "freeware",
+      "version": "1.6.3",
+      "homepage": "https://tal-software.com/products/tal-chorus-lx",
+      "download_page": "https://tal-software.com/products/tal-chorus-lx",
+      "intro": {
+        "zh": "Juno-60 风格合唱，两个预设、极低 CPU。",
+        "en": "A Juno-60 style chorus with two presets and very low CPU use."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://tal-software.com/products/tal-chorus-lx",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://tal-software.com/products/tal-chorus-lx",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://tal-software.com/products/tal-chorus-lx",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "chorus",
+        "juno",
+        "free"
+      ]
+    },
+    {
+      "id": "airwindows-consolidated",
+      "name": "Airwindows Consolidated",
+      "developer": "Airwindows",
+      "category": "modulation",
+      "license": "MIT",
+      "license_url": "https://www.airwindows.com/kcybercity/",
+      "version": null,
+      "homepage": "https://www.airwindows.com/",
+      "download_page": "https://github.com/baconpaul/airwin2rack/releases/tag/DAWPlugin",
+      "intro": {
+        "zh": "把数百个 Airwindows 效果打包进一个插件的整合版。",
+        "en": "Hundreds of Airwindows effects consolidated into a single plugin."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://github.com/baconpaul/airwin2rack/releases/tag/DAWPlugin",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://github.com/baconpaul/airwin2rack/releases/tag/DAWPlugin",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "linux": {
+          "url": "https://github.com/baconpaul/airwin2rack/releases/tag/DAWPlugin",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "滚动构建、无版本号（每周新构建）；下载托管在 baconpaul 的 GitHub。",
+      "tags": [
+        "modulation",
+        "airwindows",
+        "free",
+        "open-source"
+      ]
+    },
+    {
+      "id": "youlean-loudness-meter-2",
+      "name": "Youlean Loudness Meter 2",
+      "developer": "Youlean",
+      "category": "mastering",
+      "license": "freeware",
+      "version": "2.5.15",
+      "homepage": "https://youlean.co/",
+      "download_page": "https://youlean.co/download-youlean-loudness-meter/",
+      "intro": {
+        "zh": "免费响度表，支持 LUFS/真峰值与历史曲线。",
+        "en": "A free loudness meter with LUFS, true peak and history graphs."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://youlean.co/download-youlean-loudness-meter/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://youlean.co/download-youlean-loudness-meter/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "notes": "同一安装器含免费与 Pro 版，无授权码。",
+      "tags": [
+        "loudness",
+        "metering",
+        "free"
+      ]
+    },
+    {
+      "id": "voxengo-span",
+      "name": "Voxengo SPAN",
+      "developer": "Voxengo",
+      "category": "mastering",
+      "license": "freeware",
+      "version": "3.24",
+      "homepage": "https://www.voxengo.com/product/span/",
+      "download_page": "https://www.voxengo.com/product/span/",
+      "intro": {
+        "zh": "免费实时 FFT 频谱分析仪。",
+        "en": "A free real-time FFT spectrum analyzer."
+      },
+      "downloads": {
+        "windows": {
+          "url": "https://www.voxengo.com/product/span/",
+          "formats": [
+            "VST3"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        },
+        "macos": {
+          "url": "https://www.voxengo.com/product/span/",
+          "formats": [
+            "VST3",
+            "AU"
+          ],
+          "size_bytes": null,
+          "sha256": null
+        }
+      },
+      "free_use": true,
+      "registration_required": false,
+      "tags": [
+        "spectrum",
+        "metering",
+        "free"
+      ]
+    }
+  ]
+}

@@ -696,6 +696,17 @@ export component MainWindow inherits Window {
     in-out property <string> plugin-error: "";
     in-out property <string> plugin-notice: "";
     in-out property <bool> plugin-panel-open: false;
+    // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，进度/失败可见）。
+    in-out property <[string]> vst3-catalog-ids: [];
+    in-out property <[string]> vst3-catalog-titles: [];
+    in-out property <[string]> vst3-catalog-metas: [];
+    in-out property <string> vst3-catalog-search: "";
+    in property <string> vst3-catalog-status: "";
+    in property <bool> vst3-catalog-status-is-error: false;
+    in property <float> vst3-catalog-progress: 0.0;
+    in property <string> vst3-catalog-downloading-id: "";
+    callback vst3-catalog-search-changed(string);
+    callback vst3-catalog-install(string);
     in-out property <[AraRowData]> ara-rows: [];
     in-out property <int> ara-selected-row: -1;
     in-out property <string> ara-plugin-path: "";
@@ -3378,6 +3389,16 @@ export component MainWindow inherits Window {
             target-label: root.plugin-target-label;
             plugin-error <=> root.plugin-error;
             plugin-notice: root.plugin-notice;
+            catalog-ids: root.vst3-catalog-ids;
+            catalog-titles: root.vst3-catalog-titles;
+            catalog-metas: root.vst3-catalog-metas;
+            catalog-search <=> root.vst3-catalog-search;
+            catalog-status: root.vst3-catalog-status;
+            catalog-status-is-error: root.vst3-catalog-status-is-error;
+            catalog-progress: root.vst3-catalog-progress;
+            catalog-downloading-id: root.vst3-catalog-downloading-id;
+            catalog-search-changed(s) => { root.vst3-catalog-search-changed(s); }
+            catalog-install(id) => { root.vst3-catalog-install(id); }
             ara-rows: root.ara-rows;
             ara-selected-row <=> root.ara-selected-row;
             ara-plugin-path <=> root.ara-plugin-path;

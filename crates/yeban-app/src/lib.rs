@@ -82,6 +82,7 @@ pub mod audition;
 pub mod automation;
 pub mod bridge;
 pub mod demo_download;
+pub mod vst3_catalog;
 // ⭐ **内置音源清单**（音源管理的「内置音源」区）：读 `assets/samples/manifest.json`，
 // 拼 GitHub 归档直链，交给 `sound_library` 的既有安装腿。⛔ 不手写第二份清单。
 pub mod builtin_sounds;

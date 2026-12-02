@@ -1056,6 +1056,28 @@ impl ElementRegistry {
         // ⇒ `ElementKind::List`。此条自 baf80ebe2 引入该 id 起漏登记，
         // `slint_accessible_ids_and_registry_cover_each_other` 在基线即红；
         // line/blank-drag-selection 触及同一登记表时一并补上（2026-11-18）。
+        // ⭐ T-FIX-1001：VST3 精选目录（标题 / 搜索 / 状态）—— 入口只在 GUI。
+        registry.add(
+            "vst3-catalog-title",
+            ElementKind::Text,
+            "dialogs/plugin_panel.slint",
+            "VST3 精选目录标题",
+            false,
+        );
+        registry.add(
+            "vst3-catalog-search",
+            ElementKind::TextInput,
+            "dialogs/plugin_panel.slint",
+            "VST3 精选搜索框",
+            false,
+        );
+        registry.add(
+            "vst3-catalog-status",
+            ElementKind::Text,
+            "dialogs/plugin_panel.slint",
+            "VST3 精选下载状态（含失败回执）",
+            false,
+        );
         registry.add(
             "arr-lanes-flickable",
             ElementKind::List,

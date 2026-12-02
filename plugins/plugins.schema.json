@@ -1,0 +1,205 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "yeban-extras VST3 curated catalog",
+  "type": "object",
+  "required": [
+    "version",
+    "updated",
+    "plugins"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "updated": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "plugins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/plugin"
+      }
+    }
+  },
+  "definitions": {
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "developer",
+        "category",
+        "license",
+        "version",
+        "homepage",
+        "download_page",
+        "intro",
+        "downloads",
+        "free_use",
+        "registration_required"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "developer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "synthesizer",
+            "sampler",
+            "drum-machine",
+            "reverb",
+            "delay",
+            "eq",
+            "compressor",
+            "distortion",
+            "modulation",
+            "mastering"
+          ]
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license_url": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "homepage": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "download_page": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "intro": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "zh",
+            "en"
+          ],
+          "properties": {
+            "zh": {
+              "type": "string",
+              "minLength": 1
+            },
+            "en": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "downloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "windows": {
+              "$ref": "#/definitions/download"
+            },
+            "macos": {
+              "$ref": "#/definitions/download"
+            },
+            "linux": {
+              "$ref": "#/definitions/download"
+            }
+          }
+        },
+        "free_use": {
+          "type": "boolean"
+        },
+        "registration_required": {
+          "type": "boolean"
+        },
+        "registration_note": {
+          "type": "string"
+        },
+        "reputation": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "url"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https://"
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "download": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "formats"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "formats": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

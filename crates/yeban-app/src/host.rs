@@ -24291,6 +24291,159 @@ fn open_sound_library_for_missing_sfz(ui: &MainWindow) {
 /// 已安装扫描 / 体检 / 隔离、目录拉取、下载全走工作线程 + 排空槽；
 /// 删除是本地文件操作，删完只摘掉那一行并起后台重扫。
 /// 所有联网只在这里由用户手势触发（⛔ 启动 / 投影不调）。
+/// 把 VST3 精选目录接到插件面板（T-FIX-1001）：列表 / 搜索 / 从官方地址下载。
+///
+/// 目录来自 vst3_catalog::CATALOG_JSON（与 extras 的 plugins.json 同步的快照）；
+/// 下载只走厂商官方 URL，成功/失败都写回可见状态行（失败红色，⛔ 不吞错）。
+pub fn wire_vst3_catalog(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    let catalog: std::rc::Rc<Result<crate::vst3_catalog::Catalog, String>> =
+        std::rc::Rc::new(crate::vst3_catalog::Catalog::load_builtin());
+
+    let publish = {
+        let weak = weak.clone();
+        let catalog = std::rc::Rc::clone(&catalog);
+        move |query: &str| {
+            let Some(ui) = weak.upgrade() else { return };
+            match &*catalog {
+                Ok(cat) => {
+                    let rows = crate::vst3_catalog::rows(&cat.search(query));
+                    ui.set_vst3_catalog_ids(slint::ModelRc::new(slint::VecModel::from(
+                        rows.iter()
+                            .map(|row| slint::SharedString::from(row.id.clone()))
+                            .collect::<Vec<_>>(),
+                    )));
+                    ui.set_vst3_catalog_titles(slint::ModelRc::new(slint::VecModel::from(
+                        rows.iter()
+                            .map(|row| slint::SharedString::from(row.title.clone()))
+                            .collect::<Vec<_>>(),
+                    )));
+                    ui.set_vst3_catalog_metas(slint::ModelRc::new(slint::VecModel::from(
+                        rows.iter()
+                            .map(|row| {
+                                slint::SharedString::from(format!(
+                                    "{} · {}",
+                                    row.platforms, row.meta
+                                ))
+                            })
+                            .collect::<Vec<_>>(),
+                    )));
+                    ui.set_vst3_catalog_status(
+                        format!(
+                            "{} 条精选 · 下载走官方地址，安装包在 {} 下",
+                            rows.len(),
+                            crate::demo_download::cache_root()
+                                .join("vst3-installers")
+                                .display()
+                        )
+                        .into(),
+                    );
+                    ui.set_vst3_catalog_status_is_error(false);
+                }
+                Err(error) => {
+                    eprintln!("vst3-catalog: {error}");
+                    ui.set_vst3_catalog_status(error.clone().into());
+                    ui.set_vst3_catalog_status_is_error(true);
+                }
+            }
+        }
+    };
+
+    publish("");
+    ui.on_vst3_catalog_search_changed({
+        let publish = publish.clone();
+        move |text| publish(text.as_str())
+    });
+
+    ui.on_vst3_catalog_install({
+        let weak = weak.clone();
+        let catalog = std::rc::Rc::clone(&catalog);
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(cat) = &*catalog else {
+                ui.set_vst3_catalog_status("目录不可用，无法下载".into());
+                ui.set_vst3_catalog_status_is_error(true);
+                return;
+            };
+            let Some(entry) = cat.get(id.as_str()) else {
+                ui.set_vst3_catalog_status(format!("目录里没有 {}，未下载任何文件", id).into());
+                ui.set_vst3_catalog_status_is_error(true);
+                return;
+            };
+            let platform = crate::vst3_catalog::host_platform();
+            let Some(target) = crate::vst3_catalog::install_target(entry, platform) else {
+                ui.set_vst3_catalog_status(
+                    format!(
+                        "{} 没有 {} 构建（官方未提供），未下载任何文件",
+                        entry.name, platform
+                    )
+                    .into(),
+                );
+                ui.set_vst3_catalog_status_is_error(true);
+                return;
+            };
+            if !ui.get_vst3_catalog_downloading_id().is_empty() {
+                ui.set_vst3_catalog_status("已有下载在进行，请等它结束".into());
+                ui.set_vst3_catalog_status_is_error(true);
+                return;
+            }
+            ui.set_vst3_catalog_downloading_id(id.clone());
+            ui.set_vst3_catalog_progress(0.0);
+            ui.set_vst3_catalog_status(
+                format!("正在下载 {}（{}）…", entry.name, target.url).into(),
+            );
+            ui.set_vst3_catalog_status_is_error(false);
+            let dir = crate::demo_download::cache_root().join("vst3-installers");
+            let weak = weak.clone();
+            let name = entry.name.clone();
+            std::thread::spawn(move || {
+                let result =
+                    crate::vst3_catalog::download_installer(&target, &dir, |received, total| {
+                        let fraction = total.map_or(0.0, |total| {
+                            if total == 0 {
+                                0.0
+                            } else {
+                                received as f32 / total as f32
+                            }
+                        });
+                        let weak = weak.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.set_vst3_catalog_progress(fraction);
+                            }
+                        });
+                    });
+                let weak2 = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak2.upgrade() else { return };
+                    ui.set_vst3_catalog_downloading_id("".into());
+                    match result {
+                        Ok(path) => {
+                            ui.set_vst3_catalog_progress(1.0);
+                            ui.set_vst3_catalog_status(
+                                format!(
+                                    "{} 已下载到 {}（请用官方安装器安装）",
+                                    name,
+                                    path.display()
+                                )
+                                .into(),
+                            );
+                            ui.set_vst3_catalog_status_is_error(false);
+                        }
+                        Err(failure) => {
+                            ui.set_vst3_catalog_progress(0.0);
+                            eprintln!("vst3-catalog: {} 下载失败: {}", name, failure.message);
+                            ui.set_vst3_catalog_status(failure.message.into());
+                            ui.set_vst3_catalog_status_is_error(true);
+                        }
+                    }
+                });
+            });
+        }
+    });
+}
+
+/// 打开采样库对话框（只读装配，无撤销端口）。
 pub fn wire_sound_library_dialog(ui: &MainWindow) {
     wire_sound_library_dialog_inner(ui, None, std::sync::Arc::new(scan_sound_installed_snapshot));
 }
@@ -43051,6 +43204,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_zoom_controls(ui, port);
     wire_track_reorder(ui, port);
     wire_arrangement_wheel(ui, port);
+    wire_vst3_catalog(ui);
     wire_arrangement_hscroll(ui, port);
     wire_track_rename(ui, port);
     wire_clip_rename(ui, port);

@@ -84,6 +84,7 @@ component PanelInput inherits Rectangle {
     border-width: 1px;
     border-color: Tokens.line;
     in-out property <string> text <=> input.text;
+    callback edited(string);
     input := ImeAwareTextInput {
         x: 1px;
         y: 1px;
@@ -94,6 +95,7 @@ component PanelInput inherits Rectangle {
         color: Tokens.ink-0;
         vertical-alignment: center;
         single-line: true;
+        edited => { root.edited(input.text); }
     }
 }
 
@@ -106,6 +108,18 @@ export component PluginPanelDialog inherits Rectangle {
     in property <string> target-label: "";
     in-out property <string> plugin-error: "";
     in property <string> plugin-notice: "";
+
+    // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，全程可见）。
+    in property <[string]> catalog-ids: [];
+    in property <[string]> catalog-titles: [];
+    in property <[string]> catalog-metas: [];
+    in-out property <string> catalog-search: "";
+    in property <string> catalog-status: "";
+    in property <bool> catalog-status-is-error: false;
+    in property <float> catalog-progress: 0.0;
+    in property <string> catalog-downloading-id: "";
+    callback catalog-search-changed(string);
+    callback catalog-install(string);
 
     in property <[AraRowData]> ara-rows: [];
     in-out property <int> ara-selected-row: -1;
@@ -242,6 +256,89 @@ export component PluginPanelDialog inherits Rectangle {
                     color: Tokens.ink-0;
                     font-size: Tokens.font-size-sm;
                     font-weight: 700;
+                }
+
+                // ⭐ T-FIX-1001：精选目录（免费/开源；下载走厂商官方地址，⛔ 不分发二进制）。
+                UiText {
+                    height: 18px;
+                    text: @tr("VST3 精选（免费/开源，下载走官方地址）");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    accessible-role: text;
+                    accessible-id: "vst3-catalog-title";
+                }
+                PanelInput {
+                    height: 26px;
+                    text <=> root.catalog-search;
+                    accessible-id: "vst3-catalog-search";
+                    accessible-label: @tr("搜索精选插件（名称 / 作者 / 类别 / 标签）");
+                    edited(text) => { root.catalog-search-changed(text); }
+                }
+                Rectangle {
+                    height: 128px;
+                    background: Tokens.bg-lane;
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    clip: true;
+
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-height: root.catalog-ids.length * 30px;
+                        VerticalLayout {
+                            for id[i] in root.catalog-ids : HorizontalLayout {
+                                height: 30px;
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    VerticalLayout {
+                                        UiText {
+                                            height: 16px;
+                                            text: root.catalog-titles[i];
+                                            color: Tokens.ink-0;
+                                            font-size: Tokens.font-size-xs;
+                                            overflow: elide;
+                                        }
+                                        UiMonoText {
+                                            height: 12px;
+                                            text: root.catalog-metas[i];
+                                            color: Tokens.ink-2;
+                                            font-size: 9px;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                PanelButton {
+                                    width: 64px;
+                                    label: root.catalog-downloading-id == id ? @tr("下载中…") : @tr("下载");
+                                    enabled: root.catalog-downloading-id != id;
+                                    accessible-label: @tr("从官方地址下载 ") + root.catalog-titles[i];
+                                    clicked => { root.catalog-install(id); }
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 4px;
+                    background: Tokens.bg-lane;
+                    Rectangle {
+                        width: parent.width * Math.max(0.0, Math.min(1.0, root.catalog-progress));
+                        height: 100%;
+                        background: Tokens.accent;
+                    }
+                }
+                UiMonoText {
+                    height: 18px;
+                    text: root.catalog-status;
+                    color: root.catalog-status-is-error ? Tokens.warn-amber : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                    accessible-role: text;
+                    accessible-id: "vst3-catalog-status";
                 }
 
                 HorizontalLayout {
