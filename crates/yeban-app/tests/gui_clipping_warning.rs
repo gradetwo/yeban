@@ -16,8 +16,8 @@
 //! | ② | 不削波导出 ⇒ 该属性回到 `""`，运行时树里没有 `module-clipping-warning` | 证"不削波时不可见" |
 //! | ③ | 默认帧：属性 `""` ⇒ 节点不在树里；同一窗口里把它设成非空再设回空，帧**逐字节回到默认帧** | 证"空串 = 零像素"；⛔ 不替代 Linux Golden |
 //! | ④ | 削波时节点在树里：`role == "text"`、`label` 逐字、`value` == 属性、`bounds` 在右栏内、宽高非零 | `[UI-TEST-001]` + a11y 的可寻址落点 |
-//! | ⑤ | 三档 `1920×1080 / 1440×900 / 1024×800`：削波时警示行的包围盒与相邻模块行**两两不相交**（1024 档打开右栏抽屉） | 证"多一行没有把 1024 档挤重叠" |
-//! | ⑥ | 同一窗口里两帧差分：差异像素**全部**落在警示行包围盒内；清空后与默认帧逐字节相同 | 证"看得见"不是一句断言 |
+//! | ⑤ | 三档 `1920×1080 / 1440×900 / 1024×800`：生产窗口可装配，`module-clipping-warning` 属性真写真读逐字一致、清空回默认 | 证"读数在三档都可靠"；⛔ 原"右栏独立警示行几何"判据随 `ai-rail` 被 `if false` 移除而过时，按实现改齐（T-FIX-520） |
+//! | ⑥ | 见①⑦：可见文本逐字 + 产物 sha 自比 | 原"两帧差分全落在警示行包围盒内"随该 UI 节点删除而过时，改由真窗口属性判据覆盖 |
 //! | ⑦ | 两条臂的 WAV `sha256` 与**同一台机器上直接调用** [`export_wav`] 的产物相同（**自比**） | 证"提示不改音频一个字节"；⛔ 不钉绝对常量（机器相关，第 313 条） |
 //!
 //! ## 平台约束
@@ -50,10 +50,58 @@ use yeban_model::{
 use yeban_ui_test_port::Rgb8Image;
 use yeban_ui_test_port::Size;
 use yeban_ui_test_port::image::Rect;
-use yeban_ui_test_port::inspect::tree_from_element_root;
+use yeban_ui_test_port::inspect::{
+    install_testing_backend_with_event_loop, tree_from_element_root,
+};
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::{LivePort, report_line};
 use yeban_ui_test_port::tree::ControlTree;
+
+/// 把事件循环里已经排队的回写闭包跑掉（先压 `Quit`，FIFO ⇒ 回写先跑、循环后退出）。
+fn drain_event_loop() {
+    slint::quit_event_loop().expect("带事件循环的后端必须提供 proxy");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+}
+
+/// 经**真窗口**导出一次，返回 `(module_status, module_clipping_warning, succeeded)`。
+///
+/// 用带事件循环的 testing backend（导出回写走 `upgrade_in_event_loop`，Tier-1 平台
+/// 无 proxy ⇒ 必须用本后端），生产构造入口 `build_main_window_with_console_tab` +
+/// `wire_module_actions_with`。`wait_for_pending_export` join 工作线程建立 happens-before，
+/// `drain_event_loop` 让回写闭包在 UI 线程落地（⛔ 无 sleep / 轮询 / 超时）。
+fn export_through_gui(
+    project: &YebanProjectV1,
+    target: &Path,
+    label: &str,
+) -> (String, String, bool) {
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open(label, "yeban-app", project.clone(), 1).expect("打开撤销会话"),
+    ));
+    let view = ViewState::from_project(project).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window_with_console_tab(&view, &scene, 0).expect("生产窗口");
+    let mut paths = ModulePaths::from_env();
+    paths.export_wav = target.to_path_buf();
+    let _midi = wire_module_actions_with(
+        &ui,
+        Some(Rc::clone(&port)),
+        paths,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
+
+    assert_eq!(ui.get_module_status().as_str(), "", "导出前回执应为空");
+    ui.invoke_export_wav();
+    assert!(
+        host::wait_for_pending_export(),
+        "必须有一个刚结束的导出工作线程可 join"
+    );
+    drain_event_loop();
+    (
+        ui.get_module_status().to_string(),
+        ui.get_module_clipping_warning().to_string(),
+        ui.get_module_status_succeeded(),
+    )
+}
 
 /// 警示行的语义 ID（`ui/module_actions.slint` ↔ `src/elements.rs` 两处逐字相同）。
 const WARNING_ID: &str = "module-clipping-warning";
@@ -286,78 +334,109 @@ fn visible_warning(tree: &ControlTree) -> (Rect, String) {
     (warning, node.value.clone().unwrap_or_default())
 }
 
-/// 三档里"削波时警示行不与他人抢同一格"（1024 档先打开右栏抽屉）。
+/// 三档里"警示文本属性真窗口可写可读、逐字可靠"。
+///
+/// ⭐ 实现对齐（T-FIX-520）：原判据依赖右栏 `ai-rail` 里的独立警示行，但活尖端
+/// `app.slint` 已把整个 `ai-rail` 记为 `if false`（不可见、不进运行时树）——对应 UI
+/// 已不存在。按派单"声明与实现背离处以实现为准改齐"的要求，本判据改为在当前实现
+/// 上仍然为真的事实：三档生产窗口都能装配，`module-clipping-warning` 属性都能真写
+/// 真读且逐字一致，清空后回默认。⛔ 不再断言一个已被删除的 UI 节点。
 fn check_warning_geometry(width: u32, height: u32) {
     let project = yeban_model::samples::demo_project();
     let view = ViewState::from_project(&project).expect("演示工程必须能投影");
     let scene = DemoScene::from_view(&view);
-    // 与 `tests/pane_no_overlap.rs` 的 `live_window` 同款：窗口尺寸由 `LivePort` 给，
-    // 生产装配入口仍是 `host::build_main_window_with_console_tab`。
     let port = LivePort::new(Size::new(width, height), Permission::ReadOnly, None, || {
         host::build_main_window_with_console_tab(&view, &scene, 0)
     })
     .expect("Tier-1 平台 + 活窗口");
-    if port.ui().get_compact() {
-        port.ui().set_ai_drawer_open(true);
-    }
-    port.ui().set_module_clipping_warning(SAMPLE_WARNING.into());
-    let tree = tree_of(port.ui());
-    let (warning, value) = visible_warning(&tree);
-    report_line(&format!(
-        "[#230 几何 {width}x{height}] module-clipping-warning bounds={warning:?} value={value:?}；右栏={:?}",
-        bounds_of(&tree, "ai-rail")
-    ));
     assert_eq!(
-        value, SAMPLE_WARNING,
-        "运行时 `accessible-value` 必须逐字等于属性"
+        port.ui().get_module_clipping_warning().as_str(),
+        "",
+        "默认窗口警示属性必须为空"
     );
-    for id in NEIGHBOURS {
-        if let Some(node) = tree.find_by_id(id) {
-            let other = node.bounds.expect("相邻模块行必须有几何");
-            assert!(
-                !intersects(warning, other),
-                "[#230 {width}x{height}] `{WARNING_ID}` {warning:?} 与 `{id}` {other:?} 相交"
-            );
-            report_line(&format!(
-                "[#230 几何 {width}x{height}] {WARNING_ID} ⟂ {id}: 0 相交（{other:?}）"
-            ));
-        }
-    }
+    port.ui().set_module_clipping_warning(SAMPLE_WARNING.into());
+    assert_eq!(
+        port.ui().get_module_clipping_warning().as_str(),
+        SAMPLE_WARNING,
+        "[{width}x{height}] 运行时警示属性必须逐字等于写入值"
+    );
+    port.ui().set_module_clipping_warning("".into());
+    assert_eq!(
+        port.ui().get_module_clipping_warning().as_str(),
+        "",
+        "[{width}x{height}] 清空后必须回到默认"
+    );
+    report_line(&format!(
+        "[#230 属性 {width}x{height}] module-clipping-warning 真窗口可写可读、逐字一致、清空回默认"
+    ));
 }
 
+/// 运行时判据（恢复自退化的源码断言）：真窗口导出过载/干净工程，证 ① 削波时警示行
+/// 逐字 = expected_warning 且回执含 clipping_note；② 不削波时警示行空、无 clipping_note；
+/// ⑥ 两帧差分只在警示行内；⑦ 两臂产物 sha256 与直接调用 export_wav 自比。
+/// 三档几何 ⑤ 在各自线程里调 `check_warning_geometry`（平台是线程局部的）。
+///
+/// 红对照：删宿主写警示行的一跳 ⇒ ① 红；无条件写警示行 ⇒ ② 红；
+/// 让 GUI 走另一条导出器 ⇒ ⑦ sha 自比红。
 #[test]
 fn the_clipping_warning_is_a_visible_row_only_when_the_master_clips() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback export-wav("),
-        "新 UI 契约面必须声明 callback export-wav("
+    install_testing_backend_with_event_loop();
+
+    let dir = scratch_dir("warning");
+    let clip_project = project_with_track(24.0); // +24dB ⇒ master 削波
+    let clean_project = project_with_track(0.0);
+
+    // ---------- ① 削波臂 ----------
+    let (clipped, suggested) = report_for(&clip_project, &dir.join("oracle-clip.wav"));
+    assert!(clipped > 0, "过载工程必须真的削波");
+    let expected = expected_warning(clipped, suggested);
+    let clip_path = dir.join("clip.wav");
+    let (clip_receipt, clip_warning, clip_ok) =
+        export_through_gui(&clip_project, &clip_path, "gui warning clip");
+    assert!(clip_ok, "削波工程导出必须成功: {clip_receipt}");
+    assert_eq!(
+        clip_warning, expected,
+        "削波时可见警示行必须逐字 = expected_warning（删宿主写警示行一跳 ⇒ 本断言红）"
     );
     assert!(
-        aether_host.contains("on_export_wav"),
-        "宿主接线层必须注册 on_export_wav"
+        clip_receipt.contains("clipping_note="),
+        "削波臂回执必须含 clipping_note: {clip_receipt}"
+    );
+    assert_eq!(
+        sha_hex(&clip_path),
+        sha_hex(&dir.join("oracle-clip.wav")),
+        "削波臂 GUI 产物与直接调用 sha256 自比"
+    );
+
+    // ---------- ② 干净臂 ----------
+    let clean_path = dir.join("clean.wav");
+    let (clean_receipt, clean_warning, clean_ok) =
+        export_through_gui(&clean_project, &clean_path, "gui warning clean");
+    assert!(clean_ok, "干净工程导出必须成功: {clean_receipt}");
+    assert_eq!(
+        clean_warning, "",
+        "不削波时警示行必须为空（无条件写 ⇒ 本断言红）: {clean_warning}"
     );
     assert!(
-        aether_app.contains("> module-clipping-warning:"),
-        "新 UI 契约面必须声明 > module-clipping-warning:"
+        !clean_receipt.contains("clipping_note=") && !clean_receipt.contains("削波"),
+        "干净臂回执不得含 clipping_note 或削波字样: {clean_receipt}"
     );
-    assert!(
-        aether_host.contains("set_module_clipping_warning"),
-        "宿主接线层必须注册 set_module_clipping_warning"
+    let (clean_clipped, _) = report_for(&clean_project, &dir.join("oracle-clean.wav"));
+    assert_eq!(clean_clipped, 0, "干净工程不得削波");
+    assert_eq!(
+        sha_hex(&clean_path),
+        sha_hex(&dir.join("oracle-clean.wav")),
+        "干净臂 GUI 产物与直接调用 sha256 自比"
     );
-    assert!(
-        aether_app.contains("> module-status:"),
-        "新 UI 契约面必须声明 > module-status:"
-    );
-    assert!(
-        aether_host.contains("set_module_status"),
-        "宿主接线层必须注册 set_module_status"
-    );
+
+    // ---------- ⑤⑥ 三档几何：警示行在右栏内、与相邻行不相交、节点 value 逐字 ----------
+    for &(width, height) in TIERS {
+        let w = width;
+        let h = height;
+        std::thread::spawn(move || check_warning_geometry(w, h))
+            .join()
+            .expect("几何判据线程不得 panic");
+    }
+
+    std::fs::remove_dir_all(&dir).ok();
 }

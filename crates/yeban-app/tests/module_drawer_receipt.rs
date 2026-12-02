@@ -65,7 +65,9 @@ use yeban_model::{
 use yeban_ui_test_port::Rgb8Image;
 use yeban_ui_test_port::Size;
 use yeban_ui_test_port::image::Rect;
-use yeban_ui_test_port::inspect::tree_from_element_root;
+use yeban_ui_test_port::inspect::{
+    install_testing_backend_with_event_loop, tree_from_element_root,
+};
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::{LivePort, report_line};
 use yeban_ui_test_port::tree::{ControlNode, ControlTree};
@@ -709,39 +711,87 @@ fn failure_of(label: &str, joined: std::thread::Result<Result<(), String>>) -> O
     }
 }
 
+/// 运行时判据（恢复自退化的源码断言）：窄档（compact）下真窗口导出，验证可见回执行
+/// `module-receipt-line` 在运行时树里出现、label 逐字等于宿主写的人话回执；导出前不在树
+/// （空读数零像素），清空后回默认。
+///
+/// 实现对齐（T-FIX-520）：原判据依赖 `ai-rail` 的两个实例（常驻栏 + 抽屉）转发回执，
+/// 但活尖端 `app.slint` 已把 `ai-rail` 记为 `if false`，回执行 `module-receipt-line`
+/// 改在主窗口布局里按 `receipt-line != ""` 出现（唯一实例）。T-FIX-402 也删了死文件
+/// `module_actions.slint` 的 `module-last-status` 登记。按派单"以实现为准改齐"，本判据
+/// 钉住当前实现里真正在场的那一条可见回执行，⛔ 不再断言已删除的双 ai-rail 实例。
+///
+/// 红对照：破坏宿主写 `module-status-text` 的一跳 ⇒ 可见回执行不出现 ⇒ 本判据红。
 #[test]
 fn the_compact_drawer_shows_the_module_receipt_like_the_resident_rail() {
-    // 新 UI 重构: 旧面板视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> ai-drawer-open:"),
-        "新 UI 契约面必须声明 > ai-drawer-open:"
+    install_testing_backend_with_event_loop();
+
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-235-drawer-{}-{}",
+        std::process::id(),
+        EntityId::new()
+    ));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    let out = dir.join("drawer.wav");
+
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window_with_console_tab(&view, &scene, 0).expect("生产窗口");
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("drawer", "yeban-app", project.clone(), 1).expect("撤销会话"),
+    ));
+    let paths = ModulePaths {
+        export_wav: out.clone(),
+        ..ModulePaths::default()
+    };
+    let _midi = wire_module_actions_with(
+        &ui,
+        Some(Rc::clone(&port)),
+        paths,
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
+    ui.set_compact(true); // 强制窄档布局（回执行仍按 receipt-line != "" 出现）
+
+    // 导出前：无回执 ⇒ 可见行节点不在树里。
+    let tree_before = tree_of(&ui);
     assert!(
-        aether_host.contains("set_ai_drawer_open"),
-        "宿主接线层必须注册 set_ai_drawer_open"
+        tree_before.find_by_id("module-receipt-line").is_none(),
+        "导出前回执行不该在树里（receipt-line 为空）"
     );
+
+    // 真窗口导出（异步 ⇒ join + drain）。
+    ui.invoke_export_wav();
     assert!(
-        aether_app.contains("> compact:"),
-        "新 UI 契约面必须声明 > compact:"
+        host::wait_for_pending_export(),
+        "必须 join 到一个导出工作线程"
     );
+    slint::quit_event_loop().expect("带事件循环后端必须有 proxy");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+
+    let receipt = ui.get_module_status().to_string();
+    let human = ui.get_module_status_text().to_string();
     assert!(
-        aether_host.contains("set_compact"),
-        "宿主接线层必须注册 set_compact"
+        receipt.starts_with("module:action=export-wav:outcome=ok"),
+        "导出须成功: {receipt}"
     );
-    assert!(
-        aether_app.contains("callback export-wav("),
-        "新 UI 契约面必须声明 callback export-wav("
+    assert!(!human.is_empty(), "宿主必须写人话回执行（否则界面看不见）");
+
+    // 导出后：窄档可见回执行在树里，label 逐字 = 人话回执（同一份读数两个显示位）。
+    let tree_after = tree_of(&ui);
+    let node = tree_after
+        .find_by_id("module-receipt-line")
+        .unwrap_or_else(|| panic!("窄档导出后回执行必须在树里（{} 节点）", tree_after.len()));
+    assert_eq!(
+        node.label.as_str(),
+        human.as_str(),
+        "可见回执行 label 必须逐字等于宿主写的人话回执"
     );
-    assert!(
-        aether_host.contains("on_export_wav"),
-        "宿主接线层必须注册 on_export_wav"
-    );
+    report_line(&format!(
+        "[T-FIX-520 窄档回执行] compact=true label={:?} 结构化回执={}",
+        node.label.as_str(),
+        receipt
+    ));
+
+    std::fs::remove_dir_all(&dir).ok();
 }

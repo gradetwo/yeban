@@ -66,12 +66,34 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use live::{LiveWiringOptions, build_live_ui_with};
+use yeban_app::bridge::ViewState;
 use yeban_app::elements::{ElementKind, ElementRegistry};
+use yeban_app::host;
+use yeban_app::host::ModulePaths;
+use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::{OpOrigin, YebanProjectV1};
+use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::report_line;
 use yeban_ui_test_port::tree::ControlTree;
+
+/// 跑掉事件循环里已经排队的回写闭包（先压 `Quit`，FIFO ⇒ 回写先跑、循环后退出）。
+fn drain_event_loop() {
+    slint::quit_event_loop().expect("带事件循环的后端必须提供 proxy");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+}
+
+/// 经**真窗口**导出一次（唯一异步入口），返回 `module_status` 原文。
+fn export_through_gui(ui: &yeban_app::ui::MainWindow) -> String {
+    ui.invoke_export_wav();
+    assert!(
+        host::wait_for_pending_export(),
+        "必须有一个刚结束的导出工作线程可 join"
+    );
+    drain_event_loop();
+    ui.get_module_status().to_string()
+}
 
 /// 测试产物落在这个临时目录里（`Drop` 时清理，**绝不污染仓库**）。
 struct Scratch {
@@ -303,41 +325,100 @@ fn assert_nonempty_file(path: &Path) {
     );
 }
 
+/// 运行时判据（恢复自退化的源码断言）：经真窗口依次触发四个模块回调，核对结构化
+/// 回执的 action/outcome/落盘读数，证四个入口真走到模块实现（不是一个画上去的按钮）。
+/// export-wav 是唯一异步入口，用 `wait_for_pending_export` + drain 确定性等待。
+///
+/// 实现对齐（T-FIX-520）：旧版的"按钮 ID 在静态注册表 + 旧控件树"判据随 T-FIX-402
+/// 删除死文件 `module_actions.slint` 的登记而过时；四个回调本身仍在 app.slint 的
+/// 菜单入口上、宿主落点不变 ⇒ 本判据以回调真调用 + 回执为准（⛔ 不依赖已删 ID）。
+///
+/// 红对照：把 `paths.import_midi` 指向不存在的 SMF ⇒ import-midi 臂红（见回执）。
 #[test]
 fn the_four_module_entries_are_addressable_and_their_actions_change_the_ui_state() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback export-wav("),
-        "新 UI 契约面必须声明 callback export-wav("
+    install_testing_backend_with_event_loop();
+
+    let scratch = Scratch::new();
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window(&view, &scene).expect("生产窗口");
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("ui-modules", "yeban-app", project.clone(), 1).expect("撤销会话"),
+    ));
+
+    let smf = scratch.join("in.mid");
+    std::fs::write(&smf, minimal_smf()).expect("写最小 SMF");
+    let sfz = scratch.join("in.sfz");
+    std::fs::write(&sfz, MINIMAL_SFZ).expect("写最小 SFZ");
+    let wav = scratch.join("out.wav");
+    let record = scratch.join("record.wav");
+    let paths = ModulePaths {
+        export_wav: wav.clone(),
+        import_midi: smf.clone(),
+        load_sfz: sfz.clone(),
+        record_wav: record.clone(),
+        record_seconds: 0.2,
+        midi_in_port: "0".to_owned(),
+        midi_in_seconds: 0.05,
+        ..ModulePaths::default()
+    };
+    let _midi = host::wire_module_actions_with(
+        &ui,
+        Some(Rc::clone(&port)),
+        paths,
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
-    assert!(
-        aether_host.contains("on_export_wav"),
-        "宿主接线层必须注册 on_export_wav"
+
+    // ① export-wav（异步入口）
+    let receipt = export_through_gui(&ui);
+    assert_eq!(field_of(&receipt, "action"), "export-wav", "{receipt}");
+    assert_eq!(field_of(&receipt, "outcome"), "ok", "{receipt}");
+    assert_eq!(
+        field_of(&receipt, "path"),
+        wav.display().to_string(),
+        "{receipt}"
     );
-    assert!(
-        aether_app.contains("callback import-midi("),
-        "新 UI 契约面必须声明 callback import-midi("
+    assert_nonempty_file(&wav);
+
+    // ② import-midi（同步入口）
+    ui.invoke_import_midi();
+    let receipt = ui.get_module_status().to_string();
+    assert_eq!(field_of(&receipt, "action"), "import-midi", "{receipt}");
+    assert_eq!(field_of(&receipt, "outcome"), "ok", "{receipt}");
+    assert_eq!(
+        field_of(&receipt, "path"),
+        smf.display().to_string(),
+        "{receipt}"
     );
-    assert!(
-        aether_host.contains("on_import_midi"),
-        "宿主接线层必须注册 on_import_midi"
+
+    // ③ load-sfz（同步入口）
+    ui.invoke_load_sfz();
+    let receipt = ui.get_module_status().to_string();
+    assert_eq!(field_of(&receipt, "action"), "load-sfz", "{receipt}");
+    assert_eq!(field_of(&receipt, "outcome"), "ok", "{receipt}");
+    assert_eq!(
+        field_of(&receipt, "path"),
+        sfz.display().to_string(),
+        "{receipt}"
     );
+
+    // ④ record-wav（同步入口）
+    ui.invoke_record_wav();
+    let receipt = ui.get_module_status().to_string();
+    assert_eq!(field_of(&receipt, "action"), "record-wav", "{receipt}");
+    assert_eq!(field_of(&receipt, "outcome"), "ok", "{receipt}");
+    assert_nonempty_file(&record);
+
+    // ⑤ 四个入口真的接起来：装载过 SFZ 之后，再导出的音源必须是那份 SFZ。
+    let receipt = export_through_gui(&ui);
+    assert_eq!(field_of(&receipt, "action"), "export-wav", "{receipt}");
     assert!(
-        aether_app.contains("callback load-sfz("),
-        "新 UI 契约面必须声明 callback load-sfz("
+        field_of(&receipt, "source").contains("sfz"),
+        "装载 SFZ 后再导出，音源必须是那份 SFZ（否则四入口只是独立按钮）: {receipt}"
     );
-    assert!(
-        aether_host.contains("on_load_sfz"),
-        "宿主接线层必须注册 on_load_sfz"
-    );
+
+    report_line("[ui-modules] 四入口真窗口回执判据 5/5 通过");
 }
 
 /// ⭐ 判据用**替身**的两道门（通道同步 ⇒ ⛔ 无 sleep、⛔ 无轮询、⛔ 无超时）。

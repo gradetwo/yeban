@@ -43,37 +43,84 @@ fn drain_event_loop() {
 
 #[test]
 fn the_worker_thread_hands_the_midi_result_back_through_the_event_loop() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("callback midi-in("),
-        "新 UI 契约面必须声明 callback midi-in("
+    // 运行时判据（恢复自退化的源码断言）：真入口 → join 工作线程 → drain 事件循环，
+    // 钉死"采集结果经 upgrade_in_event_loop 回到 UI 线程"这一跳。⛔ 无 sleep/轮询/超时。
+    // 红对照：把 wait_for_pending_midi_in 的 join 短路（不真等）⇒ 界面仍是中间态 ⇒ 终态臂红。
+    install_testing_backend_with_event_loop();
+
+    let view = ViewState::from_project(&yeban_model::samples::filled_project())
+        .expect("filled_project 必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window(&view, &scene).expect("生产窗口构造入口");
+
+    let paths = host::ModulePaths {
+        midi_in_port: "0".to_owned(),
+        midi_in_seconds: 0.05,
+        ..host::ModulePaths::default()
+    };
+    let state = host::wire_module_actions_with_capture(
+        &ui,
+        None,
+        paths,
+        None,
+        std::rc::Rc::new(yeban_app::file_picker::NoPicker),
     );
+
+    ui.invoke_midi_in();
+    let pending = ui.get_module_status().to_string();
     assert!(
-        aether_host.contains("on_midi_in"),
-        "宿主接线层必须注册 on_midi_in"
+        pending.starts_with("module:action=midi-in:outcome=pending"),
+        "触发后必须立刻处于中间态: {pending}"
     );
+
+    // join 工作线程 ⇒ 排空闭包已在事件循环队列。
     assert!(
-        aether_app.contains("> module-midi-in-status:"),
-        "新 UI 契约面必须声明 > module-midi-in-status:"
+        host::wait_for_pending_midi_in(&state),
+        "必须真的 join 到一个工作线程"
     );
+    assert!(state.has_pending(), "join 后结果必须已在 Send 槽里");
+    assert_eq!(
+        ui.get_module_status(),
+        slint::SharedString::from(pending.clone()),
+        "没跑事件循环 ⇒ 界面必须仍是中间态"
+    );
+
+    // drain ⇒ 排空闭包在 UI 线程落地。
+    drain_event_loop();
+    assert!(!state.has_pending(), "事件循环跑过后槽必须被排空");
+
+    let receipt = ui.get_module_status().to_string();
+    let midi_receipt = ui.get_module_midi_in_status().to_string();
+    assert_eq!(midi_receipt, receipt, "两条状态行必须同一串字节");
     assert!(
-        aether_host.contains("set_module_midi_in_status"),
-        "宿主接线层必须注册 set_module_midi_in_status"
+        receipt.starts_with("module:action=midi-in:outcome=")
+            && !receipt.contains("outcome=pending"),
+        "终态必须带 outcome 且不再是中间态: {receipt}"
     );
-    assert!(
-        aether_app.contains("> module-midi-in-status-succeeded:"),
-        "新 UI 契约面必须声明 > module-midi-in-status-succeeded:"
+    assert_eq!(
+        ui.get_module_midi_in_status_succeeded(),
+        ui.get_module_status_succeeded(),
+        "两条状态行成功位必须一致"
     );
-    assert!(
-        aether_host.contains("set_module_midi_in_status_succeeded"),
-        "宿主接线层必须注册 set_module_midi_in_status_succeeded"
-    );
+    if cfg!(feature = "midi-input") {
+        assert!(
+            !receipt.contains("error=feature-disabled"),
+            "midi-input 档不该报 feature 未启用"
+        );
+    } else {
+        assert!(
+            receipt.contains("error=feature-disabled")
+                && receipt.contains("midi-input")
+                && receipt.contains("--features midi-input"),
+            "默认档必须点名 feature + 怎么开: {receipt}"
+        );
+    }
+    report_line(&format!(
+        "[ui-modules-async] feature={} event-loop-hop=ok receipt={receipt}",
+        if cfg!(feature = "midi-input") {
+            "on"
+        } else {
+            "off"
+        }
+    ));
 }
