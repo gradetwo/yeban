@@ -1285,6 +1285,8 @@ msgstr "テンポ BPM"
 
 msgid "主时间码"
 msgstr "メインタイムコード"
+msgid "预备"
+msgstr "準備"
 
 msgid "当前分支"
 msgstr "現在のブランチ"

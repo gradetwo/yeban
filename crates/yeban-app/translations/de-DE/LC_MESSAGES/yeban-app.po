@@ -1285,6 +1285,8 @@ msgstr "Tempo BPM"
 
 msgid "主时间码"
 msgstr "Haupt-Timecode"
+msgid "预备"
+msgstr "Vorbereitung"
 
 msgid "当前分支"
 msgstr "Aktueller Branch"

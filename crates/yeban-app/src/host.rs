@@ -10976,6 +10976,11 @@ impl RecordControl {
         self.live_ui_active.set(true);
         let count_in_visible = live.count_in_visible();
         ui.set_record_count_in_visible(count_in_visible);
+        // ⭐ T-FIX-753：预备拍期间采集已在拉帧，但首帧尚未进入录音 ⇒ 红态必须晚到。
+        // T-FIX-1909 的 100 ms live 轮询已经是唯一相位源，⛔ 不再另起一套 pulled_frames
+        // 计时器；预备拍结束后的下一拍由这里把红态补上。
+        ui.set_recording(!count_in_visible);
+        ui.set_is_recording(!count_in_visible);
         if count_in_visible {
             let seconds = live.count_in_remaining_seconds(self.plan.options.sample_rate);
             ui.set_record_count_in_seconds(format!("{seconds:.1}").into());
@@ -11054,7 +11059,9 @@ impl RecordControl {
                 };
                 if let Some(ui) = self.ui.upgrade() {
                     // 录音已经停了（引擎不再吃输入），但落盘在后台：先如实告诉用户。
+                    // ⭐ T-FIX-753：停录必须同时收掉红态（含预备拍提前退出）。
                     ui.set_recording(false);
+                    ui.set_is_recording(false);
                     self.clear_record_live_status(&ui);
                     if pending_count == 1 {
                         report_notice(&ui, "正在保存录音…", false);
@@ -11387,6 +11394,8 @@ impl RecordControl {
                 refresh_undo_window(&ui, port, true);
             }
             ui.set_recording(false);
+            // ⭐ T-FIX-753：停录必须同时收掉红态（含预备拍提前退出）。
+            ui.set_is_recording(false);
             self.clear_record_live_status(&ui);
             self.outcome.report(
                 &ui,
@@ -11511,7 +11520,10 @@ impl RecordControl {
         }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_recording(started.is_ok());
+            ui.set_is_recording(started.is_ok());
             if started.is_ok() {
+                // ⭐ T-FIX-753：这里立刻按 live 相位收一次红态；预备拍期间
+                // `refresh_record_live_status` 会把 `is-recording` 压回 false。
                 self.refresh_record_live_status();
             } else {
                 self.clear_record_live_status(&ui);

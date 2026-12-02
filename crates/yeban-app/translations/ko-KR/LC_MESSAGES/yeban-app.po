@@ -1285,6 +1285,8 @@ msgstr "템포 BPM"
 
 msgid "主时间码"
 msgstr "메인 타임코드"
+msgid "预备"
+msgstr "준비"
 
 msgid "当前分支"
 msgstr "현재 브랜치"

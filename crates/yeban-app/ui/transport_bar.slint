@@ -1368,8 +1368,8 @@ export component TransportHeaderBar inherits Rectangle {
                         // 它的 TouchArea 没有 `clicked`，屏读器应读成文本而不是按钮）。
                         accessible-role: text;
                         accessible-id: "transport-timecode";
-                        accessible-label: @tr("主时间码");
-                        accessible-value: root.timecode-text;
+                        accessible-label: root.record-count-in-visible ? @tr("预备") : @tr("主时间码");
+                        accessible-value: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
                         VerticalLayout {
                             alignment: center;
                             spacing: 0px;
@@ -1384,7 +1384,7 @@ export component TransportHeaderBar inherits Rectangle {
                             // 固定宽度 + 左对齐：`001.01.000` → `1000.01.000` 只多一位数，
                             // 但按 preferred-width 布局时整组 HUD 会左右抖一格（F3）。
                             Text {
-                                text: root.timecode-text;
+                                text: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
                                 width: 96px;
                                 horizontal-alignment: left;
                                 font-family: Tokens.font-mono;

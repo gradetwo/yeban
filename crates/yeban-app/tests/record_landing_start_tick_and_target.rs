@@ -342,10 +342,32 @@ fn count_in_ticks_are_added_to_the_press_time_playhead() {
         Rc::new(move || playhead_for_closure.get()),
     );
     ui.invoke_toggle_record();
-    assert!(ui.get_recording(), "起录必须成功（工厂能开）");
-    std::thread::sleep(Duration::from_millis(1000));
+    // ⭐ T-FIX-753：预备拍期间采集已在拉帧，但还没进入录音 ⇒ 红态必须仍灭，
+    // 屏幕读数走“预备”；只有预备拍走完才点亮录音态。
+    assert!(!ui.get_recording(), "预备拍期间 ⛔ 不许提前点亮录音态");
+    assert!(
+        !ui.get_is_recording(),
+        "预备拍期间 ⛔ 不许提前点亮 is-recording"
+    );
+    assert!(
+        ui.get_record_count_in_visible(),
+        "预备拍期间必须显示倒计时/预备态"
+    );
+    // 1 s 内泵 100 ms live 定时器：预备拍 0.5 s 结束后，录音态才允许点亮。
+    let pre_roll_until = std::time::Instant::now() + Duration::from_millis(1000);
+    while std::time::Instant::now() < pre_roll_until {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(ui.get_recording(), "预备拍走完必须点亮录音态");
+    assert!(ui.get_is_recording(), "预备拍走完必须点亮 is-recording");
+    assert!(
+        !ui.get_record_count_in_visible(),
+        "预备拍走完后倒计时必须收起"
+    );
     ui.invoke_toggle_record();
     assert!(!ui.get_recording(), "停录之后必须归零");
+    assert!(!ui.get_is_recording(), "停录之后红态必须归零");
     // ⭐ T-FIX-430：pump 轮询定时器让后台落盘落工程（无头测试不跑事件循环）。
     let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
     while std::time::Instant::now() < settle_until {
@@ -401,10 +423,32 @@ fn count_in_start_tick_uses_the_time_signature_denominator() {
         Rc::new(move || playhead_for_closure.get()),
     );
     ui.invoke_toggle_record();
-    assert!(ui.get_recording(), "起录必须成功（工厂能开）");
-    std::thread::sleep(Duration::from_millis(1000));
+    // ⭐ T-FIX-753：预备拍期间采集已在拉帧，但还没进入录音 ⇒ 红态必须仍灭，
+    // 屏幕读数走“预备”；只有预备拍走完才点亮录音态。
+    assert!(!ui.get_recording(), "预备拍期间 ⛔ 不许提前点亮录音态");
+    assert!(
+        !ui.get_is_recording(),
+        "预备拍期间 ⛔ 不许提前点亮 is-recording"
+    );
+    assert!(
+        ui.get_record_count_in_visible(),
+        "预备拍期间必须显示倒计时/预备态"
+    );
+    // 1 s 内泵 100 ms live 定时器：预备拍 0.5 s 结束后，录音态才允许点亮。
+    let pre_roll_until = std::time::Instant::now() + Duration::from_millis(1000);
+    while std::time::Instant::now() < pre_roll_until {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(ui.get_recording(), "预备拍走完必须点亮录音态");
+    assert!(ui.get_is_recording(), "预备拍走完必须点亮 is-recording");
+    assert!(
+        !ui.get_record_count_in_visible(),
+        "预备拍走完后倒计时必须收起"
+    );
     ui.invoke_toggle_record();
     assert!(!ui.get_recording(), "停录之后必须归零");
+    assert!(!ui.get_is_recording(), "停录之后红态必须归零");
     let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
     while std::time::Instant::now() < settle_until {
         slint::platform::update_timers_and_animations();

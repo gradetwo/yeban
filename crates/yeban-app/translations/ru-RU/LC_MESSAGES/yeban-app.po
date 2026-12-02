@@ -1285,6 +1285,8 @@ msgstr "Темп BPM"
 
 msgid "主时间码"
 msgstr "Основной таймкод"
+msgid "预备"
+msgstr "Подготовка"
 
 msgid "当前分支"
 msgstr "Текущая ветка"
