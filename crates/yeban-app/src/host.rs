@@ -41796,6 +41796,7 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 编辑面回调的总接线入口：逐项安装各编辑面的宿主回调。
 pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_roll_edit(ui, port);
     wire_clip_drag(ui, port);
