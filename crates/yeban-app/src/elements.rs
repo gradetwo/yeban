@@ -1647,17 +1647,6 @@ impl ElementRegistry {
             "去音源管理",
             false,
         );
-        // T-FIX-2003243：复制原因行的无障碍 id 族。`.slint` 写
-        // `"missing-sounds-copy-reasons" + self.row-suffix`（运行时为
-        // `missing-sounds-copy-reasons-{row}`）；注册表按族名登记，与
-        // `missing-sounds-browse` / `missing-sounds-candidate` 同款行内模板。
-        registry.add(
-            "missing-sounds-copy-reasons",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "复制原因",
-            false,
-        );
         registry.add(
             "piano-roll-grid",
             ElementKind::Region,
