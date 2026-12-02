@@ -561,11 +561,10 @@ impl Dispatcher {
             return match dry_run_result(&self.domain, &call) {
                 Ok(result) => (
                     200,
-                    Ok(wrap_mcp_call_result(crate::recovery::enrich_tool_value(
-                        result,
-                        &call,
-                        &self.domain,
-                    ))),
+                    Ok(wrap_mcp_call_result(
+                        crate::recovery::enrich_tool_value(result, &call, &self.domain),
+                        call.tool.name,
+                    )),
                 ),
                 Err(error) => (
                     http_status_for(&error),
@@ -594,11 +593,10 @@ impl Dispatcher {
         // 原样嵌回 `response.result` 并被判据要求与首次**逐字节相同**——
         // 出口处再包会让首次（已包）与重放内层（未包）对不上。
         let payload = match domain::execute(&mut self.domain, &call) {
-            Ok(value) => Ok(wrap_mcp_call_result(crate::recovery::enrich_tool_value(
-                value,
-                &call,
-                &self.domain,
-            ))),
+            Ok(value) => Ok(wrap_mcp_call_result(
+                crate::recovery::enrich_tool_value(value, &call, &self.domain),
+                call.tool.name,
+            )),
             Err(error) => Err(crate::recovery::enrich_impl_error(error, &call)),
         };
         let status = match &payload {
@@ -658,7 +656,7 @@ fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
 /// 自带客户端够用，但标准 MCP 客户端（Claude Desktop / Cursor / MCP Inspector）
 /// 按 `content` 渲染：拿不到就显示空结果，也识别不出 `status:"error"` 的带内失败。
 ///
-/// ## 形状：`content` 给关键值摘要，`structuredContent` 给紧凑键值，`data` 保留全量
+/// ## 形状：`content` 摘要；`structuredContent` 按工具体裁给全量或紧凑
 ///
 /// 线上形状是「`CallToolResult` ∪ `ToolResponse`」：标准 MCP 客户端读
 /// `content` / `structuredContent`，老调用方读 `status` / `data`。
@@ -666,10 +664,13 @@ fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
 /// * `content[0].text` 是**一行关键值摘要**（状态＋`key=value`，错误时带错误码），
 ///   不是载荷全文；全文仍只在顶层 `data` 出现一次，避免 `[BASELINE-006]` 的
 ///   4 KiB 往返预算被撑爆（`tests/payload_budget.rs` 钉住字节数）。
-/// * `structuredContent` 是 `data` 的**紧凑标量投影**：键与值逐字来自 `data`
-///   （含 `project` / `render` 的关键标量），不含嵌套对象与大数组。这样只读
-///   标准字段的 MCP 客户端也能拿到 bpm / clipCount / duration / peak 等真实值，
-///   同时不复制整份载荷（T-FIX-1098 / ISS-MX05G3M8-F389B2）。
+/// * **探索型工具**（`yeban_open_project` / `yeban_query_project`）的
+///   `structuredContent` 逐字等于完整 `data`：标准客户端必须能直接读到
+///   `path` / `projectDigest` / `project` 与 `entities` / `page`，而不是只看到
+///   标量摘要（T-FIX-1916 / ISS-MX21K2H0-4E78AB）。
+/// * 其余工具的 `structuredContent` 仍是 `data` 的**紧凑标量投影**：键与值逐字
+///   来自 `data`（含 `project` / `render` 的关键标量），不含嵌套对象与大数组，
+///   不复制整份载荷（T-FIX-1098 / ISS-MX05G3M8-F389B2）。
 /// * 顶层 `status` / `data` / `error` 原样保留，向后兼容不变。
 ///
 /// ## 为什么**保留**原来的顶层字段（而不是换掉形状）
@@ -742,7 +743,11 @@ fn fact_text(value: &Value) -> String {
     }
 }
 
-fn wrap_mcp_call_result(value: Value) -> Value {
+fn carries_full_data(tool_name: &str) -> bool {
+    matches!(tool_name, "yeban_open_project" | "yeban_query_project")
+}
+
+fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
     let is_error = value.get("status").and_then(Value::as_str) == Some("error");
     let facts = if is_error {
         Map::new()
@@ -757,7 +762,17 @@ fn wrap_mcp_call_result(value: Value) -> Value {
     );
     map.insert("isError".to_owned(), Value::Bool(is_error));
     if !is_error {
-        map.insert("structuredContent".to_owned(), Value::Object(facts.clone()));
+        // T-FIX-1916：探索型工具的标准字段必须是完整 data；其余工具保持紧凑投影。
+        let structured = if carries_full_data(tool_name) {
+            value
+                .get("data")
+                .filter(|data| data.is_object())
+                .cloned()
+                .unwrap_or_else(|| Value::Object(facts.clone()))
+        } else {
+            Value::Object(facts.clone())
+        };
+        map.insert("structuredContent".to_owned(), structured);
     }
     if let Some(object) = value.as_object() {
         for (key, item) in object {
@@ -2195,8 +2210,8 @@ mod tests {
     /// 因此**任何**一条漏包都会被本函数抓到：
     /// * `content[0].type == "text"`，`content[0].text` 是一行**关键值摘要**
     ///   （状态＋`key=value`／错误码），绝不是载荷全文；
-    /// * 成功响应必须带 `structuredContent`，且逐字等于 `data` 的紧凑标量投影；
-    ///   失败响应不发 `structuredContent`；
+    /// * 成功响应必须带 `structuredContent`：探索型工具逐字等于完整 `data`，
+    ///   其余工具逐字等于 `data` 的紧凑标量投影；失败响应不发 `structuredContent`；
     /// * `isError` 与带内 `status` 一致（success ⇒ false，error ⇒ true）。
     ///
     /// 同时钉住向后兼容：顶层 `status` / `data` / `error` 必须**原样存在**
@@ -2211,7 +2226,7 @@ mod tests {
         let auth = bearer(&dispatcher);
         seed_project(&mut dispatcher, unique_project_path());
 
-        let assert_envelope = |result: &Value, want_error: bool| {
+        let assert_envelope = |result: &Value, want_error: bool, tool_name: &str| {
             let content = result["content"]
                 .as_array()
                 .unwrap_or_else(|| panic!("result 必须有 content 数组: {result}"));
@@ -2239,11 +2254,19 @@ mod tests {
                     !expected.is_empty(),
                     "成功响应必须有可抽取的关键值事实: {result}"
                 );
-                assert_eq!(
-                    result.get("structuredContent"),
-                    Some(&Value::Object(expected.clone())),
-                    "structuredContent 必须是 data 的紧凑标量投影"
-                );
+                if carries_full_data(tool_name) {
+                    assert_eq!(
+                        result.get("structuredContent"),
+                        Some(&result["data"]),
+                        "探索型工具的 structuredContent 必须逐字等于完整 data"
+                    );
+                } else {
+                    assert_eq!(
+                        result.get("structuredContent"),
+                        Some(&Value::Object(expected.clone())),
+                        "普通工具的 structuredContent 必须是 data 的紧凑标量投影"
+                    );
+                }
                 assert!(
                     expected.keys().any(|key| text.contains(&format!("{key}="))),
                     "content.text 必须含关键值而不只是字段名: {text}"
@@ -2265,7 +2288,7 @@ mod tests {
         );
         assert_eq!(outcome.http_status, 200);
         let result = outcome.response.expect("响应").result.expect("result");
-        assert_envelope(&result, false);
+        assert_envelope(&result, false, "yeban_query_project");
         assert!(result["data"].is_object(), "顶层 data 必须保留");
 
         // ② 带内失败：没有活跃工程（新分发器）。
@@ -2278,7 +2301,7 @@ mod tests {
             &call("yeban_query_project", serde_json::json!({})),
         );
         let result = outcome.response.expect("响应").result.expect("result");
-        assert_envelope(&result, true);
+        assert_envelope(&result, true, "yeban_query_project");
         assert_eq!(result["error"]["code"], "NO_ACTIVE_PROJECT");
         let text = result["content"][0]["text"]
             .as_str()
