@@ -26,6 +26,9 @@ pub struct DemoSpec {
     pub cover: &'static str,
     /// 干净歌名（卡片主面显示）。
     pub title: &'static str,
+    /// 曲风（卡片副行显示）。有出处的写实值；没有出处时写 "未标注"，
+    /// ⛔ 不编造流派。
+    pub genre: &'static str,
     /// 上游 LFS 对象的字节数；下载完成后逐字节对账，⛔ 不能留空。
     pub size_bytes: u64,
     /// 上游 LFS 对象的 SHA-256（64 位小写十六进制）；下载完成后硬校验，
@@ -69,6 +72,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "雨声太吵.yeban",
         cover: "雨声太吵.png",
         title: "雨声太吵",
+        genre: "Grunge-Pop",
         size_bytes: 40174476,
         sha256: "c265bc3d9ca41254a1df23d2258c336436edadf5195497366bd79c1c7a630422",
     },
@@ -77,6 +81,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "潮.yeban",
         cover: "潮.png",
         title: "潮",
+        genre: "未标注",
         size_bytes: 235693364,
         sha256: "3b3553c7478a214902dc5180d8634f0f95237dc6faa76fd3f56f394b743cbb3e",
     },
@@ -85,6 +90,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "失重.yeban",
         cover: "失重.png",
         title: "失重",
+        genre: "未标注",
         size_bytes: 268876989,
         sha256: "5594c59108b1b5c9c6307e9da56a958f7f50d5528327d5746dc6e4af163ef62a",
     },
@@ -93,6 +99,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "失语.yeban",
         cover: "失语.jpg",
         title: "失语",
+        genre: "未标注",
         size_bytes: 268876967,
         sha256: "9d0f1ace9e90967a3422b7582e3fd849287e8242e4f16fefd2602bd5bcbcaa1e",
     },
@@ -101,6 +108,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "呢喃.yeban",
         cover: "呢喃.jpg",
         title: "呢喃",
+        genre: "未标注",
         size_bytes: 235693354,
         sha256: "f4f9adbca571d5b526bc2509f3e5903bc7e267e394b5cc0fc806eac5bd6de5b1",
     },
@@ -109,6 +117,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "下一个路口.yeban",
         cover: "下一个路口.png",
         title: "下一个路口",
+        genre: "民谣",
         size_bytes: 60159634,
         sha256: "66b775ce3f904cdc93e99a3d74b98dd63243de61be1dc235d30b16b1eec50b95",
     },
@@ -117,6 +126,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "回头路.yeban",
         cover: "回头路.png",
         title: "回头路",
+        genre: "民谣",
         size_bytes: 40348378,
         sha256: "1294121d0c98a2442327530b6324b3ac727e6986dd8e7a4361b75775ac116a96",
     },
@@ -125,6 +135,7 @@ pub const DEMOS: [DemoSpec; 8] = [
         file: "那个午后.yeban",
         cover: "那个午后.png",
         title: "那个午后",
+        genre: "民谣",
         size_bytes: 47202919,
         sha256: "ec8777b1a922177fb00bb8d76db5c065276b59550bfb7028ab7aa6b232e1dc05",
     },
@@ -959,26 +970,75 @@ where
     DemoDownloadReceipt { project, cover }
 }
 
-/// 官方 demo 的本地缓存根目录（T-FIX-951）：`YEBAN_DEMOS_DIR` 设了就与清单扫描
-/// 同一处（下载完成即出现在演示分类）；未设时退到用户缓存目录，⛔ 不写仓库。
+/// demo 缓存根的环境变量覆盖（判据与开发用；生产不设）。
+pub const CACHE_DIR_ENV: &str = "YEBAN_DEMOS_CACHE";
+
+/// demo 缓存根的平台公式（纯函数：判据在同一台机器上读三档读数）。
 ///
-/// 不引入 `dirs` 之类的新依赖：XDG / Windows 本地应用数据 / HOME 依次尝试，
-/// 全拿不到才退到临时目录（功能仍可用，只是不保证跨会话持久）。
+/// | 平台 | 路径 |
+/// | :--- | :--- |
+/// | macOS | `<home>/Library/Application Support/dev.yeban.app/demos` |
+/// | Linux | `$XDG_DATA_HOME/yeban/demos`，缺省 `<home>/.local/share/yeban/demos` |
+/// | Windows | `%APPDATA%/yeban/demos` |
+///
+/// 不创建目录、不查存在性：只是路径公式。
+#[must_use]
+pub fn cache_root_for(
+    platform: crate::samples::LibraryPlatform,
+    home: Option<&Path>,
+    xdg_data_home: Option<&Path>,
+    appdata: Option<&Path>,
+) -> PathBuf {
+    use crate::samples::LibraryPlatform;
+    match platform {
+        LibraryPlatform::MacOs => home
+            .map_or_else(PathBuf::new, Path::to_path_buf)
+            .join("Library/Application Support/dev.yeban.app/demos"),
+        LibraryPlatform::Linux => {
+            if let Some(xdg) = xdg_data_home {
+                xdg.join("yeban/demos")
+            } else if let Some(home) = home {
+                home.join(".local/share/yeban/demos")
+            } else {
+                PathBuf::from("yeban/demos")
+            }
+        }
+        LibraryPlatform::Windows => appdata
+            .map_or_else(PathBuf::new, Path::to_path_buf)
+            .join("yeban/demos"),
+    }
+}
+
+/// 当前进程的 demo 缓存根：`YEBAN_DEMOS_CACHE` 非空 ⇒ 用它；
+/// 兼容旧开发口径 `YEBAN_DEMOS_DIR`；否则按平台用户数据目录惯例。
+///
+/// ⛔ 不写仓库、不写临时目录：三平台都落在各自的「用户数据目录/demos」。
 #[must_use]
 pub fn cache_root() -> PathBuf {
-    if let Some(dir) = std::env::var_os("YEBAN_DEMOS_DIR")
-        && !dir.is_empty()
-    {
-        return PathBuf::from(dir);
+    for key in [CACHE_DIR_ENV, "YEBAN_DEMOS_DIR"] {
+        if let Some(raw) = std::env::var_os(key)
+            && !raw.is_empty()
+        {
+            return PathBuf::from(raw);
+        }
     }
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("LOCALAPPDATA").map(|value| PathBuf::from(value).join("cache"))
-        })
-        .or_else(|| std::env::var_os("HOME").map(|value| PathBuf::from(value).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("yeban").join("demos")
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+    cache_root_for(
+        crate::samples::LibraryPlatform::current(),
+        home.as_deref(),
+        xdg.as_deref(),
+        appdata.as_deref(),
+    )
+}
+
+/// 某首 demo 的封面缓存路径：`<root>/<dir>/<cover>`。
+#[must_use]
+pub fn cached_cover(root: &Path, spec: &DemoSpec) -> PathBuf {
+    root.join(spec.dir).join(spec.cover)
 }
 
 #[cfg(test)]
@@ -1073,5 +1133,51 @@ mod t_fix_1093_messages {
             crate::sound_library::DOWNLOAD_READ_TIMEOUT_SECS,
             "demo 读超时不得再落后于音源下载"
         );
+    }
+}
+
+/// T-FIX-543（返工）：缓存目录必须落在三平台各自的用户数据目录，
+/// ⛔ 不再用 XDG_CACHE_HOME / LOCALAPPDATA\cache 这类缓存目录。
+#[cfg(test)]
+mod t_fix_543_cache_paths {
+    use super::{DEMOS, cache_root_for, cached_cover};
+    use crate::samples::LibraryPlatform;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn cache_root_follows_the_platform_conventions() {
+        let home = Path::new("/home/u");
+        let xdg = Path::new("/xdg-data");
+        let appdata = Path::new("C:/Users/u/AppData/Roaming");
+        assert_eq!(
+            cache_root_for(LibraryPlatform::MacOs, Some(home), None, None),
+            PathBuf::from("/home/u/Library/Application Support/dev.yeban.app/demos")
+        );
+        assert_eq!(
+            cache_root_for(LibraryPlatform::Linux, Some(home), Some(xdg), None),
+            PathBuf::from("/xdg-data/yeban/demos")
+        );
+        assert_eq!(
+            cache_root_for(LibraryPlatform::Linux, Some(home), None, None),
+            PathBuf::from("/home/u/.local/share/yeban/demos")
+        );
+        assert_eq!(
+            cache_root_for(LibraryPlatform::Windows, Some(home), None, Some(appdata)),
+            PathBuf::from("C:/Users/u/AppData/Roaming/yeban/demos")
+        );
+    }
+
+    #[test]
+    fn every_official_demo_has_a_cover_path_under_the_same_root() {
+        let root = Path::new("/data/yeban/demos");
+        for spec in &DEMOS {
+            let cover = cached_cover(root, spec);
+            assert_eq!(cover, root.join(spec.dir).join(spec.cover));
+            assert!(
+                cover.starts_with(root),
+                "封面必须与工程在同一缓存根: {:?}",
+                cover
+            );
+        }
     }
 }

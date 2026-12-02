@@ -30,6 +30,7 @@ fn fixture_spec(body: &[u8]) -> DemoSpec {
         file: "fixture.yeban",
         cover: "fixture.png",
         title: "fixture",
+        genre: "未标注",
         size_bytes: body.len() as u64,
         sha256,
     }

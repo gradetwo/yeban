@@ -78,6 +78,14 @@ fn gather_lists_all_official_demos_with_download_entry() {
             "清单里的官方 demo 只能是未下载或已下载，实际 {:?}",
             entry.download
         );
+        assert!(
+            entry
+                .genre
+                .as_deref()
+                .is_some_and(|genre| !genre.is_empty()),
+            "官方 demo 卡片必须带曲风（未标注也算），实际 {:?}",
+            entry.genre
+        );
     }
 }
 

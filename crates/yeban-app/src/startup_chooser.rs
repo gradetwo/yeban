@@ -805,7 +805,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         title: spec.title.to_owned(),
         track_count: meta.track_count.unwrap_or(0),
         author: meta.author.clone(),
-        genre: meta.genre.clone(),
+        genre: meta.genre.clone().or_else(|| Some(spec.genre.to_owned())),
         bpm: meta.bpm.unwrap_or(0.0),
         bars: meta.bars.unwrap_or(0),
         duration_secs: meta.duration_secs.unwrap_or(0.0),
@@ -835,7 +835,7 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
     };
     let track_count = meta.track_count.unwrap_or(0);
     let author = meta.author.clone();
-    let genre = meta.genre.clone();
+    let genre = meta.genre.clone().or_else(|| Some(spec.genre.to_owned()));
     let bpm = meta.bpm.unwrap_or(0.0);
     let bars = meta.bars.unwrap_or(0);
     let duration_secs = meta.duration_secs.unwrap_or(0.0);
