@@ -69,9 +69,9 @@ use slint::ComponentHandle;
 use yeban_app::bridge::ViewState;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::YebanProjectV1;
+use yeban_ui_test_port::UiTestPort as _;
 use yeban_ui_test_port::port::{KeyCode, Permission};
 use yeban_ui_test_port::render::report_line;
-use yeban_ui_test_port::UiTestPort as _;
 
 /// 会话打开时刻（与 `tests/ui_export_dialog.rs` 同一个夹具常量）。
 const NOW_MS: u64 = 1_700_000_000_000;
@@ -173,7 +173,11 @@ struct WavInfo {
 fn wav_info(path: &Path) -> WavInfo {
     let bytes = std::fs::read(path)
         .unwrap_or_else(|error| panic!("读导出的 WAV {}: {error}", path.display()));
-    assert!(bytes.len() >= 44, "WAV 文件头至少 44 字节：{}", path.display());
+    assert!(
+        bytes.len() >= 44,
+        "WAV 文件头至少 44 字节：{}",
+        path.display()
+    );
     assert_eq!(&bytes[0..4], b"RIFF", "必须是 RIFF 容器");
     assert_eq!(&bytes[8..12], b"WAVE", "必须是 WAVE");
     let mut offset = 12;

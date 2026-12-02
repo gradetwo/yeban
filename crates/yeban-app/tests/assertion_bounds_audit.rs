@@ -41,7 +41,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../src/builtin_sounds.rs"),
     ),
     ("src/cli.rs", include_str!("../src/cli.rs")),
-    ("src/demo_download.rs", include_str!("../src/demo_download.rs")),
+    (
+        "src/demo_download.rs",
+        include_str!("../src/demo_download.rs"),
+    ),
     ("src/elements.rs", include_str!("../src/elements.rs")),
     ("src/host.rs", include_str!("../src/host.rs")),
     (
