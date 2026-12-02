@@ -471,9 +471,10 @@ fn undo_display_schema() -> Value {
 /// `scripts/guards/check_warning_codes.py`：实现侧构造点与该名册必须**集合相等**）；
 /// 这里的子集由**调用链现读**得来（台账 §22.16）：`proposal_warnings`（`domain/mod.rs`，=
 /// `effect_param_warnings` ＋ `device_on_silent_track_warnings` ＋
-/// `ignored_strip_devices_warnings`）的唯一调用点是 `propose_draft`，而 `propose_draft`
+/// `ignored_strip_devices_warnings` ＋ `instrument_param_warnings` ＋
+/// `same_name_clip_warnings`）的唯一调用点是 `propose_draft`，而 `propose_draft`
 /// 的读数经 `apply_propose` 拼装点同时喂给 `propose_section` / `edit_notes` /
-/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这三枚（T-FIX-647：
+/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这五枚（T-FIX-647：
 /// `ignoredStripDevices` 由提案侧与母带侧**共用** —— 同一判定、同一形状，母带那枚
 /// 登记不变；`sampler_binding_warnings` 同批也挂进 `warnings[]`，但它用的是 `kind`
 /// 不是 `code`，⛔ 不进这个名册）。
@@ -483,9 +484,10 @@ fn undo_display_schema() -> Value {
 /// `budget_truncation_warning` / `cc_gate_warning`，经 `all_warnings` 装配），
 /// 而 `for_tool` 对扩展工具返回 `None`（不广播 outputSchema，常驻判据
 /// `a_missing_schema_is_none_not_an_empty_object` 就在钉这条）⇒ 它们由契约名册兜住，⛔ 不许为凑等式造假 schema。
-const PROPOSAL_WARNING_CODES: [&str; 4] = [
+const PROPOSAL_WARNING_CODES: [&str; 5] = [
     "deviceOnSilentTrack",
     "ignoredStripDevices",
+    "sameNameClipExists",
     "unrecognisedEffectParam",
     // T-FIX-746：乐器设备（鼓机）里引擎不认的键位/旋钮名。
     "unrecognisedInstrumentParam",
@@ -516,8 +518,8 @@ const RENDER_WARNING_CODES: [&str; 9] = [
 /// 提案族 `warnings[]` 的**逐条形状** —— 三个工具共用一份，因为它们的读数来自同一拼装点
 /// （⛔ 不是三份手抄：`edit_notes` 原本内联了这一份，只是 `code` 没带名册）。
 ///
-/// `required` 只放 `code` + `hint`：**三条**构造点都带这两个键，其余键随 code 变化
-/// （未识别参数四键 / 静音轨六键 / 通道条遮挡四键）⇒ 取**并集**逐个声明类型，但 ⛔ 不声明 `additionalProperties: false`
+/// `required` 只放 `code` + `hint`：**四条**构造点都带这两个键，其余键随 code 变化
+/// （未识别参数四键 / 静音轨六键 / 通道条遮挡四键 / 同名片段五键）⇒ 取**并集**逐个声明类型，但 ⛔ 不声明 `additionalProperties: false`
 /// （那会把另一条形如实地判成违规）。并集里每个键的取值都是**非空具体值**（`DeviceDefinition.name: String`、
 /// `recognised_names(): Vec<&'static str>`、`TrackPlayableSurvey.sounding_placements: usize`）⇒ 类型可以放心核。
 /// 通道条遮挡那条的 `devices[]` 只声明到"对象数组"这一层（元素内键与母带那条同形，
@@ -530,6 +532,9 @@ fn proposal_warning_items() -> Value {
         "required": ["code", "hint"],
         "properties": {
             "code": {"type": "string", "enum": PROPOSAL_WARNING_CODES.to_vec()},
+            "clipName": {"type": "string"},
+            "clipId": {"type": "string"},
+            "sameNameClipIds": {"type": "array", "items": {"type": "string"}},
             "deviceName": {"type": "string"},
             "paramName": {"type": "string"},
             "knownParams": {"type": "array", "items": {"type": "string"}},
@@ -3208,6 +3213,27 @@ mod tests {
         .expect("真实通道条遮挡预警必须通过提案广播");
     }
 
+    /// T-FIX-827：同名片段预警的**真实形状**也必须通过提案族自己的广播 ——
+    /// `code` 进了 `PROPOSAL_WARNING_CODES` 还不够，`clipName` / `clipId` /
+    /// `sameNameClipIds[]` 各键的类型声明也必须与真实值对得上，否则广播会把
+    /// 自家响应拒掉。
+    #[test]
+    fn the_same_name_clip_warning_shape_passes_the_proposal_broadcast() {
+        let warnings =
+            for_tool("yeban_edit_notes").expect("schema")["properties"]["warnings"].clone();
+        check_declared_field(
+            &warnings,
+            &json!([{
+                "code": "sameNameClipExists", "clipName": "Chords",
+                "clipId": "01J8ZR00000000000000000002",
+                "sameNameClipIds": ["01J8ZR00000000000000000001"],
+                "hint": "片段池里已有同名片段"
+            }]),
+            "$.warnings",
+        )
+        .expect("真实同名片段预警必须通过提案广播");
+    }
+
     /// 越名册的 `warnings[].code` 必须被**自己广播的 schema** 拒掉（逐工具子集，s29）。
     #[test]
     fn a_warning_code_outside_the_broadcast_subset_is_rejected() {
@@ -3260,7 +3286,7 @@ mod tests {
                 .iter()
                 .map(|code| code.as_str().expect("code 是字符串").to_owned())
                 .collect();
-        assert_eq!(contract.len(), 17, "契约名册现读 17 枚: {contract:?}");
+        assert_eq!(contract.len(), 18, "契约名册现读 18 枚: {contract:?}");
 
         let broadcast = |tool: &str| -> std::collections::BTreeSet<String> {
             let schema = for_tool(tool).expect("schema");
@@ -3333,7 +3359,7 @@ mod tests {
                 "sfzSampleBudgetTruncated".to_owned(),
                 "sfzSamplesUnreadable".to_owned()
             ],
-            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十二枚都必须广播）"
+            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十三枚都必须广播）"
         );
     }
 

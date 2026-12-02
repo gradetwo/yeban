@@ -144,7 +144,8 @@ pub struct CreateConfig {
     pub track_count: u64,
     /// 第一个片段的名字（默认 `Motif`）。
     pub clip_name: String,
-    /// 种子音符 `(音高 0..=127, 时值 tick >= 1)`；空 ⇒ 默认四个音。
+    /// 种子音符 `(音高 0..=127, 时值 tick >= 1)`；缺省 ⇒ 默认四个音，
+    /// 显式空 ⇒ 不建种子片段与摆放（T-FIX-827）。
     pub notes: Vec<(u8, u64)>,
     /// 种子采样器：SFZ 路径（可选；缺省不绑）。有值 ⇒ **只绑第一条种子轨**（Track 1），
     /// `trackCount>1` 时其余轨不绑（T-FIX-1425 明确此口径，不静默全绑也不静默忽略）；
@@ -555,52 +556,56 @@ pub fn build_with_clock(
     //     ⇒ 缺省（trackCount=1）产物逐字节不变；轨 i>0 用带轨号后缀的独立身份。
     //     `propose_section` 要求 `clip_pool` 里至少有一条带音符的 MIDI 条目
     //     （`section_build.rs:818`），因此这不是"装饰"，是配器骨架的前置条件。
-    for (track_index, track_id) in track_ids.iter().enumerate() {
-        let clip_id = if track_index == 0 {
-            deterministic_id(&format!("project:{label}:clip:0"))
-        } else {
-            deterministic_id(&format!("project:{label}:clip:{track_index}"))
-        };
-        let notes: BTreeMap<EntityId, MidiNote> = config
-            .notes
-            .iter()
-            .enumerate()
-            .map(|(index, (pitch, duration))| {
-                let id = if track_index == 0 {
-                    deterministic_id(&format!("project:{label}:note:{index}"))
-                } else {
-                    deterministic_id(&format!("project:{label}:note:{track_index}:{index}"))
-                };
-                let start = (index as u64).saturating_mul(PPQ);
-                (id, MidiNote::new(id, start, *pitch, *duration))
-            })
-            .collect();
-        ops.push(Op::AddClip {
-            clip: ClipPoolEntry {
-                id: clip_id,
-                name: config.clip_name.clone(),
-                content: ClipContent::Midi { notes },
-            },
-        });
-        ops.push(Op::AddClipPlacement {
-            track_id: *track_id,
-            placement: ClipPlacement {
-                id: if track_index == 0 {
-                    deterministic_id(&format!("project:{label}:placement:0"))
-                } else {
-                    deterministic_id(&format!("project:{label}:placement:{track_index}"))
+    //     ⭐ T-FIX-827：`seed.notes` 显式为空 ⇒ 不建空片段、不摆放（旧实现只看
+    //     轨道在不在，空 notes 照样产空片段；缺省不给 `seed.notes` 时仍是默认四个音，不走这条）。
+    if !config.notes.is_empty() {
+        for (track_index, track_id) in track_ids.iter().enumerate() {
+            let clip_id = if track_index == 0 {
+                deterministic_id(&format!("project:{label}:clip:0"))
+            } else {
+                deterministic_id(&format!("project:{label}:clip:{track_index}"))
+            };
+            let notes: BTreeMap<EntityId, MidiNote> = config
+                .notes
+                .iter()
+                .enumerate()
+                .map(|(index, (pitch, duration))| {
+                    let id = if track_index == 0 {
+                        deterministic_id(&format!("project:{label}:note:{index}"))
+                    } else {
+                        deterministic_id(&format!("project:{label}:note:{track_index}:{index}"))
+                    };
+                    let start = (index as u64).saturating_mul(PPQ);
+                    (id, MidiNote::new(id, start, *pitch, *duration))
+                })
+                .collect();
+            ops.push(Op::AddClip {
+                clip: ClipPoolEntry {
+                    id: clip_id,
+                    name: config.clip_name.clone(),
+                    content: ClipContent::Midi { notes },
                 },
-                clip_id,
-                start_tick: 0,
-                duration_ticks: bar_ticks,
-                loop_config: LoopConfig::default(),
-                muted: false,
-                offset_samples: None,
-                fade_in_ticks: None,
-                fade_out_ticks: None,
-                source_start_samples: None,
-            },
-        });
+            });
+            ops.push(Op::AddClipPlacement {
+                track_id: *track_id,
+                placement: ClipPlacement {
+                    id: if track_index == 0 {
+                        deterministic_id(&format!("project:{label}:placement:0"))
+                    } else {
+                        deterministic_id(&format!("project:{label}:placement:{track_index}"))
+                    },
+                    clip_id,
+                    start_tick: 0,
+                    duration_ticks: bar_ticks,
+                    loop_config: LoopConfig::default(),
+                    muted: false,
+                    offset_samples: None,
+                    fade_in_ticks: None,
+                    fade_out_ticks: None,
+                    source_start_samples: None,
+                },
+            });
+        }
     }
 
     Op::Batch {
@@ -851,6 +856,52 @@ mod tests {
             .flat_map(|notes| notes.values().map(|note| note.pitch))
             .collect();
         assert_eq!(notes, vec![72]);
+    }
+
+    /// ⭐ T-FIX-827：`seed.notes: []` 显式给空 ⇒ 不建空片段、不摆放。
+    ///
+    /// 旧实现只看轨道在不在就逐轨 `AddClip` + `AddClipPlacement`，
+    /// 空 notes 照样产空片段（上报人实测）。
+    /// 缺省（不给 `seed.notes`）仍是默认四个音 —— 那条路不在此判据里，见
+    /// `default_config_builds_a_renderable_project_with_a_master_bus`。
+    #[test]
+    fn empty_seed_notes_create_no_clip_or_placement() {
+        let config = CreateConfig {
+            notes: Vec::new(),
+            ..CreateConfig::default()
+        };
+        let created = build(&config, &path()).expect("建工程");
+        assert_eq!(
+            created.project.clip_pool.len(),
+            0,
+            "空 seed 不得产片段池条目: clip_pool={:?}",
+            created.project.clip_pool.keys().collect::<Vec<_>>()
+        );
+        assert!(
+            !created
+                .project
+                .tracks
+                .values()
+                .any(|track| !track.clips.is_empty()),
+            "空 seed 不得产摆放"
+        );
+        assert!(
+            !created
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::AddClip { .. } | Op::AddClipPlacement { .. })),
+            "空 seed 的内容批次不得含 AddClip/AddClipPlacement: {:?}",
+            created.ops.iter().map(Op::name).collect::<Vec<_>>()
+        );
+        let summary = seed_summary(&created);
+        assert_eq!(summary["clipPoolCount"], 0, "{summary}");
+        assert_eq!(summary["placementCount"], 0, "{summary}");
+        assert_eq!(summary["noteCount"], 0, "{summary}");
+        assert_eq!(summary["renderReady"], false, "{summary}");
+        created
+            .project
+            .validate()
+            .expect("空 seed 的工程必须自校验通过");
     }
 
     #[test]

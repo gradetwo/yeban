@@ -707,6 +707,7 @@ fn eid(seed: u32) -> String {
 }
 
 // 片段 / 摆放 / 音符 / 设备 / 段落身份（与蓝图一一对应）。
+const CLIP_PERCUSSION: u32 = 1000;
 const CLIP_BASS: u32 = 1001;
 const CLIP_HARMONY: u32 = 1002;
 const CLIP_LEAD: u32 = 1003;
@@ -771,30 +772,6 @@ fn track_named(project: &Value, name: &str) -> String {
         .unwrap_or_else(|| panic!("找不到音轨 {name}: {project}"))
 }
 
-/// 一条音轨的 `(placementId, clipId)`（创建工程时种子给的那一条）。
-fn first_placement(project: &Value, track_id: &str) -> (String, String) {
-    let placements = project["tracks"][track_id]["clips"]
-        .as_object()
-        .unwrap_or_else(|| panic!("音轨 {track_id} 必须有摆放: {project}"));
-    let (placement_id, placement) = placements
-        .iter()
-        .next()
-        .unwrap_or_else(|| panic!("音轨 {track_id} 的摆放不能为空"));
-    let clip_id = placement["clip_id"]
-        .as_str()
-        .unwrap_or_else(|| panic!("摆放必须带 clip_id: {placement}"))
-        .to_owned();
-    (placement_id.clone(), clip_id)
-}
-
-/// 全部音符 id（某个片段里的）。
-fn note_ids(project: &Value, clip_id: &str) -> Vec<String> {
-    project["clip_pool"][clip_id]["content"]["Midi"]["notes"]
-        .as_object()
-        .map(|notes| notes.keys().cloned().collect())
-        .unwrap_or_default()
-}
-
 /// 曲子搭好之后要用到的身份。
 struct Piece {
     project: Value,
@@ -806,7 +783,9 @@ struct Piece {
 
 /// **只用 MCP 工具调用**把蓝图搭出来，返回最终文档视图与各轨身份。
 fn build_piece(dispatcher: &mut Dispatcher, auth: &str, project_path: &Path) -> Piece {
-    // ---- 1. 建工程：4 条 MIDI 轨 + 主总线；3/4；124 BPM；种子片段留空（我们要自己写） ----
+    // ---- 1. 建工程：4 条 MIDI 轨 + 主总线；3/4；124 BPM；空 seed 不产片段 ----
+    // ⭐ T-FIX-827：`seed.notes: []` 不再给一条空种子片段当容器 —— 打击片段在
+    // 第 2 步用 `create: true` 显式建（与贝斯/和声/主音同一条路）。
     let created = call(
         dispatcher,
         auth,
@@ -822,54 +801,69 @@ fn build_piece(dispatcher: &mut Dispatcher, auth: &str, project_path: &Path) -> 
     );
     assert_eq!(created["status"], "success", "建工程必须成功: {created}");
     assert_eq!(created["data"]["created"], true, "{created}");
+    assert_eq!(
+        created["data"]["seed"]["clipPoolCount"], 0,
+        "空 seed 不得产片段（T-FIX-827）: {created}"
+    );
+    assert_eq!(
+        created["data"]["seed"]["placementCount"], 0,
+        "空 seed 不得产摆放（T-FIX-827）: {created}"
+    );
 
     let project = query_project(dispatcher, auth);
     let percussion = track_named(&project, "Track 1");
     let bass = track_named(&project, "Track 2");
     let harmony = track_named(&project, "Track 3");
     let lead = track_named(&project, "Track 4");
-    let (seed_placement, percussion_clip) = first_placement(&project, &percussion);
-    assert!(
-        note_ids(&project, &percussion_clip).is_empty(),
-        "种子片段必须是空的（我们不用它的 4 个种子音）"
-    );
+    let percussion_clip = eid(CLIP_PERCUSSION);
 
-    // ---- 2. 打击轨：改名、写 1 小节图案、把它摆成 4 小节并循环 4 遍 -------------
+    // ---- 2. 打击轨：建片段、写 1 小节图案、改名、把它摆成 4 小节并循环 4 遍 ----
     //
-    // 先摘掉种子的 1 小节摆放，再用带 `loopEnabled` 的摆放盖到整首曲子上。
-    let mut percussion_ops = vec![
-        json!({"kind": "setTrackName", "trackId": percussion, "name": "Percussion"}),
-        json!({"kind": "setParam", "lane": "TrackVolume", "value": -9.0}),
-        json!({"kind": "setTempo", "bpm": 120.0}),
-        json!({"kind": "setSection", "section": {
-            "create": true,
-            "sectionId": eid(SECTION_INTRO),
-            "name": "Intro",
-            "startTick": 0,
-            "endTick": 2 * BAR_TICKS,
-        }}),
-        json!({"kind": "setSection", "section": {
-            "create": true,
-            "sectionId": eid(SECTION_DROP),
-            "name": "Drop",
-            "startTick": 2 * BAR_TICKS,
-            "endTick": TOTAL_TICKS,
-        }}),
-    ];
     // 3/4 的一小节：kick 在拍 1、snare 在拍 2、kick 在拍 3。
-    percussion_ops.push(add_op(note(Some(2000), 0, 36, 120, 120)));
-    percussion_ops.push(add_op(note(Some(2001), PPQ, 38, 120, 96)));
-    percussion_ops.push(add_op(note(Some(2002), 2 * PPQ, 36, 120, 112)));
+    let percussion_notes = vec![
+        add_op(note(Some(2000), 0, 36, 120, 120)),
+        add_op(note(Some(2001), PPQ, 38, 120, 96)),
+        add_op(note(Some(2002), 2 * PPQ, 36, 120, 112)),
+    ];
     edit_and_merge(
         dispatcher,
         auth,
         json!({
             "trackId": percussion,
             "clipId": percussion_clip,
-            "ops": percussion_ops,
-            "placement": {"kind": "remove", "placementId": seed_placement},
+            "create": true,
+            "clipName": "Percussion",
+            "ops": percussion_notes,
         }),
-        "percussion material + doc facts",
+        "percussion clip",
+    );
+    edit_and_merge(
+        dispatcher,
+        auth,
+        json!({
+            "trackId": percussion,
+            "clipId": percussion_clip,
+            "ops": [
+                {"kind": "setTrackName", "trackId": percussion, "name": "Percussion"},
+                {"kind": "setParam", "lane": "TrackVolume", "value": -9.0},
+                {"kind": "setTempo", "bpm": 120.0},
+                {"kind": "setSection", "section": {
+                    "create": true,
+                    "sectionId": eid(SECTION_INTRO),
+                    "name": "Intro",
+                    "startTick": 0,
+                    "endTick": 2 * BAR_TICKS,
+                }},
+                {"kind": "setSection", "section": {
+                    "create": true,
+                    "sectionId": eid(SECTION_DROP),
+                    "name": "Drop",
+                    "startTick": 2 * BAR_TICKS,
+                    "endTick": TOTAL_TICKS,
+                }},
+            ],
+        }),
+        "percussion doc facts",
     );
     edit_and_merge(
         dispatcher,

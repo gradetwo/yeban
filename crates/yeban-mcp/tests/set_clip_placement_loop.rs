@@ -91,6 +91,7 @@ const AUDIBLE_FLOOR_DBFS: f64 = -45.0;
 const SILENT_CEILING_DBFS: f64 = -100.0;
 
 const NOTE_ID: u32 = 5_000;
+const CLIP_ID: u32 = 5_500;
 const PLACEMENT_ID: u32 = 6_000;
 
 // ---------------------------------------------------------------------------
@@ -300,10 +301,10 @@ fn eid(seed: u32) -> String {
     text
 }
 
-/// 建 1 轨工程、在种子片段里写一个音符；返回 `(trackId, placementId, clipId)`。
+/// 建 1 轨工程、显式建一片段并写一个音符；返回 `(trackId, placementId, clipId)`。
 ///
-/// 音符**不由** `seed.notes` 给（那一栏把第 i 个音符放在 `i × PPQ`，放不到 960），
-/// 而是建完工程后经 `add` op 写进种子片段。
+/// 音符**不由** `seed.notes` 给（那一栏把第 i 个音符放在 `i × PPQ`，放不到 960）；
+/// ⭐ T-FIX-827：空 seed 不再给种子片段当容器，片段与摆放改由 `create: true` 显式建。
 fn create_and_fill(
     dispatcher: &mut Dispatcher,
     auth: &str,
@@ -323,6 +324,14 @@ fn create_and_fill(
     );
     assert_eq!(created["status"], "success", "建工程必须成功: {created}");
     assert_eq!(created["data"]["created"], true, "{created}");
+    assert_eq!(
+        created["data"]["seed"]["clipPoolCount"], 0,
+        "空 seed 不得产片段（T-FIX-827）: {created}"
+    );
+    assert_eq!(
+        created["data"]["seed"]["placementCount"], 0,
+        "空 seed 不得产摆放（T-FIX-827）: {created}"
+    );
 
     let project = query_project(dispatcher, auth);
     let tracks = project["tracks"].as_object().expect("tracks");
@@ -332,21 +341,16 @@ fn create_and_fill(
         .find(|(id, _)| id.as_str() != master)
         .map(|(id, _)| id.clone())
         .expect("必须有一条非主总线音轨");
-    let placements = project["tracks"][&track]["clips"]
-        .as_object()
-        .expect("音轨必须有 clips");
-    let (placement, placement_value) = placements.iter().next().expect("种子摆放");
-    let clip = placement_value["clip_id"]
-        .as_str()
-        .expect("摆放必须带 clip_id")
-        .to_owned();
-
+    let clip = eid(CLIP_ID);
+    let placement = eid(PLACEMENT_ID);
     edit_and_merge(
         dispatcher,
         auth,
         json!({
             "trackId": track,
             "clipId": clip,
+            "create": true,
+            "clipName": "Loop Material",
             "ops": [{
                 "kind": "add",
                 "note": {
@@ -357,10 +361,15 @@ fn create_and_fill(
                     "velocity": NOTE_VELOCITY,
                 },
             }],
+            "placement": {
+                "startTick": 0,
+                "durationTicks": BAR_TICKS,
+                "placementId": placement,
+            },
         }),
-        "seed note",
+        "loop material clip + placement",
     );
-    (track, placement.clone(), clip)
+    (track, placement, clip)
 }
 
 /// 把种子摆放拉长到 4 小节（仍是**单遍**：循环配置保持缺省关闭）。

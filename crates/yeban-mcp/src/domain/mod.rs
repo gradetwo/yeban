@@ -10692,6 +10692,43 @@ fn proposal_warnings(
     warnings.extend(ignored_strip_devices_warnings(project, ops));
     // T-FIX-154：绑定期预检（只警告、不阻断）。
     warnings.extend(sampler_binding_warnings(project_path, ops));
+    // T-FIX-827：同名建片段预检（只警告、不阻断）。
+    warnings.extend(same_name_clip_warnings(project, ops));
+    warnings
+}
+
+/// 建同名片段的**可区分回执**（T-FIX-827）：本批 `AddClip` 的名字在池里已有
+/// 同名条目 ⇒ 记一条 `sameNameClipExists`，列出池里已有的同名片段身份。
+///
+/// 口径：
+/// - 只警告、不阻断 —— 同名是合法的（名字不是身份），但名字从此不能唯一指代
+///   一条片段，调用方必须用 `clipId` 寻址；警告就是这条区分信息；
+/// - 在**模拟施加之后**的工程上求值（`propose_draft` 的口径）：新片段已在池
+///   里，同名者 = 同名且身份不同的条目；名字唯一时一条都不报；
+/// - 批内 `AddClip` 同样逐条算（[`walk_ops`]），一次建两条同名也各报一条。
+fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::AddClip { clip } = op else {
+            return;
+        };
+        let same: Vec<String> = project
+            .clip_pool
+            .values()
+            .filter(|entry| entry.name == clip.name && entry.id != clip.id)
+            .map(|entry| entry.id.to_canonical_string())
+            .collect();
+        if same.is_empty() {
+            return;
+        }
+        warnings.push(serde_json::json!({
+            "code": "sameNameClipExists",
+            "clipName": clip.name,
+            "clipId": clip.id.to_canonical_string(),
+            "sameNameClipIds": same,
+            "hint": "片段池里已有同名片段, 名字不再能唯一指代它; 用 clipId 寻址, 或改名后再建",
+        }));
+    });
     warnings
 }
 
@@ -12965,6 +13002,110 @@ mod tests {
         );
         assert_eq!(warnings[0]["code"], "unrecognisedEffectParam");
         assert_eq!(warnings[0]["paramName"], "cutof", "{warnings:?}");
+    }
+
+    /// ⭐ T-FIX-827：建同名片段时回执必须能区分 —— `warnings[]` 里有一条
+    /// `sameNameClipExists`，列出已在池里的同名片段身份。
+    ///
+    /// 口径：只对本批 `AddClip` 的名字查同名（`proposal_warnings` 在模拟施加后
+    /// 的工程上求值，新片段已在池里；同名者 = 同名且身份不同）。名字唯一时
+    /// 一条都不报 —— 既有"无警告"的判据与回执逐字节不变。
+    #[test]
+    fn same_name_clip_creation_warns_with_same_name_clip_ids() {
+        let mut project = yeban_model::samples::filled_project();
+        let existing = EntityId::new();
+        project.clip_pool.insert(
+            existing,
+            yeban_model::ClipPoolEntry {
+                id: existing,
+                name: "Chords".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        );
+        let new_id = EntityId::new();
+        let mut simulated = project.clone();
+        simulated.clip_pool.insert(
+            new_id,
+            yeban_model::ClipPoolEntry {
+                id: new_id,
+                name: "Chords".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        );
+        let ops = vec![Op::AddClip {
+            clip: yeban_model::ClipPoolEntry {
+                id: new_id,
+                name: "Chords".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        }];
+        let warnings = proposal_warnings(&simulated, &ops, None);
+        let same_name: Vec<&Value> = warnings
+            .iter()
+            .filter(|item| item["code"] == "sameNameClipExists")
+            .collect();
+        assert_eq!(
+            same_name.len(),
+            1,
+            "同名建片段必须恰好报一条 sameNameClipExists: {warnings:?}"
+        );
+        assert_eq!(same_name[0]["clipName"], "Chords", "{warnings:?}");
+        assert_eq!(
+            same_name[0]["clipId"],
+            new_id.to_canonical_string(),
+            "{warnings:?}"
+        );
+        let listed: Vec<&str> = same_name[0]["sameNameClipIds"]
+            .as_array()
+            .expect("sameNameClipIds 必须是数组")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(
+            listed,
+            vec![existing.to_canonical_string()],
+            "必须列出池里已有的同名片段身份: {warnings:?}"
+        );
+    }
+
+    /// T-FIX-827 负对照：名字唯一时不报同名警告。
+    #[test]
+    fn unique_clip_name_creation_warns_nothing_about_names() {
+        let project = yeban_model::samples::filled_project();
+        let new_id = EntityId::new();
+        let mut simulated = project.clone();
+        simulated.clip_pool.insert(
+            new_id,
+            yeban_model::ClipPoolEntry {
+                id: new_id,
+                name: "T-FIX-827-Unique-Name".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        );
+        let ops = vec![Op::AddClip {
+            clip: yeban_model::ClipPoolEntry {
+                id: new_id,
+                name: "T-FIX-827-Unique-Name".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        }];
+        let warnings = proposal_warnings(&simulated, &ops, None);
+        assert!(
+            !warnings
+                .iter()
+                .any(|item| item["code"] == "sameNameClipExists"),
+            "名字唯一时不得报同名警告: {warnings:?}"
+        );
     }
 
     /// T-FIX-2201：`Op::Batch` 内的绝对 SFZ ＋ 缺失 wav ⇒ 必须产出 `sample_missing`。
