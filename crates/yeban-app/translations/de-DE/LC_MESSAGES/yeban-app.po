@@ -2835,3 +2835,10 @@ msgstr "Das Projekt und die mitgelieferten Instrumente werden heruntergeladen; w
 
 msgid "下载并打开"
 msgstr "Herunterladen und öffnen"
+
+# --- T-FIX-284: new-project / new-from-template unsaved guard msgids ---
+msgid "直接继续（放弃改动）"
+msgstr "Ohne Speichern fortfahren (Änderungen verwerfen)"
+
+msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
+msgstr "Vor dem Erstellen eines neuen Projekts speichern? Wenn Sie jetzt fortfahren, gehen Ihre ungespeicherten Änderungen verloren."

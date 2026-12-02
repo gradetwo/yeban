@@ -2835,3 +2835,10 @@ msgstr "プロジェクトと同梱の音源をダウンロードします。何
 
 msgid "下载并打开"
 msgstr "ダウンロードして開く"
+
+# --- T-FIX-284: new-project / new-from-template unsaved guard msgids ---
+msgid "直接继续（放弃改动）"
+msgstr "保存せずに続ける（変更を破棄）"
+
+msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
+msgstr "新規プロジェクト作成の前に保存しますか？このまま続けると、保存されていない変更は失われます。"

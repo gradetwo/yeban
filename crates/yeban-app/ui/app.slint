@@ -383,6 +383,10 @@ export component MainWindow inherits Window {
     callback new-project-save-and-continue();
     callback new-project-discard-and-continue();
     callback new-project-cancel();
+    // T-FIX-284：从模板新建的未保存三选（与 T-FIX-927 新建三选同一套骨架与语义）。
+    callback new-from-template-save-and-continue();
+    callback new-from-template-discard-and-continue();
+    callback new-from-template-cancel();
     // T-FIX-796：恢复对话框「恢复第 n 份草稿」/「放弃并隔离」。
     callback recovery-accept(int);
     callback recovery-discard(int);
@@ -934,6 +938,8 @@ export component MainWindow inherits Window {
     // T-FIX-927：新建保护三选框（有未保存改动时拦「新建空白工程」）。
     // 唯一写者是宿主（host::wire_new_project）：dirty 置 true，三选后复位 false。
     in-out property <bool> new-project-confirm-open: false;
+    // T-FIX-284：从模板新建的未保存三选框（宿主 wire_project_templates 唯一写者）。
+    in-out property <bool> new-from-template-confirm-open: false;
     // T-FIX-796：崩溃恢复提示（宿主 wire_recovery 唯一写者）。
     in-out property <bool> recovery-prompt-open: false;
     in-out property <string> recovery-message: "";
@@ -1941,6 +1947,11 @@ export component MainWindow inherits Window {
                     // 优先级与退出三选框同级 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
                     if (root.new-project-confirm-open) {
                         root.new-project-cancel();
+                        return accept;
+                    }
+                    // T-FIX-284：从模板新建三选框开着时 `Esc` = 取消，回到工程。
+                    if (root.new-from-template-confirm-open) {
+                        root.new-from-template-cancel();
                         return accept;
                     }
                     // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
@@ -3499,6 +3510,60 @@ export component MainWindow inherits Window {
                         ConfirmDialogButton {
                             text: @tr("取消");
                             activate => { root.new-project-cancel(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // T-FIX-284 从模板新建三选框：脏时拦「从模板新建」，与 T-FIX-927 的新建三选
+        // 同款骨架（同层 z、同尺寸、同 ConfirmDialogButton 布局），只换文案与 callback。
+        if root.new-from-template-confirm-open : Rectangle {
+            z: 9800;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            background: rgba(0, 0, 0, 78%);
+            Rectangle {
+                x: (parent.width - 520px) / 2;
+                y: (parent.height - 148px) / 2;
+                width: 520px;
+                height: 148px;
+                background: Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                VerticalLayout {
+                    padding: Tokens.space-6;
+                    spacing: Tokens.space-4;
+                    Text {
+                        text: @tr("有未保存的改动");
+                        color: Tokens.ink-0;
+                        font-size: Tokens.font-size-lg;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: @tr("新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-4;
+                        Rectangle { horizontal-stretch: 1; }
+                        ConfirmDialogButton {
+                            text: @tr("保存并继续");
+                            primary: true;
+                            activate => { root.new-from-template-save-and-continue(); }
+                        }
+                        ConfirmDialogButton {
+                            text: @tr("直接继续（放弃改动）");
+                            activate => { root.new-from-template-discard-and-continue(); }
+                        }
+                        ConfirmDialogButton {
+                            text: @tr("取消");
+                            activate => { root.new-from-template-cancel(); }
                         }
                     }
                 }

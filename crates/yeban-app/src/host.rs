@@ -15697,12 +15697,12 @@ pub fn new_project_target(
 /// `save_first`，用户会在**新建**时先被弹一次保存框、并因为"没有目标路径"被拒绝。
 /// 用户想留下当前工程时，应当先按"保存"。
 ///
-/// ⚠ **如实登记这个取舍的代价**（⛔ 不粉饰）：当前工程里**未保存的改动会被新工程替换**
-/// —— 与 [`wire_open_project`] 的 `saveFirst = true` 不同，本切片**不**先保存。
-/// 给新建套 `saveFirst` 会让样本会话（`save_target()` = `None`）先弹一次"保存当前工程"、
-/// 并因为"没有目标路径"**拒绝新建** —— 那正好堵死本单要补的"从零开始"。
-/// 正确的完整形态（T-FIX-927）是"有未保存改动时问一次『保存 / 丢弃 / 取消』"，
-/// 见上面「脏保护」一节 —— 三态对话框能力面已由新建三选框补上。
+/// ⚠ **取舍已由 T-FIX-927 补上，不再静默丢改动**：与 [`wire_open_project`] 的
+/// `saveFirst = true` 不同，本入口仍**不**先保存；但脏时先弹新建三选框
+/// （`new-project-confirm-open`），只有用户显式选「放弃并新建」才丢弃。
+/// 给新建套 `saveFirst` 会让样本会话（`save_target()` = `None`）先弹一次
+/// "保存当前工程"、并因为"没有目标路径"**拒绝新建** —— 那正好堵死本单要补的
+/// "从零开始"，所以保存腿走三选框里的保存入口（无目标时先问路径）。
 pub fn wire_new_project(
     ui: &MainWindow,
     picker: Rc<dyn crate::file_picker::FilePicker>,
@@ -15982,7 +15982,9 @@ fn apply_template_chooser_rows(
 ///
 /// * **从模板新建不先保存当前工程**：与 [`wire_new_project`] 同一条取舍
 ///   （新建语义；`save_first` 会让样本会话先弹保存框并因无目标被拒）。
-///   如实登记代价：当前工程未保存的改动会被模板副本替换。
+///   但未保存的改动**不再**被静默替换：`on_new_from_template` 入口与新建入口
+///   同一口径，脏时先弹模板三选框（`new-from-template-confirm-open`），
+///   用户显式选「直接继续（放弃改动）」才开选择器；保存腿落盘成功后才继续。
 /// * **同名覆盖要两次确认**：普通「另存为」的覆盖确认在原生对话框里发生；
 ///   模板落点由三段名字合成、没有文件对话框 ⇒ 第一次确认撞到已存在时
 ///   **不写盘**，只把 `template-save-exists` 置真留在对话框里，用户再点
@@ -16010,13 +16012,16 @@ pub fn wire_project_templates(
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类 / 重开不清空（与左栏搜索同口径）。
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
-    // ---- 从模板新建：扫描两个根 ⇒ 分组行模型 ⇒ 打开选择器 ----------------
-    {
+    // ---- 从模板新建：脏 ⇒ 三选框；干净 / 保存成功 / 显式放弃 ⇒ 扫描并开选择器 ----
+    //
+    // ①–③ 的本体（扫描两个根 ⇒ 分组行模型 ⇒ 打开选择器）只此一份：入口与
+    // 「保存 / 直接继续」两条腿共用同一个闭包，⛔ 不抄第二份流程。
+    let proceed_from_template: Rc<dyn Fn()> = Rc::new({
         let weak = ui.as_weak();
         let entries_open = Rc::clone(&entries);
         let roots_open = roots.clone();
         let search_open = Rc::clone(&search_query);
-        ui.on_new_from_template(move || {
+        move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
@@ -16035,6 +16040,74 @@ pub fn wire_project_templates(
             apply_template_chooser_rows(&ui, &listing, &search_open.borrow());
             *entries_open.borrow_mut() = listing;
             ui.set_template_chooser_open(true);
+        }
+    });
+
+    // 入口：与 T-FIX-927 的新建入口同一口径 —— 用同一个 `UndoPort` 现读指纹再比，
+    // 脏 ⇒ 先弹模板三选框；干净（或保存点已前移）⇒ 直接开选择器。
+    {
+        let weak = ui.as_weak();
+        let port = live_port.clone();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    ui.set_new_from_template_confirm_open(true);
+                    return;
+                }
+            }
+            proceed();
+        });
+    }
+
+    // ① 保存并继续：复用既有保存入口，成功才开选择器。
+    {
+        let weak = ui.as_weak();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template_save_and_continue(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            // 与新建 / 退出保护同款：先清读数 → 触发那一个保存回调 → 读结果。
+            ui.set_save_succeeded(false);
+            ui.set_save_status(slint::SharedString::new());
+            ui.invoke_save_project();
+            if ui.get_save_succeeded() {
+                ui.set_new_from_template_confirm_open(false);
+                proceed();
+            } else {
+                // 保存失败 / 没落盘：留在框里，响亮给出下一步，⛔ 不假装成功。
+                let status = ui.get_save_status().to_string();
+                ui.set_save_status(
+                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接继续（放弃改动）」")
+                        .into(),
+                );
+            }
+        });
+    }
+
+    // ② 直接继续（放弃改动）：关框 + 开选择器（真正换工程仍在选中模板那一刻）。
+    {
+        let weak = ui.as_weak();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template_discard_and_continue(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_new_from_template_confirm_open(false);
+            }
+            proceed();
+        });
+    }
+
+    // ③ 取消：只关框，工程一位不动（⛔ 不开选择器、⛔ 不换工程）。
+    {
+        let weak = ui.as_weak();
+        ui.on_new_from_template_cancel(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_new_from_template_confirm_open(false);
+            }
         });
     }
 
