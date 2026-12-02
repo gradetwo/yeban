@@ -482,7 +482,12 @@ impl SongOverviewProvider for RealSongOverviewProvider {
                 )
             })?;
         let beats = score_input_from_project(project).beats_per_bar();
-        Ok(map_song_overview(&dsp_overview, request.resolution, beats))
+        Ok(map_song_overview(
+            &dsp_overview,
+            Some(project.id.to_canonical_string()),
+            request.resolution,
+            beats,
+        ))
     }
 }
 
@@ -523,7 +528,12 @@ pub fn score_only_overview_with_resolution(
     let beats = score.beats_per_bar();
     let options = AnalysisOptions::default();
     let dsp = analyze_song_overview_with_options(&score, None, &options);
-    Ok(map_song_overview(&dsp, resolution, beats))
+    Ok(map_song_overview(
+        &dsp,
+        Some(project.id.to_canonical_string()),
+        resolution,
+        beats,
+    ))
 }
 
 /// 采样器失败的结构化错误（`RENDER_FAILED` + `reason: "samplerUnreadable"`，
@@ -586,6 +596,7 @@ fn samples_from_table(table: SampledProviderTable) -> Vec<ArmedSfzSample> {
 #[must_use]
 pub fn map_song_overview(
     overview: &DspSongOverview,
+    project_id: Option<String>,
     resolution: Resolution,
     beats_per_bar: u32,
 ) -> McpSongOverview {
@@ -685,6 +696,7 @@ pub fn map_song_overview(
     }
     McpSongOverview {
         schema_version: overview.schema_version.to_owned(),
+        project_id,
         song_meta: SongMeta {
             total_bars: overview.song_meta.total_bars as u64,
             duration_sec: f64::from(overview.song_meta.duration_sec),
@@ -916,7 +928,7 @@ mod tests {
 
     #[test]
     fn mapping_turns_columns_into_rows() {
-        let mapped = map_song_overview(&two_bar_dsp_overview(), Resolution::Bar, 4);
+        let mapped = map_song_overview(&two_bar_dsp_overview(), None, Resolution::Bar, 4);
         assert_eq!(mapped.schema_version, "1.2");
         assert_eq!(mapped.frequency_clash.total_groups, 1);
         assert_eq!(mapped.frequency_clash.overall_overlap, f64::from(0.87f32));
@@ -1018,7 +1030,7 @@ mod tests {
                 mean_similarity: 0.97,
             }],
         };
-        let mapped = map_song_overview(&dsp, Resolution::Bar, 4);
+        let mapped = map_song_overview(&dsp, None, Resolution::Bar, 4);
         assert_eq!(mapped.repetition.best_matches.len(), 2);
         assert_eq!(mapped.repetition.best_matches[0].bar_a, 1);
         assert_eq!(mapped.repetition.best_matches[0].bar_b, 5);
@@ -1035,7 +1047,7 @@ mod tests {
 
     #[test]
     fn beat_resolution_expands_bars_and_steps_by_beat_seconds() {
-        let mapped = map_song_overview(&two_bar_dsp_overview(), Resolution::Beat, 4);
+        let mapped = map_song_overview(&two_bar_dsp_overview(), None, Resolution::Beat, 4);
         assert_eq!(mapped.bar_series.len(), 8, "2 小节 × 4 拍 = 8 行");
         for (index, row) in mapped.bar_series.iter().enumerate() {
             let bar = (index / 4) as u64 + 1;
@@ -1114,7 +1126,7 @@ mod tests {
                 bands_tilted_db: Vec::new(),
             },
         };
-        let mapped = map_song_overview(&empty, Resolution::Bar, 4);
+        let mapped = map_song_overview(&empty, None, Resolution::Bar, 4);
         assert_eq!(mapped.song_meta.total_bars, 0);
         assert!(mapped.bar_series.is_empty());
         assert_eq!(mapped.structural_summary.climax_bar, 0);

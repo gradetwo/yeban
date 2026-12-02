@@ -11681,6 +11681,7 @@ mod tests {
         };
         serde_json::json!({
             "schema_version": "1.2",
+            "project_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
             "song_meta": {
                 "total_bars": 2,
                 "duration_sec": 10.0,

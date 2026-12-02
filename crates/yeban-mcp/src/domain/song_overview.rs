@@ -232,7 +232,7 @@ pub trait SongOverviewProvider: std::fmt::Debug + Send + Sync {
     /// 分析不可用（无渲染音频、无谱面）时响亮失败，⛔ 不返回空总览。
     fn overview(
         &self,
-        project: &YebanProjectV1,
+        _project: &YebanProjectV1,
         request: &SongOverviewRequest,
     ) -> Result<SongOverview, Fault>;
 }
@@ -1257,6 +1257,7 @@ impl SongOverviewProvider for StubSongOverviewProvider {
         detected_anomalies.extend(envelope_anomalies(&envelope_deviations));
         Ok(SongOverview {
             schema_version: "1.2".to_owned(),
+            project_id: None,
             song_meta: SongMeta {
                 total_bars: FIXTURE_BARS.len() as u64,
                 duration_sec: 16.0,

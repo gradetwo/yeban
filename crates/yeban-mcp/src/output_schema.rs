@@ -2592,6 +2592,13 @@ pub const BAND_DEFINITIONS_HZ: [[u32; 2]; 8] = [
 pub struct SongOverview {
     /// 契约版本（§8.2 示例：`"1.2"`；1.1 起加 `repetition`；1.2 起加 `frequency_clash`）。
     pub schema_version: String,
+    /// 快照所属**工程身份**（`YebanProjectV1::id` 的 26 字符规范文本，T-FIX-525）。
+    ///
+    /// 可比性判据用它区分"同一首歌的两个保存点"与"两首不同的歌"；
+    /// 旧 1.2 快照没有这一格 ⇒ `None`，由比对侧按"无法证明同一工程"拒绝，
+    /// ⛔ 不静默放行。序列化时缺省省略 ⇒ 旧金标 JSON 逐字节不变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     /// 歌曲元数据。
     pub song_meta: SongMeta,
     /// 8 频段定义（Hz），与 [`BAND_DEFINITIONS_HZ`] 逐值相等。

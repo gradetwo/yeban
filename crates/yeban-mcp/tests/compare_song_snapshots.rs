@@ -87,9 +87,13 @@ fn row_json(bar: u64, tension: f64, lufs_short: f64, band0: f64) -> Value {
     })
 }
 
+const PROJECT_A: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const PROJECT_B: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+
 fn snapshot_json(tension_1: f64, tension_2: f64, lufs_1: f64, band0_1: f64) -> Value {
     json!({
         "schema_version": "1.2",
+        "project_id": PROJECT_A,
         "song_meta": {
             "total_bars": 2,
             "duration_sec": 10.0,
@@ -209,6 +213,55 @@ fn malformed_snapshot_is_invalid_snapshot() {
     assert_eq!(result["error"]["code"], "INVALID_PARAMETER_RANGE");
     assert_eq!(result["error"]["data"]["reason"], "invalidSnapshot");
     assert_eq!(result["error"]["data"]["snapshot"], "snapshot_a");
+}
+
+/// 判据 ⑤：工程身份不等 ⇒ `snapshotMismatch` / `field: "project_id"`。
+#[test]
+fn cross_project_snapshots_are_rejected() {
+    let (mut dispatcher, auth) = dispatcher();
+    let b = {
+        let mut value = snapshot_json(0.5, 0.5, -13.0, -1.0);
+        value["project_id"] = Value::from(PROJECT_B);
+        value
+    };
+    let result = call_tool(
+        &mut dispatcher,
+        &auth,
+        "compare_song_snapshots",
+        json!({
+            "snapshot_a": snapshot_json(0.3, 0.5, -14.0, -2.0),
+            "snapshot_b": b,
+        }),
+    );
+    assert_eq!(result["status"], "error", "跨工程快照必须失败: {result}");
+    assert_eq!(result["error"]["code"], "INVALID_PARAMETER_RANGE");
+    assert_eq!(result["error"]["data"]["reason"], "snapshotMismatch");
+    assert_eq!(result["error"]["data"]["field"], "project_id");
+    assert_eq!(result["error"]["data"]["snapshot_a"], PROJECT_A);
+    assert_eq!(result["error"]["data"]["snapshot_b"], PROJECT_B);
+}
+
+/// 判据 ⑥：旧快照缺 `project_id` ⇒ 同样拒绝，⛔ 不静默当作同工程。
+#[test]
+fn legacy_snapshot_without_project_id_is_rejected() {
+    let (mut dispatcher, auth) = dispatcher();
+    let b = {
+        let mut value = snapshot_json(0.5, 0.5, -13.0, -1.0);
+        value.as_object_mut().expect("object").remove("project_id");
+        value
+    };
+    let result = call_tool(
+        &mut dispatcher,
+        &auth,
+        "compare_song_snapshots",
+        json!({
+            "snapshot_a": snapshot_json(0.3, 0.5, -14.0, -2.0),
+            "snapshot_b": b,
+        }),
+    );
+    assert_eq!(result["status"], "error", "缺工程身份必须失败: {result}");
+    assert_eq!(result["error"]["data"]["reason"], "snapshotMismatch");
+    assert_eq!(result["error"]["data"]["field"], "project_id");
 }
 
 /// 判据 ④：版本不等 ⇒ 带内 `INVALID_PARAMETER_RANGE` + `snapshotMismatch`。

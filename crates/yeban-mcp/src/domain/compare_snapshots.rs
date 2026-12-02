@@ -132,6 +132,39 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
 
 /// 两版快照的可比性检查：版本相等、频段定义相等、均为小节级。
 fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
+    // 工程身份先行（T-FIX-525）：Diff 的语义是"同一首歌的两个保存点"。
+    // 两份都有且相等才继续；不等 ⇒ 跨工程；任一份缺 ⇒ 旧快照，无法证明
+    // 同一工程 —— 两种都拒绝，⛔ 不因为"其他字段都一样"就静默误比。
+    match (&a.project_id, &b.project_id) {
+        (Some(a_id), Some(b_id)) if a_id == b_id => {}
+        (Some(a_id), Some(b_id)) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!("两版快照来自不同工程：A 是 {a_id:?}，B 是 {b_id:?}"),
+                serde_json::json!({
+                    "reason": SNAPSHOT_MISMATCH_REASON,
+                    "field": "project_id",
+                    "detail": "snapshots come from different projects",
+                    "snapshot_a": a_id,
+                    "snapshot_b": b_id,
+                }),
+            ));
+        }
+        _ => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                "快照缺少工程身份（project_id），无法证明两份快照来自同一工程；\
+                 请用当前版本重新采集两份快照",
+                serde_json::json!({
+                    "reason": SNAPSHOT_MISMATCH_REASON,
+                    "field": "project_id",
+                    "detail": "snapshot is missing project_id; cannot prove they belong to the same project",
+                    "snapshot_a": a.project_id,
+                    "snapshot_b": b.project_id,
+                }),
+            ));
+        }
+    }
     if a.schema_version != b.schema_version {
         return Err(Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
@@ -497,6 +530,7 @@ mod tests {
     fn overview(bars: Vec<BarRow>) -> SongOverview {
         SongOverview {
             schema_version: "1.1".to_string(),
+            project_id: Some("01ARZ3NDEKTSV4RRFFQ69G5FAV".to_string()),
             song_meta: SongMeta {
                 total_bars: bars.len() as u64,
                 duration_sec: 100.0,
@@ -745,6 +779,44 @@ mod tests {
         let data = data.as_ref().expect("fault 必须带 data");
         assert_eq!(data["reason"], "invalidSnapshot");
         assert_eq!(data["detail"], "bar must be >= 1, got 0");
+    }
+
+    #[test]
+    fn different_project_ids_are_snapshot_mismatch() {
+        let a = overview(vec![row(1, 0.5, -14.0, 0.0)]);
+        let mut b = overview(vec![row(1, 0.5, -14.0, 0.0)]);
+        b.project_id = Some("01ARZ3NDEKTSV4RRFFQ69G5FAW".to_string());
+        let error = check_compatible(&a, &b).expect_err("跨工程快照必须拒绝");
+        let Fault::Domain { data, .. } = &error else {
+            panic!("期望领域失败，得到 {error:?}");
+        };
+        let data = data.as_ref().expect("fault 必须带 data");
+        assert_eq!(data["reason"], "snapshotMismatch");
+        assert_eq!(data["field"], "project_id");
+        assert_eq!(data["snapshot_a"], a.project_id.clone().unwrap());
+        assert_eq!(data["snapshot_b"], b.project_id.clone().unwrap());
+    }
+
+    #[test]
+    fn missing_project_identity_is_snapshot_mismatch() {
+        let a = overview(vec![row(1, 0.5, -14.0, 0.0)]);
+        let mut b = overview(vec![row(1, 0.5, -14.0, 0.0)]);
+        b.project_id = None;
+        let error = check_compatible(&a, &b).expect_err("缺工程身份必须拒绝");
+        let Fault::Domain { data, .. } = &error else {
+            panic!("期望领域失败，得到 {error:?}");
+        };
+        let data = data.as_ref().expect("fault 必须带 data");
+        assert_eq!(data["reason"], "snapshotMismatch");
+        assert_eq!(data["field"], "project_id");
+    }
+
+    #[test]
+    fn same_project_identity_still_compares() {
+        let a = overview(vec![row(1, 0.3, -14.0, -2.0)]);
+        let b = overview(vec![row(1, 0.5, -13.0, -1.0)]);
+        let diff = compare_snapshots(&a, &b).expect("同工程两份快照必须能比");
+        assert_eq!(diff.summary.bars_compared, 1);
     }
 
     #[test]

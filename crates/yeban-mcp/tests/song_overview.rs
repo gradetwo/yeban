@@ -1138,6 +1138,7 @@ fn two_bar_overview_with_beat_duplicate() -> SongOverview {
     };
     SongOverview {
         schema_version: "1.1".to_owned(),
+        project_id: None,
         song_meta: SongMeta {
             total_bars: 2,
             duration_sec: 4.0,
