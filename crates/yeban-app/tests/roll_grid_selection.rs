@@ -9,6 +9,7 @@ use yeban_app::host::{
     RollGridMode, quantize_clip_ops_for_with_swing, quantize_tick_with_swing, roll_grid_ticks_for,
 };
 use yeban_model::YebanProjectV1;
+use yeban_model::clip_ops::quantize_micro_timing;
 use yeban_model::ops::Op;
 use yeban_model::samples::filled_project;
 
@@ -116,37 +117,92 @@ fn clip_quantize_expansion_uses_the_swung_grid() {
         .and_then(|entry| entry.content.notes())
         .expect("夹具前提：MIDI 片段");
 
-    let expected: Vec<(yeban_model::EntityId, u64)> = notes
-        .iter()
-        .filter_map(|(note_id, note)| {
-            let snapped = quantize_tick_with_swing(note.start_tick, 240, 1000, 500);
-            (snapped != note.start_tick).then_some((*note_id, snapped))
-        })
-        .collect();
+    // ⭐ T-FIX-1003：T-FIX-675 之后，强度 100% 的量化同时做两件事：
+    //   ① 起点按摇摆网格吸附 ⇒ SetNoteTiming；
+    //   ② 微时值按同一强度缩放（100% ⇒ 清零）⇒ SetNoteExpression。
+    // 旧期望只数 ①，故尖端多出的那条表达式类 op 被误判为功能回归。
+    let mut expected_timing: Vec<(yeban_model::EntityId, u64)> = Vec::new();
+    let mut expected_micro: Vec<(yeban_model::EntityId, Option<i16>, Option<i16>)> = Vec::new();
+    for (note_id, note) in notes.iter() {
+        let snapped = quantize_tick_with_swing(note.start_tick, 240, 1000, 500);
+        if snapped != note.start_tick {
+            expected_timing.push((*note_id, snapped));
+        }
+        let scaled = quantize_micro_timing(note.micro_timing_ticks, 1000);
+        if scaled != note.micro_timing_ticks {
+            expected_micro.push((*note_id, note.micro_timing_ticks, scaled));
+        }
+    }
 
     let ops = quantize_clip_ops_for_with_swing(&project, &clip_ulid, 240, 1000, 500, None)
         .expect("量化展开");
-    // T-FIX-675 起展开还会为微时值缩放产 SetNoteExpression；本判据只对
-    // 起点（SetNoteTiming）那一条腿逐位对账，微时值腿由 675 自己的判据守。
-    let ops: Vec<_> = ops
-        .into_iter()
+    assert_eq!(
+        ops.len(),
+        expected_timing.len() + expected_micro.len(),
+        "起点变化 + 微时值变化两类 op 都必须计入"
+    );
+
+    // 两类 op 分别计数、分别断言内容（⛔ 不再假设"量化只产 SetNoteTiming"）。
+    let timing_ops: Vec<_> = ops
+        .iter()
         .filter(|op| matches!(op, Op::SetNoteTiming { .. }))
         .collect();
-    assert_eq!(ops.len(), expected.len(), "有变化的音符数必须一致");
-    for (op, (note_id, snapped)) in ops.iter().zip(expected.iter()) {
+    let expression_ops: Vec<_> = ops
+        .iter()
+        .filter(|op| matches!(op, Op::SetNoteExpression { .. }))
+        .collect();
+    assert_eq!(timing_ops.len(), expected_timing.len(), "起点类 op 条数");
+    assert_eq!(
+        expression_ops.len(),
+        expected_micro.len(),
+        "微时值类 op 条数"
+    );
+
+    for (op, (note_id, snapped)) in timing_ops.iter().zip(expected_timing.iter()) {
         let Op::SetNoteTiming {
             note_id: op_note,
             new_start_tick,
             ..
         } = op
         else {
-            panic!("量化只应产出 SetNoteTiming");
+            panic!("起点类必须是 SetNoteTiming");
         };
         assert_eq!(op_note, note_id, "身份按片段键序");
         assert_eq!(new_start_tick, snapped, "摇摆落点必须与纯函数逐位一致");
     }
+    for (op, (note_id, old_micro, new_micro)) in expression_ops.iter().zip(expected_micro.iter()) {
+        let Op::SetNoteExpression {
+            note_id: op_note,
+            old_probability,
+            old_ratchet,
+            old_micro_timing_ticks,
+            new_probability,
+            new_ratchet,
+            new_micro_timing_ticks,
+            ..
+        } = op
+        else {
+            panic!("微时值类必须是 SetNoteExpression");
+        };
+        assert_eq!(op_note, note_id, "身份按片段键序");
+        assert_eq!(old_micro_timing_ticks, old_micro, "原值必须是工程现值");
+        assert_eq!(new_micro_timing_ticks, new_micro, "新值必须按纯函数缩放");
+        assert_eq!(old_probability, new_probability, "量化不得改概率");
+        assert_eq!(old_ratchet, new_ratchet, "量化不得改连击");
+    }
     assert!(
         ops.iter().any(|op| matches!(op, Op::SetNoteTiming { old_start_tick, new_start_tick, .. } if *new_start_tick > *old_start_tick)),
         "50% 摇摆应至少把一颗后格音符推后"
+    );
+    assert!(
+        expression_ops.iter().any(|op| matches!(
+            op,
+            Op::SetNoteExpression {
+                old_micro_timing_ticks: Some(_),
+                new_micro_timing_ticks: None,
+                ..
+            }
+        )),
+        "强度 100% 必须清掉工程里的微时值（T-FIX-675）"
     );
 }
