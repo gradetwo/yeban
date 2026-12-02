@@ -678,6 +678,11 @@ export component ArrangementViewport inherits Rectangle {
                                         padding-right: 5px;
                                         Text {
                                             text: root.show-chord-track ? @tr("和弦收起") : @tr("和弦展开");
+                                            // T-FIX-680：与同行「轨道菜单」同款防相挤 —— 按父布局
+                                            // 钳位 + elide；德语/俄语长译文不得顶到右侧「＋轨道」钮。
+                                            max-width: 128px;
+                                            min-width: 0;
+                                            overflow: elide;
                                             font-family: Tokens.font-ui;
                                             font-size: 9.5px;
                                             font-weight: 600;

@@ -25,6 +25,11 @@ component SectionHeader inherits Rectangle {
         }
         Text {
             text: root.title;
+            // T-FIX-680：分组标题按语种变长时钳到 120px 并 elide，给右侧 meta
+            // 留出空间（meta 自身也 elide），防标题与 meta 相挤。
+            max-width: 120px;
+            min-width: 0;
+            overflow: elide;
             font-family: Tokens.font-mono;
             font-size: 9px;
             font-weight: 600;
@@ -326,6 +331,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         alignment: center;
                         Text {
                             text: @tr("通道检查器");
+                            // T-FIX-680：长语种标题按父布局钳位并 elide，避免与相邻页签相挤。
+                            max-width: 120px;
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-ui;
                             font-size: 11px;
                             font-weight: 700;
@@ -353,6 +362,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         alignment: center;
                         Text {
                             text: @tr("浏览器");
+                            // T-FIX-680：与「通道检查器」同款钳位 + elide。
+                            max-width: 120px;
+                            min-width: 0;
+                            overflow: elide;
                             font-family: Tokens.font-ui;
                             font-size: 11px;
                             font-weight: 700;
