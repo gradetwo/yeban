@@ -711,10 +711,12 @@ export component ExportWavDialog inherits Rectangle {
     Rectangle {
         visible: root.close-prompt;
         z: 1;
-        x: (root.width - 480px) / 2;
-        y: (root.height - 208px) / 2;
-        width: 480px;
-        height: 208px;
+        // T-FIX-2004990：480×208 是定值面板，小工作区下裸居中会算出负坐标并被
+        // 根节点 `clip: true` 裁掉标题与右上关闭钮；按同批修法钳进 modal host 视口。
+        x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+        y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+        width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(208px, root.height - Tokens.modal-inset * 2));
         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
         border-radius: Tokens.radius-lg;
         border-width: 1px;
