@@ -495,6 +495,26 @@ mod tests {
         assert_eq!(window.gain_at(0), 0.0);
     }
 
+    /// T-FIX-441：任意短淡出（1..=8 帧）末帧恒 0、首帧恒 1；旧公式末帧是
+    /// `sqrt(1/len)`（len=1 时甚至是 1.0），短尾巴会留下可听的台阶。
+    #[test]
+    fn short_fade_out_still_lands_on_zero_at_the_last_frame() {
+        for len in 1..=8u64 {
+            let window = ClipFadeWindow {
+                fade_in_start: 0,
+                fade_in_end: 0,
+                fade_out_start: 0,
+                fade_out_end: len,
+                fade_out_closes_to_silence: true,
+                normalization: None,
+            };
+            assert_eq!(window.gain_at(len - 1), 0.0, "len={len} 的末帧必须为 0");
+            if len > 1 {
+                assert_eq!(window.gain_at(0), 1.0, "len={len} 的首帧必须为 1");
+            }
+        }
+    }
+
     /// T-FIX-441 的交叉淡化口径：自动交叉淡化的淡出**不**归零，两侧功率和恒为 1。
     /// 这条防止"为了短淡出归零"把 T-FIX-374 的等功率补偿弄坏。
     #[test]
