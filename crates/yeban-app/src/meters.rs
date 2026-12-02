@@ -812,6 +812,7 @@ mod tests {
             rms_smoothed: f32::NAN,
             momentary_lufs: f32::NAN,
             short_term_lufs: f32::NAN,
+            true_peak: f32::NAN,
         };
         let meter = ChannelMeter::from_frame(0, "敌意轨道".to_owned(), &hostile);
         assert_eq!(meter.peak_label, "-120.0");
@@ -886,6 +887,7 @@ mod tests {
             rms_smoothed: 0.25,
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
+            true_peak: 0.5,
         }]);
         runtime.poll(1);
         let shot = runtime.snapshot(&view);
