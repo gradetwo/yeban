@@ -232,3 +232,150 @@ fn missing_manifest_entry_is_detectable() {
         "牙测失败: 删掉 env.txt 之后比对竟然没有发现 —— 判据没有牙"
     );
 }
+
+#[test]
+fn collect_bundle_from_packs_real_config_logs_and_crashes_with_home_redacted() {
+    let scratch = Scratch::new("real-collect");
+    let cfg_dir = scratch.0.join("cfg");
+    let log_dir = cfg_dir.join("logs");
+    let crash_dir = cfg_dir.join("crashes");
+    let out_dir = scratch.0.join("out");
+    std::fs::create_dir_all(&log_dir).expect("建日志目录");
+    std::fs::create_dir_all(&crash_dir).expect("建崩溃目录");
+    std::fs::create_dir_all(&out_dir).expect("建输出目录");
+
+    let home = std::env::var("HOME")
+        .ok()
+        .filter(|v| !v.is_empty() && v != "/" && v != "\\")
+        .or_else(|| {
+            std::env::var("USERPROFILE")
+                .ok()
+                .filter(|v| !v.is_empty() && v != "/" && v != "\\")
+        });
+    let sample_prefix = home.as_deref().unwrap_or("/tmp/yeban-fake-home");
+
+    let settings_path = cfg_dir.join("settings.json");
+    std::fs::write(
+        &settings_path,
+        format!(
+            r#"{{"version":1,"language":"zh-CN","audio_output_device":"Studio Monitor","recent_projects":["{sample_prefix}/Songs/demo.yeban"]}}"#
+        ),
+    )
+    .expect("写配置");
+    std::fs::write(
+        log_dir.join("recent.log"),
+        format!("[debug] opened {sample_prefix}/Songs/demo.yeban\n"),
+    )
+    .expect("写日志");
+    std::fs::write(
+        crash_dir.join("last-panic.log"),
+        format!("panic at {sample_prefix}/Songs/demo.yeban\n"),
+    )
+    .expect("写崩溃标记");
+
+    let collected = yeban_diagnostics::collect_bundle_from(
+        Some(&settings_path),
+        Some(&log_dir),
+        Some(&crash_dir),
+        vec![(
+            "session-debug.log".to_owned(),
+            format!("[debug] session path={sample_prefix}/session\n").into_bytes(),
+        )],
+        Vec::new(),
+    );
+    let report = export_diagnostics(
+        &out_dir,
+        BundleInputs {
+            state_json: Some(r#"{"transport":"stopped"}"#),
+            config_json: Some(&collected.config_json),
+            logs: &collected.logs,
+            crashes: &collected.crashes,
+            project: &[],
+        },
+    )
+    .expect("导出诊断包");
+
+    let entries = read_entries(&report.path);
+    for required in [
+        "config.json",
+        "logs/session-debug.log",
+        "logs/recent.log",
+        "crashes/last-panic.log",
+    ] {
+        assert!(
+            entries.contains_key(required),
+            "诊断包缺真实采集条目 {required}: {:?}",
+            entries.keys().collect::<Vec<_>>()
+        );
+    }
+    let cfg_text = String::from_utf8_lossy(entries.get("config.json").expect("config.json"));
+    assert!(cfg_text.contains("Studio Monitor"), "{cfg_text}");
+    assert!(
+        !cfg_text.contains("\"source\":\"unavailable\""),
+        "{cfg_text}"
+    );
+
+    if let Some(real_home) = home.as_deref() {
+        for (name, bytes) in &entries {
+            let text = String::from_utf8_lossy(bytes);
+            assert!(
+                !text.contains(real_home),
+                "条目 {name} 泄漏真实家目录 {real_home}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn collect_bundle_from_emits_explicit_unavailable_entries_when_sources_missing() {
+    let scratch = Scratch::new("missing-collect");
+    let out_dir = scratch.0.join("out");
+    std::fs::create_dir_all(&out_dir).expect("建输出目录");
+
+    let missing_settings = scratch.0.join("no-such-settings.json");
+    let missing_logs = scratch.0.join("no-such-logs");
+    let missing_crashes = scratch.0.join("no-such-crashes");
+    let collected = yeban_diagnostics::collect_bundle_from(
+        Some(&missing_settings),
+        Some(&missing_logs),
+        Some(&missing_crashes),
+        Vec::new(),
+        Vec::new(),
+    );
+    let report = export_diagnostics(
+        &out_dir,
+        BundleInputs {
+            state_json: None,
+            config_json: Some(&collected.config_json),
+            logs: &collected.logs,
+            crashes: &collected.crashes,
+            project: &[],
+        },
+    )
+    .expect("导出诊断包");
+
+    let entries = read_entries(&report.path);
+    let cfg_text = String::from_utf8_lossy(entries.get("config.json").expect("config.json"));
+    assert!(
+        cfg_text.contains("\"source\":\"unavailable\""),
+        "无配置时 config.json 必须写明 unavailable: {cfg_text}"
+    );
+    let log_text = String::from_utf8_lossy(
+        entries
+            .get("logs/unavailable.txt")
+            .expect("无日志时必须有 logs/unavailable.txt"),
+    );
+    assert!(
+        log_text.contains("status=unavailable"),
+        "logs/unavailable.txt 必须写明 unavailable: {log_text}"
+    );
+    let crash_text = String::from_utf8_lossy(
+        entries
+            .get("crashes/unavailable.txt")
+            .expect("无崩溃标记时必须有 crashes/unavailable.txt"),
+    );
+    assert!(
+        crash_text.contains("status=unavailable"),
+        "crashes/unavailable.txt 必须写明 unavailable: {crash_text}"
+    );
+}

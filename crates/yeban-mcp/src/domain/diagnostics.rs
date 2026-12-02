@@ -127,22 +127,19 @@ pub fn apply(
         Err(_) => None,
     };
 
-    // 本机配置层：本版本**没有**把它暴露给 MCP，故写一条明确的"不可用"记录。
-    // 判据要求 `config.json` 在场；写"不可用"是诚实的在场，留空或省略都不是。
-    // 与 UI 动作共用**同一**函数（D56 判据 4）。
-    let config_json = yeban_diagnostics::unavailable_config_json();
-
-    let logs: Vec<(String, Vec<u8>)> = Vec::new();
-    let crashes: Vec<(String, Vec<u8>)> = Vec::new();
+    // T-FIX-2004543：真实采集脱敏后的本机配置、近期日志与崩溃/异常退出标记；
+    // 任一来源确实不可用时写入显式 unavailable 条目（绝不静默留空）。
+    // 与 UI 动作共用同一采集函数（D56 判据 4）。
+    let collected = yeban_diagnostics::collect_local_bundle(Vec::new(), Vec::new());
     // 隐私默认：不含工程文件。用户要带工程时应走 UI 的勾选项，而不是这个默认路径；
     // MCP 侧**没有**"带工程"的开关，所以这里恒为空，响应里的 `projectIncluded` 因此恒为 false。
     let project_files: Vec<(String, Vec<u8>)> = Vec::new();
 
     let inputs = yeban_diagnostics::BundleInputs {
         state_json: state_json.as_deref(),
-        config_json: Some(&config_json),
-        logs: &logs,
-        crashes: &crashes,
+        config_json: Some(&collected.config_json),
+        logs: &collected.logs,
+        crashes: &collected.crashes,
         project: &project_files,
     };
     let report = yeban_diagnostics::export_diagnostics(&out_dir, inputs)

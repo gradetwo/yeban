@@ -24,10 +24,16 @@
 //! 实时音频回调⛔ 不经本模块（红线 7：回调内零日志）；本模块的全部调用
 //! 点都在控制面（启动、菜单、导出回执）。
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+
+/// 进程内保留的近期调试日志行上限（供诊断包采集 `logs/session-debug.log`）。
+const RECENT_LOG_RING_CAPACITY: usize = 500;
+/// 诊断包读取 `--log-file` 副本的尾部上限（256 KiB）。
+const LOG_FILE_TAIL_CAP: usize = 256 * 1024;
 
 /// 汇点状态（进程内单份）。
 struct DebugState {
@@ -35,6 +41,10 @@ struct DebugState {
     enabled: bool,
     /// `--log-file` 的文件副本（`init` 时打开；写失败后置 `None` 停写）。
     log_file: Option<File>,
+    /// `--log-file` 的路径（供诊断包采集回读）。
+    log_file_path: Option<PathBuf>,
+    /// 近期发出的调试行环形缓冲（供诊断包采集）。
+    recent_lines: VecDeque<String>,
 }
 
 static STATE: OnceLock<Mutex<DebugState>> = OnceLock::new();
@@ -44,8 +54,19 @@ fn state() -> &'static Mutex<DebugState> {
         Mutex::new(DebugState {
             enabled: false,
             log_file: None,
+            log_file_path: None,
+            recent_lines: VecDeque::with_capacity(RECENT_LOG_RING_CAPACITY),
         })
     })
+}
+
+fn push_recent(guard: &mut DebugState, lines: &[String]) {
+    for line in lines {
+        if guard.recent_lines.len() >= RECENT_LOG_RING_CAPACITY {
+            guard.recent_lines.pop_front();
+        }
+        guard.recent_lines.push_back(line.clone());
+    }
 }
 
 /// 启动时定案（`main` 在参数解析后、路径分流前调用一次）：写入开关与
@@ -65,6 +86,7 @@ pub fn init(enabled: bool, log_file: Option<&Path>) -> Result<(), String> {
             )
         })?;
         guard.log_file = Some(file);
+        guard.log_file_path = Some(path.to_path_buf());
     }
     guard.enabled = enabled;
     Ok(())
@@ -89,6 +111,7 @@ pub fn emit(lines: &[String]) {
     if !guard.enabled {
         return;
     }
+    push_recent(&mut guard, lines);
     for line in lines {
         println!("{line}");
     }
@@ -102,7 +125,38 @@ pub fn emit(lines: &[String]) {
 /// 文件时什么都不做；写失败与 [`emit`] 同口径（响亮一次并停写）。
 pub fn append_to_log(lines: &[String]) {
     let mut guard = state().lock().expect("调试汇点状态锁被毒化");
+    push_recent(&mut guard, lines);
     write_to_log(&mut guard, lines);
+}
+
+/// 采集本进程近期调试日志与 `--log-file` 副本（供诊断包 `logs/` 使用，T-FIX-2004543）。
+#[must_use]
+pub fn recent_log_entries() -> Vec<(String, Vec<u8>)> {
+    let (ring_lines, log_file_path) = {
+        let guard = state().lock().expect("调试汇点状态锁被毒化");
+        let lines: Vec<String> = guard.recent_lines.iter().cloned().collect();
+        (lines, guard.log_file_path.clone())
+    };
+    let mut entries = Vec::new();
+    if !ring_lines.is_empty() {
+        let mut text = ring_lines.join("\n");
+        text.push('\n');
+        entries.push(("session-debug.log".to_owned(), text.into_bytes()));
+    }
+    if let Some(path) = log_file_path
+        && let Ok(bytes) = std::fs::read(&path)
+        && !bytes.is_empty()
+    {
+        let capped = if bytes.len() > LOG_FILE_TAIL_CAP {
+            let mut out = b"[truncated: showing last bytes]\n".to_vec();
+            out.extend_from_slice(&bytes[bytes.len() - LOG_FILE_TAIL_CAP..]);
+            out
+        } else {
+            bytes
+        };
+        entries.push(("debug-file.log".to_owned(), capped));
+    }
+    entries
 }
 
 /// 日志文件副本的写入（[`emit`] 与 [`append_to_log`] 共用）：逐行追加

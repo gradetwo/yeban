@@ -883,7 +883,12 @@ impl UndoPort {
             // 调的是与 MCP 工具**同一个** `yeban_diagnostics::export_diagnostics`（判据 4）。
             UiAction::ExportDiagnostics { include_project } => {
                 let dir = std::env::temp_dir();
-                let config = yeban_diagnostics::unavailable_config_json();
+                // T-FIX-2004543：真实采集本进程近期调试日志、磁盘日志/崩溃标记与脱敏配置；
+                // 某来源不可用时由 `collect_local_bundle` 写入显式 unavailable 条目。
+                let collected = yeban_diagnostics::collect_local_bundle(
+                    crate::debug_out::recent_log_entries(),
+                    Vec::new(),
+                );
                 let project_files: Vec<(String, Vec<u8>)> = if include_project {
                     match serde_json::to_vec_pretty(&self.project()) {
                         Ok(bytes) => vec![("project.json".to_owned(), bytes)],
@@ -906,7 +911,9 @@ impl UndoPort {
                     Vec::new()
                 };
                 let inputs = yeban_diagnostics::BundleInputs {
-                    config_json: Some(&config),
+                    config_json: Some(&collected.config_json),
+                    logs: &collected.logs,
+                    crashes: &collected.crashes,
                     project: &project_files,
                     ..Default::default()
                 };

@@ -108,6 +108,20 @@ fn menu_export_shows_full_path_and_project_choice_is_real() {
             .any(|name| name.starts_with("project/")),
         "默认包内不得出现 project/ 条目，实际：{default_entries:?}"
     );
+    assert!(
+        default_entries.iter().any(|name| name == "config.json"),
+        "GUI 诊断包必须含 config.json，实际：{default_entries:?}"
+    );
+    assert!(
+        default_entries.iter().any(|name| name.starts_with("logs/")),
+        "GUI 诊断包必须含 logs/ 条目（真实日志或 unavailable.txt），实际：{default_entries:?}"
+    );
+    assert!(
+        default_entries
+            .iter()
+            .any(|name| name.starts_with("crashes/")),
+        "GUI 诊断包必须含 crashes/ 条目（真实崩溃标记或 unavailable.txt），实际：{default_entries:?}"
+    );
 
     // 2) 显式「含工程」：同一浮条通道、包内真有工程字节，且与当前工程一致。
     ui.invoke_export_diagnostics_include_project();

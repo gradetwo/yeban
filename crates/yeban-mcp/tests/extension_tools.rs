@@ -2160,6 +2160,17 @@ fn diagnostics_bundle_content_matches_the_project_included_flag() {
             archive.names().collect::<Vec<_>>()
         );
     }
+    // T-FIX-2004543：logs/ 与 crashes/ 不再静默留空（真实文件或显式 unavailable.txt 必有其一）。
+    assert!(
+        archive.names().any(|name| name.starts_with("logs/")),
+        "诊断包必须含 logs/ 条目: {:?}",
+        archive.names().collect::<Vec<_>>()
+    );
+    assert!(
+        archive.names().any(|name| name.starts_with("crashes/")),
+        "诊断包必须含 crashes/ 条目: {:?}",
+        archive.names().collect::<Vec<_>>()
+    );
 
     let hits: Vec<(String, String)> = archive
         .entries()

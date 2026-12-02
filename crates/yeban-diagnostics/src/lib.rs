@@ -334,8 +334,281 @@ pub fn export_diagnostics(
 /// 两个入口（UI 动作与 MCP 工具）都调用本函数 —— 这就是"同一实现"的一部分，而不是各写一遍字符串。
 #[must_use]
 pub fn unavailable_config_json() -> String {
-    r#"{"note":"config layer is not exposed to this surface in this build","source":"unavailable"}"#
-        .to_owned()
+    unavailable_config_json_with_reason("config file not found or not readable on this host")
+}
+
+/// 带具体原因的配置不可用 JSON 标记（路径已脱敏）。
+#[must_use]
+pub fn unavailable_config_json_with_reason(reason: &str) -> String {
+    let safe_reason = String::from_utf8_lossy(&redact(reason.as_bytes())).into_owned();
+    let escaped = safe_reason.replace('\\', "\\\\").replace('"', "\\\"");
+    format!(r#"{{"note":"{escaped}","source":"unavailable"}}"#)
+}
+
+/// 日志不可用时的显式占位条目（`logs/unavailable.txt`）。
+#[must_use]
+pub fn unavailable_logs_entry(reason: &str) -> (String, Vec<u8>) {
+    let body = format!("status=unavailable\nreason={reason}\n");
+    ("unavailable.txt".to_owned(), redact(body.as_bytes()))
+}
+
+/// 崩溃 / 异常退出标记不可用时的显式占位条目（`crashes/unavailable.txt`）。
+#[must_use]
+pub fn unavailable_crashes_entry(reason: &str) -> (String, Vec<u8>) {
+    let body = format!("status=unavailable\nreason={reason}\n");
+    ("unavailable.txt".to_owned(), redact(body.as_bytes()))
+}
+
+/// 单文件最大采集字节数（256 KiB；超大文件截尾取最近内容，避免诊断包失控）。
+const MAX_COLLECTED_FILE_BYTES: usize = 256 * 1024;
+/// 每个目录最多采集的近期文件数。
+const MAX_COLLECTED_FILES: usize = 5;
+
+/// 真实本地采集到的三类诊断输入（配置、日志、崩溃/异常退出标记）。
+#[derive(Debug, Clone)]
+pub struct CollectedDiagnostics {
+    /// 脱敏后的本机 `settings.json` 内容；缺失或不可读时为 `source=unavailable` JSON。
+    pub config_json: String,
+    /// `logs/` 下的条目；无真实日志时必含一条 `unavailable.txt`，绝不静默留空。
+    pub logs: Vec<(String, Vec<u8>)>,
+    /// `crashes/` 下的条目；无真实崩溃/异常退出标记时必含一条 `unavailable.txt`，绝不静默留空。
+    pub crashes: Vec<(String, Vec<u8>)>,
+}
+
+/// 解析平台配置根目录下的 `yeban` 目录（与 `yeban-app/src/settings.rs` 同口径）。
+fn default_yeban_config_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(|home| {
+                PathBuf::from(home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("yeban")
+            })
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|appdata| PathBuf::from(appdata).join("yeban"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(xdg).join("yeban"));
+        }
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(|home| PathBuf::from(home).join(".config").join("yeban"))
+    }
+}
+
+fn default_settings_path() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("YEBAN_SETTINGS_PATH").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(explicit));
+    }
+    default_yeban_config_dir().map(|dir| dir.join("settings.json"))
+}
+
+fn default_log_dir() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("YEBAN_LOG_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(explicit));
+    }
+    default_yeban_config_dir().map(|dir| dir.join("logs"))
+}
+
+fn default_crash_dir() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("YEBAN_CRASH_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(explicit));
+    }
+    default_yeban_config_dir().map(|dir| dir.join("crashes"))
+}
+
+fn read_tail_capped(path: &Path, cap: usize) -> std::io::Result<Vec<u8>> {
+    let bytes = std::fs::read(path)?;
+    if bytes.len() <= cap {
+        return Ok(bytes);
+    }
+    let tail = &bytes[bytes.len() - cap..];
+    let mut out = b"[truncated: showing last bytes]\n".to_vec();
+    out.extend_from_slice(tail);
+    Ok(out)
+}
+
+fn collect_recent_files_from_dir(
+    dir: &Path,
+    allowed_exts: &[&str],
+    name_prefix_filter: Option<&str>,
+) -> Vec<(String, Vec<u8>)> {
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut candidates: Vec<(std::time::SystemTime, String, PathBuf)> = Vec::new();
+    for entry in read_dir.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if sanitize_bundle_entry_name(file_name).is_err() {
+            continue;
+        }
+        if let Some(prefix) = name_prefix_filter
+            && !file_name.starts_with(prefix)
+        {
+            continue;
+        }
+        if !allowed_exts.is_empty() {
+            let ext_ok = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|ext| {
+                    allowed_exts
+                        .iter()
+                        .any(|want| ext.eq_ignore_ascii_case(want))
+                });
+            if !ext_ok {
+                continue;
+            }
+        }
+        let mtime = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        candidates.push((mtime, file_name.to_owned(), path));
+    }
+    // 最新修改优先，同时间戳按文件名降序，确保确定性。
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let mut out = Vec::new();
+    for (_, name, path) in candidates.into_iter().take(MAX_COLLECTED_FILES) {
+        if let Ok(bytes) = read_tail_capped(&path, MAX_COLLECTED_FILE_BYTES) {
+            out.push((name, redact(&bytes)));
+        }
+    }
+    out
+}
+
+/// 从指定路径采集配置、近期日志与崩溃/异常退出标记（纯路径版，供单测/集成测试隔离调用）。
+///
+/// 任何一类来源确实不可用时写入显式 `unavailable` 记录，不静默留空；所有文本内容均经
+/// [`redact`] 脱敏。
+#[must_use]
+pub fn collect_bundle_from(
+    settings_path: Option<&Path>,
+    log_dir: Option<&Path>,
+    crash_dir: Option<&Path>,
+    extra_logs: Vec<(String, Vec<u8>)>,
+    extra_crashes: Vec<(String, Vec<u8>)>,
+) -> CollectedDiagnostics {
+    // 1) 本机配置（脱敏后进 config.json；缺失/不可读则写明 unavailable）
+    let config_json = match settings_path {
+        Some(path) if path.is_file() => match read_tail_capped(path, MAX_COLLECTED_FILE_BYTES) {
+            Ok(bytes) => match String::from_utf8(redact(&bytes)) {
+                Ok(text) if !text.trim().is_empty() => text,
+                Ok(_) => unavailable_config_json_with_reason("settings file is empty"),
+                Err(_) => unavailable_config_json_with_reason("settings file is not valid UTF-8"),
+            },
+            Err(error) => unavailable_config_json_with_reason(&format!(
+                "failed to read settings file: {error}"
+            )),
+        },
+        Some(_) => unavailable_config_json_with_reason("settings file does not exist"),
+        None => unavailable_config_json_with_reason("platform config directory is unavailable"),
+    };
+
+    // 2) 近期日志（调用方传入 + 磁盘日志目录；若均为空则写明 unavailable.txt）
+    let mut logs: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen_log_names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for (name, bytes) in extra_logs {
+        if !bytes.is_empty()
+            && sanitize_bundle_entry_name(&name).is_ok()
+            && seen_log_names.insert(name.clone())
+        {
+            logs.push((name, redact(&bytes)));
+        }
+    }
+    if let Some(dir) = log_dir
+        && dir.is_dir()
+    {
+        for (name, bytes) in collect_recent_files_from_dir(dir, &["log", "txt"], None) {
+            if seen_log_names.insert(name.clone()) {
+                logs.push((name, bytes));
+            }
+        }
+    }
+    if logs.is_empty() {
+        logs.push(unavailable_logs_entry(
+            "no recent session logs or log files found",
+        ));
+    }
+
+    // 3) 崩溃 / 异常退出标记（调用方传入 + crash_dir + 配置目录下 settings.json.corrupt-*）
+    let mut crashes: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen_crash_names: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::new();
+    for (name, bytes) in extra_crashes {
+        if !bytes.is_empty()
+            && sanitize_bundle_entry_name(&name).is_ok()
+            && seen_crash_names.insert(name.clone())
+        {
+            crashes.push((name, redact(&bytes)));
+        }
+    }
+    if let Some(dir) = crash_dir
+        && dir.is_dir()
+    {
+        for (name, bytes) in
+            collect_recent_files_from_dir(dir, &["log", "txt", "crash", "json"], None)
+        {
+            if seen_crash_names.insert(name.clone()) {
+                crashes.push((name, bytes));
+            }
+        }
+    }
+    if let Some(parent) = settings_path.and_then(Path::parent)
+        && parent.is_dir()
+    {
+        for (name, bytes) in
+            collect_recent_files_from_dir(parent, &[], Some("settings.json.corrupt-"))
+        {
+            if seen_crash_names.insert(name.clone()) {
+                crashes.push((name, bytes));
+            }
+        }
+    }
+    if crashes.is_empty() {
+        crashes.push(unavailable_crashes_entry(
+            "no crash reports or abnormal-exit markers found",
+        ));
+    }
+
+    CollectedDiagnostics {
+        config_json,
+        logs,
+        crashes,
+    }
+}
+
+/// 使用本机默认/环境变量路径采集真实配置、近期日志与崩溃标记（GUI 与 MCP 共用同一入口）。
+#[must_use]
+pub fn collect_local_bundle(
+    extra_logs: Vec<(String, Vec<u8>)>,
+    extra_crashes: Vec<(String, Vec<u8>)>,
+) -> CollectedDiagnostics {
+    let settings = default_settings_path();
+    let log_dir = default_log_dir();
+    let crash_dir = default_crash_dir();
+    collect_bundle_from(
+        settings.as_deref(),
+        log_dir.as_deref(),
+        crash_dir.as_deref(),
+        extra_logs,
+        extra_crashes,
+    )
 }
 
 #[cfg(test)]
