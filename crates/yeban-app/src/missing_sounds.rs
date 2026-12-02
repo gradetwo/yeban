@@ -340,11 +340,37 @@ pub fn suggest(
         .collect()
 }
 
+/// SFZ 解得开**还不够**：里面 `sample=` 引用的字节也得在盘上。
+///
+/// 与 [`collect`] 的 [`missing_samples_in`] 同源（`default_path`、相对 SFZ 目录、
+/// 内建 `*silence` 跳过都在 `sfz_load` 里判定），⛔ 不另写一套"文件在不在"。
+/// 失败（解析不了 / 缺样本）都返回 `false`，并响亮登记首条原因；调用方据此
+/// 给建议标 `installed = false`，`installed_path` 也不会返回一条装不全的路径。
+fn sfz_bytes_complete(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    match missing_samples_in(path).as_slice() {
+        [] => true,
+        [first, ..] => {
+            eprintln!(
+                "[yeban-app] 音源候选装得不完整：`{}` 缺 `{}`（{}；首个原因）",
+                path.display(),
+                first.sample,
+                first.detail
+            );
+            false
+        }
+    }
+}
+
 /// 一件清单条目在**本机**能解析到的路径（`None` = 连解析都过不了，不能推荐）。
 ///
 /// 两步：先按"安装后应有的样子"拼（`assets/samples/<id>/<sfz>`）再验；验不过就
 /// 扫库根下**目录名与 id 近似**的那一份（`virtuosity-drums-basic` 装成
 /// `virtuosity-drums` 这种历史差异，⛔ 不该让推荐整条消失）。
+/// `installed = true` 只在 SFZ **与其 `sample=` 字节都齐**时给出；只有元数据
+/// 不算装好。
 fn candidate_path(
     sound: &BuiltinSound,
     library_root: &std::path::Path,
@@ -358,8 +384,8 @@ fn candidate_path(
         sound.id,
         sound.sfz.replace('\\', "/")
     );
-    if crate::sfz_load::resolve_sampler_path(&expected, roots).is_ok() {
-        return Some((expected, true));
+    if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&expected, roots) {
+        return Some((expected, sfz_bytes_complete(&resolved)));
     }
     // 目录名与 id 不完全一致时：扫两个根，找最像的那一个目录。
     let key = squashed(&sound.id);
@@ -374,8 +400,8 @@ fn candidate_path(
                 continue;
             }
             let path = format!("assets/samples/{name}/{}", sound.sfz.replace('\\', "/"));
-            if crate::sfz_load::resolve_sampler_path(&path, roots).is_ok() {
-                return Some((path, true));
+            if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&path, roots) {
+                return Some((path, sfz_bytes_complete(&resolved)));
             }
         }
     }
@@ -387,7 +413,8 @@ fn candidate_path(
 ///
 /// 用途只有一处：用户在救援面板点了「下载」，装完那一刻要**立刻**把这条轨换上
 /// （见 `host::rescue_after_pack_installed`）。⛔ 它不猜"装了以后会在哪儿" ——
-/// 只有 `resolve_sampler_path` 真的解得开才算装好，否则宁可不换也不给一条死路径。
+/// 只有 `resolve_sampler_path` 解得开**且** SFZ 内部 `sample=` 字节齐全才算装好，
+/// 否则宁可不换也不给一条装不全/死路径。
 #[must_use]
 pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
     let sounds = load_builtin_sounds().ok()?;
@@ -600,6 +627,52 @@ mod tests {
             release_sha256: String::new(),
             release_bytes: 0,
         }
+    }
+
+    fn temp_root(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-missing-sounds-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时根");
+        dir
+    }
+
+    /// T-FIX-577：`candidate_path` 的 `installed` 必须看 SFZ 内部 `sample=` 字节，
+    /// ⛔ 不能只看 SFZ 元数据在不在。补齐字节后才翻 true。
+    #[test]
+    fn candidate_path_requires_sample_bytes_for_installed() {
+        use yeban_render::dither::PcmBuffer;
+        use yeban_render::rf64::PcmFormat;
+        use yeban_render::wav::write_plain_wav;
+
+        let root = temp_root("candidate-bytes");
+        let pack = root.join("assets/samples/pkg");
+        std::fs::create_dir_all(&pack).expect("建包目录");
+        let sfz = pack.join("pkg.sfz");
+        std::fs::write(&sfz, "<region> sample=missing.wav key=60\n").expect("写 SFZ 元数据");
+        let mut sound = sample_sound("pkg", "Pkg");
+        sound.sfz = "pkg.sfz".to_owned();
+        let roots = SfzRoots {
+            project_dir: Some(&root),
+            library_root: Some(&root),
+            cwd: Some(&root),
+        };
+
+        let (_, installed) = candidate_path(&sound, &root, roots).expect("候选路径");
+        assert!(!installed, "只有 SFZ 元数据、sample= 目标缺失时不得标已装");
+
+        let wav = pack.join("missing.wav");
+        let format = PcmFormat::float(1, 48_000, 32);
+        write_plain_wav(&wav, &format, &PcmBuffer::Float32(vec![0.0; 480])).expect("写样本 WAV");
+        let (path, installed) = candidate_path(&sound, &root, roots).expect("候选路径");
+        assert_eq!(path, "assets/samples/pkg/pkg.sfz");
+        assert!(installed, "样本字节补齐后必须标已装");
+
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
