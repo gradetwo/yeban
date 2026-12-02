@@ -340,7 +340,8 @@ export component MixerConsole inherits Rectangle {
         //
         // ⛔ 本块**不**写盘、**不**判断成功与否：它只发 `export-midi` 回调，回执由宿主
         // （`host::wire_module_actions` 的 `export-midi` 分支）写进**既有**的
-        // `MainWindow.module-status` —— 与 `module-export-wav-button` 逐字同一条通道。
+        // `MainWindow.module-status` —— 与菜单「导出音频 (WAV)」入口逐字同一条回执通道
+        // （`ui/module_actions.slint` 的同名按钮条不在活树，见 T-FIX-144）。
         Rectangle {
             x: Tokens.space-4 + 104px * root.track-names.length;
             y: Tokens.space-4;

@@ -2,7 +2,8 @@
 //!
 //! `crates/yeban-app/ui/` 下每个文件都必须能从 `app.slint` 的 `import` 链到达；
 //! 否则它就是一块"改了也不渲染"的死 UI，后续维护者会被误导（见
-//! `docs/DEAD-SLINT-FILES.md` 与 T-FIX-729 的 `controls/knob.slint`）。
+//! `docs/DEAD-SLINT-FILES.md`；`controls/knob.slint` 曾是死文件，T-FIX-2002076
+//! 把它接回活树后已移出白名单，见 T-FIX-2004644）。
 //! 旧口径只靠 `elements.rs::DEAD_FILES` 人工记忆，没有机械判定，本判据补上。
 
 use std::collections::BTreeSet;
@@ -12,7 +13,6 @@ use std::path::{Component, Path, PathBuf};
 /// 每增加一项都必须同时更新 `docs/DEAD-SLINT-FILES.md`；反向断言保证它们
 /// 真的从 `app.slint` 不可达（把死文件接回活树时必须把这里删掉）。
 const DEAD_FILES: &[&str] = &[
-    "controls/knob.slint",
     "module_actions.slint",
     "transport.slint",
     "workspace/arrangement_view.slint",

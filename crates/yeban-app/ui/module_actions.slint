@@ -1,5 +1,13 @@
 // 夜半 (Yeban) — 模块入口条: 导出 WAV / 导入 MIDI / 装载 SFZ / 录音
 //
+// ⚠ **本组件不在活树中**（T-FIX-144 复核）：`ModuleActions` 从未被任何活文件
+// import / 实例化。五个动作的活入口是 `app.slint` 的菜单项（经 `MainWindow`
+// 同名回调落到 `host::wire_module_actions`），状态值住在 `MainWindow` 同名
+// 根属性上、由回执行 `module-receipt-line` 显示；注册表里本文件的 10 个 ID
+// 已随 T-FIX-402 删除。本文件保留为模板/语料来源（覆盖判据与 round8 的
+// `include_str!`），⛔ 不要照它改活界面 —— 死文件清单见
+// `docs/DEAD-SLINT-FILES.md`。
+//
 // 规范来源 (Normative):
 //   - [UI-TEST-001] §12.2「稳定语义元素寻址」: 本文件的四个入口各带一个稳定
 //     `accessible-id`（族 = `module-{动作}-button`），状态行 = `module-last-status`。

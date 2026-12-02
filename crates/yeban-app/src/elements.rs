@@ -5402,10 +5402,12 @@ mod tests {
 
     /// T-FIX-394: 注册表里不许再出现指向死文件的指针（已登记的余量除外）。
     ///
-    /// 死文件清单以 `docs/DEAD-SLINT-FILES.md` §1 为准（5 个）。T-FIX-394 把 22 处
+    /// 死文件清单以 `docs/DEAD-SLINT-FILES.md` §1 为准（4 个）。T-FIX-394 把 22 处
     /// `workspace/arrangement_view.slint` 指针改成了 `arrangement.slint`；T-FIX-402
     /// 又删掉了剩下两组死文件指针（`module_actions.slint` 与总览面板文件），
     /// 登记余量因此清空；总览面板文件已由 T-FIX-670 从磁盘删除，不再是死文件。
+    /// `controls/knob.slint` 曾是死文件，T-FIX-2002076 把它接回活树（鼓机对话
+    /// 框实例化 3 个旋钮），T-FIX-2004644 将其移出本清单与文档。
     /// 新出现死文件指针时本判据即红。
     /// 另外：每个指针都必须对应 `ui/` 下真实存在的文件（防 `x.slint` 类幽灵路径）。
     #[test]
@@ -5415,7 +5417,6 @@ mod tests {
             "sidebar.slint",
             "workspace/arrangement_view.slint",
             "module_actions.slint",
-            "controls/knob.slint",
         ];
         // 已登记的余量：两组死文件指针已由 T-FIX-402 全部修掉，余量为空；
         // 新出现死指针时本判据即红。

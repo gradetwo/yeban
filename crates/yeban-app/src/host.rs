@@ -18987,8 +18987,9 @@ fn apply_module_receipt_with_alerts(
 ///
 /// 为什么只留三件事：回执行宽 264px，`#229` 实测光
 /// `module:action=export-wav:outcome=ok:` 就占 216px ⇒ 完整 `clipping_note`
-/// 会被 `elide`。这一行是**独立的一行**（`module_actions.slint` 的
-/// `module-clipping-warning`，`y = 448`、宽 264），文案压到一行放得下：
+/// 会被 `elide`。本短句写进 `MainWindow.module-clipping-warning`，由活树里
+/// 的回执行 `module-receipt-line` 显示（`ui/module_actions.slint` 的同名
+/// `Text` 不在活树，见 T-FIX-144），文案压到一行放得下：
 /// 削波样本数 ＋ 建议减多少 dB。完整读数照旧在回执字段与
 /// `YEBAN_UI_MODULE_TRACE=1` 的 stderr 行里。
 fn clipping_warning_line(clipped_samples: u64, suggested_trim_db: f32) -> String {

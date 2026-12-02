@@ -4,15 +4,14 @@
 
 判定口径：以 `crates/yeban-app/ui/app.slint` 的 import 可达性为准（组件被 import 且被实例化才算活树）。
 
-## 一、已不在活树中的文件（5 个）
+## 一、已不在活树中的文件（4 个）
 
 | 死文件 | 现状 | 活树对应文件 |
 |---|---|---|
 | `ui/transport.slint` | 从未被 import | `ui/transport_bar.slint` |
-| `ui/sidebar.slint` | 从未被 import | `ui/left_panel.slint` |
+| `ui/sidebar.slint` | **已删除**（T-FIX-218） | `ui/left_panel.slint` |
 | `ui/workspace/arrangement_view.slint` | 从未被 import | `ui/arrangement.slint` |
-| `ui/module_actions.slint` | 从未被 import | **无**（该文件已不在活树中，改动无效） |
-| `ui/controls/knob.slint` | 未被任何活文件 import | **无**（该文件已不在活树中，改动无效） |
+| `ui/module_actions.slint` | 从未被 import；其 10 条注册表条目已随 T-FIX-402 删除（四条动作入口在菜单、状态值在 MainWindow 属性） | **无**（该文件已不在活树中，改动无效） |
 
 > `ui/workspace/session_view.slint` **不在死文件清单内**：T-FIX-223（`66b4eaa11`）已由 `app.slint:14`
 > `import { SessionView } from "workspace/session_view.slint";` 正式接回活树，引用它的文档不算错。
@@ -21,10 +20,9 @@
 
 ```
 ui/transport.slint                  → ui/transport_bar.slint
-ui/sidebar.slint                    → ui/left_panel.slint
+ui/sidebar.slint                    → （已删除，T-FIX-218）活树对应 ui/left_panel.slint
 ui/workspace/arrangement_view.slint → ui/arrangement.slint
 ui/module_actions.slint             → （无对应活文件）改动无效
-ui/controls/knob.slint              → （无对应活文件）改动无效
 ```
 
 ## 三、顺带查到的陈旧引用（超出 6 个死文件，另行登记）
