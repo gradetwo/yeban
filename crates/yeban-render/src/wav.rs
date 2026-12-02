@@ -54,6 +54,22 @@ pub enum WavError {
         /// 实际拿到的。
         got: String,
     },
+    /// 读取预算被超（声道数／采样率／时长／PCM 字节任一闸门）：在**分配之前**
+    /// 拒绝，⛔ 不截断、不静默降级。
+    BudgetExceeded {
+        /// 哪道闸门（`channels` / `sample_rate` / `duration` / `pcm_bytes` /
+        /// `samples`）。
+        gate: &'static str,
+        /// 实际值（声道数／采样率 Hz／帧数／交错样本数）。
+        actual: u64,
+        /// 生效的上限（与 `actual` 同单位）。
+        limit: u64,
+    },
+    /// 分配器拒绝了缓冲申请（`Vec::try_reserve` 失败）：宁可报错也不 abort。
+    AllocationRefused {
+        /// 本次想要追加的样本数。
+        samples: u64,
+    },
     /// `hound` 不支持的位深。
     UnsupportedDepth(u16),
     /// 格式整体不可用：声道数为 0、采样率为 0，或缓冲里有越界样本。
@@ -80,6 +96,18 @@ impl core::fmt::Display for WavError {
                 write!(f, "格式不匹配: 期望 {expected}, 实际 {got}")
             }
             Self::UnsupportedDepth(bits) => write!(f, "不支持的位深: {bits}"),
+            Self::BudgetExceeded {
+                gate,
+                actual,
+                limit,
+            } => write!(
+                f,
+                "WAV 读取预算超限: {gate} = {actual}, 上限 {limit}（分配前拒绝，不截断）"
+            ),
+            Self::AllocationRefused { samples } => write!(
+                f,
+                "WAV 读取分配被拒: 分配器拒绝了 {samples} 个样本的缓冲申请（内存不足，拒绝读取，不截断）"
+            ),
             Self::RejectedFormat { field, detail } => write!(f, "格式不可用: {field} = {detail}"),
         }
     }
@@ -476,12 +504,28 @@ thread_local! {
 ///
 /// # Errors
 ///
-/// 位深不受支持、**读到的格式整体不可用（声道数为 0 / 采样率为 0 / 有越界样本）**，
+/// 位深不受支持、**读到的格式整体不可用（声道数为 0 / 采样率为 0 / 有越界样本）**、
+/// **读取预算超限（声道数／采样率／时长／PCM 字节任一闸门，分配前拒绝）**，
 /// 或 `hound` I/O 失败。第三类不是多余的：读回的值来自**外部文件的内容**，
 /// 不校验就等于把"文件说了什么"当成自己的数据。这条与 [`check_match`] 同源。
 pub fn read_plain_wav(path: impl AsRef<Path>) -> Result<(PcmFormat, PcmBuffer), WavError> {
+    read_plain_wav_with_budget(path, &WavReadBudget::default())
+}
+
+/// 与 [`read_plain_wav`] 同，但调用方显式给读取预算（见 [`WavReadBudget`]）。
+///
+/// 默认预算放不下超长／多声道合法素材的调用方，用它收紧或放宽；⛔ 不许传一个
+/// "几乎无限"的预算绕过防护 —— 需要更大预算的调用方应在回执里写明理由。
+///
+/// # Errors
+///
+/// 与 [`read_plain_wav`] 同。
+pub fn read_plain_wav_with_budget(
+    path: impl AsRef<Path>,
+    budget: &WavReadBudget,
+) -> Result<(PcmFormat, PcmBuffer), WavError> {
     let mut reader = WavReader::open(path)?;
-    read_plain_wav_from_reader(&mut reader)
+    read_plain_wav_from_reader(&mut reader, budget)
 }
 
 /// WAV **文件头**探针：只解析 `fmt ` 与容器字段，不读取任何样本帧。
@@ -494,8 +538,22 @@ pub fn read_plain_wav(path: impl AsRef<Path>) -> Result<(PcmFormat, PcmBuffer), 
 /// # Errors
 ///
 /// 与 [`read_plain_wav`] 的**文件头**部分同：`hound` 打不开、声道/采样率为 0、
-/// 位深不是 16 / 24 / 32（Float32）。
+/// 位深不是 16 / 24 / 32（Float32），或**读取预算超限**（声道数／采样率／时长／
+/// PCM 字节任一闸门 —— 探针与读取用同一份 [`check_read_budget`]，因此探针说"可读"
+/// 的文件，读取一定不会在预算上拒绝；反之亦然）。
 pub fn probe_plain_wav(path: impl AsRef<Path>) -> Result<WavHeaderProbe, WavError> {
+    probe_plain_wav_with_budget(path, &WavReadBudget::default())
+}
+
+/// 与 [`probe_plain_wav`] 同，但调用方显式给读取预算（见 [`WavReadBudget`]）。
+///
+/// # Errors
+///
+/// 与 [`probe_plain_wav`] 同。
+pub fn probe_plain_wav_with_budget(
+    path: impl AsRef<Path>,
+    budget: &WavReadBudget,
+) -> Result<WavHeaderProbe, WavError> {
     let reader = WavReader::open(path)?;
     let spec = reader.spec();
     let format = PcmFormat {
@@ -506,6 +564,7 @@ pub fn probe_plain_wav(path: impl AsRef<Path>) -> Result<WavHeaderProbe, WavErro
         channel_mask: None,
     };
     check_container_fields(&format)?;
+    check_read_budget(&format, u64::from(reader.duration()), budget)?;
     match (spec.sample_format, spec.bits_per_sample) {
         (SampleFormat::Int, 16 | 24) | (SampleFormat::Float, 32) => Ok(WavHeaderProbe {
             channels: spec.channels,
@@ -524,10 +583,239 @@ pub struct WavHeaderProbe {
     pub sample_rate: u32,
 }
 
+/// [`read_plain_wav`] 整文件读取的资源预算 ——
+/// `yeban-decode::limits::PcmBudget` 在渲染侧的**镜像**。
+///
+/// ## 为什么是镜像而不是直接依赖
+///
+/// `yeban-render` ⛔ 不得依赖 `yeban-decode`（见本 crate `Cargo.toml` 的 `#270`
+/// 注记：`symphonia`／`rubato` 不得进渲染栈）。数值与
+/// `PcmBudget::default()` **同源**（产品要求：96 kHz 立体声 3 小时 ∪ 96 kHz
+/// 8 声道 30 分钟，取字节数较大者），`yeban-mcp` 的跨 crate 判据
+/// （`sfz::tests::wav_read_budget_mirrors_the_decode_pcm_budget`）把两者逐字段钉住
+/// —— 改一边不改另一边会在那里红。
+///
+/// ## 语义约定（与 `PcmBudget` 同）
+///
+/// - 四道上限（声道数／采样率／时长／PCM 字节）**各自独立**生效，判定全部发生在
+///   **分配之前**；
+/// - 判定是闭区间：恰好等于上限**通过**，超出一个单位即 [`WavError::BudgetExceeded`]；
+/// - `max_pcm_bytes` 是**交织 `f32` PCM** 的字节数（与位深无关：16 位缓冲占 2 字节／
+///   样本、24 位占 4 字节／样本，预算看的都是换算后的 `f32` 字节数）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavReadBudget {
+    /// 声道数上限。
+    pub max_channels: u16,
+    /// 采样率上限 (Hz)。
+    pub max_sample_rate: u32,
+    /// 单次读取允许的音频时长上限（秒）。与声道数无关，因此能独立约束"低采样率 ×
+    /// 少声道但极长"的素材。
+    pub max_duration_secs: u64,
+    /// 解码后**交织 `f32` PCM** 的字节上限。
+    pub max_pcm_bytes: u64,
+}
+
+/// 默认预算的第一档参考采样率：96 kHz（与 `PcmBudget` 同源）。
+const WAV_BUDGET_REFERENCE_RATE: u32 = 96_000;
+
+/// 默认预算的第一档参考声道数：2（立体声整场工程）。
+const WAV_BUDGET_REFERENCE_CHANNELS: u16 = 2;
+
+/// 默认预算的第一档时长要求：3 小时。
+const WAV_BUDGET_REFERENCE_SECONDS: u64 = 3 * 60 * 60;
+
+/// 默认预算的第二档参考声道数：8（多声道母带/现场分轨）。
+const WAV_BUDGET_MULTITRACK_CHANNELS: u16 = 8;
+
+/// 默认预算的第二档时长要求：30 分钟。
+const WAV_BUDGET_MULTITRACK_SECONDS: u64 = 30 * 60;
+
+/// 时长闸门的默认值：6 小时（与 `PcmBudget` 同源）。
+const WAV_BUDGET_MAX_DURATION_SECS: u64 = 6 * 60 * 60;
+
+/// 默认声道数闸门：64（与 `PcmBudget` 同源）。
+const WAV_BUDGET_MAX_CHANNELS: u16 = 64;
+
+/// 默认采样率闸门：768 kHz（与 `PcmBudget` 同源）。
+const WAV_BUDGET_MAX_SAMPLE_RATE: u32 = 768_000;
+
+/// `seconds` 秒 × `channels` 声道交织 `f32` PCM 的精确字节数（与
+/// `yeban-decode::limits::pcm_bytes_for` 同一条换算：全程 `u128` 中间量，
+/// 不会回绕；超出 `u64` 或任一参数为 0 时返回 `None`）。
+#[must_use]
+const fn wav_pcm_bytes_for(seconds: u64, sample_rate: u32, channels: u16) -> Option<u64> {
+    if seconds == 0 || sample_rate == 0 || channels == 0 {
+        return None;
+    }
+    let frames = seconds as u128 * sample_rate as u128;
+    let samples = frames * channels as u128;
+    let bytes = samples * 4; // 交织 f32，每个样本 4 字节
+    if bytes > u64::MAX as u128 {
+        return None;
+    }
+    Some(bytes as u64)
+}
+
+impl WavReadBudget {
+    /// 交织 `f32` 样本总数上限（由 [`WavReadBudget::max_pcm_bytes`] 换算）。
+    #[must_use]
+    pub const fn interleaved_samples_limit(&self) -> u64 {
+        self.max_pcm_bytes / 4
+    }
+
+    /// 时长闸门在 `sample_rate` Hz 下的**帧数上界**：`max_duration_secs × sample_rate`。
+    ///
+    /// 乘法在 `u128` 里做，因此**不会回绕**；乘积超出 `u64` 表示范围时返回 `u64::MAX`
+    /// （等价于"这道闸门在此采样率下不构成约束"，与 [`check_read_budget`] 在 `u128`
+    /// 里比较的结论一致）。
+    #[must_use]
+    pub const fn max_duration_frames(&self, sample_rate: u32) -> u64 {
+        let max_frames = self.max_duration_secs as u128 * sample_rate as u128;
+        if max_frames > u64::MAX as u128 {
+            u64::MAX
+        } else {
+            max_frames as u64
+        }
+    }
+}
+
+impl Default for WavReadBudget {
+    /// 由两条产品要求推导的默认预算（与 `PcmBudget::default()` 同源）：
+    /// 96 kHz 立体声 **3 小时** ∪ 96 kHz 8 声道 **30 分钟**，取字节数较大者。
+    ///
+    /// 声道数/采样率/时长三个闸门取 [`WAV_BUDGET_MAX_CHANNELS`] /
+    /// [`WAV_BUDGET_MAX_SAMPLE_RATE`] / [`WAV_BUDGET_MAX_DURATION_SECS`]（对上述两条
+    /// 要求都是宽松的，因此不会误伤要求内的素材）。
+    fn default() -> Self {
+        let reference = wav_pcm_bytes_for(
+            WAV_BUDGET_REFERENCE_SECONDS,
+            WAV_BUDGET_REFERENCE_RATE,
+            WAV_BUDGET_REFERENCE_CHANNELS,
+        )
+        .expect("3 h @ 96 kHz stereo must fit in u64 bytes");
+        let multitrack = wav_pcm_bytes_for(
+            WAV_BUDGET_MULTITRACK_SECONDS,
+            WAV_BUDGET_REFERENCE_RATE,
+            WAV_BUDGET_MULTITRACK_CHANNELS,
+        )
+        .expect("30 min @ 96 kHz 8 ch must fit in u64 bytes");
+        let pcm_bytes = if reference > multitrack {
+            reference
+        } else {
+            multitrack
+        };
+        Self {
+            max_channels: WAV_BUDGET_MAX_CHANNELS,
+            max_sample_rate: WAV_BUDGET_MAX_SAMPLE_RATE,
+            max_duration_secs: WAV_BUDGET_MAX_DURATION_SECS,
+            max_pcm_bytes: pcm_bytes,
+        }
+    }
+}
+
+/// 校验一次整文件读取的布局是否在预算内。
+///
+/// 判定顺序（**每一道闸门各自独立**，任何一道都能单独把输入挡下）：
+/// 声道数超限 → 采样率超限 → 时长超限 → PCM 字节超预算。全部用 `u64`/`u128`
+/// 精确整数比较，因此不会先溢出再判定。声道数为 0 / 采样率为 0 不在这里判 ——
+/// 它们由 [`check_container_fields`] 先挡（`duration()` 会除以声道数，
+/// 本函数**必须**在它之后调用）。
+///
+/// # Errors
+///
+/// 超限时返回 [`WavError::BudgetExceeded`]（说明哪道闸门、实际值与上限值）。
+fn check_read_budget(
+    format: &PcmFormat,
+    frames: u64,
+    budget: &WavReadBudget,
+) -> Result<(), WavError> {
+    if format.channels > budget.max_channels {
+        return Err(WavError::BudgetExceeded {
+            gate: "channels",
+            actual: u64::from(format.channels),
+            limit: u64::from(budget.max_channels),
+        });
+    }
+    if format.sample_rate > budget.max_sample_rate {
+        return Err(WavError::BudgetExceeded {
+            gate: "sample_rate",
+            actual: u64::from(format.sample_rate),
+            limit: u64::from(budget.max_sample_rate),
+        });
+    }
+    // 时长闸门：`frames > max_duration_secs × sample_rate` 即超过上限秒数
+    // （整数精确，闭区间：恰好等于上限通过）。
+    let max_frames = budget.max_duration_frames(format.sample_rate);
+    if frames > max_frames {
+        return Err(WavError::BudgetExceeded {
+            gate: "duration",
+            actual: frames,
+            limit: max_frames,
+        });
+    }
+    // PCM 字节闸门：`frames × channels` 个交错样本 × 4 字节。乘法在 `u128` 里做，
+    // 因此 `frames` 与 `channels` 各自合法、乘积溢出 `u64` 时也不会回绕成"通过"。
+    let samples = frames as u128 * u128::from(format.channels);
+    let limit_samples = u128::from(budget.interleaved_samples_limit());
+    if samples > limit_samples {
+        return Err(WavError::BudgetExceeded {
+            gate: "pcm_bytes",
+            actual: u64::try_from(samples).unwrap_or(u64::MAX),
+            limit: budget.interleaved_samples_limit(),
+        });
+    }
+    Ok(())
+}
+
+/// 分块收集样本：先按声明数一次性 `try_reserve`，再逐样本流式读入。
+///
+/// `declared_samples` 是头字段声明的交错样本数（调用方已用 [`check_read_budget`]
+/// 预检过它在预算内）；`limit_samples` 是交错样本数的硬上限。
+///
+/// 两层防护缺一不可：
+/// - `try_reserve_exact`：声明值在预算内、但本机内存装不下时，分配器拒绝 ⇒
+///   [`WavError::AllocationRefused`]（干净的错误），而不是 `Vec` 扩容失败的 abort；
+/// - 逐样本累计计数：头字段说谎、实际产出多于声明时，在超过上限的第一个样本处
+///   停下（[`WavError::BudgetExceeded`]），而不是等 `collect` 把堆吃光。
+///
+/// # Errors
+///
+/// `hound` 读样本失败、分配器拒绝，或实际样本数超过上限。
+fn collect_samples_capped<T, I>(
+    samples: I,
+    declared_samples: u64,
+    limit_samples: u64,
+) -> Result<Vec<T>, WavError>
+where
+    I: Iterator<Item = Result<T, hound::Error>>,
+{
+    let mut out: Vec<T> = Vec::new();
+    if declared_samples > 0 {
+        let capacity = usize::try_from(declared_samples).unwrap_or(usize::MAX);
+        out.try_reserve_exact(capacity)
+            .map_err(|_| WavError::AllocationRefused {
+                samples: declared_samples,
+            })?;
+    }
+    for (count, sample) in (0_u64..).zip(samples) {
+        let sample = sample?;
+        if count >= limit_samples {
+            return Err(WavError::BudgetExceeded {
+                gate: "samples",
+                actual: count + 1,
+                limit: limit_samples,
+            });
+        }
+        out.push(sample);
+    }
+    Ok(out)
+}
+
 /// [`read_plain_wav`] 的 `hound::WavReader` 腿：路径腿与字节腿共用同一份
 /// 格式校验与样本读取（⛔ 不许各写一份：位深/越界口径漂移会直接改渲染字节）。
 fn read_plain_wav_from_reader(
     reader: &mut WavReader<impl std::io::Read + std::io::Seek>,
+    budget: &WavReadBudget,
 ) -> Result<(PcmFormat, PcmBuffer), WavError> {
     let spec = reader.spec();
     let format = PcmFormat {
@@ -538,16 +826,32 @@ fn read_plain_wav_from_reader(
         channel_mask: None,
     };
     check_container_fields(&format)?;
+    // 预算预检在**任何样本分配之前**：`duration()` 是头字段声明的帧数
+    // （`hound` 在 `open` 时由 `data` 长度算出），超限即拒，不读一字节样本。
+    // 注意顺序：`duration()` 内部除以声道数，声道数为 0 时会 panic ——
+    // 因此它只能出现在 `check_container_fields` 之后。
+    let frames = u64::from(reader.duration());
+    check_read_budget(&format, frames, budget)?;
+    let limit_samples = budget.interleaved_samples_limit();
+    // 声明的交错样本数（`frames × channels`）：两数各在 `u32`／`u16` 内，
+    // 乘积放得进 `u64`，不会回绕。
+    let declared_samples = frames * u64::from(format.channels);
     let buffer = match (spec.sample_format, spec.bits_per_sample) {
-        (SampleFormat::Int, 16) => {
-            PcmBuffer::Int16(reader.samples::<i16>().collect::<Result<Vec<_>, _>>()?)
-        }
-        (SampleFormat::Int, 24) => {
-            PcmBuffer::Int24(reader.samples::<i32>().collect::<Result<Vec<_>, _>>()?)
-        }
-        (SampleFormat::Float, 32) => {
-            PcmBuffer::Float32(reader.samples::<f32>().collect::<Result<Vec<_>, _>>()?)
-        }
+        (SampleFormat::Int, 16) => PcmBuffer::Int16(collect_samples_capped(
+            reader.samples::<i16>(),
+            declared_samples,
+            limit_samples,
+        )?),
+        (SampleFormat::Int, 24) => PcmBuffer::Int24(collect_samples_capped(
+            reader.samples::<i32>(),
+            declared_samples,
+            limit_samples,
+        )?),
+        (SampleFormat::Float, 32) => PcmBuffer::Float32(collect_samples_capped(
+            reader.samples::<f32>(),
+            declared_samples,
+            limit_samples,
+        )?),
         (_, bits) => return Err(WavError::UnsupportedDepth(bits)),
     };
     if !buffer.is_in_range() {
@@ -663,10 +967,22 @@ pub fn read_plain_wav_f32_from_bytes(
 ///
 /// # Errors
 ///
-/// 与 [`read_plain_wav`] 同（位深不支持 / 格式整体不可用 / 样本越界）。
+/// 与 [`read_plain_wav`] 同（位深不支持 / 格式整体不可用 / 样本越界 / 预算超限）。
 pub fn read_plain_wav_bytes(bytes: &[u8]) -> Result<(PcmFormat, PcmBuffer), WavError> {
+    read_plain_wav_bytes_with_budget(bytes, &WavReadBudget::default())
+}
+
+/// 与 [`read_plain_wav_bytes`] 同，但调用方显式给读取预算（见 [`WavReadBudget`]）。
+///
+/// # Errors
+///
+/// 与 [`read_plain_wav_bytes`] 同。
+pub fn read_plain_wav_bytes_with_budget(
+    bytes: &[u8],
+    budget: &WavReadBudget,
+) -> Result<(PcmFormat, PcmBuffer), WavError> {
     let mut reader = WavReader::new(std::io::Cursor::new(bytes))?;
-    read_plain_wav_from_reader(&mut reader)
+    read_plain_wav_from_reader(&mut reader, budget)
 }
 
 /// ⭐ **换算本体（全仓唯一一份）**：`hound` 读出的缓冲换成**交错** `f32`，
@@ -2702,5 +3018,258 @@ mod tests {
             PagedWav::open(&path_text).is_err(),
             "按需读腿必须拒绝非 WAV"
         );
+    }
+
+    /// 判据（T-FIX-1015 红对照）：声道数超过读取预算的文件在**分配前**被拒绝。
+    ///
+    /// 65 声道 × 4 帧只有 520 字节样本，旧实现无界 `collect` 会原样读进内存；
+    /// 新实现必须在读任何样本之前按声道数闸门（上限 64）拒绝。
+    #[test]
+    fn an_over_channel_count_wav_is_refused_before_any_samples_are_read() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("over_channels.wav");
+        let data = vec![0u8; 4 * 65 * 2];
+        std::fs::write(&path, riff_wav(65, 48_000, 16, false, &data, b"")).expect("写 65 声道夹具");
+        assert_eq!(
+            read_plain_wav(&path).unwrap_err(),
+            WavError::BudgetExceeded {
+                gate: "channels",
+                actual: 65,
+                limit: 64,
+            }
+        );
+    }
+
+    /// 判据（T-FIX-1015 红对照）：采样率超过读取预算的文件在**分配前**被拒绝。
+    ///
+    /// 769_000 Hz 只比上限 768_000 Hz 多 1 kHz、数据只有 4 帧，旧实现会原样读进内存；
+    /// 新实现必须在读任何样本之前按采样率闸门拒绝。
+    #[test]
+    fn an_over_sample_rate_wav_is_refused_before_any_samples_are_read() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("over_rate.wav");
+        let data = vec![0u8; 4 * 2];
+        std::fs::write(&path, riff_wav(1, 769_000, 16, false, &data, b""))
+            .expect("写 769 kHz 夹具");
+        assert_eq!(
+            read_plain_wav(&path).unwrap_err(),
+            WavError::BudgetExceeded {
+                gate: "sample_rate",
+                actual: 769_000,
+                limit: 768_000,
+            }
+        );
+    }
+
+    /// 判据（T-FIX-1015）：默认读取预算是**产品要求的函数**，不是拍出来的数字
+    /// （与 `yeban-decode::limits::PcmBudget::default()` 同源；两边的数值一致性
+    /// 由 `yeban-mcp` 的跨 crate 判据另行钉住）。
+    #[test]
+    fn default_wav_read_budget_is_recomputed_from_the_product_requirements() {
+        let reference = wav_pcm_bytes_for(
+            WAV_BUDGET_REFERENCE_SECONDS,
+            WAV_BUDGET_REFERENCE_RATE,
+            WAV_BUDGET_REFERENCE_CHANNELS,
+        )
+        .expect("3 h @ 96 kHz stereo");
+        let multitrack = wav_pcm_bytes_for(
+            WAV_BUDGET_MULTITRACK_SECONDS,
+            WAV_BUDGET_REFERENCE_RATE,
+            WAV_BUDGET_MULTITRACK_CHANNELS,
+        )
+        .expect("30 min @ 96 kHz 8 ch");
+        let budget = WavReadBudget::default();
+        assert_eq!(budget.max_pcm_bytes, reference.max(multitrack));
+        assert_eq!(budget.interleaved_samples_limit(), budget.max_pcm_bytes / 4);
+        assert_eq!(budget.max_channels, WAV_BUDGET_MAX_CHANNELS);
+        assert_eq!(budget.max_sample_rate, WAV_BUDGET_MAX_SAMPLE_RATE);
+        assert_eq!(budget.max_duration_secs, WAV_BUDGET_MAX_DURATION_SECS);
+
+        // 同一预算折算成时长：96 kHz 立体声 3 小时 ⇔ 96 kHz 8 声道 45 分钟。
+        let stereo_frames = budget.interleaved_samples_limit() / 2;
+        assert_eq!(
+            stereo_frames / u64::from(WAV_BUDGET_REFERENCE_RATE),
+            3 * 60 * 60,
+            "the default must still cover a 3-hour 96 kHz stereo session"
+        );
+        let multitrack_frames = budget.interleaved_samples_limit() / 8;
+        assert_eq!(
+            multitrack_frames / u64::from(WAV_BUDGET_REFERENCE_RATE),
+            45 * 60,
+            "the same budget is 45 minutes of 96 kHz 8-channel"
+        );
+        // 结构判据：预算必须是"可用的有限值"。
+        assert!(budget.max_pcm_bytes > 0 && budget.max_pcm_bytes <= u64::MAX / 8);
+        // 退化参数不产生预算。
+        assert_eq!(wav_pcm_bytes_for(0, 96_000, 2), None);
+        assert_eq!(wav_pcm_bytes_for(3_600, 0, 2), None);
+        assert_eq!(wav_pcm_bytes_for(3_600, 96_000, 0), None);
+        assert_eq!(wav_pcm_bytes_for(u64::MAX, 768_000, 64), None);
+    }
+
+    /// 判据（T-FIX-1015）：四道闸门**各自独立**、**闭区间**（恰好等于上限通过，
+    /// 多一个单位即拒），且乘积溢出时不回绕成"通过"。
+    #[test]
+    fn check_read_budget_gates_are_independent_and_closed() {
+        let loose = WavReadBudget {
+            max_channels: u16::MAX,
+            max_sample_rate: u32::MAX,
+            max_duration_secs: u64::MAX,
+            max_pcm_bytes: u64::MAX,
+        };
+        let format = PcmFormat::integer(2, 48_000, 16);
+        assert_eq!(check_read_budget(&format, 10, &loose), Ok(()));
+
+        // 声道数闸门：只收紧这一道。
+        let by_channels = WavReadBudget {
+            max_channels: 2,
+            ..loose
+        };
+        assert_eq!(check_read_budget(&format, 10, &by_channels), Ok(()));
+        assert_eq!(
+            check_read_budget(&PcmFormat::integer(3, 48_000, 16), 10, &by_channels),
+            Err(WavError::BudgetExceeded {
+                gate: "channels",
+                actual: 3,
+                limit: 2,
+            })
+        );
+
+        // 采样率闸门：只收紧这一道。
+        let by_rate = WavReadBudget {
+            max_sample_rate: 48_000,
+            ..loose
+        };
+        assert_eq!(check_read_budget(&format, 10, &by_rate), Ok(()));
+        assert_eq!(
+            check_read_budget(&PcmFormat::integer(2, 48_001, 16), 10, &by_rate),
+            Err(WavError::BudgetExceeded {
+                gate: "sample_rate",
+                actual: 48_001,
+                limit: 48_000,
+            })
+        );
+
+        // 时长闸门：60 秒 @ 8 kHz = 480_000 帧为界。
+        let by_duration = WavReadBudget {
+            max_duration_secs: 60,
+            ..loose
+        };
+        let short = PcmFormat::integer(1, 8_000, 16);
+        assert_eq!(check_read_budget(&short, 480_000, &by_duration), Ok(()));
+        assert_eq!(
+            check_read_budget(&short, 480_001, &by_duration),
+            Err(WavError::BudgetExceeded {
+                gate: "duration",
+                actual: 480_001,
+                limit: 480_000,
+            })
+        );
+
+        // PCM 字节闸门：1_024 字节 = 256 个交错样本为界（2 声道 ⇒ 128 帧）。
+        let by_bytes = WavReadBudget {
+            max_pcm_bytes: 1_024,
+            ..loose
+        };
+        assert_eq!(check_read_budget(&format, 128, &by_bytes), Ok(()));
+        assert_eq!(
+            check_read_budget(&format, 129, &by_bytes),
+            Err(WavError::BudgetExceeded {
+                gate: "pcm_bytes",
+                actual: 258,
+                limit: 256,
+            })
+        );
+
+        // 乘积溢出：帧数 × 声道数放不进 `u64` 时必须拒绝（`actual` 饱和），
+        // ⛔ 不能回绕成一个小数字然后"通过"。
+        assert_eq!(
+            check_read_budget(&format, u64::MAX, &by_bytes),
+            Err(WavError::BudgetExceeded {
+                gate: "pcm_bytes",
+                actual: u64::MAX,
+                limit: 256,
+            })
+        );
+    }
+
+    /// 判据（T-FIX-1015）：分块收集的第二道防线 —— 头字段说谎、实际产出多于声明时，
+    /// 在超过上限的第一个样本处停下（而不是等 `collect` 把堆吃光）。
+    #[test]
+    fn collect_samples_capped_stops_a_lying_iterator_at_the_cap() {
+        // 声明 10 个、实际也产 10 个，但上限只有 4 ⇒ 第 5 个样本处拒绝。
+        let lying = (0..10_i16).map(Ok::<i16, hound::Error>);
+        assert_eq!(
+            collect_samples_capped(lying, 10, 4).unwrap_err(),
+            WavError::BudgetExceeded {
+                gate: "samples",
+                actual: 5,
+                limit: 4,
+            }
+        );
+        // 恰好等于上限 ⇒ 通过，且一个不少。
+        let exact = (0..4_i16).map(Ok::<i16, hound::Error>);
+        assert_eq!(
+            collect_samples_capped(exact, 4, 4).expect("恰好等于上限必须通过"),
+            vec![0, 1, 2, 3]
+        );
+        // 实际少于声明 ⇒ 有多少收多少（截断文件在外层由 `hound` 报 EOF，
+        // 这里只证明收集本身不补零、不多收）。
+        let short = (0..2_i16).map(Ok::<i16, hound::Error>);
+        assert_eq!(
+            collect_samples_capped(short, 4, 4).expect("短流按实收"),
+            vec![0, 1]
+        );
+    }
+
+    /// 判据（T-FIX-1015）：小预算端到端 —— 一份只有 4 帧立体声的小文件，
+    /// 在 16 字节 PCM 预算（4 个交错样本）下被拒绝、在 32 字节预算下恰好通过。
+    #[test]
+    fn a_tiny_budget_rejects_a_small_wav_before_allocation() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("tiny.wav");
+        let data = vec![0u8; 4 * 2 * 2];
+        std::fs::write(&path, riff_wav(2, 48_000, 16, false, &data, b""))
+            .expect("写 4 帧立体声夹具");
+        let tight = WavReadBudget {
+            max_channels: 2,
+            max_sample_rate: 48_000,
+            max_duration_secs: 60,
+            max_pcm_bytes: 16,
+        };
+        assert_eq!(
+            read_plain_wav_with_budget(&path, &tight).unwrap_err(),
+            WavError::BudgetExceeded {
+                gate: "pcm_bytes",
+                actual: 8,
+                limit: 4,
+            }
+        );
+        let exact = WavReadBudget {
+            max_pcm_bytes: 32,
+            ..tight
+        };
+        let (format, buffer) =
+            read_plain_wav_with_budget(&path, &exact).expect("恰好等于预算必须通过");
+        assert_eq!(format.channels, 2);
+        assert_eq!(buffer.len(), 8);
+    }
+
+    /// 判据（T-FIX-1015）：边界布局仍可读 —— 64 声道、768 kHz 的小文件在默认预算下
+    /// 读与探针都通过（否则这条判据只是把功能关掉）。
+    #[test]
+    fn budget_boundary_layouts_still_read() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("edge.wav");
+        let data = vec![0u8; 2 * 64 * 2];
+        std::fs::write(&path, riff_wav(64, 768_000, 16, false, &data, b""))
+            .expect("写 64 声道 768 kHz 夹具");
+        let probe = probe_plain_wav(&path).expect("边界布局探针必须通过");
+        assert_eq!(probe.channels, 64);
+        assert_eq!(probe.sample_rate, 768_000);
+        let (format, buffer) = read_plain_wav(&path).expect("边界布局读取必须通过");
+        assert_eq!(format.channels, 64);
+        assert_eq!(format.sample_rate, 768_000);
+        assert_eq!(buffer.len(), 2 * 64);
     }
 }

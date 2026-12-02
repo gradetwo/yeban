@@ -8150,4 +8150,39 @@ mod tests {
             "读到文件样本时正常出声"
         );
     }
+
+    /// 判据（T-FIX-1015）：`yeban-render` 的 `WavReadBudget::default()` 必须与
+    /// `yeban-decode` 的 `PcmBudget::default()` **逐字段相等**。
+    ///
+    /// 渲染侧 ⛔ 不能依赖解码侧（`#270`：`symphonia`／`rubato` 不得进渲染栈），
+    /// 因此预算数值只能以镜像形式存在于两处；本判据是**唯一**防止两边漂移的钉子 ——
+    /// 改一边不改另一边会在这里红。`max_input_bytes` 不在比较之列：WAV 整文件腿
+    /// 没有"输入字节"闸门（输入字节已由调用方的 `MAX_SAMPLE_FILE_BYTES` 格式护栏卡，
+    /// 且字节腿的输入调用时已在内存里），`WavReadBudget` 因此不设该字段。
+    #[test]
+    fn wav_read_budget_mirrors_the_decode_pcm_budget() {
+        let render = yeban_render::wav::WavReadBudget::default();
+        let decode = yeban_decode::limits::PcmBudget::default();
+        assert_eq!(
+            render.max_channels, decode.max_channels,
+            "声道数上限必须与 PcmBudget 一致"
+        );
+        assert_eq!(
+            render.max_sample_rate, decode.max_sample_rate,
+            "采样率上限必须与 PcmBudget 一致"
+        );
+        assert_eq!(
+            render.max_duration_secs, decode.max_duration_secs,
+            "时长上限必须与 PcmBudget 一致"
+        );
+        assert_eq!(
+            render.max_pcm_bytes, decode.max_pcm_bytes,
+            "PCM 字节上限必须与 PcmBudget 一致"
+        );
+        assert_eq!(
+            render.interleaved_samples_limit(),
+            decode.interleaved_samples_limit(),
+            "交错样本数上限必须与 PcmBudget 一致"
+        );
+    }
 }
