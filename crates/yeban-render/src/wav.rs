@@ -820,7 +820,8 @@ impl PagedWav {
     /// 不是 RIFF/RF64/WAVE 容器、`fmt `／`data` 缺失或非法、位深／声道／采样率
     /// 不在接受面、`data` 末尾残帧。注意：容器解析要读 `fmt ` 与 `data` 的位置，
     /// 因此 `open` 会把文件头读进一个临时缓冲（只读头，⛔ 不是整文件）；
-    /// 头超过 1 MiB（病态多 chunk）时同样 `Err` ⇒ 回落整文件腿。
+    /// `data` 的声明长度按真实文件长度校验，`data` 负载超过 1 MiB 头不会误判；
+    /// 头元数据本身超过 1 MiB（病态多 chunk）时同样 `Err` ⇒ 回落整文件腿。
     pub fn open(path: &Path) -> Result<Self, String> {
         use std::io::Read as _;
         let mut file = std::fs::File::open(path)
@@ -834,15 +835,10 @@ impl PagedWav {
         let mut head = vec![0u8; head_len];
         file.read_exact(&mut head)
             .map_err(|error| format!("{}: 读头失败 ({error})", path.display()))?;
-        let parsed = crate::rf64::parse_container(&head)
+        let parsed = crate::rf64::parse_container_header(&head, len)
             .map_err(|error| format!("{}: 容器解析失败 ({error})", path.display()))?;
         let format = parsed.format;
         let data_range = parsed.data;
-        // `parse_container` 只保证 data 区间在"头缓冲"内；若 data 起点在头外
-        // （头被 1 MiB 截断的病态文件），同样拒绝 ⇒ 回落。
-        if data_range.end > head_len {
-            return Err(format!("{}: data 位置超出头缓冲 ⇒ 回落", path.display()));
-        }
         let bytes_per_sample = usize::from(format.bytes_per_sample());
         let channels = usize::from(format.channels);
         let block_align = channels * bytes_per_sample;
@@ -2359,6 +2355,57 @@ mod tests {
         let left_bits: Vec<u32> = left.iter().map(|value| value.to_bits()).collect();
         let right_bits: Vec<u32> = right.iter().map(|value| value.to_bits()).collect();
         assert_eq!(left_bits, right_bits);
+    }
+
+    /// 判据：`data` 超过 1 MiB 头缓冲时，`PagedWav::open` 必须按真实文件长度
+    /// 接受 `data`，并能从 `data` 中部窗口读出正确样本；真截断仍必须拒绝。
+    ///
+    /// 怎么变红：让 `PagedWav::open` 继续把 1 MiB 头传给只接受完整负载的
+    /// `parse_container`，或把 data 校验改回 `payload_end > head.len()`。
+    #[test]
+    fn paged_wav_opens_data_larger_than_one_mib_and_reads_mid_window() {
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("paged_large_data.wav");
+        let frames = 600_000usize; // 16-bit mono = 1.2 MB data，故意超过 1 MiB 头。
+        let mut data = Vec::with_capacity(frames * 2);
+        for frame in 0..frames {
+            data.extend_from_slice(&(frame as i16).wrapping_mul(3).to_le_bytes());
+        }
+        let bytes = riff_wav(1, 48_000, 16, false, &data, b"");
+        assert!(
+            bytes.len() > 1 << 20,
+            "夹具 data 必须超过 1 MiB（实得 {} 字节）",
+            bytes.len()
+        );
+        std::fs::write(&path, &bytes).expect("写大 data 夹具");
+
+        let mut paged = PagedWav::open(&path).expect("大 data 必须能打开分页读腿");
+        assert_eq!(paged.frames(), frames as u64);
+        let start = 500_000usize;
+        let count = 100usize;
+        let mut out = vec![0.0_f32; count];
+        assert_eq!(paged.read_mono_frames(start as u64, &mut out), count);
+        for (offset, value) in out.iter().enumerate() {
+            let expected =
+                f32::from(((start + offset) as i16).wrapping_mul(3)) * (1.0_f32 / 32768.0);
+            assert_eq!(
+                value.to_bits(),
+                expected.to_bits(),
+                "帧 {} 必须与写入值逐位一致",
+                start + offset
+            );
+        }
+
+        // 真截断：文件比 data 声明短 4 字节 ⇒ 必须响亮拒绝，不能当成大文件放行。
+        let truncated = directory.path().join("paged_large_data_truncated.wav");
+        std::fs::write(&truncated, &bytes[..bytes.len() - 4]).expect("写截断夹具");
+        let error = PagedWav::open(&truncated)
+            .err()
+            .expect("截断文件必须被拒绝");
+        assert!(
+            error.contains("data 负载") || error.contains("Truncated"),
+            "截断错误必须点名 data 负载，实得: {error}"
+        );
     }
 
     /// P3 判据：按需读腿全量读出与整文件腿逐位相同（int16／int24／float32）。

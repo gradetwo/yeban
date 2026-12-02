@@ -1608,6 +1608,22 @@ pub fn write_container<W: Write>(
 
 /// 解析一个完整容器的字节。
 ///
+/// 这是 [`parse_container_header`] 在 `file_len == bytes.len()` 时的便捷入口。
+///
+/// # Errors
+///
+/// 与 [`parse_container_header`] 相同。
+pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, Rf64Error> {
+    parse_container_header(bytes, bytes.len() as u64)
+}
+
+/// 只解析头部与 chunk 元数据，允许 `data` 负载超出 `bytes` 的长度。
+///
+/// `bytes` 通常只包含文件的前 1 MiB 头；`file_len` 是文件的真实总长度。
+/// `data` chunk 的 `payload_end` 按 `file_len` 校验（不是按头缓冲校验），
+/// 因此大 data 块不会在这里被误判为截断；`fmt `/`ds64`/`bext` 的负载仍必须
+/// 落在 `bytes` 内。若文件真的比声明的 `data` 短，返回 [`Rf64Error::Truncated`]。
+///
 /// 判据要点: `RF64`/`BW64` 下 `data` 的真实长度**只能**来自 `ds64`, 因为 32 位
 /// 长度字段是哨兵; 若 `ds64` 声明的长度超出实际文件, 返回 [`Rf64Error::Truncated`]
 /// 而不是"假装读到了"。
@@ -1620,8 +1636,18 @@ pub fn write_container<W: Write>(
 ///
 /// # Errors
 ///
-/// 容器结构非法、缺 chunk、或声明的长度与实际字节不符。
-pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, Rf64Error> {
+/// 容器结构非法、缺 chunk、或声明的长度与真实文件长度不符。
+pub fn parse_container_header(bytes: &[u8], file_len: u64) -> Result<ParsedContainer, Rf64Error> {
+    let file_len = usize::try_from(file_len).map_err(|_| Rf64Error::Truncated {
+        what: "文件长度超出本机 usize",
+        got: bytes.len(),
+    })?;
+    if file_len < bytes.len() {
+        return Err(Rf64Error::Truncated {
+            what: "头缓冲超过真实文件长度",
+            got: file_len,
+        });
+    }
     let fourcc: [u8; 4] = bytes
         .get(0..4)
         .ok_or(Rf64Error::Truncated {
@@ -1713,10 +1739,10 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, Rf64Error> {
                 bext = Some(Bext::from_bytes(payload)?);
             }
             b"data" => {
-                if payload_end > bytes.len() {
+                if payload_end > file_len {
                     return Err(Rf64Error::Truncated {
                         what: "data 负载",
-                        got: bytes.len(),
+                        got: file_len,
                     });
                 }
                 data = Some((payload_offset, payload_end));
@@ -1736,7 +1762,7 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, Rf64Error> {
     let format = format.ok_or(Rf64Error::MissingFmt)?;
     let (data_start, data_end) = data.ok_or(Rf64Error::MissingData)?;
     let sizes = ds64.unwrap_or(Rf64Sizes {
-        riff_size: bytes.len().saturating_sub(8) as u64,
+        riff_size: file_len.saturating_sub(8) as u64,
         data_size: (data_end - data_start) as u64,
         sample_count: ((data_end - data_start) as u64) / u64::from(format.block_align().max(1)),
     });
